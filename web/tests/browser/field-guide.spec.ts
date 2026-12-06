@@ -26,6 +26,14 @@ test("navigate to Field Guides hub and open Pole Field interactive masterclass",
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "Painting With Poles."
   );
+  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+    "content",
+    /\/learn\/pole-field$/u
+  );
+  await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute(
+    "content",
+    /^Painting With Poles/u
+  );
 
   // Depth switcher toggles Layer 1 / Layer 2 cleanly
   await expect(

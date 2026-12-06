@@ -233,6 +233,65 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
     return gaps
 
 
+RELEASE_NOTE_MIN_WORDS = 120
+RELEASE_NOTE_MIN_SUMMARY_WORDS = 40
+_PROJECT_VERSION = re.compile(r"(?im)^project\(\w+\s+VERSION\s+(\d+\.\d+\.\d+)\s")
+_NOTE_WORD = re.compile(r"[A-Za-z0-9]+(?:['’.-][A-Za-z0-9]+)*")
+_PRESET_CLAIM = re.compile(r"\b(\d+) factory (?:presets|songs)\b", re.I)
+_SLOT_CLAIM = re.compile(r"\b(\d+)[- ](?:slot|route)\b|\bmatrix (?:with|of) (\d+) (?:slots|routes)\b", re.I)
+
+
+def paid_products(root: Path = ROOT) -> dict[str, str]:
+    products = json.loads((root / "studio.json").read_text(encoding="utf-8"))["products"]
+    return {slug: item["name"] for slug, item in products.items() if item.get("tier") == "paid"}
+
+
+def release_note_gaps(products: dict[str, str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """What keeps a paid product's current release note, the one factory/release/release.py publishes for its
+    CMake project version, from telling a buyer what the product is and what the version changed, with counts
+    that match the code."""
+    capacities, _ = mod_slot_capacities(products, files, root)
+    gaps: list[str] = []
+    for slug, name in products.items():
+        project = root / f"products/{slug}/CMakeLists.txt"
+        versions = _PROJECT_VERSION.findall(project.read_text(encoding="utf-8")) if project.is_file() else []
+        if len(versions) != 1:
+            gaps.append(f"products/{slug}/CMakeLists.txt: no single project(... VERSION x.y.z)")
+            continue
+        version = versions[0]
+        path = f"products/{slug}/docs/releases/{version}.md"
+        if path not in files:
+            gaps.append(f"{path}: missing, and the release publishes it as {name} {version}'s notes")
+            continue
+        text = (root / path).read_text(encoding="utf-8")
+        lines = text.strip().splitlines()
+        title = f"# {name} {version}"
+        if not lines or lines[0].strip() != title:
+            gaps.append(f"{path}: the first line must be {title!r}")
+        sections = re.split(r"(?m)^## ", text)
+        summary = [line.strip() for line in sections[0].strip().splitlines()[1:] if line.strip()]
+        prose = " ".join(summary)
+        if (any(line.startswith(("-", "*", "#", ">")) for line in summary) or name not in prose
+                or len(_NOTE_WORD.findall(prose)) < RELEASE_NOTE_MIN_SUMMARY_WORDS):
+            gaps.append(f"{path}: no summary under the title: a paragraph of at least "
+                        f"{RELEASE_NOTE_MIN_SUMMARY_WORDS} words that names {name} and says what it is")
+        heading = f"What's new in {version}"
+        new = [section for section in sections[1:] if (section.splitlines() or [""])[0].strip() == heading]
+        if not new or not re.search(r"(?m)^- \S", new[0]):
+            gaps.append(f"{path}: no '## {heading}' section with at least one '- ' bullet")
+        words = len(_NOTE_WORD.findall(text))
+        if words < RELEASE_NOTE_MIN_WORDS:
+            gaps.append(f"{path}: {words} words, fewer than {RELEASE_NOTE_MIN_WORDS}")
+        presets = sum(1 for file in files if file.startswith(f"products/{slug}/presets/") and file.endswith(".json"))
+        for match in _PRESET_CLAIM.finditer(text):
+            if int(match.group(1)) != presets:
+                gaps.append(f"{path}: says {match.group(0)!r}, and products/{slug}/presets holds {presets}")
+        for match in _SLOT_CLAIM.finditer(text):
+            if int(match.group(1) or match.group(2)) != capacities.get(slug):
+                gaps.append(f"{path}: says {match.group(0)!r}, and kModSlotCount is {capacities.get(slug)}")
+    return gaps
+
+
 STUDIO_DEPENDENCIES = "cmake/StudioDependencies.cmake"
 # What Visage clones with git when a product adds it, keyed by the Visage digest hba_add_visage pins: each dependency's
 # FetchContent name and the tag or commit Visage asks for, which the studio's tarball URL must name. Visage also clones

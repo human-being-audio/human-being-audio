@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 
 import mark from "../../design/studio/mark.svg";
 import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
+import { pageMeta } from "../lib/metadata.ts";
 import { PORTAL, SUPPORT_EMAIL } from "../lib/store.ts";
 import AiNote from "./ai-note.tsx";
 
@@ -36,16 +37,12 @@ const siteTitle = "Human Being Audio · Open-source audio plugins";
 const siteDescription = `${productNames}. Open-source audio effects and instruments for macOS, Windows and Ubuntu.`;
 
 export const metadata: Metadata = {
-  alternates: { canonical: "/" },
   description: siteDescription,
   icons: { icon: markImage.src },
   metadataBase: new URL(STUDIO.website),
-  // Leave og/twitter title, description and url unset so each route fills them from its own
+  // Leave og/twitter title and description unset so each route fills them from its own
   // title/description; child segments inherit these objects wholesale otherwise.
-  openGraph: {
-    siteName: STUDIO.publisher,
-    type: "website",
-  },
+  ...pageMeta("/"),
   title: { default: siteTitle, template: "%s · Human Being Audio" },
   twitter: {
     card: "summary_large_image",

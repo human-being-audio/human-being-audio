@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { PRODUCTS, STUDIO } from "../../lib/catalog.ts";
 import { REFUND_DAYS, SUPPORT_REPLY_DAYS } from "../../lib/legal.ts";
+import { pageMeta } from "../../lib/metadata.ts";
 import {
   BUNDLE,
   EDITION,
@@ -13,7 +14,7 @@ import {
 import { pluginPath } from "../../lib/structured-data.ts";
 
 export const metadata: Metadata = {
-  alternates: { canonical: "/support" },
+  ...pageMeta("/support"),
   description:
     "Get the plugins you bought and their updates, install help, and how to reach Human Being Audio.",
   title: "Support",

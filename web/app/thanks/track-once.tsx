@@ -9,8 +9,8 @@ interface TrackOnceProps {
 }
 
 // Counts `name` once per page load, and only when the URL carries the query parameter `param`:
-// Polar's return carries ?checkout_id=, a direct visit to the page doesn't. The page stays static,
-// so the parameter is read here rather than on the server.
+// Polar's return carries ?checkout_id=, a direct visit to the page doesn't. Analytics' track()
+// runs in the browser, so the parameter is read here too.
 const TrackOnce = ({ name, param }: TrackOnceProps) => {
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has(param)) {

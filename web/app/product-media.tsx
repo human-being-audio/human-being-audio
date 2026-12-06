@@ -170,7 +170,9 @@ export const ProductVideo = ({
             <Image
               alt={posterAlt}
               className="studio-interface product-video__media"
+              fetchPriority="high"
               height={video.height}
+              loading="eager"
               sizes={CARD_SIZES}
               src={video.poster}
               width={video.width}

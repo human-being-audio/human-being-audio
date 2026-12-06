@@ -1,7 +1,12 @@
 import { track } from "@vercel/analytics/server";
 
 import type { PolarCheckout } from "../../../lib/checkout.ts";
-import { createCheckout, storeUnavailable } from "../../../lib/checkout.ts";
+import {
+  buyerCookie,
+  buyerIp,
+  createCheckout,
+  storeUnavailable,
+} from "../../../lib/checkout.ts";
 import {
   parseSelection,
   polarProductIds,
@@ -12,7 +17,8 @@ import {
 // is the All Plugins edition on sale) and redirects the buyer to it. A plain link, so Buy works without JavaScript. Polar is the
 // merchant of record: it takes payment, charges tax and delivers the installers. Polar returns
 // the buyer to the deployment they bought from, so a Preview's sandbox checkout never lands on
-// (and is never counted by) the production site.
+// (and is never counted by) the production site. It passes Polar the buyer's address, which sets
+// the billing country, tax display and currency, and the page to go back to.
 export const dynamic = "force-dynamic";
 
 export const GET = async (request: Request): Promise<Response> => {
@@ -33,10 +39,13 @@ export const GET = async (request: Request): Promise<Response> => {
     console.error(`Store not configured for ${key}`);
     return storeUnavailable(item);
   }
+  const nonce = crypto.randomUUID();
   let checkout: PolarCheckout | null = null;
   try {
     checkout = await createCheckout({
+      ip: buyerIp(request.headers),
       item: key,
+      nonce,
       origin: url.origin,
       productId,
     });
@@ -50,5 +59,11 @@ export const GET = async (request: Request): Promise<Response> => {
   } catch (error) {
     console.error(error);
   }
-  return Response.redirect(checkout.url, 303);
+  return new Response(null, {
+    headers: {
+      Location: checkout.url,
+      "Set-Cookie": buyerCookie(nonce, url.protocol === "https:"),
+    },
+    status: 303,
+  });
 };

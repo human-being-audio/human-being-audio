@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { STUDIO } from "../../lib/catalog.ts";
+import { pageMeta } from "../../lib/metadata.ts";
 
 export const metadata: Metadata = {
-  alternates: { canonical: "/about" },
+  ...pageMeta("/about"),
   description:
     "Why Human Being Audio exists, why every plugin is open source, and the quality bar it holds itself to.",
   title: "About",

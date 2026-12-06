@@ -1,10 +1,11 @@
 import { ImageResponse } from "next/og";
 
 import { oklchToHex } from "../lib/color.ts";
+import { SHARE_SIZE } from "../lib/metadata.ts";
 
 // The 1200×630 card a link to the site unfurls into: the studio's dark screen, a glow in the
 // plug-in's own colour, its name, what it is and its price. Drawn by next/og at build time.
-export const SHARE_SIZE = { height: 630, width: 1200 };
+export { SHARE_SIZE } from "../lib/metadata.ts";
 
 export interface ShareImageInput {
   kicker: string;

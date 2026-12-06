@@ -18,6 +18,7 @@ import {
 import { manualPath } from "../../../lib/manuals.ts";
 import type { ProductMediaEntry } from "../../../lib/media.ts";
 import { PRODUCT_MEDIA } from "../../../lib/media.ts";
+import { pageMeta, pluginCard, priceTag } from "../../../lib/metadata.ts";
 import { PRODUCT_IMAGES } from "../../../lib/product-images.ts";
 import type { ProductRelease } from "../../../lib/releases.ts";
 import { readReleasesForPage } from "../../../lib/releases.ts";
@@ -57,9 +58,6 @@ const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });
 
 const PRESET_COUNT = /(?<count>\d+) factory (?<kind>presets|songs)/u;
 
-const priceLabel = (product: Product): string =>
-  product.tier === "free" ? "Free" : formatPrice(product.price);
-
 const presetCount = (product: Product): string | undefined => {
   const groups = PRESET_COUNT.exec(product.credits)?.groups;
   if (groups?.count === undefined || groups.kind === undefined) {
@@ -81,8 +79,8 @@ export const generateMetadata = async ({
   }
   const product = PRODUCTS_BY_SLUG[slug];
   return {
-    alternates: { canonical: pluginPath(product.slug) },
-    description: `${product.tagline} ${priceLabel(product)}, open source: VST3, Audio Unit and standalone for macOS, Windows and Ubuntu.`,
+    ...pageMeta(pluginPath(product.slug), pluginCard(product)),
+    description: `${product.tagline} ${priceTag(product)}, open source: VST3, Audio Unit and standalone for macOS, Windows and Ubuntu.`,
     title: `${product.name} · ${product.kind}`,
   };
 };
@@ -127,7 +125,7 @@ const ProductHero = ({ product, release, unavailable }: ProductHeroProps) => {
           <div>
             <dt>Price</dt>
             <dd>
-              {priceLabel(product)}
+              {priceTag(product)}
               {product.tier === "paid" && (
                 <span className="muted">
                   {" "}
@@ -200,7 +198,8 @@ const ProductMediaSection = ({
       <Image
         alt={product.alt}
         className="studio-interface"
-        preload
+        fetchPriority="high"
+        loading="eager"
         sizes={CARD_SIZES}
         src={fallbackImage}
       />
@@ -257,8 +256,8 @@ const ProductInstallSection = ({
         {product.tier === "paid" && sellsHere(BUNDLE) && (
           <li>
             <Link href="/#buy">
-              {nameOf(BUNDLE)}: every paid plugin of {EDITION},{" "}
-              {formatPrice(priceOf(BUNDLE))} →
+              {nameOf(BUNDLE)}: every paid plugin so far and every one released
+              in {EDITION}, {formatPrice(priceOf(BUNDLE))} →
             </Link>
           </li>
         )}
@@ -277,7 +276,7 @@ const BuyBar = ({ product, buy }: BuyBarProps) => (
     <div className="buybar__inner wrap">
       <p>
         <b>{product.name}</b>{" "}
-        <span className="muted">· {priceLabel(product)}</span>
+        <span className="muted">· {priceTag(product)}</span>
       </p>
       {buy !== null && product.tier === "paid" ? (
         <a

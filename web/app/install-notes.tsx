@@ -2,7 +2,6 @@ import type { Product, ProductFamily } from "../lib/catalog.ts";
 import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
 
 const REPOSITORY_SLUG = new URL(STUDIO.repository).pathname.slice(1);
-const FORMER_SLUG = new URL(STUDIO.formerRepository).pathname.slice(1);
 const SPELLED = [
   "zero",
   "one",
@@ -56,10 +55,9 @@ const InstallNotes = ({ product }: InstallNotesProps) => {
             {auType} and the VST3 in the system Audio Plug-Ins folder and the
             standalone in Applications.{" "}
             {product === undefined
-              ? `All ${spell(PRODUCTS.length)} plugins`
-              : product.name}{" "}
-            require macOS 12 or later and contain universal Apple Silicon and
-            Intel binaries.
+              ? `All ${spell(PRODUCTS.length)} plugins require macOS 12 or later and contain`
+              : `${product.name} requires macOS 12 or later and contains`}{" "}
+            universal Apple Silicon and Intel binaries.
           </p>
           {(product === undefined || product.slug === "tract-form") && (
             <p>
@@ -93,14 +91,7 @@ const InstallNotes = ({ product }: InstallNotesProps) => {
           Compare its SHA-256 with the value under Files and checksums. The
           GitHub release also includes SHA256SUMS and build provenance. Check
           provenance with{" "}
-          <code>gh attestation verify FILE --repo {REPOSITORY_SLUG}</code>. If
-          it finds no attestation, the file was built before the repository
-          moved on December 4, 2026: use{" "}
-          <code>
-            gh attestation verify FILE --owner {FORMER_SLUG.split("/")[0]}{" "}
-            --signer-repo {FORMER_SLUG}
-          </code>
-          .
+          <code>gh attestation verify FILE --repo {REPOSITORY_SLUG}</code>.
         </div>
       </details>
     </div>

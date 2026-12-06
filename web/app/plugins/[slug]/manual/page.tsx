@@ -23,6 +23,7 @@ import {
   referenceSections,
 } from "../../../../lib/manuals.ts";
 import { kitSections, quickStartFor } from "../../../../lib/manuals/kit.ts";
+import { pageMeta, pluginCard } from "../../../../lib/metadata.ts";
 import { pluginPath } from "../../../../lib/structured-data.ts";
 
 import "./manual.css";
@@ -47,7 +48,7 @@ export const generateMetadata = async ({
   }
   const product = PRODUCTS_BY_SLUG[slug];
   return {
-    alternates: { canonical: manualPath(product.slug) },
+    ...pageMeta(manualPath(product.slug), pluginCard(product)),
     description: `How to play ${product.name}: a quick start, every page of the editor, presets, macros, modulation, undo and A/B, and every parameter with its range and default.`,
     title: `${product.name} manual`,
   };

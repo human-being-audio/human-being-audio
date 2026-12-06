@@ -11,6 +11,7 @@ import {
   TRADEMARKS,
   UPDATED,
 } from "../../lib/legal.ts";
+import { pageMeta } from "../../lib/metadata.ts";
 import {
   BUNDLE,
   EDITION,
@@ -20,7 +21,7 @@ import {
 } from "../../lib/store.ts";
 
 export const metadata: Metadata = {
-  alternates: { canonical: "/terms" },
+  ...pageMeta("/terms"),
   description: `What you get when you buy a Human Being Audio plugin: signed installers, updates, support, a full refund within ${REFUND_DAYS} days, and the open-source license.`,
   title: "Terms of sale",
 };

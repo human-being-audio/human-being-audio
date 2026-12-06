@@ -11,10 +11,11 @@ import {
   VERCEL_ANALYTICS_PRIVACY,
   VERCEL_PRIVACY,
 } from "../../lib/legal.ts";
+import { pageMeta } from "../../lib/metadata.ts";
 import { SUPPORT_EMAIL } from "../../lib/store.ts";
 
 export const metadata: Metadata = {
-  alternates: { canonical: "/privacy" },
+  ...pageMeta("/privacy"),
   description:
     "What humanbeingaudio.com and the Human Being Audio plugins collect, and who handles your details when you buy.",
   title: "Privacy",

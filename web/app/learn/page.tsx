@@ -7,6 +7,7 @@ import {
   PRODUCTS_BY_SLUG,
   STUDIO,
 } from "../../lib/catalog.ts";
+import { pageMeta } from "../../lib/metadata.ts";
 
 import "./learn.css";
 
@@ -15,10 +16,10 @@ type HueStyle = CSSProperties & { "--hue": number };
 const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });
 
 export const metadata: Metadata = {
-  title: "DSP Field Guides",
+  ...pageMeta("/learn"),
   description:
     "Interactive, two-layer VST & audio DSP masterclasses — play live Web Audio engines in your browser on Layer 1, then trace the real-time C++20 math and source code on Layer 2.",
-  alternates: { canonical: "/learn" },
+  title: "DSP Field Guides",
 };
 
 const LearnHubPage = () => (
@@ -34,11 +35,11 @@ const LearnHubPage = () => (
           </p>
           <h1 className="fg-title">DSP Field Guides.</h1>
           <p className="fg-lede">
-            First-class interactive manuals and VST engineering masterclasses —
-            built straight from the real shipping C++20 engines inside Human
-            Being Audio. Play with live Web Audio sandboxes in plain English on
-            Layer 1, then peel back the math, Z-plane plots, and annotated
-            source code on Layer 2.
+            Interactive guides to the DSP inside Human Being Audio’s plugins,
+            built from the C++20 engines that ship. Play with live Web Audio
+            sandboxes in plain English on Layer 1, then read the math, Z-plane
+            plots and annotated source on Layer 2. The Pole Field guide is live;
+            the chapters after it are planned.
           </p>
         </div>
         <aside className="fg-manifesto" aria-label="Copyleft philosophy">

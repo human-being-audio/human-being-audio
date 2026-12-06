@@ -69,9 +69,15 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
     errors.push(error.message);
   });
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "Human Being Audio."
+  // Read as text (by screen readers and search engines), the stacked headline still has its spaces.
+  expect(await page.getByRole("heading", { level: 1 }).textContent()).toBe(
+    "Open-source plugins by Human Being Audio."
   );
+  const ogUrl = await page
+    .locator('meta[property="og:url"]')
+    .getAttribute("content");
+  expect(ogUrl).not.toBeNull();
+  expect(new URL(ogUrl ?? "").href).toBe(new URL("/", STUDIO.website).href);
   const studioMark = page.locator(".site-header .wordmark img");
   const tabIcon = await page.locator('link[rel="icon"]').getAttribute("href");
   expect(tabIcon).not.toBeNull();
@@ -175,6 +181,14 @@ test("every plug-in page states its facts, offer, files, structured data and ins
       "href",
       new URL(`/plugins/${slug}`, STUDIO.website).href
     );
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+      "content",
+      new URL(`/plugins/${slug}`, STUDIO.website).href
+    );
+    await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute(
+      "content",
+      new RegExp(`^${name}, `, "u")
+    );
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
     await expect(page.locator(".product-hero")).toContainText(tagline);
     const jsonLdText = await page
@@ -197,11 +211,16 @@ test("every plug-in page states its facts, offer, files, structured data and ins
       `${STUDIO.repository}/tree/main/products/${slug}`
     );
     const picture = page.locator("main img.studio-interface").first();
+    // The demo's poster or screenshot is the page's largest picture: it must not wait to be scrolled to.
+    await expect(picture).toHaveAttribute("loading", "eager");
     await picture.scrollIntoViewIfNeeded();
     await expect
       .poll(async () => await picture.evaluate(readNaturalWidth))
       .toBeGreaterThan(0);
     await expect(page.locator("#get details")).not.toHaveCount(0);
+    await expect(page.locator("#get")).toContainText(
+      `${name} requires macOS 12 or later and contains universal`
+    );
 
     const offer = page.locator("#offer");
     if (unavailable.includes(slug)) {
