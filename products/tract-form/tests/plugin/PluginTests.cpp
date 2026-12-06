@@ -1,6 +1,8 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include <hba/host/editor_scale.h>
+#include <memory>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -870,4 +872,40 @@ TEST_CASE("MPE: the sounding note's channel supplies pressure, slide and bend") 
     host.buffer.clear();
     host.processor.processBlock(host.buffer, master);
     CHECK(source(ModSource::pressure) == Approx(0.0f).margin(1e-3f));
+}
+
+TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    juce::MemoryBlock saved;
+    {
+        const auto edited = std::make_unique<tf::PluginProcessor>();
+        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
+        edited->getStateInformation(saved);
+    }
+    const auto reloaded = std::make_unique<tf::PluginProcessor>();
+    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
+    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("A size the player gives the editor is saved with the session, and the editor reopens at it",
+          "[plugin][state]") {
+    constexpr auto smallest = hba::ui::scaledExtent({ui::kDefaultWidth, ui::kDefaultHeight}, hba::ui::kMinEditorScale);
+    juce::MemoryBlock saved;
+    {
+        Host host;
+        PluginEditor editor(host.processor);
+        // Two sizes, so the last is a change whatever size the editor opened at; each is what a corner drag sets.
+        editor.setSize(ui::kDefaultWidth, ui::kDefaultHeight);
+        editor.setSize(smallest.width, smallest.height);
+        host.processor.getStateInformation(saved);
+    }
+    Host host;
+    host.processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    const auto scale = hba::host::sessionEditorScale(hba::host::sessionTree(host.processor));
+    REQUIRE(scale.has_value());
+    CHECK(*scale == Approx(hba::ui::kMinEditorScale));
+    const PluginEditor editor(host.processor);
+    CHECK(editor.getWidth() == smallest.width);
+    CHECK(editor.getHeight() == smallest.height);
 }

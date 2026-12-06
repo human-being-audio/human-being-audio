@@ -7,6 +7,7 @@
 
 #include <cstdio>
 #include <initializer_list>
+#include <string>
 
 namespace hba::kit {
 
@@ -39,7 +40,14 @@ TopBar::TopBar(Context& ctx, TopBarConfig config)
                  if (!context_.model.isSlotB())
                      context_.model.toggleAB();
              }),
-      undo_(ctx, "Undo", [this] { context_.model.undo(); }), redo_(ctx, "Redo", [this] { context_.model.redo(); }) {
+      undo_(ctx, "Undo", [this] { context_.model.undo(); }), redo_(ctx, "Redo", [this] { context_.model.redo(); }),
+      size_(
+          ctx, "",
+          [this] {
+              if (context_.model.openEditorSizeMenu)
+                  context_.model.openEditorSizeMenu(size_);
+          },
+          10.5f) {
     wordmark_.setName("About " + config_.wordmark);
     wordmark_.setWeight(Weight::medium);
     wordmark_.setActive(true);
@@ -59,9 +67,15 @@ TopBar::TopBar(Context& ctx, TopBarConfig config)
     };
     slotA_.setOnRightClick(copyMenu);
     slotB_.setOnRightClick(copyMenu);
+    size_.setOnRightClick([this] {
+        if (context_.model.openEditorSizeMenu)
+            context_.model.openEditorSizeMenu(size_);
+    });
+    size_.setVisible(false);
     for (visage::Frame* child :
          std::initializer_list<visage::Frame*>{&wordmark_, &prev_, &name_, &next_, &slotA_, &slotB_, &undo_, &redo_})
         addChild(child);
+    addChild(&size_);
     context_.live.push_back(this);
     tick();
 }
@@ -92,6 +106,16 @@ void TopBar::tick() {
     slotB_.setActive(context_.model.isSlotB());
     undo_.setEnabled(context_.model.canUndo());
     redo_.setEnabled(context_.model.canRedo());
+
+    // The plug-in's editor sets the size hooks after it builds the editor: the size appears at the first tick after.
+    const bool sized = context_.model.openEditorSizeMenu && context_.model.editorScale;
+    const int percent = sized ? static_cast<int>(context_.model.editorScale() * 100.0 + 0.5) : -1;
+    if (percent != shownPercent_) {
+        shownPercent_ = percent;
+        size_.setVisible(sized);
+        size_.setLabel(std::to_string(percent) + "%");
+        size_.setName("Editor size, " + std::to_string(percent) + "%");
+    }
 
     libraryOpen_.target = config_.libraryOpen && config_.libraryOpen() ? 1.0f : 0.0f;
     if (libraryOpen_.step(context_.dt, 0.05f))
@@ -130,6 +154,7 @@ void TopBar::resized() {
     x += px(6.0f);
     undo_.setBounds(x, 0.0f, px(38.0f), h);
     redo_.setBounds(x + px(44.0f), 0.0f, px(38.0f), h);
+    size_.setBounds(width() - px(40.0f), 0.0f, px(38.0f), h);
 }
 
 void TopBar::draw(visage::Canvas& canvas) {
@@ -158,7 +183,7 @@ void TopBar::draw(visage::Canvas& canvas) {
     // catching peaks under its ceiling is not one. What the limiter takes off shows on its own, as a
     // short mark hanging back from the right end of the scale, so a patch that leans on it reads at a
     // glance without the level itself turning red.
-    const float mx = px(1150.0f), mw = px(64.0f);
+    const float mx = px(1150.0f), mw = px(52.0f);
     const float line = std::max(1.0f, px(1.4f));
     const float levels[2] = {peakL_, peakR_};
     for (int ch = 0; ch < 2; ++ch) {
@@ -181,7 +206,7 @@ void TopBar::draw(visage::Canvas& canvas) {
         std::snprintf(buf, sizeof buf, "-inf");
     else
         std::snprintf(buf, sizeof buf, "%.1f", static_cast<double>(peak));
-    text(canvas, context_, buf, width() - px(36.0f) - px(60.0f), 0.0f, px(60.0f), height(), 11.0f, 0.9f,
+    text(canvas, context_, buf, width() - px(48.0f) - px(60.0f), 0.0f, px(60.0f), height(), 11.0f, 0.9f,
          Weight::regular, visage::Font::kRight);
     hline(canvas, 0.0f, height() - 0.5f, width(), 1.0f, t.inkA(0.07f));
 }

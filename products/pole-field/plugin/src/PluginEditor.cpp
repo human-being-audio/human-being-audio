@@ -23,8 +23,7 @@ hba::host::StudioAboutConfig aboutConfig() {
 }
 
 PluginEditor::PluginEditor(PluginProcessor& processor)
-    : StudioPluginEditor(processor, ui::kMinWidth, ui::kMinHeight, ui::kDefaultWidth, ui::kDefaultHeight, 0xff09090bu,
-                         aboutConfig()) {}
+    : StudioPluginEditor(processor, {ui::kDefaultWidth, ui::kDefaultHeight}, 0xff09090bu, aboutConfig()) {}
 
 bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {
     for (const auto& path : files) {

@@ -15,7 +15,7 @@ const manual: ProductManual = {
     "Drag the stage’s WAV corner onto a track to get the hit as audio. Or open Compose, play a pattern, and drag out its MIDI or a loop.",
   ],
   layout: [
-    "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage draws the hit as frequency over time, measured from the engine’s own render under the lines its formulas draw. Sub-Link is on its right. Along its bottom are the stations, in the order a kick is made: Play, Core, Impact, Shape, Master and Compose. Click a station to open its page in the deck. The source strip there holds Env 1, Env 2, LFO, Velocity, Note and Random, and the matrix. Datum opens at 1280 × 800 and can be made as small as 960 × 600.",
+    "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage draws the hit as frequency over time, measured from the engine’s own render under the lines its formulas draw. Sub-Link is on its right. Along its bottom are the stations, in the order a kick is made: Play, Core, Impact, Shape, Master and Compose. Click a station to open its page in the deck. The source strip there holds Env 1, Env 2, LFO, Velocity, Note and Random, and the matrix. Datum opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size.",
     "With no routes, velocity changes only a hit’s level. The default routes add more: Velocity lowers Force, Beater tone and Noise tone for softer hits, so a soft hit is struck more gently, not just played quieter. A full-velocity hit plays the values as set.",
   ],
   pages: [

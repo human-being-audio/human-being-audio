@@ -17,7 +17,7 @@ const manual: ProductManual = {
   ],
   layout: [
     "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage holds two periods of the sound, read from a rising zero crossing of the master: the sub in ink, the growl faint and the output lit, with the spectrum under them. The puck on it shows Morph and Drive as set (a ring) and as played (a dot). Along the stage are the eight stations, each with its value line and a small picture; click one to open its page. The source strip is captioned Motion and holds Mod 1 to 6, Vel, Note, Wheel, Press, Slide, Rand and the matrix. A modulator’s chip opens its page, and the others open the matrix.",
-    "The macro bar’s right end sums up the voicing and opens the Play page, where it lives. Tract Form opens at 1280 × 800 on the Voices page, and can be made as small as 960 × 600.",
+    "The macro bar’s right end sums up the voicing and opens the Play page, where it lives. Tract Form opens on the Voices page at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size.",
   ],
   pages: [
     {

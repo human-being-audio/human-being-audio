@@ -11,12 +11,17 @@
 
 #include <concepts>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <vector>
+
+namespace visage {
+class Frame;
+}
 
 namespace hba::kit {
 
@@ -228,6 +233,12 @@ class Model {
     virtual bool isSlotB() const { return false; }
     virtual void toggleAB() {}
     virtual void copyAB() {}
+
+    // Set by the plug-in's editor (hba::host::StudioPluginEditor), which owns the window's size: its scale now
+    // (1 is the design size) and its size menu, opened from the top bar. Unset where nothing hosts the editor
+    // (the off-screen harness), and the top bar then offers no size.
+    std::function<double()> editorScale;
+    std::function<void(visage::Frame& anchor)> openEditorSizeMenu;
 
     // So a product can write model.get(ParamId::cutoff) with its own enum.
     template <ParamEnum E> float get(E id) const { return get(static_cast<int>(id)); }

@@ -13,8 +13,6 @@ namespace bn::ui {
 
 inline constexpr int kDefaultWidth = 1280;
 inline constexpr int kDefaultHeight = 800;
-inline constexpr int kMinWidth = 960;
-inline constexpr int kMinHeight = 600;
 
 class Editor : public hba::kit::EditorBase {
   public:

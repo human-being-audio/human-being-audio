@@ -1,5 +1,9 @@
 import type { Product, ProductFamily } from "../lib/catalog.ts";
 import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
+import { LINUX_DISTRIBUTION } from "../lib/requirements.ts";
+
+const MACOS = `macOS ${STUDIO.platforms.macos.minimum} or later`;
+const LINUX_ARCHITECTURES = STUDIO.platforms.linux.architectures.join("/");
 
 const REPOSITORY_SLUG = new URL(STUDIO.repository).pathname.slice(1);
 const SPELLED = [
@@ -55,8 +59,8 @@ const InstallNotes = ({ product }: InstallNotesProps) => {
             {auType} and the VST3 in the system Audio Plug-Ins folder and the
             standalone in Applications.{" "}
             {product === undefined
-              ? `All ${spell(PRODUCTS.length)} plugins require macOS 12 or later and contain`
-              : `${product.name} requires macOS 12 or later and contains`}{" "}
+              ? `All ${spell(PRODUCTS.length)} plugins require ${MACOS} and contain`
+              : `${product.name} requires ${MACOS} and contains`}{" "}
             universal Apple Silicon and Intel binaries.
           </p>
           {(product === undefined || product.slug === "tract-form") && (
@@ -80,9 +84,10 @@ const InstallNotes = ({ product }: InstallNotesProps) => {
       <details>
         <summary>Ubuntu</summary>
         <div className="faq__body">
-          On Ubuntu 26.04 x86_64, extract the archive and copy the entire .vst3
-          directory into <code>~/.vst3/</code>. Rescan in your host. The
-          standalone runs from the extracted Standalone folder.
+          On {LINUX_DISTRIBUTION} ({LINUX_ARCHITECTURES}), extract the archive
+          and copy the entire .vst3 directory into <code>~/.vst3/</code>. Rescan
+          in your host. The standalone runs from the extracted Standalone
+          folder.
         </div>
       </details>
       <details>

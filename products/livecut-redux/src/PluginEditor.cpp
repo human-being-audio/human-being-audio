@@ -23,7 +23,6 @@ hba::host::StudioAboutConfig aboutConfig() {
 juce::AudioProcessorEditor* createEditor(LivecutAudioProcessor& processor) { return new PluginEditor(processor); }
 
 PluginEditor::PluginEditor(LivecutAudioProcessor& processor)
-    : StudioPluginEditor(processor, lc::ui::kMinWidth, lc::ui::kMinHeight, lc::ui::kDefaultWidth,
-                         lc::ui::kDefaultHeight, 0xff09090bu, aboutConfig()) {}
+    : StudioPluginEditor(processor, {lc::ui::kDefaultWidth, lc::ui::kDefaultHeight}, 0xff09090bu, aboutConfig()) {}
 
 } // namespace livecut
