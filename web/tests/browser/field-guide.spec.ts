@@ -74,5 +74,13 @@ test("navigate to Field Guides hub and open Pole Field interactive masterclass",
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
 
+  // Closing download CTA opens Pole Field's plug-in page directly at its downloads/offer section
+  const downloadCta = page.getByRole("link", { name: /Download Signed macOS \/ Win \/ Linux Build/i });
+  await expect(downloadCta).toHaveAttribute("href", "/plugins/pole-field#offer");
+  await downloadCta.click();
+  await expect(page).toHaveURL(/\/plugins\/pole-field#offer$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pole Field");
+  await expect(page.locator("#offer")).toBeVisible();
+
   expect(errors).toEqual([]);
 });
