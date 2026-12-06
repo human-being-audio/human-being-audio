@@ -195,6 +195,13 @@ jobs:
       - run: cmake --preset ci
       - run: cmake --build --preset ci
       - run: xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset ci
+      - name: Hold the Linux plug-ins to the requirements the website prints
+        env:
+          PRODUCT: ${{ matrix.product }}
+        run: |
+          artefacts="build/ci/$(python3 -c 'import json, sys; print(json.load(open("../../studio.json"))["products"][sys.argv[1]]["artifacts"])' "$PRODUCT")"
+          python3 ../../factory/release/linux_runtime.py check "$artefacts"
+          bash ../../factory/release/linux-distros.sh "$artefacts"
       - name: Check studio C++ with clang-tidy
         env:
           HBA_QUALITY_BASE: ${{ needs.plan.outputs.base }}

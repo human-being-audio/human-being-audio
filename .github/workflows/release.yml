@@ -241,6 +241,11 @@ jobs:
             python3 factory/release/verify_product.py "$PRODUCT" "$HOME/.vst3/$name.vst3"
             bash factory/release/validate-installed.sh "$name" "$HOME/.vst3/$name.vst3" "$app"
           done 3< <(python3 factory/release/release.py plugins "$PRODUCT")
+      - name: Hold the Linux plug-ins to the requirements the website prints
+        if: runner.os == 'Linux'
+        run: |
+          python3 factory/release/linux_runtime.py check "$RUNNER_TEMP/installed/$NAME"
+          bash factory/release/linux-distros.sh "$RUNNER_TEMP/installed/$NAME"
 
       - name: Stage the tested package in the private draft
         env:

@@ -209,7 +209,7 @@ for (const [os, label] of platforms) {
         card.getByRole("link", { exact: true, name: label })
       ).toHaveCount(0);
       const buy = card.getByRole("link", {
-        name: /^Buy for macOS, Windows and Linux/u,
+        name: /^Buy for macOS, Windows and /u,
       });
       await expect(buy).toHaveCount(1);
       expect(await buy.getAttribute("href")).toBe(

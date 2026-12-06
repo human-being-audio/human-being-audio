@@ -9,12 +9,13 @@ import { ViewTransition } from "react";
 import type { Product } from "../../../lib/catalog.ts";
 import {
   isProductSlug,
-  PLATFORMS,
   PRODUCT_SLUGS,
   PRODUCTS,
   PRODUCTS_BY_SLUG,
   STUDIO,
 } from "../../../lib/catalog.ts";
+import type { KnownIssue } from "../../../lib/known-issues.ts";
+import { readKnownIssues } from "../../../lib/known-issues.ts";
 import { manualPath } from "../../../lib/manuals.ts";
 import type { ProductMediaEntry } from "../../../lib/media.ts";
 import { PRODUCT_MEDIA } from "../../../lib/media.ts";
@@ -22,6 +23,7 @@ import { pageMeta, pluginCard, priceTag } from "../../../lib/metadata.ts";
 import { PRODUCT_IMAGES } from "../../../lib/product-images.ts";
 import type { ProductRelease } from "../../../lib/releases.ts";
 import { readReleasesForPage } from "../../../lib/releases.ts";
+import { formatNames, SYSTEM_NAMES } from "../../../lib/requirements.ts";
 import {
   BUNDLE,
   EDITION,
@@ -46,6 +48,7 @@ import {
 } from "../../product-media.tsx";
 import ShowcasePlayer from "../../showcase-player.tsx";
 import { ProductFiles, ProductOffer } from "../product-offer.tsx";
+import SystemRequirements from "../system-requirements.tsx";
 
 // Every page is built ahead from the catalogue and refreshed with the release feed.
 export const revalidate = 60;
@@ -89,9 +92,20 @@ interface ProductHeroProps {
   product: Product;
   release: ProductRelease | undefined;
   unavailable: boolean;
+  knownIssues: KnownIssue[] | null;
 }
 
-const ProductHero = ({ product, release, unavailable }: ProductHeroProps) => {
+const FORMATS = formatNames(["VST3", "AU", "Standalone"]).replace(
+  "Audio Unit",
+  "Audio Unit (macOS)"
+);
+
+const ProductHero = ({
+  product,
+  release,
+  unavailable,
+  knownIssues,
+}: ProductHeroProps) => {
   const { slug } = product;
   const presets = presetCount(product);
   return (
@@ -136,11 +150,13 @@ const ProductHero = ({ product, release, unavailable }: ProductHeroProps) => {
           </div>
           <div>
             <dt>Formats</dt>
-            <dd>VST3 · Audio Unit · Standalone</dd>
+            <dd>{FORMATS}</dd>
           </div>
           <div>
             <dt>Runs on</dt>
-            <dd>{Object.values(PLATFORMS).join(" · ")}</dd>
+            <dd>
+              <a href="#requirements">{SYSTEM_NAMES.join(" · ")}</a>
+            </dd>
           </div>
           <div>
             <dt>Source</dt>
@@ -157,6 +173,7 @@ const ProductHero = ({ product, release, unavailable }: ProductHeroProps) => {
             </div>
           )}
         </dl>
+        <SystemRequirements knownIssues={knownIssues} product={product} />
       </div>
       <div
         aria-hidden="true"
@@ -303,7 +320,10 @@ const PluginPage = async ({ params }: PluginPageProps) => {
     notFound();
   }
   const product = PRODUCTS_BY_SLUG[slug];
-  const { releases, errors, unavailable } = await readReleasesForPage();
+  const [{ releases, errors, unavailable }, knownIssues] = await Promise.all([
+    readReleasesForPage(),
+    readKnownIssues(product),
+  ]);
   const release = releases.find((r) => r.product === slug);
   const media = PRODUCT_MEDIA[slug];
   const fallbackImage = PRODUCT_IMAGES[slug];
@@ -332,6 +352,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
         style={hueStyle(product.hue)}
       >
         <ProductHero
+          knownIssues={knownIssues}
           product={product}
           release={release}
           unavailable={unavailable || errors.has(slug)}

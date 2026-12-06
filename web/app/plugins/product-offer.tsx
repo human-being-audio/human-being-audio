@@ -1,6 +1,7 @@
 import type { Product } from "../../lib/catalog.ts";
 import { PLATFORMS } from "../../lib/catalog.ts";
 import type { ProductRelease } from "../../lib/releases.ts";
+import { SYSTEMS } from "../../lib/requirements.ts";
 import { formatPrice, PORTAL, productOffer } from "../../lib/store.ts";
 import SaleTerms from "../sale-terms.tsx";
 
@@ -26,7 +27,7 @@ const offerNotes = ({
     ) === true
   ) {
     notes.push(
-      "The signed macOS, Windows and Linux installers of this version are sold through the store, which isn’t open yet. The source is free on GitHub."
+      `The signed ${SYSTEMS} installers of this version are sold through the store, which isn’t open yet. The source is free on GitHub.`
     );
   }
   if (release !== undefined) {
@@ -75,7 +76,7 @@ export const ProductOffer = ({
             href={buy}
             rel="nofollow"
           >
-            Buy for macOS, Windows and Linux · {formatPrice(product.price)}
+            Buy for {SYSTEMS} · {formatPrice(product.price)}
           </a>
         )}
         {downloads.map((asset) => (

@@ -19,6 +19,91 @@
     ],
     "archiveRepository": "https://github.com/human-being-audio/installer-archive"
   },
+  "platforms": {
+    "macos": {
+      "name": "macOS",
+      "minimum": "12",
+      "architectures": [
+        "arm64",
+        "x86_64"
+      ],
+      "formats": [
+        "VST3",
+        "AU",
+        "Standalone"
+      ],
+      "graphics": "Metal",
+      "runner": "macos-26"
+    },
+    "windows": {
+      "name": "Windows",
+      "minimum": "10",
+      "architectures": [
+        "x64"
+      ],
+      "formats": [
+        "VST3",
+        "Standalone"
+      ],
+      "graphics": "Direct3D 11",
+      "runner": "windows-2025-vs2026"
+    },
+    "linux": {
+      "name": "Linux",
+      "architectures": [
+        "x86_64"
+      ],
+      "formats": [
+        "VST3",
+        "Standalone"
+      ],
+      "graphics": "Vulkan",
+      "runner": "ubuntu-26.04",
+      "glibc": "2.43",
+      "glibcxx": "3.4.32",
+      "runsOn": [
+        {
+          "name": "Ubuntu 26.04 LTS",
+          "image": "ubuntu:26.04"
+        }
+      ],
+      "doesNotRunOn": [
+        {
+          "name": "Ubuntu 24.04 LTS",
+          "image": "ubuntu:24.04"
+        },
+        {
+          "name": "Debian 13",
+          "image": "debian:13"
+        },
+        {
+          "name": "Debian 12",
+          "image": "debian:12"
+        }
+      ],
+      "libraries": {
+        "libasound.so.2": "libasound2t64|libasound2",
+        "libfontconfig.so.1": "libfontconfig1",
+        "libfreetype.so.6": "libfreetype6",
+        "libvulkan.so.1": "libvulkan1",
+        "libwayland-client.so.0": "libwayland-client0",
+        "libwayland-cursor.so.0": "libwayland-cursor0",
+        "libX11.so.6": "libx11-6",
+        "libxcb-present.so.0": "libxcb-present0",
+        "libxcb.so.1": "libxcb1",
+        "libXcursor.so.1": "libxcursor1",
+        "libXext.so.6": "libxext6",
+        "libXinerama.so.1": "libxinerama1",
+        "libxkbcommon.so.0": "libxkbcommon0",
+        "libXrandr.so.2": "libxrandr2"
+      }
+    }
+  },
+  "formatsNotOffered": [
+    "AAX",
+    "CLAP",
+    "LV2"
+  ],
   "products": {
     "livecut-redux": {
       "name": "Livecut Redux",
