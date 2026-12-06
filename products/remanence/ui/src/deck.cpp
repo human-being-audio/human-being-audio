@@ -193,17 +193,43 @@ std::unique_ptr<Page> headsPage(Context& ctx, std::shared_ptr<Pictured> pictured
     auto& g = p.display();
     g.setInsets(36.0f, 24.0f, 12.0f, 20.0f);
     const Axis timeAxis{20.0f, 2000.0f, true};
-    {
-        auto h = hba::kit::handle(ctx.model, "Head 1 Tap", ParamId::head1Time, ParamId::head1Level);
+    const auto setHeadTiming = [&ctx](double desiredHeadMs, int hd) {
+        const auto pat = static_cast<HeadPattern>(choiceOf(ctx, ParamId::headPattern));
+        const double ratio = std::max(0.1, headRatios(pat)[static_cast<std::size_t>(hd)]);
+        const double baseMs = std::clamp(desiredHeadMs / ratio, 20.0, 2000.0);
+        if (flagOf(ctx, ParamId::headSync)) {
+            const double bpm = std::max(20.0, static_cast<double>(ctx.model.visuals().engine.bpm));
+            const double targetLog = std::log(baseMs);
+            int best = 0;
+            double bestErr = 1.0e9;
+            for (std::size_t i = 0; i < choices::headBeatQuarters.size(); ++i) {
+                const double bMs = std::clamp(choices::headBeatQuarters[i] * (60000.0 / bpm), 20.0, 2000.0);
+                const double err = std::abs(std::log(bMs) - targetLog);
+                if (err < bestErr) {
+                    bestErr = err;
+                    best = static_cast<int>(i);
+                }
+            }
+            ctx.model.set(ParamId::headBeats, static_cast<float>(best));
+        } else {
+            ctx.model.set(ParamId::head1Time, ctx.model.throughRoutes(ParamId::head1Time, baseMs));
+        }
+    };
+    const std::array<const char*, kHeadCount> headLabels{"Head 1 Tap", "Head 2 Tap", "Head 3 Tap", "Head 4 Tap"};
+    for (int hd = 0; hd < kHeadCount; ++hd) {
+        auto h = hba::kit::handle(ctx.model, headLabels[static_cast<std::size_t>(hd)], ParamId::head1Time,
+                                  headLevelParam(hd));
         h.follow = true;
-        h.place = [pictured, timeAxis](bool played) {
+        h.place = [pictured, timeAxis, hd](bool played) {
             const Pictures& now = played ? pictured->now() : pictured->rest();
-            return visage::Point{timeAxis.unit(static_cast<float>(now.headMs[0])), static_cast<float>(now.headLvl[0])};
+            return visage::Point{
+                timeAxis.unit(static_cast<float>(now.headMs[static_cast<std::size_t>(hd)])),
+                std::clamp(static_cast<float>(now.headLvl[static_cast<std::size_t>(hd)]) / 1.08f, 0.0f, 1.0f)};
         };
-        h.pick = [&ctx, timeAxis](visage::Point u) {
-            if (!flagOf(ctx, ParamId::headSync))
-                ctx.model.set(ParamId::head1Time, ctx.model.throughRoutes(ParamId::head1Time, timeAxis.value(u.x)));
-            ctx.model.set(ParamId::head1Level, ctx.model.throughRoutes(ParamId::head1Level, u.y));
+        h.pick = [&ctx, timeAxis, setHeadTiming, hd](visage::Point u) {
+            setHeadTiming(timeAxis.value(u.x), hd);
+            const ParamId lvlId = headLevelParam(hd);
+            ctx.model.set(lvlId, ctx.model.throughRoutes(lvlId, std::clamp(static_cast<double>(u.y) * 1.08, 0.0, 1.0)));
         };
         g.addHandle(std::move(h));
     }

@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Remanence's stage:
+// Remanence's playable stage:
 //   - Top row: Live tape/dub summary on the left, Modulation source strip on the right.
-//   - Left hero: Live 4-Head Tape Transport & Dub Echo Timeline (counter-rotating tape reels
-//     coupled to capstan motor speed, taut oxide ribbon, 4 directly draggable playback heads
-//     H1..H4 with live RMS glow, feedback decay arcs in slate-teal, draggable Tap Time x
-//     Feedback plot, and tactile Send Throw / Freeze / Brake / Tape Bus pills).
-//   - Right hero: Live Jiles-Atherton Ferromagnetic B-H Hysteresis Loop (exact steady-state
-//     B-H curve in Oxide Gold-Ochre from rm::computeBhLoop, live magnetic flux operating dot
-//     (H, M), live FLUX saturation knee meter, and interactive Drive x Bias drag plane).
+//   - Left hero: Interactive 4-Head Tape Transport & Dub Echo Timeline:
+//       * Tactile top pills: SEND THROW, FREEZE, BRAKE (tap to latch, press-and-hold > 220 ms for
+//         momentary performance trigger!), and TAPE BUS.
+//       * Direct transport strip between reels: SYNC toggle, TIME/DIV drag/scroll pill, PATTERN
+//         cycle pill, and ROUTING cycle pill — full timing control without leaving the Stage.
+//       * Twin spinning magnetic reels: press-and-hold on either reel to thumb-brake the capstan!
+//       * 4 playback heads H1..H4: 2D draggable (horizontal = delay time / beat division in both
+//         Free and Sync modes, vertical = head level), quick-click to punch a head on/off like a
+//         Space Echo switch, scroll wheel to mix, double-click to reset, right-click for mod menu.
+//       * Open timeline drag: 2D Delay Time / Division (X) x Dub Feedback (Y).
+//   - Right hero: Live Jiles-Atherton Ferromagnetic B-H Hysteresis Loop:
+//       * Clickable/scrollable Formulation (Ferric/Chrome/Metal/Worn) and Speed (3.75..30 IPS)
+//         pills right in the header.
+//       * 2D draggable Drive x Bias plane with precision hover crosshairs, scroll-wheel Drive,
+//         double-click reset, live magnetic flux dot (H, M), and live FLUX knee meter.
 //   - Bottom strip: Five clickable stations (Tape, Heads, Dub Loop, Tone, Output) with live
-//     mini-pictures, smooth hover glow, active accent bar, and keyboard/screen-reader Hotspots.
+//     mini-pictures, smooth hover pills, active accent bar, and keyboard/screen-reader Hotspots.
 #include "panels.h"
 #include "pictures.h"
 
@@ -20,6 +28,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -63,6 +72,43 @@ std::string pct(float v) {
 
 std::string choiceText(const Context& ctx, ParamId id) { return hba::kit::choiceName(ctx, static_cast<int>(id)); }
 
+// Map a desired base tap time (ms) at current host BPM to the nearest musical beat division index (0..11).
+int nearestBeatIndex(double baseMs, double bpm) {
+    const double safeBpm = std::clamp(bpm, 20.0, 400.0);
+    const double targetLog = std::log(std::clamp(baseMs, 15.0, 2400.0));
+    int best = 0;
+    double bestErr = 1.0e9;
+    for (std::size_t i = 0; i < choices::headBeatQuarters.size(); ++i) {
+        const double beatMs = std::clamp(choices::headBeatQuarters[i] * (60000.0 / safeBpm), 20.0, 2000.0);
+        const double err = std::abs(std::log(beatMs) - targetLog);
+        if (err < bestErr) {
+            bestErr = err;
+            best = static_cast<int>(i);
+        }
+    }
+    return best;
+}
+
+// Set base delay timing cleanly in either Tempo Sync (beat division) or Free (ms) mode.
+void applyBaseTiming(Context& ctx, double baseMs) {
+    if (flagOf(ctx, ParamId::headSync)) {
+        const double bpm = std::max(20.0, static_cast<double>(ctx.model.visuals().engine.bpm));
+        const int idx = nearestBeatIndex(baseMs, bpm);
+        ctx.model.set(ParamId::headBeats, static_cast<float>(idx));
+    } else {
+        const double clamped = std::clamp(baseMs, 20.0, 2000.0);
+        ctx.model.set(ParamId::head1Time, ctx.model.throughRoutes(ParamId::head1Time, clamped));
+    }
+}
+
+double currentBaseMs(const Context& ctx) {
+    const double bpm = std::max(20.0, static_cast<double>(ctx.model.visuals().engine.bpm));
+    if (!flagOf(ctx, ParamId::headSync))
+        return std::clamp(static_cast<double>(ctx.model.get(ParamId::head1Time)), 20.0, 2000.0);
+    const auto idx = static_cast<std::size_t>(std::clamp(choiceOf(ctx, ParamId::headBeats), 0, 11));
+    return std::clamp(choices::headBeatQuarters[idx] * (60000.0 / bpm), 20.0, 2000.0);
+}
+
 std::string stationValue(Context& ctx, Focus f) {
     auto& m = ctx.model;
     switch (f) {
@@ -90,11 +136,316 @@ std::string stationValue(Context& ctx, Focus f) {
     }
 }
 
+// Tactile stage pill toggle. When `momentaryHold` is true, a quick tap (< 220 ms) latches ON/OFF,
+// while pressing and holding (> 220 ms) acts as a momentary performance trigger that springs back
+// OFF on release — ideal for live tape brakes, send throws, and sound-on-sound slices.
+class PillToggle final : public Panel {
+  public:
+    PillToggle(Context& ctx, ParamId id, const char* label, unsigned activeCol, bool momentaryHold = false)
+        : Panel(ctx), id_(id), label_(label), activeCol_(activeCol), momentaryHold_(momentaryHold) {}
+
+    void tick() override {
+        if (!isDrawing())
+            return;
+        const float v = context_.model.get(id_);
+        const float k = v * 7.0f + (hovered_ ? 1.0f : 0.0f) + (held_ ? 2.0f : 0.0f);
+        if (k != drawnKey_) {
+            drawnKey_ = k;
+            redraw();
+        }
+    }
+
+    void draw(visage::Canvas& canvas) override {
+        const auto& t = context_.theme;
+        const bool on = flagOf(context_, id_);
+        const float w = width(), h = height();
+        canvas.setColor(on ? hba::ui::colour::withAlpha(activeCol_, 0.22f) : t.inkA(hovered_ ? 0.09f : 0.04f));
+        canvas.roundedRectangle(0.0f, 0.0f, w, h, px(4.0f));
+        canvas.setColor(on ? activeCol_ : t.inkA(hovered_ ? 0.30f : 0.14f));
+        canvas.roundedRectangleBorder(0.5f, 0.5f, w - 1.0f, h - 1.0f, px(4.0f), 1.0f);
+        caps(canvas, context_, label_, 0.0f, (h - px(10.0f)) * 0.5f, px(10.0f), on ? 0.96f : (hovered_ ? 0.84f : 0.62f),
+             7.8f, visage::Font::kCenter, w, on ? activeCol_ : t.ink);
+    }
+
+    void mouseEnter(const visage::MouseEvent&) override {
+        hovered_ = true;
+        redraw();
+    }
+    void mouseExit(const visage::MouseEvent&) override {
+        hovered_ = false;
+        redraw();
+    }
+    void mouseDown(const visage::MouseEvent& e) override {
+        if (e.isRightButton()) {
+            hba::kit::showControlMenu(context_, *this, static_cast<int>(id_), e.position);
+            return;
+        }
+        wasOnBeforePress_ = flagOf(context_, id_);
+        held_ = true;
+        pressTime_ = std::chrono::steady_clock::now();
+        const bool next = !wasOnBeforePress_;
+        context_.model.begin(id_);
+        context_.model.set(id_, next ? 1.0f : 0.0f);
+        if (!momentaryHold_ || wasOnBeforePress_) {
+            context_.model.end(id_);
+            gestureOpen_ = false;
+        } else {
+            gestureOpen_ = true;
+        }
+        redraw();
+    }
+    void mouseUp(const visage::MouseEvent&) override {
+        if (!held_)
+            return;
+        held_ = false;
+        if (gestureOpen_) {
+            const auto elapsedMs =
+                std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - pressTime_)
+                    .count();
+            // Press-and-hold (> 220 ms) behaves as a momentary performance trigger.
+            if (elapsedMs >= 220 && !wasOnBeforePress_)
+                context_.model.set(id_, 0.0f);
+            context_.model.end(id_);
+            gestureOpen_ = false;
+        }
+        redraw();
+    }
+
+  private:
+    ParamId id_;
+    const char* label_;
+    unsigned activeCol_;
+    bool momentaryHold_ = false;
+    bool hovered_ = false;
+    bool held_ = false;
+    bool wasOnBeforePress_ = false;
+    bool gestureOpen_ = false;
+    std::chrono::steady_clock::time_point pressTime_{};
+    float drawnKey_ = -1.0f;
+};
+
+// Clickable & scrollable choice selector pill (Formulation, Speed, Pattern, Routing) directly on Stage.
+class ChoicePill final : public Panel {
+  public:
+    ChoicePill(Context& ctx, ParamId id, int count, unsigned accentCol, Focus openFocus)
+        : Panel(ctx), id_(id), count_(count), accentCol_(accentCol), openFocus_(openFocus) {}
+
+    void tick() override {
+        if (!isDrawing())
+            return;
+        const float k = context_.model.get(id_) * 13.0f + (hovered_ ? 1.0f : 0.0f);
+        if (k != drawnKey_) {
+            drawnKey_ = k;
+            redraw();
+        }
+    }
+
+    void draw(visage::Canvas& canvas) override {
+        const auto& t = context_.theme;
+        const float w = width(), h = height();
+        canvas.setColor(hovered_ ? hba::ui::colour::withAlpha(accentCol_, 0.14f) : t.inkA(0.04f));
+        canvas.roundedRectangle(0.0f, 0.0f, w, h, px(4.0f));
+        canvas.setColor(hovered_ ? hba::ui::colour::withAlpha(accentCol_, 0.65f) : t.inkA(0.14f));
+        canvas.roundedRectangleBorder(0.5f, 0.5f, w - 1.0f, h - 1.0f, px(4.0f), 1.0f);
+        const std::string label = choiceText(context_, id_);
+        caps(canvas, context_, label, 0.0f, (h - px(10.0f)) * 0.5f, px(10.0f), hovered_ ? 0.98f : 0.84f, 7.8f,
+             visage::Font::kCenter, w, hovered_ ? t.ink : accentCol_);
+    }
+
+    void mouseEnter(const visage::MouseEvent&) override {
+        hovered_ = true;
+        redraw();
+    }
+    void mouseExit(const visage::MouseEvent&) override {
+        hovered_ = false;
+        redraw();
+    }
+    void mouseDown(const visage::MouseEvent& e) override {
+        if (e.isRightButton()) {
+            hba::kit::showControlMenu(context_, *this, static_cast<int>(id_), e.position);
+            return;
+        }
+        context_.setFocus(openFocus_);
+        const int dir = e.isShiftDown() ? -1 : 1;
+        stepChoice(dir);
+    }
+    bool mouseWheel(const visage::MouseEvent& e) override {
+        stepChoice(e.wheel_delta_y > 0.0f ? 1 : -1);
+        return true;
+    }
+
+  private:
+    void stepChoice(int delta) {
+        const int cur = choiceOf(context_, id_);
+        const int next = (cur + delta + count_) % count_;
+        context_.model.begin(id_);
+        context_.model.set(id_, static_cast<float>(next));
+        context_.model.end(id_);
+        redraw();
+    }
+
+    ParamId id_;
+    int count_;
+    unsigned accentCol_;
+    Focus openFocus_;
+    bool hovered_ = false;
+    float drawnKey_ = -1.0f;
+};
+
+// Interactive Stage Delay Timing pill: displays `1/8.` in Sync mode or `250 ms` in Free mode.
+// Drag horizontally/vertically, scroll wheel, or click left/right edges to adjust delay timing live!
+class TimingPill final : public Panel {
+  public:
+    explicit TimingPill(Context& ctx) : Panel(ctx) {}
+
+    void tick() override {
+        if (!isDrawing())
+            return;
+        Key k;
+        k(context_.model.get(ParamId::headSync))(context_.model.get(ParamId::headBeats))(
+            context_.model.get(ParamId::head1Time))(hovered_ ? 1.0f : 0.0f)(dragging_ ? 1.0f : 0.0f);
+        if (k.asFloat() != drawnKey_) {
+            drawnKey_ = k.asFloat();
+            redraw();
+        }
+    }
+
+    void draw(visage::Canvas& canvas) override {
+        const auto& t = context_.theme;
+        const float w = width(), h = height();
+        const bool hot = hovered_ || dragging_;
+        canvas.setColor(hot ? hba::ui::colour::withAlpha(oxideColour(), 0.16f) : t.inkA(0.05f));
+        canvas.roundedRectangle(0.0f, 0.0f, w, h, px(4.0f));
+        canvas.setColor(hot ? oxideColour() : hba::ui::colour::withAlpha(oxideColour(), 0.35f));
+        canvas.roundedRectangleBorder(0.5f, 0.5f, w - 1.0f, h - 1.0f, px(4.0f), 1.0f);
+        const std::string label =
+            flagOf(context_, ParamId::headSync)
+                ? choiceText(context_, ParamId::headBeats)
+                : context_.model.format(ParamId::head1Time, context_.model.get(ParamId::head1Time));
+        caps(canvas, context_, label, 0.0f, (h - px(10.0f)) * 0.5f, px(10.0f), hot ? 1.0f : 0.90f, 8.0f,
+             visage::Font::kCenter, w, hot ? t.ink : oxideColour());
+    }
+
+    void mouseEnter(const visage::MouseEvent&) override {
+        hovered_ = true;
+        redraw();
+    }
+    void mouseExit(const visage::MouseEvent&) override {
+        hovered_ = false;
+        redraw();
+    }
+    void mouseDown(const visage::MouseEvent& e) override {
+        const ParamId pid = flagOf(context_, ParamId::headSync) ? ParamId::headBeats : ParamId::head1Time;
+        if (e.isRightButton()) {
+            hba::kit::showControlMenu(context_, *this, static_cast<int>(pid), e.position);
+            return;
+        }
+        context_.setFocus(Focus::heads);
+        if (e.repeatClickCount() >= 2) {
+            context_.model.begin(pid);
+            context_.model.set(pid, context_.model.param(static_cast<int>(pid)).def);
+            context_.model.end(pid);
+            redraw();
+            return;
+        }
+        dragParam_ = pid;
+        dragging_ = true;
+        moved_ = false;
+        startX_ = e.position.x;
+        startY_ = e.position.y;
+        startBaseMs_ = currentBaseMs(context_);
+        startBeatIdx_ = choiceOf(context_, ParamId::headBeats);
+        context_.model.begin(dragParam_);
+    }
+    void mouseDrag(const visage::MouseEvent& e) override {
+        if (!dragging_)
+            return;
+        const float dx = e.position.x - startX_;
+        const float dy = startY_ - e.position.y;
+        if (!moved_ && std::hypot(dx, dy) < px(3.0f))
+            return;
+        moved_ = true;
+        const float delta = dx + dy;
+        if (dragParam_ == ParamId::headBeats) {
+            const int step = static_cast<int>(std::lround(delta / std::max(px(18.0f), 8.0f)));
+            const int next = std::clamp(startBeatIdx_ + step, 0, static_cast<int>(choices::headBeats.size()) - 1);
+            context_.model.set(ParamId::headBeats, static_cast<float>(next));
+        } else {
+            const double scale = e.isShiftDown() ? 0.25 : 1.0;
+            const double nextMs = std::clamp(startBaseMs_ * std::pow(2.0, (delta * scale) / px(90.0f)), 20.0, 2000.0);
+            context_.model.set(ParamId::head1Time, context_.model.throughRoutes(ParamId::head1Time, nextMs));
+        }
+        redraw();
+    }
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (!dragging_)
+            return;
+        dragging_ = false;
+        if (!moved_) {
+            // Simple click on left/right half steps timing down/up cleanly.
+            const int dir = e.position.x < width() * 0.5f ? -1 : 1;
+            if (dragParam_ == ParamId::headBeats) {
+                const int next = std::clamp(startBeatIdx_ + dir, 0, static_cast<int>(choices::headBeats.size()) - 1);
+                context_.model.set(ParamId::headBeats, static_cast<float>(next));
+            } else {
+                const double factor = dir > 0 ? 1.15 : (1.0 / 1.15);
+                const double nextMs = std::clamp(startBaseMs_ * factor, 20.0, 2000.0);
+                context_.model.set(ParamId::head1Time, context_.model.throughRoutes(ParamId::head1Time, nextMs));
+            }
+        }
+        context_.model.end(dragParam_);
+        redraw();
+    }
+    bool mouseWheel(const visage::MouseEvent& e) override {
+        const int dir = e.wheel_delta_y > 0.0f ? 1 : -1;
+        if (flagOf(context_, ParamId::headSync)) {
+            const int cur = choiceOf(context_, ParamId::headBeats);
+            const int next = std::clamp(cur + dir, 0, static_cast<int>(choices::headBeats.size()) - 1);
+            context_.model.beginNudge(static_cast<int>(ParamId::headBeats));
+            context_.model.set(ParamId::headBeats, static_cast<float>(next));
+        } else {
+            const double factor = e.isShiftDown() ? (dir > 0 ? 1.02 : 1.0 / 1.02) : (dir > 0 ? 1.08 : 1.0 / 1.08);
+            const double nextMs = std::clamp(currentBaseMs(context_) * factor, 20.0, 2000.0);
+            context_.model.beginNudge(static_cast<int>(ParamId::head1Time));
+            context_.model.set(ParamId::head1Time, context_.model.throughRoutes(ParamId::head1Time, nextMs));
+        }
+        redraw();
+        return true;
+    }
+
+  private:
+    bool hovered_ = false;
+    bool dragging_ = false;
+    bool moved_ = false;
+    ParamId dragParam_ = ParamId::headBeats;
+    float startX_ = 0.0f, startY_ = 0.0f;
+    double startBaseMs_ = 250.0;
+    int startBeatIdx_ = 5;
+    float drawnKey_ = -1.0f;
+};
+
 // Right-hero interactive Jiles-Atherton ferromagnetic B-H hysteresis plane:
-// drag horizontally for Tape Bias (-100%..+100%), vertically for Tape Drive (0%..100%).
+//   - Clickable/scrollable Formulation and Speed pills in the header.
+//   - Drag horizontally for Tape Bias (-100%..+100%), vertically for Tape Drive (0%..100%).
+//   - Double-click resets Drive & Bias; scroll wheel nudges Drive.
 class BhHysteresisView final : public Panel {
   public:
-    BhHysteresisView(Context& ctx, std::shared_ptr<Pictured> pictured) : Panel(ctx), pictured_(std::move(pictured)) {}
+    BhHysteresisView(Context& ctx, std::shared_ptr<Pictured> pictured)
+        : Panel(ctx), pictured_(std::move(pictured)),
+          formPill_(ctx, ParamId::formulation, static_cast<int>(choices::formulation.size()), oxideColour(),
+                    Focus::tape),
+          speedPill_(ctx, ParamId::speed, static_cast<int>(choices::speed.size()), oxideColour(), Focus::tape) {
+        addChild(&formPill_);
+        addChild(&speedPill_);
+    }
+
+    void resized() override {
+        const float pillH = px(18.0f), y = px(7.0f);
+        const float spdW = px(58.0f), formW = px(56.0f), gap = px(5.0f);
+        const float spdX = width() - px(10.0f) - spdW;
+        speedPill_.setBounds(spdX, y, spdW, pillH);
+        formPill_.setBounds(spdX - gap - formW, y, formW, pillH);
+    }
 
     void tick() override {
         if (!isDrawing())
@@ -125,17 +476,13 @@ class BhHysteresisView final : public Panel {
         canvas.setColor(t.inkA(dragging_ ? 0.24f : (hovered_ ? 0.16f : 0.09f)));
         canvas.roundedRectangleBorder(0.5f, 0.5f, w - 1.0f, h - 1.0f, px(6.0f), 1.0f);
 
-        // Header eyebrow + formulation/speed badge
+        // Header eyebrow (Formulation & Speed live as interactive ChoicePills on the right)
         caps(canvas, context_,
              "JILES\xe2\x80\x93"
              "ATHERTON B\xe2\x80\x93H HYSTERESIS",
-             px(12.0f), px(8.0f), px(12.0f), 0.52f, 8.2f);
-        const std::string badge =
-            choiceText(context_, ParamId::formulation) + "  \xc2\xb7  " + choiceText(context_, ParamId::speed);
-        caps(canvas, context_, badge, w - px(160.0f), px(8.0f), px(12.0f), 0.85f, 8.2f, visage::Font::kRight,
-             px(148.0f), oxideColour());
+             px(12.0f), px(9.5f), px(12.0f), 0.52f, 8.0f);
 
-        const float padX = px(28.0f), padTop = px(28.0f), padBot = px(30.0f);
+        const float padX = px(28.0f), padTop = px(30.0f), padBot = px(30.0f);
         const float plotX = padX, plotY = padTop;
         const float plotW = std::max(10.0f, w - padX * 2.0f);
         const float plotH = std::max(10.0f, h - padTop - padBot);
@@ -281,7 +628,7 @@ class BhHysteresisView final : public Panel {
 
   private:
     void pickAt(visage::Point pt) {
-        const float padX = px(28.0f), padTop = px(28.0f), padBot = px(30.0f);
+        const float padX = px(28.0f), padTop = px(30.0f), padBot = px(30.0f);
         const float plotW = std::max(10.0f, width() - padX * 2.0f);
         const float plotH = std::max(10.0f, height() - padTop - padBot);
         const float ux = std::clamp((pt.x - padX) / plotW, 0.0f, 1.0f);
@@ -294,79 +641,38 @@ class BhHysteresisView final : public Panel {
     }
 
     std::shared_ptr<Pictured> pictured_;
+    ChoicePill formPill_, speedPill_;
     float fluxH_ = 0.0f, fluxM_ = 0.0f, satLevel_ = 0.0f;
     bool hovered_ = false, dragging_ = false;
     float drawnKey_ = -1.0f;
 };
 
-// Tactile stage pill button for Send Throw, Freeze, Brake, Tape Bus
-class PillToggle final : public Panel {
-  public:
-    PillToggle(Context& ctx, ParamId id, const char* label, unsigned activeCol)
-        : Panel(ctx), id_(id), label_(label), activeCol_(activeCol) {}
-
-    void tick() override {
-        if (!isDrawing())
-            return;
-        const float v = context_.model.get(id_);
-        const float k = v * 7.0f + (hovered_ ? 1.0f : 0.0f);
-        if (k != drawnKey_) {
-            drawnKey_ = k;
-            redraw();
-        }
-    }
-
-    void draw(visage::Canvas& canvas) override {
-        const auto& t = context_.theme;
-        const bool on = flagOf(context_, id_);
-        const float w = width(), h = height();
-        canvas.setColor(on ? hba::ui::colour::withAlpha(activeCol_, 0.22f) : t.inkA(hovered_ ? 0.08f : 0.04f));
-        canvas.roundedRectangle(0.0f, 0.0f, w, h, px(4.0f));
-        canvas.setColor(on ? activeCol_ : t.inkA(hovered_ ? 0.28f : 0.14f));
-        canvas.roundedRectangleBorder(0.5f, 0.5f, w - 1.0f, h - 1.0f, px(4.0f), 1.0f);
-        caps(canvas, context_, label_, 0.0f, (h - px(10.0f)) * 0.5f, px(10.0f), on ? 0.96f : 0.62f, 7.8f,
-             visage::Font::kCenter, w, on ? activeCol_ : t.ink);
-    }
-
-    void mouseEnter(const visage::MouseEvent&) override {
-        hovered_ = true;
-        redraw();
-    }
-    void mouseExit(const visage::MouseEvent&) override {
-        hovered_ = false;
-        redraw();
-    }
-    void mouseDown(const visage::MouseEvent&) override {
-        const bool next = !flagOf(context_, id_);
-        context_.model.begin(id_);
-        context_.model.set(id_, next ? 1.0f : 0.0f);
-        context_.model.end(id_);
-        redraw();
-    }
-
-  private:
-    ParamId id_;
-    const char* label_;
-    unsigned activeCol_;
-    bool hovered_ = false;
-    float drawnKey_ = -1.0f;
-};
-
 // Left-hero interactive 4-Head Tape Transport & Dub Echo Timeline:
-//   - Drag any playback head H1..H4 vertically to edit its level directly.
-//   - Drag open timeline space to adjust Tap Time (X) and Dub Feedback (Y).
-//   - Counter-rotating reels respond smoothly to Tape Speed and Tape Brake motor RPM.
+//   - Press & hold either spinning tape reel to physically thumb-brake the capstan motor!
+//   - Drag any head H1..H4 in 2D: horizontal moves delay timing (Free ms OR Tempo Sync beat
+//     divisions!), vertical mixes that head's level; quick-click toggles that head on/off.
+//   - Drag open timeline space in 2D: horizontal moves delay timing, vertical adjusts Dub Feedback.
+//   - Direct transport strip between the reels: SYNC, TIME/DIV, PATTERN, and ROUTING pills.
 class TapeTransportView final : public Panel {
   public:
     TapeTransportView(Context& ctx, std::shared_ptr<Pictured> pictured)
-        : Panel(ctx), pictured_(std::move(pictured)), sendPill_(ctx, ParamId::sendThrow, "SEND THROW", oxideColour()),
-          freezePill_(ctx, ParamId::freeze, "FREEZE", dubColour()),
-          brakePill_(ctx, ParamId::brake, "BRAKE", fluxColour()),
-          busPill_(ctx, ParamId::tapeInDry, "TAPE BUS", oxideColour()) {
+        : Panel(ctx), pictured_(std::move(pictured)),
+          sendPill_(ctx, ParamId::sendThrow, "SEND THROW", oxideColour(), true),
+          freezePill_(ctx, ParamId::freeze, "FREEZE", dubColour(), true),
+          brakePill_(ctx, ParamId::brake, "BRAKE", fluxColour(), true),
+          busPill_(ctx, ParamId::tapeInDry, "TAPE BUS", oxideColour(), false),
+          syncPill_(ctx, ParamId::headSync, "SYNC", oxideColour(), false), timePill_(ctx),
+          patternPill_(ctx, ParamId::headPattern, static_cast<int>(choices::headPattern.size()), oxideColour(),
+                       Focus::heads),
+          routingPill_(ctx, ParamId::routing, static_cast<int>(choices::routing.size()), dubColour(), Focus::dub) {
         addChild(&sendPill_);
         addChild(&freezePill_);
         addChild(&brakePill_);
         addChild(&busPill_);
+        addChild(&syncPill_);
+        addChild(&timePill_);
+        addChild(&patternPill_);
+        addChild(&routingPill_);
     }
 
     void resized() override {
@@ -381,6 +687,19 @@ class TapeTransportView final : public Panel {
         freezePill_.setBounds(x, y, freezeW, pillH);
         x -= gap + sendW;
         sendPill_.setBounds(x, y, sendW, pillH);
+
+        // Centered tactile transport strip between the two spinning reels
+        const float stripY = px(35.0f), stripH = px(18.0f), sGap = px(6.0f);
+        const float syncW = px(44.0f), timeW = px(68.0f), patW = px(68.0f), routW = px(80.0f);
+        const float totalW = syncW + timeW + patW + routW + sGap * 3.0f;
+        float sx = (width() - totalW) * 0.5f;
+        syncPill_.setBounds(sx, stripY, syncW, stripH);
+        sx += syncW + sGap;
+        timePill_.setBounds(sx, stripY, timeW, stripH);
+        sx += timeW + sGap;
+        patternPill_.setBounds(sx, stripY, patW, stripH);
+        sx += patW + sGap;
+        routingPill_.setBounds(sx, stripY, routW, stripH);
     }
 
     void tick() override {
@@ -399,9 +718,9 @@ class TapeTransportView final : public Panel {
         }
 
         Key k;
-        k(pictured_->key())(std::floor(reelAngle_ * 20.0f))(e.capstanDrift)(e.tankGain)(
-            std::round(e.motorSpeed * 50.0f))(hovered_ ? 1.0f : 0.0f)(static_cast<float>(hoverHead_ + 2))(
-            static_cast<float>(dragHead_ + 2))(draggingTimeFb_ ? 1.0f : 0.0f);
+        k(pictured_->key())(std::floor(reelAngle_ * 20.0f))(e.capstanDrift)(e.tankGain)(std::round(
+            e.motorSpeed * 50.0f))(hovered_ ? 1.0f : 0.0f)(hoverReel_ ? 1.0f : 0.0f)(thumbBraking_ ? 1.0f : 0.0f)(
+            static_cast<float>(hoverHead_ + 2))(static_cast<float>(dragHead_ + 2))(draggingTimeFb_ ? 1.0f : 0.0f);
         for (float g : headGlow_)
             k(g);
         if (k.asFloat() != drawnKey_) {
@@ -424,13 +743,19 @@ class TapeTransportView final : public Panel {
         caps(canvas, context_, "4-HEAD TAPE TRANSPORT  \xc2\xb7  DUB ECHO MATRIX", px(14.0f), px(10.0f), px(12.0f),
              0.54f, 8.2f);
 
-        // Twin counter-rotating magnetic reels at top of transport
+        // Twin counter-rotating magnetic reels (press-and-hold on either reel to thumb-brake!)
         const float reelY = px(54.0f), reelR = px(19.0f);
         const float leftReelX = px(48.0f), rightReelX = w - px(48.0f);
         const auto drawReel = [&](float rx, float ry, unsigned col) {
-            canvas.setColor(hba::ui::colour::withAlpha(col, 0.25f));
+            const bool brk = thumbBraking_ || flagOf(context_, ParamId::brake);
+            const unsigned ringCol = brk ? fluxColour() : col;
+            if (hoverReel_ || thumbBraking_) {
+                canvas.setColor(hba::ui::colour::withAlpha(ringCol, thumbBraking_ ? 0.22f : 0.10f));
+                canvas.circle(rx - reelR - px(2.0f), ry - reelR - px(2.0f), (reelR + px(2.0f)) * 2.0f);
+            }
+            canvas.setColor(hba::ui::colour::withAlpha(ringCol, (hoverReel_ || brk) ? 0.65f : 0.28f));
             canvas.ring(rx - reelR, ry - reelR, reelR * 2.0f, std::max(1.0f, px(1.5f)));
-            canvas.setColor(hba::ui::colour::withAlpha(col, 0.55f));
+            canvas.setColor(hba::ui::colour::withAlpha(ringCol, 0.60f));
             canvas.ring(rx - px(5.0f), ry - px(5.0f), px(10.0f), std::max(1.0f, px(1.2f)));
             for (int spoke = 0; spoke < 3; ++spoke) {
                 const float a = reelAngle_ + static_cast<float>(spoke) * (2.0f * std::numbers::pi_v<float> / 3.0f);
@@ -453,7 +778,7 @@ class TapeTransportView final : public Panel {
         const float plotX = px(32.0f), plotY = px(88.0f);
         const float plotW = w - px(64.0f), plotH = h - px(122.0f);
         const float baseLineY = plotY + plotH;
-        const float maxMs = maxTimelineMs(now);
+        const float maxMs = (dragHead_ >= 0 || draggingTimeFb_) ? dragLockedMaxMs_ : maxTimelineMs(now);
         const auto xOfMs = [&](double ms) {
             return plotX + std::clamp(static_cast<float>(ms) / maxMs, 0.0f, 1.0f) * plotW;
         };
@@ -500,9 +825,16 @@ class TapeTransportView final : public Panel {
             const unsigned col =
                 hd == 0 ? oxideColour()
                         : hba::ui::colour::lerpArgb(oxideColour(), dubColour(), static_cast<float>(hd) / 3.0f);
-            // Head block sitting on the tape ribbon
-            canvas.setColor(hba::ui::colour::withAlpha(col, hot ? 0.95f : (0.35f + 0.55f * lvl)));
-            canvas.roundedRectangle(hx - px(6.0f), tapeY - px(6.0f), px(12.0f), px(12.0f), px(2.0f));
+            // Head block sitting on the tape ribbon (outlined when muted so it stays grabbable)
+            if (lvl > 0.01f) {
+                canvas.setColor(hba::ui::colour::withAlpha(col, hot ? 0.95f : (0.35f + 0.55f * lvl)));
+                canvas.roundedRectangle(hx - px(6.0f), tapeY - px(6.0f), px(12.0f), px(12.0f), px(2.0f));
+            } else {
+                canvas.setColor(t.bg);
+                canvas.roundedRectangle(hx - px(6.0f), tapeY - px(6.0f), px(12.0f), px(12.0f), px(2.0f));
+                canvas.setColor(hba::ui::colour::withAlpha(col, hot ? 0.90f : 0.40f));
+                canvas.roundedRectangleBorder(hx - px(6.0f), tapeY - px(6.0f), px(12.0f), px(12.0f), px(2.0f), 1.2f);
+            }
             // Glow halo when head plays audio
             if (headGlow_[hd] > 0.03f) {
                 canvas.setColor(hba::ui::colour::withAlpha(col, headGlow_[hd] * 0.35f));
@@ -521,16 +853,22 @@ class TapeTransportView final : public Panel {
                  7.8f, visage::Font::kCenter, px(28.0f), hot ? t.ink : col);
         }
 
-        // Bottom status line: shows live motor RPM during Brake, or head drag prompt when hovering a head
-        char buf[96];
+        // Bottom status line: shows live motor RPM during Brake, reel hint, or 2D head drag prompt
+        char buf[112];
         const int activeHd = dragHead_ >= 0 ? dragHead_ : hoverHead_;
         if (flagOf(context_, ParamId::brake) || e.motorSpeed < 0.96f) {
             std::snprintf(buf, sizeof buf, "CAPSTAN BRAKE  \xc2\xb7  MOTOR %d%% RPM  \xc2\xb7  %s",
                           static_cast<int>(std::lround(e.motorSpeed * 100.0f)),
                           choiceText(context_, ParamId::speed).c_str());
+        } else if (hoverReel_) {
+            std::snprintf(buf, sizeof buf, "REEL THUMB-BRAKE  \xc2\xb7  PRESS & HOLD TO SLOW CAPSTAN");
         } else if (activeHd >= 0 && activeHd < static_cast<int>(kHeadCount)) {
-            std::snprintf(buf, sizeof buf, "HEAD %d  \xc2\xb7  %s  \xc2\xb7  LEVEL %d%%  \xc2\xb7  DRAG OR SCROLL",
-                          activeHd + 1, msText(now.headMs[static_cast<std::size_t>(activeHd)]).c_str(),
+            const std::string tLabel = flagOf(context_, ParamId::headSync)
+                                           ? choiceText(context_, ParamId::headBeats)
+                                           : msText(now.headMs[static_cast<std::size_t>(activeHd)]);
+            std::snprintf(buf, sizeof buf,
+                          "HEAD %d  \xc2\xb7  %s  \xc2\xb7  LEVEL %d%%  \xc2\xb7  DRAG X TIME / Y MIX / CLICK MUTE",
+                          activeHd + 1, tLabel.c_str(),
                           static_cast<int>(std::lround(now.headLvl[static_cast<std::size_t>(activeHd)] * 100.0)));
         } else {
             std::snprintf(
@@ -539,28 +877,40 @@ class TapeTransportView final : public Panel {
                 static_cast<int>(std::lround(now.feedback * 100.0)), static_cast<double>(e.capstanDrift * 100.0f));
         }
         caps(canvas, context_, buf, px(14.0f), h - px(18.0f), px(11.0f),
-             (flagOf(context_, ParamId::brake) || activeHd >= 0) ? 0.80f : 0.48f, 7.8f, visage::Font::kLeft, 0.0f,
-             flagOf(context_, ParamId::brake) ? fluxColour() : t.ink);
+             (flagOf(context_, ParamId::brake) || activeHd >= 0 || hoverReel_) ? 0.82f : 0.48f, 7.8f,
+             visage::Font::kLeft, 0.0f, flagOf(context_, ParamId::brake) ? fluxColour() : t.ink);
     }
 
     void mouseEnter(const visage::MouseEvent& e) override {
         hovered_ = true;
-        hoverHead_ = headAt(e.position);
+        hoverReel_ = onReel(e.position);
+        hoverHead_ = hoverReel_ ? -1 : headAt(e.position);
         redraw();
     }
     void mouseMove(const visage::MouseEvent& e) override {
-        const int h = headAt(e.position);
-        if (h != hoverHead_) {
+        const bool reel = onReel(e.position);
+        const int h = reel ? -1 : headAt(e.position);
+        if (h != hoverHead_ || reel != hoverReel_) {
+            hoverReel_ = reel;
             hoverHead_ = h;
             redraw();
         }
     }
     void mouseExit(const visage::MouseEvent&) override {
         hovered_ = false;
+        hoverReel_ = false;
         hoverHead_ = -1;
         redraw();
     }
     void mouseDown(const visage::MouseEvent& e) override {
+        // Press & hold either spinning reel for tactile thumb-braking!
+        if (onReel(e.position) && e.isLeftButton()) {
+            thumbBraking_ = true;
+            context_.model.begin(ParamId::brake);
+            context_.model.set(ParamId::brake, 1.0f);
+            redraw();
+            return;
+        }
         const int hitHead = headAt(e.position);
         if (e.isRightButton()) {
             const ParamId target = hitHead >= 0 ? headLevelParam(hitHead) : ParamId::feedback;
@@ -576,32 +926,68 @@ class TapeTransportView final : public Panel {
             redraw();
             return;
         }
+        dragTimeParam_ = flagOf(context_, ParamId::headSync) ? ParamId::headBeats : ParamId::head1Time;
+        dragStartX_ = e.position.x;
+        dragStartY_ = e.position.y;
+        dragStartBaseMs_ = currentBaseMs(context_);
+        dragLockedMaxMs_ = maxTimelineMs(pictured_->now());
+        dragMoved_ = false;
+
         if (hitHead >= 0) {
             dragHead_ = hitHead;
-            context_.model.begin(headLevelParam(dragHead_));
-            pickHeadLevel(e.position, dragHead_);
+            context_.model.beginPair(dragTimeParam_, headLevelParam(dragHead_));
         } else {
             draggingTimeFb_ = true;
-            context_.model.beginPair(ParamId::head1Time, ParamId::feedback);
-            pickTimeFeedback(e.position);
+            context_.model.beginPair(dragTimeParam_, ParamId::feedback);
+            pickTimeFeedback(e.position, false);
         }
     }
     void mouseDrag(const visage::MouseEvent& e) override {
+        if (thumbBraking_)
+            return;
+        const float dx = e.position.x - dragStartX_;
+        const float dy = e.position.y - dragStartY_;
+        if (!dragMoved_ && std::hypot(dx, dy) >= px(3.5f))
+            dragMoved_ = true;
+        if (!dragMoved_)
+            return;
         if (dragHead_ >= 0)
-            pickHeadLevel(e.position, dragHead_);
+            pickHead2D(e.position, dragHead_, e.isShiftDown());
         else if (draggingTimeFb_)
-            pickTimeFeedback(e.position);
+            pickTimeFeedback(e.position, e.isShiftDown());
     }
     void mouseUp(const visage::MouseEvent&) override {
+        if (thumbBraking_) {
+            thumbBraking_ = false;
+            context_.model.set(ParamId::brake, 0.0f);
+            context_.model.end(ParamId::brake);
+            redraw();
+            return;
+        }
         if (dragHead_ >= 0) {
-            context_.model.end(headLevelParam(dragHead_));
+            const int hd = dragHead_;
+            if (!dragMoved_) {
+                // Quick-click a head block on the tape ribbon to punch it on/off like a Space Echo switch!
+                const ParamId pid = headLevelParam(hd);
+                const float cur = context_.model.get(pid);
+                if (cur > 0.04f) {
+                    savedHeadLvl_[static_cast<std::size_t>(hd)] = cur;
+                    context_.model.set(pid, 0.0f);
+                } else {
+                    const float restore = savedHeadLvl_[static_cast<std::size_t>(hd)] > 0.08f
+                                              ? savedHeadLvl_[static_cast<std::size_t>(hd)]
+                                              : 0.75f;
+                    context_.model.set(pid, restore);
+                }
+            }
+            context_.model.endPair(dragTimeParam_, headLevelParam(hd));
             dragHead_ = -1;
             redraw();
             return;
         }
         if (draggingTimeFb_) {
             draggingTimeFb_ = false;
-            context_.model.endPair(ParamId::head1Time, ParamId::feedback);
+            context_.model.endPair(dragTimeParam_, ParamId::feedback);
             redraw();
         }
     }
@@ -624,11 +1010,18 @@ class TapeTransportView final : public Panel {
         return static_cast<float>(std::min(2200.0, maxHeadMs * 1.25));
     }
 
+    bool onReel(visage::Point pt) const {
+        const float reelY = px(54.0f), reelR = px(22.0f);
+        const float leftReelX = px(48.0f), rightReelX = width() - px(48.0f);
+        return std::hypot(pt.x - leftReelX, pt.y - reelY) <= reelR ||
+               std::hypot(pt.x - rightReelX, pt.y - reelY) <= reelR;
+    }
+
     int headAt(visage::Point pt) const {
         const float plotX = px(32.0f), plotY = px(88.0f);
         const float plotW = std::max(10.0f, width() - px(64.0f));
         const float plotH = std::max(10.0f, height() - px(122.0f));
-        if (pt.y < px(64.0f) || pt.y > plotY + plotH + px(8.0f))
+        if (pt.y < px(60.0f) || pt.y > plotY + plotH + px(8.0f))
             return -1;
         const Pictures& now = pictured_->now();
         const float maxMs = maxTimelineMs(now);
@@ -646,7 +1039,15 @@ class TapeTransportView final : public Panel {
         return best;
     }
 
-    void pickHeadLevel(visage::Point pt, int hd) {
+    // 2D Head drag: horizontal slides delay timing (Free ms OR Sync beat divisions!), vertical mixes head level.
+    void pickHead2D(visage::Point pt, int hd, bool fine) {
+        const float dx = pt.x - dragStartX_;
+        const double sens = fine ? 0.25 : 1.0;
+        if (std::abs(dx) > px(4.0f)) {
+            const double nextBaseMs =
+                std::clamp(dragStartBaseMs_ * std::pow(2.0, (dx * sens) / px(120.0f)), 20.0, 2000.0);
+            applyBaseTiming(context_, nextBaseMs);
+        }
         const float plotY = px(88.0f);
         const float plotH = std::max(10.0f, height() - px(122.0f));
         const float uy = std::clamp(1.0f - (pt.y - plotY) / (plotH * 0.90f), 0.0f, 1.0f);
@@ -655,27 +1056,34 @@ class TapeTransportView final : public Panel {
         redraw();
     }
 
-    void pickTimeFeedback(visage::Point pt) {
-        const float plotX = px(32.0f), plotY = px(88.0f);
-        const float plotW = std::max(10.0f, width() - px(64.0f));
+    void pickTimeFeedback(visage::Point pt, bool fine) {
+        const float plotY = px(88.0f);
         const float plotH = std::max(10.0f, height() - px(122.0f));
-        const float ux = std::clamp((pt.x - plotX) / plotW, 0.0f, 1.0f);
+        const float dx = pt.x - dragStartX_;
+        const double sens = fine ? 0.25 : 1.0;
+        if (std::abs(dx) > px(4.0f)) {
+            const double nextBaseMs =
+                std::clamp(dragStartBaseMs_ * std::pow(2.0, (dx * sens) / px(120.0f)), 20.0, 2000.0);
+            applyBaseTiming(context_, nextBaseMs);
+        }
         const float uy = std::clamp(1.0f - (pt.y - plotY) / plotH, 0.0f, 1.0f);
-        const Axis timeAxis{20.0f, 2000.0f, true};
-        if (!flagOf(context_, ParamId::headSync))
-            context_.model.set(ParamId::head1Time,
-                               context_.model.throughRoutes(ParamId::head1Time, timeAxis.value(ux)));
         context_.model.set(ParamId::feedback,
                            context_.model.throughRoutes(ParamId::feedback, static_cast<double>(uy) * 1.15));
         redraw();
     }
 
     std::shared_ptr<Pictured> pictured_;
-    PillToggle sendPill_, freezePill_, brakePill_, busPill_;
+    PillToggle sendPill_, freezePill_, brakePill_, busPill_, syncPill_;
+    TimingPill timePill_;
+    ChoicePill patternPill_, routingPill_;
     std::array<float, kHeadCount> headGlow_{};
+    std::array<float, kHeadCount> savedHeadLvl_{0.90f, 0.65f, 0.45f, 0.30f};
     float reelAngle_ = 0.0f;
     int hoverHead_ = -1, dragHead_ = -1;
-    bool hovered_ = false, draggingTimeFb_ = false;
+    bool hovered_ = false, hoverReel_ = false, thumbBraking_ = false, draggingTimeFb_ = false, dragMoved_ = false;
+    ParamId dragTimeParam_ = ParamId::headBeats;
+    float dragStartX_ = 0.0f, dragStartY_ = 0.0f, dragLockedMaxMs_ = 1200.0f;
+    double dragStartBaseMs_ = 250.0;
     float drawnKey_ = -1.0f;
 };
 
