@@ -39,8 +39,7 @@ cycle. The modes are the shared lane modes: Sync (the host's position), Retrig (
 | Right, row 3 | the shape strip: ‹ name › (step through its bank, one click each), ★, SAVE, BROWSE |
 | Over the page | the shape browser (BROWSE or the name): banks down the left, tiles with a live playhead on the one playing; click plays (and stays open), double-click plays and closes; ★ on hover; right-click yours to rename, replace or delete; Save shape |
 
-Call `addMotionValues` before `addMotion`, and `addMotion` last: its browser must draw over the page. Set a
-page's own `onDraw`/`onTick` before them (they chain onto what is there).
+Set a page's own `onDraw`/`onTick` before `addMotionValues` and `addMotion` (they chain onto what is there).
 
 ## Editing
 

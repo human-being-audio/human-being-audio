@@ -45,8 +45,6 @@ to JUCE's `beginChangeGesture`/`endChangeGesture` and records an undo boundary a
 - **Focus cue only for keyboard focus** (`hba::ui::FocusVisibility`, used by the shared parameter and button
   bases): a click hides it and is remembered across the window losing/regaining focus; using the keyboard on the
   control shows it. A clicked button leaves Return and Space to the host (Space is the transport).
-- Don't call `requestKeyboardFocus()` from `mouseDown`: Visage already focuses a clicked frame that accepts
-  keystrokes and reports it as a click.
 
 ## Repaint discipline
 

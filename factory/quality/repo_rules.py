@@ -6,6 +6,7 @@ import json
 import posixpath
 import re
 import subprocess
+import sys
 import tokenize
 from pathlib import Path
 from typing import Callable, Collection, Iterable
@@ -275,3 +276,542 @@ def visage_clones(text: str, fetches: dict[str, dict[str, str]] = VISAGE_GIT_FET
             problems.append(f"{name}: CPMAddPackage(NAME {source} ...) must download {ref} by URL with a "
                             "URL_HASH SHA256 and DOWNLOAD_ONLY YES")
     return problems
+
+
+def strip_c(text: str, keep_strings: bool = False) -> str:
+    """Replace C/C++ comments (and literals when keep_strings is False) with spaces, preserving line numbers."""
+    def blank(match: re.Match[str]) -> str:
+        kind = match.lastgroup
+        if kind in ("line", "block") or not keep_strings:
+            return re.sub(r"[^\n]", " ", match.group())
+        return match.group()
+    return _C_TOKENS.sub(blank, text)
+
+
+def _strip_cmake_comments(text: str) -> str:
+    out: list[str] = []
+    quote = ""
+    for line in text.split("\n"):
+        skip = False
+        cut = len(line)
+        for i, char in enumerate(line):
+            if skip:
+                skip = False
+            elif quote:
+                if char == "\\":
+                    skip = True
+                elif char == quote:
+                    quote = ""
+            elif char == '"':
+                quote = char
+            elif char == "#" and (i == 0 or line[i - 1] in " \t"):
+                cut = i
+                break
+        out.append(line[:cut])
+    return "\n".join(out)
+
+
+def _c_files(files: Iterable[str], prefixes: tuple[str, ...]) -> list[str]:
+    return [path for path in files if path.startswith(prefixes) and Path(path).suffix in _C_SUFFIXES]
+
+
+def product_warning_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    gaps: list[str] = []
+    for path in sorted(files):
+        if not (path.startswith("products/") and Path(path).name == "CMakeLists.txt") or not (root / path).is_file():
+            continue
+        text = _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
+        for match in re.finditer(r"\badd_(?:library|executable)\s*\(([^)]+)\)", text, re.S):
+            tokens = match.group(1).split()
+            if not tokens or any(kind in tokens[1:] for kind in ("ALIAS", "INTERFACE", "IMPORTED")):
+                continue
+            target = tokens[0]
+            linked = any(
+                re.search(r"\w+_warnings\b", link.group(1))
+                for link in re.finditer(rf"\btarget_link_libraries\s*\(\s*{re.escape(target)}\b([^)]*)\)", text, re.S)
+            )
+            if not linked:
+                gaps.append(f"{path}: target {target} does not link <ns>_warnings")
+    return gaps
+
+
+def nonblocking_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    gaps: list[str] = []
+    for slug in slugs:
+        prefix = f"products/{slug}/"
+        cmakes = [path for path in sorted(files) if path.startswith(prefix) and Path(path).name == "CMakeLists.txt"
+                  and (root / path).is_file()]
+        has_req = any(
+            re.search(r"\bhba_require_nonblocking\s*\(",
+                      _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace")))
+            for path in cmakes
+        )
+        if not has_req:
+            gaps.append(f"{slug}: no CMakeLists.txt calls hba_require_nonblocking(<engine-target>)")
+        headers = [path for path in sorted(files)
+                   if (path.startswith(f"{prefix}engine/") or path.startswith(f"{prefix}src/engine/"))
+                   and Path(path).suffix in {".h", ".hpp"} and (root / path).is_file()]
+        has_process = False
+        for path in headers:
+            code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+            if re.search(r"\bvoid\s+process\s*\([^)]*\)[^{;]*\b[A-Z]+_NONBLOCKING\b", code, re.S):
+                has_process = True
+                break
+        if not has_process:
+            gaps.append(f"{slug}: no engine header declares process(...) with HBA_NONBLOCKING or <NS>_NONBLOCKING")
+    return gaps
+
+
+def editor_history_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/",)):
+        if "/ui/" not in path and "Editor" not in Path(path).name:
+            continue
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if "History" not in raw:
+            continue
+        text = strip_c(raw, keep_strings=True)
+        for line_no, line in enumerate(text.split("\n"), 1):
+            if re.search(r"StudioHistory\.h|\bstudio::History\b", line):
+                hits.append(f"{path}:{line_no}: {line.strip()}")
+    return hits
+
+
+def _call_arguments(code: str, open_paren: int) -> list[str]:
+    depth = 0
+    args: list[str] = []
+    current: list[str] = []
+    for char in code[open_paren:]:
+        if char in "({":
+            if depth > 0:
+                current.append(char)
+            depth += 1
+        elif char in ")}":
+            depth -= 1
+            if depth == 0:
+                arg = "".join(current).strip()
+                if arg:
+                    args.append(arg)
+                return args
+            current.append(char)
+        elif char == "," and depth == 1:
+            args.append("".join(current).strip())
+            current = []
+        elif depth > 0:
+            current.append(char)
+    return args
+
+
+def host_parameter_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    gaps: list[str] = []
+    expected_macros = [f"macro{i}" for i in range(1, 9)]
+    for slug in slugs:
+        prefix = f"products/{slug}/"
+        ref = root / f"{prefix}docs/parameters.json"
+        if ref.is_file():
+            data = json.loads(ref.read_text(encoding="utf-8"))
+            params = data.get("parameters", [])
+            first8 = [p.get("id") for p in params[:8]]
+            if first8 != expected_macros:
+                gaps.append(f"{slug}: first 8 parameters are {first8}, expected {expected_macros}")
+            elif not all(p.get("automatable") is True for p in params[:8]):
+                gaps.append(f"{slug}: macros 1-8 must all be automatable")
+        param_cpps = [path for path in sorted(files) if path.startswith(prefix) and Path(path).name == "Parameters.cpp"
+                      and (root / path).is_file()]
+        if not param_cpps:
+            gaps.append(f"{slug}: no Parameters.cpp found")
+        else:
+            for path in param_cpps:
+                code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+                match = re.search(r"\bhba::host::makeParameterLayout\s*\(", code)
+                if not match:
+                    gaps.append(f"{path}: does not call hba::host::makeParameterLayout")
+                    continue
+                args = _call_arguments(code, match.end() - 1)
+                if len(args) < 4 or args[3] == "nullptr" or re.fullmatch(r"\d+", args[3]):
+                    gaps.append(f"{path}: makeParameterLayout must pass a parseValue function for host-typed values")
+        tests = [path for path in sorted(files) if path.startswith(f"{prefix}tests/") and path.endswith(".cpp")
+                 and (root / path).is_file()]
+        joined = "\n".join(strip_c((root / path).read_text(encoding="utf-8", errors="replace")) for path in tests)
+        if "isAutomatable" not in joined:
+            gaps.append(f"{slug}: no plugin test checks isAutomatable() (Live's 64-parameter limit)")
+        if "getValueForText" not in joined:
+            gaps.append(f"{slug}: no plugin test checks getValueForText() (host-typed values)")
+    return gaps
+
+
+def mod_slot_capacities(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> tuple[dict[str, int], list[str]]:
+    capacities: dict[str, int] = {}
+    gaps: list[str] = []
+    for slug in slugs:
+        prefix = f"products/{slug}/core/"
+        found: int | None = None
+        for path in sorted(files):
+            if not (path.startswith(prefix) and Path(path).suffix in {".h", ".hpp"}) or not (root / path).is_file():
+                continue
+            code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+            match = re.search(r"\bconstexpr\s+[\w:]+\s+kModSlotCount\s*=\s*(\d+)\s*;", code)
+            if match:
+                found = int(match.group(1))
+                break
+        if found is None:
+            gaps.append(f"{slug}: no kModSlotCount constant in {prefix}")
+        elif found < 16:
+            gaps.append(f"{slug}: kModSlotCount is {found}, minimum is 16")
+        else:
+            capacities[slug] = found
+    return capacities, gaps
+
+
+_MACRO_WORD = re.compile(r"^[A-Z][A-Za-z0-9]{0,8}$")
+
+
+def preset_macro_gaps(slugs: Iterable[str], files: Collection[str], capacities: dict[str, int],
+                      root: Path = ROOT) -> list[str]:
+    gaps: list[str] = []
+    for slug in slugs:
+        cap = capacities.get(slug)
+        min_free = 3 if cap == 16 else 4
+        presets = [path for path in sorted(files)
+                   if path.startswith(f"products/{slug}/presets/") and path.endswith(".json")
+                   and (root / path).is_file()]
+        for path in presets:
+            try:
+                data = json.loads((root / path).read_text(encoding="utf-8"))
+            except ValueError as error:
+                gaps.append(f"{path}: invalid JSON ({error})")
+                continue
+            names = data.get("macroNames")
+            if not isinstance(names, list) or len(names) != 8:
+                gaps.append(f"{path}: macroNames must list 8 names")
+            else:
+                for name in names:
+                    if not isinstance(name, str) or not _MACRO_WORD.fullmatch(name):
+                        gaps.append(f"{path}: macro name {name!r} must be one capitalised word of at most 9 chars")
+            values = data["params"] if isinstance(data.get("params"), dict) else data
+            for i in range(1, 9):
+                key = f"macro{i}"
+                if key in values and float(values[key]) != 0.0:
+                    gaps.append(f"{path}: {key} is {values[key]}, factory presets must rest at 0")
+            routes = data.get("modMatrix")
+            if cap is not None and isinstance(routes, list) and len(routes) > cap - min_free:
+                gaps.append(f"{path}: {len(routes)} routes in a {cap}-slot matrix leaves fewer than {min_free} free")
+    return gaps
+
+
+def assign_macros_failures(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    failures: list[str] = []
+    for slug in slugs:
+        rel = f"products/{slug}/tools/assign_macros.py"
+        if rel not in files or not (root / rel).is_file():
+            continue
+        result = subprocess.run([sys.executable, str(root / rel), "--check"],
+                                cwd=root, capture_output=True, text=True)
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout).strip().splitlines()[:3]
+            failures.append(f"{rel} --check failed: {' | '.join(detail)}")
+    return failures
+
+
+def windows_crt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Flag getenv/sscanf calls in C/C++ unless guarded off Windows (_WIN32)."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if "getenv" not in raw and "sscanf" not in raw:
+            continue
+        code = strip_c(raw)
+        stack: list[tuple[str, bool]] = []
+        for line_no, line in enumerate(code.split("\n"), 1):
+            stripped = line.lstrip()
+            if stripped.startswith("#"):
+                if re.match(r"#\s*if(?:def)?\s+(?:defined\s*\(\s*_WIN32\s*\)|_WIN32\b)", stripped):
+                    stack.append(("win32", False))
+                elif re.match(r"#\s*(?:ifndef\s+_WIN32\b|if\s+!\s*defined\s*\(\s*_WIN32\s*\))", stripped):
+                    stack.append(("not_win32", False))
+                elif re.match(r"#\s*if(?:n?def)?\b", stripped):
+                    stack.append(("other", False))
+                elif re.match(r"#\s*else\b", stripped) and stack:
+                    kind, _ = stack[-1]
+                    stack[-1] = (kind, True)
+                elif re.match(r"#\s*elif\b", stripped) and stack:
+                    stack[-1] = ("other", False)
+                elif re.match(r"#\s*endif\b", stripped) and stack:
+                    stack.pop()
+                continue
+            off_windows = any((kind == "win32" and in_else) or (kind == "not_win32" and not in_else)
+                              for kind, in_else in stack)
+            if not off_windows and re.search(r"\b(?:std::)?(?:getenv|sscanf)\s*\(", line):
+                hits.append(f"{path}:{line_no}: {line.strip()}")
+    return hits
+
+
+def visage_on_resize_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if "onResize" not in raw:
+            continue
+        code = strip_c(raw)
+        for line_no, line in enumerate(code.split("\n"), 1):
+            if re.search(r"\bonResize\s*\(\s*\)\s*=(?!=)", line):
+                hits.append(f"{path}:{line_no}: {line.strip()}")
+    return hits
+
+
+def _function_bodies(code: str, name_pattern: str) -> list[tuple[int, str]]:
+    """Return (start_line, body_text) for every top-level/member function whose name matches name_pattern."""
+    found: list[tuple[int, str]] = []
+    pattern = re.compile(rf"\b(?:{name_pattern})\s*\([^;{{}}]*\)[^{{;]*\{{", re.S)
+    for match in pattern.finditer(code):
+        start_line = code.count("\n", 0, match.start()) + 1
+        depth = 1
+        pos = match.end()
+        while pos < len(code) and depth > 0:
+            if code[pos] == "{":
+                depth += 1
+            elif code[pos] == "}":
+                depth -= 1
+            pos += 1
+        found.append((start_line, code[match.end():pos - 1]))
+    return found
+
+
+def focus_in_mouse_down_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if "requestKeyboardFocus" not in raw or "mouseDown" not in raw:
+            continue
+        code = strip_c(raw)
+        for start_line, body in _function_bodies(code, r"mouseDown"):
+            for offset, line in enumerate(body.split("\n")):
+                if re.search(r"\brequestKeyboardFocus\s*\(", line):
+                    hits.append(f"{path}:{start_line + offset}: {line.strip()}")
+    return hits
+
+
+_FORBIDDEN_QUALITY = re.compile(r"\b(?:Live|HQ)\b", re.I)
+
+
+def quality_label_hits(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for slug in slugs:
+        ref = root / f"products/{slug}/docs/parameters.json"
+        if not ref.is_file():
+            continue
+        data = json.loads(ref.read_text(encoding="utf-8"))
+        for param in data.get("parameters", []):
+            if "quality" not in param.get("id", "").lower() and "quality" not in param.get("name", "").lower():
+                continue
+            for choice in param.get("choices", []):
+                if _FORBIDDEN_QUALITY.search(str(choice)):
+                    hits.append(f"products/{slug}/docs/parameters.json: quality choice {choice!r}")
+    return hits
+
+
+_CLAIM_WORDS = re.compile(r"\b(?:analog|zero[- ]latency|true[- ]peak|linear[- ]phase|bit[- ]perfect)\b", re.I)
+
+# Measured claims and established model names allowed in product README, UI and About text. Every entry must
+# stay live (stale_measured_claims fails if one disappears).
+MEASURED_CLAIMS: tuple[tuple[str, str], ...] = (
+    ("products/bench/README.md", "4× true-peak limiter"),
+    ("products/bench/README.md", "4× oversampled true-peak lookahead limiter"),
+    ("products/bench/ui/src/deck.cpp", "True-Peak Limiter"),
+    ("products/conduit/README.md", "4× true-peak lookahead limiter"),
+    ("products/conduit/ui/src/deck.cpp", "4x true-peak limiter"),
+    ("products/conduit/ui/src/deck.cpp", "4x True-Peak Limiter"),
+    ("products/continuum/README.md", "4× True-Peak Limiter"),
+    ("products/continuum/ui/src/deck.cpp", "True-Peak Safety Limiter"),
+    ("products/datum/README.md", "bridged-T analog drum resonator"),
+    ("products/datum/ui/src/deck.cpp", "True peak out"),
+    ("products/lineage/README.md", "7-voice analog Reese"),
+    ("products/lineage/README.md", "`Analog Reese`"),
+    ("products/lineage/ui/src/deck.cpp", "True-peak limiter"),
+    ("products/torus-glide/README.md", "4× true-peak look-ahead limiter"),
+    ("products/valence/README.md", "**Analog Ladder**"),
+    ("products/valence/README.md", "`Analog Boost`"),
+)
+
+
+def _claim_files(files: Iterable[str]) -> list[str]:
+    result: list[str] = []
+    for path in sorted(files):
+        if not path.startswith("products/"):
+            continue
+        name = Path(path).name
+        if name == "README.md" or (("/ui/src/" in path or "About" in name) and Path(path).suffix in _C_SUFFIXES):
+            result.append(path)
+    return result
+
+
+def measured_claim_hits(files: Iterable[str], allow: Collection[tuple[str, str]] = MEASURED_CLAIMS,
+                        root: Path = ROOT) -> tuple[list[str], list[str]]:
+    by_path: dict[str, list[str]] = {}
+    for path, snippet in allow:
+        by_path.setdefault(path, []).append(snippet)
+    seen: set[tuple[str, str]] = set()
+    hits: list[str] = []
+    for path in _claim_files(files):
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        text = strip_c(raw, keep_strings=True) if Path(path).suffix in _C_SUFFIXES else raw
+        allowed = by_path.get(path, [])
+        for line_no, line in enumerate(text.split("\n"), 1):
+            if not _CLAIM_WORDS.search(line):
+                continue
+            matched = [snippet for snippet in allowed if snippet in line]
+            if matched:
+                for snippet in matched:
+                    seen.add((path, snippet))
+            else:
+                hits.append(f"{path}:{line_no}: {line.strip()}")
+    stale = [f"{path}: {snippet!r}" for path, snippet in allow if (path, snippet) not in seen]
+    return hits, stale
+
+
+KIT_ALERT_HUE = 28.0
+MIN_ALERT_HUE_GAP = 15.0
+
+
+def alert_hue_hits(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for slug in slugs:
+        path = f"products/{slug}/ui/src/theme.h"
+        if path not in files or not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        match = re.search(r"\bkHue\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\s*;", code)
+        if not match:
+            continue
+        hue = float(match.group(1)) % 360.0
+        gap = min(abs(hue - KIT_ALERT_HUE), 360.0 - abs(hue - KIT_ALERT_HUE))
+        if gap < MIN_ALERT_HUE_GAP:
+            hits.append(f"{path}: kHue={hue:g} is only {gap:.1f} deg from kit alert red ({KIT_ALERT_HUE:g})")
+    return hits
+
+
+def _enclosing_block(code: str, pos: int) -> tuple[int, str] | None:
+    depth = 0
+    open_brace = -1
+    for i in range(pos - 1, -1, -1):
+        if code[i] == "}":
+            depth += 1
+        elif code[i] == "{":
+            if depth == 0:
+                open_brace = i
+                break
+            depth -= 1
+    if open_brace == -1:
+        return None
+    depth = 1
+    end = open_brace + 1
+    while end < len(code) and depth > 0:
+        if code[end] == "{":
+            depth += 1
+        elif code[end] == "}":
+            depth -= 1
+        end += 1
+    return open_brace, code[open_brace + 1:end - 1]
+
+
+def kit_ordering_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in sorted(files):
+        if not (path.startswith("products/") and "/ui/src/" in path and path.endswith(".cpp")):
+            continue
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if "addMotion" not in raw and "envelopeZone" not in raw:
+            continue
+        code = strip_c(raw)
+        for match in re.finditer(r"\baddMotion\s*\(", code):
+            block = _enclosing_block(code, match.start())
+            if block is None:
+                continue
+            open_brace, body = block
+            rel_pos = match.start() - (open_brace + 1)
+            line_no = code.count("\n", 0, match.start()) + 1
+            add_values = re.search(r"\baddMotionValues\s*\(", body)
+            if not add_values or add_values.start() > rel_pos:
+                hits.append(f"{path}:{line_no}: call addMotionValues before addMotion")
+            semi = body.find(";", rel_pos)
+            tail = body[semi + 1:].strip() if semi != -1 else ""
+            if tail and not re.fullmatch(r"return\s+[^;]+;", tail):
+                hits.append(f"{path}:{line_no}: addMotion must be last so its browser draws over the page")
+        for match in re.finditer(r"\benvelopeZone\s*\(", code):
+            block = _enclosing_block(code, match.start())
+            if block is None:
+                continue
+            open_brace, body = block
+            rel_pos = match.start() - (open_brace + 1)
+            line_no = code.count("\n", 0, match.start()) + 1
+            if re.search(r"\.onLayout\s*=", body[:rel_pos]):
+                hits.append(f"{path}:{line_no}: call envelopeZone before chaining onto onLayout")
+    return hits
+
+
+def x11_drag_release_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    helper = "modules/plugin-host/include/hba/host/external_file_drag.h"
+    drag_methods: set[str] = {"onDragOut"}
+    c_files = _c_files(sorted(files), ("products/", "modules/"))
+    for path in c_files:
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if "performExternalDragDropOfFiles" not in raw and "dragExternalFile" not in raw:
+            continue
+        code = strip_c(raw)
+        if path != helper and re.search(r"\bperformExternalDragDropOfFiles\s*\(", code):
+            for line_no, line in enumerate(code.split("\n"), 1):
+                if re.search(r"\bperformExternalDragDropOfFiles\s*\(", line):
+                    hits.append(f"{path}:{line_no}: call hba::host::dragExternalFile instead of performExternalDragDropOfFiles")
+        if "dragExternalFile" in code:
+            for m in re.finditer(r"\b([A-Za-z_]\w*)\s*\([^;{}]*\)[^{;]*\{", code):
+                name = m.group(1)
+                if not name.startswith("drag"):
+                    continue
+                depth, pos = 1, m.end()
+                while pos < len(code) and depth > 0:
+                    depth += (code[pos] == "{") - (code[pos] == "}")
+                    pos += 1
+                if "dragExternalFile" in code[m.end():pos - 1]:
+                    drag_methods.add(name)
+    method_re = re.compile(r"\b(?:" + "|".join(re.escape(m) for m in sorted(drag_methods)) + r")\s*\(")
+    for path in c_files:
+        if not ("/ui/src/" in path or path.startswith("modules/visage-ui/src/")) or not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if "mouseDrag" not in raw:
+            continue
+        code = strip_c(raw)
+        for start_line, body in _function_bodies(code, r"mouseDrag"):
+            if method_re.search(body) and "releasePointerForFileDrag" not in body:
+                hits.append(f"{path}:{start_line}: mouseDrag starts an external file drag without releasePointerForFileDrag")
+    return hits
+
+
+def mangled_fnv_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if "1469598103934665603" not in raw:
+            continue
+        code = strip_c(raw)
+        for line_no, line in enumerate(code.split("\n"), 1):
+            if re.search(r"\b1469598103934665603(?![0-9])", line):
+                hits.append(f"{path}:{line_no}: {line.strip()}")
+    return hits
