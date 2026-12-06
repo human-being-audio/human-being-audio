@@ -283,6 +283,17 @@
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
+    },
+    "remanence": {
+      "name": "Remanence",
+      "artifacts": "plugin/Remanence_artefacts/Release",
+      "bundle": "com.humanbeingmusic.remanence",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Rmnn",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19,
+      "firstEdition": 2027
     }
   }
 }
