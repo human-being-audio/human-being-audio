@@ -262,5 +262,52 @@ class ManualTests(unittest.TestCase):
         ])
 
 
+PIN = "a" * 64
+PREDECLARED = 'FetchContent_Declare(glslang SOURCE_DIR "${glslang_source_SOURCE_DIR}" EXCLUDE_FROM_ALL)\n'
+DOWNLOAD = """CPMAddPackage(
+    NAME glslang_source
+    URL "https://github.com/KhronosGroup/glslang/archive/refs/tags/v1.tar.gz"
+    URL_HASH SHA256=00
+    DOWNLOAD_ONLY YES
+)
+"""
+VISAGE = f"""set(visage_sha256 {PIN})
+CPMAddPackage(
+    NAME visage
+    URL "https://github.com/VitalAudio/visage/archive/refs/tags/v1.0.0.tar.gz"
+    URL_HASH SHA256=${{visage_sha256}}
+)
+"""
+
+
+class DependencyTests(unittest.TestCase):
+    def test_visage_clones_nothing_from_git(self):
+        hits = repo_rules.visage_clones((repo_rules.ROOT / repo_rules.STUDIO_DEPENDENCIES).read_text())
+        if hits:
+            self.fail("Visage clones these with git at every configure, and one failed clone fails the CI job. In "
+                      "hba_add_visage (cmake/StudioDependencies.cmake), download each tag or commit with "
+                      "CPMAddPackage(NAME <name>_source URL <tarball> URL_HASH SHA256=<digest> DOWNLOAD_ONLY YES), "
+                      "then FetchContent_Declare(<name> SOURCE_DIR \"${<name>_source_SOURCE_DIR}\" EXCLUDE_FROM_ALL), "
+                      "both before CPMAddPackage(NAME visage). After a Visage update, list every FetchContent_Declare "
+                      "with GIT_REPOSITORY in its sources and record them under its new digest in VISAGE_GIT_FETCHES "
+                      "(factory/quality/repo_rules.py):\n" + "\n".join(hits))
+
+    def test_visage_clones_names_each_dependency_left_to_git(self):
+        fetches = {PIN: {"glslang": "v1"}}
+        self.assertEqual(repo_rules.visage_clones(DOWNLOAD + PREDECLARED + VISAGE, fetches), [])
+        cases = {
+            "no declaration": DOWNLOAD + VISAGE,
+            "declared after Visage": DOWNLOAD + VISAGE + PREDECLARED,
+            "declared before its download": PREDECLARED + DOWNLOAD + VISAGE,
+            "another tag": DOWNLOAD.replace("v1.tar.gz", "v2.tar.gz") + PREDECLARED + VISAGE,
+            "a full fetch": DOWNLOAD.replace("    DOWNLOAD_ONLY YES\n", "") + PREDECLARED + VISAGE,
+            "no digest": DOWNLOAD.replace("SHA256=00", "MD5=00") + PREDECLARED + VISAGE,
+            "another Visage": DOWNLOAD + PREDECLARED + VISAGE.replace(PIN, "b" * 64),
+        }
+        for case, text in cases.items():
+            with self.subTest(case):
+                self.assertEqual(len(repo_rules.visage_clones(text, fetches)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

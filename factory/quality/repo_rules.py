@@ -230,3 +230,48 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
         gaps += [f"{slug}: no CMakeLists.txt builds {path}" for path in tests
                  if posixpath.basename(path) not in builds]
     return gaps
+
+
+STUDIO_DEPENDENCIES = "cmake/StudioDependencies.cmake"
+# What Visage clones with git when a product adds it, keyed by the Visage digest hba_add_visage pins: each dependency's
+# FetchContent name and the tag or commit Visage asks for, which the studio's tarball URL must name. Visage also clones
+# vulkan_headers, but only on Linux without vulkan/vulkan.h (the Ubuntu job installs libvulkan-dev), and Catch2, but
+# only with VISAGE_BUILD_TESTS, which is off unless Visage is the top-level project.
+VISAGE_GIT_FETCHES = {
+    "4ad2deb0ac069c1ac070652691d7eef8ee47961748bc3859d14f49d3bd0a7335": {
+        "freetype": "526ec5c47b9ebccc4754c85ac0c0cdf7c85a5e9b",  # VER-2-14-1
+        "glslang": "vulkan-sdk-1.4.341.0",
+        "spirv_cross": "vulkan-sdk-1.4.341.0",
+    },
+}
+_CPM_PACKAGE = re.compile(r"CPMAddPackage\((.*?)\n\s*\)", re.S)
+_CPM_FIELD = re.compile(r"^\s*(NAME|URL|URL_HASH|DOWNLOAD_ONLY)\s+(\S+)", re.M)
+_PREDECLARED = re.compile(r'FetchContent_Declare\((\w+) SOURCE_DIR "\$\{(\w+)_SOURCE_DIR\}"')
+_VISAGE_PIN = re.compile(r"set\(visage_sha256 ([0-9a-f]{64})\)")
+
+
+def visage_clones(text: str, fetches: dict[str, dict[str, str]] = VISAGE_GIT_FETCHES) -> list[str]:
+    """The dependencies Visage would still clone from git at configure, given StudioDependencies.cmake's text."""
+    pin = _VISAGE_PIN.search(text)
+    clones = fetches.get(pin.group(1) if pin else "")
+    if clones is None:
+        return ["visage: its pinned digest is not in VISAGE_GIT_FETCHES"]
+    packages = {}
+    for match in _CPM_PACKAGE.finditer(text):
+        fields = dict(_CPM_FIELD.findall(match.group(1)))
+        packages[fields.get("NAME")] = (match.start(), fields)
+    visage_at = packages.get("visage", (len(text),))[0]
+    declared = {match.group(1): (match.start(), match.group(2)) for match in _PREDECLARED.finditer(text)}
+    problems = []
+    for name, ref in clones.items():
+        declared_at, source = declared.get(name, (None, None))
+        downloaded_at, fields = packages.get(source, (None, {}))
+        if declared_at is None or declared_at > visage_at:
+            problems.append(f"{name}: no FetchContent_Declare({name} SOURCE_DIR ...) before CPMAddPackage(NAME visage)")
+        elif downloaded_at is None or downloaded_at > declared_at:
+            problems.append(f"{name}: no CPMAddPackage(NAME {source} ...) before its FetchContent_Declare")
+        elif (ref not in fields.get("URL", "") or not fields.get("URL_HASH", "").startswith("SHA256=")
+              or fields.get("DOWNLOAD_ONLY") != "YES"):
+            problems.append(f"{name}: CPMAddPackage(NAME {source} ...) must download {ref} by URL with a "
+                            "URL_HASH SHA256 and DOWNLOAD_ONLY YES")
+    return problems

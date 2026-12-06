@@ -19,10 +19,10 @@ function(hba_add_nlohmann_json)
 endfunction()
 
 function(hba_add_visage)
-    # Override Visage's Git clone with the identical FreeType 2.14.1 commit from its upstream mirror.
-    # CPM only downloads it, into the shared source cache, so a fresh build tree (every CI job) reuses it
-    # instead of fetching it again. The first declaration wins, so Visage's own FetchContent_Declare is
-    # ignored; Visage still configures the font engine before it calls FetchContent_MakeAvailable.
+    # Visage clones FreeType, glslang and SPIRV-Cross with git at every configure, and one failed clone fails
+    # the job. CPM downloads the same commits once, into the shared source cache that a fresh build tree (every
+    # CI job) reuses. The first declaration wins, so Visage's own FetchContent_Declare calls are ignored; Visage
+    # still sets each one's options before it calls FetchContent_MakeAvailable.
     CPMAddPackage(
         NAME freetype_source
         VERSION 2.14.1
@@ -30,8 +30,24 @@ function(hba_add_visage)
         URL_HASH SHA256=d24f53b60034dc5c48e90d122d432a8f04a05b9e0a98c8d8e49b4a759207ce2e
         DOWNLOAD_ONLY YES
     )
+    CPMAddPackage(
+        NAME glslang_source
+        VERSION 1.4.341.0
+        URL "https://github.com/KhronosGroup/glslang/archive/refs/tags/vulkan-sdk-1.4.341.0.tar.gz"
+        URL_HASH SHA256=18cdf7d40a39001dde842c6a1338b2c9321ac5e487139b9d52b4b9c666da3c86
+        DOWNLOAD_ONLY YES
+    )
+    CPMAddPackage(
+        NAME spirv_cross_source
+        VERSION 1.4.341.0
+        URL "https://github.com/KhronosGroup/SPIRV-Cross/archive/refs/tags/vulkan-sdk-1.4.341.0.tar.gz"
+        URL_HASH SHA256=b2665ac9ddb65ff75a7ca2f6d410e73da443692742a1e3a5b7728ca6069a400c
+        DOWNLOAD_ONLY YES
+    )
     include(FetchContent)
     FetchContent_Declare(freetype SOURCE_DIR "${freetype_source_SOURCE_DIR}" EXCLUDE_FROM_ALL)
+    FetchContent_Declare(glslang SOURCE_DIR "${glslang_source_SOURCE_DIR}" EXCLUDE_FROM_ALL)
+    FetchContent_Declare(spirv_cross SOURCE_DIR "${spirv_cross_source_SOURCE_DIR}" EXCLUDE_FROM_ALL)
     if(WIN32)
         include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/windows/visage.cmake")
     elseif(APPLE)
