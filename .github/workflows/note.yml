@@ -4,7 +4,8 @@ run-name: Replace the read-me note of ${{ inputs.benefit }}
 # Gives a Polar downloadables benefit the read-me note committed in factory/release/notes/<benefit>/
 # and archives the note of the same name it replaces, keeping every installer listed as it was.
 # Polar's dashboard form keeps only the files it loaded when it saves, so a benefit with many
-# installers must not be edited there. factory/release/README.md describes the flow.
+# installers must not be edited there. An edition's note also lists the plug-in versions of its newest
+# bundle in the installer archive, as bundle.yml's delivery writes it. factory/release/README.md describes the flow.
 on:
   workflow_dispatch:
     inputs:
@@ -36,6 +37,8 @@ jobs:
           POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
           POLAR_SERVER: ${{ vars.POLAR_SERVER }}
           POLAR_BENEFITS: ${{ vars.POLAR_BENEFITS }}
+          INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           test "$GITHUB_REF" = refs/heads/main
           [[ $BENEFIT =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::Expected a paid product's slug or edition-<year>"; exit 1; }
@@ -43,4 +46,15 @@ jobs:
           notes=(factory/release/notes/"$BENEFIT"/*)
           (( ${#notes[@]} == 1 )) || { echo "::error::factory/release/notes/$BENEFIT must hold the one note to publish"; exit 1; }
           python3 -m unittest discover -s factory/release
-          python3 factory/release/store.py note "$BENEFIT" "${notes[0]}"
+          note=${notes[0]}
+          if [[ $BENEFIT =~ ^edition-([0-9]{4})$ ]]; then
+            delivered=$(bash factory/release/delivered-bundle.sh "$RUNNER_TEMP/bundle.json" --edition "${BASH_REMATCH[1]}")
+            if [[ -s $RUNNER_TEMP/bundle.json ]]; then
+              mkdir "$RUNNER_TEMP/note"
+              note="$RUNNER_TEMP/note/$(basename "${notes[0]}")"
+              python3 factory/release/bundle.py note "$RUNNER_TEMP/bundle.json" "${notes[0]}" "$note"
+            else
+              echo "::warning::The installer archive holds no bundle.json for $BENEFIT${delivered:+ $delivered}: the note lists no versions"
+            fi
+          fi
+          python3 factory/release/store.py note "$BENEFIT" "$note"

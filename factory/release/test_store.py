@@ -354,6 +354,31 @@ class DeliverTests(unittest.TestCase):
         self.assertEqual(len(fake.uploads), len(files))
         self.assertEqual(fake.benefit_files["benefit-edition"], first)
 
+    def test_a_rebuilt_bundle_never_takes_a_name_its_edition_lists_with_other_bytes(self):
+        fake = FakePolar()
+        polar = store.Polar("t", "sandbox", send=fake)
+        files = self.bundle_files(YEAR)
+        first = store.deliver_bundle(files, polar, self.mapping)
+        fake.archived["benefit-edition"] = {first[1]: True}
+        files[1].write_bytes(b"rebuilt")
+        with self.assertRaisesRegex(ValueError, re.escape(files[1].name) + ".*version of its own"):
+            store.deliver_bundle(files, polar, self.mapping)
+        self.assertEqual(len(fake.uploads), len(files))
+        self.assertEqual(fake.benefit_files["benefit-edition"], first)
+
+    def test_bundle_versions_lists_each_delivered_bundle_of_the_edition_once(self):
+        fake = FakePolar()
+        polar = store.Polar("t", "sandbox", send=fake)
+        self.assertEqual(store.bundle_versions(polar, self.mapping), [])
+        store.deliver_bundle(self.bundle_files(YEAR), polar, self.mapping)
+        later = []
+        for name in release.assets(bundle.stem("2026.12.10", YEAR)).values():
+            (path := Path(self.tmp.name) / name).write_bytes(name.encode())
+            later.append(path)
+        store.deliver_bundle(later, polar, self.mapping)
+        store.deliver(PAID, self.files, polar, self.mapping)
+        self.assertEqual(store.bundle_versions(polar, self.mapping), ["2026.12.2", "2026.12.10"])
+
     def test_bundle_delivery_refuses_other_files_editions_or_a_missing_benefit(self):
         fake = FakePolar()
         polar = store.Polar("t", "sandbox", send=fake)

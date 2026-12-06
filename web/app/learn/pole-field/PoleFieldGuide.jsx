@@ -126,7 +126,7 @@ export default function PoleFieldGuide({ hue, presetCount }) {
                   audio-rate FM, and 4 drawable modulation lanes.
                 </p>
                 <div className="fg-chips">
-                  <Link className="fg-cta__btn" href="/#pole-field">
+                  <Link className="fg-cta__btn" href="/plugins/pole-field#offer">
                     Download Signed macOS / Win / Linux Build
                   </Link>
                   <a

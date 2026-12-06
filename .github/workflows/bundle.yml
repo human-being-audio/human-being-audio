@@ -1,5 +1,5 @@
 name: All Plugins bundle
-run-name: ${{ inputs.deliver && 'Deliver' || 'Qualify' }} All Plugins ${{ inputs.edition || 'on sale' }} from ${{ github.ref_name }}
+run-name: ${{ github.event_name == 'schedule' && 'Keep All Plugins current' || format('{0} All Plugins {1} from {2}', inputs.deliver && 'Deliver' || 'Qualify', inputs.edition || 'on sale', github.ref_name) }}
 
 # One installer per platform holding every paid plug-in, where the buyer ticks the ones to install.
 # Each paid product is rebuilt from the source commit its newest published release records: a paid
@@ -7,7 +7,11 @@ run-name: ${{ inputs.deliver && 'Deliver' || 'Qualify' }} All Plugins ${{ inputs
 # so there is nothing public to repackage. Payloads and finished installers wait in a private draft
 # release (bundle-staging/<run id>), never in workflow artifacts, which anyone signed in to GitHub can
 # download from a public repository. factory/release/README.md describes the flow.
+# Each night the edition on sale is compared with the newest bundle in the installer archive, and
+# rebuilt and delivered when a paid product has a newer published release, so no one has to start it.
 on:
+  schedule:
+    - cron: '23 6 * * *'
   workflow_dispatch:
     inputs:
       version:
@@ -46,7 +50,60 @@ env:
   STAGING: bundle-staging/${{ github.run_id }}
 
 jobs:
+  # The nightly run goes on only when the newest delivered bundle is behind a paid release. It leaves out
+  # a paid product with no published release yet, which joins the bundle the night after its release.
+  # A dispatch always goes on. The job runs either way: a skipped job skips every job downstream of it,
+  # even past a job that overrides that with its own condition.
+  current:
+    environment: release
+    # It reads a Polar benefit: see publish.yml.
+    concurrency:
+      group: studio-polar-benefits
+      queue: max
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      stale: ${{ steps.compare.outputs.stale || steps.dispatch.outputs.stale }}
+      version: ${{ steps.compare.outputs.version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Build what the dispatch asks for
+        if: github.event_name != 'schedule'
+        run: echo "stale=true" >> "$GITHUB_OUTPUT"
+        id: dispatch
+      - uses: actions/checkout@v7
+        if: github.event_name == 'schedule'
+        with:
+          persist-credentials: false
+      - name: Compare the newest paid releases with the newest delivered bundle
+        if: github.event_name == 'schedule'
+        id: compare
+        env:
+          INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}
+          POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
+          POLAR_SERVER: ${{ vars.POLAR_SERVER }}
+          POLAR_BENEFITS: ${{ vars.POLAR_BENEFITS }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          version=$(date -u +%Y.%-m.%-d)
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | {tag_name, draft, prerelease}' > "$RUNNER_TEMP/releases.jsonl"
+          delivered=$(bash factory/release/delivered-bundle.sh "$RUNNER_TEMP/delivered.json")
+          python3 factory/release/store.py bundle-versions > "$RUNNER_TEMP/taken"
+          options=(--allow-unreleased --delivered-version "$delivered" --taken "$RUNNER_TEMP/taken")
+          if [[ -s $RUNNER_TEMP/delivered.json ]]; then options+=(--delivered "$RUNNER_TEMP/delivered.json"); fi
+          python3 factory/release/bundle.py stale --releases "$RUNNER_TEMP/releases.jsonl" --version "$version" "${options[@]}" > "$RUNNER_TEMP/stale"
+          IFS=$'\t' read -r stale reason < "$RUNNER_TEMP/stale"
+          echo "$reason" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::$reason"
+          echo "stale=$stale" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   plan:
+    needs: current
+    if: needs.current.outputs.stale == 'true'
     permissions:
       contents: write
     runs-on: ubuntu-26.04
@@ -56,8 +113,8 @@ jobs:
       products: ${{ steps.plan.outputs.products }}
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ inputs.version }}
-      ALLOW_UNRELEASED: ${{ inputs.allow-unreleased }}
+      VERSION: ${{ inputs.version || needs.current.outputs.version }}
+      ALLOW_UNRELEASED: ${{ github.event_name == 'schedule' || inputs.allow-unreleased }}
       EDITION: ${{ inputs.edition }}
     steps:
       - uses: actions/checkout@v7
@@ -375,11 +432,11 @@ jobs:
       - name: Stage the tested archive in the private draft
         run: gh release upload "$STAGING" "dist/$LINUX_FILE" --repo "$GITHUB_REPOSITORY" --clobber
 
-  # Only a run dispatched with deliver reaches the store. A qualifying run leaves the tested installers
-  # in the private draft for maintainers to try; delete it afterwards.
+  # Only a nightly run or one dispatched with deliver reaches the store. A qualifying run leaves the tested
+  # installers in the private draft for maintainers to try; delete it afterwards.
   deliver:
     needs: [plan, macos, windows, linux]
-    if: inputs.deliver
+    if: github.event_name == 'schedule' || inputs.deliver
     environment: release
     # One queue for every job that writes a Polar benefit: see publish.yml.
     concurrency:
@@ -430,3 +487,21 @@ jobs:
             "dist/$MACOS_FILE" "dist/$WINDOWS_FILE" "dist/$LINUX_FILE"
       - name: Delete the private staging draft
         run: gh release delete "$STAGING" --repo "$GITHUB_REPOSITORY" --yes
+      # The installers' names carry only the bundle's version, so the note says which plug-in versions it holds.
+      # Last, since note.yml republishes it from the archived bundle.json if this step fails.
+      - name: List the bundle's plug-ins in the edition's read-me note
+        env:
+          POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
+          POLAR_SERVER: ${{ vars.POLAR_SERVER }}
+          POLAR_BENEFITS: ${{ vars.POLAR_BENEFITS }}
+        run: |
+          shopt -s nullglob
+          notes=(factory/release/notes/"edition-$BUNDLE_EDITION"/*)
+          if (( ${#notes[@]} != 1 )); then
+            echo "::warning::factory/release/notes/edition-$BUNDLE_EDITION holds no single note, so the edition's read-me note still names the earlier bundle's versions"
+            exit 0
+          fi
+          mkdir "$RUNNER_TEMP/note"
+          note="$RUNNER_TEMP/note/$(basename "${notes[0]}")"
+          python3 factory/release/bundle.py note "$RUNNER_TEMP/bundle.json" "${notes[0]}" "$note"
+          python3 factory/release/store.py note "edition-$BUNDLE_EDITION" "$note"
