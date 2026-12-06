@@ -366,7 +366,7 @@ TEST_CASE("Valence saves no preset under an empty name and keeps the current one
     vl::PluginProcessor proc;
     const auto name = proc.presets.currentName();
     const auto count = proc.presets.entries().size();
-    CHECK_FALSE(proc.presets.save("   "));
+    CHECK(proc.presets.save("   ").status == hba::host::PresetSaveStatus::emptyName);
     CHECK(proc.presets.currentName() == name);
     CHECK(proc.presets.entries().size() == count);
 }

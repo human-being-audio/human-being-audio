@@ -22,11 +22,7 @@ PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
     }
 }
 
-PluginModel::~PluginModel() {
-    *alive_ = false;
-    if (saveDialog_)
-        saveDialog_->exitModalState(0);
-}
+PluginModel::~PluginModel() { *alive_ = false; }
 
 float PluginModel::get(ParamId id) const {
     const auto* p = parameters_[static_cast<std::size_t>(id)];
@@ -238,26 +234,9 @@ void PluginModel::stepPreset(int delta) {
 }
 
 void PluginModel::savePreset() {
-    if (saveDialog_) {
-        saveDialog_->exitModalState(0);
-        saveDialog_.reset();
-    }
-    saveDialog_ = std::make_unique<juce::AlertWindow>("Save preset", juce::String(), juce::MessageBoxIconType::NoIcon,
-                                                      dragSource_);
-    saveDialog_->addTextEditor("name", juce::String(processor_.presets.currentName()));
-    saveDialog_->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    saveDialog_->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    auto* dialog = saveDialog_.get();
-    std::weak_ptr<bool> guard = alive_;
-    saveDialog_->enterModalState(true, juce::ModalCallbackFunction::create([this, guard, dialog](int result) {
-                                     const auto alive = guard.lock();
-                                     if (!alive || !*alive)
-                                         return;
-                                     if (result == 1 && saveDialog_.get() == dialog)
-                                         processor_.presets.save(dialog->getTextEditorContents("name"));
-                                     if (saveDialog_.get() == dialog)
-                                         saveDialog_.reset();
-                                 }));
+    saveDialog_.open(
+        processor_.presets.currentName(),
+        [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); }, dragSource_);
 }
 
 void PluginModel::triggerPrint(bool stackGeneration) {

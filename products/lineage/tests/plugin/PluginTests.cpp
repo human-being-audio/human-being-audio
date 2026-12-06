@@ -598,8 +598,8 @@ TEST_CASE("Undo preserves Strata step-back history when print is unchanged, and 
     CHECK_FALSE(proc.printStore.loadAudioFile(badWav.getFile(), 48000.0));
 
     // Illegal punctuation-only preset names must fail safely without writing ".json"
-    CHECK_FALSE(proc.presets.save("////"));
-    CHECK_FALSE(proc.presets.save("   "));
+    CHECK(proc.presets.save("////").status == hba::host::PresetSaveStatus::unusableName);
+    CHECK(proc.presets.save("   ").status == hba::host::PresetSaveStatus::emptyName);
 }
 
 // The bounce worker (shared hba::host::OfflineWavWorker) is destroyed with the processor. A render still

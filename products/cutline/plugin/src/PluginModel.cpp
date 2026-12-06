@@ -24,9 +24,6 @@ PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
 
 PluginModel::~PluginModel() {
     endGrooveEdit(); // an editor closed mid-drag still saves what the drag did
-    *alive_ = false;
-    if (saveDialog_)
-        saveDialog_->exitModalState(0);
 }
 
 float PluginModel::get(ParamId id) const {
@@ -300,17 +297,9 @@ void PluginModel::stepPreset(int delta) {
 }
 
 void PluginModel::savePreset() {
-    saveDialog_ = std::make_unique<juce::AlertWindow>("Save preset", juce::String(), juce::MessageBoxIconType::NoIcon);
-    saveDialog_->addTextEditor("name", toJuce(processor_.presets.currentName()));
-    saveDialog_->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    saveDialog_->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    auto alive = alive_;
-    saveDialog_->enterModalState(true, juce::ModalCallbackFunction::create([this, alive](int result) {
-                                     if (!*alive)
-                                         return;
-                                     if (result == 1 && saveDialog_ != nullptr)
-                                         processor_.presets.save(saveDialog_->getTextEditorContents("name"));
-                                 }));
+    saveDialog_.open(
+        processor_.presets.currentName(),
+        [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); }, dragSource_);
 }
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {

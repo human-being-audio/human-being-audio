@@ -6,6 +6,7 @@
 #include "dp/preset.h"
 
 #include <hba/host/curve_store.h>
+#include <hba/host/preset_save.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <string>
@@ -28,7 +29,7 @@ class Presets {
     // Applies a preset: its parameters (Quality stays the session's), routes, macro names and curves.
     void load(int index);
     void step(int delta);
-    bool save(const juce::String& name);
+    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
     void setCurrentName(const std::string& name);
 
     static juce::File userDirectory();

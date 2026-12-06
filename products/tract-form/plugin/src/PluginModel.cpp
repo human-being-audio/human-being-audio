@@ -20,11 +20,7 @@ PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
     }
 }
 
-PluginModel::~PluginModel() {
-    *alive_ = false;
-    if (saveDialog_)
-        saveDialog_->exitModalState(0);
-}
+PluginModel::~PluginModel() = default;
 
 float PluginModel::get(ParamId id) const {
     const auto* parameter = parameters_[static_cast<std::size_t>(id)];
@@ -210,21 +206,10 @@ void PluginModel::stepPreset(int delta) {
     readMatrix();
 }
 
-// The name is typed into a native dialog: text entry inside a plugin's own view
-// is unreliable in some hosts.
 void PluginModel::savePreset() {
-    saveDialog_ = std::make_unique<juce::AlertWindow>("Save preset", juce::String(), juce::MessageBoxIconType::NoIcon);
-    saveDialog_->addTextEditor("name", toJuce(processor_.presets.currentName()));
-    saveDialog_->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    saveDialog_->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    std::weak_ptr<bool> guard = alive_;
-    saveDialog_->enterModalState(true, juce::ModalCallbackFunction::create([this, guard](int result) {
-                                     const auto alive = guard.lock();
-                                     if (!alive || !*alive || !saveDialog_)
-                                         return;
-                                     if (result == 1)
-                                         processor_.presets.save(saveDialog_->getTextEditorContents("name"));
-                                 }));
+    saveDialog_.open(
+        processor_.presets.currentName(),
+        [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); }, dragSource_);
 }
 
 ui::ResampleState PluginModel::resampleState() const { return processor_.resampler.state(); }
