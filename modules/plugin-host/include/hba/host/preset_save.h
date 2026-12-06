@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Saving a user preset, the same way in every product: the name is asked for, a clash asks to replace or rename,
+// the file goes into the product's preset folder, and a failure is shown with the system's reason.
+// No JUCE here, so the modules' tests can run every path; hba/host/preset_save_dialog.h puts it on screen.
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cerrno>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+
+namespace hba::host {
+
+enum class PresetSaveStatus { saved, emptyName, unusableName, exists, folderUnavailable, writeFailed };
+
+struct PresetSaveResult {
+    PresetSaveStatus status = PresetSaveStatus::writeFailed;
+    std::string name;           // as saved: trimmed
+    std::filesystem::path file; // the preset's file; the folder, when the folder is what failed
+    std::string reason;         // the system's own words, when it gave any
+
+    [[nodiscard]] bool ok() const noexcept { return status == PresetSaveStatus::saved; }
+    explicit operator bool() const noexcept { return ok(); }
+};
+
+inline std::filesystem::path utf8Path(std::string_view text) {
+    return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(text.data()), text.size()));
+}
+
+inline std::string pathText(const std::filesystem::path& path) {
+    const auto text = path.u8string();
+    return std::string(reinterpret_cast<const char*>(text.data()), text.size());
+}
+
+inline std::string trimPresetName(std::string_view name) {
+    const auto space = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    while (!name.empty() && space(name.front()))
+        name.remove_prefix(1);
+    while (!name.empty() && space(name.back()))
+        name.remove_suffix(1);
+    return std::string(name);
+}
+
+// The file name a preset is saved under, without ".json"; empty when the name has nothing a file name can hold.
+// Leading dots would hide the file and trailing dots and spaces are refused by Windows, so both are dropped.
+inline std::string presetFileStem(std::string_view name) {
+    constexpr std::string_view kRefused = "\"#@,;:<>*^|?\\/";
+    std::string stem;
+    for (const char c : trimPresetName(name)) {
+        const auto byte = static_cast<unsigned char>(c);
+        if (byte < 0x20 || byte == 0x7f || kRefused.find(c) != std::string_view::npos)
+            continue;
+        stem.push_back(c);
+    }
+    constexpr std::size_t kMaxBytes = 128;
+    if (stem.size() > kMaxBytes) {
+        std::size_t cut = kMaxBytes;
+        while (cut > 0 && (static_cast<unsigned char>(stem[cut]) & 0xc0) == 0x80)
+            --cut; // never split a UTF-8 character
+        stem.resize(cut);
+    }
+    const auto edge = [](char c) { return c == ' ' || c == '.'; };
+    while (!stem.empty() && edge(stem.back()))
+        stem.pop_back();
+    std::size_t lead = 0;
+    while (lead < stem.size() && edge(stem[lead]))
+        ++lead;
+    stem.erase(0, lead);
+
+    std::string upper = stem;
+    std::transform(upper.begin(), upper.end(), upper.begin(),
+                   [](char c) { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); });
+    static constexpr std::array<std::string_view, 22> kDevices{
+        "CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
+        "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"};
+    if (std::find(kDevices.begin(), kDevices.end(), upper) != kDevices.end())
+        stem += '_'; // Windows reserves these names in every folder
+    return stem;
+}
+
+namespace detail {
+inline std::string errnoReason(int code) {
+    return code != 0 ? std::error_code(code, std::generic_category()).message() : std::string{};
+}
+} // namespace detail
+
+// Writes `text` as the preset `name` in `directory`. An existing file is replaced only when `replace` is set;
+// otherwise the result is `exists` and nothing is touched. The text goes to a temporary file first and is moved
+// over the old one, so a write that fails (a full disk) leaves the earlier preset as it was.
+inline PresetSaveResult writeUserPreset(const std::filesystem::path& directory, std::string_view name,
+                                        std::string_view text, bool replace) {
+    namespace fs = std::filesystem;
+    PresetSaveResult result;
+    result.name = trimPresetName(name);
+    if (result.name.empty()) {
+        result.status = PresetSaveStatus::emptyName;
+        return result;
+    }
+    const auto stem = presetFileStem(result.name);
+    if (stem.empty()) {
+        result.status = PresetSaveStatus::unusableName;
+        return result;
+    }
+
+    std::error_code ec;
+    fs::create_directories(directory, ec);
+    std::error_code probe;
+    if (ec || !fs::is_directory(directory, probe)) {
+        result.status = PresetSaveStatus::folderUnavailable;
+        result.file = directory;
+        result.reason = ec ? ec.message() : std::string{};
+        return result;
+    }
+
+    result.file = directory / utf8Path(stem + ".json");
+    if (!replace && fs::exists(fs::symlink_status(result.file, ec))) {
+        result.status = PresetSaveStatus::exists;
+        return result;
+    }
+
+    const auto temporary = directory / utf8Path("." + stem + ".json.saving");
+    const auto fail = [&](std::string reason) {
+        std::error_code ignored;
+        fs::remove(temporary, ignored);
+        result.status = PresetSaveStatus::writeFailed;
+        result.reason = std::move(reason);
+        return result;
+    };
+    {
+        errno = 0;
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        if (!out)
+            return fail(detail::errnoReason(errno));
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        out.flush();
+        out.close();
+        if (out.fail())
+            return fail(detail::errnoReason(errno));
+    }
+
+    fs::rename(temporary, result.file, ec);
+    if (ec && fs::is_regular_file(result.file, probe)) {
+        // Some file systems will not move a file over another: make room, then move.
+        std::error_code removed;
+        if (fs::remove(result.file, removed))
+            fs::rename(temporary, result.file, ec);
+    }
+    if (ec)
+        return fail(ec.message());
+    result.status = PresetSaveStatus::saved;
+    return result;
+}
+
+// What the player is told about a result, in the studio's words.
+inline std::string describePresetSave(const PresetSaveResult& result) {
+    const auto quoted = "\"" + result.name + "\"";
+    const auto because = result.reason.empty() ? std::string{} : "\n" + result.reason;
+    switch (result.status) {
+    case PresetSaveStatus::saved:
+        return "Saved " + quoted + ".";
+    case PresetSaveStatus::emptyName:
+        return "Give the preset a name.";
+    case PresetSaveStatus::unusableName:
+        return quoted + " has nothing a file name can use. Try letters or numbers.";
+    case PresetSaveStatus::exists:
+        return "A preset named " + quoted + " already exists.";
+    case PresetSaveStatus::folderUnavailable:
+        return "The preset folder can't be written:\n" + pathText(result.file) + because;
+    case PresetSaveStatus::writeFailed:
+        return quoted + " couldn't be written to\n" + pathText(result.file) + because;
+    }
+    return {};
+}
+
+// The conversation of a save. Each prompt is answered by calling one of the answers below, at once or later.
+class PresetSaveFlow {
+  public:
+    enum class Step { idle, naming, replacing, failed };
+    using Write = std::function<PresetSaveResult(const std::string& name, bool replace)>;
+    struct Prompts {
+        std::function<void(const std::string& name)> askName;      // answered by named() or cancel()
+        std::function<void(const std::string& name)> askReplace;   // answered by replace(), rename() or cancel()
+        std::function<void(const std::string& message)> showError; // answered by dismissError()
+    };
+
+    PresetSaveFlow(Prompts prompts, Write write) : prompts_(std::move(prompts)), write_(std::move(write)) {}
+
+    void start(std::string suggested) {
+        name_ = std::move(suggested);
+        last_.reset();
+        ask();
+    }
+    void named(std::string typed) {
+        if (step_ != Step::naming)
+            return;
+        name_ = std::move(typed);
+        save(false);
+    }
+    void replace() {
+        if (step_ == Step::replacing)
+            save(true);
+    }
+    void rename() {
+        if (step_ == Step::replacing)
+            ask();
+    }
+    void dismissError() {
+        if (step_ != Step::failed)
+            return;
+        const bool nameProblem =
+            last_ && (last_->status == PresetSaveStatus::emptyName || last_->status == PresetSaveStatus::unusableName);
+        if (nameProblem)
+            ask();
+        else
+            step_ = Step::idle;
+    }
+    void cancel() { step_ = Step::idle; }
+
+    [[nodiscard]] Step step() const noexcept { return step_; }
+    [[nodiscard]] const std::string& name() const noexcept { return name_; }
+    [[nodiscard]] const std::optional<PresetSaveResult>& last() const noexcept { return last_; }
+
+  private:
+    void ask() {
+        step_ = Step::naming;
+        if (prompts_.askName)
+            prompts_.askName(name_);
+    }
+    void save(bool overwrite) {
+        last_ = write_ ? write_(name_, overwrite) : PresetSaveResult{};
+        if (last_->status == PresetSaveStatus::saved) {
+            step_ = Step::idle;
+        } else if (last_->status == PresetSaveStatus::exists) {
+            step_ = Step::replacing;
+            if (prompts_.askReplace)
+                prompts_.askReplace(last_->name);
+        } else {
+            step_ = Step::failed;
+            if (prompts_.showError)
+                prompts_.showError(describePresetSave(*last_));
+        }
+    }
+
+    Prompts prompts_;
+    Write write_;
+    Step step_ = Step::idle;
+    std::string name_;
+    std::optional<PresetSaveResult> last_;
+};
+
+} // namespace hba::host

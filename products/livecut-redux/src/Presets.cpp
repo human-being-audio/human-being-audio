@@ -32,8 +32,6 @@ Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, 
     scan();
 }
 
-Presets::~Presets() { *alive_ = false; }
-
 std::optional<lc::PresetData> Presets::parseUser(std::string_view json) {
     std::string error;
     auto preset = lc::parsePresetJson(json, &error);
@@ -128,40 +126,14 @@ lc::PresetData Presets::capture(const std::string& name) const {
     return data;
 }
 
-bool Presets::saveToFile(const juce::File& target) {
-    if (target == juce::File{})
-        return false;
-    const auto trimmed = target.getFileNameWithoutExtension().trim();
-    if (trimmed.isEmpty())
-        return false;
-    const auto file = target.hasFileExtension(".json") ? target : target.withFileExtension(".json");
-    if (!file.getParentDirectory().createDirectory())
-        return false;
-    const auto data = capture(trimmed.toStdString());
-    if (!file.replaceWithText(juce::String::fromUTF8(lc::serialisePresetJson(data).c_str())))
-        return false;
+hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace) {
+    const auto data = capture(hba::host::trimPresetName(name));
+    auto result = hba::host::writeUserPreset(userDirectory(), data.name, lc::serialisePresetJson(data), replace);
+    if (!result)
+        return result;
     scan();
     setCurrentName(data.name);
-    return true;
-}
-
-void Presets::saveUserPresetAsync() {
-    const auto dir = userDirectory();
-    dir.createDirectory();
-    const auto suggested = juce::File::createLegalFileName(
-        currentName_.empty() ? juce::String("Custom Cut") : juce::String::fromUTF8(currentName_.c_str()));
-    chooser_ = std::make_unique<juce::FileChooser>("Save Livecut Redux Preset", dir.getChildFile(suggested + ".json"),
-                                                   "*.json");
-    const auto alive = alive_;
-    chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
-                              juce::FileBrowserComponent::warnAboutOverwriting,
-                          [this, alive](const juce::FileChooser& chooser) {
-                              if (!*alive)
-                                  return;
-                              const auto file = chooser.getResult();
-                              if (file != juce::File{})
-                                  saveToFile(file);
-                          });
+    return result;
 }
 
 void Presets::reloadFromState() {

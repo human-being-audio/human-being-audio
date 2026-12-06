@@ -166,6 +166,7 @@ class Model {
     virtual std::vector<PresetInfo> presets() const = 0;
     virtual void loadPreset(int index) = 0;
     virtual void stepPreset(int delta) = 0;
+    // Every product asks for the name and reports a failure through hba::host::PresetSaveDialog.
     virtual void savePreset() = 0;
     // Favourite presets ("category/name"), kept for every session; false if they could not be kept.
     virtual std::vector<std::string> favourites() const { return {}; }

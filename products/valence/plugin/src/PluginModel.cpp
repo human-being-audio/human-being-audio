@@ -36,11 +36,7 @@ PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
         params_[i] = processor_.state.getParameter(std::string(kParams[i].key));
 }
 
-PluginModel::~PluginModel() {
-    *alive_ = false;
-    if (saveDialog_)
-        saveDialog_->exitModalState(0);
-}
+PluginModel::~PluginModel() = default;
 
 float PluginModel::get(ParamId id) const {
     const auto idx = static_cast<std::size_t>(id);
@@ -105,21 +101,10 @@ void PluginModel::stepPreset(int delta) {
     processor_.presets.step(delta);
 }
 
-// The name is typed into a native dialog: text entry inside a plugin's own view is unreliable in some hosts.
 void PluginModel::savePreset() {
     const auto current = processor_.presets.currentName();
-    saveDialog_ = std::make_unique<juce::AlertWindow>("Save preset", juce::String(), juce::MessageBoxIconType::NoIcon);
-    saveDialog_->addTextEditor("name", juce::String(current.empty() ? "Custom Valence" : current));
-    saveDialog_->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    saveDialog_->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    std::weak_ptr<bool> guard = alive_;
-    saveDialog_->enterModalState(true, juce::ModalCallbackFunction::create([this, guard](int result) {
-                                     const auto alive = guard.lock();
-                                     if (!alive || !*alive || !saveDialog_)
-                                         return;
-                                     if (result == 1)
-                                         processor_.presets.save(saveDialog_->getTextEditorContents("name"));
-                                 }));
+    saveDialog_.open(current.empty() ? std::string("Custom Valence") : current,
+                     [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); });
 }
 
 // The import switches oscillator 1 to the User WAV bank (and to Wavetable from a mode without tables): one undo step

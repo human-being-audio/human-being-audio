@@ -12,7 +12,6 @@ namespace lg {
 PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) { refreshVisuals(); }
 
 PluginModel::~PluginModel() {
-    *alive_ = false;
     if (pendingPublish_)
         processor_.songChanged();
 }
@@ -172,27 +171,23 @@ void PluginModel::stepPreset(int delta) {
 }
 
 void PluginModel::savePreset() {
-    saveDialog_ = std::make_unique<juce::AlertWindow>("Save preset", juce::String(), juce::MessageBoxIconType::NoIcon);
-    saveDialog_->addTextEditor("name", toJuce(processor_.document().song().name));
-    saveDialog_->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    saveDialog_->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    auto alive = alive_;
-    saveDialog_->enterModalState(true, juce::ModalCallbackFunction::create([this, alive](int result) {
-                                     if (!*alive || result != 1 || saveDialog_ == nullptr)
-                                         return;
-                                     const auto name = saveDialog_->getTextEditorContents("name");
-                                     // The macros are saved where the host has them now.
-                                     Song song = processor_.document().song();
-                                     for (int k = 0; k < kMacroCount; ++k)
-                                         song.macros[static_cast<std::size_t>(k)] =
-                                             processor_.paramValue(lg::macroParam(k));
-                                     if (processor_.presets.save(name, song)) {
-                                         processor_.document().setName(name.trim().toStdString());
-                                         processor_.state.state.setProperty(PluginProcessor::kPresetNameProp,
-                                                                            name.trim(), nullptr);
-                                         processor_.songChanged();
-                                     }
-                                 }));
+    saveDialog_.open(
+        processor_.document().song().name,
+        [this](const std::string& name, bool replace) {
+            // The macros are saved where the host has them now.
+            Song song = processor_.document().song();
+            for (int k = 0; k < kMacroCount; ++k)
+                song.macros[static_cast<std::size_t>(k)] = processor_.paramValue(lg::macroParam(k));
+            auto result = processor_.presets.save(name, song, replace);
+            if (result) {
+                processor_.document().setName(result.name);
+                processor_.state.state.setProperty(PluginProcessor::kPresetNameProp,
+                                                   juce::String::fromUTF8(result.name.c_str()), nullptr);
+                processor_.songChanged();
+            }
+            return result;
+        },
+        dragSource_);
 }
 
 void PluginModel::undo() {

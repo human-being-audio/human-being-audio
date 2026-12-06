@@ -35,8 +35,6 @@ Presets::Presets(juce::AudioProcessorValueTreeState& state, StateStore& stateSto
         applyPreset(presets_[0], 0);
 }
 
-Presets::~Presets() { *alive_ = false; }
-
 void Presets::scanPresets() {
     presets_ = hba::host::scanFactoryPresets<Preset>(
         DatumPresetsData::namedResourceList, DatumPresetsData::originalFilenames,
@@ -95,40 +93,27 @@ void Presets::step(int delta) {
         load(next);
 }
 
-void Presets::saveUserPresetAsync() {
-    const auto dir = userDirectory();
-    dir.createDirectory();
-    chooser_ = std::make_unique<juce::FileChooser>(
-        "Save Datum Preset",
-        dir.getChildFile(juce::File::createLegalFileName(currentName_.empty() ? "Custom Datum" : currentName_) +
-                         ".json"),
-        "*.json");
-    const auto alive = alive_;
-    chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this, alive](const juce::FileChooser& fc) {
-                              if (!*alive)
-                                  return;
-                              const auto file = fc.getResult();
-                              if (file == juce::File{})
-                                  return;
-                              Preset data;
-                              data.name = file.getFileNameWithoutExtension().toStdString();
-                              data.category = "User";
-                              for (std::size_t i = 0; i < kParamSpecs.size(); ++i) {
-                                  if (auto* raw = state_.getRawParameterValue(std::string(kParamSpecs[i].key)))
-                                      data.params[static_cast<ParamId>(i)] = raw->load(std::memory_order_relaxed);
-                              }
-                              const auto bundle = stateStore_.all();
-                              data.pitchCurve = bundle.pitchCurve;
-                              data.ampCurve = bundle.ampCurve;
-                              data.pattern = bundle.pattern;
-                              data.routes = bundle.routes;
-                              data.curves = bundle.curves;
-                              data.macroNames = stateStore_.macroNames();
-                              file.replaceWithText(serializePreset(data));
-                              scanPresets();
-                              setCurrentName(data.name);
-                          });
+hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace) {
+    Preset data;
+    data.name = hba::host::trimPresetName(name);
+    data.category = "User";
+    for (std::size_t i = 0; i < kParamSpecs.size(); ++i) {
+        if (auto* raw = state_.getRawParameterValue(std::string(kParamSpecs[i].key)))
+            data.params[static_cast<ParamId>(i)] = raw->load(std::memory_order_relaxed);
+    }
+    const auto bundle = stateStore_.all();
+    data.pitchCurve = bundle.pitchCurve;
+    data.ampCurve = bundle.ampCurve;
+    data.pattern = bundle.pattern;
+    data.routes = bundle.routes;
+    data.curves = bundle.curves;
+    data.macroNames = stateStore_.macroNames();
+    auto result = hba::host::writeUserPreset(userDirectory(), data.name, serializePreset(data), replace);
+    if (!result)
+        return result;
+    scanPresets();
+    setCurrentName(data.name);
+    return result;
 }
 
 void Presets::reloadFromState() {

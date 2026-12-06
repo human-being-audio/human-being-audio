@@ -74,13 +74,9 @@ void Presets::step(int delta) {
         load(next);
 }
 
-bool Presets::save(const juce::String& name) {
-    const auto trimmed = name.trim();
-    if (trimmed.isEmpty())
-        return false;
-
+hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace) {
     Preset preset;
-    preset.name = trimmed.toStdString();
+    preset.name = hba::host::trimPresetName(name);
     preset.category = kUserCategory;
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         if (isPerformanceParam(static_cast<ParamId>(i)))
@@ -93,16 +89,12 @@ bool Presets::save(const juce::String& name) {
     preset.macroNames = matrix_.macroNames();
     preset.bank = patterns_.bank();
 
-    const auto directory = userDirectory();
-    if (!directory.createDirectory())
-        return false;
-    const auto file = directory.getChildFile(juce::File::createLegalFileName(trimmed) + ".json");
-    if (!file.replaceWithText(toJuce(serialisePreset(preset))))
-        return false;
-
+    auto result = hba::host::writeUserPreset(userDirectory(), preset.name, serialisePreset(preset), replace);
+    if (!result)
+        return result;
     scan();
     setCurrentName(preset.name);
-    return true;
+    return result;
 }
 
 } // namespace cl

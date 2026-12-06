@@ -5,6 +5,7 @@
 #include "vl/ui/model.h"
 
 #include <hba/host/curve_store.h>
+#include <hba/host/preset_save.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -41,7 +42,7 @@ class Presets {
     void step(int delta);
     // Writes the current parameters, curves, matrix and macro names as a user preset and selects it. False, and
     // nothing changes, when the name is empty or the file cannot be written.
-    bool save(const juce::String& name);
+    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
     void reloadFromState();
 
   private:
