@@ -6,6 +6,7 @@ from pathlib import Path, PurePosixPath
 import re
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 import release
 import verify_product
@@ -334,12 +335,50 @@ class InstallerPluginTests(unittest.TestCase):
                                  "D:\\payload\\VST3\\Ligature.vst3\\Contents\\x86_64-win\\Ligature.vst3",
                                  "D:\\payload\\VST3\\Ligature Link.vst3\\Contents\\x86_64-win\\Ligature Link.vst3"])
 
+    def test_mac_distribution_requires_macos_minimum_and_offers_selectable_formats(self):
+        expected_min = release.macos_min_version()
+        self.assertRegex(expected_min, r"^\d+\.\d+$")
+        for slug in ("tract-form", "ligature"):
+            item = release.product(slug)
+            found = release.plugins(item)
+            root = ET.fromstring(release.mac_distribution(item))
+            with self.subTest(product=slug):
+                self.assertEqual(root.get("minSpecVersion"), "2")
+                self.assertEqual(root.find("options").get("customize"), "allow")
+                os_version = root.find("volume-check/allowed-os-versions/os-version")
+                self.assertIsNotNone(os_version)
+                self.assertEqual(os_version.get("min"), expected_min)
+                outline = [line.get("choice") for line in root.find("choices-outline")]
+                self.assertEqual(outline, ["au", "vst3", "app", "notices"])
+                choices = {c.get("id"): c for c in root.findall("choice")}
+                for fmt_id in ("au", "vst3", "app"):
+                    self.assertEqual((choices[fmt_id].get("visible"), choices[fmt_id].get("start_selected")),
+                                     ("true", "true"))
+                self.assertEqual((choices["notices"].get("visible"), choices["notices"].get("enabled"),
+                                  choices["notices"].get("selected")), ("false", "false", "true"))
+                self.assertEqual([ref.get("id") for ref in choices["au"].findall("pkg-ref")],
+                                 [f"{p['bundle']}.au" for p in found if "AU" in p["formats"]])
+                self.assertEqual([ref.get("id") for ref in choices["vst3"].findall("pkg-ref")],
+                                 [f"{p['bundle']}.vst3" for p in found if "VST3" in p["formats"]])
+                self.assertEqual([ref.get("id") for ref in choices["app"].findall("pkg-ref")],
+                                 [f"{p['bundle']}.app" for p in found if "Standalone" in p["formats"]])
+                self.assertEqual([ref.get("id") for ref in choices["notices"].findall("pkg-ref")],
+                                 [f"{item['bundle']}.notices"])
+                refs = {ref.get("id"): (ref.text, ref.get("version")) for ref in root.findall("pkg-ref")}
+                expected_refs = {ident: (file, item["version"])
+                                 for ident, file in release.mac_packages(slug, item["bundle"], found)}
+                self.assertEqual(refs, expected_refs)
+
+        with redirect_stdout(io.StringIO()) as out:
+            release.main(["mac-distribution", "tract-form"])
+        self.assertIn("<allowed-os-versions>", out.getvalue())
+
     def test_every_packager_and_check_takes_the_plug_ins_from_release_py(self):
         # Each holds or checks every plug-in only by reading the list; naming $NAME's bundle alone would leave out the
         # companions.
         wiring = {
             "factory/release/macos-components.sh": ['done 3< <(python3 "$repo/factory/release/release.py" plugins "$PRODUCT")'],
-            "factory/release/macos.sh": ['done 3< <(python3 "$repo/factory/release/release.py" mac-packages "$PRODUCT")'],
+            "factory/release/macos.sh": ['python3 "$repo/factory/release/release.py" mac-distribution "$PRODUCT" > "$work/distribution.xml"'],
             "factory/release/notarize.sh": ['macos.sh "$PAYLOAD"', 'done 3< <(python3 factory/release/release.py plugins "$PRODUCT")'],
             "factory/release/linux.sh": ['done 3< <(python3 factory/release/release.py plugins "$PRODUCT")'],
             "factory/release/linux-bundle.sh": ['bundle.py" plugins "$manifest"'],

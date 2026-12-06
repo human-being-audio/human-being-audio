@@ -7,9 +7,76 @@
 		<array>
 			<dict>
 				<key>childItems</key>
-				<array/>
+				<array>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Tract Form 2.1.3 Audio Unit plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>tract-form-au</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Audio Unit (AU)</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#tract-form-au.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Tract Form 2.1.3 VST3 plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>tract-form-vst3</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>VST3 Plug-in</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#tract-form-vst3.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Tract Form 2.1.3 standalone app.</string>
+						<key>choiceIdentifier</key>
+						<string>tract-form-app</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Standalone App</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#tract-form-app.pkg</string>
+						</array>
+					</dict>
+				</array>
 				<key>choiceDescription</key>
-				<string>Tract Form 2.0.1: the VST3 and Audio Unit plug-ins and the standalone app.</string>
+				<string>Tract Form 2.1.3: the VST3 and Audio Unit plug-ins and the standalone app.</string>
 				<key>choiceIdentifier</key>
 				<string>tract-form</string>
 				<key>choiceIsEnabled</key>
@@ -19,22 +86,86 @@
 				<key>choiceIsVisible</key>
 				<true/>
 				<key>choiceSizeInKilobytes</key>
-				<integer>143</integer>
+				<integer>1</integer>
 				<key>choiceTitle</key>
 				<string>Tract Form</string>
 				<key>pathsOfActivePackagesInChoice</key>
 				<array>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#tract-form-vst3.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#tract-form-au.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#tract-form-app.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#tract-form-notices.pkg</string>
+					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#tract-form-notices.pkg</string>
 				</array>
 			</dict>
 			<dict>
 				<key>childItems</key>
-				<array/>
+				<array>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Cutline 3.1.3 Audio Unit plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>cutline-au</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Audio Unit (AU)</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#cutline-au.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Cutline 3.1.3 VST3 plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>cutline-vst3</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>VST3 Plug-in</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#cutline-vst3.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Cutline 3.1.3 standalone app.</string>
+						<key>choiceIdentifier</key>
+						<string>cutline-app</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Standalone App</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#cutline-app.pkg</string>
+						</array>
+					</dict>
+				</array>
 				<key>choiceDescription</key>
-				<string>Cutline 3.0.4: the VST3 and Audio Unit plug-ins and the standalone app.</string>
+				<string>Cutline 3.1.3: the VST3 and Audio Unit plug-ins and the standalone app.</string>
 				<key>choiceIdentifier</key>
 				<string>cutline</string>
 				<key>choiceIsEnabled</key>
@@ -44,22 +175,86 @@
 				<key>choiceIsVisible</key>
 				<true/>
 				<key>choiceSizeInKilobytes</key>
-				<integer>146</integer>
+				<integer>1</integer>
 				<key>choiceTitle</key>
 				<string>Cutline</string>
 				<key>pathsOfActivePackagesInChoice</key>
 				<array>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#cutline-vst3.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#cutline-au.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#cutline-app.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#cutline-notices.pkg</string>
+					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#cutline-notices.pkg</string>
 				</array>
 			</dict>
 			<dict>
 				<key>childItems</key>
-				<array/>
+				<array>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Torus Glide 2.1.4 Audio Unit plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>torus-glide-au</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Audio Unit (AU)</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#torus-glide-au.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Torus Glide 2.1.4 VST3 plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>torus-glide-vst3</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>VST3 Plug-in</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#torus-glide-vst3.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Torus Glide 2.1.4 standalone app.</string>
+						<key>choiceIdentifier</key>
+						<string>torus-glide-app</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Standalone App</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#torus-glide-app.pkg</string>
+						</array>
+					</dict>
+				</array>
 				<key>choiceDescription</key>
-				<string>Torus Glide 2.0.3: the VST3 and Audio Unit plug-ins and the standalone app.</string>
+				<string>Torus Glide 2.1.4: the VST3 and Audio Unit plug-ins and the standalone app.</string>
 				<key>choiceIdentifier</key>
 				<string>torus-glide</string>
 				<key>choiceIsEnabled</key>
@@ -69,22 +264,86 @@
 				<key>choiceIsVisible</key>
 				<true/>
 				<key>choiceSizeInKilobytes</key>
-				<integer>143</integer>
+				<integer>1</integer>
 				<key>choiceTitle</key>
 				<string>Torus Glide</string>
 				<key>pathsOfActivePackagesInChoice</key>
 				<array>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#torus-glide-vst3.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#torus-glide-au.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#torus-glide-app.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#torus-glide-notices.pkg</string>
+					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#torus-glide-notices.pkg</string>
 				</array>
 			</dict>
 			<dict>
 				<key>childItems</key>
-				<array/>
+				<array>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Strike Body 1.1.3 Audio Unit plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>strike-body-au</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Audio Unit (AU)</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#strike-body-au.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Strike Body 1.1.3 VST3 plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>strike-body-vst3</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>VST3 Plug-in</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#strike-body-vst3.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Strike Body 1.1.3 standalone app.</string>
+						<key>choiceIdentifier</key>
+						<string>strike-body-app</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Standalone App</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#strike-body-app.pkg</string>
+						</array>
+					</dict>
+				</array>
 				<key>choiceDescription</key>
-				<string>Strike Body 1.0.4: the VST3 and Audio Unit plug-ins and the standalone app.</string>
+				<string>Strike Body 1.1.3: the VST3 and Audio Unit plug-ins and the standalone app.</string>
 				<key>choiceIdentifier</key>
 				<string>strike-body</string>
 				<key>choiceIsEnabled</key>
@@ -94,22 +353,86 @@
 				<key>choiceIsVisible</key>
 				<true/>
 				<key>choiceSizeInKilobytes</key>
-				<integer>144</integer>
+				<integer>1</integer>
 				<key>choiceTitle</key>
 				<string>Strike Body</string>
 				<key>pathsOfActivePackagesInChoice</key>
 				<array>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#strike-body-vst3.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#strike-body-au.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#strike-body-app.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#strike-body-notices.pkg</string>
+					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#strike-body-notices.pkg</string>
 				</array>
 			</dict>
 			<dict>
 				<key>childItems</key>
-				<array/>
+				<array>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Lineage 2.0.3 Audio Unit plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>lineage-au</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Audio Unit (AU)</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#lineage-au.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Lineage 2.0.3 VST3 plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>lineage-vst3</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>VST3 Plug-in</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#lineage-vst3.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Lineage 2.0.3 standalone app.</string>
+						<key>choiceIdentifier</key>
+						<string>lineage-app</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Standalone App</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#lineage-app.pkg</string>
+						</array>
+					</dict>
+				</array>
 				<key>choiceDescription</key>
-				<string>Lineage 1.0.3: the VST3 and Audio Unit plug-ins and the standalone app.</string>
+				<string>Lineage 2.0.3: the VST3 and Audio Unit plug-ins and the standalone app.</string>
 				<key>choiceIdentifier</key>
 				<string>lineage</string>
 				<key>choiceIsEnabled</key>
@@ -119,22 +442,86 @@
 				<key>choiceIsVisible</key>
 				<true/>
 				<key>choiceSizeInKilobytes</key>
-				<integer>143</integer>
+				<integer>1</integer>
 				<key>choiceTitle</key>
 				<string>Lineage</string>
 				<key>pathsOfActivePackagesInChoice</key>
 				<array>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#lineage-vst3.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#lineage-au.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#lineage-app.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#lineage-notices.pkg</string>
+					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#lineage-notices.pkg</string>
 				</array>
 			</dict>
 			<dict>
 				<key>childItems</key>
-				<array/>
+				<array>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Prism Vein 1.1.3 Audio Unit plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>prism-vein-au</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Audio Unit (AU)</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#prism-vein-au.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Prism Vein 1.1.3 VST3 plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>prism-vein-vst3</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>VST3 Plug-in</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#prism-vein-vst3.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Prism Vein 1.1.3 standalone app.</string>
+						<key>choiceIdentifier</key>
+						<string>prism-vein-app</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Standalone App</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#prism-vein-app.pkg</string>
+						</array>
+					</dict>
+				</array>
 				<key>choiceDescription</key>
-				<string>Prism Vein 1.0.1: the VST3 and Audio Unit plug-ins and the standalone app.</string>
+				<string>Prism Vein 1.1.3: the VST3 and Audio Unit plug-ins and the standalone app.</string>
 				<key>choiceIdentifier</key>
 				<string>prism-vein</string>
 				<key>choiceIsEnabled</key>
@@ -144,22 +531,88 @@
 				<key>choiceIsVisible</key>
 				<true/>
 				<key>choiceSizeInKilobytes</key>
-				<integer>143</integer>
+				<integer>1</integer>
 				<key>choiceTitle</key>
 				<string>Prism Vein</string>
 				<key>pathsOfActivePackagesInChoice</key>
 				<array>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#prism-vein-vst3.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#prism-vein-au.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#prism-vein-app.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#prism-vein-notices.pkg</string>
+					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#prism-vein-notices.pkg</string>
 				</array>
 			</dict>
 			<dict>
 				<key>childItems</key>
-				<array/>
+				<array>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Ligature 2.1.5 Audio Unit plug-in, with Ligature Link.</string>
+						<key>choiceIdentifier</key>
+						<string>ligature-au</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>2</integer>
+						<key>choiceTitle</key>
+						<string>Audio Unit (AU)</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#ligature-au.pkg</string>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#ligature-link-au.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Ligature 2.1.5 VST3 plug-in, with Ligature Link.</string>
+						<key>choiceIdentifier</key>
+						<string>ligature-vst3</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>2</integer>
+						<key>choiceTitle</key>
+						<string>VST3 Plug-in</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#ligature-vst3.pkg</string>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#ligature-link-vst3.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Ligature 2.1.5 standalone app.</string>
+						<key>choiceIdentifier</key>
+						<string>ligature-app</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Standalone App</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#ligature-app.pkg</string>
+						</array>
+					</dict>
+				</array>
 				<key>choiceDescription</key>
-				<string>Ligature 2.0.0: the VST3 and Audio Unit plug-ins and the standalone app.</string>
+				<string>Ligature 2.1.5: the VST3 and Audio Unit plug-ins and the standalone app, with Ligature Link.</string>
 				<key>choiceIdentifier</key>
 				<string>ligature</string>
 				<key>choiceIsEnabled</key>
@@ -169,22 +622,86 @@
 				<key>choiceIsVisible</key>
 				<true/>
 				<key>choiceSizeInKilobytes</key>
-				<integer>148</integer>
+				<integer>1</integer>
 				<key>choiceTitle</key>
 				<string>Ligature</string>
 				<key>pathsOfActivePackagesInChoice</key>
 				<array>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#ligature-vst3.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#ligature-au.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#ligature-app.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#ligature-notices.pkg</string>
+					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#ligature-notices.pkg</string>
 				</array>
 			</dict>
 			<dict>
 				<key>childItems</key>
-				<array/>
+				<array>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Valence 2.0.4 Audio Unit plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>valence-au</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Audio Unit (AU)</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#valence-au.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Valence 2.0.4 VST3 plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>valence-vst3</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>VST3 Plug-in</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#valence-vst3.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Valence 2.0.4 standalone app.</string>
+						<key>choiceIdentifier</key>
+						<string>valence-app</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Standalone App</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#valence-app.pkg</string>
+						</array>
+					</dict>
+				</array>
 				<key>choiceDescription</key>
-				<string>Valence 2.0.0: the VST3 and Audio Unit plug-ins and the standalone app.</string>
+				<string>Valence 2.0.4: the VST3 and Audio Unit plug-ins and the standalone app.</string>
 				<key>choiceIdentifier</key>
 				<string>valence</string>
 				<key>choiceIsEnabled</key>
@@ -194,22 +711,86 @@
 				<key>choiceIsVisible</key>
 				<true/>
 				<key>choiceSizeInKilobytes</key>
-				<integer>143</integer>
+				<integer>1</integer>
 				<key>choiceTitle</key>
 				<string>Valence</string>
 				<key>pathsOfActivePackagesInChoice</key>
 				<array>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#valence-vst3.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#valence-au.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#valence-app.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#valence-notices.pkg</string>
+					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#valence-notices.pkg</string>
 				</array>
 			</dict>
 			<dict>
 				<key>childItems</key>
-				<array/>
+				<array>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Continuum 1.0.3 Audio Unit plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>continuum-au</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Audio Unit (AU)</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#continuum-au.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Continuum 1.0.3 VST3 plug-in.</string>
+						<key>choiceIdentifier</key>
+						<string>continuum-vst3</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>VST3 Plug-in</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#continuum-vst3.pkg</string>
+						</array>
+					</dict>
+					<dict>
+						<key>childItems</key>
+						<array/>
+						<key>choiceDescription</key>
+						<string>Continuum 1.0.3 standalone app.</string>
+						<key>choiceIdentifier</key>
+						<string>continuum-app</string>
+						<key>choiceIsEnabled</key>
+						<true/>
+						<key>choiceIsSelected</key>
+						<integer>1</integer>
+						<key>choiceIsVisible</key>
+						<true/>
+						<key>choiceSizeInKilobytes</key>
+						<integer>1</integer>
+						<key>choiceTitle</key>
+						<string>Standalone App</string>
+						<key>pathsOfActivePackagesInChoice</key>
+						<array>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#continuum-app.pkg</string>
+						</array>
+					</dict>
+				</array>
 				<key>choiceDescription</key>
-				<string>Continuum 1.0.0: the VST3 and Audio Unit plug-ins and the standalone app.</string>
+				<string>Continuum 1.0.3: the VST3 and Audio Unit plug-ins and the standalone app.</string>
 				<key>choiceIdentifier</key>
 				<string>continuum</string>
 				<key>choiceIsEnabled</key>
@@ -219,15 +800,12 @@
 				<key>choiceIsVisible</key>
 				<true/>
 				<key>choiceSizeInKilobytes</key>
-				<integer>144</integer>
+				<integer>1</integer>
 				<key>choiceTitle</key>
 				<string>Continuum</string>
 				<key>pathsOfActivePackagesInChoice</key>
 				<array>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#continuum-vst3.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#continuum-au.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#continuum-app.pkg</string>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins-2026.12.2.pkg#continuum-notices.pkg</string>
+					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#continuum-notices.pkg</string>
 				</array>
 			</dict>
 		</array>

@@ -205,24 +205,37 @@ def summary(manifest):
 
 
 def distribution(manifest):
-    """Installer's distribution.xml: one visible, preselected checkbox per plug-in.
+    """Installer's distribution.xml: enforces the minimum macOS version and shows one visible,
+    preselected checkbox per plug-in with expandable format choices (AU, VST3, Standalone).
 
     customize="always" opens the Installation Type screen on the list of choices, so the buyer sees
     the checkboxes without first pressing Customize. macos-welcome.py adds the title and welcome."""
-    root = ET.Element("installer-gui-script", minSpecVersion="1")
+    root = ET.Element("installer-gui-script", minSpecVersion="2")
     ET.SubElement(root, "options", {"customize": "always", "require-scripts": "false",
                                     "hostArchitectures": "x86_64,arm64"})
+    volume_check = ET.SubElement(root, "volume-check")
+    allowed = ET.SubElement(volume_check, "allowed-os-versions")
+    ET.SubElement(allowed, "os-version", min=release.macos_min_version())
     outline = ET.SubElement(root, "choices-outline")
     for p in manifest["products"]:
-        ET.SubElement(outline, "line", choice=p["slug"])
+        parent = ET.SubElement(outline, "line", choice=p["slug"])
+        for component, _, _, _ in release.mac_format_groups(p["plugins"]):
+            ET.SubElement(parent, "line", choice=f"{p['slug']}-{component}")
     for p in manifest["products"]:
         description = release.with_companions(f"{p['name']} {p['version']}: the VST3 and Audio Unit plug-ins and "
                                               "the standalone app", p["plugins"]) + "."
         choice = ET.SubElement(root, "choice", {
             "id": p["slug"], "visible": "true", "start_selected": "true", "title": p["name"],
             "description": description})
-        for identifier, _ in release.mac_packages(p["slug"], p["bundle"], p["plugins"]):
-            ET.SubElement(choice, "pkg-ref", id=identifier)
+        ET.SubElement(choice, "pkg-ref", id=f"{p['bundle']}.notices")
+        for component, title, noun, ids in release.mac_format_groups(p["plugins"]):
+            base = f"{p['name']} {p['version']} {noun}"
+            fmt_desc = (release.with_companions(base, p["plugins"]) if len(ids) > 1 else base) + "."
+            sub = ET.SubElement(root, "choice", {
+                "id": f"{p['slug']}-{component}", "visible": "true", "start_selected": "true",
+                "title": title, "description": fmt_desc})
+            for identifier in ids:
+                ET.SubElement(sub, "pkg-ref", id=identifier)
     for p in manifest["products"]:
         for identifier, file in release.mac_packages(p["slug"], p["bundle"], p["plugins"]):
             ref = ET.SubElement(root, "pkg-ref", {"id": identifier, "version": p["version"], "onConclusion": "none"})
@@ -244,24 +257,33 @@ def choices(manifest, only):
                             "attributeSetting": int(slug in only)} for slug in _slugs(manifest)])
 
 
-def _flatten(items):
+def _top_choices(items):
     for item in items:
-        # Installer wraps the outline in a root choice that draws no checkbox.
-        if not item.get("choiceIdentifier", "").startswith("__ROOT_CHOICE_IDENT"):
+        if item.get("choiceIdentifier", "").startswith("__ROOT_CHOICE_IDENT"):
+            yield from _top_choices(item.get("childItems") or [])
+        else:
             yield item
-        yield from _flatten(item.get("childItems") or [])
 
 
 def check_choices(manifest, shown):
-    """Fails unless `installer -showChoicesXML` lists exactly one visible, enabled, selected
-    choice per plug-in, in catalogue order: what the Installation Type screen shows."""
-    visible = [item for item in _flatten(plistlib.loads(shown)) if item.get("choiceIsVisible")]
-    found = [item["choiceIdentifier"] for item in visible]
+    """Fails unless `installer -showChoicesXML` lists one visible, enabled, preselected choice per
+    plug-in in catalogue order, with its visible format choices (AU, VST3, Standalone) nested beneath."""
+    top = [item for item in _top_choices(plistlib.loads(shown)) if item.get("choiceIsVisible")]
+    found = [item["choiceIdentifier"] for item in top]
     if found != _slugs(manifest):
         raise ValueError(f"Installer shows {found}, expected {_slugs(manifest)}")
-    for item in visible:
+    expected_formats = [component for _, component, _, _ in release.MAC_FORMAT_CHOICES]
+    for item in top:
         if not item.get("choiceIsEnabled") or item.get("choiceIsSelected") != 1:
             raise ValueError(f"{item['choiceIdentifier']} is not an enabled, preselected choice: {item}")
+        children = [child for child in item.get("childItems") or [] if child.get("choiceIsVisible")]
+        child_ids = [child["choiceIdentifier"] for child in children]
+        expected_children = [f"{item['choiceIdentifier']}-{fmt}" for fmt in expected_formats]
+        if child_ids != expected_children:
+            raise ValueError(f"{item['choiceIdentifier']} shows formats {child_ids}, expected {expected_children}")
+        for child in children:
+            if not child.get("choiceIsEnabled") or child.get("choiceIsSelected") != 1:
+                raise ValueError(f"{child['choiceIdentifier']} is not an enabled, preselected choice: {child}")
     return found
 
 

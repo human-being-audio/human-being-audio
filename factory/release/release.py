@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import shutil
 import sys
+import xml.etree.ElementTree as ET
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -108,6 +109,17 @@ def stage(item, platform, build, payload):
 
 
 MAC_COMPONENTS = {"VST3": "vst3", "AU": "au", "Standalone": "app"}
+MAC_FORMAT_CHOICES = (
+    ("AU", "au", "Audio Unit (AU)", "Audio Unit plug-in"),
+    ("VST3", "vst3", "VST3 Plug-in", "VST3 plug-in"),
+    ("Standalone", "app", "Standalone App", "standalone app"),
+)
+
+
+def macos_min_version():
+    """Minimum macOS version in major.minor form for Installer's <allowed-os-versions>."""
+    minimum = str(STUDIO["platforms"]["macos"]["minimum"])
+    return minimum if "." in minimum else f"{minimum}.0"
 
 
 def mac_packages(slug, bundle, found):
@@ -116,6 +128,52 @@ def mac_packages(slug, bundle, found):
     packages = [(f"{plugin['bundle']}.{MAC_COMPONENTS[fmt]}", f"{plugin['key']}-{MAC_COMPONENTS[fmt]}.pkg")
                 for plugin in found for fmt in plugin["formats"]]
     return packages + [(f"{bundle}.notices", f"{slug}-notices.pkg")]
+
+
+def mac_format_groups(found):
+    """Visible macOS Installer format choices for `found`, in display order, each as
+    (component, title, description_noun, package_identifiers)."""
+    groups = []
+    for fmt, component, title, noun in MAC_FORMAT_CHOICES:
+        ids = [f"{plugin['bundle']}.{component}" for plugin in found if fmt in plugin["formats"]]
+        if ids:
+            groups.append((component, title, noun, ids))
+    return groups
+
+
+def mac_distribution(item):
+    """Single-product Installer distribution.xml: enforces the minimum macOS version from studio.json
+    and exposes Audio Unit, VST3 and Standalone as selectable choices under Customize."""
+    found = plugins(item)
+    root = ET.Element("installer-gui-script", minSpecVersion="2")
+    ET.SubElement(root, "options", {"customize": "allow", "require-scripts": "false",
+                                    "hostArchitectures": "x86_64,arm64"})
+    volume_check = ET.SubElement(root, "volume-check")
+    allowed = ET.SubElement(volume_check, "allowed-os-versions")
+    ET.SubElement(allowed, "os-version", min=macos_min_version())
+    outline = ET.SubElement(root, "choices-outline")
+    groups = mac_format_groups(found)
+    for component, _, _, _ in groups:
+        ET.SubElement(outline, "line", choice=component)
+    ET.SubElement(outline, "line", choice="notices")
+    for component, title, noun, ids in groups:
+        companions_in_format = [p for p in found if component == MAC_COMPONENTS.get("Standalone") or p is found[0]
+                                or any(MAC_COMPONENTS[f] == component for f in p["formats"])]
+        base = f"{item['name']} {item['version']} {noun}"
+        description = (with_companions(base, companions_in_format) if len(ids) > 1 else base) + "."
+        choice = ET.SubElement(root, "choice", {
+            "id": component, "visible": "true", "start_selected": "true",
+            "title": title, "description": description})
+        for identifier in ids:
+            ET.SubElement(choice, "pkg-ref", id=identifier)
+    notices = ET.SubElement(root, "choice", {
+        "id": "notices", "visible": "false", "enabled": "false", "selected": "true", "title": "Notices"})
+    ET.SubElement(notices, "pkg-ref", id=f"{item['bundle']}.notices")
+    for identifier, file in mac_packages(item["slug"], item["bundle"], found):
+        ref = ET.SubElement(root, "pkg-ref", {"id": identifier, "version": item["version"], "onConclusion": "none"})
+        ref.text = file
+    ET.indent(root)
+    return '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
 
 
 def sign_list(found, payload):
@@ -212,7 +270,7 @@ def payload(slug):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("env", "record", "notes", "store-files", "plugins", "mac-packages",
-                                            "stage", "sign-list", "nsis"))
+                                            "mac-distribution", "stage", "sign-list", "nsis"))
     parser.add_argument("slug", choices=PRODUCTS)
     parser.add_argument("path", nargs="?", type=Path, help="nsis only: the include file to write")
     parser.add_argument("--record", type=Path,
@@ -244,6 +302,9 @@ def main(argv=None):
         return
     if args.command == "mac-packages":
         print("\n".join(file for _, file in mac_packages(args.slug, item["bundle"], plugins(item))))
+        return
+    if args.command == "mac-distribution":
+        print(mac_distribution(item), end="")
         return
     if args.command == "stage":
         stage(item, PLATFORM, ROOT / "products" / args.slug / "build/release", payload(args.slug))

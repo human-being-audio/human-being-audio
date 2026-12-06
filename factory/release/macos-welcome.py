@@ -41,8 +41,8 @@ def main(argv):
         licenses = " · ".join(sorted({item["license"] for item in products}))
         welcome(directory, f"{bundle['name']} · {STUDIO['publisher']}", bundle["name"],
                 f"Version {bundle['version']} · {len(products)} plug-ins · {licenses}",
-                ["Choose the plug-ins to install on the Installation Type screen. Each one installs its "
-                 "Audio Unit, VST3 plug-in and standalone app. Close your audio host before installing.",
+                ["Choose the plug-ins and formats to install on the Installation Type screen. Expand any plug-in "
+                 "to pick its Audio Unit, VST3 plug-in or standalone app. Close your audio host before installing.",
                  " · ".join(f"{item['name']} {item['version']}" for item in products),
                  "The plug-ins go into the system Audio Plug-Ins folder and the apps go into Applications."])
         return
@@ -50,7 +50,7 @@ def main(argv):
     welcome(directory, f"{item['name']} · {STUDIO['publisher']}", item["name"],
             f"Version {item['version']} · {item['license']}",
             [with_companions("Install the Audio Unit, VST3 plug-in and standalone app", plugins(item)) +
-             ". Close your audio host before installing.",
+             ". Click Customize on the Installation Type screen to choose formats. Close your audio host before installing.",
              "The plug-ins go into the system Audio Plug-Ins folder and the app goes into Applications."])
 
 
