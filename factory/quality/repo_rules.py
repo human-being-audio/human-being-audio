@@ -797,6 +797,33 @@ MEASURED_CLAIMS: tuple[tuple[str, str], ...] = (
 )
 
 
+_PAD_HINTS = re.compile(r"kPerfPadHints\{([^}]*)\}")
+_NOTE_NAME = re.compile(r"(?<![\w#])([A-G]#?-?\d)(?![\w#])")
+
+
+def pad_midi_range_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Each line of Cutline's README or release notes that names Pad MIDI's keys names the ones
+    kPerfPadHints (core/include/cl/pattern.h) says the engine reads."""
+    pattern = root / "products/cutline/core/include/cl/pattern.h"
+    if not pattern.is_file():
+        return []
+    found = _PAD_HINTS.search(pattern.read_text(encoding="utf-8"))
+    if found is None:
+        return ["products/cutline/core/include/cl/pattern.h: no kPerfPadHints"]
+    hints = re.findall(r'"([^"]+)"', found.group(1))
+    hits: list[str] = []
+    for path in files:
+        if path != "products/cutline/README.md" and not path.startswith("products/cutline/docs/releases/"):
+            continue
+        for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
+            if "Pad MIDI" not in line:
+                continue
+            names = _NOTE_NAME.findall(line)
+            if names and (any(name not in hints for name in names) or not {hints[0], hints[-1]} <= set(names)):
+                hits.append(f"{path}:{number}: names {', '.join(names)}; Pad MIDI is {hints[0]} to {hints[-1]}")
+    return hits
+
+
 def _claim_files(files: Iterable[str]) -> list[str]:
     result: list[str] = []
     for path in sorted(files):

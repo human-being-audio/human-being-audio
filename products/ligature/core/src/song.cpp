@@ -56,16 +56,16 @@ constexpr std::array<StyleInfo, 12> kBassCatalog{{
 }};
 
 constexpr std::array<StyleInfo, 11> kMelodyCatalog{{
-    {"Motif",      "Lead",     false, maskOf({0, 3, 6, 8, 12})},
-    {"Hook",       "Lead",     false, maskOf({0, 3, 6})},
-    {"Answer",     "Lead",     false, maskOf({0, 2, 6, 10, 12})},
-    {"Lyrical",    "Lead",     false, maskOf({0, 4, 10, 12})},
-    {"Top-Line",   "Lead",     false, maskOf({0, 6, 8, 14})},
-    {"Pentatonic", "Riff",     false, maskOf({0, 2, 5, 8, 10, 14})},
-    {"Syncopated", "Riff",     false, maskOf({2, 5, 7, 11, 14})},
-    {"Ostinato",   "Riff",     false, maskOf({0, 3, 6, 9, 12})},
-    {"Cascade",    "Textural", false, maskOf({0, 2, 4, 6, 8, 10})},
-    {"Echo",       "Textural", false, maskOf({0, 2, 4, 8, 10})},
+    {"Motif",      "Lead",     true,  maskOf({0, 3, 6, 8, 12})},
+    {"Hook",       "Lead",     true,  maskOf({0, 3, 6})},
+    {"Answer",     "Lead",     true,  maskOf({0, 2, 6, 10, 12})},
+    {"Lyrical",    "Lead",     true,  maskOf({0, 4, 10, 12})},
+    {"Top-Line",   "Lead",     true,  maskOf({0, 6, 8, 14})},
+    {"Pentatonic", "Riff",     true,  maskOf({0, 2, 5, 8, 10, 14})},
+    {"Syncopated", "Riff",     true,  maskOf({2, 5, 7, 11, 14})},
+    {"Ostinato",   "Riff",     true,  maskOf({0, 3, 6, 9, 12})},
+    {"Cascade",    "Textural", true,  maskOf({0, 2, 4, 6, 8, 10})},
+    {"Echo",       "Textural", true,  maskOf({0, 2, 4, 8, 10})},
     {"Off",        "Off",      false, 0},
 }};
 
