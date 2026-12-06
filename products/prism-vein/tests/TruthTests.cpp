@@ -17,6 +17,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <memory>
@@ -279,9 +280,9 @@ TEST_CASE("A Comb voice rings its note's T60, and a low note at the longest Deca
                     CHECK(-60.0 / slope == Approx(t60).epsilon(0.02));
                 }
 
-    // The lowest notes at Decay's top and no damping, where the loop's feedback is highest: second by second the
-    // ring falls (within 1 dB, for the beating of its modes), and by Decay it is 60 dB down from its start (57
-    // allowed for the windows' ripple).
+    // The lowest notes at Decay's top and no damping, where the loop's feedback is highest: it never rises past its
+    // first second's peak, second by second it falls (within 1 dB, for the beating of its modes), and by Decay it is
+    // 60 dB down from its start (57 allowed for the windows' ripple).
     constexpr double fs = 48000.0;
     const double decaySeconds = 0.001 * static_cast<double>(spec(ParamId::decay).max);
     for (double hz : {24.0, 41.2})
@@ -305,6 +306,7 @@ TEST_CASE("A Comb voice rings its note's T60, and a low note at the longest Deca
             INFO(hz << " Hz, damp " << damp << ": peak " << peaks.front() << " in the first second, "
                     << peaks[static_cast<std::size_t>(seconds - 2)] << " after Decay (" << 1000.0 * decaySeconds
                     << " ms)");
+            CHECK(*std::max_element(peaks.begin(), peaks.end()) == peaks.front());
             for (int s = 2; s < seconds; ++s)
                 CHECK(peaks[static_cast<std::size_t>(s)] <= 1.12 * peaks[static_cast<std::size_t>(s - 1)]);
             CHECK(probe::toDb(peaks[static_cast<std::size_t>(seconds - 1)] / peaks.front()) <= -57.0);
