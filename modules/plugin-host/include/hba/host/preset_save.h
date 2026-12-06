@@ -114,6 +114,7 @@ inline std::string saveTag() {
 // Writes `text` as the preset `name` in `directory`. An existing file is replaced only when `replace` is set;
 // otherwise the result is `exists` and nothing is touched. The text goes to a temporary file first and is moved
 // over the old one, so a write that fails (a full disk) leaves the earlier preset as it was.
+// (Where the file system will not move one file over another, the old file is removed first.)
 inline PresetSaveResult writeUserPreset(const std::filesystem::path& directory, std::string_view name,
                                         std::string_view text, bool replace) {
     namespace fs = std::filesystem;

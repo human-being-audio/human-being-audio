@@ -98,6 +98,7 @@ class PresetSaveDialog {
                                      const auto alive = guard.lock();
                                      if (!alive || !*alive || window_.get() != shown || !flow_)
                                          return;
+                                     shown->setVisible(false); // a dismissed AlertWindow stays on screen
                                      answer(choice);
                                  }));
     }

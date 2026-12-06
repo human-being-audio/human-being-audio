@@ -40,8 +40,9 @@ class Presets {
 
     void load(int index);
     void step(int delta);
-    // Writes the current parameters, curves, matrix and macro names as a user preset and selects it. False, and
-    // nothing changes, when the name is empty or the file cannot be written.
+    // Writes the current parameters, curves, matrix and macro names as a user preset and selects it. Nothing
+    // changes, and the result says why, when the name is unusable, it is taken and `replace` is not set, or the
+    // file cannot be written.
     hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
     void reloadFromState();
 
