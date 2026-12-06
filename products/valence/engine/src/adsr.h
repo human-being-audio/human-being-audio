@@ -13,6 +13,9 @@
 
 namespace vl::detail {
 
+// -100 dB down its release a voice is free.
+inline constexpr double kVoiceFreeLevel = 1.0e-5;
+
 class AdsrEnvelope {
   public:
     enum class Stage : std::uint8_t { idle, attack, decay, sustain, release };
@@ -71,7 +74,7 @@ class AdsrEnvelope {
         case Stage::release: {
             const double coef = 1.0 - std::exp(-dt / envTimeConstant(EnvStage::release, releaseSec));
             level_ += coef * (0.0 - level_);
-            if (level_ < 1.0e-5) { // -100 dB: the voice is free
+            if (level_ < kVoiceFreeLevel) {
                 level_ = 0.0;
                 stage_ = Stage::idle;
             }

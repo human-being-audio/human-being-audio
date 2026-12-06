@@ -846,3 +846,104 @@ TEST_CASE("A cancelled render stops inside its automatic sculpt", "[engine]") {
     CHECK(outL.empty());
     CHECK(outR.empty());
 }
+
+namespace {
+
+// Seconds from a full-scale impulse to the last output sample above -90 dBFS, after a pre-roll of silence that lets
+// every smoother settle.
+double impulseTailSeconds(Engine& eng, const Params& p, double sr, double renderSeconds) {
+    constexpr int kBlk = 256;
+    const int preRoll = kBlk * static_cast<int>(0.5 * sr / kBlk);
+    const int total = preRoll + static_cast<int>(renderSeconds * sr);
+    const float threshold = static_cast<float>(std::pow(10.0, -90.0 / 20.0));
+    std::vector<float> l(kBlk), r(kBlk);
+    Transport tr{};
+    int lastLoud = preRoll;
+    for (int off = 0; off < total; off += kBlk) {
+        std::fill(l.begin(), l.end(), 0.0f);
+        std::fill(r.begin(), r.end(), 0.0f);
+        if (off == preRoll)
+            l[0] = r[0] = 1.0f;
+        eng.process(p, tr, l.data(), r.data(), kBlk);
+        for (int i = 0; i < kBlk; ++i)
+            if (std::max(std::abs(l[static_cast<std::size_t>(i)]), std::abs(r[static_cast<std::size_t>(i)])) >
+                threshold)
+                lastLoud = std::max(lastLoud, off + i);
+    }
+    return static_cast<double>(lastLoud - preRoll) / sr;
+}
+
+} // namespace
+
+TEST_CASE("Continuum's reported tail covers an impulse's decay to -90 dBFS wherever it is finite", "[engine][tail]") {
+    constexpr double kSr = 44100.0; // the lowest rate stretches the corpus partitions longest
+    const ModRoutes noRoutes{};
+    struct Case {
+        const char* name;
+        EngineMode mode;
+        FilterMode filter;
+        float filterHz;
+    };
+    for (const Case c : {Case{"corpus", EngineMode::corpus, FilterMode::lowpass, 30.0f},
+                         Case{"cascade", EngineMode::cascade, FilterMode::bandpass, 30.0f},
+                         Case{"transport", EngineMode::transport, FilterMode::lowpass, 30.0f},
+                         Case{"transport, filter open", EngineMode::transport, FilterMode::lowpass, 18000.0f},
+                         Case{"sculpt, none loaded", EngineMode::sculpt, FilterMode::bandpass, 30.0f}}) {
+        Engine eng;
+        eng.prepare(kSr, 256, 2048);
+        eng.setRoutes(noRoutes);
+        Params p = Params::defaults();
+        p[ParamId::engineMode] = static_cast<float>(c.mode);
+        p[ParamId::feedback] = 0.0f;
+        p[ParamId::morph] = 1.0f;
+        p[ParamId::kernelLen] = 240.0f;
+        p[ParamId::corpusDamp] = 0.0f;
+        p[ParamId::filterMode] = static_cast<float>(c.filter);
+        p[ParamId::filterHz] = c.filterHz;
+        p[ParamId::filterRes] = 0.90f;
+        p[ParamId::subSplit] = 40.0f;
+        p[ParamId::outputGain] = 12.0f;
+        const double reported = eng.tailSeconds(p, noRoutes, false);
+        REQUIRE(std::isfinite(reported));
+        const double measured = impulseTailSeconds(eng, p, kSr, reported + 2.0);
+        INFO(c.name << ": the impulse rings for " << measured << " s; getTailLengthSeconds() reports " << reported
+                    << " s. Engine::tailSeconds must cover every tail source the engine has");
+        CHECK(measured > 0.0);
+        CHECK(measured <= reported);
+    }
+}
+
+TEST_CASE("Continuum reports an infinite tail where it sounds on its own, and Bloom really does", "[engine][tail]") {
+    constexpr double kSr = 48000.0;
+    const ModRoutes noRoutes{};
+    Engine eng;
+    eng.prepare(kSr, 256, 2048);
+    eng.setRoutes(noRoutes);
+
+    Params p = Params::defaults();
+    p[ParamId::engineMode] = static_cast<float>(EngineMode::transport);
+    p[ParamId::feedback] = 0.0f;
+    CHECK(std::isfinite(eng.tailSeconds(p, noRoutes, false)));
+
+    auto frozen = p;
+    frozen[ParamId::freeze] = 1.0f;
+    CHECK(std::isinf(eng.tailSeconds(frozen, noRoutes, false)));
+    auto auditioning = p;
+    auditioning[ParamId::auditionLoop] = static_cast<float>(AuditionLoop::choirPad);
+    CHECK(std::isinf(eng.tailSeconds(auditioning, noRoutes, false)));
+    auto sculpting = p;
+    sculpting[ParamId::engineMode] = static_cast<float>(EngineMode::sculpt);
+    CHECK(std::isfinite(eng.tailSeconds(sculpting, noRoutes, false)));
+    CHECK(std::isinf(eng.tailSeconds(sculpting, noRoutes, true)));
+
+    // A route that can open Bloom counts as Bloom.
+    ModRoutes bloomRoute{};
+    bloomRoute[0] = ModMatrix::route(ModSource::macro1, ParamId::feedback, 0.5f);
+    CHECK(std::isinf(eng.tailSeconds(p, bloomRoute, false)));
+
+    auto blooming = p;
+    blooming[ParamId::feedback] = 0.14f;
+    REQUIRE(std::isinf(eng.tailSeconds(blooming, noRoutes, false)));
+    INFO("Bloom at its default no longer sustains after the input stops: Engine::tailSeconds can report it finite");
+    CHECK(impulseTailSeconds(eng, blooming, kSr, 6.0) > 5.5);
+}

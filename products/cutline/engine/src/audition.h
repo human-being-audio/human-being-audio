@@ -27,6 +27,17 @@ namespace cl {
 class AuditionSynth {
   public:
     static constexpr int kNumVoices = 8;
+    // A voice whose envelope falls below this stops sounding.
+    static constexpr double kSilentEnv = 1.0e-5;
+    // The crash rings longest of the kit's voices; a stab's release is far shorter.
+    static constexpr double kCrashDecaySeconds = 0.310;
+    static constexpr double kStabReleaseSeconds = 0.028;
+
+    // From the last strike or note-off until every voice is silent: an envelope decaying exponentially from at most
+    // unity reaches kSilentEnv after -log(kSilentEnv) time constants.
+    static double tailSeconds() noexcept {
+        return std::max(kCrashDecaySeconds, kStabReleaseSeconds) * -std::log(kSilentEnv);
+    }
 
     void prepare(double sampleRate) noexcept CL_NONBLOCKING {
         fs_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
@@ -34,7 +45,7 @@ class AuditionSynth {
         gainCoef_ = hba::dsp::onePoleCoef(0.010, 1.0 / fs_);
         qCoef_ = hba::dsp::onePoleCoef(0.010, 1.0 / fs_);
         atkStab_ = hba::dsp::onePoleCoef(0.0018, 1.0 / fs_);
-        relStab_ = hba::dsp::onePoleCoef(0.028, 1.0 / fs_);
+        relStab_ = hba::dsp::onePoleCoef(kStabReleaseSeconds, 1.0 / fs_);
         stabEnvDecay_ = std::exp(-1.0 / (0.140 * fs_));
 
         kickPitchDecay_ = std::exp(-1.0 / (0.018 * fs_));
@@ -54,7 +65,7 @@ class AuditionSynth {
 
         percPitchDecay_ = std::exp(-1.0 / (0.026 * fs_));
         percDecay_ = std::exp(-1.0 / (0.068 * fs_));
-        crashDecay_ = std::exp(-1.0 / (0.310 * fs_));
+        crashDecay_ = std::exp(-1.0 / (kCrashDecaySeconds * fs_));
 
         snareHpCoefs_ = hba::dsp::SvfCoefs::make(1850.0, 1.15, fs_);
         ghostBpCoefs_ = hba::dsp::SvfCoefs::make(2500.0, 1.5, fs_);
@@ -159,7 +170,7 @@ class AuditionSynth {
 
         bool anyVoice = kit_.active();
         for (const auto& v : voices_)
-            anyVoice = anyVoice || v.gate || v.env > 1.0e-5;
+            anyVoice = anyVoice || v.gate || v.env > kSilentEnv;
 
         if (g < 1.0e-5 && !anyVoice) {
             outL = 0.0f;
@@ -181,7 +192,7 @@ class AuditionSynth {
         constexpr std::array<double, kNumVoices> kPan{-0.22, 0.22, -0.34, 0.34, -0.14, 0.14, -0.40, 0.40};
         for (int vi = 0; vi < kNumVoices; ++vi) {
             auto& v = voices_[static_cast<std::size_t>(vi)];
-            if (!v.gate && v.env < 1.0e-5)
+            if (!v.gate && v.env < kSilentEnv)
                 continue;
 
             v.env += ((v.gate ? 1.0 : 0.0) - v.env) * (v.gate ? atkStab_ : relStab_);
@@ -270,8 +281,9 @@ class AuditionSynth {
         }
 
         bool active() const noexcept CL_NONBLOCKING {
-            return kickEnv > 1e-5 || snareSnapEnv > 1e-5 || snareBodyEnv > 1e-5 || ghostEnv > 1e-5 || clapEnv > 1e-5 ||
-                   rimEnv > 1e-5 || chEnv > 1e-5 || ohEnv > 1e-5 || percEnv > 1e-5 || crashEnv > 1e-5;
+            return kickEnv > kSilentEnv || snareSnapEnv > kSilentEnv || snareBodyEnv > kSilentEnv ||
+                   ghostEnv > kSilentEnv || clapEnv > kSilentEnv || rimEnv > kSilentEnv || chEnv > kSilentEnv ||
+                   ohEnv > kSilentEnv || percEnv > kSilentEnv || crashEnv > kSilentEnv;
         }
 
         void trigger(int lane, double vel) noexcept CL_NONBLOCKING {
@@ -331,7 +343,7 @@ class AuditionSynth {
         // 6-oscillator classic metallic TR-808/909 square cluster for hats & crash
         constexpr std::array<double, 6> kHatHz{205.3, 304.4, 369.6, 522.7, 540.0, 800.0};
         double metal = 0.0;
-        if (kit_.chEnv > 1e-5 || kit_.ohEnv > 1e-5 || kit_.crashEnv > 1e-5) {
+        if (kit_.chEnv > kSilentEnv || kit_.ohEnv > kSilentEnv || kit_.crashEnv > kSilentEnv) {
             for (std::size_t i = 0; i < 6; ++i) {
                 kit_.hatPhases[i] += kHatHz[i] / fs_;
                 if (kit_.hatPhases[i] >= 1.0)
@@ -343,7 +355,7 @@ class AuditionSynth {
         double l = 0.0, r = 0.0;
 
         // 0. Kick (sub-locked punchy drop + warm 2nd harmonic + crisp transient click)
-        if (kit_.kickEnv > 1e-5) {
+        if (kit_.kickEnv > kSilentEnv) {
             kit_.kickPitch = 47.0 + (kit_.kickPitch - 47.0) * kickPitchDecay_;
             kit_.kickPhase += kit_.kickPitch / fs_;
             if (kit_.kickPhase >= 1.0)
@@ -359,7 +371,7 @@ class AuditionSynth {
         }
 
         // 1. Snare (tight pitched dual-shell body + crisp highpassed wires)
-        if (kit_.snareSnapEnv > 1e-5 || kit_.snareBodyEnv > 1e-5) {
+        if (kit_.snareSnapEnv > kSilentEnv || kit_.snareBodyEnv > kSilentEnv) {
             kit_.snarePitch = 186.0 + (kit_.snarePitch - 186.0) * snarePitchDecay_;
             kit_.snarePhase1 += kit_.snarePitch / fs_;
             if (kit_.snarePhase1 >= 1.0)
@@ -379,7 +391,7 @@ class AuditionSynth {
         }
 
         // 2. Ghost Snare (crisp woody tap, slightly left)
-        if (kit_.ghostEnv > 1e-5) {
+        if (kit_.ghostEnv > kSilentEnv) {
             kit_.ghostPhase += 262.0 / fs_;
             if (kit_.ghostPhase >= 1.0)
                 kit_.ghostPhase -= 1.0;
@@ -392,7 +404,7 @@ class AuditionSynth {
         }
 
         // 3. Clap / Rim (3-tap micro-flam filtered clap burst + woody rim crack)
-        if (kit_.clapEnv > 1e-5 || kit_.rimEnv > 1e-5) {
+        if (kit_.clapEnv > kSilentEnv || kit_.rimEnv > kSilentEnv) {
             const double ms = static_cast<double>(kit_.clapSample++) * (1000.0 / fs_);
             double burst = 1.0;
             if (ms < 10.0)
@@ -415,7 +427,7 @@ class AuditionSynth {
         }
 
         // 4. Closed Hat (crisp right-shifted metallic tick)
-        if (kit_.chEnv > 1e-5) {
+        if (kit_.chEnv > kSilentEnv) {
             const double h =
                 kit_.chFilter.highpass(closedHatCoefs_, 0.52 * noise + 0.48 * metal) * kit_.chEnv * kit_.chVel * 0.60;
             l += h * 0.86;
@@ -424,7 +436,7 @@ class AuditionSynth {
         }
 
         // 5. Open Hat (wide shimmer, choked by CH)
-        if (kit_.ohEnv > 1e-5) {
+        if (kit_.ohEnv > kSilentEnv) {
             const double oh =
                 kit_.ohFilter.highpass(openHatCoefs_, 0.46 * noise + 0.54 * metal) * kit_.ohEnv * kit_.ohVel * 0.58;
             l += oh * 0.82;
@@ -433,7 +445,7 @@ class AuditionSynth {
         }
 
         // 6. Perc A (pitched resonant tom/bongo, left)
-        if (kit_.percEnv > 1e-5) {
+        if (kit_.percEnv > kSilentEnv) {
             kit_.percPitch = 148.0 + (kit_.percPitch - 148.0) * percPitchDecay_;
             kit_.percPhase += kit_.percPitch / fs_;
             if (kit_.percPhase >= 1.0)
@@ -447,7 +459,7 @@ class AuditionSynth {
         }
 
         // 7. Perc B / Crash (airy metallic ride/crash shimmer, right)
-        if (kit_.crashEnv > 1e-5) {
+        if (kit_.crashEnv > kSilentEnv) {
             const double cr = kit_.crashFilter.highpass(crashHpCoefs_, 0.56 * noise + 0.44 * metal) * kit_.crashEnv *
                               kit_.crashVel * 0.48;
             l += cr * 0.78;

@@ -6,6 +6,7 @@
 #include "PluginProcessor.h"
 #include "pv/ui/model.h"
 
+#include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -48,7 +49,12 @@ class PluginModel final : public ui::Model {
     std::vector<ui::PresetEntry> presets() const override { return processor_.presets.entries(); }
     void loadPreset(int index) override;
     void stepPreset(int delta) override;
-    void savePreset() override { processor_.presets.saveUserPresetAsync(); }
+    void savePreset() override {
+        const auto current = processor_.presets.currentName();
+        saveDialog_.open(
+            current.empty() ? std::string("My Prism") : current,
+            [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); });
+    }
 
     std::vector<std::string> favourites() const override { return library_.favourites(); }
     bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
@@ -83,6 +89,7 @@ class PluginModel final : public ui::Model {
     std::uint64_t routesRevision_ = 0;
     std::uint64_t chordsRevision_ = 0;
     hba::host::UserLibrary library_{"Prism Vein"};
+    hba::host::PresetSaveDialog saveDialog_;
     bool applyingSnapshot_ = false;
     int gestureDepth_ = 0;
     bool gesturePushedHistory_ = false;

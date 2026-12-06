@@ -282,6 +282,53 @@ TEST_CASE("Mono output is the average of the two sides", "[plugin]") {
     CHECK(worst < 1e-4);
 }
 
+TEST_CASE("The built-in sound rings out inside the reported host tail", "[plugin][tail]") {
+    Init init;
+    {
+        Host host;
+        host.processor->setParamValue(ParamId::audition, 0.0f);
+        INFO("With Sound off Ligature writes no audio, so getTailLengthSeconds() must return 0");
+        CHECK(host.processor->getTailLengthSeconds() == 0.0);
+    }
+    for (const int source : {0, 1}) {
+        Host host;
+        host.processor->setParamValue(ParamId::voices, static_cast<float>(source));
+        host.processor->setParamValue(ParamId::level, 1.0f);
+        host.processor->setParamValue(ParamId::beat, 1.0f);
+        const double reported = host.processor->getTailLengthSeconds();
+        REQUIRE(reported > 0.0);
+        REQUIRE(reported < 60.0);
+
+        // Every part and the click play the default song at full level; the stop ends their notes at its first
+        // sample.
+        float played = 0.0f;
+        for (int i = 0; i < 400; ++i) {
+            host.block();
+            played = std::max(played, host.audio.getMagnitude(0, host.audio.getNumSamples()));
+        }
+        REQUIRE(played > 0.01f);
+        host.head.playing = false;
+        const float audible = std::pow(10.0f, -90.0f / 20.0f);
+        const int length = host.audio.getNumSamples();
+        const int total = static_cast<int>(std::ceil((reported + 2.0) * 48000.0));
+        int lastAudible = -1;
+        for (int start = 0; start < total; start += length) {
+            host.block();
+            for (int ch = 0; ch < host.audio.getNumChannels(); ++ch)
+                for (int n = 0; n < length; ++n)
+                    if (std::abs(host.audio.getSample(ch, n)) > audible)
+                        lastAudible = std::max(lastAudible, start + n);
+        }
+        const double measured = static_cast<double>(lastAudible + 1) / 48000.0;
+        INFO((source == 0 ? "Keys" : "Studio")
+             << " voices, every part and the click at full level, transport stopped: above -90 dB for " << measured
+             << " s after the stop, but the reported tail is " << reported << " s; make "
+             << (source == 0 ? "SketchSynth::tailSeconds()" : "StudioVoices::tailSeconds()")
+             << " cover the longest voice");
+        CHECK(measured <= reported);
+    }
+}
+
 TEST_CASE("A looped performance is captured pass after pass, never on top of itself", "[plugin]") {
     Init init;
     Host host;

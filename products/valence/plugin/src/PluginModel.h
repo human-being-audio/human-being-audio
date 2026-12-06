@@ -4,6 +4,8 @@
 #include "PluginProcessor.h"
 #include "vl/ui/model.h"
 
+#include <hba/host/preset_save_dialog.h>
+
 #include <array>
 #include <memory>
 
@@ -82,8 +84,7 @@ class PluginModel final : public ui::Model {
     std::array<juce::RangedAudioParameter*, kParamCount> params_{};
     TelemetrySnapshot visuals_{};
     bool applyingSnapshot_ = false;
-    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
-    std::unique_ptr<juce::AlertWindow> saveDialog_;
+    hba::host::PresetSaveDialog saveDialog_;
 };
 
 } // namespace vl

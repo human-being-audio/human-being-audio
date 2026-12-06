@@ -403,6 +403,29 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("Every product engine must call `hba_require_nonblocking(<engine-target>)` in CMake and mark "
                       "`process(...)` with `HBA_NONBLOCKING` or `<NS>_NONBLOCKING`:\n" + "\n".join(gaps))
 
+    def test_every_reported_tail_is_measured(self):
+        gaps = repo_rules.tail_test_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("A host may stop processing once the reported tail has passed, cutting what still rings. Test "
+                      "each product's getTailLengthSeconds() against its engine: render the longest-ringing settings, "
+                      "measure where the output stays below -90 dBFS and check the tail covers it (see "
+                      "products/continuum/tests/engine/EngineTests.cpp):\n" + "\n".join(gaps))
+
+    def test_tail_test_gaps_skip_tested_and_tailless_products(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/src/P.h": "double getTailLengthSeconds() const override { return 1.0; }",
+                "products/a/tests/plugin/T.cpp": "CHECK(proc.getTailLengthSeconds() >= measured);",
+                "products/b/plugin/src/P.h": "double getTailLengthSeconds() const override;",
+                "products/b/tests/plugin/T.cpp": "// getTailLengthSeconds() is not checked here",
+                "products/c/plugin/src/P.h": "// getTailLengthSeconds() const override",
+                "products/d/plugin/src/P.h": "double getTailLengthSeconds() const override { return 0.0; }",
+                "products/d/tests/engine/E.cpp": "CHECK(eng.tailSeconds(p, routes) >= measured);",
+            })
+            gaps = repo_rules.tail_test_gaps(["a", "b", "c", "d"], set(files), root)
+        self.assertEqual(gaps, ["b: no test under products/b/tests checks the tail it reports"])
+
     def test_editors_do_not_own_history(self):
         hits = repo_rules.editor_history_hits(repo_rules.tracked_files())
         if hits:
@@ -465,6 +488,15 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         if stale:
             self.fail("Remove obsolete entries from `MEASURED_CLAIMS` in `factory/quality/repo_rules.py`:\n"
                       + "\n".join(stale))
+
+    def test_every_product_saves_presets_the_shared_way(self):
+        gaps = repo_rules.preset_save_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("Save presets the one shared way: `Presets::save(name, replace)` returns "
+                      "`hba::host::writeUserPreset(userDirectory(), ...)`, and `PluginModel::savePreset()` calls "
+                      "`saveDialog_.open(...)` on an `hba::host::PresetSaveDialog` member "
+                      "(`modules/plugin-host/include/hba/host/preset_save.h`); no FileChooser, no replaceWithText:\n"
+                      + "\n".join(gaps))
 
     def test_product_hues_stay_clear_of_alert_red(self):
         hits = repo_rules.alert_hue_hits(repo_rules.studio_products(), set(repo_rules.tracked_files()))
@@ -556,6 +588,24 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             hits = repo_rules.editor_history_hits(files, root)
             self.assertEqual(len(hits), 2)
             self.assertTrue(all("PluginEditor.h" in h for h in hits))
+
+    def test_preset_save_gaps_catch_own_writes_and_missing_dialog(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/src/Presets.cpp": "auto r = hba::host::writeUserPreset(dir, n, t, false);\n",
+                "products/a/plugin/src/PluginModel.h": "hba::host::PresetSaveDialog saveDialog_;\n",
+                "products/a/tests/plugin/Presets.cpp": "file.replaceWithText(text);\n",
+                "products/b/src/Presets.cpp": "// writeUserPreset(\nfile.replaceWithText(text);\n",
+                "products/b/src/PluginModel.h": "std::unique_ptr<juce::FileChooser> chooser_;\n",
+            })
+            self.assertEqual(repo_rules.preset_save_gaps(["a"], files, root), [])
+            gaps = repo_rules.preset_save_gaps(["b", "c"], files, root)
+            self.assertEqual(len(gaps), 5)
+            self.assertTrue(any("does not save through" in g for g in gaps))
+            self.assertTrue(any("Presets.cpp:2: writes or picks" in g for g in gaps))
+            self.assertTrue(any("does not ask through" in g for g in gaps))
+            self.assertTrue(any(g.startswith("products/c/: no Presets.cpp") for g in gaps))
 
     def test_kit_ordering_checks_motion_and_envelope_zone(self):
         with tempfile.TemporaryDirectory() as tmp:

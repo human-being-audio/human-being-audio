@@ -1,0 +1,295 @@
+import {
+  isProductSlug,
+  PRODUCT_SLUGS,
+  PRODUCTS_BY_SLUG,
+  STUDIO,
+} from "./catalog.ts";
+import type { Platform, ProductSlug } from "./catalog.ts";
+import { isStoreDownload } from "./store.ts";
+
+export interface ReleaseDownload {
+  os: Platform;
+  file: string;
+  url?: string;
+  bytes: number;
+  sha256: string;
+  store?: boolean;
+}
+
+export interface ProductRelease {
+  product: ProductSlug;
+  version: string;
+  date: string;
+  url: string;
+  downloads: ReleaseDownload[];
+}
+
+export interface ReleaseCatalog {
+  releases: ProductRelease[];
+  errors: Map<ProductSlug, Error>;
+}
+
+export interface PageReleases extends ReleaseCatalog {
+  unavailable: boolean;
+}
+
+export type JsonReader = (url: string) => Promise<unknown>;
+
+interface GithubAsset {
+  name?: unknown;
+  browser_download_url?: unknown;
+  size?: unknown;
+  digest?: unknown;
+}
+
+interface GithubReleaseRow {
+  tag_name?: unknown;
+  target_commitish?: unknown;
+  published_at?: unknown;
+  draft?: unknown;
+  prerelease?: unknown;
+  assets?: unknown;
+}
+
+interface ManifestDownload {
+  file?: unknown;
+  bytes?: unknown;
+  sha256?: unknown;
+}
+
+interface ReleaseManifest {
+  product?: unknown;
+  version?: unknown;
+  source?: unknown;
+  downloads?: Partial<Record<Platform, ManifestDownload>>;
+}
+
+interface LatestEntry {
+  row: GithubReleaseRow;
+  slug: ProductSlug;
+  version: string;
+}
+
+const prefix = `${STUDIO.repository}/releases/`;
+const api = `https://api.github.com/repos/${new URL(STUDIO.repository).pathname.slice(1)}`;
+const SUFFIXES: readonly (readonly [Platform, string])[] = [
+  ["macos", ".pkg"],
+  ["windows", "-windows-x64.exe"],
+  ["linux", "-ubuntu-26.04-x86_64.tar.gz"],
+];
+const HEX40 = /^[a-f0-9]{40}$/u;
+const HEX64 = /^[a-f0-9]{64}$/u;
+const RELEASE_TAG = /^(?<slug>[\w-]+)\/v(?<version>\d+\.\d+\.\d+)$/u;
+
+const readJson: JsonReader = async (url) => {
+  const parsed = new URL(url);
+  const isApi = parsed.origin === "https://api.github.com";
+  const headers: Record<string, string> = {
+    "User-Agent": "human-being-audio-catalogue",
+  };
+  const token = process.env.STUDIO_RELEASES_TOKEN;
+  if (isApi && typeof token === "string" && token.length > 0) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const result = await fetch(url, {
+    headers,
+    next: { revalidate: isApi ? 60 : 86_400 },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!result.ok) {
+    throw new Error(
+      `${parsed.hostname} release request returned ${result.status}`
+    );
+  }
+  const payload: unknown = await result.json();
+  return payload;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const getAssets = (row: GithubReleaseRow): GithubAsset[] => {
+  if (!Array.isArray(row.assets)) {
+    return [];
+  }
+  return row.assets.filter((item): item is GithubAsset => isRecord(item));
+};
+
+const assetFor = (
+  row: GithubReleaseRow,
+  name: string
+): GithubAsset & { browser_download_url: string } => {
+  const tagName = typeof row.tag_name === "string" ? row.tag_name : "";
+  const asset = getAssets(row).find((value) => value.name === name);
+  if (
+    asset === undefined ||
+    typeof asset.browser_download_url !== "string" ||
+    decodeURI(asset.browser_download_url).replaceAll("%2F", "/") !==
+      `${prefix}download/${tagName}/${name}`
+  ) {
+    throw new Error(`Missing or misdirected asset ${name} on ${tagName}`);
+  }
+  return { ...asset, browser_download_url: asset.browser_download_url };
+};
+
+const publishedRelease = async (
+  { row, slug, version }: LatestEntry,
+  read: JsonReader
+): Promise<ProductRelease> => {
+  const tagName = typeof row.tag_name === "string" ? row.tag_name : "";
+  const rawRecord = await read(
+    assetFor(row, "release.json").browser_download_url
+  );
+  const record = isRecord(rawRecord) ? (rawRecord as ReleaseManifest) : null;
+  if (
+    record === null ||
+    record.product !== slug ||
+    record.version !== version ||
+    typeof record.source !== "string" ||
+    !HEX40.test(record.source) ||
+    record.source !== row.target_commitish
+  ) {
+    throw new Error(`Release record and source disagree for ${tagName}`);
+  }
+  const stem = `${PRODUCTS_BY_SLUG[slug].name.replaceAll(" ", "-")}-${version}`;
+  const assets = getAssets(row);
+  const downloads: ReleaseDownload[] = SUFFIXES.map(([os, ext]) => {
+    const file = `${stem}${ext}`;
+    const info = record.downloads?.[os];
+    if (
+      info === undefined ||
+      file !== info.file ||
+      typeof info.bytes !== "number" ||
+      !(info.bytes > 0) ||
+      typeof info.sha256 !== "string" ||
+      !HEX64.test(info.sha256)
+    ) {
+      throw new Error(`Download does not match its manifest: ${file}`);
+    }
+    // A paid product's installers are sold through the store, which takes them off GitHub; the
+    // attested record still names their size and digest so buyers can verify them. A release
+    // published before the store sold a platform, or while the store was the Polar sandbox,
+    // still carries its installer: they keep a verified url, which the page links only where
+    // this deployment doesn't sell the product.
+    const store = isStoreDownload(slug, os);
+    if (store && !assets.some((value) => value.name === file)) {
+      return { bytes: info.bytes, file, os, sha256: info.sha256, store };
+    }
+    const asset = assetFor(row, file);
+    if (asset.size !== info.bytes || asset.digest !== `sha256:${info.sha256}`) {
+      throw new Error(`Download does not match its manifest: ${file}`);
+    }
+    const entry: ReleaseDownload = {
+      bytes: asset.size,
+      file,
+      os,
+      sha256: info.sha256,
+      url: asset.browser_download_url,
+    };
+    if (store) {
+      entry.store = true;
+    }
+    return entry;
+  });
+  return {
+    date:
+      typeof row.published_at === "string" ? row.published_at.slice(0, 10) : "",
+    downloads,
+    product: slug,
+    url: `${prefix}tag/${tagName}`,
+    version,
+  };
+};
+
+const collectPages = async (
+  page: number,
+  latest: Map<ProductSlug, LatestEntry>,
+  read: JsonReader
+): Promise<void> => {
+  if (page > 20) {
+    return;
+  }
+  const rows = await read(`${api}/releases?per_page=100&page=${page}`);
+  if (!Array.isArray(rows)) {
+    throw new TypeError("Expected a GitHub release list");
+  }
+  for (const rawRow of rows) {
+    if (!isRecord(rawRow)) {
+      continue;
+    }
+    const row = rawRow as GithubReleaseRow;
+    const tagName = typeof row.tag_name === "string" ? row.tag_name : "";
+    const match = RELEASE_TAG.exec(tagName);
+    const slug = match?.groups?.slug;
+    const version = match?.groups?.version;
+    if (
+      slug === undefined ||
+      version === undefined ||
+      !isProductSlug(slug) ||
+      row.draft === true ||
+      row.prerelease === true
+    ) {
+      continue;
+    }
+    const previous = latest.get(slug);
+    if (
+      previous === undefined ||
+      version.localeCompare(previous.version, "en", { numeric: true }) > 0
+    ) {
+      latest.set(slug, { row, slug, version });
+    }
+  }
+  if (rows.length < 100) {
+    return;
+  }
+  await collectPages(page + 1, latest, read);
+};
+
+export const readCatalog = async (
+  read: JsonReader = readJson
+): Promise<ReleaseCatalog> => {
+  const latest = new Map<ProductSlug, LatestEntry>();
+  await collectPages(1, latest, read);
+  const sorted = [...latest.values()].toSorted(
+    (a, b) => PRODUCT_SLUGS.indexOf(a.slug) - PRODUCT_SLUGS.indexOf(b.slug)
+  );
+  const results = await Promise.allSettled(
+    sorted.map(async (entry) => await publishedRelease(entry, read))
+  );
+  const releases: ProductRelease[] = [];
+  const errors = new Map<ProductSlug, Error>();
+  for (const [index, result] of results.entries()) {
+    if (result.status === "fulfilled") {
+      releases.push(result.value);
+    } else {
+      const entry = sorted[index];
+      if (entry !== undefined) {
+        const tagName =
+          typeof entry.row.tag_name === "string" ? entry.row.tag_name : "";
+        errors.set(
+          entry.slug,
+          new Error(`Unavailable release ${tagName}`, { cause: result.reason })
+        );
+      }
+    }
+  }
+  return { errors, releases };
+};
+
+// The catalogue as a page renders it: the releases, which products failed to resolve, and whether
+// GitHub could be read at all. Failures are logged and shown on the page, never thrown, so a
+// GitHub outage degrades the download buttons and nothing else.
+export const readReleasesForPage = async (
+  read?: JsonReader
+): Promise<PageReleases> => {
+  try {
+    const { releases, errors } = await readCatalog(read);
+    for (const error of errors.values()) {
+      console.error(error);
+    }
+    return { errors, releases, unavailable: false };
+  } catch (error) {
+    console.error(error);
+    return { errors: new Map(), releases: [], unavailable: true };
+  }
+};

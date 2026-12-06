@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace vl::detail {
@@ -168,6 +169,25 @@ class StereoChorus {
 
 class StereoDelay {
   public:
+    static constexpr double kFeedback = 0.42;
+    static constexpr double kLoopDrive = 0.92;
+    static constexpr double kLoopMakeup = 1.05;
+    static constexpr double kWetGain = 0.65;
+    static constexpr double kWowSec = 0.00055;
+    static constexpr double kFlutterSec = 0.00018;
+
+    // Seconds from when its input stops until its output stays below `floorDb` (dB re full scale), at a time of
+    // `delaySec`. The clipper holds an echo below kLoopMakeup and the damping filters pass no more than unity, so
+    // each trip round the loop keeps at most kFeedback * kLoopDrive * kLoopMakeup of it; every trip is counted
+    // at the longer side's length.
+    static double tailSeconds(double delaySec, double floorDb) noexcept {
+        const double trip = std::clamp(delaySec, 0.03, 1.15) + kWowSec + kFlutterSec;
+        const double loudestDb = 20.0 * std::log10(kLoopMakeup * kWetGain);
+        const double perTripDb = -20.0 * std::log10(kFeedback * kLoopDrive * kLoopMakeup);
+        const double trips = std::ceil(std::max(0.0, loudestDb - floorDb) / perTripDb);
+        return (trips + 1.0) * trip;
+    }
+
     void prepare(double sampleRate) {
         sr_ = std::max(sampleRate, 8000.0);
         const std::size_t need = static_cast<std::size_t>(std::ceil(sr_ * 1.25)) + 16u;
@@ -219,7 +239,7 @@ class StereoDelay {
         if (flutterPhase_ >= 1.0)
             flutterPhase_ -= 1.0;
         const double tapeModSec =
-            0.00055 * std::sin(hba::dsp::kTwoPi * wowPhase_) + 0.00018 * std::sin(hba::dsp::kTwoPi * flutterPhase_);
+            kWowSec * std::sin(hba::dsp::kTwoPi * wowPhase_) + kFlutterSec * std::sin(hba::dsp::kTwoPi * flutterPhase_);
 
         const double tapL = read(bufL_, (smoothTime_ + tapeModSec) * sr_);
         const double tapR = read(bufR_, (smoothTime_ * 0.75 - tapeModSec * 0.85) * sr_);
@@ -229,10 +249,10 @@ class StereoDelay {
         lpR_ += lpCoef_ * (tapR - lpR_);
         hpL_ += hpCoef_ * (lpL_ - hpL_);
         hpR_ += hpCoef_ * (lpR_ - hpR_);
-        const double filtL = hba::dsp::ParabolicClipShaper::eval((lpL_ - hpL_) * 0.92) * 1.05;
-        const double filtR = hba::dsp::ParabolicClipShaper::eval((lpR_ - hpR_) * 0.92) * 1.05;
+        const double filtL = hba::dsp::ParabolicClipShaper::eval((lpL_ - hpL_) * kLoopDrive) * kLoopMakeup;
+        const double filtR = hba::dsp::ParabolicClipShaper::eval((lpR_ - hpR_) * kLoopDrive) * kLoopMakeup;
 
-        const double fb = 0.42;
+        const double fb = kFeedback;
         const double inScale = mixOn ? 1.0 : 0.0;
         const double inMono = 0.5 * (left + right);
         const double wrL = std::clamp((left * 0.7 + inMono * 0.3) * inScale + filtR * fb, -4.0, 4.0);
@@ -245,7 +265,7 @@ class StereoDelay {
         tailEnergy_ = tailEnergy_ * 0.9992 + e * 0.0008;
 
         if (mixOn) {
-            const double m = std::clamp(mix, 0.0, 1.0) * 0.65;
+            const double m = std::clamp(mix, 0.0, 1.0) * kWetGain;
             left += filtL * m;
             right += filtR * m;
         }
@@ -306,12 +326,39 @@ class ModFdnReverb4 {
         // there (and sooner above, through the damping). The loop's gain peaks a fraction of a dB above its
         // value at kRt60Hz, so it stays below unity at every Size.
         loopFilterGain_ = loopFilterGainAt(kRt60Hz);
+        // The band where the damping and the sub high-pass leave the most falls slowest.
+        double peak = loopFilterGain_;
+        for (int i = 0; i <= 480; ++i) {
+            const double hz = 20.0 * std::pow(10.0, static_cast<double>(i) / 160.0);
+            if (hz < 0.5 * sr_)
+                peak = std::max(peak, loopFilterGainAt(hz));
+        }
+        peakExcessDb_ = 20.0 * std::log10(peak / loopFilterGain_);
         gainsForRt60_ = -1.0;
         reset();
     }
 
     // Where Size is the reverb's RT60: the mid band.
     static constexpr double kRt60Hz = 1000.0;
+    static constexpr double kLineLimit = 4.0;
+    static constexpr double kWetNear = 0.55;
+    static constexpr double kWetFar = 0.25;
+    static constexpr double kWetGain = 0.72;
+
+    // Seconds from when its input stops until its output stays below `floorDb` (dB re full scale) at a Size of
+    // `decaySec`. The loudest it can be is every line at its limit summed into one side (the decay gains can
+    // lift a line a little past it); it then falls slowest in the band where the loop's gain peaks, through
+    // the shortest line.
+    double tailSeconds(double decaySec, double floorDb) const noexcept {
+        const double rt60 = std::clamp(decaySec, 0.2, 9.0);
+        const double loudestDb = 20.0 * std::log10(kWetGain * 2.0 * (kWetNear + kWetFar) * kLineLimit * 1.1);
+        const double fallDb = std::max(0.0, loudestDb - floorDb);
+        if (baseDelay_[0] <= 0.0)
+            return fallDb / 60.0 * rt60;
+        const double trip = baseDelay_[0] / sr_;
+        const double perTripDb = 60.0 * trip / rt60 - peakExcessDb_;
+        return perTripDb > 0.0 ? fallDb / perTripDb * trip : std::numeric_limits<double>::infinity();
+    }
 
     // The gain one trip round a line has at `hz`, apart from its decay gain: the damping and sub high-pass
     // (one-poles) and the modulated read's linear interpolation, averaged over its fraction (the modulation
@@ -407,15 +454,15 @@ class ModFdnReverb4 {
         const std::array<double, kLines> next{h0 + inL, h1 + inR, h2 + inL, h3 - inR};
 
         for (std::size_t i = 0; i < kLines; ++i) {
-            lines_[i][write_[i]] = static_cast<float>(std::clamp(next[i], -4.0, 4.0));
+            lines_[i][write_[i]] = static_cast<float>(std::clamp(next[i], -kLineLimit, kLineLimit));
             write_[i] = (write_[i] + 1u) & mask_[i];
         }
         tailEnergy_ = tailEnergy_ * 0.9992 + (e + inL * inL + inR * inR) * 0.0008;
 
         if (mixOn) {
-            const double wetL = 0.55 * (d[0] + d[2]) + 0.25 * (d[1] - d[3]);
-            const double wetR = 0.55 * (d[1] + d[3]) + 0.25 * (d[2] - d[0]);
-            const double m = std::clamp(mix, 0.0, 1.0) * 0.72;
+            const double wetL = kWetNear * (d[0] + d[2]) + kWetFar * (d[1] - d[3]);
+            const double wetR = kWetNear * (d[1] + d[3]) + kWetFar * (d[2] - d[0]);
+            const double m = std::clamp(mix, 0.0, 1.0) * kWetGain;
             left = left * (1.0 - 0.25 * m) + wetL * m;
             right = right * (1.0 - 0.25 * m) + wetR * m;
         }
@@ -434,6 +481,7 @@ class ModFdnReverb4 {
     double dampCoef_ = 0.5;
     double hpCoef_ = 0.01;
     double loopFilterGain_ = 1.0;
+    double peakExcessDb_ = 0.0;
     double gainsForRt60_ = -1.0;
     std::array<double, kLines> decayGain_{};
     double tailEnergy_ = 0.0;

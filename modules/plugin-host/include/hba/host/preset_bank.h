@@ -3,6 +3,7 @@
 #pragma once
 
 #include <hba/host/parameters.h>
+#include <hba/host/preset_save.h>
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -21,6 +22,12 @@ inline juce::File studioUserDirectory(const juce::String& productFolder, const j
         .getChildFile("Human Being Audio")
         .getChildFile(productFolder)
         .getChildFile(leafFolder);
+}
+
+// Every product saves the player's presets through this: see hba/host/preset_save.h.
+inline PresetSaveResult writeUserPreset(const juce::File& directory, std::string_view name, std::string_view text,
+                                        bool replace) {
+    return writeUserPreset(utf8Path(directory.getFullPathName().toStdString()), name, text, replace);
 }
 
 inline int wrappedStepIndex(int current, int delta, int count) noexcept {

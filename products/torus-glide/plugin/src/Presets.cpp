@@ -36,8 +36,6 @@ Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, 
         applyPreset(presets_[0], 0);
 }
 
-Presets::~Presets() { *alive_ = false; }
-
 std::optional<PresetData> Presets::parseUser(std::string_view json) {
     std::string error;
     auto preset = parsePresetJson(json, &error);
@@ -110,37 +108,24 @@ void Presets::step(int delta) {
         load(next);
 }
 
-void Presets::saveUserPresetAsync() {
-    const auto dir = userDirectory();
-    dir.createDirectory();
-    chooser_ = std::make_unique<juce::FileChooser>(
-        "Save Torus Glide Preset",
-        dir.getChildFile(juce::File::createLegalFileName(currentName_.empty() ? "Custom Torus" : currentName_) +
-                         ".json"),
-        "*.json");
-    const auto alive = alive_;
-    chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this, alive](const juce::FileChooser& fc) {
-                              if (!*alive)
-                                  return;
-                              const auto file = fc.getResult();
-                              if (file == juce::File{})
-                                  return;
-                              PresetData data;
-                              data.name = file.getFileNameWithoutExtension().toStdString();
-                              data.category = "User";
-                              for (const auto& spec : kParamSpecs) {
-                                  if (auto* raw = state_.getRawParameterValue(std::string(spec.key)))
-                                      data.params.set(spec.id, raw->load(std::memory_order_relaxed));
-                              }
-                              data.curves = curves_.all();
-                              data.matrix = matrix_.get();
-                              data.routes = routes_.routes();
-                              data.macroNames = routes_.macroNames();
-                              file.replaceWithText(serialisePresetJson(data));
-                              scanPresets();
-                              setCurrentName(data.name);
-                          });
+hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace) {
+    PresetData data;
+    data.name = hba::host::trimPresetName(name);
+    data.category = "User";
+    for (const auto& spec : kParamSpecs) {
+        if (auto* raw = state_.getRawParameterValue(std::string(spec.key)))
+            data.params.set(spec.id, raw->load(std::memory_order_relaxed));
+    }
+    data.curves = curves_.all();
+    data.matrix = matrix_.get();
+    data.routes = routes_.routes();
+    data.macroNames = routes_.macroNames();
+    auto result = hba::host::writeUserPreset(userDirectory(), data.name, serialisePresetJson(data), replace);
+    if (!result)
+        return result;
+    scanPresets();
+    setCurrentName(data.name);
+    return result;
 }
 
 void Presets::reloadFromState() {

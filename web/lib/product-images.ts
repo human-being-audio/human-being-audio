@@ -1,0 +1,16 @@
+// Static interface screenshots for products without a demo video in PRODUCT_MEDIA (lib/media.ts).
+// tests/media.test.ts checks that every product has one or the other.
+import type { StaticImageData } from "next/image";
+
+import benchImage from "../../products/bench/press/screenshots/bench-interface.png";
+import conduitImage from "../../products/conduit/press/screenshots/conduit-interface.png";
+import diptychImage from "../../products/diptych/press/screenshots/diptych-interface.png";
+import ligatureImage from "../../products/ligature/press/screenshots/ligature-interface.png";
+import type { ProductSlug } from "./catalog.ts";
+
+export const PRODUCT_IMAGES: Partial<Record<ProductSlug, StaticImageData>> = {
+  bench: benchImage,
+  conduit: conduitImage,
+  diptych: diptychImage,
+  ligature: ligatureImage,
+};

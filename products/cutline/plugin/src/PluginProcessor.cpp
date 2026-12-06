@@ -20,6 +20,11 @@ void PluginProcessor::strikeLane(int lane, int velocity) noexcept {
 
 Params PluginProcessor::currentParams() const { return values_.snapshot(); }
 
+// The MIDI ends with its note-offs; only the audition kit rings on.
+double PluginProcessor::getTailLengthSeconds() const {
+    return currentParams().on(ParamId::audition) ? Engine::auditionTailSeconds() : 0.0;
+}
+
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
     bypassMidi_.ensureSize(4096);

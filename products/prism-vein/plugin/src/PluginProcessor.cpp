@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <limits>
 
 namespace pv {
 
@@ -36,18 +35,7 @@ PluginProcessor::~PluginProcessor() {
     cancelPendingUpdate();
 }
 
-double PluginProcessor::getTailLengthSeconds() const {
-    const Params params = currentParams();
-    if (params.flag(ParamId::freeze))
-        return std::numeric_limits<double>::infinity();
-    double decayMs = static_cast<double>(params[ParamId::decay]);
-    if (const auto dest = modDestFor(ParamId::decay)) {
-        const auto [low, high] = hba::core::modSumBounds(routes(), *dest, kModSources);
-        (void)low;
-        decayMs = hba::core::applyModulation(modDestInfo(*dest), decayMs, std::max(0.0, high));
-    }
-    return decayMs * 0.001 + static_cast<double>(engine_.latencySamples()) / sampleRate_;
-}
+double PluginProcessor::getTailLengthSeconds() const { return engine_.tailSeconds(currentParams(), routes()); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;

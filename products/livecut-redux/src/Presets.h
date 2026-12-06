@@ -10,6 +10,7 @@
 #include <lc/preset.h>
 
 #include <hba/host/curve_store.h>
+#include <hba/host/preset_save.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <memory>
@@ -31,7 +32,6 @@ struct PresetEntry {
 class Presets {
   public:
     Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, RouteStore& routes);
-    ~Presets();
 
     // The preset a new instance starts on.
     static constexpr const char* defaultName = "Cut Breaks";
@@ -50,8 +50,7 @@ class Presets {
     void apply(const lc::PresetData& data);
     // The session as a preset named `name`.
     lc::PresetData capture(const std::string& name) const;
-    bool saveToFile(const juce::File& file);
-    void saveUserPresetAsync();
+    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
     void reloadFromState();
     void scan();
 
@@ -67,8 +66,6 @@ class Presets {
     std::vector<lc::PresetData> presets_;
     int currentIndex_ = -1;
     std::string currentName_;
-    std::unique_ptr<juce::FileChooser> chooser_;
-    std::shared_ptr<bool> alive_{std::make_shared<bool>(true)};
 };
 
 } // namespace livecut

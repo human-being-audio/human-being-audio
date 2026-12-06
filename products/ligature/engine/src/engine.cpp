@@ -923,6 +923,8 @@ Engine::Engine()
 
 Engine::~Engine() = default;
 
+double Engine::sketchTailSeconds() noexcept { return SketchSynth::tailSeconds(); }
+
 void Engine::setVoiceRenderer(VoiceRenderer* voices) noexcept {
     voices_ = voices;
     if (voices == nullptr && impl_ != nullptr)

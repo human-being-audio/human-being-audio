@@ -6,6 +6,7 @@
 #include "tf/preset.h"
 
 #include <hba/host/curve_store.h>
+#include <hba/host/preset_save.h>
 
 #include <string>
 #include <vector>
@@ -27,7 +28,7 @@ class Presets {
     void load(int index);
     void step(int delta);
     // Writes the current parameters, curves, routes and macro names as a user preset and selects it.
-    bool save(const juce::String& name);
+    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
 
     static juce::File userDirectory();
 

@@ -220,3 +220,27 @@ TEST_CASE("The About page's wordmark ratio is the logotype's own", "[plugin]") {
     REQUIRE(width == Approx(bn::kLogotypeWidth).margin(0.005f));
     REQUIRE(height == Approx(bn::kLogotypeHeight).margin(0.005f));
 }
+
+TEST_CASE("Bench tells the host the engine's tail at its current settings and routes", "[plugin][tail]") {
+    bn::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    proc.matrix.setRoutes(bn::ModRoutes{});
+    const auto set = [&](const char* id, float value) {
+        auto* param = proc.state.getParameter(id);
+        REQUIRE(param != nullptr);
+        param->setValueNotifyingHost(param->convertTo0to1(value));
+    };
+    set("busFeedback", 0.0f);
+    set("laneAMod1", static_cast<float>(bn::ModuleKind::phaser12));
+    const double finite = proc.getTailLengthSeconds();
+    CHECK(std::isfinite(finite));
+    // The phaser's feedback rings for most of a second; the old fixed 0.25 s cut it off.
+    CHECK(finite > 0.75);
+    set("busFeedback", 0.3f);
+    CHECK(std::isinf(proc.getTailLengthSeconds()));
+    set("busFeedback", 0.0f);
+    CHECK(proc.getTailLengthSeconds() == Approx(finite));
+    // The default Macro 8 route can open the bus feedback.
+    proc.matrix.setRoutes(bn::defaultRoutes());
+    CHECK(std::isinf(proc.getTailLengthSeconds()));
+}
