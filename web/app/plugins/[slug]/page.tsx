@@ -1,0 +1,409 @@
+import type { Metadata } from "next";
+import type { StaticImageData } from "next/image";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { CSSProperties } from "react";
+import { ViewTransition } from "react";
+
+import type { Product } from "../../../lib/catalog.ts";
+import {
+  isProductSlug,
+  PLATFORMS,
+  PRODUCT_SLUGS,
+  PRODUCTS,
+  PRODUCTS_BY_SLUG,
+  STUDIO,
+} from "../../../lib/catalog.ts";
+import { manualPath } from "../../../lib/manuals.ts";
+import type { ProductMediaEntry } from "../../../lib/media.ts";
+import { PRODUCT_MEDIA } from "../../../lib/media.ts";
+import { PRODUCT_IMAGES } from "../../../lib/product-images.ts";
+import type { ProductRelease } from "../../../lib/releases.ts";
+import { readReleasesForPage } from "../../../lib/releases.ts";
+import {
+  BUNDLE,
+  EDITION,
+  formatPrice,
+  nameOf,
+  priceOf,
+  productOffer,
+  sellsHere,
+} from "../../../lib/store.ts";
+import {
+  breadcrumbJsonLd,
+  pluginPath,
+  productJsonLd,
+} from "../../../lib/structured-data.ts";
+import FormGlyph from "../../form-glyph.tsx";
+import InstallNotes from "../../install-notes.tsx";
+import JsonLd from "../../json-ld.tsx";
+import {
+  CARD_SIZES,
+  ProductGallery,
+  ProductVideo,
+} from "../../product-media.tsx";
+import ShowcasePlayer from "../../showcase-player.tsx";
+import { ProductFiles, ProductOffer } from "../product-offer.tsx";
+
+// Every page is built ahead from the catalogue and refreshed with the release feed.
+export const revalidate = 60;
+export const dynamicParams = false;
+export const generateStaticParams = () =>
+  PRODUCT_SLUGS.map((slug) => ({ slug }));
+
+type HueStyle = CSSProperties & { "--hue": number };
+const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });
+
+const PRESET_COUNT = /(?<count>\d+) factory (?<kind>presets|songs)/u;
+
+const priceLabel = (product: Product): string =>
+  product.tier === "free" ? "Free" : formatPrice(product.price);
+
+const presetCount = (product: Product): string | undefined => {
+  const groups = PRESET_COUNT.exec(product.credits)?.groups;
+  if (groups?.count === undefined || groups.kind === undefined) {
+    return undefined;
+  }
+  return `${groups.count} factory ${groups.kind}`;
+};
+
+interface PluginPageProps {
+  params: Promise<{ slug: string }>;
+}
+
+export const generateMetadata = async ({
+  params,
+}: PluginPageProps): Promise<Metadata> => {
+  const { slug } = await params;
+  if (!isProductSlug(slug)) {
+    return {};
+  }
+  const product = PRODUCTS_BY_SLUG[slug];
+  return {
+    alternates: { canonical: pluginPath(product.slug) },
+    description: `${product.tagline} ${priceLabel(product)}, open source: VST3, Audio Unit and standalone for macOS, Windows and Ubuntu.`,
+    title: `${product.name} · ${product.kind}`,
+  };
+};
+
+interface ProductHeroProps {
+  product: Product;
+  release: ProductRelease | undefined;
+  unavailable: boolean;
+}
+
+const ProductHero = ({ product, release, unavailable }: ProductHeroProps) => {
+  const { slug } = product;
+  const presets = presetCount(product);
+  return (
+    <header className="product-hero wrap">
+      <div className="product-hero__copy">
+        <nav aria-label="Breadcrumb" className="crumbs mono">
+          <Link href="/#plugins" transitionTypes={["nav-back"]}>
+            Plugins
+          </Link>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">{product.name}</span>
+        </nav>
+        <p className="product-hero__kind mono">
+          <FormGlyph form={product.form} />
+          {product.kind}
+        </p>
+        <h1 className="product-hero__name">
+          <ViewTransition default="none" name={`plugin-${slug}`} share="morph">
+            <span>{product.name}</span>
+          </ViewTransition>
+        </h1>
+        <p className="product-hero__lede">{product.tagline}</p>
+        <div id="offer">
+          <ProductOffer
+            product={product}
+            release={release}
+            unavailable={unavailable}
+          />
+        </div>
+        <dl className="facts">
+          <div>
+            <dt>Price</dt>
+            <dd>
+              {priceLabel(product)}
+              {product.tier === "paid" && (
+                <span className="muted">
+                  {" "}
+                  · or in {nameOf(BUNDLE)}, {formatPrice(priceOf(BUNDLE))}
+                </span>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Formats</dt>
+            <dd>VST3 · Audio Unit · Standalone</dd>
+          </div>
+          <div>
+            <dt>Runs on</dt>
+            <dd>{Object.values(PLATFORMS).join(" · ")}</dd>
+          </div>
+          <div>
+            <dt>Source</dt>
+            <dd>
+              <a href={`${STUDIO.repository}/tree/main/products/${slug}`}>
+                {product.license} ↗
+              </a>
+            </dd>
+          </div>
+          {presets !== undefined && (
+            <div>
+              <dt>Sounds</dt>
+              <dd>{presets}</dd>
+            </div>
+          )}
+        </dl>
+      </div>
+      <div
+        aria-hidden="true"
+        className="product-hero__stage grab"
+        data-grab=""
+        data-shot=""
+        data-zoom="1"
+      >
+        <span className="grab__hint">drag to twist · tap to hit</span>
+      </div>
+    </header>
+  );
+};
+
+interface ProductMediaSectionProps {
+  product: Product;
+  media: ProductMediaEntry | undefined;
+  fallbackImage: StaticImageData | undefined;
+}
+
+const ProductMediaSection = ({
+  product,
+  media,
+  fallbackImage,
+}: ProductMediaSectionProps) => (
+  <section
+    aria-label={`${product.name} demo and screenshots`}
+    className="product-section wrap"
+  >
+    {media?.video !== undefined && (
+      <ProductVideo
+        name={product.name}
+        posterAlt={product.alt}
+        slug={product.slug}
+        video={media.video}
+      />
+    )}
+    {media?.video === undefined && fallbackImage !== undefined && (
+      <Image
+        alt={product.alt}
+        className="studio-interface"
+        preload
+        sizes={CARD_SIZES}
+        src={fallbackImage}
+      />
+    )}
+    {media?.gallery !== undefined && (
+      <ProductGallery items={media.gallery} name={product.name} />
+    )}
+  </section>
+);
+
+interface ProductInstallSectionProps {
+  product: Product;
+  release: ProductRelease | undefined;
+}
+
+const ProductInstallSection = ({
+  product,
+  release,
+}: ProductInstallSectionProps) => {
+  const { slug } = product;
+  return (
+    <section
+      aria-labelledby="get-title"
+      className="product-section product-get wrap"
+      id="get"
+    >
+      <div>
+        <h2 id="get-title">Install and verify</h2>
+        <ProductFiles product={product} release={release} />
+        <InstallNotes product={product} />
+      </div>
+      {/* oxlint-disable-next-line jsx-a11y/no-redundant-roles -- globals.css resets list-style via [role="list"] for Safari VoiceOver */}
+      <ul className="product-links" role="list">
+        <li>
+          <Link href={manualPath(slug)}>
+            User manual and parameter reference →
+          </Link>
+        </li>
+        <li>
+          <a href={`${STUDIO.repository}/tree/main/products/${slug}`}>
+            Source and build instructions ↗
+          </a>
+        </li>
+        {release !== undefined && (
+          <li>
+            <a href={release.url}>Release notes for {release.version} ↗</a>
+          </li>
+        )}
+        {product.learnHref !== undefined && (
+          <li>
+            <Link href={product.learnHref}>Interactive DSP Field Guide →</Link>
+          </li>
+        )}
+        {product.tier === "paid" && sellsHere(BUNDLE) && (
+          <li>
+            <Link href="/#buy">
+              {nameOf(BUNDLE)}: every paid plugin of {EDITION},{" "}
+              {formatPrice(priceOf(BUNDLE))} →
+            </Link>
+          </li>
+        )}
+      </ul>
+    </section>
+  );
+};
+
+interface BuyBarProps {
+  product: Product;
+  buy: string | null;
+}
+
+const BuyBar = ({ product, buy }: BuyBarProps) => (
+  <aside aria-label={`Get ${product.name}`} className="buybar">
+    <div className="buybar__inner wrap">
+      <p>
+        <b>{product.name}</b>{" "}
+        <span className="muted">· {priceLabel(product)}</span>
+      </p>
+      {buy !== null && product.tier === "paid" ? (
+        <a
+          className="btn btn--primary"
+          data-product={product.slug}
+          data-track="buy"
+          href={buy}
+          rel="nofollow"
+        >
+          Buy · {formatPrice(product.price)}
+        </a>
+      ) : (
+        <a className="btn btn--primary" href="#offer">
+          {product.tier === "free" ? "Download free" : "Get it"}
+        </a>
+      )}
+    </div>
+  </aside>
+);
+
+const PluginPage = async ({ params }: PluginPageProps) => {
+  const { slug } = await params;
+  if (!isProductSlug(slug)) {
+    notFound();
+  }
+  const product = PRODUCTS_BY_SLUG[slug];
+  const { releases, errors, unavailable } = await readReleasesForPage();
+  const release = releases.find((r) => r.product === slug);
+  const media = PRODUCT_MEDIA[slug];
+  const fallbackImage = PRODUCT_IMAGES[slug];
+  const picture = media?.video?.poster ?? fallbackImage?.src;
+  const at = PRODUCT_SLUGS.indexOf(slug);
+  const previous = PRODUCTS.at(at - 1) ?? PRODUCTS[0];
+  const next = PRODUCTS[(at + 1) % PRODUCTS.length];
+  const { buy } = productOffer(product);
+
+  return (
+    <main id="main">
+      <JsonLd
+        data={[
+          productJsonLd(product, release, picture),
+          breadcrumbJsonLd(product),
+        ]}
+      />
+      <article
+        className="product"
+        data-bpm={product.bpm}
+        data-form={product.form}
+        data-hue={product.hue}
+        data-kind={product.kind}
+        data-plugin={slug}
+        data-stage-plugin=""
+        style={hueStyle(product.hue)}
+      >
+        <ProductHero
+          product={product}
+          release={release}
+          unavailable={unavailable || errors.has(slug)}
+        />
+        <ProductMediaSection
+          fallbackImage={fallbackImage}
+          media={media}
+          product={product}
+        />
+
+        <section
+          aria-labelledby="listen-title"
+          className="product-section product-intro wrap"
+        >
+          <div className="product-intro__text">
+            <h2 id="listen-title">What it does</h2>
+            <p className="product-intro__body">{product.body}</p>
+            <p className="muted">{product.credits}</p>
+          </div>
+          <ShowcasePlayer
+            hue={product.hue}
+            productName={product.name}
+            slug={slug}
+          />
+        </section>
+
+        <section
+          aria-labelledby="inside-title"
+          className="product-section wrap"
+        >
+          <h2 id="inside-title">Inside {product.name}</h2>
+          {/* oxlint-disable-next-line jsx-a11y/no-redundant-roles -- globals.css resets list-style via [role="list"] for Safari VoiceOver */}
+          <ul className="features" role="list">
+            {product.features.map(([title, text]) => (
+              <li key={title}>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <ProductInstallSection product={product} release={release} />
+
+        <nav aria-label="More plugins" className="pager wrap">
+          <Link
+            href={pluginPath(previous.slug)}
+            rel="prev"
+            transitionTypes={["nav-back"]}
+          >
+            <span className="mono muted">Previous</span>
+            <span>← {previous.name}</span>
+          </Link>
+          <Link href="/#plugins" transitionTypes={["nav-back"]}>
+            <span className="mono muted">Catalogue</span>
+            <span>All {PRODUCTS.length} plugins</span>
+          </Link>
+          <Link
+            href={pluginPath(next.slug)}
+            rel="next"
+            transitionTypes={["nav-forward"]}
+          >
+            <span className="mono muted">Next</span>
+            <span>{next.name} →</span>
+          </Link>
+        </nav>
+
+        <BuyBar buy={buy} product={product} />
+      </article>
+    </main>
+  );
+};
+
+export default PluginPage;
