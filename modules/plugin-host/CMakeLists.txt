@@ -15,6 +15,9 @@ if(NOT TARGET hba_plugin_host)
     target_sources(hba_plugin_host INTERFACE
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/accessible_controls.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/curve_store.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/editor_scale.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/effect_bus_probe.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/effect_buses.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/external_file_drag.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/latest_render.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/midi_expression.h"

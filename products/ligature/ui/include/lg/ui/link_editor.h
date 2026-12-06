@@ -18,8 +18,6 @@ namespace lg::ui {
 
 inline constexpr int kLinkDefaultWidth = 580;
 inline constexpr int kLinkDefaultHeight = 192;
-inline constexpr int kLinkMinWidth = 480;
-inline constexpr int kLinkMinHeight = 160;
 
 class LinkModel {
   public:

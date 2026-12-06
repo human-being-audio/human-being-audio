@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Loads the Linux plug-ins under DIR (an extracted archive or a build's artefacts) in a clean container of
+# every distribution studio.json's platforms.linux names: they must run on each of runsOn with only the
+# packages of platforms.linux.libraries installed, and be refused for their glibc on each of doesNotRunOn.
+# The website prints those lists as the plug-ins' Linux requirements.
+#   linux-distros.sh DIR
+set -euo pipefail
+dir=$(cd "$1" && pwd)
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+runtime="$repo/factory/release/linux_runtime.py"
+packages=$(python3 "$runtime" packages | tr '\n' ' ')
+while IFS=$'\t' read -r -u 3 expect image name; do
+    echo "::group::$name ($image), expecting it $expect"
+    # --platform lets an arm64 machine run the same check under emulation.
+    docker run --rm --platform linux/amd64 -e DEBIAN_FRONTEND=noninteractive -e PACKAGES="$packages" \
+        -e EXPECT="$expect" -e NAME="$name" -v "$repo:/repo:ro" -v "$dir:/plugins:ro" "$image" bash -c '
+        set -euo pipefail
+        apt-get -o Acquire::Retries=3 update -qq
+        apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends python3 > /dev/null
+        for choice in $PACKAGES; do
+            for package in ${choice//|/ }; do
+                if apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends "$package" > /dev/null 2>&1; then
+                    continue 2
+                fi
+            done
+            echo "$NAME has none of $choice" >&2
+            exit 1
+        done
+        python3 /repo/factory/release/linux_runtime.py load --expect "$EXPECT" "$NAME" /plugins'
+    echo "::endgroup::"
+done 3< <(python3 "$runtime" distros)

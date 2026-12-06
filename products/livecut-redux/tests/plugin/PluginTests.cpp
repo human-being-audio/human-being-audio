@@ -3,6 +3,7 @@
 // undo, Play's gate, the MIDI sources, the latency it reports and the telemetry it publishes.
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include <hba/host/editor_scale.h>
 #include "engine/AllocationCounter.h"
 
 #include <hba/host/parameters.h>
@@ -1095,4 +1096,18 @@ TEST_CASE("A library print renders the preset through the engine", "[plugin][pre
     CHECK(std::any_of(print.begin(), print.end(), [](float v) { return v > 0.0f; }));
     REQUIRE(model.presetPrint(1, second, job));
     CHECK(first != second);
+}
+
+TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    juce::MemoryBlock saved;
+    {
+        const auto edited = std::make_unique<LivecutAudioProcessor>();
+        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
+        edited->getStateInformation(saved);
+    }
+    const auto reloaded = std::make_unique<LivecutAudioProcessor>();
+    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
+    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }

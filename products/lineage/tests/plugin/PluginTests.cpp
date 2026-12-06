@@ -2,6 +2,8 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include <hba/host/editor_scale.h>
+#include <memory>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -767,4 +769,18 @@ TEST_CASE("Lineage's reported tail follows Release as far as its routes can move
     setReal(proc, "release", 2500.0f);
     const double longest = static_cast<double>(ln::spec(ln::ParamId::release).max) * 0.001;
     CHECK(proc.getTailLengthSeconds() == Catch::Approx(longest * freeAt + latency).epsilon(1e-9));
+}
+
+TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    juce::MemoryBlock saved;
+    {
+        const auto edited = std::make_unique<ln::PluginProcessor>();
+        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
+        edited->getStateInformation(saved);
+    }
+    const auto reloaded = std::make_unique<ln::PluginProcessor>();
+    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
+    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }

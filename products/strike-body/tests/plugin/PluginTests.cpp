@@ -7,6 +7,7 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include <hba/host/editor_scale.h>
 #include "sb/performance.h"
 
 #include <algorithm>
@@ -660,4 +661,18 @@ TEST_CASE("Automation never cancels the bounce; a change that holds makes it sta
         CHECK(bounceReaches(model, BounceState::idle, [](int) {}));
     }
     folder.deleteRecursively();
+}
+
+TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    juce::MemoryBlock saved;
+    {
+        const auto edited = std::make_unique<sb::PluginProcessor>();
+        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
+        edited->getStateInformation(saved);
+    }
+    const auto reloaded = std::make_unique<sb::PluginProcessor>();
+    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
+    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }

@@ -26,7 +26,7 @@ TEST_CASE("A click on the Pole Field wordmark reveals About inside a native Mac 
     pf::PluginEditor editor(processor);
     host.setSize(1100, 680);
     host.addAndMakeVisible(editor);
-    editor.setBounds(30, 36, pf::ui::kMinWidth, pf::ui::kMinHeight);
+    editor.setBounds(30, 36, 960, 600);
     host.addToDesktop(juce::ComponentPeer::windowIsTemporary);
     host.setVisible(true);
     runMainLoopFor(0.03);

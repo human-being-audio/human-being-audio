@@ -7,9 +7,13 @@ draws; it does not move the furniture. Everything below is built from the studio
 
 ## The frame (1280 × 800 design pixels)
 
+Drawn at 1280 × 800 and shown at a scale (`hba/ui/editor_size.h`): it opens at the largest step up to 100 % that
+fits the screen with the DAW's frame (80 % on a 1366 × 768 laptop), the size menu offers 70–200 %, and the size
+is kept in the session and, when picked from the menu, for new instances (`hba/host/editor_scale.h`).
+
 | Region | Kit piece | Always holds |
 |---|---|---|
-| Top bar, 56 px | `top_bar.h` `TopBar` | wordmark (About), preset name with ‹ › and the menu, Library, A/B, Undo/Redo, the output meter (red only for a real over; limiter gain reduction as its own mark) |
+| Top bar, 56 px | `top_bar.h` `TopBar` | wordmark (About), preset name with ‹ › and the menu, Library, A/B, Undo/Redo, the output meter (red only for a real over; limiter gain reduction as its own mark), and at the right end the editor's size (the size menu, in a plug-in) |
 | Stage, 411 px | the product's own | the one signature picture, which is also a control; the modulation source strip (`mod.h` `SourceStrip`) at its top right; stations or plates that open deck pages |
 | Deck, 281 px | `page.h` `Page` | the focused page (below) |
 | Macro bar, 52 px | `macros.h` | the eight macros (drag the number onto a control to assign; right-click for routes, responses, rename); at the right end the held note and the voicing summary, which opens the voicing |

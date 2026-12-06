@@ -10,6 +10,7 @@
 #include "cn/engine.h"
 
 #include <hba/dsp/control.h>
+#include <hba/host/effect_buses.h>
 #include <hba/host/midi_expression.h>
 #include <hba/host/telemetry_channel.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -125,7 +126,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     void prepareEngine();
     Transport readTransport(int numSamples);
     void handleMidi(const juce::MidiMessage& message) noexcept;
-    void advanceDryDelay(juce::AudioBuffer<float>& buffer, bool bypassed);
+    void advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed);
 
     hba::host::MidiExpressionParser midiParser_{2.0f};
     int blockSize_ = 512;
@@ -133,6 +134,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();
     std::array<hba::dsp::DelayLine<float>, 2> dryDelay_{};
+    hba::host::MonoInputWidener widener_;
     std::array<float, kMaxSubBlock> monoScratchR_{};
     std::atomic<bool> pendingPrepare_{false};
     std::atomic<bool> pendingStateRestore_{false};
