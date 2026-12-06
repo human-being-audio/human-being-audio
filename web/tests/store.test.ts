@@ -99,6 +99,63 @@ void test("buyers find their downloads in Polar's portal and write to the studio
   );
 });
 
+void test("buyers get their invoices from the portal, linked through PORTAL, never a second copy of its URL", () => {
+  const app = new URL("../app/", import.meta.url);
+  for (const file of readdirSync(app, { encoding: "utf-8", recursive: true })) {
+    if (file.endsWith(".tsx")) {
+      assert.doesNotMatch(
+        readFileSync(new URL(file, app), "utf-8"),
+        /polar\.sh\/[^"'`\s]*portal/u,
+        `app/${file} spells out the customer portal's URL: link PORTAL from lib/store.ts`
+      );
+    }
+  }
+  // Polar's portal lets a buyer download an invoice and add a company name, tax ID or billing
+  // address to it, so the answers send buyers there rather than asking them to write.
+  const answers: [string, RegExp][] = [
+    [
+      "support/page.tsx",
+      /<summary>An invoice[^<]*<\/summary>(?<body>.*?)<\/details>/su,
+    ],
+    ["faq/page.tsx", /id="payment"(?<body>.*?)<\/Question>/su],
+  ];
+  for (const [file, pattern] of answers) {
+    const body = pattern.exec(readFileSync(new URL(file, app), "utf-8"))?.groups
+      ?.body;
+    assert.ok(body !== undefined, `app/${file} has no invoice answer`);
+    assert.match(
+      body,
+      /href=\{PORTAL\}/u,
+      `app/${file}'s invoice answer links PORTAL`
+    );
+    assert.match(
+      body,
+      /tax\s+ID/u,
+      `app/${file}'s invoice answer says a tax ID can be added`
+    );
+  }
+});
+
+void test("a buyer who lost the email they bought with proves the order before it moves", () => {
+  const support = readFileSync(
+    new URL("../app/support/page.tsx", import.meta.url),
+    "utf-8"
+  );
+  const body =
+    /<summary>I can’t reach the email I bought with<\/summary>(?<body>.*?)<\/details>/su.exec(
+      support
+    )?.groups?.body;
+  assert.ok(
+    body !== undefined,
+    "app/support/page.tsx lost its lost-email answer"
+  );
+  assert.match(
+    body,
+    /receipt\s+or\s+invoice/u,
+    "ask for the Polar receipt or invoice, which ties the buyer to the order, before moving it"
+  );
+});
+
 void test("the bundle sells as the edition on sale, keyed by its year", () => {
   assert.equal(storeKey(BUNDLE), `edition-${EDITION}`);
   assert.equal(nameOf(BUNDLE), `${STUDIO.store.bundle.name} ${EDITION}`);

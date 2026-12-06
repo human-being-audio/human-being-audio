@@ -17,6 +17,7 @@ import {
   formatPrice,
   nameOf,
   PAID_SLUGS,
+  PORTAL,
   priceOf,
   SUPPORT_EMAIL,
 } from "../../lib/store.ts";
@@ -170,6 +171,11 @@ const FaqPage = () => {
               Prices are in US dollars.{" "}
               <a href={POLAR_BUYER_TERMS}>Polar’s buyer terms ↗</a> cover the
               payment, and we never see your card details.
+            </p>
+            <p>
+              Your invoice is on your order in{" "}
+              <a href={PORTAL}>your downloads ↗</a>, where you can add a company
+              name, tax ID or billing address to it.
             </p>
           </Question>
 
