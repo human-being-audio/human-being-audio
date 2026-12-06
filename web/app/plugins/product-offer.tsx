@@ -1,6 +1,7 @@
 import type { Product } from "../../lib/catalog.ts";
 import { PLATFORMS } from "../../lib/catalog.ts";
 import type { ProductRelease } from "../../lib/releases.ts";
+import { SYSTEMS } from "../../lib/requirements.ts";
 import {
   BUNDLE,
   checkoutHref,
@@ -30,7 +31,7 @@ const offerNotes = ({
   const notes: string[] = [];
   if (buy !== null || bundle) {
     notes.push(
-      "The source is free on GitHub. Buying gets the signed macOS, Windows and Linux installers, every update in your store library, and support."
+      `The source is free on GitHub. Buying gets the signed ${SYSTEMS} installers, every update in your store library, and support.`
     );
   } else if (
     release?.downloads.some(
@@ -38,7 +39,7 @@ const offerNotes = ({
     ) === true
   ) {
     notes.push(
-      "The signed macOS, Windows and Linux installers of this version are sold through the store, which isn’t open yet. The source is free on GitHub."
+      `The signed ${SYSTEMS} installers of this version are sold through the store, which isn’t open yet. The source is free on GitHub.`
     );
   }
   if (release !== undefined) {

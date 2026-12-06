@@ -1,4 +1,5 @@
 import functools
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -410,6 +411,42 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "each product's getTailLengthSeconds() against its engine: render the longest-ringing settings, "
                       "measure where the output stays below -90 dBFS and check the tail covers it (see "
                       "products/continuum/tests/engine/EngineTests.cpp):\n" + "\n".join(gaps))
+
+    def test_platform_requirements_match_the_build(self):
+        gaps = repo_rules.platform_requirement_gaps(repo_rules.tracked_files())
+        if gaps:
+            self.fail("Every plug-in page prints studio.json's platforms and formatsNotOffered as its system "
+                      "requirements, so they must say what the build makes and release.yml tests. Change the build "
+                      "or studio.json, and for Linux run factory/release/linux-distros.sh on the archive:\n"
+                      + "\n".join(gaps))
+
+    def test_platform_requirement_gaps_name_each_drift(self):
+        platforms = {
+            "macos": {"minimum": "12", "architectures": ["arm64", "x86_64"], "formats": ["VST3", "AU"],
+                      "runner": "macos-26"},
+            "windows": {"architectures": ["x64"], "formats": ["VST3", "AU"], "runner": "windows-2025"},
+            "linux": {"architectures": ["x86_64"], "formats": ["VST3"], "runner": "ubuntu-26.04",
+                      "runsOn": [{"image": "ubuntu:24.04"}]},
+        }
+        studio = {"platforms": platforms, "formatsNotOffered": ["CLAP"], "products": {"a": {}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "studio.json": json.dumps(studio),
+                "products/a/CMakeLists.txt": 'set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")',
+                "products/a/plugin/CMakeLists.txt": "juce_add_plugin(A\n    FORMATS VST3 CLAP LV2\n)",
+                "cmake/native-presets.json": json.dumps({"configurePresets": [
+                    {"name": "release", "cacheVariables": {"CMAKE_OSX_ARCHITECTURES": "arm64"}}]}),
+                ".github/workflows/release.yml": "    matrix:\n        os: [macos-26, ubuntu-26.04]\n",
+                "factory/release/release.py": '"-ubuntu-26.04-aarch64.tar.gz"',
+            })
+            gaps = "\n".join(repo_rules.platform_requirement_gaps(files, root))
+        for expected in ("CMAKE_OSX_DEPLOYMENT_TARGET is not macOS 12", "CMAKE_OSX_ARCHITECTURES is not arm64;x86_64",
+                         "the package matrix is not macos-26, ubuntu-26.04, windows-2025",
+                         "cmake/ubuntu-26.04-packages.txt is missing", "doesn't name ubuntu:26.04",
+                         "not named *-ubuntu-26.04-x86_64.tar.gz", "only platforms.macos can list AU",
+                         "builds CLAP, LV2, which no platform", "builds CLAP, which studio.json's formatsNotOffered"):
+            self.assertIn(expected, gaps)
 
     def test_tail_test_gaps_skip_tested_and_tailless_products(self):
         with tempfile.TemporaryDirectory() as tmp:

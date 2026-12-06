@@ -71,17 +71,20 @@ interface LatestEntry {
 }
 
 const prefix = `${STUDIO.repository}/releases/`;
-const api = `https://api.github.com/repos/${new URL(STUDIO.repository).pathname.slice(1)}`;
+export const api = `https://api.github.com/repos/${new URL(STUDIO.repository).pathname.slice(1)}`;
 const SUFFIXES: readonly (readonly [Platform, string])[] = [
   ["macos", ".pkg"],
   ["windows", "-windows-x64.exe"],
-  ["linux", "-ubuntu-26.04-x86_64.tar.gz"],
+  [
+    "linux",
+    `-${STUDIO.platforms.linux.runner}-${STUDIO.platforms.linux.architectures.join("-")}.tar.gz`,
+  ],
 ];
 const HEX40 = /^[a-f0-9]{40}$/u;
 const HEX64 = /^[a-f0-9]{64}$/u;
 const RELEASE_TAG = /^(?<slug>[\w-]+)\/v(?<version>\d+\.\d+\.\d+)$/u;
 
-const readJson: JsonReader = async (url) => {
+export const readJson: JsonReader = async (url) => {
   const parsed = new URL(url);
   const isApi = parsed.origin === "https://api.github.com";
   const headers: Record<string, string> = {
