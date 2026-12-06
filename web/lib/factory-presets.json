@@ -1144,5 +1144,80 @@
     ],
     "kind": "presets",
     "total": 36
+  },
+  "remanence": {
+    "categories": [
+      {
+        "category": "Dub Echo",
+        "presets": [
+          "Berlin Chord Echo",
+          "Dark Oxide Dub",
+          "Kingston Space Dub",
+          "Kronecker Dub Cloud",
+          "MIDI Dub Throw",
+          "Quarter Dub Send",
+          "Sub-Safe Dub Siren",
+          "Supercritical Runaway"
+        ]
+      },
+      {
+        "category": "Experimental",
+        "presets": [
+          "Kronecker Tape Bed",
+          "MIDI Choke Echo",
+          "Oxide Comb Drone",
+          "Sound-on-Sound"
+        ]
+      },
+      {
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "Lo-Fi & Drift",
+        "presets": [
+          "Broken Dictaphone",
+          "Dusty Reel Pad",
+          "Flutter Chorus",
+          "Seasick Capstan",
+          "Worn 3.75 Memory"
+        ]
+      },
+      {
+        "category": "Multi-Tap",
+        "presets": [
+          "Dotted Synth Ribbon",
+          "Four-Head Wash",
+          "Golden Cascade",
+          "Halftime Sub Step",
+          "Triplet Polyrhythm",
+          "Wide Head Arp"
+        ]
+      },
+      {
+        "category": "Slap & Room",
+        "presets": [
+          "Guitar Studio Slap",
+          "Mono Booth Echo",
+          "Snare Oxide Smear",
+          "Sun Tape Slap",
+          "Tight 16th Perc",
+          "Vocal Doubler 30"
+        ]
+      },
+      {
+        "category": "Tape Bus",
+        "presets": [
+          "Cassette 7.5 Print",
+          "Chrome Drum Crush",
+          "Ferric Bus Glue",
+          "Hot Bias Bass Sat",
+          "Studio Master 30",
+          "Sub-Safe Oxide Warmth"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 36
   }
 }

@@ -69,5 +69,12 @@
     "midi_channel": 0.6,
     "keys_monitor": 1.0,
     "level": 0.37
+  },
+  "remanence": {
+    "macro_1": 0.0,
+    "tape_drive": 0.7200000286102295,
+    "feedback": 0.6399999856948853,
+    "dub_cutoff": 0.44999998807907104,
+    "mix": 0.550000011920929
   }
 }
