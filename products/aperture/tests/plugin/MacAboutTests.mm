@@ -24,7 +24,7 @@ TEST_CASE("A click on the Aperture wordmark reveals About inside a native Mac ho
     ap::PluginEditor editor(processor);
     host.setSize(1100, 680);
     host.addAndMakeVisible(editor);
-    editor.setBounds(30, 36, ap::ui::kMinWidth, ap::ui::kMinHeight);
+    editor.setBounds(30, 36, 960, 600);
     host.addToDesktop(juce::ComponentPeer::windowIsTemporary);
     host.setVisible(true);
     runMainLoopFor(0.03);

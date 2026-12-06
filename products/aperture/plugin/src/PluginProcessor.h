@@ -9,6 +9,7 @@
 #include "ap/engine.h"
 
 #include <hba/dsp/control.h>
+#include <hba/host/effect_buses.h>
 #include <hba/host/midi_expression.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -73,13 +74,14 @@ class PluginProcessor final : public juce::AudioProcessor {
 
   private:
     void prepareEngine();
-    void advanceDryDelay(juce::AudioBuffer<float>& buffer, bool bypassed);
+    void advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed);
     Transport readTransport() const;
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
     ParameterValues values_;
     Engine engine_;
     std::array<hba::dsp::DelayLine<float>, 2> dryDelay_;
+    hba::host::MonoInputWidener widener_;
     hba::host::MidiExpressionParser midiParser_{2.0f};
     double sampleRate_ = 48000.0;
     int blockSize_ = 512;

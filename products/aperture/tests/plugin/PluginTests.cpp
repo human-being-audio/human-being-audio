@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include <hba/host/editor_scale.h>
+#include <hba/host/effect_bus_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -303,7 +305,7 @@ TEST_CASE("Bus layouts and sidechain isolation match studio host rules", "[plugi
             CHECK(proc->isBusesLayoutSupported(layout));
             CHECK(proc->setBusesLayout(layout));
         }
-    CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::mono(), Set::stereo(), Set::disabled())));
+    CHECK(proc->isBusesLayoutSupported(layoutOf(Set::mono(), Set::stereo(), Set::disabled())));
     CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::stereo(), Set::mono(), Set::disabled())));
     CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::create5point1(), Set::create5point1(), Set::disabled())));
 }
@@ -426,4 +428,57 @@ TEST_CASE("Aperture reports its real engine tail to the host and infinity on Fre
     CHECK(std::isinf(proc->getTailLengthSeconds()));
     set("freeze", 0.0f);
     CHECK(std::isfinite(proc->getTailLengthSeconds()));
+}
+
+TEST_CASE("Aperture on a mono track outputs stereo, with or without its sidechain", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    using Set = juce::AudioChannelSet;
+    for (const auto& sidechain : {Set::disabled(), Set::mono(), Set::stereo()}) {
+        INFO("sidechain " << sidechain.getDescription());
+        auto proc = makeProcessor();
+        const auto take = hba::host::playMonoToStereo(*proc, sidechain);
+        CHECK(take.auListsIt);
+        REQUIRE(take.accepted);
+        CHECK(take.outputChannels == 2);
+        CHECK(take.finite);
+        CHECK(take.rmsLeft > 1.0e-3);
+        CHECK(take.rmsRight > 1.0e-3);
+    }
+}
+
+TEST_CASE("On a mono track widened to stereo the follower still hears the sidechain's left channel", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    using Set = juce::AudioChannelSet;
+    REQUIRE(proc->setBusesLayout(layoutOf(Set::mono(), Set::stereo(), Set::stereo())));
+    auto* p = proc->state.getParameter("envSource");
+    REQUIRE(p != nullptr);
+    p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(ap::EnvSource::sidechain)));
+    proc->prepareToPlay(48000.0, 256);
+    juce::AudioBuffer<float> buf(3, 256);
+    juce::MidiBuffer midi;
+    for (int b = 0; b < 48; ++b) {
+        buf.clear();
+        for (int i = 0; i < 256; ++i)
+            buf.setSample(1, i,
+                          0.7f * std::sin(2.0f * 3.14159265f * 200.0f * static_cast<float>(b * 256 + i) / 48000.0f));
+        proc->processBlock(buf, midi);
+    }
+    ap::ui::Visuals visuals;
+    proc->analysis.update(visuals, 0.016f);
+    CHECK(visuals.engine.envLevel > 0.2f);
+}
+
+TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    juce::MemoryBlock saved;
+    {
+        const auto edited = std::make_unique<ap::PluginProcessor>();
+        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
+        edited->getStateInformation(saved);
+    }
+    const auto reloaded = std::make_unique<ap::PluginProcessor>();
+    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
+    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
