@@ -52,12 +52,11 @@ void test("systems read macOS, Windows, then Linux", () => {
   ]);
 });
 
-void test("the Buy button names the tested systems as the release check finds it", () => {
-  const label = `Buy for ${SYSTEMS} · $19`;
-  assert.match(label, /^Buy for macOS, Windows and /u);
-  assert.ok(label.includes(PLATFORM_NAMES.linux));
+void test("the offer names only the systems the installers are tested on", () => {
+  assert.match(SYSTEMS, /^macOS, Windows and /u);
+  assert.ok(SYSTEMS.includes(PLATFORM_NAMES.linux));
   assert.ok(
-    !label.includes("Linux"),
+    !SYSTEMS.includes("Linux"),
     "Linux alone names distributions the build doesn't run on"
   );
 });

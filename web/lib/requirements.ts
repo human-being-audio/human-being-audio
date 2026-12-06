@@ -87,7 +87,7 @@ export const SYSTEM_NAMES: readonly string[] = REQUIREMENTS.map(
   (r) => PLATFORM_NAMES[r.platform]
 );
 
-// What the Buy button and the offer say the installers are for: only the systems each is tested on.
+// What the offer says the installers are for: only the systems each is tested on.
 export const SYSTEMS = `${SYSTEM_NAMES.slice(0, -1).join(", ")} and ${SYSTEM_NAMES.at(-1) ?? ""}`;
 
 export const NOT_OFFERED = list(

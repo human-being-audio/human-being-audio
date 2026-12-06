@@ -26,18 +26,21 @@ import { readReleasesForPage } from "../../../lib/releases.ts";
 import { formatNames, SYSTEM_NAMES } from "../../../lib/requirements.ts";
 import {
   BUNDLE,
+  checkoutHref,
   EDITION,
   formatPrice,
   nameOf,
   priceOf,
   productOffer,
   sellsHere,
+  storeKey,
 } from "../../../lib/store.ts";
 import {
   breadcrumbJsonLd,
   pluginPath,
   productJsonLd,
 } from "../../../lib/structured-data.ts";
+import FaqLink from "../../faq-link.tsx";
 import FormGlyph from "../../form-glyph.tsx";
 import InstallNotes from "../../install-notes.tsx";
 import JsonLd from "../../json-ld.tsx";
@@ -143,7 +146,14 @@ const ProductHero = ({
               {product.tier === "paid" && (
                 <span className="muted">
                   {" "}
-                  · or in {nameOf(BUNDLE)}, {formatPrice(priceOf(BUNDLE))}
+                  · or in{" "}
+                  {sellsHere(BUNDLE) ? (
+                    <Link href="/#buy">
+                      {nameOf(BUNDLE)}, {formatPrice(priceOf(BUNDLE))}
+                    </Link>
+                  ) : (
+                    `${nameOf(BUNDLE)}, ${formatPrice(priceOf(BUNDLE))}`
+                  )}
                 </span>
               )}
             </dd>
@@ -284,32 +294,75 @@ const ProductInstallSection = ({
 };
 
 interface BuyBarProps {
-  product: Product;
+  bundle: boolean;
   buy: string | null;
+  product: Product;
 }
 
-const BuyBar = ({ product, buy }: BuyBarProps) => (
+const BuyBarActions = ({ bundle, buy, product }: BuyBarProps) => {
+  if (product.tier === "paid" && (buy !== null || bundle)) {
+    return (
+      <>
+        {buy !== null && (
+          <a
+            className="btn btn--primary"
+            data-product={product.slug}
+            data-track="buy"
+            href={buy}
+            rel="nofollow"
+          >
+            Buy · {formatPrice(product.price)}
+          </a>
+        )}
+        {bundle && (
+          <a
+            className={
+              buy === null ? "btn btn--primary btn--bundle" : "btn btn--bundle"
+            }
+            data-product={storeKey(BUNDLE)}
+            data-track="buy"
+            href={checkoutHref(BUNDLE)}
+            rel="nofollow"
+          >
+            {nameOf(BUNDLE)} · {formatPrice(priceOf(BUNDLE))}
+          </a>
+        )}
+      </>
+    );
+  }
+  if (product.tier === "free") {
+    return (
+      <a className="btn btn--primary" href="#offer">
+        Download free
+      </a>
+    );
+  }
+  return (
+    <a
+      className="btn btn--primary"
+      href={`${STUDIO.repository}/tree/main/products/${product.slug}`}
+    >
+      Source ↗
+    </a>
+  );
+};
+
+const BuyBar = ({ bundle, buy, product }: BuyBarProps) => (
   <aside aria-label={`Get ${product.name}`} className="buybar">
     <div className="buybar__inner wrap">
       <p>
         <b>{product.name}</b>{" "}
         <span className="muted">· {priceTag(product)}</span>
+        {product.tier === "paid" && (
+          <span>
+            {" "}
+            · <FaqLink />
+          </span>
+        )}
       </p>
-      {buy !== null && product.tier === "paid" ? (
-        <a
-          className="btn btn--primary"
-          data-product={product.slug}
-          data-track="buy"
-          href={buy}
-          rel="nofollow"
-        >
-          Buy · {formatPrice(product.price)}
-        </a>
-      ) : (
-        <a className="btn btn--primary" href="#offer">
-          {product.tier === "free" ? "Download free" : "Get it"}
-        </a>
-      )}
+      <div className="buybar__actions">
+        <BuyBarActions bundle={bundle} buy={buy} product={product} />
+      </div>
     </div>
   </aside>
 );
@@ -420,7 +473,11 @@ const PluginPage = async ({ params }: PluginPageProps) => {
           </Link>
         </nav>
 
-        <BuyBar buy={buy} product={product} />
+        <BuyBar
+          bundle={product.tier === "paid" && sellsHere(BUNDLE)}
+          buy={buy}
+          product={product}
+        />
       </article>
     </main>
   );
