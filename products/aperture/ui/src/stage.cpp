@@ -499,6 +499,7 @@ class ChamberPicture final : public visage::Frame, public Live {
         const float nextNorm = std::clamp(curNorm + step, 0.0f, 1.0f);
         ctx_.model.beginNudge(static_cast<int>(ParamId::size));
         ctx_.model.set(ParamId::size, fromNormalised(spec(ParamId::size), nextNorm));
+        ctx_.model.end(ParamId::size);
         redraw();
         return true;
     }
