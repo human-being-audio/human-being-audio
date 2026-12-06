@@ -6,6 +6,7 @@
 #include "cl/phrase.h"
 #include "cl/ui/model.h"
 
+#include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -107,8 +108,7 @@ class PluginModel final : public ui::Model {
     std::array<juce::File, 2> exported_{};               // the last MIDI and WAV written
     std::array<bool, 2> exportFailed_{};
     hba::host::UserLibrary library_{"Cutline"};
-    std::unique_ptr<juce::AlertWindow> saveDialog_;
-    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+    hba::host::PresetSaveDialog saveDialog_;
     juce::Component* dragSource_ = nullptr;
 };
 

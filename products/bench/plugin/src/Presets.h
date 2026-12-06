@@ -6,6 +6,7 @@
 #include "bn/ui/model.h"
 
 #include <hba/host/curve_store.h>
+#include <hba/host/preset_save.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -36,7 +37,7 @@ class Presets {
     void setCurrentName(std::string name, bool updateTree = true);
     void load(int index);
     void step(int delta);
-    bool save(const juce::String& name);
+    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
 
     static juce::File userDirectory();
 

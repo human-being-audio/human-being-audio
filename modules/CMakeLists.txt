@@ -38,6 +38,8 @@ add_executable(hba_modules_tests
     studio-ui/tests/HistoryTests.cpp
     # hba::host::LatestRender needs no JUCE, so it is tested here.
     plugin-host/tests/LatestRenderTests.cpp
+    # So is the save conversation every product's editor runs (hba/host/preset_save.h).
+    plugin-host/tests/PresetSaveTests.cpp
     # The shared curve gestures (hba::ui::edit) need only hba_dsp, so they build here without Visage.
     visage-ui/src/movement_edit.cpp
     visage-ui/tests/CurveEditTests.cpp)

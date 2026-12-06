@@ -16,7 +16,7 @@ PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
     refreshVisuals();
 }
 
-PluginModel::~PluginModel() { *alive_ = false; }
+PluginModel::~PluginModel() = default;
 
 PluginProcessor::HistorySnapshot PluginModel::captureSnapshot() const {
     PluginProcessor::HistorySnapshot s{};
@@ -234,23 +234,9 @@ void PluginModel::stepPreset(int delta) {
 }
 
 void PluginModel::savePreset() {
-    if (saveDialog_ != nullptr)
-        return;
-    saveDialog_ = std::make_unique<juce::AlertWindow>(
-        "Save User Preset", "Enter a name for this Bench preset:", juce::MessageBoxIconType::NoIcon);
-    saveDialog_->addTextEditor("name", juce::String(processor_.presets.currentName()), "Name:");
-    saveDialog_->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    saveDialog_->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    auto alive = alive_;
-    auto* rawDialog = saveDialog_.get();
-    saveDialog_->enterModalState(true, juce::ModalCallbackFunction::create([this, alive, rawDialog](int res) {
-                                     if (!*alive)
-                                         return;
-                                     if (res == 1 && saveDialog_.get() == rawDialog)
-                                         processor_.presets.save(saveDialog_->getTextEditorContents("name"));
-                                     if (saveDialog_.get() == rawDialog)
-                                         saveDialog_.reset();
-                                 }));
+    saveDialog_.open(
+        processor_.presets.currentName(),
+        [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); }, dragSource_);
 }
 
 void PluginModel::toggleAB() {
