@@ -19,6 +19,7 @@ export type SculptureFormId =
   | "dipole"
   | "panels"
   | "iris"
+  | "spools"
   | "horizon";
 
 export type ProductSlug = keyof typeof studio.products;
@@ -516,6 +517,32 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     credits:
       "Includes 36 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
+  remanence: {
+    kind: "Physical WDF tape & 4-head dub echo",
+    hue: 68,
+    bpm: 128,
+    form: "spools",
+    tagline:
+      "Jiles–Atherton ferromagnetic WDF tape physics meets a 4-head sub-safe dub echo matrix.",
+    alt: "Remanence Jiles-Atherton ferromagnetic WDF magnetic tape machine and 4-head dub echo matrix interface",
+    body: "A physical magnetic tape machine and four-head nonlinear dub echo built from a zero-allocation Wave Digital Filter head network coupled to a Jiles–Atherton ferromagnetic hysteresis core. Switch across Ferric, Chrome, Metal and Worn oxide formulations and four tape speeds (3.75 to 30 IPS), use Tape Bus mode for sub-safe dry saturation, or push four fractional Hermite playback heads through Kronecker 4×4 scattering bounded by a passive energy tank.",
+    features: [
+      [
+        "Jiles–Atherton WDF ferromagnetic hysteresis",
+        "Solves real-time magnetic remanence and coercivity inside a WDF head inductance and gap capacitance circuit with DC-bias asymmetry, paired with speed-coupled Head Bump and Gap Loss across Ferric, Chrome, Metal and Worn formulations.",
+      ],
+      [
+        "4-head Hermite transport & Kronecker dub loop",
+        "Six rhythmic multi-head patterns (1/4, Dotted, Triplet, Golden, Cascade, Wide) with capstan inertia Doppler glide, quadrature wow, flutter and scrape-flutter, in-loop resonant SVF dub filtering, and Single, Ping-Pong, Multi-Tap or orthogonal Kronecker 4×4 feedback stabilized up to 115% and Sound-on-Sound Freeze.",
+      ],
+      [
+        "Tape Bus mode, Sub Anchor & playable MIDI Door",
+        "Run the WDF head directly on dry buses with Tape Bus mode, keep low end strictly mono and clear of echo mud with an LR4 Mono Sub Anchor, protect drum attacks with pure-wet Transient Shield, and trigger Send Throw, Freeze or Choke from MIDI clips.",
+      ],
+    ],
+    credits:
+      "Includes 36 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
+  },
   crestline: {
     kind: "Dispersive OTT, Bark clipper & safety limiter",
     hue: 54,
@@ -563,6 +590,7 @@ const FAMILY: Partial<Record<ProductSlug, ProductFamily>> = {
   conduit: "effect",
   diptych: "effect",
   aperture: "effect",
+  remanence: "effect",
   crestline: "effect",
   cutline: "midi",
   ligature: "midi",
@@ -613,6 +641,7 @@ export const PRODUCTS_BY_SLUG: Record<ProductSlug, Product> = {
   "livecut-redux": buildProduct("livecut-redux"),
   "pole-field": buildProduct("pole-field"),
   "prism-vein": buildProduct("prism-vein"),
+  remanence: buildProduct("remanence"),
   "strike-body": buildProduct("strike-body"),
   "torus-glide": buildProduct("torus-glide"),
   "tract-form": buildProduct("tract-form"),
@@ -642,6 +671,7 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   dipole: "Dipole",
   panels: "Panels",
   iris: "Iris",
+  spools: "Spools",
   horizon: "Horizon",
 };
 
@@ -950,6 +980,25 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
   },
   {
     num: "Chapter 17",
+    slug: "remanence",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.remanence.hue,
+    title:
+      "Physical Magnetic Tape: Jiles–Atherton WDF Hysteresis, 4-Head Hermite Transport & Kronecker Dub Loops",
+    summary:
+      "Couple a zero-allocation Wave Digital Filter head network directly to a Jiles–Atherton ferromagnetic hysteresis core, drive four fractional Catmull-Rom Hermite playback heads with capstan Doppler inertia, and stabilize supercritical 4×4 Kronecker dub feedback with a passive energy tank.",
+    topics: [
+      "Jiles–Atherton Ferromagnetic Hysteresis",
+      "Wave Digital Filter Record/Play Head",
+      "4-Head Fractional Hermite Capstan Transport",
+      "Kronecker 4×4 Dub Feedback & Passive Energy Tank",
+      "LR4 Mono Sub Anchor & Pure-Wet Transient Shield",
+    ],
+  },
+  {
+    num: "Chapter 18",
     slug: "crestline",
     href: null,
     status: "Planned",

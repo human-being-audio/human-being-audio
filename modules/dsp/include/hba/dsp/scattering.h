@@ -23,6 +23,36 @@
 
 namespace hba::dsp {
 
+// Fast, exact 4x4 orthogonal scattering transform via 2 Kronecker Givens butterfly stages
+// (4 rotations total, 16 multiplies, zero matrix memory, exact det = +1, ||Mx||_2 = ||x||_2).
+// `diffusion` in [0, 1] maps smoothly from Identity (0) to Hadamard-equivalent dense mixing (1).
+struct KroneckerScattering4 {
+    double c0 = 1.0, s0 = 0.0;
+    double c1 = 1.0, s1 = 0.0;
+
+    static KroneckerScattering4 make(double diffusion) noexcept HBA_NONBLOCKING {
+        const double d = std::isfinite(diffusion) ? std::clamp(diffusion, 0.0, 1.0) : 0.0;
+        const double a0 = 0.25 * kPi * d;
+        const double a1 = 0.25 * kPi * std::min(1.0, d * (1.10 - 0.10 * d));
+        return {std::cos(a0), std::sin(a0), std::cos(a1), std::sin(a1)};
+    }
+
+    void apply(std::array<double, 4>& v) const noexcept HBA_NONBLOCKING {
+        for (std::size_t i = 0; i < 4; i += 2) {
+            const double x = v[i];
+            const double y = v[i + 1];
+            v[i] = c0 * x + s0 * y;
+            v[i + 1] = -s0 * x + c0 * y;
+        }
+        for (std::size_t k = 0; k < 2; ++k) {
+            const double x = v[k];
+            const double y = v[k + 2];
+            v[k] = c1 * x + s1 * y;
+            v[k + 2] = -s1 * x + c1 * y;
+        }
+    }
+};
+
 // Fast, exact 8x8 orthogonal scattering transform via 3 Kronecker Givens butterfly stages
 // (12 rotations total, 48 multiplies, zero matrix memory, exact det = +1, ||Mx||_2 = ||x||_2).
 // `diffusion` in [0, 1] maps smoothly from Identity (0) to Hadamard-equivalent dense mixing (1).

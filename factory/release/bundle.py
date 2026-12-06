@@ -23,11 +23,13 @@ firstEdition is that year or earlier. `delivered` reads the private installer ar
 an `assets` list of names) and prints the edition's newest archived bundle: its tag, version and
 whether it holds a bundle.json. `stale` says whether that bundle is behind the newest paid releases,
 so the nightly run delivers only when one moved on; --taken lists, one a line, the bundle versions
-the store holds (store.py bundle-versions). `note` writes the edition's read-me note with the
+the store holds (store.py bundle-versions), and it prints the version to deliver under: the day's
+date, or the day after the newest bundle when that is taken or newer. `note` writes the edition's read-me note with the
 bundle's plug-ins and versions. The bundle workflow (.github/workflows/bundle.yml) runs these;
 factory/release/README.md describes the whole flow. Standard library only.
 """
 import argparse
+import datetime
 import json
 import os
 from pathlib import Path, PureWindowsPath
@@ -135,14 +137,29 @@ def delivered(archived, edition=release.EDITION):
     return entry["tag_name"], version, "bundle.json" in (entry.get("assets") or [])
 
 
+def free_version(version, taken):
+    """`version` (the day's date) unless a bundle already holds it or a newer one: then the day after the
+    newest. An installer that meets an older version than the one installed would not upgrade it, and
+    two bundles under one name would list two different files under one name."""
+    newest = max(taken, key=_version_key, default=None)
+    if newest is None or _version_key(version) > _version_key(newest):
+        return version
+    try:
+        after = datetime.date(*_version_key(newest)) + datetime.timedelta(days=1)
+        return f"{after.year}.{after.month}.{after.day}"
+    except ValueError:
+        major, minor, patch = _version_key(newest)
+        return f"{major}.{minor}.{patch + 1}"
+
+
 def stale(releases, version, delivered_version=None, delivered_manifest=None, taken=(), allow_unreleased=False,
           edition=release.EDITION):
-    """Whether to build and deliver bundle `version` now, and why: only when a product's newest
-    published release is not the one the newest delivered bundle holds. `taken` holds the versions
-    of the bundles the store lists: the archive keeps a bundle before the store gets it, so an archived
-    bundle the store lacks was never delivered. A bundle under a version the store or the archive
-    already holds would list two different files under one name, so it waits for the next day's version."""
+    """Whether to build and deliver a bundle now, the version to deliver it under (free_version of
+    `version`), and why: only when a product's newest published release is not the one the newest
+    delivered bundle holds. `taken` holds the versions of the bundles the store lists: the archive
+    keeps a bundle before the store gets it, so an archived bundle the store lacks was never delivered."""
     chosen, _ = latest(releases, allow_unreleased, edition)
+    version = free_version(version, [*taken, *([delivered_version] if delivered_version else [])])
     if delivered_manifest is None:
         changed = (["The installer archive holds no record of the newest delivered bundle"]
                    if delivered_version or taken else ["No bundle of this edition is delivered yet"])
@@ -160,11 +177,8 @@ def stale(releases, version, delivered_version=None, delivered_manifest=None, ta
             changed.insert(0, f"{title(edition)} {delivered_version} is archived but not in the store")
     newest = f"{title(edition)} {delivered_version}" if delivered_version else title(edition)
     if not changed:
-        return False, f"{newest} holds every paid product's newest release."
-    if version == delivered_version or version in taken:
-        return False, (f"{'; '.join(changed)}, but {title(edition)} {version} is already delivered, and a bundle "
-                       "takes the day's date as its version: the next nightly run delivers it.")
-    return True, "; ".join(changed) + f": delivering {title(edition)} {version}."
+        return False, version, f"{newest} holds every paid product's newest release."
+    return True, version, "; ".join(changed) + f": delivering {title(edition)} {version}."
 
 
 def field(manifest, key):
@@ -424,9 +438,10 @@ def run(args):
             manifest = json.loads(args.delivered.read_text()) if args.delivered else None
             check_version(args.version)
             taken = args.taken.read_text().split() if args.taken else ()
-            due, reason = stale(releases, args.version, args.delivered_version or None, manifest, taken,
-                                args.allow_unreleased, args.edition)
-            print(f"{str(due).lower()}\t{reason}")
+            due, version, reason = stale(releases, args.version, args.delivered_version or None, manifest, taken,
+                                         args.allow_unreleased, args.edition)
+            check_version(version)
+            print(f"{str(due).lower()}\t{version}\t{reason}")
         elif args.command == "latest":
             chosen, missing = latest(releases, args.allow_unreleased, args.edition)
             for slug in missing:

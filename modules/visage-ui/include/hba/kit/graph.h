@@ -57,8 +57,8 @@ class Graph final : public visage::Frame, public Live {
         // sets the values from where it is; without, a drag moves x and y by how far the pointer goes.
         std::function<visage::Point(bool played)> place;
         std::function<void(visage::Point unit)> pick;
-        // Moved only by a press on it: a press elsewhere on the plot leaves it where it is (for a picture people
-        // click to read, where a handle brought to the pointer would change the sound).
+        // Moved only by a press on it: a press elsewhere on the plot leaves it where it is and brings the nearest
+        // other handle, if any (for a picture people click to read, or a handle beside the one a click means).
         bool grabOnly = false;
     };
 
@@ -90,6 +90,9 @@ class Graph final : public visage::Frame, public Live {
     float plotH() const { return std::max(1.0f, height() - px(insetT_ + insetB_)); }
     float toX(float unit) const { return plotX() + unit * plotW(); }
     float toY(float unit) const { return plotY() + (1.0f - unit) * plotH(); }
+    // Where a Trace draws a value `unit` up the plot: no further past its edge than the trace's glow runs. A handle
+    // placed on a curve through this sits on the line drawn where the curve leaves the plot.
+    float traceUnit(float unit) const;
     // Whether the routes are playing anything right now (a note sounds).
     bool sounding() const { return ctx_.model.sounding(); }
     // A handle's position in plot units: where its parameters are set, or where they are played.
@@ -110,7 +113,7 @@ class Graph final : public visage::Frame, public Live {
 
   private:
     float unitAlong(const Handle& h, bool horizontal, bool played) const;
-    int nearest(float x, float y, float reach) const;
+    int nearest(float x, float y, float reach, bool bringable = false) const;
     int primary(const Handle& h) const { return h.x >= 0 ? h.x : h.y; }
     void moveTo(Handle& h, float ux, float uy);
     void nudge(int id, float delta);

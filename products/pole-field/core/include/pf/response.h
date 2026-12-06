@@ -144,6 +144,15 @@ class EffectResponse {
 // The lattice the engine resolves from `played` for one channel (`side` -1 left, +1 right: Spread's offset).
 ResolvedLattice playedLattice(const Params& played, const ImprintData* imprint, double side) noexcept;
 
+// Where Freq's handles sit: the centre of the poles as they play in the left channel (the geometric mean of the
+// active sections' pole frequencies). Freq moves every pole by the same interval, so the centre moves with it
+// semitone for semitone (less only where poles meet their 30 Hz..18.5 kHz bounds) and never back, as a morph moves
+// it a little at a time; the response's highest point instead leaps from one resonance to another.
+double poleCentreHz(const Params& played, const ImprintData* imprint) noexcept;
+// The Freq (within +-kFreqPlayedLimit) that puts that centre at `hz`, everything else in `played` held: a handle
+// dragged to a frequency lands there, or as near as the poles can go.
+double freqForPoleCentre(const Params& played, const ImprintData* imprint, double hz) noexcept;
+
 // Where a section's poles and zeros sit on the z-plane at the host's rate: the section's analogue poles (its
 // pole frequency and Q) and zeros mapped by the bilinear transform pre-warped at their own frequencies, so each
 // sits at the angle of its frequency (2 pi f / fs) with the radius its bandwidth gives it. The engine runs the

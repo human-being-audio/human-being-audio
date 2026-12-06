@@ -39,8 +39,23 @@ struct Responses {
     pf::ResolvedLattice latticeL{}, latticeR{};
     double sampleRate = 48000.0;
     double osRate = 192000.0;
-    float peakHz = 1000.0f, peakDb = 0.0f; // the left channel's highest point, 30 Hz .. 18 kHz
+    float centreHz = 1000.0f; // where Freq's handles sit (response::poleCentreHz)
 };
+
+// A curve read at `hz` between its points as it is drawn (straight between them on the log axis): a handle placed
+// with it sits on the line.
+float curveAt(const Curve& curve, float hz);
+// A wrapped phase curve (degrees) read the same way, the short way round between two points.
+float phaseAt(const Curve& phase, float hz);
+
+// A Freq handle dropped at `unitX` across a response picture: every pole slides so that their centre lands at that
+// frequency (or as near as the poles go), and Freq is set through the routes that play it.
+void dropFreqAt(Model& model, float unitX);
+
+// Where the Fit picture's handle sits, 0..1 across: on a crest of the sub turned by `fitDegrees` (two of the body's
+// cycles span the plot, so there are two or three), the one nearest `last` so it never leaps away from the hand as Fit
+// wraps through 0.
+float fitCrestUnit(float fitDegrees, float last);
 
 // The responses for `params` (as played or at rest), at the engine's rate and oversampling.
 Responses computeResponses(const Params& params, const ImprintData& imprint, double sampleRate, int oversampling);

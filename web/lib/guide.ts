@@ -117,6 +117,10 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Playable reverb for tight rooms, sweeping reverse swells and lush, sub-safe shimmer tails.",
       },
       {
+        slug: "remanence",
+        why: "Physical WDF magnetic tape saturator and 4-head dub echo with Mono Sub Anchor and Kronecker feedback.",
+      },
+      {
         slug: "crestline",
         why: "Mastering and bus loudness chain combining dispersive peak reduction, phase-coherent OTT, Bark masking clipping and 4× safety limiting.",
       },
