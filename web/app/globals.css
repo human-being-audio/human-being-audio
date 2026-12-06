@@ -80,7 +80,7 @@
     --radius-1: 4px; --radius-2: 8px; --radius-3: 14px;
     --header-h: 3.75rem;
     --ai-note-h: 2.4rem;                 /* AiNote replaces this with its measured height */
-    @media (width < 34rem) { --header-h: 6rem; }
+    @media (width < 42rem) { --header-h: 3.25rem; --ai-note-h: 0px; }
     --hit: 1.75rem;                       /* ≥ 24px targets (WCAG 2.5.8) */
     --ease-out: cubic-bezier(.2, .8, .2, 1);
     --ease-spring: linear(0, 0.36 9%, 0.83 22%, 1.04 33%, 1.06 41%, 1.01 58%, 1);
@@ -159,9 +159,9 @@
   }
   .site-header__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); block-size: 100%; }
 
-  @media (width < 34rem) {
-    .site-header__bar { flex-direction: column; align-items: start; justify-content: center; gap: 0; }
-    .site-header nav { inline-size: 100%; }
+  @media (width < 42rem) {
+    .site-header__bar { gap: var(--space-2); }
+    .site-header nav { flex: 1 1 auto; min-inline-size: 0; }
     .site-header .nav { justify-content: space-between; gap: 0; }
   }
 
@@ -232,18 +232,31 @@
 
   /* Wordmark — Anybody at full width, plus a thin-film dot with a slice through it. */
   .wordmark {
+    position: relative;
     display: inline-flex; align-items: center; gap: 0.6rem;
     text-decoration: none; font-stretch: 140%; font-weight: 760; font-size: 1.02rem; letter-spacing: -0.01em;
     min-block-size: var(--hit); white-space: nowrap;
     & b { font-weight: 360; }
-    @media (width < 34rem) { font-stretch: 108%; font-size: 0.92rem;  }
+    @media (width < 42rem) {
+      flex-shrink: 0;
+      justify-content: center;
+      min-inline-size: 1.75rem;
+      & > span {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
   }
   .wordmark__mark { inline-size: 1.5rem; block-size: 1.5rem; }
   .nav { display: flex; gap: clamp(0rem, 1.5vw, 1.5rem); list-style: none; padding: 0; margin: 0; }
   .nav a {
     display: inline-flex; align-items: center; min-block-size: var(--hit); padding-inline: 0.35rem;
     text-decoration: none; font-size: var(--step--1); font-weight: 520; color: var(--ink-2); white-space: nowrap;
-    @media (width < 34rem) { font-size: clamp(0.66rem, 0.60rem + 0.35vw, 0.76rem); padding-inline: 0.14rem; }
+    @media (width < 42rem) { font-size: clamp(0.75rem, 0.50rem + 1.1vw, 0.88rem); padding-inline: 0.1rem; }
     position: relative;
     &:hover { color: var(--ink); }
   }
@@ -493,8 +506,8 @@
 
   .site-footer { padding-block: var(--space-7); border-block-start: 1px solid var(--line); font-size: var(--step--1); color: var(--ink-2); }
 
-  /* The AI-assistance note: last in <body>, so it sticks to the bottom of the screen and, at the end
-     of the page, rests below the footer instead of covering it. */
+  /* The AI-assistance note: last in <body>, pinned to the bottom on desktop so it rests below the
+     footer at the end of the page, and static on phones so sticky bars stay compact. */
   .ai-note {
     position: sticky; inset-block-end: 0; z-index: 20;
     border-block-start: 1px solid var(--line);
@@ -503,6 +516,11 @@
     font-size: var(--step--2); line-height: 1.35; color: var(--ink-2);
     & p { padding-block: var(--space-2); }
     & a { color: var(--ink); white-space: nowrap; }
+    @media (width < 42rem) {
+      position: static;
+      background: var(--paper);
+      backdrop-filter: none;
+    }
   }
 
   .window-label {
@@ -1317,7 +1335,10 @@
     background: color-mix(in oklab, var(--paper) 82%, transparent);
     backdrop-filter: blur(14px) saturate(1.4);
   }
-  .buybar__inner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-3); }
+  .buybar__inner {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-3);
+    @media (width < 42rem) { padding-block: var(--space-2); }
+  }
   .buybar p { font-stretch: 112%; }
 }
 

@@ -14,6 +14,8 @@ test("navigate to Field Guides hub and open Pole Field interactive masterclass",
   await page.getByRole("link", { name: /Open Interactive Field Guide/i }).click();
   await expect(page).toHaveURL(/\/learn\/pole-field$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Painting With Poles.");
+  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", /\/learn\/pole-field$/);
+  await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute("content", /^Painting With Poles/);
 
   // Depth switcher toggles Layer 1 / Layer 2 cleanly
   await expect(page.getByText("Layer 1 · The Musical Ear").first()).toBeVisible();
@@ -71,6 +73,14 @@ test("navigate to Field Guides hub and open Pole Field interactive masterclass",
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
+
+  // Closing download CTA opens Pole Field's plug-in page directly at its downloads/offer section
+  const downloadCta = page.getByRole("link", { name: /Download Signed macOS \/ Win \/ Linux Build/i });
+  await expect(downloadCta).toHaveAttribute("href", "/plugins/pole-field#offer");
+  await downloadCta.click();
+  await expect(page).toHaveURL(/\/plugins\/pole-field#offer$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pole Field");
+  await expect(page.locator("#offer")).toBeVisible();
 
   expect(errors).toEqual([]);
 });

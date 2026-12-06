@@ -15,13 +15,13 @@ import JsonLd from "../../JsonLd";
 import { CARD_SIZES, ProductGallery, ProductVideo } from "../../ProductMedia";
 import ShowcasePlayer from "../../ShowcasePlayer";
 import { ProductFiles, ProductOffer } from "../ProductOffer";
+import { pageMeta, pluginCard, priceTag } from "../../../lib/metadata.mjs";
 
 // Every page is built ahead from the catalogue and refreshed with the release feed.
 export const revalidate = 60;
 export const dynamicParams = false;
 export const generateStaticParams = () => PRODUCT_SLUGS.map((slug) => ({ slug }));
 
-const priceLabel = (product) => (product.tier === "free" ? "Free" : formatPrice(product.price));
 const presetCount = (product) => /(\d+) factory (presets|songs)/.exec(product.credits)?.slice(1).join(" factory ");
 
 export async function generateMetadata({ params }) {
@@ -29,8 +29,8 @@ export async function generateMetadata({ params }) {
   if (!product) return {};
   return {
     title: `${product.name} · ${product.kind}`,
-    description: `${product.tagline} ${priceLabel(product)}, open source: VST3, Audio Unit and standalone for macOS, Windows and Ubuntu.`,
-    alternates: { canonical: pluginPath(product.slug) },
+    description: `${product.tagline} ${priceTag(product)}, open source: VST3, Audio Unit and standalone for macOS, Windows and Ubuntu.`,
+    ...pageMeta(pluginPath(product.slug), pluginCard(product)),
   };
 }
 
@@ -87,7 +87,7 @@ export default async function PluginPage({ params }) {
               <div>
                 <dt>Price</dt>
                 <dd>
-                  {priceLabel(product)}
+                  {priceTag(product)}
                   {product.tier === "paid" && (
                     <span className="muted"> · or in {nameOf(BUNDLE)}, {formatPrice(priceOf(BUNDLE))}</span>
                   )}
@@ -124,7 +124,7 @@ export default async function PluginPage({ params }) {
           {media?.video ? (
             <ProductVideo slug={slug} name={product.name} video={media.video} posterAlt={product.alt} />
           ) : (
-            <Image src={PRODUCT_IMAGES[slug]} alt={product.alt} sizes={CARD_SIZES} className="studio-interface" priority />
+            <Image src={PRODUCT_IMAGES[slug]} alt={product.alt} sizes={CARD_SIZES} className="studio-interface" loading="eager" fetchPriority="high" />
           )}
           {media?.gallery && <ProductGallery name={product.name} items={media.gallery} />}
         </section>
@@ -176,7 +176,8 @@ export default async function PluginPage({ params }) {
             {product.tier === "paid" && sellsHere(BUNDLE) && (
               <li>
                 <Link href="/#buy">
-                  {nameOf(BUNDLE)}: every paid plugin of {EDITION}, {formatPrice(priceOf(BUNDLE))} →
+                  {nameOf(BUNDLE)}: every paid plugin so far and every one released in {EDITION},{" "}
+                  {formatPrice(priceOf(BUNDLE))} →
                 </Link>
               </li>
             )}
@@ -201,7 +202,7 @@ export default async function PluginPage({ params }) {
         <aside className="buybar" aria-label={`Get ${product.name}`}>
           <div className="buybar__inner wrap">
             <p>
-              <b>{product.name}</b> <span className="muted">· {priceLabel(product)}</span>
+              <b>{product.name}</b> <span className="muted">· {priceTag(product)}</span>
             </p>
             {buy ? (
               <a className="btn btn--primary" href={buy} rel="nofollow" data-track="buy" data-product={slug}>
