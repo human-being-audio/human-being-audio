@@ -77,6 +77,7 @@ void test("every share image's alt says what that card shows, not the studio in 
   for (const file of [
     "plugins/[slug]/page.tsx",
     "plugins/[slug]/manual/page.tsx",
+    "plugins/[slug]/changelog/page.tsx",
   ]) {
     assert.match(
       readFileSync(new URL(file, app), "utf-8"),

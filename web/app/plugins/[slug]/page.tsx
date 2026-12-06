@@ -14,6 +14,7 @@ import {
   PRODUCTS_BY_SLUG,
   STUDIO,
 } from "../../../lib/catalog.ts";
+import { changelogPath } from "../../../lib/changelog.ts";
 import type { KnownIssue } from "../../../lib/known-issues.ts";
 import { readKnownIssues } from "../../../lib/known-issues.ts";
 import { manualPath } from "../../../lib/manuals.ts";
@@ -273,6 +274,11 @@ const ProductInstallSection = ({
         <li>
           <Link href={manualPath(slug)}>
             User manual and parameter reference →
+          </Link>
+        </li>
+        <li>
+          <Link href={changelogPath(slug)}>
+            Version history and release notes →
           </Link>
         </li>
         <li>

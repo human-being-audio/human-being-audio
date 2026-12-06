@@ -11,6 +11,7 @@ import {
   PRODUCTS_BY_SLUG,
   STUDIO,
 } from "../lib/catalog.ts";
+import { changelogPath } from "../lib/changelog.ts";
 import { PRODUCT_MEDIA } from "../lib/media.ts";
 import { PRODUCT_IMAGES } from "../lib/product-images.ts";
 import type { ProductRelease } from "../lib/releases.ts";
@@ -336,7 +337,8 @@ const Page = async () => {
                     <a className="mono" href={r.url}>
                       {r.version}
                     </a>{" "}
-                    · <time dateTime={r.date}>{r.date}</time>
+                    · <time dateTime={r.date}>{r.date}</time> ·{" "}
+                    <Link href={changelogPath(r.product)}>Version history</Link>
                   </li>
                 ))}
               </ul>
