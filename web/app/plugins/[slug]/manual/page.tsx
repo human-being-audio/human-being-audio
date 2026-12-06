@@ -162,6 +162,13 @@ const ManualPage = async ({ params }: ManualPageProps) => {
         <h1>{product.name} manual</h1>
         <div className="manual-hero__lede">
           <Paragraphs text={manual?.intro ?? product.tagline} />
+          {product.learnHref !== undefined && (
+            <p>
+              <Link href={product.learnHref}>
+                Interactive DSP Field Guide →
+              </Link>
+            </p>
+          )}
         </div>
         {manual === undefined && (
           <p className="manual-note">

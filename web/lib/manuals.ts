@@ -19,6 +19,9 @@ import benchManual from "./manuals/bench.ts";
 import conduitManual from "./manuals/conduit.ts";
 import continuumManual from "./manuals/continuum.ts";
 import datumManual from "./manuals/datum.ts";
+import lineageManual from "./manuals/lineage.ts";
+import livecutReduxManual from "./manuals/livecut-redux.ts";
+import poleFieldManual from "./manuals/pole-field.ts";
 import tractFormManual from "./manuals/tract-form.ts";
 import { pluginPath } from "./structured-data.ts";
 
@@ -146,6 +149,9 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   conduit: conduitManual,
   continuum: continuumManual,
   datum: datumManual,
+  lineage: lineageManual,
+  "livecut-redux": livecutReduxManual,
+  "pole-field": poleFieldManual,
   "tract-form": tractFormManual,
 };
 
