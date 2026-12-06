@@ -106,7 +106,7 @@ for (std::size_t s = 0; s < kNumStages; ++s) {
     };
 }`;
 
-export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:39-43
+export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:41-45
 // Exact 0.00 dB flat LR4 Sub Lock crossover + Dome Hilbert reference alignment:
 //   Sub = subFit(LR4_LP(inMono))
 //   Pre-lattice high = LR4_HP(in)  (-39 dB at f0/3 -> prevents drive IM in sub band)

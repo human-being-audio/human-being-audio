@@ -853,7 +853,7 @@ namespace {
 // every smoother settle.
 double impulseTailSeconds(Engine& eng, const Params& p, double sr, double renderSeconds) {
     constexpr int kBlk = 256;
-    const int preRoll = static_cast<int>(0.5 * sr);
+    const int preRoll = kBlk * static_cast<int>(0.5 * sr / kBlk);
     const int total = preRoll + static_cast<int>(renderSeconds * sr);
     const float threshold = static_cast<float>(std::pow(10.0, -90.0 / 20.0));
     std::vector<float> l(kBlk), r(kBlk);
@@ -908,6 +908,7 @@ TEST_CASE("Continuum's reported tail covers an impulse's decay to -90 dBFS where
         const double measured = impulseTailSeconds(eng, p, kSr, reported + 2.0);
         INFO(c.name << ": the impulse rings for " << measured << " s; getTailLengthSeconds() reports " << reported
                     << " s. Engine::tailSeconds must cover every tail source the engine has");
+        CHECK(measured > 0.0);
         CHECK(measured <= reported);
     }
 }
