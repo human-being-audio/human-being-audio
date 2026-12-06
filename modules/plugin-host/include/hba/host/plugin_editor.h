@@ -4,13 +4,16 @@
 
 #include <StudioAbout.h>
 #include <hba/host/accessible_controls.h>
+#include <hba/host/editor_scale.h>
 #include <hba/host/visage_surface.h>
+#include <hba/ui/editor_size.h>
 #include <hba/ui/preset_menu.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 namespace hba::host {
 
@@ -107,19 +110,26 @@ class StudioAboutPage : public hba::StudioAbout {
 };
 
 // Message thread only. ModelT is built from the processor and supplies openHostPresetMenu, presets(),
-// isSlotB(), savePreset(), copyAB() and loadPreset(index). ViewT, the product's ui::Editor, is built from
-// (model, showAbout callback) and supplies rootFrame(), attach(nativeHandle, width, height), detach() and
-// setSize(width, height), plus eventFd() and dispatchEvents() on Linux; it forwards them to the
-// hba::ui::StudioEditorWindow it hosts (a kit editor's Shell::host()), which implements every one.
+// isSlotB(), savePreset(), copyAB() and loadPreset(index); a kit model also takes the size hooks (editorScale,
+// openEditorSizeMenu) its top bar offers. ViewT, the product's ui::Editor, is built from (model, showAbout
+// callback) and supplies rootFrame(), attach(nativeHandle, width, height), detach() and setSize(width, height),
+// plus eventFd() and dispatchEvents() on Linux; it forwards them to the hba::ui::StudioEditorWindow it hosts (a
+// kit editor's Shell::host()), which implements every one.
+//
+// The editor is drawn at `design` and shown at a scale (hba/ui/editor_size.h). It opens at the scale the session
+// saved, else at the product's size for new instances, else at the largest step up to 100 % that fits the screen;
+// whichever it is, never larger than that screen holds. A size the player picks from the menu goes into the session
+// and becomes the product's size for new instances; one they drag the corner to goes into the session.
 template <typename ProcessorT, typename ModelT, typename ViewT, typename AboutPageT = StudioAboutPage>
 class StudioPluginEditor : public juce::AudioProcessorEditor {
   public:
     template <typename... AboutArgs>
-    StudioPluginEditor(ProcessorT& owner, int minW, int minH, int defaultW, int defaultH, std::uint32_t backgroundArgb,
+    StudioPluginEditor(ProcessorT& owner, hba::ui::EditorDesign design, std::uint32_t backgroundArgb,
                        AboutArgs&&... aboutArgs)
         : AudioProcessorEditor(owner), model_(owner), view_(model_, [this] { showAbout(); }),
           controls_(view_.rootFrame(), owner), about_(std::forward<AboutArgs>(aboutArgs)...),
-          backgroundArgb_(backgroundArgb) {
+          backgroundArgb_(backgroundArgb), session_(sessionTree(owner)), design_(design.extent),
+          scaleDefault_(owner.getName()) {
 #if JUCE_WINDOWS
         nativeHost_.onNativeResize = [this](int width, int height) {
             if (width <= 0 || height <= 0)
@@ -142,17 +152,28 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
         };
         if constexpr (requires { model_.setDragSource(this); })
             model_.setDragSource(this);
+        if constexpr (requires { model_.openEditorSizeMenu; }) {
+            model_.editorScale = [this] { return scale(); };
+            model_.openEditorSizeMenu = [this](visage::Frame& anchor) { openSizeMenu(anchor); };
+        }
         setOpaque(true);
         setResizable(true, true);
-        setResizeLimits(minW, minH, defaultW * 2, defaultH * 2);
-        getConstrainer()->setFixedAspectRatio(static_cast<double>(defaultW) / static_cast<double>(defaultH));
-        setSize(defaultW, defaultH);
+        const auto smallest = hba::ui::scaledExtent(design_, hba::ui::kMinEditorScale);
+        const auto largest = hba::ui::scaledExtent(design_, hba::ui::kMaxEditorScale);
+        setResizeLimits(smallest.width, smallest.height, largest.width, largest.height);
+        getConstrainer()->setFixedAspectRatio(static_cast<double>(design_.width) / static_cast<double>(design_.height));
+        showAtScale(openingScale());
+        settingSize_ = false;
     }
 
     ~StudioPluginEditor() override {
 #if JUCE_WINDOWS
         nativeHost_.onNativeResize = {};
 #endif
+        if constexpr (requires { model_.openEditorSizeMenu; }) {
+            model_.editorScale = {};
+            model_.openEditorSizeMenu = {};
+        }
         detachView();
     }
 
@@ -166,7 +187,13 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
         if (attachedTo_ != nullptr)
             view_.setSize(getWidth(), getHeight());
 #endif
+        // Any size not set here is the player's: a corner drag, or the host's window edge.
+        if (!settingSize_)
+            setSessionEditorScale(session_, scale());
     }
+
+    // The scale the editor is shown at: 1 is its design size.
+    double scale() const { return static_cast<double>(getWidth()) / static_cast<double>(design_.width); }
 
     void parentHierarchyChanged() override { attachWhenOnScreen(); }
 
@@ -179,6 +206,57 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
     }
 
   protected:
+    // The work area (the screen less its system bars) of the screen around `point`, in the editor's logical pixels.
+    static hba::ui::EditorExtent workAreaAround(juce::Point<int> point) {
+        const auto& displays = juce::Desktop::getInstance().getDisplays();
+        const auto* display = displays.getDisplayForPoint(point);
+        if (display == nullptr)
+            display = displays.getPrimaryDisplay();
+        if (display == nullptr)
+            return hba::ui::kSmallestWorkArea;
+        return {display->userArea.getWidth(), display->userArea.getHeight()};
+    }
+
+    // The editor opens where the player just double-clicked the plug-in, so on the screen under the pointer.
+    double openingScale() const {
+        const auto workArea = workAreaAround(juce::Desktop::getMousePosition());
+        auto kept = sessionEditorScale(session_);
+        if (!kept)
+            kept = scaleDefault_.get();
+        if (kept && hba::ui::fitsWorkArea(hba::ui::scaledExtent(design_, *kept), workArea))
+            return *kept;
+        return hba::ui::openingPercent(design_, workArea) / 100.0;
+    }
+
+    void showAtScale(double s) {
+        const auto extent = hba::ui::scaledExtent(design_, s);
+        const juce::ScopedValueSetter<bool> setting(settingSize_, true);
+        setSize(extent.width, extent.height);
+    }
+
+    void chooseScale(double s) {
+        showAtScale(s);
+        setSessionEditorScale(session_, s);
+        scaleDefault_.set(s);
+    }
+
+    void openSizeMenu(visage::Frame& anchor) {
+        juce::PopupMenu menu;
+        const int now = juce::roundToInt(scale() * 100.0);
+        for (std::size_t i = 0; i < hba::ui::kEditorScalePercents.size(); ++i) {
+            const int percent = hba::ui::kEditorScalePercents[i];
+            menu.addItem(static_cast<int>(i) + 1, juce::String(percent) + "%", true, percent == now);
+        }
+        const auto area = controlBounds(anchor, view_.rootFrame(), getWidth());
+        menu.showMenuAsync(
+            juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)),
+            [editor = juce::Component::SafePointer<StudioPluginEditor>(this)](int selection) {
+                if (!editor || selection <= 0)
+                    return;
+                editor->chooseScale(hba::ui::kEditorScalePercents[static_cast<std::size_t>(selection - 1)] / 100.0);
+            });
+    }
+
     // A product's own preset-level items (starting points, Mutate), between the presets and Save: added with ids
     // from firstId up, and handed back to presetAction as id - firstId.
     virtual void addPresetActions(juce::PopupMenu& /*menu*/, int /*firstId*/) {}
@@ -271,6 +349,10 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
     AboutPageT about_;
     void* attachedTo_ = nullptr;
     std::uint32_t backgroundArgb_ = 0xff0b0e13u;
+    juce::ValueTree& session_; // the processor's own tree, which a reloaded session replaces in place
+    hba::ui::EditorExtent design_;
+    EditorScaleDefault scaleDefault_;
+    bool settingSize_ = true; // until the constructor has shown the editor at its opening scale
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StudioPluginEditor)
 };

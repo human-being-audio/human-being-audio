@@ -107,7 +107,7 @@ hba::host::StudioAboutConfig makeLinkAboutConfig() {
 } // namespace
 
 LinkPluginEditor::LinkPluginEditor(LinkProcessor& processor)
-    : StudioPluginEditor(processor, ui::kLinkMinWidth, ui::kLinkMinHeight, ui::kLinkDefaultWidth,
-                         ui::kLinkDefaultHeight, 0xff09090bu, makeLinkAboutConfig()) {}
+    : StudioPluginEditor(processor, {ui::kLinkDefaultWidth, ui::kLinkDefaultHeight}, 0xff09090bu,
+                         makeLinkAboutConfig()) {}
 
 } // namespace lg

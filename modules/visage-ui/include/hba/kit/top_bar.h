@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The top bar every kit editor shares: the product's mark and name (the door to About), the preset
-// with its number and category between arrows (the door to the library), A/B, undo and redo, and the
-// output meter.
+// with its number and category between arrows (the door to the library), A/B, undo and redo, the
+// output meter, and the editor's size (the door to the size menu) where a plug-in hosts the editor.
 #pragma once
 
 #include "controls.h"
@@ -36,10 +36,11 @@ class TopBar final : public visage::Frame, public Live {
   private:
     Context& context_;
     TopBarConfig config_;
-    TextButton wordmark_, prev_, name_, next_, slotA_, slotB_, undo_, redo_;
+    TextButton wordmark_, prev_, name_, next_, slotA_, slotB_, undo_, redo_, size_;
     std::string shownPreset_, category_, number_;
     float peakL_ = -96.0f, peakR_ = -96.0f, gainReduction_ = 0.0f;
     float drawnKey_ = 0.0f;
+    int shownPercent_ = -1;
     Smooth libraryOpen_;
 };
 
