@@ -44,7 +44,7 @@ is kept in the session and, when picked from the menu, for new instances (`hba/h
 | Voicing: VOICE, PORTAMENTO, GLIDE, BEND, OCTAVE, QUALITY | the page that holds it (Play, Output…), left column, with the glide drawn; the macro bar's summary opens it | `voicing.h` `voicingColumn`, `glideGraph`, `voicingSummary`, `Context::openVoicing` |
 | Modulators (LFOs, envelopes, drawn curves) | Motion tabs, one page each: the shape drawn in the centre on its own musical grid with its timeline, LENGTH/SPEED/FEEL/PHASE/SWING/DEPTH on the right, the shape strip under them, the shape browser over the page | `motion.h` `addMotionValues` + `addMotion` (`motion.md`) |
 | The matrix | Motion tab after the modulators | `motion.h` `makeMatrixEditor` (a response glyph per row) |
-| Responses: each route's curve over its source's travel, every destination of one source on one axis | Motion tab after the matrix; from a macro's menu, a route's submenu, a matrix row's glyph | `mapping.h` `makeMappingEditor`, `Context::openMapping`; maps are `hba::dsp::MapCurve` on every route |
+| Responses: each route's curve over its source's travel, every destination of one source on one axis | Motion tab after the matrix; from a macro's menu, a route's submenu, a matrix row's glyph | `mapping.h` `makeResponsesPage`, `Context::openMapping`; maps are `hba::dsp::MapCurve` on every route |
 | Macros | macro bar | `macros.h` |
 | Preset library with search, favourites, prints | the Library button | `library.h` |
 
