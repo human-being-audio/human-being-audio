@@ -489,3 +489,17 @@ TEST_CASE("The editor's size survives a save and reload of the session", "[plugi
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
+
+TEST_CASE("Factory presets never defeat Stage 4 ceiling with positive post-limiter outputGain", "[plugin][presets]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    const auto& bank = proc->presets.all();
+    REQUIRE(bank.size() >= 34);
+    for (const auto& preset : bank) {
+        INFO("Preset \"" << preset.name
+                         << "\" must keep outputGain <= 0 dB so Stage 4's brickwall ceiling is never exceeded; "
+                            "drive pre-chain inputGain instead.");
+        CHECK(preset.params[cr::ParamId::outputGain] <= 0.0f);
+        CHECK(preset.params[cr::ParamId::ceiling] <= -0.1f);
+    }
+}

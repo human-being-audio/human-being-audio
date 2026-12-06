@@ -119,23 +119,24 @@ inline StereoBuffer makeTestSignal(std::string_view kind, double seconds, double
             l = (sub + 0.22 * midL) * gate;
             r = (sub + 0.22 * midR) * gate;
         } else if (kind == "vocal") {
-            // Expressive formant melody with vibrato and quiet breaths (tests upward OTT + clean clipping).
-            const double vib = 1.0 + 0.006 * std::sin(hba::dsp::kTwoPi * 5.6 * t);
-            const double f0 = ((barPos < 2.0 * beatSec) ? 261.63 : 329.63) * vib;
-            const double phraseEnv = 0.18 + 0.82 * std::pow(0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * barPos / barSec), 0.8);
+            // Expressive formant-shaped vocal melody with constant-depth phase vibrato and quiet breaths.
+            const double f0 = (barPos < 2.0 * beatSec) ? 261.63 : 329.63;
+            const double vibPhase = 0.22 * std::sin(hba::dsp::kTwoPi * 5.2 * t);
+            const double phraseEnv = 0.20 + 0.80 * std::pow(0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * barPos / barSec), 0.75);
             double voiceL = 0.0;
             double voiceR = 0.0;
-            for (int h = 1; h <= 14; ++h) {
+            for (int h = 1; h <= 12; ++h) {
                 const double fh = f0 * static_cast<double>(h);
-                // Dual vocal formant resonance at 700 Hz and 2600 Hz.
-                const double f1 = std::exp(-0.5 * std::pow((fh - 700.0) / 260.0, 2.0));
-                const double f2 = 0.65 * std::exp(-0.5 * std::pow((fh - 2600.0) / 550.0, 2.0));
-                const double amp = (0.28 / h) + 0.42 * f1 + 0.32 * f2;
-                voiceL += amp * std::sin(hba::dsp::kTwoPi * fh * t);
-                voiceR += amp * std::sin(hba::dsp::kTwoPi * fh * (1.0015) * t + 0.25);
+                const double f1 = std::exp(-0.5 * std::pow((fh - 680.0) / 240.0, 2.0));
+                const double f2 = 0.55 * std::exp(-0.5 * std::pow((fh - 2500.0) / 520.0, 2.0));
+                const double amp = ((0.26 / h) + 0.36 * f1 + 0.24 * f2) * std::exp(-0.14 * (h - 1));
+                const double ph = hba::dsp::kTwoPi * fh * t + static_cast<double>(h) * vibPhase;
+                voiceL += amp * std::sin(ph);
+                voiceR += amp * std::sin(ph + 0.0012 * hba::dsp::kTwoPi * fh * t + 0.25);
             }
-            l = 0.24 * phraseEnv * voiceL + 0.015 * hiNL;
-            r = 0.24 * phraseEnv * voiceR + 0.015 * hiNR;
+            const double breath = 0.018 * (1.0 - phraseEnv) * hiNL;
+            l = 0.28 * phraseEnv * voiceL + breath;
+            r = 0.28 * phraseEnv * voiceR + 0.018 * (1.0 - phraseEnv) * hiNR;
         } else {
             // Default "mix": full-range electronic master combining bass, drums, chords, and lead.
             const double f0 = (barPos < 2.0 * beatSec) ? 55.0 : 48.999;

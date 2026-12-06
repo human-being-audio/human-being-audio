@@ -64,6 +64,9 @@ class LimitStage {
             rel_[c] = 1.0;
             prevReq_[c] = 1.0;
             directRel_[c] = 1.0;
+            directPrev1_[c] = 0.0;
+            directPrev2_[c] = 0.0;
+            directPrev3_[c] = 0.0;
         }
         sustainedGr_ = 0.0;
         gainReductionDb_ = 0.0;
@@ -121,17 +124,32 @@ class LimitStage {
             return;
         }
 
-        // Direct (0-sample) mode: instant-attack peak catch strictly enforcing ceiling.
+        // Direct (0-sample) mode: instant-attack peak catch with causal 3-point inter-sample
+        // peak guard (zero latency; catches flat-topped ISP overshoot while staying transparent on tones).
         if (!cfg_.enabled) {
             gainReductionDb_ = 0.0;
+            directPrev3_[0] = directPrev2_[0];
+            directPrev2_[0] = directPrev1_[0];
+            directPrev1_[0] = inL;
+            directPrev3_[1] = directPrev2_[1];
+            directPrev2_[1] = directPrev1_[1];
+            directPrev1_[1] = inR;
             left = inL;
             right = inR;
             return;
         }
-        const double aL = std::abs(inL);
-        const double aR = std::abs(inR);
-        const double reqL = aL > ceilingLin_ ? ceilingLin_ / aL : 1.0;
-        const double reqR = aR > ceilingLin_ ? ceilingLin_ / aR : 1.0;
+        const auto causalIsp = [](double x0, double y1, double y2, double y3) noexcept CR_NONBLOCKING {
+            const double mQuad = std::abs(0.375 * x0 + 0.75 * y1 - 0.125 * y2);
+            const double curv = std::abs(x0 - 2.0 * y1 + y2);
+            const double mSinc = std::abs(0.5 * x0 + 0.5625 * y1 - 0.0625 * y2) + 0.24 * curv;
+            const double mBack = std::abs(0.625 * (y1 + y2) - 0.125 * (x0 + y3));
+            const double mSlew = std::abs(0.625 * (x0 - y1));
+            return std::max(std::abs(x0), std::max(std::max(mQuad, mSinc), std::max(mBack, mSlew)));
+        };
+        const double aL = causalIsp(inL, directPrev1_[0], directPrev2_[0], directPrev3_[0]);
+        const double aR = causalIsp(inR, directPrev1_[1], directPrev2_[1], directPrev3_[1]);
+        const double reqL = aL > targetLin_ ? targetLin_ / aL : 1.0;
+        const double reqR = aR > targetLin_ ? targetLin_ / aR : 1.0;
         const double linked = std::min(reqL, reqR);
         const double link = std::clamp(cfg_.link01, 0.0, 1.0);
         const double effL = reqL + link * (linked - reqL);
@@ -140,8 +158,16 @@ class LimitStage {
         directRel_[0] = effL < directRel_[0] ? effL : directRel_[0] + fastRelCoef_ * (effL - directRel_[0]);
         directRel_[1] = effR < directRel_[1] ? effR : directRel_[1] + fastRelCoef_ * (effR - directRel_[1]);
 
-        left = std::clamp(inL * directRel_[0], -ceilingLin_, ceilingLin_);
-        right = std::clamp(inR * directRel_[1], -ceilingLin_, ceilingLin_);
+        const double outL = std::clamp(inL * directRel_[0], -targetLin_, targetLin_);
+        const double outR = std::clamp(inR * directRel_[1], -targetLin_, targetLin_);
+        directPrev3_[0] = directPrev2_[0];
+        directPrev2_[0] = directPrev1_[0];
+        directPrev1_[0] = outL;
+        directPrev3_[1] = directPrev2_[1];
+        directPrev2_[1] = directPrev1_[1];
+        directPrev1_[1] = outR;
+        left = outL;
+        right = outR;
         const double gMin = std::min(directRel_[0], directRel_[1]);
         gainReductionDb_ = gMin < 1.0 ? -hba::dsp::gainToDb(std::max(gMin, 1.0e-6)) : 0.0;
     }
@@ -187,6 +213,9 @@ class LimitStage {
     std::array<double, 2> rel_{1.0, 1.0};
     std::array<double, 2> prevReq_{1.0, 1.0};
     std::array<double, 2> directRel_{1.0, 1.0};
+    std::array<double, 2> directPrev1_{0.0, 0.0};
+    std::array<double, 2> directPrev2_{0.0, 0.0};
+    std::array<double, 2> directPrev3_{0.0, 0.0};
 
     double fastRelCoef_ = 0.0005;
     double slowRelCoef_ = 0.0001;

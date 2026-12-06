@@ -1,0 +1,213 @@
+{
+  "version": 1,
+  "name": "Reese Density",
+  "category": "Bass / OTT",
+  "macroNames": [
+    "Warmth",
+    "Breathe",
+    "Drive",
+    "Sub",
+    "Scoop",
+    "Snap",
+    "Air",
+    "Parallel"
+  ],
+  "params": {
+    "dispersion": 0.82,
+    "chirpFocus": 520.0,
+    "chirpSpread": 0.9,
+    "subAnchor": 95.0,
+    "chirpOrder": 3,
+    "chirpPolarity": 1,
+    "chirpOn": 1,
+    "inputGain": 0.0,
+    "ottDepth": 0.76,
+    "ottTime": 1.0,
+    "ottTilt": 1.6,
+    "lowXover": 150.0,
+    "highXover": 2800.0,
+    "lowGain": 0.0,
+    "midGain": 1.0,
+    "highGain": 1.4,
+    "lowDownThresh": -18.0,
+    "midDownThresh": -18.0,
+    "highDownThresh": -18.0,
+    "ottDownRatio": 4.0,
+    "lowUpThresh": -38.0,
+    "midUpThresh": -38.0,
+    "highUpThresh": -38.0,
+    "ottUpRatio": 3.0,
+    "clipDrive": 6.5,
+    "clipThresh": -0.8,
+    "clipKnee": 0.28,
+    "clipMasking": 0.88,
+    "clipMode": 0,
+    "clipMix": 1.0,
+    "clipOn": 1,
+    "clipPostTilt": 0.0,
+    "ceiling": -0.3,
+    "limRelease": 40.0,
+    "limLink": 1.0,
+    "limAutoRel": 1,
+    "limitOn": 1,
+    "mix": 1.0,
+    "outputGain": -1.2,
+    "autoGain": 0,
+    "motion": 1.0,
+    "envSens": 0.0,
+    "ottAttack": 8.0,
+    "ottRelease": 120.0,
+    "latencyMode": 1,
+    "oversample": 2,
+    "macro1": 0,
+    "macro2": 0,
+    "macro3": 0,
+    "macro4": 0,
+    "macro5": 0,
+    "macro6": 0,
+    "macro7": 0,
+    "macro8": 0
+  },
+  "modMatrix": [
+    {
+      "source": "Macro 1",
+      "dest": "ottTilt",
+      "amount": -0.78
+    },
+    {
+      "source": "Macro 1",
+      "dest": "highGain",
+      "amount": -0.52
+    },
+    {
+      "source": "Macro 1",
+      "dest": "outputGain",
+      "amount": -0.45
+    },
+    {
+      "source": "Macro 2",
+      "dest": "ottDepth",
+      "amount": -0.85
+    },
+    {
+      "source": "Macro 2",
+      "dest": "midGain",
+      "amount": -0.38
+    },
+    {
+      "source": "Macro 2",
+      "dest": "outputGain",
+      "amount": -0.36
+    },
+    {
+      "source": "Macro 3",
+      "dest": "clipDrive",
+      "amount": 0.82
+    },
+    {
+      "source": "Macro 3",
+      "dest": "clipPostTilt",
+      "amount": 0.7
+    },
+    {
+      "source": "Macro 3",
+      "dest": "outputGain",
+      "amount": -0.38
+    },
+    {
+      "source": "Macro 4",
+      "dest": "lowGain",
+      "amount": 0.48
+    },
+    {
+      "source": "Macro 4",
+      "dest": "highGain",
+      "amount": -0.42
+    },
+    {
+      "source": "Macro 4",
+      "dest": "outputGain",
+      "amount": -0.44
+    },
+    {
+      "source": "Macro 5",
+      "dest": "midGain",
+      "amount": -0.68
+    },
+    {
+      "source": "Macro 5",
+      "dest": "highGain",
+      "amount": 0.3
+    },
+    {
+      "source": "Macro 5",
+      "dest": "outputGain",
+      "amount": -0.14
+    },
+    {
+      "source": "Macro 6",
+      "dest": "dispersion",
+      "amount": -0.88
+    },
+    {
+      "source": "Macro 6",
+      "dest": "lowGain",
+      "amount": -0.42
+    },
+    {
+      "source": "Macro 6",
+      "dest": "highGain",
+      "amount": 0.36
+    },
+    {
+      "source": "Macro 7",
+      "dest": "highGain",
+      "amount": 0.68
+    },
+    {
+      "source": "Macro 7",
+      "dest": "highXover",
+      "amount": -0.52
+    },
+    {
+      "source": "Macro 7",
+      "dest": "outputGain",
+      "amount": -0.18
+    },
+    {
+      "source": "Macro 8",
+      "dest": "mix",
+      "amount": -0.55
+    },
+    {
+      "source": "Macro 8",
+      "dest": "ottTilt",
+      "amount": -0.74
+    },
+    {
+      "source": "Macro 8",
+      "dest": "lowGain",
+      "amount": 0.2
+    },
+    {
+      "source": "Macro 1",
+      "dest": "clipPostTilt",
+      "amount": -0.62
+    },
+    {
+      "source": "Macro 2",
+      "dest": "ottAttack",
+      "amount": 0.55
+    },
+    {
+      "source": "Macro 3",
+      "dest": "clipKnee",
+      "amount": 0.45
+    },
+    {
+      "source": "Macro 4",
+      "dest": "lowXover",
+      "amount": 0.48
+    }
+  ]
+}

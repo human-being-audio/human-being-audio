@@ -243,6 +243,7 @@ class ClipStage {
         barkRelCoef_ = hba::dsp::onePoleCoef(0.0012, 1.0 / sampleRate_);
         directRelCoef_ = hba::dsp::onePoleCoef(0.0040, 1.0 / sampleRate_);
         shaveRelCoef_ = hba::dsp::onePoleCoef(0.080, 1.0 / sampleRate_);
+        shaveEnvRelCoef_ = hba::dsp::onePoleCoef(0.008, 1.0 / sampleRate_);
         reset();
     }
 
@@ -304,6 +305,8 @@ class ClipStage {
         regionMask_.fill(1.0e-6);
         barkHeadroomDb_.fill(24.0f);
         shaveDb_ = 0.0;
+        shaveInEnv_ = 0.0;
+        shaveOutEnv_ = 0.0;
     }
 
     void updateConfig(const ClipConfig& cfg) noexcept CR_NONBLOCKING {
@@ -336,6 +339,8 @@ class ClipStage {
                 pushFirRing(rawL, rawR);
             }
             barkErr_.processSample(0.0f, 0.0f);
+            shaveInEnv_ *= (1.0 - shaveEnvRelCoef_);
+            shaveOutEnv_ *= (1.0 - shaveEnvRelCoef_);
             shaveDb_ *= (1.0 - shaveRelCoef_);
             left = dryL;
             right = dryR;
@@ -387,7 +392,13 @@ class ClipStage {
 
         const double inPk = std::max(std::abs(linL), std::abs(linR));
         const double outPk = std::max(std::abs(wetL), std::abs(wetR));
-        const double instShave = (inPk > outPk + 1.0e-5 && inPk > 1.0e-5) ? hba::dsp::gainToDb(inPk / std::max(outPk, 1.0e-6)) : 0.0;
+        // Compare short peak envelopes instead of sample-by-sample ratios so fractional HIIR phase
+        // delay at zero crossings cannot inflate the shave readout.
+        shaveInEnv_ = inPk > shaveInEnv_ ? inPk : shaveInEnv_ + shaveEnvRelCoef_ * (inPk - shaveInEnv_);
+        shaveOutEnv_ = outPk > shaveOutEnv_ ? outPk : shaveOutEnv_ + shaveEnvRelCoef_ * (outPk - shaveOutEnv_);
+        const double instShave = (shaveInEnv_ > threshLin_ * 0.7 && shaveInEnv_ > shaveOutEnv_ + 1.0e-5)
+                                     ? std::min(24.0, hba::dsp::gainToDb(shaveInEnv_ / std::max(shaveOutEnv_, 1.0e-4)))
+                                     : 0.0;
         shaveDb_ = instShave > shaveDb_ ? instShave : shaveDb_ + shaveRelCoef_ * (instShave - shaveDb_);
 
         const double mix = std::clamp(cfg_.mix01, 0.0, 1.0);
@@ -741,6 +752,9 @@ class ClipStage {
 
     double shaveDb_ = 0.0;
     double shaveRelCoef_ = 0.0005;
+    double shaveEnvRelCoef_ = 0.0025;
+    double shaveInEnv_ = 0.0;
+    double shaveOutEnv_ = 0.0;
 };
 
 } // namespace cr
