@@ -227,8 +227,9 @@ void test("crawlers stay off Buy links: every one is nofollow and robots.txt dis
       ].map(([tag]) => ({ file: file.split(path.sep).join("/"), tag }))
     )
     .filter(({ tag }) => tag.includes('data-track="buy"'));
-  // The bundle on the catalogue, and a plug-in page's offer and buy bar.
+  // The hero and catalogue bundle CTAs, and a plug-in page's offer and buy bar.
   assert.deepEqual([...new Set(buys.map(({ file }) => file))].toSorted(), [
+    "hero.tsx",
     "page.tsx",
     "plugins/[slug]/page.tsx",
     "plugins/product-offer.tsx",

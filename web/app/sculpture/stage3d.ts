@@ -275,18 +275,20 @@ const createLightsAndEnv = (
 ) => {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const roomEnv = new RoomEnvCtor();
-  const envTarget = pmrem.fromScene(roomEnv, 0.035);
+  const envTarget = pmrem.fromScene(roomEnv, 0.03);
   scene.environment = envTarget.texture;
   roomEnv.dispose();
   pmrem.dispose();
-  const key = new THREE.DirectionalLight(0xff_ff_ff, 1.5);
-  key.position.set(3, 4, 5);
-  const rim = new THREE.DirectionalLight(0xff_ff_ff, 1.4);
-  rim.position.set(-4, 1.5, -3);
-  const fill = new THREE.DirectionalLight(0xff_ff_ff, 0.35);
-  fill.position.set(-2, -3, 4);
-  scene.add(key, rim, fill);
-  return { envTarget, rim };
+  const key = new THREE.DirectionalLight(0xff_ff_ff, 1.6);
+  key.position.set(3.2, 4.2, 5);
+  const rim = new THREE.DirectionalLight(0xff_ff_ff, 1.75);
+  rim.position.set(-4, 1.6, -3);
+  const crown = new THREE.DirectionalLight(0xe4_e8_ff, 0.75);
+  crown.position.set(2.5, 4.5, -3.5);
+  const fill = new THREE.DirectionalLight(0xff_ff_ff, 0.42);
+  fill.position.set(-2.2, -3, 4);
+  scene.add(key, rim, crown, fill);
+  return { crown, envTarget, rim };
 };
 
 const buildForms = (
@@ -330,6 +332,7 @@ const buildForms = (
 const createFloor = (
   THREE: ThreeWebGpuModule,
   TSL: ThreeTslModule,
+  U: StageUniforms,
   gridColor: UniformNode<"color">,
   shadowStrength: UniformNode<"float">
 ): Group => {
@@ -370,9 +373,10 @@ const createFloor = (
     transparent: true,
   });
   lm.colorNode = gridColor;
-  lm.opacityNode = float(0.2).mul(
-    float(1).sub(smoothstep(0.4, 2.5, TSL.length(positionGeometry.xz)))
-  );
+  lm.opacityNode = float(0.18)
+    .add(U.swell.mul(0.06))
+    .add(U.hit.mul(0.12))
+    .mul(float(1).sub(smoothstep(0.4, 2.5, TSL.length(positionGeometry.xz))));
   const shadowMat = new THREE.MeshBasicNodeMaterial({
     color: 0x07_06_0d,
     depthWrite: false,
@@ -479,6 +483,10 @@ const computeShotTarget = (
   return target;
 };
 
+const isInteractiveTarget = (target: EventTarget | null): boolean =>
+  target instanceof Element &&
+  target.closest("button, a, input, label, select, textarea") !== null;
+
 const bindGrabZones = (
   zones: readonly HTMLElement[],
   zoneSignal: AbortSignal,
@@ -490,6 +498,9 @@ const bindGrabZones = (
     zone.addEventListener(
       "pointerdown",
       (e) => {
+        if (isInteractiveTarget(e.target)) {
+          return;
+        }
         start = {
           id: e.pointerId,
           t: performance.now(),
@@ -567,6 +578,25 @@ const disposeObject = (obj: Object3D, THREE: ThreeWebGpuModule): void => {
   }
 };
 
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+
+const showcaseMacroTarget = (
+  key: MacroName,
+  base: number,
+  simTime: number
+): number => {
+  if (key === "open") {
+    return clamp01(base + Math.sin(simTime * 0.58) * 0.15);
+  }
+  if (key === "formant") {
+    return clamp01(base + Math.sin(simTime * 0.39 + 1.1) * 0.18);
+  }
+  if (key === "slice") {
+    return clamp01(base + Math.sin(simTime * 0.31 + 2.3) * 0.12);
+  }
+  return clamp01(base + (0.5 + 0.5 * Math.sin(simTime * 0.44 + 0.6)) * 0.08);
+};
+
 const stepUniformsAndSprings = (
   U: StageUniforms,
   stage: SculptureStageState,
@@ -575,8 +605,12 @@ const stepUniformsAndSprings = (
   simTime: number,
   dt: number
 ): boolean => {
+  const breathe = stage.autoShowcase && moving;
   for (const k of MACRO_KEYS) {
-    U[k].value = damp(U[k].value, stage.macros[k], 10, dt);
+    const goal = breathe
+      ? showcaseMacroTarget(k, stage.macros[k], simTime)
+      : stage.macros[k];
+    U[k].value = damp(U[k].value, goal, breathe ? 4.5 : 10, dt);
   }
   U.seed.value = stage.seed;
   U.time.value = simTime;
@@ -618,13 +652,14 @@ const stepForms = (
       entry.w = goal;
       entry.s = goal;
     } else {
-      entry.w = damp(entry.w, goal, on ? 7 : 5, dt);
-      entry.s = damp(entry.s, on && entry.w > 0.55 ? 1 : 0, on ? 2.2 : 4.5, dt);
+      entry.w = damp(entry.w, goal, on ? 8.5 : 5.5, dt);
+      entry.s = damp(entry.s, on && entry.w > 0.52 ? 1 : 0, on ? 2.7 : 5.2, dt);
     }
     entry.wire.value = entry.w;
     entry.solid.value = entry.s;
     entry.group.visible = entry.w > 0.003 || entry.s > 0.003;
-    entry.group.scale.setScalar(0.92 + 0.08 * entry.s);
+    entry.group.scale.setScalar(0.88 + 0.12 * entry.s);
+    entry.group.position.y = (1 - entry.s) * -0.14;
     if (entry.group.visible) {
       entry.update?.(dt, moving);
     }
@@ -683,7 +718,7 @@ export const startStage = async ({
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
-  const { envTarget, rim } = createLightsAndEnv(
+  const { crown, envTarget, rim } = createLightsAndEnv(
     THREE,
     RoomEnvironment,
     renderer,
@@ -706,7 +741,7 @@ export const startStage = async ({
   // ---- Floor: a polar grid and a soft contact shadow that ground the sculpture.
   const gridColor = TSL.uniform(new THREE.Color());
   const shadowStrength = TSL.uniform(0.3);
-  scene.add(createFloor(THREE, TSL, gridColor, shadowStrength));
+  scene.add(createFloor(THREE, TSL, U, gridColor, shadowStrength));
 
   // ---- Post: the scene into an MSAA MRT pass, bloom only what glows (the emissive target).
   const { glow, pipeline, scenePass } = createPostPipeline(
@@ -718,13 +753,15 @@ export const startStage = async ({
     camera
   );
 
+  let baseGlow = 0.85;
   const dark = globalThis.matchMedia("(prefers-color-scheme: dark)");
   const applyTheme = (): void => {
-    glow.strength.value = dark.matches ? 0.85 : 0.42;
+    baseGlow = dark.matches ? 0.92 : 0.45;
+    glow.strength.value = baseGlow;
     gridColor.value.set(dark.matches ? 0xc9_c6_e0 : 0x2b_28_40);
     shadowStrength.value = dark.matches ? 0.55 : 0.22;
-    scene.environmentIntensity = dark.matches ? 0.9 : 1.05;
-    host.style.setProperty("--stage-light", dark.matches ? "22%" : "26%");
+    scene.environmentIntensity = dark.matches ? 1.05 : 1.15;
+    host.style.setProperty("--stage-light", dark.matches ? "25%" : "28%");
     stage.wake();
   };
   dark.addEventListener("change", applyTheme, { signal });
@@ -804,11 +841,14 @@ export const startStage = async ({
 
   // ---- The frame loop. It sleeps whenever nothing moves: frozen, settled and not scrolling.
   const accentColor = new THREE.Color();
+  const crownColor = new THREE.Color();
   const cam = { az: 0, dist: 8, elv: 0.14, x: 0, y: 0 };
   let running = false;
   let last = performance.now();
   let simTime = 0;
   let idleAz = 0;
+  let transitionPulse = 0;
+  let lastForm: string | null = null;
   let awakeUntil = 0;
   let slowFrames = 0;
   let canvasHidden = false;
@@ -825,7 +865,7 @@ export const startStage = async ({
     pointer.sx = damp(pointer.sx, motionOk ? pointer.x : 0, 4, dt);
     pointer.sy = damp(pointer.sy, motionOk ? pointer.y : 0, 4, dt);
     if (motionOk) {
-      idleAz += dt * 0.05;
+      idleAz += dt * (stage.autoShowcase ? 0.22 : 0.13);
     }
     // Between pages the camera glides to the new shot; while scrolling it tracks the page exactly.
     const k =
@@ -835,8 +875,10 @@ export const startStage = async ({
     cam.elv += (t.elv - cam.elv) * k;
     cam.x += (t.x - cam.x) * k;
     cam.y += (t.y - cam.y) * k;
-    const az = cam.az + idleAz + pointer.sx * 0.18;
-    const elv = cam.elv + pointer.sy * 0.08;
+    const swayAz = motionOk ? Math.sin(simTime * 0.24) * 0.08 : 0;
+    const swayElv = motionOk ? Math.sin(simTime * 0.42) * 0.055 : 0;
+    const az = cam.az + idleAz + swayAz + pointer.sx * 0.22;
+    const elv = cam.elv + swayElv + pointer.sy * 0.09;
     camera.position.set(
       Math.sin(az) * Math.cos(elv) * cam.dist,
       Math.sin(elv) * cam.dist,
@@ -888,6 +930,39 @@ export const startStage = async ({
 
   let stopLoop: (() => void) | null = null;
 
+  const stepTransitionAndLights = (still: boolean, dt: number): void => {
+    if (stage.form !== lastForm) {
+      if (lastForm !== null && !firstFrame && !still) {
+        transitionPulse = 1;
+        spring.tv += 1.65;
+        stage.hit = Math.max(stage.hit, 0.36);
+      }
+      lastForm = stage.form;
+    }
+    transitionPulse = damp(transitionPulse, 0, 2.8, dt);
+    glow.strength.value = baseGlow + transitionPulse * 0.35;
+
+    accentColor.setRGB(
+      ...oklchToLinearSrgb(0.78, 0.16, stage.hue),
+      THREE.LinearSRGBColorSpace
+    );
+    crownColor.setRGB(
+      ...oklchToLinearSrgb(0.84, 0.12, (stage.hue + 48) % 360),
+      THREE.LinearSRGBColorSpace
+    );
+    for (const entry of Object.values(forms)) {
+      entry.accent.value.lerp(accentColor, 1 - Math.exp(-6 * dt));
+    }
+    rim.color.lerp(accentColor, 1 - Math.exp(-4.5 * dt));
+    crown.color.lerp(crownColor, 1 - Math.exp(-4 * dt));
+    const rimAngle = simTime * 0.32 + 2.4;
+    rim.position.set(
+      Math.cos(rimAngle) * 4.8,
+      1.6 + Math.sin(simTime * 0.48) * 0.7,
+      Math.sin(rimAngle) * 4.8
+    );
+  };
+
   const frame = (): void => {
     const now = performance.now();
     const rawDt = (now - last) / 1000;
@@ -898,6 +973,8 @@ export const startStage = async ({
     if (moving) {
       simTime += dt;
     }
+
+    stepTransitionAndLights(still, dt);
 
     const springSettled = stepUniformsAndSprings(
       U,
@@ -915,16 +992,7 @@ export const startStage = async ({
       moving,
       dt
     );
-    const settled = springSettled && formsSettled;
-
-    accentColor.setRGB(
-      ...oklchToLinearSrgb(0.78, 0.16, stage.hue),
-      THREE.LinearSRGBColorSpace
-    );
-    for (const entry of Object.values(forms)) {
-      entry.accent.value.lerp(accentColor, 1 - Math.exp(-6 * dt));
-    }
-    rim.color.lerp(accentColor, 1 - Math.exp(-4 * dt));
+    const settled = springSettled && formsSettled && transitionPulse < 0.01;
 
     const t = computeShotTarget(THREE, shots, camera, height, target);
     const shotResult =
