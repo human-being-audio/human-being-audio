@@ -11,12 +11,16 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <memory>
 #include <set>
 #include <sstream>
+#include <string>
+#include <vector>
 
 using namespace lg;
 
@@ -25,6 +29,57 @@ const Key kC{0, Mode::major};
 const Key kFm{5, Mode::minor};
 
 std::string num(int root, Quality q, Key k) { return analyze(makeChord(root, q), k).numeral; }
+
+std::vector<Song> factorySongs() {
+    namespace fs = std::filesystem;
+    std::vector<fs::path> paths;
+    for (const auto& entry : fs::directory_iterator(fs::path{LG_PRESET_DIR}))
+        if (entry.path().extension() == ".json")
+            paths.push_back(entry.path());
+    std::sort(paths.begin(), paths.end());
+    std::vector<Song> songs;
+    for (const auto& path : paths) {
+        std::ifstream in(path);
+        std::stringstream text;
+        text << in.rdbuf();
+        auto song = parseSong(text.str());
+        REQUIRE(song.has_value());
+        songs.push_back(std::move(*song));
+    }
+    return songs;
+}
+
+std::vector<Note> melodyOf(const Pattern& pattern) {
+    std::vector<Note> out;
+    for (const auto& n : pattern.notes)
+        if (n.role == Role::melody)
+            out.push_back(n);
+    return out;
+}
+
+// Every melody note of every item of every factory song, played in `style` at `rate`, as one number. Times and
+// velocities are rounded to a thousandth, so the hash is the same wherever the compiler contracts float sums.
+std::uint32_t melodyHash(const std::vector<Song>& songs, int style, float rate) {
+    std::uint32_t h = 2166136261u;
+    const auto mix = [&h](long long value) {
+        for (int byte = 0; byte < 8; ++byte) {
+            h ^= static_cast<std::uint8_t>(static_cast<unsigned long long>(value) >> (8 * byte));
+            h *= 16777619u;
+        }
+    };
+    for (Song song : songs) {
+        song.part(Role::melody).style = style;
+        song.part(Role::melody).rate = rate;
+        for (const auto item : stripOrder(song))
+            for (const auto& n : melodyOf(buildPattern(song, item))) {
+                mix(std::llround(n.start * 1000.0f));
+                mix(std::llround(n.dur * 1000.0f));
+                mix(n.pitch);
+                mix(std::llround(n.velocity * 1000.0f));
+            }
+    }
+    return h;
+}
 } // namespace
 
 TEST_CASE("Roman numerals spell borrowed, secondary and raised chords", "[theory]") {
@@ -452,6 +507,8 @@ TEST_CASE("MIDI files carry the right header and tracks", "[midi]") {
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <string>
+#include <vector>
 
 TEST_CASE("Every factory preset parses, round-trips and plays", "[presets]") {
     namespace fs = std::filesystem;
@@ -918,4 +975,19 @@ TEST_CASE("Long Bridges (4, 8, and 16 bars) generate multi-act chord journeys an
     REQUIRE(parsed.has_value());
     CHECK(parsed->bridges[0].bars == 16);
     CHECK(*parsed == doc.song());
+}
+
+TEST_CASE("At the default Melody Rate every melody style plays what it played before the rate reached it",
+          "[generate]") {
+    // Recorded from every factory song before Melody Rate changed the melody: sessions and presets saved with the
+    // default rate must sound the same.
+    static constexpr std::array<std::uint32_t, 10> kBefore{0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
+    const auto songs = factorySongs();
+    REQUIRE(styleCatalog(Role::melody).size() == kBefore.size() + 1); // the last style is Off
+    std::string recorded;
+    for (std::size_t style = 0; style < kBefore.size(); ++style)
+        recorded += std::to_string(melodyHash(songs, static_cast<int>(style), 1.0f)) + "u, ";
+    INFO("melody hashes at the default rate: " << recorded);
+    for (std::size_t style = 0; style < kBefore.size(); ++style)
+        CHECK(melodyHash(songs, static_cast<int>(style), 1.0f) == kBefore[style]);
 }
