@@ -95,10 +95,9 @@ void drawModeTicks(visage::Canvas& canvas, const Context& ctx, Graph& graph, con
 
 // The Comb's ring at `hz`: the root's loop (its fundamental rings Decay exactly; the damping shortens the harmonics
 // as its low-pass bites), read at that frequency; nothing rings below the root.
-double combRingSeconds(double f0, double decayMs, double damp, double hz, double fs) {
+double combRingAt(double f0, double decayMs, double damp, double hz, double fs) {
     const CombLoop loop = combLoop(f0, modeT60Seconds(f0, decayMs, damp), damp, fs);
-    const double g0 = std::abs(combLoopFilter(loop, std::max(hz, f0), fs)) * loop.feedback;
-    return g0 >= 1.0 ? 60.0 : -3.0 / (f0 * std::log10(std::max(g0, 1.0e-9)));
+    return std::min(combRingSeconds(loop, std::max(hz, f0), fs), 60.0);
 }
 
 void decayStrip(Page& p, Context& ctx, float y, float h, bool comb) {
@@ -117,7 +116,7 @@ void decayStrip(Page& p, Context& ctx, float y, float h, bool comb) {
             const double damp = static_cast<double>(at.played[ParamId::damp]);
             if (!comb || at.voices.count == 0)
                 return modeT60Seconds(hz, decay, damp);
-            return combRingSeconds(at.voices.voice[0].hz, decay, damp, hz, at.fs);
+            return combRingAt(at.voices.voice[0].hz, decay, damp, hz, at.fs);
         };
         std::vector<float> now(160), rest(160);
         for (std::size_t i = 0; i < now.size(); ++i) {
@@ -139,7 +138,7 @@ void decayStrip(Page& p, Context& ctx, float y, float h, bool comb) {
         const Now n = nowOf(ctx);
         const double hz = freq.value(u.x);
         const double decay = n.played[ParamId::decay], damp = n.played[ParamId::damp];
-        const double t = comb && n.voices.count > 0 ? combRingSeconds(n.voices.voice[0].hz, decay, damp, hz, n.fs)
+        const double t = comb && n.voices.count > 0 ? combRingAt(n.voices.voice[0].hz, decay, damp, hz, n.fs)
                                                     : modeT60Seconds(hz, decay, damp);
         return hzText(hz) + "  \xc2\xb7  rings " + secondsText(t);
     };
@@ -170,7 +169,7 @@ void decayStrip(Page& p, Context& ctx, float y, float h, bool comb) {
     constexpr double kDampHz = 3200.0;
     const auto ringAt = [&ctx, comb](bool played, double decayMs, double damp) {
         const Now n = played ? nowOf(ctx) : ghostOf(ctx);
-        return comb && n.voices.count > 0 ? combRingSeconds(n.voices.voice[0].hz, decayMs, damp, kDampHz, n.fs)
+        return comb && n.voices.count > 0 ? combRingAt(n.voices.voice[0].hz, decayMs, damp, kDampHz, n.fs)
                                           : modeT60Seconds(kDampHz, decayMs, damp);
     };
     auto damp = hba::kit::handle(ctx.model, "Damp", -1, static_cast<int>(ParamId::damp));

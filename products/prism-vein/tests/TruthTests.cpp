@@ -163,7 +163,7 @@ TEST_CASE("The Comb plays the response the editor draws, in tune and ringing its
             one.count = 1;
             one.voice[0] = table.voice[static_cast<std::size_t>(v)];
             const double f0 = voices.voice[static_cast<std::size_t>(v)].hz;
-            // The loop rings its T60 at the note (unless the bound held it).
+            // The loop rings its T60 at the note.
             CHECK(one.voice[0].loop.t60 == Approx(modeT60Seconds(f0, shape.decayMs, shape.damp)).epsilon(1.0e-6));
             auto bank = std::make_unique<CombBank>();
             bank->prepare(fs);
@@ -204,6 +204,111 @@ TEST_CASE("The Comb plays the response the editor draws, in tune and ringing its
             CHECK(std::abs(1200.0 * std::log2(bestHz / f0)) <= 1.0);
         }
     }
+}
+
+TEST_CASE("The Comb's loop is in tune, peaks at its note and stays below one everywhere", "[engine][truth]") {
+    // Every note from the lowest a chord plays to the top of the range, every Damp, Decays down to the shortest and up
+    // to Freeze's: the loop's gain, read on a log grid and at every harmonic, stays below one, and no frequency keeps
+    // more of its level per round trip than the note does, past the share the high-pass's floor allows (1.085 seen).
+    // In tune: the loop's phase at the note within 1e-6 rad of a whole period, where the delay fits the buffer.
+    for (double fs : {44100.0, 48000.0, 96000.0, 192000.0})
+        for (int i = 0; i < 40; ++i) {
+            const double note = 24.0 * std::pow(0.35 * fs / 24.0, static_cast<double>(i) / 39.0);
+            for (double damp : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+                const CombLoop tuning = combTuning(note, damp, fs);
+                INFO("fs " << fs << " note " << note << " damp " << damp << " high-pass " << tuning.highPassHz);
+                if (tuning.delay < 8180.0)
+                    CHECK(std::abs(std::arg(combLoopFilter(tuning, note, fs))) < 1.0e-6);
+                double widest = 0.0;
+                const auto read = [&](double hz) {
+                    widest = std::max(widest, std::abs(combLoopFilter(tuning, hz, fs)));
+                };
+                for (int k = 0; k < 4000; ++k)
+                    read(0.5 * std::pow(0.4999 * fs / 0.5, static_cast<double>(k) / 3999.0));
+                for (int h = 1; h <= 256 && h * note < 0.5 * fs; ++h)
+                    read(h * note);
+                for (double t60 : {0.03, 1.2, 12.0, kFreezeT60Seconds}) {
+                    CombLoop loop = tuning;
+                    setCombDecay(loop, t60);
+                    const double atNote = loop.feedback * loop.gainAtNote;
+                    const double peak = loop.feedback * widest;
+                    INFO("t60 " << t60 << ": the loop's gain " << atNote << " at the note, " << peak << " at most");
+                    CHECK(peak < 1.0);
+                    CHECK(std::log(peak) <= std::log(atNote) / 1.1);
+                }
+            }
+        }
+}
+
+TEST_CASE("A Comb voice rings its note's T60, and a low note at the longest Decay dies away", "[engine][truth]") {
+    // Excited by twenty periods of the note (an impulse would ring every harmonic, and the top ones, which the
+    // interpolation and the damping shorten, would steepen the start), the decay's slope between 0.1 and 0.6 of the
+    // T60 after it (each window's peak over two periods): within 2% of the T60 (1e-4 seen).
+    for (double fs : {44100.0, 96000.0})
+        for (double t60 : {1.0, 3.0})
+            for (double hz : {110.0, 1500.0, 6000.0})
+                for (double damp : {0.0, 0.6}) {
+                    CombTable one;
+                    one.count = 1;
+                    one.voice[0].loop = combLoop(hz, t60, damp, fs);
+                    one.voice[0].gainL = one.voice[0].gainR = 1.0;
+                    auto bank = std::make_unique<CombBank>();
+                    bank->prepare(fs);
+                    bank->set(one, 1.0, 1);
+                    const auto burst = static_cast<long>(std::round(20.0 * fs / hz));
+                    const long n1 = burst + static_cast<long>(t60 * 0.1 * fs);
+                    const long n2 = burst + static_cast<long>(t60 * 0.6 * fs);
+                    const long period = static_cast<long>(std::ceil(fs / hz)) * 2;
+                    double peak1 = 0.0, peak2 = 0.0;
+                    for (long i = 0; i < n2 + period; ++i) {
+                        const double t = static_cast<double>(i);
+                        const double hann =
+                            0.5 - 0.5 * std::cos(2.0 * std::numbers::pi * t / static_cast<double>(burst - 1));
+                        const double x =
+                            i < burst ? 1.0e-3 * std::sin(2.0 * std::numbers::pi * hz * t / fs) * hann : 0.0;
+                        double l = 0.0, r = 0.0;
+                        bank->process(x, l, r);
+                        if (i >= n1 && i < n1 + period)
+                            peak1 = std::max(peak1, std::abs(l));
+                        if (i >= n2 && i < n2 + period)
+                            peak2 = std::max(peak2, std::abs(l));
+                    }
+                    const double slope =
+                        (probe::toDb(peak2) - probe::toDb(peak1)) / (static_cast<double>(n2 - n1) / fs);
+                    INFO("fs " << fs << " t60 " << t60 << " hz " << hz << " damp " << damp);
+                    CHECK(-60.0 / slope == Approx(t60).epsilon(0.02));
+                }
+
+    // The lowest notes at Decay's top and no damping, where the loop's feedback is highest: second by second the
+    // ring falls (within 1 dB, for the beating of its modes), and by Decay it is 60 dB down from its start (57
+    // allowed for the windows' ripple).
+    constexpr double fs = 48000.0;
+    const double decaySeconds = 0.001 * static_cast<double>(spec(ParamId::decay).max);
+    for (double hz : {24.0, 41.2})
+        for (double damp : {0.0, 1.0}) {
+            CombTable one;
+            one.count = 1;
+            one.voice[0].loop = combLoop(hz, modeT60Seconds(hz, 1000.0 * decaySeconds, damp), damp, fs);
+            one.voice[0].gainL = one.voice[0].gainR = 1.0;
+            auto bank = std::make_unique<CombBank>();
+            bank->prepare(fs);
+            bank->set(one, 1.0, 1);
+            const auto second = static_cast<long>(fs);
+            const auto seconds = static_cast<int>(std::ceil(decaySeconds)) + 1;
+            std::vector<double> peaks(static_cast<std::size_t>(seconds), 0.0);
+            for (long n = 0; n < seconds * second; ++n) {
+                double l = 0.0, r = 0.0;
+                bank->process(n == 0 ? 0.1 : 0.0, l, r);
+                auto& peak = peaks[static_cast<std::size_t>(n / second)];
+                peak = std::max(peak, std::abs(l));
+            }
+            INFO(hz << " Hz, damp " << damp << ": peak " << peaks.front() << " in the first second, "
+                    << peaks[static_cast<std::size_t>(seconds - 2)] << " after Decay (" << 1000.0 * decaySeconds
+                    << " ms)");
+            for (int s = 2; s < seconds; ++s)
+                CHECK(peaks[static_cast<std::size_t>(s)] <= 1.12 * peaks[static_cast<std::size_t>(s - 1)]);
+            CHECK(probe::toDb(peaks[static_cast<std::size_t>(seconds - 1)] / peaks.front()) <= -57.0);
+        }
 }
 
 TEST_CASE("The sub crossover is the LR4 pair drawn, and the two bands sum to an all-pass", "[engine][truth]") {

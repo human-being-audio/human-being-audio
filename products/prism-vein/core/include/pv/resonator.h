@@ -10,6 +10,7 @@
 #include "pv/nonblocking.h"
 #include "pv/params.h"
 
+#include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
 
 #include <array>
@@ -142,25 +143,45 @@ std::complex<double> modeResponse(const Mode& mode, double hz, double sampleRate
 void latticeResponse(const ModeTable& modes, double hz, double sampleRate, std::complex<double>& left,
                      std::complex<double>& right) noexcept;
 
-// One comb voice's loop: a fractional delay (linear interpolation), a one-pole low-pass for the damping and a DC
-// blocker, fed back through a soft clip (linear below its knee). The delay is tuned so the whole loop's phase at the
-// note is one period (the note is in tune); the feedback makes the note ring exactly its T60 (as the Lattice's
-// fundamental would), held below 0.9995 of the loop's largest gain at its first four harmonics.
+// One comb voice's loop: a fractional delay (linear interpolation), a one-pole low-pass for the damping and a
+// Butterworth high-pass, fed back through a soft clip (linear below its knee). The delay is tuned so the whole loop's
+// phase at the note is one period (the note is in tune); the feedback makes the note ring exactly its T60 over the
+// loop's round trip. The high-pass puts the loop's gain peak on the note: anywhere else the feedback that holds the
+// note would carry a gain past the note's, and a harmonic of a low note, or a mode under a damped one, would outring
+// it or never die.
 struct CombLoop {
     double delay = 240.0; // samples
     double feedback = 0.9;
     double lpCoef = 0.5; // the one-pole's y += c (x - y)
-    double dcPole = 0.9967;
-    double t60 = 1.0; // what the note rings, after the feedback's bound
+    hba::dsp::BiquadCoefs highPass{};
+    double highPassHz = 25.0;
+    double gainAtNote = 1.0;  // the filters' and delay's gain at the note, |A|
+    double roundTrip = 240.0; // samples: the loop's group delay at the note
+    double t60 = 1.0;
+    // What the tuning was made for (combTuning's arguments).
+    double noteHz = 0.0;
+    double damp = -1.0;
+    double sampleRate = 0.0;
 };
-inline constexpr double kCombDcHz = 25.0;
+// The high-pass never sits below this share of the note: lower, the loop's modes under the note (which are the
+// high-pass's own ring) would ring far longer than it, for a peak above the note's by under 1e-4.
+inline constexpr double kCombHighPassFloor = 1.0 / 8.0;
+// How far past the note's T60 the loop's slowest mode can ring: a mode under the lowest note (24 Hz, its high-pass
+// at 3 Hz) at a short Decay.
+inline constexpr double kCombUnderNoteSeconds = 0.6;
 // The damping's cutoff for Damp: 18 kHz at 0, down six octaves at 1 (held below 0.45 fs).
 inline double combDampHz(double damp, double sampleRate) noexcept PV_NONBLOCKING {
     return std::min(18000.0 * std::exp2(-6.0 * std::clamp(damp, 0.0, 1.0)), 0.45 * sampleRate);
 }
 // The loop's filters and delay at `hz` (z = e^(j 2 pi hz / fs)): what the feedback multiplies.
 std::complex<double> combLoopFilter(const CombLoop& loop, double hz, double sampleRate) noexcept;
+// The loop for a note and Damp, its feedback aside: the tuned delay and the filters.
+CombLoop combTuning(double noteHz, double damp, double sampleRate) noexcept PV_NONBLOCKING;
+// The feedback that makes `loop`'s note ring `t60` seconds to -60 dB.
+void setCombDecay(CombLoop& loop, double t60) noexcept PV_NONBLOCKING;
 CombLoop combLoop(double noteHz, double t60, double damp, double sampleRate) noexcept PV_NONBLOCKING;
+// How long the loop rings at `hz`, to -60 dB: its gain there over the round trip there (its group delay).
+double combRingSeconds(const CombLoop& loop, double hz, double sampleRate) noexcept;
 // A comb voice's response from its excitation to its output: A / (1 - fb A).
 std::complex<double> combResponse(const CombLoop& loop, double hz, double sampleRate) noexcept;
 // A comb voice's level for its loop gain at the note (rho = feedback x |A|): 5 sqrt(1 - rho^2), so a longer ring
