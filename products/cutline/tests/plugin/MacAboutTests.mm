@@ -26,7 +26,7 @@ TEST_CASE("A click on the Cutline wordmark reveals About inside a native Mac hos
     cl::PluginEditor editor(processor);
     host.setSize(1100, 680);
     host.addAndMakeVisible(editor);
-    editor.setBounds(30, 36, cl::ui::kMinWidth, cl::ui::kMinHeight);
+    editor.setBounds(30, 36, 960, 600);
     host.addToDesktop(juce::ComponentPeer::windowIsTemporary);
     host.setVisible(true);
     runMainLoopFor(0.03);
@@ -77,7 +77,7 @@ TEST_CASE("Cutline exposes visible shared controls to a native accessibility cli
     cl::PluginProcessor processor;
     juce::Component host;
     cl::PluginEditor editor(processor);
-    host.setSize(cl::ui::kMinWidth, cl::ui::kMinHeight);
+    host.setSize(960, 600);
     host.addAndMakeVisible(editor);
     editor.setBounds(host.getLocalBounds());
     host.addToDesktop(juce::ComponentPeer::windowIsTemporary);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "LinkProcessor.h"
 #include "PluginProcessor.h"
+#include <hba/host/editor_scale.h>
 
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
@@ -910,4 +911,32 @@ TEST_CASE("A macro's route moves what the plugin sends, live, without writing th
         host.block();
     CHECK(chordsOn() == 0);
     CHECK(!host.ons.empty()); // the other parts play on
+}
+
+TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
+    const Init init;
+    juce::MemoryBlock saved;
+    {
+        const auto edited = std::make_unique<lg::PluginProcessor>();
+        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
+        edited->getStateInformation(saved);
+    }
+    const auto reloaded = std::make_unique<lg::PluginProcessor>();
+    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
+    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("Ligature Link's editor size survives a save and reload of the session", "[plugin][state]") {
+    const Init init;
+    juce::MemoryBlock saved;
+    {
+        const auto edited = std::make_unique<lg::LinkProcessor>();
+        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
+        edited->getStateInformation(saved);
+    }
+    const auto reloaded = std::make_unique<lg::LinkProcessor>();
+    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
+    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }

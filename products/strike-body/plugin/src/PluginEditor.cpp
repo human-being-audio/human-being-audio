@@ -22,8 +22,7 @@ hba::host::StudioAboutConfig aboutConfig() {
 }
 
 PluginEditor::PluginEditor(PluginProcessor& processor)
-    : StudioPluginEditor(processor, ui::kMinWidth, ui::kMinHeight, ui::kDefaultWidth, ui::kDefaultHeight, 0xff09090bu,
-                         aboutConfig()) {}
+    : StudioPluginEditor(processor, {ui::kDefaultWidth, ui::kDefaultHeight}, 0xff09090bu, aboutConfig()) {}
 
 // Action 0 is Mutate, 1.. the starting points.
 void PluginEditor::addPresetActions(juce::PopupMenu& menu, int firstId) {
