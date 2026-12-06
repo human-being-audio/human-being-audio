@@ -54,6 +54,7 @@ export interface SculptureStageState {
   bpm: number;
   seed: number;
   macros: StageMacros;
+  autoShowcase: boolean;
   frozen: boolean;
   hit: number;
   wake: () => void;

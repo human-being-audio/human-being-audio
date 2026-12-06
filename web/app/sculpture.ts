@@ -6,7 +6,7 @@
 //   [data-plugin]         a plug-in (data-form, data-hue, data-bpm, data-kind); cards in the
 //                         catalogue show theirs when hovered, focused or scrolled to the centre
 //   [data-stage-plugin]   the plug-in a page pins (its product page)
-//   .hero__dock           the hero's console: picker, vowel pad, macros, Hit and Freeze
+//   .hero__dock           the hero's expandable console: picker, vowel pad, macros, Hit and Freeze
 // The catalogue and every download stay server-rendered; none of this is needed to use the site.
 
 import { mountDockControls } from "./sculpture/dock-controls.ts";
@@ -28,6 +28,26 @@ interface PluginMeta {
   readonly bpm: number;
   readonly kind: string;
 }
+
+// Visually distinct hero reel order (starts on Livecut Redux so SSR matches first paint).
+const HERO_REEL_ORDER: readonly string[] = [
+  "livecut-redux",
+  "tract-form",
+  "pole-field",
+  "torus-glide",
+  "continuum",
+  "prism-vein",
+  "valence",
+  "strike-body",
+  "cutline",
+  "datum",
+  "lineage",
+  "ligature",
+  "bench",
+  "conduit",
+  "diptych",
+];
+const HERO_CYCLE_MS = 6500;
 
 const queryEl = (
   selector: string,
@@ -95,6 +115,166 @@ const attach = (
   stageApi.bindGrab(queryEls("[data-grab]"), signal);
 };
 
+const buildReel = (plugins: Map<string, PluginMeta>): string[] => {
+  const ordered: string[] = [];
+  for (const id of HERO_REEL_ORDER) {
+    if (plugins.has(id)) {
+      ordered.push(id);
+    }
+  }
+  for (const id of plugins.keys()) {
+    if (!ordered.includes(id)) {
+      ordered.push(id);
+    }
+  }
+  return ordered;
+};
+
+interface HeroCycleOptions {
+  hero: HTMLElement;
+  grab: HTMLElement | null;
+  reel: readonly string[];
+  stage: SculptureStageState;
+  reducedMotion: MediaQueryList;
+  show: (id: string) => boolean;
+  signal: AbortSignal;
+}
+
+const createHeroCycler = ({
+  hero,
+  grab,
+  reel,
+  stage,
+  reducedMotion,
+  show,
+  signal,
+}: HeroCycleOptions) => {
+  const caption = queryEl("[data-hero-caption]", hero);
+  const progress = queryEl("[data-hero-progress]", hero);
+  const nextBtn = queryEl("[data-hero-next]", hero);
+  let heroInView = true;
+  let dockOpen = false;
+  let timer: ReturnType<typeof globalThis.setTimeout> | null = null;
+
+  const stopTimer = (): void => {
+    if (timer !== null) {
+      globalThis.clearTimeout(timer);
+      timer = null;
+    }
+  };
+
+  const restartProgressBar = (active: boolean): void => {
+    if (caption !== null) {
+      caption.dataset.cycling = String(active);
+    }
+    if (progress === null) {
+      return;
+    }
+    progress.style.animation = "none";
+    if (active) {
+      progress.getBoundingClientRect();
+      progress.style.animation = "";
+    }
+  };
+
+  const canCycle = (): boolean =>
+    reel.length > 1 &&
+    heroInView &&
+    !dockOpen &&
+    !stage.frozen &&
+    !reducedMotion.matches &&
+    !document.hidden;
+
+  const stepNext = (): void => {
+    if (reel.length < 2) {
+      return;
+    }
+    const currentIndex =
+      stage.pluginId === null ? 0 : reel.indexOf(stage.pluginId);
+    const nextId = reel[(currentIndex + 1 + reel.length) % reel.length];
+    if (nextId !== undefined) {
+      show(nextId);
+    }
+  };
+
+  const syncCycle = (): void => {
+    const active = canCycle();
+    stage.autoShowcase = heroInView && !dockOpen;
+    stopTimer();
+    restartProgressBar(active);
+    if (active) {
+      timer = globalThis.setTimeout(() => {
+        stepNext();
+        syncCycle();
+      }, HERO_CYCLE_MS);
+    }
+  };
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.target === hero) {
+          heroInView = entry.isIntersecting;
+          syncCycle();
+        }
+      }
+    },
+    { threshold: 0.25 }
+  );
+  observer.observe(hero);
+
+  if (nextBtn !== null) {
+    nextBtn.addEventListener(
+      "click",
+      () => {
+        stepNext();
+        syncCycle();
+      },
+      { signal }
+    );
+  }
+  if (grab !== null) {
+    grab.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (
+          e.target instanceof Element &&
+          e.target.closest("button, a") !== null
+        ) {
+          return;
+        }
+        // Give the visitor a fresh cycle window after dragging or tapping the hero sculpture.
+        if (canCycle()) {
+          syncCycle();
+        }
+      },
+      { signal }
+    );
+  }
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      syncCycle();
+    },
+    { signal }
+  );
+
+  signal.addEventListener("abort", () => {
+    stopTimer();
+    observer.disconnect();
+  });
+
+  syncCycle();
+
+  return {
+    setDockOpen: (open: boolean): void => {
+      dockOpen = open;
+      syncCycle();
+    },
+    sync: syncCycle,
+  };
+};
+
 export const createSculpture = (): SculptureController => {
   const root = document.documentElement;
   const reducedMotion = globalThis.matchMedia(
@@ -103,6 +283,7 @@ export const createSculpture = (): SculptureController => {
   const lifetime = new AbortController();
   const plugins = new Map<string, PluginMeta>();
   const stage: SculptureStageState = {
+    autoShowcase: false,
     bpm: 120,
     form: null,
     frozen: reducedMotion.matches,
@@ -160,9 +341,9 @@ export const createSculpture = (): SculptureController => {
     }
   };
 
-  // Writes the stage's plug-in into this page's markup: its colour, the active card, the catalogue
-  // window's label and the console. A new page arrives with the server's defaults, so bind() repaints
-  // even when the plug-in hasn't changed.
+  // Writes the stage's plug-in into this page's markup: its colour, the active card, the hero
+  // caption, the catalogue window's label and the console. A new page arrives with the server's
+  // defaults, so bind() repaints even when the plug-in hasn't changed.
   const paint = (): void => {
     if (stage.pluginId === null) {
       return;
@@ -182,6 +363,18 @@ export const createSculpture = (): SculptureController => {
     const kind = queryEl("[data-window-kind]");
     if (kind !== null) {
       kind.textContent = p.kind.toLowerCase();
+    }
+    const heroName = queryEl("[data-hero-name]");
+    if (heroName !== null) {
+      heroName.textContent = p.name;
+    }
+    const heroKind = queryEl("[data-hero-kind]");
+    if (heroKind !== null) {
+      heroKind.textContent = p.kind;
+    }
+    const heroLink = queryEl("[data-hero-link]");
+    if (heroLink instanceof HTMLAnchorElement) {
+      heroLink.href = `/plugins/${p.id}`;
     }
     for (const fn of listeners) {
       fn();
@@ -363,14 +556,48 @@ export const createSculpture = (): SculptureController => {
     }
 
     const shots = queryEls("[data-shot]");
+    const hero = queryEl(".hero");
     const dock = queryEl(".hero__dock");
+    const shell = queryEl("[data-dock-shell]");
+    const toggleEl = queryEl("[data-dock-toggle]");
+    const toggle = toggleEl instanceof HTMLButtonElement ? toggleEl : null;
+
+    stage.autoShowcase = false;
+    const cycler =
+      hero !== null && pinned === undefined
+        ? createHeroCycler({
+            grab: queryEl(".hero__grab", hero),
+            hero,
+            reducedMotion,
+            reel: buildReel(plugins),
+            show,
+            signal,
+            stage,
+          })
+        : null;
+
+    if (cycler !== null) {
+      const onStateChange = (): void => {
+        cycler.sync();
+      };
+      listeners.add(onStateChange);
+      signal.addEventListener("abort", () => {
+        listeners.delete(onStateChange);
+      });
+    }
+
     if (dock !== null) {
       const unmount = mountDockControls({
         dock,
         listeners,
+        onOpenChange: (open) => {
+          cycler?.setDockOpen(open);
+        },
+        shell,
         show,
         signal,
         stage,
+        toggle,
       });
       signal.addEventListener("abort", unmount);
     }
