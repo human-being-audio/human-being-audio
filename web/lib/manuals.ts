@@ -19,7 +19,11 @@ import datumManual from "./manuals/datum.ts";
 import lineageManual from "./manuals/lineage.ts";
 import livecutReduxManual from "./manuals/livecut-redux.ts";
 import poleFieldManual from "./manuals/pole-field.ts";
+import prismVeinManual from "./manuals/prism-vein.ts";
+import strikeBodyManual from "./manuals/strike-body.ts";
+import torusGlideManual from "./manuals/torus-glide.ts";
 import tractFormManual from "./manuals/tract-form.ts";
+import valenceManual from "./manuals/valence.ts";
 import { pluginPath } from "./structured-data.ts";
 
 export interface ContinuousParameter {
@@ -146,7 +150,11 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   lineage: lineageManual,
   "livecut-redux": livecutReduxManual,
   "pole-field": poleFieldManual,
+  "prism-vein": prismVeinManual,
+  "strike-body": strikeBodyManual,
+  "torus-glide": torusGlideManual,
   "tract-form": tractFormManual,
+  valence: valenceManual,
 };
 
 export const manualPath = (slug: string): string =>
