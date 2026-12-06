@@ -27,7 +27,11 @@ import {
   sellsHere,
   storeKey,
 } from "../lib/store.ts";
-import { catalogueJsonLd, pluginPath } from "../lib/structured-data.ts";
+import {
+  catalogueJsonLd,
+  organizationJsonLd,
+  pluginPath,
+} from "../lib/structured-data.ts";
 import FaqLink from "./faq-link.tsx";
 import FormGlyph from "./form-glyph.tsx";
 import Hero from "./hero.tsx";
@@ -127,7 +131,7 @@ const Page = async () => {
   const free = PRODUCTS.filter((p) => p.tier === "free").map((p) => p.name);
   return (
     <main id="main">
-      <JsonLd data={catalogueJsonLd(PRODUCTS)} />
+      <JsonLd data={[organizationJsonLd(), catalogueJsonLd(PRODUCTS)]} />
       <Hero />
       <section
         aria-labelledby="plugins-title"

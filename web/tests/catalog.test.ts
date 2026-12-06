@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import audioManifest from "../app/audioManifest.json" with { type: "json" };
 import robots from "../app/robots.ts";
 import { FORM_BUILDERS } from "../app/sculpture/forms/index.ts";
-import sitemap from "../app/sitemap.ts";
+import { buildSitemap } from "../app/sitemap.ts";
 import {
   FAMILIES,
   FIELD_GUIDE_CHAPTERS,
@@ -166,7 +166,7 @@ void test("each plug-in has its own sculpture, glyph, family and one-line taglin
 });
 
 void test("the sitemap lists every plug-in page, support, the FAQ, about and the policies, and robots.txt points at it", () => {
-  const urls = sitemap().map(({ url }) => new URL(url));
+  const urls = buildSitemap([]).map(({ url }) => new URL(url));
   for (const { slug } of PRODUCTS) {
     assert.ok(
       urls.some((url) => url.pathname === pluginPath(slug)),

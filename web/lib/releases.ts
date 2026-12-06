@@ -20,6 +20,7 @@ export interface ProductRelease {
   product: ProductSlug;
   version: string;
   date: string;
+  firstDate: string;
   url: string;
   downloads: ReleaseDownload[];
 }
@@ -137,6 +138,7 @@ const assetFor = (
 
 const publishedRelease = async (
   { row, slug, version }: LatestEntry,
+  firstDate: string | undefined,
   read: JsonReader
 ): Promise<ProductRelease> => {
   const tagName = typeof row.tag_name === "string" ? row.tag_name : "";
@@ -194,19 +196,60 @@ const publishedRelease = async (
     }
     return entry;
   });
+  const date =
+    typeof row.published_at === "string" ? row.published_at.slice(0, 10) : "";
   return {
-    date:
-      typeof row.published_at === "string" ? row.published_at.slice(0, 10) : "",
+    date,
     downloads,
+    firstDate: firstDate ?? date,
     product: slug,
     url: `${prefix}tag/${tagName}`,
     version,
   };
 };
 
+const recordReleaseRow = (
+  rawRow: unknown,
+  latest: Map<ProductSlug, LatestEntry>,
+  firstDates: Map<ProductSlug, string>
+): void => {
+  if (!isRecord(rawRow)) {
+    return;
+  }
+  const row = rawRow as GithubReleaseRow;
+  const tagName = typeof row.tag_name === "string" ? row.tag_name : "";
+  const match = RELEASE_TAG.exec(tagName);
+  const slug = match?.groups?.slug;
+  const version = match?.groups?.version;
+  if (
+    slug === undefined ||
+    version === undefined ||
+    !isProductSlug(slug) ||
+    row.draft === true ||
+    row.prerelease === true
+  ) {
+    return;
+  }
+  if (typeof row.published_at === "string" && row.published_at.length >= 10) {
+    const day = row.published_at.slice(0, 10);
+    const earliest = firstDates.get(slug);
+    if (earliest === undefined || day < earliest) {
+      firstDates.set(slug, day);
+    }
+  }
+  const previous = latest.get(slug);
+  if (
+    previous === undefined ||
+    version.localeCompare(previous.version, "en", { numeric: true }) > 0
+  ) {
+    latest.set(slug, { row, slug, version });
+  }
+};
+
 const collectPages = async (
   page: number,
   latest: Map<ProductSlug, LatestEntry>,
+  firstDates: Map<ProductSlug, string>,
   read: JsonReader
 ): Promise<void> => {
   if (page > 20) {
@@ -217,47 +260,28 @@ const collectPages = async (
     throw new TypeError("Expected a GitHub release list");
   }
   for (const rawRow of rows) {
-    if (!isRecord(rawRow)) {
-      continue;
-    }
-    const row = rawRow as GithubReleaseRow;
-    const tagName = typeof row.tag_name === "string" ? row.tag_name : "";
-    const match = RELEASE_TAG.exec(tagName);
-    const slug = match?.groups?.slug;
-    const version = match?.groups?.version;
-    if (
-      slug === undefined ||
-      version === undefined ||
-      !isProductSlug(slug) ||
-      row.draft === true ||
-      row.prerelease === true
-    ) {
-      continue;
-    }
-    const previous = latest.get(slug);
-    if (
-      previous === undefined ||
-      version.localeCompare(previous.version, "en", { numeric: true }) > 0
-    ) {
-      latest.set(slug, { row, slug, version });
-    }
+    recordReleaseRow(rawRow, latest, firstDates);
   }
   if (rows.length < 100) {
     return;
   }
-  await collectPages(page + 1, latest, read);
+  await collectPages(page + 1, latest, firstDates, read);
 };
 
 export const readCatalog = async (
   read: JsonReader = readJson
 ): Promise<ReleaseCatalog> => {
   const latest = new Map<ProductSlug, LatestEntry>();
-  await collectPages(1, latest, read);
+  const firstDates = new Map<ProductSlug, string>();
+  await collectPages(1, latest, firstDates, read);
   const sorted = [...latest.values()].toSorted(
     (a, b) => PRODUCT_SLUGS.indexOf(a.slug) - PRODUCT_SLUGS.indexOf(b.slug)
   );
   const results = await Promise.allSettled(
-    sorted.map(async (entry) => await publishedRelease(entry, read))
+    sorted.map(
+      async (entry) =>
+        await publishedRelease(entry, firstDates.get(entry.slug), read)
+    )
   );
   const releases: ProductRelease[] = [];
   const errors = new Map<ProductSlug, Error>();
