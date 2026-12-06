@@ -142,6 +142,7 @@ class Cube {
             auto& m = ctx_.model;
             m.set(ParamId::morphZ, m.throughRoutes(ParamId::morphZ, std::clamp(view_.depthOf(unit), 0.0f, 1.0f)));
         };
+        depth.grabOnly = true; // a click on the cube means X and Y
         g.addHandle(std::move(depth));
         g.watch = [this] {
             Key k;
@@ -266,16 +267,12 @@ class ResponsePicture {
         Graph::Handle freq;
         freq.name = "Freq";
         freq.x = static_cast<int>(ParamId::freq);
-        freq.place = [this](bool played) {
+        freq.place = [this, &g](bool played) {
             const auto& r = played ? live() : rest();
-            return visage::Point{kFreqAxis.unit(r.centreHz), dbUnit(curveAt(r.left, r.centreHz))};
+            const float db = curveAt(r.left, r.centreHz);
+            return visage::Point{kFreqAxis.unit(r.centreHz), g.traceUnit((db - kFloorDb) / (kCeilingDb - kFloorDb))};
         };
-        freq.pick = [this](visage::Point unit) {
-            const auto imp = ctx_.model.imprint();
-            const double target = response::freqForPoleCentre(ctx_.model.restParams(), &imp,
-                                                              static_cast<double>(kFreqAxis.value(unit.x)));
-            ctx_.model.set(ParamId::freq, ctx_.model.throughRoutes(ParamId::freq, target));
-        };
+        freq.pick = [this](visage::Point unit) { dropFreqAt(ctx_.model, unit.x); };
         g.addHandle(std::move(freq));
         Graph::Handle split;
         split.name = "Sub split";
@@ -283,6 +280,7 @@ class ResponsePicture {
         throughRoutesX(
             ctx_, split, ParamId::subSplit, [](float v) { return kFreqAxis.unit(v); },
             [](float u) { return std::clamp(kFreqAxis.value(u), 40.0f, 250.0f); }, 0.05f);
+        split.grabOnly = true; // a click on the response means Freq
         g.addHandle(std::move(split));
         g.watch = [this] {
             return ctx_.model.wiredKey() + 3.0f * static_cast<float>(choiceOf(ctx_, ParamId::cube)) +

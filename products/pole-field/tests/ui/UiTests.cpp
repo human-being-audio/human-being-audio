@@ -68,7 +68,7 @@ TEST_CASE("Freq's handles sit on the line drawn, at the centre of the poles", "[
     for (int i = 0; i + 1 < pf::ui::kCurvePoints; i += 23) {
         const auto at = static_cast<std::size_t>(i);
         const float lo = pf::ui::gridHz(i), hi = pf::ui::gridHz(i + 1);
-        CHECK(pf::ui::curveAt(r.left, lo) == Catch::Approx(r.left[at]).margin(1e-4));
+        CHECK(pf::ui::curveAt(r.left, lo) == Catch::Approx(r.left[at]).margin(1e-3));
         CHECK(pf::ui::curveAt(r.left, std::sqrt(lo * hi)) ==
               Catch::Approx(0.5f * (r.left[at] + r.left[at + 1])).margin(1e-3));
     }

@@ -98,6 +98,13 @@ float phaseAt(const Curve& phase, float hz) {
     return std::remainder(phase[i] + step * t, 360.0f);
 }
 
+void dropFreqAt(Model& model, float unitX) {
+    const auto imprint = model.imprint();
+    const double target =
+        response::freqForPoleCentre(model.restParams(), &imprint, static_cast<double>(kFreqAxis.value(unitX)));
+    model.set(ParamId::freq, model.throughRoutes(ParamId::freq, target));
+}
+
 float fitCrestUnit(float fitDegrees, float last) {
     // The sub is sin(phase + Fit) over two cycles of phase: its crests sit where phase = 90 - Fit, every 360 degrees.
     const float first = std::fmod(std::fmod(90.0f - fitDegrees, 360.0f) + 360.0f, 360.0f) / 720.0f;

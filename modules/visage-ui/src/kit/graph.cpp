@@ -12,6 +12,7 @@ namespace hba::kit {
 namespace {
 constexpr float kFine = 0.1f;
 constexpr float kReach = 16.0f; // design px around a handle that take hold of it
+constexpr float kTraceMargin = 6.0f; // design px a trace may run past the plot, so a glow at its edge is not cut off
 } // namespace
 
 // An axis may run either way (a vowel chart puts high frequencies on the left).
@@ -120,10 +121,17 @@ visage::Point Graph::unitOf(std::size_t index, bool played) const {
 
 float Graph::glow(std::size_t index) const { return index < glow_.size() ? glow_[index].value : 0.0f; }
 
-int Graph::nearest(float x, float y, float reach) const {
+float Graph::traceUnit(float unit) const {
+    const float margin = px(kTraceMargin) / plotH();
+    return std::clamp(unit, -margin, 1.0f + margin);
+}
+
+int Graph::nearest(float x, float y, float reach, bool bringable) const {
     int best = -1;
     float bestD = reach * reach;
     for (std::size_t i = 0; i < handles_.size(); ++i) {
+        if (bringable && handles_[i].grabOnly)
+            continue;
         const visage::Point u = unitOf(i);
         const float dx = x - toX(u.x), dy = y - toY(u.y);
         const float d = dx * dx + dy * dy;
@@ -327,12 +335,10 @@ void Graph::mouseDown(const visage::MouseEvent& e) {
         return;
     const float x = e.position.x, y = e.position.y;
     const int near = nearest(x, y, px(kReach));
-    const int index = near >= 0 ? near : nearest(x, y, std::numeric_limits<float>::max());
+    const int index = near >= 0 ? near : nearest(x, y, std::numeric_limits<float>::max(), true);
     if (index < 0)
         return;
     Handle& h = handles_[static_cast<std::size_t>(index)];
-    if (near < 0 && h.grabOnly)
-        return;
     if (e.shouldTriggerPopup()) {
         if (primary(h) >= 0)
             showControlMenu(ctx_, *this, primary(h), e.position);
@@ -502,7 +508,7 @@ void Trace::draw(visage::Canvas& canvas, const Graph& graph, Look look, float fi
     const unsigned lightArgb = tint_ != 0 ? tint_ : t.accent;
     const auto lightA = [lightArgb](float alpha) { return hba::ui::colour::withAlpha(lightArgb, alpha); };
     // The graph's box runs past the plot so a glow at the edge is not cut off.
-    const float pad = graph.px(6.0f);
+    const float pad = graph.px(kTraceMargin);
     const float bx = graph.plotX(), bw = graph.plotW();
     const float by = graph.plotY() - pad, bh = graph.plotH() + 2.0f * pad;
     const int n = static_cast<int>(units_.size());

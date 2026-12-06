@@ -48,6 +48,10 @@ float curveAt(const Curve& curve, float hz);
 // A wrapped phase curve (degrees) read the same way, the short way round between two points.
 float phaseAt(const Curve& phase, float hz);
 
+// A Freq handle dropped at `unitX` across a response picture: every pole slides so that their centre lands at that
+// frequency (or as near as the poles go), and Freq is set through the routes that play it.
+void dropFreqAt(Model& model, float unitX);
+
 // Where the Fit picture's handle sits, 0..1 across: on a crest of the sub turned by `fitDegrees` (two of the body's
 // cycles span the plot, so there are two or three), the one nearest `last` so it never leaps away from the hand as Fit
 // wraps through 0.

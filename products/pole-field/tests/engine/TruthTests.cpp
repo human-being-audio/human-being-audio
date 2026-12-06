@@ -641,6 +641,9 @@ TEST_CASE("Truth: X, Y, Z and Freq swept slowly by the host play what the pictur
     // sweeps stay within 0.24 of the picture, and the host leaping 3 semitones mid-sweep breaks both bounds.
     constexpr double kSmoothedBlocks = (0.004 + 0.006) * kRate / kBlock + (4.0 + 0.5 * kBlock) / kBlock;
     const response::OversamplerResponse os(4, kRate);
+    std::array<Complex, kHz.size()> osAt{};
+    for (std::size_t f = 0; f < kHz.size(); ++f)
+        osAt[f] = os.at(kHz[f]);
     struct Sweep {
         pf::ParamId id;
         float from, to;
@@ -683,7 +686,7 @@ TEST_CASE("Truth: X, Y, Z and Freq swept slowly by the host play what the pictur
                              std::polar(2.0 / kBlock, -2.0 * kPi * kHz[f] * n / kRate);
                     }
                     const double gain = std::abs(y) / kLevel;
-                    const double want = std::abs(drawn.at(kHz[f]).left);
+                    const double want = std::abs(drawn.atWith(kHz[f], osAt[f]).left);
                     const double scale = std::max(1.0, want);
                     const double step = std::abs(gain - before[f]) / scale;
                     before[f] = gain;

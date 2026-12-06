@@ -25,6 +25,13 @@ expect morphZ 0.846 0.02
 dbl 330 280
 up 330 280
 expect morphZ 0.18 0.005
+# A press on the cube away from every handle brings the puck, never Z, which only a press on its ring moves: at
+# (262, 300), nearer Z's ring than the puck, X and Y come to the pointer and Z stays at 18%.
+down 262 300
+up 262 300
+expect morphZ 0.18 0.001
+expect morphX 0.905 0.02
+expect morphY 0.822 0.02
 # Through the routes: Macro 1 at 50% moves Morph X +0.25 and Morph Y -0.25 at rest, so the puck sits at X 61% Y 3%
 # (207.9, 196.5). Dropped at (240, 230) it plays X 0.785, Y 0.286 there and stores X 0.535, Y 0.536.
 param morphX 0.36
@@ -41,6 +48,9 @@ expect rest.morphY 0.286 0.02
 expect morphX 0.535 0.02
 expect morphY 0.536 0.02
 param macro1 0
+param morphX 0.36
+param morphY 0.28
+tick 3
 # The response (plot x 446..888, y 136..332; 20 Hz..20 kHz log, -36..+30 dB). Freq's handle sits on the centre of
 # the poles as they play (the left channel's seven at rest: 1842 Hz, x 735.4), on the curve there (-3.8 dB, y 236.2).
 # A drag slides every pole with the pointer, so Freq is 12 log2(pointer / 1842 Hz) at each step, left past three
@@ -72,6 +82,16 @@ expect freq 1.25 0.25
 drag 760 236.2
 expect freq 6.66 0.25
 up 760 236.2
+param freq 0
+tick 3
+# A press on the response away from every handle brings Freq, never the Sub split, which only a press on its ring
+# moves: at (620, 320), nearer the split than Freq, the split stays at 110 Hz and the poles' centre comes to the
+# pointer (Freq -31.22, as the drag above).
+down 620 320
+up 620 320
+tick 3
+expect subSplit 110 0.01
+expect freq -31.22 0.25
 param freq 0
 tick 3
 # The sub split's handle at 110 Hz (555.1, 322.2),

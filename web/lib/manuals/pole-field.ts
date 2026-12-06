@@ -34,14 +34,14 @@ const manual: ProductManual = {
       title: "Filter",
       body: [
         "TOPOLOGY sets how the sections are joined: Serial puts them in a row, Hybrid splits them into two interleaved branches summed together, and Parallel sets them side by side. POLES plays 4, 8, 12 or all 14 poles (two, four, six or seven sections), and switching fades rather than clicks. ROUTING filters both channels (Stereo), or only the mid or only the side, letting the other through untouched.",
-        "The display shows the response in Magnitude, with each section drawn faint under the total, or in Phase, for the left channel. Drag its handle, which sits on the curve at the centre of the poles, sideways for Freq and up and down for Resonance. The level stays even as you change the cube, the corner, the topology or the poles, because Pole Field makes up the gain the filter takes away.",
+        "The display shows the response in Magnitude, with each section drawn faint under the total, or in Phase, for the left channel. Drag its handle, which sits on the curve at the centre of the poles, sideways for Freq: it stays under your hand as every pole slides with it. The level stays even as you change the cube, the corner, the topology or the poles, because Pole Field makes up the gain the filter takes away.",
       ],
       sections: ["Filter"],
     },
     {
       title: "Drive",
       body: [
-        "SHAPER picks one of eleven curves: Tube, Clip, Fold, Buchla, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier and Soft Bounce. DRIVE AT puts the shaper Before the sections, Between them (two shapers inside the chain, so the resonances drive the second) or After them. The shapers run oversampled at the Quality set on the Output page, and are anti-aliased. The TRANSFER display shows the curve as it plays; drag it up and down for Drive and sideways for Asym.",
+        "SHAPER picks one of eleven curves: Tube, Clip, Fold, Buchla, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier and Soft Bounce. DRIVE AT puts the shaper Before the sections, Between them (two shapers inside the chain, so the resonances drive the second) or After them. The shapers run oversampled at the Quality set on the Output page, and are anti-aliased. The TRANSFER display shows the curve as it plays; its handle goes with your hand, up for more Drive and sideways for Asym.",
         "FM moves every section’s frequency at audio rate, by up to 2.2 octaves either way at 100%. FM FROM is what moves it: the Input, the Sidechain (both summed to mono), or Pitch Sine, a sine at F1 moved by Freq, so it follows the played note when Key moves Freq.",
       ],
       sections: ["Drive"],

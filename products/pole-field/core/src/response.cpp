@@ -316,8 +316,7 @@ double freqForPoleCentre(const Params& played, const ImprintData* imprint, doubl
         return poleCentreHz(at, imprint);
     };
     // The centre never falls as Freq rises and stops only where every pole has met a bound, so bisection finds it;
-    // out of reach, the Freq at which the poles just meet that bound (not the end of Freq's range), so a drag that
-    // comes back moves them at once.
+    // out of reach, Freq stops where the poles do, not at the end of its range.
     double lo = -static_cast<double>(kFreqPlayedLimit), hi = static_cast<double>(kFreqPlayedLimit);
     const double bottom = centreAt(lo);
     if (hz <= bottom) {
