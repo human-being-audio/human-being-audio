@@ -308,18 +308,15 @@ std::unique_ptr<Page> filterPage(Context& ctx, std::shared_ptr<SharedResponses> 
 
     auto& g = p.display();
     g.setInsets(34.0f, 24.0f, 10.0f, 20.0f);
-    // On the response's highest point: across moves Freq, up and down Resonance, by how far the hand goes.
+    // On the curve at the centre of the poles: across moves Freq, up and down Resonance, by how far the hand goes.
     Graph::Handle h = hba::kit::handle(ctx.model, "Freq \xc2\xb7 Res", ParamId::freq, ParamId::res);
     h.follow = false;
     h.place = [shared, view](bool played) {
         const auto& r = played ? shared->now() : shared->rest();
-        const float x = kFreqAxis.unit(r.peakHz);
+        const float x = kFreqAxis.unit(r.centreHz);
         if (*view == 0)
-            return visage::Point{x, dbUnit(r.peakDb, kFloorDb, kCeilingDb)};
-        // On the phase view it rides the phase curve, at the peak's frequency.
-        const auto i = static_cast<std::size_t>(
-            std::clamp(static_cast<int>(std::lround(x * static_cast<float>(kCurvePoints - 1))), 0, kCurvePoints - 1));
-        return visage::Point{x, (r.phaseLeft[i] + 180.0f) / 360.0f};
+            return visage::Point{x, dbUnit(curveAt(r.latticeLeft, r.centreHz), kFloorDb, kCeilingDb)};
+        return visage::Point{x, (phaseAt(r.phaseLeft, r.centreHz) + 180.0f) / 360.0f};
     };
     g.addHandle(std::move(h));
     auto& show = p.own<hba::kit::ChoiceRow>(
@@ -530,13 +527,15 @@ std::unique_ptr<Page> subPage(Context& ctx) {
     p.place(fit, kCentreX, 192.0f, kCentreW, 80.0f);
     fit.animate = [&ctx] { return ctx.model.sounding(); };
     fit.setInsets(30.0f, 20.0f, 10.0f, 8.0f);
-    // On the sub's first crest: drag it along the body's cycle and Fit follows (two cycles across the plot).
+    // On a crest of the sub: drag it along the body's cycle and Fit follows (two cycles across the plot).
     Graph::Handle turn = hba::kit::handleX(ctx.model, "Fit", ParamId::fit);
-    turn.place = [&ctx](bool played) {
+    const auto crests = std::make_shared<std::array<float, 2>>(); // where it sat last, at rest and as played
+    turn.place = [&ctx, crests](bool played) {
         const float deg =
             played ? ctx.model.played(static_cast<int>(ParamId::fit)) : ctx.model.restParams()[ParamId::fit];
-        const float crest = std::fmod(std::fmod(90.0f - deg, 360.0f) + 360.0f, 360.0f);
-        return visage::Point{crest / 720.0f, 0.5f + 0.5f / 1.25f};
+        float& crest = (*crests)[played ? 1 : 0];
+        crest = fitCrestUnit(deg, crest);
+        return visage::Point{crest, 0.5f + 0.5f / 1.25f};
     };
     turn.pick = [&ctx](visage::Point unit) {
         const double deg = std::fmod(std::fmod(90.0 - static_cast<double>(unit.x) * 720.0, 360.0) + 360.0, 360.0);

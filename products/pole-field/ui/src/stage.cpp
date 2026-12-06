@@ -268,17 +268,13 @@ class ResponsePicture {
         freq.x = static_cast<int>(ParamId::freq);
         freq.place = [this](bool played) {
             const auto& r = played ? live() : rest();
-            return visage::Point{kFreqAxis.unit(r.peakHz), dbUnit(r.peakDb)};
+            return visage::Point{kFreqAxis.unit(r.centreHz), dbUnit(curveAt(r.left, r.centreHz))};
         };
         freq.pick = [this](visage::Point unit) {
-            // Every pole and zero shifts with Freq: the peak follows the pointer across.
-            const auto& r = rest();
-            const double hz = static_cast<double>(kFreqAxis.value(unit.x));
-            const double target = static_cast<double>(ctx_.model.restParams()[ParamId::freq]) +
-                                  12.0 * std::log2(hz / std::max(1.0, static_cast<double>(r.peakHz)));
-            ctx_.model.set(ParamId::freq, ctx_.model.throughRoutes(
-                                              ParamId::freq, std::clamp(target, -static_cast<double>(kFreqPlayedLimit),
-                                                                        static_cast<double>(kFreqPlayedLimit))));
+            const auto imp = ctx_.model.imprint();
+            const double target = response::freqForPoleCentre(ctx_.model.restParams(), &imp,
+                                                              static_cast<double>(kFreqAxis.value(unit.x)));
+            ctx_.model.set(ParamId::freq, ctx_.model.throughRoutes(ParamId::freq, target));
         };
         g.addHandle(std::move(freq));
         Graph::Handle split;

@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <memory>
 #include <numbers>
+#include <utility>
 
 namespace pf::ui {
 
@@ -55,7 +56,7 @@ Responses computeResponses(const Params& params, const ImprintData& imprint, dou
         coefs[static_cast<std::size_t>(s)] =
             response::sectionCoefs(out.latticeL.stages[static_cast<std::size_t>(s)], out.osRate);
     const double share = topology == Topology::parallel ? 1.0 : std::pow(makeup, 1.0 / out.stages);
-    out.peakDb = -200.0f;
+    out.centreHz = static_cast<float>(response::poleCentreHz(params, &imprint));
     for (int i = 0; i < kCurvePoints; ++i) {
         const auto idx = static_cast<std::size_t>(i);
         const double hz = static_cast<double>(gridHz(i));
@@ -73,12 +74,38 @@ Responses computeResponses(const Params& params, const ImprintData& imprint, dou
         }
         if (std::abs(out.left[idx] - out.right[idx]) > 0.05f)
             out.parts = true;
-        if (hz >= 30.0 && hz <= 18000.0 && out.left[idx] > out.peakDb) {
-            out.peakDb = out.left[idx];
-            out.peakHz = static_cast<float>(hz);
-        }
     }
     return out;
+}
+
+namespace {
+// Where `hz` falls between the grid's points: the point below it and how far towards the next.
+std::pair<std::size_t, float> gridPosition(float hz) {
+    const float at = kFreqAxis.unit(hz) * static_cast<float>(kCurvePoints - 1);
+    const int i = std::clamp(static_cast<int>(std::floor(at)), 0, kCurvePoints - 2);
+    return {static_cast<std::size_t>(i), std::clamp(at - static_cast<float>(i), 0.0f, 1.0f)};
+}
+} // namespace
+
+float curveAt(const Curve& curve, float hz) {
+    const auto [i, t] = gridPosition(hz);
+    return curve[i] + (curve[i + 1] - curve[i]) * t;
+}
+
+float phaseAt(const Curve& phase, float hz) {
+    const auto [i, t] = gridPosition(hz);
+    const float step = std::remainder(phase[i + 1] - phase[i], 360.0f);
+    return std::remainder(phase[i] + step * t, 360.0f);
+}
+
+float fitCrestUnit(float fitDegrees, float last) {
+    // The sub is sin(phase + Fit) over two cycles of phase: its crests sit where phase = 90 - Fit, every 360 degrees.
+    const float first = std::fmod(std::fmod(90.0f - fitDegrees, 360.0f) + 360.0f, 360.0f) / 720.0f;
+    float best = first;
+    for (const float crest : {first + 0.5f, first + 1.0f})
+        if (crest <= 1.0f && std::abs(crest - last) < std::abs(best - last))
+            best = crest;
+    return best;
 }
 
 float responsesKey(const Params& params, const ImprintData& imprint, double sampleRate, int oversampling) {

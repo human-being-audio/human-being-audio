@@ -12,7 +12,7 @@ const manual: ProductManual = {
     "Insert Pole Field on an audio track or bus and play a bass, a break or a pad through it.",
     "Open the library from the preset name and pick one of the 50 factory presets, then move its eight macros.",
     "Drag the puck on the stage’s cube: across and up and down moves Morph X and Y on the slice you are on, and the handle on the cube’s receding edge moves Morph Z through its depth. The response beside it and the poles and zeros on the z-plane move with you.",
-    "Drag the response’s peak sideways to move Freq. Pick another cube from CUBE at the top left.",
+    "Drag the response’s handle sideways to move Freq: it sits on the curve at the centre of the poles, and every pole slides with it. Pick another cube from CUBE at the top left.",
     "Open the Drive page from its station and choose a shaper. Then open Sub to set where the low end stays clean and mono.",
     "To make the filter follow a bass line, send MIDI to Pole Field: the default Key route moves every pole with the note you play.",
   ],
@@ -34,7 +34,7 @@ const manual: ProductManual = {
       title: "Filter",
       body: [
         "TOPOLOGY sets how the sections are joined: Serial puts them in a row, Hybrid splits them into two interleaved branches summed together, and Parallel sets them side by side. POLES plays 4, 8, 12 or all 14 poles (two, four, six or seven sections), and switching fades rather than clicks. ROUTING filters both channels (Stereo), or only the mid or only the side, letting the other through untouched.",
-        "The display shows the response in Magnitude, with each section drawn faint under the total, or in Phase, for the left channel. Drag its handle, which sits on the response’s highest point, sideways for Freq and up and down for Resonance. The level stays even as you change the cube, the corner, the topology or the poles, because Pole Field makes up the gain the filter takes away.",
+        "The display shows the response in Magnitude, with each section drawn faint under the total, or in Phase, for the left channel. Drag its handle, which sits on the curve at the centre of the poles, sideways for Freq and up and down for Resonance. The level stays even as you change the cube, the corner, the topology or the poles, because Pole Field makes up the gain the filter takes away.",
       ],
       sections: ["Filter"],
     },

@@ -41,7 +41,40 @@ expect rest.morphY 0.286 0.02
 expect morphX 0.535 0.02
 expect morphY 0.536 0.02
 param macro1 0
-# The response (plot x 446..888, y 136..332; 20 Hz..20 kHz log): the sub split's handle at 110 Hz (555.1, 322.2),
+# The response (plot x 446..888, y 136..332; 20 Hz..20 kHz log, -36..+30 dB). Freq's handle sits on the centre of
+# the poles as they play (the left channel's seven at rest: 1842 Hz, x 735.4), on the curve there (-3.8 dB, y 236.2).
+# A drag slides every pole with the pointer, so Freq is 12 log2(pointer / 1842 Hz) at each step, left past three
+# resonances and back: it never leaps to another one. At 222 Hz (x 600) the lowest pole is at its 30 Hz floor and
+# Freq goes a little further, -37.1, to bring the centre under the pointer.
+down 735.4 236.2
+drag 720 236.2
+expect freq -4.17 0.25
+drag 700 236.2
+expect freq -9.58 0.25
+drag 680 236.2
+expect freq -14.99 0.25
+drag 660 236.2
+expect freq -20.40 0.25
+drag 640 236.2
+expect freq -25.81 0.25
+drag 620 236.2
+expect freq -31.22 0.25
+drag 600 236.2
+expect freq -37.11 0.25
+drag 640 236.2
+expect freq -25.81 0.25
+drag 680 236.2
+expect freq -14.99 0.25
+drag 720 236.2
+expect freq -4.17 0.25
+drag 740 236.2
+expect freq 1.25 0.25
+drag 760 236.2
+expect freq 6.66 0.25
+up 760 236.2
+param freq 0
+tick 3
+# The sub split's handle at 110 Hz (555.1, 322.2),
 # dropped at x 590: 189.9 Hz.
 down 555.1 322.2
 drag 570 322.2
