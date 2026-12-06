@@ -13,8 +13,14 @@ import { HERO_PLUGIN_EVENT } from "./hero-caption-link.tsx";
 import { mountDockControls } from "./sculpture/dock-controls.ts";
 import type { SculptureStageState } from "./sculpture/forms/index.ts";
 import { startHoberman } from "./sculpture/hoberman.ts";
-import { hasHardwareGraphics, startStage } from "./sculpture/stage3d.ts";
+import {
+  evaluateStagePolicy,
+  readStagePolicyEnv,
+  skipReasonStatus,
+} from "./sculpture/stage-policy.ts";
 import type { StageApi } from "./sculpture/stage3d.ts";
+
+const loadStage3d = async () => await import("./sculpture/stage3d.ts");
 
 export interface SculptureController {
   bind: () => void;
@@ -397,19 +403,34 @@ export const createSculpture = (): SculptureController => {
   };
 
   const initStage = async (force: boolean): Promise<StageApi | null> => {
-    const hardware = force || (await hasHardwareGraphics().catch(() => false));
-    if (lifetime.signal.aborted) {
-      return null;
+    if (!force) {
+      const skipReason = evaluateStagePolicy(readStagePolicyEnv());
+      if (skipReason !== null) {
+        paused = true;
+        root.dataset.stage = "fallback";
+        setStatus(skipReasonStatus(skipReason));
+        queryEl("[data-enable-scene]")?.removeAttribute("hidden");
+        return null;
+      }
     }
-    if (!hardware) {
-      paused = true;
-      root.dataset.stage = "fallback";
-      setStatus("3D paused · software graphics");
-      queryEl("[data-enable-scene]")?.removeAttribute("hidden");
-      return null;
-    }
-    paused = false;
     try {
+      const { hasHardwareGraphics, startStage } = await loadStage3d();
+      if (lifetime.signal.aborted) {
+        return null;
+      }
+      const hardware =
+        force || (await hasHardwareGraphics().catch(() => false));
+      if (lifetime.signal.aborted) {
+        return null;
+      }
+      if (!hardware) {
+        paused = true;
+        root.dataset.stage = "fallback";
+        setStatus("3D paused · software graphics");
+        queryEl("[data-enable-scene]")?.removeAttribute("hidden");
+        return null;
+      }
+      paused = false;
       api = await startStage({
         reducedMotion,
         root,

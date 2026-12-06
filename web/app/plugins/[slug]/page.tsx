@@ -186,13 +186,24 @@ const ProductHero = ({
         <SystemRequirements knownIssues={knownIssues} product={product} />
       </div>
       <div
-        aria-hidden="true"
         className="product-hero__stage grab"
         data-grab=""
         data-shot=""
         data-zoom="1"
       >
-        <span className="grab__hint">drag to twist · tap to hit</span>
+        <div className="grab__bar">
+          <span aria-hidden="true" className="grab__hint">
+            drag to twist · tap to hit
+          </span>
+          <button
+            className="btn btn--quiet grab__enable"
+            data-enable-scene=""
+            hidden
+            type="button"
+          >
+            Enable 3D
+          </button>
+        </div>
       </div>
     </header>
   );
