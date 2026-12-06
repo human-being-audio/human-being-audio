@@ -1,8 +1,10 @@
-add_executable(lg_core_tests CoreTests.cpp PlayTests.cpp)
+add_executable(lg_core_tests CoreTests.cpp ParameterReferenceTests.cpp PlayTests.cpp)
 hba_build_for_host_only(lg_core_tests)
 target_compile_features(lg_core_tests PRIVATE cxx_std_20)
 target_link_libraries(lg_core_tests PRIVATE lg_core Catch2::Catch2WithMain lg_warnings)
-target_compile_definitions(lg_core_tests PRIVATE LG_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
+# The website's manual lists the reference; the test generates it from the table and compares.
+target_compile_definitions(lg_core_tests PRIVATE LG_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
+    LG_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(lg_core_tests DISCOVERY_MODE PRE_TEST)
 
 add_executable(lg_engine_tests EngineTests.cpp PlayEngineTests.cpp)

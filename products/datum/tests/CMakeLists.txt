@@ -1,5 +1,7 @@
-add_executable(dt_core_tests core/CoreTests.cpp)
-target_compile_definitions(dt_core_tests PRIVATE DT_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
+add_executable(dt_core_tests core/CoreTests.cpp core/ParameterReferenceTests.cpp)
+# The website's manual lists the reference; the test generates it from the table and compares.
+target_compile_definitions(dt_core_tests PRIVATE DT_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
+    DT_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 hba_build_for_host_only(dt_core_tests)
 target_link_libraries(dt_core_tests PRIVATE dt_core Catch2::Catch2WithMain dt_warnings)
 catch_discover_tests(dt_core_tests DISCOVERY_MODE PRE_TEST)

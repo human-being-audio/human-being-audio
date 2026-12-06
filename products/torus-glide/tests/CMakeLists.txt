@@ -1,8 +1,11 @@
 add_executable(tg_core_tests
-    core/CoreTests.cpp)
+    core/CoreTests.cpp
+    core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(tg_core_tests)
 target_link_libraries(tg_core_tests PRIVATE tg_core Catch2::Catch2WithMain tg_warnings)
-target_compile_definitions(tg_core_tests PRIVATE TG_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
+# The website's manual lists the reference; the test generates it from the table and compares.
+target_compile_definitions(tg_core_tests PRIVATE TG_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
+    TG_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(tg_core_tests DISCOVERY_MODE PRE_TEST)
 
 # The truth tests ([truth]) render the engine and measure what the editor's formulas (tg/manifold.h) claim.

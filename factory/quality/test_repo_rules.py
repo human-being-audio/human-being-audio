@@ -229,5 +229,38 @@ class TreeTests(unittest.TestCase):
         self.assertEqual(found, ["AGENTS.md:2: factory/nope.py"])
 
 
+class ManualTests(unittest.TestCase):
+    def test_every_product_checks_the_parameter_reference_its_manual_lists(self):
+        hits = repo_rules.parameter_reference_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if hits:
+            self.fail("Every product's web manual lists products/<slug>/docs/parameters.json, generated from its "
+                      "parameter table by a core test like products/tract-form/tests/core/"
+                      "ParameterReferenceTests.cpp. Add the test, then write the file with "
+                      "`python3 factory/manuals/parameters.py <slug>` and git add it:\n" + "\n".join(hits))
+
+    def test_parameter_reference_gaps_name_each_missing_piece(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = {
+                "products/a/docs/parameters.json": '{"product": "a", "parameters": [{"id": "x"}]}',
+                "products/a/tests/core/Ref.cpp": "hba::core::checkParameterReference(path, json);",
+                "products/a/tests/CMakeLists.txt": "add_executable(a_tests core/Ref.cpp)",
+                "products/b/docs/parameters.json": '{"product": "a", "parameters": []}',
+                "products/b/tests/core/Ref.cpp": "hba::core::checkParameterReference(path, json);",
+                "products/b/tests/CMakeLists.txt": "add_executable(b_tests core/Other.cpp)",
+                "products/c/tests/CMakeLists.txt": "",
+            }
+            for name, text in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text)
+            gaps = repo_rules.parameter_reference_gaps(["a", "b", "c"], set(files), root)
+        self.assertEqual(gaps, [
+            "b: products/b/docs/parameters.json names another product or lists no parameters",
+            "b: no CMakeLists.txt builds products/b/tests/core/Ref.cpp",
+            "c: no products/c/docs/parameters.json",
+            "c: no test under products/c/tests compares products/c/docs/parameters.json with the table",
+        ])
+
+
 if __name__ == "__main__":
     unittest.main()

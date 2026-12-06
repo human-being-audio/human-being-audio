@@ -1,0 +1,124 @@
+#include <hba/core/param_reference.h>
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace {
+
+enum class Kind : std::uint8_t { continuous, toggle, choice };
+enum class OwnUnit : std::uint8_t { none, percent, harmonic, furlongs };
+
+struct Spec {
+    std::string_view key;
+    std::string_view name;
+    Kind kind = Kind::continuous;
+    float min = 0.0f;
+    float max = 1.0f;
+    float def = 0.0f;
+    OwnUnit unit = OwnUnit::none;
+    std::span<const std::string_view> choices = {};
+    bool automatable = true;
+};
+
+constexpr std::array<std::string_view, 2> kOffOn{"Off", "On"};
+constexpr std::array<std::string_view, 2> kShapes{"Sine", "Saw \"bright\""};
+
+constexpr std::array<Spec, 3> kTable{{
+    {.key = "drive", .name = "Drive", .def = 0.25f, .unit = OwnUnit::percent},
+    {.key = "limit", .name = "Limit", .kind = Kind::toggle, .def = 1.0f, .choices = kOffOn, .automatable = false},
+    {.key = "shape", .name = "Shape", .kind = Kind::choice, .max = 1.0f, .def = 1.0f, .choices = kShapes},
+}};
+
+std::string format(const Spec& spec, float value) {
+    if (spec.kind != Kind::continuous)
+        return std::string(spec.choices[static_cast<std::size_t>(value)]);
+    return std::to_string(static_cast<int>(value * 100.0f + 0.5f)) + " %";
+}
+
+std::string_view sectionOf(const Spec& spec, std::size_t) { return spec.key == "drive" ? "Tone" : "Output"; }
+
+} // namespace
+
+TEST_CASE("A parameter reference lists each parameter as the plug-in shows it", "[reference]") {
+    const std::string json = hba::core::parameterReferenceJson("example", kTable, format, sectionOf);
+    CHECK(json ==
+          "{\n"
+          "  \"product\": \"example\",\n"
+          "  \"parameters\": [\n"
+          "    {\"id\": \"drive\", \"name\": \"Drive\", \"section\": \"Tone\", \"kind\": \"continuous\", "
+          "\"unit\": \"%\", \"min\": \"0 %\", \"max\": \"100 %\", \"default\": \"25 %\", \"automatable\": true},\n"
+          "    {\"id\": \"limit\", \"name\": \"Limit\", \"section\": \"Output\", \"kind\": \"toggle\", "
+          "\"choices\": [\"Off\", \"On\"], \"default\": \"On\", \"automatable\": false},\n"
+          "    {\"id\": \"shape\", \"name\": \"Shape\", \"section\": \"Output\", \"kind\": \"choice\", "
+          "\"choices\": [\"Sine\", \"Saw \\\"bright\\\"\"], \"default\": \"Saw \\\"bright\\\"\", "
+          "\"automatable\": true}\n"
+          "  ]\n"
+          "}\n");
+}
+
+TEST_CASE("A parameter reference names units and refuses one it does not know", "[reference]") {
+    CHECK(hba::core::unitName(OwnUnit::none) == "");
+    CHECK(hba::core::unitName(OwnUnit::percent) == "%");
+    CHECK(hba::core::unitName(OwnUnit::harmonic) == "harmonic");
+    CHECK_FALSE(hba::core::unitName(OwnUnit::furlongs).has_value());
+    CHECK(hba::core::unitName(hba::core::Unit::hz) == "Hz");
+    CHECK(hba::core::unitName(std::string_view("bars")) == "bars");
+
+    constexpr std::array<Spec, 1> odd{{{.key = "length", .name = "Length", .unit = OwnUnit::furlongs}}};
+    CHECK_THROWS_WITH(hba::core::parameterReferenceJson("example", odd, format, sectionOf),
+                      Catch::Matchers::ContainsSubstring("\"length\"") &&
+                          Catch::Matchers::ContainsSubstring("unit has no name"));
+    CHECK_THROWS_WITH(hba::core::parameterReferenceJson("example", kTable, format,
+                                                        [](const Spec&, std::size_t) { return std::string(); }),
+                      Catch::Matchers::ContainsSubstring("\"drive\": no section"));
+}
+
+TEST_CASE("A toggle whose table lists no choices shows the text of its two states", "[reference]") {
+    const auto offOn = [](const Spec& spec, float value) {
+        return spec.kind == Kind::continuous ? std::string("0 %") : std::string(value > 0.5f ? "On" : "Off");
+    };
+    constexpr std::array<Spec, 1> bare{{{.key = "link", .name = "Link", .kind = Kind::toggle}}};
+    CHECK_THAT(hba::core::parameterReferenceJson("example", bare, offOn, sectionOf),
+               Catch::Matchers::ContainsSubstring("\"choices\": [\"Off\", \"On\"], \"default\": \"Off\""));
+    constexpr std::array<Spec, 1> empty{{{.key = "mode", .name = "Mode", .kind = Kind::choice}}};
+    CHECK_THROWS_WITH(hba::core::parameterReferenceJson("example", empty, offOn, sectionOf),
+                      Catch::Matchers::ContainsSubstring("\"mode\": a choice with no choices"));
+}
+
+TEST_CASE("Section runs place every parameter in the section that starts at or before it", "[reference]") {
+    const auto sections = hba::core::sectionRuns(kTable, {{"drive", "Tone"}, {"shape", "Pick"}});
+    CHECK(sections == std::vector<std::string>{"Tone", "Tone", "Pick"});
+
+    CHECK_THROWS_WITH(hba::core::sectionRuns(kTable, {{"limit", "Late"}}),
+                      Catch::Matchers::ContainsSubstring("first parameter, \"drive\""));
+    CHECK_THROWS_WITH(hba::core::sectionRuns(kTable, {{"drive", "Tone"}, {"missing", "Gone"}}),
+                      Catch::Matchers::ContainsSubstring("\"missing\""));
+    CHECK_THROWS_WITH(hba::core::sectionRuns(kTable, {{"drive", "Tone"}, {"shape", "Pick"}, {"limit", "Back"}}),
+                      Catch::Matchers::ContainsSubstring("\"limit\""));
+}
+
+TEST_CASE("A stale parameter reference says how to regenerate it, and CR LF still matches", "[reference]") {
+    const auto path = (std::filesystem::temp_directory_path() / "hba-parameter-reference-test.json").string();
+    const std::string json = "{\n  \"product\": \"example\"\n}\n";
+    {
+        std::ofstream(path, std::ios::binary) << "{\r\n  \"product\": \"example\"\r\n}\r\n";
+    }
+    CHECK(hba::core::checkParameterReference(path, "example", json).empty());
+    {
+        std::ofstream(path, std::ios::binary) << "{}\n";
+    }
+    const std::string stale = hba::core::checkParameterReference(path, "example", json);
+    CHECK_THAT(stale, Catch::Matchers::ContainsSubstring("products/example/docs/parameters.json") &&
+                          Catch::Matchers::ContainsSubstring("factory/manuals/parameters.py example") &&
+                          Catch::Matchers::ContainsSubstring("HBA_WRITE_PARAMETER_REFERENCE=1"));
+    std::filesystem::remove(path);
+    CHECK_FALSE(hba::core::checkParameterReference(path, "example", json).empty());
+}

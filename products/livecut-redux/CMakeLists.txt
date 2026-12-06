@@ -244,10 +244,13 @@ if(LC_BUILD_TESTS)
         tests/engine/TruthTests.cpp
         tests/core/PresetTests.cpp
         tests/core/LegacyTests.cpp
-        tests/core/FactoryMacroTests.cpp)
+        tests/core/FactoryMacroTests.cpp
+        tests/core/ParameterReferenceTests.cpp)
     target_include_directories(LivecutEngineTests PRIVATE tests)
+    # The website's manual lists the reference; the test generates it from the table and compares.
     target_compile_definitions(LivecutEngineTests PRIVATE LC_FACTORY_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
-        LC_LEGACY_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/2.0.4")
+        LC_LEGACY_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/2.0.4"
+        LC_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
     hba_build_for_host_only(LivecutEngineTests)
     target_link_libraries(LivecutEngineTests
         PRIVATE

@@ -1,7 +1,9 @@
-add_executable(sb_core_tests core/CoreTests.cpp)
+add_executable(sb_core_tests core/CoreTests.cpp core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(sb_core_tests)
 target_link_libraries(sb_core_tests PRIVATE sb_core Catch2::Catch2WithMain sb_warnings)
-target_compile_definitions(sb_core_tests PRIVATE SB_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
+# The website's manual lists the reference; the test generates it from the table and compares.
+target_compile_definitions(sb_core_tests PRIVATE SB_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
+    SB_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(sb_core_tests DISCOVERY_MODE PRE_TEST)
 
 add_executable(sb_engine_tests engine/AnatomyTests.cpp engine/EngineTests.cpp engine/ModulationTests.cpp
