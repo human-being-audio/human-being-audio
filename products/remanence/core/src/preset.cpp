@@ -191,7 +191,7 @@ std::string serialisePreset(const Preset& preset) {
         if (preset.params.choice(modParam(m, ModField::shape)) == static_cast<int>(ModShape::custom))
             root[modCurveKey(m)] = cleanPoints(hba::core::writeCurveJson(preset.curves[static_cast<std::size_t>(m)]));
     }
-    return root.dump(2) + "\n";
+    return root.dump(4) + "\n";
 }
 
 ModRoutes parseRoutes(std::string_view json) {

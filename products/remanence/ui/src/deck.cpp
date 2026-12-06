@@ -210,7 +210,11 @@ std::unique_ptr<Page> headsPage(Context& ctx, std::shared_ptr<Pictured> pictured
                     best = static_cast<int>(i);
                 }
             }
-            ctx.model.set(ParamId::headBeats, static_cast<float>(best));
+            if (best != choiceOf(ctx, ParamId::headBeats)) {
+                ctx.model.begin(ParamId::headBeats);
+                ctx.model.set(ParamId::headBeats, static_cast<float>(best));
+                ctx.model.end(ParamId::headBeats);
+            }
         } else {
             ctx.model.set(ParamId::head1Time, ctx.model.throughRoutes(ParamId::head1Time, baseMs));
         }

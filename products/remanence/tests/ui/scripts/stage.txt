@@ -135,5 +135,11 @@ up 108 160
 tick 4
 expect brake 0
 
+# 6. Mouse-wheel nudges across TimingPill, B-H scope, and Transport must leave 0 open host gestures
+wheel 373 150 1
+wheel 1016 227 1
+wheel 620 240 1
+tick 4
+
 note off
 tick 15

@@ -341,13 +341,6 @@ class TimingPill final : public Panel {
             return;
         }
         context_.setFocus(Focus::heads);
-        if (e.repeatClickCount() >= 2) {
-            context_.model.begin(pid);
-            context_.model.set(pid, context_.model.param(static_cast<int>(pid)).def);
-            context_.model.end(pid);
-            redraw();
-            return;
-        }
         dragParam_ = pid;
         dragging_ = true;
         moved_ = false;
@@ -403,11 +396,13 @@ class TimingPill final : public Panel {
             const int next = std::clamp(cur + dir, 0, static_cast<int>(choices::headBeats.size()) - 1);
             context_.model.beginNudge(static_cast<int>(ParamId::headBeats));
             context_.model.set(ParamId::headBeats, static_cast<float>(next));
+            context_.model.end(ParamId::headBeats);
         } else {
             const double factor = e.isShiftDown() ? (dir > 0 ? 1.02 : 1.0 / 1.02) : (dir > 0 ? 1.08 : 1.0 / 1.08);
             const double nextMs = std::clamp(currentBaseMs(context_) * factor, 20.0, 2000.0);
             context_.model.beginNudge(static_cast<int>(ParamId::head1Time));
             context_.model.set(ParamId::head1Time, context_.model.throughRoutes(ParamId::head1Time, nextMs));
+            context_.model.end(ParamId::head1Time);
         }
         redraw();
         return true;
@@ -622,6 +617,7 @@ class BhHysteresisView final : public Panel {
         context_.model.beginNudge(static_cast<int>(ParamId::drive));
         const float next = std::clamp(context_.model.get(ParamId::drive) + step, 0.0f, 1.0f);
         context_.model.set(ParamId::drive, next);
+        context_.model.end(ParamId::drive);
         redraw();
         return true;
     }
@@ -918,23 +914,17 @@ class TapeTransportView final : public Panel {
             return;
         }
         context_.setFocus(Focus::heads);
-        if (e.repeatClickCount() >= 2) {
-            const ParamId pid = hitHead >= 0 ? headLevelParam(hitHead) : ParamId::feedback;
-            context_.model.begin(pid);
-            context_.model.set(pid, context_.model.param(static_cast<int>(pid)).def);
-            context_.model.end(pid);
-            redraw();
-            return;
-        }
         dragTimeParam_ = flagOf(context_, ParamId::headSync) ? ParamId::headBeats : ParamId::head1Time;
         dragStartX_ = e.position.x;
         dragStartY_ = e.position.y;
         dragStartBaseMs_ = currentBaseMs(context_);
+        dragStartFeedback_ = static_cast<double>(context_.model.get(ParamId::feedback));
         dragLockedMaxMs_ = maxTimelineMs(pictured_->now());
         dragMoved_ = false;
 
         if (hitHead >= 0) {
             dragHead_ = hitHead;
+            dragStartHeadLvl_ = static_cast<double>(context_.model.get(headLevelParam(dragHead_)));
             context_.model.beginPair(dragTimeParam_, headLevelParam(dragHead_));
         } else {
             draggingTimeFb_ = true;
@@ -1000,6 +990,7 @@ class TapeTransportView final : public Panel {
         context_.model.beginNudge(static_cast<int>(pid));
         const float next = std::clamp(context_.model.get(pid) + step, info.min, info.max);
         context_.model.set(pid, next);
+        context_.model.end(pid);
         redraw();
         return true;
     }
@@ -1039,20 +1030,24 @@ class TapeTransportView final : public Panel {
         return best;
     }
 
-    // 2D Head drag: horizontal slides delay timing (Free ms OR Sync beat divisions!), vertical mixes head level.
+    // 2D Head drag: horizontal slides delay timing (Free ms OR Sync beat divisions!),
+    // vertical adjusts head level smoothly relative to where you grabbed (so dragging a head
+    // block horizontally across the ribbon never snaps its level to 100%).
     void pickHead2D(visage::Point pt, int hd, bool fine) {
         const float dx = pt.x - dragStartX_;
+        const float dy = dragStartY_ - pt.y;
         const double sens = fine ? 0.25 : 1.0;
         if (std::abs(dx) > px(4.0f)) {
             const double nextBaseMs =
                 std::clamp(dragStartBaseMs_ * std::pow(2.0, (dx * sens) / px(120.0f)), 20.0, 2000.0);
             applyBaseTiming(context_, nextBaseMs);
         }
-        const float plotY = px(88.0f);
-        const float plotH = std::max(10.0f, height() - px(122.0f));
-        const float uy = std::clamp(1.0f - (pt.y - plotY) / (plotH * 0.90f), 0.0f, 1.0f);
-        const ParamId pid = headLevelParam(hd);
-        context_.model.set(pid, context_.model.throughRoutes(pid, static_cast<double>(uy)));
+        if (std::abs(dy) > px(3.0f)) {
+            const float plotH = std::max(10.0f, height() - px(122.0f));
+            const double nextLvl = std::clamp(dragStartHeadLvl_ + (dy * sens) / (plotH * 0.90), 0.0, 1.0);
+            const ParamId pid = headLevelParam(hd);
+            context_.model.set(pid, context_.model.throughRoutes(pid, nextLvl));
+        }
         redraw();
     }
 
@@ -1083,7 +1078,7 @@ class TapeTransportView final : public Panel {
     bool hovered_ = false, hoverReel_ = false, thumbBraking_ = false, draggingTimeFb_ = false, dragMoved_ = false;
     ParamId dragTimeParam_ = ParamId::headBeats;
     float dragStartX_ = 0.0f, dragStartY_ = 0.0f, dragLockedMaxMs_ = 1200.0f;
-    double dragStartBaseMs_ = 250.0;
+    double dragStartBaseMs_ = 250.0, dragStartHeadLvl_ = 0.8, dragStartFeedback_ = 0.48;
     float drawnKey_ = -1.0f;
 };
 
