@@ -7,6 +7,8 @@
 #include "pv/nonblocking.h"
 #include "pv/resonator.h"
 
+#include <hba/dsp/biquad.h>
+
 #include <array>
 #include <memory>
 
@@ -46,7 +48,7 @@ class CombBank {
     CombBank();
     void prepare(double sampleRate) noexcept PV_NONBLOCKING;
     void reset() noexcept PV_NONBLOCKING;
-    // The voices for the next `rampSamples` samples: delay, feedback and gains ramp to the table's, the damping and
+    // The voices for the next `rampSamples` samples: delay, feedback and gains ramp to the table's, the filters and
     // the drive (pv/resonator.h combDriveGain) step.
     void set(const CombTable& table, double driveGain, int rampSamples) noexcept PV_NONBLOCKING;
     void process(double x, double& left, double& right) noexcept PV_NONBLOCKING;
@@ -55,10 +57,12 @@ class CombBank {
     struct Voice {
         std::array<float, kBufSize> buf{};
         int write = 0;
-        double lp = 0.0, dcIn = 0.0, dcOut = 0.0;
+        double lp = 0.0;
+        hba::dsp::BiquadState hp{};
         double delay = 240.0, delayStep = 0.0;
         double feedback = 0.0, feedbackStep = 0.0;
-        double lpCoef = 0.5, dcPole = 0.9967;
+        double lpCoef = 0.5;
+        hba::dsp::BiquadCoefs highPass{};
         double gainL = 0.0, gainR = 0.0, stepL = 0.0, stepR = 0.0;
         bool primed = false;
         bool clean = true; // the loop holds only zeros (nothing written since it was cleared)

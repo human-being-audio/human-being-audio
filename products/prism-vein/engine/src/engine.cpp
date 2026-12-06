@@ -269,7 +269,7 @@ int Engine::latencySamples() const noexcept PV_NONBLOCKING { return (zeroLatency
 
 double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
     const auto mode = static_cast<EngineMode>(params.choice(ParamId::engine));
-    if (params.flag(ParamId::freeze) || params.flag(ParamId::demo) || mode == EngineMode::comb)
+    if (params.flag(ParamId::freeze) || params.flag(ParamId::demo))
         return std::numeric_limits<double>::infinity();
 
     const auto reach = [&](ParamId id, bool highest) {
@@ -291,8 +291,10 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
                                std::max(0.0, reach(ParamId::airDb, true)) +
                                std::max(0.0, reach(ParamId::outputDb, true));
     // Decay is the time to -60 dB of the longest resonance (Damp only shortens the top), the spectral engines'
-    // bins and the Freeze engine's cloud included.
-    const double ringSeconds = 0.001 * reach(ParamId::decay, true) * (90.0 + totalLiftDb) / 60.0;
+    // bins and the Freeze engine's cloud included; the Comb's slowest mode, under its note, rings a little past it.
+    const double longestT60 =
+        0.001 * reach(ParamId::decay, true) + (mode == EngineMode::comb ? kCombUnderNoteSeconds : 0.0);
+    const double ringSeconds = longestT60 * (90.0 + totalLiftDb) / 60.0;
     // A spectral engine's frame holds a sample for one window past the latency.
     const bool spectral = !zeroLatency_ && (mode == EngineMode::vocoder || mode == EngineMode::freeze);
     const double frameSeconds = static_cast<double>(latencySamples() + (spectral ? kFftSize : 0)) / sampleRate_;

@@ -490,9 +490,11 @@ TEST_CASE("Prism Vein rings out inside the tail it reports to the host", "[engin
         EngineMode mode;
         float outputDb;
     };
-    for (const Case c : {Case{"Lattice", EngineMode::lattice, 0.0f},
-                         Case{"Lattice at +12 dB out, no limit", EngineMode::lattice, 12.0f},
-                         Case{"Vocoder", EngineMode::vocoder, 0.0f}, Case{"Freeze engine", EngineMode::freeze, 0.0f}}) {
+    for (const Case c :
+         {Case{"Lattice", EngineMode::lattice, 0.0f},
+          Case{"Lattice at +12 dB out, no limit", EngineMode::lattice, 12.0f},
+          Case{"Vocoder", EngineMode::vocoder, 0.0f}, Case{"Freeze engine", EngineMode::freeze, 0.0f},
+          Case{"Comb", EngineMode::comb, 0.0f}, Case{"Comb at +12 dB out, no limit", EngineMode::comb, 12.0f}}) {
         Params p = Params::defaults();
         p.set(ParamId::engine, static_cast<float>(c.mode));
         p.set(ParamId::color, 1.0f);
@@ -530,9 +532,14 @@ TEST_CASE("Prism Vein's tail follows Decay and its routes, and is infinite where
     CHECK(e->tailSeconds(routed, routes) == Approx(longest));
     CHECK(e->tailSeconds(routed, noRoutes) < longest);
 
+    Params comb = p;
+    comb.set(ParamId::engine, static_cast<float>(EngineMode::comb));
+    INFO("the Comb rings out within its Decay (and its slowest mode's last moment past it): its tail is finite");
+    CHECK(std::isfinite(e->tailSeconds(comb, noRoutes)));
+    CHECK(e->tailSeconds(comb, noRoutes) >= longest);
+
     for (const auto& [name, id, value] :
-         {std::tuple{"Freeze", ParamId::freeze, 1.0f}, std::tuple{"the demo loop", ParamId::demo, 1.0f},
-          std::tuple{"the Comb", ParamId::engine, static_cast<float>(EngineMode::comb)}}) {
+         {std::tuple{"Freeze", ParamId::freeze, 1.0f}, std::tuple{"the demo loop", ParamId::demo, 1.0f}}) {
         Params q = Params::defaults();
         q.set(id, value);
         INFO(name << " must report an infinite tail");
@@ -540,9 +547,9 @@ TEST_CASE("Prism Vein's tail follows Decay and its routes, and is infinite where
     }
 }
 
-TEST_CASE("The Comb's harmonics outring its Decay, so its tail is reported infinite", "[engine][tail]") {
-    // The loop's feedback is bounded at the note's first four harmonics only; above about 419 Hz its DC blocker
-    // passes more than unity, so a low note's upper harmonics ring on (or grow) long past Decay.
+TEST_CASE("A low Comb note's harmonics ring out within its Decay, so its tail is finite", "[engine][tail]") {
+    // A 41.2 Hz note at Decay 1.2 s with no damping, where the old loop's upper harmonics grew: past Decay and the
+    // slowest mode's margin it is 60 dB down, and it never rises past its start.
     CombTable one;
     one.count = 1;
     one.voice[0].loop = combLoop(41.2, 1.2, 0.0, kFs);
@@ -550,18 +557,21 @@ TEST_CASE("The Comb's harmonics outring its Decay, so its tail is reported infin
     auto bank = std::make_unique<CombBank>();
     bank->prepare(kFs);
     bank->set(one, 1.0, 1);
-    double start = 0.0, after = 0.0;
+    double start = 0.0, later = 0.0, after = 0.0;
+    const auto settled = static_cast<long>((1.2 + kCombUnderNoteSeconds) * kFs);
     const long total = static_cast<long>(10.5 * kFs);
     for (long n = 0; n < total; ++n) {
         double l = 0.0, r = 0.0;
         bank->process(n == 0 ? 0.1 : 0.0, l, r);
         if (n < static_cast<long>(0.5 * kFs))
             start = std::max(start, std::abs(l));
-        else if (n >= static_cast<long>(10.0 * kFs))
+        else
+            later = std::max(later, std::abs(l));
+        if (n >= settled)
             after = std::max(after, std::abs(l));
     }
-    INFO("a 41.2 Hz Comb note at Decay 1.2 s peaks " << start << " and " << after
-                                                     << " ten seconds on; once every harmonic rings within Decay, "
-                                                        "report the Comb's tail finite in Engine::tailSeconds");
-    CHECK(after > 1.0e-3 * start);
+    INFO("a 41.2 Hz Comb note at Decay 1.2 s peaks " << start << ", then at most " << later << ", and " << after
+                                                     << " past " << 1.2 + kCombUnderNoteSeconds << " s");
+    CHECK(later <= start);
+    CHECK(after <= 1.0e-3 * start);
 }
