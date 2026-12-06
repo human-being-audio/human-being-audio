@@ -111,6 +111,16 @@ inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sour
     return Matrix::sums(routes, sources);
 }
 
+inline Params playedParams(const Params& base, const Matrix::Sums& sums) noexcept CR_NONBLOCKING {
+    Params out = base;
+    for (std::size_t i = 0; i < kModDests.size(); ++i) {
+        const auto& info = kModDests[i];
+        out[info.param] = static_cast<float>(
+            hba::core::applyModulation(info, static_cast<double>(base[info.param]), sums[i]));
+    }
+    return out;
+}
+
 ModSourceValues restingSources(const Params& params) noexcept CR_NONBLOCKING;
 ModSourceValues restingSources(const Params& params, const ModSourceValues& held) noexcept CR_NONBLOCKING;
 inline constexpr std::array<ModSource, 5> kHeldMidiSources{ModSource::key, ModSource::bend, ModSource::wheel,
