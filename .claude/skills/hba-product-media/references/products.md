@@ -247,7 +247,7 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Captions: Corpus's cursor tracks brightness and roughness; Sculpt's picture is the time-sculpture grid with a playhead.
   Details at (640, 520) cut the left text column at the edge, as for Livecut.
 ## Not yet treated
-- Bench: no media yet (its card shows the `productImages.mjs` screenshot); add profiles.json and
+- Bench: no media yet (its card shows the `product-images.ts` screenshot); add profiles.json and
   preset2state entries first.
 - Ligature: no QA set yet — clone a device and add profiles.json + preset2state entries first.
 - Ligature's editor is 1240 pt wide, so a full view comes out at 2480 px, under the site's 2560 minimum for full

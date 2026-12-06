@@ -1,64 +1,165 @@
 @layer components {
   .manual-hero {
-    display: grid; gap: var(--space-4);
+    display: grid;
+    gap: var(--space-4);
     padding-block: clamp(var(--space-5), 5vh, var(--space-7)) var(--space-6);
     border-block-end: 1px solid var(--line);
-    & h1 { font-size: var(--step-3); font-stretch: 126%; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+    & h1 {
+      font-size: var(--step-3);
+      font-stretch: 126%;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.02em;
+    }
   }
-  .manual-hero__lede { display: grid; gap: var(--space-3); font-size: var(--step-1); line-height: 1.45; max-inline-size: 62ch; }
+  .manual-hero__lede {
+    display: grid;
+    gap: var(--space-3);
+    font-size: var(--step-1);
+    line-height: 1.45;
+    max-inline-size: 62ch;
+  }
   .manual-note {
-    max-inline-size: 62ch; padding: var(--space-3) var(--space-4); font-size: var(--step--1);
-    border-inline-start: 2px solid var(--accent-line); background: var(--accent-wash); border-radius: var(--radius-1);
+    max-inline-size: 62ch;
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--step--1);
+    border-inline-start: 2px solid var(--accent-line);
+    background: var(--accent-wash);
+    border-radius: var(--radius-1);
   }
   .manual-contents ol {
-    display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); padding: 0; margin: 0;
-    font-size: var(--step--1); list-style: none;
-    & a { color: var(--ink-2); &:hover { color: var(--ink); } }
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    padding: 0;
+    margin: 0;
+    font-size: var(--step--1);
+    list-style: none;
+    & a {
+      color: var(--ink-2);
+      &:hover {
+        color: var(--ink);
+      }
+    }
   }
 
   .manual-body {
-    display: grid; gap: var(--space-7); padding-block: var(--space-6) var(--space-8);
-    & > section { display: grid; gap: var(--space-4); align-content: start; scroll-margin-block-start: var(--space-7); }
-    & h2 { font-size: var(--step-2); }
-    & p { max-inline-size: 68ch; line-height: 1.6; }
+    display: grid;
+    gap: var(--space-7);
+    padding-block: var(--space-6) var(--space-8);
+    & > section {
+      display: grid;
+      gap: var(--space-4);
+      align-content: start;
+      scroll-margin-block-start: var(--space-7);
+    }
+    & h2 {
+      font-size: var(--step-2);
+    }
+    & p {
+      max-inline-size: 68ch;
+      line-height: 1.6;
+    }
   }
   .manual-steps {
-    display: grid; gap: var(--space-3); max-inline-size: 68ch; padding-inline-start: var(--space-5); line-height: 1.6;
-    & li::marker { color: var(--accent-ink); font-family: var(--font-mono); font-size: var(--step--1); }
+    display: grid;
+    gap: var(--space-3);
+    max-inline-size: 68ch;
+    padding-inline-start: var(--space-5);
+    line-height: 1.6;
+    & li::marker {
+      color: var(--accent-ink);
+      font-family: var(--font-mono);
+      font-size: var(--step--1);
+    }
   }
   .manual-page {
-    display: grid; gap: var(--space-3); padding-block-start: var(--space-4);
-    & h3 { font-size: var(--step-1); font-stretch: 112%; }
+    display: grid;
+    gap: var(--space-3);
+    padding-block-start: var(--space-4);
+    & h3 {
+      font-size: var(--step-1);
+      font-stretch: 112%;
+    }
   }
-  .manual-page__ref { font-size: var(--step--1); }
+  .manual-page__ref {
+    font-size: var(--step--1);
+  }
 
   .manual-ref {
     border-block-end: 1px solid var(--line);
     scroll-margin-block-start: var(--space-7);
-    &:first-of-type { border-block-start: 1px solid var(--line); }
+    &:first-of-type {
+      border-block-start: 1px solid var(--line);
+    }
     & summary {
-      display: flex; justify-content: space-between; align-items: center; gap: var(--space-4);
-      min-block-size: max(var(--hit), 3rem); cursor: pointer; font-weight: 650;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-4);
+      min-block-size: max(var(--hit), 3rem);
+      cursor: pointer;
+      font-weight: 650;
     }
-    & summary .mono { font-size: var(--step--2); font-weight: 400; }
+    & summary .mono {
+      font-size: var(--step--2);
+      font-weight: 400;
+    }
   }
-  .manual-ref__scroll { overflow-x: auto; padding-block-end: var(--space-4); }
+  .manual-ref__scroll {
+    overflow-x: auto;
+    padding-block-end: var(--space-4);
+  }
   .manual-ref table {
-    inline-size: 100%; border-collapse: collapse; font-size: var(--step--1);
-    & th, & td { padding: var(--space-2) var(--space-3); text-align: start; vertical-align: top; border-block-start: 1px solid var(--line); }
-    & thead th {
-      font-family: var(--font-mono); font-size: var(--step--2); font-stretch: 87.5%; font-weight: 400;
-      color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.06em; border-block-start: 0;
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--step--1);
+    & th,
+    & td {
+      padding: var(--space-2) var(--space-3);
+      text-align: start;
+      vertical-align: top;
+      border-block-start: 1px solid var(--line);
     }
-    & tbody th { font-weight: 620; min-inline-size: 10rem; }
-    & td.mono { font-size: var(--step--2); max-inline-size: 22rem; }
-    & td.mono:nth-child(3) { white-space: nowrap; }
-    & td:last-child:not(.mono) { min-inline-size: 18rem; color: var(--ink-2); }
+    & thead th {
+      font-family: var(--font-mono);
+      font-size: var(--step--2);
+      font-stretch: 87.5%;
+      font-weight: 400;
+      color: var(--ink-2);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      border-block-start: 0;
+    }
+    & tbody th {
+      font-weight: 620;
+      min-inline-size: 10rem;
+    }
+    & td.mono {
+      font-size: var(--step--2);
+      max-inline-size: 22rem;
+    }
+    & td.mono:nth-child(3) {
+      white-space: nowrap;
+    }
+    & td:last-child:not(.mono) {
+      min-inline-size: 18rem;
+      color: var(--ink-2);
+    }
   }
   .manual-ref__tag {
-    display: block; margin-block-start: 0.15rem; font-size: var(--step--2); font-weight: 400; color: var(--ink-2);
+    display: block;
+    margin-block-start: 0.15rem;
+    font-size: var(--step--2);
+    font-weight: 400;
+    color: var(--ink-2);
   }
   .manual .visually-hidden {
-    position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

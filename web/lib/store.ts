@@ -1,0 +1,159 @@
+import { isProductSlug, PRODUCT_SLUGS, STUDIO } from "./catalog.ts";
+import type { Platform, Product, ProductSlug } from "./catalog.ts";
+
+export type StoreEnv = Record<string, string | undefined>;
+export type BundleKey = "bundle";
+export type StoreItem = ProductSlug | BundleKey;
+
+export interface DownloadOfferAsset {
+  url?: string;
+  store?: boolean;
+}
+
+export interface ProductOfferResult {
+  buy: string | null;
+  linked: (asset: DownloadOfferAsset) => boolean;
+}
+
+// Paid products sell their signed macOS, Windows and Linux installers through the store; the
+// source and the release record stay public on GitHub. studio.json is the one source.
+// A Polar checkout sells exactly one product (several products in one checkout make the buyer
+// pick one), so the store sells each paid plugin on its own, or the bundle; choosing which
+// plugins to install happens in the bundle installer.
+//
+// The bundle is sold in yearly editions. "All Plugins 2027" is every paid plugin whose
+// firstEdition is 2027 or earlier: the catalogue so far plus everything released in 2027. A
+// buyer keeps their edition, and updates to every plugin in it, for good. Each edition is its
+// own Polar product, keyed "edition-<year>", so the next one can be set up before the year
+// turns and goes on sale when studio.json's edition year changes.
+const STORE = STUDIO.store;
+const STORE_PLATFORMS = new Set<string>(STORE.storePlatforms);
+export const BUNDLE: BundleKey = "bundle";
+export const EDITION = STORE.bundle.edition;
+
+// Polar keeps every buyer's downloads in its customer portal: the buyer signs in with the email
+// they bought with and a code Polar sends, so there is no account here to lose. These live here,
+// not in studio.json, because every plug-in's native build reads studio.json.
+export const PORTAL = "https://polar.sh/human-being-audio/portal";
+export const SUPPORT_EMAIL = "support@humanbeingaudio.com";
+
+export const PAID_SLUGS: ProductSlug[] = PRODUCT_SLUGS.filter(
+  (slug) => STUDIO.products[slug].tier === "paid"
+);
+
+export const EDITION_SLUGS: ProductSlug[] = PAID_SLUGS.filter((slug) => {
+  const meta = STUDIO.products[slug];
+  return "firstEdition" in meta && meta.firstEdition <= EDITION;
+});
+
+export const isStoreDownload = (slug: ProductSlug, os: Platform): boolean =>
+  STUDIO.products[slug].tier === "paid" && STORE_PLATFORMS.has(os);
+
+export const priceOf = (key: StoreItem): number => {
+  if (key === BUNDLE) {
+    return STORE.bundle.price;
+  }
+  const meta = STUDIO.products[key];
+  return "price" in meta ? meta.price : 0;
+};
+
+export const nameOf = (key: StoreItem): string =>
+  key === BUNDLE
+    ? `${STORE.bundle.name} ${EDITION}`
+    : STUDIO.products[key].name;
+
+// The key a Buy link's item has in POLAR_PRODUCT_IDS and in analytics: the slug, or the
+// edition on sale for "bundle".
+export const storeKey = (item: StoreItem): string =>
+  item === BUNDLE ? `edition-${EDITION}` : item;
+
+export const formatPrice = (amount: number): string =>
+  new Intl.NumberFormat("en-US", {
+    currency: STORE.currency,
+    maximumFractionDigits: 0,
+    style: "currency",
+  }).format(amount);
+
+const PAID_SLUG_SET = new Set<string>(PAID_SLUGS);
+
+// The one thing a Buy link sells: "bundle" or a paid product's slug; anything else is null.
+export const parseSelection = (
+  searchParams: URLSearchParams
+): StoreItem | null => {
+  const item = searchParams.get("item");
+  if (item === null) {
+    return null;
+  }
+  if (item === BUNDLE) {
+    return BUNDLE;
+  }
+  return isProductSlug(item) && PAID_SLUG_SET.has(item) ? item : null;
+};
+
+export const checkoutHref = (key: StoreItem): string =>
+  `/api/checkout?${new URLSearchParams({ item: key }).toString()}`;
+
+const isStringRecord = (value: unknown): value is Record<string, string> => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  return Object.values(value).every((entry) => typeof entry === "string");
+};
+
+// POLAR_PRODUCT_IDS maps each store key (a paid slug or "edition-<year>") to its Polar product
+// id, per Vercel environment, so Preview can point at the sandbox and Production at the live
+// store with the same code. A malformed map sells nothing, and says so in the deployment's log.
+export const polarProductIds = (
+  env: StoreEnv = process.env
+): Record<string, string> => {
+  try {
+    const parsed: unknown = JSON.parse(env.POLAR_PRODUCT_IDS ?? "{}");
+    return isStringRecord(parsed) ? parsed : {};
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(
+      `POLAR_PRODUCT_IDS is not valid JSON, so the store is off: ${message}`
+    );
+    return {};
+  }
+};
+
+// Whether this deployment can sell `item` (a paid slug or "bundle"): it has a store token and a
+// Polar product for the item. Until it can, the site doesn't offer the item for sale: a paid
+// product's installers that are still on its GitHub release stay linked, as before the store.
+export const sellsHere = (
+  item: StoreItem,
+  env: StoreEnv = process.env
+): boolean => {
+  const token = env.POLAR_ACCESS_TOKEN;
+  const productId = polarProductIds(env)[storeKey(item)];
+  return (
+    typeof token === "string" &&
+    token.length > 0 &&
+    typeof productId === "string" &&
+    productId.length > 0
+  );
+};
+
+// What a product's card offers. `buy` is its checkout link whenever this deployment sells the
+// product, whatever GitHub says: a paid product with no release yet, or whose release could not
+// be read, still sells. `linked(asset)` says whether the card links one of a release's downloads:
+// it has a url, and the store doesn't sell it here.
+export const productOffer = (
+  product: Pick<Product, "slug" | "tier">,
+  env: StoreEnv = process.env
+): ProductOfferResult => {
+  const sold = product.tier === "paid" && sellsHere(product.slug, env);
+  return {
+    buy: sold ? checkoutHref(product.slug) : null,
+    linked: (asset: DownloadOfferAsset) =>
+      typeof asset.url === "string" &&
+      asset.url.length > 0 &&
+      !(sold && asset.store === true),
+  };
+};
+
+export const polarApi = (env: StoreEnv = process.env): string =>
+  env.POLAR_SERVER === "production"
+    ? "https://api.polar.sh/v1"
+    : "https://sandbox-api.polar.sh/v1";

@@ -13,7 +13,7 @@ tier, as the founder set them on 2026-11-30:
 | Lab | Lineage | none (source only) |
 
 **Hue**: each product has one, an OKLCH hue (`kit::oklchArgb(h)` in the product's `ui/src/theme.h`, from
-`web/lib/catalog.mjs` until it moves into `studio.json`). The kit's alert red sits at hue 28°: a product hue within
+`web/lib/catalog.ts` until it moves into `studio.json`). The kit's alert red sits at hue 28°: a product hue within
 about 20° of it (Strike Body's 24°) makes a real over and the product's selection look alike — raise it with the
 founder (the proposed hues on the family plan move Strike Body to 350°) rather than restyling the alert.
 
