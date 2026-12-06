@@ -59,6 +59,10 @@
     "filter_1_resonance": 0.72,
     "balance": 0.68
   },
+  "aperture": {
+    "shape": 0.78,
+    "shimmer": 0.64
+  },
   "ligature-link": {
     "part": 0.6666667,
     "link_group": 0.6666667,

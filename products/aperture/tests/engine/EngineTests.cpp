@@ -1,0 +1,360 @@
+#include "ap/engine.h"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace {
+double rmsOf(const std::vector<float>& l, const std::vector<float>& r, std::size_t from, std::size_t to) {
+    double sum = 0.0;
+    const std::size_t n = to > from ? to - from : 1u;
+    for (std::size_t i = from; i < to; ++i)
+        sum += 0.5 * (static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i]);
+    return std::sqrt(sum / static_cast<double>(n));
+}
+} // namespace
+
+TEST_CASE("Aperture DVN non-exponential suction swell builds late energy relative to tight decay", "[engine]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kN = 48000;
+    ap::Engine eng;
+    eng.prepare(kSr, 256);
+
+    const auto runShape = [&](float shape) {
+        eng.reset();
+        ap::Params p = ap::Params::defaults();
+        p[ap::ParamId::mix] = 1.0f;
+        p[ap::ParamId::balance] = -1.0f; // Pure DVN chamber
+        p[ap::ParamId::dvnLength] = 600.0f;
+        p[ap::ParamId::shape] = shape;
+        p[ap::ParamId::preDelay] = 0.0f;
+        p[ap::ParamId::shield] = 0.0f;
+        p[ap::ParamId::subLock] = 0.0f;
+        p[ap::ParamId::lowCut] = 20.0f;
+        p[ap::ParamId::highCut] = 20000.0f;
+        p[ap::ParamId::limit] = 0.0f;
+
+        std::vector<float> l(kN, 0.0f), r(kN, 0.0f);
+        for (int i = 0; i < 64; ++i) {
+            const float burst = 0.5f * std::sin(2.0f * 3.14159265f * 440.0f * static_cast<float>(i) / 48000.0f);
+            l[static_cast<std::size_t>(i)] = burst;
+            r[static_cast<std::size_t>(i)] = burst;
+        }
+        const ap::Transport tr{172.0, 0.0, true};
+        for (int pos = 0; pos < kN; pos += 256)
+            eng.process(p, tr, l.data() + pos, r.data() + pos, std::min(256, kN - pos));
+        const double early = rmsOf(l, r, 1000, 9000);
+        const double late = rmsOf(l, r, 18000, 27500);
+        return late / std::max(early, 1.0e-9);
+    };
+
+    const double ratioTight = runShape(-0.95f);
+    const double ratioSwell = runShape(+0.95f);
+    CHECK(ratioTight < 0.25);
+    CHECK(ratioSwell > 2.0);
+}
+
+TEST_CASE("Aperture Choke door silences active tail cleanly without clicks or blowups", "[engine]") {
+    constexpr double kSr = 48000.0;
+    ap::Engine eng;
+    eng.prepare(kSr, 256);
+
+    ap::Params p = ap::Params::defaults();
+    p[ap::ParamId::mix] = 1.0f;
+    p[ap::ParamId::decay] = 8000.0f;
+    p[ap::ParamId::shimmer] = 0.6f;
+    p[ap::ParamId::chokeTime] = 10.0f;
+    const ap::Transport tr{172.0, 0.0, true};
+
+    // Excite the chamber for 0.25 s, ring for 0.25 s, then slam Choke for 0.25 s.
+    std::vector<float> l(36000, 0.0f), r(36000, 0.0f);
+    for (int i = 0; i < 2048; ++i) {
+        const float v = 0.45f * std::sin(2.0f * 3.14159265f * 330.0f * static_cast<float>(i) / 48000.0f);
+        l[static_cast<std::size_t>(i)] = v;
+        r[static_cast<std::size_t>(i)] = v;
+    }
+    for (int pos = 0; pos < 36000; pos += 256) {
+        if (pos >= 24000)
+            p[ap::ParamId::choke] = 1.0f;
+        eng.process(p, tr, l.data() + pos, r.data() + pos, std::min(256, 36000 - pos));
+    }
+
+    const double beforeChoke = rmsOf(l, r, 18000, 23000);
+    const double afterChoke = rmsOf(l, r, 26000, 35000);
+    CHECK(beforeChoke > 0.01);
+    CHECK(afterChoke < 1.0e-4);
+}
+
+TEST_CASE("Aperture DAFx-26 nonlinear shimmer and Freeze stay strictly bounded under extreme settings", "[engine]") {
+    constexpr double kSr = 48000.0;
+    ap::Engine eng;
+    eng.prepare(kSr, 256);
+
+    ap::Params p = ap::Params::defaults();
+    p[ap::ParamId::mix] = 1.0f;
+    p[ap::ParamId::balance] = 1.0f;
+    p[ap::ParamId::decay] = 24000.0f;
+    p[ap::ParamId::shimmer] = 1.0f;
+    p[ap::ParamId::shimmerShift] = static_cast<float>(ap::ShimmerShift::octFifth);
+    p[ap::ParamId::drive] = 1.0f;
+    p[ap::ParamId::diffusion] = 1.0f;
+    p[ap::ParamId::limit] = 0.0f; // test raw tank stability WITHOUT limiter!
+    const ap::Transport tr{172.0, 0.0, true};
+
+    std::vector<float> l(256), r(256);
+    float peak = 0.0f;
+    double tailEnergy = 0.0;
+    // 5 seconds of full-tilt nonlinear shimmer + Freeze engaged halfway.
+    for (int b = 0; b < 940; ++b) {
+        for (int i = 0; i < 256; ++i) {
+            const float x =
+                (b < 20) ? 0.6f * std::sin(2.0f * 3.14159265f * 220.0f * static_cast<float>(b * 256 + i) / 48000.0f)
+                         : 0.0f;
+            l[static_cast<std::size_t>(i)] = x;
+            r[static_cast<std::size_t>(i)] = -x;
+        }
+        if (b == 120)
+            p[ap::ParamId::freeze] = 1.0f;
+        eng.process(p, tr, l.data(), r.data(), 256);
+        for (int i = 0; i < 256; ++i) {
+            REQUIRE(std::isfinite(l[static_cast<std::size_t>(i)]));
+            REQUIRE(std::isfinite(r[static_cast<std::size_t>(i)]));
+            peak = std::max({peak, std::abs(l[static_cast<std::size_t>(i)]), std::abs(r[static_cast<std::size_t>(i)])});
+            if (b >= 800)
+                tailEnergy += static_cast<double>(l[static_cast<std::size_t>(i)]) * l[static_cast<std::size_t>(i)];
+        }
+    }
+    CHECK(peak < 2.5f);
+    CHECK(tailEnergy > 0.1); // Freeze truly sustains energy
+}
+
+TEST_CASE("Sub Shield keeps stereo low end strictly mono below lowCut", "[engine]") {
+    constexpr double kSr = 48000.0;
+    ap::Engine eng;
+    eng.prepare(kSr, 256);
+
+    ap::Params p = ap::Params::defaults();
+    p[ap::ParamId::lowCut] = 150.0f;
+    p[ap::ParamId::subLock] = 1.0f;
+    p[ap::ParamId::mix] = 0.6f;
+    p[ap::ParamId::limit] = 0.0f;
+    const ap::Transport tr{172.0, 0.0, true};
+
+    // Feed a hard-panned 55 Hz sub sine (L only) — output L and R must match closely!
+    std::vector<float> l(16384), r(16384);
+    for (int i = 0; i < 16384; ++i) {
+        l[static_cast<std::size_t>(i)] = 0.5f * std::sin(2.0f * 3.14159265f * 55.0f * static_cast<float>(i) / 48000.0f);
+        r[static_cast<std::size_t>(i)] = 0.0f;
+    }
+    for (int pos = 0; pos < 16384; pos += 256)
+        eng.process(p, tr, l.data() + pos, r.data() + pos, 256);
+
+    double sideSq = 0.0, midSq = 0.0;
+    for (int i = 8192; i < 16384; ++i) {
+        const double mid = 0.5 * (l[static_cast<std::size_t>(i)] + r[static_cast<std::size_t>(i)]);
+        const double side = 0.5 * (l[static_cast<std::size_t>(i)] - r[static_cast<std::size_t>(i)]);
+        midSq += mid * mid;
+        sideSq += side * side;
+    }
+    const double sideRatioDb = 10.0 * std::log10(std::max(sideSq, 1.0e-18) / std::max(midSq, 1.0e-18));
+    CHECK(sideRatioDb < -24.0);
+}
+
+TEST_CASE("Sidechain Ducking attenuates wet tail proportionally to sidechain key", "[engine]") {
+    constexpr double kSr = 48000.0;
+    ap::Engine eng;
+    eng.prepare(kSr, 256);
+
+    const auto runDuck = [&](float duckAmt, bool keyPresent) {
+        eng.reset();
+        ap::Params p = ap::Params::defaults();
+        p[ap::ParamId::mix] = 1.0f;
+        p[ap::ParamId::duck] = duckAmt;
+        p[ap::ParamId::envSource] = static_cast<float>(ap::EnvSource::sidechain);
+        p[ap::ParamId::envAttack] = 2.0f;
+        p[ap::ParamId::envRelease] = 80.0f;
+        p[ap::ParamId::limit] = 0.0f;
+        const ap::Transport tr{172.0, 0.0, true};
+
+        std::vector<float> l(16384), r(16384), sc(16384, 0.0f);
+        for (int i = 0; i < 16384; ++i) {
+            const float x = 0.35f * std::sin(2.0f * 3.14159265f * 660.0f * static_cast<float>(i) / 48000.0f);
+            l[static_cast<std::size_t>(i)] = x;
+            r[static_cast<std::size_t>(i)] = x;
+            if (keyPresent)
+                sc[static_cast<std::size_t>(i)] =
+                    0.9f * std::sin(2.0f * 3.14159265f * 100.0f * static_cast<float>(i) / 48000.0f);
+        }
+        for (int pos = 0; pos < 16384; pos += 256)
+            eng.process(p, tr, l.data() + pos, r.data() + pos, 256, sc.data() + pos, sc.data() + pos);
+        return rmsOf(l, r, 8192, 16384);
+    };
+
+    const double openRms = runDuck(0.9f, false);
+    const double duckedRms = runDuck(0.9f, true);
+    CHECK(openRms > 0.02);
+    CHECK(duckedRms < openRms * 0.35);
+}
+
+TEST_CASE("Playable MIDI Door gates and chokes active reverb tails cleanly", "[engine]") {
+    constexpr double kSr = 48000.0;
+    ap::Engine eng;
+    eng.prepare(kSr, 256);
+    const ap::Transport tr{172.0, 0.0, true};
+
+    // Mode 1: MIDI Choke — noteOn slams active tail shut.
+    {
+        eng.reset();
+        ap::Params p = ap::Params::defaults();
+        p[ap::ParamId::mix] = 1.0f;
+        p[ap::ParamId::decay] = 8000.0f;
+        p[ap::ParamId::chokeTime] = 8.0f;
+        p[ap::ParamId::midiDoor] = static_cast<float>(ap::MidiDoor::choke);
+
+        std::vector<float> l(36000, 0.0f), r(36000, 0.0f);
+        for (int i = 0; i < 2048; ++i)
+            l[static_cast<std::size_t>(i)] = r[static_cast<std::size_t>(i)] =
+                0.45f * std::sin(2.0f * 3.14159265f * 330.0f * static_cast<float>(i) / 48000.0f);
+        bool triggered = false;
+        for (int pos = 0; pos < 36000; pos += 256) {
+            if (!triggered && pos >= 24000) {
+                eng.noteOn(60);
+                triggered = true;
+            }
+            eng.process(p, tr, l.data() + pos, r.data() + pos, std::min(256, 36000 - pos));
+        }
+        CHECK(rmsOf(l, r, 16000, 22000) > 0.01);
+        CHECK(rmsOf(l, r, 26000, 35000) < 1.0e-4);
+    }
+
+    // Mode 2: MIDI Gate — reverb sounds while note held, shuts cleanly after noteOff.
+    {
+        eng.reset();
+        ap::Params p = ap::Params::defaults();
+        p[ap::ParamId::mix] = 1.0f;
+        p[ap::ParamId::decay] = 6000.0f;
+        p[ap::ParamId::chokeTime] = 8.0f;
+        p[ap::ParamId::midiDoor] = static_cast<float>(ap::MidiDoor::gate);
+
+        eng.noteOn(60);
+        std::vector<float> l(36000, 0.0f), r(36000, 0.0f);
+        for (int i = 0; i < 2048; ++i)
+            l[static_cast<std::size_t>(i)] = r[static_cast<std::size_t>(i)] =
+                0.45f * std::sin(2.0f * 3.14159265f * 330.0f * static_cast<float>(i) / 48000.0f);
+        bool released = false;
+        for (int pos = 0; pos < 36000; pos += 256) {
+            if (!released && pos >= 20000) {
+                eng.noteOff(60);
+                released = true;
+            }
+            eng.process(p, tr, l.data() + pos, r.data() + pos, std::min(256, 36000 - pos));
+        }
+        CHECK(rmsOf(l, r, 12000, 19000) > 0.01);
+        CHECK(rmsOf(l, r, 24000, 35000) < 1.0e-4);
+    }
+}
+
+TEST_CASE("Tempo-synced DVN window tracks transport BPM and all 4 FDN geometries process cleanly", "[engine]") {
+    constexpr double kSr = 48000.0;
+    ap::Params p = ap::Params::defaults();
+    p[ap::ParamId::dvnSync] = 1.0f;
+    p[ap::ParamId::dvnBeats] = 4.0f; // 1/4 note = 1 beat
+    CHECK(ap::effectiveDvnLengthMs(p, 120.0) == Catch::Approx(500.0).margin(0.1));
+    CHECK(ap::effectiveDvnLengthMs(p, 172.0) == Catch::Approx(60000.0 / 172.0).margin(0.1));
+
+    ap::Engine eng;
+    eng.prepare(kSr, 256);
+    const ap::Transport tr{140.0, 0.0, true};
+    for (int g = 0; g < 4; ++g) {
+        p[ap::ParamId::geometry] = static_cast<float>(g);
+        p[ap::ParamId::decayTilt] = g % 2 == 0 ? -0.6f : +0.6f;
+        std::vector<float> l(4096, 0.0f), r(4096, 0.0f);
+        l[0] = r[0] = 0.6f;
+        for (int pos = 0; pos < 4096; pos += 256)
+            eng.process(p, tr, l.data() + pos, r.data() + pos, 256);
+        for (float s : l)
+            REQUIRE(std::isfinite(s));
+        CHECK(rmsOf(l, r, 512, 4096) > 1.0e-4);
+    }
+}
+
+TEST_CASE("Engine tailSeconds covers the real -90 dBFS ring and reports infinity on Freeze", "[engine][tail]") {
+    constexpr double kSr = 48000.0;
+    constexpr double kFloor = 3.16227766e-5; // -90 dBFS
+    ap::Engine eng;
+    eng.prepare(kSr, 256);
+    const ap::Transport tr{120.0, 0.0, true};
+
+    {
+        ap::Params p = ap::Params::defaults();
+        p[ap::ParamId::freeze] = 1.0f;
+        CHECK(std::isinf(eng.tailSeconds(p, ap::ModRoutes{})));
+    }
+    {
+        ap::Params p = ap::Params::defaults();
+        p[ap::ParamId::decay] = 600.0f;
+        const double baseTail = eng.tailSeconds(p, ap::ModRoutes{});
+        ap::ModRoutes routes{};
+        routes[0] = ap::makeRoute(ap::ModSource::macro1, ap::ParamId::decay, 0.8f);
+        CHECK(eng.tailSeconds(p, routes) > baseTail + 1.0);
+    }
+
+    const auto measurePastTail = [&](ap::Params p) {
+        eng.reset();
+        const double reported = eng.tailSeconds(p, ap::ModRoutes{});
+        REQUIRE(std::isfinite(reported));
+        REQUIRE(reported > 0.5);
+        const int tailSamples = static_cast<int>(std::ceil(reported * kSr));
+        const int burstSamples = 256;
+        const int totalSamples = burstSamples + tailSamples + 4096;
+        std::vector<float> l(256), r(256);
+        double peakAfterTail = 0.0;
+        for (int pos = 0; pos < totalSamples; pos += 256) {
+            const int n = std::min(256, totalSamples - pos);
+            for (int i = 0; i < n; ++i) {
+                const int idx = pos + i;
+                const float x = idx < burstSamples
+                                    ? 0.9f * std::sin(2.0f * 3.14159265f * 220.0f * static_cast<float>(idx) / 48000.0f)
+                                    : 0.0f;
+                l[static_cast<std::size_t>(i)] = x;
+                r[static_cast<std::size_t>(i)] = x;
+            }
+            eng.process(p, tr, l.data(), r.data(), n);
+            if (pos >= burstSamples + tailSamples) {
+                for (int i = 0; i < n; ++i)
+                    peakAfterTail = std::max(peakAfterTail,
+                                             std::max(std::abs(static_cast<double>(l[static_cast<std::size_t>(i)])),
+                                                      std::abs(static_cast<double>(r[static_cast<std::size_t>(i)]))));
+            }
+        }
+        CAPTURE(reported, peakAfterTail);
+        CHECK(peakAfterTail <= kFloor);
+    };
+
+    {
+        ap::Params p = ap::Params::defaults();
+        p[ap::ParamId::mix] = 1.0f;
+        p[ap::ParamId::balance] = 0.5f;
+        p[ap::ParamId::geometry] = static_cast<float>(ap::FdnGeometry::cathedral);
+        p[ap::ParamId::decay] = 1200.0f;
+        p[ap::ParamId::decayTilt] = -0.8f;
+        p[ap::ParamId::shimmer] = 0.5f;
+        p[ap::ParamId::drive] = 0.5f;
+        p[ap::ParamId::limit] = 0.0f;
+        measurePastTail(p);
+    }
+    {
+        ap::Params p = ap::Params::defaults();
+        p[ap::ParamId::mix] = 1.0f;
+        p[ap::ParamId::balance] = -1.0f;
+        p[ap::ParamId::shape] = 1.0f;
+        p[ap::ParamId::dvnLength] = 1400.0f;
+        p[ap::ParamId::preDelay] = 120.0f;
+        p[ap::ParamId::decay] = 300.0f;
+        p[ap::ParamId::limit] = 0.0f;
+        measurePastTail(p);
+    }
+}

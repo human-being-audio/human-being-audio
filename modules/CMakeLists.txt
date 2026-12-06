@@ -29,6 +29,7 @@ add_executable(hba_modules_tests
     dsp/tests/GainTests.cpp
     dsp/tests/MotionTests.cpp
     dsp/tests/ProbeTests.cpp
+    dsp/tests/ScatteringTests.cpp
     dsp/tests/VoiceTests.cpp
     core/tests/CorePrimitivesTests.cpp
     core/tests/ModulationTests.cpp

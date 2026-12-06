@@ -1,3 +1,4 @@
+import aperture from "../../products/aperture/docs/parameters.json" with { type: "json" };
 import bench from "../../products/bench/docs/parameters.json" with { type: "json" };
 import conduit from "../../products/conduit/docs/parameters.json" with { type: "json" };
 import continuum from "../../products/continuum/docs/parameters.json" with { type: "json" };
@@ -117,6 +118,7 @@ const normalizeReference = (
 // Each product's parameter reference, generated from its parameter table by the product's own core test
 // (products/<slug>/docs/parameters.json; python3 factory/manuals/parameters.py writes it).
 export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
+  aperture: normalizeReference(aperture),
   bench: normalizeReference(bench),
   conduit: normalizeReference(conduit),
   continuum: normalizeReference(continuum),

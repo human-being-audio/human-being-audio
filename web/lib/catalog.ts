@@ -17,7 +17,8 @@ export type SculptureFormId =
   | "geodesic"
   | "triad"
   | "dipole"
-  | "panels";
+  | "panels"
+  | "iris";
 
 export type ProductSlug = keyof typeof studio.products;
 
@@ -485,6 +486,32 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     credits:
       "Includes 33 factory presets with eight macros each, Undo/Redo and A/B compare.",
   },
+  aperture: {
+    kind: "Playable velvet & shimmer reverb",
+    hue: 225,
+    bpm: 172,
+    form: "iris",
+    tagline:
+      "Non-exponential Dark Velvet Noise meets an 8×8 Kronecker shimmer chamber.",
+    alt: "Aperture non-exponential Dark Velvet Noise and 8x8 Kronecker FDN reverb interface",
+    body: "A hybrid playable reverb built from two acoustic worlds: a 128-pulse Dark Velvet Noise chamber that morphs continuously from tight exponential decay to tempo-synced reverse suction swells, and an 8×8 Kronecker Givens FDN with four acoustic geometries, bilinear Jot multiband Decay Tilt, decorrelated quadrature shimmer and a MIDI-playable acoustic Choke door.",
+    features: [
+      [
+        "Non-exponential Dark Velvet Noise",
+        "128 stratified boxcar pulses evaluated through a drift-free integer prefix-sum ring and stereo micro-diffuser. Morph Shape from tight room decay through flat gated plates to half-bar tempo-synced suction swells, with rate-independent Darkness sinc rolloff.",
+      ],
+      [
+        "8×8 Kronecker FDN, four geometries & Jot Decay Tilt",
+        "Switch smoothly across Chamber, Plate, Cathedral and just-intonation Harmonic delay lattices coupled by norm-preserving Givens scattering. Sculpt low-versus-high RT60 directly with per-line bilinear Jot shelves, Doppler wall inertia, Freeze and decorrelated stereo shimmer bounded by a passive energy tank.",
+      ],
+      [
+        "Playable MIDI Door & club-safe guardrails",
+        "Gate or choke tails rhythmically from MIDI clips via the raised-cosine acoustic door, keep low end strictly mono with LR4 Mono Sub Shield, protect crisp drum attacks with pure-wet Transient Shield, and lock Send return levels with session Mix Lock.",
+      ],
+    ],
+    credits:
+      "Includes 36 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
+  },
 };
 
 export const isProductSlug = (value: string): value is ProductSlug =>
@@ -505,6 +532,7 @@ const FAMILY: Partial<Record<ProductSlug, ProductFamily>> = {
   bench: "effect",
   conduit: "effect",
   diptych: "effect",
+  aperture: "effect",
   cutline: "midi",
   ligature: "midi",
 };
@@ -541,6 +569,7 @@ const buildProduct = (slug: ProductSlug): Product => {
 };
 
 export const PRODUCTS_BY_SLUG: Record<ProductSlug, Product> = {
+  aperture: buildProduct("aperture"),
   bench: buildProduct("bench"),
   conduit: buildProduct("conduit"),
   continuum: buildProduct("continuum"),
@@ -580,6 +609,7 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   triad: "Triad",
   dipole: "Dipole",
   panels: "Panels",
+  iris: "Iris",
 };
 
 export const SCULPTURE_FORMS: SculptureForm[] = PRODUCTS.map(
@@ -864,6 +894,25 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
       "Serial, Parallel & Mid/Side Sums",
       "Truth Tests With Sine Probes",
       "Via-Scaled Modulation Routes",
+    ],
+  },
+  {
+    num: "Chapter 16",
+    slug: "aperture",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.aperture.hue,
+    title:
+      "Playable Non-Exponential Reverb: Dark Velvet Noise, 8×8 Kronecker FDNs & Passive-Tank Shimmer",
+    summary:
+      "Build a drift-free integer prefix-sum Dark Velvet Noise chamber that morphs from decay to reverse suction, couple four 8-line acoustic geometries through norm-preserving Givens butterflies and bilinear Jot absorption shelves, and keep in-loop stereo shimmer unconditionally bounded with a passive energy tank.",
+    topics: [
+      "Integer Prefix-Sum Dark Velvet Noise",
+      "8×8 Kronecker Givens Scattering",
+      "Bilinear Jot Multiband Decay Tilt",
+      "Passive-Tank Decorrelated Shimmer",
+      "Playable Raised-Cosine MIDI Choke Door",
     ],
   },
   {

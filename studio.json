@@ -185,6 +185,17 @@
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
+    },
+    "aperture": {
+      "name": "Aperture",
+      "artifacts": "plugin/Aperture_artefacts/Release",
+      "bundle": "com.humanbeingmusic.aperture",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Aprt",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19,
+      "firstEdition": 2027
     }
   }
 }
