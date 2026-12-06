@@ -19,7 +19,7 @@ template <typename ProcessorT> juce::ValueTree& sessionTree(ProcessorT& processo
     if constexpr (requires { processor.state.state; })
         return processor.state.state;
     else
-        return processor.parameters.state;
+        return processor.getParameterState().state;
 }
 
 inline std::optional<double> sessionEditorScale(const juce::ValueTree& tree) {

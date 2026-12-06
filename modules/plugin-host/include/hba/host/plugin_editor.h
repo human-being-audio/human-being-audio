@@ -188,7 +188,8 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
             view_.setSize(getWidth(), getHeight());
 #endif
         // Any size not set here is the player's: a corner drag, or the host's window edge.
-        if (!settingSize_)
+        // A host that ignores the size limits (a 0 x 0 window) leaves the kept size as it was.
+        if (!settingSize_ && hba::ui::isEditorScale(scale()))
             setSessionEditorScale(session_, scale());
     }
 
