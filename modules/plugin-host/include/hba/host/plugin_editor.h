@@ -208,19 +208,20 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
 
   protected:
     // The work area (the screen less its system bars) of the screen around `point`, in the editor's logical pixels.
-    static hba::ui::EditorExtent workAreaAround(juce::Point<int> point) {
+    static hba::ui::EditorExtent workAreaAround(juce::Point<float> point) {
         const auto& displays = juce::Desktop::getInstance().getDisplays();
         const auto* display = displays.getDisplayForPoint(point);
         if (display == nullptr)
             display = displays.getPrimaryDisplay();
         if (display == nullptr)
             return hba::ui::kSmallestWorkArea;
-        return {display->userArea.getWidth(), display->userArea.getHeight()};
+        const auto area = display->userBounds.toNearestInt();
+        return {area.getWidth(), area.getHeight()};
     }
 
     // The editor opens where the player just double-clicked the plug-in, so on the screen under the pointer.
     double openingScale() const {
-        const auto workArea = workAreaAround(juce::Desktop::getMousePosition());
+        const auto workArea = workAreaAround(juce::Desktop::getMousePositionFloat());
         auto kept = sessionEditorScale(session_);
         if (!kept)
             kept = scaleDefault_.get();
