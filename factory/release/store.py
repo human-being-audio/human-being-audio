@@ -2,6 +2,7 @@
 
     store.py deliver <product> FILE...
     store.py deliver-bundle [--edition YEAR] FILE...
+    store.py bundle-versions [--edition YEAR]
     store.py open-edition YEAR
     store.py note <product|edition-YEAR> FILE
 
@@ -10,7 +11,9 @@ product belongs to every edition from its firstEdition on. `deliver` uploads eac
 product's installer, and adds it to the product's benefit and to every edition that holds the
 product, so buyers of the product and of those editions see the new version in their customer
 portal. `deliver-bundle` uploads one edition's All Plugins installers (bundle.py; the edition on
-sale by default) to that edition's benefit only. `open-edition` fills a new edition's benefit with
+sale by default) to that edition's benefit only, and refuses a file name the benefit already lists
+with other bytes. `bundle-versions` prints the version of each bundle the edition's benefit lists,
+one a line, so the nightly bundle never reuses one. `open-edition` fills a new edition's benefit with
 every installer its products' own buyers have: run it once after creating the edition in Polar,
 before it goes on sale. `note` replaces a benefit's read-me note with FILE, a .txt named as the
 note it replaces, archiving the old note and leaving every installer as it was. Earlier versions
@@ -249,13 +252,37 @@ def deliver(slug, files, polar, mapping):
     return file_ids
 
 
+def listed_files(benefit_id, polar):
+    """Polar's record of every file a benefit lists, archived ones included."""
+    listed = polar.downloadables(benefit_id).get("files") or []
+    return polar.files(listed) if listed else {}
+
+
+def bundle_versions(polar, mapping, edition=release.EDITION):
+    """The versions of the bundles the edition's benefit lists, archived ones included."""
+    target, = require(mapping, [release.edition_key(edition)])
+    names = [record.get("name") or "" for record in listed_files(target, polar).values()]
+    return sorted({re.search(r"-(\d+\.\d+\.\d+)", name)[1] for name in names if bundle.is_bundle_file(name, edition)},
+                  key=lambda version: tuple(map(int, version.split("."))))
+
+
 def deliver_bundle(files, polar, mapping, edition=release.EDITION):
     """An edition's All Plugins installers go to that edition's benefit alone: a single product's
-    buyers, and other editions' buyers, did not buy them."""
+    buyers, and other editions' buyers, did not buy them. A buyer tells files apart by name, so a
+    name the benefit already lists must hold the same bytes."""
     strays = [Path(path).name for path in files if not bundle.is_bundle_file(Path(path).name, edition)]
     if strays:
         raise ValueError(f"Not {bundle.title(edition)} installers: " + ", ".join(strays))
     target, = require(mapping, [release.edition_key(edition)])
+    records = listed_files(target, polar).values()
+    for path in map(Path, files):
+        digest = sha256_file(path)
+        digests = {digest.hex(), base64.b64encode(digest).decode()}
+        if any(record.get("name") == path.name
+               and not {record.get("checksum_sha256_hex"), record.get("checksum_sha256_base64")} & digests
+               for record in records):
+            raise ValueError(f"{bundle.title(edition)}'s benefit already lists a different {path.name}: "
+                             "give the rebuilt bundle a version of its own (bundle.yml -f version=...)")
     file_ids = upload_once(files, polar, [target])
     polar.attach(target, file_ids)
     return file_ids
@@ -328,6 +355,7 @@ def main():
     bundled = commands.add_parser("deliver-bundle")
     bundled.add_argument("--edition", type=int, default=release.EDITION)
     bundled.add_argument("files", nargs="+", type=Path)
+    commands.add_parser("bundle-versions").add_argument("--edition", type=int, default=release.EDITION)
     commands.add_parser("open-edition").add_argument("edition", type=int)
     readme = commands.add_parser("note")
     readme.add_argument("key", help="a paid product's slug or edition-<year>")
@@ -349,6 +377,9 @@ def main():
             for record_id in listed:
                 print(f"{state}: {records[record_id]['name']}, Polar file {record_id}, "
                       f"{records[record_id].get('size')} bytes", file=sys.stderr)
+        return
+    if args.command == "bundle-versions":
+        print("\n".join(bundle_versions(polar, mapping, args.edition)))
         return
     if args.command == "open-edition":
         file_ids = open_edition(args.edition, polar, mapping)
