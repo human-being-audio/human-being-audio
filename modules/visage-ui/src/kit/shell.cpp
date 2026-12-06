@@ -163,8 +163,11 @@ double Shell::measureFrame(int frames) {
 
 int Shell::framesRedrawn(int frames, std::vector<std::string>* who) {
     auto* handler = rootFrame().eventHandler();
-    if (handler == nullptr)
-        return 0;
+    if (handler == nullptr) { // with no window to watch, nothing is shown to be at rest
+        if (who != nullptr)
+            who->push_back("no window");
+        return frames;
+    }
     const auto original = handler->request_redraw;
     bool asked = false;
     handler->request_redraw = [&](visage::Frame* frame) {

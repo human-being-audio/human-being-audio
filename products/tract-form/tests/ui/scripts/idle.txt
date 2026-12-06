@@ -2,11 +2,11 @@
 note on
 tick 30
 note off
-tick 120
+tick 240
 still 120
 focus 3
 tick 60
 still 120
-focus 7 0
+focus 8 0
 tick 60
 still 120

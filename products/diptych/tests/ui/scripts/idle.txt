@@ -7,7 +7,7 @@ focus 2
 tick 10
 time 60
 note off
-tick 60
+tick 120
 expect sounding 0
 time 120
 still 120

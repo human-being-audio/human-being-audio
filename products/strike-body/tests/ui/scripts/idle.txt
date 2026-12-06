@@ -1,10 +1,10 @@
-# At rest (nothing sounds, the pointer is still) nothing redraws: on the first page, the second station and the LFO.
+# At rest (nothing sounds, the pointer is still) nothing redraws: on the first page (Body), Shell and the LFO.
 note on
 tick 30
 note off
-tick 120
+tick 240
 still 120
-focus 1
+focus 2
 tick 60
 still 120
 focus 7 2

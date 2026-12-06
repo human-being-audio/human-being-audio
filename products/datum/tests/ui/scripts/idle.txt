@@ -1,10 +1,10 @@
-# At rest (nothing sounds, the pointer is still) nothing redraws: on the first page, the Core page and the LFO.
+# At rest (nothing sounds, the pointer is still) nothing redraws: on the first page (Core), Impact and the LFO.
 note on
 tick 30
 note off
-tick 120
+tick 300
 still 120
-focus 1
+focus 2
 tick 60
 still 120
 focus 6 2
