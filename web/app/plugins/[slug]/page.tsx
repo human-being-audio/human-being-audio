@@ -324,7 +324,7 @@ const BuyBarActions = ({ bundle, buy, product }: BuyBarProps) => {
       className="btn btn--primary"
       href={`${STUDIO.repository}/tree/main/products/${product.slug}`}
     >
-      Source on GitHub ↗
+      Source ↗
     </a>
   );
 };

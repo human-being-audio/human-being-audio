@@ -2769,7 +2769,6 @@
   }
   .buybar__inner {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2) var(--space-4);
@@ -2780,12 +2779,25 @@
   }
   .buybar__actions {
     display: flex;
-    flex-wrap: wrap;
+    flex-shrink: 0;
     align-items: center;
     gap: var(--space-2);
+    @media (width < 42rem) {
+      & .btn {
+        padding-inline: 0.7rem;
+        font-size: var(--step--2);
+      }
+      & .btn--bundle:not(.btn--primary) {
+        display: none;
+      }
+    }
   }
   .buybar p {
     font-stretch: 112%;
+    min-inline-size: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
