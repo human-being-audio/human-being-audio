@@ -95,7 +95,7 @@ jobs:
           options=(--allow-unreleased --delivered-version "$delivered" --taken "$RUNNER_TEMP/taken")
           if [[ -s $RUNNER_TEMP/delivered.json ]]; then options+=(--delivered "$RUNNER_TEMP/delivered.json"); fi
           python3 factory/release/bundle.py stale --releases "$RUNNER_TEMP/releases.jsonl" --version "$version" "${options[@]}" > "$RUNNER_TEMP/stale"
-          IFS=$'\t' read -r stale reason < "$RUNNER_TEMP/stale"
+          IFS=$'\t' read -r stale version reason < "$RUNNER_TEMP/stale"
           echo "$reason" >> "$GITHUB_STEP_SUMMARY"
           echo "::notice::$reason"
           echo "stale=$stale" >> "$GITHUB_OUTPUT"

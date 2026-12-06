@@ -412,40 +412,55 @@ class CurrentTests(Planned):
         self.assertTrue(f"{bundle.ARCHIVE_TAG}-{year}/v2026.12.10".startswith("all-plugins-"))
 
     def test_a_bundle_holding_every_newest_release_stays(self):
-        due, reason = bundle.stale(self.releases, "2026.12.3", "2026.12.2", self.manifest, ["2026.12.2"])
+        due, _, reason = bundle.stale(self.releases, "2026.12.3", "2026.12.2", self.manifest, ["2026.12.2"])
         self.assertFalse(due)
         self.assertIn("newest release", reason)
 
     def test_a_newer_release_delivers_a_bundle_and_names_what_changed(self):
         slug, name = PAID[1], release.PRODUCTS[PAID[1]]["name"]
         releases = self.releases + [published(slug, "1.1.1")]
-        due, reason = bundle.stale(releases, "2026.12.3", "2026.12.2", self.manifest, ["2026.12.2"])
+        due, version, reason = bundle.stale(releases, "2026.12.3", "2026.12.2", self.manifest, ["2026.12.2"])
         self.assertTrue(due)
+        self.assertEqual(version, "2026.12.3")
         self.assertIn(f"{name} 1.1.0 is now 1.1.1", reason)
-        due, reason = bundle.stale(releases[1:], "2026.12.3", "2026.12.2", self.manifest, allow_unreleased=True)
+        due, _, reason = bundle.stale(releases[1:], "2026.12.3", "2026.12.2", self.manifest, allow_unreleased=True)
         self.assertTrue(due)
         self.assertIn(f"{release.PRODUCTS[PAID[0]]['name']} has no published release now", reason)
 
     def test_a_bundle_archived_but_missing_from_the_store_is_delivered_again(self):
         # The deliver job archives before it uploads, so a failed upload leaves an archive ahead of the store.
-        due, reason = bundle.stale(self.releases, "2026.12.3", "2026.12.2", self.manifest, ["2026.12.1"])
+        due, _, reason = bundle.stale(self.releases, "2026.12.3", "2026.12.2", self.manifest, ["2026.12.1"])
         self.assertTrue(due)
         self.assertIn("2026.12.2 is archived but not in the store", reason)
 
-    def test_without_a_record_it_delivers_unless_the_days_version_is_taken(self):
-        self.assertTrue(bundle.stale(self.releases, "2026.12.3")[0])
+    def test_without_a_record_it_delivers(self):
+        self.assertEqual(bundle.stale(self.releases, "2026.12.3")[:2], (True, "2026.12.3"))
         self.assertTrue(bundle.stale(self.releases, "2026.12.3", "2026.12.2")[0])
-        due, reason = bundle.stale(self.releases, "2026.12.3", taken=["2026.12.3"])
-        self.assertFalse(due)
-        self.assertIn("next nightly run", reason)
+        self.assertEqual(bundle.stale(self.releases, "2026.12.3", taken=["2026.12.3"])[:2], (True, "2026.12.4"))
 
-    def test_a_change_waits_for_the_next_day_when_the_days_version_is_delivered(self):
+    def test_a_change_is_delivered_the_same_night_under_the_next_free_version(self):
+        # A taken day's version once made the nightly wait for the next date, and a hand-started delivery
+        # under a later date made it wait again: a paid release sat out of the bundle for days.
         releases = self.releases + [published(PAID[0], "1.0.1")]
-        for delivered_version, taken in (("2026.12.2", ()), ("2026.12.1", ["2026.12.2"])):
+        for delivered_version, taken, expected in (("2026.12.2", (), "2026.12.3"),
+                                                   ("2026.12.1", ["2026.12.2"], "2026.12.3"),
+                                                   ("2026.12.3", ["2026.12.3"], "2026.12.4")):
             with self.subTest(delivered=delivered_version, taken=taken):
-                due, reason = bundle.stale(releases, "2026.12.2", delivered_version, self.manifest, taken)
-                self.assertFalse(due)
-                self.assertIn("next nightly run", reason)
+                due, version, reason = bundle.stale(releases, "2026.12.2", delivered_version, self.manifest, taken)
+                self.assertTrue(due)
+                self.assertEqual(version, expected)
+                self.assertIn(f"delivering {bundle.title(release.EDITION)} {expected}", reason)
+
+    def test_the_free_version_is_the_days_date_or_the_day_after_the_newest(self):
+        for today, taken, expected in (("2026.12.6", [], "2026.12.6"),
+                                       ("2026.12.6", ["2026.12.5"], "2026.12.6"),
+                                       ("2026.12.6", ["2026.12.6"], "2026.12.7"),
+                                       ("2026.12.6", ["2026.12.2", "2026.12.7"], "2026.12.8"),
+                                       ("2026.12.31", ["2026.12.31"], "2027.1.1"),
+                                       ("2027.2.28", ["2027.2.28"], "2027.3.1"),
+                                       ("2026.12.6", ["2026.12.40"], "2026.12.41")):
+            with self.subTest(today=today, taken=taken):
+                self.assertEqual(bundle.free_version(today, taken), expected)
 
     def test_stale_prints_a_tab_separated_verdict_for_the_workflow(self):
         folder = Path(self.tmp.name)
@@ -456,8 +471,9 @@ class CurrentTests(Planned):
                                   "--version", "2026.12.3", "--delivered-version", "2026.12.2", "--delivered",
                                   str(folder / "bundle.json"), "--taken", str(folder / "taken")],
                                  check=True, capture_output=True, text=True).stdout
-        verdict, reason = printed.rstrip("\n").split("\t")
+        verdict, version, reason = printed.rstrip("\n").split("\t")
         self.assertEqual(verdict, "false")
+        self.assertEqual(version, "2026.12.3")
         self.assertIn("newest release", reason)
 
     def test_the_read_me_note_names_the_bundle_and_every_plug_in_version(self):
