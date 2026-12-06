@@ -3,8 +3,6 @@
 
 #include "PluginEditor.h"
 
-#include <hba/host/sidechain.h>
-
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -66,6 +64,7 @@ double PluginProcessor::getTailLengthSeconds() const {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    widener_.prepare(samplesPerBlock);
     const double sr = sampleRate > 8000.0 ? sampleRate : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
@@ -147,18 +146,7 @@ void PluginProcessor::servicePendingTasks() {
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
-    const auto& in = layouts.getMainInputChannelSet();
-    const auto& out = layouts.getMainOutputChannelSet();
-    if (in != out)
-        return false;
-    if (in != juce::AudioChannelSet::stereo() && in != juce::AudioChannelSet::mono())
-        return false;
-    if (layouts.inputBuses.size() > 1) {
-        const auto& sc = layouts.getChannelSet(true, 1);
-        if (!sc.isDisabled() && sc != juce::AudioChannelSet::mono() && sc != juce::AudioChannelSet::stereo())
-            return false;
-    }
-    return true;
+    return hba::host::isEffectLayoutSupported(layouts);
 }
 
 Transport PluginProcessor::readTransport(int numSamples) {
@@ -201,13 +189,11 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_});
 }
 
-void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, bool bypassed) {
-    auto mainBus = getBusBuffer(buffer, true, 0);
-    const int channels = std::min(mainBus.getNumChannels(), static_cast<int>(dryDelay_.size()));
-    for (int ch = 0; ch < channels; ++ch) {
+void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed) {
+    for (int ch = 0; ch < std::min(channels, static_cast<int>(dryDelay_.size())); ++ch) {
         auto& d = dryDelay_[static_cast<std::size_t>(ch)];
-        auto* data = mainBus.getWritePointer(ch);
-        for (int i = 0; i < mainBus.getNumSamples(); ++i) {
+        auto* data = buffer.getWritePointer(ch);
+        for (int i = 0; i < buffer.getNumSamples(); ++i) {
             const float dry = d.process(data[i]);
             if (bypassed)
                 data[i] = dry;
@@ -218,7 +204,7 @@ void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, bool byp
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
     wasBypassed_ = true;
-    advanceDryDelay(buffer, true);
+    advanceDryDelay(buffer, widener_.widen(*this, buffer), true);
     for (const auto event : midi)
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
@@ -246,23 +232,20 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (matrix.pull(audioRoutes_))
         engine_.setRoutes(audioRoutes_);
 
-    advanceDryDelay(buffer, false);
-
-    auto mainBus = getBusBuffer(buffer, true, 0);
-    const int mainCh = mainBus.getNumChannels();
-    if (mainCh <= 0)
-        return;
-
+    // The sidechain (input bus 1), and a mono track on a stereo output played on both sides.
     const float* scL = nullptr;
     const float* scR = nullptr;
-    hba::host::getSidechainPointers(*this, buffer, scL, scR, 1);
+    const int mainCh = std::min(widener_.widen(*this, buffer, scL, scR), 2);
+    if (mainCh <= 0)
+        return;
+    advanceDryDelay(buffer, mainCh, false);
     const Params params = values_.snapshot();
     const Transport baseTr = readTransport(numSamples);
     const double sr = sampleRate_.load(std::memory_order_relaxed);
     const double beatsPerSample = (std::clamp(baseTr.bpm, 40.0, 260.0) / 60.0) / std::max(sr, 8000.0);
 
-    float* baseL = mainBus.getWritePointer(0);
-    float* baseR = mainCh > 1 ? mainBus.getWritePointer(1) : nullptr;
+    float* baseL = buffer.getWritePointer(0);
+    float* baseR = mainCh > 1 ? buffer.getWritePointer(1) : nullptr;
 
     float hostPeakL = 0.0f;
     float hostPeakR = 0.0f;

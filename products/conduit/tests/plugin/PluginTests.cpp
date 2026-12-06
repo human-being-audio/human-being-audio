@@ -5,12 +5,14 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/effect_bus_probe.h>
 
 #include <embedded/cd_brand.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <memory>
 #include <string>
 
 using Catch::Approx;
@@ -267,4 +269,20 @@ TEST_CASE("Conduit rings out inside the tail it reports to the host", "[plugin][
 
     set("auditionScene", static_cast<float>(cd::AuditionScene::kickSub));
     CHECK(std::isinf(proc.getTailLengthSeconds()));
+}
+
+TEST_CASE("Conduit on a mono track outputs stereo, with or without its sidechain", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    using Set = juce::AudioChannelSet;
+    for (const auto& sidechain : {Set::disabled(), Set::mono(), Set::stereo()}) {
+        INFO("sidechain " << sidechain.getDescription());
+        auto proc = std::make_unique<cd::PluginProcessor>();
+        const auto take = hba::host::playMonoToStereo(*proc, sidechain);
+        CHECK(take.auListsIt);
+        REQUIRE(take.accepted);
+        CHECK(take.outputChannels == 2);
+        CHECK(take.finite);
+        CHECK(take.rmsLeft > 1.0e-3);
+        CHECK(take.rmsRight > 1.0e-3);
+    }
 }

@@ -7,7 +7,6 @@
 
 #include <hba/core/preset_json.h>
 #include <hba/host/render_midi_block.h>
-#include <hba/host/sidechain.h>
 
 #include <algorithm>
 #include <optional>
@@ -64,6 +63,7 @@ double PluginProcessor::getTailLengthSeconds() const {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    widener_.prepare(samplesPerBlock);
     sampleRate_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
     const auto scratchSize = static_cast<std::size_t>(std::max(4096, blockSize_));
@@ -101,18 +101,7 @@ void PluginProcessor::handleAsyncUpdate() {
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
-    const auto& in = layouts.getMainInputChannelSet();
-    const auto& out = layouts.getMainOutputChannelSet();
-    if (in != out)
-        return false;
-    if (in != juce::AudioChannelSet::stereo() && in != juce::AudioChannelSet::mono())
-        return false;
-    if (layouts.inputBuses.size() > 1) {
-        const auto& sc = layouts.getChannelSet(true, 1);
-        if (!sc.isDisabled() && sc != juce::AudioChannelSet::mono() && sc != juce::AudioChannelSet::stereo())
-            return false;
-    }
-    return true;
+    return hba::host::isEffectLayoutSupported(layouts);
 }
 
 Transport PluginProcessor::readTransport() const {
@@ -158,8 +147,7 @@ void PluginProcessor::reset() {
         delay.clear();
 }
 
-void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, bool bypassed) {
-    const int channels = std::min(getMainBusNumInputChannels(), buffer.getNumChannels());
+void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed) {
     for (int ch = 0; ch < std::min(channels, 2); ++ch) {
         auto& delay = dryDelay_[static_cast<std::size_t>(ch)];
         auto* data = buffer.getWritePointer(ch);
@@ -172,7 +160,7 @@ void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, bool byp
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
-    advanceDryDelay(buffer, true);
+    advanceDryDelay(buffer, widener_.widen(*this, buffer), true);
     for (const auto event : midi)
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
@@ -187,15 +175,15 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (numSamples <= 0 || totalChannels < 1)
         return;
 
-    advanceDryDelay(buffer, false);
-    // The main bus alone (a stereo sidechain must never be mistaken for the right channel of a mono track).
-    const int mainCh = std::min({totalChannels, std::max(1, getChannelCountOfBus(true, 0)), 2});
-    juce::AudioBuffer<float> mainBus(buffer.getArrayOfWritePointers(), mainCh, numSamples);
-    const bool isMono = mainCh == 1;
-
     const float* scLeft = nullptr;
     const float* scRight = nullptr;
-    const bool hasSidechain = hba::host::getSidechainPointers(*this, buffer, scLeft, scRight, 1);
+    // The main bus alone (a stereo sidechain must never be mistaken for the right channel of a mono track); a mono
+    // track on a stereo output plays on both sides.
+    const int mainCh = std::clamp(widener_.widen(*this, buffer, scLeft, scRight), 1, 2);
+    const bool hasSidechain = scLeft != nullptr;
+    advanceDryDelay(buffer, mainCh, false);
+    juce::AudioBuffer<float> mainBus(buffer.getArrayOfWritePointers(), mainCh, numSamples);
+    const bool isMono = mainCh == 1;
 
     const Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
