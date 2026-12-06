@@ -18,7 +18,13 @@ export interface BundleSummary {
   readonly slugs: readonly ProductSlug[];
 }
 
+export interface ProductOfferOptions {
+  readonly hasRelease?: boolean;
+  readonly unavailable?: boolean;
+}
+
 export interface ProductOfferResult {
+  bundle: string | null;
   buy: string | null;
   linked: (asset: DownloadOfferAsset) => boolean;
 }
@@ -158,17 +164,24 @@ export const sellsHere = (
   );
 };
 
-// What a product's card offers. `buy` is its checkout link whenever this deployment sells the
-// product, whatever GitHub says: a paid product with no release yet, or whose release could not
-// be read, still sells. `linked(asset)` says whether the card links one of a release's downloads:
-// it has a url, and the store doesn't sell it here.
+// What a product's card offers. `buy` and `bundle` are checkout links whenever this deployment
+// sells them and either a public release exists or the release feed is temporarily unreachable
+// (so a GitHub outage never breaks checkout). A paid product whose feed answered cleanly with no
+// release yet suppresses plain Buy links so it never sells as an unannounced pre-order.
+// `linked(asset)` says whether the card links one of a release's downloads: it has a url, and
+// the store doesn't sell it here.
 export const productOffer = (
   product: Pick<Product, "slug" | "tier">,
-  env: StoreEnv = process.env
+  env: StoreEnv = process.env,
+  options: ProductOfferOptions = {}
 ): ProductOfferResult => {
+  const { hasRelease = true, unavailable = false } = options;
+  const releasedOrUncertain = hasRelease || unavailable;
   const sold = product.tier === "paid" && sellsHere(product.slug, env);
+  const bundleSold = product.tier === "paid" && sellsHere(BUNDLE, env);
   return {
-    buy: sold ? checkoutHref(product.slug) : null,
+    bundle: bundleSold && releasedOrUncertain ? checkoutHref(BUNDLE) : null,
+    buy: sold && releasedOrUncertain ? checkoutHref(product.slug) : null,
     linked: (asset: DownloadOfferAsset) =>
       typeof asset.url === "string" &&
       asset.url.length > 0 &&

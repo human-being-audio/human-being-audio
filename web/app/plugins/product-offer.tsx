@@ -1,10 +1,11 @@
+import Link from "next/link";
+
 import type { Product } from "../../lib/catalog.ts";
-import { PLATFORMS } from "../../lib/catalog.ts";
+import { PLATFORMS, STUDIO } from "../../lib/catalog.ts";
 import type { ProductRelease } from "../../lib/releases.ts";
 import { SYSTEMS } from "../../lib/requirements.ts";
 import {
   BUNDLE,
-  checkoutHref,
   formatPrice,
   nameOf,
   PORTAL,
@@ -16,8 +17,9 @@ import {
 import SaleTerms from "../sale-terms.tsx";
 
 interface OfferNotesInput {
-  bundle: boolean;
+  bundle: string | null;
   buy: string | null;
+  paid: boolean;
   release: ProductRelease | undefined;
   unavailable: boolean;
 }
@@ -25,11 +27,12 @@ interface OfferNotesInput {
 const offerNotes = ({
   bundle,
   buy,
+  paid,
   release,
   unavailable,
 }: OfferNotesInput): string[] => {
   const notes: string[] = [];
-  if (buy !== null || bundle) {
+  if (buy !== null || bundle !== null) {
     notes.push(
       `The source is free on GitHub. Buying gets the signed ${SYSTEMS} installers, every update in your store library, and support.`
     );
@@ -48,6 +51,10 @@ const offerNotes = ({
     );
   } else if (unavailable) {
     notes.push("Download status is temporarily unavailable.");
+  } else if (paid) {
+    notes.push(
+      "A packaged studio release has yet to be published. Signed installers go on sale here with its first release; the source is free on GitHub."
+    );
   } else {
     notes.push("A packaged studio release has yet to be published.");
   }
@@ -60,20 +67,25 @@ export interface ProductOfferProps {
   unavailable: boolean;
 }
 
-// What a plug-in page offers at the top: Buy when this deployment's store sells it, and every
-// download its GitHub release links. Buy links are GETs that open a checkout, so crawlers must not
-// follow them (rel="nofollow"; robots.txt also keeps them off /api/).
+// What a plug-in page offers at the top: Buy when this deployment's store sells it and a release
+// exists (or the feed is temporarily unavailable), and every download its GitHub release links.
+// Buy links are GETs that open a checkout, so crawlers must not follow them (rel="nofollow";
+// robots.txt also keeps them off /api/).
 export const ProductOffer = ({
   product,
   release,
   unavailable,
 }: ProductOfferProps) => {
   const { slug, name } = product;
-  const { buy, linked } = productOffer(product);
-  const bundle = product.tier === "paid" && sellsHere(BUNDLE);
+  const { buy, bundle, linked } = productOffer(product, process.env, {
+    hasRelease: release !== undefined,
+    unavailable,
+  });
   const downloads = release?.downloads.filter(linked) ?? [];
   // The release check (web/release/downloads.spec.ts) finds a new version by this heading.
   const verb = product.tier === "paid" ? "Get" : "Download";
+  const hasPrimaryAction =
+    buy !== null || bundle !== null || downloads.length > 0;
   return (
     <div className="offer">
       <h2 className="offer__title">
@@ -93,14 +105,14 @@ export const ProductOffer = ({
             Buy {name} · {formatPrice(product.price)}
           </a>
         )}
-        {bundle && (
+        {bundle !== null && (
           <a
             className={
               buy === null ? "btn btn--primary btn--bundle" : "btn btn--bundle"
             }
             data-product={storeKey(BUNDLE)}
             data-track="buy"
-            href={checkoutHref(BUNDLE)}
+            href={bundle}
             rel="nofollow"
           >
             Buy {nameOf(BUNDLE)} · {formatPrice(priceOf(BUNDLE))}
@@ -108,7 +120,9 @@ export const ProductOffer = ({
         )}
         {downloads.map((asset) => (
           <a
-            className={buy === null && !bundle ? "btn btn--primary" : "btn"}
+            className={
+              buy === null && bundle === null ? "btn btn--primary" : "btn"
+            }
             data-os={asset.os}
             data-product={slug}
             data-track="download"
@@ -118,13 +132,34 @@ export const ProductOffer = ({
             {PLATFORMS[asset.os]}
           </a>
         ))}
+        {!hasPrimaryAction && (
+          <>
+            <a
+              className="btn"
+              href={`${STUDIO.repository}/tree/main/products/${slug}`}
+            >
+              Source on GitHub ↗
+            </a>
+            {product.tier === "paid" && sellsHere(BUNDLE) && (
+              <Link className="btn btn--quiet" href="/#buy">
+                Included in {nameOf(BUNDLE)} →
+              </Link>
+            )}
+          </>
+        )}
       </div>
-      {offerNotes({ bundle, buy, release, unavailable }).map((note) => (
+      {offerNotes({
+        bundle,
+        buy,
+        paid: product.tier === "paid",
+        release,
+        unavailable,
+      }).map((note) => (
         <p className="offer__note muted" key={note}>
           {note}
         </p>
       ))}
-      {(buy !== null || bundle) && (
+      {(buy !== null || bundle !== null) && (
         <p className="offer__note">
           Already a buyer? <a href={PORTAL}>Get your downloads ↗</a>
         </p>
