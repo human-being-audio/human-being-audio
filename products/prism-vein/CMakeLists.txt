@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
-project(PrismVein VERSION 1.1.2 LANGUAGES C CXX)
+project(PrismVein VERSION 1.1.3 LANGUAGES C CXX)
 
 include("${PROJECT_SOURCE_DIR}/../../cmake/StudioProject.cmake")
 hba_product_setup(PV)
