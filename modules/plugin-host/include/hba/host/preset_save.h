@@ -6,13 +6,18 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <cerrno>
+#include <charconv>
+#include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <optional>
+#include <random>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -91,6 +96,19 @@ namespace detail {
 inline std::string errnoReason(int code) {
     return code != 0 ? std::error_code(code, std::generic_category()).message() : std::string{};
 }
+
+// Distinct for every save, in this process and across processes, so two instances saving at once never share
+// (and never delete) each other's temporary file.
+inline std::string saveTag() {
+    static std::atomic<std::uint64_t> count{0};
+    std::random_device seed;
+    const auto clock = static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    const std::uint64_t tag = (static_cast<std::uint64_t>(seed()) << 32) ^ static_cast<std::uint64_t>(seed()) ^ clock ^
+                              (count.fetch_add(1) * 0x9e3779b97f4a7c15ULL);
+    std::array<char, 16> text{};
+    const auto end = std::to_chars(text.data(), text.data() + text.size(), tag, 16).ptr;
+    return std::string(text.data(), end);
+}
 } // namespace detail
 
 // Writes `text` as the preset `name` in `directory`. An existing file is replaced only when `replace` is set;
@@ -127,7 +145,7 @@ inline PresetSaveResult writeUserPreset(const std::filesystem::path& directory, 
         return result;
     }
 
-    const auto temporary = directory / utf8Path("." + stem + ".json.saving");
+    const auto temporary = directory / utf8Path("." + stem + "." + detail::saveTag() + ".saving");
     const auto fail = [&](std::string reason) {
         std::error_code ignored;
         fs::remove(temporary, ignored);
@@ -148,8 +166,9 @@ inline PresetSaveResult writeUserPreset(const std::filesystem::path& directory, 
     }
 
     fs::rename(temporary, result.file, ec);
-    if (ec && fs::is_regular_file(result.file, probe)) {
-        // Some file systems will not move a file over another: make room, then move.
+    if (ec && replace && fs::exists(temporary, probe) && fs::is_regular_file(result.file, probe)) {
+        // Some file systems will not move a file over another: make room, then move. Only when replacing
+        // was asked for and this save's own file is still there to move.
         std::error_code removed;
         if (fs::remove(result.file, removed))
             fs::rename(temporary, result.file, ec);

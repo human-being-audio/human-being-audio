@@ -104,6 +104,16 @@ TEST_CASE("An existing preset is replaced only when asked", "[preset-save]") {
     CHECK(namesIn(scratch.root) == std::vector<std::string>{"Lead.json"});
 }
 
+TEST_CASE("Every save writes through its own temporary file", "[preset-save]") {
+    Scratch scratch;
+    // What a save in another instance would have left mid-write under the same name.
+    std::ofstream(scratch.root / ".Lead.json.saving") << "another instance's half-written preset";
+    REQUIRE(writeUserPreset(scratch.root, "Lead", "mine", false).ok());
+    CHECK(readText(scratch.root / "Lead.json") == "mine");
+    CHECK(readText(scratch.root / ".Lead.json.saving") == "another instance's half-written preset");
+    CHECK(hba::host::detail::saveTag() != hba::host::detail::saveTag());
+}
+
 TEST_CASE("Two names that make the same file name clash", "[preset-save]") {
     Scratch scratch;
     REQUIRE(writeUserPreset(scratch.root, "A/B", "first", false).ok());
