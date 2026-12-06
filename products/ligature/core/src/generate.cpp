@@ -854,15 +854,30 @@ void genMelody(Ctx& x) {
         return;
     }
 
-    for (int b = 0; b < bars; ++b) {
-        const bool barOv = x.hasBarOverride(b);
-        Rng localR = barOv ? x.barRngR(b) : x.rr;
-        Rng localP = barOv ? x.barRngP(b) : x.rp;
+    // Rate sets how long a melody cell lasts: a bar at 1, half a bar at 2, two bars at 0.5. Each cell is a phrase
+    // unit, and at the default rate the units are the bars.
+    const float unitLen = static_cast<float>(kStepsPerBar) / ps.rate;
+    const int units = std::max(1, static_cast<int>(std::ceil(static_cast<float>(total) / unitLen - 0.001f)));
+    for (int b = 0; b < units; ++b) {
+        const float unitStart = static_cast<float>(b) * unitLen;
+        const int bar = std::min(bars - 1, static_cast<int>(unitStart) / kStepsPerBar);
+        const int lastBar = std::min(bars - 1, static_cast<int>(unitStart + unitLen - 0.01f) / kStepsPerBar);
+        // A phrase longer than a bar takes a new take of any bar it covers, so every bar's take changes it.
+        bool barOv = false;
+        Rng localR = x.rr;
+        Rng localP = x.rp;
+        for (int k = bar; k <= lastBar; ++k) {
+            if (!x.hasBarOverride(k))
+                continue;
+            localR.a = (barOv ? localR.a : 0u) ^ x.barRngR(k).a;
+            localP.a = (barOv ? localP.a : 0u) ^ x.barRngP(k).a;
+            barOv = true;
+        }
 
         char form = 'A';
-        if (bars == 1)
+        if (units == 1)
             form = 'C';
-        else if (bars == 2)
+        else if (units == 2)
             form = b == 0 ? 'A' : 'C';
         else
             form = "AXBC"[b % 4];
@@ -931,7 +946,7 @@ void genMelody(Ctx& x) {
         // On 4/8/16-bar bridges, melody opens intimate in Act 0 and climbs across Acts 1 -> 2 -> 3!
         int phraseCenter = mid;
         if (x.it.bridge && bars >= 4) {
-            const int act = std::clamp((b * 4) / std::max(1, bars), 0, 3);
+            const int act = std::clamp((b * 4) / units, 0, 3);
             static constexpr std::array<int, 4> kBridgeArc{-3, 0, 3, 5};
             phraseCenter = std::clamp(mid + kBridgeArc[static_cast<std::size_t>(act)], lo + 2, hi - 2);
         } else {
@@ -940,7 +955,7 @@ void genMelody(Ctx& x) {
 
         // Bar-level chord anchor: each bar sequences the SAME motif relative to its chord's sweet chord tone
         // (3rd/5th/root)!
-        const int barSpanIdx = spanIndexAt(x.spans, static_cast<float>(b * kStepsPerBar) + 0.01f);
+        const int barSpanIdx = spanIndexAt(x.spans, unitStart + 0.01f);
         const auto& barSp = x.spans[static_cast<std::size_t>(barSpanIdx)];
         const auto barCt = chordPcs(barSp.chord);
         int barAnchor = nearestPc(phraseCenter, barCt);
@@ -957,7 +972,7 @@ void genMelody(Ctx& x) {
                 continue;
             if (dens < 0.25f && j > 1)
                 continue;
-            const float t = static_cast<float>(b * kStepsPerBar) + s;
+            const float t = unitStart + s / ps.rate;
             if (t >= static_cast<float>(total))
                 continue;
 
@@ -1027,7 +1042,7 @@ void genMelody(Ctx& x) {
                 }
             }
 
-            const bool bridgeCadence = x.it.bridge && b == bars - 1 && j + 1 == cell.size() && x.it.hasTarget;
+            const bool bridgeCadence = x.it.bridge && b == units - 1 && j + 1 == cell.size() && x.it.hasTarget;
             if (bridgeCadence) {
                 const auto targetCt = chordPcs(x.it.targetChord);
                 int best = nearestPc(cur, ct);
@@ -1091,8 +1106,8 @@ void genMelody(Ctx& x) {
             else if (ps.style == 3)
                 vel = isStrongBeat ? 0.80f : 0.72f; // silky legato balance
 
-            x.notes.push_back(
-                {t, std::max(0.5f, std::min(d - 0.2f, static_cast<float>(total) - t)), p, vel, Role::melody, 0, si});
+            const float dur = std::max(0.5f, std::min(d / ps.rate - 0.2f, static_cast<float>(total) - t));
+            x.notes.push_back({t, dur, p, vel, Role::melody, 0, si});
         }
     }
 }

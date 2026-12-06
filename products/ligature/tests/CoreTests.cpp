@@ -11,12 +11,16 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <memory>
 #include <set>
 #include <sstream>
+#include <string>
+#include <vector>
 
 using namespace lg;
 
@@ -25,6 +29,57 @@ const Key kC{0, Mode::major};
 const Key kFm{5, Mode::minor};
 
 std::string num(int root, Quality q, Key k) { return analyze(makeChord(root, q), k).numeral; }
+
+std::vector<Song> factorySongs() {
+    namespace fs = std::filesystem;
+    std::vector<fs::path> paths;
+    for (const auto& entry : fs::directory_iterator(fs::path{LG_PRESET_DIR}))
+        if (entry.path().extension() == ".json")
+            paths.push_back(entry.path());
+    std::sort(paths.begin(), paths.end());
+    std::vector<Song> songs;
+    for (const auto& path : paths) {
+        std::ifstream in(path);
+        std::stringstream text;
+        text << in.rdbuf();
+        auto song = parseSong(text.str());
+        REQUIRE(song.has_value());
+        songs.push_back(std::move(*song));
+    }
+    return songs;
+}
+
+std::vector<Note> melodyOf(const Pattern& pattern) {
+    std::vector<Note> out;
+    for (const auto& n : pattern.notes)
+        if (n.role == Role::melody)
+            out.push_back(n);
+    return out;
+}
+
+// Every melody note of every item of every factory song, played in `style` at `rate`, as one number. Times and
+// velocities are rounded to a thousandth, so the hash is the same wherever the compiler contracts float sums.
+std::uint32_t melodyHash(const std::vector<Song>& songs, int style, float rate) {
+    std::uint32_t h = 2166136261u;
+    const auto mix = [&h](long long value) {
+        for (int byte = 0; byte < 8; ++byte) {
+            h ^= static_cast<std::uint8_t>(static_cast<unsigned long long>(value) >> (8 * byte));
+            h *= 16777619u;
+        }
+    };
+    for (Song song : songs) {
+        song.part(Role::melody).style = style;
+        song.part(Role::melody).rate = rate;
+        for (const auto item : stripOrder(song))
+            for (const auto& n : melodyOf(buildPattern(song, item))) {
+                mix(std::llround(n.start * 1000.0f));
+                mix(std::llround(n.dur * 1000.0f));
+                mix(n.pitch);
+                mix(std::llround(n.velocity * 1000.0f));
+            }
+    }
+    return h;
+}
 } // namespace
 
 TEST_CASE("Roman numerals spell borrowed, secondary and raised chords", "[theory]") {
@@ -452,6 +507,8 @@ TEST_CASE("MIDI files carry the right header and tracks", "[midi]") {
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <string>
+#include <vector>
 
 TEST_CASE("Every factory preset parses, round-trips and plays", "[presets]") {
     namespace fs = std::filesystem;
@@ -918,4 +975,77 @@ TEST_CASE("Long Bridges (4, 8, and 16 bars) generate multi-act chord journeys an
     REQUIRE(parsed.has_value());
     CHECK(parsed->bridges[0].bars == 16);
     CHECK(*parsed == doc.song());
+}
+
+TEST_CASE("At the default Melody Rate every melody style plays what it played before the rate reached it",
+          "[generate]") {
+    // Recorded from every factory song before Melody Rate changed the melody: sessions and presets saved with the
+    // default rate must sound the same.
+    static constexpr std::array<std::uint32_t, 10> kBefore{2816926817u, 2278901474u, 1719080834u, 3481972671u,
+                                                           2128573975u, 2092376765u, 2345865954u, 511622405u,
+                                                           291669946u,  661543218u};
+    const auto songs = factorySongs();
+    REQUIRE(styleCatalog(Role::melody).size() == kBefore.size() + 1); // the last style is Off
+    std::string recorded;
+    for (std::size_t style = 0; style < kBefore.size(); ++style)
+        recorded += std::to_string(melodyHash(songs, static_cast<int>(style), 1.0f)) + "u, ";
+    INFO("melody hashes at the default rate: " << recorded);
+    for (std::size_t style = 0; style < kBefore.size(); ++style)
+        CHECK(melodyHash(songs, static_cast<int>(style), 1.0f) == kBefore[style]);
+}
+
+TEST_CASE("Melody Rate moves the melody's notes, and the melody stays playable at every rate", "[generate]") {
+    const auto base = defaultSong();
+    for (int style = 0; style < static_cast<int>(styleCatalog(Role::melody).size()); ++style) {
+        if (styleIsOff(Role::melody, style))
+            continue;
+        INFO("melody style " << styleCatalog(Role::melody)[static_cast<std::size_t>(style)].name);
+        CHECK(rateApplies(Role::melody, style));
+        std::vector<float> straight;
+        for (const float rate : {1.0f, 0.5f, 2.0f}) {
+            INFO("rate " << rate);
+            Song song = base;
+            song.part(Role::melody).style = style;
+            song.part(Role::melody).rate = rate;
+            const auto pattern = buildPattern(song, ItemRef::section(0));
+            const auto melody = melodyOf(pattern);
+            REQUIRE(!melody.empty());
+            std::vector<float> starts;
+            for (std::size_t i = 0; i < melody.size(); ++i) {
+                CHECK(melody[i].start >= 0.0f);
+                CHECK(melody[i].start < static_cast<float>(pattern.totalSteps()));
+                CHECK(melody[i].dur > 0.0f);
+                if (i > 0)
+                    CHECK(melody[i].start >= melody[i - 1].start + melody[i - 1].dur - 1e-3f);
+                starts.push_back(melody[i].start);
+            }
+            if (rate == 1.0f)
+                straight = starts;
+            else
+                CHECK(starts != straight);
+        }
+    }
+}
+
+TEST_CASE("At Half Melody Rate a new take of either bar of a two-bar phrase changes the melody", "[generate]") {
+    Song song = defaultSong();
+    song.part(Role::melody).style = 1;
+    song.part(Role::melody).rate = 0.5f;
+    Document doc{song};
+    const auto melody = [&doc] {
+        std::vector<float> out;
+        for (const auto& n : melodyOf(doc.pattern(ItemRef::section(0)))) {
+            out.push_back(n.start);
+            out.push_back(n.dur);
+            out.push_back(static_cast<float>(n.pitch));
+        }
+        return out;
+    };
+    const auto before = melody();
+    REQUIRE(!before.empty());
+    doc.mutateBar(ItemRef::section(0), Role::melody, 1);
+    const auto secondBar = melody();
+    CHECK(secondBar != before);
+    doc.mutateBar(ItemRef::section(0), Role::melody, 0);
+    CHECK(melody() != secondBar);
 }

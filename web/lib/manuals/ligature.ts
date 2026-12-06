@@ -202,7 +202,7 @@ const manual: ProductManual = {
     bassRate:
       "Writes the bass’s rhythm at half, normal or double speed. Anchor and Halftime don’t use it.",
     melodyRate:
-      "No melody style uses it, so it changes nothing; its row stays dimmed.",
+      "How long each phrase of the melody lasts: a bar at Normal, half a bar at Double, two bars at Half. A melody written with Tune from A keeps section A’s rhythm.",
     arpRate:
       "Writes the arp’s rhythm at half, normal or double speed. Counter doesn’t use it.",
     humanize:
