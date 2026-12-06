@@ -338,34 +338,82 @@ TEST_CASE("A restored session starts from the defaults", "[plugin][state]") {
     CHECK(processor->curves.all() == lc::defaultModCurves());
 }
 
-// 2.1's state: PARAM children by its own IDs, in its own units, and no state version.
-juce::MemoryBlock oldState(const std::vector<std::pair<const char*, double>>& values) {
-    juce::XmlElement old("Livecut");
-    old.setAttribute("presetName", "Old Set");
-    for (const auto& [id, v] : values) {
-        auto* param = old.createNewChildElement("PARAM");
-        param->setAttribute("id", id);
-        param->setAttribute("value", v);
-    }
+// A session Livecut Redux 2.0.4's own code saved (tests/fixtures/2.0.4).
+juce::MemoryBlock savedBy204(const char* name) {
     juce::MemoryBlock state;
-    juce::AudioProcessor::copyXmlToBinary(old, state);
+    REQUIRE(juce::File(LC_LEGACY_FIXTURE_DIR).getChildFile(name).loadFileAsData(state));
     return state;
 }
 
-TEST_CASE("A session saved before 3.0 opens at the defaults", "[plugin][state]") {
-    // Greenfield until the first release: nothing older is converted. What an old session held does not leak in,
-    // and what this instance last held does not stay.
-    const auto state = oldState({{"surface", 1.0}, {"procedure", 1.0}, {"swing", 54.0}, {"stutter", 0.2}});
+// Every parameter at its default but those listed.
+void checkOnly(LivecutAudioProcessor& processor, const std::map<P, float>& expected) {
+    for (const auto& s : lc::kParamSpecs) {
+        INFO(s.key);
+        const auto found = expected.find(s.id);
+        CHECK(value(processor, s.id) == Catch::Approx(found != expected.end() ? found->second : s.def).margin(1e-4));
+    }
+}
+
+TEST_CASE("A Classic session 2.0.4 saved opens as it played", "[plugin][state][legacy]") {
+    // What this instance last held does not stay.
     auto processor = makeProcessor();
     setParam(*processor, P::stutter, 0.1f);
-    setParam(*processor, P::procedure, 3.0f);
+    const auto state = savedBy204("session-classic.bin");
     processor->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
-    for (const auto& s : lc::kParamSpecs)
-        if (!lc::isPerformanceParameter(s.id)) {
-            INFO(s.key);
-            CHECK(value(*processor, s.id) == s.def);
-        }
-    CHECK(processor->routes() == lc::ModRoutes{});
+    CHECK(processor->getPresets().currentName() == "Old Groove");
+    checkOnly(*processor, {{P::procedure, 1.0f}, // WarpCut
+                           {P::grid, 3.0f},      // 16
+                           {P::seed, 5.0f},
+                           {P::fade, 2.5f},
+                           {P::ampMin, 0.74f},
+                           {P::ampMax, 0.89f},
+                           {P::warpSlices, 0.42f},
+                           {P::warpAccel, 0.8f},
+                           {P::swing, 0.58f}, // 58%
+                           {P::driveOn, 1.0f},
+                           {P::driveMode, 1.0f}, // Wavefold
+                           {P::driveDb, 12.5f},
+                           {P::reader, 1.0f}, // GrainCut is Grain
+                           {P::grainSize, 80.0f},
+                           {P::interval2, 5.0f},
+                           {P::effectOrder, 2.0f},
+                           {P::subAnchor, 95.0f},
+                           {P::limiter, 1.0f}});
+    CHECK(processor->routes() == lc::defaultRoutes());
+
+    // Saved again, it is this version's session and opens as itself.
+    juce::MemoryBlock resaved;
+    processor->getStateInformation(resaved);
+    auto reopened = makeProcessor();
+    reopened->setStateInformation(resaved.getData(), static_cast<int>(resaved.getSize()));
+    for (const auto& s : lc::kParamSpecs) {
+        INFO(s.key);
+        CHECK(value(*reopened, s.id) == value(*processor, s.id));
+    }
+}
+
+TEST_CASE("A Pad session 2.0.4 saved plays its program, held as the pad was", "[plugin][state][legacy]") {
+    // Glitch at X 0.7, Y 0.3 with Hold on: the pad cut while held, so the session plays Held, latched.
+    auto processor = makeProcessor();
+    const auto state = savedBy204("session-pad.bin");
+    processor->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    CHECK(processor->getPresets().currentName() == "Pad Glitch Latch");
+    checkOnly(*processor, {{P::procedure, 2.0f}, // SQPusher
+                           {P::seed, 305.0f},
+                           {P::grid, 6.0f}, // 32
+                           {P::phraseMax, 2.0f},
+                           {P::activity, 0.755f},
+                           {P::crusher, 1.0f},
+                           {P::bitsMin, 11.4f},
+                           {P::bitsMax, 11.4f},
+                           {P::pitchMin, -480.0f},
+                           {P::mix, 0.8f},
+                           {P::subAnchor, 110.0f},
+                           {P::limiter, 1.0f},
+                           {P::quantize, 1.0f}, // Bar
+                           {P::straight, 1.0f},
+                           {P::play, 1.0f}, // Held
+                           {P::latch, 1.0f}});
 }
 
 TEST_CASE("A route edit and a preset load are one undo step each; undo, redo and A/B restore routes",

@@ -15,7 +15,7 @@ Seven cascaded second-order pole-zero TPT SVF sections interpolate across 3D mor
 - **Eight macros per preset** (host parameters 1–8), named and written for each of the 50 factory presets.
 - **Output**: input and output meters, mix, look-ahead limiter and ceiling, and the latency it reports; plus 64-step Undo/Redo (`⌘Z` / `⌘⇧Z`) and A/B across parameters, routes, curves, macro names and imprints.
 
-`pf-render` (`tools/render.cpp`) renders a preset over deterministic test material, offline, for listening and measuring. Pole Field 2 reads only its own presets and sessions: those from 1.x load as defaults.
+`pf-render` (`tools/render.cpp`) renders a preset over deterministic test material, offline, for listening and measuring. Presets and sessions Pole Field 1.1 saved open converted: its lanes become Motion modulators and routes (`core/include/pf/legacy.h`).
 
 ## Building
 

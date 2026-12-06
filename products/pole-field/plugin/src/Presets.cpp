@@ -54,7 +54,8 @@ void Presets::scan() {
         PoleFieldPresetsData::namedResourceList, nullptr, PoleFieldPresetsData::namedResourceListSize,
         PoleFieldPresetsData::getNamedResource, parseFactory, categoryRank, false);
     hba::host::appendUserPresets(
-        presets_, userDirectory(), [this](std::string_view json) { return parseUser(json); }, kUserCategory, true);
+        presets_, userDirectory(), hba::host::earlierUserPresetDirectory("Pole Field"),
+        [this](std::string_view json) { return parseUser(json); }, kUserCategory);
 }
 
 std::string Presets::currentName() const {

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "lc/preset.h"
 
+#include "lc/legacy.h"
+
 #include <hba/core/preset_json.h>
 
 #include <algorithm>
@@ -106,11 +108,13 @@ std::optional<PresetData> parsePresetJson(std::string_view json, std::string* er
         fail(error, "preset is not a JSON object");
         return std::nullopt;
     }
-    // Only this format: a file from Livecut Redux 2.1 or earlier (no format, no version) holds other parameters, in
-    // other units, and is refused rather than misread.
+    // Livecut Redux 2.0 wrote neither: its own keys, in its own units, so its file is converted, not read as this one.
+    if (!root.contains("format") && !root.contains("version"))
+        return parseLegacyPreset(json, error);
     if (hba::core::jsonStringOr(root, "format", {}) != "livecut-redux-preset" || !root.contains("version") ||
         !root["version"].is_number_integer() || root["version"].get<int>() < kPresetVersion) {
-        fail(error, "not a Livecut Redux 3 preset (one from 2.1 or earlier holds its values in other units)");
+        fail(error, "not a Livecut Redux preset (2.0's has no \"format\"; 2.1's is \"livecut-redux-preset\", "
+                    "version 3)");
         return std::nullopt;
     }
     PresetData data;

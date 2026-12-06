@@ -1,0 +1,145 @@
+{
+    "name": "Old Lanes",
+    "category": "User",
+    "morphX": 0.7099999785423279,
+    "morphY": 0.4000000059604645,
+    "morphZ": 0.25,
+    "freq": 6.999999046325684,
+    "res": 0.5,
+    "drive": 0.23000000417232513,
+    "motion": 0.6000000238418579,
+    "mix": 0.8999999761581421,
+    "cube": "Metal Reactor",
+    "transform": -0.19999998807907104,
+    "topology": "Hybrid",
+    "stages": "12P",
+    "spread": 0.30000001192092896,
+    "stereoMode": "Mid",
+    "pitchTrack": true,
+    "glide": 40.000003814697266,
+    "fmAmount": 0.20000000298023224,
+    "fmSource": "Pitch Sine",
+    "foldType": "Fold",
+    "asym": 0.20000000298023224,
+    "drivePos": "Post",
+    "subLock": false,
+    "subSplit": 90.0,
+    "fit": 30.0,
+    "inputGain": 3.0,
+    "outputGain": -1.9999995231628418,
+    "limit": true,
+    "ceiling": -0.9999997615814209,
+    "quality": "8×",
+    "envSource": "Input",
+    "envAttack": 12.000000953674316,
+    "envRelease": 300.0000305175781,
+    "envSens": 2.999999523162842,
+    "lane1On": true,
+    "lane1Rate": "1/8T",
+    "lane1Phase": 45.0,
+    "lane1Depth": -0.5,
+    "lane1Shape": "Ramp down",
+    "lane1Target": "Freq",
+    "lane1Follow": "Own",
+    "lane1Ratio": "×1",
+    "lane1Mode": "Sync",
+    "lane1Hz": 0.5,
+    "lane2On": true,
+    "lane2Rate": "1 bar",
+    "lane2Phase": 90.0,
+    "lane2Depth": 0.6000000238418579,
+    "lane2Shape": "Env",
+    "lane2Target": "Res",
+    "lane2Follow": "Own",
+    "lane2Ratio": "×1",
+    "lane2Mode": "Sync",
+    "lane2Hz": 0.5,
+    "lane3On": true,
+    "lane3Rate": "1/4T",
+    "lane3Phase": 0.0,
+    "lane3Depth": 0.3999999761581421,
+    "lane3Shape": "Custom",
+    "lane3Target": "FM",
+    "lane3Follow": "Own",
+    "lane3Ratio": "×1",
+    "lane3Mode": "1-Shot",
+    "lane3Hz": 2.0,
+    "lane4On": true,
+    "lane4Rate": "1/8",
+    "lane4Phase": 270.0,
+    "lane4Depth": 0.2999999523162842,
+    "lane4Shape": "Steps",
+    "lane4Target": "Transform",
+    "lane4Follow": "Lane 2",
+    "lane4Ratio": "×3",
+    "lane4Mode": "Sync",
+    "lane4Hz": 0.5,
+    "lane3Curve": [
+        [
+            0.0,
+            -1.0,
+            0.30000001192092896,
+            "line"
+        ],
+        [
+            0.4000000059604645,
+            0.800000011920929,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.699999988079071,
+            0.20000000298023224,
+            0.0,
+            "hold"
+        ]
+    ],
+    "imprint": {
+        "active": true,
+        "makeupDb": 0.0,
+        "stages": [
+            [
+                420.0,
+                6.199999809265137,
+                580.0,
+                4.800000190734863
+            ],
+            [
+                780.0,
+                6.800000190734863,
+                610.0,
+                5.400000095367432
+            ],
+            [
+                1620.0,
+                3.200000047683716,
+                2120.0,
+                5.800000190734863
+            ],
+            [
+                2460.0,
+                6.0,
+                1980.0,
+                4.800000190734863
+            ],
+            [
+                3200.0,
+                5.0,
+                4050.0,
+                4.199999809265137
+            ],
+            [
+                5400.0,
+                3.200000047683716,
+                4450.0,
+                3.0
+            ],
+            [
+                8800.0,
+                2.4000000953674316,
+                11000.0,
+                2.200000047683716
+            ]
+        ]
+    }
+}

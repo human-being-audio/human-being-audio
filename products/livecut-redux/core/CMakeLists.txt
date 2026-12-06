@@ -1,9 +1,11 @@
 add_library(lc_core STATIC
+    include/lc/legacy.h
     include/lc/modulation.h
     include/lc/modulators.h
     include/lc/params.h
     include/lc/preset.h
     include/lc/telemetry.h
+    src/legacy.cpp
     src/modulation.cpp
     src/modulators.cpp
     src/params.cpp

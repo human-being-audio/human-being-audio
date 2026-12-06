@@ -188,8 +188,6 @@ TEST_CASE("Preset JSON round-trips parameters, routes with maps, macro names, cu
     CHECK(loaded->macroNames == p.macroNames);
     CHECK(loaded->imprint.active);
     CHECK(loaded->imprint.corner.stages[0].poleHz == Catch::Approx(p.imprint.corner.stages[0].poleHz));
-    // A 1.x preset (flat keys, no version) is not read as this one.
-    CHECK_FALSE(pf::parsePreset(R"({"name": "Old", "morphX": 0.4})").has_value());
     // Session strings keep every slot in place.
     CHECK(pf::parseRoutes(pf::serialiseRoutes(p.routes)) == p.routes);
     CHECK(pf::parseMacroNames(pf::serialiseMacroNames(p.macroNames)) == p.macroNames);

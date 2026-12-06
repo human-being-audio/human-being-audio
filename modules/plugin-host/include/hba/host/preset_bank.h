@@ -97,4 +97,28 @@ inline void appendUserPresets(std::vector<PresetT>& destination, const juce::Fil
     destination.insert(destination.end(), std::make_move_iterator(user.begin()), std::make_move_iterator(user.end()));
 }
 
+// Where a product's releases before the studio's folder kept the player's presets: ~/Music/<productFolder>/Presets.
+inline juce::File earlierUserPresetDirectory(const juce::String& productFolder) {
+    return juce::File::getSpecialLocation(juce::File::userMusicDirectory)
+        .getChildFile(productFolder)
+        .getChildFile("Presets");
+}
+
+// The player's presets from both folders, by name; one saved since under an earlier one's name is the one listed.
+template <typename PresetT, typename ParseFn>
+inline void appendUserPresets(std::vector<PresetT>& destination, const juce::File& directory,
+                              const juce::File& earlierDirectory, ParseFn&& parsePreset,
+                              const char* userCategory = "User") {
+    std::vector<PresetT> user;
+    appendUserPresets(user, directory, parsePreset, userCategory, false);
+    std::vector<PresetT> earlier;
+    appendUserPresets(earlier, earlierDirectory, parsePreset, userCategory, false);
+    for (auto& preset : earlier) {
+        if (std::none_of(user.begin(), user.end(), [&](const PresetT& p) { return p.name == preset.name; }))
+            user.push_back(std::move(preset));
+    }
+    std::sort(user.begin(), user.end(), [](const PresetT& a, const PresetT& b) { return a.name < b.name; });
+    destination.insert(destination.end(), std::make_move_iterator(user.begin()), std::make_move_iterator(user.end()));
+}
+
 } // namespace hba::host
