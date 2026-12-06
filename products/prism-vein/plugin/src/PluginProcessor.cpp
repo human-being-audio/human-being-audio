@@ -3,8 +3,6 @@
 
 #include "PluginEditor.h"
 
-#include <hba/host/sidechain.h>
-
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -38,6 +36,7 @@ PluginProcessor::~PluginProcessor() {
 double PluginProcessor::getTailLengthSeconds() const { return engine_.tailSeconds(currentParams(), routes()); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    widener_.prepare(samplesPerBlock);
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
     standalonePpq_ = 0.0;
@@ -86,18 +85,7 @@ void PluginProcessor::handleAsyncUpdate() {
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
-    const auto& in = layouts.getMainInputChannelSet();
-    const auto& out = layouts.getMainOutputChannelSet();
-    if (in != out)
-        return false;
-    if (in != juce::AudioChannelSet::stereo() && in != juce::AudioChannelSet::mono())
-        return false;
-    if (layouts.inputBuses.size() > 1) {
-        const auto& sc = layouts.getChannelSet(true, 1);
-        if (!sc.isDisabled() && sc != juce::AudioChannelSet::mono() && sc != juce::AudioChannelSet::stereo())
-            return false;
-    }
-    return true;
+    return hba::host::isEffectLayoutSupported(layouts);
 }
 
 Transport PluginProcessor::readTransport(int numSamples) {
@@ -138,10 +126,8 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 }
 
 // Keeps a latency-aligned dry copy so the host's bypass stays in time with the processed path.
-void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, bool bypassed) {
-    const int channels =
-        std::min({getMainBusNumInputChannels(), buffer.getNumChannels(), static_cast<int>(dryDelay_.size())});
-    for (int ch = 0; ch < channels; ++ch) {
+void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed) {
+    for (int ch = 0; ch < std::min(channels, static_cast<int>(dryDelay_.size())); ++ch) {
         auto& delay = dryDelay_[static_cast<std::size_t>(ch)];
         auto* data = buffer.getWritePointer(ch);
         for (int i = 0; i < buffer.getNumSamples(); ++i) {
@@ -153,7 +139,7 @@ void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, bool byp
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
-    advanceDryDelay(buffer, true);
+    advanceDryDelay(buffer, widener_.widen(*this, buffer), true);
     bypassed_ = true;
     for (const auto event : midi)
         if (event.numBytes <= 3)
@@ -169,19 +155,19 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         midi.clear();
         return;
     }
-    advanceDryDelay(buffer, false);
+    // The optional sidechain (input bus 1). Its channels sit beyond the main bus's, so the in-place render below
+    // never overwrites them; a mono track widened to a stereo output reads it from the widener's copy.
+    const float* scBusL = nullptr;
+    const float* scBusR = nullptr;
+    const int mainCh = std::clamp(widener_.widen(*this, buffer, scBusL, scBusR), 1, 2);
+    const bool hasSc = scBusL != nullptr;
+    advanceDryDelay(buffer, mainCh, false);
     if (bypassed_) { // back from bypass: what the engine held (rings, delays, the STFT) is from before it
         engine_.reset();
         bypassed_ = false;
     }
 
-    const int mainCh = std::min(totalChannels, std::max(1, getChannelCountOfBus(true, 0)));
     const bool isMono = mainCh == 1;
-    // The optional sidechain (input bus 1). Its channels sit beyond the main bus's, so the in-place render below
-    // never overwrites them.
-    const float* scBusL = nullptr;
-    const float* scBusR = nullptr;
-    const bool hasSc = hba::host::getSidechainPointers(*this, buffer, scBusL, scBusR, 1);
 
     engine_.setParams(values_.snapshot());
     if (curves.pull(audioCurves_))

@@ -1,0 +1,182 @@
+"""What the Linux plug-ins need from the system they run on, held to studio.json's platforms.linux,
+which the website prints as each plug-in's Linux requirements.
+
+  check PATH...       every ELF under PATH needs no newer glibc or libstdc++ than studio.json states,
+                      and every library it links or opens by name is one studio.json lists
+  packages            the packages that provide those libraries, one choice per line (a|b: a, else b)
+  distros             expect, image and name of every distribution studio.json says it runs or fails on
+  load --expect runs|fails NAME PATH...
+                      inside one of those distributions: load every VST3 under PATH and resolve every
+                      app; on a distribution it fails on, every VST3 must be refused for its glibc
+Runs under the Python of Debian 12, so it reads studio.json itself rather than importing release.py."""
+import argparse
+import ctypes
+import json
+import os
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+LINUX = json.loads((ROOT / "studio.json").read_text(encoding="utf-8"))["platforms"]["linux"]
+# The C and C++ runtimes are part of every distribution; their versions are what glibc and glibcxx state.
+RUNTIME = {"libc.so.6", "libm.so.6", "libdl.so.2", "librt.so.1", "libpthread.so.0", "ld-linux-x86-64.so.2",
+           "libstdc++.so.6", "libgcc_s.so.1"}
+SONAME = re.compile(rb"(?<![\w.+-])(lib[\w+-]+\.so(?:\.\d+)*)(?![\w.+-])")
+SHT_DYNAMIC, SHT_GNU_VERNEED, DT_NEEDED = 6, 0x6FFFFFFE, 1
+
+
+def version(text):
+    return tuple(int(part) for part in text.split("."))
+
+
+def elf_files(paths):
+    for path in paths:
+        for file in sorted(path.rglob("*")) if path.is_dir() else [path]:
+            if file.is_file() and not file.is_symlink():
+                with file.open("rb") as handle:
+                    if handle.read(4) == b"\x7fELF":
+                        yield file
+
+
+def dynamic(data):
+    """The libraries an x86-64 ELF links (DT_NEEDED), the symbol versions it needs from them
+    (.gnu.version_r) and the library names it holds as strings, which is how it opens one by name."""
+    if data[4:6] != b"\x02\x01" or struct.unpack_from("<H", data, 16)[0] not in (2, 3):
+        return None
+    shoff, = struct.unpack_from("<Q", data, 0x28)
+    entsize, count = struct.unpack_from("<HH", data, 0x3A)
+    sections = [struct.unpack_from("<IIQQQQIIQQ", data, shoff + i * entsize) for i in range(count)]
+
+    def text(table, offset):
+        start = sections[table][4] + offset
+        return data[start:data.index(b"\0", start)].decode()
+
+    needed, versions = set(), set()
+    for _, kind, _, _, offset, size, link, info, _, _ in sections:
+        if kind == SHT_DYNAMIC:
+            for at in range(offset, offset + size, 16):
+                tag, value = struct.unpack_from("<qQ", data, at)
+                if tag == 0:
+                    break
+                if tag == DT_NEEDED:
+                    needed.add(text(link, value))
+        elif kind == SHT_GNU_VERNEED:
+            at = offset
+            for _ in range(info):
+                _, entries, _, aux, following = struct.unpack_from("<HHIII", data, at)
+                entry = at + aux
+                for _ in range(entries):
+                    _, _, _, name, after = struct.unpack_from("<IHHII", data, entry)
+                    versions.add(text(link, name))
+                    entry += after
+                at += following
+    named = {match.decode() for match in SONAME.findall(data)}
+    # "libvulkan.so" is a loader's fallback for "libvulkan.so.1": the versioned name is the requirement.
+    opened = {name for name in named if not any(other.startswith(name + ".") for other in named)}
+    return needed, versions, opened
+
+
+def newest(versions, prefix):
+    found = [version(name[len(prefix):]) for name in versions if re.fullmatch(re.escape(prefix) + r"[\d.]+", name)]
+    return max(found, default=())
+
+
+def check(paths):
+    files = list(elf_files(paths))
+    if not files:
+        sys.exit(f"No ELF files under {', '.join(map(str, paths))}")
+    glibc, glibcxx, libraries = (), (), set()
+    for file in files:
+        info = dynamic(file.read_bytes())
+        if info is None:
+            continue
+        needed, versions, opened = info
+        glibc = max(glibc, newest(versions, "GLIBC_"))
+        glibcxx = max(glibcxx, newest(versions, "GLIBCXX_"))
+        libraries |= (needed | opened) - RUNTIME
+    problems = []
+    if glibc > version(LINUX["glibc"]):
+        problems.append(f"needs glibc {'.'.join(map(str, glibc))}, newer than the {LINUX['glibc']} studio.json "
+                        "states. Load it on each distribution of platforms.linux (linux-distros.sh) and update "
+                        "glibc, runsOn and doesNotRunOn, which the website prints.")
+    if glibcxx > version(LINUX["glibcxx"]):
+        problems.append(f"needs GLIBCXX_{'.'.join(map(str, glibcxx))}, newer than the {LINUX['glibcxx']} "
+                        "studio.json states. Update platforms.linux.glibcxx and retest its distributions.")
+    unlisted = sorted(libraries - set(LINUX["libraries"]), key=str.lower)
+    if unlisted:
+        problems.append(f"uses {', '.join(unlisted)}, which studio.json's platforms.linux.libraries doesn't "
+                        "list. Add each with the package that provides it on every distribution listed there.")
+    print(f"{len(files)} ELF files need glibc {'.'.join(map(str, glibc))}, GLIBCXX_{'.'.join(map(str, glibcxx))} "
+          f"and {', '.join(sorted(libraries, key=str.lower))}")
+    if problems:
+        sys.exit("\n".join(problems))
+
+
+def load(expect, name, paths):
+    """Load what the archive holds as a host and a user would: each VST3 through dlopen and its factory,
+    each app through the dynamic linker's own resolution."""
+    glibc = os.confstr("CS_GNU_LIBC_VERSION").split()[1]
+    floor = version(LINUX["glibc"])
+    files = list(elf_files(paths))
+    plugins = [file for file in files if file.parent.name == "x86_64-linux" and file.suffix == ".so"]
+    apps = [file for file in files if file not in plugins]
+    if not plugins:
+        sys.exit(f"No VST3 under {', '.join(map(str, paths))}")
+    if expect == "runs":
+        if version(glibc) < floor:
+            sys.exit(f"{name} has glibc {glibc}, older than the {LINUX['glibc']} studio.json states")
+        for library in LINUX["libraries"]:
+            ctypes.CDLL(library)
+        for plugin in plugins:
+            factory = ctypes.CDLL(str(plugin)).GetPluginFactory
+            factory.restype = ctypes.c_void_p
+            if not factory():
+                sys.exit(f"{plugin.name} returned no VST3 factory on {name}")
+            print(f"{name} (glibc {glibc}) loads {plugin.name}")
+        for app in apps:
+            resolved = subprocess.run(["ldd", str(app)], capture_output=True, text=True, check=True).stdout
+            if "not found" in resolved:
+                sys.exit(f"{app.name} doesn't resolve on {name}:\n{resolved}")
+            print(f"{name} (glibc {glibc}) resolves {app.name}")
+        return
+    if version(glibc) >= floor:
+        sys.exit(f"{name} has glibc {glibc}, so studio.json can't say the plug-ins don't run there")
+    for plugin in plugins:
+        try:
+            ctypes.CDLL(str(plugin))
+        except OSError as error:
+            if not re.search(r"version `GLIBC_[\d.]+' not found", str(error)):
+                raise
+            print(f"{name} (glibc {glibc}) refuses {plugin.name}: {error}")
+        else:
+            sys.exit(f"{plugin.name} now loads on {name}: move it to platforms.linux.runsOn in studio.json")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("check").add_argument("paths", nargs="+", type=Path)
+    commands.add_parser("packages")
+    commands.add_parser("distros")
+    loading = commands.add_parser("load")
+    loading.add_argument("--expect", choices=("runs", "fails"), required=True)
+    loading.add_argument("name")
+    loading.add_argument("paths", nargs="+", type=Path)
+    args = parser.parse_args(argv)
+    if args.command == "check":
+        check(args.paths)
+    elif args.command == "packages":
+        print("\n".join(sorted(set(LINUX["libraries"].values()))))
+    elif args.command == "distros":
+        for expect, key in (("runs", "runsOn"), ("fails", "doesNotRunOn")):
+            for distro in LINUX[key]:
+                print(f"{expect}\t{distro['image']}\t{distro['name']}")
+    else:
+        load(args.expect, args.name, args.paths)
+
+
+if __name__ == "__main__":
+    main()

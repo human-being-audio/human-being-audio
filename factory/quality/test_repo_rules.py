@@ -1,4 +1,5 @@
 import functools
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -411,6 +412,42 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "measure where the output stays below -90 dBFS and check the tail covers it (see "
                       "products/continuum/tests/engine/EngineTests.cpp):\n" + "\n".join(gaps))
 
+    def test_platform_requirements_match_the_build(self):
+        gaps = repo_rules.platform_requirement_gaps(repo_rules.tracked_files())
+        if gaps:
+            self.fail("Every plug-in page prints studio.json's platforms and formatsNotOffered as its system "
+                      "requirements, so they must say what the build makes and release.yml tests. Change the build "
+                      "or studio.json, and for Linux run factory/release/linux-distros.sh on the archive:\n"
+                      + "\n".join(gaps))
+
+    def test_platform_requirement_gaps_name_each_drift(self):
+        platforms = {
+            "macos": {"minimum": "12", "architectures": ["arm64", "x86_64"], "formats": ["VST3", "AU"],
+                      "runner": "macos-26"},
+            "windows": {"architectures": ["x64"], "formats": ["VST3", "AU"], "runner": "windows-2025"},
+            "linux": {"architectures": ["x86_64"], "formats": ["VST3"], "runner": "ubuntu-26.04",
+                      "runsOn": [{"image": "ubuntu:24.04"}]},
+        }
+        studio = {"platforms": platforms, "formatsNotOffered": ["CLAP"], "products": {"a": {}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "studio.json": json.dumps(studio),
+                "products/a/CMakeLists.txt": 'set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")',
+                "products/a/plugin/CMakeLists.txt": "juce_add_plugin(A\n    FORMATS VST3 CLAP LV2\n)",
+                "cmake/native-presets.json": json.dumps({"configurePresets": [
+                    {"name": "release", "cacheVariables": {"CMAKE_OSX_ARCHITECTURES": "arm64"}}]}),
+                ".github/workflows/release.yml": "    matrix:\n        os: [macos-26, ubuntu-26.04]\n",
+                "factory/release/release.py": '"-ubuntu-26.04-aarch64.tar.gz"',
+            })
+            gaps = "\n".join(repo_rules.platform_requirement_gaps(files, root))
+        for expected in ("CMAKE_OSX_DEPLOYMENT_TARGET is not macOS 12", "CMAKE_OSX_ARCHITECTURES is not arm64;x86_64",
+                         "the package matrix is not macos-26, ubuntu-26.04, windows-2025",
+                         "cmake/ubuntu-26.04-packages.txt is missing", "doesn't name ubuntu:26.04",
+                         "not named *-ubuntu-26.04-x86_64.tar.gz", "only platforms.macos can list AU",
+                         "builds CLAP, LV2, which no platform", "builds CLAP, which studio.json's formatsNotOffered"):
+            self.assertIn(expected, gaps)
+
     def test_tail_test_gaps_skip_tested_and_tailless_products(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -425,6 +462,28 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             })
             gaps = repo_rules.tail_test_gaps(["a", "b", "c", "d"], set(files), root)
         self.assertEqual(gaps, ["b: no test under products/b/tests checks the tail it reports"])
+
+    def test_every_effect_takes_a_mono_track_onto_a_stereo_output(self):
+        gaps = repo_rules.mono_to_stereo_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("On a mono track an effect must still output stereo, or its width, spread, Left/Right and "
+                      "Mid/Side do nothing. Accept mono in, stereo out with `hba::host::isEffectLayoutSupported`, "
+                      "widen the input with `hba::host::MonoInputWidener` "
+                      "(`modules/plugin-host/include/hba/host/effect_buses.h`), and test it with "
+                      "`hba::host::playMonoToStereo` (`effect_bus_probe.h`):\n" + "\n".join(gaps))
+
+    def test_mono_to_stereo_gaps_skip_tested_effects_and_instruments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/CMakeLists.txt": "AU_MAIN_TYPE kAudioUnitType_MusicEffect",
+                "products/a/tests/plugin/T.cpp": "const auto take = hba::host::playMonoToStereo(proc);",
+                "products/b/plugin/CMakeLists.txt": "AU_MAIN_TYPE kAudioUnitType_MusicEffect",
+                "products/b/tests/plugin/T.cpp": "// playMonoToStereo(proc) is not called here",
+                "products/c/plugin/CMakeLists.txt": "AU_MAIN_TYPE kAudioUnitType_MusicDevice",
+            })
+            gaps = repo_rules.mono_to_stereo_gaps(["a", "b", "c"], set(files), root)
+        self.assertEqual(gaps, ["b: no test under products/b/tests plays a mono track onto a stereo output"])
 
     def test_editors_do_not_own_history(self):
         hits = repo_rules.editor_history_hits(repo_rules.tracked_files())

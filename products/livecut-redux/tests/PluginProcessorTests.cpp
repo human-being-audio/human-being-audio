@@ -6,6 +6,7 @@
 #include "engine/AllocationCounter.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/effect_bus_probe.h>
 #include <memory>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -784,4 +785,17 @@ TEST_CASE ("Swing Hold entry release and leased final capture do not allocate in
     CHECK (held);
     CHECK (release);
     REQUIRE (lease);
+}
+
+TEST_CASE("Livecut Redux on a mono track outputs stereo", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = std::make_unique<LivecutAudioProcessor>();
+    useLayoutDefaults(*proc);
+    const auto take = hba::host::playMonoToStereo(*proc);
+    CHECK(take.auListsIt);
+    REQUIRE(take.accepted);
+    CHECK(take.outputChannels == 2);
+    CHECK(take.finite);
+    CHECK(take.rmsLeft > 1.0e-3);
+    CHECK(take.rmsRight > 1.0e-3);
 }

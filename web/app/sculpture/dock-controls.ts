@@ -4,8 +4,11 @@ import type { MacroName, SculptureStageState } from "./forms/index.ts";
 
 export interface MountDockControlsOptions {
   dock: HTMLElement;
+  shell: HTMLElement | null;
+  toggle: HTMLButtonElement | null;
   stage: SculptureStageState;
   show: (id: string) => boolean;
+  onOpenChange: (open: boolean) => void;
   listeners: Set<() => void>;
   signal: AbortSignal;
 }
@@ -37,6 +40,10 @@ const LOG_LO = Math.log(80);
 const LOG_HI = Math.log(5000);
 const DIVS = [8, 16, 32, 64] as const;
 const DIV_NAMES = ["8ths", "16ths", "32nds", "64ths"] as const;
+
+const preventDefault = (e: Event): void => {
+  e.preventDefault();
+};
 
 const padX = (x: number): number => 8 + x * 84;
 const padY = (y: number): number => 9 + y * 58;
@@ -166,7 +173,6 @@ const paintVowelState = (
 ): void => {
   pad.style.setProperty("--x", String(x));
   pad.style.setProperty("--y", String(y));
-  document.documentElement.style.setProperty("--formant", x.toFixed(3));
   let [best] = vowels;
   let bestW = 0;
   for (const vowel of vowels) {
@@ -209,18 +215,116 @@ const paintVowelState = (
     );
 };
 
+const revealExpandedDock = (
+  shell: HTMLElement,
+  isStillOpen: () => boolean,
+  signal: AbortSignal
+): void => {
+  const reduced = globalThis.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  ).matches;
+  const scrollIfNeeded = (): void => {
+    if (!isStillOpen()) {
+      return;
+    }
+    const rect = shell.getBoundingClientRect();
+    const noteHeight =
+      document.querySelector(".ai-note")?.getBoundingClientRect().height ?? 0;
+    const available = globalThis.innerHeight - noteHeight;
+    // Only auto-scroll when the console sits near/below the fold AND fits alongside the sculpture;
+    // on phones the console already opens directly under the sculpture.
+    if (
+      rect.bottom > available &&
+      rect.height < available * 0.65 &&
+      rect.top > available * 0.55
+    ) {
+      shell.scrollIntoView({
+        behavior: reduced ? "instant" : "smooth",
+        block: "nearest",
+      });
+    }
+  };
+  if (reduced) {
+    scrollIfNeeded();
+    return;
+  }
+  const onEnd = (e: TransitionEvent): void => {
+    if (e.target === shell && e.propertyName === "grid-template-rows") {
+      shell.removeEventListener("transitionend", onEnd);
+      scrollIfNeeded();
+    }
+  };
+  shell.addEventListener("transitionend", onEnd, { signal });
+};
+
 // The hero's console. `show(id)` switches the stage to a plug-in; `listeners` are told whenever the
 // stage changes underneath the console (a catalogue card, reduced motion), so it stays in sync.
 export const mountDockControls = ({
   dock,
+  shell,
+  toggle,
   stage,
   show,
+  onOpenChange,
   listeners,
   signal,
 }: MountDockControlsOptions): (() => void) => {
   const padEl = dock.querySelector("[data-vowel-pad]");
   const formPicker = dock.querySelector("#form-picker");
   const cleanups: (() => void)[] = [];
+
+  let isOpen = false;
+  const setOpen = (next: boolean): void => {
+    isOpen = next;
+    if (shell !== null) {
+      shell.dataset.open = String(next);
+      shell.inert = !next;
+    }
+    if (toggle !== null) {
+      toggle.setAttribute("aria-expanded", String(next));
+      const label = toggle.querySelector("[data-dock-toggle-label]");
+      if (label !== null) {
+        label.textContent = next ? "Hide controls" : "Play with sculpture";
+      }
+    }
+    onOpenChange(next);
+  };
+  setOpen(false);
+
+  if (toggle !== null) {
+    toggle.addEventListener(
+      "click",
+      () => {
+        const opening = !isOpen;
+        setOpen(opening);
+        if (opening && shell !== null) {
+          revealExpandedDock(shell, () => isOpen, signal);
+        }
+      },
+      { signal }
+    );
+  }
+  const closeBtn = dock.querySelector("[data-dock-close]");
+  if (closeBtn instanceof HTMLButtonElement) {
+    closeBtn.addEventListener(
+      "click",
+      () => {
+        setOpen(false);
+        toggle?.focus();
+      },
+      { signal }
+    );
+  }
+  dock.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape" && isOpen) {
+        setOpen(false);
+        toggle?.focus();
+      }
+    },
+    { signal }
+  );
 
   if (formPicker !== null) {
     formPicker.addEventListener(
@@ -293,9 +397,14 @@ export const mountDockControls = ({
   if (padEl instanceof HTMLElement) {
     const formantInput = dock.querySelector("#m-formant");
     const openInput = dock.querySelector("#m-open");
+    padEl.addEventListener("mousedown", preventDefault, { signal });
+    padEl.addEventListener("dragstart", preventDefault, { signal });
+    padEl.addEventListener("selectstart", preventDefault, { signal });
     padEl.addEventListener(
       "pointerdown",
       (e) => {
+        e.preventDefault();
+        globalThis.getSelection()?.removeAllRanges();
         padEl.setPointerCapture(e.pointerId);
         const move = (ev: PointerEvent): void => {
           const r = padEl.getBoundingClientRect();
@@ -321,7 +430,9 @@ export const mountDockControls = ({
           padEl.removeEventListener("pointermove", move);
           padEl.removeEventListener("pointerup", stop);
           padEl.removeEventListener("pointercancel", stop);
+          document.removeEventListener("selectstart", preventDefault);
         };
+        document.addEventListener("selectstart", preventDefault, { signal });
         padEl.addEventListener("pointermove", move, { signal });
         padEl.addEventListener("pointerup", stop, { signal });
         padEl.addEventListener("pointercancel", stop, { signal });

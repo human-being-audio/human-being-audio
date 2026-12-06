@@ -16,9 +16,11 @@ with other bytes. `bundle-versions` prints the version of each bundle the editio
 one a line, so the nightly bundle never reuses one. `open-edition` fills a new edition's benefit with
 every installer its products' own buyers have: run it once after creating the edition in Polar,
 before it goes on sale. `note` replaces a benefit's read-me note with FILE, a .txt named as the
-note it replaces, archiving the old note and leaving every installer as it was. Earlier versions
-stay listed, and a file a target benefit already lists under the same name and SHA-256 (an earlier
-run that stopped part way) is not uploaded again.
+note it replaces, archiving the old note and leaving every installer as it was. A file a target
+benefit already lists under the same name and SHA-256 (an earlier run that stopped part way) is not
+uploaded again. Every delivery and `open-edition` rewrites the order of each benefit it writes, so
+buyers meet the newest installers first, and archives each installer's versions older than the two
+newest (arranged()); an archived file stays in Polar, hidden from buyers, and nothing leaves a list.
 Reads POLAR_ACCESS_TOKEN (scopes files:write, benefits:read, benefits:write), POLAR_SERVER
 ("production"; anything else is the sandbox) and POLAR_BENEFITS, a JSON object mapping each paid
 product slug and each edition-<year> to its benefit id. Standard library only.
@@ -49,6 +51,10 @@ APIS = {"production": "https://api.polar.sh/v1", "sandbox": "https://sandbox-api
 # Cloudflare in front of api.polar.sh (not the sandbox) answers urllib's default User-Agent with a 403.
 USER_AGENT = "human-being-audio-release"
 EDITION_KEY = re.compile(r"edition-(\d{4})")
+# A buyer sees each installer's newest version and the one before it, in case the newest misbehaves.
+KEEP_VERSIONS = 2
+BUNDLE_NAME = re.compile(re.escape(f"{release.STUDIO['publisher']} {bundle.STORE['bundle']['name']}".replace(" ", "-"))
+                         + r"-(\d{4})-(\d+\.\d+\.\d+)")
 
 
 def b64sha256(data):
@@ -178,22 +184,91 @@ class Polar:
             raise RuntimeError(f"Benefit {benefit_id} is {benefit.get('type')!r}, not downloadables")
         return benefit.get("properties") or {}
 
-    def attach(self, benefit_id, file_ids):
-        """Add file_ids to a benefit, keeping its files. Polar replaces the whole list on each write,
+    def attach(self, benefit_id, file_ids, arrange=True):
+        """Add file_ids to a benefit, keeping its files. With `arrange`, the write also puts the list
+        in the order buyers should meet it and archives superseded versions (arranged()); without,
+        file_ids go at the end and nothing else changes. Polar replaces the whole list on each write,
         so the workflows that call this share one concurrency queue; reading the list back after the
-        write makes sure no other write replaced it before a caller removes its GitHub copies."""
+        write makes sure no other write replaced it before a caller removes its GitHub copies.
+        Returns the ids it archived."""
         properties = self.downloadables(benefit_id)
         files = list(properties.get("files") or [])
         files += [file_id for file_id in file_ids if file_id not in files]
-        # Earlier versions stay listed: dropping a file id may withdraw it from past buyers.
+        archived, retired = dict(properties.get("archived") or {}), []
+        if arrange:
+            records = self.files(files)
+            files, retired = arranged(files, archived, records, file_ids)
+            archived |= dict.fromkeys(retired, True)
+            for file_id in retired:
+                print(f"Benefit {benefit_id}: archived {(records.get(file_id) or {}).get('name')}, "
+                      f"Polar file {file_id}", file=sys.stderr)
+        # Never drop a file id: that may withdraw it from past buyers. Archiving hides it instead.
         self.call("PATCH", f"/benefits/{benefit_id}", {
-            "type": "downloadables",
-            "properties": {"files": files, "archived": properties.get("archived") or {}}})
-        listed = set(self.downloadables(benefit_id).get("files") or [])
+            "type": "downloadables", "properties": {"files": files, "archived": archived}})
+        listed = self.downloadables(benefit_id).get("files") or []
         missing = [file_id for file_id in file_ids if file_id not in listed]
         if missing:
             raise RuntimeError(f"Benefit {benefit_id} does not list {', '.join(missing)} after the update: "
                                "another write may have replaced its files")
+        if arrange and listed != files:
+            print(f"::warning::Benefit {benefit_id} lists its files in another order than store.py wrote",
+                  file=sys.stderr)
+        return retired
+
+
+def installer(name):
+    """(series, version, platform) of a store installer: series is the paid product's slug, or the
+    edition key of an All Plugins bundle, and version a tuple of ints. None for any other file, such
+    as a read-me note."""
+    if bundle.is_bundle_file(name):
+        year, version = BUNDLE_NAME.match(name).groups()
+        series, stem = release.edition_key(int(year)), bundle.stem(version, int(year))
+    else:
+        slug = next((slug for slug in release.PRODUCTS if release.is_store_file(slug, name)), None)
+        if slug is None:
+            return None
+        prefix = release.PRODUCTS[slug]["name"].replace(" ", "-")
+        version = re.match(re.escape(prefix) + r"-(\d+\.\d+\.\d+)", name)[1]
+        series, stem = slug, prefix + "-" + version
+    platform, = [platform for platform, file in release.assets(stem).items() if file == name]
+    return series, tuple(map(int, version.split("."))), platform
+
+
+def arranged(files, archived, records, new_ids):
+    """A benefit's file list as its buyers should meet it, and the files to archive.
+
+    Of each installer series (installer()), the active files of the KEEP_VERSIONS newest active
+    versions stay active and older ones are archived; a file in new_ids never is, and a file
+    archived already stays so. The active files come first: All Plugins bundles, then the paid
+    products' installers, a release's files together in platform order, the newest release first
+    (just delivered, then by Polar's upload time); then any other file, such as a read-me note, as
+    it was listed; then the archived files, as they were listed."""
+    kinds = {file_id: installer((records.get(file_id) or {}).get("name") or "") for file_id in files}
+    active = [file_id for file_id in files if not archived.get(file_id)]
+    versions = {}
+    for file_id in active:
+        if kind := kinds[file_id]:
+            versions.setdefault(kind[0], set()).add(kind[1])
+    kept = {series: sorted(found, reverse=True)[:KEEP_VERSIONS] for series, found in versions.items()}
+    retired = [file_id for file_id in active if (kind := kinds[file_id]) and file_id not in new_ids
+               and kind[1] not in kept[kind[0]]]
+    shown = [file_id for file_id in active if file_id not in retired]
+    recency = {}
+    for file_id in shown:
+        if kind := kinds[file_id]:
+            stamp = (file_id in new_ids, (records.get(file_id) or {}).get("created_at") or "", kind[1])
+            recency[kind[:2]] = max(recency.get(kind[:2], stamp), stamp)
+    rank = {key: index for index, key in enumerate(sorted(recency, key=recency.get, reverse=True))}
+    platforms = list(release.assets(""))
+
+    def place(item):
+        position, file_id = item
+        if not (kind := kinds[file_id]):
+            return 2, position, 0
+        return (0 if EDITION_KEY.fullmatch(kind[0]) else 1), rank[kind[:2]], platforms.index(kind[2])
+
+    ordered = [file_id for _, file_id in sorted(enumerate(shown), key=place)]
+    return ordered + [file_id for file_id in files if file_id not in shown], retired
 
 
 def editions_for(slug, mapping):
@@ -331,7 +406,7 @@ def note(key, path, polar, mapping):
         raise ValueError(f"Benefit {benefit_id} lists no unarchived {path.name}: "
                          "name the file as the note it replaces")
     file_id, = upload_once([path], polar, [benefit_id])
-    polar.attach(benefit_id, [file_id])
+    polar.attach(benefit_id, [file_id], arrange=False)
     stale = [namesake for namesake in namesakes if namesake != file_id]
     if stale:
         properties = polar.downloadables(benefit_id)

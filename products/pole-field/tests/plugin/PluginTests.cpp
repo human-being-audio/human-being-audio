@@ -5,6 +5,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/effect_bus_probe.h>
 
 #include <algorithm>
 #include <cmath>
@@ -571,4 +572,20 @@ TEST_CASE("The editor's size survives a save and reload of the session", "[plugi
     REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("Pole Field on a mono track outputs stereo, with or without its sidechain", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    using Set = juce::AudioChannelSet;
+    for (const auto& sidechain : {Set::disabled(), Set::mono(), Set::stereo()}) {
+        INFO("sidechain " << sidechain.getDescription());
+        auto proc = makeProcessor();
+        const auto take = hba::host::playMonoToStereo(*proc, sidechain);
+        CHECK(take.auListsIt);
+        REQUIRE(take.accepted);
+        CHECK(take.outputChannels == 2);
+        CHECK(take.finite);
+        CHECK(take.rmsLeft > 1.0e-3);
+        CHECK(take.rmsRight > 1.0e-3);
+    }
 }

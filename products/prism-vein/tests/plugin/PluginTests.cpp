@@ -6,6 +6,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/effect_bus_probe.h>
 
 #include <cmath>
 #include <cstring>
@@ -85,7 +86,8 @@ TEST_CASE("The 28 factory presets load in six categories and every one plays fin
     }
 }
 
-TEST_CASE("Prism Vein takes stereo or mono in to the same out, with an optional sidechain", "[plugin]") {
+TEST_CASE("Prism Vein takes mono or stereo in to the same out, or mono to stereo, with an optional sidechain",
+          "[plugin]") {
     ScopedJuceGui gui;
     auto proc = std::make_unique<PluginProcessor>();
     juce::AudioProcessor::BusesLayout stereo;
@@ -101,7 +103,7 @@ TEST_CASE("Prism Vein takes stereo or mono in to the same out, with an optional 
     juce::AudioProcessor::BusesLayout widening;
     widening.inputBuses.add(juce::AudioChannelSet::mono());
     widening.outputBuses.add(juce::AudioChannelSet::stereo());
-    CHECK_FALSE(proc->isBusesLayoutSupported(widening));
+    CHECK(proc->isBusesLayoutSupported(widening));
 }
 
 TEST_CASE("Prism Vein reports the spectral latency, or the grit's alone at zero latency", "[plugin]") {
@@ -506,4 +508,20 @@ TEST_CASE("The editor's size survives a save and reload of the session", "[plugi
     REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("Prism Vein on a mono track outputs stereo, with or without its sidechain", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    using Set = juce::AudioChannelSet;
+    for (const auto& sidechain : {Set::disabled(), Set::mono(), Set::stereo()}) {
+        INFO("sidechain " << sidechain.getDescription());
+        auto proc = std::make_unique<PluginProcessor>();
+        const auto take = hba::host::playMonoToStereo(*proc, sidechain);
+        CHECK(take.auListsIt);
+        REQUIRE(take.accepted);
+        CHECK(take.outputChannels == 2);
+        CHECK(take.finite);
+        CHECK(take.rmsLeft > 1.0e-3);
+        CHECK(take.rmsRight > 1.0e-3);
+    }
 }

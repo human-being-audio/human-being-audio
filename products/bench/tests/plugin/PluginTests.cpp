@@ -7,6 +7,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/effect_bus_probe.h>
 #include <embedded/bn_brand.h>
 
 #include <cmath>
@@ -259,4 +260,16 @@ TEST_CASE("The editor's size survives a save and reload of the session", "[plugi
     REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("Bench on a mono track outputs stereo", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    bn::PluginProcessor proc;
+    const auto take = hba::host::playMonoToStereo(proc);
+    CHECK(take.auListsIt);
+    REQUIRE(take.accepted);
+    CHECK(take.outputChannels == 2);
+    CHECK(take.finite);
+    CHECK(take.rmsLeft > 1.0e-3);
+    CHECK(take.rmsRight > 1.0e-3);
 }

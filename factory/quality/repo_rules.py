@@ -204,6 +204,61 @@ def studio_products(root: Path = ROOT) -> list[str]:
     return list(json.loads((root / "studio.json").read_text(encoding="utf-8"))["products"])
 
 
+_FORMATS = re.compile(r"^\s*FORMATS\s+([^)\n]+)", re.M)
+
+
+def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Where studio.json's platforms, which every plug-in page prints as its system requirements, say other
+    than what the build makes and the release workflow tests: the macOS deployment target and architectures,
+    the runner each package is built and tested on, the Linux archive's name, and the plug-in formats."""
+    studio = json.loads((root / "studio.json").read_text(encoding="utf-8"))
+    platforms = studio["platforms"]
+    macos, linux = platforms["macos"], platforms["linux"]
+    gaps: list[str] = []
+    for slug in studio["products"]:
+        text = (root / "products" / slug / "CMakeLists.txt").read_text(encoding="utf-8")
+        target = re.search(r'CMAKE_OSX_DEPLOYMENT_TARGET\s+"(\d+)(?:\.0)*"', text)
+        if target is None or target.group(1) != macos["minimum"]:
+            gaps.append(f"products/{slug}/CMakeLists.txt: CMAKE_OSX_DEPLOYMENT_TARGET is not macOS "
+                        f"{macos['minimum']}, the minimum studio.json's platforms.macos states")
+    presets = json.loads((root / "cmake/native-presets.json").read_text(encoding="utf-8"))["configurePresets"]
+    release = next(p for p in presets if p["name"] == "release")["cacheVariables"]
+    if release.get("CMAKE_OSX_ARCHITECTURES", "").split(";") != macos["architectures"]:
+        gaps.append("cmake/native-presets.json: the release preset's CMAKE_OSX_ARCHITECTURES is not "
+                    f"{';'.join(macos['architectures'])}, the architectures of studio.json's platforms.macos")
+    workflow = (root / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    matrix = re.search(r"^\s+os: \[([^\]]+)\]", workflow, re.M)
+    runners = sorted(p["runner"] for p in platforms.values())
+    if matrix is None or sorted(s.strip() for s in matrix.group(1).split(",")) != runners:
+        gaps.append(f".github/workflows/release.yml: the package matrix is not {', '.join(runners)}, the runners "
+                    "studio.json's platforms build and test on")
+    if not (root / f"cmake/{linux['runner']}-packages.txt").is_file():
+        gaps.append(f"cmake/{linux['runner']}-packages.txt is missing: the Linux runner of studio.json's "
+                    "platforms.linux installs its packages from it")
+    distro = linux["runner"].replace("-", ":", 1)
+    if distro not in [d["image"] for d in linux["runsOn"]]:
+        gaps.append(f"studio.json's platforms.linux.runsOn doesn't name {distro}, the system the release is "
+                    "built and tested on")
+    archive = f"-{linux['runner']}-{'-'.join(linux['architectures'])}.tar.gz"
+    if archive not in (root / "factory/release/release.py").read_text(encoding="utf-8"):
+        gaps.append(f"factory/release/release.py: the Linux archive is not named *{archive} after studio.json's "
+                    "platforms.linux")
+    offered = {f for p in platforms.values() for f in p["formats"]}
+    if any("AU" in p["formats"] for key, p in platforms.items() if key != "macos"):
+        gaps.append("studio.json: only platforms.macos can list AU; JUCE builds Audio Units only on macOS")
+    for name in sorted(f for f in files if f.startswith("products/") and f.endswith("/CMakeLists.txt")
+                       and (root / f).is_file()):
+        for match in _FORMATS.finditer((root / name).read_text(encoding="utf-8")):
+            built = set(match.group(1).split())
+            if built - offered:
+                gaps.append(f"{name}: builds {', '.join(sorted(built - offered))}, which no platform in "
+                            "studio.json's platforms lists in its formats")
+            if built & set(studio["formatsNotOffered"]):
+                gaps.append(f"{name}: builds {', '.join(sorted(built & set(studio['formatsNotOffered'])))}, which "
+                            "studio.json's formatsNotOffered says isn't offered")
+    return gaps
+
+
 def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """What keeps each product's web manual from listing a parameter reference its tests generate from its
     parameter table: products/<slug>/docs/parameters.json, and a built test that calls
@@ -251,6 +306,26 @@ def tail_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = RO
                              strip_c((root / path).read_text(encoding="utf-8", errors="replace")))
                    for path in tests):
             gaps.append(f"{slug}: no test under {prefix}tests checks the tail it reports")
+    return gaps
+
+
+def mono_to_stereo_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Effects (built as an AU MusicEffect) with no test under products/<slug>/tests playing a mono track onto a
+    stereo output through hba::host::playMonoToStereo."""
+    gaps: list[str] = []
+    for slug in slugs:
+        prefix = f"products/{slug}/"
+        builds = [path for path in sorted(files) if path.startswith(prefix) and path.endswith("CMakeLists.txt")
+                  and (root / path).is_file()]
+        if not any(re.search(r"\bAU_MAIN_TYPE\s+kAudioUnitType_MusicEffect\b",
+                             (root / path).read_text(encoding="utf-8", errors="replace")) for path in builds):
+            continue
+        tests = [path for path in sorted(files) if path.startswith(f"{prefix}tests/") and path.endswith(".cpp")
+                 and (root / path).is_file()]
+        if not any(re.search(r"\bplayMonoToStereo\s*\(",
+                             strip_c((root / path).read_text(encoding="utf-8", errors="replace")))
+                   for path in tests):
+            gaps.append(f"{slug}: no test under {prefix}tests plays a mono track onto a stereo output")
     return gaps
 
 
