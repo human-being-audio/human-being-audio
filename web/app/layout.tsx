@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 
 import mark from "../../design/studio/mark.svg";
 import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
+import { FAQ_PATH } from "../lib/faq.ts";
 import { pageMeta } from "../lib/metadata.ts";
 import { PORTAL, SUPPORT_EMAIL } from "../lib/store.ts";
 import AiNote from "./ai-note.tsx";
@@ -104,6 +105,7 @@ const Layout = ({ children }: { children: ReactNode }) => (
           <strong>{STUDIO.publisher}</strong>
           <a href={PORTAL}>Your downloads ↗</a>
           <Link href="/support">Support</Link>
+          <Link href={FAQ_PATH}>Questions before buying</Link>
           <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
           <Link href="/about">About</Link>
           <Link href="/#notes">Release notes</Link>
