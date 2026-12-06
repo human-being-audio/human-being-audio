@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "pv/banks.h"
 #include "pv/engine.h"
 #include "pv/preset.h"
 
@@ -17,6 +18,7 @@
 #include <memory>
 #include <numbers>
 #include <sstream>
+#include <tuple>
 #include <vector>
 
 using Catch::Approx;
@@ -456,4 +458,120 @@ TEST_CASE("The engine's CPU at the worst case (twelve voices, sixteen partials)"
         CHECK(seconds < 2.0); // under 20% of a core, generously: the real figure is printed with -s
         WARN("engine " << mode << " uses " << seconds * 10.0 << "% of one core at 48 kHz, 4x grit, 12 x 16 modes");
     }
+}
+
+namespace {
+
+// Seconds from the end of `exciteSeconds` of the test signal to the last output sample above -90 dBFS, over
+// `renderSeconds` of silence.
+double tailAfter(Engine& e, double exciteSeconds, double renderSeconds) {
+    TestSignal sig;
+    (void)render(e, exciteSeconds, 256, sig);
+    constexpr int kBlock = 256;
+    const double quiet = std::pow(10.0, -90.0 / 20.0);
+    std::array<float, kBlock> silence{}, l{}, r{};
+    const long total = static_cast<long>(renderSeconds * kFs);
+    long last = -1;
+    for (long done = 0; done < total; done += kBlock) {
+        e.process(silence.data(), silence.data(), nullptr, nullptr, l.data(), r.data(), kBlock);
+        for (int i = 0; i < kBlock; ++i)
+            if (std::abs(l[static_cast<std::size_t>(i)]) > quiet || std::abs(r[static_cast<std::size_t>(i)]) > quiet)
+                last = done + i;
+    }
+    return static_cast<double>(last + 1) / kFs;
+}
+
+} // namespace
+
+TEST_CASE("Prism Vein rings out inside the tail it reports to the host", "[engine][tail]") {
+    const ModRoutes noRoutes{};
+    struct Case {
+        const char* name;
+        EngineMode mode;
+        float outputDb;
+    };
+    for (const Case c :
+         {Case{"Lattice", EngineMode::lattice, 0.0f},
+          Case{"Lattice at +12 dB out, no limit", EngineMode::lattice, 12.0f},
+          Case{"Vocoder", EngineMode::vocoder, 0.0f}, Case{"Freeze engine", EngineMode::freeze, 0.0f},
+          Case{"Comb", EngineMode::comb, 0.0f}, Case{"Comb at +12 dB out, no limit", EngineMode::comb, 12.0f}}) {
+        Params p = Params::defaults();
+        p.set(ParamId::engine, static_cast<float>(c.mode));
+        p.set(ParamId::color, 1.0f);
+        p.set(ParamId::decay, 3000.0f);
+        p.set(ParamId::outputDb, c.outputDb);
+        p.set(ParamId::limitOn, c.outputDb > 0.0f ? 0.0f : 1.0f);
+        auto e = makeEngine(p);
+        e->setRoutes(noRoutes);
+        const double reported = e->tailSeconds(p, noRoutes);
+        REQUIRE(std::isfinite(reported));
+        const double measured = tailAfter(*e, 1.0, reported + 1.0);
+        INFO(c.name << ": rang " << measured << " s to -90 dBFS, reported " << reported
+                    << " s; lengthen Engine::tailSeconds for what rings past it");
+        CHECK(measured <= reported);
+    }
+}
+
+TEST_CASE("Prism Vein's tail follows Decay and its routes, and is infinite where it sounds on its own",
+          "[engine][tail]") {
+    const ModRoutes noRoutes{};
+    Params p = Params::defaults();
+    p.set(ParamId::decay, 12000.0f);
+    auto e = makeEngine(p);
+    const double longest = e->tailSeconds(p, noRoutes);
+    INFO("Decay 12 s reports " << longest << " s: a resonance rings 1.5 Decays to -90 dB, plus the latency");
+    CHECK(longest >= 1.5 * 12.0 + static_cast<double>(e->latencySamples()) / kFs);
+
+    // Macro 1 at full moves Decay three octaves: 1500 ms reaches 12 s.
+    Params routed = p;
+    routed.set(ParamId::decay, 1500.0f);
+    routed.set(ParamId::macro1, 0.0f);
+    ModRoutes routes{};
+    routes[0] = makeRoute(ModSource::macro1, ParamId::decay, 1.0f);
+    INFO("a route to Decay must report the tail at the Decay it can reach");
+    CHECK(e->tailSeconds(routed, routes) == Approx(longest));
+    CHECK(e->tailSeconds(routed, noRoutes) < longest);
+
+    Params comb = p;
+    comb.set(ParamId::engine, static_cast<float>(EngineMode::comb));
+    INFO("the Comb rings out within its Decay (and its slowest mode's last moment past it): its tail is finite");
+    CHECK(std::isfinite(e->tailSeconds(comb, noRoutes)));
+    CHECK(e->tailSeconds(comb, noRoutes) >= longest);
+
+    for (const auto& [name, id, value] :
+         {std::tuple{"Freeze", ParamId::freeze, 1.0f}, std::tuple{"the demo loop", ParamId::demo, 1.0f}}) {
+        Params q = Params::defaults();
+        q.set(id, value);
+        INFO(name << " must report an infinite tail");
+        CHECK(std::isinf(e->tailSeconds(q, noRoutes)));
+    }
+}
+
+TEST_CASE("A low Comb note's harmonics ring out within its Decay, so its tail is finite", "[engine][tail]") {
+    // A 41.2 Hz note at Decay 1.2 s with no damping, where the old loop's upper harmonics grew: past Decay and the
+    // slowest mode's margin it is 60 dB down, and it never rises past its start.
+    CombTable one;
+    one.count = 1;
+    one.voice[0].loop = combLoop(41.2, 1.2, 0.0, kFs);
+    one.voice[0].gainL = one.voice[0].gainR = 1.0;
+    auto bank = std::make_unique<CombBank>();
+    bank->prepare(kFs);
+    bank->set(one, 1.0, 1);
+    double start = 0.0, later = 0.0, after = 0.0;
+    const auto settled = static_cast<long>((1.2 + kCombUnderNoteSeconds) * kFs);
+    const long total = static_cast<long>(10.5 * kFs);
+    for (long n = 0; n < total; ++n) {
+        double l = 0.0, r = 0.0;
+        bank->process(n == 0 ? 0.1 : 0.0, l, r);
+        if (n < static_cast<long>(0.5 * kFs))
+            start = std::max(start, std::abs(l));
+        else
+            later = std::max(later, std::abs(l));
+        if (n >= settled)
+            after = std::max(after, std::abs(l));
+    }
+    INFO("a 41.2 Hz Comb note at Decay 1.2 s peaks " << start << ", then at most " << later << ", and " << after
+                                                     << " past " << 1.2 + kCombUnderNoteSeconds << " s");
+    CHECK(later <= start);
+    CHECK(after <= 1.0e-3 * start);
 }

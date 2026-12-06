@@ -83,6 +83,10 @@ class Engine {
     // The STFT's latency in Spectral mode (every engine is aligned to it, so switching engines never moves the
     // sound), plus the grit's. The Latency mode and Quality are read at prepare() only.
     int latencySamples() const noexcept PV_NONBLOCKING;
+    // How long the output keeps sounding once the input falls silent, at these settings and as far as the routes
+    // can move them, down to -90 dBFS from a full-scale input. Infinite where it sounds on its own: Freeze and the
+    // demo loop.
+    double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
     int oversamplingFactor() const noexcept PV_NONBLOCKING { return preparedOsFactor_; }
     // The grit stage alone: the oversampler's round trip plus the shaper's one-sample ADAA register.
     static int gritLatencySamples(int oversamplingFactor);

@@ -156,6 +156,10 @@ class Engine {
     void reset() noexcept VL_NONBLOCKING;
 
     int latencySamples() const noexcept VL_NONBLOCKING;
+    static constexpr double kTailFloorDb = -90.0;
+    // Seconds from the last note-off until the output stays below kTailFloorDb dBFS, at these parameters and as
+    // far as the matrix's routes can move them: the tail the host is told.
+    double tailSeconds(const Params& params, const ModMatrix& matrix) const noexcept;
 
     // Custom drawable LFO curves (lanes 0 & 1) & the Modulation Matrix (lock-free audio-thread updates)
     void setCustomLfoCurves(const LfoCurves& curves) noexcept VL_NONBLOCKING;

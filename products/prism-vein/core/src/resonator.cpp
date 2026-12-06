@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <limits>
 #include <numbers>
 
 namespace pv {
@@ -122,39 +123,153 @@ void latticeResponse(const ModeTable& modes, double hz, double sampleRate, std::
     }
 }
 
+namespace {
+
+constexpr double kCombMinDelay = 2.0;
+constexpr double kCombMaxDelay = 8180.0;
+
+// A Butterworth high-pass (the cookbook's at Q 1/sqrt 2) from t = tan(pi fc / fs): cos and sin of 2 pi fc / fs are
+// (1 - t^2) / (1 + t^2) and 2 t / (1 + t^2).
+hba::dsp::BiquadCoefs butterworthHighPass(double t) noexcept PV_NONBLOCKING {
+    const double t2 = t * t;
+    const double c = (1.0 - t2) / (1.0 + t2);
+    const double alpha = std::numbers::sqrt2 * t / (1.0 + t2);
+    const double inv = 1.0 / (1.0 + alpha);
+    return {0.5 * (1.0 + c) * inv, -(1.0 + c) * inv, 0.5 * (1.0 + c) * inv, -2.0 * c * inv, (1.0 - alpha) * inv};
+}
+
+std::complex<double> biquadAt(const hba::dsp::BiquadCoefs& c, std::complex<double> zi) noexcept PV_NONBLOCKING {
+    return (c.b0 + zi * (c.b1 + zi * c.b2)) / (1.0 + zi * (c.a1 + zi * c.a2));
+}
+
+// The loop's filters at z^-1 = `zi`, its whole samples of delay aside.
+std::complex<double> combFilters(const CombLoop& loop, std::complex<double> zi) noexcept PV_NONBLOCKING {
+    const double frac = loop.delay - std::floor(loop.delay);
+    return biquadAt(loop.highPass, zi) * (loop.lpCoef / (1.0 - (1.0 - loop.lpCoef) * zi)) * ((1.0 - frac) + frac * zi);
+}
+
+// The loop's group delay at w (radians per sample), in samples.
+double combGroupDelay(const CombLoop& loop, double w) noexcept PV_NONBLOCKING {
+    constexpr double kStep = 1.0e-4;
+    const auto above = combFilters(loop, std::polar(1.0, -w * (1.0 + kStep)));
+    const auto below = combFilters(loop, std::polar(1.0, -w * (1.0 - kStep)));
+    return std::floor(loop.delay) - std::arg(above / below) / (2.0 * kStep * w);
+}
+
+} // namespace
+
 std::complex<double> combLoopFilter(const CombLoop& loop, double hz, double sampleRate) noexcept {
-    const auto z = zAt(hz, sampleRate);
-    const auto zi = 1.0 / z;
-    const auto lp = loop.lpCoef / (1.0 - (1.0 - loop.lpCoef) * zi);
-    const auto dc = (1.0 - zi) / (1.0 - loop.dcPole * zi);
-    const double whole = std::floor(loop.delay);
-    const double frac = loop.delay - whole;
-    const auto interp = ((1.0 - frac) + frac * zi) * std::pow(zi, whole);
-    return dc * lp * interp;
+    const double w = 2.0 * kPi * hz / sampleRate;
+    return combFilters(loop, std::polar(1.0, -w)) * std::polar(1.0, -w * std::floor(loop.delay));
+}
+
+CombLoop combTuning(double noteHz, double damp, double sampleRate) noexcept PV_NONBLOCKING {
+    const double fs = std::max(sampleRate, 8000.0);
+    CombLoop loop;
+    loop.noteHz = noteHz;
+    loop.damp = damp;
+    loop.sampleRate = sampleRate;
+    loop.lpCoef = 1.0 - std::exp(-2.0 * kPi * combDampHz(damp, fs) / fs);
+    const double f0 = std::clamp(noteHz, fs / 8000.0, 0.35 * fs);
+    const double w0 = 2.0 * kPi * f0 / fs;
+    const auto zi = std::polar(1.0, -w0);
+    const double q = 1.0 - loop.lpCoef;
+    const double cosW = std::cos(w0);
+    const double halfSin2 = 0.5 * std::sin(w0) * std::sin(w0);
+    const double tanNote = std::tan(0.5 * w0);
+    const double tanFloor = std::tan(0.5 * w0 * kCombHighPassFloor);
+    const double damping = q / (1.0 - 2.0 * q * cosW + q * q);
+    // The high-pass for a delay (its fraction sets the interpolation's droop), then the loop's phase error at the
+    // note. At the corner the high-pass's rise per log frequency, 4 X / (1 + X) w0 / sin w0 with
+    // X = (tan(pi fc / fs) / tan(w0 / 2))^4, matches the damping's and the interpolation's fall there, so the loop's
+    // gain peaks at the note.
+    double tanCorner = tanFloor;
+    const auto phaseError = [&](double delay) {
+        loop.delay = delay;
+        const double frac = delay - std::floor(delay);
+        const double droop = frac * (1.0 - frac);
+        const double rise = std::min(0.999, halfSin2 * (damping + droop / (1.0 - 2.0 * droop * (1.0 - cosW))));
+        tanCorner = rise > 0.0 ? std::max(tanNote * std::sqrt(std::sqrt(rise / (1.0 - rise))), tanFloor) : tanFloor;
+        loop.highPass = butterworthHighPass(tanCorner);
+        return wrapPi(std::arg(combFilters(loop, zi)) - w0 * std::floor(delay));
+    };
+    constexpr double kInTune = 1.0e-7;
+    double delay = fs / f0;
+    double error = phaseError(delay);
+    for (int i = 0; i < 6 && std::abs(error) >= kInTune; ++i) {
+        delay = std::clamp(delay + error / w0, kCombMinDelay, kCombMaxDelay);
+        error = phaseError(delay);
+    }
+    // Where the high-pass's turn with the fraction outpaces those steps (the top notes), bracket the root within two
+    // samples and close in on it (Illinois).
+    if (std::abs(error) >= kInTune) {
+        constexpr double kStep = 0.125;
+        double lo = 0.0, hi = 0.0, errorLo = 0.0, errorHi = 0.0;
+        bool found = false;
+        for (int k = 1; k <= 16 && !found; ++k)
+            for (const double start : {delay - kStep * k, delay + kStep * (k - 1)}) {
+                const double end = start + kStep;
+                if (start < kCombMinDelay || end > kCombMaxDelay)
+                    continue;
+                const double a = phaseError(start), b = phaseError(end);
+                if (a > 0.0 && b <= 0.0 && a < 2.0 && b > -2.0) {
+                    lo = start;
+                    hi = end;
+                    errorLo = a;
+                    errorHi = b;
+                    found = true;
+                    break;
+                }
+            }
+        if (found) {
+            int side = 0;
+            for (int i = 0; i < 40; ++i) {
+                delay = (lo * errorHi - hi * errorLo) / (errorHi - errorLo);
+                error = phaseError(delay);
+                if (std::abs(error) < kInTune || hi - lo < 1.0e-9)
+                    break;
+                if (error > 0.0) {
+                    lo = delay;
+                    errorLo = error;
+                    if (side == 1)
+                        errorHi *= 0.5;
+                    side = 1;
+                } else {
+                    hi = delay;
+                    errorHi = error;
+                    if (side == -1)
+                        errorLo *= 0.5;
+                    side = -1;
+                }
+            }
+        }
+    }
+    (void)phaseError(delay);
+    loop.highPassHz = std::atan(tanCorner) * fs / kPi;
+    loop.gainAtNote = std::abs(combFilters(loop, zi));
+    loop.roundTrip = std::max(combGroupDelay(loop, w0), 1.0);
+    return loop;
+}
+
+void setCombDecay(CombLoop& loop, double t60) noexcept PV_NONBLOCKING {
+    loop.t60 = std::max(t60, 1.0e-3);
+    const double perTrip = std::pow(10.0, -3.0 * loop.roundTrip / (std::max(loop.sampleRate, 8000.0) * loop.t60));
+    loop.feedback = perTrip / std::max(loop.gainAtNote, 1.0e-9);
 }
 
 CombLoop combLoop(double noteHz, double t60, double damp, double sampleRate) noexcept PV_NONBLOCKING {
-    const double fs = std::max(sampleRate, 8000.0);
-    CombLoop loop;
-    loop.lpCoef = 1.0 - std::exp(-2.0 * kPi * combDampHz(damp, fs) / fs);
-    loop.dcPole = std::exp(-2.0 * kPi * kCombDcHz / fs);
-    const double f0 = std::clamp(noteHz, fs / 8000.0, 0.35 * fs);
-    const double w0 = 2.0 * kPi * f0 / fs;
-    // Tune the delay so the whole loop turns exactly one period at the note.
-    loop.delay = fs / f0;
-    for (int i = 0; i < 4; ++i) {
-        const double phase = std::arg(combLoopFilter(loop, f0, fs));
-        loop.delay = std::clamp(loop.delay + wrapPi(phase) / w0, 2.0, 8180.0);
-    }
-    const double gain0 = std::abs(combLoopFilter(loop, f0, fs));
-    double gainMax = gain0;
-    for (int h = 2; h <= 4 && static_cast<double>(h) * f0 < 0.45 * fs; ++h)
-        gainMax = std::max(gainMax, std::abs(combLoopFilter(loop, static_cast<double>(h) * f0, fs)));
-    const double perPeriod = std::pow(10.0, -3.0 / (f0 * std::max(t60, 1.0e-3)));
-    loop.feedback = std::min(perPeriod / std::max(gain0, 1.0e-9), 0.9995 / std::max(gainMax, 1.0e-9));
-    const double loopGain = std::min(loop.feedback * gain0, 0.99999999);
-    loop.t60 = -3.0 / (f0 * std::log10(loopGain));
+    CombLoop loop = combTuning(noteHz, damp, sampleRate);
+    setCombDecay(loop, t60);
     return loop;
+}
+
+double combRingSeconds(const CombLoop& loop, double hz, double sampleRate) noexcept {
+    const double fs = std::max(sampleRate, 8000.0);
+    const double w = 2.0 * kPi * std::clamp(hz, 1.0, 0.4999 * fs) / fs;
+    const double gain = loop.feedback * std::abs(combFilters(loop, std::polar(1.0, -w)));
+    if (gain >= 1.0)
+        return std::numeric_limits<double>::infinity();
+    return -3.0 * std::max(combGroupDelay(loop, w), 1.0) / (fs * std::log10(std::max(gain, 1.0e-300)));
 }
 
 std::complex<double> combResponse(const CombLoop& loop, double hz, double sampleRate) noexcept {
@@ -171,7 +286,10 @@ void buildCombs(const Voices& voices, const LatticeShape& shape, double sampleRa
         const Voice& voice = voices.voice[static_cast<std::size_t>(v)];
         auto& c = out.voice[static_cast<std::size_t>(v)];
         const double ring = modeT60Seconds(voice.hz, shape.decayMs, shape.damp);
-        c.loop = combLoop(voice.hz, shape.frozen ? kFreezeT60Seconds : ring, shape.damp, sampleRate);
+        // The tuning is kept while its note, Damp and rate hold (the table is rebuilt every control block).
+        if (c.loop.noteHz != voice.hz || c.loop.damp != shape.damp || c.loop.sampleRate != sampleRate)
+            c.loop = combTuning(voice.hz, shape.damp, sampleRate);
+        setCombDecay(c.loop, shape.frozen ? kFreezeT60Seconds : ring);
         // Its level from the ring it had before Freeze held it.
         const double f0 = std::clamp(voice.hz, sampleRate / 8000.0, 0.35 * sampleRate);
         const double loudness = combLoudness(std::pow(10.0, -3.0 / (f0 * ring)));

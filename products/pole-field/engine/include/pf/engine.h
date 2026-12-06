@@ -61,6 +61,10 @@ class Engine {
     int latencySamples() const noexcept PF_NONBLOCKING;
     int oversamplingFactor() const noexcept PF_NONBLOCKING;
     double sampleRate() const noexcept PF_NONBLOCKING;
+
+    // How long the output keeps sounding once the input falls silent, down to -90 dBFS, at these settings (with
+    // `imprint` on the Imprint cube) and as far as the routes can move them.
+    double tailSeconds(const Params& params, const ModRoutes& routes, const ImprintData& imprint) const noexcept;
     // What the last block played (pf/telemetry.h).
     const TelemetrySnapshot& telemetry() const noexcept PF_NONBLOCKING;
 

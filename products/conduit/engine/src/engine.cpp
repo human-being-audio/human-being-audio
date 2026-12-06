@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace cd {
 
@@ -1562,6 +1563,84 @@ void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->modCurves = curves; }
 
 int Engine::latencySamples() const noexcept HBA_NONBLOCKING { return impl_->latency(); }
+
+double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
+    if (params.choice(ParamId::auditionScene) != static_cast<int>(AuditionScene::off) ||
+        (params.on(ParamId::monitorTrigger) &&
+         params.choice(ParamId::triggerSource) >= static_cast<int>(TriggerSource::peer1)))
+        return std::numeric_limits<double>::infinity();
+
+    const auto reach = [&](ParamId id, bool highest) {
+        const double base = static_cast<double>(params[id]);
+        const auto dest = modDestFor(id);
+        if (!dest)
+            return base;
+        double lo = 0.0, hi = 0.0;
+        for (const auto& route : routes) {
+            if (!route.active() || route.dest != *dest)
+                continue;
+            double yLo = modSourceInfo(route.source).bipolar ? -1.0 : 0.0;
+            double yHi = 1.0;
+            const int n = std::clamp(route.map.count, 0, kMaxMapPoints);
+            for (int i = 0; i < n; ++i) {
+                const double y = static_cast<double>(route.map.points[static_cast<std::size_t>(i)].y);
+                yLo = i == 0 ? y : std::min(yLo, y);
+                yHi = i == 0 ? y : std::max(yHi, y);
+            }
+            const double amount = static_cast<double>(route.amount);
+            lo += std::min(yLo * amount, yHi * amount);
+            hi += std::max(yLo * amount, yHi * amount);
+        }
+        return applyMod(*dest, base, highest ? hi : lo);
+    };
+    const auto liftDb = [](double gain) { return 20.0 * std::log10(std::max(gain, 1.0)); };
+
+    // What the chain can lift a full-scale input by ahead of its rings, every stage at its top: the field's trims
+    // and attraction, its parting (+7.2 dB at full width) and harmonics (+7 dB), the sub gain, the transient punch,
+    // the drive's small-signal gain (its tone tilts net under 1 dB), the auto makeup, the tilt, the width and the
+    // output.
+    const double trimDb = std::max(
+        {reach(ParamId::sineGain, true), reach(ParamId::transGain, true), reach(ParamId::noiseGain, true), 0.0});
+    const double fieldDb = trimDb + std::max(0.0, reach(ParamId::attractCeilDb, true)) + 14.2;
+    const double drive = std::clamp(reach(ParamId::drive, true), 0.0, 1.0);
+    const double driveGain = 1.0 + 4.5 * drive * drive;
+    const double driveDb = liftDb(1.0 + drive * (driveGain / std::tanh(driveGain) - 1.0)) + 1.0;
+    const double tiltDb =
+        0.5 * std::max(std::abs(reach(ParamId::toneTilt, true)), std::abs(reach(ParamId::toneTilt, false)));
+    const double totalLiftDb = fieldDb + std::max(0.0, reach(ParamId::subGain, true)) +
+                               9.0 * std::max(0.0, reach(ParamId::transPunch, true)) + driveDb +
+                               liftDb(1.0 + 1.2 * std::max(0.0, reach(ParamId::autoGain, true))) + tiltDb +
+                               liftDb(reach(ParamId::width, true)) + std::max(0.0, reach(ParamId::outputGain, true));
+    // Time constants from there down to -90 dBFS.
+    const double nepers = (90.0 + totalLiftDb) / 20.0 * std::log(10.0);
+
+    const double sr = impl_->sr;
+    // A sample sits in the analysis window for one frame past the latency, which already holds the other.
+    const double frameSeconds = static_cast<double>(impl_->latency() + impl_->stftSize) / sr;
+    // The LR4 sub split doubles its pole pair (time constant sqrt(2)/w), so its ring carries a t*e^(-t/tau)
+    // envelope.
+    const double subTau = std::sqrt(2.0) / (kTwoPi * law::clampSubFreqHz(reach(ParamId::subFreq, false), sr));
+    const double subRing = subTau * (nepers + std::log(nepers) + 2.0);
+    // Locking or trimming turns the sub through the Hilbert branches, whose lowest all-pass pole rings longest. A
+    // step into an all-pass leaves twice itself on that pole, and each faster section of the cascade lifts it by
+    // (p + lowest) / (p - lowest).
+    const bool servoTurns = reach(ParamId::subLock, true) > 1.0e-4 ||
+                            std::abs(reach(ParamId::subPhaseDeg, true)) > 1.0e-3 ||
+                            std::abs(reach(ParamId::subPhaseDeg, false)) > 1.0e-3;
+    const double lowestPoleHz = *std::min_element(law::kHilbertPolesI.begin(), law::kHilbertPolesI.end());
+    double servoPeak = 2.0;
+    for (const double pole : law::kHilbertPolesI)
+        if (pole > lowestPoleHz)
+            servoPeak *= (pole + lowestPoleHz) / (pole - lowestPoleHz);
+    const double servoRing = servoTurns ? (nepers + std::log(servoPeak)) / (kTwoPi * lowestPoleHz) : 0.0;
+    // The post SVF rings at its corner with an envelope of time constant 2Q/w0, from a peak up to Q times its input.
+    const double q = law::filterQFromRes(reach(ParamId::filterRes, true));
+    const double w0 = kTwoPi * law::clampFilterHz(reach(ParamId::filterHz, false), sr);
+    const double filterRing = 2.0 * q / w0 * (nepers + std::log(std::max(q, 1.0)));
+    // The tilts and the oversampler's half-bands settle within this.
+    constexpr double kGuardSeconds = 0.05;
+    return frameSeconds + subRing + servoRing + filterRing + kGuardSeconds;
+}
 
 double Engine::sampleRate() const noexcept HBA_NONBLOCKING { return impl_->sr; }
 

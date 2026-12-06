@@ -119,7 +119,8 @@ void CombBank::reset() noexcept PV_NONBLOCKING {
         v.buf.fill(0.0f);
         v.clean = true;
         v.write = 0;
-        v.lp = v.dcIn = v.dcOut = 0.0;
+        v.lp = 0.0;
+        v.hp.reset();
         v.gainL = v.gainR = v.stepL = v.stepR = 0.0;
         v.delayStep = v.feedbackStep = 0.0;
         v.primed = false;
@@ -145,17 +146,21 @@ void CombBank::set(const CombTable& table, double driveGain, int rampSamples) no
                 if (!v.clean)
                     v.buf.fill(0.0f);
                 v.clean = true;
-                v.lp = v.dcIn = v.dcOut = 0.0;
+                v.lp = 0.0;
+                v.hp.reset();
                 v.delay = c.loop.delay;
                 v.feedback = c.loop.feedback;
                 v.delayStep = v.feedbackStep = 0.0;
                 v.primed = true;
             } else {
+                // The filters step to the new loop's at once, so a ramp down from a feedback above the new loop's
+                // would carry the loop's gain past one: it starts no higher than where it is going.
+                v.feedback = std::min(v.feedback, c.loop.feedback);
                 v.delayStep = (c.loop.delay - v.delay) * inv;
                 v.feedbackStep = (c.loop.feedback - v.feedback) * inv;
             }
             v.lpCoef = c.loop.lpCoef;
-            v.dcPole = c.loop.dcPole;
+            v.highPass = c.loop.highPass;
         } else {
             v.delayStep = 0.0;
             v.feedbackStep = 0.0;
@@ -192,16 +197,14 @@ void CombBank::process(double x, double& left, double& right) noexcept PV_NONBLO
         const double tap = static_cast<double>(v.buf[static_cast<std::size_t>(i0)]) * (1.0 - frac) +
                            static_cast<double>(v.buf[static_cast<std::size_t>(i1)]) * frac;
         v.lp += v.lpCoef * (tap - v.lp);
-        const double dc = v.lp - v.dcIn + v.dcPole * v.dcOut;
-        v.dcIn = v.lp;
-        v.dcOut = dc;
-        const double u = x + v.feedback * dc;
+        const double y = v.hp.process(v.highPass, v.lp);
+        const double u = x + v.feedback * y;
         const double w = hba::dsp::softClip(u * g, kCombClipKnee, kCombClipBound) * invG;
         v.buf[static_cast<std::size_t>(v.write)] = static_cast<float>(w);
         v.clean = false;
         v.write = (v.write + 1) & kBufMask;
-        l += dc * v.gainL;
-        r += dc * v.gainR;
+        l += y * v.gainL;
+        r += y * v.gainR;
     }
     if (ramping)
         --ramp_;

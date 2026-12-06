@@ -537,3 +537,23 @@ TEST_CASE("A 1.1 session 1.2.0 opened and saved again opens as 1.2.0 played it",
     reopened.setStateInformation(resaved.getData(), static_cast<int>(resaved.getSize()));
     playsAs120(reopened);
 }
+
+TEST_CASE("Pole Field tells the host the engine's tail at its current settings", "[plugin][tail]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 512);
+    proc->setRoutes(pf::ModRoutes{});
+    const auto set = [&proc](const char* id, float value) {
+        auto* param = proc->state.getParameter(id);
+        REQUIRE(param != nullptr);
+        param->setValueNotifyingHost(param->convertTo0to1(value));
+    };
+    set("res", 0.0f);
+    const double broad = proc->getTailLengthSeconds();
+    CHECK(std::isfinite(broad));
+    set("res", 1.0f);
+    set("freq", -48.0f);
+    // Poles at Q 45 down at 30 Hz ring for seconds, far past the quarter second this once reported.
+    CHECK(proc->getTailLengthSeconds() > 2.0);
+    CHECK(proc->getTailLengthSeconds() > broad);
+}

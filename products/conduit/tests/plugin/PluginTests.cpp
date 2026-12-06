@@ -8,6 +8,7 @@
 
 #include <embedded/cd_brand.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <string>
@@ -213,4 +214,57 @@ TEST_CASE("Conduit's About logotype keeps the aspect of the embedded SVG", "[plu
     INFO("Set kLogotypeWidth and kLogotypeHeight in PluginEditor.h to match it");
     REQUIRE(w == Approx(cd::kLogotypeWidth));
     REQUIRE(h == Approx(cd::kLogotypeHeight));
+}
+
+TEST_CASE("Conduit rings out inside the tail it reports to the host", "[plugin][tail]") {
+    cd::PluginProcessor proc;
+    juce::AudioProcessor::BusesLayout withKey;
+    withKey.inputBuses.add(juce::AudioChannelSet::stereo());
+    withKey.inputBuses.add(juce::AudioChannelSet::stereo());
+    withKey.outputBuses.add(juce::AudioChannelSet::stereo());
+    REQUIRE(proc.setBusesLayout(withKey));
+    constexpr double kSr = 44100.0;
+    constexpr int kBlock = 512;
+    proc.setRateAndBufferSizeDetails(kSr, kBlock);
+    proc.prepareToPlay(kSr, kBlock);
+    const auto set = [&](const char* id, float value) {
+        auto* param = proc.state.getParameter(id);
+        REQUIRE(param != nullptr);
+        param->setValueNotifyingHost(param->convertTo0to1(value));
+    };
+    set("filterHz", 25.0f);
+    set("filterRes", 0.90f);
+    set("outputGain", 12.0f);
+    set("limit", 0.0f);
+    const double reported = proc.getTailLengthSeconds();
+    REQUIRE(std::isfinite(reported));
+
+    // A second of full-scale 25 Hz on the main input and the key, stopping on its peak, then silence.
+    const int burst = static_cast<int>(kSr);
+    const int total = burst + static_cast<int>((reported + 1.0) * kSr);
+    const float threshold = static_cast<float>(std::pow(10.0, -90.0 / 20.0));
+    juce::AudioBuffer<float> buf(4, kBlock);
+    juce::MidiBuffer midi;
+    int lastLoud = burst - 1;
+    for (int start = 0; start < total; start += kBlock) {
+        for (int i = 0; i < kBlock; ++i) {
+            const int n = start + i;
+            const float x = n < burst ? static_cast<float>(std::cos(2.0 * 3.14159265358979323846 * 25.0 *
+                                                                    static_cast<double>(burst - 1 - n) / kSr))
+                                      : 0.0f;
+            for (int ch = 0; ch < 4; ++ch)
+                buf.setSample(ch, i, x);
+        }
+        proc.processBlock(buf, midi);
+        for (int i = 0; i < kBlock; ++i)
+            if (std::max(std::abs(buf.getSample(0, i)), std::abs(buf.getSample(1, i))) > threshold)
+                lastLoud = std::max(lastLoud, start + i);
+    }
+    const double measured = static_cast<double>(lastLoud - burst + 1) / kSr;
+    INFO("Conduit rings for " << measured << " s after its input stops; getTailLengthSeconds() reports " << reported
+                              << " s. Engine::tailSeconds must cover the post filter at its resonant floor");
+    CHECK(measured <= reported);
+
+    set("auditionScene", static_cast<float>(cd::AuditionScene::kickSub));
+    CHECK(std::isinf(proc.getTailLengthSeconds()));
 }

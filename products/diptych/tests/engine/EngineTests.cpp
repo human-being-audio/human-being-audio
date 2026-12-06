@@ -508,3 +508,112 @@ TEST_CASE("How fast the engine runs", "[engine][timing]") {
         CHECK(elapsed < static_cast<double>(seconds));
     }
 }
+
+namespace {
+
+// The filters at the lowest rate they run at (Quality 2x at 44.1 kHz), where a comb's period is fewest samples.
+constexpr double kTailRate = 44100.0;
+constexpr int kTailFactor = 2;
+
+// Seconds from the end of a full-scale sine burst at `hz` to the last output sample above -90 dBFS.
+double burstTailSeconds(dp::Engine& eng, const dp::Params& p, double hz, double burstSeconds, double renderSeconds) {
+    const int burst = static_cast<int>(burstSeconds * kTailRate);
+    const int total = burst + static_cast<int>(renderSeconds * kTailRate);
+    Stereo in = sine(total, hz, 1.0, kTailRate);
+    std::fill(in.l.begin() + burst, in.l.end(), 0.0f);
+    std::fill(in.r.begin() + burst, in.r.end(), 0.0f);
+    const Stereo out = play(eng, p, in);
+    const double floor = std::pow(10.0, -90.0 / 20.0);
+    int last = burst;
+    for (int i = burst; i < total; ++i) {
+        const auto at = static_cast<std::size_t>(i);
+        if (std::max(std::abs(static_cast<double>(out.l[at])), std::abs(static_cast<double>(out.r[at]))) > floor)
+            last = i;
+    }
+    return static_cast<double>(last - burst) / kTailRate;
+}
+
+// Filter 1 alone.
+dp::Params alone(FilterModel model, float hz, float res, float shape = 0.5f) {
+    auto p = still();
+    setFilter(p, 0, model, hz, res, shape);
+    p[dp::filterParam(1, dp::FilterField::on)] = 0.0f;
+    return p;
+}
+
+// The highest resonance, in steps of 0.05, at which a model's loop stays well clear of singing.
+float clearOfSinging(FilterModel model, float hz, float shape) {
+    const auto rate = hba::dsp::FilterRate::make(kTailRate * kTailFactor);
+    for (int step = 20; step > 0; --step) {
+        const double res = 0.05 * static_cast<double>(step);
+        hba::dsp::FilterCoefs coefs;
+        coefs.set({model, static_cast<double>(hz), res, static_cast<double>(shape), true}, rate);
+        if (hba::dsp::FilterResponse(coefs).edge() < 0.9)
+            return static_cast<float>(res);
+    }
+    return 0.0f;
+}
+
+} // namespace
+
+TEST_CASE("Diptych's reported tail covers a resonant burst's decay to -90 dBFS wherever it is finite",
+          "[engine][tail]") {
+    struct Case {
+        const char* name;
+        dp::Params params;
+        double burstHz;
+    };
+    auto serial = alone(FilterModel::combPos, 20.0f, 1.0f);
+    setFilter(serial, 1, FilterModel::lp12, 20.0f, 1.0f);
+    serial[dp::filterParam(1, dp::FilterField::on)] = 1.0f;
+    const float variRes = clearOfSinging(FilterModel::variLp, 100.0f, 1.0f);
+    const float staggerRes = clearOfSinging(FilterModel::stagger5, 100.0f, 0.5f);
+    const std::array cases{
+        Case{"Comb+ on its lowest tooth, full feedback", alone(FilterModel::combPos, 20.0f, 1.0f), 20.0},
+        Case{"Comb- on its lowest tooth, full feedback", alone(FilterModel::combNeg, 20.0f, 1.0f), 20.0},
+        Case{"LP 12 at 20 Hz, full resonance", alone(FilterModel::lp12, 20.0f, 1.0f), 20.0},
+        Case{"BP 24 at 20 Hz, full resonance", alone(FilterModel::bp24, 20.0f, 1.0f), 20.0},
+        Case{"Peak at 20 Hz, full resonance", alone(FilterModel::peak, 20.0f, 1.0f), 20.0},
+        Case{"MS-20 at 20 Hz, just under singing", alone(FilterModel::ms20, 20.0f, 0.94f), 20.0},
+        Case{"Vari LP at its steepest, near singing", alone(FilterModel::variLp, 100.0f, variRes, 1.0f), 100.0},
+        Case{"Stagger 5, near singing", alone(FilterModel::stagger5, 100.0f, staggerRes), 100.0},
+        Case{"Vowel, full focus", alone(FilterModel::vowel, 120.0f, 1.0f), 730.0},
+        Case{"FreqShift unshifted, full feedback", alone(FilterModel::freqShift, 1000.0f, 1.0f), 40.0},
+        Case{"Comb+ into a resonant LP 12, in series", serial, 20.0},
+    };
+    for (const Case& c : cases) {
+        const auto eng = makeEngine(kTailRate, kTailFactor);
+        const double reported = eng->tailSeconds(c.params, dp::ModRoutes{});
+        INFO(c.name);
+        REQUIRE(std::isfinite(reported));
+        const double measured = burstTailSeconds(*eng, c.params, c.burstHz, 1.0, reported + 2.0);
+        INFO("it rings " << measured << " s; getTailLengthSeconds() reports " << reported
+                         << " s. Engine::tailSeconds must cover how this model rings (engine.cpp: filterRing)");
+        CHECK(measured <= reported);
+    }
+}
+
+TEST_CASE("Diptych reports an infinite tail where a filter can sing, and a singing filter does", "[engine][tail]") {
+    const auto eng = makeEngine(48000.0, 2);
+    const auto ms20 = alone(FilterModel::ms20, 400.0f, 0.9f);
+    CHECK(std::isfinite(eng->tailSeconds(ms20, dp::ModRoutes{})));
+    // A route that can carry the resonance past the edge counts as the edge.
+    dp::ModRoutes pushed{};
+    pushed[0] = dp::makeRoute(dp::ModSource::macro1, dp::ParamId::f1Res, 1.0f);
+    CHECK(std::isinf(eng->tailSeconds(ms20, pushed)));
+
+    const auto singing = alone(FilterModel::ms20, 400.0f, 1.0f);
+    const auto ladder = alone(FilterModel::ladder24, 400.0f, 0.95f);
+    CHECK(std::isinf(eng->tailSeconds(singing, dp::ModRoutes{})));
+    CHECK(std::isinf(eng->tailSeconds(ladder, dp::ModRoutes{})));
+    CHECK(std::isinf(eng->tailSeconds(alone(FilterModel::ladder6, 400.0f, 0.0f), dp::ModRoutes{})));
+    auto ladderOut = ladder;
+    ladderOut[dp::filterParam(0, dp::FilterField::on)] = 0.0f;
+    CHECK(std::isfinite(eng->tailSeconds(ladderOut, dp::ModRoutes{})));
+
+    for (const auto& p : {singing, ladder}) {
+        const auto fresh = makeEngine(kTailRate, kTailFactor);
+        INFO("a filter past the edge stopped singing: Engine::tailSeconds can report it finite");
+        CHECK(burstTailSeconds(*fresh, p, 400.0, 0.2, 3.0) > 2.9);
+    }
+}
