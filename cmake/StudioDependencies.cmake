@@ -30,8 +30,26 @@ function(hba_add_visage)
         URL_HASH SHA256=d24f53b60034dc5c48e90d122d432a8f04a05b9e0a98c8d8e49b4a759207ce2e
         DOWNLOAD_ONLY YES
     )
+    # The shader compiler Visage builds at configure time clones glslang and SPIRV-Cross the same way, and a failed
+    # clone stops configure ("Build step for glslang failed"). Pin their tags' release tarballs into the cache too.
+    CPMAddPackage(
+        NAME glslang_source
+        VERSION 1.4.341.0
+        URL "https://github.com/KhronosGroup/glslang/archive/refs/tags/vulkan-sdk-1.4.341.0.tar.gz"
+        URL_HASH SHA256=18cdf7d40a39001dde842c6a1338b2c9321ac5e487139b9d52b4b9c666da3c86
+        DOWNLOAD_ONLY YES
+    )
+    CPMAddPackage(
+        NAME spirv_cross_source
+        VERSION 1.4.341.0
+        URL "https://github.com/KhronosGroup/SPIRV-Cross/archive/refs/tags/vulkan-sdk-1.4.341.0.tar.gz"
+        URL_HASH SHA256=b2665ac9ddb65ff75a7ca2f6d410e73da443692742a1e3a5b7728ca6069a400c
+        DOWNLOAD_ONLY YES
+    )
     include(FetchContent)
     FetchContent_Declare(freetype SOURCE_DIR "${freetype_source_SOURCE_DIR}" EXCLUDE_FROM_ALL)
+    FetchContent_Declare(glslang SOURCE_DIR "${glslang_source_SOURCE_DIR}" EXCLUDE_FROM_ALL)
+    FetchContent_Declare(spirv_cross SOURCE_DIR "${spirv_cross_source_SOURCE_DIR}" EXCLUDE_FROM_ALL)
     if(WIN32)
         include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/windows/visage.cmake")
     elseif(APPLE)
@@ -61,6 +79,12 @@ function(hba_add_visage)
         URL_HASH SHA256=${visage_sha256}
         SYSTEM YES
     )
+    file(READ "${visage_SOURCE_DIR}/visage_graphics/shader_compiler/CMakeLists.txt" visage_shader_compiler)
+    string(REGEX MATCHALL "GIT_TAG vulkan-sdk-[0-9.]+" visage_shader_tags "${visage_shader_compiler}")
+    if(NOT visage_shader_tags STREQUAL "GIT_TAG vulkan-sdk-1.4.341.0;GIT_TAG vulkan-sdk-1.4.341.0")
+        message(FATAL_ERROR "Visage's shader compiler now asks for ${visage_shader_tags}: pin glslang_source and "
+            "spirv_cross_source in cmake/StudioDependencies.cmake to that tag's tarballs and their SHA-256s.")
+    endif()
     set(visage_SOURCE_DIR "${visage_SOURCE_DIR}" PARENT_SCOPE)
 endfunction()
 
