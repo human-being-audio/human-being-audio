@@ -2,9 +2,21 @@ import path from "node:path";
 
 import type { NextConfig } from "next";
 
+import { buildSecurityHeaders } from "./lib/security-headers.ts";
+
 const root = path.resolve(import.meta.dirname, "..");
 
 const nextConfig: NextConfig = {
+  headers() {
+    return [
+      {
+        headers: buildSecurityHeaders({
+          isDev: process.env.NODE_ENV !== "production",
+        }),
+        source: "/:path*",
+      },
+    ];
+  },
   images: {
     formats: ["image/avif", "image/webp"],
   },
