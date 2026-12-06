@@ -91,6 +91,7 @@ const PAGES = [
   "/learn/pole-field",
   "/thanks",
   "/support",
+  "/faq",
   "/about",
   "/terms",
   "/privacy",
@@ -233,6 +234,42 @@ test("a paid plug-in's offer, thanks and support lead to the terms and privacy; 
       path
     ).toBeAttached();
   });
+});
+
+test("a paid plug-in's offer and buy bar lead to the buyers' questions, which answer them; a free plug-in's don't", async ({
+  page,
+}) => {
+  await page.goto("/plugins/tract-form");
+  await expect(
+    page
+      .locator(".offer")
+      .getByRole("link", { name: "Questions before buying" })
+  ).toHaveAttribute("href", "/faq");
+  // The buy bar stays hidden until the offer scrolls away, so find its link by selector.
+  await expect(page.locator(".buybar a[href='/faq']")).toHaveText(
+    "Questions before buying"
+  );
+
+  await page.goto("/plugins/pole-field");
+  await expect(page.locator(".offer a[href='/faq']")).toHaveCount(0);
+  await expect(page.locator(".buybar a[href='/faq']")).toHaveCount(0);
+
+  await page.goto("/faq");
+  const main = page.locator("main");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText(
+    "Questions before buying"
+  );
+  await expect(main).toContainText(REFUND_PROMISE);
+  await expect(main).toContainText(
+    `within ${SUPPORT_REPLY_DAYS} business days`
+  );
+  await expect(
+    main.getByRole("link", { name: "How refunds work" })
+  ).toHaveAttribute("href", "/terms#refunds");
+  await expect(
+    main.getByRole("link", { name: "Polar’s buyer terms ↗" })
+  ).toHaveAttribute("href", POLAR_BUYER_TERMS);
+  await fitsTheScreen(page);
 });
 
 test("the addresses people guess for the policies lead to them", async ({

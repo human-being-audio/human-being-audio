@@ -89,10 +89,13 @@ export interface FieldGuideChapter {
 
 export const STUDIO: typeof studio = { ...studio };
 
+const { linux, windows } = studio.platforms;
+
+// What a download button names: Linux is only the distributions the release is tested on.
 export const PLATFORMS: Record<Platform, string> = {
   macos: "macOS",
-  windows: "Windows x64",
-  linux: "Ubuntu 26.04 x86_64",
+  windows: `Windows ${windows.architectures.join("/")}`,
+  linux: `${linux.runsOn.map((d) => d.name.replace(/ LTS$/u, "")).join(", ")} ${linux.architectures.join("/")}`,
 };
 
 const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {

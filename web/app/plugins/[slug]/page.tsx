@@ -9,12 +9,13 @@ import { ViewTransition } from "react";
 import type { Product } from "../../../lib/catalog.ts";
 import {
   isProductSlug,
-  PLATFORMS,
   PRODUCT_SLUGS,
   PRODUCTS,
   PRODUCTS_BY_SLUG,
   STUDIO,
 } from "../../../lib/catalog.ts";
+import type { KnownIssue } from "../../../lib/known-issues.ts";
+import { readKnownIssues } from "../../../lib/known-issues.ts";
 import { manualPath } from "../../../lib/manuals.ts";
 import type { ProductMediaEntry } from "../../../lib/media.ts";
 import { PRODUCT_MEDIA } from "../../../lib/media.ts";
@@ -22,20 +23,24 @@ import { pageMeta, pluginCard, priceTag } from "../../../lib/metadata.ts";
 import { PRODUCT_IMAGES } from "../../../lib/product-images.ts";
 import type { ProductRelease } from "../../../lib/releases.ts";
 import { readReleasesForPage } from "../../../lib/releases.ts";
+import { formatNames, SYSTEM_NAMES } from "../../../lib/requirements.ts";
 import {
   BUNDLE,
+  checkoutHref,
   EDITION,
   formatPrice,
   nameOf,
   priceOf,
   productOffer,
   sellsHere,
+  storeKey,
 } from "../../../lib/store.ts";
 import {
   breadcrumbJsonLd,
   pluginPath,
   productJsonLd,
 } from "../../../lib/structured-data.ts";
+import FaqLink from "../../faq-link.tsx";
 import FormGlyph from "../../form-glyph.tsx";
 import InstallNotes from "../../install-notes.tsx";
 import JsonLd from "../../json-ld.tsx";
@@ -46,6 +51,7 @@ import {
 } from "../../product-media.tsx";
 import ShowcasePlayer from "../../showcase-player.tsx";
 import { ProductFiles, ProductOffer } from "../product-offer.tsx";
+import SystemRequirements from "../system-requirements.tsx";
 
 // Every page is built ahead from the catalogue and refreshed with the release feed.
 export const revalidate = 60;
@@ -89,9 +95,20 @@ interface ProductHeroProps {
   product: Product;
   release: ProductRelease | undefined;
   unavailable: boolean;
+  knownIssues: KnownIssue[] | null;
 }
 
-const ProductHero = ({ product, release, unavailable }: ProductHeroProps) => {
+const FORMATS = formatNames(["VST3", "AU", "Standalone"]).replace(
+  "Audio Unit",
+  "Audio Unit (macOS)"
+);
+
+const ProductHero = ({
+  product,
+  release,
+  unavailable,
+  knownIssues,
+}: ProductHeroProps) => {
   const { slug } = product;
   const presets = presetCount(product);
   return (
@@ -129,18 +146,27 @@ const ProductHero = ({ product, release, unavailable }: ProductHeroProps) => {
               {product.tier === "paid" && (
                 <span className="muted">
                   {" "}
-                  · or in {nameOf(BUNDLE)}, {formatPrice(priceOf(BUNDLE))}
+                  · or in{" "}
+                  {sellsHere(BUNDLE) ? (
+                    <Link href="/#buy">
+                      {nameOf(BUNDLE)}, {formatPrice(priceOf(BUNDLE))}
+                    </Link>
+                  ) : (
+                    `${nameOf(BUNDLE)}, ${formatPrice(priceOf(BUNDLE))}`
+                  )}
                 </span>
               )}
             </dd>
           </div>
           <div>
             <dt>Formats</dt>
-            <dd>VST3 · Audio Unit · Standalone</dd>
+            <dd>{FORMATS}</dd>
           </div>
           <div>
             <dt>Runs on</dt>
-            <dd>{Object.values(PLATFORMS).join(" · ")}</dd>
+            <dd>
+              <a href="#requirements">{SYSTEM_NAMES.join(" · ")}</a>
+            </dd>
           </div>
           <div>
             <dt>Source</dt>
@@ -157,6 +183,7 @@ const ProductHero = ({ product, release, unavailable }: ProductHeroProps) => {
             </div>
           )}
         </dl>
+        <SystemRequirements knownIssues={knownIssues} product={product} />
       </div>
       <div
         aria-hidden="true"
@@ -267,32 +294,75 @@ const ProductInstallSection = ({
 };
 
 interface BuyBarProps {
-  product: Product;
+  bundle: boolean;
   buy: string | null;
+  product: Product;
 }
 
-const BuyBar = ({ product, buy }: BuyBarProps) => (
+const BuyBarActions = ({ bundle, buy, product }: BuyBarProps) => {
+  if (product.tier === "paid" && (buy !== null || bundle)) {
+    return (
+      <>
+        {buy !== null && (
+          <a
+            className="btn btn--primary"
+            data-product={product.slug}
+            data-track="buy"
+            href={buy}
+            rel="nofollow"
+          >
+            Buy · {formatPrice(product.price)}
+          </a>
+        )}
+        {bundle && (
+          <a
+            className={
+              buy === null ? "btn btn--primary btn--bundle" : "btn btn--bundle"
+            }
+            data-product={storeKey(BUNDLE)}
+            data-track="buy"
+            href={checkoutHref(BUNDLE)}
+            rel="nofollow"
+          >
+            {nameOf(BUNDLE)} · {formatPrice(priceOf(BUNDLE))}
+          </a>
+        )}
+      </>
+    );
+  }
+  if (product.tier === "free") {
+    return (
+      <a className="btn btn--primary" href="#offer">
+        Download free
+      </a>
+    );
+  }
+  return (
+    <a
+      className="btn btn--primary"
+      href={`${STUDIO.repository}/tree/main/products/${product.slug}`}
+    >
+      Source ↗
+    </a>
+  );
+};
+
+const BuyBar = ({ bundle, buy, product }: BuyBarProps) => (
   <aside aria-label={`Get ${product.name}`} className="buybar">
     <div className="buybar__inner wrap">
       <p>
         <b>{product.name}</b>{" "}
         <span className="muted">· {priceTag(product)}</span>
+        {product.tier === "paid" && (
+          <span>
+            {" "}
+            · <FaqLink />
+          </span>
+        )}
       </p>
-      {buy !== null && product.tier === "paid" ? (
-        <a
-          className="btn btn--primary"
-          data-product={product.slug}
-          data-track="buy"
-          href={buy}
-          rel="nofollow"
-        >
-          Buy · {formatPrice(product.price)}
-        </a>
-      ) : (
-        <a className="btn btn--primary" href="#offer">
-          {product.tier === "free" ? "Download free" : "Get it"}
-        </a>
-      )}
+      <div className="buybar__actions">
+        <BuyBarActions bundle={bundle} buy={buy} product={product} />
+      </div>
     </div>
   </aside>
 );
@@ -303,7 +373,10 @@ const PluginPage = async ({ params }: PluginPageProps) => {
     notFound();
   }
   const product = PRODUCTS_BY_SLUG[slug];
-  const { releases, errors, unavailable } = await readReleasesForPage();
+  const [{ releases, errors, unavailable }, knownIssues] = await Promise.all([
+    readReleasesForPage(),
+    readKnownIssues(product),
+  ]);
   const release = releases.find((r) => r.product === slug);
   const media = PRODUCT_MEDIA[slug];
   const fallbackImage = PRODUCT_IMAGES[slug];
@@ -332,6 +405,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
         style={hueStyle(product.hue)}
       >
         <ProductHero
+          knownIssues={knownIssues}
           product={product}
           release={release}
           unavailable={unavailable || errors.has(slug)}
@@ -399,7 +473,11 @@ const PluginPage = async ({ params }: PluginPageProps) => {
           </Link>
         </nav>
 
-        <BuyBar buy={buy} product={product} />
+        <BuyBar
+          bundle={product.tier === "paid" && sellsHere(BUNDLE)}
+          buy={buy}
+          product={product}
+        />
       </article>
     </main>
   );

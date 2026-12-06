@@ -1,24 +1,37 @@
 import type { Product } from "../../lib/catalog.ts";
 import { PLATFORMS } from "../../lib/catalog.ts";
 import type { ProductRelease } from "../../lib/releases.ts";
-import { formatPrice, PORTAL, productOffer } from "../../lib/store.ts";
+import { SYSTEMS } from "../../lib/requirements.ts";
+import {
+  BUNDLE,
+  checkoutHref,
+  formatPrice,
+  nameOf,
+  PORTAL,
+  priceOf,
+  productOffer,
+  sellsHere,
+  storeKey,
+} from "../../lib/store.ts";
 import SaleTerms from "../sale-terms.tsx";
 
 interface OfferNotesInput {
+  bundle: boolean;
   buy: string | null;
   release: ProductRelease | undefined;
   unavailable: boolean;
 }
 
 const offerNotes = ({
+  bundle,
   buy,
   release,
   unavailable,
 }: OfferNotesInput): string[] => {
   const notes: string[] = [];
-  if (buy !== null) {
+  if (buy !== null || bundle) {
     notes.push(
-      "The source is free on GitHub. Buying gets the signed installers, every update in your store library, and support."
+      `The source is free on GitHub. Buying gets the signed ${SYSTEMS} installers, every update in your store library, and support.`
     );
   } else if (
     release?.downloads.some(
@@ -26,7 +39,7 @@ const offerNotes = ({
     ) === true
   ) {
     notes.push(
-      "The signed macOS, Windows and Linux installers of this version are sold through the store, which isn’t open yet. The source is free on GitHub."
+      `The signed ${SYSTEMS} installers of this version are sold through the store, which isn’t open yet. The source is free on GitHub.`
     );
   }
   if (release !== undefined) {
@@ -57,6 +70,7 @@ export const ProductOffer = ({
 }: ProductOfferProps) => {
   const { slug, name } = product;
   const { buy, linked } = productOffer(product);
+  const bundle = product.tier === "paid" && sellsHere(BUNDLE);
   const downloads = release?.downloads.filter(linked) ?? [];
   // The release check (web/release/downloads.spec.ts) finds a new version by this heading.
   const verb = product.tier === "paid" ? "Get" : "Download";
@@ -75,12 +89,25 @@ export const ProductOffer = ({
             href={buy}
             rel="nofollow"
           >
-            Buy for macOS, Windows and Linux · {formatPrice(product.price)}
+            Buy {name} · {formatPrice(product.price)}
+          </a>
+        )}
+        {bundle && (
+          <a
+            className={
+              buy === null ? "btn btn--primary btn--bundle" : "btn btn--bundle"
+            }
+            data-product={storeKey(BUNDLE)}
+            data-track="buy"
+            href={checkoutHref(BUNDLE)}
+            rel="nofollow"
+          >
+            Buy {nameOf(BUNDLE)} · {formatPrice(priceOf(BUNDLE))}
           </a>
         )}
         {downloads.map((asset) => (
           <a
-            className={buy === null ? "btn btn--primary" : "btn"}
+            className={buy === null && !bundle ? "btn btn--primary" : "btn"}
             data-os={asset.os}
             data-product={slug}
             data-track="download"
@@ -91,12 +118,12 @@ export const ProductOffer = ({
           </a>
         ))}
       </div>
-      {offerNotes({ buy, release, unavailable }).map((note) => (
+      {offerNotes({ bundle, buy, release, unavailable }).map((note) => (
         <p className="offer__note muted" key={note}>
           {note}
         </p>
       ))}
-      {buy !== null && (
+      {(buy !== null || bundle) && (
         <p className="offer__note">
           Already a buyer? <a href={PORTAL}>Get your downloads ↗</a>
         </p>
