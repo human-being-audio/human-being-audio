@@ -2,6 +2,7 @@
   .changelog-hero {
     display: grid;
     gap: var(--space-4);
+    min-inline-size: 0;
     padding-block: clamp(var(--space-5), 5vh, var(--space-7)) var(--space-6);
     border-block-end: 1px solid var(--line);
     & h1 {
@@ -62,6 +63,7 @@
   .changelog-entry {
     display: grid;
     gap: var(--space-4);
+    min-inline-size: 0;
     padding-block: var(--space-6);
     border-block-end: 1px solid var(--line);
     scroll-margin-block-start: var(--space-7);
@@ -102,6 +104,12 @@
     display: grid;
     gap: var(--space-3);
     min-inline-size: 0;
+    & > * {
+      min-inline-size: 0;
+    }
+    & a {
+      overflow-wrap: anywhere;
+    }
     & h3 {
       margin-block-start: var(--space-3);
       font-size: var(--step-1);

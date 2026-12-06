@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 
 import { STUDIO } from "../../lib/catalog.ts";
 import { UPDATED } from "../../lib/legal.ts";
+import { fitsTheScreen } from "./helpers.ts";
 
 interface ViolationRecord {
   blockedURI: string;
@@ -88,6 +89,8 @@ test("structured data includes Organization logo, Offer availability and dates, 
   const sitemapXml = await sitemapRes.text();
   expect(sitemapXml).toContain(`<lastmod>${UPDATED.terms}</lastmod>`);
   expect(sitemapXml).toContain(`<lastmod>${UPDATED.privacy}</lastmod>`);
+  expect(sitemapXml).toContain("/plugins/tract-form/changelog");
+  expect(sitemapXml).toContain("/plugins/livecut-redux/changelog");
 
   await page.goto("/");
   const homeLdText = await page
@@ -178,4 +181,70 @@ test("the 3D stage skips loading on prose pages, compact screens, and Save-Data 
   );
   await expect(page.locator("html")).toHaveAttribute("data-stage", "fallback");
   await expect(page.locator("[data-enable-scene]")).toBeVisible();
+});
+
+test("every plug-in links a full version history page with rewritten links, responsive tables, and zero broken relative assets", async ({
+  page,
+}) => {
+  await page.goto("/plugins/livecut-redux");
+  const link = page.getByRole("link", {
+    name: "Version history and release notes →",
+  });
+  await expect(link).toHaveAttribute(
+    "href",
+    "/plugins/livecut-redux/changelog"
+  );
+  await link.click();
+  await expect(page).toHaveURL(/\/plugins\/livecut-redux\/changelog$/u);
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Livecut Redux version history"
+  );
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    new URL("/plugins/livecut-redux/changelog", STUDIO.website).href
+  );
+
+  // Entries are ordered newest-first per SemVer 2.0.0 (1.0.0 before 1.0.0-beta.1).
+  const versions = await page
+    .locator(".changelog-entry__version")
+    .allTextContents();
+  expect(versions.length).toBeGreaterThanOrEqual(21);
+  expect(versions.indexOf("1.0.0")).toBeGreaterThanOrEqual(0);
+  expect(versions.indexOf("1.0.0-beta.1")).toBeGreaterThan(
+    versions.indexOf("1.0.0")
+  );
+
+  // Relative sibling note links rewrite to same-page anchors, and scoped fragments resolve cleanly.
+  const siblingLink = page.locator('article[id="v-0.5.0"] a[href="#v-0.5.1"]');
+  await expect(siblingLink).toHaveCount(1);
+  const scopedAnchor = page.locator(
+    'article[id="v-1.0.0-beta.1"] a[href="#v-1.0.0-beta.1--whats-not-final"]'
+  );
+  await expect(scopedAnchor).toHaveCount(1);
+  await expect(
+    page.locator('[id="v-1.0.0-beta.1--whats-not-final"]')
+  ).toHaveCount(1);
+
+  // No unrewritten relative hrefs or broken local <img> tags appear in rendered notes.
+  const brokenRelativeLinks = await page
+    .locator(
+      '.changelog-prose a[href]:not([href^="https://"]):not([href^="http://"]):not([href^="mailto:"]):not([href^="#"]):not([href^="/"])'
+    )
+    .count();
+  expect(brokenRelativeLinks).toBe(0);
+  await expect(page.locator(".changelog-prose img")).toHaveCount(0);
+
+  // GFM tables stay horizontally contained with zero page-level horizontal overflow.
+  await expect(
+    page.locator(".changelog-table__scroll table").first()
+  ).toBeVisible();
+  await fitsTheScreen(page);
+
+  // Unreleased paid product page shows no plain Buy button and links its changelog.
+  await page.goto("/plugins/aperture");
+  await expect(page.locator('[data-track="buy"]')).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Version history and release notes →" })
+  ).toHaveAttribute("href", "/plugins/aperture/changelog");
 });
