@@ -44,6 +44,7 @@ class FakePolar:
             file_id = f"file-{len(self.uploads) + 1}"
             self.uploads[file_id] = payload
             self.files[file_id] = {"name": payload["name"], "size": payload["size"], "is_uploaded": False,
+                                   "created_at": f"2026-12-06T12:00:{len(self.uploads):02d}Z",
                                    "checksum_sha256_hex": None,
                                    "checksum_sha256_base64": payload["checksum_sha256_base64"]}
             parts = [dict(p, url=f"https://s3.test/{file_id}?part={p['number']}",
@@ -343,7 +344,8 @@ class DeliverTests(unittest.TestCase):
         file_ids = store.deliver_bundle(self.bundle_files(YEAR), polar, self.mapping)
         self.assertEqual(file_ids, ["file-1", "file-2", "file-3"])
         self.assertEqual(list(fake.benefits), ["benefit-edition"])
-        self.assertEqual(fake.benefits["benefit-edition"]["properties"]["files"], ["old-bundle"] + file_ids)
+        # The new bundle leads; a file that isn't an installer follows the installers.
+        self.assertEqual(fake.benefits["benefit-edition"]["properties"]["files"], file_ids + ["old-bundle"])
 
     def test_a_bundle_rerun_reuses_the_installers_its_edition_lists(self):
         fake = FakePolar()
@@ -409,7 +411,7 @@ class DeliverTests(unittest.TestCase):
         # and nothing archived.
         self.assertEqual(store.open_edition(YEAR, polar, mapping), ["f1", "f2", "linux", "f4"])
         self.assertEqual(list(fake.benefits), ["b-edition"])
-        self.assertEqual(fake.benefits["b-edition"]["properties"]["files"], ["kept", "f1", "f2", "linux", "f4"])
+        self.assertEqual(fake.benefits["b-edition"]["properties"]["files"], ["f1", "f2", "linux", "f4", "kept"])
         before = len(fake.requests)
         with self.assertRaisesRegex(ValueError, products[0]):
             store.open_edition(YEAR, polar, {k: v for k, v in mapping.items() if k != products[0]})
@@ -432,6 +434,118 @@ class DeliverTests(unittest.TestCase):
         self.assertEqual(store.Polar("t", "").api, "https://sandbox-api.polar.sh/v1")
         with self.assertRaises(ValueError):
             store.Polar("", "production")
+
+
+class ArrangeTests(unittest.TestCase):
+    """Each delivery puts the newest installers first and archives each installer's versions older
+    than the two newest, so a buyer's portal shows the newest release on top and at most two
+    versions of each. Nothing leaves a benefit's list: archived files stay in Polar."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.mapping = {PAID: "benefit-product", EDITION: "benefit-edition"}
+        self.other = next(slug for slug in release.edition_products(YEAR) if slug != PAID)
+        self.records = {}
+
+    def names(self, slug, version):
+        return [release.assets(release.PRODUCTS[slug]["name"].replace(" ", "-") + "-" + version)[platform]
+                for platform in release.STORE_PLATFORMS]
+
+    def listed(self, prefix, names, created_at):
+        """Polar records for installers uploaded at created_at: their ids."""
+        ids = [f"{prefix}-{index}" for index in range(len(names))]
+        for file_id, name in zip(ids, names):
+            self.records[file_id] = {"name": name, "is_uploaded": True, "checksum_sha256_hex": "0" * 64,
+                                     "created_at": created_at}
+        return ids
+
+    def built(self, names):
+        paths = []
+        for name in names:
+            (path := self.dir / name).write_bytes(name.encode())
+            paths.append(path)
+        return paths
+
+    def test_installers_are_recognised_by_name(self):
+        name = release.PRODUCTS[PAID]["name"].replace(" ", "-")
+        for platform, file in release.assets(name + "-10.0.12").items():
+            self.assertEqual(store.installer(file), (PAID, (10, 0, 12), platform))
+        for platform, file in release.assets(bundle.stem("2026.12.10", YEAR)).items():
+            self.assertEqual(store.installer(file), (EDITION, (2026, 12, 10), platform))
+        for file in ("All Plugins 2027 - read me.txt", name + "-1.0.pkg", "A.pkg", ""):
+            self.assertIsNone(store.installer(file))
+
+    def test_a_delivery_puts_its_release_first_and_archives_all_but_two_versions(self):
+        oldest = self.listed("v100", self.names(PAID, "1.0.0"), "2026-11-01T00:00:00Z")
+        previous = self.listed("v110", self.names(PAID, "1.1.0"), "2026-11-20T00:00:00Z")
+        self.records["note"] = {"name": "read me.txt", "is_uploaded": True}
+        fake = FakePolar(benefit_files={"benefit-product": ["note", *oldest, *previous]}, files=self.records)
+        polar = store.Polar("t", "sandbox", send=fake)
+        new = store.deliver(PAID, self.built(self.names(PAID, "1.2.0")), polar, self.mapping)
+        self.assertEqual(fake.benefit_files["benefit-product"], [*new, *previous, "note", *oldest])
+        self.assertEqual(fake.archived["benefit-product"], dict.fromkeys(oldest, True))
+        self.assertEqual(fake.benefit_files["benefit-edition"], new)
+        self.assertEqual(fake.archived["benefit-edition"], {})
+
+    def test_the_next_delivery_puts_an_editions_whole_list_in_order(self):
+        # The list as the old append-only deliveries left it: oldest first, bundles after the products.
+        other_old = self.listed("o090", self.names(self.other, "0.9.0"), "2026-11-02T00:00:00Z")
+        paid_old = self.listed("p100", self.names(PAID, "1.0.0"), "2026-11-03T00:00:00Z")
+        other_new = self.listed("o091", self.names(self.other, "0.9.1"), "2026-11-10T00:00:00Z")
+        other_newest = self.listed("o100", self.names(self.other, "1.0.0"), "2026-12-01T00:00:00Z")
+        paid_mid = self.listed("p110", self.names(PAID, "1.1.0"), "2026-11-05T00:00:00Z")
+        bundles = [self.listed(f"b{version}", list(release.assets(bundle.stem(f"2026.12.{version}", YEAR)).values()),
+                               f"2026-12-0{version}T00:00:00Z") for version in (2, 3, 4)]
+        self.records["note"] = {"name": "All Plugins 2027 - read me.txt", "is_uploaded": True}
+        self.records["withdrawn"] = dict(self.records[paid_mid[0]], name=self.names(PAID, "1.1.1")[0])
+        edition = ["note", *other_old, *paid_old, "withdrawn", *other_new, *paid_mid, *other_newest,
+                   *bundles[0], *bundles[1], *bundles[2]]
+        fake = FakePolar(benefit_files={"benefit-edition": edition, "benefit-product": [*paid_old, *paid_mid]},
+                         archived={"benefit-edition": {"withdrawn": True}}, files=self.records)
+        polar = store.Polar("t", "sandbox", send=fake)
+        new = store.deliver(PAID, self.built(self.names(PAID, "1.2.0")), polar, self.mapping)
+        self.assertEqual(fake.benefit_files["benefit-edition"],
+                         [*bundles[2], *bundles[1], *new, *other_newest, *other_new, *paid_mid, "note",
+                          *other_old, *paid_old, "withdrawn", *bundles[0]])
+        # A file archived by hand stays archived, and the versions it held back don't count.
+        self.assertEqual(fake.archived["benefit-edition"],
+                         dict.fromkeys(["withdrawn", *other_old, *paid_old, *bundles[0]], True))
+        self.assertEqual(sorted(fake.benefit_files["benefit-edition"]), sorted(edition + new))
+
+    def test_a_hand_archived_version_does_not_count_towards_the_two(self):
+        oldest = self.listed("v100", self.names(PAID, "1.0.0"), "2026-11-01T00:00:00Z")
+        previous = self.listed("v110", self.names(PAID, "1.1.0"), "2026-11-20T00:00:00Z")
+        bad = self.listed("v120", self.names(PAID, "1.2.0"), "2026-11-25T00:00:00Z")
+        fake = FakePolar(benefit_files={"benefit-product": [*oldest, *previous, *bad]},
+                         archived={"benefit-product": dict.fromkeys(bad, True)}, files=self.records)
+        polar = store.Polar("t", "sandbox", send=fake)
+        new = store.deliver(PAID, self.built(self.names(PAID, "1.2.1")), polar, self.mapping)
+        self.assertEqual(fake.benefit_files["benefit-product"], [*new, *previous, *oldest, *bad])
+        self.assertEqual(fake.archived["benefit-product"], dict.fromkeys([*bad, *oldest], True))
+
+    def test_a_delivered_file_is_never_archived(self):
+        # Delivering an older version again (a rerun of a stopped release) keeps it visible.
+        previous = self.listed("v110", self.names(PAID, "1.1.0"), "2026-11-20T00:00:00Z")
+        newest = self.listed("v120", self.names(PAID, "1.2.0"), "2026-11-25T00:00:00Z")
+        fake = FakePolar(benefit_files={"benefit-product": [*previous, *newest]}, files=self.records)
+        polar = store.Polar("t", "sandbox", send=fake)
+        old = store.deliver(PAID, self.built(self.names(PAID, "1.0.0")), polar, self.mapping)
+        self.assertEqual(fake.benefit_files["benefit-product"], [*old, *newest, *previous])
+        self.assertEqual(fake.archived["benefit-product"], {})
+
+    def test_a_bundle_delivery_archives_the_bundle_before_the_previous_one(self):
+        bundles = [self.listed(f"b{version}", list(release.assets(bundle.stem(f"2026.12.{version}", YEAR)).values()),
+                               f"2026-12-0{version}T00:00:00Z") for version in (2, 3)]
+        product = self.listed("p100", self.names(PAID, "1.0.0"), "2026-12-05T00:00:00Z")
+        fake = FakePolar(benefit_files={"benefit-edition": [*product, *bundles[0], *bundles[1]]}, files=self.records)
+        polar = store.Polar("t", "sandbox", send=fake)
+        new = store.deliver_bundle(self.built(release.assets(bundle.stem("2026.12.10", YEAR)).values()), polar,
+                                   self.mapping)
+        self.assertEqual(fake.benefit_files["benefit-edition"], [*new, *bundles[1], *product, *bundles[0]])
+        self.assertEqual(fake.archived["benefit-edition"], dict.fromkeys(bundles[0], True))
+        self.assertEqual(list(fake.benefits), ["benefit-edition"])
 
 
 class NoteTests(unittest.TestCase):
