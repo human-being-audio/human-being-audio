@@ -612,8 +612,8 @@ TEST_CASE("On a mono track widened to stereo the follower still hears the sidech
     for (int b = 0; b < 48; ++b) {
         buf.clear();
         for (int i = 0; i < 256; ++i)
-            buf.setSample(
-                1, i, 0.7f * std::sin(2.0f * 3.14159265f * 200.0f * static_cast<float>(b * 256 + i) / 48000.0f));
+            buf.setSample(1, i,
+                          0.7f * std::sin(2.0f * 3.14159265f * 200.0f * static_cast<float>(b * 256 + i) / 48000.0f));
         proc->processBlock(buf, midi);
     }
     dp::ui::Visuals visuals;

@@ -37,7 +37,7 @@ inline bool isEffectLayoutSupported(const juce::AudioProcessor::BusesLayout& lay
 // channel 1, which is also the output's right side. So the sidechain is copied aside first, into room made off the
 // audio thread, and the pointers handed back read that copy.
 class MonoInputWidener {
-public:
+  public:
     // Some hosts send longer blocks than prepareToPlay announced, so the room is never less than kMinFrames.
     static constexpr int kMinFrames = 8192;
 
@@ -80,7 +80,7 @@ public:
         return widen(proc, buffer, scL, scR);
     }
 
-private:
+  private:
     std::vector<float> scratch_;
     int capacity_ = 0;
 };
