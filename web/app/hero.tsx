@@ -4,11 +4,14 @@ import type { CSSProperties } from "react";
 import { PRODUCTS } from "../lib/catalog.ts";
 import {
   BUNDLE,
+  checkoutHref,
   formatPrice,
+  nameOf,
   PAID_SLUGS,
   PORTAL,
   priceOf,
   sellsHere,
+  storeKey,
 } from "../lib/store.ts";
 import { pluginPath } from "../lib/structured-data.ts";
 import FormGlyph from "./form-glyph.tsx";
@@ -39,22 +42,39 @@ const Hero = () => {
           free to download.
         </p>
         <div className="hero__actions">
-          <a className="btn btn--primary" href="#plugins">
-            Browse the plugins
-          </a>
           {bundle ? (
-            <a className="btn" href="#buy">
-              Every paid plugin · {formatPrice(priceOf(BUNDLE))}
-            </a>
+            <>
+              <a
+                className="btn btn--primary btn--bundle"
+                data-product={storeKey(BUNDLE)}
+                data-track="buy"
+                href={checkoutHref(BUNDLE)}
+                rel="nofollow"
+              >
+                Buy {nameOf(BUNDLE)} · {formatPrice(priceOf(BUNDLE))}
+              </a>
+              <a className="btn" href="#plugins">
+                Browse the plugins
+              </a>
+            </>
           ) : (
-            <a className="btn" href="#install">
-              How installing works
-            </a>
+            <>
+              <a className="btn btn--primary" href="#plugins">
+                Browse the plugins
+              </a>
+              <a className="btn" href="#install">
+                How installing works
+              </a>
+            </>
           )}
         </div>
         {bundle && (
           <p className="hero__returning">
-            Already bought? <a href={PORTAL}>Get your downloads ↗</a> ·{" "}
+            <a href="#buy">
+              All {PAID_SLUGS.length} paid plugins (
+              {formatPrice(PAID_SLUGS.length * priceOf(PAID_SLUGS[0]))} value)
+            </a>{" "}
+            · Already bought? <a href={PORTAL}>Get your downloads ↗</a> ·{" "}
             <Link href="/support#downloads">How</Link>
           </p>
         )}

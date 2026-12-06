@@ -159,6 +159,35 @@ const Page = async () => {
               </output>
             </p>
           )}
+          {sellsHere(BUNDLE) && (
+            <div className="bundle-banner">
+              <div className="bundle-banner__copy">
+                <p className="bundle-banner__title">
+                  {nameOf(BUNDLE)} · {formatPrice(priceOf(BUNDLE))}
+                </p>
+                <p className="bundle-banner__meta">
+                  Every paid plugin ({PAID_SLUGS.length} ×{" "}
+                  {formatPrice(priceOf(PAID_SLUGS[0]))} ={" "}
+                  {formatPrice(PAID_SLUGS.length * priceOf(PAID_SLUGS[0]))}{" "}
+                  value) plus every {EDITION} release. Paid once, yours forever.
+                </p>
+              </div>
+              <div className="bundle-banner__actions">
+                <a
+                  className="btn btn--primary btn--bundle"
+                  data-product={storeKey(BUNDLE)}
+                  data-track="buy"
+                  href={checkoutHref(BUNDLE)}
+                  rel="nofollow"
+                >
+                  Buy {nameOf(BUNDLE)} · {formatPrice(priceOf(BUNDLE))}
+                </a>
+                <a className="btn btn--quiet" href="#buy">
+                  Details
+                </a>
+              </div>
+            </div>
+          )}
           <div className="catalog__grid">
             <div className="catalog__list">
               {PRODUCTS.map((product) => (

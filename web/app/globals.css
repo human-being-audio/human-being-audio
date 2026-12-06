@@ -558,6 +558,11 @@
       --_bg: color-mix(in oklab, var(--ink) 86%, var(--paper));
     }
   }
+  .btn--bundle {
+    padding-inline: 1.25rem;
+    box-shadow: 0 0 0 1px
+      color-mix(in oklab, oklch(0.75 0.16 var(--stage-hue)) 35%, transparent);
+  }
   .btn--quiet {
     --_bd: transparent;
     padding-inline: 0.6rem;
@@ -1374,6 +1379,50 @@
     & > ol {
       max-inline-size: 72ch;
     }
+  }
+  .bundle-banner {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-5);
+    margin-block-end: var(--space-5);
+    padding: var(--space-4) var(--space-5);
+    border-radius: var(--radius-3);
+    border: 1px solid var(--line-strong);
+    background: color-mix(in oklab, var(--paper-2) 78%, transparent);
+    backdrop-filter: blur(14px) saturate(1.4);
+    overflow: clip;
+    &::before {
+      content: "";
+      position: absolute;
+      inset-inline: var(--space-4);
+      inset-block-start: 0;
+      block-size: 1.5px;
+      background: var(--film);
+    }
+  }
+  .bundle-banner__copy {
+    display: grid;
+    gap: 0.25rem;
+    min-inline-size: 0;
+  }
+  .bundle-banner__title {
+    font-size: var(--step-1);
+    font-weight: 760;
+    font-stretch: 118%;
+  }
+  .bundle-banner__meta {
+    font-size: var(--step--1);
+    color: var(--ink-2);
+    max-inline-size: 62ch;
+  }
+  .bundle-banner__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
   }
   .bundle__how {
     font-size: var(--step-1);
