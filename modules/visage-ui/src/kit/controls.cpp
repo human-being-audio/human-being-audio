@@ -435,8 +435,8 @@ bool Tape::chooseStep() {
 void Tape::typeValue() {
     if (!context_.editText)
         return;
-    context_.editText(*this, -context_.px(7.0f), context_.px(7.0f), readoutWidth() - context_.px(4.0f),
-                      context_.px(26.0f), drawnText_, 15.0f, [this](const std::string& typed) {
+    context_.editText(*this, -context_.px(7.0f), context_.px(10.0f), readoutWidth() - context_.px(4.0f),
+                      context_.px(24.0f), drawnText_, 15.0f, [this](const std::string& typed) {
                           std::optional<float> real;
                           if (grid_) { // a named step: "1/8", "2 Bars"
                               const auto fold = [](std::string v) {
@@ -892,7 +892,7 @@ void Tape::paint(visage::Canvas& canvas) {
             };
             const float far = railEnd(hi), near = railEnd(lo);
             const bool lit = ctx.hoverSource == r.source || (depthDrag_ && r.slot == depthSlot_);
-            const float yy = ry - ctx.px(3.5f) - ctx.px(3.0f) * static_cast<float>(row++);
+            const float yy = ry - ctx.px(3.0f) - ctx.px(3.0f) * static_cast<float>(row++);
             canvas.setColor(lit ? ctx.theme.accent : ctx.theme.inkA(0.62f));
             canvas.rectangle(rw * std::min(near, far), yy, std::max(thin, rw * std::abs(far - near)),
                              std::max(1.0f, ctx.px(1.4f)));

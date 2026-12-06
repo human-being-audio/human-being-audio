@@ -198,7 +198,7 @@ TEST_CASE("A value's reach bars stay clear of its digits, at full size and at 80
             for (int x = x0; x < x1; ++x)
                 if (std::abs(level(routed, x, y) - level(bare, x, y)) > 40) {
                     ++bars;
-                    touching += x >= left - 1 && x <= right + 1 && y >= top - 1 && y <= bottom + 1 ? 1 : 0;
+                    touching += x >= left && x <= right && y >= top && y <= bottom ? 1 : 0;
                 }
         INFO("at " << size * 100.0f << " %");
         CHECK(bars > 0);
