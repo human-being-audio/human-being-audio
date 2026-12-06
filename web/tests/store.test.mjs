@@ -4,7 +4,7 @@ import { sep } from "node:path";
 import { test } from "node:test";
 import robots from "../app/robots.js";
 import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.mjs";
-import { buyerIp, completedOrder, createCheckout, returnPath, storeUnavailable } from "../lib/checkout.mjs";
+import { BUYER_COOKIE, buyerIp, completedOrder, createCheckout, returnPath, storeUnavailable } from "../lib/checkout.mjs";
 import {
   BUNDLE,
   EDITION,
@@ -236,10 +236,16 @@ test("a checkout returns the buyer to the deployment they bought from", async (t
   assert.equal(body.success_url, preview + "/thanks?checkout_id={CHECKOUT_ID}");
   assert.equal(body.return_url, preview + "/plugins/" + slug);
   assert.equal(body.customer_ip_address, "203.0.113.7");
+  const cookie = response.headers.get("Set-Cookie");
+  const nonce = new RegExp("^" + BUYER_COOKIE + "=([0-9a-f-]{36});").exec(cookie)?.[1];
+  assert.ok(nonce, cookie);
+  assert.equal(body.metadata.buyer, nonce);
+  for (const part of ["Path=/thanks", "HttpOnly", "SameSite=Lax", "Secure"]) assert.ok(cookie.includes("; " + part), part);
   assert.notEqual(new URL(body.success_url).origin, new URL(STUDIO.website).origin);
 });
 
 const CHECKOUT = "0b1e2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const NONCE = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 const NOW = Date.parse("2026-12-05T12:00:00Z");
 
 // A Polar that answers the thanks page's two calls: the checkout, then a customer session.
@@ -258,7 +264,7 @@ const paid = {
   status: "succeeded",
   customer_id: "cust-1",
   expires_at: "2026-12-06T10:00:00Z",
-  metadata: { item: PAID_SLUGS[0] },
+  metadata: { item: PAID_SLUGS[0], buyer: NONCE },
   product: { name: "Polar's own name" },
 };
 
@@ -266,7 +272,7 @@ test("after paying, the thanks page names the purchase and opens the downloads s
   t.mock.method(console, "error", () => {});
   const env = { POLAR_ACCESS_TOKEN: "polar_oat_test" };
   const { calls, send } = polarFor(paid);
-  const order = await completedOrder(CHECKOUT, env, send, NOW);
+  const order = await completedOrder(CHECKOUT, NONCE, env, send, NOW);
   assert.deepEqual(order, {
     product: nameOf(PAID_SLUGS[0]),
     portal: "https://polar.sh/human-being-audio/portal?customer_session_token=polar_mst_x",
@@ -281,9 +287,9 @@ test("after paying, the thanks page names the purchase and opens the downloads s
   assert.deepEqual(calls[1].body, { customer_id: "cust-1" });
   assert.ok(calls.every(({ auth }) => auth === "Bearer polar_oat_test"));
 
-  const bundle = await completedOrder(CHECKOUT, env, polarFor({ ...paid, metadata: { item: "edition-2027" } }).send, NOW);
+  const bundle = await completedOrder(CHECKOUT, NONCE, env, polarFor({ ...paid, metadata: { item: "edition-2027", buyer: NONCE } }).send, NOW);
   assert.equal(bundle.product, `${STUDIO.store.bundle.name} 2027`);
-  const unknown = await completedOrder(CHECKOUT, env, polarFor({ ...paid, metadata: {} }).send, NOW);
+  const unknown = await completedOrder(CHECKOUT, NONCE, env, polarFor({ ...paid, metadata: { buyer: NONCE } }).send, NOW);
   assert.equal(unknown.product, "Polar's own name");
 });
 
@@ -292,32 +298,50 @@ test("the thanks page opens downloads only for a paid checkout still inside its 
   const env = { POLAR_ACCESS_TOKEN: "t" };
   const none = { product: null, portal: null };
   for (const status of ["open", "confirmed", "expired", "failed"]) {
-    assert.deepEqual(await completedOrder(CHECKOUT, env, polarFor({ ...paid, status }).send, NOW), none, status);
+    assert.deepEqual(await completedOrder(CHECKOUT, NONCE, env, polarFor({ ...paid, status }).send, NOW), none, status);
   }
   const late = polarFor({ ...paid, expires_at: "2026-12-05T11:59:59Z" });
-  assert.deepEqual(await completedOrder(CHECKOUT, env, late.send, NOW), { product: nameOf(PAID_SLUGS[0]), portal: null });
+  assert.deepEqual(await completedOrder(CHECKOUT, NONCE, env, late.send, NOW), { product: nameOf(PAID_SLUGS[0]), portal: null });
   assert.equal(late.calls.length, 1, "no customer session once the checkout has expired");
   // An id that isn't a checkout's, or a deployment without a store, never reaches Polar.
   for (const [id, envHere] of [["c1", env], [undefined, env], [["a", "b"], env], [CHECKOUT, {}]]) {
     const polar = polarFor(paid);
-    assert.deepEqual(await completedOrder(id, envHere, polar.send, NOW), none);
+    assert.deepEqual(await completedOrder(id, NONCE, envHere, polar.send, NOW), none);
     assert.equal(polar.calls.length, 0);
   }
+});
+
+test("only the browser that started the checkout gets its downloads opened", async () => {
+  const env = { POLAR_ACCESS_TOKEN: "t" };
+  const none = { product: null, portal: null };
+  // No cookie, or a malformed one: Polar is never asked.
+  for (const nonce of [undefined, "", "x; Path=/"]) {
+    const polar = polarFor(paid);
+    assert.deepEqual(await completedOrder(CHECKOUT, nonce, env, polar.send, NOW), none);
+    assert.equal(polar.calls.length, 0);
+  }
+  // Someone else's checkout id, with their own cookie: no name, no session.
+  const other = polarFor(paid);
+  assert.deepEqual(await completedOrder(CHECKOUT, "11111111-2222-4333-8444-555555555555", env, other.send, NOW), none);
+  assert.equal(other.calls.length, 1);
+  // A checkout made without a nonce opens nothing either.
+  const bare = polarFor({ ...paid, metadata: { item: PAID_SLUGS[0] } });
+  assert.deepEqual(await completedOrder(CHECKOUT, NONCE, env, bare.send, NOW), none);
 });
 
 test("when Polar can't help, the thanks page falls back to the portal's sign-in", async (t) => {
   const errors = t.mock.method(console, "error", () => {});
   const env = { POLAR_ACCESS_TOKEN: "t" };
-  assert.deepEqual(await completedOrder(CHECKOUT, env, polarFor(null).send, NOW), { product: null, portal: null });
+  assert.deepEqual(await completedOrder(CHECKOUT, NONCE, env, polarFor(null).send, NOW), { product: null, portal: null });
   // A token without customer_sessions:write still names the purchase.
   const scope = polarFor(paid, { status: 403, body: { detail: "insufficient_scope" } });
-  assert.deepEqual(await completedOrder(CHECKOUT, env, scope.send, NOW), { product: nameOf(PAID_SLUGS[0]), portal: null });
+  assert.deepEqual(await completedOrder(CHECKOUT, NONCE, env, scope.send, NOW), { product: nameOf(PAID_SLUGS[0]), portal: null });
   const insecure = polarFor(paid, { status: 201, body: { customer_portal_url: "http://polar.sh/x" } });
-  assert.equal((await completedOrder(CHECKOUT, env, insecure.send, NOW)).portal, null);
+  assert.equal((await completedOrder(CHECKOUT, NONCE, env, insecure.send, NOW)).portal, null);
   const down = async () => {
     throw new Error("timed out");
   };
-  assert.deepEqual(await completedOrder(CHECKOUT, env, down, NOW), { product: null, portal: null });
+  assert.deepEqual(await completedOrder(CHECKOUT, NONCE, env, down, NOW), { product: null, portal: null });
   // The signed-in link is never logged.
   assert.ok(errors.mock.calls.every(({ arguments: args }) => !String(args[0]).includes("customer_session_token")));
 });
@@ -327,6 +351,7 @@ test("the thanks page keeps the portal's sign-in as its fallback and counts the 
   assert.match(page, /href=\{order\.portal \?\? PORTAL\}/);
   assert.match(page, /<TrackOnce name="checkout_completed" param="checkout_id" \/>/);
   assert.match(page, /referrer: "no-referrer"/);
+  assert.match(page, /completedOrder\(checkoutId, \(await cookies\(\)\)\.get\(BUYER_COOKIE\)\?\.value\)/);
 });
 
 test("when the store can't take an order the buyer gets an answer, not a crash", async () => {

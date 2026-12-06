@@ -1,5 +1,5 @@
 import { track } from "@vercel/analytics/server";
-import { buyerIp, createCheckout, storeUnavailable } from "../../../lib/checkout.mjs";
+import { buyerCookie, buyerIp, createCheckout, storeUnavailable } from "../../../lib/checkout.mjs";
 import { parseSelection, polarProductIds, storeKey } from "../../../lib/store.mjs";
 
 // GET /api/checkout?item=<paid slug | bundle>: opens a Polar checkout for that one item ("bundle"
@@ -20,14 +20,18 @@ export async function GET(request) {
     console.error("Store not configured for " + key);
     return storeUnavailable(item);
   }
+  const nonce = crypto.randomUUID();
   let checkout;
   try {
-    checkout = await createCheckout({ productId, item: key, origin: url.origin, ip: buyerIp(request.headers) });
+    checkout = await createCheckout({ productId, item: key, origin: url.origin, ip: buyerIp(request.headers), nonce });
   } catch (error) {
     console.error(error);
     return storeUnavailable(item);
   }
   // Counting must never block a sale.
   await track("checkout_started", { product: key }).catch((error) => console.error(error));
-  return Response.redirect(checkout.url, 303);
+  return new Response(null, {
+    status: 303,
+    headers: { Location: checkout.url, "Set-Cookie": buyerCookie(nonce, url.protocol === "https:") },
+  });
 }

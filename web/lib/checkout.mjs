@@ -30,7 +30,17 @@ export function buyerIp(headers) {
   return ip && isIP(ip) ? ip : null;
 }
 
-export async function createCheckout({ productId, item, origin, ip = null }, env = process.env, send = fetch) {
+// The cookie /api/checkout sets on the buyer's browser, holding a random nonce that the checkout's
+// metadata carries too. /thanks opens the downloads only for the browser that holds it, so a
+// checkout id that leaks (history, a screenshot, analytics) opens nothing. SameSite=Lax still
+// sends it on Polar's top-level redirect back to /thanks.
+export const BUYER_COOKIE = "hba_buyer";
+
+export function buyerCookie(nonce, secure) {
+  return `${BUYER_COOKIE}=${nonce}; Path=/thanks; Max-Age=86400; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
+}
+
+export async function createCheckout({ productId, item, origin, ip = null, nonce = null }, env = process.env, send = fetch) {
   const response = await send(polarApi(env) + "/checkouts/", {
     method: "POST",
     headers: polarHeaders(env),
@@ -39,7 +49,7 @@ export async function createCheckout({ productId, item, origin, ip = null }, env
       success_url: origin + "/thanks?checkout_id={CHECKOUT_ID}",
       return_url: origin + returnPath(item),
       ...(ip && { customer_ip_address: ip }),
-      metadata: { item },
+      metadata: { item, ...(nonce && { buyer: nonce }) },
     }),
     signal: AbortSignal.timeout(8000),
   });
@@ -78,14 +88,15 @@ function boughtName(checkout) {
 
 // What /thanks shows for ?checkout_id=: `product`, the name of what was bought, and `portal`, a
 // customer-portal link that signs the buyer in for an hour, so the downloads open without the
-// emailed code. Only a paid checkout still inside its own lifetime (Polar's expires_at, a day at
-// most) gets a link: the id in the URL is then a short-lived key to the buyer's downloads. Each
-// part is null when Polar can't give it (no token, a token without checkouts:read or
-// customer_sessions:write, a timeout), and the page falls back to the portal's sign-in. The link
-// is never logged.
-export async function completedOrder(checkoutId, env = process.env, send = fetch, now = Date.now()) {
+// emailed code. Only the browser that started the checkout (its `nonce`, from BUYER_COOKIE, is
+// the checkout's metadata.buyer) learns either, and only a paid checkout still inside its own
+// lifetime (Polar's expires_at, a day at most) gets a link. Each part is null when Polar can't
+// give it (no token, a token without checkouts:read or customer_sessions:write, a timeout), and
+// the page falls back to the portal's sign-in. The link is never logged.
+export async function completedOrder(checkoutId, nonce, env = process.env, send = fetch, now = Date.now()) {
   const none = { product: null, portal: null };
   if (!env.POLAR_ACCESS_TOKEN || typeof checkoutId !== "string" || !CHECKOUT_ID.test(checkoutId)) return none;
+  if (typeof nonce !== "string" || !CHECKOUT_ID.test(nonce)) return none;
   let checkout;
   try {
     checkout = await polarJson("/checkouts/" + checkoutId, { method: "GET" }, env, send);
@@ -93,7 +104,7 @@ export async function completedOrder(checkoutId, env = process.env, send = fetch
     console.error("Thanks page: " + error.message);
     return none;
   }
-  if (checkout?.status !== "succeeded") return none;
+  if (checkout?.status !== "succeeded" || checkout.metadata?.buyer !== nonce) return none;
   const product = boughtName(checkout);
   if (!checkout.customer_id || !(now < Date.parse(checkout.expires_at))) return { product, portal: null };
   try {

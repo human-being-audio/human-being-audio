@@ -1,6 +1,7 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { STUDIO } from "../../lib/catalog.mjs";
-import { completedOrder } from "../../lib/checkout.mjs";
+import { BUYER_COOKIE, completedOrder } from "../../lib/checkout.mjs";
 import { REFUND_DAYS } from "../../lib/legal.mjs";
 import { BUNDLE, PORTAL, SUPPORT_EMAIL, nameOf } from "../../lib/store.mjs";
 import TrackOnce from "./TrackOnce";
@@ -10,18 +11,19 @@ export const metadata = {
   description: "Your Human Being Audio order.",
   alternates: { canonical: "/thanks" },
   robots: { index: false },
-  // The checkout id in the URL opens the buyer's downloads for a while; no other site gets it.
+  // The checkout id is the buyer's business; no other site gets it.
   referrer: "no-referrer",
 };
 
 // Polar returns buyers here after checkout, with ?checkout_id=. The redirect is not proof of
 // payment (Polar's own email and customer portal are), so the page asks Polar about the checkout:
-// a paid one names what was bought and opens the downloads already signed in. Anything else, or
+// a paid one, back in the browser that started it, names what was bought and opens the
+// downloads already signed in. Anything else, or
 // a Polar that doesn't answer, gets the portal's own sign-in. The page also counts the completed
 // checkout, which a visit without a checkout_id never does.
 export default async function ThanksPage({ searchParams }) {
   const { checkout_id: checkoutId } = await searchParams;
-  const order = await completedOrder(checkoutId);
+  const order = await completedOrder(checkoutId, (await cookies()).get(BUYER_COOKIE)?.value);
   return (
     <main id="main" className="page">
       <div className="wrap">
