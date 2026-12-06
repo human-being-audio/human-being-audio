@@ -1026,3 +1026,26 @@ TEST_CASE("Melody Rate moves the melody's notes, and the melody stays playable a
         }
     }
 }
+
+TEST_CASE("At Half Melody Rate a new take of either bar of a two-bar phrase changes the melody", "[generate]") {
+    Song song = defaultSong();
+    song.part(Role::melody).style = 1;
+    song.part(Role::melody).rate = 0.5f;
+    Document doc{song};
+    const auto melody = [&doc] {
+        std::vector<float> out;
+        for (const auto& n : melodyOf(doc.pattern(ItemRef::section(0)))) {
+            out.push_back(n.start);
+            out.push_back(n.dur);
+            out.push_back(static_cast<float>(n.pitch));
+        }
+        return out;
+    };
+    const auto before = melody();
+    REQUIRE(!before.empty());
+    doc.mutateBar(ItemRef::section(0), Role::melody, 1);
+    const auto secondBar = melody();
+    CHECK(secondBar != before);
+    doc.mutateBar(ItemRef::section(0), Role::melody, 0);
+    CHECK(melody() != secondBar);
+}

@@ -861,9 +861,18 @@ void genMelody(Ctx& x) {
     for (int b = 0; b < units; ++b) {
         const float unitStart = static_cast<float>(b) * unitLen;
         const int bar = std::min(bars - 1, static_cast<int>(unitStart) / kStepsPerBar);
-        const bool barOv = x.hasBarOverride(bar);
-        Rng localR = barOv ? x.barRngR(bar) : x.rr;
-        Rng localP = barOv ? x.barRngP(bar) : x.rp;
+        const int lastBar = std::min(bars - 1, static_cast<int>(unitStart + unitLen - 0.01f) / kStepsPerBar);
+        // A phrase longer than a bar takes a new take of any bar it covers, so every bar's take changes it.
+        bool barOv = false;
+        Rng localR = x.rr;
+        Rng localP = x.rp;
+        for (int k = bar; k <= lastBar; ++k) {
+            if (!x.hasBarOverride(k))
+                continue;
+            localR.a = (barOv ? localR.a : 0u) ^ x.barRngR(k).a;
+            localP.a = (barOv ? localP.a : 0u) ^ x.barRngP(k).a;
+            barOv = true;
+        }
 
         char form = 'A';
         if (units == 1)
