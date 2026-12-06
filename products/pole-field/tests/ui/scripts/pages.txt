@@ -13,6 +13,21 @@ down 944 506
 up 944 506
 type 40
 expect morphX 0.4 0.001
+# Filter (plot x 406..850, y 505..717; 20 Hz..20 kHz log, -36..+30 dB): Freq's handle sits on the curve at the
+# centre of the poles, 1842 Hz and +0.8 dB (696.7, 598.7), and goes with the hand across: 100 px left, every pole is
+# 26.93 semitones down. Up and down leave Resonance where it is.
+param morphX 0.36
+param morphY 0.28
+param morphZ 0.18
+focus 1
+tick 15
+down 696.7 598.7
+drag 650 620
+drag 596.7 640
+up 596.7 640
+expect freq -26.93 0.25
+expect res 0.62 0.001
+param freq 0
 # Sub (split plot x 402..850, y 505..631; 20 Hz..1 kHz log): the split's handle at 110 Hz (597.2, 533.0), dropped at
 # x 650: 174.4 Hz.
 param subSplit 110
@@ -38,6 +53,16 @@ drag 458 684.2
 drag 472 684.2
 up 472 684.2
 expect fit 337.5 2
+# A press away from the handle brings the crest under the pointer, and the handle stays there: pressed at x 760, Fit
+# is 234.6; pressed again 8 px right of it, the drag starts from the handle, so 20 px on it lands at x 780: 202.5.
+down 760 684.2
+up 760 684.2
+expect fit 234.6 2
+down 768 684.2
+drag 778 684.2
+drag 788 684.2
+up 788 684.2
+expect fit 202.5 2
 # Follow (plot x 402..850, y 505..717; rise on the left half on a square-root axis to 2 s): Attack's handle at 18.42 ms
 # (423.5, 535.3), dropped at x 446.8 (a tenth across): 80 ms.
 focus 4
@@ -54,6 +79,18 @@ down 944 506
 up 944 506
 type 50
 expect drive 0.5 0.001
+# Drive's handle (plot x 402..850, y 505..717) is Asym across and Drive up, each over its whole range, and goes with
+# the hand: at Asym 14% and Drive 50% it sits at (464.7, 611), 53 px up is a quarter more Drive, and where the hand
+# lets go is the handle: a double-click there sets both back.
+down 464.7 611
+drag 464.7 590
+drag 464.7 558
+up 464.7 558
+expect drive 0.75 0.002
+expect asym 0.14 0.001
+dbl 464.7 558
+expect drive 0.34 0.001
+expect asym 0.14 0.001
 # Output: Ceiling's value (column 2, row 2: x 1084..1220, y 542..588) takes "-1 dB".
 focus 6
 tick 15

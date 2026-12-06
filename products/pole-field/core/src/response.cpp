@@ -300,6 +300,40 @@ ResolvedLattice playedLattice(const Params& played, const ImprintData* imprint, 
                           played.choice(ParamId::topology));
 }
 
+double poleCentreHz(const Params& played, const ImprintData* imprint) noexcept {
+    const auto lattice = playedLattice(played, imprint, -1.0);
+    const int n = kStageCounts[static_cast<std::size_t>(played.choice(ParamId::stages))];
+    double logSum = 0.0;
+    for (int i = 0; i < n; ++i)
+        logSum += std::log(static_cast<double>(lattice.stages[static_cast<std::size_t>(i)].poleHz));
+    return std::exp(logSum / static_cast<double>(n));
+}
+
+double freqForPoleCentre(const Params& played, const ImprintData* imprint, double hz) noexcept {
+    Params at = played;
+    const auto centreAt = [&](double freq) {
+        at[ParamId::freq] = static_cast<float>(freq);
+        return poleCentreHz(at, imprint);
+    };
+    // The centre never falls as Freq rises and stops only where every pole has met a bound, so bisection finds it;
+    // out of reach, Freq stops where the poles do, not at the end of its range.
+    double lo = -static_cast<double>(kFreqPlayedLimit), hi = static_cast<double>(kFreqPlayedLimit);
+    const double bottom = centreAt(lo);
+    if (hz <= bottom) {
+        for (int i = 0; i < 32; ++i) {
+            const double mid = 0.5 * (lo + hi);
+            (centreAt(mid) <= bottom ? lo : hi) = mid;
+        }
+        return lo;
+    }
+    const double target = std::min(hz, centreAt(hi));
+    for (int i = 0; i < 32; ++i) {
+        const double mid = 0.5 * (lo + hi);
+        (centreAt(mid) < target ? lo : hi) = mid;
+    }
+    return hi;
+}
+
 EffectResponse::EffectResponse(const Params& played, const ImprintData* imprint, double sampleRate, int osFactor,
                                const OversamplerResponse* oversampler)
     : left_(playedLattice(played, imprint, -1.0)), right_(playedLattice(played, imprint, 1.0)),

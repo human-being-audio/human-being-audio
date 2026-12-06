@@ -308,19 +308,17 @@ std::unique_ptr<Page> filterPage(Context& ctx, std::shared_ptr<SharedResponses> 
 
     auto& g = p.display();
     g.setInsets(34.0f, 24.0f, 10.0f, 20.0f);
-    // On the response's highest point: across moves Freq, up and down Resonance, by how far the hand goes.
-    Graph::Handle h = hba::kit::handle(ctx.model, "Freq \xc2\xb7 Res", ParamId::freq, ParamId::res);
-    h.follow = false;
-    h.place = [shared, view](bool played) {
+    // On the curve at the centre of the poles, which follows the hand across as every pole slides with it.
+    Graph::Handle h = hba::kit::handleX(ctx.model, "Freq", ParamId::freq);
+    h.place = [shared, view, &g](bool played) {
         const auto& r = played ? shared->now() : shared->rest();
-        const float x = kFreqAxis.unit(r.peakHz);
+        const float x = kFreqAxis.unit(r.centreHz);
         if (*view == 0)
-            return visage::Point{x, dbUnit(r.peakDb, kFloorDb, kCeilingDb)};
-        // On the phase view it rides the phase curve, at the peak's frequency.
-        const auto i = static_cast<std::size_t>(
-            std::clamp(static_cast<int>(std::lround(x * static_cast<float>(kCurvePoints - 1))), 0, kCurvePoints - 1));
-        return visage::Point{x, (r.phaseLeft[i] + 180.0f) / 360.0f};
+            return visage::Point{
+                x, g.traceUnit((curveAt(r.latticeLeft, r.centreHz) - kFloorDb) / (kCeilingDb - kFloorDb))};
+        return visage::Point{x, (phaseAt(r.phaseLeft, r.centreHz) + 180.0f) / 360.0f};
     };
+    h.pick = [&ctx](visage::Point unit) { dropFreqAt(ctx.model, unit.x); };
     g.addHandle(std::move(h));
     auto& show = p.own<hba::kit::ChoiceRow>(
         ctx, [] { return std::vector<std::string>{"Magnitude", "Phase"}; }, [view] { return *view; },
@@ -402,18 +400,10 @@ std::unique_ptr<Page> drivePage(Context& ctx) {
     auto& g = p.display();
     g.setInsets(30.0f, 24.0f, 10.0f, 20.0f);
     const Axis in{-1.5f, 1.5f}, out{-1.5f, 1.5f};
-    // On the curve where a full-scale input lands: up and down Drive, across Asym, by how far the hand goes.
-    Graph::Handle h = hba::kit::handle(ctx.model, "Drive \xc2\xb7 Asym", ParamId::asym, ParamId::drive);
+    // Asym across and Drive up, each over its whole range, moved by how far the hand goes: on the curve itself a dot
+    // would move against the hand (more drive bends a full-scale input down, and Asym does not move it across).
+    Graph::Handle h = hba::kit::handle(ctx.model, "Asym \xc2\xb7 Drive", ParamId::asym, ParamId::drive);
     h.follow = false;
-    h.place = [&ctx, in, out](bool played) {
-        const Params p = played ? ctx.model.playedParams() : ctx.model.restParams();
-        const auto topology = static_cast<Topology>(p.choice(ParamId::topology));
-        const auto pos = static_cast<DrivePos>(p.choice(ParamId::drivePos));
-        const double y =
-            response::driveTransfer(static_cast<FoldType>(p.choice(ParamId::foldType)),
-                                    response::shaperDrive(p[ParamId::drive], topology, pos), p[ParamId::asym], 1.0);
-        return visage::Point{in.unit(1.0f), out.unit(static_cast<float>(y))};
-    };
     g.addHandle(std::move(h));
     const auto traces = std::make_shared<std::array<Trace, 3>>();
     g.watch = [&ctx] {
@@ -530,15 +520,20 @@ std::unique_ptr<Page> subPage(Context& ctx) {
     p.place(fit, kCentreX, 192.0f, kCentreW, 80.0f);
     fit.animate = [&ctx] { return ctx.model.sounding(); };
     fit.setInsets(30.0f, 20.0f, 10.0f, 8.0f);
-    // On the sub's first crest: drag it along the body's cycle and Fit follows (two cycles across the plot).
+    // On a crest of the sub: drag it along the body's cycle and Fit follows (two cycles across the plot).
     Graph::Handle turn = hba::kit::handleX(ctx.model, "Fit", ParamId::fit);
-    turn.place = [&ctx](bool played) {
-        const float deg =
-            played ? ctx.model.played(static_cast<int>(ParamId::fit)) : ctx.model.restParams()[ParamId::fit];
-        const float crest = std::fmod(std::fmod(90.0f - deg, 360.0f) + 360.0f, 360.0f);
-        return visage::Point{crest / 720.0f, 0.5f + 0.5f / 1.25f};
+    // Where it sits at rest: the crest under the hand, then the one nearest it as Fit turns. As played, the crest
+    // nearest that one, so modulation never parts the dot from the ring by half the plot.
+    const auto crest = std::make_shared<float>(0.0f);
+    turn.place = [&ctx, crest](bool played) {
+        constexpr float kCrestHeight = 0.5f + 0.5f / 1.25f; // the sub's peak on the plot's -1.25..1.25
+        if (played)
+            return visage::Point{fitCrestUnit(ctx.model.played(static_cast<int>(ParamId::fit)), *crest), kCrestHeight};
+        *crest = fitCrestUnit(ctx.model.restParams()[ParamId::fit], *crest);
+        return visage::Point{*crest, kCrestHeight};
     };
-    turn.pick = [&ctx](visage::Point unit) {
+    turn.pick = [&ctx, crest](visage::Point unit) {
+        *crest = unit.x;
         const double deg = std::fmod(std::fmod(90.0 - static_cast<double>(unit.x) * 720.0, 360.0) + 360.0, 360.0);
         ctx.model.set(ParamId::fit, ctx.model.throughRoutes(ParamId::fit, deg));
     };

@@ -464,3 +464,244 @@ TEST_CASE("Truth: the whole effect's response is what Engine::process plays, 0.0
     }
     WARN("whole effect: worst " << worst.db << " dB, " << worst.deg << " degrees over 8 settings x 10 frequencies");
 }
+
+namespace {
+// What a slow sweep moves at one step: the largest change of any section's pole and zero (frequency and Q, as
+// ratios) and of the makeup. They are everything the response depends on, through the formulas the tests above
+// hold to the engine, so the picture moves only as they do. Its dB at one frequency is no measure of a jump: a
+// notch or a narrow resonance sliding past it moves it 20 dB in a quarter semitone.
+struct SweepStep {
+    double section = 0.0; // |delta ln| of a section's pole or zero frequency or Q
+    double makeupDb = 0.0;
+    void take(const SweepStep& s) {
+        section = std::max(section, s.section);
+        makeupDb = std::max(makeupDb, s.makeupDb);
+    }
+};
+
+SweepStep stepBetween(const pf::Params& a, const pf::Params& b) {
+    SweepStep s;
+    const auto la = response::playedLattice(a, nullptr, -1.0), lb = response::playedLattice(b, nullptr, -1.0);
+    const auto ratio = [](float x, float y) { return std::abs(std::log(static_cast<double>(y) / x)); };
+    for (std::size_t i = 0; i < la.stages.size(); ++i) {
+        const auto &x = la.stages[i], &y = lb.stages[i];
+        s.section = std::max({s.section, ratio(x.poleHz, y.poleHz), ratio(x.poleQ, y.poleQ), ratio(x.zeroHz, y.zeroHz),
+                              ratio(x.zeroQ, y.zeroQ)});
+    }
+    s.makeupDb = std::abs(probe::toDb(lb.makeupLinear) - probe::toDb(la.makeupLinear));
+    return s;
+}
+
+// The makeup is steep in places (0.4 dB in a quarter semitone, where poles leave the band it weighs) but a slope:
+// split the step from `a` to `b` (which differ in `id` only) in 16 and each part moves it a 16th as much, where a
+// jump would move it the whole way in one of them.
+double makeupStepClose(const pf::Params& a, const pf::Params& b, pf::ParamId id) {
+    double worst = 0.0;
+    auto c = a;
+    for (int j = 1; j <= 16; ++j) {
+        auto d = a;
+        d[id] = a[id] + (b[id] - a[id]) * static_cast<float>(j) / 16.0f;
+        worst = std::max(worst, stepBetween(c, d).makeupDb);
+        c = d;
+    }
+    return worst;
+}
+
+pf::Params sweepBase(int cube) {
+    auto p = pf::Params::defaults();
+    p[pf::ParamId::cube] = static_cast<float>(cube);
+    p[pf::ParamId::motion] = 0.0f;
+    p[pf::ParamId::drive] = 0.0f;
+    return p;
+}
+
+double centreStepSt(const pf::Params& a, const pf::Params& b) {
+    return 12.0 * std::log2(response::poleCentreHz(b, nullptr) / response::poleCentreHz(a, nullptr));
+}
+} // namespace
+
+TEST_CASE("Truth: a slow sweep of X, Y, Z or Freq moves every section and the makeup a little at each step, never "
+          "a jump",
+          "[truth]") {
+    // Every cube, X, Y and Z across their range in steps of 0.25% and Freq across +-48 semitones in quarter
+    // semitones: whatever is set, the next step is a small move. A hop (a section changing which corner it
+    // follows, a makeup that switches) moves these by octaves and decibels.
+    SweepStep morph, shift;
+    for (int cube = 0; cube < pf::kNumCubes; ++cube) {
+        for (const auto id : {pf::ParamId::morphX, pf::ParamId::morphY, pf::ParamId::morphZ}) {
+            auto a = sweepBase(cube);
+            a[id] = 0.0f;
+            for (int k = 1; k <= 400; ++k) {
+                auto b = a;
+                b[id] = static_cast<float>(k) / 400.0f;
+                const auto s = stepBetween(a, b);
+                CAPTURE(cube, static_cast<int>(id), b[id], s.section, s.makeupDb);
+                CHECK(s.section < 0.01);
+                CHECK(s.makeupDb < 0.5);
+                if (s.makeupDb > 0.05)
+                    CHECK(makeupStepClose(a, b, id) < 0.25 * s.makeupDb);
+                morph.take(s);
+                a = b;
+            }
+        }
+        auto a = sweepBase(cube);
+        a[pf::ParamId::freq] = -48.0f;
+        for (int k = 1; k <= 384; ++k) {
+            auto b = a;
+            b[pf::ParamId::freq] = -48.0f + 0.25f * static_cast<float>(k);
+            const auto s = stepBetween(a, b);
+            CAPTURE(cube, b[pf::ParamId::freq], s.section, s.makeupDb);
+            CHECK(s.section < 0.0145); // a quarter semitone is ln 2 / 48 = 0.0144
+            CHECK(s.makeupDb < 0.5);
+            if (s.makeupDb > 0.05)
+                CHECK(makeupStepClose(a, b, pf::ParamId::freq) < 0.25 * s.makeupDb);
+            shift.take(s);
+            a = b;
+        }
+    }
+    WARN("a 0.25% morph step: sections " << morph.section << ", makeup " << morph.makeupDb
+                                         << " dB; a quarter-semitone Freq step: sections " << shift.section
+                                         << ", makeup " << shift.makeupDb << " dB");
+}
+
+TEST_CASE("Truth: Freq's handle sits on the centre of the poles, never hops, and a drag lands it where it is dropped",
+          "[truth]") {
+    double worstMorph = 0.0, worstDrag = 0.0;
+    for (int cube = 0; cube < pf::kNumCubes; ++cube) {
+        // As the morph moves, the handle moves a little each step: never to another resonance.
+        for (const auto id : {pf::ParamId::morphX, pf::ParamId::morphY, pf::ParamId::morphZ}) {
+            auto a = sweepBase(cube);
+            a[id] = 0.0f;
+            for (int k = 1; k <= 400; ++k) {
+                auto b = a;
+                b[id] = static_cast<float>(k) / 400.0f;
+                const double st = std::abs(centreStepSt(a, b));
+                CAPTURE(cube, static_cast<int>(id), b[id], st);
+                CHECK(st < 0.15);
+                worstMorph = std::max(worstMorph, st);
+                a = b;
+            }
+        }
+        // With Freq it moves by Freq's own shift, never more and never back (less only where the poles meet their
+        // 30 Hz..18.5 kHz bounds).
+        auto a = sweepBase(cube);
+        a[pf::ParamId::freq] = -pf::kFreqPlayedLimit;
+        for (int k = 1; k <= 768; ++k) {
+            auto b = a;
+            b[pf::ParamId::freq] = -pf::kFreqPlayedLimit + 0.25f * static_cast<float>(k);
+            const double st = centreStepSt(a, b);
+            CAPTURE(cube, b[pf::ParamId::freq], st);
+            CHECK(st > -1.0e-6);
+            CHECK(st < 0.25 + 1.0e-4);
+            a = b;
+        }
+        // Dragged across the picture in steps of a 40th of an octave, it lands under the pointer wherever Freq can
+        // put it there, and Freq moves at most seven times the pointer's travel (one pole of seven still free).
+        const auto base = sweepBase(cube);
+        auto low = base, high = base;
+        low[pf::ParamId::freq] = -pf::kFreqPlayedLimit;
+        high[pf::ParamId::freq] = pf::kFreqPlayedLimit;
+        const double reachLo = response::poleCentreHz(low, nullptr), reachHi = response::poleCentreHz(high, nullptr);
+        double previous = response::freqForPoleCentre(base, nullptr, 20.0);
+        for (int k = 1; k <= 400; ++k) {
+            const double hz = 20.0 * std::pow(2.0, static_cast<double>(k) / 40.0);
+            const double freq = response::freqForPoleCentre(base, nullptr, hz);
+            auto at = base;
+            at[pf::ParamId::freq] = static_cast<float>(freq);
+            const double landed = response::poleCentreHz(at, nullptr);
+            const double want = std::clamp(hz, reachLo, reachHi);
+            CAPTURE(cube, hz, freq, previous, landed, want);
+            CHECK(freq >= -pf::kFreqPlayedLimit);
+            CHECK(freq <= pf::kFreqPlayedLimit);
+            CHECK(std::abs(12.0 * std::log2(landed / want)) < 0.01);
+            CHECK(freq - previous > -1.0e-6);
+            CHECK(freq - previous < 7.0 * 0.3 + 0.01);
+            worstDrag = std::max(worstDrag, freq - previous);
+            previous = freq;
+        }
+    }
+    WARN("Freq's handle: worst " << worstMorph << " semitones per 0.25% morph step; a 0.3-semitone drag step moves "
+                                 << "Freq at most " << worstDrag << " semitones");
+}
+
+TEST_CASE("Truth: X, Y, Z and Freq swept slowly by the host play what the picture draws all the way, never a step",
+          "[truth]") {
+    // Three sines (750, 1500 and 3000 Hz: whole cycles in 64 samples) at -60 dBFS through the engine while the host
+    // moves one parameter across its range, a new value every 64-sample block, over two seconds. Each block's level
+    // at the three frequencies is what the picture draws at the value the engine plays by then, and moves only a
+    // little from one block to the next. Levels are compared as gains against the louder of the picture and unity:
+    // a notch passing a sine is deep in decibels and nothing to hear.
+    constexpr double kRate = 48000.0;
+    constexpr int kBlock = 64, kBlocks = 1500;
+    constexpr double kLevel = 1.0e-3;
+    constexpr std::array<double, 3> kHz{750.0, 1500.0, 3000.0};
+    // The engine's two smoothers in a row (4 ms per sample, then 6 ms per 8-sample step) lag a ramp by the sum of
+    // their times; the host's values are a staircase half a block behind the ramp through them. A resonance's own
+    // ringing (its group delay, a few milliseconds) lags what plays a little more, which the tolerance takes: these
+    // sweeps stay within 0.24 of the picture, and the host leaping 3 semitones mid-sweep breaks both bounds.
+    constexpr double kSmoothedBlocks = (0.004 + 0.006) * kRate / kBlock + (4.0 + 0.5 * kBlock) / kBlock;
+    const response::OversamplerResponse os(4, kRate);
+    std::array<Complex, kHz.size()> osAt{};
+    for (std::size_t f = 0; f < kHz.size(); ++f)
+        osAt[f] = os.at(kHz[f]);
+    struct Sweep {
+        pf::ParamId id;
+        float from, to;
+    };
+    double worstGain = 0.0, worstStep = 0.0;
+    for (int cube : {0, 3, 9}) {
+        for (const auto& sweep : {Sweep{pf::ParamId::morphX, 0.0f, 1.0f}, Sweep{pf::ParamId::morphY, 0.0f, 1.0f},
+                                  Sweep{pf::ParamId::morphZ, 0.0f, 1.0f}, Sweep{pf::ParamId::freq, -24.0f, 24.0f}}) {
+            auto p = sweepBase(cube);
+            p[pf::ParamId::limit] = 0.0f;
+            auto engine = std::make_unique<pf::Engine>();
+            engine->prepare(kRate, kBlock, 4);
+            engine->setRoutes({});
+            const double behind = kSmoothedBlocks + static_cast<double>(engine->latencySamples()) / kBlock;
+            const auto valueAt = [&](double block) {
+                const double t = std::clamp(block / (kBlocks - 1), 0.0, 1.0);
+                return static_cast<float>(sweep.from + (sweep.to - sweep.from) * t);
+            };
+            std::array<float, kBlock> l{}, r{};
+            std::array<double, kHz.size()> before{};
+            const int settle = 200; // the first value held while the engine settles
+            for (int b = -settle; b < kBlocks + 20; ++b) {
+                for (int i = 0; i < kBlock; ++i) {
+                    const double n = static_cast<double>((b + settle) * kBlock + i);
+                    double x = 0.0;
+                    for (double hz : kHz)
+                        x += kLevel * std::sin(2.0 * kPi * hz * n / kRate);
+                    l[static_cast<std::size_t>(i)] = r[static_cast<std::size_t>(i)] = static_cast<float>(x);
+                }
+                p[sweep.id] = valueAt(b);
+                engine->process(p, {172.0, 0.0, false}, l.data(), r.data(), kBlock);
+                auto drawnAt = p;
+                drawnAt[sweep.id] = valueAt(static_cast<double>(b) - behind);
+                const response::EffectResponse drawn(drawnAt, nullptr, kRate, 4, &os);
+                for (std::size_t f = 0; f < kHz.size(); ++f) {
+                    Complex y{};
+                    for (int i = 0; i < kBlock; ++i) {
+                        const double n = static_cast<double>((b + settle) * kBlock + i);
+                        y += static_cast<double>(l[static_cast<std::size_t>(i)]) *
+                             std::polar(2.0 / kBlock, -2.0 * kPi * kHz[f] * n / kRate);
+                    }
+                    const double gain = std::abs(y) / kLevel;
+                    const double want = std::abs(drawn.atWith(kHz[f], osAt[f]).left);
+                    const double scale = std::max(1.0, want);
+                    const double step = std::abs(gain - before[f]) / scale;
+                    before[f] = gain;
+                    if (b < 1)
+                        continue;
+                    CAPTURE(cube, static_cast<int>(sweep.id), p[sweep.id], kHz[f], gain, want, step);
+                    CHECK(std::abs(gain - want) / scale < 0.35);
+                    CHECK(step < 0.15);
+                    worstGain = std::max(worstGain, std::abs(gain - want) / scale);
+                    worstStep = std::max(worstStep, step);
+                }
+            }
+        }
+    }
+    WARN("a slow host sweep: the level off the picture by at most " << worstGain << ", and moving at most " << worstStep
+                                                                    << " from one block to the next (of the louder of"
+                                                                    << " the picture and unity)");
+}
