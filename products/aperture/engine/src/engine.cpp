@@ -588,7 +588,7 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     const double hiTilt = reach(ParamId::decayTilt, true);
     const auto [rtLoA, rtHiA] = fdnBandRt60(maxDecaySec, loTilt);
     const auto [rtLoB, rtHiB] = fdnBandRt60(maxDecaySec, hiTilt);
-    const double maxBandRt60 = std::max({rtLoA, rtHiA, rtLoB, rtHiB});
+    const double maxBandRt60 = std::max(std::max(rtLoA, rtHiA), std::max(rtLoB, rtHiB));
     const double maxShim = std::clamp(reach(ParamId::shimmer, true), 0.0, 1.0);
     const double fdnRingSec = maxBandRt60 * (1.0 + 0.18 * maxShim) * (90.0 + totalLiftDb) / 60.0 + 0.25;
 
@@ -887,7 +887,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     d.fdnRms = std::min(1.0, std::sqrt(std::max(0.0, d.fdnMeanSq)) * 2.5);
 
     // Activity tracking (holds pictures live while audio or reverb tail is sounding).
-    const double blockMax = std::max({inPeakL, inPeakR, outPeakL, outPeakR});
+    const double blockMax = std::max(std::max(inPeakL, inPeakR), std::max(outPeakL, outPeakR));
     const double blockSec = static_cast<double>(numSamples) * dt;
     if (blockMax > kActiveThreshold || d.noteGate || d.fdnRms > 0.002 || d.dvnRms > 0.002)
         d.activeHold = kActiveHoldSeconds;
