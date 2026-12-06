@@ -354,6 +354,15 @@ class ChamberPicture final : public visage::Frame, public Live {
         const float innerR = outerR * (0.46f + 0.16f * static_cast<float>(p.diffusion));
         const float line = std::max(1.0f, ctx_.px(1.25f));
 
+        // Live acoustic energy bloom inside the chamber breathing with the FDN tail
+        const float energy = std::clamp(std::max(eng.fdnLevel, eng.dvnLevel * 0.7f), 0.0f, 1.0f);
+        if (energy > 0.015f) {
+            const float bloomR = innerR * (0.65f + 0.55f * energy);
+            const unsigned bloomCol = p.shimmer > 0.15 ? shimmerColour() : fdnColour();
+            canvas.setColor(hba::ui::colour::withAlpha(bloomCol, 0.16f * energy));
+            canvas.circle(cx - bloomR, cy - bloomR, bloomR * 2.0f);
+        }
+
         // Subtle acoustic wave rings radiating when Doppler wall velocity is non-zero
         const float vel = std::abs(eng.wallVelocity);
         if (vel > 0.02f || dragging_) {
@@ -436,6 +445,10 @@ class ChamberPicture final : public visage::Frame, public Live {
         redraw();
     }
     void mouseDown(const visage::MouseEvent& e) override {
+        if (e.isRightButton()) {
+            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::size), e.position);
+            return;
+        }
         if (!e.isLeftButton())
             return;
         if (e.repeatClickCount() >= 2) {
@@ -479,6 +492,16 @@ class ChamberPicture final : public visage::Frame, public Live {
             ctx_.setFocus(Focus::space);
         }
         redraw();
+    }
+    bool mouseWheel(const visage::MouseEvent& e) override {
+        const float step = (e.wheel_delta_y > 0.0f ? 1.0f : -1.0f) * (e.isShiftDown() ? 0.01f : 0.035f);
+        const float curNorm = toNormalised(spec(ParamId::size), ctx_.model.get(ParamId::size));
+        const float nextNorm = std::clamp(curNorm + step, 0.0f, 1.0f);
+        ctx_.model.beginNudge(static_cast<int>(ParamId::size));
+        ctx_.model.set(ParamId::size, fromNormalised(spec(ParamId::size), nextNorm));
+        ctx_.model.end(ParamId::size);
+        redraw();
+        return true;
     }
 
   private:
@@ -713,6 +736,11 @@ class Stage final : public Panel {
             const bool on = context_.focus == st.focus;
             const float glow = glow_[static_cast<std::size_t>(i)].value;
             const float cx = stationX(i);
+            if (!on && glow > 0.01f) {
+                canvas.setColor(t.inkA(0.04f * glow));
+                canvas.roundedRectangle(cx - colW * 0.44f, px(kMiniY - 2.0f), colW * 0.88f,
+                                        px(kStationLine + 42.0f - kMiniY), px(5.0f));
+            }
             if (on) {
                 const unsigned accent = st.focus == Focus::space     ? fdnColour()
                                         : st.focus == Focus::shimmer ? shimmerColour()

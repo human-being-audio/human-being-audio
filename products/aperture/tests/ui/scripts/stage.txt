@@ -12,6 +12,12 @@ shot stage-chamber-drag.png
 dbl 1056 147
 up 1056 147
 expect size 1.0 0.02
+# Scroll wheel over Virtual Chamber nudges Size cleanly with balanced host gesture
+wheel 1056 147 1
+tick 2
+dbl 1056 147
+up 1056 147
+expect size 1.0 0.02
 # Toggle Freeze and Choke cleanly
 param freeze 1
 tick 6
