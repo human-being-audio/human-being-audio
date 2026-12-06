@@ -309,5 +309,241 @@ class DependencyTests(unittest.TestCase):
                 self.assertEqual(len(repo_rules.visage_clones(text, fetches)), 1)
 
 
+def _write_tree(root: Path, files: dict[str, str]) -> list[str]:
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    return sorted(files)
+
+
+class StudioEngineeringRuleTests(unittest.TestCase):
+    def test_product_targets_link_studio_warnings(self):
+        gaps = repo_rules.product_warning_gaps(repo_rules.tracked_files())
+        if gaps:
+            self.fail("Every product CMake library or executable must link its `<ns>_warnings` target "
+                      "(from `hba_product_setup` in `cmake/StudioProject.cmake`):\n" + "\n".join(gaps))
+
+    def test_every_engine_enforces_nonblocking(self):
+        gaps = repo_rules.nonblocking_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("Every product engine must call `hba_require_nonblocking(<engine-target>)` in CMake and mark "
+                      "`process(...)` with `HBA_NONBLOCKING` or `<NS>_NONBLOCKING`:\n" + "\n".join(gaps))
+
+    def test_editors_do_not_own_history(self):
+        hits = repo_rules.editor_history_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("The processor owns `hba::studio::History` so undo/redo and A/B survive closing the editor; "
+                      "do not put `StudioHistory.h` or `studio::History` in UI or editor sources:\n" + "\n".join(hits))
+
+    def test_host_parameter_layout_and_parsers(self):
+        gaps = repo_rules.host_parameter_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("Every product must put automatable `macro1`..`macro8` first, pass `parseValue` to "
+                      "`hba::host::makeParameterLayout`, and test `isAutomatable()` + `getValueForText()`:\n"
+                      + "\n".join(gaps))
+
+    def test_every_product_has_at_least_16_mod_slots_and_valid_factory_macros(self):
+        slugs = repo_rules.studio_products()
+        files = set(repo_rules.tracked_files())
+        capacities, cap_gaps = repo_rules.mod_slot_capacities(slugs, files)
+        if cap_gaps:
+            self.fail("Every product must declare `kModSlotCount >= 16` in `products/<slug>/core/`:\n"
+                      + "\n".join(cap_gaps))
+        preset_gaps = repo_rules.preset_macro_gaps(slugs, files, capacities)
+        if preset_gaps:
+            self.fail("Factory presets must name eight single capitalised words (<= 9 chars), keep `macro1`..`macro8` "
+                      "at 0, and leave at least 3 of 16 (or 4 of 32) matrix slots free:\n" + "\n".join(preset_gaps))
+
+    def test_assign_macros_tables_match_presets(self):
+        failures = repo_rules.assign_macros_failures(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if failures:
+            self.fail("Run `python3 products/<slug>/tools/assign_macros.py --rewrite` after changing factory presets "
+                      "so presets and the macros table agree:\n" + "\n".join(failures))
+
+    def test_no_unguarded_windows_crt_calls(self):
+        hits = repo_rules.windows_crt_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("MSVC treats `getenv` and `sscanf` as errors. Use `juce::SystemStats::getEnvironmentVariable` "
+                      "(or guard `_dupenv_s` under `#if defined(_WIN32)`) and `std::from_chars`:\n" + "\n".join(hits))
+
+    def test_no_visage_on_resize_overwrite(self):
+        hits = repo_rules.visage_on_resize_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("`frame.onResize() = f` replaces Visage's built-in resize handler. Override `resized()` or "
+                      "chain with `+=` instead:\n" + "\n".join(hits))
+
+    def test_no_request_keyboard_focus_in_mouse_down(self):
+        hits = repo_rules.focus_in_mouse_down_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Do not call `requestKeyboardFocus()` inside `mouseDown`: Visage already focuses a clicked "
+                      "frame that accepts keystrokes and records it as a click:\n" + "\n".join(hits))
+
+    def test_quality_labels_and_measured_claims(self):
+        quality_hits = repo_rules.quality_label_hits(repo_rules.studio_products())
+        if quality_hits:
+            self.fail("Quality choices must name the factor or mode they run, never 'Live' or 'HQ':\n"
+                      + "\n".join(quality_hits))
+        claim_hits, stale = repo_rules.measured_claim_hits(repo_rules.tracked_files())
+        if claim_hits:
+            self.fail("Do not claim 'analog', 'zero latency', 'true peak', 'linear phase' or 'bit-perfect' in UI, "
+                      "README or About text unless a test measures it (and add the verified snippet to "
+                      "`MEASURED_CLAIMS` in `factory/quality/repo_rules.py`):\n" + "\n".join(claim_hits))
+        if stale:
+            self.fail("Remove obsolete entries from `MEASURED_CLAIMS` in `factory/quality/repo_rules.py`:\n"
+                      + "\n".join(stale))
+
+    def test_product_hues_stay_clear_of_alert_red(self):
+        hits = repo_rules.alert_hue_hits(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if hits:
+            self.fail("Keep each product's `kHue` in `ui/src/theme.h` clear of the kit's alert red (28 deg):\n"
+                      + "\n".join(hits))
+
+    def test_kit_motion_and_envelope_ordering(self):
+        hits = repo_rules.kit_ordering_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Call `addMotionValues` before `addMotion` (with `addMotion` last so its browser draws over "
+                      "the page), and call `envelopeZone` before chaining onto `onLayout`:\n" + "\n".join(hits))
+
+    def test_cross_product_audit_guards(self):
+        files = repo_rules.tracked_files()
+        drag_hits = repo_rules.x11_drag_release_hits(files)
+        if drag_hits:
+            self.fail("Use `hba::host::dragExternalFile` for file drag-outs, and call "
+                      "`hba::ui::releasePointerForFileDrag` before starting one from a custom `mouseDrag`:\n"
+                      + "\n".join(drag_hits))
+        fnv_hits = repo_rules.mangled_fnv_hits(files)
+        if fnv_hits:
+            self.fail("Use `hba::core::Fnv1a` (`modules/core/include/hba/core/hash.h`), not the truncated "
+                      "1469598103934665603 FNV-1a offset:\n" + "\n".join(fnv_hits))
+
+
+class EngineeringRulePrecisionTests(unittest.TestCase):
+    def test_product_warning_gaps_catches_missing_warnings_and_skips_interface(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/CMakeLists.txt": (
+                    "add_library(a_hdr INTERFACE)\n"
+                    "add_library(a_alias ALIAS a_core)\n"
+                    "add_library(a_core STATIC a.cpp)\n"
+                    "target_link_libraries(a_core PRIVATE a_warnings)\n"
+                    "add_executable(a_tool tool.cpp)\n"
+                    "target_link_libraries(a_tool PRIVATE a_core)\n"
+                ),
+            })
+            self.assertEqual(repo_rules.product_warning_gaps(files, root),
+                             ["products/a/CMakeLists.txt: target a_tool does not link <ns>_warnings"])
+
+    def test_windows_crt_allows_win32_guarded_getenv_and_catches_unguarded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/ok.cpp": (
+                    "#if defined(_WIN32)\n"
+                    "  _dupenv_s(&v, &n, \"CI\");\n"
+                    "#else\n"
+                    "  auto* p = std::getenv(\"CI\");\n"
+                    "#endif\n"
+                    "// std::sscanf(buf, \"%d\", &x);\n"
+                ),
+                "products/a/bad.cpp": (
+                    "int f(const char* s) { int x = 0; std::sscanf(s, \"%d\", &x); return getenv(\"X\") != nullptr; }\n"
+                ),
+            })
+            hits = repo_rules.windows_crt_hits(files, root)
+            self.assertEqual(len(hits), 1)
+            self.assertIn("products/a/bad.cpp:1:", hits[0])
+
+    def test_visage_on_resize_and_focus_in_mouse_down_precision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/ui/src/ok.cpp": (
+                    "void f() { frame.onResize() += [] {}; /* onResize() = x; */ }\n"
+                    "void open() { requestKeyboardFocus(); }\n"
+                ),
+                "products/a/ui/src/bad.cpp": (
+                    "void f() { frame.onResize() = [] {}; }\n"
+                    "void mouseDown(const MouseEvent& e) override {\n"
+                    "    if (hit) requestKeyboardFocus();\n"
+                    "}\n"
+                ),
+            })
+            self.assertEqual(len(repo_rules.visage_on_resize_hits(files, root)), 1)
+            self.assertEqual(len(repo_rules.focus_in_mouse_down_hits(files, root)), 1)
+
+    def test_editor_history_ignores_visual_ring_buffer_and_catches_studio_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/ui/src/stage.cpp": "struct History { float bins[16]; };\n",
+                "products/a/plugin/src/PluginEditor.h": "#include <StudioHistory.h>\nhba::studio::History h_;\n",
+            })
+            hits = repo_rules.editor_history_hits(files, root)
+            self.assertEqual(len(hits), 2)
+            self.assertTrue(all("PluginEditor.h" in h for h in hits))
+
+    def test_kit_ordering_checks_motion_and_envelope_zone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/ui/src/deck.cpp": (
+                    "namespace a::ui {\n"
+                    "void goodMotion() { hba::kit::addMotionValues(p, 0, v); hba::kit::addMotion(p, 0); return page; }\n"
+                    "void badMotion() { hba::kit::addMotion(p, 0); p.toggle(id, \"X\"); }\n"
+                    "void badEnv() { p.onLayout = [] {}; hba::kit::envelopeZone(p); }\n"
+                    "}\n"
+                ),
+            })
+            hits = repo_rules.kit_ordering_hits(files, root)
+            self.assertEqual(len(hits), 3)
+            self.assertTrue(any("addMotionValues before addMotion" in h for h in hits))
+            self.assertTrue(any("addMotion must be last" in h for h in hits))
+            self.assertTrue(any("envelopeZone before chaining onto onLayout" in h for h in hits))
+
+    def test_measured_claims_detects_new_claims_and_stale_allowlist(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/README.md": "Real 4x true-peak limiter.\nAlso zero-latency magic.\n",
+            })
+            hits, stale = repo_rules.measured_claim_hits(
+                files,
+                allow=(("products/a/README.md", "4x true-peak limiter"), ("products/a/README.md", "gone")),
+                root=root,
+            )
+            self.assertEqual(len(hits), 1)
+            self.assertIn("zero-latency", hits[0])
+            self.assertEqual(stale, ["products/a/README.md: 'gone'"])
+
+    def test_x11_drag_and_mangled_fnv_precision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/src/PluginModel.cpp": (
+                    "void PluginModel::dragCustomFile() { hba::host::dragExternalFile(f, c); }\n"
+                ),
+                "products/a/ui/src/stage.cpp": (
+                    "void mouseDrag(const MouseEvent& e) override { model.dragCustomFile(); }\n"
+                ),
+                "products/a/ui/src/theme.h": (
+                    "constexpr uint64_t bad = 1469598103934665603ull;\n"
+                    "constexpr uint64_t ok = 14695981039346656037ull;\n"
+                ),
+            })
+            self.assertEqual(len(repo_rules.x11_drag_release_hits(files, root)), 1)
+            self.assertEqual(len(repo_rules.mangled_fnv_hits(files, root)), 1)
+
+    def test_alert_hue_and_quality_label_precision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/ui/src/theme.h": "inline constexpr float kHue = 24.0f;\n",
+                "products/a/docs/parameters.json": '{"parameters":[{"id":"quality","name":"Quality","choices":["Live","HQ"]}]}',
+            })
+            self.assertEqual(len(repo_rules.alert_hue_hits(["a"], set(files), root)), 1)
+            self.assertEqual(len(repo_rules.quality_label_hits(["a"], root)), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

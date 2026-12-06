@@ -57,6 +57,66 @@ function mp4Seconds(src) {
     : buf.readUInt32BE(i + 20) / buf.readUInt32BE(i + 16);
 }
 
+function* mp4Boxes(buf, start, end) {
+  let pos = start;
+  while (pos + 8 <= end) {
+    let size = buf.readUInt32BE(pos);
+    const type = buf.toString("ascii", pos + 4, pos + 8);
+    let header = 8;
+    if (size === 1) {
+      size = Number(buf.readBigUInt64BE(pos + 8));
+      header = 16;
+    } else if (size === 0) {
+      size = end - pos;
+    }
+    if (size < header || pos + size > end) break;
+    yield { type, start: pos + header, end: pos + size };
+    pos += size;
+  }
+}
+
+// Track dimensions (tkhd) and frame rate (mdhd/stts) of an MP4's video track.
+function mp4VideoTrack(src) {
+  const buf = readFileSync(file(src));
+  for (const box of mp4Boxes(buf, 0, buf.length)) {
+    if (box.type !== "moov") continue;
+    for (const child of mp4Boxes(buf, box.start, box.end)) {
+      if (child.type !== "trak") continue;
+      let isVideo = false;
+      let width = 0;
+      let height = 0;
+      let timescale = 0;
+      let sampleDelta = 0;
+      for (const atom of mp4Boxes(buf, child.start, child.end)) {
+        if (atom.type === "tkhd") {
+          const offset = atom.start + (buf[atom.start] === 1 ? 88 : 76);
+          width = buf.readUInt32BE(offset) / 65536;
+          height = buf.readUInt32BE(offset + 4) / 65536;
+        } else if (atom.type === "mdia") {
+          for (const mdia of mp4Boxes(buf, atom.start, atom.end)) {
+            if (mdia.type === "hdlr" && buf.toString("ascii", mdia.start + 8, mdia.start + 12) === "vide") {
+              isVideo = true;
+            } else if (mdia.type === "mdhd") {
+              timescale = buf.readUInt32BE(mdia.start + (buf[mdia.start] === 1 ? 20 : 12));
+            } else if (mdia.type === "minf") {
+              for (const minf of mp4Boxes(buf, mdia.start, mdia.end)) {
+                if (minf.type !== "stbl") continue;
+                for (const stbl of mp4Boxes(buf, minf.start, minf.end)) {
+                  if (stbl.type === "stts" && buf.readUInt32BE(stbl.start + 4) >= 1) {
+                    sampleDelta = buf.readUInt32BE(stbl.start + 12);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      if (isVideo) return { width, height, fps: timescale && sampleDelta ? timescale / sampleDelta : 0 };
+    }
+  }
+  assert.fail(`${src} has no video track`);
+}
+
 test("every product media entry points at real, correctly sized, budgeted files", () => {
   for (const [slug, media] of Object.entries(PRODUCT_MEDIA)) {
     assert.ok(PRODUCT_SLUGS.includes(slug), `Unknown product ${slug}`);
@@ -77,6 +137,10 @@ test("every product media entry points at real, correctly sized, budgeted files"
       assert.equal(head(video.sources[1].src).toString("ascii", 4, 8), "ftyp");
       const actual = mp4Seconds(video.sources[1].src);
       assert.ok(Math.abs(actual - video.seconds) <= 1, `${slug} says ${video.seconds} s but the MP4 runs ${actual.toFixed(2)} s`);
+      const track = mp4VideoTrack(video.sources[1].src);
+      assert.deepEqual([video.width, video.height], [1920, 1080], `${slug} demo video metadata must be 1920x1080`);
+      assert.deepEqual([track.width, track.height], [1920, 1080], `${slug} MP4 track must be 1920x1080`);
+      assert.ok(Math.abs(track.fps - 30) < 0.05, `${slug} MP4 must run at 30 fps (got ${track.fps.toFixed(2)})`);
       assert.deepEqual([...head(video.sources[0].src, 4)], [0x1a, 0x45, 0xdf, 0xa3]); // EBML
     }
     const alts = new Set();

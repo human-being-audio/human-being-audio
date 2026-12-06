@@ -149,7 +149,6 @@ that is not a `Graph` explains itself with `kit::drawDescription`.
 
 ## 5. Traps this session hit
 
-- `envelopeZone` sets `onLayout`, `onDraw` and `onTick`: call it before anything that chains onto `onLayout`.
 - The shared curve gesture's `press()` returns true only when it changed the curve; grabbing a point returns
   false. Start a drag when the gesture is `active()`, not only when `press()` says it changed something.
 - A redraw key recomputed in `draw` as a sentinel repaints every frame; compute it in one function used by

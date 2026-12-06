@@ -90,5 +90,4 @@ preset's sound, revise its row and run `tools/assign_macros.py --rewrite`, and `
   the held waveform and the stations) and the deck pages (`ui/src/deck.cpp`). See the
   `hba-plugin-editor` skill before changing either.
 - No taglines, legends or helper text in the interface. If a screen needs them, fix the layout.
-- Visage: `frame.onResize() = f` replaces its built-in handler. Override `resized()` or use `+=`.
 - Verify by measurement: a test, a `tf-render` metric or a snapshot. Say what was not verified.
