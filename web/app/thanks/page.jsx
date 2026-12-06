@@ -3,11 +3,12 @@ import { STUDIO } from "../../lib/catalog.mjs";
 import { REFUND_DAYS } from "../../lib/legal.mjs";
 import { BUNDLE, PORTAL, SUPPORT_EMAIL, nameOf } from "../../lib/store.mjs";
 import TrackOnce from "./TrackOnce";
+import { pageMeta } from "../../lib/metadata.mjs";
 
 export const metadata = {
   title: "Thank you",
   description: "Your Human Being Audio order.",
-  alternates: { canonical: "/thanks" },
+  ...pageMeta("/thanks"),
   robots: { index: false },
 };
 

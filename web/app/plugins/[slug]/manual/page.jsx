@@ -13,6 +13,7 @@ import {
 } from "../../../../lib/manuals.mjs";
 import { pluginPath } from "../../../../lib/structuredData.mjs";
 import "./manual.css";
+import { pageMeta, pluginCard } from "../../../../lib/metadata.mjs";
 
 export const dynamicParams = false;
 export const generateStaticParams = () => PRODUCT_SLUGS.map((slug) => ({ slug }));
@@ -23,7 +24,7 @@ export async function generateMetadata({ params }) {
   return {
     title: `${product.name} manual`,
     description: `How to play ${product.name}: a quick start, every page of the editor, presets, macros, modulation, undo and A/B, and every parameter with its range and default.`,
-    alternates: { canonical: manualPath(product.slug) },
+    ...pageMeta(manualPath(product.slug), pluginCard(product)),
   };
 }
 

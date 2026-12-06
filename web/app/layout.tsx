@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { PRODUCTS, STUDIO } from "../lib/catalog.mjs";
 import { PORTAL, SUPPORT_EMAIL } from "../lib/store.mjs";
+import { pageMeta } from "../lib/metadata.mjs";
 import mark from "../../design/studio/mark.svg";
 import { Analytics } from "@vercel/analytics/next";
 import SculptureMount from "./SculptureMount";
@@ -18,14 +19,10 @@ export const metadata: Metadata = {
   metadataBase: new URL(STUDIO.website),
   title: { default: siteTitle, template: "%s · Human Being Audio" },
   description: siteDescription,
-  alternates: { canonical: "/" },
   icons: { icon: mark.src },
-  // Leave og/twitter title, description and url unset so each route fills them from its own
+  // Leave og/twitter title and description unset so each route fills them from its own
   // title/description; child segments inherit these objects wholesale otherwise.
-  openGraph: {
-    type: "website",
-    siteName: STUDIO.publisher,
-  },
+  ...pageMeta("/"),
   twitter: {
     card: "summary_large_image",
   },

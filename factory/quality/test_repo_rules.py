@@ -262,6 +262,80 @@ class ManualTests(unittest.TestCase):
         ])
 
 
+GOOD_NOTE = """# Ab 1.2.3
+
+Ab is a test instrument that plays a sine wave into a filter, with eight macros on every preset and a
+modulation matrix whose routes each carry a response curve, sold for macOS, Windows and Linux in the same
+store library, with a manual on the website that lists every parameter it has.
+
+## What's new in 1.2.3
+- The filter's resonance now reaches self-oscillation at its top, and the 4 factory presets that used it
+  were rebalanced so they play at the level they had before, without clipping the output stage at the end
+  of the chain or changing their macros, which keep their names and travel.
+- The 16-slot matrix, with routes that can be scaled by a second source, is unchanged.
+"""
+
+
+class ReleaseNoteTests(unittest.TestCase):
+    def test_paid_release_notes_say_what_the_product_is_and_what_changed(self):
+        gaps = repo_rules.release_note_gaps(repo_rules.paid_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("factory/release/release.py publishes products/<slug>/docs/releases/<version>.md as the "
+                      "GitHub release a buyer reads, for the version in the product's CMakeLists.txt. Write it "
+                      "as:\n\n# <Name> <version>\n\n<A paragraph of at least "
+                      f"{repo_rules.RELEASE_NOTE_MIN_SUMMARY_WORDS} words, in plain language, naming the product "
+                      "and saying what it is: what it does to sound or MIDI, its formats, its presets.>\n\n"
+                      "## What's new in <version>\n- <What a user notices changed since the last published "
+                      "version, read from git log; say plainly when sound or sessions change, and how to keep "
+                      "an older version.>\n\nAt least "
+                      f"{repo_rules.RELEASE_NOTE_MIN_WORDS} words in all. 'N factory presets' (or songs) must "
+                      "count products/<slug>/presets/*.json, and 'N-slot' must equal kModSlotCount:\n"
+                      + "\n".join(gaps))
+
+    def test_release_note_gaps_name_each_problem(self):
+        path = "products/ab/docs/releases/1.2.3.md"
+        cases = {
+            "a good note": (None, 4, 16, []),
+            "no note": ("", 4, 16, [f"{path}: missing, and the release publishes it as Ab 1.2.3's notes"]),
+            "an old title": (("# Ab 1.2.3", "# Ab 1.2.2"), 4, 16, [f"{path}: the first line must be '# Ab 1.2.3'"]),
+            "a bullet for a summary": (("Ab is a test", "- Ab is a test"), 4, 16, [
+                f"{path}: no summary under the title: a paragraph of at least 40 words that names Ab and says "
+                "what it is"]),
+            "another heading": (("## What's new in 1.2.3", "## New"), 4, 16, [
+                f"{path}: no '## What's new in 1.2.3' section with at least one '- ' bullet"]),
+            "a wrong preset count": (None, 2, 16, [
+                f"{path}: says '4 factory presets', and products/ab/presets holds 2"]),
+            "a wrong slot count": (None, 4, 32, [f"{path}: says '16-slot', and kModSlotCount is 32"]),
+        }
+        for case, (edit, presets, slots, expected) in cases.items():
+            with self.subTest(case), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                tree = {
+                    "studio.json": '{"products": {"ab": {"name": "Ab", "tier": "paid"}, "cd": {"name": "Cd"}}}',
+                    "products/ab/CMakeLists.txt": "project(Ab VERSION 1.2.3 LANGUAGES CXX)\n",
+                    "products/ab/core/include/ab/modulation.h": f"inline constexpr int kModSlotCount = {slots};\n",
+                    **{f"products/ab/presets/{i}.json": "{}" for i in range(presets)},
+                }
+                if edit != "":
+                    tree[path] = GOOD_NOTE.replace(*edit) if edit else GOOD_NOTE
+                files = _write_tree(root, tree)
+                self.assertEqual(repo_rules.release_note_gaps(repo_rules.paid_products(root), set(files), root),
+                                 expected)
+
+    def test_release_note_gaps_count_words(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            short = "# Ab 1.2.3\n\n" + " ".join(["Ab"] * 40) + "\n\n## What's new in 1.2.3\n- One.\n"
+            files = _write_tree(root, {
+                "studio.json": '{"products": {"ab": {"name": "Ab", "tier": "paid"}, "cd": {"name": "Cd"}}}',
+                "products/ab/CMakeLists.txt": "project(Ab VERSION 1.2.3 LANGUAGES CXX)\n",
+                "products/ab/core/include/ab/modulation.h": "inline constexpr int kModSlotCount = 16;\n",
+                "products/ab/docs/releases/1.2.3.md": short,
+            })
+            self.assertEqual(repo_rules.release_note_gaps(repo_rules.paid_products(root), set(files), root),
+                             ["products/ab/docs/releases/1.2.3.md: 47 words, fewer than 120"])
+
+
 PIN = "a" * 64
 PREDECLARED = 'FetchContent_Declare(glslang SOURCE_DIR "${glslang_source_SOURCE_DIR}" EXCLUDE_FROM_ALL)\n'
 DOWNLOAD = """CPMAddPackage(
