@@ -1,0 +1,14 @@
+# Step through all five station pages and the library
+focus 0
+wait 10
+focus 1
+wait 10
+focus 2
+wait 10
+focus 3
+wait 10
+focus 4
+wait 10
+focus 6
+wait 10
+assert openGestures == 0

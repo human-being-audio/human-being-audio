@@ -36,6 +36,7 @@ import panels from "./panels.ts";
 import piston from "./piston.ts";
 import prisms from "./prisms.ts";
 import rings from "./rings.ts";
+import spools from "./spools.ts";
 import strata from "./strata.ts";
 import triad from "./triad.ts";
 import tube from "./tube.ts";
@@ -128,6 +129,7 @@ export const FORM_BUILDERS: Record<string, FormBuilder> = {
   piston,
   prisms,
   rings,
+  spools,
   strata,
   triad,
   tube,

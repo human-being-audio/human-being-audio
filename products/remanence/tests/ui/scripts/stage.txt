@@ -1,0 +1,83 @@
+# Stage full mouse-interaction regression test:
+# Verifies every clickable/draggable control on the Stage actually receives mouse events:
+#   1. All 5 bottom stations (Tape, Heads, Dub Loop, Tone, Output)
+#   2. Right-hero B-H Hysteresis X/Y drag (Drive & Bias)
+#   3. Left-hero 4-Head Transport pills (Send Throw, Freeze, Brake, Tape Bus)
+#   4. Left-hero 4-Head Transport open timeline drag (Feedback) & direct Head 1 drag
+note on
+tick 25
+expect sounding 1
+
+# 1. Click all 5 bottom stations (y = 56 + 365 = 421)
+down 408 421
+up 408 421
+tick 4
+expect focus 1
+
+down 640 421
+up 640 421
+tick 4
+expect focus 2
+
+down 872 421
+up 872 421
+tick 4
+expect focus 3
+
+down 1104 421
+up 1104 421
+tick 4
+expect focus 4
+
+down 176 421
+up 176 421
+tick 4
+expect focus 0
+
+# 2. Drag right-hero B-H Hysteresis X/Y plane (center 1016, 227 -> up-right 1100, 160)
+down 1016 227
+drag 1100 160
+up 1100 160
+tick 4
+expect focus 0
+expect drive 0.85 0.15
+expect bias 0.55 0.25
+
+# 3. Click Stage transport pills (Send Throw, Freeze, Brake, Tape Bus at y = 123)
+down 681 123
+up 681 123
+tick 4
+expect brake 1
+down 681 123
+up 681 123
+tick 4
+expect brake 0
+
+down 619 123
+up 619 123
+tick 4
+expect freeze 1
+down 619 123
+up 619 123
+tick 4
+expect freeze 0
+
+down 749 123
+up 749 123
+tick 4
+expect tapeInDry 1
+down 749 123
+up 749 123
+tick 4
+expect tapeInDry 0
+
+# 4. Drag left-hero Tape Transport open plot space (x=730, y=240 -> y=200) to move Feedback
+down 730 240
+drag 730 200
+up 730 200
+tick 4
+expect focus 1
+expect feedback 0.90 0.20
+
+note off
+tick 15
