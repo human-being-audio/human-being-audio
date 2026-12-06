@@ -26,6 +26,14 @@ class SketchSynth {
   public:
     static constexpr int kVoices = 48;
     static constexpr int kDrums = 12;
+    // A released voice stops below this envelope.
+    static constexpr double kSilentEnv = 2e-4;
+    // The chords' release is the longest of the four parts'; the click's drums stop within 0.16 s.
+    static constexpr double kChordReleaseSeconds = 0.055;
+
+    // From the last note-off until every voice is silent: a release falling from at most unity reaches kSilentEnv
+    // after -log(kSilentEnv) time constants.
+    static double tailSeconds() noexcept { return kChordReleaseSeconds * -std::log(kSilentEnv); }
 
     void prepare(double sampleRate) {
         sr_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
@@ -98,7 +106,7 @@ class SketchSynth {
             v.attack = coef(0.0025);
             v.sustain = 0.52;
             v.decay = coef(0.32);
-            v.release = coef(0.055);
+            v.release = coef(kChordReleaseSeconds);
             v.tineDecay = std::exp(-1.0 / (0.036 * sr_));
             v.q = 0.58;
             break;
@@ -250,7 +258,7 @@ class SketchSynth {
         ++v.age;
         if (v.released) {
             v.env += (0.0 - v.env) * v.release;
-            if (v.env < 2e-4) {
+            if (v.env < kSilentEnv) {
                 v.active = false;
                 return 0.0;
             }

@@ -177,6 +177,9 @@ class Engine {
     // Bypass or stop: a note-off for every sounding note at sample 0.
     void releaseAll(MidiOutBuffer& out) noexcept LG_NONBLOCKING;
 
+    // How long the built-in Keys synth sounds after the last note-off or hit.
+    static double sketchTailSeconds() noexcept;
+
     EngineTelemetry telemetry() const noexcept LG_NONBLOCKING;
 
   private:

@@ -35,6 +35,10 @@ PluginProcessor::~PluginProcessor() {
     state.removeParameterListener(kQualityId, this);
 }
 
+double PluginProcessor::getTailLengthSeconds() const {
+    return engine_.tailSeconds(values_.snapshot(), matrix.routes());
+}
+
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     const double sr = sampleRate > 8000.0 ? sampleRate : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);

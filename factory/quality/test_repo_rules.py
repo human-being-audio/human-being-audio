@@ -329,6 +329,29 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("Every product engine must call `hba_require_nonblocking(<engine-target>)` in CMake and mark "
                       "`process(...)` with `HBA_NONBLOCKING` or `<NS>_NONBLOCKING`:\n" + "\n".join(gaps))
 
+    def test_every_reported_tail_is_measured(self):
+        gaps = repo_rules.tail_test_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("A host may stop processing once the reported tail has passed, cutting what still rings. Test "
+                      "each product's getTailLengthSeconds() against its engine: render the longest-ringing settings, "
+                      "measure where the output stays below -90 dBFS and check the tail covers it (see "
+                      "products/continuum/tests/engine/EngineTests.cpp):\n" + "\n".join(gaps))
+
+    def test_tail_test_gaps_skip_tested_and_tailless_products(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/src/P.h": "double getTailLengthSeconds() const override { return 1.0; }",
+                "products/a/tests/plugin/T.cpp": "CHECK(proc.getTailLengthSeconds() >= measured);",
+                "products/b/plugin/src/P.h": "double getTailLengthSeconds() const override;",
+                "products/b/tests/plugin/T.cpp": "// getTailLengthSeconds() is not checked here",
+                "products/c/plugin/src/P.h": "// getTailLengthSeconds() const override",
+                "products/d/plugin/src/P.h": "double getTailLengthSeconds() const override { return 0.0; }",
+                "products/d/tests/engine/E.cpp": "CHECK(eng.tailSeconds(p, routes) >= measured);",
+            })
+            gaps = repo_rules.tail_test_gaps(["a", "b", "c", "d"], set(files), root)
+        self.assertEqual(gaps, ["b: no test under products/b/tests checks the tail it reports"])
+
     def test_editors_do_not_own_history(self):
         hits = repo_rules.editor_history_hits(repo_rules.tracked_files())
         if hits:

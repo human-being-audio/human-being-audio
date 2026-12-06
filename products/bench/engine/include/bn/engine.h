@@ -98,6 +98,10 @@ class Engine {
                  const TransportState& transport, const MidiState& midi) noexcept HBA_NONBLOCKING;
 
     int latencySamples() const noexcept HBA_NONBLOCKING;
+    // How long the output keeps sounding once a full-scale input falls silent, at these settings and as far as the
+    // routes can move them, down to -90 dBFS. Infinite where the engine can sound on its own: an audition loop, or
+    // bus feedback, which can ring the lanes into self-oscillation.
+    double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
     double sampleRate() const noexcept HBA_NONBLOCKING;
     const EngineTelemetry& telemetry() const noexcept HBA_NONBLOCKING;
     const LutAdaa2Table& lutTable() const noexcept HBA_NONBLOCKING;

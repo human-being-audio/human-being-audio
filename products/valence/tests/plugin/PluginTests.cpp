@@ -734,3 +734,114 @@ TEST_CASE("Valence keeps each route's response map in the session and in undo", 
     CHECK(restored.modMatrix()[3].source == vl::ModSource::macro1);
     CHECK(restored.modMatrix()[3].map.empty());
 }
+
+namespace {
+void setReal(vl::PluginProcessor& proc, const char* key, float value) {
+    auto* param = proc.state.getParameter(key);
+    REQUIRE(param != nullptr);
+    param->setValueNotifyingHost(param->convertTo0to1(value));
+}
+
+struct TailRun {
+    double reported = 0.0;
+    double measured = 0.0;
+    float held = 0.0f;
+};
+
+// Holds a note, lets it go, and renders until a second past the tail the processor reports: `measured` is how
+// long after the note-off the output last stood above Engine::kTailFloorDb.
+TailRun measureTail(vl::PluginProcessor& proc, int rate, int block) {
+    juce::AudioBuffer<float> audio(2, block);
+    juce::MidiBuffer midi;
+    TailRun run;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 48, 0.95f), 0);
+    for (int i = 0; i < 40; ++i) {
+        audio.clear();
+        proc.processBlock(audio, midi);
+        midi.clear();
+        run.held = std::max(run.held, audio.getMagnitude(0, block));
+    }
+    run.reported = proc.getTailLengthSeconds();
+    REQUIRE(std::isfinite(run.reported));
+    REQUIRE(run.reported < 120.0);
+    const auto floor = static_cast<float>(std::pow(10.0, vl::Engine::kTailFloorDb / 20.0));
+    const auto end = static_cast<long long>(std::ceil((run.reported + 1.0) * rate));
+    long long last = -1;
+    midi.addEvent(juce::MidiMessage::noteOff(1, 48), 0);
+    for (long long start = 0; start < end; start += block) {
+        audio.clear();
+        proc.processBlock(audio, midi);
+        midi.clear();
+        for (int ch = 0; ch < audio.getNumChannels(); ++ch) {
+            const float* p = audio.getReadPointer(ch);
+            for (int i = 0; i < block; ++i) {
+                if (std::abs(p[i]) > floor)
+                    last = std::max(last, start + i);
+            }
+        }
+    }
+    run.measured = static_cast<double>(last + 1) / rate;
+    return run;
+}
+
+void prepareForTail(vl::PluginProcessor& proc, int rate, int block) {
+    setReal(proc, "quality", 0.0f);
+    proc.setRateAndBufferSizeDetails(rate, block);
+    proc.prepareToPlay(rate, block);
+}
+} // namespace
+
+TEST_CASE("Valence rings out inside the tail it reports", "[plugin][tail]") {
+    ensureJuce();
+    constexpr int rate = 22050, block = 256;
+
+    SECTION("longest release, delay and reverb, loudest output") {
+        vl::PluginProcessor proc;
+        prepareForTail(proc, rate, block);
+        setReal(proc, "ampRelease", 8.0f);
+        setReal(proc, "delayMix", 1.0f);
+        setReal(proc, "delayTime", 1.0f);
+        setReal(proc, "reverbMix", 1.0f);
+        setReal(proc, "reverbDecay", 8.0f);
+        setReal(proc, "outputGain", 12.0f);
+        const TailRun run = measureTail(proc, rate, block);
+        INFO("longest settings: rang " << run.measured << " s after the note-off, reported " << run.reported
+                                       << " s; Engine::tailSeconds must cover the release, delay and reverb");
+        REQUIRE(run.held > 0.01f);
+        CHECK(run.measured > 1.0);
+        CHECK(run.measured <= run.reported);
+    }
+
+    SECTION("defaults") {
+        vl::PluginProcessor proc;
+        prepareForTail(proc, rate, block);
+        const TailRun run = measureTail(proc, rate, block);
+        INFO("defaults: rang " << run.measured << " s after the note-off, reported " << run.reported
+                               << " s; Engine::tailSeconds must cover the release, delay and reverb");
+        REQUIRE(run.held > 0.01f);
+        CHECK(run.measured <= run.reported);
+    }
+}
+
+TEST_CASE("Valence's reported tail covers the longest release a route can reach", "[plugin][tail]") {
+    ensureJuce();
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    setReal(proc, "ampRelease", 0.1f);
+    vl::ModMatrix matrix = vl::defaultModMatrix();
+    for (auto& slot : matrix)
+        slot = {};
+    proc.setModMatrix(matrix);
+    const double unrouted = proc.getTailLengthSeconds();
+    const double release = static_cast<double>(proc.currentParams()[vl::ParamId::ampRelease]);
+
+    // A macro only lengthens Release with a positive amount; at full depth by four octaves, sixteen times.
+    matrix[0] = vl::ModSlot{vl::ModSource::macro1, vl::ModDest::ampRelease, -1.0f};
+    proc.setModMatrix(matrix);
+    CHECK(proc.getTailLengthSeconds() == Catch::Approx(unrouted));
+    matrix[0].amount = 1.0f;
+    proc.setModMatrix(matrix);
+    // A voice is free 100 dB down a release whose time is 60 dB.
+    INFO("Engine::tailSeconds must read the routes to Amp Release at their highest");
+    CHECK(proc.getTailLengthSeconds() - unrouted == Catch::Approx(15.0 * release * 100.0 / 60.0).epsilon(1e-6));
+}

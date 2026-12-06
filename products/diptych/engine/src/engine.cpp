@@ -11,6 +11,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <complex>
+#include <cstddef>
+#include <limits>
 
 namespace dp {
 
@@ -595,5 +598,258 @@ int Engine::latencySamples() const noexcept DP_NONBLOCKING {
 int Engine::oversamplingFactor() const noexcept DP_NONBLOCKING { return impl_->osFactor; }
 double Engine::sampleRate() const noexcept DP_NONBLOCKING { return impl_->sampleRate; }
 const TelemetrySnapshot& Engine::telemetry() const noexcept DP_NONBLOCKING { return impl_->telemetry; }
+
+namespace {
+
+constexpr double kTailFloor = 3.1622776601683795e-5; // -90 dBFS
+// Each ring below is read from its slowest pole alone, and a loop's pole to first order: this covers the rest.
+constexpr double kTailMargin = 1.25;
+constexpr double kTailGuardSeconds = 0.25;
+// Vari and Stagger 5 hold what enters their loops under this, and the MS-20's loop saturates under this.
+constexpr double kLoopBound = 2.4;
+constexpr double kAnalogBound = 4.0;
+
+// How a filter rings once its input stops.
+struct Ring {
+    double tau = 0.0;       // the slowest decay's time constant, in seconds
+    double amplitude = 0.0; // the most it gives for an input at the drive's bound
+    int stages = 1;         // decays like it in a row
+    bool forever = false;   // it sounds on its own
+};
+
+Ring widest(const Ring& a, const Ring& b) noexcept {
+    return {std::max(a.tau, b.tau), std::max(a.amplitude, b.amplitude), std::max(a.stages, b.stages),
+            a.forever || b.forever};
+}
+
+// From the ring's amplitude times `gain` down to -90 dBFS. Through n equal decays in a row the envelope is
+// t^(n-1) e^(-t / tau), which is under the floor by tau (L + (n - 1) ln 2L), L the depth in nepers (over 10 here).
+double ringSeconds(const Ring& ring, double gain) noexcept {
+    if (!(ring.tau > 0.0))
+        return 0.0;
+    const double depth = std::log(std::max(ring.amplitude * gain, 1.0) / kTailFloor);
+    return ring.tau * (depth + static_cast<double>(ring.stages - 1) * std::log(2.0 * depth));
+}
+
+// A resonance's time constant, 2Q / w, with w as the bilinear transform plays it: slower than the analogue's
+// toward Nyquist.
+double resonanceTau(double q, double hz, double rate) noexcept {
+    return 2.0 * q / (rate * std::sin(hba::dsp::kTwoPi * std::clamp(hz, 1.0, 0.45 * rate) / rate));
+}
+double stageHz(const hba::dsp::SvfCoefs& stage, double rate) noexcept {
+    return std::atan(stage.g) * rate / hba::dsp::kPi;
+}
+
+// The Hilbert pair's group delay at `hz`, in samples: the slower of its two chains of first-order allpasses in
+// z^-2 (hba/dsp/freq_shift.h), the second a sample late.
+double hilbertDelaySamples(const hba::dsp::HilbertCoefs& hilbert, double hz, double rate) noexcept {
+    const double c = std::cos(2.0 * hba::dsp::kTwoPi * hz / rate);
+    std::array<double, 2> chain{0.0, 1.0};
+    for (std::size_t i = 0; i < hba::dsp::HilbertCoefs::kSectionCount; ++i) {
+        const double a = hilbert.a[i];
+        chain[i & 1u] += 2.0 * (1.0 - a * a) / (1.0 - 2.0 * a * c + a * a);
+    }
+    return std::max(chain[0], chain[1]);
+}
+
+// The slowest decay of a loop closed through a sample of delay (Vari, Stagger 5) near where it turns over: where
+// the loop L's phase is a half turn at a gain e < 1, a pole sits at s = j w - ln e / (d ln L / ds), to first order.
+// L is read back from the closed response H = open / (1 + fb z^-1 open): L = u / (1 - u), u = fb z^-1 H.
+double loopTau(const hba::dsp::FilterResponse& response, double fb, double rate) noexcept {
+    using Complex = std::complex<double>;
+    if (!(fb > 0.0))
+        return 0.0;
+    const auto loop = [&response, fb, rate](double hz) noexcept {
+        const Complex u = fb * std::polar(1.0, -hba::dsp::kTwoPi * hz / rate) * response(hz);
+        return u / (1.0 - u);
+    };
+    constexpr int kSteps = 256;
+    const double lowest = 10.0, highest = 0.4999 * rate;
+    double tau = 0.0;
+    double prevHz = lowest;
+    Complex prev = loop(prevHz);
+    for (int i = 1; i <= kSteps; ++i) {
+        const double hz = lowest * std::pow(highest / lowest, static_cast<double>(i) / kSteps);
+        const Complex now = loop(hz);
+        if ((prev.imag() < 0.0) != (now.imag() < 0.0) && (prev.real() < 0.0 || now.real() < 0.0)) {
+            double below = prevHz, above = hz;
+            const bool belowNegative = prev.imag() < 0.0;
+            for (int step = 0; step < 40; ++step) {
+                const double mid = 0.5 * (below + above);
+                if ((loop(mid).imag() < 0.0) == belowNegative)
+                    below = mid;
+                else
+                    above = mid;
+            }
+            const double crossing = 0.5 * (below + above);
+            const double gain = -loop(crossing).real();
+            if (gain > 0.0 && gain < 1.0) {
+                const double d = 1.0e-4 * crossing;
+                const Complex slope = std::log(loop(crossing + d) / loop(crossing - d)) /
+                                      (Complex{0.0, 1.0} * (2.0 * hba::dsp::kTwoPi * d));
+                const double sigma = (-std::log(gain) / slope).real();
+                if (sigma < 0.0)
+                    tau = std::max(tau, -1.0 / sigma);
+            }
+        }
+        prevHz = hz;
+        prev = now;
+    }
+    return tau;
+}
+
+// How one channel of a model rings at a setting, at the rate the filters run at.
+Ring filterRing(const hba::dsp::FilterSpec& spec, const hba::dsp::FilterRate& rate) noexcept {
+    using hba::dsp::FilterModel;
+    const double sr = rate.sampleRate;
+    hba::dsp::FilterCoefs c;
+    c.set(spec, rate);
+    const auto resonance = [sr](const hba::dsp::SvfCoefs& stage, double fedAt, int stages) noexcept {
+        const double q = 1.0 / stage.k;
+        return Ring{resonanceTau(q, stageHz(stage, sr), sr), fedAt * (2.0 * q + 1.0), stages, false};
+    };
+    constexpr Ring sings{0.0, 0.0, 1, true};
+    switch (spec.model) {
+    case FilterModel::lp12:
+    case FilterModel::hp12:
+    case FilterModel::bp12:
+    case FilterModel::notch:
+    case FilterModel::allpass:
+    case FilterModel::peak:
+    case FilterModel::morph:
+        return resonance(c.svf, kDriveBound, 1);
+    case FilterModel::lp24:
+    case FilterModel::hp24:
+    case FilterModel::bp24:
+        return resonance(c.svf, hba::dsp::filter_law::kStageCeiling, 2);
+    case FilterModel::ladder6:
+    case FilterModel::ladder12:
+    case FilterModel::ladder18:
+    case FilterModel::ladder24:
+        return sings;
+    case FilterModel::ms20: {
+        // 1 / (s^2 + (2 - k) s + 1): Q = 1 / (2 - k).
+        const double damping = hba::dsp::TptKorg35::kSelfOscillation - c.feedback;
+        if (!(damping > 0.0))
+            return sings;
+        return {resonanceTau(1.0 / damping, std::atan(c.g) * sr / hba::dsp::kPi, sr), kAnalogBound, 1, false};
+    }
+    case FilterModel::variLp:
+    case FilterModel::variHp:
+    case FilterModel::variBp: {
+        const hba::dsp::FilterResponse response(c);
+        if (response.selfOscillates())
+            return sings;
+        // Three stages at one cutoff, the first the most resonant.
+        Ring ring = resonance(c.vari.c1, kLoopBound, 3);
+        ring.tau += loopTau(response, c.vari.fb, sr);
+        return ring;
+    }
+    case FilterModel::stagger5: {
+        const hba::dsp::FilterResponse response(c);
+        if (response.selfOscillates())
+            return sings;
+        // Five band-passes of one Q, the first the lowest.
+        Ring ring = resonance(c.stagger.stages[0], kLoopBound, 1);
+        ring.tau += loopTau(response, c.stagger.fb, sr);
+        return ring;
+    }
+    case FilterModel::vowel: {
+        Ring ring;
+        for (const auto& formant : c.vowel.formants)
+            ring = widest(ring, resonance(formant, kDriveBound, 1));
+        return ring;
+    }
+    case FilterModel::combPos:
+    case FilterModel::combNeg: {
+        const bool negative = spec.model == FilterModel::combNeg;
+        const double fb = std::abs(hba::dsp::CombTuning::feedback(c.feedback, negative));
+        const double trip = hba::dsp::CombTuning::make(sr).delayFor(c.hz, negative) / sr;
+        // The loop's guard holds it within 3.2, of which the comb gives 0.62.
+        return {trip / -std::log(fb), hba::dsp::CombTuning::kOutputGain * 3.2, 1, false};
+    }
+    case FilterModel::freqShift: {
+        // Under the Hilbert pair's band (40 Hz) its two paths leave quadrature and a turn can give up to sqrt 2 of
+        // the feedback, of which the loop's 28 Hz DC guard takes back at least a fifth.
+        const double loop = 1.16 * c.feedback;
+        if (loop >= 1.0)
+            return sings;
+        const double trip = hilbertDelaySamples(rate.hilbert, 20.0, sr) / sr;
+        return {loop > 0.0 ? trip - trip / std::log(loop) : trip, 2.0 * kDriveBound, 1, false};
+    }
+    case FilterModel::thru:
+        break;
+    }
+    return {};
+}
+
+} // namespace
+
+double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
+    Matrix::Sums lowest{}, highest{};
+    for (std::size_t d = 0; d < lowest.size(); ++d) {
+        const auto [lo, hi] = Matrix::bounds(routes, static_cast<ModDest>(d));
+        lowest[d] = lo;
+        highest[d] = hi;
+    }
+    const Params low = playedParams(params, lowest), high = playedParams(params, highest);
+    const double latency = static_cast<double>(latencySamples()) / impl_->sampleRate;
+    if (!(static_cast<double>(high[ParamId::mix]) > 0.0))
+        return latency + kTailGuardSeconds;
+
+    const auto routing = static_cast<Routing>(params.choice(ParamId::routing));
+    std::array<Ring, kFilterCount> ring{};
+    std::array<double, kFilterCount> post{};
+    std::array<bool, kFilterCount> in{};
+    for (int f = 0; f < kFilterCount; ++f) {
+        const auto at = [f](FilterField field) noexcept { return filterParam(f, field); };
+        const auto fi = static_cast<std::size_t>(f);
+        in[fi] = params.on(at(FilterField::on));
+        if (!in[fi])
+            continue;
+        const auto model = modelAt(params.choice(at(FilterField::model)));
+        const double spread = std::min(1.0, std::max(std::abs(static_cast<double>(low[at(FilterField::spread)])),
+                                                     std::abs(static_cast<double>(high[at(FilterField::spread)]))));
+        const double spreadOctaves = sharesChannels(routing) ? 0.5 * kSpreadOctaves * spread : 0.0;
+        const double hzLow = std::max(static_cast<double>(kCutoffMinHz),
+                                      static_cast<double>(low[at(FilterField::cutoff)]) * std::exp2(-spreadOctaves));
+        const double hzHigh =
+            std::max(hzLow, std::min(static_cast<double>(kCutoffMaxHz),
+                                     static_cast<double>(high[at(FilterField::cutoff)]) * std::exp2(spreadOctaves)));
+        const double res = std::clamp(static_cast<double>(high[at(FilterField::res)]), 0.0, 1.0);
+        const double shapeLow = static_cast<double>(low[at(FilterField::shape)]);
+        const double shapeHigh = static_cast<double>(high[at(FilterField::shape)]);
+        // Resonance rings longer the higher it is, everywhere; where along the cutoff's travel (and a Vari's slope) a
+        // ring is longest depends on the model, so the travel is sampled.
+        const bool sloped = model == hba::dsp::FilterModel::variLp || model == hba::dsp::FilterModel::variHp ||
+                            model == hba::dsp::FilterModel::variBp;
+        const int cutoffs = hzHigh > hzLow ? 17 : 1;
+        const int shapes = sloped && shapeHigh > shapeLow ? 5 : 1;
+        for (int i = 0; i < cutoffs; ++i) {
+            const double hz =
+                cutoffs > 1 ? hzLow * std::pow(hzHigh / hzLow, static_cast<double>(i) / (cutoffs - 1)) : hzLow;
+            for (int j = 0; j < shapes; ++j) {
+                const double shape =
+                    shapes > 1 ? shapeLow + (shapeHigh - shapeLow) * static_cast<double>(j) / (shapes - 1) : shapeLow;
+                ring[fi] = widest(ring[fi], filterRing({model, hz, res, shape, true}, impl_->filterRate));
+            }
+        }
+        if (ring[fi].forever)
+            return std::numeric_limits<double>::infinity();
+        post[fi] = driveMakeup(static_cast<double>(low[at(FilterField::drive)])) *
+                   hba::dsp::dbToGain(static_cast<double>(high[at(FilterField::level)]));
+    }
+
+    const double output = hba::dsp::dbToGain(static_cast<double>(high[ParamId::outputGain]));
+    double rings = 0.0;
+    if (routing == Routing::serial) {
+        // Filter 1's ring passes through Filter 2, which can lift it by as much as it lifts anything.
+        const double second = in[1] ? std::max(1.0, std::max(1.0, ring[1].amplitude / kDriveBound) * post[1]) : 1.0;
+        rings = ringSeconds(ring[0], post[0] * second * output) + ringSeconds(ring[1], post[1] * output);
+    } else {
+        rings = std::max(ringSeconds(ring[0], post[0] * output), ringSeconds(ring[1], post[1] * output));
+    }
+    return latency + kTailMargin * rings + kTailGuardSeconds;
+}
 
 } // namespace dp

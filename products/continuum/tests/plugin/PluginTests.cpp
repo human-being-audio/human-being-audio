@@ -8,6 +8,7 @@
 
 #include <juce_events/juce_events.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -302,4 +303,25 @@ TEST_CASE("The About page lays the logotype out by the viewBox of the logotype S
         "The logotype was redrawn: set kLogotypeWidth and kLogotypeHeight in plugin/src/PluginEditor.h to its viewBox");
     CHECK(width == Catch::Approx(kLogotypeWidth).margin(1e-3f));
     CHECK(height == Catch::Approx(kLogotypeHeight).margin(1e-3f));
+}
+
+TEST_CASE("Continuum tells the host the engine's tail at its current settings", "[plugin][tail]") {
+    juce::ScopedJuceInitialiser_GUI init;
+    PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    proc.matrix.setRoutes(ModRoutes{});
+    const auto set = [&](const char* id, float value) {
+        auto* param = proc.state.getParameter(id);
+        REQUIRE(param != nullptr);
+        param->setValueNotifyingHost(param->convertTo0to1(value));
+    };
+    set("feedback", 0.0f);
+    const double finite = proc.getTailLengthSeconds();
+    CHECK(std::isfinite(finite));
+    CHECK(finite > 0.35);
+    set("freeze", 1.0f);
+    CHECK(std::isinf(proc.getTailLengthSeconds()));
+    set("freeze", 0.0f);
+    set("feedback", 0.5f);
+    CHECK(std::isinf(proc.getTailLengthSeconds()));
 }

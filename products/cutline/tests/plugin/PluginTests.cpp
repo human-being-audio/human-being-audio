@@ -7,6 +7,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -628,6 +629,55 @@ TEST_CASE("processBlock renders finite audition audio", "[plugin]") {
                 REQUIRE(std::isfinite(data[s]));
         }
     }
+}
+
+TEST_CASE("The audition kit rings out inside the reported host tail", "[plugin][tail]") {
+    ScopedJuceGui gui;
+    PluginProcessor proc;
+    constexpr int rate = 48000, block = 256;
+    proc.prepareToPlay(rate, block);
+
+    proc.state.getParameter("audition")->setValueNotifyingHost(0.0f);
+    {
+        INFO("With Audition off Cutline writes no audio, so getTailLengthSeconds() must return 0");
+        CHECK(proc.getTailLengthSeconds() == 0.0);
+    }
+
+    proc.state.getParameter("audition")->setValueNotifyingHost(1.0f);
+    proc.state.getParameter("auditionGain")->setValueNotifyingHost(1.0f);
+    const double reported = proc.getTailLengthSeconds();
+    REQUIRE(reported > 0.0);
+    REQUIRE(reported < 60.0);
+
+    // Every lane at once at full velocity and level, so the longest voice is among them.
+    for (int lane = 0; lane < kDrumLaneCount; ++lane)
+        proc.strikeLane(lane, 127);
+    const float audible = std::pow(10.0f, -90.0f / 20.0f);
+    juce::AudioBuffer<float> buf(2, block);
+    juce::MidiBuffer midi;
+    float peak = 0.0f;
+    int lastAudible = -1;
+    const int total = static_cast<int>(std::ceil((reported + 1.0) * rate));
+    for (int start = 0; start < total; start += block) {
+        buf.clear();
+        midi.clear();
+        proc.processBlock(buf, midi);
+        for (int ch = 0; ch < 2; ++ch) {
+            const float* data = buf.getReadPointer(ch);
+            for (int s = 0; s < block; ++s) {
+                const float level = std::abs(data[s]);
+                peak = std::max(peak, level);
+                if (level > audible)
+                    lastAudible = std::max(lastAudible, start + s);
+            }
+        }
+    }
+    REQUIRE(peak > 0.01f);
+    const double measured = static_cast<double>(lastAudible + 1) / rate;
+    INFO("Audition kit, every lane struck at velocity 127 and 0 dB: above -90 dB for "
+         << measured << " s after the strike, but the reported tail is " << reported
+         << " s; make AuditionSynth::tailSeconds() cover the longest voice's decay");
+    CHECK(measured <= reported);
 }
 
 TEST_CASE("cutline renders a mono host block beyond the prepared size", "[plugin][oversized]") {
