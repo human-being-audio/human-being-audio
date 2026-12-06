@@ -9,6 +9,7 @@
 //   .hero__dock           the hero's expandable console: picker, vowel pad, macros, Hit and Freeze
 // The catalogue and every download stay server-rendered; none of this is needed to use the site.
 
+import { HERO_PLUGIN_EVENT } from "./hero-caption-link.tsx";
 import { mountDockControls } from "./sculpture/dock-controls.ts";
 import type { SculptureStageState } from "./sculpture/forms/index.ts";
 import { startHoberman } from "./sculpture/hoberman.ts";
@@ -364,18 +365,11 @@ export const createSculpture = (): SculptureController => {
     if (kind !== null) {
       kind.textContent = p.kind.toLowerCase();
     }
-    const heroName = queryEl("[data-hero-name]");
-    if (heroName !== null) {
-      heroName.textContent = p.name;
-    }
-    const heroKind = queryEl("[data-hero-kind]");
-    if (heroKind !== null) {
-      heroKind.textContent = p.kind;
-    }
-    const heroLink = queryEl("[data-hero-link]");
-    if (heroLink instanceof HTMLAnchorElement) {
-      heroLink.href = `/plugins/${p.id}`;
-    }
+    globalThis.dispatchEvent(
+      new CustomEvent(HERO_PLUGIN_EVENT, {
+        detail: { href: `/plugins/${p.id}`, kind: p.kind, name: p.name },
+      })
+    );
     for (const fn of listeners) {
       fn();
     }

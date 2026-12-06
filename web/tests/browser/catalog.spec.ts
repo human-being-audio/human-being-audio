@@ -384,6 +384,19 @@ test("the sculpture expander, vowel pad and keyboard controls work cleanly acros
   await expect(dockShell).toHaveAttribute("data-open", "false");
   await expect(toggle).toBeFocused();
 
+  // Clicking the hero caption link after advancing the reel navigates to that displayed plugin
+  // (verifying React Link state updated, not just the DOM href attribute).
+  await page.locator("[data-hero-link]").click();
+  await expect(page).toHaveURL(/\/plugins\/tract-form$/u);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Tract Form"
+  );
+  await page
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("link", { name: "Plugins" })
+    .click();
+  await expect(page).toHaveURL(/\/#plugins$/u);
+
   // Home → a plug-in page and back, then /learn and back: the stage stays, the dock remounts.
   const [, secondProduct] = PRODUCTS;
   if (secondProduct === undefined) {

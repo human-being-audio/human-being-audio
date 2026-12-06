@@ -15,6 +15,7 @@ import {
 } from "../lib/store.ts";
 import { pluginPath } from "../lib/structured-data.ts";
 import FormGlyph from "./form-glyph.tsx";
+import HeroCaptionLink from "./hero-caption-link.tsx";
 import { spell } from "./install-notes.tsx";
 
 type HueStyle = CSSProperties & { "--hue": number };
@@ -156,19 +157,11 @@ const Hero = () => {
         </div>
 
         <div className="grab__caption" data-hero-caption="">
-          <Link
-            className="grab__now"
-            data-hero-link=""
-            href={pluginPath(firstProduct.slug)}
-          >
-            <span aria-hidden="true" className="grab__dot" />
-            <span className="grab__name" data-hero-name="">
-              {firstProduct.name}
-            </span>
-            <span className="grab__kind mono" data-hero-kind="">
-              {firstProduct.kind}
-            </span>
-          </Link>
+          <HeroCaptionLink
+            initialHref={pluginPath(firstProduct.slug)}
+            initialKind={firstProduct.kind}
+            initialName={firstProduct.name}
+          />
           <button
             aria-label="Next sculpture"
             className="grab__next"
