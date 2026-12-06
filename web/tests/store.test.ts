@@ -16,9 +16,11 @@ import {
 import type { FetchLike } from "../lib/checkout.ts";
 import {
   BUNDLE,
+  bundleSummary,
   checkoutHref,
   EDITION,
   EDITION_SLUGS,
+  formatPrice,
   isStoreDownload,
   nameOf,
   PAID_SLUGS,
@@ -26,6 +28,7 @@ import {
   polarApi,
   polarProductIds,
   PORTAL,
+  priceOf,
   productOffer,
   sellsHere,
   storeKey,
@@ -102,6 +105,41 @@ void test("the bundle sells as the edition on sale, keyed by its year", () => {
   for (const slug of PAID_SLUGS) {
     assert.equal(storeKey(slug), slug);
   }
+});
+
+void test("the bundle summary lists every edition plug-in from studio.json and computes the saving", () => {
+  const summary = bundleSummary();
+  const expectedSlugs = PRODUCT_SLUGS.filter((slug) => {
+    const meta = STUDIO.products[slug];
+    return (
+      meta.tier === "paid" &&
+      "firstEdition" in meta &&
+      meta.firstEdition <= EDITION
+    );
+  });
+  const expectedSeparate = expectedSlugs.reduce(
+    (sum, slug) => sum + priceOf(slug),
+    0
+  );
+  assert.deepEqual(summary.slugs, expectedSlugs);
+  assert.equal(summary.count, expectedSlugs.length);
+  assert.equal(summary.price, STUDIO.store.bundle.price);
+  assert.equal(summary.separateTotal, expectedSeparate);
+  assert.equal(summary.savings, expectedSeparate - STUDIO.store.bundle.price);
+  assert.ok(summary.savings > 0);
+  // The home page's bundle section derives its plug-in list and saving directly from bundleSummary().
+  const homePage = readFileSync(
+    new URL("../app/page.tsx", import.meta.url),
+    "utf-8"
+  );
+  assert.match(homePage, /bundleSummary\(/u);
+  assert.match(homePage, /bundle__list/u);
+  assert.match(
+    homePage,
+    /separately/u,
+    "home page bundle section must show separate vs bundle total"
+  );
+  assert.equal(formatPrice(summary.price), `$${STUDIO.store.bundle.price}`);
 });
 
 void test("every installer of a paid product, and only of a paid product, comes from the store", () => {
@@ -215,6 +253,53 @@ void test("a sold product's card offers Buy with or without a GitHub release", (
     }),
     true
   );
+});
+
+void test("a paid product with no published release yet shows no Buy link, while a GitHub outage keeps Buy live", () => {
+  const [firstPaid] = PAID_SLUGS;
+  assert.ok(firstPaid !== undefined);
+  const product = PRODUCTS_BY_SLUG[firstPaid];
+  const env = {
+    POLAR_ACCESS_TOKEN: "t",
+    POLAR_PRODUCT_IDS: JSON.stringify({
+      [product.slug]: "p1",
+      [storeKey(BUNDLE)]: "b1",
+    }),
+  };
+
+  // GitHub answered cleanly and found no release for this product: suppress plain Buy links.
+  const unreleased = productOffer(product, env, {
+    hasRelease: false,
+    unavailable: false,
+  });
+  assert.equal(unreleased.buy, null);
+  assert.equal(unreleased.bundle, null);
+
+  // Once a public release exists, both single and bundle Buy links are active.
+  const released = productOffer(product, env, {
+    hasRelease: true,
+    unavailable: false,
+  });
+  assert.equal(released.buy, checkoutHref(product.slug));
+  assert.equal(released.bundle, checkoutHref(BUNDLE));
+
+  // If GitHub is temporarily unreachable, keep Buy active so an API outage doesn't break the store.
+  const outage = productOffer(product, env, {
+    hasRelease: false,
+    unavailable: true,
+  });
+  assert.equal(outage.buy, checkoutHref(product.slug));
+  assert.equal(outage.bundle, checkoutHref(BUNDLE));
+
+  // Both plug-in page offer surfaces pass release presence and feed availability into productOffer.
+  for (const file of ["plugins/product-offer.tsx", "plugins/[slug]/page.tsx"]) {
+    const source = readFileSync(
+      new URL(`../app/${file}`, import.meta.url),
+      "utf-8"
+    );
+    assert.match(source, /productOffer\([^)]*hasRelease:/su, file);
+    assert.match(source, /productOffer\([^)]*unavailable/su, file);
+  }
 });
 
 void test("crawlers stay off Buy links: every one is nofollow and robots.txt disallows /api/", () => {

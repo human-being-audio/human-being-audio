@@ -14,6 +14,7 @@ import {
   PRODUCTS_BY_SLUG,
   STUDIO,
 } from "../../../lib/catalog.ts";
+import { changelogPath } from "../../../lib/changelog.ts";
 import type { KnownIssue } from "../../../lib/known-issues.ts";
 import { readKnownIssues } from "../../../lib/known-issues.ts";
 import { manualPath } from "../../../lib/manuals.ts";
@@ -26,7 +27,6 @@ import { readReleasesForPage } from "../../../lib/releases.ts";
 import { formatNames, SYSTEM_NAMES } from "../../../lib/requirements.ts";
 import {
   BUNDLE,
-  checkoutHref,
   EDITION,
   formatPrice,
   nameOf,
@@ -277,6 +277,11 @@ const ProductInstallSection = ({
           </Link>
         </li>
         <li>
+          <Link href={changelogPath(slug)}>
+            Version history and release notes →
+          </Link>
+        </li>
+        <li>
           <a href={`${STUDIO.repository}/tree/main/products/${slug}`}>
             Source and build instructions ↗
           </a>
@@ -305,13 +310,13 @@ const ProductInstallSection = ({
 };
 
 interface BuyBarProps {
-  bundle: boolean;
+  bundle: string | null;
   buy: string | null;
   product: Product;
 }
 
 const BuyBarActions = ({ bundle, buy, product }: BuyBarProps) => {
-  if (product.tier === "paid" && (buy !== null || bundle)) {
+  if (product.tier === "paid" && (buy !== null || bundle !== null)) {
     return (
       <>
         {buy !== null && (
@@ -325,14 +330,14 @@ const BuyBarActions = ({ bundle, buy, product }: BuyBarProps) => {
             Buy · {formatPrice(product.price)}
           </a>
         )}
-        {bundle && (
+        {bundle !== null && (
           <a
             className={
               buy === null ? "btn btn--primary btn--bundle" : "btn btn--bundle"
             }
             data-product={storeKey(BUNDLE)}
             data-track="buy"
-            href={checkoutHref(BUNDLE)}
+            href={bundle}
             rel="nofollow"
           >
             {nameOf(BUNDLE)} · {formatPrice(priceOf(BUNDLE))}
@@ -389,13 +394,17 @@ const PluginPage = async ({ params }: PluginPageProps) => {
     readKnownIssues(product),
   ]);
   const release = releases.find((r) => r.product === slug);
+  const productUnavailable = unavailable || errors.has(slug);
   const media = PRODUCT_MEDIA[slug];
   const fallbackImage = PRODUCT_IMAGES[slug];
   const picture = media?.video?.poster ?? fallbackImage?.src;
   const at = PRODUCT_SLUGS.indexOf(slug);
   const previous = PRODUCTS.at(at - 1) ?? PRODUCTS[0];
   const next = PRODUCTS[(at + 1) % PRODUCTS.length];
-  const { buy } = productOffer(product);
+  const { buy, bundle } = productOffer(product, process.env, {
+    hasRelease: release !== undefined,
+    unavailable: productUnavailable,
+  });
 
   return (
     <main id="main">
@@ -419,7 +428,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
           knownIssues={knownIssues}
           product={product}
           release={release}
-          unavailable={unavailable || errors.has(slug)}
+          unavailable={productUnavailable}
         />
         <ProductMediaSection
           fallbackImage={fallbackImage}
@@ -484,11 +493,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
           </Link>
         </nav>
 
-        <BuyBar
-          bundle={product.tier === "paid" && sellsHere(BUNDLE)}
-          buy={buy}
-          product={product}
-        />
+        <BuyBar bundle={bundle} buy={buy} product={product} />
       </article>
     </main>
   );

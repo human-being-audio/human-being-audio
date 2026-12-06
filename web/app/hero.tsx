@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import { PRODUCTS } from "../lib/catalog.ts";
 import {
   BUNDLE,
+  bundleSummary,
   checkoutHref,
   formatPrice,
   nameOf,
@@ -29,6 +30,7 @@ const free = PRODUCTS.filter((p) => p.tier === "free");
 // cycles forms in the hero and binds the expandable console.
 const Hero = () => {
   const bundle = sellsHere(BUNDLE);
+  const edition = bundleSummary();
   const [firstProduct] = PRODUCTS;
   return (
     <section aria-labelledby="hero-title" className="hero wrap">
@@ -73,8 +75,9 @@ const Hero = () => {
         {bundle && (
           <p className="hero__returning">
             <a href="#buy">
-              All {PAID_SLUGS.length} paid plugins (
-              {formatPrice(PAID_SLUGS.length * priceOf(PAID_SLUGS[0]))} value)
+              All {edition.count} paid plugins (
+              {formatPrice(edition.separateTotal)} separately, save{" "}
+              {formatPrice(edition.savings)})
             </a>{" "}
             · <FaqLink /> · Already bought?{" "}
             <a href={PORTAL}>Get your downloads ↗</a> ·{" "}

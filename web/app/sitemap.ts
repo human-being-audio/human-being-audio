@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 
 import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
 import type { ProductSlug } from "../lib/catalog.ts";
+import { changelogPath } from "../lib/changelog.ts";
 import { FAQ_PATH } from "../lib/faq.ts";
 import { UPDATED } from "../lib/legal.ts";
 import { manualPath } from "../lib/manuals.ts";
@@ -50,6 +51,15 @@ export const buildSitemap = (
         ...(lastModified === undefined ? {} : { lastModified }),
         priority: 0.7,
         url: url(manualPath(slug)),
+      };
+    }),
+    ...PRODUCTS.map(({ slug }) => {
+      const lastModified = releaseDates.get(slug);
+      return {
+        changeFrequency: "monthly" as const,
+        ...(lastModified === undefined ? {} : { lastModified }),
+        priority: 0.6,
+        url: url(changelogPath(slug)),
       };
     }),
     { changeFrequency: "monthly", priority: 0.7, url: url("/support") },
