@@ -275,12 +275,48 @@ class WindowsInstallerTests(Planned):
         script = bundle.nsis(self.manifest)
         for _, section in re.findall(r'(?m)^Section "([^"]+)" (\S+)$', script):
             for use in (f"!insertmacro UnselectSection ${{{section}}}", f"${{SectionIsSelected}} ${{{section}}}",
-                        f"!insertmacro MUI_DESCRIPTION_TEXT ${{{section}}}"):
+                        f"!insertmacro MUI_DESCRIPTION_TEXT ${{{section}}}", f"!insertmacro KeepNewer ${{{section}}} "):
                 self.assertEqual(script.count(use), 1, use)
-        for block in ("Function SelectFromCommandLine", "Function CountChosen", "Function un.RemoveFolder"):
+        for block in ("Function SelectFromCommandLine", "Function CountChosen", "Function KeepNewerInstalled",
+                      "Function un.RemoveFolder"):
             self.assertEqual(script.count(block), 1)
-        self.assertEqual(script.count("FunctionEnd"), 3)
+        self.assertEqual(script.count("FunctionEnd"), 4)
         self.assertEqual(script.count("SectionEnd"), len(PAID))
+
+    def test_a_plug_in_installed_in_a_newer_version_is_never_replaced(self):
+        # Rerunning an older bundle after a plug-in's own, newer installer must not put the older one back.
+        todo = ("The Windows All Plugins installer must never replace a newer installed plug-in with an older one: "
+                "bundle.py nsis gives every section an `!insertmacro KeepNewer ${SEC_...} slug name version` line in "
+                "Function KeepNewerInstalled, which windows-bundle.nsi's .onInit calls after SelectFromCommandLine "
+                "and before counting the plug-ins left to install, and its KeepNewer macro compares the installed "
+                "DisplayVersion with ${VersionCompare} and unticks and locks (SF_RO) the section when it is newer")
+        script = bundle.nsis(self.manifest)
+        guard = script[script.index("Function KeepNewerInstalled"):]
+        guard = guard[:guard.index("FunctionEnd")]
+        self.assertIn("SetRegView 64", guard, todo)
+        for item in self.manifest["products"]:
+            line = (f'!insertmacro KeepNewer ${{{bundle._section(item["slug"])}}} "{item["slug"]}" "{item["name"]}" '
+                    f'"{item["version"]}"')
+            self.assertIn(line, guard, todo)
+        nsi = (HERE / "windows-bundle.nsi").read_text(encoding="utf-8-sig")
+        macro = nsi[nsi.index("!macro KeepNewer _SECTION _SLUG _NAME _VERSION"):]
+        macro = macro[:macro.index("!macroend")]
+        self.assertLess(nsi.index("!macro KeepNewer "), nsi.index('!include "$%BUNDLE_SECTIONS%"'), todo)
+        self.assertIn('!include "WordFunc.nsh"', nsi, todo)
+        for use in (r'ReadRegStr $R0 HKLM "${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}" "DisplayVersion"',
+                    '${VersionCompare} $R0 "${_VERSION}" $R1', "${If} $R1 == 1",
+                    "!insertmacro UnselectSection ${_SECTION}", "!insertmacro SetSectionFlag ${_SECTION} ${SF_RO}"):
+            self.assertIn(use, macro, todo)
+        on_init = nsi[nsi.index("Function .onInit"):]
+        on_init = on_init[:on_init.index("FunctionEnd")]
+        calls = re.findall(r"(?m)^\s*Call (\S+)", on_init)
+        self.assertIn("KeepNewerInstalled", calls, todo)
+        keep = calls.index("KeepNewerInstalled")
+        self.assertLess(calls.index("SelectFromCommandLine"), keep, todo)
+        self.assertEqual(calls[keep + 1:], ["CountChosen"], todo)
+        test = (HERE / "windows-bundle-test.ps1").read_text()
+        self.assertIn("Set-ItemProperty -LiteralPath $installed.Key -Name DisplayVersion -Value $newer", test,
+                      "windows-bundle-test.ps1 checks that a rerun leaves a plug-in registered as newer alone")
 
     def test_strings_are_escaped_for_nsis(self):
         self.assertEqual(bundle._nsis('A "$" B'), '"A $\\"$$$\\" B"')
@@ -343,6 +379,75 @@ class WindowsInstallerTests(Planned):
         printed = raw.getvalue()
         self.assertNotIn(b"\r", printed)
         self.assertEqual(printed.decode().splitlines(), bundle.sign_list(self.manifest, "D:\\a\\_temp\\payloads"))
+
+
+class CurrentTests(Planned):
+    """The nightly run delivers only when the newest delivered bundle is behind a paid release."""
+
+    def delivered(self, *entries):
+        return [dict(tag_name=f"{bundle.ARCHIVE_TAG}-{edition}/v{version}", draft=False, prerelease=False,
+                     assets=assets) for edition, version, assets in entries]
+
+    def test_the_newest_archived_bundle_of_the_edition_is_the_delivered_one(self):
+        year = release.EDITION
+        archived = self.delivered((year, "2026.12.9", ["bundle.json"]), (year, "2026.12.10", ["x.pkg"]),
+                                  (year + 1, "2027.1.1", ["bundle.json"])) + [published(PAID[0], "9.0.0")]
+        self.assertEqual(bundle.delivered(archived), (f"{bundle.ARCHIVE_TAG}-{year}/v2026.12.10", "2026.12.10", False))
+        self.assertEqual(bundle.delivered(archived, year + 1)[1:], ("2027.1.1", True))
+        self.assertIsNone(bundle.delivered([published(PAID[0], "1.0.0")]))
+        self.assertTrue(f"{bundle.ARCHIVE_TAG}-{year}/v2026.12.10".startswith("all-plugins-"))
+
+    def test_a_bundle_holding_every_newest_release_stays(self):
+        due, reason = bundle.stale(self.releases, "2026.12.3", "2026.12.2", self.manifest, ["2026.12.2"])
+        self.assertFalse(due)
+        self.assertIn("newest release", reason)
+
+    def test_a_newer_release_delivers_a_bundle_and_names_what_changed(self):
+        slug, name = PAID[1], release.PRODUCTS[PAID[1]]["name"]
+        releases = self.releases + [published(slug, "1.1.1")]
+        due, reason = bundle.stale(releases, "2026.12.3", "2026.12.2", self.manifest, ["2026.12.2"])
+        self.assertTrue(due)
+        self.assertIn(f"{name} 1.1.0 is now 1.1.1", reason)
+        due, reason = bundle.stale(releases[1:], "2026.12.3", "2026.12.2", self.manifest, allow_unreleased=True)
+        self.assertTrue(due)
+        self.assertIn(f"{release.PRODUCTS[PAID[0]]['name']} has no published release now", reason)
+
+    def test_without_a_record_it_delivers_unless_the_days_version_is_taken(self):
+        self.assertTrue(bundle.stale(self.releases, "2026.12.3")[0])
+        self.assertTrue(bundle.stale(self.releases, "2026.12.3", "2026.12.2")[0])
+        due, reason = bundle.stale(self.releases, "2026.12.3", taken=["2026.12.3"])
+        self.assertFalse(due)
+        self.assertIn("next nightly run", reason)
+
+    def test_a_change_waits_for_the_next_day_when_the_days_version_is_delivered(self):
+        releases = self.releases + [published(PAID[0], "1.0.1")]
+        for delivered_version, taken in (("2026.12.2", ()), ("2026.12.1", ["2026.12.2"])):
+            with self.subTest(delivered=delivered_version, taken=taken):
+                due, reason = bundle.stale(releases, "2026.12.2", delivered_version, self.manifest, taken)
+                self.assertFalse(due)
+                self.assertIn("next nightly run", reason)
+
+    def test_stale_prints_a_tab_separated_verdict_for_the_workflow(self):
+        folder = Path(self.tmp.name)
+        (folder / "releases.json").write_text(json.dumps(self.releases))
+        (folder / "bundle.json").write_text(json.dumps(self.manifest))
+        (folder / "taken").write_text("2026.12.1\n2026.12.2\n")
+        printed = subprocess.run([sys.executable, str(HERE / "bundle.py"), "stale", "--releases", str(folder / "releases.json"),
+                                  "--version", "2026.12.3", "--delivered-version", "2026.12.2", "--delivered",
+                                  str(folder / "bundle.json"), "--taken", str(folder / "taken")],
+                                 check=True, capture_output=True, text=True).stdout
+        verdict, reason = printed.rstrip("\n").split("\t")
+        self.assertEqual(verdict, "false")
+        self.assertIn("newest release", reason)
+
+    def test_the_read_me_note_names_the_bundle_and_every_plug_in_version(self):
+        template = (release.ROOT / f"factory/release/notes/edition-{release.EDITION}").glob("*.txt")
+        text = next(template).read_text(encoding="utf-8")
+        note = bundle.note(self.manifest, text)
+        self.assertTrue(note.startswith(text.rstrip()))
+        self.assertIn(f"{self.manifest['name']} installers, 2026.12.2", note)
+        for item in self.manifest["products"]:
+            self.assertIn(f"  {release.with_companions(item['name'] + ' ' + item['version'], item['plugins'])}\n", note)
 
 
 class LinuxArchiveTests(Planned):
@@ -413,7 +518,7 @@ class WorkflowTests(unittest.TestCase):
     def test_bundle_runs_on_main_by_dispatch_and_delivers_only_to_the_bundle_benefit(self):
         text = (release.ROOT / ".github/workflows/bundle.yml").read_text()
         trigger = re.search(r"(?ms)^on:\n(.*?)^\S", text)[1]
-        self.assertEqual(re.findall(r"(?m)^  (\w+):", trigger), ["workflow_dispatch"])
+        self.assertEqual(re.findall(r"(?m)^  (\w+):", trigger), ["schedule", "workflow_dispatch"])
         self.assertIn("test \"$GITHUB_REF\" = refs/heads/main", text)
         self.assertIn("store.py deliver-bundle", text)
         self.assertNotRegex(text, r"store\.py deliver [\"$a-z]")
@@ -421,6 +526,43 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("--draft=false", text)
         for job in ("macos", "windows", "deliver"):
             self.assertRegex(text, rf"(?ms)^  {job}:\n(?:(?!^  \w).)*?environment: release")
+
+    def test_a_paid_release_reaches_the_bundle_without_anyone_starting_it(self):
+        todo = ("A paid release must reach the All Plugins installer by itself: bundle.yml runs on a schedule, its "
+                "`current` job compares the newest paid releases with the newest delivered bundle "
+                "(delivered-bundle.sh, store.py bundle-versions, bundle.py stale), `plan` runs only when that says "
+                "stale, and `deliver` runs on the schedule as well as on -f deliver=true")
+        text = (release.ROOT / ".github/workflows/bundle.yml").read_text()
+        self.assertRegex(text, r"(?m)^  schedule:\n    - cron: '[^']+'$", todo)
+        jobs = {match[1]: match[2] for match in re.finditer(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)",
+                                                            text[text.index("\njobs:\n"):])}
+        current = jobs["current"]
+        self.assertIn("if: github.event_name == 'schedule'", current, todo)
+        for use in ("bash factory/release/delivered-bundle.sh", "python3 factory/release/store.py bundle-versions",
+                    "python3 factory/release/bundle.py stale", 'echo "stale=$stale" >> "$GITHUB_OUTPUT"'):
+            self.assertIn(use, current, todo)
+        self.assertIn("needs: current", jobs["plan"], todo)
+        self.assertIn("needs.current.outputs.stale == 'true'", jobs["plan"], todo)
+        self.assertIn("needs.current.outputs.version", jobs["plan"], todo)
+        self.assertIn("if: github.event_name == 'schedule' || inputs.deliver", jobs["deliver"], todo)
+        for name in ("macos", "windows", "linux", "payload"):
+            self.assertNotRegex(jobs[name], r"(?m)^    if:", todo)
+
+    def test_each_delivery_lists_the_bundles_plug_in_versions_in_the_editions_note(self):
+        todo = ("The bundle's installers carry only its version in their names, so bundle.yml's deliver job (and "
+                "note.yml for an edition-<year> note) writes the edition's read-me note with bundle.py note and "
+                "publishes it with store.py note")
+        deliver = steps("bundle.yml", "deliver")
+        names = list(deliver)
+        step = deliver["List the bundle's plug-ins in the edition's read-me note"]
+        self.assertEqual(names[-1], "List the bundle's plug-ins in the edition's read-me note", todo)
+        self.assertLess(names.index("Deliver to the edition's store benefit"), names.index("Delete the private staging draft"))
+        for use in ("python3 factory/release/bundle.py note", 'python3 factory/release/store.py note "edition-$BUNDLE_EDITION"'):
+            self.assertIn(use, step, todo)
+        note = steps("note.yml", "replace")["Replace the benefit's read-me note"]
+        for use in ("bash factory/release/delivered-bundle.sh", "python3 factory/release/bundle.py note",
+                    "INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}"):
+            self.assertIn(use, note, todo)
 
 
 if __name__ == "__main__":

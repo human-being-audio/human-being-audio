@@ -3,21 +3,29 @@ per platform.
 
     bundle.py latest --releases FILE [--edition YEAR] [--allow-unreleased]
     bundle.py plan --releases FILE --records DIR --version VERSION [--edition YEAR] [--allow-unreleased]
+    bundle.py delivered --releases FILE [--edition YEAR]
+    bundle.py stale --releases FILE --version VERSION [--delivered-version VERSION] [--delivered MANIFEST]
+                    [--taken FILE] [--edition YEAR] [--allow-unreleased]
     bundle.py env|rows|plugins|summary|distribution|install-txt MANIFEST
     bundle.py field MANIFEST KEY
     bundle.py choices MANIFEST --only PRODUCT...
     bundle.py check-choices MANIFEST SHOWN
     bundle.py nsis MANIFEST OUTPUT
     bundle.py sign-list MANIFEST PAYLOADS
+    bundle.py note MANIFEST TEMPLATE OUTPUT
 
 FILE lists the repository's releases as `gh api` gives them (objects with tag_name, draft and
 prerelease, one per line or in one array). `latest` prints each paid product's newest published
 release tag. DIR holds those releases' release.json files as <product>.json; `plan` checks them and
 prints the bundle manifest (bundle.json) that every other command reads. --edition picks the yearly
 edition (studio.json's edition on sale by default): its products are the paid products whose
-firstEdition is that year or earlier. The bundle workflow
-(.github/workflows/bundle.yml) runs these; factory/release/README.md describes the whole flow.
-Standard library only.
+firstEdition is that year or earlier. `delivered` reads the private installer archive's releases (with
+an `assets` list of names) and prints the edition's newest archived bundle: its tag, version and
+whether it holds a bundle.json. `stale` says whether that bundle is behind the newest paid releases,
+so the nightly run delivers only when one moved on; --taken lists, one a line, the bundle versions
+the store holds (store.py bundle-versions). `note` writes the edition's read-me note with the
+bundle's plug-ins and versions. The bundle workflow (.github/workflows/bundle.yml) runs these;
+factory/release/README.md describes the whole flow. Standard library only.
 """
 import argparse
 import json
@@ -32,6 +40,8 @@ import release
 
 STORE = release.STUDIO["store"]
 TAG = re.compile(r"(?P<slug>[a-z0-9][a-z0-9-]*)/v(?P<version>\d+\.\d+\.\d+)")
+# The installer archive's release tag prefix for a bundle: all-plugins-<edition>/v<version>.
+ARCHIVE_TAG = re.sub(r"\W+", "-", STORE["bundle"]["name"].lower())
 
 
 def title(edition):
@@ -107,6 +117,51 @@ def plan(releases, records, version, allow_unreleased=False, edition=release.EDI
     return dict(name=name, edition=edition, publisher=publisher, website=release.STUDIO["website"],
                 repository=release.STUDIO["repository"], version=version, folder=f"{publisher} {name}",
                 files=release.assets(stem(version, edition)), products=products, unreleased=missing)
+
+
+def _version_key(version):
+    return tuple(int(part) for part in version.split("."))
+
+
+def delivered(archived, edition=release.EDITION):
+    """The edition's newest bundle in the installer archive, from its releases (each with `assets`, a
+    list of names): (tag, version, whether it holds bundle.json), or None when it holds none."""
+    found = [(match["version"], entry) for entry in archived
+             if (match := re.fullmatch(rf"{re.escape(ARCHIVE_TAG)}-{edition}/v(?P<version>\d+\.\d+\.\d+)",
+                                       entry.get("tag_name") or ""))]
+    if not found:
+        return None
+    version, entry = max(found, key=lambda item: _version_key(item[0]))
+    return entry["tag_name"], version, "bundle.json" in (entry.get("assets") or [])
+
+
+def stale(releases, version, delivered_version=None, delivered_manifest=None, taken=(), allow_unreleased=False,
+          edition=release.EDITION):
+    """Whether to build and deliver bundle `version` now, and why: only when a product's newest
+    published release is not the one the newest delivered bundle holds. `taken` holds the versions
+    of the bundles the store lists. A bundle under a version the store or the archive already holds
+    would list two different files under one name, so it waits for the next day's version."""
+    chosen, _ = latest(releases, allow_unreleased, edition)
+    if delivered_manifest is None:
+        changed = (["The installer archive holds no record of the newest delivered bundle"]
+                   if delivered_version or taken else ["No bundle of this edition is delivered yet"])
+    else:
+        held = {p["slug"]: p for p in delivered_manifest["products"]}
+        changed = []
+        for slug, tag in chosen.items():
+            name, now = release.PRODUCTS[slug]["name"], TAG.fullmatch(tag)["version"]
+            if slug not in held:
+                changed.append(f"{name} {now} is new")
+            elif held[slug]["tag"] != tag:
+                changed.append(f"{name} {held[slug]['version']} is now {now}")
+        changed += [f"{held[slug]['name']} has no published release now" for slug in held if slug not in chosen]
+    newest = f"{title(edition)} {delivered_version}" if delivered_version else title(edition)
+    if not changed:
+        return False, f"{newest} holds every paid product's newest release."
+    if version == delivered_version or version in taken:
+        return False, (f"{'; '.join(changed)}, but {title(edition)} {version} is already delivered, and a bundle "
+                       "takes the day's date as its version: the next nightly run delivers it.")
+    return True, "; ".join(changed) + f": delivering {title(edition)} {version}."
 
 
 def field(manifest, key):
@@ -218,7 +273,8 @@ def _section(slug):
 
 def nsis(manifest):
     """windows-bundle.nsi's generated part: one section per plug-in, and the functions that need
-    every section's index (command-line choice, the empty-choice check, removal by folder)."""
+    every section's index (command-line choice, the empty-choice check, keeping newer installed
+    plug-ins, removal by folder)."""
     products = manifest["products"]
     out = ["; Generated by factory/release/bundle.py from the bundle manifest. Do not edit.", ""]
     for p in products:
@@ -237,6 +293,10 @@ def nsis(manifest):
             "  StrCpy $R9 0"]
     for p in products:
         out += [f"  ${{If}} ${{SectionIsSelected}} ${{{_section(p['slug'])}}}", "    IntOp $R9 $R9 + 1", "  ${EndIf}"]
+    out += ["FunctionEnd", "", "; A plug-in installed in a newer version than the bundle's is kept, never replaced.",
+            "Function KeepNewerInstalled", "  SetRegView 64"]
+    out += [f"  !insertmacro KeepNewer ${{{_section(p['slug'])}}} {_nsis(p['slug'])} {_nsis(p['name'])} {_nsis(p['version'])}"
+            for p in products]
     out += ["FunctionEnd", "", "; Each plug-in's folder holds a copy of the one uninstaller, which removes that plug-in.",
             "Function un.RemoveFolder", '  ${un.GetFileName} "$INSTDIR" $R0']
     for index, p in enumerate(products):
@@ -276,19 +336,34 @@ Included, each with the source and dependency pins it was built from:
 """
 
 
+def note(manifest, template):
+    """The edition's read-me note: its committed text, then the plug-ins and versions the newest
+    bundle holds, since the installers' names carry only the bundle's version."""
+    lines = [f"  {release.with_companions(p['name'] + ' ' + p['version'], p['plugins'])}" for p in manifest["products"]]
+    return (template.rstrip() + f"\n\n\nThe {manifest['name']} installers, {manifest['version']}\n\n"
+            f"The installers with {manifest['version']} at the end of their names hold:\n\n" + "\n".join(lines) +
+            "\n\nA plug-in's own installers listed here may be newer.\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("latest", "plan"):
+    for name in ("latest", "plan", "delivered", "stale"):
         command = commands.add_parser(name)
         command.add_argument("--releases", type=Path, required=True)
         command.add_argument("--edition", type=int, default=release.EDITION)
-        command.add_argument("--allow-unreleased", action="store_true")
+        if name != "delivered":
+            command.add_argument("--allow-unreleased", action="store_true")
         if name == "plan":
             command.add_argument("--records", type=Path, required=True)
+        if name in ("plan", "stale"):
             command.add_argument("--version", required=True)
+        if name == "stale":
+            command.add_argument("--delivered-version", default="")
+            command.add_argument("--delivered", type=Path)
+            command.add_argument("--taken", type=Path)
     for name in ("env", "rows", "plugins", "summary", "distribution", "install-txt", "field", "choices", "check-choices",
-                 "nsis", "sign-list"):
+                 "nsis", "sign-list", "note"):
         command = commands.add_parser(name)
         command.add_argument("manifest", type=Path)
         if name == "field":
@@ -299,6 +374,9 @@ def main():
             command.add_argument("path", type=Path)
         if name == "sign-list":
             command.add_argument("payloads")
+        if name == "note":
+            command.add_argument("template", type=Path)
+            command.add_argument("output", type=Path)
     args = parser.parse_args()
     # LF on every OS: Windows text mode would end lines in CR LF, and the signing action splits the
     # sign-list's GITHUB_OUTPUT value on LF alone, leaving a CR on every path but the last.
@@ -310,9 +388,21 @@ def main():
 
 
 def run(args):
-    if args.command in ("latest", "plan"):
+    if args.command in ("latest", "plan", "delivered", "stale"):
         releases = read_releases(args.releases.read_text())
-        if args.command == "latest":
+        if args.command == "delivered":
+            found = delivered(releases, args.edition)
+            if found:
+                tag, version, recorded = found
+                print(f"{tag}\t{version}\t{'recorded' if recorded else 'unrecorded'}")
+        elif args.command == "stale":
+            manifest = json.loads(args.delivered.read_text()) if args.delivered else None
+            check_version(args.version)
+            taken = args.taken.read_text().split() if args.taken else ()
+            due, reason = stale(releases, args.version, args.delivered_version or None, manifest, taken,
+                                args.allow_unreleased, args.edition)
+            print(f"{str(due).lower()}\t{reason}")
+        elif args.command == "latest":
             chosen, missing = latest(releases, args.allow_unreleased, args.edition)
             for slug in missing:
                 print(f"Leaving out {slug}: it has no published release", file=sys.stderr)
@@ -352,6 +442,8 @@ def run(args):
         args.path.write_text(nsis(manifest), encoding="utf-8-sig")
     elif args.command == "sign-list":
         print("\n".join(sign_list(manifest, args.payloads)))
+    elif args.command == "note":
+        args.output.write_text(note(manifest, args.template.read_text(encoding="utf-8")), encoding="utf-8")
 
 
 if __name__ == "__main__":

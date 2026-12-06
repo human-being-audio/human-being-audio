@@ -46,7 +46,7 @@ UPLOADS = "https://uploads.github.com"
 ASSETS_PAGE = 100
 # GitHub's limit for one release asset.
 MAX_BYTES = 2 * 1024 ** 3
-BUNDLE_TAG = re.sub(r"\W+", "-", release.STUDIO["store"]["bundle"]["name"].lower())
+BUNDLE_TAG = bundle.ARCHIVE_TAG
 
 
 def tag(name):
