@@ -981,7 +981,9 @@ TEST_CASE("At the default Melody Rate every melody style plays what it played be
           "[generate]") {
     // Recorded from every factory song before Melody Rate changed the melody: sessions and presets saved with the
     // default rate must sound the same.
-    static constexpr std::array<std::uint32_t, 10> kBefore{0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
+    static constexpr std::array<std::uint32_t, 10> kBefore{2816926817u, 2278901474u, 1719080834u, 3481972671u,
+                                                           2128573975u, 2092376765u, 2345865954u, 511622405u,
+                                                           291669946u,  661543218u};
     const auto songs = factorySongs();
     REQUIRE(styleCatalog(Role::melody).size() == kBefore.size() + 1); // the last style is Off
     std::string recorded;
@@ -990,4 +992,37 @@ TEST_CASE("At the default Melody Rate every melody style plays what it played be
     INFO("melody hashes at the default rate: " << recorded);
     for (std::size_t style = 0; style < kBefore.size(); ++style)
         CHECK(melodyHash(songs, static_cast<int>(style), 1.0f) == kBefore[style]);
+}
+
+TEST_CASE("Melody Rate moves the melody's notes, and the melody stays playable at every rate", "[generate]") {
+    const auto base = defaultSong();
+    for (int style = 0; style < static_cast<int>(styleCatalog(Role::melody).size()); ++style) {
+        if (styleIsOff(Role::melody, style))
+            continue;
+        INFO("melody style " << styleCatalog(Role::melody)[static_cast<std::size_t>(style)].name);
+        CHECK(rateApplies(Role::melody, style));
+        std::vector<float> straight;
+        for (const float rate : {1.0f, 0.5f, 2.0f}) {
+            INFO("rate " << rate);
+            Song song = base;
+            song.part(Role::melody).style = style;
+            song.part(Role::melody).rate = rate;
+            const auto pattern = buildPattern(song, ItemRef::section(0));
+            const auto melody = melodyOf(pattern);
+            REQUIRE(!melody.empty());
+            std::vector<float> starts;
+            for (std::size_t i = 0; i < melody.size(); ++i) {
+                CHECK(melody[i].start >= 0.0f);
+                CHECK(melody[i].start < static_cast<float>(pattern.totalSteps()));
+                CHECK(melody[i].dur > 0.0f);
+                if (i > 0)
+                    CHECK(melody[i].start >= melody[i - 1].start + melody[i - 1].dur - 1e-3f);
+                starts.push_back(melody[i].start);
+            }
+            if (rate == 1.0f)
+                straight = starts;
+            else
+                CHECK(starts != straight);
+        }
+    }
 }

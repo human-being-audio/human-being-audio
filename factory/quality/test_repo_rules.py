@@ -293,6 +293,12 @@ class ReleaseNoteTests(unittest.TestCase):
                       "count products/<slug>/presets/*.json, and 'N-slot' must equal kModSlotCount:\n"
                       + "\n".join(gaps))
 
+    def test_cutline_notes_name_the_pad_keys_the_engine_reads(self):
+        hits = repo_rules.pad_midi_range_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Name Pad MIDI's keys as kPerfPadHints in products/cutline/core/include/cl/pattern.h does "
+                      "(C4 = 60, as Cutline shows note names):\n" + "\n".join(hits))
+
     def test_release_note_gaps_name_each_problem(self):
         path = "products/ab/docs/releases/1.2.3.md"
         cases = {
@@ -716,6 +722,22 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             })
             self.assertEqual(len(repo_rules.x11_drag_release_hits(files, root)), 1)
             self.assertEqual(len(repo_rules.mangled_fnv_hits(files, root)), 1)
+
+    def test_pad_midi_range_precision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/cutline/core/include/cl/pattern.h": (
+                    'inline constexpr std::array<std::string_view, 3> kPerfPadHints{"C4", "C#4", "D4"};\n'
+                ),
+                "products/cutline/README.md": "Pad MIDI keys C4 to D4.\nThe pad plays C3 to G3 in 2.0.\n",
+                "products/cutline/docs/releases/3.0.0.md": "- Pad MIDI keys `C3`–`D3`.\n- Pad MIDI is off.\n",
+                "products/cutline/docs/releases/3.0.1.md": "- Pad MIDI from C4.\n",
+            })
+            self.assertEqual(repo_rules.pad_midi_range_hits(files, root), [
+                "products/cutline/docs/releases/3.0.0.md:1: names C3, D3; Pad MIDI is C4 to D4",
+                "products/cutline/docs/releases/3.0.1.md:1: names C4; Pad MIDI is C4 to D4",
+            ])
 
     def test_alert_hue_and_quality_label_precision(self):
         with tempfile.TemporaryDirectory() as tmp:
