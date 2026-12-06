@@ -89,7 +89,7 @@ float capsWidth(const Context& context, std::string_view s, float designSize) {
     if (text32.empty())
         return 0.0f;
     const visage::Font f = font(context, designSize, Weight::semibold);
-    const float track = context.px(designSize) * kTracking;
+    const float track = context.textPx(designSize) * kTracking;
     float w = 0.0f;
     for (char32_t ch : text32)
         w += f.stringWidth(&ch, 1) + track;
@@ -102,7 +102,7 @@ float caps(visage::Canvas& canvas, const Context& context, std::string_view s, f
     if (text32.empty() || alpha <= 0.003f)
         return 0.0f;
     const visage::Font f = font(context, designSize, Weight::semibold);
-    const float track = context.px(designSize) * kTracking;
+    const float track = context.textPx(designSize) * kTracking;
     float total = 0.0f;
     for (char32_t ch : text32)
         total += f.stringWidth(&ch, 1) + track;

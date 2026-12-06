@@ -2,6 +2,7 @@
 #include <hba/kit/mod.h>
 #include <hba/kit/shell.h>
 
+#include <cmath>
 #include <functional>
 
 namespace hba::kit {
@@ -52,6 +53,11 @@ void Shell::openOffscreen(int width, int height) {
     window.topParentFrame()->setDpiScale(window.dpiScale());
     window.setWindowless(width, height);
     host_.layout();
+}
+
+void Shell::showAt(float scale) {
+    openOffscreen(static_cast<int>(std::lround(designWidth_ * scale)),
+                  static_cast<int>(std::lround(designHeight_ * scale)));
 }
 
 void Shell::advance(int ticks, float dtSeconds) {
@@ -143,10 +149,12 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
 
 void Shell::draw() { host_.window().drawWindow(); }
 
-void Shell::capture(const std::string& path) {
+void Shell::capture(const std::string& path) { screenshot().save(path); }
+
+visage::Screenshot Shell::screenshot() {
     // A windowless canvas renders only when asked: draw the current state, then read it back.
     host_.window().drawWindow();
-    host_.window().takeScreenshot().save(path);
+    return host_.window().takeScreenshot();
 }
 
 double Shell::measureFrame(int frames) {

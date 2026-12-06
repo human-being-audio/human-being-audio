@@ -2,7 +2,7 @@
 // The off-screen harness's script language, shared by every kit editor. One command per line, with
 // coordinates in design pixels:
 //   focus PAGE [TAB] | move X Y | down X Y | drag X Y | up X Y | dbl X Y | wheel X Y D
-//   shift 0|1 | alt 0|1 | right 0|1 | type TEXT | tick N | time N | wait MS
+//   shift 0|1 | alt 0|1 | right 0|1 | type TEXT | tick N | time N | wait MS | size PERCENT
 //   param KEY VALUE | print KEY | expect KEY VALUE [TOLERANCE] | note on|off | shot FILE
 // where KEY is a parameter's key or a matrix route's field: route.SLOT.amount|source|dest|points, or
 // route.SLOT.at.X (its response at X across the source's travel; SLOT counts from 1).
