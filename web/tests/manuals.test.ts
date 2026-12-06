@@ -90,6 +90,11 @@ void test("every plug-in has a parameter reference generated for it, readable as
 });
 
 void test("a written manual describes every parameter, and nothing the plug-in does not have", () => {
+  assert.deepEqual(
+    Object.keys(MANUALS).toSorted(),
+    PRODUCTS.map(({ slug }) => slug).toSorted(),
+    "every plug-in in studio.json must have a written manual in web/lib/manuals.ts"
+  );
   for (const [slug, manual] of Object.entries(MANUALS)) {
     assert.ok(
       isProductSlug(slug),

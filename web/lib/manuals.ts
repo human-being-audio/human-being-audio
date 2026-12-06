@@ -15,6 +15,7 @@ import torusGlide from "../../products/torus-glide/docs/parameters.json" with { 
 import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
 import valence from "../../products/valence/docs/parameters.json" with { type: "json" };
 import type { ProductSlug } from "./catalog.ts";
+import apertureManual from "./manuals/aperture.ts";
 import benchManual from "./manuals/bench.ts";
 import conduitManual from "./manuals/conduit.ts";
 import continuumManual from "./manuals/continuum.ts";
@@ -149,9 +150,9 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   valence: normalizeReference(valence),
 };
 
-// The products whose manual text is written: a quick start, each page explained and every parameter described.
-// The others show the shared sections and the generated reference.
+// Every plug-in's written manual: a quick start, each page explained and every parameter described.
 export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
+  aperture: apertureManual,
   bench: benchManual,
   conduit: conduitManual,
   continuum: continuumManual,
