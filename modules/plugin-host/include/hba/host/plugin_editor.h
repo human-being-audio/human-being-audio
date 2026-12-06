@@ -221,7 +221,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
 
     // The editor opens where the player just double-clicked the plug-in, so on the screen under the pointer.
     double openingScale() const {
-        const auto workArea = workAreaAround(juce::Desktop::getMousePositionFloat());
+        const auto workArea = workAreaAround(juce::Desktop::getInstance().getMainMouseSource().getScreenPosition());
         auto kept = sessionEditorScale(session_);
         if (!kept)
             kept = scaleDefault_.get();
