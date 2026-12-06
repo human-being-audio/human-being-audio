@@ -14,6 +14,8 @@ test("navigate to Field Guides hub and open Pole Field interactive masterclass",
   await page.getByRole("link", { name: /Open Interactive Field Guide/i }).click();
   await expect(page).toHaveURL(/\/learn\/pole-field$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Painting With Poles.");
+  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", /\/learn\/pole-field$/);
+  await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute("content", /^Painting With Poles/);
 
   // Depth switcher toggles Layer 1 / Layer 2 cleanly
   await expect(page.getByText("Layer 1 · The Musical Ear").first()).toBeVisible();

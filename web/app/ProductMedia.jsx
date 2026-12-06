@@ -106,6 +106,8 @@ export function ProductVideo({ slug, name, video, posterAlt }) {
               height={video.height}
               alt={posterAlt}
               sizes={CARD_SIZES}
+              loading="eager"
+              fetchPriority="high"
               className="studio-interface product-video__media"
             />
             <span className="product-video__play" aria-hidden="true">
