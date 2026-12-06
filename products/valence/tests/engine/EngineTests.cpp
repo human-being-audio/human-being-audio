@@ -159,6 +159,66 @@ TEST_CASE("Valence HyperSaw maintains consistent 1/sqrt(N) RMS loudness across 1
     CHECK(diffEnergy / 17200.0 > 0.02);
 }
 
+TEST_CASE("A dimmed oscillator control changes nothing, and a lit one changes the sound", "[engine][ui]") {
+    // Two settings of each control the editor may dim, far enough apart to be heard wherever the mode reads it.
+    struct Probe {
+        vl::ParamId id;
+        float a, b;
+    };
+    constexpr std::array<Probe, 6> kProbes{{{vl::ParamId::hyperDensity, 3.0f, 7.0f},
+                                            {vl::ParamId::hyperDetune, 0.2f, 0.8f},
+                                            {vl::ParamId::hyperSpread, 0.0f, 1.0f},
+                                            {vl::ParamId::wtMorph, 0.1f, 0.9f},
+                                            {vl::ParamId::osc1Shape, 0.1f, 0.7f},
+                                            {vl::ParamId::osc1Wave, 0.0f, 1.0f}}};
+    const auto difference = [](vl::Params p, vl::ParamId id, float a, float b) {
+        std::vector<float> la, ra, lb, rb;
+        p[id] = a;
+        vl::Engine::renderChord(p, 48000.0, {48}, 0.15, 0.02, 1, la, ra);
+        p[id] = b;
+        vl::Engine::renderChord(p, 48000.0, {48}, 0.15, 0.02, 1, lb, rb);
+        REQUIRE(la.size() == lb.size());
+        double most = 0.0;
+        for (std::size_t i = 0; i < la.size(); ++i)
+            most = std::max(
+                {most, std::abs(static_cast<double>(la[i]) - lb[i]), std::abs(static_cast<double>(ra[i]) - rb[i])});
+        return most;
+    };
+    for (int m = 0; m <= static_cast<int>(vl::OscMode::tzfm); ++m) {
+        const auto mode = static_cast<vl::OscMode>(m);
+        vl::Params p = dryCleanBase();
+        p[vl::ParamId::osc1Mode] = p[vl::ParamId::osc2Mode] = static_cast<float>(m);
+        p[vl::ParamId::ringMod] = p[vl::ParamId::fmAmount] = p[vl::ParamId::syncAmount] = 0.0f;
+        p[vl::ParamId::hyperDensity] = 5.0f;
+        p[vl::ParamId::hyperDetune] = 0.5f;
+        p[vl::ParamId::hyperSpread] = 0.5f;
+        p[vl::ParamId::wtMorph] = 0.3f;
+        p[vl::ParamId::osc1Shape] = 0.3f;
+        for (const auto& probe : kProbes) {
+            const double most = difference(p, probe.id, probe.a, probe.b);
+            CAPTURE(m, static_cast<int>(probe.id), most);
+            if (vl::oscModeReads(mode, probe.id))
+                CHECK(most > 1.0e-3);
+            else
+                CHECK(most == 0.0);
+        }
+    }
+    // A unison stack is detuned by Detune in a mode that reads it nowhere else.
+    vl::Params p = dryCleanBase();
+    p[vl::ParamId::osc1Mode] = p[vl::ParamId::osc2Mode] = static_cast<float>(vl::OscMode::wavetable);
+    p[vl::ParamId::ringMod] = p[vl::ParamId::fmAmount] = p[vl::ParamId::syncAmount] = 0.0f;
+    REQUIRE_FALSE(vl::oscModeReads(vl::OscMode::wavetable, vl::ParamId::hyperDetune));
+    for (int play = 0; play <= static_cast<int>(vl::PlayMode::unison4Spread); ++play) {
+        p[vl::ParamId::playMode] = static_cast<float>(play);
+        const double most = difference(p, vl::ParamId::hyperDetune, 0.2f, 0.8f);
+        CAPTURE(play, most);
+        if (vl::unisonDetunes(static_cast<vl::PlayMode>(play)))
+            CHECK(most > 1.0e-3);
+        else
+            CHECK(most == 0.0);
+    }
+}
+
 TEST_CASE("Metrology: Analog Ladder self-oscillation tracks 1V/oct accurately and poles steepen monotonically",
           "[engine][metrology]") {
     vl::Params p = dryCleanBase();
@@ -210,7 +270,8 @@ TEST_CASE("Metrology: Analog Ladder self-oscillation tracks 1V/oct accurately an
 
 TEST_CASE("Metrology: Mipmapped Wavetable maintains > 45 dB SFDR on high note C6", "[engine][metrology]") {
     vl::Params p = dryCleanBase();
-    p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::wavetable);
+    p[vl::ParamId::osc1Mode] = p[vl::ParamId::osc2Mode] = static_cast<float>(vl::OscMode::wavetable);
+    p[vl::ParamId::ringMod] = p[vl::ParamId::fmAmount] = p[vl::ParamId::syncAmount] = 0.0f;
     p[vl::ParamId::osc1Wave] = 0.0f; // Prism Saw
     p[vl::ParamId::wtMorph] = 0.55f;
 
