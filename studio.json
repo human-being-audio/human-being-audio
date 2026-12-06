@@ -93,9 +93,11 @@
         "libxcb.so.1": "libxcb1",
         "libXcursor.so.1": "libxcursor1",
         "libXext.so.6": "libxext6",
+        "libXi.so.6": "libxi6",
         "libXinerama.so.1": "libxinerama1",
         "libxkbcommon.so.0": "libxkbcommon0",
-        "libXrandr.so.2": "libxrandr2"
+        "libXrandr.so.2": "libxrandr2",
+        "libXss.so.1": "libxss1"
       }
     }
   },
