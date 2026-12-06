@@ -1,0 +1,97 @@
+import { expect, test } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export const runSequentially = async <T>(
+  items: readonly T[],
+  fn: (item: T, index: number) => Promise<void>,
+  index = 0
+): Promise<void> => {
+  if (index >= items.length) {
+    return;
+  }
+  const item = items[index];
+  if (item !== undefined) {
+    await fn(item, index);
+  }
+  await runSequentially(items, fn, index + 1);
+};
+
+export const requireViewport = (
+  page: Page
+): { width: number; height: number } => {
+  const viewport = page.viewportSize();
+  if (viewport === null) {
+    throw new Error(`Expected viewport size for ${page.url()}`);
+  }
+  return viewport;
+};
+
+export const requireBoundingBox = async (
+  locator: Locator,
+  label: string
+): Promise<Box> => {
+  const box = await locator.boundingBox();
+  if (box === null) {
+    throw new Error(`Expected bounding box for ${label}`);
+  }
+  return box;
+};
+
+export const waitForFonts = async (page: Page): Promise<void> => {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+};
+
+export const scrollInstant = async (
+  page: Page,
+  position: "middle" | "bottom"
+): Promise<void> => {
+  await page.evaluate((target) => {
+    const top =
+      target === "middle"
+        ? document.documentElement.scrollHeight / 2
+        : document.documentElement.scrollHeight;
+    window.scrollTo({ behavior: "instant", top });
+  }, position);
+};
+
+export const noSideScroll = async (page: Page): Promise<void> => {
+  const viewport = requireViewport(page);
+  const widths =
+    test.info().project.name === "mobile"
+      ? [320, 390, viewport.width]
+      : [viewport.width];
+  await runSequentially(widths, async (width) => {
+    await page.setViewportSize({ height: viewport.height, width });
+    await waitForFonts(page);
+    const scrollWidth = await page.evaluate(
+      () => document.documentElement.scrollWidth
+    );
+    expect(scrollWidth, `${page.url()} at ${width}px`).toBe(width);
+  });
+  await page.setViewportSize(viewport);
+};
+
+export const fitsTheScreen = async (page: Page): Promise<void> => {
+  const viewport = requireViewport(page);
+  const widths =
+    test.info().project.name === "mobile" ? [320, 390] : [viewport.width];
+  await runSequentially(widths, async (width) => {
+    await page.setViewportSize({ height: 800, width });
+    const scrollWidth = await page.evaluate(
+      () => document.documentElement.scrollWidth
+    );
+    expect(scrollWidth, `${page.url()} at ${width}px`).toBe(width);
+  });
+};
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;

@@ -83,7 +83,9 @@
     display: grid;
     gap: var(--space-3);
     align-content: start;
-    transition: border-color 0.2s var(--ease-out), transform 0.2s var(--ease-out);
+    transition:
+      border-color 0.2s var(--ease-out),
+      transform 0.2s var(--ease-out);
   }
   .fg-card--live {
     border-color: var(--accent-line, var(--line-strong));
@@ -172,9 +174,13 @@
     font-family: var(--font-mono);
     font-size: var(--step--2);
     min-block-size: var(--hit);
-    transition: background 0.16s var(--ease-out), color 0.16s var(--ease-out);
+    transition:
+      background 0.16s var(--ease-out),
+      color 0.16s var(--ease-out);
   }
-  .fg-depth-btn:hover { color: var(--ink); }
+  .fg-depth-btn:hover {
+    color: var(--ink);
+  }
   .fg-depth-btn[aria-pressed="true"] {
     background: var(--ink);
     color: var(--paper);
@@ -275,7 +281,9 @@
     color: var(--ink-2);
     line-height: 1.58;
   }
-  .fg-layer strong { color: var(--ink); }
+  .fg-layer strong {
+    color: var(--ink);
+  }
   .fg-formula {
     font-family: var(--font-mono);
     font-size: 0.8rem;
@@ -392,14 +400,18 @@
     padding: 0.34rem 0.68rem;
     border-radius: 999px;
     border: 1px solid oklch(1 0 0 / 0.18);
-    background: oklch(0.20 0.024 275);
+    background: oklch(0.2 0.024 275);
     color: var(--screen-ink);
     font-family: var(--font-mono);
     font-size: 0.72rem;
     min-block-size: var(--hit);
-    transition: background 0.15s var(--ease-out), border-color 0.15s var(--ease-out);
+    transition:
+      background 0.15s var(--ease-out),
+      border-color 0.15s var(--ease-out);
   }
-  .fg-chip:hover { background: oklch(0.26 0.028 275); }
+  .fg-chip:hover {
+    background: oklch(0.26 0.028 275);
+  }
   .fg-chip[aria-pressed="true"] {
     background: var(--accent, oklch(0.75 0.16 318));
     color: oklch(0.13 0.02 275);
@@ -437,7 +449,7 @@
   .fg-slider-row output {
     font-family: var(--font-mono);
     font-size: 0.78rem;
-    color: var(--accent, oklch(0.80 0.14 318));
+    color: var(--accent, oklch(0.8 0.14 318));
     font-variant-numeric: tabular-nums;
   }
 
@@ -468,12 +480,14 @@
     background: transparent;
     cursor: pointer;
   }
-  input[type="range"].fg-slider:dir(rtl) { --slider-direction: to left; }
+  input[type="range"].fg-slider:dir(rtl) {
+    --slider-direction: to left;
+  }
   @supports not (opacity: progress(1, 0, 100)) {
     input[type="range"].fg-slider {
       --slider-progress: calc(
         (var(--control-value) - var(--attr-min)) /
-        (var(--attr-max) - var(--attr-min)) * 100%
+          (var(--attr-max) - var(--attr-min)) * 100%
       );
     }
   }
@@ -492,7 +506,9 @@
     appearance: none;
     inline-size: var(--slider-thumb-size);
     block-size: var(--slider-thumb-size);
-    margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+    margin-block-start: calc(
+      (var(--slider-track-size) - var(--slider-thumb-size)) / 2
+    );
     border: 2px solid oklch(0.14 0.02 275);
     border-radius: var(--slider-thumb-radius);
     background: var(--slider-thumb-color);
@@ -529,7 +545,7 @@
   }
   .fg-stat {
     background: oklch(0.165 0.022 275);
-    border: 1px solid oklch(1 0 0 / 0.10);
+    border: 1px solid oklch(1 0 0 / 0.1);
     border-radius: var(--radius-2);
     padding: 0.55rem 0.7rem;
     display: grid;
@@ -566,7 +582,7 @@
     gap: var(--space-2);
     padding: 0.55rem 0.9rem;
     background: oklch(0.175 0.024 275);
-    border-block-end: 1px solid oklch(1 0 0 / 0.10);
+    border-block-end: 1px solid oklch(1 0 0 / 0.1);
     font-family: var(--font-mono);
     font-size: 0.72rem;
     color: oklch(0.74 0.02 275);
@@ -575,7 +591,9 @@
     color: oklch(0.82 0.14 202);
     text-decoration: none;
   }
-  .fg-code-card__bar a:hover { text-decoration: underline; }
+  .fg-code-card__bar a:hover {
+    text-decoration: underline;
+  }
   .fg-code-card pre {
     padding: 0.95rem 1.05rem;
     overflow-x: auto;

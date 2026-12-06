@@ -39,9 +39,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
-    // A comb or a filter at the edge of singing rings on after its input stops: long enough for a host that
-    // stops calling at the tail's end not to cut it short.
-    double getTailLengthSeconds() const override { return 4.0; }
+    double getTailLengthSeconds() const override;
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }

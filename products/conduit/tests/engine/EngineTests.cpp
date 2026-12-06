@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <vector>
 
@@ -206,4 +207,120 @@ TEST_CASE("Conduit True-Peak Limiter enforces ceiling and paired Audition scenes
         cd::renderAudition(cd::Params::defaults(), cd::defaultRoutes(), cd::defaultModCurves(),
                            cd::AuditionScene::kickSub, 48000.0, 128.0, 2, 0, false, [] { return true; });
     REQUIRE(cancelled.left.empty());
+}
+
+namespace {
+
+// A full-scale cosine at `hz` that stops on its peak, so the step into silence excites every ring as well.
+std::vector<float> cosineBurst(double hz, double sr, double seconds) {
+    const auto n = static_cast<std::size_t>(seconds * sr);
+    std::vector<float> out(n);
+    for (std::size_t i = 0; i < n; ++i)
+        out[i] = static_cast<float>(std::cos(2.0 * 3.14159265358979323846 * hz * static_cast<double>(n - 1 - i) / sr));
+    return out;
+}
+
+// Seconds from the end of `excite`, played into the main input and the sidechain key alike after a pre-roll of
+// silence that lets every smoother settle, to the last output sample above -90 dBFS.
+double tailAfter(cd::Engine& eng, const std::vector<float>& excite, double sr, double renderSeconds) {
+    constexpr int kBlk = 256;
+    const int preRoll = static_cast<int>(0.5 * sr);
+    const int end = preRoll + static_cast<int>(excite.size());
+    const int total = end + static_cast<int>(renderSeconds * sr);
+    const float threshold = static_cast<float>(std::pow(10.0, -90.0 / 20.0));
+    std::vector<float> in(kBlk), outL(kBlk), outR(kBlk);
+    cd::TransportState tr{};
+    cd::MidiState midi{};
+    int lastLoud = end - 1;
+    for (int off = 0; off < total; off += kBlk) {
+        for (int i = 0; i < kBlk; ++i) {
+            const int n = off + i - preRoll;
+            in[static_cast<std::size_t>(i)] =
+                n >= 0 && n < static_cast<int>(excite.size()) ? excite[static_cast<std::size_t>(n)] : 0.0f;
+        }
+        eng.process(in.data(), in.data(), outL.data(), outR.data(), kBlk, tr, midi, in.data(), in.data());
+        for (int i = 0; i < kBlk; ++i) {
+            const auto iu = static_cast<std::size_t>(i);
+            if (std::max(std::abs(outL[iu]), std::abs(outR[iu])) > threshold)
+                lastLoud = std::max(lastLoud, off + i);
+        }
+    }
+    return static_cast<double>(lastLoud - end + 1) / sr;
+}
+
+} // namespace
+
+TEST_CASE("Conduit's reported tail covers what rings to -90 dBFS once the input and key fall silent",
+          "[engine][tail]") {
+    constexpr double kSr = 44100.0; // the lowest rate makes the latency longest
+    const cd::ModRoutes noRoutes{};
+    struct Case {
+        const char* name;
+        double burstHz; // 0: a full-scale impulse
+        cd::FilterMode filter;
+        float filterHz;
+        float filterRes;
+        float subLock;
+        float subPhaseDeg;
+        float subGain;
+    };
+    for (const Case c :
+         {Case{"an impulse with the filter open", 0.0, cd::FilterMode::lowpass, 18000.0f, 0.08f, 0.65f, 0.0f, 0.0f},
+          Case{"25 Hz into the lowpass at its floor, fully resonant", 25.0, cd::FilterMode::lowpass, 25.0f, 0.90f,
+               0.65f, 0.0f, 0.0f},
+          Case{"25 Hz into the bandpass at its floor, fully resonant", 25.0, cd::FilterMode::bandpass, 25.0f, 0.90f,
+               0.65f, 0.0f, 0.0f},
+          Case{"the servo's lowest all-pass pole, locked, trimmed 90 degrees, sub +12 dB", 5.5492,
+               cd::FilterMode::lowpass, 18000.0f, 0.08f, 1.0f, 90.0f, 12.0f}}) {
+        auto p = cd::Params::defaults();
+        p[cd::ParamId::filterMode] = static_cast<float>(c.filter);
+        p[cd::ParamId::filterHz] = c.filterHz;
+        p[cd::ParamId::filterRes] = c.filterRes;
+        p[cd::ParamId::subLock] = c.subLock;
+        p[cd::ParamId::subPhaseDeg] = c.subPhaseDeg;
+        p[cd::ParamId::subGain] = c.subGain;
+        p[cd::ParamId::subFreq] = 40.0f;
+        p[cd::ParamId::outputGain] = 12.0f;
+        p[cd::ParamId::limit] = 0.0f;
+        cd::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(noRoutes);
+        eng.prepare(kSr, 256);
+        const double reported = eng.tailSeconds(p, noRoutes);
+        REQUIRE(std::isfinite(reported));
+        const auto excite = c.burstHz > 0.0 ? cosineBurst(c.burstHz, kSr, 1.0) : std::vector<float>{1.0f};
+        const double measured = tailAfter(eng, excite, kSr, reported + 1.0);
+        INFO(c.name << ": the output rings for " << measured << " s; getTailLengthSeconds() reports " << reported
+                    << " s. Engine::tailSeconds must cover every ring the chain has, at its gains");
+        CHECK(measured <= reported);
+    }
+}
+
+TEST_CASE("Conduit's tail follows the routes and is infinite where Conduit sounds on its own", "[engine][tail]") {
+    const cd::ModRoutes noRoutes{};
+    cd::Engine eng;
+    eng.prepare(48000.0, 256);
+    auto p = cd::Params::defaults();
+    p[cd::ParamId::filterHz] = 25.0f;
+    p[cd::ParamId::filterRes] = 0.0f;
+    const double still = eng.tailSeconds(p, noRoutes);
+    CHECK(std::isfinite(still));
+
+    cd::ModRoutes resonance{};
+    resonance[0] = cd::ModRoute{cd::ModSource::macro1, *cd::modDestFor(cd::ParamId::filterRes), 1.0f, {}};
+    auto resonant = p;
+    resonant[cd::ParamId::filterRes] = 0.90f;
+    INFO("A route that can raise the resonance lengthens the tail as far as the resonance itself does");
+    CHECK(eng.tailSeconds(p, resonance) == Catch::Approx(eng.tailSeconds(resonant, noRoutes)));
+    CHECK(eng.tailSeconds(p, resonance) > still + 1.0);
+
+    auto auditioning = p;
+    auditioning[cd::ParamId::auditionScene] = static_cast<float>(cd::AuditionScene::kickSub);
+    CHECK(std::isinf(eng.tailSeconds(auditioning, noRoutes)));
+    auto monitoringPeer = p;
+    monitoringPeer[cd::ParamId::monitorTrigger] = 1.0f;
+    monitoringPeer[cd::ParamId::triggerSource] = static_cast<float>(cd::TriggerSource::peer1);
+    CHECK(std::isinf(eng.tailSeconds(monitoringPeer, noRoutes)));
+    monitoringPeer[cd::ParamId::triggerSource] = static_cast<float>(cd::TriggerSource::sidechain);
+    CHECK(std::isfinite(eng.tailSeconds(monitoringPeer, noRoutes)));
 }

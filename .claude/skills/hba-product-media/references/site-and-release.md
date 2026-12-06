@@ -1,8 +1,8 @@
 # Site wiring, review and release
 
-## media.mjs entry
+## media.ts entry
 
-Copy the `datum` entry in `web/lib/media.mjs` and change it. Shape:
+Copy the `datum` entry in `web/lib/media.ts` and change it. Shape:
 
 ```js
 "<slug>": {

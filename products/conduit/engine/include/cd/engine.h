@@ -106,6 +106,11 @@ class Engine {
                  const float* scR = nullptr) noexcept HBA_NONBLOCKING;
 
     int latencySamples() const noexcept HBA_NONBLOCKING;
+
+    // How long the output keeps sounding once the input and key fall silent, at these settings and as far as the
+    // routes can move them, down to -90 dBFS from a full-scale input. Infinite where Conduit sounds on its own: an
+    // audition scene, or a monitored key that arrives from a peer track.
+    double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
     double sampleRate() const noexcept HBA_NONBLOCKING;
     const EngineTelemetry& telemetry() const noexcept HBA_NONBLOCKING;
 

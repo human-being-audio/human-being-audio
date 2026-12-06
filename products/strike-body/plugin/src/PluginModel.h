@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 
 #include <hba/host/latest_render.h>
+#include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include "sb/ui/model.h"
 
@@ -42,7 +43,13 @@ class PluginModel final : public ui::Model {
     std::vector<ui::PresetEntry> presets() const override { return processor_.presets.entries(); }
     void loadPreset(int index) override;
     void stepPreset(int delta) override;
-    void savePreset() override { processor_.presets.saveUserPresetAsync(); }
+    void savePreset() override {
+        const auto current = processor_.presets.currentName();
+        saveDialog_.open(
+            current.empty() ? std::string("Custom Strike") : current,
+            [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); },
+            dragSource_);
+    }
 
     bool canUndo() const override { return processor_.history.canUndo(); }
     bool canRedo() const override { return processor_.history.canRedo(); }
@@ -107,6 +114,7 @@ class PluginModel final : public ui::Model {
     bool applyingSnapshot_ = false;
     std::mt19937 rng_;
     hba::host::UserLibrary library_{"Strike Body"};
+    hba::host::PresetSaveDialog saveDialog_;
     // What the bounce would render now, and since when (message thread only).
     std::uint64_t bounceSeenKey_ = 0;
     double bounceSeenAt_ = 0.0;

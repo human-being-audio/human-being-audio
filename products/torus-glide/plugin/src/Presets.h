@@ -7,6 +7,7 @@
 #include "tg/ui/model.h"
 
 #include <hba/host/curve_store.h>
+#include <hba/host/preset_save.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <memory>
@@ -23,7 +24,6 @@ using CurveStore = hba::host::CurveStore<kModCount>;
 class Presets {
   public:
     Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, MatrixStore& matrix, RouteStore& routes);
-    ~Presets();
 
     std::vector<ui::PresetEntry> entries() const;
     // Every preset, factory and user, in the order entries() lists them.
@@ -34,7 +34,7 @@ class Presets {
 
     void load(int index);
     void step(int delta);
-    void saveUserPresetAsync();
+    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
     void reloadFromState();
 
     static juce::File userDirectory();
@@ -52,8 +52,6 @@ class Presets {
     std::vector<PresetData> presets_;
     int currentIndex_ = 0;
     std::string currentName_;
-    std::unique_ptr<juce::FileChooser> chooser_;
-    std::shared_ptr<bool> alive_{std::make_shared<bool>(true)};
 };
 
 } // namespace tg

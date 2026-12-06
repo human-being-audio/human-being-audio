@@ -598,8 +598,8 @@ TEST_CASE("Undo preserves Strata step-back history when print is unchanged, and 
     CHECK_FALSE(proc.printStore.loadAudioFile(badWav.getFile(), 48000.0));
 
     // Illegal punctuation-only preset names must fail safely without writing ".json"
-    CHECK_FALSE(proc.presets.save("////"));
-    CHECK_FALSE(proc.presets.save("   "));
+    CHECK(proc.presets.save("////").status == hba::host::PresetSaveStatus::unusableName);
+    CHECK(proc.presets.save("   ").status == hba::host::PresetSaveStatus::emptyName);
 }
 
 // The bounce worker (shared hba::host::OfflineWavWorker) is destroyed with the processor. A render still
@@ -646,4 +646,125 @@ TEST_CASE("The About page's logotype aspect is the logotype file's viewBox", "[p
     const auto viewBox =
         "viewBox=\"0 0 " + std::to_string(ln::kLogotypeWidth) + " " + std::to_string(ln::kLogotypeHeight) + "\"";
     CHECK(svg.find(viewBox) != std::string::npos);
+}
+
+namespace {
+void setReal(ln::PluginProcessor& proc, const char* key, float value) {
+    auto* param = proc.state.getParameter(key);
+    REQUIRE(param != nullptr);
+    param->setValueNotifyingHost(param->convertTo0to1(value));
+}
+
+struct TailRun {
+    double reported = 0.0;
+    double measured = 0.0;
+    float held = 0.0f;
+};
+
+// Holds a note, lets it go, and renders until a second past the tail the processor reports: `measured` is how
+// long after the note-off the output last stood above -90 dBFS.
+TailRun measureTail(ln::PluginProcessor& proc, int rate, int block) {
+    juce::AudioBuffer<float> audio(2, block);
+    juce::MidiBuffer midi;
+    TailRun run;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 29, 0.92f), 0);
+    for (int i = 0; i < 40; ++i) {
+        audio.clear();
+        proc.processBlock(audio, midi);
+        midi.clear();
+        run.held = std::max(run.held, audio.getMagnitude(0, block));
+    }
+    run.reported = proc.getTailLengthSeconds();
+    REQUIRE(std::isfinite(run.reported));
+    REQUIRE(run.reported < 60.0);
+    const auto floor = static_cast<float>(std::pow(10.0, -90.0 / 20.0));
+    const auto end = static_cast<long long>(std::ceil((run.reported + 1.0) * rate));
+    long long last = -1;
+    midi.addEvent(juce::MidiMessage::noteOff(1, 29), 0);
+    for (long long start = 0; start < end; start += block) {
+        audio.clear();
+        proc.processBlock(audio, midi);
+        midi.clear();
+        for (int ch = 0; ch < audio.getNumChannels(); ++ch) {
+            const float* p = audio.getReadPointer(ch);
+            for (int i = 0; i < block; ++i) {
+                if (std::abs(p[i]) > floor)
+                    last = std::max(last, start + i);
+            }
+        }
+    }
+    run.measured = static_cast<double>(last + 1) / rate;
+    return run;
+}
+
+ln::ModRoute releaseRoute(float amount) {
+    return {ln::ModSource::macro1, *ln::modDestFor(ln::ParamId::release), amount};
+}
+} // namespace
+
+TEST_CASE("Lineage rings out inside the tail it reports", "[plugin][tail]") {
+    ensureJuce();
+    constexpr int rate = 22050, block = 256;
+    ln::PluginProcessor proc;
+    setReal(proc, "quality", 0.0f);
+    proc.setRateAndBufferSizeDetails(rate, block);
+    proc.prepareToPlay(rate, block);
+    proc.setRoutes(ln::ModRoutes{});
+    setReal(proc, "release", 300.0f);
+
+    SECTION("Mono, a 300 ms release") {
+        setReal(proc, "playMode", 0.0f);
+        const TailRun run = measureTail(proc, rate, block);
+        INFO("Mono, 300 ms release: rang " << run.measured << " s after the note-off, reported " << run.reported
+                                           << " s; Engine::tailSeconds must cover the release and the latency");
+        REQUIRE(run.held > 0.01f);
+        CHECK(run.measured > 0.3);
+        CHECK(run.measured <= run.reported);
+    }
+
+    SECTION("Poly 4, the release a macro lengthens, the macro all the way up") {
+        setReal(proc, "playMode", 2.0f);
+        setReal(proc, "macro1", 1.0f);
+        ln::ModRoutes routes{};
+        routes[0] = releaseRoute(1.0f);
+        proc.setRoutes(routes);
+        const TailRun run = measureTail(proc, rate, block);
+        INFO("Poly 4, routed release: rang " << run.measured << " s after the note-off, reported " << run.reported
+                                             << " s; Engine::tailSeconds must cover the routed release and Poly 4's "
+                                                "ringing filters");
+        REQUIRE(run.held > 0.01f);
+        CHECK(run.measured > 1.0);
+        CHECK(run.measured <= run.reported);
+    }
+}
+
+TEST_CASE("Lineage's reported tail follows Release as far as its routes can move it", "[plugin][tail]") {
+    ensureJuce();
+    ln::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    setReal(proc, "playMode", 0.0f);
+    proc.setRoutes(ln::ModRoutes{});
+    const double freeAt = -std::log(1.0e-5);
+    const double latency = static_cast<double>(proc.getLatencySamples()) / 48000.0;
+    INFO("Engine::tailSeconds must read Release at its routes' highest: a one-pole of that time constant, freed "
+         "100 dB down");
+
+    setReal(proc, "release", 300.0f);
+    const double release = static_cast<double>(proc.currentParams()[ln::ParamId::release]) * 0.001;
+    CHECK(proc.getTailLengthSeconds() == Catch::Approx(release * freeAt + latency).epsilon(1e-9));
+
+    // A macro only rises from rest, so a negative amount never lengthens the tail; a full one adds its reach.
+    ln::ModRoutes routes{};
+    routes[0] = releaseRoute(-1.0f);
+    proc.setRoutes(routes);
+    CHECK(proc.getTailLengthSeconds() == Catch::Approx(release * freeAt + latency).epsilon(1e-9));
+    routes[0] = releaseRoute(1.0f);
+    proc.setRoutes(routes);
+    const double reach = ln::modDestInfo(*ln::modDestFor(ln::ParamId::release)).reach * 0.001;
+    CHECK(proc.getTailLengthSeconds() == Catch::Approx((release + reach) * freeAt + latency).epsilon(1e-9));
+
+    // At the longest Release a route holds it at the top of its range.
+    setReal(proc, "release", 2500.0f);
+    const double longest = static_cast<double>(ln::spec(ln::ParamId::release).max) * 0.001;
+    CHECK(proc.getTailLengthSeconds() == Catch::Approx(longest * freeAt + latency).epsilon(1e-9));
 }

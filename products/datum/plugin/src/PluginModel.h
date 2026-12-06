@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 
 #include <hba/host/latest_render.h>
+#include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include "dt/ui/model.h"
 
@@ -76,7 +77,13 @@ class PluginModel final : public ui::Model {
     std::vector<ui::PresetInfo> presets() const override { return processor_.presets.entries(); }
     void loadPreset(int index) override;
     void stepPreset(int delta) override;
-    void savePreset() override { processor_.presets.saveUserPresetAsync(); }
+    void savePreset() override {
+        const auto current = processor_.presets.currentName();
+        saveDialog_.open(
+            current.empty() ? std::string("Custom Datum") : current,
+            [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); },
+            dragSource_);
+    }
 
     bool canUndo() const override { return processor_.history.canUndo(); }
     bool canRedo() const override { return processor_.history.canRedo(); }
@@ -134,6 +141,7 @@ class PluginModel final : public ui::Model {
     juce::Component* dragSource_ = nullptr;
     TelemetrySnapshot visuals_{};
     hba::host::UserLibrary library_{"Datum"};
+    hba::host::PresetSaveDialog saveDialog_;
     bool applyingSnapshot_ = false;
     int editing_ = 0;              // pattern or curve edits open
     Snapshot editStart_{};         // the state a pattern or curve edit began on

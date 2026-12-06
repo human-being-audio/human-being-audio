@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <utility>
 
@@ -265,6 +266,47 @@ void Engine::setChords(const Chords& chords) noexcept PV_NONBLOCKING {
 }
 
 int Engine::latencySamples() const noexcept PV_NONBLOCKING { return (zeroLatency_ ? 0 : kFftSize) + gritLatency_; }
+
+double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
+    const auto mode = static_cast<EngineMode>(params.choice(ParamId::engine));
+    if (params.flag(ParamId::freeze) || params.flag(ParamId::demo) || mode == EngineMode::comb)
+        return std::numeric_limits<double>::infinity();
+
+    const auto reach = [&](ParamId id, bool highest) {
+        const double base = static_cast<double>(params[id]);
+        const auto dest = modDestFor(id);
+        if (!dest)
+            return base;
+        const auto [low, high] = hba::core::modSumBounds(routes, *dest, kModSources);
+        return hba::core::applyModulation(modDestInfo(*dest), base, highest ? high : low);
+    };
+    const auto liftDb = [](double gain) { return 20.0 * std::log10(std::max(gain, 1.0)); };
+
+    // What the chain can lift a full-scale input by ahead of the -90 dBFS it rings down to: the input gain, the
+    // colour over the dry body (the level matcher's whole range, which also covers a resonance ringing up past it),
+    // the grit's small-signal gain, the air and the output.
+    const double grit = std::clamp(reach(ParamId::grit, true), 0.0, 1.0);
+    const double gritGain = (1.0 - grit) + grit * (1.0 + 5.2 * grit) / (1.0 + 1.15 * grit);
+    const double totalLiftDb = std::max(0.0, reach(ParamId::inputDb, true)) + kMatchRangeDb + liftDb(gritGain) +
+                               std::max(0.0, reach(ParamId::airDb, true)) +
+                               std::max(0.0, reach(ParamId::outputDb, true));
+    // Decay is the time to -60 dB of the longest resonance (Damp only shortens the top), the spectral engines'
+    // bins and the Freeze engine's cloud included.
+    const double ringSeconds = 0.001 * reach(ParamId::decay, true) * (90.0 + totalLiftDb) / 60.0;
+    // A spectral engine's frame holds a sample for one window past the latency.
+    const bool spectral = !zeroLatency_ && (mode == EngineMode::vocoder || mode == EngineMode::freeze);
+    const double frameSeconds = static_cast<double>(latencySamples() + (spectral ? kFftSize : 0)) / sampleRate_;
+    // After the resonance, the wet's LR4 high-pass at Sub Lock (time constant sqrt(2)/w), the vowel's lowest formant
+    // (Q 6, down to 150 Hz) and the 12 Hz DC blocker ring on; the 3 covers their peaks and the LR4's doubled poles.
+    const double nepers = (90.0 + totalLiftDb) / 20.0 * std::log(10.0);
+    const double splitTau = std::sqrt(2.0) / (kTwoPi * reach(ParamId::subLockHz, false));
+    const double formantTau = reach(ParamId::talk, true) > 1.0e-4 ? 2.0 * 6.0 / (kTwoPi * 150.0) : 0.0;
+    const double dcTau = 1.0 / (kTwoPi * 12.0);
+    const double filterRing = (splitTau + formantTau + dcTau) * (nepers + 3.0);
+    // The grit's half-bands and the air shelf settle within this.
+    constexpr double kGuardSeconds = 0.05;
+    return frameSeconds + ringSeconds + filterRing + kGuardSeconds;
+}
 
 EngineMode Engine::activeEngine() const noexcept PV_NONBLOCKING {
     const auto mode = static_cast<EngineMode>(params_.choice(ParamId::engine));

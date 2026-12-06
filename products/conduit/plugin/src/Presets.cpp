@@ -139,16 +139,9 @@ void Presets::loadInit() {
     applyPreset(init, -1);
 }
 
-bool Presets::save(const juce::String& name) {
-    const auto trimmed = name.trim();
-    if (trimmed.isEmpty())
-        return false;
-    const auto legal = juce::File::createLegalFileName(trimmed).trim();
-    if (legal.isEmpty())
-        return false;
-
+hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace) {
     Preset data;
-    data.name = trimmed.toStdString();
+    data.name = hba::host::trimPresetName(name);
     data.category = "User";
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         if (auto* p = params_[i])
@@ -157,15 +150,13 @@ bool Presets::save(const juce::String& name) {
     data.curves = curves_.all();
     data.routes = matrix_.routes();
     data.macroNames = matrix_.macroNames();
-    const auto dir = userDirectory();
-    if (!dir.createDirectory())
-        return false;
-    const auto file = dir.getChildFile(legal + ".json");
-    if (!file.replaceWithText(serialisePreset(data)))
-        return false;
+
+    auto result = hba::host::writeUserPreset(userDirectory(), data.name, serialisePreset(data), replace);
+    if (!result)
+        return result;
     scanPresets();
     setCurrentName(data.name);
-    return true;
+    return result;
 }
 
 bool Presets::removeUserPreset(int index) {

@@ -233,6 +233,27 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
     return gaps
 
 
+def tail_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Products whose processor reports a tail to the host with no test under products/<slug>/tests calling
+    getTailLengthSeconds() or the engine's tailSeconds()."""
+    gaps: list[str] = []
+    for slug in slugs:
+        prefix = f"products/{slug}/"
+        sources = [path for path in sorted(files) if path.startswith(prefix) and not path.startswith(f"{prefix}tests/")
+                   and Path(path).suffix in _C_SUFFIXES and (root / path).is_file()]
+        if not any(re.search(r"\bgetTailLengthSeconds\s*\(\s*\)\s*const\s*override\b",
+                             strip_c((root / path).read_text(encoding="utf-8", errors="replace")))
+                   for path in sources):
+            continue
+        tests = [path for path in sorted(files) if path.startswith(f"{prefix}tests/") and path.endswith(".cpp")
+                 and (root / path).is_file()]
+        if not any(re.search(r"\b(getTailLengthSeconds|tailSeconds)\s*\(",
+                             strip_c((root / path).read_text(encoding="utf-8", errors="replace")))
+                   for path in tests):
+            gaps.append(f"{slug}: no test under {prefix}tests checks the tail it reports")
+    return gaps
+
+
 RELEASE_NOTE_MIN_WORDS = 120
 RELEASE_NOTE_MIN_SUMMARY_WORDS = 40
 _PROJECT_VERSION = re.compile(r"(?im)^project\(\w+\s+VERSION\s+(\d+\.\d+\.\d+)\s")
@@ -740,6 +761,36 @@ def measured_claim_hits(files: Iterable[str], allow: Collection[tuple[str, str]]
 
 KIT_ALERT_HUE = 28.0
 MIN_ALERT_HUE_GAP = 15.0
+
+
+def preset_save_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Where a product saves a preset other than through the shared path: its Presets.cpp must write with
+    hba::host::writeUserPreset and nothing else, and its PluginModel.h must ask through hba::host::PresetSaveDialog."""
+    gaps: list[str] = []
+    for slug in slugs:
+        prefix = f"products/{slug}/"
+        own = [path for path in sorted(files)
+               if path.startswith(prefix) and "/tests/" not in path and "/tools/" not in path]
+        presets = [path for path in own if Path(path).name == "Presets.cpp"]
+        models = [path for path in own if Path(path).name == "PluginModel.h"]
+        if not presets:
+            gaps.append(f"{prefix}: no Presets.cpp")
+        if not models:
+            gaps.append(f"{prefix}: no PluginModel.h")
+        for path in presets:
+            if not (root / path).is_file():
+                continue
+            code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+            if "writeUserPreset(" not in code:
+                gaps.append(f"{path}: does not save through hba::host::writeUserPreset")
+            for line_no, line in enumerate(code.split("\n"), 1):
+                if re.search(r"\breplaceWithText\s*\(|\bFileChooser\b", line):
+                    gaps.append(f"{path}:{line_no}: writes or picks a preset file itself")
+        for path in models:
+            if (root / path).is_file() and "PresetSaveDialog" not in strip_c(
+                    (root / path).read_text(encoding="utf-8", errors="replace")):
+                gaps.append(f"{path}: does not ask through hba::host::PresetSaveDialog")
+    return gaps
 
 
 def alert_hue_hits(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:

@@ -462,3 +462,124 @@ TEST_CASE("Block-size invariance, extreme NaN/Inf resilience, bus feedback stabi
     REQUIRE(tpDb <= -0.85);
     REQUIRE(res.lastTelemetry.gainReductionDb >= 0.0f);
 }
+
+namespace {
+
+// Seconds from the end of a 0.5-amplitude sine burst at `hz` to the last output sample above -90 dBFS, after a
+// pre-roll of silence that lets every slot finish fading in.
+double burstTailSeconds(bn::Engine& eng, double sr, double hz, double renderSeconds, bn::MidiState midi) {
+    const int preRoll = static_cast<int>(0.25 * sr);
+    const int burst = static_cast<int>(std::ceil(0.3 * hz) * sr / hz);
+    const int end = preRoll + burst;
+    const int total = end + static_cast<int>(renderSeconds * sr);
+    std::vector<float> in(static_cast<std::size_t>(total), 0.0f);
+    for (int i = 0; i < burst; ++i)
+        in[static_cast<std::size_t>(preRoll + i)] =
+            static_cast<float>(0.5 * std::sin(2.0 * hba::dsp::kPi * hz * static_cast<double>(i) / sr));
+    std::vector<float> outL, outR;
+    runBlock(eng, in, in, outL, outR, 256, midi);
+    const float threshold = static_cast<float>(std::pow(10.0, -90.0 / 20.0));
+    int lastLoud = end;
+    for (int i = end; i < total; ++i) {
+        const auto idx = static_cast<std::size_t>(i);
+        if (std::max(std::abs(outL[idx]), std::abs(outR[idx])) > threshold)
+            lastLoud = i;
+    }
+    return static_cast<double>(lastLoud - end) / sr;
+}
+
+} // namespace
+
+TEST_CASE("Bench's reported tail covers every resonant module's ring to -90 dBFS", "[engine][tail]") {
+    constexpr double kSr = 44100.0; // the allpass chains ring longest at 1x and the lowest rate
+    const bn::ModRoutes noRoutes{};
+    // The lowest note stretches Loopback FM's delay to its longest and pulls the PLL and Rattle SAV down.
+    bn::MidiState lowNote{};
+    lowNote.lastNote = 12;
+    lowNote.gate = true;
+    struct Case {
+        const char* name;
+        bn::ModuleKind kind;
+        bool both;
+        float amt;
+        float tone;
+        float character;
+        double burstHz;
+    };
+    for (const Case c : {Case{"Post-P1, twice", bn::ModuleKind::postP1, true, 1.0f, 0.0f, 0.0f, 55.0},
+                         Case{"Z-Plane", bn::ModuleKind::zPlane, false, 2.0f / 3.0f, 0.0f, 1.0f, 95.0},
+                         Case{"12-Pole Phaser", bn::ModuleKind::phaser12, false, 1.0f, 0.0f, 0.0f, 50.0},
+                         Case{"Schumann PLL", bn::ModuleKind::schumannPll, false, 1.0f, 0.0f, 1.0f, 110.0},
+                         Case{"Bode Shift", bn::ModuleKind::bodeShift, false, 1.0f, 0.25f, 1.0f, 100.0},
+                         Case{"Loopback FM", bn::ModuleKind::loopbackFm, false, 1.0f, 0.0f, 0.0f, 110.0},
+                         Case{"Transient Chirp", bn::ModuleKind::transientChirp, false, 1.0f, 0.0f, 1.0f, 110.0},
+                         Case{"Rattle SAV", bn::ModuleKind::rattleSav, false, 1.0f, 0.0f, 1.0f, 45.0}}) {
+        // Lane A takes everything below 800 Hz at full level.
+        bn::Params p = bypassAllSlots(bn::SplitMode::threeBand);
+        p[bn::ParamId::splitLowHz] = 800.0f;
+        for (int slot = 0; slot < (c.both ? 2 : 1); ++slot) {
+            p[bn::laneModParam(0, slot)] = static_cast<float>(c.kind);
+            p[bn::laneAmtParam(0, slot)] = c.amt;
+            p[bn::laneToneParam(0, slot)] = c.tone;
+            p[bn::laneCharParam(0, slot)] = c.character;
+        }
+        bn::Engine eng;
+        eng.setParams(p);
+        eng.prepare(kSr, 256);
+        eng.setRoutes(noRoutes);
+        const double reported = eng.tailSeconds(p, noRoutes);
+        REQUIRE(std::isfinite(reported));
+        const double measured = burstTailSeconds(eng, kSr, c.burstHz, reported + 1.0, lowNote);
+        INFO(c.name << ": the burst rings for " << measured << " s; getTailLengthSeconds() reports " << reported
+                    << " s. Raise its entry in kSlotTails (engine.cpp) to cover the module's ring");
+        CHECK(measured <= reported);
+    }
+
+    bn::Params p = bypassAllSlots(bn::SplitMode::stn);
+    p[bn::ParamId::filterMode] = static_cast<float>(bn::FilterMode::lowpass);
+    p[bn::ParamId::filterHz] = 30.0f;
+    p[bn::ParamId::filterRes] = 0.90f;
+    bn::Engine eng;
+    eng.setParams(p);
+    eng.prepare(kSr, 256);
+    eng.setRoutes(noRoutes);
+    const double reported = eng.tailSeconds(p, noRoutes);
+    REQUIRE(std::isfinite(reported));
+    const double measured = burstTailSeconds(eng, kSr, 30.0, reported + 1.0, bn::MidiState{});
+    INFO("The post SVF at 30 Hz, resonance 90%, behind the STN split rings for "
+         << measured << " s; getTailLengthSeconds() reports " << reported
+         << " s. Engine::tailSeconds must cover the SVF's ring and the STN's spread");
+    CHECK(measured <= reported);
+}
+
+TEST_CASE("Bench reports an infinite tail where it can sound on its own, and follows the routes", "[engine][tail]") {
+    const bn::ModRoutes noRoutes{};
+    bn::Params p = bn::Params::defaults();
+    p[bn::ParamId::busFeedback] = 0.0f;
+    bn::Engine eng;
+    eng.setParams(p);
+    eng.prepare(48000.0, 256);
+    eng.setRoutes(noRoutes);
+    const double finite = eng.tailSeconds(p, noRoutes);
+    CHECK(std::isfinite(finite));
+
+    auto fed = p;
+    fed[bn::ParamId::busFeedback] = 0.2f;
+    CHECK(std::isinf(eng.tailSeconds(fed, noRoutes)));
+    auto auditioning = p;
+    auditioning[bn::ParamId::auditionLoop] = static_cast<float>(bn::AuditionLoop::drumBreak);
+    CHECK(std::isinf(eng.tailSeconds(auditioning, noRoutes)));
+
+    // A route that can open the bus feedback counts as feedback; one that can only close it does not.
+    bn::ModRoutes opening{};
+    opening[0] = bn::ModMatrix::route(bn::ModSource::macro8, bn::ParamId::busFeedback, 0.65f);
+    CHECK(std::isinf(eng.tailSeconds(p, opening)));
+    bn::ModRoutes closing{};
+    closing[0] = bn::ModMatrix::route(bn::ModSource::macro8, bn::ParamId::busFeedback, -0.65f);
+    CHECK(std::isfinite(eng.tailSeconds(p, closing)));
+
+    // A route that can pull the post filter down rings it longer.
+    bn::ModRoutes lowering{};
+    lowering[0] = bn::ModMatrix::route(bn::ModSource::macro7, bn::ParamId::filterHz, -1.0f);
+    CHECK(eng.tailSeconds(p, lowering) > finite);
+}

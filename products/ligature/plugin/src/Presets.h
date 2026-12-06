@@ -4,6 +4,7 @@
 
 #include "lg/song.h"
 
+#include <hba/host/preset_save.h>
 #include <juce_core/juce_core.h>
 
 #include <string>
@@ -18,7 +19,7 @@ class Presets {
     const std::vector<Song>& all() const { return presets_; }
     int indexOf(const std::string& name) const;
     int step(const std::string& currentName, int delta) const; // -1 when there are none
-    bool save(const juce::String& name, const Song& song);
+    hba::host::PresetSaveResult save(const std::string& name, const Song& song, bool replace = false);
     void rescan();
 
     static juce::File userDirectory();

@@ -5,12 +5,14 @@
 #include "lg/voice_presets.h"
 
 #include <dt/engine.h>
+#include <dt/kick.h>
 #include <dt/preset.h>
 #include <ln/engine.h>
 #include <ln/preset.h>
 #include <sb/engine.h>
 #include <sb/preset.h>
 #include <tg/engine.h>
+#include <tg/manifold.h>
 #include <tg/preset.h>
 
 #include <hba/dsp/limiter.h>
@@ -19,6 +21,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -327,6 +330,11 @@ struct GlidePart {
 // A subtle, dry studio woodblock tick for the quarter-note metronome click.
 class WoodTick {
   public:
+    static constexpr double kDecaySeconds = 0.0095;
+    static constexpr double kSilentEnv = 1e-6;
+    // A hit's envelope starts at most at unity; the knock decays faster and stops with it.
+    static double tailSeconds() noexcept { return kDecaySeconds * -std::log(kSilentEnv); }
+
     void prepare(double sampleRate) {
         sr_ = sampleRate;
         wood_ = hba::dsp::SvfCoefs::make(std::min(1450.0, 0.40 * sr_), 1.8, sr_);
@@ -344,14 +352,14 @@ class WoodTick {
         env_ = std::max(env_, v);
         knockEnv_ = std::max(knockEnv_, v);
         phase_ = 0.0;
-        decay_ = std::exp(-1.0 / (0.0095 * sr_));
+        decay_ = std::exp(-1.0 / (kDecaySeconds * sr_));
         knockDecay_ = std::exp(-1.0 / (0.003 * sr_));
     }
-    bool active() const noexcept LG_NONBLOCKING { return env_ > 1e-6; }
+    bool active() const noexcept LG_NONBLOCKING { return env_ > kSilentEnv; }
     void render(float* left, float* right, int n) noexcept LG_NONBLOCKING {
         const double inc = 1180.0 / sr_;
         for (int i = 0; i < n; ++i) {
-            if (env_ < 1e-6) {
+            if (env_ < kSilentEnv) {
                 left[i] = right[i] = 0.0f;
                 continue;
             }
@@ -410,6 +418,7 @@ struct StudioVoices::Impl {
     int maxBlock = 512;
     bool ready = false;
     int latency = 0;
+    std::atomic<double> tail{0.0}; // seconds; written by prepare(), read by the host from any thread
 
     GlidePart chords, melody;
 
@@ -623,6 +632,21 @@ void StudioVoices::prepare(double sampleRate, int maxBlockSize) {
     m.mixL.assign(static_cast<std::size_t>(block), 0.0f);
     m.mixR.assign(m.mixL.size(), 0.0f);
 
+    // How long each instrument rings after its last note-off or hit, as it is set up above.
+    const auto glideTail = [](const tg::Params& p) {
+        return -std::log(tg::Engine::kSilentEnvelope) * tg::manifold::releaseTau(p[tg::ParamId::releaseMs]) +
+               tg::Engine::spaceDrainSeconds(p[tg::ParamId::space]);
+    };
+    // Lineage's amp envelope: a one-pole at Release (at least 5 ms) that stops below 1e-5.
+    const double bassTail = -std::log(1e-5) * std::max(0.005, m.bassParams[ln::ParamId::release] * 0.001);
+    // A Datum hit ends at its length (the longest slot doubles it; Zero-X adds up to 15 ms), and Datum allows its
+    // filters 45 ms after that.
+    const double kickTail = dt::kick::hitLengthSec(m.kickParams[dt::ParamId::lengthMs], 2.0, 1.0, 0.0) + 0.015 + 0.045;
+    const double longest = std::max({glideTail(m.chords.params), glideTail(m.melody.params), bassTail,
+                                     sb::Engine::tailSeconds(m.arpParams), sb::Engine::tailSeconds(m.clapParams),
+                                     kickTail, WoodTick::tailSeconds()});
+    m.tail.store(longest + static_cast<double>(m.latency) / sr, std::memory_order_relaxed);
+
     m.ready = loaded;
     reset();
 }
@@ -649,6 +673,8 @@ void StudioVoices::reset() noexcept LG_NONBLOCKING {
 }
 
 int StudioVoices::latencySamples() const noexcept LG_NONBLOCKING { return impl_->latency; }
+
+double StudioVoices::tailSeconds() const noexcept { return impl_->tail.load(std::memory_order_relaxed); }
 
 bool StudioVoices::presetsLoaded() const noexcept LG_NONBLOCKING { return impl_->ready; }
 

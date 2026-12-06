@@ -58,6 +58,19 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     lastScene_.store(values_.snapshot().choice(ParamId::scene), std::memory_order_relaxed);
 }
 
+// The MIDI ends with its note-offs; only the built-in sound rings on. Switching source silences the old one, and until
+// prepareToPlay() installs the studio voices the Keys synth plays in their place.
+double PluginProcessor::getTailLengthSeconds() const {
+    const auto params = values_.snapshot();
+    if (!params.on(ParamId::audition))
+        return 0.0;
+#if LG_HAS_STUDIO_VOICES
+    if (params.choice(ParamId::voices) == 1)
+        return std::max(voices_.tailSeconds(), Engine::sketchTailSeconds());
+#endif
+    return Engine::sketchTailSeconds();
+}
+
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     const auto& in = layouts.getMainInputChannelSet();
     const bool inOk = in.isDisabled() || in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono();

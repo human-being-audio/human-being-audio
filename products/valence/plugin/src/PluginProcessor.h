@@ -37,7 +37,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 8.0; }
+    double getTailLengthSeconds() const override { return engine_.tailSeconds(currentParams(), modMatrix()); }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
