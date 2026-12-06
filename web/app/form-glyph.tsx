@@ -82,6 +82,32 @@ const GLYPHS: Record<SculptureFormId, ReactNode> = {
       <circle cx="8" cy="8" r="1.5" />
     </>
   ),
+  horizon: (
+    <>
+      <path
+        d="M5.2 4.8 L8 2.2 L10.8 4.8"
+        fill="none"
+        opacity="0.45"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.25"
+      />
+      <line
+        strokeLinecap="round"
+        strokeWidth="1.6"
+        x1="1.8"
+        x2="14.2"
+        y1="7"
+        y2="7"
+      />
+      <path
+        d="M2.2 13.4 C4.8 13.4 5.2 9.4 8 9.4 C10.8 9.4 11.2 13.4 13.8 13.4"
+        fill="none"
+        strokeLinecap="round"
+        strokeWidth="1.35"
+      />
+    </>
+  ),
   iris: (
     <>
       <circle cx="8" cy="8" fill="none" r="6.2" strokeWidth="1.3" />

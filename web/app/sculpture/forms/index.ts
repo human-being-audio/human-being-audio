@@ -27,6 +27,7 @@ import type {
 import dipole from "./dipole.ts";
 import geodesic from "./geodesic.ts";
 import helix from "./helix.ts";
+import horizon from "./horizon.ts";
 import iris from "./iris.ts";
 import knot from "./knot.ts";
 import lattice from "./lattice.ts";
@@ -119,6 +120,7 @@ export const FORM_BUILDERS: Record<string, FormBuilder> = {
   dipole,
   geodesic,
   helix,
+  horizon,
   iris,
   knot,
   lattice,

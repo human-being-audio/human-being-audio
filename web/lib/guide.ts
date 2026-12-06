@@ -116,6 +116,10 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         slug: "aperture",
         why: "Playable reverb for tight rooms, sweeping reverse swells and lush, sub-safe shimmer tails.",
       },
+      {
+        slug: "crestline",
+        why: "Mastering and bus loudness chain combining dispersive peak reduction, phase-coherent OTT, Bark masking clipping and 4× safety limiting.",
+      },
     ],
     summary:
       "Multiband shaping, automatic track separation and playable reverb.",

@@ -31,6 +31,10 @@ export const FACTORY_PRESETS: Record<ProductSlug, ProductPresetBank> = {
     ...rawPresets.continuum,
     kind: "presets",
   },
+  crestline: {
+    ...rawPresets.crestline,
+    kind: "presets",
+  },
   cutline: {
     ...rawPresets.cutline,
     kind: "presets",

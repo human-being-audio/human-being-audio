@@ -276,6 +276,23 @@ test("every plug-in links a full version history page with rewritten links, resp
   await expect(page.locator("#pages")).toBeVisible();
   await fitsTheScreen(page);
 
+  // Crestline's product page, 34-preset bank and full written manual render cleanly.
+  await page.goto("/plugins/crestline");
+  await expect(page.locator('[data-track="buy"]')).toHaveCount(0);
+  const crestPresets = page.locator("#presets");
+  await expect(crestPresets).toBeVisible();
+  await expect(crestPresets.locator(".preset-group")).toHaveCount(6);
+  await expect(crestPresets.locator(".preset-group__list li")).toHaveCount(34);
+  await fitsTheScreen(page);
+
+  await page.goto("/plugins/crestline/manual");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Crestline manual"
+  );
+  await expect(page.locator(".manual-note")).toHaveCount(0);
+  await expect(page.locator("#pages")).toBeVisible();
+  await fitsTheScreen(page);
+
   // Home page renders the "Which one should I get?" guide linking all use cases cleanly.
   await page.goto("/");
   const guide = page.locator("#guide");
