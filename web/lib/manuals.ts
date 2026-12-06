@@ -16,6 +16,9 @@ import tractForm from "../../products/tract-form/docs/parameters.json" with { ty
 import valence from "../../products/valence/docs/parameters.json" with { type: "json" };
 import type { ProductSlug } from "./catalog.ts";
 import datumManual from "./manuals/datum.ts";
+import lineageManual from "./manuals/lineage.ts";
+import livecutReduxManual from "./manuals/livecut-redux.ts";
+import poleFieldManual from "./manuals/pole-field.ts";
 import tractFormManual from "./manuals/tract-form.ts";
 import { pluginPath } from "./structured-data.ts";
 
@@ -140,6 +143,9 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
 // The others show the shared sections and the generated reference.
 export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   datum: datumManual,
+  lineage: lineageManual,
+  "livecut-redux": livecutReduxManual,
+  "pole-field": poleFieldManual,
   "tract-form": tractFormManual,
 };
 
