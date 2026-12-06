@@ -1,5 +1,6 @@
 add_library(pf_core STATIC
     include/pf/cubes.h
+    include/pf/legacy.h
     include/pf/modulation.h
     include/pf/modulators.h
     include/pf/nonblocking.h
@@ -10,6 +11,7 @@ add_library(pf_core STATIC
     src/factory_cubes_data.cpp
     src/imprint_lpc.cpp
     src/lattice_eval.cpp
+    src/legacy.cpp
     src/modulation.cpp
     src/params.cpp
     src/preset.cpp

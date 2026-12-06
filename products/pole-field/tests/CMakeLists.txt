@@ -1,7 +1,8 @@
-add_executable(pf-core-tests core/CoreTests.cpp)
+add_executable(pf-core-tests core/CoreTests.cpp core/LegacyTests.cpp)
 hba_build_for_host_only(pf-core-tests)
 target_link_libraries(pf-core-tests PRIVATE pf_core Catch2::Catch2WithMain pf_warnings)
-target_compile_definitions(pf-core-tests PRIVATE PF_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
+target_compile_definitions(pf-core-tests PRIVATE PF_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
+                                                 PF_LEGACY_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/1.1.3")
 catch_discover_tests(pf-core-tests DISCOVERY_MODE PRE_TEST)
 
 # The shared DSP tests also run here: the modules job builds them only on Linux, so this is where they meet macOS,
@@ -30,6 +31,7 @@ if(PF_BUILD_PLUGIN)
             "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/MacFileDropTests.mm")
     endif()
     target_link_libraries(pf-plugin-tests PRIVATE PoleField Catch2::Catch2WithMain pf_warnings)
+    target_compile_definitions(pf-plugin-tests PRIVATE PF_LEGACY_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/1.1.3")
     catch_discover_tests(pf-plugin-tests DISCOVERY_MODE PRE_TEST)
 endif()
 

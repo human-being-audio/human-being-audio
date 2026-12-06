@@ -40,7 +40,6 @@ std::optional<lc::PresetData> Presets::parseUser(std::string_view json) {
     if (!preset) {
         const auto root = hba::core::Json::parse(json, nullptr, false);
         const auto name = root.is_object() ? hba::core::jsonStringOr(root, "name", "(unnamed)") : "(unreadable)";
-        // A user preset saved by Livecut Redux 2.1 or earlier is in other units and is not converted.
         juce::Logger::writeToLog("Livecut Redux skipped the user preset \"" + juce::String::fromUTF8(name.c_str()) +
                                  "\": " + juce::String(error));
     }
@@ -57,7 +56,8 @@ void Presets::scan() {
         },
         categoryRank, false);
     hba::host::appendUserPresets(
-        presets_, userDirectory(), [this](std::string_view json) { return parseUser(json); }, kUserCategory, true);
+        presets_, userDirectory(), hba::host::earlierUserPresetDirectory("Livecut Redux"),
+        [this](std::string_view json) { return parseUser(json); }, kUserCategory);
     // As the host will hold them, so a preset's values are the values it plays.
     for (auto& preset : presets_)
         preset.params = settled(preset.params);
