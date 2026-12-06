@@ -68,8 +68,8 @@ RESEARCH_GAIN_SOURCES = (
 # product missing here starts first, its cost unknown.
 MACOS_LONGEST_FIRST = ("continuum", "bench", "valence", "tract-form", "cutline", "lineage", "ligature", "pole-field",
                        "torus-glide", "datum", "strike-body", "prism-vein")
-# Repository files outside web/ that the website's own tests read (web/tests/*.test.mjs and release_manifests.py).
-# The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guideExcerpts.test.mjs).
+# Repository files outside web/ that the website's own tests read (web/tests/*.test.ts and release_manifests.py).
+# The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guide-excerpts.test.ts).
 WEBSITE_INPUTS = re.compile(
     r"products/[^/]+/presets/|products/cutline/(patterns|fills)/|products/pole-field/(core|engine)/src/|"
     r"modules/dsp/include/hba/dsp/adaa\.h$|factory/release/release\.py$")

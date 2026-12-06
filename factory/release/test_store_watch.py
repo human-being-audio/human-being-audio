@@ -17,7 +17,7 @@ def recorded(name):
     return json.loads((FIXTURES / name).read_text())
 
 
-# The site's answer in site.json is what web/tests/storeStatus.test.mjs gets from /api/store for
+# The site's answer in site.json is what web/tests/store-status.test.ts gets from /api/store for
 # Polar's recorded products: Cutline live, Lineage archived, the edition live, Tract Form unconfigured.
 SITE = recorded("site.json")
 KEYS = list(SITE["items"])

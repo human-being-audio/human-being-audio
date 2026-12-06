@@ -1,289 +1,569 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { FAMILIES, FIELD_GUIDE_CHAPTERS, PRODUCTS, PRODUCT_SLUGS, SCULPTURE_FORMS, STUDIO } from "../lib/catalog.mjs";
-import { readCatalog } from "../lib/releases.mjs";
-import { pluginPath } from "../lib/structuredData.mjs";
-import audioManifest from "../app/audioManifest.json" with { type: "json" };
-import { FORM_BUILDERS } from "../app/sculpture/forms/index.js";
-import robots from "../app/robots.js";
-import sitemap from "../app/sitemap.js";
+import { readdir } from "node:fs/promises";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-test("catalog SSOT stays in strict parity with studio.json, sculpture forms, field guides, and audioManifest", () => {
+import audioManifest from "../app/audioManifest.json" with { type: "json" };
+import robots from "../app/robots.ts";
+import { FORM_BUILDERS } from "../app/sculpture/forms/index.ts";
+import sitemap from "../app/sitemap.ts";
+import {
+  FAMILIES,
+  FIELD_GUIDE_CHAPTERS,
+  isProductSlug,
+  PRODUCT_SLUGS,
+  PRODUCTS,
+  SCULPTURE_FORMS,
+  STUDIO,
+} from "../lib/catalog.ts";
+import type { Platform, ProductSlug } from "../lib/catalog.ts";
+import { readCatalog } from "../lib/releases.ts";
+import { pluginPath } from "../lib/structured-data.ts";
+
+interface ReleaseManifestAsset {
+  file: string;
+  bytes: number;
+  sha256: string;
+}
+
+interface ReleaseManifestFixture {
+  product: ProductSlug;
+  version: string;
+  source: string;
+  downloads: Record<Platform, ReleaseManifestAsset>;
+}
+
+interface MockAsset {
+  name: string;
+  size?: number;
+  digest?: string;
+  browser_download_url: string;
+}
+
+interface MockRow {
+  tag_name: string;
+  published_at?: string;
+  target_commitish: string;
+  html_url?: string;
+  assets: MockAsset[];
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const parseAsset = (value: unknown): ReleaseManifestAsset => {
+  if (
+    !isRecord(value) ||
+    typeof value.file !== "string" ||
+    typeof value.bytes !== "number" ||
+    typeof value.sha256 !== "string"
+  ) {
+    throw new Error("Invalid fixture asset");
+  }
+  return { bytes: value.bytes, file: value.file, sha256: value.sha256 };
+};
+
+const readFactoryManifests = (): ReleaseManifestFixture[] => {
+  const script = fileURLToPath(
+    new URL("release_manifests.py", import.meta.url)
+  );
+  const parsed: unknown = JSON.parse(
+    execFileSync("python3", [script], { encoding: "utf-8" })
+  );
+  if (!Array.isArray(parsed)) {
+    throw new TypeError("Expected array from release_manifests.py");
+  }
+  return parsed.map((item): ReleaseManifestFixture => {
+    if (
+      !isRecord(item) ||
+      typeof item.product !== "string" ||
+      !isProductSlug(item.product) ||
+      typeof item.version !== "string" ||
+      typeof item.source !== "string" ||
+      !isRecord(item.downloads)
+    ) {
+      throw new Error("Invalid factory release manifest");
+    }
+    return {
+      downloads: {
+        macos: parseAsset(item.downloads.macos),
+        windows: parseAsset(item.downloads.windows),
+        linux: parseAsset(item.downloads.linux),
+      },
+      product: item.product,
+      source: item.source,
+      version: item.version,
+    };
+  });
+};
+
+void test("catalog SSOT stays in strict parity with studio.json, sculpture forms, field guides, and audioManifest", () => {
   assert.deepEqual(PRODUCT_SLUGS, Object.keys(STUDIO.products));
   assert.equal(PRODUCTS.length, PRODUCT_SLUGS.length);
-  const validForms = new Set(SCULPTURE_FORMS.map((f) => f.id));
+  const validForms = new Set(SCULPTURE_FORMS.map((form) => form.id));
   for (const product of PRODUCTS) {
-    assert.ok(product.name && product.kind && product.body && product.alt && product.credits);
-    assert.ok(Number.isFinite(product.hue) && product.hue >= 0 && product.hue < 360);
-    assert.ok(validForms.has(product.form), `Unknown form ${product.form} for ${product.slug}`);
-    assert.ok(Array.isArray(audioManifest[product.slug]), `No showcase clips for ${product.slug}`);
-    assert.equal(audioManifest[product.slug].length, 6, `${product.slug} needs six showcase clips`);
     assert.ok(
-      FIELD_GUIDE_CHAPTERS.some((ch) => ch.slug === product.slug && ch.hue === product.hue),
-      `Missing or hue-drifted field guide chapter for ${product.slug}`,
+      product.name.length > 0 &&
+        product.kind.length > 0 &&
+        product.body.length > 0 &&
+        product.alt.length > 0 &&
+        product.credits.length > 0
+    );
+    assert.ok(
+      Number.isFinite(product.hue) && product.hue >= 0 && product.hue < 360
+    );
+    assert.ok(
+      validForms.has(product.form),
+      `Unknown form ${product.form} for ${product.slug}`
+    );
+    const clips = audioManifest[product.slug];
+    assert.ok(Array.isArray(clips), `No showcase clips for ${product.slug}`);
+    assert.equal(clips.length, 6, `${product.slug} needs six showcase clips`);
+    assert.ok(
+      FIELD_GUIDE_CHAPTERS.some(
+        (chapter) =>
+          chapter.slug === product.slug && chapter.hue === product.hue
+      ),
+      `Missing or hue-drifted field guide chapter for ${product.slug}`
     );
   }
 });
-test("each plug-in has its own sculpture, glyph, family and one-line tagline", () => {
-  const forms = PRODUCTS.map((p) => p.form);
-  assert.equal(new Set(forms).size, forms.length, "two plug-ins share a sculpture");
-  assert.deepEqual(Object.keys(FORM_BUILDERS).sort(), [...forms].sort(), "app/sculpture/forms/index.js builds exactly the catalogue's forms");
-  const glyphs = readFileSync(new URL("../app/FormGlyph.jsx", import.meta.url), "utf8");
-  const drawn = [...glyphs.matchAll(/^ {2}(\w+): \(/gm)].map(([, form]) => form);
-  assert.deepEqual(drawn.sort(), [...forms].sort(), "app/FormGlyph.jsx draws exactly the catalogue's forms");
-  const families = new Set(FAMILIES.map((f) => f.id));
+
+void test("each plug-in has its own sculpture, glyph, family and one-line tagline", () => {
+  const forms = PRODUCTS.map((product) => product.form);
+  assert.equal(
+    new Set(forms).size,
+    forms.length,
+    "two plug-ins share a sculpture"
+  );
+  assert.deepEqual(
+    Object.keys(FORM_BUILDERS).toSorted(),
+    forms.toSorted(),
+    "app/sculpture/forms/index.ts builds exactly the catalogue's forms"
+  );
+  const glyphs = readFileSync(
+    new URL("../app/form-glyph.tsx", import.meta.url),
+    "utf-8"
+  );
+  const drawn = [...glyphs.matchAll(/^ {2}(?<form>\w+):/gmu)]
+    .map((match) => match.groups?.form)
+    .filter((form): form is string => form !== undefined);
+  assert.deepEqual(
+    drawn.toSorted(),
+    forms.toSorted(),
+    "app/form-glyph.tsx draws exactly the catalogue's forms"
+  );
+  const families = new Set(FAMILIES.map((family) => family.id));
   for (const product of PRODUCTS) {
     assert.ok(families.has(product.family), `${product.slug} has no family`);
-    assert.ok(product.tagline && product.tagline.length <= 90, `${product.slug} needs a tagline of at most 90 characters`);
+    assert.ok(
+      product.tagline.length > 0 && product.tagline.length <= 90,
+      `${product.slug} needs a tagline of at most 90 characters`
+    );
   }
 });
 
-test("the sitemap lists every plug-in page, support, about and the policies, and robots.txt points at it", () => {
+void test("the sitemap lists every plug-in page, support, about and the policies, and robots.txt points at it", () => {
   const urls = sitemap().map(({ url }) => new URL(url));
-  for (const { slug } of PRODUCTS) assert.ok(urls.some((u) => u.pathname === pluginPath(slug)), `${slug} missing from the sitemap`);
-  for (const path of ["/support", "/about", "/terms", "/privacy"]) assert.ok(urls.some((u) => u.pathname === path), `${path} missing from the sitemap`);
-  assert.ok(urls.every((u) => u.origin === new URL(STUDIO.website).origin));
+  for (const { slug } of PRODUCTS) {
+    assert.ok(
+      urls.some((url) => url.pathname === pluginPath(slug)),
+      `${slug} missing from the sitemap`
+    );
+  }
+  for (const pagePath of ["/support", "/about", "/terms", "/privacy"]) {
+    assert.ok(
+      urls.some((url) => url.pathname === pagePath),
+      `${pagePath} missing from the sitemap`
+    );
+  }
+  assert.ok(urls.every((url) => url.origin === new URL(STUDIO.website).origin));
   assert.equal(robots().sitemap, new URL("/sitemap.xml", STUDIO.website).href);
 });
 
 const repo = STUDIO.repository;
-const sha = "a".repeat(40),
-  digest = "b".repeat(64);
-function fixture(slug = "livecut-redux", version = "1.0.1") {
-  const stem =
-    (slug === "tract-form" ? "Tract-Form" : "Livecut-Redux") + "-" + version;
-  const tag = slug + "/v" + version;
-  const prefix = repo + "/releases/download/" + encodeURIComponent(tag) + "/";
-  const files = {
-    macos: stem + ".pkg",
-    windows: stem + "-windows-x64.exe",
-    linux: stem + "-ubuntu-26.04-x86_64.tar.gz",
+const sha = "a".repeat(40);
+const digest = "b".repeat(64);
+
+const fixture = (
+  slug: ProductSlug = "livecut-redux",
+  version = "1.0.1"
+): { row: MockRow; record: ReleaseManifestFixture } => {
+  const stem = `${slug === "tract-form" ? "Tract-Form" : "Livecut-Redux"}-${version}`;
+  const tag = `${slug}/v${version}`;
+  const prefix = `${repo}/releases/download/${encodeURIComponent(tag)}/`;
+  const files: Record<Platform, string> = {
+    linux: `${stem}-ubuntu-26.04-x86_64.tar.gz`,
+    macos: `${stem}.pkg`,
+    windows: `${stem}-windows-x64.exe`,
   };
-  const row = {
-    tag_name: tag,
-    published_at: "2026-11-21T12:00:00Z",
-    target_commitish: sha,
-    html_url: repo + "/releases/tag/" + tag,
+  const row: MockRow = {
     assets: [...Object.values(files), "release.json"].map((name) => ({
+      browser_download_url: `${prefix}${name}`,
+      digest: `sha256:${digest}`,
       name,
       size: 4,
-      digest: "sha256:" + digest,
-      browser_download_url: prefix + name,
     })),
+    html_url: `${repo}/releases/tag/${tag}`,
+    published_at: "2026-11-21T12:00:00Z",
+    tag_name: tag,
+    target_commitish: sha,
   };
-  const record = {
+  const record: ReleaseManifestFixture = {
+    downloads: {
+      linux: { bytes: 4, file: files.linux, sha256: digest },
+      macos: { bytes: 4, file: files.macos, sha256: digest },
+      windows: { bytes: 4, file: files.windows, sha256: digest },
+    },
     product: slug,
-    version,
     source: sha,
-    downloads: Object.fromEntries(
-      Object.entries(files).map(([os, file]) => [
-        os,
-        { file, bytes: 4, sha256: digest },
-      ]),
-    ),
+    version,
   };
-  return { row, record };
-}
-test("empty studio, drafts, previews and archive tags supply no download", async () => {
+  return { record, row };
+};
+
+void test("empty studio, drafts, previews and archive tags supply no download", async () => {
   const { row } = fixture();
   assert.deepEqual(
-    await readCatalog(async () => [
-      { ...row, draft: true },
-      { ...row, prerelease: true },
-      { ...row, tag_name: "archive/livecut-redux/tags/v1.0.0" },
-    ]),
-    { releases: [], errors: new Map() },
+    await readCatalog(
+      async () =>
+        await Promise.resolve([
+          { ...row, draft: true },
+          { ...row, prerelease: true },
+          { ...row, tag_name: "archive/livecut-redux/tags/v1.0.0" },
+        ])
+    ),
+    { errors: new Map(), releases: [] }
   );
 });
-test("each product resolves to its highest public numeric version across pages", async () => {
-  const a = fixture(),
-    b = fixture("livecut-redux", "1.0.10"),
-    other = fixture("tract-form", "0.2.0");
-  const rows = Array.from({ length: 100 }, () => a.row);
-  const { releases: result } = await readCatalog(async (url) =>
-    url.endsWith("page=1")
-      ? rows
-      : url.endsWith("page=2")
-        ? [b.row, other.row]
-        : url.includes("Tract-Form") || url.includes("tract-form")
-          ? other.record
-          : b.record,
-  );
+
+void test("each product resolves to its highest public numeric version across pages", async () => {
+  const older = fixture();
+  const newer = fixture("livecut-redux", "1.0.10");
+  const other = fixture("tract-form", "0.2.0");
+  const rows = Array.from({ length: 100 }, () => older.row);
+  const { releases: result } = await readCatalog(async (url) => {
+    if (url.endsWith("page=1")) {
+      return await Promise.resolve(rows);
+    }
+    if (url.endsWith("page=2")) {
+      return await Promise.resolve([newer.row, other.row]);
+    }
+    if (url.includes("Tract-Form") || url.includes("tract-form")) {
+      return await Promise.resolve(other.record);
+    }
+    return await Promise.resolve(newer.record);
+  });
   assert.deepEqual(
-    result.map((x) => x.version),
-    ["1.0.10", "0.2.0"],
+    result.map((entry) => entry.version),
+    ["1.0.10", "0.2.0"]
   );
-  assert.equal(result[0].downloads.length, 3);
+  assert.equal(result[0]?.downloads.length, 3);
 });
-test("invalid asset digest, source, size or old repository URL fails explicitly", async () => {
-  for (const mutate of [
-    (f) => {
-      f.row.assets[0].digest = "sha256:" + "0".repeat(64);
+
+void test("invalid asset digest, source, size or old repository URL fails explicitly", async () => {
+  const mutations: ((item: {
+    row: MockRow;
+    record: ReleaseManifestFixture;
+  }) => void)[] = [
+    (item) => {
+      const [first] = item.row.assets;
+      if (first !== undefined) {
+        first.digest = `sha256:${"0".repeat(64)}`;
+      }
     },
-    (f) => {
-      f.record.source = "c".repeat(40);
+    (item) => {
+      item.record.source = "c".repeat(40);
     },
-    (f) => {
-      f.record.downloads.windows.bytes = 15;
+    (item) => {
+      item.record.downloads.windows.bytes = 15;
     },
-    (f) => {
-      f.row.assets[0].browser_download_url =
-        "https://github.com/seandearnaley/livecut/releases/download/v1/file.pkg";
+    (item) => {
+      const [first] = item.row.assets;
+      if (first !== undefined) {
+        first.browser_download_url =
+          "https://github.com/seandearnaley/livecut/releases/download/v1/file.pkg";
+      }
     },
-    (f) => {
-      f.row.assets[3].browser_download_url = "https://example.com/release.json";
+    (item) => {
+      const manifest = item.row.assets.at(3);
+      if (manifest !== undefined) {
+        manifest.browser_download_url = "https://example.com/release.json";
+      }
     },
-    (f) => {
-      f.row.assets.pop();
+    (item) => {
+      item.row.assets.pop();
     },
-  ]) {
-    const f = fixture();
-    mutate(f);
-    const { releases, errors } = await readCatalog(async (url) =>
-      url.includes("api.github.com") ? [f.row] : f.record,
+  ];
+  await Promise.all(
+    mutations.map(async (mutate) => {
+      const item = fixture();
+      mutate(item);
+      const { releases, errors } = await readCatalog(
+        async (url) =>
+          await Promise.resolve(
+            url.includes("api.github.com") ? [item.row] : item.record
+          )
+      );
+      assert.deepEqual(releases, []);
+      assert.deepEqual([...errors.keys()], ["livecut-redux"]);
+    })
+  );
+});
+
+void test("release-list failures are reported for the whole catalogue", async () => {
+  await assert.rejects(
+    readCatalog(
+      async () => await Promise.reject(new Error("list fetch failed"))
+    ),
+    /list fetch failed/u
+  );
+  await assert.rejects(
+    readCatalog(async () => await Promise.resolve({})),
+    /Expected a GitHub release list/u
+  );
+});
+
+void test("one invalid factory manifest withholds only that product’s three download links", async () => {
+  const records = readFactoryManifests();
+  const manifests = new Map<string, ReleaseManifestFixture>();
+  const rows: MockRow[] = records.map((record) => {
+    const tag = `${record.product}/v${record.version}`;
+    const base = `${repo}/releases/download/${encodeURIComponent(tag)}/`;
+    manifests.set(`${base}release.json`, record);
+    const assets: MockAsset[] = Object.values(record.downloads).map(
+      ({ file, bytes, sha256 }) => ({
+        browser_download_url: `${base}${file}`,
+        digest: `sha256:${sha256}`,
+        name: file,
+        size: bytes,
+      })
     );
-    assert.deepEqual(releases, []);
-    assert.deepEqual([...errors.keys()], ["livecut-redux"]);
-  }
-});
-
-test("release-list failures are reported for the whole catalogue", async () => {
-  await assert.rejects(readCatalog(async () => { throw new Error("list fetch failed"); }), /list fetch failed/);
-  await assert.rejects(readCatalog(async () => ({})), /Expected a GitHub release list/);
-});
-
-test("one invalid factory manifest withholds only that product’s three download links", async () => {
-  const script = fileURLToPath(new URL("./release_manifests.py", import.meta.url));
-  const records = JSON.parse(execFileSync("python3", [script], { encoding: "utf8" }));
-  const manifests = new Map();
-  const rows = records.map((record) => {
-    const tag = record.product + "/v" + record.version;
-    const base = repo + "/releases/download/" + encodeURIComponent(tag) + "/";
-    manifests.set(base + "release.json", record);
-    const assets = Object.values(record.downloads).map(({ file, bytes, sha256 }) => ({
-      name: file, size: bytes, digest: "sha256:" + sha256, browser_download_url: base + file,
-    }));
-    assets.push({ name: "release.json", browser_download_url: base + "release.json" });
-    return { tag_name: tag, target_commitish: record.source, assets };
+    assets.push({
+      browser_download_url: `${base}release.json`,
+      name: "release.json",
+    });
+    return { assets, tag_name: tag, target_commitish: record.source };
   });
   const broken = records.find((record) => record.product === "cutline");
+  assert.ok(broken !== undefined);
   broken.downloads.linux.sha256 = "0".repeat(64);
-  const { releases, errors } = await readCatalog(async (url) =>
-    url.startsWith("https://api.github.com/") ? rows : manifests.get(url),
+  const { releases, errors } = await readCatalog(
+    async (url) =>
+      await Promise.resolve(
+        url.startsWith("https://api.github.com/") ? rows : manifests.get(url)
+      )
   );
 
   assert.deepEqual([...errors.keys()], ["cutline"]);
-  assert.match(errors.get("cutline").message, /cutline\/v/);
-  assert.deepEqual(releases.map((r) => r.product), PRODUCT_SLUGS.filter((slug) => slug !== "cutline"));
+  const cutlineError = errors.get("cutline");
+  assert.ok(cutlineError !== undefined);
+  assert.match(cutlineError.message, /cutline\/v/u);
+  assert.deepEqual(
+    releases.map((entry) => entry.product),
+    PRODUCT_SLUGS.filter((slug) => slug !== "cutline")
+  );
   for (const release of releases) {
-    const row = rows.find((entry) => entry.tag_name === release.product + "/v" + release.version);
+    const row = rows.find(
+      (entry) => entry.tag_name === `${release.product}/v${release.version}`
+    );
+    assert.ok(row !== undefined);
     const paid = STUDIO.products[release.product].tier === "paid";
     // A paid product's installers still on its release keep a verified url, marked as the
     // store's: the page links them only where this deployment doesn't sell it.
     assert.deepEqual(
-      release.downloads.map((d) => d.url),
-      row.assets.slice(0, 3).map((a) => a.browser_download_url),
+      release.downloads.map((asset) => asset.url),
+      row.assets.slice(0, 3).map((asset) => asset.browser_download_url)
     );
-    assert.deepEqual(release.downloads.map((d) => Boolean(d.store)), [paid, paid, paid]);
-    assert.deepEqual(release.downloads.map((d) => d.os), ["macos", "windows", "linux"]);
+    assert.deepEqual(
+      release.downloads.map((asset) => Boolean(asset.store)),
+      [paid, paid, paid]
+    );
+    assert.deepEqual(
+      release.downloads.map((asset) => asset.os),
+      ["macos", "windows", "linux"]
+    );
   }
-  assert.equal(releases.flatMap((r) => r.downloads).length, (PRODUCT_SLUGS.length - 1) * 3);
+  assert.equal(
+    releases.flatMap((entry) => entry.downloads).length,
+    (PRODUCT_SLUGS.length - 1) * 3
+  );
 });
 
-test("a paid installer left on a release must still match its record", async () => {
-  const records = JSON.parse(execFileSync("python3", [fileURLToPath(new URL("./release_manifests.py", import.meta.url))], { encoding: "utf8" }));
-  const record = records.find(({ product }) => STUDIO.products[product].tier === "paid");
-  const tag = record.product + "/v" + record.version;
-  const base = repo + "/releases/download/" + encodeURIComponent(tag) + "/";
-  const assets = Object.values(record.downloads).map(({ file, bytes, sha256 }) => ({
-    name: file, size: bytes, digest: "sha256:" + sha256, browser_download_url: base + file,
-  }));
-  assets[0].digest = "sha256:" + "0".repeat(64);
-  assets.push({ name: "release.json", browser_download_url: base + "release.json" });
-  const row = { tag_name: tag, target_commitish: record.source, assets };
-  const { releases, errors } = await readCatalog(async (url) =>
-    url.startsWith("https://api.github.com/") ? [row] : record,
+void test("a paid installer left on a release must still match its record", async () => {
+  const records = readFactoryManifests();
+  const record = records.find(
+    ({ product }) => STUDIO.products[product].tier === "paid"
+  );
+  assert.ok(record !== undefined);
+  const tag = `${record.product}/v${record.version}`;
+  const base = `${repo}/releases/download/${encodeURIComponent(tag)}/`;
+  const assets: MockAsset[] = Object.values(record.downloads).map(
+    ({ file, bytes, sha256 }) => ({
+      browser_download_url: `${base}${file}`,
+      digest: `sha256:${sha256}`,
+      name: file,
+      size: bytes,
+    })
+  );
+  const [firstAsset] = assets;
+  assert.ok(firstAsset !== undefined);
+  firstAsset.digest = `sha256:${"0".repeat(64)}`;
+  assets.push({
+    browser_download_url: `${base}release.json`,
+    name: "release.json",
+  });
+  const row: MockRow = {
+    assets,
+    tag_name: tag,
+    target_commitish: record.source,
+  };
+  const { releases, errors } = await readCatalog(
+    async (url) =>
+      await Promise.resolve(
+        url.startsWith("https://api.github.com/") ? [row] : record
+      )
   );
   assert.deepEqual(releases, []);
   assert.deepEqual([...errors.keys()], [record.product]);
 });
 
-test("a paid release without public installers still resolves from its record", async () => {
-  const records = JSON.parse(execFileSync("python3", [fileURLToPath(new URL("./release_manifests.py", import.meta.url))], { encoding: "utf8" }));
-  const record = records.find(({ product }) => STUDIO.products[product].tier === "paid");
-  const tag = record.product + "/v" + record.version;
-  const base = repo + "/releases/download/" + encodeURIComponent(tag) + "/";
-  const row = {
+void test("a paid release without public installers still resolves from its record", async () => {
+  const records = readFactoryManifests();
+  const record = records.find(
+    ({ product }) => STUDIO.products[product].tier === "paid"
+  );
+  assert.ok(record !== undefined);
+  const tag = `${record.product}/v${record.version}`;
+  const base = `${repo}/releases/download/${encodeURIComponent(tag)}/`;
+  const row: MockRow = {
+    assets: [
+      { browser_download_url: `${base}release.json`, name: "release.json" },
+    ],
     tag_name: tag,
     target_commitish: record.source,
-    assets: [{ name: "release.json", browser_download_url: base + "release.json" }],
   };
-  const { releases: [release], errors } = await readCatalog(async (url) =>
-    url.startsWith("https://api.github.com/") ? [row] : record,
+  const {
+    releases: [release],
+    errors,
+  } = await readCatalog(
+    async (url) =>
+      await Promise.resolve(
+        url.startsWith("https://api.github.com/") ? [row] : record
+      )
   );
   assert.equal(errors.size, 0);
-  assert.deepEqual(release.downloads.map(({ os, store, url }) => [os, Boolean(store), Boolean(url)]), [
-    ["macos", true, false],
-    ["windows", true, false],
-    ["linux", true, false],
-  ]);
+  assert.ok(release !== undefined);
+  assert.deepEqual(
+    release.downloads.map(({ os, store, url }) => [
+      os,
+      Boolean(store),
+      Boolean(url),
+    ]),
+    [
+      ["macos", true, false],
+      ["windows", true, false],
+      ["linux", true, false],
+    ]
+  );
 });
 
-test("a free release still needs every installer on GitHub", async () => {
-  const records = JSON.parse(execFileSync("python3", [fileURLToPath(new URL("./release_manifests.py", import.meta.url))], { encoding: "utf8" }));
-  const record = records.find(({ product }) => STUDIO.products[product].tier === "free");
-  const tag = record.product + "/v" + record.version;
-  const base = repo + "/releases/download/" + encodeURIComponent(tag) + "/";
+void test("a free release still needs every installer on GitHub", async () => {
+  const records = readFactoryManifests();
+  const record = records.find(
+    ({ product }) => STUDIO.products[product].tier === "free"
+  );
+  assert.ok(record !== undefined);
+  const tag = `${record.product}/v${record.version}`;
+  const base = `${repo}/releases/download/${encodeURIComponent(tag)}/`;
   const { linux } = record.downloads;
-  const row = {
+  const row: MockRow = {
+    assets: [
+      {
+        browser_download_url: `${base}${linux.file}`,
+        digest: `sha256:${linux.sha256}`,
+        name: linux.file,
+        size: linux.bytes,
+      },
+      { browser_download_url: `${base}release.json`, name: "release.json" },
+    ],
     tag_name: tag,
     target_commitish: record.source,
-    assets: [
-      { name: linux.file, size: linux.bytes, digest: "sha256:" + linux.sha256, browser_download_url: base + linux.file },
-      { name: "release.json", browser_download_url: base + "release.json" },
-    ],
   };
-  const { releases, errors } = await readCatalog(async (url) =>
-    url.startsWith("https://api.github.com/") ? [row] : record,
+  const { releases, errors } = await readCatalog(
+    async (url) =>
+      await Promise.resolve(
+        url.startsWith("https://api.github.com/") ? [row] : record
+      )
   );
   assert.deepEqual(releases, []);
   assert.deepEqual([...errors.keys()], [record.product]);
 });
 
-test("the CI credential only accompanies release API requests", async (t) => {
+void test("the CI credential only accompanies release API requests", async (t) => {
   const { row, record } = fixture();
-  t.mock.method(globalThis, "fetch", async (url, init) => {
-    const apiRequest = new URL(url).origin === "https://api.github.com";
-    assert.equal(new Headers(init.headers).get("authorization"), apiRequest ? "Bearer test-token" : null);
-    return Response.json(apiRequest ? [row] : record);
-  });
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const targetUrl =
+        typeof input === "string" || input instanceof URL
+          ? input.toString()
+          : input.url;
+      const apiRequest = new URL(targetUrl).origin === "https://api.github.com";
+      assert.equal(
+        new Headers(init?.headers).get("authorization"),
+        apiRequest ? "Bearer test-token" : null
+      );
+      return await Promise.resolve(Response.json(apiRequest ? [row] : record));
+    }
+  );
   const previous = process.env.STUDIO_RELEASES_TOKEN;
   process.env.STUDIO_RELEASES_TOKEN = "test-token";
   t.after(() => {
-    if (previous === undefined) delete process.env.STUDIO_RELEASES_TOKEN;
-    else process.env.STUDIO_RELEASES_TOKEN = previous;
+    if (previous === undefined) {
+      delete process.env.STUDIO_RELEASES_TOKEN;
+    } else {
+      process.env.STUDIO_RELEASES_TOKEN = previous;
+    }
   });
-  const { releases: [release] } = await readCatalog();
+  const {
+    releases: [release],
+  } = await readCatalog();
+  assert.ok(release !== undefined);
   assert.equal(release.downloads.length, 3);
 });
 
-test("every product’s catalog credits match the factory bank shipped in products/*/presets", async () => {
-  const { readdir } = await import("node:fs/promises");
-  for (const product of PRODUCTS) {
-    const presetDir = new URL(`../../products/${product.slug}/presets/`, import.meta.url);
-    const presetCount = (await readdir(presetDir)).filter((name) => name.endsWith(".json")).length;
-    assert.ok(
-      product.credits.includes(`${presetCount} factory presets`) ||
-        product.credits.includes(`${presetCount} factory songs`),
-      `Preset count mismatch for ${product.slug}: disk has ${presetCount}, credits say "${product.credits}"`,
-    );
-  }
-  const counts = await Promise.all(["patterns", "fills", "presets"].map(async (directory) =>
-    (await readdir(new URL(`../../products/cutline/${directory}/`, import.meta.url))).filter(name => name.endsWith(".json")).length));
+void test("every product’s catalog credits match the factory bank shipped in products/*/presets", async () => {
+  await Promise.all(
+    PRODUCTS.map(async (product) => {
+      const presetDir = new URL(
+        `../../products/${product.slug}/presets/`,
+        import.meta.url
+      );
+      const entries = await readdir(presetDir);
+      const presetCount = entries.filter((name) =>
+        name.endsWith(".json")
+      ).length;
+      assert.ok(
+        product.credits.includes(`${presetCount} factory presets`) ||
+          product.credits.includes(`${presetCount} factory songs`),
+        `Preset count mismatch for ${product.slug}: disk has ${presetCount}, credits say "${product.credits}"`
+      );
+    })
+  );
+  const counts = await Promise.all(
+    ["patterns", "fills", "presets"].map(async (directory) => {
+      const entries = await readdir(
+        new URL(`../../products/cutline/${directory}/`, import.meta.url)
+      );
+      return entries.filter((name) => name.endsWith(".json")).length;
+    })
+  );
   const cutline = PRODUCTS.find(({ slug }) => slug === "cutline");
+  assert.ok(cutline !== undefined);
   const [patterns, fills, presets] = counts;
   assert.ok(cutline.credits.includes(`${patterns} patterns`));
   assert.ok(cutline.credits.includes(`${fills} fills`));
