@@ -742,40 +742,22 @@ class OscView {
     std::array<int, 9> order_{};
 };
 
-// Which of the shared oscillator controls a mode actually reads (from VoiceOscillator).
-bool modeUses(OscMode mode, ParamId id) {
-    const bool hyper = mode == OscMode::hyperSaw || mode == OscMode::hyperPulse;
-    switch (id) {
-    case ParamId::hyperDensity:
-        return hyper;
-    case ParamId::hyperDetune:
-        return hyper || mode == OscMode::grainComplex || mode == OscMode::tzfm;
-    case ParamId::hyperSpread:
-        return hyper || mode == OscMode::formant || mode == OscMode::grainComplex;
-    case ParamId::wtMorph:
-        return mode != OscMode::hyperSaw;
-    case ParamId::osc1Shape:
-        return mode != OscMode::wavetable;
-    default:
-        return true;
-    }
-}
-
-// The oscillators share these controls, so one is in play if either oscillator's mode reads it.
+// The oscillators share these controls, so one is in play if either oscillator's mode reads it. Detune also
+// spreads a unison stack.
 std::function<bool()> oscUses(Context& ctx, ParamId id) {
     return [&ctx, id] {
         const auto mode = [&ctx](ParamId m) {
             return static_cast<OscMode>(static_cast<int>(std::lround(ctx.model.get(m))));
         };
-        return modeUses(mode(ParamId::osc1Mode), id) || modeUses(mode(ParamId::osc2Mode), id);
+        const auto play = static_cast<PlayMode>(static_cast<int>(std::lround(ctx.model.get(ParamId::playMode))));
+        return oscModeReads(mode(ParamId::osc1Mode), id) || oscModeReads(mode(ParamId::osc2Mode), id) ||
+               (id == ParamId::hyperDetune && unisonDetunes(play));
     };
 }
 
-// A table is read by every mode except the swarms and Classic VA.
-std::function<bool()> readsTable(Context& ctx, ParamId modeId) {
-    return [&ctx, modeId] {
-        const auto mode = static_cast<OscMode>(static_cast<int>(std::lround(ctx.model.get(modeId))));
-        return mode != OscMode::hyperSaw && mode != OscMode::hyperPulse && mode != OscMode::classicVa;
+std::function<bool()> readsTable(Context& ctx, ParamId modeId, ParamId tableId) {
+    return [&ctx, modeId, tableId] {
+        return oscModeReads(static_cast<OscMode>(static_cast<int>(std::lround(ctx.model.get(modeId)))), tableId);
     };
 }
 
@@ -805,7 +787,7 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
     Page& p = *page;
     if (which == 0) {
         p.tokens(ParamId::osc1Mode);
-        p.chooser(ParamId::osc1Wave, "TABLE").setRelevant(readsTable(ctx, ParamId::osc1Mode));
+        p.chooser(ParamId::osc1Wave, "TABLE").setRelevant(readsTable(ctx, ParamId::osc1Mode, ParamId::osc1Wave));
         auto& density = p.valueAt(ParamId::hyperDensity, "DENSITY", 0, 0);
         density.setLive([&ctx] { return ctx.model.visuals().effDensity; });
         density.setRelevant(oscUses(ctx, ParamId::hyperDensity));
@@ -869,7 +851,7 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
         };
     } else if (which == 1) {
         p.tokens(ParamId::osc2Mode);
-        p.chooser(ParamId::osc2Wave, "TABLE").setRelevant(readsTable(ctx, ParamId::osc2Mode));
+        p.chooser(ParamId::osc2Wave, "TABLE").setRelevant(readsTable(ctx, ParamId::osc2Mode, ParamId::osc2Wave));
         // The engine's law: balance is Osc 2's share of the pair. Read-out and scale both say so.
         const auto share = [](float v) {
             const int o2 = static_cast<int>(std::lround(std::clamp((v + 1.0f) * 0.5f, 0.0f, 1.0f) * 100.0f));

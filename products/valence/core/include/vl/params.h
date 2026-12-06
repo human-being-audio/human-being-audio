@@ -395,6 +395,35 @@ enum class ParamId : std::size_t {
     count
 };
 
+// Whether an oscillator in `mode` reads a control the two oscillators share, or its own table (osc1Wave, osc2Wave).
+// The editor dims a control neither oscillator reads; the engine test "A dimmed oscillator control changes nothing"
+// holds each answer to the sound.
+constexpr bool oscModeReads(OscMode mode, ParamId id) noexcept {
+    const bool swarm = mode == OscMode::hyperSaw || mode == OscMode::hyperPulse;
+    switch (id) {
+    case ParamId::hyperDensity:
+        return swarm;
+    case ParamId::hyperDetune:
+        return swarm || mode == OscMode::grainComplex || mode == OscMode::tzfm;
+    case ParamId::hyperSpread:
+        return swarm || mode == OscMode::formant || mode == OscMode::grainComplex || mode == OscMode::tzfm;
+    case ParamId::wtMorph:
+        return mode != OscMode::hyperSaw;
+    case ParamId::osc1Shape:
+        return mode != OscMode::wavetable;
+    case ParamId::osc1Wave:
+    case ParamId::osc2Wave:
+        return !swarm;
+    default:
+        return true;
+    }
+}
+
+// The Unison play modes detune their stacked voices apart by Detune, whatever the oscillators' modes.
+constexpr bool unisonDetunes(PlayMode mode) noexcept {
+    return mode == PlayMode::unison2 || mode == PlayMode::unison4 || mode == PlayMode::unison4Spread;
+}
+
 inline constexpr std::size_t kParamCount = static_cast<std::size_t>(ParamId::count);
 
 // An LFO's controls, in the order each LFO lists them.
