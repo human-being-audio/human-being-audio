@@ -9,6 +9,7 @@
 !include "LogicLib.nsh"
 !include "Sections.nsh"
 !include "FileFunc.nsh"
+!include "WordFunc.nsh"
 !include "StrFunc.nsh"
 ${StrLoc}
 
@@ -99,6 +100,21 @@ Caption "${BUNDLE} · ${PUBLISHER}"
   RMDir /r "$COMMONFILES64\VST3\${_NAME}.vst3"
 !macroend
 
+; A plug-in installed in a newer version, by its own installer or a later bundle, stays as it is: an older
+; bundle rerun would otherwise put the older plug-in back. Its section is unticked, locked and named for the
+; version that stays, so neither the components page nor /PLUGINS= can choose it.
+!macro KeepNewer _SECTION _SLUG _NAME _VERSION
+  ReadRegStr $R0 HKLM "${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}" "DisplayVersion"
+  ${If} $R0 != ""
+    ${VersionCompare} $R0 "${_VERSION}" $R1
+    ${If} $R1 == 1
+      !insertmacro UnselectSection ${_SECTION}
+      !insertmacro SetSectionFlag ${_SECTION} ${SF_RO}
+      SectionSetText ${_SECTION} "${_NAME} (newer $R0 installed)"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 !include "$%BUNDLE_SECTIONS%"
 
 Function .onInit
@@ -111,6 +127,13 @@ Function .onInit
   ${If} $R9 == 0
     MessageBox MB_OK "/PLUGINS= names none of this bundle's plug-ins." /SD IDOK
     SetErrorLevel 2
+    Abort
+  ${EndIf}
+  Call KeepNewerInstalled
+  Call CountChosen
+  ${If} $R9 == 0
+    MessageBox MB_OK "Every plug-in chosen is already installed in a newer version, so there is nothing to install." /SD IDOK
+    SetErrorLevel 0
     Abort
   ${EndIf}
 FunctionEnd

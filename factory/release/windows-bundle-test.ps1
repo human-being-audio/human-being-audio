@@ -1,7 +1,8 @@
 param([Parameter(Mandatory)][string]$Manifest)
 $ErrorActionPreference = 'Stop'
 # Qualifies the signed All Plugins installer, from the repository root with the bundle.py env variables.
-# Choosing the last plug-in installs only it and its companions, and its own uninstaller removes them. Then
+# Choosing the last plug-in installs only it and its companions, a rerun leaves it alone once a newer version is
+# registered, and its own uninstaller removes them. Then
 # windows-test.ps1, the product installer's test, installs everything silently and runs the first plug-in end
 # to end before uninstalling it. Every other plug-in gets the same signature, Installed apps and VST3 identity
 # checks, and its own uninstaller must remove it, leaving no Human Being Audio folder behind.
@@ -46,7 +47,16 @@ if ($products.Count -gt 1) {
             throw "$($product.name) was installed without being chosen"
         }
     }
-    Invoke-Installer (Get-Installed $chosen).Uninstaller '/S'
+    # Registered as a newer version, with its app gone: a rerun must neither bring the app back nor re-register it.
+    $installed = Get-Installed $chosen
+    $newer = "$([int]$chosen.version.Split('.')[0] + 1).0.0"
+    Set-ItemProperty -LiteralPath $installed.Key -Name DisplayVersion -Value $newer
+    Remove-Item -LiteralPath $installed.App
+    Invoke-Installer $installer "/S /PLUGINS=$($chosen.slug)"
+    if ((Test-Path -LiteralPath $installed.App) -or (Get-ItemProperty $installed.Key).DisplayVersion -ne $newer) {
+        throw "The bundle replaced $($chosen.name) $newer with its older $($chosen.version)"
+    }
+    Invoke-Installer $installed.Uninstaller '/S'
     if (!(Test-Gone $chosen)) { throw "The uninstaller left $($chosen.name) behind" }
 }
 
