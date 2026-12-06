@@ -247,4 +247,44 @@ test("every plug-in links a full version history page with rewritten links, resp
   await expect(
     page.getByRole("link", { name: "Version history and release notes →" })
   ).toHaveAttribute("href", "/plugins/aperture/changelog");
+
+  // Factory preset list renders grouped by category and matches the hero Sounds link.
+  const presetsSection = page.locator("#presets");
+  await expect(presetsSection).toBeVisible();
+  await expect(presetsSection.locator(".preset-group")).toHaveCount(6);
+  await expect(presetsSection.locator(".preset-group__list li")).toHaveCount(
+    36
+  );
+
+  // macOS install notes document Customize format choices and exact uninstall bundle paths.
+  await page
+    .locator("#get details")
+    .filter({ hasText: "macOS" })
+    .locator("summary")
+    .click();
+  await expect(page.locator("#get")).toContainText(
+    "/Library/Audio/Plug-Ins/Components/Aperture.component"
+  );
+  await expect(page.locator("#get")).toContainText("Customize");
+
+  // Aperture's full written manual renders every page without the work-in-progress notice.
+  await page.goto("/plugins/aperture/manual");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Aperture manual"
+  );
+  await expect(page.locator(".manual-note")).toHaveCount(0);
+  await expect(page.locator("#pages")).toBeVisible();
+  await fitsTheScreen(page);
+
+  // Home page renders the "Which one should I get?" guide linking all use cases cleanly.
+  await page.goto("/");
+  const guide = page.locator("#guide");
+  await expect(guide.getByRole("heading", { level: 2 })).toHaveText(
+    "Which one should I get?"
+  );
+  await expect(guide.locator(".picker-card")).toHaveCount(5);
+  await expect(
+    guide.locator('.picker-item[href="/plugins/aperture"]')
+  ).toHaveCount(1);
+  await fitsTheScreen(page);
 });
