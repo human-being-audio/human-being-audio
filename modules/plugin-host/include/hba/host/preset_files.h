@@ -146,8 +146,8 @@ inline std::vector<UserPresetFile> listUserPresetFiles(const std::filesystem::pa
     std::error_code ec;
     if (!fs::is_directory(folder, ec))
         return top;
-    for (fs::directory_iterator it(folder, fs::directory_options::skip_permission_denied, ec), end;
-         !ec && it != end; it.increment(ec)) {
+    for (fs::directory_iterator it(folder, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end;
+         it.increment(ec)) {
         if (detail::hidden(it->path()))
             continue;
         std::error_code probe;
@@ -202,8 +202,7 @@ inline int presetVersionIn(const hba::core::Json& root) {
 // that holds it, as the product's own listing does. `ambiguous` when that folder holds two by that name, so neither
 // is touched.
 inline PresetFileResult findUserPresetFile(const std::vector<std::filesystem::path>& folders, std::string_view category,
-                                           std::string_view name,
-                                           std::string_view topCategory = kUserPresetCategory) {
+                                           std::string_view name, std::string_view topCategory = kUserPresetCategory) {
     PresetFileResult result;
     result.status = PresetFileStatus::missing;
     result.name = std::string(name);
@@ -301,8 +300,8 @@ inline PresetSaveResult renameUserPreset(const std::filesystem::path& file, std:
     PresetFileResult read;
     const auto text = detail::readFileText(file, read);
     if (!text) {
-        result.status = read.status == PresetFileStatus::missing ? PresetSaveStatus::missing
-                                                                  : PresetSaveStatus::writeFailed;
+        result.status =
+            read.status == PresetFileStatus::missing ? PresetSaveStatus::missing : PresetSaveStatus::writeFailed;
         result.file = file;
         result.reason = read.status == PresetFileStatus::tooLarge ? "It is too large to be a preset." : read.reason;
         return result;
@@ -330,7 +329,8 @@ inline PresetSaveResult renameUserPreset(const std::filesystem::path& file, std:
 
 // Copies the player's preset to `destination`, a file they chose (the system's save dialog has asked before
 // replacing one), through a temporary file so a failed copy leaves what was there.
-inline PresetFileResult exportPresetFile(const std::filesystem::path& source, const std::filesystem::path& destination) {
+inline PresetFileResult exportPresetFile(const std::filesystem::path& source,
+                                         const std::filesystem::path& destination) {
     PresetFileResult result;
     result.file = source;
     const auto text = detail::readFileText(source, result);

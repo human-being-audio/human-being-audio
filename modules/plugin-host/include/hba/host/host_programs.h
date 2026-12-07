@@ -57,7 +57,8 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
 
     HostPrograms(juce::AudioProcessor& processor, juce::ValueTree& session, Bank bank,
                  std::span<const std::string_view> programs)
-        : processor_(processor), session_(session), bank_(std::move(bank)), programs_(programs.begin(), programs.end()) {
+        : processor_(processor), session_(session), bank_(std::move(bank)),
+          programs_(programs.begin(), programs.end()) {
         lastName_ = bank_.currentName();
         const int program = programOf(lastName_);
         current_.store(std::max(0, program));
@@ -128,12 +129,13 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
     // The usual glue: a presets object with entries() or all(), load(index), currentName(), setCurrentName(name), a
     // public scanPresets() or scan(), and a static userDirectory(). A product whose loading does more starts from this.
     template <typename PresetsT> static Bank bankOf(PresetsT& presets) {
-        static_assert(requires { PresetsT::userDirectory(); },
-                      "Make the product's Presets::userDirectory() public: the library's file actions act there.");
-        static_assert(requires { presets.scanPresets(); } || requires { presets.scan(); } ||
-                          requires { presets.rescan(); },
-                      "Make the product's Presets::scanPresets() (or scan()) public: the library reads the player's "
-                      "folder again after a rename, an import or a move to the trash.");
+        static_assert(
+            requires { PresetsT::userDirectory(); },
+            "Make the product's Presets::userDirectory() public: the library's file actions act there.");
+        static_assert(
+            requires { presets.scanPresets(); } || requires { presets.scan(); } || requires { presets.rescan(); },
+            "Make the product's Presets::scanPresets() (or scan()) public: the library reads the player's "
+            "folder again after a rename, an import or a move to the trash.");
         Bank bank;
         bank.names = [&presets] {
             std::vector<std::string> out;

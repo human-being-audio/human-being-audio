@@ -111,7 +111,7 @@ class Grid final : public Panel {
     }
 
     std::function<void(int entry)> onToggleFavourite;
-    std::function<void(int entry)> onPicked; // loaded from the list: what the file actions act on
+    std::function<void(int entry)> onPicked;                 // loaded from the list: what the file actions act on
     std::function<void(int entry, visage::Point at)> onMenu; // right-clicked, where
     std::function<bool()> onRename, onTrash; // F2, and Delete or Backspace: false when there is nothing to act on
 
@@ -411,8 +411,8 @@ class Library final : public Panel {
     void draw(visage::Canvas& canvas) override {
         hline(canvas, px(60.0f), px(48.0f), width() - px(120.0f), std::max(1.0f, px(0.8f)), context_.theme.inkA(0.1f));
         if (hasActions())
-            hline(canvas, px(60.0f), height() - px(kFooter) - px(6.0f), width() - px(120.0f),
-                  std::max(1.0f, px(0.8f)), context_.theme.inkA(0.1f));
+            hline(canvas, px(60.0f), height() - px(kFooter) - px(6.0f), width() - px(120.0f), std::max(1.0f, px(0.8f)),
+                  context_.theme.inkA(0.1f));
         if (empty_)
             text(canvas, context_,
                  category_ == 1 && search_text_.empty() ? "No favourites yet: click the star beside a preset"

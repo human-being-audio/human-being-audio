@@ -33,9 +33,10 @@ void writeText(const fs::path& path, const std::string& text) {
     std::ofstream(path, std::ios::binary) << text;
 }
 
-// With --user-presets naming a scratch folder, the library's file actions act on a player's folder made there afresh (a preset at the top, two in a "Sirens" sub-folder, one waiting to be imported) through
-// hba/host/preset_files.h, as the plug-in's do. The harness answers what the plug-in's dialogs would ask: a rename
-// adds " Renamed", the trash is a folder beside it, an export lands in "Exported".
+// With --user-presets naming a scratch folder, the library's file actions act on a player's folder made there afresh (a
+// preset at the top, two in a "Sirens" sub-folder, one waiting to be imported) through hba/host/preset_files.h, as the
+// plug-in's do. The harness answers what the plug-in's dialogs would ask: a rename adds " Renamed", the trash is a
+// folder beside it, an export lands in "Exported".
 class UserFolder {
   public:
     UserFolder(rm::ui::FakeModel& model, const fs::path& root, const std::string& seedPreset)

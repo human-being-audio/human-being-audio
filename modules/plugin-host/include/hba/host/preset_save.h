@@ -125,8 +125,7 @@ inline Placed placeFile(const std::filesystem::path& file, std::string_view text
     std::error_code ec;
     if (!replace && fs::exists(fs::symlink_status(file, ec)))
         return {PresetSaveStatus::exists, {}};
-    const auto temporary =
-        file.parent_path() / utf8Path("." + pathText(file.stem()) + "." + saveTag() + ".saving");
+    const auto temporary = file.parent_path() / utf8Path("." + pathText(file.stem()) + "." + saveTag() + ".saving");
     const auto fail = [&](std::string reason) {
         std::error_code ignored;
         fs::remove(temporary, ignored);

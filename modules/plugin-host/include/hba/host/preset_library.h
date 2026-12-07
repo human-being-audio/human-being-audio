@@ -91,11 +91,10 @@ class PresetLibrary {
     template <typename Work, typename Done> void inBackground(Work work, Done done) {
         pool_.addJob([alive = std::weak_ptr<bool>(alive_), work = std::move(work), done = std::move(done)]() mutable {
             auto result = work();
-            juce::MessageManager::callAsync(
-                [alive, done = std::move(done), result = std::move(result)]() mutable {
-                    if (const auto live = alive.lock(); live && *live)
-                        done(std::move(result));
-                });
+            juce::MessageManager::callAsync([alive, done = std::move(done), result = std::move(result)]() mutable {
+                if (const auto live = alive.lock(); live && *live)
+                    done(std::move(result));
+            });
         });
     }
 
@@ -131,17 +130,16 @@ class PresetLibrary {
         find(*chosen, [this, preset = *chosen](PresetFileResult found) {
             if (!found)
                 return report(found, "be renamed", "Preset not renamed");
-            dialog_.open(
-                preset.name,
-                [this, preset, file = found.file](const std::string& name, bool replace) {
-                    auto result = renameUserPreset(file, name, replace, moveToSystemTrash);
-                    if (result.ok())
-                        renamed(preset, result.name);
-                    else if (result.status == PresetSaveStatus::missing)
-                        changed();
-                    return result;
-                },
-                &over_, {"Rename preset", "Rename", "Preset not renamed", replacingWords()});
+            dialog_.open(preset.name,
+                         [this, preset, file = found.file](const std::string& name, bool replace) {
+                             auto result = renameUserPreset(file, name, replace, moveToSystemTrash);
+                             if (result.ok())
+                                 renamed(preset, result.name);
+                             else if (result.status == PresetSaveStatus::missing)
+                                 changed();
+                             return result;
+                         },
+                         &over_, {"Rename preset", "Rename", "Preset not renamed", replacingWords()});
         });
     }
 
@@ -168,8 +166,8 @@ class PresetLibrary {
         if (!chosen)
             return;
         const auto title = juce::String("Move to ") + trashName() + "?";
-        const auto message = "\"" + text(chosen->name) + "\" goes to the " + trashName() +
-                             ", where it can be put back from.";
+        const auto message =
+            "\"" + text(chosen->name) + "\" goes to the " + trashName() + ", where it can be put back from.";
         ask(title, message, {juce::String("Move to ") + trashName(), "Cancel"}, [this, preset = *chosen](int choice) {
             if (choice != 1)
                 return;
@@ -194,31 +192,31 @@ class PresetLibrary {
         find(*chosen, [this](PresetFileResult found) {
             if (!found)
                 return report(found, "be exported", "Preset not exported");
-            const auto start = (exportFolder_.isDirectory()
-                                    ? exportFolder_
-                                    : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory))
-                                   .getChildFile(fileOf(found.file).getFileName());
+            const auto start =
+                (exportFolder_.isDirectory() ? exportFolder_
+                                             : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory))
+                    .getChildFile(fileOf(found.file).getFileName());
             chooser_ = std::make_unique<juce::FileChooser>("Export preset", start, "*.json");
-            chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
-                                      juce::FileBrowserComponent::warnAboutOverwriting,
-                                  [this, alive = std::weak_ptr<bool>(alive_),
-                                   source = found.file](const juce::FileChooser& chooser) {
-                                      const auto live = alive.lock();
-                                      auto destination = chooser.getResult();
-                                      if (!live || !*live || destination == juce::File{})
-                                          return;
-                                      if (!destination.hasFileExtension("json"))
-                                          destination = destination.withFileExtension("json");
-                                      exportFolder_ = destination.getParentDirectory();
-                                      inBackground(
-                                          [source, to = utf8Path(destination.getFullPathName().toStdString())] {
-                                              return exportPresetFile(source, to);
-                                          },
-                                          [this](PresetFileResult result) {
-                                              if (!result)
-                                                  report(result, "be exported", "Preset not exported");
-                                          });
-                                  });
+            chooser_->launchAsync(
+                juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
+                    juce::FileBrowserComponent::warnAboutOverwriting,
+                [this, alive = std::weak_ptr<bool>(alive_), source = found.file](const juce::FileChooser& chooser) {
+                    const auto live = alive.lock();
+                    auto destination = chooser.getResult();
+                    if (!live || !*live || destination == juce::File{})
+                        return;
+                    if (!destination.hasFileExtension("json"))
+                        destination = destination.withFileExtension("json");
+                    exportFolder_ = destination.getParentDirectory();
+                    inBackground(
+                        [source, to = utf8Path(destination.getFullPathName().toStdString())] {
+                            return exportPresetFile(source, to);
+                        },
+                        [this](PresetFileResult result) {
+                            if (!result)
+                                report(result, "be exported", "Preset not exported");
+                        });
+                });
         });
     }
 
@@ -307,10 +305,10 @@ class PresetLibrary {
     // and closing answer 0.
     void ask(const juce::String& title, const juce::String& message, std::vector<juce::String> buttons,
              std::function<void(int)> answer) {
-        auto window = std::make_unique<juce::AlertWindow>(
-            title, message, buttons.size() > 1 ? juce::MessageBoxIconType::QuestionIcon
-                                               : juce::MessageBoxIconType::WarningIcon,
-            &over_);
+        auto window = std::make_unique<juce::AlertWindow>(title, message,
+                                                          buttons.size() > 1 ? juce::MessageBoxIconType::QuestionIcon
+                                                                             : juce::MessageBoxIconType::WarningIcon,
+                                                          &over_);
         for (std::size_t i = 0; i < buttons.size(); ++i) {
             const bool last = i + 1 == buttons.size();
             window->addButton(buttons[i], last && buttons.size() > 1 ? 0 : static_cast<int>(i) + 1,
@@ -320,15 +318,15 @@ class PresetLibrary {
         retired_ = std::move(window_);
         window_ = std::move(window);
         auto* shown = window_.get();
-        window_->enterModalState(
-            true, juce::ModalCallbackFunction::create(
-                      [this, guard = std::weak_ptr<bool>(alive_), shown, answer = std::move(answer)](int choice) {
-                          const auto alive = guard.lock();
-                          if (!alive || !*alive || window_.get() != shown)
-                              return;
-                          shown->setVisible(false); // a dismissed AlertWindow stays on screen
-                          answer(choice);
-                      }));
+        window_->enterModalState(true,
+                                 juce::ModalCallbackFunction::create([this, guard = std::weak_ptr<bool>(alive_), shown,
+                                                                      answer = std::move(answer)](int choice) {
+                                     const auto alive = guard.lock();
+                                     if (!alive || !*alive || window_.get() != shown)
+                                         return;
+                                     shown->setVisible(false); // a dismissed AlertWindow stays on screen
+                                     answer(choice);
+                                 }));
     }
 
     HostPrograms& programs_;

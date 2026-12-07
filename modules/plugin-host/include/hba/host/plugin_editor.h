@@ -157,11 +157,15 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
             model_.editorScale = [this] { return scale(); };
             model_.openEditorSizeMenu = [this](visage::Frame& anchor) { openSizeMenu(anchor); };
         }
-        static_assert(!requires { owner.presets; } || requires { owner.programs.select(0); },
-                      "Declare a public `hba::host::HostPrograms programs{*this, presets};` right after the "
-                      "processor's presets (hba/host/host_programs.h): the host's program list and the library's "
-                      "file actions come from it.");
-        if constexpr (requires { owner.programs.select(0); model_.presetFiles; }) {
+        static_assert(
+            !requires { owner.presets; } || requires { owner.programs.select(0); },
+            "Declare a public `hba::host::HostPrograms programs{*this, presets};` right after the "
+            "processor's presets (hba/host/host_programs.h): the host's program list and the library's "
+            "file actions come from it.");
+        if constexpr (requires {
+                          owner.programs.select(0);
+                          model_.presetFiles;
+                      }) {
             programRoute_.emplace(owner.programs, [this](int index) { model_.loadPreset(index); });
             presetLibrary_.emplace(owner.programs, model_, *this);
         }

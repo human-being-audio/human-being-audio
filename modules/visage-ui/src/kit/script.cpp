@@ -77,9 +77,8 @@ std::optional<float> readPresets(const Model& model, const std::string& key) {
             continue;
         const std::string want = spaced(key.substr(prefix.size()));
         const bool byCategory = prefix == "presets.in.";
-        return static_cast<float>(std::count_if(list.begin(), list.end(), [&](const PresetInfo& p) {
-            return (byCategory ? p.category : p.name) == want;
-        }));
+        return static_cast<float>(std::count_if(
+            list.begin(), list.end(), [&](const PresetInfo& p) { return (byCategory ? p.category : p.name) == want; }));
     }
     return std::nullopt;
 }
@@ -87,9 +86,10 @@ std::optional<float> readPresets(const Model& model, const std::string& key) {
 std::optional<visage::KeyCode> keyNamed(const std::string& name) {
     using K = visage::KeyCode;
     static const std::pair<const char*, K> keys[] = {
-        {"F2", K::F2},       {"Delete", K::Delete}, {"Backspace", K::Backspace}, {"Return", K::Return},
-        {"Escape", K::Escape}, {"Tab", K::Tab},     {"Space", K::Space},         {"Left", K::Left},
-        {"Right", K::Right}, {"Up", K::Up},         {"Down", K::Down}};
+        {"F2", K::F2},         {"Delete", K::Delete}, {"Backspace", K::Backspace},
+        {"Return", K::Return}, {"Escape", K::Escape}, {"Tab", K::Tab},
+        {"Space", K::Space},   {"Left", K::Left},     {"Right", K::Right},
+        {"Up", K::Up},         {"Down", K::Down}};
     for (const auto& [n, code] : keys)
         if (name == n)
             return code;
