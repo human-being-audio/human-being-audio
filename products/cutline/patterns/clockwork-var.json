@@ -1,0 +1,45 @@
+{
+    "format": 3,
+    "name": "Clockwork Var",
+    "category": "Drum & Bass",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X..x..x...x.....|X..x..x...x..x.."
+        },
+        "snare": {
+            "core": "....X.......X...|....X.......X...",
+            "offsetMs": 1
+        },
+        "ghost": {
+            "detail": ".......o........|.......o.......o",
+            "offsetMs": 1
+        },
+        "hat": {
+            "core": "x..x..x..x..x..x|x..x..x..x..x..x"
+        },
+        "percA": {
+            "groove": "..........x.....|..........x..x..",
+            "offsetMs": 1
+        }
+    },
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "kick": "............xxx.",
+            "snare": "...............X"
+        }
+    },
+    "edits": [
+        {
+            "lane": "hat",
+            "step": 15,
+            "ratchet": 2
+        },
+        {
+            "lane": "hat",
+            "step": 31,
+            "ratchet": 3
+        }
+    ]
+}

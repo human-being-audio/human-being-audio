@@ -1,7 +1,7 @@
 {
     "name": "Phaser Silk Strings",
     "category": "Pads",
-    "osc1Mode": "HyperSaw",
+    "osc1Mode": "Saw Stack",
     "osc1Wave": "Brass Stack",
     "hyperDensity": 6.5,
     "hyperDetune": 0.22,

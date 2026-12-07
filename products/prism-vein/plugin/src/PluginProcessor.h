@@ -10,9 +10,12 @@
 #include "pv/engine.h"
 
 #include <hba/dsp/control.h>
+#include <hba/host/cpu_load.h>
+#include <hba/host/midi_learn.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
+#include <hba/host/render_quality.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -23,6 +26,7 @@
 namespace pv {
 
 class PluginProcessor final : public juce::AudioProcessor,
+                              public hba::host::MidiLearnHost,
                               private juce::AudioProcessorValueTreeState::Listener,
                               private juce::AsyncUpdater {
   public:
@@ -52,6 +56,7 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     Params currentParams() const noexcept { return values_.snapshot(); }
     ModRoutes routes() const { return modulation.routes(); }
@@ -76,6 +81,9 @@ class PluginProcessor final : public juce::AudioProcessor,
     static inline const juce::Identifier kStateVersionId{"PrismVeinState"};
 
     juce::AudioProcessorValueTreeState state;
+    // After `state`, whose tree keeps it.
+    hba::host::RenderQuality renderQuality{state.state, static_cast<int>(kQualityFactors.size())};
+    hba::host::CpuLoad cpuLoad;
     CurveStore curves;
     ChordStore chords;
     RouteStore modulation;
@@ -110,6 +118,9 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     std::atomic<bool> pendingPrepare_{false};
     bool bypassed_ = false; // audio thread only: the last block was bypassed
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSustainCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

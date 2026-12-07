@@ -1,0 +1,32 @@
+# Mutate (top bar, x 903..956, y 0..56) varies only what the table marks: Growl and Octave stay as set, and no
+# gesture is left open. Its amount (x 956..988) lists its steps on a right-click; a click steps it.
+focus 0
+tick 10
+param growlLevel 0.8
+param octave 3
+tick 2
+down 930 28
+up 930 28
+tick 3
+expect growlLevel 0.8
+expect octave 3
+right 1
+down 972 28
+up 972 28
+right 0
+greyed Mutate amount
+offers 10%
+offers 100%
+choose 100%
+tick 2
+down 972 28
+up 972 28
+tick 2
+down 930 28
+up 930 28
+down 930 28
+up 930 28
+tick 3
+expect growlLevel 0.8
+expect octave 3
+shot mutate.png

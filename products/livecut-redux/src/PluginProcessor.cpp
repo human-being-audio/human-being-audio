@@ -148,6 +148,7 @@ void LivecutAudioProcessor::prepareToPlay(double sampleRate, int) {
         retired = std::move(stream);
         publishStopHandle();
         processingSampleRate = sampleRate;
+        cpuLoad.prepare(sampleRate);
         preparationFailed = false;
         publishedModeState = ModeState::unprepared;
     }
@@ -491,11 +492,15 @@ void LivecutAudioProcessor::handleMidiInput(const juce::MidiBuffer& midi) {
 }
 
 void LivecutAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
+    learn_.process(midi);
     handleMidiInput(midi);
     process(buffer, false);
 }
 
 void LivecutAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
+    learn_.process(midi);
     handleMidiInput(midi);
     // Keep Live's original host bypass contract. Studio always advances its
     // physical/analysis/render clocks, selecting unity delayed raw at the end.
@@ -1107,6 +1112,7 @@ hba::host::HostPrograms::Bank LivecutAudioProcessor::programBank() {
 void LivecutAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
     auto state = parameters.copyState();
     state.setProperty(kStateVersion, kStateVersionValue, nullptr);
+    learn_.save(state);
     if (const auto xml = state.createXml())
         copyXmlToBinary(*xml, destData);
 }
@@ -1131,6 +1137,7 @@ void LivecutAudioProcessor::setStateInformation(const void* data, int sizeInByte
         }
     }
     parameters.replaceState(session);
+    learn_.restore(session);
     // APVTS::replaceState skips setValueNotifyingHost when the snapped denormalised
     // value equals unnormalisedValue, leaving discrete/boolean parameters whose raw
     // normalised value drifted (e.g. 0.35 -> false) out of sync with the host.

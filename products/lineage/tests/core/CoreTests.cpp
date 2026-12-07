@@ -4,13 +4,16 @@
 #include "ln/modulators.h"
 #include "ln/params.h"
 #include "ln/preset.h"
+#include "ln/renamed.h"
 
+#include <hba/core/test/renamed.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 
 TEST_CASE("Lineage 2.0 parameter table maps, clamps, formats, and parses cleanly", "[core]") {
@@ -186,4 +189,32 @@ TEST_CASE("Granular Freeze multiplier formatting avoids signed zero and parses U
     const auto parsedDiv = ln::parseValueText(len, "1/16T");
     REQUIRE(parsedDiv.has_value());
     CHECK(ln::law::grainSyncIndex(*parsedDiv) == 5);
+}
+
+TEST_CASE("A preset that names a renamed choice by its old label loads as by its new one", "[core][preset]") {
+    for (const auto& renamed : ln::kRenamedLabels) {
+        INFO(renamed.was);
+        int choices = 0;
+        for (std::size_t i = 0; i < ln::kParams.size(); ++i) {
+            const auto& s = ln::kParams[i];
+            const auto at = std::find(s.choices.begin(), s.choices.end(), renamed.is);
+            if (at == s.choices.end())
+                continue;
+            INFO(s.key);
+            ln::Preset preset;
+            preset.name = "Renamed";
+            preset.params.values[i] = static_cast<float>(at - s.choices.begin());
+            const auto json = ln::serialisePreset(preset);
+            auto old = hba::core::Json::parse(json);
+            REQUIRE(hba::core::test::restoreOldLabel(old, s.key, renamed) == 1);
+            const auto now = ln::parsePreset(json);
+            const auto then = ln::parsePreset(old.dump());
+            REQUIRE(now.has_value());
+            REQUIRE(then.has_value());
+            CHECK(now->params.values[i] == preset.params.values[i]);
+            CHECK(then->params.values == now->params.values);
+            ++choices;
+        }
+        CHECK(choices > 0);
+    }
 }

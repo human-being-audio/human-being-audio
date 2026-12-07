@@ -10,9 +10,12 @@
 #include "pf/engine.h"
 
 #include <hba/dsp/control.h>
+#include <hba/host/cpu_load.h>
+#include <hba/host/midi_learn.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
+#include <hba/host/render_quality.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -23,6 +26,7 @@
 namespace pf {
 
 class PluginProcessor final : public juce::AudioProcessor,
+                              public hba::host::MidiLearnHost,
                               private juce::AudioProcessorValueTreeState::Listener,
                               private juce::AsyncUpdater {
   public:
@@ -52,6 +56,7 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     Params currentParams() const noexcept { return values_.snapshot(); }
 
@@ -75,6 +80,9 @@ class PluginProcessor final : public juce::AudioProcessor,
     };
 
     juce::AudioProcessorValueTreeState state;
+    // After `state`, whose tree keeps it.
+    hba::host::RenderQuality renderQuality{state.state, static_cast<int>(kQualityFactors.size())};
+    hba::host::CpuLoad cpuLoad;
     CurveStore curves;
     ImprintStore imprint;
     RouteStore modulation;
@@ -103,6 +111,9 @@ class PluginProcessor final : public juce::AudioProcessor,
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();
     ImprintData audioImprint_{};
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSlideCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

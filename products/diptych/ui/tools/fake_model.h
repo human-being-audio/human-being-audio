@@ -9,6 +9,8 @@
 #include "dp/preset.h"
 #include "dp/ui/model.h"
 
+#include <hba/core/midi_learn.h>
+
 #include <array>
 #include <memory>
 #include <string>
@@ -74,6 +76,8 @@ class FakeModel final : public Model {
     void setParamLive(ParamId id, float real) { set(id, real); }
     void beginMatrixEdit() override { ++matrixEdits_; }
     void endMatrixEdit() override { --matrixEdits_; }
+    // MIDI learn as the processor keeps it (the same controllers held back), so a script can learn one and play it.
+    hba::core::MidiLearn* midiLearn() const override { return &learn_; }
     int openGestures() const {
         int n = std::abs(matrixEdits_) + faults_;
         for (int o : open_)
@@ -100,6 +104,22 @@ class FakeModel final : public Model {
     bool playing_ = false;
     std::array<int, kParamCount> open_{};
     int faults_ = 0, matrixEdits_ = 0;
+    // As the plug-in's processor builds it (hba/host/midi_learn.h): every parameter by key, the ones the host does not
+    // automate refused.
+    mutable hba::core::MidiLearn learn_{[] {
+                                            std::vector<std::string> keys;
+                                            for (const auto& s : kParams)
+                                                keys.emplace_back(s.key);
+                                            return keys;
+                                        }(),
+                                        {hba::core::kModWheelCc, hba::core::kSlideCc},
+                                        [] {
+                                            std::vector<hba::core::MidiLearn::Refused> refused;
+                                            for (const auto& s : kParams)
+                                                if (!s.automatable)
+                                                    refused.push_back({std::string(s.key), hba::core::kNotAutomated});
+                                            return refused;
+                                        }()};
 };
 
 } // namespace dp::ui

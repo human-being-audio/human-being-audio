@@ -41,7 +41,7 @@ const manual: ProductManual = {
     {
       title: "Drive",
       body: [
-        "SHAPER picks one of eleven curves: Tube, Clip, Fold, Buchla, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier and Soft Bounce. DRIVE AT puts the shaper Before the sections, Between them (two shapers inside the chain, so the resonances drive the second) or After them. The shapers run oversampled at the Quality set on the Output page, and are anti-aliased. The TRANSFER display shows the curve as it plays; its handle goes with your hand, up for more Drive and sideways for Asym.",
+        "SHAPER picks one of eleven curves: Tube, Clip, Fold, West Fold, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier and Soft Bounce. DRIVE AT puts the shaper Before the sections, Between them (two shapers inside the chain, so the resonances drive the second) or After them. The shapers run oversampled at the Quality set on the Output page, and are anti-aliased. The TRANSFER display shows the curve as it plays; its handle goes with your hand, up for more Drive and sideways for Asym.",
         "FM moves every section’s frequency at audio rate, by up to 2.2 octaves either way at 100%. FM FROM is what moves it: the Input, the Sidechain (both summed to mono), or Pitch Sine, a sine at F1 moved by Freq, so it follows the played note when Key moves Freq.",
       ],
       sections: ["Drive"],
@@ -50,7 +50,7 @@ const manual: ProductManual = {
       title: "Sub Lock",
       body: [
         "With Sub lock on, a crossover splits the input at Sub split. Below it, both channels are summed to mono and passed around the filter and the drive, delayed to stay in time with them; above it, the sound goes through the filter. The two parts add back up flat, and the filtered side is high-passed at the split too, so nothing under the split is left in stereo.",
-        "The SPLIT display has a handle for Sub split, and the stage’s response has another. FIT turns the sub’s phase against the filtered body, so you can choose where the two meet; its display reads how far the sub leads. Fit is accurate from 20 to 400 Hz.",
+        "With Sub lock on, the SPLIT display has a handle for Sub split, and the stage’s response has another; with it off they are gone, as the split does nothing then, and Sub split’s value still sets it. FIT turns the sub’s phase against the filtered body, so you can choose where the two meet; its display reads how far the sub leads. Fit is accurate from 20 to 400 Hz.",
       ],
       sections: ["Sub"],
     },
@@ -66,13 +66,13 @@ const manual: ProductManual = {
       title: "Imprint",
       body: [
         "Imprint finds the resonances of any sound, by 14th-order linear prediction, and puts them on one of the Imprint Cube’s four front corners: A top left, B top right, C bottom left and D bottom right. Drop a WAV, AIFF or FLAC on a corner, or click its LOAD, or click CAPTURE to imprint the last 32,768 samples that came in (0.68 s at 48 kHz). CLEAR gives the corner back its own shape. Each corner shows the response it plays.",
-        "Imprints play only on the Imprint Cube: click Use the Imprint Cube to switch to it. The back corners stay the cube’s own. Imprints are saved with your session and follow A/B and undo.",
+        "Imprints play only on the Imprint Cube: click Use the Imprint Cube to switch to it (on it, the button reads Imprint Cube in use). The back corners stay the cube’s own. Imprints are saved with your session and follow A/B and undo.",
       ],
     },
     {
       title: "Output",
       body: [
-        "The voicing column holds what MIDI plays with. GLIDE is how long the Key source takes to move 90% of the way to a new note; the first note glides from F1. QUALITY oversamples the filter and the drive 2×, 4× or 8×. Pole Field follows the last note held, and when you let go, Key stays on the last note, so a host stopping doesn’t drop the filter.",
+        "The voicing column holds what MIDI plays with. GLIDE is how long the Key source takes to move 90% of the way to a new note; the first note glides from F1. QUALITY oversamples the filter and the drive 2×, 4× or 8×. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step. Pole Field follows the last note held, and when you let go, Key stays on the last note, so a host stopping doesn’t drop the filter.",
         "The levels picture shows the sample peaks in and out of each channel, the gain reduction (down from the ceiling, on the same dB scale) and the latency Pole Field reports to your host. Input sets the level into the filter and the follower. Output sets the level of the filtered sound and the sub; Mix blends that with the dry input, which is delayed to stay in time and is not changed by Input or Output. With Limit on, a look-ahead limiter and then a soft clip hold the peak at the ceiling. With it off, only a soft clip from +6 dBFS stays.",
       ],
       sections: ["Output"],
@@ -120,7 +120,7 @@ const manual: ProductManual = {
     drive: "How hard the shaper is driven.",
     asym: "Tilts the shaper so it drives one side of the wave harder than the other.",
     foldType:
-      "The shaper’s curve: Tube, Clip, Fold, Buchla, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier or Soft Bounce.",
+      "The shaper’s curve: Tube, Clip, Fold, West Fold, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier or Soft Bounce.",
     drivePos:
       "Where the shaper sits: Before the sections, Between them (two shapers inside the chain) or After them.",
     fmAmount:

@@ -102,6 +102,7 @@ class FakeModel final : public Model {
     int open_ = 0;
     int matrixEdits_ = 0;
     int auditions_ = 0;
+    int renderStep_ = -1;
 };
 
 } // namespace ln::ui

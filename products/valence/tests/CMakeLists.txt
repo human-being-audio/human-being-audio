@@ -1,6 +1,6 @@
 add_executable(vl_core_tests core/CoreTests.cpp core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(vl_core_tests)
-target_link_libraries(vl_core_tests PRIVATE vl_core Catch2::Catch2WithMain vl_warnings)
+target_link_libraries(vl_core_tests PRIVATE vl_core hba_core_testing Catch2::Catch2WithMain vl_warnings)
 # The website's manual lists this file; the test generates it from the table and compares.
 target_compile_definitions(vl_core_tests PRIVATE VL_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(vl_core_tests DISCOVERY_MODE PRE_TEST)
@@ -17,7 +17,7 @@ else()
 endif()
 
 if(VL_BUILD_PLUGIN)
-    add_executable(vl_plugin_tests plugin/PluginTests.cpp)
+    add_executable(vl_plugin_tests plugin/PluginTests.cpp plugin/MutateTests.cpp)
     hba_build_for_host_only(vl_plugin_tests)
     target_link_libraries(vl_plugin_tests PRIVATE Valence Catch2::Catch2WithMain vl_warnings)
     catch_discover_tests(vl_plugin_tests DISCOVERY_MODE PRE_TEST)

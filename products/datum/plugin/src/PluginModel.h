@@ -34,6 +34,7 @@ class PluginModel final : public ui::Model {
     void end(ParamId id) override;
 
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
     const TelemetrySnapshot& visuals() const override { return visuals_; }
     double sampleRate() const override { return processor_.engineSampleRate(); }
     // The next hit as set, rendered and measured on the model's own thread whenever what it depends on changes.
@@ -121,7 +122,15 @@ class PluginModel final : public ui::Model {
     static constexpr std::array<const char*, 7> kStartingPoints{
         "Neuro Core 52", "Twin-T 808", "Analog 909", "Tech Membrane", "Halftime 41", "Pure Sub 46", "Scalpel Snap"};
     void applyArchetype(int archetypeIndex);
-    void mutateKick();
+
+    // Mutate's amount lives in the session (hba/host/mutate_amount.h); a variation is measured as the hit Strike plays
+    // and auditioned once made.
+    float mutateAmount() const override;
+    void setMutateAmount(float amount) override;
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
+    void mutated() override;
+    // The preview hit at `params` with the patch, click and rate as they are: what mutateLevel measures.
+    hba::core::Level hitLevel(const Params& params) const;
 
     // How long what is set must hold still before a finished (or running) export of something else is made stale:
     // a knob turned or a tempo changed re-renders, automation that keeps moving does not cancel every render.
@@ -164,7 +173,6 @@ class PluginModel final : public ui::Model {
     };
     std::uint64_t hitAsked_ = 0; // the key last requested (message thread only)
     hba::host::LatestRender<HitRequest, HitPicture> hits_;
-    std::uint32_t rng_ = 0x73c91a4bu;
 };
 
 } // namespace dt

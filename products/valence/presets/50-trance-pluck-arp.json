@@ -1,7 +1,7 @@
 {
     "name": "Trance Pluck Arp",
     "category": "Plucks",
-    "osc1Mode": "HyperSaw",
+    "osc1Mode": "Saw Stack",
     "osc1Wave": "Prism Saw",
     "hyperDensity": 7.5,
     "hyperDetune": 0.36,

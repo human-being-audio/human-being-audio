@@ -233,7 +233,7 @@ inline constexpr std::array<std::string_view, 3> stereoMode{"Stereo", "Mid", "Si
 inline constexpr std::array<std::string_view, 3> fmSource{"Input", "Sidechain", "Pitch Sine"};
 inline constexpr std::array<std::string_view, 2> envSource{"Input", "Sidechain"};
 inline constexpr std::array<std::string_view, 11> foldType{
-    "Tube",     "Clip",     "Fold",         "Buchla",    "Sine",        "Parabolic",
+    "Tube",     "Clip",     "Fold",         "West Fold", "Sine",        "Parabolic",
     "Asym 7:1", "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce",
 };
 // Where the drive sits: before the sections, between them (two shapers inside the cascade) or after them.
@@ -280,6 +280,13 @@ using ModShape = hba::dsp::LaneWaveform;
 
 // The follower's and the glide's times are the time to go 90% of the way: ln 10 one-pole time constants.
 inline constexpr double kFollowerTimeConstants = 2.302585092994046;
+
+// How far such a one-pole has come toward a new level `seconds` after it changed, 0..1, for a time to 90% `time`.
+inline double followerProgress(double seconds, double time) {
+    if (!(time > 1.0e-6))
+        return 1.0;
+    return 1.0 - std::exp(-std::max(seconds, 0.0) * kFollowerTimeConstants / time);
+}
 
 // Freq's reach: a full-depth route moves it 96 semitones, so the Key and Bend sources (the played note and the
 // bend in semitones over 96) track exactly at +100%, and what the routes play may go past the set range (+-48) to

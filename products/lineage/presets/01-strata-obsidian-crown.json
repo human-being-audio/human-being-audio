@@ -45,7 +45,7 @@
     "padX": 0.5,
     "padY": 0.5,
     "padProgram": "Strata",
-    "coreMode": "HyperSaw",
+    "coreMode": "Saw Stack",
     "filt1Mode": "LP 24",
     "driveType": "Asym Tube",
     "filt2Mode": "LP 12",

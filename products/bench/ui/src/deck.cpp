@@ -10,6 +10,7 @@
 #include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
+#include <hba/kit/voicing.h>
 
 #include <algorithm>
 #include <array>
@@ -57,6 +58,8 @@ std::unique_ptr<Page> splitPage(Context& ctx) {
     p.setRole("Phase-coherent 3-way decomposition with exact unity reconstruction across all 4 modes.");
     p.tokens(ParamId::splitMode, "SPLIT MODE", 10.5f, 10.0f);
     p.tokens(ParamId::quality, "QUALITY & OVERSAMPLING", 10.2f, 10.0f);
+    if (auto* render = hba::kit::renderQualityChooser(p, ParamId::quality))
+        p.leftFrame(*render, 22.0f);
 
     auto& g = p.display();
     g.setInsets(30.0f, 22.0f, 14.0f, 20.0f);
@@ -701,6 +704,8 @@ std::unique_ptr<Page> masterPage(Context& ctx) {
     p.toggle(ParamId::subShield, "LR4 Mono Sub Shield");
     p.toggle(ParamId::limit, "4\xc3\x97 True-Peak Limiter");
     p.tokens(ParamId::quality, "QUALITY", 10.2f, 10.0f);
+    if (auto* render = hba::kit::renderQualityChooser(p, ParamId::quality))
+        p.leftFrame(*render, 22.0f);
 
     auto& g = p.display();
     g.setInsets(32.0f, 22.0f, 14.0f, 20.0f);

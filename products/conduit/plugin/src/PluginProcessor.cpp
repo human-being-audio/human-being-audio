@@ -27,6 +27,7 @@ PluginProcessor::PluginProcessor()
       state(*this, nullptr, "Conduit", makeParameterLayout()), values_(state), curves(state, defaultModCurves()),
       matrix(state), presets(state, curves, matrix) {
     state.addParameterListener(kQualityId, this);
+    renderQuality.onChange = [this] { exporter.invalidate(); };
     if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
         startTimerHz(30);
 }
@@ -49,11 +50,16 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     midiParser_.reset(2.0f);
     midiState_ = {};
     heldNotes_ = 0;
+    cpuLoad.prepare(sr);
     prepareEngine();
 }
 
 void PluginProcessor::prepareEngine() {
-    const Params params = values_.snapshot();
+    Params params = values_.snapshot();
+    // The engine takes its FFT size and oversampling from the Quality it is prepared with and keeps them until the
+    // next prepare, whatever the blocks' parameters say.
+    params[ParamId::quality] =
+        static_cast<float>(renderQuality.played(params.choice(ParamId::quality), isNonRealtime()));
     const double sr = sampleRate_.load(std::memory_order_relaxed);
     engine_.setParams(params);
     audioCurves_ = curves.all();
@@ -169,7 +175,9 @@ void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int chan
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
+    learn_.process(midi);
     wasBypassed_ = true;
     advanceDryDelay(buffer, widener_.widen(*this, buffer), true);
     for (const auto event : midi)
@@ -191,7 +199,9 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
+    learn_.process(midi);
     const int numSamples = buffer.getNumSamples();
     if (numSamples <= 0)
         return;
@@ -284,6 +294,7 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginE
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     auto copy = state.copyState();
+    learn_.save(copy);
     if (auto xml = copy.createXml())
         copyXmlToBinary(*xml, destination);
 }
@@ -298,6 +309,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
 
             suppressParamPrepare_.store(true, std::memory_order_release);
             state.replaceState(tree);
+            learn_.restore(tree);
             suppressParamPrepare_.store(false, std::memory_order_release);
 
             curves.reloadFromState();

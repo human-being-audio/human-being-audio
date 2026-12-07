@@ -3,7 +3,7 @@ hba_product(valence)
 
 juce_add_plugin(Valence
     PRODUCT_NAME "${HBA_name}"
-    DESCRIPTION "Dual-filter HyperSaw, bandlimited wavetable, and inter-filter ADAA2 saturation polyphonic synthesizer"
+    DESCRIPTION "Dual-filter saw-stack, bandlimited wavetable, and inter-filter ADAA2 saturation polyphonic synthesizer"
     COMPANY_NAME "${HBA_publisher}"
     COMPANY_WEBSITE "${HBA_website}"
     BUNDLE_ID "${HBA_bundle}"

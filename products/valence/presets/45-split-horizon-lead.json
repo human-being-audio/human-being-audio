@@ -1,7 +1,7 @@
 {
     "name": "Split Horizon Lead",
     "category": "Leads",
-    "osc1Mode": "HyperSaw",
+    "osc1Mode": "Saw Stack",
     "osc1Wave": "Prism Saw",
     "hyperDensity": 6.0,
     "hyperDetune": 0.34,

@@ -14,7 +14,7 @@
 namespace vl {
 
 struct Preset {
-    std::string name = "Init HyperSaw";
+    std::string name = "Init Saw Stack";
     std::string category = "Leads";
     Params params;
     LfoCurves curves = defaultLfoCurves();

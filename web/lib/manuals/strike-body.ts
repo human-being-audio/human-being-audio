@@ -25,7 +25,7 @@ const manual: ProductManual = {
     {
       title: "Play",
       body: [
-        "The voicing column sets how hits play. VOICE is the choke. Split Sub fades only the ringing hits’ body when a new hit lands, so their shell and wire ring on; Mono fades every ringing hit; Poly 4 chokes nothing. Strike Body plays up to four hits at once, and a fifth takes the oldest, which fades out over 2 ms. KEYS is Kit or Chromatic, and QUALITY oversamples the drive stage 2×, 4× or 8×. SOLO plays one layer alone, whatever the layers’ mutes. A note-off is ignored: a hit plays itself out.",
+        "The voicing column sets how hits play. VOICE is the choke. Split Sub fades only the ringing hits’ body when a new hit lands, so their shell and wire ring on; Mono fades every ringing hit; Poly 4 chokes nothing. Strike Body plays up to four hits at once, and a fifth takes the oldest, which fades out over 2 ms. KEYS is Kit or Chromatic, and QUALITY oversamples the drive stage 2×, 4× or 8×. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step. SOLO plays one layer alone, whatever the layers’ mutes. A note-off is ignored: a hit plays itself out.",
         "In Kit mode, each octave’s C plays Main, C# Ghost, D Rim, and D# and E Roll. Every other key plays Main, and a Main hit softer than GHOST BELOW plays as Ghost. Ghost is quieter and shorter, with a softer click. Rim keeps about a quarter of the body, raises the shell 4.5 semitones, strikes it nearer the edge and lifts the click. Roll is shorter, with a brighter click. In Chromatic mode every key plays Main: C4 at Body Hz and the others transposed, the shell with it.",
         "The four pads strike Main, Ghost, Rim and Roll, from full velocity at the top to a quarter at the bottom; in Kit mode they show each one’s key. Beside them are the performance values. Punch, Tight, Metal and Smack each move a set of other values by fixed amounts, listed below; the pages’ pictures and the controls’ live marks show the values as they play. Force is how hard the hit plays. The matrix’s first route sends Velocity to Force at full depth, so Force follows velocity; remove that route and every hit plays at the Force set.",
         "Punch and Smack are on the Punch page too, and Humanize on the Output page.",
@@ -35,7 +35,7 @@ const manual: ProductManual = {
     {
       title: "Body",
       body: [
-        "The body is the hit’s weight and its note: a tone that starts Drop above Body Hz and falls to it. The wave is Pure Sine, Warm 909 (with some 2nd and 3rd harmonic), Tri-Punch (with some 3rd and 5th) or Sub-Square (a sine driven toward a square). Mute silences the body. START PHASE is where its cycle starts, under a 0.2 ms fade-in so it never clicks; Auto-align sets it.",
+        "The body is the hit’s weight and its note: a tone that starts Drop above Body Hz and falls to it. The wave is Pure Sine, Warm Sine (with some 2nd and 3rd harmonic), Tri-Punch (with some 3rd and 5th) or Sub-Square (a sine driven toward a square). Mute silences the body. START PHASE is where its cycle starts, under a 0.2 ms fade-in so it never clicks; Auto-align sets it.",
         "The display draws the pitch over time, with the body’s level shaded under it. Drop sits where the pitch starts, Drop time where the drop has run out, and Body at its note; drag each. Drop Time is where the drop has fallen to 1/1000 of its depth, whatever Drop Curve’s shape. At 50% the drop is an exponential; lower holds the pitch up and falls late, and higher snaps down early and settles slowly. FM phase-modulates the body with a sine at FM Ratio times its pitch, deepest while the pitch drops.",
       ],
       sections: ["Body"],
@@ -67,7 +67,7 @@ const manual: ProductManual = {
     {
       title: "Drive",
       body: [
-        "DRIVE saturates the whole hit through one of eleven SHAPER curves: Clip, Tube, Buchla, Fold, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier and Soft Bounce. It runs oversampled at Quality, with anti-aliasing. Drive raises the gain into the shaper by up to ×8.5 and mixes in more of the shaped sound, all of it from 74%; below 0.5% the hit passes through. Punch and Smack add to it.",
+        "DRIVE saturates the whole hit through one of eleven SHAPER curves: Clip, Tube, West Fold, Fold, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier and Soft Bounce. It runs oversampled at Quality, with anti-aliasing. Drive raises the gain into the shaper by up to ×8.5 and mixes in more of the shaped sound, all of it from 74%; below 0.5% the hit passes through. Punch and Smack add to it.",
         "The Transfer display draws the curve against a straight line; drag its handle up or down for Drive. OUTPUT is on this page too.",
       ],
       sections: ["Drive"],
@@ -106,7 +106,7 @@ const manual: ProductManual = {
     bodyHz:
       "The note the body falls to, shown with its note name. The shell is tuned from it. In Chromatic mode it is the pitch of C4.",
     bodyWave:
-      "The body’s wave: Pure Sine, Warm 909 (some 2nd and 3rd harmonic), Tri-Punch (some 3rd and 5th) or Sub-Square (a sine driven toward a square).",
+      "The body’s wave: Pure Sine, Warm Sine (some 2nd and 3rd harmonic), Tri-Punch (some 3rd and 5th) or Sub-Square (a sine driven toward a square).",
     bodyPhase:
       "Where the body’s cycle starts, under a 0.2 ms fade-in. Auto-align sets it.",
     pitchDrop:

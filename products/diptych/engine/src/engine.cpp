@@ -605,7 +605,7 @@ constexpr double kTailFloor = 3.1622776601683795e-5; // -90 dBFS
 // Each ring below is read from its slowest pole alone, and a loop's pole to first order: this covers the rest.
 constexpr double kTailMargin = 1.25;
 constexpr double kTailGuardSeconds = 0.25;
-// Vari and Stagger 5 hold what enters their loops under this, and the MS-20's loop saturates under this.
+// Vari and Stagger 5 hold what enters their loops under this, and the Sallen-Key's loop saturates under this.
 constexpr double kLoopBound = 2.4;
 constexpr double kAnalogBound = 4.0;
 

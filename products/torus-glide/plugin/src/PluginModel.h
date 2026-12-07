@@ -53,6 +53,7 @@ class PluginModel final : public ui::Model {
 
     const TelemetrySnapshot& visuals() const override { return visuals_; }
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
 
     void setAudition(bool active) override { processor_.setAudition(active); }
     ui::ResampleState resampleState() const override { return processor_.resampler.state(); }
@@ -90,6 +91,14 @@ class PluginModel final : public ui::Model {
     bool isSlotB() const override { return processor_.history.isSlotB(); }
     void toggleAB() override;
     void copyAB() override;
+
+    // Mutate's amount lives in the session (hba/host/mutate_amount.h); a variation is measured as a held note plays.
+    float mutateAmount() const override;
+    void setMutateAmount(float amount) override;
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
+    // Two bars of the held F2 the loop bounces play, at 2x at `params` with the matrix, curves and chord scenes as they
+    // are: what mutateLevel measures.
+    hba::core::Level noteLevel(const Params& params) const;
 
     // How long what is set must hold still before a finished (or running) resample of something else is made stale:
     // a knob turned re-renders, automation that keeps moving does not cancel every render.

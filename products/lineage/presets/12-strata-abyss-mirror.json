@@ -45,7 +45,7 @@
     "padX": 0.5,
     "padY": 0.5,
     "padProgram": "Abyss",
-    "coreMode": "Virus Grain",
+    "coreMode": "Formant Grain",
     "filt1Mode": "LP 24",
     "driveType": "Rectifier",
     "filt2Mode": "LP 12",

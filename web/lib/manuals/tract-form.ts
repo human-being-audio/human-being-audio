@@ -23,7 +23,7 @@ const manual: ProductManual = {
     {
       title: "Play",
       body: [
-        "The voicing column: VOICE is Mono, which retriggers every note, or Legato, which ties overlapping notes. PORTAMENTO is Legato, gliding only between tied notes, or Always, gliding from the last note every time. BEND sets the pitch wheel’s range, and an RPN 0 message from your controller can set it too. OCTAVE shifts the instrument from −2 to +1 octaves, and QUALITY oversamples the voices 2×, 4× or 8×. Glide is linear in pitch, and the glide graph shows how the pitch arrives. Sustain (CC64) holds notes.",
+        "The voicing column: VOICE is Mono, which retriggers every note, or Legato, which ties overlapping notes. PORTAMENTO is Legato, gliding only between tied notes, or Always, gliding from the last note every time. BEND sets the pitch wheel’s range, and an RPN 0 message from your controller can set it too. OCTAVE shifts the instrument from −2 to +1 octaves, and QUALITY oversamples the voices 2×, 4× or 8×. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step. Glide is linear in pitch, and the glide graph shows how the pitch arrives. Sustain (CC64) holds notes.",
         "AMP is the amplitude envelope, with Velocity setting how much a soft note is quieter. PITCH PUNCH starts each note up to 24 semitones sharp and falls to pitch within Punch time; it is struck harder by harder notes. Beat sets how fast the reese beats, by scaling both voices’ detune. With Beat lock on, the voices beat in time instead: Beat picks a division from 8 bars to 1/32, and the voices sit a constant distance in Hz from each other, so they beat once per division at any note.",
       ],
       sections: ["Play"],
@@ -55,7 +55,7 @@ const manual: ProductManual = {
     {
       title: "Filter",
       body: [
-        "The filter follows the note: Reach sets its cutoff in harmonics of the fundamental, from the 2nd to the 256th. Clean is a plain 24 dB/octave low-pass with no resonance or drive. Ladder and MS-20 self-oscillate at high resonance, and Low-pass, Notch and Post-P1 complete the set. Filter drive drives it by up to 24 dB. Drag the RESPONSE display sideways for Reach and up for Resonance.",
+        "The filter follows the note: Reach sets its cutoff in harmonics of the fundamental, from the 2nd to the 256th. Clean is a plain 24 dB/octave low-pass with no resonance or drive. Ladder and Sallen-Key (a two-pole, 12 dB low-pass) self-oscillate at high resonance, and Low-pass, Notch and Post-P1 complete the set. Filter drive drives it by up to 24 dB. Drag the RESPONSE display sideways for Reach and up for Resonance.",
         "PLACE puts it before the fold or after it. Before the fold, a clean low-pass at four times Reach still bounds the fold’s output, drawn faint on the display.",
       ],
       sections: ["Filter"],
@@ -154,7 +154,7 @@ const manual: ProductManual = {
     weight:
       "Tilts the sound darker, up to 12 dB per octave above a pivot that follows the note.",
     filterType:
-      "The filter’s model. Clean is a plain 24 dB/octave low-pass with no resonance or drive; Ladder and MS-20 self-oscillate.",
+      "The filter’s model. Clean is a plain 24 dB/octave low-pass with no resonance or drive; Ladder and Sallen-Key (a two-pole, 12 dB low-pass) self-oscillate.",
     filterRes: "The filter’s resonance. Clean has none.",
     filterDrive: "How hard the filter is driven, up to 24 dB. Clean has none.",
     filterPos:

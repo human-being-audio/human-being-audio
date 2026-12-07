@@ -5,12 +5,12 @@
 
 #include "hba/dsp/nonblocking.h"
 
+#include <hba/host/parameters.h>
 #include <lc/params.h>
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
-#include <atomic>
 
 namespace livecut {
 
@@ -25,8 +25,8 @@ float fromNormalised(const lc::ParamSpec& spec, float normalised) noexcept;
 float settled(const lc::ParamSpec& spec, float real) noexcept;
 lc::Params settled(lc::Params params) noexcept;
 
-// Reads every parameter's current value. It caches each parameter's atomic when constructed, so read() is lock-
-// and allocation-free on the audio thread. Values come from saved sessions and hosts, so each is checked: a
+// Reads every parameter's current value. It finds each parameter when constructed, so read() is lock- and
+// allocation-free on the audio thread. Values come from saved sessions and hosts, so each is checked: a
 // non-finite value reads as the parameter's default, any other is held to its range (a whole number rounded).
 class ParameterReader {
   public:
@@ -34,7 +34,7 @@ class ParameterReader {
     lc::Params read() const noexcept HBA_NONBLOCKING;
 
   private:
-    std::array<const std::atomic<float>*, lc::kParamCount> raw_{};
+    std::array<hba::host::ParameterReadout, lc::kParamCount> read_{};
 };
 
 } // namespace livecut

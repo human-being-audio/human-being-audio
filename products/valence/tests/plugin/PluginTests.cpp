@@ -2,7 +2,9 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include "vl/renamed.h"
 #include <hba/host/editor_scale.h>
+#include <hba/host/render_quality_probe.h>
 #include <memory>
 
 #include <catch2/catch_approx.hpp>
@@ -871,6 +873,68 @@ TEST_CASE("The editor's size survives a save and reload of the session", "[plugi
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
 
+TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one", "[plugin]") {
+    ensureJuce();
+    const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
+    vl::PluginProcessor shipping;
+    const auto shipped = shipping.presets.entries();
+    for (const auto& renamed : vl::kRenamedFavourites) {
+        INFO(renamed.was);
+        CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));
+        CHECK(std::ranges::none_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.was; }));
+    }
+    for (const auto& renamed : vl::kRenamedPresets) {
+        INFO(renamed.was);
+        juce::MemoryBlock saved;
+        {
+            vl::PluginProcessor saving;
+            saving.presets.setCurrentName(std::string(renamed.was));
+            saving.getStateInformation(saved);
+        }
+        vl::PluginProcessor restored;
+        restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored.presets.currentName() == renamed.is);
+        const auto found = std::ranges::find_if(shipped, [&](const auto& p) { return p.name == renamed.is; });
+        REQUIRE(found != shipped.end());
+        const std::string was = found->category + "/" + std::string(renamed.was);
+        CHECK(std::ranges::any_of(vl::kRenamedFavourites,
+                                  [&](const auto& r) { return r.was == was && r.is == keyOf(*found); }));
+
+        // Saved before programs were kept, and edited, the session is on the program the preset's new name has: the
+        // host setting that program again keeps the edit.
+        const auto cutoff = vl::ParamId::cutoff1;
+        juce::MemoryBlock edited;
+        {
+            vl::PluginProcessor saving;
+            saving.prepareToPlay(48000.0, 256);
+            {
+                vl::PluginModel model(saving);
+                model.begin(cutoff);
+                model.set(cutoff, 4321.0f);
+                model.end(cutoff);
+            }
+            saving.presets.setCurrentName(std::string(renamed.was));
+            saving.getStateInformation(edited);
+        }
+        auto xml = juce::AudioProcessor::getXmlFromBinary(edited.getData(), static_cast<int>(edited.getSize()));
+        REQUIRE(xml != nullptr);
+        xml->removeAttribute("hostProgram");
+        juce::MemoryBlock earlier;
+        juce::AudioProcessor::copyXmlToBinary(*xml, earlier);
+        vl::PluginProcessor older;
+        older.prepareToPlay(48000.0, 256);
+        older.setStateInformation(earlier.getData(), static_cast<int>(earlier.getSize()));
+        int program = 0;
+        while (program < older.getNumPrograms() && older.getProgramName(program).toStdString() != renamed.is)
+            ++program;
+        REQUIRE(program < older.getNumPrograms());
+        older.setCurrentProgram(program);
+        CHECK(older.getCurrentProgram() == program);
+        CHECK(older.presets.currentName() == renamed.is);
+        CHECK(older.currentParams()[cutoff] == Catch::Approx(4321.0f).margin(10.0f));
+    }
+}
+
 TEST_CASE("Valence's factory presets are the host's programs, picked as the library picks them", "[plugin][programs]") {
     ensureJuce();
     const auto cutoff = vl::ParamId::cutoff1;
@@ -980,4 +1044,36 @@ TEST_CASE("Valence's factory presets are the host's programs, picked as the libr
         model.toggleAB();
         CHECK(edited.getCurrentProgram() == 20);
     }
+}
+
+TEST_CASE("Valence bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
+    ensureJuce();
+    // One plain saw, driven hard, with nothing after it that moves: what is off its harmonics is folding.
+    hba::host::BounceSetup setup;
+    setup.patch = [](juce::AudioProcessor& p) {
+        using hba::host::setParameter;
+        setParameter(p, "osc1Mode", static_cast<float>(vl::OscMode::classicVa));
+        setParameter(p, "oscBalance", -1.0f);
+        for (const auto* id : {"subLevel", "noiseLevel", "lfo1Amt", "filtEnvAmt", "keyTrack", "res1", "res2",
+                               "phaserMix", "chorusMix", "delayMix", "reverbMix"})
+            setParameter(p, id, 0.0f);
+        setParameter(p, "cutoff1", 20000.0f);
+        setParameter(p, "cutoff2", 20000.0f);
+        setParameter(p, "drive", 1.0f);
+    };
+    const double f0 = 440.0 * std::pow(2.0, (setup.note - 69) / 12.0);
+    const auto found =
+        hba::host::compareRenderQuality([] { return std::make_unique<vl::PluginProcessor>(); }, setup, 2, f0);
+    INFO("folded partials: live 1x " << found.liveFoldDb << " dB, bounced 4x " << found.bounceFoldDb << " dB");
+    CHECK(found.finite);
+    CHECK(found.liveUntouched);
+    CHECK(found.asLiveBouncesLive);
+    CHECK(found.bounceIsThatStep);
+    CHECK(found.switchesBack);
+    CHECK(found.bounceFoldDb < found.liveFoldDb - 10.0);
+
+    const auto session =
+        hba::host::checkRenderQualitySession([] { return std::make_unique<vl::PluginProcessor>(); }, 2);
+    CHECK(session.restored == 2);
+    CHECK(session.oldSession == hba::core::kRenderAsLive);
 }

@@ -42,12 +42,13 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     subTap_.assign(tapSize, 0.0f);
     growlTap_.assign(tapSize, 0.0f);
     analysis.setSampleRate(sampleRate_);
+    cpuLoad.prepare(sampleRate_);
     prepareEngine();
 }
 
 void PluginProcessor::prepareEngine() {
-    const auto quality = static_cast<std::size_t>(
-        std::clamp(values_.snapshot().choice(ParamId::quality), 0, static_cast<int>(kQualityFactors.size()) - 1));
+    const auto quality =
+        static_cast<std::size_t>(renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime()));
     engine_.prepare(sampleRate_, blockSize_, kQualityFactors[quality]);
     engine_.setPitchBendRange(midiParser_.pitchBendRangeSt());
     pipelineTailSeconds_.store((engine_.latencySamples() + 3.0) / sampleRate_, std::memory_order_relaxed);
@@ -165,8 +166,17 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{*this, message.getChannel()});
 }
 
+// A learned controller moves its parameter while bypassed too; the rest is JUCE's own bypass.
+void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
+    learn_.process(midi);
+    juce::AudioProcessor::processBlockBypassed(buffer, midi);
+}
+
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
+    learn_.process(midi);
 
     const int numSamples = buffer.getNumSamples();
     if (buffer.getNumChannels() < 2 || numSamples <= 0) {
@@ -254,13 +264,18 @@ PluginProcessor::Performance PluginProcessor::lastPerformance() const noexcept {
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    if (const auto xml = state.copyState().createXml()) copyXmlToBinary(*xml, destination);
+    auto session = state.copyState();
+    learn_.save(session);
+    if (const auto xml = session.createXml())
+        copyXmlToBinary(*xml, destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
     if (const auto xml = getXmlFromBinary(data, size))
         if (xml->hasTagName(state.state.getType())) {
-            state.replaceState(juce::ValueTree::fromXml(*xml));
+            const auto session = juce::ValueTree::fromXml(*xml);
+            state.replaceState(session);
+            learn_.restore(session);
             curves.reloadFromState();
             matrix.reloadFromState();
             resampler.invalidate();

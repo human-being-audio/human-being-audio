@@ -2,7 +2,7 @@ add_executable(tg_core_tests
     core/CoreTests.cpp
     core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(tg_core_tests)
-target_link_libraries(tg_core_tests PRIVATE tg_core Catch2::Catch2WithMain tg_warnings)
+target_link_libraries(tg_core_tests PRIVATE hba_core_testing tg_core Catch2::Catch2WithMain tg_warnings)
 # The website's manual lists the reference; the test generates it from the table and compares.
 target_compile_definitions(tg_core_tests PRIVATE TG_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
     TG_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
@@ -23,7 +23,7 @@ endif()
 
 if(TG_BUILD_PLUGIN)
     add_executable(tg_plugin_tests
-        plugin/PluginTests.cpp)
+        plugin/PluginTests.cpp plugin/MutateTests.cpp)
     if(WIN32)
         add_subdirectory("${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/windows"
                          "${CMAKE_CURRENT_BINARY_DIR}/windows-editor")

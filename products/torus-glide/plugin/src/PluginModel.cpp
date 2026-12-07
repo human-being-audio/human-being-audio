@@ -2,6 +2,8 @@
 #include "PluginModel.h"
 
 #include <hba/core/hash.h>
+#include <hba/host/editor_scale.h>
+#include <hba/host/mutate_amount.h>
 #include <hba/host/external_file_drag.h>
 #include <hba/kit/library.h>
 
@@ -410,5 +412,39 @@ void PluginModel::redo() {
 void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
 
 void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
+
+float PluginModel::mutateAmount() const { return hba::host::sessionMutateAmount(hba::host::sessionTree(processor_)); }
+
+void PluginModel::setMutateAmount(float amount) {
+    hba::host::setSessionMutateAmount(hba::host::sessionTree(processor_), amount);
+}
+
+std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
+    Params p = processor_.currentParams();
+    for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
+        p[static_cast<ParamId>(i)] = values[i];
+    return noteLevel(p);
+}
+
+hba::core::Level PluginModel::noteLevel(const Params& params) const {
+    constexpr int kBlock = 256;
+    constexpr double kBpm = 172.0;
+    constexpr double kBeats = 8.0;
+    const double rate = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
+    auto engine = std::make_unique<Engine>();
+    engine->prepare(rate, kBlock, 2);
+    engine->setModCurves(processor_.curves.all());
+    engine->setRoutes(processor_.routes());
+    engine->setSceneMatrix(processor_.matrix.get());
+    engine->noteOn(41, kShownVelocity);
+    const auto frames = static_cast<std::size_t>(std::llround(kBeats * 60.0 / kBpm * rate));
+    std::vector<float> left(frames), right(frames);
+    for (std::size_t at = 0; at < frames; at += kBlock) {
+        const int n = static_cast<int>(std::min<std::size_t>(kBlock, frames - at));
+        const Transport transport{kBpm, static_cast<double>(at) / rate * kBpm / 60.0, true};
+        engine->process(params, transport, left.data() + at, right.data() + at, n, nullptr);
+    }
+    return hba::core::measureLevel(left, right, rate);
+}
 
 } // namespace tg

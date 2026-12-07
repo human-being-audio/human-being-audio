@@ -7,7 +7,7 @@
 07-reese-zplane-furnace.json
 08-sub-locked-growl-rack.json
 09-talking-stagger-monster.json
-10-buchla-reese-splitter.json
+10-west-fold-reese-splitter.json
 11-neuro-mid-slicer.json
 12-acid-ladder-monolith.json
 13-drum-bus-snap-bench.json
@@ -15,7 +15,7 @@
 15-snare-wire-rattle.json
 16-parallel-smash-console.json
 17-dispersion-kick-whip.json
-18-amen-transient-scalpel.json
+18-break-transient-scalpel.json
 19-loopback-fm-reactor.json
 20-schumann-pll-sub-chaos.json
 21-sav-metal-collision.json

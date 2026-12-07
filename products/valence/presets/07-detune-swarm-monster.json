@@ -1,7 +1,7 @@
 {
     "name": "Detune Swarm Monster",
     "category": "Reese",
-    "osc1Mode": "HyperSaw",
+    "osc1Mode": "Saw Stack",
     "osc1Wave": "Prism Saw",
     "hyperDensity": 9.0,
     "hyperDetune": 0.72,
@@ -10,7 +10,7 @@
     "subLevel": 0.68,
     "subShape": "Direct Sine",
     "noiseLevel": 0.03,
-    "osc2Mode": "HyperSaw",
+    "osc2Mode": "Saw Stack",
     "osc2Wave": "Prism Saw",
     "osc2Semi": 0.0,
     "osc2Fine": 22.0,

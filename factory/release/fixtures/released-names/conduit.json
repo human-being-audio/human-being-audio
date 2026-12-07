@@ -1,0 +1,592 @@
+{
+  "tag": "conduit/v1.0.3",
+  "choices": {
+    "triggerSource": [
+      "Sidechain",
+      "Self",
+      "Peer 1",
+      "Peer 2",
+      "Peer 3",
+      "Peer 4"
+    ],
+    "partMode": [
+      "Center Out",
+      "Key Pan",
+      "Mid Only",
+      "Side Only"
+    ],
+    "deltaListen": [
+      "Off",
+      "On"
+    ],
+    "subPolarity": [
+      "Normal",
+      "Invert"
+    ],
+    "subShield": [
+      "Off",
+      "On"
+    ],
+    "peerRole": [
+      "Bass",
+      "Pad",
+      "Synth",
+      "Lead",
+      "Vocal",
+      "Drums",
+      "Kick",
+      "Bus"
+    ],
+    "peerSendBus": [
+      "Off",
+      "Peer 1",
+      "Peer 2",
+      "Peer 3",
+      "Peer 4"
+    ],
+    "filterMode": [
+      "Lowpass",
+      "Bandpass",
+      "Highpass",
+      "Notch"
+    ],
+    "limit": [
+      "Off",
+      "On"
+    ],
+    "quality": [
+      "1x Fast",
+      "2x Studio",
+      "4x Ultra"
+    ],
+    "auditionScene": [
+      "Off",
+      "Kick + Sub",
+      "Vocal + Pad",
+      "Snare + Synth",
+      "Break + Reese"
+    ],
+    "monitorTrigger": [
+      "Off",
+      "On"
+    ],
+    "mod1On": [
+      "Off",
+      "On"
+    ],
+    "mod1Mode": [
+      "Sync",
+      "Retrig",
+      "1-Shot",
+      "Free",
+      "Free R"
+    ],
+    "mod1Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod1Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod1Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod1Loop": [
+      "Off",
+      "On"
+    ],
+    "mod1Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod1Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod2On": [
+      "Off",
+      "On"
+    ],
+    "mod2Mode": [
+      "Sync",
+      "Retrig",
+      "1-Shot",
+      "Free",
+      "Free R"
+    ],
+    "mod2Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod2Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod2Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod2Loop": [
+      "Off",
+      "On"
+    ],
+    "mod2Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod2Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod3On": [
+      "Off",
+      "On"
+    ],
+    "mod3Mode": [
+      "Sync",
+      "Retrig",
+      "1-Shot",
+      "Free",
+      "Free R"
+    ],
+    "mod3Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod3Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod3Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod3Loop": [
+      "Off",
+      "On"
+    ],
+    "mod3Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod3Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod4On": [
+      "Off",
+      "On"
+    ],
+    "mod4Mode": [
+      "Sync",
+      "Retrig",
+      "1-Shot",
+      "Free",
+      "Free R"
+    ],
+    "mod4Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod4Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod4Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod4Loop": [
+      "Off",
+      "On"
+    ],
+    "mod4Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod4Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod5On": [
+      "Off",
+      "On"
+    ],
+    "mod5Mode": [
+      "Sync",
+      "Retrig",
+      "1-Shot",
+      "Free",
+      "Free R"
+    ],
+    "mod5Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod5Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod5Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod5Loop": [
+      "Off",
+      "On"
+    ],
+    "mod5Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod5Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod6On": [
+      "Off",
+      "On"
+    ],
+    "mod6Mode": [
+      "Sync",
+      "Retrig",
+      "1-Shot",
+      "Free",
+      "Free R"
+    ],
+    "mod6Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod6Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod6Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod6Loop": [
+      "Off",
+      "On"
+    ],
+    "mod6Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod6Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ]
+  },
+  "presets": [
+    {
+      "name": "0-Deg Kick-Sub Lock",
+      "category": "Kick-Sub Phase Lock"
+    },
+    {
+      "name": "Club 808 Phase Weld",
+      "category": "Kick-Sub Phase Lock"
+    },
+    {
+      "name": "DnB Reese Kick Anchor",
+      "category": "Kick-Sub Phase Lock"
+    },
+    {
+      "name": "Low-End Polarity Glue",
+      "category": "Kick-Sub Phase Lock"
+    },
+    {
+      "name": "Sub Duck & Lock",
+      "category": "Kick-Sub Phase Lock"
+    },
+    {
+      "name": "Techno Rumble Align",
+      "category": "Kick-Sub Phase Lock"
+    },
+    {
+      "name": "Air & Width Lift",
+      "category": "Master Bus Field"
+    },
+    {
+      "name": "Club Master Sub Anchor",
+      "category": "Master Bus Field"
+    },
+    {
+      "name": "Master Self De-Mask",
+      "category": "Master Bus Field"
+    },
+    {
+      "name": "Peer 1 Mix Sentinel",
+      "category": "Master Bus Field"
+    },
+    {
+      "name": "Warm Tape Field Glue",
+      "category": "Master Bus Field"
+    },
+    {
+      "name": "Wide Bus Parting Polish",
+      "category": "Master Bus Field"
+    },
+    {
+      "name": "Hi-Hat Shimmer Weave",
+      "category": "STN & Drum Glue"
+    },
+    {
+      "name": "Neuro Break Carve",
+      "category": "STN & Drum Glue"
+    },
+    {
+      "name": "Percussion Snap Glue",
+      "category": "STN & Drum Glue"
+    },
+    {
+      "name": "Self-Key Dynamic Sculpt",
+      "category": "STN & Drum Glue"
+    },
+    {
+      "name": "Snare Transient Shield",
+      "category": "STN & Drum Glue"
+    },
+    {
+      "name": "Tonal Body Hollow",
+      "category": "STN & Drum Glue"
+    },
+    {
+      "name": "Chord Curtain Part",
+      "category": "Stereo Parting"
+    },
+    {
+      "name": "Key Pan Orbit Shift",
+      "category": "Stereo Parting"
+    },
+    {
+      "name": "Mid Pocket Wide Pad",
+      "category": "Stereo Parting"
+    },
+    {
+      "name": "Side Ribbon Bloom",
+      "category": "Stereo Parting"
+    },
+    {
+      "name": "Stereo Parting Halo",
+      "category": "Stereo Parting"
+    },
+    {
+      "name": "Vocal Wings Center Out",
+      "category": "Stereo Parting"
+    },
+    {
+      "name": "Bass-Kick Fusion",
+      "category": "Sympathetic Magnet"
+    },
+    {
+      "name": "Glue Field Converge",
+      "category": "Sympathetic Magnet"
+    },
+    {
+      "name": "Magnetic Chord Bloom",
+      "category": "Sympathetic Magnet"
+    },
+    {
+      "name": "Overtone Ghost Sheen",
+      "category": "Sympathetic Magnet"
+    },
+    {
+      "name": "Sub-to-Lead Resonance",
+      "category": "Sympathetic Magnet"
+    },
+    {
+      "name": "Sympathetic Harmonic Weld",
+      "category": "Sympathetic Magnet"
+    },
+    {
+      "name": "Guitar Wall Parting",
+      "category": "Vocal & Lead Pocket"
+    },
+    {
+      "name": "Lead Vocal Corridor",
+      "category": "Vocal & Lead Pocket"
+    },
+    {
+      "name": "Presence Tunnel 2k",
+      "category": "Vocal & Lead Pocket"
+    },
+    {
+      "name": "Rap Mid Clear",
+      "category": "Vocal & Lead Pocket"
+    },
+    {
+      "name": "Synth Hook Frame",
+      "category": "Vocal & Lead Pocket"
+    },
+    {
+      "name": "Whisper Air Halo",
+      "category": "Vocal & Lead Pocket"
+    }
+  ]
+}

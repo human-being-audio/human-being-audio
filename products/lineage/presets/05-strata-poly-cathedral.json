@@ -46,7 +46,7 @@
     "padX": 0.5,
     "padY": 0.5,
     "padProgram": "Reese",
-    "coreMode": "HyperSaw",
+    "coreMode": "Saw Stack",
     "filt1Mode": "VariSlope",
     "driveType": "Asym Soft",
     "filt2Mode": "LP 12",

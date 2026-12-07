@@ -32,6 +32,13 @@ SHARED_TESTS = re.compile(r"modules/[^/]+/tests/")
 LINUX_TOOLCHAIN = {"cmake/ubuntu-26.04-packages.txt", "cmake/with-window-manager.sh"}
 # macOS-only CI inputs: the cached ccache copy and the Visage patch StudioDependencies.cmake applies only on Apple.
 MACOS_TOOLCHAIN = ("cmake/macos-build-tools.sh", "cmake/patches/macos/")
+# What a change must touch for macOS to build before it merges, besides any Objective-C++ source: what only macOS
+# reads, and the pinned dependencies, whose macOS code no other job compiles. Nothing else waits for a macOS runner:
+# GitHub gave this account one at a time for hours on 2026-12-07 and cancelled the jobs that waited 40 minutes for it,
+# which put every entry out of the merge queue for four and a half hours. Main's build, on its timer, builds every
+# product on macOS.
+MACOS_BEFORE_MERGE = (".github/workflows/macos-product.yml", *MACOS_TOOLCHAIN, "cmake/StudioDependencies.cmake",
+                      "cmake/patches/juce/")
 # What the modules job compiles (modules/CMakeLists.txt), in addition to public module headers and shared tests.
 MODULES_JOB_SOURCES = ("modules/dsp/", "modules/core/", "modules/studio-ui/",
                        "modules/visage-ui/src/movement_edit.cpp",
@@ -68,9 +75,10 @@ RESEARCH_GAIN_SOURCES = (
 MACOS_LONGEST_FIRST = ("continuum", "bench", "valence", "tract-form", "cutline", "lineage", "ligature", "pole-field",
                        "torus-glide", "datum", "strike-body", "prism-vein")
 # Every job of every run shares twenty hosted runners, five of them macOS, and the merge queue runs each entry on its
-# own, so in the merge queue macOS and Windows build only the products whose own files a change touches, plus this
-# sample in place of the rest when a shared change selects more. Linux builds every selected product: it alone runs
-# RealtimeSanitizer. Main's build, on a timer, builds every selected product on every platform. The sample:
+# own, so in the merge queue Windows builds only the products whose own files a change touches, plus this sample in
+# place of the rest when a shared change selects more; macOS does the same, for a change to MACOS_BEFORE_MERGE or an
+# Objective-C++ source only. Linux builds every selected product: it alone runs RealtimeSanitizer. Main's build, on a
+# timer, builds every selected product on every platform. The sample:
 # Valence, an instrument; Pole Field, an effect with a sidechain bus, whose
 # tests hold both shared macOS-only suites (its MacAboutTests.mm and plugin-host's MacFileDropTests.mm); and Ligature,
 # the largest editor, which also compiles four other instruments' engines. A change that selects only some of these
@@ -175,8 +183,9 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
     factory and the Ubuntu build and tests of every selected product, with no macOS, Windows, Livecut or
     RealtimeSanitizer job, unless it changes one of PLATFORM_CI_INPUTS (or its changes are unknown); then it also plans
     those jobs as the merge queue does, with macOS tests for the sample only. The merge queue builds and tests on
-    macOS and Windows the products whose own files the change touches, plus BEFORE_MERGE_SAMPLE when a shared change
-    selects more, and everything on Linux. Main's build builds and tests every selected product."""
+    Windows the products whose own files the change touches, plus BEFORE_MERGE_SAMPLE when a shared change selects
+    more, and everything on Linux; on macOS it builds those products only for a change to MACOS_BEFORE_MERGE or an
+    Objective-C++ source (or when its changes are unknown). Main's build builds and tests every selected product."""
     if event not in EVENTS:
         raise ValueError(f"unknown event {event!r}; expected one of {EVENTS}")
     before_merge = event in BEFORE_MERGE
@@ -188,6 +197,7 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
     windows_editor_tests = {p for p in paths if p.startswith("modules/plugin-host/tests/windows/")}
     linux_toolchain = paths.intersection(LINUX_TOOLCHAIN)
     macos_toolchain = {p for p in paths if p.startswith(MACOS_TOOLCHAIN)}
+    macos_before_merge = changes is None or any(p.startswith(MACOS_BEFORE_MERGE) or p.endswith(".mm") for p in paths)
     format_settings = paths.intersection(FORMAT_SETTINGS)
     tidy_settings = paths.intersection(TIDY_SETTINGS)
     cross_platform = paths.difference(version_only, windows_toolchain, windows_editor_tests, linux_toolchain,
@@ -234,6 +244,8 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
         if event == "pull_request":
             macos_tests = sample
         livecut_macos = "livecut-redux" in own
+        if not macos_before_merge:
+            macos, livecut_macos = [], False
     if macos:
         jobs.append("macos")
     # livecut.yml is the cheapest job that fetches pluginval through factory/release/pluginval.sh on macOS and Windows.

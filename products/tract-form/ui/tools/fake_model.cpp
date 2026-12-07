@@ -14,7 +14,13 @@ namespace {
 constexpr float kTwoPi = 6.2831853f;
 }
 
-FakeModel::FakeModel(double time) : time_(time) { compute(); }
+FakeModel::FakeModel(double time) : time_(time) {
+    // What the processor keeps: an on-render step in the session, and a steady CPU figure.
+    renderQuality = [this] { return renderStep_; };
+    setRenderQuality = [this](int step) { renderStep_ = step; };
+    cpuLoad = [] { return 0.064f; };
+    compute();
+}
 
 // A rough picture of what the engine produces, good enough to judge layout and movement by. The
 // modulation is real: the modulators run on the harness's clock and the routes move the parameters.

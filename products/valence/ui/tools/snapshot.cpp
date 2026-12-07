@@ -22,7 +22,13 @@
 namespace {
 class SnapshotModel final : public vl::ui::Model {
   public:
-    SnapshotModel() { render(); }
+    SnapshotModel() {
+        // What the processor keeps: an on-render step in the session, and a steady CPU figure.
+        renderQuality = [this] { return renderStep_; };
+        setRenderQuality = [this](int step) { renderStep_ = step; };
+        cpuLoad = [] { return 0.064f; };
+        render();
+    }
 
     void loadPresetFile(const std::string& path) {
         std::ifstream f(path);
@@ -208,8 +214,9 @@ class SnapshotModel final : public vl::ui::Model {
     bool silent_ = false;
     int open_ = 0;
     int matrixEdits_ = 0;
+    int renderStep_ = -1;
     std::vector<vl::Preset> bank_;
-    std::string name_ = "HyperSaw Cathedral";
+    std::string name_ = "Saw Stack Cathedral";
 };
 } // namespace
 

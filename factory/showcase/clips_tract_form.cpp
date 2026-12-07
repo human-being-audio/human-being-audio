@@ -194,9 +194,8 @@ void renderTractFormClips(const fs::path& repoRoot, const fs::path& outDir) {
                 p[tf::ParamId::drive] = lerpF(0.22f, 0.60f, smoothStep(t));
                 p[tf::ParamId::coupling] = lerpF(0.45f, 0.84f, t);
             });
-        emitClip(outDir, "tract-form", "05-buchla-wavefold-riff", "Buchla Wavefold Riff", "Cyber / Electro", 128.0, "C Minor",
-                 "West-Coast 5-cell Buchla 259 ADAA2 wavefolding opening across a dark minor arpeggio",
-                 std::move(audio), -13.4);
+        emitClip(outDir, "tract-form", "05-west-fold-riff", "West Fold Riff", "Cyber / Electro", 128.0, "C Minor",
+                 "West-Coast 5-cell ADAA2 wavefolding opening across a dark minor arpeggio", std::move(audio), -13.4);
     }
 
     {

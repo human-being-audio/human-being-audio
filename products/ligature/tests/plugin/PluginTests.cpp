@@ -2,6 +2,7 @@
 #include "LinkProcessor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include "lg/renamed.h"
 #include <hba/host/editor_scale.h>
 
 #include <algorithm>
@@ -970,4 +971,75 @@ TEST_CASE("Ligature Link's editor size survives a save and reload of the session
     REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one", "[plugin]") {
+    Init init;
+    const auto keyOf = [](const Song& s) { return s.category + "/" + s.name; };
+    Host host;
+    const auto& shipped = host.processor->presets.all();
+    for (const auto& renamed : kRenamedFavourites) {
+        INFO(renamed.was);
+        CHECK(std::ranges::any_of(shipped, [&](const Song& s) { return keyOf(s) == renamed.is; }));
+        CHECK(std::ranges::none_of(shipped, [&](const Song& s) { return keyOf(s) == renamed.was; }));
+    }
+    for (const auto& renamed : kRenamedPresets) {
+        INFO(renamed.was);
+        juce::MemoryBlock saved;
+        {
+            Host saving;
+            saving.processor->document().setName(std::string(renamed.was));
+            saving.processor->songChanged();
+            saving.processor->state.state.setProperty(
+                PluginProcessor::kPresetNameProp,
+                juce::String::fromUTF8(renamed.was.data(), static_cast<int>(renamed.was.size())), nullptr);
+            saving.processor->getStateInformation(saved);
+        }
+        Host restored;
+        restored.processor->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored.processor->presetName() == renamed.is);
+        CHECK(restored.processor->document().song().name == renamed.is);
+        const int index = restored.processor->presets.indexOf(std::string(renamed.is));
+        REQUIRE(index >= 0);
+        const auto& preset = shipped[static_cast<std::size_t>(index)];
+        const std::string was = preset.category + "/" + std::string(renamed.was);
+        CHECK(std::ranges::any_of(kRenamedFavourites,
+                                  [&](const auto& r) { return r.was == was && r.is == keyOf(preset); }));
+    }
+}
+
+TEST_CASE("Ligature Link's About shows its version at Link's own sizes", "[plugin][about]") {
+    const Init init;
+    const auto link = std::make_unique<lg::LinkProcessor>();
+    link->prepareToPlay(48000.0, 512);
+    std::unique_ptr<juce::AudioProcessorEditor> editor(link->createEditorAndMakeActive());
+    REQUIRE(editor != nullptr);
+    auto* sheet = editor->findChildWithID("aboutSheet");
+    REQUIRE(sheet != nullptr);
+    sheet->setVisible(true);
+    const auto drawnIn = [](const juce::Image& shot, juce::Rectangle<int> area) {
+        area = area.getIntersection(shot.getBounds());
+        for (int y = area.getY(); y < area.getBottom(); ++y)
+            for (int x = area.getX(); x < area.getRight(); ++x)
+                if (shot.getPixelAt(x, y).getBrightness() > 0.45f)
+                    return true;
+        return false;
+    };
+    // 70 % and 100 % of Link's 580 x 192: at 70 % the links leave the masthead no room, so the version has its line.
+    for (const auto& [width, height] : {std::pair{406, 134}, std::pair{580, 192}}) {
+        INFO("About " << width << " x " << height);
+        sheet->setBounds(0, 0, width, height);
+        const juce::Image shot = sheet->createComponentSnapshot(sheet->getLocalBounds(), true, 1.0f);
+        CHECK(drawnIn(shot, {23, 66, width - 46, 18}) == (width == 406));
+        // Set HBA_ABOUT_PNG to a path to look at the page; Link's are written beside it, by width.
+        if (const auto path = juce::SystemStats::getEnvironmentVariable("HBA_ABOUT_PNG", {}); path.isNotEmpty()) {
+            const juce::File file(path);
+            juce::FileOutputStream out{
+                file.getSiblingFile(file.getFileNameWithoutExtension() + "-link-" + juce::String(width) + ".png")};
+            out.setPosition(0);
+            out.truncate();
+            juce::PNGImageFormat().writeImageToStream(
+                sheet->createComponentSnapshot(sheet->getLocalBounds(), true, 2.0f), out);
+        }
+    }
 }

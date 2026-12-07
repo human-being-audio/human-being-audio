@@ -13,6 +13,7 @@
 #include <hba/core/wav.h>
 #include <hba/dsp/pitch.h>
 #include <hba/host/offline_export.h>
+#include <hba/host/render_quality_probe.h>
 #include <hba/kit/text.h>
 
 #include <embedded/ln_brand.h>
@@ -783,4 +784,69 @@ TEST_CASE("The editor's size survives a save and reload of the session", "[plugi
     REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one",
+          "[plugin][presets]") {
+    ensureJuce();
+    const auto proc = std::make_unique<ln::PluginProcessor>();
+    const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
+    const auto shipped = proc->presets.entries();
+    for (const auto& renamed : ln::kRenamedFavourites) {
+        INFO(renamed.was);
+        CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));
+        CHECK(std::ranges::none_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.was; }));
+    }
+    for (const auto& renamed : ln::kRenamedPresets) {
+        INFO(renamed.was);
+        juce::MemoryBlock saved;
+        {
+            const auto saving = std::make_unique<ln::PluginProcessor>();
+            saving->presets.setCurrentName(std::string(renamed.was));
+            saving->getStateInformation(saved);
+        }
+        const auto restored = std::make_unique<ln::PluginProcessor>();
+        restored->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored->presets.currentName() == renamed.is);
+        const int index = restored->presets.currentIndex();
+        REQUIRE(index >= 0);
+        const auto& preset = shipped[static_cast<std::size_t>(index)];
+        CHECK(preset.name == renamed.is);
+        // A star on it by its old name, in whichever category it shipped, follows it.
+        const std::string was = "/" + std::string(renamed.was);
+        const std::string is = preset.category + "/" + std::string(renamed.is);
+        CHECK(std::ranges::any_of(ln::kRenamedFavourites,
+                                  [&](const auto& r) { return r.was.ends_with(was) && r.is == is; }));
+    }
+}
+
+TEST_CASE("Lineage bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
+    ensureJuce();
+    // One voice on the note, filters open, nothing moving it or spreading it, driven hard: what is off its
+    // harmonics is folding.
+    hba::host::BounceSetup setup;
+    setup.note = 84; // the highest Lineage sounds
+    setup.patch = [](juce::AudioProcessor& p) {
+        using hba::host::setParameter;
+        for (const auto* id : {"unison", "detune", "motion", "subLevel", "disperse", "density", "width", "mod1On",
+                               "mod2On", "mod3On", "mod4On", "mod5On", "mod6On"})
+            setParameter(p, id, 0.0f);
+        setParameter(p, "filt1Hz", 18000.0f);
+        setParameter(p, "filt2Hz", 16000.0f);
+        setParameter(p, "drive", 1.0f);
+    };
+    const double f0 = 440.0 * std::pow(2.0, (setup.note - 69) / 12.0);
+    const auto make = [] { return std::make_unique<ln::PluginProcessor>(); };
+    const auto found = hba::host::compareRenderQuality(make, setup, 2, f0);
+    INFO("folded partials: live 2x " << found.liveFoldDb << " dB, bounced 8x " << found.bounceFoldDb << " dB");
+    CHECK(found.finite);
+    CHECK(found.liveUntouched);
+    CHECK(found.asLiveBouncesLive);
+    CHECK(found.bounceIsThatStep);
+    CHECK(found.switchesBack);
+    CHECK(found.bounceFoldDb < found.liveFoldDb - 10.0);
+
+    const auto session = hba::host::checkRenderQualitySession(make, 2);
+    CHECK(session.restored == 2);
+    CHECK(session.oldSession == hba::core::kRenderAsLive);
 }
