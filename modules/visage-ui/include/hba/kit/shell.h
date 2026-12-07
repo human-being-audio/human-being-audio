@@ -11,6 +11,7 @@
 #include <chrono>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace hba::kit {
 
@@ -51,6 +52,10 @@ class Shell {
     void draw(); // draws the current state, as a frame on screen would
     // Ticks and draws `frames` frames; returns the mean wall time of one, in milliseconds.
     double measureFrame(int frames);
+    // Ticks and draws `frames` frames; returns how many of them anything asked to be drawn again, and in `who`, what
+    // asked (the frames' names, or their types). An editor at rest asks for none. With no window open, every frame
+    // counts.
+    int framesRedrawn(int frames, std::vector<std::string>* who = nullptr);
     void renderToPng(const std::string& path, int width, int height);
 
   private:

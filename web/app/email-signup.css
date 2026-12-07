@@ -1,0 +1,39 @@
+@layer components {
+  .signup {
+    display: grid;
+    gap: var(--space-2);
+    max-inline-size: 40rem;
+    margin-block-start: var(--space-4);
+    & label {
+      font-weight: 620;
+    }
+  }
+  .signup__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    & input {
+      flex: 1 1 16rem;
+      min-block-size: max(var(--hit), 2.5rem);
+      padding: 0.5rem 0.75rem;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-1);
+      background: transparent;
+      &[aria-invalid="true"] {
+        border-color: currentColor;
+        border-width: 2px;
+      }
+    }
+  }
+  .signup__error {
+    font-weight: 620;
+  }
+  .signup__trap {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

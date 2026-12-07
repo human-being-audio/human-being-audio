@@ -338,6 +338,22 @@ def tail_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = RO
     return gaps
 
 
+def idle_repaint_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Products with scripted editor sessions but no tests/ui/scripts/idle.txt holding a `still` line, the
+    harness command that fails when an idle editor (no note, pointer still) redraws anything."""
+    gaps: list[str] = []
+    for slug in slugs:
+        scripts = f"products/{slug}/tests/ui/scripts/"
+        if not any(path.startswith(scripts) and path.endswith(".txt") for path in files):
+            continue
+        idle = f"{scripts}idle.txt"
+        if idle not in files or not (root / idle).is_file():
+            gaps.append(f"{slug}: no {idle}")
+        elif not re.search(r"^\s*still\b", (root / idle).read_text(encoding="utf-8"), re.M):
+            gaps.append(f"{idle}: no `still N` line")
+    return gaps
+
+
 def mono_to_stereo_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """Effects (built as an AU MusicEffect) with no test under products/<slug>/tests playing a mono track onto a
     stereo output through hba::host::playMonoToStereo."""
@@ -369,6 +385,30 @@ _SLOT_CLAIM = re.compile(r"\b(\d+)[- ](?:slot|route)\b|\bmatrix (?:with|of) (\d+
 def paid_products(root: Path = ROOT) -> dict[str, str]:
     products = json.loads((root / "studio.json").read_text(encoding="utf-8"))["products"]
     return {slug: item["name"] for slug, item in products.items() if item.get("tier") == "paid"}
+
+
+PAID_MINIMUM_VERSION = (1, 0, 0)
+_PROJECT_NAME_VERSION = re.compile(r"(?im)^project\((\w+)\s+VERSION\s+(\d+)\.(\d+)\.(\d+)\s")
+
+
+def paid_version_gaps(products: dict[str, str], root: Path = ROOT) -> list[str]:
+    """Paid products whose CMake project version, the one factory/release/release.py releases, is below 1.0.0."""
+    gaps: list[str] = []
+    for slug, name in products.items():
+        path = f"products/{slug}/CMakeLists.txt"
+        project = root / path
+        found = _PROJECT_NAME_VERSION.findall(project.read_text(encoding="utf-8")) if project.is_file() else []
+        if len(found) != 1:
+            gaps.append(f"{name} ({slug}): {path} has no single project(... VERSION x.y.z); give it one, "
+                        "1.0.0 or higher")
+            continue
+        target, *parts = found[0]
+        version = tuple(int(part) for part in parts)
+        if version < PAID_MINIMUM_VERSION:
+            shown = ".".join(parts)
+            gaps.append(f"{name} ({slug}) is {shown}: set project({target} VERSION {shown}) in {path} to "
+                        f"project({target} VERSION 1.0.0) or higher")
+    return gaps
 
 
 def release_note_gaps(products: dict[str, str], files: Collection[str], root: Path = ROOT) -> list[str]:
@@ -417,6 +457,23 @@ def release_note_gaps(products: dict[str, str], files: Collection[str], root: Pa
     return gaps
 
 
+# Sending a Resend broadcast: its send endpoint, the SDK's send, or creating one with send set.
+_BROADCAST_SEND = re.compile(r"""broadcasts/[^\s"'`]*/send\b|broadcasts\.send\s*\(|["']?\bsend["']?\s*:\s*true\b""")
+
+
+def broadcast_send_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in sorted(files):
+        if (not path.startswith("web/") or path.startswith("web/tests/")
+                or not path.endswith((".ts", ".tsx", ".js", ".mjs")) or not (root / path).is_file()):
+            continue
+        text = (root / path).read_text(encoding="utf-8", errors="replace")
+        for line_no, line in enumerate(text.splitlines(), 1):
+            if _BROADCAST_SEND.search(line):
+                hits.append(f"{path}:{line_no}: {line.strip()}")
+    return hits
+
+
 STUDIO_DEPENDENCIES = "cmake/StudioDependencies.cmake"
 # What Visage clones with git when a product adds it, keyed by the Visage digest hba_add_visage pins: each dependency's
 # FetchContent name and the tag or commit Visage asks for, which the studio's tarball URL must name. Visage also clones
@@ -460,6 +517,31 @@ def visage_clones(text: str, fetches: dict[str, dict[str, str]] = VISAGE_GIT_FET
             problems.append(f"{name}: CPMAddPackage(NAME {source} ...) must download {ref} by URL with a "
                             "URL_HASH SHA256 and DOWNLOAD_ONLY YES")
     return problems
+
+
+QUEUE_WATCH = ".github/workflows/queue-watch.yml"
+# Events that start a run beside the pull requests and merge-queue entries the watch reads, taking their runners.
+_QUEUE_WATCH_FORBIDDEN = ("pull_request", "pull_request_target", "merge_group", "push")
+
+
+def queue_watch_gaps(text: str) -> list[str]:
+    """What keeps queue-watch.yml from being a quarter-hourly alarm that never competes with CI for runners."""
+    on = re.search(r"^on:[ \t]*(.*)\n((?:[ \t]+.*\n|[ \t]*\n)*)", text, re.M)
+    triggers = set()
+    if on:
+        triggers = set(re.findall(r"[\w-]+", on.group(1).split("#")[0]))
+        triggers |= set(re.findall(r"^  ([\w-]+):", on.group(2), re.M))
+    gaps = []
+    if "schedule" not in triggers or not re.search(r"^\s+- cron: ", on.group(2) if on else "", re.M):
+        gaps.append(f"{QUEUE_WATCH}: no schedule with a cron, so a stalled queue raises no alarm when no agent "
+                    "is watching. Keep `on: schedule: - cron:` in it")
+    for event in sorted(triggers.intersection(_QUEUE_WATCH_FORBIDDEN)):
+        gaps.append(f"{QUEUE_WATCH}: runs on {event}, so it takes a runner from the pull requests and the merge "
+                    "queue it watches. Remove that trigger: the schedule and workflow_dispatch are enough")
+    if not re.search(r"^concurrency:[ \t]*(?:[^\s#]|\n(?:[ \t]+.*\n)*?[ \t]+group:[ \t]*\S)", text, re.M):
+        gaps.append(f"{QUEUE_WATCH}: no top-level concurrency group, so two runs can overlap and file the alarm "
+                    "issue twice. Add `concurrency: group: studio-queue-watch`")
+    return gaps
 
 
 def strip_c(text: str, keep_strings: bool = False) -> str:
@@ -1193,6 +1275,69 @@ def kit_ordering_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+_KIT_PAGE = re.compile(r"\bmake_unique\s*<\s*(?:hba::kit::)?Page\s*>\s*\(")
+_SIGNATURE = re.compile(r"(\w+)\s*\((?:[^()]|\([^()]*\))*\)\s*(?:const\s*)?(?:noexcept\s*)?(?:->[^{};]*)?$")
+_NOT_FUNCTIONS = {"if", "for", "while", "switch", "catch"}
+_MOTION_EYEBROW = re.compile(r'"MOTION\s+(?:\\xc2\\xb7|·)')
+
+# Station pages (outside the Motion tab) that go without a role line, as (path, function): Lineage's Strata
+# page has no room left in its column, Bench's lane and master pages have none written. Every entry must stay
+# live (role_line_gaps reports one that has a role line or is gone).
+ROLE_LINE_EXEMPT: tuple[tuple[str, str], ...] = (
+    ("products/bench/ui/src/deck.cpp", "lanePage"),
+    ("products/bench/ui/src/deck.cpp", "masterPage"),
+    ("products/lineage/ui/src/deck.cpp", "strataPage"),
+)
+
+
+def _enclosing_function(code: str, pos: int) -> tuple[str, int, str] | None:
+    while True:
+        block = _enclosing_block(code, pos)
+        if block is None:
+            return None
+        open_brace, body = block
+        head = code[:open_brace].rstrip()
+        signature = _SIGNATURE.search(head)
+        if signature and signature.group(1) not in _NOT_FUNCTIONS:
+            return signature.group(1), open_brace, body
+        if re.search(r"\b(?:namespace|class|struct)\b[^;{}()]*$", head):
+            return None
+        pos = open_brace
+
+
+def role_line_gaps(files: Iterable[str], exempt: Collection[tuple[str, str]] = ROLE_LINE_EXEMPT,
+                   root: Path = ROOT) -> tuple[list[str], list[str]]:
+    """Each kit Page a product's deck builds outside its Motion tab (no "MOTION · ..." eyebrow) calls setRole:
+    the plain sentence under the title that says what the page is for."""
+    hits: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for path in sorted(files):
+        if not (path.startswith("products/") and "/ui/src/" in path and path.endswith(".cpp")):
+            continue
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if "make_unique" not in raw:
+            continue
+        code = strip_c(raw, keep_strings=True)
+        for match in _KIT_PAGE.finditer(code):
+            found = _enclosing_function(code, match.start())
+            if found is None:
+                continue
+            name, _, body = found
+            if _MOTION_EYEBROW.search(body):
+                continue
+            if "setRole(" in body:
+                continue
+            if (path, name) in exempt:
+                seen.add((path, name))
+                continue
+            line_no = code.count("\n", 0, match.start()) + 1
+            hits.append(f"{path}:{line_no}: {name} builds a page with no role line")
+    stale = [f"{path}: {name}" for path, name in exempt if (path, name) not in seen]
+    return hits, stale
+
+
 def x11_drag_release_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     hits: list[str] = []
     helper = "modules/plugin-host/include/hba/host/external_file_drag.h"
@@ -1247,3 +1392,76 @@ def mangled_fnv_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
             if re.search(r"\b1469598103934665603(?![0-9])", line):
                 hits.append(f"{path}:{line_no}: {line.strip()}")
     return hits
+
+
+# Workflows that may still set CTEST_PARALLEL_LEVEL. bundle.yml builds each paid product from the commit its newest
+# release tag records, whose presets can predate execution.jobs.
+CTEST_PARALLEL_ALLOWED = {".github/workflows/release.yml", ".github/workflows/bundle.yml"}
+_CTEST_PARALLEL = re.compile(r"\bCTEST_PARALLEL_LEVEL\b")
+
+
+def ctest_parallel_hits(files: Iterable[str], root: Path = ROOT,
+                        allowed: Collection[str] = CTEST_PARALLEL_ALLOWED) -> list[str]:
+    """Workflow lines that set how many tests CTest runs at once, which each product's test presets own."""
+    hits: list[str] = []
+    for path in sorted(files):
+        if not path.startswith(".github/") or not path.endswith((".yml", ".yaml")) or path in allowed:
+            continue
+        if not (root / path).is_file():
+            continue
+        for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
+            if _CTEST_PARALLEL.search(line) and not line.lstrip().startswith("#"):
+                hits.append(f"{path}:{number}: {line.strip()}")
+    return hits
+
+
+SHARED_TEST_PRESETS = "cmake/native-test-presets.json"
+
+
+def _test_and_workflow_presets(path: Path) -> tuple[dict[str, dict], set[str]]:
+    """Every test preset by name, and every workflow preset's name, in a presets file and the files it includes."""
+    tests: dict[str, dict] = {}
+    workflows: set[str] = set()
+    pending, seen = [path.resolve()], set()
+    while pending:
+        current = pending.pop()
+        if current in seen or not current.is_file():
+            continue
+        seen.add(current)
+        data = json.loads(current.read_text(encoding="utf-8"))
+        tests.update({preset["name"]: preset for preset in data.get("testPresets", [])})
+        workflows.update(preset["name"] for preset in data.get("workflowPresets", []))
+        pending += [(current.parent / include).resolve() for include in data.get("include", [])]
+    return tests, workflows
+
+
+def _preset_field(tests: dict[str, dict], name: str, *keys: str):
+    """A test preset's field, or the first value its parents give it, in CMake's order."""
+    value = tests.get(name, {})
+    for key in keys:
+        value = value.get(key) if isinstance(value, dict) else None
+    if value is not None:
+        return value
+    parents = tests.get(name, {}).get("inherits", [])
+    for parent in [parents] if isinstance(parents, str) else parents:
+        value = _preset_field(tests, parent, *keys)
+        if value is not None:
+            return value
+    return None
+
+
+def product_test_preset_gaps(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Products missing a test or workflow preset that the shared file offers, or with a test preset that leaves how
+    many tests run at once to the environment."""
+    shared_tests, shared_workflows = _test_and_workflow_presets(root / SHARED_TEST_PRESETS)
+    shared = {name for name, preset in shared_tests.items() if not preset.get("hidden")}
+    gaps: list[str] = []
+    for slug in slugs:
+        path = f"products/{slug}/CMakePresets.json"
+        tests, workflows = _test_and_workflow_presets(root / path)
+        visible = sorted(name for name, preset in tests.items() if not preset.get("hidden"))
+        gaps += [f"{path}: no `{name}` test preset" for name in sorted(shared - set(visible))]
+        gaps += [f"{path}: no `{name}` workflow preset" for name in sorted(shared_workflows - workflows)]
+        gaps += [f"{path}: test preset `{name}` does not set execution.jobs" for name in visible
+                 if _preset_field(tests, name, "execution", "jobs") is None]
+    return gaps

@@ -6,21 +6,25 @@ on:
       product:
         required: true
         type: string
+      # A pull request runs the tests only in native.py's MACOS_PR_SAMPLE; the merge queue and main always run them.
+      tests:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 env:
-  CTEST_PARALLEL_LEVEL: ${{ inputs.product == 'tract-form' && '4' || '1' }}
   CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_BASEDIR: ${{ github.workspace }}
   CCACHE_NOHASHDIR: 'true'
   CCACHE_COMPRESS: 'true'
   CCACHE_MAXSIZE: 500M
+  CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
 
 jobs:
-  # The dev build keeps the product's tests on, so its CTest run covers the core, engine and offline tool tests too.
+  # With the tests on, the dev build's CTest run covers the core, engine and offline tool tests too.
   # Ubuntu's RealtimeSanitizer job covers the plugin-off engine configuration.
   plugin:
     name: ${{ inputs.product }} · macOS plugin
@@ -71,15 +75,36 @@ jobs:
           PRODUCT: ${{ inputs.product }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, os
+          import json, os, re
           p = json.loads(open("studio.json").read())["products"][os.environ["PRODUCT"]]
           art = "build/dev/" + p["artifacts"].replace("/Release", "/RelWithDebInfo")
+          setup = re.search(r"^hba_product_setup\((\w+)\)", open(f"products/{os.environ['PRODUCT']}/CMakeLists.txt").read(), re.M)
           print(f"name={p['name']}")
           print(f"artefacts={art}")
+          print(f"namespace={setup.group(1)}")
           PY
-      - run: cmake --preset dev -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE"
+      - env:
+          NS: ${{ steps.meta.outputs.namespace }}
+          TESTS: ${{ inputs.tests && 'ON' || 'OFF' }}
+        run: cmake --preset dev -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE" "-D${NS}_BUILD_TESTS=$TESTS"
       - run: cmake --build --preset dev
-      - run: ctest --preset dev
+      - name: Report the ccache hit rate
+        if: ${{ !cancelled() }}
+        run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" ccache
+      - id: tests
+        name: Run the tests
+        if: inputs.tests
+        run: ctest --preset dev
+      - name: Name the failed tests
+        if: failure() && steps.tests.outcome == 'failure'
+        run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" junit build/dev/junit.xml
+      - if: failure() && steps.tests.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-macos-${{ inputs.product }}
+          path: products/${{ inputs.product }}/build/dev/junit.xml
+          if-no-files-found: ignore
+          overwrite: true
 
       - name: Validate with pluginval
         env:

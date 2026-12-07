@@ -64,6 +64,7 @@ export const buildSitemap = (
     }),
     { changeFrequency: "monthly", priority: 0.7, url: url("/support") },
     { changeFrequency: "yearly", priority: 0.5, url: url("/about") },
+    { changeFrequency: "monthly", priority: 0.4, url: url("/press") },
     { changeFrequency: "monthly", priority: 0.6, url: url("/learn") },
     {
       changeFrequency: "monthly",
@@ -86,8 +87,8 @@ export const buildSitemap = (
   ];
 };
 
-// /sitemap.xml: the catalogue, every plug-in's page and manual, support, about, the field guides,
-// the buyers' questions, and the terms of sale and privacy pages.
+// /sitemap.xml: the catalogue, every plug-in's page and manual, support, about, the press kit, the
+// field guides, the buyers' questions, and the terms of sale and privacy pages.
 const sitemap = async (): Promise<MetadataRoute.Sitemap> => {
   const { releases } = await readReleasesForPage();
   return buildSitemap(releases);

@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { STUDIO } from "../../lib/catalog.ts";
+import { emailList } from "../../lib/email-list.ts";
 import {
   formatDate,
   GITHUB_PRIVACY,
   POLAR_PRIVACY,
   policyHistory,
+  RESEND_PRIVACY,
   UPDATED,
   VERCEL_ANALYTICS_PRIVACY,
   VERCEL_PRIVACY,
@@ -22,9 +24,11 @@ export const metadata: Metadata = {
 };
 
 // Each claim here is checked against the code: the analytics events in app/track-clicks.tsx,
-// app/thanks/track-once.tsx and app/api/checkout/route.ts, and plug-ins that open no connection.
+// app/thanks/track-once.tsx and app/api/checkout/route.ts, plug-ins that open no connection, and
+// the email list in lib/email-list.ts, which the page mentions only where the list is configured.
 const PrivacyPage = () => {
   const email = <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>;
+  const list = emailList() !== null;
   return (
     <main className="page" id="main">
       <div className="wrap">
@@ -61,7 +65,11 @@ const PrivacyPage = () => {
                 When you buy, Polar takes your payment and your details as the
                 seller. We see your order, never your card.
               </li>
-              <li>We never sell your details or send you marketing.</li>
+              <li>
+                {list
+                  ? "We never sell your details, and we email you news only if you ask us to."
+                  : "We never sell your details or send you marketing."}
+              </li>
             </ul>
           </section>
 
@@ -133,10 +141,36 @@ const PrivacyPage = () => {
             <p>
               Polar shows us each order: what was bought, when, and the email
               address and name it was bought with. We use them only to deliver
-              and support your order and to answer you. We never see your card
-              details.
+              and support your order and to answer you
+              {list &&
+                ", and, if you ticked the box for our email, to add you to the email list"}
+              . We never see your card details.
             </p>
           </section>
+
+          {list && (
+            <section aria-labelledby="email-title" id="email">
+              <h2 id="email-title">Our email list</h2>
+              <p>
+                You join the list by entering your address on this site and
+                confirming it from the email we send you, or by ticking the box
+                for our email when you buy. The box starts unticked. The list
+                holds only your email address.
+              </p>
+              <p>
+                We send about one email a month saying what changed in our
+                plugins, plus one when a new plugin comes out. Resend keeps the
+                list and sends the email on our behalf, and{" "}
+                <a href={RESEND_PRIVACY}>Resend’s privacy policy ↗</a> covers
+                what it holds.
+              </p>
+              <p>
+                To leave, use the link at the bottom of any of our emails, or
+                write to {email} and we’ll take you off. We use the list for
+                nothing else and never share it.
+              </p>
+            </section>
+          )}
 
           <section aria-labelledby="plugins-title" id="plugins">
             <h2 id="plugins-title">The plugins</h2>

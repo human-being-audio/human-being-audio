@@ -36,6 +36,7 @@ jobs:
       jobs: ${{ steps.plan.outputs.jobs }}
       products: ${{ steps.plan.outputs.products }}
       macos: ${{ steps.plan.outputs.macos }}
+      macos_tests: ${{ steps.plan.outputs.macos_tests }}
       windows: ${{ steps.plan.outputs.windows }}
       windows_editor_only: ${{ steps.plan.outputs.windows_editor_only }}
       livecut_windows_only: ${{ steps.plan.outputs.livecut_windows_only }}
@@ -54,7 +55,7 @@ jobs:
       - id: plan
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-          MODE: ${{ github.event_name == 'push' && '--refresh' || '' }}
+          MODE: ${{ github.event_name == 'push' && '--refresh' || github.event_name == 'pull_request' && '--pull-request' || '' }}
         run: |
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           python3 factory/quality/native.py plan --base "$BASE" $MODE >> "$GITHUB_OUTPUT"
@@ -101,6 +102,7 @@ jobs:
       CCACHE_NOHASHDIR: 'true'
       CCACHE_COMPRESS: 'true'
       CCACHE_MAXSIZE: 250M
+      CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
     steps:
       - uses: actions/checkout@v7
         with:
@@ -128,7 +130,21 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends build-essential ca-certificates ccache clang-22 cmake git ninja-build
       - run: cmake -S modules -B modules/build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build modules/build
-      - run: ctest --test-dir modules/build --output-on-failure
+      - name: Report the ccache hit rate
+        if: ${{ !cancelled() }}
+        run: python3 factory/quality/ci_summary.py ccache
+      - id: tests
+        run: ctest --test-dir modules/build --output-on-failure --output-junit junit.xml
+      - name: Name the failed tests
+        if: failure() && steps.tests.outcome == 'failure'
+        run: python3 factory/quality/ci_summary.py junit modules/build/junit.xml
+      - if: failure() && steps.tests.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-modules
+          path: modules/build/junit.xml
+          if-no-files-found: ignore
+          overwrite: true
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -149,7 +165,6 @@ jobs:
     env:
       CC: clang-22
       CXX: clang++-22
-      CTEST_PARALLEL_LEVEL: ${{ contains(fromJSON('["livecut-redux","tract-form"]'), matrix.product) && '4' || '1' }}
       CMAKE_BUILD_PARALLEL_LEVEL: 4
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -157,6 +172,7 @@ jobs:
       CCACHE_NOHASHDIR: 'true'
       CCACHE_COMPRESS: 'true'
       CCACHE_MAXSIZE: 500M
+      CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
     defaults:
       run:
         working-directory: products/${{ matrix.product }}
@@ -194,7 +210,21 @@ jobs:
       # The ci preset is Release without LTO; release.yml builds the shipped LTO binaries.
       - run: cmake --preset ci
       - run: cmake --build --preset ci
-      - run: xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset ci
+      - name: Report the ccache hit rate
+        if: ${{ !cancelled() }}
+        run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" ccache
+      - id: tests
+        run: xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset ci
+      - name: Name the failed tests
+        if: failure() && steps.tests.outcome == 'failure'
+        run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" junit build/ci/junit.xml
+      - if: failure() && steps.tests.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-ubuntu-${{ matrix.product }}
+          path: products/${{ matrix.product }}/build/ci/junit.xml
+          if-no-files-found: ignore
+          overwrite: true
       - name: Hold the Linux plug-ins to the requirements the website prints
         env:
           PRODUCT: ${{ matrix.product }}
@@ -231,6 +261,7 @@ jobs:
       CCACHE_NOHASHDIR: 'true'
       CCACHE_COMPRESS: 'true'
       CCACHE_MAXSIZE: 500M
+      CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
     defaults:
       run:
         working-directory: products/${{ matrix.product }}
@@ -264,9 +295,21 @@ jobs:
         run: |
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends build-essential ca-certificates ccache clang-22 cmake git libclang-rt-22-dev ninja-build
-      - run: cmake --workflow --preset rtsan
-        env:
-          CTEST_PARALLEL_LEVEL: 4
+      - id: tests
+        run: cmake --workflow --preset rtsan
+      - name: Report the ccache hit rate
+        if: ${{ !cancelled() }}
+        run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" ccache
+      - name: Name the failed tests
+        if: failure() && steps.tests.outcome == 'failure'
+        run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" junit build/rtsan/junit.xml
+      - if: failure() && steps.tests.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-rtsan-${{ matrix.product }}
+          path: products/${{ matrix.product }}/build/rtsan/junit.xml
+          if-no-files-found: ignore
+          overwrite: true
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -285,7 +328,6 @@ jobs:
       matrix:
         product: ${{ fromJSON(needs.plan.outputs.windows) }}
     env:
-      CTEST_PARALLEL_LEVEL: ${{ matrix.product == 'tract-form' && '4' || '1' }}
       CMAKE_BUILD_PARALLEL_LEVEL: 4
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
       HBA_TOOLS_DIR: ${{ github.workspace }}/.tools
@@ -294,6 +336,7 @@ jobs:
       CCACHE_NOHASHDIR: 'true'
       CCACHE_COMPRESS: 'true'
       CCACHE_MAXSIZE: 500M
+      CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
     steps:
       - uses: actions/checkout@v7
         with:
@@ -327,11 +370,29 @@ jobs:
           restore-keys: |
             ccache-windows-${{ matrix.product }}-
             ccache-windows-
-      - shell: pwsh
+      - id: tests
+        shell: pwsh
         env:
           PRODUCT: ${{ matrix.product }}
           PRESET: ${{ matrix.product == 'torus-glide' && fromJSON(needs.plan.outputs.windows_editor_only) && 'windows-editor' || 'ci' }}
         run: ./cmake/windows-release.ps1 -Product $env:PRODUCT -Preset $env:PRESET
+      - name: Report the ccache hit rate
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: '"$(command -v python3 || command -v python)" factory/quality/ci_summary.py ccache'
+      - name: Name the failed tests
+        if: failure() && steps.tests.outcome == 'failure'
+        shell: bash
+        env:
+          PRODUCT: ${{ matrix.product }}
+        run: '"$(command -v python3 || command -v python)" factory/quality/ci_summary.py junit "products/$PRODUCT/build/*/junit.xml"'
+      - if: failure() && steps.tests.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-windows-${{ matrix.product }}
+          path: products/${{ matrix.product }}/build/*/junit.xml
+          if-no-files-found: ignore
+          overwrite: true
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -349,6 +410,7 @@ jobs:
     uses: ./.github/workflows/macos-product.yml
     with:
       product: ${{ matrix.product }}
+      tests: ${{ contains(fromJSON(needs.plan.outputs.macos_tests), matrix.product) }}
 
   livecut:
     needs: plan
@@ -356,6 +418,7 @@ jobs:
     uses: ./.github/workflows/livecut.yml
     with:
       windows_only: ${{ fromJSON(needs.plan.outputs.livecut_windows_only) }}
+      macos_tests: ${{ contains(fromJSON(needs.plan.outputs.macos_tests), 'livecut-redux') }}
 
   website:
     needs: plan

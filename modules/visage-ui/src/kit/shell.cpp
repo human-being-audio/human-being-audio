@@ -2,7 +2,9 @@
 #include <hba/kit/mod.h>
 #include <hba/kit/shell.h>
 
+#include <algorithm>
 #include <functional>
+#include <typeinfo>
 
 namespace hba::kit {
 
@@ -167,6 +169,36 @@ double Shell::measureFrame(int frames) {
     }
     const std::chrono::duration<double, std::milli> taken = std::chrono::steady_clock::now() - start;
     return frames > 0 ? taken.count() / static_cast<double>(frames) : 0.0;
+}
+
+int Shell::framesRedrawn(int frames, std::vector<std::string>* who) {
+    auto* handler = rootFrame().eventHandler();
+    if (handler == nullptr) { // with no window to watch, nothing is shown to be at rest
+        if (who != nullptr)
+            who->push_back("no window");
+        return frames;
+    }
+    const auto original = handler->request_redraw;
+    bool asked = false;
+    handler->request_redraw = [&](visage::Frame* frame) {
+        asked = true;
+        if (who != nullptr) {
+            std::string name = frame->name().empty() ? typeid(*frame).name() : frame->name();
+            if (std::find(who->begin(), who->end(), name) == who->end())
+                who->push_back(std::move(name));
+        }
+        if (original)
+            original(frame);
+    };
+    int redrawn = 0;
+    for (int i = 0; i < frames; ++i) {
+        asked = false;
+        advance(1);
+        host_.window().drawWindow();
+        redrawn += asked ? 1 : 0;
+    }
+    handler->request_redraw = original;
+    return redrawn;
 }
 
 void Shell::renderToPng(const std::string& path, int width, int height) {

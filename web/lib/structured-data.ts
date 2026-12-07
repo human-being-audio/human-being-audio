@@ -1,7 +1,7 @@
 // schema.org JSON-LD for the catalogue and each plug-in page: what search engines show as the
 // product's name, price, platforms and version. Built from the same data the pages render.
-import { PLATFORMS, STUDIO } from "./catalog.ts";
-import type { Product } from "./catalog.ts";
+import { PLATFORMS, STUDIO, studioProfiles } from "./catalog.ts";
+import type { Product, StudioProfiles } from "./catalog.ts";
 import type { ProductRelease } from "./releases.ts";
 
 const absolute = (path: string): string => new URL(path, STUDIO.website).href;
@@ -14,12 +14,19 @@ const logo = {
   width: 192,
 } as const;
 
+export const organizationSameAs = (
+  profiles: StudioProfiles = STUDIO
+): string[] => [
+  STUDIO.repository,
+  ...studioProfiles(profiles).map(({ href }) => href),
+];
+
 const publisher = {
   "@id": absolute("/#organization"),
   "@type": "Organization",
   logo,
   name: STUDIO.publisher,
-  sameAs: [STUDIO.repository],
+  sameAs: organizationSameAs(),
   url: STUDIO.website,
 } as const;
 

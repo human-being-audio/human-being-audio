@@ -83,7 +83,7 @@ const SUFFIXES: readonly (readonly [Platform, string])[] = [
 ];
 const HEX40 = /^[a-f0-9]{40}$/u;
 const HEX64 = /^[a-f0-9]{64}$/u;
-const RELEASE_TAG = /^(?<slug>[\w-]+)\/v(?<version>\d+\.\d+\.\d+)$/u;
+export const RELEASE_TAG = /^(?<slug>[\w-]+)\/v(?<version>\d+\.\d+\.\d+)$/u;
 
 export const readJson: JsonReader = async (url) => {
   const parsed = new URL(url);

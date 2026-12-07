@@ -76,6 +76,7 @@ void drawSpectrum(visage::Canvas& canvas, Graph& g, Trace& trace, const Visuals&
 std::unique_ptr<Page> playPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "PLAY", [&ctx] { return choiceOf(ctx, ParamId::playMode); });
     Page& p = *page;
+    p.setRole("How a note plays: the voicing, its glide, the amp envelope, and a drone to hold without a keyboard.");
     hba::kit::voicingColumn(p, voicing());
     hba::kit::envelopeZone(
         p, "AMP", ParamId::attack, ParamId::decay, ParamId::sustain, ParamId::release, [] { return 0.0f; }, 40.0f,
@@ -98,6 +99,7 @@ std::unique_ptr<Page> corePage(Context& ctx) {
     auto page =
         std::make_unique<Page>(ctx, "CORE  \xc2\xb7  7 VOICES", [&ctx] { return choiceOf(ctx, ParamId::coreMode); });
     Page& p = *page;
+    p.setRole("The oscillator: seven detuned voices in one of eight engines; Unison fades the outer ones in.");
     p.tokens(ParamId::coreMode, nullptr, 11.2f, 11.0f);
     p.tokens(ParamId::padProgram, "XY WORLD", 10.6f, 10.0f);
 
@@ -163,6 +165,7 @@ std::unique_ptr<Page> filt1Page(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "FILTER 1  \xc2\xb7  PRE-DRIVE",
                                        [&ctx] { return choiceOf(ctx, ParamId::filt1Mode); });
     Page& p = *page;
+    p.setRole("The filter before the drive, so it shapes what the drive hears; Keytrack moves it with the note.");
     p.tokens(ParamId::filt1Mode, nullptr, 11.0f, 10.0f);
 
     const Axis freqAxis{kFreqMinHz, kFreqMaxHz, true};
@@ -229,6 +232,8 @@ std::unique_ptr<Page> drivePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "DRIVE  \xc2\xb7  ADAA2 SHAPER",
                                        [&ctx] { return choiceOf(ctx, ParamId::driveType); });
     Page& p = *page;
+    p.setRole(
+        "A shaper between the filters; most curves turn down as they drive, changing the tone more than the level.");
     p.tokens(ParamId::driveType, nullptr, 10.4f, 8.5f);
 
     const Axis xAxis{-1.0f, 1.0f}, yAxis{-1.25f, 1.25f}, drvAxis{0.0f, 1.0f};
@@ -282,6 +287,7 @@ std::unique_ptr<Page> filt2Page(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "FILTER 2  \xc2\xb7  POST-DRIVE",
                                        [&ctx] { return choiceOf(ctx, ParamId::filt2Mode); });
     Page& p = *page;
+    p.setRole("The filter after the drive, in stereo: Width sets its left and right cutoffs apart.");
     p.tokens(ParamId::filt2Mode, nullptr, 11.2f, 11.0f);
 
     const Axis freqAxis{kFreqMinHz, kFreqMaxHz, true};
@@ -678,6 +684,7 @@ std::unique_ptr<Page> subPage(Context& ctx) {
         return ctx.model.format(ParamId::subSplit, ctx.model.get(ParamId::subSplit));
     });
     Page& p = *page;
+    p.setRole("The weight: a sine locked to the note you play.");
     p.chooser(ParamId::droneNote, "DRONE KEY");
     p.tokens(ParamId::octave, "OCTAVE", 11.0f, 10.0f);
     p.toggle(ParamId::padHold, "Drone hold");
@@ -756,6 +763,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         return ctx.model.format(ParamId::outputGain, ctx.model.get(ParamId::outputGain));
     });
     Page& p = *page;
+    p.setRole("Smear, glue and width above the sub; then the level.");
     p.toggle(ParamId::limit, "True-peak limiter");
 
     const Axis freqAxis{kFreqMinHz, kFreqMaxHz, true};
@@ -791,7 +799,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
     p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
         const auto& t = ctx.theme;
         const auto& v = ctx.model.visuals();
-        const float gx = p.px(kLeftX), gy = p.px(138.0f), size = p.px(116.0f);
+        const float gx = p.px(kLeftX), gy = p.leftBottom() + p.px(15.0f), size = p.px(116.0f);
         const float cx = gx + size * 0.5f, cy = gy + size * 0.5f;
         canvas.saveState();
         canvas.trimClampBounds(gx, gy, size, size);
@@ -882,17 +890,9 @@ std::unique_ptr<Page> modPage(Context& ctx, int mod) {
 std::unique_ptr<Page> matrixPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
     Page& p = *page;
-    p.value(ParamId::motion, "MOTION", kLeftX, 110.0f, 200.0f);
-    hba::kit::addMatrix(p, 176.0f);
-    return page;
-}
-
-std::unique_ptr<Page> responsesPage(Context& ctx) {
-    auto page =
-        std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  RESPONSES", [&ctx] { return hba::kit::mappingTitle(ctx); });
-    Page& p = *page;
-    auto* editor = p.adopt(hba::kit::makeMappingEditor(ctx));
-    p.onLayout = [&p, editor] { editor->setBounds(0.0f, 0.0f, p.width(), p.height()); };
+    p.setRole("Thirty-two routes from the modulators, macros and playing to the values; Motion scales the modulators.");
+    p.leftValue(ParamId::motion, "MOTION");
+    hba::kit::addMatrix(p, 196.0f);
     return page;
 }
 
@@ -910,7 +910,7 @@ class Deck final : public Panel {
         for (int m = 0; m < kModCount; ++m)
             pages_.push_back(modPage(ctx, m));
         pages_.push_back(matrixPage(ctx));
-        pages_.push_back(responsesPage(ctx));
+        pages_.push_back(hba::kit::makeResponsesPage(ctx));
         pages_.push_back(makeLibrary(ctx));
         for (auto& page : pages_) {
             addChild(page.get());

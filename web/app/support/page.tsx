@@ -6,12 +6,14 @@ import { REFUND_DAYS, SUPPORT_REPLY_DAYS } from "../../lib/legal.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import {
   BUNDLE,
+  CREDIT_DAYS,
   EDITION,
   nameOf,
   PORTAL,
   SUPPORT_EMAIL,
 } from "../../lib/store.ts";
 import { pluginPath } from "../../lib/structured-data.ts";
+import EmailSignup from "../email-signup.tsx";
 
 export const metadata: Metadata = {
   ...pageMeta("/support"),
@@ -99,6 +101,7 @@ const SupportPage = () => (
             <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. The{" "}
             <Link href="/#notes">release notes</Link> say what changed.
           </p>
+          <EmailSignup id="updates-signup" />
         </section>
 
         <section aria-labelledby="help-title" id="help">
@@ -125,6 +128,12 @@ const SupportPage = () => (
                   these against your order before we move it to a new address
                   and get your downloads to you.
                 </p>
+                <p>
+                  Have neither? Send the last four digits of the card you paid
+                  with, the billing name and country, what you bought and
+                  roughly when. If all of them match the order, we give your
+                  downloads to your new address. Never send a full card number.
+                </p>
               </div>
             </details>
             <details>
@@ -135,6 +144,27 @@ const SupportPage = () => (
                   download its invoice and receipt. To add a company name, tax
                   ID or billing address, edit the invoice there and Polar makes
                   a new one.
+                </p>
+              </div>
+            </details>
+            <details>
+              <summary>Ways to pay</summary>
+              <div className="faq__body">
+                <p>
+                  Prices are in US dollars. You can pay by credit or debit card,
+                  or with Apple Pay in Safari or Google Pay in Chrome where you
+                  have them set up. Depending on where you are, Polar’s checkout
+                  may offer other ways too. PayPal isn’t available.
+                </p>
+              </div>
+            </details>
+            <details>
+              <summary>Buying for someone else</summary>
+              <div className="faq__body">
+                <p>
+                  Enter their email address at checkout instead of yours. A
+                  purchase belongs to the address entered there: the receipt
+                  goes to it, and they sign in to their downloads with it.
                 </p>
               </div>
             </details>
@@ -165,6 +195,22 @@ const SupportPage = () => (
                   the address you bought with and say what you bought.{" "}
                   <Link href="/terms#refunds">How refunds work</Link>.
                 </p>
+                <p>
+                  There is no demo version: the refund is how you try a plugin.
+                </p>
+              </div>
+            </details>
+            <details>
+              <summary>Single plugins towards {nameOf(BUNDLE)}</summary>
+              <div className="faq__body">
+                <p>
+                  Bought single plugins and want {nameOf(BUNDLE)}? Email{" "}
+                  <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> from
+                  the address you bought with, and we send you a code worth what
+                  you paid for your single plugins, up to {nameOf(BUNDLE)}’s
+                  price. It works once, on {nameOf(BUNDLE)} only, for{" "}
+                  {CREDIT_DAYS} days.
+                </p>
               </div>
             </details>
             <details>
@@ -173,6 +219,16 @@ const SupportPage = () => (
                 <p>
                   The <Link href="/#install">install notes</Link> cover macOS,
                   Windows and Ubuntu, and how to verify a download.
+                </p>
+              </div>
+            </details>
+            <details>
+              <summary>Pro Tools</summary>
+              <div className="faq__body">
+                <p>
+                  There is no AAX version, the format Pro Tools loads. If you
+                  need AAX, tell us at{" "}
+                  <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
                 </p>
               </div>
             </details>

@@ -121,7 +121,7 @@ right. For each station:
   the kit model's `curveTime`/`curveClock`/`curveSend`/`curveDepth`/`stock*`/`setCurveQuarters` from the core's
   one timing function and the engine's telemetry, and `shapeLibrary` from `hba::host::UserLibrary`.
 - **Standard sections**: the voicing (`voicingColumn` + `glideGraph`, and `openVoicing` pointing at the page);
-  the matrix page with a Responses button; the Responses page (`makeMappingEditor`) as the motion tab after the
+  the matrix page with a Responses button; the Responses page (`makeResponsesPage`) as the motion tab after the
   matrix; envelopes with `envelopeZone` (pass `left`/`width` to put one in the centre).
 
 ## 4. Tests
