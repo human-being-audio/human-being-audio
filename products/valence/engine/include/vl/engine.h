@@ -193,9 +193,16 @@ class Engine {
     void setChannelBend(int channel, float semitones) noexcept VL_NONBLOCKING;
     void setChannelPressure(int channel, float norm01) noexcept VL_NONBLOCKING;
     void setChannelSlide(int channel, float norm01) noexcept VL_NONBLOCKING;
+    // A member channel's own pedal: it holds only that channel's notes (the channel-wide sustain holds every note).
+    void setChannelSustain(int channel, bool down) noexcept VL_NONBLOCKING;
+    // A member channel's All Notes Off or All Sound Off: its notes let go, its pedal up.
+    void releaseChannel(int channel) noexcept VL_NONBLOCKING;
+    // Polyphonic aftertouch on a member channel: that note's pressure, and the channel's for its next note.
+    void setNotePressure(int channel, int midiNote, float norm01) noexcept VL_NONBLOCKING;
     // The member channels' bend range, which the Bend source reads a member's wheel against.
     void setMemberBendRange(float semitones) noexcept VL_NONBLOCKING;
-    // Every member channel back at rest: no bend or pressure, the slide centred.
+    // Every member channel back at rest (no bend or pressure, the slide centred, no pedal), and a note still sounding
+    // on one on no channel from now on, easing to the channel-wide expression: MPE turned on or off.
     void resetChannels() noexcept VL_NONBLOCKING;
 
     void process(const Params& params, const Transport& transport, float* left, float* right,

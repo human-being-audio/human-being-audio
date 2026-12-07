@@ -1274,3 +1274,69 @@ TEST_CASE("Valence keeps MPE in the session; presets, A/B and Undo leave it, and
     restored.setStateInformation(older.getData(), static_cast<int>(older.getSize()));
     CHECK_FALSE(restored.mpe.on());
 }
+
+TEST_CASE("Valence with MPE: a member channel's pedal, All Notes Off and polyphonic pressure reach its own notes alone",
+          "[plugin][mpe]") {
+    ensureJuce();
+    using M = juce::MidiMessage;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    mpeProbePatch(proc);
+    proc.mpe.set(true);
+    constexpr int kLow = 48, kMid = 57, kHigh = 64; // on member channel 2, the master channel 1, member channel 3
+    const auto level = [](const std::vector<float>& x, int note) { return levelDbAt(x, hzOfNote(note)); };
+    play(proc, {M::noteOn(2, kLow, 0.9f), M::noteOn(1, kMid, 0.9f), M::noteOn(3, kHigh, 0.9f)}, 12032);
+    const auto held = play(proc, {}, 8192);
+
+    // Polyphonic pressure on channel 3 presses its note alone.
+    play(proc, {M::aftertouchChange(3, kHigh, 127)}, 12032);
+    const auto pressed = play(proc, {}, 8192);
+    CHECK(level(pressed, kHigh) - level(held, kHigh) == Catch::Approx(-12.0).margin(0.3));
+    CHECK(level(pressed, kMid) == Catch::Approx(level(held, kMid)).margin(0.3));
+    CHECK(level(pressed, kLow) == Catch::Approx(level(held, kLow)).margin(0.3));
+
+    // Channel 2's pedal holds channel 2's note alone: channel 1's lets go.
+    play(proc, {M::controllerEvent(2, 64, 127), M::noteOff(2, kLow), M::noteOff(1, kMid)}, 48128);
+    const auto pedalled = play(proc, {}, 8192);
+    CHECK(level(pedalled, kLow) == Catch::Approx(level(held, kLow)).margin(0.3));
+    CHECK(level(pedalled, kMid) < level(held, kMid) - 40.0);
+    // Channel 1's pedal holds every note, and still holds channel 2's once channel 2's own is up.
+    play(proc, {M::controllerEvent(1, 64, 127), M::noteOff(3, kHigh), M::controllerEvent(2, 64, 0)}, 12032);
+    const auto masterPedal = play(proc, {}, 8192);
+    CHECK(level(masterPedal, kHigh) == Catch::Approx(level(pressed, kHigh)).margin(0.3));
+    CHECK(level(masterPedal, kLow) == Catch::Approx(level(held, kLow)).margin(0.3));
+    play(proc, {M::controllerEvent(1, 64, 0)}, 48128);
+    const auto letGo = play(proc, {}, 8192);
+    CHECK(level(letGo, kLow) < level(held, kLow) - 40.0);
+    CHECK(level(letGo, kHigh) < level(pressed, kHigh) - 40.0);
+
+    // All Notes Off and All Sound Off on a member channel let its notes go alone; on channel 1, every note.
+    play(proc, {M::noteOn(2, kLow, 0.9f), M::noteOn(1, kMid, 0.9f), M::noteOn(3, kHigh, 0.9f)}, 12032);
+    const auto again = play(proc, {}, 8192);
+    play(proc, {M::allNotesOff(3), M::allSoundOff(2)}, 48128);
+    const auto cleared = play(proc, {}, 8192);
+    CHECK(level(cleared, kMid) == Catch::Approx(level(again, kMid)).margin(0.3));
+    CHECK(level(cleared, kLow) < level(again, kLow) - 40.0);
+    CHECK(level(cleared, kHigh) < level(again, kHigh) - 40.0);
+    play(proc, {M::noteOn(2, kLow, 0.9f), M::allNotesOff(1)}, 48128);
+    const auto silent = play(proc, {}, 8192);
+    CHECK(level(silent, kMid) < level(again, kMid) - 40.0);
+    CHECK(level(silent, kLow) < level(again, kLow) - 40.0);
+
+    // With MPE off they reach every note on every channel, exactly as on channel 1.
+    const auto render = [](int a, int b) {
+        vl::PluginProcessor off;
+        off.prepareToPlay(48000.0, 256);
+        mpeProbePatch(off);
+        std::vector<float> out;
+        const auto add = [&out](const std::vector<float>& x) { out.insert(out.end(), x.begin(), x.end()); };
+        add(play(off, {M::noteOn(a, 48, 0.9f), M::noteOn(b, 64, 0.9f)}, 8192));
+        add(play(off, {M::aftertouchChange(b, 64, 127)}, 8192));
+        add(play(off, {M::controllerEvent(a, 64, 127), M::noteOff(a, 48), M::noteOff(b, 64)}, 8192));
+        add(play(off, {M::controllerEvent(a, 64, 0)}, 8192));
+        add(play(off, {M::noteOn(a, 48, 0.9f), M::noteOn(b, 64, 0.9f)}, 8192));
+        add(play(off, {M::allNotesOff(b)}, 8192));
+        return out;
+    };
+    CHECK(render(2, 3) == render(1, 1));
+}
