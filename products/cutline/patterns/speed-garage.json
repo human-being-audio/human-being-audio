@@ -1,0 +1,43 @@
+{
+    "format": 3,
+    "name": "Speed Garage",
+    "category": "Club",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X...x...x...x...|X...x...x...x..x",
+            "detail": "..........x.....|......x........."
+        },
+        "snare": {
+            "core": "....x.......x...|....x.......x...",
+            "groove": ".......x........|...............x",
+            "offsetMs": 2
+        },
+        "ghost": {
+            "detail": "..o.......o...o.|..o......o......",
+            "offsetMs": 2
+        },
+        "clap": {
+            "core": "....X.......X...|....X.......X...",
+            "offsetMs": 3
+        },
+        "hat": {
+            "groove": ".o.o.o.o.o.o.o.o|.o.o.o.o.o.o.o.o"
+        },
+        "openHat": {
+            "core": "..x...x...x...x.|..x...x...x...x.",
+            "offsetMs": 2
+        },
+        "percA": {
+            "detail": "......o.......o.|...o......o.....",
+            "offsetMs": 1
+        }
+    },
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "hat": "............oxx.",
+            "openHat": "...............x"
+        }
+    }
+}

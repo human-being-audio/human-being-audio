@@ -251,35 +251,69 @@
     "categories": [
       {
         "category": "Bass Music",
-        "presets": ["Bass 140"]
+        "presets": ["Bass 140", "Grime", "Riddim"]
       },
       {
         "category": "Breaks",
-        "presets": ["Breaks"]
+        "presets": ["Breaks", "Broken Beat", "Nu Skool Breaks"]
       },
       {
         "category": "Club",
-        "presets": ["Afro House", "Footwork", "UK Garage"]
+        "presets": [
+          "Afro House",
+          "Footwork",
+          "Rolling Techno",
+          "Speed Garage",
+          "UK Garage"
+        ]
       },
       {
         "category": "Drum & Bass",
-        "presets": ["Jump Up", "Liquid", "Neuro", "Rollers", "Techstep"]
+        "presets": [
+          "Bounce",
+          "Clockwork",
+          "Darkstep",
+          "Deep Roller",
+          "Jump Up",
+          "Liquid",
+          "Neuro",
+          "Neurofunk",
+          "Ride Roller",
+          "Rim Roller",
+          "Rollers",
+          "Shuffler",
+          "Skip Step",
+          "Steppers",
+          "Stutter",
+          "Techstep",
+          "Tom Roller"
+        ]
       },
       {
         "category": "Halftime",
-        "presets": ["Halftime"]
+        "presets": ["Half-Step", "Halftime", "Halftime Dub", "Halftime Swing"]
       },
       {
         "category": "Jungle",
-        "presets": ["Amen", "Think"]
+        "presets": [
+          "Amen",
+          "Chopped Break",
+          "Darkside",
+          "Drumfunk",
+          "Hardstep",
+          "Ragga",
+          "Think"
+        ]
       },
       {
         "category": "MIDI Slicer",
         "presets": [
           "Slicer: Break Arp",
+          "Slicer: Half-Step Chops",
           "Slicer: Liquid Strum",
           "Slicer: Live Clip Re-Slicer",
           "Slicer: Neuro Bass + Stab",
+          "Slicer: Steppers Bass",
           "Slicer: UKG Chord Stabs"
         ]
       },
@@ -294,7 +328,7 @@
       }
     ],
     "kind": "presets",
-    "total": 22
+    "total": 50
   },
   "torus-glide": {
     "categories": [

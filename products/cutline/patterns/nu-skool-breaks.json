@@ -1,0 +1,42 @@
+{
+    "format": 3,
+    "name": "Nu Skool Breaks",
+    "category": "Breaks",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X......x..x.....|X.........x..x..",
+            "groove": "................|.......x........",
+            "detail": "...x............|..x............."
+        },
+        "snare": {
+            "core": "....X.......X...|....X.......X...",
+            "offsetMs": 1
+        },
+        "ghost": {
+            "detail": ".......o.o......|...o.......o...o",
+            "offsetMs": 1
+        },
+        "clap": {
+            "core": "....x.......x...|....x.......x...",
+            "offsetMs": 2
+        },
+        "hat": {
+            "groove": ".o.o.o.o.o.o.o.o|.o.o.o.o.o.o.o.o"
+        },
+        "openHat": {
+            "core": "..x...x...x...x.|..x...x...x...x."
+        },
+        "percA": {
+            "detail": "..........o...o.|.....o.......o..",
+            "offsetMs": 1
+        }
+    },
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "hat": "............oxx.",
+            "openHat": "...............x"
+        }
+    }
+}
