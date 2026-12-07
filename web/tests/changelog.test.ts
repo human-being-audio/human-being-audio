@@ -44,28 +44,39 @@ void test("compareVersionsDesc orders SemVer 2.0.0 numeric and prerelease versio
   ]);
 });
 
-void test("a What's new link's fragment says whether the installed version is current, and nothing when it isn't one of the page's releases", () => {
+void test("a What's new link's fragment is compared with the newest published release only, and says nothing otherwise", () => {
   const versions = ["2.1.0", "2.1.0-rc.1", "2.0.1", "2.0.0", "1.0.0"];
-  assert.deepEqual(installedVersion("#2.1.0", versions), {
+  assert.deepEqual(installedVersion("#2.1.0", versions, "2.1.0"), {
     installed: "2.1.0",
     kind: "current",
   });
-  assert.deepEqual(installedVersion("#2.0.1", versions), {
+  assert.deepEqual(installedVersion("#2.0.1", versions, "2.1.0"), {
     installed: "2.0.1",
     kind: "behind",
     latest: "2.1.0",
   });
-  assert.deepEqual(installedVersion("#1.0.0", versions), {
+  assert.deepEqual(installedVersion("#1.0.0", versions, "2.1.0"), {
     installed: "1.0.0",
     kind: "behind",
     latest: "2.1.0",
   });
-  // A prerelease note is never the current version.
-  assert.deepEqual(installedVersion("#2.0.0", ["2.1.0-beta.1", "2.0.0"]), {
-    installed: "2.0.0",
+  // The newest note is merged but not yet published: 2.0.1 is still current, and nobody is told
+  // 2.1.0 is available.
+  assert.deepEqual(installedVersion("#2.0.1", versions, "2.0.1"), {
+    installed: "2.0.1",
     kind: "current",
   });
-  // Newer than the newest release, a version that never existed, and malformed fragments.
+  assert.deepEqual(installedVersion("#1.0.0", versions, "2.0.1"), {
+    installed: "1.0.0",
+    kind: "behind",
+    latest: "2.0.1",
+  });
+  assert.equal(installedVersion("#2.1.0", versions, "2.0.1"), null);
+  // Release data unavailable, or the product never published: nothing, whatever the fragment.
+  for (const fragment of ["#2.1.0", "#2.0.1", "#1.0.0"]) {
+    assert.equal(installedVersion(fragment, versions, undefined), null);
+  }
+  // Newer than the published release, a version that never existed, and malformed fragments.
   for (const fragment of [
     "#2.2.0",
     "#3.0.0",
@@ -82,9 +93,8 @@ void test("a What's new link's fragment says whether the installed version is cu
     "#%32.1.0",
     "#v-2.1.0--whats-new",
   ]) {
-    assert.equal(installedVersion(fragment, versions), null, fragment);
+    assert.equal(installedVersion(fragment, versions, "2.1.0"), null, fragment);
   }
-  assert.equal(installedVersion("#1.0.0", []), null);
 });
 
 void test("analytics events never carry a URL fragment", () => {

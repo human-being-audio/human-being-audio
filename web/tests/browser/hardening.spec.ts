@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { PRODUCTS_BY_SLUG, STUDIO } from "../../lib/catalog.ts";
+import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../../lib/catalog.ts";
 import { readProductChangelog } from "../../lib/changelog-fs.ts";
 import { UPDATED } from "../../lib/legal.ts";
+import { readReleasesForPage } from "../../lib/releases.ts";
 import { PORTAL } from "../../lib/store.ts";
 import { fitsTheScreen, runSequentially } from "./helpers.ts";
 
@@ -291,17 +292,19 @@ test("every plug-in links a full version history page with rewritten links, resp
   await fitsTheScreen(page);
 });
 
-test("a plug-in's What's new link says on the changelog whether the installed version is current, in the browser alone", async ({
+test("a plug-in's What's new link says on the changelog whether the installed version is the newest published one, in the browser alone", async ({
   browser,
   page,
 }) => {
   const slug = "datum";
   const { name, tier } = PRODUCTS_BY_SLUG[slug];
   const versions = readProductChangelog(slug).map((entry) => entry.version);
-  const [latest] = versions;
+  const { releases, unavailable } = await readReleasesForPage();
+  expect(unavailable, "GitHub's release list could not be read").toBe(false);
+  const latest = releases.find((release) => release.product === slug)?.version;
   const oldest = versions.at(-1);
   if (latest === undefined || oldest === undefined || latest === oldest) {
-    throw new Error(`${slug} needs two releases on its changelog`);
+    throw new Error(`${slug} needs a published release newer than its first`);
   }
   const requested: string[] = [];
   page.on("request", (request) => {
@@ -344,6 +347,22 @@ test("a plug-in's What's new link says on the changelog whether the installed ve
     await expect(page.locator("article[data-installed]")).toHaveCount(0);
   });
   expect(requested.filter((url) => url.includes("#"))).toEqual([]);
+
+  // A plug-in with release notes but no published release says nothing about its newest note.
+  const unpublished = PRODUCT_SLUGS.find(
+    (product) =>
+      !releases.some((release) => release.product === product) &&
+      readProductChangelog(product).length > 0
+  );
+  if (unpublished !== undefined) {
+    const [newestNote] = readProductChangelog(unpublished);
+    await page.goto("about:blank");
+    await page.goto(
+      `/plugins/${unpublished}/changelog#${newestNote?.version ?? ""}`
+    );
+    await expect(page.locator(".changelog-entry").first()).toBeVisible();
+    await expect(note).toHaveCount(0);
+  }
 
   // Without JavaScript the page is today's page: every entry, no note.
   const context = await browser.newContext({ javaScriptEnabled: false });

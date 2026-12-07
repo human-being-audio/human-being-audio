@@ -8,6 +8,9 @@ import { installedVersion, versionAnchor } from "../../../../lib/changelog.ts";
 interface InstalledVersionNoteProps {
   name: string;
   versions: readonly string[];
+  // The newest published release, read on the server; undefined when there is none or it
+  // couldn't be read.
+  published: string | undefined;
   // Where an owner gets the newest version: the store's downloads for a paid plug-in, the
   // plug-in's own page for a free one.
   update: { href: string; text: string; external: boolean };
@@ -27,6 +30,7 @@ const serverFragment = (): string => "";
 const InstalledVersionNote = ({
   name,
   versions,
+  published,
   update,
 }: InstalledVersionNoteProps) => {
   const fragment = useSyncExternalStore(
@@ -34,7 +38,7 @@ const InstalledVersionNote = ({
     readFragment,
     serverFragment
   );
-  const status = installedVersion(fragment, versions);
+  const status = installedVersion(fragment, versions, published);
   const installed = status?.installed;
   useEffect(() => {
     const entry =

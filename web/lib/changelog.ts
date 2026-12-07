@@ -187,25 +187,26 @@ export type InstalledVersion =
 const INSTALLED_FRAGMENT = /^#?(?<version>\d+\.\d+\.\d+)$/u;
 
 // What a plug-in's "What's new" link (changelog#<installed version>) says about the installed
-// copy, given the page's versions newest first. Only a release this page lists counts: anything
-// else, including a version newer than the newest note, says nothing.
+// copy: compared only with the newest published release, never with a note merged ahead of its
+// release. With no published release (unreleased, or the release data unreadable), a version this
+// page doesn't list, or one newer than the published release, it says nothing.
 export const installedVersion = (
   fragment: string,
-  versions: readonly string[]
+  versions: readonly string[],
+  published: string | undefined
 ): InstalledVersion | null => {
   const installed = INSTALLED_FRAGMENT.exec(fragment)?.groups?.version;
-  const latest = versions.find((version) => !version.includes("-"));
   if (
     installed === undefined ||
-    latest === undefined ||
-    !versions.includes(installed)
+    published === undefined ||
+    !(versions.includes(installed) || installed === published)
   ) {
     return null;
   }
-  if (installed === latest) {
+  if (installed === published) {
     return { installed, kind: "current" };
   }
-  return compareVersionsDesc(installed, latest) > 0
-    ? { installed, kind: "behind", latest }
+  return compareVersionsDesc(installed, published) > 0
+    ? { installed, kind: "behind", latest: published }
     : null;
 };
