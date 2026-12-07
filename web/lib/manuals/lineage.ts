@@ -33,7 +33,7 @@ const manual: ProductManual = {
     {
       title: "Play",
       body: [
-        "The voicing column sets how notes play. VOICE is Mono, Legato (overlapping notes tie) or Poly 4, which plays up to four voices of the core and Strata, with the sub following the lowest note. PORTAMENTO is Always or Legato, and the glide graph shows how the pitch arrives over Glide. BEND sets the pitch wheel’s range, OCTAVE shifts the instrument from −2 to +1 octaves, and QUALITY oversamples the core and the sculpting chain 2×, 4× or 8×.",
+        "The voicing column sets how notes play. VOICE is Mono, Legato (overlapping notes tie) or Poly 4, which plays up to four voices of the core and Strata, with the sub following the lowest note. PORTAMENTO is Always or Legato, and the glide graph shows how the pitch arrives over Glide. BEND sets the pitch wheel’s range, OCTAVE shifts the instrument from −2 to +1 octaves, and QUALITY oversamples the core and the sculpting chain 2×, 4× or 8×. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step.",
         "AMP is the amplitude envelope, Attack, Decay, Sustain and Release, and Velocity sets how much quieter a soft note plays. Motion scales the six modulators. DRONE KEY is the note the stage’s readout, the pad and Drone hold play when no MIDI note is held, from C1 to B1; Drone hold keeps it sounding.",
       ],
       sections: ["Play"],

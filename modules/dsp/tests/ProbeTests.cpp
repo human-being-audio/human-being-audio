@@ -8,6 +8,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <cstddef>
+#include <vector>
 
 namespace {
 
@@ -67,4 +69,33 @@ TEST_CASE("An LR4 pair sums flat, half a turn behind at the crossover", "[probe]
     hba::dsp::Lr4Highpass hp2;
     auto sum2 = [&](double x) { return lp2.process(c, x) + hp2.process(c, x); };
     CHECK(std::abs(phaseDegAt(sum2, fc, fs)) == Catch::Approx(180.0).margin(0.05));
+}
+
+TEST_CASE("The probe tells a tone's folded partials from its harmonics", "[probe]") {
+    constexpr double fs = 48000.0, f0 = 2637.02, twoPi = 6.283185307179586;
+    constexpr std::size_t n = 1u << 15;
+    std::vector<double> clean(n), folded(n), edge(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const double t = static_cast<double>(i) / fs;
+        // Harmonics 1, 3 and 5 below Nyquist.
+        clean[i] = 0.5 * std::sin(twoPi * f0 * t) + 0.1 * std::sin(twoPi * 3.0 * f0 * t) +
+                   0.05 * std::sin(twoPi * 5.0 * f0 * t);
+        // ... and the 11th folded about Nyquist, 40 dB under the fundamental.
+        folded[i] = clean[i] + 0.005 * std::sin(twoPi * (fs - 11.0 * f0) * t);
+        // ... or the 10th, folded to 21.6 kHz, above the band that counts.
+        edge[i] = clean[i] + 0.005 * std::sin(twoPi * (fs - 10.0 * f0) * t);
+    }
+    const double quiet = hba::dsp::probe::inharmonicDb(clean.data(), n, f0, fs);
+    const double loud = hba::dsp::probe::inharmonicDb(folded.data(), n, f0, fs);
+    const double unheard = hba::dsp::probe::inharmonicDb(edge.data(), n, f0, fs);
+    INFO("clean " << quiet << " dB, folded " << loud << " dB, folded above 20 kHz " << unheard << " dB");
+    // The window's own leakage is the floor.
+    CHECK(quiet < -90.0);
+    CHECK(unheard < -90.0);
+    // The folded partial's power over the harmonics' (0.5² + 0.1² + 0.05²): -40.3 dB.
+    CHECK(loud == Catch::Approx(10.0 * std::log10(0.005 * 0.005 / (0.25 + 0.01 + 0.0025))).margin(0.2));
+    // A silent take, or one too short to measure, reads as no measurement, not as a clean one.
+    const std::vector<double> silent(n, 0.0);
+    CHECK(std::isnan(hba::dsp::probe::inharmonicDb(silent.data(), n, f0, fs)));
+    CHECK(std::isnan(hba::dsp::probe::inharmonicDb(clean.data(), 512, f0, fs)));
 }

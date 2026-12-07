@@ -53,7 +53,7 @@ const manual: ProductManual = {
       body: [
         "Stage 4 enforces your output ceiling with a 4× inter-sample peak lookahead safety limiter in Precision mode (exact 64-sample stage delay within the 256-sample total budget) and a zero-delay causal inter-sample peak guard in Direct mode.",
         "CEILING sets the output limit from −12.0 to 0.0 dB. RELEASE sets the base recovery time (10 to 500 ms), while Auto Rel engages a dual-stage program-dependent release that stays fast on isolated drum peaks and slows smoothly on sustained loud masters to avoid pumping.",
-        "LINK blends stereo gain-reduction linking continuously from 0% (independent dual-mono limiting) to 100% (locked stereo image). LATENCY switches the entire plugin cleanly between Precision (256 smp) and Direct (0 smp), and OVERSAMPLE selects 1×, 4× or 8× HIIR processing inside Stage 3 without altering the 256-sample precision latency budget.",
+        "LINK blends stereo gain-reduction linking continuously from 0% (independent dual-mono limiting) to 100% (locked stereo image). LATENCY switches the entire plugin cleanly between Precision (256 smp) and Direct (0 smp), and OVERSAMPLE selects 1×, 4× or 8× HIIR processing inside Stage 3 without altering the 256-sample precision latency budget. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step.",
       ],
       sections: ["Limit"],
     },

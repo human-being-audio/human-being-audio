@@ -10,9 +10,11 @@
 #include "Telemetry.h"
 #include "tg/engine.h"
 
+#include <hba/host/cpu_load.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
+#include <hba/host/render_quality.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -89,6 +91,9 @@ class PluginProcessor final : public juce::AudioProcessor,
     };
 
     juce::AudioProcessorValueTreeState state;
+    // After `state`, whose tree keeps it.
+    hba::host::RenderQuality renderQuality{state.state, static_cast<int>(kQualityFactors.size())};
+    hba::host::CpuLoad cpuLoad;
     CurveStore curves;
     MatrixStore matrix; // the chord scenes
     RouteStore modulation;

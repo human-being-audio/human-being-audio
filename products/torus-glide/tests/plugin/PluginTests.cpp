@@ -6,6 +6,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include <hba/host/editor_scale.h>
+#include <hba/host/render_quality_probe.h>
 #include "tg/engine.h"
 #include "tg/export.h"
 #include "tg/manifold.h"
@@ -696,4 +697,40 @@ TEST_CASE("The editor's size survives a save and reload of the session", "[plugi
     REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("Torus Glide bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    // The spiral never holds a pitch, so the copedent's unison scene: pure sines on the note and its octave, nothing
+    // moving them, driven hard through Digital Wrap. Only the oversampled shaper makes partials, so what is off the
+    // note's harmonics is the shaper folding. (The saw timbres fold at the host rate before the shaper, the same at
+    // every step.)
+    hba::host::BounceSetup setup;
+    setup.note = 88;
+    setup.patch = [](juce::AudioProcessor& p) {
+        using hba::host::setParameter;
+        setParameter(p, "mode", 1.0f);        // Copedent
+        setParameter(p, "voicingPack", 1.0f); // Unison Bloom: its first scene is the root and four octaves above
+        setParameter(p, "timbre", 1.0f);      // Pure Sine
+        setParameter(p, "driveModel", 8.0f);  // Digital Wrap
+        for (const auto* id : {"morph", "morphAuto", "gravity", "stagger", "detune", "width", "space", "subAnchor",
+                               "glideMs", "filterRes", "mod1On", "mod2On", "mod3On", "mod4On"})
+            setParameter(p, id, 0.0f);
+        setParameter(p, "filterHz", 18000.0f);
+        setParameter(p, "drive", 1.0f);
+    };
+    const double f0 = 440.0 * std::pow(2.0, (setup.note - 69) / 12.0);
+    const auto make = [] { return std::make_unique<tg::PluginProcessor>(); };
+    const auto found = hba::host::compareRenderQuality(make, setup, 2, f0);
+    INFO("folded partials: live 2x " << found.liveFoldDb << " dB, bounced 8x " << found.bounceFoldDb << " dB");
+    CHECK(found.finite);
+    CHECK(found.liveUntouched);
+    CHECK(found.asLiveBouncesLive);
+    CHECK(found.bounceIsThatStep);
+    CHECK(found.switchesBack);
+    CHECK(found.bounceFoldDb < found.liveFoldDb - 10.0);
+
+    const auto session = hba::host::checkRenderQualitySession(make, 2);
+    CHECK(session.restored == 2);
+    CHECK(session.oldSession == hba::core::kRenderAsLive);
 }

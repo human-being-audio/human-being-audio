@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The top bar every kit editor shares: the product's mark and name (the door to About), the preset
-// with its number and category between arrows (the door to the library), A/B, undo and redo, the
-// output meter, and the editor's size (the door to the size menu) where a plug-in hosts the editor.
+// with its number and category between arrows (the door to the library), the processor's CPU use, A/B, undo and
+// redo, the output meter, and the editor's size (the door to the size menu) where a plug-in hosts the editor.
 #pragma once
 
 #include "controls.h"
@@ -24,6 +24,9 @@ struct TopBarConfig {
     };
     std::function<Meter()> meter;
 };
+
+// The CPU figure as the top bar shows it ("CPU 2.4%", "CPU 12%"), from a share of each block's time (1 = all of it).
+std::string cpuLoadText(float load);
 
 class TopBar final : public visage::Frame, public Live {
   public:
@@ -53,6 +56,9 @@ class TopBar final : public visage::Frame, public Live {
     float peakL_ = -96.0f, peakR_ = -96.0f, gainReduction_ = 0.0f;
     MeterLook drawnMeter_;
     int shownPercent_ = -1;
+    // The processor's CPU use (Model::cpuLoad) as drawn, read again twice a second so the figure can be read.
+    std::string cpuText_;
+    double cpuReadAt_ = -1.0;
     Smooth libraryOpen_;
 };
 

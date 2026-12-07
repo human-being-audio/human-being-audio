@@ -14,6 +14,18 @@
 
 namespace hba::kit {
 
+std::string cpuLoadText(float load) {
+    const double percent = 100.0 * std::max(0.0, static_cast<double>(load));
+    char buf[24];
+    if (percent < 0.1)
+        std::snprintf(buf, sizeof buf, "CPU <0.1%%");
+    else if (percent < 9.95)
+        std::snprintf(buf, sizeof buf, "CPU %.1f%%", percent);
+    else
+        std::snprintf(buf, sizeof buf, "CPU %.0f%%", percent);
+    return buf;
+}
+
 TopBar::TopBar(Context& ctx, TopBarConfig config)
     : context_(ctx), config_(std::move(config)), wordmark_(
                                                      ctx, config_.wordmark,
@@ -125,6 +137,14 @@ void TopBar::tick() {
     if (libraryOpen_.step(context_.dt, 0.05f))
         redraw();
 
+    if (context_.model.cpuLoad && (cpuReadAt_ < 0.0 || context_.now - cpuReadAt_ >= 0.5)) {
+        cpuReadAt_ = context_.now;
+        if (auto text = cpuLoadText(context_.model.cpuLoad()); text != cpuText_) {
+            cpuText_ = std::move(text);
+            redraw();
+        }
+    }
+
     const TopBarConfig::Meter tel = config_.meter ? config_.meter() : TopBarConfig::Meter{};
     peakL_ = std::max(tel.peakDbLeft, peakL_ - 36.0f * context_.dt);
     peakR_ = std::max(tel.peakDbRight, peakR_ - 36.0f * context_.dt);
@@ -200,6 +220,11 @@ void TopBar::draw(visage::Canvas& canvas) {
         canvas.setColor(t.accentA(libraryOpen_.value));
         canvas.rectangle(nameX + nameW * 0.5f - half, cy + px(13.0f), 2.0f * half, std::max(1.0f, px(1.4f)));
     }
+
+    // What the processor takes of each audio block's time, quiet beside the A/B it does not belong to.
+    if (!cpuText_.empty())
+        text(canvas, context_, cpuText_, px(900.0f), 0.0f, px(88.0f), height(), 11.0f, 0.4f, Weight::regular,
+             visage::Font::kRight);
 
     // Output: two hairlines and the peak. Red means a real over (a peak at full scale); a limiter
     // catching peaks under its ceiling is not one. What the limiter takes off shows on its own, as a

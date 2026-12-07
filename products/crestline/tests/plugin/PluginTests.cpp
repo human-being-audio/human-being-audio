@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include <hba/host/editor_scale.h>
 #include <hba/host/effect_bus_probe.h>
+#include <hba/host/render_quality_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -574,4 +575,36 @@ TEST_CASE("Factory presets never defeat Stage 4 ceiling with positive post-limit
         CHECK(preset.params[cr::ParamId::outputGain] <= 0.0f);
         CHECK(preset.params[cr::ParamId::ceiling] <= -0.1f);
     }
+}
+
+TEST_CASE("Crestline bounces at its on-render Oversample and plays live as before", "[plugin][render-quality]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    // A high sine into the hard clipper alone, nothing moving it: what is off the sine's harmonics is the clipper
+    // folding.
+    hba::host::BounceSetup setup;
+    setup.qualityId = "oversample";
+    setup.patch = [](juce::AudioProcessor& p) {
+        using hba::host::setParameter;
+        for (const auto* id :
+             {"chirpOn", "ottDepth", "limitOn", "motion", "autoGain", "mod1On", "mod2On", "mod3On", "mod4On"})
+            setParameter(p, id, 0.0f);
+        setParameter(p, "clipOn", 1.0f);
+        setParameter(p, "clipMode", 1.0f); // Hard
+        setParameter(p, "clipDrive", 12.0f);
+    };
+    const auto make = [] { return std::make_unique<cr::PluginProcessor>(); };
+    const auto found = hba::host::compareRenderQuality(make, setup, 2, setup.inputHz);
+    INFO("folded partials: live 1x " << found.liveFoldDb << " dB, bounced 8x " << found.bounceFoldDb << " dB");
+    CHECK(found.finite);
+    CHECK(found.liveUntouched);
+    CHECK(found.asLiveBouncesLive);
+    CHECK(found.bounceIsThatStep);
+    CHECK(found.switchesBack);
+    CHECK(found.bounceFoldDb < found.liveFoldDb - 10.0);
+    // Every step plays at the same latency.
+    CHECK(found.bounceLatency == found.liveLatency);
+
+    const auto session = hba::host::checkRenderQualitySession(make, 2);
+    CHECK(session.restored == 2);
+    CHECK(session.oldSession == hba::core::kRenderAsLive);
 }

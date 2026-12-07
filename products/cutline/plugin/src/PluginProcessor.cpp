@@ -27,6 +27,7 @@ double PluginProcessor::getTailLengthSeconds() const {
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
+    cpuLoad.prepare(sampleRate_);
     bypassMidi_.ensureSize(4096);
     releaseMidi_.ensureSize(4096);
     engine_.prepare(sampleRate_, samplesPerBlock);
@@ -82,6 +83,7 @@ void PluginProcessor::ingestMidi(const juce::MidiBuffer& midi, const Transport& 
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
 
@@ -161,6 +163,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 // note never hangs; then the incoming MIDI passes through. The input still reaches the engine, so a chord
 // released while bypassed is not held when Cutline comes back.
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
     buffer.clear();

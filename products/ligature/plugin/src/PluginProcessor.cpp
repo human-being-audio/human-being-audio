@@ -52,6 +52,7 @@ PluginProcessor::~PluginProcessor() {
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
+    cpuLoad.prepare(sampleRate_);
 #if LG_HAS_STUDIO_VOICES
     engine_.setVoiceRenderer(nullptr);
     voices_.prepare(sampleRate_, samplesPerBlock);
@@ -165,6 +166,7 @@ void PluginProcessor::handleInput(const juce::MidiBuffer& midi, int numSamples, 
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
     const int numSamples = buffer.getNumSamples();
@@ -284,6 +286,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 // Bypassed: what Ligature was playing ends, the incoming MIDI passes through untouched (as JUCE's default bypass and
 // Cutline do), and held notes are still tracked so the played-chord name is right when it comes back.
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
     buffer.clear();
     handleInput(midi, std::max(1, buffer.getNumSamples()), false, true);

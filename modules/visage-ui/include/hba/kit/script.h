@@ -11,7 +11,7 @@
 // shows), tip.clear (1 when it is inside the editor and off its control), tip.PARAM (1 when it describes PARAM); or
 // MIDI learn: learn.waiting (1 while a control waits for a controller), learn.keys (1 while that waiting holds the
 // keyboard), learn.notice (1 while the editor says what came of it), learn.PARAM (the controller that moves PARAM,
-// -1 for none).
+// -1 for none); or the on-render Quality kept in the session: render (the step, -1 for As live).
 // `choose` picks the option starting OPTION on the menu last opened on a control (a right-click); `offers` and
 // `greyed` fail unless that menu has it enabled or greyed, `lacks` if it has it at all; `dismiss` closes it. A
 // `key` pressed while a control waits for a controller goes to the waiting itself, as the window's keyboard focus

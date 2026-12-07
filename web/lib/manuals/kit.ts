@@ -58,6 +58,11 @@ const playedText = (name: string, ccs: readonly number[]): string =>
 
 const MOD = "⌘ (Ctrl on Windows and Linux)";
 
+// The on-render step a product with a Quality offers (hba/host/render_quality.h), as every such product's manual
+// says it where it describes its Quality.
+export const ON_RENDER =
+  "ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step.";
+
 export const kitSections = (
   product: Pick<Product, "name" | "slug">
 ): KitSection[] => {
@@ -66,7 +71,7 @@ export const kitSections = (
   return [
     {
       body: [
-        `The top bar holds ${name}’s wordmark (click it for About), the preset’s name between ‹ and › arrows, A and B, Undo, Redo and the meter. The arrows step through the presets and wrap around at either end. Click the preset’s name to open the library and again to close it. Right-click the name for the preset menu, which has one submenu per category, ${name}’s own preset actions if it has any, Save User Preset…, and a copy between A and B.`,
+        `The top bar holds ${name}’s wordmark (click it for About), the preset’s name between ‹ and › arrows, CPU, A and B, Undo, Redo and the meter. CPU is the time ${name} takes to process each block of audio as a share of the block’s length, smoothed over about a third of a second of audio and read twice a second. The arrows step through the presets and wrap around at either end. Click the preset’s name to open the library and again to close it. Right-click the name for the preset menu, which has one submenu per category, ${name}’s own preset actions if it has any, Save User Preset…, and a copy between A and B.`,
         "The library lays the presets out in four columns. Its tabs are All, Favourites and each category, each with its count. Type in Search presets to narrow the list: every word you type must appear in a preset’s name or category, in any case, and Escape clears the field. Click a preset to load it, and click its star to keep it in Favourites. The arrow keys load as they move: Left and Right go one preset, and Up and Down one row. Where a preset carries a fingerprint, it is a strip of 24 band levels from 40 Hz to 20 kHz, measured from the plug-in’s own engine, so you can see a preset’s balance before you hear it.",
         `Factory presets are sorted by category, then by name. Presets you save are .json files in Music/Human Being Audio/${name}/Presets: ~/Music on macOS and Linux, and your Music folder on Windows. They are listed after the factory presets: those at the top of the folder under User, and those in a folder inside it as a category named for that folder (folders inside it count toward it). The library reads the folder again each time it opens, so a preset you delete there is gone the next time you open it. Favourites are kept beside it in Library/Favourites.json, so every copy of ${name} shares them.`,
         `Along the library’s foot are Import…, Export…, Rename…, Move to Trash… (Move to Recycle Bin… on Windows) and Show Folder, and right-clicking a preset offers the same. They act on your own presets: a factory preset loads, but it is not renamed, exported or moved to the trash. With one of yours picked, F2 renames it and Delete moves it to the trash after asking. Renaming or importing never overwrites a preset without asking: when the name is taken you choose to replace that preset, which goes to the trash, or to pick another name. A renamed preset keeps its star. Import takes one or more preset files and saves each in the folder under its own name; a file from a newer version of ${name}, or one that is not a ${name} preset, is refused with the reason. Show Folder opens the folder in Finder, Explorer or your file manager.`,

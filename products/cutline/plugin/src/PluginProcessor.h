@@ -10,6 +10,7 @@
 #include "Telemetry.h"
 #include "cl/engine.h"
 
+#include <hba/host/cpu_load.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -84,6 +85,7 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     Telemetry telemetry;
     MidiExporter exporter;
     hba::studio::History<HistorySnapshot> history;
+    hba::host::CpuLoad cpuLoad;
 
   private:
     Transport readTransport(int numSamples);

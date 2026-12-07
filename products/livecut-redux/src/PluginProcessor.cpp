@@ -148,6 +148,7 @@ void LivecutAudioProcessor::prepareToPlay(double sampleRate, int) {
         retired = std::move(stream);
         publishStopHandle();
         processingSampleRate = sampleRate;
+        cpuLoad.prepare(sampleRate);
         preparationFailed = false;
         publishedModeState = ModeState::unprepared;
     }
@@ -491,12 +492,14 @@ void LivecutAudioProcessor::handleMidiInput(const juce::MidiBuffer& midi) {
 }
 
 void LivecutAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
     handleMidiInput(midi);
     process(buffer, false);
 }
 
 void LivecutAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
     handleMidiInput(midi);
     // Keep Live's original host bypass contract. Studio always advances its

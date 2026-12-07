@@ -9,6 +9,7 @@
 #include "ap/engine.h"
 
 #include <hba/dsp/control.h>
+#include <hba/host/cpu_load.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
@@ -75,6 +76,7 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     hba::host::HostPrograms programs{*this, presets};
     Analysis analysis;
     hba::studio::History<HistorySnapshot> history;
+    hba::host::CpuLoad cpuLoad;
 
   private:
     void prepareEngine();

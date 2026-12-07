@@ -219,6 +219,8 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             return v;
         if (auto v = readLearn(shell, model, key))
             return v;
+        if (key == "render" && model.renderQuality)
+            return std::optional<float>(static_cast<float>(model.renderQuality()));
         return readValue(model, key, hooks);
     };
     std::string line;

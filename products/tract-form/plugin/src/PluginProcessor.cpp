@@ -42,12 +42,13 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     subTap_.assign(tapSize, 0.0f);
     growlTap_.assign(tapSize, 0.0f);
     analysis.setSampleRate(sampleRate_);
+    cpuLoad.prepare(sampleRate_);
     prepareEngine();
 }
 
 void PluginProcessor::prepareEngine() {
-    const auto quality = static_cast<std::size_t>(
-        std::clamp(values_.snapshot().choice(ParamId::quality), 0, static_cast<int>(kQualityFactors.size()) - 1));
+    const auto quality =
+        static_cast<std::size_t>(renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime()));
     engine_.prepare(sampleRate_, blockSize_, kQualityFactors[quality]);
     engine_.setPitchBendRange(midiParser_.pitchBendRangeSt());
     pipelineTailSeconds_.store((engine_.latencySamples() + 3.0) / sampleRate_, std::memory_order_relaxed);
@@ -167,11 +168,13 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 
 // A learned controller moves its parameter while bypassed too; the rest is JUCE's own bypass.
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
     juce::AudioProcessor::processBlockBypassed(buffer, midi);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
 

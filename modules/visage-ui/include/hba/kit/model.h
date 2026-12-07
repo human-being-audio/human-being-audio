@@ -266,6 +266,14 @@ class Model {
     std::function<double()> editorScale;
     std::function<void(visage::Frame& anchor)> openEditorSizeMenu;
 
+    // Set by the plug-in's editor before it builds the editor, where the processor keeps them: the step of the
+    // voicing's Quality the host's offline renders play at (hba/core/render_quality.h; kRenderAsLive for the live
+    // step), offered beside the Quality; and the share of each audio block's time the processor takes
+    // (hba::host::CpuLoad), shown in the top bar. Unset, neither is shown.
+    std::function<int()> renderQuality;
+    std::function<void(int step)> setRenderQuality;
+    std::function<float()> cpuLoad;
+
     // So a product can write model.get(ParamId::cutoff) with its own enum.
     template <ParamEnum E> float get(E id) const { return get(static_cast<int>(id)); }
     template <ParamEnum E> void begin(E id) { begin(static_cast<int>(id)); }

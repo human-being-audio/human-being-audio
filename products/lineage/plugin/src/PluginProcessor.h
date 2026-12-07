@@ -10,9 +10,11 @@
 #include "StudioHistory.h"
 #include "ln/engine.h"
 
+#include <hba/host/cpu_load.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
+#include <hba/host/render_quality.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -85,6 +87,9 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     // Declaration order guarantees engine_ outlives printStore (worker joins before engine_ destructs).
     juce::AudioProcessorValueTreeState state;
+    // After `state`, whose tree keeps it.
+    hba::host::RenderQuality renderQuality{state.state, static_cast<int>(kQualityFactors.size())};
+    hba::host::CpuLoad cpuLoad;
 
   private:
     ParameterValues values_;

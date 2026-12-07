@@ -8,6 +8,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include <hba/host/editor_scale.h>
+#include <hba/host/render_quality_probe.h>
 #include "sb/performance.h"
 
 #include <algorithm>
@@ -706,4 +707,38 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
         const std::string is = preset.category + "/" + std::string(renamed.is);
         CHECK(std::ranges::any_of(sb::kRenamedFavourites, [&](const auto& r) { return r.was == was && r.is == is; }));
     }
+}
+
+TEST_CASE("Strike Body bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    // The body alone, a pure sine held at one pitch with a long decay, driven hard through the Rectifier: every
+    // partial above the fundamental is the shaper's, so what is off the harmonics is the shaper folding.
+    hba::host::BounceSetup setup;
+    setup.note = 84; // two octaves over the body's pitch, played chromatically
+    setup.patch = [](juce::AudioProcessor& p) {
+        using hba::host::setParameter;
+        setParameter(p, "keyTrack", 1.0f);  // Chromatic
+        setParameter(p, "layerSolo", 1.0f); // Body
+        setParameter(p, "bodyWave", 0.0f);  // Pure Sine
+        setParameter(p, "bodyHz", 360.0f);
+        setParameter(p, "bodyDecay", 8000.0f);
+        for (const auto* id : {"pitchDrop", "bodyFm", "clickAmt", "disperserAmt", "scoopAmt", "roomAmt"})
+            setParameter(p, id, 0.0f);
+        setParameter(p, "drive", 1.0f);
+        setParameter(p, "driveModel", 9.0f); // Rectifier
+    };
+    const double f0 = 360.0 * std::pow(2.0, (setup.note - 60) / 12.0);
+    const auto make = [] { return std::make_unique<sb::PluginProcessor>(); };
+    const auto found = hba::host::compareRenderQuality(make, setup, 2, f0);
+    INFO("folded partials: live 2x " << found.liveFoldDb << " dB, bounced 8x " << found.bounceFoldDb << " dB");
+    CHECK(found.finite);
+    CHECK(found.liveUntouched);
+    CHECK(found.asLiveBouncesLive);
+    CHECK(found.bounceIsThatStep);
+    CHECK(found.switchesBack);
+    CHECK(found.bounceFoldDb < found.liveFoldDb - 10.0);
+
+    const auto session = hba::host::checkRenderQualitySession(make, 2);
+    CHECK(session.restored == 2);
+    CHECK(session.oldSession == hba::core::kRenderAsLive);
 }

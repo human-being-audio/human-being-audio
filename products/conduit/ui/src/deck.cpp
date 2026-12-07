@@ -9,6 +9,7 @@
 #include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
+#include <hba/kit/voicing.h>
 
 #include <algorithm>
 #include <array>
@@ -521,6 +522,8 @@ std::unique_ptr<Page> masterPage(Context& ctx) {
     p.setRole("Exact bilinear post SVF, 1 kHz tilt EQ, stereo width, quality oversampling, and 4x true-peak limiter.");
     p.tokens(ParamId::filterMode, "POST FILTER", 10.5f, 10.0f);
     p.tokens(ParamId::quality, "QUALITY & HIIR", 10.2f, 10.0f);
+    if (auto* render = hba::kit::renderQualityChooser(p, ParamId::quality))
+        p.leftFrame(*render, 22.0f);
     p.toggle(ParamId::limit, "4x True-Peak Limiter");
 
     auto& g = p.display();
