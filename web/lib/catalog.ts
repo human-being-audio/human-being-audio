@@ -20,7 +20,8 @@ export type SculptureFormId =
   | "panels"
   | "iris"
   | "spools"
-  | "horizon";
+  | "horizon"
+  | "vortex";
 
 export type ProductSlug = keyof typeof studio.products;
 
@@ -596,6 +597,32 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     credits:
       "Includes 34 factory presets with eight loudness-compensated macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
+  coriolis: {
+    kind: "Cross-feedback modulation & morphing space FX",
+    hue: 278,
+    bpm: 135,
+    form: "vortex",
+    tagline:
+      "Four cross-coupled modulation nodes, nonlinear resonance and a live spring-morph arena.",
+    alt: "Coriolis Orbital Morph Arena, cross-feedback routing filaments, Van der Pol phase portrait and four-node modulation workstation interface",
+    body: "A four-node cross-feedback modulation, nonlinear resonance and live audio-morphing effect built for Neuro, Jungle, IDM, Tech House, Hip-Hop, Phonk, Synthwave and Dreamwave. Load any of eight engines — Phaser-DDL, 3D binaural Doppler, Van der Pol relaxation entrainment, 3-band Tunable Cavity, 8-voice Octa-Chorus, 6-tap Kronecker Vortex, Micro-Pitch and Non-Lin Halo — into nodes A, B, C and D, wire them through Serial, Dual, Quad or Cross topologies stabilized by a passive energy tank, and perform live with Latch or Spring return, Freeze and an LR4 Mono Sub Shield.",
+    features: [
+      [
+        "Eight hardware-derived engines across four nodes",
+        "Combine 4–12 stage asymmetric Phaser-DDL, physical 3D binaural Doppler orbit, bounded Van der Pol nonlinear snarl, 264/736/6332 Hz Tunable Cavity, 8-voice Octa-Chorus, 6-tap Kronecker Vortex, dual-window Micro-Pitch and Non-Lin Halo in any slot.",
+      ],
+      [
+        "Live Orbital Morph Arena, Spring return & Freeze",
+        "Drag the central orb across Morph and Swirl in Latch mode or arm critically damped Spring return for expressive mouse throws, lock delay and halo loops indefinitely with Freeze, and let Env to Morph or Duck follow input or sidechain dynamics.",
+      ],
+      [
+        "Cross-feedback energy tank, Sub Shield & 23-model Post Filter",
+        "Bipolar B to A, D to C and Spiral loops pass through asymmetric ESP bus saturation and a passive energy tank that stays bounded at extreme regeneration, while an LR4 Mono Sub Shield protects sub-bass beneath the 23-model Post Filter and 1 kHz Tilt.",
+      ],
+    ],
+    credits:
+      "Includes 36 factory presets with eight loudness-compensated macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
+  },
 };
 
 export const isProductSlug = (value: string): value is ProductSlug =>
@@ -619,6 +646,7 @@ const FAMILY: Partial<Record<ProductSlug, ProductFamily>> = {
   aperture: "effect",
   remanence: "effect",
   crestline: "effect",
+  coriolis: "effect",
   cutline: "midi",
   ligature: "midi",
 };
@@ -659,6 +687,7 @@ export const PRODUCTS_BY_SLUG: Record<ProductSlug, Product> = {
   bench: buildProduct("bench"),
   conduit: buildProduct("conduit"),
   continuum: buildProduct("continuum"),
+  coriolis: buildProduct("coriolis"),
   crestline: buildProduct("crestline"),
   cutline: buildProduct("cutline"),
   datum: buildProduct("datum"),
@@ -700,6 +729,7 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   iris: "Iris",
   spools: "Spools",
   horizon: "Horizon",
+  vortex: "Vortex",
 };
 
 export const SCULPTURE_FORMS: SculptureForm[] = PRODUCTS.map(
@@ -1041,6 +1071,25 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
       "24-Band Zwicker Bark Spreading & Terhardt ATH",
       "8× HIIR Oversampled ADAA2 Perceptual Clipping",
       "4× Inter-Sample Peak Lookahead Limiting & BS.1770-4",
+    ],
+  },
+  {
+    num: "Chapter 19",
+    slug: "coriolis",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.coriolis.hue,
+    title:
+      "Cross-Feedback Modulation & Nonlinear Space: Asymmetric Phasers, Van der Pol Entrainment & 3D Doppler Orbits",
+    summary:
+      "Wire four interchangeable modulation nodes across Serial, Dual, Quad and Cross feedback graphs stabilized by a passive energy tank, derive exact analytical responses for 12-stage asymmetric phasers and 3-band resonant cavities, integrate bounded Van der Pol relaxation entrainment, and map physical binaural Doppler orbits.",
+    topics: [
+      "Asymmetric ZDF 12-Stage Phaser-DDL",
+      "Bounded Van der Pol Entrainment",
+      "Physical 3D Binaural Doppler Orbits",
+      "Passive-Tank Cross-Feedback Routing",
+      "Critically Damped Orbital Spring Morphing",
     ],
   },
   {

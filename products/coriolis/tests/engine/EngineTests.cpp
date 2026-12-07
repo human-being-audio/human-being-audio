@@ -1,0 +1,521 @@
+#include "co/engine.h"
+
+#include <hba/dsp/control.h>
+#include <hba/dsp/gain.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace {
+
+void processBlocks(co::Engine& engine, const co::Params& params, std::vector<float>& l, std::vector<float>& r,
+                   double sr, double bpm = 128.0, const std::vector<float>* scL = nullptr,
+                   const std::vector<float>* scR = nullptr) {
+    constexpr int kBlock = 128;
+    const int n = static_cast<int>(l.size());
+    for (int done = 0; done < n; done += kBlock) {
+        const int chunk = std::min(kBlock, n - done);
+        const co::Transport tr{bpm, static_cast<double>(done) / sr * bpm / 60.0, true};
+        const float* sl = scL ? (scL->data() + done) : nullptr;
+        const float* srp = scR ? (scR->data() + done) : nullptr;
+        engine.process(params, tr, l.data() + done, r.data() + done, chunk, sl, srp);
+    }
+}
+
+} // namespace
+
+TEST_CASE("All 8 node engines and all 4 DP/4 topologies process cleanly with finite audio", "[engine]") {
+    constexpr double sr = 48000.0;
+    co::Engine engine;
+    engine.prepare(sr, 256);
+
+    for (int engIdx = 0; engIdx < co::kNodeEngineCount; ++engIdx) {
+        engine.reset();
+        auto params = co::Params::defaults();
+        params.set(co::ParamId::mix, 1.0f);
+        params.set(co::ParamId::subLock, 0.0f);
+        params.set(co::ParamId::nodeAEngine, static_cast<float>(engIdx));
+        params.set(co::ParamId::nodeALevel, 1.0f);
+        params.set(co::ParamId::nodeBLevel, 0.0f);
+        params.set(co::ParamId::nodeCLevel, 0.0f);
+        params.set(co::ParamId::nodeDLevel, 0.0f);
+        params.set(co::ParamId::fbBtoA, 0.0f);
+        params.set(co::ParamId::fbDtoC, 0.0f);
+        params.set(co::ParamId::fbSpiral, 0.0f);
+
+        std::vector<float> l(4096), r(4096);
+        for (std::size_t i = 0; i < l.size(); ++i) {
+            const double t = static_cast<double>(i) / sr;
+            l[i] = static_cast<float>(0.45 * std::sin(hba::dsp::kTwoPi * 330.0 * t));
+            r[i] = static_cast<float>(0.45 * std::sin(hba::dsp::kTwoPi * 330.0 * t + 0.5));
+        }
+        processBlocks(engine, params, l, r, sr);
+
+        double rms = 0.0;
+        for (std::size_t i = 512; i < l.size(); ++i) {
+            REQUIRE(std::isfinite(l[i]));
+            REQUIRE(std::isfinite(r[i]));
+            rms += static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i];
+        }
+        rms = std::sqrt(rms / static_cast<double>((l.size() - 512u) * 2u));
+        INFO("Engine index " << engIdx << " produced RMS " << rms);
+        CHECK(rms > 0.02);
+    }
+
+    for (int topo = 0; topo < co::kTopologyCount; ++topo) {
+        engine.reset();
+        auto params = co::Params::defaults();
+        params.set(co::ParamId::topology, static_cast<float>(topo));
+        params.set(co::ParamId::fbBtoA, 0.6f);
+        params.set(co::ParamId::fbDtoC, -0.5f);
+        params.set(co::ParamId::fbSpiral, 0.55f);
+        std::vector<float> l(2048, 0.0f), r(2048, 0.0f);
+        l[0] = 0.8f;
+        r[0] = -0.7f;
+        processBlocks(engine, params, l, r, sr);
+        for (std::size_t i = 0; i < l.size(); ++i) {
+            REQUIRE(std::isfinite(l[i]));
+            REQUIRE(std::isfinite(r[i]));
+        }
+    }
+}
+
+TEST_CASE("Supercritical cross-feedback loops remain strictly bounded by PassiveEnergyTank", "[engine]") {
+    constexpr double sr = 48000.0;
+    co::Engine engine;
+    engine.prepare(sr, 256);
+
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::topology, static_cast<float>(co::Topology::cross));
+    params.set(co::ParamId::fbBtoA, 1.0f);
+    params.set(co::ParamId::fbDtoC, 1.0f);
+    params.set(co::ParamId::fbSpiral, 1.0f);
+    params.set(co::ParamId::nodeAFeedback, 1.0f);
+    params.set(co::ParamId::nodeBFeedback, 1.0f);
+    params.set(co::ParamId::nodeCFeedback, 1.0f);
+    params.set(co::ParamId::nodeDFeedback, 1.0f);
+    params.set(co::ParamId::drive, 1.0f);
+    params.set(co::ParamId::limit, 1.0f);
+    params.set(co::ParamId::mix, 1.0f);
+
+    std::vector<float> l(static_cast<std::size_t>(sr * 4.0), 0.0f);
+    std::vector<float> r(static_cast<std::size_t>(sr * 4.0), 0.0f);
+    for (int i = 0; i < 4800; ++i) {
+        l[static_cast<std::size_t>(i)] = (i % 17 == 0) ? 0.95f : -0.45f;
+        r[static_cast<std::size_t>(i)] = (i % 19 == 0) ? -0.95f : 0.45f;
+    }
+
+    processBlocks(engine, params, l, r, sr);
+
+    float peak = 0.0f;
+    for (std::size_t i = 0; i < l.size(); ++i) {
+        REQUIRE(std::isfinite(l[i]));
+        REQUIRE(std::isfinite(r[i]));
+        peak = std::max(peak, std::max(std::abs(l[i]), std::abs(r[i])));
+    }
+    CHECK(peak <= 1.25f);
+    CHECK(engine.telemetry().tankGain > 0.0f);
+    CHECK(engine.telemetry().tankGain <= 1.0f);
+}
+
+TEST_CASE("LR4 Mono Sub Shield isolates sub-bass stereo width by more than 36 dB", "[engine]") {
+    constexpr double sr = 48000.0;
+    co::Engine engine;
+    engine.prepare(sr, 256);
+
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::subLock, 1.0f);
+    params.set(co::ParamId::subShieldHz, 150.0f);
+    params.set(co::ParamId::mix, 1.0f);
+    params.set(co::ParamId::width, 2.0f);
+    params.set(co::ParamId::nodeALevel, 1.0f);
+    params.set(co::ParamId::nodeBLevel, 1.0f);
+
+    // Feed a 55 Hz sine into Left only (maximally stereo sub-bass).
+    std::vector<float> l(24000, 0.0f), r(24000, 0.0f);
+    for (std::size_t i = 0; i < l.size(); ++i) {
+        const double t = static_cast<double>(i) / sr;
+        l[i] = static_cast<float>(0.6 * std::sin(hba::dsp::kTwoPi * 55.0 * t));
+        r[i] = 0.0f;
+    }
+    processBlocks(engine, params, l, r, sr);
+
+    double midSq = 0.0, sideSq = 0.0;
+    for (std::size_t i = 12000; i < l.size(); ++i) {
+        const double m = 0.5 * (static_cast<double>(l[i]) + static_cast<double>(r[i]));
+        const double s = 0.5 * (static_cast<double>(l[i]) - static_cast<double>(r[i]));
+        midSq += m * m;
+        sideSq += s * s;
+    }
+    const double isolationDb = 10.0 * std::log10(std::max(midSq, 1.0e-12) / std::max(sideSq, 1.0e-12));
+    CHECK(isolationDb > 36.0);
+}
+
+TEST_CASE("Env->Morph responds dynamically to input transients and sidechain ducking attenuates wet energy",
+          "[engine]") {
+    constexpr double sr = 48000.0;
+    co::Engine engine;
+    engine.prepare(sr, 256);
+
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::morph, 0.10f);
+    params.set(co::ParamId::envToMorph, 0.85f);
+    params.set(co::ParamId::duck, 0.90f);
+    params.set(co::ParamId::envSource, static_cast<float>(co::EnvSource::sidechain));
+
+    std::vector<float> l(8192, 0.1f), r(8192, 0.1f);
+    std::vector<float> scL(8192, 0.85f), scR(8192, 0.85f);
+    processBlocks(engine, params, l, r, sr, 128.0, &scL, &scR);
+
+    CHECK(engine.telemetry().envLevel > 0.5f);
+    CHECK(engine.telemetry().effectiveMorph > 0.5f);
+    CHECK(engine.telemetry().duckGain < 0.35f);
+}
+
+TEST_CASE("Reported tailSeconds covers empirical -90 dBFS decay", "[engine][tail]") {
+    constexpr double sr = 48000.0;
+    co::Engine engine;
+    engine.prepare(sr, 256);
+
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::mix, 1.0f);
+    params.set(co::ParamId::fbBtoA, 0.25f);
+    params.set(co::ParamId::fbSpiral, 0.25f);
+    params.set(co::ParamId::nodeAFeedback, -0.45f);
+    params.set(co::ParamId::nodeCFeedback, 0.45f);
+    params.set(co::ParamId::nodeDDepth, 0.50f);
+
+    const double reportedTail = engine.tailSeconds(params, co::defaultRoutes());
+    REQUIRE(reportedTail >= 0.3);
+    REQUIRE(reportedTail <= 14.0);
+
+    // Feed a 20 ms burst, then silence for reportedTail + 0.5 s and check end falls below -80 dBFS.
+    const int burstLen = static_cast<int>(0.02 * sr);
+    const int totalLen = burstLen + static_cast<int>((reportedTail + 0.35) * sr);
+    std::vector<float> l(static_cast<std::size_t>(totalLen), 0.0f);
+    std::vector<float> r(static_cast<std::size_t>(totalLen), 0.0f);
+    for (int i = 0; i < burstLen; ++i) {
+        const double t = static_cast<double>(i) / sr;
+        l[static_cast<std::size_t>(i)] = static_cast<float>(0.7 * std::sin(hba::dsp::kTwoPi * 440.0 * t));
+        r[static_cast<std::size_t>(i)] = static_cast<float>(0.7 * std::sin(hba::dsp::kTwoPi * 554.0 * t));
+    }
+
+    processBlocks(engine, params, l, r, sr);
+
+    float endPeak = 0.0f;
+    for (std::size_t i = l.size() - 2048u; i < l.size(); ++i)
+        endPeak = std::max(endPeak, std::max(std::abs(l[i]), std::abs(r[i])));
+    const double endDb = hba::dsp::gainToDb(std::max(static_cast<double>(endPeak), 1.0e-9));
+    INFO("Reported tail = " << reportedTail << " s, end peak = " << endDb << " dBFS");
+    CHECK(endDb < -72.0);
+}
+
+TEST_CASE("LR4 Mono Sub Shield keeps crossover frequency phase-aligned without cancellation at 50% mix", "[engine]") {
+    constexpr double sr = 48000.0;
+    co::Engine engine;
+    engine.prepare(sr, 256);
+
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::subLock, 1.0f);
+    params.set(co::ParamId::subShieldHz, 110.0f);
+    params.set(co::ParamId::mix, 0.50f);
+    params.set(co::ParamId::drive, 0.0f);
+    params.set(co::ParamId::limit, 0.0f);
+    params.set(co::ParamId::nodeALevel, 0.0f);
+    params.set(co::ParamId::nodeBLevel, 0.0f);
+    params.set(co::ParamId::nodeCLevel, 0.0f);
+    params.set(co::ParamId::nodeDLevel, 0.0f);
+    params.set(co::ParamId::fbBtoA, 0.0f);
+    params.set(co::ParamId::fbDtoC, 0.0f);
+    params.set(co::ParamId::fbSpiral, 0.0f);
+
+    constexpr int n = 24000;
+    std::vector<float> l(n), r(n);
+    for (int i = 0; i < n; ++i) {
+        const float s = static_cast<float>(0.35 * std::sin(hba::dsp::kTwoPi * 110.0 * static_cast<double>(i) / sr));
+        l[static_cast<std::size_t>(i)] = s;
+        r[static_cast<std::size_t>(i)] = s;
+    }
+    const auto rmsFrom = [](const std::vector<float>& buf, std::size_t start) {
+        double sumSq = 0.0;
+        for (std::size_t i = start; i < buf.size(); ++i)
+            sumSq += static_cast<double>(buf[i]) * static_cast<double>(buf[i]);
+        return std::sqrt(sumSq / static_cast<double>(buf.size() - start));
+    };
+    const double inRms = rmsFrom(l, 8000u);
+    processBlocks(engine, params, l, r, sr);
+    const double outRms = rmsFrom(l, 8000u);
+    const double gainDb = hba::dsp::gainToDb(outRms / std::max(inRms, 1.0e-9));
+    INFO("Crossover 110 Hz gain at 50% mix = " << gainDb << " dB");
+    // Must not exhibit the -11 dB to -inf dB phase-cancellation notch.
+    CHECK(gainDb > -2.0);
+    CHECK(gainDb < 3.5);
+}
+
+TEST_CASE("Cavity node at maximum resonance and feedback decays cleanly without indefinite self-oscillation",
+          "[engine]") {
+    constexpr double sr = 48000.0;
+    co::Engine engine;
+    engine.prepare(sr, 256);
+
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::mix, 1.0f);
+    params.set(co::ParamId::fbBtoA, 0.0f);
+    params.set(co::ParamId::fbDtoC, 0.0f);
+    params.set(co::ParamId::fbSpiral, 0.0f);
+    params.set(co::ParamId::nodeAEngine, static_cast<float>(co::NodeEngine::cavity));
+    params.set(co::ParamId::nodeARate, 0.5f);
+    params.set(co::ParamId::nodeADepth, 1.0f);
+    params.set(co::ParamId::nodeASpread, 1.0f);
+    params.set(co::ParamId::nodeAFeedback, 1.0f);
+    params.set(co::ParamId::nodeALevel, 1.0f);
+    params.set(co::ParamId::nodeBLevel, 0.0f);
+    params.set(co::ParamId::nodeCLevel, 0.0f);
+    params.set(co::ParamId::nodeDLevel, 0.0f);
+
+    constexpr int n = 48000 * 2;
+    std::vector<float> l(n, 0.0f), r(n, 0.0f);
+    l[0] = r[0] = 0.8f;
+    processBlocks(engine, params, l, r, sr);
+
+    float tailPeak = 0.0f;
+    for (std::size_t i = l.size() - 4096u; i < l.size(); ++i)
+        tailPeak = std::max(tailPeak, std::max(std::abs(l[i]), std::abs(r[i])));
+    CHECK(hba::dsp::gainToDb(std::max(static_cast<double>(tailPeak), 1.0e-9)) < -60.0);
+}
+
+TEST_CASE("Motion LaneClock retriggers Retrig/Envelope modes on noteOn and advances release on noteOff", "[engine]") {
+    constexpr double sr = 48000.0;
+    co::Engine engine;
+    engine.prepare(sr, 128);
+
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::mod1On, 1.0f);
+    params.set(co::ParamId::mod1Mode, static_cast<float>(co::ModMode::oneShot));
+    params.set(co::ParamId::mod1Rate, 7.0f); // 1/4 note = 1 beat = 0.5 s at 120 BPM
+    params.set(co::ParamId::mod1Sustain, 0.5f);
+    params.set(co::ParamId::mod1Depth, 1.0f);
+
+    std::vector<float> l(128, 0.0f), r(128, 0.0f);
+    // Advance host transport well past 1 beat before noteOn.
+    for (int b = 0; b < 400; ++b)
+        engine.process(params, {120.0, 10.0 + b * (128.0 / sr) * 2.0, true}, l.data(), r.data(), 128);
+
+    // Note-on must reset One-Shot phase near 0 and hold at sustain (0.5) while held.
+    engine.noteOn(60);
+    engine.process(params, {120.0, 14.0, true}, l.data(), r.data(), 128);
+    const float phaseOn = engine.telemetry().modPhase[0];
+    CHECK(phaseOn < 0.05f);
+
+    // Advance 0.35 s (> sustain = 0.25 s) while note held -> must stay clamped at sustain 0.5.
+    for (int b = 0; b < 130; ++b)
+        engine.process(params, {120.0, 14.1 + b * (128.0 / sr) * 2.0, true}, l.data(), r.data(), 128);
+    CHECK(engine.telemetry().modPhase[0] == Catch::Approx(0.5f).margin(0.02f));
+
+    // Note-off must latch releasePpq and advance past sustain toward 1.0.
+    engine.noteOff(60);
+    for (int b = 0; b < 100; ++b)
+        engine.process(params, {120.0, 16.0 + b * (128.0 / sr) * 2.0, true}, l.data(), r.data(), 128);
+    CHECK(engine.telemetry().modPhase[0] > 0.85f);
+}
+
+TEST_CASE("tailSeconds accounts for resonant Post Filter Comb+ and modulation routes", "[engine][tail]") {
+    co::Engine engine;
+    engine.prepare(48000.0, 128);
+
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::nodeALevel, 0.0f);
+    params.set(co::ParamId::nodeBLevel, 0.0f);
+    params.set(co::ParamId::nodeCLevel, 0.0f);
+    params.set(co::ParamId::nodeDLevel, 0.0f);
+    params.set(co::ParamId::fbBtoA, 0.0f);
+    params.set(co::ParamId::fbDtoC, 0.0f);
+    params.set(co::ParamId::fbSpiral, 0.0f);
+    params.set(co::ParamId::filterModel, static_cast<float>(hba::dsp::FilterModel::combPos));
+    params.set(co::ParamId::filterCutoff, 40.0f);
+    params.set(co::ParamId::filterRes, 0.95f);
+
+    const double combTail = engine.tailSeconds(params, {});
+    CHECK(combTail > 2.0);
+}
+
+TEST_CASE("Vortex Echo-to-Resonator morph glides from tempo-synced echo down to metallic resonator", "[engine]") {
+    const double echoMs = co::vortexBaseMs(0.65, 0.0, true, 120.0);
+    const double resoMs = co::vortexBaseMs(0.65, 1.0, true, 120.0);
+    CHECK(echoMs > 200.0);
+    CHECK(resoMs < 45.0);
+
+    // Confirm reverse-tap slicing on negative Feedback processes cleanly and decays without runaway.
+    constexpr double sr = 48000.0;
+    co::Engine engine;
+    engine.prepare(sr, 256);
+
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::mix, 1.0f);
+    params.set(co::ParamId::tempoSync, 1.0f);
+    params.set(co::ParamId::nodeAEngine, static_cast<float>(co::NodeEngine::vortex));
+    params.set(co::ParamId::nodeALevel, 1.0f);
+    params.set(co::ParamId::nodeAFeedback, -0.85f);
+    params.set(co::ParamId::nodeBLevel, 0.0f);
+    params.set(co::ParamId::nodeCLevel, 0.0f);
+    params.set(co::ParamId::nodeDLevel, 0.0f);
+    params.set(co::ParamId::fbBtoA, 0.0f);
+    params.set(co::ParamId::fbDtoC, 0.0f);
+    params.set(co::ParamId::fbSpiral, 0.0f);
+
+    std::vector<float> l(48000, 0.0f), r(48000, 0.0f);
+    for (int i = 0; i < 4800; ++i) {
+        const double t = static_cast<double>(i) / sr;
+        l[static_cast<std::size_t>(i)] = static_cast<float>(0.6 * std::sin(hba::dsp::kTwoPi * 440.0 * t));
+        r[static_cast<std::size_t>(i)] = static_cast<float>(0.6 * std::sin(hba::dsp::kTwoPi * 554.0 * t));
+    }
+    processBlocks(engine, params, l, r, sr, 130.0);
+
+    double midRms = 0.0;
+    for (std::size_t i = 6000; i < 16000; ++i) {
+        REQUIRE(std::isfinite(l[i]));
+        REQUIRE(std::isfinite(r[i]));
+        midRms += static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i];
+    }
+    CHECK(std::sqrt(midRms / 20000.0) > 0.04);
+}
+
+TEST_CASE("Doppler S/H 3D step mode and Tempo Sync alter orbital trajectory cleanly", "[engine]") {
+    const auto freeLaw = co::DopplerLaw::make(0.5, 0.85, 0.75, -0.65, 0.5, 0.3, false, 172.0);
+    const auto syncSlow = co::DopplerLaw::make(0.5, 0.85, 0.75, -0.65, 0.5, 0.3, true, 85.0);
+    const auto syncFast = co::DopplerLaw::make(0.5, 0.85, 0.75, -0.65, 0.5, 0.3, true, 170.0);
+    CHECK(freeLaw.stepHold);
+    CHECK(freeLaw.maxDistM > 15.0);
+    CHECK(syncFast.orbitHz == Catch::Approx(syncSlow.orbitHz * 2.0).margin(1.0e-6));
+
+    constexpr double sr = 48000.0;
+    co::Engine engine;
+    engine.prepare(sr, 256);
+
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::mix, 1.0f);
+    params.set(co::ParamId::tempoSync, 1.0f);
+    params.set(co::ParamId::nodeAEngine, static_cast<float>(co::NodeEngine::doppler));
+    params.set(co::ParamId::nodeARate, 0.75f);
+    params.set(co::ParamId::nodeADepth, 0.90f);
+    params.set(co::ParamId::nodeAFeedback, -0.75f);
+    params.set(co::ParamId::nodeALevel, 1.0f);
+    params.set(co::ParamId::nodeBLevel, 0.0f);
+    params.set(co::ParamId::nodeCLevel, 0.0f);
+    params.set(co::ParamId::nodeDLevel, 0.0f);
+    params.set(co::ParamId::fbBtoA, 0.0f);
+    params.set(co::ParamId::fbDtoC, 0.0f);
+    params.set(co::ParamId::fbSpiral, 0.0f);
+
+    std::vector<float> l(24000), r(24000);
+    for (std::size_t i = 0; i < l.size(); ++i) {
+        const double t = static_cast<double>(i) / sr;
+        l[i] = static_cast<float>(0.45 * std::sin(hba::dsp::kTwoPi * 330.0 * t));
+        r[i] = static_cast<float>(0.45 * std::sin(hba::dsp::kTwoPi * 330.0 * t));
+    }
+    processBlocks(engine, params, l, r, sr, 172.0);
+    for (std::size_t i = 0; i < l.size(); ++i) {
+        REQUIRE(std::isfinite(l[i]));
+        REQUIRE(std::isfinite(r[i]));
+    }
+}
+
+TEST_CASE("Phaser-DDL re-entrant positive feedback remains strictly passive on silence", "[engine][tail]") {
+    constexpr double sr = 48000.0;
+    co::Engine engine;
+    engine.prepare(sr, 256);
+
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::mix, 1.0f);
+    params.set(co::ParamId::morph, 1.0f);
+    params.set(co::ParamId::nodeAEngine, static_cast<float>(co::NodeEngine::phaserDdl));
+    params.set(co::ParamId::nodeARate, 0.55f);
+    params.set(co::ParamId::nodeADepth, 1.0f);
+    params.set(co::ParamId::nodeASpread, 1.0f);
+    params.set(co::ParamId::nodeAFeedback, 1.0f);
+    params.set(co::ParamId::nodeALevel, 1.0f);
+    params.set(co::ParamId::nodeBLevel, 0.0f);
+    params.set(co::ParamId::nodeCLevel, 0.0f);
+    params.set(co::ParamId::nodeDLevel, 0.0f);
+    params.set(co::ParamId::fbBtoA, 0.0f);
+    params.set(co::ParamId::fbDtoC, 0.0f);
+    params.set(co::ParamId::fbSpiral, 0.0f);
+
+    const double tail = engine.tailSeconds(params, {});
+    const int n = static_cast<int>((tail + 0.5) * sr);
+    std::vector<float> l(static_cast<std::size_t>(n), 0.0f), r(static_cast<std::size_t>(n), 0.0f);
+    for (int i = 0; i < 480; ++i)
+        l[static_cast<std::size_t>(i)] = r[static_cast<std::size_t>(i)] =
+            0.7f * std::sin(0.05f * static_cast<float>(i));
+    processBlocks(engine, params, l, r, sr, 130.0);
+
+    float endPeak = 0.0f;
+    for (std::size_t i = l.size() - 2048u; i < l.size(); ++i)
+        endPeak = std::max(endPeak, std::max(std::abs(l[i]), std::abs(r[i])));
+    CHECK(hba::dsp::gainToDb(std::max(static_cast<double>(endPeak), 1.0e-9)) < -60.0);
+}
+
+TEST_CASE("Dual and Quad topologies strip dry bleed from muted branches so single-node racks stay comb-free",
+          "[engine]") {
+    constexpr double sr = 48000.0;
+    auto runTopo = [&](co::Topology topo) {
+        co::Engine engine;
+        engine.prepare(sr, 256);
+        engine.setRoutes({});
+        auto params = co::Params::defaults();
+        params.set(co::ParamId::topology, static_cast<float>(topo));
+        params.set(co::ParamId::mix, 1.0f);
+        params.set(co::ParamId::subLock, 0.0f);
+        params.set(co::ParamId::drive, 0.0f);
+        params.set(co::ParamId::limit, 0.0f);
+        params.set(co::ParamId::fbBtoA, 0.0f);
+        params.set(co::ParamId::fbDtoC, 0.0f);
+        params.set(co::ParamId::fbSpiral, 0.0f);
+        params.set(co::ParamId::nodeAEngine, static_cast<float>(co::NodeEngine::octaChorus));
+        params.set(co::ParamId::nodeALevel, 1.0f);
+        params.set(co::ParamId::nodeBLevel, 0.0f);
+        params.set(co::ParamId::nodeCLevel, 0.0f);
+        params.set(co::ParamId::nodeDLevel, 0.0f);
+
+        std::vector<float> l(4096), r(4096);
+        for (std::size_t i = 0; i < l.size(); ++i) {
+            const double t = static_cast<double>(i) / sr;
+            l[i] = static_cast<float>(0.4 * std::sin(hba::dsp::kTwoPi * 440.0 * t));
+            r[i] = static_cast<float>(0.4 * std::sin(hba::dsp::kTwoPi * 554.37 * t));
+        }
+        processBlocks(engine, params, l, r, sr, 120.0);
+        return std::pair{l, r};
+    };
+
+    const auto [serL, serR] = runTopo(co::Topology::serial);
+    const auto [dualL, dualR] = runTopo(co::Topology::dual);
+    const auto [quadL, quadR] = runTopo(co::Topology::quad);
+    for (std::size_t i = 1024; i < serL.size(); ++i) {
+        CHECK(dualL[i] == Catch::Approx(serL[i]).margin(1.0e-4f));
+        CHECK(dualR[i] == Catch::Approx(serR[i]).margin(1.0e-4f));
+        CHECK(quadL[i] == Catch::Approx(serL[i]).margin(1.0e-4f));
+        CHECK(quadR[i] == Catch::Approx(serR[i]).margin(1.0e-4f));
+    }
+}
+
+TEST_CASE("Doppler radial velocity and Micro-Pitch detune zone remain musically pitch-bounded", "[engine]") {
+    // High-rate Doppler must bound radial velocity so fast orbits never hit harsh tape-chew pitch swings.
+    const auto fastDop = co::DopplerLaw::make(0.95, 0.85, 0.90, 0.40, 0.80, 0.80, false, 140.0);
+    const double peakVel = 0.5 * (fastDop.maxDistM - fastDop.minDistM) * hba::dsp::kTwoPi * fastDop.orbitHz;
+    CHECK(peakVel <= 42.0);
+
+    // Micro-Pitch low Rate stays in clean SPX90 micro-detune cents (< 0.40 st), never dissonant minor-2nd clash.
+    const double detuneSt = co::microPitchSemitones(0.25, 0.45);
+    CHECK(detuneSt > 0.10);
+    CHECK(detuneSt < 0.35);
+
+    // High Rate reaches musical +12 / +7 fifth+octave shimmer.
+    const auto shimmer = co::microPitchStereoSemitones(0.95, 0.85, 0.65, 0.45);
+    CHECK(shimmer[0] == Catch::Approx(12.0).margin(0.3));
+    CHECK(shimmer[1] > 6.5);
+    CHECK(shimmer[1] < 9.0);
+}

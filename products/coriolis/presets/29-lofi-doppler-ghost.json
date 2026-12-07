@@ -1,0 +1,279 @@
+{
+  "version": 1,
+  "name": "Lo-Fi Doppler Ghost",
+  "category": "Phonk",
+  "params": {
+    "macro1": 0.0,
+    "macro2": 0.0,
+    "macro3": 0.0,
+    "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
+    "morph": 0.32,
+    "swirl": 0.32,
+    "topology": "Dual",
+    "fbBtoA": 0.0,
+    "fbDtoC": 0.0,
+    "fbSpiral": 0.0,
+    "envToMorph": 0.0,
+    "freeze": false,
+    "nodeAEngine": "Doppler",
+    "nodeARate": 0.26,
+    "nodeADepth": 0.68,
+    "nodeASpread": 0.9,
+    "nodeAFeedback": 0.32,
+    "nodeALevel": 0.9,
+    "nodeBEngine": "Cavity",
+    "nodeBRate": 0.46,
+    "nodeBDepth": 0.64,
+    "nodeBSpread": 0.42,
+    "nodeBFeedback": 0.42,
+    "nodeBLevel": 0.0,
+    "nodeCEngine": "Non-Lin Halo",
+    "nodeCRate": 0.6,
+    "nodeCDepth": 0.74,
+    "nodeCSpread": 0.78,
+    "nodeCFeedback": 0.48,
+    "nodeCLevel": 0.78,
+    "nodeDEngine": "Vortex",
+    "nodeDRate": 0.56,
+    "nodeDDepth": 0.44,
+    "nodeDSpread": 0.74,
+    "nodeDFeedback": -0.54,
+    "nodeDLevel": 0.0,
+    "subShieldHz": 115.0,
+    "filterModel": "LP 12",
+    "filterCutoff": 5200.0,
+    "filterRes": 0.18,
+    "tilt": -1.6,
+    "width": 1.46,
+    "drive": 0.22,
+    "duck": 0.0,
+    "mix": 0.56,
+    "outputGain": 0.0,
+    "motion": 1.0,
+    "envSens": 0.0,
+    "mod1Speed": 1.0,
+    "mod2Speed": 1.0,
+    "mod3Speed": 1.0,
+    "mod4Speed": 1.0,
+    "springMode": false,
+    "springTime": 240.0,
+    "tempoSync": false,
+    "subLock": true,
+    "filterShape": 0.5,
+    "envSource": "Input",
+    "envAttack": 6.0,
+    "envRelease": 140.0,
+    "inputGain": 0.0,
+    "limit": true,
+    "ceiling": -0.5,
+    "glide": 18.0,
+    "mod1On": true,
+    "mod1Rate": "1/16",
+    "mod1Phase": 0.0,
+    "mod1Depth": 1.0,
+    "mod1Shape": "Sine",
+    "mod1Follow": "Own",
+    "mod1Ratio": "×1",
+    "mod1Mode": "Sync",
+    "mod1Hz": 1.0,
+    "mod1Sustain": 1.0,
+    "mod1Loop": false,
+    "mod1Feel": "Straight",
+    "mod1Swing": 0.5,
+    "mod2On": true,
+    "mod2Rate": "1/16",
+    "mod2Phase": 0.0,
+    "mod2Depth": 1.0,
+    "mod2Shape": "Sine",
+    "mod2Follow": "Own",
+    "mod2Ratio": "×1",
+    "mod2Mode": "Sync",
+    "mod2Hz": 1.0,
+    "mod2Sustain": 1.0,
+    "mod2Loop": false,
+    "mod2Feel": "Straight",
+    "mod2Swing": 0.5,
+    "mod3On": true,
+    "mod3Rate": "1/16",
+    "mod3Phase": 0.0,
+    "mod3Depth": 1.0,
+    "mod3Shape": "Sine",
+    "mod3Follow": "Own",
+    "mod3Ratio": "×1",
+    "mod3Mode": "Sync",
+    "mod3Hz": 1.0,
+    "mod3Sustain": 1.0,
+    "mod3Loop": false,
+    "mod3Feel": "Straight",
+    "mod3Swing": 0.5,
+    "mod4On": true,
+    "mod4Rate": "1/16",
+    "mod4Phase": 0.0,
+    "mod4Depth": 1.0,
+    "mod4Shape": "Sine",
+    "mod4Follow": "Own",
+    "mod4Ratio": "×1",
+    "mod4Mode": "Sync",
+    "mod4Hz": 1.0,
+    "mod4Sustain": 1.0,
+    "mod4Loop": false,
+    "mod4Feel": "Straight",
+    "mod4Swing": 0.5
+  },
+  "macroNames": [
+    "Darken",
+    "Morph",
+    "Orbit",
+    "Halo",
+    "Swirl",
+    "Spiral",
+    "Drive",
+    "Dry"
+  ],
+  "modMatrix": [
+    {
+      "source": "Wheel",
+      "dest": "morph",
+      "amount": 0.75
+    },
+    {
+      "source": "Pressure",
+      "dest": "swirl",
+      "amount": 0.65
+    },
+    {
+      "source": "Macro 1",
+      "dest": "tilt",
+      "amount": -0.96
+    },
+    {
+      "source": "Macro 1",
+      "dest": "filterCutoff",
+      "amount": -0.56
+    },
+    {
+      "source": "Macro 1",
+      "dest": "outputGain",
+      "amount": -0.22
+    },
+    {
+      "source": "Macro 2",
+      "dest": "morph",
+      "amount": 0.86
+    },
+    {
+      "source": "Macro 2",
+      "dest": "width",
+      "amount": -0.88
+    },
+    {
+      "source": "Macro 2",
+      "dest": "tilt",
+      "amount": 0.62
+    },
+    {
+      "source": "Macro 3",
+      "dest": "nodeARate",
+      "amount": 0.68
+    },
+    {
+      "source": "Macro 3",
+      "dest": "width",
+      "amount": -0.88
+    },
+    {
+      "source": "Macro 3",
+      "dest": "tilt",
+      "amount": 0.78
+    },
+    {
+      "source": "Macro 4",
+      "dest": "nodeCLevel",
+      "amount": -0.66
+    },
+    {
+      "source": "Macro 4",
+      "dest": "width",
+      "amount": -0.95
+    },
+    {
+      "source": "Macro 4",
+      "dest": "tilt",
+      "amount": 0.95
+    },
+    {
+      "source": "Macro 4",
+      "dest": "outputGain",
+      "amount": -0.26
+    },
+    {
+      "source": "Macro 5",
+      "dest": "swirl",
+      "amount": 0.626
+    },
+    {
+      "source": "Macro 5",
+      "dest": "width",
+      "amount": -0.95
+    },
+    {
+      "source": "Macro 5",
+      "dest": "tilt",
+      "amount": 0.95
+    },
+    {
+      "source": "Macro 6",
+      "dest": "fbSpiral",
+      "amount": 0.44
+    },
+    {
+      "source": "Macro 6",
+      "dest": "tilt",
+      "amount": 0.95
+    },
+    {
+      "source": "Macro 6",
+      "dest": "width",
+      "amount": -0.95
+    },
+    {
+      "source": "Macro 6",
+      "dest": "mix",
+      "amount": 0.282
+    },
+    {
+      "source": "Macro 7",
+      "dest": "drive",
+      "amount": 0.741
+    },
+    {
+      "source": "Macro 7",
+      "dest": "tilt",
+      "amount": 0.95
+    },
+    {
+      "source": "Macro 7",
+      "dest": "width",
+      "amount": -0.95
+    },
+    {
+      "source": "Macro 7",
+      "dest": "mix",
+      "amount": 0.317
+    },
+    {
+      "source": "Macro 8",
+      "dest": "mix",
+      "amount": -0.493
+    },
+    {
+      "source": "Macro 8",
+      "dest": "width",
+      "amount": -0.95
+    }
+  ]
+}

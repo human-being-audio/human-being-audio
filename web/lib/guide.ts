@@ -96,6 +96,10 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         slug: "continuum",
         why: "Morphs one sound's character into another, stretches time and sculpts evolving textures.",
       },
+      {
+        slug: "coriolis",
+        why: "Four cross-coupled modulation, nonlinear resonance and space engines controlled live from a spring-morphing arena.",
+      },
     ],
     summary:
       "Talking filters, harmonic resonators and spectral transformations.",

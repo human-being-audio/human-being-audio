@@ -155,6 +155,7 @@ class ProductIdentityTests(unittest.TestCase):
             "aperture": ("ABCDEF019182FAEB48626D7541707274", "ABCDEF011234ABCD48626D7541707274"),
             "remanence": ("ABCDEF019182FAEB48626D75526D6E6E", "ABCDEF011234ABCD48626D75526D6E6E"),
             "crestline": ("ABCDEF019182FAEB48626D7543727374", "ABCDEF011234ABCD48626D7543727374"),
+            "coriolis": ("ABCDEF019182FAEB48626D7543726C73", "ABCDEF011234ABCD48626D7543726C73"),
         }
         self.assertEqual(set(expected), set(release.PRODUCTS))
         for slug, pair in expected.items():
