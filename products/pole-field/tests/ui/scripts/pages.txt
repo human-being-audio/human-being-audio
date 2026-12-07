@@ -39,6 +39,17 @@ drag 620 533
 drag 650 533
 up 650 533
 expect subSplit 174.4 3
+# With Sub lock off the split splits nothing, so its handle is not there: the same drag from it moves nothing.
+param subSplit 110
+param subLock 0
+tick 3
+down 597.2 533
+drag 620 533
+drag 650 533
+up 650 533
+expect subSplit 110 0.01
+param subLock 1
+tick 3
 # Fit (plot x 402..850, two cycles across): the sub's first crest at 0 degrees is a quarter cycle in, at x 458;
 # dragged to x 430 (an eighth of a cycle earlier) the sub leads by 45 degrees. Fit wraps: carried past the crest
 # at x 458 (0 degrees) to x 472 it comes round to 337.5.

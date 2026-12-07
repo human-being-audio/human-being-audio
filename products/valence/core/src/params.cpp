@@ -96,8 +96,15 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(ModDest::count)>
     "Reverb",     "Reverb Size", "Glide",      "Level",      "Mono Sub",    "LFO1 Speed", "LFO1 Phase", "LFO1 Swing",
     "LFO2 Speed", "LFO2 Phase",  "LFO2 Swing",
 };
+constexpr ParamSpec mutates(float share, ParamSpec s) {
+    s.mutate = share;
+    return s;
+}
 } // namespace
 
+// Mutate (mutates) varies the voice: oscillators, filters, saturation and envelopes. It leaves alone the macros, the
+// oscillator modes and banks, Osc 2's tuning, the sub, the filter models and routing, the LFOs (a depth can reach
+// pitch), the effects, the voicing and the output.
 const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::macro1, "macro1", "Macro 1", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
     {ParamId::macro2, "macro2", "Macro 2", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
@@ -108,31 +115,38 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::macro7, "macro7", "Macro 7", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
     {ParamId::macro8, "macro8", "Macro 8", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
 
-    {ParamId::cutoff1, "cutoff1", "Cutoff 1", "Hz", ParamKind::continuous, 20.0f, 20000.0f, 2400.0f, 0.0f},
-    {ParamId::res1, "res1", "Res 1", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f},
-    {ParamId::drive, "drive", "Drive", "%", ParamKind::continuous, 0.0f, 1.0f, 0.30f, 1.0f},
-    {ParamId::filterBalance, "filterBalance", "Filter Bal", "", ParamKind::continuous, -1.0f, 1.0f, 0.0f, 1.0f},
-    {ParamId::cutoff2, "cutoff2", "Cutoff 2", "Hz", ParamKind::continuous, 20.0f, 20000.0f, 6500.0f, 0.0f},
-    {ParamId::hyperDetune, "hyperDetune", "Hyper Detune", "%", ParamKind::continuous, 0.0f, 1.0f, 0.38f, 1.0f},
+    mutates(0.2f,
+            {ParamId::cutoff1, "cutoff1", "Cutoff 1", "Hz", ParamKind::continuous, 20.0f, 20000.0f, 2400.0f, 0.0f}),
+    mutates(0.25f, {ParamId::res1, "res1", "Res 1", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f}),
+    mutates(0.3f, {ParamId::drive, "drive", "Drive", "%", ParamKind::continuous, 0.0f, 1.0f, 0.30f, 1.0f}),
+    mutates(0.3f, {ParamId::filterBalance, "filterBalance", "Filter Bal", "", ParamKind::continuous, -1.0f, 1.0f, 0.0f,
+                   1.0f}),
+    mutates(0.2f,
+            {ParamId::cutoff2, "cutoff2", "Cutoff 2", "Hz", ParamKind::continuous, 20.0f, 20000.0f, 6500.0f, 0.0f}),
+    mutates(0.3f,
+            {ParamId::hyperDetune, "hyperDetune", "Hyper Detune", "%", ParamKind::continuous, 0.0f, 1.0f, 0.38f, 1.0f}),
     {ParamId::hyperDensity, "hyperDensity", "Density", "saws", ParamKind::continuous, 1.0f, 9.0f, 5.0f, 1.0f},
-    {ParamId::wtMorph, "wtMorph", "Wave Morph", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f},
+    mutates(0.35f, {ParamId::wtMorph, "wtMorph", "Wave Morph", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f}),
 
     {ParamId::osc1Mode, "osc1Mode", "Osc 1 Mode", "", ParamKind::choice, 0.0f, 7.0f, 0.0f, 1.0f, kOscModes},
     {ParamId::osc1Wave, "osc1Wave", "Osc 1 Bank", "", ParamKind::choice, 0.0f, 16.0f, 0.0f, 1.0f, kWaveBanks},
-    {ParamId::hyperSpread, "hyperSpread", "Hyper Spread", "%", ParamKind::continuous, 0.0f, 1.0f, 0.65f, 1.0f},
-    {ParamId::osc1Shape, "osc1Shape", "Shape / PW", "%", ParamKind::continuous, 0.0f, 1.0f, 0.50f, 1.0f},
+    mutates(0.25f,
+            {ParamId::hyperSpread, "hyperSpread", "Hyper Spread", "%", ParamKind::continuous, 0.0f, 1.0f, 0.65f, 1.0f}),
+    mutates(0.3f, {ParamId::osc1Shape, "osc1Shape", "Shape / PW", "%", ParamKind::continuous, 0.0f, 1.0f, 0.50f, 1.0f}),
     {ParamId::subLevel, "subLevel", "Sub Level", "%", ParamKind::continuous, 0.0f, 1.0f, 0.32f, 1.0f},
     {ParamId::subShape, "subShape", "Sub Shape", "", ParamKind::choice, 0.0f, 5.0f, 0.0f, 1.0f, kSubShapes},
-    {ParamId::noiseLevel, "noiseLevel", "Noise", "%", ParamKind::continuous, 0.0f, 1.0f, 0.03f, 2.0f},
+    mutates(0.15f, {ParamId::noiseLevel, "noiseLevel", "Noise", "%", ParamKind::continuous, 0.0f, 1.0f, 0.03f, 2.0f}),
 
     {ParamId::osc2Mode, "osc2Mode", "Osc 2 Mode", "", ParamKind::choice, 0.0f, 7.0f, 1.0f, 1.0f, kOscModes},
     {ParamId::osc2Wave, "osc2Wave", "Osc 2 Bank", "", ParamKind::choice, 0.0f, 16.0f, 1.0f, 1.0f, kWaveBanks},
     {ParamId::osc2Semi, "osc2Semi", "Osc 2 Semi", "st", ParamKind::continuous, -24.0f, 24.0f, 0.0f, 1.0f},
     {ParamId::osc2Fine, "osc2Fine", "Osc 2 Fine", "ct", ParamKind::continuous, -50.0f, 50.0f, 7.0f, 1.0f},
-    {ParamId::oscBalance, "oscBalance", "Osc Balance", "", ParamKind::continuous, -1.0f, 1.0f, -0.35f, 1.0f},
-    {ParamId::syncAmount, "syncAmount", "Hard Sync", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
-    {ParamId::fmAmount, "fmAmount", "Phase FM", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.8f},
-    {ParamId::ringMod, "ringMod", "Ring Mod", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f},
+    mutates(0.3f,
+            {ParamId::oscBalance, "oscBalance", "Osc Balance", "", ParamKind::continuous, -1.0f, 1.0f, -0.35f, 1.0f}),
+    mutates(0.25f,
+            {ParamId::syncAmount, "syncAmount", "Hard Sync", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f}),
+    mutates(0.2f, {ParamId::fmAmount, "fmAmount", "Phase FM", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.8f}),
+    mutates(0.2f, {ParamId::ringMod, "ringMod", "Ring Mod", "%", ParamKind::continuous, 0.0f, 1.0f, 0.0f, 1.0f}),
 
     {ParamId::filt1Type, "filt1Type", "Filter 1", "", ParamKind::choice, 0.0f, 14.0f, 2.0f, 1.0f, kFilt1Types},
     {ParamId::filt2Type, "filt2Type", "Filter 2", "", ParamKind::choice, 0.0f, 12.0f, 0.0f, 1.0f, kFilt2Types},
@@ -140,21 +154,30 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::filterRouting, "filterRouting", "Routing", "", ParamKind::choice, 0.0f, 3.0f, 0.0f, 1.0f, kFilterRoutings,
      false},
     {ParamId::cutoffLink, "cutoffLink", "Link Cutoffs", "", ParamKind::toggle, 0.0f, 1.0f, 0.0f, 1.0f, {}, false},
-    {ParamId::keyTrack, "keyTrack", "Key Track", "%", ParamKind::continuous, 0.0f, 1.0f, 0.50f, 1.0f},
-    {ParamId::satType, "satType", "Saturation", "", ParamKind::choice, 0.0f, 16.0f, 2.0f, 1.0f, kSatTypes},
+    mutates(0.2f, {ParamId::keyTrack, "keyTrack", "Key Track", "%", ParamKind::continuous, 0.0f, 1.0f, 0.50f, 1.0f}),
+    mutates(0.15f,
+            {ParamId::satType, "satType", "Saturation", "", ParamKind::choice, 0.0f, 16.0f, 2.0f, 1.0f, kSatTypes}),
     {ParamId::satPost, "satPost", "Post-Filter Sat", "", ParamKind::toggle, 0.0f, 1.0f, 0.0f, 1.0f},
     {ParamId::ladderPreSat, "ladderPreSat", "Post-P1 Sat", "", ParamKind::toggle, 0.0f, 1.0f, 1.0f, 1.0f},
-    {ParamId::vintageAir, "vintageAir", "Character", "", ParamKind::choice, 0.0f, 7.0f, 0.0f, 1.0f, kCharacterModes},
-    {ParamId::filtEnvAmt, "filtEnvAmt", "Filt Env", "%", ParamKind::continuous, -1.0f, 1.0f, 0.42f, 1.0f},
+    mutates(0.15f, {ParamId::vintageAir, "vintageAir", "Character", "", ParamKind::choice, 0.0f, 7.0f, 0.0f, 1.0f,
+                    kCharacterModes}),
+    mutates(0.25f,
+            {ParamId::filtEnvAmt, "filtEnvAmt", "Filt Env", "%", ParamKind::continuous, -1.0f, 1.0f, 0.42f, 1.0f}),
 
-    {ParamId::ampAttack, "ampAttack", "Amp Atk", "s", ParamKind::continuous, 0.0005f, 4.0f, 0.0045f, 0.0f},
-    {ParamId::ampDecay, "ampDecay", "Amp Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 0.85f, 0.0f},
-    {ParamId::ampSustain, "ampSustain", "Amp Sus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.72f, 1.0f},
-    {ParamId::ampRelease, "ampRelease", "Amp Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 0.84f, 0.0f},
-    {ParamId::filtAttack, "filtAttack", "Filt Atk", "s", ParamKind::continuous, 0.0005f, 4.0f, 0.006f, 0.0f},
-    {ParamId::filtDecay, "filtDecay", "Filt Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 1.09f, 0.0f},
-    {ParamId::filtSustain, "filtSustain", "Filt Sus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f},
-    {ParamId::filtRelease, "filtRelease", "Filt Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 1.0f, 0.0f},
+    mutates(0.15f,
+            {ParamId::ampAttack, "ampAttack", "Amp Atk", "s", ParamKind::continuous, 0.0005f, 4.0f, 0.0045f, 0.0f}),
+    mutates(0.2f, {ParamId::ampDecay, "ampDecay", "Amp Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 0.85f, 0.0f}),
+    mutates(0.2f, {ParamId::ampSustain, "ampSustain", "Amp Sus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.72f, 1.0f}),
+    mutates(0.2f,
+            {ParamId::ampRelease, "ampRelease", "Amp Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 0.84f, 0.0f}),
+    mutates(0.2f,
+            {ParamId::filtAttack, "filtAttack", "Filt Atk", "s", ParamKind::continuous, 0.0005f, 4.0f, 0.006f, 0.0f}),
+    mutates(0.25f,
+            {ParamId::filtDecay, "filtDecay", "Filt Dec", "s", ParamKind::continuous, 0.005f, 6.0f, 1.09f, 0.0f}),
+    mutates(0.25f,
+            {ParamId::filtSustain, "filtSustain", "Filt Sus", "%", ParamKind::continuous, 0.0f, 1.0f, 0.25f, 1.0f}),
+    mutates(0.2f,
+            {ParamId::filtRelease, "filtRelease", "Filt Rel", "s", ParamKind::continuous, 0.005f, 8.0f, 1.0f, 0.0f}),
 
     // Only the LFOs' rates, speeds and depths are automatable (the rest are setup, and Live
     // shows an empty device panel past 64 automatable parameters). LFO 2 starts 270 degrees in: its triangle

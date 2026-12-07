@@ -33,6 +33,10 @@ FakeModel::FakeModel()
     : engine_(std::make_unique<Engine>()), material_(tools::testSignal(tools::Source::mix, 8 * 48000, kRate, kBpm)),
       left_(kFrame), right_(kFrame) {
     engine_->prepare(kRate, kFrame, 4);
+    // What the processor keeps: an on-render step in the session, and a steady CPU figure.
+    renderQuality = [this] { return renderStep_; };
+    setRenderQuality = [this](int step) { renderStep_ = step; };
+    cpuLoad = [] { return 0.064f; };
     refreshVisuals();
 }
 

@@ -14,6 +14,7 @@ if(NOT TARGET hba_plugin_host)
     add_library(hba_plugin_host INTERFACE)
     target_sources(hba_plugin_host INTERFACE
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/accessible_controls.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/cpu_load.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/curve_store.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/editor_scale.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/effect_bus_probe.h"
@@ -31,6 +32,8 @@ if(NOT TARGET hba_plugin_host)
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/preset_save.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/preset_save_dialog.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/render_midi_block.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/render_quality.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/render_quality_probe.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/route_store.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/sidechain.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/state_mailbox.h"

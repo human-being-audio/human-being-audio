@@ -70,6 +70,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     blockSize_ = std::max(1, samplesPerBlock);
     standalonePpq_ = 0.0;
     midiParser_.reset(2.0f);
+    cpuLoad.prepare(sr);
     prepareEngine();
 }
 
@@ -202,6 +203,7 @@ void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int chan
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
     wasBypassed_ = true;
@@ -213,6 +215,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
     const int numSamples = buffer.getNumSamples();

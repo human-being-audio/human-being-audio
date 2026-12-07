@@ -1341,6 +1341,8 @@ TextButton::~TextButton() { std::erase(context_.live, static_cast<Live*>(this));
 void TextButton::setLabel(std::string label) {
     if (label == label_)
         return;
+    if (name() == label_) // a name set apart from the label ("Preset") is kept
+        setName(label);
     label_ = std::move(label);
     redraw();
 }

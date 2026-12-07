@@ -10,6 +10,7 @@
 #include "cn/engine.h"
 
 #include <hba/dsp/control.h>
+#include <hba/host/cpu_load.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
@@ -83,6 +84,7 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     // Declaration order guarantees engine_ outlives sculptStore & exporter (worker threads stop before engine_).
     juce::AudioProcessorValueTreeState state;
+    hba::host::CpuLoad cpuLoad;
 
   private:
     ParameterValues values_;

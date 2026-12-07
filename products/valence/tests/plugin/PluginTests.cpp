@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "vl/renamed.h"
 #include <hba/host/editor_scale.h>
+#include <hba/host/render_quality_probe.h>
 #include <memory>
 
 #include <catch2/catch_approx.hpp>
@@ -1043,4 +1044,36 @@ TEST_CASE("Valence's factory presets are the host's programs, picked as the libr
         model.toggleAB();
         CHECK(edited.getCurrentProgram() == 20);
     }
+}
+
+TEST_CASE("Valence bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
+    ensureJuce();
+    // One plain saw, driven hard, with nothing after it that moves: what is off its harmonics is folding.
+    hba::host::BounceSetup setup;
+    setup.patch = [](juce::AudioProcessor& p) {
+        using hba::host::setParameter;
+        setParameter(p, "osc1Mode", static_cast<float>(vl::OscMode::classicVa));
+        setParameter(p, "oscBalance", -1.0f);
+        for (const auto* id : {"subLevel", "noiseLevel", "lfo1Amt", "filtEnvAmt", "keyTrack", "res1", "res2",
+                               "phaserMix", "chorusMix", "delayMix", "reverbMix"})
+            setParameter(p, id, 0.0f);
+        setParameter(p, "cutoff1", 20000.0f);
+        setParameter(p, "cutoff2", 20000.0f);
+        setParameter(p, "drive", 1.0f);
+    };
+    const double f0 = 440.0 * std::pow(2.0, (setup.note - 69) / 12.0);
+    const auto found =
+        hba::host::compareRenderQuality([] { return std::make_unique<vl::PluginProcessor>(); }, setup, 2, f0);
+    INFO("folded partials: live 1x " << found.liveFoldDb << " dB, bounced 4x " << found.bounceFoldDb << " dB");
+    CHECK(found.finite);
+    CHECK(found.liveUntouched);
+    CHECK(found.asLiveBouncesLive);
+    CHECK(found.bounceIsThatStep);
+    CHECK(found.switchesBack);
+    CHECK(found.bounceFoldDb < found.liveFoldDb - 10.0);
+
+    const auto session =
+        hba::host::checkRenderQualitySession([] { return std::make_unique<vl::PluginProcessor>(); }, 2);
+    CHECK(session.restored == 2);
+    CHECK(session.oldSession == hba::core::kRenderAsLive);
 }
