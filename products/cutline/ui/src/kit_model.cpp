@@ -245,27 +245,9 @@ hba::dsp::Curve Model::stockCurve(int index) const {
 // A shape made for a length longer than a bar sets the modulator's length and feel to it, in the same undo step.
 bool Model::setCurveQuarters(int index, double quarters) {
     const int m = motionIndex(index);
-    if (!(quarters > 0.0))
-        return false;
-    for (int feel = 0; feel < static_cast<int>(hba::dsp::kLaneFeelFactors.size()); ++feel) {
-        for (std::size_t i = 0; i < hba::dsp::kLaneLengthQuarters.size(); ++i) {
-            const double q =
-                hba::dsp::kLaneLengthQuarters[i] * hba::dsp::kLaneFeelFactors[static_cast<std::size_t>(feel)];
-            if (std::abs(q - quarters) > 1.0e-9)
-                continue;
-            for (const auto& [field, value] : {std::pair{MotionField::length, static_cast<float>(i)},
-                                               std::pair{MotionField::feel, static_cast<float>(feel)}}) {
-                const ParamId id = motionParam(m, field);
-                if (get(id) == value)
-                    continue;
-                beginJoined(id);
-                set(id, value);
-                end(id);
-            }
-            return true;
-        }
-    }
-    return false;
+    return setRateAndFeel(quarters, hba::dsp::kLaneLengthQuarters,
+                          static_cast<int>(motionParam(m, MotionField::length)),
+                          static_cast<int>(motionParam(m, MotionField::feel)));
 }
 
 Params Model::setParams() const {
