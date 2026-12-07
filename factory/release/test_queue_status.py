@@ -24,8 +24,12 @@ def run(run_id, number=None, event="merge_group", status="in_progress", conclusi
             "created": at(created)}
 
 
-def job(name, status="completed", conclusion="success", label="ubuntu-26.04"):
-    return {"name": name, "status": status, "conclusion": conclusion, "labels": [label]}
+def job(name, status="completed", conclusion="success", label="ubuntu-26.04", runner="GitHub Actions 7"):
+    return {"name": name, "status": status, "conclusion": conclusion, "labels": [label], "runner": runner}
+
+
+def unstarted(name, label="macos-26"):
+    return job(name, conclusion="cancelled", label=label, runner="")
 
 
 def pr(number, auto_merge=False, draft=False):
@@ -39,14 +43,14 @@ def build(run_id, conclusion="success", status="completed", created=30, sha="c30
 
 
 def snapshot(queue=(), last_merge=10, queue_runs=(), active_runs=(), open_prs=(), jobs=None, unread=(),
-             main_runs=()):
+             main_runs=(), main_sha=None, actions="operational"):
     return {"now": NOW, "last_merge": None if last_merge is None else NOW - datetime.timedelta(minutes=last_merge),
             "queue": None if queue is None else list(queue),
             "queue_runs": None if queue_runs is None else list(queue_runs),
             "active_runs": None if active_runs is None else list(active_runs),
             "open_prs": None if open_prs is None else list(open_prs), "jobs": dict(jobs or {}),
-            "main_runs": None if main_runs is None else list(main_runs),
-            "unread": list(unread)}
+            "main_runs": None if main_runs is None else list(main_runs), "main_sha": main_sha,
+            "actions": actions, "unread": list(unread)}
 
 
 class VerdictTests(unittest.TestCase):
@@ -186,6 +190,77 @@ class VerdictTests(unittest.TestCase):
                 verdict = queue_status.assess(snapshot(main_runs=[build(9, "failure", created=40), later]))
                 self.assertEqual(verdict.kind, "main is red")
 
+    def test_a_build_of_main_whose_jobs_found_no_runner_gives_no_answer(self):
+        starved = [job("plan"), unstarted("macos (cutline) / cutline · macOS plugin"),
+                   job("Studio PR checks", conclusion="failure")]
+        after_green = snapshot(main_runs=[build(9, created=200), build(10, "failure", created=40)], jobs={10: starved})
+        self.assertEqual(queue_status.assess(after_green).kind, "moving")
+        self.assertIn("Main: green (newest finished build, c30858c9, passed)",
+                      queue_status.screen(after_green, queue_status.assess(after_green)))
+        after_red = snapshot(main_runs=[build(9, "failure", created=200, sha="aaaaaaaa1111"),
+                                        build(10, "failure", created=40)], jobs={10: starved})
+        self.assertIn("aaaaaaaa", queue_status.assess(after_red).reason)
+        # A job that failed on a runner is an answer, whatever else found none; a job cancelled after a runner took
+        # it (a timeout) still owes one, alone or beside jobs that found none.
+        timed_out = job("cutline · macOS", conclusion="cancelled")
+        for jobs in (starved + [job("datum · Ubuntu x64", conclusion="failure")], starved + [timed_out],
+                     [timed_out, job("Studio PR checks", conclusion="failure")]):
+            self.assertEqual(queue_status.assess(snapshot(main_runs=[build(9, created=200),
+                                                                     build(10, "failure", created=40)],
+                                                          jobs={10: jobs})).kind, "main is red")
+
+    def test_a_queue_entry_put_out_for_want_of_a_runner_is_told_to_queue_again(self):
+        gone = run(1, 293, status="completed", conclusion="failure")
+        verdict = queue_status.assess(snapshot(
+            queue_runs=[gone], open_prs=[pr(293)],
+            jobs={1: [unstarted("macos (cutline) / cutline · macOS plugin"),
+                      job("Studio PR checks", conclusion="failure")]}))
+        self.assertEqual(verdict.kind, "failing")
+        self.assertIn("#293 was ejected", verdict.reason)
+        self.assertIn("failed at macos (cutline) / cutline · macOS plugin (GitHub cancelled it before any runner "
+                      "took it: queue the pull request again)", verdict.reason)
+
+    def test_a_stall_during_a_github_outage_says_so(self):
+        mine = run(1, 270)
+        case = snapshot(queue=[entry(270)], last_merge=75, queue_runs=[mine], active_runs=[mine], jobs={1: []},
+                        actions="major_outage")
+        verdict = queue_status.assess(case)
+        self.assertEqual(verdict.kind, "stalled")
+        self.assertIn("GitHub reports Actions major outage", verdict.action)
+        self.assertIn("close and reopen any pull request that got no run", verdict.action)
+        self.assertTrue(queue_status.screen(case, verdict)[1].startswith("GitHub Actions: major outage"))
+        for fine in ("operational", None):
+            calm = snapshot(actions=fine)
+            self.assertFalse(any("GitHub Actions" in line for line in queue_status.screen(calm, queue_status.assess(calm))))
+
+    def test_mains_build_is_due_two_hours_after_the_newest_when_its_head_is_unbuilt(self):
+        head, old = "f" * 40, "c30858c9f27f"
+        due = queue_status.main_build_due
+        self.assertTrue(due(snapshot(main_runs=[build(9, created=120, sha=old)], main_sha=head)))
+        self.assertFalse(due(snapshot(main_runs=[build(9, created=119, sha=old)], main_sha=head)))
+        self.assertFalse(due(snapshot(main_runs=[build(9, created=300, sha=head)], main_sha=head)))
+        self.assertFalse(due(snapshot(main_runs=[build(9, "failure", created=300, sha=head)], main_sha=head)))
+        # One building or waiting already holds the newest commits; unread, there is nothing to go on.
+        self.assertFalse(due(snapshot(main_runs=[build(9, created=300, sha=old),
+                                                 build(10, "", "queued", created=200, sha=old)], main_sha=head)))
+        self.assertFalse(due(snapshot(main_runs=[build(9, created=300, sha=old)])))
+        self.assertFalse(due(snapshot(main_runs=None, main_sha=head)))
+        self.assertFalse(due(snapshot(main_runs=[], main_sha=head)))
+        self.assertFalse(due(snapshot(main_runs=[build(9, created=300, sha=old)], main_sha=head,
+                                      actions="major_outage")))
+        # A build of the head that was cancelled, or whose jobs found no runner, hasn't built it.
+        self.assertTrue(due(snapshot(main_runs=[build(9, "cancelled", created=150, sha=head)], main_sha=head)))
+        self.assertTrue(due(snapshot(
+            main_runs=[build(9, "failure", created=150, sha=head)], main_sha=head,
+            jobs={9: [unstarted("valence · macOS"), job("Studio PR checks", conclusion="failure")]})))
+
+    def test_the_screen_says_when_mains_head_has_no_finished_build(self):
+        case = snapshot(main_runs=[build(9, created=200)], main_sha="f" * 40)
+        self.assertIn("  main's head ffffffff has no finished build; the newest started 200 minutes ago",
+                      queue_status.screen(case, queue_status.assess(case)))
+        built = snapshot(main_runs=[build(9, created=200, sha="f" * 40)], main_sha="f" * 40)
+        self.assertFalse(any("no finished build" in line for line in queue_status.screen(built, queue_status.assess(built))))
+
     def test_main_is_red_outranks_a_failing_and_stalled_queue(self):
         failed = run(1, 270, status="completed", conclusion="failure")
         verdict = queue_status.assess(snapshot(queue=[entry(270)], last_merge=90, queue_runs=[failed],
@@ -256,8 +331,52 @@ class IssueTests(unittest.TestCase):
         self.assertTrue(printed.getvalue().startswith("Would run: gh issue create -R o/r --title 'Merge queue: stalled'"))
 
 
+class BuildMainTests(unittest.TestCase):
+    DUE = dict(main_runs=[build(9, created=180)], main_sha="f" * 40)
+
+    def start(self, case, dry_run=False, fails=False, listed_after=1):
+        calls, waits, printed = [], [], io.StringIO()
+
+        def gh(*args):
+            calls.append(args)
+            if fails:
+                raise queue_status.GhError("gh workflow run: HTTP 403")
+            if args[:2] == ("run", "list"):
+                # Before the new run is listed, the newest is an older one.
+                return json.dumps([{"createdAt": at(-1 if len(waits) >= listed_after else 500)}])
+            return ""
+
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+            started = queue_status.start_main_build(case, "o/r", dry_run, run=gh, wait=waits.append)
+        return started, calls, printed.getvalue()
+
+    def test_a_due_build_is_started_on_main_and_waited_for_until_github_lists_it(self):
+        started, calls, said = self.start(snapshot(**self.DUE), listed_after=3)
+        self.assertTrue(started)
+        self.assertEqual(calls[0], ("workflow", "run", "native.yml", "-R", "o/r", "--ref", "main"))
+        self.assertEqual([call[:2] for call in calls[1:]], [("run", "list")] * 3)
+        self.assertIn("Started main's build of ffffffff", said)
+
+    def test_a_started_build_github_never_lists_is_reported(self):
+        started, calls, said = self.start(snapshot(**self.DUE), listed_after=99)
+        self.assertFalse(started)
+        self.assertEqual(len(calls), 1 + queue_status.BUILD_LISTED_TRIES)
+        self.assertIn("GitHub lists no such run 30 seconds later", said)
+
+    def test_nothing_starts_when_no_build_is_due_or_on_a_dry_run(self):
+        self.assertEqual(self.start(snapshot(main_runs=[build(9, created=30)], main_sha="f" * 40))[:2], (True, []))
+        started, calls, said = self.start(snapshot(**self.DUE), dry_run=True)
+        self.assertEqual((started, calls), (True, []))
+        self.assertIn("Would run: gh workflow run native.yml -R o/r --ref main", said)
+
+    def test_a_build_that_couldnt_be_started_is_reported(self):
+        started, _, said = self.start(snapshot(**self.DUE), fails=True)
+        self.assertFalse(started)
+        self.assertIn("Couldn't start main's build: gh workflow run: HTTP 403", said)
+
+
 class ReadTests(unittest.TestCase):
-    def answers(self, failing=(), merged=()):
+    def answers(self, failing=(), merged=(), main_runs=(), jobs=None):
         queue = {"data": {"repository": {"mergeQueue": {"entries": {"nodes": [
             {"position": 1, "state": "AWAITING_CHECKS", "enqueuedAt": at(30),
              "pullRequest": {"number": 270, "title": "PR 270"}}]}}}}}
@@ -273,11 +392,16 @@ class ReadTests(unittest.TestCase):
             if args[1].endswith("/commits/main/pulls"):
                 return json.dumps([{"number": 269, "merged_at": when} for when in merged])
             if args[1].endswith("/commits/main"):
-                return json.dumps({"commit": {"committer": {"date": at(15)}}})
+                return "f00dfeed\n" if "--jq" in args else json.dumps({"commit": {"committer": {"date": at(15)}}})
             if args[:2] == ("run", "list"):
                 if "merge_group" in args or "in_progress" in args:
                     return json.dumps(merge_runs)
+                if "--workflow" in args:
+                    return json.dumps(list(main_runs))
                 return "[]"
+            for run_id, rows in (jobs or {}).items():
+                if f"/actions/runs/{run_id}/jobs" in args[1]:
+                    return "\n".join(json.dumps(row) for row in rows)
             if args[:2] == ("pr", "list"):
                 return "[]"
             if "/actions/runs/1/jobs" in args[1]:
@@ -292,6 +416,7 @@ class ReadTests(unittest.TestCase):
         data = queue_status.read("o/r", NOW, self.answers())
         self.assertEqual(data["unread"], [])
         self.assertEqual(data["last_merge"], NOW - datetime.timedelta(minutes=15))
+        self.assertEqual(data["main_sha"], "f00dfeed")
         self.assertEqual([e["number"] for e in data["queue"]], [270])
         self.assertEqual(queue_status.tally(data["jobs"][1]), {"macOS": [0, 1]})
         self.assertEqual(queue_status.assess(data).kind, "moving")
@@ -303,6 +428,29 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(data["last_merge"], NOW - datetime.timedelta(minutes=2))
         unmerged = queue_status.read("o/r", NOW, self.answers(merged=[None]))
         self.assertEqual(unmerged["last_merge"], NOW - datetime.timedelta(minutes=15))
+
+    def test_a_failed_build_of_main_is_read_until_one_gives_an_answer(self):
+        def row(run_id, conclusion, created, sha, event="schedule"):
+            return {"databaseId": run_id, "event": event, "status": "completed", "conclusion": conclusion,
+                    "headBranch": "main", "createdAt": at(created), "headSha": sha, "displayTitle": "A merge"}
+
+        gate = {"name": "Studio PR checks", "status": "completed", "conclusion": "failure", "labels": ["ubuntu-26.04"],
+                "runner": "GitHub Actions 7"}
+        starved = [{"name": "valence · macOS", "status": "completed", "conclusion": "cancelled", "labels": ["macos-26"],
+                    "runner": ""}, gate]
+        broke = [{"name": "datum · Ubuntu x64", "status": "completed", "conclusion": "failure",
+                  "labels": ["ubuntu-26.04"], "runner": "GitHub Actions 8"}, gate]
+        # A fork's pull request from its own branch "main" is listed among main's builds, and is none of them.
+        runs = [row(13, "success", 5, "d" * 40, "pull_request"), row(12, "failure", 40, "c" * 40),
+                row(11, "failure", 160, "b" * 40), row(10, "success", 300, "a" * 40)]
+        data = queue_status.read("o/r", NOW, self.answers(main_runs=runs, jobs={12: starved, 11: broke}))
+        self.assertEqual(data["unread"], [])
+        self.assertEqual(sorted(data["jobs"]), [1, 11, 12])
+        self.assertEqual([build["id"] for build in data["main_runs"]], [12, 11, 10])
+        verdict = queue_status.assess(data)
+        self.assertEqual(verdict.kind, "main is red")
+        self.assertIn("bbbbbbbb", verdict.reason)
+        self.assertIn("failed at datum · Ubuntu x64, Studio PR checks", verdict.reason)
 
     def test_a_gh_failure_is_named_and_the_verdict_is_unreadable(self):
         data = queue_status.read("o/r", NOW, self.answers(failing={"api graphql"}))

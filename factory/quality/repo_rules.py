@@ -756,7 +756,7 @@ _QUEUE_WATCH_FORBIDDEN = ("pull_request", "pull_request_target", "merge_group", 
 
 
 def queue_watch_gaps(text: str) -> list[str]:
-    """What keeps queue-watch.yml from being a quarter-hourly alarm that never competes with CI for runners."""
+    """What keeps queue-watch.yml from being an alarm that sounds and never competes with CI for runners."""
     on = re.search(r"^on:[ \t]*(.*)\n((?:[ \t]+.*\n|[ \t]*\n)*)", text, re.M)
     triggers = set()
     if on:
@@ -766,9 +766,21 @@ def queue_watch_gaps(text: str) -> list[str]:
     if "schedule" not in triggers or not re.search(r"^\s+- cron: ", on.group(2) if on else "", re.M):
         gaps.append(f"{QUEUE_WATCH}: no schedule with a cron, so a stalled queue raises no alarm when no agent "
                     "is watching. Keep `on: schedule: - cron:` in it")
+    if "workflow_run" not in triggers or not re.search(r"^\s+workflows:.*[\"']Studio checks[\"']", on.group(2) if on else "",
+                                                       re.M):
+        gaps.append(f"{QUEUE_WATCH}: doesn't run when a Studio checks run ends, so the alarm and main's build wait "
+                    "for GitHub's timer, which started this workflow once in 14 hours on 2026-12-07. Keep "
+                    '`on: workflow_run: workflows: ["Studio checks"]` in it')
+    if not re.search(r"queue_status\.py\b.*--build-main", text):
+        gaps.append(f"{QUEUE_WATCH}: doesn't run queue_status.py with --build-main, so main is built on every "
+                    "platform only when GitHub's timer starts native.yml, which it never did on 2026-12-07")
+    elif not re.search(r"^\s+actions: write\b", text, re.M):
+        gaps.append(f"{QUEUE_WATCH}: without `permissions: actions: write` its token can't start main's build "
+                    "(gh workflow run native.yml)")
     for event in sorted(triggers.intersection(_QUEUE_WATCH_FORBIDDEN)):
         gaps.append(f"{QUEUE_WATCH}: runs on {event}, so it takes a runner from the pull requests and the merge "
-                    "queue it watches. Remove that trigger: the schedule and workflow_dispatch are enough")
+                    "queue it watches. Remove that trigger: workflow_run, the schedule and workflow_dispatch are "
+                    "enough")
     if not re.search(r"^concurrency:[ \t]*(?:[^\s#]|\n(?:[ \t]+.*\n)*?[ \t]+group:[ \t]*\S)", text, re.M):
         gaps.append(f"{QUEUE_WATCH}: no top-level concurrency group, so two runs can overlap and file the alarm "
                     "issue twice. Add `concurrency: group: studio-queue-watch`")
@@ -1711,6 +1723,58 @@ def pluginval_strictness_hits(files: Iterable[str], root: Path = ROOT) -> list[s
 
 # Workflows that may still set CTEST_PARALLEL_LEVEL. bundle.yml builds each paid product from the commit its newest
 # release tag records, whose presets can predate execution.jobs.
+QUEUE_GUARD_WORKFLOW = ".github/workflows/native.yml"
+# Every merge-queue build starts with plan, and these three are most of its jobs, so one of them is the next to start.
+QUEUE_GUARD_JOBS = ("plan", "ubuntu", "realtime", "windows")
+
+
+def queue_guard_gaps(root: Path = ROOT) -> list[str]:
+    """Jobs of the merge queue's build that would not end a build the queue has dropped."""
+    text = (root / QUEUE_GUARD_WORKFLOW).read_text(encoding="utf-8")
+    jobs = text.split("\njobs:\n", 1)[-1]
+    blocks = {block.split(":", 1)[0].strip(): block for block in re.split(r"(?m)^(?=  [A-Za-z][\w-]*:\n)", jobs)}
+    gaps: list[str] = []
+    for job in QUEUE_GUARD_JOBS:
+        block = blocks.get(job, "")
+        if "bash cmake/queue-guard.sh" not in block:
+            gaps.append(f"{QUEUE_GUARD_WORKFLOW}: job `{job}` does not run cmake/queue-guard.sh")
+        elif not re.search(r"(?m)^    permissions:\n(?:      .*\n)*?      actions: write\n", block):
+            gaps.append(f"{QUEUE_GUARD_WORKFLOW}: job `{job}` runs the queue guard without `actions: write`, which "
+                        "cancelling its own run needs")
+    return gaps
+
+
+# The workflows that run before a change merges. A cache saved from a pull request can be read only by that pull
+# request, and one saved from a merge-queue branch by no later run at all, yet each counts towards the repository's
+# 10 GB, past which GitHub evicts main's.
+BEFORE_MERGE_WORKFLOWS = (".github/workflows/native.yml", ".github/workflows/website.yml",
+                          ".github/workflows/factory.yml", ".github/workflows/macos-product.yml",
+                          ".github/workflows/livecut.yml")
+# Still saving from every branch. An edit to either plans macOS jobs before merge (native.py MACOS_BEFORE_MERGE and
+# livecut.yml's macOS leg), so each is changed along with its next macOS change.
+CACHE_SAVES_TO_DO = (".github/workflows/macos-product.yml", ".github/workflows/livecut.yml")
+_STEP_START = re.compile(r"^ +- ")
+
+
+def cache_save_gaps(root: Path = ROOT, workflows: Iterable[str] = BEFORE_MERGE_WORKFLOWS,
+                    to_do: Collection[str] = CACHE_SAVES_TO_DO) -> list[str]:
+    """Steps of the workflows that run before merge that would save a cache from a branch other than main."""
+    gaps: list[str] = []
+    for path in workflows:
+        if path in to_do:
+            continue
+        lines = (root / path).read_text(encoding="utf-8").splitlines()
+        for at, line in enumerate(lines):
+            if "uses: actions/cache@" in line:
+                gaps.append(f"{path}:{at + 1}: `actions/cache` saves from every branch")
+            elif "uses: actions/cache/save@" in line:
+                first = next(i for i in range(at, -1, -1) if _STEP_START.match(lines[i]))
+                last = next((i for i in range(at + 1, len(lines)) if _STEP_START.match(lines[i])), len(lines))
+                if not any(re.search(r"\bif: .*github\.ref == 'refs/heads/main'", step) for step in lines[first:last]):
+                    gaps.append(f"{path}:{at + 1}: this save is not limited to main")
+    return gaps
+
+
 CTEST_PARALLEL_ALLOWED = {".github/workflows/release.yml", ".github/workflows/bundle.yml"}
 _CTEST_PARALLEL = re.compile(r"\bCTEST_PARALLEL_LEVEL\b")
 
