@@ -127,6 +127,8 @@ cc 23 127
 expect macro1 1
 tick 4
 shot learn-macro.png
+tick 180
+expect learn.notice 0
 # Mod 1's Phase (Motion page) is a setting the host does not automate: its menu says so, greyed, and offers no Learn.
 focus 5 0
 tick 15
@@ -136,10 +138,13 @@ up 1094 570
 right 0
 greyed No MIDI learn: your host does not automate it
 lacks Learn MIDI CC
+# With the menu open on its greyed line, the editor does not redraw once the menu has opened.
+tick 60
+still 120
 dismiss
 tick 2
 expect learn.waiting 0
 shot learn-not-automated.png
-# Once the macro's result has gone, nothing redraws.
-tick 180
+# Closed, nothing redraws.
+tick 60
 still 120
