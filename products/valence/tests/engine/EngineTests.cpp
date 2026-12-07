@@ -2252,3 +2252,165 @@ TEST_CASE("MPE: a member channel's pressure moves its voice without a step", "[e
     CHECK(largestStep(moving) <= largestStep(steady) * 1.05);
     CHECK(rmsOf(moving, moving, 1536u, 2048u) < 0.5 * rmsOf(steady, steady, 0u, 2048u));
 }
+
+namespace {
+
+// LFO 1's depth as the shared route sets it, at the end of each of `blocks` blocks of 32 samples.
+std::vector<double> lfo1Depths(Played& play, int blocks) {
+    std::vector<double> depths;
+    std::vector<float> l(32), r(32);
+    for (int b = 0; b < blocks; ++b) {
+        play.engine.process(play.params, play.transport, l.data(), r.data(), 32);
+        depths.push_back(static_cast<double>(play.engine.telemetry().lfoDepth[0]));
+    }
+    return depths;
+}
+
+// The largest move from one value to the next, `from` first.
+double largestMove(double from, const std::vector<double>& values) {
+    double most = 0.0;
+    for (const double value : values) {
+        most = std::max(most, std::abs(value - from));
+        from = value;
+    }
+    return most;
+}
+
+} // namespace
+
+TEST_CASE("MPE: what every voice shares follows a held member key's pressure, and the channel-wide pressure once none "
+          "is held, never stepping",
+          "[engine][mpe]") {
+    // Pressure sets LFO 1's depth, which every voice shares: 32 samples of a 15 ms ease move it 4 % of the way.
+    vl::ModMatrix matrix{};
+    matrix[0] = {vl::ModSource::aftertouch, vl::ModDest::lfo1Amt, 1.0f};
+    for (const bool mpeTurnedOff : {false, true}) {
+        CAPTURE(mpeTurnedOff);
+        Played play(matrix);
+        play.params[vl::ParamId::ampRelease] = 0.5f;
+        play.engine.noteOn(64, 0.9f, 2);
+        play.engine.setChannelPressure(2, 1.0f);
+        play.run(12000);
+        const double pressed = lfo1Depths(play, 1).back();
+        CHECK(pressed == Catch::Approx(1.0).margin(1.0e-3));
+
+        // Let go, or MPE turned off under the held key (the processor lets every note go and resets the channels):
+        // back to the channel-wide pressure, at rest, easing there while the note's release still sounds.
+        if (mpeTurnedOff) {
+            play.engine.allNotesOff();
+            play.engine.resetChannels();
+        } else {
+            play.engine.noteOff(64, 2);
+        }
+        const auto falling = lfo1Depths(play, 150); // 100 ms of a 500 ms release
+        CHECK(falling.front() > 0.9);
+        CHECK(largestMove(pressed, falling) < 0.1);
+        CHECK(falling.back() == Catch::Approx(0.0).margin(1.0e-2));
+        CHECK(play.engine.telemetry().sounding);
+
+        // The channel-wide pressure moves it from then on, the note sounding or long gone.
+        play.engine.setAftertouch(0.6f);
+        const auto rising = lfo1Depths(play, 300);
+        CHECK(largestMove(falling.back(), rising) < 0.1);
+        CHECK(rising.back() == Catch::Approx(0.6).margin(1.0e-3));
+        play.run(96000);
+        CHECK_FALSE(play.engine.telemetry().sounding);
+        play.engine.setAftertouch(0.2f);
+        CHECK(lfo1Depths(play, 300).back() == Catch::Approx(0.2).margin(1.0e-3));
+    }
+}
+
+TEST_CASE("MPE: a newer held key on no channel takes what every voice shares from a member key without a step",
+          "[engine][mpe]") {
+    vl::ModMatrix matrix{};
+    matrix[0] = {vl::ModSource::aftertouch, vl::ModDest::lfo1Amt, 1.0f};
+    Played play(matrix);
+    play.engine.setAftertouch(0.6f);
+    play.engine.setChannelPressure(3, 0.2f);
+    play.engine.noteOn(60, 0.9f, 3);
+    play.run(12000);
+    const double member = lfo1Depths(play, 1).back();
+    CHECK(member == Catch::Approx(0.2).margin(1.0e-3));
+    play.engine.noteOn(67, 0.9f, 0);
+    const auto toWide = lfo1Depths(play, 300);
+    CHECK(largestMove(member, toWide) < 0.1);
+    CHECK(toWide.back() == Catch::Approx(0.6).margin(1.0e-3));
+    // That key let go, the member key still held is the newest held again.
+    play.engine.noteOff(67, 0);
+    const auto back = lfo1Depths(play, 300);
+    CHECK(largestMove(toWide.back(), back) < 0.1);
+    CHECK(back.back() == Catch::Approx(0.2).margin(1.0e-3));
+}
+
+namespace {
+
+// The frequency of a sine over each period, one from every zero crossing to the next crossing the same way.
+std::vector<double> crossingHz(const std::vector<float>& x) {
+    std::vector<double> at;
+    for (std::size_t i = 1; i < x.size(); ++i) {
+        const double a = static_cast<double>(x[i - 1]), b = static_cast<double>(x[i]);
+        if ((a < 0.0) != (b < 0.0))
+            at.push_back(static_cast<double>(i - 1) + a / (a - b));
+    }
+    std::vector<double> hz;
+    for (std::size_t k = 2; k < at.size(); ++k)
+        hz.push_back(kTestRate / (at[k] - at[k - 2]));
+    return hz;
+}
+
+// The largest pitch move, in semitones, from one period to the next: a step falling inside a period splits between
+// the two moves into and out of it, so at least half of it shows.
+double largestPitchMoveSt(const std::vector<double>& hz) {
+    double most = 0.0;
+    for (std::size_t k = 2; k < hz.size(); ++k)
+        most = std::max(most, std::abs(12.0 * std::log2(hz[k] / hz[k - 2])));
+    return most;
+}
+
+} // namespace
+
+TEST_CASE("MPE: Mono and Legato hand a sounding voice between channels without a pitch step or a stale bend",
+          "[engine][mpe]") {
+    for (const auto mode : {vl::PlayMode::legato, vl::PlayMode::mono}) {
+        CAPTURE(static_cast<int>(mode));
+        Played play(vl::ModMatrix{});
+        play.params[vl::ParamId::playMode] = static_cast<float>(mode);
+        play.params[vl::ParamId::glide] = 0.0f;
+        play.engine.setPlayMode(mode);
+        std::vector<float> all;
+        const auto add = [&all](const std::vector<float>& x) { all.insert(all.end(), x.begin(), x.end()); };
+
+        play.engine.noteOn(60, 0.9f, 0);
+        add(play.run(9600));
+        // The same key an octave up on a member channel, over the held one: Legato hands the voice on.
+        const auto ontoMember = all.size() - 2400;
+        play.engine.setChannelBend(3, 12.0f);
+        play.engine.noteOn(60, 0.9f, 3);
+        add(play.run(9600));
+        // Let go: back to the held key on no channel, in both modes.
+        const auto backToHeld = all.size() - 2400;
+        play.engine.noteOff(60, 3);
+        add(play.run(9600));
+        // The same key unbent on another member channel: it plays from where the voice is, not the old octave.
+        const auto ontoAnother = all.size();
+        play.engine.setChannelBend(4, 0.0f);
+        play.engine.noteOn(60, 0.9f, 4);
+        add(play.run(9600));
+
+        const auto hzIn = [&all](std::size_t from, std::size_t to) {
+            return crossingHz(std::vector<float>(all.begin() + static_cast<std::ptrdiff_t>(from),
+                                                 all.begin() + static_cast<std::ptrdiff_t>(to)));
+        };
+        // Mono starts the member note as a new note, its own pitch at once; Legato eases there.
+        // An octave in one step would show as 6 semitones or more.
+        if (mode == vl::PlayMode::legato)
+            CHECK(largestPitchMoveSt(hzIn(ontoMember, backToHeld)) < 4.5);
+        CHECK(hzIn(backToHeld - 2400, backToHeld).back() == Catch::Approx(hzOf(72)).epsilon(2.0e-3));
+        CHECK(largestPitchMoveSt(hzIn(backToHeld, ontoAnother)) < 4.5);
+        CHECK(hzIn(ontoAnother - 2400, ontoAnother).back() == Catch::Approx(hzOf(60)).epsilon(2.0e-3));
+        // Mono plays it as a new note, its oscillators starting again: a period the crossings cannot measure.
+        const auto again = hzIn(mode == vl::PlayMode::legato ? ontoAnother - 2400 : ontoAnother + 480, all.size());
+        CHECK(largestPitchMoveSt(again) < 0.5);
+        CHECK(*std::max_element(again.begin(), again.end()) < hzOf(60.5));
+    }
+}

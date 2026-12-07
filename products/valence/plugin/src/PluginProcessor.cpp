@@ -139,8 +139,8 @@ Transport PluginProcessor::readTransport(int numSamples) {
 }
 
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
-    // A note on an MPE member channel, and that channel's bend, pressure and slide, are its voice's own. The rest, and
-    // every channel while MPE is off, reach every voice, as they always have.
+    // A note on an MPE member channel, and that channel's bend, pressure, slide, pedal and All Notes Off, are its
+    // voice's own. The rest, and every channel while MPE is off, reach every voice, as they always have.
     struct Sink {
         Engine& engine;
         int member; // the MPE member channel this message came on, or 0
@@ -159,7 +159,12 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
                 engine.setPitchBendRange(semitones);
         }
         void onModWheel(float norm01) noexcept { engine.setModWheel(norm01); }
-        void onSustain(bool down) noexcept { engine.sustain(down); }
+        void onSustain(bool down) noexcept {
+            if (member > 0)
+                engine.setChannelSustain(member, down);
+            else
+                engine.sustain(down);
+        }
         void onTimbre(float norm01) noexcept {
             if (member > 0)
                 engine.setChannelSlide(member, norm01);
@@ -172,12 +177,18 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
             else
                 engine.setAftertouch(norm01);
         }
-        void onPolyAftertouch(int, float norm01) noexcept { engine.setAftertouch(norm01); }
+        void onPolyAftertouch(int note, float norm01) noexcept {
+            if (member > 0)
+                engine.setNotePressure(member, note, norm01);
+            else
+                engine.setAftertouch(norm01);
+        }
         void onResetControllers() noexcept {
             if (member > 0) {
                 engine.setChannelBend(member, 0.0f);
                 engine.setChannelPressure(member, 0.0f);
                 engine.setChannelSlide(member, 0.5f);
+                engine.setChannelSustain(member, false);
                 return;
             }
             engine.sustain(false);
@@ -186,7 +197,12 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
             engine.setAftertouch(0.0f);
             engine.pitchBend(0.0f);
         }
-        void onAllNotesOff() noexcept { engine.allNotesOff(); }
+        void onAllNotesOff() noexcept {
+            if (member > 0)
+                engine.releaseChannel(member);
+            else
+                engine.allNotesOff();
+        }
     };
     const int channel = message.getChannel();
     midiParser_.process(message, Sink{engine_, midiParser_.isMemberChannel(channel) ? channel : 0});
