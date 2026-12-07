@@ -139,7 +139,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     features: [
       [
         "Reese core and resonant filter",
-        "Sine, Saw, Pulse or resonant PD per voice, stacked up to seven deep; a Clean, Ladder, MS-20, Low-pass, Notch or Post-P1 filter that tracks the note before or after the fold; and a phase-locked mono sub that never moves.",
+        "Sine, Saw, Pulse or resonant PD per voice, stacked up to seven deep; a Clean, Ladder, Sallen-Key, Low-pass, Notch or Post-P1 filter that tracks the note before or after the fold; and a phase-locked mono sub that never moves.",
       ],
       [
         "Pre/Post vocal tract & Stereo Sculpt",
@@ -170,7 +170,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
       ],
       [
         "Drive, Sub Lock and level",
-        "Tube, Clip, Fold, Buchla, Sine and more before, between or after the filter stages with 2×/4×/8× HIIR oversampling, a mono LR4 Sub Lock turned by Fit, look-ahead limiting, input and output meters and the latency shown.",
+        "Tube, Clip, Fold, West Fold, Sine and more before, between or after the filter stages with 2×/4×/8× HIIR oversampling, a mono LR4 Sub Lock turned by Fit, look-ahead limiting, input and output meters and the latency shown.",
       ],
       [
         "Imprint, Motion and macros",
@@ -265,15 +265,15 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     form: "strata",
     tagline: "Reese basses you print, stack and replay as stereo generations.",
     alt: "Lineage 2.0’s five live XY performance worlds and Gen-3 Strata resampling deck above eight interactive DSP curve pages, 32-slot modulation matrix, and eight-macro performance bar",
-    body: "Sculpt analog, HyperSaw, Virus Grain, sync and TZFM Reese basses, then print and stack them non-destructively into a mipmapped Strata resampler without leaving the synth. Play polyphonic Gen-3 layers chromatically—forward, reversed, scrubbed or granular-frozen—through Re-Sculpt or an LR4 crossover while a phase-locked mono sub anchors the lowest note.",
+    body: "Sculpt analog, HyperSaw, Formant Grain, sync and TZFM Reese basses, then print and stack them non-destructively into a mipmapped Strata resampler without leaving the synth. Play polyphonic Gen-3 layers chromatically—forward, reversed, scrubbed or granular-frozen—through Re-Sculpt or an LR4 crossover while a phase-locked mono sub anchors the lowest note.",
     features: [
       [
         "Non-destructive Gen-3 Strata resampler & Freeze",
         "Print 1–4 bar loops in-plugin, stack up to four generations with instant step-back, scrub or dual-Hann Freeze windows with click-free equal-power crossfades and 4-level anti-aliased mipmaps, route Parallel or live Re-Sculpt across a tunable 140–2400 Hz crossover, or drop in WAV/AIFF/FLAC stems with YIN pitch detection and Lanczos resampling.",
       ],
       [
-        "8 Reese & Virus cores, dual filters & 14 drives",
-        "Drive Analog Reese, HyperSaw, Virus Grain, Pulse, Soft/Hard Sync, TZFM and Sub Fold through 9 Filter 1 modes (Post-P1, VariSlope, Stagger 5, Formant, Comb, Bode FreqShift), 14 oversampled drives (ADAA2 shapers, Spice, and key-tracked Rate+Follow), 12-pole stereo Phaser, 6-stage allpass dispersion and 4-voice polyphonic sub lock.",
+        "8 Reese & digital cores, dual filters & 14 drives",
+        "Drive Analog Reese, HyperSaw, Formant Grain, Pulse, Soft/Hard Sync, TZFM and Sub Fold through 9 Filter 1 modes (Post-P1, VariSlope, Stagger 5, Formant, Comb, Bode FreqShift), 14 oversampled drives (ADAA2 shapers, Spice, and key-tracked Rate+Follow), 12-pole stereo Phaser, 6-stage allpass dispersion and 4-voice polyphonic sub lock.",
       ],
       [
         "Five XY worlds, 6 modulators & 32-slot Mod Matrix",
@@ -293,7 +293,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     body: "Synthesize phase-locked neurofunk, Twin-T, and modal membrane kicks from pure DSP before any FX chain. Sculpt analytical pitch and amplitude splines with Zero-X tail snap, balance Sub/Body/Click without crossover phase smear, align directly against a live sidechain sub-bass with Sub-Link, and compose 4-slot A/B/C/D grooves.",
     features: [
       [
-        "Four Nord-philosophy pure-DSP cores & analytical splines",
+        "Four sample-free pure-DSP cores & analytical splines",
         "Switch between analytical Sine, nonlinear discrete Twin-T bridged-T, 6-partial Harmonic with Schroeder/Peak-Min crest optimization, and Berger tension Membrane + Helmholtz Cavity — driven by Gauss-Legendre phase-integrated splines and terminal Zero-X snap.",
       ],
       [
@@ -428,7 +428,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
       ],
       [
         "12 Real-Time Modular FX & Drawable Poly-ADAA2 LUT Lab",
-        "Load two serial slots per lane from eleven zero-allocation processors: Drawable LUT-ADAA2 waveshaper (256-bin piecewise-linear closed-form F1/F2 antiderivatives compiled from any user-drawn curve), Audio-Rate Loopback Self-PM, Schumann PLL Chaos Harmonizer, SAV Nonlinear Modal Collision Rattle, 14-Pole Z-Plane Morphing Filterbank, Post-Pole-1 Ladder / Staggered 5-Band Talking Filter, Spice ADAA2 + Buchla 259 Folder, 16-Stage Exact-Unity Allpass Transient Chirp, Bode Elliptic Hilbert Shifter, Key-Tracked Rate+Follow, and 12-Pole Phaser.",
+        "Load two serial slots per lane from eleven zero-allocation processors: Drawable LUT-ADAA2 waveshaper (256-bin piecewise-linear closed-form F1/F2 antiderivatives compiled from any user-drawn curve), Audio-Rate Loopback Self-PM, Schumann PLL Chaos Harmonizer, SAV Nonlinear Modal Collision Rattle, 14-Pole Z-Plane Morphing Filterbank, Post-Pole-1 Ladder / Staggered 5-Band Talking Filter, Spice ADAA2 + West Coast Folder, 16-Stage Exact-Unity Allpass Transient Chirp, Bode Elliptic Hilbert Shifter, Key-Tracked Rate+Follow, and 12-Pole Phaser.",
       ],
       [
         "Cross-Lane Ring Feedback, Master Bus & 32-Slot MapCurve Matrix",
@@ -476,7 +476,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     features: [
       [
         "Twenty-three models, either filter",
-        "Clean state-variable shapes, saturating ladders from 6 to 24 dB and an MS-20, variable-slope filters, a Vowel and the five-band Stagger, tuned combs and a frequency shifter. They are the studio’s shared filter primitive: the same code the other products play, each model naming its own controls.",
+        "Clean state-variable shapes, saturating ladders from 6 to 24 dB and a Sallen-Key, variable-slope filters, a Vowel and the five-band Stagger, tuned combs and a frequency shifter. They are the studio’s shared filter primitive: the same code the other products play, each model naming its own controls.",
       ],
       [
         "Four circuits, drawn true",
@@ -683,7 +683,7 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     title:
       "Why Sub-Bass Falls Apart: Phase-Locked Subs, Reese Stacks & Wavefolding",
     summary:
-      "Hear phase cancellation tear a detuned reese apart, lock a pure sine sub to the master phase beneath a note-tracking LR4 split whose lag is compensated and turned by Fit, keep clipper regrowth out of the sub band with a post-clip LR8 high-pass, and inspect 5-cell Buchla 259 ADAA2 antiderivatives.",
+      "Hear phase cancellation tear a detuned reese apart, lock a pure sine sub to the master phase beneath a note-tracking LR4 split whose lag is compensated and turned by Fit, keep clipper regrowth out of the sub band with a post-clip LR8 high-pass, and inspect 5-cell West Coast wavefolder ADAA2 antiderivatives.",
     topics: [
       "Phase-Compensated LR4 Sub Lock",
       "Post-Clip LR8 Growl High-Pass",

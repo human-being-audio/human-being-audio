@@ -55,7 +55,7 @@ const manual: ProductManual = {
     {
       title: "Filter",
       body: [
-        "The filter follows the note: Reach sets its cutoff in harmonics of the fundamental, from the 2nd to the 256th. Clean is a plain 24 dB/octave low-pass with no resonance or drive. Ladder and MS-20 self-oscillate at high resonance, and Low-pass, Notch and Post-P1 complete the set. Filter drive drives it by up to 24 dB. Drag the RESPONSE display sideways for Reach and up for Resonance.",
+        "The filter follows the note: Reach sets its cutoff in harmonics of the fundamental, from the 2nd to the 256th. Clean is a plain 24 dB/octave low-pass with no resonance or drive. Ladder and Sallen-Key self-oscillate at high resonance, and Low-pass, Notch and Post-P1 complete the set. Filter drive drives it by up to 24 dB. Drag the RESPONSE display sideways for Reach and up for Resonance.",
         "PLACE puts it before the fold or after it. Before the fold, a clean low-pass at four times Reach still bounds the fold’s output, drawn faint on the display.",
       ],
       sections: ["Filter"],
@@ -154,7 +154,7 @@ const manual: ProductManual = {
     weight:
       "Tilts the sound darker, up to 12 dB per octave above a pivot that follows the note.",
     filterType:
-      "The filter’s model. Clean is a plain 24 dB/octave low-pass with no resonance or drive; Ladder and MS-20 self-oscillate.",
+      "The filter’s model. Clean is a plain 24 dB/octave low-pass with no resonance or drive; Ladder and Sallen-Key self-oscillate.",
     filterRes: "The filter’s resonance. Clean has none.",
     filterDrive: "How hard the filter is driven, up to 24 dB. Clean has none.",
     filterPos:

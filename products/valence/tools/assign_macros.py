@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The eight macros of every factory preset, written for that sound.
 
-Like a Serum or Omnisphere factory bank, each preset's macros are designed for it rather than being
+Like a flagship synth's factory bank, each preset's macros are designed for it rather than being
 the same eight jobs everywhere. TABLE below holds them, keyed by preset file name: one line per macro,
 "Name: Destination amount, Destination amount", where the destinations are the modulation matrix's
 (the names in core/src/params.cpp) and each amount is the route's depth at full travel (-1..+1; how

@@ -469,7 +469,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         },
       ],
       caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: three kits of three Strike Body instances (a snare or anvil, a clap or second snare, and a hat) play a drum-and-bass pattern with no kick. Neuro Crack 185Hz shows the Body page and its measured hit while Live automates Metal and Smack. Mefjus Steel Snap shows the Punch page, with Punch and Tight automated. Kirchhoff Anvil Hit shows the Shell page’s 24 modes, with Metal and Smack automated.",
+        "Recorded live in Ableton Live 12 at 172 BPM: three kits of three Strike Body instances (a snare or anvil, a clap or second snare, and a hat) play a drum-and-bass pattern with no kick. Neuro Crack 185Hz shows the Body page and its measured hit while Live automates Metal and Smack. Steel Snap shows the Punch page, with Punch and Tight automated. Kirchhoff Anvil Hit shows the Shell page’s 24 modes, with Metal and Smack automated.",
     },
     gallery: [
       {
@@ -484,14 +484,14 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1596,
         label: "The hit · Neuro Crack",
-        alt: "Neuro Crack 185Hz on the Body page: the hit as a heat map of frequency over time with the body’s falling pitch drawn on it, the first 12 ms of sum, body, shell and wire lined up, and the Warm 909 pitch-drop curve below",
+        alt: "Neuro Crack 185Hz on the Body page: the hit as a heat map of frequency over time with the body’s falling pitch drawn on it, the first 12 ms of sum, body, shell and wire lined up, and the Warm Analog pitch-drop curve below",
       },
       {
         src: "/media/strike-body/gallery/03-punch-steel-snap.webp",
         width: 2560,
         height: 1596,
         label: "Punch · Steel Snap",
-        alt: "Mefjus Steel Snap on the Punch page: the hit’s heat map above the Disperse and Scoop page, with its group-delay and scoop curves and the Disperse, Corner, Scoop, Punch and Smack values",
+        alt: "Steel Snap on the Punch page: the hit’s heat map above the Disperse and Scoop page, with its group-delay and scoop curves and the Disperse, Corner, Scoop, Punch and Smack values",
       },
       {
         src: "/media/strike-body/gallery/04-shell-kirchhoff-anvil.webp",
@@ -514,7 +514,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 1920,
         height: 1080,
         label: "Disperse and scoop",
-        alt: "The Punch page up close for Mefjus Steel Snap: a group-delay curve and a scoop curve beside the Disperse, Corner, Scoop, Punch and Smack values",
+        alt: "The Punch page up close for Steel Snap: a group-delay curve and a scoop curve beside the Disperse, Corner, Scoop, Punch and Smack values",
       },
       {
         src: "/media/strike-body/gallery/07-plate-modes.webp",

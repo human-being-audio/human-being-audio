@@ -5,13 +5,13 @@ The website plays 90 clips: six composed, automated musical examples for each of
 `build_showcase.py` regenerates the 54 clips of the nine products that have composition recipes here (`clips_*.cpp`):
 
 - `livecut-redux/` — 6 clips rendering factory presets through `LivecutEngine`, each moving its macros (`Amen 172 Chopper`, `Rush Drop`, `Bounce Climb`, `Tape Stop`, `Filter Sing`, and `Loop Fold` into `Glitch Stutter`).
-- `tract-form/` — 6 clips rendered from `tf_engine` (`Dark Techstep Roller` and `Throat Wobble` over a stepper groove, `808 Sub Hammer`, `Talking Vowel Slap`, `West-Coast Buchla`, and one sustained `Cathedral Sub Drone`).
+- `tract-form/` — 6 clips rendered from `tf_engine` (`Dark Techstep Roller` and `Throat Wobble` over a stepper groove, `808 Sub Hammer`, `Talking Vowel Slap`, `West Fold Riff`, and one sustained `Cathedral Sub Drone`).
 - `pole-field/` — 6 clips processed by `pf_engine` (`Ocean Phase Halo` long notes, `Parallel Choir` cinema chords, `Amen Mangler`, `Razor Comb`, `Envelope Acid Wah`, and `Burg LPC Glass Chamber`).
 - `cutline/` — 6 clips from the Cutline 3 drum grid, performance pad and MIDI Slicer, including Strike Body articulation and a Tract Form bass line.
 - `torus-glide/` — 6 clips rendered from `tg_engine` (`Sidewinder Neuro Riser`, `Neo-Riemannian Cinema`, `Phrygian Slide Table`, `Velvet Choir Cathedral`, `Risset Eternal Stutter`, and `Möbius Neuro Bass`).
 - `strike-body/` — 6 clips synthesized from `sb_engine` (`Neuro Snare Roller`, `Dispersed Laser Zap`, `Studio Brass Pocket`, `Hyperpop Plastic Slap`, `Kirchhoff Anvil Ritual`, and `Chromatic Glass & Toms`).
 - `prism-vein/` — 6 clips processed by `pv_engine` with real sources kept up front and no drums, one or two per engine (`Iridescent Reese` and `Chord Glue` through the Lattice, `Silk Strings` and `Growl Pit Roller` through the Comb, `Saw Choir` through the Vocoder, and `Glass Halo Pluck` through Freeze).
-- `lineage/` — 6 clips rendered from `ln_engine` (`Obsidian Crown · Gen-3 Strata`, `Poly Strata Choir`, `Glass Freeze · Virus Grain`, `HyperSaw Chili · Post-P1`, `Bode Strata Warp · Gen-3`, and `Halftime Strata Ghost`).
+- `lineage/` — 6 clips rendered from `ln_engine` (`Obsidian Crown · Gen-3 Strata`, `Poly Strata Choir`, `Glass Freeze · Formant Grain`, `HyperSaw Chili · Post-P1`, `Bode Strata Warp · Gen-3`, and `Halftime Strata Ghost`).
 - `diptych/` — 6 clips processed by `dp_engine`, a factory preset each with its own macros moving and the engine's latency taken off (`Slow Tide` over held fifths, `Jaw Talk` over a reese, `Sixteenth Gate` over chords, `Tuned Pipe` tracking MIDI notes over an Amen break, `Touch Acid` over a staccato bass, and `Split Decks` over a stepper break).
 
 The other 30 clips come from those products' own renderers. This tool does not rebuild them and keeps their MP3s and manifest entries as they are:

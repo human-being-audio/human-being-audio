@@ -241,11 +241,12 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
                 p[ln::ParamId::macro2] = lerpF(0.0f, 0.65f, 0.5 - 0.5 * std::cos(kTwoPi * t)); // Stretch
                 p[ln::ParamId::macro1] = lerpF(0.0f, 0.45f, smoothStep((t - 0.2) / 0.6));      // Vowel
             });
-        emitClip(outDir, "lineage", "03-strata-glass-freeze", "Glass Freeze · Virus Grain", "Granular Freeze", 172.0,
-                 "G min",
-                 "Virus Grain core through an open-vowel formant, its Strata print frozen into grains and re-sculpted, "
-                 "scanned live with the Stretch and Vowel macros",
-                 std::move(audio), -13.4);
+        emitClip(
+            outDir, "lineage", "03-strata-glass-freeze", "Glass Freeze · Formant Grain", "Granular Freeze", 172.0,
+            "G min",
+            "Formant Grain core through an open-vowel formant, its Strata print frozen into grains and re-sculpted, "
+            "scanned live with the Stretch and Vowel macros",
+            std::move(audio), -13.4);
     }
 
     {
@@ -257,13 +258,13 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
             {12.00, 1.45, 29, 0.98f, 0.0f}, {13.75, 0.70, 32, 0.90f, 0.0f}, {14.50, 1.40, 31, 0.94f, -2.0f},
         };
         auto audio = renderLineageMono(
-            pDir / "28-virus-hypersaw-chili.json", 172.0, 4, roller, [](ln::Params& p, ln::Engine&, double t) {
+            pDir / "28-digital-hypersaw-chili.json", 172.0, 4, roller, [](ln::Params& p, ln::Engine&, double t) {
                 p[ln::ParamId::macro1] = lerpF(0.0f, 0.48f, 0.5 - 0.5 * std::cos(kTwoPi * t));       // Open
                 p[ln::ParamId::macro2] = lerpF(0.0f, 0.42f, smoothStep((t - 0.35) / 0.45));          // Notch
                 p[ln::ParamId::macro4] = lerpF(0.0f, 0.36f, 0.5 - 0.5 * std::cos(kTwoPi * 2.0 * t)); // Sweep
             });
         audio = withLineageDrums(std::move(audio), stepperBreak(172.0), 4, 0.34);
-        emitClip(outDir, "lineage", "04-virus-hypersaw-chili", "HyperSaw Chili · Post-P1", "Virus Spice", 172.0,
+        emitClip(outDir, "lineage", "04-digital-hypersaw-chili", "HyperSaw Chili · Post-P1", "Digital Spice", 172.0,
                  "F min",
                  "Wide seven-voice HyperSaw through the Post-P1 filter, Chili Spice drive and a slowly swept stereo "
                  "Dual Notch, with live Open, Notch and Sweep macros",

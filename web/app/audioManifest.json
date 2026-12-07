@@ -763,14 +763,14 @@
       ]
     },
     {
-      "id": "05-buchla-wavefold-riff",
-      "title": "Buchla Wavefold Riff",
+      "id": "05-west-fold-riff",
+      "title": "West Fold Riff",
       "tag": "Cyber / Electro",
       "bpm": 128,
       "key": "C Minor",
-      "note": "West-Coast 5-cell Buchla 259 ADAA2 wavefolding opening across a dark minor arpeggio",
+      "note": "West-Coast 5-cell ADAA2 wavefolding opening across a dark minor arpeggio",
       "duration": 7.5,
-      "src": "/audio/tract-form/05-buchla-wavefold-riff.mp3",
+      "src": "/audio/tract-form/05-west-fold-riff.mp3",
       "peaks": [
         90,
         95,
@@ -1608,7 +1608,7 @@
       "tag": "MIDI Slicer",
       "bpm": 132,
       "key": "C min9",
-      "note": "100% pitch-transparent rhythmic slicing of a held Cmin9 chord with MPC swing and CC74 filter motion",
+      "note": "100% pitch-transparent rhythmic slicing of a held Cmin9 chord with 16th-note swing and CC74 filter motion",
       "duration": 7.27,
       "src": "/audio/cutline/04-ukg-chord-slicer.mp3",
       "peaks": [
@@ -2519,14 +2519,14 @@
       ]
     },
     {
-      "id": "04-hyperpop-sophie-slap",
+      "id": "04-hyperpop-slap",
       "title": "Hyperpop Plastic Slap",
       "tag": "Hyperpop",
       "bpm": 146,
       "key": "C#4 \u00b7 272 Hz",
-      "note": "Hollow Pipe modes excited by Laser Snap & Rim Flam mallets sweeping tension into Buchla ADAA2",
+      "note": "Hollow Pipe modes excited by Laser Snap & Rim Flam mallets sweeping tension into West Fold ADAA2",
       "duration": 6.93,
-      "src": "/audio/strike-body/04-hyperpop-sophie-slap.mp3",
+      "src": "/audio/strike-body/04-hyperpop-slap.mp3",
       "peaks": [
         8,
         8,
@@ -2902,11 +2902,11 @@
     },
     {
       "id": "03-strata-glass-freeze",
-      "title": "Glass Freeze \u00b7 Virus Grain",
+      "title": "Glass Freeze \u00b7 Formant Grain",
       "tag": "Granular Freeze",
       "bpm": 172,
       "key": "G min",
-      "note": "Virus Grain core through an open-vowel formant, its Strata print frozen into grains and re-sculpted, scanned live with the Stretch and Vowel macros",
+      "note": "Formant Grain core through an open-vowel formant, its Strata print frozen into grains and re-sculpted, scanned live with the Stretch and Vowel macros",
       "duration": 5.58,
       "src": "/audio/lineage/03-strata-glass-freeze.mp3",
       "peaks": [
@@ -2977,14 +2977,14 @@
       ]
     },
     {
-      "id": "04-virus-hypersaw-chili",
+      "id": "04-digital-hypersaw-chili",
       "title": "HyperSaw Chili \u00b7 Post-P1",
-      "tag": "Virus Spice",
+      "tag": "Digital Spice",
       "bpm": 172,
       "key": "F min",
       "note": "Wide seven-voice HyperSaw through the Post-P1 filter, Chili Spice drive and a slowly swept stereo Dual Notch, with live Open, Notch and Sweep macros",
       "duration": 5.58,
-      "src": "/audio/lineage/04-virus-hypersaw-chili.mp3",
+      "src": "/audio/lineage/04-digital-hypersaw-chili.mp3",
       "peaks": [
         86,
         85,

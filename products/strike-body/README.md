@@ -5,7 +5,7 @@
 ## Highlights
 
 - **Three phase-locked layers**
-  1. **Body:** a start phase (`0°–360°`) with a 0.2 ms anti-click attack, a curved pitch drop (Drop Time is where the drop has fallen to 1/1000 of its depth; Drop Curve shapes the way there — 50% an exponential, lower holding the pitch up and falling late, higher snapping down early and settling), 4 waveforms (`Pure Sine`, `Warm 909`, `Tri-Punch`, `Sub-Square`) and phase-modulation FM.
+  1. **Body:** a start phase (`0°–360°`) with a 0.2 ms anti-click attack, a curved pitch drop (Drop Time is where the drop has fallen to 1/1000 of its depth; Drop Curve shapes the way there — 50% an exponential, lower holding the pitch up and falling late, higher snapping down early and settling), 4 waveforms (`Pure Sine`, `Warm Analog`, `Tri-Punch`, `Sub-Square`) and phase-modulation FM.
   2. **24-mode modal shell:** 6 geometries (`Snare Shell`, `Kirchhoff Plate`, `Drumhead`, `Metallic Bar`, `Hollow Pipe`, `Glass Bell`), 6 mallets (`Wood Stick`, `Hard Felt`, `Metal Hammer`, `Rim Flam`, `Skin Thump`, `Laser Snap`), tension bend, strike position, stretch, high damping, stereo spread, and `±5 ms` smoothed alignment with polarity.
   3. **Wire and click:** a band-passed click plus `Snare Wire` / `Crushed Metal` / `Air Sizzle` beds ducked by the transient, sympathetic buzz, stereo width and Humanize (bit-exact at `0%`).
 - **Times are times:** every decay (Body, Shell, Wire) is its time to fall 60 dB; Duck Time is the duck's recovery to within 0.1%.
