@@ -93,11 +93,11 @@ changes; when a shared change selects more, they also build a sample of three (`
 which holds plugin-host's Windows editor tests, when the sample leaves Torus Glide out, and every plug-in when the change
 touches the Windows toolchain (`cmake/windows-release.ps1`, `cmake/patches/windows/`). On a pull request macOS runs the
 tests of the sample only and pluginval on every plug-in it builds; the merge queue builds the same plug-ins and runs all
-their tests. Linux builds and tests every selected plug-in before merge, RealtimeSanitizer included. The push to `main`
-after each merge builds and tests every selected plug-in on every platform, Livecut Redux's included, reruns the jobs
-whose caches it made stale (dependencies, toolchains, compiler flags, the website lockfile or a workflow's cache keys)
+their tests. Linux builds and tests every selected plug-in before merge, RealtimeSanitizer included. `main` builds everything merged
+since its last green build, one build at a time: every selected plug-in on every platform with its tests, Livecut
+Redux's included, and every job whose cache the change made stale (dependencies, toolchains, compiler flags, the website lockfile or a workflow's cache keys)
 and saves fresh caches. A failure that only a plug-in outside the sample shows therefore reaches `main` and fails
-that push run. See the [measured PR timings](docs/native-pr-timing.md).
+its build, which then covers the same range again until it is green. See the [measured PR timings](docs/native-pr-timing.md).
 
 ## Website development
 

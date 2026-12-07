@@ -374,6 +374,14 @@ class NativeQualityTests(unittest.TestCase):
                     if "livecut" in plan["jobs"] and not plan["livecut_windows_only"]:
                         self.assertFalse(push["livecut_windows_only"])
         self.assertEqual(native.push_checks(CATALOGUE, ["README.md"])["jobs"], [])
+        everything = native.push_checks(CATALOGUE, None)
+        plugins = [p for p in CATALOGUE if p != "livecut-redux"]
+        self.assertEqual((everything["products"], everything["windows"], everything["macos"], everything["macos_tests"]),
+                         (CATALOGUE, plugins, native.longest_first(plugins), CATALOGUE),
+                         "With no green build to start from, a push builds every product on every platform")
+        self.assertEqual(everything["jobs"], ["ubuntu", "format", "realtime", "modules", "windows", "macos", "livecut",
+                                              "website", "factory"])
+        self.assertFalse(everything["livecut_windows_only"])
         editor = ["modules/plugin-host/tests/windows/CMakeLists.txt"]
         self.assertTrue(native.push_checks(CATALOGUE, editor)["windows_editor_only"])
         self.assertFalse(native.push_checks(CATALOGUE, [*editor, "cmake/native-presets.json"])["windows_editor_only"],
@@ -393,6 +401,27 @@ class NativeQualityTests(unittest.TestCase):
         self.assertNotRegex(workflow, r"(?m)^  push:\n    branches: \[main\]\n(?:    .*\n)*    paths",
                             "A push to main must run for every change: it is the only run that builds every product "
                             "on macOS and Windows")
+        concurrency = re.search(r"(?m)^concurrency:\n((?:  .*\n)+)", workflow)
+        self.assertIsNotNone(concurrency, "native.yml no longer has a top-level concurrency block")
+        self.assertEqual(concurrency.group(1),
+                         "  group: studio-checks-${{ github.ref }}\n"
+                         "  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n",
+                         "Pushes to main must share one concurrency group that is never cancelled, so main builds one "
+                         "range at a time and a waiting push is replaced, not run beside the others")
+        green = re.search(r"(?ms)^      - id: green\n        if: github\.event_name == 'push'\n(.*?)^      - id: plan\n"
+                          r"        env:\n          BASE: \$\{\{ github\.event\.pull_request\.base\.sha \|\| "
+                          r"github\.event\.merge_group\.base_sha \|\| steps\.green\.outputs\.sha \}\}\n", workflow)
+        self.assertIsNotNone(green, "native.yml's plan job must resolve a push's base in a step 'green' and pass it as "
+                                    "BASE: a push plans from main's last green push run, so a replaced or red range is "
+                                    "built again")
+        for part in ("gh run list", "--workflow native.yml", "--event push", "--branch main", "--status success",
+                     'git merge-base --is-ancestor "$sha" HEAD', 'echo "sha=$sha" >> "$GITHUB_OUTPUT"'):
+            self.assertIn(part, green.group(1), "A push's base must be the head of main's newest green push run, and "
+                                                "only when it is an ancestor of the commit")
+        self.assertRegex(green.group(1), r'\) \|\| sha=""\n', "A failed lookup must leave the base empty, so the plan "
+                                                               "builds every product rather than nothing")
+        plan_job = workflow[workflow.index("\n  plan:\n"):workflow.index("\n  format:\n")]
+        self.assertIn("      actions: read\n", plan_job, "The plan job reads past runs to find main's last green build")
         for job, product in (("macos-product.yml", "matrix.product"), ("livecut.yml", "'livecut-redux'")):
             self.assertRegex(workflow, rf"uses: \./\.github/workflows/{re.escape(job)}\n    with:\n(?:      .*\n)*"
                                        r"      \w*tests: \$\{\{ contains\(fromJSON\(needs\.plan\.outputs\."

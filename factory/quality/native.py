@@ -245,7 +245,7 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="push"):
 
 
 # Inputs that set a saved CI cache's key or contents, and the jobs that save those caches. Pull requests restore caches
-# from main but never from each other, so a push to main (native.yml's push paths) reruns only the jobs left stale.
+# from main but never from each other, so a push to main also reruns every job whose cache it left stale.
 EVERY_NATIVE_CACHE = ("ubuntu", "realtime", "modules", "windows", "macos", "livecut", "factory")
 WINDOWS_CACHES = ("windows", "livecut-windows")
 CACHE_INPUTS = {

@@ -5,22 +5,25 @@ on:
   push:
     branches: [main]
     # Before merge, macOS and Windows build only what a change touches plus a tested sample (native.py
-    # BEFORE_MERGE_SAMPLE); the push to main after each merge builds every product it selects on every platform, and
-    # reruns the jobs whose saved caches it made stale. Only main saves caches.
+    # BEFORE_MERGE_SAMPLE). A push to main builds everything merged since main's last green build, on every platform,
+    # one build at a time, and reruns the jobs whose saved caches it made stale. Only main saves caches.
 
 permissions:
   contents: read
 
-# Each push to main gets its own group: a newer push would otherwise replace a pending one, and that commit would never
-# be built on every platform.
+# Pushes to main share one group and are never cancelled: one builds while the newest waits, replacing any older one
+# still waiting. Its plan starts from main's last green build, so the replaced commits are built with it.
 concurrency:
-  group: studio-checks-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: studio-checks-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   plan:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
       products: ${{ steps.plan.outputs.products }}
@@ -41,9 +44,23 @@ jobs:
             !/web/
           sparse-checkout-cone-mode: false
       - run: python3 -m unittest discover -s factory/quality
+      - id: green
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A push plans from main's last green push run, so a red run's range is built again until it is green. With
+          # no such run on this history, plan with no base: native.py then builds every product.
+          sha=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow native.yml --event push --branch main \
+            --status success --limit 1 --json headSha --jq '.[0].headSha // ""') || sha=""
+          if [ -n "$sha" ] && git merge-base --is-ancestor "$sha" HEAD; then
+            echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Studio checks::No green push run to plan from; building every product."
+          fi
       - id: plan
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || steps.green.outputs.sha }}
           EVENT: ${{ github.event_name }}
         run: |
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
@@ -186,8 +203,8 @@ jobs:
         with:
           path: .ccache
           key: ccache-ubuntu-${{ matrix.product }}-${{ github.sha }}
-          # A product with no cache of its own yet (a new one: pushes of products/** never refresh main)
-          # starts from another product's, whose Visage, FreeType and shared-module objects still hit.
+          # A product with no cache of its own yet (a new one, before main's first build of it) starts from
+          # another product's, whose Visage, FreeType and shared-module objects still hit.
           restore-keys: |
             ccache-ubuntu-${{ matrix.product }}-
             ccache-ubuntu-
@@ -274,8 +291,8 @@ jobs:
         with:
           path: .ccache
           key: ccache-rtsan-${{ matrix.product }}-${{ github.sha }}
-          # A product with no cache of its own yet (a new one: pushes of products/** never refresh main)
-          # starts from another product's, whose Visage, FreeType and shared-module objects still hit.
+          # A product with no cache of its own yet (a new one, before main's first build of it) starts from
+          # another product's, whose Visage, FreeType and shared-module objects still hit.
           restore-keys: |
             ccache-rtsan-${{ matrix.product }}-
             ccache-rtsan-
@@ -354,8 +371,8 @@ jobs:
         with:
           path: .ccache
           key: ccache-windows-${{ matrix.product }}-${{ github.sha }}
-          # A product with no cache of its own yet (a new one: pushes of products/** never refresh main)
-          # starts from another product's, whose Visage, FreeType and shared-module objects still hit.
+          # A product with no cache of its own yet (a new one, before main's first build of it) starts from
+          # another product's, whose Visage, FreeType and shared-module objects still hit.
           restore-keys: |
             ccache-windows-${{ matrix.product }}-
             ccache-windows-
