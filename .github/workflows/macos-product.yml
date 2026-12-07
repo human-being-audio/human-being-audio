@@ -6,6 +6,10 @@ on:
       product:
         required: true
         type: string
+      # Pull requests build and validate the plug-in; the merge queue and main also build and run its tests.
+      tests:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -71,18 +75,25 @@ jobs:
           PRODUCT: ${{ inputs.product }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, os
+          import json, os, re
           p = json.loads(open("studio.json").read())["products"][os.environ["PRODUCT"]]
           art = "build/dev/" + p["artifacts"].replace("/Release", "/RelWithDebInfo")
+          setup = re.search(r"^hba_product_setup\((\w+)\)", open(f"products/{os.environ['PRODUCT']}/CMakeLists.txt").read(), re.M)
           print(f"name={p['name']}")
           print(f"artefacts={art}")
+          print(f"namespace={setup.group(1)}")
           PY
-      - run: cmake --preset dev -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE"
+      - env:
+          NS: ${{ steps.meta.outputs.namespace }}
+          TESTS: ${{ inputs.tests && 'ON' || 'OFF' }}
+        run: cmake --preset dev -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE" "-D${NS}_BUILD_TESTS=$TESTS"
       - run: cmake --build --preset dev
       - name: Report the ccache hit rate
         if: ${{ !cancelled() }}
         run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" ccache
       - id: tests
+        name: Run the tests (in the merge queue and on main; a pull request builds and validates only)
+        if: inputs.tests
         run: ctest --preset dev
       - name: Name the failed tests
         if: failure() && steps.tests.outcome == 'failure'

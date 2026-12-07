@@ -213,6 +213,34 @@ class NativeQualityTests(unittest.TestCase):
         ranked = sorted(["tract-form", "pole-field"], key=native.MACOS_LONGEST_FIRST.index)
         self.assertEqual(mac_plan["macos"], ["future-instrument", *ranked])
 
+    def test_a_pull_request_leaves_the_macos_tests_to_the_merge_queue_and_nothing_else_changes(self):
+        for changes in (["modules/dsp/include/hba/dsp/gain.h"], ["products/tract-form/engine/a.cpp"],
+                        ["web/src/index.ts"], None):
+            with self.subTest(changes=changes):
+                queued = native.plan_checks(self.products, changes)
+                pull_request = native.plan_checks(self.products, changes, pull_request=True)
+                self.assertTrue(queued["macos_tests"])
+                self.assertFalse(pull_request["macos_tests"])
+                self.assertEqual({**pull_request, "macos_tests": True}, queued)
+        shared = native.plan_checks(self.products, ["modules/dsp/include/hba/dsp/gain.h"], pull_request=True)
+        self.assertEqual(shared["macos"], native.longest_first(["tract-form", "pole-field", "future-instrument"]))
+        self.assertIn("livecut", shared["jobs"])
+        self.assertTrue(native.refresh_checks(self.products, ["cmake/native-presets.json"])["macos_tests"])
+
+    def test_only_a_pull_request_run_plans_with_pull_request(self):
+        workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
+        mode = re.search(r"^ +MODE: \$\{\{ (.*) \}\}$", workflow, re.M)
+        self.assertIsNotNone(mode, "native.yml's plan step no longer sets MODE; update this test to read how the "
+                                   "event reaches native.py plan")
+        self.assertEqual(mode.group(1), "github.event_name == 'push' && '--refresh' || "
+                                        "github.event_name == 'pull_request' && '--pull-request' || ''",
+                         "Only a pull_request run may plan with --pull-request: the merge queue must run the macOS "
+                         "tests before a change reaches main")
+        for job in ("macos-product.yml", "livecut.yml"):
+            self.assertRegex(workflow, rf"uses: \./\.github/workflows/{re.escape(job)}\n    with:\n(?:      .*\n)*"
+                                       r"      \w*tests: \$\{\{ fromJSON\(needs\.plan\.outputs\.macos_tests\) \}\}",
+                             f"native.yml must pass the plan's macos_tests to {job}")
+
     def test_macos_jobs_start_longest_first_and_the_ranking_names_real_plugins(self):
         # Unranked (new) products lead in catalogue order; ranked ones follow MACOS_LONGEST_FIRST, whatever the
         # catalogue order. Written against the tuple, so the weekly CI-health task can re-rank it.

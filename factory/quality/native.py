@@ -121,7 +121,9 @@ def affected(products, changes, root=ROOT):
     return [name for name in products if any(touches(name, p) for p in changes)]
 
 
-def plan_checks(products, changes, version_only=(), root=ROOT):
+def plan_checks(products, changes, version_only=(), root=ROOT, pull_request=False):
+    """Plan a pull request or a merge-queue run. A pull request builds the macOS plug-ins and runs pluginval on them
+    without their tests, which the merge queue then runs before anything reaches main."""
     if changes is not None:
         changes = [p for p in changes if p not in NO_BUILD_INPUTS]
     paths = set(changes or [])
@@ -179,7 +181,7 @@ def plan_checks(products, changes, version_only=(), root=ROOT):
                   ".github/workflows/note.yml"} for p in paths) or any(
             p.startswith(SHOWCASE_SOURCES) for p in cross_platform - shared_tests):
         jobs.append("factory")
-    return {"products": ubuntu, "macos": longest_first(macos), "windows": windows,
+    return {"products": ubuntu, "macos": longest_first(macos), "macos_tests": not pull_request, "windows": windows,
             "windows_editor_only": windows_editor_only, "livecut_windows_only": livecut_windows_only,
             "research_gain": research_gain, "jobs": jobs}
 
@@ -244,7 +246,8 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
         stale.add("livecut")
     order = ("ubuntu", "realtime", "modules", "windows", "macos", "livecut", "website", "factory")
     return {"products": products if stale & {"ubuntu", "realtime"} else [],
-            "macos": longest_first(plugins) if "macos" in stale else [], "windows": plugins if "windows" in stale else [],
+            "macos": longest_first(plugins) if "macos" in stale else [], "macos_tests": True,
+            "windows": plugins if "windows" in stale else [],
             "windows_editor_only": False, "livecut_windows_only": livecut_windows_only, "research_gain": False,
             "jobs": [job for job in order if job in stale]}
 
@@ -358,6 +361,8 @@ def main():
     plan.add_argument("--base")
     plan.add_argument("--refresh", action="store_true",
                       help="plan a push to main: rerun only the jobs whose saved caches the change made stale")
+    plan.add_argument("--pull-request", action="store_true",
+                      help="plan a pull request: macOS builds and validates the plug-ins, the merge queue tests them")
     check = actions.add_parser("lint")
     check.add_argument("product")
     check.add_argument("build", type=Path)
@@ -374,7 +379,8 @@ def main():
         if args.refresh:
             result = refresh_checks(products, changes, lambda path: cache_keys_changed(args.base, path))
         else:
-            result = plan_checks(products, changes, version_only_projects(products, changes, args.base))
+            result = plan_checks(products, changes, version_only_projects(products, changes, args.base),
+                                 pull_request=args.pull_request)
         for name, value in result.items():
             print(f"{name}={json.dumps(value, separators=(',', ':'))}")
     elif args.action == "lint":

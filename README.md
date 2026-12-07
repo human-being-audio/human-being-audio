@@ -87,7 +87,8 @@ For the next product, reserve its slug and stable identifiers in the catalogue, 
 The protected `main` branch requires an up-to-date pull request and the GitHub Actions check
 `Studio PR checks`. That check waits for every job selected for the change. A documentation-only
 PR runs the workflow planner and the required check. Pull requests and the merge queue restore compiler caches from
-`main` without saving their own. A push to `main` reruns only the jobs whose caches it made stale (dependencies,
+`main` without saving their own. On macOS a pull request builds each plug-in and runs pluginval; its macOS tests run in
+the merge queue, before the change reaches `main`. A push to `main` reruns only the jobs whose caches it made stale (dependencies,
 toolchains, compiler flags, the website lockfile or a workflow's cache keys) and saves fresh ones. See the [measured PR timings](docs/native-pr-timing.md).
 
 ## Website development
