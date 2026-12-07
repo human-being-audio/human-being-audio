@@ -956,8 +956,9 @@ def program_list_gaps(slugs: Iterable[str], files: Collection[str], root: Path =
 
 
 def program_order_changes(slugs: Iterable[str], root: Path = ROOT, base: str = "origin/main") -> list[str]:
-    """Where a product's programs.txt moves a program `base` already lists, or puts a new one before it: a host keeps
-    a program by its number. Nothing is checked where `base` is not at hand (a shallow clone)."""
+    """Where a product's programs.txt drops a program `base` lists, moves one, or puts a new one before it: a host
+    keeps a program by its number. A file renamed in place (its line changed, every other line where it was) keeps
+    its number. Nothing is checked where `base` is not at hand (a shallow clone)."""
     changes: list[str] = []
     for slug in slugs:
         listing = f"products/{slug}/presets/programs.txt"
@@ -966,10 +967,15 @@ def program_order_changes(slugs: Iterable[str], root: Path = ROOT, base: str = "
             continue
         before = [line.strip() for line in shown.stdout.splitlines() if line.strip()]
         now = [line.strip() for line in (root / listing).read_text(encoding="utf-8").splitlines() if line.strip()]
-        kept = [line for line in before if line in now]
-        moved = next((i for i, (a, b) in enumerate(zip(now, kept)) if a != b), None)
-        if moved is not None:
-            changes.append(f"{listing}: program {moved} is {now[moved]}, where {base} has {kept[moved]}")
+        for number, old in enumerate(before):
+            new = now[number] if number < len(now) else None
+            if new == old or (new is not None and old not in now and new not in before):
+                continue
+            if old not in now:
+                changes.append(f"{listing}: {old}, program {number} on {base}, is gone")
+            else:
+                changes.append(f"{listing}: program {number} is {new}, where {base} has {old}")
+            break
     return changes
 
 

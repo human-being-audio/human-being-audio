@@ -597,9 +597,11 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "(`modules/plugin-host/include/hba/host/host_programs.h`):\n" + "\n".join(gaps))
         changes = repo_rules.program_order_changes(slugs)
         if changes:
-            self.fail("A host keeps a program by its number: keep every line `origin/main`'s `programs.txt` has, in "
-                      "its order, and add new presets after them. (Removing a factory preset renumbers the programs "
-                      "after it.)\n" + "\n".join(changes))
+            self.fail("A host keeps a program by its number: keep every line `origin/main`'s `programs.txt` has at "
+                      "its place, and add new presets after them. A factory preset's file may be renamed: change its "
+                      "line where it is. A factory preset on `origin/main` is never removed, as that renumbers every "
+                      "program after it: to retire one, keep its file and line and rework the preset.\n"
+                      + "\n".join(changes))
 
     def test_product_hues_stay_clear_of_alert_red(self):
         hits = repo_rules.alert_hue_hits(repo_rules.studio_products(), set(repo_rules.tracked_files()))
@@ -736,7 +738,7 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertTrue(any("src/PluginProcessor.h: does not answer" in g for g in gaps))
             self.assertTrue(any(g == "products/c/presets/programs.txt: missing" for g in gaps))
 
-    def test_program_order_changes_allow_only_additions_at_the_end(self):
+    def test_program_order_changes_allow_only_renames_in_place_and_additions_at_the_end(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             listing = root / "products/a/presets/programs.txt"
@@ -747,8 +749,16 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             git(["git", "add", "."])
             git(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base"])
             self.assertEqual(repo_rules.program_order_changes(["a", "b"], root, "HEAD"), [])
-            listing.write_text("one.json\nthree.json\nfour.json\n", encoding="utf-8")
+            listing.write_text("one.json\ntwo.json\nthree.json\nfour.json\n", encoding="utf-8")
             self.assertEqual(repo_rules.program_order_changes(["a"], root, "HEAD"), [])
+            listing.write_text("uno.json\ntwo.json\ntres.json\nfour.json\n", encoding="utf-8")
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "HEAD"), [])
+            listing.write_text("one.json\nthree.json\nfour.json\n", encoding="utf-8")
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "HEAD"),
+                             ["products/a/presets/programs.txt: two.json, program 1 on HEAD, is gone"])
+            listing.write_text("one.json\ntwo.json\n", encoding="utf-8")
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "HEAD"),
+                             ["products/a/presets/programs.txt: three.json, program 2 on HEAD, is gone"])
             listing.write_text("one.json\nfour.json\ntwo.json\nthree.json\n", encoding="utf-8")
             self.assertEqual(repo_rules.program_order_changes(["a"], root, "HEAD"),
                              ["products/a/presets/programs.txt: program 1 is four.json, where HEAD has two.json"])
