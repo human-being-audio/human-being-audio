@@ -54,6 +54,12 @@ void Presets::scan() {
     presets_ = hba::host::scanFactoryPresets<Preset>(
         PoleFieldPresetsData::namedResourceList, nullptr, PoleFieldPresetsData::namedResourceListSize,
         PoleFieldPresetsData::getNamedResource, parseFactory, categoryRank, false);
+    // The preset a new instance opens on leads the list (and its category, the first), so the arrows beside its name
+    // walk on from it and come back to it.
+    const auto opening =
+        std::find_if(presets_.begin(), presets_.end(), [](const Preset& p) { return p.name == kDefaultPreset; });
+    if (opening != presets_.end())
+        std::rotate(presets_.begin(), opening, opening + 1);
     hba::host::appendUserPresets(
         presets_, userDirectory(), hba::host::earlierUserPresetDirectory("Pole Field"),
         [this](std::string_view json) { return parseUser(json); }, kUserCategory);

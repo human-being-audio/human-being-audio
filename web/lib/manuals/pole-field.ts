@@ -17,7 +17,7 @@ const manual: ProductManual = {
     "To make the filter follow a bass line, send MIDI to Pole Field: the default Key route moves every pole with the note you play.",
   ],
   layout: [
-    "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage holds three pictures, each drawn from the formulas the engine runs. On the left is the cube, with its eight corners named, the slice at the morph’s depth and the puck you drag. In the middle is the response the fourteen poles and zeros make as it plays, for both channels, with the input’s spectrum behind it and a handle for the sub split. On the right is the z-plane those poles and zeros sit on. The line beside CUBE reads the topology, the poles and the routing.",
+    "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage holds three pictures, each drawn from the formulas the engine runs. On the left is the cube, with its eight corners named, the slice at the morph’s depth and the puck you drag. In the middle is the response the fourteen poles and zeros make as it plays, for both channels, with the input’s spectrum behind it and, with Sub lock on, a handle for the sub split. On the right is the z-plane those poles and zeros sit on. The line beside CUBE reads the topology, the poles and the routing.",
     "Under the pictures are the seven stations, Morph, Filter, Drive, Sub, Follow, Imprint and Output, each with a live picture of its part; click one to open its page in the deck. The source strip along the top holds Mod 1 to 4, Env, Key, Bend, Wheel, Slide, AT (aftertouch) and the matrix. Pole Field opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size.",
     "A new Pole Field, and every factory preset, carries these routes in the matrix: Mod 1 to Morph X and Mod 2 to Morph Y; Key to Freq at +100%, so the poles move one semitone for each semitone played above or below F1; Bend to Freq, by the bent semitones; the mod wheel to Morph Y; slide (CC74) to Morph X, both ways; and aftertouch to Morph Z and Drive. They are ordinary routes: change or remove them as you would any other.",
   ],
@@ -57,7 +57,7 @@ const manual: ProductManual = {
     {
       title: "Follower",
       body: [
-        "The envelope follower is the Env source: how loud what comes in is, from 0 to 1, to route to anything that moves. LISTENS TO is the Input (after Input gain) or the Sidechain; with no sidechain connected it listens to the input. Sens sets how hard it hears. Attack and Release are the times it takes to rise and to fall 90% of the way to a new level, and the display draws both, with a handle for each and the level now.",
+        "The envelope follower is the Env source: how loud what comes in is, from 0 to 1, to route to anything that moves. LISTENS TO is the Input (after Input gain) or the Sidechain; with no sidechain connected it listens to the input. Sens sets how hard it hears. Attack and Release are the times it takes to rise and to fall 90% of the way to a new level, and the display draws both against the time since the change, with a handle for each and the level now.",
         "The page also holds Motion, which scales the four Motion modulators’ routes. It does not change the Env routes.",
       ],
       sections: ["Follow"],
@@ -66,14 +66,14 @@ const manual: ProductManual = {
       title: "Imprint",
       body: [
         "Imprint finds the resonances of any sound, by 14th-order linear prediction, and puts them on one of the Imprint Cube’s four front corners: A top left, B top right, C bottom left and D bottom right. Drop a WAV, AIFF or FLAC on a corner, or click its LOAD, or click CAPTURE to imprint the last 32,768 samples that came in (0.68 s at 48 kHz). CLEAR gives the corner back its own shape. Each corner shows the response it plays.",
-        "Imprints play only on the Imprint Cube: click Play the Imprint Cube to switch to it. The back corners stay the cube’s own. Imprints are saved with your session and follow A/B and undo.",
+        "Imprints play only on the Imprint Cube: click Use the Imprint Cube to switch to it. The back corners stay the cube’s own. Imprints are saved with your session and follow A/B and undo.",
       ],
     },
     {
       title: "Output",
       body: [
         "The voicing column holds what MIDI plays with. GLIDE is how long the Key source takes to move 90% of the way to a new note; the first note glides from F1. QUALITY oversamples the filter and the drive 2×, 4× or 8×. Pole Field follows the last note held, and when you let go, Key stays on the last note, so a host stopping doesn’t drop the filter.",
-        "The levels picture shows the sample peaks in and out of each channel, the gain reduction and the latency Pole Field reports to your host. Input sets the level into the filter and the follower. Output sets the level of the filtered sound and the sub; Mix blends that with the dry input, which is delayed to stay in time and is not changed by Input or Output. With Limit on, a look-ahead limiter and then a soft clip hold the peak at the ceiling. With it off, only a soft clip from +6 dBFS stays.",
+        "The levels picture shows the sample peaks in and out of each channel, the gain reduction (down from the ceiling, on the same dB scale) and the latency Pole Field reports to your host. Input sets the level into the filter and the follower. Output sets the level of the filtered sound and the sub; Mix blends that with the dry input, which is delayed to stay in time and is not changed by Input or Output. With Limit on, a look-ahead limiter and then a soft clip hold the peak at the ceiling. With it off, only a soft clip from +6 dBFS stays.",
       ],
       sections: ["Output"],
     },
