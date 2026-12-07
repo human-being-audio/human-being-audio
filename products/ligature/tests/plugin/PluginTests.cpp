@@ -957,6 +957,8 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
         juce::MemoryBlock saved;
         {
             Host saving;
+            saving.processor->document().setName(std::string(renamed.was));
+            saving.processor->songChanged();
             saving.processor->state.state.setProperty(
                 PluginProcessor::kPresetNameProp,
                 juce::String::fromUTF8(renamed.was.data(), static_cast<int>(renamed.was.size())), nullptr);
@@ -965,6 +967,7 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
         Host restored;
         restored.processor->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
         CHECK(restored.processor->presetName() == renamed.is);
+        CHECK(restored.processor->document().song().name == renamed.is);
         const int index = restored.processor->presets.indexOf(std::string(renamed.is));
         REQUIRE(index >= 0);
         const auto& preset = shipped[static_cast<std::size_t>(index)];

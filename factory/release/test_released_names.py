@@ -67,21 +67,25 @@ class ReleasedNames(unittest.TestCase):
                       "favourites, with a product test that loads the old name:\n" + "\n".join(problems))
 
     def test_each_fixture_is_its_products_latest_release(self):
-        stale = []
+        stale, released = [], 0
         for product in sorted((ROOT / "products").iterdir()):
             try:
                 tag = released_names.latest_tag(product.name)
             except (OSError, subprocess.CalledProcessError):
                 self.skipTest("git and the release tags are needed")
+            released += tag is not None
             fixture = released_names.FIXTURES / f"{product.name}.json"
             if tag and (not fixture.is_file() or json.loads(fixture.read_text(encoding="utf-8"))["tag"] != tag):
                 stale.append(f"{product.name} ({tag})")
+        if not released:
+            self.skipTest("no release tags here: fetch them (git fetch --tags)")
         if stale:
             self.fail("A release is newer than the names it pins. Run python3 factory/release/released_names.py "
                       + " ".join(s.split(" ")[0] for s in stale) + ":\n" + "\n".join(stale))
 
     def test_renamed_tables_read_one_line_and_many_line_tables_and_escapes(self):
-        self.assertEqual(_unescape(r"Neo-Soul — Warm"), "Neo-Soul — Warm")
+        self.assertEqual(_unescape(r"Neo-Soul \u2014 Warm"), "Neo-Soul — Warm")
+        self.assertEqual(_unescape(r'A \"x\"'), 'A "x"')
         text = ('inline constexpr std::array<Renamed, 1> kRenamedPresets{\n    {{"A \\"x\\"", "B"}}};\n'
                 'inline constexpr std::array<Renamed, 2> kRenamedLabels{{\n    {"C", "D"},\n    {"E", "F"},\n}};\n')
         found = {name: dict(_PAIR.findall(body)) for name, body in _TABLE.findall(text)}

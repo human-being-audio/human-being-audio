@@ -717,6 +717,7 @@ void PluginProcessor::applyPendingRestore() {
 
 void PluginProcessor::applyRestore(std::optional<Song> song) {
     if (song) {
+        song->name = hba::host::presetNameNow(presets.all(), song->name, kRenamedPresets);
         document_.load(*song, false);
     } else {
         const int index = presets.indexOf(kDefaultPreset);

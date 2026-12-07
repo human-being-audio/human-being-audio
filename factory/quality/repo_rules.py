@@ -904,7 +904,7 @@ ARTIST_NAMES: tuple[str, ...] = (
 # ordinary words, so they stand here as the label strings and phrases that named a drive, not as the words.
 _DRIVE_WORDS = ("Mint", "Curry", "Saffron", "Onion", "Pepper", "Chili")
 RETIRED_NAMES: tuple[str, ...] = (
-    "HyperSaw", "Hypersaw", "Rate+Follow", "Analog Boost", "Spice", "Tube Screamer", "tube screamer",
+    "HyperSaw", "Hypersaw", "hypersaw", "Rate+Follow", "Analog Boost", "Spice", "Tube Screamer", "tube screamer",
     *(f'"{word}"' for word in (*_DRIVE_WORDS, "RAT")),
     *(f"{word} {kind}" for word in _DRIVE_WORDS
       for kind in ("Drive", "Overdrive", "Fuzz", "Bite", "Metal", "Stomp", "Screamer")))
@@ -916,7 +916,8 @@ ALLOWED_NAMES: tuple[tuple[str, str], ...] = (
 )
 
 _SHIPPED = re.compile(
-    r"^(?:products/[^/]+/(?:presets|docs|press|brand|patterns|fills|voices|packaging)/|products/[^/]+/README\.md$"
+    r"^(?:products/[^/]+/(?:presets|docs|press|brand|patterns|fills|voices|packaging)/"
+    r"|products/[^/]+/(?:README\.md|CMakeLists\.txt)$|design/|cmake/"
     r"|products/[^/]+/(?:core|engine|ui|plugin|src)/|modules/[^/]+/(?:include|src)/"
     r"|modules/studio-ui/(?:StudioAbout\.h|Product\.h\.in)$|factory/(?:release|showcase)/"
     r"|web/(?:app|lib|content|public)/|README\.md$|studio\.json$)")
