@@ -18,8 +18,16 @@ import { REQUIREMENTS } from "./requirements.ts";
 import { pluginPath } from "./structured-data.ts";
 
 // A plug-in's manual as one document holding every word of it. The website's page renders it
-// (app/plugins/[slug]/manual) and so does the copy every installer carries in place of a read-me
-// (lib/manual-html.ts, written at release by scripts/manual.ts), so the two say the same.
+// (app/plugins/[slug]/manual) and so does the copy every installer carries, so a player has it offline
+// (lib/manual-html.ts, written at release by scripts/manual.ts); one document keeps the two saying the same.
+
+// An installer's copy, for the version that installer holds. `newest` marks a copy written from newer sources
+// than that version's, as a bundle writes for a release made before installers carried the manual: such a
+// copy must not claim to be that version's manual.
+export interface PackagedCopy {
+  version: string;
+  newest: boolean;
+}
 
 export interface ManualPage {
   id: string;
@@ -58,8 +66,11 @@ export interface ManualDocument {
   description: string;
   crumbs: readonly InlineLink[];
   here: string;
-  // An installer's copy: which version it came with, and where the newest copy is.
-  edition: Paragraph | undefined;
+  // Only in an installer's copy: its window title, the version it came with and where the newest copy is,
+  // and where the installers put it.
+  packaged:
+    | { title: string; edition: Paragraph; installed: Paragraph }
+    | undefined;
   intro: readonly string[];
   learn: InlineLink | undefined;
   note: string | undefined;
@@ -92,6 +103,9 @@ export interface ManualDocument {
     notes: readonly InstallNote[];
     closing: readonly Paragraph[];
   };
+  credits:
+    | { id: string; title: string; body: readonly Paragraph[] }
+    | undefined;
 }
 
 const INSTALLED_NOTES = new Set<InstallNote["id"]>([
@@ -100,20 +114,55 @@ const INSTALLED_NOTES = new Set<InstallNote["id"]>([
   "linux",
 ]);
 
-// `version` makes the copy an installer carries.
+const packagedParts = (
+  name: string,
+  slug: ProductSlug,
+  { newest, version }: PackagedCopy
+): NonNullable<ManualDocument["packaged"]> => {
+  const home = STUDIO.website.replace(/^https?:\/\//u, "");
+  const latest = {
+    href: `${STUDIO.website}${manualPath(slug)}`,
+    text: `${home}${manualPath(slug)}`,
+  };
+  return {
+    edition: newest
+      ? [
+          `This copy describes ${name} as it stood when this installer was built, so it may differ from ${name} ${version}, the version the installer holds. The newest is at `,
+          latest,
+          ".",
+        ]
+      : [
+          `This copy came with ${name} ${version}. The newest is at `,
+          latest,
+          ".",
+        ],
+    installed: [
+      "Each installer puts this manual and the licence, LICENSE, in ",
+      { code: `/Library/Application Support/${STUDIO.publisher}/${name}` },
+      " on macOS and ",
+      { code: `Program Files\\${STUDIO.publisher}\\${name}` },
+      ` on Windows, and the Ubuntu archive has them in its ${name} folder.`,
+    ],
+    title: newest
+      ? `${name} manual · ${STUDIO.publisher}`
+      : `${name} ${version} manual · ${STUDIO.publisher}`,
+  };
+};
+
+// `copy` makes the copy an installer carries.
 export const manualDocument = (
   slug: ProductSlug,
-  version?: string
+  copy?: PackagedCopy
 ): ManualDocument => {
   const product = PRODUCTS_BY_SLUG[slug];
   const { name } = product;
   const manual = MANUALS[slug];
   const shared = kitSections(product);
-  const home = STUDIO.website.replace(/^https?:\/\//u, "");
+  // An installer's copy links the source of the version it installs, which its release tagged.
   const source =
-    version === undefined
+    copy === undefined
       ? `${STUDIO.repository}/tree/main/products/${slug}`
-      : `${STUDIO.repository}/tree/${slug}/v${version}/products/${slug}`;
+      : `${STUDIO.repository}/tree/${slug}/v${copy.version}/products/${slug}`;
   const pages =
     manual === undefined
       ? undefined
@@ -169,13 +218,6 @@ export const manualDocument = (
   const install = {
     closing: [
       [
-        "Every installer also puts this manual and the licence, LICENSE, in ",
-        { code: `/Library/Application Support/${STUDIO.publisher}/${name}` },
-        " on macOS and ",
-        { code: `Program Files\\${STUDIO.publisher}\\${name}` },
-        ` on Windows, and the Ubuntu archive has them in its ${name} folder.`,
-      ],
-      [
         `${name} is free software under ${product.license}. Its source is at `,
         { href: source, text: source.replace(/^https:\/\//u, "") },
         ".",
@@ -195,6 +237,10 @@ export const manualDocument = (
     requirementsTitle: "System requirements",
     title: "Install",
   };
+  const credits =
+    manual?.credits === undefined
+      ? undefined
+      : { body: manual.credits, id: "credits", title: "Credits" };
   return {
     contents: [
       quickStart,
@@ -202,23 +248,14 @@ export const manualDocument = (
       ...shared,
       reference,
       install,
+      ...(credits === undefined ? [] : [credits]),
     ].map(({ id, title }) => ({ href: `#${id}`, text: title })),
+    credits,
     crumbs: [
       { href: "/#plugins", text: "Plugins" },
       { href: pluginPath(slug), text: name },
     ],
     description: `How to play ${name}: a quick start, every page of the editor, presets, macros, modulation, undo and A/B, and every parameter with its range and default.`,
-    edition:
-      version === undefined
-        ? undefined
-        : [
-            `This copy came with ${name} ${version}. The newest is at `,
-            {
-              href: `${STUDIO.website}${manualPath(slug)}`,
-              text: `${home}${manualPath(slug)}`,
-            },
-            ".",
-          ],
     here: "Manual",
     hue: product.hue,
     install,
@@ -232,6 +269,7 @@ export const manualDocument = (
       manual === undefined
         ? `The guide to ${name}’s own pages is still being written. The quick start, the studio’s shared controls and the parameter reference below are complete, and the reference is generated from the plug-in’s code.`
         : undefined,
+    packaged: copy === undefined ? undefined : packagedParts(name, slug, copy),
     pages,
     quickStart,
     reference,

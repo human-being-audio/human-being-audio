@@ -272,7 +272,7 @@ class MacInstallerTests(Planned):
 
 class WindowsInstallerTests(Planned):
     def test_one_section_per_plug_in_installs_through_the_shared_macro(self):
-        script = bundle.nsis(self.manifest, "manuals")
+        script = bundle.nsis(self.manifest)
         sections = re.findall(r'(?m)^Section "([^"]+)" (\S+)$', script)
         self.assertEqual([name for name, _ in sections], [p["name"] for p in self.manifest["products"]])
         self.assertEqual(len({section for _, section in sections}), len(PAID))
@@ -286,7 +286,7 @@ class WindowsInstallerTests(Planned):
         self.assertNotRegex(script, r"(?m)^Section /o")
 
     def test_every_section_is_counted_offered_on_the_command_line_and_described(self):
-        script = bundle.nsis(self.manifest, "manuals")
+        script = bundle.nsis(self.manifest)
         for _, section in re.findall(r'(?m)^Section "([^"]+)" (\S+)$', script):
             for use in (f"!insertmacro UnselectSection ${{{section}}}", f"${{SectionIsSelected}} ${{{section}}}",
                         f"!insertmacro MUI_DESCRIPTION_TEXT ${{{section}}}", f"!insertmacro KeepNewer ${{{section}}} "):
@@ -304,7 +304,7 @@ class WindowsInstallerTests(Planned):
                 "Function KeepNewerInstalled, which windows-bundle.nsi's .onInit calls after SelectFromCommandLine "
                 "and before counting the plug-ins left to install, and its KeepNewer macro compares the installed "
                 "DisplayVersion with ${VersionCompare} and unticks and locks (SF_RO) the section when it is newer")
-        script = bundle.nsis(self.manifest, "manuals")
+        script = bundle.nsis(self.manifest)
         guard = script[script.index("Function KeepNewerInstalled"):]
         guard = guard[:guard.index("FunctionEnd")]
         self.assertIn("SetRegView 64", guard, todo)
@@ -371,9 +371,7 @@ class WindowsInstallerTests(Planned):
         path = Path(self.tmp.name) / "sections.nsh"
         manifest = Path(self.tmp.name) / "bundle.json"
         manifest.write_text(json.dumps(self.manifest))
-        argv = ["bundle.py", "nsis", str(manifest), str(path)]
-        with mock.patch.object(sys, "argv", argv), mock.patch.object(release, "manual"):
-            bundle.main()
+        subprocess.run([sys.executable, str(HERE / "bundle.py"), "nsis", str(manifest), str(path)], check=True)
         self.assertTrue(path.read_bytes().startswith(b"\xef\xbb\xbf"))
 
     def test_sign_list_names_each_standalone_and_vst3_binary(self):

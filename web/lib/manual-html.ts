@@ -3,12 +3,12 @@ import type { ProductSlug } from "./catalog.ts";
 import { oklchToHex } from "./color.ts";
 import type { Paragraph } from "./inline.ts";
 import { isCode } from "./inline.ts";
-import type { ManualDocument } from "./manual-document.ts";
+import type { ManualDocument, PackagedCopy } from "./manual-document.ts";
 import { manualDocument } from "./manual-document.ts";
 
-// The manual as one HTML file that every installer carries in place of a read-me: everything inline,
-// so it opens offline by double-click, and its Content-Security-Policy lets it fetch nothing. The words
-// are the website's (lib/manual-document.ts); tests/browser/manual.spec.ts compares the two.
+// The manual as the one HTML file every installer carries: everything inline, so it opens offline by
+// double-click wherever the plug-in is installed, and its Content-Security-Policy lets it fetch nothing. The
+// words are the website's (lib/manual-document.ts); tests/browser/manual.spec.ts compares the two.
 
 const ESCAPES: Record<string, string> = {
   '"': "&quot;",
@@ -89,7 +89,7 @@ ${rows}
   );
 };
 
-const install = ({ install: notes }: ManualDocument): string => {
+const install = ({ install: notes, packaged }: ManualDocument): string => {
   const requirements = notes.requirements
     .map(
       ({ system, details }) =>
@@ -105,7 +105,10 @@ ${body.map((paragraph) => `<p>${rich(paragraph)}</p>`).join("\n")}
 </section>`
     )
     .join("\n");
-  const closing = notes.closing
+  const closing = [
+    ...(packaged === undefined ? [] : [packaged.installed]),
+    ...notes.closing,
+  ]
     .map((paragraph) => `<p>${rich(paragraph)}</p>`)
     .join("\n");
   return section(
@@ -193,13 +196,11 @@ td:last-child:not(.mono) { min-width: 18rem; color: var(--ink-2); }
 }
 `;
 
-// `version` makes the copy an installer carries, which names that version and where the newest copy is.
-export const manualHtml = (slug: ProductSlug, version?: string): string => {
-  const doc = manualDocument(slug, version);
+// `copy` makes the copy an installer carries, which says what version it describes and where the newest is.
+export const manualHtml = (slug: ProductSlug, copy?: PackagedCopy): string => {
+  const doc = manualDocument(slug, copy);
   const documentTitle =
-    version === undefined
-      ? `${doc.title} · ${STUDIO.publisher}`
-      : `${doc.name} ${version} manual · ${STUDIO.publisher}`;
+    doc.packaged?.title ?? `${doc.title} · ${STUDIO.publisher}`;
   const crumbs = [
     ...doc.crumbs.map(
       ({ href, text }) => `${link(href, text)}<span aria-hidden="true">/</span>`
@@ -245,7 +246,7 @@ ${page.references.map(({ href, text }) => `<p class="page-ref">${link(href, text
 ${crumbs}
 </nav>
 <h1>${escape(doc.title)}</h1>
-${doc.edition === undefined ? "" : `<p class="edition">${rich(doc.edition)}</p>`}
+${doc.packaged === undefined ? "" : `<p class="edition">${rich(doc.packaged.edition)}</p>`}
 <div class="lede">
 ${paragraphs(doc.intro)}
 ${learn}
@@ -269,6 +270,7 @@ ${pages}
 ${doc.shared.map(({ id, title, body }) => section(id, title, paragraphs(body))).join("\n")}
 ${reference(doc)}
 ${install(doc)}
+${doc.credits === undefined ? "" : section(doc.credits.id, doc.credits.title, doc.credits.body.map((paragraph) => `<p>${rich(paragraph)}</p>`).join("\n"))}
 </div>
 </main>
 </body>

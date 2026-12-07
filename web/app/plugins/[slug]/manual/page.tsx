@@ -116,14 +116,15 @@ const Reference = ({
   </>
 );
 
-// Every word comes from lib/manual-document.ts, which also writes the copy each installer carries.
+// Every word comes from lib/manual-document.ts, which also writes the copy each installer carries. The parts
+// only that copy has (`packaged`) are not drawn here.
 const ManualPage = async ({ params }: ManualPageProps) => {
   const { slug } = await params;
   if (!isProductSlug(slug)) {
     notFound();
   }
   const manual = manualDocument(slug);
-  const { install, pages, quickStart, reference } = manual;
+  const { credits, install, pages, quickStart, reference } = manual;
 
   return (
     <main className="manual" id="main" style={hueStyle(manual.hue)}>
@@ -241,6 +242,17 @@ const ManualPage = async ({ params }: ManualPageProps) => {
             </p>
           ))}
         </section>
+
+        {credits !== undefined && (
+          <section aria-labelledby={`${credits.id}-title`} id={credits.id}>
+            <h2 id={`${credits.id}-title`}>{credits.title}</h2>
+            {credits.body.map((paragraph) => (
+              <p key={plainText(paragraph)}>
+                <RichText text={paragraph} />
+              </p>
+            ))}
+          </section>
+        )}
       </div>
     </main>
   );

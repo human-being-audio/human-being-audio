@@ -13,15 +13,18 @@ import {
   PRODUCTS_BY_SLUG,
   STUDIO,
 } from "../lib/catalog.ts";
+import { plainText } from "../lib/inline.ts";
 import type { ManualDocument } from "../lib/manual-document.ts";
 import { manualDocument } from "../lib/manual-document.ts";
 import { manualHtml } from "../lib/manual-html.ts";
 import { MANUALS, manualPath, PARAMETER_REFERENCES } from "../lib/manuals.ts";
 
-// The manual every installer carries in place of the developer read-me (factory/release/release.py manual).
+// The manual every installer carries, so a player has it offline (factory/release/release.py manual).
 const web = fileURLToPath(new URL("..", import.meta.url));
 const repo = path.join(web, "..");
 const VERSION = "9.8.7";
+const OWN = { newest: false, version: VERSION };
+const NEWEST = { newest: true, version: VERSION };
 
 const escape = (text: string): string =>
   text
@@ -70,8 +73,8 @@ void test("every plug-in in studio.json has what its manual is written from", ()
 
 void test("an installer's manual holds every word and link of the website's, and names its version", () => {
   for (const slug of PRODUCT_SLUGS) {
-    const html = manualHtml(slug, VERSION);
-    const document: ManualDocument = manualDocument(slug, VERSION);
+    const html = manualHtml(slug, OWN);
+    const document: ManualDocument = manualDocument(slug, OWN);
     const tagged = document.reference.sections.some(({ parameters }) =>
       parameters.some(({ automatable }) => !automatable)
     );
@@ -103,7 +106,7 @@ void test("an installer's manual holds every word and link of the website's, and
     }
   }
   const site = manualDocument("remanence");
-  assert.equal(site.edition, undefined);
+  assert.equal(site.packaged, undefined);
   assert.ok(
     JSON.stringify(site.install.closing).includes(
       `tree/main/products/remanence`
@@ -111,9 +114,92 @@ void test("an installer's manual holds every word and link of the website's, and
   );
 });
 
+void test("only an installer's copy says where installers put it, which is false of releases before it", () => {
+  for (const slug of PRODUCT_SLUGS) {
+    const { packaged } = manualDocument(slug, OWN);
+    assert.ok(packaged !== undefined);
+    const installed = escape(plainText(packaged.installed).slice(0, 40));
+    assert.ok(manualHtml(slug, OWN).includes(installed), slug);
+    assert.ok(
+      !manualHtml(slug).includes(installed),
+      `${slug}'s web manual says what only an installer's copy may: ${installed}`
+    );
+    assert.ok(!manualHtml(slug).includes('class="edition"'), slug);
+  }
+});
+
+void test("a copy written from newer sources than the version it installs does not claim to be that version's", () => {
+  for (const slug of PRODUCT_SLUGS) {
+    const { name } = PRODUCTS_BY_SLUG[slug];
+    const html = manualHtml(slug, NEWEST);
+    assert.ok(html.includes(`<title>${escape(name)} manual · `), slug);
+    assert.ok(!html.includes(`${escape(name)} ${VERSION} manual`), slug);
+    assert.ok(!html.includes("came with"), slug);
+    assert.ok(
+      html.includes(
+        escape(
+          `This copy describes ${name} as it stood when this installer was built, so it may differ from ${name} ${VERSION}, the version the installer holds.`
+        )
+      ),
+      slug
+    );
+    assert.ok(
+      html.includes(`href="${STUDIO.website}${manualPath(slug)}"`),
+      slug
+    );
+    // The source link is the installed version's, whose release tagged it.
+    assert.ok(html.includes(`tree/${slug}/v${VERSION}/products/${slug}`), slug);
+  }
+});
+
+// Installers carry the manual, not the product's README, so the people running a plug-in learn its credits
+// and the licences of what it is built from there.
+void test("a README's credits reach the manual", () => {
+  const heading = /^## (?:Credits|Acknowledg\w*|Thanks|Third[- ]party\b.*)$/imu;
+  for (const slug of PRODUCT_SLUGS) {
+    const readme = path.join(repo, "products", slug, "README.md");
+    if (!existsSync(readme)) {
+      continue;
+    }
+    const text = readFileSync(readme, "utf-8");
+    const found = heading.exec(text);
+    if (found === null) {
+      continue;
+    }
+    const todo = `products/${slug}/README.md has a ${found[0].slice(3)} section; installers carry the manual, not the README: put it in \`credits\` in web/lib/manuals/${slug}.ts`;
+    const { credits } = manualDocument(slug);
+    assert.ok(credits !== undefined && credits.body.length > 0, todo);
+    const written = credits.body.map(plainText).join("\n");
+    const section = text.slice(found.index).split(/^## /mu)[1] ?? "";
+    for (const { groups } of section.matchAll(/\*\*(?<name>[^*]+)\*\*/gu)) {
+      assert.ok(
+        written.includes(groups?.name ?? ""),
+        `${todo} (${groups?.name})`
+      );
+    }
+  }
+  const livecut = (manualDocument("livecut-redux").credits?.body ?? [])
+    .map(plainText)
+    .join("\n");
+  for (const credit of [
+    "Remy Muller",
+    "GPL v2 or later",
+    "Nick Collins",
+    "Livecut-GUI 0.1",
+    "Inter",
+    "AGPLv3",
+    "VST3 SDK is MIT-licensed",
+  ]) {
+    assert.ok(
+      livecut.includes(credit),
+      `Livecut Redux's credits lack ${credit}`
+    );
+  }
+});
+
 void test("an installer's manual opens offline and fetches nothing", () => {
   for (const slug of PRODUCT_SLUGS) {
-    const html = manualHtml(slug, VERSION);
+    const html = manualHtml(slug, OWN);
     assert.match(
       html,
       /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">/u
@@ -215,12 +301,21 @@ void test("the manual script runs on plain Node and writes the packaged manual",
   try {
     const out = path.join(folder, "Remanence manual.html");
     execFileSync(process.execPath, [script, "remanence", VERSION, out]);
-    assert.equal(readFileSync(out, "utf-8"), manualHtml("remanence", VERSION));
+    assert.equal(readFileSync(out, "utf-8"), manualHtml("remanence", OWN));
+    execFileSync(process.execPath, [
+      script,
+      "remanence",
+      VERSION,
+      out,
+      "--newest",
+    ]);
+    assert.equal(readFileSync(out, "utf-8"), manualHtml("remanence", NEWEST));
     const other = path.join(folder, "other.html");
     for (const args of [
       ["not-a-plug-in", VERSION, other],
       ["remanence", "v1", other],
       ["remanence", VERSION],
+      ["remanence", VERSION, other, "--latest"],
     ]) {
       assert.throws(
         () =>
