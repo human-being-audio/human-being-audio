@@ -264,7 +264,7 @@ TEST_CASE("Every factory preset parses strictly, rests its macros, and is not a 
         CHECK(preset->params.real(sb::ParamId::ghostBelow) == 0.36f);
         ++count;
     }
-    CHECK(count == 22);
+    CHECK(count == 50);
 }
 
 TEST_CASE("All 6 physical modal geometries are finite and strictly positive", "[core]") {

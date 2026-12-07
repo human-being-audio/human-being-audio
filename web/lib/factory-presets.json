@@ -358,45 +358,73 @@
       {
         "category": "Clap & Slap",
         "presets": [
+          "Dirty Neuro Clap",
+          "Finger Snap",
+          "Hand Slap",
           "Hyperpop SOPHIE Slap",
           "Layered Neuro Clap",
           "Soft Bounce Industrial Clap",
+          "Thick Body Clap",
+          "Tight Stack Clap",
           "Warehouse Rim Clap"
         ]
       },
       {
         "category": "FX & Hats",
         "presets": [
+          "Grain Shaker",
           "Laser Zap Perc",
+          "Open Trash Hat",
           "Pitch-Drop Impact Boom",
-          "Razor Neuro Hat"
+          "Razor Neuro Hat",
+          "Rising Pitch Zap",
+          "Stutter Blip",
+          "Tight Closed Hat",
+          "Wood Block Knock"
         ]
       },
       {
         "category": "Metallic",
         "presets": [
           "Cyber Pipe Cowbell",
+          "Dark Bell Toll",
           "Digital Wrap Cyber Rim",
           "Glass Bell Perc",
           "Kirchhoff Anvil Hit",
-          "Metallic Bar Gong"
+          "Metallic Bar Gong",
+          "Neuro Metal Stab",
+          "Ride Bell Ping",
+          "Scrap Metal Clang",
+          "Tuned Plate Ping"
         ]
       },
       {
         "category": "Snare",
         "presets": [
+          "Crunch Neuro Snare",
+          "Folded Grime Snare",
           "Halftime Brick Snare",
           "Hollow Clank Snare",
           "Liquid Rim Snare",
           "Mefjus Steel Snap",
           "Neuro Crack 185Hz",
+          "Piccolo Ring Snare",
           "Rectifier Neuro Snare",
-          "Studio Acoustic Brass"
+          "Rimshot Crack Snare",
+          "Roller Snap Snare",
+          "Side Stick Click",
+          "Soft Wire Snare",
+          "Studio Acoustic Brass",
+          "Wide Air Snare"
         ]
       },
       {
         "category": "Toms",
         "presets": [
+          "Driven Fill Tom",
+          "High Rack Tom",
+          "Low Hand Drum",
+          "Sine Drop Tom",
           "Techno Jungle Tom",
           "Tensioned Floor Tom",
           "Timpani Sub Roll"
@@ -404,7 +432,7 @@
       }
     ],
     "kind": "presets",
-    "total": 22
+    "total": 50
   },
   "lineage": {
     "categories": [
