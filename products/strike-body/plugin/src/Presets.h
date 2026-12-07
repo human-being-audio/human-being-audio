@@ -10,7 +10,9 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sb {
@@ -31,6 +33,9 @@ class Presets {
     void reloadFromState();
 
     static juce::File userDirectory();
+    // How the player's presets are read: the scan lists a file only when this reads it, and the library
+    // imports one only then (HostPrograms::readerOf).
+    static std::optional<PresetData> parseUser(std::string_view json);
     void scanPresets();
 
   private:

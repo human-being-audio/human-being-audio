@@ -18,6 +18,7 @@
 #pragma once
 
 #include <hba/host/editor_scale.h>
+#include <hba/host/preset_files.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <studio/Product.h>
 
@@ -48,6 +49,9 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
         std::function<void(const std::string& name)> setCurrentName;
         std::function<void()> rescan; // reads the player's folder again
         juce::File userFolder;        // ~/Music/Human Being Audio/<Product>/Presets
+        // Whether the product can play a preset file's text, as its scan of the player's folder decides; any thread
+        // (an import asks it on the library's worker before writing anything).
+        PresetReader reads;
     };
 
     // `bank` is the product's presets object: declare this after it, as it reads the bank's list once built.
@@ -137,8 +141,19 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
     // Set by the editor while it is open (ProgramRoute), so a program the host picks is one undo step.
     std::function<void(int index)> loadThroughEditor;
 
+    // Bank::reads: the product's static Presets::parseUser, which its scan of the player's folder reads them with.
+    template <typename PresetsT> static PresetReader readerOf() {
+        static_assert(
+            requires(std::string_view json) { static_cast<bool>(PresetsT::parseUser(json)); },
+            "Give the product's Presets a public static parseUser(std::string_view json) and read the "
+            "player's folder with it (appendUserPresets): an import asks it before writing a file, so a "
+            "preset the product can't play is never imported.");
+        return [](std::string_view json) { return static_cast<bool>(PresetsT::parseUser(json)); };
+    }
+
     // The usual glue: a presets object with entries() or all(), load(index), currentName(), setCurrentName(name), a
-    // public scanPresets() or scan(), and a static userDirectory(). A product whose loading does more starts from this.
+    // public scanPresets() or scan(), and static userDirectory() and parseUser(json). A product whose loading does
+    // more starts from this.
     template <typename PresetsT> static Bank bankOf(PresetsT& presets) {
         static_assert(
             requires { PresetsT::userDirectory(); },
@@ -171,6 +186,7 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
                 presets.rescan();
         };
         bank.userFolder = PresetsT::userDirectory();
+        bank.reads = readerOf<PresetsT>();
         return bank;
     }
 

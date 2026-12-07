@@ -56,10 +56,10 @@ class PresetLibrary {
     // Imports `files` into the player's folder, as the import dialog's choice does.
     void importFiles(std::vector<std::filesystem::path> files) {
         inBackground(
-            [files = std::move(files)] {
+            [files = std::move(files), reads = programs_.bank().reads] {
                 std::vector<PresetImport> read;
                 for (const auto& file : files)
-                    read.push_back(readPresetImport(file, hba::product::presetVersion));
+                    read.push_back(readPresetImport(file, hba::product::presetVersion, reads));
                 return read;
             },
             [this](std::vector<PresetImport> read) {
@@ -270,14 +270,23 @@ class PresetLibrary {
             });
         };
         if (!item.result) {
-            tell("Preset not imported", describePresetFile(item.result, hba::product::name, "be imported"), next);
+            // Every file refused when it was read is told at once, and the rest go on.
+            std::vector<PresetFileResult> refused{item.result};
+            const auto taken = std::stable_partition(imports_.begin(), imports_.end(),
+                                                     [](const PresetImport& other) { return other.result.ok(); });
+            for (auto it = taken; it != imports_.end(); ++it)
+                refused.push_back(it->result);
+            imports_.erase(taken, imports_.end());
+            tell(refused.size() == 1 ? "Preset not imported" : "Presets not imported",
+                 describeRefusedImports(refused, hba::product::name), next);
             return;
         }
         const auto folder = folders().front();
         const bool asked = dialog_.openWith(
             item.result.name,
-            [folder, body = item.text](const std::string& name, bool replace) { // a copy: it may wait for a turn
-                return importUserPreset(folder, body, name, replace, moveToSystemTrash);
+            [folder, body = item.text, reads = programs_.bank().reads](const std::string& name,
+                                                                       bool replace) { // a copy: it may wait a turn
+                return importUserPreset(folder, body, name, replace, moveToSystemTrash, reads);
             },
             &over_, {"Import preset", "Import", "Preset not imported", replacingWords()}, next);
         if (!asked) { // a rename's conversation is open: this one waits for it

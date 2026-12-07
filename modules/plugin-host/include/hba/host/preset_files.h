@@ -223,15 +223,20 @@ inline PresetFileResult findUserPresetFile(const std::vector<std::filesystem::pa
     return result;
 }
 
-// A file the player picked to import, read and checked: a JSON object, at most kMaxPresetBytes, and not written by
-// a newer version than `newestVersion` (the newest this build's factory bank carries; 0 when the product's presets
-// carry none). Whether the product can play it, its own reader decides once it is in the folder.
+// Whether the product can play a preset file's text: the reader its scan of the player's folder lists them with
+// (HostPrograms::Bank::reads). A file it refuses is never imported, as the scan would leave it out unseen.
+using PresetReader = std::function<bool(std::string_view text)>;
+
+// A file the player picked to import, read and checked: a JSON object, at most kMaxPresetBytes, not written by a
+// newer version than `newestVersion` (the newest this build's factory bank carries; 0 when the product's presets
+// carry none), and one the product's `reads` takes.
 struct PresetImport {
     PresetFileResult result;
     std::string text;
 };
 
-inline PresetImport readPresetImport(const std::filesystem::path& source, int newestVersion) {
+inline PresetImport readPresetImport(const std::filesystem::path& source, int newestVersion,
+                                     const PresetReader& reads) {
     PresetImport out;
     out.result.file = source;
     auto text = detail::readFileText(source, out.result);
@@ -245,6 +250,10 @@ inline PresetImport readPresetImport(const std::filesystem::path& source, int ne
     out.result.name = trimPresetName(presetNameIn(*text, source));
     if (newestVersion > 0 && presetVersionIn(root) > newestVersion) {
         out.result.status = PresetFileStatus::newer;
+        return out;
+    }
+    if (!reads || !reads(*text)) {
+        out.result.status = PresetFileStatus::notPreset;
         return out;
     }
     out.result.status = PresetFileStatus::done;
@@ -267,16 +276,19 @@ inline bool trashForReplace(const std::filesystem::path& target, const TrashFile
 } // namespace detail
 
 // Writes an imported preset's `text` into `folder` under `name` (its "name" set to it). A clash is `exists` unless
-// `replace` is set, and replacing moves the preset already there to the trash first.
+// `replace` is set, and replacing moves the preset already there to the trash first. Text the product's `reads`
+// refuses is never written, and sends nothing to the trash.
 inline PresetSaveResult importUserPreset(const std::filesystem::path& folder, std::string_view text,
-                                         std::string_view name, bool replace, const TrashFile& trash) {
+                                         std::string_view name, bool replace, const TrashFile& trash,
+                                         const PresetReader& reads) {
     namespace fs = std::filesystem;
     PresetSaveResult result;
     result.name = trimPresetName(name);
-    if (detail::parseObject(text).is_null()) { // never an empty or broken file under a preset's name
+    const auto named = withPresetName(text, result.name);
+    if (detail::parseObject(text).is_null() || !reads || !reads(named)) {
         result.status = PresetSaveStatus::writeFailed;
         result.file = folder;
-        result.reason = "What was read is not a preset.";
+        result.reason = "What was read is not a preset this plug-in can open.";
         return result;
     }
     const auto stem = presetFileStem(result.name);
@@ -286,7 +298,7 @@ inline PresetSaveResult importUserPreset(const std::filesystem::path& folder, st
         if (fs::exists(fs::symlink_status(target, ec)) && !detail::trashForReplace(target, trash, result))
             return result;
     }
-    return writeUserPreset(folder, result.name, withPresetName(text, result.name), false);
+    return writeUserPreset(folder, result.name, named, false);
 }
 
 // Renames the player's preset `file` to `name` in its own folder: its "name" is rewritten, it is saved under the
@@ -418,6 +430,19 @@ inline std::string describePresetFile(const PresetFileResult& result, std::strin
         return quoted + " couldn't " + std::string(failedTo) + "." + because;
     }
     return {};
+}
+
+// What the player is told, once, about the files an import refused: each file and why, a line each.
+inline std::string describeRefusedImports(const std::vector<PresetFileResult>& refused, std::string_view product) {
+    if (refused.size() == 1)
+        return describePresetFile(refused.front(), product, "be imported");
+    constexpr std::size_t kListed = 8;
+    std::string out = std::to_string(refused.size()) + " files weren't imported:";
+    for (std::size_t i = 0; i < std::min(refused.size(), kListed); ++i)
+        out += "\n" + describePresetFile(refused[i], product, "be imported");
+    if (refused.size() > kListed)
+        out += "\nAnd " + std::to_string(refused.size() - kListed) + " more.";
+    return out;
 }
 
 } // namespace hba::host
