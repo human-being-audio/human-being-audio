@@ -184,19 +184,30 @@ jobs:
       - id: pins
         if: runner.os == 'Windows'
         shell: pwsh
-        # The release's own script pins its toolchain. A release cut before the script printed its pins builds
-        # with the toolchain uncached, which the script then installs and checks itself.
+        env:
+          TAG: ${{ matrix.product.tag }}
+        # The release's own script pins its toolchain. One cut before the script printed its pins names them only
+        # in its download file names.
         run: |
           if ((Get-Command ./cmake/windows-release.ps1).Parameters.ContainsKey('Pins')) {
             ./cmake/windows-release.ps1 -Pins >> $env:GITHUB_OUTPUT
+            exit $LASTEXITCODE
           }
+          $text = Get-Content -Raw ./cmake/windows-release.ps1
+          $llvm = [regex]::Match($text, 'LLVM-(\d+\.\d+\.\d+)-win64')
+          $ccache = [regex]::Match($text, 'ccache-(\d+\.\d+(?:\.\d+)?)-windows-x86_64')
+          if (!$llvm.Success -or !$ccache.Success) {
+            throw "cmake/windows-release.ps1 at $env:TAG has no -Pins and names no LLVM or ccache download to read the pins from."
+          }
+          "llvm=$($llvm.Groups[1].Value)" >> $env:GITHUB_OUTPUT
+          "ccache=$($ccache.Groups[1].Value)" >> $env:GITHUB_OUTPUT
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: runner.os == 'Windows' && steps.pins.outputs.llvm
+        if: runner.os == 'Windows'
         with:
           path: C:\Program Files\LLVM
           key: llvm-win64-${{ steps.pins.outputs.llvm }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: runner.os == 'Windows' && steps.pins.outputs.ccache
+        if: runner.os == 'Windows'
         with:
           path: .tools
           key: ccache-win64-${{ steps.pins.outputs.ccache }}

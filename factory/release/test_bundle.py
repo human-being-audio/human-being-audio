@@ -539,12 +539,11 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn(expected, shared)
         self.assertEqual(sum(key.startswith("uses: actions/cache@") for key in shared), 4)
         # The payload checks out each product's release tag and asks that tag's own script for its Windows toolchain
-        # pins; a tag cut before the script printed them builds with the toolchain uncached.
+        # pins, which a tag cut before the script printed them names only in its download file names.
         self.assertIn("id: pins #0", shared)
         for key in shared:
             if not key.startswith("uses: actions/checkout@") and key != "id: pins #0":
-                payload = re.sub(r" && steps\.pins\.outputs\.(?:llvm|ccache)$", "", payload_steps[key], flags=re.M)
-                self.assertEqual(payload, release_steps[key], key)
+                self.assertEqual(payload_steps[key], release_steps[key], key)
 
     def test_universal_macos_ccache_key_hashes_the_macos_visage_patch(self):
         # The cache never re-saves under a key it matched, so a patch the key ignores would leave

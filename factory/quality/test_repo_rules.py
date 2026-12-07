@@ -867,7 +867,10 @@ class WorkflowPinTests(unittest.TestCase):
                     "          key: llvm-win64-23.1.6\n"
                     "          key: ccache-win64-4.14.4\n"
                     "        run: echo LLVM 23.1.7 or 23.1.70\n"
-                    "        run: curl -O .../llvmorg-24.1.0/LLVM-24.1.0-win64.msi\n"),
+                    "        run: curl -O .../llvmorg-24.1.0/LLVM-24.1.0-win64.msi\n"
+                    # bundle.yml reads an older release tag's pins out of its script's download names.
+                    "          $llvm = [regex]::Match($text, 'LLVM-(\\d+\\.\\d+\\.\\d+)-win64')\n"
+                    "          $ccache = [regex]::Match($text, 'ccache-(\\d+\\.\\d+(?:\\.\\d+)?)-windows-x86_64')\n"),
                 "cmake/windows-release.ps1": "$llvmVersion = '23.1.7'\n$ccacheVersion = '4.14.4'\n",
             })
             self.assertEqual(repo_rules.release_workflows(files, root), [
