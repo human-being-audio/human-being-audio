@@ -110,7 +110,7 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   featured one FIRST so its device is the one Live shows. Kit mode keys by pitch class: 36 Main, 37 Ghost, 38 Rim,
   39 Roll. Takes (172 BPM, 16 bars; `~/.cache/hba-media/work/strike-body/cfg/gen_sets.py` writes the sets):
   `snare` Neuro Crack 185Hz (Body page, the editor's default; Metal and Smack automated, with Layered Neuro Clap
-  and Razor Neuro Hat behind), `punch` Mefjus Steel Snap (Punch page; Punch and Tight), `metal` Kirchhoff Anvil
+  and Razor Neuro Hat behind), `punch` Steel Snap (Punch page; Punch and Tight), `metal` Kirchhoff Anvil
   Hit (Shell page; Metal and Smack, with Rectifier Neuro Snare and the hat). Hat `outputDb` -9, clap -4.5.
 - Factory macros are unrouted ("Macro 1" to "Macro 8", all 0), so the sets automate the performance parameters
   Punch, Tight, Metal and Smack (host parameters 8-11, normalised; Tight is -1..1, so 0.5 is rest). Do not caption

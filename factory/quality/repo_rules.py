@@ -820,7 +820,6 @@ MEASURED_CLAIMS: tuple[tuple[str, str], ...] = (
     ("products/lineage/README.md", "7-voice analog Reese"),
     ("products/lineage/README.md", "`Analog Reese`"),
     ("products/lineage/ui/src/deck.cpp", "True-peak limiter"),
-    ("products/strike-body/README.md", "`Warm Analog`"),
     ("products/torus-glide/README.md", "4× true-peak look-ahead limiter"),
     ("products/valence/README.md", "**Analog Ladder**"),
     ("products/valence/README.md", "`Analog Boost`"),
@@ -897,7 +896,7 @@ def measured_claim_hits(files: Iterable[str], allow: Collection[tuple[str, str]]
 OTHER_MARKS: tuple[str, ...] = (
     "Virus", "DSP56300", "Nord", "Clavia", "Kemper", "E-MU", "E-mu", "Morpheus", "Proteus", "Buchla", "MS-20",
     "Korg", "Moog", "Minimoog", "Roland", "MPC", "Akai", "Serum", "Omnisphere", "Kontakt", "Oberheim", "TB-303",
-    "TR-808", "TR-909")
+    "TR-808", "TR-909", "Rhodes", "Vocaloid")
 ARTIST_NAMES: tuple[str, ...] = (
     "Mefjus", "SOPHIE", "Squarepusher", "Burial", "Photek", "Noisia", "Phace", "Skream", "Aphex Twin", "Goldie",
     "Calyx", "Teebee", "Dillinja", "Ed Rush", "Alix Perez", "Ivy Lab", "Billain", "Sub Focus", "Skrillex")
@@ -905,19 +904,24 @@ ARTIST_NAMES: tuple[str, ...] = (
 ALLOWED_NAMES: tuple[tuple[str, str], ...] = (
     ("*", "products/*/core/include/*/renamed.h"),  # what a release renamed, so old presets and sessions still load
     ("Buchla", "products/pole-field/core/src/legacy.cpp"),  # 1.1.3's labels, by which its presets convert
+    ("MS-20", "modules/dsp/include/hba/dsp/filter.h"),  # a model's former name, by which saved filters still load
 )
 
 _SHIPPED = re.compile(
-    r"^(?:products/[^/]+/(?:presets|docs|press)/|products/[^/]+/README\.md$"
+    r"^(?:products/[^/]+/(?:presets|docs|press|brand|patterns|fills|voices|packaging)/|products/[^/]+/README\.md$"
     r"|products/[^/]+/(?:core|engine|ui|plugin|src)/|modules/[^/]+/(?:include|src)/"
-    r"|factory/showcase/|web/(?:app|lib|content|public)/|README\.md$|studio\.json$)")
-_NOT_SHIPPED = re.compile(r"(?:^|/)(?:tests?|fixtures)/|(?:^|/)(?:LICEN[CS]E|NOTICE|COPYING)[^/]*$")
-_SHIPPED_TEXT = {".md", ".json", ".ts", ".tsx", ".js", ".mjs", ".txt", ".html", ".cmake"} | _C_SUFFIXES
+    r"|modules/studio-ui/(?:StudioAbout\.h|Product\.h\.in)$|factory/(?:release|showcase)/"
+    r"|web/(?:app|lib|content|public)/|README\.md$|studio\.json$)")
+_NOT_SHIPPED = re.compile(
+    r"(?:^|/)(?:tests?|fixtures)/|(?:^|/)test_[^/]*$|(?:^|/)(?:LICEN[CS]E|NOTICE|COPYING)[^/]*$")
+# Text an installer, a script that writes one, or a picture shows; "" is a script without a suffix.
+_SHIPPED_TEXT = ({".md", ".json", ".ts", ".tsx", ".js", ".mjs", ".txt", ".html", ".cmake", ".svg", ".py", ".sh",
+                  ".ps1", ".nsi", ".swift", ".plist", ".in", ""} | _C_SUFFIXES)
 
 
 def _shown_text(path: str, text: str) -> list[tuple[int, str]]:
     """What a file shows: a C++ file's string literals, a CMake file without its comments, any other file whole."""
-    if Path(path).suffix in _C_SUFFIXES:
+    if Path(path).suffix in _C_SUFFIXES or path.endswith(".h.in"):
         return [(text.count("\n", 0, m.start()) + 1, m.group()) for m in _C_TOKENS.finditer(text)
                 if m.lastgroup not in ("line", "block") and m.group().startswith(('"', 'R"'))]
     if Path(path).suffix == ".cmake" or Path(path).name == "CMakeLists.txt":
@@ -928,14 +932,15 @@ def _shown_text(path: str, text: str) -> list[tuple[int, str]]:
 def other_name_hits(files: Iterable[str], names: Iterable[str] = OTHER_MARKS + ARTIST_NAMES,
                     allow: Collection[tuple[str, str]] = ALLOWED_NAMES,
                     root: Path = ROOT) -> tuple[list[str], list[str]]:
-    """Each place a listed name stands in shipped or published text or in a shipped file's name (a preset's, a
-    clip's: any case, words split by - or _), and each allowed (name, glob) that matched nothing."""
+    """Each place a listed name stands in shipped or published text or in a shipped file's or folder's name (a
+    preset's, a clip's: any case, words split by - or _), and each allowed (name, glob) that matched nothing."""
     names = tuple(names)
     in_text = {name: re.compile(rf"(?<![\w-]){re.escape(name)}(?!\w)") for name in names}
-    in_file_name = {name: re.compile(rf"(?<![a-z0-9]){re.escape(name).replace(r'\ ', '[-_ ]')}(?![a-z0-9])", re.I)
-                    for name in names}
+    spaced = {name: re.escape(name).replace(r"\ ", "[-_ ]") for name in names}
+    in_file_name = {name: re.compile(rf"(?<![a-z0-9]){spaced[name]}(?![a-z0-9])", re.I) for name in names}
     seen: set[tuple[str, str]] = set()
     hits: list[str] = []
+    folders: set[str] = set()
 
     def found(path: str, mark: str, where: str) -> None:
         allowed = [(m, g) for m, g in allow if m in ("*", mark) and fnmatch.fnmatchcase(path, g)]
@@ -948,6 +953,12 @@ def other_name_hits(files: Iterable[str], names: Iterable[str] = OTHER_MARKS + A
         if not _SHIPPED.match(path) or _NOT_SHIPPED.search(path):
             continue
         name = Path(path).name
+        for folder in (str(parent) for parent in Path(path).parents if str(parent) != "."):
+            if folder not in folders:
+                folders.add(folder)
+                for mark, pattern in in_file_name.items():
+                    if pattern.search(Path(folder).name):
+                        found(folder, mark, f"{folder}/ (its name)")
         for mark, pattern in in_file_name.items():
             if pattern.search(Path(name).stem):
                 found(path, mark, f"{path} (its name)")
@@ -963,6 +974,38 @@ def other_name_hits(files: Iterable[str], names: Iterable[str] = OTHER_MARKS + A
                     found(path, mark, f"{path}:{number}")
     stale = [f"({mark!r}, {glob!r})" for mark, glob in allow if (mark, glob) not in seen]
     return hits, stale
+
+
+def _quote(token: str) -> str:
+    body = token.lstrip("rRbBfFuUtT")
+    return body[:3] if body[:3] in ('"""', "'''") else body[:1]
+
+
+def newer_python_fstring_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Each f-string in the factory's Python whose replacement field holds a backslash or the f-string's own
+    quote: Python 3.12 reads those, the macOS system Python (3.9) cannot import the file. Read only by 3.12 and
+    later, whose tokenizer splits an f-string into its parts."""
+    if sys.version_info < (3, 12):
+        return []
+    hits: list[str] = []
+    for path in sorted(files):
+        if not (path.startswith("factory/") and path.endswith(".py")):
+            continue
+        quotes: list[str] = []
+        try:
+            text = (root / path).read_text(encoding="utf-8")
+            for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+                name = tokenize.tok_name[tok.type]
+                if quotes and name in ("STRING", "FSTRING_START") and (
+                        "\\" in tok.string or _quote(tok.string) == quotes[-1]):
+                    hits.append(f"{path}:{tok.start[0]}")
+                if name == "FSTRING_START":
+                    quotes.append(_quote(tok.string))
+                elif name == "FSTRING_END":
+                    quotes.pop()
+        except (OSError, UnicodeDecodeError, tokenize.TokenError, SyntaxError):
+            continue
+    return hits
 
 
 KIT_ALERT_HUE = 28.0

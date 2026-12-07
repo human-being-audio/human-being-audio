@@ -1,5 +1,6 @@
 import functools
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -293,11 +294,13 @@ class CatalogueNameTests(unittest.TestCase):
         hits, stale = repo_rules.other_name_hits(repo_rules.tracked_files())
         if hits:
             self.fail("Another company's product name, or an artist's name, stands in shipped or published text "
-                      "(presets and their file names, release notes, READMEs, press, parameter references, the "
-                      "website, the clips, a plug-in's strings). Say what ours does in its own words. A label or "
-                      "preset renamed keeps its old name in products/<product>/core/include/<ns>/renamed.h, so old "
-                      "presets, sessions and favourites still load. Where a name stands for what a product works "
-                      "with, add (name, glob) to ALLOWED_NAMES in factory/quality/repo_rules.py:\n"
+                      "(presets and their file and folder names, release notes, READMEs, press, parameter "
+                      "references, the website, the clips, brand art, patterns, installers, a plug-in's strings). "
+                      "Say what ours does in its own words. A label or preset renamed keeps its old name in "
+                      "products/<product>/core/include/<ns>/renamed.h, so old presets, sessions and favourites still "
+                      "load. Where the word is honest there (a credit to a person, the common noun it also is, or "
+                      "what a product works with, such as a DAW or a kit map), add (name, glob) naming that one file "
+                      "to ALLOWED_NAMES in factory/quality/repo_rules.py, with a comment saying why:\n"
                       + "\n".join(hits))
         if stale:
             self.fail("Remove the entries of ALLOWED_NAMES in factory/quality/repo_rules.py that no longer match "
@@ -320,21 +323,56 @@ class CatalogueNameTests(unittest.TestCase):
                 "web/lib/catalog.ts": 'const a = "with MPC swing";\nconst b = "Hyperpop slap";\n',
                 "web/public/audio/ab/04-sophie-slap.mp3": "",
                 "docs/notes.md": "Kemper\n",
+                "products/ab/brand/logo/ab-logotype.svg": "<text>Ab, after the Korg</text>\n",
+                "products/ab/patterns/akai-swing.json": "{}\n",
+                "products/ab/presets/Rhodes Keys/01-warm.json": '{"name": "Warm"}\n',
+                "products/ab/packaging/macos/scripts/preinstall": 'echo "Kemper"\n',
+                "modules/studio-ui/Product.h.in": '// Roland\nconstexpr auto kName = "@NAME@ for Serum users";\n',
+                "factory/release/windows.nsi": '!define WELCOME "Like a Nord"\n',
+                "factory/release/test_release.py": '"Nord"\n',
             })
             hits, stale = repo_rules.other_name_hits(
                 files, allow=(("*", "products/*/core/include/*/renamed.h"), ("Buchla", "products/xy/legacy.cpp")),
                 root=root)
             self.assertEqual(hits, [
+                "factory/release/windows.nsi:1: Nord",
+                "modules/studio-ui/Product.h.in:2: Serum",
                 "products/ab/README.md:1: MS-20",
                 "products/ab/README.md:2: Moog",
+                "products/ab/brand/logo/ab-logotype.svg:1: Korg",
                 "products/ab/core/src/legacy.cpp:1: Buchla",
+                "products/ab/packaging/macos/scripts/preinstall:1: Kemper",
+                "products/ab/patterns/akai-swing.json (its name): Akai",
                 "products/ab/plugin/CMakeLists.txt:2: Nord",
                 "products/ab/presets/02-mefjus-snap.json (its name): Mefjus",
                 "products/ab/presets/02-mefjus-snap.json:1: Buchla",
+                "products/ab/presets/Rhodes Keys/ (its name): Rhodes",
                 "web/lib/catalog.ts:1: MPC",
                 "web/public/audio/ab/04-sophie-slap.mp3 (its name): SOPHIE",
             ])
             self.assertEqual(stale, ["('Buchla', 'products/xy/legacy.cpp')"])
+
+
+class FactoryPythonTests(unittest.TestCase):
+    def test_factory_python_imports_on_the_macos_system_python(self):
+        hits = repo_rules.newer_python_fstring_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("These f-strings hold a backslash or their own quote inside a {...} field. Python 3.12 reads "
+                      "that; the macOS system Python (3.9) cannot import the file, so the whole suite stops there. "
+                      "Compute the value before the f-string and put the name in the braces:\n" + "\n".join(hits))
+
+    @unittest.skipIf(sys.version_info < (3, 12), "the tokenizer splits f-strings from Python 3.12")
+    def test_newer_python_fstring_hits_find_a_backslash_or_a_reused_quote_in_a_field(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "factory/a.py": ("x = rf\"{n.replace(r'\\ ', '-')}\"\n"
+                                 "y = f\"{d[\"k\"]}\"\n"
+                                 "z = f\"{d['k']!r:>{w}} \\n\"\n"
+                                 "q = f'''{d[\"k\"]}'''\n"),
+                "research/b.py": "x = f\"{d[\"k\"]}\"\n",
+            })
+            self.assertEqual(repo_rules.newer_python_fstring_hits(files, root), ["factory/a.py:1", "factory/a.py:2"])
 
 
 GOOD_NOTE = """# Ab 1.2.3
