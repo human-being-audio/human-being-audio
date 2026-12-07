@@ -37,6 +37,8 @@ class Shell {
 
     enum class Pointer { move, down, drag, up, doubleClick, wheel };
     void openOffscreen(int width, int height);
+    // Shows the editor at `scale` of its design size (1 = 100 %), as the size menu does.
+    void showAt(float scale);
     // Ticks the editor as if `ticks` frames of `dtSeconds` passed.
     void advance(int ticks, float dtSeconds = 1.0f / 60.0f);
     void pointer(Pointer phase, float designX, float designY, bool shift = false, float wheel = 0.0f);
@@ -49,6 +51,8 @@ class Shell {
     // keyboard focus would have it. False when none took it.
     bool key(visage::KeyCode code, int modifiers = 0);
     void capture(const std::string& path);
+    // The editor as it draws now, in pixels.
+    visage::Screenshot screenshot();
     void draw(); // draws the current state, as a frame on screen would
     // Ticks and draws `frames` frames; returns the mean wall time of one, in milliseconds.
     double measureFrame(int frames);
