@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The factory presets as the host's program list (a VST3 host's "Program", an Audio Unit's factory presets), the
-// same in every product. The list is presets/programs.txt, in its order: a program keeps its number from release to
-// release, and new presets are added at the end (a repo rule holds it). The player's own presets are not programs.
+// same in every product. The list is presets/programs.txt, in its order (first written in the library's order): a
+// program keeps its number from release to release, and new presets are added at the end (a repo rule holds it), so
+// a preset added later may sit elsewhere in the library. The player's own presets are not programs.
 //
 // - Picking a program loads that factory preset exactly as picking it in the library does: while the editor is open
 //   it is one undo step on the slot (A or B) being edited; with the editor closed it is not on the undo list.
@@ -58,9 +59,11 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
                  std::span<const std::string_view> programs)
         : processor_(processor), session_(session), bank_(std::move(bank)), programs_(programs.begin(), programs.end()) {
         lastName_ = bank_.currentName();
-        current_.store(std::max(0, programOf(lastName_)));
-        if (programOf(lastName_) >= 0)
-            remember(current_.load());
+        const int program = programOf(lastName_);
+        current_.store(std::max(0, program));
+        settled_.store(program >= 0);
+        if (program >= 0)
+            remember(program);
         session_.addListener(this);
     }
 
@@ -83,16 +86,25 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
         return juce::String::fromUTF8(text.data(), static_cast<int>(text.size()));
     }
     void select(int program) {
-        if (program < 0 || program >= factoryCount() || program == current_.load())
+        if (program < 0 || program >= factoryCount())
             return;
-        current_.store(program);
-        if (juce::MessageManager::existsAndIsCurrentThread()) {
+        // Without a message thread at all (a command-line renderer) there is nothing to wait for.
+        auto* const messages = juce::MessageManager::getInstanceWithoutCreating();
+        if (messages == nullptr || messages->isThisTheMessageThread()) {
+            // A session reloaded just before is read first, so the program it is on is never loaded over it.
+            if (messages != nullptr)
+                handleUpdateNowIfNeeded();
+            if (program == current_.load() && settled_.load())
+                return;
+            current_.store(program);
             apply(program);
             return;
         }
+        if (program == current_.load() && settled_.load() && !isUpdatePending())
+            return;
         juce::MessageManager::callAsync([this, alive = std::weak_ptr<bool>(alive_), program] {
             if (const auto live = alive.lock(); live && *live)
-                apply(program);
+                select(program);
         });
     }
 
@@ -167,6 +179,7 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
             bank_.load(index);
         hostPicked_.store(false);
         setLastName(bank_.currentName());
+        settled_.store(true);
         remember(program);
     }
 
@@ -194,6 +207,7 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
         if (!setLastName(std::move(now)) || program < 0 || hostPicked_.load())
             return;
         const bool changed = program != current_.exchange(program);
+        settled_.store(true);
         remember(program);
         if (changed)
             processor_.updateHostDisplay(juce::AudioProcessor::ChangeDetails{}.withProgramChanged(true));
@@ -205,6 +219,7 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
         const int saved = session_.getProperty(kHostProgramProperty, -1);
         if (saved >= 0 && saved < factoryCount())
             current_.store(saved);
+        settled_.store(true);
         triggerAsyncUpdate();
     }
 
@@ -225,6 +240,8 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
     Bank bank_;
     std::vector<std::string_view> programs_;
     std::atomic<int> current_{0};
+    // False only while a new instance shows no factory preset: then picking program 0 loads it.
+    std::atomic<bool> settled_{false};
     std::mutex nameLock_;
     std::string lastName_;
     std::atomic<bool> hostPicked_{false};

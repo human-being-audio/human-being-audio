@@ -20,7 +20,6 @@
 20-neuro-formant-crawler.json
 21-comb-resin-roller.json
 22-phaser-canyon-mid.json
-23-speaker-safe-warm-sub.json
 24-buchla-iron-fang.json
 25-bode-helical-neuro.json
 26-stagger5-rectifier-fang.json
@@ -35,6 +34,7 @@
 35-halftime-strata-ghost.json
 36-halftime-tectonic-drop.json
 37-halftime-freeze-monolith.json
+23-speaker-safe-warm-sub.json
 38-pure-obsidian-anchor.json
 39-sub-fold-boiler.json
 40-strata-sub-harmonics.json

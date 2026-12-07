@@ -58,6 +58,12 @@ reports milliseconds per ticked-and-drawn frame, sounding and idle (Valence: ~1.
 - **Ableton Live opens an empty device panel when a plug-in has more than 64 automatable parameters.** Keep the
   macros first (parameters 0–7) and at most 64 automatable; setup choices (oversampling, bend range, octave,
   routing selectors) go non-automatable.
+- **The host's program list is the factory bank** (`hba/host/host_programs.h`: `HostPrograms programs{*this,
+  presets};` after the processor's presets, and the five program calls forward to it). Its order is
+  `presets/programs.txt`, append-only (a repo rule). A pick loads as the library does (one undo step with the
+  editor open); picking the current program does nothing, so a reloaded session is never overwritten. With more
+  than one program, JUCE's VST3 wrapper adds an automatable Program parameter: it is not in `getParameters()`, so
+  the 64 count above does not see it — check a product at 64 in Live.
 - **The meter is red only for a real over** (a peak at 0 dBFS). A limiter catching peaks under its ceiling is
   normal for a hot bass preset and gets its own gain-reduction mark; painting it red made every Tract Form
   preset look like it was clipping.

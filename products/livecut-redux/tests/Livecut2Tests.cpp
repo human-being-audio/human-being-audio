@@ -145,13 +145,14 @@ TEST_CASE("All 32 factory presets load cleanly and produce finite stereo audio",
 
     const auto& bank = proc.getPresets().all();
     REQUIRE(bank.size() >= 32);
-    CHECK(proc.getNumPrograms() == static_cast<int>(bank.size()));
+    // The host's programs are the factory presets alone; the player's own follow them in the bank.
+    REQUIRE(proc.getNumPrograms() == static_cast<int>(hba::product::programs.size()));
 
     TestPlayHead head;
     proc.setPlayHead(&head);
     juce::MidiBuffer midi;
 
-    for (int i = 0; i < static_cast<int>(bank.size()); ++i) {
+    for (int i = 0; i < proc.getNumPrograms(); ++i) {
         proc.setCurrentProgram(i);
         CHECK(proc.getProgramName(i).toStdString() == bank[static_cast<std::size_t>(i)].name);
 
