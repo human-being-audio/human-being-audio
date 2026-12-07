@@ -239,6 +239,8 @@ struct ParamSpec {
     // How far a route at amount 1 moves it, in octaves or in its own units. Zero: two octaves on a
     // logarithmic scale, otherwise half the range.
     float modReach = 0.0f;
+    // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
+    float mutate = 0.0f;
 };
 
 namespace choices {
@@ -256,9 +258,10 @@ inline constexpr std::array<std::string_view, 2> tractPos{"Pre", "Post"};
 inline constexpr std::array<std::string_view, 4> voiceModel{"Sine", "Saw", "Pulse", "PD"};
 inline constexpr std::array<std::string_view, 7> stack{"1", "2", "3", "4", "5", "6", "7"};
 // Clean is a plain 24 dB/oct Butterworth, which ignores Resonance and Drive.
-inline constexpr std::array<std::string_view, 6> filterType{"Clean", "Ladder", "MS-20", "Low-pass", "Notch", "Post-P1"};
+inline constexpr std::array<std::string_view, 6> filterType{"Clean",    "Ladder", "Sallen-Key",
+                                                            "Low-pass", "Notch",  "Post-P1"};
 inline constexpr std::array<std::string_view, 11> foldType{
-    "Fold",     "Sine",     "Tube",         "Buchla",    "Clip",        "Parabolic",
+    "Fold",     "Sine",     "Tube",         "West Fold", "Clip",        "Parabolic",
     "Asym 7:1", "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce",
 };
 inline constexpr std::array<std::string_view, 6> sculptCount { "1", "2", "3", "4", "5", "6" };
@@ -364,6 +367,10 @@ constexpr ParamSpec moved(ParamSpec spec, ModScale scale, float reach = 0.0f) {
     spec.modReach = reach;
     return spec;
 }
+constexpr ParamSpec mutates(float share, ParamSpec s) {
+    s.mutate = share;
+    return s;
+}
 } // namespace detail
 
 // Only a modulator's depth is automatable: the rest shapes it rather than performs it, and Live shows an
@@ -392,6 +399,9 @@ constexpr ParamSpec moved(ParamSpec spec, ModScale scale, float reach = 0.0f) {
 
 #define TF_MACRO(n) detail::moved(detail::amount("macro" #n, "Macro " #n, 0.0f), ModScale::none)
 
+// Mutate (detail::mutates) varies the growl: the coupled pair's shape and PM, the tract, the folds, the filter and
+// sculpt, and the envelope. It leaves alone the macros, Beat, the pair's tuning (ratios, detune, phases) and models,
+// the stack, the sub's crossover, split, fit and level, the layers' levels, the modulators, the voicing and the output.
 // Reach and Drive sit where a velocity-0 note sits: the default patch's
 // velocity routes add 0.525 octave and 0.0875 at full velocity (Coupled Reese's 96 and 0.42).
 inline constexpr std::array<ParamSpec, kParamCount> kParams{{
@@ -403,20 +413,21 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     TF_MACRO(6),
     TF_MACRO(7),
     TF_MACRO(8),
-    detail::amount("coupling", "Coupling", 0.72f),
+    detail::mutates(0.2f, detail::amount("coupling", "Coupling", 0.72f)),
     detail::amount("beat", "Beat", 0.38f),
-    detail::ranged("reach", "Reach", 2.0f, 256.0f, 66.7161f, Unit::harmonic, 0.0f),
-    detail::amount("tract", "Tract", 0.61f),
-    detail::amount("warp", "Warp", 0.46f),
-    detail::ranged("sculpt", "Sculpt", 1.5f, 48.0f, 6.0f, Unit::harmonic, 0.0f),
-    detail::amount("motion", "Motion", 0.78f),
-    detail::amount("width", "Width", 0.64f),
+    detail::mutates(0.15f, detail::ranged("reach", "Reach", 2.0f, 256.0f, 66.7161f, Unit::harmonic, 0.0f)),
+    detail::mutates(0.2f, detail::amount("tract", "Tract", 0.61f)),
+    detail::mutates(0.25f, detail::amount("warp", "Warp", 0.46f)),
+    detail::mutates(0.15f, detail::ranged("sculpt", "Sculpt", 1.5f, 48.0f, 6.0f, Unit::harmonic, 0.0f)),
+    detail::mutates(0.2f, detail::amount("motion", "Motion", 0.78f)),
+    detail::mutates(0.15f, detail::amount("width", "Width", 0.64f)),
     detail::ranged("glide", "Glide", 0.0f, 500.0f, 12.5f, Unit::ms, 3.0f),
     detail::toggle("phaseReset", "Phase reset", true),
     detail::toggle("beatLock", "Beat lock", false),
-    detail::ranged("punchAmt", "Punch", 0.0f, 24.0f, 0.0f, Unit::semitones),
-    detail::moved(detail::ranged("punchMs", "Punch time", 5.0f, 180.0f, 32.0f, Unit::ms, 2.0f, false),
-                  ModScale::octaves),
+    detail::mutates(0.15f, detail::ranged("punchAmt", "Punch", 0.0f, 24.0f, 0.0f, Unit::semitones)),
+    detail::mutates(0.2f,
+                    detail::moved(detail::ranged("punchMs", "Punch time", 5.0f, 180.0f, 32.0f, Unit::ms, 2.0f, false),
+                                  ModScale::octaves)),
     detail::ranged("aDetune", "A detune", -50.0f, 50.0f, 19.0f, Unit::cents),
     detail::ranged("bDetune", "B detune", -50.0f, 50.0f, -19.0f, Unit::cents),
     detail::moved(detail::ranged("aRatio", "A ratio", 0.25f, 8.0f, 1.0f, Unit::ratio, 0.0f), ModScale::octaves, 1.0f),
@@ -424,35 +435,37 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     // The voices' phases move 90 degrees at full depth.
     detail::moved(detail::ranged("aPhase", "A phase", 0.0f, 360.0f, 0.0f, Unit::degrees), ModScale::wrap, 90.0f),
     detail::moved(detail::ranged("bPhase", "B phase", 0.0f, 360.0f, 180.0f, Unit::degrees), ModScale::wrap, 90.0f),
-    detail::bipolar("aPm", "A PM", 0.62f),
-    detail::bipolar("bPm", "B PM", -0.48f),
+    detail::mutates(0.2f, detail::bipolar("aPm", "A PM", 0.62f)),
+    detail::mutates(0.2f, detail::bipolar("bPm", "B PM", -0.48f)),
     detail::choice("aModel", "A model", choices::voiceModel, 0, false),
     detail::choice("bModel", "B model", choices::voiceModel, 0, false),
-    detail::amount("aShape", "A shape", 0.16f),
-    detail::amount("bShape", "B shape", 0.16f),
+    detail::mutates(0.25f, detail::amount("aShape", "A shape", 0.16f)),
+    detail::mutates(0.25f, detail::amount("bShape", "B shape", 0.16f)),
     detail::choice("stack", "Stack", choices::stack, 0, false),
-    detail::amount("spread", "Spread", 0.35f, false),
-    detail::choice("fbTime", "Feedback time", choices::fbTime, 2),
-    detail::amount("fbAmount", "Feedback", 0.49f),
-    detail::choice("vowelA", "Vowel A", choices::vowel, 1),
-    detail::choice("vowelB", "Vowel B", choices::vowel, 5),
-    detail::amount("morph", "Morph", 0.63f),
-    detail::moved(detail::ranged("tractShift", "Shift", -24.0f, 24.0f, 0.0f, Unit::semitones), ModScale::linear, 18.0f),
-    detail::amount("tractQ", "Tract Q", 0.50f),
+    detail::mutates(0.2f, detail::amount("spread", "Spread", 0.35f, false)),
+    detail::mutates(0.15f, detail::choice("fbTime", "Feedback time", choices::fbTime, 2)),
+    detail::mutates(0.2f, detail::amount("fbAmount", "Feedback", 0.49f)),
+    detail::mutates(0.2f, detail::choice("vowelA", "Vowel A", choices::vowel, 1)),
+    detail::mutates(0.2f, detail::choice("vowelB", "Vowel B", choices::vowel, 5)),
+    detail::mutates(0.25f, detail::amount("morph", "Morph", 0.63f)),
+    detail::mutates(0.15f, detail::moved(detail::ranged("tractShift", "Shift", -24.0f, 24.0f, 0.0f, Unit::semitones),
+                                         ModScale::linear, 18.0f)),
+    detail::mutates(0.2f, detail::amount("tractQ", "Tract Q", 0.50f)),
     detail::choice("tractPos", "Tract pos", choices::tractPos, 0, false),
-    detail::choice("foldType", "Fold type", choices::foldType, 0),
-    detail::amount("drive", "Drive", 0.3325f),
-    detail::amount("asym", "Asym", 0.18f),
-    detail::amount("weight", "Weight", 0.3f),
+    detail::mutates(0.15f, detail::choice("foldType", "Fold type", choices::foldType, 0)),
+    detail::mutates(0.2f, detail::amount("drive", "Drive", 0.3325f)),
+    detail::mutates(0.2f, detail::amount("asym", "Asym", 0.18f)),
+    detail::mutates(0.2f, detail::amount("weight", "Weight", 0.3f)),
     detail::choice("filterType", "Filter", choices::filterType, 0, false),
-    detail::amount("filterRes", "Resonance", 0.25f),
-    detail::amount("filterDrive", "Filter drive", 0.0f),
+    detail::mutates(0.2f, detail::amount("filterRes", "Resonance", 0.25f)),
+    detail::mutates(0.2f, detail::amount("filterDrive", "Filter drive", 0.0f)),
     detail::choice("filterPos", "Filter pos", choices::tractPos, 1, false),
-    detail::bipolar("sculptDepth", "Sculpt depth", -0.5f),
+    detail::mutates(0.2f, detail::bipolar("sculptDepth", "Sculpt depth", -0.5f)),
     detail::choice("sculptCount", "Sculpt bands", choices::sculptCount, 2),
-    detail::moved(detail::ranged("sculptSpread", "Sculpt spread", 1.2f, 4.0f, 2.0f, Unit::ratio, 0.0f),
-                  ModScale::octaves, 1.0f),
-    detail::amount("sculptRes", "Sculpt resonance", 0.5f),
+    detail::mutates(0.2f,
+                    detail::moved(detail::ranged("sculptSpread", "Sculpt spread", 1.2f, 4.0f, 2.0f, Unit::ratio, 0.0f),
+                                  ModScale::octaves, 1.0f)),
+    detail::mutates(0.2f, detail::amount("sculptRes", "Sculpt resonance", 0.5f)),
     detail::choice("sculptMode", "Sculpt mode", choices::sculptMode, 0, false),
     detail::ranged("midGain", "Mid", -12.0f, 12.0f, 0.0f, Unit::dB),
     detail::ranged("sideGain", "Side", -12.0f, 12.0f, 4.2f, Unit::dB),
@@ -460,16 +473,20 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::moved(detail::ranged("subSplit", "Sub split", 1.5f, 6.0f, 2.75f, Unit::harmonic, 0.0f), ModScale::octaves,
                   1.0f),
     detail::ranged("fit", "Fit", 0.0f, 360.0f, 0.0f, Unit::degrees),
-    detail::amount("subWarmth", "Sub warmth", 0.22f),
+    detail::mutates(0.2f, detail::amount("subWarmth", "Sub warmth", 0.22f)),
     detail::amount("subLevel", "Sub", 0.5f),
     detail::amount("growlLevel", "Growl", 1.0f),
-    detail::amount("squash", "Squash", 0.3f),
-    detail::moved(detail::ranged("ampAttack", "Attack", 1.0f, 500.0f, 2.0f, Unit::ms, 2.5f, false), ModScale::octaves),
-    detail::moved(detail::ranged("ampDecay", "Decay", 10.0f, 2000.0f, 180.0f, Unit::ms, 2.5f, false),
-                  ModScale::octaves),
-    detail::amount("ampSustain", "Sustain", 1.0f),
-    detail::moved(detail::ranged("ampRelease", "Release", 5.0f, 2000.0f, 30.0f, Unit::ms, 2.5f, false),
-                  ModScale::octaves),
+    detail::mutates(0.2f, detail::amount("squash", "Squash", 0.3f)),
+    detail::mutates(0.15f,
+                    detail::moved(detail::ranged("ampAttack", "Attack", 1.0f, 500.0f, 2.0f, Unit::ms, 2.5f, false),
+                                  ModScale::octaves)),
+    detail::mutates(0.2f,
+                    detail::moved(detail::ranged("ampDecay", "Decay", 10.0f, 2000.0f, 180.0f, Unit::ms, 2.5f, false),
+                                  ModScale::octaves)),
+    detail::mutates(0.15f, detail::amount("ampSustain", "Sustain", 1.0f)),
+    detail::mutates(0.2f,
+                    detail::moved(detail::ranged("ampRelease", "Release", 5.0f, 2000.0f, 30.0f, Unit::ms, 2.5f, false),
+                                  ModScale::octaves)),
     // How far a soft note falls below a full one: level x (1 - this x (1 - velocity)).
     detail::amount("ampVelocity", "Velocity", 0.21f, false),
     detail::toggle("limit", "Limit", true, false),

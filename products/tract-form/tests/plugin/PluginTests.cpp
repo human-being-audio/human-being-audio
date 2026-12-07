@@ -1,7 +1,10 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include "tf/renamed.h"
+#include <hba/core/test/renamed.h>
 #include <hba/host/editor_scale.h>
+#include <hba/host/render_quality_probe.h>
 #include <memory>
 
 #include <catch2/catch_approx.hpp>
@@ -1043,4 +1046,85 @@ TEST_CASE("an import tells once about the files Tract Form can't read, writes no
     CHECK(folder.getChildFile("Imported B.json").existsAsFile());
     bank.userFolder = userFolder;
     root.deleteRecursively();
+}
+
+TEST_CASE("a preset saved with a choice's old label is imported and read as its new one", "[plugin][presets]") {
+    Preset preset;
+    preset.name = "Old Labels";
+    int renamedChoices = 0;
+    for (std::size_t i = 0; i < kParams.size(); ++i) {
+        for (const auto& renamed : kRenamedLabels) {
+            const auto& choices = kParams[i].choices;
+            const auto at = std::find(choices.begin(), choices.end(), renamed.is);
+            if (at != choices.end()) {
+                preset.params.values[i] = static_cast<float>(at - choices.begin());
+                ++renamedChoices;
+            }
+        }
+    }
+    REQUIRE(renamedChoices >= static_cast<int>(kRenamedLabels.size()));
+    auto old = hba::core::Json::parse(serialisePreset(preset));
+    for (std::size_t i = 0; i < kParams.size(); ++i)
+        for (const auto& renamed : kRenamedLabels)
+            hba::core::test::restoreOldLabel(old, kParams[i].key, renamed);
+    const auto oldText = old.dump();
+    for (const auto& renamed : kRenamedLabels)
+        REQUIRE(oldText.find("\"" + std::string(renamed.was) + "\"") != std::string::npos);
+
+    Host host;
+    PluginModel model(host.processor);
+    juce::Component over;
+    auto& bank = host.processor.programs.bank();
+    const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                          .getChildFile("hba-import-" + juce::String(juce::Random::getSystemRandom().nextInt64()));
+    const auto source = root.getChildFile("Chosen");
+    const auto folder = root.getChildFile("Presets");
+    REQUIRE(source.createDirectory());
+    const auto file = source.getChildFile("old-labels.json");
+    REQUIRE(file.replaceWithText(juce::String::fromUTF8(oldText.c_str())));
+    const auto userFolder = bank.userFolder;
+    bank.userFolder = folder;
+    const auto written = folder.getChildFile("Old Labels.json");
+    {
+        hba::host::PresetLibrary library(host.processor.programs, model, over);
+        library.importFiles({hba::host::utf8Path(file.getFullPathName().toStdString())});
+        for (int turn = 0; turn < 2000 && !written.existsAsFile(); ++turn) {
+            juce::Thread::sleep(1);
+            runMessageLoop();
+        }
+    }
+    bank.userFolder = userFolder;
+    REQUIRE(written.existsAsFile());
+    const auto read = Presets::parseUser(written.loadFileAsString().toStdString());
+    root.deleteRecursively();
+    REQUIRE(read.has_value());
+    CHECK(read->params.values == preset.params.values);
+}
+
+TEST_CASE("Tract Form bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    // Both voices on the note with nothing moving them and the tract out, driven hard: what is off the note's
+    // harmonics is folding.
+    hba::host::BounceSetup setup;
+    setup.patch = [](juce::AudioProcessor& p) {
+        using hba::host::setParameter;
+        for (const auto* id : {"aDetune", "bDetune", "motion", "beat", "width", "subLevel", "tract", "mod1On", "mod2On",
+                               "mod3On", "mod4On", "mod5On", "mod6On"})
+            setParameter(p, id, 0.0f);
+        setParameter(p, "drive", 1.0f);
+    };
+    const double f0 = 440.0 * std::pow(2.0, (setup.note - 69) / 12.0);
+    const auto make = [] { return std::make_unique<tf::PluginProcessor>(); };
+    const auto found = hba::host::compareRenderQuality(make, setup, 2, f0);
+    INFO("folded partials: live 2x " << found.liveFoldDb << " dB, bounced 8x " << found.bounceFoldDb << " dB");
+    CHECK(found.finite);
+    CHECK(found.liveUntouched);
+    CHECK(found.asLiveBouncesLive);
+    CHECK(found.bounceIsThatStep);
+    CHECK(found.switchesBack);
+    CHECK(found.bounceFoldDb < found.liveFoldDb - 10.0);
+
+    const auto session = hba::host::checkRenderQualitySession(make, 2);
+    CHECK(session.restored == 2);
+    CHECK(session.oldSession == hba::core::kRenderAsLive);
 }

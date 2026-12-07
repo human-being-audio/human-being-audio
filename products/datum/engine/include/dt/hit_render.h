@@ -37,6 +37,10 @@ struct HitRenders {
 };
 HitRenders renderHitLayers(const Params& params, const Patch& patch, const ClickSample* click, double sampleRate);
 
+// The sum alone, `seconds` long from the hit's first sample: what Mutate measures a variation by.
+void renderHitSum(const Params& params, const Patch& patch, const ClickSample* click, double sampleRate, double seconds,
+                  std::vector<float>& left, std::vector<float>& right);
+
 // Runs the jobs side by side, each on a thread of its own (the first on the caller's; one whose thread cannot start
 // runs on the caller's too), and returns once every one has finished. What a job throws is rethrown here after
 // every thread has joined (the first, if several throw), so nothing unwinds past a running thread.

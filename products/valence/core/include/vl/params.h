@@ -596,6 +596,8 @@ struct ParamSpec {
     std::span<const std::string_view> choices{};
     // Setup choices are not automatable: Live shows an empty device panel past 64 automatable parameters.
     bool automatable = true;
+    // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
+    float mutate = 0.0f;
 };
 
 extern const std::array<ParamSpec, kParamCount> kParams;

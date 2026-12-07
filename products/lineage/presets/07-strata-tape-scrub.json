@@ -47,7 +47,7 @@
     "padProgram": "Strata",
     "coreMode": "Hard Sync",
     "filt1Mode": "Stagger 5",
-    "driveType": "Chili",
+    "driveType": "Metal Fuzz",
     "filt2Mode": "LP 12",
     "outputGain": -2.2,
     "strataDir": "Scrub",
@@ -153,7 +153,7 @@
     "macroNames": [
         "Edge",
         "Scrub",
-        "Chili",
+        "Fuzz",
         "Sync",
         "Print",
         "Live",

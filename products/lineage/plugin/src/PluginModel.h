@@ -2,6 +2,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "ln/renamed.h"
 #include "ln/ui/model.h"
 
 #include <hba/host/preset_save_dialog.h>
@@ -29,6 +30,7 @@ class PluginModel final : public ui::Model {
     void end(ParamId id) override;
 
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
     const ui::Visuals& visuals() override { return visuals_; }
 
     ModRoute modRoute(int slot) const override;
@@ -41,7 +43,7 @@ class PluginModel final : public ui::Model {
     std::string macroName(int k) const override;
     void setMacroName(int k, const std::string& name) override;
 
-    std::vector<std::string> favourites() const override { return library_.favourites(); }
+    std::vector<std::string> favourites() const override { return library_.favourites(kRenamedFavourites, presets()); }
     bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
     std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
     bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
@@ -79,6 +81,14 @@ class PluginModel final : public ui::Model {
     bool isSlotB() const override { return processor_.history.isSlotB(); }
     void toggleAB() override;
     void copyAB() override;
+
+    // Mutate's amount lives in the session (hba/host/mutate_amount.h); a variation is measured as a held note plays.
+    float mutateAmount() const override;
+    void setMutateAmount(float amount) override;
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
+    // A bar of the held F1 the library's prints play, at 2x at `params` with the matrix, curves and print as they are:
+    // what mutateLevel measures.
+    hba::core::Level noteLevel(const Params& params) const;
 
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;

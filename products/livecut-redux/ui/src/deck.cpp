@@ -4,6 +4,7 @@
 // own planner makes, block by block), and its values compact on the right.
 #include "deck.h"
 
+#include <hba/kit/deck.h>
 #include <hba/kit/controls.h>
 #include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
@@ -200,7 +201,7 @@ struct ProcedureText {
 constexpr std::array<ProcedureText, kProcedureCount> kProcedureText{{
     {"Nick Collins' BBCut: odd-length cuts played and repeated, and a stutter roll near the phrase's end."},
     {"Nick Collins' WarpCut: plain slices, or rolls that run even, speed up or slow down by Accel."},
-    {"Nick Collins' SQPusher: quavers and semiquavers as busy as Activity, and a Squarepusher fill to close."},
+    {"Nick Collins' SQPusher: quavers and semiquavers as busy as Activity, and a fill to close."},
     {"Straight hits, triplet bounces against the beat, a ratchet that climbs to close, the odd halftime bar."},
     {"The track as it is, and a roll of its last beats into every bar line: even, rushing or dragging."},
     {"The track plays a pass, then loops it, folding into its half, quarter and eighth toward the end."},
@@ -397,57 +398,32 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
 constexpr int kCutPages = kProcedureCount;
 constexpr int kImpactTabs = 3, kTextureTabs = 3, kResonanceTabs = 3;
 
-class Deck final : public Panel {
+class Deck final : public hba::kit::DeckPages<Panel> {
   public:
-    explicit Deck(Context& ctx) : Panel(ctx) {
-        add(phrasePage(ctx));
-        cutBase_ = pages_.size();
+    explicit Deck(Context& ctx) : DeckPages(ctx) {
+        addPage(phrasePage(ctx));
+        cutBase_ = pageCount();
         for (int i = 0; i < kCutPages; ++i)
-            add(cutPage(ctx, static_cast<Procedure>(i)));
-        shape_ = add(shapePage(ctx));
-        glitch_ = add(glitchPage(ctx));
-        impactBase_ = pages_.size();
+            addPage(cutPage(ctx, static_cast<Procedure>(i)));
+        shape_ = addPage(shapePage(ctx));
+        glitch_ = addPage(glitchPage(ctx));
+        impactBase_ = pageCount();
         for (int i = 0; i < kImpactTabs; ++i)
-            add(impactPage(ctx, i));
-        textureBase_ = pages_.size();
+            addPage(impactPage(ctx, i));
+        textureBase_ = pageCount();
         for (int i = 0; i < kTextureTabs; ++i)
-            add(texturePage(ctx, i));
-        resonanceBase_ = pages_.size();
+            addPage(texturePage(ctx, i));
+        resonanceBase_ = pageCount();
         for (int i = 0; i < kResonanceTabs; ++i)
-            add(resonancePage(ctx, i));
-        output_ = add(outputPage(ctx));
-        motionBase_ = pages_.size();
+            addPage(resonancePage(ctx, i));
+        output_ = addPage(outputPage(ctx));
+        motionBase_ = pageCount();
         for (int m = 0; m < kModCount; ++m)
-            add(modPage(ctx, m));
-        add(matrixPage(ctx));
-        add(hba::kit::makeResponsesPage(ctx));
-        library_ = add(makeLibrary(ctx));
-        for (auto& page : pages_) {
-            addChild(page.get());
-            page->setVisible(false);
-        }
-        current_ = wanted();
-        pages_[current_]->setVisible(true);
-        reveal_.snap(1.0f);
-    }
-
-    void resized() override { place(); }
-
-    void tick() override {
-        const std::size_t want = wanted();
-        if (want != current_) {
-            pages_[current_]->setVisible(false);
-            pages_[current_]->setAlphaTransparency(1.0f);
-            current_ = want;
-            pages_[current_]->setVisible(true);
-            reveal_.snap(0.0f);
-            reveal_.target = 1.0f;
-            place();
-        }
-        if (reveal_.step(context_.dt, 0.07f)) {
-            place();
-            redraw();
-        }
+            addPage(modPage(ctx, m));
+        addPage(matrixPage(ctx));
+        addPage(hba::kit::makeResponsesPage(ctx));
+        library_ = addPage(makeLibrary(ctx));
+        showInitialPage();
     }
 
     void draw(visage::Canvas& canvas) override {
@@ -457,12 +433,7 @@ class Deck final : public Panel {
     }
 
   private:
-    template <class P> std::size_t add(std::unique_ptr<P> page) {
-        pages_.push_back(std::move(page));
-        return pages_.size() - 1;
-    }
-
-    std::size_t wanted() const {
+    std::size_t wanted() const override {
         const auto& c = context_;
         switch (c.focus) {
         case Focus::phrase:
@@ -489,18 +460,8 @@ class Deck final : public Panel {
         return 0;
     }
 
-    void place() {
-        const float t = smoothstep(reveal_.value);
-        auto& page = *pages_[current_];
-        page.setBounds(0.0f, (1.0f - t) * px(10.0f), width(), height());
-        page.setAlphaTransparency(reveal_.value >= 1.0f ? 1.0f : t);
-    }
-
-    std::vector<std::unique_ptr<visage::Frame>> pages_;
     std::size_t cutBase_ = 0, shape_ = 0, glitch_ = 0, impactBase_ = 0, textureBase_ = 0, resonanceBase_ = 0,
                 output_ = 0, motionBase_ = 0, library_ = 0;
-    std::size_t current_ = 0;
-    Smooth reveal_;
 };
 
 } // namespace

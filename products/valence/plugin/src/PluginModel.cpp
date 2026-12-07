@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
+#include "vl/renamed.h"
 
+#include <hba/host/editor_scale.h>
+#include <hba/host/mutate_amount.h>
 #include <hba/host/user_library.h>
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
 
 namespace vl {
 
@@ -24,7 +31,7 @@ void PluginModel::setMacroName(int k, const std::string& name) {
     processor_.setMacroNames(names);
 }
 
-std::vector<std::string> PluginModel::favourites() const { return library().favourites(); }
+std::vector<std::string> PluginModel::favourites() const { return library().favourites(kRenamedFavourites, presets()); }
 bool PluginModel::setFavourites(const std::vector<std::string>& names) { return library().setFavourites(names); }
 std::vector<hba::kit::Shape> PluginModel::userShapes() const { return library().shapes(); }
 bool PluginModel::setUserShapes(const std::vector<hba::kit::Shape>& shapes) { return library().setShapes(shapes); }
@@ -167,5 +174,46 @@ void PluginModel::redo() {
 void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
 
 void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
+
+float PluginModel::mutateAmount() const { return hba::host::sessionMutateAmount(hba::host::sessionTree(processor_)); }
+
+void PluginModel::setMutateAmount(float amount) {
+    hba::host::setSessionMutateAmount(hba::host::sessionTree(processor_), amount);
+}
+
+hba::core::Level PluginModel::noteLevel(const Params& params) const {
+    // The note's attack and the start of its sustain; its release is a tail that a level jump is not heard in.
+    constexpr int kNote = 48;
+    constexpr double kSeconds = 0.6;
+    constexpr int kBlock = 256;
+    const double rate = processor_.engine().sampleRate() > 8000.0 ? processor_.engine().sampleRate() : 48000.0;
+    const auto quality = static_cast<std::size_t>(
+        std::clamp(params.choice(ParamId::quality), 0, static_cast<int>(kQualityFactors.size()) - 1));
+    auto engine = std::make_unique<Engine>();
+    engine->prepare(rate, kBlock, kQualityFactors[quality]);
+    if (const auto& wav = processor_.userWavPcm(); !wav.empty())
+        engine->loadUserWavetable(wav.data(), wav.size());
+    engine->setCustomLfoCurves(processor_.curves.all());
+    engine->setModMatrix(processor_.modMatrix());
+    engine->setPlayMode(static_cast<PlayMode>(params.choice(ParamId::playMode)));
+    engine->noteOn(kNote, 0.88f);
+    const auto frames = static_cast<std::size_t>(std::lround(kSeconds * rate));
+    std::vector<float> left(frames), right(frames);
+    Transport transport{};
+    transport.bpm = 120.0;
+    for (std::size_t at = 0; at < frames; at += kBlock) {
+        const int n = static_cast<int>(std::min<std::size_t>(kBlock, frames - at));
+        engine->process(params, transport, left.data() + at, right.data() + at, n);
+        transport.ppq += transport.bpm / 60.0 / rate * n;
+    }
+    return hba::core::measureLevel(left, right, rate);
+}
+
+std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
+    Params p = processor_.currentParams();
+    for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
+        p[static_cast<ParamId>(i)] = clampToRange(kParams[i], values[i]);
+    return noteLevel(p);
+}
 
 } // namespace vl

@@ -7,6 +7,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <hba/host/effect_bus_probe.h>
+#include <hba/host/render_quality_probe.h>
 
 #include <cmath>
 #include <cstring>
@@ -53,11 +54,11 @@ bool finite(const juce::AudioBuffer<float>& buffer) {
 ModRoute route(ModSource source, ParamId dest, float amount) { return makeRoute(source, dest, amount); }
 } // namespace
 
-TEST_CASE("The 28 factory presets load in six categories and every one plays finite audio with MIDI",
+TEST_CASE("The 50 factory presets load in six categories and every one plays finite audio with MIDI",
           "[plugin][presets]") {
     ScopedJuceGui gui;
     auto proc = std::make_unique<PluginProcessor>();
-    REQUIRE(proc->presets.count() == 28);
+    REQUIRE(proc->presets.count() == 50);
     std::set<std::string> categories;
     for (const auto& entry : proc->presets.entries())
         categories.insert(entry.category);
@@ -524,4 +525,31 @@ TEST_CASE("Prism Vein on a mono track outputs stereo, with or without its sidech
         CHECK(take.rmsLeft > 1.0e-3);
         CHECK(take.rmsRight > 1.0e-3);
     }
+}
+
+TEST_CASE("Prism Vein bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    // A high sine with the colour out and the grit full, nothing moving it: what is off the sine's harmonics is the
+    // grit folding.
+    hba::host::BounceSetup setup;
+    setup.patch = [](juce::AudioProcessor& p) {
+        using hba::host::setParameter;
+        for (const auto* id : {"color", "shimmer", "tame", "spin", "mod1On", "mod2On", "mod3On", "mod4On"})
+            setParameter(p, id, 0.0f);
+        setParameter(p, "grit", 1.0f);
+        setParameter(p, "inputDb", 12.0f);
+    };
+    const auto make = [] { return std::make_unique<pv::PluginProcessor>(); };
+    const auto found = hba::host::compareRenderQuality(make, setup, 2, setup.inputHz);
+    INFO("folded partials: live 1x " << found.liveFoldDb << " dB, bounced 4x " << found.bounceFoldDb << " dB");
+    CHECK(found.finite);
+    CHECK(found.liveUntouched);
+    CHECK(found.asLiveBouncesLive);
+    CHECK(found.bounceIsThatStep);
+    CHECK(found.switchesBack);
+    CHECK(found.bounceFoldDb < found.liveFoldDb - 10.0);
+
+    const auto session = hba::host::checkRenderQualitySession(make, 2);
+    CHECK(session.restored == 2);
+    CHECK(session.oldSession == hba::core::kRenderAsLive);
 }

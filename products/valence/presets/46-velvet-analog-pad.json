@@ -1,7 +1,7 @@
 {
     "name": "Velvet Analog Pad",
     "category": "Pads",
-    "osc1Mode": "HyperSaw",
+    "osc1Mode": "Saw Stack",
     "osc1Wave": "Brass Stack",
     "hyperDensity": 7.0,
     "hyperDetune": 0.32,

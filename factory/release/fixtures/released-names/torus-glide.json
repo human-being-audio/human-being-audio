@@ -1,0 +1,556 @@
+{
+  "tag": "torus-glide/v2.1.4",
+  "choices": {
+    "mode": [
+      "Spiral",
+      "Copedent",
+      "Möbius"
+    ],
+    "rootKey": [
+      "C",
+      "Db",
+      "D",
+      "Eb",
+      "E",
+      "F",
+      "Gb",
+      "G",
+      "Ab",
+      "A",
+      "Bb",
+      "B"
+    ],
+    "scale": [
+      "Phrygian",
+      "Aeolian",
+      "Harmonic Min",
+      "Dorian",
+      "Lydian #11",
+      "Whole Tone",
+      "Diminished",
+      "Hirajoshi",
+      "Chromatic"
+    ],
+    "timbre": [
+      "Reese Saw",
+      "Pure Sine",
+      "Formant Choir",
+      "Wavefold FM",
+      "Pulse Sub",
+      "Glass Bell",
+      "Super Organ"
+    ],
+    "spiralDir": [
+      "Rise",
+      "Fall",
+      "Pendulum"
+    ],
+    "loopBars": [
+      "1/2 Bar",
+      "1 Bar",
+      "2 Bars",
+      "4 Bars",
+      "8 Bars",
+      "16 Bars"
+    ],
+    "spiralRatio": [
+      "Octave (2:1)",
+      "Fifth (3:2)",
+      "Tritone",
+      "Minor 3rd",
+      "Bohlen-Pierce"
+    ],
+    "spiralStack": [
+      "Single Bass",
+      "Power Fifth",
+      "Phrygian b9",
+      "Tritone Dyad",
+      "Quartal Dark",
+      "Minor 9th"
+    ],
+    "voicingPack": [
+      "Phrygian Tension",
+      "Unison Bloom",
+      "Neo-Riemann PLR",
+      "Neuro Cluster",
+      "Slide Steel Dark",
+      "Quartal Drift",
+      "Möbius Dim7",
+      "Möbius Whole-Tone"
+    ],
+    "morphAuto": [
+      "Off",
+      "On"
+    ],
+    "gravityMode": [
+      "Scale Wells",
+      "Just Intonation",
+      "Hybrid"
+    ],
+    "staggerOrder": [
+      "Inner First",
+      "Low to High",
+      "High to Low",
+      "Outside In"
+    ],
+    "anchorSub": [
+      "Off",
+      "On"
+    ],
+    "driveModel": [
+      "Tube",
+      "Buchla Fold",
+      "Tri Fold",
+      "Sine Fold",
+      "Clip",
+      "Parabolic",
+      "Asym 7:1",
+      "Asym 4:1",
+      "Digital Wrap",
+      "Rectifier",
+      "Soft Bounce"
+    ],
+    "filterMode": [
+      "LP 12",
+      "LP 24",
+      "Bandpass",
+      "Neuro Notch",
+      "Post-P1",
+      "Stagger 5",
+      "FreqShift",
+      "VariSlope"
+    ],
+    "retrig": [
+      "Off",
+      "On"
+    ],
+    "limiter": [
+      "Off",
+      "On"
+    ],
+    "bypass": [
+      "Off",
+      "On"
+    ],
+    "padProgram": [
+      "Spiral",
+      "Möbius",
+      "Copedent",
+      "Abyss",
+      "Risset",
+      "Void"
+    ],
+    "padTouch": [
+      "Off",
+      "On"
+    ],
+    "padHold": [
+      "Off",
+      "On"
+    ],
+    "quality": [
+      "2×",
+      "4×",
+      "8×"
+    ],
+    "mpeOut": [
+      "Off",
+      "On"
+    ],
+    "mpeRange": [
+      "12 st",
+      "24 st",
+      "48 st"
+    ],
+    "keySwitch": [
+      "Off",
+      "On"
+    ],
+    "mod1On": [
+      "Off",
+      "On"
+    ],
+    "mod1Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod1Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod1Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod1Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod1Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod1Loop": [
+      "Off",
+      "On"
+    ],
+    "mod1Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod2On": [
+      "Off",
+      "On"
+    ],
+    "mod2Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod2Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod2Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod2Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod2Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod2Loop": [
+      "Off",
+      "On"
+    ],
+    "mod2Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod3On": [
+      "Off",
+      "On"
+    ],
+    "mod3Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod3Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod3Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod3Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod3Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod3Loop": [
+      "Off",
+      "On"
+    ],
+    "mod3Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod4On": [
+      "Off",
+      "On"
+    ],
+    "mod4Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod4Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod4Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod4Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod4Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod4Loop": [
+      "Off",
+      "On"
+    ],
+    "mod4Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ]
+  },
+  "presets": [
+    {
+      "name": "Digital Wrap Copedent Slide",
+      "category": "Copedent"
+    },
+    {
+      "name": "Just Intonation Glass",
+      "category": "Copedent"
+    },
+    {
+      "name": "Live Capture Blank Slate",
+      "category": "Copedent"
+    },
+    {
+      "name": "MPE Slide Manual",
+      "category": "Copedent"
+    },
+    {
+      "name": "Neo-Riemannian Cinema",
+      "category": "Copedent"
+    },
+    {
+      "name": "Neuro Cluster Collapse",
+      "category": "Copedent"
+    },
+    {
+      "name": "Pedal Steel Sub Drone",
+      "category": "Copedent"
+    },
+    {
+      "name": "Phrygian Slide Table",
+      "category": "Copedent"
+    },
+    {
+      "name": "Quartal Drift Pad",
+      "category": "Copedent"
+    },
+    {
+      "name": "Slide Steel Cinema Swell",
+      "category": "Copedent"
+    },
+    {
+      "name": "Unison to Min9 Bloom",
+      "category": "Copedent"
+    },
+    {
+      "name": "Velvet Choir Space Bloom",
+      "category": "Copedent"
+    },
+    {
+      "name": "Mobius Dim7 Rise 4Bar",
+      "category": "Möbius"
+    },
+    {
+      "name": "Mobius Falling Choir",
+      "category": "Möbius"
+    },
+    {
+      "name": "Mobius Neuro Interlude",
+      "category": "Möbius"
+    },
+    {
+      "name": "Mobius Neuro Notch Bass",
+      "category": "Möbius"
+    },
+    {
+      "name": "Mobius Risset Stutter",
+      "category": "Möbius"
+    },
+    {
+      "name": "Mobius Space Cathedral",
+      "category": "Möbius"
+    },
+    {
+      "name": "Mobius Whole-Tone Drift",
+      "category": "Möbius"
+    },
+    {
+      "name": "Stagger 5 Rectifier Mobius",
+      "category": "Möbius"
+    },
+    {
+      "name": "Super Organ Risset Cathedral",
+      "category": "Möbius"
+    },
+    {
+      "name": "Void Mobius Shimmer",
+      "category": "Möbius"
+    },
+    {
+      "name": "Abyssal Sub-Anchor Dive",
+      "category": "Spiral"
+    },
+    {
+      "name": "Acid Notch Shepard 2Bar",
+      "category": "Spiral"
+    },
+    {
+      "name": "Glass Bell Shepard Halo",
+      "category": "Spiral"
+    },
+    {
+      "name": "Helical Bode Spiral",
+      "category": "Spiral"
+    },
+    {
+      "name": "Pendulum Sub Swell 2Bar",
+      "category": "Spiral"
+    },
+    {
+      "name": "Phrygian Riser 8Bar",
+      "category": "Spiral"
+    },
+    {
+      "name": "Pure Risset Glass 4Bar",
+      "category": "Spiral"
+    },
+    {
+      "name": "Risset Accelerando 8Bar",
+      "category": "Spiral"
+    },
+    {
+      "name": "Sidewinder F Bass 4Bar",
+      "category": "Spiral"
+    },
+    {
+      "name": "Sidewinder Neuro Notch 4Bar",
+      "category": "Spiral"
+    },
+    {
+      "name": "Sub Abyss Fall 4Bar",
+      "category": "Spiral"
+    },
+    {
+      "name": "Subterranean LP24 Dive 8Bar",
+      "category": "Spiral"
+    },
+    {
+      "name": "Tritone Tension 2Bar",
+      "category": "Spiral"
+    },
+    {
+      "name": "VariSlope Post-P1 Abyss",
+      "category": "Spiral"
+    }
+  ]
+}

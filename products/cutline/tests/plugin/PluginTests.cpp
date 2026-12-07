@@ -16,6 +16,7 @@
 #include <functional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -67,7 +68,7 @@ TEST_CASE("The factory presets load: drum, Strike Body and slicer presets in eig
         CHECK(proc.presets.currentName() == all[i].name);
         CHECK(proc.patterns.bank() == GrooveState(all[i].bank).bank);
     }
-    CHECK(factory == 22);
+    CHECK(factory == 50);
     CHECK(categories == std::set<std::string>{"Drum & Bass", "Halftime", "Jungle", "Breaks", "Club", "Bass Music",
                                               "Strike Body", "MIDI Slicer"});
 }
@@ -150,6 +151,63 @@ TEST_CASE("A Cutline 2 session loads the default state", "[plugin]") {
     proc.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
     requireDefaultState(proc);
     CHECK(proc.presets.currentName() == "Default Beat");
+}
+
+namespace {
+// A session as 3.1.3 saved it: the factory preset `now` loaded, under the name 3.1.3 gave it.
+juce::MemoryBlock sessionNaming(std::string_view now, std::string_view was) {
+    PluginProcessor saving;
+    const auto& bank = saving.presets.all();
+    const auto found = std::ranges::find(bank, now, &Preset::name);
+    REQUIRE(found != bank.end());
+    saving.presets.load(static_cast<int>(found - bank.begin()));
+    saving.presets.setCurrentName(std::string(was));
+    juce::MemoryBlock saved;
+    saving.getStateInformation(saved);
+    return saved;
+}
+} // namespace
+
+TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one",
+          "[plugin][presets]") {
+    ScopedJuceGui gui;
+    const auto keyOf = [](const Preset& p) { return p.category + "/" + p.name; };
+    PluginProcessor shipped;
+    const auto& bank = shipped.presets.all();
+    for (const auto& renamed : kRenamedFavourites) {
+        INFO(renamed.was);
+        CHECK(std::ranges::any_of(bank, [&](const Preset& p) { return keyOf(p) == renamed.is; }));
+        CHECK(std::ranges::none_of(bank, [&](const Preset& p) { return keyOf(p) == renamed.was; }));
+    }
+    for (const auto& renamed : kRenamedPresets) {
+        INFO(renamed.was);
+        const auto saved = sessionNaming(renamed.is, renamed.was);
+        PluginProcessor restored;
+        restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored.presets.currentName() == renamed.is);
+        const int index = restored.presets.currentIndex();
+        REQUIRE(index >= 0);
+        const auto& preset = restored.presets.all()[static_cast<std::size_t>(index)];
+        const std::string was = preset.category + "/" + std::string(renamed.was);
+        CHECK(std::ranges::any_of(kRenamedFavourites,
+                                  [&](const auto& r) { return r.was == was && r.is == keyOf(preset); }));
+    }
+}
+
+TEST_CASE("A 3.1.3 session naming Amen opens Jungle Break, the pattern the library lists by its new name",
+          "[plugin][presets]") {
+    ScopedJuceGui gui;
+    const auto saved = sessionNaming("Jungle Break", "Amen");
+    PluginProcessor restored;
+    restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(restored.presets.currentName() == "Jungle Break");
+    PluginModel model(restored);
+    const auto& library = model.patternLibrary();
+    const auto pattern = std::ranges::find(library, std::string("Jungle Break"), &ui::LibraryPattern::name);
+    REQUIRE(pattern != library.end());
+    CHECK(model.groove().bank.scenes[0] == pattern->pattern);
+    for (const std::string_view old : {"Amen", "Think"})
+        CHECK(std::ranges::none_of(library, [old](const auto& p) { return p.name.find(old) != std::string::npos; }));
 }
 
 TEST_CASE("State that does not parse loads the default state", "[plugin]") {

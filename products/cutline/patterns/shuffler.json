@@ -1,0 +1,38 @@
+{
+    "format": 3,
+    "name": "Shuffler",
+    "category": "Drum & Bass",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X.........X.....|X.......x.X.....",
+            "groove": "......x.........|................",
+            "detail": "................|.............x.."
+        },
+        "snare": {
+            "core": "....X.......X...|....X.......X...",
+            "offsetMs": 2
+        },
+        "ghost": {
+            "groove": ".......o.......o|.....o.........o",
+            "detail": "...o......o.....|...o......o.....",
+            "offsetMs": 1
+        },
+        "hat": {
+            "core": "..x...x...x...x.|..x...x...x.....",
+            "groove": ".o.o.o.o.o.o.o.o|.o.o.o.o.o.o.o.o",
+            "detail": "o...o...o...o...|o...o...o...o..."
+        },
+        "openHat": {
+            "core": "................|..............x.",
+            "offsetMs": 1
+        }
+    },
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "snare": "............X..X",
+            "ghost": ".............oo."
+        }
+    }
+}

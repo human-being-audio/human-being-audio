@@ -286,6 +286,8 @@ struct ParamSpec {
     float modReach = 0.0f;
     ModTiming timing = ModTiming::block;
     Section section = Section::play;
+    // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
+    float mutate = 0.0f;
 };
 
 namespace choices {
@@ -321,9 +323,9 @@ inline constexpr std::array<std::string_view, 4> staggerOrder{"Inner First", "Lo
                                                               "Outside In"};
 inline constexpr std::array<std::string_view, 7> timbre{"Reese Saw", "Pure Sine",  "Formant Choir", "Wavefold FM",
                                                         "Pulse Sub", "Glass Bell", "Super Organ"};
-inline constexpr std::array<std::string_view, 11> driveModel{"Tube",         "Buchla Fold", "Tri Fold",   "Sine Fold",
-                                                             "Clip",         "Parabolic",   "Asym 7:1",   "Asym 4:1",
-                                                             "Digital Wrap", "Rectifier",   "Soft Bounce"};
+inline constexpr std::array<std::string_view, 11> driveModel{"Tube",         "West Fold", "Tri Fold",   "Sine Fold",
+                                                             "Clip",         "Parabolic", "Asym 7:1",   "Asym 4:1",
+                                                             "Digital Wrap", "Rectifier", "Soft Bounce"};
 inline constexpr std::array<std::string_view, kFilterModeCount> filterMode{
     "LP 12", "LP 24", "Bandpass", "Neuro Notch", "Post-P1", "Stagger 5", "FreqShift", "VariSlope"};
 inline constexpr std::array<std::string_view, 3> mpeRange{"12 st", "24 st", "48 st"};
@@ -414,6 +416,10 @@ constexpr ParamSpec unrouted(ParamSpec s) {
     s.mod = ModScale::none;
     return s;
 }
+constexpr ParamSpec mutates(float share, ParamSpec s) {
+    s.mutate = share;
+    return s;
+}
 constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view name) {
     return unrouted(amount(id, key, name, 0.0f, Section::macro));
 }
@@ -453,6 +459,10 @@ constexpr ParamSpec modSpeed(ParamId id, std::string_view key, std::string_view 
                                      hba::dsp::kLaneSwingMin, hba::dsp::kLaneSwingMax, 0.5f, Unit::percent, 1.0f,      \
                                      Section::motion, 0.25f))
 
+// Mutate (detail::mutates) varies the tone, filter, drive, bell, Risset gate, pedal stagger and the envelope. It leaves
+// alone the macros, the mode, key and scale, the loop and spiral, the voicing pack, Morph and Scale Gravity (a morph
+// held between scenes, or a weaker pull, plays out of key), Stereo Space (the halo's and chorus' mix), the sub's anchor
+// and crossover, the pad, the modulators, the voicing and the output.
 namespace detail {
 constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
     using P = ParamId;
@@ -472,11 +482,12 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::choice(P::scale, "scale", "Scale", choices::scale, 0, S::play),          // Phrygian
         detail::choice(P::timbre, "timbre", "Timbre", choices::timbre, 0, S::tone),
         // The filter's cutoff (or a FreqShift's shift, 155 Hz per octave from 800 Hz), three octaves a full route.
-        detail::ranged(P::filterHz, "filterHz", "Filter", 100.0f, 18000.0f, 2800.0f, Unit::hz, 0.0f, S::filter, 3.0f),
-        detail::ranged(P::filterRes, "filterRes", "Resonance", 0.0f, 0.94f, 0.22f, Unit::percent, 1.0f, S::filter,
-                       0.5f),
+        detail::mutates(0.15f, detail::ranged(P::filterHz, "filterHz", "Filter", 100.0f, 18000.0f, 2800.0f, Unit::hz,
+                                              0.0f, S::filter, 3.0f)),
+        detail::mutates(0.2f, detail::ranged(P::filterRes, "filterRes", "Resonance", 0.0f, 0.94f, 0.22f, Unit::percent,
+                                             1.0f, S::filter, 0.5f)),
         // The ADAA shaper's drive (also the Wavefold and Glass Bell timbres' fold and the Post-P1 ladder's drive).
-        detail::amount(P::drive, "drive", "ADAA Drive", 0.42f, S::drive, 0.5f),
+        detail::mutates(0.2f, detail::amount(P::drive, "drive", "ADAA Drive", 0.42f, S::drive, 0.5f)),
         detail::amount(P::space, "space", "Stereo Space", 0.28f, S::space, 0.5f),
 
         detail::choice(P::spiralDir, "spiralDir", "Direction", choices::spiralDir, 0, S::spiral),
@@ -484,11 +495,12 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::choice(P::spiralRatio, "spiralRatio", "Spiral Ratio", choices::spiralRatio, 0, S::spiral),
         detail::choice(P::spiralStack, "spiralStack", "Spiral Stack", choices::spiralStack, 0, S::spiral),
         // The centre of Spiral's and Mobius' bell (Spiral's follows the root, 0.75 octave per octave).
-        detail::ranged(P::bellCenter, "bellCenter", "Bell Center", 80.0f, 3200.0f, 320.0f, Unit::hz, 0.0f, S::spiral,
-                       2.0f),
-        detail::ranged(P::bellWidth, "bellWidth", "Bell Width", 0.25f, 1.0f, 0.80f, Unit::percent, 1.0f, S::spiral),
+        detail::mutates(0.15f, detail::ranged(P::bellCenter, "bellCenter", "Bell Center", 80.0f, 3200.0f, 320.0f,
+                                              Unit::hz, 0.0f, S::spiral, 2.0f)),
+        detail::mutates(0.2f, detail::ranged(P::bellWidth, "bellWidth", "Bell Width", 0.25f, 1.0f, 0.80f, Unit::percent,
+                                             1.0f, S::spiral)),
         detail::unrouted(detail::amount(P::phaseOffset, "phaseOffset", "Phase Offset", 0.0f, S::spiral)),
-        detail::amount(P::rissetGate, "rissetGate", "Risset Gate", 0.0f, S::spiral, 0.65f),
+        detail::mutates(0.15f, detail::amount(P::rissetGate, "rissetGate", "Risset Gate", 0.0f, S::spiral, 0.65f)),
 
         detail::choice(P::voicingPack, "voicingPack", "Voicing Pack", choices::voicingPack, 0, S::copedent),
         // The morph through the four scenes (Copedent: 0..1 across A..D; Mobius: an offset round the torus).
@@ -497,27 +509,31 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::toggle(P::morphAuto, "morphAuto", "Auto-Morph", true, S::copedent),
         detail::amount(P::gravity, "gravity", "Scale Gravity", 0.55f, S::copedent, 0.5f),
         detail::choice(P::gravityMode, "gravityMode", "Gravity Mode", choices::gravityMode, 0, S::copedent),
-        detail::amount(P::stagger, "stagger", "Pedal Stagger", 0.38f, S::copedent),
+        detail::mutates(0.2f, detail::amount(P::stagger, "stagger", "Pedal Stagger", 0.38f, S::copedent)),
         detail::choice(P::staggerOrder, "staggerOrder", "Stagger Order", choices::staggerOrder, 0, S::copedent),
         detail::toggle(P::anchorSub, "anchorSub", "Anchor V1 Sub", false, S::copedent),
 
         // Each partial is two oscillators, this far apart in all (each half of it from the partial's pitch).
-        detail::ranged(P::detune, "detune", "Detune", 0.0f, 45.0f, 14.0f, Unit::cents, 1.0f, S::tone),
-        detail::amount(P::width, "width", "Stereo Width", 0.72f, S::tone, 0.5f),
+        detail::mutates(0.2f,
+                        detail::ranged(P::detune, "detune", "Detune", 0.0f, 45.0f, 14.0f, Unit::cents, 1.0f, S::tone)),
+        detail::mutates(0.15f, detail::amount(P::width, "width", "Stereo Width", 0.72f, S::tone, 0.5f)),
         // The Pulse Sub timbre's duty cycle.
-        detail::ranged(P::pulseWidth, "pulseWidth", "Pulse Width", 0.05f, 0.95f, 0.5f, Unit::percent, 1.0f, S::tone),
+        detail::mutates(0.2f, detail::ranged(P::pulseWidth, "pulseWidth", "Pulse Width", 0.05f, 0.95f, 0.5f,
+                                             Unit::percent, 1.0f, S::tone)),
         detail::amount(P::subAnchor, "subAnchor", "Sub-Anchor", 0.78f, S::sub, 0.5f),
-        detail::amount(P::subWarmth, "subWarmth", "Sub Warmth", 0.35f, S::sub, 0.5f),
+        detail::mutates(0.2f, detail::amount(P::subWarmth, "subWarmth", "Sub Warmth", 0.35f, S::sub, 0.5f)),
         // The LR4 crossover between the mono sub and the stereo body, one octave a full route.
         detail::ranged(P::subCutoff, "subCutoff", "Sub X-Over", 45.0f, 120.0f, 84.0f, Unit::hz, 0.0f, S::sub, 1.0f),
-        detail::choice(P::driveModel, "driveModel", "Shaper", choices::driveModel, 0, S::drive),
+        detail::mutates(0.1f, detail::choice(P::driveModel, "driveModel", "Shaper", choices::driveModel, 0, S::drive)),
         detail::choice(P::filterMode, "filterMode", "Filter Mode", choices::filterMode, 0, S::filter),
 
         // The root's glide: the time a new key's pitch takes to come 90% of the way (a one-pole on pitch).
         detail::ranged(P::glideMs, "glideMs", "Key Glide", 0.0f, 1000.0f, 55.262f, Unit::ms, 2.0f, S::play),
         // Attack: the time to 90% of the note's level. Release: the time to -60 dB.
-        detail::ranged(P::attackMs, "attackMs", "Attack", 2.5f, 3500.0f, 27.6f, Unit::ms, 0.0f, S::envelope),
-        detail::ranged(P::releaseMs, "releaseMs", "Release", 100.0f, 20000.0f, 1243.4f, Unit::ms, 0.0f, S::envelope),
+        detail::mutates(0.15f, detail::ranged(P::attackMs, "attackMs", "Attack", 2.5f, 3500.0f, 27.6f, Unit::ms, 0.0f,
+                                              S::envelope)),
+        detail::mutates(0.2f, detail::ranged(P::releaseMs, "releaseMs", "Release", 100.0f, 20000.0f, 1243.4f, Unit::ms,
+                                             0.0f, S::envelope)),
         // Restarts the loop (Spiral's bank, Möbius' turn, the Risset gate) at each note that opens the gate; the
         // Motion modulators restart by their own mode (Retrig, Envelope, Free R).
         detail::toggle(P::retrig, "retrig", "Note Retrig", false, S::play),

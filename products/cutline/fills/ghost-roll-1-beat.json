@@ -1,0 +1,10 @@
+{
+    "format": 3,
+    "name": "Ghost Roll 1 Beat",
+    "category": "Snare",
+    "beats": 1,
+    "lanes": {
+        "snare": "...............X",
+        "ghost": "............ooo."
+    }
+}

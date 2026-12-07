@@ -17,7 +17,7 @@
     "smack": 0.0,
     "force": 1.0,
     "bodyHz": 82.0,
-    "bodyWave": "Warm 909",
+    "bodyWave": "Warm Sine",
     "bodyPhase": 90.0,
     "pitchDrop": 13.0,
     "pitchCurve": 0.48,

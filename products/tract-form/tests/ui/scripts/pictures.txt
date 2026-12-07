@@ -38,7 +38,7 @@ drag 700 501
 up 700 501
 expect filterRes 0.94 0.0001
 expect reach 54.0 0.3
-# MS-20 with Drive 50 % (+12 dB into it): the cutoff at +8.62 dB; 40 px up is +20.73 dB, Resonance 0.7782.
+# Sallen-Key with Drive 50 % (+12 dB into it): the cutoff at +8.62 dB; 40 px up is +20.73 dB, Resonance 0.7782.
 param filterType 2
 param filterDrive 0.5
 param filterRes 0.25

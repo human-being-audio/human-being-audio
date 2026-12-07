@@ -30,6 +30,7 @@ class PluginModel final : public ui::Model {
     void end(ParamId id) override;
 
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
     const ui::Visuals& visuals() override;
 
     ModRoute modRoute(int slot) const override;
@@ -68,6 +69,14 @@ class PluginModel final : public ui::Model {
     bool isSlotB() const override { return processor_.history.isSlotB(); }
     void toggleAB() override;
     void copyAB() override;
+
+    // Mutate's amount lives in the session (hba/host/mutate_amount.h); a variation is measured as a held note plays.
+    float mutateAmount() const override;
+    void setMutateAmount(float amount) override;
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
+    // Half a bar of the held F1 the exports play, at 2x, at `params` with the matrix and curves as they are: what
+    // mutateLevel measures.
+    hba::core::Level noteLevel(const Params& params) const;
     void setAudition(bool down) override { processor_.setAudition(down); }
 
     // The component whose window file drags start from: the editor.

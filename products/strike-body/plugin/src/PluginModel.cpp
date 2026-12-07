@@ -2,7 +2,9 @@
 #include "PluginModel.h"
 
 #include <hba/core/hash.h>
+#include <hba/host/editor_scale.h>
 #include <hba/host/external_file_drag.h>
+#include <hba/host/mutate_amount.h>
 #include <hba/kit/library.h>
 
 #include "sb/anatomy_render.h"
@@ -28,7 +30,7 @@ std::uint64_t bounceKey(const Params& params, const ModRoutes& routes, const Mod
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor)
-    : processor_(processor), rng_(static_cast<std::uint32_t>(juce::Time::getHighResolutionTicks() & 0xffffffffu)),
+    : processor_(processor),
       // Rest at least as long as a render took (and 30 ms) before the next: a drag or a host automating a parameter
       // asks for a new picture every frame, and the render's threads must not take the machine from the host's
       // audio for as long as that lasts.
@@ -189,20 +191,56 @@ void PluginModel::loadArchetype(ui::Archetype kind) {
     applyParamsBatch(recipe.params, std::string(recipe.name), true);
 }
 
-void PluginModel::mutateSound() {
-    Params p = mutateParams(processor_.currentParams(), rng_);
+float PluginModel::mutateAmount() const { return hba::host::sessionMutateAmount(hba::host::sessionTree(processor_)); }
+
+void PluginModel::setMutateAmount(float amount) {
+    hba::host::setSessionMutateAmount(hba::host::sessionTree(processor_), amount);
+}
+
+hba::core::Level PluginModel::hitLevel(const Params& params) const {
+    // The same span before and after, so a longer tail reads as more energy rather than a lower average.
+    constexpr double kSeconds = 1.5;
+    OneShotRequest request;
+    request.params = params;
+    request.routes = processor_.routes();
+    request.curves = processor_.modCurves();
+    request.velocity = kShownVelocity;
+    request.sampleRate = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
+    request.oversampling = kQualityFactors[static_cast<std::size_t>(params.choice(ParamId::quality))];
+    request.normalizePeak = false;
+    auto hit = renderOneShot(request);
+    hit.resize(2 * static_cast<std::size_t>(std::lround(kSeconds * request.sampleRate)), 0.0f);
+    return hba::core::measureLevel(hit, request.sampleRate);
+}
+
+std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
+    Params p = processor_.currentParams();
+    for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
+        p.set(static_cast<ParamId>(i), values[i]);
+    return hitLevel(p);
+}
+
+void PluginModel::finishMutation(std::span<float> values) const {
+    Params p = processor_.currentParams();
+    for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
+        p.set(static_cast<ParamId>(i), values[i]);
     const double sr = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
     const auto align = solveAutoAlign(p, sr);
-    p.set(ParamId::bodyPhase, align.bodyPhaseDeg);
-    p.set(ParamId::shellOffsetMs, align.shellOffsetMs);
-    p.set(ParamId::shellInvert, align.shellInvert ? 1.0f : 0.0f);
-    p.set(ParamId::wireOffsetMs, align.wireOffsetMs);
-    p.set(ParamId::wireInvert, align.wireInvert ? 1.0f : 0.0f);
+    const auto put = [&values](ParamId id, float v) { values[static_cast<std::size_t>(id)] = v; };
+    put(ParamId::bodyPhase, align.bodyPhaseDeg);
+    put(ParamId::shellOffsetMs, align.shellOffsetMs);
+    put(ParamId::shellInvert, align.shellInvert ? 1.0f : 0.0f);
+    put(ParamId::wireOffsetMs, align.wireOffsetMs);
+    put(ParamId::wireInvert, align.wireInvert ? 1.0f : 0.0f);
+}
 
-    std::string base = processor_.presets.currentName();
-    if (base.find(" (Mut)") == std::string::npos)
-        base += " (Mut)";
-    applyParamsBatch(p, base, false);
+void PluginModel::mutated() {
+    std::string name = processor_.presets.currentName();
+    if (name.find(" (Mut)") == std::string::npos)
+        name += " (Mut)";
+    processor_.presets.setCurrentName(name);
+    processor_.bouncer.invalidate();
+    processor_.triggerAudition(Articulation::main, kShownVelocity);
 }
 
 void PluginModel::loadPreset(int index) {

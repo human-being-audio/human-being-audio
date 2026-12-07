@@ -42,11 +42,13 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     inScratchL_.assign(scratchSize, 0.0f);
     inScratchR_.assign(scratchSize, 0.0f);
     analysis.setSampleRate(sampleRate_);
+    cpuLoad.prepare(sampleRate_);
     prepareEngine();
 }
 
 void PluginProcessor::prepareEngine() {
-    const auto quality = static_cast<std::size_t>(values_.snapshot().choice(ParamId::quality));
+    const auto quality =
+        static_cast<std::size_t>(renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime()));
     engine_.prepare(sampleRate_, blockSize_, kQualityFactors[quality]);
     engine_.setModCurves(curves.all());
     engine_.setRoutes(modulation.routes());
@@ -128,6 +130,8 @@ void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int chan
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
+    learn_.process(midi);
     advanceDryDelay(buffer, widener_.widen(*this, buffer), true);
     for (const auto event : midi)
         if (event.numBytes <= 3)
@@ -136,7 +140,9 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
+    learn_.process(midi);
 
     const int numSamples = buffer.getNumSamples();
     const int totalChannels = buffer.getNumChannels();
@@ -209,7 +215,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    if (const auto xml = state.copyState().createXml())
+    auto tree = state.copyState();
+    learn_.save(tree);
+    if (const auto xml = tree.createXml())
         copyXmlToBinary(*xml, destination);
 }
 
@@ -230,6 +238,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         }
     }
     state.replaceState(session);
+    learn_.restore(session);
     curves.reloadFromState();
     modulation.reloadFromState();
     history = {}; // undo and A/B belong to the session that was replaced

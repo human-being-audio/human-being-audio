@@ -1,7 +1,7 @@
 acid-hollow.json
 asym-tube-subterranean.json
 async-neuro-chew.json
-buchla-serpent.json
+west-fold-serpent.json
 mid-only-growl.json
 neuro-chew.json
 reese-jaw-split.json
@@ -34,7 +34,7 @@ audio-fm-shredder.json
 env-acid-snap.json
 env-chew-wah.json
 free-retrig-snarl.json
-pitch-fm-vocaloid.json
+pitch-fm-vowels.json
 sidechain-fm-grit.json
 sidechain-pump-jaw.json
 brass-growl.json
@@ -42,7 +42,7 @@ cello-chamber.json
 gentle-sculpt.json
 resonator-box.json
 woodwind-reed.json
-amen-mangler.json
+break-mangler.json
 break-mid-punch.json
 halftime-stomp.json
 jungle-snare-ring.json

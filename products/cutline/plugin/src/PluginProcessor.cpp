@@ -27,6 +27,7 @@ double PluginProcessor::getTailLengthSeconds() const {
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
+    cpuLoad.prepare(sampleRate_);
     bypassMidi_.ensureSize(4096);
     releaseMidi_.ensureSize(4096);
     engine_.prepare(sampleRate_, samplesPerBlock);
@@ -82,7 +83,9 @@ void PluginProcessor::ingestMidi(const juce::MidiBuffer& midi, const Transport& 
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
+    learn_.process(midi);
 
     const int numSamples = buffer.getNumSamples();
     if (numSamples <= 0)
@@ -160,7 +163,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 // note never hangs; then the incoming MIDI passes through. The input still reaches the engine, so a chord
 // released while bypassed is not held when Cutline comes back.
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
+    learn_.process(midi);
     buffer.clear();
     const int numSamples = buffer.getNumSamples();
     ingestMidi(midi, readTransport(std::max(0, numSamples)));
@@ -218,6 +223,7 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     juce::ValueTree copy = state.copyState();
     copy.setProperty(kFormatProp, kGrooveFormat, nullptr);
     copy.setProperty(kGrooveBankProp, toJuce(serialiseGrooveBank(patterns.bank())), nullptr);
+    learn_.save(copy);
     if (const auto xml = copy.createXml())
         copyXmlToBinary(*xml, destination);
 }
@@ -230,8 +236,11 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     const auto xml = getXmlFromBinary(data, size);
     const bool current = xml != nullptr && xml->hasTagName(state.state.getType()) &&
                          xml->getIntAttribute(kFormatProp.toString(), 0) >= kGrooveFormat;
+    const auto session = current ? juce::ValueTree::fromXml(*xml) : juce::ValueTree();
+    learn_.restore(session);
     if (current) {
-        state.replaceState(juce::ValueTree::fromXml(*xml));
+        state.replaceState(session);
+        presets.reloadFromState();
         curves.reloadFromState();
         matrix.reloadFromState();
         if (patterns.reloadFromState())

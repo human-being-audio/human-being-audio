@@ -26,7 +26,7 @@ const manual: ProductManual = {
       title: "Filter 1 and Filter 2",
       body: [
         "Each filter has its own page: MODEL, On, its response, and six values. The picture shows the filter alone, in its light, with the other filter faint behind it. With Spread set apart from 0 in Serial or Parallel, the right channel’s curve is drawn behind the left’s. A caption says when the curve is small-signal because the model saturates. Drag the handle as on the stage.",
-        "The models come in families, in the order the MODEL list shows them. Clean: LP 12, LP 24, HP 12, HP 24, BP 12, BP 24, Notch, Peak, Allpass and Morph, state-variable filters of one or two stages that stop just short of resonating on their own; Morph’s SHAPE moves it from low-pass through band-pass to high-pass. Analog: Ladder 6, 12, 18 and 24 (one to four poles) and MS-20, circuits that saturate inside their feedback loop and can resonate on their own. Slope: Vari LP, Vari HP and Vari BP, whose SHAPE is a slope from 6 to 36 dB per octave.",
+        "The models come in families, in the order the MODEL list shows them. Clean: LP 12, LP 24, HP 12, HP 24, BP 12, BP 24, Notch, Peak, Allpass and Morph, state-variable filters of one or two stages that stop just short of resonating on their own; Morph’s SHAPE moves it from low-pass through band-pass to high-pass. Analog: Ladder 6, 12, 18 and 24 (one to four poles) and Sallen-Key (a two-pole, 12 dB low-pass), circuits that saturate inside their feedback loop and can resonate on their own. Slope: Vari LP, Vari HP and Vari BP, whose SHAPE is a slope from 6 to 36 dB per octave.",
         "Formant: Vowel walks the cutoff through the vowels A, E, I, O and U, from 120 Hz to 7.68 kHz, with three formants on each; Stagger 5 is five resonant band-passes from 0.36 to 2.55 times the cutoff, with notches between them. Comb: Comb+ has teeth at the tuned pitch and every multiple of it; Comb− at the pitch and its odd multiples. Shift: FreqShift moves every frequency by the same number of hertz: none at a setting of 1 kHz, and up to 1600 Hz either way toward the ends of the range.",
         "Each model names its own controls, and the page renames the first three to match. CUTOFF reads TUNE on the combs, VOWEL on the Vowel and SHIFT on FreqShift. RESONANCE reads FEEDBACK on the combs and FreqShift and FOCUS on the Vowel. SHAPE reads MORPH on Morph and SLOPE on the Vari models; on any other model it has nothing to do and recedes. SPREAD recedes in Left/Right and Mid/Side, where each filter has a channel to itself. Changing the model crossfades from the old one over 10 ms.",
       ],
@@ -52,7 +52,7 @@ const manual: ProductManual = {
     {
       title: "Output",
       body: [
-        "The voicing column holds QUALITY: the filters and their drives run 2×, 4× or 8× oversampled. GLIDE sets how long the Key source takes to come 90% of the way to a new note. Limit turns the limiter on. INPUT sets the level into the filters, OUTPUT the level of everything that leaves, dry and filtered, and MIX the balance of the two. The dry signal takes the same oversampling round trip as the filtered one, so the two stay in phase at any Mix.",
+        "The voicing column holds QUALITY: the filters and their drives run 2×, 4× or 8× oversampled. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step. GLIDE sets how long the Key source takes to come 90% of the way to a new note. Limit turns the limiter on. INPUT sets the level into the filters, OUTPUT the level of everything that leaves, dry and filtered, and MIX the balance of the two. The dry signal takes the same oversampling round trip as the filtered one, so the two stay in phase at any Mix.",
         "LEVELS shows the input’s and output’s sample peaks from −60 to +6 dBFS, the limiter’s gain reduction, and the latency in samples and milliseconds. With Limit on, a look-ahead limiter holds sample peaks at CEILING, followed by a soft clip there; peaks between samples can pass. With Limit off, a soft clip from +6 dBFS and a hard cap at +12 dBFS stay. The latency is the limiter’s look-ahead plus the oversampling, and Diptych reports it to your host.",
         "Diptych tells your host how long it rings on after the input stops, from the cutoffs and resonances its routes can reach. A filter that can resonate on its own there, the ladders among them, reports an endless tail.",
       ],
@@ -71,72 +71,33 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
     "f{n}Cutoff":
-      "The filter’s cutoff, shown with its note: the combs’ tuning, the Vowel’s place among the vowels and FreqShift’s shift. A full-depth route moves it eight octaves.",
+      "Shown with its note. A full-depth route moves it eight octaves.",
     "f{n}Res":
-      "The filter’s resonance: Feedback on the combs and FreqShift, Focus on the Vowel. The clean models stop just short of resonating on their own.",
+      "Feedback on the combs and FreqShift, Focus on the Vowel. The clean models stop just short of resonating on their own.",
     "f{n}Shape":
-      "The model’s third control, where it has one: Morph’s place from low-pass through band-pass (50%) to high-pass, or the Vari models’ slope from 6 to 36 dB per octave. The other models don’t use it.",
+      "Morph is band-pass at 50%; the Vari slopes run from 6 to 36 dB per octave.",
     "f{n}Drive":
-      "Drives the filter through a soft clipper, by up to 30 dB, and takes four fifths of that back after it. A signal too quiet to clip comes up by up to 6 dB. At 0 it is clean for anything under 0 dBFS.",
+      "Up to 30 dB. A signal too quiet to clip comes up by up to 6 dB, and at 0 it is clean for anything under 0 dBFS.",
     "f{n}Spread":
-      "Sets the filter’s cutoff apart in the two channels: at +100% the left is half an octave below and the right half an octave above; negative turns that round. Only in Serial and Parallel.",
-    "f{n}Level": "The filter’s output level.",
+      "At +100% the left is half an octave below and the right half an octave above; negative turns that round.",
     "f{n}Model":
-      "The filter’s model, one of 23 in six families: Clean, Analog, Slope, Formant, Comb and Shift. Changing it crossfades over 10 ms.",
-    "f{n}On":
-      "Puts the filter in the circuit or takes it out, with a 4 ms fade. Out, it is a wire in Serial, an open branch in Parallel, and its channel passes untouched in Left/Right and Mid/Side.",
+      "The 23 come in six families: Clean, Analog, Slope, Formant, Comb and Shift.",
     routing:
-      "Serial feeds Filter 1 into Filter 2; Parallel adds them; Left/Right gives each a channel; Mid/Side gives Filter 1 the mid and Filter 2 the side.",
-    balance:
-      "Which filter the sound leans on: −100% is Filter 1 alone, +100% Filter 2 alone. In Left/Right it is the stereo balance, and in Mid/Side the width.",
-    link: "Filter 2’s cutoff moves by the same interval as whatever moves Filter 1’s: a route, a macro or the played note.",
-    mix: "The balance of dry and filtered. The dry signal stays in phase with the filtered one at any setting.",
-    inputGain:
-      "The level into the filters. The dry signal does not pass through it.",
-    outputGain:
-      "The level of everything that leaves, dry and filtered, before the limiter.",
-    limit:
-      "On, a look-ahead limiter holds sample peaks at the ceiling. Off, a soft clip from +6 dBFS and a hard cap at +12 dBFS stay.",
-    ceiling: "The highest sample peak the limiter lets out.",
-    motion: "Scales what all four Motion modulators send.",
-    envSens:
-      "How hard the follower hears: more gain makes Env rise further for the same level.",
-    envAttack:
-      "How long the follower takes to rise 90% of the way to a louder level.",
-    envRelease:
-      "How long the follower takes to fall 90% of the way to a quieter level.",
+      "Serial feeds Filter 1 into Filter 2, and Mid/Side gives Filter 1 the mid and Filter 2 the side.",
+    balance: "−100% is Filter 1 alone, +100% Filter 2 alone.",
+    link: "A route, a macro or the played note on Filter 1 carries Filter 2; setting Filter 1’s cutoff by hand leaves Filter 2’s where it is.",
+    limit: "Off, a hard cap at +12 dBFS stays as well.",
     envSource:
-      "What the follower hears: the input, after Input, or the sidechain. While the host’s sidechain input is off, Sidechain hears the input.",
-    quality:
-      "How far the filters and their drives are oversampled. Presets, undo and A/B leave it alone.",
-    glide:
-      "How long the Key source takes to come 90% of the way to a new note. Not a modulation destination.",
-    "mod{n}Speed":
-      "Reads the modulator’s cycle faster or slower, in musical steps from ÷4 to ×4. The only one of its values a host can automate.",
-    "mod{n}On": "Turns the modulator on. Off, it sends nothing.",
-    "mod{n}Rate":
-      "The modulator’s length, from 32 bars to 1/32, in every mode but Free and Free R.",
-    "mod{n}Phase": "Where the modulator’s cycle starts.",
-    "mod{n}Depth":
-      "How far the modulator moves what it is routed to, before Motion scales it.",
+      "While the host’s sidechain input is off, Sidechain hears the input.",
+    quality: "Presets, undo and A/B leave it alone.",
+    glide: "Not a modulation destination.",
+    "mod{n}Speed": "The only one of a modulator’s values a host can automate.",
     "mod{n}Shape":
-      "The modulator’s wave. Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
-    "mod{n}Follow":
-      "Own, or another modulator whose shape this one plays at Ratio.",
-    "mod{n}Ratio": "How fast a follower runs against its leader.",
+      "Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
     "mod{n}Mode":
       "Sync follows the host’s position; Retrig restarts on each MIDI note; Envelope plays once from the note; Free and Free R run in Hz, Free R restarting on each note.",
-    "mod{n}Hz": "The modulator’s rate in the Free modes.",
-    "mod{n}Sustain":
-      "In Envelope mode, where the shape holds while the note is held.",
-    "mod{n}Loop":
-      "In Envelope mode, repeats the shape up to the sustain point while the note is held.",
-    "mod{n}Feel":
-      "Plays the length straight, dotted (×1.5) or as a triplet (×2/3).",
-    "mod{n}Swing":
-      "Delays every second sixteenth, in Sync and Retrig: 50% is straight, 75% the most.",
   },
 };
 

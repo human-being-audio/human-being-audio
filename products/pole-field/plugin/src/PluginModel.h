@@ -6,6 +6,7 @@
 
 #include "PluginProcessor.h"
 #include "StudioHistory.h"
+#include "pf/renamed.h"
 #include "pf/ui/model.h"
 
 #include <hba/host/preset_save_dialog.h>
@@ -52,6 +53,7 @@ class PluginModel final : public ui::Model {
 
     const ui::Visuals& visuals() const override { return visuals_; }
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 
@@ -61,7 +63,7 @@ class PluginModel final : public ui::Model {
     void stepPreset(int delta) override;
     void savePreset() override;
 
-    std::vector<std::string> favourites() const override { return library_.favourites(); }
+    std::vector<std::string> favourites() const override { return library_.favourites(kRenamedFavourites, presets()); }
     bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
     std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
     bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }

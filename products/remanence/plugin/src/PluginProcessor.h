@@ -9,6 +9,8 @@
 #include "rm/engine.h"
 
 #include <hba/dsp/control.h>
+#include <hba/host/cpu_load.h>
+#include <hba/host/midi_learn.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
@@ -20,7 +22,7 @@
 
 namespace rm {
 
-class PluginProcessor final : public juce::AudioProcessor {
+class PluginProcessor final : public juce::AudioProcessor, public hba::host::MidiLearnHost {
   public:
     PluginProcessor();
     ~PluginProcessor() override;
@@ -48,6 +50,7 @@ class PluginProcessor final : public juce::AudioProcessor {
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     Params currentParams() const noexcept { return values_.snapshot(); }
 
@@ -73,6 +76,7 @@ class PluginProcessor final : public juce::AudioProcessor {
     hba::host::HostPrograms programs{*this, presets};
     Analysis analysis;
     hba::studio::History<HistorySnapshot> history;
+    hba::host::CpuLoad cpuLoad;
 
   private:
     void prepareEngine();
@@ -91,6 +95,9 @@ class PluginProcessor final : public juce::AudioProcessor {
     std::vector<float> inScratchL_, inScratchR_;
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSlideCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };
