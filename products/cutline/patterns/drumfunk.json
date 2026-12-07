@@ -1,0 +1,48 @@
+{
+    "format": 3,
+    "name": "Drumfunk",
+    "category": "Jungle",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X......x..X.....|X..x......X.....",
+            "groove": "..x.............|...........x....",
+            "detail": "..............x.|.......x........"
+        },
+        "snare": {
+            "core": "....X.......X...|....X.......X...",
+            "groove": "...........o....|..............o.",
+            "offsetMs": 3
+        },
+        "ghost": {
+            "core": "..o..o.o.o....o.|..o.o..o.o...o..",
+            "groove": ".o..............|...........o....",
+            "offsetMs": 2
+        },
+        "hat": {
+            "core": "..x...x...x...x.|..x...x...x...x.",
+            "groove": "o.......o.......|o.......o.......",
+            "detail": "...o.......o...o|...o...o.......o",
+            "offsetMs": -1
+        }
+    },
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "snare": "...............X",
+            "ghost": "............ooo."
+        }
+    },
+    "edits": [
+        {
+            "lane": "snare",
+            "step": 4,
+            "flam": true
+        },
+        {
+            "lane": "snare",
+            "step": 28,
+            "flam": true
+        }
+    ]
+}

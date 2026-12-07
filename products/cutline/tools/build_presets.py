@@ -6,7 +6,7 @@ Usage, from products/cutline:
     python3 tools/build_presets.py --report  # print the report only
 
 Every drum preset fills all four scenes from patterns/ (A main groove, B a variation, C a breakdown, D the
-peak) and leaves Fill Off. The five MIDI Slicer presets keep one scene. The manifest below is the only place
+peak) and leaves Fill Off. The seven MIDI Slicer presets keep one scene. The manifest below is the only place
 that says which pattern goes where; tests/core/FactoryPresetTests.cpp fails if presets/ and patterns/ drift
 apart, so run this again whenever a pattern changes. Every preset is written with its eight macros from
 tools/assign_macros.py (the table there is the only place that says what they do), so this and
@@ -32,7 +32,8 @@ SLICER_GATE = {
     "Jungle Break": "X..x..x...X...x.", "Funk Break": "X.....x...X...x.", "Neuro": "X..x...x..X.x...",
     "Halftime": "X.....x....X....", "UKG": "X..x..X...x...X.", "Footwork": "X..x..X...x.X...",
     "Stepper": "x.Xx..X.x.Xx..X.", "Electro": "X..x..X...X.x...", "Drill": "X.xx..X..x.X..x.",
-    "Afro": "X..x..X...x.X...", "Trap": "X......x..X...x.",
+    "Afro": "X..x..X...x.X...", "Trap": "X......x..X...x.", "Steppers": "X.......X.....x.",
+    "Half-Step": "X..x..x...x..x..",
 }
 
 # slug, name, category, parameters, scenes A (main), B (variation), C (breakdown), D (peak).
@@ -72,9 +73,61 @@ DRUM_PRESETS = [
      ["SB Kick", "SB Kick Var", "SB Kick Halftime", "SB Kick Peak"]),
     ("strike-body-metallic-poly", "Strike Body: Metallic Poly", "Strike Body", {"noteMap": "Strike Body"},
      ["SB Metal Poly", "SB Metal Poly Var", "SB Snare Halftime", "SB Metal Peak"]),
+    ("steppers", "Steppers", "Drum & Bass", {},
+     ["Steppers", "Steppers Var", "Halftime Var", "Neuro Peak"]),
+    ("skip-step", "Skip Step", "Drum & Bass", {"swing": 0.22},
+     ["Skip Step", "Two-Step", "Minimal", "Roller Peak"]),
+    ("rim-roller", "Rim Roller", "Drum & Bass", {"swing": 0.12},
+     ["Rim Roller", "Roller", "Jungle Dub", "Roller Peak"]),
+    ("tom-roller", "Tom Roller", "Drum & Bass", {"swing": 0.1},
+     ["Tom Roller", "Techstep", "Minimal", "Neuro Peak"]),
+    ("ride-roller", "Ride Roller", "Drum & Bass", {"swing": 0.15},
+     ["Ride Roller", "Liquid", "Minimal", "Roller Peak"]),
+    ("shuffler", "Shuffler", "Drum & Bass", {"swing": 0.33},
+     ["Shuffler", "Funk Break", "Halftime", "Jungle Break Var"]),
+    ("stutter", "Stutter", "Drum & Bass", {},
+     ["Stutter", "Neuro Var", "Halftime Var", "Darkstep Peak"]),
+    ("deep-roller", "Deep Roller", "Drum & Bass", {"swing": 0.15},
+     ["Deep Roller", "Two-Step", "Jungle Dub", "Roller Peak"]),
+    ("neurofunk", "Neurofunk", "Drum & Bass", {"swing": 0.08},
+     ["Neurofunk", "Neurofunk Var", "Halftime Var", "Neuro Peak"]),
+    ("darkstep", "Darkstep", "Drum & Bass", {},
+     ["Darkstep", "Neuro Var", "Minimal", "Darkstep Peak"]),
+    ("bounce", "Bounce", "Drum & Bass", {},
+     ["Bounce", "Dancefloor", "Halftime", "Jump Up Peak"]),
+    ("clockwork", "Clockwork", "Drum & Bass", {},
+     ["Clockwork", "Clockwork Var", "Halftime Var", "Neuro Peak"]),
+    ("half-step", "Half-Step", "Halftime", {},
+     ["Half-Step", "Half-Step Var", "Dubstep", "Neuro Peak"]),
+    ("halftime-swing", "Halftime Swing", "Halftime", {"swing": 0.35},
+     ["Halftime Swing", "Halftime", "Jungle Dub", "Roller Peak"]),
+    ("halftime-dub", "Halftime Dub", "Halftime", {"swing": 0.1},
+     ["Halftime Dub", "Halftime Var", "Dubstep", "Half-Step Var"]),
+    ("chopped-break", "Chopped Break", "Jungle", {"swing": 0.08},
+     ["Chopped Break", "Chopped Break Var", "Jungle Dub", "Jungle Break Rinse"]),
+    ("ragga", "Ragga", "Jungle", {"swing": 0.1},
+     ["Ragga", "Jungle Break", "Jungle Dub", "Jungle Break Var"]),
+    ("drumfunk", "Drumfunk", "Jungle", {"swing": 0.14},
+     ["Drumfunk", "Drumfunk Var", "Jungle Dub", "Jungle Break Rinse"]),
+    ("hardstep", "Hardstep", "Jungle", {"swing": 0.06},
+     ["Hardstep", "Funk Break Var", "Minimal", "Jungle Break Rinse"]),
+    ("darkside", "Darkside", "Jungle", {},
+     ["Darkside", "Jungle Break Var", "Jungle Dub", "Darkstep Peak"]),
+    ("nu-skool-breaks", "Nu Skool Breaks", "Breaks", {"swing": 0.08},
+     ["Nu Skool Breaks", "Breaks", "Minimal", "Electro"]),
+    ("broken-beat", "Broken Beat", "Breaks", {"swing": 0.25},
+     ["Broken Beat", "UKG Var", "Minimal", "Breaks"]),
+    ("speed-garage", "Speed Garage", "Club", {"swing": 0.3},
+     ["Speed Garage", "UKG", "Minimal", "House"]),
+    ("rolling-techno", "Rolling Techno", "Club", {},
+     ["Rolling Techno", "Techno", "Stepper", "House"]),
+    ("grime", "Grime", "Bass Music", {"swing": 0.1},
+     ["Grime", "Trap", "Dubstep", "Drill"]),
+    ("riddim", "Riddim", "Bass Music", {},
+     ["Riddim", "Dubstep", "Stepper", "Trap"]),
 ]
 
-# The five 2.0 slicer presets, ported. Swing is 0.76 x the 2.0 Groove amount where the 2.0 pocket was
+# The five 2.0 slicer presets, ported, then two more. Swing is 0.76 x the 2.0 Groove amount where the 2.0 pocket was
 # MPC Swing (the two curves differ by that factor), and 0 otherwise. One scene: the slicer follows its kick.
 SLICER_PRESETS = [
     ("slicer-ukg-chord-stabs", "Slicer: UKG Chord Stabs", "UKG",
@@ -87,6 +140,10 @@ SLICER_PRESETS = [
      {"slicerStyle": "Bass / Stab", "gateLen": 0.52, "strumMs": 12.0, "slicerLatch": True}),
     ("slicer-live-clip-mangler", "Slicer: Live Clip Re-Slicer", "Drill",
      {"slicerStyle": "Clip Slice", "swing": 0.23, "gateLen": 0.62, "strumMs": 10.0}),
+    ("slicer-steppers-bass", "Slicer: Steppers Bass", "Steppers",
+     {"slicerStyle": "Bass / Stab", "gateLen": 0.48, "strumMs": 10.0, "slicerLatch": True}),
+    ("slicer-half-step-chops", "Slicer: Half-Step Chops", "Half-Step",
+     {"slicerStyle": "Stab Chop", "swing": 0.12, "gateLen": 0.34, "strumMs": 8.0, "slicerLatch": True}),
 ]
 
 # Report targets, in note-ons per bar. Strike Body drives a single drum, so it is only checked for silence and

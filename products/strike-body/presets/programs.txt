@@ -20,3 +20,31 @@
 22 Razor Neuro Hat.json
 23 Laser Zap Perc.json
 24 Pitch-Drop Impact Boom.json
+28 Roller Snap Snare.json
+29 Crunch Neuro Snare.json
+30 Soft Wire Snare.json
+31 Piccolo Ring Snare.json
+32 Folded Grime Snare.json
+33 Rimshot Crack Snare.json
+34 Wide Air Snare.json
+35 Side Stick Click.json
+36 Tight Stack Clap.json
+37 Dirty Neuro Clap.json
+38 Finger Snap.json
+39 Hand Slap.json
+40 Thick Body Clap.json
+41 Ride Bell Ping.json
+42 Tuned Plate Ping.json
+43 Scrap Metal Clang.json
+44 Dark Bell Toll.json
+45 Neuro Metal Stab.json
+46 High Rack Tom.json
+47 Sine Drop Tom.json
+48 Driven Fill Tom.json
+49 Low Hand Drum.json
+50 Tight Closed Hat.json
+51 Open Trash Hat.json
+52 Grain Shaker.json
+53 Rising Pitch Zap.json
+54 Wood Block Knock.json
+55 Stutter Blip.json
