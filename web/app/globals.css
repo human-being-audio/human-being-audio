@@ -2706,7 +2706,7 @@
     color: var(--accent-ink);
   }
   .product-hero__name {
-    font-size: clamp(2.8rem, 13cqi, 6.2rem);
+    font-size: clamp(2.15rem, 11cqi, 6.2rem);
     font-stretch: 126%;
     font-weight: 800;
     line-height: 0.92;

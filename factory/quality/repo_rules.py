@@ -204,6 +204,27 @@ def studio_products(root: Path = ROOT) -> list[str]:
     return list(json.loads((root / "studio.json").read_text(encoding="utf-8"))["products"])
 
 
+TRADEMARKS = "TRADEMARKS.md"
+_MARKS_SECTION = re.compile(r"^## The marks\n(.*?)(?=^## |\Z)", re.M | re.S)
+
+
+def _names(name: str, text: str) -> bool:
+    return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text) is not None
+
+
+def _product_names(root: Path) -> dict[str, str]:
+    products = json.loads((root / "studio.json").read_text(encoding="utf-8"))["products"]
+    return {slug: item["name"] for slug, item in products.items()}
+
+
+def trademark_gaps(root: Path = ROOT) -> list[str]:
+    """Products in studio.json whose names TRADEMARKS.md's "The marks" section does not claim."""
+    marks = _MARKS_SECTION.search((root / TRADEMARKS).read_text(encoding="utf-8"))
+    if marks is None:
+        return [f"{TRADEMARKS}: no '## The marks' section"]
+    return [f"{name} ({slug})" for slug, name in _product_names(root).items() if not _names(name, marks.group(1))]
+
+
 _FORMATS = re.compile(r"^\s*FORMATS\s+([^)\n]+)", re.M)
 
 

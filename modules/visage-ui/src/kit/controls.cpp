@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/kit/controls.h>
+#include <hba/kit/hotspot.h>
 
 #include <hba/core/param_math.h>
 #include <hba/kit/mod.h>
@@ -212,6 +213,14 @@ int TokenStrip::hit(float x, float y) const {
             return static_cast<int>(i);
     }
     return -1;
+}
+
+visage::Bounds TokenStrip::cell(int index) const {
+    if (index < 0 || static_cast<std::size_t>(index) >= cells_.size())
+        return {};
+    const auto& c = cells_[static_cast<std::size_t>(index)];
+    const float gapHalf = laidOutScale_ * gap_ * 0.5f, lift = laidOutScale_ * 3.0f;
+    return {c.x - gapHalf, c.y - lift, c.w + 2.0f * gapHalf, laidOutScale_ * pitch_ + lift};
 }
 
 bool TokenStrip::step(const Context& context, int selected) {
@@ -1072,14 +1081,48 @@ ChoiceRow::ChoiceRow(Context& context, std::function<std::vector<std::string>()>
 
 ChoiceRow::~ChoiceRow() { std::erase(context_.live, static_cast<Live*>(this)); }
 
+void ChoiceRow::pickAt(int index) {
+    if (index >= 0 && pick_ && (!selected_ || index != selected_()))
+        pick_(index);
+}
+
 void ChoiceRow::refresh() {
     auto now = items_ ? items_() : std::vector<std::string>{};
-    if (now != shown_) {
-        shown_ = now;
-        strip_.setItems(std::move(now));
-        strip_.layout(context_, width());
-        redraw();
+    if (now == shown_)
+        return;
+    shown_ = now;
+    strip_.setItems(std::move(now));
+    strip_.layout(context_, width());
+    // The hotspots read their names as they tick: only a change in how many there are rebuilds them (and takes the
+    // keyboard off the row).
+    if (spots_.size() != shown_.size()) {
+        for (auto& spot : spots_)
+            removeChild(spot.get());
+        spots_.clear();
+        row_.clear();
+        for (std::size_t i = 0; i < shown_.size(); ++i) {
+            const int index = static_cast<int>(i);
+            auto spot = std::make_unique<Hotspot>(
+                context_,
+                [this, index] {
+                    const auto at = static_cast<std::size_t>(index);
+                    const std::string& name = at < shown_.size() ? shown_[at] : std::string();
+                    return selected_ && selected_() == index ? name + ", selected" : name;
+                },
+                [this, index] { pickAt(index); });
+            spot->setRow(&row_);
+            addChild(spot.get());
+            row_.push_back(spot.get());
+            spots_.push_back(std::move(spot));
+        }
     }
+    placeSpots();
+    redraw();
+}
+
+void ChoiceRow::placeSpots() {
+    for (std::size_t i = 0; i < spots_.size(); ++i)
+        spots_[i]->setBounds(strip_.cell(static_cast<int>(i)));
 }
 
 float ChoiceRow::preferredHeight(float width) {
@@ -1088,13 +1131,19 @@ float ChoiceRow::preferredHeight(float width) {
     return strip_.contentHeight(context_);
 }
 
-void ChoiceRow::resized() { strip_.layout(context_, width()); }
+void ChoiceRow::resized() {
+    strip_.layout(context_, width());
+    placeSpots();
+}
 
 void ChoiceRow::tick() {
     if (!isDrawing())
         return;
     refresh();
     strip_.layout(context_, width());
+    placeSpots();
+    for (auto& spot : spots_)
+        spot->sync();
     if (strip_.step(context_, selected_ ? selected_() : -1))
         redraw();
 }
@@ -1104,9 +1153,7 @@ void ChoiceRow::draw(visage::Canvas& canvas) { strip_.draw(canvas, context_, sel
 void ChoiceRow::mouseDown(const visage::MouseEvent& e) {
     if (e.shouldTriggerPopup())
         return;
-    const int idx = strip_.hit(e.position.x, e.position.y);
-    if (idx >= 0 && pick_ && (!selected_ || idx != selected_()))
-        pick_(idx);
+    pickAt(strip_.hit(e.position.x, e.position.y));
 }
 
 void ChoiceRow::mouseMove(const visage::MouseEvent& e) {

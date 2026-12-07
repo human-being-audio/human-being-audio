@@ -146,6 +146,11 @@ test("the support page leads with the way to a buyer's downloads", async ({
   await expect(
     page.locator(`main a[href="mailto:${SUPPORT_EMAIL}"]`).first()
   ).toBeAttached();
+  await expect(
+    page
+      .locator("main details", { hasText: "An invoice" })
+      .locator(`a[href="${PORTAL}"]`)
+  ).toBeAttached();
   await fitsTheScreen(page);
 });
 

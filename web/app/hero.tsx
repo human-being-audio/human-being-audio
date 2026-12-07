@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 
 import { PRODUCTS } from "../lib/catalog.ts";
+import { spell } from "../lib/install-notes.ts";
 import {
   BUNDLE,
   bundleSummary,
@@ -18,7 +19,6 @@ import { pluginPath } from "../lib/structured-data.ts";
 import FaqLink from "./faq-link.tsx";
 import FormGlyph from "./form-glyph.tsx";
 import HeroCaptionLink from "./hero-caption-link.tsx";
-import { spell } from "./install-notes.tsx";
 
 type HueStyle = CSSProperties & { "--hue": number };
 const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });

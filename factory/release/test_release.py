@@ -111,10 +111,9 @@ class StoreTierTests(unittest.TestCase):
 class ProductNotesTests(unittest.TestCase):
     def test_every_installer_has_its_product_notices(self):
         for slug in release.PRODUCTS:
-            for name in ("LICENSE", "README.md"):
-                with self.subTest(product=slug, notice=name):
-                    notice = release.ROOT / "products" / slug / name
-                    self.assertTrue(notice.read_text(encoding="utf-8").strip())
+            with self.subTest(product=slug):
+                notice = release.ROOT / "products" / slug / "LICENSE"
+                self.assertTrue(notice.read_text(encoding="utf-8").strip())
 
     def test_notes_bind_current_product_to_exact_source(self):
         sha = "f" * 40
@@ -154,6 +153,7 @@ class ProductIdentityTests(unittest.TestCase):
             "conduit": ("ABCDEF019182FAEB48626D75436E6474", "ABCDEF011234ABCD48626D75436E6474"),
             "diptych": ("ABCDEF019182FAEB48626D7544707479", "ABCDEF011234ABCD48626D7544707479"),
             "aperture": ("ABCDEF019182FAEB48626D7541707274", "ABCDEF011234ABCD48626D7541707274"),
+            "remanence": ("ABCDEF019182FAEB48626D75526D6E6E", "ABCDEF011234ABCD48626D75526D6E6E"),
         }
         self.assertEqual(set(expected), set(release.PRODUCTS))
         for slug, pair in expected.items():
@@ -318,12 +318,13 @@ class InstallerPluginTests(unittest.TestCase):
             release.stage(item, "linux", Path(tmp) / "build", Path(tmp) / "payload")
 
     def test_windows_installer_installs_and_removes_each_companion(self):
-        ligature = release.nsis(release.plugins(release.product("ligature")))
+        ligature = release.nsis(release.plugins(release.product("ligature")), "Ligature manual.html")
         self.assertIn('!define INSTALLS "the VST3 plug-in and standalone app, with Ligature Link"', ligature)
         install = ligature[ligature.index("!macro InstallCompanions"):ligature.index("!macro RemoveCompanions")]
         self.assertIn('!insertmacro InstallCompanion "Ligature Link"', install)
         self.assertIn('!insertmacro RemoveCompanion "Ligature Link"', ligature[ligature.index("!macro RemoveCompanions"):])
-        self.assertNotIn("Companion ", release.nsis(release.plugins(release.product("tract-form"))).replace("Companions", ""))
+        self.assertNotIn("Companion ", release.nsis(release.plugins(release.product("tract-form")),
+                                                    "Tract Form manual.html").replace("Companions", ""))
         nsi = (release.HERE / "windows.nsi").read_text(encoding="utf-8-sig")
         self.assertLess(nsi.index("!macro InstallCompanion _NAME"), nsi.index('!include "$%PLUGIN_COMPANIONS%"'))
         self.assertLess(nsi.index('!include "$%PLUGIN_COMPANIONS%"'), nsi.index("${INSTALLS}"))

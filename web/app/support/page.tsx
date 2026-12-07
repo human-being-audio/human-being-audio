@@ -120,15 +120,26 @@ const SupportPage = () => (
               <div className="faq__body">
                 <p>
                   Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>{" "}
-                  with that address, roughly when you bought, and what you
-                  bought, and we will get your downloads to you.
+                  with that address, roughly when you bought, what you bought,
+                  and your Polar receipt or invoice, or its number. We check
+                  these against your order before we move it to a new address
+                  and get your downloads to you.
                 </p>
               </div>
             </details>
             <details>
-              <summary>
-                A question about an order, a payment or an invoice
-              </summary>
+              <summary>An invoice, or your tax ID on it</summary>
+              <div className="faq__body">
+                <p>
+                  Open your order in <a href={PORTAL}>your downloads ↗</a> to
+                  download its invoice and receipt. To add a company name, tax
+                  ID or billing address, edit the invoice there and Polar makes
+                  a new one.
+                </p>
+              </div>
+            </details>
+            <details>
+              <summary>A question about an order or a payment</summary>
               <div className="faq__body">
                 <p>
                   Polar sells on our behalf: it takes the payment, handles sales
