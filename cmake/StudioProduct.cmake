@@ -67,6 +67,29 @@ function(hba_product slug)
     add_library(hba_studio_ui INTERFACE)
     target_link_libraries(hba_studio_ui INTERFACE hba_studio_art)
     target_include_directories(hba_studio_ui INTERFACE "${root}/modules/studio-ui" "${CMAKE_CURRENT_BINARY_DIR}")
+    if(APPLE AND NOT CMAKE_GENERATOR STREQUAL "Xcode")
+        cmake_language(DEFER CALL hba_seal_plugins)
+    endif()
+endfunction()
+
+# JUCE signs a VST3 ad hoc before it writes moduleinfo.json into the bundle, and never seals an Audio Unit's bundle, so
+# a first build leaves plug-ins whose signature does not verify, and Live will not list them. hba_product defers this
+# to the end of the plug-ins' directory, so the step follows every POST_BUILD step JUCE adds, its copy into
+# ~/Library/Audio/Plug-Ins included (JUCE signs before it copies). It signs ad hoc only a bundle that does not verify, so
+# a valid signature is never replaced; release signs staged copies with the Developer ID after the build, and Xcode
+# signs its own bundles. hba_product_tests verifies each bundle it lists.
+function(hba_seal_plugins)
+    get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target IN LISTS targets)
+        get_target_property(kind ${target} JUCE_TARGET_KIND_STRING)
+        if(kind STREQUAL "VST3" OR kind STREQUAL "AU")
+            add_custom_command(TARGET ${target} POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" "-Dsrc=$<TARGET_BUNDLE_DIR:${target}>"
+                    -P "${JUCE_CMAKE_UTILS_DIR}/checkBundleSigning.cmake"
+                VERBATIM)
+            set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY HBA_SEALED_PLUGINS ${target})
+        endif()
+    endforeach()
 endfunction()
 
 # hba_companion(<slug> <target>) reads a second plug-in the product's installers hold, studio.json's
