@@ -8,6 +8,18 @@
 #include <algorithm>
 #include <memory>
 
+namespace {
+// Whether anything as bright as the masthead's grey text is drawn in `area`.
+bool drawnIn(const juce::Image& shot, juce::Rectangle<int> area) {
+    area = area.getIntersection(shot.getBounds());
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x)
+            if (shot.getPixelAt(x, y).getBrightness() > 0.45f)
+                return true;
+    return false;
+}
+} // namespace
+
 TEST_CASE("About links to the product's changelog on the site, in reach of the keyboard and a screen reader",
           "[about]") {
     const juce::ScopedJuceInitialiser_GUI gui;
@@ -24,8 +36,10 @@ TEST_CASE("About links to the product's changelog on the site, in reach of the k
     auto* manual = dynamic_cast<juce::HyperlinkButton*>(sheet->findChildWithID("aboutManual"));
     REQUIRE(whatsNew != nullptr);
     REQUIRE(manual != nullptr);
-    CHECK(whatsNew->getURL().toString(false) ==
-          juce::String("https://humanbeingaudio.com/plugins/") + hba::product::slug + "/changelog");
+    // At the installed version: the page reads the fragment and says whether a newer one is out (web/lib/changelog.ts).
+    // toString(true) is what the click sends the browser, the fragment included.
+    CHECK(whatsNew->getURL().toString(true) == juce::String("https://humanbeingaudio.com/plugins/") +
+                                                   hba::product::slug + "/changelog#" + hba::product::version);
     CHECK(whatsNew->getButtonText() == "What's new");
     CHECK(whatsNew->getTitle().contains(hba::product::name));
 
@@ -38,6 +52,14 @@ TEST_CASE("About links to the product's changelog on the site, in reach of the k
         CHECK(whatsNew->getBottom() <= 64);
         CHECK(whatsNew->getRight() <= manual->getX());
         CHECK(whatsNew->getX() >= 64);
+        // The version is always drawn: beside the mark where the masthead has room, else on its own line under it.
+        sheet->setVisible(true);
+        const juce::Image shot = sheet->createComponentSnapshot(sheet->getLocalBounds(), true, 1.0f);
+        const bool beside = drawnIn(shot, {68, 37, std::max(0, whatsNew->getX() - 12 - 68), 17});
+        const bool under = drawnIn(shot, {23, 66, width - 46, 18});
+        CHECK(beside != under);
+        if (width == 406)
+            CHECK(under);
         for (auto* child : sheet->getChildren()) {
             if (auto* link = dynamic_cast<juce::HyperlinkButton*>(child)) {
                 const auto label =

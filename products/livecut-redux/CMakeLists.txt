@@ -190,6 +190,8 @@ if(LC_BUILD_TESTS)
             tests/ResonanceProcessorTests.cpp
             tests/SpectralTests.cpp
             tests/TimingTests.cpp
+            "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/ProgramListTests.cpp"
+            "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/AboutTests.cpp"
             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/MidiLearnTests.cpp")
         hba_build_for_host_only(LivecutTests)
         target_include_directories(LivecutTests PRIVATE tests)

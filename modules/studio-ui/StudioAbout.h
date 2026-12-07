@@ -66,17 +66,25 @@ public:
     void paintOverChildren(juce::Graphics& g) override {
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
         g.drawImage(mark, {23.0f, 15.0f, 34.0f, 34.0f});
-        auto title = getLocalBounds().removeFromTop(64).withLeft(kTitleLeft).withRight(whatsNew.getX() - 12);
-        if (title.getWidth() < 96)
+        const auto version = juce::String(product::name) + "  /  " + product::version + "  /  " + product::license;
+        auto title = titleArea();
+        if (title.getWidth() < kTitleMin) {
+            // No room beside the links: the version goes under the masthead, where pageTop() leaves its line.
+            g.setColour(juce::Colour(0xffa8afb8));
+            g.setFont(juce::FontOptions(13.0f));
+            g.drawText(version, juce::Rectangle<int>(23, kMasthead, getWidth() - 46, kVersionLine),
+                       juce::Justification::centredLeft);
             return;
+        }
         g.setColour(juce::Colour(0xfff3f4f6));
         g.setFont(juce::FontOptions(18.0f, juce::Font::bold));
         g.drawText(product::publisher, title.removeFromTop(35), juce::Justification::bottomLeft);
         g.setColour(juce::Colour(0xffa8afb8));
         g.setFont(juce::FontOptions(13.0f));
-        g.drawText(juce::String(product::name) + "  /  " + product::version + "  /  " + product::license,
-                   title.removeFromTop(21), juce::Justification::centredLeft);
+        g.drawText(version, title.removeFromTop(21), juce::Justification::centredLeft);
     }
+    // Where the page below the masthead starts: under the version line when the masthead has no room for it.
+    int pageTop() const { return titleArea().getWidth() < kTitleMin ? kMasthead + kVersionLine : kMasthead; }
     void paint(juce::Graphics& g) override {
         g.setColour(juce::Colours::white.withAlpha(0.16f));
         g.fillRect(20, 63, getWidth() - 40, 1);
@@ -84,7 +92,10 @@ public:
     std::function<void()> onClosed;
 
 private:
-  static constexpr int kTitleLeft = 68;
+  static constexpr int kTitleLeft = 68, kTitleMin = 96, kMasthead = 64, kVersionLine = 22;
+  juce::Rectangle<int> titleArea() const {
+      return getLocalBounds().removeFromTop(kMasthead).withLeft(kTitleLeft).withRight(whatsNew.getX() - 12);
+  }
   static juce::FontOptions linkFont() { return juce::FontOptions(14.0f); }
   static void paintFocus(juce::Graphics& g, const juce::Button& button) {
       if (!button.hasKeyboardFocus(true))
