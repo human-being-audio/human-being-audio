@@ -40,15 +40,10 @@ std::vector<std::string> wrap(const Context& context, std::string_view text, flo
 }
 } // namespace
 
-std::optional<TipLayout> placeTip(const Context& context, float width, float height) {
-    const auto& tip = context.tip;
-    if (!context.tipDue() || !tip.owner->isDrawing())
-        return std::nullopt;
-    const auto at = tip.owner->positionInWindow();
+TipLayout placePlate(const Context& context, visage::Bounds owner, std::string_view text, float width, float height) {
     TipLayout out;
-    out.owner = visage::Bounds(at.x, at.y, tip.owner->width(), tip.owner->height());
-    out.param = tip.param;
-    out.lines = wrap(context, tip.text, context.px(kMaxText));
+    out.owner = owner;
+    out.lines = wrap(context, text, context.px(kMaxText));
     float textW = 0.0f;
     for (const auto& line : out.lines)
         textW = std::max(textW, textWidth(context, line, kSize));
@@ -77,6 +72,30 @@ std::optional<TipLayout> placeTip(const Context& context, float width, float hei
     return out;
 }
 
+std::optional<TipLayout> placeTip(const Context& context, float width, float height) {
+    const auto& tip = context.tip;
+    if (!context.tipDue() || !tip.owner->isDrawing())
+        return std::nullopt;
+    const auto at = tip.owner->positionInWindow();
+    auto out = placePlate(context, visage::Bounds(at.x, at.y, tip.owner->width(), tip.owner->height()), tip.text, width,
+                          height);
+    out.param = tip.param;
+    return out;
+}
+
+void drawPlate(visage::Canvas& canvas, const Context& context, const TipLayout& plate, float alpha) {
+    const Theme& t = context.theme;
+    const auto& b = plate.box;
+    canvas.setColor(t.bgA(0.96f * alpha));
+    canvas.roundedRectangle(b.x(), b.y(), b.width(), b.height(), context.px(4.0f));
+    canvas.setColor(t.inkA(0.16f * alpha));
+    canvas.roundedRectangleBorder(b.x(), b.y(), b.width(), b.height(), context.px(4.0f), context.px(1.0f));
+    for (std::size_t i = 0; i < plate.lines.size(); ++i)
+        text(canvas, context, plate.lines[i], b.x() + context.px(kPadX),
+             b.y() + context.px(kPadY + kLine * static_cast<float>(i)), b.width() - context.px(2.0f * kPadX),
+             context.px(kLine), kSize, 0.86f * alpha);
+}
+
 namespace {
 class TipOverlay final : public Panel {
   public:
@@ -93,19 +112,8 @@ class TipOverlay final : public Panel {
     }
 
     void draw(visage::Canvas& canvas) override {
-        const auto placed = placeTip(context_, width(), height());
-        if (!placed)
-            return;
-        const Theme& t = context_.theme;
-        const auto& b = placed->box;
-        canvas.setColor(t.bgA(0.96f));
-        canvas.roundedRectangle(b.x(), b.y(), b.width(), b.height(), px(4.0f));
-        canvas.setColor(t.inkA(0.16f));
-        canvas.roundedRectangleBorder(b.x(), b.y(), b.width(), b.height(), px(4.0f), px(1.0f));
-        for (std::size_t i = 0; i < placed->lines.size(); ++i)
-            text(canvas, context_, placed->lines[i], b.x() + px(kPadX),
-                 b.y() + px(kPadY + kLine * static_cast<float>(i)), b.width() - px(2.0f * kPadX), px(kLine), kSize,
-                 0.86f);
+        if (const auto placed = placeTip(context_, width(), height()))
+            drawPlate(canvas, context_, *placed);
     }
 
   private:

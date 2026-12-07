@@ -163,6 +163,7 @@ void PluginProcessor::handleInput(const juce::MidiBuffer& midi, int numSamples, 
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
+    learn_.process(midi);
     const int numSamples = buffer.getNumSamples();
     if (numSamples <= 0)
         return;
@@ -280,6 +281,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 // Bypassed: what Ligature was playing ends, the incoming MIDI passes through untouched (as JUCE's default bypass and
 // Cutline do), and held notes are still tracked so the played-chord name is right when it comes back.
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    learn_.process(midi);
     buffer.clear();
     handleInput(midi, std::max(1, buffer.getNumSamples()), false, true);
     engine_.releaseAll(out_);
@@ -698,6 +700,7 @@ void PluginProcessor::serviceMessageThread() {
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     juce::ValueTree copy = state.copyState();
     copy.setProperty(kFormatProp, kStateFormat, nullptr);
+    learn_.save(copy);
     if (const auto xml = copy.createXml())
         copyXmlToBinary(*xml, destination);
 }
@@ -708,9 +711,12 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
 void PluginProcessor::setStateInformation(const void* data, int size) {
     const auto xml = getXmlFromBinary(data, size);
     std::optional<Song> song;
-    if (xml != nullptr && xml->hasTagName(state.state.getType()) &&
-        xml->getIntAttribute(kFormatProp.toString(), 0) >= kStateFormat) {
-        state.replaceState(juce::ValueTree::fromXml(*xml));
+    const bool current = xml != nullptr && xml->hasTagName(state.state.getType()) &&
+                         xml->getIntAttribute(kFormatProp.toString(), 0) >= kStateFormat;
+    const auto session = current ? juce::ValueTree::fromXml(*xml) : juce::ValueTree();
+    learn_.restore(session);
+    if (current) {
+        state.replaceState(session);
         song = parseSong(state.state.getProperty(kSongProp).toString().toStdString());
     }
     const auto* messages = juce::MessageManager::getInstanceWithoutCreating();

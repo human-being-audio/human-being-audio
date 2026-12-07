@@ -279,7 +279,7 @@ class NativeQualityTests(unittest.TestCase):
                 with self.subTest(product=product, path=path):
                     self.assertIn(product, native.affected(CATALOGUE, [path]))
         self.assertGreater(found, 0)
-        for shared in ("ProgramListTests.cpp", "AboutTests.cpp"):
+        for shared in ("ProgramListTests.cpp", "AboutTests.cpp", "MidiLearnTests.cpp"):
             self.assertEqual(native.affected(CATALOGUE, [f"modules/plugin-host/tests/{shared}"]), CATALOGUE)
 
     def test_pushes_to_main_rerun_only_the_jobs_whose_caches_went_stale(self):

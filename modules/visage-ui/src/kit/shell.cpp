@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <hba/kit/learn.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/shell.h>
 
 #include <functional>
+#include <optional>
 
 namespace hba::kit {
 
@@ -29,6 +31,7 @@ Shell::Shell(Context& context, float designWidth, float designHeight)
     };
     overlay_ = makeModOverlay(context_);
     tipOverlay_ = makeTipOverlay(context_);
+    learnOverlay_ = makeLearnOverlay(context_);
     host_.onKeyInput = [this] { context_.hideTip(); };
 }
 
@@ -42,10 +45,11 @@ void Shell::release() {
 }
 
 void Shell::finish() {
-    // The overlays cover the whole design area, placed last so a carried source and the hover text show over
-    // everything.
+    // The overlays cover the whole design area, placed last so a carried source, the hover text and a control
+    // waiting for a MIDI controller show over everything (and the waiting takes the next click).
     host_.addPlaced(overlay_.get(), {0.0f, 0.0f, designWidth_, designHeight_});
     host_.addPlaced(tipOverlay_.get(), {0.0f, 0.0f, designWidth_, designHeight_});
+    host_.addPlaced(learnOverlay_.get(), {0.0f, 0.0f, designWidth_, designHeight_});
 }
 
 std::optional<TipLayout> Shell::tip() {
@@ -54,6 +58,7 @@ std::optional<TipLayout> Shell::tip() {
 }
 
 void Shell::openOffscreen(int width, int height) {
+    context_.keepMenus = true;
     auto& window = host_.window();
     window.setWindowDimensions(static_cast<float>(width), static_cast<float>(height));
     // Without a native window, the scale reaches the window and its children but not the top-level frame above it,
@@ -154,11 +159,43 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
 }
 
 bool Shell::key(visage::KeyCode code, int modifiers) {
+    if (learnOverlay_->onKeyPress().callback(visage::KeyEvent(code, modifiers, true)))
+        return true;
     for (visage::Frame* frame = keyed_; frame != nullptr; frame = frame->parent()) {
         if (frame->acceptsKeystrokes() && frame->onKeyPress().callback(visage::KeyEvent(code, modifiers, true)))
             return true;
     }
     return false;
+}
+
+bool Shell::choose(const std::string& label) {
+    if (!context_.shownMenu)
+        return false;
+    visage::PopupMenu menu = std::move(*context_.shownMenu);
+    context_.shownMenu.reset();
+    for (auto* child : host_.window().topParentFrame()->children()) {
+        if (dynamic_cast<visage::PopupMenuFrame*>(child) != nullptr)
+            child->setVisible(false);
+    }
+    const std::function<std::optional<int>(const visage::PopupMenu&)> find =
+        [&](const visage::PopupMenu& m) -> std::optional<int> {
+        for (const auto& option : m.options()) {
+            if (option.isBreak() || !option.enabled())
+                continue;
+            if (option.hasOptions()) {
+                if (auto id = find(option))
+                    return id;
+            } else if (option.name().toUtf8().rfind(label, 0) == 0) {
+                return option.id();
+            }
+        }
+        return std::nullopt;
+    };
+    const auto id = find(menu);
+    if (!id)
+        return false;
+    menu.onSelection().callback(*id);
+    return true;
 }
 
 void Shell::draw() { host_.window().drawWindow(); }

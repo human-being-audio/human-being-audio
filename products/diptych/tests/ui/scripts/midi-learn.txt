@@ -1,0 +1,107 @@
+# MIDI learn from a control's menu: the control waits (marked, and the editor says so), a controller Diptych plays
+# itself is refused with its reason, the next one is learned and moves the control, its mark names it, and Forget
+# lets it go. Escape, or a click anywhere, stops the waiting. Run with presets/init.json.
+focus 0
+tick 15
+# Cutoff (column 1, row 1).
+right 1
+down 947 511
+up 947 511
+right 0
+choose Learn MIDI CC
+tick 2
+expect learn.waiting 1
+expect learn.notice 1
+shot learn-waiting.png
+# CC 1 is the mod wheel here: refused, and still waiting.
+cc 1 64
+tick 2
+expect learn.waiting 1
+expect learn.notice 1
+expect learn.f1Cutoff -1
+shot learn-refused.png
+# CC 20 is learned, and sweeps Cutoff across its whole range.
+cc 20 0
+tick 2
+expect learn.waiting 0
+expect learn.notice 1
+expect learn.f1Cutoff 20
+expect f1Cutoff 20 0.5
+cc 20 127
+expect f1Cutoff 20000 10
+tick 4
+shot learn-cutoff.png
+# The result goes after a while.
+tick 180
+expect learn.notice 0
+# Learning CC 20 for Resonance (column 2, row 1) takes it from Cutoff: one controller, one control.
+right 1
+down 1104 511
+up 1104 511
+right 0
+choose Learn MIDI CC
+cc 20 64
+tick 2
+expect learn.f1Res 20
+expect learn.f1Cutoff -1
+shot learn-taken.png
+# Forget lets it go.
+right 1
+down 1104 511
+up 1104 511
+right 0
+choose Forget MIDI CC 20
+tick 2
+expect learn.f1Res -1
+# Escape stops the waiting.
+right 1
+down 947 511
+up 947 511
+right 0
+choose Learn MIDI CC
+expect learn.waiting 1
+key Escape
+tick 2
+expect learn.waiting 0
+expect learn.notice 0
+# So does a click anywhere, and the click does nothing else (On, at 71, 640, stays on).
+right 1
+down 947 511
+up 947 511
+right 0
+choose Learn MIDI CC
+expect learn.waiting 1
+down 71 640
+up 71 640
+tick 2
+expect learn.waiting 0
+expect f1On 1
+cc 22 0
+expect learn.f1Cutoff -1
+# A switch learns too, and flips at the controller's midpoint.
+right 1
+down 71 640
+up 71 640
+right 0
+choose Learn MIDI CC
+cc 21 0
+expect learn.f1On 21
+expect f1On 0
+cc 21 64
+expect f1On 1
+cc 21 63
+expect f1On 0
+cc 21 127
+tick 4
+shot learn-switch.png
+# And a macro, from its own menu.
+right 1
+down 106 770
+up 106 770
+right 0
+choose Learn MIDI CC
+cc 23 127
+expect learn.macro1 23
+expect macro1 1
+tick 4
+shot learn-macro.png

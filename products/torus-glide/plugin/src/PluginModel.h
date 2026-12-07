@@ -53,6 +53,7 @@ class PluginModel final : public ui::Model {
 
     const TelemetrySnapshot& visuals() const override { return visuals_; }
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
 
     void setAudition(bool active) override { processor_.setAudition(active); }
     ui::ResampleState resampleState() const override { return processor_.resampler.state(); }

@@ -56,6 +56,7 @@ class PluginModel final : public lc::ui::Model {
 
     const lc::Telemetry& visuals() const override { return *visuals_; }
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
 
     void setCutHeld(bool held) override { processor_.setCutHeld(held); }
     void reseed() override;

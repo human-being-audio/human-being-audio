@@ -91,7 +91,8 @@ macro(hba_product_tests ns)
         get_property(_hba_plugin DIRECTORY PROPERTY HBA_PLUGIN)
         if(_hba_plugin)
             add_executable(hba_program_tests "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/ProgramListTests.cpp"
-                                             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/AboutTests.cpp")
+                                             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/AboutTests.cpp"
+                                             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/MidiLearnTests.cpp")
             hba_build_for_host_only(hba_program_tests)
             target_link_libraries(hba_program_tests PRIVATE ${_hba_plugin} Catch2::Catch2WithMain)
             catch_discover_tests(hba_program_tests DISCOVERY_MODE PRE_TEST)

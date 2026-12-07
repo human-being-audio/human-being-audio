@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/kit/controls.h>
+#include <hba/kit/learn.h>
 #include <hba/kit/macros.h>
 #include <hba/kit/mod.h>
 
@@ -211,6 +212,8 @@ class MacroSlot final : public ParamFrame {
             canvas.setColor(t.inkA(0.45f));
             canvas.rectangle(static_cast<float>(i) * ctx.px(5.0f), y + ctx.px(4.0f), ctx.px(3.0f), line);
         }
+        // The controller that moves it, at the other end of the row.
+        drawLearnMark(canvas, ctx, id(), 0.0f, y + ctx.px(1.0f), ctx.px(7.0f), visage::Font::kRight, w);
     }
 
     int k_;

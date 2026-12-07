@@ -22,6 +22,9 @@
 namespace visage {
 class Frame;
 }
+namespace hba::core {
+class MidiLearn;
+}
 
 namespace hba::kit {
 
@@ -244,6 +247,10 @@ class Model {
 
     // Called once per frame before anything ticks: pick up what the engine reported since the last.
     virtual void refreshVisuals() {}
+
+    // The instance's MIDI learn (hba/core/midi_learn.h), which knows parameters by key; null where no MIDI reaches
+    // the parameters, and then no control offers to learn one.
+    virtual hba::core::MidiLearn* midiLearn() const { return nullptr; }
 
     virtual bool canUndo() const { return false; }
     virtual bool canRedo() const { return false; }

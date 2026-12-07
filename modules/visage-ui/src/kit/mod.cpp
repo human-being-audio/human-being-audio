@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <hba/kit/learn.h>
 #include <hba/kit/mod.h>
 
 #include <algorithm>
@@ -127,11 +128,14 @@ void showControlMenu(Context& ctx, visage::Frame& anchor, int param, visage::Poi
     }
     menu.addBreak();
     menu.addOption(kReset, "Reset to default");
+    addLearnOptions(ctx, menu, param);
     if (model.routeSlots() > 0 && ctx.showMatrix)
         menu.addOption(kShowMatrix, "Show the matrix");
 
-    menu.onSelection() = [&ctx, param, isDest, routes](int option) {
+    menu.onSelection() = [&ctx, param, isDest, routes, learnAt = learnBounds(ctx, anchor, at)](int option) {
         Model& m = ctx.model;
+        if (takeLearnOption(ctx, param, option, learnAt))
+            return;
         if (option == kReset) {
             resetToDefault(m, param);
         } else if (option == kShowMatrix) {
@@ -161,7 +165,7 @@ void showControlMenu(Context& ctx, visage::Frame& anchor, int param, visage::Poi
                 ctx.selectedSource = left;
         }
     };
-    menu.show(&anchor, at);
+    ctx.showMenu(menu, anchor, at);
 }
 
 void showMacroMenu(Context& ctx, visage::Frame& anchor, int macroSource, visage::Point at,
@@ -189,10 +193,16 @@ void showMacroMenu(Context& ctx, visage::Frame& anchor, int macroSource, visage:
         menu.addOption(kMapping, "Edit responses\xe2\x80\xa6");
     menu.addOption(kRename, "Rename");
     menu.addOption(kReset, "Set to zero");
+    const int macro = model.source(macroSource).macro;
+    const int param = macro >= 0 ? model.macroParam(macro) : -1;
+    addLearnOptions(ctx, menu, param);
     if (ctx.showMatrix)
         menu.addOption(kShowMatrix, "Show the matrix");
-    menu.onSelection() = [&ctx, macroSource, routes, rename = std::move(rename)](int option) {
+    menu.onSelection() = [&ctx, macroSource, routes, rename = std::move(rename), param,
+                          learnAt = learnBounds(ctx, anchor, at)](int option) {
         Model& m = ctx.model;
+        if (takeLearnOption(ctx, param, option, learnAt))
+            return;
         if (option == kRename) {
             if (rename)
                 rename();
@@ -221,7 +231,7 @@ void showMacroMenu(Context& ctx, visage::Frame& anchor, int macroSource, visage:
             }
         }
     };
-    menu.show(&anchor, at);
+    ctx.showMenu(menu, anchor, at);
 }
 
 void carryStart(Context& ctx, int source, visage::Point from) {

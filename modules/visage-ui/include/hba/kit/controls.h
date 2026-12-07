@@ -11,6 +11,7 @@
 #include <hba/ui/controls.h>
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -65,6 +66,7 @@ class ParamFrame : public visage::Frame, public Live, public hba::ui::ParameterC
     int id_;
     const ParamInfo& info_;
     float drawn_ = -1.0e30f;
+    std::uint64_t learnDrawn_ = 0; // learnKey() when its MIDI learn mark was last drawn
     float dragPosition_ = 0.0f;
     float lastY_ = 0.0f;
     bool hovered_ = false;
@@ -92,6 +94,8 @@ class TokenStrip {
     int hit(float x, float y) const;
     // Where item `index` is pressed (what hit() finds there), in the frame's pixels.
     visage::Bounds cell(int index) const;
+    // Where the next item would start on the last row, and that row's height: room for a mark after the tokens.
+    visage::Bounds after(const Context& context) const;
     void setHover(int index) { hover_ = index; }
     int hover() const { return hover_; }
     // Returns true while the underline or a fade is still moving.

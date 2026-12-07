@@ -167,6 +167,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
+    learn_.process(midi);
 
     const int numSamples = buffer.getNumSamples();
     if (buffer.getNumChannels() < 2 || numSamples <= 0) {
@@ -254,13 +255,18 @@ PluginProcessor::Performance PluginProcessor::lastPerformance() const noexcept {
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    if (const auto xml = state.copyState().createXml()) copyXmlToBinary(*xml, destination);
+    auto session = state.copyState();
+    learn_.save(session);
+    if (const auto xml = session.createXml())
+        copyXmlToBinary(*xml, destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
     if (const auto xml = getXmlFromBinary(data, size))
         if (xml->hasTagName(state.state.getType())) {
-            state.replaceState(juce::ValueTree::fromXml(*xml));
+            const auto session = juce::ValueTree::fromXml(*xml);
+            state.replaceState(session);
+            learn_.restore(session);
             curves.reloadFromState();
             matrix.reloadFromState();
             resampler.invalidate();

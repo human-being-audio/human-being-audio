@@ -36,6 +36,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/graph.h
         include/hba/kit/hit.h
         include/hba/kit/hotspot.h
+        include/hba/kit/learn.h
         include/hba/kit/library.h
         include/hba/kit/macros.h
         include/hba/kit/mapping.h
@@ -55,6 +56,7 @@ if(NOT TARGET hba_studio_kit)
         src/kit/editor.cpp
         src/kit/field.cpp
         src/kit/graph.cpp
+        src/kit/learn.cpp
         src/kit/library.cpp
         src/kit/macros.cpp
         src/kit/mapping.cpp

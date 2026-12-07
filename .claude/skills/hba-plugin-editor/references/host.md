@@ -74,6 +74,16 @@ reports milliseconds per ticked-and-drawn frame, sounding and idle (Valence: ~1.
   empty panel with one. `hba_add_juce` applies `cmake/patches/juce/` so the Program parameter is not automatable (a
   program change loads a whole preset, nothing a host should automate), and its configure fails if the JUCE it
   compiles still marks it automatable. A new JUCE needs the patch remade.
+- **MIDI learn moves a parameter as host automation does.** `hba/host/midi_learn.h`: the processor derives from
+  `MidiLearnHost`, holds `hba::host::MidiLearn learn_{*this, {<the CCs it plays: kModWheelCc, kSustainCc,
+  kSlideCc>}};` declared after `state`, calls `learn_.process(midi)` first in `processBlock` and
+  `processBlockBypassed` (before anything reads the parameters), `learn_.save(tree)` into the tree
+  `getStateInformation` writes and `learn_.restore(session)` after `replaceState`; its `PluginModel` returns
+  `&processor_.midiLearn().table()` from `midiLearn()`. `process` calls `setValueNotifyingHost` on the audio thread,
+  the call JUCE's VST3 and AU wrappers make for host automation, so the host records the move and the engine
+  smooths it. The table is the session's, never a preset's or a history step's. A CC the product plays must be
+  in that list; the manual names them from `PLAYED_CCS` in `web/lib/manuals/kit.ts`, which a web test holds to
+  the header. A model that returns no table shows no learn items.
 - **The meter is red only for a real over** (a peak at 0 dBFS). A limiter catching peaks under its ceiling is
   normal for a hot bass preset and gets its own gain-reduction mark; painting it red made every Tract Form
   preset look like it was clipping.

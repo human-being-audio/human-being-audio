@@ -34,6 +34,7 @@ class PluginModel final : public ui::Model {
     void end(ParamId id) override;
 
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
     const TelemetrySnapshot& visuals() const override { return visuals_; }
     double sampleRate() const override { return processor_.engineSampleRate(); }
     // The next hit as set, rendered and measured on the model's own thread whenever what it depends on changes.

@@ -20,6 +20,7 @@ import {
 import {
   HISTORY_DEPTH,
   kitSections,
+  PLAYED_CCS,
   quickStartFor,
 } from "../lib/manuals/kit.ts";
 import { pluginPath } from "../lib/structured-data.ts";
@@ -171,7 +172,7 @@ void test("every plug-in's manual has a quick start and the kit's shared section
     const shared = kitSections(product);
     assert.deepEqual(
       shared.map(({ id }) => id),
-      ["presets", "macros", "modulation", "history", "values"]
+      ["presets", "macros", "modulation", "history", "values", "midi"]
     );
     for (const { body } of shared) {
       assert.ok(
@@ -192,6 +193,36 @@ void test("the kit's sections say what the shared code does", () => {
     read("products/ligature/core/include/lg/document.h"),
     new RegExp(`History<Song, ${HISTORY_DEPTH.ligature}>`, "u")
   );
+  // MIDI learn refuses the controllers each product plays, as its processor tells the table.
+  const PLAYED = new Map([
+    ["kModWheelCc", 1],
+    ["kSlideCc", 74],
+    ["kSustainCc", 64],
+  ]);
+  for (const { slug } of PRODUCTS) {
+    const header = [
+      `products/${slug}/plugin/src/PluginProcessor.h`,
+      `products/${slug}/src/PluginProcessor.h`,
+    ].find((path) => existsSync(new URL(`../../${path}`, import.meta.url)));
+    assert.ok(header !== undefined, `${slug} has no PluginProcessor.h`);
+    const own =
+      /hba::host::MidiLearn learn_\{\*this, \{(?<own>[^}]*)\}\};/u.exec(
+        read(header)
+      )?.groups?.own;
+    assert.ok(
+      own !== undefined,
+      `${header} does not give its processor MIDI learn (hba/host/midi_learn.h)`
+    );
+    // An hba::core constant the map does not know reads as -1, and fails.
+    const ccs = [...own.matchAll(/hba::core::(?<constant>k\w+Cc)/gu)].map(
+      ({ groups }) => PLAYED.get(groups?.constant ?? "") ?? -1
+    );
+    assert.deepEqual(
+      ccs.toSorted((a, b) => a - b),
+      [...PLAYED_CCS[slug]],
+      `${slug}'s processor refuses other controllers than PLAYED_CCS in web/lib/manuals/kit.ts says: make them agree`
+    );
+  }
   // Presets live in Music/Human Being Audio/<the product's name>/Presets.
   for (const { slug, name } of PRODUCTS) {
     const needle = `studioUserDirectory("${name}", "Presets")`;

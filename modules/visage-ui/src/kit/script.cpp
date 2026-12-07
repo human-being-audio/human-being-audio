@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/kit/script.h>
 
+#include <hba/core/midi_learn.h>
+#include <hba/core/param_math.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -165,6 +168,41 @@ std::optional<float> readTip(Shell& shell, const Model& model, const std::string
         return std::nullopt;
     return tip->param == *id ? 1.0f : 0.0f;
 }
+
+// MIDI learn: "learn.waiting" (1 while a control waits for a controller), "learn.notice" (1 while the editor says
+// what came of it), "learn.KEY" (the controller that moves parameter KEY, -1 for none).
+std::optional<float> readLearn(Shell& shell, const Model& model, const std::string& key) {
+    const auto* table = model.midiLearn();
+    if (table == nullptr || key.rfind("learn.", 0) != 0)
+        return std::nullopt;
+    if (key == "learn.waiting")
+        return table->armed() != hba::core::MidiLearn::kNone ? 1.0f : 0.0f;
+    if (key == "learn.notice") {
+        const auto& l = shell.context().learning;
+        return !l.notice.empty() && shell.context().now < l.noticeUntil ? 1.0f : 0.0f;
+    }
+    const int index = table->indexOf(key.substr(6));
+    if (index == hba::core::MidiLearn::kNone)
+        return std::nullopt;
+    return static_cast<float>(table->ccOf(index));
+}
+
+// A controller as the audio thread takes it: learned while a control waits, else the move of what it learned.
+bool controller(Model& model, const ScriptHooks& hooks, int cc, int value) {
+    auto* table = model.midiLearn();
+    if (table == nullptr)
+        return false;
+    int index = hba::core::MidiLearn::kNone;
+    float normalised = 0.0f;
+    if (!table->onController(cc, value, index, normalised))
+        return true;
+    if (const auto id = findKey(model, std::string(table->key(index))); id && hooks.setParam) {
+        const auto& p = model.param(*id);
+        hooks.setParam(
+            *id, hba::core::fromNormalisedLogSkew(normalised, p.min, p.max, p.def, p.skew, p.kind == Kind::continuous));
+    }
+    return true;
+}
 } // namespace
 
 int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& hooks) {
@@ -172,6 +210,8 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
     const auto open = [&hooks] { return hooks.openGestures ? hooks.openGestures() : 0; };
     const auto read = [&](const std::string& key) {
         if (auto v = readTip(shell, model, key))
+            return v;
+        if (auto v = readLearn(shell, model, key))
             return v;
         return readValue(model, key, hooks);
     };
@@ -235,6 +275,22 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             const auto code = keyNamed(name);
             if (!code || !shell.key(*code)) {
                 std::cerr << "key " << name << ": " << (code ? "nothing took it" : "unknown key") << "\n";
+                ++failures;
+            }
+        } else if (cmd == "choose") { // the rest of the line: the start of an option's name on the menu last opened
+            std::string label;
+            std::getline(ls, label);
+            if (!label.empty() && label.front() == ' ')
+                label.erase(0, 1);
+            if (!shell.choose(label)) {
+                std::cerr << "choose " << label << ": no such option on an open menu\n";
+                ++failures;
+            }
+        } else if (cmd == "cc") { // a MIDI controller: CC VALUE (0..127)
+            int cc = -1, value = 0;
+            ls >> cc >> value;
+            if (!controller(model, hooks, cc, value)) {
+                std::cerr << "cc: this editor has no MIDI learn\n";
                 ++failures;
             }
         } else if (cmd == "tick") {

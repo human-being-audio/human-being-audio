@@ -9,6 +9,7 @@
 
 #include <visage/ui.h>
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <memory>
@@ -121,6 +122,32 @@ struct Context {
             tip = {};
     }
     void hideTip() { tip.held = tip.owner != nullptr; }
+
+    // MIDI learn as the editor shows it (learn.h): the control waiting for a controller and where it sits, and what
+    // the editor last said about it.
+    struct Learning {
+        int param = -1;    // armed, waiting for a controller
+        int index = -1;    // the host's index of that parameter, as the MIDI learn table knows it
+        visage::Bounds at; // the control, window pixels
+        float scale = 0.0f;
+        std::uint32_t serial = 0; // the table's last report the editor has read
+        double lostSince = -1.0;  // when the table stopped waiting without a report
+        std::string notice;
+        visage::Bounds noticeAt;
+        double noticeUntil = 0.0;
+        // The overlay, told at once when a control starts or stops waiting: the very next click is its.
+        std::function<void()> changed;
+    };
+    Learning learning;
+
+    // The off-screen harness keeps the menu last opened on a control so a script can choose from it.
+    bool keepMenus = false;
+    std::optional<visage::PopupMenu> shownMenu;
+    void showMenu(visage::PopupMenu& menu, visage::Frame& anchor, visage::Point at) {
+        if (keepMenus)
+            shownMenu = menu;
+        menu.show(&anchor, at);
+    }
 
     // Type a value or a name over a frame: one shared text field at `anchor`'s local bounds.
     std::function<void(visage::Frame& anchor, float x, float y, float w, float h, const std::string& text,

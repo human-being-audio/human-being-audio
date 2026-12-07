@@ -46,6 +46,7 @@ class PluginModel final : public ui::Model {
     void toggleRiffCapture(int section) override { processor_.toggleRiffCapture(section); }
 
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
     const EngineTelemetry& telemetry() const override { return telemetry_; }
 
     void dragMidi(ui::DragScope scope, ItemRef item, std::optional<Role> role) override;
