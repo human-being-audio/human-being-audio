@@ -900,12 +900,12 @@ ARTIST_NAMES: tuple[str, ...] = (
     "Mefjus", "SOPHIE", "Squarepusher", "Burial", "Photek", "Noisia", "Phace", "Skream", "Aphex Twin", "Goldie",
     "Calyx", "Teebee", "Dillinja", "Ed Rush", "Alix Perez", "Ivy Lab", "Billain", "Sub Focus", "Skrillex")
 # Names of ours retired because another maker's product used them first: the Virus TI's oscillator, overdrive and
-# boost names, and the pedal one of them echoed. The overdrive names are ordinary words, so they stand here as the
-# label strings and phrases that named a drive, not as the words.
+# boost names, and the pedals one of them and a module's short code echoed. The overdrive names and the code are
+# ordinary words, so they stand here as the label strings and phrases that named a drive, not as the words.
 _DRIVE_WORDS = ("Mint", "Curry", "Saffron", "Onion", "Pepper", "Chili")
 RETIRED_NAMES: tuple[str, ...] = (
     "HyperSaw", "Hypersaw", "Rate+Follow", "Analog Boost", "Spice", "Tube Screamer", "tube screamer",
-    *(f'"{word}"' for word in _DRIVE_WORDS),
+    *(f'"{word}"' for word in (*_DRIVE_WORDS, "RAT")),
     *(f"{word} {kind}" for word in _DRIVE_WORDS
       for kind in ("Drive", "Overdrive", "Fuzz", "Bite", "Metal", "Stomp", "Screamer")))
 # (name, glob): a file where a listed name may stand. Every entry must still match something.

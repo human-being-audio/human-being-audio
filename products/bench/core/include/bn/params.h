@@ -312,7 +312,7 @@ inline constexpr std::array<std::string_view, 12> kModuleChoices{
     "Bypass",  "LUT-ADAA",    "Loopback FM", "Schumann PLL", "Rattle SAV", "Z-Plane",
     "Post-P1", "Pedal Drive", "Trans Chirp", "Bode Shift",   "Key Crush",  "12-Pole Phaser"};
 inline constexpr std::array<std::string_view, 12> kModuleShortNames{"BYP", "LUT", "LFM", "PLL", "SAV", "ZPL",
-                                                                    "PP1", "SPC", "CHP", "BOD", "RAT", "PHS"};
+                                                                    "PP1", "PDL", "CHP", "BOD", "CRS", "PHS"};
 inline constexpr std::array<std::string_view, 4> kFilterModeChoices{"Lowpass", "Bandpass", "Highpass", "Notch"};
 inline constexpr std::array<std::string_view, 3> kQualityChoices{"1x Fast", "2x Studio", "4x Ultra"};
 inline constexpr std::array<std::string_view, 5> kAuditionLoopChoices{"Off", "Neuro Bass", "Drum Break", "Choir Pad",

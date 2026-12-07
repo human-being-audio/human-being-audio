@@ -811,8 +811,10 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
         REQUIRE(index >= 0);
         const auto& preset = shipped[static_cast<std::size_t>(index)];
         CHECK(preset.name == renamed.is);
-        const std::string was = preset.category + "/" + std::string(renamed.was);
+        // A star on it by its old name, in whichever category it shipped, follows it.
+        const std::string was = "/" + std::string(renamed.was);
         const std::string is = preset.category + "/" + std::string(renamed.is);
-        CHECK(std::ranges::any_of(ln::kRenamedFavourites, [&](const auto& r) { return r.was == was && r.is == is; }));
+        CHECK(std::ranges::any_of(ln::kRenamedFavourites,
+                                  [&](const auto& r) { return r.was.ends_with(was) && r.is == is; }));
     }
 }
