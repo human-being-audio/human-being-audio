@@ -45,7 +45,7 @@
 
 ## Merge queue
 - A pull request is its author's until it is on `main`. `python3 factory/release/queue_status.py` shows the queue and ends with the verdict and what to do next.
-- An open `Merge queue: stalled` or `Merge queue: failing` issue means the queue needs someone now; Queue watch closes it when the queue moves again.
+- An open `Merge queue: main is red`, `stalled` or `failing` issue means main or the queue needs someone now; Queue watch closes it when main is green and the queue moves again.
 - Cancelling or re-running another agent's run is the owner's call.
 
 ## Listening & Audio Spot-Checks

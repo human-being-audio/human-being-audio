@@ -33,12 +33,19 @@ def pr(number, auto_merge=False, draft=False):
             "auto_merge": auto_merge}
 
 
-def snapshot(queue=(), last_merge=10, queue_runs=(), active_runs=(), open_prs=(), jobs=None, unread=()):
+def push(run_id, conclusion="success", status="completed", created=30, sha="c30858c9f27f", title="Web: press page"):
+    return {"id": run_id, "event": "push", "status": status, "conclusion": conclusion, "branch": "main",
+            "created": at(created), "sha": sha, "title": title}
+
+
+def snapshot(queue=(), last_merge=10, queue_runs=(), active_runs=(), open_prs=(), jobs=None, unread=(),
+             main_runs=()):
     return {"now": NOW, "last_merge": None if last_merge is None else NOW - datetime.timedelta(minutes=last_merge),
             "queue": None if queue is None else list(queue),
             "queue_runs": None if queue_runs is None else list(queue_runs),
             "active_runs": None if active_runs is None else list(active_runs),
             "open_prs": None if open_prs is None else list(open_prs), "jobs": dict(jobs or {}),
+            "main_runs": None if main_runs is None else list(main_runs),
             "unread": list(unread)}
 
 
@@ -155,6 +162,37 @@ class VerdictTests(unittest.TestCase):
                 self.assertEqual(queue_status.EXIT[verdict.kind], 2)
                 self.assertNotIn("moving", queue_status.screen(case, verdict)[-1])
 
+    def test_main_is_red_when_its_newest_push_run_failed_and_names_the_commit_and_jobs(self):
+        for conclusion in ("failure", "timed_out"):
+            with self.subTest(conclusion):
+                case = snapshot(main_runs=[push(9, created=90), push(10, conclusion, created=40)],
+                                jobs={10: [job("datum · macOS", conclusion=conclusion, label="macos-26"),
+                                           job("Studio PR checks", conclusion="failure")]})
+                verdict = queue_status.assess(case)
+                self.assertEqual(verdict.kind, "main is red")
+                self.assertIn("c30858c9 (Web: press page)", verdict.reason)
+                self.assertIn("failed at datum · macOS, Studio PR checks", verdict.reason)
+                self.assertIn("fixes forward or reverts c30858c9", verdict.action)
+                self.assertEqual(queue_status.EXIT[verdict.kind], 1)
+                self.assertIn("Main: red since c30858c9", queue_status.screen(case, verdict))
+
+    def test_a_later_passing_push_run_clears_main(self):
+        verdict = queue_status.assess(snapshot(main_runs=[push(9, "failure", created=90), push(10, created=40)]))
+        self.assertEqual(verdict.kind, "moving")
+
+    def test_a_push_run_still_running_or_cancelled_does_not_clear_a_red_main(self):
+        for later in (push(10, "", "in_progress", created=5), push(10, "cancelled", created=5)):
+            with self.subTest(later["status"]):
+                verdict = queue_status.assess(snapshot(main_runs=[push(9, "failure", created=40), later]))
+                self.assertEqual(verdict.kind, "main is red")
+
+    def test_main_is_red_outranks_a_failing_and_stalled_queue(self):
+        failed = run(1, 270, status="completed", conclusion="failure")
+        verdict = queue_status.assess(snapshot(queue=[entry(270)], last_merge=90, queue_runs=[failed],
+                                               jobs={1: [job("plan", conclusion="failure")]},
+                                               main_runs=[push(9, "failure")]))
+        self.assertEqual(verdict.kind, "main is red")
+
     def test_the_screen_ends_with_the_verdict_and_the_next_action(self):
         verdict = queue_status.assess(snapshot())
         self.assertRegex(queue_status.screen(snapshot(), verdict)[-1], r"^Verdict: moving: .+\. Next: .+\.$")
@@ -182,6 +220,14 @@ class IssueTests(unittest.TestCase):
         self.assertEqual(commands[1][:3], ("issue", "comment", "7"))
         self.assertIn("failed at plan", commands[1][4])
         self.assertIn(self.URL, commands[1][4])
+
+    def test_a_red_main_opens_the_same_single_issue(self):
+        red = queue_status.Verdict("main is red", "the push run of c30858c9 (x) on main failed at plan", "revert")
+        self.assertEqual(queue_status.issue_commands(red, [], self.URL)[0][:4],
+                         ("issue", "create", "--title", "Merge queue: main is red"))
+        issue = {"number": 7, "title": "Merge queue: stalled", "body": queue_status.issue_body(self.STALLED)}
+        self.assertEqual([command[:3] for command in queue_status.issue_commands(red, [issue], self.URL)],
+                         [("issue", "edit", "7"), ("issue", "comment", "7")])
 
     def test_moving_again_closes_the_issue_and_waiting_on_runners_does_too(self):
         issue = {"number": 7, "title": "Merge queue: stalled", "body": "old"}
