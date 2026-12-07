@@ -1,0 +1,164 @@
+#include <hba/core/midi_learn.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+#include <vector>
+
+using hba::core::MidiLearn;
+
+namespace {
+
+MidiLearn table() {
+    return MidiLearn({"cutoff", "res", "", "mode"}, {{1, "plays the mod wheel"}, {64, "holds the sustain pedal"}});
+}
+
+struct Move {
+    bool moved = false;
+    int param = MidiLearn::kNone;
+    float value = 0.0f;
+};
+
+Move send(MidiLearn& learn, int cc, int value) {
+    Move m;
+    m.moved = learn.onController(cc, value, m.param, m.value);
+    return m;
+}
+
+} // namespace
+
+TEST_CASE("An armed parameter learns the next controller, which then moves it", "[midi-learn]") {
+    auto learn = table();
+    CHECK_FALSE(send(learn, 20, 100).moved);
+    learn.arm(0);
+    CHECK(learn.armed() == 0);
+    // The message that is learned moves nothing: the hardware rests wherever it rests.
+    CHECK_FALSE(send(learn, 20, 127).moved);
+    CHECK(learn.armed() == MidiLearn::kNone);
+    const auto first = send(learn, 20, 127);
+    CHECK(first.moved);
+    CHECK(first.param == 0);
+    CHECK(first.value == Catch::Approx(1.0f));
+    CHECK(learn.paramOf(20) == 0);
+    CHECK(learn.ccOf(0) == 20);
+    const auto report = learn.report();
+    CHECK(report.serial == 1);
+    CHECK(report.cc == 20);
+    CHECK(report.param == 0);
+    CHECK(report.previous == MidiLearn::kNone);
+    CHECK_FALSE(report.refused);
+    // Its 0..127 spread over the normalised range: a toggle flips between 63 and 64.
+    CHECK(send(learn, 20, 0).value == 0.0f);
+    CHECK(send(learn, 20, 63).value < 0.5f);
+    CHECK(send(learn, 20, 64).value > 0.5f);
+}
+
+TEST_CASE("A host's sustain-off on stop, arriving while a control waits, learns CC 64 and leaves the control be",
+          "[midi-learn]") {
+    auto learn = MidiLearn({"output"});
+    learn.arm(0);
+    CHECK_FALSE(send(learn, 64, 0).moved);
+    CHECK(learn.paramOf(64) == 0);
+    const auto next = send(learn, 64, 0);
+    CHECK(next.moved);
+    CHECK(next.value == 0.0f);
+}
+
+TEST_CASE("A parameter the product refuses is found, with its reason, and never armed, assigned or loaded",
+          "[midi-learn]") {
+    auto learn = MidiLearn({"cutoff", "voicingPack", "quality"}, {},
+                           {{"voicingPack", "each step loads a voicing pack"}, {"quality", ""}, {"gone", "x"}});
+    CHECK(learn.indexOf("voicingPack") == 1);
+    CHECK(learn.refusal(1) == "each step loads a voicing pack");
+    CHECK_FALSE(learn.refusal(2).empty()); // a refusal without words still gives one
+    CHECK(learn.refusal(0).empty());
+    CHECK(learn.learnableParam(0));
+    CHECK_FALSE(learn.learnableParam(1));
+    learn.arm(1);
+    CHECK(learn.armed() == MidiLearn::kNone);
+    CHECK_FALSE(learn.assign(20, 1));
+    learn.load("20:voicingPack 21:cutoff");
+    CHECK(learn.save() == "21:cutoff");
+}
+
+TEST_CASE("One controller moves one parameter: learning a used one takes it, and says from what", "[midi-learn]") {
+    auto learn = table();
+    REQUIRE(learn.assign(20, 0));
+    REQUIRE(learn.assign(21, 1));
+    learn.arm(1);
+    send(learn, 20, 64);
+    CHECK(learn.paramOf(20) == 1);
+    CHECK(learn.paramOf(21) == MidiLearn::kNone); // the parameter's own controller is let go
+    CHECK(learn.ccOf(0) == MidiLearn::kNone);
+    CHECK(learn.report().previous == 0);
+    // Arming another disarms the first.
+    learn.arm(0);
+    learn.arm(3);
+    send(learn, 22, 10);
+    CHECK(learn.paramOf(22) == 3);
+    CHECK(learn.ccOf(0) == MidiLearn::kNone);
+}
+
+TEST_CASE("The product's own controllers and the reserved ones are refused, with the reason", "[midi-learn]") {
+    auto learn = table();
+    learn.arm(0);
+    for (const int cc : {0, 1, 6, 32, 38, 64, 96, 99, 101, 120, 121, 123, 127}) {
+        CHECK_FALSE(learn.learnable(cc));
+        CHECK_FALSE(learn.whyNot(cc).empty());
+        CHECK_FALSE(send(learn, cc, 100).moved);
+        CHECK(learn.armed() == 0); // still waiting for one it may take
+        CHECK(learn.report().refused);
+        CHECK(learn.report().cc == cc);
+        CHECK_FALSE(learn.assign(cc, 1));
+    }
+    CHECK(learn.whyNot(1) == "plays the mod wheel");
+    CHECK(learn.refusal(2).empty()); // a control the editor never offers has no key, and so no refusal to give
+    CHECK(learn.whyNot(121) == "is a channel-mode message");
+    for (const int cc : {2, 7, 11, 20, 74, 102, 119})
+        CHECK(learn.learnable(cc));
+}
+
+TEST_CASE("A parameter no controller may move is never armed or assigned", "[midi-learn]") {
+    auto learn = table();
+    CHECK(learn.indexOf("") == MidiLearn::kNone);
+    learn.arm(2);
+    CHECK(learn.armed() == MidiLearn::kNone);
+    learn.arm(7);
+    CHECK(learn.armed() == MidiLearn::kNone);
+    CHECK_FALSE(learn.assign(20, 2));
+    learn.arm(0);
+    learn.cancel();
+    CHECK_FALSE(send(learn, 20, 1).moved);
+    CHECK(learn.paramOf(20) == MidiLearn::kNone);
+}
+
+TEST_CASE("Forget lets a parameter's controller go, and every change is counted", "[midi-learn]") {
+    auto learn = table();
+    const auto before = learn.changes();
+    learn.assign(20, 0);
+    CHECK(learn.changes() != before);
+    const auto assigned = learn.changes();
+    learn.forget(1); // holds nothing: no change
+    CHECK(learn.changes() == assigned);
+    learn.forget(0);
+    CHECK(learn.changes() != assigned);
+    CHECK(learn.paramOf(20) == MidiLearn::kNone);
+    CHECK_FALSE(send(learn, 20, 90).moved);
+}
+
+TEST_CASE("The session's text holds the table by key, and loads what it can", "[midi-learn]") {
+    auto learn = table();
+    learn.assign(74, 3);
+    learn.assign(20, 0);
+    CHECK(learn.save() == "20:cutoff 74:mode");
+    auto other = MidiLearn({"mode", "cutoff"});
+    other.load(learn.save());
+    CHECK(other.paramOf(20) == 1);
+    CHECK(other.paramOf(74) == 0);
+    // A key it does not have, a controller it never learns, a malformed pair: skipped; nothing at all: empty.
+    other.load("20:gone 1x:cutoff 121:mode :cutoff 33:mode junk 5:cutoff");
+    CHECK(other.save() == "5:cutoff 33:mode");
+    other.load("");
+    CHECK(other.save().empty());
+}

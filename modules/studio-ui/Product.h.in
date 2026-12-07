@@ -5,8 +5,12 @@ namespace hba::product {
 inline constexpr auto publisher = "@HBA_publisher@";
 inline constexpr auto name = "@HBA_name@";
 inline constexpr auto version = "@PROJECT_VERSION@";
+inline constexpr auto slug = "@slug@";
 inline constexpr auto source = "@HBA_repository@/tree/main/products/@slug@";
 inline constexpr auto manual = "@HBA_website@/plugins/@slug@/manual";
+// What changed in each version: the site's changelog, opened in the browser at this version, so the page can say
+// whether a newer one is out. Plug-ins check for nothing themselves.
+inline constexpr auto changelog = "@HBA_website@/plugins/@slug@/changelog#@PROJECT_VERSION@";
 inline constexpr auto license = "@HBA_license@";
 // The factory presets' names as the host's program list, in presets/programs.txt's order (hba/host/host_programs.h).
 inline constexpr std::array<std::string_view, @HBA_program_count@> programs{

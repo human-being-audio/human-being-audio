@@ -5,11 +5,13 @@
 #pragma once
 
 #include "field.h"
+#include "tip.h"
 
 #include <hba/ui/editor_window.h>
 
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -32,11 +34,14 @@ class Shell {
     void release();
 
     hba::ui::StudioEditorWindow<Context>& host() { return host_; }
+    const Context& context() const { return context_; }
     visage::Frame& rootFrame() { return host_.window(); }
     EditField& field() { return field_; }
 
     enum class Pointer { move, down, drag, up, doubleClick, wheel };
     void openOffscreen(int width, int height);
+    // Shows the editor at `scale` of its design size (1 = 100 %), as the size menu does.
+    void showAt(float scale);
     // Ticks the editor as if `ticks` frames of `dtSeconds` passed.
     void advance(int ticks, float dtSeconds = 1.0f / 60.0f);
     void pointer(Pointer phase, float designX, float designY, bool shift = false, float wheel = 0.0f);
@@ -46,9 +51,23 @@ class Shell {
     // Held for the pointer events that follow: the Alt modifier, and the right button.
     void setPointerState(bool alt, bool rightButton);
     // Presses a key on the control last clicked that takes keys (or the first of its parents that does), as the
-    // keyboard focus would have it. False when none took it.
+    // keyboard focus would have it; while a control waits for a MIDI controller, the waiting holds the keyboard and
+    // nothing else sees the key. False when none took it.
     bool key(visage::KeyCode code, int modifiers = 0);
+    // Chooses the option of the menu last opened on a control whose name starts with `label` (in its submenus too),
+    // as a click on it would, and closes the menu. False when no menu is open or no enabled option is so named.
+    bool choose(const std::string& label);
+    // Whether the menu last opened on a control has an option so named: true enabled, false greyed, nothing if none.
+    std::optional<bool> offers(const std::string& label) const;
+    // Closes that menu without choosing.
+    void dismiss();
+    // Whether the overlay of a control waiting for a MIDI controller holds the keyboard.
+    bool learnHoldsKeys() const;
     void capture(const std::string& path);
+    // The hover text showing now and where, in window pixels; nothing when none is.
+    std::optional<TipLayout> tip();
+    // The editor as it draws now, in pixels.
+    visage::Screenshot screenshot();
     void draw(); // draws the current state, as a frame on screen would
     // Ticks and draws `frames` frames; returns the mean wall time of one, in milliseconds.
     double measureFrame(int frames);
@@ -64,6 +83,8 @@ class Shell {
     hba::ui::StudioEditorWindow<Context> host_;
     EditField field_;
     std::unique_ptr<Panel> overlay_;
+    std::unique_ptr<Panel> tipOverlay_;
+    std::unique_ptr<Panel> learnOverlay_;
     std::chrono::steady_clock::time_point last_{};
     bool primed_ = false;
     float forcedDt_ = 0.0f; // > 0 while a script steps time itself

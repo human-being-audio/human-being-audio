@@ -65,6 +65,7 @@ class PluginModel final : public ui::Model {
     void dragBouncedWav() override;
 
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
     const TelemetrySnapshot& visuals() const override { return visuals_; }
 
     // The matrix (a matrix edit is one undo step: begin, set slots, end), the macros' names (a rename is

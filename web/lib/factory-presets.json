@@ -1219,5 +1219,73 @@
     ],
     "kind": "presets",
     "total": 36
+  },
+  "crestline": {
+    "categories": [
+      {
+        "category": "Bass / OTT",
+        "presets": [
+          "808 Saturation",
+          "Acid Edge",
+          "Direct Bass",
+          "Dispersive Weight",
+          "Hyper Squeeze",
+          "Reese Density",
+          "Sub-Locked OTT"
+        ]
+      },
+      {
+        "category": "Creative",
+        "presets": [
+          "Bark Destroyer",
+          "Envelope Shaver",
+          "Laser Chirp",
+          "Pumping OTT",
+          "Split Matrix",
+          "Tilt Sweep"
+        ]
+      },
+      {
+        "category": "Drum Bus",
+        "presets": [
+          "Breakbeat OTT",
+          "Kick Locked",
+          "Neuro Snap",
+          "Parallel Crush",
+          "Room Lift",
+          "Transient Shave",
+          "Warm Console"
+        ]
+      },
+      {
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "Master",
+        "presets": [
+          "Bark Polish",
+          "Broadband Punch",
+          "Club Loudness",
+          "Direct Monitor",
+          "Phase Headroom",
+          "Streaming Glue",
+          "Transparent Ceiling",
+          "Vinyl Warmth"
+        ]
+      },
+      {
+        "category": "Vocal",
+        "presets": [
+          "Broadcast Lock",
+          "Presence Glue",
+          "Velvet Clip",
+          "Vocal Air OTT",
+          "Whisper Lift"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 34
   }
 }

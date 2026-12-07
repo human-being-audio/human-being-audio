@@ -1007,3 +1007,39 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
                                   [&](const auto& r) { return r.was == was && r.is == keyOf(preset); }));
     }
 }
+
+TEST_CASE("Ligature Link's About shows its version at Link's own sizes", "[plugin][about]") {
+    const Init init;
+    const auto link = std::make_unique<lg::LinkProcessor>();
+    link->prepareToPlay(48000.0, 512);
+    std::unique_ptr<juce::AudioProcessorEditor> editor(link->createEditorAndMakeActive());
+    REQUIRE(editor != nullptr);
+    auto* sheet = editor->findChildWithID("aboutSheet");
+    REQUIRE(sheet != nullptr);
+    sheet->setVisible(true);
+    const auto drawnIn = [](const juce::Image& shot, juce::Rectangle<int> area) {
+        area = area.getIntersection(shot.getBounds());
+        for (int y = area.getY(); y < area.getBottom(); ++y)
+            for (int x = area.getX(); x < area.getRight(); ++x)
+                if (shot.getPixelAt(x, y).getBrightness() > 0.45f)
+                    return true;
+        return false;
+    };
+    // 70 % and 100 % of Link's 580 x 192: at 70 % the links leave the masthead no room, so the version has its line.
+    for (const auto& [width, height] : {std::pair{406, 134}, std::pair{580, 192}}) {
+        INFO("About " << width << " x " << height);
+        sheet->setBounds(0, 0, width, height);
+        const juce::Image shot = sheet->createComponentSnapshot(sheet->getLocalBounds(), true, 1.0f);
+        CHECK(drawnIn(shot, {23, 66, width - 46, 18}) == (width == 406));
+        // Set HBA_ABOUT_PNG to a path to look at the page; Link's are written beside it, by width.
+        if (const auto path = juce::SystemStats::getEnvironmentVariable("HBA_ABOUT_PNG", {}); path.isNotEmpty()) {
+            const juce::File file(path);
+            juce::FileOutputStream out{
+                file.getSiblingFile(file.getFileNameWithoutExtension() + "-link-" + juce::String(width) + ".png")};
+            out.setPosition(0);
+            out.truncate();
+            juce::PNGImageFormat().writeImageToStream(
+                sheet->createComponentSnapshot(sheet->getLocalBounds(), true, 2.0f), out);
+        }
+    }
+}

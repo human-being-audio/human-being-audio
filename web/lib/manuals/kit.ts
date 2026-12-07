@@ -17,6 +17,45 @@ export const HISTORY_DEPTH: { default: number } & Partial<
   ligature: 96,
 };
 
+// The controllers each product plays itself, which MIDI learn refuses: the hba::core constants in the
+// `learn_` member of the product's PluginProcessor.h.
+export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
+  aperture: [1, 74],
+  bench: [1],
+  conduit: [1],
+  continuum: [1],
+  crestline: [1, 74],
+  cutline: [64],
+  datum: [],
+  diptych: [1, 74],
+  ligature: [],
+  lineage: [1, 64, 74],
+  "livecut-redux": [1, 74],
+  "pole-field": [1, 74],
+  "prism-vein": [1, 64],
+  remanence: [1, 74],
+  "strike-body": [],
+  "torus-glide": [1, 64, 74],
+  "tract-form": [1, 64, 74],
+  valence: [1, 64, 74],
+};
+
+const CC_ROLE: Record<number, string> = {
+  1: "CC 1, the mod wheel",
+  64: "CC 64, the sustain pedal",
+  74: "CC 74, MPE slide",
+};
+
+const listed = (items: readonly string[]): string =>
+  items.length < 2
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+const playedText = (name: string, ccs: readonly number[]): string =>
+  ccs.length === 0
+    ? ""
+    : ` ${name} plays ${listed(ccs.map((cc) => CC_ROLE[cc] ?? `CC ${cc}`))} itself, so ${ccs.length === 1 ? "it is" : "they are"} not learned either.`;
+
 const MOD = "⌘ (Ctrl on Windows and Linux)";
 
 export const kitSections = (
@@ -74,6 +113,16 @@ export const kitSections = (
       ],
       id: "values",
       title: "Typed values and the keyboard",
+    },
+    {
+      body: [
+        "Right-click a control or macro, pick Learn MIDI CC, and move a knob, fader or pedal on your MIDI controller. The control takes that controller without moving, and from then on the controller moves it on any MIDI channel: the control follows, the sound takes each move as it takes automation, and your host is told the new value. Across the controller’s travel from 0 to 127 a value covers its whole range, a control with named steps goes through them in order, and a switch turns on at 64. A setting your host does not automate can’t be learned, and its menu says so instead. A learned control’s menu names its controller, as Forget MIDI CC 20, and sliders with room for it, switches and macros also show it in small type.",
+        "While a control waits for a controller it is outlined and shows MIDI. Press Escape or click anywhere to stop waiting, and only one control waits at a time. Each controller moves one control and each control answers to one controller, so learning a controller that already moves something takes it from there, and the editor says from what. To let a controller go, right-click its control and pick Forget MIDI CC.",
+        `Some controllers are never learned, and the editor says why when you move one: bank select (CC 0 and 32), data entry (CC 6 and 38), the RPN and NRPN numbers (CC 96 to 101) and the channel-mode messages (CC 120 to 127).${playedText(name, PLAYED_CCS[slug])}`,
+        `What you learn is saved with your session and belongs to this one instance of ${name}: loading a preset, switching between A and B, and Undo leave it as it is. In the standalone app, turn your controller on first: click Options, choose Audio/MIDI Settings…, and tick it under Active MIDI inputs.`,
+      ],
+      id: "midi",
+      title: "MIDI learn",
     },
   ];
 };

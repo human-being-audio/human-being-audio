@@ -75,6 +75,21 @@ reports milliseconds per ticked-and-drawn frame, sounding and idle (Valence: ~1.
   Program parameter is not automatable (a program change loads a whole preset, nothing a host should automate), and
   its configure fails if the JUCE it compiles still marks it automatable. A new JUCE needs the script remade; a
   `.patch` would not do, as the `patch` on Windows runners cannot apply a hunk to JUCE's CRLF sources.
+- **MIDI learn moves a parameter on the audio thread.** `hba/host/midi_learn.h`: the processor derives from
+  `MidiLearnHost`, holds `hba::host::MidiLearn learn_{*this, {<the CCs it plays: kModWheelCc, kSustainCc,
+  kSlideCc>}, {<parameters no controller may move, each with why>}};` declared after `state`, calls
+  `learn_.process(midi)` first in `processBlock`, before any early return, and overrides `processBlockBypassed` to
+  call it too (before anything reads the parameters); `learn_.save(tree)` into the tree `getStateInformation` writes
+  and `learn_.restore(session)` after `replaceState`; its `PluginModel` returns `&processor_.midiLearn().table()`
+  from `midiLearn()`. The message that completes a learn moves nothing; each later one is snapped to the
+  parameter's steps and, when that changes it, set with `setValueNotifyingHost`, so a render plays the same moves,
+  the engine smooths them and the host is told the new value. No gesture is sent: whether a host records the move
+  is not measured, so never promise it. A parameter the host does not automate is refused (its listeners may post
+  messages), and so is one whose every step does heavy work (Torus Glide's `voicingPack`); the menu shows the refusal
+  greyed. The table is the session's, never a preset's or a history step's. A CC the product plays must be in the
+  reserved list (`test_repo_rules.py` holds each list to the product's MIDI handling); the manual names them from
+  `PLAYED_CCS` in `web/lib/manuals/kit.ts`, which a web test holds to the header. A model that returns no table shows
+  no learn items.
 - **The meter is red only for a real over** (a peak at 0 dBFS). A limiter catching peaks under its ceiling is
   normal for a hot bass preset and gets its own gain-reduction mark; painting it red made every Tract Form
   preset look like it was clipping.

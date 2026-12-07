@@ -13,8 +13,13 @@
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <string_view>
 #include <thread>
 #include <vector>
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#endif
 
 #if JUCE_MAC
 #include <CoreFoundation/CoreFoundation.h>
@@ -108,6 +113,15 @@ void runMessageLoop() {
     REQUIRE(juce::MessageManager::callAsync([&reached] { reached = true; }));
     while (!reached)
         juce::detail::dispatchNextMessageOnSystemQueue(false);
+#endif
+}
+
+// Where this thread's stack stands: a call made inside another sits lower, on every platform the studio builds for.
+std::uintptr_t stackPosition() {
+#if defined(_MSC_VER) && !defined(__clang__)
+    return reinterpret_cast<std::uintptr_t>(_AddressOfReturnAddress());
+#else
+    return reinterpret_cast<std::uintptr_t>(__builtin_frame_address(0));
 #endif
 }
 
@@ -947,31 +961,42 @@ TEST_CASE("an import of many files takes one file a message, so the stack never 
     const auto userFolder = bank.userFolder;
     bank.userFolder = folder;
 
-    constexpr int kFiles = 20;
+    constexpr int kFiles = 200;
     std::vector<std::filesystem::path> files;
     for (int i = 0; i < kFiles; ++i) {
         const auto file = source.getChildFile("p" + juce::String(i) + ".json");
         REQUIRE(file.replaceWithText("{\"name\": \"Imported " + juce::String(i) + "\"}"));
         files.push_back(hba::host::utf8Path(file.getFullPathName().toStdString()));
     }
+    // The library asks the bank's reader once as it writes each file, on the message thread: where the stack stands
+    // then is how deep that file's import runs. A file taken inside the one before would sit lower than it, every
+    // file of the two hundred a nesting deeper. How many messages a turn of the platform's loop delivers (JUCE's
+    // macOS queue four, its Windows queue those posted before the turn, its Linux queue all it has, for up to
+    // 100 ms) changes nothing here.
+    std::vector<std::uintptr_t> writes;
+    const auto reads = bank.reads;
+    bank.reads = [&writes, reads](std::string_view json) {
+        if (juce::MessageManager::existsAndIsCurrentThread())
+            writes.push_back(stackPosition());
+        return reads(json);
+    };
     const auto imported = [&folder] { return folder.getNumberOfChildFiles(juce::File::findFiles, "*.json"); };
     {
         hba::host::PresetLibrary library(host.processor.programs, model, over);
         library.importFiles(files);
-        // The files are read on a worker; once back, each is written by a message of its own. (JUCE's macOS queue
-        // delivers up to four messages a turn, so a turn may write a few; all twenty at once means they nested.)
-        for (int turn = 0; turn < 2000 && imported() == 0; ++turn) {
+        for (int turn = 0; turn < 4000 && imported() < kFiles; ++turn) {
             juce::Thread::sleep(1);
             runMessageLoop();
         }
-        CHECK(imported() > 0);
-        CHECK(imported() < kFiles);
-        for (int turn = 0; turn < kFiles * 2 && imported() < kFiles; ++turn)
-            runMessageLoop();
         CHECK(imported() == kFiles);
     }
+    bank.reads = reads;
     bank.userFolder = userFolder;
     root.deleteRecursively();
+    REQUIRE(writes.size() == static_cast<std::size_t>(kFiles));
+    const auto [lowest, highest] = std::minmax_element(writes.begin(), writes.end());
+    // Within a page: taken one inside another, two hundred files reach well over 100 kB deep.
+    CHECK(*highest - *lowest < 4096);
 }
 
 TEST_CASE("an import tells once about the files Tract Form can't read, writes none of them, and takes the rest",

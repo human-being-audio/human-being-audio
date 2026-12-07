@@ -71,72 +71,33 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
     "f{n}Cutoff":
-      "The filter’s cutoff, shown with its note: the combs’ tuning, the Vowel’s place among the vowels and FreqShift’s shift. A full-depth route moves it eight octaves.",
+      "Shown with its note. A full-depth route moves it eight octaves.",
     "f{n}Res":
-      "The filter’s resonance: Feedback on the combs and FreqShift, Focus on the Vowel. The clean models stop just short of resonating on their own.",
+      "Feedback on the combs and FreqShift, Focus on the Vowel. The clean models stop just short of resonating on their own.",
     "f{n}Shape":
-      "The model’s third control, where it has one: Morph’s place from low-pass through band-pass (50%) to high-pass, or the Vari models’ slope from 6 to 36 dB per octave. The other models don’t use it.",
+      "Morph is band-pass at 50%; the Vari slopes run from 6 to 36 dB per octave.",
     "f{n}Drive":
-      "Drives the filter through a soft clipper, by up to 30 dB, and takes four fifths of that back after it. A signal too quiet to clip comes up by up to 6 dB. At 0 it is clean for anything under 0 dBFS.",
+      "Up to 30 dB. A signal too quiet to clip comes up by up to 6 dB, and at 0 it is clean for anything under 0 dBFS.",
     "f{n}Spread":
-      "Sets the filter’s cutoff apart in the two channels: at +100% the left is half an octave below and the right half an octave above; negative turns that round. Only in Serial and Parallel.",
-    "f{n}Level": "The filter’s output level.",
+      "At +100% the left is half an octave below and the right half an octave above; negative turns that round.",
     "f{n}Model":
-      "The filter’s model, one of 23 in six families: Clean, Analog, Slope, Formant, Comb and Shift. Changing it crossfades over 10 ms.",
-    "f{n}On":
-      "Puts the filter in the circuit or takes it out, with a 4 ms fade. Out, it is a wire in Serial, an open branch in Parallel, and its channel passes untouched in Left/Right and Mid/Side.",
+      "The 23 come in six families: Clean, Analog, Slope, Formant, Comb and Shift.",
     routing:
-      "Serial feeds Filter 1 into Filter 2; Parallel adds them; Left/Right gives each a channel; Mid/Side gives Filter 1 the mid and Filter 2 the side.",
-    balance:
-      "Which filter the sound leans on: −100% is Filter 1 alone, +100% Filter 2 alone. In Left/Right it is the stereo balance, and in Mid/Side the width.",
-    link: "Filter 2’s cutoff moves by the same interval as whatever moves Filter 1’s: a route, a macro or the played note.",
-    mix: "The balance of dry and filtered. The dry signal stays in phase with the filtered one at any setting.",
-    inputGain:
-      "The level into the filters. The dry signal does not pass through it.",
-    outputGain:
-      "The level of everything that leaves, dry and filtered, before the limiter.",
-    limit:
-      "On, a look-ahead limiter holds sample peaks at the ceiling. Off, a soft clip from +6 dBFS and a hard cap at +12 dBFS stay.",
-    ceiling: "The highest sample peak the limiter lets out.",
-    motion: "Scales what all four Motion modulators send.",
-    envSens:
-      "How hard the follower hears: more gain makes Env rise further for the same level.",
-    envAttack:
-      "How long the follower takes to rise 90% of the way to a louder level.",
-    envRelease:
-      "How long the follower takes to fall 90% of the way to a quieter level.",
+      "Serial feeds Filter 1 into Filter 2, and Mid/Side gives Filter 1 the mid and Filter 2 the side.",
+    balance: "−100% is Filter 1 alone, +100% Filter 2 alone.",
+    link: "A route, a macro or the played note on Filter 1 carries Filter 2; setting Filter 1’s cutoff by hand leaves Filter 2’s where it is.",
+    limit: "Off, a hard cap at +12 dBFS stays as well.",
     envSource:
-      "What the follower hears: the input, after Input, or the sidechain. While the host’s sidechain input is off, Sidechain hears the input.",
-    quality:
-      "How far the filters and their drives are oversampled. Presets, undo and A/B leave it alone.",
-    glide:
-      "How long the Key source takes to come 90% of the way to a new note. Not a modulation destination.",
-    "mod{n}Speed":
-      "Reads the modulator’s cycle faster or slower, in musical steps from ÷4 to ×4. The only one of its values a host can automate.",
-    "mod{n}On": "Turns the modulator on. Off, it sends nothing.",
-    "mod{n}Rate":
-      "The modulator’s length, from 32 bars to 1/32, in every mode but Free and Free R.",
-    "mod{n}Phase": "Where the modulator’s cycle starts.",
-    "mod{n}Depth":
-      "How far the modulator moves what it is routed to, before Motion scales it.",
+      "While the host’s sidechain input is off, Sidechain hears the input.",
+    quality: "Presets, undo and A/B leave it alone.",
+    glide: "Not a modulation destination.",
+    "mod{n}Speed": "The only one of a modulator’s values a host can automate.",
     "mod{n}Shape":
-      "The modulator’s wave. Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
-    "mod{n}Follow":
-      "Own, or another modulator whose shape this one plays at Ratio.",
-    "mod{n}Ratio": "How fast a follower runs against its leader.",
+      "Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
     "mod{n}Mode":
       "Sync follows the host’s position; Retrig restarts on each MIDI note; Envelope plays once from the note; Free and Free R run in Hz, Free R restarting on each note.",
-    "mod{n}Hz": "The modulator’s rate in the Free modes.",
-    "mod{n}Sustain":
-      "In Envelope mode, where the shape holds while the note is held.",
-    "mod{n}Loop":
-      "In Envelope mode, repeats the shape up to the sustain point while the note is held.",
-    "mod{n}Feel":
-      "Plays the length straight, dotted (×1.5) or as a triplet (×2/3).",
-    "mod{n}Swing":
-      "Delays every second sixteenth, in Sync and Retrig: 50% is straight, 75% the most.",
   },
 };
 

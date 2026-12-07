@@ -40,6 +40,7 @@ class PluginModel final : public ui::Model {
 
     const ui::Visuals& visuals() const override { return visuals_; }
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 

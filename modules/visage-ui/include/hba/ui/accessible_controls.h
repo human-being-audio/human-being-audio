@@ -16,6 +16,15 @@ struct ParameterControl {
     virtual std::string_view parameterKey() const = 0;
     virtual std::string valueText() const = 0;
     virtual void setFromNormalised(float value) = 0;
+    // What the control does to the sound, read after its name.
+    virtual std::string_view description() const { return {}; }
+};
+
+// A part of the editor a screen reader enters as a group (a deck page): its title, and a sentence on what it is for.
+struct DescribedGroup {
+    virtual ~DescribedGroup() = default;
+    virtual std::string groupTitle() const = 0;
+    virtual std::string_view groupDescription() const = 0;
 };
 
 struct ActionControl {

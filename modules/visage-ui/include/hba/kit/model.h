@@ -22,6 +22,9 @@
 namespace visage {
 class Frame;
 }
+namespace hba::core {
+class MidiLearn;
+}
 
 namespace hba::kit {
 
@@ -43,6 +46,9 @@ struct ParamInfo {
     float major = 0.0f;
     float minor = 0.0f;
     float pxPerUnit = 0.0f; // design pixels per display unit
+    // What it does to the sound, in one sentence (hba/core/param_help.h): the hover text and a screen reader's
+    // description. Empty: no hover text.
+    std::string_view description;
 
     bool log() const { return skew == 0.0f && min > 0.0f; }
 };
@@ -241,6 +247,10 @@ class Model {
 
     // Called once per frame before anything ticks: pick up what the engine reported since the last.
     virtual void refreshVisuals() {}
+
+    // The instance's MIDI learn (hba/core/midi_learn.h), which knows parameters by key; null where no MIDI reaches
+    // the parameters, and then no control offers to learn one.
+    virtual hba::core::MidiLearn* midiLearn() const { return nullptr; }
 
     virtual bool canUndo() const { return false; }
     virtual bool canRedo() const { return false; }

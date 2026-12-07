@@ -69,6 +69,10 @@ down 497 728
 up 497 728
 expect folder.shown 1
 
+# At rest after the file actions, with the footer showing, nothing redraws
+tick 240
+still 120
+
 # The right-click menu on a preset
 right 1
 down 148 537

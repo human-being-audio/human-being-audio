@@ -100,6 +100,8 @@ function(hba_add_juce)
     file(SHA256 "${juce_patch}" juce_patch_digest)
     string(SHA1 juce_cache_key "${juce_sha256};${juce_patch_digest}")
     string(SUBSTRING "${juce_cache_key}" 0 12 juce_cache_key)
+    # A build folder configured with another key still holds JUCE's own helper builds made from that directory.
+    set(CMAKE_PROJECT_JUCE_INCLUDE_BEFORE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/JuceHelperBuilds.cmake")
     CPMAddPackage(
         NAME JUCE
         VERSION 9.0.6

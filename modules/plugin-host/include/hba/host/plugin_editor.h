@@ -77,7 +77,10 @@ class StudioAboutPage : public hba::StudioAbout {
     void paint(juce::Graphics& g) override {
         g.fillAll(juce::Colour(config_.backgroundArgb));
         StudioAbout::paint(g);
-        auto body = getLocalBounds().toFloat().withTrimmedTop(64).reduced(static_cast<float>(getWidth()) * 0.075f, 0);
+        auto body = getLocalBounds()
+                        .toFloat()
+                        .withTrimmedTop(static_cast<float>(pageTop()))
+                        .reduced(static_cast<float>(getWidth()) * 0.075f, 0);
         const float iconSize = juce::jmin(config_.iconMaxSize, body.getWidth() * config_.iconWidthFrac);
         auto iconArea = body.removeFromRight(iconSize);
         body.removeFromRight(32);
