@@ -2,7 +2,7 @@
 // The off-screen harness's script language, shared by every kit editor. One command per line, with
 // coordinates in design pixels:
 //   focus PAGE [TAB] | move X Y | hover X Y [MS] | down X Y | drag X Y | up X Y | dbl X Y | wheel X Y D
-//   shift 0|1 | alt 0|1 | right 0|1 | type TEXT | key NAME | tick N | time N | wait MS | size PERCENT
+//   shift 0|1 | alt 0|1 | right 0|1 | type TEXT | key NAME | tick N | time N | still N | wait MS | size PERCENT
 //   param KEY VALUE | print KEY | expect KEY VALUE [TOLERANCE] | note on|off | shot FILE
 //   choose OPTION | offers OPTION | greyed OPTION | lacks OPTION | dismiss | cc CC VALUE
 // where KEY is a parameter's key or a matrix route's field: route.SLOT.amount|source|dest|points, or
@@ -21,9 +21,9 @@
 // `hover` moves the pointer and lets MS (1000) of editor time pass; `size` shows the editor at one of the size
 // menu's steps (coordinates stay in design pixels). `key` presses F2, Delete, Backspace, Return,
 // Escape, Tab, Space or an arrow on the control last clicked.
-// It prints "gestures open at end: N". A gesture left open, an `expect` that does not hold, a `type`
-// with no text field showing or a `key` nothing took fails the script (non-zero exit), so each script is a UI
-// test (see a product's tests/ui/scripts).
+// It prints "gestures open at end: N". A gesture left open, an `expect` that does not hold, a `still` during which
+// anything redraws (an idle editor must not), a `type` with no text field showing or a `key` nothing took fails the
+// script (non-zero exit), so each script is a UI test (see a product's tests/ui/scripts).
 #pragma once
 
 #include "shell.h"

@@ -6,12 +6,15 @@ on:
       windows_only:
         type: boolean
         default: false
+      # Pull requests build and validate on macOS; the merge queue and main also build and run the tests there.
+      macos_tests:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 env:
-  CTEST_PARALLEL_LEVEL: 4
   CMAKE_BUILD_PARALLEL_LEVEL: 4
   VST3SDK_TAG: v3.8.1_build_84
   ARTEFACTS: build/dev/Livecut_artefacts/RelWithDebInfo
@@ -22,6 +25,7 @@ env:
   CCACHE_NOHASHDIR: 'true'
   CCACHE_COMPRESS: 'true'
   CCACHE_MAXSIZE: 500M
+  CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
 
 defaults:
   run:
@@ -98,18 +102,38 @@ jobs:
         if: runner.os == 'macOS'
         run: tests/release/PreinstallTests.sh
 
-      - name: Configure, build, and test (macOS)
+      - name: Configure, build, and test (macOS; a pull request builds only, the merge queue tests)
+        id: mac
         if: runner.os == 'macOS'
+        env:
+          TESTS: ${{ inputs.macos_tests && 'ON' || 'OFF' }}
         run: |
-          cmake --preset dev -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE"
+          cmake --preset dev -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE" -DLC_BUILD_TESTS="$TESTS"
           cmake --build --preset dev
-          ctest --preset dev
+          if [[ "$TESTS" == ON ]]; then ctest --preset dev; fi
 
       - name: Configure, build, and test (Windows)
+        id: windows
         if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
         run: ./cmake/windows-release.ps1 -Product livecut-redux -Preset dev
+
+      - name: Report the ccache hit rate
+        if: ${{ !cancelled() }}
+        run: '"$(command -v python3 || command -v python)" ../../factory/quality/ci_summary.py ccache'
+
+      - name: Name the failed tests
+        if: failure() && (steps.mac.outcome == 'failure' || steps.windows.outcome == 'failure')
+        run: '"$(command -v python3 || command -v python)" ../../factory/quality/ci_summary.py junit build/dev/junit.xml'
+
+      - if: failure() && (steps.mac.outcome == 'failure' || steps.windows.outcome == 'failure')
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-livecut-${{ runner.os }}
+          path: products/livecut-redux/build/dev/junit.xml
+          if-no-files-found: ignore
+          overwrite: true
 
       - name: Build Steinberg VST3 validator (if not cached)
         if: runner.os == 'macOS'

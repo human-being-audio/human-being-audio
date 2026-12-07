@@ -57,31 +57,12 @@
     { "name": "ci", "configurePreset": "ci" }
   ],
   "testPresets": [
-    { "name": "rtsan", "configurePreset": "rtsan", "filter": { "include": { "label": "^realtime$" } },
-      "execution": { "noTestsAction": "error" }, "output": { "outputOnFailure": true } },
-    { "name": "engine", "configurePreset": "engine", "output": { "outputOnFailure": true } },
-    { "name": "dev", "configurePreset": "dev", "output": { "outputOnFailure": true } },
-    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
-    { "name": "ci", "configurePreset": "ci", "output": { "outputOnFailure": true } }
-  ],
-  "workflowPresets": [
-    {
-      "name": "rtsan",
-      "displayName": "Build and check the instrumented DSP",
-      "steps": [
-        { "type": "configure", "name": "rtsan" },
-        { "type": "build", "name": "rtsan" },
-        { "type": "test", "name": "rtsan" }
-      ]
-    },
-    {
-      "name": "check",
-      "displayName": "Build and test this product",
-      "steps": [
-        { "type": "configure", "name": "dev" },
-        { "type": "build", "name": "dev" },
-        { "type": "test", "name": "dev" }
-      ]
-    }
+    { "name": "tests", "hidden": true, "output": { "outputOnFailure": true, "outputJUnitFile": "junit.xml" } },
+    { "name": "tests-rtsan", "hidden": true, "inherits": "tests", "configurePreset": "rtsan",
+      "filter": { "include": { "label": "^realtime$" } }, "execution": { "noTestsAction": "error", "jobs": 4 } },
+    { "name": "tests-engine", "hidden": true, "inherits": "tests", "configurePreset": "engine" },
+    { "name": "tests-dev", "hidden": true, "inherits": "tests", "configurePreset": "dev" },
+    { "name": "tests-release", "hidden": true, "inherits": "tests", "configurePreset": "release" },
+    { "name": "tests-ci", "hidden": true, "inherits": "tests", "configurePreset": "ci" }
   ]
 }
