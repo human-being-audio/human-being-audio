@@ -4,7 +4,7 @@ The code in this repository is free software: each product's `LICENSE` (GPL-3.0-
 
 ## The marks
 
-"Human Being Audio", its mark in `design/studio`, and the product names Livecut Redux, Tract Form, Pole Field, Cutline, Torus Glide, Strike Body, Lineage, Datum, Prism Vein, Ligature, Valence, Continuum, Bench, Conduit, Diptych, Aperture, Remanence and Crestline.
+"Human Being Audio", its mark in `design/studio`, and the product names Livecut Redux, Tract Form, Pole Field, Cutline, Torus Glide, Strike Body, Lineage, Datum, Prism Vein, Ligature, Ligature Link, Valence, Continuum, Bench, Conduit, Diptych, Aperture, Remanence and Crestline.
 
 ## What you may do without asking
 

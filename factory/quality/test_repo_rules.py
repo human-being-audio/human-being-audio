@@ -268,20 +268,24 @@ class CatalogueNameTests(unittest.TestCase):
         gaps = repo_rules.trademark_gaps()
         if gaps:
             self.fail(f"{repo_rules.TRADEMARKS} claims each product's name as a mark, so every product in "
-                      "studio.json must be named in its '## The marks' section. Add these names to the list of "
-                      "product names there, in studio.json's order:\n" + "\n".join(gaps))
+                      "studio.json, and every companion plug-in under a product's 'companions', must be named in "
+                      "its '## The marks' section. Add these names to the list of product names there, in "
+                      "studio.json's order:\n" + "\n".join(gaps))
 
     def test_catalogue_name_gaps_name_each_product_left_out(self):
-        studio = json.dumps({"products": {"ab": {"name": "Ab", "tier": "paid"}, "cd": {"name": "Cd Ef"},
-                                          "gh": {"name": "Gh", "tier": "free"}}})
+        studio = json.dumps({"products": {"ab": {"name": "Ab", "tier": "paid",
+                                                 "companions": {"AbLink": {"name": "Ab Link"},
+                                                                "AbStage": {"name": "Ab Stage"}}},
+                                          "cd": {"name": "Cd Ef"}, "gh": {"name": "Gh", "tier": "free"}}})
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_tree(root, {
                 "studio.json": studio,
-                repo_rules.TRADEMARKS: "# Policy\n\nAb, Cd and Gh.\n\n## The marks\n\nThe names Ab and Cd-Ef.\n\n"
-                                       "## Other\n\nCd Ef and Gh.\n",
+                repo_rules.TRADEMARKS: "# Policy\n\nAb, Cd and Gh.\n\n## The marks\n\nThe names Ab, Ab Link and "
+                                       "Cd-Ef.\n\n## Other\n\nCd Ef, Ab Stage and Gh.\n",
             })
-            self.assertEqual(repo_rules.trademark_gaps(root), ["Cd Ef (cd)", "Gh (gh)"])
+            self.assertEqual(repo_rules.trademark_gaps(root),
+                             ["Ab Stage (ab/AbStage)", "Cd Ef (cd)", "Gh (gh)"])
             (root / repo_rules.TRADEMARKS).write_text("Ab, Cd Ef and Gh.\n", encoding="utf-8")
             self.assertEqual(repo_rules.trademark_gaps(root), ["TRADEMARKS.md: no '## The marks' section"])
 
