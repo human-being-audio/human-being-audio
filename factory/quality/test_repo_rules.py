@@ -571,12 +571,15 @@ CPMAddPackage(
 """
 
 
-WATCH = ('on:\n  schedule:\n    - cron: "*/15 * * * *"\n  workflow_dispatch:\n\n'
-         'concurrency:\n  group: studio-queue-watch\n  cancel-in-progress: false\n\njobs:\n')
+WATCH = ('on:\n  workflow_run:\n    workflows: ["Studio checks"]\n    types: [completed]\n'
+         '  schedule:\n    - cron: "*/15 * * * *"\n  workflow_dispatch:\n\n'
+         'permissions:\n  actions: write\n\n'
+         'concurrency:\n  group: studio-queue-watch\n  cancel-in-progress: false\n\njobs:\n'
+         '        run: python3 factory/release/queue_status.py --issue --build-main\n')
 
 
 class QueueWatchTests(unittest.TestCase):
-    def test_the_queue_watch_runs_on_a_schedule_alone_and_never_overlaps(self):
+    def test_the_queue_watch_runs_after_each_studio_checks_run_and_on_a_timer_and_never_overlaps(self):
         gaps = repo_rules.queue_watch_gaps((repo_rules.ROOT / repo_rules.QUEUE_WATCH).read_text(encoding="utf-8"))
         if gaps:
             self.fail("\n".join(gaps))
@@ -587,6 +590,12 @@ class QueueWatchTests(unittest.TestCase):
                                                                    "concurrency: studio-queue-watch")), [])
         cases = {
             "no schedule": (WATCH.replace('  schedule:\n    - cron: "*/15 * * * *"\n', ""), "no schedule"),
+            "the timer alone": (WATCH.replace('  workflow_run:\n    workflows: ["Studio checks"]\n'
+                                              '    types: [completed]\n', ""), "when a Studio checks run ends"),
+            "after another workflow": (WATCH.replace("Studio checks", "Studio website"),
+                                       "when a Studio checks run ends"),
+            "main never built": (WATCH.replace(" --build-main", ""), "--build-main"),
+            "a token that can't start it": (WATCH.replace("actions: write", "actions: read"), "actions: write"),
             "on pull requests": (WATCH.replace("  workflow_dispatch:", "  workflow_dispatch:\n  pull_request:"),
                                  "runs on pull_request"),
             "in the merge queue": (WATCH.replace("  workflow_dispatch:", "  merge_group:"), "runs on merge_group"),

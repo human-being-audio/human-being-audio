@@ -10,7 +10,8 @@ on:
   # whose saved caches that made stale. Only main saves caches: one saved from a merge-queue branch can be read by no
   # later run, and on 2026-12-07 such copies held 4.6 GB of the repository's 10 GB while main's were evicted. Measured
   # the same day: started by the merge itself, main's build held 14 of the account's 20 runners while the next pull
-  # request's checks waited with 4. A timer run on an unchanged main plans nothing.
+  # request's checks waited with 4. A timer run on an unchanged main plans nothing. GitHub never started this timer
+  # that day, so Queue watch starts main's build by workflow_dispatch when it is due (queue_status.py --build-main).
   schedule:
     - cron: "23 */2 * * *"
   workflow_dispatch:

@@ -1,11 +1,14 @@
 """Read the merge queue into main in one screen, ending with what it needs from someone.
 
-    python3 factory/release/queue_status.py [--issue [--dry-run]]
+    python3 factory/release/queue_status.py [--issue] [--build-main] [--dry-run]
 
 Prints the minutes since the last merge to main; whether main's newest finished build (a run of
-native.yml on the branch main, started by its timer or by hand) passed; each queue entry with its
-merge-group run's jobs still waiting or running per platform and the names of any that failed;
-open pull requests the queue ejected; and who holds the runners now. The last line is the verdict
+native.yml on the branch main, started by Queue watch, its timer or by hand) passed, and whether
+main's head is built yet; each queue entry with its merge-group run's jobs still waiting or running
+per platform and the names of any that failed; open pull requests the queue ejected; who holds the
+runners now; and GitHub's own word on Actions when it isn't "operational". A job GitHub cancelled
+before any runner took it says nothing about the change: such a build doesn't turn main red, and a
+queue entry it put out is told to queue again. The last line is the verdict
 and the next action, the first that holds of: main is red (that build failed), failing (a queue
 entry's run failed, or a pull request was ejected), stalled (pull requests queued and no merge for
 STALL_MINUTES), unreadable (gh couldn't read what the verdict needs: never "moving"), waiting on
@@ -15,8 +18,11 @@ Exits 0 when the queue is moving or waiting on runners, 1 when main is red or th
 or failing, 2 when it couldn't be read. --issue keeps one open "Merge queue: <verdict>" issue while
 main is red or the queue is stalled or failing (queue-watch.yml): opens it, comments when the
 verdict changes, closes it when main is green and the queue moves again, and then exits 0, so the
-alarm is the issue rather than a failed run every quarter hour. --dry-run prints those issue
-commands instead of running them.
+alarm is the issue rather than a failed run every quarter hour. --build-main starts main's build
+(gh workflow run native.yml --ref main) when main's head has no finished build, none is building or
+waiting, and the newest started BUILD_EVERY_MINUTES ago or more: GitHub's own timers ran 7 to 12 hours
+late on this repository, or never (measured 2026-12-06 and 12-07). --dry-run prints the issue and
+build commands instead of running them.
 
 Every read goes through gh (GH_REPO, else studio.json's repository). Python 3.9, standard library.
 """
@@ -29,10 +35,14 @@ import re
 import shlex
 import subprocess
 import sys
+import time
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 STALL_MINUTES = 60
+BUILD_EVERY_MINUTES = 120
+STATUS_URL = "https://www.githubstatus.com/api/v2/components.json"
 # A queue entry's run is created after the entry; an older run on its branch is an earlier attempt.
 RUN_SLACK = datetime.timedelta(minutes=1)
 QUEUE_BRANCH = re.compile(r"gh-readonly-queue/main/pr-(\d+)-")
@@ -51,6 +61,10 @@ EXIT = {"moving": 0, "waiting on runners": 0, "main is red": 1, "stalled": 1, "f
 # The workflow whose runs on the branch main build every product. Pull requests and the merge queue run it on
 # other refs.
 MAIN_WORKFLOW = "native.yml"
+# What starts one of main's builds. A fork's pull request from its own branch "main" is listed with them.
+MAIN_EVENTS = {"push", "schedule", "workflow_dispatch"}
+# A build started by gh workflow run is listed some seconds later; the next Queue watch run must find it.
+BUILD_LISTED_TRIES, BUILD_LISTED_SECONDS = 6, 5
 # Completed runs that say nothing about main: a cancelled run neither breaks nor clears it.
 NO_ANSWER = {"cancelled", "skipped", "neutral", "stale", ""}
 
@@ -86,8 +100,22 @@ def failed_jobs(jobs):
     return sorted(names, key=lambda name: name == GATE)
 
 
+def unstarted(jobs):
+    """The jobs GitHub cancelled before any runner took them: it gives up on one that waits too long."""
+    return [job["name"] for job in jobs or [] if job.get("conclusion") == "cancelled" and not job.get("runner")]
+
+
+def no_runner(jobs):
+    """True when nothing failed but the gate, and it failed for jobs no runner took: no answer about the change.
+    A job cancelled after a runner took it (a timeout, or someone's cancel) is an answer still owed."""
+    cancelled = [job for job in jobs or [] if job.get("conclusion") == "cancelled"]
+    return failed_jobs(jobs or []) == [GATE] and len(unstarted(jobs)) == len(cancelled) > 0
+
+
 def run_failed(run, jobs):
     """The failed jobs' names, or [] if nothing failed. A run that failed without a failed job reads as ["the run"]."""
+    if no_runner(jobs):
+        return [f"{unstarted(jobs)[0]} (GitHub cancelled it before any runner took it: queue the pull request again)"]
     names = failed_jobs(jobs or [])
     if not names and run["status"] == "completed" and run.get("conclusion") in FAILED:
         return ["the run"]
@@ -160,11 +188,35 @@ def holders(snapshot):
     return {name: dict(kinds) for name, kinds in held.items()}, dict(branches)
 
 
-def red_run(main_runs):
+def answered(main_runs, jobs):
+    """main's finished builds that say whether main works: not the cancelled, nor one whose jobs found no runner."""
+    return [run for run in main_runs or [] if run["status"] == "completed" and run.get("conclusion") not in NO_ANSWER
+            and not no_runner(jobs.get(run["id"]))]
+
+
+def red_run(main_runs, jobs):
     """main's newest build that gave an answer, if it failed; else None. One still running clears nothing."""
-    done = [run for run in main_runs or [] if run["status"] == "completed" and run.get("conclusion") not in NO_ANSWER]
-    newest = max(done, key=lambda run: run["created"], default=None)
+    newest = max(answered(main_runs, jobs), key=lambda run: run["created"], default=None)
     return newest if newest and newest["conclusion"] in FAILED else None
+
+
+def main_build_due(snapshot):
+    """Whether to start main's build now: no finished build answers for main's head, none is building or waiting,
+    and the newest started BUILD_EVERY_MINUTES ago or more. Unread, with no build to date from, or while GitHub
+    reports Actions down (a build started then may appear late, after the next has been started too), it isn't."""
+    runs, head = snapshot["main_runs"], snapshot.get("main_sha")
+    if not runs or not head or outage(snapshot) or any(run["status"] != "completed" for run in runs):
+        return False
+    if any(run["sha"] == head for run in answered(runs, snapshot["jobs"])):
+        return False
+    newest = max(runs, key=lambda run: run["created"])
+    return minutes_since(parse_time(newest["created"]), snapshot["now"]) >= BUILD_EVERY_MINUTES
+
+
+def outage(snapshot):
+    """GitHub's word on Actions when it isn't working ("major outage"), else None."""
+    status = snapshot.get("actions")
+    return None if status in (None, "operational") else status.replace("_", " ")
 
 
 def assess(snapshot):
@@ -187,7 +239,7 @@ def assess(snapshot):
     if queue and last is not None and minutes_since(last, now) >= STALL_MINUTES:
         stall = (f"{len(queue)} pull request{'s' * (len(queue) != 1)} queued and nothing merged to main since "
                  f"{last:%Y-%m-%d %H:%M} UTC")
-    broken = red_run(snapshot["main_runs"])
+    broken = red_run(snapshot["main_runs"], snapshot["jobs"])
     if broken:
         failed = run_failed(broken, snapshot["jobs"].get(broken["id"]))
         first_line = (broken.get("title") or "").splitlines()[0] if broken.get("title") else "its commit"
@@ -202,8 +254,11 @@ def assess(snapshot):
                        "and nothing else says so)" + ("; with pull requests waiting, an hour without a merge is an "
                                                        "alarm: tell the owner" if stall else ""))
     if stall:
-        action = (f"pull-request runs on {starved} hold runners the queue needs: tell the owner, whose call it is to "
-                  "cancel them; don't re-run or push pull requests that build every product meanwhile" if starved
+        down = outage(snapshot)
+        action = (f"GitHub reports Actions {down} (githubstatus.com), so there is nothing here to fix: tell the "
+                  "owner, and when it clears close and reopen any pull request that got no run" if down
+                  else f"pull-request runs on {starved} hold runners the queue needs: tell the owner, whose call it "
+                  "is to cancel them; don't re-run or push pull requests that build every product meanwhile" if starved
                   else "with pull requests waiting, an hour without a merge is an alarm: read the first entry's run "
                   "and tell the owner")
         return Verdict("stalled", stall, action)
@@ -234,16 +289,25 @@ def screen(snapshot, verdict):
     now, last = snapshot["now"], snapshot["last_merge"]
     lines = [f"Last merge to main: {minutes_since(last, now)} minutes ago ({last:%H:%M} UTC)" if last
              else "Last merge to main: unread"]
+    down = outage(snapshot)
+    if down:
+        lines.append(f"GitHub Actions: {down} (githubstatus.com). Runs may not start, and a pull request opened "
+                     "meanwhile may get none: when it clears, close and reopen it")
     main_runs = snapshot["main_runs"]
     if main_runs is None:
         lines.append("Main's builds: unread")
     else:
-        broken = red_run(main_runs)
-        answered = [run for run in main_runs if run["status"] == "completed" and run.get("conclusion") not in NO_ANSWER]
-        newest = broken or max(answered, key=lambda run: run["created"], default=None)
+        broken = red_run(main_runs, snapshot["jobs"])
+        finished = answered(main_runs, snapshot["jobs"])
+        newest = broken or max(finished, key=lambda run: run["created"], default=None)
         lines.append(f"Main: red since {newest['sha'][:8]}" if broken else
                      f"Main: green (newest finished build, {newest['sha'][:8]}, passed)" if newest
                      else "Main: no finished build to judge")
+        head = snapshot.get("main_sha")
+        if head and main_runs and not any(run["sha"] == head for run in finished):
+            started = max(main_runs, key=lambda run: run["created"])
+            lines.append(f"  main's head {head[:8]} has no finished build; the newest started "
+                         f"{minutes_since(parse_time(started['created']), now)} minutes ago")
     queue = snapshot["queue"]
     if queue is None:
         lines.append("Queue: unread")
@@ -328,7 +392,7 @@ def read(repo, now, run=gh):
     """Everything assess() needs, read with gh. What can't be read is None and named in "unread"."""
     owner, name = repo.split("/")
     snapshot = {"now": now, "last_merge": None, "queue": None, "queue_runs": None, "active_runs": None,
-                "open_prs": None, "main_runs": None, "jobs": {}, "unread": []}
+                "open_prs": None, "main_runs": None, "main_sha": None, "actions": None, "jobs": {}, "unread": []}
 
     def attempt(what, read_it):
         try:
@@ -347,6 +411,8 @@ def read(repo, now, run=gh):
         return parse_time(json.loads(run("api", f"repos/{repo}/commits/main"))["commit"]["committer"]["date"])
 
     snapshot["last_merge"] = attempt("the last merge to main", last_merge)
+    snapshot["main_sha"] = attempt("main's head", lambda: run(
+        "api", f"repos/{repo}/commits/main", "--jq", ".sha").strip() or None)
 
     def queue():
         data = json.loads(run("api", "graphql", "-f", f"query={QUEUE_QUERY}", "-f", f"owner={owner}",
@@ -357,9 +423,9 @@ def read(repo, now, run=gh):
                        for node in nodes), key=lambda entry: entry["position"])
 
     snapshot["queue"] = attempt("the merge queue", queue)
-    snapshot["main_runs"] = attempt("main's builds", lambda: runs_of(json.loads(run(
+    snapshot["main_runs"] = attempt("main's builds", lambda: [build for build in runs_of(json.loads(run(
         "run", "list", "-R", repo, "--workflow", MAIN_WORKFLOW, "--branch", "main",
-        "--limit", "20", "--json", RUN_FIELDS))))
+        "--limit", "20", "--json", RUN_FIELDS))) if build["event"] in MAIN_EVENTS])
     snapshot["queue_runs"] = attempt("the merge-group runs", lambda: runs_of(json.loads(run(
         "run", "list", "-R", repo, "--event", "merge_group", "--limit", "100", "--json", RUN_FIELDS))))
     snapshot["active_runs"] = attempt("the running and waiting runs", lambda: runs_of(
@@ -371,10 +437,24 @@ def read(repo, now, run=gh):
         for pr in json.loads(run("pr", "list", "-R", repo, "--state", "open", "--limit", "200", "--json",
                                  "number,title,headRefName,isDraft,autoMergeRequest"))])
 
+    def read_jobs(run_id):
+        jobs = attempt(f"the jobs of run {run_id}", lambda: [
+            json.loads(line) for line in run(
+                "api", f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100&filter=latest", "--paginate",
+                "--jq", ".jobs[] | {name, status, conclusion, labels, runner: .runner_name}").splitlines()
+            if line.strip()])
+        if jobs is not None:
+            snapshot["jobs"][run_id] = jobs
+        return jobs
+
+    # A failed build of main is read before it is believed: one whose jobs found no runner gives no answer, and
+    # the build before it then speaks for main.
+    for _ in snapshot["main_runs"] or []:
+        broken = red_run(snapshot["main_runs"], snapshot["jobs"])
+        if not broken or broken["id"] in snapshot["jobs"] or read_jobs(broken["id"]) is None:
+            break
+
     wanted = {item["id"]: item for item in snapshot["active_runs"] or []}
-    broken = red_run(snapshot["main_runs"])
-    if broken:
-        wanted[broken["id"]] = broken
     for _, found, _, _ in entries(snapshot):
         if found:
             wanted[found["id"]] = found
@@ -384,20 +464,25 @@ def read(repo, now, run=gh):
         if pr["number"] not in queued and not pr["auto_merge"] and found and found["status"] == "completed" \
                 and found.get("conclusion") in FAILED:
             wanted[found["id"]] = found
-    for run_id in sorted(wanted):
-        jobs = attempt(f"the jobs of run {run_id}", lambda: [
-            json.loads(line) for line in run(
-                "api", f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100&filter=latest", "--paginate",
-                "--jq", ".jobs[] | {name, status, conclusion, labels}").splitlines() if line.strip()])
-        if jobs is not None:
-            snapshot["jobs"][run_id] = jobs
+    for run_id in sorted(set(wanted) - set(snapshot["jobs"])):
+        read_jobs(run_id)
     return snapshot
+
+
+def actions_status():
+    """GitHub's own word on Actions ("operational", "major_outage"), or None when its status page can't be read."""
+    try:
+        with urllib.request.urlopen(STATUS_URL, timeout=10) as answer:
+            parts = json.load(answer)["components"]
+        return next((part["status"] for part in parts if part["name"] == "Actions"), None)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def issue_body(verdict):
     return (f"**{verdict.kind}**: {verdict.reason}.\n\nNext: {verdict.action}.\n\n"
-            "Queue watch (`queue-watch.yml`) reads the queue every 15 minutes, comments here when the verdict "
-            "changes and closes this issue when main is green and the queue moves again. Read it now with "
+            "Queue watch (`queue-watch.yml`) reads the queue after every Studio checks run, comments here when the "
+            "verdict changes and closes this issue when main is green and the queue moves again. Read it now with "
             "`python3 factory/release/queue_status.py`.\n")
 
 
@@ -431,21 +516,50 @@ def keep_issue(verdict, repo, run_url, dry_run, run=gh):
             run(*command)
 
 
+def start_main_build(snapshot, repo, dry_run, run=gh, wait=time.sleep):
+    """Starts main's build if it is due, and waits until GitHub lists it. False only when it was due and couldn't
+    be started, or never appeared."""
+    if not main_build_due(snapshot):
+        return True
+    command = ("workflow", "run", MAIN_WORKFLOW, "-R", repo, "--ref", "main")
+    if dry_run:
+        print("Would run: " + shlex.join(["gh", *command]))
+        return True
+    try:
+        run(*command)
+        for _ in range(BUILD_LISTED_TRIES):
+            wait(BUILD_LISTED_SECONDS)
+            newest = json.loads(run("run", "list", "-R", repo, "--workflow", MAIN_WORKFLOW, "--branch", "main",
+                                    "--event", "workflow_dispatch", "--limit", "1", "--json", "createdAt"))
+            if newest and parse_time(newest[0]["createdAt"]) >= snapshot["now"]:
+                print(f"Started main's build of {snapshot['main_sha'][:8]}.")
+                return True
+    except (GhError, ValueError, KeyError, TypeError) as error:
+        print(f"Couldn't start main's build: {error}", file=sys.stderr)
+        return False
+    print(f"Started main's build, but GitHub lists no such run {BUILD_LISTED_TRIES * BUILD_LISTED_SECONDS} seconds "
+          "later: the next reading may start another.", file=sys.stderr)
+    return False
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--issue", action="store_true", help="open, update or close the merge-queue issue")
-    parser.add_argument("--dry-run", action="store_true", help="with --issue, print the issue commands only")
+    parser.add_argument("--build-main", action="store_true", help="start main's build when it is due")
+    parser.add_argument("--dry-run", action="store_true", help="print the issue and build commands only")
     args = parser.parse_args(argv)
     repo = repository()
     snapshot = read(repo, datetime.datetime.now(datetime.timezone.utc))
+    snapshot["actions"] = actions_status()
     verdict = assess(snapshot)
     text = "\n".join(screen(snapshot, verdict))
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
             stream.write(f"```\n{text}\n```\n")
+    built = start_main_build(snapshot, repo, args.dry_run) if args.build_main else True
     if not args.issue:
-        return EXIT[verdict.kind]
+        return EXIT[verdict.kind] if built else 2
     run_url = (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}/actions/runs/"
                f"{os.environ.get('GITHUB_RUN_ID', 'local')}")
     try:
@@ -453,7 +567,7 @@ def main(argv=None):
     except (GhError, ValueError) as error:
         print(f"Couldn't keep the merge-queue issue: {error}", file=sys.stderr)
         return 2
-    return 2 if verdict.kind == "unreadable" else 0
+    return 2 if verdict.kind == "unreadable" or not built else 0
 
 
 if __name__ == "__main__":

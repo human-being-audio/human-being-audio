@@ -742,7 +742,7 @@ _QUEUE_WATCH_FORBIDDEN = ("pull_request", "pull_request_target", "merge_group", 
 
 
 def queue_watch_gaps(text: str) -> list[str]:
-    """What keeps queue-watch.yml from being a quarter-hourly alarm that never competes with CI for runners."""
+    """What keeps queue-watch.yml from being an alarm that sounds and never competes with CI for runners."""
     on = re.search(r"^on:[ \t]*(.*)\n((?:[ \t]+.*\n|[ \t]*\n)*)", text, re.M)
     triggers = set()
     if on:
@@ -752,9 +752,21 @@ def queue_watch_gaps(text: str) -> list[str]:
     if "schedule" not in triggers or not re.search(r"^\s+- cron: ", on.group(2) if on else "", re.M):
         gaps.append(f"{QUEUE_WATCH}: no schedule with a cron, so a stalled queue raises no alarm when no agent "
                     "is watching. Keep `on: schedule: - cron:` in it")
+    if "workflow_run" not in triggers or not re.search(r"^\s+workflows:.*[\"']Studio checks[\"']", on.group(2) if on else "",
+                                                       re.M):
+        gaps.append(f"{QUEUE_WATCH}: doesn't run when a Studio checks run ends, so the alarm and main's build wait "
+                    "for GitHub's timer, which started this workflow once in 14 hours on 2026-12-07. Keep "
+                    '`on: workflow_run: workflows: ["Studio checks"]` in it')
+    if not re.search(r"queue_status\.py\b.*--build-main", text):
+        gaps.append(f"{QUEUE_WATCH}: doesn't run queue_status.py with --build-main, so main is built on every "
+                    "platform only when GitHub's timer starts native.yml, which it never did on 2026-12-07")
+    elif not re.search(r"^\s+actions: write\b", text, re.M):
+        gaps.append(f"{QUEUE_WATCH}: without `permissions: actions: write` its token can't start main's build "
+                    "(gh workflow run native.yml)")
     for event in sorted(triggers.intersection(_QUEUE_WATCH_FORBIDDEN)):
         gaps.append(f"{QUEUE_WATCH}: runs on {event}, so it takes a runner from the pull requests and the merge "
-                    "queue it watches. Remove that trigger: the schedule and workflow_dispatch are enough")
+                    "queue it watches. Remove that trigger: workflow_run, the schedule and workflow_dispatch are "
+                    "enough")
     if not re.search(r"^concurrency:[ \t]*(?:[^\s#]|\n(?:[ \t]+.*\n)*?[ \t]+group:[ \t]*\S)", text, re.M):
         gaps.append(f"{QUEUE_WATCH}: no top-level concurrency group, so two runs can overlap and file the alarm "
                     "issue twice. Add `concurrency: group: studio-queue-watch`")
