@@ -86,8 +86,8 @@ inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
     {"mod{n}Follow", "Plays another modulator's shape, at Ratio, in place of this one's own."},
     {"mod{n}Ratio",
      "Sets how fast a following modulator runs against the one it follows, from a quarter to four times."},
-    {"mod{n}Mode",
-     "Chooses its clock: the host's timeline, a restart on each MIDI note, a one-shot envelope, or Hz, free or restarted."},
+    {"mod{n}Mode", "Chooses its clock: the host's timeline, a restart on each MIDI note, a one-shot envelope, or Hz, "
+                   "free or restarted."},
     {"mod{n}Hz", "Sets the cycles per second in Free and Free R, from 0.05 to 20."},
     {"mod{n}Sustain", "Sets where an Envelope-mode shape holds while the note is held."},
     {"mod{n}Loop", "Repeats an Envelope-mode shape up to its sustain point while the note is held."},

@@ -80,8 +80,8 @@ inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
     {"auditionLoop",
      "Plays a built-in loop at the host's tempo into the input, so presets sound with nothing on the track."},
     {"mod{n}On", "Starts or stops the modulator; stopped, it sends nothing to its routes."},
-    {"mod{n}Mode",
-     "Chooses its clock: the host's timeline, a restart on each MIDI note, a one-shot envelope, or Hz, free or restarted."},
+    {"mod{n}Mode", "Chooses its clock: the host's timeline, a restart on each MIDI note, a one-shot envelope, or Hz, "
+                   "free or restarted."},
     {"mod{n}Rate",
      "Sets one cycle's length in note values, from 32 bars to a 1/32, in every mode but Free and Free R."},
     {"mod{n}Feel", "Plays the length straight, dotted (half as long again) or as a triplet (two thirds as long)."},

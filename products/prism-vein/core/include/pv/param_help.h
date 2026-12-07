@@ -97,8 +97,8 @@ inline constexpr std::array<hba::core::ParamHelp, 63> kParamHelp{{
     {"mod{n}Follow", "Plays another modulator's shape, at Ratio, in place of this one's own."},
     {"mod{n}Ratio",
      "Sets how fast a following modulator runs against the one it follows, from a quarter to four times."},
-    {"mod{n}Mode",
-     "Chooses its clock: the host's timeline, a restart on each note or hit, a one-shot envelope, or Hz, free or restarted."},
+    {"mod{n}Mode", "Chooses its clock: the host's timeline, a restart on each note or hit, a one-shot envelope, or Hz, "
+                   "free or restarted."},
     {"mod{n}Hz", "Sets the cycles per second in Free and Free R, from 0.01 to 20."},
     {"mod{n}Sustain", "Sets where an Envelope-mode shape holds while a note is held."},
     {"mod{n}Loop", "Repeats an Envelope-mode shape up to its sustain point while a note is held."},
