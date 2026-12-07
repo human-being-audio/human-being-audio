@@ -98,6 +98,11 @@ jobs:
           path: .pluginval
           key: pluginval-${{ runner.os }}-${{ hashFiles('factory/release/pluginval.sh') }}
 
+      - uses: actions/cache@v6
+        with:
+          path: .clap-validator
+          key: clap-validator-${{ runner.os }}-${{ hashFiles('factory/release/clap-validator.sh') }}
+
       - name: Test installer preinstall script
         if: runner.os == 'macOS'
         run: tests/release/PreinstallTests.sh
@@ -191,6 +196,22 @@ jobs:
           "$PLUGINVAL" --strictness-level 10 --skip-gui-tests --timeout-ms 300000 \
             --vst3validator "$GITHUB_WORKSPACE/.vst3validator/validator${{ runner.os == 'Windows' && '.exe' || '' }}" \
             --validate "$ARTEFACTS/VST3/Livecut Redux.vst3"
+
+      - name: Validate CLAP
+        env:
+          CLAP_VALIDATOR_CACHE: ${{ github.workspace }}/.clap-validator
+        run: bash "$GITHUB_WORKSPACE/factory/release/clap-validator.sh" "$ARTEFACTS/CLAP/Livecut Redux.clap"
+
+      # The release's installer test makes this check on the installed files; here it runs before a change merges.
+      - name: Hold the Windows binaries to the static C++ runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . "$env:GITHUB_WORKSPACE/factory/release/windows-common.ps1"
+          Test-StaticRuntime "$env:ARTEFACTS/VST3/Livecut Redux.vst3/Contents/x86_64-win/Livecut Redux.vst3"
+          Test-StaticRuntime "$env:ARTEFACTS/CLAP/Livecut Redux.clap"
+          Test-StaticRuntime "$env:ARTEFACTS/Standalone/Livecut Redux.exe"
 
       - name: Validate AU
         if: runner.os == 'macOS'

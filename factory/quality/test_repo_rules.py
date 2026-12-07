@@ -724,7 +724,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         platforms = {
             "macos": {"minimum": "12", "architectures": ["arm64", "x86_64"], "formats": ["VST3", "AU"],
                       "runner": "macos-26"},
-            "windows": {"architectures": ["x64"], "formats": ["VST3", "AU"], "runner": "windows-2025"},
+            "windows": {"minimum": "10", "architectures": ["x64"], "formats": ["VST3", "AU"],
+                        "runner": "windows-2025"},
             "linux": {"architectures": ["x86_64"], "formats": ["VST3"], "runner": "ubuntu-26.04",
                       "runsOn": [{"image": "ubuntu:24.04"}]},
         }
@@ -739,14 +740,19 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     {"name": "release", "cacheVariables": {"CMAKE_OSX_ARCHITECTURES": "arm64"}}]}),
                 ".github/workflows/release.yml": "    matrix:\n        os: [macos-26, ubuntu-26.04]\n",
                 "factory/release/release.py": '"-ubuntu-26.04-aarch64.tar.gz"',
+                "cmake/StudioDependencies.cmake": "CPMAddPackage(\n        NAME JUCE\n        VERSION 9.0.6\n",
             })
             gaps = "\n".join(repo_rules.platform_requirement_gaps(files, root))
+            (root / "cmake/StudioDependencies.cmake").write_text("NAME JUCE\n        VERSION 10.0.0\n")
+            unknown = "\n".join(repo_rules.platform_requirement_gaps(files, root))
         for expected in ("CMAKE_OSX_DEPLOYMENT_TARGET is not macOS 12", "CMAKE_OSX_ARCHITECTURES is not arm64;x86_64",
                          "the package matrix is not macos-26, ubuntu-26.04, windows-2025",
                          "cmake/ubuntu-26.04-packages.txt is missing", "doesn't name ubuntu:26.04",
                          "not named *-ubuntu-26.04-x86_64.tar.gz", "only platforms.macos can list AU",
-                         "builds CLAP, LV2, which no platform", "builds CLAP, which studio.json's formatsNotOffered"):
+                         "builds CLAP, LV2, which no platform", "builds CLAP, which studio.json's formatsNotOffered",
+                         "platforms.windows.minimum is not 10 version 1607, the oldest Windows JUCE 9.0.6 runs on"):
             self.assertIn(expected, gaps)
+        self.assertIn("JUCE 10.0.0 has no row in repo_rules.JUCE_WINDOWS_MINIMUM", unknown)
 
     def test_tail_test_gaps_skip_tested_and_tailless_products(self):
         with tempfile.TemporaryDirectory() as tmp:

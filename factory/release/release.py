@@ -24,10 +24,17 @@ STORE_PLATFORMS = tuple(STUDIO["store"]["storePlatforms"])
 EDITION = STUDIO["store"]["bundle"]["edition"]
 # The formats a product's installers hold of its own plug-in, and of each companion: a second plug-in the
 # product builds (studio.json's products.<slug>.companions, keyed by its CMake target) that has no app.
-FORMATS = ("VST3", "AU", "Standalone")
-COMPANION_FORMATS = ("VST3", "AU")
+FORMATS = ("VST3", "AU", "CLAP", "Standalone")
+COMPANION_FORMATS = ("VST3", "AU", "CLAP")
+# What a release holds whose release.json lists no formats: it predates CLAP.
+UNRECORDED_FORMATS = ("VST3", "AU", "Standalone")
 # Each platform's installer holds these of a plug-in's formats.
-PLATFORM_FORMATS = {"macos": FORMATS, "windows": ("VST3", "Standalone"), "linux": ("VST3", "Standalone")}
+INSTALLER_FORMATS = {"macos": FORMATS, "windows": ("VST3", "CLAP", "Standalone"),
+                     "linux": ("VST3", "CLAP", "Standalone")}
+# What the website says each platform's installer holds (web/lib/faq.ts): all of it but the formats studio.json's
+# formatsNotOffered still names, which the site claims only once a release ships them.
+PLATFORM_FORMATS = {platform: tuple(f for f in formats if f not in STUDIO["formatsNotOffered"])
+                    for platform, formats in INSTALLER_FORMATS.items()}
 
 
 def edition_key(year):
@@ -58,9 +65,11 @@ def product(slug):
 
 def plugins(item):
     """Every plug-in in a product's installers, its own first. Each has a key (the name of its macOS packages
-    and recall fixture), name, bundle id, pluginCode, artifacts (its JUCE output under build/release) and formats."""
+    and recall fixture), name, bundle id, pluginCode, artifacts (its JUCE output under build/release) and formats:
+    FORMATS, or those a published release recorded (from_record), and a companion the same but the app."""
+    formats = list(item.get("formats", FORMATS))
     found = [dict(key=item["slug"], name=item["name"], bundle=item["bundle"], pluginCode=item["pluginCode"],
-                  artifacts=item["artifacts"], formats=list(FORMATS))]
+                  artifacts=item["artifacts"], formats=formats)]
     folder = PurePosixPath(item["artifacts"]).parent.parent
     for target, companion in item.get("companions", {}).items():
         suffix = companion["bundle"].removeprefix(item["bundle"] + ".")
@@ -69,7 +78,7 @@ def plugins(item):
                              f"not {companion['bundle']}")
         found.append(dict(key=f"{item['slug']}-{suffix}", name=companion["name"], bundle=companion["bundle"],
                           pluginCode=companion["pluginCode"], artifacts=str(folder / f"{target}_artefacts/Release"),
-                          formats=list(COMPANION_FORMATS)))
+                          formats=[fmt for fmt in formats if fmt in COMPANION_FORMATS]))
     return found
 
 
@@ -89,14 +98,29 @@ def with_companions(text, found):
 
 
 def bundle_files(plugin, platform):
-    """Each format the platform's installer holds of a plug-in, and the file JUCE builds for it."""
-    suffix = {"VST3": ".vst3", "AU": ".component", "Standalone": {"macos": ".app", "windows": ".exe", "linux": ""}[platform]}
-    return {fmt: plugin["name"] + suffix[fmt] for fmt in plugin["formats"] if fmt in PLATFORM_FORMATS[platform]}
+    """Each format the platform's installer holds of a plug-in, and the file JUCE (or, for CLAP,
+    clap-juce-extensions) builds for it."""
+    suffix = {"VST3": ".vst3", "AU": ".component", "CLAP": ".clap",
+              "Standalone": {"macos": ".app", "windows": ".exe", "linux": ""}[platform]}
+    return {fmt: plugin["name"] + suffix[fmt] for fmt in plugin["formats"] if fmt in INSTALLER_FORMATS[platform]}
+
+
+FORMAT_NOUNS = {"AU": "Audio Unit", "VST3": "VST3", "CLAP": "CLAP"}
+
+
+def installs(plugin, platform):
+    """What the platform's installer puts in place of a plug-in, in words: the VST3 and CLAP plug-ins and the
+    standalone app."""
+    files = bundle_files(plugin, platform)
+    kinds = [noun for fmt, noun in FORMAT_NOUNS.items() if fmt in files]
+    words = kinds[0] if len(kinds) == 1 else ", ".join(kinds[:-1]) + " and " + kinds[-1]
+    text = f"the {words} plug-in{'s' if len(kinds) > 1 else ''}"
+    return text + (" and the standalone app" if "Standalone" in files else "")
 
 
 def stage(item, platform, build, payload):
     """Copies every plug-in's built formats for the platform into one directory, laid out as bundle.yml stages a
-    product (VST3/, AU/ and Standalone/), for the packagers."""
+    product (VST3/, AU/, CLAP/ and Standalone/), for the packagers."""
     if payload.exists():
         shutil.rmtree(payload)
     for plugin in plugins(item):
@@ -109,10 +133,11 @@ def stage(item, platform, build, payload):
                 shutil.copy2(source, target)
 
 
-MAC_COMPONENTS = {"VST3": "vst3", "AU": "au", "Standalone": "app"}
+MAC_COMPONENTS = {"VST3": "vst3", "AU": "au", "CLAP": "clap", "Standalone": "app"}
 MAC_FORMAT_CHOICES = (
     ("AU", "au", "Audio Unit (AU)", "Audio Unit plug-in"),
     ("VST3", "vst3", "VST3 Plug-in", "VST3 plug-in"),
+    ("CLAP", "clap", "CLAP Plug-in", "CLAP plug-in"),
     ("Standalone", "app", "Standalone App", "standalone app"),
 )
 
@@ -144,7 +169,7 @@ def mac_format_groups(found):
 
 def mac_distribution(item):
     """Single-product Installer distribution.xml: enforces the minimum macOS version from studio.json
-    and exposes Audio Unit, VST3 and Standalone as selectable choices under Customize."""
+    and exposes Audio Unit, VST3, CLAP and Standalone as selectable choices under Customize."""
     found = plugins(item)
     root = ET.Element("installer-gui-script", minSpecVersion="2")
     ET.SubElement(root, "options", {"customize": "allow", "require-scripts": "false",
@@ -186,6 +211,8 @@ def sign_list(found, payload):
         if "Standalone" in names:
             files.append(str(root / "Standalone" / names["Standalone"]))
         files.append(str(root / "VST3" / names["VST3"] / "Contents" / "x86_64-win" / names["VST3"]))
+        if "CLAP" in names:
+            files.append(str(root / "CLAP" / names["CLAP"]))
     return files
 
 
@@ -198,9 +225,9 @@ def nsis(found, manual_path):
     """windows.nsi's generated part: what the welcome page says it installs, the manual it installs, and the
     macros that install and remove the product's companions."""
     quoted = [nsis_string(plugin["name"]) for plugin in found[1:]]
-    installs = with_companions("the VST3 plug-in and standalone app", found).replace("$", "$$")
+    text = with_companions(installs(found[0], "windows"), found).replace("$", "$$")
     return "\n".join(["; Generated by factory/release/release.py from studio.json. Do not edit.",
-                      f'!define INSTALLS "{installs}"', f"!define MANUAL {nsis_string(str(manual_path))}",
+                      f'!define INSTALLS "{text}"', f"!define MANUAL {nsis_string(str(manual_path))}",
                       "!macro InstallCompanions",
                       *(f"  !insertmacro InstallCompanion {name}" for name in quoted), "!macroend",
                       "!macro RemoveCompanions", *(f"  !insertmacro RemoveCompanion {name}" for name in quoted),
@@ -271,7 +298,12 @@ def from_record(item, metadata):
     shipped = set(metadata.get("plugins") or [item["slug"]])
     companions = {target: companion for target, companion in item.get("companions", {}).items()
                   if keys[companion["name"]] in shipped}
-    return dict(item, version=metadata["version"], companions=companions,
+    # And the formats it records, so the All Plugins bundle packs only what that release built.
+    formats = tuple(metadata.get("formats") or UNRECORDED_FORMATS)
+    unknown = sorted(set(formats) - set(FORMATS))
+    if unknown:
+        raise ValueError(f"{item['slug']}'s release.json lists formats {', '.join(unknown)}, which no installer holds")
+    return dict(item, version=metadata["version"], companions=companions, formats=formats,
                 assets={platform: row["file"] for platform, row in metadata["downloads"].items()})
 
 
@@ -287,8 +319,9 @@ def record(item, directory, sha):
         digest = hashlib.sha256(data).hexdigest()
         downloads[os_name] = dict(file=name, bytes=len(data), sha256=digest)
         sums.append(f"{digest}  {name}")
+    found = plugins(item)
     metadata = dict(product=item["slug"], version=item["version"], source=sha,
-                    plugins=[plugin["key"] for plugin in plugins(item)], downloads=downloads)
+                    plugins=[plugin["key"] for plugin in found], formats=found[0]["formats"], downloads=downloads)
     (directory / "release.json").write_text(json.dumps(metadata, indent=2) + "\n")
     (directory / "SHA256SUMS").write_text("\n".join(sums) + "\n")
 

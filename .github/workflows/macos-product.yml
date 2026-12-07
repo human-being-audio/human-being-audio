@@ -68,6 +68,10 @@ jobs:
         with:
           path: .pluginval
           key: pluginval-${{ runner.os }}-${{ hashFiles('factory/release/pluginval.sh') }}
+      - uses: actions/cache@v6
+        with:
+          path: .clap-validator
+          key: clap-validator-${{ runner.os }}-${{ hashFiles('factory/release/clap-validator.sh') }}
       - name: Resolve product metadata
         id: meta
         working-directory: .
@@ -114,6 +118,12 @@ jobs:
           pluginval=$(bash "$GITHUB_WORKSPACE/factory/release/pluginval.sh" --fetch "$GITHUB_WORKSPACE/.pluginval")
           "$pluginval" --strictness-level 10 --validate-in-process \
             --skip-gui-tests --timeout-ms 300000 --validate "$ARTEFACTS/VST3/${PRODUCT_NAME}.vst3"
+      - name: Validate the CLAP
+        env:
+          PRODUCT_NAME: ${{ steps.meta.outputs.name }}
+          ARTEFACTS: ${{ steps.meta.outputs.artefacts }}
+          CLAP_VALIDATOR_CACHE: ${{ github.workspace }}/.clap-validator
+        run: bash "$GITHUB_WORKSPACE/factory/release/clap-validator.sh" "$ARTEFACTS/CLAP/${PRODUCT_NAME}.clap"
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6

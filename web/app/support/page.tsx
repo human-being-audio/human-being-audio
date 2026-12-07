@@ -79,8 +79,9 @@ const SupportPage = () => (
               plugins you want.
             </li>
             <li>
-              <b>Ubuntu</b>, the <code>.tar.gz</code>: every plugin has its own
-              folder. Copy the ones you want as its <code>INSTALL.txt</code>{" "}
+              <b>Ubuntu</b>, the <code>.tar.gz</code>: run{" "}
+              <code>./install.sh</code> in the extracted folder for every
+              plugin, or name the ones you want, as its <code>INSTALL.txt</code>{" "}
               says.
             </li>
           </ul>

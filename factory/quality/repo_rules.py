@@ -235,11 +235,16 @@ def trademark_gaps(root: Path = ROOT) -> list[str]:
 
 _FORMATS = re.compile(r"^\s*FORMATS\s+([^)\n]+)", re.M)
 
+# The oldest Windows each JUCE runs on: the Windows deployment target its README states. Visage asks for Windows 10
+# (WINVER 0x0A00), and the linker's subsystem version (6.00) asks for less, so JUCE's is the one that binds.
+JUCE_WINDOWS_MINIMUM = {"9.0.6": "10 version 1607"}
+
 
 def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list[str]:
     """Where studio.json's platforms, which every plug-in page prints as its system requirements, say other
     than what the build makes and the release workflow tests: the macOS deployment target and architectures,
-    the runner each package is built and tested on, the Linux archive's name, and the plug-in formats."""
+    the oldest Windows the pinned JUCE runs on, the runner each package is built and tested on, the Linux
+    archive's name, and the plug-in formats."""
     studio = json.loads((root / "studio.json").read_text(encoding="utf-8"))
     platforms = studio["platforms"]
     macos, linux = platforms["macos"], platforms["linux"]
@@ -255,6 +260,15 @@ def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list
     if release.get("CMAKE_OSX_ARCHITECTURES", "").split(";") != macos["architectures"]:
         gaps.append("cmake/native-presets.json: the release preset's CMAKE_OSX_ARCHITECTURES is not "
                     f"{';'.join(macos['architectures'])}, the architectures of studio.json's platforms.macos")
+    juce = re.search(r"NAME JUCE\s+VERSION (\S+)", (root / STUDIO_DEPENDENCIES).read_text(encoding="utf-8"))
+    version = juce.group(1) if juce else "(no version found)"
+    if version not in JUCE_WINDOWS_MINIMUM:
+        gaps.append(f"{STUDIO_DEPENDENCIES}: JUCE {version} has no row in repo_rules.JUCE_WINDOWS_MINIMUM. Add the "
+                    "Windows deployment target its README states, and set studio.json's platforms.windows.minimum "
+                    "to it")
+    elif platforms["windows"]["minimum"] != JUCE_WINDOWS_MINIMUM[version]:
+        gaps.append(f"studio.json: platforms.windows.minimum is not {JUCE_WINDOWS_MINIMUM[version]}, the oldest "
+                    f"Windows JUCE {version} runs on")
     workflow = (root / ".github/workflows/release.yml").read_text(encoding="utf-8")
     matrix = re.search(r"^\s+os: \[([^\]]+)\]", workflow, re.M)
     runners = sorted(p["runner"] for p in platforms.values())
