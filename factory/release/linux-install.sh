@@ -66,7 +66,8 @@ else
     chosen=("${!names[@]}")
 fi
 
-# 0 when version $1 is newer than $2, comparing dot- and hyphen-separated parts as numbers where both are.
+# 0 when version $1 is newer than $2, comparing dot- and hyphen-separated parts as numbers where both are. A version
+# that ends where the other goes on with a word (1.2.0 against 1.2.0-beta) is the newer: the release of that pre-release.
 newer() {
     local IFS=.-
     local -a a b
@@ -74,6 +75,8 @@ newer() {
     read -r -a b <<< "$2"
     local i x y
     for ((i = 0; i < ${#a[@]} || i < ${#b[@]}; i++)); do
+        if ((i >= ${#a[@]})) && [[ ! ${b[i]} =~ ^[0-9]+$ ]]; then return 0; fi
+        if ((i >= ${#b[@]})) && [[ ! ${a[i]} =~ ^[0-9]+$ ]]; then return 1; fi
         x=${a[i]:-0}
         y=${b[i]:-0}
         if [[ $x =~ ^[0-9]+$ && $y =~ ^[0-9]+$ ]]; then
@@ -87,12 +90,17 @@ newer() {
     return 1
 }
 
-# Only paths install.sh puts things in are ever removed, whatever a receipt says.
+# Only what install.sh puts in its three folders is ever removed, whatever a receipt says: one name directly inside
+# one of them, never a folder itself (a line ending in // would otherwise name the whole folder).
 ours() {
+    local name
     case $1 in
-        "$HOME"/.vst3/?* | "$HOME"/.clap/?* | "$HOME"/.local/bin/?*) [[ $1/ != */../* && $1/ != */./* ]] ;;
+        "$HOME"/.vst3/*) name=${1#"$HOME"/.vst3/} ;;
+        "$HOME"/.clap/*) name=${1#"$HOME"/.clap/} ;;
+        "$HOME"/.local/bin/*) name=${1#"$HOME"/.local/bin/} ;;
         *) return 1 ;;
     esac
+    [[ -n $name && $name != */* && $name != . && $name != .. ]]
 }
 
 remove_receipt_paths() {
@@ -101,7 +109,7 @@ remove_receipt_paths() {
         if ((first)); then
             first=0
         elif [[ -n $path ]] && ours "$path"; then
-            rm -rf -- "$path" || fail "could not remove $path."
+            rm -rf -- "$path" "$path.installing" || fail "could not remove $path."
         fi
     done < "$receipt"
 }
@@ -111,7 +119,10 @@ place() {
     local source=$1 target=$2
     mkdir -p "$(dirname "$target")" || fail "could not create $(dirname "$target")."
     rm -rf -- "$target.installing"
-    cp -R "$source" "$target.installing" || fail "could not copy $source to $(dirname "$target")."
+    if ! cp -R "$source" "$target.installing"; then
+        rm -rf -- "$target.installing"
+        fail "could not copy $source to $(dirname "$target")."
+    fi
     rm -rf -- "$target" || fail "could not replace $target."
     mv "$target.installing" "$target" || fail "could not move $target into place."
 }
@@ -175,15 +186,17 @@ for i in "${chosen[@]}"; do
         fi
     done
 
+    # The receipt names each file before it is placed, so an install that stops partway can still be uninstalled.
+    mkdir -p "$receipts" || fail "could not create $receipts."
+    echo "version $version" > "$receipt" || fail "could not write $receipt."
     for j in "${!sources[@]}"; do
+        echo "${targets[j]}" >> "$receipt" || fail "could not write $receipt."
         place "${sources[j]}" "${targets[j]}"
     done
     for ((k = 0; k < ${#apps[@]}; k++)); do
         app_command=${apps[k]}
         chmod 755 "$HOME/.local/bin/$app_command" || fail "could not make $HOME/.local/bin/$app_command runnable."
     done
-    mkdir -p "$receipts" || fail "could not create $receipts."
-    { echo "version $version"; printf '%s\n' "${targets[@]}"; } > "$receipt" || fail "could not write $receipt."
     echo "Installed $name $version:"
     printf '  %s\n' "${targets[@]}"
 done

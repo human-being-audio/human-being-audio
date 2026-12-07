@@ -121,13 +121,32 @@ class LinuxInstallTests(unittest.TestCase):
         receipt = self.home / ".local/share/Human Being Audio/installed/Tract Form.txt"
         with receipt.open("a") as out:
             out.write(f"{outside}\n{self.home}/.vst3/../keep\n{self.home}/.vst3\n{self.home}/.clap/..\n"
-                      f"{self.home}/.local/bin/.\n")
+                      f"{self.home}/.local/bin/.\n{self.home}/.vst3//\n{self.home}/.clap/a/b\n")
+        (self.home / ".vst3/Other.vst3").mkdir()
         (self.home / "keep").write_text("keep")
         self.run_script(self.product, "--uninstall")
         self.assertTrue(outside.exists())
         self.assertTrue((self.home / "keep").exists())
-        self.assertTrue((self.home / ".vst3").is_dir())
+        self.assertTrue((self.home / ".vst3/Other.vst3").is_dir())
         self.assertTrue((self.home / ".local/bin").is_dir())
+
+    def test_an_install_that_stops_partway_can_be_uninstalled(self):
+        (self.home / ".local").mkdir()
+        (self.home / ".local/bin").write_text("a file where the folder should be")
+        failed = self.run_script(self.product, ok=False)
+        self.assertEqual(failed.returncode, 1)
+        self.assertTrue((self.home / ".vst3/Tract Form.vst3").is_dir())
+        self.assertIn("Removed Tract Form 1.2.0", self.run_script(self.product, "--uninstall").stdout)
+        self.assertFalse((self.home / ".vst3/Tract Form.vst3").exists())
+        self.assertFalse((self.home / ".clap/Tract Form.clap").exists())
+        self.assertEqual(list(self.home.rglob("*.installing")), [])
+
+    def test_a_release_is_newer_than_its_pre_release(self):
+        beta = archive(self.work / "beta", [(".", "Tract Form", "1.2.0-beta")])
+        stage_plugin(beta, "Tract Form", ["Tract Form"])
+        self.run_script(beta)
+        self.assertIn("Replacing Tract Form 1.2.0-beta with 1.2.0.\n", self.run_script(self.product).stdout)
+        self.assertIn("Replacing Tract Form 1.2.0 with 1.2.0-beta, which is older.", self.run_script(beta).stdout)
 
     def test_the_bundle_installs_and_removes_the_plug_ins_named(self):
         bundle = archive(self.work / "All Plugins", [("Tract Form", "Tract Form", "1.2.0"),
