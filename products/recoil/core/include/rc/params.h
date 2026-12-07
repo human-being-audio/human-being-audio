@@ -27,7 +27,7 @@ namespace rc {
 
 inline constexpr int kMacroCount = 8;
 inline constexpr int kModCount = 4;
-inline constexpr int kAutomatableCount = 54; // 54 <= 64 host-automatable parameters
+inline constexpr int kAutomatableCount = 58; // 58 <= 64 host-automatable parameters
 inline constexpr int kFilterModelCount = hba::dsp::kFilterModelCount;
 
 using hba::core::ModScale;
@@ -47,9 +47,12 @@ enum class ParamKind : std::uint8_t { continuous, toggle, choice };
 enum class Section : std::uint8_t { macros, trajectory, fusion, capture, filter, space, output, motion };
 
 enum class TriggerMode : std::uint8_t { perform = 0, autoBar = 1, midi = 2, audio = 3 };
-enum class CarrierTone : std::uint8_t { pure = 0, growl = 1, saw = 2, metal = 3 };
+enum class CarrierTone : std::uint8_t { pure = 0, growl = 1, saw = 2, metal = 3, matched = 4 };
+enum class ChordMode : std::uint8_t { mono = 0, octave = 1, fifth = 2, minor = 3, major = 4, min7 = 5, sus2 = 6 };
+enum class ReleaseMode : std::uint8_t { cut = 0, snap = 1, ring = 2 };
+enum class CaptureBand : std::uint8_t { full = 0, low = 1, mid = 2, high = 3 };
 enum class SubOctave : std::uint8_t { down = 0, unison = 1, up = 2 };
-enum class SourceMode : std::uint8_t { automatic = 0, live = 1, internal = 2 };
+enum class SourceMode : std::uint8_t { automatic = 0, live = 1, internal = 2, sample = 3 };
 enum class KitHit : std::uint8_t { snare = 0, rim = 1, hat = 2, clap = 3, cowbell = 4, bell = 5 };
 enum class EnvSource : std::uint8_t { input = 0, sidechain = 1 };
 
@@ -67,9 +70,12 @@ inline constexpr std::array<std::string_view, 4> cycle{"1 Bar", "2 Bars", "4 Bar
 inline constexpr std::array<double, 4> cycleBeats{4.0, 8.0, 16.0, 32.0};
 inline constexpr std::array<std::string_view, 7> startRate{"1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32", "Free"};
 inline constexpr std::array<double, 6> startRatePerBeat{1.0, 2.0, 3.0, 4.0, 6.0, 8.0};
-inline constexpr std::array<std::string_view, 4> carrierTone{"Pure", "Growl", "Saw", "Metal"};
+inline constexpr std::array<std::string_view, 5> carrierTone{"Pure", "Growl", "Saw", "Metal", "Matched"};
+inline constexpr std::array<std::string_view, 7> chordMode{"Mono", "Octave", "5th", "Minor", "Major", "Min7", "Sus2"};
+inline constexpr std::array<std::string_view, 3> releaseMode{"Cut", "Snap", "Ring"};
+inline constexpr std::array<std::string_view, 4> captureBand{"Full", "Low", "Mid", "High"};
 inline constexpr std::array<std::string_view, 3> subOctave{"-1 Oct", "Unison", "+1 Oct"};
-inline constexpr std::array<std::string_view, 3> source{"Auto", "Live", "Internal"};
+inline constexpr std::array<std::string_view, 4> source{"Auto", "Live", "Internal", "Sample"};
 inline constexpr std::array<std::string_view, 6> kitHit{"Snare", "Rim", "Hat", "Clap", "Cowbell", "Bell"};
 inline constexpr std::array<std::string_view, 2> envSource{"Input", "Sidechain"};
 
@@ -152,15 +158,19 @@ enum class ParamId : std::uint8_t {
     fire,
     latch,
 
-    // Bank 6 (48..53): Motion & Envelope (54 automatable <= 64)
+    // Bank 6 (48..57): Motion, Envelope & Ballistic Expression (58 automatable <= 64)
     motion,
     envSens,
     mod1Speed,
     mod2Speed,
     mod3Speed,
     mod4Speed,
+    dynamics,
+    chordMode,
+    releaseMode,
+    captureBand,
 
-    // Setup parameters (non-automatable, >= 54)
+    // Setup parameters (non-automatable, >= 58)
     subLock,
     envSource,
     envAttack,
@@ -171,6 +181,7 @@ enum class ParamId : std::uint8_t {
     mixLock,
     audioThresh,
     internalBpm,
+    touchPlay,
 
     // Motion modulators (4 x 13 fields)
     mod1On,
@@ -420,15 +431,20 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     makeToggle(ParamId::fire, "fire", "Fire Phrase", Section::trajectory, false),
     makeToggle(ParamId::latch, "latch", "Latch Phrase", Section::trajectory, false),
 
-    // Bank 6 (48..53): Motion & Envelope
+    // Bank 6 (48..57): Motion, Envelope & Ballistic Expression
     makeCont(ParamId::motion, "motion", "Motion", Section::motion, 0.0f, 1.0f, 1.0f, Unit::percent),
     makeCont(ParamId::envSens, "envSens", "Env Sensitivity", Section::output, -24.0f, 24.0f, 0.0f, Unit::dB),
     makeCont(ParamId::mod1Speed, "mod1Speed", "Mod 1 Speed", Section::motion, 0.25f, 4.0f, 1.0f, Unit::none, 0.0f),
     makeCont(ParamId::mod2Speed, "mod2Speed", "Mod 2 Speed", Section::motion, 0.25f, 4.0f, 1.0f, Unit::none, 0.0f),
     makeCont(ParamId::mod3Speed, "mod3Speed", "Mod 3 Speed", Section::motion, 0.25f, 4.0f, 1.0f, Unit::none, 0.0f),
     makeCont(ParamId::mod4Speed, "mod4Speed", "Mod 4 Speed", Section::motion, 0.25f, 4.0f, 1.0f, Unit::none, 0.0f),
+    makeCont(ParamId::dynamics, "dynamics", "Ballistic Dynamics", Section::trajectory, -1.0f, 1.0f, 0.0f, Unit::percent,
+             1.0f, true, ModScale::automatic, 1.0f),
+    makeChoice(ParamId::chordMode, "chordMode", "Harmonic Chord", Section::fusion, choices::chordMode, 0),
+    makeChoice(ParamId::releaseMode, "releaseMode", "Beat-1 Release", Section::trajectory, choices::releaseMode, 0),
+    makeChoice(ParamId::captureBand, "captureBand", "Detector Band", Section::capture, choices::captureBand, 0),
 
-    // Setup parameters (non-automatable, >= 54)
+    // Setup parameters (non-automatable, >= 58)
     makeToggle(ParamId::subLock, "subLock", "Mono Sub Lock", Section::fusion, true, false),
     makeChoice(ParamId::envSource, "envSource", "Env Source", Section::output, choices::envSource, 0, false),
     makeCont(ParamId::envAttack, "envAttack", "Env Attack", Section::output, 1.0f, 120.0f, 6.0f, Unit::ms, 0.0f, false,
@@ -445,6 +461,7 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
              Unit::dB, 1.0f, false, ModScale::none),
     makeCont(ParamId::internalBpm, "internalBpm", "Internal BPM", Section::trajectory, 60.0f, 220.0f, 140.0f,
              Unit::none, 1.0f, false, ModScale::none),
+    makeToggle(ParamId::touchPlay, "touchPlay", "Touch Play", Section::trajectory, false, false),
 
     // Motion modulators (4 x 13 fields)
     RC_MOD_SPECS(1, mod1, "Mod 1"),
@@ -510,6 +527,23 @@ inline double resolvedSpanBeats(int spanChoice) noexcept RC_NONBLOCKING {
 inline double resolvedCycleBeats(int cycleChoice) noexcept RC_NONBLOCKING {
     const int idx = std::clamp(cycleChoice, 0, static_cast<int>(choices::cycleBeats.size()) - 1);
     return choices::cycleBeats[static_cast<std::size_t>(idx)];
+}
+
+// Shared ballistic dynamics gain contour across phrase progress u in [0..1]:
+// negative values emulate exponential bouncing-ball energy decay; positive values build a crescendo into Beat 1.
+inline double ballisticDynamicsGain(double u, double dynamics) noexcept RC_NONBLOCKING {
+    const double t = std::clamp(u, 0.0, 1.0);
+    const double d = std::clamp(dynamics, -1.0, 1.0);
+    if (std::abs(d) < 1.0e-4)
+        return 1.0;
+    if (d > 0.0) {
+        const double gStart = 1.0 - 0.78 * d;
+        const double gEnd = 1.0 + 0.18 * d;
+        return gStart + (gEnd - gStart) * std::pow(t, 1.35);
+    }
+    const double decay = -d;
+    const double gStart = 1.0 + 0.14 * decay;
+    return gStart * std::exp(-2.6 * decay * t);
 }
 
 std::optional<ParamId> findParam(std::string_view key) noexcept;

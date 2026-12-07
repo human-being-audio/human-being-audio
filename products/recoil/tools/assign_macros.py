@@ -54,6 +54,8 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
     space = float(p.get("spaceMix", 0.16))
     decay = float(p.get("spaceDecay", 480.0))
     fmodel = str(p.get("filterModel", "Ladder 12"))
+    dynamics = float(p.get("dynamics", 0.0))
+    chord = str(p.get("chordMode", "Mono"))
 
     used: set[str] = set()
     names: list[str] = []
@@ -112,7 +114,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
     if note >= 52.0:
         names.append(pick("Drop", used, ["Dive", "Deep"]))
         routes += [
-            route("Macro 3", "targetNote", -0.52),
+            route("Macro 3", "targetNote", -0.37 if chord != "Mono" else -0.52),
             route("Macro 3", "filterCutoff", -0.22),
             route("Macro 3", "outputGain", -0.05),
         ]
@@ -138,7 +140,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
         ]
 
     # Macro 5: Fusion carrier & ADAA2 harmonic drive intensity
-    if sat >= 0.50 and fusion >= 0.68:
+    if sat >= 0.46 and fusion >= 0.68:
         names.append(pick("Pure", used, ["Clean", "Tame"]))
         routes += [
             route("Macro 5", "satDrive", -0.90),
@@ -157,18 +159,26 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
     # Macro 6: Mono sub anchor & weight
     if sub >= 0.64:
         names.append(pick("Tight", used, ["Trim", "High"]))
-        routes += [
-            route("Macro 6", "subLevel", -0.92),
-            route("Macro 6", "subSplitHz", 0.68),
-            route("Macro 6", "filterCutoff", 0.32 if cutoff < 2800.0 else -0.30),
-        ]
+        if sub >= 0.72:
+            routes += [
+                route("Macro 6", "subLevel", -0.68),
+                route("Macro 6", "subSplitHz", 0.50),
+                route("Macro 6", "filterCutoff", 0.24 if cutoff < 2800.0 else -0.24),
+                route("Macro 6", "outputGain", -0.09),
+            ]
+        else:
+            routes += [
+                route("Macro 6", "subLevel", -0.92),
+                route("Macro 6", "subSplitHz", 0.68),
+                route("Macro 6", "filterCutoff", 0.32 if cutoff < 2800.0 else -0.30),
+            ]
     else:
         names.append(pick("Weight" if cat in ("DnB", "Hip-Hop", "Phonk") else "Sub", used, ["Anchor", "Low"]))
         routes += [
             route("Macro 6", "subLevel", 0.90),
             route("Macro 6", "subSplitHz", -0.50),
             route("Macro 6", "filterCutoff", -0.24),
-            route("Macro 6", "outputGain", -0.11),
+            route("Macro 6", "outputGain", -0.13),
         ]
 
     # Macro 7: Resonance / Dispersion / Character sculpture
@@ -185,6 +195,14 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
             route("Macro 7", "character", -0.88),
             route("Macro 7", "filterFusion", -0.75 if ffusion > 0.0 else 0.75),
             route("Macro 7", "filterCutoff", -0.34 if cutoff >= 2000.0 else 0.36),
+        ]
+    elif dynamics <= -0.20:
+        names.append(pick("Laser" if cat in ("DnB", "IDM") else "Disperse", used, ["Edge", "Sizzle"]))
+        routes += [
+            route("Macro 7", "character", 1.00),
+            route("Macro 7", "filterCutoff", -0.22 if cutoff >= 1200.0 else 0.28),
+            route("Macro 7", "filterRes", 0.42 if res < 0.45 else -0.36),
+            route("Macro 7", "stereoWidth", 0.55 if width < 1.50 else -0.50),
         ]
     else:
         names.append(pick("Laser" if cat in ("DnB", "IDM") else "Disperse", used, ["Edge", "Sizzle"]))

@@ -10,7 +10,7 @@
 
 namespace rc {
 
-inline constexpr std::array<hba::core::ParamHelp, 67> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 72> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"shape", "Picks the kinematic rate profile: Accel, Rebound, Arc, Gravity bounce or live Stutter."},
     {"trigger", "Chooses what launches a phrase: Perform button, Auto Bar window, MIDI notes or audio onsets."},
@@ -23,12 +23,12 @@ inline constexpr std::array<hba::core::ParamHelp, 67> kParamHelp{{
     {"targetNote", "Sets the fused target note from C1 to C6 that the ballistic phase clock locks onto."},
     {"fineTune", "Offsets the fused target pitch in cents, up to half a semitone either way."},
     {"fusionDrive", "Blends the single-clock harmonic fusion carrier as the rate crosses the 30 Hz horizon."},
-    {"carrierTone", "Picks the phase-locked carrier spectrum: Pure, Growl, band-limited Saw or Metal FM."},
+    {"carrierTone", "Picks the carrier spectrum: Pure, Growl, Saw, Metal FM or Matched spectral imprint."},
     {"subLevel", "Blends a phase-locked sine sub anchor below the crossover once the hits fuse into pitch."},
     {"subOctave", "Places the mono sub anchor an octave below, in unison with, or an octave above Target Pitch."},
     {"subSplitHz", "Sets the 24 dB/oct Linkwitz-Riley crossover keeping sub-bass mono beneath upper stereo FX."},
     {"glideMs", "Sets how long Target Pitch takes to slide 90% of the way to a new note."},
-    {"source", "Chooses the grain pool input: Auto live capture with kit fallback, Live audio only, or Internal kit."},
+    {"source", "Chooses the grain pool input: Auto live capture, Live only, Internal kit, or dropped Sample."},
     {"kitHit", "Picks one of six calibrated internal studio percussion hits for the PSOLA grain pool."},
     {"captureStart", "Shifts where each grain starts reading inside the captured or internal transient buffer."},
     {"grainWidth", "Scales the PSOLA grain window length relative to the instantaneous cycle period."},
@@ -54,6 +54,10 @@ inline constexpr std::array<hba::core::ParamHelp, 67> kParamHelp{{
     {"latch", "Keeps phrases re-triggering or sustains the fused apex until switched off."},
     {"motion", "Scales how far all four Motion modulators move their destinations, from still to full depth."},
     {"envSens", "Sets input gain into the envelope follower so Env rises higher for the same signal level."},
+    {"dynamics", "Shapes hit level across the phrase, from bouncing-ball gravity decay to a Beat-1 crescendo."},
+    {"chordMode", "Blooms the fused stereo carrier into an interval or chord while keeping the root sub mono."},
+    {"releaseMode", "Sets how Beat 1 lands: clean Cut for dry drops, Snap impact transient, or Ring pitch tail."},
+    {"captureBand", "Filters the onset detector to Full, Low, Mid, or High so drum-bus captures lock cleanly."},
     {"subLock", "Sums everything below Sub Split to mono, scrubbing post-saturation and post-space stereo lows."},
     {"envSource", "Chooses whether the Env modulation follower listens to the main Input or external Sidechain."},
     {"envAttack", "Sets how fast Env rises toward louder peaks: the time to cover 90% of the step."},
@@ -64,6 +68,7 @@ inline constexpr std::array<hba::core::ParamHelp, 67> kParamHelp{{
     {"mixLock", "Keeps your current Mix setting unchanged across preset loads, Undo and A/B switches."},
     {"audioThresh", "Sets the onset detection level for automatic transient capture and Audio trigger mode."},
     {"internalBpm", "Sets the fallback tempo used when the host transport is stopped or in Standalone mode."},
+    {"touchPlay", "Fires phrases while dragging on the Stage trajectory canvas or Cutoff x Fusion performance pad."},
     {"mod{n}Speed", "Reads the modulator's cycle faster or slower in musical steps, from a quarter to four times."},
     {"mod{n}On", "Starts or stops the modulator; stopped, it sends nothing to its routes."},
     {"mod{n}Rate", "Sets one cycle's length in note values, from 32 bars to 1/32, in every synced mode."},

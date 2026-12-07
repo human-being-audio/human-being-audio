@@ -61,6 +61,14 @@ class FakeModel final : public Model {
         return true;
     }
     void beginCurveEdit() override {}
+    void selectHitSlot(int slot) override {
+        if (engine_)
+            engine_->selectHitSlot(slot);
+    }
+    void auditionHit() override {
+        if (engine_)
+            engine_->auditionHit();
+    }
 
     bool loadFile(const std::string& path);
     void loadBank(const std::string& presetPath);

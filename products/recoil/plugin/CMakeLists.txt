@@ -26,6 +26,8 @@ juce_add_binary_data(RecoilPresets HEADER_NAME RecoilPresetsData.h NAMESPACE Rec
 target_sources(Recoil PRIVATE
     src/Analysis.cpp
     src/Analysis.h
+    src/Bouncer.cpp
+    src/Bouncer.h
     src/Parameters.cpp
     src/Parameters.h
     src/PluginEditor.cpp
@@ -36,7 +38,9 @@ target_sources(Recoil PRIVATE
     src/PluginProcessor.h
     src/Presets.cpp
     src/Presets.h
-    src/RouteStore.h)
+    src/RouteStore.h
+    src/SampleStore.cpp
+    src/SampleStore.h)
 target_include_directories(Recoil PUBLIC src)
 target_include_directories(Recoil SYSTEM INTERFACE "${JUCE_SOURCE_DIR}/modules")
 

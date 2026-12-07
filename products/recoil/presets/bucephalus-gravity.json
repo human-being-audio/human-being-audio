@@ -22,7 +22,7 @@
         "targetNote": 45.0,
         "fineTune": 0.0,
         "fusionDrive": 0.72,
-        "carrierTone": "Metal",
+        "carrierTone": "Matched",
         "subLevel": 0.48,
         "subOctave": "Unison",
         "subSplitHz": 115.0,
@@ -116,7 +116,11 @@
         "mod4Sustain": 1.0,
         "mod4Loop": false,
         "mod4Feel": "Straight",
-        "mod4Swing": 0.0
+        "mod4Swing": 0.0,
+        "dynamics": -0.72,
+        "chordMode": "Mono",
+        "releaseMode": "Snap",
+        "captureBand": "Full"
     },
     "macroNames": [
         "Darken",
@@ -222,7 +226,7 @@
         {
             "source": "Macro 6",
             "dest": "outputGain",
-            "amount": -0.11
+            "amount": -0.13
         },
         {
             "source": "Macro 7",

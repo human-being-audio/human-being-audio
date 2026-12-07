@@ -116,7 +116,11 @@
         "mod4Sustain": 1.0,
         "mod4Loop": false,
         "mod4Feel": "Straight",
-        "mod4Swing": 0.0
+        "mod4Swing": 0.0,
+        "dynamics": -0.35,
+        "chordMode": "Mono",
+        "releaseMode": "Cut",
+        "captureBand": "Mid"
     },
     "macroNames": [
         "Shade",
@@ -217,27 +221,27 @@
         {
             "source": "Macro 6",
             "dest": "outputGain",
-            "amount": -0.11
+            "amount": -0.13
         },
         {
             "source": "Macro 7",
             "dest": "character",
-            "amount": 0.9
+            "amount": 1.0
         },
         {
             "source": "Macro 7",
-            "dest": "filterFusion",
-            "amount": 0.72
+            "dest": "filterCutoff",
+            "amount": -0.22
         },
         {
             "source": "Macro 7",
             "dest": "filterRes",
-            "amount": 0.46
+            "amount": 0.42
         },
         {
             "source": "Macro 7",
-            "dest": "grainWidth",
-            "amount": -0.5
+            "dest": "stereoWidth",
+            "amount": 0.55
         },
         {
             "source": "Macro 8",

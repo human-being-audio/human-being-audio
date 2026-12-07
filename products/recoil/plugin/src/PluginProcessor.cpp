@@ -16,7 +16,9 @@ PluginProcessor::PluginProcessor()
                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
       state(*this, nullptr, "Recoil", makeParameterLayout()),
       curves(state, defaultModCurves(), juce::Identifier("RecoilModCurves"), true), modulation(state),
-      presets(state, curves, modulation), values_(state) {}
+      presets(state, curves, modulation),
+      samples([this](const UserSample& s) { engine_.setUserSample(s); }, [this] { engine_.clearUserSample(); }),
+      values_(state) {}
 
 PluginProcessor::~PluginProcessor() = default;
 
@@ -38,8 +40,23 @@ void PluginProcessor::prepareEngine() {
     engine_.prepare(sampleRate_, blockSize_);
     engine_.setModCurves(curves.all());
     engine_.setRoutes(modulation.routes());
+    samples.republish();
+    {
+        const juce::ScopedLock scoped(frozenLock_);
+        if (pendingFrozenLive_.valid())
+            engine_.restoreFrozenLiveSample(pendingFrozenLive_);
+    }
     setLatencySamples(engine_.latencySamples());
     analysis.setLatency(engine_.latencySamples());
+}
+
+bool PluginProcessor::pinLiveCapture() {
+    UserSample live;
+    if (!engine_.copyActiveLiveSample(live) || !live.valid())
+        return false;
+    live.name = "Live Capture";
+    samples.replace(std::move(live));
+    return true;
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
@@ -115,6 +132,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.setRoutes(audioRoutes_);
 
     const Transport blockStart = readTransport();
+    if (blockStart.playing && blockStart.bpm >= 30.0 && blockStart.bpm <= 300.0)
+        lastBpm_.store(blockStart.bpm, std::memory_order_relaxed);
+    else
+        lastBpm_.store(static_cast<double>(params[ParamId::internalBpm]), std::memory_order_relaxed);
     const double quartersPerSample = blockStart.bpm / 60.0 / sampleRate_;
     const int maxChunk =
         static_cast<int>(std::min(monoScratchR_.size(), std::min(inScratchL_.size(), inScratchR_.size())));
@@ -164,6 +185,17 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginE
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     auto tree = state.copyState();
     learn_.save(tree);
+    samples.appendState(tree);
+    if (currentParams().flag(ParamId::freeze)) {
+        UserSample frozen;
+        if (engine_.copyActiveLiveSample(frozen) && frozen.valid()) {
+            SampleStore::appendSampleNode(tree, "RecoilFrozenLive", frozen);
+        } else {
+            const juce::ScopedLock scoped(frozenLock_);
+            if (pendingFrozenLive_.valid())
+                SampleStore::appendSampleNode(tree, "RecoilFrozenLive", pendingFrozenLive_);
+        }
+    }
     if (const auto xml = tree.createXml())
         copyXmlToBinary(*xml, destination);
 }
@@ -173,6 +205,11 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (xml == nullptr || !xml->hasTagName(state.state.getType()))
         return;
     auto session = juce::ValueTree::fromXml(*xml);
+    UserSample restoredSample;
+    const bool sampleOk = SampleStore::decodeState(session, restoredSample);
+    UserSample restoredFrozen;
+    const bool frozenOk = SampleStore::decodeSampleNode(session, "RecoilFrozenLive", restoredFrozen);
+
     for (const auto& s : kParams) {
         const juce::String id(std::string(s.key));
         if (!session.getChildWithProperty("id", id).isValid()) {
@@ -186,6 +223,17 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     learn_.restore(session);
     curves.reloadFromState();
     modulation.reloadFromState();
+    if (sampleOk && restoredSample.valid())
+        samples.replace(std::move(restoredSample));
+    else
+        samples.clear();
+    {
+        const juce::ScopedLock scoped(frozenLock_);
+        pendingFrozenLive_ = (frozenOk && restoredFrozen.valid()) ? std::move(restoredFrozen) : UserSample{};
+        if (pendingFrozenLive_.valid())
+            engine_.restoreFrozenLiveSample(pendingFrozenLive_);
+    }
+    bouncer.invalidate();
     history = {};
 }
 

@@ -116,7 +116,11 @@
         "mod4Sustain": 1.0,
         "mod4Loop": false,
         "mod4Feel": "Straight",
-        "mod4Swing": 0.0
+        "mod4Swing": 0.0,
+        "dynamics": 0.42,
+        "chordMode": "Sus2",
+        "releaseMode": "Ring",
+        "captureBand": "Mid"
     },
     "macroNames": [
         "Darken",

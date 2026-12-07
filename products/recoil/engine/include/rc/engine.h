@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Recoil's DSP engine: closed-loop Gauss-Legendre boundary-value ballistic trigger & pitch-fusion
-// engine, rolling stereo transient capture ring with Freeze + 6-timbre internal transient kit,
-// 16-voice sub-sample Hermite PSOLA grain pool, single-clock phase-locked harmonic carrier & LR4
-// mono sub anchor, 23-model shared studio filter, ADAA2 saturation, dispersion character, stereo
-// diffusion space, dry ducking, 32-route modulation matrix (with live Fusion source), and 4 Motion
+// engine, band-selective rolling stereo transient capture ring with Last-4 hit history & Freeze
+// snapshot, lock-free dropped UserSample exchange, 6-timbre internal transient kit, 16-voice
+// sub-sample Hermite PSOLA grain pool, single-clock phase-locked harmonic & chord carrier with
+// 8-band Matched spectral imprint, ballistic dynamics contour, Beat-1 release modes, LR4 mono sub
+// anchor, 23-model shared studio filter, ADAA2 saturation, dispersion character, stereo diffusion
+// space, dry ducking, 32-route modulation matrix (with live Fusion source), and 4 Motion
 // modulators. Zero-allocation on the audio path, [[clang::nonblocking]] verified, 0-sample latency.
 #pragma once
 
@@ -11,6 +13,7 @@
 #include "rc/modulators.h"
 #include "rc/nonblocking.h"
 #include "rc/params.h"
+#include "rc/sample.h"
 #include "rc/telemetry.h"
 
 #include <memory>
@@ -38,6 +41,14 @@ class Engine {
 
     void setRoutes(const ModRoutes& routes) noexcept RC_NONBLOCKING;
     void setModCurves(const ModCurves& curves) noexcept RC_NONBLOCKING;
+
+    // Lock-free user sample & capture history bridge (message thread -> audio thread / snapshot read).
+    void setUserSample(const UserSample& sample);
+    void clearUserSample();
+    void restoreFrozenLiveSample(const UserSample& sample);
+    bool copyActiveLiveSample(UserSample& out) const;
+    void selectHitSlot(int slot) noexcept; // -1 = auto newest, 0..3 = lock history slot
+    void auditionHit() noexcept;
 
     // MIDI expression (audio thread): Key, Bend, Wheel, Slide (CC74), Pressure.
     void noteOn(int midiNote) noexcept RC_NONBLOCKING;

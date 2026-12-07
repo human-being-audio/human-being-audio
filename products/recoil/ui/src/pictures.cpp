@@ -63,11 +63,14 @@ float spectrumAt(const std::array<float, Visuals::kSpectrumBands>& bands, float 
     return lerp(bands[static_cast<std::size_t>(i0)], bands[static_cast<std::size_t>(i1)], t);
 }
 
-Pictures Pictured::compute(const Params& p, double sr, double bpm) {
+Pictures Pictured::compute(const Params& p, double sr, double bpm, const std::array<float, 8>& imprint) {
     Pictures out{};
     out.shape = static_cast<Shape>(p.choice(ParamId::shape));
     out.trigger = static_cast<TriggerMode>(p.choice(ParamId::trigger));
     out.tone = static_cast<CarrierTone>(p.choice(ParamId::carrierTone));
+    out.chord = static_cast<ChordMode>(p.choice(ParamId::chordMode));
+    out.release = static_cast<ReleaseMode>(p.choice(ParamId::releaseMode));
+    out.captureBand = static_cast<CaptureBand>(p.choice(ParamId::captureBand));
     out.subOctave = static_cast<SubOctave>(p.choice(ParamId::subOctave));
     out.source = static_cast<SourceMode>(p.choice(ParamId::source));
     out.kitHit = static_cast<KitHit>(p.choice(ParamId::kitHit));
@@ -81,6 +84,8 @@ Pictures Pictured::compute(const Params& p, double sr, double bpm) {
     out.targetHz = resolvedTargetHz(out.targetNote, static_cast<double>(p[ParamId::fineTune]));
     out.curve = static_cast<double>(p[ParamId::curve]);
     out.apex = static_cast<double>(p[ParamId::apex]);
+    out.dynamics = static_cast<double>(p[ParamId::dynamics]);
+    out.audioThreshDb = static_cast<double>(p[ParamId::audioThresh]);
     out.fusionDrive = static_cast<double>(p[ParamId::fusionDrive]);
     out.subLevel = static_cast<double>(p[ParamId::subLevel]);
     out.subSplitHz = static_cast<double>(p[ParamId::subSplitHz]);
@@ -145,6 +150,16 @@ Pictures Pictured::compute(const Params& p, double sr, double bpm) {
     case CarrierTone::metal:
         out.carrierHarmonics = {0.82f, 0.18f, 0.72f, 0.28f, 0.14f, 0.52f, 0.10f, 0.36f};
         break;
+    case CarrierTone::matched: {
+        float peak = 0.0f;
+        for (float v : imprint)
+            peak = std::max(peak, v);
+        if (peak > 0.05f)
+            out.carrierHarmonics = imprint;
+        else
+            out.carrierHarmonics = {0.92f, 0.56f, 0.38f, 0.28f, 0.21f, 0.16f, 0.12f, 0.09f};
+        break;
+    }
     }
 
     return out;
@@ -165,16 +180,24 @@ void Pictured::refresh() {
         h.add(nowP.values[static_cast<std::size_t>(i)]);
         h.add(restP.values[static_cast<std::size_t>(i)]);
     }
+    h.add(nowP[ParamId::dynamics]);
+    h.add(restP[ParamId::dynamics]);
+    h.add(nowP[ParamId::chordMode]);
+    h.add(nowP[ParamId::releaseMode]);
+    h.add(nowP[ParamId::captureBand]);
     h.add(nowP[ParamId::subLock]);
+    h.add(nowP[ParamId::audioThresh]);
     h.add(nowP[ParamId::internalBpm]);
+    for (float v : eng.imprint)
+        h.add(v);
 
     const std::uint64_t digest = h.value();
     if (valid_ && digest == lastHash_)
         return;
     lastHash_ = digest;
     key_ = h.asFloat();
-    now_ = compute(nowP, sr, bpm);
-    rest_ = compute(restP, sr, bpm);
+    now_ = compute(nowP, sr, bpm, eng.imprint);
+    rest_ = compute(restP, sr, bpm, eng.imprint);
     valid_ = true;
 }
 

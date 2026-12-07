@@ -42,6 +42,9 @@ struct Pictures {
     Shape shape = Shape::accel;
     TriggerMode trigger = TriggerMode::autoBar;
     CarrierTone tone = CarrierTone::growl;
+    ChordMode chord = ChordMode::mono;
+    ReleaseMode release = ReleaseMode::cut;
+    CaptureBand captureBand = CaptureBand::full;
     SubOctave subOctave = SubOctave::down;
     SourceMode source = SourceMode::automatic;
     KitHit kitHit = KitHit::snare;
@@ -55,6 +58,8 @@ struct Pictures {
     double targetHz = 87.307;
     double curve = 0.25;
     double apex = 0.70;
+    double dynamics = 0.0;
+    double audioThreshDb = -18.0;
     double fusionDrive = 0.62;
     double subLevel = 0.58;
     double subSplitHz = 115.0;
@@ -94,7 +99,7 @@ class Pictured {
     float key();
 
   private:
-    static Pictures compute(const Params& p, double sr, double bpm);
+    static Pictures compute(const Params& p, double sr, double bpm, const std::array<float, 8>& imprint);
     void refresh();
 
     Context& ctx_;

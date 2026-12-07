@@ -605,15 +605,15 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     tagline:
       "Boundary-locked ballistic fills that accelerate live drums across 30 Hz into pitched bass.",
     alt: "Recoil playable ballistic stage showing the 30 Hz temporal-fusion horizon, compressing hit pillars, live captured transient waveform, 2D Cutoff × Fusion sculpt pad and five deck stations",
-    body: "A closed-loop ballistic rhythm-to-pitch continuum instrument and live break-to-tone audio effect built for Neuro, Jungle, IDM, Tech House, Hip-Hop, Phonk, Synthwave and Dreamwave. Accelerate live captured drum transients or six built-in studio hits across the ~30 Hz temporal-fusion threshold until rhythmic ratchets melt into phase-locked bass, leads and shimmering chords — landing sample-exact on Beat 1 with 0-sample latency.",
+    body: "A closed-loop ballistic rhythm-to-pitch continuum instrument and live break-to-tone audio effect built for Neuro, Jungle, IDM, Tech House, Hip-Hop, Phonk, Synthwave and Dreamwave. Accelerate live captured drum transients, dropped audio samples or six built-in studio hits across the ~30 Hz temporal-fusion threshold until rhythmic ratchets melt into phase-locked bass, leads and stereo chords — landing sample-exact on Beat 1 with 0-sample latency.",
     features: [
       [
-        "Closed-loop BallisticSolver & Beat-1 Lock",
-        "Piecewise 8-point Gauss–Legendre boundary-value integration guarantees an exact integer cycle count across Accel, Rebound, Arc, Gravity and Stutter shapes so every fill lands within ±0.005 ms of Beat 1 even during mid-flight mouse bends.",
+        "Closed-Loop BallisticSolver, Dynamics & Beat-1 Release",
+        "Piecewise 8-point Gauss–Legendre boundary-value integration guarantees an exact integer cycle count across Accel, Rebound, Arc, Gravity and Stutter shapes — with live Dynamics contours (gravity decay to crescendo), Cut/Snap/Ring Beat-1 release, Touch Play and instant WAV/MIDI drag-out.",
       ],
       [
-        "Live Break Capture, PSOLA Grains & Single-Clock Fusion",
-        "A rolling stereo capture ring latches live incoming hits on onset (with Freeze, Hit Offset, Reverse and six RMS-calibrated studio hits), sharing one phase clock with a harmonic carrier (Pure, Growl, Saw, Metal) and an LR4 Mono Sub Anchor.",
+        "Sample Drop, 4-Slot Hit History & Spectral-Matched Fusion",
+        "Drop WAV/AIFF/FLAC/OGG one-shots (embedded in your DAW session), lock or Pin any of the last four band-filtered live hits, and fuse PSOLA grains into a single-clock harmonic carrier (Pure, Growl, Saw, Metal or live spectral Matched) with quadrature stereo Chords over an LR4 Mono Sub Anchor.",
       ],
       [
         "23-Model Studio Filter, ADAA2 Drive & Hadamard Space",

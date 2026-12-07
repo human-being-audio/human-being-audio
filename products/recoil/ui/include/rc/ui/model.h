@@ -2,6 +2,7 @@
 #pragma once
 
 #include <hba/kit/model.h>
+#include <hba/kit/play.h>
 #include <hba/ui/accessible_controls.h>
 
 #include "rc/modulation.h"
@@ -76,6 +77,22 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
                              std::function<std::array<float, 24>()>& /*job*/) const {
         return false;
     }
+
+    // Sample loading, Last-4 capture history & audition hooks (implemented in PluginModel).
+    virtual bool hasUserSample() const { return visuals().engine.hasUserSample; }
+    virtual std::string userSampleName() const { return {}; }
+    virtual bool fileDragActive() const { return false; }
+    virtual void browseUserSample() {}
+    virtual void clearUserSample() {}
+    virtual void pinLiveCapture() {}
+    virtual void selectHitSlot(int /*slot*/) {}
+    virtual void auditionHit() {}
+
+    // Beat-1 WAV & MIDI drag-out export hooks (implemented in PluginModel).
+    virtual hba::kit::DragOut::Status wavExportStatus() const { return {}; }
+    virtual void renderPhraseWav() {}
+    virtual void dragPhraseWav() {}
+    virtual void dragPhraseMidi() {}
 
     Params playedParams() const;
     const Params& restParams() const;

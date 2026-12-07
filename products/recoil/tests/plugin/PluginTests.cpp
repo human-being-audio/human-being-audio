@@ -30,7 +30,7 @@ struct ProgramCounter final : juce::AudioProcessorListener {
 } // namespace
 
 TEST_CASE("Recoil's factory presets are the host's programs, picked as the library picks them", "[plugin][programs]") {
-    static const juce::ScopedJuceInitialiser_GUI gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     const auto cutoff = rc::ParamId::filterCutoff;
     auto proc = makeProcessor();
     const auto& all = proc->presets.all();
@@ -233,4 +233,61 @@ TEST_CASE("Bypassed processing aligns with 0-sample latency", "[plugin]") {
 
     CHECK(buf.getSample(0, 10) == Catch::Approx(1.0f));
     CHECK(buf.getSample(1, 10) == Catch::Approx(1.0f));
+}
+
+TEST_CASE("SampleStore and frozen live captures round-trip through processor state", "[plugin][sample]") {
+    auto a = makeProcessor();
+    rc::PluginModel modelA(*a);
+
+    // Create a synthetic stereo transient sample and load it directly into SampleStore.
+    rc::UserSample s;
+    s.sampleRate = 48000.0;
+    s.name = "Amen Snare Chop";
+    s.left.resize(4800);
+    s.right.resize(4800);
+    for (std::size_t i = 0; i < s.left.size(); ++i) {
+        const double t = static_cast<double>(i) / 48000.0;
+        s.left[i] = static_cast<float>(0.65 * std::sin(6.2831853 * 220.0 * t) * std::exp(-t * 18.0));
+        s.right[i] = static_cast<float>(0.55 * std::cos(6.2831853 * 330.0 * t) * std::exp(-t * 18.0));
+    }
+    s.analyse();
+    a->samples.replace(s);
+    modelA.set(rc::ParamId::source, static_cast<float>(rc::SourceMode::sample));
+    modelA.set(rc::ParamId::dynamics, 0.65f);
+    modelA.set(rc::ParamId::chordMode, static_cast<float>(rc::ChordMode::min7));
+
+    juce::MemoryBlock blob;
+    a->getStateInformation(blob);
+    REQUIRE(blob.getSize() > 0);
+
+    auto b = makeProcessor();
+    b->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    rc::PluginModel modelB(*b);
+    REQUIRE(b->samples.hasSample());
+    CHECK(b->samples.name() == "Amen Snare Chop");
+    const auto restored = b->samples.copySample();
+    REQUIRE(restored.frames() == s.frames());
+    CHECK(restored.left[100] == Catch::Approx(s.left[100]).margin(2.0e-4f));
+    CHECK(restored.right[100] == Catch::Approx(s.right[100]).margin(2.0e-4f));
+    CHECK(modelB.get(rc::ParamId::dynamics) == Catch::Approx(0.65f).margin(1.0e-3f));
+    CHECK(static_cast<rc::ChordMode>(static_cast<int>(std::lround(modelB.get(rc::ParamId::chordMode)))) ==
+          rc::ChordMode::min7);
+}
+
+TEST_CASE("Bouncer writes a valid beat-locked Standard MIDI File for drag-out", "[plugin][bounce]") {
+    rc::Params p = rc::Params::defaults();
+    p[rc::ParamId::shape] = static_cast<float>(rc::Shape::accel);
+    p[rc::ParamId::span] = 3.0f; // 2 Beats
+    p[rc::ParamId::targetNote] = 45.0f;
+    p[rc::ParamId::dynamics] = 0.75f;
+
+    const juce::File mid = rc::Bouncer::writeMidiClip(p, 140.0, "Test Phrase");
+    REQUIRE(mid.existsAsFile());
+    juce::MemoryBlock bytes;
+    REQUIRE(mid.loadFileAsData(bytes));
+    REQUIRE(bytes.getSize() > 32);
+    const auto* raw = static_cast<const char*>(bytes.getData());
+    CHECK(std::string(raw, 4) == "MThd");
+    CHECK(std::string(raw, bytes.getSize()).find("MTrk") != std::string::npos);
+    mid.deleteFile();
 }

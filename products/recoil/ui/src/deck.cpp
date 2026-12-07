@@ -52,13 +52,15 @@ std::unique_ptr<Page> trajectoryPage(Context& ctx, std::shared_ptr<Pictured> pic
     auto& spanCh = p.own<hba::kit::Chooser>(ctx, ParamId::span, "SPAN");
     auto& cycleCh = p.own<hba::kit::Chooser>(ctx, ParamId::cycle, "CYCLE");
     auto& startCh = p.own<hba::kit::Chooser>(ctx, ParamId::startRate, "START");
+    auto& releaseCh = p.own<hba::kit::Chooser>(ctx, ParamId::releaseMode, "RELEASE");
     cycleCh.setRelevant([&ctx] { return choiceOf(ctx, ParamId::trigger) == static_cast<int>(TriggerMode::autoBar); });
-    p.onLayout = [&p, &spanCh, &cycleCh, &startCh] {
+    p.onLayout = [&p, &spanCh, &cycleCh, &startCh, &releaseCh] {
         const float half = (hba::kit::kLeftW - 10.0f) * 0.5f;
         const float y = p.leftBottom() + p.px(2.0f);
         spanCh.setBounds(p.px(kLeftX), y, p.px(half), p.px(20.0f));
         cycleCh.setBounds(p.px(kLeftX + half + 10.0f), y, p.px(half), p.px(20.0f));
         startCh.setBounds(p.px(kLeftX), y + p.px(22.0f), p.px(half), p.px(20.0f));
+        releaseCh.setBounds(p.px(kLeftX + half + 10.0f), y + p.px(22.0f), p.px(half), p.px(20.0f));
     };
 
     auto& g = p.display();
@@ -112,24 +114,46 @@ std::unique_ptr<Page> trajectoryPage(Context& ctx, std::shared_ptr<Pictured> pic
 
     p.valueAt(ParamId::curve, "CURVE", 0, 0);
     p.valueAt(ParamId::apex, "APEX", 1, 0);
-    p.valueAt(ParamId::targetNote, "PITCH", 0, 1);
-    p.valueAt(ParamId::startHz, "START HZ", 1, 1);
-    p.valueAt(ParamId::audioThresh, "THRESH", 0, 2);
-    p.valueAt(ParamId::internalBpm, "INT BPM", 1, 2);
+    p.valueAt(ParamId::dynamics, "DYNAMICS", 0, 1);
+    p.valueAt(ParamId::targetNote, "PITCH", 1, 1);
+    p.valueAt(ParamId::startHz, "START HZ", 0, 2);
+    p.valueAt(ParamId::audioThresh, "THRESH", 1, 2);
+    p.valueAt(ParamId::internalBpm, "INT BPM", 0, 3);
     return page;
 }
 
-// 2. Capture Page: Rolling stereo transient capture, internal 6-hit kit, Reverse, Freeze & PSOLA grain window.
+// 2. Capture Page: Rolling stereo transient capture, dropped Sample, band-selective detector, Reverse & PSOLA window.
 std::unique_ptr<Page> capturePage(Context& ctx, std::shared_ptr<Pictured> pictured) {
     auto page = std::make_unique<Page>(ctx, "CAPTURE  \xc2\xb7  PSOLA TRANSIENT", [&ctx] {
+        const auto src = static_cast<SourceMode>(choiceOf(ctx, ParamId::source));
+        if (src == SourceMode::sample && ctx.model.hasUserSample()) {
+            const std::string n = ctx.model.userSampleName();
+            return "Sample  " + (n.empty() ? std::string("Loaded") : n);
+        }
         return choiceText(ctx, ParamId::source) + "  " + choiceText(ctx, ParamId::kitHit);
     });
     Page& p = *page;
-    p.setRole("Rolling live transient capture, built-in 6-hit kit, reverse grains, and PSOLA windowing.");
-    p.tokens(ParamId::source, "SOURCE", 10.8f, 10.0f);
-    p.tokens(ParamId::kitHit, "INTERNAL KIT", 10.2f, 8.0f);
+    p.setRole("Rolling live capture, dropped audio samples, band detector, and PSOLA window.");
+    p.tokens(ParamId::source, "SOURCE", 10.6f, 8.0f);
+    p.tokens(ParamId::kitHit, "INTERNAL KIT", 10.0f, 7.0f);
     p.toggle(ParamId::freeze, "Freeze captured transient");
     p.toggle(ParamId::reverse, "Reverse grain playback");
+
+    auto& bandCh = p.own<hba::kit::Chooser>(ctx, ParamId::captureBand, "BAND");
+    auto& loadBtn = p.own<hba::kit::TextButton>(ctx, "Load Sample", [&ctx] { ctx.model.browseUserSample(); }, 10.0f);
+    auto& pinBtn = p.own<hba::kit::TextButton>(ctx, "Pin Live", [&ctx] { ctx.model.pinLiveCapture(); }, 10.0f);
+    auto& clearBtn = p.own<hba::kit::TextButton>(ctx, "Clear", [&ctx] { ctx.model.clearUserSample(); }, 10.0f);
+    loadBtn.setJustification(visage::Font::kLeft);
+    pinBtn.setJustification(visage::Font::kLeft);
+    clearBtn.setJustification(visage::Font::kLeft);
+    p.onLayout = [&p, &bandCh, &loadBtn, &pinBtn, &clearBtn] {
+        const float rx = p.px(hba::kit::kRightX);
+        bandCh.setBounds(rx, p.px(196.0f), p.px(148.0f), p.px(20.0f));
+        const float by = p.px(228.0f);
+        loadBtn.setBounds(rx, by, p.px(92.0f), p.px(20.0f));
+        pinBtn.setBounds(rx + p.px(106.0f), by, p.px(64.0f), p.px(20.0f));
+        clearBtn.setBounds(rx + p.px(184.0f), by, p.px(52.0f), p.px(20.0f));
+    };
 
     auto& g = p.display();
     g.setInsets(36.0f, 24.0f, 12.0f, 20.0f);
@@ -149,7 +173,8 @@ std::unique_ptr<Page> capturePage(Context& ctx, std::shared_ptr<Pictured> pictur
     }
     g.watch = [&ctx, pictured] {
         const auto& e = ctx.model.visuals().engine;
-        return ctx.model.wiredKey() + pictured->key() + (e.capturedLive ? 19.0f : 0.0f) + e.hitWave[0] * 7.0f;
+        return ctx.model.wiredKey() + pictured->key() + (e.capturedLive ? 19.0f : 0.0f) + e.hitWave[0] * 7.0f +
+               e.detectorEnvDb * 0.25f + static_cast<float>(e.activeSourceKind * 13);
     };
     g.onPaint = [&ctx, pictured](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
@@ -164,10 +189,12 @@ std::unique_ptr<Page> capturePage(Context& ctx, std::shared_ptr<Pictured> pictur
         const Axis ampAx{-1.0f, 1.0f};
         const std::vector<hba::kit::GridLine> yLines{{-1.0f, "-1", false}, {0.0f, "0", true}, {1.0f, "+1", false}};
         hba::kit::drawGrid(canvas, graph, timeMs, xLines, ampAx, yLines);
-        hba::kit::drawCaption(canvas, graph,
-                              (now.source != SourceMode::internal && e.capturedLive)
-                                  ? "LIVE CAPTURED HIT  \xc2\xb7  PSOLA WINDOW"
-                                  : "STUDIO KIT HIT  \xc2\xb7  PSOLA WINDOW");
+        const bool isLive = (e.activeSourceKind == 1 && e.capturedLive);
+        const bool isSample = (e.activeSourceKind == 2 && ctx.model.hasUserSample());
+        hba::kit::drawCaption(
+            canvas, graph,
+            isLive ? "LIVE CAPTURED HIT  \xc2\xb7  PSOLA WINDOW"
+                   : (isSample ? "DROPPED SAMPLE  \xc2\xb7  PSOLA WINDOW" : "STUDIO KIT HIT  \xc2\xb7  PSOLA WINDOW"));
 
         const float x0 = graph.toX(0.0f);
         const float x1 = graph.toX(1.0f);
@@ -175,7 +202,7 @@ std::unique_ptr<Page> capturePage(Context& ctx, std::shared_ptr<Pictured> pictur
         const float halfH = std::abs(graph.toY(1.0f) - midY);
         const float bw = (x1 - x0) / static_cast<float>(TelemetrySnapshot::kWaveBins);
 
-        const unsigned waveCol = (now.source != SourceMode::internal && e.capturedLive) ? fusionColour() : apexColour();
+        const unsigned waveCol = isLive ? fusionColour() : (isSample ? crimsonColour() : apexColour());
         for (int b = 0; b < TelemetrySnapshot::kWaveBins; ++b) {
             const float a = std::clamp(e.hitWave[static_cast<std::size_t>(b)], 0.0f, 1.0f);
             const float bh = std::max(1.0f, a * halfH * 0.90f);
@@ -192,6 +219,22 @@ std::unique_ptr<Page> capturePage(Context& ctx, std::shared_ptr<Pictured> pictur
         canvas.rectangle(sx, graph.toY(1.0f), ex - sx, halfH * 2.0f);
         vline(canvas, sx, graph.toY(1.0f), halfH * 2.0f, 1.8f, crimsonColour());
         vline(canvas, ex, graph.toY(1.0f), halfH * 2.0f, 1.2f, t.inkA(0.45f));
+
+        // Live band-filtered onset detector peak meter + Audio Threshold marker along right edge
+        const float meterW = graph.px(7.0f);
+        const float meterX = x1 - meterW - graph.px(3.0f);
+        const float topY = graph.toY(1.0f);
+        const float botY = graph.toY(0.0f);
+        const float meterH = std::max(10.0f, botY - topY);
+        const float envU = std::clamp((e.detectorEnvDb + 48.0f) / 48.0f, 0.0f, 1.0f);
+        const float thrU = std::clamp((static_cast<float>(now.audioThreshDb) + 48.0f) / 48.0f, 0.0f, 1.0f);
+        canvas.setColor(t.inkA(0.08f));
+        canvas.roundedRectangle(meterX, topY, meterW, meterH, graph.px(2.0f));
+        const float fillH = envU * meterH;
+        canvas.setColor(hba::ui::colour::withAlpha(envU >= thrU ? crimsonColour() : fusionColour(), 0.78f));
+        canvas.roundedRectangle(meterX, botY - fillH, meterW, fillH, graph.px(2.0f));
+        const float thrY = botY - thrU * meterH;
+        hline(canvas, meterX - graph.px(4.0f), thrY, meterW + graph.px(6.0f), 1.5f, apexColour());
     };
     g.describe = [](visage::Point u) {
         char buf[64];
@@ -205,6 +248,7 @@ std::unique_ptr<Page> capturePage(Context& ctx, std::shared_ptr<Pictured> pictur
     p.valueAt(ParamId::grainPitch, "PITCH", 0, 1);
     p.valueAt(ParamId::pitchTrack, "CLIMB", 1, 1);
     p.valueAt(ParamId::glideMs, "GLIDE", 0, 2);
+    p.valueAt(ParamId::audioThresh, "THRESH", 1, 2);
     return page;
 }
 
@@ -215,10 +259,14 @@ std::unique_ptr<Page> fusionPage(Context& ctx, std::shared_ptr<Pictured> picture
         return hba::core::midiNoteName(midi) + "  " + choiceText(ctx, ParamId::carrierTone);
     });
     Page& p = *page;
-    p.setRole("Single-clock phase-locked harmonic carrier and LR4 mono sub anchor below the split.");
-    p.tokens(ParamId::carrierTone, "CARRIER TONE", 10.8f, 10.0f);
-    p.tokens(ParamId::subOctave, "SUB OCTAVE", 10.6f, 9.0f);
+    p.setRole("Single-clock harmonic & chord carrier with Matched spectral imprint and LR4 mono sub anchor.");
+    p.tokens(ParamId::carrierTone, "CARRIER TONE", 10.2f, 8.0f);
+    p.tokens(ParamId::subOctave, "SUB OCTAVE", 10.4f, 8.0f);
     p.toggle(ParamId::subLock, "Mono Sub Anchor (< split)");
+    auto& chordCh = p.own<hba::kit::Chooser>(ctx, ParamId::chordMode, "CHORD");
+    p.onLayout = [&p, &chordCh] {
+        chordCh.setBounds(p.px(kLeftX), p.leftBottom() + p.px(2.0f), p.px(hba::kit::kLeftW * 0.65f), p.px(20.0f));
+    };
 
     auto& g = p.display();
     g.setInsets(38.0f, 24.0f, 12.0f, 20.0f);
@@ -247,7 +295,7 @@ std::unique_ptr<Page> fusionPage(Context& ctx, std::shared_ptr<Pictured> picture
                            {{-24.0f, "-24", false}, {-12.0f, "-12", false}, {0.0f, "0 dB", true}});
         hba::kit::drawCaption(canvas, graph, "LR4 MONO SUB SPLIT  \xc2\xb7  PHASE-LOCKED HARMONICS");
 
-        // Harmonic bars at k * targetHz
+        // Harmonic bars at k * targetHz (plus stereo chord bloom voices when Chord != Mono)
         const float floorY = graph.toY(0.0f);
         const float ceilY = graph.toY(1.0f);
         for (int k = 0; k < 8; ++k) {
@@ -260,6 +308,48 @@ std::unique_ptr<Page> fusionPage(Context& ctx, std::shared_ptr<Pictured> picture
             const float topY = lerp(floorY, ceilY, amp * 0.85f);
             canvas.setColor(hba::ui::colour::withAlpha(crimsonColour(), 0.35f + 0.45f * amp));
             canvas.segment(hx, floorY, hx, topY, std::max(2.0f, graph.px(3.0f)), true);
+        }
+        if (now.chord != ChordMode::mono) {
+            std::array<double, 3> semis{};
+            int count = 0;
+            switch (now.chord) {
+            case ChordMode::octave:
+                semis = {12.0, 0.0, 0.0};
+                count = 1;
+                break;
+            case ChordMode::fifth:
+                semis = {7.0, 12.0, 0.0};
+                count = 2;
+                break;
+            case ChordMode::minor:
+                semis = {3.0, 7.0, 0.0};
+                count = 2;
+                break;
+            case ChordMode::major:
+                semis = {4.0, 7.0, 0.0};
+                count = 2;
+                break;
+            case ChordMode::min7:
+                semis = {3.0, 7.0, 10.0};
+                count = 3;
+                break;
+            case ChordMode::sus2:
+                semis = {2.0, 7.0, 12.0};
+                count = 3;
+                break;
+            case ChordMode::mono:
+                break;
+            }
+            for (int c = 0; c < count; ++c) {
+                const float fHz =
+                    static_cast<float>(now.targetHz * std::exp2(semis[static_cast<std::size_t>(c)] / 12.0));
+                if (fHz > kHighHz)
+                    continue;
+                const float hx = graph.toX(kFreqAxis.unit(fHz));
+                const float topY = lerp(floorY, ceilY, static_cast<float>(0.30 + 0.52 * now.fusionDrive));
+                canvas.setColor(hba::ui::colour::withAlpha(apexColour(), 0.55f));
+                canvas.segment(hx, floorY, hx, topY, std::max(1.5f, graph.px(2.2f)), true);
+            }
         }
 
         // Exact LR4 low (mono sub) & high curves

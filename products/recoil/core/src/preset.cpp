@@ -101,7 +101,9 @@ void fail(std::string* error, std::string message) {
 
 std::string modCurveKey(int mod) { return "mod" + std::to_string(std::clamp(mod, 0, kModCount - 1) + 1) + "Curve"; }
 
-bool presetCarries(ParamId id) noexcept { return id != ParamId::mixLock && id != ParamId::fire; }
+bool presetCarries(ParamId id) noexcept {
+    return id != ParamId::mixLock && id != ParamId::fire && id != ParamId::touchPlay;
+}
 
 std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
     const Json root = Json::parse(json, nullptr, false);

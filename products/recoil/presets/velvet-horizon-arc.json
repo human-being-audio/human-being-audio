@@ -116,7 +116,11 @@
         "mod4Sustain": 1.0,
         "mod4Loop": false,
         "mod4Feel": "Straight",
-        "mod4Swing": 0.0
+        "mod4Swing": 0.0,
+        "dynamics": 0.28,
+        "chordMode": "Min7",
+        "releaseMode": "Ring",
+        "captureBand": "Full"
     },
     "macroNames": [
         "Shade",
@@ -162,7 +166,7 @@
         {
             "source": "Macro 3",
             "dest": "targetNote",
-            "amount": -0.52
+            "amount": -0.37
         },
         {
             "source": "Macro 3",
@@ -227,7 +231,7 @@
         {
             "source": "Macro 6",
             "dest": "outputGain",
-            "amount": -0.11
+            "amount": -0.13
         },
         {
             "source": "Macro 7",

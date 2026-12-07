@@ -20,16 +20,24 @@ struct TelemetrySnapshot {
 
     // Live ballistic trajectory state
     bool phraseActive = false;
-    float phraseProgress = 0.0f; // [0..1] live playhead across the ballistic window
-    float instHz = 11.6f;        // instantaneous trigger / fusion frequency
-    float fusion = 0.0f;         // [0..1] temporal fusion intensity (0 = discrete, 1 = fused)
-    float targetHz = 87.307f;    // live target fundamental frequency
-    int targetHits = 0;          // solved integer boundary count N
-    float landingErrMs = 0.0f;   // measured landing residual on last completed phrase
-    bool capturedLive = false;   // true when rolling ring holds live transient audio
-    float subCorr = 1.0f;        // live mono correlation below subSplitHz
+    float phraseProgress = 0.0f;  // [0..1] live playhead across the ballistic window
+    float instHz = 11.6f;         // instantaneous trigger / fusion frequency
+    float fusion = 0.0f;          // [0..1] temporal fusion intensity (0 = discrete, 1 = fused)
+    float targetHz = 87.307f;     // live target fundamental frequency
+    int targetHits = 0;           // solved integer boundary count N
+    float landingErrMs = 0.0f;    // measured landing residual on last completed phrase
+    bool capturedLive = false;    // true when rolling ring holds live transient audio
+    bool hasUserSample = false;   // true when a dropped/loaded user sample is active in SampleExchange
+    int activeSourceKind = 0;     // 0 = Internal Kit, 1 = Live Capture, 2 = User Sample
+    int activeHitSlot = 0;        // 0..3 index into rolling 4-hit capture history
+    int lockedHitSlot = -1;       // -1 = follow newest onset, 0..3 = user-locked history slot
+    int hitSlotCount = 0;         // 0..4 number of captured hits available in rolling history
+    float subCorr = 1.0f;         // live mono correlation below subSplitHz
+    float detectorEnvDb = -60.0f; // band-filtered onset detector peak level in dBFS
 
-    std::array<float, kWaveBins> hitWave{}; // downsampled latched transient envelope/waveform
+    std::array<float, 4> hitSlotPeaks{};    // relative peak energy of last 4 captured hits
+    std::array<float, 8> imprint{};         // 8-band spectral imprint of active transient
+    std::array<float, kWaveBins> hitWave{}; // downsampled active transient envelope/waveform
 
     float envLevel = 0.0f;
     float duckGain = 1.0f;

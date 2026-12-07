@@ -116,14 +116,18 @@
         "mod4Sustain": 1.0,
         "mod4Loop": false,
         "mod4Feel": "Straight",
-        "mod4Swing": 0.0
+        "mod4Swing": 0.0,
+        "dynamics": 0.0,
+        "chordMode": "Mono",
+        "releaseMode": "Cut",
+        "captureBand": "Full"
     },
     "macroNames": [
         "Darken",
         "Scatter",
         "Pitch",
         "Formant",
-        "Snarl",
+        "Pure",
         "Tight",
         "Laser",
         "Wash"
@@ -187,22 +191,17 @@
         {
             "source": "Macro 5",
             "dest": "satDrive",
-            "amount": 0.92
+            "amount": -0.9
         },
         {
             "source": "Macro 5",
             "dest": "fusionDrive",
-            "amount": -0.6
+            "amount": -0.78
         },
         {
             "source": "Macro 5",
             "dest": "filterCutoff",
-            "amount": 0.34
-        },
-        {
-            "source": "Macro 5",
-            "dest": "outputGain",
-            "amount": -0.05
+            "amount": -0.34
         },
         {
             "source": "Macro 6",

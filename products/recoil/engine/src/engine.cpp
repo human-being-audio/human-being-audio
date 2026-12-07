@@ -16,12 +16,15 @@
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/note_stack.h>
 #include <hba/dsp/pitch.h>
+#include <hba/dsp/sample_exchange.h>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
 
 namespace rc {
 
@@ -30,9 +33,20 @@ namespace {
 constexpr double kTwoPi = 6.28318530717958647692;
 constexpr double kPi = 3.14159265358979323846;
 
+// Exact equal-tempered frequency ratios (2^(semi/12)) precomputed so chord carrier needs zero exp2 per sample.
+constexpr double kRatioMaj2 = 1.1224620483093730;   // +2
+constexpr double kRatioMin3 = 1.1892071150027211;   // +3
+constexpr double kRatioMaj3 = 1.2599210498948732;   // +4
+constexpr double kRatioPerf5 = 1.4983070768766815;  // +7
+constexpr double kRatioMin7 = 1.7817974362806785;   // +10
+constexpr double kRatioOct = 2.0;                   // +12
+constexpr double kRatioOctDet = 2.0046260582376450; // +12.04 (gentle stereo shimmer)
+
+enum class ActiveSource : std::uint8_t { kit = 0, live = 1, sample = 2 };
+
 struct GrainVoice {
     bool active = false;
-    bool fromLive = false;
+    ActiveSource source = ActiveSource::kit;
     bool reverse = false;
     bool windowed = false;
     int kitIndex = 0;
@@ -46,7 +60,8 @@ struct GrainVoice {
     double fusionAtLaunch = 0.0;
 };
 
-double carrierSample(CarrierTone tone, double rad, double instHz, double sampleRate) noexcept RC_NONBLOCKING {
+double carrierSampleMono(CarrierTone tone, double rad, double instHz, double sampleRate,
+                         const std::array<float, 8>& imprint) noexcept RC_NONBLOCKING {
     switch (tone) {
     case CarrierTone::pure:
         return 0.85 * std::sin(rad) + 0.22 * std::sin(2.0 * rad);
@@ -72,8 +87,94 @@ double carrierSample(CarrierTone tone, double rad, double instHz, double sampleR
         const double mod = 0.82 * std::sin(2.756 * rad);
         return 0.68 * std::sin(rad + mod) + 0.28 * std::sin(3.0 * rad);
     }
+    case CarrierTone::matched: {
+        // 8-harmonic additive carrier weighted by the captured/loaded transient's extracted spectral imprint.
+        const double nyq = 0.42 * sampleRate;
+        double sum = 0.0;
+        double weightSq = 0.0;
+        for (int k = 1; k <= 8; ++k) {
+            const double w = static_cast<double>(imprint[static_cast<std::size_t>(k - 1)]);
+            weightSq += w * w;
+            const double fh = static_cast<double>(k) * instHz;
+            if (fh >= nyq || w < 1.0e-4)
+                continue;
+            const double roll = std::clamp((nyq - fh) / (0.12 * nyq), 0.0, 1.0);
+            sum += (w * roll) * std::sin(static_cast<double>(k) * rad);
+        }
+        const double norm = 0.88 / std::sqrt(std::max(weightSq, 0.20));
+        return sum * norm;
+    }
     }
     return std::sin(rad);
+}
+
+void carrierSampleStereo(CarrierTone tone, ChordMode chord, double rad, double instHz, double sampleRate,
+                         const std::array<float, 8>& imprint, double& outL, double& outR) noexcept RC_NONBLOCKING {
+    if (chord == ChordMode::mono) {
+        const double c = carrierSampleMono(tone, rad, instHz, sampleRate, imprint);
+        outL = c;
+        outR = c;
+        return;
+    }
+
+    const double root = carrierSampleMono(tone, rad, instHz, sampleRate, imprint);
+    constexpr double kHalfPi = 1.57079632679489661923;
+    switch (chord) {
+    case ChordMode::octave: {
+        // Quadrature stereo octave (+pi/2 phase on R): lush stereo width with zero mono cancellation.
+        const double hiL = carrierSampleMono(tone, rad * kRatioOct, instHz * kRatioOct, sampleRate, imprint);
+        const double hiR =
+            carrierSampleMono(tone, rad * kRatioOctDet + kHalfPi, instHz * kRatioOctDet, sampleRate, imprint);
+        outL = 0.68 * root + 0.68 * hiL;
+        outR = 0.68 * root + 0.68 * hiR;
+        return;
+    }
+    case ChordMode::fifth: {
+        const double v5 = carrierSampleMono(tone, rad * kRatioPerf5, instHz * kRatioPerf5, sampleRate, imprint);
+        const double v8 = carrierSampleMono(tone, rad * kRatioOct, instHz * kRatioOct, sampleRate, imprint);
+        outL = 0.62 * root + 0.72 * v5 + 0.14 * v8;
+        outR = 0.62 * root + 0.14 * v5 + 0.72 * v8;
+        return;
+    }
+    case ChordMode::minor: {
+        const double v3 = carrierSampleMono(tone, rad * kRatioMin3, instHz * kRatioMin3, sampleRate, imprint);
+        const double v5 = carrierSampleMono(tone, rad * kRatioPerf5, instHz * kRatioPerf5, sampleRate, imprint);
+        outL = 0.58 * root + 0.72 * v3 + 0.12 * v5;
+        outR = 0.58 * root + 0.12 * v3 + 0.72 * v5;
+        return;
+    }
+    case ChordMode::major: {
+        const double v3 = carrierSampleMono(tone, rad * kRatioMaj3, instHz * kRatioMaj3, sampleRate, imprint);
+        const double v5 = carrierSampleMono(tone, rad * kRatioPerf5, instHz * kRatioPerf5, sampleRate, imprint);
+        outL = 0.58 * root + 0.72 * v3 + 0.12 * v5;
+        outR = 0.58 * root + 0.12 * v3 + 0.72 * v5;
+        return;
+    }
+    case ChordMode::min7: {
+        const double v3 = carrierSampleMono(tone, rad * kRatioMin3, instHz * kRatioMin3, sampleRate, imprint);
+        const double v5 = carrierSampleMono(tone, rad * kRatioPerf5, instHz * kRatioPerf5, sampleRate, imprint);
+        const double v7L = carrierSampleMono(tone, rad * kRatioMin7, instHz * kRatioMin7, sampleRate, imprint);
+        const double v7R =
+            carrierSampleMono(tone, rad * kRatioMin7 + kHalfPi, instHz * kRatioMin7, sampleRate, imprint);
+        outL = 0.50 * root + 0.64 * v3 + 0.10 * v5 + 0.44 * v7L;
+        outR = 0.50 * root + 0.10 * v3 + 0.64 * v5 + 0.44 * v7R;
+        return;
+    }
+    case ChordMode::sus2: {
+        const double v2 = carrierSampleMono(tone, rad * kRatioMaj2, instHz * kRatioMaj2, sampleRate, imprint);
+        const double v5 = carrierSampleMono(tone, rad * kRatioPerf5, instHz * kRatioPerf5, sampleRate, imprint);
+        const double v8L = carrierSampleMono(tone, rad * kRatioOct, instHz * kRatioOct, sampleRate, imprint);
+        const double v8R =
+            carrierSampleMono(tone, rad * kRatioOctDet + kHalfPi, instHz * kRatioOctDet, sampleRate, imprint);
+        outL = 0.52 * root + 0.64 * v2 + 0.12 * v5 + 0.42 * v8L;
+        outR = 0.52 * root + 0.12 * v2 + 0.64 * v5 + 0.42 * v8R;
+        return;
+    }
+    case ChordMode::mono:
+        break;
+    }
+    outL = root;
+    outR = root;
 }
 
 } // namespace
@@ -114,6 +215,20 @@ struct Engine::Impl {
     CaptureRing capture{};
     SpaceStage space{};
 
+    // Bidirectional wait-free SampleExchange:
+    //   userSampleExchange: message thread -> audio thread (dropped/loaded sample)
+    //   liveSnapshotExchange: audio thread -> message thread (pre-allocated slots for Pin Live / Freeze save)
+    std::mutex sampleWriteMutex;
+    mutable std::mutex snapshotReadMutex;
+    hba::dsp::SampleExchange<UserSample> userSampleExchange{};
+    hba::dsp::SampleExchange<UserSample> liveSnapshotExchange{};
+    std::atomic<bool> hasLiveSnapshot{false};
+    std::atomic<int> requestedHitSlot{-1};
+    std::atomic<std::uint32_t> hitSlotReqSeq{0};
+    std::uint32_t hitSlotSeenSeq = 0;
+    std::atomic<std::uint32_t> auditionReqSeq{0};
+    std::uint32_t auditionSeenSeq = 0;
+
     std::array<GrainVoice, 16> voices{};
     int nextVoice = 0;
     bool midiSustaining = false;
@@ -121,6 +236,11 @@ struct Engine::Impl {
     int sustainLastInt = -1;
     double currentInstHz = 11.6;
     double currentFusion = 0.0;
+    double smoothDynGain = 1.0;
+    double ringEnv = 0.0;
+    double ringTargetHz = 87.307;
+    int snapHoldFrames = 0;
+    int auditionHoldFrames = 0;
     double lastLandingErrMs = 0.0;
     double lastSubCorr = 1.0;
 
@@ -167,6 +287,24 @@ struct Engine::Impl {
 
     TelemetrySnapshot tel{};
 
+    void prepareLiveSnapshotSlots() {
+        const std::lock_guard<std::mutex> lock(snapshotReadMutex);
+        const int hitLen = capture.hitLength();
+        for (int pass = 0; pass < 4; ++pass) {
+            auto& slot = liveSnapshotExchange.writable();
+            slot.sampleRate = sampleRate;
+            slot.name = "Live Capture";
+            slot.left.assign(static_cast<std::size_t>(hitLen), 0.0f);
+            slot.right.assign(static_cast<std::size_t>(hitLen), 0.0f);
+            slot.refRms = 0.20;
+            slot.wave.fill(0.0f);
+            slot.imprint = {0.92f, 0.56f, 0.38f, 0.28f, 0.21f, 0.16f, 0.12f, 0.09f};
+            liveSnapshotExchange.publish();
+            (void)liveSnapshotExchange.pull();
+        }
+        hasLiveSnapshot.store(false, std::memory_order_release);
+    }
+
     void prepare(double sr, int maxBlock) {
         sampleRate = std::max(sr, 8000.0);
         maxBlockSize = std::max(maxBlock, 16);
@@ -179,6 +317,7 @@ struct Engine::Impl {
         filterR.prepare(sampleRate);
         charDisp.prepare(sampleRate);
         charAir.prepare(sampleRate);
+        prepareLiveSnapshotSlots();
         reset();
     }
 
@@ -194,6 +333,11 @@ struct Engine::Impl {
         sustainLastInt = -1;
         currentInstHz = 11.6;
         currentFusion = 0.0;
+        smoothDynGain = 1.0;
+        ringEnv = 0.0;
+        ringTargetHz = 87.307;
+        snapHoldFrames = 0;
+        auditionHoldFrames = 0;
         lastLandingErrMs = 0.0;
         lastSubCorr = 1.0;
         prevFireParam = false;
@@ -232,33 +376,64 @@ struct Engine::Impl {
         modSends = {};
         controlCounter = 0;
         inPeakL = inPeakR = outPeakL = outPeakR = grDb = 0.0;
+        hasLiveSnapshot.store(false, std::memory_order_release);
         tel = {};
         tel.sampleRate = static_cast<float>(sampleRate);
         tel.hitWave = kit.wavePreview(0);
+        tel.imprint = kit.imprint(0);
     }
 
-    bool useLiveCapture(const Params& p) const noexcept RC_NONBLOCKING {
+    bool hasUserSample() const noexcept RC_NONBLOCKING { return userSampleExchange.current().valid(); }
+
+    ActiveSource resolveSource(const Params& p) const noexcept RC_NONBLOCKING {
         const auto mode = static_cast<SourceMode>(p.choice(ParamId::source));
         if (mode == SourceMode::internal)
-            return false;
+            return ActiveSource::kit;
+        if (mode == SourceMode::sample)
+            return hasUserSample() ? ActiveSource::sample : ActiveSource::kit;
         if (mode == SourceMode::live)
-            return capture.hasLiveHit();
-        return capture.hasLiveHit();
+            return ActiveSource::live;
+        // Auto mode: live captured transient first, then dropped user sample, then internal kit.
+        if (capture.hasLiveHit())
+            return ActiveSource::live;
+        if (hasUserSample())
+            return ActiveSource::sample;
+        return ActiveSource::kit;
     }
 
     double currentRefRms(const Params& p) const noexcept RC_NONBLOCKING {
-        if (useLiveCapture(p))
+        const ActiveSource src = resolveSource(p);
+        if (src == ActiveSource::live && capture.hasLiveHit())
             return capture.latchedRms();
+        if (src == ActiveSource::sample && hasUserSample())
+            return userSampleExchange.current().refRms;
         return kit.refRms(p.choice(ParamId::kitHit));
     }
 
-    void fireGrain(const Params& p, double instHz, double fusion, double triggerFrac) noexcept RC_NONBLOCKING {
-        const auto mode = static_cast<SourceMode>(p.choice(ParamId::source));
-        const bool live = useLiveCapture(p);
-        if (mode == SourceMode::live && !live)
+    const std::array<float, 8>& currentImprint(const Params& p) const noexcept RC_NONBLOCKING {
+        const ActiveSource src = resolveSource(p);
+        if (src == ActiveSource::live && capture.hasLiveHit())
+            return capture.imprint();
+        if (src == ActiveSource::sample && hasUserSample())
+            return userSampleExchange.current().imprint;
+        return kit.imprint(p.choice(ParamId::kitHit));
+    }
+
+    void fireGrain(const Params& p, double instHz, double fusion, double triggerFrac, double dynGain = 1.0,
+                   bool centerPan = false) noexcept RC_NONBLOCKING {
+        const ActiveSource src = resolveSource(p);
+        if (src == ActiveSource::live && !capture.hasLiveHit())
             return;
 
-        const int hitLen = live ? capture.hitLength() : kit.length();
+        int hitLen = kit.length();
+        double rateRatio = 1.0;
+        if (src == ActiveSource::live) {
+            hitLen = capture.hitLength();
+        } else if (src == ActiveSource::sample) {
+            const auto& us = userSampleExchange.current();
+            hitLen = us.frames();
+            rateRatio = us.sampleRate / sampleRate;
+        }
         if (hitLen < 64)
             return;
 
@@ -267,20 +442,23 @@ struct Engine::Impl {
         nextVoice = (nextVoice + 1) % static_cast<int>(voices.size());
 
         const double grainWidth = std::clamp(static_cast<double>(p[ParamId::grainWidth]), 0.50, 2.50);
-        const double psolaLen = std::clamp(grainWidth * sampleRate / std::max(instHz, 10.0), 0.006 * sampleRate,
-                                           static_cast<double>(hitLen));
-        const double fullLen = static_cast<double>(hitLen);
-        const double envLen = fullLen * (1.0 - fusion) + psolaLen * fusion;
+        const double maxDiscreteFrames = std::min(static_cast<double>(hitLen) / std::max(rateRatio, 0.125),
+                                                  0.60 * sampleRate); // keep discrete sample triggers tight & musical
+        const double psolaLen =
+            std::clamp(grainWidth * sampleRate / std::max(instHz, 10.0), 0.006 * sampleRate, maxDiscreteFrames);
+        const double envLen = maxDiscreteFrames * (1.0 - fusion) + psolaLen * fusion;
 
         const double pitchSemi =
             static_cast<double>(p[ParamId::grainPitch]) + static_cast<double>(p[ParamId::pitchTrack]) * 12.0 * fusion;
-        const double step = std::clamp(std::exp2(pitchSemi / 12.0), 0.25, 4.0);
-        const double startOff =
-            std::clamp(static_cast<double>(p[ParamId::captureStart]) * 0.001 * sampleRate, 0.0, fullLen * 0.70);
+        const double step = std::clamp(std::exp2(pitchSemi / 12.0), 0.25, 4.0) * rateRatio;
+        const double srcSampleRate =
+            (src == ActiveSource::sample) ? userSampleExchange.current().sampleRate : sampleRate;
+        const double startOff = std::clamp(static_cast<double>(p[ParamId::captureStart]) * 0.001 * srcSampleRate, 0.0,
+                                           static_cast<double>(hitLen) * 0.72);
 
         const bool rev = p.flag(ParamId::reverse);
         v.active = true;
-        v.fromLive = live;
+        v.source = src;
         v.reverse = rev;
         v.windowed = (fusion > 0.02 || rev);
         v.kitIndex = p.choice(ParamId::kitHit);
@@ -297,14 +475,15 @@ struct Engine::Impl {
         }
 
         // Exact overlap-density RMS normalization smoothly bridging incoherent (sqrt) to coherent (linear) overlap,
-        // with +2.2 dB discrete transient punch so early rhythmic pillars match the dry drum bus weight.
+        // with +2.2 dB discrete transient punch and ballistic dynamics contour applied cleanly per hit.
         const double overlap = std::max(1.0, instHz * (v.envLen / sampleRate) * 0.52);
         const double expNorm = 0.50 + 0.28 * fusion;
         const double discretePunch = 1.28 - 0.28 * fusion;
-        v.gain = discretePunch / std::pow(overlap, expNorm);
+        v.gain = (discretePunch * std::clamp(dynGain, 0.05, 1.80)) / std::pow(overlap, expNorm);
 
-        // Subtle alternating stereo grain scatter in discrete regime; collapses smoothly on fusion.
-        const double scatter = 0.26 * (1.0 - 0.55 * fusion) * ((voiceIdx & 1) == 0 ? 1.0 : -1.0);
+        // Subtle alternating stereo grain scatter in discrete regime; collapses smoothly on fusion or centered Beat-1
+        // snap.
+        const double scatter = centerPan ? 0.0 : (0.26 * (1.0 - 0.55 * fusion) * ((voiceIdx & 1) == 0 ? 1.0 : -1.0));
         const double angle = (0.5 + scatter) * (0.5 * kPi);
         v.panL = std::cos(angle) * 1.41421356237;
         v.panR = std::sin(angle) * 1.41421356237;
@@ -323,8 +502,13 @@ struct Engine::Impl {
         const auto bp = p.ballisticParams(safeBpm, noteUse);
         solver.launch(durFrames, bp);
         midiSustaining = false;
+        ringEnv = 0.0;
+        snapHoldFrames = 0;
+        auditionHoldFrames = 0;
         sustainLastInt = -1;
-        rmsTrack = currentRefRms(p) * currentRefRms(p);
+        smoothDynGain = ballisticDynamicsGain(0.0, static_cast<double>(p[ParamId::dynamics]));
+        const double startRef = currentRefRms(p) * smoothDynGain;
+        rmsTrack = startRef * startRef;
     }
 
     void updateControl(const Params& baseParams, double bpm, double ppq, bool /*playing*/) noexcept RC_NONBLOCKING {
@@ -363,6 +547,28 @@ struct Engine::Impl {
         if (numSamples <= 0 || left == nullptr || right == nullptr)
             return;
 
+        // Pull any newly dropped/cleared UserSample lock-free; cancel sample voices if swapped.
+        if (userSampleExchange.pull()) {
+            for (auto& v : voices)
+                if (v.source == ActiveSource::sample)
+                    v.active = false;
+        }
+
+        // Apply any pending hit history slot selection lock-free.
+        const std::uint32_t slotSeq = hitSlotReqSeq.load(std::memory_order_acquire);
+        if (slotSeq != hitSlotSeenSeq) {
+            hitSlotSeenSeq = slotSeq;
+            capture.setLockedSlot(requestedHitSlot.load(std::memory_order_relaxed));
+        }
+
+        // Handle UI hit audition click (fires one crisp preview transient even when transport is stopped).
+        const std::uint32_t audSeq = auditionReqSeq.load(std::memory_order_acquire);
+        bool triggerAudition = false;
+        if (audSeq != auditionSeenSeq) {
+            auditionSeenSeq = audSeq;
+            triggerAudition = true;
+        }
+
         const double bpm = (transport.playing && transport.bpm >= 30.0 && transport.bpm <= 300.0)
                                ? transport.bpm
                                : static_cast<double>(baseParams[ParamId::internalBpm]);
@@ -379,6 +585,8 @@ struct Engine::Impl {
             static_cast<EnvSource>(baseParams.choice(ParamId::envSource)) == EnvSource::sidechain && scLeft != nullptr;
 
         const double gateAlpha = 1.0 - std::exp(-1.0 / (0.0025 * sampleRate));
+        const double dynAlpha = 1.0 - std::exp(-1.0 / (0.0020 * sampleRate));
+        const double ringDecay = std::exp(-1.0 / (0.14 * sampleRate));
         const double rmsAlpha = 1.0 - std::exp(-1.0 / (0.018 * sampleRate));
         const double meterDecay = std::exp(-1.0 / (0.18 * sampleRate));
         const double corrAlpha = 1.0 - std::exp(-1.0 / (0.060 * sampleRate));
@@ -401,6 +609,12 @@ struct Engine::Impl {
             }
             --controlCounter;
 
+            if (triggerAudition) {
+                triggerAudition = false;
+                auditionHoldFrames = std::max(128, static_cast<int>(0.28 * sampleRate));
+                fireGrain(played, 6.0, 0.0, 1.0, 1.0, true);
+            }
+
             const double inL = static_cast<double>(left[i]) * inputGainLin;
             const double inR = static_cast<double>(right[i]) * inputGainLin;
             blockMaxInL = std::max(blockMaxInL, std::abs(inL));
@@ -413,9 +627,10 @@ struct Engine::Impl {
             const double envIn = 0.5 * (std::abs(envSrcL) + std::abs(envSrcR)) * envSensGain;
             envFollower += (envIn > envFollower ? envAtkAlpha : envRelAlpha) * (envIn - envFollower);
 
-            // Feed rolling transient capture ring.
+            // Feed band-selective rolling transient capture ring.
+            const auto capBand = static_cast<CaptureBand>(played.choice(ParamId::captureBand));
             const bool audioOnset = capture.push(static_cast<float>(inL), static_cast<float>(inR), audioThreshLin,
-                                                 played.flag(ParamId::freeze));
+                                                 played.flag(ParamId::freeze), capBand);
 
             // Smooth target MIDI pitch glide (if Target Pitch parameter moves, release any latched MIDI note target).
             const float paramNoteNow = baseParams[ParamId::targetNote];
@@ -439,6 +654,7 @@ struct Engine::Impl {
             // Trigger & phrase scheduling.
             const auto trigMode = static_cast<TriggerMode>(played.choice(ParamId::trigger));
             const auto shape = static_cast<Shape>(played.choice(ParamId::shape));
+            const auto relMode = static_cast<ReleaseMode>(played.choice(ParamId::releaseMode));
             const double spanBeats = resolvedSpanBeats(played.choice(ParamId::span));
             const double cycleBeats = std::max(spanBeats, resolvedCycleBeats(played.choice(ParamId::cycle)));
 
@@ -486,20 +702,26 @@ struct Engine::Impl {
             if (midiSustaining && !noteHeld && !latchNow)
                 midiSustaining = false;
 
-            // Step closed-loop ballistic integrator or active MIDI apex sustain.
+            // Step closed-loop ballistic integrator, MIDI sustain, Beat-1 release tail, or UI hit audition.
             const double effectiveNote = smoothTargetNote + static_cast<double>(pitchBendSemitones);
             const auto liveBp = played.ballisticParams(bpm, effectiveNote);
             bool phraseSounding = false;
+            bool duckingActive = false;
             double activePhase = 0.0;
+            double targetDynGain = 1.0;
 
             if (solver.active()) {
                 phraseSounding = true;
+                duckingActive = true;
+                const double progressU = static_cast<double>(solver.frame()) /
+                                         static_cast<double>(std::max<std::int64_t>(1, solver.totalFrames()));
+                targetDynGain = ballisticDynamicsGain(progressU, static_cast<double>(played[ParamId::dynamics]));
                 const auto st = solver.step(liveBp);
                 currentInstHz = st.instHz;
                 currentFusion = st.fusion;
                 activePhase = st.phase;
                 if (st.triggered)
-                    fireGrain(played, st.instHz, st.fusion, st.triggerFrac);
+                    fireGrain(played, st.instHz, st.fusion, st.triggerFrac, targetDynGain);
                 if (st.finished) {
                     const double res = std::abs(static_cast<double>(solver.targetHits()) - solver.phase());
                     const double errSmp = res / std::max(st.instHz / sampleRate, 1.0e-9);
@@ -512,10 +734,21 @@ struct Engine::Impl {
                         midiSustaining = true;
                         sustainPhase = solver.phase();
                         sustainLastInt = static_cast<int>(std::floor(sustainPhase + 1.0e-9));
+                    } else if (relMode == ReleaseMode::snap) {
+                        // Beat-1 Snap: fire one centered full-punch anchor transient right on Beat 1!
+                        snapHoldFrames = std::max(128, static_cast<int>(0.15 * sampleRate));
+                        fireGrain(played, 6.0, 0.0, 1.0, std::max(0.85, targetDynGain) * 1.15, true);
+                    } else if (relMode == ReleaseMode::ring) {
+                        // Beat-1 Ring: smooth exponential fused pitch/chord bloom tail into the next bar!
+                        ringEnv = 1.0;
+                        ringTargetHz = std::max(24.0, st.instHz);
+                        sustainPhase = solver.phase();
                     }
                 }
             } else if (midiSustaining) {
                 phraseSounding = true;
+                duckingActive = true;
+                targetDynGain = ballisticDynamicsGain(1.0, static_cast<double>(played[ParamId::dynamics]));
                 currentInstHz = liveBp.targetHz;
                 currentFusion = hba::dsp::fusionAmountForHz(currentInstHz);
                 activePhase = sustainPhase;
@@ -525,14 +758,34 @@ struct Engine::Impl {
                     sustainLastInt = curInt;
                     const double over = sustainPhase - static_cast<double>(curInt);
                     const double frac = std::clamp(1.0 - over / std::max(dPh, 1.0e-9), 0.0, 0.999999);
-                    fireGrain(played, currentInstHz, currentFusion, frac);
+                    fireGrain(played, currentInstHz, currentFusion, frac, targetDynGain);
                 }
                 sustainPhase += dPh;
+            } else if (ringEnv > 1.0e-3) {
+                phraseSounding = true;
+                targetDynGain = ballisticDynamicsGain(1.0, static_cast<double>(played[ParamId::dynamics])) * ringEnv;
+                currentInstHz = ringTargetHz;
+                currentFusion = hba::dsp::fusionAmountForHz(currentInstHz);
+                activePhase = sustainPhase;
+                sustainPhase += currentInstHz / sampleRate;
+                ringEnv *= ringDecay;
+                if (ringEnv <= 1.0e-3)
+                    ringEnv = 0.0;
+            } else if (snapHoldFrames > 0) {
+                phraseSounding = true;
+                --snapHoldFrames;
+                currentFusion *= (1.0 - gateAlpha);
+            } else if (auditionHoldFrames > 0) {
+                phraseSounding = true;
+                --auditionHoldFrames;
+                currentFusion *= (1.0 - gateAlpha);
             } else {
                 currentFusion *= (1.0 - gateAlpha);
             }
 
-            // Smooth 2.5 ms phrase gate and 20 ms filter/saturation gate (prevents ladder thermal noise floor
+            smoothDynGain += dynAlpha * (targetDynGain - smoothDynGain);
+
+            // Smooth 2.5 ms phrase gate and 25 ms filter/saturation gate (prevents ladder thermal noise floor
             // from leaking into idle dry pass-through or keeping SpaceStage above -90 dBFS).
             phraseGate += gateAlpha * ((phraseSounding ? 1.0 : 0.0) - phraseGate);
             const double fgTarget = (phraseSounding || phraseGate > 1.0e-4) ? 1.0 : 0.0;
@@ -546,6 +799,7 @@ struct Engine::Impl {
             double gL = 0.0;
             double gR = 0.0;
             if (phraseGate > 1.0e-5) {
+                const auto& userSample = userSampleExchange.current();
                 for (auto& v : voices) {
                     if (!v.active)
                         continue;
@@ -555,8 +809,10 @@ struct Engine::Impl {
                     }
                     double sL = 0.0;
                     double sR = 0.0;
-                    if (v.fromLive)
+                    if (v.source == ActiveSource::live)
                         capture.readHermite(v.pos, sL, sR);
+                    else if (v.source == ActiveSource::sample && userSample.valid())
+                        userSample.readHermite(v.pos, sL, sR);
                     else
                         kit.readHermite(v.kitIndex, v.pos, sL, sR);
 
@@ -580,8 +836,9 @@ struct Engine::Impl {
                     v.envPos += 1.0;
                 }
 
-                // Soft RMS stabilizer keeping discrete->fused loudness rock-steady across 18..62 Hz.
-                const double refRms = currentRefRms(played);
+                // Soft RMS stabilizer keeping discrete->fused loudness steady while faithfully preserving
+                // the ballistic dynamics contour (crescendo or gravity bounce decay) across 30 Hz!
+                const double refRms = currentRefRms(played) * std::max(0.08, smoothDynGain);
                 const double instPow = 0.5 * (gL * gL + gR * gR);
                 rmsTrack += rmsAlpha * (instPow - rmsTrack);
                 const double curRms = std::sqrt(std::max(rmsTrack, 1.0e-8));
@@ -604,19 +861,28 @@ struct Engine::Impl {
             subSplitL.process(subSplitCoefs, gL * phraseGate, snLowL, snHiL);
             subSplitR.process(subSplitCoefs, gR * phraseGate, snLowR, snHiR);
 
-            // Single-clock phase-synchronous harmonic carrier & mono sub anchor (zero beating!).
+            // Single-clock phase-synchronous harmonic / chord carrier & mono sub anchor (zero beating!).
             const double refRms = currentRefRms(played);
             const double rad = kTwoPi * activePhase;
             const auto tone = static_cast<CarrierTone>(played.choice(ParamId::carrierTone));
+            const auto chord = static_cast<ChordMode>(played.choice(ParamId::chordMode));
             const double fusionDrive = std::clamp(static_cast<double>(played[ParamId::fusionDrive]), 0.0, 1.0);
             const double subLevel = std::clamp(static_cast<double>(played[ParamId::subLevel]), 0.0, 1.0);
             const auto subOct = static_cast<SubOctave>(played.choice(ParamId::subOctave));
             const double subMult = (subOct == SubOctave::down) ? 0.5 : ((subOct == SubOctave::up) ? 2.0 : 1.0);
 
-            const double carrierAmt = currentFusion * fusionDrive * refRms * 1.45 * phraseGate;
-            const double carrier =
-                carrierAmt > 1.0e-6 ? (carrierAmt * carrierSample(tone, rad, currentInstHz, sampleRate)) : 0.0;
-            const double subFund = (currentFusion * subLevel * refRms * 1.60 * phraseGate) * std::sin(subMult * rad);
+            const double dynScale = std::clamp(smoothDynGain, 0.0, 1.8);
+            const double carrierAmt = currentFusion * fusionDrive * refRms * 1.45 * phraseGate * dynScale;
+            double carrierL = 0.0;
+            double carrierR = 0.0;
+            if (carrierAmt > 1.0e-6) {
+                carrierSampleStereo(tone, chord, rad, currentInstHz, sampleRate, currentImprint(played), carrierL,
+                                    carrierR);
+                carrierL *= carrierAmt;
+                carrierR *= carrierAmt;
+            }
+            const double subFund =
+                (currentFusion * subLevel * refRms * 1.60 * phraseGate * dynScale) * std::sin(subMult * rad);
 
             // Upper band: shared 23-model studio filter with bidirectional Fusion Sweep + ADAA2 + Character + Width.
             double hiL = 0.0;
@@ -630,12 +896,10 @@ struct Engine::Impl {
                                  static_cast<double>(played[ParamId::filterShape])},
                                 filterRate);
 
-                hiL = filterL.process(filterCoefs, snHiL + carrier, -1.0) * filterGate;
-                hiR = filterR.process(filterCoefs, snHiR + carrier, +1.0) * filterGate;
+                hiL = filterL.process(filterCoefs, snHiL + carrierL, -1.0) * filterGate;
+                hiR = filterR.process(filterCoefs, snHiR + carrierR, +1.0) * filterGate;
 
-                // ADAA2 harmonic glue (zero aliasing) with analytic RMS-preserving drive scaling:
-                // smoothly moves from clean transparency (0%) to rich tube saturation (50%) to snarling neuro drive
-                // (100%).
+                // ADAA2 harmonic glue (zero aliasing) with analytic RMS-preserving drive scaling.
                 const double satAmt = std::clamp(static_cast<double>(played[ParamId::satDrive]), 0.0, 1.0);
                 if (satAmt > 1.0e-4) {
                     const double drv = 1.0 + 6.0 * satAmt + 26.0 * satAmt * satAmt;
@@ -677,10 +941,6 @@ struct Engine::Impl {
                           static_cast<double>(played[ParamId::spaceDamp]), spL, spR);
 
             // Sub band: 100% mono phase-locked anchor when subLock is enabled.
-            // Equal-power space blend on upper band (> subSplitHz) so spaceMix opens smoothly
-            // from dry rhythmic punch to lush stereo dreamwave/neuro diffusion while sub stays mono.
-            // Scrub any low-frequency intermodulation products created by ADAA2/Space below subSplitHz
-            // so club sub correlation stays >= 0.999 even at 200% Width + 100% Space.
             const double upperDry = std::cos(spaceMix * 0.40 * kPi);
             const double upperWet = std::sin(spaceMix * 0.50 * kPi) * 1.12;
             double upperL = hiL * upperDry + spL * upperWet;
@@ -714,7 +974,8 @@ struct Engine::Impl {
 
             const double mix = std::clamp(static_cast<double>(played[ParamId::mix]), 0.0, 1.0);
             const double dryDuck = std::clamp(static_cast<double>(played[ParamId::dryDuck]), 0.0, 1.0);
-            const double dryGain = 1.0 - mix * dryDuck * phraseGate;
+            const double duckGate = duckingActive ? phraseGate : 0.0;
+            const double dryGain = 1.0 - mix * dryDuck * duckGate;
 
             double outL = inL * dryGain + wetL * mix;
             double outR = inR * dryGain + wetR * mix;
@@ -744,6 +1005,15 @@ struct Engine::Impl {
             blockMaxOutR = std::max(blockMaxOutR, std::abs(outR));
         }
 
+        // Publish freshly captured/locked live transient into pre-allocated SampleExchange slot (zero alloc!).
+        if (capture.consumeSnapshotDirty()) {
+            auto& dst = liveSnapshotExchange.writable();
+            if (capture.copyActiveTo(dst)) {
+                liveSnapshotExchange.publish();
+                hasLiveSnapshot.store(true, std::memory_order_release);
+            }
+        }
+
         const double blockDecay = std::pow(meterDecay, static_cast<double>(numSamples));
         inPeakL = std::max(blockMaxInL, inPeakL * blockDecay);
         inPeakR = std::max(blockMaxInR, inPeakR * blockDecay);
@@ -752,16 +1022,18 @@ struct Engine::Impl {
         grDb = std::max(blockMaxGrDb, grDb * blockDecay);
 
         // Publish telemetry snapshot.
+        const ActiveSource srcNow = resolveSource(played);
         tel.sampleRate = static_cast<float>(sampleRate);
         tel.bpm = static_cast<float>(bpm);
-        tel.active = (outPeakL > 1.0e-4 || outPeakR > 1.0e-4 || solver.active() || midiSustaining || phraseGate > 0.01);
+        tel.active = (outPeakL > 1.0e-4 || outPeakR > 1.0e-4 || solver.active() || midiSustaining || ringEnv > 1.0e-3 ||
+                      phraseGate > 0.01);
         tel.note = activeMidiNote;
         tel.noteHeld = noteHeld;
-        tel.phraseActive = solver.active() || midiSustaining;
+        tel.phraseActive = solver.active() || midiSustaining || ringEnv > 1.0e-3;
         tel.phraseProgress =
             solver.active() ? static_cast<float>(static_cast<double>(solver.frame()) /
                                                  static_cast<double>(std::max<std::int64_t>(1, solver.totalFrames())))
-                            : (midiSustaining ? 1.0f : 0.0f);
+                            : ((midiSustaining || ringEnv > 1.0e-3) ? 1.0f : 0.0f);
         tel.instHz = static_cast<float>(currentInstHz);
         tel.fusion = static_cast<float>(currentFusion);
         tel.targetHz = static_cast<float>(resolvedTargetHz(smoothTargetNote + static_cast<double>(pitchBendSemitones),
@@ -769,8 +1041,21 @@ struct Engine::Impl {
         tel.targetHits = solver.targetHits();
         tel.landingErrMs = static_cast<float>(lastLandingErrMs);
         tel.capturedLive = capture.hasLiveHit();
+        tel.hasUserSample = hasUserSample();
+        tel.activeSourceKind = static_cast<int>(srcNow);
+        tel.activeHitSlot = capture.activeSlot();
+        tel.lockedHitSlot = capture.lockedSlot();
+        tel.hitSlotCount = capture.validSlotCount();
+        tel.hitSlotPeaks = capture.slotPeaks();
+        tel.detectorEnvDb = capture.detectorEnvDb();
         tel.subCorr = static_cast<float>(lastSubCorr);
-        tel.hitWave = useLiveCapture(played) ? capture.wavePreview() : kit.wavePreview(played.choice(ParamId::kitHit));
+        tel.imprint = currentImprint(played);
+        if (srcNow == ActiveSource::live && capture.hasLiveHit())
+            tel.hitWave = capture.wavePreview();
+        else if (srcNow == ActiveSource::sample && hasUserSample())
+            tel.hitWave = userSampleExchange.current().wave;
+        else
+            tel.hitWave = kit.wavePreview(played.choice(ParamId::kitHit));
 
         tel.envLevel = static_cast<float>(std::clamp(envFollower, 0.0, 1.0));
         tel.duckGain = static_cast<float>(1.0 - static_cast<double>(played[ParamId::dryDuck]) * phraseGate);
@@ -811,6 +1096,49 @@ void Engine::reset() noexcept RC_NONBLOCKING { impl_->reset(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept RC_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept RC_NONBLOCKING { impl_->curves = curves; }
 
+void Engine::setUserSample(const UserSample& sample) {
+    const std::lock_guard<std::mutex> lock(impl_->sampleWriteMutex);
+    impl_->userSampleExchange.writable() = sample;
+    impl_->userSampleExchange.publish();
+}
+
+void Engine::clearUserSample() {
+    const std::lock_guard<std::mutex> lock(impl_->sampleWriteMutex);
+    impl_->userSampleExchange.writable() = {};
+    impl_->userSampleExchange.publish();
+}
+
+void Engine::restoreFrozenLiveSample(const UserSample& sample) {
+    impl_->capture.restoreFrozenSample(sample);
+    const std::lock_guard<std::mutex> lock(impl_->snapshotReadMutex);
+    auto& w = impl_->liveSnapshotExchange.writable();
+    if (impl_->capture.copyActiveTo(w)) {
+        impl_->liveSnapshotExchange.publish();
+        (void)impl_->liveSnapshotExchange.pull();
+        impl_->hasLiveSnapshot.store(true, std::memory_order_release);
+    }
+}
+
+bool Engine::copyActiveLiveSample(UserSample& out) const {
+    const std::lock_guard<std::mutex> lock(impl_->snapshotReadMutex);
+    (void)impl_->liveSnapshotExchange.pull();
+    if (!impl_->hasLiveSnapshot.load(std::memory_order_acquire))
+        return false;
+    const auto& cur = impl_->liveSnapshotExchange.current();
+    if (!cur.valid())
+        return false;
+    out = cur;
+    out.name = "Live Capture";
+    return true;
+}
+
+void Engine::selectHitSlot(int slot) noexcept {
+    impl_->requestedHitSlot.store(slot, std::memory_order_relaxed);
+    impl_->hitSlotReqSeq.fetch_add(1, std::memory_order_release);
+}
+
+void Engine::auditionHit() noexcept { impl_->auditionReqSeq.fetch_add(1, std::memory_order_release); }
+
 void Engine::noteOn(int midiNote) noexcept RC_NONBLOCKING {
     const int clamped = std::clamp(midiNote, 0, 127);
     const bool wasEmpty = impl_->noteStack.empty();
@@ -849,8 +1177,10 @@ void Engine::setAftertouch(float norm01) noexcept RC_NONBLOCKING { impl_->aftert
 void Engine::allNotesOff() noexcept RC_NONBLOCKING {
     impl_->noteStack.clear();
     impl_->noteHeld = false;
-    impl_->releaseNotePpq = impl_->noteAgePpq;
     impl_->midiSustaining = false;
+    impl_->ringEnv = 0.0;
+    impl_->snapHoldFrames = 0;
+    impl_->releaseNotePpq = impl_->noteAgePpq;
 }
 
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
@@ -862,7 +1192,6 @@ int Engine::latencySamples() const noexcept RC_NONBLOCKING { return 0; }
 double Engine::sampleRate() const noexcept RC_NONBLOCKING { return impl_->sampleRate; }
 
 double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
-    // Account for maximum possible modulated spaceMix/spaceDecay plus a decaying grain or active ballistic phrase.
     double maxSpaceMix = static_cast<double>(params[ParamId::spaceMix]);
     double maxDecayMs = static_cast<double>(params[ParamId::spaceDecay]);
     const auto mixDest = modDestFor(ParamId::spaceMix);
@@ -877,8 +1206,9 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
                 std::clamp(maxDecayMs * std::exp2(2.0 * std::abs(static_cast<double>(r.amount))), 60.0, 3600.0);
     }
     const double spaceTail = SpaceStage::tailSecondsFor(maxSpaceMix, maxDecayMs);
-    // Add 0.35 s for the longest 260 ms PSOLA grain + filter ring.
-    return std::max(0.35, spaceTail + 0.30);
+    const auto relMode = static_cast<ReleaseMode>(params.choice(ParamId::releaseMode));
+    const double relTail = relMode == ReleaseMode::ring ? 0.50 : (relMode == ReleaseMode::snap ? 0.35 : 0.30);
+    return std::max(0.35, spaceTail + relTail);
 }
 
 const TelemetrySnapshot& Engine::telemetry() const noexcept RC_NONBLOCKING { return impl_->tel; }

@@ -2,9 +2,11 @@
 #pragma once
 
 #include "Analysis.h"
+#include "Bouncer.h"
 #include "Parameters.h"
 #include "Presets.h"
 #include "RouteStore.h"
+#include "SampleStore.h"
 #include "StudioHistory.h"
 #include "rc/engine.h"
 
@@ -56,6 +58,12 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     void setRoutes(const ModRoutes& routes) { modulation.setRoutes(routes); }
     MacroNames macroNames() const { return modulation.macroNames(); }
     void setMacroNames(const MacroNames& names) { modulation.setMacroNames(names); }
+    double currentBpm() const noexcept { return lastBpm_.load(std::memory_order_relaxed); }
+
+    void selectHitSlot(int slot) noexcept { engine_.selectHitSlot(slot); }
+    void auditionHit() noexcept { engine_.auditionHit(); }
+    bool copyActiveLiveSample(UserSample& out) const { return engine_.copyActiveLiveSample(out); }
+    bool pinLiveCapture();
 
     struct HistorySnapshot {
         std::array<float, kParamCount> params{};
@@ -73,6 +81,8 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     Presets presets;
     hba::host::HostPrograms programs{*this, presets};
     Analysis analysis;
+    SampleStore samples;
+    Bouncer bouncer;
     hba::studio::History<HistorySnapshot> history;
 
   private:
@@ -85,7 +95,10 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     hba::host::MonoInputWidener widener_;
     hba::host::MidiExpressionParser midiParser_{12.0f};
     double sampleRate_ = 48000.0;
+    std::atomic<double> lastBpm_{140.0};
     int blockSize_ = 512;
+    juce::CriticalSection frozenLock_;
+    UserSample pendingFrozenLive_{};
     std::vector<float> monoScratchR_;
     std::vector<float> inScratchL_, inScratchR_;
     ModCurves audioCurves_ = defaultModCurves();

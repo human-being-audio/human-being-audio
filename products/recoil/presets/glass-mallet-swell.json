@@ -22,7 +22,7 @@
         "targetNote": 55.0,
         "fineTune": 0.0,
         "fusionDrive": 0.68,
-        "carrierTone": "Pure",
+        "carrierTone": "Matched",
         "subLevel": 0.5,
         "subOctave": "-1 Oct",
         "subSplitHz": 115.0,
@@ -48,7 +48,7 @@
         "spaceDamp": 6800.0,
         "dryDuck": 0.85,
         "mix": 1.0,
-        "outputGain": -2.0,
+        "outputGain": -1.5,
         "latch": false,
         "motion": 1.0,
         "envSens": 0.0,
@@ -116,7 +116,11 @@
         "mod4Sustain": 1.0,
         "mod4Loop": false,
         "mod4Feel": "Straight",
-        "mod4Swing": 0.0
+        "mod4Swing": 0.0,
+        "dynamics": 0.42,
+        "chordMode": "Sus2",
+        "releaseMode": "Ring",
+        "captureBand": "Full"
     },
     "macroNames": [
         "Shade",
@@ -157,7 +161,7 @@
         {
             "source": "Macro 3",
             "dest": "targetNote",
-            "amount": -0.52
+            "amount": -0.37
         },
         {
             "source": "Macro 3",
@@ -222,7 +226,7 @@
         {
             "source": "Macro 6",
             "dest": "outputGain",
-            "amount": -0.11
+            "amount": -0.13
         },
         {
             "source": "Macro 7",

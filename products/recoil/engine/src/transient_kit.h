@@ -5,6 +5,7 @@
 
 #include "rc/nonblocking.h"
 #include "rc/params.h"
+#include "rc/sample.h"
 
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/random.h>
@@ -29,7 +30,7 @@ class TransientKit {
             hits_[static_cast<std::size_t>(h)].assign(static_cast<std::size_t>(length_) * 2u, 0.0f);
             synthesise(static_cast<KitHit>(h), hits_[static_cast<std::size_t>(h)]);
             calibrate(hits_[static_cast<std::size_t>(h)], refRms_[static_cast<std::size_t>(h)],
-                      wave_[static_cast<std::size_t>(h)]);
+                      wave_[static_cast<std::size_t>(h)], imprint_[static_cast<std::size_t>(h)]);
         }
     }
 
@@ -43,6 +44,11 @@ class TransientKit {
     const std::array<float, TelemetrySnapshot::kWaveBins>& wavePreview(int hitIndex) const noexcept RC_NONBLOCKING {
         const auto idx = static_cast<std::size_t>(std::clamp(hitIndex, 0, kHitCount - 1));
         return wave_[idx];
+    }
+
+    const std::array<float, 8>& imprint(int hitIndex) const noexcept RC_NONBLOCKING {
+        const auto idx = static_cast<std::size_t>(std::clamp(hitIndex, 0, kHitCount - 1));
+        return imprint_[idx];
     }
 
     // Sub-sample Catmull-Rom cubic Hermite lookup (zero-allocation, [[clang::nonblocking]]).
@@ -189,7 +195,7 @@ class TransientKit {
     }
 
     void calibrate(std::vector<float>& stereo, double& outRefRms,
-                   std::array<float, TelemetrySnapshot::kWaveBins>& outWave) const {
+                   std::array<float, TelemetrySnapshot::kWaveBins>& outWave, std::array<float, 8>& outImprint) const {
         const int refN = std::min(length_, std::max(64, static_cast<int>(0.060 * sampleRate_)));
         double sumSq = 0.0;
         for (int i = 0; i < refN; ++i) {
@@ -215,6 +221,16 @@ class TransientKit {
             }
             outWave[static_cast<std::size_t>(b)] = std::clamp(peak, 0.0f, 1.0f);
         }
+
+        // De-interleave first 64 ms to compute exact 8-band spectral imprint off the audio thread.
+        std::vector<float> tmpL(static_cast<std::size_t>(refN));
+        std::vector<float> tmpR(static_cast<std::size_t>(refN));
+        for (int i = 0; i < refN; ++i) {
+            tmpL[static_cast<std::size_t>(i)] = stereo[static_cast<std::size_t>(i) * 2u];
+            tmpR[static_cast<std::size_t>(i)] = stereo[static_cast<std::size_t>(i) * 2u + 1u];
+        }
+        computeSpectralImprint(tmpL.data(), tmpR.data(), refN, ImprintCoefs::make(sampleRate_), sampleRate_,
+                               outImprint);
     }
 
     double sampleRate_ = 48000.0;
@@ -222,6 +238,7 @@ class TransientKit {
     std::array<std::vector<float>, kHitCount> hits_{};
     std::array<double, kHitCount> refRms_{};
     std::array<std::array<float, TelemetrySnapshot::kWaveBins>, kHitCount> wave_{};
+    std::array<std::array<float, 8>, kHitCount> imprint_{};
 };
 
 } // namespace rc

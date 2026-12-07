@@ -53,6 +53,7 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
         engrave(ParamId::targetNote, 12.0f, 1.0f);
         engrave(ParamId::fineTune, 25.0f, 5.0f);
         engrave(ParamId::curve, 0.5f, 0.1f);
+        engrave(ParamId::dynamics, 0.5f, 0.1f);
         engrave(ParamId::grainPitch, 12.0f, 1.0f);
         engrave(ParamId::pitchTrack, 0.5f, 0.1f);
         engrave(ParamId::filterFusion, 0.5f, 0.1f);

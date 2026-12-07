@@ -2,16 +2,19 @@
 // Recoil's playable mouse-first 2027 Stage:
 //   - Top row: Live ballistic telemetry readout on the left, Modulation source strip on the right.
 //   - Left hero (Ballistic Trajectory Instrument):
-//       * Tactile performance pills: FIRE (momentary press-and-hold), LATCH, FREEZE, REV.
+//       * Tactile performance pills: FIRE (momentary hold), LATCH, TOUCH (Kaoss ribbon play), FREEZE, REV.
 //       * Direct physics pills: Shape, Trigger, Span, and Target Note stepper (zero accidental double-click reset).
-//       * Giant interactive trajectory canvas: 30 Hz Temporal-Fusion Horizon, real solved hit pillars
+//       * Giant interactive trajectory canvas: 30 Hz Temporal-Fusion Horizon, dynamics-scaled solved hit pillars
 //         compressing into an oscillating fused waveform ribbon, Beat-1 lock bar, live sweeping playhead,
-//         and 3 direct handles (Start Rate, 2D Apex x Curve bend, and Target Pitch) + open-canvas 2D bend.
+//         floating drag HUD pill, note guide ticks, and 3 direct handles + open-canvas 2D bend.
+//       * Bottom-right WAV & MIDI drag-out pills (pre-rendered on hover for instant DAW drop).
 //   - Right hero (Fusion Core & Transient Sculptor):
-//       * Clickable Source, Kit Hit, and Carrier Tone pills.
-//       * Upper waveform strip: live captured transient (or internal hit) with draggable Hit Offset & PSOLA bracket.
-//       * Lower 2D Performance Pad: Filter Cutoff (X) x Fusion Carrier (Y), scroll-wheel Sub Anchor, live mono sub
-//       badge.
+//       * Clickable Source, Kit/Sample (click to audition or browse sample), and Carrier Tone pills.
+//       * Upper waveform strip: live captured transient, dropped audio sample (with drag-and-drop highlight),
+//         or internal kit hit; click badge to audition; LOAD & PIN LIVE pills; Last-4 Hit History chips (1 2 3 4);
+//         draggable Hit Offset & PSOLA bracket.
+//       * Lower 2D Performance Pad: Filter Cutoff (X) x Fusion Carrier (Y), Touch-Play live ribbon support,
+//         harmonic phase-lock resonance ring, scroll-wheel Sub Anchor, chord badge & live mono sub correlation.
 //   - Bottom strip: Five clickable live-preview stations (Trajectory, Capture, Fusion, Filter, Space) with Hotspots.
 #include "panels.h"
 #include "pictures.h"
@@ -63,17 +66,34 @@ std::string pct(float v) {
 
 std::string choiceText(const Context& ctx, ParamId id) { return hba::kit::choiceName(ctx, static_cast<int>(id)); }
 
+std::string truncateLabel(const std::string& s, std::size_t maxChars) {
+    if (s.size() <= maxChars)
+        return s;
+    if (maxChars <= 2)
+        return s.substr(0, maxChars);
+    return s.substr(0, maxChars - 1) + "\xe2\x80\xa6";
+}
+
 std::string stationValue(Context& ctx, Focus f) {
     auto& m = ctx.model;
     switch (f) {
     case Focus::trajectory:
         return choiceText(ctx, ParamId::shape) + "  " + choiceText(ctx, ParamId::span);
-    case Focus::capture:
+    case Focus::capture: {
+        const auto src = static_cast<SourceMode>(choiceOf(ctx, ParamId::source));
+        if (src == SourceMode::sample && m.hasUserSample()) {
+            const std::string n = m.userSampleName();
+            return "Sample  " + truncateLabel(n.empty() ? "Loaded" : n, 12);
+        }
         return (flagOf(ctx, ParamId::freeze) ? std::string("Frozen  ") : (choiceText(ctx, ParamId::source) + "  ")) +
                choiceText(ctx, ParamId::kitHit);
+    }
     case Focus::fusion: {
         const int midi = static_cast<int>(std::lround(m.get(ParamId::targetNote)));
-        return hba::core::midiNoteName(midi) + "  " + choiceText(ctx, ParamId::carrierTone);
+        std::string line = hba::core::midiNoteName(midi) + "  " + choiceText(ctx, ParamId::carrierTone);
+        if (choiceOf(ctx, ParamId::chordMode) != 0)
+            line += " \xc2\xb7 " + choiceText(ctx, ParamId::chordMode);
+        return line;
     }
     case Focus::filter:
         return choiceText(ctx, ParamId::filterModel) + "  " + hzText(m.get(ParamId::filterCutoff));
@@ -84,7 +104,7 @@ std::string stationValue(Context& ctx, Focus f) {
     }
 }
 
-// Tactile toggle pill (supports pure momentary hold for FIRE, or clean latch toggle for LATCH/FREEZE/REV).
+// Tactile toggle pill (supports pure momentary hold for FIRE, or clean latch toggle for LATCH/TOUCH/FREEZE/REV).
 class PillToggle final : public Panel {
   public:
     PillToggle(Context& ctx, ParamId id, const char* label, unsigned activeCol, bool pureMomentary = false)
@@ -118,16 +138,16 @@ class PillToggle final : public Panel {
         canvas.roundedRectangleBorder(0.5f, 0.5f, width() - 1.0f, height() - 1.0f, r, 1.0f);
 
         // Status LED dot
-        const float dotR = px(2.4f);
-        const float dotX = px(7.0f);
+        const float dotR = px(2.3f);
+        const float dotX = px(6.5f);
         const float dotY = height() * 0.5f;
         canvas.setColor(hba::ui::colour::lerpArgb(t.inkA(0.28f), activeCol_, g));
         canvas.circle(dotX - dotR, dotY - dotR, dotR * 2.0f);
 
         const unsigned ink = hba::ui::colour::lerpArgb(t.inkA(0.68f + 0.20f * h), t.ink, g);
         canvas.setColor(ink);
-        canvas.text(label_, hba::kit::font(context_, 9.2f, Weight::semibold), visage::Font::kCenter, px(10.0f), 0.0f,
-                    width() - px(12.0f), height());
+        canvas.text(label_, hba::kit::font(context_, 9.0f, Weight::semibold), visage::Font::kCenter, px(9.0f), 0.0f,
+                    width() - px(11.0f), height());
     }
 
     void mouseEnter(const visage::MouseEvent&) override { hover_.target = 1.0f; }
@@ -180,15 +200,21 @@ class PillToggle final : public Panel {
 // Click/wheel pill for choice parameters (zero double-click reset so live rapid stepping stays smooth!).
 class CyclePill final : public Panel {
   public:
-    CyclePill(Context& ctx, ParamId id, const char* prefix = nullptr, unsigned accentCol = 0)
-        : Panel(ctx), id_(id), prefix_(prefix), accentCol_(accentCol) {}
+    CyclePill(Context& ctx, ParamId id, const char* prefix = nullptr, unsigned accentCol = 0,
+              std::function<void()> onStepped = {})
+        : Panel(ctx), id_(id), prefix_(prefix), accentCol_(accentCol), onStepped_(std::move(onStepped)) {}
+
+    void setCustomLabel(std::function<std::string()> fn) { customLabel_ = std::move(fn); }
+    void setOnAltClick(std::function<bool()> fn) { altClick_ = std::move(fn); }
 
     void tick() override {
         if (!isDrawing())
             return;
         const int cur = choiceOf(context_, id_);
-        const bool changed = (cur != lastChoice_) || hover_.step(context_.dt, 0.08f);
+        const std::string lbl = customLabel_ ? customLabel_() : std::string{};
+        const bool changed = (cur != lastChoice_) || (lbl != lastCustom_) || hover_.step(context_.dt, 0.08f);
         lastChoice_ = cur;
+        lastCustom_ = lbl;
         if (changed)
             redraw();
     }
@@ -203,7 +229,9 @@ class CyclePill final : public Panel {
         canvas.setColor(hba::ui::colour::lerpArgb(t.inkA(0.14f), tint, 0.35f * h));
         canvas.roundedRectangleBorder(0.5f, 0.5f, width() - 1.0f, height() - 1.0f, r, 1.0f);
 
-        std::string label = choiceText(context_, id_);
+        std::string label = customLabel_ ? customLabel_() : choiceText(context_, id_);
+        if (label.empty())
+            label = choiceText(context_, id_);
         if (prefix_ != nullptr && prefix_[0] != '\0')
             label = std::string(prefix_) + " " + label;
         canvas.setColor(t.inkA(0.76f + 0.20f * h));
@@ -216,6 +244,8 @@ class CyclePill final : public Panel {
 
     void mouseDown(const visage::MouseEvent& e) override {
         if (!e.isLeftButton())
+            return;
+        if (altClick_ && altClick_())
             return;
         step(e.isShiftDown() ? -1 : 1);
     }
@@ -230,6 +260,8 @@ class CyclePill final : public Panel {
         m.beginNudge(id_);
         m.set(id_, static_cast<float>(next));
         m.end(id_);
+        if (onStepped_)
+            onStepped_();
         redraw();
         return true;
     }
@@ -242,13 +274,112 @@ class CyclePill final : public Panel {
         m.begin(id_);
         m.set(id_, static_cast<float>(next));
         m.end(id_);
+        if (onStepped_)
+            onStepped_();
         redraw();
     }
 
     ParamId id_;
     const char* prefix_;
     unsigned accentCol_;
+    std::function<void()> onStepped_;
+    std::function<std::string()> customLabel_;
+    std::function<bool()> altClick_;
     int lastChoice_ = -1;
+    std::string lastCustom_;
+    Smooth hover_{0.0f};
+};
+
+// Compact drag-out export pill (WAV or MIDI): pre-renders WAV on hover so drag into Live is instant!
+class ExportPill final : public Panel {
+  public:
+    ExportPill(Context& ctx, const char* label, unsigned tint, std::function<hba::kit::DragOut::Status()> statusFn,
+               std::function<void()> prepareFn, std::function<void()> dragFn)
+        : Panel(ctx), label_(label), tint_(tint), statusFn_(std::move(statusFn)), prepareFn_(std::move(prepareFn)),
+          dragFn_(std::move(dragFn)) {}
+
+    void tick() override {
+        if (!isDrawing())
+            return;
+        const auto st = statusFn_ ? statusFn_() : hba::kit::DragOut::Status{true, false, false, {}};
+        const bool changed = (st.ready != last_.ready) || (st.working != last_.working) ||
+                             (st.failed != last_.failed) || hover_.step(context_.dt, 0.08f);
+        last_ = st;
+        if (changed)
+            redraw();
+    }
+
+    void draw(visage::Canvas& canvas) override {
+        const auto& t = context_.theme;
+        const float r = px(3.5f);
+        const float h = hover_.value;
+        const unsigned bg =
+            last_.ready ? hba::ui::colour::withAlpha(tint_, 0.11f + 0.10f * h) : t.inkA(0.045f + 0.045f * h);
+        const unsigned border =
+            last_.working ? apexColour()
+                          : (last_.ready ? hba::ui::colour::lerpArgb(hba::ui::colour::withAlpha(tint_, 0.45f), tint_, h)
+                                         : t.inkA(0.14f + 0.14f * h));
+        canvas.setColor(bg);
+        canvas.roundedRectangle(0.5f, 0.5f, width() - 1.0f, height() - 1.0f, r);
+        canvas.setColor(border);
+        canvas.roundedRectangleBorder(0.5f, 0.5f, width() - 1.0f, height() - 1.0f, r, 1.0f);
+
+        const unsigned dotCol = last_.working ? apexColour() : (last_.ready ? tint_ : t.inkA(0.32f));
+        const float dotR = px(2.0f);
+        canvas.setColor(dotCol);
+        canvas.circle(px(5.5f) - dotR, height() * 0.5f - dotR, dotR * 2.0f);
+
+        canvas.setColor(t.inkA(0.72f + 0.24f * h));
+        canvas.text(label_, hba::kit::font(context_, 8.2f, Weight::semibold), visage::Font::kCenter, px(8.0f), 0.0f,
+                    width() - px(10.0f), height());
+    }
+
+    void mouseEnter(const visage::MouseEvent&) override {
+        hover_.target = 1.0f;
+        if (prepareFn_)
+            prepareFn_();
+    }
+    void mouseExit(const visage::MouseEvent&) override { hover_.target = 0.0f; }
+
+    void mouseDown(const visage::MouseEvent& e) override {
+        if (!e.isLeftButton())
+            return;
+        pressed_ = true;
+        dragged_ = false;
+        pressAt_ = e.position;
+        if (prepareFn_)
+            prepareFn_();
+    }
+
+    void mouseDrag(const visage::MouseEvent& e) override {
+        if (!pressed_ || dragged_)
+            return;
+        const float dx = e.position.x - pressAt_.x;
+        const float dy = e.position.y - pressAt_.y;
+        if (dx * dx + dy * dy >= px(4.0f) * px(4.0f)) {
+            dragged_ = true;
+            if (dragFn_)
+                dragFn_();
+        }
+    }
+
+    void mouseUp(const visage::MouseEvent&) override {
+        if (pressed_ && !dragged_ && prepareFn_)
+            prepareFn_();
+        pressed_ = false;
+        dragged_ = false;
+    }
+
+  private:
+    const char* label_;
+    unsigned tint_;
+    std::function<hba::kit::DragOut::Status()> statusFn_;
+    std::function<void()> prepareFn_;
+    std::function<void()> dragFn_;
+    hba::kit::DragOut::Status last_{};
+    visage::Point pressAt_{};
+    bool pressed_ = false;
+    bool dragged_ = false;
     Smooth hover_{0.0f};
 };
 
@@ -322,7 +453,6 @@ class PitchPill final : public Panel {
         if (!dragging_)
             return;
         if (!moved_) {
-            // Simple click advances by 1 semitone (Shift = down 1 semitone)
             const float cur = std::round(context_.model.get(ParamId::targetNote));
             const float next = std::clamp(cur + (e.isShiftDown() ? -1.0f : 1.0f), 24.0f, 84.0f);
             context_.model.set(ParamId::targetNote, next);
@@ -358,25 +488,35 @@ class PitchPill final : public Panel {
     Smooth hover_{0.0f};
 };
 
-// Left Hero: Playable Ballistic Trajectory Canvas with direct handles & live playhead.
+// Left Hero: Playable Ballistic Trajectory Canvas with direct handles, Touch Play, HUD & WAV/MIDI drag-out.
 class BallisticHero final : public Panel {
   public:
     BallisticHero(Context& ctx, std::shared_ptr<Pictured> pictured)
         : Panel(ctx), pictured_(std::move(pictured)), fireBtn_(ctx, ParamId::fire, "FIRE", crimsonColour(), true),
           latchBtn_(ctx, ParamId::latch, "LATCH", apexColour(), false),
+          touchBtn_(ctx, ParamId::touchPlay, "TOUCH", crimsonColour(), false),
           freezeBtn_(ctx, ParamId::freeze, "FREEZE", fusionColour(), false),
           revBtn_(ctx, ParamId::reverse, "REV", fusionColour(), false),
           shapePill_(ctx, ParamId::shape, nullptr, crimsonColour()),
           trigPill_(ctx, ParamId::trigger, nullptr, fusionColour()),
-          spanPill_(ctx, ParamId::span, nullptr, apexColour()), pitchPill_(ctx) {
+          spanPill_(ctx, ParamId::span, nullptr, apexColour()), pitchPill_(ctx),
+          wavPill_(
+              ctx, "WAV \xe2\x86\x97", fusionColour(), [&ctx] { return ctx.model.wavExportStatus(); },
+              [&ctx] { ctx.model.renderPhraseWav(); }, [&ctx] { ctx.model.dragPhraseWav(); }),
+          midiPill_(
+              ctx, "MIDI \xe2\x86\x97", apexColour(), [] { return hba::kit::DragOut::Status{true, false, false, {}}; },
+              {}, [&ctx] { ctx.model.dragPhraseMidi(); }) {
         addChild(&fireBtn_);
         addChild(&latchBtn_);
+        addChild(&touchBtn_);
         addChild(&freezeBtn_);
         addChild(&revBtn_);
         addChild(&shapePill_);
         addChild(&trigPill_);
         addChild(&spanPill_);
         addChild(&pitchPill_);
+        addChild(&wavPill_);
+        addChild(&midiPill_);
     }
 
     ~BallisticHero() override { endActiveDrag(); }
@@ -385,26 +525,36 @@ class BallisticHero final : public Panel {
         const float h = px(20.0f);
         const float y = px(8.0f);
         float x = px(12.0f);
-        const float gap = px(6.0f);
+        const float gap = px(5.0f);
 
-        fireBtn_.setBounds(x, y, px(54.0f), h);
-        x += px(54.0f) + gap;
-        latchBtn_.setBounds(x, y, px(60.0f), h);
+        fireBtn_.setBounds(x, y, px(50.0f), h);
+        x += px(50.0f) + gap;
+        latchBtn_.setBounds(x, y, px(56.0f), h);
+        x += px(56.0f) + gap;
+        touchBtn_.setBounds(x, y, px(56.0f), h);
+        x += px(56.0f) + gap;
+        freezeBtn_.setBounds(x, y, px(60.0f), h);
         x += px(60.0f) + gap;
-        freezeBtn_.setBounds(x, y, px(66.0f), h);
-        x += px(66.0f) + gap;
-        revBtn_.setBounds(x, y, px(48.0f), h);
+        revBtn_.setBounds(x, y, px(44.0f), h);
 
         float rx = width() - px(12.0f);
-        const float pw = px(82.0f);
+        const float pw = px(80.0f);
         rx -= pw;
         pitchPill_.setBounds(rx, y, pw, h);
-        rx -= gap + px(66.0f);
-        spanPill_.setBounds(rx, y, px(66.0f), h);
-        rx -= gap + px(74.0f);
-        trigPill_.setBounds(rx, y, px(74.0f), h);
-        rx -= gap + px(70.0f);
-        shapePill_.setBounds(rx, y, px(70.0f), h);
+        rx -= gap + px(64.0f);
+        spanPill_.setBounds(rx, y, px(64.0f), h);
+        rx -= gap + px(72.0f);
+        trigPill_.setBounds(rx, y, px(72.0f), h);
+        rx -= gap + px(68.0f);
+        shapePill_.setBounds(rx, y, px(68.0f), h);
+
+        // Bottom-right WAV & MIDI drag-out badges aligned cleanly under Beat 1
+        const float exH = px(15.5f);
+        const float exY = height() - px(19.0f);
+        const float midiW = px(52.0f);
+        const float wavW = px(52.0f);
+        midiPill_.setBounds(width() - px(12.0f) - midiW, exY, midiW, exH);
+        wavPill_.setBounds(width() - px(12.0f) - midiW - px(5.0f) - wavW, exY, wavW, exH);
     }
 
     void tick() override {
@@ -450,7 +600,7 @@ class BallisticHero final : public Panel {
             hba::ui::colour::withAlpha(fusionColour(), 0.045f + 0.06f * (e.phraseActive ? e.fusion : 0.0f)));
         canvas.rectangle(pr.l, pr.t, pr.w, std::max(0.0f, y30 - pr.t));
 
-        // Horizontal frequency guides (4 Hz, 10 Hz, 30 Hz Fusion, Target Pitch)
+        // Horizontal frequency guides
         constexpr std::array<std::pair<float, const char*>, 4> kGuides{
             {{4.0f, "4 Hz"}, {10.0f, "10 Hz"}, {100.0f, "100 Hz"}, {440.0f, "440 Hz"}}};
         for (const auto& [hz, lbl] : kGuides) {
@@ -459,6 +609,18 @@ class BallisticHero final : public Panel {
             canvas.setColor(t.inkA(0.32f));
             canvas.text(lbl, hba::kit::font(context_, 8.2f, Weight::regular), visage::Font::kRight, px(2.0f),
                         gy - px(6.0f), pr.l - px(8.0f), px(12.0f));
+        }
+
+        // Subtle pitch note guide ticks along right edge when dragging Target Pitch
+        if (dragMode_ == DragMode::pitch || hoverHandle_ == 3) {
+            constexpr std::array<int, 7> kNotes{36, 41, 48, 53, 60, 67, 72};
+            for (int midi : kNotes) {
+                const float ny = hzToY(static_cast<float>(hba::dsp::midiToHz(static_cast<double>(midi))));
+                hline(canvas, pr.r - px(26.0f), ny, px(26.0f), 1.0f, hba::ui::colour::withAlpha(apexColour(), 0.30f));
+                canvas.setColor(hba::ui::colour::withAlpha(apexColour(), 0.65f));
+                canvas.text(hba::core::midiNoteName(midi), hba::kit::font(context_, 7.6f, Weight::medium),
+                            visage::Font::kRight, pr.r - px(52.0f), ny - px(5.5f), px(22.0f), px(11.0f));
+            }
         }
 
         // Glowing 30 Hz Temporal-Fusion Horizon (dashed)
@@ -479,7 +641,7 @@ class BallisticHero final : public Panel {
             vline(canvas, gx, pr.t, pr.h, 1.0f, t.inkA(0.05f));
         }
 
-        // Solved Hit Pillars compressing along the floor into the fusion zone
+        // Solved Hit Pillars scaled by Ballistic Dynamics contour (crescendo ramps up; gravity bounce decays down!)
         const float pillarFloor = pr.b;
         for (int i = 0; i < now.traj.hitCount; ++i) {
             const float hu = now.traj.hitU[static_cast<std::size_t>(i)];
@@ -489,15 +651,19 @@ class BallisticHero final : public Panel {
             const float rateHz = now.traj.hz[static_cast<std::size_t>(idx)];
             const float fAmt = static_cast<float>(hba::dsp::fusionAmountForHz(rateHz));
             const float hy = hzToY(rateHz);
+            const float dynScale = static_cast<float>(
+                std::clamp(ballisticDynamicsGain(static_cast<double>(hu), now.dynamics), 0.14, 1.22));
             const bool passed = e.phraseActive && (hu <= e.phraseProgress);
             const float distPlay = e.phraseActive ? std::abs(hu - e.phraseProgress) : 1.0f;
             const float flash = e.phraseActive ? std::max(0.0f, 1.0f - distPlay * 14.0f) : 0.0f;
 
             const unsigned col = hba::ui::colour::lerpArgb(
-                hba::ui::colour::withAlpha(crimsonColour(), 0.30f + 0.35f * fAmt), apexColour(), flash);
+                hba::ui::colour::withAlpha(crimsonColour(), (0.26f + 0.36f * fAmt) * (0.45f + 0.55f * dynScale)),
+                apexColour(), flash);
             canvas.setColor(passed ? hba::ui::colour::lerpArgb(crimsonColour(), apexColour(), flash) : col);
-            const float pillarTop = lerp(pillarFloor - px(18.0f), hy, 0.28f + 0.32f * fAmt);
-            canvas.segment(hx, pillarFloor, hx, pillarTop, std::max(1.0f, px(1.3f + 0.9f * flash)), true);
+            const float rawTop = lerp(pillarFloor - px(18.0f), hy, 0.28f + 0.32f * fAmt);
+            const float pillarH = std::max(px(4.0f), (pillarFloor - rawTop) * dynScale);
+            canvas.segment(hx, pillarFloor, hx, pillarFloor - pillarH, std::max(1.0f, px(1.3f + 0.9f * flash)), true);
         }
 
         // Continuous ballistic trajectory curve + oscillating fused bass waveform ribbon above 30 Hz
@@ -511,7 +677,6 @@ class BallisticHero final : public Panel {
             const float x0 = uToX(u0), y0 = hzToY(f0);
             const float x1 = uToX(u1), y1 = hzToY(f1);
 
-            // Oscillating waveform shimmer envelope when fused (> 30 Hz)
             if (fus > 0.15f) {
                 const float amp = px(5.5f) * fus * (e.phraseActive ? (1.0f + 0.45f * e.fusion) : 0.85f);
                 const float ph0 = u0 * 92.0f + (e.phraseActive ? e.phraseProgress * 28.0f : 0.0f);
@@ -536,41 +701,73 @@ class BallisticHero final : public Panel {
         if (e.phraseActive) {
             const float pxPos = uToX(e.phraseProgress);
             const float pyPos = hzToY(e.instHz);
-            canvas.setColor(hba::ui::colour::withAlpha(apexColour(), 0.45f));
             vline(canvas, pxPos, pr.t, pr.h, px(1.4f), hba::ui::colour::withAlpha(apexColour(), 0.50f));
             canvas.setColor(apexColour());
             canvas.circle(pxPos - px(4.5f), pyPos - px(4.5f), px(9.0f));
-        }
-
-        // Precision hover crosshairs when dragging/hovering
-        if (dragMode_ != DragMode::none) {
-            const auto apexPt = apexHandlePos(now, pr);
-            hline(canvas, pr.l, apexPt.y, pr.w, 1.0f, t.inkA(0.10f));
-            vline(canvas, apexPt.x, pr.t, pr.h, 1.0f, t.inkA(0.10f));
         }
 
         // Three direct interactive handles: Start Rate (left), Apex x Curve (middle), Target Pitch (right)
         const auto startPt = startHandlePos(now, pr);
         const auto apexPt = apexHandlePos(now, pr);
         const auto pitchPt = pitchHandlePos(now, pr);
+
+        if (dragMode_ != DragMode::none) {
+            const visage::Point activePt =
+                dragMode_ == DragMode::start ? startPt : (dragMode_ == DragMode::pitch ? pitchPt : apexPt);
+            hline(canvas, pr.l, activePt.y, pr.w, 1.0f, t.inkA(0.11f));
+            vline(canvas, activePt.x, pr.t, pr.h, 1.0f, t.inkA(0.11f));
+        }
+
         drawHandle(canvas, startPt, "START", fusionColour(), hoverHandle_ == 1 || dragMode_ == DragMode::start);
         drawHandle(canvas, apexPt, "CURVE", crimsonColour(), hoverHandle_ == 2 || dragMode_ == DragMode::apexCurve);
         drawHandle(canvas, pitchPt, hba::core::midiNoteName(static_cast<int>(std::lround(now.targetNote))).c_str(),
                    apexColour(), hoverHandle_ == 3 || dragMode_ == DragMode::pitch);
 
-        // Bottom caption strip inside hero
-        char footer[128];
+        // Floating precision cursor HUD pill while dragging any handle
+        if (dragMode_ != DragMode::none) {
+            char hud[96];
+            visage::Point anchor = apexPt;
+            if (dragMode_ == DragMode::start) {
+                anchor = startPt;
+                std::snprintf(hud, sizeof hud, "START %s  \xc2\xb7  %s",
+                              choiceText(context_, ParamId::startRate).c_str(), hzText(now.startHz).c_str());
+            } else if (dragMode_ == DragMode::pitch) {
+                anchor = pitchPt;
+                std::snprintf(hud, sizeof hud, "%s  \xc2\xb7  %s  \xc2\xb7  N=%d",
+                              hba::core::midiNoteName(static_cast<int>(std::lround(now.targetNote))).c_str(),
+                              hzText(now.targetHz).c_str(), now.traj.totalHits);
+            } else {
+                std::snprintf(hud, sizeof hud, "APEX %d%%  \xc2\xb7  CURVE %+d%%  \xc2\xb7  N=%d",
+                              static_cast<int>(std::lround(now.apex * 100.0)),
+                              static_cast<int>(std::lround(now.curve * 100.0)), now.traj.totalHits);
+            }
+            const float hudW = px(176.0f);
+            const float hudH = px(18.0f);
+            const float hudX = std::clamp(anchor.x - hudW * 0.5f, pr.l + px(4.0f), pr.r - hudW - px(4.0f));
+            const float hudY = (anchor.y - hudH - px(14.0f) > pr.t + px(2.0f)) ? (anchor.y - hudH - px(14.0f))
+                                                                               : (anchor.y + px(14.0f));
+            canvas.setColor(t.bgA(0.92f));
+            canvas.roundedRectangle(hudX, hudY, hudW, hudH, px(4.0f));
+            canvas.setColor(hba::ui::colour::withAlpha(crimsonColour(), 0.65f));
+            canvas.roundedRectangleBorder(hudX, hudY, hudW, hudH, px(4.0f), 1.0f);
+            canvas.setColor(t.ink);
+            canvas.text(hud, hba::kit::font(context_, 8.4f, Weight::semibold), visage::Font::kCenter, hudX, hudY, hudW,
+                        hudH);
+        }
+
+        // Bottom caption strip inside hero (leaves clean room on right for WAV & MIDI drag pills)
+        char footer[144];
+        const char* relTag = (now.release == ReleaseMode::snap)
+                                 ? "   \xc2\xb7   B1 SNAP"
+                                 : ((now.release == ReleaseMode::ring) ? "   \xc2\xb7   B1 RING" : "");
         std::snprintf(footer, sizeof footer,
-                      "N = %d HITS   \xc2\xb7   %s \xe2\x86\x92 %s (%s)   \xc2\xb7   BEAT 1 LOCK \xc2\xb1%.2f ms",
+                      "N = %d HITS   \xc2\xb7   %s \xe2\x86\x92 %s (%s)   \xc2\xb7   LOCK \xc2\xb1%.2f ms%s",
                       now.traj.totalHits, hzText(now.startHz).c_str(),
                       hba::core::midiNoteName(static_cast<int>(std::lround(now.targetNote))).c_str(),
-                      hzText(now.targetHz).c_str(), static_cast<double>(e.landingErrMs));
+                      hzText(now.targetHz).c_str(), static_cast<double>(e.landingErrMs), relTag);
         canvas.setColor(t.inkA(0.56f));
-        canvas.text(footer, hba::kit::font(context_, 8.8f, Weight::medium), visage::Font::kLeft, pr.l, pr.b + px(4.0f),
-                    pr.w * 0.72f, px(14.0f));
-        canvas.setColor(t.inkA(0.36f));
-        canvas.text("DRAG CURVE  \xc2\xb7  WHEEL BEND", hba::kit::font(context_, 8.2f, Weight::regular),
-                    visage::Font::kRight, pr.l + pr.w * 0.65f, pr.b + px(4.0f), pr.w * 0.35f, px(14.0f));
+        canvas.text(footer, hba::kit::font(context_, 8.6f, Weight::medium), visage::Font::kLeft, pr.l, pr.b + px(4.0f),
+                    pr.w - px(118.0f), px(14.0f));
     }
 
     void mouseEnter(const visage::MouseEvent&) override { hover_.target = 1.0f; }
@@ -588,7 +785,7 @@ class BallisticHero final : public Panel {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        if (e.position.y < px(36.0f))
+        if (e.position.y < px(36.0f) || e.position.y > height() - px(21.0f))
             return;
         if (e.isRightButton()) {
             const int h = hitTestHandle(e.position);
@@ -614,6 +811,13 @@ class BallisticHero final : public Panel {
             dragMode_ = DragMode::apexCurve;
             context_.model.beginPair(ParamId::apex, ParamId::curve);
         }
+
+        // TOUCH Play: touching anywhere on the ballistic canvas immediately fires live while held!
+        if (flagOf(context_, ParamId::touchPlay) && !touchFiring_) {
+            touchFiring_ = true;
+            context_.model.beginJoined(ParamId::fire);
+            context_.model.set(ParamId::fire, 1.0f);
+        }
         applyDrag(e.position, e.isShiftDown());
     }
 
@@ -636,6 +840,11 @@ class BallisticHero final : public Panel {
             m.beginNudge(ParamId::targetNote);
             m.set(ParamId::targetNote, next);
             m.end(ParamId::targetNote);
+        } else if (e.isShiftDown()) {
+            const float next = std::clamp(m.get(ParamId::dynamics) + dir * 0.10f, -1.0f, 1.0f);
+            m.beginNudge(ParamId::dynamics);
+            m.set(ParamId::dynamics, next);
+            m.end(ParamId::dynamics);
         } else {
             const float next = std::clamp(m.get(ParamId::curve) + dir * 0.08f, -1.0f, 1.0f);
             m.beginNudge(ParamId::curve);
@@ -703,7 +912,7 @@ class BallisticHero final : public Panel {
         canvas.circle(p.x - rad, p.y - rad, rad * 2.0f);
         canvas.setColor(col);
         canvas.ring(p.x - rad, p.y - rad, rad * 2.0f, px(2.0f));
-        if (active) {
+        if (active && dragMode_ == DragMode::none) {
             canvas.setColor(context_.theme.ink);
             canvas.text(tag, hba::kit::font(context_, 8.2f, Weight::semibold), visage::Font::kCenter, p.x - px(26.0f),
                         p.y - rad - px(14.0f), px(52.0f), px(12.0f));
@@ -750,9 +959,14 @@ class BallisticHero final : public Panel {
     }
 
     void endActiveDrag() {
+        auto& m = context_.model;
+        if (touchFiring_) {
+            touchFiring_ = false;
+            m.set(ParamId::fire, 0.0f);
+            m.end(ParamId::fire);
+        }
         if (dragMode_ == DragMode::none)
             return;
-        auto& m = context_.model;
         if (dragMode_ == DragMode::start) {
             if (choiceOf(context_, ParamId::startRate) == 6)
                 m.end(ParamId::startHz);
@@ -769,11 +983,13 @@ class BallisticHero final : public Panel {
     enum class DragMode { none, start, apexCurve, pitch };
 
     std::shared_ptr<Pictured> pictured_;
-    PillToggle fireBtn_, latchBtn_, freezeBtn_, revBtn_;
+    PillToggle fireBtn_, latchBtn_, touchBtn_, freezeBtn_, revBtn_;
     CyclePill shapePill_, trigPill_, spanPill_;
     PitchPill pitchPill_;
+    ExportPill wavPill_, midiPill_;
 
     DragMode dragMode_ = DragMode::none;
+    bool touchFiring_ = false;
     int hoverHandle_ = 0;
     int lastHoverHandle_ = 0;
     float lastPicKey_ = -1.0f;
@@ -782,13 +998,30 @@ class BallisticHero final : public Panel {
     Smooth hover_{0.0f};
 };
 
-// Right Hero: Live Captured Hit Waveform + 2D Fusion Carrier x Filter Cutoff Performance Pad.
+// Right Hero: Live/Sample/Kit Waveform (with Last-4 Hit History, Load, Pin & Audition) + 2D Fusion Pad.
 class FusionCoreHero final : public Panel {
   public:
     FusionCoreHero(Context& ctx, std::shared_ptr<Pictured> pictured)
         : Panel(ctx), pictured_(std::move(pictured)), sourcePill_(ctx, ParamId::source, nullptr, fusionColour()),
-          kitPill_(ctx, ParamId::kitHit, nullptr, apexColour()),
+          kitPill_(ctx, ParamId::kitHit, nullptr, apexColour(), [&ctx] { ctx.model.auditionHit(); }),
           tonePill_(ctx, ParamId::carrierTone, nullptr, crimsonColour()) {
+        kitPill_.setCustomLabel([&ctx] {
+            if (static_cast<SourceMode>(choiceOf(ctx, ParamId::source)) == SourceMode::sample) {
+                if (ctx.model.hasUserSample()) {
+                    const std::string n = ctx.model.userSampleName();
+                    return truncateLabel(n.empty() ? "Sample" : n, 11);
+                }
+                return std::string("Load WAV\xe2\x80\xa6");
+            }
+            return choiceText(ctx, ParamId::kitHit);
+        });
+        kitPill_.setOnAltClick([&ctx] {
+            if (static_cast<SourceMode>(choiceOf(ctx, ParamId::source)) == SourceMode::sample) {
+                ctx.model.browseUserSample();
+                return true;
+            }
+            return false;
+        });
         addChild(&sourcePill_);
         addChild(&kitPill_);
         addChild(&tonePill_);
@@ -812,13 +1045,17 @@ class FusionCoreHero final : public Panel {
             return;
         const auto& e = context_.model.visuals().engine;
         const float pk = pictured_->key();
-        const float liveKey = e.active ? (e.fusion * 100.0f + e.subCorr * 17.0f + e.hitWave[0] * 31.0f) : 0.0f;
+        const bool dragDrop = context_.model.fileDragActive();
+        const float liveKey = (e.active ? (e.fusion * 100.0f + e.subCorr * 17.0f) : 0.0f) + e.hitWave[0] * 31.0f +
+                              static_cast<float>(e.activeHitSlot * 7 + e.lockedHitSlot * 13 + e.hitSlotCount * 23 +
+                                                 e.activeSourceKind * 41);
         const bool anim = hover_.step(context_.dt, 0.08f);
         const bool changed = (pk != lastPicKey_) || (std::abs(liveKey - lastLiveKey_) > 0.02f) ||
-                             (e.capturedLive != lastCaptured_) || anim;
+                             (e.capturedLive != lastCaptured_) || (dragDrop != lastDragDrop_) || anim;
         lastPicKey_ = pk;
         lastLiveKey_ = liveKey;
         lastCaptured_ = e.capturedLive;
+        lastDragDrop_ = dragDrop;
         if (changed)
             redraw();
     }
@@ -835,16 +1072,25 @@ class FusionCoreHero final : public Panel {
         canvas.roundedRectangleBorder(0.5f, 0.5f, width() - 1.0f, height() - 1.0f, r, 1.0f);
         hline(canvas, px(12.0f), px(35.0f), width() - px(24.0f), 1.0f, t.inkA(0.06f));
 
-        // Upper strip: Latched Transient Waveform + Hit Offset + PSOLA Grain Window
+        // Upper strip: Active Transient Waveform (Live / Sample / Kit) + Last-4 Hit Chips + Load / Pin
         const Rect waveR = waveRect();
-        canvas.setColor(t.bg);
+        const bool dropHover = context_.model.fileDragActive();
+        canvas.setColor(dropHover ? hba::ui::colour::withAlpha(crimsonColour(), 0.14f) : t.bg);
         canvas.roundedRectangle(waveR.x, waveR.y, waveR.w, waveR.h, px(4.0f));
+        if (dropHover) {
+            canvas.setColor(crimsonColour());
+            canvas.roundedRectangleBorder(waveR.x, waveR.y, waveR.w, waveR.h, px(4.0f), px(1.5f));
+        }
         const float midY = waveR.y + waveR.h * 0.5f;
         hline(canvas, waveR.x, midY, waveR.w, 1.0f, t.inkA(0.06f));
 
+        // Determine active source presentation
+        const bool isLive = (e.activeSourceKind == 1 && e.capturedLive);
+        const bool isSample = (e.activeSourceKind == 2 && context_.model.hasUserSample());
+        const unsigned waveCol = isLive ? fusionColour() : (isSample ? crimsonColour() : apexColour());
+
         // Draw 64-bin transient envelope
         const float binW = waveR.w / static_cast<float>(TelemetrySnapshot::kWaveBins);
-        const unsigned waveCol = (now.source != SourceMode::internal && e.capturedLive) ? fusionColour() : apexColour();
         for (int b = 0; b < TelemetrySnapshot::kWaveBins; ++b) {
             const float amp = std::clamp(e.hitWave[static_cast<std::size_t>(b)], 0.0f, 1.0f);
             const float bh = std::max(1.0f, amp * waveR.h * 0.44f);
@@ -861,17 +1107,74 @@ class FusionCoreHero final : public Panel {
         canvas.rectangle(sx, waveR.y, winU * waveR.w, waveR.h);
         vline(canvas, sx, waveR.y, waveR.h, px(1.8f), crimsonColour());
 
-        // Crisp semi-opaque badge scrims so LIVE HIT / KIT HIT and offset stay razor legible over loud transients
-        const bool isLive = (now.source != SourceMode::internal && e.capturedLive);
-        canvas.setColor(t.bgA(0.76f));
-        canvas.roundedRectangle(waveR.x + px(4.0f), waveR.y + px(3.0f), px(52.0f), px(12.0f), px(3.0f));
-        canvas.roundedRectangle(waveR.x + waveR.w - px(52.0f), waveR.y + px(3.0f), px(48.0f), px(12.0f), px(3.0f));
-        canvas.setColor(isLive ? fusionColour() : t.inkA(0.72f));
-        canvas.text(isLive ? "LIVE HIT" : "KIT HIT", hba::kit::font(context_, 7.8f, Weight::semibold),
-                    visage::Font::kCenter, waveR.x + px(4.0f), waveR.y + px(3.0f), px(52.0f), px(12.0f));
-        canvas.setColor(t.inkA(0.68f));
-        canvas.text(msText(now.captureStartMs), hba::kit::font(context_, 8.0f, Weight::regular), visage::Font::kCenter,
-                    waveR.x + waveR.w - px(52.0f), waveR.y + px(3.0f), px(48.0f), px(12.0f));
+        if (dropHover) {
+            canvas.setColor(t.ink);
+            canvas.text("DROP AUDIO SAMPLE (WAV / AIFF / FLAC)", hba::kit::font(context_, 8.6f, Weight::semibold),
+                        visage::Font::kCenter, waveR.x, waveR.y, waveR.w, waveR.h);
+        } else {
+            // Top-left clickable Audition badge with crisp vector play triangle
+            const Rect audR = auditionBadgeRect(waveR);
+            canvas.setColor(t.bgA(0.80f));
+            canvas.roundedRectangle(audR.x, audR.y, audR.w, audR.h, px(3.0f));
+            const unsigned badgeCol = isLive ? fusionColour() : (isSample ? crimsonColour() : t.inkA(0.76f));
+            canvas.setColor(badgeCol);
+            const float tx = audR.x + px(5.5f);
+            const float ty = audR.y + audR.h * 0.5f;
+            canvas.triangle(tx, ty - px(2.8f), tx + px(4.6f), ty, tx, ty + px(2.8f));
+            const char* srcLbl = isLive ? "LIVE" : (isSample ? "SAMPLE" : "KIT");
+            canvas.text(srcLbl, hba::kit::font(context_, 7.8f, Weight::semibold), visage::Font::kLeft,
+                        audR.x + px(13.0f), audR.y, audR.w - px(15.0f), audR.h);
+
+            // Top-right LOAD button + offset readout
+            const Rect loadR = loadBadgeRect(waveR);
+            canvas.setColor(t.bgA(0.82f));
+            canvas.roundedRectangle(loadR.x, loadR.y, loadR.w, loadR.h, px(3.0f));
+            canvas.setColor(t.inkA(0.22f));
+            canvas.roundedRectangleBorder(loadR.x, loadR.y, loadR.w, loadR.h, px(3.0f), 1.0f);
+            canvas.setColor(t.inkA(0.82f));
+            canvas.text("LOAD", hba::kit::font(context_, 7.6f, Weight::semibold), visage::Font::kCenter, loadR.x,
+                        loadR.y, loadR.w, loadR.h);
+
+            const float msW = px(40.0f);
+            const float msX = loadR.x - msW - px(4.0f);
+            canvas.setColor(t.bgA(0.76f));
+            canvas.roundedRectangle(msX, loadR.y, msW, loadR.h, px(3.0f));
+            canvas.setColor(t.inkA(0.68f));
+            canvas.text(msText(now.captureStartMs), hba::kit::font(context_, 7.8f, Weight::regular),
+                        visage::Font::kCenter, msX, loadR.y, msW, loadR.h);
+
+            // Bottom-left Last-4 Hit History chips + PIN button when Live/Auto source has captured hits
+            const bool showLiveHistory =
+                (e.hitSlotCount > 0) && (now.source == SourceMode::automatic || now.source == SourceMode::live);
+            if (showLiveHistory) {
+                for (int s = 0; s < 4; ++s) {
+                    const Rect chip = hitSlotRect(waveR, s);
+                    const bool active = (e.activeHitSlot == s);
+                    const bool locked = (e.lockedHitSlot == s);
+                    const float pk = e.hitSlotPeaks[static_cast<std::size_t>(s)];
+                    canvas.setColor(locked
+                                        ? hba::ui::colour::withAlpha(apexColour(), 0.28f)
+                                        : (active ? hba::ui::colour::withAlpha(fusionColour(), 0.25f) : t.bgA(0.76f)));
+                    canvas.roundedRectangle(chip.x, chip.y, chip.w, chip.h, px(2.5f));
+                    canvas.setColor(locked ? apexColour()
+                                           : (active ? fusionColour() : t.inkA(pk > 0.01f ? 0.24f : 0.09f)));
+                    canvas.roundedRectangleBorder(chip.x, chip.y, chip.w, chip.h, px(2.5f), 1.0f);
+                    char num[4];
+                    std::snprintf(num, sizeof num, "%d", s + 1);
+                    canvas.setColor(pk > 0.01f ? t.ink : t.inkA(0.32f));
+                    canvas.text(num, hba::kit::font(context_, 7.6f, Weight::semibold), visage::Font::kCenter, chip.x,
+                                chip.y, chip.w, chip.h);
+                }
+                const Rect pinR = pinBadgeRect(waveR);
+                canvas.setColor(t.bgA(0.80f));
+                canvas.roundedRectangle(pinR.x, pinR.y, pinR.w, pinR.h, px(2.5f));
+                canvas.setColor(hba::ui::colour::withAlpha(fusionColour(), 0.50f));
+                canvas.roundedRectangleBorder(pinR.x, pinR.y, pinR.w, pinR.h, px(2.5f), 1.0f);
+                canvas.setColor(fusionColour());
+                canvas.text("PIN", hba::kit::font(context_, 7.4f, Weight::semibold), visage::Font::kCenter, pinR.x,
+                            pinR.y, pinR.w, pinR.h);
+            }
+        }
 
         // Lower box: 2D Filter Cutoff (X) x Fusion Carrier (Y) Sculpt Pad
         const Rect padR = padRect();
@@ -884,7 +1187,7 @@ class FusionCoreHero final : public Panel {
         hline(canvas, padR.x, padR.y + padR.h * 0.5f, padR.w, 1.0f, t.inkA(0.055f));
         vline(canvas, padR.x + padR.w * 0.5f, padR.y, padR.h, 1.0f, t.inkA(0.055f));
 
-        // Soft glowing radial energy halo at current Cutoff x Fusion coordinate
+        // Soft glowing radial energy halo + tightening harmonic phase-lock ring at Cutoff x Fusion
         const float cxU = kFreqAxis.unit(static_cast<float>(now.filterCutoffHz));
         const float cyU = std::clamp(static_cast<float>(now.fusionDrive), 0.0f, 1.0f);
         const float pxDot = padR.x + cxU * padR.w;
@@ -893,9 +1196,15 @@ class FusionCoreHero final : public Panel {
         hline(canvas, padR.x, pyDot, padR.w, 1.0f, hba::ui::colour::withAlpha(crimsonColour(), 0.22f));
         vline(canvas, pxDot, padR.y, padR.h, 1.0f, hba::ui::colour::withAlpha(crimsonColour(), 0.22f));
 
-        const float halo = px(18.0f + 12.0f * (e.phraseActive ? e.fusion : 0.25f));
+        const float liveFus = e.phraseActive ? std::clamp(e.fusion, 0.0f, 1.0f) : 0.0f;
+        const float halo = px(18.0f + 12.0f * (e.phraseActive ? liveFus : 0.25f));
         canvas.setColor(hba::ui::colour::withAlpha(crimsonColour(), 0.16f + 0.14f * hover_.value));
         canvas.circle(pxDot - halo, pyDot - halo, halo * 2.0f);
+
+        // Harmonic phase-lock ring tightens crisply onto the dot as Fusion crosses 30 Hz
+        const float lockRad = px(16.0f - 7.5f * liveFus);
+        canvas.setColor(hba::ui::colour::withAlpha(fusionColour(), 0.18f + 0.62f * liveFus));
+        canvas.ring(pxDot - lockRad, pyDot - lockRad, lockRad * 2.0f, px(1.2f + 0.7f * liveFus));
 
         const float dotR = px(5.5f);
         canvas.setColor(t.bg);
@@ -915,14 +1224,20 @@ class FusionCoreHero final : public Panel {
         canvas.text("WHEEL: SUB", hba::kit::font(context_, 7.8f, Weight::regular), visage::Font::kRight,
                     padR.x + padR.w - px(82.0f), padR.y + px(4.0f), px(72.0f), px(11.0f));
 
-        // Footer: Live Sub Mono Correlation + Fusion Percentage
-        char status[96];
-        std::snprintf(status, sizeof status, "FUSION %d%%   \xc2\xb7   SUB %s %.2f   \xc2\xb7   %s",
-                      static_cast<int>(std::lround((e.phraseActive ? e.fusion : 0.0f) * 100.0f)),
-                      now.subLock ? "MONO" : "WIDE", static_cast<double>(e.subCorr),
-                      hzText(now.filterCutoffHz).c_str());
+        // Footer: Live Fusion %, Sub Mono Correlation, Cutoff & active Chord badge
+        char status[112];
+        if (now.chord != ChordMode::mono) {
+            std::snprintf(status, sizeof status, "FUS %d%%  \xc2\xb7  %s  \xc2\xb7  SUB %.2f  \xc2\xb7  %s",
+                          static_cast<int>(std::lround(liveFus * 100.0f)),
+                          choiceText(context_, ParamId::chordMode).c_str(), static_cast<double>(e.subCorr),
+                          hzText(now.filterCutoffHz).c_str());
+        } else {
+            std::snprintf(status, sizeof status, "FUSION %d%%   \xc2\xb7   SUB %s %.2f   \xc2\xb7   %s",
+                          static_cast<int>(std::lround(liveFus * 100.0f)), now.subLock ? "MONO" : "WIDE",
+                          static_cast<double>(e.subCorr), hzText(now.filterCutoffHz).c_str());
+        }
         canvas.setColor(t.inkA(0.56f));
-        canvas.text(status, hba::kit::font(context_, 8.6f, Weight::medium), visage::Font::kLeft, padR.x,
+        canvas.text(status, hba::kit::font(context_, 8.5f, Weight::medium), visage::Font::kLeft, padR.x,
                     height() - px(18.0f), padR.w, px(14.0f));
     }
 
@@ -943,11 +1258,38 @@ class FusionCoreHero final : public Panel {
             return;
         endDrag();
         if (e.position.y <= wr.y + wr.h + px(4.0f)) {
+            // Check compact action badges inside waveform strip first
+            if (contains(auditionBadgeRect(wr), e.position)) {
+                context_.model.auditionHit();
+                return;
+            }
+            if (contains(loadBadgeRect(wr), e.position)) {
+                context_.model.browseUserSample();
+                return;
+            }
+            const auto& eng = context_.model.visuals().engine;
+            const auto srcMode = static_cast<SourceMode>(choiceOf(context_, ParamId::source));
+            if (eng.hitSlotCount > 0 && (srcMode == SourceMode::automatic || srcMode == SourceMode::live)) {
+                for (int s = 0; s < 4; ++s) {
+                    if (contains(hitSlotRect(wr, s), e.position)) {
+                        const int nextSlot = (eng.lockedHitSlot == s) ? -1 : s;
+                        context_.model.selectHitSlot(nextSlot);
+                        context_.model.auditionHit();
+                        redraw();
+                        return;
+                    }
+                }
+                if (contains(pinBadgeRect(wr), e.position)) {
+                    context_.model.pinLiveCapture();
+                    redraw();
+                    return;
+                }
+            }
             drag_ = Drag::offset;
             context_.model.begin(ParamId::captureStart);
             applyOffset(e.position);
         } else if (e.position.y >= pr.y - px(4.0f)) {
-            if (e.repeatClickCount() >= 2) {
+            if (e.repeatClickCount() >= 2 && !flagOf(context_, ParamId::touchPlay)) {
                 auto& m = context_.model;
                 m.beginPair(ParamId::filterCutoff, ParamId::fusionDrive);
                 m.set(ParamId::filterCutoff, spec(ParamId::filterCutoff).def);
@@ -958,6 +1300,11 @@ class FusionCoreHero final : public Panel {
             }
             drag_ = Drag::pad;
             context_.model.beginPair(ParamId::filterCutoff, ParamId::fusionDrive);
+            if (flagOf(context_, ParamId::touchPlay) && !touchFiring_) {
+                touchFiring_ = true;
+                context_.model.beginJoined(ParamId::fire);
+                context_.model.set(ParamId::fire, 1.0f);
+            }
             applyPad(e.position);
         }
     }
@@ -996,8 +1343,25 @@ class FusionCoreHero final : public Panel {
         float x, y, w, h;
     };
 
-    Rect waveRect() const { return {px(12.0f), px(42.0f), width() - px(24.0f), px(54.0f)}; }
-    Rect padRect() const { return {px(12.0f), px(104.0f), width() - px(24.0f), height() - px(126.0f)}; }
+    static bool contains(const Rect& r, visage::Point p) {
+        return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+    }
+
+    Rect waveRect() const { return {px(12.0f), px(42.0f), width() - px(24.0f), px(56.0f)}; }
+    Rect padRect() const { return {px(12.0f), px(106.0f), width() - px(24.0f), height() - px(128.0f)}; }
+    Rect auditionBadgeRect(const Rect& wr) const { return {wr.x + px(4.0f), wr.y + px(3.0f), px(54.0f), px(13.0f)}; }
+    Rect loadBadgeRect(const Rect& wr) const {
+        return {wr.x + wr.w - px(40.0f), wr.y + px(3.0f), px(36.0f), px(13.0f)};
+    }
+    Rect hitSlotRect(const Rect& wr, int idx) const {
+        const float w = px(15.0f);
+        const float h = px(13.0f);
+        return {wr.x + px(4.0f) + static_cast<float>(idx) * (w + px(3.0f)), wr.y + wr.h - h - px(3.0f), w, h};
+    }
+    Rect pinBadgeRect(const Rect& wr) const {
+        const float h = px(13.0f);
+        return {wr.x + px(4.0f) + 4.0f * px(18.0f) + px(2.0f), wr.y + wr.h - h - px(3.0f), px(28.0f), h};
+    }
 
     void applyOffset(visage::Point p) {
         const Rect wr = waveRect();
@@ -1020,6 +1384,11 @@ class FusionCoreHero final : public Panel {
     }
 
     void endDrag() {
+        if (touchFiring_) {
+            touchFiring_ = false;
+            context_.model.set(ParamId::fire, 0.0f);
+            context_.model.end(ParamId::fire);
+        }
         if (drag_ == Drag::offset)
             context_.model.end(ParamId::captureStart);
         else if (drag_ == Drag::pad)
@@ -1032,9 +1401,11 @@ class FusionCoreHero final : public Panel {
     std::shared_ptr<Pictured> pictured_;
     CyclePill sourcePill_, kitPill_, tonePill_;
     Drag drag_ = Drag::none;
+    bool touchFiring_ = false;
     float lastPicKey_ = -1.0f;
     float lastLiveKey_ = -1.0f;
     bool lastCaptured_ = false;
+    bool lastDragDrop_ = false;
     Smooth hover_{0.0f};
 };
 
@@ -1190,7 +1561,6 @@ class Stage final : public Panel {
         const unsigned sec = selected ? fusionColour() : context_.theme.inkA(0.25f);
 
         if (idx == 0) {
-            // Trajectory mini curve + 30 Hz horizon
             const float y30 = y + h * (1.0f - kTrajAxis.unit(30.0f));
             hline(canvas, x, y30, w, 1.0f, hba::ui::colour::withAlpha(fusionColour(), 0.35f));
             for (int k = 2; k < hba::dsp::BallisticPreview::kPoints; k += 2) {
@@ -1205,7 +1575,6 @@ class Stage final : public Panel {
                 canvas.segment(x + u0 * w, y0, x + u1 * w, y1, px(1.5f), true);
             }
         } else if (idx == 1) {
-            // Capture mini waveform
             const float mid = y + h * 0.5f;
             const int bars = 32;
             const float bw = w / static_cast<float>(bars);
@@ -1216,7 +1585,6 @@ class Stage final : public Panel {
                 canvas.rectangle(x + static_cast<float>(b) * bw, mid - bh, std::max(1.0f, bw - 1.0f), bh * 2.0f);
             }
         } else if (idx == 2) {
-            // Fusion harmonic bars + sub anchor dot
             const float bw = (w - px(16.0f)) / 8.0f;
             for (int k = 0; k < 8; ++k) {
                 const float amp = now.carrierHarmonics[static_cast<std::size_t>(k)] *
@@ -1227,7 +1595,6 @@ class Stage final : public Panel {
                                         std::max(px(2.0f), bw - px(4.0f)), bh, px(1.0f));
             }
         } else if (idx == 3) {
-            // Filter mini curve
             for (int k = 4; k < kCurvePoints; k += 4) {
                 const float u0 = static_cast<float>(k - 4) / static_cast<float>(kCurvePoints - 1);
                 const float u1 = static_cast<float>(k) / static_cast<float>(kCurvePoints - 1);
@@ -1237,7 +1604,6 @@ class Stage final : public Panel {
                 canvas.segment(x + u0 * w, y0, x + u1 * w, y1, px(1.5f), true);
             }
         } else {
-            // Space mini decay envelope
             const float decayNorm = std::clamp(static_cast<float>(now.spaceDecayMs) / 3600.0f, 0.05f, 1.0f);
             for (int k = 1; k <= 24; ++k) {
                 const float u0 = static_cast<float>(k - 1) / 24.0f;

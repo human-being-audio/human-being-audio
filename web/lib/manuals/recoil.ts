@@ -4,21 +4,21 @@ import type { ProductManual } from "../manuals.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Recoil is a closed-loop ballistic rhythm-to-pitch continuum instrument and live break-to-tone audio effect. It accelerates live captured transients or six built-in percussion hits across the ~30 Hz human temporal-fusion threshold until discrete rhythmic ratchets fuse seamlessly into phase-locked bass, leads and harmonic chords.",
-    "At its core sits a closed-loop boundary-value integrator (BallisticSolver) that enforces an exact integer cycle count across any musical span so the final hit always lands sample-exact on Beat 1 while the fused apex locks to any chosen MIDI pitch with 0-sample latency — even as you bend Curve, Apex or Target Pitch live with the mouse.",
+    "Recoil is a closed-loop ballistic rhythm-to-pitch continuum instrument and live break-to-tone audio effect. It accelerates live captured transients, dropped audio samples or six built-in percussion hits across the ~30 Hz human temporal-fusion threshold until discrete rhythmic ratchets fuse seamlessly into phase-locked bass, leads and stereo harmonic chords.",
+    "At its core sits a closed-loop boundary-value integrator (BallisticSolver) that enforces an exact integer cycle count across any musical span so the final hit always lands sample-exact on Beat 1 while the fused apex locks to any chosen MIDI pitch with 0-sample latency — even as you bend Curve, Apex, Dynamics or Target Pitch live with the mouse.",
   ],
   quickStart: [
     "Insert Recoil on a drum bus, breakbeat, percussion loop or MIDI instrument track. It processes stereo to stereo, mono to mono, or a mono track widened onto a stereo output, with an optional stereo sidechain input for the envelope follower.",
     "A new instance opens on Init in Auto Bar mode (2 Beats span on a 1 Bar cycle) with Auto source capture: Recoil latches the strongest transient from your incoming drum loop automatically — or falls back to its built-in Snare when fed silence — and fires a Beat-1-locked acceleration into F2 every bar.",
-    "Grab the glowing pink Apex × Curve handle right inside the Ballistic Stage and drag mid-flight to bend the acceleration live, drag the golden Target Pitch handle vertically to snap to any MIDI note, or click and hold FIRE to trigger instant playable fills on demand.",
-    "Use the right-hand Fusion Core hero to scrub Hit Offset directly across the captured transient waveform and sweep the 2D Cutoff × Fusion performance pad (scroll wheel adjusts Mono Sub Anchor).",
-    "Switch Trigger to MIDI to play Recoil as a pitched ballistic instrument from a keyboard: holding a key in Accel or Gravity mode accelerates into your played note and sustains the fused pitch seamlessly until release.",
+    "Drop any WAV, AIFF, FLAC or OGG one-shot straight onto the editor (or click LOAD) to fuse your own snares, foley, vocals or percussion, or click slots 1 to 4 in the Last-4 Hit History to lock and PIN any live captured drum hit right into the session.",
+    "Grab the glowing pink Apex × Curve handle right inside the Ballistic Stage and drag mid-flight to bend the acceleration live (Shift + wheel tilts Dynamics from gravity decay to crescendo), drag the golden Target Pitch handle vertically to snap to any MIDI note, or engage TOUCH to play the trajectory canvas and 2D Cutoff × Fusion pad like a touch ribbon.",
+    "Switch Trigger to MIDI to play Recoil as a pitched ballistic instrument from a keyboard, or drag the WAV ↗ and MIDI ↗ pills straight out of the stage onto your DAW timeline to print Beat-1-locked stereo fills or exact-hit MIDI patterns.",
     "Open the preset library from the top bar to browse 36 factory presets across DnB (Neuro & Jungle), IDM, Club (Tech House), Hip-Hop, Phonk and Wave (Synthwave & Dreamwave), every one level-matched with eight custom macros.",
   ],
   layout: [
     "Recoil follows the studio layout: top bar, stage, deck of five pages and the macro bar. The stage’s headline displays the active shape, musical span, start-to-target frequency trajectory and solved integer hit count N.",
-    "On the left sits the Playable Ballistic Stage: tactile FIRE (momentary), LATCH, FREEZE and REV pills alongside Shape, Trigger, Span and Pitch pills above an interactive trajectory canvas showing the glowing cyan 30 Hz Temporal-Fusion Horizon, compressing hit pillars, oscillating fused harmonic ribbon, Beat-1 lock bar and live sweeping playhead.",
-    "On the right sits the Fusion Core & Transient Sculptor: clickable Source, Internal Kit and Carrier Tone pills above a live captured transient waveform (draggable Hit Offset & PSOLA window) and a 2D Cutoff × Fusion performance pad with scroll-wheel Sub Anchor control and live Mono Sub correlation badge.",
+    "On the left sits the Playable Ballistic Stage: tactile FIRE (momentary), LATCH, TOUCH (mouse-press performance play), FREEZE and REV pills alongside Shape, Trigger, Span and Pitch pills above an interactive trajectory canvas showing the glowing cyan 30 Hz Temporal-Fusion Horizon, dynamics-contoured hit pillars, oscillating fused harmonic ribbon, Beat-1 lock bar, live sweeping playhead and WAV ↗ / MIDI ↗ drag-out pills.",
+    "On the right sits the Fusion Core & Transient Sculptor: clickable Source, Kit/Sample (click to audition) and Carrier Tone pills above a live captured transient waveform (with ▸ audition badge, LOAD button, draggable Hit Offset, Last-4 Hit History chips 1–4 and PIN) and a 2D Cutoff × Fusion performance pad with scroll-wheel Sub Anchor control, tightening cyan phase-lock ring and live Mono Sub correlation badge.",
     "Five live stations run beneath the stage: Trajectory, Capture, Fusion, Filter and Space. Click any station to open its page in the deck. The source strip at top right holds M1 to M4, Fus (live 0..1 fusion progress), Env, Key, Bnd, Whl, Sld, AT and Matrix. Recoil opens at 1280 × 800 (or scaled to fit smaller screens), with a 70%–200% size menu remembered per session.",
   ],
   pages: [
@@ -27,16 +27,16 @@ const manual: ProductManual = {
       body: [
         "Trajectory configures the closed-loop ballistic boundary-value integrator. Choose among five kinematic curves: Accel (classic rhythm-to-pitch ratchet into Beat 1), Rebound (starts fused at pitch and decelerates back into discrete hits), Arc (rises into a pitched crest and falls back into rhythm), Gravity (hyperbolic bouncing-ball restitution kinematics; negative Curve gives anti-gravity rebound) and Stutter (direct live rate scrubbing).",
         "TRIGGER chooses how phrases fire: Perform (play manually via FIRE, LATCH or MIDI, with host beat-grid end quantization), Auto Bar (fires automatically on the final Span of every Cycle), MIDI (play pitched fills and sustain the fused pitch while holding notes) and Audio (fires on incoming drum transients above Audio Threshold).",
-        "Drag the handle on the centre trajectory graph sideways for FUSION APEX (15% to 85%) and vertically for BALLISTIC CURVE (−100% early rise to +100% late whip-snap). SPAN sets phrase length (1/4 Beat to 2 Bars), CYCLE sets Auto Bar repeat interval, and START selects synced note subdivisions (1/4 to 1/32) or Free Start Hz.",
+        "Drag the handle on the centre trajectory graph sideways for FUSION APEX (15% to 85%) and vertically for BALLISTIC CURVE (−100% early rise to +100% late whip-snap). DYNAMICS tilts amplitude across the phrase from −100% (physical bouncing-ball gravity decay) to +100% (dramatic club crescendo), RELEASE chooses how Beat 1 lands (Cut for a dry downbeat drop, Snap for a centred anchor impact, or Ring for a smooth fused tail), SPAN sets phrase length (1/4 Beat to 2 Bars), CYCLE sets Auto Bar repeat interval, and START selects synced note subdivisions (1/4 to 1/32) or Free Start Hz.",
       ],
       sections: ["Trajectory"],
     },
     {
       title: "Capture",
       body: [
-        "Capture feeds the 16-voice sub-sample cubic-Hermite PSOLA grain pool from either a rolling stereo audio capture ring or six RMS-calibrated built-in studio hits (Snare, Rim, Hat, Clap, Cowbell and Bell).",
-        "SOURCE switches between Auto (latches live incoming transients automatically and falls back to the Internal Kit on silence), Live (incoming audio only) and Internal (built-in studio kit only). Freeze locks the currently captured transient in memory so you can loop, reverse and play a single captured snare indefinitely.",
-        "Drag the handle on the live waveform display horizontally for HIT OFFSET (0 to 150 ms) and vertically for PSOLA GRAIN WIDTH (50% to 250%). GRAIN PITCH transposes the grain formant independently from the ballistic rate (−24 to +24 st), FORMANT CLIMB ties grain pitch to fusion progress, and REVERSE flips every grain into backwards suction.",
+        "Capture feeds the 16-voice sub-sample cubic-Hermite PSOLA grain pool from a 4-slot rolling stereo onset capture ring, any dropped user audio sample (WAV, AIFF, FLAC or OGG, embedded cleanly inside your DAW session), or six RMS-calibrated built-in studio hits (Snare, Rim, Hat, Clap, Cowbell and Bell).",
+        "SOURCE switches between Auto (latches live incoming transients automatically and falls back to the Internal Kit on silence), Live (incoming audio only), Internal (built-in studio kit only) and Sample (user-loaded or pinned audio). BAND filters the onset detector to Full, Low (sub/kick), Mid (snare/rim/clap) or High (hats/tops) with a live detector level bar and threshold marker on the right edge of the waveform; click slots 1 to 4 on the stage to lock any of the last four live hits, or click Pin Live to save it permanently as a user Sample.",
+        "Drag the handle on the live waveform display horizontally for HIT OFFSET (0 to 150 ms) and vertically for PSOLA GRAIN WIDTH (50% to 250%). GRAIN PITCH transposes the grain formant independently from the ballistic rate (−24 to +24 st), FORMANT CLIMB ties grain pitch to fusion progress, Freeze locks the live capture ring, and REVERSE flips every grain into backwards suction.",
       ],
       sections: ["Capture"],
     },
@@ -44,7 +44,7 @@ const manual: ProductManual = {
       title: "Fusion",
       body: [
         "Fusion bridges the discrete transient grain pool into a rock-solid pitched tone above 30 Hz using a single-clock phase-synchronous harmonic carrier and a 24 dB/oct Linkwitz–Riley (LR4) mono sub anchor.",
-        "TARGET PITCH sets the fused note from C1 (32.7 Hz) to C6 (1046.5 Hz) with FINE TUNE (±50 cents) and PITCH GLIDE (0 to 250 ms). CARRIER TONE selects Pure (clean fundamental + 2nd harmonic), Growl (saturated odd/even neuro stack), Saw (band-limited additive saw locked to the ballistic clock) or Metal (inharmonic FM bell/percussion carrier).",
+        "TARGET PITCH sets the fused note from C1 (32.7 Hz) to C6 (1046.5 Hz) with FINE TUNE (±50 cents) and PITCH GLIDE (0 to 250 ms). CARRIER TONE selects Pure (clean fundamental + 2nd harmonic), Growl (saturated odd/even neuro stack), Saw (band-limited additive saw locked to the ballistic clock), Metal (inharmonic FM bell/percussion carrier) or Matched (an 8-harmonic additive carrier shaped directly from the active source’s measured spectral imprint). CHORD expands the fused upper carrier into quadrature stereo voicings (Mono, Octave, 5th, Minor, Major, Min7 or Sus2) with zero mono cancellation.",
         "SUB ANCHOR blends a phase-locked sine sub at −1 Oct, Unison or +1 Oct relative to the fused pitch, while Mono Sub Anchor (< split) enforces LR4 mono summing below SUB SPLIT (50 to 220 Hz) — scrubbing even post-saturation and post-reverb low-frequency stereo energy so club sub correlation stays above 0.995.",
       ],
       sections: ["Fusion"],
@@ -101,7 +101,7 @@ const manual: ProductManual = {
     fusionDrive:
       "Blend level of the phase-locked harmonic fusion carrier above the 30 Hz threshold, from 0% to 100%.",
     carrierTone:
-      "Harmonic character of the single-clock fusion carrier: Pure, Growl, Saw or Metal.",
+      "Harmonic character of the single-clock fusion carrier: Pure, Growl, Saw, Metal or Matched (shaped live from the active transient’s 8-band spectral imprint).",
     subLevel:
       "Level of the phase-locked mono sine sub anchor blended during fusion, from 0% to 100%.",
     subOctave:
@@ -111,7 +111,7 @@ const manual: ProductManual = {
     glideMs:
       "Portamento smoothing time for Target Pitch and live MIDI note changes, from 0.0 to 250 ms.",
     source:
-      "Transient source for the PSOLA grain pool: Auto (live capture with internal kit fallback), Live (incoming audio only) or Internal (built-in kit only).",
+      "Transient source for the PSOLA grain pool: Auto (live capture with internal kit fallback), Live (incoming audio only), Internal (built-in kit only) or Sample (loaded or pinned user audio).",
     kitHit:
       "Built-in RMS-calibrated studio percussion hit used in Internal or Auto fallback mode: Snare, Rim, Hat, Clap, Cowbell or Bell.",
     captureStart:
@@ -173,6 +173,16 @@ const manual: ProductManual = {
       "Session-level toggle that preserves your current Mix percentage when loading presets (excluded from Undo and A/B).",
     audioThresh:
       "Onset detection threshold for Audio trigger mode and automatic live transient capture, from −48.0 to −3.0 dB.",
+    dynamics:
+      "Ballistic amplitude contour across the phrase from −100% (natural bouncing-ball gravity decay) through 0% (even) to +100% (dramatic club crescendo); modulatable in the matrix.",
+    chordMode:
+      "Harmonic voicing of the fused upper carrier above Sub Split: Mono, Octave, 5th, Minor, Major, Min7 or Sus2, using quadrature stereo voices that stay mono-compatible while the sub anchor stays mono.",
+    releaseMode:
+      "How the ballistic phrase concludes at Beat 1: Cut (clean downbeat drop), Snap (tight centred Beat-1 anchor impact) or Ring (smooth decaying fused pitch/chord tail).",
+    captureBand:
+      "Frequency band monitored by the live onset detector and Audio trigger: Full, Low (sub/kick), Mid (snare/rim/clap) or High (hats/percussion).",
+    touchPlay:
+      "Session workflow toggle (excluded from presets and Undo) that turns mouse drags on the Ballistic Stage and 2D Cutoff × Fusion pad into live momentary FIRE triggers.",
     internalBpm:
       "Fallback tempo (60 to 220 BPM) used when the host transport is stopped or in Standalone mode.",
     motion:

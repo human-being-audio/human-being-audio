@@ -43,6 +43,24 @@ class PluginModel final : public ui::Model {
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 
+    bool hasUserSample() const override { return processor_.samples.hasSample(); }
+    std::string userSampleName() const override { return processor_.samples.name(); }
+    bool fileDragActive() const override { return fileDragActive_; }
+    void browseUserSample() override;
+    void clearUserSample() override;
+    void pinLiveCapture() override;
+    void selectHitSlot(int slot) override { processor_.selectHitSlot(slot); }
+    void auditionHit() override { processor_.auditionHit(); }
+
+    hba::kit::DragOut::Status wavExportStatus() const override;
+    void renderPhraseWav() override;
+    void dragPhraseWav() override;
+    void dragPhraseMidi() override;
+
+    void setDragSource(juce::Component* source) noexcept { dragSource_ = source; }
+    void setFileDragActive(bool active) noexcept { fileDragActive_ = active; }
+    bool loadSampleFile(const juce::File& file);
+
     std::string presetName() const override { return processor_.presets.currentName(); }
     std::vector<ui::PresetInfo> presets() const override;
     void loadPreset(int index) override;
@@ -71,6 +89,8 @@ class PluginModel final : public ui::Model {
     void recordUndoBoundary();
     void dropIfUnchanged();
     void readMatrix();
+    std::uint64_t currentBounceKey() const;
+    void keepBounceCurrent();
 
     PluginProcessor& processor_;
     std::array<juce::RangedAudioParameter*, kParamCount> params_{};
@@ -80,9 +100,13 @@ class PluginModel final : public ui::Model {
     std::uint64_t routesRevision_ = 0;
     hba::host::UserLibrary library_{"Recoil"};
     bool applyingSnapshot_ = false;
+    bool fileDragActive_ = false;
     int gestureDepth_ = 0;
     bool gesturePushedHistory_ = false;
     juce::int64 lastUpdateTicks_ = 0;
+    juce::Component* dragSource_ = nullptr;
+    std::uint64_t bounceSeenKey_ = 0;
+    double bounceSeenAtMs_ = 0.0;
     hba::host::PresetSaveDialog saveDialog_;
 };
 

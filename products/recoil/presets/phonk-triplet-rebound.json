@@ -116,7 +116,11 @@
         "mod4Sustain": 1.0,
         "mod4Loop": false,
         "mod4Feel": "Straight",
-        "mod4Swing": 0.0
+        "mod4Swing": 0.0,
+        "dynamics": 0.0,
+        "chordMode": "Mono",
+        "releaseMode": "Cut",
+        "captureBand": "Full"
     },
     "macroNames": [
         "Darken",
@@ -197,17 +201,22 @@
         {
             "source": "Macro 6",
             "dest": "subLevel",
-            "amount": -0.92
+            "amount": -0.68
         },
         {
             "source": "Macro 6",
             "dest": "subSplitHz",
-            "amount": 0.68
+            "amount": 0.5
         },
         {
             "source": "Macro 6",
             "dest": "filterCutoff",
-            "amount": 0.32
+            "amount": 0.24
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.09
         },
         {
             "source": "Macro 7",

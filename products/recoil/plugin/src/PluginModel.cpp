@@ -3,6 +3,9 @@
 
 #include "../../tools/test_signal.h"
 
+#include <hba/core/hash.h>
+#include <hba/core/note_name.h>
+#include <hba/host/external_file_drag.h>
 #include <hba/kit/library.h>
 
 #include <algorithm>
@@ -13,9 +16,10 @@
 namespace rc {
 
 namespace {
-bool inHistory(ParamId id) { return id != ParamId::mixLock && id != ParamId::fire; }
+bool inHistory(ParamId id) { return id != ParamId::mixLock && id != ParamId::fire && id != ParamId::touchPlay; }
 
 std::int64_t nowMs() { return static_cast<std::int64_t>(juce::Time::currentTimeMillis()); }
+constexpr double kExportSettleMs = 180.0;
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
@@ -90,6 +94,7 @@ void PluginModel::refreshVisuals() {
         lastUpdateTicks_ == 0 ? 0.0 : juce::Time::highResolutionTicksToSeconds(now - lastUpdateTicks_);
     lastUpdateTicks_ = now;
     processor_.analysis.update(visuals_, static_cast<float>(std::min(seconds, 0.25)));
+    keepBounceCurrent();
     invalidateRest();
 }
 
@@ -175,17 +180,137 @@ void PluginModel::loadPreset(int index) {
     recordUndoBoundary();
     processor_.presets.load(index);
     readMatrix();
+    processor_.bouncer.invalidate();
 }
 
 void PluginModel::stepPreset(int delta) {
     recordUndoBoundary();
     processor_.presets.step(delta);
     readMatrix();
+    processor_.bouncer.invalidate();
 }
 
 void PluginModel::savePreset() {
     saveDialog_.open(processor_.presets.currentName(),
                      [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); });
+}
+
+bool PluginModel::loadSampleFile(const juce::File& file) {
+    if (!processor_.samples.loadAudioFile(file))
+        return false;
+    begin(ParamId::source);
+    set(ParamId::source, static_cast<float>(SourceMode::sample));
+    end(ParamId::source);
+    processor_.bouncer.invalidate();
+    processor_.auditionHit();
+    return true;
+}
+
+void PluginModel::browseUserSample() {
+    processor_.samples.browseLoadAsync([this](const juce::File& file) { loadSampleFile(file); });
+}
+
+void PluginModel::clearUserSample() {
+    processor_.samples.clear();
+    if (static_cast<SourceMode>(static_cast<int>(std::lround(get(ParamId::source)))) == SourceMode::sample) {
+        begin(ParamId::source);
+        set(ParamId::source, static_cast<float>(SourceMode::automatic));
+        end(ParamId::source);
+    }
+    processor_.bouncer.invalidate();
+}
+
+void PluginModel::pinLiveCapture() {
+    if (!processor_.pinLiveCapture())
+        return;
+    begin(ParamId::source);
+    set(ParamId::source, static_cast<float>(SourceMode::sample));
+    end(ParamId::source);
+    processor_.bouncer.invalidate();
+    processor_.auditionHit();
+}
+
+std::uint64_t PluginModel::currentBounceKey() const {
+    const Params p = processor_.currentParams();
+    hba::core::Fnv1a h;
+    for (std::size_t i = 0; i < kParams.size(); ++i) {
+        const auto id = static_cast<ParamId>(i);
+        if (id == ParamId::fire || id == ParamId::touchPlay || id == ParamId::mixLock)
+            continue;
+        h.add(p.values[i]);
+    }
+    h.add(static_cast<float>(processor_.modulation.revision()));
+    h.add(static_cast<float>(processor_.samples.version()));
+    h.add(static_cast<float>(std::round(processor_.currentBpm() * 10.0)));
+    h.add(static_cast<float>(processor_.getSampleRate()));
+    return h.value();
+}
+
+void PluginModel::keepBounceCurrent() {
+    auto& b = processor_.bouncer;
+    const auto st = b.state();
+    if (st != Bouncer::State::ready && st != Bouncer::State::rendering)
+        return;
+    const std::uint64_t key = currentBounceKey();
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    if (key != bounceSeenKey_) {
+        bounceSeenKey_ = key;
+        bounceSeenAtMs_ = now;
+    }
+    if (key != b.key() && now - bounceSeenAtMs_ >= kExportSettleMs)
+        b.invalidate();
+}
+
+hba::kit::DragOut::Status PluginModel::wavExportStatus() const {
+    const auto st = processor_.bouncer.state();
+    const bool fresh = (st == Bouncer::State::ready) && (processor_.bouncer.key() == currentBounceKey()) &&
+                       processor_.bouncer.wavFile().existsAsFile();
+    const int note = static_cast<int>(std::lround(get(ParamId::targetNote)));
+    std::string detail =
+        hba::core::midiNoteName(note, false) + " · " +
+        std::string(choices::span[static_cast<std::size_t>(std::clamp(static_cast<int>(std::lround(get(ParamId::span))),
+                                                                      0, static_cast<int>(choices::span.size()) - 1))]);
+    return {fresh, st == Bouncer::State::rendering, st == Bouncer::State::failed, std::move(detail)};
+}
+
+void PluginModel::renderPhraseWav() {
+    const std::uint64_t key = currentBounceKey();
+    if (processor_.bouncer.state() == Bouncer::State::ready && processor_.bouncer.key() == key &&
+        processor_.bouncer.wavFile().existsAsFile())
+        return;
+    if (processor_.bouncer.state() == Bouncer::State::rendering)
+        return;
+    BounceRequest req;
+    req.params = processor_.currentParams();
+    req.routes = processor_.routes();
+    req.curves = processor_.curves.all();
+    req.userSample = processor_.samples.copySample();
+    (void)processor_.copyActiveLiveSample(req.frozenLive);
+    req.sampleRate = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
+    req.bpm = processor_.currentBpm();
+    req.presetName = processor_.presets.currentName();
+    if (processor_.bouncer.startWav(req, key))
+        bounceSeenKey_ = key;
+}
+
+void PluginModel::dragPhraseWav() {
+    if (dragSource_ == nullptr)
+        return;
+    const auto file = processor_.bouncer.wavFile();
+    if (!file.existsAsFile()) {
+        renderPhraseWav();
+        return;
+    }
+    hba::host::dragExternalFile(file, dragSource_);
+}
+
+void PluginModel::dragPhraseMidi() {
+    if (dragSource_ == nullptr)
+        return;
+    const auto file =
+        Bouncer::writeMidiClip(processor_.currentParams(), processor_.currentBpm(), processor_.presets.currentName());
+    if (file.existsAsFile())
+        hba::host::dragExternalFile(file, dragSource_);
 }
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
@@ -221,6 +346,7 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
         processor_.presets.setCurrentName(snapshot.presetName);
     readMatrix();
     applyingSnapshot_ = false;
+    processor_.bouncer.invalidate();
 }
 
 void PluginModel::recordUndoBoundary() {
