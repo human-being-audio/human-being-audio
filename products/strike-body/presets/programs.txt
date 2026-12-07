@@ -1,0 +1,22 @@
+01 Neuro Crack 185Hz.json
+02 Mefjus Steel Snap.json
+03 Liquid Rim Snare.json
+04 Halftime Brick Snare.json
+05 Studio Acoustic Brass.json
+06 Hollow Clank Snare.json
+12 Layered Neuro Clap.json
+13 Hyperpop SOPHIE Slap.json
+14 Warehouse Rim Clap.json
+15 Kirchhoff Anvil Hit.json
+16 Metallic Bar Gong.json
+17 Glass Bell Perc.json
+18 Cyber Pipe Cowbell.json
+19 Tensioned Floor Tom.json
+20 Techno Jungle Tom.json
+21 Timpani Sub Roll.json
+22 Razor Neuro Hat.json
+23 Laser Zap Perc.json
+24 Pitch-Drop Impact Boom.json
+25 Rectifier Neuro Snare.json
+26 Soft Bounce Industrial Clap.json
+27 Digital Wrap Cyber Rim.json

@@ -30,11 +30,10 @@ class Presets {
     hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
     void setCurrentName(const std::string& name);
     void clearCurrentName();
+    void scan();
+    static juce::File userDirectory();
 
   private:
-    static juce::File userDirectory();
-    void scan();
-
     juce::AudioProcessorValueTreeState& state_;
     CurveStore& curves_;
     PatternStore& patterns_;

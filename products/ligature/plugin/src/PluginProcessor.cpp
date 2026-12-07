@@ -359,6 +359,24 @@ std::string PluginProcessor::presetName() const {
     return state.state.getProperty(kPresetNameProp, kDefaultPreset).toString().toStdString();
 }
 
+hba::host::HostPrograms::Bank PluginProcessor::programBank() {
+    hba::host::HostPrograms::Bank bank;
+    bank.names = [this] {
+        std::vector<std::string> names;
+        for (const auto& song : presets.all())
+            names.push_back(song.name);
+        return names;
+    };
+    bank.load = [this](int index) { loadPreset(index); };
+    bank.currentName = [this] { return presetName(); };
+    bank.setCurrentName = [this](const std::string& name) {
+        state.state.setProperty(kPresetNameProp, toJuce(name), nullptr);
+    };
+    bank.rescan = [this] { presets.rescan(); };
+    bank.userFolder = Presets::userDirectory();
+    return bank;
+}
+
 void PluginProcessor::pushCommand(const Command& c) {
     const auto scope = commandFifo_.write(1);
     if (scope.blockSize1 > 0)

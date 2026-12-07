@@ -45,9 +45,9 @@ class Presets {
     // file cannot be written.
     hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
     void reloadFromState();
+    void scanPresets();
 
   private:
-    void scanPresets();
     void syncIndexFromName();
     void applyPreset(const Preset& data, int index);
 

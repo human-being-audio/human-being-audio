@@ -31,10 +31,10 @@ class Presets {
     void reloadFromState();
 
     static juce::File userDirectory();
+    void scanPresets();
 
   private:
     static std::optional<PresetData> parseJson(std::string_view json);
-    void scanPresets();
     void applyPreset(const PresetData& data, int index);
     void syncIndexFromName();
 

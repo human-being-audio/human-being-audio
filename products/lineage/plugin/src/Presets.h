@@ -40,9 +40,9 @@ class Presets {
     void reloadFromState();
 
     static juce::File userDirectory();
+    void scanPresets();
 
   private:
-    void scanPresets();
     void applyPreset(const Preset& data, int index);
     void syncIndexFromName();
 

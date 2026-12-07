@@ -31,9 +31,9 @@ class Presets {
     hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
 
     static juce::File userDirectory();
+    void scan();
 
   private:
-    void scan();
     int currentIndex() const;
 
     juce::AudioProcessorValueTreeState& state_;

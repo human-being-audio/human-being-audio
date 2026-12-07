@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The factory presets as the host's program list (a VST3 host's "Program", an Audio Unit's factory presets), the
+// same in every product. The list is presets/programs.txt, in its order: a program keeps its number from release to
+// release, and new presets are added at the end (a repo rule holds it). The player's own presets are not programs.
+//
+// - Picking a program loads that factory preset exactly as picking it in the library does: while the editor is open
+//   it is one undo step on the slot (A or B) being edited; with the editor closed it is not on the undo list.
+// - The current program is the factory preset last loaded, by any route (the host, the library, the top bar's
+//   arrows). Loading one of the player's presets, or editing, leaves it where it was, so the host's list never jumps.
+//   It is kept in the session, so a reloaded session reports what it reported when it was saved.
+// - Picking the program that is already current does nothing: a host that sets it again after reloading a session
+//   (an Audio Unit host may) never loads the factory preset over the player's edits. To go back to the preset as
+//   shipped, pick it in the library.
+// - A program is picked on the message thread; a host that picks one from another thread has it loaded there next.
+//   Nothing here runs on the audio thread, and nothing touches a file: the factory bank is in memory.
+#pragma once
+
+#include <hba/host/editor_scale.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <studio/Product.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cstddef>
+#include <functional>
+#include <iterator>
+#include <memory>
+#include <mutex>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace hba::host {
+
+inline const juce::Identifier kHostProgramProperty{"hostProgram"};
+
+class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdater {
+  public:
+    // What the program list and the library's file actions need of a product's presets. Message thread only.
+    struct Bank {
+        std::function<std::vector<std::string>()> names; // every preset, factory first, as the library lists them
+        std::function<void(int index)> load;             // as the library loads it, without an undo step
+        std::function<std::string()> currentName;        // the preset the session shows
+        std::function<void(const std::string& name)> setCurrentName;
+        std::function<void()> rescan; // reads the player's folder again
+        juce::File userFolder;        // ~/Music/Human Being Audio/<Product>/Presets
+    };
+
+    // `bank` is the product's presets object: declare this after it, as it reads the bank's list once built.
+    template <typename ProcessorT, typename PresetsT>
+    HostPrograms(ProcessorT& processor, PresetsT& bank,
+                 std::span<const std::string_view> programs = hba::product::programs)
+        : HostPrograms(processor, sessionTree(processor), bankOf(bank), programs) {}
+
+    HostPrograms(juce::AudioProcessor& processor, juce::ValueTree& session, Bank bank,
+                 std::span<const std::string_view> programs)
+        : processor_(processor), session_(session), bank_(std::move(bank)), programs_(programs.begin(), programs.end()) {
+        lastName_ = bank_.currentName();
+        current_.store(std::max(0, programOf(lastName_)));
+        if (programOf(lastName_) >= 0)
+            remember(current_.load());
+        session_.addListener(this);
+    }
+
+    ~HostPrograms() override {
+        *alive_ = false;
+        cancelPendingUpdate();
+        session_.removeListener(this);
+    }
+
+    HostPrograms(const HostPrograms&) = delete;
+    HostPrograms& operator=(const HostPrograms&) = delete;
+
+    // AudioProcessor's program calls, any thread.
+    int count() const noexcept { return std::max(1, factoryCount()); }
+    int current() const noexcept { return current_.load(); }
+    juce::String name(int program) const {
+        if (program < 0 || program >= factoryCount())
+            return {};
+        const auto text = programs_[static_cast<std::size_t>(program)];
+        return juce::String::fromUTF8(text.data(), static_cast<int>(text.size()));
+    }
+    void select(int program) {
+        if (program < 0 || program >= factoryCount() || program == current_.load())
+            return;
+        current_.store(program);
+        if (juce::MessageManager::existsAndIsCurrentThread()) {
+            apply(program);
+            return;
+        }
+        juce::MessageManager::callAsync([this, alive = std::weak_ptr<bool>(alive_), program] {
+            if (const auto live = alive.lock(); live && *live)
+                apply(program);
+        });
+    }
+
+    // The factory presets are the first factoryCount() in the bank's list.
+    int factoryCount() const noexcept { return static_cast<int>(programs_.size()); }
+    // Where program `program` is in the bank's list; -1 when the bank has no factory preset by its name.
+    int presetIndex(int program) const {
+        if (program < 0 || program >= factoryCount())
+            return -1;
+        const auto names = bank_.names();
+        const auto end = names.begin() + std::min<std::ptrdiff_t>(factoryCount(), std::ssize(names));
+        const auto it = std::find(names.begin(), end, programs_[static_cast<std::size_t>(program)]);
+        return it == end ? -1 : static_cast<int>(it - names.begin());
+    }
+
+    Bank& bank() noexcept { return bank_; }
+
+    // Set by the editor while it is open (ProgramRoute), so a program the host picks is one undo step.
+    std::function<void(int index)> loadThroughEditor;
+
+    // The usual glue: a presets object with entries() or all(), load(index), currentName(), setCurrentName(name), a
+    // public scanPresets() or scan(), and a static userDirectory(). A product whose loading does more starts from this.
+    template <typename PresetsT> static Bank bankOf(PresetsT& presets) {
+        static_assert(requires { PresetsT::userDirectory(); },
+                      "Make the product's Presets::userDirectory() public: the library's file actions act there.");
+        static_assert(requires { presets.scanPresets(); } || requires { presets.scan(); } ||
+                          requires { presets.rescan(); },
+                      "Make the product's Presets::scanPresets() (or scan()) public: the library reads the player's "
+                      "folder again after a rename, an import or a move to the trash.");
+        Bank bank;
+        bank.names = [&presets] {
+            std::vector<std::string> out;
+            if constexpr (requires { presets.entries(); }) {
+                for (const auto& entry : presets.entries())
+                    out.emplace_back(entry.name);
+            } else {
+                for (const auto& preset : presets.all())
+                    out.emplace_back(preset.name);
+            }
+            return out;
+        };
+        bank.load = [&presets](int index) { presets.load(index); };
+        bank.currentName = [&presets] { return std::string(presets.currentName()); };
+        bank.setCurrentName = [&presets](const std::string& name) { presets.setCurrentName(name); };
+        bank.rescan = [&presets] {
+            if constexpr (requires { presets.scanPresets(); })
+                presets.scanPresets();
+            else if constexpr (requires { presets.scan(); })
+                presets.scan();
+            else
+                presets.rescan();
+        };
+        bank.userFolder = PresetsT::userDirectory();
+        return bank;
+    }
+
+    // The program a factory preset is, by its name; -1 for any other name.
+    int programOf(std::string_view presetName) const {
+        const auto it = std::find(programs_.begin(), programs_.end(), presetName);
+        return it == programs_.end() ? -1 : static_cast<int>(it - programs_.begin());
+    }
+
+  private:
+    void apply(int program) {
+        const int index = presetIndex(program);
+        if (index < 0)
+            return;
+        hostPicked_.store(true);
+        if (loadThroughEditor)
+            loadThroughEditor(index);
+        else
+            bank_.load(index);
+        hostPicked_.store(false);
+        setLastName(bank_.currentName());
+        remember(program);
+    }
+
+    void remember(int program) {
+        if (static_cast<int>(session_.getProperty(kHostProgramProperty, -1)) != program)
+            session_.setProperty(kHostProgramProperty, program, nullptr);
+    }
+
+    // True when the preset's name differs from the last one seen; a host restoring a session may call from its own
+    // thread, so the name is shared under a lock (never the audio thread's).
+    bool setLastName(std::string name) {
+        const std::scoped_lock lock(nameLock_);
+        if (name == lastName_)
+            return false;
+        lastName_ = std::move(name);
+        return true;
+    }
+
+    // A preset was loaded (the preset's name in the session changed): a factory one becomes the current program.
+    void valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier& property) override {
+        if (property == kHostProgramProperty || tree.hasType("PARAM"))
+            return;
+        auto now = bank_.currentName();
+        const int program = programOf(now);
+        if (!setLastName(std::move(now)) || program < 0 || hostPicked_.load())
+            return;
+        const bool changed = program != current_.exchange(program);
+        remember(program);
+        if (changed)
+            processor_.updateHostDisplay(juce::AudioProcessor::ChangeDetails{}.withProgramChanged(true));
+    }
+
+    // A session was reloaded: the program it was saved on is current at once, so a host that sets that program again
+    // loads nothing. The product reads the preset's name back after this; it is taken once that is done.
+    void valueTreeRedirected(juce::ValueTree&) override {
+        const int saved = session_.getProperty(kHostProgramProperty, -1);
+        if (saved >= 0 && saved < factoryCount())
+            current_.store(saved);
+        triggerAsyncUpdate();
+    }
+
+    // After a reload. A session saved before programs were kept is on the program its preset's name says.
+    void handleAsyncUpdate() override {
+        auto now = bank_.currentName();
+        const int program = programOf(now);
+        setLastName(std::move(now));
+        if (session_.hasProperty(kHostProgramProperty) || program < 0 || program == current_.load())
+            return;
+        current_.store(program);
+        remember(program);
+        processor_.updateHostDisplay(juce::AudioProcessor::ChangeDetails{}.withProgramChanged(true));
+    }
+
+    juce::AudioProcessor& processor_;
+    juce::ValueTree& session_;
+    Bank bank_;
+    std::vector<std::string_view> programs_;
+    std::atomic<int> current_{0};
+    std::mutex nameLock_;
+    std::string lastName_;
+    std::atomic<bool> hostPicked_{false};
+    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+};
+
+// While it lives, a program the host picks loads through `load` (the editor model's loadPreset), so it is one undo
+// step and lands on the slot being edited, as a pick in the library does.
+class ProgramRoute {
+  public:
+    ProgramRoute(HostPrograms& programs, std::function<void(int index)> load) : programs_(programs) {
+        programs_.loadThroughEditor = std::move(load);
+    }
+    ~ProgramRoute() { programs_.loadThroughEditor = {}; }
+    ProgramRoute(const ProgramRoute&) = delete;
+    ProgramRoute& operator=(const ProgramRoute&) = delete;
+
+  private:
+    HostPrograms& programs_;
+};
+
+} // namespace hba::host
