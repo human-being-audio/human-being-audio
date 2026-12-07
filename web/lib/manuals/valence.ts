@@ -111,118 +111,28 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
-    "cutoff{n}":
-      "The filter’s cutoff. Vowel reads it as the vowel, the combs as their lowest tooth, and FreqShift as the shift (none at 1 kHz). With the cutoffs linked, Cutoff 2 is an offset from Cutoff 1 instead.",
-    "res{n}":
-      "The filter’s resonance. On Vowel it focuses the formants, on the combs it is the feedback, on FreqShift the feedback and stereo spread, and on VariSlope it also steepens the slope.",
-    drive:
-      "How hard the voices drive the saturation. The output comes down as the input goes up, so the level stays near where it was.",
-    filterBalance:
-      "Mixes the two filters’ outputs, from Filter 1 alone to Filter 2 alone, half of each at Center. In Serial 4 it crossfades the sound after Filter 1 with the sound after Filter 2. Does nothing in Serial 6.",
-    hyperDetune:
-      "How far apart the stacked saws or pulses are tuned. It also detunes the unison voices, shortens Grain’s grains and detunes TZFM’s right side.",
-    hyperDensity:
-      "How many saws or pulses the stack plays, from 1 to 9; a fraction fades the last one in. Osc 2 plays at most 5.",
-    wtMorph:
-      "Moves through the table’s 32 frames. Classic VA crossfades between two shapes, Pulse Stack spreads its pulse widths, and TZFM picks its ratio. Saw Stack ignores it.",
-    "osc{n}Mode":
-      "The oscillator: Saw Stack, Classic VA, Wavetable, WavePWM, Formant, Pulse Stack, Grain or TZFM.",
-    "osc{n}Wave":
-      "The table the oscillator reads: one of sixteen factory tables, or User WAV, made from a dropped file.",
-    hyperSpread:
-      "How wide the stack pans, the centre voice staying in the middle. It also spreads the unison voices, and widens Formant, Grain and TZFM.",
-    osc1Shape:
-      "Saw Stack: blends the saws toward pulses away from 50%. Pulse Stack, Classic VA and WavePWM: the pulse width. Formant and Grain: the formant. TZFM: the FM depth. Wavetable ignores it.",
-    subLevel: "The sub’s level.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
+    "cutoff{n}": "FreqShift shifts nothing at 1 kHz.",
+    "res{n}": "On FreqShift it also sets the stereo spread.",
+    wtMorph: "The tables have 32 frames. Saw Stack ignores it.",
+    "osc{n}Wave": "User WAV is made from a dropped file.",
+    hyperSpread: "The centre voice stays in the middle.",
+    osc1Shape: "Wavetable ignores it.",
     subShape:
-      "Sine, Triangle or Square an octave below Osc 1, through the filters; or Direct Sine, Direct Tri or Direct Punch, straight to the output in mono. Direct Punch starts 18 semitones high and falls to pitch.",
-    noiseLevel: "The level of stereo white noise in the mix.",
-    osc2Semi: "Osc 2’s pitch against Osc 1, in whole semitones.",
-    osc2Fine: "Osc 2’s fine tuning, in cents.",
-    oscBalance:
-      "The balance between Osc 1 and Osc 2, an equal-power crossfade: at the middle each plays at 71% of its full level.",
-    syncAmount:
-      "Restarts Osc 2 on every cycle of Osc 1 and raises Osc 2 by up to two octaves, so turning it up sweeps the synced tone.",
-    fmAmount: "How far Osc 1 modulates Osc 2’s phase.",
-    ringMod: "Adds Osc 1 times Osc 2 to the mix.",
-    filt1Type:
-      "Filter 1’s model: LP 24, LP 12, Ladder 24, 18, 12 or 6, HP 12, BP 12, Notch, Vowel, Comb+, Comb−, Stagger 5, FreqShift or VariSlope.",
-    filt2Type:
-      "Filter 2’s model: as Filter 1’s, with only Ladder 24 among the ladders, and Bypass, which passes the sound untouched.",
+      "Sine, Triangle and Square go through the filters, an octave below Osc 1.",
     filterRouting:
-      "Serial 4: Filter 1, saturation, Filter 2. Serial 6: the same with two more poles after Filter 1. Parallel: both filters hear the same mix. Split: Osc 1 and the sub into Filter 1, Osc 2 and the ring into Filter 2.",
-    cutoffLink:
-      "Makes Filter 2 ride Filter 1: its cutoff becomes Cutoff 1 times Cutoff 2 ÷ 2.4 kHz, and follows Filter 1’s key tracking, envelope and modulation.",
-    keyTrack:
-      "How far both cutoffs follow the note, around C4. At 100% they move an octave per octave.",
-    satType:
-      "The saturation’s curve: Off, or one of sixteen shapers and drives.",
-    satPost:
-      "Moves the saturation from between the filters to after Filter 2 (in Parallel and Split, after the two are summed).",
-    ladderPreSat:
-      "On, the ladder models saturate after their first pole, which softens the input’s top first; off, they saturate the input. Changes the ladders in both filters.",
-    vintageAir:
-      "The character stage on the summed voices, before the effects: Clean, Vintage Air, Sub Boost, Disperser, Fixed-Pt 24, Bass Enhancer, Stereo Wide or Speaker Cab.",
-    filtEnvAmt:
-      "How far Env F moves the cutoffs: up to 5.2 octaves on Filter 1 at full velocity, three quarters as far on Filter 2. Negative sweeps down.",
-    ampAttack: "How long the level takes to rise to full.",
-    ampDecay:
-      "How long the level takes to fall to the sustain level (60 dB of the gap).",
-    ampSustain: "The level held while the key is down.",
-    ampRelease:
-      "How long the level takes to fall 60 dB after the key is let go.",
-    filtAttack: "How long the filter envelope takes to rise to full.",
-    filtDecay:
-      "How long the filter envelope takes to fall to its sustain level.",
-    filtSustain: "The filter envelope’s level while the key is down.",
-    filtRelease:
-      "How long the filter envelope takes to fall 60 dB after the key is let go.",
-    "lfo{n}Shape":
-      "The LFO’s wave: Sine, Triangle, Ramp up, Ramp down, Square, Steps, Custom (the drawn curve), Drift (a smooth random walk) or ADSR.",
-    "lfo{n}Mode":
-      "Sync follows the host; Retrig restarts on each new note; Envelope plays once from the note; Free runs in Hz on its own clock; Free R restarts it on each new note.",
-    "lfo{n}Length":
-      "The LFO’s cycle in the Sync, Retrig and Envelope modes, from 32 bars to 1/32.",
-    "lfo{n}Feel": "Straight, Dotted (×1.5) or Triplet (×2/3) lengths.",
-    "lfo{n}Rate": "The LFO’s rate in the Free modes.",
-    "lfo{n}Speed":
-      "Reads the cycle faster or slower in musical steps, from ÷4 to ×4.",
-    "lfo{n}Phase": "Where the LFO’s cycle starts. LFO 2 starts at 270°.",
-    "lfo{n}Swing":
-      "Delays every second sixteenth, in the host’s time: 50% is straight.",
-    "lfo{n}Sustain":
-      "In Envelope mode, where the cycle holds while the note is held.",
-    "lfo{n}Loop":
-      "In Envelope mode, repeats from the start to the sustain point while the note is held.",
-    lfo1Dest:
-      "What LFO 1 moves: Cutoff 1, Cutoff 1+2, Wave Morph, Pitch, Hyper Detune, Shape / PW, Filter Bal, Drive or Filter FM; or Env Morph or Env Drive, where Env F moves it instead.",
-    lfo2Dest:
-      "What LFO 2 moves: Wave Morph, Cutoff 2, Osc 2 Pitch, Shape / PW, Phaser Freq, FM Amount, Res 1, Pan or Filter FM; or Env FM, Env Sync or Env Pitch, where Env F moves it instead.",
-    "lfo{n}Amt":
-      "How far the LFO moves its MOVES destination; negative turns it upside down. For an Env destination, how far Env F moves it.",
-    phaserMix: "How much phaser is heard; at 100% it is half wet.",
-    phaserRate: "How fast the phaser sweeps.",
-    chorusMix: "How much chorus is heard.",
-    delayMix: "The level of the delay’s echoes.",
-    delayTime:
-      "The left echo’s time; the right comes at three quarters of it. A change glides, as tape does.",
-    reverbMix: "How much reverb is heard.",
-    reverbDecay:
-      "How long the reverb takes to fall 60 dB at 1 kHz (REVERB RT60 on the Space page).",
+      "Split sends Osc 1 and the sub to Filter 1, Osc 2 and the ring to Filter 2.",
+    cutoffLink: "Filter 2’s cutoff becomes Cutoff 1 times Cutoff 2 ÷ 2.4 kHz.",
+    ladderPreSat: "It changes the ladders in both filters.",
+    "lfo{n}Mode": "In order: Sync, Retrig, Envelope, Free and Free R.",
+    "lfo{n}Phase": "LFO 2 starts at 270°.",
+    delayTime: "A change glides, as tape does.",
+    reverbDecay: "The Space page shows it as REVERB RT60.",
     playMode:
-      "Poly 16, Mono, Legato, Mono Punch (a lift of cutoff and level on each note), Unison 2x, Unison 4x, or Uni 4x LFO (each unison voice reads the LFOs a quarter-cycle apart).",
-    glide:
-      "How long each new note takes to slide in from the last one. Off at 0.",
-    bendRange:
-      "The pitch wheel’s range. An RPN 0 message from your controller can set it too.",
-    octave: "Shifts the whole instrument by up to two octaves either way.",
-    quality:
-      "Runs the voices at 1×, 2× or 4× the host rate. Presets and undo leave it as it is.",
-    outputGain:
-      "The level into the limiter, which holds the output under −0.3 dBFS. A matrix route to it moves each voice’s level instead.",
-    monoSubHz:
-      "Below this frequency left and right are summed to mono. Off at its lowest.",
+      "Uni 4x LFO has each unison voice read the LFOs a quarter-cycle apart.",
+    bendRange: "An RPN 0 message from your controller can set it too.",
+    quality: "Presets and undo leave it as it is.",
+    outputGain: "A matrix route to it moves each voice’s level instead.",
   },
 };
 
