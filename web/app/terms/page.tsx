@@ -4,8 +4,10 @@ import Link from "next/link";
 import { PRODUCTS, STUDIO } from "../../lib/catalog.ts";
 import {
   formatDate,
+  NEXT_EDITION_PROMISE,
   POLAR_BUYER_TERMS,
   policyHistory,
+  PRICE_PROMISE,
   REFUND_DAYS,
   SUPPORT_REPLY_DAYS,
   TRADEMARKS,
@@ -89,7 +91,10 @@ const TermsPage = () => {
               </li>
             </ul>
             <p>
-              Prices are in US dollars and paid once: there is no subscription.
+              Prices are in US dollars and paid once: there is no subscription.{" "}
+              {PRICE_PROMISE} {NEXT_EDITION_PROMISE}
+            </p>
+            <p>
               Nothing checks a license, so the plugins you install keep working,
               and if we ever stopped making updates, the source would stay
               public for anyone to keep building.
