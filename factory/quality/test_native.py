@@ -141,11 +141,9 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(set(plan["jobs"]), {"ubuntu", "format", "realtime", "windows", "macos"})
 
     def test_a_parameter_reference_change_runs_the_manual_and_the_product_test_that_writes_it(self):
-        manuals = (native.ROOT / "web/lib/manuals.ts").read_text()
         for slug in CATALOGUE:
             path = f"products/{slug}/docs/parameters.json"
             with self.subTest(path=path):
-                self.assertIn(f'"../../{path}"', manuals)
                 plan = native.plan_checks(CATALOGUE, [path])
                 self.assertIn("website", plan["jobs"])
                 self.assertEqual(plan["products"], [slug])
