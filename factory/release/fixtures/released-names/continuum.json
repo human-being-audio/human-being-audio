@@ -1,0 +1,601 @@
+{
+  "tag": "continuum/v1.0.3",
+  "choices": {
+    "freeze": [
+      "Off",
+      "On"
+    ],
+    "sculptSync": [
+      "Off",
+      "On"
+    ],
+    "engineMode": [
+      "Transport",
+      "Corpus",
+      "Sculpt",
+      "Cascade"
+    ],
+    "targetSource": [
+      "Internal",
+      "Sidechain",
+      "Capture B",
+      "Sculpt"
+    ],
+    "targetBank": [
+      "Glass Choir",
+      "Bowed Brass",
+      "Metal Gong",
+      "Vocal Formant",
+      "Neuro Growl",
+      "Crystal Bell",
+      "Foley Wood",
+      "Tape Swarm",
+      "Harmonic Organ",
+      "Sub Resonator"
+    ],
+    "corpusWorld": [
+      "Metals",
+      "Woods",
+      "Vocals",
+      "Glass",
+      "Foley",
+      "Springs",
+      "Caverns",
+      "Grains"
+    ],
+    "sculptMode": [
+      "Group Delay",
+      "Palindrome",
+      "Spectral Echo",
+      "Phase Cloud"
+    ],
+    "filterMode": [
+      "Lowpass",
+      "Bandpass",
+      "Highpass",
+      "Notch"
+    ],
+    "subShield": [
+      "Off",
+      "On"
+    ],
+    "limit": [
+      "Off",
+      "On"
+    ],
+    "captureBars": [
+      "1 bar",
+      "2 bars",
+      "4 bars"
+    ],
+    "quality": [
+      "1024 pt",
+      "2048 pt"
+    ],
+    "auditionLoop": [
+      "Off",
+      "Neuro Bass",
+      "Drum Break",
+      "Choir Pad",
+      "Pluck Arp"
+    ],
+    "mod1On": [
+      "Off",
+      "On"
+    ],
+    "mod1Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod1Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod1Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod1Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "S&H",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod1Loop": [
+      "Off",
+      "On"
+    ],
+    "mod1Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod1Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod2On": [
+      "Off",
+      "On"
+    ],
+    "mod2Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod2Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod2Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod2Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "S&H",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod2Loop": [
+      "Off",
+      "On"
+    ],
+    "mod2Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod2Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod3On": [
+      "Off",
+      "On"
+    ],
+    "mod3Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod3Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod3Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod3Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "S&H",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod3Loop": [
+      "Off",
+      "On"
+    ],
+    "mod3Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod3Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod4On": [
+      "Off",
+      "On"
+    ],
+    "mod4Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod4Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod4Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod4Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "S&H",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod4Loop": [
+      "Off",
+      "On"
+    ],
+    "mod4Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod4Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod5On": [
+      "Off",
+      "On"
+    ],
+    "mod5Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod5Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod5Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod5Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "S&H",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod5Loop": [
+      "Off",
+      "On"
+    ],
+    "mod5Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod5Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod6On": [
+      "Off",
+      "On"
+    ],
+    "mod6Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod6Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod6Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod6Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "S&H",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod6Loop": [
+      "Off",
+      "On"
+    ],
+    "mod6Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod6Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ]
+  },
+  "presets": [
+    {
+      "name": "Crystal Grain Hyperdrive",
+      "category": "Cascade"
+    },
+    {
+      "name": "Glass Metal Alchemy",
+      "category": "Cascade"
+    },
+    {
+      "name": "Gong Cavern Monolith",
+      "category": "Cascade"
+    },
+    {
+      "name": "Group Delay Reese Portal",
+      "category": "Cascade"
+    },
+    {
+      "name": "Neuro Spring Reactor",
+      "category": "Cascade"
+    },
+    {
+      "name": "Palindrome Choir Cascade",
+      "category": "Cascade"
+    },
+    {
+      "name": "Self Ghost Cathedral",
+      "category": "Cascade"
+    },
+    {
+      "name": "Vocal Wood Talking Box",
+      "category": "Cascade"
+    },
+    {
+      "name": "Cathedral Stone Cavern",
+      "category": "Corpus"
+    },
+    {
+      "name": "Choral Chamber Body",
+      "category": "Corpus"
+    },
+    {
+      "name": "Dub Spring Manifold",
+      "category": "Corpus"
+    },
+    {
+      "name": "Industrial Foley Skin",
+      "category": "Corpus"
+    },
+    {
+      "name": "Marimba Wood Resonator",
+      "category": "Corpus"
+    },
+    {
+      "name": "Metallic Plate Tracker",
+      "category": "Corpus"
+    },
+    {
+      "name": "Micro Grain Shimmer",
+      "category": "Corpus"
+    },
+    {
+      "name": "Shattered Crystal Room",
+      "category": "Corpus"
+    },
+    {
+      "name": "Tight Foley Enhancer",
+      "category": "Corpus"
+    },
+    {
+      "name": "Endless Phase Cloud",
+      "category": "Sculpt"
+    },
+    {
+      "name": "Frozen Vapor Horizon",
+      "category": "Sculpt"
+    },
+    {
+      "name": "Group Delay Prism",
+      "category": "Sculpt"
+    },
+    {
+      "name": "Palindromic Break Mirror",
+      "category": "Sculpt"
+    },
+    {
+      "name": "Peak Reorder Glitch",
+      "category": "Sculpt"
+    },
+    {
+      "name": "Reverse Conjugate Sweep",
+      "category": "Sculpt"
+    },
+    {
+      "name": "Sixteenth Time Ripple",
+      "category": "Sculpt"
+    },
+    {
+      "name": "Slow Gravity Melt",
+      "category": "Sculpt"
+    },
+    {
+      "name": "Spectral Echo Chamber",
+      "category": "Sculpt"
+    },
+    {
+      "name": "Bronze Gong Glide",
+      "category": "Transport"
+    },
+    {
+      "name": "Crystal Bell Ascension",
+      "category": "Transport"
+    },
+    {
+      "name": "Drawbar Harmonic Lock",
+      "category": "Transport"
+    },
+    {
+      "name": "Geodesic Choir",
+      "category": "Transport"
+    },
+    {
+      "name": "Liquid Brass Halo",
+      "category": "Transport"
+    },
+    {
+      "name": "Neuro Growl Reformer",
+      "category": "Transport"
+    },
+    {
+      "name": "Sidechain Bridge",
+      "category": "Transport"
+    },
+    {
+      "name": "Subharmonic Anchor",
+      "category": "Transport"
+    },
+    {
+      "name": "Tape Swarm Drift",
+      "category": "Transport"
+    },
+    {
+      "name": "Velvet Formant Morph",
+      "category": "Transport"
+    }
+  ]
+}

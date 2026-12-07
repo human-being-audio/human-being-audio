@@ -53,11 +53,11 @@ bool finite(const juce::AudioBuffer<float>& buffer) {
 ModRoute route(ModSource source, ParamId dest, float amount) { return makeRoute(source, dest, amount); }
 } // namespace
 
-TEST_CASE("The 28 factory presets load in six categories and every one plays finite audio with MIDI",
+TEST_CASE("The 50 factory presets load in six categories and every one plays finite audio with MIDI",
           "[plugin][presets]") {
     ScopedJuceGui gui;
     auto proc = std::make_unique<PluginProcessor>();
-    REQUIRE(proc->presets.count() == 28);
+    REQUIRE(proc->presets.count() == 50);
     std::set<std::string> categories;
     for (const auto& entry : proc->presets.entries())
         categories.insert(entry.category);

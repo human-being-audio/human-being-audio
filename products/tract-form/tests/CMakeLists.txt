@@ -4,7 +4,7 @@ add_executable(tf_core_tests
     core/ParamsTests.cpp
     core/PresetTests.cpp)
 hba_build_for_host_only(tf_core_tests)
-target_link_libraries(tf_core_tests PRIVATE tf_core Catch2::Catch2WithMain tf_warnings)
+target_link_libraries(tf_core_tests PRIVATE hba_core_testing tf_core Catch2::Catch2WithMain tf_warnings)
 # The website's manual lists this file; the test generates it from the table and compares.
 target_compile_definitions(tf_core_tests PRIVATE TF_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(tf_core_tests DISCOVERY_MODE PRE_TEST)
@@ -16,8 +16,11 @@ if(TF_BUILD_PLUGIN)
     hba_build_for_host_only(tf_plugin_tests)
     if(APPLE)
         target_sources(tf_plugin_tests PRIVATE plugin/MacAboutTests.mm)
+    elseif(UNIX)
+        target_sources(tf_plugin_tests PRIVATE plugin/LinuxWindowErrors.cpp)
+        target_link_libraries(tf_plugin_tests PRIVATE ${CMAKE_DL_LIBS})
     endif()
-    target_link_libraries(tf_plugin_tests PRIVATE TractForm Catch2::Catch2WithMain tf_warnings)
+    target_link_libraries(tf_plugin_tests PRIVATE TractForm hba_core_testing Catch2::Catch2WithMain tf_warnings)
     catch_discover_tests(tf_plugin_tests DISCOVERY_MODE PRE_TEST)
 
     # The interface's model, which needs no window. It is internal to tf_ui; the harness's model stands in for the

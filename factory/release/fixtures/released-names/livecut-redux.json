@@ -1,0 +1,374 @@
+{
+  "tag": "livecut-redux/v2.1.3",
+  "choices": {
+    "procedure": [
+      "CutProc11",
+      "WarpCut",
+      "SQPusher",
+      "Bounce",
+      "Rush",
+      "Loops"
+    ],
+    "grid": [
+      "6",
+      "8",
+      "12",
+      "16",
+      "18",
+      "24",
+      "32"
+    ],
+    "play": [
+      "Always",
+      "Held"
+    ],
+    "held": [
+      "Off",
+      "On"
+    ],
+    "latch": [
+      "Off",
+      "On"
+    ],
+    "quantize": [
+      "Beat",
+      "Bar"
+    ],
+    "loopLength": [
+      "1 bar",
+      "1/2 bar",
+      "1/4 bar"
+    ],
+    "freeze": [
+      "Off",
+      "On"
+    ],
+    "hold": [
+      "Off",
+      "On"
+    ],
+    "straight": [
+      "Off",
+      "On"
+    ],
+    "limiter": [
+      "Off",
+      "On"
+    ],
+    "crusher": [
+      "Off",
+      "On"
+    ],
+    "comb": [
+      "Off",
+      "On"
+    ],
+    "mode": [
+      "Live",
+      "Studio"
+    ],
+    "attackAlign": [
+      "Off",
+      "On"
+    ],
+    "combType": [
+      "Feedforward",
+      "Feedback"
+    ],
+    "filterOn": [
+      "Off",
+      "On"
+    ],
+    "filterType": [
+      "Low-pass",
+      "Band-pass",
+      "High-pass",
+      "Suction",
+      "Sweep"
+    ],
+    "driveOn": [
+      "Off",
+      "On"
+    ],
+    "driveMode": [
+      "Drive",
+      "Wavefold",
+      "Digital Wrap",
+      "Rectifier",
+      "Soft Bounce",
+      "Asym 4:1"
+    ],
+    "transientOn": [
+      "Off",
+      "On"
+    ],
+    "reader": [
+      "Cut",
+      "Grain",
+      "Tape"
+    ],
+    "tapeLayout": [
+      "Cycle",
+      "Stops"
+    ],
+    "tapeCurve": [
+      "Linear",
+      "Smooth"
+    ],
+    "tapeCycle": [
+      "1/2 beat",
+      "1 beat",
+      "2 beats",
+      "4 beats"
+    ],
+    "tapeAlternate": [
+      "Off",
+      "On"
+    ],
+    "tapeStop": [
+      "1/2 beat",
+      "1 beat",
+      "2 beats",
+      "4 beats"
+    ],
+    "shiftOn": [
+      "Off",
+      "On"
+    ],
+    "shiftMode": [
+      "Ring",
+      "Shift"
+    ],
+    "resonatorOn": [
+      "Off",
+      "On"
+    ],
+    "effectOrder": [
+      "Impact, Resonator, Shift",
+      "Resonator, Impact, Shift",
+      "Impact, Shift, Resonator"
+    ],
+    "spectral": [
+      "Off",
+      "On"
+    ],
+    "mod1On": [
+      "Off",
+      "On"
+    ],
+    "mod1Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod1Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod1Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod1Loop": [
+      "Off",
+      "On"
+    ],
+    "mod1Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod2On": [
+      "Off",
+      "On"
+    ],
+    "mod2Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod2Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod2Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod2Loop": [
+      "Off",
+      "On"
+    ],
+    "mod2Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ]
+  },
+  "presets": [
+    {
+      "name": "Damped Comb Dub",
+      "category": "Glitch"
+    },
+    {
+      "name": "Grain Cloud Chop",
+      "category": "Glitch"
+    },
+    {
+      "name": "Rectifier Bode Shift",
+      "category": "Glitch"
+    },
+    {
+      "name": "Ring Shift Metal",
+      "category": "Glitch"
+    },
+    {
+      "name": "Vinyl Brake Cut",
+      "category": "Glitch"
+    },
+    {
+      "name": "WarpCut Drill",
+      "category": "Glitch"
+    },
+    {
+      "name": "Amen 172 Chopper",
+      "category": "Jungle"
+    },
+    {
+      "name": "Asym Tube Jungle Roller",
+      "category": "Jungle"
+    },
+    {
+      "name": "Ghost Roll 16s",
+      "category": "Jungle"
+    },
+    {
+      "name": "Squarepusher Fill",
+      "category": "Jungle"
+    },
+    {
+      "name": "Steppers Tight",
+      "category": "Jungle"
+    },
+    {
+      "name": "Sub-Safe Break",
+      "category": "Jungle"
+    },
+    {
+      "name": "Syncopated Reverse",
+      "category": "Jungle"
+    },
+    {
+      "name": "Digital Wrap Break Shred",
+      "category": "Neuro"
+    },
+    {
+      "name": "Folded Amen",
+      "category": "Neuro"
+    },
+    {
+      "name": "Neuro Crunch",
+      "category": "Neuro"
+    },
+    {
+      "name": "Resonant Sweep",
+      "category": "Neuro"
+    },
+    {
+      "name": "Soft Bounce Amen Rail",
+      "category": "Neuro"
+    },
+    {
+      "name": "Sub-Locked Filth",
+      "category": "Neuro"
+    },
+    {
+      "name": "Transient Snap",
+      "category": "Neuro"
+    },
+    {
+      "name": "Bounce Climb",
+      "category": "Perform"
+    },
+    {
+      "name": "Cut Breaks",
+      "category": "Perform"
+    },
+    {
+      "name": "Filter Sing",
+      "category": "Perform"
+    },
+    {
+      "name": "Glitch Stutter",
+      "category": "Perform"
+    },
+    {
+      "name": "Loop Fold",
+      "category": "Perform"
+    },
+    {
+      "name": "Rush Drop",
+      "category": "Perform"
+    },
+    {
+      "name": "Suction Pump",
+      "category": "Perform"
+    },
+    {
+      "name": "Tape Stop",
+      "category": "Perform"
+    },
+    {
+      "name": "Chordal Resonator",
+      "category": "Resonance"
+    },
+    {
+      "name": "Dark Phrygian Bell",
+      "category": "Resonance"
+    },
+    {
+      "name": "Dub Comb Ring",
+      "category": "Resonance"
+    },
+    {
+      "name": "Spectral Smear Pad",
+      "category": "Resonance"
+    }
+  ]
+}

@@ -4,7 +4,9 @@
 #include "dp/modulators.h"
 #include "dp/params.h"
 #include "dp/preset.h"
+#include "dp/renamed.h"
 
+#include <hba/core/test/renamed.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -12,6 +14,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -99,7 +102,7 @@ TEST_CASE("A filter can be every model of the studio's catalogue but Thru, by na
         CHECK(dp::modelChoice(model) == i);
         const auto name = dp::choices::model[static_cast<std::size_t>(i)];
         CHECK(name == hba::dsp::filterInfo(model).name);
-        CHECK(hba::dsp::filterModelNamed(name) == model);
+        CHECK(hba::dsp::filterModelNamed(name, FilterModel::thru) == model);
         CHECK(names.insert(name).second);
     }
 }
@@ -393,4 +396,32 @@ TEST_CASE("Every factory preset loads with eight named macros, its expression ro
         CHECK(used <= dp::kModSlotCount - 4);
     }
     CHECK(count >= 1);
+}
+
+TEST_CASE("A preset that names a renamed choice by its old label loads as by its new one", "[core][preset]") {
+    for (const auto& renamed : dp::kRenamedLabels) {
+        INFO(renamed.was);
+        int choices = 0;
+        for (std::size_t i = 0; i < dp::kParams.size(); ++i) {
+            const auto& s = dp::kParams[i];
+            const auto at = std::find(s.choices.begin(), s.choices.end(), renamed.is);
+            if (at == s.choices.end())
+                continue;
+            INFO(s.key);
+            dp::Preset preset;
+            preset.name = "Renamed";
+            preset.params.values[i] = static_cast<float>(at - s.choices.begin());
+            const auto json = dp::serialisePreset(preset);
+            auto old = hba::core::Json::parse(json);
+            REQUIRE(hba::core::test::restoreOldLabel(old, s.key, renamed) == 1);
+            const auto now = dp::parsePreset(json);
+            const auto then = dp::parsePreset(old.dump());
+            REQUIRE(now.has_value());
+            REQUIRE(then.has_value());
+            CHECK(now->params.values[i] == preset.params.values[i]);
+            CHECK(then->params.values == now->params.values);
+            ++choices;
+        }
+        CHECK(choices > 0);
+    }
 }

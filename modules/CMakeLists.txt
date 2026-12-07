@@ -34,6 +34,7 @@ add_executable(hba_modules_tests
     dsp/tests/VoiceTests.cpp
     dsp/tests/WdfTests.cpp
     core/tests/CorePrimitivesTests.cpp
+    core/tests/MidiLearnTests.cpp
     core/tests/ModulationTests.cpp
     core/tests/ParamReferenceTests.cpp
     core/tests/PresetJsonTests.cpp
@@ -54,7 +55,7 @@ target_include_directories(hba_modules_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/visage-ui/include"
     "${PROJECT_SOURCE_DIR}/plugin-host/include")
 find_package(Threads REQUIRED) # LatestRenderTests
-target_link_libraries(hba_modules_tests PRIVATE hba_core hba_dsp Catch2::Catch2WithMain Threads::Threads)
+target_link_libraries(hba_modules_tests PRIVATE hba_core_testing hba_core hba_dsp Catch2::Catch2WithMain Threads::Threads)
 if(MSVC)
     target_compile_options(hba_modules_tests PRIVATE /W4 /WX)
 else()

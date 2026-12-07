@@ -5,7 +5,7 @@
 ## Highlights
 
 - **Three phase-locked layers**
-  1. **Body:** a start phase (`0°–360°`) with a 0.2 ms anti-click attack, a curved pitch drop (Drop Time is where the drop has fallen to 1/1000 of its depth; Drop Curve shapes the way there — 50% an exponential, lower holding the pitch up and falling late, higher snapping down early and settling), 4 waveforms (`Pure Sine`, `Warm 909`, `Tri-Punch`, `Sub-Square`) and phase-modulation FM.
+  1. **Body:** a start phase (`0°–360°`) with a 0.2 ms anti-click attack, a curved pitch drop (Drop Time is where the drop has fallen to 1/1000 of its depth; Drop Curve shapes the way there — 50% an exponential, lower holding the pitch up and falling late, higher snapping down early and settling), 4 waveforms (`Pure Sine`, `Warm Sine`, `Tri-Punch`, `Sub-Square`) and phase-modulation FM.
   2. **24-mode modal shell:** 6 geometries (`Snare Shell`, `Kirchhoff Plate`, `Drumhead`, `Metallic Bar`, `Hollow Pipe`, `Glass Bell`), 6 mallets (`Wood Stick`, `Hard Felt`, `Metal Hammer`, `Rim Flam`, `Skin Thump`, `Laser Snap`), tension bend, strike position, stretch, high damping, stereo spread, and `±5 ms` smoothed alignment with polarity.
   3. **Wire and click:** a band-passed click plus `Snare Wire` / `Crushed Metal` / `Air Sizzle` beds ducked by the transient, sympathetic buzz, stereo width and Humanize (bit-exact at `0%`).
 - **Times are times:** every decay (Body, Shell, Wire) is its time to fall 60 dB; Duck Time is the duck's recovery to within 0.1%.
@@ -13,7 +13,7 @@
 - **Modulation:** 8 macros (host parameters 1–8), Punch / Tight / Metal / Smack performance parameters (each moves a fixed set of parameters, listed in `core/include/sb/performance.h`), a 16-slot matrix with a response map per route, two one-shot drawn envelopes restarted by every hit, an LFO (synced, retriggered or free), velocity, note and a random value per hit. Each destination is read when the engine reads it: at the hit (the shell's modes, strike position, start phase, decays), every sample (pitch, drop, FM, levels, click and wire tone), or every block (the punch bus, alignment, output).
 - **Realtime safe:** no allocation, locks or system calls on the audio path; compiles under Clang `-Wfunction-effects -Werror=function-effects` (`[[clang::nonblocking]]`).
 - **Workflow:** Auto-Align (one undo step), 5 starting points (Snare, Clap, Metal, Tom, Perc), Mutate, per-layer mute and solo, Undo/Redo and A/B, and a sample-0 key-tagged `.wav` bounce and drag.
-- **22 factory presets** across `Snare`, `Clap & Slap`, `Metallic`, `Toms` and `FX & Hats`, each with its own eight macros (Bright, Pitch, Snap, Rattle, Room…; written by `tools/assign_macros.py`, audited with the studio's macro audit).
+- **50 factory presets** across `Snare`, `Clap & Slap`, `Metallic`, `Toms` and `FX & Hats`, each with its own eight macros (Bright, Pitch, Snap, Rattle, Room…; written by `tools/assign_macros.py`, audited with the studio's macro audit).
 
 ## MIDI Modes
 

@@ -1,7 +1,7 @@
 {
     "name": "Bristol Chest Reese",
     "category": "Reese",
-    "osc1Mode": "HyperSaw",
+    "osc1Mode": "Saw Stack",
     "osc1Wave": "Prism Saw",
     "hyperDensity": 5.5,
     "hyperDetune": 0.54,

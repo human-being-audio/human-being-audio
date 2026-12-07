@@ -8,9 +8,9 @@
 08-hollow-pulse-reese.json
 09-jungle-96-darkside.json
 10-velvet-wobble-reese.json
-57-hyperpulse-reese-wall.json
+57-pulse-stack-reese-wall.json
 64-custom-wobble-reese.json
-67-chili-stomp-reese.json
+67-fuzz-stomp-reese.json
 71-uni-4x-lfo-swarm.json
 11-audio-rate-fm-snarl.json
 12-formant-talker-neuro.json
@@ -37,7 +37,7 @@
 25-hollow-square-acid.json
 26-techno-rumble-acid.json
 27-acid-vocal-growl.json
-68-curry-screamer-acid.json
+68-mid-drive-acid.json
 28-clean-parabolic-808.json
 29-tube-warm-club-sub.json
 30-punch-sub-bass.json
@@ -60,7 +60,7 @@
 49-glass-bell-wavetable.json
 50-trance-pluck-arp.json
 51-comb-resin-pluck.json
-43-hypersaw-cathedral.json
+43-saw-stack-cathedral.json
 44-sync-viper-lead.json
 45-split-horizon-lead.json
 46-velvet-analog-pad.json

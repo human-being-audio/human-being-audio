@@ -19,6 +19,7 @@
 #include "engine/WetHold.h"
 
 #include <StudioHistory.h>
+#include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/telemetry_channel.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -55,6 +56,7 @@ struct HistorySnapshot {
 } // namespace livecut
 
 class LivecutAudioProcessor final : public juce::AudioProcessor,
+                                    public hba::host::MidiLearnHost,
                                     private livecut::engine::Cutter::Observer,
                                     private juce::AudioProcessorValueTreeState::Listener,
                                     private juce::Timer {
@@ -99,6 +101,7 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     juce::AudioProcessorValueTreeState& getParameterState() { return parameters; }
     const livecut::engine::Cutter& getCutter() const {
@@ -224,6 +227,9 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     int declaredLatency = 0; // callback-guard protected; retained during normal host deactivation
     std::atomic<bool> latencyUpdateInProgress{false};
     bool preparationFailed = false;
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSlideCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LivecutAudioProcessor)
 };

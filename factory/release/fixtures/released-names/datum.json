@@ -1,0 +1,271 @@
+{
+  "tag": "datum/v1.1.2",
+  "choices": {
+    "coreTopology": [
+      "Sine",
+      "Twin-T",
+      "Harmonic",
+      "Membrane"
+    ],
+    "beaterType": [
+      "Felt",
+      "Wood",
+      "Plastic",
+      "Leather",
+      "Metal",
+      "Dirac"
+    ],
+    "noiseMode": [
+      "LP",
+      "BP",
+      "HP"
+    ],
+    "shaperType": [
+      "Tube",
+      "Tape",
+      "Soft",
+      "Hard",
+      "Fold",
+      "Asym",
+      "Parabolic",
+      "Asym 7:1",
+      "Asym 4:1",
+      "Digital Wrap",
+      "Rectifier",
+      "Soft Bounce"
+    ],
+    "boxZeroPhase": [
+      "Off",
+      "On"
+    ],
+    "limitOn": [
+      "Off",
+      "On"
+    ],
+    "activeSlot": [
+      "A · Main",
+      "B · Ghost",
+      "C · Double",
+      "D · Sub"
+    ],
+    "seqRun": [
+      "Off",
+      "On"
+    ],
+    "seqSteps": [
+      "16",
+      "32"
+    ],
+    "seqRate": [
+      "1/16",
+      "1/16T",
+      "1/32"
+    ],
+    "keyTrack": [
+      "Kit",
+      "Chromatic"
+    ],
+    "chokeMode": [
+      "Mono",
+      "Split Sub",
+      "Poly 4"
+    ],
+    "zeroCross": [
+      "Off",
+      "On"
+    ],
+    "headroomMode": [
+      "Zero",
+      "Schroeder",
+      "Peak-Min"
+    ],
+    "quality": [
+      "4×",
+      "8×",
+      "16×"
+    ],
+    "refBassMode": [
+      "Off",
+      "172 DnB",
+      "140 Half",
+      "132 Tech",
+      "Sustained"
+    ],
+    "lfoRate": [
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/4T",
+      "1/8",
+      "1/8T",
+      "1/16",
+      "1/16T",
+      "1/32"
+    ],
+    "lfoMode": [
+      "Sync",
+      "Retrig",
+      "Free",
+      "Free R"
+    ],
+    "lfoShape": [
+      "Sine",
+      "Triangle",
+      "Ramp up",
+      "Ramp down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift"
+    ]
+  },
+  "presets": [
+    {
+      "name": "Birch 22 Studio",
+      "category": "Acoustic & Reference"
+    },
+    {
+      "name": "Damped Felt",
+      "category": "Acoustic & Reference"
+    },
+    {
+      "name": "Datum Reference 50",
+      "category": "Acoustic & Reference"
+    },
+    {
+      "name": "Maple Punch 20",
+      "category": "Acoustic & Reference"
+    },
+    {
+      "name": "Phase Cal 55Hz A1",
+      "category": "Acoustic & Reference"
+    },
+    {
+      "name": "Bridged-T Acid",
+      "category": "Analog Twin-T"
+    },
+    {
+      "name": "Electro Zap",
+      "category": "Analog Twin-T"
+    },
+    {
+      "name": "Overdriven 909",
+      "category": "Analog Twin-T"
+    },
+    {
+      "name": "Tape 808 Long",
+      "category": "Analog Twin-T"
+    },
+    {
+      "name": "Twin-T 808 Sub",
+      "category": "Analog Twin-T"
+    },
+    {
+      "name": "Twin-T 909 Club",
+      "category": "Analog Twin-T"
+    },
+    {
+      "name": "Warm Console T",
+      "category": "Analog Twin-T"
+    },
+    {
+      "name": "Broken Beat Snap",
+      "category": "Halftime & UKG"
+    },
+    {
+      "name": "Deep Sub Drop",
+      "category": "Halftime & UKG"
+    },
+    {
+      "name": "Dubstep Cavern",
+      "category": "Halftime & UKG"
+    },
+    {
+      "name": "Garage Thump",
+      "category": "Halftime & UKG"
+    },
+    {
+      "name": "Halftime Weight 41",
+      "category": "Halftime & UKG"
+    },
+    {
+      "name": "UKG Skipper",
+      "category": "Halftime & UKG"
+    },
+    {
+      "name": "Asym Bitten",
+      "category": "Neurofunk"
+    },
+    {
+      "name": "Asym Tube Neuro Thump",
+      "category": "Neurofunk"
+    },
+    {
+      "name": "Chest Knock 58",
+      "category": "Neurofunk"
+    },
+    {
+      "name": "Liquid Velvet",
+      "category": "Neurofunk"
+    },
+    {
+      "name": "Neuro Core 52",
+      "category": "Neurofunk"
+    },
+    {
+      "name": "Roller Piston",
+      "category": "Neurofunk"
+    },
+    {
+      "name": "Scalpel F1",
+      "category": "Neurofunk"
+    },
+    {
+      "name": "Sub-Zero Spine",
+      "category": "Neurofunk"
+    },
+    {
+      "name": "Techstep Anvil",
+      "category": "Neurofunk"
+    },
+    {
+      "name": "Berlin Sub Lock",
+      "category": "Techno & Industrial"
+    },
+    {
+      "name": "Digital Wrap Industrial Kick",
+      "category": "Techno & Industrial"
+    },
+    {
+      "name": "Hard Schranz",
+      "category": "Techno & Industrial"
+    },
+    {
+      "name": "Hypnotic Rumble",
+      "category": "Techno & Industrial"
+    },
+    {
+      "name": "Industrial Fold",
+      "category": "Techno & Industrial"
+    },
+    {
+      "name": "Minimal Micro",
+      "category": "Techno & Industrial"
+    },
+    {
+      "name": "Rectifier Octave Stomp",
+      "category": "Techno & Industrial"
+    },
+    {
+      "name": "Soft Bounce Gabber Punch",
+      "category": "Techno & Industrial"
+    },
+    {
+      "name": "Warehouse Piston",
+      "category": "Techno & Industrial"
+    }
+  ]
+}

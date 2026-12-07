@@ -421,6 +421,21 @@ TEST_CASE("MIDI moves the filters through the routes it shows: bend, wheel, slid
     CHECK(playedNow(*proc, dp::ParamId::f1Res) == Catch::Approx(defaults[dp::ParamId::f1Res]).margin(0.01f));
 }
 
+TEST_CASE("A learned controller moves its control in a block with no samples, which some hosts send",
+          "[plugin][midi-learn]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    auto& table = proc->midiLearn().table();
+    const int cutoff = table.indexOf("f1Cutoff");
+    REQUIRE(table.assign(20, cutoff));
+    juce::AudioBuffer<float> audio(2, 0);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::controllerEvent(1, 20, 127), 0);
+    proc->processBlock(audio, midi);
+    CHECK(proc->getParameters()[cutoff]->getValue() == 1.0f);
+}
+
 TEST_CASE("A note is the Key source: a Key route tracks a cutoff by the played semitones", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();

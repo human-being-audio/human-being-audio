@@ -26,13 +26,13 @@ static std::unique_ptr<sb::PluginProcessor> makeProcessor() { return std::make_u
 
 using Catch::Approx;
 
-TEST_CASE("PluginProcessor loads all 22 factory presets and renders audio cleanly", "[plugin]") {
+TEST_CASE("PluginProcessor loads all 50 factory presets and renders audio cleanly", "[plugin]") {
     auto procOwned = makeProcessor();
     auto& proc = *procOwned;
     proc.prepareToPlay(48000.0, 256);
 
     const auto list = proc.presets.entries();
-    REQUIRE(list.size() >= 22);
+    REQUIRE(list.size() >= 50);
     for (const auto& entry : list)
         CHECK(entry.category != "Kick");
 
@@ -675,4 +675,35 @@ TEST_CASE("The editor's size survives a save and reload of the session", "[plugi
     REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one",
+          "[plugin][presets]") {
+    const auto proc = makeProcessor();
+    const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
+    const auto shipped = proc->presets.entries();
+    for (const auto& renamed : sb::kRenamedFavourites) {
+        INFO(renamed.was);
+        CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));
+        CHECK(std::ranges::none_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.was; }));
+    }
+    for (const auto& renamed : sb::kRenamedPresets) {
+        INFO(renamed.was);
+        juce::MemoryBlock saved;
+        {
+            const auto saving = makeProcessor();
+            saving->presets.setCurrentName(std::string(renamed.was));
+            saving->getStateInformation(saved);
+        }
+        const auto restored = makeProcessor();
+        restored->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored->presets.currentName() == renamed.is);
+        const int index = restored->presets.currentIndex();
+        REQUIRE(index >= 0);
+        const auto& preset = shipped[static_cast<std::size_t>(index)];
+        CHECK(preset.name == renamed.is);
+        const std::string was = preset.category + "/" + std::string(renamed.was);
+        const std::string is = preset.category + "/" + std::string(renamed.is);
+        CHECK(std::ranges::any_of(sb::kRenamedFavourites, [&](const auto& r) { return r.was == was && r.is == is; }));
+    }
 }

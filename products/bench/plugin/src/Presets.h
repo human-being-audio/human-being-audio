@@ -35,6 +35,8 @@ class Presets {
         return currentName_;
     }
     const Preset* at(int index) const;
+    // The preset a session names, as the bank names it now (bn/renamed.h).
+    std::string nameNow(std::string name) const;
 
     void setCurrentName(std::string name, bool updateTree = true);
     void load(int index);

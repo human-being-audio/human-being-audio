@@ -2,6 +2,7 @@
 #include "Presets.h"
 
 #include "Parameters.h"
+#include "cl/renamed.h"
 #include <CutlinePresetsData.h>
 #include <hba/host/preset_bank.h>
 
@@ -46,6 +47,14 @@ std::string Presets::currentName() const {
 void Presets::setCurrentName(const std::string& name) { state_.state.setProperty(kPresetName, toJuce(name), nullptr); }
 
 void Presets::clearCurrentName() { state_.state.removeProperty(kPresetName, nullptr); }
+
+void Presets::reloadFromState() {
+    if (!state_.state.hasProperty(kPresetName))
+        return;
+    const auto saved = state_.state.getProperty(kPresetName).toString().toStdString();
+    if (const auto now = hba::host::presetNameNow(presets_, saved, kRenamedPresets); now != saved)
+        setCurrentName(now);
+}
 
 int Presets::currentIndex() const {
     const auto name = currentName();

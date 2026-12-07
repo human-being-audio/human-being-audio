@@ -30,6 +30,7 @@ class PluginModel final : public ui::Model {
     void end(ParamId id) override;
 
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
     const ui::Visuals& visuals() override;
 
     ModRoute modRoute(int slot) const override;

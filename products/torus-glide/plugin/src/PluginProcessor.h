@@ -10,6 +10,7 @@
 #include "Telemetry.h"
 #include "tg/engine.h"
 
+#include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -22,6 +23,7 @@
 namespace tg {
 
 class PluginProcessor final : public juce::AudioProcessor,
+                              public hba::host::MidiLearnHost,
                               private juce::AudioProcessorValueTreeState::Listener,
                               private juce::AsyncUpdater {
   public:
@@ -32,6 +34,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -51,6 +54,7 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     struct Performance {
         int note = 41;
@@ -137,6 +141,11 @@ class PluginProcessor final : public juce::AudioProcessor,
     bool auditionPlaying_ = false;
     int auditionNote_ = 41;
     std::atomic<bool> restoringState_{false};
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this,
+                                {hba::core::kModWheelCc, hba::core::kSustainCc, hba::core::kSlideCc},
+                                {{"voicingPack", "each step loads a voicing pack"}}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

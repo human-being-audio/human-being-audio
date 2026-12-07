@@ -15,10 +15,10 @@
       {
         "category": "Jungle",
         "presets": [
-          "Amen 172 Chopper",
           "Asym Tube Jungle Roller",
+          "Break 172 Chopper",
           "Ghost Roll 16s",
-          "Squarepusher Fill",
+          "Jungle Fill",
           "Steppers Tight",
           "Sub-Safe Break",
           "Syncopated Reverse"
@@ -28,10 +28,10 @@
         "category": "Neuro",
         "presets": [
           "Digital Wrap Break Shred",
-          "Folded Amen",
+          "Folded Break",
           "Neuro Crunch",
           "Resonant Sweep",
-          "Soft Bounce Amen Rail",
+          "Soft Bounce Break Rail",
           "Sub-Locked Filth",
           "Transient Snap"
         ]
@@ -171,7 +171,7 @@
       {
         "category": "Breaks",
         "presets": [
-          "Amen Mangler",
+          "Break Mangler",
           "Break Mid Punch",
           "Halftime Stomp",
           "Jungle Snare Ring",
@@ -186,7 +186,7 @@
           "Env Acid Snap",
           "Env Chew Wah",
           "Free Retrig Snarl",
-          "Pitch FM Vocaloid",
+          "Pitch FM Vowels",
           "Sidechain FM Grit",
           "Sidechain Pump Jaw"
         ]
@@ -209,12 +209,12 @@
           "Acid Hollow",
           "Asym Tube Subterranean",
           "Async Neuro Chew",
-          "Buchla Serpent",
           "Mid-Only Growl",
           "Neuro Chew",
           "Reese Jaw Split",
           "Sine Fold Reese",
-          "Subterranean Drift"
+          "Subterranean Drift",
+          "West Fold Serpent"
         ]
       },
       {
@@ -251,42 +251,76 @@
     "categories": [
       {
         "category": "Bass Music",
-        "presets": ["Bass 140"]
+        "presets": ["Bass 140", "Grime", "Riddim"]
       },
       {
         "category": "Breaks",
-        "presets": ["Breaks"]
+        "presets": ["Breaks", "Broken Beat", "Nu Skool Breaks"]
       },
       {
         "category": "Club",
-        "presets": ["Afro House", "Footwork", "UK Garage"]
+        "presets": [
+          "Afro House",
+          "Footwork",
+          "Rolling Techno",
+          "Speed Garage",
+          "UK Garage"
+        ]
       },
       {
         "category": "Drum & Bass",
-        "presets": ["Jump Up", "Liquid", "Neuro", "Rollers", "Techstep"]
+        "presets": [
+          "Bounce",
+          "Clockwork",
+          "Darkstep",
+          "Deep Roller",
+          "Jump Up",
+          "Liquid",
+          "Neuro",
+          "Neurofunk",
+          "Ride Roller",
+          "Rim Roller",
+          "Rollers",
+          "Shuffler",
+          "Skip Step",
+          "Steppers",
+          "Stutter",
+          "Techstep",
+          "Tom Roller"
+        ]
       },
       {
         "category": "Halftime",
-        "presets": ["Halftime"]
+        "presets": ["Half-Step", "Halftime", "Halftime Dub", "Halftime Swing"]
       },
       {
         "category": "Jungle",
-        "presets": ["Amen", "Think"]
+        "presets": [
+          "Chopped Break",
+          "Darkside",
+          "Drumfunk",
+          "Funk Break",
+          "Hardstep",
+          "Jungle Break",
+          "Ragga"
+        ]
       },
       {
         "category": "MIDI Slicer",
         "presets": [
           "Slicer: Break Arp",
+          "Slicer: Half-Step Chops",
           "Slicer: Liquid Strum",
           "Slicer: Live Clip Re-Slicer",
           "Slicer: Neuro Bass + Stab",
+          "Slicer: Steppers Bass",
           "Slicer: UKG Chord Stabs"
         ]
       },
       {
         "category": "Strike Body",
         "presets": [
-          "Strike Body: Amen Ghosts",
+          "Strike Body: Jungle Ghosts",
           "Strike Body: Kick Engine",
           "Strike Body: Metallic Poly",
           "Strike Body: Neuro Snare"
@@ -294,7 +328,7 @@
       }
     ],
     "kind": "presets",
-    "total": 22
+    "total": 50
   },
   "torus-glide": {
     "categories": [
@@ -358,45 +392,73 @@
       {
         "category": "Clap & Slap",
         "presets": [
-          "Hyperpop SOPHIE Slap",
+          "Dirty Neuro Clap",
+          "Finger Snap",
+          "Hand Slap",
+          "Hyperpop Slap",
           "Layered Neuro Clap",
           "Soft Bounce Industrial Clap",
+          "Thick Body Clap",
+          "Tight Stack Clap",
           "Warehouse Rim Clap"
         ]
       },
       {
         "category": "FX & Hats",
         "presets": [
+          "Grain Shaker",
           "Laser Zap Perc",
+          "Open Trash Hat",
           "Pitch-Drop Impact Boom",
-          "Razor Neuro Hat"
+          "Razor Neuro Hat",
+          "Rising Pitch Zap",
+          "Stutter Blip",
+          "Tight Closed Hat",
+          "Wood Block Knock"
         ]
       },
       {
         "category": "Metallic",
         "presets": [
           "Cyber Pipe Cowbell",
+          "Dark Bell Toll",
           "Digital Wrap Cyber Rim",
           "Glass Bell Perc",
           "Kirchhoff Anvil Hit",
-          "Metallic Bar Gong"
+          "Metallic Bar Gong",
+          "Neuro Metal Stab",
+          "Ride Bell Ping",
+          "Scrap Metal Clang",
+          "Tuned Plate Ping"
         ]
       },
       {
         "category": "Snare",
         "presets": [
+          "Crunch Neuro Snare",
+          "Folded Grime Snare",
           "Halftime Brick Snare",
           "Hollow Clank Snare",
           "Liquid Rim Snare",
-          "Mefjus Steel Snap",
           "Neuro Crack 185Hz",
+          "Piccolo Ring Snare",
           "Rectifier Neuro Snare",
-          "Studio Acoustic Brass"
+          "Rimshot Crack Snare",
+          "Roller Snap Snare",
+          "Side Stick Click",
+          "Soft Wire Snare",
+          "Steel Snap",
+          "Studio Acoustic Brass",
+          "Wide Air Snare"
         ]
       },
       {
         "category": "Toms",
         "presets": [
+          "Driven Fill Tom",
+          "High Rack Tom",
+          "Low Hand Drum",
+          "Sine Drop Tom",
           "Techno Jungle Tom",
           "Tensioned Floor Tom",
           "Timpani Sub Roll"
@@ -404,10 +466,21 @@
       }
     ],
     "kind": "presets",
-    "total": 22
+    "total": 50
   },
   "lineage": {
     "categories": [
+      {
+        "category": "Digital",
+        "presets": [
+          "Grain Choir Poly",
+          "Grain Formant Bass",
+          "Key Crush Viper",
+          "Saw Stack Fuzz",
+          "Soft Sync Velvet",
+          "TZFM Mercury Whip"
+        ]
+      },
       {
         "category": "Halftime",
         "presets": [
@@ -422,11 +495,11 @@
         "presets": [
           "12-Pole Canyon",
           "Bode Helical Neuro",
-          "Buchla Iron Fang",
           "Comb Resin Roller",
           "Formant Crawler",
           "Post-P1 Acid Growl",
-          "Rectifier Fang"
+          "Rectifier Fang",
+          "West Fold Iron Fang"
         ]
       },
       {
@@ -465,17 +538,6 @@
           "Speaker-Safe Warm Sub",
           "Strata Sub Halo",
           "Sub Fold Boiler"
-        ]
-      },
-      {
-        "category": "Virus",
-        "presets": [
-          "Grain Choir Poly",
-          "Grain Formant Bass",
-          "HyperSaw Chili",
-          "Rate+Follow Viper",
-          "Soft Sync Velvet",
-          "TZFM Mercury Whip"
         ]
       }
     ],
@@ -555,7 +617,10 @@
         "category": "Bass",
         "presets": [
           "Growl Pit",
+          "Liquid Reese",
+          "Neuro Bells",
           "Octave Down Doom",
+          "Root Ring",
           "Sub Safe Fifths",
           "Talking Reese",
           "Tritone Razor",
@@ -565,9 +630,16 @@
       {
         "category": "Drums",
         "presets": [
+          "Break Bed",
           "Break Chords",
+          "Chord Drums",
+          "Comb Sweep",
           "Gated Bell Kit",
+          "Marimba Break",
           "Metal Toms",
+          "Plucked Breaks",
+          "Sus Stabs",
+          "Tuned Hats",
           "Tuned Hiss"
         ]
       },
@@ -575,8 +647,12 @@
         "category": "Freeze",
         "presets": [
           "Breathing Cloud",
+          "Choir Cloud",
+          "Cluster Fog",
+          "Crystal Stabs",
           "Endless Cloud",
           "Glass Halo",
+          "Low Drone",
           "Phrygian Ice"
         ]
       },
@@ -587,19 +663,26 @@
           "Cathedral Bells",
           "Gamelan Steel",
           "Garage Halo",
+          "Hollow Quartal",
           "Iridescent Nines",
+          "Low Strings",
           "Lydian Glass",
-          "Silk Strings"
+          "Silk Strings",
+          "Vowel Strings",
+          "Whole Tone Dream"
         ]
       },
       {
         "category": "Utility",
-        "presets": ["Chord Glue", "Init"]
+        "presets": ["Chord Glue", "Init", "Light Ring"]
       },
       {
         "category": "Vocode",
         "presets": [
           "Cross-Synth Reese",
+          "Eight Bands",
+          "Glass Choir",
+          "Reese Choir",
           "Robot Pulse",
           "Saw Choir",
           "Sidechain Voice",
@@ -608,7 +691,7 @@
       }
     ],
     "kind": "presets",
-    "total": 28
+    "total": 50
   },
   "ligature": {
     "categories": [
@@ -648,7 +731,7 @@
           "House — Classic Piano",
           "Indie — Broken Guitar",
           "Lo-Fi — Cozy Sunday",
-          "Neo-Soul — Warm Rhodes",
+          "Neo-Soul — Warm Tines",
           "Nu-Disco — Funk Octave",
           "Pop — Classic 4-Chord",
           "Pop — Modern Dark",
@@ -709,9 +792,9 @@
         "presets": [
           "Acid Ladder Squelch",
           "Acid Vocal Growl",
-          "Curry Screamer Acid",
           "Dual-Notch Psy Acid",
           "Hollow Square Acid",
+          "Mid Drive Acid",
           "Rubber Self-Osc Acid",
           "Soft-Asym 303 Overdrive",
           "Techno Rumble Acid"
@@ -724,7 +807,7 @@
       {
         "category": "Leads",
         "presets": [
-          "HyperSaw Cathedral",
+          "Saw Stack Cathedral",
           "Split Horizon Lead",
           "Sync Viper Lead"
         ]
@@ -774,15 +857,15 @@
         "presets": [
           "Asym Reese Monolith",
           "Bristol Chest Reese",
-          "Chili Stomp Reese",
           "Custom Wobble Reese",
           "Detune Swarm Monster",
           "Dual Notch Phased Reese",
+          "Fuzz Stomp Reese",
           "Halftime Sub Drone",
           "Hollow Pulse Reese",
-          "HyperPulse Reese Wall",
           "Jungle 96 Darkside",
           "Liquid Silk Roller",
+          "Pulse Stack Reese Wall",
           "Split Stereo Wall",
           "Uni 4x LFO Swarm",
           "Velvet Wobble Reese"
@@ -888,7 +971,7 @@
       {
         "category": "Breakbeat & Drums",
         "presets": [
-          "Amen Transient Scalpel",
+          "Break Transient Scalpel",
           "Dispersion Kick Whip",
           "Drum Bus Snap Bench",
           "Jungle Break Crusher",
@@ -933,11 +1016,11 @@
         "category": "Neuro Bass",
         "presets": [
           "Acid Ladder Monolith",
-          "Buchla Reese Splitter",
           "Neuro Mid Slicer",
           "Reese Z-Plane Furnace",
           "Sub-Locked Growl Rack",
-          "Talking Stagger Monster"
+          "Talking Stagger Monster",
+          "West Fold Reese Splitter"
         ]
       },
       {
@@ -1133,12 +1216,12 @@
         "category": "Suction",
         "presets": [
           "Autonomic Suction",
-          "Burial Fishbone",
           "Dark Swell",
+          "Fishbone",
           "Ghost Snare Pull",
           "Half-Bar Inhale",
-          "Photek Rim Gate",
-          "Reverse Vacuum"
+          "Reverse Vacuum",
+          "Rim Gate"
         ]
       }
     ],

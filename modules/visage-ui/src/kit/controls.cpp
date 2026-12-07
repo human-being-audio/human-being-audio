@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/kit/controls.h>
 #include <hba/kit/hotspot.h>
+#include <hba/kit/learn.h>
 
 #include <hba/core/param_math.h>
 #include <hba/kit/mod.h>
@@ -45,9 +46,26 @@ ParamFrame::ParamFrame(Context& context, int id) : context_(context), id_(id), i
     setName(std::string(info_.name));
     setAcceptsKeystrokes(true);
     context_.live.push_back(this);
+    // On the event lists rather than in the handlers, so a control that overrides a handler still shows and hides
+    // its hover text. A bool list answers with its last callback, so wheel and keys wrap the handler instead.
+    onMouseEnter() += [this](const visage::MouseEvent&) { context_.hoverTip(*this, id_, info_.description); };
+    onMouseMove() += [this](const visage::MouseEvent&) { context_.hoverTip(*this, id_, info_.description); };
+    onMouseExit() += [this](const visage::MouseEvent&) { context_.leaveTip(*this); };
+    onMouseDown() += [this](const visage::MouseEvent&) { context_.hideTip(); };
+    onMouseWheel().set([this](const visage::MouseEvent& e) {
+        context_.hideTip();
+        return mouseWheel(e);
+    });
+    onKeyPress().set([this](const visage::KeyEvent& e) {
+        context_.hideTip();
+        return keyPress(e);
+    });
 }
 
-ParamFrame::~ParamFrame() { std::erase(context_.live, static_cast<Live*>(this)); }
+ParamFrame::~ParamFrame() {
+    context_.leaveTip(*this);
+    std::erase(context_.live, static_cast<Live*>(this));
+}
 
 float ParamFrame::normalised() const {
     return hba::core::toNormalisedLogSkew(value(), info_.min, info_.max, info_.def, info_.skew,
@@ -64,8 +82,10 @@ float ParamFrame::clampReal(float real) const {
 }
 
 void ParamFrame::tick() {
-    if (value() != drawn_)
+    const auto learned = learnKey(context_);
+    if (value() != drawn_ || learned != learnDrawn_)
         redraw();
+    learnDrawn_ = learned;
 }
 
 void ParamFrame::draw(visage::Canvas& canvas) {
@@ -92,6 +112,14 @@ bool ParamFrame::keyPress(const visage::KeyEvent& key) {
         return false;
     using Key = visage::KeyCode;
     const auto code = key.keyCode();
+    // The keyboard's right-click: the control's menu (modulation, MIDI learn, reset) at its centre.
+    if (code == Key::Return && key.isShiftDown()) {
+        if (!key.isRepeat()) {
+            keyboardUsed();
+            showControlMenu(context_, *this, id_, {width() * 0.5f, height() * 0.5f});
+        }
+        return true;
+    }
     if (code != Key::Left && code != Key::Right && code != Key::Up && code != Key::Down)
         return false;
     const float direction = code == Key::Left || code == Key::Down ? -1.0f : 1.0f;
@@ -112,7 +140,7 @@ void ParamFrame::mouseExit(const visage::MouseEvent&) {
 
 void ParamFrame::mouseDown(const visage::MouseEvent& e) {
     if (e.shouldTriggerPopup())
-        return;
+        return showControlMenu(context_, *this, id_, e.position);
     if (e.repeatClickCount() >= 2)
         return commit(info_.def);
     if (info_.kind == Kind::toggle)
@@ -213,6 +241,14 @@ int TokenStrip::hit(float x, float y) const {
             return static_cast<int>(i);
     }
     return -1;
+}
+
+visage::Bounds TokenStrip::after(const Context& context) const {
+    const float rowH = context.px(size_ + 6.0f);
+    if (cells_.empty())
+        return {0.0f, 0.0f, 0.0f, rowH};
+    const auto& c = cells_.back();
+    return {c.x + c.w + context.px(gap_), c.y, 0.0f, rowH};
 }
 
 visage::Bounds TokenStrip::cell(int index) const {
@@ -565,6 +601,13 @@ bool Tape::keyPress(const visage::KeyEvent& key) {
         stepGrid(code == Key::Right || code == Key::Up ? 1 : -1);
         return true;
     }
+    if (code == Key::Return && key.isShiftDown() && !key.isMainModifier()) {
+        if (dragging_ || depthDrag_)
+            return true;
+        if (coasting_)
+            endGesture();
+        return ParamFrame::keyPress(key);
+    }
     if (code == Key::Return && !key.isRepeat() && !dragging_) {
         if (!chooseStep())
             typeValue();
@@ -823,6 +866,9 @@ void Tape::paint(visage::Canvas& canvas) {
     float tagX = caps(canvas, ctx, heading, 0.0f, ctx.px(1.0f), ctx.px(12.0f), lerp(0.5f, 0.85f, hov)) + ctx.px(9.0f);
     if (!depthDrag_) {
         const float tagLimit = readoutWidth() - ctx.px(8.0f);
+        // The controller that moves it comes first: a source the player brings from outside.
+        if (const float mw = learnMarkWidth(ctx, id()); mw > 0.0f && tagX + mw <= tagLimit)
+            tagX += drawLearnMark(canvas, ctx, id(), tagX, ctx.px(1.5f), ctx.px(12.0f)) + ctx.px(7.0f);
         std::size_t drawn = 0;
         for (const RouteView& r : routes) {
             const std::string tag(ctx.model.source(r.source).tag);
@@ -1048,7 +1094,7 @@ void TokenRow::tick() {
 
 void TokenRow::mouseDown(const visage::MouseEvent& e) {
     if (e.shouldTriggerPopup())
-        return;
+        return showControlMenu(context_, *this, id(), e.position);
     const int idx = strip_.hit(e.position.x, e.position.y);
     if (idx >= 0 && idx != static_cast<int>(std::lround(value())))
         commit(static_cast<float>(idx));
@@ -1072,6 +1118,10 @@ void TokenRow::mouseExit(const visage::MouseEvent& e) {
 void TokenRow::paint(visage::Canvas& canvas) {
     drawnRelevant_ = !relevant_ || relevant_();
     strip_.draw(canvas, context_, static_cast<int>(std::lround(value())), drawnRelevant_ ? 1.0f : 0.35f);
+    if (const float mw = learnMarkWidth(context_, id()); mw > 0.0f) {
+        const auto at = strip_.after(context_);
+        drawLearnMark(canvas, context_, id(), std::min(at.x(), width() - mw), at.y(), at.height());
+    }
 }
 
 ChoiceRow::ChoiceRow(Context& context, std::function<std::vector<std::string>()> items, std::function<int()> selected,
@@ -1207,6 +1257,10 @@ void Toggle::paint(visage::Canvas& canvas) {
     canvas.circle(kx, y + (ph - d) * 0.5f, d);
     hba::kit::text(canvas, ctx, label_, ctx.px(34.0f), 0.0f, width() - ctx.px(34.0f), height(), 12.0f,
                    lerp(0.45f + 0.25f * hover_.value, 0.92f, on));
+    if (const float mw = learnMarkWidth(ctx, id()); mw > 0.0f) {
+        const float x = ctx.px(34.0f) + textWidth(ctx, label_, 12.0f) + ctx.px(8.0f);
+        drawLearnMark(canvas, ctx, id(), std::min(x, width() - mw), 0.0f, height());
+    }
 }
 
 TabRow::TabRow(Context& context, std::vector<std::string> items, std::function<int()> selected,

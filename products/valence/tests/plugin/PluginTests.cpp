@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include "vl/renamed.h"
 #include <hba/host/editor_scale.h>
 #include <memory>
 
@@ -869,6 +870,68 @@ TEST_CASE("The editor's size survives a save and reload of the session", "[plugi
     REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one", "[plugin]") {
+    ensureJuce();
+    const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
+    vl::PluginProcessor shipping;
+    const auto shipped = shipping.presets.entries();
+    for (const auto& renamed : vl::kRenamedFavourites) {
+        INFO(renamed.was);
+        CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));
+        CHECK(std::ranges::none_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.was; }));
+    }
+    for (const auto& renamed : vl::kRenamedPresets) {
+        INFO(renamed.was);
+        juce::MemoryBlock saved;
+        {
+            vl::PluginProcessor saving;
+            saving.presets.setCurrentName(std::string(renamed.was));
+            saving.getStateInformation(saved);
+        }
+        vl::PluginProcessor restored;
+        restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored.presets.currentName() == renamed.is);
+        const auto found = std::ranges::find_if(shipped, [&](const auto& p) { return p.name == renamed.is; });
+        REQUIRE(found != shipped.end());
+        const std::string was = found->category + "/" + std::string(renamed.was);
+        CHECK(std::ranges::any_of(vl::kRenamedFavourites,
+                                  [&](const auto& r) { return r.was == was && r.is == keyOf(*found); }));
+
+        // Saved before programs were kept, and edited, the session is on the program the preset's new name has: the
+        // host setting that program again keeps the edit.
+        const auto cutoff = vl::ParamId::cutoff1;
+        juce::MemoryBlock edited;
+        {
+            vl::PluginProcessor saving;
+            saving.prepareToPlay(48000.0, 256);
+            {
+                vl::PluginModel model(saving);
+                model.begin(cutoff);
+                model.set(cutoff, 4321.0f);
+                model.end(cutoff);
+            }
+            saving.presets.setCurrentName(std::string(renamed.was));
+            saving.getStateInformation(edited);
+        }
+        auto xml = juce::AudioProcessor::getXmlFromBinary(edited.getData(), static_cast<int>(edited.getSize()));
+        REQUIRE(xml != nullptr);
+        xml->removeAttribute("hostProgram");
+        juce::MemoryBlock earlier;
+        juce::AudioProcessor::copyXmlToBinary(*xml, earlier);
+        vl::PluginProcessor older;
+        older.prepareToPlay(48000.0, 256);
+        older.setStateInformation(earlier.getData(), static_cast<int>(earlier.getSize()));
+        int program = 0;
+        while (program < older.getNumPrograms() && older.getProgramName(program).toStdString() != renamed.is)
+            ++program;
+        REQUIRE(program < older.getNumPrograms());
+        older.setCurrentProgram(program);
+        CHECK(older.getCurrentProgram() == program);
+        CHECK(older.presets.currentName() == renamed.is);
+        CHECK(older.currentParams()[cutoff] == Catch::Approx(4321.0f).margin(10.0f));
+    }
 }
 
 TEST_CASE("Valence's factory presets are the host's programs, picked as the library picks them", "[plugin][programs]") {

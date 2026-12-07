@@ -9,7 +9,7 @@
     "hyperDetune": 0.28,
     "hyperDensity": 3.0,
     "wtMorph": 0.32,
-    "osc1Mode": "HyperPulse",
+    "osc1Mode": "Pulse Stack",
     "osc1Wave": "Dirty Organ",
     "hyperSpread": 0.62,
     "osc1Shape": 0.32,

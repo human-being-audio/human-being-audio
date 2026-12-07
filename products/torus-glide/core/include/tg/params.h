@@ -321,9 +321,9 @@ inline constexpr std::array<std::string_view, 4> staggerOrder{"Inner First", "Lo
                                                               "Outside In"};
 inline constexpr std::array<std::string_view, 7> timbre{"Reese Saw", "Pure Sine",  "Formant Choir", "Wavefold FM",
                                                         "Pulse Sub", "Glass Bell", "Super Organ"};
-inline constexpr std::array<std::string_view, 11> driveModel{"Tube",         "Buchla Fold", "Tri Fold",   "Sine Fold",
-                                                             "Clip",         "Parabolic",   "Asym 7:1",   "Asym 4:1",
-                                                             "Digital Wrap", "Rectifier",   "Soft Bounce"};
+inline constexpr std::array<std::string_view, 11> driveModel{"Tube",         "West Fold", "Tri Fold",   "Sine Fold",
+                                                             "Clip",         "Parabolic", "Asym 7:1",   "Asym 4:1",
+                                                             "Digital Wrap", "Rectifier", "Soft Bounce"};
 inline constexpr std::array<std::string_view, kFilterModeCount> filterMode{
     "LP 12", "LP 24", "Bandpass", "Neuro Notch", "Post-P1", "Stagger 5", "FreqShift", "VariSlope"};
 inline constexpr std::array<std::string_view, 3> mpeRange{"12 st", "24 st", "48 st"};

@@ -2,6 +2,7 @@
 #include "lc/legacy.h"
 #include "lc/params.h"
 #include "lc/preset.h"
+#include "lc/renamed.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -11,6 +12,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <limits>
+#include <map>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -52,23 +54,30 @@ TEST_CASE("2.0.4's factory bank converts to the 2.1 bank at rest", "[core][prese
         }
         return p;
     };
+    std::map<std::string, lc::PresetData, std::less<>> shipped;
+    for (const auto& entry : std::filesystem::directory_iterator(LC_FACTORY_PRESET_DIR))
+        if (auto preset = lc::parsePresetJson(readText(entry.path())))
+            shipped.emplace(preset->name, std::move(*preset));
     int count = 0;
+    std::size_t renamed = 0;
     for (const auto& entry : std::filesystem::directory_iterator(kOld / "factory")) {
         INFO(entry.path().filename().string());
         std::string error;
         const auto converted = lc::parsePresetJson(readText(entry.path()), &error);
         INFO(error);
         REQUIRE(converted.has_value());
-        const auto shipped =
-            lc::parsePresetJson(readText(std::filesystem::path(LC_FACTORY_PRESET_DIR) / entry.path().filename()));
-        REQUIRE(shipped.has_value());
-        CHECK(converted->name == shipped->name);
-        CHECK(converted->category == shipped->category);
-        CHECK(converted->params == atRest(shipped->params));
+        const auto name = hba::core::renamedTo(converted->name, lc::kRenamedPresets);
+        renamed += name != converted->name ? 1 : 0;
+        const auto now = shipped.find(name);
+        REQUIRE(now != shipped.end());
+        CHECK(converted->category == now->second.category);
+        CHECK(converted->params == atRest(now->second.params));
         CHECK(converted->routes == lc::defaultRoutes());
         ++count;
     }
     CHECK(count == 28);
+    // Soft Bounce Amen Rail, the table's fourth, came with 2.1.0.
+    CHECK(renamed == 3);
 }
 
 TEST_CASE("A Classic preset 2.0.4 saved converts key by key", "[core][preset][legacy]") {

@@ -117,6 +117,19 @@ TEST_CASE("Hosts see the macros first and at most 64 automatable parameters", "[
         CHECK(proc.state.getParameter(speed)->isAutomatable());
 }
 
+TEST_CASE("No controller may move the voicing pack: each step loads a pack from the audio thread",
+          "[plugin][midi-learn]") {
+    auto proc = makeProcessor();
+    auto& table = proc->midiLearn().table();
+    const int pack = table.indexOf("voicingPack");
+    REQUIRE(pack != hba::core::MidiLearn::kNone);
+    CHECK_FALSE(table.learnableParam(pack));
+    CHECK_FALSE(table.refusal(pack).empty());
+    table.arm(pack);
+    CHECK(table.armed() == hba::core::MidiLearn::kNone);
+    CHECK_FALSE(table.assign(20, pack));
+}
+
 TEST_CASE("Torus Glide's Bypass parameter is the host bypass", "[plugin][host]") {
     auto procOwned = makeProcessor();
     auto& proc = *procOwned;

@@ -109,7 +109,7 @@ PRESETS = [
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.42, "laneATone1": 0.50, "laneAChar1": 0.72,
         "laneAMod2": "Z-Plane", "laneAAmt2": 0.32, "laneATone2": 0.45, "laneAChar2": 0.42, "laneAWidth": 0.95,
         "laneBMod1": "Trans Chirp", "laneBAmt1": 0.45, "laneBTone1": 0.48, "laneBChar1": 0.35,
-        "laneBMod2": "Spice ADAA2", "laneBAmt2": 0.25, "laneBTone2": 0.35, "laneBChar2": 0.25,
+        "laneBMod2": "Pedal Drive", "laneBAmt2": 0.25, "laneBTone2": 0.35, "laneBChar2": 0.25,
         "laneCMod1": "Bode Shift", "laneCAmt1": 0.32, "laneCTone1": 0.56, "laneCChar1": 0.25,
         "laneCMod2": "12-Pole Phaser", "laneCAmt2": 0.35, "laneCTone2": 0.52, "laneCChar2": 0.45, "laneCWidth": 1.25,
     }, [r("Mod 1", "laneATone2", 0.14), r("Mod 2", "laneCTone2", 0.16)]),
@@ -127,7 +127,7 @@ PRESETS = [
         "splitMode": "STN", "splitFocus": 0.74,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.30, "laneATone1": 0.50, "laneAChar1": 0.65,
         "laneBMod1": "Trans Chirp", "laneBAmt1": 0.62, "laneBTone1": 0.42, "laneBChar1": 0.82,
-        "laneBMod2": "Spice ADAA2", "laneBAmt2": 0.34, "laneBTone2": 0.12, "laneBChar2": 0.20, "laneBGain": 1.5,
+        "laneBMod2": "Pedal Drive", "laneBAmt2": 0.34, "laneBTone2": 0.12, "laneBChar2": 0.20, "laneBGain": 1.5,
         "laneCMod1": "Bode Shift", "laneCAmt1": 0.38, "laneCTone1": 0.62, "laneCChar1": 0.38, "laneCWidth": 1.30,
     }, [r("Mod 2", "laneBTone1", 0.20), r("Env B", "laneCTone1", 0.18)]),
 
@@ -143,8 +143,8 @@ PRESETS = [
     ("05-harmonic-exciter-split", "Harmonic Exciter Split", "STN Surgical", "diode", {
         "splitMode": "STN", "splitFocus": 0.56, "curveDrive": 0.58,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.48, "laneATone1": 0.58, "laneAChar1": 0.78,
-        "laneBMod1": "Spice ADAA2", "laneBAmt1": 0.42, "laneBTone1": 0.22, "laneBChar1": 0.42,
-        "laneCMod1": "Rate+Follow", "laneCAmt1": 0.32, "laneCTone1": 0.76, "laneCChar1": 0.15,
+        "laneBMod1": "Pedal Drive", "laneBAmt1": 0.42, "laneBTone1": 0.22, "laneBChar1": 0.42,
+        "laneCMod1": "Key Crush", "laneCAmt1": 0.32, "laneCTone1": 0.76, "laneCChar1": 0.15,
         "laneCMod2": "Bode Shift", "laneCAmt2": 0.26, "laneCTone2": 0.54, "laneCChar2": 0.35, "laneCWidth": 1.32,
     }, [r("Env A", "laneAAmt1", 0.18), r("Mod 1", "laneCTone1", 0.14)]),
 
@@ -161,7 +161,7 @@ PRESETS = [
         "splitMode": "3-Band", "splitLowHz": 135.0, "splitHighHz": 2600.0, "curveDrive": 0.62,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.34, "laneATone1": 0.50, "laneAChar1": 0.55, "laneAWidth": 0.15,
         "laneBMod1": "Z-Plane", "laneBAmt1": 0.42, "laneBTone1": 0.52, "laneBChar1": 0.68,
-        "laneBMod2": "Spice ADAA2", "laneBAmt2": 0.46, "laneBTone2": 0.38, "laneBChar2": 0.32, "laneBGain": 1.4,
+        "laneBMod2": "Pedal Drive", "laneBAmt2": 0.46, "laneBTone2": 0.38, "laneBChar2": 0.32, "laneBGain": 1.4,
         "laneCMod1": "Bode Shift", "laneCAmt1": 0.35, "laneCTone1": 0.55, "laneCChar1": 0.42,
         "laneCMod2": "12-Pole Phaser", "laneCAmt2": 0.44, "laneCTone2": 0.58, "laneCChar2": 0.72, "laneCWidth": 1.45,
         "subSplit": 105.0,
@@ -171,7 +171,7 @@ PRESETS = [
         "splitMode": "M/S + Sub", "splitLowHz": 125.0, "curveDrive": 0.56,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.32, "laneATone1": 0.50, "laneAChar1": 0.60, "laneAWidth": 0.0,
         "laneBMod1": "Post-P1", "laneBAmt1": 0.55, "laneBTone1": 0.58, "laneBChar1": 0.62,
-        "laneBMod2": "Spice ADAA2", "laneBAmt2": 0.48, "laneBTone2": 0.68, "laneBChar2": 0.25, "laneBGain": 1.0,
+        "laneBMod2": "Pedal Drive", "laneBAmt2": 0.48, "laneBTone2": 0.68, "laneBChar2": 0.25, "laneBGain": 1.0,
         "laneCMod1": "Z-Plane", "laneCAmt1": 0.58, "laneCTone1": 0.54, "laneCChar1": 0.64,
         "laneCMod2": "12-Pole Phaser", "laneCAmt2": 0.45, "laneCTone2": 0.48, "laneCChar2": 0.76, "laneCWidth": 1.40,
     }, [r("Mod 1", "laneBTone1", 0.20), r("Mod 2", "laneCAmt1", 0.24)]),
@@ -181,13 +181,13 @@ PRESETS = [
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.28, "laneATone1": 0.50, "laneAChar1": 0.52, "laneAWidth": 0.10,
         "laneBMod1": "Post-P1", "laneBAmt1": 0.62, "laneBTone1": 0.52, "laneBChar1": 0.85,
         "laneBMod2": "Trans Chirp", "laneBAmt2": 0.38, "laneBTone2": 0.44, "laneBChar2": 0.55, "laneBGain": 1.6,
-        "laneCMod1": "Spice ADAA2", "laneCAmt1": 0.42, "laneCTone1": 0.86, "laneCChar1": 0.28, "laneCWidth": 1.30,
+        "laneCMod1": "Pedal Drive", "laneCAmt1": 0.42, "laneCTone1": 0.86, "laneCChar1": 0.28, "laneCWidth": 1.30,
     }, [r("Mod 1", "laneBTone1", 0.24), r("Env A", "laneBAmt1", 0.18)]),
 
-    ("10-buchla-reese-splitter", "Buchla Reese Splitter", "Neuro Bass", "sineFold", {
+    ("10-west-fold-reese-splitter", "West Fold Reese Splitter", "Neuro Bass", "sineFold", {
         "splitMode": "3-Band", "splitLowHz": 140.0, "splitHighHz": 2200.0, "curveDrive": 0.52,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.30, "laneATone1": 0.50, "laneAChar1": 0.45, "laneAWidth": 0.05,
-        "laneBMod1": "Spice ADAA2", "laneBAmt1": 0.52, "laneBTone1": 0.42, "laneBChar1": 0.72,
+        "laneBMod1": "Pedal Drive", "laneBAmt1": 0.52, "laneBTone1": 0.42, "laneBChar1": 0.72,
         "laneBMod2": "Z-Plane", "laneBAmt2": 0.48, "laneBTone2": 0.46, "laneBChar2": 0.58,
         "laneCMod1": "Bode Shift", "laneCAmt1": 0.34, "laneCTone1": 0.45, "laneCChar1": 0.45, "laneCWidth": 1.42,
     }, [r("Mod 1", "laneBAmt2", 0.28), r("Mod 2", "laneBChar1", 0.18)]),
@@ -204,7 +204,7 @@ PRESETS = [
         "splitMode": "M/S + Sub", "splitLowHz": 130.0,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.35, "laneATone1": 0.50, "laneAChar1": 0.62, "laneAWidth": 0.0,
         "laneBMod1": "Post-P1", "laneBAmt1": 0.64, "laneBTone1": 0.48, "laneBChar1": 0.22,
-        "laneBMod2": "Spice ADAA2", "laneBAmt2": 0.40, "laneBTone2": 0.25, "laneBChar2": 0.18, "laneBGain": 1.2,
+        "laneBMod2": "Pedal Drive", "laneBAmt2": 0.40, "laneBTone2": 0.25, "laneBChar2": 0.18, "laneBGain": 1.2,
         "laneCMod1": "Bode Shift", "laneCAmt1": 0.40, "laneCTone1": 0.57, "laneCChar1": 0.48, "laneCWidth": 1.48,
         "filterHz": 12000.0, "filterRes": 0.18,
     }, [r("Mod 1", "laneBTone1", 0.26), r("Env B", "laneBAmt1", 0.20)]),
@@ -214,15 +214,15 @@ PRESETS = [
         "splitMode": "STN", "splitFocus": 0.64,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.44, "laneATone1": 0.50, "laneAChar1": 0.72, "laneAGain": 0.6,
         "laneBMod1": "Trans Chirp", "laneBAmt1": 0.56, "laneBTone1": 0.54, "laneBChar1": 0.32,
-        "laneBMod2": "Spice ADAA2", "laneBAmt2": 0.30, "laneBTone2": 0.08, "laneBChar2": 0.12, "laneBGain": 1.2,
-        "laneCMod1": "Spice ADAA2", "laneCAmt1": 0.28, "laneCTone1": 0.12, "laneCChar1": 0.10, "laneCWidth": 1.24,
+        "laneBMod2": "Pedal Drive", "laneBAmt2": 0.30, "laneBTone2": 0.08, "laneBChar2": 0.12, "laneBGain": 1.2,
+        "laneCMod1": "Pedal Drive", "laneCAmt1": 0.28, "laneCTone1": 0.12, "laneCChar1": 0.10, "laneCWidth": 1.24,
         "toneTilt": 0.8,
     }, [r("Env B", "laneBGain", 0.12)]),
 
     ("14-jungle-break-crusher", "Jungle Break Crusher", "Breakbeat & Drums", "diode", {
         "splitMode": "STN", "splitFocus": 0.54, "curveDrive": 0.52,
         "laneAMod1": "Z-Plane", "laneAAmt1": 0.28, "laneATone1": 0.44, "laneAChar1": 0.45,
-        "laneBMod1": "Rate+Follow", "laneBAmt1": 0.44, "laneBTone1": 0.62, "laneBChar1": 0.46,
+        "laneBMod1": "Key Crush", "laneBAmt1": 0.44, "laneBTone1": 0.62, "laneBChar1": 0.46,
         "laneBMod2": "Trans Chirp", "laneBAmt2": 0.48, "laneBTone2": 0.48, "laneBChar2": 0.40,
         "laneCMod1": "Bode Shift", "laneCAmt1": 0.36, "laneCTone1": 0.58, "laneCChar1": 0.34, "laneCWidth": 1.32,
     }, [r("Mod 2", "laneBTone1", 0.18), r("Env B", "laneCAmt1", 0.22)]),
@@ -238,7 +238,7 @@ PRESETS = [
     ("16-parallel-smash-console", "Parallel Smash Console", "Breakbeat & Drums", "diode", {
         "splitMode": "Parallel", "curveDrive": 0.60,
         "laneAMod1": "Trans Chirp", "laneAAmt1": 0.52, "laneATone1": 0.52, "laneAChar1": 0.25, "laneAGain": 1.2,
-        "laneBMod1": "Spice ADAA2", "laneBAmt1": 0.58, "laneBTone1": 0.88, "laneBChar1": 0.28,
+        "laneBMod1": "Pedal Drive", "laneBAmt1": 0.58, "laneBTone1": 0.88, "laneBChar1": 0.28,
         "laneBMod2": "LUT-ADAA", "laneBAmt2": 0.42, "laneBTone2": 0.55, "laneBChar2": 0.70, "laneBGain": -1.5,
         "laneCMod1": "12-Pole Phaser", "laneCAmt1": 0.46, "laneCTone1": 0.62, "laneCChar1": 0.64,
         "laneCGain": -2.0, "laneCWidth": 1.45,
@@ -247,17 +247,17 @@ PRESETS = [
     ("17-dispersion-kick-whip", "Dispersion Kick Whip", "Breakbeat & Drums", "tube", {
         "splitMode": "3-Band", "splitLowHz": 195.0, "splitHighHz": 2800.0,
         "laneAMod1": "Trans Chirp", "laneAAmt1": 0.46, "laneATone1": 0.26, "laneAChar1": 0.78, "laneAWidth": 0.15,
-        "laneBMod1": "Spice ADAA2", "laneBAmt1": 0.44, "laneBTone1": 0.24, "laneBChar1": 0.22,
+        "laneBMod1": "Pedal Drive", "laneBAmt1": 0.44, "laneBTone1": 0.24, "laneBChar1": 0.22,
         "laneCMod1": "LUT-ADAA", "laneCAmt1": 0.34, "laneCTone1": 0.54, "laneCChar1": 0.65, "laneCWidth": 1.28,
         "toneTilt": 0.6,
     }, [r("Env A", "laneATone1", 0.18)]),
 
-    ("18-amen-transient-scalpel", "Amen Transient Scalpel", "Breakbeat & Drums", "diode", {
+    ("18-break-transient-scalpel", "Break Transient Scalpel", "Breakbeat & Drums", "diode", {
         "splitMode": "STN", "splitFocus": 0.70, "curveDrive": 0.54,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.42, "laneATone1": 0.46, "laneAChar1": 0.74,
         "laneBMod1": "Trans Chirp", "laneBAmt1": 0.64, "laneBTone1": 0.56, "laneBChar1": 0.64,
         "laneCMod1": "Bode Shift", "laneCAmt1": 0.38, "laneCTone1": 0.44, "laneCChar1": 0.44,
-        "laneCMod2": "Rate+Follow", "laneCAmt2": 0.24, "laneCTone2": 0.72, "laneCChar2": 0.18, "laneCWidth": 1.36,
+        "laneCMod2": "Key Crush", "laneCAmt2": 0.24, "laneCTone2": 0.72, "laneCChar2": 0.18, "laneCWidth": 1.36,
     }, [r("Env B", "laneCGain", -0.22), r("Mod 2", "laneCTone1", 0.16)]),
 
     # ---- 4. Chaos FM/PLL (19..24) ----
@@ -281,7 +281,7 @@ PRESETS = [
         "splitMode": "STN", "splitFocus": 0.60, "outputGain": 2.6,
         "laneAMod1": "Rattle SAV", "laneAAmt1": 0.42, "laneATone1": 0.38, "laneAChar1": 0.54,
         "laneBMod1": "Rattle SAV", "laneBAmt1": 0.56, "laneBTone1": 0.58, "laneBChar1": 0.68,
-        "laneBMod2": "Spice ADAA2", "laneBAmt2": 0.32, "laneBTone2": 0.54, "laneBChar2": 0.35,
+        "laneBMod2": "Pedal Drive", "laneBAmt2": 0.32, "laneBTone2": 0.54, "laneBChar2": 0.35,
         "laneCMod1": "Bode Shift", "laneCAmt1": 0.44, "laneCTone1": 0.62, "laneCChar1": 0.48, "laneCWidth": 1.42,
     }, [r("Env B", "laneBChar1", 0.24), r("Mod 1", "laneATone1", 0.18)]),
 
@@ -295,7 +295,7 @@ PRESETS = [
     ("23-pll-harmonic-glitch", "PLL Harmonic Glitch", "Chaos FM/PLL", "step", {
         "splitMode": "STN", "splitFocus": 0.56,
         "laneAMod1": "Schumann PLL", "laneAAmt1": 0.44, "laneATone1": 0.52, "laneAChar1": 0.62,
-        "laneBMod1": "Rate+Follow", "laneBAmt1": 0.52, "laneBTone1": 0.46, "laneBChar1": 0.52,
+        "laneBMod1": "Key Crush", "laneBAmt1": 0.52, "laneBTone1": 0.46, "laneBChar1": 0.52,
         "laneCMod1": "Z-Plane", "laneCAmt1": 0.62, "laneCTone1": 0.60, "laneCChar1": 0.72, "laneCWidth": 1.38,
     }, [r("Mod 2", "laneBTone1", 0.24), r("Mod 1", "laneCAmt1", 0.24)]),
 
@@ -334,7 +334,7 @@ PRESETS = [
     ("28-stairstep-quantizer-lab", "Stairstep Quantizer Lab", "LUT Shaper Lab", "step", {
         "splitMode": "STN", "splitFocus": 0.58, "curveDrive": 0.60,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.54, "laneATone1": 0.50, "laneAChar1": 0.74,
-        "laneBMod1": "Rate+Follow", "laneBAmt1": 0.42, "laneBTone1": 0.58, "laneBChar1": 0.38,
+        "laneBMod1": "Key Crush", "laneBAmt1": 0.42, "laneBTone1": 0.58, "laneBChar1": 0.38,
         "laneCMod1": "12-Pole Phaser", "laneCAmt1": 0.44, "laneCTone1": 0.64, "laneCChar1": 0.66, "laneCWidth": 1.34,
     }, [r("Mod 2", "laneBTone1", 0.20), r("Mod 1", "laneCTone1", 0.18)]),
 
@@ -349,7 +349,7 @@ PRESETS = [
     ("30-west-coast-fold-bench", "West-Coast Fold Bench", "LUT Shaper Lab", "fold", {
         "splitMode": "Parallel", "curveDrive": 0.42,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.36, "laneATone1": 0.54, "laneAChar1": 0.78,
-        "laneBMod1": "Spice ADAA2", "laneBAmt1": 0.46, "laneBTone1": 0.42, "laneBChar1": 0.68,
+        "laneBMod1": "Pedal Drive", "laneBAmt1": 0.46, "laneBTone1": 0.42, "laneBChar1": 0.68,
         "laneCMod1": "Trans Chirp", "laneCAmt1": 0.52, "laneCTone1": 0.58, "laneCChar1": 0.62, "laneCWidth": 1.28,
     }, [r("Env A", "laneBAmt1", 0.18), r("Mod 1", "laneCTone1", 0.20)]),
 
@@ -358,14 +358,14 @@ PRESETS = [
         "splitMode": "3-Band", "splitLowHz": 150.0, "splitHighHz": 3200.0, "curveDrive": 0.38,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.26, "laneATone1": 0.50, "laneAChar1": 0.58, "laneAWidth": 0.20,
         "laneBMod1": "LUT-ADAA", "laneBAmt1": 0.30, "laneBTone1": 0.51, "laneBChar1": 0.60,
-        "laneCMod1": "Spice ADAA2", "laneCAmt1": 0.22, "laneCTone1": 0.06, "laneCChar1": 0.08, "laneCWidth": 1.18,
+        "laneCMod1": "Pedal Drive", "laneCAmt1": 0.22, "laneCTone1": 0.06, "laneCChar1": 0.08, "laneCWidth": 1.18,
         "subSplit": 88.0, "toneTilt": 0.4,
     }, []),
 
     ("32-mid-side-air-polish", "Mid-Side Air Polish", "Multiband Master", "warmS", {
         "splitMode": "M/S + Sub", "splitLowHz": 120.0, "curveDrive": 0.36,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.24, "laneATone1": 0.50, "laneAChar1": 0.52, "laneAWidth": 0.0,
-        "laneBMod1": "Spice ADAA2", "laneBAmt1": 0.24, "laneBTone1": 0.08, "laneBChar1": 0.08,
+        "laneBMod1": "Pedal Drive", "laneBAmt1": 0.24, "laneBTone1": 0.08, "laneBChar1": 0.08,
         "laneCMod1": "Bode Shift", "laneCAmt1": 0.22, "laneCTone1": 0.515, "laneCChar1": 0.24,
         "laneCMod2": "12-Pole Phaser", "laneCAmt2": 0.24, "laneCTone2": 0.68, "laneCChar2": 0.56,
         "laneCGain": 0.8, "laneCWidth": 1.28, "toneTilt": 0.6,
@@ -375,7 +375,7 @@ PRESETS = [
         "splitMode": "3-Band", "splitLowHz": 165.0, "splitHighHz": 2600.0, "subSplit": 92.0,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.32, "laneATone1": 0.50, "laneAChar1": 0.64, "laneAWidth": 0.08,
         "laneBMod1": "Trans Chirp", "laneBAmt1": 0.42, "laneBTone1": 0.56, "laneBChar1": 0.24,
-        "laneCMod1": "Spice ADAA2", "laneCAmt1": 0.26, "laneCTone1": 0.08, "laneCChar1": 0.10, "laneCWidth": 1.20,
+        "laneCMod1": "Pedal Drive", "laneCAmt1": 0.26, "laneCTone1": 0.08, "laneCChar1": 0.10, "laneCWidth": 1.20,
         "toneTilt": 0.5,
     }, []),
 
@@ -399,7 +399,7 @@ PRESETS = [
         "splitMode": "M/S + Sub", "splitLowHz": 115.0, "subSplit": 90.0, "curveDrive": 0.44,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.30, "laneATone1": 0.50, "laneAChar1": 0.62, "laneAWidth": 0.0,
         "laneBMod1": "Trans Chirp", "laneBAmt1": 0.38, "laneBTone1": 0.54, "laneBChar1": 0.22,
-        "laneBMod2": "Spice ADAA2", "laneBAmt2": 0.24, "laneBTone2": 0.14, "laneBChar2": 0.10,
+        "laneBMod2": "Pedal Drive", "laneBAmt2": 0.24, "laneBTone2": 0.14, "laneBChar2": 0.10,
         "laneCMod1": "12-Pole Phaser", "laneCAmt1": 0.28, "laneCTone1": 0.64, "laneCChar1": 0.58,
         "laneCGain": 1.0, "laneCWidth": 1.34, "width": 1.08, "toneTilt": 0.5,
     }, [r("Mod 1", "laneCTone1", 0.18)]),

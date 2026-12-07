@@ -46,7 +46,7 @@
     "padProgram": "Sculpt",
     "coreMode": "Analog Reese",
     "filt1Mode": "Formant",
-    "driveType": "Buchla",
+    "driveType": "West Fold",
     "filt2Mode": "LP 12",
     "outputGain": 1.6,
     "strataDir": "Ping-Pong",
@@ -152,7 +152,7 @@
     "macroNames": [
         "Vowel",
         "Crawl",
-        "Buchla",
+        "Fold",
         "Dark",
         "Detune",
         "Grit",

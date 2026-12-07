@@ -28,9 +28,9 @@ octave-dust.json
 saturated-choir.json
 sub-octave-abyss.json
 autonomic-suction.json
-burial-fishbone.json
+fishbone.json
 dark-swell.json
 ghost-snare-pull.json
 half-bar-inhale.json
-photek-rim-gate.json
+rim-gate.json
 reverse-vacuum.json

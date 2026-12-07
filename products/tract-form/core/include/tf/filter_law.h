@@ -9,7 +9,7 @@
 //   Clean     Butterworth 4 (two SVF sections), 1 / sqrt(1 + W^8) in level; ignores Resonance and Drive
 //   Ladder    drive (1 + 0.4 k) / ((1 + s)^4 + k),  k = 1.05 x 4 x res
 //   Post-P1   drive (1 + 0.32 r) / ((1 + s)^4 + k), k = 4.65 r (0.62 + 0.38 r), no make-up
-//   MS-20     drive / (s^2 + (2 - k) s + 1),        k = 1.05 x 2 x res
+//   Sallen-Key drive / (s^2 + (2 - k) s + 1),       k = 1.05 x 2 x res
 //   Low-pass  drive / (s^2 + d s + 1)
 //   Notch     drive (s^2 + 1) / (s^2 + d s + 1),    d = sqrt2 (1 - 0.98 res)
 // with drive = 10^(24 x Filter drive / 20). The decimator back to the host's rate removes everything
@@ -72,7 +72,7 @@ inline double postPole1Feedback(double res) noexcept HBA_NONBLOCKING {
 inline double postPole1InputGain(double res) noexcept HBA_NONBLOCKING { return 1.0 + 0.32 * std::clamp(res, 0.0, 1.0); }
 
 // The resonance at which the type's linear loop reaches self-oscillation (the ladders at k = 4, the
-// MS-20 at k = 2); 1 for the types that never do. Below it the response at the cutoff rises
+// Sallen-Key at k = 2); 1 for the types that never do. Below it the response at the cutoff rises
 // monotonically with resonance.
 inline double filterSelfOscillationRes(FilterType type) noexcept {
     switch (type) {

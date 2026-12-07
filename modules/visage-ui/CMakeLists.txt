@@ -36,6 +36,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/graph.h
         include/hba/kit/hit.h
         include/hba/kit/hotspot.h
+        include/hba/kit/learn.h
         include/hba/kit/library.h
         include/hba/kit/macros.h
         include/hba/kit/mapping.h
@@ -48,12 +49,14 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/script.h
         include/hba/kit/shell.h
         include/hba/kit/text.h
+        include/hba/kit/tip.h
         include/hba/kit/top_bar.h
         include/hba/kit/voicing.h
         src/kit/controls.cpp
         src/kit/editor.cpp
         src/kit/field.cpp
         src/kit/graph.cpp
+        src/kit/learn.cpp
         src/kit/library.cpp
         src/kit/macros.cpp
         src/kit/mapping.cpp
@@ -67,6 +70,7 @@ if(NOT TARGET hba_studio_kit)
         src/kit/shapes.cpp
         src/kit/shell.cpp
         src/kit/text.cpp
+        src/kit/tip.cpp
         src/kit/top_bar.cpp
         src/kit/voicing.cpp
         src/kit/play.cpp

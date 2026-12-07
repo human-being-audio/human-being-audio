@@ -1,0 +1,38 @@
+{
+    "format": 3,
+    "name": "Rolling Techno",
+    "category": "Club",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X...x...x...x...|X...x...x...x...",
+            "groove": "...o...o...o...o|...o...o...o...o"
+        },
+        "snare": {
+            "core": "....o.......o...|....o.......o..."
+        },
+        "clap": {
+            "core": "....x.......x...|....x.......x...",
+            "offsetMs": 1
+        },
+        "hat": {
+            "core": "..x...x...x...x.|..x...x...x...x.",
+            "groove": ".o.......o......|.o.......o......",
+            "detail": "....o.......o...|....o.......o..."
+        },
+        "percA": {
+            "detail": "..........o.....|......o...o.....",
+            "offsetMs": 1
+        },
+        "percB": {
+            "detail": ".....o.......o..|.....o.......o.."
+        }
+    },
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "hat": "........x.x.oxx.",
+            "openHat": "...............x"
+        }
+    }
+}

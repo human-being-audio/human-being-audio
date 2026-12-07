@@ -2,11 +2,11 @@
   "livecut-redux": [
     {
       "id": "01-jungle-amen-chop",
-      "title": "Jungle Amen Chopper",
+      "title": "Jungle Break Chopper",
       "tag": "Breakbeat",
       "bpm": 172,
       "key": "F min",
-      "note": "Amen 172 Chopper: CutProc11 re-edits an Amen break live, the Chop macro rising over four bars as plain slices give way to repeats and a stutter roll",
+      "note": "Break 172 Chopper: CutProc11 re-edits a jungle break live, the Chop macro rising over four bars as plain slices give way to repeats and a stutter roll",
       "duration": 5.58,
       "src": "/audio/livecut-redux/01-jungle-amen-chop.mp3",
       "peaks": [
@@ -763,14 +763,14 @@
       ]
     },
     {
-      "id": "05-buchla-wavefold-riff",
-      "title": "Buchla Wavefold Riff",
+      "id": "05-west-fold-riff",
+      "title": "West Fold Riff",
       "tag": "Cyber / Electro",
       "bpm": 128,
       "key": "C Minor",
-      "note": "West-Coast 5-cell Buchla 259 ADAA2 wavefolding opening across a dark minor arpeggio",
+      "note": "West-Coast 5-cell ADAA2 wavefolding opening across a dark minor arpeggio",
       "duration": 7.5,
-      "src": "/audio/tract-form/05-buchla-wavefold-riff.mp3",
+      "src": "/audio/tract-form/05-west-fold-riff.mp3",
       "peaks": [
         90,
         95,
@@ -1074,7 +1074,7 @@
       "tag": "Breakbeat FX",
       "bpm": 172,
       "key": "F min",
-      "note": "Amen drum break morphed into metallic liquid formants while Sub Lock keeps kick weight intact",
+      "note": "A jungle drum break morphed into metallic liquid formants while Sub Lock keeps kick weight intact",
       "duration": 5.58,
       "src": "/audio/pole-field/03-amen-mangler-break.mp3",
       "peaks": [
@@ -1376,11 +1376,11 @@
   "cutline": [
     {
       "id": "01-amen-xy-poly-chop",
-      "title": "Amen Chop 172 \u00b7 Repeat Pad",
+      "title": "Jungle Break 172 \u00b7 Repeat Pad",
       "tag": "Breakbeat",
       "bpm": 172,
       "key": "Drum Kit",
-      "note": "Cutline Amen breakbeat sweeping live through the Repeat X/Y performance pad",
+      "note": "Cutline's jungle break sweeping live through the Repeat X/Y performance pad",
       "duration": 5.58,
       "src": "/audio/cutline/01-amen-xy-poly-chop.mp3",
       "peaks": [
@@ -1608,7 +1608,7 @@
       "tag": "MIDI Slicer",
       "bpm": 132,
       "key": "C min9",
-      "note": "100% pitch-transparent rhythmic slicing of a held Cmin9 chord with MPC swing and CC74 filter motion",
+      "note": "100% pitch-transparent rhythmic slicing of a held Cmin9 chord with 16th-note swing and CC74 filter motion",
       "duration": 7.27,
       "src": "/audio/cutline/04-ukg-chord-slicer.mp3",
       "peaks": [
@@ -2519,14 +2519,14 @@
       ]
     },
     {
-      "id": "04-hyperpop-sophie-slap",
+      "id": "04-hyperpop-slap",
       "title": "Hyperpop Plastic Slap",
       "tag": "Hyperpop",
       "bpm": 146,
       "key": "C#4 \u00b7 272 Hz",
-      "note": "Hollow Pipe modes excited by Laser Snap & Rim Flam mallets sweeping tension into Buchla ADAA2",
+      "note": "Hollow Pipe modes excited by Laser Snap & Rim Flam mallets sweeping tension into West Fold ADAA2",
       "duration": 6.93,
-      "src": "/audio/strike-body/04-hyperpop-sophie-slap.mp3",
+      "src": "/audio/strike-body/04-hyperpop-slap.mp3",
       "peaks": [
         8,
         8,
@@ -2754,7 +2754,7 @@
       "tag": "Gen 2 Strata",
       "bpm": 172,
       "key": "F min",
-      "note": "HyperSaw reese with its Gen 2 Strata print ping-ponging above 380 Hz over a phase-locked mono sub, with live Open, Growl and Scrub macros",
+      "note": "Saw Stack reese with its Gen 2 Strata print ping-ponging above 380 Hz over a phase-locked mono sub, with live Open, Growl and Scrub macros",
       "duration": 5.58,
       "src": "/audio/lineage/01-strata-obsidian-crown.mp3",
       "peaks": [
@@ -2830,7 +2830,7 @@
       "tag": "Poly 4 Strata",
       "bpm": 172,
       "key": "A min",
-      "note": "Four-voice HyperSaw chords with a Strata print above 500 Hz and a mono sub locked to each chord\u2019s lowest note, with live Open, Choir and Breathe macros",
+      "note": "Four-voice Saw Stack chords with a Strata print above 500 Hz and a mono sub locked to each chord\u2019s lowest note, with live Open, Choir and Breathe macros",
       "duration": 5.58,
       "src": "/audio/lineage/02-strata-poly-choir.mp3",
       "peaks": [
@@ -2902,11 +2902,11 @@
     },
     {
       "id": "03-strata-glass-freeze",
-      "title": "Glass Freeze \u00b7 Virus Grain",
+      "title": "Glass Freeze \u00b7 Formant Grain",
       "tag": "Granular Freeze",
       "bpm": 172,
       "key": "G min",
-      "note": "Virus Grain core through an open-vowel formant, its Strata print frozen into grains and re-sculpted, scanned live with the Stretch and Vowel macros",
+      "note": "Formant Grain core through an open-vowel formant, its Strata print frozen into grains and re-sculpted, scanned live with the Stretch and Vowel macros",
       "duration": 5.58,
       "src": "/audio/lineage/03-strata-glass-freeze.mp3",
       "peaks": [
@@ -2977,14 +2977,14 @@
       ]
     },
     {
-      "id": "04-virus-hypersaw-chili",
-      "title": "HyperSaw Chili \u00b7 Post-P1",
-      "tag": "Virus Spice",
+      "id": "04-digital-saw-stack-fuzz",
+      "title": "Saw Stack Fuzz \u00b7 Post-P1",
+      "tag": "Digital Fuzz",
       "bpm": 172,
       "key": "F min",
-      "note": "Wide seven-voice HyperSaw through the Post-P1 filter, Chili Spice drive and a slowly swept stereo Dual Notch, with live Open, Notch and Sweep macros",
+      "note": "Wide seven-voice Saw Stack through the Post-P1 filter, Metal Fuzz drive and a slowly swept stereo Dual Notch, with live Open, Notch and Sweep macros",
       "duration": 5.58,
-      "src": "/audio/lineage/04-virus-hypersaw-chili.mp3",
+      "src": "/audio/lineage/04-digital-saw-stack-fuzz.mp3",
       "peaks": [
         86,
         85,
@@ -4586,7 +4586,7 @@
       "tag": "Neuro Bass",
       "bpm": 128,
       "key": "F min",
-      "note": "Elliptic Hilbert Bode frequency shifter sculpting a HyperSaw neuro bass above a phase-locked sub",
+      "note": "Elliptic Hilbert Bode frequency shifter sculpting a Saw Stack neuro bass above a phase-locked sub",
       "duration": 5.3,
       "src": "/audio/valence/01-bode-alien-neuro.mp3",
       "peaks": [
@@ -4738,7 +4738,7 @@
       "tag": "Riddim",
       "bpm": 128,
       "key": "F min",
-      "note": "Note-tracking Rate+Follow sample-rate reducer feeding resonant dual-filter growl movement",
+      "note": "Note-tracking Key Crush sample-rate reducer feeding resonant dual-filter growl movement",
       "duration": 5.3,
       "src": "/audio/valence/03-keytrack-riddim-crush.mp3",
       "peaks": [
@@ -4809,14 +4809,14 @@
       ]
     },
     {
-      "id": "04-chili-stomp-reese",
-      "title": "Chili Stomp Reese",
+      "id": "04-fuzz-stomp-reese",
+      "title": "Fuzz Stomp Reese",
       "tag": "Heavy Bass",
       "bpm": 128,
       "key": "F min",
-      "note": "Cascaded Chili Metal stompbox overdrive locked cleanly above an LR4 mono sub anchor",
+      "note": "Cascaded Metal Fuzz stompbox overdrive locked cleanly above an LR4 mono sub anchor",
       "duration": 5.3,
-      "src": "/audio/valence/04-chili-stomp-reese.mp3",
+      "src": "/audio/valence/04-fuzz-stomp-reese.mp3",
       "peaks": [
         71,
         65,
@@ -4961,14 +4961,14 @@
       ]
     },
     {
-      "id": "06-curry-screamer-acid",
-      "title": "Curry Screamer Acid",
+      "id": "06-mid-drive-acid",
+      "title": "Mid Drive Acid",
       "tag": "Acid Bass",
       "bpm": 128,
       "key": "F min",
-      "note": "Mid-humped Curry Drive tube screamer pushing dual resonant VariSlope + Post-P1 acid squelch",
+      "note": "Mid Drive's mid-humped tube-style overdrive pushing dual resonant VariSlope + Post-P1 acid squelch",
       "duration": 5.3,
-      "src": "/audio/valence/06-curry-screamer-acid.mp3",
+      "src": "/audio/valence/06-mid-drive-acid.mp3",
       "peaks": [
         96,
         87,
@@ -5578,7 +5578,7 @@
       "tag": "Neuro Bass",
       "bpm": 172,
       "key": "F min",
-      "note": "Phase-coherent 3-Band LR4 bass rack: tight mono LUT-ADAA2 fold sub below 135 Hz, snarling 14-Pole Z-Plane + Spice ADAA2 mid growl, and wide Bode-shifted + phased high air",
+      "note": "Phase-coherent 3-Band LR4 bass rack: tight mono LUT-ADAA2 fold sub below 135 Hz, snarling 14-Pole Z-Plane + Pedal Drive mid growl, and wide Bode-shifted + phased high air",
       "duration": 5.58,
       "src": "/audio/bench/02-reese-zplane-furnace.mp3",
       "peaks": [
@@ -5882,7 +5882,7 @@
       "tag": "Multiband Master",
       "bpm": 172,
       "key": "F min",
-      "note": "Phase-matched bilinear 3-Band LR4 mastering chain with warm S-curve LUT-ADAA2 low/mid cohesion, gentle Spice air sheen, LR4 Mono Sub Shield at 88 Hz, and 4x true-peak limiting",
+      "note": "Phase-matched bilinear 3-Band LR4 mastering chain with warm S-curve LUT-ADAA2 low/mid cohesion, gentle Pedal Drive air sheen, LR4 Mono Sub Shield at 88 Hz, and 4x true-peak limiting",
       "duration": 5.58,
       "src": "/audio/bench/06-master-glue-lr4.mp3",
       "peaks": [
@@ -6646,7 +6646,7 @@
       "tag": "Key Tracking",
       "bpm": 172,
       "key": "F Minor",
-      "note": "An Amen break through a comb that tracks MIDI notes: Key at +100% tunes the pipe, so the drums play a bassline",
+      "note": "A jungle break through a comb that tracks MIDI notes: Key at +100% tunes the pipe, so the drums play a bassline",
       "duration": 5.58,
       "src": "/audio/diptych/04-tuned-pipe-break.mp3",
       "peaks": [

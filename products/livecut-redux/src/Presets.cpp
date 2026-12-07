@@ -2,6 +2,7 @@
 #include "Presets.h"
 
 #include "Parameters.h"
+#include "lc/renamed.h"
 
 #include <LivecutPresetsData.h>
 #include <hba/core/preset_json.h>
@@ -117,8 +118,8 @@ lc::PresetData Presets::capture(const std::string& name) const {
     data.name = name;
     data.category = kUserCategory;
     for (const auto& spec : lc::kParamSpecs)
-        if (const auto* raw = state_.getRawParameterValue(hba::host::toJuce(spec.key)))
-            data.params.set(spec.id, raw->load(std::memory_order_relaxed));
+        if (const hba::host::ParameterReadout read(state_, hba::host::toJuce(spec.key)); read.valid())
+            data.params.set(spec.id, read.value(spec.def));
     data.curves = curves_.all();
     data.routes = routes_.routes();
     data.macroNames = routes_.macroNames();
@@ -136,9 +137,11 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
 }
 
 void Presets::reloadFromState() {
-    currentName_ = state_.state.hasProperty(kPresetName)
-                       ? state_.state.getProperty(kPresetName).toString().toStdString()
-                       : std::string{};
+    currentName_ =
+        state_.state.hasProperty(kPresetName)
+            ? hba::host::presetNameNow(presets_, state_.state.getProperty(kPresetName).toString().toStdString(),
+                                       lc::kRenamedPresets)
+            : std::string{};
     syncIndexFromName();
 }
 

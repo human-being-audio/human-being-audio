@@ -1,0 +1,258 @@
+{
+  "tag": "cutline/v3.1.3",
+  "choices": {
+    "fillEvery": [
+      "Off",
+      "2 bars",
+      "4 bars",
+      "8 bars",
+      "16 bars"
+    ],
+    "fillNow": [
+      "Off",
+      "On"
+    ],
+    "scene": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "seqRate": [
+      "0.5×",
+      "1×",
+      "2×"
+    ],
+    "sceneQuantize": [
+      "Instant",
+      "1/16",
+      "1/4",
+      "1 bar"
+    ],
+    "engineMode": [
+      "Drums",
+      "MIDI Slicer"
+    ],
+    "noteMap": [
+      "Live Rack / GM",
+      "Strike Body",
+      "Chromatic",
+      "Addictive Drums 2",
+      "Toontrack (SD3/EZD)",
+      "BFD3",
+      "GetGood Drums",
+      "Slate SSD5",
+      "NI Studio / Abbey",
+      "XLN XO"
+    ],
+    "slicerStyle": [
+      "Stab Chop",
+      "Strum / Flam",
+      "Break Arp",
+      "Bass / Stab",
+      "Clip Slice"
+    ],
+    "slicerLatch": [
+      "Off",
+      "On"
+    ],
+    "padProgram": [
+      "Repeat",
+      "Roll",
+      "Density",
+      "Rate",
+      "Drop",
+      "Fill"
+    ],
+    "padTouch": [
+      "Off",
+      "On"
+    ],
+    "padHold": [
+      "Off",
+      "On"
+    ],
+    "padMidi": [
+      "Off",
+      "On"
+    ],
+    "padCcMode": [
+      "Off",
+      "CC74 + CC1",
+      "CC74 + Vel",
+      "CC1 + AT"
+    ],
+    "ccThinMs": [
+      "1 ms",
+      "2 ms",
+      "4 ms",
+      "8 ms"
+    ],
+    "audition": [
+      "Off",
+      "On"
+    ],
+    "motion1Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp up",
+      "Ramp down",
+      "Square",
+      "Steps",
+      "Custom"
+    ],
+    "motion1Length": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "motion1Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "motion1Send": [
+      "Off",
+      "CC74",
+      "CC1",
+      "CC11",
+      "CC71",
+      "Pressure",
+      "Pitch bend"
+    ],
+    "motion2Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp up",
+      "Ramp down",
+      "Square",
+      "Steps",
+      "Custom"
+    ],
+    "motion2Length": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "motion2Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "motion2Send": [
+      "Off",
+      "CC74",
+      "CC1",
+      "CC11",
+      "CC71",
+      "Pressure",
+      "Pitch bend"
+    ]
+  },
+  "presets": [
+    {
+      "name": "Bass 140",
+      "category": "Bass Music"
+    },
+    {
+      "name": "Breaks",
+      "category": "Breaks"
+    },
+    {
+      "name": "Afro House",
+      "category": "Club"
+    },
+    {
+      "name": "Footwork",
+      "category": "Club"
+    },
+    {
+      "name": "UK Garage",
+      "category": "Club"
+    },
+    {
+      "name": "Jump Up",
+      "category": "Drum & Bass"
+    },
+    {
+      "name": "Liquid",
+      "category": "Drum & Bass"
+    },
+    {
+      "name": "Neuro",
+      "category": "Drum & Bass"
+    },
+    {
+      "name": "Rollers",
+      "category": "Drum & Bass"
+    },
+    {
+      "name": "Techstep",
+      "category": "Drum & Bass"
+    },
+    {
+      "name": "Halftime",
+      "category": "Halftime"
+    },
+    {
+      "name": "Amen",
+      "category": "Jungle"
+    },
+    {
+      "name": "Think",
+      "category": "Jungle"
+    },
+    {
+      "name": "Slicer: Break Arp",
+      "category": "MIDI Slicer"
+    },
+    {
+      "name": "Slicer: Liquid Strum",
+      "category": "MIDI Slicer"
+    },
+    {
+      "name": "Slicer: Live Clip Re-Slicer",
+      "category": "MIDI Slicer"
+    },
+    {
+      "name": "Slicer: Neuro Bass + Stab",
+      "category": "MIDI Slicer"
+    },
+    {
+      "name": "Slicer: UKG Chord Stabs",
+      "category": "MIDI Slicer"
+    },
+    {
+      "name": "Strike Body: Amen Ghosts",
+      "category": "Strike Body"
+    },
+    {
+      "name": "Strike Body: Kick Engine",
+      "category": "Strike Body"
+    },
+    {
+      "name": "Strike Body: Metallic Poly",
+      "category": "Strike Body"
+    },
+    {
+      "name": "Strike Body: Neuro Snare",
+      "category": "Strike Body"
+    }
+  ]
+}
