@@ -2,6 +2,7 @@
 // rm-ui-snapshot <out.png> [preset.json] [focus] [tab] [--play]
 // rm-ui-snapshot --script FILE [--no-shots] [--user-presets DIR] [preset.json]
 #include "fake_model.h"
+#include "rm/preset.h"
 #include "rm/ui/editor.h"
 
 #include <hba/host/preset_files.h>
@@ -16,6 +17,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 
 namespace {
 
@@ -73,9 +75,13 @@ class UserFolder {
                 hba::host::exportPresetFile(*file, exported_ / file->filename());
         };
         files.import = [this] {
-            const auto incoming = hba::host::readPresetImport(incoming_, 0);
+            // The parser the plug-in's Presets::parseUser reads the player's presets with.
+            const hba::host::PresetReader reads = [](std::string_view json) {
+                return rm::parsePreset(json).has_value();
+            };
+            const auto incoming = hba::host::readPresetImport(incoming_, 0, reads);
             if (incoming.result)
-                hba::host::importUserPreset(presets_, incoming.text, incoming.result.name, false, trash());
+                hba::host::importUserPreset(presets_, incoming.text, incoming.result.name, false, trash(), reads);
             read();
         };
         files.showFolder = [this] { ++shown_; };

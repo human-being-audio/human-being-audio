@@ -8,6 +8,7 @@
 #include <iterator>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -53,6 +54,12 @@ std::vector<std::string> listed(const fs::path& folder) {
     for (const auto& item : listUserPresetFiles(folder))
         out.push_back(item.category + "|" + pathText(item.file.filename()));
     return out;
+}
+
+// The product's reader, as a product's parseUser is: it plays only presets that carry its "params".
+bool ours(std::string_view text) {
+    const auto root = hba::core::Json::parse(text, nullptr, false);
+    return root.is_object() && root.contains("params") && root["params"].is_object();
 }
 
 // A trash that keeps what it is handed in a folder of its own, so a test can see it was kept, not deleted.
@@ -193,7 +200,7 @@ TEST_CASE("A clash asks about the preset already in the file, whatever name was 
     const auto rename = renameUserPreset(folder / "Other.json", "SubBass", false, bin.trash());
     CHECK(rename.status == PresetSaveStatus::exists);
     CHECK(rename.existing == "Sub/Bass");
-    const auto import = importUserPreset(folder, preset("SubBass"), "SubBass", false, bin.trash());
+    const auto import = importUserPreset(folder, preset("SubBass"), "SubBass", false, bin.trash(), ours);
     CHECK(import.status == PresetSaveStatus::exists);
     CHECK(import.existing == "Sub/Bass");
 
@@ -271,21 +278,21 @@ TEST_CASE("An import is read and checked before anything is written", "[preset-f
     writeText(scratch.root / "future.json", preset("Future", 3));
     writeText(scratch.root / "big.json", std::string(kMaxPresetBytes + 1, ' '));
 
-    const auto good = readPresetImport(scratch.root / "good.json", 2);
+    const auto good = readPresetImport(scratch.root / "good.json", 2, ours);
     REQUIRE(good.result.ok());
     CHECK(good.result.name == "Imported");
     CHECK(good.text == preset("Imported", 2));
 
-    CHECK(readPresetImport(scratch.root / "list.json", 2).result.status == PresetFileStatus::notPreset);
-    const auto notes = readPresetImport(scratch.root / "notes.json", 2).result;
+    CHECK(readPresetImport(scratch.root / "list.json", 2, ours).result.status == PresetFileStatus::notPreset);
+    const auto notes = readPresetImport(scratch.root / "notes.json", 2, ours).result;
     CHECK(notes.status == PresetFileStatus::notPreset);
     CHECK(describePresetFile(notes, "Valence", "be imported") == "\"notes.json\" isn't a Valence preset.");
-    const auto future = readPresetImport(scratch.root / "future.json", 2).result;
+    const auto future = readPresetImport(scratch.root / "future.json", 2, ours).result;
     CHECK(future.status == PresetFileStatus::newer);
     CHECK(describePresetFile(future, "Valence", "be imported").find("newer version of Valence") != std::string::npos);
-    CHECK(readPresetImport(scratch.root / "future.json", 0).result.ok()); // a product whose presets carry none
-    CHECK(readPresetImport(scratch.root / "big.json", 2).result.status == PresetFileStatus::tooLarge);
-    CHECK(readPresetImport(scratch.root / "absent.json", 2).result.status == PresetFileStatus::missing);
+    CHECK(readPresetImport(scratch.root / "future.json", 0, ours).result.ok()); // a product whose presets carry none
+    CHECK(readPresetImport(scratch.root / "big.json", 2, ours).result.status == PresetFileStatus::tooLarge);
+    CHECK(readPresetImport(scratch.root / "absent.json", 2, ours).result.status == PresetFileStatus::missing);
 }
 
 TEST_CASE("An import is written under its name, and a clash asks first", "[preset-files]") {
@@ -293,42 +300,111 @@ TEST_CASE("An import is written under its name, and a clash asks first", "[prese
     Bin bin(scratch.root / "Trash");
     const auto folder = scratch.root / "Presets";
     const auto text = preset("Glass");
-    REQUIRE(importUserPreset(folder, text, "Glass", false, bin.trash()).ok());
+    REQUIRE(importUserPreset(folder, text, "Glass", false, bin.trash(), ours).ok());
     CHECK(readText(folder / "Glass.json") == text); // byte for byte when the name is kept
 
-    const auto clash = importUserPreset(folder, preset("Glass", 1), "Glass", false, bin.trash());
+    const auto clash = importUserPreset(folder, preset("Glass", 1), "Glass", false, bin.trash(), ours);
     CHECK(clash.status == PresetSaveStatus::exists);
     CHECK(readText(folder / "Glass.json") == text);
 
-    REQUIRE(importUserPreset(folder, preset("Glass", 1), "Glass 2", false, bin.trash()).ok());
+    REQUIRE(importUserPreset(folder, preset("Glass", 1), "Glass 2", false, bin.trash(), ours).ok());
     CHECK(presetNameIn(readText(folder / "Glass 2.json"), {}) == "Glass 2");
 
     bin.refuse = true;
-    CHECK(importUserPreset(folder, preset("Glass", 1), "Glass", true, bin.trash()).status ==
+    CHECK(importUserPreset(folder, preset("Glass", 1), "Glass", true, bin.trash(), ours).status ==
           PresetSaveStatus::writeFailed);
     CHECK(readText(folder / "Glass.json") == text);
     bin.refuse = false;
-    REQUIRE(importUserPreset(folder, preset("Glass", 1), "Glass", true, bin.trash()).ok());
+    REQUIRE(importUserPreset(folder, preset("Glass", 1), "Glass", true, bin.trash(), ours).ok());
     CHECK(readText(bin.folder / "Glass.json") == text);
     CHECK(readText(folder / "Glass.json") == preset("Glass", 1));
 
     // Text that is not a preset (nothing, or broken) is never written, nor does it send the one it would replace away.
     for (const std::string_view broken : {std::string_view{}, std::string_view("{\"name\": ")}) {
-        const auto refused = importUserPreset(folder, broken, "Glass", true, bin.trash());
+        const auto refused = importUserPreset(folder, broken, "Glass", true, bin.trash(), ours);
         CHECK(refused.status == PresetSaveStatus::writeFailed);
         CHECK_FALSE(refused.reason.empty());
         CHECK(readText(folder / "Glass.json") == preset("Glass", 1));
     }
     CHECK_FALSE(fs::exists(folder / "Fresh.json"));
-    CHECK(importUserPreset(folder, "", "Fresh", false, bin.trash()).status == PresetSaveStatus::writeFailed);
+    CHECK(importUserPreset(folder, "", "Fresh", false, bin.trash(), ours).status == PresetSaveStatus::writeFailed);
     CHECK_FALSE(fs::exists(folder / "Fresh.json"));
+}
+
+TEST_CASE("An import the product cannot read is refused before anything is written or replaced", "[preset-files]") {
+    Scratch scratch;
+    Bin bin(scratch.root / "Trash");
+    const auto folder = scratch.root / "Presets";
+    // Another product's preset, older than this product's newest, and JSON that is no preset at all.
+    const std::string foreign = "{\"name\": \"Glass\", \"format\": 2, \"poles\": [0.5, 0.25]}";
+    writeText(scratch.root / "serpent.json", foreign);
+    writeText(scratch.root / "shopping.json", "{\"title\": \"Shopping\", \"items\": [\"eggs\", \"milk\"]}");
+    writeText(scratch.root / "good.json", preset("Glass", 2));
+
+    const auto serpent = readPresetImport(scratch.root / "serpent.json", 3, ours).result;
+    CHECK(serpent.status == PresetFileStatus::notPreset);
+    CHECK(describePresetFile(serpent, "Livecut Redux", "be imported") ==
+          "\"serpent.json\" isn't a Livecut Redux preset.");
+    const auto shopping = readPresetImport(scratch.root / "shopping.json", 3, ours);
+    CHECK(shopping.result.status == PresetFileStatus::notPreset);
+    CHECK(shopping.text.empty());
+    // Without the product's reader nothing is taken.
+    CHECK(readPresetImport(scratch.root / "good.json", 3, {}).result.status == PresetFileStatus::notPreset);
+    CHECK(readPresetImport(scratch.root / "good.json", 3, ours).result.ok());
+
+    // A clash answered with Replace keeps the preset there, and sends nothing to the trash.
+    writeText(folder / "Glass.json", preset("Glass"));
+    for (const bool replace : {false, true}) {
+        const auto refused = importUserPreset(folder, foreign, "Glass", replace, bin.trash(), ours);
+        CHECK(refused.status == PresetSaveStatus::writeFailed);
+        CHECK_FALSE(refused.reason.empty());
+    }
+    CHECK(bin.taken.empty());
+    CHECK(readText(folder / "Glass.json") == preset("Glass"));
+    // Nor is one offered: the conversation says why, and never asks about replacing.
+    std::vector<std::string> asked;
+    PresetSaveFlow flow({[&](const std::string& name) { asked.push_back("name:" + name); },
+                         [&](const std::string& name) { asked.push_back("replace:" + name); },
+                         [&](const std::string&) { asked.emplace_back("error"); }},
+                        [&](const std::string& name, bool replace) {
+                            return importUserPreset(folder, foreign, name, replace, bin.trash(), ours);
+                        });
+    flow.startWith("Glass");
+    CHECK(asked == std::vector<std::string>{"error"});
+    CHECK(bin.taken.empty());
+    CHECK(listed(folder) == std::vector<std::string>{"User|Glass.json"});
+}
+
+TEST_CASE("The files an import refuses are told at once, a line each", "[preset-files]") {
+    const auto refusal = [](const std::string& file) {
+        PresetFileResult result;
+        result.status = PresetFileStatus::notPreset;
+        result.file = fs::path("/Imports") / file;
+        return result;
+    };
+    CHECK(describeRefusedImports({refusal("a.json")}, "Pole Field") == "\"a.json\" isn't a Pole Field preset.");
+    PresetFileResult newer = refusal("b.json");
+    newer.status = PresetFileStatus::newer;
+    newer.name = "Bloom";
+    CHECK(describeRefusedImports({refusal("a.json"), newer}, "Pole Field") ==
+          "2 files weren't imported:\n\"a.json\" isn't a Pole Field preset.\n\"Bloom\" was saved by a newer version of "
+          "Pole Field. Update Pole Field to open it.");
+    std::vector<PresetFileResult> many;
+    for (int i = 0; i < 11; ++i)
+        many.push_back(refusal("f" + std::to_string(i) + ".json"));
+    const auto told = describeRefusedImports(many, "Pole Field");
+    CHECK(told.find("11 files weren't imported:") == 0);
+    CHECK(told.find("\"f7.json\"") != std::string::npos);
+    CHECK(told.find("\"f8.json\"") == std::string::npos);
+    CHECK(told.ends_with("\nAnd 3 more."));
 }
 
 TEST_CASE("An import into a folder that cannot be made says why", "[preset-files]") {
     Scratch scratch;
     Bin bin(scratch.root / "Trash");
     writeText(scratch.root / "Presets", "a file where the folder should be");
-    const auto result = importUserPreset(scratch.root / "Presets" / "User", preset("Pad"), "Pad", false, bin.trash());
+    const auto result =
+        importUserPreset(scratch.root / "Presets" / "User", preset("Pad"), "Pad", false, bin.trash(), ours);
     CHECK(result.status == PresetSaveStatus::folderUnavailable);
     CHECK_FALSE(result.reason.empty());
 }
@@ -391,7 +467,7 @@ TEST_CASE("An import or rename starts by writing, and asks only on a clash", "[p
                          [&](const std::string& name) { asked.push_back("replace:" + name); },
                          [&](const std::string& message) { asked.push_back("error:" + message); }},
                         [&](const std::string& name, bool replace) {
-                            return importUserPreset(folder, preset("Glass", 1), name, replace, bin.trash());
+                            return importUserPreset(folder, preset("Glass", 1), name, replace, bin.trash(), ours);
                         });
     flow.startWith("Fresh");
     CHECK(asked.empty());

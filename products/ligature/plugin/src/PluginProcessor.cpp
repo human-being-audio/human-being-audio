@@ -380,6 +380,7 @@ hba::host::HostPrograms::Bank PluginProcessor::programBank() {
     };
     bank.rescan = [this] { presets.rescan(); };
     bank.userFolder = Presets::userDirectory();
+    bank.reads = hba::host::HostPrograms::readerOf<Presets>();
     return bank;
 }
 
