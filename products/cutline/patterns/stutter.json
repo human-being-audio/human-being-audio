@@ -1,0 +1,61 @@
+{
+    "format": 3,
+    "name": "Stutter",
+    "category": "Drum & Bass",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X.........X.....|X.........X.....",
+            "groove": "................|...x.........x..",
+            "detail": "......x.........|................"
+        },
+        "snare": {
+            "core": "....X.......X...|....X.......X...",
+            "offsetMs": 1
+        },
+        "ghost": {
+            "detail": "...o.....o......|...o............",
+            "offsetMs": 1
+        },
+        "hat": {
+            "core": "..x...x...x...x.|..x...x...x...x.",
+            "detail": ".o.......o......|.o.......o......",
+            "offsetMs": -1
+        },
+        "percA": {
+            "core": "...........x....|.....x.....x....",
+            "offsetMs": 1
+        },
+        "percB": {
+            "groove": "X...............|................"
+        }
+    },
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "snare": "........oooxxxxX"
+        }
+    },
+    "edits": [
+        {
+            "lane": "hat",
+            "step": 6,
+            "ratchet": 3
+        },
+        {
+            "lane": "hat",
+            "step": 22,
+            "ratchet": 2
+        },
+        {
+            "lane": "snare",
+            "step": 28,
+            "ratchet": 2
+        },
+        {
+            "lane": "hat",
+            "step": 30,
+            "ratchet": 4
+        }
+    ]
+}

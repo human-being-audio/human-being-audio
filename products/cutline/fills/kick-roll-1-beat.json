@@ -1,0 +1,10 @@
+{
+    "format": 3,
+    "name": "Kick Roll 1 Beat",
+    "category": "Pickups",
+    "beats": 1,
+    "lanes": {
+        "kick": "............xxx.",
+        "snare": "...............X"
+    }
+}

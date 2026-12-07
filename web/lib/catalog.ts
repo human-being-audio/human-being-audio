@@ -231,7 +231,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
       ],
     ],
     credits:
-      "Includes 46 patterns, 13 fills and 22 factory presets with eight macros each.",
+      "Includes 79 patterns, 17 fills and 50 factory presets with eight macros each.",
   },
 
   "torus-glide": {
@@ -284,7 +284,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
       ],
     ],
     credits:
-      "Includes 22 factory presets, five Starting Points, Mutate, Undo/Redo and A/B compare.",
+      "Includes 50 factory presets, five Starting Points, Mutate, Undo/Redo and A/B compare.",
   },
   lineage: {
     kind: "Resampling bass synth",
@@ -360,7 +360,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
       ],
     ],
     credits:
-      "Includes 28 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
+      "Includes 50 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
   },
   ligature: {
     kind: "MIDI chord & bridge generator",

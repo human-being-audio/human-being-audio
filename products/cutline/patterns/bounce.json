@@ -1,0 +1,47 @@
+{
+    "format": 3,
+    "name": "Bounce",
+    "category": "Drum & Bass",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X.....x...X.....|X.........X.x...",
+            "groove": "................|......x.........",
+            "detail": "..............x.|..x............."
+        },
+        "snare": {
+            "core": "....X.......X...|....X.......X...",
+            "offsetMs": 1
+        },
+        "ghost": {
+            "detail": "...o.......o...o|...o.....o......",
+            "offsetMs": 1
+        },
+        "clap": {
+            "core": "....x.......x...|....x.......x...",
+            "offsetMs": 2
+        },
+        "hat": {
+            "groove": "...o...o...o...o|...o...o...o...o",
+            "detail": ".o...o...o...o..|.o...o...o...o.."
+        },
+        "openHat": {
+            "core": "..x...x...x...x.|..x...x...x...x.",
+            "offsetMs": 1
+        },
+        "percA": {
+            "detail": "..........o.....|..o.......o..o..",
+            "offsetMs": 1
+        },
+        "percB": {
+            "groove": "X...............|................"
+        }
+    },
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "kick": "............xxx.",
+            "snare": "...............X"
+        }
+    }
+}

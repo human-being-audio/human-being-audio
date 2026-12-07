@@ -6,13 +6,14 @@ Each preset's macros are written for its sound and its engine. Macro 1 is its ma
 the Lattice and Freeze, the Comb's Dark, Felt or Muffle, the Vocoder carrier's tilt, the Vowel on a talking
 preset), Macro 8 its space (Space or Halo: width, a longer ring and spin; Focus or Mono where the preset is already
 wide or is a bass). Between them the moves that are Prism Vein's own: the ring (Pluck, Tight, Mute, Ring, Tail,
-Smear), the partials bent into metal (Stretch, Crack) or thinned (Hollow, Thin), the chord shifted through
-consonant intervals (Shift, Tune, Drop, Tritone: stepped responses), the stereo field turning (Swirl, Orbit,
-Warble, Spin), the Comb's growl (Growl, Snarl, Buzz, Clang), the formants (Vowel, Throat), the Vocoder's octave
-above and cross-synthesis (Shimmer, Cross), the shield letting the hits through (Punch, Snap, Strike, Pick) or
-melting them into the chord (Melt), the colour thawed back toward what plays (Thaw, Blend), the sub crossover
-(Weight, Body, Sub), a Motion modulator a preset keeps at depth 0 until its macro brings it in (Gate, Stutter,
-Warp, Wobble), and grit named for its shaper (Fold, Tape, Clip, Crunch, Crush, Rectify).
+Smear), the partials bent into metal (Stretch, Crack, Bend, Metal), struck harder (Hard), thinned (Hollow, Thin)
+or filled (Full), the chord shifted through consonant intervals (Shift, Tune, Lift, Drop, Tritone: stepped
+responses), the stereo field turning (Swirl, Orbit, Warble, Spin), the Comb's growl (Growl, Snarl, Buzz, Clang), the
+formants (Vowel, Throat), the Vocoder's octave above and cross-synthesis (Shimmer, Cross), the shield letting the
+hits through (Punch, Snap, Strike, Pick) or melting them into the chord (Melt), the colour thawed back toward what
+plays (Thaw, Blend) or soaked further in (Soak), the sub crossover (Weight, Body, Sub), a Motion modulator a preset
+keeps at depth 0 until its macro brings it in (Gate, Stutter, Warp, Wobble) or one it speeds up (Speed), and grit
+named for its shaper (Fold, Tape, Clip, Crunch, Crush, Rectify).
 
 Every macro rests at 0 so the preset sounds as designed until moved, leaves at least 4 of the 32 matrix slots free,
 and stays within +3 dB of rest (outputDb trims a route that adds level; .claude/skills/hba-preset-macros).
@@ -68,6 +69,8 @@ WEIGHT = m("Weight", subLockHz=(1.0, EARLY), outputDb=-0.05)
 BODY = m("Body", subLockHz=(1.0, EARLY), outputDb=-0.05)
 FOCUS = m("Focus", width=(-1.0, EARLY), spin=-1.0)
 MONO = m("Mono", width=(-1.0, EARLY), spin=-1.0)
+# Narrows a preset that is already wide and stills its beating: the detune closing over the whole travel.
+STILL = m("Focus", width=(-1.0, EARLY), spin=-1.0, detune=-1.0)
 # The Lattice: its partials' tilt and ring, bent, spun.
 BRIGHT = m("Bright", tilt=1.0, damp=-0.4)
 PLUCK = m("Pluck", decay=-1.0, damp=0.6)
@@ -334,6 +337,218 @@ MACROS = {
         m("Swirl", spin=1.0, spinRate=1.0, detune=1.0, width=0.5, color=0.5),
         GRIT,
         FOCUS,
+    ],
+    "29-hollow-quartal.json": [BRIGHT, PLUCK, m("Ring", decay=1.0, damp=-1.0, color=0.1), STRETCH, SHIFT, SWIRL, MELT,
+                               SPACE],
+    "30-whole-tone-dream.json": [
+        m("Mellow", tilt=-1.0, damp=0.4),
+        PLUCK,
+        STRETCH,
+        DROP,
+        m("Orbit", spinRate=1.0, spin=0.4, detune=1.0),
+        MELT,
+        m("Crunch", grit=(1.0, EARLY), tilt=0.3, outputDb=-0.08),
+        STILL,
+    ],
+    "31-low-strings.json": [
+        m("Bright", damp=-1.0),
+        TIGHT,
+        m("Buzz", drive=1.0, damp=-0.4, grit=0.3),
+        SHIFT,
+        m("Swirl", spin=1.0, spinRate=1.0, detune=1.0, outputDb=-0.06),
+        m("Ring", decay=1.0, damp=-0.3),
+        BODY,
+        STILL,
+    ],
+    "32-vowel-strings.json": [
+        m("Vowel", vowel=-1.0),
+        m("Throat", size=-1.0, talk=0.3),
+        m("Bright", damp=-0.3, airDb=0.6),
+        PLUCK,
+        m("Buzz", drive=1.0, damp=-0.4, grit=0.3),
+        SHIFT,
+        MELT,
+        STILL,
+    ],
+    "33-neuro-bells.json": [
+        BRIGHT,
+        m("Mute", decay=-1.0, damp=1.0, outputDb=-0.06),
+        m("Crack", stretch=1.0, detune=1.0),
+        m("Tritone", shift=(1.0, TRITONE)),
+        PUNCH,
+        m("Rectify", grit=(1.0, EARLY), tilt=0.3, outputDb=-0.08),
+        WEIGHT,
+        MONO,
+    ],
+    "34-root-ring.json": [
+        m("Bright", tilt=0.8, damp=-0.5, outputDb=-0.1),
+        PLUCK,
+        STRETCH,
+        TUNE,
+        m("Ring", decay=1.0, damp=-1.0, color=0.2),
+        m("Tape", grit=(1.0, EARLY), tilt=0.3, outputDb=-0.15),
+        WEIGHT,
+        MONO,
+    ],
+    "35-liquid-reese.json": [
+        DARK,
+        GROWL,
+        TIGHT,
+        SHIFT,
+        m("Ring", decay=1.0, damp=-0.4),
+        PUNCH,
+        WEIGHT,
+        STILL,
+    ],
+    "36-marimba-break.json": [
+        m("Hard", tilt=1.0, damp=-0.5, partials=0.3),
+        m("Strike", shield=1.0, shieldSens=1.0, outputDb=-0.06),
+        RING,
+        m("Metal", stretch=1.0),
+        TUNE,
+        m("Orbit", spinRate=1.0, spin=1.0, detune=1.0),
+        m("Clip", grit=(1.0, EARLY), tilt=0.3, outputDb=-0.08),
+        SPACE,
+    ],
+    "37-sus-stabs.json": [
+        m("Mellow", tilt=-1.0, damp=0.4),
+        m("Ring", decay=1.0, damp=-1.0, color=0.1),
+        PUNCH,
+        STRETCH,
+        DROP,
+        SWIRL,
+        m("Clip", grit=(1.0, EARLY), tilt=0.3, outputDb=-0.08),
+        SPACE,
+    ],
+    "38-tuned-hats.json": [
+        DARK,
+        m("Ring", decay=1.0, damp=-0.5),
+        m("Clang", drive=1.0, damp=-0.6, grit=0.4),
+        TUNE,
+        m("Swirl", spin=1.0, spinRate=1.0, detune=1.0),
+        m("Soak", color=1.0),
+        DROP,
+        m("Focus", width=(-1.0, EARLY), spin=-1.0, detune=-1.0, color=-0.2),
+    ],
+    "39-plucked-breaks.json": [
+        m("Felt", damp=1.0),
+        m("Ring", decay=1.0, damp=-0.5),
+        m("Buzz", drive=1.0, damp=-0.6, grit=0.4),
+        TUNE,
+        m("Pick", shield=1.0, shieldSens=1.0, outputDb=-0.06),
+        SWIRL,
+        m("Crunch", grit=(1.0, EARLY), drive=0.4, outputDb=-0.08),
+        SPACE,
+    ],
+    "40-comb-sweep.json": [
+        DARK,
+        m("Speed", mod1Speed=1.0),
+        m("Ring", decay=1.0, damp=-0.6),
+        m("Growl", drive=1.0, damp=-0.4, grit=0.3),
+        TUNE,
+        SNAP,
+        m("Fold", grit=(1.0, EARLY), drive=0.4, outputDb=-0.08),
+        SPACE,
+    ],
+    "41-chord-drums.json": [
+        CARRIER,
+        TAIL,
+        SHIMMER,
+        VOC_GATE,
+        TUNE,
+        PUNCH,
+        m("Crush", grit=(1.0, EARLY), carrierTilt=0.3, outputDb=-0.08),
+        VOC_SPACE,
+    ],
+    "42-glass-choir.json": [
+        CARRIER,
+        TAIL,
+        m("Shimmer", shimmer=(1.0, EARLY), decay=0.4),
+        SWIRL,
+        DROP,
+        CROSS,
+        VOC_GRIT,
+        FOCUS,
+    ],
+    "43-eight-bands.json": [
+        m("Dark", carrierTilt=-1.0),
+        TAIL,
+        VOC_GATE,
+        SHIFT,
+        CROSS,
+        SHIMMER,
+        m("Tape", grit=(1.0, EARLY), carrierTilt=0.3, outputDb=-0.08),
+        VOC_SPACE,
+    ],
+    "44-reese-choir.json": [
+        CARRIER,
+        m("Throat", size=-1.0, talk=0.3),
+        m("Shimmer", shimmer=(1.0, EARLY), decay=0.4),
+        TAIL,
+        CROSS,
+        DROP,
+        VOC_GRIT,
+        FOCUS,
+    ],
+    "45-break-bed.json": [
+        FREEZE_BRIGHT,
+        FREEZE_STRETCH,
+        SHIFT,
+        m("Soak", color=1.0),
+        MELT,
+        WEIGHT,
+        GRIT,
+        m("Focus", width=(-1.0, EARLY), spin=-1.0, detune=-1.0, color=-0.3),
+    ],
+    "46-low-drone.json": [
+        FREEZE_BRIGHT,
+        m("Full", partials=(1.0, EARLY), tilt=0.3),
+        FREEZE_STRETCH,
+        m("Lift", shift=(1.0, UP)),
+        THAW,
+        m("Tape", grit=(1.0, EARLY), tilt=0.3, outputDb=-0.2),
+        WEIGHT,
+        m("Space", width=1.0, spin=1.0, spinRate=1.0, detune=1.0),
+    ],
+    "47-choir-cloud.json": [
+        m("Vowel", vowel=-1.0),
+        m("Throat", size=-1.0, talk=0.3),
+        FREEZE_BRIGHT,
+        FREEZE_STRETCH,
+        SHIFT,
+        THAW,
+        WEIGHT,
+        FREEZE_FOCUS,
+    ],
+    "48-crystal-stabs.json": [
+        m("Mellow", tilt=-1.0, damp=0.5),
+        THAW,
+        FREEZE_STRETCH,
+        DROP,
+        PUNCH,
+        GRIT,
+        WEIGHT,
+        FREEZE_FOCUS,
+    ],
+    "49-cluster-fog.json": [
+        FREEZE_BRIGHT,
+        m("Thin", partials=(-1.0, EARLY), tilt=0.3),
+        m("Bend", stretch=1.0, tilt=0.6),
+        DROP,
+        THAW,
+        MELT,
+        WEIGHT,
+        FREEZE_FOCUS,
+    ],
+    "50-light-ring.json": [
+        m("Color", color=1.0),
+        m("Bright", tilt=1.0, damp=-0.4, color=0.3),
+        m("Ring", decay=1.0, damp=-0.6, color=0.3),
+        m("Stretch", stretch=1.0, detune=1.0, color=0.5),
+        SHIFT,
+        m("Swirl", spin=1.0, spinRate=1.0, detune=1.0, width=0.5, color=0.5),
+        m("Melt", shield=-1.0, color=0.3),
+        m("Space", width=1.0, spin=1.0, decay=1.0, color=0.3),
     ],
 }
 
