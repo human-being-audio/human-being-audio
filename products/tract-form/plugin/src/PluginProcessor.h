@@ -87,7 +87,7 @@ public:
     CurveStore curves;
     Matrix matrix;
     Presets presets;
-    hba::host::HostPrograms programs{*this, presets};
+    hba::host::HostPrograms programs{*this, presets, [this] { resampler.invalidate(); }};
     Analysis analysis;
     Resampler resampler;
     // Owned here rather than by the editor, so undo and A/B survive closing and reopening it.

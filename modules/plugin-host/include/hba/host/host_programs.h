@@ -55,6 +55,13 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
                  std::span<const std::string_view> programs = hba::product::programs)
         : HostPrograms(processor, sessionTree(processor), bankOf(bank), programs) {}
 
+    // `loaded` follows a program picked with the editor closed, as the editor's own load does: a finished render of the
+    // preset before (a drag-out WAV) is let go, so it is never dragged out under the new one.
+    template <typename ProcessorT, typename PresetsT>
+    HostPrograms(ProcessorT& processor, PresetsT& bank, std::function<void()> loaded)
+        : HostPrograms(processor, sessionTree(processor), followedBy(bankOf(bank), std::move(loaded)),
+                       hba::product::programs) {}
+
     HostPrograms(juce::AudioProcessor& processor, juce::ValueTree& session, Bank bank,
                  std::span<const std::string_view> programs)
         : processor_(processor), session_(session), bank_(std::move(bank)),
@@ -160,6 +167,15 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
                 presets.rescan();
         };
         bank.userFolder = PresetsT::userDirectory();
+        return bank;
+    }
+
+    static Bank followedBy(Bank bank, std::function<void()> loaded) {
+        if (loaded)
+            bank.load = [load = std::move(bank.load), loaded = std::move(loaded)](int index) {
+                load(index);
+                loaded();
+            };
         return bank;
     }
 

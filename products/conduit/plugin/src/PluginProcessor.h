@@ -90,7 +90,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     CurveStore curves;
     Matrix matrix;
     Presets presets;
-    hba::host::HostPrograms programs{*this, presets};
+    hba::host::HostPrograms programs{*this, presets, [this] { exporter.invalidate(); }};
     Exporter exporter;
     hba::studio::History<HistorySnapshot> history;
 

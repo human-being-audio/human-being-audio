@@ -909,3 +909,23 @@ TEST_CASE("A size the player gives the editor is saved with the session, and the
     CHECK(editor.getWidth() == smallest.width);
     CHECK(editor.getHeight() == smallest.height);
 }
+
+TEST_CASE("a program the host picks with the editor closed lets go of the preset before's resample",
+          "[plugin][programs]") {
+    Host host;
+    auto& processor = host.processor;
+    REQUIRE(processor.getNumPrograms() > 2);
+    {
+        PluginModel model(processor); // a resample is started, then the editor is closed
+        model.resample();
+    }
+    REQUIRE(processor.resampler.state() == ui::ResampleState::rendering);
+    const int other = processor.getCurrentProgram() == 1 ? 2 : 1;
+    processor.setCurrentProgram(other);
+    CHECK(processor.getCurrentProgram() == other);
+    for (int i = 0; i < 4000 && processor.resampler.state() == ui::ResampleState::rendering; ++i)
+        juce::Thread::sleep(5);
+    // Never ready to drag out under the new preset's name.
+    CHECK(processor.resampler.state() == ui::ResampleState::idle);
+    CHECK(processor.resampler.file() == juce::File{});
+}
