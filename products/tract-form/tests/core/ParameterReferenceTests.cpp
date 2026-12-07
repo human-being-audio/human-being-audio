@@ -1,3 +1,4 @@
+#include "tf/param_help.h"
 #include "tf/params.h"
 
 #include <hba/core/param_reference.h>
@@ -51,8 +52,13 @@ std::string sectionOf(const tf::ParamSpec& spec, std::size_t index) {
 TEST_CASE("The parameter reference matches the table", "[reference]") {
     const std::string json = hba::core::parameterReferenceJson(
         "tract-form", tf::kParams, [](const tf::ParamSpec& spec, float value) { return tf::formatValue(spec, value); },
-        sectionOf);
+        sectionOf, [](const tf::ParamSpec& spec) { return hba::core::describe(tf::kParamHelp, spec.key); });
     const std::string problem = hba::core::checkParameterReference(TF_PARAMETER_REFERENCE, "tract-form", json);
     INFO(problem);
     CHECK(problem.empty());
+}
+
+TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
+    for (const auto& problem : hba::core::helpProblems(tf::kParams, tf::kParamHelp))
+        FAIL_CHECK("tf/param_help.h: " << problem);
 }
