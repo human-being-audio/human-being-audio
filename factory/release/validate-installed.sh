@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Runs one installed plug-in through the host checks, from the repository root.
-#   validate-installed.sh NAME VST3 [STANDALONE]
-# macOS: auval on the Audio Unit installed as NAME, the standalone check and pluginval (VST3 and AU).
-# Linux: the standalone check and pluginval, each under Xvfb with a window manager.
-# A plug-in without an app (a companion, release.py plugins) skips the standalone check.
+#   validate-installed.sh NAME VST3 [STANDALONE [CLAP]]
+# macOS: auval on the Audio Unit installed as NAME, the standalone check, pluginval (VST3 and AU) and clap-validator.
+# Linux: the standalone check, pluginval and clap-validator, each under Xvfb with a window manager.
+# A plug-in without an app (a companion, release.py plugins) skips the standalone check, and one without a CLAP (from
+# a release that predates CLAP) clap-validator.
 set -euo pipefail
 name=$1
 vst3=$2
 standalone=${3:-}
+clap=${4:-}
 release=$(cd "$(dirname "$0")" && pwd)
 
 case "${RUNNER_OS:-}" in
@@ -23,6 +25,9 @@ macOS)
         swift "$release/standalone-mac.swift" "$standalone"
     fi
     NAME=$name bash "$release/pluginval.sh" "$vst3"
+    if [[ -n $clap ]]; then
+        bash "$release/clap-validator.sh" "$clap"
+    fi
     ;;
 Linux)
     window_manager="$release/../../cmake/with-window-manager.sh"
@@ -30,6 +35,9 @@ Linux)
         xvfb-run -a "$window_manager" /usr/bin/python3 "$release/standalone-linux.py" "$standalone"
     fi
     xvfb-run -a "$window_manager" bash "$release/pluginval.sh" "$vst3"
+    if [[ -n $clap ]]; then
+        xvfb-run -a "$window_manager" bash "$release/clap-validator.sh" "$clap"
+    fi
     ;;
 *)
     echo "validate-installed.sh: set RUNNER_OS to macOS or Linux" >&2

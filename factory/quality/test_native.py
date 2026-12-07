@@ -417,7 +417,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(kit["jobs"], ["ubuntu", "format", "modules"])
         inputs = (".github/workflows/native.yml", ".github/workflows/macos-product.yml", ".github/workflows/livecut.yml",
                   "cmake/windows-release.ps1", "cmake/patches/windows/visage.patch", "cmake/patches/macos/visage.patch",
-                  "cmake/macos-build-tools.sh", "factory/release/pluginval.sh",
+                  "cmake/macos-build-tools.sh", "factory/release/pluginval.sh", "factory/release/clap-validator.sh",
                   "modules/plugin-host/tests/windows/WindowsEditorLifetimeTests.cpp",
                   "modules/plugin-host/tests/WindowsEditorSizeTests.cpp", "modules/plugin-host/tests/MacFileDropTests.mm")
         self.assertTrue(all(p.startswith(native.PLATFORM_CI_INPUTS) for p in inputs))
@@ -691,10 +691,12 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.refresh_checks(self.products, [patch])["jobs"],
                          ["ubuntu", "realtime", "modules", "windows", "macos", "livecut", "factory"])
 
-    def test_pluginval_script_changes_exercise_its_macos_and_windows_fetch(self):
-        plan = native.plan_checks(self.products, ["factory/release/pluginval.sh"])
-        self.assertIn("livecut", plan["jobs"])
-        self.assertFalse(plan["livecut_windows_only"])
+    def test_validator_script_changes_exercise_their_macos_and_windows_fetch(self):
+        for script in ("factory/release/pluginval.sh", "factory/release/clap-validator.sh"):
+            with self.subTest(script=script):
+                plan = native.plan_checks(self.products, [script])
+                self.assertIn("livecut", plan["jobs"])
+                self.assertFalse(plan["livecut_windows_only"])
 
     def test_unreachable_or_zero_base_falls_back_to_full_build(self):
         self.assertIsNone(native.changed_files(""))

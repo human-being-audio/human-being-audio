@@ -78,7 +78,7 @@ MACOS_LONGEST_FIRST = ("continuum", "bench", "valence", "tract-form", "cutline",
 # it stands in for the products it leaves out; the merge queue tests every macOS product it builds, and Windows always
 # does. Windows also builds Torus Glide's shared editor target when the sample leaves Torus Glide out, so the sample
 # carries plugin-host's Windows editor suite too. Livecut Redux is never in it: before merge livecut.yml's macOS leg
-# runs for Livecut's own files, livecut.yml or pluginval.sh only.
+# runs for Livecut's own files, livecut.yml, pluginval.sh or clap-validator.sh only.
 BEFORE_MERGE_SAMPLE = ("ligature", "valence", "pole-field")
 # A change to more products' own files than this (a catalogue-wide rename) builds the sample alone before merge.
 BEFORE_MERGE_MOST = 4
@@ -87,11 +87,13 @@ BEFORE_MERGE_MOST = 4
 BEFORE_MERGE = ("pull_request", "merge_group")
 EVENTS = (*BEFORE_MERGE, "main")
 # What only the macOS, Windows, Livecut and RealtimeSanitizer jobs read: the workflows that define them, their
-# toolchains and patches, pluginval's fetch, and plugin-host's macOS- and Windows-only tests. A pull request runs those
-# jobs only when it changes one of these, since then they are what is under test; otherwise the merge queue runs them.
+# toolchains and patches, pluginval's and clap-validator's fetch, and plugin-host's macOS- and Windows-only tests. A
+# pull request runs those jobs only when it changes one of these, since then they are what is under test; otherwise the
+# merge queue runs them.
 PLATFORM_CI_INPUTS = (".github/workflows/native.yml", ".github/workflows/macos-product.yml",
                       ".github/workflows/livecut.yml", "cmake/windows-release.ps1", "cmake/patches/windows/",
                       "cmake/patches/macos/", "cmake/macos-build-tools.sh", "factory/release/pluginval.sh",
+                      "factory/release/clap-validator.sh",
                       "modules/plugin-host/tests/windows/", "modules/plugin-host/tests/Windows",
                       "modules/plugin-host/tests/Mac")
 PLATFORM_JOBS = ("realtime", "windows", "macos", "livecut")
@@ -236,9 +238,11 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
         livecut_macos = "livecut-redux" in own
     if macos:
         jobs.append("macos")
-    # livecut.yml is the cheapest job that fetches pluginval through factory/release/pluginval.sh on macOS and Windows.
+    # livecut.yml is the cheapest job that fetches pluginval and clap-validator through their scripts on macOS and
+    # Windows.
     livecut_all_platforms = livecut_macos or bool(
-        paths.intersection({".github/workflows/livecut.yml", "factory/release/pluginval.sh"}))
+        paths.intersection({".github/workflows/livecut.yml", "factory/release/pluginval.sh",
+                            "factory/release/clap-validator.sh"}))
     livecut_windows_only = "livecut-redux" in windows_products and not livecut_all_platforms
     if livecut_all_platforms or livecut_windows_only:
         jobs.append("livecut")

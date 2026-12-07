@@ -9,7 +9,7 @@ import shutil
 import sys
 from pathlib import Path
 import xml.etree.ElementTree as ET
-from release import plugins, product, ROOT, STUDIO, with_companions
+from release import installs, plugins, product, ROOT, STUDIO, with_companions
 
 
 def welcome(directory, title, heading, details, paragraphs):
@@ -42,14 +42,15 @@ def main(argv):
         welcome(directory, f"{bundle['name']} · {STUDIO['publisher']}", bundle["name"],
                 f"Version {bundle['version']} · {len(products)} plug-ins · {licenses}",
                 ["Choose the plug-ins and formats to install on the Installation Type screen. Expand any plug-in "
-                 "to pick its Audio Unit, VST3 plug-in or standalone app. Close your audio host before installing.",
+                 "to pick its formats. Close your audio host before installing.",
                  " · ".join(f"{item['name']} {item['version']}" for item in products),
                  "The plug-ins go into the system Audio Plug-Ins folder and the apps go into Applications."])
         return
     item = product(argv[2])
+    found = plugins(item)
     welcome(directory, f"{item['name']} · {STUDIO['publisher']}", item["name"],
             f"Version {item['version']} · {item['license']}",
-            [with_companions("Install the Audio Unit, VST3 plug-in and standalone app", plugins(item)) +
+            [with_companions("Install " + installs(found[0], "macos"), found) +
              ". Click Customize on the Installation Type screen to choose formats. Close your audio host before installing.",
              "The plug-ins go into the system Audio Plug-Ins folder and the app goes into Applications."])
 

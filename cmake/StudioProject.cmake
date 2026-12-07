@@ -61,6 +61,7 @@ endmacro()
 macro(hba_add_plugin_modules)
     hba_add_visage()
     hba_add_juce()
+    hba_add_clap_juce_extensions()
     add_subdirectory("${HBA_STUDIO_ROOT}/modules/visage-ui" "${PROJECT_BINARY_DIR}/studio-visage-ui")
     add_subdirectory("${HBA_STUDIO_ROOT}/modules/plugin-host" "${PROJECT_BINARY_DIR}/studio-plugin-host")
 endmacro()
@@ -92,7 +93,8 @@ macro(hba_product_tests ns)
         if(_hba_plugin)
             add_executable(hba_program_tests "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/ProgramListTests.cpp"
                                              "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/AboutTests.cpp"
-                                             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/MidiLearnTests.cpp")
+                                             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/MidiLearnTests.cpp"
+                                             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/HostFormatTests.cpp")
             hba_build_for_host_only(hba_program_tests)
             target_link_libraries(hba_program_tests PRIVATE ${_hba_plugin} Catch2::Catch2WithMain)
             catch_discover_tests(hba_program_tests DISCOVERY_MODE PRE_TEST)

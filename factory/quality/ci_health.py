@@ -31,11 +31,12 @@ CACHE_QUOTA = 10 * 1024**3
 PR_REF = re.compile(r"^refs/pull/(\d+)/merge$")
 PER_COMMIT = re.compile(r"^(?P<family>ccache-.+)-[0-9a-f]{40}$")
 # Keys named by a hash of their inputs (hashFiles, or setup-node's hash of the lockfile). A newer entry of a family on
-# the same ref was saved from newer inputs: setup-node and the pluginval and ccache-tool steps have no restore keys, and
-# the CPM cache's restore key is its family, which picks the newest. Only a branch that predates the change still asks
-# for the older entry, by its exact key, and without it that run fills the cache again. A family is everything before
-# the hash, so another OS, architecture or runner image is another family.
-CONTENT_HASHED = re.compile(r"^(?P<family>node-cache-.+-|cpm-plugin-v3-[^-]+-|pluginval-[^-]+-|macos-ccache-tool-.+-)"
+# the same ref was saved from newer inputs: setup-node and the pluginval, clap-validator and ccache-tool steps have no
+# restore keys, and the CPM cache's restore key is its family, which picks the newest. Only a branch that predates the
+# change still asks for the older entry, by its exact key, and without it that run fills the cache again. A family is
+# everything before the hash, so another OS, architecture or runner image is another family.
+CONTENT_HASHED = re.compile(r"^(?P<family>node-cache-.+-|cpm-plugin-v3-[^-]+-|pluginval-[^-]+-|clap-validator-[^-]+-|"
+                            r"macos-ccache-tool-.+-)"
                             r"[0-9a-f]{64}(?:-(?:[0-9a-f]{64}|stock))?$")
 AGGREGATOR = "Studio PR checks"  # Fails whenever any lane fails, so it never says which test flaked.
 LANES = ("ubuntu", "windows", "macos", "rtsan", "livecut-macos", "livecut-windows")

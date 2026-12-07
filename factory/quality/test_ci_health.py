@@ -67,9 +67,11 @@ class CiHealthTests(unittest.TestCase):
             cache(15, f"pluginval-macOS-{HASH_A}", ref="refs/heads/other", created=old),  # newest on its ref: kept
             cache(16, f"playwright-ubuntu-shell-{HASH_A}", created=old),                  # not a listed family: kept
             cache(17, f"playwright-ubuntu-shell-{HASH_B}", created=new),
+            cache(18, f"clap-validator-Windows-{HASH_A}", created=old),
+            cache(19, f"clap-validator-Windows-{HASH_B}", created=new),
         ]
         dead = {c["id"]: why for c, why in ci_health.dead_caches(caches, open_prs=set())}
-        self.assertEqual(set(dead), {1, 4, 6, 9, 12})
+        self.assertEqual(set(dead), {1, 4, 6, 9, 12, 18})
         self.assertIn("superseded by a newer node-cache-Linux-x64-npm- entry on refs/heads/main", dead[1])
         self.assertIn("cpm-plugin-v3-macOS-", dead[6])
 

@@ -6,8 +6,8 @@ which the website prints as each plug-in's Linux requirements.
   packages            the packages that provide those libraries, one choice per line (a|b: a, else b)
   distros             expect, image and name of every distribution studio.json says it runs or fails on
   load --expect runs|fails NAME PATH...
-                      inside one of those distributions: load every VST3 under PATH and resolve every
-                      app; on a distribution it fails on, every VST3 must be refused for its glibc
+                      inside one of those distributions: load every VST3 and CLAP under PATH and resolve
+                      every app; on a distribution it fails on, every plug-in must be refused for its glibc
 Runs under the Python of Debian 12, so it reads studio.json itself rather than importing release.py."""
 import argparse
 import ctypes
@@ -115,15 +115,38 @@ def check(paths):
         sys.exit("\n".join(problems))
 
 
+class ClapEntry(ctypes.Structure):
+    """clap/entry.h's clap_plugin_entry_t."""
+    _fields_ = [("version", ctypes.c_uint32 * 3), ("init", ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_char_p)),
+                ("deinit", ctypes.CFUNCTYPE(None)), ("get_factory", ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_char_p))]
+
+
+def has_factory(plugin):
+    """Whether a plug-in loads and hands a host its factory, as a VST3 (GetPluginFactory) or a CLAP (clap_entry)."""
+    library = ctypes.CDLL(str(plugin))
+    if plugin.suffix == ".so":
+        factory = library.GetPluginFactory
+        factory.restype = ctypes.c_void_p
+        return bool(factory())
+    entry = ClapEntry.in_dll(library, "clap_entry")
+    if not entry.init(str(plugin).encode()):
+        return False
+    try:
+        return bool(entry.get_factory(b"clap.plugin-factory"))
+    finally:
+        entry.deinit()
+
+
 def load(expect, name, paths):
-    """Load what the archive holds as a host and a user would: each VST3 through dlopen and its factory,
-    each app through the dynamic linker's own resolution."""
+    """Load what the archive holds as a host and a user would: each VST3 and CLAP through dlopen and its
+    factory, each app through the dynamic linker's own resolution."""
     glibc = os.confstr("CS_GNU_LIBC_VERSION").split()[1]
     floor = version(LINUX["glibc"])
     files = list(elf_files(paths))
-    plugins = [file for file in files if file.parent.name == "x86_64-linux" and file.suffix == ".so"]
+    plugins = [file for file in files
+               if file.parent.name == "x86_64-linux" and file.suffix == ".so" or file.suffix == ".clap"]
     apps = [file for file in files if file not in plugins]
-    if not plugins:
+    if not any(plugin.suffix == ".so" for plugin in plugins):
         sys.exit(f"No VST3 under {', '.join(map(str, paths))}")
     if expect == "runs":
         if version(glibc) < floor:
@@ -131,10 +154,8 @@ def load(expect, name, paths):
         for library in LINUX["libraries"]:
             ctypes.CDLL(library)
         for plugin in plugins:
-            factory = ctypes.CDLL(str(plugin)).GetPluginFactory
-            factory.restype = ctypes.c_void_p
-            if not factory():
-                sys.exit(f"{plugin.name} returned no VST3 factory on {name}")
+            if not has_factory(plugin):
+                sys.exit(f"{plugin.name} returned no plug-in factory on {name}")
             print(f"{name} (glibc {glibc}) loads {plugin.name}")
         for app in apps:
             resolved = subprocess.run(["ldd", str(app)], capture_output=True, text=True, check=True).stdout

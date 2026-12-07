@@ -68,9 +68,58 @@ function(hba_product slug)
     target_link_libraries(hba_studio_ui INTERFACE hba_studio_art)
     target_include_directories(hba_studio_ui INTERFACE "${root}/modules/studio-ui" "${CMAKE_CURRENT_BINARY_DIR}")
     cmake_language(DEFER CALL hba_note_plugin "${HBA_name}")
+    cmake_language(DEFER CALL hba_clap_plugins "${HBA_website}/plugins/${slug}/manual" "${HBA_website}/support")
     if(APPLE AND NOT CMAKE_GENERATOR STREQUAL "Xcode")
         cmake_language(DEFER CALL hba_seal_plugins)
     endif()
+endfunction()
+
+# Every plug-in hba_product's directory builds, as a CLAP beside its VST3: JUCE builds no CLAP, so clap-juce-extensions
+# wraps the plug-in's shared code. The CLAP id is the plug-in's bundle id and its features say what the plug-in already
+# declares, so a host files the CLAP where it files the VST3 and the Audio Unit: the main category from the Audio Unit
+# type, the rest from the VST3 categories CLAP has a name for, and stereo, which every studio plug-in's main output is
+# (HostFormatTests.cpp checks it).
+function(hba_clap_plugins manual support)
+    set(features_of_vst3 "Analyzer=analyzer" "Delay=delay" "Distortion=distortion" "Drum=drum" "EQ=equalizer"
+        "Filter=filter" "Mastering=mastering" "Pitch Shift=pitch-shifter" "Restoration=restoration" "Reverb=reverb"
+        "Sampler=sampler" "Synth=synthesizer" "Tools=utility")
+    get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target IN LISTS targets)
+        get_target_property(formats ${target} JUCE_ACTIVE_PLUGIN_TARGETS)
+        if(NOT formats)
+            continue()
+        endif()
+        get_target_property(au_type ${target} JUCE_AU_MAIN_TYPE)
+        if(au_type STREQUAL "kAudioUnitType_MusicDevice")
+            set(features instrument)
+        elseif(au_type STREQUAL "kAudioUnitType_MIDIProcessor")
+            set(features note-effect)
+        elseif(au_type MATCHES "^kAudioUnitType_(Music)?Effect$")
+            set(features audio-effect)
+        else()
+            message(FATAL_ERROR "${target}'s AU_MAIN_TYPE ${au_type} has no CLAP category in hba_clap_plugins "
+                "(cmake/StudioProduct.cmake): give it the one plugin-features.h names for it.")
+        endif()
+        get_target_property(categories ${target} JUCE_VST3_CATEGORIES)
+        foreach(pair IN LISTS features_of_vst3)
+            string(REPLACE "=" ";" pair "${pair}")
+            list(GET pair 0 category)
+            list(GET pair 1 feature)
+            if(category IN_LIST categories)
+                list(APPEND features ${feature})
+            endif()
+        endforeach()
+        list(APPEND features stereo)
+        get_target_property(bundle ${target} JUCE_BUNDLE_ID)
+        set(copy "")
+        if(APPLE AND NOT CMAKE_GENERATOR STREQUAL "Xcode")
+            # hba_seal_plugins copies it into the plug-in folder once it has sealed the bundle.
+            set(copy DO_COPY FALSE)
+        endif()
+        clap_juce_extensions_plugin(TARGET ${target} CLAP_ID "${bundle}" CLAP_FEATURES ${features}
+            CLAP_MANUAL_URL "${manual}" CLAP_SUPPORT_URL "${support}" ${copy})
+        set_property(DIRECTORY APPEND PROPERTY HBA_CLAP_PLUGINS ${target})
+    endforeach()
 endfunction()
 
 # The product's own plug-in, not a companion: its shared code, which hba_product_tests builds the program-list test
@@ -91,7 +140,8 @@ endfunction()
 # to the end of the plug-ins' directory, so the step follows every POST_BUILD step JUCE adds, its copy into
 # ~/Library/Audio/Plug-Ins included (JUCE signs before it copies). It signs ad hoc only a bundle that does not verify, so
 # a valid signature is never replaced; release signs staged copies with the Developer ID after the build, and Xcode
-# signs its own bundles. hba_product_tests verifies each bundle it lists.
+# signs its own bundles. hba_product_tests verifies each bundle it lists. A CLAP is sealed the same way, and copied into
+# ~/Library/Audio/Plug-Ins/CLAP only after that (clap-juce-extensions would copy it unsealed).
 function(hba_seal_plugins)
     get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
     foreach(target IN LISTS targets)
@@ -104,11 +154,30 @@ function(hba_seal_plugins)
             set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY HBA_SEALED_PLUGINS ${target})
         endif()
     endforeach()
+    get_property(plugins DIRECTORY PROPERTY HBA_CLAP_PLUGINS)
+    foreach(plugin IN LISTS plugins)
+        set(clap ${plugin}_CLAP)
+        add_custom_command(TARGET ${clap} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" "-Dsrc=$<TARGET_BUNDLE_DIR:${clap}>"
+                -P "${JUCE_CMAKE_UTILS_DIR}/checkBundleSigning.cmake"
+            VERBATIM)
+        set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY HBA_SEALED_PLUGINS ${clap})
+        get_target_property(copy ${plugin} JUCE_COPY_PLUGIN_AFTER_BUILD)
+        if(copy)
+            set(installed "$ENV{HOME}/Library/Audio/Plug-Ins/CLAP/$<TARGET_BUNDLE_DIR_NAME:${clap}>")
+            # Replaced whole, as JUCE replaces its own bundles: a file left from an older build would break the seal.
+            add_custom_command(TARGET ${clap} POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" -E rm -rf "${installed}"
+                COMMAND "${CMAKE_COMMAND}" -E copy_directory "$<TARGET_BUNDLE_DIR:${clap}>" "${installed}"
+                VERBATIM)
+        endif()
+    endforeach()
 endfunction()
 
 # hba_companion(<slug> <target>) reads a second plug-in the product's installers hold, studio.json's
 # products.<slug>.companions.<target>, into HBA_companion_name, HBA_companion_bundle and HBA_companion_pluginCode.
-# The installers hold a companion's VST3 and Audio Unit, so build it with FORMATS VST3 AU.
+# The installers hold a companion's VST3, Audio Unit and CLAP, so build it with FORMATS VST3 AU (hba_clap_plugins makes
+# the CLAP).
 function(hba_companion slug target)
     file(READ "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../studio.json" studio)
     foreach(key name bundle pluginCode)

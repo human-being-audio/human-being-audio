@@ -278,6 +278,11 @@ jobs:
             cp -a "$built/VST3/$name.vst3" "$stage/VST3/"
             if [[ $RUNNER_OS == macOS ]]; then cp -a "$built/AU/$name.component" "$stage/AU/"; fi
           done < <("$PY" -c 'import json, os; [print(p["name"], p["artifacts"], sep="\t") for p in json.loads(os.environ["PLUGINS"])[1:]]' | tr -d '\r')
+          # Each plug-in's CLAP, where its release built one (its record's formats).
+          while IFS=$'\t' read -r name built; do
+            mkdir -p "$stage/CLAP"
+            cp -a "products/$PRODUCT/build/release/$built/CLAP/$name.clap" "$stage/CLAP/"
+          done < <("$PY" -c 'import json, os; [print(p["name"], p["artifacts"], sep="\t") for p in json.loads(os.environ["PLUGINS"]) if "CLAP" in p["formats"]]' | tr -d '\r')
           cp "products/$PRODUCT/LICENSE" "$stage/"
           # The manual from the release's own sources, when its tag has the script; bundle.py manuals gives an
           # older release the newest manual, which says it may describe a newer version.
@@ -370,7 +375,7 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Sign every plug-in's standalone and VST3
+      - name: Sign every plug-in's standalone, VST3 and CLAP
         uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
         with:
           endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
@@ -434,17 +439,22 @@ jobs:
       - name: Install the archive and validate the plug-ins
         run: |
           folder=$(python3 factory/release/bundle.py field "$RUNNER_TEMP/bundle.json" folder)
-          python3 factory/release/bundle.py rows "$RUNNER_TEMP/bundle.json" > "$RUNNER_TEMP/rows"
           python3 factory/release/bundle.py plugins "$RUNNER_TEMP/bundle.json" > "$RUNNER_TEMP/plugins"
-          mkdir -p "$RUNNER_TEMP/installed" "$HOME/.vst3"
+          mkdir -p "$RUNNER_TEMP/installed" "$HOME/.vst3" "$HOME/.clap"
           tar -xzf "dist/$LINUX_FILE" -C "$RUNNER_TEMP/installed"
           test -s "$RUNNER_TEMP/installed/$folder/INSTALL.txt"
           while IFS=$'\t' read -r slug product version key name formats; do
             cp -a "$RUNNER_TEMP/installed/$folder/$product/VST3/$name.vst3" "$HOME/.vst3/"
+            if [[ ,$formats, == *,CLAP,* ]]; then
+              cp "$RUNNER_TEMP/installed/$folder/$product/CLAP/$name.clap" "$HOME/.clap/"
+            fi
             python3 factory/release/verify_product.py "$slug" "$HOME/.vst3/$name.vst3" --version "$version"
           done < "$RUNNER_TEMP/plugins"
-          IFS=$'\t' read -r slug name version identifier < "$RUNNER_TEMP/rows"
-          bash factory/release/validate-installed.sh "$name" "$HOME/.vst3/$name.vst3" "$RUNNER_TEMP/installed/$folder/$name/Standalone/$name"
+          # The first product's own plug-in, as release.yml validates each product.
+          IFS=$'\t' read -r slug product version key name formats < "$RUNNER_TEMP/plugins"
+          clap=""
+          if [[ ,$formats, == *,CLAP,* ]]; then clap="$HOME/.clap/$name.clap"; fi
+          bash factory/release/validate-installed.sh "$name" "$HOME/.vst3/$name.vst3" "$RUNNER_TEMP/installed/$folder/$product/Standalone/$name" "$clap"
       - name: Stage the tested archive in the private draft
         run: gh release upload "$STAGING" "dist/$LINUX_FILE" --repo "$GITHUB_REPOSITORY" --clobber
 

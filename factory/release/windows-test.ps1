@@ -1,19 +1,28 @@
 $ErrorActionPreference = 'Stop'
 $installer = (Resolve-Path "dist/$env:WINDOWS_FILE").Path
-# Each of the product's plug-ins (release.py plugins): its own, then its companions, which have no app.
-$plugins = @(python factory/release/release.py plugins $env:PRODUCT | ForEach-Object {
-    $name = ($_ -split "`t")[1]
+# Each of the product's plug-ins (release.py plugins, or for a bundle the PLUGIN_LIST its release built): its own,
+# then its companions, which have no app.
+if ($env:PLUGIN_LIST) {
+    $rows = @(Get-Content -LiteralPath $env:PLUGIN_LIST)
+} else {
+    $rows = @(python factory/release/release.py plugins $env:PRODUCT)
+    if ($LASTEXITCODE) { throw "release.py plugins $env:PRODUCT failed" }
+}
+$plugins = @($rows | ForEach-Object {
+    $name, $formats = ($_ -split "`t")[1, 3]
     $plugin = "$env:CommonProgramFiles\VST3\$name.vst3"
-    [pscustomobject]@{ Plugin = $plugin; PE = "$plugin\Contents\x86_64-win\$name.vst3" }
+    $clap = if (",$formats," -like '*,CLAP,*') { "$env:CommonProgramFiles\CLAP\$name.clap" } else { $null }
+    [pscustomobject]@{ Plugin = $plugin; PE = "$plugin\Contents\x86_64-win\$name.vst3"; Clap = $clap }
 })
-if ($LASTEXITCODE -or !$plugins) { throw "release.py plugins $env:PRODUCT failed" }
+if (!$plugins) { throw "$env:PRODUCT lists no plug-ins" }
+$claps = @($plugins | Where-Object { $_.Clap } | ForEach-Object { $_.Clap })
 $app = Join-Path $env:ProgramFiles "$env:PUBLISHER\$env:NAME\$env:NAME.exe"
 . "$PSScriptRoot/windows-common.ps1"
 $publisher = Test-Signature $installer
 $uninstaller = Join-Path (Split-Path $app) 'Uninstall.exe'
 Invoke-Installer $installer '/S'
 try {
-    foreach ($file in @($plugins.PE) + @($app, $uninstaller)) {
+    foreach ($file in @($plugins.PE) + $claps + @($app, $uninstaller)) {
         if ((Test-Signature $file) -ne $publisher) { throw "Publisher mismatch: $file" }
     }
     $registration = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\HumanBeingAudio-$env:PRODUCT"
@@ -41,11 +50,15 @@ try {
         & "$env:ProgramFiles\Git\bin\bash.exe" factory/release/pluginval.sh "$plugin"
         if ($LASTEXITCODE) { throw "pluginval returned $LASTEXITCODE for $plugin" }
     }
-    # A host may return zero even when Windows recorded an exception while unloading the VST3.
+    foreach ($clap in $claps) {
+        & "$env:ProgramFiles\Git\bin\bash.exe" factory/release/clap-validator.sh "$clap"
+        if ($LASTEXITCODE) { throw "clap-validator returned $LASTEXITCODE for $clap" }
+    }
+    # A host may return zero even when Windows recorded an exception while unloading a plug-in.
     $filter = @{ LogName = 'Application'; ProviderName = 'Application Error'; Id = 1000; StartTime = $validationStarted }
     try {
         $faults = Get-WinEvent -FilterHashtable $filter -ErrorAction Stop |
-            Where-Object { $_.Properties[0].Value -in @('pluginval.exe', [IO.Path]::GetFileName($app)) }
+            Where-Object { $_.Properties[0].Value -in @('pluginval.exe', 'clap-validator.exe', [IO.Path]::GetFileName($app)) }
     } catch {
         if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound,*') { throw }
         $faults = @()
@@ -54,6 +67,6 @@ try {
 } finally {
     Invoke-Installer $uninstaller '/S'
 }
-foreach ($file in @($plugins.PE) + @($app)) {
+foreach ($file in @($plugins.PE) + $claps + @($app)) {
     if (Test-Path -LiteralPath $file) { throw "Uninstall left $file behind" }
 }
