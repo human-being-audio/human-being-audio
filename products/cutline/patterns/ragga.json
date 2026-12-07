@@ -1,0 +1,39 @@
+{
+    "format": 3,
+    "name": "Ragga",
+    "category": "Jungle",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X.x.......x.....|X.x.......x.....",
+            "groove": "................|...........x...."
+        },
+        "snare": {
+            "core": "....X.......X...|....X.......X...",
+            "groove": ".......o........|.......o.......o",
+            "offsetMs": 3
+        },
+        "ghost": {
+            "detail": "..o..o....o.....|..o.......o..o..",
+            "offsetMs": 2
+        },
+        "clap": {
+            "core": "...x..x....x..x.|...x..x....x..x.",
+            "offsetMs": 2
+        },
+        "hat": {
+            "core": "x...x...x...x...|x...x...x...x...",
+            "groove": "..x...x...x...x.|..x...x...x...x.",
+            "detail": ".o.o...o.o.o...o|.o.o...o.o.o...o",
+            "offsetMs": -1
+        }
+    },
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "kick": "........x.x.....",
+            "snare": ".........x..x.xX",
+            "ghost": "...........o...."
+        }
+    }
+}

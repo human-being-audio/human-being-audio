@@ -1,0 +1,48 @@
+{
+    "format": 3,
+    "name": "Amen Chop Var",
+    "category": "Jungle",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X.x...x...x.....|X.........xx..x."
+        },
+        "snare": {
+            "core": "....X.......X...|....X.......X...",
+            "groove": ".......o.x.....o|..x............x",
+            "offsetMs": 3
+        },
+        "ghost": {
+            "detail": "..o..o..........|.....o......o...",
+            "offsetMs": 2
+        },
+        "hat": {
+            "core": "x.x.x.x.x.x.x.x.|x.x.x.x.x...x.x.",
+            "detail": "...o.......o....|...o............",
+            "offsetMs": -1
+        },
+        "percB": {
+            "detail": "................|..........x....."
+        }
+    },
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "kick": "........x.x.....",
+            "snare": ".........x..x.xX",
+            "ghost": "...........o...."
+        }
+    },
+    "edits": [
+        {
+            "lane": "snare",
+            "step": 12,
+            "flam": true
+        },
+        {
+            "lane": "snare",
+            "step": 31,
+            "ratchet": 2
+        }
+    ]
+}

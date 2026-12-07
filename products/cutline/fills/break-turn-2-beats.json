@@ -1,0 +1,11 @@
+{
+    "format": 3,
+    "name": "Break Turn 2 Beats",
+    "category": "Pickups",
+    "beats": 2,
+    "lanes": {
+        "kick": "........x.....x.",
+        "snare": "..........x.xx.X",
+        "ghost": ".........o......"
+    }
+}

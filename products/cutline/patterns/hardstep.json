@@ -1,0 +1,43 @@
+{
+    "format": 3,
+    "name": "Hardstep",
+    "category": "Jungle",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X.........X.....|X.........X..x..",
+            "groove": "................|......x.........",
+            "detail": "...........x....|................"
+        },
+        "snare": {
+            "core": "....X.......X...|....X.......X...",
+            "offsetMs": 1
+        },
+        "ghost": {
+            "detail": "..o....o.o......|..o......o...o..",
+            "offsetMs": 1
+        },
+        "clap": {
+            "core": "....x.......x...|....x.......x...",
+            "offsetMs": 2
+        },
+        "hat": {
+            "core": "x.x.x.x.x.x.x.x.|x.x.x.x.x.x.x...",
+            "detail": ".o.o.o.o.o.o.o.o|.o.o.o.o.o.o.o..",
+            "offsetMs": -1
+        },
+        "openHat": {
+            "core": "................|..............x."
+        },
+        "percB": {
+            "groove": "X...............|................"
+        }
+    },
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "kick": "........X..x..x.",
+            "snare": "..........x..x.X"
+        }
+    }
+}
