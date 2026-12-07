@@ -307,6 +307,24 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
     }
 }
 
+TEST_CASE("Bench drops a ready export when ON RENDER changes", "[plugin][render-quality]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    bn::PluginProcessor processor;
+    bn::PluginModel model(processor);
+    model.bounceExport();
+    for (int waited = 0; processor.exporter.state() == bn::ui::ExportState::rendering && waited < 3000; ++waited)
+        juce::Thread::sleep(10);
+    const auto exported = processor.exporter.readyFile();
+    REQUIRE(exported.existsAsFile());
+    // Choosing what is already chosen keeps it.
+    processor.renderQuality.set(hba::core::kRenderAsLive);
+    CHECK(processor.exporter.readyFile() == exported);
+    // The file on offer was rendered as live; at another step it is no longer what a drag should give.
+    processor.renderQuality.set(2);
+    CHECK(processor.exporter.readyFile() == juce::File{});
+    exported.deleteFile();
+}
+
 TEST_CASE("Bench bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     // A high sine through lane A's LUT shaper alone, nothing moving it: what is off the sine's harmonics is the

@@ -26,6 +26,7 @@ PluginProcessor::PluginProcessor()
       state(*this, nullptr, "Bench", makeParameterLayout()), values_(state), curves(state, defaultModCurves()),
       matrix(state), presets(state, curves, matrix) {
     state.addParameterListener(kQualityId, this);
+    renderQuality.onChange = [this] { exporter.invalidate(); };
     if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
         startTimerHz(30);
 }

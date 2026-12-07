@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <functional>
 
 namespace hba::host {
 
@@ -50,6 +51,11 @@ class RenderQuality final : private juce::ValueTree::Listener {
             tree_.setProperty(kRenderQualityProperty, step, nullptr);
     }
 
+    // Called when the chosen step becomes another one, on the thread that changed it (the message thread for set(),
+    // the host's for a session it loads). What a product keeps that was rendered at the old step, such as an export
+    // ready to drag, is dropped here.
+    std::function<void()> onChange;
+
   private:
     void valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier& property) override {
         if (tree == tree_ && property == kRenderQualityProperty)
@@ -68,7 +74,8 @@ class RenderQuality final : private juce::ValueTree::Listener {
     void sync() {
         const int kept = read(tree_.getProperty(kRenderQualityProperty));
         const int next = kept >= 0 && kept < steps_ ? kept : hba::core::kRenderAsLive;
-        step_.store(next, std::memory_order_release);
+        if (step_.exchange(next, std::memory_order_acq_rel) != next && onChange)
+            onChange();
     }
 
     juce::ValueTree& tree_;

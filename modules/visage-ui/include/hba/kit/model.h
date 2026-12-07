@@ -41,7 +41,7 @@ struct ParamInfo {
     // real = min + (max - min) * normalised^skew; zero means logarithmic (hba::core::param_math).
     float skew = 1.0f;
     // Decides how the scale is engraved and read: "%" reads as whole numbers, "s" ticks in ms and s.
-    std::string_view unit;
+    std::string_view unit = {};
     std::span<const std::string_view> choices = {};
     // Engraving overrides, in display units (zero: worked out from the range).
     float major = 0.0f;
@@ -49,7 +49,7 @@ struct ParamInfo {
     float pxPerUnit = 0.0f; // design pixels per display unit
     // What it does to the sound, in one sentence (hba/core/param_help.h): the hover text and a screen reader's
     // description. Empty: no hover text.
-    std::string_view description;
+    std::string_view description = {};
     // How far a Mutate may move it at full amount, from the product's table (hba/core/mutate.h); 0: never.
     float mutate = 0.0f;
 
