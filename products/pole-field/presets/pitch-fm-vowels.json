@@ -1,7 +1,7 @@
 {
     "format": "pole-field-preset",
     "version": 2,
-    "name": "Pitch FM Vocaloid",
+    "name": "Pitch FM Vowels",
     "category": "Env & FM",
     "params": {
         "cube": "Vocal Matrix",

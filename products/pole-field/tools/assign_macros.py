@@ -238,7 +238,7 @@ MACROS = {
         m("Damp", res=-1.0),
         m("Width", spread=1.0),
     ],
-    "pitch-fm-vocaloid.json": [
+    "pitch-fm-vowels.json": [
         m("Vowel", morphX=1.0, morphZ=1.0),
         m("Nasal", morphY=1.0, morphZ=1.0),
         m("Robot", fmAmount=1.0),
