@@ -68,10 +68,9 @@ RESEARCH_GAIN_SOURCES = (
 MACOS_LONGEST_FIRST = ("continuum", "bench", "valence", "tract-form", "cutline", "lineage", "ligature", "pole-field",
                        "torus-glide", "datum", "strike-body", "prism-vein")
 # Every job of every run shares twenty hosted runners, five of them macOS, and the merge queue runs each entry on its
-# own, so before a change merges (on its pull request and in the merge queue) macOS and Windows build only the products
-# whose own files it changes, plus this sample in place of the rest when a shared change selects more. Linux builds
-# every selected product: it alone runs RealtimeSanitizer. The push to main after each merge builds every selected
-# product on every platform. The sample: Valence, an instrument; Pole Field, an effect with a sidechain bus, whose
+# own, so in the merge queue macOS and Windows build only the products whose own files a change touches, plus this
+# sample in place of the rest when a shared change selects more. Linux builds every selected product: it alone runs
+# RealtimeSanitizer. The push to main after each merge builds every selected product on every platform. The sample: Valence, an instrument; Pole Field, an effect with a sidechain bus, whose
 # tests hold both shared macOS-only suites (its MacAboutTests.mm and plugin-host's MacFileDropTests.mm); and Ligature,
 # the largest editor, which also compiles four other instruments' engines. A change that selects only some of these
 # tops the sample up from what it selects, longest first. On a pull request only the sample runs its macOS tests, since
@@ -85,6 +84,15 @@ BEFORE_MERGE_MOST = 4
 # The events native.yml plans for: the two that run before a change merges, and the push to main after it.
 BEFORE_MERGE = ("pull_request", "merge_group")
 EVENTS = (*BEFORE_MERGE, "push")
+# What only the macOS, Windows, Livecut and RealtimeSanitizer jobs read: the workflows that define them, their
+# toolchains and patches, pluginval's fetch, and plugin-host's macOS- and Windows-only tests. A pull request runs those
+# jobs only when it changes one of these, since then they are what is under test; otherwise the merge queue runs them.
+PLATFORM_CI_INPUTS = (".github/workflows/native.yml", ".github/workflows/macos-product.yml",
+                      ".github/workflows/livecut.yml", "cmake/windows-release.ps1", "cmake/patches/windows/",
+                      "cmake/patches/macos/", "cmake/macos-build-tools.sh", "factory/release/pluginval.sh",
+                      "modules/plugin-host/tests/windows/", "modules/plugin-host/tests/Windows",
+                      "modules/plugin-host/tests/Mac")
+PLATFORM_JOBS = ("realtime", "windows", "macos", "livecut")
 # Repository files outside web/ that the website's own tests read (web/tests/*.test.mjs and release_manifests.py).
 # The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guideExcerpts.test.mjs), and each
 # plug-in's manual is built from its parameter reference (web/lib/manuals.ts).
@@ -158,9 +166,12 @@ def modules_job_source(path):
 
 
 def plan_checks(products, changes, version_only=(), root=ROOT, event="push"):
-    """Plan a run for a GitHub event in EVENTS. Before merge, macOS and Windows build the products whose own files the
-    change touches, plus BEFORE_MERGE_SAMPLE when a shared change selects more (on a pull request only the sample runs
-    its macOS tests); a push to main builds and tests every selected product."""
+    """Plan a run for a GitHub event in EVENTS. A pull request is a Linux check: repo rules, format, modules, website,
+    factory and the Ubuntu build and tests of every selected product, with no macOS, Windows, Livecut or
+    RealtimeSanitizer job, unless it changes one of PLATFORM_CI_INPUTS (or its changes are unknown); then it also plans
+    those jobs as the merge queue does, with macOS tests for the sample only. The merge queue builds and tests on
+    macOS and Windows the products whose own files the change touches, plus BEFORE_MERGE_SAMPLE when a shared change
+    selects more, and everything on Linux. A push to main builds and tests every selected product."""
     if event not in EVENTS:
         raise ValueError(f"unknown event {event!r}; expected one of {EVENTS}")
     before_merge = event in BEFORE_MERGE
@@ -239,6 +250,10 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="push"):
                   ".github/workflows/note.yml"} for p in paths) or any(
             p.startswith(SHOWCASE_SOURCES) for p in cross_platform - shared_tests):
         jobs.append("factory")
+    if event == "pull_request" and changes is not None and not any(p.startswith(PLATFORM_CI_INPUTS) for p in paths):
+        macos = windows = macos_tests = []
+        windows_editor_only = livecut_windows_only = False
+        jobs = [job for job in jobs if job not in PLATFORM_JOBS]
     return {"products": ubuntu, "macos": longest_first(macos), "macos_tests": macos_tests, "windows": windows,
             "windows_editor_only": windows_editor_only, "livecut_windows_only": livecut_windows_only,
             "research_gain": research_gain, "jobs": jobs}
