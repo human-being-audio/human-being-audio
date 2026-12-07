@@ -5,6 +5,8 @@ import { GET as buyersCron } from "../app/api/email/buyers/route.ts";
 import { POST as confirmRoute } from "../app/api/email/confirm/route.ts";
 import { GET as digestCron } from "../app/api/email/digest/route.ts";
 import { POST as subscribeRoute } from "../app/api/email/subscribe/route.ts";
+import { readProductChangelog } from "../lib/changelog-fs.ts";
+import { previousMonth, UNSUBSCRIBE } from "../lib/digest.ts";
 import type { EmailListConfig } from "../lib/email-list.ts";
 import {
   addOptedInBuyers,
@@ -18,6 +20,7 @@ import {
   upsertContact,
   verifyToken,
 } from "../lib/email-list.ts";
+import { PAID_SLUGS } from "../lib/store.ts";
 
 const SECRET = "s".repeat(32);
 const ENV: Record<string, string> = {
@@ -152,7 +155,7 @@ void test("a tampered, truncated or foreign token is invalid, never confirmed", 
   const cases = [
     `${other}.${expires}.${mac}`,
     `${address}.${Number(expires) + DAY / 1000}.${mac}`,
-    `${address}.${expires}.${mac?.slice(0, -1)}A`,
+    `${address}.${expires}.${mac.slice(0, -1)}${mac.endsWith("A") ? "B" : "A"}`,
     `${address}.${expires}`,
     signToken("a@example.test", "t".repeat(32), NOW),
     "",
@@ -442,6 +445,93 @@ void test("the monthly route makes no draft for a month without releases", async
   const payload: unknown = await response.json();
   assert.equal(field(payload, "draft"), null);
   assert.ok(!calls.some((call) => call.url.includes("resend")));
+});
+
+void test("the monthly route turns last month's paid releases into one unsent draft", async () => {
+  const slug = PAID_SLUGS.find(
+    (candidate) => readProductChangelog(candidate).length > 0
+  );
+  assert.ok(slug !== undefined);
+  const [latest] = readProductChangelog(slug);
+  assert.ok(latest !== undefined);
+  const { calls, send } = fake((call) =>
+    call.url.startsWith("https://api.github.com")
+      ? Response.json([
+          {
+            draft: false,
+            prerelease: false,
+            published_at: `${previousMonth()}-15T10:00:00Z`,
+            tag_name: `${slug}/v${latest.version}`,
+          },
+        ])
+      : Response.json({ id: "draft-9" })
+  );
+  listOn(send);
+  const response = await digestCron(
+    cron("/api/email/digest", "Bearer cron-secret")
+  );
+  assert.equal(response.status, 200);
+  const payload: unknown = await response.json();
+  assert.equal(field(payload, "draft"), "draft-9");
+  const resend = calls.filter((call) => call.url.includes("resend"));
+  assert.deepEqual(
+    resend.map((call) => call.url),
+    ["https://api.resend.com/broadcasts"]
+  );
+  assert.ok(text(resend[0]?.body, "html").includes(UNSUBSCRIBE));
+  assert.ok(text(resend[0]?.body, "text").includes(latest.version));
+  sendsNoBroadcast(calls);
+});
+
+void test("the monthly route makes no draft when a release's note can't be read", async () => {
+  console.error = noop;
+  const { calls, send } = fake((call) =>
+    call.url.startsWith("https://api.github.com")
+      ? Response.json([
+          {
+            published_at: `${previousMonth()}-15T10:00:00Z`,
+            tag_name: `${PAID_SLUGS[0]}/v99.0.0`,
+          },
+        ])
+      : Response.json({ id: "x" })
+  );
+  listOn(send);
+  const response = await digestCron(
+    cron("/api/email/digest", "Bearer cron-secret")
+  );
+  assert.equal(response.status, 502);
+  assert.ok(!calls.some((call) => call.url.includes("resend")));
+});
+
+void test("a second press of Confirm on a new address still joins it", async () => {
+  let reads = 0;
+  const { calls, send } = fake((call) => {
+    const { pathname } = new URL(call.url);
+    if (call.method === "GET" && pathname === "/contacts/a%40example.test") {
+      reads += 1;
+      return reads === 1
+        ? Response.json({ message: "not found" }, { status: 404 })
+        : Response.json({ id: "a-id" });
+    }
+    if (call.method === "POST" && pathname === "/contacts") {
+      return Response.json({ message: "exists" }, { status: 422 });
+    }
+    if (pathname === "/contacts/a-id/segments" && call.method === "GET") {
+      return Response.json({ data: [{ id: "segment-1" }] });
+    }
+    return Response.json({ id: "ok" });
+  });
+  await upsertContact(CONFIG, "a@example.test", { resubscribe: true }, send);
+  assert.deepEqual(
+    calls.map((call) => `${call.method} ${new URL(call.url).pathname}`),
+    [
+      "GET /contacts/a%40example.test",
+      "POST /contacts",
+      "GET /contacts/a%40example.test",
+      "PATCH /contacts/a-id",
+      "GET /contacts/a-id/segments",
+    ]
+  );
 });
 
 const form = (fields: Record<string, string>, origin?: string): Request =>

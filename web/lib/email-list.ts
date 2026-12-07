@@ -268,25 +268,29 @@ export const upsertContact = async (
   send: FetchLike = fetch
 ): Promise<void> => {
   const path = `/contacts/${encodeURIComponent(email)}`;
-  const existing = await resend(config, path, { method: "GET" }, send);
+  let existing = await resend(config, path, { method: "GET" }, send);
   if (existing.status === 404) {
-    await expectOk(
-      await resend(
-        config,
-        "/contacts",
-        {
-          body: {
-            email,
-            segments: [{ id: config.segmentId }],
-            unsubscribed: false,
-          },
-          method: "POST",
+    const created = await resend(
+      config,
+      "/contacts",
+      {
+        body: {
+          email,
+          segments: [{ id: config.segmentId }],
+          unsubscribed: false,
         },
-        send
-      ),
-      "contact create"
+        method: "POST",
+      },
+      send
     );
-    return;
+    if (created.ok) {
+      return;
+    }
+    // A second press of Confirm may have created the contact meanwhile: then carry on with it.
+    existing = await resend(config, path, { method: "GET" }, send);
+    if (existing.status === 404) {
+      await expectOk(created, "contact create");
+    }
   }
   await expectOk(existing, "contact read");
   const contact: unknown = await existing.json();

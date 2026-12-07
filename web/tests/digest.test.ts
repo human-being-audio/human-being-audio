@@ -131,6 +131,19 @@ void test("note text is escaped in the HTML and can't become a Resend variable",
   assert.deepEqual(variables, [UNSUBSCRIBE]);
 });
 
+void test("a released version without its note makes no digest rather than an empty one", () => {
+  assert.throws(
+    () =>
+      composeDigest(
+        "2026-11",
+        [{ slug: FIRST, version: "9.9.9" }],
+        notesOf,
+        ADDRESS
+      ),
+    /No release note/u
+  );
+});
+
 void test("several products appear in the catalogue's order, each with its own notes", () => {
   const mail = composeDigest(
     "2026-11",

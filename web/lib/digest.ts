@@ -242,9 +242,17 @@ export const composeDigest = (
       ...new Set(releases.filter((r) => r.slug === slug).map((r) => r.version)),
     ].toSorted((a, b) => compareVersionsDesc(b, a));
     if (versions.length > 0) {
-      const points = notesOf(slug)
-        .filter((entry) => versions.includes(entry.version))
-        .flatMap(headlines);
+      const entries = notesOf(slug).filter((entry) =>
+        versions.includes(entry.version)
+      );
+      // A release without its note here means the notes didn't reach the server: no draft then.
+      const missing = versions.filter(
+        (version) => !entries.some((entry) => entry.version === version)
+      );
+      if (missing.length > 0) {
+        throw new Error(`No release note for ${slug} ${missing.join(", ")}`);
+      }
+      const points = entries.flatMap(headlines);
       sections.push({
         links: [changelogLink(slug)],
         points: [...new Set(points)].slice(0, MAX_POINTS),
