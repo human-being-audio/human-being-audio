@@ -23,7 +23,7 @@
     {"id": "stereoMode", "name": "Routing", "section": "Filter", "kind": "choice", "choices": ["Stereo", "Mid", "Side"], "default": "Stereo", "automatable": true},
     {"id": "drive", "name": "Drive", "section": "Drive", "kind": "continuous", "unit": "%", "min": "0.0%", "max": "100%", "default": "34%", "automatable": true},
     {"id": "asym", "name": "Asym", "section": "Drive", "kind": "continuous", "unit": "%", "min": "0.0%", "max": "100%", "default": "14%", "automatable": true},
-    {"id": "foldType", "name": "Shaper", "section": "Drive", "kind": "choice", "choices": ["Tube", "Clip", "Fold", "Buchla", "Sine", "Parabolic", "Asym 7:1", "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce"], "default": "Tube", "automatable": true},
+    {"id": "foldType", "name": "Shaper", "section": "Drive", "kind": "choice", "choices": ["Tube", "Clip", "Fold", "West Fold", "Sine", "Parabolic", "Asym 7:1", "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce"], "default": "Tube", "automatable": true},
     {"id": "drivePos", "name": "Drive At", "section": "Drive", "kind": "choice", "choices": ["Before", "Between", "After"], "default": "Between", "automatable": true},
     {"id": "fmAmount", "name": "FM", "section": "Drive", "kind": "continuous", "unit": "%", "min": "0.0%", "max": "100%", "default": "0.0%", "automatable": true},
     {"id": "subLock", "name": "Sub Lock", "section": "Sub", "kind": "toggle", "choices": ["Off", "On"], "default": "On", "automatable": true},

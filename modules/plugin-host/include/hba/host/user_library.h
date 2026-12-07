@@ -8,6 +8,7 @@
 #include <hba/core/user_library.h>
 #include <hba/host/preset_bank.h>
 
+#include <span>
 #include <string>
 #include <vector>
 
@@ -15,12 +16,17 @@ namespace hba::host {
 
 class UserLibrary {
   public:
-    explicit UserLibrary(juce::String product) : product_(std::move(product)) {}
+    // `renamed`: the favourites' keys ("Category/Name") the product's factory presets had before a rename.
+    explicit UserLibrary(juce::String product, std::span<const hba::core::Renamed> renamed = {})
+        : product_(std::move(product)), renamed_(renamed) {}
 
     std::vector<std::string> favourites() const {
         const juce::File file = favouritesFile();
-        return file.existsAsFile() ? hba::core::parseNameList(file.loadFileAsString().toStdString())
-                                   : std::vector<std::string>{};
+        auto keys = file.existsAsFile() ? hba::core::parseNameList(file.loadFileAsString().toStdString())
+                                        : std::vector<std::string>{};
+        for (auto& key : keys)
+            key = std::string(hba::core::renamedTo(key, renamed_));
+        return keys;
     }
 
     bool setFavourites(const std::vector<std::string>& keys) const {
@@ -59,6 +65,7 @@ class UserLibrary {
     }
 
     juce::String product_;
+    std::span<const hba::core::Renamed> renamed_;
 };
 
 } // namespace hba::host

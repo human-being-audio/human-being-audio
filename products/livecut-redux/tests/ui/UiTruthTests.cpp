@@ -82,9 +82,9 @@ void checkDrawnIsPlayed(const char* file, bool modulate) {
 } // namespace
 
 TEST_CASE("The stage's forecast of a phrase is the phrase the plug-in then cuts", "[ui][truth]") {
-    for (const char* file : {"jungle-amen-chopper.json", "pad-bounce-climb.json", "glitch-warpcut-drill.json",
-                             "jungle-squarepusher-fill.json", "pad-rush-drop.json", "pad-loop-fold.json",
-                             "jungle-syncopated-reverse.json"})
+    for (const char* file :
+         {"jungle-amen-chopper.json", "pad-bounce-climb.json", "glitch-warpcut-drill.json", "jungle-fill.json",
+          "pad-rush-drop.json", "pad-loop-fold.json", "jungle-syncopated-reverse.json"})
         checkDrawnIsPlayed(file, false);
     checkDrawnIsPlayed("jungle-amen-chopper.json", true);
 }

@@ -7,7 +7,10 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <hba/core/preset_json.h>
+
 #include <algorithm>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -126,6 +129,16 @@ inline void appendUserPresets(std::vector<PresetT>& destination, const juce::Fil
     }
     std::sort(user.begin(), user.end(), [](const PresetT& a, const PresetT& b) { return a.name < b.name; });
     destination.insert(destination.end(), std::make_move_iterator(user.begin()), std::make_move_iterator(user.end()));
+}
+
+// The preset a session names, as the bank names it now: a factory preset's old name (`renamed`) is its new one,
+// unless a preset of the player's has the old name.
+template <typename PresetT>
+inline std::string presetNameNow(const std::vector<PresetT>& presets, std::string name,
+                                 std::span<const hba::core::Renamed> renamed) {
+    if (std::any_of(presets.begin(), presets.end(), [&](const PresetT& p) { return p.name == name; }))
+        return name;
+    return std::string(hba::core::renamedTo(name, renamed));
 }
 
 } // namespace hba::host

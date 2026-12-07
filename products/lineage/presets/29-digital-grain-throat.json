@@ -1,6 +1,6 @@
 {
     "name": "Grain Formant Bass",
-    "category": "Virus",
+    "category": "Digital",
     "macro1": 0.0,
     "macro2": 0.0,
     "macro3": 0.0,
@@ -44,7 +44,7 @@
     "padX": 0.5,
     "padY": 0.5,
     "padProgram": "Sculpt",
-    "coreMode": "Virus Grain",
+    "coreMode": "Formant Grain",
     "filt1Mode": "Formant",
     "driveType": "Curry",
     "filt2Mode": "LP 12",

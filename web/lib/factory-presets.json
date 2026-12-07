@@ -18,7 +18,7 @@
           "Amen 172 Chopper",
           "Asym Tube Jungle Roller",
           "Ghost Roll 16s",
-          "Squarepusher Fill",
+          "Jungle Fill",
           "Steppers Tight",
           "Sub-Safe Break",
           "Syncopated Reverse"
@@ -209,12 +209,12 @@
           "Acid Hollow",
           "Asym Tube Subterranean",
           "Async Neuro Chew",
-          "Buchla Serpent",
           "Mid-Only Growl",
           "Neuro Chew",
           "Reese Jaw Split",
           "Sine Fold Reese",
-          "Subterranean Drift"
+          "Subterranean Drift",
+          "West Fold Serpent"
         ]
       },
       {
@@ -358,7 +358,7 @@
       {
         "category": "Clap & Slap",
         "presets": [
-          "Hyperpop SOPHIE Slap",
+          "Hyperpop Slap",
           "Layered Neuro Clap",
           "Soft Bounce Industrial Clap",
           "Warehouse Rim Clap"
@@ -388,9 +388,9 @@
           "Halftime Brick Snare",
           "Hollow Clank Snare",
           "Liquid Rim Snare",
-          "Mefjus Steel Snap",
           "Neuro Crack 185Hz",
           "Rectifier Neuro Snare",
+          "Steel Snap",
           "Studio Acoustic Brass"
         ]
       },
@@ -409,6 +409,17 @@
   "lineage": {
     "categories": [
       {
+        "category": "Digital",
+        "presets": [
+          "Grain Choir Poly",
+          "Grain Formant Bass",
+          "HyperSaw Chili",
+          "Rate+Follow Viper",
+          "Soft Sync Velvet",
+          "TZFM Mercury Whip"
+        ]
+      },
+      {
         "category": "Halftime",
         "presets": [
           "Freeze Monolith",
@@ -422,11 +433,11 @@
         "presets": [
           "12-Pole Canyon",
           "Bode Helical Neuro",
-          "Buchla Iron Fang",
           "Comb Resin Roller",
           "Formant Crawler",
           "Post-P1 Acid Growl",
-          "Rectifier Fang"
+          "Rectifier Fang",
+          "West Fold Iron Fang"
         ]
       },
       {
@@ -465,17 +476,6 @@
           "Speaker-Safe Warm Sub",
           "Strata Sub Halo",
           "Sub Fold Boiler"
-        ]
-      },
-      {
-        "category": "Virus",
-        "presets": [
-          "Grain Choir Poly",
-          "Grain Formant Bass",
-          "HyperSaw Chili",
-          "Rate+Follow Viper",
-          "Soft Sync Velvet",
-          "TZFM Mercury Whip"
         ]
       }
     ],
@@ -933,11 +933,11 @@
         "category": "Neuro Bass",
         "presets": [
           "Acid Ladder Monolith",
-          "Buchla Reese Splitter",
           "Neuro Mid Slicer",
           "Reese Z-Plane Furnace",
           "Sub-Locked Growl Rack",
-          "Talking Stagger Monster"
+          "Talking Stagger Monster",
+          "West Fold Reese Splitter"
         ]
       },
       {
@@ -1133,12 +1133,12 @@
         "category": "Suction",
         "presets": [
           "Autonomic Suction",
-          "Burial Fishbone",
           "Dark Swell",
+          "Fishbone",
           "Ghost Snare Pull",
           "Half-Bar Inhale",
-          "Photek Rim Gate",
-          "Reverse Vacuum"
+          "Reverse Vacuum",
+          "Rim Gate"
         ]
       }
     ],

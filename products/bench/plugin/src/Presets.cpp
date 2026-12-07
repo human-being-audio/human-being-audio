@@ -2,12 +2,14 @@
 #include "Presets.h"
 
 #include "BenchPresetsData.h"
+#include "bn/renamed.h"
 
 #include <hba/host/preset_bank.h>
 
 #include <algorithm>
 #include <array>
 #include <string_view>
+#include <utility>
 
 namespace bn {
 
@@ -52,6 +54,10 @@ const Preset* Presets::at(int index) const {
     if (index < 0 || index >= static_cast<int>(presets_.size()))
         return nullptr;
     return &presets_[static_cast<std::size_t>(index)];
+}
+
+std::string Presets::nameNow(std::string name) const {
+    return hba::host::presetNameNow(presets_, std::move(name), kRenamedPresets);
 }
 
 void Presets::syncIndexFromName() {

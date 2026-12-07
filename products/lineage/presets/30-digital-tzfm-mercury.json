@@ -1,6 +1,6 @@
 {
-    "name": "Rate+Follow Viper",
-    "category": "Virus",
+    "name": "TZFM Mercury Whip",
+    "category": "Digital",
     "macro1": 0.0,
     "macro2": 0.0,
     "macro3": 0.0,
@@ -9,16 +9,16 @@
     "macro6": 0.0,
     "macro7": 0.0,
     "macro8": 0.0,
-    "filt1Hz": 3000.0,
+    "filt1Hz": 2400.0,
     "filt1Res": 0.25,
-    "drive": 0.35,
-    "tone": 0.6,
-    "filt2Hz": 6000.0,
-    "filt2Res": 0.08,
+    "drive": 0.22,
+    "tone": 0.4,
+    "filt2Hz": 1700.0,
+    "filt2Res": 0.25,
     "genMix": 0.0,
     "subLevel": 0.6,
-    "unison": 0.66,
-    "detune": 15.0,
+    "unison": 0.7,
+    "detune": 16.0,
     "subWarmth": 0.15,
     "subSplit": 110.0,
     "subPhase": 0.0,
@@ -35,7 +35,7 @@
     "strataSplit": 460.0,
     "disperse": 0.0,
     "density": 0.15,
-    "width": 0.7,
+    "width": 0.72,
     "glide": 30.0,
     "attack": 3.0,
     "decay": 400.0,
@@ -44,11 +44,11 @@
     "padX": 0.5,
     "padY": 0.5,
     "padProgram": "Sculpt",
-    "coreMode": "Hard Sync",
-    "filt1Mode": "LP 24",
-    "driveType": "Rate+Follow",
-    "filt2Mode": "LP 12",
-    "outputGain": -2.5,
+    "coreMode": "TZFM",
+    "filt1Mode": "VariSlope",
+    "driveType": "Fold",
+    "filt2Mode": "Peak",
+    "outputGain": 0.4,
     "strataDir": "Ping-Pong",
     "strataBlend": "Hi-Strata",
     "strataRoute": "Parallel",
@@ -65,10 +65,10 @@
     "bendRange": "±2 st",
     "octave": "0 oct",
     "quality": "4×",
-    "mod1On": true,
-    "mod1Rate": "1 bar",
+    "mod1On": false,
+    "mod1Rate": "2 bars",
     "mod1Phase": 0.0,
-    "mod1Depth": 0.15,
+    "mod1Depth": 0.5,
     "mod1Shape": "Sine",
     "mod1Follow": "Own",
     "mod1Ratio": "×1",
@@ -121,16 +121,16 @@
     "mod4Feel": "Straight",
     "mod4Speed": 1.0,
     "mod4Swing": 0.5,
-    "mod5On": false,
-    "mod5Rate": "2 bars",
+    "mod5On": true,
+    "mod5Rate": "1/4",
     "mod5Phase": 0.0,
-    "mod5Depth": 0.5,
-    "mod5Shape": "Sine",
+    "mod5Depth": 0.35,
+    "mod5Shape": "ADSR",
     "mod5Follow": "Own",
     "mod5Ratio": "×1",
-    "mod5Mode": "Sync",
-    "mod5Hz": 0.5,
-    "mod5Sustain": 1.0,
+    "mod5Mode": "Envelope",
+    "mod5Hz": 1.5,
+    "mod5Sustain": 0.3,
     "mod5Loop": false,
     "mod5Feel": "Straight",
     "mod5Speed": 1.0,
@@ -150,75 +150,70 @@
     "mod6Speed": 1.0,
     "mod6Swing": 0.5,
     "macroNames": [
-        "Mellow",
-        "Crush",
-        "Sync",
-        "Rate",
+        "Open",
+        "Metal",
+        "Fold",
+        "Bark",
+        "Peak",
         "Detune",
-        "Grit",
         "Weight",
         "Width"
     ],
     "modMatrix": [
         {
-            "source": "Mod 1",
-            "dest": "drive",
+            "source": "Mod 5",
+            "dest": "tone",
             "amount": 1.0
         },
         {
             "source": "Wheel",
-            "dest": "drive",
-            "amount": 0.45
+            "dest": "tone",
+            "amount": 0.4
         },
         {
             "source": "Macro 1",
             "dest": "filt1Hz",
-            "amount": -0.5
+            "amount": 0.4
         },
         {
-            "source": "Macro 2",
-            "dest": "drive",
-            "amount": 0.55
-        },
-        {
-            "source": "Macro 2",
+            "source": "Macro 1",
             "dest": "outputGain",
             "amount": -0.1
         },
         {
-            "source": "Macro 3",
+            "source": "Macro 2",
             "dest": "tone",
             "amount": 0.5
         },
         {
-            "source": "Macro 4",
-            "dest": "mod1Speed",
-            "amount": 0.6
+            "source": "Macro 3",
+            "dest": "drive",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.12
         },
         {
             "source": "Macro 4",
-            "dest": "mod1Depth",
+            "dest": "mod5Depth",
             "amount": 0.3
         },
         {
             "source": "Macro 5",
-            "dest": "detune",
+            "dest": "filt2Res",
             "amount": 0.5
         },
         {
-            "source": "Macro 6",
-            "dest": "asym",
-            "amount": 0.9
+            "source": "Macro 5",
+            "dest": "filt2Hz",
+            "amount": 0.3
         },
         {
             "source": "Macro 6",
-            "dest": "drive",
-            "amount": 0.25
-        },
-        {
-            "source": "Macro 6",
-            "dest": "outputGain",
-            "amount": -0.08
+            "dest": "detune",
+            "amount": 0.5
         },
         {
             "source": "Macro 7",

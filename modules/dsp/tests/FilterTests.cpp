@@ -387,7 +387,7 @@ TEST_CASE("filter robustness: the analog models sing on their own and stay bound
         coefs.set({model, 440.0, 1.0}, rate);
         double late = 0.0, peak = 0.0;
         for (int i = 0; i < 96000; ++i) {
-            // A click to start the MS-20 (the ladder starts itself from its noise floor).
+            // A click to start the Sallen-Key (the ladder starts itself from its noise floor).
             const double y = filter.process(coefs, i == 0 ? 0.1 : 0.0);
             peak = std::max(peak, std::abs(y));
             if (i > 72000)

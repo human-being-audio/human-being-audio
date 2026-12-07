@@ -286,7 +286,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
             curves.reloadFromState();
             matrix.reloadFromState();
             if (!restoredPreset.empty())
-                presets.setCurrentName(restoredPreset, false);
+                presets.setCurrentName(presets.nameNow(restoredPreset), false);
 
             pendingPrepare_.store(true, std::memory_order_release);
             pendingStateRestore_.store(true, std::memory_order_release);

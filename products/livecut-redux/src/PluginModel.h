@@ -5,6 +5,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "lc/renamed.h"
 #include "lc/ui/model.h"
 
 #include <hba/host/preset_save_dialog.h>
@@ -110,7 +111,7 @@ class PluginModel final : public lc::ui::Model {
     lc::ModRoutes routes_ = lc::defaultRoutes();
     lc::MacroNames names_ = lc::defaultMacroNames();
     std::uint64_t routesRevision_ = 0;
-    hba::host::UserLibrary library_{"Livecut Redux"};
+    hba::host::UserLibrary library_{"Livecut Redux", lc::kRenamedFavourites};
     hba::host::PresetSaveDialog saveDialog_;
     bool applyingSnapshot_ = false;
     int gestureDepth_ = 0;

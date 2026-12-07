@@ -78,7 +78,7 @@ MACROS = {
         m("Grit", fmAmount=1.0),
         m("Width", spread=1.0),
     ],
-    "buchla-serpent.json": [
+    "west-fold-serpent.json": [
         m("Scream", morphY=1.0, morphZ=0.6),
         m("Throat", morphX=-1.0, morphZ=0.6),
         m("Fold", drive=1.0, outputGain=-0.2),

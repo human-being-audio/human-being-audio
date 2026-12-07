@@ -6,6 +6,7 @@
 #include <hba/host/latest_render.h>
 #include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
+#include "sb/renamed.h"
 #include "sb/ui/model.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -113,7 +114,7 @@ class PluginModel final : public ui::Model {
     MacroNames names_ = defaultMacroNames();
     bool applyingSnapshot_ = false;
     std::mt19937 rng_;
-    hba::host::UserLibrary library_{"Strike Body"};
+    hba::host::UserLibrary library_{"Strike Body", kRenamedFavourites};
     hba::host::PresetSaveDialog saveDialog_;
     // What the bounce would render now, and since when (message thread only).
     std::uint64_t bounceSeenKey_ = 0;

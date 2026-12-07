@@ -4,12 +4,14 @@
 #include "pf/modulators.h"
 #include "pf/params.h"
 #include "pf/preset.h"
+#include "pf/renamed.h"
 #include "pf/response.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -342,5 +344,33 @@ TEST_CASE("The single-slot imprint fields mirror slot 0 through setSlot and clea
         CHECK_FALSE(d.active);
         CHECK(d.corner == pf::CornerSpec{});
         CHECK(d.slotEnabled(2));
+    }
+}
+
+TEST_CASE("A preset that names a renamed choice by its old label loads as by its new one", "[core][preset]") {
+    for (const auto& renamed : pf::kRenamedLabels) {
+        INFO(renamed.was);
+        int choices = 0;
+        for (std::size_t i = 0; i < pf::kParams.size(); ++i) {
+            const auto& s = pf::kParams[i];
+            const auto at = std::find(s.choices.begin(), s.choices.end(), renamed.is);
+            if (at == s.choices.end())
+                continue;
+            INFO(s.key);
+            pf::Preset preset;
+            preset.name = "Renamed";
+            preset.params.values[i] = static_cast<float>(at - s.choices.begin());
+            const auto json = pf::serialisePreset(preset);
+            auto old = hba::core::Json::parse(json);
+            REQUIRE(hba::core::restoreOldLabel(old, s.key, renamed) == 1);
+            const auto now = pf::parsePreset(json);
+            const auto then = pf::parsePreset(old.dump());
+            REQUIRE(now.has_value());
+            REQUIRE(then.has_value());
+            CHECK(now->params.values[i] == preset.params.values[i]);
+            CHECK(then->params.values == now->params.values);
+            ++choices;
+        }
+        CHECK(choices > 0);
     }
 }

@@ -1,7 +1,7 @@
 {
     "format": "strike-body-preset",
     "version": 3,
-    "name": "Hyperpop SOPHIE Slap",
+    "name": "Hyperpop Slap",
     "category": "Clap & Slap",
     "macro1": 0.0,
     "macro2": 0.0,
@@ -54,7 +54,7 @@
     "disperserAmt": 0.76,
     "disperserHz": 580.0,
     "drive": 0.58,
-    "driveModel": "Buchla",
+    "driveModel": "West Fold",
     "scoopAmt": 0.44,
     "roomAmt": 0.26,
     "subMono": true,

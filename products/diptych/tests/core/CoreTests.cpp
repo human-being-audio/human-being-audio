@@ -4,11 +4,13 @@
 #include "dp/modulators.h"
 #include "dp/params.h"
 #include "dp/preset.h"
+#include "dp/renamed.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <array>
 #include <cmath>
 #include <complex>
@@ -393,4 +395,32 @@ TEST_CASE("Every factory preset loads with eight named macros, its expression ro
         CHECK(used <= dp::kModSlotCount - 4);
     }
     CHECK(count >= 1);
+}
+
+TEST_CASE("A preset that names a renamed choice by its old label loads as by its new one", "[core][preset]") {
+    for (const auto& renamed : dp::kRenamedLabels) {
+        INFO(renamed.was);
+        int choices = 0;
+        for (std::size_t i = 0; i < dp::kParams.size(); ++i) {
+            const auto& s = dp::kParams[i];
+            const auto at = std::find(s.choices.begin(), s.choices.end(), renamed.is);
+            if (at == s.choices.end())
+                continue;
+            INFO(s.key);
+            dp::Preset preset;
+            preset.name = "Renamed";
+            preset.params.values[i] = static_cast<float>(at - s.choices.begin());
+            const auto json = dp::serialisePreset(preset);
+            auto old = hba::core::Json::parse(json);
+            REQUIRE(hba::core::restoreOldLabel(old, s.key, renamed) == 1);
+            const auto now = dp::parsePreset(json);
+            const auto then = dp::parsePreset(old.dump());
+            REQUIRE(now.has_value());
+            REQUIRE(then.has_value());
+            CHECK(now->params.values[i] == preset.params.values[i]);
+            CHECK(then->params.values == now->params.values);
+            ++choices;
+        }
+        CHECK(choices > 0);
+    }
 }

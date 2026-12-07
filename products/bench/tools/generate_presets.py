@@ -184,7 +184,7 @@ PRESETS = [
         "laneCMod1": "Spice ADAA2", "laneCAmt1": 0.42, "laneCTone1": 0.86, "laneCChar1": 0.28, "laneCWidth": 1.30,
     }, [r("Mod 1", "laneBTone1", 0.24), r("Env A", "laneBAmt1", 0.18)]),
 
-    ("10-buchla-reese-splitter", "Buchla Reese Splitter", "Neuro Bass", "sineFold", {
+    ("10-west-fold-reese-splitter", "West Fold Reese Splitter", "Neuro Bass", "sineFold", {
         "splitMode": "3-Band", "splitLowHz": 140.0, "splitHighHz": 2200.0, "curveDrive": 0.52,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.30, "laneATone1": 0.50, "laneAChar1": 0.45, "laneAWidth": 0.05,
         "laneBMod1": "Spice ADAA2", "laneBAmt1": 0.52, "laneBTone1": 0.42, "laneBChar1": 0.72,

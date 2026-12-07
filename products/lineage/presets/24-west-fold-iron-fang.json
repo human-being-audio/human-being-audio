@@ -1,6 +1,6 @@
 {
-    "name": "HyperSaw Chili",
-    "category": "Virus",
+    "name": "West Fold Iron Fang",
+    "category": "Neuro",
     "macro1": 0.0,
     "macro2": 0.0,
     "macro3": 0.0,
@@ -9,16 +9,16 @@
     "macro6": 0.0,
     "macro7": 0.0,
     "macro8": 0.0,
-    "filt1Hz": 2800.0,
-    "filt1Res": 0.3,
-    "drive": 0.45,
+    "filt1Hz": 2200.0,
+    "filt1Res": 0.35,
+    "drive": 0.5,
     "tone": 0.6,
-    "filt2Hz": 1800.0,
+    "filt2Hz": 1500.0,
     "filt2Res": 0.3,
     "genMix": 0.0,
     "subLevel": 0.6,
-    "unison": 0.9,
-    "detune": 26.0,
+    "unison": 0.68,
+    "detune": 16.0,
     "subWarmth": 0.15,
     "subSplit": 110.0,
     "subPhase": 0.0,
@@ -35,7 +35,7 @@
     "strataSplit": 460.0,
     "disperse": 0.0,
     "density": 0.35,
-    "width": 0.85,
+    "width": 0.7,
     "glide": 30.0,
     "attack": 3.0,
     "decay": 400.0,
@@ -43,12 +43,12 @@
     "release": 120.0,
     "padX": 0.5,
     "padY": 0.5,
-    "padProgram": "Reese",
-    "coreMode": "HyperSaw",
-    "filt1Mode": "Post-P1",
-    "driveType": "Chili",
-    "filt2Mode": "Dual Notch",
-    "outputGain": -0.6,
+    "padProgram": "Sculpt",
+    "coreMode": "Soft Sync",
+    "filt1Mode": "Stagger 5",
+    "driveType": "West Fold",
+    "filt2Mode": "Peak",
+    "outputGain": -1.3,
     "strataDir": "Ping-Pong",
     "strataBlend": "Hi-Strata",
     "strataRoute": "Parallel",
@@ -79,10 +79,10 @@
     "mod1Feel": "Straight",
     "mod1Speed": 1.0,
     "mod1Swing": 0.5,
-    "mod2On": true,
-    "mod2Rate": "4 bars",
+    "mod2On": false,
+    "mod2Rate": "2 bars",
     "mod2Phase": 0.0,
-    "mod2Depth": 0.2,
+    "mod2Depth": 0.5,
     "mod2Shape": "Sine",
     "mod2Follow": "Own",
     "mod2Ratio": "×1",
@@ -121,16 +121,16 @@
     "mod4Feel": "Straight",
     "mod4Speed": 1.0,
     "mod4Swing": 0.5,
-    "mod5On": false,
-    "mod5Rate": "2 bars",
+    "mod5On": true,
+    "mod5Rate": "1/4",
     "mod5Phase": 0.0,
-    "mod5Depth": 0.5,
-    "mod5Shape": "Sine",
+    "mod5Depth": 0.28,
+    "mod5Shape": "ADSR",
     "mod5Follow": "Own",
     "mod5Ratio": "×1",
-    "mod5Mode": "Sync",
-    "mod5Hz": 0.5,
-    "mod5Sustain": 1.0,
+    "mod5Mode": "Envelope",
+    "mod5Hz": 2.0,
+    "mod5Sustain": 0.2,
     "mod5Loop": false,
     "mod5Feel": "Straight",
     "mod5Speed": 1.0,
@@ -151,49 +151,49 @@
     "mod6Swing": 0.5,
     "macroNames": [
         "Open",
-        "Notch",
-        "Chili",
-        "Sweep",
+        "Sync",
+        "Fang",
+        "Peak",
         "Detune",
         "Grit",
         "Weight",
-        "Focus"
+        "Width"
     ],
     "modMatrix": [
         {
-            "source": "Mod 2",
-            "dest": "filt2Hz",
+            "source": "Mod 5",
+            "dest": "drive",
             "amount": 1.0
         },
         {
             "source": "Wheel",
-            "dest": "drive",
-            "amount": 0.48
-        },
-        {
-            "source": "Macro 1",
-            "dest": "filt1Hz",
+            "dest": "tone",
             "amount": 0.4
         },
         {
             "source": "Macro 1",
+            "dest": "filt1Hz",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 1",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.12
         },
         {
             "source": "Macro 2",
-            "dest": "filt2Hz",
-            "amount": -0.55
+            "dest": "tone",
+            "amount": 0.4
         },
         {
-            "source": "Macro 2",
-            "dest": "filt2Res",
-            "amount": -0.5
+            "source": "Macro 3",
+            "dest": "mod5Depth",
+            "amount": 0.3
         },
         {
             "source": "Macro 3",
             "dest": "drive",
-            "amount": 0.5
+            "amount": 0.3
         },
         {
             "source": "Macro 3",
@@ -202,13 +202,13 @@
         },
         {
             "source": "Macro 4",
-            "dest": "mod2Depth",
-            "amount": 0.7
+            "dest": "filt2Res",
+            "amount": 0.5
         },
         {
             "source": "Macro 4",
-            "dest": "mod2Speed",
-            "amount": 0.9
+            "dest": "filt2Hz",
+            "amount": 0.3
         },
         {
             "source": "Macro 5",
@@ -218,7 +218,7 @@
         {
             "source": "Macro 5",
             "dest": "unison",
-            "amount": 0.1
+            "amount": 0.3
         },
         {
             "source": "Macro 6",
@@ -278,7 +278,7 @@
         {
             "source": "Macro 8",
             "dest": "width",
-            "amount": -0.7
+            "amount": 0.6
         }
     ]
 }

@@ -43,7 +43,7 @@
     {"id": "tameFocusHz", "name": "Tame Focus", "section": "Tame", "kind": "continuous", "unit": "Hz", "min": "800 Hz", "max": "10.0 kHz", "default": "3.40 kHz", "automatable": true},
     {"id": "tameSelect", "name": "Select", "section": "Tame", "kind": "continuous", "unit": "%", "min": "0.0%", "max": "100%", "default": "50%", "automatable": true},
     {"id": "grit", "name": "Grit", "section": "Output", "kind": "continuous", "unit": "%", "min": "0.0%", "max": "100%", "default": "12%", "automatable": true},
-    {"id": "gritType", "name": "Shaper", "section": "Output", "kind": "choice", "choices": ["Tube", "Tape", "Fold", "Buchla", "Clip", "Parabolic", "Asym 7:1", "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce"], "default": "Tube", "automatable": true},
+    {"id": "gritType", "name": "Shaper", "section": "Output", "kind": "choice", "choices": ["Tube", "Tape", "Fold", "West Fold", "Clip", "Parabolic", "Asym 7:1", "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce"], "default": "Tube", "automatable": true},
     {"id": "airDb", "name": "Air", "section": "Output", "kind": "continuous", "unit": "dB", "min": "-6.0 dB", "max": "+9.0 dB", "default": "+1.0 dB", "automatable": true},
     {"id": "inputDb", "name": "Input", "section": "Output", "kind": "continuous", "unit": "dB", "min": "-18.0 dB", "max": "+18.0 dB", "default": "+0.0 dB", "automatable": true},
     {"id": "outputDb", "name": "Output", "section": "Output", "kind": "continuous", "unit": "dB", "min": "-18.0 dB", "max": "+12.0 dB", "default": "+0.0 dB", "automatable": true},

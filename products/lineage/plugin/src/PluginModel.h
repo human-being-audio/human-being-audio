@@ -2,6 +2,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "ln/renamed.h"
 #include "ln/ui/model.h"
 
 #include <hba/host/preset_save_dialog.h>
@@ -100,7 +101,7 @@ class PluginModel final : public ui::Model {
     int cachedPrintRoot_ = 29;
     ModRoutes routes_ = defaultRoutes();
     MacroNames names_ = defaultMacroNames();
-    hba::host::UserLibrary library_{"Lineage"};
+    hba::host::UserLibrary library_{"Lineage", kRenamedFavourites};
     bool applyingSnapshot_ = false;
     int gestureDepth_ = 0;
     bool gesturePushedHistory_ = false;

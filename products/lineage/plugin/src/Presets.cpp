@@ -2,6 +2,7 @@
 #include "Presets.h"
 
 #include "LineagePresetsData.h"
+#include "ln/renamed.h"
 
 #include <hba/host/preset_bank.h>
 
@@ -15,7 +16,7 @@ namespace {
 const juce::Identifier kPresetProp{"LineagePresetName"};
 
 int categoryOrder(const std::string& cat) {
-    static constexpr std::array<std::string_view, 6> kOrder{"Strata", "Reese", "Neuro", "Virus", "Halftime", "Sub"};
+    static constexpr std::array<std::string_view, 6> kOrder{"Strata", "Reese", "Neuro", "Digital", "Halftime", "Sub"};
     return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), cat) - kOrder.begin());
 }
 } // namespace
@@ -135,7 +136,8 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
 
 void Presets::reloadFromState() {
     if (state_.state.hasProperty(kPresetProp))
-        currentName_ = state_.state.getProperty(kPresetProp).toString().toStdString();
+        currentName_ = hba::host::presetNameNow(
+            presets_, state_.state.getProperty(kPresetProp).toString().toStdString(), kRenamedPresets);
     else
         currentName_.clear();
     syncIndexFromName();

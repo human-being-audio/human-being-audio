@@ -2,6 +2,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "bn/renamed.h"
 #include "bn/ui/model.h"
 
 #include <hba/host/preset_save_dialog.h>
@@ -85,7 +86,7 @@ class PluginModel final : public ui::Model {
     juce::Component* dragSource_ = nullptr;
     ui::Visuals visuals_{};
     EngineTelemetry lastTel_{};
-    hba::host::UserLibrary library_{"Bench"};
+    hba::host::UserLibrary library_{"Bench", kRenamedFavourites};
     hba::host::PresetSaveDialog saveDialog_;
 };
 

@@ -26,7 +26,7 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
     case Archetype::snare:
         name = "Init Neuro Snare";
         p.set(ParamId::bodyHz, 185.0f);
-        p.set(ParamId::bodyWave, 1.0f); // Warm 909
+        p.set(ParamId::bodyWave, 1.0f); // Warm Analog
         p.set(ParamId::pitchDrop, 19.0f);
         p.set(ParamId::pitchCurve, pct(62.0f));
         p.set(ParamId::pitchTime, dropTime(11.0f, 62.0f));
@@ -115,7 +115,7 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
         p.set(ParamId::disperserAmt, pct(36.0f));
         p.set(ParamId::disperserHz, 520.0f);
         p.set(ParamId::drive, pct(56.0f));
-        p.set(ParamId::driveModel, 2.0f); // Buchla
+        p.set(ParamId::driveModel, 2.0f); // West Fold
         p.set(ParamId::scoopAmt, pct(22.0f));
         p.set(ParamId::roomAmt, pct(32.0f));
         break;
@@ -123,7 +123,7 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
     case Archetype::tom:
         name = "Init Tension Tom";
         p.set(ParamId::bodyHz, 96.0f);
-        p.set(ParamId::bodyWave, 1.0f); // Warm 909
+        p.set(ParamId::bodyWave, 1.0f); // Warm Analog
         p.set(ParamId::pitchDrop, 12.0f);
         p.set(ParamId::pitchCurve, pct(44.0f));
         p.set(ParamId::pitchTime, dropTime(28.0f, 44.0f));

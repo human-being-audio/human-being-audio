@@ -1,7 +1,11 @@
 #include "tf/preset.h"
+#include "tf/renamed.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cstddef>
 
 using Catch::Approx;
 using namespace tf;
@@ -236,4 +240,32 @@ TEST_CASE("a modulator's feel, speed and swing travel with a preset, after its l
     const auto straight = parsePreset(R"({"mod1Rate":"1/8","mod1Feel":"Triplet"})");
     REQUIRE(straight.has_value());
     CHECK(modTime(straight->params, 0).quarters == Approx(1.0 / 3.0));
+}
+
+TEST_CASE("A preset that names a renamed choice by its old label loads as by its new one", "[core][preset]") {
+    for (const auto& renamed : tf::kRenamedLabels) {
+        INFO(renamed.was);
+        int choices = 0;
+        for (std::size_t i = 0; i < tf::kParams.size(); ++i) {
+            const auto& s = tf::kParams[i];
+            const auto at = std::find(s.choices.begin(), s.choices.end(), renamed.is);
+            if (at == s.choices.end())
+                continue;
+            INFO(s.key);
+            tf::Preset preset;
+            preset.name = "Renamed";
+            preset.params.values[i] = static_cast<float>(at - s.choices.begin());
+            const auto json = tf::serialisePreset(preset);
+            auto old = hba::core::Json::parse(json);
+            REQUIRE(hba::core::restoreOldLabel(old, s.key, renamed) == 1);
+            const auto now = tf::parsePreset(json);
+            const auto then = tf::parsePreset(old.dump());
+            REQUIRE(now.has_value());
+            REQUIRE(then.has_value());
+            CHECK(now->params.values[i] == preset.params.values[i]);
+            CHECK(then->params.values == now->params.values);
+            ++choices;
+        }
+        CHECK(choices > 0);
+    }
 }

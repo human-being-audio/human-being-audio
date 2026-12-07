@@ -9,7 +9,10 @@
 #include "tg/pad.h"
 #include "tg/params.h"
 #include "tg/preset.h"
+#include "tg/renamed.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -339,4 +342,32 @@ TEST_CASE("A preset from Torus Glide 2.1 or earlier is refused, not misread", "[
     std::string error;
     CHECK(!tg::parsePresetJson(old, &error).has_value());
     CHECK(error.find("other units") != std::string::npos);
+}
+
+TEST_CASE("A preset that names a renamed choice by its old label loads as by its new one", "[core][preset]") {
+    for (const auto& renamed : tg::kRenamedLabels) {
+        INFO(renamed.was);
+        int choices = 0;
+        for (std::size_t i = 0; i < tg::kParamSpecs.size(); ++i) {
+            const auto& s = tg::kParamSpecs[i];
+            const auto at = std::find(s.choices.begin(), s.choices.end(), renamed.is);
+            if (at == s.choices.end())
+                continue;
+            INFO(s.key);
+            tg::PresetData preset;
+            preset.name = "Renamed";
+            preset.params.values[i] = static_cast<float>(at - s.choices.begin());
+            const auto json = tg::serialisePresetJson(preset);
+            auto old = hba::core::Json::parse(json);
+            REQUIRE(hba::core::restoreOldLabel(old, s.key, renamed) == 1);
+            const auto now = tg::parsePresetJson(json);
+            const auto then = tg::parsePresetJson(old.dump());
+            REQUIRE(now.has_value());
+            REQUIRE(then.has_value());
+            CHECK(now->params.values[i] == preset.params.values[i]);
+            CHECK(then->params.values == now->params.values);
+            ++choices;
+        }
+        CHECK(choices > 0);
+    }
 }

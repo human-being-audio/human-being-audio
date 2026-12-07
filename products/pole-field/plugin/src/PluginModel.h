@@ -6,6 +6,7 @@
 
 #include "PluginProcessor.h"
 #include "StudioHistory.h"
+#include "pf/renamed.h"
 #include "pf/ui/model.h"
 
 #include <hba/host/preset_save_dialog.h>
@@ -91,7 +92,7 @@ class PluginModel final : public ui::Model {
     ModRoutes routes_ = defaultRoutes();
     MacroNames names_ = defaultMacroNames();
     std::uint64_t routesRevision_ = 0;
-    hba::host::UserLibrary library_{"Pole Field"};
+    hba::host::UserLibrary library_{"Pole Field", kRenamedFavourites};
     bool applyingSnapshot_ = false;
     int gestureDepth_ = 0;
     bool gesturePushedHistory_ = false;

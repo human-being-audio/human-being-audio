@@ -76,6 +76,40 @@ TEST_CASE("readParamJson and writeParamJson guard NaN, Inf, choices, and empty c
     CHECK(emptyJson.get<std::string>().empty());
 }
 
+TEST_CASE("A renamed choice loads by its old label as by its new one, and nothing else moves", "[core][json]") {
+    using hba::core::Json;
+    using hba::core::Renamed;
+    static constexpr std::array<Renamed, 2> kRenamed{{{"Old Beta", "Beta"}, {"Older", "Old Beta"}}};
+    const TestSpec spec{.kind = TestKind::choice, .low = 0.0f, .high = 2.0f, .def = 0.0f, .choices = kChoices};
+
+    CHECK(hba::core::readParamJson(spec, Json("Old Beta"), clampTest, kRenamed) ==
+          hba::core::readParamJson(spec, Json("Beta"), clampTest, kRenamed));
+    CHECK(hba::core::readParamJson(spec, Json("Old Beta"), clampTest, kRenamed).value_or(-1.0f) == 1.0f);
+    CHECK(hba::core::readParamJson(spec, Json("Gamma"), clampTest, kRenamed).value_or(-1.0f) == 2.0f);
+    CHECK(hba::core::readParamJson(spec, Json(2.0), clampTest, kRenamed).value_or(-1.0f) == 2.0f);
+    // One step: a name renamed twice is listed by each name it had.
+    CHECK_FALSE(hba::core::readParamJson(spec, Json("Older"), clampTest, kRenamed).has_value());
+    // Without the product's list an old label is unknown, as before.
+    CHECK_FALSE(hba::core::readParamJson(spec, Json("Old Beta"), clampTest).has_value());
+    // What is written is the label as it reads now.
+    CHECK(hba::core::writeParamJson(spec, 1.0f, clampTest).get<std::string>() == "Beta");
+
+    static_assert(hba::core::renamedTo("Old Beta", kRenamed) == "Beta");
+    static_assert(hba::core::renamedTo("Alpha", kRenamed) == "Alpha");
+    static_assert(hba::core::renamedTo("Old Beta", {}) == "Old Beta");
+}
+
+TEST_CASE("A preset is written back with a key's old label, other keys and other labels untouched", "[core][json]") {
+    using hba::core::Json;
+    auto preset = Json::parse(R"({"model": "Beta", "other": "Beta", "params": {"model": "Beta", "mode": "Gamma"},
+                                  "layers": [{"model": "Beta"}, {"model": "Alpha"}]})");
+    CHECK(hba::core::restoreOldLabel(preset, "model", {"Old Beta", "Beta"}) == 3);
+    CHECK(preset == Json::parse(R"({"model": "Old Beta", "other": "Beta",
+                                    "params": {"model": "Old Beta", "mode": "Gamma"},
+                                    "layers": [{"model": "Old Beta"}, {"model": "Alpha"}]})"));
+    CHECK(hba::core::restoreOldLabel(preset, "model", {"Old Beta", "Beta"}) == 0);
+}
+
 TEST_CASE("Curve JSON round-trip clamps out-of-range segment types and rejects malformed input", "[core][json]") {
     hba::dsp::Curve c{};
     c.count = 3;

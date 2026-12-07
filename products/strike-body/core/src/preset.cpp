@@ -2,6 +2,7 @@
 #include "sb/preset.h"
 
 #include "sb/performance.h"
+#include "sb/renamed.h"
 
 #include <hba/core/preset_json.h>
 
@@ -86,7 +87,7 @@ std::optional<PresetData> parseLegacy(const Json& root, const Json& params, std:
             if (s->id == ParamId::pitchCurve)
                 legacyCurve = old;
         }
-        if (const auto read = hba::core::readParamJson(*s, v, clampValue))
+        if (const auto read = hba::core::readParamJson(*s, v, clampValue, kRenamedLabels))
             data.params[s->id] = *read;
         else {
             fail(error, "bad value for \"" + key + "\"");
@@ -173,7 +174,7 @@ std::optional<PresetData> parsePresetJson(std::string_view json, std::string* er
             fail(error, "unknown parameter \"" + key + "\"");
             return std::nullopt;
         }
-        const auto real = hba::core::readParamJson(*s, value, clampValue);
+        const auto real = hba::core::readParamJson(*s, value, clampValue, kRenamedLabels);
         if (!real) {
             fail(error, "bad value for \"" + key + "\"");
             return std::nullopt;

@@ -2,6 +2,7 @@
 #include "Presets.h"
 
 #include "Parameters.h"
+#include "lc/renamed.h"
 
 #include <LivecutPresetsData.h>
 #include <hba/core/preset_json.h>
@@ -137,9 +138,11 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
 }
 
 void Presets::reloadFromState() {
-    currentName_ = state_.state.hasProperty(kPresetName)
-                       ? state_.state.getProperty(kPresetName).toString().toStdString()
-                       : std::string{};
+    currentName_ =
+        state_.state.hasProperty(kPresetName)
+            ? hba::host::presetNameNow(presets_, state_.state.getProperty(kPresetName).toString().toStdString(),
+                                       lc::kRenamedPresets)
+            : std::string{};
     syncIndexFromName();
 }
 

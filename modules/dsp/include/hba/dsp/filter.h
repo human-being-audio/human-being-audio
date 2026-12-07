@@ -101,7 +101,7 @@ inline constexpr std::array<FilterInfo, kFilterModelCount> kFilterInfo{{
     {FilterModel::ladder12, "Ladder 12", FilterFamily::analog, "Cutoff", "Resonance", "", true, true},
     {FilterModel::ladder18, "Ladder 18", FilterFamily::analog, "Cutoff", "Resonance", "", true, true},
     {FilterModel::ladder24, "Ladder 24", FilterFamily::analog, "Cutoff", "Resonance", "", true, true},
-    {FilterModel::ms20, "MS-20", FilterFamily::analog, "Cutoff", "Resonance", "", true, true},
+    {FilterModel::ms20, "Sallen-Key", FilterFamily::analog, "Cutoff", "Resonance", "", true, true},
     {FilterModel::variLp, "Vari LP", FilterFamily::slope, "Cutoff", "Resonance", "Slope", true, true},
     {FilterModel::variHp, "Vari HP", FilterFamily::slope, "Cutoff", "Resonance", "Slope", true, true},
     {FilterModel::variBp, "Vari BP", FilterFamily::slope, "Cutoff", "Resonance", "Slope", true, true},
@@ -148,7 +148,7 @@ inline constexpr double kLowestHz = 20.0;     // every model's cutoff floor
 inline constexpr double kHighestRatio = 0.45; // ... and its ceiling, of the sample rate
 inline constexpr double kMaxSvfRes = 0.99;    // the state-variable models stop short of self-oscillation
 inline constexpr double kStageCeiling = 1.35; // the soft limit between the two stages of a 24 dB cascade
-inline constexpr double kMs20Feedback = 2.1;  // MS-20: feedback at full resonance (it self-oscillates from 2)
+inline constexpr double kMs20Feedback = 2.1;  // Sallen-Key: feedback at full resonance (it self-oscillates from 2)
 inline constexpr double kShiftRangeHz = 1600.0;
 inline constexpr double kShiftCentreHz = 1000.0;
 inline constexpr double kShiftOctaves = 4.3;
@@ -231,8 +231,8 @@ struct FilterCoefs {
 
     SvfCoefs svf{};        // the clean models
     SvfMix mix{};          // peak, morph
-    double g = 0.0;        // ladders, MS-20: the pre-warped cutoff
-    double feedback = 0.0; // ladders: resonance 0..1; MS-20: k; combs: resonance 0..1; shifter: feedback
+    double g = 0.0;        // ladders, Sallen-Key: the pre-warped cutoff
+    double feedback = 0.0; // ladders: resonance 0..1; Sallen-Key: k; combs: resonance 0..1; shifter: feedback
     double hz = 0.0;       // combs: the lowest tooth; shifter: the shift
     double spread = 0.0;   // shifter: what each side of a stereo pair adds to the shift
     double slope = 0.0;    // Vari

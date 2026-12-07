@@ -2,6 +2,7 @@
 #include "Presets.h"
 
 #include "Parameters.h"
+#include "pf/renamed.h"
 #include <PoleFieldPresetsData.h>
 #include <hba/core/preset_json.h>
 #include <hba/host/preset_bank.h>
@@ -59,7 +60,8 @@ void Presets::scan() {
 }
 
 std::string Presets::currentName() const {
-    return state_.state.getProperty(kPresetName, kDefaultPreset).toString().toStdString();
+    return hba::host::presetNameNow(
+        presets_, state_.state.getProperty(kPresetName, kDefaultPreset).toString().toStdString(), kRenamedPresets);
 }
 
 void Presets::setCurrentName(const std::string& name) { state_.state.setProperty(kPresetName, toJuce(name), nullptr); }
