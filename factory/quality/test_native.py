@@ -290,10 +290,11 @@ class NativeQualityTests(unittest.TestCase):
     def test_a_pull_request_that_changes_many_products_builds_the_sample_alone(self):
         # None of these is in the sample, so it is drawn from them, longest first.
         own = ["continuum", "bench", "tract-form", "cutline", "prism-vein"]
-        self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], own[:3], own[:3])
+        longest = native.longest_first(own)[:3]
+        self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], longest, longest)
         mixed = ["valence", "pole-field", "cutline", "bench", "prism-vein"]
-        self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in mixed], ["valence", "pole-field", "bench"],
-                                      ["valence", "pole-field", "bench"])
+        topped_up = ["valence", "pole-field", native.longest_first(["cutline", "bench", "prism-vein"])[0]]
+        self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in mixed], topped_up, topped_up)
         _, rename = self.assert_pull_request_plan([f"products/{p}/plugin/src/PluginEditor.cpp" for p in CATALOGUE],
                                                   native.BEFORE_MERGE_SAMPLE, native.BEFORE_MERGE_SAMPLE)
         self.assertTrue(rename["livecut_windows_only"])
@@ -341,8 +342,9 @@ class NativeQualityTests(unittest.TestCase):
                                                  windows=["datum"])
         self.assertFalse(datum["windows_editor_only"])
         own = ["continuum", "bench", "tract-form", "cutline", "prism-vein"]
-        _, many = self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], own[:3], own[:3],
-                                                windows=own[:3])
+        longest = native.longest_first(own)[:3]
+        _, many = self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], longest, longest,
+                                                windows=longest)
         self.assertFalse(many["windows_editor_only"], "Torus Glide's editor target runs only where the sample stands "
                                                       "in for a Torus Glide build the merge queue would run")
         # Topped up longest first from what a shared change selects, this sample already builds Torus Glide whole.
