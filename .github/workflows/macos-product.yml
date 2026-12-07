@@ -93,6 +93,7 @@ jobs:
           name: junit-macos-${{ inputs.product }}
           path: products/${{ inputs.product }}/build/dev/junit.xml
           if-no-files-found: ignore
+          overwrite: true
 
       - name: Validate with pluginval
         env:

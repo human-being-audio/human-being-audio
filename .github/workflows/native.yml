@@ -143,6 +143,7 @@ jobs:
           name: junit-modules
           path: modules/build/junit.xml
           if-no-files-found: ignore
+          overwrite: true
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -222,6 +223,7 @@ jobs:
           name: junit-ubuntu-${{ matrix.product }}
           path: products/${{ matrix.product }}/build/ci/junit.xml
           if-no-files-found: ignore
+          overwrite: true
       - name: Hold the Linux plug-ins to the requirements the website prints
         env:
           PRODUCT: ${{ matrix.product }}
@@ -306,6 +308,7 @@ jobs:
           name: junit-rtsan-${{ matrix.product }}
           path: products/${{ matrix.product }}/build/rtsan/junit.xml
           if-no-files-found: ignore
+          overwrite: true
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -388,6 +391,7 @@ jobs:
           name: junit-windows-${{ matrix.product }}
           path: products/${{ matrix.product }}/build/*/junit.xml
           if-no-files-found: ignore
+          overwrite: true
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6

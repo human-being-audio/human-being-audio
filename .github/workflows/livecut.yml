@@ -127,6 +127,7 @@ jobs:
           name: junit-livecut-${{ runner.os }}
           path: products/livecut-redux/build/dev/junit.xml
           if-no-files-found: ignore
+          overwrite: true
 
       - name: Build Steinberg VST3 validator (if not cached)
         if: runner.os == 'macOS'

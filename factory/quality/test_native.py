@@ -306,7 +306,8 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.refresh_checks(self.products, ["cmake/ubuntu-26.04-packages.txt"])["jobs"], ["ubuntu"])
         self.assertEqual(native.refresh_checks(self.products, ["cmake/macos-build-tools.sh"])["jobs"], ["macos", "livecut"])
         self.assertEqual(native.refresh_checks(self.products, ["README.md", "products/datum/engine/a.cpp"])["jobs"], [])
-        # Test presets change what runs, never what compiles: every product is tested, no cache goes stale.
+        # The shared visible test presets change what runs, never what compiles: every product is tested, no cache
+        # goes stale. (Their tests-* bases live in native-presets.json, which does refresh every cache.)
         self.assertEqual(native.refresh_checks(self.products, ["cmake/native-test-presets.json"])["jobs"], [])
         self.assertEqual(native.plan_checks(self.products, ["cmake/native-test-presets.json"])["products"], self.products)
         # Workflow edits count only when they touch cache keys, pinned tools or compilers.
