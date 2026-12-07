@@ -276,7 +276,7 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             std::string name;
             ls >> name;
             const auto code = keyNamed(name);
-            if (!code || !shell.key(*code)) {
+            if (!code || !shell.key(*code, shift ? visage::kModifierShift : visage::kModifierNone)) {
                 std::cerr << "key " << name << ": " << (code ? "nothing took it" : "unknown key") << "\n";
                 ++failures;
             }

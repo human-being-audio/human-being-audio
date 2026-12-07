@@ -440,7 +440,8 @@ def mono_to_stereo_gaps(slugs: Iterable[str], files: Collection[str], root: Path
 MIDI_LEARN_CORE = "modules/core/include/hba/core/midi_learn.h"
 _RESERVED_CONSTANT = re.compile(r"\binline\s+const\s+MidiLearn::Reserved\s+(k\w+)\s*\{\s*(\d+)\s*,")
 _LEARN_MEMBER = re.compile(r"\bMidiLearn\s+learn_\s*\{\s*\*\s*this\s*,\s*\{([^{}]*)\}")
-_SINK_HANDLER = re.compile(r"\bvoid\s+(onModWheel|onSustain|onTimbre)\s*\([^)]*\)\s*noexcept\s*\{(.*?)\}", re.S)
+_SINK_HANDLER = re.compile(r"\bvoid\s+(onModWheel|onSustain|onTimbre)\s*\([^)]*\)\s*(?:const\s*)?(?:noexcept\s*)?"
+                           r"(?:override\s*)?(?:final\s*)?\{(.*?)\}", re.S)
 _SINK_CC = {"onModWheel": 1, "onSustain": 64, "onTimbre": 74}
 _SUSTAIN_TEST = re.compile(r"\bisSustainPedal(?:On|Off)?\s*\(")
 _CONTROLLER_TEST = re.compile(r"\bgetControllerNumber\s*\(\s*\)\s*==\s*(\d+)")
@@ -451,13 +452,15 @@ _NEVER_LEARNED = {0, 6, 32, 38, *range(96, 102), *range(120, 128)}
 def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """Products whose MIDI learn reserves other controllers than their processor plays: the hba::core constants in
     the `learn_` member against the MidiExpressionParser sink's handlers with a body (onModWheel CC 1, onSustain
-    CC 64, onTimbre CC 74), sustain-pedal tests and getControllerNumber() == N in the plug-in's sources."""
+    CC 64, onTimbre CC 74, noexcept or not), sustain-pedal tests and getControllerNumber() == N in the plug-in's
+    sources and its core."""
     constants = {name: int(cc) for name, cc in
                  _RESERVED_CONSTANT.findall(strip_c((root / MIDI_LEARN_CORE).read_text(encoding="utf-8")))}
     gaps: list[str] = []
     for slug in slugs:
         sources = [path for path in sorted(files) if Path(path).suffix in _C_SUFFIXES and (root / path).is_file()
-                   and path.startswith((f"products/{slug}/plugin/src/", f"products/{slug}/src/"))]
+                   and path.startswith((f"products/{slug}/plugin/src/", f"products/{slug}/src/",
+                                        f"products/{slug}/core/"))]
         reserved: set[int] | None = None
         played: dict[int, str] = {}
         for path in sources:
@@ -487,20 +490,66 @@ def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: P
 
 
 SHARED_PROCESSOR_TESTS = ("ProgramListTests.cpp", "AboutTests.cpp", "MidiLearnTests.cpp")
+STUDIO_PROJECT_CMAKE = "cmake/StudioProject.cmake"
+_PRODUCT_TESTS_MACRO = re.compile(r"\bmacro\s*\(\s*hba_product_tests\b(.*?)\bendmacro\s*\(", re.S)
 
 
 def shared_processor_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
-    """Products whose build runs none of a shared processor test: hba_product_tests builds each one against the
-    plug-in, and a product with its own test target names each file under modules/plugin-host/tests."""
+    """Products whose build runs none of a shared processor test: hba_product_tests (cmake/StudioProject.cmake)
+    builds each one against the plug-in, and a product with its own test target names each file under
+    modules/plugin-host/tests."""
+    project = root / STUDIO_PROJECT_CMAKE
+    macro = _PRODUCT_TESTS_MACRO.search(_strip_cmake_comments(project.read_text(encoding="utf-8"))
+                                        if project.is_file() else "")
+    shared = macro.group(1) if macro else ""
     gaps: list[str] = []
     for slug in slugs:
         builds = "\n".join(_strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
                            for path in sorted(files) if path.startswith(f"products/{slug}/")
                            and path.endswith("CMakeLists.txt") and (root / path).is_file())
         if re.search(r"\bhba_product_tests\s*\(", builds) and re.search(r"\bhba_product_plugin\s*\(", builds):
+            gaps += [f"{slug}: hba_product_tests in {STUDIO_PROJECT_CMAKE} does not build "
+                     f"modules/plugin-host/tests/{name}" for name in SHARED_PROCESSOR_TESTS
+                     if f"modules/plugin-host/tests/{name}" not in shared]
             continue
         gaps += [f"{slug}: no test target builds modules/plugin-host/tests/{name}" for name in SHARED_PROCESSOR_TESTS
                  if f"modules/plugin-host/tests/{name}" not in builds]
+    return gaps
+
+
+# APVTS's copy of a parameter: getRawParameterValue's atomic and getParameterAsValue's Value. Both follow the
+# parameter only when its listeners run, which for a learned MIDI controller is on the message thread
+# (hba/host/midi_learn.h): the parameter's own value is the one that plays.
+_APVTS_COPY_READ = re.compile(r"\b(?:getRawParameterValue|getParameterAsValue)\s*\(")
+# Each file allowed to read APVTS's copy: how many reads, and why each must stay.
+APVTS_COPY_READS_ALLOWED: dict[str, tuple[int, str]] = {
+    "modules/plugin-host/include/hba/host/parameters.h": (
+        1, "ParameterReadout itself: APVTS's copy is its read for a parameter of a kind JUCE does not ship"),
+    "products/ligature/plugin/src/LinkProcessor.cpp": (
+        5, "Ligature Link has no MIDI learn, so host automation is all that moves its settings, and the wrappers "
+           "run APVTS's listener in the same call"),
+    "products/livecut-redux/src/PluginProcessor.cpp": (
+        1, "setStateInformation, on the message thread, aligns a discrete parameter with APVTS's copy after "
+           "replaceState skipped it: that copy is what it repairs to"),
+}
+
+
+def apvts_copy_read_gaps(files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Products' and modules' sources (tests aside) that read a parameter through APVTS's copy, beyond what
+    APVTS_COPY_READS_ALLOWED lets each file read."""
+    gaps: list[str] = []
+    counted = {path for path in files if path.startswith(("products/", "modules/")) and "/tests/" not in path
+               and Path(path).suffix in _C_SUFFIXES and (root / path).is_file()}
+    for path in sorted(counted | APVTS_COPY_READS_ALLOWED.keys()):
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace")) if path in counted else ""
+        reads = len(_APVTS_COPY_READ.findall(code))
+        allowed = APVTS_COPY_READS_ALLOWED.get(path, (0, ""))[0]
+        if reads > allowed:
+            gaps.append(f"{path}: {reads} read(s) of APVTS's copy (getRawParameterValue, getParameterAsValue)"
+                        + (f", {allowed} allowed" if allowed else ""))
+        elif reads < allowed:
+            gaps.append(f"{path}: APVTS_COPY_READS_ALLOWED allows {allowed} read(s), it has {reads}; lower the "
+                        "count, or drop the entry")
     return gaps
 
 

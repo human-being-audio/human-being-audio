@@ -803,27 +803,74 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     "if (msg.getControllerNumber() == 1) wheel = v; else if (msg.getControllerNumber() == 0) bank();",
                 "products/e/plugin/src/PluginProcessor.h": "hba::host::MidiLearn learn_{*this, {hba::core::kBogusCc}};",
                 "products/e/tests/T.cpp": "if (msg.getControllerNumber() == 7) {}",
+                "products/f/plugin/src/PluginProcessor.h": "hba::host::MidiLearn learn_{*this, {}};",
+                "products/f/core/src/Midi.cpp": "void onSustain(bool on) override { held = on; }",
             })
-            gaps = repo_rules.played_controller_gaps(["a", "b", "c", "d", "e"], set(files), root)
+            gaps = repo_rules.played_controller_gaps(["a", "b", "c", "d", "e", "f"], set(files), root)
         self.assertEqual(gaps, [
             "a: plays CC 74 (products/a/plugin/src/PluginProcessor.cpp onTimbre) but learn_ does not reserve it",
             "b: learn_ reserves CC 74, which nothing in its MIDI handling plays",
             "c: no `hba::host::MidiLearn learn_{*this, {...}}` member in its plug-in sources",
             "e: products/e/plugin/src/PluginProcessor.h reserves kBogusCc, not a constant of "
             f"{repo_rules.MIDI_LEARN_CORE}",
+            "f: plays CC 64 (products/f/core/src/Midi.cpp onSustain) but learn_ does not reserve it",
         ])
 
     def test_every_product_runs_the_shared_processor_tests(self):
         gaps = repo_rules.shared_processor_test_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if gaps:
             self.fail("Each product's plug-in runs the shared processor tests in modules/plugin-host/tests: "
-                      "hba_product_tests builds them for a product made with hba_product_plugin; a product with its "
-                      "own test target adds each file to it:\n" + "\n".join(gaps))
+                      "hba_product_tests in cmake/StudioProject.cmake builds each of them (keep every file in its "
+                      "add_executable) for a product made with hba_product_plugin; a product with its own test "
+                      "target adds each file to it:\n" + "\n".join(gaps))
+
+    def test_parameters_are_read_through_their_own_value(self):
+        gaps = repo_rules.apvts_copy_read_gaps(set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("A learned MIDI controller sets a parameter's own value on the audio thread "
+                      "(hba/host/midi_learn.h); APVTS's copy (getRawParameterValue, getParameterAsValue) catches up "
+                      "only when the host is told, on the message thread, so an engine reading it hears the move up "
+                      "to a timer tick late and a preset saved from it misses it. Read a parameter through "
+                      "hba::host::ParameterReadout or ParameterSnapshotter (hba/host/parameters.h). A read that must "
+                      "stay goes in APVTS_COPY_READS_ALLOWED in factory/quality/repo_rules.py, counted, with its "
+                      "reason:\n" + "\n".join(gaps))
+
+    def test_apvts_copy_read_gaps_count_each_file_against_its_allowance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/src/Engine.cpp": "gain = state.getRawParameterValue(\"gain\")->load();",
+                "products/a/plugin/src/Ok.cpp": "// getRawParameterValue(\"gain\") is APVTS's copy\n"
+                                                "read = hba::host::ParameterReadout(state, \"gain\");",
+                "products/a/tests/T.cpp": "CHECK(state.getRawParameterValue(\"gain\")->load() == 1.0f);",
+                "modules/m/src/Bound.cpp": "auto v = state.getParameterAsValue (\"mix\");",
+                "products/ligature/plugin/src/LinkProcessor.cpp": "\n".join(
+                    f"p{i} = state.getRawParameterValue(k{i});" for i in range(6)),
+                "products/livecut-redux/src/PluginProcessor.cpp": "// nothing here",
+            })
+            gaps = repo_rules.apvts_copy_read_gaps(set(files), root)
+        self.assertEqual(gaps, [
+            "modules/m/src/Bound.cpp: 1 read(s) of APVTS's copy (getRawParameterValue, getParameterAsValue)",
+            "modules/plugin-host/include/hba/host/parameters.h: APVTS_COPY_READS_ALLOWED allows 1 read(s), it has "
+            "0; lower the count, or drop the entry",
+            "products/a/plugin/src/Engine.cpp: 1 read(s) of APVTS's copy (getRawParameterValue, getParameterAsValue)",
+            "products/ligature/plugin/src/LinkProcessor.cpp: 6 read(s) of APVTS's copy (getRawParameterValue, "
+            "getParameterAsValue), 5 allowed",
+            "products/livecut-redux/src/PluginProcessor.cpp: APVTS_COPY_READS_ALLOWED allows 1 read(s), it has 0; "
+            "lower the count, or drop the entry",
+        ])
 
     def test_shared_processor_test_gaps_name_each_file_left_out(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             files = _write_tree(root, {
+                repo_rules.STUDIO_PROJECT_CMAKE:
+                    "macro(hba_product_tests ns)\n"
+                    "    add_executable(hba_program_tests \"${R}/modules/plugin-host/tests/ProgramListTests.cpp\"\n"
+                    "        # \"${R}/modules/plugin-host/tests/AboutTests.cpp\"\n"
+                    "        \"${R}/modules/plugin-host/tests/MidiLearnTests.cpp\")\n"
+                    "endmacro()\n"
+                    "# modules/plugin-host/tests/AboutTests.cpp\n",
                 "products/a/CMakeLists.txt": "hba_product_plugin(A)\nhba_product_tests(A)\n",
                 "products/b/CMakeLists.txt": "add_executable(BTests\n    t.cpp\n"
                                              "    \"${R}/modules/plugin-host/tests/MidiLearnTests.cpp\")\n"
@@ -831,6 +878,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             })
             gaps = repo_rules.shared_processor_test_gaps(["a", "b"], set(files), root)
         self.assertEqual(gaps, [
+            f"a: hba_product_tests in {repo_rules.STUDIO_PROJECT_CMAKE} does not build "
+            "modules/plugin-host/tests/AboutTests.cpp",
             "b: no test target builds modules/plugin-host/tests/ProgramListTests.cpp",
             "b: no test target builds modules/plugin-host/tests/AboutTests.cpp",
         ])

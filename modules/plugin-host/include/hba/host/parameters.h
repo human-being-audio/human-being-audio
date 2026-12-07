@@ -71,30 +71,68 @@ makeParameterLayout(const SpecRangeT& specs, MakeRangeFn&& makeRange, FormatFn&&
                                nullptr, parameterVersion);
 }
 
-// Caches each spec's raw APVTS value pointer at construction (message thread). snapshot() only loads
-// atomics, so it is safe on the audio thread; it fills ParamsT::values in spec order. `specs` must
-// outlive the snapshotter.
+// One parameter's value as the engine reads it, in its own units (a choice's index, a toggle's 0 or 1): the
+// parameter's own atomic, which host automation and a learned controller (hba/host/midi_learn.h) both set on the
+// audio thread. APVTS's copy (getRawParameterValue) follows only when the parameter's listeners are told, which a
+// learned controller leaves to the message thread. Built on the message thread; value() loads one atomic through
+// JUCE's inline getters, so it is safe on the audio thread. A parameter of a kind JUCE does not ship reads APVTS's
+// copy; an ID the state does not hold is not valid() and reads `fallback`.
+class ParameterReadout {
+  public:
+    ParameterReadout() = default;
+    ParameterReadout(const juce::AudioProcessorValueTreeState& state, const juce::String& id)
+        : raw_(state.getRawParameterValue(id)) {
+        auto* parameter = state.getParameter(id);
+        float_ = dynamic_cast<juce::AudioParameterFloat*>(parameter);
+        choice_ = dynamic_cast<juce::AudioParameterChoice*>(parameter);
+        toggle_ = dynamic_cast<juce::AudioParameterBool*>(parameter);
+        whole_ = dynamic_cast<juce::AudioParameterInt*>(parameter);
+    }
+
+    bool valid() const noexcept { return raw_ != nullptr; }
+    float value(float fallback) const noexcept {
+        if (float_ != nullptr)
+            return float_->get();
+        if (choice_ != nullptr)
+            return static_cast<float>(choice_->getIndex());
+        if (toggle_ != nullptr)
+            return toggle_->get() ? 1.0f : 0.0f;
+        if (whole_ != nullptr)
+            return static_cast<float>(whole_->get());
+        return raw_ != nullptr ? raw_->load(std::memory_order_relaxed) : fallback;
+    }
+
+  private:
+    const std::atomic<float>* raw_ = nullptr;
+    const juce::AudioParameterFloat* float_ = nullptr;
+    const juce::AudioParameterChoice* choice_ = nullptr;
+    const juce::AudioParameterBool* toggle_ = nullptr;
+    const juce::AudioParameterInt* whole_ = nullptr;
+};
+
+// Resolves each spec's parameter at construction (message thread). snapshot() only loads atomics, so it is safe on
+// the audio thread; it fills ParamsT::values in spec order. `specs` must outlive the snapshotter.
 template <typename ParamsT, typename SpecArrayT> class ParameterSnapshotter {
   public:
     static constexpr std::size_t kCount = std::tuple_size_v<SpecArrayT>;
 
     ParameterSnapshotter(const juce::AudioProcessorValueTreeState& state, const SpecArrayT& specs) : specs_(&specs) {
         for (std::size_t i = 0; i < kCount; ++i) {
-            raw_[i] = state.getRawParameterValue(toJuce(specs[i].key));
-            jassert(raw_[i] != nullptr);
+            read_[i] = ParameterReadout(state, toJuce(specs[i].key));
+            jassert(read_[i].valid());
         }
     }
 
     ParamsT snapshot() const noexcept {
         ParamsT out;
         for (std::size_t i = 0; i < kCount; ++i)
-            out.values[i] = raw_[i] != nullptr ? raw_[i]->load(std::memory_order_relaxed) : (*specs_)[i].def;
+            out.values[i] = read_[i].value((*specs_)[i].def);
         return out;
     }
 
   private:
     const SpecArrayT* specs_ = nullptr;
-    std::array<std::atomic<float>*, kCount> raw_{};
+    std::array<ParameterReadout, kCount> read_{};
 };
 
 } // namespace hba::host

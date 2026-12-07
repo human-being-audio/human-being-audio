@@ -112,6 +112,14 @@ bool ParamFrame::keyPress(const visage::KeyEvent& key) {
         return false;
     using Key = visage::KeyCode;
     const auto code = key.keyCode();
+    // The keyboard's right-click: the control's menu (modulation, MIDI learn, reset) at its centre.
+    if (code == Key::Return && key.isShiftDown()) {
+        if (!key.isRepeat()) {
+            keyboardUsed();
+            showControlMenu(context_, *this, id_, {width() * 0.5f, height() * 0.5f});
+        }
+        return true;
+    }
     if (code != Key::Left && code != Key::Right && code != Key::Up && code != Key::Down)
         return false;
     const float direction = code == Key::Left || code == Key::Down ? -1.0f : 1.0f;
@@ -592,6 +600,13 @@ bool Tape::keyPress(const visage::KeyEvent& key) {
     if (arrow && !key.isMainModifier() && !key.isShiftDown() && !dragging_) {
         stepGrid(code == Key::Right || code == Key::Up ? 1 : -1);
         return true;
+    }
+    if (code == Key::Return && key.isShiftDown() && !key.isMainModifier()) {
+        if (dragging_ || depthDrag_)
+            return true;
+        if (coasting_)
+            endGesture();
+        return ParamFrame::keyPress(key);
     }
     if (code == Key::Return && !key.isRepeat() && !dragging_) {
         if (!chooseStep())
