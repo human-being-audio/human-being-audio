@@ -207,8 +207,9 @@ def nsis(found, manual_path):
                       "!macroend", ""])
 
 
-# The manual every installer carries in place of the developer read-me: web/scripts/manual.ts writes it in the
-# website's own words (web/lib/manual-document.ts). Node runs that TypeScript as written from 22.18 (23.6 in 23.x).
+# Every installer carries the plug-in's manual, so a player has it offline and for the version installed.
+# web/scripts/manual.ts writes it in the website's own words (web/lib/manual-document.ts), so the two never
+# differ. Node runs that TypeScript as written from 22.18 (23.6 in 23.x).
 MANUAL_SCRIPT = ROOT / "web/scripts/manual.ts"
 
 
@@ -226,8 +227,9 @@ def runs_typescript(version):
     return (major, minor) >= (22, 18) and not (major == 23 and minor < 6)
 
 
-def manual(slug, directory, version):
-    """Writes the product's manual for `version` into `directory` and returns its path."""
+def manual(slug, directory, version, newest=False):
+    """Writes the product's manual for `version` into `directory` and returns its path. `newest` writes it from this
+    checkout for an older `version`, as a copy that says it may describe a newer version than it installs."""
     node = shutil.which("node")
     found = subprocess.run([node, "--version"], capture_output=True, text=True).stdout.strip() if node else ""
     if not runs_typescript(found):
@@ -235,7 +237,8 @@ def manual(slug, directory, version):
                          f"{manual_name(PRODUCTS[slug]['name'])}; a workflow job that packages installers needs "
                          "`- uses: actions/setup-node@v7` with `node-version: 26` before it")
     path = Path(directory) / manual_name(PRODUCTS[slug]["name"])
-    subprocess.run([node, str(MANUAL_SCRIPT), slug, version, str(path)], check=True)
+    subprocess.run([node, str(MANUAL_SCRIPT), slug, version, str(path), *(["--newest"] if newest else [])],
+                   check=True)
     return path
 
 

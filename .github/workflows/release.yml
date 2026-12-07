@@ -42,6 +42,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
       - run: python3 factory/release/release.py env "$PRODUCT"
       - name: Check source and version
         env:
@@ -49,6 +52,7 @@ jobs:
         run: |
           test "$GITHUB_REF" = refs/heads/main
           python3 -m unittest discover -s factory/release
+          python3 factory/release/release.py manual "$PRODUCT" "$RUNNER_TEMP"
           refs=$(git ls-remote --tags origin "refs/tags/$TAG" "refs/tags/archive/$PRODUCT/tags/v$VERSION")
           if [[ -n $refs ]]; then echo "::error::This version already has a release tag. Bump the product version first."; exit 1; fi
           drafts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
@@ -81,6 +85,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # Every installer carries the product's manual, which release.py manual writes with Node.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
       - uses: actions/cache@v6
         with:
           path: .cpm-cache
@@ -156,10 +164,6 @@ jobs:
             { echo 'files<<EOF'; "$PY" factory/release/release.py sign-list "$PRODUCT"; echo EOF; } >> "$GITHUB_OUTPUT"
           fi
 
-      # Every installer carries the product's manual, which release.py manual writes with Node.
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
       - name: Sign Mac bundles and install the notarized package
         if: runner.os == 'macOS'
         env:

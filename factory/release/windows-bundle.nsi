@@ -53,9 +53,9 @@ Caption "${BUNDLE} · ${PUBLISHER}"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
-; One product, as windows.nsi installs it, with the manual bundle.py nsis wrote. Its folder gets a copy of the
-; one uninstaller.
-!macro InstallProduct _SLUG _NAME _VERSION _MANUAL
+; One product, as windows.nsi installs it, with the manual bundle.py manuals put in its payload. Its folder gets
+; a copy of the one uninstaller.
+!macro InstallProduct _SLUG _NAME _VERSION
   SetRegView 64
   SetShellVarContext all
   SetOutPath "$COMMONFILES64\VST3\${_NAME}.vst3"
@@ -63,7 +63,8 @@ Caption "${BUNDLE} · ${PUBLISHER}"
   SetOutPath "$INSTDIR\${_NAME}"
   File "$%PAYLOADS%\${_SLUG}\Standalone\${_NAME}.exe"
   File "$%PAYLOADS%\${_SLUG}\LICENSE"
-  File "${_MANUAL}"
+  File "$%PAYLOADS%\${_SLUG}\${_NAME} manual.html"
+  ; Earlier versions installed the developer README.md here, which the manual replaces.
   Delete "$INSTDIR\${_NAME}\README.md"
   WriteUninstaller "$INSTDIR\${_NAME}\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\${PUBLISHER}"
@@ -85,6 +86,7 @@ Caption "${BUNDLE} · ${PUBLISHER}"
   Delete "$INSTDIR\${_NAME}.exe"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\${_NAME} manual.html"
+  ; Earlier versions installed the developer README.md here.
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
