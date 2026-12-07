@@ -1048,3 +1048,76 @@ def mangled_fnv_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
             if re.search(r"\b1469598103934665603(?![0-9])", line):
                 hits.append(f"{path}:{line_no}: {line.strip()}")
     return hits
+
+
+# Workflows that may still set CTEST_PARALLEL_LEVEL. bundle.yml builds each paid product from the commit its newest
+# release tag records, whose presets can predate execution.jobs.
+CTEST_PARALLEL_ALLOWED = {".github/workflows/release.yml", ".github/workflows/bundle.yml"}
+_CTEST_PARALLEL = re.compile(r"\bCTEST_PARALLEL_LEVEL\b")
+
+
+def ctest_parallel_hits(files: Iterable[str], root: Path = ROOT,
+                        allowed: Collection[str] = CTEST_PARALLEL_ALLOWED) -> list[str]:
+    """Workflow lines that set how many tests CTest runs at once, which each product's test presets own."""
+    hits: list[str] = []
+    for path in sorted(files):
+        if not path.startswith(".github/") or not path.endswith((".yml", ".yaml")) or path in allowed:
+            continue
+        if not (root / path).is_file():
+            continue
+        for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
+            if _CTEST_PARALLEL.search(line) and not line.lstrip().startswith("#"):
+                hits.append(f"{path}:{number}: {line.strip()}")
+    return hits
+
+
+SHARED_TEST_PRESETS = "cmake/native-test-presets.json"
+
+
+def _test_and_workflow_presets(path: Path) -> tuple[dict[str, dict], set[str]]:
+    """Every test preset by name, and every workflow preset's name, in a presets file and the files it includes."""
+    tests: dict[str, dict] = {}
+    workflows: set[str] = set()
+    pending, seen = [path.resolve()], set()
+    while pending:
+        current = pending.pop()
+        if current in seen or not current.is_file():
+            continue
+        seen.add(current)
+        data = json.loads(current.read_text(encoding="utf-8"))
+        tests.update({preset["name"]: preset for preset in data.get("testPresets", [])})
+        workflows.update(preset["name"] for preset in data.get("workflowPresets", []))
+        pending += [(current.parent / include).resolve() for include in data.get("include", [])]
+    return tests, workflows
+
+
+def _preset_field(tests: dict[str, dict], name: str, *keys: str):
+    """A test preset's field, or the first value its parents give it, in CMake's order."""
+    value = tests.get(name, {})
+    for key in keys:
+        value = value.get(key) if isinstance(value, dict) else None
+    if value is not None:
+        return value
+    parents = tests.get(name, {}).get("inherits", [])
+    for parent in [parents] if isinstance(parents, str) else parents:
+        value = _preset_field(tests, parent, *keys)
+        if value is not None:
+            return value
+    return None
+
+
+def product_test_preset_gaps(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Products missing a test or workflow preset that the shared file offers, or with a test preset that leaves how
+    many tests run at once to the environment."""
+    shared_tests, shared_workflows = _test_and_workflow_presets(root / SHARED_TEST_PRESETS)
+    shared = {name for name, preset in shared_tests.items() if not preset.get("hidden")}
+    gaps: list[str] = []
+    for slug in slugs:
+        path = f"products/{slug}/CMakePresets.json"
+        tests, workflows = _test_and_workflow_presets(root / path)
+        visible = sorted(name for name, preset in tests.items() if not preset.get("hidden"))
+        gaps += [f"{path}: no `{name}` test preset" for name in sorted(shared - set(visible))]
+        gaps += [f"{path}: no `{name}` workflow preset" for name in sorted(shared_workflows - workflows)]
+        gaps += [f"{path}: test preset `{name}` does not set execution.jobs" for name in visible
+                 if _preset_field(tests, name, "execution", "jobs") is None]
+    return gaps

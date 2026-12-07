@@ -2,5 +2,32 @@
     "version": 6,
     "include": [
         "../../cmake/native-presets.json"
+    ],
+    "testPresets": [
+        { "name": "rtsan", "inherits": "tests-rtsan" },
+        { "name": "engine", "inherits": "tests-engine", "execution": { "jobs": 4 } },
+        { "name": "dev", "inherits": "tests-dev", "execution": { "jobs": 4 } },
+        { "name": "release", "inherits": "tests-release", "execution": { "jobs": 4 } },
+        { "name": "ci", "inherits": "tests-ci", "execution": { "jobs": 4 } }
+    ],
+    "workflowPresets": [
+        {
+            "name": "rtsan",
+            "displayName": "Build and check the instrumented DSP",
+            "steps": [
+                { "type": "configure", "name": "rtsan" },
+                { "type": "build", "name": "rtsan" },
+                { "type": "test", "name": "rtsan" }
+            ]
+        },
+        {
+            "name": "check",
+            "displayName": "Build and test this product",
+            "steps": [
+                { "type": "configure", "name": "dev" },
+                { "type": "build", "name": "dev" },
+                { "type": "test", "name": "dev" }
+            ]
+        }
     ]
 }

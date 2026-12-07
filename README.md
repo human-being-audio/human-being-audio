@@ -65,8 +65,9 @@ so `.clangd` turns the function-effect diagnostics off in the editor. The engine
 - **Real-time audio** — on Ubuntu run `cmake --workflow --preset rtsan`
   inside a product. This instruments the engine and exercises its real render paths under LLVM's
   RealtimeSanitizer. The checks run alongside ordinary PR builds. Signed release presets are independent.
-- **New products** — register the slug in `studio.json` and include `cmake/native-presets.json`
-  from the product presets. Mark the real DSP render entry point `[[clang::nonblocking]]`.
+- **New products** — register the slug in `studio.json` and include `cmake/native-test-presets.json`
+  from the product presets; its tests then run one at a time. A product whose tests run in parallel includes
+  `cmake/native-presets.json` and sets `execution.jobs` in its own test presets, as Tract Form does. Mark the real DSP render entry point `[[clang::nonblocking]]`.
   In the test CMakeLists, when `HBA_RTSAN` is on, call `hba_realtime_suite(target "Catch2 filter")`
   in place of ordinary Catch2 discovery for the existing engine tests. CI discovers products from the catalogue.
   The real-time preset fails when the filter selects no tests.

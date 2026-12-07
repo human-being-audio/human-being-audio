@@ -11,13 +11,13 @@ permissions:
   contents: read
 
 env:
-  CTEST_PARALLEL_LEVEL: ${{ inputs.product == 'tract-form' && '4' || '1' }}
   CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_BASEDIR: ${{ github.workspace }}
   CCACHE_NOHASHDIR: 'true'
   CCACHE_COMPRESS: 'true'
   CCACHE_MAXSIZE: 500M
+  CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
 
 jobs:
   # The dev build keeps the product's tests on, so its CTest run covers the core, engine and offline tool tests too.
@@ -79,7 +79,20 @@ jobs:
           PY
       - run: cmake --preset dev -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE"
       - run: cmake --build --preset dev
-      - run: ctest --preset dev
+      - name: Report the ccache hit rate
+        if: ${{ !cancelled() }}
+        run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" ccache
+      - id: tests
+        run: ctest --preset dev
+      - name: Name the failed tests
+        if: failure() && steps.tests.outcome == 'failure'
+        run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" junit build/dev/junit.xml
+      - if: failure() && steps.tests.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-macos-${{ inputs.product }}
+          path: products/${{ inputs.product }}/build/dev/junit.xml
+          if-no-files-found: ignore
 
       - name: Validate with pluginval
         env:

@@ -773,5 +773,53 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertEqual(len(repo_rules.quality_label_hits(["a"], root)), 2)
 
 
+class TestParallelismTests(unittest.TestCase):
+    def test_workflows_leave_test_parallelism_to_the_presets(self):
+        hits = repo_rules.ctest_parallel_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("A workflow sets CTEST_PARALLEL_LEVEL. How many of a product's tests run at once belongs to "
+                      "the product: set execution.jobs in its test presets (products/<product>/CMakePresets.json, "
+                      "as products/tract-form/CMakePresets.json does) or in cmake/native-test-presets.json for "
+                      "every product that includes it, and mark a test that must run alone RUN_SERIAL or "
+                      "RESOURCE_LOCK in its CMake:\n" + "\n".join(hits))
+
+    def test_every_product_offers_the_shared_presets_and_says_how_many_tests_run_at_once(self):
+        gaps = repo_rules.product_test_preset_gaps(repo_rules.studio_products())
+        if gaps:
+            self.fail("CI runs every product's ci, dev and rtsan test presets, developers its engine, check and "
+                      "rtsan presets, and release.yml its release preset. Include cmake/native-test-presets.json, "
+                      "or define the same presets (inheriting tests-<name> from cmake/native-presets.json) with "
+                      "execution.jobs set, as products/tract-form/CMakePresets.json does:\n" + "\n".join(gaps))
+
+    def test_parallelism_gaps_name_each_problem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                ".github/workflows/a.yml": "env:\n  # CTEST_PARALLEL_LEVEL lives in presets\n  CTEST_PARALLEL_LEVEL: 4\n",
+                ".github/workflows/release.yml": "  CTEST_PARALLEL_LEVEL: 1\n",
+                "cmake/native-presets.json": json.dumps({"testPresets": [
+                    {"name": "tests-dev", "hidden": True, "configurePreset": "dev"}]}),
+                "cmake/native-test-presets.json": json.dumps({
+                    "include": ["native-presets.json"],
+                    "testPresets": [{"name": "dev", "inherits": "tests-dev", "execution": {"jobs": 1}}],
+                    "workflowPresets": [{"name": "check"}]}),
+                "products/shared/CMakePresets.json": json.dumps({"include": ["../../cmake/native-test-presets.json"]}),
+                "products/own/CMakePresets.json": json.dumps({
+                    "include": ["../../cmake/native-presets.json"],
+                    "testPresets": [{"name": "four", "hidden": True, "execution": {"jobs": 4}},
+                                    {"name": "dev", "inherits": ["tests-dev", "four"]}],
+                    "workflowPresets": [{"name": "check"}]}),
+                "products/loose/CMakePresets.json": json.dumps({
+                    "include": ["../../cmake/native-presets.json"],
+                    "testPresets": [{"name": "ci", "inherits": "tests-dev"}]}),
+            })
+            self.assertEqual(repo_rules.ctest_parallel_hits(files, root), [
+                ".github/workflows/a.yml:3: CTEST_PARALLEL_LEVEL: 4"])
+            self.assertEqual(repo_rules.product_test_preset_gaps(["shared", "own", "loose"], root), [
+                "products/loose/CMakePresets.json: no `dev` test preset",
+                "products/loose/CMakePresets.json: no `check` workflow preset",
+                "products/loose/CMakePresets.json: test preset `ci` does not set execution.jobs"])
+
+
 if __name__ == "__main__":
     unittest.main()
