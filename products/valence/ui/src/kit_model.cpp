@@ -4,6 +4,7 @@
 #include "vl/ui/model.h"
 
 #include "kit_model.h"
+#include "vl/param_help.h"
 
 #include <hba/dsp/lane_math.h>
 #include <hba/ui/movement_edit.h>
@@ -43,6 +44,7 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
             p.skew = s.skew;
             p.unit = s.unit;
             p.choices = s.choices;
+            p.description = hba::core::describe(kParamHelp, s.key);
             p.mutate = s.mutate;
         }
         // Scales read in their own terms rather than in tenths of the range.
