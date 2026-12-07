@@ -34,6 +34,7 @@ jobs:
             cmake
             modules
       - name: Install Clang and its sanitizer runtime
+        timeout-minutes: 10
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ccache clang-22 libclang-rt-22-dev llvm-22 ninja-build
