@@ -12,6 +12,7 @@
 #include <hba/host/preset_bank.h>
 #include <hba/host/preset_files.h>
 #include <hba/host/preset_save_dialog.h>
+#include <hba/host/system_trash.h>
 #include <hba/kit/model.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <studio/Product.h>
@@ -27,16 +28,6 @@
 #include <vector>
 
 namespace hba::host {
-
-// The system's trash as preset_files.h's TrashFile: the Trash on macOS, the Recycle Bin on Windows, and on Linux the
-// desktop's trash through GIO (juce::File::moveToTrash). Where there is none (no GIO), the file stays where it is.
-inline bool moveToSystemTrash(const std::filesystem::path& file, std::string& reason) {
-    const juce::File target(juce::String::fromUTF8(pathText(file).c_str()));
-    if (target.moveToTrash() && !target.existsAsFile())
-        return true;
-    reason = "The system's trash didn't take it, so it is still in its folder.";
-    return false;
-}
 
 class PresetLibrary {
   public:
