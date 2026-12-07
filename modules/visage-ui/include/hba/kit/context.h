@@ -126,9 +126,9 @@ struct Context {
     // MIDI learn as the editor shows it (learn.h): the control waiting for a controller and where it sits, and what
     // the editor last said about it.
     struct Learning {
-        int param = -1;    // armed, waiting for a controller
-        int index = -1;    // the host's index of that parameter, as the MIDI learn table knows it
-        visage::Bounds at; // the control, window pixels
+        int param = -1;                     // armed, waiting for a controller
+        int index = -1;                     // the host's index of that parameter, as the MIDI learn table knows it
+        visage::Bounds at;                  // the control, window pixels
         visage::Frame* focusBack = nullptr; // had the keyboard before the waiting took it
         std::weak_ptr<bool> focusAlive;
         float scale = 0.0f;
