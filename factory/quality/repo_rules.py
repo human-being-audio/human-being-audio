@@ -1311,6 +1311,37 @@ def queue_guard_gaps(root: Path = ROOT) -> list[str]:
     return gaps
 
 
+# The workflows that run before a change merges. A cache saved from a pull request can be read only by that pull
+# request, and one saved from a merge-queue branch by no later run at all, yet each counts towards the repository's
+# 10 GB, past which GitHub evicts main's.
+BEFORE_MERGE_WORKFLOWS = (".github/workflows/native.yml", ".github/workflows/website.yml",
+                          ".github/workflows/factory.yml", ".github/workflows/macos-product.yml",
+                          ".github/workflows/livecut.yml")
+# Still saving from every branch. An edit to either plans macOS jobs before merge (native.py MACOS_BEFORE_MERGE and
+# livecut.yml's macOS leg), so each is changed along with its next macOS change.
+CACHE_SAVES_TO_DO = (".github/workflows/macos-product.yml", ".github/workflows/livecut.yml")
+_STEP_START = re.compile(r"^ +- ")
+
+
+def cache_save_gaps(root: Path = ROOT, workflows: Iterable[str] = BEFORE_MERGE_WORKFLOWS,
+                    to_do: Collection[str] = CACHE_SAVES_TO_DO) -> list[str]:
+    """Steps of the workflows that run before merge that would save a cache from a branch other than main."""
+    gaps: list[str] = []
+    for path in workflows:
+        if path in to_do:
+            continue
+        lines = (root / path).read_text(encoding="utf-8").splitlines()
+        for at, line in enumerate(lines):
+            if "uses: actions/cache@" in line:
+                gaps.append(f"{path}:{at + 1}: `actions/cache` saves from every branch")
+            elif "uses: actions/cache/save@" in line:
+                first = next(i for i in range(at, -1, -1) if _STEP_START.match(lines[i]))
+                last = next((i for i in range(at + 1, len(lines)) if _STEP_START.match(lines[i])), len(lines))
+                if not any(re.search(r"\bif: .*github\.ref == 'refs/heads/main'", step) for step in lines[first:last]):
+                    gaps.append(f"{path}:{at + 1}: this save is not limited to main")
+    return gaps
+
+
 CTEST_PARALLEL_ALLOWED = {".github/workflows/release.yml", ".github/workflows/bundle.yml"}
 _CTEST_PARALLEL = re.compile(r"\bCTEST_PARALLEL_LEVEL\b")
 

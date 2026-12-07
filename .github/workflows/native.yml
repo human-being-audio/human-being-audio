@@ -3,11 +3,14 @@ on:
   pull_request:
   merge_group:
   # A pull request runs on Linux only unless it changes what the other platforms' jobs read (native.py
-  # PLATFORM_CI_INPUTS). The merge queue builds on macOS and Windows only what a change touches plus a tested sample
-  # (native.py BEFORE_MERGE_SAMPLE). Main's build is on a timer, not on every merge: it builds everything merged since
-  # main's last green build, on every platform, and reruns the jobs whose saved caches that made stale. Only main saves
-  # caches. Measured 2026-12-07: started by the merge itself, it held 14 of the account's 20 runners while the next
-  # pull request's checks waited with 4. A timer run on an unchanged main plans nothing.
+  # PLATFORM_CI_INPUTS). The merge queue builds on Windows only what a change touches plus a tested sample (native.py
+  # BEFORE_MERGE_SAMPLE), and on macOS the same for a change only macOS can prove (MACOS_BEFORE_MERGE), since a macOS
+  # job that finds no runner is cancelled and takes its entry out of the queue. Main's build is on a timer, not on
+  # every merge: it builds everything merged since main's last green build, on every platform, and reruns the jobs
+  # whose saved caches that made stale. Only main saves caches: one saved from a merge-queue branch can be read by no
+  # later run, and on 2026-12-07 such copies held 4.6 GB of the repository's 10 GB while main's were evicted. Measured
+  # the same day: started by the merge itself, main's build held 14 of the account's 20 runners while the next pull
+  # request's checks waited with 4. A timer run on an unchanged main plans nothing.
   schedule:
     - cron: "23 */2 * * *"
   workflow_dispatch:
@@ -215,7 +218,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash cmake/queue-guard.sh
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: cpm
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
@@ -271,6 +275,11 @@ jobs:
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .cpm-cache
+          key: ${{ steps.cpm.outputs.cache-primary-key }}
 
   realtime:
     needs: plan
@@ -395,18 +404,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash cmake/queue-guard.sh
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: cpm
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: llvm
         with:
           path: C:\Program Files\LLVM
           key: llvm-win64-23.1.6
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: ccache-tool
         with:
           path: .tools
           key: ccache-win64-4.14.3
@@ -449,6 +461,21 @@ jobs:
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .cpm-cache
+          key: ${{ steps.cpm.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.llvm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: C:\Program Files\LLVM
+          key: ${{ steps.llvm.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.ccache-tool.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .tools
+          key: ${{ steps.ccache-tool.outputs.cache-primary-key }}
 
   macos:
     needs: plan

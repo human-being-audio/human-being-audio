@@ -1009,6 +1009,42 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertEqual(len(repo_rules.quality_label_hits(["a"], root)), 2)
 
 
+class CacheSaveTests(unittest.TestCase):
+    def test_only_main_saves_caches_in_the_workflows_that_run_before_merge(self):
+        gaps = repo_rules.cache_save_gaps()
+        if gaps:
+            self.fail("A cache saved from a pull request or a merge-queue branch is one later runs cannot read, and it "
+                      "counts towards the 10 GB past which GitHub evicts main's (4.6 GB of such copies, 2026-12-07). "
+                      "Restore with `actions/cache/restore` and an `id`, and save in a later step with "
+                      "`if: github.ref == 'refs/heads/main' && steps.<id>.outputs.cache-hit != 'true'`, "
+                      "`uses: actions/cache/save` and `key: ${{ steps.<id>.outputs.cache-primary-key }}`:\n"
+                      + "\n".join(gaps))
+
+    def test_the_to_do_list_names_only_workflows_that_still_save_from_every_branch(self):
+        for path in repo_rules.CACHE_SAVES_TO_DO:
+            self.assertTrue(repo_rules.cache_save_gaps(workflows=(path,), to_do=()),
+                            f"{path} saves caches from main alone now: take it off repo_rules.CACHE_SAVES_TO_DO")
+
+    def test_cache_save_rule_names_the_step_that_saves_from_every_branch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {".github/workflows/a.yml": (
+                "jobs:\n  a:\n    steps:\n"
+                "      - uses: actions/cache/restore@v6\n        id: cpm\n"
+                "      - uses: actions/cache@v6\n        with:\n          path: .tools\n"
+                "      - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'\n"
+                "        uses: actions/cache/save@v6\n"
+                "      - name: Save\n        uses: actions/cache/save@v6\n        if: always()\n"
+                "      - uses: actions/cache/save@v6\n"
+                "      - if: github.ref == 'refs/heads/main'\n        run: echo main\n"
+            )})
+            self.assertEqual(repo_rules.cache_save_gaps(root, (".github/workflows/a.yml",)), [
+                ".github/workflows/a.yml:6: `actions/cache` saves from every branch",
+                ".github/workflows/a.yml:12: this save is not limited to main",
+                ".github/workflows/a.yml:14: this save is not limited to main",
+            ])
+
+
 class QueueGuardTests(unittest.TestCase):
     def test_a_queue_build_the_queue_dropped_ends_itself(self):
         gaps = repo_rules.queue_guard_gaps()
