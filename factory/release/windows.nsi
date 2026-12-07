@@ -20,7 +20,8 @@ VIAddVersionKey "LegalCopyright" "$%PUBLISHER%"
 !uninstfinalize 'pwsh -NoProfile -NonInteractive -File "$%GITHUB_WORKSPACE%\factory\release\sign-uninstaller.ps1" "%1"' = 0
 
 ; A companion plug-in (studio.json's companions) installs its VST3 beside the product's own. release.py nsis
-; writes $%PLUGIN_COMPANIONS%: INSTALLS, and the macros that install and remove each of the product's companions.
+; writes $%PLUGIN_COMPANIONS%: INSTALLS, MANUAL (the product's manual, written beside it), and the macros that
+; install and remove each of the product's companions.
 !macro InstallCompanion _NAME
   SetOutPath "$COMMONFILES64\VST3\${_NAME}.vst3"
   File /r "$%PAYLOAD%\VST3\${_NAME}.vst3\*"
@@ -63,7 +64,8 @@ Section "Install"
   SetOutPath "$INSTDIR"
   File "$%PAYLOAD%\Standalone\${NAME}.exe"
   File "$%GITHUB_WORKSPACE%\products\$%PRODUCT%\LICENSE"
-  File "$%GITHUB_WORKSPACE%\products\$%PRODUCT%\README.md"
+  File "${MANUAL}"
+  Delete "$INSTDIR\README.md"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\$%PUBLISHER%"
   CreateShortcut "$SMPROGRAMS\$%PUBLISHER%\${NAME}.lnk" "$INSTDIR\${NAME}.exe"
@@ -85,6 +87,7 @@ Section "Uninstall"
   !insertmacro RemoveCompanions
   Delete "$INSTDIR\${NAME}.exe"
   Delete "$INSTDIR\LICENSE"
+  Delete "$INSTDIR\${NAME} manual.html"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"

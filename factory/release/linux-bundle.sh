@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The All Plugins archive for Ubuntu: each plug-in in its own directory as linux.sh lays it out, its
-# companions' VST3s beside its own, and one INSTALL.txt (bundle.py install-txt).
+# companions' VST3s beside its own and its manual at the bundled version (release.py manual), and one
+# INSTALL.txt (bundle.py install-txt).
 #   linux-bundle.sh PAYLOADS MANIFEST OUTPUT
-# PAYLOADS/<product>/ holds VST3/, Standalone/, LICENSE and README.md as bundle.yml stages them.
+# PAYLOADS/<product>/ holds VST3/, Standalone/ and LICENSE as bundle.yml stages them.
 set -euo pipefail
 [[ $# -eq 3 ]] || { echo "Usage: $0 PAYLOADS MANIFEST OUTPUT" >&2; exit 64; }
 payloads=$1
@@ -23,7 +24,10 @@ while IFS=$'\t' read -r slug product version key name formats; do
     if [[ ,$formats, == *,Standalone,* ]]; then
         install -m 755 "$payloads/$slug/Standalone/$name" "$root/$product/Standalone/$name"
     fi
-    cp "$payloads/$slug/"{LICENSE,README.md} "$root/$product/"
+    if [[ $key == "$slug" ]]; then
+        cp "$payloads/$slug/LICENSE" "$root/$product/"
+        python3 "$release/release.py" manual "$slug" "$root/$product" --version "$version"
+    fi
 done < "$stage/plugins"
 python3 "$release/bundle.py" install-txt "$manifest" > "$root/INSTALL.txt"
 mkdir -p "$output"

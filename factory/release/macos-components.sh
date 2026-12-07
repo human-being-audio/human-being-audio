@@ -6,7 +6,8 @@
 # into the product's own installer and macos-bundle.sh joins every paid product's into the All Plugins
 # installer, so both install the same files under the same receipts. ARTIFACTS holds every plug-in's VST3/,
 # AU/ and Standalone/ bundles, as release.py stage and bundle.yml stage them. Needs PRODUCT, NAME and BUNDLE.
-# NOTICES is the directory holding the product's LICENSE and README.md (default products/$PRODUCT).
+# NOTICES is the directory holding the product's LICENSE (default products/$PRODUCT); the notices package also
+# holds the manual for VERSION (release.py manual), installed beside it.
 set -euo pipefail
 
 usage() {
@@ -94,7 +95,8 @@ while IFS=$'\t' read -r -u 3 key name identifier formats; do
     fi
 done 3< <(python3 "$repo/factory/release/release.py" plugins "$PRODUCT")
 mkdir "$work/notices"
-cp "$notices/"{LICENSE,README.md} "$work/notices/"
+cp "$notices/LICENSE" "$work/notices/"
+python3 "$repo/factory/release/release.py" manual "$PRODUCT" "$work/notices" --version "$version"
 # Attach Livecut Redux's migration preinstall script to the always-installed notices package so
 # AU-only or Standalone-only Customize installs still remove conflicting older Livecut bundles.
 scripts=()

@@ -156,6 +156,10 @@ jobs:
             { echo 'files<<EOF'; "$PY" factory/release/release.py sign-list "$PRODUCT"; echo EOF; } >> "$GITHUB_OUTPUT"
           fi
 
+      # Every installer carries the product's manual, which release.py manual writes with Node.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
       - name: Sign Mac bundles and install the notarized package
         if: runner.os == 'macOS'
         env:

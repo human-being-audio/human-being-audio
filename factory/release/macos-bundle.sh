@@ -4,7 +4,7 @@
 # packages its own installer holds) in one product archive whose Installation Type screen shows one
 # preselected checkbox per plug-in (bundle.py distribution).
 #   macos-bundle.sh PAYLOADS MANIFEST OUTPUT --sign APPLICATION_ID INSTALLER_ID | --unsigned
-# PAYLOADS/<product>/ holds VST3/, AU/, Standalone/, LICENSE and README.md as bundle.yml stages them.
+# PAYLOADS/<product>/ holds VST3/, AU/, Standalone/ and LICENSE as bundle.yml stages them.
 # MANIFEST is the bundle.json from `bundle.py plan`.
 set -euo pipefail
 
