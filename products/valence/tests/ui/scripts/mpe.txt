@@ -1,0 +1,11 @@
+# MPE sits under BEND in the voicing and is kept in the session, not as a parameter: the wheel over it turns it on
+# and back off, and no host gesture opens.
+focus 5
+tick 10
+expect mpe 0
+wheel 110 667 1
+tick 5
+expect mpe 1
+wheel 110 667 -1
+tick 5
+expect mpe 0

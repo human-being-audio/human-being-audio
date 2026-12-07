@@ -197,17 +197,21 @@ enum class ModSource : std::uint8_t {
     macro6 = 15,
     macro7 = 16,
     macro8 = 17,
-    count = 18,
+    // Added later, so saved matrices keep their meaning. The pitch wheel a voice follows, -1..1 of its range: its own
+    // channel's on top of the channel-wide one for a note on an MPE member channel, the channel-wide one otherwise.
+    bend = 18,
+    count = 19,
 };
 
 inline constexpr int kMacroCount = 8;
 
 // Whether a source swings both ways (-1..1: the LFOs, the timbre slide about its centre, the key about
-// middle C) or rises from rest (0..1: velocity, the wheel, aftertouch, the envelopes, the macros). The
+// middle C, the bend) or rises from rest (0..1: velocity, the wheel, aftertouch, the envelopes, the macros). The
 // engine produces each source in that range, a route's response map spreads it across its width, and
 // the editor draws it so.
 constexpr bool modSourceBipolar(ModSource s) noexcept {
-    return s == ModSource::lfo1 || s == ModSource::lfo2 || s == ModSource::timbre || s == ModSource::keyTrack;
+    return s == ModSource::lfo1 || s == ModSource::lfo2 || s == ModSource::timbre || s == ModSource::keyTrack ||
+           s == ModSource::bend;
 }
 
 enum class ModDest : std::uint8_t {

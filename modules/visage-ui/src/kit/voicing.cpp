@@ -43,6 +43,20 @@ std::unique_ptr<SessionChooser> makeRenderQualityChooser(Context& ctx, int quali
         std::string(kRenderQualityHelp));
 }
 
+constexpr std::string_view kMpeHelp =
+    "On: a note on each of channels 2 to 16 plays as its own voice, bent, pressed and slid by its own channel, as an "
+    "MPE controller sends it; channel 1's bend, mod wheel and sustain still reach every voice. Off: every channel "
+    "reaches every voice.";
+
+std::unique_ptr<SessionChooser> makeMpeChooser(Context& ctx) {
+    if (!ctx.model.mpe || !ctx.model.setMpe)
+        return nullptr;
+    return std::make_unique<SessionChooser>(
+        ctx, "MPE", [] { return 2; }, [](int position) { return std::string(position == 0 ? "Off" : "On"); },
+        [&ctx] { return ctx.model.mpe() ? 1 : 0; }, [&ctx](int position) { ctx.model.setMpe(position == 1); },
+        std::string(kMpeHelp));
+}
+
 // The QUALITY with ON RENDER beside it, on the one line of the column.
 class QualityRow final : public visage::Frame {
   public:
@@ -79,6 +93,8 @@ void voicingColumn(Page& page, const Voicing& v) {
         page.chooser(v.glideMode, "PORTAMENTO");
     if (v.bend >= 0)
         page.chooser(v.bend, "BEND");
+    if (auto mpe = makeMpeChooser(page.context()))
+        page.leftFrame(*page.adopt(std::move(mpe)), 22.0f);
     if (v.octave >= 0)
         page.chooser(v.octave, "OCTAVE");
     if (v.quality >= 0) {
@@ -159,6 +175,8 @@ std::string voicingSummary(const Context& ctx, const Voicing& v) {
         add(ctx.model.format(v.glide, ctx.model.get(v.glide)));
     if (v.bend >= 0)
         add(choiceName(ctx, v.bend));
+    if (ctx.model.mpe && ctx.model.mpe())
+        add("MPE");
     if (v.quality >= 0)
         add(choiceName(ctx, v.quality));
     return out;

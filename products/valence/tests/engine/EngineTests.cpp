@@ -1057,6 +1057,7 @@ TEST_CASE("Each source reaches its route's map in the range the engine makes it 
         matrix[6] = {source, vl::ModDest::drive, 1.0f};
         matrix[6].map = secondHalf();
         Held held(matrix, note, 0.9f);
+        held.engine.pitchBend(1.2f); // of the default 2 st: +0.6
         const auto tel = held.run(p, 60);
 
         double value = 0.0;
@@ -1088,6 +1089,9 @@ TEST_CASE("Each source reaches its route's map in the range the engine makes it 
         case vl::ModSource::lfo2:
             value = static_cast<double>(tel.lfo2Value);
             break;
+        case vl::ModSource::bend:
+            value = 0.6;
+            break;
         default: // the macros
             value = static_cast<double>(0.8f);
             break;
@@ -1095,8 +1099,8 @@ TEST_CASE("Each source reaches its route's map in the range the engine makes it 
         CHECK(tel.effDrive == Catch::Approx(expectedDrive(source, value)).margin(2.0e-3));
     }
     // The table the editor draws its sources from says the same.
-    for (const auto bipolar :
-         {vl::ModSource::lfo1, vl::ModSource::lfo2, vl::ModSource::timbre, vl::ModSource::keyTrack})
+    for (const auto bipolar : {vl::ModSource::lfo1, vl::ModSource::lfo2, vl::ModSource::timbre, vl::ModSource::keyTrack,
+                               vl::ModSource::bend})
         CHECK(vl::modSourceBipolar(bipolar));
     for (const auto unipolar :
          {vl::ModSource::velocity, vl::ModSource::modWheel, vl::ModSource::aftertouch, vl::ModSource::envAmp,
@@ -2132,4 +2136,119 @@ TEST_CASE("Every factory preset loads, its LFOs on the lane shapes and modes", "
         }
     }
     CHECK(count == 72);
+}
+
+namespace {
+
+// A pure sine through Osc 1 alone (Classic VA's Tri->Sine at its sine end): each held note is one partial.
+vl::Params sineVoice() {
+    vl::Params p = dryCleanBase();
+    p[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::poly16);
+    p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::classicVa);
+    p[vl::ParamId::osc1Wave] = 2.0f;
+    p[vl::ParamId::wtMorph] = 1.0f;
+    p[vl::ParamId::filt1Type] = static_cast<float>(vl::Filt1Type::lp12);
+    p[vl::ParamId::cutoff1] = 18000.0f;
+    p[vl::ParamId::keyTrack] = 0.0f;
+    return p;
+}
+
+struct Played {
+    vl::Engine engine;
+    vl::Params params = sineVoice();
+    vl::Transport transport{};
+
+    explicit Played(const vl::ModMatrix& matrix) {
+        engine.prepare(kTestRate, 256, 2);
+        engine.setModMatrix(matrix);
+    }
+    std::vector<float> run(int frames) {
+        std::vector<float> l(static_cast<std::size_t>(frames)), r(l.size());
+        for (int at = 0; at < frames; at += 256)
+            engine.process(params, transport, l.data() + at, r.data() + at, std::min(256, frames - at));
+        return l;
+    }
+};
+
+double hzOf(double midi) { return 440.0 * std::pow(2.0, (midi - 69.0) / 12.0); }
+
+double dbAt(const std::vector<float>& x, double hz) { return dbOf(dftMagAtHz(x, 0u, x.size(), hz, kTestRate)); }
+
+} // namespace
+
+TEST_CASE("MPE: two notes on two member channels bend, press and slide on their own", "[engine][mpe]") {
+    // Pressure and slide each turn a voice's level down, so each note's level says what reached it.
+    vl::ModMatrix matrix{};
+    matrix[0] = {vl::ModSource::aftertouch, vl::ModDest::level, -0.5f}; // full pressure: -12 dB
+    matrix[1] = {vl::ModSource::timbre, vl::ModDest::level, -0.25f};    // full slide: -6 dB
+    Played play(matrix);
+    constexpr int kLow = 48, kHigh = 64;
+    play.engine.noteOn(kLow, 0.9f, 2);
+    play.engine.noteOn(kHigh, 0.9f, 3);
+    play.run(12000);
+    const auto before = play.run(8192);
+
+    play.engine.setChannelBend(2, 2.0f);
+    play.engine.setChannelSlide(2, 1.0f);
+    play.engine.setChannelPressure(3, 1.0f);
+    play.run(12000);
+    const auto after = play.run(8192);
+
+    // Channel 2's note is two semitones up and 6 dB down; channel 3's has not moved and is 12 dB down.
+    CHECK(measurePeakHz(before, 0u, before.size(), kTestRate, 100.0, 200.0) ==
+          Catch::Approx(hzOf(kLow)).epsilon(2.0e-3));
+    CHECK(measurePeakHz(after, 0u, after.size(), kTestRate, 100.0, 200.0) ==
+          Catch::Approx(hzOf(kLow + 2)).epsilon(2.0e-3));
+    CHECK(measurePeakHz(after, 0u, after.size(), kTestRate, 280.0, 380.0) ==
+          Catch::Approx(hzOf(kHigh)).epsilon(2.0e-3));
+    CHECK(dbAt(after, hzOf(kLow + 2)) - dbAt(before, hzOf(kLow)) == Catch::Approx(-6.0).margin(0.3));
+    CHECK(dbAt(after, hzOf(kHigh)) - dbAt(before, hzOf(kHigh)) == Catch::Approx(-12.0).margin(0.3));
+
+    // A note-off on another channel leaves a member note held; its own channel's releases it.
+    play.engine.noteOff(kHigh, 2);
+    play.run(4800);
+    CHECK(dbAt(play.run(8192), hzOf(kHigh)) == Catch::Approx(dbAt(after, hzOf(kHigh))).margin(0.3));
+    play.engine.noteOff(kHigh, 3);
+    play.run(48000);
+    CHECK(dbAt(play.run(8192), hzOf(kHigh)) < dbAt(after, hzOf(kHigh)) - 40.0);
+}
+
+TEST_CASE("MPE: a member note starts from its channel's bend, and its own bend reads as the Bend source",
+          "[engine][mpe]") {
+    vl::ModMatrix matrix{};
+    matrix[0] = {vl::ModSource::bend, vl::ModDest::drive, 1.0f};
+    Played play(matrix);
+    play.params[vl::ParamId::drive] = 0.2f;
+    play.engine.setMemberBendRange(24.0f);
+    play.engine.setChannelBend(5, -12.0f); // sent before the note, as an MPE controller does
+    play.engine.noteOn(60, 0.9f, 5);
+    const auto first = play.run(4096);
+    // An octave down from its first samples: no glide in from the unbent pitch.
+    CHECK(measurePeakHz(first, 1024u, 2048u, kTestRate, 80.0, 200.0) == Catch::Approx(hzOf(48)).epsilon(5.0e-3));
+    play.run(4800);
+    // Half its range down: Bend at -0.5, Drive at 0.2 - 0.5 x 0.75, held at 0.
+    CHECK(play.engine.telemetry().effDrive == Catch::Approx(0.0).margin(2.0e-3));
+    play.engine.setChannelBend(5, 6.0f);
+    play.run(4800);
+    CHECK(play.engine.telemetry().effDrive == Catch::Approx(0.2 + 0.25 * 0.75).margin(2.0e-3));
+}
+
+TEST_CASE("MPE: a member channel's pressure moves its voice without a step", "[engine][mpe]") {
+    vl::ModMatrix matrix{};
+    matrix[0] = {vl::ModSource::aftertouch, vl::ModDest::level, -0.75f}; // full pressure: -18 dB
+    Played play(matrix);
+    play.engine.noteOn(64, 0.9f, 2);
+    play.run(12000);
+    const auto steady = play.run(2048);
+    play.engine.setChannelPressure(2, 1.0f);
+    const auto moving = play.run(2048);
+    const auto largestStep = [](const std::vector<float>& x) {
+        double most = 0.0;
+        for (std::size_t i = 1; i < x.size(); ++i)
+            most = std::max(most, std::abs(static_cast<double>(x[i]) - static_cast<double>(x[i - 1])));
+        return most;
+    };
+    // A sine's largest sample-to-sample step is its slope; a gain that jumped would add a step of most of its peak.
+    CHECK(largestStep(moving) <= largestStep(steady) * 1.05);
+    CHECK(rmsOf(moving, moving, 1536u, 2048u) < 0.5 * rmsOf(steady, steady, 0u, 2048u));
 }

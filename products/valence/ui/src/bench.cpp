@@ -122,9 +122,10 @@ class Bench final : public Panel {
           motion_(add<SourceStrip>(
               ctx, std::vector<int>{static_cast<int>(ModSource::velocity), static_cast<int>(ModSource::modWheel),
                                     static_cast<int>(ModSource::aftertouch), static_cast<int>(ModSource::timbre),
-                                    static_cast<int>(ModSource::keyTrack), static_cast<int>(ModSource::envAmp),
-                                    static_cast<int>(ModSource::envFilt), static_cast<int>(ModSource::lfo1),
-                                    static_cast<int>(ModSource::lfo2), hba::kit::kNoSource})) {
+                                    static_cast<int>(ModSource::bend), static_cast<int>(ModSource::keyTrack),
+                                    static_cast<int>(ModSource::envAmp), static_cast<int>(ModSource::envFilt),
+                                    static_cast<int>(ModSource::lfo1), static_cast<int>(ModSource::lfo2),
+                                    hba::kit::kNoSource})) {
         context_.spectra = &spectra_;
         addChild(&beamLayer_, true);
         addChild(&glassLayer_, true);

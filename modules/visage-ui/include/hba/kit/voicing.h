@@ -2,8 +2,9 @@
 // Voicing: how notes are played. Every HBA instrument offers the same controls for it, in the same words
 // and the same order, so a player finds them without looking: VOICE (mono, legato, poly...; a drum's choke),
 // KEYS (what the keys play: a kit of articulations or chromatic pitch), PORTAMENTO
-// (when the pitch glides), GLIDE (how long), BEND (the wheel's range), OCTAVE and QUALITY (oversampling), with
-// ON RENDER beside it: the step a host's offline render plays at (hba/core/render_quality.h).
+// (when the pitch glides), GLIDE (how long), BEND (the wheel's range), MPE where the processor keeps it
+// (Model::mpe), OCTAVE and QUALITY (oversampling), with ON RENDER beside it: the step a host's offline render plays
+// at (hba/core/render_quality.h).
 // A product names the parameters it has and leaves out what it lacks. The macro bar's right end sums them
 // up in every product and opens the page that holds them (Context::openVoicing).
 #pragma once
@@ -47,7 +48,7 @@ template <ParamEnum E> SessionChooser* renderQualityChooser(Page& page, E qualit
 // product can draw more on the same picture.
 Graph& glideGraph(Page& page, const Voicing& voicing, float x, float y, float w, float h);
 
-// "Legato  ·  12.5 ms  ·  ±2 st  ·  4×": the summary the macro bar shows.
+// "Legato  ·  12.5 ms  ·  ±2 st  ·  4×": the summary the macro bar shows, with MPE after the bend while it is on.
 std::string voicingSummary(const Context& context, const Voicing& voicing);
 
 } // namespace hba::kit

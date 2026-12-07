@@ -23,9 +23,11 @@ namespace {
 class SnapshotModel final : public vl::ui::Model {
   public:
     SnapshotModel() {
-        // What the processor keeps: an on-render step in the session, and a steady CPU figure.
+        // What the processor keeps: an on-render step and MPE in the session, and a steady CPU figure.
         renderQuality = [this] { return renderStep_; };
         setRenderQuality = [this](int step) { renderStep_ = step; };
+        mpe = [this] { return mpe_; };
+        setMpe = [this](bool on) { mpe_ = on; };
         cpuLoad = [] { return 0.064f; };
         render();
     }
@@ -215,6 +217,7 @@ class SnapshotModel final : public vl::ui::Model {
     int open_ = 0;
     int matrixEdits_ = 0;
     int renderStep_ = -1;
+    bool mpe_ = false;
     std::vector<vl::Preset> bank_;
     std::string name_ = "Saw Stack Cathedral";
 };
