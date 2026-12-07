@@ -484,7 +484,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1596,
         label: "The hit · Neuro Crack",
-        alt: "Neuro Crack 185Hz on the Body page: the hit as a heat map of frequency over time with the body’s falling pitch drawn on it, the first 12 ms of sum, body, shell and wire lined up, and the Warm Analog pitch-drop curve below",
+        alt: "Neuro Crack 185Hz on the Body page: the hit as a heat map of frequency over time with the body’s falling pitch drawn on it, the first 12 ms of sum, body, shell and wire lined up, and the Warm Sine pitch-drop curve below",
       },
       {
         src: "/media/strike-body/gallery/03-punch-steel-snap.webp",

@@ -35,7 +35,7 @@ const manual: ProductManual = {
     {
       title: "Body",
       body: [
-        "The body is the hit’s weight and its note: a tone that starts Drop above Body Hz and falls to it. The wave is Pure Sine, Warm Analog (with some 2nd and 3rd harmonic), Tri-Punch (with some 3rd and 5th) or Sub-Square (a sine driven toward a square). Mute silences the body. START PHASE is where its cycle starts, under a 0.2 ms fade-in so it never clicks; Auto-align sets it.",
+        "The body is the hit’s weight and its note: a tone that starts Drop above Body Hz and falls to it. The wave is Pure Sine, Warm Sine (with some 2nd and 3rd harmonic), Tri-Punch (with some 3rd and 5th) or Sub-Square (a sine driven toward a square). Mute silences the body. START PHASE is where its cycle starts, under a 0.2 ms fade-in so it never clicks; Auto-align sets it.",
         "The display draws the pitch over time, with the body’s level shaded under it. Drop sits where the pitch starts, Drop time where the drop has run out, and Body at its note; drag each. Drop Time is where the drop has fallen to 1/1000 of its depth, whatever Drop Curve’s shape. At 50% the drop is an exponential; lower holds the pitch up and falls late, and higher snaps down early and settles slowly. FM phase-modulates the body with a sine at FM Ratio times its pitch, deepest while the pitch drops.",
       ],
       sections: ["Body"],
@@ -106,7 +106,7 @@ const manual: ProductManual = {
     bodyHz:
       "The note the body falls to, shown with its note name. The shell is tuned from it. In Chromatic mode it is the pitch of C4.",
     bodyWave:
-      "The body’s wave: Pure Sine, Warm Analog (some 2nd and 3rd harmonic), Tri-Punch (some 3rd and 5th) or Sub-Square (a sine driven toward a square).",
+      "The body’s wave: Pure Sine, Warm Sine (some 2nd and 3rd harmonic), Tri-Punch (some 3rd and 5th) or Sub-Square (a sine driven toward a square).",
     bodyPhase:
       "Where the body’s cycle starts, under a 0.2 ms fade-in. Auto-align sets it.",
     pitchDrop:

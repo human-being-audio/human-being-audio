@@ -26,7 +26,7 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
     case Archetype::snare:
         name = "Init Neuro Snare";
         p.set(ParamId::bodyHz, 185.0f);
-        p.set(ParamId::bodyWave, 1.0f); // Warm Analog
+        p.set(ParamId::bodyWave, 1.0f); // Warm Sine
         p.set(ParamId::pitchDrop, 19.0f);
         p.set(ParamId::pitchCurve, pct(62.0f));
         p.set(ParamId::pitchTime, dropTime(11.0f, 62.0f));
@@ -123,7 +123,7 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
     case Archetype::tom:
         name = "Init Tension Tom";
         p.set(ParamId::bodyHz, 96.0f);
-        p.set(ParamId::bodyWave, 1.0f); // Warm Analog
+        p.set(ParamId::bodyWave, 1.0f); // Warm Sine
         p.set(ParamId::pitchDrop, 12.0f);
         p.set(ParamId::pitchCurve, pct(44.0f));
         p.set(ParamId::pitchTime, dropTime(28.0f, 44.0f));

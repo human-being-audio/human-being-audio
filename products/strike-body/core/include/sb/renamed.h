@@ -10,7 +10,7 @@ namespace sb {
 
 inline constexpr std::array<hba::core::Renamed, 2> kRenamedLabels{{
     {"Buchla", "West Fold"},
-    {"Warm 909", "Warm Analog"},
+    {"Warm 909", "Warm Sine"},
 }};
 
 inline constexpr std::array<hba::core::Renamed, 2> kRenamedPresets{{

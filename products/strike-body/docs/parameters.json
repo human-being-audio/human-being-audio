@@ -15,7 +15,7 @@
     {"id": "smack", "name": "Smack", "section": "Play", "kind": "continuous", "unit": "%", "min": "0.0%", "max": "100%", "default": "0.0%", "automatable": true},
     {"id": "force", "name": "Force", "section": "Play", "kind": "continuous", "unit": "%", "min": "0.0%", "max": "100%", "default": "100%", "automatable": true},
     {"id": "bodyHz", "name": "Body Hz", "section": "Body", "kind": "continuous", "unit": "Hz", "min": "32.0 Hz C1", "max": "360 Hz F#4", "default": "185 Hz F#3", "automatable": true},
-    {"id": "bodyWave", "name": "Body Wave", "section": "Body", "kind": "choice", "choices": ["Pure Sine", "Warm Analog", "Tri-Punch", "Sub-Square"], "default": "Warm Analog", "automatable": true},
+    {"id": "bodyWave", "name": "Body Wave", "section": "Body", "kind": "choice", "choices": ["Pure Sine", "Warm Sine", "Tri-Punch", "Sub-Square"], "default": "Warm Sine", "automatable": true},
     {"id": "bodyPhase", "name": "Start Phase", "section": "Body", "kind": "continuous", "unit": "°", "min": "0°", "max": "360°", "default": "90°", "automatable": true},
     {"id": "pitchDrop", "name": "Pitch Drop", "section": "Body", "kind": "continuous", "unit": "st", "min": "0.0 st", "max": "36.0 st", "default": "19.0 st", "automatable": true},
     {"id": "pitchCurve", "name": "Drop Curve", "section": "Body", "kind": "continuous", "unit": "%", "min": "0.0%", "max": "100%", "default": "55%", "automatable": true},

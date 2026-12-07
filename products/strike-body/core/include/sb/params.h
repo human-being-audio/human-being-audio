@@ -205,7 +205,7 @@ struct ParamSpec {
 
 namespace choices {
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
-inline constexpr std::array<std::string_view, 4> bodyWave{"Pure Sine", "Warm Analog", "Tri-Punch", "Sub-Square"};
+inline constexpr std::array<std::string_view, 4> bodyWave{"Pure Sine", "Warm Sine", "Tri-Punch", "Sub-Square"};
 inline constexpr std::array<std::string_view, 6> shellModel{"Snare Shell",  "Kirchhoff Plate", "Drumhead",
                                                             "Metallic Bar", "Hollow Pipe",     "Glass Bell"};
 inline constexpr std::array<std::string_view, 6> mallet{"Wood Stick", "Hard Felt",  "Metal Hammer",
