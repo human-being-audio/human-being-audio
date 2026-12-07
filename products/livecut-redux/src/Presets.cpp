@@ -53,9 +53,8 @@ void Presets::scan() {
             return preset && !preset->name.empty() ? preset : std::nullopt;
         },
         categoryRank, false);
-    hba::host::appendUserPresets(
-        presets_, userDirectory(), hba::host::earlierUserPresetDirectory("Livecut Redux"),
-        [this](std::string_view json) { return parseUser(json); }, kUserCategory);
+    hba::host::appendUserPresets(presets_, userDirectory(), hba::host::earlierUserPresetDirectory("Livecut Redux"),
+                                 parseUser, kUserCategory);
     // As the host will hold them, so a preset's values are the values it plays.
     for (auto& preset : presets_)
         preset.params = settled(preset.params);

@@ -9,7 +9,9 @@
 #include <hba/host/preset_save.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace rm {
@@ -31,10 +33,11 @@ class Presets {
     void setCurrentName(const std::string& name);
 
     static juce::File userDirectory();
+    // How the player's presets are read: the scan lists a file only when this reads it, and the library
+    // imports one only then (HostPrograms::readerOf).
+    static std::optional<Preset> parseUser(std::string_view json);
 
   private:
-    std::optional<Preset> parseUser(std::string_view json);
-
     juce::AudioProcessorValueTreeState& state_;
     CurveStore& curves_;
     RouteStore& routes_;

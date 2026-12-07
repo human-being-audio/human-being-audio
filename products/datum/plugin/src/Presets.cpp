@@ -24,6 +24,8 @@ int categoryOrder(const std::string& cat) {
 std::optional<Preset> parsePresetCompat(std::string_view json) { return parsePreset(json); }
 } // namespace
 
+std::optional<Preset> Presets::parseUser(std::string_view json) { return parsePresetCompat(json); }
+
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Datum", "Presets"); }
 
 Presets::Presets(juce::AudioProcessorValueTreeState& state, StateStore& stateStore)
@@ -40,7 +42,7 @@ void Presets::scanPresets() {
         DatumPresetsData::namedResourceList, DatumPresetsData::originalFilenames,
         DatumPresetsData::namedResourceListSize, DatumPresetsData::getNamedResource, parsePresetCompat, categoryOrder,
         true);
-    hba::host::appendUserPresets(presets_, userDirectory(), parsePresetCompat, "User", false);
+    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, "User", false);
 }
 
 std::vector<ui::PresetInfo> Presets::entries() const {

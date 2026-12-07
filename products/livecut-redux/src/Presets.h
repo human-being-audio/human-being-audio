@@ -55,9 +55,11 @@ class Presets {
     void scan();
 
     static juce::File userDirectory();
+    // How the player's presets are read: the scan lists a file only when this reads it, and the library
+    // imports one only then (HostPrograms::readerOf).
+    static std::optional<lc::PresetData> parseUser(std::string_view json);
 
   private:
-    std::optional<lc::PresetData> parseUser(std::string_view json);
     void syncIndexFromName();
 
     juce::AudioProcessorValueTreeState& state_;
