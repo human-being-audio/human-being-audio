@@ -963,6 +963,13 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("MSVC treats `getenv` and `sscanf` as errors. Use `juce::SystemStats::getEnvironmentVariable` "
                       "(or guard `_dupenv_s` under `#if defined(_WIN32)`) and `std::from_chars`:\n" + "\n".join(hits))
 
+    def test_nothing_beside_juce_is_named_near_or_far(self):
+        hits = repo_rules.windows_macro_name_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("`near` and `far` are empty macros in <windows.h>, which JUCE includes, so a variable or lambda "
+                      "with either name compiles on macOS and Linux and fails on Windows, which only the merge queue "
+                      "builds. Give it another name:\n" + "\n".join(hits))
+
     def test_plugins_send_nothing(self):
         hits = repo_rules.network_code_hits(repo_rules.tracked_files())
         if hits:
@@ -1096,6 +1103,28 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             hits = repo_rules.windows_crt_hits(files, root)
             self.assertEqual(len(hits), 1)
             self.assertIn("products/a/bad.cpp:1:", hits[0])
+
+    def test_windows_macro_names_are_caught_beside_juce_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "modules/plugin-host/include/hba/host/probe.h": (
+                    "// how near the two are\n"
+                    "const auto near = [](double a, double b) { return a == b; };\n"
+                    "CHECK(name == \"far below\");\n"
+                    "const float nearest = 0.0f, far = 1.0f;\n"
+                ),
+                "products/a/tests/plugin/PluginTests.cpp": "bool ok = near(a, b);\n",
+                "products/a/plugin/src/PluginModel.cpp": "const int farthest = 2;\n",
+                "modules/visage-ui/src/kit/graph.cpp": "const int near = nearest(x, y);\n",
+                "products/a/ui/src/deck.cpp": "const float far = 1.0f;\n",
+            })
+            self.assertEqual(repo_rules.windows_macro_name_hits(files, root), [
+                "modules/plugin-host/include/hba/host/probe.h:2: const auto near = [](double a, double b) "
+                "{ return a == b; };",
+                "modules/plugin-host/include/hba/host/probe.h:4: const float nearest = 0.0f, far = 1.0f;",
+                "products/a/tests/plugin/PluginTests.cpp:1: bool ok = near(a, b);",
+            ])
 
     def test_network_rule_allows_files_and_the_browser_and_catches_streams(self):
         with tempfile.TemporaryDirectory() as tmp:

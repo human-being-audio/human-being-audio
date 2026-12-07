@@ -1033,6 +1033,24 @@ def windows_crt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+# <windows.h>, which JUCE includes, defines `near` and `far` as empty macros.
+_WINDOWS_MACRO_NAME = re.compile(r"\b(?:near|far)\b")
+_JUCE_SIDE = re.compile(r"^(?:modules/plugin-host/|products/[^/]+/plugin/|products/[^/]+/tests/plugin/)")
+
+
+def windows_macro_name_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Code compiled beside JUCE that names something `near` or `far`."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not _JUCE_SIDE.match(path) or not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        for line_no, line in enumerate(code.split("\n"), 1):
+            if _WINDOWS_MACRO_NAME.search(line):
+                hits.append(f"{path}:{line_no}: {line.strip()}")
+    return hits
+
+
 # A file's createInputStream() takes no argument; a URL's takes its options or the old post flag.
 _NETWORK_CODE = re.compile(
     r"\bcreateInputStream\s*\(\s*[^)\s]"

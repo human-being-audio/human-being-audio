@@ -163,13 +163,13 @@ RenderQualityFindings compareRenderQuality(Make make, BounceSetup setup, int onR
         auto processor = make();
         auto s = setup;
         s.renderStep = onRender;
-        const auto near = [](double a, double b) { return std::abs(a - b) <= 1.0; };
+        const auto within1dB = [](double a, double b) { return std::abs(a - b) <= 1.0; };
         bool holds = true;
         for (const bool offline : {false, true, false}) {
             s.offline = offline;
             const auto take = bounce(*processor, s);
             const auto& fresh = offline ? bounced : live;
-            holds = holds && take.latency == fresh.latency && near(fold(take), fold(fresh));
+            holds = holds && take.latency == fresh.latency && within1dB(fold(take), fold(fresh));
         }
         found.switchesBack = holds;
     }
