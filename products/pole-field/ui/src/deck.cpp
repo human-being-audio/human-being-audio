@@ -484,6 +484,7 @@ std::unique_ptr<Page> subPage(Context& ctx) {
     throughRoutesX(
         ctx, split, ParamId::subSplit, [hz](float v) { return hz.unit(v); },
         [hz](float u) { return std::clamp(hz.value(u), 40.0f, 250.0f); }, db.unit(-6.02f));
+    split.shown = [&ctx] { return flagOf(ctx, ParamId::subLock); }; // with the sub unlocked it splits nothing
     g.addHandle(std::move(split));
     const auto traces = std::make_shared<std::array<Trace, 2>>();
     g.watch = [&ctx] { return ctx.model.wiredKey() + (flagOf(ctx, ParamId::subLock) ? 0.5f : 0.0f); };
@@ -570,7 +571,8 @@ std::unique_ptr<Page> followPage(Context& ctx) {
     p.setRole("How loud what comes in is (or the sidechain), as the Env source: route it to anything that moves.");
     p.tokens(ParamId::envSource, "LISTENS TO", 11.5f, 12.0f);
 
-    // The follower's last second and a half, and its rise and fall drawn at the times set (each 90% of the way).
+    // A rise to a step up and a fall from a step down, each over the 2 s after the step: the curves the engine's
+    // one-poles trace at the times set, which each handle sits on where it is 90% of the way.
     auto& g = p.display();
     g.setInsets(30.0f, 24.0f, 10.0f, 20.0f);
     const Axis time{0.0f, 2.0f, false, true}, level{0.0f, 1.05f};
@@ -607,13 +609,11 @@ std::unique_ptr<Page> followPage(Context& ctx) {
         std::array<float, 160> curve{};
         for (std::size_t i = 0; i < curve.size(); ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(curve.size() - 1);
-            if (u < 0.5f) {
-                const double s = static_cast<double>(time.value(u * 2.0f));
-                curve[i] = static_cast<float>(1.0 - std::exp(-s * kFollowerTimeConstants / std::max(a, 1e-4)));
-            } else {
-                const double s = static_cast<double>(time.value((u - 0.5f) * 2.0f));
-                curve[i] = static_cast<float>(std::exp(-s * kFollowerTimeConstants / std::max(r, 1e-3)));
-            }
+            if (u < 0.5f)
+                curve[i] = static_cast<float>(followerProgress(static_cast<double>(time.value(u * 2.0f)), a));
+            else
+                curve[i] =
+                    static_cast<float>(1.0 - followerProgress(static_cast<double>(time.value((u - 0.5f) * 2.0f)), r));
         }
         (*traces)[0].set(curve, level.min, level.max);
         (*traces)[0].draw(canvas, graph, Look::light, 0.0f);
@@ -707,7 +707,10 @@ class ImprintSlots final : public visage::Frame, public Live {
             canvas.roundedRectangleBorder(b.x, b.y, b.w, b.h, ctx_.px(5.0f), 1.0f);
             caps(canvas, ctx_, kNames[static_cast<std::size_t>(s)], b.x + ctx_.px(10.0f), b.y + ctx_.px(10.0f),
                  ctx_.px(12.0f), 0.5f, 8.5f);
-            text(canvas, ctx_, on ? ctx_.model.imprintSlotLabel(s) : std::string("Drop audio here"),
+            // What the drop and LOAD take: PluginEditor::isInterestedInFileDrag and PluginModel's file chooser.
+            text(canvas, ctx_,
+                 fitText(ctx_, on ? ctx_.model.imprintSlotLabel(s) : std::string("Drop a WAV, AIFF or FLAC"),
+                         b.w - ctx_.px(20.0f), 13.0f, Weight::medium),
                  b.x + ctx_.px(10.0f), b.y + ctx_.px(26.0f), b.w - ctx_.px(20.0f), ctx_.px(18.0f), 13.0f,
                  on ? 0.95f : 0.4f, Weight::medium);
             // The imprinted corner's own response (its seven sections at Freq 0, Res as imprinted).
@@ -835,6 +838,13 @@ std::unique_ptr<Page> imprintPage(Context& ctx) {
         11.5f);
     use.setJustification(visage::Font::kLeft); // on the left column's edge, as its choices are
     p.leftFrame(use, 26.0f, "CUBE");
+    // On the Imprint Cube already, it says so, lit as a chosen thing is (a press then changes nothing).
+    p.onTick = [&ctx, &use] {
+        const bool playing = choiceOf(ctx, ParamId::cube) == kNumCubes - 1;
+        use.setLabel(playing ? "Imprint Cube in use" : "Use the Imprint Cube");
+        use.setActive(playing);
+        return false;
+    };
     p.setNote(
         "Drop a WAV, AIFF or FLAC on a corner, or\ncapture the last 32,768 samples that came in\n(0.68 s at 48 kHz).");
     auto& slots = p.own<ImprintSlots>(ctx);
