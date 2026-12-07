@@ -50,6 +50,9 @@ export const EDITION = STORE.bundle.edition;
 // not in studio.json, because every plug-in's native build reads studio.json.
 export const PORTAL = "https://polar.sh/human-being-audio/portal";
 export const SUPPORT_EMAIL = "support@humanbeingaudio.com";
+// How long the code crediting single plug-ins towards the bundle works: the one
+// factory/release/store.py credit creates.
+export const CREDIT_DAYS = 30;
 
 export const PAID_SLUGS: ProductSlug[] = PRODUCT_SLUGS.filter(
   (slug) => STUDIO.products[slug].tier === "paid"

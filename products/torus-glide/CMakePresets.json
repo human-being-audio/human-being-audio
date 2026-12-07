@@ -1,7 +1,7 @@
 {
     "version": 6,
     "include": [
-        "../../cmake/native-presets.json"
+        "../../cmake/native-test-presets.json"
     ],
     "configurePresets": [
         {
@@ -26,6 +26,7 @@
     "testPresets": [
         {
             "name": "windows-editor",
+            "inherits": "tests",
             "configurePreset": "windows-editor",
             "filter": {
                 "include": {
@@ -33,10 +34,8 @@
                 }
             },
             "execution": {
-                "noTestsAction": "error"
-            },
-            "output": {
-                "outputOnFailure": true
+                "noTestsAction": "error",
+                "jobs": 1
             }
         }
     ]

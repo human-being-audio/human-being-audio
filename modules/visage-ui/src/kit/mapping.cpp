@@ -784,9 +784,30 @@ class MappingEditor final : public Panel {
     float lastX_ = 0.0f, drawnKey_ = -1.0f;
 };
 
+std::string mappingTitle(const Context& context) {
+    const Model& m = context.model;
+    const int s = context.mapSource;
+    if (s <= kNoSource || s >= m.sourceCount())
+        return "Responses";
+    const auto info = m.source(s);
+    std::string title(info.name);
+    if (info.macro >= 0) {
+        const std::string named = m.macroName(info.macro);
+        if (!named.empty() && named != title)
+            title += "  \xc2\xb7  " + named;
+    }
+    return title;
+}
+
 } // namespace
 
-std::unique_ptr<Panel> makeMappingEditor(Context& context) { return std::make_unique<MappingEditor>(context); }
+std::unique_ptr<Panel> makeResponsesPage(Context& context) {
+    auto page =
+        std::make_unique<Page>(context, "MOTION  \xc2\xb7  RESPONSES", [&context] { return mappingTitle(context); });
+    auto& editor = page->own<MappingEditor>(context);
+    page->onLayout = [&view = *page, &editor] { editor.setBounds(0.0f, 0.0f, view.width(), view.height()); };
+    return page;
+}
 
 std::vector<EndLabel> endLabels(const std::vector<float>& ends, float gap) {
     std::vector<std::size_t> order(ends.size());
@@ -812,21 +833,6 @@ std::string sharedName(const Context& context, const std::vector<std::string>& n
             return label;
     }
     return {};
-}
-
-std::string mappingTitle(const Context& context) {
-    const Model& m = context.model;
-    const int s = context.mapSource;
-    if (s <= kNoSource || s >= m.sourceCount())
-        return "Responses";
-    const auto info = m.source(s);
-    std::string title(info.name);
-    if (info.macro >= 0) {
-        const std::string named = m.macroName(info.macro);
-        if (!named.empty() && named != title)
-            title += "  \xc2\xb7  " + named;
-    }
-    return title;
 }
 
 void drawMapGlyph(visage::Canvas& canvas, const Context& context, const Route& route, bool bipolar, float x, float y,

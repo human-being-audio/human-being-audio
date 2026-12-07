@@ -7,11 +7,13 @@ tick 10
 time 60
 note off
 param choke 1
-tick 60
+tick 110
 param choke 0
 tick 10
 expect sounding 0
 time 120
+still 120
 focus 5 0
 tick 10
 time 120
+still 120

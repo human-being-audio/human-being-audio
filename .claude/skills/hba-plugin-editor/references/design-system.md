@@ -24,9 +24,10 @@ is kept in the session and, when picked from the menu, for new instances (`hba/h
   a value or two that belong with them (`Page::leftValue`, stacked under the choices; never placed at a fixed y,
   which collides once anything above it moves).
 - **Role line** (`Page::setRole`): one plain sentence under the title saying what this part of the instrument is
-  for ("The weight and the note: a tone that drops from the strike to its pitch."), wrapped to two lines. Use it
-  where the way of working is new to people (Strike Body's layered drum, Datum's kick tuned to the track), on
-  every page of that product, not a few.
+  for ("The weight and the note: a tone that drops from the strike to its pitch."), true to the DSP and to the
+  product's web manual. Every page outside the Motion tab has one (`factory/quality/test_repo_rules.py`). It wraps
+  once at the column's width and moves the choices down by a line each: on a full column keep it to one line,
+  and look at it at the design size and at 70 %, where its line break can fall on a different word.
 - **Centre** (`kCentreX`): the picture, and it is the control: `Page::display()`, a `graph.h` `Graph` with
   handles (a response, a transfer, a waveform, a stereo field), or a kit editor (envelope, curve, matrix,
   responses). It draws what the DSP does, measured (`precision.md`).
@@ -44,7 +45,7 @@ is kept in the session and, when picked from the menu, for new instances (`hba/h
 | Voicing: VOICE, PORTAMENTO, GLIDE, BEND, OCTAVE, QUALITY | the page that holds it (Play, Output…), left column, with the glide drawn; the macro bar's summary opens it | `voicing.h` `voicingColumn`, `glideGraph`, `voicingSummary`, `Context::openVoicing` |
 | Modulators (LFOs, envelopes, drawn curves) | Motion tabs, one page each: the shape drawn in the centre on its own musical grid with its timeline, LENGTH/SPEED/FEEL/PHASE/SWING/DEPTH on the right, the shape strip under them, the shape browser over the page | `motion.h` `addMotionValues` + `addMotion` (`motion.md`) |
 | The matrix | Motion tab after the modulators | `motion.h` `makeMatrixEditor` (a response glyph per row) |
-| Responses: each route's curve over its source's travel, every destination of one source on one axis | Motion tab after the matrix; from a macro's menu, a route's submenu, a matrix row's glyph | `mapping.h` `makeMappingEditor`, `Context::openMapping`; maps are `hba::dsp::MapCurve` on every route |
+| Responses: each route's curve over its source's travel, every destination of one source on one axis | Motion tab after the matrix; from a macro's menu, a route's submenu, a matrix row's glyph | `mapping.h` `makeResponsesPage`, `Context::openMapping`; maps are `hba::dsp::MapCurve` on every route |
 | Macros | macro bar | `macros.h` |
 | Preset library with search, favourites, prints | the Library button | `library.h` |
 

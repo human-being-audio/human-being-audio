@@ -4,12 +4,14 @@
 #include "fake_model.h"
 #include "pf/ui/editor.h"
 #include "pictures.h"
+#include "theme.h"
 
 #include <hba/kit/context.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/mapping.h>
 #include <hba/kit/shell.h>
 #include <hba/kit/text.h>
+#include <hba/kit/top_bar.h>
 #include <hba/ui/accessible_controls.h>
 
 #include <catch2/catch_approx.hpp>
@@ -208,6 +210,45 @@ TEST_CASE("A value's reach bars stay clear of its digits, at full size and at 80
         CHECK(bars > 0);
         CHECK(touching == 0);
     }
+}
+
+TEST_CASE("The output meter redraws only when what it shows changes", "[ui]") {
+    pf::ui::FakeModel model;
+    pf::ui::Context context(model);
+    float peak = 0.0f;
+    hba::kit::TopBarConfig config;
+    config.meter = [&peak] { return hba::kit::TopBarConfig::Meter{peak, peak, 0.0f}; };
+    hba::kit::TopBar bar(context, config);
+    bar.setBounds(0.0f, 0.0f, 1280.0f, 56.0f);
+    visage::FrameEventHandler handler;
+    bool asked = false;
+    handler.request_redraw = [&](visage::Frame* frame) { asked = asked || frame == &bar; };
+    const auto redraws = [&] {
+        asked = false;
+        bar.setEventHandler(&handler); // forgets the redraw already asked for, as drawing it would
+        bar.tick();
+        return asked;
+    };
+    for (int i = 0; i < 10; ++i)
+        redraws();
+
+    // Silence: the peak falls 0.6 dB a frame and reads "-inf" below -90 dB, 150 frames on, with no bar left. It goes on
+    // falling to -100 unseen.
+    peak = -100.0f;
+    int last = -1;
+    for (int frame = 0; frame < 300; ++frame)
+        if (redraws())
+            last = frame;
+    CHECK(last >= 148);
+    CHECK(last <= 151);
+
+    // A level steadier than the read-out's tenth of a dB and the bar's pixel.
+    int moved = 0;
+    for (int frame = 0; frame < 60; ++frame) {
+        peak = frame % 2 == 0 ? -20.01f : -20.02f;
+        moved += redraws() && frame > 0 ? 1 : 0;
+    }
+    CHECK(moved == 0);
 }
 
 TEST_CASE("Captions keep a unit's own case in the small capitals around it", "[ui]") {

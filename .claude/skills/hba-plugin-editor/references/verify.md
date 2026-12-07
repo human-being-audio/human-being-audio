@@ -41,7 +41,7 @@ line, coordinates in design pixels (1280×800):
 | `type TEXT` | types into the open text field (or the first visible one) and presses Return |
 | `param KEY VALUE`, `print KEY` | set / print a parameter |
 | `expect KEY VALUE [TOL]` | fail the script unless KEY holds VALUE: a parameter's key, or a route's `route.N.amount`, `.source`, `.dest`, `.points` (its response's breakpoints), `.at.X` (its response at X across); a drawn curve's `curve.N.points`, `.played`, `.at.X`; the player's `shapes.user`, `shapes.favourites` — N counts from 1. A product adds keys of its own through `ScriptHooks::value` (Ligature: `section.1.tonic`, `chord.1.2.beats`, `groove.1.6`, `part.2.mute`, `pins`, `undo`) |
-| `note on/off`, `tick N`, `wait MS`, `time N` | sound, advance frames, wait for workers, measure ms per frame |
+| `note on/off`, `tick N`, `wait MS`, `time N`, `still N` | sound, advance frames, wait for workers, measure ms per frame, fail if any of N idle frames redraws (naming what did) |
 | `size PERCENT` | show the editor at that size, as the size menu does (`size 80`: what a 1366×768 screen opens); coordinates stay in design pixels |
 | `shot FILE` | capture a 2560×1600 PNG (at 100 %) |
 

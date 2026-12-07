@@ -21,7 +21,8 @@ tick 10
 focus 7 0
 tick 10
 note off
-tick 40
+tick 90
 focus 0 0
 tick 30
 time 120
+still 120

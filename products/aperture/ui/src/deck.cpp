@@ -668,15 +668,6 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
     return page;
 }
 
-std::unique_ptr<Page> responsesPage(Context& ctx) {
-    auto page =
-        std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  RESPONSES", [&ctx] { return hba::kit::mappingTitle(ctx); });
-    Page& p = *page;
-    auto* editor = p.adopt(hba::kit::makeMappingEditor(ctx));
-    p.onLayout = [&p, editor] { editor->setBounds(0.0f, 0.0f, p.width(), p.height()); };
-    return page;
-}
-
 class Deck final : public Panel {
   public:
     explicit Deck(Context& ctx) : Panel(ctx) {
@@ -689,7 +680,7 @@ class Deck final : public Panel {
         for (int m = 0; m < kModCount; ++m)
             pages_.push_back(modPage(ctx, m));
         pages_.push_back(matrixPage(ctx));
-        pages_.push_back(responsesPage(ctx));
+        pages_.push_back(hba::kit::makeResponsesPage(ctx));
         pages_.push_back(makeLibrary(ctx));
         for (auto& page : pages_) {
             addChild(page.get());

@@ -19,11 +19,7 @@
 
 namespace hba::kit {
 
-// The editor, laid over a whole deck page (it leaves the page's eyebrow and title showing).
-std::unique_ptr<Panel> makeMappingEditor(Context& context);
-
-// The response editor's title: the source it is showing ("Macro 1 · Tone").
-std::string mappingTitle(const Context& context);
+std::unique_ptr<Panel> makeResponsesPage(Context& context);
 
 // A route's response drawn small (a matrix row's glyph, a list row): straight and faint when it has none.
 void drawMapGlyph(visage::Canvas& canvas, const Context& context, const Route& route, bool bipolar, float x, float y,

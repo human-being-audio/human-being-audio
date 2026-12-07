@@ -34,8 +34,8 @@ up 530 220
 wheel 530 250 1
 expect res1 0.708 0.01
 # A token click: LP 12 on the filter type row.
-down 124 575
-up 124 575
+down 124 596
+up 124 596
 tick 20
 expect filt1Type 1
 # A double-click in the response resets the cutoff and the resonance.
