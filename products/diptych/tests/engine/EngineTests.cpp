@@ -574,7 +574,7 @@ TEST_CASE("Diptych's reported tail covers a resonant burst's decay to -90 dBFS w
         Case{"LP 12 at 20 Hz, full resonance", alone(FilterModel::lp12, 20.0f, 1.0f), 20.0},
         Case{"BP 24 at 20 Hz, full resonance", alone(FilterModel::bp24, 20.0f, 1.0f), 20.0},
         Case{"Peak at 20 Hz, full resonance", alone(FilterModel::peak, 20.0f, 1.0f), 20.0},
-        Case{"MS-20 at 20 Hz, just under singing", alone(FilterModel::ms20, 20.0f, 0.94f), 20.0},
+        Case{"Sallen-Key at 20 Hz, just under singing", alone(FilterModel::ms20, 20.0f, 0.94f), 20.0},
         Case{"Vari LP at its steepest, near singing", alone(FilterModel::variLp, 100.0f, variRes, 1.0f), 100.0},
         Case{"Stagger 5, near singing", alone(FilterModel::stagger5, 100.0f, staggerRes), 100.0},
         Case{"Vowel, full focus", alone(FilterModel::vowel, 120.0f, 1.0f), 730.0},

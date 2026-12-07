@@ -1,0 +1,460 @@
+{
+  "tag": "diptych/v0.1.3",
+  "choices": {
+    "f1Model": [
+      "LP 12",
+      "LP 24",
+      "HP 12",
+      "HP 24",
+      "BP 12",
+      "BP 24",
+      "Notch",
+      "Peak",
+      "Allpass",
+      "Morph",
+      "Ladder 6",
+      "Ladder 12",
+      "Ladder 18",
+      "Ladder 24",
+      "MS-20",
+      "Vari LP",
+      "Vari HP",
+      "Vari BP",
+      "Vowel",
+      "Stagger 5",
+      "Comb+",
+      "Comb-",
+      "FreqShift"
+    ],
+    "f1On": [
+      "Off",
+      "On"
+    ],
+    "f2Model": [
+      "LP 12",
+      "LP 24",
+      "HP 12",
+      "HP 24",
+      "BP 12",
+      "BP 24",
+      "Notch",
+      "Peak",
+      "Allpass",
+      "Morph",
+      "Ladder 6",
+      "Ladder 12",
+      "Ladder 18",
+      "Ladder 24",
+      "MS-20",
+      "Vari LP",
+      "Vari HP",
+      "Vari BP",
+      "Vowel",
+      "Stagger 5",
+      "Comb+",
+      "Comb-",
+      "FreqShift"
+    ],
+    "f2On": [
+      "Off",
+      "On"
+    ],
+    "routing": [
+      "Serial",
+      "Parallel",
+      "Left/Right",
+      "Mid/Side"
+    ],
+    "link": [
+      "Off",
+      "On"
+    ],
+    "limit": [
+      "Off",
+      "On"
+    ],
+    "quality": [
+      "2×",
+      "4×",
+      "8×"
+    ],
+    "envSource": [
+      "Input",
+      "Sidechain"
+    ],
+    "mod1On": [
+      "Off",
+      "On"
+    ],
+    "mod1Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod1Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod1Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod1Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod1Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod1Loop": [
+      "Off",
+      "On"
+    ],
+    "mod1Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod2On": [
+      "Off",
+      "On"
+    ],
+    "mod2Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod2Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod2Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod2Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod2Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod2Loop": [
+      "Off",
+      "On"
+    ],
+    "mod2Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod3On": [
+      "Off",
+      "On"
+    ],
+    "mod3Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod3Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod3Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod3Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod3Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod3Loop": [
+      "Off",
+      "On"
+    ],
+    "mod3Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod4On": [
+      "Off",
+      "On"
+    ],
+    "mod4Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod4Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod4Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod4Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod4Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod4Loop": [
+      "Off",
+      "On"
+    ],
+    "mod4Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ]
+  },
+  "presets": [
+    {
+      "name": "Hot Ladder",
+      "category": "Character"
+    },
+    {
+      "name": "Rust Howl",
+      "category": "Character"
+    },
+    {
+      "name": "Worn Tape",
+      "category": "Character"
+    },
+    {
+      "name": "Hollow Reed",
+      "category": "Comb"
+    },
+    {
+      "name": "Jet Stream",
+      "category": "Comb"
+    },
+    {
+      "name": "Ping Chime",
+      "category": "Comb"
+    },
+    {
+      "name": "Tuned Pipe",
+      "category": "Comb"
+    },
+    {
+      "name": "Kick Duck",
+      "category": "Follower"
+    },
+    {
+      "name": "Quack Pedal",
+      "category": "Follower"
+    },
+    {
+      "name": "Snap Filter",
+      "category": "Follower"
+    },
+    {
+      "name": "Touch Acid",
+      "category": "Follower"
+    },
+    {
+      "name": "Init",
+      "category": "Init"
+    },
+    {
+      "name": "Barber Drift",
+      "category": "Phase"
+    },
+    {
+      "name": "Detune Field",
+      "category": "Phase"
+    },
+    {
+      "name": "Phase Bloom",
+      "category": "Phase"
+    },
+    {
+      "name": "Twin Notch",
+      "category": "Phase"
+    },
+    {
+      "name": "Half Wobble",
+      "category": "Rhythmic"
+    },
+    {
+      "name": "Ping Shutter",
+      "category": "Rhythmic"
+    },
+    {
+      "name": "Quarter Pump",
+      "category": "Rhythmic"
+    },
+    {
+      "name": "Sixteenth Gate",
+      "category": "Rhythmic"
+    },
+    {
+      "name": "Step Ladder",
+      "category": "Rhythmic"
+    },
+    {
+      "name": "Centre Drive",
+      "category": "Stereo"
+    },
+    {
+      "name": "Halo Sides",
+      "category": "Stereo"
+    },
+    {
+      "name": "Side Lift",
+      "category": "Stereo"
+    },
+    {
+      "name": "Split Decks",
+      "category": "Stereo"
+    },
+    {
+      "name": "Booth Sweep",
+      "category": "Sweeps"
+    },
+    {
+      "name": "Glass Riser",
+      "category": "Sweeps"
+    },
+    {
+      "name": "Radio Dial",
+      "category": "Sweeps"
+    },
+    {
+      "name": "Slow Tide",
+      "category": "Sweeps"
+    },
+    {
+      "name": "Jaw Talk",
+      "category": "Vowel"
+    },
+    {
+      "name": "Loud Mouth",
+      "category": "Vowel"
+    },
+    {
+      "name": "Sung Note",
+      "category": "Vowel"
+    },
+    {
+      "name": "Twin Choir",
+      "category": "Vowel"
+    }
+  ]
+}

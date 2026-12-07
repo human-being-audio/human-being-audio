@@ -139,7 +139,7 @@ TABLE = {
         "Drag: shiftMs 1",
     ],
     # Jungle
-    "amen": [
+    "jungle-break": [
         "Ghosts: density 0.5 slow",
         "Strip: density -0.5",
         "Build: motion1Depth 1",
@@ -149,7 +149,7 @@ TABLE = {
         "Rush: shiftMs -0.5, density 0.2",
         "Lazy: shiftMs 0.8",
     ],
-    "think": [
+    "funk-break": [
         "Ghosts: density 0.5",
         "Strip: density -0.5",
         "Build: motion1Depth 1",
@@ -223,7 +223,7 @@ TABLE = {
         "Push: shiftMs -0.6",
         "Drag: shiftMs 1",
     ],
-    "strike-body-amen-ghosts": [
+    "strike-body-jungle-ghosts": [
         "Ghosts: density 0.5",
         "Strip: density -0.5",
         "Build: motion1Depth 1",
@@ -321,15 +321,15 @@ MOTION = {
     "liquid": {1: BUILD, 2: HAND},
     "techstep": {1: BUILD, 2: CALL},
     "halftime": {1: BUILD, 2: HAND},
-    "amen": {1: BUILD, 2: CALL},
-    "think": {1: BUILD, 2: CHOP},
+    "jungle-break": {1: BUILD, 2: CALL},
+    "funk-break": {1: BUILD, 2: CHOP},
     "breaks": {1: BUILD, 2: HAND},
     "ukg": {1: "Ramp up | 8 bars: density 0.8", 2: HAND},
     "afro": {1: BUILD, 2: BOUNCE},
     "footwork": {1: BUILD, 2: CALL},
     "bass-140": {1: BUILD, 2: CHOP},
     "strike-body-neuro-snare": {1: BUILD, 2: HAND},
-    "strike-body-amen-ghosts": {1: BUILD, 2: HAND},
+    "strike-body-jungle-ghosts": {1: BUILD, 2: HAND},
     "strike-body-kick-engine": {1: BUILD, 2: CHOP},
     "strike-body-metallic-poly": {1: BUILD, 2: CALL},
     "slicer-ukg-chord-stabs": {1: SWELL, 2: HAND},

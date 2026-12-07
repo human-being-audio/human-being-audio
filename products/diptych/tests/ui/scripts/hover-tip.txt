@@ -1,0 +1,56 @@
+# A control's sentence shows once the pointer rests on it, beside it and inside the editor at every size, and goes
+# on a press, a wheel turn or a key until the pointer leaves. Run with presets/init.json.
+focus 0
+tick 15
+# Cutoff's value (column 1, row 1): nothing before the delay, and a move starts the wait again.
+hover 947 511 300
+expect tip 0
+hover 950 511 400
+expect tip 0
+tick 18
+expect tip 1
+expect tip.f1Cutoff 1
+expect tip.clear 1
+shot tip-cutoff.png
+# A press on On (at 71, 640) hides its sentence, and it stays hidden while the pointer stays.
+hover 71 640
+expect tip.f1On 1
+down 71 640
+up 71 640
+expect f1On 0
+expect tip 0
+hover 72 640
+expect tip 0
+# Leaving for Level (column 2, row 3) shows Level's; a key (to On, the control last clicked) hides it.
+hover 1105 627
+expect tip.f1Level 1
+expect tip.clear 1
+key Right
+expect f1On 1
+expect tip 0
+# A wheel turn over Resonance (column 2, row 1) hides its sentence.
+hover 1104 511
+expect tip.f1Res 1
+wheel 1104 511 1
+expect tip 0
+hover 1105 511
+expect tip 0
+# Macro 1, on the editor's bottom edge: the sentence goes above it, inside, at every step of the size menu.
+hover 106 770
+expect tip.macro1 1
+expect tip.clear 1
+size 70
+expect tip.clear 1
+size 200
+expect tip.clear 1
+size 100
+shot tip-macro.png
+# Link, by the editor's right edge (on Circuit, at 1120, 320).
+hover 1120 320
+expect tip.link 1
+expect tip.clear 1
+size 70
+expect tip.clear 1
+size 125
+expect tip.clear 1
+size 100

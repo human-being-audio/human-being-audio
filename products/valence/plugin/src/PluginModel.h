@@ -56,6 +56,7 @@ class PluginModel final : public ui::Model {
     double sampleRate() const override { return processor_.engine().sampleRate(); }
 
     void refreshVisuals() override { visuals_ = processor_.telemetry.read(); }
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
     const TelemetrySnapshot& visuals() override { return visuals_; }
 
     std::string presetName() const override { return processor_.presets.currentName(); }

@@ -15,10 +15,10 @@
       {
         "category": "Jungle",
         "presets": [
-          "Amen 172 Chopper",
           "Asym Tube Jungle Roller",
+          "Break 172 Chopper",
           "Ghost Roll 16s",
-          "Squarepusher Fill",
+          "Jungle Fill",
           "Steppers Tight",
           "Sub-Safe Break",
           "Syncopated Reverse"
@@ -28,10 +28,10 @@
         "category": "Neuro",
         "presets": [
           "Digital Wrap Break Shred",
-          "Folded Amen",
+          "Folded Break",
           "Neuro Crunch",
           "Resonant Sweep",
-          "Soft Bounce Amen Rail",
+          "Soft Bounce Break Rail",
           "Sub-Locked Filth",
           "Transient Snap"
         ]
@@ -171,7 +171,7 @@
       {
         "category": "Breaks",
         "presets": [
-          "Amen Mangler",
+          "Break Mangler",
           "Break Mid Punch",
           "Halftime Stomp",
           "Jungle Snare Ring",
@@ -186,7 +186,7 @@
           "Env Acid Snap",
           "Env Chew Wah",
           "Free Retrig Snarl",
-          "Pitch FM Vocaloid",
+          "Pitch FM Vowels",
           "Sidechain FM Grit",
           "Sidechain Pump Jaw"
         ]
@@ -209,12 +209,12 @@
           "Acid Hollow",
           "Asym Tube Subterranean",
           "Async Neuro Chew",
-          "Buchla Serpent",
           "Mid-Only Growl",
           "Neuro Chew",
           "Reese Jaw Split",
           "Sine Fold Reese",
-          "Subterranean Drift"
+          "Subterranean Drift",
+          "West Fold Serpent"
         ]
       },
       {
@@ -271,7 +271,7 @@
       },
       {
         "category": "Jungle",
-        "presets": ["Amen", "Think"]
+        "presets": ["Funk Break", "Jungle Break"]
       },
       {
         "category": "MIDI Slicer",
@@ -286,7 +286,7 @@
       {
         "category": "Strike Body",
         "presets": [
-          "Strike Body: Amen Ghosts",
+          "Strike Body: Jungle Ghosts",
           "Strike Body: Kick Engine",
           "Strike Body: Metallic Poly",
           "Strike Body: Neuro Snare"
@@ -358,7 +358,7 @@
       {
         "category": "Clap & Slap",
         "presets": [
-          "Hyperpop SOPHIE Slap",
+          "Hyperpop Slap",
           "Layered Neuro Clap",
           "Soft Bounce Industrial Clap",
           "Warehouse Rim Clap"
@@ -388,9 +388,9 @@
           "Halftime Brick Snare",
           "Hollow Clank Snare",
           "Liquid Rim Snare",
-          "Mefjus Steel Snap",
           "Neuro Crack 185Hz",
           "Rectifier Neuro Snare",
+          "Steel Snap",
           "Studio Acoustic Brass"
         ]
       },
@@ -409,6 +409,17 @@
   "lineage": {
     "categories": [
       {
+        "category": "Digital",
+        "presets": [
+          "Grain Choir Poly",
+          "Grain Formant Bass",
+          "Key Crush Viper",
+          "Saw Stack Fuzz",
+          "Soft Sync Velvet",
+          "TZFM Mercury Whip"
+        ]
+      },
+      {
         "category": "Halftime",
         "presets": [
           "Freeze Monolith",
@@ -422,11 +433,11 @@
         "presets": [
           "12-Pole Canyon",
           "Bode Helical Neuro",
-          "Buchla Iron Fang",
           "Comb Resin Roller",
           "Formant Crawler",
           "Post-P1 Acid Growl",
-          "Rectifier Fang"
+          "Rectifier Fang",
+          "West Fold Iron Fang"
         ]
       },
       {
@@ -465,17 +476,6 @@
           "Speaker-Safe Warm Sub",
           "Strata Sub Halo",
           "Sub Fold Boiler"
-        ]
-      },
-      {
-        "category": "Virus",
-        "presets": [
-          "Grain Choir Poly",
-          "Grain Formant Bass",
-          "HyperSaw Chili",
-          "Rate+Follow Viper",
-          "Soft Sync Velvet",
-          "TZFM Mercury Whip"
         ]
       }
     ],
@@ -648,7 +648,7 @@
           "House — Classic Piano",
           "Indie — Broken Guitar",
           "Lo-Fi — Cozy Sunday",
-          "Neo-Soul — Warm Rhodes",
+          "Neo-Soul — Warm Tines",
           "Nu-Disco — Funk Octave",
           "Pop — Classic 4-Chord",
           "Pop — Modern Dark",
@@ -709,9 +709,9 @@
         "presets": [
           "Acid Ladder Squelch",
           "Acid Vocal Growl",
-          "Curry Screamer Acid",
           "Dual-Notch Psy Acid",
           "Hollow Square Acid",
+          "Mid Drive Acid",
           "Rubber Self-Osc Acid",
           "Soft-Asym 303 Overdrive",
           "Techno Rumble Acid"
@@ -724,7 +724,7 @@
       {
         "category": "Leads",
         "presets": [
-          "HyperSaw Cathedral",
+          "Saw Stack Cathedral",
           "Split Horizon Lead",
           "Sync Viper Lead"
         ]
@@ -774,15 +774,15 @@
         "presets": [
           "Asym Reese Monolith",
           "Bristol Chest Reese",
-          "Chili Stomp Reese",
           "Custom Wobble Reese",
           "Detune Swarm Monster",
           "Dual Notch Phased Reese",
+          "Fuzz Stomp Reese",
           "Halftime Sub Drone",
           "Hollow Pulse Reese",
-          "HyperPulse Reese Wall",
           "Jungle 96 Darkside",
           "Liquid Silk Roller",
+          "Pulse Stack Reese Wall",
           "Split Stereo Wall",
           "Uni 4x LFO Swarm",
           "Velvet Wobble Reese"
@@ -888,7 +888,7 @@
       {
         "category": "Breakbeat & Drums",
         "presets": [
-          "Amen Transient Scalpel",
+          "Break Transient Scalpel",
           "Dispersion Kick Whip",
           "Drum Bus Snap Bench",
           "Jungle Break Crusher",
@@ -933,11 +933,11 @@
         "category": "Neuro Bass",
         "presets": [
           "Acid Ladder Monolith",
-          "Buchla Reese Splitter",
           "Neuro Mid Slicer",
           "Reese Z-Plane Furnace",
           "Sub-Locked Growl Rack",
-          "Talking Stagger Monster"
+          "Talking Stagger Monster",
+          "West Fold Reese Splitter"
         ]
       },
       {
@@ -1133,12 +1133,12 @@
         "category": "Suction",
         "presets": [
           "Autonomic Suction",
-          "Burial Fishbone",
           "Dark Swell",
+          "Fishbone",
           "Ghost Snare Pull",
           "Half-Bar Inhale",
-          "Photek Rim Gate",
-          "Reverse Vacuum"
+          "Reverse Vacuum",
+          "Rim Gate"
         ]
       }
     ],

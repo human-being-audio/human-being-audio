@@ -13,7 +13,7 @@ namespace vl {
 
 namespace {
 constexpr std::array<std::string_view, 8> kOscModes{
-    "HyperSaw", "Classic VA", "Wavetable", "WavePWM", "Formant", "HyperPulse", "Grain", "TZFM",
+    "Saw Stack", "Classic VA", "Wavetable", "WavePWM", "Formant", "Pulse Stack", "Grain", "TZFM",
 };
 
 constexpr std::array<std::string_view, 17> kWaveBanks{
@@ -39,13 +39,13 @@ constexpr std::array<std::string_view, 13> kFilt2Types{
 constexpr std::array<std::string_view, 4> kFilterRoutings{"Serial 4", "Serial 6", "Parallel", "Split"};
 
 constexpr std::array<std::string_view, 17> kSatTypes{
-    "Off",        "Light Asym",   "Soft Asym",    "Tube Asym",  "Hard Asym",   "Parabolic C1",
-    "Sine Fold",  "Digital Wrap", "Bit/Rate",     "Rectifier",  "Soft Bounce", "Rate+Follow",
-    "Mint Drive", "Curry Drive",  "Saffron Fuzz", "Onion Bite", "Chili Metal",
+    "Off",          "Light Asym",   "Soft Asym",  "Tube Asym",   "Hard Asym",   "Parabolic C1",
+    "Sine Fold",    "Digital Wrap", "Bit/Rate",   "Rectifier",   "Soft Bounce", "Key Crush",
+    "Bright Drive", "Mid Drive",    "Scoop Fuzz", "Octave Fuzz", "Metal Fuzz",
 };
 
 constexpr std::array<std::string_view, 8> kCharacterModes{
-    "Clean", "Vintage Air", "Analog Boost", "Disperser", "Fixed-Pt 24", "Bass Enhancer", "Stereo Wide", "Speaker Cab",
+    "Clean", "Vintage Air", "Sub Boost", "Disperser", "Fixed-Pt 24", "Bass Enhancer", "Stereo Wide", "Speaker Cab",
 };
 
 // The lane shapes and modes in hba::dsp::LaneWaveform's and LaneMode's order, in the words Tract Form uses.

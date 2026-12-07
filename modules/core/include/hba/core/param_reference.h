@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace hba::core {
@@ -185,10 +186,11 @@ inline std::string withoutCarriageReturns(std::string text) {
 // The reference for `specs`, a product's table (each spec has key, name, kind with toggle and choice
 // enumerators, min, max, def, unit, choices and automatable, as hba::host::makeParameterLayout reads them).
 // `format(spec, value)` is the product's own value text; `sectionOf(spec, index)` the page or section the
-// editor shows it on. Throws std::logic_error naming the parameter when a section, a unit or a value's text is
-// missing.
-template <typename Specs, typename Format, typename SectionOf>
-std::string parameterReferenceJson(std::string_view slug, const Specs& specs, Format&& format, SectionOf&& sectionOf) {
+// editor shows it on; `describe(spec)` what it does to the sound (param_help.h), written when there is one. Throws
+// std::logic_error naming the parameter when a section, a unit or a value's text is missing.
+template <typename Specs, typename Format, typename SectionOf, typename Describe>
+std::string parameterReferenceJson(std::string_view slug, const Specs& specs, Format&& format, SectionOf&& sectionOf,
+                                   Describe&& describe) {
     using reference_detail::field;
     using reference_detail::quote;
     std::string out = "{\n  \"product\": ";
@@ -245,11 +247,19 @@ std::string parameterReferenceJson(std::string_view slug, const Specs& specs, Fo
         field(out, "default", text(spec.def));
         out += ", \"automatable\": ";
         out += spec.automatable ? "true" : "false";
+        if (const std::string_view description = describe(spec); !description.empty())
+            field(out, "description", description);
         out += "}";
         ++index;
     }
     out += "\n  ]\n}\n";
     return out;
+}
+
+template <typename Specs, typename Format, typename SectionOf>
+std::string parameterReferenceJson(std::string_view slug, const Specs& specs, Format&& format, SectionOf&& sectionOf) {
+    return parameterReferenceJson(slug, specs, std::forward<Format>(format), std::forward<SectionOf>(sectionOf),
+                                  [](const auto&) { return std::string_view(); });
 }
 
 // What is wrong with the reference at `path` against `json`, the one the table generates: empty when they match.

@@ -45,7 +45,7 @@
     "padX": 0.5,
     "padY": 0.5,
     "padProgram": "Strata",
-    "coreMode": "Virus Grain",
+    "coreMode": "Formant Grain",
     "filt1Mode": "Comb",
     "driveType": "Tube",
     "filt2Mode": "LP 12",

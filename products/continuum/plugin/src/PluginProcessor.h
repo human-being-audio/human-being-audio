@@ -10,6 +10,7 @@
 #include "cn/engine.h"
 
 #include <hba/dsp/control.h>
+#include <hba/host/midi_learn.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
@@ -23,6 +24,7 @@
 namespace cn {
 
 class PluginProcessor final : public juce::AudioProcessor,
+                              public hba::host::MidiLearnHost,
                               private juce::AudioProcessorValueTreeState::Listener,
                               private juce::Timer {
   public:
@@ -51,6 +53,7 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     double currentSampleRate() const noexcept { return sampleRate_.load(std::memory_order_relaxed); }
     double currentBpm() const noexcept { return lastBpm_.load(std::memory_order_relaxed); }
@@ -147,6 +150,9 @@ class PluginProcessor final : public juce::AudioProcessor,
     CaptureRef pendingCapture_;
     bool pendingClearUserAudio_ = false;
     bool wasBypassed_ = false;
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

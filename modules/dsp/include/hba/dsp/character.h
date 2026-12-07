@@ -2,7 +2,7 @@
 // Reusable stereo Character engine inspired by DSP56300 hardware color stages:
 //   - Clean:        bit-transparent bypass
 //   - Vintage Air:  gentle +1.65 dB @ 16.5 kHz high-shelf (hardware BLIT air sheen)
-//   - Analog Boost: +3.8 dB @ 68 Hz low-shelf + -1.5 dB @ 285 Hz mud dip + parabolic soft clip
+//   - Sub Boost: +3.8 dB @ 68 Hz low-shelf + -1.5 dB @ 285 Hz mud dip + parabolic soft clip
 //   - Disperser:      8-pole flat-magnitude allpass phase smear (pairs at 82 / 132 / 215 / 355 Hz)
 //   - Fixed-Pt 24:    S1 headroom limiting + TPDF-dithered rounding to 1/16384 steps + 13.5 kHz air shelf
 //   - Bass Enhancer:  +4.4 dB @ 58 Hz peak + tanh-saturated (odd-harmonic) sub below 155 Hz

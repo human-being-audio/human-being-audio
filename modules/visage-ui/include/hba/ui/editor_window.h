@@ -36,6 +36,8 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
         window_.onResize() += [this] { layout(); };
         window_.setAcceptsKeystrokes(true);
         window_.onKeyPress() = [this](const visage::KeyEvent& key) {
+            if (onKeyInput)
+                onKeyInput();
             if (key.keyCode() == visage::KeyCode::Tab && !key.isMainModifier()) {
                 std::vector<visage::Frame*> controls;
                 const auto visit = [&](auto& self, visage::Frame& frame) -> void {
@@ -160,6 +162,8 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
 
     std::function<void(visage::Canvas&, float, float)> onDrawBackground;
     std::function<void()> onBeforeLiveTick;
+    // A key no control took.
+    std::function<void()> onKeyInput;
 
   private:
     ContextT& context_;

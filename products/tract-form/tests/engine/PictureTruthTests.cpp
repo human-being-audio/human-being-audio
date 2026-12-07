@@ -183,7 +183,7 @@ TEST_CASE("the response at the cutoff rises with resonance up to self-oscillatio
             last = db;
         }
     }
-    // The ladders reach self-oscillation at k = 4, the MS-20 at k = 2.
+    // The ladders reach self-oscillation at k = 4, the Sallen-Key at k = 2.
     CHECK(ladderFeedback(filterSelfOscillationRes(FilterType::ladder)) == Catch::Approx(4.0));
     CHECK(postPole1Feedback(filterSelfOscillationRes(FilterType::postPole1)) == Catch::Approx(4.0));
     CHECK(korg35Feedback(filterSelfOscillationRes(FilterType::ms20)) == Catch::Approx(2.0));

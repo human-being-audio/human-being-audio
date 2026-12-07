@@ -100,7 +100,7 @@ Motion curves beside its groove bank.
 - `cutline-render --preset preset.json` renders a preset to MIDI (`--mid out.mid`) or its audition kit to a 32-bit
   float WAV (`--wav out.wav`).
 - `cl-ui-snapshot out.png [preset.json] [page] [tab] [--play FRAMES] [--fill]` renders the editor off-screen with the
-  real engine playing; `cl-ui-snapshot --script tests/ui/scripts/grid.txt presets/amen.json` drives it (the scripts
+  real engine playing; `cl-ui-snapshot --script tests/ui/scripts/grid.txt presets/jungle-break.json` drives it (the scripts
   run as tests).
 - The Cutline 3 design documents, as they stood before their rules became tests: the
   [groove model](https://github.com/human-being-audio/human-being-audio/blob/dcdb0ea9d67315c5239e4313fc5d2b4fc9f535a3/products/cutline/docs/specs/2026-11-26-groove-model-design.md),

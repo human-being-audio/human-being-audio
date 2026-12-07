@@ -586,7 +586,8 @@ class NativeQualityTests(unittest.TestCase):
                 with self.subTest(product=product, path=path):
                     self.assertIn(product, native.affected(CATALOGUE, [path]))
         self.assertGreater(found, 0)
-        self.assertEqual(native.affected(CATALOGUE, ["modules/plugin-host/tests/ProgramListTests.cpp"]), CATALOGUE)
+        for shared in ("ProgramListTests.cpp", "AboutTests.cpp", "MidiLearnTests.cpp"):
+            self.assertEqual(native.affected(CATALOGUE, [f"modules/plugin-host/tests/{shared}"]), CATALOGUE)
 
     def test_main_reruns_only_the_jobs_whose_caches_went_stale(self):
         plugins = [p for p in self.products if p != "livecut-redux"]

@@ -39,7 +39,7 @@
     {"id": "subAnchor", "name": "Sub-Anchor", "section": "Sub", "kind": "continuous", "unit": "%", "min": "0.0%", "max": "100%", "default": "78%", "automatable": true},
     {"id": "subWarmth", "name": "Sub Warmth", "section": "Sub", "kind": "continuous", "unit": "%", "min": "0.0%", "max": "100%", "default": "35%", "automatable": true},
     {"id": "subCutoff", "name": "Sub X-Over", "section": "Sub", "kind": "continuous", "unit": "Hz", "min": "45.0 Hz", "max": "120 Hz", "default": "84.0 Hz", "automatable": true},
-    {"id": "driveModel", "name": "Shaper", "section": "Shape", "kind": "choice", "choices": ["Tube", "Buchla Fold", "Tri Fold", "Sine Fold", "Clip", "Parabolic", "Asym 7:1", "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce"], "default": "Tube", "automatable": true},
+    {"id": "driveModel", "name": "Shaper", "section": "Shape", "kind": "choice", "choices": ["Tube", "West Fold", "Tri Fold", "Sine Fold", "Clip", "Parabolic", "Asym 7:1", "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce"], "default": "Tube", "automatable": true},
     {"id": "filterMode", "name": "Filter Mode", "section": "Shape", "kind": "choice", "choices": ["LP 12", "LP 24", "Bandpass", "Neuro Notch", "Post-P1", "Stagger 5", "FreqShift", "VariSlope"], "default": "LP 12", "automatable": true},
     {"id": "glideMs", "name": "Key Glide", "section": "Play", "kind": "continuous", "unit": "ms", "min": "0.00 ms", "max": "1.00 s", "default": "55.3 ms", "automatable": true},
     {"id": "attackMs", "name": "Attack", "section": "Play", "kind": "continuous", "unit": "ms", "min": "2.50 ms", "max": "3.50 s", "default": "27.6 ms", "automatable": true},

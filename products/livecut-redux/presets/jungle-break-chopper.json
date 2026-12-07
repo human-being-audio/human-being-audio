@@ -1,0 +1,118 @@
+{
+    "format": "livecut-redux-preset",
+    "version": 3,
+    "name": "Break 172 Chopper",
+    "category": "Jungle",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "procedure": "CutProc11",
+        "grid": "16",
+        "phraseMin": 2.0,
+        "phraseMax": 4.0,
+        "seed": 4.0,
+        "fade": 2.5,
+        "swing": 0.54,
+        "accent": 0.35,
+        "stutter": 0.85,
+        "stutterArea": 0.5,
+        "repeatsMin": 0.0,
+        "repeatsMax": 2.0,
+        "subAnchor": 95.0,
+        "limiter": true
+    },
+    "macroNames": [
+        "Chop",
+        "Repeat",
+        "Choke",
+        "Swing",
+        "Ghost",
+        "Reverse",
+        "Plain",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "stutterArea",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 1",
+            "dest": "repeatsMax",
+            "amount": 1.0,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 2",
+            "dest": "repeatsMin",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "gate",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "ampMax",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "accent",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "reverse",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "repeatsMax",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "stutter",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
+}

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "bn/renamed.h"
 #include "bn/ui/model.h"
 
 #include <hba/host/preset_save_dialog.h>
@@ -30,6 +31,7 @@ class PluginModel final : public ui::Model {
     void end(ParamId id) override;
 
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
     const ui::Visuals& visuals() override { return visuals_; }
 
     ModRoute modRoute(int slot) const override;
@@ -49,7 +51,7 @@ class PluginModel final : public ui::Model {
     std::string macroName(int k) const override;
     void setMacroName(int k, const std::string& name) override;
 
-    std::vector<std::string> favourites() const override { return library_.favourites(); }
+    std::vector<std::string> favourites() const override { return library_.favourites(kRenamedFavourites, presets()); }
     bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
     std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
     bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }

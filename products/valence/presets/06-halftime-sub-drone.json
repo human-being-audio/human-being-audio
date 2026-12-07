@@ -1,7 +1,7 @@
 {
     "name": "Halftime Sub Drone",
     "category": "Reese",
-    "osc1Mode": "HyperSaw",
+    "osc1Mode": "Saw Stack",
     "osc1Wave": "Prism Saw",
     "hyperDensity": 6.5,
     "hyperDetune": 0.4,

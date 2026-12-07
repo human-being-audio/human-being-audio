@@ -16,7 +16,7 @@ constexpr CornerSpec makeCorner(std::array<SectionSpec, kNumStages> stages, floa
 // across all 7 formants & anti-formants, while sloped LP/HP corners (e.g. Acid
 // Ladder) rely on analytical passband auto-makeup in resolveLattice().
 const std::array<CubeSpec, kNumCubes> kFactoryCubes{{
-    // 0: Neuro Chew — iconic E-MU Morpheus talking bass cube
+    // 0: Neuro Chew — talking bass cube
     {"Neuro Chew",
      {"Vocal chew", "Phaser comb", "Hollow acid", "Metal ridge", "u-Throat", "Triple notch", "Razor formant",
       "Acid scream"},

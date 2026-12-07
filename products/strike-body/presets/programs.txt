@@ -1,12 +1,12 @@
 01 Neuro Crack 185Hz.json
-02 Mefjus Steel Snap.json
+02 Steel Snap.json
 03 Liquid Rim Snare.json
 04 Halftime Brick Snare.json
 05 Studio Acoustic Brass.json
 06 Hollow Clank Snare.json
 25 Rectifier Neuro Snare.json
 12 Layered Neuro Clap.json
-13 Hyperpop SOPHIE Slap.json
+13 Hyperpop Slap.json
 14 Warehouse Rim Clap.json
 26 Soft Bounce Industrial Clap.json
 15 Kirchhoff Anvil Hit.json

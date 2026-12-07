@@ -78,7 +78,7 @@ MACROS = {
         m("Grit", fmAmount=1.0),
         m("Width", spread=1.0),
     ],
-    "buchla-serpent.json": [
+    "west-fold-serpent.json": [
         m("Scream", morphY=1.0, morphZ=0.6),
         m("Throat", morphX=-1.0, morphZ=0.6),
         m("Fold", drive=1.0, outputGain=-0.2),
@@ -138,7 +138,7 @@ MACROS = {
         m("Grit", fmAmount=1.0),
         m("Width", spread=1.0),
     ],
-    "amen-mangler.json": [
+    "break-mangler.json": [
         m("Radio", morphX=1.0, morphY=-0.6),
         m("Lofi", morphZ=1.0, morphX=0.5),
         m("Fold", drive=1.0, outputGain=-0.1),
@@ -238,7 +238,7 @@ MACROS = {
         m("Damp", res=-1.0),
         m("Width", spread=1.0),
     ],
-    "pitch-fm-vocaloid.json": [
+    "pitch-fm-vowels.json": [
         m("Vowel", morphX=1.0, morphZ=1.0),
         m("Nasal", morphY=1.0, morphZ=1.0),
         m("Robot", fmAmount=1.0),

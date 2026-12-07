@@ -1,6 +1,8 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include "tf/renamed.h"
+#include <hba/core/test/renamed.h>
 #include <hba/host/editor_scale.h>
 #include <memory>
 
@@ -1043,4 +1045,57 @@ TEST_CASE("an import tells once about the files Tract Form can't read, writes no
     CHECK(folder.getChildFile("Imported B.json").existsAsFile());
     bank.userFolder = userFolder;
     root.deleteRecursively();
+}
+
+TEST_CASE("a preset saved with a choice's old label is imported and read as its new one", "[plugin][presets]") {
+    Preset preset;
+    preset.name = "Old Labels";
+    int renamedChoices = 0;
+    for (std::size_t i = 0; i < kParams.size(); ++i) {
+        for (const auto& renamed : kRenamedLabels) {
+            const auto& choices = kParams[i].choices;
+            const auto at = std::find(choices.begin(), choices.end(), renamed.is);
+            if (at != choices.end()) {
+                preset.params.values[i] = static_cast<float>(at - choices.begin());
+                ++renamedChoices;
+            }
+        }
+    }
+    REQUIRE(renamedChoices >= static_cast<int>(kRenamedLabels.size()));
+    auto old = hba::core::Json::parse(serialisePreset(preset));
+    for (std::size_t i = 0; i < kParams.size(); ++i)
+        for (const auto& renamed : kRenamedLabels)
+            hba::core::test::restoreOldLabel(old, kParams[i].key, renamed);
+    const auto oldText = old.dump();
+    for (const auto& renamed : kRenamedLabels)
+        REQUIRE(oldText.find("\"" + std::string(renamed.was) + "\"") != std::string::npos);
+
+    Host host;
+    PluginModel model(host.processor);
+    juce::Component over;
+    auto& bank = host.processor.programs.bank();
+    const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                          .getChildFile("hba-import-" + juce::String(juce::Random::getSystemRandom().nextInt64()));
+    const auto source = root.getChildFile("Chosen");
+    const auto folder = root.getChildFile("Presets");
+    REQUIRE(source.createDirectory());
+    const auto file = source.getChildFile("old-labels.json");
+    REQUIRE(file.replaceWithText(juce::String::fromUTF8(oldText.c_str())));
+    const auto userFolder = bank.userFolder;
+    bank.userFolder = folder;
+    const auto written = folder.getChildFile("Old Labels.json");
+    {
+        hba::host::PresetLibrary library(host.processor.programs, model, over);
+        library.importFiles({hba::host::utf8Path(file.getFullPathName().toStdString())});
+        for (int turn = 0; turn < 2000 && !written.existsAsFile(); ++turn) {
+            juce::Thread::sleep(1);
+            runMessageLoop();
+        }
+    }
+    bank.userFolder = userFolder;
+    REQUIRE(written.existsAsFile());
+    const auto read = Presets::parseUser(written.loadFileAsString().toStdString());
+    root.deleteRecursively();
+    REQUIRE(read.has_value());
+    CHECK(read->params.values == preset.params.values);
 }

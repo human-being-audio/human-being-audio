@@ -1,0 +1,133 @@
+"""What each product's releases shipped by name: its parameters' choice labels and its factory presets (name and
+category, which a favourite's key joins). A later build loads every one, by its old name through the product's
+renamed.h. test_released_names.py checks the names pinned here, and reads from git the names of every release tag
+newer than a product's fixture (every tag, for a product without one).
+
+Refreshing is optional. It folds the releases newer than a fixture into it, so the check holds in a clone without
+the release tags and reads fewer tags in one with them. A refresh only adds: a name a release shipped stays pinned
+for good, and the fixture's tag becomes the newest release folded in.
+
+    python3 factory/release/released_names.py [slug ...]
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = Path(__file__).with_name("fixtures") / "released-names"
+_TAG = re.compile(r"([a-z0-9-]+)/v(\d+)\.(\d+)\.(\d+)")
+
+
+def _git(root: Path, *args: str, stdin: bytes | None = None, check: bool = True) -> bytes:
+    return subprocess.run(["git", *args], cwd=root, check=check, capture_output=True, input=stdin).stdout
+
+
+def version(tag: str) -> tuple[int, int, int]:
+    match = _TAG.fullmatch(tag)
+    if match is None:
+        raise ValueError(f"{tag} is not a release tag, <slug>/vX.Y.Z")
+    major, minor, patch = (int(part) for part in match.groups()[1:])
+    return major, minor, patch
+
+
+def release_tags(root: Path = ROOT) -> dict[str, list[str]]:
+    """Each released product's tags, <slug>/vX.Y.Z, oldest first; empty where the tags were not fetched."""
+    tags: dict[str, list[str]] = {}
+    for tag in _git(root, "tag", "--list", "*/v*").decode().split():
+        if match := _TAG.fullmatch(tag):
+            tags.setdefault(match.group(1), []).append(tag)
+    return {slug: sorted(found, key=version) for slug, found in sorted(tags.items())}
+
+
+def _read(root: Path, blobs: dict[str, str]) -> dict[str, str]:
+    """Each path's blob ({path: object id}), in one git process. A blob-less clone (as a sparse checkout is) would
+    fetch the blobs it lacks one by one as they are read, so they are fetched first, at once."""
+    if not blobs:
+        return {}
+    for line in _git(root, "config", "--get-regexp", r"^remote\..+\.promisor$", check=False).decode().splitlines():
+        key, value = line.rsplit(" ", 1)
+        if value == "true":
+            _git(root, "fetch", "-q", "--no-tags", "--no-write-fetch-head", "--filter=blob:none",
+                 key[len("remote."):-len(".promisor")], *blobs.values())
+    out = _git(root, "cat-file", "--batch", stdin="".join(f"{oid}\n" for oid in blobs.values()).encode())
+    files: dict[str, str] = {}
+    at = 0
+    for path in blobs:
+        end = out.index(b"\n", at)
+        if out[at:end].endswith(b" missing"):
+            raise LookupError(f"git has no {path} ({blobs[path]}) here")
+        size = int(out[at:end].split()[-1])
+        files[path] = out[end + 1:end + 1 + size].decode("utf-8")
+        at = end + 1 + size + 1
+    return files
+
+
+def shipped(slug: str, tag: str, root: Path = ROOT) -> dict:
+    """The names a release shipped, read from its tag in two git processes (four in a blob-less clone)."""
+    parameters_path = f"products/{slug}/docs/parameters.json"
+    listed = _git(root, "ls-tree", "-r", "-z", tag, "--", parameters_path, f"products/{slug}/presets/")
+    blobs = {path: entry.split()[2] for entry, path in
+             (item.split("\t", 1) for item in listed.decode().split("\0") if item)}
+    files = _read(root, {path: oid for path, oid in blobs.items() if path.endswith(".json")})
+    parameters = json.loads(files.pop(parameters_path))["parameters"] if parameters_path in files else []
+    presets = [{"name": preset["name"], "category": preset.get("category", "")}
+               for preset in (json.loads(text) for text in files.values())]
+    return {
+        "tag": tag,
+        "choices": {p["id"]: p["choices"] for p in parameters if p.get("choices")},
+        "presets": sorted(presets, key=lambda p: (p["category"], p["name"])),
+    }
+
+
+def fold(pinned: dict | None, release: dict) -> dict:
+    """The pinned names with a release's added; none is dropped, and the tag is the newer of the two."""
+    if pinned is None:
+        return release
+    choices = {key: list(labels) for key, labels in pinned["choices"].items()}
+    for key, labels in release["choices"].items():
+        known = choices.setdefault(key, [])
+        known += [label for label in labels if label not in known]
+    presets = {(p["category"], p["name"]) for p in pinned["presets"] + release["presets"]}
+    return {
+        "tag": max(pinned["tag"], release["tag"], key=version),
+        "choices": choices,
+        "presets": [{"name": name, "category": category} for category, name in sorted(presets)],
+    }
+
+
+def load(slug: str, fixtures: Path = FIXTURES) -> dict | None:
+    path = fixtures / f"{slug}.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def unpinned(pinned: dict | None, tags: list[str]) -> list[str]:
+    """The release tags newer than the pinned names (all of them, with none pinned)."""
+    return [tag for tag in tags if pinned is None or version(tag) > version(pinned["tag"])]
+
+
+def refresh(slug: str, root: Path = ROOT, fixtures: Path = FIXTURES) -> list[str]:
+    """Folds into the product's fixture each release newer than it; the tags folded in."""
+    pinned = load(slug, fixtures)
+    tags = unpinned(pinned, release_tags(root).get(slug, []))
+    for tag in tags:
+        pinned = fold(pinned, shipped(slug, tag, root))
+    if tags:
+        fixtures.mkdir(parents=True, exist_ok=True)
+        (fixtures / f"{slug}.json").write_text(json.dumps(pinned, indent=2, ensure_ascii=False) + "\n",
+                                               encoding="utf-8")
+    return tags
+
+
+def main(argv: list[str]) -> int:
+    for slug in argv or list(release_tags()):
+        tags = refresh(slug)
+        print(f"{slug}: {', '.join(tags) if tags else 'up to date'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

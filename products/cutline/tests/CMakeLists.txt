@@ -46,13 +46,13 @@ if(CL_BUILD_PLUGIN)
 
     # Every scripted session in tests/ui/scripts drives the real editor off-screen (with the real engine playing in
     # the harness's model) and fails on an `expect` that does not hold or a gesture left open. Run one with shots:
-    #   build/dev/ui/cl-ui-snapshot --script tests/ui/scripts/grid.txt presets/amen.json
+    #   build/dev/ui/cl-ui-snapshot --script tests/ui/scripts/grid.txt presets/jungle-break.json
     if(TARGET cl-ui-snapshot)
         file(GLOB CL_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/*.txt")
         foreach(script IN LISTS CL_UI_SCRIPTS)
             get_filename_component(name "${script}" NAME_WE)
             add_test(NAME "ui.script.${name}" COMMAND cl-ui-snapshot --script "${script}" --no-shots
-                                                       "${PROJECT_SOURCE_DIR}/presets/amen.json"
+                                                       "${PROJECT_SOURCE_DIR}/presets/jungle-break.json"
                      WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
         endforeach()
         # A script path that does not open fails the run rather than running nothing.

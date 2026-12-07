@@ -1,7 +1,7 @@
 {
     "name": "Liquid Silk Roller",
     "category": "Reese",
-    "osc1Mode": "HyperSaw",
+    "osc1Mode": "Saw Stack",
     "osc1Wave": "Brass Stack",
     "hyperDensity": 7.0,
     "hyperDetune": 0.34,

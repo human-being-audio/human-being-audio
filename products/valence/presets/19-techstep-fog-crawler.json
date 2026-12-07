@@ -1,7 +1,7 @@
 {
     "name": "Techstep Fog Crawler",
     "category": "Neuro",
-    "osc1Mode": "HyperSaw",
+    "osc1Mode": "Saw Stack",
     "osc1Wave": "Spectral Swarm",
     "hyperDensity": 6.5,
     "hyperDetune": 0.5,

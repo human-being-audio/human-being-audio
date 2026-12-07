@@ -501,7 +501,7 @@ class VoiceOscillator {
         }
 
         case OscMode::grainComplex: {
-            // Virus TI @05D658 Grain Complex: dual 180-deg staggered Hann-windowed pulsar grains with
+            // Grain Complex: dual 180-deg staggered Hann-windowed pulsar grains with
             // decoupled morph (table frame), shape (formant ratio 0.6x..9x), detune (grain compression/duty), spread!
             const double formantRatio = std::exp2(3.8 * (shape01 - 0.18));
             const double duty = std::clamp(0.95 - 0.62 * detune01, 0.25, 0.95);
@@ -1699,7 +1699,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 v.lastEnvFilt = filtEnvVal;
                 v.punchEnv *= punchDecay;
 
-                // Evaluate per-voice Modulation Matrix (and Virus Unison LFO Phase Spread!)
+                // Evaluate per-voice Modulation Matrix (and Unison LFO Phase Spread!)
                 double mCut1 = 0.0, mCut2 = 0.0, mRes1 = 0.0, mRes2 = 0.0;
                 double mDrive = 0.0, mMorph = 0.0, mShape = 0.0, mOsc2Semi = 0.0;
                 double mFm = 0.0, mSync = 0.0, mRing = 0.0, mFBal = 0.0, mPan = 0.0;

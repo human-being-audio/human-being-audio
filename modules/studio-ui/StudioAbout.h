@@ -4,6 +4,7 @@
 #include "studio/Product.h"
 #include "HbaStudioArt.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <cmath>
 #include <functional>
 
 namespace hba {
@@ -21,11 +22,14 @@ public:
         source.setTitle(juce::String(product::name) + " source code on GitHub");
         manual.setComponentID("aboutManual");
         manual.setTitle(juce::String(product::name) + " user manual");
+        whatsNew.setComponentID("aboutChangelog");
+        whatsNew.setTitle("What's new in " + juce::String(product::name) + ": every version's changes");
         closeButton.setComponentID("closeAbout");
         closeButton.setTitle("Close");
         closeButton.setTooltip("Close About (Escape)");
         closeButton.setMouseCursor(juce::MouseCursor::PointingHandCursor);
         closeButton.onClick = [this] { close(); };
+        addAndMakeVisible(whatsNew);
         addAndMakeVisible(manual);
         addAndMakeVisible(source);
         addAndMakeVisible(closeButton);
@@ -45,25 +49,42 @@ public:
         return true;
     }
     void resized() override {
-        auto row = getLocalBounds().removeFromTop(64).reduced(16, 10);
-        closeButton.setBounds(row.removeFromRight(44));
-        row.removeFromRight(8);
-        source.setBounds(row.removeFromRight(112)); // room for "Source code" and its arrow without truncation
-        row.removeFromRight(4);
-        manual.setBounds(row.removeFromRight(86));
+        // A narrow editor (Ligature Link's at its smallest) shortens "Source code" rather than cover the mark.
+        for (const char* sourceLabel : {"Source code", "Source"}) {
+            source.setButtonText(sourceLabel);
+            auto row = getLocalBounds().removeFromTop(64).reduced(16, 10);
+            closeButton.setBounds(row.removeFromRight(44));
+            row.removeFromRight(8);
+            for (Link* link : {&source, &manual, &whatsNew}) {
+                link->setBounds(row.removeFromRight(link->naturalWidth()));
+                row.removeFromRight(4);
+            }
+            if (whatsNew.getX() >= kTitleLeft)
+                break;
+        }
     }
     void paintOverChildren(juce::Graphics& g) override {
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
         g.drawImage(mark, {23.0f, 15.0f, 34.0f, 34.0f});
-        auto title = getLocalBounds().removeFromTop(64).withTrimmedLeft(68).withTrimmedRight(264);
+        const auto version = juce::String(product::name) + "  /  " + product::version + "  /  " + product::license;
+        auto title = titleArea();
+        if (title.getWidth() < kTitleMin) {
+            // No room beside the links: the version goes under the masthead, where pageTop() leaves its line.
+            g.setColour(juce::Colour(0xffa8afb8));
+            g.setFont(juce::FontOptions(13.0f));
+            g.drawText(version, juce::Rectangle<int>(23, kMasthead, getWidth() - 46, kVersionLine),
+                       juce::Justification::centredLeft);
+            return;
+        }
         g.setColour(juce::Colour(0xfff3f4f6));
         g.setFont(juce::FontOptions(18.0f, juce::Font::bold));
         g.drawText(product::publisher, title.removeFromTop(35), juce::Justification::bottomLeft);
         g.setColour(juce::Colour(0xffa8afb8));
         g.setFont(juce::FontOptions(13.0f));
-        g.drawText(juce::String(product::name) + "  /  " + product::version + "  /  " + product::license,
-                   title.removeFromTop(21), juce::Justification::centredLeft);
+        g.drawText(version, title.removeFromTop(21), juce::Justification::centredLeft);
     }
+    // Where the page below the masthead starts: under the version line when the masthead has no room for it.
+    int pageTop() const { return titleArea().getWidth() < kTitleMin ? kMasthead + kVersionLine : kMasthead; }
     void paint(juce::Graphics& g) override {
         g.setColour(juce::Colours::white.withAlpha(0.16f));
         g.fillRect(20, 63, getWidth() - 40, 1);
@@ -71,11 +92,17 @@ public:
     std::function<void()> onClosed;
 
 private:
-    static void paintFocus(juce::Graphics& g, const juce::Button& button) {
-        if (!button.hasKeyboardFocus(true)) return;
-        g.setColour(juce::Colour(0xff86cce9));
-        g.drawRoundedRectangle(button.getLocalBounds().toFloat().reduced(2), 4, 1);
-    }
+  static constexpr int kTitleLeft = 68, kTitleMin = 96, kMasthead = 64, kVersionLine = 22;
+  juce::Rectangle<int> titleArea() const {
+      return getLocalBounds().removeFromTop(kMasthead).withLeft(kTitleLeft).withRight(whatsNew.getX() - 12);
+  }
+  static juce::FontOptions linkFont() { return juce::FontOptions(14.0f); }
+  static void paintFocus(juce::Graphics& g, const juce::Button& button) {
+      if (!button.hasKeyboardFocus(true))
+          return;
+      g.setColour(juce::Colour(0xff86cce9));
+      g.drawRoundedRectangle(button.getLocalBounds().toFloat().reduced(2), 4, 1);
+  }
     struct Close : juce::Button {
         Close() : juce::Button("Close") {}
         void paintButton(juce::Graphics& g, bool hover, bool down) override {
@@ -88,18 +115,25 @@ private:
     } closeButton;
     struct Link : juce::HyperlinkButton {
         Link(const char* label, const char* url) : HyperlinkButton(label, juce::URL(url)) {}
+        // The label, a gap, the arrow, and the padding either side.
+        int naturalWidth() const {
+            const auto label = juce::GlyphArrangement::getStringWidth(juce::Font(linkFont()), getButtonText());
+            return static_cast<int>(std::ceil(label)) + 6 + kArrow + 2 * kPad;
+        }
         void paintButton(juce::Graphics& g, bool hover, bool down) override {
             g.setColour(hover || down ? juce::Colours::white : juce::Colour(0xffbac3cf));
-            g.setFont(juce::FontOptions(14.0f));
-            auto area = getLocalBounds().toFloat().reduced(6, 0);
-            auto arrow = area.removeFromRight(12).getCentre();
+            g.setFont(linkFont());
+            auto area = getLocalBounds().toFloat().reduced(kPad, 0);
+            auto arrow = area.removeFromRight(kArrow).getCentre();
             g.drawText(getButtonText(), area, juce::Justification::centredLeft);
             g.drawLine(arrow.x-3, arrow.y+3, arrow.x+3, arrow.y-3, 1.3f);
             g.drawLine(arrow.x-3, arrow.y-3, arrow.x+3, arrow.y-3, 1.3f);
             g.drawLine(arrow.x+3, arrow.y-3, arrow.x+3, arrow.y+3, 1.3f);
             paintFocus(g, *this);
         }
+        static constexpr int kPad = 6, kArrow = 12;
     };
+    Link whatsNew{"What's new", product::changelog};
     Link manual{"Manual", product::manual};
     Link source{"Source code", product::source};
     const juce::Image mark = juce::ImageCache::getFromMemory(HbaStudioArt::mark_png, HbaStudioArt::mark_pngSize);

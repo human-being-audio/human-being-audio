@@ -27,7 +27,7 @@
     "laneAChar2": 0.35,
     "laneAGain": 0.0,
     "laneAWidth": 1.0,
-    "laneBMod1": "Rate+Follow",
+    "laneBMod1": "Key Crush",
     "laneBAmt1": 0.44,
     "laneBTone1": 0.62,
     "laneBChar1": 0.46,
