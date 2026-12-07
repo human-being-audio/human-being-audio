@@ -92,10 +92,13 @@ def summarize_runs(runs, products):
             continue
         # A full run builds (nearly) every product; 80 % tolerates a product added mid-window.
         full = sum(lane(j["name"]) == "ubuntu" for j in jobs) >= 0.8 * len(products)
+        # Before merge macOS builds a sample even where Linux builds everything, so only a run whose macOS lane is full
+        # (main's build) queues all of it and ranks the macOS order.
+        macos_full = sum(lane(j["name"]) == "macos" for j in jobs) >= 0.8 * len(products)
         for job in jobs:
             name, took = job["name"], minutes(parse_time(job["started_at"]), parse_time(job["completed_at"]))
             lane_minutes.setdefault(lane(name), []).append(took)
-            if lane(name) == "macos" and full:  # Only full runs queue, so only they rank the macOS order.
+            if lane(name) == "macos" and macos_full:
                 mac_minutes.setdefault(macos_product(name), []).append(took)
             if lane(name) in ("macos", "livecut-macos") and job.get("created_at"):
                 waits.append(minutes(parse_time(job["created_at"]), parse_time(job["started_at"])))

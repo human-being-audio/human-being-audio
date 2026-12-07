@@ -3,6 +3,7 @@
 #include <hba/kit/shell.h>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <typeinfo>
 
@@ -38,6 +39,7 @@ void Shell::release() {
     if (field_.parent() != nullptr)
         field_.parent()->removeChild(&field_);
     context_.editText = nullptr;
+    pressed_ = hovered_ = keyed_ = nullptr;
 }
 
 void Shell::finish() {
@@ -54,6 +56,11 @@ void Shell::openOffscreen(int width, int height) {
     window.topParentFrame()->setDpiScale(window.dpiScale());
     window.setWindowless(width, height);
     host_.layout();
+}
+
+void Shell::showAt(float scale) {
+    openOffscreen(static_cast<int>(std::lround(designWidth_ * scale)),
+                  static_cast<int>(std::lround(designHeight_ * scale)));
 }
 
 void Shell::advance(int ticks, float dtSeconds) {
@@ -126,6 +133,7 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
     case Pointer::down:
     case Pointer::doubleClick:
         pressed_ = target;
+        keyed_ = target;
         target->mouseDown(eventFor(target));
         break;
     case Pointer::drag:
@@ -143,12 +151,22 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
     }
 }
 
+bool Shell::key(visage::KeyCode code, int modifiers) {
+    for (visage::Frame* frame = keyed_; frame != nullptr; frame = frame->parent()) {
+        if (frame->acceptsKeystrokes() && frame->keyPress(visage::KeyEvent(code, modifiers, true)))
+            return true;
+    }
+    return false;
+}
+
 void Shell::draw() { host_.window().drawWindow(); }
 
-void Shell::capture(const std::string& path) {
+void Shell::capture(const std::string& path) { screenshot().save(path); }
+
+visage::Screenshot Shell::screenshot() {
     // A windowless canvas renders only when asked: draw the current state, then read it back.
     host_.window().drawWindow();
-    host_.window().takeScreenshot().save(path);
+    return host_.window().takeScreenshot();
 }
 
 double Shell::measureFrame(int frames) {

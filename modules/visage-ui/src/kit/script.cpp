@@ -60,6 +60,43 @@ std::optional<float> readCurve(const Model& model, const std::string& key) {
     return std::nullopt;
 }
 
+// The preset list as the library shows it: "presets.count", "presets.in.Sirens" (how many in a category),
+// "presets.named.Siren_Wash" (1 when one is listed by that name; '_' stands for a space).
+std::optional<float> readPresets(const Model& model, const std::string& key) {
+    if (key.rfind("presets.", 0) != 0)
+        return std::nullopt;
+    const auto list = model.presets();
+    if (key == "presets.count")
+        return static_cast<float>(list.size());
+    const auto spaced = [](std::string s) {
+        std::replace(s.begin(), s.end(), '_', ' ');
+        return s;
+    };
+    for (const auto* field : {"presets.in.", "presets.named."}) {
+        const std::string prefix = field;
+        if (key.rfind(prefix, 0) != 0)
+            continue;
+        const std::string want = spaced(key.substr(prefix.size()));
+        const bool byCategory = prefix == "presets.in.";
+        return static_cast<float>(std::count_if(
+            list.begin(), list.end(), [&](const PresetInfo& p) { return (byCategory ? p.category : p.name) == want; }));
+    }
+    return std::nullopt;
+}
+
+std::optional<visage::KeyCode> keyNamed(const std::string& name) {
+    using K = visage::KeyCode;
+    static const std::pair<const char*, K> keys[] = {
+        {"F2", K::F2},         {"Delete", K::Delete}, {"Backspace", K::Backspace},
+        {"Return", K::Return}, {"Escape", K::Escape}, {"Tab", K::Tab},
+        {"Space", K::Space},   {"Left", K::Left},     {"Right", K::Right},
+        {"Up", K::Up},         {"Down", K::Down}};
+    for (const auto& [n, code] : keys)
+        if (name == n)
+            return code;
+    return std::nullopt;
+}
+
 std::optional<float> readValue(const Model& model, const std::string& key, const ScriptHooks& hooks) {
     if (hooks.value)
         if (auto v = hooks.value(key))
@@ -67,6 +104,8 @@ std::optional<float> readValue(const Model& model, const std::string& key, const
     if (auto id = findKey(model, key))
         return model.get(*id);
     if (auto v = readCurve(model, key))
+        return v;
+    if (auto v = readPresets(model, key))
         return v;
     if (key.rfind("route.", 0) != 0)
         return std::nullopt;
@@ -153,6 +192,14 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             shell.pointer(P::up, x, y, shift);
         } else if (cmd == "wheel" && ls >> x >> y >> d) {
             shell.pointer(P::wheel, x, y, shift, d);
+        } else if (cmd == "key") { // a key pressed on the control last clicked: "key F2", "key Delete"
+            std::string name;
+            ls >> name;
+            const auto code = keyNamed(name);
+            if (!code || !shell.key(*code)) {
+                std::cerr << "key " << name << ": " << (code ? "nothing took it" : "unknown key") << "\n";
+                ++failures;
+            }
         } else if (cmd == "tick") {
             int n = 1;
             ls >> n;
@@ -161,6 +208,10 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             int n = 120;
             ls >> n;
             std::printf("frame = %.2f ms over %d frames\n", shell.measureFrame(n), n);
+        } else if (cmd == "size") { // the editor at this percent of its design size, as the size menu shows it
+            float percent = 100.0f;
+            ls >> percent;
+            shell.showAt(percent / 100.0f);
         } else if (cmd == "still") { // at rest: none of the next N frames redraws anything
             int n = 60;
             ls >> n;

@@ -23,6 +23,7 @@ include(Catch)
 
 add_executable(hba_modules_tests
     dsp/tests/AdaaTests.cpp
+    dsp/tests/BarkMaskingTests.cpp
     dsp/tests/CurveTests.cpp
     dsp/tests/DspModulesTests.cpp
     dsp/tests/FilterTests.cpp
@@ -42,6 +43,8 @@ add_executable(hba_modules_tests
     plugin-host/tests/LatestRenderTests.cpp
     # So is the save conversation every product's editor runs (hba/host/preset_save.h).
     plugin-host/tests/PresetSaveTests.cpp
+    # And the files of the player's presets: categories, rename, import, export, trash (hba/host/preset_files.h).
+    plugin-host/tests/PresetFilesTests.cpp
     # The shared curve gestures (hba::ui::edit) need only hba_dsp, so they build here without Visage.
     visage-ui/src/movement_edit.cpp
     visage-ui/tests/CurveEditTests.cpp)

@@ -49,6 +49,7 @@ class TopBar final : public visage::Frame, public Live {
     TopBarConfig config_;
     TextButton wordmark_, prev_, name_, next_, slotA_, slotB_, undo_, redo_, size_;
     std::string shownPreset_, category_, number_;
+    int filesSeen_ = 0; // Model::presetFilesChanged when the number was read: a rename or an import renumbers
     float peakL_ = -96.0f, peakR_ = -96.0f, gainReduction_ = 0.0f;
     MeterLook drawnMeter_;
     int shownPercent_ = -1;

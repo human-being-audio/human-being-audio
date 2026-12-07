@@ -37,6 +37,8 @@ class Shell {
 
     enum class Pointer { move, down, drag, up, doubleClick, wheel };
     void openOffscreen(int width, int height);
+    // Shows the editor at `scale` of its design size (1 = 100 %), as the size menu does.
+    void showAt(float scale);
     // Ticks the editor as if `ticks` frames of `dtSeconds` passed.
     void advance(int ticks, float dtSeconds = 1.0f / 60.0f);
     void pointer(Pointer phase, float designX, float designY, bool shift = false, float wheel = 0.0f);
@@ -45,7 +47,12 @@ class Shell {
     bool typeText(const std::string& text);
     // Held for the pointer events that follow: the Alt modifier, and the right button.
     void setPointerState(bool alt, bool rightButton);
+    // Presses a key on the control last clicked that takes keys (or the first of its parents that does), as the
+    // keyboard focus would have it. False when none took it.
+    bool key(visage::KeyCode code, int modifiers = 0);
     void capture(const std::string& path);
+    // The editor as it draws now, in pixels.
+    visage::Screenshot screenshot();
     void draw(); // draws the current state, as a frame on screen would
     // Ticks and draws `frames` frames; returns the mean wall time of one, in milliseconds.
     double measureFrame(int frames);
@@ -66,6 +73,7 @@ class Shell {
     float forcedDt_ = 0.0f; // > 0 while a script steps time itself
     visage::Frame* pressed_ = nullptr;
     visage::Frame* hovered_ = nullptr;
+    visage::Frame* keyed_ = nullptr;
     bool alt_ = false, right_ = false;
 };
 

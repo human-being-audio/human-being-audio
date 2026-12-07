@@ -146,6 +146,12 @@ void FakeModel::loadBank(const std::string& presetPath) {
             bank_.push_back(*p);
     if (bank_.empty())
         bank_.push_back(Preset{});
+    factoryCount_ = static_cast<int>(bank_.size());
+}
+
+void FakeModel::setUserPresets(const std::vector<Preset>& presets) {
+    bank_.resize(static_cast<std::size_t>(factoryCount_));
+    bank_.insert(bank_.end(), presets.begin(), presets.end());
 }
 
 std::vector<PresetInfo> FakeModel::presets() const {

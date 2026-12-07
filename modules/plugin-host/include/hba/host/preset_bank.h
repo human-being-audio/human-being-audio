@@ -3,11 +3,14 @@
 #pragma once
 
 #include <hba/host/parameters.h>
+#include <hba/host/preset_files.h>
 #include <hba/host/preset_save.h>
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
+#include <cstddef>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -84,23 +87,44 @@ inline std::vector<PresetT> scanFactoryPresets(const char* const* resourceNames,
     return out;
 }
 
+namespace detail {
+// The player's presets in `directory` as the product reads them, each under its folder's category, in the order
+// listUserPresetFiles gives (hba/host/preset_files.h).
 template <typename PresetT, typename ParseFn>
-inline void appendUserPresets(std::vector<PresetT>& destination, const juce::File& directory, ParseFn&& parsePreset,
-                              const char* userCategory = "User", bool sortByName = true) {
-    if (!directory.isDirectory())
-        return;
+std::vector<PresetT> readUserPresets(const juce::File& directory, ParseFn& parsePreset, const char* userCategory) {
     std::vector<PresetT> user;
-    for (const auto& file : directory.findChildFiles(juce::File::findFiles, false, "*.json")) {
-        const auto text = file.loadFileAsString().toStdString();
-        if (auto parsed = invokeParsePreset(parsePreset, text)) {
+    for (const auto& item : listUserPresetFiles(utf8Path(directory.getFullPathName().toStdString()), userCategory)) {
+        PresetFileResult read;
+        const auto text = hba::host::detail::readFileText(item.file, read);
+        if (!text)
+            continue;
+        if (auto parsed = invokeParsePreset(parsePreset, *text)) {
             if (parsed->name.empty())
-                parsed->name = file.getFileNameWithoutExtension().toStdString();
-            parsed->category = userCategory;
+                parsed->name = pathText(item.file.stem());
+            parsed->category = item.category;
             user.push_back(std::move(*parsed));
         }
     }
+    return user;
+}
+
+// The folder's own category first, then the sub-folders' by name; within each, by preset name.
+template <typename PresetT> void sortUserPresets(std::vector<PresetT>& user, std::string_view userCategory) {
+    std::stable_sort(user.begin(), user.end(), [&](const PresetT& a, const PresetT& b) {
+        return std::make_tuple(a.category != userCategory, folded(a.category), std::string_view(a.name)) <
+               std::make_tuple(b.category != userCategory, folded(b.category), std::string_view(b.name));
+    });
+}
+} // namespace detail
+
+// The player's presets: the folder's own under `userCategory`, then one category per sub-folder (preset_files.h);
+// within each by name, or by file name when `sortByName` is off.
+template <typename PresetT, typename ParseFn>
+inline void appendUserPresets(std::vector<PresetT>& destination, const juce::File& directory, ParseFn&& parsePreset,
+                              const char* userCategory = "User", bool sortByName = true) {
+    auto user = detail::readUserPresets<PresetT>(directory, parsePreset, userCategory);
     if (sortByName)
-        std::sort(user.begin(), user.end(), [](const PresetT& a, const PresetT& b) { return a.name < b.name; });
+        detail::sortUserPresets(user, userCategory);
     destination.insert(destination.end(), std::make_move_iterator(user.begin()), std::make_move_iterator(user.end()));
 }
 
@@ -111,20 +135,20 @@ inline juce::File earlierUserPresetDirectory(const juce::String& productFolder) 
         .getChildFile("Presets");
 }
 
-// The player's presets from both folders, by name; one saved since under an earlier one's name is the one listed.
+// The player's presets from both folders, by category and name; one in the earlier folder is listed only when the
+// studio folder holds none by its category and name.
 template <typename PresetT, typename ParseFn>
 inline void appendUserPresets(std::vector<PresetT>& destination, const juce::File& directory,
                               const juce::File& earlierDirectory, ParseFn&& parsePreset,
                               const char* userCategory = "User") {
-    std::vector<PresetT> user;
-    appendUserPresets(user, directory, parsePreset, userCategory, false);
-    std::vector<PresetT> earlier;
-    appendUserPresets(earlier, earlierDirectory, parsePreset, userCategory, false);
-    for (auto& preset : earlier) {
-        if (std::none_of(user.begin(), user.end(), [&](const PresetT& p) { return p.name == preset.name; }))
+    auto user = detail::readUserPresets<PresetT>(directory, parsePreset, userCategory);
+    const auto mine = static_cast<std::ptrdiff_t>(user.size());
+    for (auto& preset : detail::readUserPresets<PresetT>(earlierDirectory, parsePreset, userCategory)) {
+        const auto same = [&](const PresetT& p) { return p.name == preset.name && p.category == preset.category; };
+        if (std::none_of(user.begin(), user.begin() + mine, same))
             user.push_back(std::move(preset));
     }
-    std::sort(user.begin(), user.end(), [](const PresetT& a, const PresetT& b) { return a.name < b.name; });
+    detail::sortUserPresets(user, userCategory);
     destination.insert(destination.end(), std::make_move_iterator(user.begin()), std::make_move_iterator(user.end()));
 }
 

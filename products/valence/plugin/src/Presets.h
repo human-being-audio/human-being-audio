@@ -10,7 +10,9 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <functional>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace vl {
@@ -27,6 +29,9 @@ class Presets {
             std::function<void(const ModMatrix&)> setMatrix);
 
     static juce::File userDirectory();
+    // How the player's presets are read: the scan lists a file only when this reads it, and the library
+    // imports one only then (HostPrograms::readerOf).
+    static std::optional<Preset> parseUser(std::string_view json);
 
     std::vector<ui::PresetInfo> entries() const;
     std::string currentName() const { return currentName_; }
@@ -45,9 +50,9 @@ class Presets {
     // file cannot be written.
     hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
     void reloadFromState();
+    void scanPresets();
 
   private:
-    void scanPresets();
     void syncIndexFromName();
     void applyPreset(const Preset& data, int index);
 
