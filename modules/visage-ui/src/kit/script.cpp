@@ -161,6 +161,10 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             int n = 120;
             ls >> n;
             std::printf("frame = %.2f ms over %d frames\n", shell.measureFrame(n), n);
+        } else if (cmd == "size") { // the editor at this percent of its design size, as the size menu shows it
+            float percent = 100.0f;
+            ls >> percent;
+            shell.showAt(percent / 100.0f);
         } else if (cmd == "still") { // at rest: none of the next N frames redraws anything
             int n = 60;
             ls >> n;

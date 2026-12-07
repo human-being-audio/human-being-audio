@@ -1,0 +1,505 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginModel.h"
+#include "PluginProcessor.h"
+#include <hba/host/editor_scale.h>
+#include <hba/host/effect_bus_probe.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace {
+std::unique_ptr<cr::PluginProcessor> makeProcessor() { return std::make_unique<cr::PluginProcessor>(); }
+
+float playedNow(cr::PluginProcessor& proc, cr::ParamId id) {
+    cr::ui::Visuals visuals;
+    proc.analysis.update(visuals, 0.016f);
+    return visuals.engine.played[static_cast<std::size_t>(id)];
+}
+
+void restoreDefaults(cr::PluginProcessor& proc) {
+    juce::MemoryBlock blob;
+    cr::PluginProcessor::copyXmlToBinary(*juce::ValueTree(proc.state.state.getType()).createXml(), blob);
+    proc.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+}
+
+std::unique_ptr<cr::PluginProcessor> saveAndRestore(cr::PluginProcessor& proc) {
+    juce::MemoryBlock blob;
+    proc.getStateInformation(blob);
+    auto restored = makeProcessor();
+    restored->prepareToPlay(48000.0, 256);
+    restored->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    return restored;
+}
+
+juce::AudioProcessor::BusesLayout layoutOf(const juce::AudioChannelSet& in, const juce::AudioChannelSet& out,
+                                           const juce::AudioChannelSet& sidechain) {
+    juce::AudioProcessor::BusesLayout layout;
+    layout.inputBuses.add(in);
+    layout.inputBuses.add(sidechain);
+    layout.outputBuses.add(out);
+    return layout;
+}
+
+struct GestureCounter final : juce::AudioProcessorListener {
+    std::array<int, cr::kParamCount> open{};
+    int begun = 0, faults = 0;
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
+    void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int index) override {
+        auto& n = open[static_cast<std::size_t>(index)];
+        faults += n > 0 ? 1 : 0;
+        ++n;
+        ++begun;
+    }
+    void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int index) override {
+        auto& n = open[static_cast<std::size_t>(index)];
+        faults += n <= 0 ? 1 : 0;
+        --n;
+    }
+    int stillOpen() const {
+        int n = 0;
+        for (int o : open)
+            n += std::abs(o);
+        return n;
+    }
+};
+} // namespace
+
+TEST_CASE("Crestline loads and processes every factory preset", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    const auto& bank = proc->presets.all();
+    REQUIRE_FALSE(bank.empty());
+
+    std::size_t files = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(CR_PRESET_DIR))
+        files += entry.path().extension() == ".json" ? 1u : 0u;
+    const auto factory = static_cast<std::size_t>(
+        std::count_if(bank.begin(), bank.end(), [](const cr::Preset& p) { return p.category != "User"; }));
+    CHECK(factory == files);
+
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    for (std::size_t idx = 0; idx < bank.size(); ++idx) {
+        INFO(bank[idx].name);
+        proc->presets.load(static_cast<int>(idx));
+        CHECK(proc->presets.currentName() == bank[idx].name);
+        CHECK(proc->routes() == bank[idx].routes);
+        CHECK(proc->macroNames() == bank[idx].macroNames);
+        CHECK(proc->curves.all() == bank[idx].curves);
+        const auto params = proc->currentParams();
+        for (const auto& s : cr::kParams) {
+            if (!cr::presetCarries(s.id))
+                continue;
+            INFO(std::string(s.key));
+            CHECK(params[s.id] == Catch::Approx(bank[idx].params[s.id]).epsilon(1e-4).margin(1e-4));
+        }
+        for (int b = 0; b < 8; ++b) {
+            for (int i = 0; i < 256; ++i) {
+                const float t = static_cast<float>(b * 256 + i) / 48000.0f;
+                const float v = 0.45f * std::sin(2.0f * 3.14159265f * 55.0f * t) +
+                                0.25f * std::sin(2.0f * 3.14159265f * 1400.0f * t);
+                audio.setSample(0, i, v);
+                audio.setSample(1, i, v);
+            }
+            proc->processBlock(audio, midi);
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < 256; ++i)
+                    REQUIRE(std::isfinite(audio.getSample(c, i)));
+        }
+    }
+}
+
+TEST_CASE("The state round-trips parameters, routes, macro names, curves and preset name", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+
+    for (const auto& s : cr::kParams) {
+        auto* p = proc->state.getParameter(cr::toJuce(s.key));
+        REQUIRE(p != nullptr);
+        p->setValueNotifyingHost(cr::toNormalised(s, s.def) < 0.5f ? 0.8f : 0.2f);
+    }
+    proc->curves.set(0, hba::dsp::curves::rampUp());
+    proc->curves.set(3, hba::dsp::curves::square());
+    auto routes = proc->routes();
+    routes[30] = cr::makeRoute(cr::ModSource::mod3, cr::ParamId::clipDrive, -0.25f,
+                               hba::dsp::maps::make({{0.0f, 0.0f, 0.0f, hba::dsp::Segment::smooth},
+                                                     {1.0f, 1.0f, 0.0f, hba::dsp::Segment::line}}));
+    proc->setRoutes(routes);
+    auto names = proc->macroNames();
+    names[3] = "Punch";
+    proc->setMacroNames(names);
+    proc->presets.setCurrentName("Mine");
+
+    const auto restored = saveAndRestore(*proc);
+    const auto before = proc->currentParams();
+    const auto after = restored->currentParams();
+    for (const auto& s : cr::kParams) {
+        INFO(std::string(s.key));
+        CHECK(after[s.id] != Catch::Approx(s.def).margin(1e-5));
+        CHECK(after[s.id] == Catch::Approx(before[s.id]).epsilon(1e-5).margin(1e-5));
+    }
+    CHECK(restored->curves.all() == proc->curves.all());
+    CHECK(restored->curves.get(0) == hba::dsp::curves::rampUp());
+    CHECK(restored->routes() == routes);
+    CHECK(restored->macroNames() == names);
+    CHECK(restored->presets.currentName() == "Mine");
+}
+
+TEST_CASE("A route scaled by a via source survives a state save and restore", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    auto routes = proc->routes();
+    routes[24] = cr::makeRoute(cr::ModSource::mod2, cr::ParamId::dispersion, 0.4f, {}, cr::ModSource::wheel);
+    routes[25] = cr::makeRoute(cr::ModSource::env, cr::ParamId::clipDrive, -0.6f,
+                               hba::dsp::maps::make({{0.0f, 0.0f, 0.0f, hba::dsp::Segment::smooth},
+                                                     {1.0f, 1.0f, 0.0f, hba::dsp::Segment::line}}),
+                               cr::ModSource::macro5);
+    proc->setRoutes(routes);
+    REQUIRE(proc->routes()[24].scaled());
+
+    const auto restored = saveAndRestore(*proc);
+    const auto got = restored->routes();
+    CHECK(got[24].source == cr::ModSource::mod2);
+    CHECK(got[24].via == cr::ModSource::wheel);
+    CHECK(got[24].amount == Catch::Approx(0.4f));
+    CHECK(got[25].via == cr::ModSource::macro5);
+    CHECK(got == routes);
+
+    cr::PluginModel model(*restored);
+    CHECK(model.routesVia());
+    auto route = model.modRoute(24);
+    route.via = cr::ModSource::pressure;
+    model.beginMatrixEdit();
+    model.setModRoute(24, route);
+    model.endMatrixEdit();
+    CHECK(saveAndRestore(*restored)->routes()[24].via == cr::ModSource::pressure);
+    model.undo();
+    CHECK(restored->routes()[24].via == cr::ModSource::wheel);
+}
+
+TEST_CASE("Host parameters: macros 0..7, automatable parameters first in banks of eight, at most 64", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    const auto& all = proc->getParameters();
+    REQUIRE(all.size() == cr::kParamCount);
+    int automatable = 0;
+    for (int i = 0; i < all.size(); ++i) {
+        auto* p = dynamic_cast<juce::RangedAudioParameter*>(all[i]);
+        REQUIRE(p != nullptr);
+        CHECK(p->getParameterID().toStdString() == std::string(cr::kParams[static_cast<std::size_t>(i)].key));
+        automatable += p->isAutomatable() ? 1 : 0;
+        CHECK(p->isAutomatable() == (i < cr::kAutomatableCount));
+    }
+    CHECK(automatable == cr::kAutomatableCount);
+    CHECK(automatable <= 64);
+    CHECK(automatable % 8 == 0);
+    for (int k = 0; k < cr::kMacroCount; ++k)
+        CHECK(dynamic_cast<juce::RangedAudioParameter*>(all[k])->getParameterID() == "macro" + juce::String(k + 1));
+}
+
+TEST_CASE("Typed values: host getValueForText matches editor formatting across all parameters", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    const auto typed = [&](const char* id, const char* text) {
+        auto* p = proc->state.getParameter(id);
+        REQUIRE(p != nullptr);
+        return p->convertFrom0to1(p->getValueForText(text));
+    };
+    CHECK(typed("highXover", "2.4k") == Catch::Approx(2400.0f).margin(0.5f));
+    CHECK(typed("lowXover", "180 Hz") == Catch::Approx(180.0f).margin(0.05f));
+    CHECK(typed("subAnchor", "82 Hz") == Catch::Approx(82.0f).margin(0.05f));
+    CHECK(typed("limRelease", "120 ms") == Catch::Approx(120.0f).margin(0.5f));
+    CHECK(typed("ceiling", "-1.5 dB") == Catch::Approx(-1.5f).margin(0.01f));
+    CHECK(typed("dispersion", "65%") == Catch::Approx(0.65f).margin(1e-4f));
+    CHECK(std::lround(typed("clipMode", "Warm")) == static_cast<long>(cr::ClipMode::warm));
+    CHECK(std::lround(typed("chirpOrder", "16")) == 3);
+    CHECK(std::lround(typed("oversample", "4x")) == static_cast<long>(cr::OversampleChoice::x4));
+    CHECK(std::lround(typed("envSource", "Sidechain")) == static_cast<long>(cr::EnvSource::sidechain));
+    CHECK(std::lround(typed("autoGain", "On")) == 1);
+
+    for (const auto& s : cr::kParams) {
+        auto* p = proc->state.getParameter(cr::toJuce(s.key));
+        REQUIRE(p != nullptr);
+        for (float norm : {0.0f, 0.13f, 0.25f, 0.5f, 0.77f, 1.0f}) {
+            const float real = p->convertFrom0to1(norm);
+            const auto text = p->getText(p->convertTo0to1(real), 64);
+            INFO(std::string(s.key) << " at " << norm << " reads \"" << text.toStdString() << "\"");
+            CHECK(text.toStdString() == cr::formatValue(s, real));
+            const float back = p->getValueForText(text);
+            CHECK(p->getText(back, 64) == text);
+            const auto parsed = cr::parseValueText(s, text.toStdString());
+            REQUIRE(parsed.has_value());
+            CHECK(p->convertFrom0to1(back) == Catch::Approx(*parsed).epsilon(1e-4).margin(1e-4));
+        }
+    }
+}
+
+TEST_CASE("Gestures balance and undo/redo/A-B outlive editor model on processor", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    GestureCounter counter;
+    proc->addListener(&counter);
+    const float startDisp = proc->currentParams()[cr::ParamId::dispersion];
+    {
+        cr::PluginModel model(*proc);
+        model.beginPair(cr::ParamId::chirpFocus, cr::ParamId::dispersion);
+        model.set(cr::ParamId::chirpFocus, 1200.0f);
+        model.set(cr::ParamId::dispersion, 0.75f);
+        model.endPair(cr::ParamId::chirpFocus, cr::ParamId::dispersion);
+        CHECK(counter.stillOpen() == 0);
+
+        for (int i = 0; i < 4; ++i) {
+            model.beginNudge(cr::ParamId::clipDrive);
+            model.set(cr::ParamId::clipDrive, model.get(cr::ParamId::clipDrive) + 0.5f);
+            model.end(cr::ParamId::clipDrive);
+        }
+        model.undo(); // undoes coalesced nudges
+        CHECK(model.get(cr::ParamId::dispersion) == Catch::Approx(0.75f).margin(1e-4f));
+
+        model.toggleAB();
+        CHECK(model.isSlotB());
+        model.begin(cr::ParamId::ottDepth);
+        model.set(cr::ParamId::ottDepth, 0.6f);
+        model.end(cr::ParamId::ottDepth);
+        model.toggleAB();
+        CHECK_FALSE(model.isSlotB());
+        CHECK(model.get(cr::ParamId::ottDepth) == Catch::Approx(cr::spec(cr::ParamId::ottDepth).def).margin(1e-4f));
+    }
+    cr::PluginModel reopened(*proc);
+    REQUIRE(reopened.canUndo());
+    reopened.undo();
+    CHECK(reopened.get(cr::ParamId::dispersion) == Catch::Approx(startDisp).margin(1e-4f));
+    CHECK(counter.faults == 0);
+    CHECK(counter.stillOpen() == 0);
+    proc->removeListener(&counter);
+}
+
+TEST_CASE("Bus layouts and sidechain isolation match studio host rules", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    using Set = juce::AudioChannelSet;
+    REQUIRE(proc->getBusCount(true) == 2);
+    REQUIRE(proc->getBusCount(false) == 1);
+    CHECK(proc->getBus(true, 1)->getName() == "Sidechain");
+    CHECK_FALSE(proc->getBus(true, 1)->isEnabledByDefault());
+    CHECK(proc->acceptsMidi());
+    CHECK_FALSE(proc->producesMidi());
+
+    for (const auto& main : {Set::mono(), Set::stereo()})
+        for (const auto& sc : {Set::disabled(), Set::mono(), Set::stereo()}) {
+            const auto layout = layoutOf(main, main, sc);
+            CHECK(proc->isBusesLayoutSupported(layout));
+            CHECK(proc->setBusesLayout(layout));
+        }
+    CHECK(proc->isBusesLayoutSupported(layoutOf(Set::mono(), Set::stereo(), Set::disabled())));
+    CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::stereo(), Set::mono(), Set::disabled())));
+    CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::create5point1(), Set::create5point1(), Set::disabled())));
+}
+
+TEST_CASE("Host bypass nulls against dry audio delayed by reported latency in Precision and Direct modes",
+          "[plugin][bypass]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = makeProcessor();
+
+    // Precision (256 samples) across 44.1 / 48 / 96 kHz, even when inputGain != 0 dB
+    if (auto* p = proc->state.getParameter("inputGain"))
+        p->setValueNotifyingHost(p->convertTo0to1(6.0f));
+    for (double rate : {44100.0, 48000.0, 96000.0}) {
+        proc->prepareToPlay(rate, 64);
+        const int latency = proc->getLatencySamples();
+        REQUIRE(latency == cr::law::kPrecisionLatencySamples);
+        juce::MidiBuffer midi;
+        juce::AudioBuffer<float> active(2, 64);
+        active.clear();
+        active.setSample(0, 63, 0.7f);
+        active.setSample(1, 63, -0.4f);
+        proc->processBlock(active, midi);
+        juce::AudioBuffer<float> bypass(2, latency + 64);
+        bypass.clear();
+        proc->processBlockBypassed(bypass, midi);
+        bypass.addSample(0, latency - 1, -0.7f);
+        bypass.addSample(1, latency - 1, 0.4f);
+        CAPTURE(rate, latency);
+        CHECK(bypass.getMagnitude(0, bypass.getNumSamples()) == 0.0f);
+    }
+
+    // Direct (0 samples)
+    if (auto* lm = proc->state.getParameter("latencyMode"))
+        lm->setValueNotifyingHost(lm->convertTo0to1(static_cast<float>(cr::LatencyMode::direct)));
+    proc->prepareToPlay(48000.0, 64);
+    REQUIRE(proc->getLatencySamples() == 0);
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> bypass(2, 64);
+    bypass.clear();
+    bypass.setSample(0, 12, 0.65f);
+    bypass.setSample(1, 12, -0.35f);
+    proc->processBlockBypassed(bypass, midi);
+    bypass.addSample(0, 12, -0.65f);
+    bypass.addSample(1, 12, 0.35f);
+    CHECK(bypass.getMagnitude(0, bypass.getNumSamples()) == 0.0f);
+}
+
+TEST_CASE("MIDI Key and CC expression route cleanly into Crestline parameters", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    restoreDefaults(*proc);
+    if (auto* motion = proc->state.getParameter("motion"))
+        motion->setValueNotifyingHost(0.0f);
+    auto routes = proc->routes();
+    routes[28] = cr::makeRoute(cr::ModSource::wheel, cr::ParamId::dispersion, 0.5f);
+    routes[29] = cr::makeRoute(cr::ModSource::key, cr::ParamId::chirpFocus, 1.0f);
+    proc->setRoutes(routes);
+
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 72, 0.8f), 0); // +12 st -> Key = +0.25, +0.75 oct on 3-oct reach
+    midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 127), 0);
+    for (int i = 0; i < 64; ++i) {
+        audio.clear();
+        proc->processBlock(audio, midi);
+        midi.clear();
+    }
+    CHECK(playedNow(*proc, cr::ParamId::dispersion) == Catch::Approx(0.5f).margin(0.02f));
+    CHECK(playedNow(*proc, cr::ParamId::chirpFocus) == Catch::Approx(650.0 * std::pow(2.0, 0.75)).epsilon(0.02));
+}
+
+TEST_CASE("Mix Lock preserves wet mix across preset loads and stays outside Undo and A/B", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    const auto& bank = proc->presets.all();
+    REQUIRE_FALSE(bank.empty());
+
+    cr::PluginModel model(*proc);
+    model.begin(cr::ParamId::mix);
+    model.set(cr::ParamId::mix, 0.5f);
+    model.end(cr::ParamId::mix);
+    REQUIRE(model.canUndo());
+
+    // Toggling Mix Lock and Delta must not push to Undo history.
+    model.undo();
+    CHECK_FALSE(model.canUndo());
+    model.begin(cr::ParamId::mixLock);
+    model.set(cr::ParamId::mixLock, 1.0f);
+    model.end(cr::ParamId::mixLock);
+    model.begin(cr::ParamId::delta);
+    model.set(cr::ParamId::delta, 1.0f);
+    model.end(cr::ParamId::delta);
+    CHECK_FALSE(model.canUndo());
+
+    model.begin(cr::ParamId::mix);
+    model.set(cr::ParamId::mix, 0.65f);
+    model.end(cr::ParamId::mix);
+
+    proc->presets.load(0);
+    CHECK(proc->currentParams()[cr::ParamId::mix] == Catch::Approx(0.65f).margin(1e-4f));
+    CHECK(proc->currentParams()[cr::ParamId::mixLock] == Catch::Approx(1.0f).margin(1e-4f));
+    CHECK(proc->currentParams()[cr::ParamId::delta] == Catch::Approx(1.0f).margin(1e-4f));
+
+    // Undo and A/B switches never revert Mix Lock or Delta.
+    model.undo();
+    CHECK(model.get(cr::ParamId::mixLock) == Catch::Approx(1.0f).margin(1e-4f));
+    CHECK(model.get(cr::ParamId::delta) == Catch::Approx(1.0f).margin(1e-4f));
+    model.toggleAB();
+    CHECK(model.get(cr::ParamId::mixLock) == Catch::Approx(1.0f).margin(1e-4f));
+    CHECK(model.get(cr::ParamId::delta) == Catch::Approx(1.0f).margin(1e-4f));
+    model.toggleAB();
+
+    model.begin(cr::ParamId::mixLock);
+    model.set(cr::ParamId::mixLock, 0.0f);
+    model.end(cr::ParamId::mixLock);
+    proc->presets.load(0);
+    CHECK(proc->currentParams()[cr::ParamId::mix] == Catch::Approx(bank[0].params[cr::ParamId::mix]).margin(1e-4f));
+}
+
+TEST_CASE("Crestline reports its finite engine tail to the host", "[plugin][tail]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 512);
+    proc->setRoutes(cr::ModRoutes{});
+    const double tail = proc->getTailLengthSeconds();
+    CHECK(std::isfinite(tail));
+    CHECK(tail >= 0.05);
+    CHECK(tail <= 4.0);
+}
+
+TEST_CASE("Crestline on a mono track outputs stereo, with or without its sidechain", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    using Set = juce::AudioChannelSet;
+    for (const auto& sidechain : {Set::disabled(), Set::mono(), Set::stereo()}) {
+        INFO("sidechain " << sidechain.getDescription());
+        auto proc = makeProcessor();
+        const auto take = hba::host::playMonoToStereo(*proc, sidechain);
+        CHECK(take.auListsIt);
+        REQUIRE(take.accepted);
+        CHECK(take.outputChannels == 2);
+        CHECK(take.finite);
+        CHECK(take.rmsLeft > 1.0e-3);
+        CHECK(take.rmsRight > 1.0e-3);
+    }
+}
+
+TEST_CASE("On a mono track widened to stereo the follower still hears the sidechain's left channel", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    using Set = juce::AudioChannelSet;
+    REQUIRE(proc->setBusesLayout(layoutOf(Set::mono(), Set::stereo(), Set::stereo())));
+    auto* p = proc->state.getParameter("envSource");
+    REQUIRE(p != nullptr);
+    p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(cr::EnvSource::sidechain)));
+    proc->prepareToPlay(48000.0, 256);
+    juce::AudioBuffer<float> buf(3, 256);
+    juce::MidiBuffer midi;
+    for (int b = 0; b < 48; ++b) {
+        buf.clear();
+        for (int i = 0; i < 256; ++i)
+            buf.setSample(1, i,
+                          0.7f * std::sin(2.0f * 3.14159265f * 200.0f * static_cast<float>(b * 256 + i) / 48000.0f));
+        proc->processBlock(buf, midi);
+    }
+    cr::ui::Visuals visuals;
+    proc->analysis.update(visuals, 0.016f);
+    CHECK(visuals.engine.envLevel > 0.2f);
+}
+
+TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    juce::MemoryBlock saved;
+    {
+        const auto edited = std::make_unique<cr::PluginProcessor>();
+        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
+        edited->getStateInformation(saved);
+    }
+    const auto reloaded = std::make_unique<cr::PluginProcessor>();
+    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
+    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("Factory presets never defeat Stage 4 ceiling with positive post-limiter outputGain", "[plugin][presets]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    const auto& bank = proc->presets.all();
+    REQUIRE(bank.size() >= 34);
+    for (const auto& preset : bank) {
+        INFO("Preset \"" << preset.name
+                         << "\" must keep outputGain <= 0 dB so Stage 4's brickwall ceiling is never exceeded; "
+                            "drive pre-chain inputGain instead.");
+        CHECK(preset.params[cr::ParamId::outputGain] <= 0.0f);
+        CHECK(preset.params[cr::ParamId::ceiling] <= -0.1f);
+    }
+}

@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Crestline's DSP engine:
+//   Stage 1: Ultra-Short Dispersive Allpass Chirp pre-conditioner (0.000 dB flat magnitude)
+//   Stage 2: Phase-Coherent 3-Band Upward-Downward OTT (Dynamic LR4 or 257-tap Blackman-Harris FIR)
+//   Stage 3: 24-Band Bark Perceptual Masking Clipper with 8x HIIR ADAA2 ceiling
+//   Stage 4: 4x Inter-Sample Peak Lookahead Safety Limiter, Auto-Gain, Delta & BS.1770-4 Loudness
+// Pure C++20, zero-allocation on the audio path, [[clang::nonblocking]] verified.
+#pragma once
+
+#include "cr/crest.h"
+#include "cr/modulation.h"
+#include "cr/modulators.h"
+#include "cr/nonblocking.h"
+#include "cr/params.h"
+#include "cr/telemetry.h"
+
+#include <memory>
+
+namespace cr {
+
+struct Transport {
+    double bpm = 172.0;
+    double ppq = 0.0;
+    bool playing = false;
+};
+
+class Engine {
+  public:
+    static constexpr int kControlInterval = 8;
+
+    Engine();
+    ~Engine();
+    Engine(const Engine&) = delete;
+    Engine& operator=(const Engine&) = delete;
+
+    // Prepares internal state for sampleRate and maxBlockSize. Call outside the audio thread.
+    void prepare(double sampleRate, int maxBlockSize);
+    void reset() noexcept CR_NONBLOCKING;
+
+    void setRoutes(const ModRoutes& routes) noexcept CR_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept CR_NONBLOCKING;
+
+    // MIDI expression (audio thread): Key, Bend, Wheel, Slide (CC74), Pressure.
+    void noteOn(int midiNote) noexcept CR_NONBLOCKING;
+    void noteOff(int midiNote) noexcept CR_NONBLOCKING;
+    void pitchBend(float semitones) noexcept CR_NONBLOCKING;
+    void setModWheel(float norm01) noexcept CR_NONBLOCKING;
+    void setTimbre(float norm01) noexcept CR_NONBLOCKING;
+    void setAftertouch(float norm01) noexcept CR_NONBLOCKING;
+    void allNotesOff() noexcept CR_NONBLOCKING;
+
+    // Processes stereo audio in place with optional stereo sidechain for follower/modulation.
+    void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
+                 const float* scLeft = nullptr, const float* scRight = nullptr) noexcept CR_NONBLOCKING;
+
+    // Sample-aligned host bypass helper: delays stereo audio by exact latencySamples().
+    void advanceDryDelay(float* left, float* right, int numSamples) noexcept CR_NONBLOCKING;
+
+    // Resets the integrated LUFS accumulator (e.g. from UI loudness reset).
+    void resetLoudness() noexcept CR_NONBLOCKING;
+
+    static int latencySamplesFor(const Params& params) noexcept CR_NONBLOCKING {
+        return params.choice(ParamId::latencyMode) == static_cast<int>(LatencyMode::precision)
+                   ? law::kPrecisionLatencySamples
+                   : 0;
+    }
+
+    int latencySamples() const noexcept CR_NONBLOCKING;
+    double sampleRate() const noexcept CR_NONBLOCKING;
+    double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
+    const TelemetrySnapshot& telemetry() const noexcept CR_NONBLOCKING;
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace cr

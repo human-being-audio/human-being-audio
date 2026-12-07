@@ -444,8 +444,8 @@ bool Tape::chooseStep() {
 void Tape::typeValue() {
     if (!context_.editText)
         return;
-    context_.editText(*this, -context_.px(7.0f), context_.px(11.0f), readoutWidth() - context_.px(4.0f),
-                      context_.px(26.0f), drawnText_, 15.0f, [this](const std::string& typed) {
+    context_.editText(*this, -context_.px(7.0f), context_.px(10.0f), readoutWidth() - context_.px(4.0f),
+                      context_.px(24.0f), drawnText_, 15.0f, [this](const std::string& typed) {
                           std::optional<float> real;
                           if (grid_) { // a named step: "1/8", "2 Bars"
                               const auto fold = [](std::string v) {
@@ -827,7 +827,9 @@ void Tape::paint(visage::Canvas& canvas) {
         for (const RouteView& r : routes) {
             const std::string tag(ctx.model.source(r.source).tag);
             const float tw = capsWidth(ctx, tag, 8.0f);
-            if (tagX + tw > tagLimit)
+            const std::size_t after = routes.size() - drawn - 1; // the "+N" for those after this one must fit too
+            const float more = after > 0 ? ctx.px(7.0f) + capsWidth(ctx, "+" + std::to_string(after), 8.0f) : 0.0f;
+            if (tagX + tw + more > tagLimit)
                 break;
             const bool lit = ctx.hoverSource == r.source;
             caps(canvas, ctx, tag, tagX, ctx.px(1.5f), ctx.px(12.0f), lit ? 1.0f : 0.5f, 8.0f, visage::Font::kLeft,
@@ -854,9 +856,9 @@ void Tape::paint(visage::Canvas& canvas) {
     const auto [number, unit] = splitValue(shownText);
     const float numSize = lerp(19.0f, 20.5f, grab_.value); // the read-out swells a touch while held
     const float numW =
-        tabular(canvas, ctx, number, 0.0f, ctx.px(15.0f) - ctx.px(0.75f) * grab_.value, ctx.px(24.0f), numSize, 1.0f);
+        tabular(canvas, ctx, number, 0.0f, ctx.px(11.0f) - ctx.px(0.75f) * grab_.value, ctx.px(24.0f), numSize, 1.0f);
     if (!unit.empty())
-        hba::kit::text(canvas, ctx, unit, numW + ctx.px(5.0f), ctx.px(22.0f), ctx.px(60.0f), ctx.px(14.0f), 10.5f,
+        hba::kit::text(canvas, ctx, unit, numW + ctx.px(5.0f), ctx.px(18.0f), ctx.px(60.0f), ctx.px(14.0f), 10.5f,
                        0.45f);
 
     // The rail: where the value sits in its whole range, and how far each source reaches from it.
@@ -871,6 +873,7 @@ void Tape::paint(visage::Canvas& canvas) {
         canvas.setColor(ctx.theme.inkA(lerp(0.7f, 0.95f, hov)));
         canvas.rectangle(rw * std::min(origin, pos), ry, std::max(thin, rw * std::abs(pos - origin)), rh);
         vline(canvas, rw * railNorm(s.def), ry - ctx.px(2.0f), ctx.px(2.0f), thin, ctx.theme.inkA(0.4f));
+        // Three rows of reach between the read-out's digits (down to 30) and the rail.
         int row = 0;
         for (const RouteView& r : routes) {
             if (r.slot < 0 || !isDest_ || row >= 3)
@@ -898,7 +901,7 @@ void Tape::paint(visage::Canvas& canvas) {
             };
             const float far = railEnd(hi), near = railEnd(lo);
             const bool lit = ctx.hoverSource == r.source || (depthDrag_ && r.slot == depthSlot_);
-            const float yy = ry - ctx.px(3.5f) - ctx.px(3.0f) * static_cast<float>(row++);
+            const float yy = ry - ctx.px(3.0f) - ctx.px(3.0f) * static_cast<float>(row++);
             canvas.setColor(lit ? ctx.theme.accent : ctx.theme.inkA(0.62f));
             canvas.rectangle(rw * std::min(near, far), yy, std::max(thin, rw * std::abs(far - near)),
                              std::max(1.0f, ctx.px(1.4f)));
