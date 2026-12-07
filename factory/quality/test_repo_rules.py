@@ -326,6 +326,41 @@ class CatalogueNameTests(unittest.TestCase):
             self.assertEqual(repo_rules.trademark_gaps(root), ["TRADEMARKS.md: no '## The marks' section"])
 
 
+class PaidVersionTests(unittest.TestCase):
+    def test_paid_products_are_at_least_1_0(self):
+        gaps = repo_rules.paid_version_gaps(repo_rules.paid_products())
+        if gaps:
+            self.fail("A paid plug-in (tier \"paid\" in studio.json) is sold at the full price, so it never ships "
+                      "below 1.0. Set the version in its products/<slug>/CMakeLists.txt project() to 1.0.0 or "
+                      "higher; one never released starts at 1.0.0. Then write products/<slug>/docs/releases/"
+                      "<version>.md for that version (git mv an unreleased 0.x note to 1.0.0.md and fix its "
+                      "'# <Name> <version>' and '## What's new in <version>' lines):\n" + "\n".join(gaps))
+
+    def test_paid_version_gaps_name_each_product_below_1_0(self):
+        studio = {"products": {
+            "ab": {"name": "Ab", "tier": "paid"}, "cd": {"name": "Cd Ef", "tier": "paid"},
+            "gh": {"name": "Gh", "tier": "paid"}, "ij": {"name": "Ij", "tier": "paid"},
+            "kl": {"name": "Kl", "tier": "free"}, "mn": {"name": "Mn", "tier": "paid"}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {
+                "studio.json": json.dumps(studio),
+                "products/ab/CMakeLists.txt": "project(Ab VERSION 1.0.0 LANGUAGES CXX)\n",
+                "products/cd/CMakeLists.txt": "project(CdEf VERSION 0.1.3 LANGUAGES C CXX)\n",
+                "products/gh/CMakeLists.txt": "project(Gh VERSION 0.99.99 LANGUAGES CXX)\n",
+                "products/ij/CMakeLists.txt": "project(Ij VERSION 10.0.0 LANGUAGES CXX)\n",
+                "products/kl/CMakeLists.txt": "project(Kl VERSION 0.1.0 LANGUAGES CXX)\n",
+            })
+            self.assertEqual(repo_rules.paid_version_gaps(repo_rules.paid_products(root), root), [
+                "Cd Ef (cd) is 0.1.3: set project(CdEf VERSION 0.1.3) in products/cd/CMakeLists.txt to "
+                "project(CdEf VERSION 1.0.0) or higher",
+                "Gh (gh) is 0.99.99: set project(Gh VERSION 0.99.99) in products/gh/CMakeLists.txt to "
+                "project(Gh VERSION 1.0.0) or higher",
+                "Mn (mn): products/mn/CMakeLists.txt has no single project(... VERSION x.y.z); give it one, "
+                "1.0.0 or higher",
+            ])
+
+
 GOOD_NOTE = """# Ab 1.2.3
 
 Ab is a test instrument that plays a sine wave into a filter, with eight macros on every preset and a
@@ -663,6 +698,18 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("Call `addMotionValues` before `addMotion` (with `addMotion` last so its browser draws over "
                       "the page), and call `envelopeZone` before chaining onto `onLayout`:\n" + "\n".join(hits))
 
+    def test_every_station_page_says_what_it_is_for(self):
+        hits, stale = repo_rules.role_line_gaps(repo_rules.tracked_files())
+        if hits:
+            self.fail("Give each page outside the Motion tab a role line: call `p.setRole(\"...\")` with one plain "
+                      "sentence on what the page is for, true to the DSP and the web manual "
+                      "(`modules/visage-ui/include/hba/kit/page.h`). Check it at the design size and at 70 %; if the "
+                      "left column has no room, add the page to `ROLE_LINE_EXEMPT` in "
+                      "`factory/quality/repo_rules.py`:\n" + "\n".join(hits))
+        if stale:
+            self.fail("Remove obsolete entries from `ROLE_LINE_EXEMPT` in `factory/quality/repo_rules.py`:\n"
+                      + "\n".join(stale))
+
     def test_cross_product_audit_guards(self):
         files = repo_rules.tracked_files()
         drag_hits = repo_rules.x11_drag_release_hits(files)
@@ -857,6 +904,49 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertTrue(any("addMotionValues before addMotion" in h for h in hits))
             self.assertTrue(any("addMotion must be last" in h for h in hits))
             self.assertTrue(any("envelopeZone before chaining onto onLayout" in h for h in hits))
+
+    def test_role_line_gaps_find_station_pages_without_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/ui/src/deck.cpp": (
+                    "namespace a::ui {\n"
+                    "std::unique_ptr<Page> roled(Context& ctx) {\n"
+                    "    auto page = std::make_unique<Page>(ctx, \"FOLD\", [] { return std::string(\"x\"); });\n"
+                    "    page->setRole(\"What it is for.\");\n"
+                    "    return page;\n"
+                    "}\n"
+                    "std::unique_ptr<Page> bare(Context& ctx, int which) {\n"
+                    "    if (which == 0) {\n"
+                    "        auto page = std::make_unique<hba::kit::Page>(ctx, \"SUB\", [] { return std::string(); });\n"
+                    "        // p.setRole(\"a comment is not a role line\");\n"
+                    "        return page;\n"
+                    "    }\n"
+                    "    return nullptr;\n"
+                    "}\n"
+                    "std::unique_ptr<Page> modPage(Context& ctx, int mod) {\n"
+                    "    const std::string eyebrow = \"MOTION  \\xc2\\xb7  MOD \" + std::to_string(mod + 1);\n"
+                    "    return std::make_unique<Page>(ctx, eyebrow, [] { return std::string(\"Sine\"); });\n"
+                    "}\n"
+                    "std::unique_ptr<Page> playPage(Context& ctx) {\n"
+                    "    auto page = std::make_unique<Page>(ctx, \"PLAY\", [] { return std::string(); });\n"
+                    "    page->value(ParamId::motion, \"MOTION\", kCentreX, 162.0f);\n"
+                    "    return page;\n"
+                    "}\n"
+                    "std::unique_ptr<Page> roomless(Context& ctx) {\n"
+                    "    return std::make_unique<Page>(ctx, \"STRATA\", [] { return std::string(); });\n"
+                    "}\n"
+                    "}\n"
+                ),
+            })
+            hits, stale = repo_rules.role_line_gaps(
+                files,
+                exempt=(("products/a/ui/src/deck.cpp", "roomless"), ("products/a/ui/src/deck.cpp", "roled")),
+                root=root,
+            )
+            self.assertEqual(hits, ["products/a/ui/src/deck.cpp:9: bare builds a page with no role line",
+                                    "products/a/ui/src/deck.cpp:20: playPage builds a page with no role line"])
+            self.assertEqual(stale, ["products/a/ui/src/deck.cpp: roled"])
 
     def test_measured_claims_detects_new_claims_and_stale_allowlist(self):
         with tempfile.TemporaryDirectory() as tmp:

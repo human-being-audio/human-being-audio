@@ -89,5 +89,6 @@ preset's sound, revise its row and run `tools/assign_macros.py --rewrite`, and `
   Tract Form's hue (OKLCH 194, `ui/src/theme.h`). Tract Form's own parts are the stage (`ui/src/stage.cpp`:
   the held waveform and the stations) and the deck pages (`ui/src/deck.cpp`). See the
   `hba-plugin-editor` skill before changing either.
-- No taglines, legends or helper text in the interface. If a screen needs them, fix the layout.
+- No taglines, legends or helper text in the interface beyond each page's role line (`Page::setRole`, one
+  sentence under the title). If a screen needs more than that, fix the layout.
 - Verify by measurement: a test, a `tf-render` metric or a snapshot. Say what was not verified.

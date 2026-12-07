@@ -20,6 +20,10 @@ const nextConfig: NextConfig = {
   images: {
     formats: ["image/avif", "image/webp"],
   },
+  // The changelog pages revalidate with the release data and read the notes again when they do.
+  outputFileTracingIncludes: {
+    "/plugins/\\[slug\\]/changelog": ["../products/*/docs/releases/*.md"],
+  },
   outputFileTracingRoot: root,
   poweredByHeader: false,
   // The addresses people guess for the policies lead to the section that answers them. Temporary,
