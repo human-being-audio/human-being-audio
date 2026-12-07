@@ -8,7 +8,9 @@
 #include <hba/host/curve_store.h>
 #include <hba/host/preset_save.h>
 
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace tf {
@@ -31,9 +33,12 @@ class Presets {
     hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
 
     static juce::File userDirectory();
+    // How the player's presets are read: the scan lists a file only when this reads it, and the library
+    // imports one only then (HostPrograms::readerOf).
+    static std::optional<Preset> parseUser(std::string_view json);
+    void scan();
 
   private:
-    void scan();
     int currentIndex() const;
 
     juce::AudioProcessorValueTreeState& state_;

@@ -177,6 +177,22 @@ class Model {
     virtual std::vector<std::string> favourites() const { return {}; }
     virtual bool setFavourites(const std::vector<std::string>& /*keys*/) { return false; }
 
+    // The library's actions on preset files (indices as presets() lists them), set by the plug-in's editor
+    // (hba::host::StudioPluginEditor) for every product; each asks and reports in its own dialogs. Unset where
+    // nothing hosts the editor, the library offers none. Only the player's own presets (`owned`) can be renamed,
+    // exported or moved to the trash.
+    struct PresetFiles {
+        std::function<bool(int index)> owned;
+        std::function<void(int index)> rename;
+        std::function<void(int index)> trash;
+        std::function<void(int index)> exportFile;
+        std::function<void()> import;
+        std::function<void()> showFolder;
+    };
+    PresetFiles presetFiles;
+    // Counts the changes those actions made to the list of presets, so the library reads it again.
+    int presetFilesChanged = 0;
+
     virtual int curveCount() const { return 0; }
     virtual std::string curveName(int index) const { return "Curve " + std::to_string(index + 1); }
     virtual hba::dsp::Curve curve(int /*index*/) const { return {}; }

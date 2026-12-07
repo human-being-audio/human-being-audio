@@ -998,6 +998,69 @@ def preset_save_gaps(slugs: Iterable[str], files: Collection[str], root: Path = 
     return gaps
 
 
+def program_list_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Where a product's presets/programs.txt, the host's program list (hba/host/host_programs.h), is not each factory
+    preset in presets/ once under a name no other carries, or where its processor answers the host otherwise."""
+    gaps: list[str] = []
+    for slug in slugs:
+        folder = f"products/{slug}/presets/"
+        factory = {path[len(folder):] for path in files
+                   if path.startswith(folder) and path.endswith(".json") and "/" not in path[len(folder):]}
+        if not factory:
+            continue
+        listing = folder + "programs.txt"
+        if listing not in files or not (root / listing).is_file():
+            gaps.append(f"{listing}: missing")
+            continue
+        lines = [line.strip() for line in (root / listing).read_text(encoding="utf-8").splitlines() if line.strip()]
+        seen: set[str] = set()
+        names: dict[str, str] = {}
+        for number, line in enumerate(lines):
+            if line in seen:
+                gaps.append(f"{listing}: {line} is listed twice")
+            elif line not in factory:
+                gaps.append(f"{listing}: {line} is not a preset in {folder}")
+            else:
+                name = json.loads((root / folder / line).read_text(encoding="utf-8")).get("name", "")
+                if name in names:
+                    gaps.append(f"{listing}: program {number} ({line}) is named {name!r}, as {names[name]} is")
+                names[name] = line
+            seen.add(line)
+        for missing in sorted(factory - seen):
+            gaps.append(f"{listing}: {missing} is not listed")
+        processors = [path for path in sorted(files) if path.startswith(f"products/{slug}/")
+                      and Path(path).name == "PluginProcessor.h" and "/tests/" not in path]
+        for path in processors:
+            if (root / path).is_file() and "HostPrograms" not in strip_c(
+                    (root / path).read_text(encoding="utf-8", errors="replace")):
+                gaps.append(f"{path}: does not answer the host's program calls through hba::host::HostPrograms")
+    return gaps
+
+
+def program_order_changes(slugs: Iterable[str], root: Path = ROOT, base: str = "origin/main") -> list[str]:
+    """Where a product's programs.txt drops a program `base` lists, moves one, or puts a new one before it: a host
+    keeps a program by its number. A file renamed in place (its line changed, every other line where it was) keeps
+    its number. Nothing is checked where `base` is not at hand (a shallow clone)."""
+    changes: list[str] = []
+    for slug in slugs:
+        listing = f"products/{slug}/presets/programs.txt"
+        shown = subprocess.run(["git", "show", f"{base}:{listing}"], cwd=root, capture_output=True, text=True)
+        if shown.returncode != 0 or not (root / listing).is_file():
+            continue
+        before = [line.strip() for line in shown.stdout.splitlines() if line.strip()]
+        now = [line.strip() for line in (root / listing).read_text(encoding="utf-8").splitlines() if line.strip()]
+        for number, old in enumerate(before):
+            new = now[number] if number < len(now) else None
+            if new == old or (new is not None and old not in now and new not in before):
+                continue
+            if old not in now:
+                changes.append(f"{listing}: {old}, program {number} on {base}, is gone")
+            else:
+                changes.append(f"{listing}: program {number} is {new}, where {base} has {old}")
+            break
+    return changes
+
+
 def alert_hue_hits(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     hits: list[str] = []
     for slug in slugs:

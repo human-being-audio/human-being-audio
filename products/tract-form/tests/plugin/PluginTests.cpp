@@ -10,8 +10,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <string_view>
 #include <thread>
 #include <vector>
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#endif
 
 #if JUCE_MAC
 #include <CoreFoundation/CoreFoundation.h>
@@ -105,6 +111,15 @@ void runMessageLoop() {
     REQUIRE(juce::MessageManager::callAsync([&reached] { reached = true; }));
     while (!reached)
         juce::detail::dispatchNextMessageOnSystemQueue(false);
+#endif
+}
+
+// Where this thread's stack stands: a call made inside another sits lower, on every platform the studio builds for.
+std::uintptr_t stackPosition() {
+#if defined(_MSC_VER) && !defined(__clang__)
+    return reinterpret_cast<std::uintptr_t>(_AddressOfReturnAddress());
+#else
+    return reinterpret_cast<std::uintptr_t>(__builtin_frame_address(0));
 #endif
 }
 
@@ -908,4 +923,124 @@ TEST_CASE("A size the player gives the editor is saved with the session, and the
     const PluginEditor editor(host.processor);
     CHECK(editor.getWidth() == smallest.width);
     CHECK(editor.getHeight() == smallest.height);
+}
+
+TEST_CASE("a program the host picks with the editor closed lets go of the preset before's resample",
+          "[plugin][programs]") {
+    Host host;
+    auto& processor = host.processor;
+    REQUIRE(processor.getNumPrograms() > 2);
+    {
+        PluginModel model(processor); // a resample is started, then the editor is closed
+        model.resample();
+    }
+    REQUIRE(processor.resampler.state() == ui::ResampleState::rendering);
+    const int other = processor.getCurrentProgram() == 1 ? 2 : 1;
+    processor.setCurrentProgram(other);
+    CHECK(processor.getCurrentProgram() == other);
+    for (int i = 0; i < 4000 && processor.resampler.state() == ui::ResampleState::rendering; ++i)
+        juce::Thread::sleep(5);
+    // Never ready to drag out under the new preset's name.
+    CHECK(processor.resampler.state() == ui::ResampleState::idle);
+    CHECK(processor.resampler.file() == juce::File{});
+}
+
+TEST_CASE("an import of many files takes one file a message, so the stack never grows with the count",
+          "[plugin][presets]") {
+    Host host;
+    PluginModel model(host.processor);
+    juce::Component over;
+    auto& bank = host.processor.programs.bank();
+    const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                          .getChildFile("hba-import-" + juce::String(juce::Random::getSystemRandom().nextInt64()));
+    const auto source = root.getChildFile("Chosen");
+    const auto folder = root.getChildFile("Presets");
+    REQUIRE(source.createDirectory());
+    const auto userFolder = bank.userFolder;
+    bank.userFolder = folder;
+
+    constexpr int kFiles = 200;
+    std::vector<std::filesystem::path> files;
+    for (int i = 0; i < kFiles; ++i) {
+        const auto file = source.getChildFile("p" + juce::String(i) + ".json");
+        REQUIRE(file.replaceWithText("{\"name\": \"Imported " + juce::String(i) + "\"}"));
+        files.push_back(hba::host::utf8Path(file.getFullPathName().toStdString()));
+    }
+    // The library asks the bank's reader once as it writes each file, on the message thread: where the stack stands
+    // then is how deep that file's import runs. A file taken inside the one before would sit lower than it, every
+    // file of the two hundred a nesting deeper. How many messages a turn of the platform's loop delivers (JUCE's
+    // macOS queue four, its Windows queue those posted before the turn, its Linux queue all it has, for up to
+    // 100 ms) changes nothing here.
+    std::vector<std::uintptr_t> writes;
+    const auto reads = bank.reads;
+    bank.reads = [&writes, reads](std::string_view json) {
+        if (juce::MessageManager::existsAndIsCurrentThread())
+            writes.push_back(stackPosition());
+        return reads(json);
+    };
+    const auto imported = [&folder] { return folder.getNumberOfChildFiles(juce::File::findFiles, "*.json"); };
+    {
+        hba::host::PresetLibrary library(host.processor.programs, model, over);
+        library.importFiles(files);
+        for (int turn = 0; turn < 4000 && imported() < kFiles; ++turn) {
+            juce::Thread::sleep(1);
+            runMessageLoop();
+        }
+        CHECK(imported() == kFiles);
+    }
+    bank.reads = reads;
+    bank.userFolder = userFolder;
+    root.deleteRecursively();
+    REQUIRE(writes.size() == static_cast<std::size_t>(kFiles));
+    const auto [lowest, highest] = std::minmax_element(writes.begin(), writes.end());
+    // Within a page: taken one inside another, two hundred files reach well over 100 kB deep.
+    CHECK(*highest - *lowest < 4096);
+}
+
+TEST_CASE("an import tells once about the files Tract Form can't read, writes none of them, and takes the rest",
+          "[plugin][presets]") {
+    Host host;
+    PluginModel model(host.processor);
+    juce::Component over;
+    auto& bank = host.processor.programs.bank();
+    const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                          .getChildFile("hba-import-" + juce::String(juce::Random::getSystemRandom().nextInt64()));
+    const auto source = root.getChildFile("Chosen");
+    const auto folder = root.getChildFile("Presets");
+    REQUIRE(source.createDirectory());
+    const auto userFolder = bank.userFolder;
+    bank.userFolder = folder;
+    const auto chosen = [&source](const char* name, const char* text) {
+        const auto file = source.getChildFile(name);
+        REQUIRE(file.replaceWithText(text));
+        return hba::host::utf8Path(file.getFullPathName().toStdString());
+    };
+    const std::vector<std::filesystem::path> files{
+        chosen("a.json", R"({"name": "Imported A"})"),
+        chosen("serpent.json", R"({"format": "pole-field-preset", "version": 2, "name": "Serpent", "params": {}})"),
+        chosen("shopping.json", R"({"title": "Shopping", "items": ["eggs", "milk"]})"),
+        chosen("b.json", R"({"name": "Imported B"})")};
+    const auto imported = [&folder] { return folder.getNumberOfChildFiles(juce::File::findFiles, "*.json"); };
+    auto& modals = *juce::ModalComponentManager::getInstance();
+    {
+        hba::host::PresetLibrary library(host.processor.programs, model, over);
+        library.importFiles(files);
+        for (int turn = 0; turn < 2000 && modals.getNumModalComponents() == 0; ++turn) {
+            juce::Thread::sleep(1);
+            runMessageLoop();
+        }
+        // One message for both files refused, before the next file in the list is taken.
+        REQUIRE(modals.getNumModalComponents() == 1);
+        CHECK(modals.getModalComponent(0)->getName() == "Presets not imported");
+        CHECK(imported() == 1);
+        modals.getModalComponent(0)->exitModalState(1);
+        for (int turn = 0; turn < 200 && imported() < 2; ++turn)
+            runMessageLoop();
+        CHECK(modals.getNumModalComponents() == 0);
+    }
+    CHECK(imported() == 2);
+    CHECK(folder.getChildFile("Imported A.json").existsAsFile());
+    CHECK(folder.getChildFile("Imported B.json").existsAsFile());
+    bank.userFolder = userFolder;
+    root.deleteRecursively();
 }

@@ -38,6 +38,8 @@ void writeMacroNames(juce::ValueTree& state, const MacroNames& names) {
     state.setProperty(kMacroNamesProp, lines.joinIntoString("\n"), nullptr);
 }
 
+std::optional<Preset> Presets::parseUser(std::string_view json) { return parsePreset(json); }
+
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Valence", "Presets"); }
 
 Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, std::function<ModMatrix()> getMatrix,
@@ -53,7 +55,7 @@ void Presets::scanPresets() {
         ValencePresetsData::namedResourceList, ValencePresetsData::originalFilenames,
         ValencePresetsData::namedResourceListSize, ValencePresetsData::getNamedResource, parsePreset, categoryOrder,
         true);
-    hba::host::appendUserPresets(presets_, userDirectory(), parsePreset, "User", false);
+    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, "User", false);
 }
 
 std::vector<ui::PresetInfo> Presets::entries() const {

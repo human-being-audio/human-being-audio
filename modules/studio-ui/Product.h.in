@@ -1,4 +1,6 @@
 #pragma once
+#include <array>
+#include <string_view>
 namespace hba::product {
 inline constexpr auto publisher = "@HBA_publisher@";
 inline constexpr auto name = "@HBA_name@";
@@ -6,4 +8,9 @@ inline constexpr auto version = "@PROJECT_VERSION@";
 inline constexpr auto source = "@HBA_repository@/tree/main/products/@slug@";
 inline constexpr auto manual = "@HBA_website@/plugins/@slug@/manual";
 inline constexpr auto license = "@HBA_license@";
+// The factory presets' names as the host's program list, in presets/programs.txt's order (hba/host/host_programs.h).
+inline constexpr std::array<std::string_view, @HBA_program_count@> programs{
+@HBA_programs@};
+// The newest "version" (or numeric "format") a factory preset carries; 0 when they carry none.
+inline constexpr int presetVersion = @HBA_preset_version@;
 }
