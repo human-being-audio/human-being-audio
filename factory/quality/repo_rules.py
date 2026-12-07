@@ -363,6 +363,30 @@ def paid_products(root: Path = ROOT) -> dict[str, str]:
     return {slug: item["name"] for slug, item in products.items() if item.get("tier") == "paid"}
 
 
+PAID_MINIMUM_VERSION = (1, 0, 0)
+_PROJECT_NAME_VERSION = re.compile(r"(?im)^project\((\w+)\s+VERSION\s+(\d+)\.(\d+)\.(\d+)\s")
+
+
+def paid_version_gaps(products: dict[str, str], root: Path = ROOT) -> list[str]:
+    """Paid products whose CMake project version, the one factory/release/release.py releases, is below 1.0.0."""
+    gaps: list[str] = []
+    for slug, name in products.items():
+        path = f"products/{slug}/CMakeLists.txt"
+        project = root / path
+        found = _PROJECT_NAME_VERSION.findall(project.read_text(encoding="utf-8")) if project.is_file() else []
+        if len(found) != 1:
+            gaps.append(f"{name} ({slug}): {path} has no single project(... VERSION x.y.z); give it one, "
+                        "1.0.0 or higher")
+            continue
+        target, *parts = found[0]
+        version = tuple(int(part) for part in parts)
+        if version < PAID_MINIMUM_VERSION:
+            shown = ".".join(parts)
+            gaps.append(f"{name} ({slug}) is {shown}: set project({target} VERSION {shown}) in {path} to "
+                        f"project({target} VERSION 1.0.0) or higher")
+    return gaps
+
+
 def release_note_gaps(products: dict[str, str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """What keeps a paid product's current release note, the one factory/release/release.py publishes for its
     CMake project version, from telling a buyer what the product is and what the version changed, with counts

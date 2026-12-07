@@ -286,6 +286,41 @@ class CatalogueNameTests(unittest.TestCase):
             self.assertEqual(repo_rules.trademark_gaps(root), ["TRADEMARKS.md: no '## The marks' section"])
 
 
+class PaidVersionTests(unittest.TestCase):
+    def test_paid_products_are_at_least_1_0(self):
+        gaps = repo_rules.paid_version_gaps(repo_rules.paid_products())
+        if gaps:
+            self.fail("A paid plug-in (tier \"paid\" in studio.json) is sold at the full price, so it never ships "
+                      "below 1.0. Set the version in its products/<slug>/CMakeLists.txt project() to 1.0.0 or "
+                      "higher; one never released starts at 1.0.0. Then write products/<slug>/docs/releases/"
+                      "<version>.md for that version (git mv an unreleased 0.x note to 1.0.0.md and fix its "
+                      "'# <Name> <version>' and '## What's new in <version>' lines):\n" + "\n".join(gaps))
+
+    def test_paid_version_gaps_name_each_product_below_1_0(self):
+        studio = {"products": {
+            "ab": {"name": "Ab", "tier": "paid"}, "cd": {"name": "Cd Ef", "tier": "paid"},
+            "gh": {"name": "Gh", "tier": "paid"}, "ij": {"name": "Ij", "tier": "paid"},
+            "kl": {"name": "Kl", "tier": "free"}, "mn": {"name": "Mn", "tier": "paid"}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {
+                "studio.json": json.dumps(studio),
+                "products/ab/CMakeLists.txt": "project(Ab VERSION 1.0.0 LANGUAGES CXX)\n",
+                "products/cd/CMakeLists.txt": "project(CdEf VERSION 0.1.3 LANGUAGES C CXX)\n",
+                "products/gh/CMakeLists.txt": "project(Gh VERSION 0.99.99 LANGUAGES CXX)\n",
+                "products/ij/CMakeLists.txt": "project(Ij VERSION 10.0.0 LANGUAGES CXX)\n",
+                "products/kl/CMakeLists.txt": "project(Kl VERSION 0.1.0 LANGUAGES CXX)\n",
+            })
+            self.assertEqual(repo_rules.paid_version_gaps(repo_rules.paid_products(root), root), [
+                "Cd Ef (cd) is 0.1.3: set project(CdEf VERSION 0.1.3) in products/cd/CMakeLists.txt to "
+                "project(CdEf VERSION 1.0.0) or higher",
+                "Gh (gh) is 0.99.99: set project(Gh VERSION 0.99.99) in products/gh/CMakeLists.txt to "
+                "project(Gh VERSION 1.0.0) or higher",
+                "Mn (mn): products/mn/CMakeLists.txt has no single project(... VERSION x.y.z); give it one, "
+                "1.0.0 or higher",
+            ])
+
+
 GOOD_NOTE = """# Ab 1.2.3
 
 Ab is a test instrument that plays a sine wave into a filter, with eight macros on every preset and a
