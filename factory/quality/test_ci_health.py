@@ -127,6 +127,28 @@ class CiHealthTests(unittest.TestCase):
         self.assertFalse(ci_health.ranking({"cutline": [9] * 3}, ("cutline",))["drift"])
         self.assertFalse(ci_health.ranking({"cutline": [9]}, ("cutline",))["drift"])  # too few full runs to judge
 
+    def test_ccache_rates_come_from_the_notices_ci_summary_prints(self):
+        import ci_summary
+        _, notice = ci_summary.ccache_report("ccache", __file__, lambda command, **_: type("P", (), {
+            "returncode": 0, "stdout": "direct_cache_hit\t9\ncache_miss\t1\n" if "--print-log-stats" in command else ""})())
+        title, message = notice.removeprefix("::notice title=").split("::", 1)
+
+        def noted(name, message, title=title, level="notice"):
+            return {"name": name, "annotations": [{"title": title, "message": message, "annotation_level": level}]}
+        jobs = [noted("tract-form · Ubuntu x64", message),
+                noted("datum · Ubuntu x64", "1 of 4 compilations came from the cache (25.0 %)"),
+                noted("datum · Windows x64", "0 of 0 compilations came from the cache (0.0 %)"),
+                noted("cutline · Ubuntu x64", "1 of 1 compilations came from the cache", title="other"),
+                noted("pole-field · Ubuntu x64", "1 of 1 compilations came from the cache", level="warning"),
+                {"name": "plan", "annotations": []}]
+        self.assertEqual(ci_health.ccache_rates(jobs), {"ubuntu": {
+            "jobs": 2, "p50": 57.5, "lowest": 25.0, "lowest_job": "datum · Ubuntu x64"}})
+        report = {"days": 7, "generated": "now", "runs": [], "lanes": {}, "flaky": [], "ccache": ci_health.ccache_rates(jobs),
+                  "macos_queue": {"jobs": 0, "over_1_min": 0, "p90": 0.0, "max": 0.0},
+                  "macos_ranking": ci_health.ranking({}, ()), "caches": ci_health.summarize_caches([], [])}
+        self.assertIn("| ubuntu | 2 | 57.5 | 25.0 | datum · Ubuntu x64 |", ci_health.markdown(report))
+        self.assertIn("No ccache notices.", ci_health.markdown({**report, "ccache": {}}))
+
 
 if __name__ == "__main__":
     unittest.main()
