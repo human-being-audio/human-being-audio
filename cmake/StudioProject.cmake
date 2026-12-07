@@ -38,6 +38,10 @@ macro(hba_product_setup ns)
     set(CMAKE_CXX_STANDARD 20)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
     set(CMAKE_CXX_EXTENSIONS OFF)
+    # Windows: every target, JUCE, Visage and each CPM dependency included, links the C and C++ runtimes statically,
+    # so a plug-in or app needs no Visual C++ Redistributable. The MSVC headers stop a link that mixes in a DLL-runtime
+    # C++ object (LNK2038), and windows-test.ps1 fails an installed binary that imports the runtime.
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
     cmake_dependent_option(${ns}_BUILD_PLUGIN "Build the interface and the plugin (fetches JUCE and Visage)" ON
         "PROJECT_IS_TOP_LEVEL;NOT HBA_RTSAN;NOT HBA_ENGINE_ONLY" OFF)

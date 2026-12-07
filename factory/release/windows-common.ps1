@@ -9,6 +9,21 @@ function Test-Signature($path) {
     return $signature.SignerCertificate.Subject
 }
 
+# Throws when a binary imports the Visual C++ runtime, which hba_product_setup (cmake/StudioProject.cmake) links
+# statically so that nothing needs the Visual C++ Redistributable. Reads the imports with Visual Studio's dumpbin.
+function Test-StaticRuntime($path) {
+    $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    $tools = (Get-Content -LiteralPath "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt").Trim()
+    $dumpbin = "$vs\VC\Tools\MSVC\$tools\bin\HostX64\x64\dumpbin.exe"
+    if (!(Test-Path -LiteralPath $dumpbin)) { throw "Visual Studio has no $dumpbin to read the imports with" }
+    $listed = & $dumpbin /nologo /dependents $path
+    if ($LASTEXITCODE) { throw "dumpbin /dependents returned $LASTEXITCODE for $path" }
+    $imports = @($listed | ForEach-Object { if ($_ -match '^\s+(\S+\.dll)\s*$') { $Matches[1] } })
+    if (!$imports) { throw "dumpbin listed no imports for $path" }
+    $runtime = @($imports | Where-Object { $_ -match '^(vcruntime|msvcp|concrt|vcomp|vccorlib)' })
+    if ($runtime) { throw "$path imports the Visual C++ runtime ($($runtime -join ', ')): link it statically" }
+}
+
 # Runs an installer or uninstaller to the end; a non-zero exit code throws.
 function Invoke-Installer($file, $arguments) {
     $process = Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru

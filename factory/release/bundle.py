@@ -6,7 +6,7 @@ per platform.
     bundle.py delivered --releases FILE [--edition YEAR]
     bundle.py stale --releases FILE --version VERSION [--delivered-version VERSION] [--delivered MANIFEST]
                     [--taken FILE] [--edition YEAR] [--allow-unreleased]
-    bundle.py env|rows|plugins|summary|distribution|install-txt MANIFEST
+    bundle.py env|rows|plugins|summary|distribution|install-txt|install-list MANIFEST
     bundle.py field MANIFEST KEY
     bundle.py product-plugins MANIFEST PRODUCT
     bundle.py choices MANIFEST --only PRODUCT...
@@ -397,15 +397,12 @@ def install_txt(manifest):
                       f"{manifest['repository']}/tree/{p['source']}/products/{p['slug']}" for p in manifest["products"])
     if any("CLAP" in plugin["formats"] for p in manifest["products"] for plugin in p["plugins"]):
         holds = "its VST3 plug-in, its CLAP plug-in where its release has one, its standalone app"
-        copy = ("Close your host. Copy the .vst3 directories in VST3/ of each plug-in you want into ~/.vst3/\n"
-                "and rescan VST3 plugins in your host, or copy the .clap files in CLAP/ into ~/.clap/\n"
-                "and rescan CLAP plugins. Run Standalone/<plug-in> to use a plug-in's app.\n"
-                "To uninstall a plug-in, remove what you copied and its directory.")
+        places = "VST3s into ~/.vst3/, CLAPs into ~/.clap/"
     else:
         holds = "its VST3 plug-in, standalone app"
-        copy = ("Close your host. Copy the .vst3 directories in VST3/ of each plug-in you want into ~/.vst3/\n"
-                "and rescan VST3 plugins in your host. Run Standalone/<plug-in> to use a plug-in's app.\n"
-                "To uninstall a plug-in, remove its copied bundles and its directory.")
+        places = "VST3s into ~/.vst3/"
+    first = manifest["products"][0]["name"]
+    command = first.lower().replace(" ", "-")
     return f"""{manifest['publisher']}
 {manifest['website']}
 
@@ -413,11 +410,21 @@ def install_txt(manifest):
 
 Each plug-in has its own directory with {holds}, LICENSE and its manual,
 <plug-in> manual.html, which links to its newest copy on {manifest['website']}.
-{copy}
+Close your host and run ./install.sh in this directory. Without sudo, it copies each plug-in's
+{places} and app into ~/.local/bin ({first}'s as {command}),
+and says what it replaced. Then rescan plug-ins in your host.
+To install only some, name them: ./install.sh "{first}"
+To uninstall, run ./install.sh --uninstall, naming plug-ins or not: it removes what install.sh installed,
+and nothing else.
 
 Included, each with the source and dependency pins it was built from:
 {names}
 """
+
+
+def install_list(manifest):
+    """install.sh's list: each plug-in's directory, the name it is installed and removed by, and its version."""
+    return "".join(f"{p['name']}\t{p['name']}\t{p['version']}\n" for p in manifest["products"])
 
 
 def note(manifest, template):
@@ -446,8 +453,8 @@ def main():
             command.add_argument("--delivered-version", default="")
             command.add_argument("--delivered", type=Path)
             command.add_argument("--taken", type=Path)
-    for name in ("env", "rows", "plugins", "product-plugins", "summary", "distribution", "install-txt", "field",
-                 "choices", "check-choices", "nsis", "manuals", "sign-list", "note"):
+    for name in ("env", "rows", "plugins", "product-plugins", "summary", "distribution", "install-txt",
+                 "install-list", "field", "choices", "check-choices", "nsis", "manuals", "sign-list", "note"):
         command = commands.add_parser(name)
         command.add_argument("manifest", type=Path)
         if name == "field":
@@ -519,6 +526,8 @@ def run(args):
         sys.stdout.write(distribution(manifest))
     elif args.command == "install-txt":
         sys.stdout.write(install_txt(manifest))
+    elif args.command == "install-list":
+        sys.stdout.write(install_list(manifest))
     elif args.command == "field":
         print(field(manifest, args.key))
     elif args.command == "choices":

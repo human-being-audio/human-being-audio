@@ -522,8 +522,12 @@ class LinuxArchiveTests(Planned):
     def test_install_text_lists_each_plug_in_with_its_source(self):
         text = bundle.install_txt(self.manifest)
         self.assertIn(f"All Plugins {release.EDITION} 2026.12.2", text)
+        self.assertIn("run ./install.sh in this directory", text)
+        self.assertIn("./install.sh --uninstall", text)
         self.assertIn("~/.vst3/", text)
         self.assertIn("~/.clap/", text)
+        self.assertEqual(bundle.install_list(self.manifest).splitlines(),
+                         [f"{p['name']}\t{p['name']}\t{p['version']}" for p in self.manifest["products"]])
         older = dict(self.manifest, products=[p for p in self.manifest["products"] if p["slug"] not in self.with_clap])
         self.assertNotIn("CLAP", bundle.install_txt(older), "a bundle of releases from before CLAP holds none")
         for item in self.manifest["products"]:

@@ -80,6 +80,27 @@ def read_member(archive, name):
         return tar.extractfile(name).read().decode()
 
 
+def installed_from(archive, folder, work):
+    """Extracts a Linux archive and runs its install.sh for a user whose home is in `work`, then --uninstall: what
+    each left in the home, as paths relative to it, files and plug-in bundles only."""
+    with tarfile.open(archive) as tar:
+        mode = tar.getmember(f"{folder}/install.sh").mode
+        if sys.version_info >= (3, 12):
+            tar.extractall(work / "extracted", filter="tar")
+        else:
+            tar.extractall(work / "extracted")
+    assert mode & 0o111, "install.sh must be packed runnable, so ./install.sh works"
+    home = work / "home"
+    home.mkdir()
+    env = {"HOME": str(home), "PATH": os.environ["PATH"]}
+    script = work / "extracted" / folder / "install.sh"
+    left = []
+    for args in ([], ["--uninstall"]):
+        subprocess.run([str(script), *args], env=env, check=True, capture_output=True)
+        left.append({str(p.relative_to(home)) for p in home.rglob("*") if p.is_file() or p.suffix == ".vst3"})
+    return left
+
+
 def job(workflow, name):
     """One job's text in a workflow, failing with what to do when the job is not there."""
     text = (ROOT / ".github/workflows" / workflow).read_text()
@@ -146,7 +167,14 @@ class LinuxArchiveTests(test_bundle.Planned):
         self.assertIn(release.manual_name(item["name"]), install)
         for plugin in release.plugins(item):
             self.assertIn(f"{item['name']}/CLAP/{plugin['name']}.clap", found)
-        self.assertIn("copy CLAP/Ligature.clap and CLAP/Ligature Link.clap into ~/.clap/", install)
+        self.assertIn("run ./install.sh", install)
+        self.assertIn("  CLAP/Ligature.clap and CLAP/Ligature Link.clap into ~/.clap/\n", install)
+        self.assertIn("  Standalone/Ligature, the app, into ~/.local/bin/ligature\n", install)
+        self.assertEqual(read_member(archive, f"{item['name']}/install.list"), f".\t{item['name']}\t9.8.7\n")
+        installed, left = installed_from(archive, item["name"], work)
+        self.assertLessEqual({".vst3/Ligature.vst3", ".vst3/Ligature Link.vst3", ".clap/Ligature.clap",
+                              ".clap/Ligature Link.clap", ".local/bin/ligature"}, installed)
+        self.assertEqual(left, set(), "install.sh --uninstall removes everything install.sh installed")
 
     def test_the_all_plugins_archive_packs_each_releases_own_manual_or_one_that_says_it_is_newer(self):
         work = Path(self.tmp.name)
@@ -193,6 +221,12 @@ class LinuxArchiveTests(test_bundle.Planned):
                 self.assertNotIn(f"{folder}/README.md", found)
                 for plugin in item["plugins"]:
                     self.assertEqual(f"{folder}/CLAP/{plugin['name']}.clap" in found, "CLAP" in plugin["formats"])
+        installed, left = installed_from(archive, self.manifest["folder"], work)
+        for item in self.manifest["products"]:
+            for plugin in item["plugins"]:
+                self.assertIn(f".vst3/{plugin['name']}.vst3", installed)
+                self.assertEqual(f".clap/{plugin['name']}.clap" in installed, "CLAP" in plugin["formats"])
+        self.assertEqual(left, set(), "install.sh --uninstall removes everything install.sh installed")
         self.assertNotIn("README", bundle.install_txt(self.manifest),
                          README.format(where="bundle.py install-txt", what="names it"))
         self.assertIn("manual", bundle.install_txt(self.manifest))

@@ -2,7 +2,8 @@
 which the website prints as each plug-in's Linux requirements.
 
   check PATH...       every ELF under PATH needs no newer glibc or libstdc++ than studio.json states,
-                      and every library it links or opens by name is one studio.json lists
+                      and every library it links or opens by name is one studio.json lists: in libraries,
+                      or in optionalLibraries when it only opens it, so it runs where the library is missing
   packages            the packages that provide those libraries, one choice per line (a|b: a, else b)
   distros             expect, image and name of every distribution studio.json says it runs or fails on
   load --expect runs|fails NAME PATH...
@@ -88,7 +89,7 @@ def check(paths):
     files = list(elf_files(paths))
     if not files:
         sys.exit(f"No ELF files under {', '.join(map(str, paths))}")
-    glibc, glibcxx, libraries = (), (), set()
+    glibc, glibcxx, libraries, linked = (), (), set(), set()
     for file in files:
         info = dynamic(file.read_bytes())
         if info is None:
@@ -97,6 +98,7 @@ def check(paths):
         glibc = max(glibc, newest(versions, "GLIBC_"))
         glibcxx = max(glibcxx, newest(versions, "GLIBCXX_"))
         libraries |= (needed | opened) - RUNTIME
+        linked |= needed
     problems = []
     if glibc > version(LINUX["glibc"]):
         problems.append(f"needs glibc {'.'.join(map(str, glibc))}, newer than the {LINUX['glibc']} studio.json "
@@ -105,10 +107,16 @@ def check(paths):
     if glibcxx > version(LINUX["glibcxx"]):
         problems.append(f"needs GLIBCXX_{'.'.join(map(str, glibcxx))}, newer than the {LINUX['glibcxx']} "
                         "studio.json states. Update platforms.linux.glibcxx and retest its distributions.")
-    unlisted = sorted(libraries - set(LINUX["libraries"]), key=str.lower)
+    optional = set(LINUX.get("optionalLibraries", {}))
+    unlisted = sorted(libraries - set(LINUX["libraries"]) - optional, key=str.lower)
     if unlisted:
         problems.append(f"uses {', '.join(unlisted)}, which studio.json's platforms.linux.libraries doesn't "
                         "list. Add each with the package that provides it on every distribution listed there.")
+    hard = sorted(linked & optional, key=str.lower)
+    if hard:
+        problems.append(f"links {', '.join(hard)}, which studio.json's platforms.linux.optionalLibraries lists as "
+                        "opened only when present: a file that links it doesn't load without it. Open it with "
+                        "dlopen, or move it to libraries.")
     print(f"{len(files)} ELF files need glibc {'.'.join(map(str, glibc))}, GLIBCXX_{'.'.join(map(str, glibcxx))} "
           f"and {', '.join(sorted(libraries, key=str.lower))}")
     if problems:
