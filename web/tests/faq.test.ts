@@ -45,6 +45,16 @@ void test("every Buy area links the buyers' questions", () => {
   );
 });
 
+void test("the FAQ's Pro Tools answer restates the support page's", () => {
+  for (const file of ["faq/page.tsx", "support/page.tsx"]) {
+    assert.match(
+      read(file),
+      /no AAX version[^]*?If\s+you\s+need\s+AAX,\s+tell\s+us\s+at/u,
+      `app/${file} must say there is no AAX version and ask who needs it to tell us: the FAQ only restates the support page`
+    );
+  }
+});
+
 void test("the FAQ names the formats each platform's installer holds, as the release scripts build them", () => {
   const script =
     "import json, sys; sys.path.insert(0, sys.argv[1]); import release; print(json.dumps(release.PLATFORM_FORMATS))";
