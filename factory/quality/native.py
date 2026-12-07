@@ -67,16 +67,17 @@ RESEARCH_GAIN_SOURCES = (
 # product missing here starts first, its cost unknown.
 MACOS_LONGEST_FIRST = ("continuum", "bench", "valence", "tract-form", "cutline", "lineage", "ligature", "pole-field",
                        "torus-glide", "datum", "strike-body", "prism-vein")
-# Every macOS job of every run shares five hosted runners, so a pull request that a shared change sends to every
-# product holds the merge queue back. Such a pull request builds this sample in place of the rest: Valence, an
-# instrument; Pole Field, an effect with a sidechain bus, whose tests hold both shared macOS-only suites (its
-# MacAboutTests.mm and plugin-host's MacFileDropTests.mm); and Ligature, the largest editor, which also compiles four
-# other instruments' engines. A change that selects only some of these tops the sample up from what it selects, longest
-# first. The sample runs its tests, since it stands in for the products it leaves out. Livecut Redux is never in it: on
+# Every job of every run shares twenty hosted runners, five of them macOS, so a pull request that a shared change sends
+# to every product holds the merge queue back. On macOS and Windows such a pull request builds this sample in place of
+# the rest (Linux builds every selected product: it alone runs RealtimeSanitizer): Valence, an instrument; Pole Field, an
+# effect with a sidechain bus, whose tests hold both shared macOS-only suites (its MacAboutTests.mm and plugin-host's
+# MacFileDropTests.mm); and Ligature, the largest editor, which also compiles four other instruments' engines. A change
+# that selects only some of these tops the sample up from what it selects, longest first. On macOS the sample runs its
+# tests, since it stands in for the products it leaves out; Windows always runs them. Livecut Redux is never in it: on
 # a pull request livecut.yml's macOS leg runs for Livecut's own files, livecut.yml or pluginval.sh only.
-MACOS_PR_SAMPLE = ("ligature", "valence", "pole-field")
+PR_SAMPLE = ("ligature", "valence", "pole-field")
 # A pull request that changes more products' own files than this (a catalogue-wide rename) builds the sample alone.
-MACOS_PR_MOST = 4
+PR_MOST = 4
 # Repository files outside web/ that the website's own tests read (web/tests/*.test.mjs and release_manifests.py).
 # The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guideExcerpts.test.mjs), and each
 # plug-in's manual is built from its parameter reference (web/lib/manuals.ts).
@@ -116,6 +117,16 @@ def longest_first(products):
     return sorted(products, key=lambda name: rank.get(name, -1))
 
 
+def pull_request_products(selected, own):
+    """What a pull request builds of one platform's `selected` products: those in `own`, plus PR_SAMPLE when that
+    leaves some out. Returns the products to build, in `selected`'s order, and the sample ([] if none)."""
+    if set(selected) <= set(own):
+        return list(selected), []
+    sample = [p for p in PR_SAMPLE if p in selected]
+    sample += [p for p in longest_first(selected) if p not in sample][:len(PR_SAMPLE) - len(sample)]
+    return [p for p in selected if p in own or p in sample], sample
+
+
 def affected(products, changes, root=ROOT):
     if changes is None or any(p in SHARED or (p.startswith(("cmake/", "modules/", "factory/quality/"))
                                               and not SHARED_TESTS.match(p)) for p in changes):
@@ -139,9 +150,9 @@ def modules_job_source(path):
 
 
 def plan_checks(products, changes, version_only=(), root=ROOT, pull_request=False):
-    """Plan a pull request or a merge-queue run. On macOS a pull request builds and validates the products whose own
-    files it changes, plus MACOS_PR_SAMPLE with its tests when a shared change selects more; the merge queue then builds
-    and tests every selected product before anything reaches main."""
+    """Plan a pull request or a merge-queue run. On macOS and Windows a pull request builds the products whose own files
+    it changes, plus PR_SAMPLE when a shared change selects more (on macOS only the sample runs its tests); the merge
+    queue then builds and tests every selected product before anything reaches main."""
     if changes is not None:
         changes = [p for p in changes if p not in NO_BUILD_INPUTS]
     paths = set(changes or [])
@@ -158,12 +169,20 @@ def plan_checks(products, changes, version_only=(), root=ROOT, pull_request=Fals
     macos = [p for p in native if p != "livecut-redux"]
     if ".github/workflows/macos-product.yml" in paths or macos_toolchain:
         macos = [p for p in products if p != "livecut-redux"]
+    own = []
+    if pull_request and changes is not None:
+        own = affected(products, [p for p in cross_platform if p.startswith("products/")], root)
+        if len(own) > PR_MOST:
+            own = []
     windows_products = set(products if windows_toolchain else native)
-    # A full Torus Glide build already includes the shared target.
-    windows_editor_only = bool(windows_editor_tests) and "torus-glide" not in windows_products
-    if windows_editor_only:
-        windows_products.add("torus-glide")
     windows = [p for p in products if p in windows_products and p != "livecut-redux"]
+    # Only the Windows jobs prove a change to the Windows toolchain, so its pull request still builds every product.
+    if pull_request and not windows_toolchain:
+        windows, _ = pull_request_products(windows, own)
+    # A full Torus Glide build already includes the shared target.
+    windows_editor_only = bool(windows_editor_tests) and "torus-glide" not in windows
+    if windows_editor_only:
+        windows = [p for p in products if p in windows or p == "torus-glide"]
     # The Ubuntu job alone installs the Linux package list, runs under the headless window manager and runs clang-tidy.
     ubuntu = products if linux_toolchain or tidy_settings else native
     jobs = ["ubuntu"] if ubuntu else []
@@ -181,19 +200,7 @@ def plan_checks(products, changes, version_only=(), root=ROOT, pull_request=Fals
     macos_tests = products
     livecut_macos = "livecut-redux" in native or bool(macos_toolchain)
     if pull_request:
-        own = [] if changes is None else affected(products, [p for p in cross_platform if p.startswith("products/")],
-                                                  root)
-        if len(own) > MACOS_PR_MOST:
-            own = []
-        picked = [p for p in macos if p in own]
-        if set(macos) - set(picked):
-            sample = [p for p in MACOS_PR_SAMPLE if p in macos]
-            sample += [p for p in longest_first(macos) if p not in sample][:len(MACOS_PR_SAMPLE) - len(sample)]
-            picked += [p for p in sample if p not in picked]
-            macos_tests = sample
-        else:
-            macos_tests = []
-        macos = [p for p in macos if p in picked]
+        macos, macos_tests = pull_request_products(macos, own)
         livecut_macos = "livecut-redux" in own
     if macos:
         jobs.append("macos")
@@ -397,8 +404,8 @@ def main():
     plan.add_argument("--refresh", action="store_true",
                       help="plan a push to main: rerun only the jobs whose saved caches the change made stale")
     plan.add_argument("--pull-request", action="store_true",
-                      help="plan a pull request: macOS builds and validates the plug-ins whose own files it changes, "
-                           "plus a tested sample (MACOS_PR_SAMPLE) when a shared change selects more")
+                      help="plan a pull request: macOS and Windows build the plug-ins whose own files it changes, "
+                           "plus a sample (PR_SAMPLE) when a shared change selects more")
     check = actions.add_parser("lint")
     check.add_argument("product")
     check.add_argument("build", type=Path)

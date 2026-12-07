@@ -6,7 +6,7 @@ on:
       product:
         required: true
         type: string
-      # A pull request runs the tests only in native.py's MACOS_PR_SAMPLE; the merge queue and main always run them.
+      # A pull request runs the tests only in native.py's PR_SAMPLE; the merge queue and main always run them.
       tests:
         type: boolean
         default: true

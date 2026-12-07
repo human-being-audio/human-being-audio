@@ -89,9 +89,12 @@ The protected `main` branch requires an up-to-date pull request and the GitHub A
 PR runs the workflow planner and the required check. Pull requests and the merge queue restore compiler caches from
 `main` without saving their own. On macOS a pull request builds and validates with pluginval only the plug-ins whose own
 files it changes, without their tests; when a shared change selects more, it also builds and tests a sample of three
-(`MACOS_PR_SAMPLE` in `factory/quality/native.py`: Ligature, Valence and Pole Field). A green pull request therefore
-does not prove that every plug-in builds or passes its tests on macOS: the merge queue builds and tests every selected
-plug-in, Livecut Redux's included, before the change reaches `main`. A push to `main` reruns only the jobs whose caches it made stale (dependencies,
+(`PR_SAMPLE` in `factory/quality/native.py`: Ligature, Valence and Pole Field). On Windows a pull request builds and
+tests the same: the plug-ins whose own files it changes, plus that sample when a shared change selects more, or every
+plug-in when it changes the Windows toolchain (`cmake/windows-release.ps1`, `cmake/patches/windows/`). Linux builds and
+tests every selected plug-in on a pull request. A green pull request therefore does not prove that every plug-in builds
+or passes its tests on macOS or Windows: the merge queue builds and tests every selected plug-in, Livecut Redux's
+included, before the change reaches `main`. A push to `main` reruns only the jobs whose caches it made stale (dependencies,
 toolchains, compiler flags, the website lockfile or a workflow's cache keys) and saves fresh ones. See the [measured PR timings](docs/native-pr-timing.md).
 
 ## Website development
