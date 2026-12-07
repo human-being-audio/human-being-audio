@@ -170,6 +170,9 @@ jobs:
         with:
           ref: refs/tags/${{ matrix.product.tag }}
           persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
       - name: Check out the commit the release records
         env:
           SOURCE: ${{ matrix.product.source }}
@@ -275,7 +278,10 @@ jobs:
             cp -a "$built/VST3/$name.vst3" "$stage/VST3/"
             if [[ $RUNNER_OS == macOS ]]; then cp -a "$built/AU/$name.component" "$stage/AU/"; fi
           done < <("$PY" -c 'import json, os; [print(p["name"], p["artifacts"], sep="\t") for p in json.loads(os.environ["PLUGINS"])[1:]]' | tr -d '\r')
-          cp "products/$PRODUCT/LICENSE" "products/$PRODUCT/README.md" "$stage/"
+          cp "products/$PRODUCT/LICENSE" "$stage/"
+          # The manual from the release's own sources, when its tag has the script; bundle.py manuals gives an
+          # older release the newest manual, which says it may describe a newer version.
+          if [[ -f web/scripts/manual.ts ]]; then "$PY" factory/release/release.py manual "$PRODUCT" "$RUNNER_TEMP/payload/$PRODUCT"; fi
           archive="$temp/$PRODUCT-$platform.tar.gz"
           COPYFILE_DISABLE=1 tar -C "$temp/payload" -czf "$archive" "$PRODUCT"
           gh release upload "$STAGING" "$archive" --repo "$GITHUB_REPOSITORY" --clobber
@@ -295,6 +301,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
       - name: Collect the plug-ins from the private draft
         run: |
           printf '%s' "$MANIFEST" > "$RUNNER_TEMP/bundle.json"
@@ -338,6 +347,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
       - name: Collect the plug-ins from the private draft
         id: payloads
         run: |
@@ -350,6 +362,7 @@ jobs:
           gh release download "$STAGING" --repo "$GITHUB_REPOSITORY" -p '*-windows.tar.gz' -D "$temp/archives"
           mkdir "$temp/payloads"
           for archive in "$temp"/archives/*.tar.gz; do tar -xzf "$archive" -C "$temp/payloads"; done
+          "$PY" factory/release/bundle.py manuals "$temp/bundle.json" "$RUNNER_TEMP\\payloads"
           { echo 'files<<EOF'; "$PY" factory/release/bundle.py sign-list "$temp/bundle.json" "$RUNNER_TEMP\\payloads"; echo EOF; } >> "$GITHUB_OUTPUT"
       - name: Log in to the Windows signing profile with GitHub OIDC
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
@@ -403,6 +416,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
       - name: Install Linux dependencies
         run: |
           sudo apt-get -o Acquire::Retries=3 update -qq
