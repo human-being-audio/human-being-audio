@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
-      actions: read
+      actions: write
       contents: read
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
@@ -47,6 +47,14 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
+      # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
+      - name: Stop if the merge queue has dropped this build
+        if: github.event_name == 'merge_group'
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash cmake/queue-guard.sh
       - run: python3 -m unittest discover -s factory/quality
       - id: green
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -169,6 +177,9 @@ jobs:
     name: ${{ matrix.product }} · Ubuntu x64
     runs-on: ubuntu-26.04
     timeout-minutes: 45
+    permissions:
+      actions: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -196,6 +207,14 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
+      # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
+      - name: Stop if the merge queue has dropped this build
+        if: github.event_name == 'merge_group'
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash cmake/queue-guard.sh
       - uses: actions/cache@v6
         with:
           path: .cpm-cache
@@ -259,6 +278,9 @@ jobs:
     name: ${{ matrix.product }} · RealtimeSanitizer
     runs-on: ubuntu-26.04
     timeout-minutes: 25
+    permissions:
+      actions: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -283,6 +305,14 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
+      # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
+      - name: Stop if the merge queue has dropped this build
+        if: github.event_name == 'merge_group'
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash cmake/queue-guard.sh
       - uses: actions/cache/restore@v6
         with:
           path: .cpm-cache
@@ -332,6 +362,9 @@ jobs:
     name: ${{ matrix.product == 'torus-glide' && fromJSON(needs.plan.outputs.windows_editor_only) && 'Shared editor' || matrix.product }} · Windows x64
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
+    permissions:
+      actions: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -354,6 +387,14 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
+      # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
+      - name: Stop if the merge queue has dropped this build
+        if: github.event_name == 'merge_group'
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash cmake/queue-guard.sh
       - uses: actions/cache@v6
         with:
           path: .cpm-cache

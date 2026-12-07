@@ -1009,6 +1009,35 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertEqual(len(repo_rules.quality_label_hits(["a"], root)), 2)
 
 
+class QueueGuardTests(unittest.TestCase):
+    def test_a_queue_build_the_queue_dropped_ends_itself(self):
+        gaps = repo_rules.queue_guard_gaps()
+        if gaps:
+            self.fail("GitHub does not stop a merge-queue build when the queue drops or rebuilds its entry, so the "
+                      "old build takes the runners the live ones need. Each of these jobs runs "
+                      "`bash cmake/queue-guard.sh` straight after its checkout, with `GH_TOKEN` set and "
+                      "`actions: write` among the job's permissions:\n" + "\n".join(gaps))
+
+    def test_queue_guard_rule_names_the_job_and_what_it_lacks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            guarded = ("    permissions:\n      actions: write\n      contents: read\n    steps:\n"
+                       "      - run: bash cmake/queue-guard.sh\n")
+            _write_tree(root, {repo_rules.QUEUE_GUARD_WORKFLOW: (
+                "name: Studio checks\njobs:\n"
+                "  plan:\n" + guarded +
+                "  ubuntu:\n    steps:\n      - run: bash cmake/queue-guard.sh\n"
+                "  realtime:\n    permissions:\n      contents: read\n    steps:\n      - run: cmake --build .\n"
+                "  windows:\n" + guarded +
+                "  required:\n    steps:\n      - run: jq -e .\n"
+            )})
+            self.assertEqual(repo_rules.queue_guard_gaps(root), [
+                ".github/workflows/native.yml: job `ubuntu` runs the queue guard without `actions: write`, which "
+                "cancelling its own run needs",
+                ".github/workflows/native.yml: job `realtime` does not run cmake/queue-guard.sh",
+            ])
+
+
 class AptStepTests(unittest.TestCase):
     def test_every_step_that_installs_with_apt_has_its_own_timeout(self):
         gaps = repo_rules.apt_step_timeout_gaps(repo_rules.tracked_files())

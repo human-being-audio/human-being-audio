@@ -1290,6 +1290,27 @@ def pluginval_strictness_hits(files: Iterable[str], root: Path = ROOT) -> list[s
 
 # Workflows that may still set CTEST_PARALLEL_LEVEL. bundle.yml builds each paid product from the commit its newest
 # release tag records, whose presets can predate execution.jobs.
+QUEUE_GUARD_WORKFLOW = ".github/workflows/native.yml"
+# Every merge-queue build starts with plan, and these three are most of its jobs, so one of them is the next to start.
+QUEUE_GUARD_JOBS = ("plan", "ubuntu", "realtime", "windows")
+
+
+def queue_guard_gaps(root: Path = ROOT) -> list[str]:
+    """Jobs of the merge queue's build that would not end a build the queue has dropped."""
+    text = (root / QUEUE_GUARD_WORKFLOW).read_text(encoding="utf-8")
+    jobs = text.split("\njobs:\n", 1)[-1]
+    blocks = {block.split(":", 1)[0].strip(): block for block in re.split(r"(?m)^(?=  [A-Za-z][\w-]*:\n)", jobs)}
+    gaps: list[str] = []
+    for job in QUEUE_GUARD_JOBS:
+        block = blocks.get(job, "")
+        if "bash cmake/queue-guard.sh" not in block:
+            gaps.append(f"{QUEUE_GUARD_WORKFLOW}: job `{job}` does not run cmake/queue-guard.sh")
+        elif not re.search(r"(?m)^    permissions:\n(?:      .*\n)*?      actions: write\n", block):
+            gaps.append(f"{QUEUE_GUARD_WORKFLOW}: job `{job}` runs the queue guard without `actions: write`, which "
+                        "cancelling its own run needs")
+    return gaps
+
+
 CTEST_PARALLEL_ALLOWED = {".github/workflows/release.yml", ".github/workflows/bundle.yml"}
 _CTEST_PARALLEL = re.compile(r"\bCTEST_PARALLEL_LEVEL\b")
 
