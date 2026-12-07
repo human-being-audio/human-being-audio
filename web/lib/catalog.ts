@@ -20,7 +20,8 @@ export type SculptureFormId =
   | "panels"
   | "iris"
   | "spools"
-  | "horizon";
+  | "horizon"
+  | "pendulum";
 
 export type ProductSlug = keyof typeof studio.products;
 
@@ -596,6 +597,32 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     credits:
       "Includes 34 factory presets with eight loudness-compensated macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
+  recoil: {
+    kind: "Ballistic rhythm-to-pitch continuum",
+    hue: 3,
+    bpm: 174,
+    form: "pendulum",
+    tagline:
+      "Boundary-locked ballistic fills that accelerate live drums across 30 Hz into pitched bass.",
+    alt: "Recoil playable ballistic stage showing the 30 Hz temporal-fusion horizon, compressing hit pillars, live captured transient waveform, 2D Cutoff × Fusion sculpt pad and five deck stations",
+    body: "A closed-loop ballistic rhythm-to-pitch continuum instrument and live break-to-tone audio effect built for Neuro, Jungle, IDM, Tech House, Hip-Hop, Phonk, Synthwave and Dreamwave. Accelerate live captured drum transients or six built-in studio hits across the ~30 Hz temporal-fusion threshold until rhythmic ratchets melt into phase-locked bass, leads and shimmering chords — landing sample-exact on Beat 1 with 0-sample latency.",
+    features: [
+      [
+        "Closed-loop BallisticSolver & Beat-1 Lock",
+        "Piecewise 8-point Gauss–Legendre boundary-value integration guarantees an exact integer cycle count across Accel, Rebound, Arc, Gravity and Stutter shapes so every fill lands within ±0.005 ms of Beat 1 even during mid-flight mouse bends.",
+      ],
+      [
+        "Live Break Capture, PSOLA Grains & Single-Clock Fusion",
+        "A rolling stereo capture ring latches live incoming hits on onset (with Freeze, Hit Offset, Reverse and six RMS-calibrated studio hits), sharing one phase clock with a harmonic carrier (Pure, Growl, Saw, Metal) and an LR4 Mono Sub Anchor.",
+      ],
+      [
+        "23-Model Studio Filter, ADAA2 Drive & Hadamard Space",
+        "Shape upper-band ballistic energy with bidirectional Fusion Sweep across 23 filter topologies, analytic RMS-compensated ADAA2 saturation, flat-magnitude allpass dispersion, unitary 4×4 Hadamard stereo diffusion and automatic dry groove ducking.",
+      ],
+    ],
+    credits:
+      "Includes 36 factory presets with eight bespoke macros each, a live Fusion modulation source, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
+  },
 };
 
 export const isProductSlug = (value: string): value is ProductSlug =>
@@ -619,6 +646,7 @@ const FAMILY: Partial<Record<ProductSlug, ProductFamily>> = {
   aperture: "effect",
   remanence: "effect",
   crestline: "effect",
+  recoil: "effect",
   cutline: "midi",
   ligature: "midi",
 };
@@ -668,6 +696,7 @@ export const PRODUCTS_BY_SLUG: Record<ProductSlug, Product> = {
   "livecut-redux": buildProduct("livecut-redux"),
   "pole-field": buildProduct("pole-field"),
   "prism-vein": buildProduct("prism-vein"),
+  recoil: buildProduct("recoil"),
   remanence: buildProduct("remanence"),
   "strike-body": buildProduct("strike-body"),
   "torus-glide": buildProduct("torus-glide"),
@@ -700,6 +729,7 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   iris: "Iris",
   spools: "Spools",
   horizon: "Horizon",
+  pendulum: "Pendulum",
 };
 
 export const SCULPTURE_FORMS: SculptureForm[] = PRODUCTS.map(
@@ -1041,6 +1071,25 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
       "24-Band Zwicker Bark Spreading & Terhardt ATH",
       "8× HIIR Oversampled ADAA2 Perceptual Clipping",
       "4× Inter-Sample Peak Lookahead Limiting & BS.1770-4",
+    ],
+  },
+  {
+    num: "Chapter 19",
+    slug: "recoil",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.recoil.hue,
+    title:
+      "Across the 30 Hz Horizon: Closed-Loop Ballistic Integration, PSOLA Transient Fusion & Phase-Locked Sub Anchoring",
+    summary:
+      "Solve the boundary-value phase integral N = ∫f(t)dt with piecewise 8-point Gauss–Legendre quadrature so accelerating, rebounding and bouncing-ball percussion fills fuse seamlessly into MIDI pitch and land sample-exact on Beat 1, paired with sub-sample cubic-Hermite PSOLA grains and an LR4 mono sub crossover.",
+    topics: [
+      "30 Hz Psychoacoustic Temporal-Fusion Threshold",
+      "Piecewise 8-Point Gauss–Legendre Boundary-Value Solver",
+      "Sub-Sample Cubic-Hermite PSOLA Grain Pooling",
+      "Single-Clock Phase-Locked Carrier & LR4 Mono Sub Anchor",
+      "Unitary 4×4 Hadamard Upper-Band Diffusion & Dry Ducking",
     ],
   },
   {
