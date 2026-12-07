@@ -167,7 +167,7 @@ void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir) {
     const fs::path sbDir = repoRoot / "products/strike-body/presets";
 
     {
-        auto audio = renderCutlineDrums(clDir / "amen.json", 172.0, 4, [](cl::Params& p, double t) {
+        auto audio = renderCutlineDrums(clDir / "jungle-break.json", 172.0, 4, [](cl::Params& p, double t) {
             if (t >= 0.45 && t < 0.78) {
                 p[cl::ParamId::padProgram] = static_cast<float>(cl::PadProgram::repeat);
                 p[cl::ParamId::padTouch] = 1.0f;
@@ -182,8 +182,8 @@ void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir) {
                 p[cl::ParamId::padTouch] = 0.0f;
             }
         });
-        emitClip(outDir, "cutline", "01-amen-xy-poly-chop", "Amen Chop 172 · Repeat Pad", "Breakbeat", 172.0,
-                 "Drum Kit", "Cutline Amen breakbeat sweeping live through the Repeat X/Y performance pad",
+        emitClip(outDir, "cutline", "01-amen-xy-poly-chop", "Jungle Break 172 · Repeat Pad", "Breakbeat", 172.0,
+                 "Drum Kit", "Cutline's jungle break sweeping live through the Repeat X/Y performance pad",
                  std::move(audio), -12.4);
     }
 

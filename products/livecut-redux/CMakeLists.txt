@@ -281,13 +281,13 @@ if(LC_BUILD_TESTS)
         catch_discover_tests(LivecutUiTests DISCOVERY_MODE PRE_TEST)
     endif()
 
-    # The editor's scripted sessions (tests/ui/scripts), run on the Amen 172 Chopper preset with the real plug-in.
+    # The editor's scripted sessions (tests/ui/scripts), run on the Break 172 Chopper preset with the real plug-in.
     if(LC_BUILD_PLUGIN)
         file(GLOB LC_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/scripts/*.txt")
         foreach(script IN LISTS LC_UI_SCRIPTS)
             get_filename_component(name "${script}" NAME_WE)
             add_test(NAME "ui.script.${name}" COMMAND lc-ui-snapshot --script "${script}" --no-shots
-                "${CMAKE_CURRENT_SOURCE_DIR}/presets/jungle-amen-chopper.json")
+                "${CMAKE_CURRENT_SOURCE_DIR}/presets/jungle-break-chopper.json")
         endforeach()
     endif()
 

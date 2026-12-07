@@ -76,7 +76,8 @@ TEST_CASE("2.0.4's factory bank converts to the 2.1 bank at rest", "[core][prese
         ++count;
     }
     CHECK(count == 28);
-    CHECK(renamed == lc::kRenamedPresets.size());
+    // Soft Bounce Amen Rail, the table's fourth, came with 2.1.0.
+    CHECK(renamed == 3);
 }
 
 TEST_CASE("A Classic preset 2.0.4 saved converts key by key", "[core][preset][legacy]") {

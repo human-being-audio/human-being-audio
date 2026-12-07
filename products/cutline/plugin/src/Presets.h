@@ -32,6 +32,8 @@ class Presets {
     hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
     void setCurrentName(const std::string& name);
     void clearCurrentName();
+    // A restored session's preset name as the bank names it now (kRenamedPresets).
+    void reloadFromState();
     void scan();
     static juce::File userDirectory();
     // How the player's presets are read: the scan lists a file only when this reads it, and the library

@@ -237,6 +237,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     learn_.restore(session);
     if (current) {
         state.replaceState(session);
+        presets.reloadFromState();
         curves.reloadFromState();
         matrix.reloadFromState();
         if (patterns.reloadFromState())

@@ -8,11 +8,19 @@
 
 namespace lc {
 
-inline constexpr std::array<hba::core::Renamed, 1> kRenamedPresets{{{"Squarepusher Fill", "Jungle Fill"}}};
+inline constexpr std::array<hba::core::Renamed, 4> kRenamedPresets{{
+    {"Squarepusher Fill", "Jungle Fill"},
+    {"Amen 172 Chopper", "Break 172 Chopper"},
+    {"Folded Amen", "Folded Break"},
+    {"Soft Bounce Amen Rail", "Soft Bounce Break Rail"},
+}};
 
 // Favourites by "Category/Name".
-inline constexpr std::array<hba::core::Renamed, 1> kRenamedFavourites{{
+inline constexpr std::array<hba::core::Renamed, 4> kRenamedFavourites{{
     {"Jungle/Squarepusher Fill", "Jungle/Jungle Fill"},
+    {"Jungle/Amen 172 Chopper", "Jungle/Break 172 Chopper"},
+    {"Neuro/Folded Amen", "Neuro/Folded Break"},
+    {"Neuro/Soft Bounce Amen Rail", "Neuro/Soft Bounce Break Rail"},
 }};
 
 } // namespace lc

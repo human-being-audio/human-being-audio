@@ -138,7 +138,7 @@ MACROS = {
         m("Grit", fmAmount=1.0),
         m("Width", spread=1.0),
     ],
-    "amen-mangler.json": [
+    "break-mangler.json": [
         m("Radio", morphX=1.0, morphY=-0.6),
         m("Lofi", morphZ=1.0, morphX=0.5),
         m("Fold", drive=1.0, outputGain=-0.1),

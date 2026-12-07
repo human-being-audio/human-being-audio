@@ -15,8 +15,8 @@
       {
         "category": "Jungle",
         "presets": [
-          "Amen 172 Chopper",
           "Asym Tube Jungle Roller",
+          "Break 172 Chopper",
           "Ghost Roll 16s",
           "Jungle Fill",
           "Steppers Tight",
@@ -28,10 +28,10 @@
         "category": "Neuro",
         "presets": [
           "Digital Wrap Break Shred",
-          "Folded Amen",
+          "Folded Break",
           "Neuro Crunch",
           "Resonant Sweep",
-          "Soft Bounce Amen Rail",
+          "Soft Bounce Break Rail",
           "Sub-Locked Filth",
           "Transient Snap"
         ]
@@ -171,7 +171,7 @@
       {
         "category": "Breaks",
         "presets": [
-          "Amen Mangler",
+          "Break Mangler",
           "Break Mid Punch",
           "Halftime Stomp",
           "Jungle Snare Ring",
@@ -271,7 +271,7 @@
       },
       {
         "category": "Jungle",
-        "presets": ["Amen", "Think"]
+        "presets": ["Funk Break", "Jungle Break"]
       },
       {
         "category": "MIDI Slicer",
@@ -286,7 +286,7 @@
       {
         "category": "Strike Body",
         "presets": [
-          "Strike Body: Amen Ghosts",
+          "Strike Body: Jungle Ghosts",
           "Strike Body: Kick Engine",
           "Strike Body: Metallic Poly",
           "Strike Body: Neuro Snare"
@@ -888,7 +888,7 @@
       {
         "category": "Breakbeat & Drums",
         "presets": [
-          "Amen Transient Scalpel",
+          "Break Transient Scalpel",
           "Dispersion Kick Whip",
           "Drum Bus Snap Bench",
           "Jungle Break Crusher",

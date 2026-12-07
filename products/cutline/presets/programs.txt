@@ -4,14 +4,14 @@ neuro.json
 rollers.json
 techstep.json
 halftime.json
-amen.json
-think.json
+jungle-break.json
+funk-break.json
 breaks.json
 afro.json
 footwork.json
 ukg.json
 bass-140.json
-strike-body-amen-ghosts.json
+strike-body-jungle-ghosts.json
 strike-body-kick-engine.json
 strike-body-metallic-poly.json
 strike-body-neuro-snare.json

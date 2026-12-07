@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "StudioHistory.h"
 #include "cl/phrase.h"
+#include "cl/renamed.h"
 #include "cl/ui/model.h"
 
 #include <hba/host/preset_save_dialog.h>
@@ -69,7 +70,9 @@ class PluginModel final : public ui::Model {
     void loadPreset(int index) override;
     void stepPreset(int delta) override;
     void savePreset() override;
-    std::vector<std::string> favourites() const override { return library_.favourites(); }
+    std::vector<std::string> favourites() const override {
+        return library_.favourites(kRenamedFavourites, processor_.presets.all());
+    }
     bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
     hba::kit::ShapeLibrary shapeLibrary() const override { return library_.shapeLibrary(); }
     bool setShapeLibrary(const hba::kit::ShapeLibrary& lib) override { return library_.setShapeLibrary(lib); }

@@ -1199,11 +1199,17 @@ RETIRED_NAMES: tuple[str, ...] = (
     *(f'"{word}"' for word in (*_DRIVE_WORDS, "RAT")),
     *(f"{word} {kind}" for word in _DRIVE_WORDS
       for kind in ("Drive", "Overdrive", "Fuzz", "Bite", "Metal", "Stomp", "Screamer")))
+# Records whose drum breaks are known by the record's name. "Think" is also an ordinary word, so it stands here as the
+# label string that named a pattern or preset.
+RECORDING_NAMES: tuple[str, ...] = ("Amen", '"Think"', "Think Var")
 # (name, glob): a file where a listed name may stand. Every entry must still match something.
 ALLOWED_NAMES: tuple[tuple[str, str], ...] = (
     ("*", "products/*/core/include/*/renamed.h"),  # what a release renamed, so old presets and sessions still load
     ("Buchla", "products/pole-field/core/src/legacy.cpp"),  # 1.1.3's labels, by which its presets convert
     ("MS-20", "modules/dsp/include/hba/dsp/filter.h"),  # a model's former name, by which saved filters still load
+    # A published clip's or picture's file name: its URL, kept so links to it hold.
+    ("Amen", "web/public/audio/*/*amen*.mp3"),
+    ("Amen", "web/public/media/livecut-redux/gallery/*amen*.webp"),
 )
 
 _SHIPPED = re.compile(
@@ -1229,7 +1235,7 @@ def _shown_text(path: str, text: str) -> list[tuple[int, str]]:
     return list(enumerate(text.split("\n"), 1))
 
 
-def other_name_hits(files: Iterable[str], names: Iterable[str] = OTHER_MARKS + ARTIST_NAMES + RETIRED_NAMES,
+def other_name_hits(files: Iterable[str], names: Iterable[str] = OTHER_MARKS + ARTIST_NAMES + RETIRED_NAMES + RECORDING_NAMES,
                     allow: Collection[tuple[str, str]] = ALLOWED_NAMES,
                     root: Path = ROOT) -> tuple[list[str], list[str]]:
     """Each place a listed name stands in shipped or published text or in a shipped file's or folder's name (a

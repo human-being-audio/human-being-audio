@@ -106,7 +106,7 @@ what the pad's X and Y did is on their first macros.
   preset through the real plug-in (the macro audit and library prints use it).
 - `lc-ui-snapshot out.png [preset.json] [focus] [tab]` renders the editor off
   screen with the real plug-in cutting a break; `lc-ui-snapshot --script
-  tests/ui/scripts/pages.txt presets/jungle-amen-chopper.json` drives it (the
+  tests/ui/scripts/pages.txt presets/jungle-break-chopper.json` drives it (the
   scripts run as tests).
 - Truth tests: `tests/engine/TruthTests.cpp` (the forecast is the engine's
   plan; cut boundaries on the sample through loops, scrubbing and tempo

@@ -149,8 +149,8 @@ void renderPoleFieldClips(const fs::path& repoRoot, const fs::path& outDir) {
 
     {
         auto stem = renderBreakStem(amenBreak(172.0), 4);
-        auto wet = processWithPoleField(pfDir / "amen-mangler.json", 172.0, std::move(stem),
-            [](pf::Params& p, double t) {
+        auto wet =
+            processWithPoleField(pfDir / "break-mangler.json", 172.0, std::move(stem), [](pf::Params& p, double t) {
                 p[pf::ParamId::morphX] = static_cast<float>(0.5 + 0.45 * std::sin(kTwoPi * t * 2.0));
                 p[pf::ParamId::morphZ] = lerpF(0.15f, 0.88f, t);
                 p[pf::ParamId::freq] = lerpF(-6.0f, 9.0f, smoothStep(t));
@@ -158,7 +158,7 @@ void renderPoleFieldClips(const fs::path& repoRoot, const fs::path& outDir) {
                 p[pf::ParamId::subLock] = 1.0f;
             });
         emitClip(outDir, "pole-field", "03-amen-mangler-break", "Z-Plane Break Mangler", "Breakbeat FX", 172.0, "F min",
-                 "Amen drum break morphed into metallic liquid formants while Sub Lock keeps kick weight intact",
+                 "A jungle drum break morphed into metallic liquid formants while Sub Lock keeps kick weight intact",
                  std::move(wet), -12.8);
     }
 

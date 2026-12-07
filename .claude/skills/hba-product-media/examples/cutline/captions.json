@@ -24,7 +24,7 @@
   "amen": {
    "type": "lower",
    "color": "#9b8cff",
-   "kicker": "PLAY pad · Amen",
+   "kicker": "PLAY pad · Jungle Break",
    "title": "Rolls on the pad",
    "desc": "Automation plays the pad: a snare roll from 1/16 to 1/32, double time without the kick, a hat roll in triplets."
   },
