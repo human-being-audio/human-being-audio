@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "LinkProcessor.h"
 #include "PluginProcessor.h"
+#include "lg/renamed.h"
 #include <hba/host/editor_scale.h>
 
 #include <algorithm>
@@ -939,4 +940,36 @@ TEST_CASE("Ligature Link's editor size survives a save and reload of the session
     REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one", "[plugin]") {
+    Init init;
+    const auto keyOf = [](const Song& s) { return s.category + "/" + s.name; };
+    Host host;
+    const auto& shipped = host.processor->presets.all();
+    for (const auto& renamed : kRenamedFavourites) {
+        INFO(renamed.was);
+        CHECK(std::ranges::any_of(shipped, [&](const Song& s) { return keyOf(s) == renamed.is; }));
+        CHECK(std::ranges::none_of(shipped, [&](const Song& s) { return keyOf(s) == renamed.was; }));
+    }
+    for (const auto& renamed : kRenamedPresets) {
+        INFO(renamed.was);
+        juce::MemoryBlock saved;
+        {
+            Host saving;
+            saving.processor->state.state.setProperty(
+                PluginProcessor::kPresetNameProp,
+                juce::String::fromUTF8(renamed.was.data(), static_cast<int>(renamed.was.size())), nullptr);
+            saving.processor->getStateInformation(saved);
+        }
+        Host restored;
+        restored.processor->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored.processor->presetName() == renamed.is);
+        const int index = restored.processor->presets.indexOf(std::string(renamed.is));
+        REQUIRE(index >= 0);
+        const auto& preset = shipped[static_cast<std::size_t>(index)];
+        const std::string was = preset.category + "/" + std::string(renamed.was);
+        CHECK(std::ranges::any_of(kRenamedFavourites,
+                                  [&](const auto& r) { return r.was == was && r.is == keyOf(preset); }));
+    }
 }

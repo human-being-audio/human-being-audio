@@ -3,6 +3,9 @@
 
 #include "PluginEditor.h"
 #include "lg/palette.h"
+#include "lg/renamed.h"
+
+#include <hba/host/preset_bank.h>
 
 #include <algorithm>
 #include <cmath>
@@ -356,7 +359,9 @@ void PluginProcessor::loadPreset(int index) {
 }
 
 std::string PluginProcessor::presetName() const {
-    return state.state.getProperty(kPresetNameProp, kDefaultPreset).toString().toStdString();
+    return hba::host::presetNameNow(presets.all(),
+                                    state.state.getProperty(kPresetNameProp, kDefaultPreset).toString().toStdString(),
+                                    kRenamedPresets);
 }
 
 void PluginProcessor::pushCommand(const Command& c) {
