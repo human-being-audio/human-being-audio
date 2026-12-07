@@ -1018,6 +1018,69 @@ def kit_ordering_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+_KIT_PAGE = re.compile(r"\bmake_unique\s*<\s*(?:hba::kit::)?Page\s*>\s*\(")
+_SIGNATURE = re.compile(r"(\w+)\s*\((?:[^()]|\([^()]*\))*\)\s*(?:const\s*)?(?:noexcept\s*)?(?:->[^{};]*)?$")
+_NOT_FUNCTIONS = {"if", "for", "while", "switch", "catch"}
+_MOTION_EYEBROW = re.compile(r'"MOTION\s+(?:\\xc2\\xb7|·)')
+
+# Station pages (outside the Motion tab) that go without a role line, as (path, function): Lineage's Strata
+# page has no room left in its column, Bench's lane and master pages have none written. Every entry must stay
+# live (role_line_gaps reports one that has a role line or is gone).
+ROLE_LINE_EXEMPT: tuple[tuple[str, str], ...] = (
+    ("products/bench/ui/src/deck.cpp", "lanePage"),
+    ("products/bench/ui/src/deck.cpp", "masterPage"),
+    ("products/lineage/ui/src/deck.cpp", "strataPage"),
+)
+
+
+def _enclosing_function(code: str, pos: int) -> tuple[str, int, str] | None:
+    while True:
+        block = _enclosing_block(code, pos)
+        if block is None:
+            return None
+        open_brace, body = block
+        head = code[:open_brace].rstrip()
+        signature = _SIGNATURE.search(head)
+        if signature and signature.group(1) not in _NOT_FUNCTIONS:
+            return signature.group(1), open_brace, body
+        if re.search(r"\b(?:namespace|class|struct)\b[^;{}()]*$", head):
+            return None
+        pos = open_brace
+
+
+def role_line_gaps(files: Iterable[str], exempt: Collection[tuple[str, str]] = ROLE_LINE_EXEMPT,
+                   root: Path = ROOT) -> tuple[list[str], list[str]]:
+    """Each kit Page a product's deck builds outside its Motion tab (no "MOTION · ..." eyebrow) calls setRole:
+    the plain sentence under the title that says what the page is for."""
+    hits: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for path in sorted(files):
+        if not (path.startswith("products/") and "/ui/src/" in path and path.endswith(".cpp")):
+            continue
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if "make_unique" not in raw:
+            continue
+        code = strip_c(raw, keep_strings=True)
+        for match in _KIT_PAGE.finditer(code):
+            found = _enclosing_function(code, match.start())
+            if found is None:
+                continue
+            name, _, body = found
+            if _MOTION_EYEBROW.search(body):
+                continue
+            if "setRole(" in body:
+                continue
+            if (path, name) in exempt:
+                seen.add((path, name))
+                continue
+            line_no = code.count("\n", 0, match.start()) + 1
+            hits.append(f"{path}:{line_no}: {name} builds a page with no role line")
+    stale = [f"{path}: {name}" for path, name in exempt if (path, name) not in seen]
+    return hits, stale
+
+
 def x11_drag_release_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     hits: list[str] = []
     helper = "modules/plugin-host/include/hba/host/external_file_drag.h"

@@ -204,6 +204,7 @@ void drawSpectrum(visage::Canvas& canvas, Graph& g, Trace& trace, const Visuals&
 std::unique_ptr<Page> playPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "PLAY", [&ctx] { return choiceOf(ctx, ParamId::playMode); });
     Page& p = *page;
+    p.setRole("How a note plays: the voicing, its glide and envelope, the pitch punch, and how fast the reese beats.");
     hba::kit::voicingColumn(p, voicing());
     // The envelope zone sets the page's layout hook, so it goes first and the rest chain onto it.
     hba::kit::envelopeZone(
@@ -340,6 +341,7 @@ std::unique_ptr<Page> voicesPage(Context& ctx) {
         return a == b ? a + " reese" : a + " + " + b;
     });
     Page& p = *page;
+    p.setRole("The reese: two voices, phase-modulated by a sine.");
     p.tokens(ParamId::aModel, "A", 11.5f, 12.0f);
     p.tokens(ParamId::bModel, "B", 11.5f, 12.0f);
     p.tokens(ParamId::stack, "STACK", 11.0f, 10.0f);
@@ -367,6 +369,7 @@ std::unique_ptr<Page> tractPage(Context& ctx) {
         return choiceOf(ctx, ParamId::vowelA) + " \xe2\x86\x92 " + choiceOf(ctx, ParamId::vowelB);
     });
     Page& p = *page;
+    p.setRole("A vocal tract: five formants that move from one vowel to another, before or after the fold.");
     p.tokens(ParamId::vowelA, "FROM");
     p.tokens(ParamId::vowelB, "TO");
     p.tokens(ParamId::tractPos, "PLACE");
@@ -478,6 +481,7 @@ std::unique_ptr<Page> tractPage(Context& ctx) {
 std::unique_ptr<Page> foldPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "FOLD", [&ctx] { return choiceOf(ctx, ParamId::foldType); });
     Page& p = *page;
+    p.setRole("Drive the voices into a wavefolder for harmonics, and feed them back into their own modulation.");
     p.chooser(ParamId::foldType, "TYPE");
     p.tokens(ParamId::fbTime, "FEEDBACK", 11.0f, 10.0f);
 
@@ -558,6 +562,7 @@ std::unique_ptr<Page> foldPage(Context& ctx) {
 std::unique_ptr<Page> filterPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "FILTER", [&ctx] { return choiceOf(ctx, ParamId::filterType); });
     Page& p = *page;
+    p.setRole("A filter that follows the note: Reach sets its cutoff in harmonics, before or after the fold.");
     p.tokens(ParamId::filterType, nullptr, 12.0f, 13.0f);
     p.tokens(ParamId::filterPos, "PLACE");
 
@@ -647,6 +652,7 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
 std::unique_ptr<Page> sculptPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "SCULPT", [&ctx] { return choiceOf(ctx, ParamId::sculptMode); });
     Page& p = *page;
+    p.setRole("Up to six bands on the harmonics, after the filter: peaks and dips, phaser notches or a comb.");
     p.tokens(ParamId::sculptMode, nullptr);
     p.tokens(ParamId::sculptCount, "BANDS", 11.0f, 11.0f);
 
@@ -752,6 +758,7 @@ std::unique_ptr<Page> subPage(Context& ctx) {
         return std::string(buf);
     });
     Page& p = *page;
+    p.setRole("A sub locked to the master's phase, so it never drifts against the growl above it.");
 
     const Axis harmonic{0.5f, 16.0f, true}, gain{0.0f, 1.15f};
     auto& g = p.display(kCentreX, kPlotTop, 236.0f, kPlotH);
@@ -961,10 +968,10 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
         return ctx.model.format(ParamId::ceiling, ctx.model.get(ParamId::ceiling)) + " ceiling";
     });
     Page& p = *page;
+    p.setRole("Mono below the crossover, width above it, Squash on the growl, and how loud it leaves.");
     p.toggle(ParamId::limit, "Limit at the ceiling");
-    auto& wav = p.own<WavButton>(ctx);
-    p.place(wav, kLeftX, 226.0f, 120.0f, 28.0f);
-    p.value(ParamId::xover, "MONO BELOW", kLeftX, 168.0f, 170.0f);
+    p.leftValue(ParamId::xover, "MONO BELOW", 170.0f);
+    p.leftFrame(p.own<WavButton>(ctx), 28.0f, nullptr, 120.0f);
 
     // The stereo field.
     const Axis hz{20.0f, 20000.0f, true}, db{-24.0f, 12.0f};
@@ -1184,9 +1191,9 @@ std::unique_ptr<Page> modPage(Context& ctx, int mod) {
 std::unique_ptr<Page> matrixPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
     Page& p = *page;
-    // Motion scales what every modulator sends.
-    p.value(ParamId::motion, "MOTION", kLeftX, 110.0f, 200.0f);
-    hba::kit::addMatrix(p, 176.0f);
+    p.setRole("Thirty-two routes from the modulators, macros and playing to the values; Motion scales the modulators.");
+    p.leftValue(ParamId::motion, "MOTION");
+    hba::kit::addMatrix(p, 196.0f);
     return page;
 }
 

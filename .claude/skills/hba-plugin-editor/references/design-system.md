@@ -24,9 +24,10 @@ is kept in the session and, when picked from the menu, for new instances (`hba/h
   a value or two that belong with them (`Page::leftValue`, stacked under the choices; never placed at a fixed y,
   which collides once anything above it moves).
 - **Role line** (`Page::setRole`): one plain sentence under the title saying what this part of the instrument is
-  for ("The weight and the note: a tone that drops from the strike to its pitch."), wrapped to two lines. Use it
-  where the way of working is new to people (Strike Body's layered drum, Datum's kick tuned to the track), on
-  every page of that product, not a few.
+  for ("The weight and the note: a tone that drops from the strike to its pitch."), true to the DSP and to the
+  product's web manual. Every page outside the Motion tab has one (`factory/quality/test_repo_rules.py`). It wraps
+  once at the column's width and moves the choices down by a line each: on a full column keep it to one line,
+  and look at it at the design size and at 70 %, where its line break can fall on a different word.
 - **Centre** (`kCentreX`): the picture, and it is the control: `Page::display()`, a `graph.h` `Graph` with
   handles (a response, a transfer, a waveform, a stereo field), or a kit editor (envelope, curve, matrix,
   responses). It draws what the DSP does, measured (`precision.md`).
