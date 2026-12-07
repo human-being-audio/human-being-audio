@@ -36,6 +36,7 @@ import {
   organizationJsonLd,
   pluginPath,
 } from "../lib/structured-data.ts";
+import EmailSignup from "./email-signup.tsx";
 import FaqLink from "./faq-link.tsx";
 import FormGlyph from "./form-glyph.tsx";
 import Hero from "./hero.tsx";
@@ -400,6 +401,7 @@ const Page = async () => {
                   : "The first studio releases will appear here when published."}
               </p>
             )}
+            <EmailSignup id="notes-signup" />
           </div>
           <div
             aria-hidden="true"

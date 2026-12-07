@@ -17,6 +17,7 @@ env:
   CCACHE_NOHASHDIR: 'true'
   CCACHE_COMPRESS: 'true'
   CCACHE_MAXSIZE: 250M
+  CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
 
 jobs:
   release-metadata:
@@ -67,6 +68,9 @@ jobs:
         run: |
           cmake -S research/gain -B research/gain/build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build research/gain/build --target render-gain
+      - name: Report the ccache hit rate
+        if: ${{ !cancelled() }}
+        run: python3 factory/quality/ci_summary.py ccache
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6

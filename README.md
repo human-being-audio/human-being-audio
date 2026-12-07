@@ -65,8 +65,9 @@ so `.clangd` turns the function-effect diagnostics off in the editor. The engine
 - **Real-time audio** — on Ubuntu run `cmake --workflow --preset rtsan`
   inside a product. This instruments the engine and exercises its real render paths under LLVM's
   RealtimeSanitizer. The checks run alongside ordinary PR builds. Signed release presets are independent.
-- **New products** — register the slug in `studio.json` and include `cmake/native-presets.json`
-  from the product presets. Mark the real DSP render entry point `[[clang::nonblocking]]`.
+- **New products** — register the slug in `studio.json` and include `cmake/native-test-presets.json`
+  from the product presets; its tests then run one at a time. A product whose tests run in parallel includes
+  `cmake/native-presets.json` and sets `execution.jobs` in its own test presets, as Tract Form does. Mark the real DSP render entry point `[[clang::nonblocking]]`.
   In the test CMakeLists, when `HBA_RTSAN` is on, call `hba_realtime_suite(target "Catch2 filter")`
   in place of ordinary Catch2 discovery for the existing engine tests. CI discovers products from the catalogue.
   The real-time preset fails when the filter selects no tests.
@@ -86,7 +87,11 @@ For the next product, reserve its slug and stable identifiers in the catalogue, 
 The protected `main` branch requires an up-to-date pull request and the GitHub Actions check
 `Studio PR checks`. That check waits for every job selected for the change. A documentation-only
 PR runs the workflow planner and the required check. Pull requests and the merge queue restore compiler caches from
-`main` without saving their own. A push to `main` reruns only the jobs whose caches it made stale (dependencies,
+`main` without saving their own. On macOS a pull request builds and validates with pluginval only the plug-ins whose own
+files it changes, without their tests; when a shared change selects more, it also builds and tests a sample of three
+(`MACOS_PR_SAMPLE` in `factory/quality/native.py`: Ligature, Valence and Pole Field). A green pull request therefore
+does not prove that every plug-in builds or passes its tests on macOS: the merge queue builds and tests every selected
+plug-in, Livecut Redux's included, before the change reaches `main`. A push to `main` reruns only the jobs whose caches it made stale (dependencies,
 toolchains, compiler flags, the website lockfile or a workflow's cache keys) and saves fresh ones. See the [measured PR timings](docs/native-pr-timing.md).
 
 ## Website development

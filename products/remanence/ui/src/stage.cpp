@@ -446,10 +446,14 @@ class BhHysteresisView final : public Panel {
         if (!isDrawing())
             return;
         const auto& e = context_.model.visuals().engine;
-        const float fluxScale = e.active ? 1.0f : 0.0f;
-        fluxH_ += (e.tapeFluxH * fluxScale - fluxH_) * std::min(1.0f, context_.dt * 24.0f);
-        fluxM_ += (e.tapeFluxM * fluxScale - fluxM_) * std::min(1.0f, context_.dt * 24.0f);
-        satLevel_ += (e.tapeSatLevel * fluxScale - satLevel_) * std::min(1.0f, context_.dt * 18.0f);
+        // Eases toward the target and lands on it, so a picture at rest stops changing. Silence is a plain 0: a flux
+        // times 0 is -0 half the time, which the key tells apart from 0.
+        const auto ease = [this](float& v, float target, float rate) {
+            v = std::abs(target - v) < 1.0e-4f ? target : v + (target - v) * std::min(1.0f, context_.dt * rate);
+        };
+        ease(fluxH_, e.active ? e.tapeFluxH : 0.0f, 24.0f);
+        ease(fluxM_, e.active ? e.tapeFluxM : 0.0f, 24.0f);
+        ease(satLevel_, e.active ? e.tapeSatLevel : 0.0f, 18.0f);
 
         Key k;
         k(pictured_->key())(fluxH_)(fluxM_)(std::round(satLevel_ * 100.0f))(hovered_ ? 1.0f : 0.0f)(
@@ -704,19 +708,22 @@ class TapeTransportView final : public Panel {
         const auto& e = context_.model.visuals().engine;
         const double ipsSpeed = 0.45 + 0.55 * static_cast<double>(choiceOf(context_, ParamId::speed));
         const float motor = flagOf(context_, ParamId::brake) ? std::min(e.motorSpeed, 0.95f) : e.motorSpeed;
-        if (motor > 0.005f && (e.active || !flagOf(context_, ParamId::freeze))) {
+        // The reels turn and the drift reads only while the tape carries sound: a silent editor holds still.
+        if (motor > 0.005f && e.active) {
             reelAngle_ +=
                 context_.dt * static_cast<float>(ipsSpeed) * motor * (flagOf(context_, ParamId::freeze) ? 0.15f : 1.1f);
         }
         for (std::size_t h = 0; h < kHeadCount; ++h) {
             const float target = e.active ? std::clamp(e.headLevel[h] * 2.4f, 0.0f, 1.0f) : 0.0f;
-            headGlow_[h] += (target - headGlow_[h]) * std::min(1.0f, context_.dt * 18.0f);
+            const float step = (target - headGlow_[h]) * std::min(1.0f, context_.dt * 18.0f);
+            headGlow_[h] = std::abs(target - headGlow_[h]) < 0.002f ? target : headGlow_[h] + step;
         }
 
         Key k;
-        k(pictured_->key())(std::floor(reelAngle_ * 20.0f))(e.capstanDrift)(e.tankGain)(std::round(
-            e.motorSpeed * 50.0f))(hovered_ ? 1.0f : 0.0f)(hoverReel_ ? 1.0f : 0.0f)(thumbBraking_ ? 1.0f : 0.0f)(
-            static_cast<float>(hoverHead_ + 2))(static_cast<float>(dragHead_ + 2))(draggingTimeFb_ ? 1.0f : 0.0f);
+        k(pictured_->key())(std::floor(reelAngle_ * 20.0f))(e.active ? std::round(e.capstanDrift * 1000.0f) : 0.0f)(
+            e.tankGain)(std::round(e.motorSpeed * 50.0f))(hovered_ ? 1.0f : 0.0f)(hoverReel_ ? 1.0f : 0.0f)(
+            thumbBraking_ ? 1.0f : 0.0f)(static_cast<float>(hoverHead_ + 2))(static_cast<float>(dragHead_ + 2))(
+            draggingTimeFb_ ? 1.0f : 0.0f);
         for (float g : headGlow_)
             k(g);
         if (k.asFloat() != drawnKey_) {
@@ -866,11 +873,16 @@ class TapeTransportView final : public Panel {
                           "HEAD %d  \xc2\xb7  %s  \xc2\xb7  LEVEL %d%%  \xc2\xb7  DRAG X TIME / Y MIX / CLICK MUTE",
                           activeHd + 1, tLabel.c_str(),
                           static_cast<int>(std::lround(now.headLvl[static_cast<std::size_t>(activeHd)] * 100.0)));
-        } else {
+        } else if (e.active) {
             std::snprintf(
                 buf, sizeof buf, "%s  \xc2\xb7  %s  \xc2\xb7  FEEDBACK %d%%  \xc2\xb7  DRIFT %+.1f%%",
                 choiceText(context_, ParamId::routing).c_str(), choiceText(context_, ParamId::headPattern).c_str(),
                 static_cast<int>(std::lround(now.feedback * 100.0)), static_cast<double>(e.capstanDrift * 100.0f));
+        } else {
+            std::snprintf(buf, sizeof buf, "%s  \xc2\xb7  %s  \xc2\xb7  FEEDBACK %d%%",
+                          choiceText(context_, ParamId::routing).c_str(),
+                          choiceText(context_, ParamId::headPattern).c_str(),
+                          static_cast<int>(std::lround(now.feedback * 100.0)));
         }
         caps(canvas, context_, buf, px(14.0f), h - px(18.0f), px(11.0f),
              (flagOf(context_, ParamId::brake) || activeHd >= 0 || hoverReel_) ? 0.82f : 0.48f, 7.8f,
