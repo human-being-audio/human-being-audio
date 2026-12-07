@@ -108,107 +108,29 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
-    engine:
-      "The colour engine: Lattice (a resonator on every partial), Comb (a comb on each chord note), Vocoder or Freeze. Switching crossfades.",
-    color:
-      "How much of the body above Sub Lock is coloured: 0% the dry body, 100% the engine alone, held at the dry body’s loudness. The stage shows it as Mix.",
-    decay:
-      "How long a resonance takes to fall 60 dB at and below 200 Hz; Damp shortens it above. On Freeze, how fast the cloud lets go.",
-    shift: "Transposes the chord the colour pulls toward.",
-    tilt: "The partials’ level per octave up the series, against the fundamental.",
-    damp: "Shortens the ring above 200 Hz: at 100% each octave rings half as long. On the Comb, it darkens the loop, from 18 kHz down six octaves.",
-    partials:
-      "How many partials each chord note rings with, on the Lattice and Freeze. A fraction fades the last one in.",
-    stretch:
-      "Bends the series upward: at 100%, partial n sits at its ratio to the power 1.5.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
+    engine: "Switching crossfades.",
+    color: "The stage shows it as Mix.",
+    decay: "On Freeze, how fast the cloud lets go.",
+    damp: "On the Comb, the loop’s damping runs from 18 kHz down six octaves.",
     series:
-      "The Lattice’s partials: Harmonic (1, 2, 3…), Odd (1, 3, 5…), Bell (a church bell’s, its hum an octave below) or Bar (a free bar’s modes, 1, 2.76, 5.40, 8.93…).",
-    drive:
-      "Saturation inside the Comb’s loop, up to ten times the gain into its soft clip, so the ring growls as it sustains.",
-    detune:
-      "Pulls the chord’s notes apart: every note above the root moves half of it, alternately up and down.",
-    morph:
-      "The Vocoder: 0% lays the input’s band levels on the carrier; 100% is a cross of the input and the carrier.",
-    bands:
-      "How many Vocoder bands, spaced evenly in pitch from 80 Hz to 16 kHz. Not a modulation destination.",
-    carrier:
-      "What the Vocoder sings with: the Sidechain, or the chord as saws, pulses, or noise tuned to the chord’s partials. Sidechain plays the saw chord while no sidechain is heard.",
-    freeze:
-      "Holds the colour: the Lattice and Comb stop listening and ring on; the Vocoder and Freeze hold their spectrum and sing it on the chord’s partials.",
-    shimmer: "Adds the octave above each partial, on the Vocoder and Freeze.",
-    progression:
-      "Hold plays Chord; the others step through the chords every half bar, bar, 2 bars or 4 bars of the host’s position.",
-    chord:
-      "The chord Hold plays, and the one a progression starts from at bar 1.",
-    octave: "Moves the chord, and a MIDI chord, by whole octaves.",
-    glideMs:
-      "How long a new chord’s notes take to glide 90% of the way from the last.",
-    width:
-      "Spreads the partials and chord notes across the stereo field: 50% as voiced, 0% mono, 100% twice as wide.",
-    spin: "How far each partial turns around the stereo field, each at its own rate.",
-    spinRate:
-      "How fast Spin turns: each partial between half and one and a half times this.",
-    vowel:
-      "The vowel the formants speak: A, E, I, O or U, or a blend between two, read as “A-E 40%”.",
-    talk: "How much of the colour speaks through the vowel. At 0 the vowel is off.",
-    size: "Moves the formants up or down, as a smaller or larger throat.",
-    shield:
-      "The most of a hit that passes around the colour, dry. At 0 everything above Sub Lock is coloured.",
-    shieldSens:
-      "Lowers how sharp a rise must be to count as a hit, so more of the sound passes dry.",
-    subLockHz:
-      "Where the crossover sends the sub around the colour; the colour is cut below it too.",
-    subLevelDb: "The sub’s level.",
-    tame: "How hard the tame cuts a resonance that stands out of its neighbours, by up to 17 dB (10 dB on the Comb).",
-    tameFocusHz:
-      "Where the tame cuts hardest; far from it, it cuts about a quarter as hard. On the Comb, where its one cut sits.",
-    tameSelect:
-      "How far a resonance must stand out before the tame cuts it: higher cuts smaller peaks. On the Comb it narrows the cut.",
-    grit: "Drives the coloured body through the Shaper, oversampled at Quality. The sub and the hits stay clean.",
-    gritType: "Which of the eleven shapers Grit drives.",
-    airDb: "A high shelf at 7.6 kHz on the coloured body.",
-    inputDb: "The level into Prism Vein, before everything.",
-    outputDb: "The output level, before the ceiling.",
-    ceilingDb: "The highest sample peak the ceiling lets out, with Limit on.",
+      "Harmonic (1, 2, 3…), Odd (1, 3, 5…), Bell (a church bell’s, its hum an octave below) or Bar (a free bar’s modes, 1, 2.76, 5.40, 8.93…).",
+    bands: "Not a modulation destination.",
+    carrier: "Sidechain plays the saw chord while no sidechain is heard.",
+    vowel: "Read as “A-E 40%”.",
+    grit: "It runs oversampled at Quality.",
     limitOn:
-      "Soft-clips the output from 78% of the ceiling up to it. Off, a soft guard from about +8 dBFS stays. The Output page labels it Ceiling.",
-    "mod{n}Speed":
-      "Reads the modulator’s cycle faster or slower, in musical steps from ÷4 to ×4. Host automation can move it.",
-    carrierTilt:
-      "Tilts the Vocoder’s carrier around 1 kHz, by up to 6 dB per octave either way.",
-    hold: "Keeps a MIDI chord after you let go of the keys, until you play the next one. The Chords page labels it MIDI hold.",
-    tuning:
-      "Equal; Just, which tunes each note to a pure ratio from the root; or Neuro, which stretches every octave slightly (to 2.0045).",
-    subMono: "Makes everything below Sub Lock mono.",
-    chordSource:
-      "Progression ignores MIDI; MIDI colours only while a chord is held; MIDI, else progression plays a held chord, and the progression otherwise.",
-    latencyMode:
-      "Spectral delays everything by 1024 samples plus the grit’s; Zero drops the 1024, and the Vocoder and Freeze play as the Lattice.",
-    quality:
-      "How far the grit is oversampled. It changes the latency; presets and undo leave it alone.",
-    demo: "Adds a built-in neuro reese and break to the input at the host’s tempo. Not saved in presets or undo.",
-    "mod{n}On": "Turns the modulator on. Off, it sends nothing.",
-    "mod{n}Rate":
-      "The modulator’s length, from 32 bars to 1/32, in every mode but Free and Free R.",
-    "mod{n}Phase": "Where the modulator’s cycle starts.",
-    "mod{n}Depth": "How far the modulator moves what it is routed to.",
+      "Off, the soft guard is bounded at +12 dBFS. The Output page labels it Ceiling.",
+    "mod{n}Speed": "The one modulator setting a host can automate.",
+    hold: "The Chords page labels it MIDI hold.",
+    chordSource: "MIDI colours nothing until a chord is held.",
+    latencyMode: "Zero leaves only the grit’s delay.",
+    quality: "Presets and undo leave it alone.",
+    demo: "Not saved in presets or undo.",
     "mod{n}Shape":
-      "The modulator’s wave. Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
-    "mod{n}Follow":
-      "Own, or another modulator whose shape this one plays at Ratio.",
-    "mod{n}Ratio": "How fast a follower runs against its leader.",
+      "Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
     "mod{n}Mode":
       "Sync follows the host’s position; Retrig restarts on each note or hit; Envelope plays once from it; Free and Free R run in Hz, Free R restarting on each note or hit.",
-    "mod{n}Hz": "The modulator’s rate in the Free modes.",
-    "mod{n}Sustain":
-      "In Envelope mode, where the shape holds while a note is held.",
-    "mod{n}Loop":
-      "In Envelope mode, repeats the shape up to the sustain point while a note is held.",
-    "mod{n}Feel":
-      "Plays the length straight, dotted (×1.5) or as a triplet (×2/3).",
-    "mod{n}Swing":
-      "Delays every second sixteenth, in Sync and Retrig: 50% is straight, 75% the most.",
   },
 };
 

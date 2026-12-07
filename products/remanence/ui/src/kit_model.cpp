@@ -2,6 +2,8 @@
 // Remanence's parameters, modulation and Motion modulators as the studio kit reads them.
 #include "rm/ui/model.h"
 
+#include "rm/param_help.h"
+
 #include <hba/core/hash.h>
 #include <hba/ui/movement_edit.h>
 
@@ -41,6 +43,7 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
             p.skew = s.skew;
             p.unit = hba::core::unitSymbol(s.unit);
             p.choices = s.choices;
+            p.description = hba::core::describe(kParamHelp, s.key);
         }
         const auto engrave = [&t](ParamId id, float major, float minor, float pxPerUnit = 0.0f) {
             auto& p = t[static_cast<std::size_t>(id)];

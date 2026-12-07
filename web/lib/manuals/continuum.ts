@@ -90,109 +90,31 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
-    engineMode:
-      "What Continuum does: Transport (morph towards a target), Corpus (convolve through a grid of textures), Sculpt (reshape a captured phrase) or Cascade (Transport into Corpus).",
-    freeze:
-      "Holds the input’s spectrum still, so Transport and Cascade keep morphing the last moment played; there, its tail never ends while it is on.",
-    auditionLoop:
-      "A built-in loop played into Continuum at the host’s tempo, added to the input. DRAG WAV renders it; with Off, it renders Neuro Bass.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
+    engineMode: "Cascade feeds Transport into Corpus.",
+    freeze: "In Transport and Cascade, its tail never ends while it is on.",
+    auditionLoop: "DRAG WAV renders it; with Off, it renders Neuro Bass.",
     targetSource:
-      "What Transport moves towards: a built-in sound (Internal), the sidechain, a spectrum held still (Capture B), or the sculpture as it plays (Sculpt).",
+      "Capture B is a spectrum held still; Sculpt is the sculpture as it plays.",
     targetBank:
-      "The built-in target, on A2 until a MIDI note sets its root: Glass Choir, Bowed Brass, Metal Gong, Vocal Formant, Neuro Growl, Crystal Bell, Foley Wood, Tape Swarm, Harmonic Organ or Sub Resonator.",
-    morph:
-      "How far the sound moves: in Transport, along the path from the input to the target; in Corpus and Sculpt, from the dry sound to the effect. In Cascade it sets both, shared out by Cascade.",
-    transportShift:
-      "Shifts the transported partials up or down, by up to two octaves.",
-    phaseCoherence:
-      "Locks the phases around each peak, so held tones stay clear; lower is more smeared and phasey.",
-    otSharpness:
-      "How much the transport favours the strongest partials: higher concentrates the movement on the loudest peaks.",
-    ampLock:
-      "Keeps the level of the input: at 100% the result is as loud as what came in; lower moves it towards the target’s level as Morph rises.",
-    otFormant:
-      "Keeps the input’s tone colour while its partials move, so a voice keeps its vowel; at 0% the colour moves with them.",
+      "On A2 until a MIDI note sets its root: Glass Choir, Bowed Brass, Metal Gong, Vocal Formant, Neuro Growl, Crystal Bell, Foley Wood, Tape Swarm, Harmonic Organ or Sub Resonator.",
+    morph: "In Cascade it sets both, shared out by Cascade.",
+    otFormant: "At 0% the colour moves with them.",
     feedback:
-      "In Transport and Cascade, feeds the result back into the input’s spectrum, so it blooms and keeps ringing after the input stops; above 0% the host is told the tail never ends.",
-    mix: "The blend of the dry sound and Continuum’s, before Output and the limiter.",
-    corpusX:
-      "Where in the corpus grid the impulses come from, from dark to bright.",
-    corpusY:
-      "Where in the corpus grid the impulses come from, from smooth to rough and noisy.",
-    corpusFollow:
-      "Pulls the grid position towards the input’s own brightness and noisiness; at 100% the input alone chooses.",
-    kernelLen:
-      "How long each corpus impulse rings. At 1024 pt the longest is about half as long.",
-    corpusDamp:
-      "Makes the high end of each corpus impulse die away sooner, more so in its tail.",
-    cascadeBalance:
-      "In Cascade, how much of the transported sound goes on through Corpus: higher is more Corpus and less Transport.",
-    stereoDecor:
-      "Pulls left and right apart above the mono sub, in Transport’s phases and in Corpus’s impulses.",
-    outputGain: "The level after Mix, before the limiter.",
-    delayWarp:
-      "How strongly the sculpture is reshaped. In Group Delay it moves parts earlier or later, in Palindrome positive folds and negative reverses, and in Spectral Echo and Phase Cloud only its size counts.",
+      "It keeps ringing after the input stops, and above 0% the host is told the tail never ends.",
+    mix: "It comes before Output and the limiter.",
+    kernelLen: "At 1024 pt the longest is about half as long.",
+    stereoDecor: "With Sub Shield on, it leaves the mono sub alone.",
+    delayWarp: "In Spectral Echo and Phase Cloud only its size counts.",
     echoRate:
-      "In Spectral Echo, the echoes’ distance as a division of the phrase: 4 puts them a quarter of the phrase away.",
-    sculptSpread:
-      "Spreads the sculpture: across pitch in Group Delay, and between left and right above 140 Hz in every mode; in Phase Cloud it also roughens the scatter.",
-    sculptAmpWeight:
-      "In Group Delay, how much a peak’s loudness, rather than its pitch, decides how far it moves; in Spectral Echo, how strong the echoes are.",
-    sculptPos: "Where in the loop the sculpture plays from, all the way round.",
-    sculptSync:
-      "Loops the sculpture in time with the host’s bar; off, it loops on its own clock.",
-    motion: "Scales what all six modulators send.",
-    subSplit:
-      "Where Sub Shield’s crossover sits: everything below it stays mono and skips the engines.",
-    transientBypass:
-      "How much of the input’s transients pass around the engine untouched.",
-    transientSens:
-      "How sharp a hit must be to count as a transient; higher catches softer ones.",
-    filterHz: "The post filter’s frequency.",
-    filterRes: "The post filter’s resonance.",
-    toneTilt:
-      "Tilts the effected sound around 1 kHz: positive is brighter, negative darker.",
-    width:
-      "The width of the effected sound above the sub: 0% is mono, 100% as it is, 200% twice the side.",
-    ceiling: "The highest true peak the limiter lets out.",
+      "Only Spectral Echo uses it: 4 puts the echoes a quarter of the phrase away.",
     corpusWorld:
-      "The set of textures Corpus draws from: Metals, Woods, Vocals, Glass, Foley, Springs, Caverns or Grains. A file you load takes its place until Use Built-in.",
-    sculptMode:
-      "How the captured phrase is reshaped: Group Delay, Palindrome, Spectral Echo or Phase Cloud.",
-    filterMode:
-      "The post filter’s type: low-pass, band-pass, high-pass or notch.",
-    subShield:
-      "Keeps everything below Mono Below mono and out of the engines; the dry sound is phase-matched to the split, so Mix doesn’t thin the low end.",
-    limit:
-      "A true-peak limiter with look-ahead, holding the output at Ceiling.",
-    captureBars:
-      "How much Capture records for Sculpt: 1, 2 or 4 bars at the host’s tempo, and how long DRAG WAV renders.",
-    quality:
-      "The size of Transport’s frames and Corpus’s blocks: 2048 pt for finer pitch, 1024 pt for about half the latency.",
-    "mod{n}On": "Turns the modulator on. Off, it sends nothing.",
+      "Metals, Woods, Vocals, Glass, Foley, Springs, Caverns or Grains. A file you load takes its place until Use Built-in.",
+    captureBars: "It is also how long DRAG WAV renders.",
     "mod{n}Mode":
       "Sync follows the host’s position; Retrig restarts on each MIDI note; Envelope plays once from the note; Free and Free R run in Hz, Free R restarting on each note.",
-    "mod{n}Rate":
-      "The modulator’s length, from 32 bars to 1/32, in every mode but Free and Free R.",
-    "mod{n}Feel":
-      "Plays the length straight, dotted (×1.5) or as a triplet (×2/3).",
-    "mod{n}Speed":
-      "Reads the cycle faster or slower, in musical steps from ÷4 to ×4.",
-    "mod{n}Swing":
-      "Delays every second sixteenth, in Sync and Retrig: 50% is straight, 75% the most.",
-    "mod{n}Phase": "Where the modulator’s cycle starts.",
-    "mod{n}Depth": "How far the modulator moves what it is routed to.",
     "mod{n}Shape":
-      "The modulator’s wave. Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
-    "mod{n}Hz": "The modulator’s rate in the Free modes.",
-    "mod{n}Sustain":
-      "In Envelope mode, where the shape holds while the note is held.",
-    "mod{n}Loop":
-      "In Envelope mode, repeats the shape up to the sustain point while the note is held.",
-    "mod{n}Follow":
-      "Own, or another modulator whose shape this one plays at Ratio.",
-    "mod{n}Ratio": "How fast a follower runs against its leader.",
+      "Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
   },
 };
 

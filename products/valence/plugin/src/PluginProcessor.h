@@ -11,6 +11,7 @@
 #include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
+#include <hba/host/mpe.h>
 #include <hba/host/render_quality.h>
 #include <hba/host/state_mailbox.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -86,6 +87,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     juce::AudioProcessorValueTreeState state;
     // After `state`, whose tree keeps it.
     hba::host::RenderQuality renderQuality{state.state, static_cast<int>(kQualityFactors.size())};
+    hba::host::MpeSwitch mpe{state.state};
     hba::host::CpuLoad cpuLoad;
 
   private:
@@ -123,6 +125,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     std::array<float, 1024> monoScratchR_{};
     std::atomic<bool> pendingPrepare_{false};
     int lastBendChoice_ = 0;
+    bool lastMpe_ = false;
 
     // After `state`, whose parameters it moves.
     hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSustainCc, hba::core::kSlideCc}};

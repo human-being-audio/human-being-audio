@@ -83,8 +83,8 @@ constexpr std::array<std::string_view, 5> kOctaveLabels{"-2 oct", "-1 oct", "0",
 constexpr std::array<std::string_view, 3> kQualityLabels{"1x", "2x", "4x"};
 
 constexpr std::array<std::string_view, static_cast<std::size_t>(ModSource::count)> kModSourceNames{
-    "Off",   "Velocity", "ModWheel", "Aftertouch", "MPE Slide", "KeyTrack", "Env Amp", "Env Filt", "LFO 1",
-    "LFO 2", "Macro 1",  "Macro 2",  "Macro 3",    "Macro 4",   "Macro 5",  "Macro 6", "Macro 7",  "Macro 8",
+    "Off",     "Velocity", "ModWheel", "Aftertouch", "MPE Slide", "KeyTrack", "Env Amp", "Env Filt", "LFO 1", "LFO 2",
+    "Macro 1", "Macro 2",  "Macro 3",  "Macro 4",    "Macro 5",   "Macro 6",  "Macro 7", "Macro 8",  "Bend",
 };
 
 constexpr std::array<std::string_view, static_cast<std::size_t>(ModDest::count)> kModDestNames{
