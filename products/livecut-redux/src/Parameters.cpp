@@ -60,17 +60,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
 }
 
 ParameterReader::ParameterReader(const juce::AudioProcessorValueTreeState& state) {
-    for (std::size_t i = 0; i < lc::kParamCount; ++i) {
-        raw_[i] = state.getRawParameterValue(hba::host::toJuce(lc::kParamSpecs[i].key));
-        jassert(raw_[i] != nullptr);
-    }
+    for (std::size_t i = 0; i < lc::kParamCount; ++i)
+        read_[i] = hba::host::ParameterReadout(state, hba::host::toJuce(lc::kParamSpecs[i].key));
 }
 
 lc::Params ParameterReader::read() const noexcept HBA_NONBLOCKING {
     lc::Params p;
     for (std::size_t i = 0; i < lc::kParamCount; ++i) {
         const auto& s = lc::kParamSpecs[i];
-        const auto raw = raw_[i] != nullptr ? raw_[i]->load(std::memory_order_relaxed) : s.def;
+        const auto raw = read_[i].value(s.def);
         p.values[i] = std::isfinite(raw) ? lc::clampValue(s, raw) : s.def;
     }
     return p;

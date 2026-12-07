@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <string>
 
 namespace hba::kit {
 
@@ -112,8 +113,8 @@ class TipOverlay final : public Panel {
     explicit TipOverlay(Context& ctx) : Panel(ctx) { setIgnoresMouseEvents(true, false); }
 
     void tick() override {
-        const auto placed = placeTip(context_, width(), height(), dpiScale());
-        const bool showing = placed.has_value();
+        const auto* placed = layout();
+        const bool showing = placed != nullptr;
         if (showing != shown_ || (showing && (placed->box.x() != box_.x() || placed->box.y() != box_.y())))
             redraw();
         shown_ = showing;
@@ -122,13 +123,43 @@ class TipOverlay final : public Panel {
     }
 
     void draw(visage::Canvas& canvas) override {
-        if (const auto placed = placeTip(context_, width(), height(), dpiScale()))
+        if (const auto* placed = layout())
             drawPlate(canvas, context_, *placed);
     }
 
   private:
+    // What a plate's layout depends on besides its text.
+    struct Key {
+        const visage::Frame* owner = nullptr;
+        visage::Bounds at;
+        int param = -1;
+        float width = 0.0f, height = 0.0f, dpi = 0.0f, scale = 0.0f;
+        bool operator==(const Key&) const = default;
+    };
+
+    // placeTip's plate, wrapped and measured again only when the control, where it sits, its text, the editor's size
+    // or the display's scale changes: while a tip shows, a frame costs a comparison.
+    const TipLayout* layout() {
+        const auto& tip = context_.tip;
+        if (!context_.tipDue() || !tip.owner->isDrawing())
+            return nullptr;
+        const auto at = tip.owner->positionInWindow();
+        const visage::Bounds owner(at.x, at.y, tip.owner->width(), tip.owner->height());
+        const Key key{tip.owner, owner, tip.param, width(), height(), dpiScale(), context_.scale};
+        if (!placed_ || !(key == key_) || tip.text != text_) {
+            placed_ = placePlate(context_, key.at, tip.text, key.width, key.height, key.dpi);
+            placed_->param = tip.param;
+            key_ = key;
+            text_ = tip.text;
+        }
+        return &*placed_;
+    }
+
     bool shown_ = false;
     visage::Bounds box_;
+    Key key_;
+    std::string text_;
+    std::optional<TipLayout> placed_;
 };
 } // namespace
 

@@ -1,38 +1,54 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // An instance's MIDI learn (hba/core/midi_learn.h) on its JUCE processor. The audio thread reads the block's
 // controllers before it reads the parameters and moves each learned one there, so a render plays the same moves
-// whenever it runs: the value is snapped to the parameter's own steps, and when that changes it, set with
-// setValueNotifyingHost, so the engine reads it in this very block, the editor follows, and the host is told the new
-// value. No gesture is sent, and off the message thread JUCE's VST3 wrapper only reports the value as an output
-// parameter change at the end of the block and AU sends a bare value-change event, so whether a host records the move
-// as automation is not measured. Only the latest value of each parameter in a block is sent.
+// whenever it runs: the value is snapped to the parameter's own steps and stored with the parameter's own setValue,
+// which tells no one. The engine reads it in this very block because the studio's readers read each parameter's own
+// value (hba/host/parameters.h ParameterReadout), not the copy APVTS keeps from its listeners.
 //
-// The session keeps the table as a property of the saved state tree; presets, undo and A/B never touch it, and a
-// session saved without one loads with no controllers learned. A parameter the host does not automate is never
-// learned (its listeners may post messages), nor one the product refuses.
+// The host is told on the message thread: a timer sends, for each parameter a controller moved since its last call,
+// a gesture's begin, the value through setValueNotifyingHost, and its end, once per burst. Telling it from the audio
+// thread would run the wrappers' own listeners there (JUCE's AU wrapper writes the one AudioUnitEvent its
+// message-thread gestures also write), which host automation avoids only through a flag private to each wrapper.
+//
+// Until then APVTS's copy is the value from before the move, so a session saved meanwhile is given the value that
+// plays, and one loaded meanwhile sets its own (APVTS would leave a parameter whose saved value equals its copy where
+// the controller put it).
+//
+// The session keeps the table as a property of the saved state tree; the product's own presets, undo and A/B never
+// touch it, and a session saved without one loads with no controllers learned. A parameter the host does not automate
+// is never learned (its listeners may post messages), nor one the product refuses.
 #pragma once
 
 #include <hba/core/midi_learn.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace hba::host {
 
 inline const juce::Identifier kMidiLearnProperty{"midiLearn"};
+// What APVTS names a parameter's child of its state tree and the value kept there.
+inline const juce::Identifier kStateParamId{"id"};
+inline const juce::Identifier kStateParamValue{"value"};
 
-class MidiLearn {
+class MidiLearn : private juce::Timer {
   public:
-    // After the processor's parameters exist. `own`: the controllers the product plays itself, each with why;
-    // `refused`: parameters no controller may move, each with why.
+    // On the message thread, after the processor's parameters exist. `own`: the controllers the product plays
+    // itself, each with why; `refused`: parameters no controller may move, each with why.
     MidiLearn(juce::AudioProcessor& processor, std::vector<hba::core::MidiLearn::Reserved> own,
               std::vector<hba::core::MidiLearn::Refused> refused = {})
         : parameters_(processor.getParameters()),
           table_(keysOf(parameters_), std::move(own), refusalsOf(parameters_, std::move(refused))),
-          ranged_(rangedOf(parameters_)), pending_(static_cast<std::size_t>(parameters_.size()), 0.0f) {}
+          ranged_(rangedOf(parameters_)), pending_(static_cast<std::size_t>(parameters_.size()), 0.0f),
+          untold_(std::make_unique<std::atomic<bool>[]>(static_cast<std::size_t>(parameters_.size()))) {
+        startTimerHz(30);
+    }
+    ~MidiLearn() override { stopTimer(); }
 
     hba::core::MidiLearn& table() { return table_; }
     const hba::core::MidiLearn& table() const { return table_; }
@@ -63,8 +79,26 @@ class MidiLearn {
             const float value = ranged_[at] != nullptr
                                     ? ranged_[at]->convertTo0to1(ranged_[at]->convertFrom0to1(pending_[at]))
                                     : pending_[at];
-            if (value != parameter->getValue())
-                parameter->setValueNotifyingHost(value);
+            if (value != parameter->getValue()) {
+                parameter->setValue(value);
+                untold_[at].store(true, std::memory_order_release);
+                anyUntold_.store(true, std::memory_order_release);
+            }
+        }
+    }
+
+    // Message thread (the timer calls it): tells the host of each parameter a controller moved since the last call,
+    // as a gesture of one change at its value now.
+    void tellHost() {
+        if (!anyUntold_.exchange(false, std::memory_order_acq_rel))
+            return;
+        for (int i = 0; i < parameters_.size(); ++i) {
+            if (!untold_[static_cast<std::size_t>(i)].exchange(false, std::memory_order_acq_rel))
+                continue;
+            auto* parameter = parameters_[i];
+            parameter->beginChangeGesture();
+            parameter->setValueNotifyingHost(parameter->getValue());
+            parameter->endChangeGesture();
         }
     }
 
@@ -75,14 +109,37 @@ class MidiLearn {
             tree.removeProperty(kMidiLearnProperty, nullptr);
         else
             tree.setProperty(kMidiLearnProperty, juce::String(text), nullptr);
+        for (int i = 0; i < parameters_.size(); ++i) {
+            const auto at = static_cast<std::size_t>(i);
+            if (ranged_[at] == nullptr || !untold_[at].load(std::memory_order_acquire))
+                continue;
+            auto saved = tree.getChildWithProperty(kStateParamId, ranged_[at]->getParameterID());
+            if (saved.isValid())
+                saved.setProperty(kStateParamValue, ranged_[at]->convertFrom0to1(ranged_[at]->getValue()), nullptr);
+        }
     }
-    // Message thread: from a session's state tree; one without the property learns nothing.
+    // Message thread, before or after the session's parameters are loaded: from a session's state tree; one without
+    // the property learns nothing.
     void restore(const juce::ValueTree& tree) {
         table_.cancel();
         table_.load(tree.getProperty(kMidiLearnProperty).toString().toStdString());
+        for (int i = 0; i < parameters_.size(); ++i) {
+            const auto at = static_cast<std::size_t>(i);
+            if (!untold_[at].exchange(false, std::memory_order_acq_rel))
+                continue;
+            auto* parameter = parameters_[i];
+            const auto saved = ranged_[at] != nullptr
+                                   ? tree.getChildWithProperty(kStateParamId, ranged_[at]->getParameterID())
+                                   : juce::ValueTree();
+            parameter->setValueNotifyingHost(saved.hasProperty(kStateParamValue)
+                                                 ? ranged_[at]->convertTo0to1(saved[kStateParamValue])
+                                                 : parameter->getValue());
+        }
     }
 
   private:
+    void timerCallback() override { tellHost(); }
+
     static std::vector<std::string> keysOf(const juce::Array<juce::AudioProcessorParameter*>& parameters) {
         std::vector<std::string> keys;
         keys.reserve(static_cast<std::size_t>(parameters.size()));
@@ -115,6 +172,8 @@ class MidiLearn {
     std::vector<juce::RangedAudioParameter*> ranged_;
     std::vector<float> pending_;
     std::array<int, hba::core::MidiLearn::kControllers> touched_{};
+    std::unique_ptr<std::atomic<bool>[]> untold_; // moved on the audio thread, not yet told to the host
+    std::atomic<bool> anyUntold_{false};
 };
 
 // What a product's processor offers so the studio's shared tests and its editor reach its MIDI learn.

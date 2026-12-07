@@ -432,7 +432,8 @@ def mono_to_stereo_gaps(slugs: Iterable[str], files: Collection[str], root: Path
 MIDI_LEARN_CORE = "modules/core/include/hba/core/midi_learn.h"
 _RESERVED_CONSTANT = re.compile(r"\binline\s+const\s+MidiLearn::Reserved\s+(k\w+)\s*\{\s*(\d+)\s*,")
 _LEARN_MEMBER = re.compile(r"\bMidiLearn\s+learn_\s*\{\s*\*\s*this\s*,\s*\{([^{}]*)\}")
-_SINK_HANDLER = re.compile(r"\bvoid\s+(onModWheel|onSustain|onTimbre)\s*\([^)]*\)\s*noexcept\s*\{(.*?)\}", re.S)
+_SINK_HANDLER = re.compile(r"\bvoid\s+(onModWheel|onSustain|onTimbre)\s*\([^)]*\)\s*(?:const\s*)?(?:noexcept\s*)?"
+                           r"(?:override\s*)?(?:final\s*)?\{(.*?)\}", re.S)
 _SINK_CC = {"onModWheel": 1, "onSustain": 64, "onTimbre": 74}
 _SUSTAIN_TEST = re.compile(r"\bisSustainPedal(?:On|Off)?\s*\(")
 _CONTROLLER_TEST = re.compile(r"\bgetControllerNumber\s*\(\s*\)\s*==\s*(\d+)")
@@ -443,13 +444,15 @@ _NEVER_LEARNED = {0, 6, 32, 38, *range(96, 102), *range(120, 128)}
 def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """Products whose MIDI learn reserves other controllers than their processor plays: the hba::core constants in
     the `learn_` member against the MidiExpressionParser sink's handlers with a body (onModWheel CC 1, onSustain
-    CC 64, onTimbre CC 74), sustain-pedal tests and getControllerNumber() == N in the plug-in's sources."""
+    CC 64, onTimbre CC 74, noexcept or not), sustain-pedal tests and getControllerNumber() == N in the plug-in's
+    sources and its core."""
     constants = {name: int(cc) for name, cc in
                  _RESERVED_CONSTANT.findall(strip_c((root / MIDI_LEARN_CORE).read_text(encoding="utf-8")))}
     gaps: list[str] = []
     for slug in slugs:
         sources = [path for path in sorted(files) if Path(path).suffix in _C_SUFFIXES and (root / path).is_file()
-                   and path.startswith((f"products/{slug}/plugin/src/", f"products/{slug}/src/"))]
+                   and path.startswith((f"products/{slug}/plugin/src/", f"products/{slug}/src/",
+                                        f"products/{slug}/core/"))]
         reserved: set[int] | None = None
         played: dict[int, str] = {}
         for path in sources:
@@ -479,17 +482,27 @@ def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: P
 
 
 SHARED_PROCESSOR_TESTS = ("ProgramListTests.cpp", "AboutTests.cpp", "MidiLearnTests.cpp")
+STUDIO_PROJECT_CMAKE = "cmake/StudioProject.cmake"
+_PRODUCT_TESTS_MACRO = re.compile(r"\bmacro\s*\(\s*hba_product_tests\b(.*?)\bendmacro\s*\(", re.S)
 
 
 def shared_processor_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
-    """Products whose build runs none of a shared processor test: hba_product_tests builds each one against the
-    plug-in, and a product with its own test target names each file under modules/plugin-host/tests."""
+    """Products whose build runs none of a shared processor test: hba_product_tests (cmake/StudioProject.cmake)
+    builds each one against the plug-in, and a product with its own test target names each file under
+    modules/plugin-host/tests."""
+    project = root / STUDIO_PROJECT_CMAKE
+    macro = _PRODUCT_TESTS_MACRO.search(_strip_cmake_comments(project.read_text(encoding="utf-8"))
+                                        if project.is_file() else "")
+    shared = macro.group(1) if macro else ""
     gaps: list[str] = []
     for slug in slugs:
         builds = "\n".join(_strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
                            for path in sorted(files) if path.startswith(f"products/{slug}/")
                            and path.endswith("CMakeLists.txt") and (root / path).is_file())
         if re.search(r"\bhba_product_tests\s*\(", builds) and re.search(r"\bhba_product_plugin\s*\(", builds):
+            gaps += [f"{slug}: hba_product_tests in {STUDIO_PROJECT_CMAKE} does not build "
+                     f"modules/plugin-host/tests/{name}" for name in SHARED_PROCESSOR_TESTS
+                     if f"modules/plugin-host/tests/{name}" not in shared]
             continue
         gaps += [f"{slug}: no test target builds modules/plugin-host/tests/{name}" for name in SHARED_PROCESSOR_TESTS
                  if f"modules/plugin-host/tests/{name}" not in builds]

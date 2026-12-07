@@ -54,15 +54,35 @@ TEST_CASE("An armed parameter learns the next controller, which then moves it", 
     CHECK(send(learn, 20, 64).value > 0.5f);
 }
 
-TEST_CASE("A host's sustain-off on stop, arriving while a control waits, learns CC 64 and leaves the control be",
+TEST_CASE("A host's sustain-off on stop, arriving while a control waits, is not learned: the control keeps waiting",
           "[midi-learn]") {
     auto learn = MidiLearn({"output"});
     learn.arm(0);
     CHECK_FALSE(send(learn, 64, 0).moved);
+    CHECK(learn.armed() == 0);
+    CHECK(learn.paramOf(64) == MidiLearn::kNone);
+    CHECK(learn.report().serial == 0); // nothing to say: no hand moved
+    // The pedal itself, pressed, is learned, and its release then moves the control like any other value.
+    CHECK_FALSE(send(learn, 64, 127).moved);
+    CHECK(learn.armed() == MidiLearn::kNone);
     CHECK(learn.paramOf(64) == 0);
-    const auto next = send(learn, 64, 0);
-    CHECK(next.moved);
-    CHECK(next.value == 0.0f);
+    const auto release = send(learn, 64, 0);
+    CHECK(release.moved);
+    CHECK(release.value == 0.0f);
+}
+
+TEST_CASE("The channel-mode controllers (120-127) are never learned, at any value", "[midi-learn]") {
+    auto learn = MidiLearn({"output"});
+    learn.arm(0);
+    for (int cc = 120; cc < MidiLearn::kControllers; ++cc)
+        for (const int value : {0, 64, 127}) {
+            INFO("CC " << cc << " = " << value);
+            CHECK_FALSE(learn.learnable(cc));
+            CHECK_FALSE(send(learn, cc, value).moved);
+            CHECK(learn.armed() == 0);
+            CHECK(learn.paramOf(cc) == MidiLearn::kNone);
+            CHECK_FALSE(learn.assign(cc, 0));
+        }
 }
 
 TEST_CASE("A parameter the product refuses is found, with its reason, and never armed, assigned or loaded",
