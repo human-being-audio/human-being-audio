@@ -257,7 +257,7 @@ class IssueTests(unittest.TestCase):
 
 
 class ReadTests(unittest.TestCase):
-    def answers(self, failing=()):
+    def answers(self, failing=(), merged=()):
         queue = {"data": {"repository": {"mergeQueue": {"entries": {"nodes": [
             {"position": 1, "state": "AWAITING_CHECKS", "enqueuedAt": at(30),
              "pullRequest": {"number": 270, "title": "PR 270"}}]}}}}}
@@ -270,6 +270,8 @@ class ReadTests(unittest.TestCase):
                 raise queue_status.GhError(f"gh {key}: HTTP 502")
             if args[:2] == ("api", "graphql"):
                 return json.dumps(queue)
+            if args[1].endswith("/commits/main/pulls"):
+                return json.dumps([{"number": 269, "merged_at": when} for when in merged])
             if args[1].endswith("/commits/main"):
                 return json.dumps({"commit": {"committer": {"date": at(15)}}})
             if args[:2] == ("run", "list"):
@@ -293,6 +295,14 @@ class ReadTests(unittest.TestCase):
         self.assertEqual([e["number"] for e in data["queue"]], [270])
         self.assertEqual(queue_status.tally(data["jobs"][1]), {"macOS": [0, 1]})
         self.assertEqual(queue_status.assess(data).kind, "moving")
+
+    def test_the_last_merge_is_when_the_pull_request_merged_not_when_the_queue_dated_its_commit(self):
+        # The fake dates main's commit 15 minutes ago; its pull request landed 2 minutes ago.
+        data = queue_status.read("o/r", NOW, self.answers(merged=[at(2)]))
+        self.assertEqual(data["unread"], [])
+        self.assertEqual(data["last_merge"], NOW - datetime.timedelta(minutes=2))
+        unmerged = queue_status.read("o/r", NOW, self.answers(merged=[None]))
+        self.assertEqual(unmerged["last_merge"], NOW - datetime.timedelta(minutes=15))
 
     def test_a_gh_failure_is_named_and_the_verdict_is_unreadable(self):
         data = queue_status.read("o/r", NOW, self.answers(failing={"api graphql"}))
