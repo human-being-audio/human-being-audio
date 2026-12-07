@@ -67,9 +67,23 @@ function(hba_product slug)
     add_library(hba_studio_ui INTERFACE)
     target_link_libraries(hba_studio_ui INTERFACE hba_studio_art)
     target_include_directories(hba_studio_ui INTERFACE "${root}/modules/studio-ui" "${CMAKE_CURRENT_BINARY_DIR}")
+    cmake_language(DEFER CALL hba_note_plugin "${HBA_name}")
     if(APPLE AND NOT CMAKE_GENERATOR STREQUAL "Xcode")
         cmake_language(DEFER CALL hba_seal_plugins)
     endif()
+endfunction()
+
+# The product's own plug-in, not a companion: its shared code, which hba_product_tests builds the program-list test
+# (modules/plugin-host/tests/ProgramListTests.cpp) against.
+function(hba_note_plugin name)
+    get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target IN LISTS targets)
+        get_target_property(formats ${target} JUCE_ACTIVE_PLUGIN_TARGETS)
+        get_target_property(product ${target} JUCE_PRODUCT_NAME)
+        if(formats AND "${product}" STREQUAL "${name}")
+            set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_PLUGIN ${target})
+        endif()
+    endforeach()
 endfunction()
 
 # JUCE signs a VST3 ad hoc before it writes moduleinfo.json into the bundle, and never seals an Audio Unit's bundle, so
