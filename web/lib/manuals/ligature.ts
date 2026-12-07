@@ -115,105 +115,45 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
-    land: "Where a launched section lands. Next bar: its bridge starts on the next bar and plays in full. 2 bars and Phrase (4 bars): it lands on the next 2- or 4-bar line of the playing section, its bridge timed backwards from there and shortened if there is no room.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
+    land: "Phrase is 4 bars. On a line, the bridge is timed backwards from it and shortened if there is no room.",
     scene:
-      "Automate it to A, B, C or D to launch that section, through its bridge, on the Land grid, while the host or the preview plays. Host-only: it has no control in the window.",
+      "It works while the host or the preview plays. Host-only: it has no control in the window.",
     audition:
-      "Ligature’s built-in sound, labelled Built-in sound on the Perform page. Turn it off when your own instruments play the MIDI; the MIDI is sent either way.",
-    level:
-      "The built-in sound’s level. Host-only: it has no control in the window.",
-    beat: "A click on every beat, stronger on each bar’s first, through the built-in sound: it sounds only while Sound is on, and is not sent as MIDI.",
-    keyChords:
-      "White keys C4 to B5 play the seven chords of the key now playing: the chord on the chords part, its root on the bass part.",
+      "Labelled Built-in sound on the Perform page. Turn it off when your own instruments play the MIDI.",
+    level: "Host-only: it has no control in the window.",
+    beat: "It is not sent as MIDI.",
     voices:
-      "What the built-in sound plays through. Studio: Torus Glide for chords and melody, Lineage for bass, Strike Body for the arp, and a Datum kick in the click. Keys: a simpler built-in synth.",
-    role: "Lead writes the song and sends all four parts. Follow chords, bass, melody or arp plays the Lead’s song in the same Link Group and sends only that part, on channel 1. Not automatable.",
+      "Studio: Torus Glide for chords and melody, Lineage for bass, Strike Body for the arp, and a Datum kick in the click.",
+    role: "Follow chords, bass, melody or arp picks the part, and follows the Lead in the same Link Group. Not automatable.",
     linkGroup:
-      "The group, A to D, in which this instance leads or follows. Set it from your host: Ligature’s window has no control for it. Ligature Link has its own, the A to D buttons in its window. Not automatable.",
-    chordsVelocity:
-      "Scales the chords’ written velocities, up to twice (never past 127). At 0% the chords send nothing.",
-    bassVelocity:
-      "Scales the bass’s written velocities, up to twice (never past 127). At 0% the bass sends nothing.",
-    melodyVelocity:
-      "Scales the melody’s written velocities, up to twice (never past 127). At 0% the melody sends nothing.",
-    arpVelocity:
-      "Scales the arp’s written velocities, up to twice (never past 127). At 0% the arp sends nothing.",
-    chordsLength:
-      "How long the chords’ notes play against how they are written: 100% as written.",
-    bassLength:
-      "How long the bass’s notes play against how they are written: 100% as written. A bass note never rings past the next one.",
-    melodyLength:
-      "How long the melody’s notes play against how they are written: 100% as written. A melody note never rings past the next one.",
-    arpLength:
-      "How long the arp’s notes play against how they are written: 100% as written.",
-    chordsOctave:
-      "Moves the chords by whole octaves, shown in oct; a value between octaves plays at the nearest whole one.",
-    bassOctave:
-      "Moves the bass by whole octaves, shown in oct; a value between octaves plays at the nearest whole one.",
-    melodyOctave:
-      "Moves the melody by whole octaves, shown in oct; a value between octaves plays at the nearest whole one.",
-    arpOctave:
-      "Moves the arp by whole octaves, shown in oct; a value between octaves plays at the nearest whole one.",
-    strum:
-      "Spreads each chord of the chords part from its lowest note to its highest over this time.",
-    swing:
-      "Delays every second sixteenth of every part, as it plays: 50% is straight, 75% the most. The written notes stay where they are.",
-    "motion{n}Speed":
-      "Reads the modulator’s cycle faster or slower, in musical steps from ÷4 to ×4.",
-    "motion{n}Phase": "Where the modulator’s cycle starts.",
-    "motion{n}Swing":
-      "Delays every second sixteenth of the modulator’s cycle: 50% is straight, 75% the most.",
-    "motion{n}Depth":
-      "How far the modulator moves what it is routed to. At 0 it sends nothing.",
+      "A to D. Set it from your host: Ligature’s window has no control for it. Ligature Link has its own, the A to D buttons in its window. Not automatable.",
+    chordsLength: "At 100% they play as written.",
+    bassLength: "At 100% it plays as written.",
+    melodyLength: "At 100% it plays as written.",
+    arpLength: "At 100% it plays as written.",
+    swing: "The written notes stay where they are.",
     "motion{n}Shape":
-      "The modulator’s wave. Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release drawn as one cycle.",
+      "Drift is a smooth random walk, and ADSR a rise, fall, plateau and release drawn as one cycle.",
     "motion{n}Mode":
-      "Sync follows the song’s position (the host’s, or the preview’s); Retrig starts the cycle at the first beat of each pass of the playing section or bridge.",
-    "motion{n}Length": "The modulator’s cycle, from 32 bars to 1/32.",
-    "motion{n}Feel":
-      "Plays the length straight, dotted (×1.5) or as a triplet (×2/3).",
+      "Sync follows the song’s position: the host’s, or the preview’s.",
     chordsStyle:
-      "The rhythm the chords are written in: held (Hold, Push, Swell), groove (Stabs, 2-Step, Pulse, House, Neo-Soul, Funk) or moving (Broken, Strum, Arp Comp).",
+      "Held: Hold, Push, Swell. Groove: Stabs, 2-Step, Pulse, House, Neo-Soul, Funk. Moving: Broken, Strum, Arp Comp.",
     bassStyle:
-      "The bass’s pattern: foundation (Anchor, Sub Pulse, Halftime, Pedal), groove (Garage, Offbeat, Rolling, Octave, Funk, Acid) or melodic (Walking, Bounce).",
+      "Foundation: Anchor, Sub Pulse, Halftime, Pedal. Groove: Garage, Offbeat, Rolling, Octave, Funk, Acid. Melodic: Walking, Bounce.",
     melodyStyle:
-      "The melody’s kind: a lead line (Motif, Hook, Answer, Lyrical, Top-Line), a riff (Pentatonic, Syncopated, Ostinato) or a texture (Cascade, Echo). Pentatonic keeps its own scale whatever Mood says. Off writes no melody.",
+      "A lead line (Motif, Hook, Answer, Lyrical, Top-Line), a riff (Pentatonic, Syncopated, Ostinato) or a texture (Cascade, Echo). Pentatonic keeps its own scale whatever Mood says.",
     arpStyle:
-      "The arp’s pattern: classic (Up 16ths, Pluck 8ths, Pendulum, Cascade), rhythmic (Euclidean, Poly 3:4, Gate) or harmonic (Counter, Alberti, Harp). Off writes no arp.",
-    chordsDensity:
-      "How busy the chords are written. Energy adds to it or takes from it.",
-    bassDensity:
-      "How busy the bass is written. Energy adds to it or takes from it.",
-    melodyDensity:
-      "How busy the melody is written. Energy adds to it or takes from it.",
-    arpDensity:
-      "How busy the arp is written. Energy adds to it or takes from it.",
-    chordsRegister:
-      "Writes the chords an octave lower (Low) or higher (High) than Mid.",
-    bassRegister:
-      "Writes the bass an octave lower (Low) or higher (High) than Mid.",
-    melodyRegister:
-      "Writes the melody an octave lower (Low) or higher (High) than Mid.",
-    arpRegister:
-      "Writes the arp an octave lower (Low) or higher (High) than Mid.",
-    chordsRate:
-      "Writes the chords’ rhythm at half, normal or double speed. Hold, Push and Swell don’t use it.",
-    bassRate:
-      "Writes the bass’s rhythm at half, normal or double speed. Anchor and Halftime don’t use it.",
+      "Classic (Up 16ths, Pluck 8ths, Pendulum, Cascade), rhythmic (Euclidean, Poly 3:4, Gate) or harmonic (Counter, Alberti, Harp).",
     melodyRate:
-      "How long each phrase of the melody lasts: a bar at Normal, half a bar at Double, two bars at Half. A melody written with Tune from A keeps section A’s rhythm.",
-    arpRate:
-      "Writes the arp’s rhythm at half, normal or double speed. Counter doesn’t use it.",
+      "A phrase lasts a bar at Normal, half a bar at Double, two bars at Half. A melody written with Tune from A keeps section A’s rhythm.",
     humanize:
-      "Moves each written note’s timing and velocity a little, the same way every time it plays, so a loop stays a loop. A note on the very first step keeps its timing.",
+      "So a loop stays a loop. A note on the very first step keeps its timing.",
     energy:
-      "How busy and how open. Above the middle (55%) every part is written busier and a little louder, below it sparser and softer. Crossing 28%, 48% or 74% voices every section chord you haven’t kept as Shell, Close, Drop 2 or Open.",
-    mood: "The mode the melody is written in: darker to the left (down to Phrygian in a minor key, Dorian in a major one), brighter to the right (up to Mixolydian in a minor key, Lydian in a major one), and the key’s own scale in the middle.",
-    tempo:
-      "The preview’s tempo, saved with the song and shown in BPM. While the host plays, its tempo wins.",
-    voiceLead:
-      "Lead the voices, on the Harmony page. On, each chord is voiced nearest the one before, so the voices move as little as they can; off, each chord is stacked from its root.",
+      "Crossing 28%, 48% or 74% voices every section chord you haven’t kept as Shell, Close, Drop 2 or Open.",
+    mood: "Darkest is Phrygian in a minor key, Dorian in a major one; brightest is Mixolydian in a minor key, Lydian in a major one.",
+    tempo: "It is saved with the song.",
+    voiceLead: "On the Harmony page.",
   },
 };
 
