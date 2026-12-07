@@ -199,7 +199,7 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Not shown: Vocoder (the Lattice on the reese, Freeze and Comb were the three takes) and the Motion Matrix page.
 
 ## Valence (2026-12-02) — no QA set; the device is cloned from Tract Form
-- Chords, a pad and a lead, all polyphonic: `cathedral` 43 HyperSaw Cathedral (the bench on Serial 4, its Filter 1 page; Swarm
+- Chords, a pad and a lead, all polyphonic: `cathedral` 43 Saw Stack Cathedral (the bench on Serial 4, its Filter 1 page; Swarm
   `macro2`, Motion `macro4`) and `choir` 47 Formant Choir Drift (Motion LFO 1; Vowel `macro1`, Drift `macro4`) play Fm9,
   Dbmaj7, Ebadd9 and Cm7, one chord per bar; `horizon` 45 Split Horizon Lead (Motion Matrix; Split `macro2`, Motion
   `macro4`) plays an F minor line. All presets route and name the macros (rest 0). The horizon take is quiet (-36 dB rms):

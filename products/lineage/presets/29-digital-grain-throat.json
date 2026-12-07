@@ -46,7 +46,7 @@
     "padProgram": "Sculpt",
     "coreMode": "Formant Grain",
     "filt1Mode": "Formant",
-    "driveType": "Curry",
+    "driveType": "Mid Drive",
     "filt2Mode": "LP 12",
     "outputGain": -4.1,
     "strataDir": "Ping-Pong",
@@ -152,7 +152,7 @@
     "macroNames": [
         "Vowel",
         "Throat",
-        "Curry",
+        "Drive",
         "Talk",
         "Snarl",
         "Detune",

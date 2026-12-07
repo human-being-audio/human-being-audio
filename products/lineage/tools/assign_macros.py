@@ -110,7 +110,7 @@ MACROS = {
     "07-strata-tape-scrub.json": [
         ("Edge", {"filt1Hz": 0.80, "outputGain": -0.15}),
         ("Scrub", {"mod4Depth": 0.40, "mod4Speed": 0.50}),
-        ("Chili", {"drive": 0.55, "outputGain": -0.15}),
+        ("Fuzz", {"drive": 0.55, "outputGain": -0.15}),
         ("Sync", {"tone": 0.50}),
         ("Print", {"genMix": 0.45}),
         ("Live", {"genMix": -0.80}),
@@ -120,7 +120,7 @@ MACROS = {
     "08-strata-neuro-stack.json": [
         ("Snarl", {"filt1Hz": (0.60, MAP_EARLY), "filt1Res": (0.40, MAP_EARLY), "outputGain": -0.12}),
         ("Notch", {"filt2Hz": (-1.00, MAP_EARLY), "filt2Res": (-0.80, MAP_EARLY)}),
-        ("Curry", {"drive": 0.45, "postDrive": 0.50, "outputGain": -0.15}),
+        ("Drive", {"drive": 0.45, "postDrive": 0.50, "outputGain": -0.15}),
         ("Detune", {"detune": 0.60, "unison": 0.20}),
         ("Stack", {"genMix": 0.55, "postDrive": 0.50}),
         ("Slice", {"strataSpan": -0.60, "strataPos": 0.50}),
@@ -262,7 +262,7 @@ MACROS = {
     "22-phaser-canyon-mid.json": [
         ("Open", {"filt1Hz": 0.40, "outputGain": -0.10}),
         ("Canyon", {"filt2Hz": -0.60, "filt2Res": 0.60}),
-        ("Curry", {"drive": 0.50, "outputGain": -0.12}),
+        ("Drive", {"drive": 0.50, "outputGain": -0.12}),
         ("Sweep", {"mod2Speed": 0.60, "mod2Depth": 0.30}),
         ("Detune", {"detune": 0.50, "unison": 0.30}),
         ("Bite", {"filt1Res": 0.60}),
@@ -320,10 +320,10 @@ MACROS = {
         ("Width", {"width": 0.60}),
     ],
     # ---- Digital (6) ----
-    "28-digital-hypersaw-chili.json": [
+    "28-digital-saw-stack-fuzz.json": [
         ("Open", {"filt1Hz": 0.40, "outputGain": -0.10}),
         ("Notch", {"filt2Hz": -0.55, "filt2Res": -0.50}),
-        ("Chili", {"drive": 0.50, "outputGain": -0.12}),
+        ("Fuzz", {"drive": 0.50, "outputGain": -0.12}),
         ("Sweep", {"mod2Depth": 0.70, "mod2Speed": 0.90}),
         ("Detune", {"detune": 0.50, "unison": 0.10}),
         ("Grit", {"asym": 0.90, "drive": 0.25, "outputGain": -0.08}),
@@ -333,7 +333,7 @@ MACROS = {
     "29-digital-grain-throat.json": [
         ("Vowel", {"filt1Hz": 0.45}),
         ("Throat", {"tone": 0.50}),
-        ("Curry", {"drive": 0.50, "outputGain": -0.12}),
+        ("Drive", {"drive": 0.50, "outputGain": -0.12}),
         ("Talk", {"mod1Speed": 0.60, "mod1Depth": 0.30}),
         ("Snarl", {"asym": 0.90, "drive": 0.25, "outputGain": -0.08}),
         ("Detune", {"detune": 0.50}),
@@ -404,7 +404,7 @@ MACROS = {
     "36-halftime-tectonic-drop.json": [
         ("Open", {"filt1Hz": 0.40, "outputGain": -0.10}),
         ("Drop", {"mod5Depth": 0.25, "filt1Hz": -0.40}),
-        ("Chili", {"drive": 0.55, "outputGain": -0.12}),
+        ("Fuzz", {"drive": 0.55, "outputGain": -0.12}),
         ("Fold", {"tone": 0.50}),
         ("Squelch", {"filt1Res": 0.50}),
         ("Detune", {"detune": 0.50}),

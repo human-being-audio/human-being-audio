@@ -206,7 +206,7 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
         audio = withLineageDrums(std::move(audio), stepperBreak(172.0), 4, 0.34);
         emitClip(outDir, "lineage", "01-strata-obsidian-crown", "Obsidian Crown · Strata", "Gen 2 Strata", 172.0,
                  "F min",
-                 "HyperSaw reese with its Gen 2 Strata print ping-ponging above 380 Hz over a phase-locked mono sub, "
+                 "Saw Stack reese with its Gen 2 Strata print ping-ponging above 380 Hz over a phase-locked mono sub, "
                  "with live Open, Growl and Scrub macros",
                  std::move(audio), -13.0);
     }
@@ -225,7 +225,7 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
                 p[ln::ParamId::macro5] = lerpF(0.0f, 0.42f, 0.5 - 0.5 * std::cos(kTwoPi * 2.0 * t)); // Breathe
             });
         emitClip(outDir, "lineage", "02-strata-poly-choir", "Poly Strata Choir", "Poly 4 Strata", 172.0, "A min",
-                 "Four-voice HyperSaw chords with a Strata print above 500 Hz and a mono sub locked to each chord’s "
+                 "Four-voice Saw Stack chords with a Strata print above 500 Hz and a mono sub locked to each chord’s "
                  "lowest note, with live Open, Choir and Breathe macros",
                  std::move(audio), -13.6);
     }
@@ -258,15 +258,15 @@ void renderLineageClips(const fs::path& repoRoot, const fs::path& outDir) {
             {12.00, 1.45, 29, 0.98f, 0.0f}, {13.75, 0.70, 32, 0.90f, 0.0f}, {14.50, 1.40, 31, 0.94f, -2.0f},
         };
         auto audio = renderLineageMono(
-            pDir / "28-digital-hypersaw-chili.json", 172.0, 4, roller, [](ln::Params& p, ln::Engine&, double t) {
+            pDir / "28-digital-saw-stack-fuzz.json", 172.0, 4, roller, [](ln::Params& p, ln::Engine&, double t) {
                 p[ln::ParamId::macro1] = lerpF(0.0f, 0.48f, 0.5 - 0.5 * std::cos(kTwoPi * t));       // Open
                 p[ln::ParamId::macro2] = lerpF(0.0f, 0.42f, smoothStep((t - 0.35) / 0.45));          // Notch
                 p[ln::ParamId::macro4] = lerpF(0.0f, 0.36f, 0.5 - 0.5 * std::cos(kTwoPi * 2.0 * t)); // Sweep
             });
         audio = withLineageDrums(std::move(audio), stepperBreak(172.0), 4, 0.34);
-        emitClip(outDir, "lineage", "04-digital-hypersaw-chili", "HyperSaw Chili · Post-P1", "Digital Spice", 172.0,
+        emitClip(outDir, "lineage", "04-digital-saw-stack-fuzz", "Saw Stack Fuzz · Post-P1", "Digital Fuzz", 172.0,
                  "F min",
-                 "Wide seven-voice HyperSaw through the Post-P1 filter, Chili Spice drive and a slowly swept stereo "
+                 "Wide seven-voice Saw Stack through the Post-P1 filter, Metal Fuzz drive and a slowly swept stereo "
                  "Dual Notch, with live Open, Notch and Sweep macros",
                  std::move(audio), -13.0);
     }

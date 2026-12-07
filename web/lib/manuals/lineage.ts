@@ -41,7 +41,7 @@ const manual: ProductManual = {
     {
       title: "Core",
       body: [
-        "The core is the first generation’s oscillator: seven voices spread across the stereo field, in one of eight engines. Analog Reese is warm detuned saws; HyperSaw a swarm of phase-staggered saws; Pulse Reese pulse waves over a saw; Soft Sync and Hard Sync synced oscillators over a fundamental saw; TZFM two-operator through-zero FM; Sub Fold a sine and saw through a wavefolder; Formant Grain windowed formant bursts. Core Tone shapes each engine’s colour, and the display draws one voice’s wave as it plays.",
+        "The core is the first generation’s oscillator: seven voices spread across the stereo field, in one of eight engines. Analog Reese is warm detuned saws; Saw Stack a swarm of phase-staggered saws; Pulse Reese pulse waves over a saw; Soft Sync and Hard Sync synced oscillators over a fundamental saw; TZFM two-operator through-zero FM; Sub Fold a sine and saw through a wavefolder; Formant Grain windowed formant bursts. Core Tone shapes each engine’s colour, and the display draws one voice’s wave as it plays.",
         "Unison brings in the outer voices: the centre three always play, and the outer pairs fade in as Unison rises. Detune sets how far apart they are, scaled by Unison. XY WORLD on this page picks the stage’s world too.",
       ],
       sections: ["Core"],
@@ -57,7 +57,7 @@ const manual: ProductManual = {
     {
       title: "Drive",
       body: [
-        "The drive is a shaper between the filters; it turns its level down as Drive rises, so pushing it changes the tone more than the loudness. Its curves are Tube, Fold, West Fold, Sine, Clip, Parabolic, Asym Soft, Asym Tube, Wrap, Rectifier and Bounce, anti-aliased, and Curry and Chili, two overdrive pedal models. Asymmetry drives one side of the wave harder than the other. The display draws the curve.",
+        "The drive is a shaper between the filters; it turns its level down as Drive rises, so pushing it changes the tone more than the loudness. Its curves are Tube, Fold, West Fold, Sine, Clip, Parabolic, Asym Soft, Asym Tube, Wrap, Rectifier and Bounce, anti-aliased, and Mid Drive and Metal Fuzz, two overdrive pedal models. Asymmetry drives one side of the wave harder than the other. The display draws the curve.",
         "Post Drive and Post Tone shape the Strata print (or, in Re-Sculpt, the sound after the chain): Post Drive drives it through a soft shaper and Post Tone tilts it darker or brighter. Output and Ceiling sit here too.",
       ],
       sections: ["Drive"],
@@ -163,11 +163,11 @@ const manual: ProductManual = {
     padProgram:
       "Which controls the XY world moves: Sculpt, Reese, Strata, Disperse or Abyss.",
     coreMode:
-      "The core’s engine: Analog Reese, HyperSaw, Pulse Reese, Soft Sync, Hard Sync, TZFM, Sub Fold or Formant Grain.",
+      "The core’s engine: Analog Reese, Saw Stack, Pulse Reese, Soft Sync, Hard Sync, TZFM, Sub Fold or Formant Grain.",
     filt1Mode:
       "Filter 1’s type: LP 24, Post-P1, VariSlope, Stagger 5, BP 12, Notch, Formant, Comb or FreqShift.",
     driveType:
-      "The drive’s curve: eleven anti-aliased shapers, or Curry and Chili, two overdrive pedal models.",
+      "The drive’s curve: eleven anti-aliased shapers, or Mid Drive and Metal Fuzz, two overdrive pedal models.",
     filt2Mode:
       "Filter 2’s type: Dual Notch, Notch, LP 12, BP 12, Phaser 12 or Peak.",
     outputGain: "The output level.",

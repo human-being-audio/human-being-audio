@@ -9,7 +9,7 @@
     "hyperDetune": 0.44,
     "hyperDensity": 7.0,
     "wtMorph": 0.35,
-    "osc1Mode": "HyperSaw",
+    "osc1Mode": "Saw Stack",
     "osc1Wave": "Prism Saw",
     "hyperSpread": 0.8,
     "osc1Shape": 0.5,

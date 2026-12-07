@@ -413,8 +413,8 @@
         "presets": [
           "Grain Choir Poly",
           "Grain Formant Bass",
-          "HyperSaw Chili",
-          "Rate+Follow Viper",
+          "Key Crush Viper",
+          "Saw Stack Fuzz",
           "Soft Sync Velvet",
           "TZFM Mercury Whip"
         ]
@@ -709,9 +709,9 @@
         "presets": [
           "Acid Ladder Squelch",
           "Acid Vocal Growl",
-          "Curry Screamer Acid",
           "Dual-Notch Psy Acid",
           "Hollow Square Acid",
+          "Mid Drive Acid",
           "Rubber Self-Osc Acid",
           "Soft-Asym 303 Overdrive",
           "Techno Rumble Acid"
@@ -724,7 +724,7 @@
       {
         "category": "Leads",
         "presets": [
-          "HyperSaw Cathedral",
+          "Saw Stack Cathedral",
           "Split Horizon Lead",
           "Sync Viper Lead"
         ]
@@ -774,15 +774,15 @@
         "presets": [
           "Asym Reese Monolith",
           "Bristol Chest Reese",
-          "Chili Stomp Reese",
           "Custom Wobble Reese",
           "Detune Swarm Monster",
           "Dual Notch Phased Reese",
+          "Fuzz Stomp Reese",
           "Halftime Sub Drone",
           "Hollow Pulse Reese",
-          "HyperPulse Reese Wall",
           "Jungle 96 Darkside",
           "Liquid Silk Roller",
+          "Pulse Stack Reese Wall",
           "Split Stereo Wall",
           "Uni 4x LFO Swarm",
           "Velvet Wobble Reese"

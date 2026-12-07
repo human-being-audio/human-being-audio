@@ -143,7 +143,7 @@ TABLE = {
         "Morph: WT Morph -0.65",
         "Space: Delay 0.5, Reverb 0.6, Chorus 0.35",
     ],
-    "57-hyperpulse-reese-wall": [
+    "57-pulse-stack-reese-wall": [
         "Tone: Cutoff 1 0.4",
         "Snarl: Res 1 0.45",
         "Tube: Drive 0.5, FM Amt 0.2",
@@ -163,7 +163,7 @@ TABLE = {
         "Bite: Env Amt 0.45, Filt Dec -0.3",
         "Space: Delay 0.5, Reverb 0.5, Chorus 0.3",
     ],
-    "67-chili-stomp-reese": [
+    "67-fuzz-stomp-reese": [
         "Tone: Cutoff 1 0.5",
         "Snarl: Res 1 0.35",
         "Metal: FM Amt 0.4",
@@ -435,7 +435,7 @@ TABLE = {
         "Decay: Filt Dec 0.45",
         "Echo: Delay 0.45, Reverb 0.45",
     ],
-    "68-curry-screamer-acid": [
+    "68-mid-drive-acid": [
         "Cutoff: Cutoff 1 0.35",
         "Squelch: Res 1 0.25, Env Amt 0.26",
         "Heat: Noise 0.39",
@@ -638,7 +638,7 @@ TABLE = {
         "Space: Delay 0.65, Reverb 0.65",
     ],
     # Leads
-    "43-hypersaw-cathedral": [
+    "43-saw-stack-cathedral": [
         "Tone: Cutoff 1 0.4, Res 1 0.3, Env Amt 0.3",
         "Swarm: Detune 0.5",
         "Grit: Drive 0.5, FM Amt 0.25",

@@ -309,8 +309,8 @@ using ModShape = hba::dsp::LaneWaveform;
 inline constexpr std::array<std::string_view, 2> kToggleChoices{"Off", "On"};
 inline constexpr std::array<std::string_view, 4> kSplitModeChoices{"STN", "3-Band", "M/S + Sub", "Parallel"};
 inline constexpr std::array<std::string_view, 12> kModuleChoices{
-    "Bypass",  "LUT-ADAA",    "Loopback FM", "Schumann PLL", "Rattle SAV",  "Z-Plane",
-    "Post-P1", "Spice ADAA2", "Trans Chirp", "Bode Shift",   "Rate+Follow", "12-Pole Phaser"};
+    "Bypass",  "LUT-ADAA",    "Loopback FM", "Schumann PLL", "Rattle SAV", "Z-Plane",
+    "Post-P1", "Pedal Drive", "Trans Chirp", "Bode Shift",   "Key Crush",  "12-Pole Phaser"};
 inline constexpr std::array<std::string_view, 12> kModuleShortNames{"BYP", "LUT", "LFM", "PLL", "SAV", "ZPL",
                                                                     "PP1", "SPC", "CHP", "BOD", "RAT", "PHS"};
 inline constexpr std::array<std::string_view, 4> kFilterModeChoices{"Lowpass", "Bandpass", "Highpass", "Notch"};
@@ -352,7 +352,7 @@ constexpr ModuleLabels moduleLabels(ModuleKind kind) noexcept {
     case ModuleKind::postP1:
         return {"Drive", "Cutoff", "Topology"};
     case ModuleKind::spiceAdaa:
-        return {"Drive", "Spice", "Fold"};
+        return {"Drive", "Voicing", "Fold"};
     case ModuleKind::transientChirp:
         return {"Punch", "Chirp Hz", "Dispersion"};
     case ModuleKind::bodeShift:

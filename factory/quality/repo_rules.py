@@ -822,7 +822,6 @@ MEASURED_CLAIMS: tuple[tuple[str, str], ...] = (
     ("products/lineage/ui/src/deck.cpp", "True-peak limiter"),
     ("products/torus-glide/README.md", "4× true-peak look-ahead limiter"),
     ("products/valence/README.md", "**Analog Ladder**"),
-    ("products/valence/README.md", "`Analog Boost`"),
 )
 
 
@@ -900,6 +899,15 @@ OTHER_MARKS: tuple[str, ...] = (
 ARTIST_NAMES: tuple[str, ...] = (
     "Mefjus", "SOPHIE", "Squarepusher", "Burial", "Photek", "Noisia", "Phace", "Skream", "Aphex Twin", "Goldie",
     "Calyx", "Teebee", "Dillinja", "Ed Rush", "Alix Perez", "Ivy Lab", "Billain", "Sub Focus", "Skrillex")
+# Names of ours retired because another maker's product used them first: the Virus TI's oscillator, overdrive and
+# boost names, and the pedal one of them echoed. The overdrive names are ordinary words, so they stand here as the
+# label strings and phrases that named a drive, not as the words.
+_DRIVE_WORDS = ("Mint", "Curry", "Saffron", "Onion", "Pepper", "Chili")
+RETIRED_NAMES: tuple[str, ...] = (
+    "HyperSaw", "Hypersaw", "Rate+Follow", "Analog Boost", "Spice", "Tube Screamer", "tube screamer",
+    *(f'"{word}"' for word in _DRIVE_WORDS),
+    *(f"{word} {kind}" for word in _DRIVE_WORDS
+      for kind in ("Drive", "Overdrive", "Fuzz", "Bite", "Metal", "Stomp", "Screamer")))
 # (name, glob): a file where a listed name may stand. Every entry must still match something.
 ALLOWED_NAMES: tuple[tuple[str, str], ...] = (
     ("*", "products/*/core/include/*/renamed.h"),  # what a release renamed, so old presets and sessions still load
@@ -929,7 +937,7 @@ def _shown_text(path: str, text: str) -> list[tuple[int, str]]:
     return list(enumerate(text.split("\n"), 1))
 
 
-def other_name_hits(files: Iterable[str], names: Iterable[str] = OTHER_MARKS + ARTIST_NAMES,
+def other_name_hits(files: Iterable[str], names: Iterable[str] = OTHER_MARKS + ARTIST_NAMES + RETIRED_NAMES,
                     allow: Collection[tuple[str, str]] = ALLOWED_NAMES,
                     root: Path = ROOT) -> tuple[list[str], list[str]]:
     """Each place a listed name stands in shipped or published text or in a shipped file's or folder's name (a
@@ -960,7 +968,8 @@ def other_name_hits(files: Iterable[str], names: Iterable[str] = OTHER_MARKS + A
                     if pattern.search(Path(folder).name):
                         found(folder, mark, f"{folder}/ (its name)")
         for mark, pattern in in_file_name.items():
-            if pattern.search(Path(name).stem):
+            # A source file's name does not ship; what it shows does.
+            if Path(path).suffix not in _C_SUFFIXES and pattern.search(Path(name).stem):
                 found(path, mark, f"{path} (its name)")
         if Path(path).suffix not in _SHIPPED_TEXT and name != "CMakeLists.txt":
             continue

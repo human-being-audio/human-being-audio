@@ -1,5 +1,5 @@
 {
-    "name": "Curry Screamer Acid",
+    "name": "Mid Drive Acid",
     "category": "Acid",
     "cutoff1": 460.0,
     "res1": 0.78,
@@ -30,7 +30,7 @@
     "filterRouting": "Serial 4",
     "cutoffLink": false,
     "keyTrack": 0.65,
-    "satType": "Curry Drive",
+    "satType": "Mid Drive",
     "satPost": false,
     "ladderPreSat": true,
     "vintageAir": "Bass Enhancer",

@@ -265,7 +265,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     form: "strata",
     tagline: "Reese basses you print, stack and replay as stereo generations.",
     alt: "Lineage 2.0’s five live XY performance worlds and Gen-3 Strata resampling deck above eight interactive DSP curve pages, 32-slot modulation matrix, and eight-macro performance bar",
-    body: "Sculpt analog, HyperSaw, Formant Grain, sync and TZFM Reese basses, then print and stack them non-destructively into a mipmapped Strata resampler without leaving the synth. Play polyphonic Gen-3 layers chromatically—forward, reversed, scrubbed or granular-frozen—through Re-Sculpt or an LR4 crossover while a phase-locked mono sub anchors the lowest note.",
+    body: "Sculpt analog, Saw Stack, Formant Grain, sync and TZFM Reese basses, then print and stack them non-destructively into a mipmapped Strata resampler without leaving the synth. Play polyphonic Gen-3 layers chromatically—forward, reversed, scrubbed or granular-frozen—through Re-Sculpt or an LR4 crossover while a phase-locked mono sub anchors the lowest note.",
     features: [
       [
         "Non-destructive Gen-3 Strata resampler & Freeze",
@@ -273,7 +273,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
       ],
       [
         "8 Reese & digital cores, dual filters & 14 drives",
-        "Drive Analog Reese, HyperSaw, Formant Grain, Pulse, Soft/Hard Sync, TZFM and Sub Fold through 9 Filter 1 modes (Post-P1, VariSlope, Stagger 5, Formant, Comb, Bode FreqShift), 14 oversampled drives (ADAA2 shapers, Spice, and key-tracked Rate+Follow), 12-pole stereo Phaser, 6-stage allpass dispersion and 4-voice polyphonic sub lock.",
+        "Drive Analog Reese, Saw Stack, Formant Grain, Pulse, Soft/Hard Sync, TZFM and Sub Fold through 9 Filter 1 modes (Post-P1, VariSlope, Stagger 5, Formant, Comb, Bode FreqShift), 14 oversampled drives (ADAA2 shapers, pedal drives, and key-tracked Key Crush), 12-pole stereo Phaser, 6-stage allpass dispersion and 4-voice polyphonic sub lock.",
       ],
       [
         "Five XY worlds, 6 modulators & 32-slot Mod Matrix",
@@ -366,17 +366,17 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     bpm: 128,
     form: "wavetable",
     tagline:
-      "A sixteen-voice HyperSaw and wavetable synth with dual driven filters.",
-    alt: "Valence 2.0’s dual-oscillator HyperSaw and User WAV engine, dual morphing Post-P1/FreqShift/VariSlope filters, 16-mode saturation and Spice stage, visual 16-slot Mod Matrix and studio FX rack",
-    body: "Sixteen-voice virtual-analog, HyperSaw, formant and FFT wavetable synthesizer built for modern bass weight and stereo breadth. Drive dual filters with Post-Pole-1 ladder asymmetry, elliptic Hilbert Bode frequency shifting and continuous 6–36 dB/oct VariSlope through 14 ADAA2 shapers and Spice drives, an interactive 16-slot Mod Matrix, drag-and-drop User WAV resynthesis and a locked LR4 mono sub.",
+      "A sixteen-voice Saw Stack and wavetable synth with dual driven filters.",
+    alt: "Valence 2.0’s dual-oscillator Saw Stack and User WAV engine, dual morphing Post-P1/FreqShift/VariSlope filters, 16-mode saturation and pedal drive stage, visual 16-slot Mod Matrix and studio FX rack",
+    body: "Sixteen-voice virtual-analog, Saw Stack, formant and FFT wavetable synthesizer built for modern bass weight and stereo breadth. Drive dual filters with Post-Pole-1 ladder asymmetry, elliptic Hilbert Bode frequency shifting and continuous 6–36 dB/oct VariSlope through 14 ADAA2 shapers and pedal drives, an interactive 16-slot Mod Matrix, drag-and-drop User WAV resynthesis and a locked LR4 mono sub.",
     features: [
       [
-        "HyperSaw, 16 IFFT wavetables & User WAV",
-        "Layer 9-saw HyperSaw, Classic VA, Formant, WavePWM, Grain Complex, TZFM or 16 mipmapped IFFT wavetables—plus drag-and-drop mono WAV/AIFF/FLAC FFT resynthesis—with full-voice stereo unison and quadrature LFO phase spread.",
+        "Saw Stack, 16 IFFT wavetables & User WAV",
+        "Layer 9-saw Saw Stack, Classic VA, Formant, WavePWM, Grain Complex, TZFM or 16 mipmapped IFFT wavetables—plus drag-and-drop mono WAV/AIFF/FLAC FFT resynthesis—with full-voice stereo unison and quadrature LFO phase spread.",
       ],
       [
         "Dual filters, Bode FreqShift & 16-mode saturation",
-        "Route Post-Pole-1 asymmetric ladder, 5-pole Staggered Filter, elliptic Hilbert FreqShift and continuous VariSlope in Serial 4, Serial 6, Parallel or Split with nine ADAA2 shapers, five ADAA2 Spice stompboxes, and Bit/Rate and key-tracked Rate+Follow rate reducers.",
+        "Route Post-Pole-1 asymmetric ladder, 5-pole Staggered Filter, elliptic Hilbert FreqShift and continuous VariSlope in Serial 4, Serial 6, Parallel or Split with nine ADAA2 shapers, five ADAA2 pedal drives, and the Bit/Rate and key-tracked Key Crush rate reducers.",
       ],
       [
         "Visual 16-slot Mod Matrix, 12-pole Phaser & Tape Delay",
@@ -428,7 +428,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
       ],
       [
         "12 Real-Time Modular FX & Drawable Poly-ADAA2 LUT Lab",
-        "Load two serial slots per lane from eleven zero-allocation processors: Drawable LUT-ADAA2 waveshaper (256-bin piecewise-linear closed-form F1/F2 antiderivatives compiled from any user-drawn curve), Audio-Rate Loopback Self-PM, Schumann PLL Chaos Harmonizer, SAV Nonlinear Modal Collision Rattle, 14-Pole Z-Plane Morphing Filterbank, Post-Pole-1 Ladder / Staggered 5-Band Talking Filter, Spice ADAA2 + West Coast Folder, 16-Stage Exact-Unity Allpass Transient Chirp, Bode Elliptic Hilbert Shifter, Key-Tracked Rate+Follow, and 12-Pole Phaser.",
+        "Load two serial slots per lane from eleven zero-allocation processors: Drawable LUT-ADAA2 waveshaper (256-bin piecewise-linear closed-form F1/F2 antiderivatives compiled from any user-drawn curve), Audio-Rate Loopback Self-PM, Schumann PLL Chaos Harmonizer, SAV Nonlinear Modal Collision Rattle, 14-Pole Z-Plane Morphing Filterbank, Post-Pole-1 Ladder / Staggered 5-Band Talking Filter, Pedal Drive + West Coast Folder, 16-Stage Exact-Unity Allpass Transient Chirp, Bode Elliptic Hilbert Shifter, key-tracked Key Crush, and 12-Pole Phaser.",
       ],
       [
         "Cross-Lane Ring Feedback, Master Bus & 32-Slot MapCurve Matrix",
@@ -843,14 +843,14 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     live: false,
     hue: PRODUCTS_BY_SLUG.valence.hue,
     title:
-      "Virtual-Analog & Spectral Bass: HyperSaw Density, Post-Pole-1 Ladders & Hilbert Shift",
+      "Virtual-Analog & Spectral Bass: Saw Stack Density, Post-Pole-1 Ladders & Hilbert Shift",
     summary:
-      "Derive constant-RMS 9-saw HyperSaw phase spread, post-pole-1 asymmetric ladder feedback, elliptic two-path allpass Hilbert Bode frequency shifting, and closed-form ADAA2 waveshapers from first principles.",
+      "Derive constant-RMS 9-saw Saw Stack phase spread, post-pole-1 asymmetric ladder feedback, elliptic two-path allpass Hilbert Bode frequency shifting, and closed-form ADAA2 waveshapers from first principles.",
     topics: [
-      "1/sqrt(N) HyperSaw & Quadrature Unison",
+      "1/sqrt(N) Saw Stack & Quadrature Unison",
       "Post-Pole-1 Ladder & Continuous VariSlope",
       "Elliptic Allpass Hilbert FreqShift",
-      "Closed-Form ADAA2 Shapers & Spice Stompboxes",
+      "Closed-Form ADAA2 Shapers & Pedal Drives",
     ],
   },
   {

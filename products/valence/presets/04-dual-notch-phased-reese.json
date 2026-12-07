@@ -1,7 +1,7 @@
 {
     "name": "Dual Notch Phased Reese",
     "category": "Reese",
-    "osc1Mode": "HyperSaw",
+    "osc1Mode": "Saw Stack",
     "osc1Wave": "Prism Saw",
     "hyperDensity": 8.0,
     "hyperDetune": 0.44,

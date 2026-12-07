@@ -46,7 +46,7 @@
     "padProgram": "Abyss",
     "coreMode": "Sub Fold",
     "filt1Mode": "Post-P1",
-    "driveType": "Chili",
+    "driveType": "Metal Fuzz",
     "filt2Mode": "LP 12",
     "outputGain": -1.6,
     "strataDir": "Ping-Pong",
@@ -152,7 +152,7 @@
     "macroNames": [
         "Open",
         "Drop",
-        "Chili",
+        "Fuzz",
         "Fold",
         "Squelch",
         "Detune",

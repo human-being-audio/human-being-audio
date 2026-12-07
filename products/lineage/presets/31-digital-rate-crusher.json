@@ -1,5 +1,5 @@
 {
-    "name": "Rate+Follow Viper",
+    "name": "Key Crush Viper",
     "category": "Digital",
     "macro1": 0.0,
     "macro2": 0.0,
@@ -46,7 +46,7 @@
     "padProgram": "Sculpt",
     "coreMode": "Hard Sync",
     "filt1Mode": "LP 24",
-    "driveType": "Rate+Follow",
+    "driveType": "Key Crush",
     "filt2Mode": "LP 12",
     "outputGain": -2.5,
     "strataDir": "Ping-Pong",

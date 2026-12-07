@@ -1,7 +1,7 @@
 {
     "name": "Mid-Bass Pluck Drive",
     "category": "UK & Electro",
-    "osc1Mode": "HyperSaw",
+    "osc1Mode": "Saw Stack",
     "osc1Wave": "Prism Saw",
     "hyperDensity": 5.0,
     "hyperDetune": 0.28,

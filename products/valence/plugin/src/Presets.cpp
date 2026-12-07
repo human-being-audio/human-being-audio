@@ -2,6 +2,7 @@
 #include "Presets.h"
 
 #include "ValencePresetsData.h"
+#include "vl/renamed.h"
 
 #include <hba/host/preset_bank.h>
 
@@ -131,7 +132,8 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
 
 void Presets::reloadFromState() {
     if (state_.state.hasProperty(kPresetProp))
-        currentName_ = state_.state.getProperty(kPresetProp).toString().toStdString();
+        currentName_ = hba::host::presetNameNow(
+            presets_, state_.state.getProperty(kPresetProp).toString().toStdString(), kRenamedPresets);
     else
         currentName_.clear();
     syncIndexFromName();

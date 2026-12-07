@@ -1,5 +1,5 @@
 {
-    "name": "HyperSaw Chili",
+    "name": "Saw Stack Fuzz",
     "category": "Digital",
     "macro1": 0.0,
     "macro2": 0.0,
@@ -44,9 +44,9 @@
     "padX": 0.5,
     "padY": 0.5,
     "padProgram": "Reese",
-    "coreMode": "HyperSaw",
+    "coreMode": "Saw Stack",
     "filt1Mode": "Post-P1",
-    "driveType": "Chili",
+    "driveType": "Metal Fuzz",
     "filt2Mode": "Dual Notch",
     "outputGain": -0.6,
     "strataDir": "Ping-Pong",
@@ -152,7 +152,7 @@
     "macroNames": [
         "Open",
         "Notch",
-        "Chili",
+        "Fuzz",
         "Sweep",
         "Detune",
         "Grit",

@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include "vl/renamed.h"
 #include <hba/host/editor_scale.h>
 #include <memory>
 
@@ -860,4 +861,33 @@ TEST_CASE("The editor's size survives a save and reload of the session", "[plugi
     REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one", "[plugin]") {
+    ensureJuce();
+    const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
+    vl::PluginProcessor shipping;
+    const auto shipped = shipping.presets.entries();
+    for (const auto& renamed : vl::kRenamedFavourites) {
+        INFO(renamed.was);
+        CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));
+        CHECK(std::ranges::none_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.was; }));
+    }
+    for (const auto& renamed : vl::kRenamedPresets) {
+        INFO(renamed.was);
+        juce::MemoryBlock saved;
+        {
+            vl::PluginProcessor saving;
+            saving.presets.setCurrentName(std::string(renamed.was));
+            saving.getStateInformation(saved);
+        }
+        vl::PluginProcessor restored;
+        restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored.presets.currentName() == renamed.is);
+        const auto found = std::ranges::find_if(shipped, [&](const auto& p) { return p.name == renamed.is; });
+        REQUIRE(found != shipped.end());
+        const std::string was = found->category + "/" + std::string(renamed.was);
+        CHECK(std::ranges::any_of(vl::kRenamedFavourites,
+                                  [&](const auto& r) { return r.was == was && r.is == keyOf(*found); }));
+    }
 }

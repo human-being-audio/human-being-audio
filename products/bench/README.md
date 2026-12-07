@@ -25,10 +25,10 @@ Every lane hosts **2 serial slots** (6 active processors simultaneously, all zer
 4. **Rattle SAV**: Energy-stable Scalar Auxiliary Variable (SAV) 4-mode nonlinear modal plate resonator with pitch-invariant excitation and soft gap collision rattle.
 5. **Z-Plane**: 14-pole (7 cascaded peaking biquads) log-polar morphing formant filterbank (`< 0.10 dB` visual-to-DSP match at active oversampled rate).
 6. **Post-P1**: Post-Pole-1 asymmetric 24 dB/oct TPT ladder smoothly morphing into a 5-band staggered parallel talking bandpass bank.
-7. **Spice ADAA2**: 6-model ADAA2 voiced stompbox overdrive paired with a closed-form ADAA2 five-cell West Coast wavefolder with group-delay-aligned internal wet/dry mixing.
+7. **Pedal Drive**: 6-model ADAA2 voiced stompbox overdrive paired with a closed-form ADAA2 five-cell West Coast wavefolder with group-delay-aligned internal wet/dry mixing.
 8. **Trans Chirp**: Unity-sum dual-RMS transient shaper feeding up to 16 cascaded unity-magnitude allpass dispersion stages (`|H| == 1.000` across fractional Dispersion via pole interpolation).
 9. **Bode Shift**: Laurent de Soras elliptic two-path Hilbert single-sideband frequency shifter with bipolar Shift Hz, stereo spread, and feedback.
-10. **Rate+Follow**: Sample-rate and bit-depth decimator with MIDI key-tracking and rate-invariant reconstruction smoothing.
+10. **Key Crush**: Sample-rate and bit-depth decimator with MIDI key-tracking and rate-invariant reconstruction smoothing.
 11. **12-Pole Phaser**: Stereo 12-stage allpass phaser with right-channel `1.18×` stereo frequency offset and bipolar feedback.
 12. **Bypass**: Exact transparent pass-through.
 

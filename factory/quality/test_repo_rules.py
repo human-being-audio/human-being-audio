@@ -293,7 +293,8 @@ class CatalogueNameTests(unittest.TestCase):
     def test_no_other_companys_product_or_artist_describes_ours(self):
         hits, stale = repo_rules.other_name_hits(repo_rules.tracked_files())
         if hits:
-            self.fail("Another company's product name, or an artist's name, stands in shipped or published text "
+            self.fail("Another company's product name, an artist's name, or a name of ours retired because another "
+                      "maker used it first (RETIRED_NAMES) stands in shipped or published text "
                       "(presets and their file and folder names, release notes, READMEs, press, parameter "
                       "references, the website, the clips, brand art, patterns, installers, a plug-in's strings). "
                       "Say what ours does in its own words. A label or preset renamed keeps its old name in "
@@ -330,6 +331,8 @@ class CatalogueNameTests(unittest.TestCase):
                 "modules/studio-ui/Product.h.in": '// Roland\nconstexpr auto kName = "@NAME@ for Serum users";\n',
                 "factory/release/windows.nsi": '!define WELCOME "Like a Nord"\n',
                 "factory/release/test_release.py": '"Nord"\n',
+                "products/ab/presets/03-red-chili.json": '{"name": "Red Chili", "drive": "Chili", "m": "Curry Drive"}\n',
+                "products/ab/core/include/ab/spice_drive.h": "// Spice\n",
             })
             hits, stale = repo_rules.other_name_hits(
                 files, allow=(("*", "products/*/core/include/*/renamed.h"), ("Buchla", "products/xy/legacy.cpp")),
@@ -346,6 +349,8 @@ class CatalogueNameTests(unittest.TestCase):
                 "products/ab/plugin/CMakeLists.txt:2: Nord",
                 "products/ab/presets/02-mefjus-snap.json (its name): Mefjus",
                 "products/ab/presets/02-mefjus-snap.json:1: Buchla",
+                'products/ab/presets/03-red-chili.json:1: "Chili"',
+                "products/ab/presets/03-red-chili.json:1: Curry Drive",
                 "products/ab/presets/Rhodes Keys/ (its name): Rhodes",
                 "web/lib/catalog.ts:1: MPC",
                 "web/public/audio/ab/04-sophie-slap.mp3 (its name): SOPHIE",

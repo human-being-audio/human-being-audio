@@ -2754,7 +2754,7 @@
       "tag": "Gen 2 Strata",
       "bpm": 172,
       "key": "F min",
-      "note": "HyperSaw reese with its Gen 2 Strata print ping-ponging above 380 Hz over a phase-locked mono sub, with live Open, Growl and Scrub macros",
+      "note": "Saw Stack reese with its Gen 2 Strata print ping-ponging above 380 Hz over a phase-locked mono sub, with live Open, Growl and Scrub macros",
       "duration": 5.58,
       "src": "/audio/lineage/01-strata-obsidian-crown.mp3",
       "peaks": [
@@ -2830,7 +2830,7 @@
       "tag": "Poly 4 Strata",
       "bpm": 172,
       "key": "A min",
-      "note": "Four-voice HyperSaw chords with a Strata print above 500 Hz and a mono sub locked to each chord\u2019s lowest note, with live Open, Choir and Breathe macros",
+      "note": "Four-voice Saw Stack chords with a Strata print above 500 Hz and a mono sub locked to each chord\u2019s lowest note, with live Open, Choir and Breathe macros",
       "duration": 5.58,
       "src": "/audio/lineage/02-strata-poly-choir.mp3",
       "peaks": [
@@ -2977,14 +2977,14 @@
       ]
     },
     {
-      "id": "04-digital-hypersaw-chili",
-      "title": "HyperSaw Chili \u00b7 Post-P1",
-      "tag": "Digital Spice",
+      "id": "04-digital-saw-stack-fuzz",
+      "title": "Saw Stack Fuzz \u00b7 Post-P1",
+      "tag": "Digital Fuzz",
       "bpm": 172,
       "key": "F min",
-      "note": "Wide seven-voice HyperSaw through the Post-P1 filter, Chili Spice drive and a slowly swept stereo Dual Notch, with live Open, Notch and Sweep macros",
+      "note": "Wide seven-voice Saw Stack through the Post-P1 filter, Metal Fuzz drive and a slowly swept stereo Dual Notch, with live Open, Notch and Sweep macros",
       "duration": 5.58,
-      "src": "/audio/lineage/04-digital-hypersaw-chili.mp3",
+      "src": "/audio/lineage/04-digital-saw-stack-fuzz.mp3",
       "peaks": [
         86,
         85,
@@ -4586,7 +4586,7 @@
       "tag": "Neuro Bass",
       "bpm": 128,
       "key": "F min",
-      "note": "Elliptic Hilbert Bode frequency shifter sculpting a HyperSaw neuro bass above a phase-locked sub",
+      "note": "Elliptic Hilbert Bode frequency shifter sculpting a Saw Stack neuro bass above a phase-locked sub",
       "duration": 5.3,
       "src": "/audio/valence/01-bode-alien-neuro.mp3",
       "peaks": [
@@ -4738,7 +4738,7 @@
       "tag": "Riddim",
       "bpm": 128,
       "key": "F min",
-      "note": "Note-tracking Rate+Follow sample-rate reducer feeding resonant dual-filter growl movement",
+      "note": "Note-tracking Key Crush sample-rate reducer feeding resonant dual-filter growl movement",
       "duration": 5.3,
       "src": "/audio/valence/03-keytrack-riddim-crush.mp3",
       "peaks": [
@@ -4809,14 +4809,14 @@
       ]
     },
     {
-      "id": "04-chili-stomp-reese",
-      "title": "Chili Stomp Reese",
+      "id": "04-fuzz-stomp-reese",
+      "title": "Fuzz Stomp Reese",
       "tag": "Heavy Bass",
       "bpm": 128,
       "key": "F min",
-      "note": "Cascaded Chili Metal stompbox overdrive locked cleanly above an LR4 mono sub anchor",
+      "note": "Cascaded Metal Fuzz stompbox overdrive locked cleanly above an LR4 mono sub anchor",
       "duration": 5.3,
-      "src": "/audio/valence/04-chili-stomp-reese.mp3",
+      "src": "/audio/valence/04-fuzz-stomp-reese.mp3",
       "peaks": [
         71,
         65,
@@ -4961,14 +4961,14 @@
       ]
     },
     {
-      "id": "06-curry-screamer-acid",
-      "title": "Curry Screamer Acid",
+      "id": "06-mid-drive-acid",
+      "title": "Mid Drive Acid",
       "tag": "Acid Bass",
       "bpm": 128,
       "key": "F min",
-      "note": "Mid-humped Curry Drive tube screamer pushing dual resonant VariSlope + Post-P1 acid squelch",
+      "note": "Mid Drive's mid-humped tube-style overdrive pushing dual resonant VariSlope + Post-P1 acid squelch",
       "duration": 5.3,
-      "src": "/audio/valence/06-curry-screamer-acid.mp3",
+      "src": "/audio/valence/06-mid-drive-acid.mp3",
       "peaks": [
         96,
         87,
@@ -5578,7 +5578,7 @@
       "tag": "Neuro Bass",
       "bpm": 172,
       "key": "F min",
-      "note": "Phase-coherent 3-Band LR4 bass rack: tight mono LUT-ADAA2 fold sub below 135 Hz, snarling 14-Pole Z-Plane + Spice ADAA2 mid growl, and wide Bode-shifted + phased high air",
+      "note": "Phase-coherent 3-Band LR4 bass rack: tight mono LUT-ADAA2 fold sub below 135 Hz, snarling 14-Pole Z-Plane + Pedal Drive mid growl, and wide Bode-shifted + phased high air",
       "duration": 5.58,
       "src": "/audio/bench/02-reese-zplane-furnace.mp3",
       "peaks": [
@@ -5882,7 +5882,7 @@
       "tag": "Multiband Master",
       "bpm": 172,
       "key": "F min",
-      "note": "Phase-matched bilinear 3-Band LR4 mastering chain with warm S-curve LUT-ADAA2 low/mid cohesion, gentle Spice air sheen, LR4 Mono Sub Shield at 88 Hz, and 4x true-peak limiting",
+      "note": "Phase-matched bilinear 3-Band LR4 mastering chain with warm S-curve LUT-ADAA2 low/mid cohesion, gentle Pedal Drive air sheen, LR4 Mono Sub Shield at 88 Hz, and 4x true-peak limiting",
       "duration": 5.58,
       "src": "/audio/bench/06-master-glue-lr4.mp3",
       "peaks": [
