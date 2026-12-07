@@ -4,28 +4,17 @@ on:
   merge_group:
   push:
     branches: [main]
-    # PR and merge-group runs validate the combined tree and only restore the per-commit
-    # ccache entries; only main saves them. A push to main reruns just the jobs whose
-    # caches it made stale: dependencies, toolchains, compiler flags, the website
-    # lockfile, or a cache key or pinned tool inside a workflow (native.py plan --refresh).
-    paths:
-      - cmake/CPM.cmake
-      - cmake/StudioDependencies.cmake
-      - cmake/StudioHelpers.cmake
-      - cmake/StudioProject.cmake
-      - cmake/native-presets.json
-      - cmake/patches/**
-      - cmake/macos-build-tools.sh
-      - cmake/ubuntu-26.04-packages.txt
-      - cmake/windows-release.ps1
-      - web/package-lock.json
-      - .github/workflows/*.yml
+    # Before merge, macOS and Windows build only what a change touches plus a tested sample (native.py
+    # BEFORE_MERGE_SAMPLE); the push to main after each merge builds every product it selects on every platform, and
+    # reruns the jobs whose saved caches it made stale. Only main saves caches.
 
 permissions:
   contents: read
 
+# Each push to main gets its own group: a newer push would otherwise replace a pending one, and that commit would never
+# be built on every platform.
 concurrency:
-  group: studio-checks-${{ github.ref }}
+  group: studio-checks-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -55,10 +44,10 @@ jobs:
       - id: plan
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-          MODE: ${{ github.event_name == 'push' && '--refresh' || github.event_name == 'pull_request' && '--pull-request' || '' }}
+          EVENT: ${{ github.event_name }}
         run: |
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
-          python3 factory/quality/native.py plan --base "$BASE" $MODE >> "$GITHUB_OUTPUT"
+          python3 factory/quality/native.py plan --base "$BASE" --event "$EVENT" >> "$GITHUB_OUTPUT"
 
   format:
     needs: plan

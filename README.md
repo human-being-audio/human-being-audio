@@ -87,16 +87,17 @@ For the next product, reserve its slug and stable identifiers in the catalogue, 
 The protected `main` branch requires an up-to-date pull request and the GitHub Actions check
 `Studio PR checks`. That check waits for every job selected for the change. A documentation-only
 PR runs the workflow planner and the required check. Pull requests and the merge queue restore compiler caches from
-`main` without saving their own. On macOS a pull request builds and validates with pluginval only the plug-ins whose own
-files it changes, without their tests; when a shared change selects more, it also builds and tests a sample of three
-(`PR_SAMPLE` in `factory/quality/native.py`: Ligature, Valence and Pole Field). On Windows a pull request builds and
-tests the same: the plug-ins whose own files it changes, plus that sample when a shared change selects more (with
-Torus Glide's shared editor target, which holds plugin-host's Windows editor tests, when the sample leaves Torus Glide
-out), or every plug-in when it changes the Windows toolchain (`cmake/windows-release.ps1`, `cmake/patches/windows/`). Linux builds and
-tests every selected plug-in on a pull request. A green pull request therefore does not prove that every plug-in builds
-or passes its tests on macOS or Windows: the merge queue builds and tests every selected plug-in, Livecut Redux's
-included, before the change reaches `main`. A push to `main` reruns only the jobs whose caches it made stale (dependencies,
-toolchains, compiler flags, the website lockfile or a workflow's cache keys) and saves fresh ones. See the [measured PR timings](docs/native-pr-timing.md).
+`main` without saving their own. Before a change merges, macOS and Windows build only the plug-ins whose own files it
+changes; when a shared change selects more, they also build a sample of three (`BEFORE_MERGE_SAMPLE` in
+`factory/quality/native.py`: Ligature, Valence and Pole Field). Windows also builds Torus Glide's shared editor target,
+which holds plugin-host's Windows editor tests, when the sample leaves Torus Glide out, and every plug-in when the change
+touches the Windows toolchain (`cmake/windows-release.ps1`, `cmake/patches/windows/`). On a pull request macOS runs the
+tests of the sample only and pluginval on every plug-in it builds; the merge queue builds the same plug-ins and runs all
+their tests. Linux builds and tests every selected plug-in before merge, RealtimeSanitizer included. The push to `main`
+after each merge builds and tests every selected plug-in on every platform, Livecut Redux's included, reruns the jobs
+whose caches it made stale (dependencies, toolchains, compiler flags, the website lockfile or a workflow's cache keys)
+and saves fresh caches. A failure that only a plug-in outside the sample shows therefore reaches `main` and fails
+that push run. See the [measured PR timings](docs/native-pr-timing.md).
 
 ## Website development
 
