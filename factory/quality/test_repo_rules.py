@@ -955,7 +955,9 @@ class PluginvalTests(unittest.TestCase):
                         '"$pluginval" --strictness-level 5 --validate "$1"\n'
                         '# "$pluginval" --validate "$1"\n'
                         'bash pluginval.sh --fetch "$dir"\n'
-                        '"$pluginval" --validate "$1"\n',
+                        '"$pluginval" --validate "$1"\n'
+                        '"$pluginval" --validate x  # --strictness-level 10\n'
+                        'pluginval --strictness-level=10 --validate x && pluginval --validate y\n',
                 "b.yml": '  "$PLUGINVAL" --strictness-level 10 --validate-in-process \\\n'
                          '    --skip-gui-tests --validate "$x"\n'
                          '  "$PLUGINVAL" --validate-in-process \\\n'
@@ -967,6 +969,8 @@ class PluginvalTests(unittest.TestCase):
             self.assertEqual(repo_rules.pluginval_strictness_hits(files, root), [
                 'a.sh:2: "$pluginval" --strictness-level 5 --validate "$1"',
                 'a.sh:5: "$pluginval" --validate "$1"',
+                'a.sh:6: "$pluginval" --validate x # --strictness-level 10',
+                "a.sh:7: pluginval --strictness-level=10 --validate x && pluginval --validate y",
                 'b.yml:3: "$PLUGINVAL" --validate-in-process --validate "$x"',
                 "b.yml:5: STRICTNESS_LEVEL: 7",
                 'c.ps1:1: & $pluginval --strictness-level "$level" --validate $plugin'])

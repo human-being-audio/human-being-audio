@@ -1198,6 +1198,8 @@ def mangled_fnv_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
 PLUGINVAL_STRICTNESS = "10"
 _PLUGINVAL_LEVEL = re.compile(r"--strictness-level[ =]+(\S+)|\bSTRICTNESS_LEVEL\s*[:=]\s*(\S+)")
 _PLUGINVAL_RUN = re.compile(r"pluginval.*--validate\b(?!-)", re.I)
+_TRAILING_COMMENT = re.compile(r"(?:^|\s)#.*$")
+_SHELL_SEPARATOR = re.compile(r"\s(?:&&|\|\||;|\|)\s")
 
 
 def pluginval_strictness_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
@@ -1214,12 +1216,12 @@ def pluginval_strictness_hits(files: Iterable[str], root: Path = ROOT) -> list[s
                 number += 1
                 command = command.rstrip()[:-1] + " " + lines[number].strip()
             number += 1
-            if command.lstrip().startswith("#"):
-                continue
-            levels = [a or b for a, b in _PLUGINVAL_LEVEL.findall(command)]
-            if any(level.strip("'\"") != PLUGINVAL_STRICTNESS for level in levels) or (
-                    _PLUGINVAL_RUN.search(command) and not levels):
-                hits.append(f"{path}:{first}: {' '.join(command.split())}")
+            for part in _SHELL_SEPARATOR.split(_TRAILING_COMMENT.sub("", command)):
+                levels = [a or b for a, b in _PLUGINVAL_LEVEL.findall(part)]
+                if any(level.strip("'\"") != PLUGINVAL_STRICTNESS for level in levels) or (
+                        _PLUGINVAL_RUN.search(part) and not levels):
+                    hits.append(f"{path}:{first}: {' '.join(command.split())}")
+                    break
     return hits
 
 
