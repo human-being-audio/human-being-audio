@@ -93,6 +93,18 @@ Its downloads count in the benefits' download statistics.
 
 When anything needs attention the run fails, and it opens the issue **Store watch: the store needs attention** listing what to fix, or updates it and comments when the list changes. The first run that passes closes it. Polar or the site failing to answer is tried twice more, 20 seconds apart, before it counts.
 
+## Email list
+
+Polar doesn't email buyers when a benefit gets a new file, so the site keeps an opt-in list in Resend (`web/lib/email-list.ts`): a signup form on the home page's release notes, `/email` and Support, with a confirmation mail; a daily run (`/api/email/buyers`) that adds every buyer of the last three days who ticked the checkout box; and on the 1st of each month (`/api/email/digest`) a "What's new" for the previous month's paid releases. The site sends only the signup's confirmation mail. Every other mail is a draft in Resend that you read and send. Until every variable below is set in Vercel, the site shows no form and says nothing about a list, and the scheduled runs do nothing.
+
+1. Create a Resend account. Under **Domains**, add the domain you'll send from and add the DKIM and SPF records (TXT and MX) Resend lists to its DNS exactly as shown, without a proxy; wait until it shows Verified ([Resend: add a domain](https://resend.com/docs/add-a-domain)).
+2. Create a segment for the list and copy its id.
+3. Under **API keys**, create a key with **Full access**: a Sending access key can't add contacts or create broadcasts.
+4. In Vercel's Production environment set `RESEND_API_KEY` (the key), `RESEND_SEGMENT_ID` (the segment's id), `EMAIL_FROM` (a sender on the verified domain, such as `Human Being Audio <news@humanbeingaudio.com>`), `EMAIL_POSTAL_ADDRESS` (the postal address every mail's footer must carry, on one line), `EMAIL_SIGNING_SECRET` and `CRON_SECRET` (each from `openssl rand -hex 32`). The site's `POLAR_ACCESS_TOKEN` also needs `orders:read`. Redeploy: the pages read the variables when they build.
+5. In Polar, under **Settings → Custom Fields**, create a **Checkbox** field with the slug `email-updates` (the site reads that slug) and a label such as "Email me about updates and new plugins, about once a month". On every paid product and every All Plugins edition, under **Checkout Page → Checkout Fields**, add it and leave **Required** off: a required checkbox must be ticked to pay. It starts unticked.
+6. Check it: sign up on `/email` with your own address, press Confirm in the mail, and see the contact in the segment in Resend. Vercel's **Settings → Cron Jobs** runs either scheduled route on demand.
+7. Send each draft by hand. On the 1st a "What's new" appears under **Broadcasts** as a draft (none in a month without paid releases): open it, read it, send a test to yourself, then **Send**. For a new plug-in's launch mail, from `web/` run `vercel env pull --environment=production .env.production.local`, then `node --env-file=.env.production.local scripts/launch-draft.ts <slug>`, delete `.env.production.local`, and send the draft the same way.
+
 ## Scripts in this directory
 
 The release workflow (`.github/workflows/release.yml`) runs these from the repository root. They read the product from environment variables that `release.py env` exports (`PRODUCT`, `NAME`, `VERSION`, `TAG`, `PUBLISHER`, `WEBSITE`, `BUNDLE`, `ARTIFACTS`, `PAYLOAD`, `MACOS_FILE`, `WINDOWS_FILE`, `LINUX_FILE`).
