@@ -8,6 +8,7 @@
 #include "StudioHistory.h"
 #include "tf/engine.h"
 
+#include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -39,10 +40,10 @@ public:
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override;
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    int getNumPrograms() override { return programs.count(); }
+    int getCurrentProgram() override { return programs.current(); }
+    void setCurrentProgram(int index) override { programs.select(index); }
+    const juce::String getProgramName(int index) override { return programs.name(index); }
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
@@ -86,6 +87,7 @@ public:
     CurveStore curves;
     Matrix matrix;
     Presets presets;
+    hba::host::HostPrograms programs{*this, presets, [this] { resampler.invalidate(); }};
     Analysis analysis;
     Resampler resampler;
     // Owned here rather than by the editor, so undo and A/B survive closing and reopening it.

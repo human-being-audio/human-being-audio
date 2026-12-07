@@ -53,8 +53,7 @@ void Presets::scanPresets() {
         TorusGlidePresetsData::namedResourceList, TorusGlidePresetsData::originalFilenames,
         TorusGlidePresetsData::namedResourceListSize, TorusGlidePresetsData::getNamedResource, parse, categoryOrder,
         true);
-    hba::host::appendUserPresets(
-        presets_, userDirectory(), [this](std::string_view json) { return parseUser(json); }, "User", false);
+    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, "User", false);
 }
 
 std::vector<ui::PresetEntry> Presets::entries() const {

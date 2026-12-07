@@ -58,7 +58,9 @@ Treat each as required, not polish. Details, edge cases and the Valence code for
    crossover — drawn from the engine's own formulas, with handles you drag (kit `Graph`); its values sit beside
    it as compact tapes. Engraved scales only where the scale itself informs (note-value rates).
 10. **Preset browser**: search (every word must match name or category), favourites with a star and a tab, arrow
-    keys move through what is shown, a fingerprint per preset.
+    keys move through what is shown, a fingerprint per preset. The player's own presets are files they manage from
+    the library (import, export, rename, move to the trash, show folder; sub-folders are categories), all through
+    `hba/host/preset_library.h`, which `StudioPluginEditor` wires for every product.
 11. **Motion the way ShaperBox and Bitwig set the bar** (`references/motion.md`): every modulator's cycle in note
     values with feel, a Speed that steps and stays in sync, swing, phase; its shape on its own bars and beats with
     the playhead, the value now, what it sends after depth and a timeline of the next bars as played; points,

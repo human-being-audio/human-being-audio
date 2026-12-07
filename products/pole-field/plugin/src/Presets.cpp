@@ -59,9 +59,8 @@ void Presets::scan() {
         std::find_if(presets_.begin(), presets_.end(), [](const Preset& p) { return p.name == kDefaultPreset; });
     if (opening != presets_.end())
         std::rotate(presets_.begin(), opening, opening + 1);
-    hba::host::appendUserPresets(
-        presets_, userDirectory(), hba::host::earlierUserPresetDirectory("Pole Field"),
-        [this](std::string_view json) { return parseUser(json); }, kUserCategory);
+    hba::host::appendUserPresets(presets_, userDirectory(), hba::host::earlierUserPresetDirectory("Pole Field"),
+                                 parseUser, kUserCategory);
 }
 
 std::string Presets::currentName() const {
