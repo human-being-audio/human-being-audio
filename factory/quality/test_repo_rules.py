@@ -552,6 +552,15 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("MSVC treats `getenv` and `sscanf` as errors. Use `juce::SystemStats::getEnvironmentVariable` "
                       "(or guard `_dupenv_s` under `#if defined(_WIN32)`) and `std::from_chars`:\n" + "\n".join(hits))
 
+    def test_plugins_send_nothing(self):
+        hits = repo_rules.network_code_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Plug-ins send nothing: no URL streams, downloads, sockets, web views or HTTP clients in "
+                      "`products/` or `modules/`, and every JUCE target keeps `JUCE_USE_CURL=0` and "
+                      "`JUCE_WEB_BROWSER=0`. The one thing allowed is opening a page in the player's browser "
+                      "(`juce::HyperlinkButton`, `juce::URL::launchInDefaultBrowser`), as the About page's links "
+                      "do (`modules/studio-ui/StudioAbout.h`):\n" + "\n".join(hits))
+
     def test_no_visage_on_resize_overwrite(self):
         hits = repo_rules.visage_on_resize_hits(repo_rules.tracked_files())
         if hits:
@@ -664,6 +673,32 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             hits = repo_rules.windows_crt_hits(files, root)
             self.assertEqual(len(hits), 1)
             self.assertIn("products/a/bad.cpp:1:", hits[0])
+
+    def test_network_rule_allows_files_and_the_browser_and_catches_streams(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/ok.cpp": (
+                    "auto s = file.createInputStream();\n"
+                    "juce::URL(kSite).launchInDefaultBrowser();\n"
+                    "// url.readEntireTextStream();\n"
+                ),
+                "modules/b/bad.cpp": (
+                    "auto s = juce::URL(u).createInputStream(juce::URL::InputStreamOptions(p));\n"
+                    "auto t = url.createInputStream (false);\n"
+                    "juce::StreamingSocket socket;\n"
+                ),
+                "products/a/plugin/CMakeLists.txt": (
+                    "juce_add_plugin(A)\njuce_add_plugin(ALink)\n"
+                    "target_compile_definitions(A PUBLIC JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)\n"
+                    "# JUCE_USE_CURL=0\n"
+                ),
+            })
+            hits = repo_rules.network_code_hits(files, root)
+            self.assertEqual([h.split(":")[0] + ":" + h.split(":")[1] for h in hits[:3]],
+                             ["modules/b/bad.cpp:1", "modules/b/bad.cpp:2", "modules/b/bad.cpp:3"])
+            self.assertEqual(len(hits), 5)
+            self.assertTrue(all("CMakeLists.txt: 2 JUCE target(s) but 1" in h for h in hits[3:]))
 
     def test_visage_on_resize_and_focus_in_mouse_down_precision(self):
         with tempfile.TemporaryDirectory() as tmp:

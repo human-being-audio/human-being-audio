@@ -726,6 +726,36 @@ def windows_crt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+# A file's createInputStream() takes no argument; a URL's takes its options or the old post flag.
+_NETWORK_CODE = re.compile(
+    r"\bcreateInputStream\s*\(\s*[^)\s]"
+    r"|\b(?:InputStreamOptions|WebInputStream|StreamingSocket|DatagramSocket|InterprocessConnection(?:Server)?"
+    r"|DownloadTask|downloadToFile|readEntire(?:Text|Binary|Xml)Stream|WebBrowserComponent"
+    r"|NSURLSession\w*|NSURLConnection|NSURLRequest|NSMutableURLRequest|CFHTTPMessage\w*|CFStreamCreatePairWithSocket\w*"
+    r"|curl_\w+|WinHttp\w+|InternetOpen\w*|InternetConnect\w*|getaddrinfo|gethostbyname)\b")
+_JUCE_APP = re.compile(r"\bjuce_add_(?:plugin|gui_app|console_app)\s*\(")
+
+
+def network_code_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        for line_no, line in enumerate(code.split("\n"), 1):
+            if _NETWORK_CODE.search(line):
+                hits.append(f"{path}:{line_no}: {line.strip()}")
+    for path in sorted(files):
+        if not (path.startswith("products/") and Path(path).name == "CMakeLists.txt") or not (root / path).is_file():
+            continue
+        text = _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
+        apps = len(_JUCE_APP.findall(text))
+        for flag in ("JUCE_USE_CURL=0", "JUCE_WEB_BROWSER=0"):
+            if apps and text.count(flag) < apps:
+                hits.append(f"{path}: {apps} JUCE target(s) but {text.count(flag)} {flag}")
+    return hits
+
+
 def visage_on_resize_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     hits: list[str] = []
     for path in _c_files(sorted(files), ("products/", "modules/")):
