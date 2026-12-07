@@ -688,6 +688,14 @@ class NativeQualityTests(unittest.TestCase):
             commands, indexed = native.editor_commands(root, ["new"])
             self.assertEqual(commands, [command])
             self.assertEqual(indexed, ["new"])
+            with self.assertRaises(FileNotFoundError):
+                native.editor_commands(root, ["new"], preset="engine")
+            engine = build.with_name("engine")
+            engine.mkdir()
+            engine_command = dict(command, directory=str(engine))
+            (engine / "compile_commands.json").write_text(json.dumps([engine_command]))
+            self.assertEqual(native.editor_commands(root, ["missing", "new"], skip_missing=True, preset="engine"),
+                             ([engine_command], ["new"]))
             commands_avail, indexed_avail = native.editor_commands(root, ["new", "missing"], skip_missing=True)
             self.assertEqual(commands_avail, [command])
             self.assertEqual(indexed_avail, ["new"])
