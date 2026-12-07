@@ -70,7 +70,8 @@ MACOS_LONGEST_FIRST = ("continuum", "bench", "valence", "tract-form", "cutline",
 # Every job of every run shares twenty hosted runners, five of them macOS, and the merge queue runs each entry on its
 # own, so in the merge queue macOS and Windows build only the products whose own files a change touches, plus this
 # sample in place of the rest when a shared change selects more. Linux builds every selected product: it alone runs
-# RealtimeSanitizer. The push to main after each merge builds every selected product on every platform. The sample: Valence, an instrument; Pole Field, an effect with a sidechain bus, whose
+# RealtimeSanitizer. The push to main after each merge builds every selected product on every platform. The sample:
+# Valence, an instrument; Pole Field, an effect with a sidechain bus, whose
 # tests hold both shared macOS-only suites (its MacAboutTests.mm and plugin-host's MacFileDropTests.mm); and Ligature,
 # the largest editor, which also compiles four other instruments' engines. A change that selects only some of these
 # tops the sample up from what it selects, longest first. On a pull request only the sample runs its macOS tests, since

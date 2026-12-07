@@ -6,8 +6,8 @@ on:
     branches: [main]
     # A pull request runs on Linux only unless it changes what the other platforms' jobs read (native.py
     # PLATFORM_CI_INPUTS). The merge queue builds on macOS and Windows only what a change touches plus a tested sample
-    # (native.py BEFORE_MERGE_SAMPLE). A push to main builds everything merged since main's last green build, on every platform,
-    # one build at a time, and reruns the jobs whose saved caches it made stale. Only main saves caches.
+    # (native.py BEFORE_MERGE_SAMPLE). A push to main builds everything merged since main's last green build, on every
+    # platform, one build at a time, and reruns the jobs whose saved caches it made stale. Only main saves caches.
 
 permissions:
   contents: read
