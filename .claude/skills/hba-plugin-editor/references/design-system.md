@@ -13,7 +13,7 @@ is kept in the session and, when picked from the menu, for new instances (`hba/h
 
 | Region | Kit piece | Always holds |
 |---|---|---|
-| Top bar, 56 px | `top_bar.h` `TopBar` | wordmark (About), preset name with ‹ › and the menu, Library, Mutate and its amount (where the product's table marks `mutate` shares), A/B, Undo/Redo, the output meter (red only for a real over; limiter gain reduction as its own mark), and at the right end the editor's size (the size menu, in a plug-in) |
+| Top bar, 56 px | `top_bar.h` `TopBar` | wordmark (About), preset name with ‹ › and the menu (moved left, then cut short, so it never reaches what sits right of it), Library, the processor's CPU figure (`Model::cpuLoad`), Mutate and its amount (where the product's table marks `mutate` shares), A/B, Undo/Redo, the output meter (red only for a real over; limiter gain reduction as its own mark), and at the right end the editor's size (the size menu, in a plug-in) |
 | Stage, 411 px | the product's own | the one signature picture, which is also a control; the modulation source strip (`mod.h` `SourceStrip`) at its top right; stations or plates that open deck pages |
 | Deck, 281 px | `page.h` `Page` | the focused page (below) |
 | Macro bar, 52 px | `macros.h` | the eight macros (drag the number onto a control to assign; right-click for routes, responses, rename); at the right end the held note and the voicing summary, which opens the voicing |

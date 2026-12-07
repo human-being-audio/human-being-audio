@@ -101,6 +101,7 @@ class FakeModel final : public Model {
     std::array<int, kParamCount> open_{};
     int faults_ = 0;
     int matrixEdits_ = 0;
+    int renderStep_ = -1;
 };
 
 } // namespace sb::ui
