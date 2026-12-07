@@ -40,10 +40,8 @@ class Shell {
 
     enum class Pointer { move, down, drag, up, doubleClick, wheel };
     void openOffscreen(int width, int height);
-    // The editor at a size of its design's, as the size menu shows it (1.0 is the design size).
-    void openOffscreenAt(double scale) {
-        openOffscreen(static_cast<int>(designWidth_ * scale + 0.5), static_cast<int>(designHeight_ * scale + 0.5));
-    }
+    // Shows the editor at `scale` of its design size (1 = 100 %), as the size menu does.
+    void showAt(float scale);
     // Ticks the editor as if `ticks` frames of `dtSeconds` passed.
     void advance(int ticks, float dtSeconds = 1.0f / 60.0f);
     void pointer(Pointer phase, float designX, float designY, bool shift = false, float wheel = 0.0f);
@@ -68,6 +66,8 @@ class Shell {
     void capture(const std::string& path);
     // The hover text showing now and where, in window pixels; nothing when none is.
     std::optional<TipLayout> tip();
+    // The editor as it draws now, in pixels.
+    visage::Screenshot screenshot();
     void draw(); // draws the current state, as a frame on screen would
     // Ticks and draws `frames` frames; returns the mean wall time of one, in milliseconds.
     double measureFrame(int frames);

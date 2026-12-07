@@ -260,9 +260,6 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             ls >> ms;
             shell.pointer(P::move, x, y, shift);
             shell.advance(std::max(1, static_cast<int>(std::lround(static_cast<double>(ms) * 60.0 / 1000.0))));
-        } else if (cmd == "size" && ls >> x) { // one of the size menu's steps, in percent
-            shell.openOffscreenAt(static_cast<double>(x) / 100.0);
-            shell.advance(1);
         } else if (cmd == "down" && ls >> x >> y) {
             shell.pointer(P::move, x, y, shift);
             shell.pointer(P::down, x, y, shift);
@@ -321,6 +318,10 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             int n = 120;
             ls >> n;
             std::printf("frame = %.2f ms over %d frames\n", shell.measureFrame(n), n);
+        } else if (cmd == "size") { // the editor at this percent of its design size, as the size menu shows it
+            float percent = 100.0f;
+            ls >> percent;
+            shell.showAt(percent / 100.0f);
         } else if (cmd == "still") { // at rest: none of the next N frames redraws anything
             int n = 60;
             ls >> n;

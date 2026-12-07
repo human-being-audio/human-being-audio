@@ -9,6 +9,7 @@
 
 #include <visage/ui.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -39,6 +40,10 @@ struct Theme {
 // a product's hue. Out-of-gamut colours are brought in by lowering chroma, as CSS Color 4 does.
 unsigned oklchArgb(float hueDegrees, float lightness = 0.72f, float chroma = 0.17f);
 
+// The smallest text an editor draws, in pixels. Without it the 8 px captions come out at 6.4 px at 80 %, the size a
+// 1366 x 768 screen opens an editor at, too small to read at a glance. Text designed smaller is drawn as designed.
+inline constexpr float kMinTextPx = 7.5f;
+
 struct Context {
     explicit Context(Model& m) : model(m) {}
     virtual ~Context() = default;
@@ -51,6 +56,8 @@ struct Context {
     std::vector<Live*> live;
 
     float px(float designPixels) const { return designPixels * scale; }
+    // A text size: scaled with the editor, but not below kMinTextPx.
+    float textPx(float designSize) const { return std::max(px(designSize), std::min(designSize, kMinTextPx)); }
 
     // Controls a carried source can land on.
     struct ModTarget {
