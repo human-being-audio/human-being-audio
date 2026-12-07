@@ -13,6 +13,7 @@ import {
   SUPPORT_EMAIL,
 } from "../../lib/store.ts";
 import { pluginPath } from "../../lib/structured-data.ts";
+import EmailSignup from "../email-signup.tsx";
 
 export const metadata: Metadata = {
   ...pageMeta("/support"),
@@ -100,6 +101,7 @@ const SupportPage = () => (
             <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. The{" "}
             <Link href="/#notes">release notes</Link> say what changed.
           </p>
+          <EmailSignup id="updates-signup" />
         </section>
 
         <section aria-labelledby="help-title" id="help">

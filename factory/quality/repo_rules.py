@@ -449,6 +449,23 @@ def release_note_gaps(products: dict[str, str], files: Collection[str], root: Pa
     return gaps
 
 
+# Sending a Resend broadcast: its send endpoint, the SDK's send, or creating one with send set.
+_BROADCAST_SEND = re.compile(r"""broadcasts/[^\s"'`]*/send\b|broadcasts\.send\s*\(|["']?\bsend["']?\s*:\s*true\b""")
+
+
+def broadcast_send_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in sorted(files):
+        if (not path.startswith("web/") or path.startswith("web/tests/")
+                or not path.endswith((".ts", ".tsx", ".js", ".mjs")) or not (root / path).is_file()):
+            continue
+        text = (root / path).read_text(encoding="utf-8", errors="replace")
+        for line_no, line in enumerate(text.splitlines(), 1):
+            if _BROADCAST_SEND.search(line):
+                hits.append(f"{path}:{line_no}: {line.strip()}")
+    return hits
+
+
 STUDIO_DEPENDENCIES = "cmake/StudioDependencies.cmake"
 # What Visage clones with git when a product adds it, keyed by the Visage digest hba_add_visage pins: each dependency's
 # FetchContent name and the tag or commit Visage asks for, which the studio's tarball URL must name. Visage also clones

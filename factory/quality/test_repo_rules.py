@@ -455,6 +455,31 @@ def _write_tree(root: Path, files: dict[str, str]) -> list[str]:
     return sorted(files)
 
 
+class EmailListTests(unittest.TestCase):
+    def test_the_site_never_sends_a_broadcast(self):
+        hits = repo_rules.broadcast_send_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("The site creates the list's mail as a draft broadcast and the owner sends it by hand from "
+                      "Resend's dashboard: create it with createDraft in web/lib/email-list.ts, and never call a "
+                      "broadcast's send or create one with send: true:\n" + "\n".join(hits))
+
+    def test_broadcast_send_precision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "web/lib/a.ts": 'await fetch(`${RESEND}/broadcasts/${id}/send`, { method: "POST" });\n',
+                "web/lib/b.ts": "await resend.broadcasts.send(id);\n",
+                "web/app/c.ts": 'const body = { segment_id: s, "send": true };\n',
+                "web/lib/d.ts": "const body = { send: true };\n",
+                "web/lib/ok.ts": ('await resend(config, "/broadcasts", { body, method: "POST" }, send);\n'
+                                  "const sendConfirmation = async () => {};\n"),
+                "web/tests/e.test.ts": 'assert.ok(!url.includes("/broadcasts/x/send"));\n',
+                "factory/f.ts": "await resend.broadcasts.send(id);\n",
+            })
+            self.assertEqual([hit.split(":")[0] for hit in repo_rules.broadcast_send_hits(files, root)],
+                             ["web/app/c.ts", "web/lib/a.ts", "web/lib/b.ts", "web/lib/d.ts"])
+
+
 class StudioEngineeringRuleTests(unittest.TestCase):
     def test_product_targets_link_studio_warnings(self):
         gaps = repo_rules.product_warning_gaps(repo_rules.tracked_files())

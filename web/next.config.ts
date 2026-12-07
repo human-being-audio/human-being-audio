@@ -20,8 +20,10 @@ const nextConfig: NextConfig = {
   images: {
     formats: ["image/avif", "image/webp"],
   },
-  // The changelog pages revalidate with the release data and read the notes again when they do.
+  // The changelog pages revalidate with the release data and read the notes again when they do, and the monthly
+  // email reads them when it runs.
   outputFileTracingIncludes: {
+    "/api/email/digest": ["../products/*/docs/releases/*.md"],
     "/plugins/\\[slug\\]/changelog": ["../products/*/docs/releases/*.md"],
   },
   outputFileTracingRoot: root,
