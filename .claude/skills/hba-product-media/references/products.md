@@ -4,7 +4,7 @@ What was captured, what worked, and what to watch for. Window sizes are the plug
 title bar; positions are where the sets put it (right half of a 2560x1440 display).
 
 ## Livecut Redux (PR #100, re-cut #103; re-shot on the studio kit 2026-12-02)
-- Effect on an audio track playing the license-clean break (`stem-break.wav`, an Amen-style break from the showcase
+- Effect on an audio track playing the license-clean break (`stem-break.wav`, a jungle break from the showcase
   StudioDrumKit). It cuts only while the transport plays, so no gate. No sidechain bus: lane offset 1. The Pad and
   Classic surfaces are gone (PR #146); the editor is the kit's stage over deck pages.
 - preset2state exists (`scripts/preset2state/livecut-redux.cpp`): `@name`, `@modMatrix`, `@macroNames`,
@@ -12,7 +12,7 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   `livecutState="3"` (profiles.json sets it; without it the plug-in loads defaults) plus `presetName`, `modMatrix`,
   `macroNames` and a `LivecutModCurves` child; `dropUnknownParams` strips the QA set's old PARAMs.
 - Macros are host parameters 0-7 (`macro1`..`macro8`) and rest at 0 in every preset, so the set automates them.
-  Takes: Amen 172 Chopper (Chop, Repeat) on the Cut page; WarpCut Drill (Slices, Warp) on the Shape page; Rush Drop,
+  Takes: Break 172 Chopper (Chop, Repeat) on the Cut page; WarpCut Drill (Slices, Warp) on the Shape page; Rush Drop,
   a Perform preset (Push, Grit), on the Matrix page. The Cut page's tab follows the preset's procedure.
 - Kit editor 1280x800 (window 1280x819) at (1240, 540), title "Livecut Redux/Break"; background 0x09090b, accent
   #f97b43. The deck stations (Phrase, Cut, Shape, Glitch, Impact, Texture, Resonance, Output) are AX buttons; the
@@ -69,7 +69,7 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 
 ## Cutline (PR #105; re-shot on the studio kit 2026-12-01) — examples/cutline
 - MIDI track; its audition kit (drums) and 8-voice stab synth (MIDI Slicer) make the sound. Takes: Rollers on the
-  Groove page with Build (Macro 3, which opens Motion 1's eight-bar ramp onto Density) and Scene automated; Amen on
+  Groove page with Build (Macro 3, which opens Motion 1's eight-bar ramp onto Density) and Scene automated; Jungle Break on
   the Play page with padTouch/padProgram/padX/padY; Slicer: UKG Chord Stabs on the Slicer page over a clip of held
   Fm(add9) and D♭maj7 chords, with slicerStyle and gateLen automated.
 - Kit editor 1280x800 (window 1280x819) at (1240, 540); background 0x09090b, accent #7ea2f4. Its state needs

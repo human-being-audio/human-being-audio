@@ -252,7 +252,7 @@ PRESETS = [
         "toneTilt": 0.6,
     }, [r("Env A", "laneATone1", 0.18)]),
 
-    ("18-amen-transient-scalpel", "Amen Transient Scalpel", "Breakbeat & Drums", "diode", {
+    ("18-break-transient-scalpel", "Break Transient Scalpel", "Breakbeat & Drums", "diode", {
         "splitMode": "STN", "splitFocus": 0.70, "curveDrive": 0.54,
         "laneAMod1": "LUT-ADAA", "laneAAmt1": 0.42, "laneATone1": 0.46, "laneAChar1": 0.74,
         "laneBMod1": "Trans Chirp", "laneBAmt1": 0.64, "laneBTone1": 0.56, "laneBChar1": 0.64,

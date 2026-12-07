@@ -42,7 +42,7 @@ cello-chamber.json
 gentle-sculpt.json
 resonator-box.json
 woodwind-reed.json
-amen-mangler.json
+break-mangler.json
 break-mid-punch.json
 halftime-stomp.json
 jungle-snare-ring.json

@@ -20,6 +20,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -203,10 +204,15 @@ TEST_CASE("Every factory preset parses, loads and plays", "[plugin][presets]") {
     processor->setPlayHead(&head);
     juce::MidiBuffer midi;
     int studio = 0, spectral = 0;
-    for (int i = 0; i < static_cast<int>(bank.size()); ++i) {
-        const auto& preset = bank[static_cast<std::size_t>(i)];
-        INFO(preset.name);
-        CHECK(processor->getProgramName(i).toStdString() == preset.name);
+    // The host's programs keep presets/programs.txt's order, which a rename does not move; the browser sorts by name.
+    std::set<std::string> programmed;
+    for (int i = 0; i < processor->getNumPrograms(); ++i) {
+        const auto name = processor->getProgramName(i).toStdString();
+        INFO(name);
+        const auto found = std::ranges::find(bank, name, &lc::PresetData::name);
+        REQUIRE(found != bank.end());
+        const auto& preset = *found;
+        programmed.insert(name);
         // Stopped, so the preset's Mode and Spectral apply as it loads.
         juce::AudioBuffer<float> stopped(2, 256);
         stopped.clear();
@@ -234,6 +240,7 @@ TEST_CASE("Every factory preset parses, loads and plays", "[plugin][presets]") {
             for (int s = 0; s < 256; ++s)
                 REQUIRE(std::isfinite(buffer.getSample(c, s)));
     }
+    CHECK(programmed.size() == bank.size());
     CHECK(studio == 1);
     CHECK(spectral == 1);
     // The categories, in the browser's order, and the Perform presets play as soon as the host does.

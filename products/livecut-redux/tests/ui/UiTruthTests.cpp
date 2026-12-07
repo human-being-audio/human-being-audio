@@ -83,10 +83,10 @@ void checkDrawnIsPlayed(const char* file, bool modulate) {
 
 TEST_CASE("The stage's forecast of a phrase is the phrase the plug-in then cuts", "[ui][truth]") {
     for (const char* file :
-         {"jungle-amen-chopper.json", "pad-bounce-climb.json", "glitch-warpcut-drill.json", "jungle-fill.json",
+         {"jungle-break-chopper.json", "pad-bounce-climb.json", "glitch-warpcut-drill.json", "jungle-fill.json",
           "pad-rush-drop.json", "pad-loop-fold.json", "jungle-syncopated-reverse.json"})
         checkDrawnIsPlayed(file, false);
-    checkDrawnIsPlayed("jungle-amen-chopper.json", true);
+    checkDrawnIsPlayed("jungle-break-chopper.json", true);
 }
 
 TEST_CASE("The stage's playhead is the host's beat at the sample heard", "[ui][truth]") {

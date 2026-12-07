@@ -1,8 +1,9 @@
 # MIDI learn from a control's menu: the control waits (marked, and the editor says so), a controller Diptych plays
 # itself is refused with its reason, the next one is learned without moving the control, later ones move it through
 # the kit's own mapping (the plug-in's JUCE range is the shared processor test's), its mark names it, and Forget lets
-# it go. Escape, or a click anywhere, stops the waiting; Tab does not. A control the host does not automate offers
-# no learning, only a greyed line saying why. Run with presets/init.json.
+# it go. Shift-Return opens the same menu from the keyboard. Escape, or a click anywhere, stops the waiting; Tab does
+# not. A control the host does not automate offers no learning, only a greyed line saying why. Run with
+# presets/init.json.
 focus 0
 tick 15
 # Cutoff (column 1, row 1).
@@ -81,6 +82,24 @@ tick 2
 expect learn.waiting 0
 expect learn.keys 0
 expect learn.notice 0
+# The keyboard reaches it too: Shift-Return on the control that has the keys (Cutoff) opens the menu a right-click
+# opens.
+right 1
+down 947 511
+up 947 511
+right 0
+dismiss
+lacks Learn MIDI CC
+shift 1
+key Return
+shift 0
+offers Learn MIDI CC
+choose Learn MIDI CC
+tick 2
+expect learn.waiting 1
+key Escape
+tick 2
+expect learn.waiting 0
 # So does a click anywhere, and the click does nothing else (On, at 71, 640, stays on).
 right 1
 down 947 511

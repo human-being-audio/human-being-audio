@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // MIDI learn on each product's processor (hba/host/midi_learn.h), built by hba_product_tests against its plug-in: a
-// control learns a controller without moving, each later message moves it to one of its own steps and tells the
-// processor's listeners only when the value changes; the session keeps what was learned, presets do not touch it, and
-// an older session loads with nothing learned.
+// control learns a controller without moving, each later message moves it to one of its own steps within the block,
+// and the host hears of it on the message thread, never from inside the block: one gesture per burst, and nothing when
+// nothing moved. The session keeps what was learned, presets do not touch it, and an older session loads with nothing
+// learned.
 #include <hba/host/midi_learn.h>
 
 #include <catch2/catch_approx.hpp>
@@ -16,8 +17,20 @@
 #include <utility>
 #include <vector>
 
+#if JUCE_MAC
+#include <CoreFoundation/CoreFoundation.h>
+#else
+// JUCE's own dispatch step (juce_Messaging_linux.cpp / juce_Messaging_windows.cpp); the products build with
+// JUCE_MODAL_LOOPS_PERMITTED=0, so runDispatchLoopUntil is not there.
+namespace juce::detail {
+bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages);
+}
+#endif
+
 namespace {
 using hba::core::MidiLearn;
+
+bool inBlock = false;
 
 std::unique_ptr<juce::AudioProcessor> plugin() {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
@@ -45,10 +58,23 @@ void play(juce::AudioProcessor& processor, const std::vector<std::pair<int, int>
     int at = 0;
     for (const auto& [cc, value] : controllers)
         midi.addEvent(juce::MidiMessage::controllerEvent(1, cc, value), at++);
+    inBlock = true;
     if (bypassed)
         processor.processBlockBypassed(buffer, midi);
     else
         processor.processBlock(buffer, midi);
+    inBlock = false;
+}
+
+// The message thread's turn, as a host gives it between blocks, long enough for the MIDI learn timer to run.
+void runMessageThread() {
+#if JUCE_MAC
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, false);
+#else
+    const auto end = juce::Time::getMillisecondCounter() + 250;
+    while (juce::Time::getMillisecondCounter() < end)
+        juce::detail::dispatchNextMessageOnSystemQueue(true);
+#endif
 }
 
 // What the parameter holds once moved to `normalised`: its own steps, as a host's automation would land.
@@ -81,26 +107,50 @@ template <typename Kind> int firstLearnable(juce::AudioProcessor& processor, con
     return MidiLearn::kNone;
 }
 
-int freeController(const MidiLearn& table) {
-    for (int cc = 20; cc < 120; ++cc)
+int freeController(const MidiLearn& table, int after = 19) {
+    for (int cc = after + 1; cc < 120; ++cc)
         if (table.learnable(cc))
             return cc;
     return MidiLearn::kNone;
 }
 
+// What the processor's listeners (the host's wrapper among them) were told: 'b' a gesture's begin, 'c' a value, 'e' its
+// end; and how many of those came from inside a block.
 struct Heard final : juce::AudioProcessorListener {
     void audioProcessorParameterChanged(juce::AudioProcessor*, int index, float value) override {
-        changes.emplace_back(index, value);
+        hear('c', index, value);
     }
+    void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int index) override { hear('b', index, 0); }
+    void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int index) override { hear('e', index, 0); }
     void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
+
+    void hear(char kind, int index, float value) {
+        events.push_back({kind, index, value});
+        if (inBlock)
+            ++fromBlock;
+    }
     std::vector<float> of(int param) const {
         std::vector<float> values;
-        for (const auto& [index, value] : changes)
-            if (index == param)
-                values.push_back(value);
+        for (const auto& e : events)
+            if (e.index == param && e.kind == 'c')
+                values.push_back(e.value);
         return values;
     }
-    std::vector<std::pair<int, float>> changes;
+    std::string sequence(int param) const {
+        std::string kinds;
+        for (const auto& e : events)
+            if (e.index == param)
+                kinds += e.kind;
+        return kinds;
+    }
+
+    struct Event {
+        char kind;
+        int index;
+        float value;
+    };
+    std::vector<Event> events;
+    int fromBlock = 0;
 };
 
 // Learns `cc` for `param` from a message at 0, which leaves the parameter where it was.
@@ -112,11 +162,13 @@ void learn(juce::AudioProcessor& processor, MidiLearn& table, int param, int cc)
 }
 } // namespace
 
-TEST_CASE("A control learns a controller without moving; each later message moves it and tells the host",
+TEST_CASE("A control learns a controller without moving; each later message moves it within the block, and the host "
+          "hears of it on the message thread",
           "[midi-learn]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     const auto processor = plugin();
-    auto& table = learnOf(*processor).table();
+    auto& learning = learnOf(*processor);
+    auto& table = learning.table();
     REQUIRE(table.paramCount() == processor->getParameters().size());
     const int cc = freeController(table);
     REQUIRE(cc != MidiLearn::kNone);
@@ -136,18 +188,24 @@ TEST_CASE("A control learns a controller without moving; each later message move
     CHECK(table.armed() == MidiLearn::kNone);
     CHECK(table.paramOf(cc) == param);
     CHECK(parameter.getValue() == before);
-    CHECK(heard.of(param).empty());
+    runMessageThread();
+    CHECK(heard.sequence(param).empty());
 
+    // The engine hears the move in the block that carries it; the host hears of it once the message thread has run.
     play(*processor, {{cc, 0}});
     CHECK(parameter.getValue() == Catch::Approx(landed(parameter, 0.0f)).margin(1.0e-4));
-    // The host is told as it is told of automation: through the processor's listeners.
-    CHECK(heard.of(param).size() == 1);
+    CHECK(heard.sequence(param).empty());
+    runMessageThread();
+    CHECK(heard.sequence(param) == "bce");
+    CHECK(heard.of(param) == std::vector<float>{parameter.getValue()});
     play(*processor, {{cc, 127}});
-    processor->removeListener(&heard);
     CHECK(parameter.getValue() == Catch::Approx(landed(parameter, 1.0f)).margin(1.0e-4));
     // Bypassed, it still moves.
     play(*processor, {{cc, 0}}, true);
     CHECK(parameter.getValue() == Catch::Approx(landed(parameter, 0.0f)).margin(1.0e-4));
+    learning.tellHost();
+    processor->removeListener(&heard);
+    CHECK(heard.fromBlock == 0);
 
     // Forgotten, the controller moves nothing.
     table.forget(param);
@@ -156,10 +214,50 @@ TEST_CASE("A control learns a controller without moving; each later message move
     CHECK(table.save().empty());
 }
 
+TEST_CASE("A burst of moves reaches the host as one gesture, never from inside a block, and nothing is sent when no "
+          "learned controller moved",
+          "[midi-learn]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    auto& learning = learnOf(*processor);
+    auto& table = learning.table();
+    const int cc = freeController(table);
+    const int other = freeController(table, cc);
+    REQUIRE(other != MidiLearn::kNone);
+    const int param = movable(*processor, table, 127);
+    REQUIRE(param != MidiLearn::kNone);
+    auto& parameter = *processor->getParameters()[param];
+    INFO("parameter " << table.key(param) << ", CC " << cc);
+    learn(*processor, table, param, cc);
+
+    Heard heard;
+    processor->addListener(&heard);
+    for (const int value : {10, 40, 90, 127})
+        play(*processor, {{cc, value}});
+    CHECK(parameter.getValue() == Catch::Approx(landed(parameter, 1.0f)).margin(1.0e-4));
+    CHECK(heard.events.empty());
+    learning.tellHost();
+    CHECK(heard.sequence(param) == "bce");
+    CHECK(heard.of(param) == std::vector<float>{parameter.getValue()});
+    learning.tellHost();
+    CHECK(heard.sequence(param) == "bce");
+
+    // At the value it holds, a learned controller moves nothing; one not learned moves nothing either.
+    heard.events.clear();
+    play(*processor, {{cc, 127}});
+    play(*processor, {{other, 64}});
+    play(*processor, {});
+    learning.tellHost();
+    processor->removeListener(&heard);
+    CHECK(heard.events.empty());
+    CHECK(heard.fromBlock == 0);
+}
+
 TEST_CASE("A learned toggle flips at the midpoint, and the host is told only when it flips", "[midi-learn]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     const auto processor = plugin();
-    auto& table = learnOf(*processor).table();
+    auto& learning = learnOf(*processor);
+    auto& table = learning.table();
     const int param = firstLearnable<juce::AudioParameterBool>(*processor, table, 2);
     if (param == MidiLearn::kNone) {
         WARN("no toggle a controller may move");
@@ -170,14 +268,18 @@ TEST_CASE("A learned toggle flips at the midpoint, and the host is told only whe
     INFO("toggle " << table.key(param) << ", CC " << cc);
     learn(*processor, table, param, cc);
     play(*processor, {{cc, 0}});
+    learning.tellHost();
     REQUIRE(parameter.getValue() == 0.0f);
 
     Heard heard;
     processor->addListener(&heard);
-    for (const int value : {0, 63, 64, 127, 100, 63, 0})
+    for (const int value : {0, 63, 64, 127, 100, 63, 0}) {
         play(*processor, {{cc, value}});
+        learning.tellHost();
+    }
     processor->removeListener(&heard);
     CHECK(heard.of(param) == std::vector<float>{1.0f, 0.0f});
+    CHECK(heard.sequence(param) == "bcebce");
     CHECK(parameter.getValue() == 0.0f);
 }
 
@@ -185,7 +287,8 @@ TEST_CASE("A learned choice sweeps its options, landing on each, and the host is
           "[midi-learn]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     const auto processor = plugin();
-    auto& table = learnOf(*processor).table();
+    auto& learning = learnOf(*processor);
+    auto& table = learning.table();
     const int param = firstLearnable<juce::AudioParameterChoice>(*processor, table, 3);
     if (param == MidiLearn::kNone) {
         WARN("no choice of three or more options a controller may move");
@@ -197,12 +300,15 @@ TEST_CASE("A learned choice sweeps its options, landing on each, and the host is
     INFO("choice " << table.key(param) << " of " << steps << " options, CC " << cc);
     learn(*processor, table, param, cc);
     play(*processor, {{cc, 0}});
+    learning.tellHost();
     REQUIRE(parameter.getValue() == 0.0f);
 
     Heard heard;
     processor->addListener(&heard);
-    for (int value = 0; value < 128; ++value)
+    for (int value = 0; value < 128; ++value) {
         play(*processor, {{cc, value}});
+        learning.tellHost();
+    }
     processor->removeListener(&heard);
     const auto told = heard.of(param);
     CHECK(static_cast<int>(told.size()) == steps - 1);
@@ -236,6 +342,10 @@ TEST_CASE("Controllers the product plays, and the reserved ones, are never learn
     }
     for (const int cc : {0, 6, 32, 38, 96, 101, 120, 121, 127})
         CHECK_FALSE(table.learnable(cc));
+    // A host's sustain-off on stop is no hand on a controller: the control keeps waiting.
+    play(*processor, {{64, 0}});
+    CHECK(table.armed() == param);
+    CHECK(table.paramOf(64) == MidiLearn::kNone);
 }
 
 TEST_CASE("The session keeps what was learned; presets leave it, and an older session learned nothing",
@@ -277,4 +387,33 @@ TEST_CASE("The session keeps what was learned; presets leave it, and an older se
     restored->setStateInformation(older.getData(), static_cast<int>(older.getSize()));
     CHECK(restoredTable.save().empty());
     CHECK(restoredTable.paramOf(cc) == MidiLearn::kNone);
+}
+
+TEST_CASE("A session saved or loaded before the host hears of a move keeps the value that plays, or its own",
+          "[midi-learn]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    auto& table = learnOf(*processor).table();
+    const int cc = freeController(table);
+    const int param = movable(*processor, table, 127);
+    REQUIRE(param != MidiLearn::kNone);
+    auto& parameter = *processor->getParameters()[param];
+    INFO("parameter " << table.key(param) << ", CC " << cc);
+    learn(*processor, table, param, cc);
+    const float before = parameter.getValue();
+    juce::MemoryBlock earlier;
+    processor->getStateInformation(earlier);
+
+    // Saved before the timer runs: the value the controller set, not APVTS's copy from before it.
+    play(*processor, {{cc, 127}});
+    REQUIRE(parameter.getValue() == Catch::Approx(landed(parameter, 1.0f)).margin(1.0e-4));
+    juce::MemoryBlock moved;
+    processor->getStateInformation(moved);
+    const auto other = plugin();
+    other->setStateInformation(moved.getData(), static_cast<int>(moved.getSize()));
+    CHECK(other->getParameters()[param]->getValue() == Catch::Approx(parameter.getValue()).margin(1.0e-4));
+
+    // Loaded before the timer runs: the session's own value, though it equals APVTS's copy from before the move.
+    processor->setStateInformation(earlier.getData(), static_cast<int>(earlier.getSize()));
+    CHECK(parameter.getValue() == Catch::Approx(before).margin(1.0e-4));
 }

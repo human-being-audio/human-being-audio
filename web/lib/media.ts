@@ -54,22 +54,22 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         },
       ],
       caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: an Amen-style break from the studio’s own synthesized drum kit plays through three factory presets. Amen 172 Chopper shows the Cut page, with the cuts as they play and the next phrases as CutProc11 will cut them, while Live automates the Chop and Repeat macros. WarpCut Drill shows the Shape page, with Slices and Warp automated. Rush Drop shows the Matrix page, with Push and Grit automated.",
+        "Recorded live in Ableton Live 12 at 172 BPM: a jungle break from the studio’s own synthesized drum kit plays through three factory presets. Break 172 Chopper shows the Cut page, with the cuts as they play and the next phrases as CutProc11 will cut them, while Live automates the Chop and Repeat macros. WarpCut Drill shows the Shape page, with Slices and Warp automated. Rush Drop shows the Matrix page, with Push and Grit automated.",
     },
     gallery: [
       {
         src: "/media/livecut-redux/gallery/01-live-session-amen.webp",
         width: 2560,
         height: 1440,
-        label: "In Live · Amen",
-        alt: "Livecut Redux in Ableton Live 12 cutting a break clip with the Amen 172 Chopper preset on its Cut page, the Macro 1 and Macro 2 automation lanes drawn across the clip behind it",
+        label: "In Live · Break 172 Chopper",
+        alt: "Livecut Redux in Ableton Live 12 cutting a break clip with the Break 172 Chopper preset on its Cut page, the Macro 1 and Macro 2 automation lanes drawn across the clip behind it",
       },
       {
         src: "/media/livecut-redux/gallery/02-amen-chopper-cut.webp",
         width: 2560,
         height: 1596,
         label: "Cut · CutProc11",
-        alt: "Amen 172 Chopper on the Cut page: the stage draws the cuts as they play, with repeats and an upcoming stutter, over the input they read, and CutProc11 draws the next phrases below it, with Chop at 65 and Repeat at 19 in the macro bar",
+        alt: "Break 172 Chopper on the Cut page: the stage draws the cuts as they play, with repeats and an upcoming stutter, over the input they read, and CutProc11 draws the next phrases below it, with Chop at 65 and Repeat at 19 in the macro bar",
       },
       {
         src: "/media/livecut-redux/gallery/03-warpcut-drill-shape.webp",
@@ -303,7 +303,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         },
       ],
       caption:
-        "Recorded live in Ableton Live 12 at 172 BPM through Cutline’s built-in audition kit and stab synth: the Build macro opens an eight-bar Motion ramp onto Density in Rollers, automation plays the PLAY pad on Amen (a snare roll, double time, a hat roll in triplets), and held Fm(add9) and D♭maj7 chords run through the MIDI Slicer as Stab Chop, Strum / Flam and Break Arp in Slicer: UKG Chord Stabs.",
+        "Recorded live in Ableton Live 12 at 172 BPM through Cutline’s built-in audition kit and stab synth: the Build macro opens an eight-bar Motion ramp onto Density in Rollers, automation plays the PLAY pad on Jungle Break (a snare roll, double time, a hat roll in triplets), and held Fm(add9) and D♭maj7 chords run through the MIDI Slicer as Stab Chop, Strum / Flam and Break Arp in Slicer: UKG Chord Stabs.",
     },
     gallery: [
       {
@@ -325,7 +325,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1600,
         label: "PLAY · Roll",
-        alt: "Amen with Roll held on the snare: the roll’s notes light up on the grid where they land, the PLAY pad draws what Cutline sent, and audition pads for all eight lanes",
+        alt: "Jungle Break with Roll held on the snare: the roll’s notes light up on the grid where they land, the PLAY pad draws what Cutline sent, and audition pads for all eight lanes",
       },
       {
         src: "/media/cutline/gallery/04-midi-slicer.webp",

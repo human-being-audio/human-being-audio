@@ -143,9 +143,9 @@ TEST_CASE("Every library pattern is played by a factory preset", "[presets]") {
 TEST_CASE("The slicer presets start in MIDI Slicer mode with a gate and a pattern", "[presets]") {
     const auto presets = loadPresets();
     const auto library = loadPatterns();
-    for (const char* name : {"Slicer: UKG Chord Stabs", "Slicer: Liquid Strum", "Slicer: Break Arp",
-                             "Slicer: Neuro Bass + Stab", "Slicer: Live Clip Re-Slicer", "Slicer: Steppers Bass",
-                             "Slicer: Half-Step Chops"}) {
+    for (const char* name :
+         {"Slicer: UKG Chord Stabs", "Slicer: Liquid Strum", "Slicer: Break Arp", "Slicer: Neuro Bass + Stab",
+          "Slicer: Live Clip Re-Slicer", "Slicer: Steppers Bass", "Slicer: Half-Step Chops"}) {
         INFO(name);
         const auto found = presets.find(name);
         REQUIRE(found != presets.end());

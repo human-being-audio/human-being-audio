@@ -159,7 +159,7 @@ void renderDiptychClips(const fs::path& repoRoot, const fs::path& outDir) {
             },
             line);
         emitClip(outDir, "diptych", "04-tuned-pipe-break", "Tuned Pipe", "Key Tracking", 172.0, "F Minor",
-                 "An Amen break through a comb that tracks MIDI notes: Key at +100% tunes the pipe, so the drums "
+                 "A jungle break through a comb that tracks MIDI notes: Key at +100% tunes the pipe, so the drums "
                  "play a bassline",
                  std::move(wet), -12.8);
     }

@@ -2,11 +2,11 @@
   "livecut-redux": [
     {
       "id": "01-jungle-amen-chop",
-      "title": "Jungle Amen Chopper",
+      "title": "Jungle Break Chopper",
       "tag": "Breakbeat",
       "bpm": 172,
       "key": "F min",
-      "note": "Amen 172 Chopper: CutProc11 re-edits an Amen break live, the Chop macro rising over four bars as plain slices give way to repeats and a stutter roll",
+      "note": "Break 172 Chopper: CutProc11 re-edits a jungle break live, the Chop macro rising over four bars as plain slices give way to repeats and a stutter roll",
       "duration": 5.58,
       "src": "/audio/livecut-redux/01-jungle-amen-chop.mp3",
       "peaks": [
@@ -1074,7 +1074,7 @@
       "tag": "Breakbeat FX",
       "bpm": 172,
       "key": "F min",
-      "note": "Amen drum break morphed into metallic liquid formants while Sub Lock keeps kick weight intact",
+      "note": "A jungle drum break morphed into metallic liquid formants while Sub Lock keeps kick weight intact",
       "duration": 5.58,
       "src": "/audio/pole-field/03-amen-mangler-break.mp3",
       "peaks": [
@@ -1376,11 +1376,11 @@
   "cutline": [
     {
       "id": "01-amen-xy-poly-chop",
-      "title": "Amen Chop 172 \u00b7 Repeat Pad",
+      "title": "Jungle Break 172 \u00b7 Repeat Pad",
       "tag": "Breakbeat",
       "bpm": 172,
       "key": "Drum Kit",
-      "note": "Cutline Amen breakbeat sweeping live through the Repeat X/Y performance pad",
+      "note": "Cutline's jungle break sweeping live through the Repeat X/Y performance pad",
       "duration": 5.58,
       "src": "/audio/cutline/01-amen-xy-poly-chop.mp3",
       "peaks": [
@@ -6646,7 +6646,7 @@
       "tag": "Key Tracking",
       "bpm": 172,
       "key": "F Minor",
-      "note": "An Amen break through a comb that tracks MIDI notes: Key at +100% tunes the pipe, so the drums play a bassline",
+      "note": "A jungle break through a comb that tracks MIDI notes: Key at +100% tunes the pipe, so the drums play a bassline",
       "duration": 5.58,
       "src": "/audio/diptych/04-tuned-pipe-break.mp3",
       "peaks": [

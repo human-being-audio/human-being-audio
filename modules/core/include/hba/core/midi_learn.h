@@ -217,12 +217,13 @@ class MidiLearn {
     }
 
     // Audio thread: one controller message. True when it moves a parameter: `param` to `normalised`. The message that
-    // completes a learn moves nothing (a host sending CC 64 = 0 on stop must not slam the control to its minimum).
+    // completes a learn moves nothing: the hardware rests wherever it rests. A sustain-off never completes one, as
+    // hosts send it on stop (one waiting control would otherwise learn the pedal from the transport).
     bool onController(int cc, int value, int& param, float& normalised) noexcept HBA_NONBLOCKING {
         if (cc < 0 || cc >= kControllers)
             return false;
         int armed = armed_.load(std::memory_order_acquire);
-        if (armed != kNone) {
+        if (armed != kNone && !(cc == kSustainPedal && value == 0)) {
             if (neverLearned(cc)) {
                 publish(cc, armed, kNone, true);
             } else if (armed_.compare_exchange_strong(armed, kNone, std::memory_order_acq_rel)) {
@@ -245,6 +246,8 @@ class MidiLearn {
     }
 
   private:
+    static constexpr int kSustainPedal = 64;
+
     // The audio thread's own test of learnable(), on what never changes after construction.
     bool neverLearned(int cc) const noexcept HBA_NONBLOCKING {
         return owned_[static_cast<std::size_t>(cc)] || cc == 0 || cc == 32 || cc == 6 || cc == 38 ||

@@ -7,15 +7,15 @@
   540
  ],
  "laneHeight": 150,
- "name": "Cutline Demo - Amen",
+ "name": "Cutline Demo - Jungle Break",
  "tracks": [
   {
    "kind": "midi",
    "name": "Cutline",
    "color": 11,
    "notes": [],
-   "preset": "amen",
-   "clip": "Amen",
+   "preset": "jungle-break",
+   "clip": "Jungle Break",
    "params": {
     "padProgram": 0.22,
     "padTouch": 0.0,

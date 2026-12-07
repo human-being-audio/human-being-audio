@@ -6,7 +6,7 @@ pad-loop-fold.json
 pad-rush-drop.json
 pad-suction-pump.json
 pad-tape-stop.json
-jungle-amen-chopper.json
+jungle-break-chopper.json
 jungle-asym-tube-roller.json
 jungle-ghost-roll-16s.json
 jungle-fill.json
@@ -14,7 +14,7 @@ jungle-steppers-tight.json
 jungle-sub-safe-break.json
 jungle-syncopated-reverse.json
 neuro-digital-wrap-shred.json
-neuro-folded-amen.json
+neuro-folded-break.json
 neuro-crunch.json
 neuro-resonant-sweep.json
 neuro-soft-bounce-rail.json

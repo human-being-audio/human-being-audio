@@ -15,7 +15,7 @@
 15-snare-wire-rattle.json
 16-parallel-smash-console.json
 17-dispersion-kick-whip.json
-18-amen-transient-scalpel.json
+18-break-transient-scalpel.json
 19-loopback-fm-reactor.json
 20-schumann-pll-sub-chaos.json
 21-sav-metal-collision.json

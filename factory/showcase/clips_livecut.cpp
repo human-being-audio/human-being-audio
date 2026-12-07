@@ -267,13 +267,13 @@ void renderLivecutClips(const fs::path& repoRoot, const fs::path& outDir) {
     const std::vector<LivecutClip> clips = {
         {
             "01-jungle-amen-chop",
-            "Jungle Amen Chopper",
+            "Jungle Break Chopper",
             "Breakbeat",
             "F min",
-            "Amen 172 Chopper: CutProc11 re-edits an Amen break live, the Chop macro rising over four bars as plain "
+            "Break 172 Chopper: CutProc11 re-edits a jungle break live, the Chop macro rising over four bars as plain "
             "slices give way to repeats and a stutter roll",
             amenBreak(172.0),
-            "jungle-amen-chopper.json",
+            "jungle-break-chopper.json",
             [](lc::Params& p, double bars, bool) { setMacro(p, 1, bars / 4.0); },
         },
         {

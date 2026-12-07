@@ -13,12 +13,15 @@ inline constexpr std::array<hba::core::Renamed, 2> kRenamedLabels{{
     {"Rate+Follow", "Key Crush"},
 }};
 
-inline constexpr std::array<hba::core::Renamed, 1> kRenamedPresets{
-    {{"Buchla Reese Splitter", "West Fold Reese Splitter"}}};
+inline constexpr std::array<hba::core::Renamed, 2> kRenamedPresets{{
+    {"Buchla Reese Splitter", "West Fold Reese Splitter"},
+    {"Amen Transient Scalpel", "Break Transient Scalpel"},
+}};
 
 // Favourites by "Category/Name".
-inline constexpr std::array<hba::core::Renamed, 1> kRenamedFavourites{{
+inline constexpr std::array<hba::core::Renamed, 2> kRenamedFavourites{{
     {"Neuro Bass/Buchla Reese Splitter", "Neuro Bass/West Fold Reese Splitter"},
+    {"Breakbeat & Drums/Amen Transient Scalpel", "Breakbeat & Drums/Break Transient Scalpel"},
 }};
 
 } // namespace bn

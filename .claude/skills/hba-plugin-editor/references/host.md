@@ -81,10 +81,14 @@ reports milliseconds per ticked-and-drawn frame, sounding and idle (Valence: ~1.
   `learn_.process(midi)` first in `processBlock`, before any early return, and overrides `processBlockBypassed` to
   call it too (before anything reads the parameters); `learn_.save(tree)` into the tree `getStateInformation` writes
   and `learn_.restore(session)` after `replaceState`; its `PluginModel` returns `&processor_.midiLearn().table()`
-  from `midiLearn()`. The message that completes a learn moves nothing; each later one is snapped to the
-  parameter's steps and, when that changes it, set with `setValueNotifyingHost`, so a render plays the same moves,
-  the engine smooths them and the host is told the new value. No gesture is sent: whether a host records the move
-  is not measured, so never promise it. A parameter the host does not automate is refused (its listeners may post
+  from `midiLearn()`. The message that completes a learn moves nothing, and a sustain-off (hosts send one on stop)
+  never completes one; each later one is snapped to the parameter's steps and, when that changes it, stored with the
+  parameter's own `setValue`, which tells no one, so a render plays the same moves and the engine reads the move in
+  that block (`test_repo_rules.py` holds every read to the parameter's own value, not APVTS's copy). A timer then tells
+  the host on the message thread, one gesture per burst (begin, `setValueNotifyingHost`, end), and `save`/`restore`
+  give a session saved or loaded before it runs the value that plays, or the session's own. Telling the host from
+  the audio thread would run the wrappers' listeners there. Whether a host records the move as automation is not
+  measured, so never promise it. A parameter the host does not automate is refused (its listeners may post
   messages), and so is one whose every step does heavy work (Torus Glide's `voicingPack`); the menu shows the refusal
   greyed. The table is the session's, never a preset's or a history step's. A CC the product plays must be in the
   reserved list (`test_repo_rules.py` holds each list to the product's MIDI handling); the manual names them from
