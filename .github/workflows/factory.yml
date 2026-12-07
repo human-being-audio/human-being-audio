@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # The release tags, which test_released_names.py checks its fixtures against.
+          # The release tags: test_released_names.py reads the names a release newer than its fixture shipped.
           fetch-depth: 0
           # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
           sparse-checkout: |
