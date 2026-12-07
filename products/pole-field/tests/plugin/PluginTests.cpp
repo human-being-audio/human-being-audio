@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -125,8 +126,16 @@ TEST_CASE("A new instance plays the preset it shows, and a host restore replaces
     auto proc = makeProcessor();
     CHECK(proc->presets.currentName() == "Neuro Chew");
     const int shown = proc->presets.currentIndex();
-    REQUIRE(shown >= 0);
-    const auto& preset = proc->presets.all()[static_cast<std::size_t>(shown)];
+    // It leads the list, so the first press of the arrows beside its name walks from it, and back to it.
+    REQUIRE(shown == 0);
+    // Still among its own category, which leads: each category stays one run, as the library groups them.
+    const auto& all = proc->presets.all();
+    std::vector<std::string> categories;
+    for (const auto& p : all)
+        if (categories.empty() || categories.back() != p.category)
+            categories.push_back(p.category);
+    CHECK(std::set<std::string>(categories.begin(), categories.end()).size() == categories.size());
+    const auto& preset = all[static_cast<std::size_t>(shown)];
     CHECK(proc->routes() == preset.routes);
     CHECK(proc->macroNames() == preset.macroNames);
     CHECK(proc->curves.all() == preset.curves);

@@ -2,29 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
+import { Fragment } from "react";
 
-import type { Product } from "../../../../lib/catalog.ts";
 import {
   isProductSlug,
   PRODUCT_SLUGS,
   PRODUCTS_BY_SLUG,
 } from "../../../../lib/catalog.ts";
-import type {
-  ParameterReference,
-  ProductManual,
-} from "../../../../lib/manuals.ts";
-import {
-  anchor,
-  describe,
-  manualPath,
-  MANUALS,
-  PARAMETER_REFERENCES,
-  rangeText,
-  referenceSections,
-} from "../../../../lib/manuals.ts";
-import { kitSections, quickStartFor } from "../../../../lib/manuals/kit.ts";
+import { plainText } from "../../../../lib/inline.ts";
+import type { ManualReferenceSection } from "../../../../lib/manual-document.ts";
+import { manualDocument } from "../../../../lib/manual-document.ts";
+import { manualPath } from "../../../../lib/manuals.ts";
 import { pageMeta, pluginCard } from "../../../../lib/metadata.ts";
-import { pluginPath } from "../../../../lib/structured-data.ts";
+import RichText from "../../../rich-text.tsx";
 
 import "./manual.css";
 
@@ -47,78 +37,75 @@ export const generateMetadata = async ({
     return {};
   }
   const product = PRODUCTS_BY_SLUG[slug];
+  const { description, title } = manualDocument(slug);
   return {
-    ...pageMeta(manualPath(product.slug), pluginCard(product)),
-    description: `How to play ${product.name}: a quick start, every page of the editor, presets, macros, modulation, undo and A/B, and every parameter with its range and default.`,
-    title: `${product.name} manual`,
+    ...pageMeta(manualPath(slug), pluginCard(product)),
+    description,
+    title,
   };
 };
 
 interface ParagraphsProps {
-  text: string | readonly string[];
+  text: readonly string[];
 }
 
-const Paragraphs = ({ text }: ParagraphsProps) => {
-  const paragraphs: readonly string[] =
-    typeof text === "string" ? [text] : text;
-  return (
-    <>
-      {paragraphs.map((paragraph) => (
-        <p key={paragraph}>{paragraph}</p>
-      ))}
-    </>
-  );
-};
+const Paragraphs = ({ text }: ParagraphsProps) => (
+  <>
+    {text.map((paragraph) => (
+      <p key={paragraph}>{paragraph}</p>
+    ))}
+  </>
+);
 
 interface ReferenceProps {
-  product: Product;
-  reference: ParameterReference;
-  manual: ProductManual | undefined;
+  columns: readonly string[];
+  described: boolean;
+  noAutomation: { text: string; title: string };
+  sections: readonly ManualReferenceSection[];
 }
 
-const Reference = ({ product, reference, manual }: ReferenceProps) => (
+const Reference = ({
+  columns,
+  described,
+  noAutomation,
+  sections,
+}: ReferenceProps) => (
   <>
-    {referenceSections(reference).map(({ name, parameters }) => (
-      <details className="manual-ref" id={`ref-${anchor(name)}`} key={name}>
+    {sections.map(({ caption, count, id, name, parameters }) => (
+      <details className="manual-ref" id={id} key={id}>
         <summary>
           <span>{name}</span>
-          <span className="mono muted">
-            {parameters.length}{" "}
-            {parameters.length === 1 ? "parameter" : "parameters"}
-          </span>
+          <span className="mono muted">{count}</span>
         </summary>
         <div className="manual-ref__scroll">
           <table>
-            <caption className="visually-hidden">
-              {product.name} parameters on {name}
-            </caption>
+            <caption className="visually-hidden">{caption}</caption>
             <thead>
               <tr>
-                <th scope="col">Parameter</th>
-                <th scope="col">Range</th>
-                <th scope="col">Default</th>
-                {manual !== undefined && <th scope="col">What it does</th>}
+                {columns.map((column) => (
+                  <th key={column} scope="col">
+                    {column}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {parameters.map((parameter) => (
-                <tr id={`param-${parameter.id}`} key={parameter.id}>
+                <tr id={parameter.id} key={parameter.id}>
                   <th scope="row">
                     {parameter.name}
                     {!parameter.automatable && (
                       <span
                         className="manual-ref__tag mono"
-                        title="Not offered to host automation"
+                        title={noAutomation.title}
                       >
-                        no automation
+                        {noAutomation.text}
                       </span>
                     )}
                   </th>
-                  <td className="mono">{rangeText(parameter)}</td>
+                  <td className="mono">{parameter.range}</td>
                   <td className="mono">{parameter.default}</td>
-                  {manual !== undefined && (
-                    <td>{describe(manual, parameter.id)}</td>
-                  )}
+                  {described && <td>{parameter.description}</td>}
                 </tr>
               ))}
             </tbody>
@@ -129,60 +116,45 @@ const Reference = ({ product, reference, manual }: ReferenceProps) => (
   </>
 );
 
+// Every word comes from lib/manual-document.ts, which also writes the copy each installer carries. The parts
+// only that copy has (`packaged`) are not drawn here.
 const ManualPage = async ({ params }: ManualPageProps) => {
   const { slug } = await params;
   if (!isProductSlug(slug)) {
     notFound();
   }
-  const product = PRODUCTS_BY_SLUG[slug];
-  const reference = PARAMETER_REFERENCES[slug];
-  const manual = MANUALS[slug];
-  const shared = kitSections(product);
-  const quickStart = manual?.quickStart ?? quickStartFor(product);
-  const pageEntries: readonly (readonly [string, string])[] =
-    manual === undefined ? [] : [["pages", "The pages"]];
-  const contents: readonly (readonly [string, string])[] = [
-    ["quick-start", "Quick start"],
-    ...pageEntries,
-    ...shared.map(({ id, title }): readonly [string, string] => [id, title]),
-    ["reference", "Parameter reference"],
-    ["install", "Install"],
-  ];
+  const manual = manualDocument(slug);
+  const { credits, install, pages, quickStart, reference } = manual;
 
   return (
-    <main className="manual" id="main" style={hueStyle(product.hue)}>
+    <main className="manual" id="main" style={hueStyle(manual.hue)}>
       <header className="manual-hero wrap">
         <nav aria-label="Breadcrumb" className="crumbs mono">
-          <Link href="/#plugins">Plugins</Link>
-          <span aria-hidden="true">/</span>
-          <Link href={pluginPath(slug)}>{product.name}</Link>
-          <span aria-hidden="true">/</span>
-          <span aria-current="page">Manual</span>
+          {manual.crumbs.map((crumb) => (
+            <Fragment key={crumb.href}>
+              <Link href={crumb.href}>{crumb.text}</Link>
+              <span aria-hidden="true">/</span>
+            </Fragment>
+          ))}
+          <span aria-current="page">{manual.here}</span>
         </nav>
-        <h1>{product.name} manual</h1>
+        <h1>{manual.title}</h1>
         <div className="manual-hero__lede">
-          <Paragraphs text={manual?.intro ?? product.tagline} />
-          {product.learnHref !== undefined && (
+          <Paragraphs text={manual.intro} />
+          {manual.learn !== undefined && (
             <p>
-              <Link href={product.learnHref}>
-                Interactive DSP Field Guide →
-              </Link>
+              <Link href={manual.learn.href}>{manual.learn.text}</Link>
             </p>
           )}
         </div>
-        {manual === undefined && (
-          <p className="manual-note">
-            The guide to {product.name}’s own pages is still being written. The
-            quick start, the studio’s shared controls and the parameter
-            reference below are complete, and the reference is generated from
-            the plug-in’s code.
-          </p>
+        {manual.note !== undefined && (
+          <p className="manual-note">{manual.note}</p>
         )}
         <nav aria-label="Contents" className="manual-contents">
           <ol>
-            {contents.map(([id, title]) => (
-              <li key={id}>
-                <a href={`#${id}`}>{title}</a>
+            {manual.contents.map(({ href, text }) => (
+              <li key={href}>
+                <a href={href}>{text}</a>
               </li>
             ))}
           </ol>
@@ -190,32 +162,30 @@ const ManualPage = async ({ params }: ManualPageProps) => {
       </header>
 
       <div className="manual-body wrap">
-        <section aria-labelledby="quick-start-title" id="quick-start">
-          <h2 id="quick-start-title">Quick start</h2>
+        <section aria-labelledby={`${quickStart.id}-title`} id={quickStart.id}>
+          <h2 id={`${quickStart.id}-title`}>{quickStart.title}</h2>
           <ol className="manual-steps">
-            {quickStart.map((step) => (
+            {quickStart.steps.map((step) => (
               <li key={step}>{step}</li>
             ))}
           </ol>
         </section>
 
-        {manual !== undefined && (
-          <section aria-labelledby="pages-title" id="pages">
-            <h2 id="pages-title">The pages</h2>
-            <Paragraphs text={manual.layout} />
-            {manual.pages.map((page) => (
+        {pages !== undefined && (
+          <section aria-labelledby={`${pages.id}-title`} id={pages.id}>
+            <h2 id={`${pages.id}-title`}>{pages.title}</h2>
+            <Paragraphs text={pages.layout} />
+            {pages.pages.map((page) => (
               <section
-                aria-labelledby={`page-${anchor(page.title)}`}
+                aria-labelledby={page.id}
                 className="manual-page"
-                key={page.title}
+                key={page.id}
               >
-                <h3 id={`page-${anchor(page.title)}`}>{page.title}</h3>
+                <h3 id={page.id}>{page.title}</h3>
                 <Paragraphs text={page.body} />
-                {page.sections?.map((section) => (
-                  <p className="manual-page__ref" key={section}>
-                    <a href={`#ref-${anchor(section)}`}>
-                      {section} parameters ↓
-                    </a>
+                {page.references.map(({ href, text }) => (
+                  <p className="manual-page__ref" key={href}>
+                    <a href={href}>{text}</a>
                   </p>
                 ))}
               </section>
@@ -223,32 +193,66 @@ const ManualPage = async ({ params }: ManualPageProps) => {
           </section>
         )}
 
-        {shared.map(({ id, title, body }) => (
+        {manual.shared.map(({ id, title, body }) => (
           <section aria-labelledby={`${id}-title`} id={id} key={id}>
             <h2 id={`${id}-title`}>{title}</h2>
             <Paragraphs text={body} />
           </section>
         ))}
 
-        <section aria-labelledby="reference-title" id="reference">
-          <h2 id="reference-title">Parameter reference</h2>
-          <p>
-            Every parameter {product.name} offers your host, in the order the
-            host lists them, grouped by the page that shows it. Ranges and
-            defaults read as the plug-in writes them. This list is generated
-            from the plug-in’s parameter table, and a test fails if they differ.
-          </p>
-          <Reference manual={manual} product={product} reference={reference} />
+        <section aria-labelledby={`${reference.id}-title`} id={reference.id}>
+          <h2 id={`${reference.id}-title`}>{reference.title}</h2>
+          <p>{reference.intro}</p>
+          <Reference
+            columns={reference.columns}
+            described={reference.described}
+            noAutomation={reference.noAutomation}
+            sections={reference.sections}
+          />
         </section>
 
-        <section aria-labelledby="install-title" id="install">
-          <h2 id="install-title">Install</h2>
-          <p>
-            The installers, checksums and notes for macOS, Windows and Ubuntu
-            are on{" "}
-            <Link href={`${pluginPath(slug)}#get`}>{product.name}’s page</Link>.
-          </p>
+        <section aria-labelledby={`${install.id}-title`} id={install.id}>
+          <h2 id={`${install.id}-title`}>{install.title}</h2>
+          <h3>{install.requirementsTitle}</h3>
+          <dl className="requirements__list">
+            {install.requirements.map(({ system, details }) => (
+              <div key={system}>
+                <dt>{system}</dt>
+                <dd>{details.join(" · ")}</dd>
+              </div>
+            ))}
+          </dl>
+          {install.notes.map(({ id, title, paragraphs }) => (
+            <section
+              aria-labelledby={`install-${id}`}
+              className="manual-page"
+              key={id}
+            >
+              <h3 id={`install-${id}`}>{title}</h3>
+              {paragraphs.map((paragraph) => (
+                <p key={plainText(paragraph)}>
+                  <RichText text={paragraph} />
+                </p>
+              ))}
+            </section>
+          ))}
+          {install.closing.map((paragraph) => (
+            <p key={plainText(paragraph)}>
+              <RichText text={paragraph} />
+            </p>
+          ))}
         </section>
+
+        {credits !== undefined && (
+          <section aria-labelledby={`${credits.id}-title`} id={credits.id}>
+            <h2 id={`${credits.id}-title`}>{credits.title}</h2>
+            {credits.body.map((paragraph) => (
+              <p key={plainText(paragraph)}>
+                <RichText text={paragraph} />
+              </p>
+            ))}
+          </section>
+        )}
       </div>
     </main>
   );

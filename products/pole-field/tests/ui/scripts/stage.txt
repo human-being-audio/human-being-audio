@@ -94,6 +94,18 @@ expect subSplit 110 0.01
 expect freq -31.22 0.25
 param freq 0
 tick 3
+# With Sub lock off the split does nothing, so its ring is not there: a press where it was brings Freq, the poles'
+# centre to 110 Hz, further down than Freq reaches (-48 st), and the split stays where it was.
+param subLock 0
+tick 3
+down 555.1 322.2
+up 555.1 322.2
+tick 3
+expect subSplit 110 0.01
+expect freq -48 0.01
+param freq 0
+param subLock 1
+tick 3
 # The sub split's handle at 110 Hz (555.1, 322.2),
 # dropped at x 590: 189.9 Hz.
 down 555.1 322.2

@@ -15,13 +15,23 @@ constexpr float kTracking = 0.14f; // em, for the small-capital label voice
 
 unsigned resolve(const Context& context, unsigned argb) { return argb == kInk ? context.theme.ink : argb; }
 
-std::u32string upper32(std::string_view s) {
-    std::u32string out = visage::String::convertToUtf32(std::string(s));
-    for (auto& ch : out) {
-        if (ch < 128)
-            ch = static_cast<char32_t>(std::toupper(static_cast<int>(ch)));
-    }
-    return out;
+std::u32string upper32(std::string_view s) { return visage::String::convertToUtf32(capsText(s)); }
+
+bool isLetter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+bool isDigit(char c) { return c >= '0' && c <= '9'; }
+
+// A unit written after a number, or alone where a caption names it ("PEAK, dBFS").
+bool keepsCase(std::string_view s, std::size_t start, std::string_view word) {
+    static constexpr std::string_view kUnits[] = {"ms", "Hz", "kHz", "dB", "dBFS", "dBTP"};
+    // Short enough to be a word: a unit only after a number and a space ("2 s", "+12 st", but "1ST", "90S").
+    static constexpr std::string_view kAfterNumber[] = {"s", "st", "ct"};
+    if (start > 0 && s[start - 1] == '\'')
+        return false; // "SUB'S"
+    if (std::find(std::begin(kUnits), std::end(kUnits), word) != std::end(kUnits))
+        return true;
+    if (std::find(std::begin(kAfterNumber), std::end(kAfterNumber), word) == std::end(kAfterNumber))
+        return false;
+    return start > 1 && s[start - 1] == ' ' && isDigit(s[start - 2]);
 }
 
 template <typename Fn> float eachTabular(const visage::Font& f, const std::u32string& text32, Fn&& fn) {
@@ -76,6 +86,55 @@ float tabular(visage::Canvas& canvas, const Context& context, std::string_view s
             canvas.text(visage::String(std::u32string(1, ch)), f, visage::Font::kLeft, ox + cx, y, natural + 2.0f, h);
     });
     return total;
+}
+
+std::string capsText(std::string_view s) {
+    std::string out(s);
+    for (std::size_t i = 0; i < s.size();) {
+        if (!isLetter(s[i])) {
+            ++i;
+            continue;
+        }
+        std::size_t end = i;
+        while (end < s.size() && isLetter(s[end]))
+            ++end;
+        if (!keepsCase(s, i, s.substr(i, end - i))) {
+            for (std::size_t k = i; k < end; ++k)
+                out[k] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[k])));
+        }
+        i = end;
+    }
+    return out;
+}
+
+std::string fitText(const Context& context, std::string_view s, float width, float designSize, Weight weight) {
+    if (textWidth(context, s, designSize, weight) <= width)
+        return std::string(s);
+    const std::u32string all = visage::String::convertToUtf32(std::string(s));
+    const auto utf8 = [](const std::u32string& t) { return visage::String(t).toUtf8(); };
+    const auto trimEnd = [](std::u32string t) {
+        while (!t.empty() && t.back() == U' ')
+            t.pop_back();
+        return t;
+    };
+    // The last word keeps its space ("… A"), unless it is most of the name.
+    std::size_t split = all.find_last_of(U' ');
+    if (split == std::u32string::npos || split == 0 || all.size() - split > all.size() / 2)
+        split = all.size();
+    const std::u32string ellipsis = U"\u2026";
+    std::u32string tail = all.substr(split);
+    for (std::size_t keep = split; keep > 0; --keep) {
+        const std::u32string candidate = trimEnd(all.substr(0, keep)) + ellipsis + tail;
+        if (textWidth(context, utf8(candidate), designSize, weight) <= width)
+            return utf8(candidate);
+    }
+    // Not even the last word fits after the ellipsis: as much of the start as does.
+    for (std::size_t keep = all.size(); keep > 0; --keep) {
+        const std::u32string candidate = trimEnd(all.substr(0, keep)) + ellipsis;
+        if (textWidth(context, utf8(candidate), designSize, weight) <= width)
+            return utf8(candidate);
+    }
+    return {};
 }
 
 std::string noteName(float hz) {
