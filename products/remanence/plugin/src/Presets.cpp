@@ -47,8 +47,7 @@ void Presets::scan() {
     presets_ = hba::host::scanFactoryPresets<Preset>(
         RemanencePresetsData::namedResourceList, nullptr, RemanencePresetsData::namedResourceListSize,
         RemanencePresetsData::getNamedResource, parseFactory, categoryRank, false);
-    hba::host::appendUserPresets(
-        presets_, userDirectory(), [this](std::string_view json) { return parseUser(json); }, kUserCategory, true);
+    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, kUserCategory, true);
 }
 
 std::string Presets::currentName() const {

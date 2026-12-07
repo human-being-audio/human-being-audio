@@ -2,18 +2,21 @@ name: Studio checks
 on:
   pull_request:
   merge_group:
-  push:
-    branches: [main]
-    # A pull request runs on Linux only unless it changes what the other platforms' jobs read (native.py
-    # PLATFORM_CI_INPUTS). The merge queue builds on macOS and Windows only what a change touches plus a tested sample
-    # (native.py BEFORE_MERGE_SAMPLE). A push to main builds everything merged since main's last green build, on every
-    # platform, one build at a time, and reruns the jobs whose saved caches it made stale. Only main saves caches.
+  # A pull request runs on Linux only unless it changes what the other platforms' jobs read (native.py
+  # PLATFORM_CI_INPUTS). The merge queue builds on macOS and Windows only what a change touches plus a tested sample
+  # (native.py BEFORE_MERGE_SAMPLE). Main's build is on a timer, not on every merge: it builds everything merged since
+  # main's last green build, on every platform, and reruns the jobs whose saved caches that made stale. Only main saves
+  # caches. Measured 2026-12-07: started by the merge itself, it held 14 of the account's 20 runners while the next
+  # pull request's checks waited with 4. A timer run on an unchanged main plans nothing.
+  schedule:
+    - cron: "23 */2 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# Pushes to main share one group and are never cancelled: one builds while the newest waits, replacing any older one
-# still waiting. Its plan starts from main's last green build, so the replaced commits are built with it.
+# Main's builds share one group and are never cancelled: one builds while the newest waits, replacing any older one
+# still waiting. Its plan starts from main's last green build, so every commit merged since is built with it.
 concurrency:
   group: studio-checks-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -46,23 +49,24 @@ jobs:
           sparse-checkout-cone-mode: false
       - run: python3 -m unittest discover -s factory/quality
       - id: green
-        if: github.event_name == 'push'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # A push plans from main's last green push run, so a red run's range is built again until it is green. With
-          # no such run on this history, plan with no base: native.py then builds every product.
-          sha=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow native.yml --event push --branch main \
+          # Main's build plans from main's last green build (a run of this workflow on the branch main: pull requests
+          # and the merge queue run on other refs), so a red build's range is built again until it is green. With no
+          # such run on this history, plan with no base: native.py then builds every product.
+          sha=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow native.yml --branch main \
             --status success --limit 1 --json headSha --jq '.[0].headSha // ""') || sha=""
           if [ -n "$sha" ] && git merge-base --is-ancestor "$sha" HEAD; then
             echo "sha=$sha" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice title=Studio checks::No green push run to plan from; building every product."
+            echo "::notice title=Studio checks::No green build of main to plan from; building every product."
           fi
       - id: plan
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || steps.green.outputs.sha }}
-          EVENT: ${{ github.event_name }}
+          EVENT: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.event_name || 'main' }}
         run: |
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           python3 factory/quality/native.py plan --base "$BASE" --event "$EVENT" >> "$GITHUB_OUTPUT"
@@ -121,7 +125,7 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: .cpm-cache
-          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
+          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
@@ -195,7 +199,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .cpm-cache
-          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
+          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
@@ -283,7 +287,7 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: .cpm-cache
-          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
+          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
@@ -355,7 +359,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .cpm-cache
-          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
+          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
@@ -439,11 +443,11 @@ jobs:
     with:
       research_gain: ${{ fromJSON(needs.plan.outputs.research_gain) }}
 
-  # A push to main saves new caches; the entries they supersede are never read again. Sweep them now, not at the
+  # Main's build saves new caches; the entries they supersede are never read again. Sweep them now, not at the
   # weekly CI-health check: two macOS refreshes in a week (about 3.4 GB each) fill the 10 GB quota, and GitHub then
   # evicts the oldest entries, live ones included. Only the dead are deleted (factory/quality/ci_health.py).
   cache-sweep:
-    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: always() && github.ref == 'refs/heads/main'
     needs: [modules, ubuntu, realtime, windows, macos, livecut, website, factory]
     runs-on: ubuntu-26.04
     timeout-minutes: 10

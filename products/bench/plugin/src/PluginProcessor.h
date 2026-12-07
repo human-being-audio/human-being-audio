@@ -10,6 +10,7 @@
 
 #include <hba/dsp/control.h>
 #include <hba/host/effect_buses.h>
+#include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
 #include <hba/host/telemetry_channel.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -41,10 +42,10 @@ class PluginProcessor final : public juce::AudioProcessor,
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override;
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    int getNumPrograms() override { return programs.count(); }
+    int getCurrentProgram() override { return programs.current(); }
+    void setCurrentProgram(int index) override { programs.select(index); }
+    const juce::String getProgramName(int index) override { return programs.name(index); }
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
@@ -90,6 +91,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     CurveStore curves;
     Matrix matrix;
     Presets presets;
+    hba::host::HostPrograms programs{*this, presets, [this] { exporter.invalidate(); }};
     Exporter exporter;
     hba::studio::History<HistorySnapshot> history;
 

@@ -10,6 +10,7 @@
 #include "Telemetry.h"
 #include "tg/engine.h"
 
+#include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -42,10 +43,10 @@ class PluginProcessor final : public juce::AudioProcessor,
     // The "bypass" parameter is the host's bypass, so hosts show one switch, not two.
     juce::AudioProcessorParameter* getBypassParameter() const override { return state.getParameter("bypass"); }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    int getNumPrograms() override { return programs.count(); }
+    int getCurrentProgram() override { return programs.current(); }
+    void setCurrentProgram(int index) override { programs.select(index); }
+    const juce::String getProgramName(int index) override { return programs.name(index); }
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
@@ -88,11 +89,22 @@ class PluginProcessor final : public juce::AudioProcessor,
     MatrixStore matrix; // the chord scenes
     RouteStore modulation;
     Presets presets;
+    hba::host::HostPrograms programs{*this, state.state, programBank(), hba::product::programs};
     Resampler resampler;
     TelemetryChannel telemetry;
     hba::studio::History<HistorySnapshot> history;
 
   private:
+    // A program the host picks with the editor closed lets go of a held key switch, as a pick in the library does.
+    hba::host::HostPrograms::Bank programBank() {
+        auto bank = hba::host::HostPrograms::bankOf(presets);
+        bank.load = [this](int index) {
+            clearKeySwitch();
+            presets.load(index);
+            resampler.invalidate();
+        };
+        return bank;
+    }
     void parameterChanged(const juce::String& id, float value) override;
     void handleAsyncUpdate() override;
     void prepareEngine();
