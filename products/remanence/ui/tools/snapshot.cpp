@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // rm-ui-snapshot <out.png> [preset.json] [focus] [tab] [--play]
-// rm-ui-snapshot --script FILE [--no-shots] [preset.json]
+// rm-ui-snapshot --script FILE [--no-shots] [--user-presets DIR] [preset.json]
 #include "fake_model.h"
 #include "rm/ui/editor.h"
 
@@ -33,8 +33,7 @@ void writeText(const fs::path& path, const std::string& text) {
     std::ofstream(path, std::ios::binary) << text;
 }
 
-// With RM_HARNESS_USER_PRESETS set to a scratch folder, the library's file actions act on a player's folder made
-// there afresh (a preset at the top, two in a "Sirens" sub-folder, one waiting to be imported) through
+// With --user-presets naming a scratch folder, the library's file actions act on a player's folder made there afresh (a preset at the top, two in a "Sirens" sub-folder, one waiting to be imported) through
 // hba/host/preset_files.h, as the plug-in's do. The harness answers what the plug-in's dialogs would ask: a rename
 // adds " Renamed", the trash is a folder beside it, an export lands in "Exported".
 class UserFolder {
@@ -135,16 +134,24 @@ class UserFolder {
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::fprintf(stderr, "usage: rm-ui-snapshot <out.png> [preset.json] [focus] [tab] [--play]\n"
-                             "       rm-ui-snapshot --script FILE [--no-shots] [preset.json]\n");
+                             "       rm-ui-snapshot --script FILE [--no-shots] [--user-presets DIR] [preset.json]\n");
         return 2;
     }
     rm::ui::FakeModel model;
     const std::string first = argv[1];
     if (first == "--script" && argc > 2) {
         int at = 3;
-        const bool saveShots = !(argc > at && std::string(argv[at]) == "--no-shots");
-        if (!saveShots)
-            ++at;
+        bool saveShots = true;
+        fs::path userRoot;
+        for (; at < argc; ++at) {
+            const std::string option = argv[at];
+            if (option == "--no-shots")
+                saveShots = false;
+            else if (option == "--user-presets" && at + 1 < argc)
+                userRoot = argv[++at];
+            else
+                break;
+        }
         if (argc > at) {
             if (!model.loadFile(argv[at])) {
                 std::fprintf(stderr, "rm-ui-snapshot: failed to load preset '%s'\n", argv[at]);
@@ -153,8 +160,8 @@ int main(int argc, char** argv) {
             model.loadBank(argv[at]);
         }
         std::unique_ptr<UserFolder> userFolder;
-        if (const char* root = std::getenv("RM_HARNESS_USER_PRESETS"); root != nullptr && *root != '\0' && argc > at)
-            userFolder = std::make_unique<UserFolder>(model, root, argv[at]);
+        if (!userRoot.empty() && argc > at)
+            userFolder = std::make_unique<UserFolder>(model, userRoot, argv[at]);
         std::ifstream in(argv[2]);
         if (!in) {
             std::fprintf(stderr, "rm-ui-snapshot: failed to open script '%s'\n", argv[2]);

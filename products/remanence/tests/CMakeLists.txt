@@ -39,11 +39,14 @@ if(TARGET rm_ui)
     file(GLOB RM_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/*.txt")
     foreach(script IN LISTS RM_UI_SCRIPTS)
         get_filename_component(name "${script}" NAME_WE)
+        # The library's session acts on a player's preset folder made afresh in the build tree.
+        set(user "")
+        if(name STREQUAL "library")
+            set(user --user-presets "${CMAKE_CURRENT_BINARY_DIR}/harness-user-presets")
+        endif()
         add_test(NAME "ui.script.${name}"
-            COMMAND rm-ui-snapshot --script "${script}" --no-shots "${PROJECT_SOURCE_DIR}/presets/init.json")
+            COMMAND rm-ui-snapshot --script "${script}" --no-shots ${user} "${PROJECT_SOURCE_DIR}/presets/init.json")
     endforeach()
-    set_tests_properties(ui.script.library PROPERTIES
-        ENVIRONMENT "RM_HARNESS_USER_PRESETS=${CMAKE_CURRENT_BINARY_DIR}/harness-user-presets")
 endif()
 
 if(RM_BUILD_PLUGIN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")

@@ -352,3 +352,22 @@ TEST_CASE("An import or rename starts by writing, and asks only on a clash", "[p
     CHECK(readText(folder / "Glass.json") == preset("Glass"));
     CHECK(fs::exists(folder / "Glass Two.json"));
 }
+
+TEST_CASE("A renamed preset keeps its star, and only its own", "[preset-files]") {
+    const std::vector<std::string> keys{"Bass/Glass", "User/Glass", "Sirens/Wash"};
+    CHECK(presetFavouriteKey("Sirens", "Wash") == "Sirens/Wash");
+
+    const auto moved = renamedFavourites(keys, "User", "Glass", "Glass Two");
+    REQUIRE(moved);
+    CHECK(*moved == std::vector<std::string>{"Bass/Glass", "User/Glass Two", "Sirens/Wash"});
+
+    // Another category's preset of the same name, and a preset without a star, leave the list unwritten.
+    CHECK_FALSE(renamedFavourites(keys, "Pads", "Glass", "Glass Two"));
+    CHECK_FALSE(renamedFavourites(keys, "User", "Pad", "Pad Two"));
+    CHECK_FALSE(renamedFavourites(keys, "User", "Glass", "Glass"));
+
+    // Renamed over a starred preset (replace was answered): one star left, not two.
+    const auto merged = renamedFavourites({"User/Glass", "User/Pad"}, "User", "Glass", "Pad");
+    REQUIRE(merged);
+    CHECK(*merged == std::vector<std::string>{"User/Pad"});
+}
