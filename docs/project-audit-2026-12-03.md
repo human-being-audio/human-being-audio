@@ -81,11 +81,11 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 **24. Several website exports are used only in their own file or only by tests.** (fixed)
 - Fixed: `STORE`, `STORE_PLATFORMS`, `BUCHLA_CELLS` and `prepareHiDpiCanvas` are no longer exported, and `dspMath.js` no longer re-exports `NUM_STAGES`. `EDITION_SLUGS` stays exported: its test is the only check of the site's edition rule, and no other export says which plug-ins an edition holds.
 
-**25. `/api/releases` has no caller but an e2e test.** (owner's call)
+**25. `/api/releases` has no caller but an e2e test.** (fixed)
 - Where: [api/releases/route.js](../web/app/api/releases/route.js), [catalog.spec.ts:67](../web/tests/browser/catalog.spec.ts#L67)
 - `git grep 'api/releases'` finds only the test.
 - Fix: keep and document it if it is meant to be a public API. Otherwise remove it and have the test compare against `readCatalog()`.
-- Checked: Nothing documents or calls it: no README, guide, page, feed or sitemap names it, and `robots.ts` disallows `/api/`. Its only caller is the e2e test, whose two tests read it to learn what the pages should show. Removing it would make those tests call `readCatalog()` and read GitHub from the test process instead, so a GitHub outage would fail them rather than skip the check. It is a public URL on the live site, so whether to keep it stays for the owner.
+- Fixed: The owner chose to remove it. The route is gone, and the two e2e tests read `readReleasesForPage()`, the catalogue the pages render, to learn what the pages should show. The plug-in page test fails when GitHub's release list can't be read, as it did when the route answered 502.
 
 **26. Polar's API version is pinned in two places.** (fixed)
 - Fixed: `studio.json` holds it as `store.polarVersion`, which `checkout.mjs` and `store.py` both read. Each side's test checks that its `Polar-Version` header is the catalogue's value.

@@ -5,6 +5,9 @@
 
 #include <hba/ui/top_bar.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <initializer_list>
 #include <string>
@@ -125,11 +128,29 @@ void TopBar::tick() {
     peakL_ = std::max(tel.peakDbLeft, peakL_ - 36.0f * context_.dt);
     peakR_ = std::max(tel.peakDbRight, peakR_ - 36.0f * context_.dt);
     gainReduction_ = tel.gainReductionDb;
-    const float key = peakL_ + peakR_ * 1.7f + tel.gainReductionDb * 3.0f;
-    if (key != drawnKey_) {
-        drawnKey_ = key;
+    if (const MeterLook look = meterLook(); look != drawnMeter_) {
+        drawnMeter_ = look;
         redraw();
     }
+}
+
+TopBar::MeterLook TopBar::meterLook() const {
+    const float mw = context_.px(52.0f);
+    MeterLook look;
+    const float levels[2] = {peakL_, peakR_};
+    for (std::size_t ch = 0; ch < 2; ++ch) {
+        look.bar[ch] = std::lround(mw * std::clamp((levels[ch] + 60.0f) / 60.0f, 0.0f, 1.0f));
+        look.over[ch] = levels[ch] >= -0.05f;
+    }
+    if (gainReduction_ > 0.1f)
+        look.reduction =
+            std::lround(std::max(mw * 0.5f * std::clamp(gainReduction_ / 12.0f, 0.0f, 1.0f), context_.px(2.0f)));
+    const float peak = std::max(peakL_, peakR_);
+    if (peak < -90.0f)
+        std::snprintf(look.readout.data(), look.readout.size(), "-inf");
+    else
+        std::snprintf(look.readout.data(), look.readout.size(), "%.1f", static_cast<double>(peak));
+    return look;
 }
 
 void TopBar::resized() {
@@ -185,28 +206,20 @@ void TopBar::draw(visage::Canvas& canvas) {
     // glance without the level itself turning red.
     const float mx = px(1150.0f), mw = px(52.0f);
     const float line = std::max(1.0f, px(1.4f));
-    const float levels[2] = {peakL_, peakR_};
-    for (int ch = 0; ch < 2; ++ch) {
+    const MeterLook look = meterLook();
+    for (std::size_t ch = 0; ch < 2; ++ch) {
         const float y = cy - px(2.5f) + static_cast<float>(ch) * px(5.0f);
-        const float level = std::clamp((levels[ch] + 60.0f) / 60.0f, 0.0f, 1.0f);
         canvas.setColor(t.inkA(0.16f));
         canvas.rectangle(mx, y, mw, line);
-        canvas.setColor(levels[ch] >= -0.05f ? t.alert : t.ink);
-        canvas.rectangle(mx, y, mw * level, line);
+        canvas.setColor(look.over[ch] ? t.alert : t.ink);
+        canvas.rectangle(mx, y, static_cast<float>(look.bar[ch]), line);
     }
-    if (gainReduction_ > 0.1f) {
-        const float gr = mw * 0.5f * std::clamp(gainReduction_ / 12.0f, 0.0f, 1.0f);
+    if (look.reduction >= 0) {
+        const auto gr = static_cast<float>(look.reduction);
         canvas.setColor(t.alert);
-        canvas.rectangle(mx + mw - std::max(gr, px(2.0f)), cy + px(5.5f), std::max(gr, px(2.0f)),
-                         std::max(1.0f, px(1.2f)));
+        canvas.rectangle(mx + mw - gr, cy + px(5.5f), gr, std::max(1.0f, px(1.2f)));
     }
-    const float peak = std::max(peakL_, peakR_);
-    char buf[16];
-    if (peak < -90.0f)
-        std::snprintf(buf, sizeof buf, "-inf");
-    else
-        std::snprintf(buf, sizeof buf, "%.1f", static_cast<double>(peak));
-    text(canvas, context_, buf, width() - px(48.0f) - px(60.0f), 0.0f, px(60.0f), height(), 11.0f, 0.9f,
+    text(canvas, context_, look.readout.data(), width() - px(48.0f) - px(60.0f), 0.0f, px(60.0f), height(), 11.0f, 0.9f,
          Weight::regular, visage::Font::kRight);
     hline(canvas, 0.0f, height() - 0.5f, width(), 1.0f, t.inkA(0.07f));
 }

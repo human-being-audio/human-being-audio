@@ -11,8 +11,10 @@ import {
 } from "./changelog.ts";
 
 // Resolves products/ whether invoked from web/ (next build, npm test) or the repository root.
-// Every fs call below uses turbopackIgnore because changelog pages are force-static SSG
-// (read only at build time, never in serverless runtime bundles).
+// The fs calls below use turbopackIgnore so the bundler doesn't pull in the whole tree; the
+// release notes reach the server through next.config.ts's outputFileTracingIncludes, because the
+// changelog pages are revalidated and read them again at runtime. Without products/ the read
+// throws, so a revalidation fails and the last good page stays served instead of an empty one.
 const productsRoot = (): string => {
   const fromWeb = path.resolve(
     /* turbopackIgnore: true */
@@ -28,15 +30,26 @@ const productsRoot = (): string => {
   ) {
     return fromWeb;
   }
-  return path.resolve(
+  const fromRoot = path.resolve(
     /* turbopackIgnore: true */
     process.cwd(),
     "products"
   );
+  if (
+    !existsSync(
+      /* turbopackIgnore: true */
+      fromRoot
+    )
+  ) {
+    throw new Error(
+      "products/ is missing beside the site: next.config.ts must trace the release notes"
+    );
+  }
+  return fromRoot;
 };
 
 // Reads every publishable release note in products/<slug>/docs/releases/*.md directly from the
-// repository, newest first. Imported only by force-static changelog pages and unit tests.
+// repository, newest first. Imported only by the changelog pages and tests.
 export const readProductChangelog = (slug: ProductSlug): ReleaseNoteEntry[] => {
   const dir = path.join(
     /* turbopackIgnore: true */

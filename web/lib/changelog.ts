@@ -175,3 +175,38 @@ export const parseReleaseNote = (
     version,
   };
 };
+
+export type InstalledVersion =
+  | { readonly kind: "current"; readonly installed: string }
+  | {
+      readonly kind: "behind";
+      readonly installed: string;
+      readonly latest: string;
+    };
+
+const INSTALLED_FRAGMENT = /^#?(?<version>\d+\.\d+\.\d+)$/u;
+
+// What a plug-in's "What's new" link (changelog#<installed version>) says about the installed
+// copy: compared only with the newest published release, never with a note merged ahead of its
+// release. With no published release (unreleased, or the release data unreadable), a version this
+// page doesn't list, or one newer than the published release, it says nothing.
+export const installedVersion = (
+  fragment: string,
+  versions: readonly string[],
+  published: string | undefined
+): InstalledVersion | null => {
+  const installed = INSTALLED_FRAGMENT.exec(fragment)?.groups?.version;
+  if (
+    installed === undefined ||
+    published === undefined ||
+    !(versions.includes(installed) || installed === published)
+  ) {
+    return null;
+  }
+  if (installed === published) {
+    return { installed, kind: "current" };
+  }
+  return compareVersionsDesc(installed, published) > 0
+    ? { installed, kind: "behind", latest: published }
+    : null;
+};
