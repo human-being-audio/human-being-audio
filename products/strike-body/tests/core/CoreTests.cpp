@@ -12,9 +12,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
-#include <cstddef>
 #include <cctype>
 #include <cmath>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <random>

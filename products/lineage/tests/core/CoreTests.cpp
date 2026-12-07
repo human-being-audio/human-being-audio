@@ -10,9 +10,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
-#include <cstddef>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 
 TEST_CASE("Lineage 2.0 parameter table maps, clamps, formats, and parses cleanly", "[core]") {
