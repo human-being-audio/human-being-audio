@@ -17,6 +17,9 @@ expect learn.waiting 1
 expect learn.notice 1
 expect learn.keys 1
 shot learn-waiting.png
+# Waiting, with its outline and its line said, nothing redraws once the click has settled.
+tick 60
+still 120
 # CC 1 is the mod wheel here: refused, and still waiting.
 cc 1 64
 tick 2
@@ -39,9 +42,10 @@ cc 20 127
 expect f1Cutoff 20000 10
 tick 4
 shot learn-cutoff.png
-# The result goes after a while.
+# The result goes after a while, and then, the control marked CC 20, nothing redraws.
 tick 180
 expect learn.notice 0
+still 120
 # Learning CC 20 for Resonance (column 2, row 1) takes it from Cutoff: one controller, one control.
 right 1
 down 1104 511
@@ -136,3 +140,6 @@ dismiss
 tick 2
 expect learn.waiting 0
 shot learn-not-automated.png
+# Once the macro's result has gone, nothing redraws.
+tick 180
+still 120
