@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Mutate in Valence: how loud a variation plays, what a press may move, one undo step, A/B and the session.
+// Mutate in Valence: how loud a variation plays, what a press may move, one undo step, A/B and the session, which
+// keeps its amount beside the on-render Quality.
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
@@ -111,4 +112,30 @@ TEST_CASE("Valence's Mutate is one undo step in the slot it was pressed in, and 
     auto fresh = std::make_unique<vl::PluginProcessor>();
     fresh->prepareToPlay(48000.0, 256);
     CHECK(vl::PluginModel(*fresh).mutateAmount() == hba::core::kMutateDefaultAmount);
+}
+
+TEST_CASE("Valence's session brings back its Mutate amount and its on-render Quality together, and presets, A/B and "
+          "Undo leave both where they are",
+          "[plugin][mutate][render-quality]") {
+    Session s;
+    auto& model = *s.model;
+    model.setMutateAmount(0.25f);
+    s.processor->renderQuality.set(2);
+    bool made = false;
+    for (std::uint32_t seed = 1; !made && seed <= 8; ++seed)
+        made = model.mutate(seed);
+    REQUIRE(made);
+    model.undo();
+    model.loadPreset(0);
+    model.toggleAB();
+    CHECK(model.mutateAmount() == 0.25f);
+    CHECK(s.processor->renderQuality.step() == 2);
+
+    juce::MemoryBlock blob;
+    s.processor->getStateInformation(blob);
+    auto restored = std::make_unique<vl::PluginProcessor>();
+    restored->prepareToPlay(48000.0, 256);
+    restored->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(vl::PluginModel(*restored).mutateAmount() == 0.25f);
+    CHECK(restored->renderQuality.step() == 2);
 }
