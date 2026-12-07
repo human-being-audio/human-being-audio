@@ -359,7 +359,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
       ],
     ],
     credits:
-      "Includes 28 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
+      "Includes 50 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
   },
   ligature: {
     kind: "MIDI chord & bridge generator",
