@@ -9,6 +9,7 @@
 #include "sb/modal_models.h"
 #include "sb/performance.h"
 
+#include <hba/kit/deck.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
@@ -707,48 +708,23 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
     return page;
 }
 
-class Deck final : public Panel {
+class Deck final : public hba::kit::DeckPages<Panel> {
   public:
-    explicit Deck(Context& ctx) : Panel(ctx) {
-        pages_.push_back(playPage(ctx));
-        pages_.push_back(bodyPage(ctx));
-        pages_.push_back(shellPage(ctx));
-        pages_.push_back(wirePage(ctx));
-        pages_.push_back(punchPage(ctx));
-        pages_.push_back(drivePage(ctx));
-        pages_.push_back(outputPage(ctx));
-        pages_.push_back(envelopePage(ctx, static_cast<int>(ModCurve::env1), ParamId::env1Time));
-        pages_.push_back(envelopePage(ctx, static_cast<int>(ModCurve::env2), ParamId::env2Time));
-        pages_.push_back(lfoPage(ctx));
-        pages_.push_back(matrixPage(ctx));
-        pages_.push_back(hba::kit::makeResponsesPage(ctx));
-        pages_.push_back(makeLibrary(ctx));
-        for (auto& page : pages_) {
-            addChild(page.get());
-            page->setVisible(false);
-        }
-        current_ = wanted();
-        pages_[current_]->setVisible(true);
-        reveal_.snap(1.0f);
-    }
-
-    void resized() override { place(); }
-
-    void tick() override {
-        const std::size_t want = wanted();
-        if (want != current_) {
-            pages_[current_]->setVisible(false);
-            pages_[current_]->setAlphaTransparency(1.0f);
-            current_ = want;
-            pages_[current_]->setVisible(true);
-            reveal_.snap(0.0f);
-            reveal_.target = 1.0f;
-            place();
-        }
-        if (reveal_.step(context_.dt, 0.07f)) {
-            place();
-            redraw();
-        }
+    explicit Deck(Context& ctx) : DeckPages(ctx) {
+        addPage(playPage(ctx));
+        addPage(bodyPage(ctx));
+        addPage(shellPage(ctx));
+        addPage(wirePage(ctx));
+        addPage(punchPage(ctx));
+        addPage(drivePage(ctx));
+        addPage(outputPage(ctx));
+        addPage(envelopePage(ctx, static_cast<int>(ModCurve::env1), ParamId::env1Time));
+        addPage(envelopePage(ctx, static_cast<int>(ModCurve::env2), ParamId::env2Time));
+        addPage(lfoPage(ctx));
+        addPage(matrixPage(ctx));
+        addPage(hba::kit::makeResponsesPage(ctx));
+        addPage(makeLibrary(ctx));
+        showInitialPage();
     }
 
     void draw(visage::Canvas& canvas) override {
@@ -758,28 +734,18 @@ class Deck final : public Panel {
     }
 
   private:
-    std::size_t wanted() const {
+    std::size_t wanted() const override {
         switch (context_.focus) {
         case Focus::motion:
             return static_cast<std::size_t>(kStationCount + std::clamp(context_.motionTab, 0, kResponsesTab));
         case Focus::library:
-            return pages_.size() - 1;
+            return pageCount() - 1;
         default:
             return static_cast<std::size_t>(context_.focus);
         }
     }
 
     // The incoming page rises a few pixels as it fades in.
-    void place() {
-        const float t = hba::kit::smoothstep(reveal_.value);
-        auto& page = *pages_[current_];
-        page.setBounds(0.0f, (1.0f - t) * px(10.0f), width(), height());
-        page.setAlphaTransparency(reveal_.value >= 1.0f ? 1.0f : t);
-    }
-
-    std::vector<std::unique_ptr<visage::Frame>> pages_;
-    std::size_t current_ = 1;
-    Smooth reveal_;
 };
 
 } // namespace

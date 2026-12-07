@@ -325,6 +325,9 @@ class Model {
     // A macro's live position, a source's reported level, or false.
     bool liveLevel(int src, float& value) const;
 
+  protected:
+    bool setRateAndFeel(double quarters, std::span<const double> rates, int rateId, int feelId);
+
   private:
     // The sound as it is, measured once for every draw of a press (outer: not measured yet).
     using MutateBefore = std::optional<std::optional<hba::core::Level>>;
