@@ -5,6 +5,7 @@
     store.py bundle-versions [--edition YEAR]
     store.py open-edition YEAR
     store.py note <product|edition-YEAR> FILE
+    store.py credit EMAIL [--dry-run]
 
 The All Plugins bundle sells in yearly editions, each with its own downloadables benefit; a paid
 product belongs to every edition from its firstEdition on. `deliver` uploads each FILE, a paid
@@ -21,18 +22,24 @@ benefit already lists under the same name and SHA-256 (an earlier run that stopp
 uploaded again. Every delivery and `open-edition` rewrites the order of each benefit it writes, so
 buyers meet the newest installers first, and archives each installer's versions older than the two
 newest (arranged()); an archived file stays in Polar, hidden from buyers, and nothing leaves a list.
-Reads POLAR_ACCESS_TOKEN (scopes files:write, benefits:read, benefits:write), POLAR_SERVER
+`credit` makes the code the support page promises a buyer of single plug-ins: what the customer with
+EMAIL paid for them and kept, at most the bundle's price, off the edition on sale, once, within
+CREDIT_DAYS; it prints the code, or with --dry-run what it would create.
+Reads POLAR_ACCESS_TOKEN (scopes files:write, benefits:read, benefits:write; for `credit`,
+customers:read, orders:read, products:read and discounts:write), POLAR_SERVER
 ("production"; anything else is the sandbox) and POLAR_BENEFITS, a JSON object mapping each paid
 product slug and each edition-<year> to its benefit id. Standard library only.
 """
 import argparse
 import base64
+import datetime
 import hashlib
 import json
 import mimetypes
 import os
 from pathlib import Path
 import re
+import secrets
 import sys
 import urllib.error
 import urllib.parse
@@ -53,6 +60,14 @@ USER_AGENT = "human-being-audio-release"
 EDITION_KEY = re.compile(r"edition-(\d{4})")
 # A buyer sees each installer's newest version and the one before it, in case the newest misbehaves.
 KEEP_VERSIONS = 2
+# How long a credit code works, as the support page and the FAQ say (web/lib/store.ts CREDIT_DAYS).
+CREDIT_DAYS = 30
+# Polar's list endpoints answer at most 100 items a page.
+LIST_PAGE = 100
+# An order's buyer kept what it paid for unless it was refunded in full or never paid.
+KEPT_STATUSES = ("paid", "partially_refunded")
+# Letters and digits a buyer can't misread when typing a code.
+CODE_CHARACTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 BUNDLE_NAME = re.compile(re.escape(f"{release.STUDIO['publisher']} {bundle.STORE['bundle']['name']}".replace(" ", "-"))
                          + r"-(\d{4})-(\d+\.\d+\.\d+)")
 
@@ -421,6 +436,96 @@ def note(key, path, polar, mapping):
     return file_id, stale
 
 
+def all_items(polar, path, params):
+    """Every item of one of Polar's paged lists."""
+    page, items = 1, []
+    while True:
+        answer = polar.call("GET", f"{path}?{urllib.parse.urlencode([*params, ('limit', LIST_PAGE), ('page', page)])}")
+        items += answer.get("items") or []
+        if page >= ((answer.get("pagination") or {}).get("max_page") or 1):
+            return items
+        page += 1
+
+
+def kept_cents(order):
+    """What an order's buyer paid, tax included, less what was refunded."""
+    if order.get("status") not in KEPT_STATUSES or not order.get("paid"):
+        return 0
+    return order["total_amount"] - order.get("refunded_amount", 0) - order.get("refunded_tax_amount", 0)
+
+
+def credit(email, polar, mapping, edition=release.EDITION, now=None, code=None):
+    """The discount that credits what the customer with `email` paid for single plug-ins towards
+    `edition`, and the orders it counts as (order, slug, cents). Polar can't limit a discount to one
+    customer, so the code is one redemption on the edition's product alone, ending after
+    CREDIT_DAYS; whoever holds it can use it, so it goes only to the purchase email."""
+    target_benefit, = require(mapping, [release.edition_key(edition)])
+    singles = {mapping[slug]: slug for slug, settings in release.PRODUCTS.items()
+               if settings["tier"] == "paid" and mapping.get(slug)}
+    editions = {benefit_id for key, benefit_id in mapping.items() if EDITION_KEY.fullmatch(key)}
+    products = all_items(polar, "/products/", [("benefit_id", target_benefit), ("is_archived", "false")])
+    if len(products) != 1:
+        raise ValueError(f"{bundle.title(edition)}: Polar has {len(products)} live products granting its benefit, "
+                         "not one")
+    customers = all_items(polar, "/customers/", [("email", email)])
+    if len(customers) != 1:
+        raise ValueError(f"Polar has no customer with the email {email}: credit goes to the address that bought")
+    customer, = customers
+    benefits_of = {}
+    counted = []
+    for order in all_items(polar, "/orders/", [("customer_id", customer["id"])]):
+        cents = kept_cents(order)
+        product_id = order.get("product_id")
+        if cents <= 0 or not product_id:
+            continue
+        if product_id not in benefits_of:
+            product = polar.call("GET", f"/products/{product_id}")
+            benefits_of[product_id] = {benefit["id"] for benefit in product.get("benefits") or []}
+        granted = benefits_of[product_id]
+        if target_benefit in granted:
+            raise ValueError(f"{email} already owns {bundle.title(edition)} (order {order['id']})")
+        if granted & editions:
+            continue
+        slug = next((singles[benefit_id] for benefit_id in granted if benefit_id in singles), None)
+        if slug is None:
+            continue
+        if order.get("currency", "").upper() != release.STUDIO["store"]["currency"]:
+            raise ValueError(f"Order {order['id']} was paid in {order.get('currency')}, but a credit code takes "
+                             f"{release.STUDIO['store']['currency']} off: work this one out by hand")
+        counted.append((order, slug, cents))
+    if not counted:
+        raise ValueError(f"{email} has no paid single plug-in orders to credit")
+    cents = min(sum(cents for *_, cents in counted), release.STUDIO["store"]["bundle"]["price"] * 100)
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    discount = {
+        "type": "fixed", "duration": "once", "name": f"Credit towards {bundle.title(edition)}",
+        "code": code or "CREDIT" + "".join(secrets.choice(CODE_CHARACTERS) for _ in range(8)),
+        "amounts": {release.STUDIO["store"]["currency"].lower(): cents},
+        "products": [products[0]["id"]], "max_redemptions": 1,
+        "ends_at": (now + datetime.timedelta(days=CREDIT_DAYS)).isoformat(),
+        "metadata": {"customer_id": customer["id"]},
+    }
+    return discount, counted
+
+
+def issue_credit(email, polar, mapping, dry_run=False, **options):
+    """Create the credit code for `email` and return it; with dry_run, print what would be created,
+    create nothing and return None."""
+    discount, counted = credit(email, polar, mapping, **options)
+    currency = release.STUDIO["store"]["currency"]
+    for order, slug, cents in counted:
+        print(f"{order['created_at'][:10]}  {release.PRODUCTS[slug]['name']}: {cents / 100:.2f} {currency} "
+              f"(order {order['id']})", file=sys.stderr)
+    print(f"{discount['name']}: {discount['amounts'][currency.lower()] / 100:.2f} {currency}, one use, "
+          f"until {discount['ends_at'][:10]}", file=sys.stderr)
+    if dry_run:
+        print("Dry run: would create this discount\n" + json.dumps(discount, indent=2), file=sys.stderr)
+        return None
+    created = polar.call("POST", "/discounts/", discount)
+    print(f"Polar discount {created.get('id')}", file=sys.stderr)
+    return created.get("code") or discount["code"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -435,9 +540,16 @@ def main():
     readme = commands.add_parser("note")
     readme.add_argument("key", help="a paid product's slug or edition-<year>")
     readme.add_argument("file", type=Path)
+    credited = commands.add_parser("credit")
+    credited.add_argument("email", help="the address the single plug-ins were bought with")
+    credited.add_argument("--dry-run", action="store_true", help="print the discount and create nothing")
     args = parser.parse_args()
     mapping = json.loads(os.environ.get("POLAR_BENEFITS") or "{}")
     polar = Polar(os.environ.get("POLAR_ACCESS_TOKEN"), os.environ.get("POLAR_SERVER", "sandbox"))
+    if args.command == "credit":
+        if code := issue_credit(args.email, polar, mapping, args.dry_run):
+            print(code)
+        return
     if args.command == "note":
         benefit_id, = require(mapping, [args.key])
         before = polar.downloadables(benefit_id)

@@ -93,6 +93,26 @@ Its downloads count in the benefits' download statistics.
 
 When anything needs attention the run fails, and it opens the issue **Store watch: the store needs attention** listing what to fix, or updates it and comments when the list changes. The first run that passes closes it. Polar or the site failing to answer is tried twice more, 20 seconds apart, before it counts.
 
+## Answer a buyer
+
+### Credit single plug-ins towards All Plugins
+
+The support page promises a buyer of single plug-ins a one-use code, worth what they paid for them up to the bundle's price, off the edition on sale. When the request comes from the address they bought with, run `store.py credit` from the repository root with `POLAR_SERVER=production`, `POLAR_BENEFITS` set from `gh variable get POLAR_BENEFITS --env release -R human-being-audio/human-being-audio`, and `POLAR_ACCESS_TOKEN` set to an organization access token with `customers:read`, `orders:read`, `products:read` and `discounts:write`:
+
+```bash
+python3 factory/release/store.py credit buyer@example.com --dry-run
+```
+
+It lists each single plug-in order it counts (paid, tax included, less any refund) and the discount it would create: that total, at most the bundle's price, off the edition's product only, one use, ending in 30 days. Run it again without `--dry-run` to create it; it prints the code, which you send to that address. It refuses an address with no customer, a buyer who already owns the edition on sale, and an order paid in another currency.
+
+### A lost purchase email with no receipt
+
+1. Find the order under **Sales → Orders** in Polar from what they bought and roughly when.
+2. Download its receipt (**Download Receipt** in the order's actions menu): it shows the card brand and last four digits. The order holds the billing name and address.
+3. If the last four digits, billing name and country, product and date all match, open the customer with the new address under **Customers** (create it with **+** if there is none) and, under **Benefit Grants**, grant the product's downloads benefit.
+4. Leave the original order and its customer as they are. A manual grant can be revoked from the same list if the claim turns out false.
+5. If anything doesn't match, ask for the receipt or invoice number instead. Never ask for a full card number.
+
 ## Scripts in this directory
 
 The release workflow (`.github/workflows/release.yml`) runs these from the repository root. They read the product from environment variables that `release.py env` exports (`PRODUCT`, `NAME`, `VERSION`, `TAG`, `PUBLISHER`, `WEBSITE`, `BUNDLE`, `ARTIFACTS`, `PAYLOAD`, `MACOS_FILE`, `WINDOWS_FILE`, `LINUX_FILE`).
@@ -106,6 +126,7 @@ The release workflow (`.github/workflows/release.yml`) runs these from the repos
 | `store.py deliver-bundle [--edition YEAR] FILE...` | Uploads one edition's All Plugins installers and adds them to that edition's benefit only. Refuses any other file, including another edition's installers, and a file name the benefit already lists with other bytes. |
 | `store.py open-edition YEAR` | Adds every installer the edition's products' buyers can download to the edition's benefit (`edition.yml`): each product's macOS, Windows and Linux installers, not the read-me note its benefit was started with. |
 | `store.py note <product\|edition-YEAR> FILE` | Replaces a benefit's read-me note with FILE, a `.txt` named as the note it replaces (`note.yml`, from `factory/release/notes/<key>/`): adds it and archives the old one, leaving every installer as it was. See [Replace a benefit's read-me note](#replace-a-benefits-read-me-note). |
+| `store.py credit EMAIL [--dry-run]` | Creates the one-use code that credits what EMAIL paid for single plug-ins towards the All Plugins edition on sale. See [Credit single plug-ins towards All Plugins](#credit-single-plug-ins-towards-all-plugins). |
 | `archive.py keep [--notes TEXT] FILE...` | Copies one delivery's installers, with its `SHA256SUMS`, `release.json` or `bundle.json`, into the private installer archive's release for their tag, and checks GitHub's SHA-256 of each. See [Keep a private copy of every delivered installer](#keep-a-private-copy-of-every-delivered-installer). |
 | `archive.py fetch --customer ID DIR` | Downloads every installer the store's benefits list through that customer's session, checked against Polar's SHA-256, into `DIR/<tag>/` (`archive-backfill.yml`). |
 | `store_watch.py [--issue]` | The daily store check (`store-watch.yml`): reads the site's `/api/store` and every benefit in `POLAR_BENEFITS`, prints what needs attention and exits 1 if anything does. `--issue` keeps the store-watch issue. See [Watch the store](#watch-the-store). Its tests replay Polar answers in `fixtures/store/`, which the website's tests share. |
