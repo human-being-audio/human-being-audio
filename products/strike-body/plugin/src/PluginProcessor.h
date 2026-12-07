@@ -11,6 +11,7 @@
 #include "sb/engine.h"
 
 #include <hba/host/curve_store.h>
+#include <hba/host/host_programs.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -43,10 +44,10 @@ class PluginProcessor final : public juce::AudioProcessor,
     // The "bypass" parameter is the host's bypass, so hosts show one switch, not two.
     juce::AudioProcessorParameter* getBypassParameter() const override { return state.getParameter("bypass"); }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    int getNumPrograms() override { return programs.count(); }
+    int getCurrentProgram() override { return programs.current(); }
+    void setCurrentProgram(int index) override { programs.select(index); }
+    const juce::String getProgramName(int index) override { return programs.name(index); }
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
@@ -79,6 +80,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     hba::host::CurveStore<kModCurveCount> curves;
     Matrix matrix;
     Presets presets;
+    hba::host::HostPrograms programs{*this, presets};
     Bouncer bouncer;
     TelemetryChannel telemetry;
     hba::studio::History<HistorySnapshot> history;

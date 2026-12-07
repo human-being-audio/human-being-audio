@@ -21,6 +21,8 @@ std::ptrdiff_t categoryRank(const std::string& category) {
 }
 } // namespace
 
+std::optional<Preset> Presets::parseUser(std::string_view json) { return parsePreset(json); }
+
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Tract Form", "Presets"); }
 
 Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, Matrix& matrix)
@@ -32,7 +34,7 @@ void Presets::scan() {
     presets_ =
         hba::host::scanFactoryPresets<Preset>(BinaryData::namedResourceList, nullptr, BinaryData::namedResourceListSize,
                                               BinaryData::getNamedResource, parsePreset, categoryRank, false);
-    hba::host::appendUserPresets(presets_, userDirectory(), parsePreset, kUserCategory, true);
+    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, kUserCategory, true);
 }
 
 std::string Presets::currentName() const {

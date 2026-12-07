@@ -242,6 +242,32 @@ TEST_CASE("Every factory preset parses, loads and plays", "[plugin][presets]") {
         CHECK(preset.params.choice(P::play) == static_cast<int>(lc::Play::always));
 }
 
+TEST_CASE("An import asks the reader the player's folder is listed with, so another product's preset is never taken",
+          "[plugin][presets]") {
+    auto processor = makeProcessor();
+    const auto& reads = processor->programs.bank().reads;
+    REQUIRE(reads);
+    const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                            .getChildFile("lc-import-" + juce::String(juce::Random::getSystemRandom().nextInt64()));
+    REQUIRE(folder.createDirectory());
+    const auto path = [&](const char* name) {
+        return hba::host::utf8Path(folder.getChildFile(name).getFullPathName().toStdString());
+    };
+    // A Pole Field preset says version 2, no newer than Livecut Redux's own, but its format is Pole Field's.
+    REQUIRE(hba::product::presetVersion >= 2);
+    REQUIRE(folder.getChildFile("acid-hollow.json")
+                .replaceWithText(R"({"format": "pole-field-preset", "version": 2, "name": "Acid Hollow", )"
+                                 R"("category": "Neuro", "params": {"drive": 0.46}})"));
+    const auto foreign = hba::host::readPresetImport(path("acid-hollow.json"), hba::product::presetVersion, reads);
+    CHECK(foreign.result.status == hba::host::PresetFileStatus::notPreset);
+    CHECK(foreign.text.empty());
+    // One of its own, as it saves them, is taken.
+    REQUIRE(
+        folder.getChildFile("mine.json").replaceWithText(lc::serialisePresetJson(processor->presets.all().front())));
+    CHECK(hba::host::readPresetImport(path("mine.json"), hba::product::presetVersion, reads).result.ok());
+    folder.deleteRecursively();
+}
+
 TEST_CASE("A new instance plays the Cut Breaks preset it shows", "[plugin][presets]") {
     auto processor = makeProcessor();
     CHECK(processor->presets.currentName() == "Cut Breaks");

@@ -25,6 +25,8 @@ std::optional<Song> parsePreset(std::string_view json) { return parseSong(json);
 
 } // namespace
 
+std::optional<Song> Presets::parseUser(std::string_view json) { return parsePreset(json); }
+
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Ligature", "Presets"); }
 
 Presets::Presets() { rescan(); }
@@ -34,7 +36,7 @@ void Presets::rescan() {
         LigaturePresetsData::namedResourceList, LigaturePresetsData::originalFilenames,
         LigaturePresetsData::namedResourceListSize, LigaturePresetsData::getNamedResource, parsePreset, categoryRank,
         true);
-    hba::host::appendUserPresets(presets_, userDirectory(), parsePreset, kUserCategory, true);
+    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, kUserCategory, true);
     if (presets_.empty())
         presets_.push_back(defaultSong());
 }

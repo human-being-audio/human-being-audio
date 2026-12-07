@@ -122,6 +122,15 @@ struct GestureCounter final : juce::AudioProcessorListener {
     void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int index) override { ++begun[index]; }
     void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int index) override { ++ended[index]; }
 };
+
+// How often the host is told its program changed.
+struct ProgramCounter final : juce::AudioProcessorListener {
+    int changed = 0;
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails& details) override {
+        changed += details.programChanged ? 1 : 0;
+    }
+};
 } // namespace
 
 TEST_CASE("Valence processor loads all 72 factory presets with finite bounded stereo audio", "[plugin]") {
@@ -889,5 +898,116 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
         const std::string was = found->category + "/" + std::string(renamed.was);
         CHECK(std::ranges::any_of(vl::kRenamedFavourites,
                                   [&](const auto& r) { return r.was == was && r.is == keyOf(*found); }));
+    }
+}
+
+TEST_CASE("Valence's factory presets are the host's programs, picked as the library picks them", "[plugin][programs]") {
+    ensureJuce();
+    const auto cutoff = vl::ParamId::cutoff1;
+    const auto factoryCutoff = [](const vl::PluginProcessor& p, int index) {
+        vl::Params params;
+        REQUIRE(p.presets.params(index, params));
+        return params[vl::ParamId::cutoff1];
+    };
+
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    const auto entries = proc.presets.entries();
+    const int count = static_cast<int>(hba::product::programs.size());
+    REQUIRE(count == 72);
+    REQUIRE(proc.getNumPrograms() == count);
+    REQUIRE(static_cast<int>(entries.size()) >= count);
+    for (int i = 0; i < count; ++i) {
+        INFO("program " << i);
+        CHECK(proc.getProgramName(i).toStdString() == entries[static_cast<std::size_t>(i)].name);
+    }
+    CHECK(proc.getProgramName(count).isEmpty());
+
+    // Set and get: the factory preset is loaded and the host reads back what it set.
+    const int pick = proc.getCurrentProgram() == 5 ? 6 : 5;
+    proc.setCurrentProgram(pick);
+    CHECK(proc.getCurrentProgram() == pick);
+    CHECK(proc.presets.currentName() == entries[static_cast<std::size_t>(pick)].name);
+    CHECK(proc.currentParams()[cutoff] == Catch::Approx(factoryCutoff(proc, pick)).margin(1.0f));
+
+    // A factory preset loaded in the library is the host's program too, and the host is told; one of the player's
+    // presets leaves it where it was.
+    ProgramCounter counter;
+    proc.addListener(&counter);
+    proc.presets.load(9);
+    CHECK(proc.getCurrentProgram() == 9);
+    CHECK(counter.changed == 1);
+    proc.presets.setCurrentName("Mine");
+    CHECK(proc.getCurrentProgram() == 9);
+    CHECK(counter.changed == 1);
+    proc.removeListener(&counter);
+
+    // With the editor closed a pick is not on the undo list (the editor's model records the steps).
+    {
+        vl::PluginModel model(proc);
+        REQUIRE_FALSE(model.canUndo());
+        proc.setCurrentProgram(11);
+        CHECK_FALSE(model.canUndo());
+    }
+
+    // A session saved on a program and edited after comes back on that program, with its edit kept when the host
+    // sets the program again.
+    proc.setCurrentProgram(12);
+    {
+        vl::PluginModel model(proc);
+        model.begin(cutoff);
+        model.set(cutoff, 4321.0f);
+        model.end(cutoff);
+    }
+    juce::MemoryBlock blob;
+    proc.getStateInformation(blob);
+    {
+        vl::PluginProcessor restored;
+        restored.prepareToPlay(48000.0, 256);
+        restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+        CHECK(restored.getCurrentProgram() == 12);
+        restored.setCurrentProgram(12);
+        CHECK(restored.currentParams()[cutoff] == Catch::Approx(4321.0f).margin(10.0f));
+        restored.setCurrentProgram(13);
+        CHECK(restored.presets.currentName() == entries[13].name);
+    }
+    // So does one saved before programs were kept: its preset's name says which.
+    {
+        auto xml = juce::AudioProcessor::getXmlFromBinary(blob.getData(), static_cast<int>(blob.getSize()));
+        REQUIRE(xml != nullptr);
+        REQUIRE(xml->hasAttribute("hostProgram"));
+        xml->removeAttribute("hostProgram");
+        juce::MemoryBlock earlier;
+        juce::AudioProcessor::copyXmlToBinary(*xml, earlier);
+        vl::PluginProcessor restored;
+        restored.prepareToPlay(48000.0, 256);
+        restored.setStateInformation(earlier.getData(), static_cast<int>(earlier.getSize()));
+        restored.setCurrentProgram(12);
+        CHECK(restored.getCurrentProgram() == 12);
+        CHECK(restored.currentParams()[cutoff] == Catch::Approx(4321.0f).margin(10.0f));
+    }
+
+    // With the editor open a pick is one undo step on the slot being edited, and Undo takes the program back too.
+    {
+        vl::PluginProcessor edited;
+        edited.prepareToPlay(48000.0, 256);
+        vl::PluginModel model(edited);
+        const hba::host::ProgramRoute route(edited.programs, [&model](int index) { model.loadPreset(index); });
+        edited.setCurrentProgram(3);
+        edited.setCurrentProgram(20);
+        CHECK(edited.getCurrentProgram() == 20);
+        CHECK(edited.currentParams()[cutoff] == Catch::Approx(factoryCutoff(edited, 20)).margin(1.0f));
+        model.undo();
+        CHECK(edited.getCurrentProgram() == 3);
+        CHECK(edited.currentParams()[cutoff] == Catch::Approx(factoryCutoff(edited, 3)).margin(1.0f));
+        model.redo();
+        CHECK(edited.getCurrentProgram() == 20);
+
+        // A and B each keep their own: the program follows the slot shown.
+        model.toggleAB();
+        edited.setCurrentProgram(30);
+        CHECK(edited.getCurrentProgram() == 30);
+        model.toggleAB();
+        CHECK(edited.getCurrentProgram() == 20);
     }
 }

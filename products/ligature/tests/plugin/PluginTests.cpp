@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "LinkProcessor.h"
+#include "PluginModel.h"
 #include "PluginProcessor.h"
 #include "lg/renamed.h"
 #include <hba/host/editor_scale.h>
@@ -223,6 +224,36 @@ TEST_CASE("A follower takes the leader's song and plays one part on channel 1", 
         followerBass.push_back(pitch);
     CHECK(!followerBass.empty());
     CHECK(leaderBass == followerBass);
+}
+
+TEST_CASE("A follower refuses a program the host picks, editor open or closed, and the program stays",
+          "[plugin][programs]") {
+    Init init;
+    Host leader;
+    Host follower;
+    auto& processor = *follower.processor;
+    processor.setOutputRole(static_cast<int>(Role::bass));
+    leader.processor->serviceMessageThread();
+    processor.serviceMessageThread();
+    const auto song = processor.presetName();
+    const int before = processor.getCurrentProgram();
+    const int pick = before == 3 ? 4 : 3;
+    REQUIRE(processor.getNumPrograms() > pick);
+
+    processor.setCurrentProgram(pick);
+    CHECK(processor.presetName() == song);
+    CHECK(processor.getCurrentProgram() == before);
+    {
+        PluginModel model(processor);
+        const hba::host::ProgramRoute route(processor.programs, [&model](int index) { model.loadPreset(index); });
+        processor.setCurrentProgram(pick);
+        CHECK(processor.presetName() == song);
+        CHECK(processor.getCurrentProgram() == before);
+    }
+
+    leader.processor->setCurrentProgram(pick);
+    CHECK(leader.processor->getCurrentProgram() == pick);
+    CHECK(leader.processor->presetName() == hba::product::programs[static_cast<std::size_t>(pick)]);
 }
 
 TEST_CASE("Changing Scene while the host is stopped does not start playback", "[plugin]") {

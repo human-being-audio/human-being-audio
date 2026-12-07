@@ -364,6 +364,29 @@ std::string PluginProcessor::presetName() const {
                                     kRenamedPresets);
 }
 
+hba::host::HostPrograms::Bank PluginProcessor::programBank() {
+    hba::host::HostPrograms::Bank bank;
+    bank.names = [this] {
+        std::vector<std::string> names;
+        for (const auto& song : presets.all())
+            names.push_back(song.name);
+        return names;
+    };
+    // As the editor's own load (PluginModel::loadPreset): a follower plays its leader's song.
+    bank.load = [this](int index) {
+        if (outputRole() < 0)
+            loadPreset(index);
+    };
+    bank.currentName = [this] { return presetName(); };
+    bank.setCurrentName = [this](const std::string& name) {
+        state.state.setProperty(kPresetNameProp, toJuce(name), nullptr);
+    };
+    bank.rescan = [this] { presets.rescan(); };
+    bank.userFolder = Presets::userDirectory();
+    bank.reads = hba::host::HostPrograms::readerOf<Presets>();
+    return bank;
+}
+
 void PluginProcessor::pushCommand(const Command& c) {
     const auto scope = commandFifo_.write(1);
     if (scope.blockSize1 > 0)
