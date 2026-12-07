@@ -1,0 +1,10 @@
+{
+    "format": 3,
+    "name": "Tom Drop 1 Beat",
+    "category": "Toms & Perc",
+    "beats": 1,
+    "lanes": {
+        "kick": "...............x",
+        "percA": "............x.xx"
+    }
+}

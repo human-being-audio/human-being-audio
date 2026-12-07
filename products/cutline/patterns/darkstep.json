@@ -1,0 +1,41 @@
+{
+    "format": 3,
+    "name": "Darkstep",
+    "category": "Drum & Bass",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X.........X.....|X.........X.....",
+            "groove": "......x.........|...x.........x..",
+            "detail": "...x............|.......x........"
+        },
+        "snare": {
+            "core": "....X.......X...|....X.......X...",
+            "groove": "........x.......|...............x",
+            "offsetMs": 1
+        },
+        "ghost": {
+            "detail": ".........o......|.....o.......o..",
+            "offsetMs": 1
+        },
+        "hat": {
+            "core": "..x...x...x...x.|..x...x...x...x.",
+            "groove": ".o.o...o.o.o...o|.o.o...o.o.o...o",
+            "detail": "x...x...x...x...|x...x...x...x...",
+            "offsetMs": -1
+        },
+        "percA": {
+            "detail": ".............x..|.....x.....x....",
+            "offsetMs": 1
+        },
+        "percB": {
+            "groove": "X...............|................"
+        }
+    },
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "snare": "........oooxxxxX"
+        }
+    }
+}

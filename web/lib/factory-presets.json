@@ -251,35 +251,69 @@
     "categories": [
       {
         "category": "Bass Music",
-        "presets": ["Bass 140"]
+        "presets": ["Bass 140", "Grime", "Riddim"]
       },
       {
         "category": "Breaks",
-        "presets": ["Breaks"]
+        "presets": ["Breaks", "Broken Beat", "Nu Skool Breaks"]
       },
       {
         "category": "Club",
-        "presets": ["Afro House", "Footwork", "UK Garage"]
+        "presets": [
+          "Afro House",
+          "Footwork",
+          "Rolling Techno",
+          "Speed Garage",
+          "UK Garage"
+        ]
       },
       {
         "category": "Drum & Bass",
-        "presets": ["Jump Up", "Liquid", "Neuro", "Rollers", "Techstep"]
+        "presets": [
+          "Bounce",
+          "Clockwork",
+          "Darkstep",
+          "Deep Roller",
+          "Jump Up",
+          "Liquid",
+          "Neuro",
+          "Neurofunk",
+          "Ride Roller",
+          "Rim Roller",
+          "Rollers",
+          "Shuffler",
+          "Skip Step",
+          "Steppers",
+          "Stutter",
+          "Techstep",
+          "Tom Roller"
+        ]
       },
       {
         "category": "Halftime",
-        "presets": ["Halftime"]
+        "presets": ["Half-Step", "Halftime", "Halftime Dub", "Halftime Swing"]
       },
       {
         "category": "Jungle",
-        "presets": ["Funk Break", "Jungle Break"]
+        "presets": [
+          "Chopped Break",
+          "Darkside",
+          "Drumfunk",
+          "Funk Break",
+          "Hardstep",
+          "Jungle Break",
+          "Ragga"
+        ]
       },
       {
         "category": "MIDI Slicer",
         "presets": [
           "Slicer: Break Arp",
+          "Slicer: Half-Step Chops",
           "Slicer: Liquid Strum",
           "Slicer: Live Clip Re-Slicer",
           "Slicer: Neuro Bass + Stab",
+          "Slicer: Steppers Bass",
           "Slicer: UKG Chord Stabs"
         ]
       },
@@ -294,7 +328,7 @@
       }
     ],
     "kind": "presets",
-    "total": 22
+    "total": 50
   },
   "torus-glide": {
     "categories": [
@@ -358,45 +392,73 @@
       {
         "category": "Clap & Slap",
         "presets": [
+          "Dirty Neuro Clap",
+          "Finger Snap",
+          "Hand Slap",
           "Hyperpop Slap",
           "Layered Neuro Clap",
           "Soft Bounce Industrial Clap",
+          "Thick Body Clap",
+          "Tight Stack Clap",
           "Warehouse Rim Clap"
         ]
       },
       {
         "category": "FX & Hats",
         "presets": [
+          "Grain Shaker",
           "Laser Zap Perc",
+          "Open Trash Hat",
           "Pitch-Drop Impact Boom",
-          "Razor Neuro Hat"
+          "Razor Neuro Hat",
+          "Rising Pitch Zap",
+          "Stutter Blip",
+          "Tight Closed Hat",
+          "Wood Block Knock"
         ]
       },
       {
         "category": "Metallic",
         "presets": [
           "Cyber Pipe Cowbell",
+          "Dark Bell Toll",
           "Digital Wrap Cyber Rim",
           "Glass Bell Perc",
           "Kirchhoff Anvil Hit",
-          "Metallic Bar Gong"
+          "Metallic Bar Gong",
+          "Neuro Metal Stab",
+          "Ride Bell Ping",
+          "Scrap Metal Clang",
+          "Tuned Plate Ping"
         ]
       },
       {
         "category": "Snare",
         "presets": [
+          "Crunch Neuro Snare",
+          "Folded Grime Snare",
           "Halftime Brick Snare",
           "Hollow Clank Snare",
           "Liquid Rim Snare",
           "Neuro Crack 185Hz",
+          "Piccolo Ring Snare",
           "Rectifier Neuro Snare",
+          "Rimshot Crack Snare",
+          "Roller Snap Snare",
+          "Side Stick Click",
+          "Soft Wire Snare",
           "Steel Snap",
-          "Studio Acoustic Brass"
+          "Studio Acoustic Brass",
+          "Wide Air Snare"
         ]
       },
       {
         "category": "Toms",
         "presets": [
+          "Driven Fill Tom",
+          "High Rack Tom",
+          "Low Hand Drum",
+          "Sine Drop Tom",
           "Techno Jungle Tom",
           "Tensioned Floor Tom",
           "Timpani Sub Roll"
@@ -404,7 +466,7 @@
       }
     ],
     "kind": "presets",
-    "total": 22
+    "total": 50
   },
   "lineage": {
     "categories": [
@@ -555,7 +617,10 @@
         "category": "Bass",
         "presets": [
           "Growl Pit",
+          "Liquid Reese",
+          "Neuro Bells",
           "Octave Down Doom",
+          "Root Ring",
           "Sub Safe Fifths",
           "Talking Reese",
           "Tritone Razor",
@@ -565,9 +630,16 @@
       {
         "category": "Drums",
         "presets": [
+          "Break Bed",
           "Break Chords",
+          "Chord Drums",
+          "Comb Sweep",
           "Gated Bell Kit",
+          "Marimba Break",
           "Metal Toms",
+          "Plucked Breaks",
+          "Sus Stabs",
+          "Tuned Hats",
           "Tuned Hiss"
         ]
       },
@@ -575,8 +647,12 @@
         "category": "Freeze",
         "presets": [
           "Breathing Cloud",
+          "Choir Cloud",
+          "Cluster Fog",
+          "Crystal Stabs",
           "Endless Cloud",
           "Glass Halo",
+          "Low Drone",
           "Phrygian Ice"
         ]
       },
@@ -587,19 +663,26 @@
           "Cathedral Bells",
           "Gamelan Steel",
           "Garage Halo",
+          "Hollow Quartal",
           "Iridescent Nines",
+          "Low Strings",
           "Lydian Glass",
-          "Silk Strings"
+          "Silk Strings",
+          "Vowel Strings",
+          "Whole Tone Dream"
         ]
       },
       {
         "category": "Utility",
-        "presets": ["Chord Glue", "Init"]
+        "presets": ["Chord Glue", "Init", "Light Ring"]
       },
       {
         "category": "Vocode",
         "presets": [
           "Cross-Synth Reese",
+          "Eight Bands",
+          "Glass Choir",
+          "Reese Choir",
           "Robot Pulse",
           "Saw Choir",
           "Sidechain Voice",
@@ -608,7 +691,7 @@
       }
     ],
     "kind": "presets",
-    "total": 28
+    "total": 50
   },
   "ligature": {
     "categories": [

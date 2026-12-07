@@ -86,7 +86,7 @@ Stab, or Clip Slice for a captured clip.
 
 ## Factory content
 
-The library contains 46 patterns, 13 fills and 22 factory presets, each with its own eight macros. The preset builder
+The library contains 79 patterns, 17 fills and 50 factory presets, each with its own eight macros. The preset builder
 in `tools/build_presets.py` maps patterns to scenes; `tools/assign_macros.py` writes the macros.
 
 ## Files
