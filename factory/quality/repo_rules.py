@@ -363,6 +363,30 @@ def paid_products(root: Path = ROOT) -> dict[str, str]:
     return {slug: item["name"] for slug, item in products.items() if item.get("tier") == "paid"}
 
 
+PAID_MINIMUM_VERSION = (1, 0, 0)
+_PROJECT_NAME_VERSION = re.compile(r"(?im)^project\((\w+)\s+VERSION\s+(\d+)\.(\d+)\.(\d+)\s")
+
+
+def paid_version_gaps(products: dict[str, str], root: Path = ROOT) -> list[str]:
+    """Paid products whose CMake project version, the one factory/release/release.py releases, is below 1.0.0."""
+    gaps: list[str] = []
+    for slug, name in products.items():
+        path = f"products/{slug}/CMakeLists.txt"
+        project = root / path
+        found = _PROJECT_NAME_VERSION.findall(project.read_text(encoding="utf-8")) if project.is_file() else []
+        if len(found) != 1:
+            gaps.append(f"{name} ({slug}): {path} has no single project(... VERSION x.y.z); give it one, "
+                        "1.0.0 or higher")
+            continue
+        target, *parts = found[0]
+        version = tuple(int(part) for part in parts)
+        if version < PAID_MINIMUM_VERSION:
+            shown = ".".join(parts)
+            gaps.append(f"{name} ({slug}) is {shown}: set project({target} VERSION {shown}) in {path} to "
+                        f"project({target} VERSION 1.0.0) or higher")
+    return gaps
+
+
 def release_note_gaps(products: dict[str, str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """What keeps a paid product's current release note, the one factory/release/release.py publishes for its
     CMake project version, from telling a buyer what the product is and what the version changed, with counts
@@ -992,6 +1016,69 @@ def kit_ordering_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
             if re.search(r"\.onLayout\s*=", body[:rel_pos]):
                 hits.append(f"{path}:{line_no}: call envelopeZone before chaining onto onLayout")
     return hits
+
+
+_KIT_PAGE = re.compile(r"\bmake_unique\s*<\s*(?:hba::kit::)?Page\s*>\s*\(")
+_SIGNATURE = re.compile(r"(\w+)\s*\((?:[^()]|\([^()]*\))*\)\s*(?:const\s*)?(?:noexcept\s*)?(?:->[^{};]*)?$")
+_NOT_FUNCTIONS = {"if", "for", "while", "switch", "catch"}
+_MOTION_EYEBROW = re.compile(r'"MOTION\s+(?:\\xc2\\xb7|·)')
+
+# Station pages (outside the Motion tab) that go without a role line, as (path, function): Lineage's Strata
+# page has no room left in its column, Bench's lane and master pages have none written. Every entry must stay
+# live (role_line_gaps reports one that has a role line or is gone).
+ROLE_LINE_EXEMPT: tuple[tuple[str, str], ...] = (
+    ("products/bench/ui/src/deck.cpp", "lanePage"),
+    ("products/bench/ui/src/deck.cpp", "masterPage"),
+    ("products/lineage/ui/src/deck.cpp", "strataPage"),
+)
+
+
+def _enclosing_function(code: str, pos: int) -> tuple[str, int, str] | None:
+    while True:
+        block = _enclosing_block(code, pos)
+        if block is None:
+            return None
+        open_brace, body = block
+        head = code[:open_brace].rstrip()
+        signature = _SIGNATURE.search(head)
+        if signature and signature.group(1) not in _NOT_FUNCTIONS:
+            return signature.group(1), open_brace, body
+        if re.search(r"\b(?:namespace|class|struct)\b[^;{}()]*$", head):
+            return None
+        pos = open_brace
+
+
+def role_line_gaps(files: Iterable[str], exempt: Collection[tuple[str, str]] = ROLE_LINE_EXEMPT,
+                   root: Path = ROOT) -> tuple[list[str], list[str]]:
+    """Each kit Page a product's deck builds outside its Motion tab (no "MOTION · ..." eyebrow) calls setRole:
+    the plain sentence under the title that says what the page is for."""
+    hits: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for path in sorted(files):
+        if not (path.startswith("products/") and "/ui/src/" in path and path.endswith(".cpp")):
+            continue
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if "make_unique" not in raw:
+            continue
+        code = strip_c(raw, keep_strings=True)
+        for match in _KIT_PAGE.finditer(code):
+            found = _enclosing_function(code, match.start())
+            if found is None:
+                continue
+            name, _, body = found
+            if _MOTION_EYEBROW.search(body):
+                continue
+            if "setRole(" in body:
+                continue
+            if (path, name) in exempt:
+                seen.add((path, name))
+                continue
+            line_no = code.count("\n", 0, match.start()) + 1
+            hits.append(f"{path}:{line_no}: {name} builds a page with no role line")
+    stale = [f"{path}: {name}" for path, name in exempt if (path, name) not in seen]
+    return hits, stale
 
 
 def x11_drag_release_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:

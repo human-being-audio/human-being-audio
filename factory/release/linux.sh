@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The product's Ubuntu archive: every plug-in's VST3 (release.py plugins) and the app, from PAYLOAD as
-# release.py stage lays it out, with LICENSE, README.md and INSTALL.txt.
+# release.py stage lays it out, with LICENSE, the manual (release.py manual) and INSTALL.txt.
 set -euo pipefail
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
@@ -22,7 +22,8 @@ else
     what="the $(printf '%s, ' "${bundles[@]:0:count-1}" | sed 's/, $//') and ${bundles[count-1]} directories"
     copied=bundles
 fi
-cp "products/$PRODUCT/"{LICENSE,README.md} "$root/"
+cp "products/$PRODUCT/LICENSE" "$root/"
+python3 factory/release/release.py manual "$PRODUCT" "$root" --version "$VERSION"
 cat > "$root/INSTALL.txt" <<INSTALL
 $PUBLISHER
 $WEBSITE
@@ -31,6 +32,7 @@ $NAME $VERSION — Ubuntu 26.04 x86_64
 Close your host. Copy $what into ~/.vst3/
 and rescan VST3 plugins in your host. Run Standalone/$NAME to use the app.
 To uninstall, remove the copied $copied and the extracted directory.
+How to play it: $NAME manual.html, beside this file. The newest copy is at $WEBSITE/plugins/$PRODUCT/manual
 Source and dependency pins: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/products/$PRODUCT
 INSTALL
 tar -C "$stage" -czf "dist/$LINUX_FILE" "$NAME"
