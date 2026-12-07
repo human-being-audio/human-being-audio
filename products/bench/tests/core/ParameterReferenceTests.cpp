@@ -1,3 +1,4 @@
+#include "bn/param_help.h"
 #include "bn/params.h"
 
 #include <hba/core/param_reference.h>
@@ -61,8 +62,13 @@ std::string sectionOf(const bn::ParamSpec& spec, std::size_t index) {
 TEST_CASE("The parameter reference matches the table", "[reference]") {
     const std::string json = hba::core::parameterReferenceJson(
         "bench", bn::kParams, [](const bn::ParamSpec& spec, float value) { return bn::formatValue(spec, value); },
-        sectionOf);
+        sectionOf, [](const bn::ParamSpec& spec) { return hba::core::describe(bn::kParamHelp, spec.key); });
     const std::string problem = hba::core::checkParameterReference(BN_PARAMETER_REFERENCE, "bench", json);
     INFO(problem);
     CHECK(problem.empty());
+}
+
+TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
+    for (const auto& problem : hba::core::helpProblems(bn::kParams, bn::kParamHelp))
+        FAIL_CHECK("bn/param_help.h: " << problem);
 }

@@ -322,10 +322,10 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
 # docs/parameters.json for the manual, and the editor shows it on hover and gives it to a screen reader. One on the
 # first list keeps every sentence; every other product is on the second, still to do, so a new product joins one of
 # them and a product leaves the first only by an edit here.
-DESCRIBED_PRODUCTS = ("crestline", "cutline", "datum", "diptych", "ligature", "lineage", "strike-body", "torus-glide",
-                      "tract-form", "valence")
-DESCRIPTIONS_TO_DO = ("aperture", "bench", "conduit", "continuum", "livecut-redux", "pole-field", "prism-vein",
-                      "remanence")
+DESCRIBED_PRODUCTS = ("aperture", "bench", "conduit", "continuum", "crestline", "cutline", "datum", "diptych",
+                      "ligature", "lineage", "livecut-redux", "pole-field", "prism-vein", "remanence", "strike-body",
+                      "torus-glide", "tract-form", "valence")
+DESCRIPTIONS_TO_DO: tuple[str, ...] = ()
 DESCRIPTION_MAX_CHARS = 120
 
 
