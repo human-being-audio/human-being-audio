@@ -640,6 +640,31 @@ def visage_clones(text: str, fetches: dict[str, dict[str, str]] = VISAGE_GIT_FET
     return problems
 
 
+QUEUE_WATCH = ".github/workflows/queue-watch.yml"
+# Events that start a run beside the pull requests and merge-queue entries the watch reads, taking their runners.
+_QUEUE_WATCH_FORBIDDEN = ("pull_request", "pull_request_target", "merge_group", "push")
+
+
+def queue_watch_gaps(text: str) -> list[str]:
+    """What keeps queue-watch.yml from being a quarter-hourly alarm that never competes with CI for runners."""
+    on = re.search(r"^on:[ \t]*(.*)\n((?:[ \t]+.*\n|[ \t]*\n)*)", text, re.M)
+    triggers = set()
+    if on:
+        triggers = set(re.findall(r"[\w-]+", on.group(1).split("#")[0]))
+        triggers |= set(re.findall(r"^  ([\w-]+):", on.group(2), re.M))
+    gaps = []
+    if "schedule" not in triggers or not re.search(r"^\s+- cron: ", on.group(2) if on else "", re.M):
+        gaps.append(f"{QUEUE_WATCH}: no schedule with a cron, so a stalled queue raises no alarm when no agent "
+                    "is watching. Keep `on: schedule: - cron:` in it")
+    for event in sorted(triggers.intersection(_QUEUE_WATCH_FORBIDDEN)):
+        gaps.append(f"{QUEUE_WATCH}: runs on {event}, so it takes a runner from the pull requests and the merge "
+                    "queue it watches. Remove that trigger: the schedule and workflow_dispatch are enough")
+    if not re.search(r"^concurrency:[ \t]*(?:[^\s#]|\n(?:[ \t]+.*\n)*?[ \t]+group:[ \t]*\S)", text, re.M):
+        gaps.append(f"{QUEUE_WATCH}: no top-level concurrency group, so two runs can overlap and file the alarm "
+                    "issue twice. Add `concurrency: group: studio-queue-watch`")
+    return gaps
+
+
 def strip_c(text: str, keep_strings: bool = False) -> str:
     """Replace C/C++ comments (and literals when keep_strings is False) with spaces, preserving line numbers."""
     def blank(match: re.Match[str]) -> str:
