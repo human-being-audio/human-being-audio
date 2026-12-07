@@ -419,6 +419,34 @@ CPMAddPackage(
 """
 
 
+WATCH = ('on:\n  schedule:\n    - cron: "*/15 * * * *"\n  workflow_dispatch:\n\n'
+         'concurrency:\n  group: studio-queue-watch\n  cancel-in-progress: false\n\njobs:\n')
+
+
+class QueueWatchTests(unittest.TestCase):
+    def test_the_queue_watch_runs_on_a_schedule_alone_and_never_overlaps(self):
+        gaps = repo_rules.queue_watch_gaps((repo_rules.ROOT / repo_rules.QUEUE_WATCH).read_text(encoding="utf-8"))
+        if gaps:
+            self.fail("\n".join(gaps))
+
+    def test_queue_watch_gaps_name_each_problem(self):
+        self.assertEqual(repo_rules.queue_watch_gaps(WATCH), [])
+        self.assertEqual(repo_rules.queue_watch_gaps(WATCH.replace("concurrency:\n  group: studio-queue-watch",
+                                                                   "concurrency: studio-queue-watch")), [])
+        cases = {
+            "no schedule": (WATCH.replace('  schedule:\n    - cron: "*/15 * * * *"\n', ""), "no schedule"),
+            "on pull requests": (WATCH.replace("  workflow_dispatch:", "  workflow_dispatch:\n  pull_request:"),
+                                 "runs on pull_request"),
+            "in the merge queue": (WATCH.replace("  workflow_dispatch:", "  merge_group:"), "runs on merge_group"),
+            "inline triggers": (WATCH.replace("on:\n", "on: [push, workflow_dispatch]\nx:\n"), "runs on push"),
+            "no concurrency": (WATCH.replace("concurrency:\n  group: studio-queue-watch\n", ""), "concurrency"),
+        }
+        for case, (text, says) in cases.items():
+            with self.subTest(case):
+                gaps = repo_rules.queue_watch_gaps(text)
+                self.assertTrue(any(says in gap for gap in gaps), gaps)
+
+
 class DependencyTests(unittest.TestCase):
     def test_visage_clones_nothing_from_git(self):
         hits = repo_rules.visage_clones((repo_rules.ROOT / repo_rules.STUDIO_DEPENDENCIES).read_text())
@@ -455,6 +483,31 @@ def _write_tree(root: Path, files: dict[str, str]) -> list[str]:
     return sorted(files)
 
 
+class EmailListTests(unittest.TestCase):
+    def test_the_site_never_sends_a_broadcast(self):
+        hits = repo_rules.broadcast_send_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("The site creates the list's mail as a draft broadcast and the owner sends it by hand from "
+                      "Resend's dashboard: create it with createDraft in web/lib/email-list.ts, and never call a "
+                      "broadcast's send or create one with send: true:\n" + "\n".join(hits))
+
+    def test_broadcast_send_precision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "web/lib/a.ts": 'await fetch(`${RESEND}/broadcasts/${id}/send`, { method: "POST" });\n',
+                "web/lib/b.ts": "await resend.broadcasts.send(id);\n",
+                "web/app/c.ts": 'const body = { segment_id: s, "send": true };\n',
+                "web/lib/d.ts": "const body = { send: true };\n",
+                "web/lib/ok.ts": ('await resend(config, "/broadcasts", { body, method: "POST" }, send);\n'
+                                  "const sendConfirmation = async () => {};\n"),
+                "web/tests/e.test.ts": 'assert.ok(!url.includes("/broadcasts/x/send"));\n',
+                "factory/f.ts": "await resend.broadcasts.send(id);\n",
+            })
+            self.assertEqual([hit.split(":")[0] for hit in repo_rules.broadcast_send_hits(files, root)],
+                             ["web/app/c.ts", "web/lib/a.ts", "web/lib/b.ts", "web/lib/d.ts"])
+
+
 class StudioEngineeringRuleTests(unittest.TestCase):
     def test_product_targets_link_studio_warnings(self):
         gaps = repo_rules.product_warning_gaps(repo_rules.tracked_files())
@@ -475,6 +528,28 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "each product's getTailLengthSeconds() against its engine: render the longest-ringing settings, "
                       "measure where the output stays below -90 dBFS and check the tail covers it (see "
                       "products/continuum/tests/engine/EngineTests.cpp):\n" + "\n".join(gaps))
+
+    def test_every_editor_is_checked_idle(self):
+        gaps = repo_rules.idle_repaint_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("An idle editor (no note sounding, pointer still) must not redraw every tick: it burns the "
+                      "host's CPU while Live plays. Give each product with scripted UI sessions a "
+                      "tests/ui/scripts/idle.txt that releases its notes, lets the picture settle (`tick`, `time`) "
+                      "and ends each page it visits with `still 120`, which fails naming the frames that redrew "
+                      "(see products/pole-field/tests/ui/scripts/idle.txt):\n" + "\n".join(gaps))
+
+    def test_idle_repaint_gaps_name_each_product(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/tests/ui/scripts/stage.txt": "focus 0\n",
+                "products/b/tests/ui/scripts/idle.txt": "tick 60\ntime 120\n",
+                "products/c/tests/ui/scripts/idle.txt": "tick 60\n  still 120\n",
+                "products/d/tests/engine/EngineTests.cpp": "",
+            })
+            gaps = repo_rules.idle_repaint_gaps(["a", "b", "c", "d"], files, root)
+        self.assertEqual(gaps, ["a: no products/a/tests/ui/scripts/idle.txt",
+                                "products/b/tests/ui/scripts/idle.txt: no `still N` line"])
 
     def test_platform_requirements_match_the_build(self):
         gaps = repo_rules.platform_requirement_gaps(repo_rules.tracked_files())
@@ -861,6 +936,54 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             })
             self.assertEqual(len(repo_rules.alert_hue_hits(["a"], set(files), root)), 1)
             self.assertEqual(len(repo_rules.quality_label_hits(["a"], root)), 2)
+
+
+class TestParallelismTests(unittest.TestCase):
+    def test_workflows_leave_test_parallelism_to_the_presets(self):
+        hits = repo_rules.ctest_parallel_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("A workflow sets CTEST_PARALLEL_LEVEL. How many of a product's tests run at once belongs to "
+                      "the product: set execution.jobs in its test presets (products/<product>/CMakePresets.json, "
+                      "as products/tract-form/CMakePresets.json does) or in cmake/native-test-presets.json for "
+                      "every product that includes it, and mark a test that must run alone RUN_SERIAL or "
+                      "RESOURCE_LOCK in its CMake:\n" + "\n".join(hits))
+
+    def test_every_product_offers_the_shared_presets_and_says_how_many_tests_run_at_once(self):
+        gaps = repo_rules.product_test_preset_gaps(repo_rules.studio_products())
+        if gaps:
+            self.fail("CI runs every product's ci, dev and rtsan test presets, developers its engine, check and "
+                      "rtsan presets, and release.yml its release preset. Include cmake/native-test-presets.json, "
+                      "or define the same presets (inheriting tests-<name> from cmake/native-presets.json) with "
+                      "execution.jobs set, as products/tract-form/CMakePresets.json does:\n" + "\n".join(gaps))
+
+    def test_parallelism_gaps_name_each_problem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                ".github/workflows/a.yml": "env:\n  # CTEST_PARALLEL_LEVEL lives in presets\n  CTEST_PARALLEL_LEVEL: 4\n",
+                ".github/workflows/release.yml": "  CTEST_PARALLEL_LEVEL: 1\n",
+                "cmake/native-presets.json": json.dumps({"testPresets": [
+                    {"name": "tests-dev", "hidden": True, "configurePreset": "dev"}]}),
+                "cmake/native-test-presets.json": json.dumps({
+                    "include": ["native-presets.json"],
+                    "testPresets": [{"name": "dev", "inherits": "tests-dev", "execution": {"jobs": 1}}],
+                    "workflowPresets": [{"name": "check"}]}),
+                "products/shared/CMakePresets.json": json.dumps({"include": ["../../cmake/native-test-presets.json"]}),
+                "products/own/CMakePresets.json": json.dumps({
+                    "include": ["../../cmake/native-presets.json"],
+                    "testPresets": [{"name": "four", "hidden": True, "execution": {"jobs": 4}},
+                                    {"name": "dev", "inherits": ["tests-dev", "four"]}],
+                    "workflowPresets": [{"name": "check"}]}),
+                "products/loose/CMakePresets.json": json.dumps({
+                    "include": ["../../cmake/native-presets.json"],
+                    "testPresets": [{"name": "ci", "inherits": "tests-dev"}]}),
+            })
+            self.assertEqual(repo_rules.ctest_parallel_hits(files, root), [
+                ".github/workflows/a.yml:3: CTEST_PARALLEL_LEVEL: 4"])
+            self.assertEqual(repo_rules.product_test_preset_gaps(["shared", "own", "loose"], root), [
+                "products/loose/CMakePresets.json: no `dev` test preset",
+                "products/loose/CMakePresets.json: no `check` workflow preset",
+                "products/loose/CMakePresets.json: test preset `ci` does not set execution.jobs"])
 
 
 if __name__ == "__main__":

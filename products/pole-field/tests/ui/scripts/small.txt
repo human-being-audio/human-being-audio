@@ -1,0 +1,19 @@
+# On a 1366 x 768 screen the editor opens at 80 %: its text stays readable (never under 7.5 px) and every control
+# answers where it is drawn (script coordinates stay in design pixels). Run with presets/neuro-chew.json.
+size 80
+focus 0
+note on
+tick 30
+shot small-morph.png
+# Morph X's value (x 924..1060, y 484..530) takes "40".
+down 944 502
+up 944 502
+type 40
+expect morphX 0.4 0.001
+note off
+focus 7 5
+tick 15
+shot small-responses.png
+focus 7 4
+tick 15
+shot small-matrix.png

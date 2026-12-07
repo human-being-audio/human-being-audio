@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <numeric>
 
 namespace hba::kit {
 
@@ -74,7 +75,9 @@ std::string percentText(float amount) {
 }
 
 // Design-pixel geometry of the editor (it spans a whole deck page, 1280 wide).
-constexpr float kListX = kLeftX, kListW = kLeftW, kSourceY = 100.0f, kRowsY = 136.0f, kRowH = 24.0f;
+// The list stops short of the left column's width: the plot's scale is labelled to the left of the plot, where the
+// playhead and the points at 0 % never reach.
+constexpr float kListX = kLeftX, kListW = kLeftW - 12.0f, kSourceY = 100.0f, kRowsY = 136.0f, kRowH = 24.0f;
 constexpr float kRowsBottom = 274.0f;
 constexpr float kPlotX = kCentreX, kPlotW = 618.0f, kPlotY = 34.0f, kPlotH = 222.0f;
 constexpr float kSideX = 1016.0f, kSideW = 204.0f, kDepthY = 40.0f, kShapesY = 92.0f;
@@ -149,9 +152,9 @@ class MappingEditor final : public Panel {
             const float total = static_cast<float>(routes.size() + 1), shown = static_cast<float>(visible);
             const float trackY = px(kRowsY), trackH = px(kRowH * shown);
             canvas.setColor(t.inkA(0.08f));
-            canvas.rectangle(px(kListX + kListW + 10.0f), trackY, px(2.0f), trackH);
+            canvas.rectangle(px(kListX + kListW + 8.0f), trackY, px(2.0f), trackH);
             canvas.setColor(t.inkA(0.4f));
-            canvas.rectangle(px(kListX + kListW + 10.0f), trackY + trackH * static_cast<float>(scroll_) / total,
+            canvas.rectangle(px(kListX + kListW + 8.0f), trackY + trackH * static_cast<float>(scroll_) / total,
                              px(2.0f), trackH * shown / total);
         }
 
@@ -172,39 +175,31 @@ class MappingEditor final : public Panel {
             const float v = -1.0f + 0.25f * static_cast<float>(k);
             hline(canvas, area.x, edit::toY(inner, v), area.width, line, t.inkA(k == 4 ? 0.16f : 0.045f));
         }
-        text(canvas, context_, "+100", area.x + px(4.0f), edit::toY(inner, 1.0f) + px(1.0f), px(40.0f), px(13.0f), 9.5f,
-             0.38f);
-        text(canvas, context_, "0", area.x + px(4.0f), edit::toY(inner, 0.0f) + px(1.0f), px(40.0f), px(13.0f), 9.5f,
-             0.38f);
-        text(canvas, context_, "-100", area.x + px(4.0f), edit::toY(inner, -1.0f) - px(14.0f), px(40.0f), px(13.0f),
-             9.5f, 0.38f);
+        for (const auto& [v, label] : {std::pair{1.0f, "+100"}, std::pair{0.0f, "0"}, std::pair{-1.0f, "-100"}})
+            text(canvas, context_, label, area.x - px(44.0f), edit::toY(inner, v) - px(6.5f), px(40.0f), px(13.0f),
+                 9.5f, 0.38f, Weight::regular, visage::Font::kRight);
 
         float across = 0.0f;
         const bool live = sourceAcross(m, source, across);
-        // The other destinations, faint, each named where it ends (names pushed apart where curves meet).
-        std::vector<std::pair<float, std::string>> names;
+        // Where every curve ends, for the labels; the other destinations drawn faint, with a dot where each plays now.
+        std::vector<float> ends;
         for (const Held& h : routes) {
-            if (h.slot == context_.mapSlot)
+            const bool isSelected = selected != nullptr && h.slot == context_.mapSlot;
+            const MapCurve map = isSelected            ? activeMap(*selected, bipolar)
+                                 : h.route.map.empty() ? hba::dsp::straightMap(bipolar)
+                                                       : h.route.map;
+            ends.push_back(edit::toY(inner, hba::dsp::evaluateMap(map, 1.0f)));
+            if (isSelected)
                 continue;
-            const MapCurve map = h.route.map.empty() ? hba::dsp::straightMap(bipolar) : h.route.map;
             const visage::Path path = trace(map, inner);
             canvas.setColor(t.inkA(0.26f));
             canvas.stroke(path, 0.0f, 0.0f, width(), height(), px(1.0f));
-            names.emplace_back(edit::toY(inner, hba::dsp::evaluateMap(map, 1.0f)) - px(15.0f),
-                               m.destName(h.route.dest));
             if (live) {
                 const float y = edit::toY(inner, hba::dsp::evaluateMap(map, across));
                 canvas.setColor(t.inkA(0.6f));
                 canvas.circle(edit::toX(inner, across) - px(2.0f), y - px(2.0f), px(4.0f));
             }
         }
-        std::sort(names.begin(), names.end());
-        for (std::size_t i = 1; i < names.size(); ++i)
-            names[i].first = std::max(names[i].first, names[i - 1].first + px(14.0f));
-        for (const auto& [y, label] : names)
-            text(canvas, context_, label, area.x + area.width - px(130.0f),
-                 std::min(y, area.y + area.height - px(14.0f)), px(126.0f), px(13.0f), 9.5f, 0.4f, Weight::regular,
-                 visage::Font::kRight);
         if (selected) {
             const MapCurve map = activeMap(*selected, bipolar);
             const visage::Path path = trace(map, inner);
@@ -236,7 +231,22 @@ class MappingEditor final : public Panel {
                 canvas.setColor(t.accent);
                 canvas.circle(xp - px(3.5f), yp - px(3.5f), px(7.0f));
             }
-        } else {
+        }
+        // Every curve named where it ends, over the curves and the playhead; the selected one first and brighter.
+        for (const EndLabel& label : endLabels(ends, px(14.0f))) {
+            std::vector<std::string> names;
+            bool lit = false;
+            for (const std::size_t i : label.curves) {
+                const bool isSelected = routes[i].slot == context_.mapSlot;
+                names.insert(isSelected ? names.begin() : names.end(), m.destName(routes[i].route.dest));
+                lit = lit || isSelected;
+            }
+            // Ending short of the plot's right edge, where the playhead stands at full travel.
+            text(canvas, context_, sharedName(context_, names, px(126.0f), 9.5f), inner.x + inner.width - px(134.0f),
+                 std::min(label.y - px(15.0f), area.y + area.height - px(14.0f)), px(126.0f), px(13.0f), 9.5f,
+                 lit ? 0.8f : 0.4f, Weight::regular, visage::Font::kRight);
+        }
+        if (!selected) {
             text(canvas, context_, routes.empty() ? "Nothing routed from this source yet" : "", inner.x,
                  inner.y + inner.height * 0.5f - px(8.0f), inner.width, px(16.0f), 12.0f, 0.4f, Weight::regular,
                  visage::Font::kCenter);
@@ -797,6 +807,32 @@ std::unique_ptr<Panel> makeResponsesPage(Context& context) {
     auto& editor = page->own<MappingEditor>(context);
     page->onLayout = [&view = *page, &editor] { editor.setBounds(0.0f, 0.0f, view.width(), view.height()); };
     return page;
+}
+
+std::vector<EndLabel> endLabels(const std::vector<float>& ends, float gap) {
+    std::vector<std::size_t> order(ends.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(), [&ends](std::size_t a, std::size_t b) { return ends[a] < ends[b]; });
+    std::vector<EndLabel> labels;
+    for (const std::size_t i : order) {
+        if (labels.empty() || ends[i] - labels.back().y >= gap)
+            labels.push_back({ends[i], {}});
+        labels.back().curves.push_back(i);
+    }
+    return labels;
+}
+
+std::string sharedName(const Context& context, const std::vector<std::string>& names, float width, float designSize) {
+    for (std::size_t shown = names.size(); shown > 0; --shown) {
+        std::string label;
+        for (std::size_t i = 0; i < shown; ++i)
+            label += (i > 0 ? ", " : "") + names[i];
+        if (shown < names.size())
+            label += " +" + std::to_string(names.size() - shown);
+        if (shown == 1 || textWidth(context, label, designSize) <= width)
+            return label;
+    }
+    return {};
 }
 
 void drawMapGlyph(visage::Canvas& canvas, const Context& context, const Route& route, bool bipolar, float x, float y,

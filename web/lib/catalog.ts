@@ -19,7 +19,8 @@ export type SculptureFormId =
   | "dipole"
   | "panels"
   | "iris"
-  | "spools";
+  | "spools"
+  | "horizon";
 
 export type ProductSlug = keyof typeof studio.products;
 
@@ -569,6 +570,32 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     credits:
       "Includes 36 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
+  crestline: {
+    kind: "Dispersive OTT, Bark clipper & safety limiter",
+    hue: 54,
+    bpm: 172,
+    form: "horizon",
+    tagline:
+      "Dispersive chirp, phase-coherent OTT, 24-band Bark clipping and 4× safety limiting.",
+    alt: "Crestline Waveform Horizon, 24-band Bark masking headroom meter, Dispersive Chirp group-delay canvas and four-stage dynamics workstation interface",
+    body: "A four-stage loudness and crest-control workstation built for masters, drum buses, basses and vocals. Condition transient crest factor with flat-magnitude allpass dispersion while Sub Anchor protects low-end phase, compress cleanly through 257-tap FIR phase-coherent OTT, allocate clipping residual beneath a real-time 24-band Zwicker Bark masking floor, and hold output strictly beneath a 4× inter-sample peak safety ceiling.",
+    features: [
+      [
+        "Flat-magnitude Dispersive Chirp & Sub Anchor",
+        "4-, 8-, 12- and 16-order unity-magnitude biquad allpass cascades keep frequency response flat to ±0.001 dB while lowering peak-to-RMS crest factor ahead of nonlinear stages, with Sub Anchor protecting kick and sub-bass phase integrity.",
+      ],
+      [
+        "Phase-coherent 3-band OTT & 24-band Bark clipper",
+        "Upward-downward RMS multiband compression through 257-tap Blackman–Harris FIR crossovers (nulling below −110 dB at 0% Depth) feeds a 24-band Zwicker Bark perceptual masking clipper with 8× HIIR ADAA2 shaping that slashes audible intermodulation distortion.",
+      ],
+      [
+        "4× safety limiting, Precision/Direct & BS.1770-4",
+        "Hold inter-sample peaks strictly below ceiling with dual-stage Auto Release and continuous stereo Link in Precision mode (256 samples), or switch to Direct mode (0 samples) for live monitoring — complete with live LUFS, PLR, Auto-Gain, Delta and Peer Bus.",
+      ],
+    ],
+    credits:
+      "Includes 34 factory presets with eight loudness-compensated macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
+  },
 };
 
 export const isProductSlug = (value: string): value is ProductSlug =>
@@ -591,6 +618,7 @@ const FAMILY: Partial<Record<ProductSlug, ProductFamily>> = {
   diptych: "effect",
   aperture: "effect",
   remanence: "effect",
+  crestline: "effect",
   cutline: "midi",
   ligature: "midi",
 };
@@ -631,6 +659,7 @@ export const PRODUCTS_BY_SLUG: Record<ProductSlug, Product> = {
   bench: buildProduct("bench"),
   conduit: buildProduct("conduit"),
   continuum: buildProduct("continuum"),
+  crestline: buildProduct("crestline"),
   cutline: buildProduct("cutline"),
   datum: buildProduct("datum"),
   diptych: buildProduct("diptych"),
@@ -670,6 +699,7 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   panels: "Panels",
   iris: "Iris",
   spools: "Spools",
+  horizon: "Horizon",
 };
 
 export const SCULPTURE_FORMS: SculptureForm[] = PRODUCTS.map(
@@ -992,6 +1022,25 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
       "4-Head Fractional Hermite Capstan Transport",
       "Kronecker 4×4 Dub Feedback & Passive Energy Tank",
       "LR4 Mono Sub Anchor & Pure-Wet Transient Shield",
+    ],
+  },
+  {
+    num: "Chapter 18",
+    slug: "crestline",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.crestline.hue,
+    title:
+      "Loudness Without Harshness: Dispersive Allpass Chirps, Phase-Coherent OTT & 24-Band Bark Masking Clipping",
+    summary:
+      "Derive unity-magnitude allpass dispersion that lowers crest factor without changing spectrum, build a 257-tap Blackman–Harris FIR OTT crossover that nulls below −110 dB at rest, allocate clipping error beneath a live 24-band Zwicker Bark masking floor with 8× HIIR ADAA2, and lock inter-sample peaks with a 4× lookahead safety limiter.",
+    topics: [
+      "Unity-Magnitude Dispersive Allpass Chirps",
+      "257-Tap FIR Phase-Coherent 3-Band OTT",
+      "24-Band Zwicker Bark Spreading & Terhardt ATH",
+      "8× HIIR Oversampled ADAA2 Perceptual Clipping",
+      "4× Inter-Sample Peak Lookahead Limiting & BS.1770-4",
     ],
   },
   {
