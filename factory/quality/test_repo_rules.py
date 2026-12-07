@@ -420,6 +420,34 @@ CPMAddPackage(
 """
 
 
+WATCH = ('on:\n  schedule:\n    - cron: "*/15 * * * *"\n  workflow_dispatch:\n\n'
+         'concurrency:\n  group: studio-queue-watch\n  cancel-in-progress: false\n\njobs:\n')
+
+
+class QueueWatchTests(unittest.TestCase):
+    def test_the_queue_watch_runs_on_a_schedule_alone_and_never_overlaps(self):
+        gaps = repo_rules.queue_watch_gaps((repo_rules.ROOT / repo_rules.QUEUE_WATCH).read_text(encoding="utf-8"))
+        if gaps:
+            self.fail("\n".join(gaps))
+
+    def test_queue_watch_gaps_name_each_problem(self):
+        self.assertEqual(repo_rules.queue_watch_gaps(WATCH), [])
+        self.assertEqual(repo_rules.queue_watch_gaps(WATCH.replace("concurrency:\n  group: studio-queue-watch",
+                                                                   "concurrency: studio-queue-watch")), [])
+        cases = {
+            "no schedule": (WATCH.replace('  schedule:\n    - cron: "*/15 * * * *"\n', ""), "no schedule"),
+            "on pull requests": (WATCH.replace("  workflow_dispatch:", "  workflow_dispatch:\n  pull_request:"),
+                                 "runs on pull_request"),
+            "in the merge queue": (WATCH.replace("  workflow_dispatch:", "  merge_group:"), "runs on merge_group"),
+            "inline triggers": (WATCH.replace("on:\n", "on: [push, workflow_dispatch]\nx:\n"), "runs on push"),
+            "no concurrency": (WATCH.replace("concurrency:\n  group: studio-queue-watch\n", ""), "concurrency"),
+        }
+        for case, (text, says) in cases.items():
+            with self.subTest(case):
+                gaps = repo_rules.queue_watch_gaps(text)
+                self.assertTrue(any(says in gap for gap in gaps), gaps)
+
+
 class DependencyTests(unittest.TestCase):
     def test_visage_clones_nothing_from_git(self):
         hits = repo_rules.visage_clones((repo_rules.ROOT / repo_rules.STUDIO_DEPENDENCIES).read_text())

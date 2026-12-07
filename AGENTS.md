@@ -26,7 +26,7 @@
   - `bench` — Phase-coherent 3-way STN & multiband modular FX workstation with drawable Poly-ADAA2 LUTs (JUCE 9 + Visage 1.0)
   - `conduit` — Cross-track acoustic force-field stereo FX with 24-band Bark carving, stereo-azimuth spectral parting, 0° kick-sub phase lock & lock-free Peer Field Bus
   - `diptych` — Dual filter: any two of the shared filter models in series, parallel, left/right or mid/side, with the modulation matrix (JUCE 9 + Visage 1.0)
-- `factory/`: Python release packaging (`factory/release/`), verification (`verify_product.py`, `verify_recall.py`), CI/quality tooling (`factory/quality/`), offline audio demo renderer (`factory/showcase/`), and the parameter references' regenerator (`factory/manuals/parameters.py`).
+- `factory/`: Python release packaging (`factory/release/`), verification (`verify_product.py`, `verify_recall.py`), CI/quality tooling (`factory/quality/`), the merge queue's status and alarm (`factory/release/queue_status.py`, which `.github/workflows/queue-watch.yml` runs every 15 minutes), offline audio demo renderer (`factory/showcase/`), and the parameter references' regenerator (`factory/manuals/parameters.py`).
 - `research/`: offline studies (the gain study drives the Livecut Redux and Tract Form engines; CI compiles it in the factory job) and the Ligature redesign study.
 - `design/`: the studio mark and installer artwork (`design/studio/render-installers.sh`).
 - `docs/`: CI timing and audit trackers (`ci-audit-2026-11-30.md`, `project-audit-2026-12-03.md`, `native-pr-timing.md`).
@@ -42,6 +42,11 @@
 - When an agent is corrected, the fix is a check (a rule there, a `static_assert` or a product test) whose failure message says what to do. Guides and skills hold only what can't be checked.
 - Comments say why, only where the code can't. No narration, no history.
 - Plans, specs and audits go on the HBA ticket and in the PR description; a working copy can sit in the session's scratch folder.
+
+## Merge queue
+- A pull request is its author's until it is on `main`. `python3 factory/release/queue_status.py` shows the queue and ends with the verdict and what to do next.
+- An open `Merge queue: main is red`, `stalled` or `failing` issue means main or the queue needs someone now; Queue watch closes it when main is green and the queue moves again.
+- Cancelling or re-running another agent's run is the owner's call.
 
 ## Listening & Audio Spot-Checks
 - The `read_file` tool supports native audio understanding on `.wav` (`audio/wav`) and `.mp3` (`audio/mpeg`) files (`.flac` is not supported — convert to a temporary `.wav` in the scratch folder with `ffmpeg` if checking a `.flac` demo).
