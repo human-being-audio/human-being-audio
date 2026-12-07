@@ -76,7 +76,7 @@ makeParameterLayout(const SpecRangeT& specs, MakeRangeFn&& makeRange, FormatFn&&
 // audio thread. APVTS's copy (getRawParameterValue) follows only when the parameter's listeners are told, which a
 // learned controller leaves to the message thread. Built on the message thread; value() loads one atomic through
 // JUCE's inline getters, so it is safe on the audio thread. A parameter of a kind JUCE does not ship reads APVTS's
-// copy.
+// copy; an ID the state does not hold is not valid() and reads `fallback`.
 class ParameterReadout {
   public:
     ParameterReadout() = default;
@@ -87,7 +87,6 @@ class ParameterReadout {
         choice_ = dynamic_cast<juce::AudioParameterChoice*>(parameter);
         toggle_ = dynamic_cast<juce::AudioParameterBool*>(parameter);
         whole_ = dynamic_cast<juce::AudioParameterInt*>(parameter);
-        jassert(raw_ != nullptr);
     }
 
     bool valid() const noexcept { return raw_ != nullptr; }
@@ -118,8 +117,10 @@ template <typename ParamsT, typename SpecArrayT> class ParameterSnapshotter {
     static constexpr std::size_t kCount = std::tuple_size_v<SpecArrayT>;
 
     ParameterSnapshotter(const juce::AudioProcessorValueTreeState& state, const SpecArrayT& specs) : specs_(&specs) {
-        for (std::size_t i = 0; i < kCount; ++i)
+        for (std::size_t i = 0; i < kCount; ++i) {
             read_[i] = ParameterReadout(state, toJuce(specs[i].key));
+            jassert(read_[i].valid());
+        }
     }
 
     ParamsT snapshot() const noexcept {

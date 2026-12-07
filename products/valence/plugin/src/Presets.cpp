@@ -3,6 +3,7 @@
 
 #include "ValencePresetsData.h"
 
+#include <hba/host/parameters.h>
 #include <hba/host/preset_bank.h>
 
 #include <algorithm>
@@ -115,8 +116,8 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
     data.name = hba::host::trimPresetName(name);
     data.category = "User";
     for (std::size_t i = 0; i < kParams.size(); ++i) {
-        if (auto* raw = state_.getRawParameterValue(std::string(kParams[i].key)))
-            data.params[static_cast<ParamId>(i)] = raw->load(std::memory_order_relaxed);
+        if (const hba::host::ParameterReadout read(state_, std::string(kParams[i].key)); read.valid())
+            data.params[static_cast<ParamId>(i)] = read.value(kParams[i].def);
     }
     data.curves = curves_.all();
     if (getMatrix_)

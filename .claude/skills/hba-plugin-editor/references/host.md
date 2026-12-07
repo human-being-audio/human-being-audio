@@ -84,8 +84,7 @@ reports milliseconds per ticked-and-drawn frame, sounding and idle (Valence: ~1.
   from `midiLearn()`. The message that completes a learn moves nothing, and a sustain-off (hosts send one on stop)
   never completes one; each later one is snapped to the parameter's steps and, when that changes it, stored with the
   parameter's own `setValue`, which tells no one, so a render plays the same moves and the engine reads the move in
-  that block. So the engine reads parameters through `ParameterReadout` or `ParameterSnapshotter` (`parameters.h`),
-  never through `getRawParameterValue`'s atomic, which APVTS updates only when the host is told. A timer then tells
+  that block (`test_repo_rules.py` holds every read to the parameter's own value, not APVTS's copy). A timer then tells
   the host on the message thread, one gesture per burst (begin, `setValueNotifyingHost`, end), and `save`/`restore`
   give a session saved or loaded before it runs the value that plays, or the session's own. Telling the host from
   the audio thread would run the wrappers' listeners there. Whether a host records the move as automation is not

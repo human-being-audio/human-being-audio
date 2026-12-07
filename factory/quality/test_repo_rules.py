@@ -730,6 +730,42 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "add_executable) for a product made with hba_product_plugin; a product with its own test "
                       "target adds each file to it:\n" + "\n".join(gaps))
 
+    def test_parameters_are_read_through_their_own_value(self):
+        gaps = repo_rules.apvts_copy_read_gaps(set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("A learned MIDI controller sets a parameter's own value on the audio thread "
+                      "(hba/host/midi_learn.h); APVTS's copy (getRawParameterValue, getParameterAsValue) catches up "
+                      "only when the host is told, on the message thread, so an engine reading it hears the move up "
+                      "to a timer tick late and a preset saved from it misses it. Read a parameter through "
+                      "hba::host::ParameterReadout or ParameterSnapshotter (hba/host/parameters.h). A read that must "
+                      "stay goes in APVTS_COPY_READS_ALLOWED in factory/quality/repo_rules.py, counted, with its "
+                      "reason:\n" + "\n".join(gaps))
+
+    def test_apvts_copy_read_gaps_count_each_file_against_its_allowance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/src/Engine.cpp": "gain = state.getRawParameterValue(\"gain\")->load();",
+                "products/a/plugin/src/Ok.cpp": "// getRawParameterValue(\"gain\") is APVTS's copy\n"
+                                                "read = hba::host::ParameterReadout(state, \"gain\");",
+                "products/a/tests/T.cpp": "CHECK(state.getRawParameterValue(\"gain\")->load() == 1.0f);",
+                "modules/m/src/Bound.cpp": "auto v = state.getParameterAsValue (\"mix\");",
+                "products/ligature/plugin/src/LinkProcessor.cpp": "\n".join(
+                    f"p{i} = state.getRawParameterValue(k{i});" for i in range(6)),
+                "products/livecut-redux/src/PluginProcessor.cpp": "// nothing here",
+            })
+            gaps = repo_rules.apvts_copy_read_gaps(set(files), root)
+        self.assertEqual(gaps, [
+            "modules/m/src/Bound.cpp: 1 read(s) of APVTS's copy (getRawParameterValue, getParameterAsValue)",
+            "modules/plugin-host/include/hba/host/parameters.h: APVTS_COPY_READS_ALLOWED allows 1 read(s), it has "
+            "0; lower the count, or drop the entry",
+            "products/a/plugin/src/Engine.cpp: 1 read(s) of APVTS's copy (getRawParameterValue, getParameterAsValue)",
+            "products/ligature/plugin/src/LinkProcessor.cpp: 6 read(s) of APVTS's copy (getRawParameterValue, "
+            "getParameterAsValue), 5 allowed",
+            "products/livecut-redux/src/PluginProcessor.cpp: APVTS_COPY_READS_ALLOWED allows 1 read(s), it has 0; "
+            "lower the count, or drop the entry",
+        ])
+
     def test_shared_processor_test_gaps_name_each_file_left_out(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -509,6 +509,42 @@ def shared_processor_test_gaps(slugs: Iterable[str], files: Collection[str], roo
     return gaps
 
 
+# APVTS's copy of a parameter: getRawParameterValue's atomic and getParameterAsValue's Value. Both follow the
+# parameter only when its listeners run, which for a learned MIDI controller is on the message thread
+# (hba/host/midi_learn.h): the parameter's own value is the one that plays.
+_APVTS_COPY_READ = re.compile(r"\b(?:getRawParameterValue|getParameterAsValue)\s*\(")
+# Each file allowed to read APVTS's copy: how many reads, and why each must stay.
+APVTS_COPY_READS_ALLOWED: dict[str, tuple[int, str]] = {
+    "modules/plugin-host/include/hba/host/parameters.h": (
+        1, "ParameterReadout itself: APVTS's copy is its read for a parameter of a kind JUCE does not ship"),
+    "products/ligature/plugin/src/LinkProcessor.cpp": (
+        5, "Ligature Link has no MIDI learn, so host automation is all that moves its settings, and the wrappers "
+           "run APVTS's listener in the same call"),
+    "products/livecut-redux/src/PluginProcessor.cpp": (
+        1, "setStateInformation, on the message thread, aligns a discrete parameter with APVTS's copy after "
+           "replaceState skipped it: that copy is what it repairs to"),
+}
+
+
+def apvts_copy_read_gaps(files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Products' and modules' sources (tests aside) that read a parameter through APVTS's copy, beyond what
+    APVTS_COPY_READS_ALLOWED lets each file read."""
+    gaps: list[str] = []
+    counted = {path for path in files if path.startswith(("products/", "modules/")) and "/tests/" not in path
+               and Path(path).suffix in _C_SUFFIXES and (root / path).is_file()}
+    for path in sorted(counted | APVTS_COPY_READS_ALLOWED.keys()):
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace")) if path in counted else ""
+        reads = len(_APVTS_COPY_READ.findall(code))
+        allowed = APVTS_COPY_READS_ALLOWED.get(path, (0, ""))[0]
+        if reads > allowed:
+            gaps.append(f"{path}: {reads} read(s) of APVTS's copy (getRawParameterValue, getParameterAsValue)"
+                        + (f", {allowed} allowed" if allowed else ""))
+        elif reads < allowed:
+            gaps.append(f"{path}: APVTS_COPY_READS_ALLOWED allows {allowed} read(s), it has {reads}; lower the "
+                        "count, or drop the entry")
+    return gaps
+
+
 RELEASE_NOTE_MIN_WORDS = 120
 RELEASE_NOTE_MIN_SUMMARY_WORDS = 40
 _PROJECT_VERSION = re.compile(r"(?im)^project\(\w+\s+VERSION\s+(\d+\.\d+\.\d+)\s")

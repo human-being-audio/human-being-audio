@@ -3,6 +3,7 @@
 
 #include "StrikeBodyPresetsData.h"
 
+#include <hba/host/parameters.h>
 #include <hba/host/preset_bank.h>
 
 #include <algorithm>
@@ -99,8 +100,8 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
     data.name = hba::host::trimPresetName(name);
     data.category = "User";
     for (const auto& spec : paramSpecs()) {
-        if (auto* raw = state_.getRawParameterValue(std::string(spec.key)))
-            data.params.set(spec.id, raw->load(std::memory_order_relaxed));
+        if (const hba::host::ParameterReadout read(state_, std::string(spec.key)); read.valid())
+            data.params.set(spec.id, read.value(spec.def));
     }
     data.routes = matrix_.routes();
     data.macroNames = matrix_.macroNames();
