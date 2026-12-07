@@ -265,6 +265,27 @@ const manual: ProductManual = {
     "mod{n}Swing":
       "Delays every second sixteenth, in Sync and Retrig: 50% is straight and 75% the most.",
   },
+  // products/livecut-redux/README.md's Credits and License.
+  credits: [
+    [
+      "Remy Muller (mdsp @ Smartelectronix) wrote the original Livecut (2003–2004), released under the GPL v2 or later.",
+    ],
+    ["Nick Collins designed the BBCut algorithms Livecut implements."],
+    ["Livecut-GUI 0.1, a JUCE 6 fork, exposed every parameter in a GUI."],
+    [
+      "Sean Dearnaley wrote Livecut Redux, a ground-up rewrite, published by Human Being Audio.",
+    ],
+    [
+      "The editor is set in ",
+      { href: "https://rsms.me/inter/", text: "Inter" },
+      ".",
+    ],
+    [
+      "Livecut Redux builds on ",
+      { href: "https://github.com/juce-framework/JUCE", text: "JUCE" },
+      ", which is dual-licensed under the AGPLv3 and a commercial JUCE licence; Livecut Redux uses it under the AGPLv3, so a closed-source build would need a commercial JUCE licence. The VST3 SDK is MIT-licensed.",
+    ],
+  ],
 };
 
 export default manual;

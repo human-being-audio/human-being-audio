@@ -295,6 +295,29 @@ const GLYPHS: Record<SculptureFormId, ReactNode> = {
       />
     </>
   ),
+  spools: (
+    <>
+      <circle cx="5.2" cy="6.6" fill="none" r="3.2" strokeWidth="1.4" />
+      <circle cx="5.2" cy="6.6" r="0.9" />
+      <circle
+        cx="10.8"
+        cy="6.6"
+        fill="none"
+        opacity="0.55"
+        r="3.2"
+        strokeWidth="1.4"
+      />
+      <circle cx="10.8" cy="6.6" opacity="0.55" r="0.9" />
+      <line
+        strokeLinecap="round"
+        strokeWidth="1.4"
+        x1="3.4"
+        x2="12.6"
+        y1="12.6"
+        y2="12.6"
+      />
+    </>
+  ),
 };
 
 export const GLYPH_FORMS = Object.keys(GLYPHS);

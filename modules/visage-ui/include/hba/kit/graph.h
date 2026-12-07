@@ -60,6 +60,8 @@ class Graph final : public visage::Frame, public Live {
         // Moved only by a press on it: a press elsewhere on the plot leaves it where it is and brings the nearest
         // other handle, if any (for a picture people click to read, or a handle beside the one a click means).
         bool grabOnly = false;
+        // Whether it is there at all (a split that does nothing while its switch is off). Empty: always.
+        std::function<bool()> shown;
     };
 
     explicit Graph(Context& context);
@@ -114,6 +116,7 @@ class Graph final : public visage::Frame, public Live {
   private:
     float unitAlong(const Handle& h, bool horizontal, bool played) const;
     int nearest(float x, float y, float reach, bool bringable = false) const;
+    bool isShown(std::size_t index) const { return !handles_[index].shown || handles_[index].shown(); }
     int primary(const Handle& h) const { return h.x >= 0 ? h.x : h.y; }
     void moveTo(Handle& h, float ux, float uy);
     void nudge(int id, float delta);
@@ -168,9 +171,14 @@ class Trace {
 void drawGrid(visage::Canvas& canvas, const Graph& graph, const Axis& x, const std::vector<GridLine>& xs, const Axis& y,
               const std::vector<GridLine>& ys);
 // What a picture says about the place under the pointer (Graph::describe), drawn beside the pointer at (x, y) and
-// kept inside a frame `width` wide: for a product's own pictures that explain themselves the same way.
-void drawDescription(visage::Canvas& canvas, const Context& ctx, const std::string& said, float x, float y,
-                     float width);
+// kept inside a frame `width` wide (and `height` tall, if given) clear of the points in `avoid` (the handles): for a
+// product's own pictures that explain themselves the same way.
+void drawDescription(visage::Canvas& canvas, const Context& ctx, const std::string& said, float x, float y, float width,
+                     float height = 0.0f, const std::vector<visage::Point>& avoid = {});
+// Where drawDescription puts it: above and right of the pointer, else below, else to its left, whichever first
+// covers none of `avoid`.
+visage::Bounds descriptionBounds(const Context& ctx, const std::string& said, float x, float y, float width,
+                                 float height = 0.0f, const std::vector<visage::Point>& avoid = {});
 // A caption over a plot, at its top left, in the deck's small capitals.
 void drawCaption(visage::Canvas& canvas, const Graph& graph, const std::string& caption);
 // Frequency lines for a log plot from `lo` to `hi` Hz: 50, 100, 200, 500, 1k ... labelled.

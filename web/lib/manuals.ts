@@ -10,11 +10,13 @@ import lineage from "../../products/lineage/docs/parameters.json" with { type: "
 import livecutRedux from "../../products/livecut-redux/docs/parameters.json" with { type: "json" };
 import poleField from "../../products/pole-field/docs/parameters.json" with { type: "json" };
 import prismVein from "../../products/prism-vein/docs/parameters.json" with { type: "json" };
+import remanence from "../../products/remanence/docs/parameters.json" with { type: "json" };
 import strikeBody from "../../products/strike-body/docs/parameters.json" with { type: "json" };
 import torusGlide from "../../products/torus-glide/docs/parameters.json" with { type: "json" };
 import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
 import valence from "../../products/valence/docs/parameters.json" with { type: "json" };
 import type { ProductSlug } from "./catalog.ts";
+import type { Paragraph } from "./inline.ts";
 import apertureManual from "./manuals/aperture.ts";
 import benchManual from "./manuals/bench.ts";
 import conduitManual from "./manuals/conduit.ts";
@@ -27,6 +29,7 @@ import lineageManual from "./manuals/lineage.ts";
 import livecutReduxManual from "./manuals/livecut-redux.ts";
 import poleFieldManual from "./manuals/pole-field.ts";
 import prismVeinManual from "./manuals/prism-vein.ts";
+import remanenceManual from "./manuals/remanence.ts";
 import strikeBodyManual from "./manuals/strike-body.ts";
 import torusGlideManual from "./manuals/torus-glide.ts";
 import tractFormManual from "./manuals/tract-form.ts";
@@ -73,6 +76,9 @@ export interface ProductManual {
   layout: readonly string[];
   pages: readonly ManualPageSection[];
   parameters: Record<string, string>;
+  // Who and what the plug-in is built from and under which licences. Installers carry the manual, not the
+  // product's README, so these are how the people who run it learn them.
+  credits?: readonly Paragraph[];
 }
 
 export interface ReferenceSectionGroup {
@@ -144,6 +150,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   "livecut-redux": normalizeReference(livecutRedux),
   "pole-field": normalizeReference(poleField),
   "prism-vein": normalizeReference(prismVein),
+  remanence: normalizeReference(remanence),
   "strike-body": normalizeReference(strikeBody),
   "torus-glide": normalizeReference(torusGlide),
   "tract-form": normalizeReference(tractForm),
@@ -164,6 +171,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   "livecut-redux": livecutReduxManual,
   "pole-field": poleFieldManual,
   "prism-vein": prismVeinManual,
+  remanence: remanenceManual,
   "strike-body": strikeBodyManual,
   "torus-glide": torusGlideManual,
   "tract-form": tractFormManual,
