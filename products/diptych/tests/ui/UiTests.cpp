@@ -115,4 +115,5 @@ TEST_CASE("Playing a saved shape sets its length and feel only on an independent
     CHECK_FALSE(model.setCurveQuarters(1, 2.0));
     CHECK(dp::kModRateQuarters[static_cast<std::size_t>(model.get(rate))] == 1.0);
     CHECK(model.get(feel) == 1.0f);
+    CHECK(model.openGestures() == 0);
 }
