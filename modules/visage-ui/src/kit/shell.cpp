@@ -36,6 +36,7 @@ void Shell::release() {
     if (field_.parent() != nullptr)
         field_.parent()->removeChild(&field_);
     context_.editText = nullptr;
+    pressed_ = hovered_ = keyed_ = nullptr;
 }
 
 void Shell::finish() {
@@ -124,6 +125,7 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
     case Pointer::down:
     case Pointer::doubleClick:
         pressed_ = target;
+        keyed_ = target;
         target->mouseDown(eventFor(target));
         break;
     case Pointer::drag:
@@ -139,6 +141,14 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
         target->mouseWheel(eventFor(target));
         break;
     }
+}
+
+bool Shell::key(visage::KeyCode code, int modifiers) {
+    for (visage::Frame* frame = keyed_; frame != nullptr; frame = frame->parent()) {
+        if (frame->acceptsKeystrokes() && frame->keyPress(visage::KeyEvent(code, modifiers, true)))
+            return true;
+    }
+    return false;
 }
 
 void Shell::draw() { host_.window().drawWindow(); }

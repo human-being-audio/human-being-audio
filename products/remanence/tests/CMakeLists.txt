@@ -42,6 +42,8 @@ if(TARGET rm_ui)
         add_test(NAME "ui.script.${name}"
             COMMAND rm-ui-snapshot --script "${script}" --no-shots "${PROJECT_SOURCE_DIR}/presets/init.json")
     endforeach()
+    set_tests_properties(ui.script.library PROPERTIES
+        ENVIRONMENT "RM_HARNESS_USER_PRESETS=${CMAKE_CURRENT_BINARY_DIR}/harness-user-presets")
 endif()
 
 if(RM_BUILD_PLUGIN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
