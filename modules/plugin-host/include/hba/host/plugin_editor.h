@@ -371,8 +371,8 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
     }
 
     // What a kit model reads from the processor itself, wired before the view is built so its pages see it: the
-    // on-render Quality (hba/host/render_quality.h) and the CPU use (hba/host/cpu_load.h). The hooks hold the
-    // processor, which outlives the editor.
+    // on-render Quality (hba/host/render_quality.h), MPE (hba/host/mpe.h) and the CPU use (hba/host/cpu_load.h). The
+    // hooks hold the processor, which outlives the editor.
     static bool hookSession(ModelT& model, ProcessorT& owner) {
         if constexpr (requires {
                           model.setRenderQuality;
@@ -380,6 +380,13 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
                       }) {
             model.renderQuality = [&owner] { return owner.renderQuality.step(); };
             model.setRenderQuality = [&owner](int step) { owner.renderQuality.set(step); };
+        }
+        if constexpr (requires {
+                          model.setMpe;
+                          owner.mpe.set(true);
+                      }) {
+            model.mpe = [&owner] { return owner.mpe.on(); };
+            model.setMpe = [&owner](bool on) { owner.mpe.set(on); };
         }
         if constexpr (requires {
                           model.cpuLoad;

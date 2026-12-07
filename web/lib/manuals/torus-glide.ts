@@ -106,117 +106,42 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
-    mode: "Spiral: a Shepard-Risset tone that climbs or falls for ever. Copedent: five voices bending through four chords. Möbius: the four chords in a loop that rises an octave each time round.",
-    rootKey:
-      "The key: what the drone and the note readout play (in octave 2), and the root Scale Gravity uses.",
-    scale:
-      "The scale whose notes Scale Gravity pulls the voices toward in Scale Wells and Hybrid.",
-    timbre:
-      "The oscillator every partial and voice plays: Reese Saw, Pure Sine, Formant Choir (its formant follows Filter), Wavefold FM (its depth follows Drive), Pulse Sub, Glass Bell or Super Organ.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
     filterHz:
-      "The filter’s cutoff, shown with its note. In FreqShift it sets the shift instead: 155 Hz per octave away from 800 Hz, up to 780 Hz. A full route moves it three octaves.",
-    filterRes:
-      "The filter’s resonance. In VariSlope it also sets the slope, steeper as it rises.",
-    drive:
-      "How hard the body drives the shaper, mixed in fully from 80%. It also sets the Wavefold FM and Glass Bell timbres’ fold and the Post-P1 filter’s drive.",
-    space:
-      "The halo: how much chorus and reverb is mixed in above the sub, and how long it rings.",
-    spiralDir:
-      "Rise climbs one ratio step per cycle; Fall falls; Pendulum rises a step and returns within each cycle. In Möbius, Fall turns the loop backwards.",
-    loopBars:
-      "CYCLE: how long one cycle is, from half a bar to 16 bars of four beats. It sets the spiral’s step, Möbius’ turn with Auto-Morph, the Risset gate and the bounce’s length.",
-    spiralRatio:
-      "How far apart the seven copies are, and so how far the spiral moves each cycle: an octave, a fifth, a tritone (6 semitones), a minor third or the Bohlen-Pierce step (about 14.6 semitones).",
-    spiralStack:
-      "The chord on the spiral: Single Bass, Power Fifth, Phrygian b9, Tritone Dyad, Quartal Dark or Minor 9th. Each note plays its own seven copies.",
+      "Shown with its note. FreqShift’s shift goes up to 780 Hz, and a full route moves the cutoff three octaves.",
+    drive: "It is mixed in fully from 80%.",
+    loopBars: "A bar is four beats; it also sets the bounce’s length.",
+    spiralRatio: "The Bohlen-Pierce step is about 14.6 semitones.",
     bellCenter:
-      "Where the bell is loudest, shown with its note. In Spiral it follows the root, three quarters of an octave per octave from octave 2; in Möbius it sits within the four wrapped octaves. Copedent has no bell.",
-    bellWidth: "How wide the bell is, and so how many copies sound at once.",
-    phaseOffset:
-      "Moves the cycle against the bar, by up to a whole cycle. Not a modulation destination.",
-    rissetGate:
-      "Pulses the body with a train of pulses that speeds up across each cycle. At full the body dips to 12% between pulses and the sub to 78%. Off below 0.5%.",
-    voicingPack:
-      "Loads one of eight packs of four chords, replacing chords you have edited.",
-    morph:
-      "Copedent: where the voices are between chord A (0%) and chord D (100%). Möbius: where they are round the loop, or an offset to the turn with Auto-Morph on.",
+      "Shown with its note. Spiral’s follows the root from octave 2; in Möbius it sits within the four wrapped octaves. Copedent has no bell.",
+    phaseOffset: "Not a modulation destination.",
+    rissetGate: "At full the sub dips to 78% with it. Off below 0.5%.",
+    voicingPack: "There are eight packs.",
     morphAuto:
-      "Möbius turns once per cycle, and Morph offsets the turn; routes from the modulators to Morph are set aside. Copedent ignores it.",
-    gravity:
-      "How hard the voices are pulled toward notes as they glide, so a bend lingers near them.",
-    gravityMode:
-      "Scale Wells: toward the notes of the key and scale. Just Intonation: toward just intervals above voice 1. Hybrid: both.",
-    stagger:
-      "How far apart in time the voices start their move between two chords. At 0 they move together.",
-    staggerOrder:
-      "Which voices move first: Inner First, Low to High, High to Low or Outside In.",
-    anchorSub:
-      "In Copedent, voice 1 holds chord A’s first note through every chord, as a drone.",
-    detune:
-      "How far apart the two oscillators of each partial and voice are, in cents.",
-    width:
-      "Sends the oscillator pair’s difference to the sides and spreads the chord voices across the stereo field. The sub stays mono.",
-    pulseWidth: "The Pulse Sub timbre’s duty cycle.",
-    subAnchor: "The mono sub’s level.",
-    subWarmth:
-      "Adds a saturated, low-passed copy of the sub, faded in over its first 5%.",
-    subCutoff:
-      "The Linkwitz-Riley crossover between the mono sub and the stereo body. A full route moves it an octave.",
-    driveModel:
-      "Which of the eleven curves the shaper drives the body through.",
+      "Routes from the modulators to Morph are set aside. Copedent ignores it.",
+    stagger: "At 0 the voices move together.",
+    subWarmth: "It fades in over its first 5%.",
+    subCutoff: "A Linkwitz-Riley crossover; a full route moves it an octave.",
+    driveModel: "Eleven curves in all.",
     filterMode:
-      "LP 12, LP 24, Bandpass, Neuro Notch (a notch at the cutoff and a lift above it), Post-P1 (a four-pole ladder), Stagger 5 (five resonant bands around the cutoff), FreqShift (moves every frequency, left up, right down) or VariSlope.",
-    glideMs:
-      "How long the root takes to glide 90% of the way to a new note. At 0 it jumps.",
-    attackMs: "The time to 90% of the note’s level.",
-    releaseMs: "The time a released note takes to fall to −60 dB.",
-    retrig:
-      "Starts the cycle (the spiral, Möbius’ turn and the Risset gate) again from each note that starts from silence. Off, the cycle follows the bar.",
+      "Neuro Notch also lifts above its notch, Post-P1 is a four-pole ladder, and FreqShift moves the left channel up and the right down.",
     limiter:
-      "On: a true-peak limiter holds the output under −0.5 dBFS, with 1.5 ms of look-ahead. Off: a soft clip from −1.1 dBFS. The latency is the same either way.",
-    outputDb: "The output level.",
+      "It looks 1.5 ms ahead; off, the clip starts at −1.1 dBFS. The latency is the same either way.",
     bypass:
-      "The host’s own bypass switch, which the editor never shows. On, Torus Glide is silent and ends its MPE notes. Presets and undo leave it alone.",
+      "The host’s own bypass switch, which the editor never shows. Presets and undo leave it alone.",
     padProgram:
-      "The world the pad plays: Spiral, Möbius, Copedent, Abyss, Risset or Void. Picking Spiral, Möbius or Copedent in the editor also sets the mode; Möbius loads the Möbius Dim7 pack unless the chords are your own or a Möbius pack is set.",
-    padX: "Where the world’s dot sits across: what the world’s X plays while it is pressed or held. Also the Pad X source, which any route can read, pressed or not. Undo and A/B leave it alone.",
-    padY: "Where the world’s dot sits up: what the world’s Y plays while it is pressed or held. Also the Pad Y source, which any route can read, pressed or not. Undo and A/B leave it alone.",
-    padTouch:
-      "On while you press on the world: the world acts and, with no key held, plays the Root Key in octave 2. Not saved in presets.",
-    padHold:
-      "DRONE on the stage: holds the world on and plays the Root Key in octave 2 until you turn it off. Not saved in presets.",
-    "mod{n}Speed":
-      "Reads the modulator’s cycle faster or slower, in musical steps from ÷4 to ×4. The one modulator value a host can automate.",
+      "Picking Spiral, Möbius or Copedent in the editor also sets the mode; Möbius loads the Möbius Dim7 pack unless the chords are your own or a Möbius pack is set.",
+    padX: "Also the Pad X source, which any route can read, pressed or not. Undo and A/B leave it alone.",
+    padY: "Also the Pad Y source, which any route can read, pressed or not. Undo and A/B leave it alone.",
+    padTouch: "Not saved in presets.",
+    padHold: "DRONE on the stage. Not saved in presets.",
+    "mod{n}Speed": "The one modulator value a host can automate.",
     quality:
-      "How far the shaper is oversampled. Presets don’t change it, and undo skips it. A bounce always renders at 8×.",
-    mpeOut:
-      "Sends the five voices from the MIDI output as MPE notes on channels 2 to 6, bending as they glide. Incoming MIDI is not passed through.",
-    mpeRange:
-      "The pitch-bend range MPE out uses and sends to each channel: 12, 24 or 48 semitones.",
-    keySwitch:
-      "In Copedent and Möbius, C0 to D#0 slide the voices to chord A to D instead of playing. In Spiral they play as notes.",
-    "mod{n}On": "Turns the modulator on. Off, it sends nothing.",
-    "mod{n}Rate":
-      "The modulator’s length, from 32 bars to 1/32, in every mode but Free and Free R.",
-    "mod{n}Phase": "Where the modulator’s cycle starts.",
-    "mod{n}Depth": "How far the modulator moves what it is routed to.",
-    "mod{n}Shape":
-      "The modulator’s wave. Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
-    "mod{n}Follow":
-      "Own, or another modulator whose shape this one plays at Ratio.",
-    "mod{n}Ratio": "How fast a follower runs against its leader.",
-    "mod{n}Mode":
-      "Sync follows the host’s position; Retrig restarts on each note; Envelope plays once from the note; Free and Free R run in Hz, Free R restarting on each note.",
-    "mod{n}Hz": "The modulator’s rate in the Free modes.",
-    "mod{n}Sustain":
-      "In Envelope mode, where the shape holds while the note is held.",
-    "mod{n}Loop":
-      "In Envelope mode, repeats the shape up to the sustain point while the note is held.",
-    "mod{n}Feel":
-      "Plays the length straight, dotted (×1.5) or as a triplet (×2/3).",
-    "mod{n}Swing":
-      "Delays every second sixteenth, in Sync and Retrig: 50% is straight, 75% the most.",
+      "Presets don’t change it, and undo skips it. A bounce always renders at 8×.",
+    mpeOut: "Incoming MIDI is not passed through.",
+    mpeRange: "The range is sent to each channel.",
+    keySwitch: "In Spiral they play as notes.",
+    "mod{n}Shape": "ADSR is a rise, fall, plateau and release.",
   },
 };
 

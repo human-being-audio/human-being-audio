@@ -1,3 +1,4 @@
+#include "lc/param_help.h"
 #include "lc/params.h"
 
 #include <hba/core/param_reference.h>
@@ -58,8 +59,14 @@ std::string sectionOf(const lc::ParamSpec& spec, std::size_t) {
 TEST_CASE("The parameter reference matches the table", "[core][reference]") {
     const std::string json = hba::core::parameterReferenceJson(
         "livecut-redux", lc::kParamSpecs,
-        [](const lc::ParamSpec& spec, float value) { return lc::formatValue(spec, value); }, sectionOf);
+        [](const lc::ParamSpec& spec, float value) { return lc::formatValue(spec, value); }, sectionOf,
+        [](const lc::ParamSpec& spec) { return hba::core::describe(lc::kParamHelp, spec.key); });
     const std::string problem = hba::core::checkParameterReference(LC_PARAMETER_REFERENCE, "livecut-redux", json);
     INFO(problem);
     CHECK(problem.empty());
+}
+
+TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
+    for (const auto& problem : hba::core::helpProblems(lc::kParamSpecs, lc::kParamHelp))
+        FAIL_CHECK("lc/param_help.h: " << problem);
 }

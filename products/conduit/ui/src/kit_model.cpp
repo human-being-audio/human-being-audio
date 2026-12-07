@@ -3,6 +3,7 @@
 #include "cd/ui/model.h"
 
 #include "cd/modulators.h"
+#include "cd/param_help.h"
 
 #include <hba/ui/movement_edit.h>
 
@@ -62,6 +63,7 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
             p.skew = s.skew;
             p.unit = unitText(s.unit);
             p.choices = s.choices;
+            p.description = hba::core::describe(kParamHelp, s.key);
         }
         const auto engrave = [&t](ParamId id, float major, float minor, float pxPerUnit = 0.0f) {
             auto& p = t[static_cast<std::size_t>(id)];

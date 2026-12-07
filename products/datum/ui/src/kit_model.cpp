@@ -3,6 +3,8 @@
 // curves. The table already follows the kit's conventions (kit skew, % stored 0..1), so this only maps it.
 #include "dt/ui/model.h"
 
+#include "dt/param_help.h"
+
 #include <hba/core/value_text.h>
 
 #include <algorithm>
@@ -40,6 +42,7 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
             p.skew = s.skew;
             p.unit = hba::core::unitSymbol(s.unit);
             p.choices = s.choices;
+            p.description = hba::core::describe(kParamHelp, s.key);
             p.mutate = s.mutate;
         }
         // Scales whose ticks are information: phases in quarter turns, levels in decibels.

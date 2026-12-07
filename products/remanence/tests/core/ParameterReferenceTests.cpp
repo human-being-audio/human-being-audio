@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "rm/param_help.h"
 #include "rm/params.h"
 
 #include <hba/core/param_reference.h>
@@ -43,8 +44,13 @@ std::string sectionOf(const rm::ParamSpec& spec, std::size_t) {
 TEST_CASE("The parameter reference matches the table", "[reference]") {
     const std::string json = hba::core::parameterReferenceJson(
         "remanence", rm::kParams, [](const rm::ParamSpec& spec, float value) { return rm::formatValue(spec, value); },
-        sectionOf);
+        sectionOf, [](const rm::ParamSpec& spec) { return hba::core::describe(rm::kParamHelp, spec.key); });
     const std::string problem = hba::core::checkParameterReference(RM_PARAMETER_REFERENCE, "remanence", json);
     INFO(problem);
     CHECK(problem.empty());
+}
+
+TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
+    for (const auto& problem : hba::core::helpProblems(rm::kParams, rm::kParamHelp))
+        FAIL_CHECK("rm/param_help.h: " << problem);
 }
