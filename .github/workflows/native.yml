@@ -137,7 +137,7 @@ jobs:
           key: ccache-modules-${{ github.sha }}
           restore-keys: ccache-modules-
       - name: Install toolchain
-        timeout-minutes: 13
+        timeout-minutes: 20
         run: bash cmake/apt-install.sh build-essential ca-certificates ccache clang-22 cmake git ninja-build
       - run: cmake -S modules -B modules/build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build modules/build
@@ -215,7 +215,7 @@ jobs:
             ccache-ubuntu-
       - name: Install build dependencies
         working-directory: .
-        timeout-minutes: 13
+        timeout-minutes: 20
         run: xargs -a cmake/ubuntu-26.04-packages.txt bash cmake/apt-install.sh clang-tidy-22
       # The ci preset is Release without LTO; release.yml builds the shipped LTO binaries.
       - run: cmake --preset ci
@@ -302,7 +302,7 @@ jobs:
             ccache-rtsan-
       - name: Install LLVM and engine build dependencies
         working-directory: .
-        timeout-minutes: 13
+        timeout-minutes: 20
         run: bash cmake/apt-install.sh build-essential ca-certificates ccache clang-22 cmake git libclang-rt-22-dev ninja-build
       - id: tests
         run: cmake --workflow --preset rtsan
