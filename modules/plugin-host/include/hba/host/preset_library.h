@@ -62,6 +62,22 @@ class PresetLibrary {
     PresetLibrary(const PresetLibrary&) = delete;
     PresetLibrary& operator=(const PresetLibrary&) = delete;
 
+    // Imports `files` into the player's folder, as the import dialog's choice does.
+    void importFiles(std::vector<std::filesystem::path> files) {
+        inBackground(
+            [files = std::move(files)] {
+                std::vector<PresetImport> read;
+                for (const auto& file : files)
+                    read.push_back(readPresetImport(file, hba::product::presetVersion));
+                return read;
+            },
+            [this](std::vector<PresetImport> read) {
+                for (auto& item : read)
+                    imports_.push_back(std::move(item));
+                importNext();
+            });
+    }
+
   private:
     struct Target {
         std::string name, category;
@@ -240,22 +256,12 @@ class PresetLibrary {
                                   for (const auto& file : chooser.getResults())
                                       files.push_back(utf8Path(file.getFullPathName().toStdString()));
                                   importFolder_ = chooser.getResults().getFirst().getParentDirectory();
-                                  inBackground(
-                                      [files] {
-                                          std::vector<PresetImport> read;
-                                          for (const auto& file : files)
-                                              read.push_back(readPresetImport(file, hba::product::presetVersion));
-                                          return read;
-                                      },
-                                      [this](std::vector<PresetImport> read) {
-                                          for (auto& item : read)
-                                              imports_.push_back(std::move(item));
-                                          importNext();
-                                      });
+                                  importFiles(std::move(files));
                               });
     }
 
-    // One file at a time: each may ask about a clash, or report why it was not taken.
+    // One file at a time: each may ask about a clash, or report why it was not taken. The next is posted, never
+    // called: a file that asks nothing finishes inside openWith, and thousands in a row would nest that deep.
     void importNext() {
         if (busy_)
             return;
@@ -265,8 +271,12 @@ class PresetLibrary {
         imports_.pop_front();
         busy_ = true;
         const auto next = [this] {
-            busy_ = false;
-            importNext();
+            juce::MessageManager::callAsync([this, alive = std::weak_ptr<bool>(alive_)] {
+                if (const auto live = alive.lock(); !live || !*live)
+                    return;
+                busy_ = false;
+                importNext();
+            });
         };
         if (!item.result) {
             tell("Preset not imported", describePresetFile(item.result, hba::product::name, "be imported"), next);

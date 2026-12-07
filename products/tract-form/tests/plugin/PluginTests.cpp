@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <thread>
 #include <vector>
 
@@ -928,4 +929,45 @@ TEST_CASE("a program the host picks with the editor closed lets go of the preset
     // Never ready to drag out under the new preset's name.
     CHECK(processor.resampler.state() == ui::ResampleState::idle);
     CHECK(processor.resampler.file() == juce::File{});
+}
+
+TEST_CASE("an import of many files takes one file a message, so the stack never grows with the count",
+          "[plugin][presets]") {
+    Host host;
+    PluginModel model(host.processor);
+    juce::Component over;
+    auto& bank = host.processor.programs.bank();
+    const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                          .getChildFile("hba-import-" + juce::String(juce::Random::getSystemRandom().nextInt64()));
+    const auto source = root.getChildFile("Chosen");
+    const auto folder = root.getChildFile("Presets");
+    REQUIRE(source.createDirectory());
+    const auto userFolder = bank.userFolder;
+    bank.userFolder = folder;
+
+    constexpr int kFiles = 20;
+    std::vector<std::filesystem::path> files;
+    for (int i = 0; i < kFiles; ++i) {
+        const auto file = source.getChildFile("p" + juce::String(i) + ".json");
+        REQUIRE(file.replaceWithText("{\"name\": \"Imported " + juce::String(i) + "\"}"));
+        files.push_back(hba::host::utf8Path(file.getFullPathName().toStdString()));
+    }
+    const auto imported = [&folder] { return folder.getNumberOfChildFiles(juce::File::findFiles, "*.json"); };
+    {
+        hba::host::PresetLibrary library(host.processor.programs, model, over);
+        library.importFiles(files);
+        // The files are read on a worker; once back, each is written by a message of its own. (JUCE's macOS queue
+        // delivers up to four messages a turn, so a turn may write a few; all twenty at once means they nested.)
+        for (int turn = 0; turn < 2000 && imported() == 0; ++turn) {
+            juce::Thread::sleep(1);
+            runMessageLoop();
+        }
+        CHECK(imported() > 0);
+        CHECK(imported() < kFiles);
+        for (int turn = 0; turn < kFiles * 2 && imported() < kFiles; ++turn)
+            runMessageLoop();
+        CHECK(imported() == kFiles);
+    }
+    bank.userFolder = userFolder;
+    root.deleteRecursively();
 }
