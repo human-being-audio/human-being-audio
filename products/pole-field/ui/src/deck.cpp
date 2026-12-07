@@ -8,6 +8,7 @@
 #include "panels.h"
 #include "pictures.h"
 
+#include <hba/kit/deck.h>
 #include <hba/kit/field.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/hotspot.h>
@@ -978,48 +979,23 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
     return page;
 }
 
-class Deck final : public Panel {
+class Deck final : public hba::kit::DeckPages<Panel> {
   public:
-    explicit Deck(Context& ctx) : Panel(ctx) {
+    explicit Deck(Context& ctx) : DeckPages(ctx) {
         auto shared = std::make_shared<SharedResponses>(ctx);
-        pages_.push_back(morphPage(ctx));
-        pages_.push_back(filterPage(ctx, shared));
-        pages_.push_back(drivePage(ctx));
-        pages_.push_back(subPage(ctx));
-        pages_.push_back(followPage(ctx));
-        pages_.push_back(imprintPage(ctx));
-        pages_.push_back(outputPage(ctx));
+        addPage(morphPage(ctx));
+        addPage(filterPage(ctx, shared));
+        addPage(drivePage(ctx));
+        addPage(subPage(ctx));
+        addPage(followPage(ctx));
+        addPage(imprintPage(ctx));
+        addPage(outputPage(ctx));
         for (int m = 0; m < kModCount; ++m)
-            pages_.push_back(modPage(ctx, m));
-        pages_.push_back(matrixPage(ctx));
-        pages_.push_back(hba::kit::makeResponsesPage(ctx));
-        pages_.push_back(makeLibrary(ctx));
-        for (auto& page : pages_) {
-            addChild(page.get());
-            page->setVisible(false);
-        }
-        current_ = wanted();
-        pages_[current_]->setVisible(true);
-        reveal_.snap(1.0f);
-    }
-
-    void resized() override { place(); }
-
-    void tick() override {
-        const std::size_t want = wanted();
-        if (want != current_) {
-            pages_[current_]->setVisible(false);
-            pages_[current_]->setAlphaTransparency(1.0f);
-            current_ = want;
-            pages_[current_]->setVisible(true);
-            reveal_.snap(0.0f);
-            reveal_.target = 1.0f;
-            place();
-        }
-        if (reveal_.step(context_.dt, 0.07f)) {
-            place();
-            redraw();
-        }
+            addPage(modPage(ctx, m));
+        addPage(matrixPage(ctx));
+        addPage(hba::kit::makeResponsesPage(ctx));
+        addPage(makeLibrary(ctx));
+        showInitialPage();
     }
 
     void draw(visage::Canvas& canvas) override {
@@ -1029,27 +1005,16 @@ class Deck final : public Panel {
     }
 
   private:
-    std::size_t wanted() const {
+    std::size_t wanted() const override {
         switch (context_.focus) {
         case Focus::motion:
             return static_cast<std::size_t>(kStationCount + std::clamp(context_.motionTab, 0, kResponsesTab));
         case Focus::library:
-            return pages_.size() - 1;
+            return pageCount() - 1;
         default:
             return static_cast<std::size_t>(context_.focus);
         }
     }
-
-    void place() {
-        const float t = smoothstep(reveal_.value);
-        auto& page = *pages_[current_];
-        page.setBounds(0.0f, (1.0f - t) * px(10.0f), width(), height());
-        page.setAlphaTransparency(reveal_.value >= 1.0f ? 1.0f : t);
-    }
-
-    std::vector<std::unique_ptr<visage::Frame>> pages_;
-    std::size_t current_ = 0;
-    Smooth reveal_;
 };
 
 } // namespace
