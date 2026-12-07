@@ -1,6 +1,7 @@
 """Comment scanners and prose matchers behind the repo's rules-as-tests."""
 from __future__ import annotations
 
+import fnmatch
 import io
 import json
 import posixpath
@@ -819,6 +820,7 @@ MEASURED_CLAIMS: tuple[tuple[str, str], ...] = (
     ("products/lineage/README.md", "7-voice analog Reese"),
     ("products/lineage/README.md", "`Analog Reese`"),
     ("products/lineage/ui/src/deck.cpp", "True-peak limiter"),
+    ("products/strike-body/README.md", "`Warm Analog`"),
     ("products/torus-glide/README.md", "4× true-peak look-ahead limiter"),
     ("products/valence/README.md", "**Analog Ladder**"),
     ("products/valence/README.md", "`Analog Boost`"),
@@ -886,6 +888,80 @@ def measured_claim_hits(files: Iterable[str], allow: Collection[tuple[str, str]]
             else:
                 hits.append(f"{path}:{line_no}: {line.strip()}")
     stale = [f"{path}: {snippet!r}" for path, snippet in allow if (path, snippet) not in seen]
+    return hits, stale
+
+
+# Other companies' product names, and artists' names, that a studio product, preset or page never uses to say what
+# it is or sounds like, in anything shipped or published. Names for what a product works with (Cutline's kit maps,
+# DAWs, plug-in formats) are not listed.
+OTHER_MARKS: tuple[str, ...] = (
+    "Virus", "DSP56300", "Nord", "Clavia", "Kemper", "E-MU", "E-mu", "Morpheus", "Proteus", "Buchla", "MS-20",
+    "Korg", "Moog", "Minimoog", "Roland", "MPC", "Akai", "Serum", "Omnisphere", "Kontakt", "Oberheim", "TB-303",
+    "TR-808", "TR-909")
+ARTIST_NAMES: tuple[str, ...] = (
+    "Mefjus", "SOPHIE", "Squarepusher", "Burial", "Photek", "Noisia", "Phace", "Skream", "Aphex Twin", "Goldie",
+    "Calyx", "Teebee", "Dillinja", "Ed Rush", "Alix Perez", "Ivy Lab", "Billain", "Sub Focus", "Skrillex")
+# (name, glob): a file where a listed name may stand. Every entry must still match something.
+ALLOWED_NAMES: tuple[tuple[str, str], ...] = (
+    ("*", "products/*/core/include/*/renamed.h"),  # what a release renamed, so old presets and sessions still load
+    ("Buchla", "products/pole-field/core/src/legacy.cpp"),  # 1.1.3's labels, by which its presets convert
+)
+
+_SHIPPED = re.compile(
+    r"^(?:products/[^/]+/(?:presets|docs|press)/|products/[^/]+/README\.md$"
+    r"|products/[^/]+/(?:core|engine|ui|plugin|src)/|modules/[^/]+/(?:include|src)/"
+    r"|factory/showcase/|web/(?:app|lib|content|public)/|README\.md$|studio\.json$)")
+_NOT_SHIPPED = re.compile(r"(?:^|/)(?:tests?|fixtures)/|(?:^|/)(?:LICEN[CS]E|NOTICE|COPYING)[^/]*$")
+_SHIPPED_TEXT = {".md", ".json", ".ts", ".tsx", ".js", ".mjs", ".txt", ".html", ".cmake"} | _C_SUFFIXES
+
+
+def _shown_text(path: str, text: str) -> list[tuple[int, str]]:
+    """What a file shows: a C++ file's string literals, a CMake file without its comments, any other file whole."""
+    if Path(path).suffix in _C_SUFFIXES:
+        return [(text.count("\n", 0, m.start()) + 1, m.group()) for m in _C_TOKENS.finditer(text)
+                if m.lastgroup not in ("line", "block") and m.group().startswith(('"', 'R"'))]
+    if Path(path).suffix == ".cmake" or Path(path).name == "CMakeLists.txt":
+        text = _strip_cmake_comments(text)
+    return list(enumerate(text.split("\n"), 1))
+
+
+def other_name_hits(files: Iterable[str], names: Iterable[str] = OTHER_MARKS + ARTIST_NAMES,
+                    allow: Collection[tuple[str, str]] = ALLOWED_NAMES,
+                    root: Path = ROOT) -> tuple[list[str], list[str]]:
+    """Each place a listed name stands in shipped or published text or in a shipped file's name (a preset's, a
+    clip's: any case, words split by - or _), and each allowed (name, glob) that matched nothing."""
+    names = tuple(names)
+    in_text = {name: re.compile(rf"(?<![\w-]){re.escape(name)}(?!\w)") for name in names}
+    in_file_name = {name: re.compile(rf"(?<![a-z0-9]){re.escape(name).replace(r'\ ', '[-_ ]')}(?![a-z0-9])", re.I)
+                    for name in names}
+    seen: set[tuple[str, str]] = set()
+    hits: list[str] = []
+
+    def found(path: str, mark: str, where: str) -> None:
+        allowed = [(m, g) for m, g in allow if m in ("*", mark) and fnmatch.fnmatchcase(path, g)]
+        if allowed:
+            seen.update(allowed)
+        else:
+            hits.append(f"{where}: {mark}")
+
+    for path in sorted(files):
+        if not _SHIPPED.match(path) or _NOT_SHIPPED.search(path):
+            continue
+        name = Path(path).name
+        for mark, pattern in in_file_name.items():
+            if pattern.search(Path(name).stem):
+                found(path, mark, f"{path} (its name)")
+        if Path(path).suffix not in _SHIPPED_TEXT and name != "CMakeLists.txt":
+            continue
+        try:
+            text = (root / path).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for number, chunk in _shown_text(path, text):
+            for mark, pattern in in_text.items():
+                if pattern.search(chunk):
+                    found(path, mark, f"{path}:{number}")
+    stale = [f"({mark!r}, {glob!r})" for mark, glob in allow if (mark, glob) not in seen]
     return hits, stale
 
 

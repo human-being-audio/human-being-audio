@@ -289,6 +289,53 @@ class CatalogueNameTests(unittest.TestCase):
             (root / repo_rules.TRADEMARKS).write_text("Ab, Cd Ef and Gh.\n", encoding="utf-8")
             self.assertEqual(repo_rules.trademark_gaps(root), ["TRADEMARKS.md: no '## The marks' section"])
 
+    def test_no_other_companys_product_or_artist_describes_ours(self):
+        hits, stale = repo_rules.other_name_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Another company's product name, or an artist's name, stands in shipped or published text "
+                      "(presets and their file names, release notes, READMEs, press, parameter references, the "
+                      "website, the clips, a plug-in's strings). Say what ours does in its own words. A label or "
+                      "preset renamed keeps its old name in products/<product>/core/include/<ns>/renamed.h, so old "
+                      "presets, sessions and favourites still load. Where a name stands for what a product works "
+                      "with, add (name, glob) to ALLOWED_NAMES in factory/quality/repo_rules.py:\n"
+                      + "\n".join(hits))
+        if stale:
+            self.fail("Remove the entries of ALLOWED_NAMES in factory/quality/repo_rules.py that no longer match "
+                      "anything:\n" + "\n".join(stale))
+
+    def test_other_name_hits_read_what_ships_and_skip_the_rest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/ab/presets/02-mefjus-snap.json": '{"name": "Snap", "shaper": "Buchla"}\n',
+                "products/ab/README.md": "A ladder and an MS-20.\nA Nordic chill, a Moog-ish ladder.\n",
+                "products/ab/core/include/ab/params.h": ('// The Buchla 259 paper.\n'
+                                                         'auto x = "Warm 909"; auto y = virusGrain;\n'),
+                "products/ab/core/include/ab/renamed.h": 'Renamed r{"Buchla", "West Fold"};\n',
+                "products/ab/core/src/legacy.cpp": 'auto old = "Buchla";\n',
+                "products/ab/plugin/CMakeLists.txt": ('# Nord-grade\n'
+                                                      'juce_add_plugin(Ab DESCRIPTION "Nord-grade synth")\n'),
+                "products/ab/tests/core/Tests.cpp": 'CHECK(label == "Buchla");\n',
+                "products/ab/tools/assign.py": "# Like a Serum bank\n",
+                "web/lib/catalog.ts": 'const a = "with MPC swing";\nconst b = "Hyperpop slap";\n',
+                "web/public/audio/ab/04-sophie-slap.mp3": "",
+                "docs/notes.md": "Kemper\n",
+            })
+            hits, stale = repo_rules.other_name_hits(
+                files, allow=(("*", "products/*/core/include/*/renamed.h"), ("Buchla", "products/xy/legacy.cpp")),
+                root=root)
+            self.assertEqual(hits, [
+                "products/ab/README.md:1: MS-20",
+                "products/ab/README.md:2: Moog",
+                "products/ab/core/src/legacy.cpp:1: Buchla",
+                "products/ab/plugin/CMakeLists.txt:2: Nord",
+                "products/ab/presets/02-mefjus-snap.json (its name): Mefjus",
+                "products/ab/presets/02-mefjus-snap.json:1: Buchla",
+                "web/lib/catalog.ts:1: MPC",
+                "web/public/audio/ab/04-sophie-slap.mp3 (its name): SOPHIE",
+            ])
+            self.assertEqual(stale, ["('Buchla', 'products/xy/legacy.cpp')"])
+
 
 GOOD_NOTE = """# Ab 1.2.3
 
