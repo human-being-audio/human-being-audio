@@ -1,3 +1,4 @@
+#include "pv/param_help.h"
 #include "pv/params.h"
 
 #include <hba/core/param_reference.h>
@@ -56,8 +57,14 @@ std::string sectionOf(const pv::ParamSpec& spec, std::size_t) {
 TEST_CASE("The parameter reference matches the table", "[reference]") {
     const std::string json = hba::core::parameterReferenceJson(
         "prism-vein", pv::kParamSpecs,
-        [](const pv::ParamSpec& spec, float value) { return pv::formatValue(spec, value); }, sectionOf);
+        [](const pv::ParamSpec& spec, float value) { return pv::formatValue(spec, value); }, sectionOf,
+        [](const pv::ParamSpec& spec) { return hba::core::describe(pv::kParamHelp, spec.key); });
     const std::string problem = hba::core::checkParameterReference(PV_PARAMETER_REFERENCE, "prism-vein", json);
     INFO(problem);
     CHECK(problem.empty());
+}
+
+TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
+    for (const auto& problem : hba::core::helpProblems(pv::kParamSpecs, pv::kParamHelp))
+        FAIL_CHECK("pv/param_help.h: " << problem);
 }
