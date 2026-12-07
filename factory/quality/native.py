@@ -32,10 +32,9 @@ SHARED_TESTS = re.compile(r"modules/[^/]+/tests/")
 LINUX_TOOLCHAIN = {"cmake/ubuntu-26.04-packages.txt", "cmake/with-window-manager.sh"}
 # macOS-only CI inputs: the cached ccache copy and the Visage patch StudioDependencies.cmake applies only on Apple.
 MACOS_TOOLCHAIN = ("cmake/macos-build-tools.sh", "cmake/patches/macos/")
-# What the modules job compiles (modules/CMakeLists.txt): the dsp, core and studio-ui libraries, visage-ui's curve
-# gestures (which need no Visage), and their tests.
+# What the modules job compiles (modules/CMakeLists.txt), in addition to public module headers and shared tests.
 MODULES_JOB_SOURCES = ("modules/dsp/", "modules/core/", "modules/studio-ui/",
-                       "modules/visage-ui/include/hba/ui/movement_edit.h", "modules/visage-ui/src/movement_edit.cpp",
+                       "modules/visage-ui/src/movement_edit.cpp",
                        "modules/CMakeLists.txt", "cmake/")
 # Products whose build compiles another product's code: Ligature's studio voices build these instruments' core and
 # engine directories and embed their factory presets (products/ligature/voices/CMakeLists.txt).
@@ -68,6 +67,16 @@ RESEARCH_GAIN_SOURCES = (
 # product missing here starts first, its cost unknown.
 MACOS_LONGEST_FIRST = ("continuum", "bench", "valence", "tract-form", "cutline", "lineage", "ligature", "pole-field",
                        "torus-glide", "datum", "strike-body", "prism-vein")
+# Every macOS job of every run shares five hosted runners, so a pull request that a shared change sends to every
+# product holds the merge queue back. Such a pull request builds this sample in place of the rest: Valence, an
+# instrument; Pole Field, an effect with a sidechain bus, whose tests hold both shared macOS-only suites (its
+# MacAboutTests.mm and plugin-host's MacFileDropTests.mm); and Ligature, the largest editor, which also compiles four
+# other instruments' engines. A change that selects only some of these tops the sample up from what it selects, longest
+# first. The sample runs its tests, since it stands in for the products it leaves out. Livecut Redux is never in it: on
+# a pull request livecut.yml's macOS leg runs for Livecut's own files, livecut.yml or pluginval.sh only.
+MACOS_PR_SAMPLE = ("ligature", "valence", "pole-field")
+# A pull request that changes more products' own files than this (a catalogue-wide rename) builds the sample alone.
+MACOS_PR_MOST = 4
 # Repository files outside web/ that the website's own tests read (web/tests/*.test.mjs and release_manifests.py).
 # The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guideExcerpts.test.mjs), and each
 # plug-in's manual is built from its parameter reference (web/lib/manuals.ts).
@@ -121,7 +130,18 @@ def affected(products, changes, root=ROOT):
     return [name for name in products if any(touches(name, p) for p in changes)]
 
 
-def plan_checks(products, changes, version_only=(), root=ROOT):
+def modules_job_source(path):
+    if path.startswith(MODULES_JOB_SOURCES):
+        return True
+    p = Path(path)
+    return (len(p.parts) >= 4 and p.parts[0] == "modules" and p.parts[2] == "include"
+            and p.suffix in HEADERS and not VENDOR.intersection(p.parts))
+
+
+def plan_checks(products, changes, version_only=(), root=ROOT, pull_request=False):
+    """Plan a pull request or a merge-queue run. On macOS a pull request builds and validates the products whose own
+    files it changes, plus MACOS_PR_SAMPLE with its tests when a shared change selects more; the merge queue then builds
+    and tests every selected product before anything reaches main."""
     if changes is not None:
         changes = [p for p in changes if p not in NO_BUILD_INPUTS]
     paths = set(changes or [])
@@ -153,15 +173,32 @@ def plan_checks(products, changes, version_only=(), root=ROOT):
     if native:
         jobs.append("realtime")
     shared_tests = {p for p in cross_platform if SHARED_TESTS.match(p)}
-    if full or any(p.startswith(MODULES_JOB_SOURCES) for p in cross_platform - shared_tests) or any(
+    if full or any(modules_job_source(p) for p in cross_platform - shared_tests) or any(
             names_shared_test(cmake_text(root / "modules" / "CMakeLists.txt"), p, "") for p in shared_tests):
         jobs.append("modules")
     if windows:
         jobs.append("windows")
+    macos_tests = products
+    livecut_macos = "livecut-redux" in native or bool(macos_toolchain)
+    if pull_request:
+        own = [] if changes is None else affected(products, [p for p in cross_platform if p.startswith("products/")],
+                                                  root)
+        if len(own) > MACOS_PR_MOST:
+            own = []
+        picked = [p for p in macos if p in own]
+        if set(macos) - set(picked):
+            sample = [p for p in MACOS_PR_SAMPLE if p in macos]
+            sample += [p for p in longest_first(macos) if p not in sample][:len(MACOS_PR_SAMPLE) - len(sample)]
+            picked += [p for p in sample if p not in picked]
+            macos_tests = sample
+        else:
+            macos_tests = []
+        macos = [p for p in macos if p in picked]
+        livecut_macos = "livecut-redux" in own
     if macos:
         jobs.append("macos")
     # livecut.yml is the cheapest job that fetches pluginval through factory/release/pluginval.sh on macOS and Windows.
-    livecut_all_platforms = "livecut-redux" in native or bool(macos_toolchain) or bool(
+    livecut_all_platforms = livecut_macos or bool(
         paths.intersection({".github/workflows/livecut.yml", "factory/release/pluginval.sh"}))
     livecut_windows_only = "livecut-redux" in windows_products and not livecut_all_platforms
     if livecut_all_platforms or livecut_windows_only:
@@ -179,7 +216,7 @@ def plan_checks(products, changes, version_only=(), root=ROOT):
                   ".github/workflows/note.yml"} for p in paths) or any(
             p.startswith(SHOWCASE_SOURCES) for p in cross_platform - shared_tests):
         jobs.append("factory")
-    return {"products": ubuntu, "macos": longest_first(macos), "windows": windows,
+    return {"products": ubuntu, "macos": longest_first(macos), "macos_tests": macos_tests, "windows": windows,
             "windows_editor_only": windows_editor_only, "livecut_windows_only": livecut_windows_only,
             "research_gain": research_gain, "jobs": jobs}
 
@@ -244,7 +281,8 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
         stale.add("livecut")
     order = ("ubuntu", "realtime", "modules", "windows", "macos", "livecut", "website", "factory")
     return {"products": products if stale & {"ubuntu", "realtime"} else [],
-            "macos": longest_first(plugins) if "macos" in stale else [], "windows": plugins if "windows" in stale else [],
+            "macos": longest_first(plugins) if "macos" in stale else [], "macos_tests": products,
+            "windows": plugins if "windows" in stale else [],
             "windows_editor_only": False, "livecut_windows_only": livecut_windows_only, "research_gain": False,
             "jobs": [job for job in order if job in stale]}
 
@@ -358,6 +396,9 @@ def main():
     plan.add_argument("--base")
     plan.add_argument("--refresh", action="store_true",
                       help="plan a push to main: rerun only the jobs whose saved caches the change made stale")
+    plan.add_argument("--pull-request", action="store_true",
+                      help="plan a pull request: macOS builds and validates the plug-ins whose own files it changes, "
+                           "plus a tested sample (MACOS_PR_SAMPLE) when a shared change selects more")
     check = actions.add_parser("lint")
     check.add_argument("product")
     check.add_argument("build", type=Path)
@@ -374,7 +415,8 @@ def main():
         if args.refresh:
             result = refresh_checks(products, changes, lambda path: cache_keys_changed(args.base, path))
         else:
-            result = plan_checks(products, changes, version_only_projects(products, changes, args.base))
+            result = plan_checks(products, changes, version_only_projects(products, changes, args.base),
+                                 pull_request=args.pull_request)
         for name, value in result.items():
             print(f"{name}={json.dumps(value, separators=(',', ':'))}")
     elif args.action == "lint":

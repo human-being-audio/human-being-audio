@@ -6,6 +6,10 @@ on:
       windows_only:
         type: boolean
         default: false
+      # Pull requests build and validate on macOS; the merge queue and main also build and run the tests there.
+      macos_tests:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -104,13 +108,15 @@ jobs:
         if: runner.os == 'macOS'
         run: tests/release/PreinstallTests.sh
 
-      - name: Configure, build, and test (macOS)
+      - name: Configure, build, and test (macOS; a pull request builds only, the merge queue tests)
         id: mac
         if: runner.os == 'macOS'
+        env:
+          TESTS: ${{ inputs.macos_tests && 'ON' || 'OFF' }}
         run: |
-          cmake --preset dev -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE"
+          cmake --preset dev -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE" -DLC_BUILD_TESTS="$TESTS"
           cmake --build --preset dev
-          ctest --preset dev
+          if [[ "$TESTS" == ON ]]; then ctest --preset dev; fi
 
       - name: Configure, build, and test (Windows)
         id: windows

@@ -11,7 +11,7 @@ per platform.
     bundle.py choices MANIFEST --only PRODUCT...
     bundle.py check-choices MANIFEST SHOWN
     bundle.py nsis MANIFEST OUTPUT
-    bundle.py sign-list MANIFEST PAYLOADS
+    bundle.py manuals|sign-list MANIFEST PAYLOADS
     bundle.py note MANIFEST TEMPLATE OUTPUT
 
 FILE lists the repository's releases as `gh api` gives them (objects with tag_name, draft and
@@ -24,7 +24,9 @@ an `assets` list of names) and prints the edition's newest archived bundle: its 
 whether it holds a bundle.json. `stale` says whether that bundle is behind the newest paid releases,
 so the nightly run delivers only when one moved on; --taken lists, one a line, the bundle versions
 the store holds (store.py bundle-versions), and it prints the version to deliver under: the day's
-date, or the day after the newest bundle when that is taken or newer. `note` writes the edition's read-me note with the
+date, or the day after the newest bundle when that is taken or newer. `manuals` gives each product's payload
+the manual its installers pack, when its payload job did not write one from the release's tag. `note` writes
+the edition's read-me note with the
 bundle's plug-ins and versions. The bundle workflow (.github/workflows/bundle.yml) runs these;
 factory/release/README.md describes the whole flow. Standard library only.
 """
@@ -310,6 +312,20 @@ def _section(slug):
     return "SEC_" + slug.upper().replace("-", "_")
 
 
+def manuals(manifest, payloads):
+    """Gives each product's payload, PAYLOADS/<slug>/, the manual its installers pack beside LICENSE. bundle.yml's
+    payload job writes it from the release's own tag when the tag has web/scripts/manual.ts, so it describes the
+    bundled version. A release from before then gets this checkout's manual, which says it may describe a newer
+    version than the one bundled. Returns the products that got this checkout's."""
+    newest = []
+    for item in manifest["products"]:
+        folder = Path(payloads, item["slug"])
+        if not (folder / release.manual_name(item["name"])).is_file():
+            release.manual(item["slug"], folder, item["version"], newest=True)
+            newest.append(item["slug"])
+    return newest
+
+
 def nsis(manifest):
     """windows-bundle.nsi's generated part: one section per plug-in, and the functions that need
     every section's index (command-line choice, the empty-choice check, keeping newer installed
@@ -365,7 +381,8 @@ def install_txt(manifest):
 
 {manifest['name']} {manifest['version']} — Ubuntu 26.04 x86_64
 
-Each plug-in has its own directory with its VST3 plug-in, standalone app, LICENSE and README.md.
+Each plug-in has its own directory with its VST3 plug-in, standalone app, LICENSE and its manual,
+<plug-in> manual.html, which links to its newest copy on {manifest['website']}.
 Close your host. Copy the .vst3 directories in VST3/ of each plug-in you want into ~/.vst3/
 and rescan VST3 plugins in your host. Run Standalone/<plug-in> to use a plug-in's app.
 To uninstall a plug-in, remove its copied bundles and its directory.
@@ -402,7 +419,7 @@ def main():
             command.add_argument("--delivered", type=Path)
             command.add_argument("--taken", type=Path)
     for name in ("env", "rows", "plugins", "summary", "distribution", "install-txt", "field", "choices", "check-choices",
-                 "nsis", "sign-list", "note"):
+                 "nsis", "manuals", "sign-list", "note"):
         command = commands.add_parser(name)
         command.add_argument("manifest", type=Path)
         if name == "field":
@@ -411,7 +428,7 @@ def main():
             command.add_argument("--only", nargs="+", required=True)
         if name in ("check-choices", "nsis"):
             command.add_argument("path", type=Path)
-        if name == "sign-list":
+        if name in ("sign-list", "manuals"):
             command.add_argument("payloads")
         if name == "note":
             command.add_argument("template", type=Path)
@@ -480,6 +497,9 @@ def run(args):
     elif args.command == "nsis":
         # NSIS reads an include without a byte order mark in the system code page.
         args.path.write_text(nsis(manifest), encoding="utf-8-sig")
+    elif args.command == "manuals":
+        for slug in manuals(manifest, args.payloads):
+            print(f"{slug}: its release has no manual of its own; packing the newest, which says so", file=sys.stderr)
     elif args.command == "sign-list":
         print("\n".join(sign_list(manifest, args.payloads)))
     elif args.command == "note":

@@ -5,6 +5,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { PLATFORMS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
+import { plainText } from "../lib/inline.ts";
+import { installNotes } from "../lib/install-notes.ts";
 import { knownIssuesOf, readKnownIssues } from "../lib/known-issues.ts";
 import {
   PLATFORM_NAMES,
@@ -142,16 +144,21 @@ void test("known issues are the plug-in's own and the studio-wide ones, never pu
 });
 
 void test("macOS install notes explain format customization and how to uninstall bundles", () => {
-  const source = readFileSync(
-    path.join(web, "app", "install-notes.tsx"),
-    "utf-8"
-  );
-  assert.match(source, /Customize/u);
-  assert.match(source, /\/Library\/Audio\/Plug-Ins\/Components/u);
-  assert.match(source, /\/Library\/Audio\/Plug-Ins\/VST3/u);
-  assert.match(source, /\/Applications/u);
-  assert.match(source, /\/Library\/Application Support\/Human Being Audio/u);
-  assert.match(source, /uninstall/iu);
+  for (const product of [undefined, PRODUCTS_BY_SLUG.ligature]) {
+    const macos = installNotes(product).find(({ id }) => id === "macos");
+    assert.ok(macos !== undefined, "the install notes lost their macOS note");
+    const text = macos.paragraphs.map(plainText).join("\n");
+    assert.match(text, /Customize/u);
+    assert.match(text, /\/Library\/Audio\/Plug-Ins\/Components/u);
+    assert.match(text, /\/Library\/Audio\/Plug-Ins\/VST3/u);
+    assert.match(text, /\/Applications/u);
+    assert.match(text, /\/Library\/Application Support\/Human Being Audio/u);
+    assert.match(text, /uninstall/iu);
+  }
+  const ligature = installNotes(PRODUCTS_BY_SLUG.ligature)
+    .flatMap(({ paragraphs }) => paragraphs.map(plainText))
+    .join("\n");
+  assert.match(ligature, /Ligature Link\.component/u);
 });
 
 void test("an unreadable issue list is unknown, not empty", async (t) => {

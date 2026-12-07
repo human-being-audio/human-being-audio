@@ -28,7 +28,16 @@ float tabular(visage::Canvas& canvas, const Context& context, std::string_view s
               visage::Font::Justification just = visage::Font::kLeft, float w = 0.0f, unsigned argb = kInk);
 float tabularWidth(const Context& context, std::string_view s, float designSize, Weight weight = Weight::regular);
 
-// Small tracked capitals: the label voice. Returns the drawn width.
+// What the small capitals draw: every letter raised except a unit's, which keep the case they are written in
+// ("0.68 ms AT 48.0 kHz", "PEAK, dBFS"): "MS" and "DBFS" read as other words.
+std::string capsText(std::string_view s);
+
+// `s` as it fits `width` in plain text: whole if it fits, else its start and its last word with an ellipsis between
+// ("Imprint Gla… A"), so names that differ only at the end stay apart.
+std::string fitText(const Context& context, std::string_view s, float width, float designSize,
+                    Weight weight = Weight::regular);
+
+// Small tracked capitals: the label voice (capsText). Returns the drawn width.
 float caps(visage::Canvas& canvas, const Context& context, std::string_view s, float x, float y, float h,
            float alpha = 0.5f, float designSize = 9.5f, visage::Font::Justification just = visage::Font::kLeft,
            float w = 0.0f, unsigned argb = kInk);

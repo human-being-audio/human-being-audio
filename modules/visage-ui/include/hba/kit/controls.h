@@ -12,10 +12,13 @@
 
 #include <array>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace hba::kit {
+
+class Hotspot;
 
 // A parameter control: keyboard, wheel, double-click reset, focus cue and accessibility.
 class ParamFrame : public visage::Frame, public Live, public hba::ui::ParameterControl {
@@ -86,6 +89,8 @@ class TokenStrip {
     void layout(const Context& context, float width);
     float contentHeight(const Context& context) const;
     int hit(float x, float y) const;
+    // Where item `index` is pressed (what hit() finds there), in the frame's pixels.
+    visage::Bounds cell(int index) const;
     void setHover(int index) { hover_ = index; }
     int hover() const { return hover_; }
     // Returns true while the underline or a fade is still moving.
@@ -268,12 +273,17 @@ class ChoiceRow final : public visage::Frame, public Live {
 
   private:
     void refresh();
+    void placeSpots();
+    void pickAt(int index);
     Context& context_;
     TokenStrip strip_;
     std::function<std::vector<std::string>()> items_;
     std::function<int()> selected_;
     std::function<void(int)> pick_;
     std::vector<std::string> shown_;
+    // Each choice for the keyboard and a screen reader ("Phase", "Magnitude, selected"), stepped with the arrows.
+    std::vector<std::unique_ptr<Hotspot>> spots_;
+    std::vector<Hotspot*> row_;
 };
 
 // A two-state parameter: a small switch with its sentence.

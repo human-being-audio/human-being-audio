@@ -36,6 +36,7 @@ jobs:
       jobs: ${{ steps.plan.outputs.jobs }}
       products: ${{ steps.plan.outputs.products }}
       macos: ${{ steps.plan.outputs.macos }}
+      macos_tests: ${{ steps.plan.outputs.macos_tests }}
       windows: ${{ steps.plan.outputs.windows }}
       windows_editor_only: ${{ steps.plan.outputs.windows_editor_only }}
       livecut_windows_only: ${{ steps.plan.outputs.livecut_windows_only }}
@@ -54,7 +55,7 @@ jobs:
       - id: plan
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-          MODE: ${{ github.event_name == 'push' && '--refresh' || '' }}
+          MODE: ${{ github.event_name == 'push' && '--refresh' || github.event_name == 'pull_request' && '--pull-request' || '' }}
         run: |
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           python3 factory/quality/native.py plan --base "$BASE" $MODE >> "$GITHUB_OUTPUT"
@@ -412,6 +413,7 @@ jobs:
     uses: ./.github/workflows/macos-product.yml
     with:
       product: ${{ matrix.product }}
+      tests: ${{ contains(fromJSON(needs.plan.outputs.macos_tests), matrix.product) }}
 
   livecut:
     needs: plan
@@ -419,6 +421,7 @@ jobs:
     uses: ./.github/workflows/livecut.yml
     with:
       windows_only: ${{ fromJSON(needs.plan.outputs.livecut_windows_only) }}
+      macos_tests: ${{ contains(fromJSON(needs.plan.outputs.macos_tests), 'livecut-redux') }}
 
   website:
     needs: plan
