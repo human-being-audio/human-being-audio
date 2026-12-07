@@ -10,6 +10,8 @@
 #include "Telemetry.h"
 #include "tg/engine.h"
 
+#include <hba/host/midi_learn.h>
+#include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -21,6 +23,7 @@
 namespace tg {
 
 class PluginProcessor final : public juce::AudioProcessor,
+                              public hba::host::MidiLearnHost,
                               private juce::AudioProcessorValueTreeState::Listener,
                               private juce::AsyncUpdater {
   public:
@@ -31,6 +34,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -42,14 +46,15 @@ class PluginProcessor final : public juce::AudioProcessor,
     // The "bypass" parameter is the host's bypass, so hosts show one switch, not two.
     juce::AudioProcessorParameter* getBypassParameter() const override { return state.getParameter("bypass"); }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    int getNumPrograms() override { return programs.count(); }
+    int getCurrentProgram() override { return programs.current(); }
+    void setCurrentProgram(int index) override { programs.select(index); }
+    const juce::String getProgramName(int index) override { return programs.name(index); }
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     struct Performance {
         int note = 41;
@@ -88,11 +93,22 @@ class PluginProcessor final : public juce::AudioProcessor,
     MatrixStore matrix; // the chord scenes
     RouteStore modulation;
     Presets presets;
+    hba::host::HostPrograms programs{*this, state.state, programBank(), hba::product::programs};
     Resampler resampler;
     TelemetryChannel telemetry;
     hba::studio::History<HistorySnapshot> history;
 
   private:
+    // A program the host picks with the editor closed lets go of a held key switch, as a pick in the library does.
+    hba::host::HostPrograms::Bank programBank() {
+        auto bank = hba::host::HostPrograms::bankOf(presets);
+        bank.load = [this](int index) {
+            clearKeySwitch();
+            presets.load(index);
+            resampler.invalidate();
+        };
+        return bank;
+    }
     void parameterChanged(const juce::String& id, float value) override;
     void handleAsyncUpdate() override;
     void prepareEngine();
@@ -125,6 +141,11 @@ class PluginProcessor final : public juce::AudioProcessor,
     bool auditionPlaying_ = false;
     int auditionNote_ = 41;
     std::atomic<bool> restoringState_{false};
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this,
+                                {hba::core::kModWheelCc, hba::core::kSustainCc, hba::core::kSlideCc},
+                                {{"voicingPack", "each step loads a voicing pack"}}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

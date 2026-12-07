@@ -2,7 +2,9 @@
 #include "Presets.h"
 
 #include "StrikeBodyPresetsData.h"
+#include "sb/renamed.h"
 
+#include <hba/host/parameters.h>
 #include <hba/host/preset_bank.h>
 
 #include <algorithm>
@@ -22,6 +24,8 @@ int categoryOrder(const std::string& cat) {
 
 std::optional<PresetData> Presets::parseJson(std::string_view json) { return parsePresetJson(json); }
 
+std::optional<PresetData> Presets::parseUser(std::string_view json) { return parseJson(json); }
+
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Strike Body", "Presets"); }
 
 Presets::Presets(juce::AudioProcessorValueTreeState& state, hba::host::CurveStore<kModCurveCount>& curves,
@@ -39,7 +43,7 @@ void Presets::scanPresets() {
         StrikeBodyPresetsData::namedResourceList, StrikeBodyPresetsData::originalFilenames,
         StrikeBodyPresetsData::namedResourceListSize, StrikeBodyPresetsData::getNamedResource, parseJson, categoryOrder,
         true);
-    hba::host::appendUserPresets(presets_, userDirectory(), parseJson, "User", false);
+    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, "User", false);
 }
 
 std::vector<ui::PresetEntry> Presets::entries() const {
@@ -97,8 +101,8 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
     data.name = hba::host::trimPresetName(name);
     data.category = "User";
     for (const auto& spec : paramSpecs()) {
-        if (auto* raw = state_.getRawParameterValue(std::string(spec.key)))
-            data.params.set(spec.id, raw->load(std::memory_order_relaxed));
+        if (const hba::host::ParameterReadout read(state_, std::string(spec.key)); read.valid())
+            data.params.set(spec.id, read.value(spec.def));
     }
     data.routes = matrix_.routes();
     data.macroNames = matrix_.macroNames();
@@ -113,7 +117,8 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
 
 void Presets::reloadFromState() {
     if (state_.state.hasProperty(kPresetProp))
-        currentName_ = state_.state.getProperty(kPresetProp).toString().toStdString();
+        currentName_ = hba::host::presetNameNow(
+            presets_, state_.state.getProperty(kPresetProp).toString().toStdString(), kRenamedPresets);
     else
         currentName_.clear();
     syncIndexFromName();

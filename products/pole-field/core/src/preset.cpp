@@ -2,6 +2,7 @@
 #include "pf/preset.h"
 
 #include "pf/legacy.h"
+#include "pf/renamed.h"
 
 #include <hba/core/preset_json.h>
 
@@ -40,7 +41,7 @@ Json cleanPoints(Json points) {
 }
 
 std::optional<float> readValue(const ParamSpec& spec, const Json& value) {
-    return hba::core::readParamJson(spec, value, clampValue);
+    return hba::core::readParamJson(spec, value, clampValue, kRenamedLabels);
 }
 
 Json writeValue(const ParamSpec& spec, float real) {

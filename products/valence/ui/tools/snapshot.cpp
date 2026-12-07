@@ -209,7 +209,7 @@ class SnapshotModel final : public vl::ui::Model {
     int open_ = 0;
     int matrixEdits_ = 0;
     std::vector<vl::Preset> bank_;
-    std::string name_ = "HyperSaw Cathedral";
+    std::string name_ = "Saw Stack Cathedral";
 };
 } // namespace
 

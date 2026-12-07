@@ -233,7 +233,7 @@ inline constexpr std::array<std::string_view, 3> stereoMode{"Stereo", "Mid", "Si
 inline constexpr std::array<std::string_view, 3> fmSource{"Input", "Sidechain", "Pitch Sine"};
 inline constexpr std::array<std::string_view, 2> envSource{"Input", "Sidechain"};
 inline constexpr std::array<std::string_view, 11> foldType{
-    "Tube",     "Clip",     "Fold",         "Buchla",    "Sine",        "Parabolic",
+    "Tube",     "Clip",     "Fold",         "West Fold", "Sine",        "Parabolic",
     "Asym 7:1", "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce",
 };
 // Where the drive sits: before the sections, between them (two shapers inside the cascade) or after them.

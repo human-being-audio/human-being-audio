@@ -134,7 +134,7 @@ TABLE = {
         "Dive: pitchMin -1, pitchMax -0.5",
         DRY,
     ],
-    "jungle-amen-chopper": [
+    "jungle-break-chopper": [
         "Chop: stutterArea 1, repeatsMax 1 late",
         "Repeat: repeatsMin 1",
         CHOKE,
@@ -164,7 +164,7 @@ TABLE = {
         "Reverse: reverse 1",
         DRY,
     ],
-    "jungle-squarepusher-fill": [
+    "jungle-fill": [
         "Fills: phraseMax -1",
         "Busy: activity 0.44",
         CHOKE,
@@ -224,7 +224,7 @@ TABLE = {
         SWING,
         WIDTH,
     ],
-    "neuro-folded-amen": [
+    "neuro-folded-break": [
         "Fills: phraseMax -1, activity 0.4",
         "Fold: driveDb 1",
         "Tight: transientSustain -1",

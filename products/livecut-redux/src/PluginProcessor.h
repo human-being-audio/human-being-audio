@@ -19,6 +19,8 @@
 #include "engine/WetHold.h"
 
 #include <StudioHistory.h>
+#include <hba/host/midi_learn.h>
+#include <hba/host/host_programs.h>
 #include <hba/host/telemetry_channel.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <lc/modulation.h>
@@ -54,6 +56,7 @@ struct HistorySnapshot {
 } // namespace livecut
 
 class LivecutAudioProcessor final : public juce::AudioProcessor,
+                                    public hba::host::MidiLearnHost,
                                     private livecut::engine::Cutter::Observer,
                                     private juce::AudioProcessorValueTreeState::Listener,
                                     private juce::Timer {
@@ -90,14 +93,15 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     bool producesMidi() const override;
     double getTailLengthSeconds() const override;
 
-    int getNumPrograms() override;
-    int getCurrentProgram() override;
-    void setCurrentProgram(int index) override;
-    const juce::String getProgramName(int index) override;
-    void changeProgramName(int index, const juce::String& newName) override;
+    int getNumPrograms() override { return programs.count(); }
+    int getCurrentProgram() override { return programs.current(); }
+    void setCurrentProgram(int index) override { programs.select(index); }
+    const juce::String getProgramName(int index) override { return programs.name(index); }
+    void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     juce::AudioProcessorValueTreeState& getParameterState() { return parameters; }
     const livecut::engine::Cutter& getCutter() const {
@@ -123,11 +127,13 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     livecut::CurveStore curves;
     livecut::RouteStore modulation;
     livecut::Presets presets;
+    hba::host::HostPrograms programs{*this, parameters.state, programBank(), hba::product::programs};
     hba::studio::History<livecut::HistorySnapshot> history;
 
     juce::String holdStatusText() const;
 
   private:
+    hba::host::HostPrograms::Bank programBank();
     void timerCallback() override;
     void parameterChanged(const juce::String& id, float value) override;
     void tryApplyMode();
@@ -221,6 +227,9 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     int declaredLatency = 0; // callback-guard protected; retained during normal host deactivation
     std::atomic<bool> latencyUpdateInProgress{false};
     bool preparationFailed = false;
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSlideCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LivecutAudioProcessor)
 };

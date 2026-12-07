@@ -3,6 +3,7 @@
 
 #include "DatumPresetsData.h"
 
+#include <hba/host/parameters.h>
 #include <hba/host/preset_bank.h>
 
 #include <algorithm>
@@ -24,6 +25,8 @@ int categoryOrder(const std::string& cat) {
 std::optional<Preset> parsePresetCompat(std::string_view json) { return parsePreset(json); }
 } // namespace
 
+std::optional<Preset> Presets::parseUser(std::string_view json) { return parsePresetCompat(json); }
+
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Datum", "Presets"); }
 
 Presets::Presets(juce::AudioProcessorValueTreeState& state, StateStore& stateStore)
@@ -40,7 +43,7 @@ void Presets::scanPresets() {
         DatumPresetsData::namedResourceList, DatumPresetsData::originalFilenames,
         DatumPresetsData::namedResourceListSize, DatumPresetsData::getNamedResource, parsePresetCompat, categoryOrder,
         true);
-    hba::host::appendUserPresets(presets_, userDirectory(), parsePresetCompat, "User", false);
+    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, "User", false);
 }
 
 std::vector<ui::PresetInfo> Presets::entries() const {
@@ -98,8 +101,8 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
     data.name = hba::host::trimPresetName(name);
     data.category = "User";
     for (std::size_t i = 0; i < kParamSpecs.size(); ++i) {
-        if (auto* raw = state_.getRawParameterValue(std::string(kParamSpecs[i].key)))
-            data.params[static_cast<ParamId>(i)] = raw->load(std::memory_order_relaxed);
+        if (const hba::host::ParameterReadout read(state_, std::string(kParamSpecs[i].key)); read.valid())
+            data.params[static_cast<ParamId>(i)] = read.value(kParamSpecs[i].def);
     }
     const auto bundle = stateStore_.all();
     data.pitchCurve = bundle.pitchCurve;

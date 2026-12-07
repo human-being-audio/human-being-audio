@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "bn/preset.h"
+#include "bn/renamed.h"
 
 #include <hba/core/preset_json.h>
 
@@ -133,7 +134,7 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
             fail(error, "unknown parameter \"" + key + "\"");
             return std::nullopt;
         }
-        const auto real = hba::core::readParamJson(spec(*id), value, clampToRange);
+        const auto real = hba::core::readParamJson(spec(*id), value, clampToRange, kRenamedLabels);
         if (!real) {
             fail(error, "bad value for \"" + key + "\"");
             return std::nullopt;

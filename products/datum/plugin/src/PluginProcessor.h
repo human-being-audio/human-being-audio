@@ -10,6 +10,8 @@
 #include "Telemetry.h"
 #include "dt/engine.h"
 
+#include <hba/host/midi_learn.h>
+#include <hba/host/host_programs.h>
 #include <hba/host/sidechain.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -21,6 +23,7 @@
 namespace dt {
 
 class PluginProcessor final : public juce::AudioProcessor,
+                              public hba::host::MidiLearnHost,
                               private juce::AudioProcessorValueTreeState::Listener,
                               private juce::AsyncUpdater {
   public:
@@ -32,6 +35,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     juce::VST3ClientExtensions* getVST3ClientExtensions() override { return &auxSidechainExt_; }
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -41,14 +45,15 @@ class PluginProcessor final : public juce::AudioProcessor,
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 1.5; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    int getNumPrograms() override { return programs.count(); }
+    int getCurrentProgram() override { return programs.current(); }
+    void setCurrentProgram(int index) override { programs.select(index); }
+    const juce::String getProgramName(int index) override { return programs.name(index); }
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     Params currentParams() const noexcept { return values_.snapshot(); }
     double lastBpm() const noexcept { return lastBpm_.load(std::memory_order_relaxed); }
@@ -80,6 +85,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     StateStore stateStore;
     ClickStore clickStore;
     Presets presets;
+    hba::host::HostPrograms programs{*this, presets};
     Resampler resampler;
     TelemetryChannel telemetry;
     hba::studio::History<HistorySnapshot> history;
@@ -105,6 +111,9 @@ class PluginProcessor final : public juce::AudioProcessor,
     std::atomic<bool> pendingPrepare_{false};
     std::atomic<int> pendingAuditionSlot_{-2}; // -2 = none, -1 = activeSlot, 0..3 = specific slot
     std::atomic<float> pendingAuditionVel_{kFullVelocity};
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this, {}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

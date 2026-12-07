@@ -9,10 +9,10 @@ tick 10
 down 72 492
 up 72 492
 tick 10
-# Click search box and type "Chili"
+# Click search box and type "Fuzz"
 down 1050 492
 up 1050 492
-type Chili
+type Fuzz
 tick 10
 # Close library by clicking preset name in top bar (x=640, y=28)
 down 640 28

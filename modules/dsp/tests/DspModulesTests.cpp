@@ -220,7 +220,7 @@ TEST_CASE("hba::dsp::Oversampler and MultiShaperAdaa2 preserve unity passband an
         run(ShaperModel::sine, ShaperModel::fold, static_cast<double>(i) / 100.0, 1, true);
     CHECK(maxJump < 0.06);
 
-    // Extended Virus-inspired models (parabolic, asymSoft, asymTube, wrap) stay finite and smooth.
+    // The extended models (parabolic, asymSoft, asymTube, wrap) stay finite and smooth.
     for (ShaperModel model : {ShaperModel::parabolic, ShaperModel::asymSoft, ShaperModel::asymTube, ShaperModel::wrap,
                               ShaperModel::tape, ShaperModel::soft}) {
         ms.reset();

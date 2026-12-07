@@ -2430,7 +2430,7 @@ struct Engine::Impl {
                     printXfade = std::min(1.0, printXfade + xfadeStep);
             }
 
-            // 3. Gen 0 (Oversampled 7-Voice Reese/Sync/TZFM/Virus Grain Core) + Gen 1 (Filter 1 -> Drive -> Filter 2)
+            // 3. Gen 0 (Oversampled 7-Voice Reese/Sync/TZFM/Formant Grain Core) + Gen 1 (Filter 1 -> Drive -> Filter 2)
             std::array<float, hba::dsp::kMaxOversampling> bufL{}, bufR{};
             std::array<float, hba::dsp::kMaxOversampling> strataUpL{}, strataUpR{};
             const bool isResculpt = (strataRoute == StrataRoute::resculpt && hasValidPrint && sGenMix > 1.0e-5);
@@ -2589,7 +2589,7 @@ struct Engine::Impl {
                         break;
                     }
                     case CoreMode::hyperSaw: {
-                        // True Virus TI HyperSaw: dual phase-staggered PolyBLEP saw swarm (14 effective saws) + body!
+                        // HyperSaw: dual phase-staggered PolyBLEP saw swarm (14 effective saws) + body!
                         const double saw = hba::dsp::polyBlepSaw(p, inc);
                         const double p2 = hba::dsp::frac(p + 0.31 + 0.07 * kDetuneOffsets[vi]);
                         const double saw2 = hba::dsp::polyBlepSaw(p2, inc);
@@ -2662,7 +2662,7 @@ struct Engine::Impl {
                         break;
                     }
                     case CoreMode::tzfm: {
-                        // FM8 / Virus 2-operator self-feedback TZFM anchored by a warm saw carrier bed
+                        // 2-operator self-feedback TZFM anchored by a warm saw carrier bed
                         const double mInc = std::min(0.45, inc * (1.0 + 0.0025 * kDetuneOffsets[vi]));
                         fmPh[vi] = hba::dsp::frac(fmPh[vi] + mInc);
                         const double fbGuard = std::clamp((0.36 - 5.0 * inc) / 0.12, 0.0, 1.0);
@@ -2691,7 +2691,7 @@ struct Engine::Impl {
                         break;
                     }
                     case CoreMode::virusGrain: {
-                        // Virus TI Formant / Grain Complex: dual Hann-windowed harmonic formant bursts + warm chest
+                        // Formant Grain: dual Hann-windowed harmonic formant bursts + warm chest
                         const double f1 = std::min(0.34 * invInc, grainFormant1 * (1.0 + 0.03 * kDetuneOffsets[vi]));
                         const double f2 = std::min(0.38 * invInc, f1 * 2.15);
                         const double win = 0.5 - 0.5 * std::cos(th);

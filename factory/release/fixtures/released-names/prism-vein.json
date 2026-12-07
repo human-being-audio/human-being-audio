@@ -1,0 +1,449 @@
+{
+  "tag": "prism-vein/v1.1.3",
+  "choices": {
+    "engine": [
+      "Lattice",
+      "Comb",
+      "Vocoder",
+      "Freeze"
+    ],
+    "series": [
+      "Harmonic",
+      "Odd",
+      "Bell",
+      "Bar"
+    ],
+    "carrier": [
+      "Sidechain",
+      "Saw chord",
+      "Pulse chord",
+      "Noise"
+    ],
+    "freeze": [
+      "Off",
+      "On"
+    ],
+    "progression": [
+      "Hold",
+      "1/2 bar",
+      "1 bar",
+      "2 bars",
+      "4 bars"
+    ],
+    "chord": [
+      "Chord 1",
+      "Chord 2",
+      "Chord 3",
+      "Chord 4"
+    ],
+    "octave": [
+      "-2 oct",
+      "-1 oct",
+      "0 oct",
+      "+1 oct",
+      "+2 oct"
+    ],
+    "gritType": [
+      "Tube",
+      "Tape",
+      "Fold",
+      "Buchla",
+      "Clip",
+      "Parabolic",
+      "Asym 7:1",
+      "Asym 4:1",
+      "Digital Wrap",
+      "Rectifier",
+      "Soft Bounce"
+    ],
+    "limitOn": [
+      "Off",
+      "On"
+    ],
+    "hold": [
+      "Off",
+      "On"
+    ],
+    "tuning": [
+      "Equal",
+      "Just",
+      "Neuro"
+    ],
+    "subMono": [
+      "Off",
+      "On"
+    ],
+    "chordSource": [
+      "Progression",
+      "MIDI",
+      "MIDI, else progression"
+    ],
+    "latencyMode": [
+      "Spectral",
+      "Zero"
+    ],
+    "quality": [
+      "1×",
+      "2×",
+      "4×"
+    ],
+    "demo": [
+      "Off",
+      "On"
+    ],
+    "mod1On": [
+      "Off",
+      "On"
+    ],
+    "mod1Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod1Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod1Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod1Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod1Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod1Loop": [
+      "Off",
+      "On"
+    ],
+    "mod1Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod2On": [
+      "Off",
+      "On"
+    ],
+    "mod2Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod2Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod2Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod2Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod2Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod2Loop": [
+      "Off",
+      "On"
+    ],
+    "mod2Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod3On": [
+      "Off",
+      "On"
+    ],
+    "mod3Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod3Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod3Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod3Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod3Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod3Loop": [
+      "Off",
+      "On"
+    ],
+    "mod3Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod4On": [
+      "Off",
+      "On"
+    ],
+    "mod4Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod4Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod4Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod4Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod4Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod4Loop": [
+      "Off",
+      "On"
+    ],
+    "mod4Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ]
+  },
+  "presets": [
+    {
+      "name": "Growl Pit",
+      "category": "Bass"
+    },
+    {
+      "name": "Octave Down Doom",
+      "category": "Bass"
+    },
+    {
+      "name": "Sub Safe Fifths",
+      "category": "Bass"
+    },
+    {
+      "name": "Talking Reese",
+      "category": "Bass"
+    },
+    {
+      "name": "Tritone Razor",
+      "category": "Bass"
+    },
+    {
+      "name": "Yoi Wobble",
+      "category": "Bass"
+    },
+    {
+      "name": "Break Chords",
+      "category": "Drums"
+    },
+    {
+      "name": "Gated Bell Kit",
+      "category": "Drums"
+    },
+    {
+      "name": "Metal Toms",
+      "category": "Drums"
+    },
+    {
+      "name": "Tuned Hiss",
+      "category": "Drums"
+    },
+    {
+      "name": "Breathing Cloud",
+      "category": "Freeze"
+    },
+    {
+      "name": "Endless Cloud",
+      "category": "Freeze"
+    },
+    {
+      "name": "Glass Halo",
+      "category": "Freeze"
+    },
+    {
+      "name": "Phrygian Ice",
+      "category": "Freeze"
+    },
+    {
+      "name": "Carousel",
+      "category": "Resonate"
+    },
+    {
+      "name": "Cathedral Bells",
+      "category": "Resonate"
+    },
+    {
+      "name": "Gamelan Steel",
+      "category": "Resonate"
+    },
+    {
+      "name": "Garage Halo",
+      "category": "Resonate"
+    },
+    {
+      "name": "Iridescent Nines",
+      "category": "Resonate"
+    },
+    {
+      "name": "Lydian Glass",
+      "category": "Resonate"
+    },
+    {
+      "name": "Silk Strings",
+      "category": "Resonate"
+    },
+    {
+      "name": "Chord Glue",
+      "category": "Utility"
+    },
+    {
+      "name": "Init",
+      "category": "Utility"
+    },
+    {
+      "name": "Cross-Synth Reese",
+      "category": "Vocode"
+    },
+    {
+      "name": "Robot Pulse",
+      "category": "Vocode"
+    },
+    {
+      "name": "Saw Choir",
+      "category": "Vocode"
+    },
+    {
+      "name": "Sidechain Voice",
+      "category": "Vocode"
+    },
+    {
+      "name": "Whisper Chords",
+      "category": "Vocode"
+    }
+  ]
+}

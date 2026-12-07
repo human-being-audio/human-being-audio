@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
+#include "vl/renamed.h"
 
 #include <hba/host/user_library.h>
 
@@ -24,7 +25,7 @@ void PluginModel::setMacroName(int k, const std::string& name) {
     processor_.setMacroNames(names);
 }
 
-std::vector<std::string> PluginModel::favourites() const { return library().favourites(); }
+std::vector<std::string> PluginModel::favourites() const { return library().favourites(kRenamedFavourites, presets()); }
 bool PluginModel::setFavourites(const std::vector<std::string>& names) { return library().setFavourites(names); }
 std::vector<hba::kit::Shape> PluginModel::userShapes() const { return library().shapes(); }
 bool PluginModel::setUserShapes(const std::vector<hba::kit::Shape>& shapes) { return library().setShapes(shapes); }

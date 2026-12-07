@@ -8,6 +8,7 @@
 #include <hba/core/user_library.h>
 #include <hba/host/preset_bank.h>
 
+#include <span>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,14 @@ class UserLibrary {
         const juce::File file = favouritesFile();
         return file.existsAsFile() ? hba::core::parseNameList(file.loadFileAsString().toStdString())
                                    : std::vector<std::string>{};
+    }
+
+    // The favourites as `bank` names them now: a key ("Category/Name") a factory preset had before a rename
+    // (`renamed`) is its new one, unless one of the player's presets in `bank` has that key
+    // (hba::core::favouritesNow).
+    template <typename Bank>
+    std::vector<std::string> favourites(std::span<const hba::core::Renamed> renamed, const Bank& bank) const {
+        return hba::core::favouritesNow(favourites(), renamed, bank);
     }
 
     bool setFavourites(const std::vector<std::string>& keys) const {

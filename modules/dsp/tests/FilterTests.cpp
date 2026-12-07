@@ -115,11 +115,16 @@ TEST_CASE("filter catalogue: every model is described once, in order, and found 
         CHECK(info.model == model);
         CHECK_FALSE(info.name.empty());
         CHECK(names.insert(std::string(info.name)).second);
-        CHECK(filterModelNamed(info.name) == model);
+        CHECK(filterModelNamed(info.name, FilterModel::thru) == model);
         CHECK(static_cast<std::size_t>(info.family) < kFilterFamilyNames.size());
     }
-    CHECK(filterModelNamed("No such filter") == FilterModel::thru);
     CHECK(filterModelNamed("No such filter", FilterModel::lp24) == FilterModel::lp24);
+    // A name a model had before still finds it, and no model has it now.
+    for (const FormerFilterName& former : kFormerFilterNames) {
+        INFO(former.name);
+        CHECK(filterModelNamed(former.name, FilterModel::thru) == former.model);
+        CHECK(names.count(std::string(former.name)) == 0);
+    }
     // Families arrive together, so a menu can group them without sorting.
     for (int i = 1; i < kFilterModelCount; ++i)
         CHECK(static_cast<int>(kFilterInfo[static_cast<std::size_t>(i)].family) >=
@@ -387,7 +392,7 @@ TEST_CASE("filter robustness: the analog models sing on their own and stay bound
         coefs.set({model, 440.0, 1.0}, rate);
         double late = 0.0, peak = 0.0;
         for (int i = 0; i < 96000; ++i) {
-            // A click to start the MS-20 (the ladder starts itself from its noise floor).
+            // A click to start the Sallen-Key (the ladder starts itself from its noise floor).
             const double y = filter.process(coefs, i == 0 ? 0.1 : 0.0);
             peak = std::max(peak, std::abs(y));
             if (i > 72000)

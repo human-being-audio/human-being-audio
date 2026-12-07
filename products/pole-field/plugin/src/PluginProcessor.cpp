@@ -160,6 +160,7 @@ void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int chan
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    learn_.process(midi);
     advanceDryDelay(buffer, widener_.widen(*this, buffer), true);
     for (const auto event : midi)
         if (event.numBytes <= 3)
@@ -169,6 +170,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
+    learn_.process(midi);
 
     const int numSamples = buffer.getNumSamples();
     const int totalChannels = buffer.getNumChannels();
@@ -243,7 +245,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    if (const auto xml = state.copyState().createXml())
+    auto tree = state.copyState();
+    learn_.save(tree);
+    if (const auto xml = tree.createXml())
         copyXmlToBinary(*xml, destination);
 }
 
@@ -282,6 +286,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         }
     }
     state.replaceState(session);
+    learn_.restore(session);
     curves.reloadFromState();
     imprint.reloadFromState();
     modulation.reloadFromState();

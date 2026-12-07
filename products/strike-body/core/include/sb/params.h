@@ -205,13 +205,13 @@ struct ParamSpec {
 
 namespace choices {
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
-inline constexpr std::array<std::string_view, 4> bodyWave{"Pure Sine", "Warm 909", "Tri-Punch", "Sub-Square"};
+inline constexpr std::array<std::string_view, 4> bodyWave{"Pure Sine", "Warm Sine", "Tri-Punch", "Sub-Square"};
 inline constexpr std::array<std::string_view, 6> shellModel{"Snare Shell",  "Kirchhoff Plate", "Drumhead",
                                                             "Metallic Bar", "Hollow Pipe",     "Glass Bell"};
 inline constexpr std::array<std::string_view, 6> mallet{"Wood Stick", "Hard Felt",  "Metal Hammer",
                                                         "Rim Flam",   "Skin Thump", "Laser Snap"};
 inline constexpr std::array<std::string_view, 3> wireColor{"Snare Wire", "Crushed Metal", "Air Sizzle"};
-inline constexpr std::array<std::string_view, 11> driveModel{"Clip",         "Tube",      "Buchla",     "Fold",
+inline constexpr std::array<std::string_view, 11> driveModel{"Clip",         "Tube",      "West Fold",  "Fold",
                                                              "Sine",         "Parabolic", "Asym 7:1",   "Asym 4:1",
                                                              "Digital Wrap", "Rectifier", "Soft Bounce"};
 inline constexpr std::array<std::string_view, 3> chokeMode{"Split Sub", "Poly 4", "Mono"};

@@ -2,6 +2,7 @@
 #include "Presets.h"
 
 #include "Parameters.h"
+#include "cl/renamed.h"
 #include <CutlinePresetsData.h>
 #include <hba/host/preset_bank.h>
 
@@ -23,6 +24,8 @@ std::ptrdiff_t categoryRank(const std::string& category) {
 }
 } // namespace
 
+std::optional<Preset> Presets::parseUser(std::string_view json) { return parsePreset(json); }
+
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Cutline", "Presets"); }
 
 Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, PatternStore& patterns, Matrix& matrix)
@@ -34,7 +37,7 @@ void Presets::scan() {
     presets_ = hba::host::scanFactoryPresets<Preset>(
         CutlinePresetsData::namedResourceList, nullptr, CutlinePresetsData::namedResourceListSize,
         CutlinePresetsData::getNamedResource, parsePreset, categoryRank, false);
-    hba::host::appendUserPresets(presets_, userDirectory(), parsePreset, kUserCategory, true);
+    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, kUserCategory, true);
 }
 
 std::string Presets::currentName() const {
@@ -44,6 +47,14 @@ std::string Presets::currentName() const {
 void Presets::setCurrentName(const std::string& name) { state_.state.setProperty(kPresetName, toJuce(name), nullptr); }
 
 void Presets::clearCurrentName() { state_.state.removeProperty(kPresetName, nullptr); }
+
+void Presets::reloadFromState() {
+    if (!state_.state.hasProperty(kPresetName))
+        return;
+    const auto saved = state_.state.getProperty(kPresetName).toString().toStdString();
+    if (const auto now = hba::host::presetNameNow(presets_, saved, kRenamedPresets); now != saved)
+        setCurrentName(now);
+}
 
 int Presets::currentIndex() const {
     const auto name = currentName();

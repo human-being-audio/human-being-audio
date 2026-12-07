@@ -327,14 +327,14 @@ constexpr PadCaptions padCaptions(PadProgram p) {
 namespace choices {
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
 inline constexpr std::array<std::string_view, 8> coreMode{
-    "Analog Reese", "HyperSaw", "Pulse Reese", "Soft Sync", "Hard Sync", "TZFM", "Sub Fold", "Virus Grain",
+    "Analog Reese", "Saw Stack", "Pulse Reese", "Soft Sync", "Hard Sync", "TZFM", "Sub Fold", "Formant Grain",
 };
 inline constexpr std::array<std::string_view, 9> filt1Mode{
     "LP 24", "Post-P1", "VariSlope", "Stagger 5", "BP 12", "Notch", "Formant", "Comb", "FreqShift",
 };
 inline constexpr std::array<std::string_view, 14> driveType{
-    "Tube",      "Fold", "Buchla",    "Sine",   "Clip",  "Parabolic", "Asym Soft",
-    "Asym Tube", "Wrap", "Rectifier", "Bounce", "Curry", "Chili",     "Rate+Follow",
+    "Tube",      "Fold", "West Fold", "Sine",   "Clip",      "Parabolic",  "Asym Soft",
+    "Asym Tube", "Wrap", "Rectifier", "Bounce", "Mid Drive", "Metal Fuzz", "Key Crush",
 };
 inline constexpr std::array<std::string_view, 6> filt2Mode{
     "Dual Notch", "Notch", "LP 12", "BP 12", "Phaser 12", "Peak",

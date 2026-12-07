@@ -1,0 +1,36 @@
+01 Sidewinder F Bass 4Bar.json
+02 Sub Abyss Fall 4Bar.json
+03 Phrygian Riser 8Bar.json
+04 Tritone Tension 2Bar.json
+05 Risset Accelerando 8Bar.json
+06 Pure Risset Glass 4Bar.json
+07 Pendulum Sub Swell 2Bar.json
+21 Sidewinder Neuro Notch 4Bar.json
+22 Subterranean LP24 Dive 8Bar.json
+25 Acid Notch Shepard 2Bar.json
+29 Glass Bell Shepard Halo.json
+31 Abyssal Sub-Anchor Dive.json
+33 Helical Bode Spiral.json
+34 VariSlope Post-P1 Abyss.json
+08 Phrygian Slide Table.json
+09 Unison to Min9 Bloom.json
+10 Pedal Steel Sub Drone.json
+11 Just Intonation Glass.json
+12 Neo-Riemannian Cinema.json
+13 Neuro Cluster Collapse.json
+14 Quartal Drift Pad.json
+15 MPE Slide Manual.json
+23 Velvet Choir Space Bloom.json
+24 Slide Steel Cinema Swell.json
+28 Live Capture Blank Slate.json
+36 Digital Wrap Copedent Slide.json
+16 Mobius Dim7 Rise 4Bar.json
+17 Mobius Whole-Tone Drift.json
+18 Mobius Neuro Interlude.json
+19 Mobius Falling Choir.json
+20 Mobius Risset Stutter.json
+26 Mobius Space Cathedral.json
+27 Mobius Neuro Notch Bass.json
+30 Super Organ Risset Cathedral.json
+32 Void Mobius Shimmer.json
+35 Stagger 5 Rectifier Mobius.json

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
-project(Livecut VERSION 2.1.3 LANGUAGES C CXX)
+project(Livecut VERSION 2.1.4 LANGUAGES C CXX)
 
 include("${PROJECT_SOURCE_DIR}/../../cmake/StudioProject.cmake")
 hba_product_setup(LC)
@@ -189,7 +189,10 @@ if(LC_BUILD_TESTS)
             tests/RecutProcessorTests.cpp
             tests/ResonanceProcessorTests.cpp
             tests/SpectralTests.cpp
-            tests/TimingTests.cpp)
+            tests/TimingTests.cpp
+            "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/ProgramListTests.cpp"
+            "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/AboutTests.cpp"
+            "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/MidiLearnTests.cpp")
         hba_build_for_host_only(LivecutTests)
         target_include_directories(LivecutTests PRIVATE tests)
         target_compile_definitions(LivecutTests PRIVATE LC_LEGACY_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/2.0.4")
@@ -278,13 +281,13 @@ if(LC_BUILD_TESTS)
         catch_discover_tests(LivecutUiTests DISCOVERY_MODE PRE_TEST)
     endif()
 
-    # The editor's scripted sessions (tests/ui/scripts), run on the Amen 172 Chopper preset with the real plug-in.
+    # The editor's scripted sessions (tests/ui/scripts), run on the Break 172 Chopper preset with the real plug-in.
     if(LC_BUILD_PLUGIN)
         file(GLOB LC_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/scripts/*.txt")
         foreach(script IN LISTS LC_UI_SCRIPTS)
             get_filename_component(name "${script}" NAME_WE)
             add_test(NAME "ui.script.${name}" COMMAND lc-ui-snapshot --script "${script}" --no-shots
-                "${CMAKE_CURRENT_SOURCE_DIR}/presets/jungle-amen-chopper.json")
+                "${CMAKE_CURRENT_SOURCE_DIR}/presets/jungle-break-chopper.json")
         endforeach()
     endif()
 

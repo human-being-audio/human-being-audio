@@ -4,6 +4,7 @@
 #include "PrismVeinPresetsData.h"
 
 #include <hba/core/preset_json.h>
+#include <hba/host/parameters.h>
 #include <hba/host/preset_bank.h>
 
 #include <algorithm>
@@ -53,8 +54,7 @@ void Presets::scanPresets() {
         PrismVeinPresetsData::namedResourceList, PrismVeinPresetsData::originalFilenames,
         PrismVeinPresetsData::namedResourceListSize, PrismVeinPresetsData::getNamedResource, parse, categoryOrder,
         true);
-    hba::host::appendUserPresets(
-        presets_, userDirectory(), [this](std::string_view json) { return parseUser(json); }, "User", false);
+    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, "User", false);
 }
 
 std::vector<ui::PresetEntry> Presets::entries() const {
@@ -114,8 +114,8 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
     data.name = hba::host::trimPresetName(name);
     data.category = "User";
     for (const auto& spec : kParamSpecs) {
-        if (auto* raw = state_.getRawParameterValue(std::string(spec.key)))
-            data.params.set(spec.id, raw->load(std::memory_order_relaxed));
+        if (const hba::host::ParameterReadout read(state_, std::string(spec.key)); read.valid())
+            data.params.set(spec.id, read.value(spec.def));
     }
     data.curves = curves_.all();
     data.chords = chords_.get();

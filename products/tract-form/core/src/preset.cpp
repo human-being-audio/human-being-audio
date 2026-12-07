@@ -1,5 +1,7 @@
 #include "tf/preset.h"
 
+#include "tf/renamed.h"
+
 #include <hba/core/preset_json.h>
 
 #include <algorithm>
@@ -127,7 +129,7 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
             fail(error, "unknown parameter \"" + key + "\"");
             return std::nullopt;
         }
-        const auto real = hba::core::readParamJson(spec(*id), value, clampToRange);
+        const auto real = hba::core::readParamJson(spec(*id), value, clampToRange, kRenamedLabels);
         if (!real) {
             fail(error, "bad value for \"" + key + "\"");
             return std::nullopt;

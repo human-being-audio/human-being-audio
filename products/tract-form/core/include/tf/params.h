@@ -256,9 +256,10 @@ inline constexpr std::array<std::string_view, 2> tractPos{"Pre", "Post"};
 inline constexpr std::array<std::string_view, 4> voiceModel{"Sine", "Saw", "Pulse", "PD"};
 inline constexpr std::array<std::string_view, 7> stack{"1", "2", "3", "4", "5", "6", "7"};
 // Clean is a plain 24 dB/oct Butterworth, which ignores Resonance and Drive.
-inline constexpr std::array<std::string_view, 6> filterType{"Clean", "Ladder", "MS-20", "Low-pass", "Notch", "Post-P1"};
+inline constexpr std::array<std::string_view, 6> filterType{"Clean",    "Ladder", "Sallen-Key",
+                                                            "Low-pass", "Notch",  "Post-P1"};
 inline constexpr std::array<std::string_view, 11> foldType{
-    "Fold",     "Sine",     "Tube",         "Buchla",    "Clip",        "Parabolic",
+    "Fold",     "Sine",     "Tube",         "West Fold", "Clip",        "Parabolic",
     "Asym 7:1", "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce",
 };
 inline constexpr std::array<std::string_view, 6> sculptCount { "1", "2", "3", "4", "5", "6" };

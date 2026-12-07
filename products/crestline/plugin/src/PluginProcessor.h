@@ -9,7 +9,9 @@
 #include "cr/engine.h"
 
 #include <hba/host/effect_buses.h>
+#include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
+#include <hba/host/midi_learn.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
@@ -20,7 +22,7 @@
 
 namespace cr {
 
-class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
+class PluginProcessor final : public juce::AudioProcessor, public hba::host::MidiLearnHost, private juce::Timer {
   public:
     PluginProcessor();
     ~PluginProcessor() override;
@@ -40,14 +42,15 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override;
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    int getNumPrograms() override { return programs.count(); }
+    int getCurrentProgram() override { return programs.current(); }
+    void setCurrentProgram(int index) override { programs.select(index); }
+    const juce::String getProgramName(int index) override { return programs.name(index); }
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     Params currentParams() const noexcept { return values_.snapshot(); }
 
@@ -70,6 +73,7 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     CurveStore curves;
     RouteStore modulation;
     Presets presets;
+    hba::host::HostPrograms programs{*this, presets};
     Analysis analysis;
     hba::studio::History<HistorySnapshot> history;
 
@@ -114,6 +118,9 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     std::vector<float> inScratchL_, inScratchR_;
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSlideCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

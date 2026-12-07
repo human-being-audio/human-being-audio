@@ -4,26 +4,16 @@ on:
   merge_group:
   push:
     branches: [main]
-    # PR and merge-group runs validate the combined tree and only restore the per-commit
-    # ccache entries; only main saves them. A push to main reruns just the jobs whose
-    # caches it made stale: dependencies, toolchains, compiler flags, the website
-    # lockfile, or a cache key or pinned tool inside a workflow (native.py plan --refresh).
-    paths:
-      - cmake/CPM.cmake
-      - cmake/StudioDependencies.cmake
-      - cmake/StudioHelpers.cmake
-      - cmake/StudioProject.cmake
-      - cmake/native-presets.json
-      - cmake/patches/**
-      - cmake/macos-build-tools.sh
-      - cmake/ubuntu-26.04-packages.txt
-      - cmake/windows-release.ps1
-      - web/package-lock.json
-      - .github/workflows/*.yml
+    # A pull request runs on Linux only unless it changes what the other platforms' jobs read (native.py
+    # PLATFORM_CI_INPUTS). The merge queue builds on macOS and Windows only what a change touches plus a tested sample
+    # (native.py BEFORE_MERGE_SAMPLE). A push to main builds everything merged since main's last green build, on every
+    # platform, one build at a time, and reruns the jobs whose saved caches it made stale. Only main saves caches.
 
 permissions:
   contents: read
 
+# Pushes to main share one group and are never cancelled: one builds while the newest waits, replacing any older one
+# still waiting. Its plan starts from main's last green build, so the replaced commits are built with it.
 concurrency:
   group: studio-checks-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -32,6 +22,9 @@ jobs:
   plan:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
       products: ${{ steps.plan.outputs.products }}
@@ -52,13 +45,27 @@ jobs:
             !/web/
           sparse-checkout-cone-mode: false
       - run: python3 -m unittest discover -s factory/quality
+      - id: green
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A push plans from main's last green push run, so a red run's range is built again until it is green. With
+          # no such run on this history, plan with no base: native.py then builds every product.
+          sha=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow native.yml --event push --branch main \
+            --status success --limit 1 --json headSha --jq '.[0].headSha // ""') || sha=""
+          if [ -n "$sha" ] && git merge-base --is-ancestor "$sha" HEAD; then
+            echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Studio checks::No green push run to plan from; building every product."
+          fi
       - id: plan
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-          MODE: ${{ github.event_name == 'push' && '--refresh' || github.event_name == 'pull_request' && '--pull-request' || '' }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || steps.green.outputs.sha }}
+          EVENT: ${{ github.event_name }}
         run: |
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
-          python3 factory/quality/native.py plan --base "$BASE" $MODE >> "$GITHUB_OUTPUT"
+          python3 factory/quality/native.py plan --base "$BASE" --event "$EVENT" >> "$GITHUB_OUTPUT"
 
   format:
     needs: plan
@@ -114,7 +121,7 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: .cpm-cache
-          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
+          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
@@ -188,7 +195,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .cpm-cache
-          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
+          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
@@ -197,8 +204,8 @@ jobs:
         with:
           path: .ccache
           key: ccache-ubuntu-${{ matrix.product }}-${{ github.sha }}
-          # A product with no cache of its own yet (a new one: pushes of products/** never refresh main)
-          # starts from another product's, whose Visage, FreeType and shared-module objects still hit.
+          # A product with no cache of its own yet (a new one, before main's first build of it) starts from
+          # another product's, whose Visage, FreeType and shared-module objects still hit.
           restore-keys: |
             ccache-ubuntu-${{ matrix.product }}-
             ccache-ubuntu-
@@ -276,7 +283,7 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: .cpm-cache
-          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
+          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
@@ -285,8 +292,8 @@ jobs:
         with:
           path: .ccache
           key: ccache-rtsan-${{ matrix.product }}-${{ github.sha }}
-          # A product with no cache of its own yet (a new one: pushes of products/** never refresh main)
-          # starts from another product's, whose Visage, FreeType and shared-module objects still hit.
+          # A product with no cache of its own yet (a new one, before main's first build of it) starts from
+          # another product's, whose Visage, FreeType and shared-module objects still hit.
           restore-keys: |
             ccache-rtsan-${{ matrix.product }}-
             ccache-rtsan-
@@ -348,7 +355,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .cpm-cache
-          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
+          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
@@ -365,8 +372,8 @@ jobs:
         with:
           path: .ccache
           key: ccache-windows-${{ matrix.product }}-${{ github.sha }}
-          # A product with no cache of its own yet (a new one: pushes of products/** never refresh main)
-          # starts from another product's, whose Visage, FreeType and shared-module objects still hit.
+          # A product with no cache of its own yet (a new one, before main's first build of it) starts from
+          # another product's, whose Visage, FreeType and shared-module objects still hit.
           restore-keys: |
             ccache-windows-${{ matrix.product }}-
             ccache-windows-

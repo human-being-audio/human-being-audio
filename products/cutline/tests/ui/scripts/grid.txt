@@ -1,5 +1,5 @@
 # The grid: draw, paint along a lane, erase, set a velocity, each press one undo step, nothing left open.
-# Amen (two bars: 32 steps of 31.875 px from x 200; lanes 32 px from y 126). Lane 3 (Clap) starts empty.
+# Jungle Break (two bars: 32 steps of 31.875 px from x 200; lanes 32 px from y 126). Lane 3 (Clap) starts empty.
 print undo
 expect step.3.0 0
 # A click on an empty cell draws a step with the brush (Groove, velocity 96).

@@ -10,6 +10,8 @@
 #include "graph.h"
 #include "pads.h"
 
+#include <hba/ui/accessible_controls.h>
+
 #include <array>
 #include <functional>
 #include <memory>
@@ -26,7 +28,7 @@ inline constexpr float kRightX = 924.0f, kRightW = 296.0f;
 inline constexpr float kPlotTop = 14.0f, kPlotH = 256.0f;
 inline constexpr float kValueW = 136.0f, kValueGap = 24.0f, kValueTop = 17.0f, kValuePitch = 58.0f;
 
-class Page : public Panel {
+class Page : public Panel, public hba::ui::DescribedGroup {
   public:
     Context& context() { return context_; }
     Page(Context& ctx, std::string eyebrow, std::function<std::string()> title)
@@ -144,10 +146,16 @@ class Page : public Panel {
     }
 
     void setNote(std::string note) { note_ = std::move(note); }
-    // What this part of the instrument is for, in a plain sentence under the title (two lines at most), for a
-    // product whose way of working is new to people (a drum built from layers, a kick tuned to a bass). The
-    // choices move down to make room.
+    // What this page is for, in one plain sentence under the title, wrapped once to the column; the choices move
+    // down to make room. A screen reader reads it as the page's description.
     void setRole(std::string role) { role_ = std::move(role); }
+
+    std::string groupTitle() const override {
+        if (!title_)
+            return eyebrow_;
+        return drawnTitle_.empty() ? title_() : drawnTitle_;
+    }
+    std::string_view groupDescription() const override { return role_; }
 
     // Hooks for the right-hand zone.
     std::function<void(visage::Canvas&)> onDraw;

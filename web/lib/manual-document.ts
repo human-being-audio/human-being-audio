@@ -207,7 +207,7 @@ export const manualDocument = (
       parameters: section.parameters.map((parameter) => ({
         automatable: parameter.automatable,
         default: parameter.default,
-        description: describe(manual, parameter.id),
+        description: describe(manual, parameter),
         id: `param-${parameter.id}`,
         name: parameter.name,
         range: rangeText(parameter),

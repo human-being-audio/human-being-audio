@@ -20,6 +20,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -203,10 +204,15 @@ TEST_CASE("Every factory preset parses, loads and plays", "[plugin][presets]") {
     processor->setPlayHead(&head);
     juce::MidiBuffer midi;
     int studio = 0, spectral = 0;
-    for (int i = 0; i < static_cast<int>(bank.size()); ++i) {
-        const auto& preset = bank[static_cast<std::size_t>(i)];
-        INFO(preset.name);
-        CHECK(processor->getProgramName(i).toStdString() == preset.name);
+    // The host's programs keep presets/programs.txt's order, which a rename does not move; the browser sorts by name.
+    std::set<std::string> programmed;
+    for (int i = 0; i < processor->getNumPrograms(); ++i) {
+        const auto name = processor->getProgramName(i).toStdString();
+        INFO(name);
+        const auto found = std::ranges::find(bank, name, &lc::PresetData::name);
+        REQUIRE(found != bank.end());
+        const auto& preset = *found;
+        programmed.insert(name);
         // Stopped, so the preset's Mode and Spectral apply as it loads.
         juce::AudioBuffer<float> stopped(2, 256);
         stopped.clear();
@@ -234,12 +240,39 @@ TEST_CASE("Every factory preset parses, loads and plays", "[plugin][presets]") {
             for (int s = 0; s < 256; ++s)
                 REQUIRE(std::isfinite(buffer.getSample(c, s)));
     }
+    CHECK(programmed.size() == bank.size());
     CHECK(studio == 1);
     CHECK(spectral == 1);
     // The categories, in the browser's order, and the Perform presets play as soon as the host does.
     CHECK(bank.front().category == "Perform");
     for (const auto& preset : bank)
         CHECK(preset.params.choice(P::play) == static_cast<int>(lc::Play::always));
+}
+
+TEST_CASE("An import asks the reader the player's folder is listed with, so another product's preset is never taken",
+          "[plugin][presets]") {
+    auto processor = makeProcessor();
+    const auto& reads = processor->programs.bank().reads;
+    REQUIRE(reads);
+    const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                            .getChildFile("lc-import-" + juce::String(juce::Random::getSystemRandom().nextInt64()));
+    REQUIRE(folder.createDirectory());
+    const auto path = [&](const char* name) {
+        return hba::host::utf8Path(folder.getChildFile(name).getFullPathName().toStdString());
+    };
+    // A Pole Field preset says version 2, no newer than Livecut Redux's own, but its format is Pole Field's.
+    REQUIRE(hba::product::presetVersion >= 2);
+    REQUIRE(folder.getChildFile("acid-hollow.json")
+                .replaceWithText(R"({"format": "pole-field-preset", "version": 2, "name": "Acid Hollow", )"
+                                 R"("category": "Neuro", "params": {"drive": 0.46}})"));
+    const auto foreign = hba::host::readPresetImport(path("acid-hollow.json"), hba::product::presetVersion, reads);
+    CHECK(foreign.result.status == hba::host::PresetFileStatus::notPreset);
+    CHECK(foreign.text.empty());
+    // One of its own, as it saves them, is taken.
+    REQUIRE(
+        folder.getChildFile("mine.json").replaceWithText(lc::serialisePresetJson(processor->presets.all().front())));
+    CHECK(hba::host::readPresetImport(path("mine.json"), hba::product::presetVersion, reads).result.ok());
+    folder.deleteRecursively();
 }
 
 TEST_CASE("A new instance plays the Cut Breaks preset it shows", "[plugin][presets]") {
@@ -1110,4 +1143,35 @@ TEST_CASE("The editor's size survives a save and reload of the session", "[plugi
     REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one",
+          "[plugin][presets]") {
+    const auto proc = makeProcessor();
+    const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
+    const auto shipped = proc->presets.entries();
+    for (const auto& renamed : lc::kRenamedFavourites) {
+        INFO(renamed.was);
+        CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));
+        CHECK(std::ranges::none_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.was; }));
+    }
+    for (const auto& renamed : lc::kRenamedPresets) {
+        INFO(renamed.was);
+        juce::MemoryBlock saved;
+        {
+            const auto saving = makeProcessor();
+            saving->presets.setCurrentName(std::string(renamed.was));
+            saving->getStateInformation(saved);
+        }
+        const auto restored = makeProcessor();
+        restored->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored->presets.currentName() == renamed.is);
+        const int index = restored->presets.currentIndex();
+        REQUIRE(index >= 0);
+        const auto& preset = shipped[static_cast<std::size_t>(index)];
+        CHECK(preset.name == renamed.is);
+        const std::string was = preset.category + "/" + std::string(renamed.was);
+        const std::string is = preset.category + "/" + std::string(renamed.is);
+        CHECK(std::ranges::any_of(lc::kRenamedFavourites, [&](const auto& r) { return r.was == was && r.is == is; }));
+    }
 }

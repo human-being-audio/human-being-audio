@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <hba/kit/learn.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/shell.h>
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <optional>
 #include <typeinfo>
 
 namespace hba::kit {
@@ -31,6 +33,9 @@ Shell::Shell(Context& context, float designWidth, float designHeight)
         field_.open(anchor, x, y, w, h, text, size, std::move(commit));
     };
     overlay_ = makeModOverlay(context_);
+    tipOverlay_ = makeTipOverlay(context_);
+    learnOverlay_ = makeLearnOverlay(context_);
+    host_.onKeyInput = [this] { context_.hideTip(); };
 }
 
 Shell::~Shell() { release(); }
@@ -39,14 +44,24 @@ void Shell::release() {
     if (field_.parent() != nullptr)
         field_.parent()->removeChild(&field_);
     context_.editText = nullptr;
+    pressed_ = hovered_ = keyed_ = nullptr;
 }
 
 void Shell::finish() {
-    // The overlay covers the whole design area, placed last so a carried source shows over everything.
+    // The overlays cover the whole design area, placed last so a carried source, the hover text and a control
+    // waiting for a MIDI controller show over everything (and the waiting takes the next click).
     host_.addPlaced(overlay_.get(), {0.0f, 0.0f, designWidth_, designHeight_});
+    host_.addPlaced(tipOverlay_.get(), {0.0f, 0.0f, designWidth_, designHeight_});
+    host_.addPlaced(learnOverlay_.get(), {0.0f, 0.0f, designWidth_, designHeight_});
+}
+
+std::optional<TipLayout> Shell::tip() {
+    auto& window = host_.window();
+    return placeTip(context_, window.width(), window.height(), window.dpiScale());
 }
 
 void Shell::openOffscreen(int width, int height) {
+    context_.keepMenus = true;
     auto& window = host_.window();
     window.setWindowDimensions(static_cast<float>(width), static_cast<float>(height));
     // Without a native window, the scale reaches the window and its children but not the top-level frame above it,
@@ -119,34 +134,97 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
     visage::Frame* target = window.frameAtPoint(at);
     if (target == nullptr)
         target = &window;
+    // Through each frame's event list, as a window delivers them, so what a control adds there runs too.
     switch (phase) {
     case Pointer::move:
         if (target != hovered_) {
             if (hovered_)
-                hovered_->mouseExit(eventFor(hovered_));
+                hovered_->onMouseExit().callback(eventFor(hovered_));
             hovered_ = target;
-            target->mouseEnter(eventFor(target));
+            target->onMouseEnter().callback(eventFor(target));
         }
-        target->mouseMove(eventFor(target));
+        target->onMouseMove().callback(eventFor(target));
         break;
     case Pointer::down:
     case Pointer::doubleClick:
         pressed_ = target;
-        target->mouseDown(eventFor(target));
+        keyed_ = target;
+        target->onMouseDown().callback(eventFor(target));
         break;
     case Pointer::drag:
         if (pressed_)
-            pressed_->mouseDrag(eventFor(pressed_));
+            pressed_->onMouseDrag().callback(eventFor(pressed_));
         break;
     case Pointer::up:
         if (pressed_)
-            pressed_->mouseUp(eventFor(pressed_));
+            pressed_->onMouseUp().callback(eventFor(pressed_));
         pressed_ = nullptr;
         break;
     case Pointer::wheel:
-        target->mouseWheel(eventFor(target));
+        target->onMouseWheel().callback(eventFor(target));
         break;
     }
+}
+
+bool Shell::key(visage::KeyCode code, int modifiers) {
+    // Off screen there is no window to hand the keyboard to the waiting overlay, so it is asked first while it would
+    // hold it.
+    if (learnOverlay_->acceptsKeystrokes())
+        return learnOverlay_->onKeyPress().callback(visage::KeyEvent(code, modifiers, true));
+    for (visage::Frame* frame = keyed_; frame != nullptr; frame = frame->parent()) {
+        if (frame->acceptsKeystrokes() && frame->onKeyPress().callback(visage::KeyEvent(code, modifiers, true)))
+            return true;
+    }
+    return false;
+}
+
+namespace {
+// The option whose name starts with `label`, in submenus too; enabled ones first.
+const visage::PopupMenu* findOption(const visage::PopupMenu& menu, const std::string& label, bool enabledOnly) {
+    for (const auto& option : menu.options()) {
+        if (option.isBreak() || (enabledOnly && !option.enabled()))
+            continue;
+        if (option.hasOptions()) {
+            if (const auto* found = findOption(option, label, enabledOnly))
+                return found;
+        } else if (option.name().toUtf8().rfind(label, 0) == 0) {
+            return &option;
+        }
+    }
+    return nullptr;
+}
+} // namespace
+
+bool Shell::learnHoldsKeys() const { return learnOverlay_->acceptsKeystrokes(); }
+
+void Shell::dismiss() {
+    context_.shownMenu.reset();
+    for (auto* child : host_.window().topParentFrame()->children()) {
+        if (dynamic_cast<visage::PopupMenuFrame*>(child) != nullptr)
+            child->setVisible(false);
+    }
+}
+
+std::optional<bool> Shell::offers(const std::string& label) const {
+    if (!context_.shownMenu)
+        return std::nullopt;
+    if (findOption(*context_.shownMenu, label, true) != nullptr)
+        return true;
+    if (findOption(*context_.shownMenu, label, false) != nullptr)
+        return false;
+    return std::nullopt;
+}
+
+bool Shell::choose(const std::string& label) {
+    if (!context_.shownMenu)
+        return false;
+    visage::PopupMenu menu = std::move(*context_.shownMenu);
+    dismiss();
+    const auto* option = findOption(menu, label, true);
+    if (option == nullptr)
+        return false;
+    menu.onSelection().callback(option->id());
+    return true;
 }
 
 void Shell::draw() { host_.window().drawWindow(); }
