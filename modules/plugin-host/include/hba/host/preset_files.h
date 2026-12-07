@@ -29,9 +29,6 @@ namespace hba::host {
 // presets in the folders below it too.
 inline constexpr std::string_view kUserPresetCategory = "User";
 
-// Larger than any preset; a file past it is not read.
-inline constexpr std::size_t kMaxPresetBytes = std::size_t{8} << 20;
-
 struct UserPresetFile {
     std::filesystem::path file;
     std::string category;
@@ -320,6 +317,7 @@ inline PresetSaveResult renameUserPreset(const std::filesystem::path& file, std:
         if (!replace) {
             result.status = PresetSaveStatus::exists;
             result.file = target;
+            result.existing = detail::presetNameAt(target);
             return result;
         }
         if (!detail::trashForReplace(target, trash, result))

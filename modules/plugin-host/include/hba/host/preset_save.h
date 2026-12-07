@@ -5,6 +5,8 @@
 // No JUCE here, so the modules' tests can run every path; hba/host/preset_save_dialog.h puts it on screen.
 #pragma once
 
+#include <hba/core/preset_json.h>
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -17,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <optional>
 #include <random>
 #include <string>
@@ -29,11 +32,17 @@ namespace hba::host {
 // `missing`: what was to be renamed is no longer there (hba/host/preset_files.h).
 enum class PresetSaveStatus { saved, emptyName, unusableName, exists, folderUnavailable, writeFailed, missing };
 
+// Larger than any preset; a file past it is not read.
+inline constexpr std::size_t kMaxPresetBytes = std::size_t{8} << 20;
+
 struct PresetSaveResult {
     PresetSaveStatus status = PresetSaveStatus::writeFailed;
     std::string name;           // as saved: trimmed
     std::filesystem::path file; // the preset's file; the folder, when the folder is what failed
     std::string reason;         // the system's own words, when it gave any
+    // On `exists`: the name the preset already in `file` carries. Two names can share a file name (characters a file
+    // name cannot hold are dropped), and replacing moves that preset to the trash, so the question names it.
+    std::string existing;
 
     [[nodiscard]] bool ok() const noexcept { return status == PresetSaveStatus::saved; }
     explicit operator bool() const noexcept { return ok(); }
@@ -154,6 +163,20 @@ inline Placed placeFile(const std::filesystem::path& file, std::string_view text
         return fail(ec.message());
     return {PresetSaveStatus::saved, {}};
 }
+
+// The name the preset in `file` carries; the file's own name when it carries none or cannot be read.
+inline std::string presetNameAt(const std::filesystem::path& file) {
+    std::error_code ec;
+    if (const auto size = std::filesystem::file_size(file, ec); !ec && size <= kMaxPresetBytes) {
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        const auto root = hba::core::Json::parse(text, nullptr, false);
+        if (root.is_object())
+            if (auto name = hba::core::jsonStringOr(root, "name"); !name.empty())
+                return name;
+    }
+    return pathText(file.stem());
+}
 } // namespace detail
 
 // Writes `text` as the preset `name` in `directory`. An existing file is replaced only when `replace` is set;
@@ -188,6 +211,8 @@ inline PresetSaveResult writeUserPreset(const std::filesystem::path& directory, 
     auto placed = detail::placeFile(result.file, text, replace);
     result.status = placed.status;
     result.reason = std::move(placed.reason);
+    if (result.status == PresetSaveStatus::exists)
+        result.existing = detail::presetNameAt(result.file);
     return result;
 }
 
@@ -203,7 +228,7 @@ inline std::string describePresetSave(const PresetSaveResult& result) {
     case PresetSaveStatus::unusableName:
         return quoted + " has nothing a file name can use. Try letters or numbers.";
     case PresetSaveStatus::exists:
-        return "A preset named " + quoted + " already exists.";
+        return "A preset named \"" + (result.existing.empty() ? result.name : result.existing) + "\" already exists.";
     case PresetSaveStatus::folderUnavailable:
         return "The preset folder can't be written:\n" + pathText(result.file) + because;
     case PresetSaveStatus::writeFailed:
@@ -282,7 +307,7 @@ class PresetSaveFlow {
         } else if (last_->status == PresetSaveStatus::exists) {
             step_ = Step::replacing;
             if (prompts_.askReplace)
-                prompts_.askReplace(last_->name);
+                prompts_.askReplace(last_->existing.empty() ? last_->name : last_->existing);
         } else {
             step_ = Step::failed;
             if (prompts_.showError)

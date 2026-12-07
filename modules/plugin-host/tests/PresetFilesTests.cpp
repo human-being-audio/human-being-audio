@@ -177,6 +177,43 @@ TEST_CASE("A rename that clashes asks first, and replacing keeps the other in th
     CHECK_FALSE(fs::exists(folder / "Mine.json"));
 }
 
+TEST_CASE("A clash asks about the preset already in the file, whatever name was typed", "[preset-files]") {
+    Scratch scratch;
+    Bin bin(scratch.root / "Trash");
+    const auto folder = scratch.root / "Presets";
+    // "Sub/Bass" is saved as SubBass.json, as "SubBass" would be.
+    REQUIRE(writeUserPreset(folder, "Sub/Bass", preset("Sub/Bass"), false).ok());
+    REQUIRE(fs::exists(folder / "SubBass.json"));
+    writeText(folder / "Other.json", preset("Other"));
+
+    const auto save = writeUserPreset(folder, "SubBass", preset("SubBass"), false);
+    CHECK(save.status == PresetSaveStatus::exists);
+    CHECK(save.existing == "Sub/Bass");
+    CHECK(describePresetSave(save) == "A preset named \"Sub/Bass\" already exists.");
+    const auto rename = renameUserPreset(folder / "Other.json", "SubBass", false, bin.trash());
+    CHECK(rename.status == PresetSaveStatus::exists);
+    CHECK(rename.existing == "Sub/Bass");
+    const auto import = importUserPreset(folder, preset("SubBass"), "SubBass", false, bin.trash());
+    CHECK(import.status == PresetSaveStatus::exists);
+    CHECK(import.existing == "Sub/Bass");
+
+    // The conversation asks about "Sub/Bass", and replacing saves under the name typed.
+    std::vector<std::string> asked;
+    PresetSaveFlow flow({{}, [&](const std::string& name) { asked.push_back(name); }, {}},
+                        [&](const std::string& name, bool replace) {
+                            return renameUserPreset(folder / "Other.json", name, replace, bin.trash());
+                        });
+    flow.startWith("SubBass");
+    CHECK(asked == std::vector<std::string>{"Sub/Bass"});
+    flow.replace();
+    CHECK(bin.taken == std::vector<std::string>{"SubBass.json"});
+    CHECK(presetNameIn(readText(folder / "SubBass.json"), {}) == "SubBass");
+
+    // A file that carries no name is asked about by its file name.
+    writeText(folder / "Bare.json", "{}");
+    CHECK(writeUserPreset(folder, "Bare", preset("Bare"), false).existing == "Bare");
+}
+
 TEST_CASE("A rename that only changes spacing or case renames in place", "[preset-files]") {
     Scratch scratch;
     Bin bin(scratch.root / "Trash");
