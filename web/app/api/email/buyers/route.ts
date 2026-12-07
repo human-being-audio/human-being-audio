@@ -17,8 +17,11 @@ export const GET = async (request: Request): Promise<Response> => {
     return new Response("Unauthorized", { status: 401 });
   }
   try {
-    const { added, failed } = await addOptedInBuyers(config);
-    return Response.json({ added, failed }, { status: failed > 0 ? 502 : 200 });
+    const { listed, failed } = await addOptedInBuyers(config);
+    return Response.json(
+      { listed, failed },
+      { status: failed > 0 ? 502 : 200 }
+    );
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     return Response.json(

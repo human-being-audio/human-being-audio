@@ -242,9 +242,10 @@ void test("the daily run reads every page of recent paid orders and adds each ti
             ? [order("new@example.test"), order("old@example.test")]
             : [
                 order("new@example.test"),
+                order("member@example.test"),
                 order("quiet@example.test", { custom_field_data: {} }),
               ],
-        pagination: { max_page: 2, total_count: 4 },
+        pagination: { max_page: 2, total_count: 5 },
       });
     }
     if (
@@ -253,10 +254,19 @@ void test("the daily run reads every page of recent paid orders and adds each ti
     ) {
       return Response.json({ message: "not found" }, { status: 404 });
     }
-    return Response.json({ id: "ok" });
+    if (url.pathname === "/contacts/member%40example.test") {
+      return Response.json({ id: "member-id" });
+    }
+    if (url.pathname === "/contacts/member-id/segments") {
+      return Response.json({ data: [{ id: "segment-1" }], has_more: false });
+    }
+    if (url.pathname === "/contacts/old-id/segments" && call.method === "GET") {
+      return Response.json({ data: [{ id: "other" }], has_more: false });
+    }
+    return Response.json({ id: "old-id" });
   });
   const result = await addOptedInBuyers(CONFIG, ENV, send, NOW);
-  assert.deepEqual(result, { added: 2, failed: 0 });
+  assert.deepEqual(result, { listed: 3, failed: 0 });
   const polar = calls.filter((call) => call.url.includes("polar.sh"));
   assert.equal(polar.length, 2);
   const query = new URL(polar[0]?.url ?? "").searchParams;
@@ -273,7 +283,10 @@ void test("the daily run reads every page of recent paid orders and adds each ti
     "GET /contacts/new%40example.test",
     "POST /contacts",
     "GET /contacts/old%40example.test",
-    "POST /contacts/old%40example.test/segments/segment-1",
+    "GET /contacts/old-id/segments",
+    "POST /contacts/old-id/segments/segment-1",
+    "GET /contacts/member%40example.test",
+    "GET /contacts/member-id/segments",
   ]);
   assert.deepEqual(calls.find((call) => call.url.endsWith("/contacts"))?.body, {
     email: "new@example.test",
@@ -291,8 +304,9 @@ void test("an address confirmed on the site rejoins even after unsubscribing", a
     calls.map((call) => `${call.method} ${new URL(call.url).pathname}`),
     [
       "GET /contacts/back%40example.test",
-      "PATCH /contacts/back%40example.test",
-      "POST /contacts/back%40example.test/segments/segment-1",
+      "PATCH /contacts/x",
+      "GET /contacts/x/segments",
+      "POST /contacts/x/segments/segment-1",
     ]
   );
   assert.deepEqual(calls[1]?.body, { unsubscribed: false });
@@ -410,7 +424,7 @@ void test("the daily route adds opted-in buyers when Vercel calls it", async () 
     cron("/api/email/buyers", "Bearer cron-secret")
   );
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { added: 1, failed: 0 });
+  assert.deepEqual(await response.json(), { listed: 1, failed: 0 });
   sendsNoBroadcast(calls);
 });
 
@@ -433,7 +447,7 @@ void test("the monthly route makes no draft for a month without releases", async
 const form = (fields: Record<string, string>, origin?: string): Request =>
   new Request("https://site.test/api/email/subscribe", {
     body: new URLSearchParams(fields),
-    headers: origin === undefined ? {} : { origin },
+    headers: origin === undefined ? {} : { host: "site.test", origin },
     method: "POST",
   });
 

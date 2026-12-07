@@ -28,6 +28,12 @@ export const TOKEN_DAYS = 3;
 const DAY_MS = 86_400_000;
 const RESEND = "https://api.resend.com";
 
+const isRecord = (input: unknown): input is Record<string, unknown> =>
+  typeof input === "object" && input !== null;
+
+const field = (input: unknown, key: string): unknown =>
+  isRecord(input) ? input[key] : undefined;
+
 const value = (env: StoreEnv, name: string): string | null => {
   const raw = env[name]?.trim() ?? "";
   return raw.length > 0 ? raw : null;
@@ -283,21 +289,41 @@ export const upsertContact = async (
     return;
   }
   await expectOk(existing, "contact read");
+  const contact: unknown = await existing.json();
+  const id = isRecord(contact) ? contact.id : undefined;
+  if (typeof id !== "string" || id.length === 0) {
+    throw new Error("Resend contact read answered without an id");
+  }
+  const contactPath = `/contacts/${encodeURIComponent(id)}`;
   if (resubscribe) {
     await expectOk(
       await resend(
         config,
-        path,
+        contactPath,
         { body: { unsubscribed: false }, method: "PATCH" },
         send
       ),
       "contact update"
     );
   }
+  // A buyer is read again on each of the days the daily run looks back over: add them once.
+  const memberships = await resend(
+    config,
+    `${contactPath}/segments`,
+    { method: "GET" },
+    send
+  );
+  await expectOk(memberships, "segment list");
+  const found: unknown = await memberships.json();
+  const segments =
+    isRecord(found) && Array.isArray(found.data) ? found.data : [];
+  if (segments.some((segment) => field(segment, "id") === config.segmentId)) {
+    return;
+  }
   await expectOk(
     await resend(
       config,
-      `${path}/segments/${encodeURIComponent(config.segmentId)}`,
+      `${contactPath}/segments/${encodeURIComponent(config.segmentId)}`,
       { method: "POST" },
       send
     ),
@@ -341,9 +367,6 @@ export const createDraft = async (
       : undefined;
   return typeof id === "string" ? id : "";
 };
-
-const isRecord = (input: unknown): input is Record<string, unknown> =>
-  typeof input === "object" && input !== null;
 
 // The buyers to add from Polar's orders: paid, with the opt-in box ticked, each address once.
 export const optedInEmails = (orders: readonly unknown[]): string[] => {
@@ -416,23 +439,23 @@ export const addOptedInBuyers = async (
   env: StoreEnv = process.env,
   send: FetchLike = fetch,
   now: number = Date.now()
-): Promise<{ added: number; failed: number }> => {
+): Promise<{ listed: number; failed: number }> => {
   const orders = await paidOrdersSince(
     new Date(now - LOOK_BACK_DAYS * DAY_MS),
     env,
     send
   );
-  let added = 0;
+  let listed = 0;
   let failed = 0;
   for (const email of optedInEmails(orders)) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- one at a time keeps under Resend's rate limit
       await upsertContact(config, email, { resubscribe: false }, send);
-      added += 1;
+      listed += 1;
     } catch (error) {
       failed += 1;
       console.error(error instanceof Error ? error.message : String(error));
     }
   }
-  return { added, failed };
+  return { listed, failed };
 };

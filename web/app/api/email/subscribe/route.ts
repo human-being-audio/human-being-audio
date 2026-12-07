@@ -13,8 +13,14 @@ export const POST = async (request: Request): Promise<Response> => {
     return new Response("Not found", { status: 404 });
   }
   const url = new URL(request.url);
+  // A browser posting from another site says so in Origin; the host it posted to is this one.
   const origin = request.headers.get("origin");
-  if (origin !== null && origin !== url.origin) {
+  const host =
+    request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  if (
+    origin !== null &&
+    (!URL.canParse(origin) || new URL(origin).host !== host)
+  ) {
     return new Response("Forbidden", { status: 403 });
   }
   let form: FormData | null = null;
