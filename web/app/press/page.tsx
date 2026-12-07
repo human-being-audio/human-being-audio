@@ -4,11 +4,11 @@ import Link from "next/link";
 
 import markPng from "../../../design/studio/mark.png";
 import { PRODUCTS, STUDIO } from "../../lib/catalog.ts";
+import { spell } from "../../lib/install-notes.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import { pressShots } from "../../lib/press.ts";
 import { SUPPORT_EMAIL } from "../../lib/store.ts";
 import { pluginPath } from "../../lib/structured-data.ts";
-import { spell } from "../install-notes.tsx";
 import { markImage } from "../studio-mark.ts";
 
 export const metadata: Metadata = {
