@@ -62,6 +62,17 @@ void test("studio.json splits the catalogue into a free tier and priced paid pro
   assert.ok(STUDIO.store.bundle.price > 0);
 });
 
+void test("every paid plugin has one price, the one the hero, pricing section and FAQ quote for all", () => {
+  // They print priceOf(PAID_SLUGS[0]) as what each paid plugin costs. To price plugins apart, word
+  // that copy per product first.
+  const prices = new Set(PAID_SLUGS.map((slug) => priceOf(slug)));
+  assert.deepEqual(
+    [...prices],
+    [priceOf(PAID_SLUGS[0])],
+    `paid prices differ: ${PAID_SLUGS.map((slug) => `${slug} ${priceOf(slug)}`).join(", ")}`
+  );
+});
+
 void test("every paid plugin names the first All Plugins edition that includes it", () => {
   assert.ok(Number.isInteger(EDITION) && EDITION >= 2027);
   for (const slug of PAID_SLUGS) {
