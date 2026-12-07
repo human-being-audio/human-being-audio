@@ -313,9 +313,10 @@ void renderCutlineClips(const fs::path& repoRoot, const fs::path& outDir) {
                 out[static_cast<std::size_t>(pos + i) * 2u + 1u] = r;
             }
         }
-        emitClip(outDir, "cutline", "04-ukg-chord-slicer", "UKG Stab Slicer", "MIDI Slicer", bpm, "C min9",
-                 "100% pitch-transparent rhythmic slicing of a held Cmin9 chord with MPC swing and CC74 filter motion",
-                 std::move(out), -13.2);
+        emitClip(
+            outDir, "cutline", "04-ukg-chord-slicer", "UKG Stab Slicer", "MIDI Slicer", bpm, "C min9",
+            "100% pitch-transparent rhythmic slicing of a held Cmin9 chord with 16th-note swing and CC74 filter motion",
+            std::move(out), -13.2);
     }
 
     {

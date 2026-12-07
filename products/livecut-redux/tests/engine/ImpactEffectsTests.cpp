@@ -817,7 +817,7 @@ TEST_CASE ("Impact extremes remain finite across supported rates and silence rem
         }
 }
 
-TEST_CASE("Extended Virus ADAA1 drive modes stay finite, bounded, DC-clean, and distinct", "[impact][drive]") {
+TEST_CASE("The extended ADAA1 drive modes stay finite, bounded, DC-clean, and distinct", "[impact][drive]") {
     std::array<std::uint64_t, 4> hashes{};
     const std::array<ImpactParameters::Drive::Mode, 4> modes{
         ImpactParameters::Drive::Mode::wrap,

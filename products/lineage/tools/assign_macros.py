@@ -110,7 +110,7 @@ MACROS = {
     "07-strata-tape-scrub.json": [
         ("Edge", {"filt1Hz": 0.80, "outputGain": -0.15}),
         ("Scrub", {"mod4Depth": 0.40, "mod4Speed": 0.50}),
-        ("Chili", {"drive": 0.55, "outputGain": -0.15}),
+        ("Fuzz", {"drive": 0.55, "outputGain": -0.15}),
         ("Sync", {"tone": 0.50}),
         ("Print", {"genMix": 0.45}),
         ("Live", {"genMix": -0.80}),
@@ -120,7 +120,7 @@ MACROS = {
     "08-strata-neuro-stack.json": [
         ("Snarl", {"filt1Hz": (0.60, MAP_EARLY), "filt1Res": (0.40, MAP_EARLY), "outputGain": -0.12}),
         ("Notch", {"filt2Hz": (-1.00, MAP_EARLY), "filt2Res": (-0.80, MAP_EARLY)}),
-        ("Curry", {"drive": 0.45, "postDrive": 0.50, "outputGain": -0.15}),
+        ("Drive", {"drive": 0.45, "postDrive": 0.50, "outputGain": -0.15}),
         ("Detune", {"detune": 0.60, "unison": 0.20}),
         ("Stack", {"genMix": 0.55, "postDrive": 0.50}),
         ("Slice", {"strataSpan": -0.60, "strataPos": 0.50}),
@@ -242,7 +242,7 @@ MACROS = {
     "20-neuro-formant-crawler.json": [
         ("Vowel", {"filt1Hz": 0.45}),
         ("Crawl", {"mod1Depth": 0.50, "mod1Speed": 0.90}),
-        ("Buchla", {"drive": 0.50, "outputGain": -0.12}),
+        ("Fold", {"drive": 0.50, "outputGain": -0.12}),
         ("Dark", {"filt2Hz": -0.80}),
         ("Detune", {"detune": 0.50, "unison": 0.30}),
         ("Grit", {"asym": 0.90, "drive": 0.25, "outputGain": -0.08}),
@@ -262,7 +262,7 @@ MACROS = {
     "22-phaser-canyon-mid.json": [
         ("Open", {"filt1Hz": 0.40, "outputGain": -0.10}),
         ("Canyon", {"filt2Hz": -0.60, "filt2Res": 0.60}),
-        ("Curry", {"drive": 0.50, "outputGain": -0.12}),
+        ("Drive", {"drive": 0.50, "outputGain": -0.12}),
         ("Sweep", {"mod2Speed": 0.60, "mod2Depth": 0.30}),
         ("Detune", {"detune": 0.50, "unison": 0.30}),
         ("Bite", {"filt1Res": 0.60}),
@@ -279,7 +279,7 @@ MACROS = {
         ("Grit", {"asym": 0.90, "drive": 0.30}),
         ("Width", {"width": 0.60}),
     ],
-    "24-buchla-iron-fang.json": [
+    "24-west-fold-iron-fang.json": [
         ("Open", {"filt1Hz": 0.60, "outputGain": -0.12}),
         ("Sync", {"tone": 0.40}),
         ("Fang", {"mod5Depth": 0.30, "drive": 0.30, "outputGain": -0.12}),
@@ -319,28 +319,28 @@ MACROS = {
         ("Weight", {"subLevel": 0.50, "outputGain": -0.05}),
         ("Width", {"width": 0.60}),
     ],
-    # ---- Virus-style cores (6) ----
-    "28-virus-hypersaw-chili.json": [
+    # ---- Digital (6) ----
+    "28-digital-saw-stack-fuzz.json": [
         ("Open", {"filt1Hz": 0.40, "outputGain": -0.10}),
         ("Notch", {"filt2Hz": -0.55, "filt2Res": -0.50}),
-        ("Chili", {"drive": 0.50, "outputGain": -0.12}),
+        ("Fuzz", {"drive": 0.50, "outputGain": -0.12}),
         ("Sweep", {"mod2Depth": 0.70, "mod2Speed": 0.90}),
         ("Detune", {"detune": 0.50, "unison": 0.10}),
         ("Grit", {"asym": 0.90, "drive": 0.25, "outputGain": -0.08}),
         ("Weight", {"subLevel": 0.90, "subWarmth": (0.90, MAP_EARLY), "subSplit": 0.60, "outputGain": -0.12}),
         ("Focus", {"width": -0.70}),
     ],
-    "29-virus-grain-throat.json": [
+    "29-digital-grain-throat.json": [
         ("Vowel", {"filt1Hz": 0.45}),
         ("Throat", {"tone": 0.50}),
-        ("Curry", {"drive": 0.50, "outputGain": -0.12}),
+        ("Drive", {"drive": 0.50, "outputGain": -0.12}),
         ("Talk", {"mod1Speed": 0.60, "mod1Depth": 0.30}),
         ("Snarl", {"asym": 0.90, "drive": 0.25, "outputGain": -0.08}),
         ("Detune", {"detune": 0.50}),
         ("Weight", {"subLevel": 0.90, "subWarmth": (0.90, MAP_EARLY), "subSplit": 0.60, "outputGain": -0.12}),
         ("Width", {"width": 0.60}),
     ],
-    "30-virus-tzfm-mercury.json": [
+    "30-digital-tzfm-mercury.json": [
         ("Open", {"filt1Hz": 0.40, "outputGain": -0.10}),
         ("Metal", {"tone": 0.50}),
         ("Fold", {"drive": 0.55, "outputGain": -0.12}),
@@ -350,7 +350,7 @@ MACROS = {
         ("Weight", {"subLevel": 0.90, "subWarmth": (0.90, MAP_EARLY), "subSplit": 0.60, "outputGain": -0.12}),
         ("Width", {"width": 0.60}),
     ],
-    "31-virus-rate-crusher.json": [
+    "31-digital-rate-crusher.json": [
         ("Mellow", {"filt1Hz": -0.50}),
         ("Crush", {"drive": 0.55, "outputGain": -0.10}),
         ("Sync", {"tone": 0.50}),
@@ -360,7 +360,7 @@ MACROS = {
         ("Weight", {"subLevel": 0.90, "subWarmth": (0.90, MAP_EARLY), "subSplit": 0.60, "outputGain": -0.12}),
         ("Width", {"width": 0.60}),
     ],
-    "32-virus-soft-sync-velvet.json": [
+    "32-digital-soft-sync-velvet.json": [
         ("Open", {"filt1Hz": 0.45, "outputGain": -0.10}),
         ("Phase", {"filt2Hz": -0.60, "filt2Res": 0.60}),
         ("Heat", {"drive": 0.55, "outputGain": -0.12}),
@@ -370,7 +370,7 @@ MACROS = {
         ("Weight", {"subLevel": 0.50, "outputGain": -0.05}),
         ("Focus", {"width": -0.90}),
     ],
-    "33-virus-grain-chords.json": [
+    "33-digital-grain-chords.json": [
         ("Open", {"filt1Hz": 0.45, "outputGain": -0.10}),
         ("Throat", {"tone": 0.50}),
         ("Warmth", {"drive": 0.60, "outputGain": -0.12}),
@@ -404,7 +404,7 @@ MACROS = {
     "36-halftime-tectonic-drop.json": [
         ("Open", {"filt1Hz": 0.40, "outputGain": -0.10}),
         ("Drop", {"mod5Depth": 0.25, "filt1Hz": -0.40}),
-        ("Chili", {"drive": 0.55, "outputGain": -0.12}),
+        ("Fuzz", {"drive": 0.55, "outputGain": -0.12}),
         ("Fold", {"tone": 0.50}),
         ("Squelch", {"filt1Res": 0.50}),
         ("Detune", {"detune": 0.50}),

@@ -20,6 +20,8 @@ int categoryOrder(const std::string& cat) {
 }
 } // namespace
 
+std::optional<Preset> Presets::parseUser(std::string_view json) { return parsePreset(json); }
+
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Continuum", "Presets"); }
 
 Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, Matrix& matrix,
@@ -35,7 +37,7 @@ void Presets::scanPresets() {
         ContinuumPresetsData::namedResourceList, ContinuumPresetsData::originalFilenames,
         ContinuumPresetsData::namedResourceListSize, ContinuumPresetsData::getNamedResource, parsePreset, categoryOrder,
         true);
-    hba::host::appendUserPresets(presets_, userDirectory(), parsePreset, "User", true);
+    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, "User", true);
 }
 
 std::vector<ui::PresetInfo> Presets::entries() const {

@@ -58,6 +58,38 @@ reports milliseconds per ticked-and-drawn frame, sounding and idle (Valence: ~1.
 - **Ableton Live opens an empty device panel when a plug-in has more than 64 automatable parameters.** Keep the
   macros first (parameters 0–7) and at most 64 automatable; setup choices (oversampling, bend range, octave,
   routing selectors) go non-automatable.
+- **The host's program list is the factory bank** (`hba/host/host_programs.h`: `HostPrograms programs{*this,
+  presets};` after the processor's presets, and the five program calls forward to it). Its order is
+  `presets/programs.txt`, append-only, a renamed file's line changed in place (a repo rule). A pick loads as the
+  library does (one undo step with the editor open); picking the current program does nothing, so a reloaded session
+  is never overwritten. With the editor closed only the presets object loads: whatever else the model's `loadPreset`
+  does to the processor goes in a third argument (`[this] { exporter.invalidate(); }`, so a finished render is never
+  dragged out under the next preset's name), or in a product's own `Bank` when it must come first (Torus Glide lets
+  go of a key switch). A preset the product refuses must be refused on both paths, its `Bank` and its model's
+  `loadPreset` (a Ligature follower plays its leader's song): the program then stays where it was and the host is
+  told. A VST3 host never re-picks the program already reported (JUCE's wrapper drops it).
+- **Live counts automatable parameters, and JUCE's VST3 Program parameter would be one.** With more than one
+  program, JUCE's VST3 wrapper adds a Program parameter that is not in `getParameters()`; stock JUCE marks it
+  automatable. Measured in Live 12: Valence (64 automatable of about 98) showed all 64 without a program list and an
+  empty panel with one. `hba_add_juce` runs the CMake script in `cmake/patches/juce/` as JUCE's patch step so the
+  Program parameter is not automatable (a program change loads a whole preset, nothing a host should automate), and
+  its configure fails if the JUCE it compiles still marks it automatable. A new JUCE needs the script remade; a
+  `.patch` would not do, as the `patch` on Windows runners cannot apply a hunk to JUCE's CRLF sources.
+- **MIDI learn moves a parameter on the audio thread.** `hba/host/midi_learn.h`: the processor derives from
+  `MidiLearnHost`, holds `hba::host::MidiLearn learn_{*this, {<the CCs it plays: kModWheelCc, kSustainCc,
+  kSlideCc>}, {<parameters no controller may move, each with why>}};` declared after `state`, calls
+  `learn_.process(midi)` first in `processBlock`, before any early return, and overrides `processBlockBypassed` to
+  call it too (before anything reads the parameters); `learn_.save(tree)` into the tree `getStateInformation` writes
+  and `learn_.restore(session)` after `replaceState`; its `PluginModel` returns `&processor_.midiLearn().table()`
+  from `midiLearn()`. The message that completes a learn moves nothing; each later one is snapped to the
+  parameter's steps and, when that changes it, set with `setValueNotifyingHost`, so a render plays the same moves,
+  the engine smooths them and the host is told the new value. No gesture is sent: whether a host records the move
+  is not measured, so never promise it. A parameter the host does not automate is refused (its listeners may post
+  messages), and so is one whose every step does heavy work (Torus Glide's `voicingPack`); the menu shows the refusal
+  greyed. The table is the session's, never a preset's or a history step's. A CC the product plays must be in the
+  reserved list (`test_repo_rules.py` holds each list to the product's MIDI handling); the manual names them from
+  `PLAYED_CCS` in `web/lib/manuals/kit.ts`, which a web test holds to the header. A model that returns no table shows
+  no learn items.
 - **The meter is red only for a real over** (a peak at 0 dBFS). A limiter catching peaks under its ceiling is
   normal for a hot bass preset and gets its own gain-reduction mark; painting it red made every Tract Form
   preset look like it was clipping.

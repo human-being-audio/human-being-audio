@@ -73,7 +73,9 @@ const Lab2MorphStability = ({
       aria-labelledby="ch2-title"
     >
       <div className="fg-chapter__head">
-        <span className="fg-chapter__num">02 · The E-MU Morpheus Secret</span>
+        <span className="fg-chapter__num">
+          02 · The 1990s Morphing-Filter Secret
+        </span>
         <h2 id="ch2-title">
           Why Naive Filter Morphs Lose Their Bite — and Log-Polar Wins
         </h2>

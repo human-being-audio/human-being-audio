@@ -77,10 +77,10 @@ def active_slot_macro(macro: str, preset: dict, lane_ch: str, fallback_name: str
         "Rattle SAV": "Rattle",
         "Z-Plane": "Formant",
         "Post-P1": "Ladder",
-        "Spice ADAA2": "Spice",
+        "Pedal Drive": "Pedal",
         "Trans Chirp": "Chirp",
         "Bode Shift": "Shift",
-        "Rate+Follow": "Crush",
+        "Key Crush": "Crush",
         "12-Pole Phaser": "Phase",
     }
 
@@ -131,7 +131,7 @@ def active_slot_macro(macro: str, preset: dict, lane_ch: str, fallback_name: str
                 route(macro, f"lane{lane_ch}Char1", -0.52 if c1 >= 0.50 else 0.54),
             ]
 
-        if m1 == "Spice ADAA2":
+        if m1 == "Pedal Drive":
             return name, [
                 route(macro, f"lane{lane_ch}Amt1", non_clamping_dir(a1, 0.0, 1.0, 1.0, 0.70)),
                 route(macro, f"lane{lane_ch}Tone1", dt),
@@ -219,7 +219,7 @@ def active_slot_macro(macro: str, preset: dict, lane_ch: str, fallback_name: str
                 route(macro, f"lane{lane_ch}Char1", dc),
             ]
 
-        # Schumann PLL, Rate+Follow
+        # Schumann PLL, Key Crush
         return name, [
             route(macro, f"lane{lane_ch}Amt1", da),
             route(macro, f"lane{lane_ch}Tone1", dt),
@@ -263,7 +263,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
         1
         for l in ("A", "B", "C")
         for s in (1, 2)
-        if preset.get(f"lane{l}Mod{s}") in ("Spice ADAA2", "Post-P1")
+        if preset.get(f"lane{l}Mod{s}") in ("Pedal Drive", "Post-P1")
     )
     used: set[str] = set()
     names: list[str] = []
@@ -293,7 +293,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
             break
     if not added_slot2:
         r4.append(route("Macro 4", "toneTilt", 0.38 if float(preset.get("toneTilt", 0.0)) <= 0.5 else -0.40))
-    r4.append(route("Macro 4", "outputGain", -0.24 if (fb > 0.12 or preset.get("laneBMod2") == "Spice ADAA2") else -0.14))
+    r4.append(route("Macro 4", "outputGain", -0.24 if (fb > 0.12 or preset.get("laneBMod2") == "Pedal Drive") else -0.14))
     names.append(ensure_unique("Morph", used, ["Sweep", "Glide", "Focus", "Axis"]))
     routes.extend(r4)
 

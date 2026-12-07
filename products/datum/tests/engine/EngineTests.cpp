@@ -49,7 +49,7 @@ std::vector<SmfNoteOn> smfNoteOns(const std::vector<std::uint8_t>& smf) {
 
 } // namespace
 
-TEST_CASE("All 4 Nord core topologies x 10 ADAA2 shapers render finite, punchy, bounded stereo kicks", "[engine]") {
+TEST_CASE("All 4 core topologies x 10 ADAA2 shapers render finite, punchy, bounded stereo kicks", "[engine]") {
     constexpr double fs = 48000.0;
     constexpr int total = 9600; // 200 ms
 

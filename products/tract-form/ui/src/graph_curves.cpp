@@ -167,7 +167,7 @@ float filterReachAt(FilterType type, float harmonic) {
 float filterResonanceFor(const FilterSettings& s, float db, const EngineRate& rate) {
     if (s.type == FilterType::clean)
         return s.resonance;
-    // The ladders and the MS-20 rise without bound towards self-oscillation; the SVF types up to Resonance 1.
+    // The ladders and the Sallen-Key rise without bound towards self-oscillation; the SVF types up to Resonance 1.
     const double edge = filterSelfOscillationRes(s.type);
     const double top = edge < 1.0 ? edge * (1.0 - 1.0e-7) : 1.0;
     FilterSettings at = s;

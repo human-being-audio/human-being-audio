@@ -25,6 +25,10 @@ class AccessibleControl final : public juce::Component {
     bool expired() const { return life_.expired(); }
     void sync(juce::Rectangle<int> bounds) {
         setTitle(juce::String::fromUTF8(frame_.name().c_str()));
+        if (auto* value = dynamic_cast<hba::ui::ParameterControl*>(&frame_)) {
+            const auto description = value->description();
+            setDescription(juce::String::fromUTF8(description.data(), static_cast<int>(description.size())));
+        }
         setBounds(bounds);
         setEnabled(frame_.acceptsKeystrokes());
     }
@@ -86,6 +90,31 @@ class AccessibleControl final : public juce::Component {
     juce::RangedAudioParameter* parameter_;
 };
 
+// A deck page with a role line: a screen reader enters its controls as a group, named by the page's title and
+// described by its role.
+class AccessibleGroup final : public juce::Component {
+  public:
+    explicit AccessibleGroup(visage::Frame& frame) : frame_(frame), life_(frame.aliveToken()) {
+        setInterceptsMouseClicks(false, false);
+        setFocusContainerType(FocusContainerType::focusContainer);
+    }
+    bool expired() const { return life_.expired(); }
+    void sync(juce::Rectangle<int> bounds) {
+        const auto& group = dynamic_cast<const hba::ui::DescribedGroup&>(frame_);
+        setTitle(juce::String::fromUTF8(group.groupTitle().c_str()));
+        const auto description = group.groupDescription();
+        setDescription(juce::String::fromUTF8(description.data(), static_cast<int>(description.size())));
+        setBounds(bounds);
+    }
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override {
+        return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::group);
+    }
+
+  private:
+    visage::Frame& frame_;
+    std::weak_ptr<bool> life_;
+};
+
 class AccessibleControls final : public juce::Component {
   public:
     AccessibleControls(visage::Frame& root, juce::AudioProcessor& processor) : root_(root), processor_(processor) {
@@ -99,15 +128,35 @@ class AccessibleControls final : public juce::Component {
         if (!syncing_) {
             const juce::ScopedValueSetter<bool> guard(syncing_, true);
             std::erase_if(controls_, [](const auto& item) { return item.second->expired(); });
-            visit(root_, true);
+            std::erase_if(groups_, [](const auto& item) { return item.second->expired(); });
+            visit(root_, true, *this);
         }
         return Component::createFocusTraverser();
     }
 
   private:
-    void visit(visage::Frame& parent, bool visible) {
+    // `into` is this or a page's group; a proxy's bounds are kept relative to it.
+    void visit(visage::Frame& parent, bool visible, juce::Component& into) {
+        const auto inside = [&](const visage::Frame& frame) {
+            return controlBounds(frame, root_, getWidth()) - getLocalPoint(&into, juce::Point<int>());
+        };
         for (auto* frame : parent.children()) {
             const bool shown = visible && frame->isVisible();
+            juce::Component* next = &into;
+            auto* described = dynamic_cast<hba::ui::DescribedGroup*>(frame);
+            if (described != nullptr && !described->groupDescription().empty()) {
+                auto group = groups_.find(frame);
+                if (group == groups_.end() && shown) {
+                    group = groups_.emplace(frame, std::make_unique<AccessibleGroup>(*frame)).first;
+                    into.addChildComponent(*group->second);
+                }
+                if (group != groups_.end()) {
+                    group->second->setVisible(shown);
+                    if (shown)
+                        group->second->sync(inside(*frame));
+                    next = group->second.get();
+                }
+            }
             auto it = controls_.find(frame);
             if (it == controls_.end() && shown) {
                 auto* value = dynamic_cast<hba::ui::ParameterControl*>(frame);
@@ -116,16 +165,16 @@ class AccessibleControls final : public juce::Component {
                     jassert(value == nullptr || parameter != nullptr);
                     if (value == nullptr || parameter != nullptr) {
                         it = controls_.emplace(frame, std::make_unique<AccessibleControl>(*frame, parameter)).first;
-                        addChildComponent(*it->second);
+                        into.addChildComponent(*it->second);
                     }
                 }
             }
             if (it != controls_.end()) {
                 it->second->setVisible(shown);
                 if (shown)
-                    it->second->sync(controlBounds(*frame, root_, getWidth()));
+                    it->second->sync(inside(*frame));
             }
-            visit(*frame, shown);
+            visit(*frame, shown, *next);
         }
     }
 
@@ -139,6 +188,7 @@ class AccessibleControls final : public juce::Component {
     visage::Frame& root_;
     juce::AudioProcessor& processor_;
     std::map<visage::Frame*, std::unique_ptr<AccessibleControl>> controls_;
+    std::map<visage::Frame*, std::unique_ptr<AccessibleGroup>> groups_;
     bool syncing_ = false;
 };
 

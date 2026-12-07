@@ -491,11 +491,13 @@ void LivecutAudioProcessor::handleMidiInput(const juce::MidiBuffer& midi) {
 }
 
 void LivecutAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    learn_.process(midi);
     handleMidiInput(midi);
     process(buffer, false);
 }
 
 void LivecutAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    learn_.process(midi);
     handleMidiInput(midi);
     // Keep Live's original host bypass contract. Studio always advances its
     // physical/analysis/render clocks, selecting unity delayed raw at the end.
@@ -1095,24 +1097,19 @@ bool LivecutAudioProcessor::producesMidi() const { return false; }
 // A requested Hold can play indefinitely; JUCE maps infinity to VST3 kInfiniteTail.
 double LivecutAudioProcessor::getTailLengthSeconds() const { return std::numeric_limits<double>::infinity(); }
 
-int LivecutAudioProcessor::getNumPrograms() { return std::max(1, static_cast<int>(presets.all().size())); }
-int LivecutAudioProcessor::getCurrentProgram() { return std::max(0, presets.currentIndex()); }
-void LivecutAudioProcessor::setCurrentProgram(int index) {
-    if (index >= 0 && index < static_cast<int>(presets.all().size())) {
+hba::host::HostPrograms::Bank LivecutAudioProcessor::programBank() {
+    auto bank = hba::host::HostPrograms::bankOf(presets);
+    bank.load = [this](int index) {
         presets.load(index);
         applyRequestedMode(); // a preset that names Studio or Spectral asks for it, as from the editor
-    }
+    };
+    return bank;
 }
-const juce::String LivecutAudioProcessor::getProgramName(int index) {
-    if (index >= 0 && index < static_cast<int>(presets.all().size()))
-        return juce::String::fromUTF8(presets.all()[static_cast<std::size_t>(index)].name.c_str());
-    return "Default";
-}
-void LivecutAudioProcessor::changeProgramName(int, const juce::String&) {}
 
 void LivecutAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
     auto state = parameters.copyState();
     state.setProperty(kStateVersion, kStateVersionValue, nullptr);
+    learn_.save(state);
     if (const auto xml = state.createXml())
         copyXmlToBinary(*xml, destData);
 }
@@ -1137,6 +1134,7 @@ void LivecutAudioProcessor::setStateInformation(const void* data, int sizeInByte
         }
     }
     parameters.replaceState(session);
+    learn_.restore(session);
     // APVTS::replaceState skips setValueNotifyingHost when the snapped denormalised
     // value equals unnormalisedValue, leaving discrete/boolean parameters whose raw
     // normalised value drifted (e.g. 0.35 -> false) out of sync with the host.

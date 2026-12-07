@@ -12,7 +12,7 @@ const LAB4_SPEC_W = 640;
 const LAB4_SPEC_H = 250;
 
 const SHAPER_OPTIONS: readonly (readonly [AdaaShaperKind, string])[] = [
-  ["buchla", "Buchla 259 Fold"],
+  ["buchla", "West Fold"],
   ["clip", "Hard Clip"],
   ["tanh", "Tanh Tube"],
 ];

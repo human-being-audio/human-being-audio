@@ -1,6 +1,7 @@
 """Comment scanners and prose matchers behind the repo's rules-as-tests."""
 from __future__ import annotations
 
+import fnmatch
 import io
 import json
 import posixpath
@@ -213,12 +214,19 @@ def _names(name: str, text: str) -> bool:
 
 
 def _product_names(root: Path) -> dict[str, str]:
+    """Each product's name and each companion plug-in's, a companion keyed `<slug>/<target>`."""
     products = json.loads((root / "studio.json").read_text(encoding="utf-8"))["products"]
-    return {slug: item["name"] for slug, item in products.items()}
+    names: dict[str, str] = {}
+    for slug, item in products.items():
+        names[slug] = item["name"]
+        for target, companion in item.get("companions", {}).items():
+            names[f"{slug}/{target}"] = companion["name"]
+    return names
 
 
 def trademark_gaps(root: Path = ROOT) -> list[str]:
-    """Products in studio.json whose names TRADEMARKS.md's "The marks" section does not claim."""
+    """Products and companion plug-ins in studio.json whose names TRADEMARKS.md's "The marks" section does not
+    claim."""
     marks = _MARKS_SECTION.search((root / TRADEMARKS).read_text(encoding="utf-8"))
     if marks is None:
         return [f"{TRADEMARKS}: no '## The marks' section"]
@@ -309,6 +317,69 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
     return gaps
 
 
+# The products whose every parameter has its sentence: one line, true of the DSP, on what the control does to the
+# sound, kept in the product's core param_help.h beside its parameter table. The table writes it into
+# docs/parameters.json for the manual, and the editor shows it on hover and gives it to a screen reader. One on the
+# first list keeps every sentence; every other product is on the second, still to do, so a new product joins one of
+# them and a product leaves the first only by an edit here.
+DESCRIBED_PRODUCTS = ("cutline", "diptych")
+DESCRIPTIONS_TO_DO = ("aperture", "bench", "conduit", "continuum", "crestline", "datum", "ligature", "lineage",
+                      "livecut-redux", "pole-field", "prism-vein", "remanence", "strike-body", "torus-glide",
+                      "tract-form", "valence")
+DESCRIPTION_MAX_CHARS = 120
+
+
+def _reference_parameters(slug: str, root: Path) -> list[dict]:
+    try:
+        data = json.loads((root / f"products/{slug}/docs/parameters.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return list(data.get("parameters") or [])
+
+
+def description_counts(slugs: Iterable[str], root: Path = ROOT) -> dict[str, tuple[int, int]]:
+    """Per product, how many of its parameters have a sentence, and how many it has."""
+    counts: dict[str, tuple[int, int]] = {}
+    for slug in slugs:
+        parameters = _reference_parameters(slug, root)
+        counts[slug] = (sum(1 for p in parameters if p.get("description")), len(parameters))
+    return counts
+
+
+def description_gaps(slugs: Iterable[str], described: Collection[str], to_do: Collection[str],
+                     root: Path = ROOT) -> list[str]:
+    """A described product's parameters with no sentence, a product on neither list or on both, a to-do product
+    that has them all, a listed name that is no product, and a sentence that is not one short sentence of its own."""
+    slugs = list(slugs)
+    gaps = [f"{name}: listed in {where} but not a product" for where, names in
+            (("DESCRIBED_PRODUCTS", described), ("DESCRIPTIONS_TO_DO", to_do)) for name in names if name not in slugs]
+    for slug in slugs:
+        parameters = _reference_parameters(slug, root)
+        missing = [str(p.get("id")) for p in parameters if not p.get("description")]
+        if slug in described and slug in to_do:
+            gaps.append(f"{slug}: on both DESCRIBED_PRODUCTS and DESCRIPTIONS_TO_DO")
+        elif slug not in described and slug not in to_do:
+            gaps.append(f"{slug}: on neither list; describe every parameter and add it to DESCRIBED_PRODUCTS, "
+                        "or add it to DESCRIPTIONS_TO_DO")
+        if slug in described and (missing or not parameters):
+            gaps.append(f"{slug}: no sentence for {', '.join(missing) or 'any parameter'}")
+        if slug in to_do and slug not in described and parameters and not missing:
+            gaps.append(f"{slug}: every parameter has its sentence; move it to DESCRIBED_PRODUCTS")
+        for p in parameters:
+            text = str(p.get("description") or "")
+            if not text:
+                continue
+            where = f"{slug}: {p.get('id')}'s sentence"
+            if not text.endswith(".") or ". " in text:
+                gaps.append(f"{where} is not one sentence ending in a full stop")
+            if len(text) > DESCRIPTION_MAX_CHARS:
+                gaps.append(f"{where} is {len(text)} characters, over {DESCRIPTION_MAX_CHARS}")
+            name = str(p.get("name") or "")
+            if name and text.lower().startswith(name.lower()):
+                gaps.append(f"{where} begins with its name")
+    return gaps
+
+
 def tail_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """Products whose processor reports a tail to the host with no test under products/<slug>/tests calling
     getTailLengthSeconds() or the engine's tailSeconds()."""
@@ -363,6 +434,73 @@ def mono_to_stereo_gaps(slugs: Iterable[str], files: Collection[str], root: Path
                              strip_c((root / path).read_text(encoding="utf-8", errors="replace")))
                    for path in tests):
             gaps.append(f"{slug}: no test under {prefix}tests plays a mono track onto a stereo output")
+    return gaps
+
+
+MIDI_LEARN_CORE = "modules/core/include/hba/core/midi_learn.h"
+_RESERVED_CONSTANT = re.compile(r"\binline\s+const\s+MidiLearn::Reserved\s+(k\w+)\s*\{\s*(\d+)\s*,")
+_LEARN_MEMBER = re.compile(r"\bMidiLearn\s+learn_\s*\{\s*\*\s*this\s*,\s*\{([^{}]*)\}")
+_SINK_HANDLER = re.compile(r"\bvoid\s+(onModWheel|onSustain|onTimbre)\s*\([^)]*\)\s*noexcept\s*\{(.*?)\}", re.S)
+_SINK_CC = {"onModWheel": 1, "onSustain": 64, "onTimbre": 74}
+_SUSTAIN_TEST = re.compile(r"\bisSustainPedal(?:On|Off)?\s*\(")
+_CONTROLLER_TEST = re.compile(r"\bgetControllerNumber\s*\(\s*\)\s*==\s*(\d+)")
+# Never learned whatever a product does with them (hba::core::MidiLearn::whyNot).
+_NEVER_LEARNED = {0, 6, 32, 38, *range(96, 102), *range(120, 128)}
+
+
+def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Products whose MIDI learn reserves other controllers than their processor plays: the hba::core constants in
+    the `learn_` member against the MidiExpressionParser sink's handlers with a body (onModWheel CC 1, onSustain
+    CC 64, onTimbre CC 74), sustain-pedal tests and getControllerNumber() == N in the plug-in's sources."""
+    constants = {name: int(cc) for name, cc in
+                 _RESERVED_CONSTANT.findall(strip_c((root / MIDI_LEARN_CORE).read_text(encoding="utf-8")))}
+    gaps: list[str] = []
+    for slug in slugs:
+        sources = [path for path in sorted(files) if Path(path).suffix in _C_SUFFIXES and (root / path).is_file()
+                   and path.startswith((f"products/{slug}/plugin/src/", f"products/{slug}/src/"))]
+        reserved: set[int] | None = None
+        played: dict[int, str] = {}
+        for path in sources:
+            code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+            if member := _LEARN_MEMBER.search(code):
+                names = re.findall(r"\b(k\w+)\b", member.group(1))
+                unknown = [name for name in names if name not in constants]
+                if unknown:
+                    gaps.append(f"{slug}: {path} reserves {', '.join(unknown)}, not a constant of {MIDI_LEARN_CORE}")
+                reserved = {constants[name] for name in names if name in constants}
+            for handler, body in _SINK_HANDLER.findall(code):
+                if body.strip():
+                    played.setdefault(_SINK_CC[handler], f"{path} {handler}")
+            if _SUSTAIN_TEST.search(code):
+                played.setdefault(64, f"{path} sustain pedal")
+            for cc in _CONTROLLER_TEST.findall(code):
+                played.setdefault(int(cc), f"{path} getControllerNumber() == {cc}")
+        if reserved is None:
+            gaps.append(f"{slug}: no `hba::host::MidiLearn learn_{{*this, {{...}}}}` member in its plug-in sources")
+            continue
+        for cc, where in sorted(played.items()):
+            if cc not in reserved and cc not in _NEVER_LEARNED:
+                gaps.append(f"{slug}: plays CC {cc} ({where}) but learn_ does not reserve it")
+        gaps += [f"{slug}: learn_ reserves CC {cc}, which nothing in its MIDI handling plays"
+                 for cc in sorted(reserved - played.keys())]
+    return gaps
+
+
+SHARED_PROCESSOR_TESTS = ("ProgramListTests.cpp", "AboutTests.cpp", "MidiLearnTests.cpp")
+
+
+def shared_processor_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Products whose build runs none of a shared processor test: hba_product_tests builds each one against the
+    plug-in, and a product with its own test target names each file under modules/plugin-host/tests."""
+    gaps: list[str] = []
+    for slug in slugs:
+        builds = "\n".join(_strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
+                           for path in sorted(files) if path.startswith(f"products/{slug}/")
+                           and path.endswith("CMakeLists.txt") and (root / path).is_file())
+        if re.search(r"\bhba_product_tests\s*\(", builds) and re.search(r"\bhba_product_plugin\s*\(", builds):
+            continue
+        gaps += [f"{slug}: no test target builds modules/plugin-host/tests/{name}" for name in SHARED_PROCESSOR_TESTS
+                 if f"modules/plugin-host/tests/{name}" not in builds]
     return gaps
 
 
@@ -808,6 +946,36 @@ def windows_crt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+# A file's createInputStream() takes no argument; a URL's takes its options or the old post flag.
+_NETWORK_CODE = re.compile(
+    r"\bcreateInputStream\s*\(\s*[^)\s]"
+    r"|\b(?:InputStreamOptions|WebInputStream|StreamingSocket|DatagramSocket|InterprocessConnection(?:Server)?"
+    r"|DownloadTask|downloadToFile|readEntire(?:Text|Binary|Xml)Stream|WebBrowserComponent"
+    r"|NSURLSession\w*|NSURLConnection|NSURLRequest|NSMutableURLRequest|CFHTTPMessage\w*|CFStreamCreatePairWithSocket\w*"
+    r"|curl_\w+|WinHttp\w+|InternetOpen\w*|InternetConnect\w*|getaddrinfo|gethostbyname)\b")
+_JUCE_APP = re.compile(r"\bjuce_add_(?:plugin|gui_app|console_app)\s*\(")
+
+
+def network_code_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        for line_no, line in enumerate(code.split("\n"), 1):
+            if _NETWORK_CODE.search(line):
+                hits.append(f"{path}:{line_no}: {line.strip()}")
+    for path in sorted(files):
+        if not (path.startswith("products/") and Path(path).name == "CMakeLists.txt") or not (root / path).is_file():
+            continue
+        text = _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
+        apps = len(_JUCE_APP.findall(text))
+        for flag in ("JUCE_USE_CURL=0", "JUCE_WEB_BROWSER=0"):
+            if apps and text.count(flag) < apps:
+                hits.append(f"{path}: {apps} JUCE target(s) but {text.count(flag)} {flag}")
+    return hits
+
+
 def visage_on_resize_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     hits: list[str] = []
     for path in _c_files(sorted(files), ("products/", "modules/")):
@@ -896,7 +1064,6 @@ MEASURED_CLAIMS: tuple[tuple[str, str], ...] = (
     ("products/lineage/ui/src/deck.cpp", "True-peak limiter"),
     ("products/torus-glide/README.md", "4× true-peak look-ahead limiter"),
     ("products/valence/README.md", "**Analog Ladder**"),
-    ("products/valence/README.md", "`Analog Boost`"),
 )
 
 
@@ -964,6 +1131,135 @@ def measured_claim_hits(files: Iterable[str], allow: Collection[tuple[str, str]]
     return hits, stale
 
 
+# Other companies' product names, and artists' names, that a studio product, preset or page never uses to say what
+# it is or sounds like, in anything shipped or published. Names for what a product works with (Cutline's kit maps,
+# DAWs, plug-in formats) are not listed.
+OTHER_MARKS: tuple[str, ...] = (
+    "Virus", "DSP56300", "Nord", "Clavia", "Kemper", "E-MU", "E-mu", "Morpheus", "Proteus", "Buchla", "MS-20",
+    "Korg", "Moog", "Minimoog", "Roland", "MPC", "Akai", "Serum", "Omnisphere", "Kontakt", "Oberheim", "TB-303",
+    "TR-808", "TR-909", "Rhodes", "Vocaloid")
+ARTIST_NAMES: tuple[str, ...] = (
+    "Mefjus", "SOPHIE", "Squarepusher", "Burial", "Photek", "Noisia", "Phace", "Skream", "Aphex Twin", "Goldie",
+    "Calyx", "Teebee", "Dillinja", "Ed Rush", "Alix Perez", "Ivy Lab", "Billain", "Sub Focus", "Skrillex")
+# Names of ours retired because another maker's product used them first: the Virus TI's oscillator, overdrive and
+# boost names, and the pedals one of them and a module's short code echoed. The overdrive names and the code are
+# ordinary words, so they stand here as the label strings and phrases that named a drive, not as the words.
+_DRIVE_WORDS = ("Mint", "Curry", "Saffron", "Onion", "Pepper", "Chili")
+RETIRED_NAMES: tuple[str, ...] = (
+    "HyperSaw", "Hypersaw", "hypersaw", "Rate+Follow", "Analog Boost", "Spice", "Tube Screamer", "tube screamer",
+    *(f'"{word}"' for word in (*_DRIVE_WORDS, "RAT")),
+    *(f"{word} {kind}" for word in _DRIVE_WORDS
+      for kind in ("Drive", "Overdrive", "Fuzz", "Bite", "Metal", "Stomp", "Screamer")))
+# (name, glob): a file where a listed name may stand. Every entry must still match something.
+ALLOWED_NAMES: tuple[tuple[str, str], ...] = (
+    ("*", "products/*/core/include/*/renamed.h"),  # what a release renamed, so old presets and sessions still load
+    ("Buchla", "products/pole-field/core/src/legacy.cpp"),  # 1.1.3's labels, by which its presets convert
+    ("MS-20", "modules/dsp/include/hba/dsp/filter.h"),  # a model's former name, by which saved filters still load
+)
+
+_SHIPPED = re.compile(
+    r"^(?:products/[^/]+/(?:presets|docs|press|brand|patterns|fills|voices|packaging)/"
+    r"|products/[^/]+/(?:README\.md|CMakeLists\.txt)$|design/|cmake/"
+    r"|products/[^/]+/(?:core|engine|ui|plugin|src)/|modules/[^/]+/(?:include|src)/"
+    r"|modules/studio-ui/(?:StudioAbout\.h|Product\.h\.in)$|factory/(?:release|showcase)/"
+    r"|web/(?:app|lib|content|public)/|README\.md$|studio\.json$)")
+_NOT_SHIPPED = re.compile(
+    r"(?:^|/)(?:tests?|fixtures)/|(?:^|/)test_[^/]*$|(?:^|/)(?:LICEN[CS]E|NOTICE|COPYING)[^/]*$")
+# Text an installer, a script that writes one, or a picture shows; "" is a script without a suffix.
+_SHIPPED_TEXT = ({".md", ".json", ".ts", ".tsx", ".js", ".mjs", ".txt", ".html", ".cmake", ".svg", ".py", ".sh",
+                  ".ps1", ".nsi", ".swift", ".plist", ".in", ""} | _C_SUFFIXES)
+
+
+def _shown_text(path: str, text: str) -> list[tuple[int, str]]:
+    """What a file shows: a C++ file's string literals, a CMake file without its comments, any other file whole."""
+    if Path(path).suffix in _C_SUFFIXES or path.endswith(".h.in"):
+        return [(text.count("\n", 0, m.start()) + 1, m.group()) for m in _C_TOKENS.finditer(text)
+                if m.lastgroup not in ("line", "block") and m.group().startswith(('"', 'R"'))]
+    if Path(path).suffix == ".cmake" or Path(path).name == "CMakeLists.txt":
+        text = _strip_cmake_comments(text)
+    return list(enumerate(text.split("\n"), 1))
+
+
+def other_name_hits(files: Iterable[str], names: Iterable[str] = OTHER_MARKS + ARTIST_NAMES + RETIRED_NAMES,
+                    allow: Collection[tuple[str, str]] = ALLOWED_NAMES,
+                    root: Path = ROOT) -> tuple[list[str], list[str]]:
+    """Each place a listed name stands in shipped or published text or in a shipped file's or folder's name (a
+    preset's, a clip's: any case, words split by - or _), and each allowed (name, glob) that matched nothing."""
+    names = tuple(names)
+    in_text = {name: re.compile(rf"(?<![\w-]){re.escape(name)}(?!\w)") for name in names}
+    spaced = {name: re.escape(name).replace(r"\ ", "[-_ ]") for name in names}
+    in_file_name = {name: re.compile(rf"(?<![a-z0-9]){spaced[name]}(?![a-z0-9])", re.I) for name in names}
+    seen: set[tuple[str, str]] = set()
+    hits: list[str] = []
+    folders: set[str] = set()
+
+    def found(path: str, mark: str, where: str) -> None:
+        allowed = [(m, g) for m, g in allow if m in ("*", mark) and fnmatch.fnmatchcase(path, g)]
+        if allowed:
+            seen.update(allowed)
+        else:
+            hits.append(f"{where}: {mark}")
+
+    for path in sorted(files):
+        if not _SHIPPED.match(path) or _NOT_SHIPPED.search(path):
+            continue
+        name = Path(path).name
+        for folder in (str(parent) for parent in Path(path).parents if str(parent) != "."):
+            if folder not in folders:
+                folders.add(folder)
+                for mark, pattern in in_file_name.items():
+                    if pattern.search(Path(folder).name):
+                        found(folder, mark, f"{folder}/ (its name)")
+        for mark, pattern in in_file_name.items():
+            # A source file's name does not ship; what it shows does.
+            if Path(path).suffix not in _C_SUFFIXES and pattern.search(Path(name).stem):
+                found(path, mark, f"{path} (its name)")
+        if Path(path).suffix not in _SHIPPED_TEXT and name != "CMakeLists.txt":
+            continue
+        try:
+            text = (root / path).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for number, chunk in _shown_text(path, text):
+            for mark, pattern in in_text.items():
+                if pattern.search(chunk):
+                    found(path, mark, f"{path}:{number}")
+    stale = [f"({mark!r}, {glob!r})" for mark, glob in allow if (mark, glob) not in seen]
+    return hits, stale
+
+
+def _quote(token: str) -> str:
+    body = token.lstrip("rRbBfFuUtT")
+    return body[:3] if body[:3] in ('"""', "'''") else body[:1]
+
+
+def newer_python_fstring_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Each f-string in the factory's Python whose replacement field holds a backslash or the f-string's own
+    quote: Python 3.12 reads those, the macOS system Python (3.9) cannot import the file. Read only by 3.12 and
+    later, whose tokenizer splits an f-string into its parts."""
+    if sys.version_info < (3, 12):
+        return []
+    hits: list[str] = []
+    for path in sorted(files):
+        if not (path.startswith("factory/") and path.endswith(".py")):
+            continue
+        quotes: list[str] = []
+        try:
+            text = (root / path).read_text(encoding="utf-8")
+            for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+                name = tokenize.tok_name[tok.type]
+                if quotes and name in ("STRING", "FSTRING_START") and (
+                        "\\" in tok.string or _quote(tok.string) == quotes[-1]):
+                    hits.append(f"{path}:{tok.start[0]}")
+                if name == "FSTRING_START":
+                    quotes.append(_quote(tok.string))
+                elif name == "FSTRING_END":
+                    quotes.pop()
+        except (OSError, UnicodeDecodeError, tokenize.TokenError, SyntaxError):
+            continue
+    return hits
+
+
 KIT_ALERT_HUE = 28.0
 MIN_ALERT_HUE_GAP = 15.0
 
@@ -996,6 +1292,69 @@ def preset_save_gaps(slugs: Iterable[str], files: Collection[str], root: Path = 
                     (root / path).read_text(encoding="utf-8", errors="replace")):
                 gaps.append(f"{path}: does not ask through hba::host::PresetSaveDialog")
     return gaps
+
+
+def program_list_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Where a product's presets/programs.txt, the host's program list (hba/host/host_programs.h), is not each factory
+    preset in presets/ once under a name no other carries, or where its processor answers the host otherwise."""
+    gaps: list[str] = []
+    for slug in slugs:
+        folder = f"products/{slug}/presets/"
+        factory = {path[len(folder):] for path in files
+                   if path.startswith(folder) and path.endswith(".json") and "/" not in path[len(folder):]}
+        if not factory:
+            continue
+        listing = folder + "programs.txt"
+        if listing not in files or not (root / listing).is_file():
+            gaps.append(f"{listing}: missing")
+            continue
+        lines = [line.strip() for line in (root / listing).read_text(encoding="utf-8").splitlines() if line.strip()]
+        seen: set[str] = set()
+        names: dict[str, str] = {}
+        for number, line in enumerate(lines):
+            if line in seen:
+                gaps.append(f"{listing}: {line} is listed twice")
+            elif line not in factory:
+                gaps.append(f"{listing}: {line} is not a preset in {folder}")
+            else:
+                name = json.loads((root / folder / line).read_text(encoding="utf-8")).get("name", "")
+                if name in names:
+                    gaps.append(f"{listing}: program {number} ({line}) is named {name!r}, as {names[name]} is")
+                names[name] = line
+            seen.add(line)
+        for missing in sorted(factory - seen):
+            gaps.append(f"{listing}: {missing} is not listed")
+        processors = [path for path in sorted(files) if path.startswith(f"products/{slug}/")
+                      and Path(path).name == "PluginProcessor.h" and "/tests/" not in path]
+        for path in processors:
+            if (root / path).is_file() and "HostPrograms" not in strip_c(
+                    (root / path).read_text(encoding="utf-8", errors="replace")):
+                gaps.append(f"{path}: does not answer the host's program calls through hba::host::HostPrograms")
+    return gaps
+
+
+def program_order_changes(slugs: Iterable[str], root: Path = ROOT, base: str = "origin/main") -> list[str]:
+    """Where a product's programs.txt drops a program `base` lists, moves one, or puts a new one before it: a host
+    keeps a program by its number. A file renamed in place (its line changed, every other line where it was) keeps
+    its number. Nothing is checked where `base` is not at hand (a shallow clone)."""
+    changes: list[str] = []
+    for slug in slugs:
+        listing = f"products/{slug}/presets/programs.txt"
+        shown = subprocess.run(["git", "show", f"{base}:{listing}"], cwd=root, capture_output=True, text=True)
+        if shown.returncode != 0 or not (root / listing).is_file():
+            continue
+        before = [line.strip() for line in shown.stdout.splitlines() if line.strip()]
+        now = [line.strip() for line in (root / listing).read_text(encoding="utf-8").splitlines() if line.strip()]
+        for number, old in enumerate(before):
+            new = now[number] if number < len(now) else None
+            if new == old or (new is not None and old not in now and new not in before):
+                continue
+            if old not in now:
+                changes.append(f"{listing}: {old}, program {number} on {base}, is gone")
+            else:
+                changes.append(f"{listing}: program {number} is {new}, where {base} has {old}")
+            break
+    return changes
 
 
 def alert_hue_hits(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:

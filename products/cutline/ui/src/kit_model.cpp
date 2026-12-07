@@ -2,6 +2,7 @@
 // The studio kit's view of Cutline: its parameter table, modulation sources and routes, macros and the Motion
 // modulators' time and shapes. The table already follows the kit's conventions (kit skew, % stored 0..1), so this
 // only maps it.
+#include "cl/param_help.h"
 #include "cl/ui/model.h"
 
 #include <hba/core/value_text.h>
@@ -41,6 +42,7 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
             p.skew = s.skew;
             p.unit = hba::core::unitSymbol(s.unit);
             p.choices = s.choices;
+            p.description = hba::core::describe(kParamHelp, s.key);
         }
         // Scales whose ticks are information: Shift in milliseconds either side of the grid, the phases in quarters.
         const auto engrave = [&t](ParamId id, float major, float minor, float pxPerUnit = 0.0f) {

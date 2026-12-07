@@ -30,7 +30,7 @@
     "filterRouting": "Parallel",
     "cutoffLink": false,
     "keyTrack": 0.5,
-    "satType": "Onion Bite",
+    "satType": "Octave Fuzz",
     "satPost": false,
     "ladderPreSat": true,
     "vintageAir": "Stereo Wide",

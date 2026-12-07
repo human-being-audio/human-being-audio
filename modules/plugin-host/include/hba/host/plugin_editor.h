@@ -5,6 +5,7 @@
 #include <StudioAbout.h>
 #include <hba/host/accessible_controls.h>
 #include <hba/host/editor_scale.h>
+#include <hba/host/preset_library.h>
 #include <hba/host/visage_surface.h>
 #include <hba/ui/editor_size.h>
 #include <hba/ui/preset_menu.h>
@@ -76,7 +77,10 @@ class StudioAboutPage : public hba::StudioAbout {
     void paint(juce::Graphics& g) override {
         g.fillAll(juce::Colour(config_.backgroundArgb));
         StudioAbout::paint(g);
-        auto body = getLocalBounds().toFloat().withTrimmedTop(64).reduced(static_cast<float>(getWidth()) * 0.075f, 0);
+        auto body = getLocalBounds()
+                        .toFloat()
+                        .withTrimmedTop(static_cast<float>(pageTop()))
+                        .reduced(static_cast<float>(getWidth()) * 0.075f, 0);
         const float iconSize = juce::jmin(config_.iconMaxSize, body.getWidth() * config_.iconWidthFrac);
         auto iconArea = body.removeFromRight(iconSize);
         body.removeFromRight(32);
@@ -156,6 +160,18 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
             model_.editorScale = [this] { return scale(); };
             model_.openEditorSizeMenu = [this](visage::Frame& anchor) { openSizeMenu(anchor); };
         }
+        static_assert(
+            !requires { owner.presets; } || requires { owner.programs.select(0); },
+            "Declare a public `hba::host::HostPrograms programs{*this, presets};` right after the "
+            "processor's presets (hba/host/host_programs.h): the host's program list and the library's "
+            "file actions come from it.");
+        if constexpr (requires {
+                          owner.programs.select(0);
+                          model_.presetFiles;
+                      }) {
+            programRoute_.emplace(owner.programs, [this](int index) { model_.loadPreset(index); });
+            presetLibrary_.emplace(owner.programs, model_, *this);
+        }
         setOpaque(true);
         setResizable(true, true);
         const auto smallest = hba::ui::scaledExtent(design_, hba::ui::kMinEditorScale);
@@ -174,6 +190,8 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
             model_.editorScale = {};
             model_.openEditorSizeMenu = {};
         }
+        presetLibrary_.reset();
+        programRoute_.reset();
         detachView();
     }
 
@@ -345,6 +363,10 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
     }
 
     ModelT model_;
+    // While the editor is open a program the host picks loads as a pick in the library does (one undo step), and
+    // the library's file actions are on offer.
+    std::optional<ProgramRoute> programRoute_;
+    std::optional<PresetLibrary> presetLibrary_;
     VisageSurface nativeHost_; // The embedded renderer must be destroyed before its native parent.
     ViewT view_;
     AccessibleControls controls_;

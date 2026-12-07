@@ -6,7 +6,7 @@
     "wtMorph": 0.05,
     "subLevel": 0.66,
     "subShape": "Direct Sine",
-    "osc2Mode": "HyperSaw",
+    "osc2Mode": "Saw Stack",
     "osc2Wave": "Prism Saw",
     "hyperDensity": 7.0,
     "hyperDetune": 0.38,

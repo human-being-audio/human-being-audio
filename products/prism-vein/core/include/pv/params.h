@@ -277,7 +277,7 @@ inline constexpr std::array<std::string_view, 4> carrier{"Sidechain", "Saw chord
 inline constexpr std::array<std::string_view, 5> progression{"Hold", "1/2 bar", "1 bar", "2 bars", "4 bars"};
 inline constexpr std::array<std::string_view, 4> chord{"Chord 1", "Chord 2", "Chord 3", "Chord 4"};
 inline constexpr std::array<std::string_view, 5> octave{"-2 oct", "-1 oct", "0 oct", "+1 oct", "+2 oct"};
-inline constexpr std::array<std::string_view, 11> gritType{"Tube",         "Tape",      "Fold",       "Buchla",
+inline constexpr std::array<std::string_view, 11> gritType{"Tube",         "Tape",      "Fold",       "West Fold",
                                                            "Clip",         "Parabolic", "Asym 7:1",   "Asym 4:1",
                                                            "Digital Wrap", "Rectifier", "Soft Bounce"};
 inline constexpr std::array<std::string_view, 3> chordSource{"Progression", "MIDI", "MIDI, else progression"};

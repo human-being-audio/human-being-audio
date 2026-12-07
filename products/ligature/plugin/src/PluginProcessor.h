@@ -11,6 +11,8 @@
 #include "lg/studio_voices.h"
 #endif
 
+#include <hba/host/midi_learn.h>
+#include <hba/host/host_programs.h>
 #include <hba/host/telemetry_channel.h>
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -24,7 +26,7 @@
 
 namespace lg {
 
-class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
+class PluginProcessor final : public juce::AudioProcessor, public hba::host::MidiLearnHost, private juce::Timer {
   public:
     PluginProcessor();
     ~PluginProcessor() override;
@@ -46,14 +48,15 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     bool isMidiEffect() const override { return wrapperType == wrapperType_AudioUnit; }
     double getTailLengthSeconds() const override;
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    int getNumPrograms() override { return programs.count(); }
+    int getCurrentProgram() override { return programs.current(); }
+    void setCurrentProgram(int index) override { programs.select(index); }
+    const juce::String getProgramName(int index) override { return programs.name(index); }
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     // Message thread.
     Document& document() noexcept { return document_; }
@@ -87,8 +90,10 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
 
     juce::AudioProcessorValueTreeState state;
     Presets presets;
+    hba::host::HostPrograms programs{*this, state.state, programBank(), hba::product::programs};
 
   private:
+    hba::host::HostPrograms::Bank programBank();
     struct CaptureEvent {
         double beat = 0.0;
         std::uint8_t status = 0;
@@ -170,6 +175,9 @@ class PluginProcessor final : public juce::AudioProcessor, private juce::Timer {
     std::vector<Pin> riffNotes_;
     std::map<int, float> riffOpen_; // pitch -> start step
     int riffTargetSection_ = 0;
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this, {}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

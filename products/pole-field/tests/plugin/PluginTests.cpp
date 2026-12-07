@@ -598,3 +598,35 @@ TEST_CASE("Pole Field on a mono track outputs stereo, with or without its sidech
         CHECK(take.rmsRight > 1.0e-3);
     }
 }
+
+TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one",
+          "[plugin][presets]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    const auto proc = makeProcessor();
+    const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
+    const auto shipped = proc->presets.all();
+    for (const auto& renamed : pf::kRenamedFavourites) {
+        INFO(renamed.was);
+        CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));
+        CHECK(std::ranges::none_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.was; }));
+    }
+    for (const auto& renamed : pf::kRenamedPresets) {
+        INFO(renamed.was);
+        juce::MemoryBlock saved;
+        {
+            const auto saving = makeProcessor();
+            saving->presets.setCurrentName(std::string(renamed.was));
+            saving->getStateInformation(saved);
+        }
+        const auto restored = makeProcessor();
+        restored->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored->presets.currentName() == renamed.is);
+        const int index = restored->presets.currentIndex();
+        REQUIRE(index >= 0);
+        const auto& preset = shipped[static_cast<std::size_t>(index)];
+        CHECK(preset.name == renamed.is);
+        const std::string was = preset.category + "/" + std::string(renamed.was);
+        const std::string is = preset.category + "/" + std::string(renamed.is);
+        CHECK(std::ranges::any_of(pf::kRenamedFavourites, [&](const auto& r) { return r.was == was && r.is == is; }));
+    }
+}

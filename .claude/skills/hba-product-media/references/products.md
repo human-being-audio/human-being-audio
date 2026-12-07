@@ -110,7 +110,7 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   featured one FIRST so its device is the one Live shows. Kit mode keys by pitch class: 36 Main, 37 Ghost, 38 Rim,
   39 Roll. Takes (172 BPM, 16 bars; `~/.cache/hba-media/work/strike-body/cfg/gen_sets.py` writes the sets):
   `snare` Neuro Crack 185Hz (Body page, the editor's default; Metal and Smack automated, with Layered Neuro Clap
-  and Razor Neuro Hat behind), `punch` Mefjus Steel Snap (Punch page; Punch and Tight), `metal` Kirchhoff Anvil
+  and Razor Neuro Hat behind), `punch` Steel Snap (Punch page; Punch and Tight), `metal` Kirchhoff Anvil
   Hit (Shell page; Metal and Smack, with Rectifier Neuro Snare and the hat). Hat `outputDb` -9, clap -4.5.
 - Factory macros are unrouted ("Macro 1" to "Macro 8", all 0), so the sets automate the performance parameters
   Punch, Tight, Metal and Smack (host parameters 8-11, normalised; Tight is -1..1, so 0.5 is rest). Do not caption
@@ -199,7 +199,7 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Not shown: Vocoder (the Lattice on the reese, Freeze and Comb were the three takes) and the Motion Matrix page.
 
 ## Valence (2026-12-02) — no QA set; the device is cloned from Tract Form
-- Chords, a pad and a lead, all polyphonic: `cathedral` 43 HyperSaw Cathedral (the bench on Serial 4, its Filter 1 page; Swarm
+- Chords, a pad and a lead, all polyphonic: `cathedral` 43 Saw Stack Cathedral (the bench on Serial 4, its Filter 1 page; Swarm
   `macro2`, Motion `macro4`) and `choir` 47 Formant Choir Drift (Motion LFO 1; Vowel `macro1`, Drift `macro4`) play Fm9,
   Dbmaj7, Ebadd9 and Cm7, one chord per bar; `horizon` 45 Split Horizon Lead (Motion Matrix; Split `macro2`, Motion
   `macro4`) plays an F minor line. All presets route and name the macros (rest 0). The horizon take is quiet (-36 dB rms):

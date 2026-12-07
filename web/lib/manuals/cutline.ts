@@ -93,70 +93,25 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
     density:
-      "How many of the written steps play. Core steps always play; Groove steps come in from 0 to 50% and Detail steps from 50% to 100%. Within a layer the downbeat comes first, then the other beats, the eighths and the sixteenths, and on each, the kick, snare, hats, clap, ghost and percs in that order.",
-    swing:
-      "Delays every second sixteenth by up to an eighth of a beat: 67% is a triplet feel, 100% dotted. A bar plays with the Swing it starts with.",
-    dynamics:
-      "The contrast between loud and soft steps, around velocity 64: 0% halves each step’s distance from 64, 50% plays them as written, and 100% makes it half as wide again.",
-    velocity:
-      "Scales every velocity after Dynamics; 100% leaves them as Dynamics sets them. Velocities stay within 1 to 127.",
+      "Within a layer the downbeat comes first, then the other beats, the eighths and the sixteenths, and on each, the kick, snare, hats, clap, ghost and percs in that order.",
+    swing: "A bar plays with the Swing it starts with.",
     gateLen:
-      "How long each drum note lasts, from 0.12 to 0.26 of a beat; the open hat and Perc B lanes always last 0.36. In MIDI Slicer mode it sets how long the notes hold toward the next lit step.",
-    shiftMs:
-      "Moves the whole pattern later (positive) or earlier (negative) against the host. The grid draws the hits where it puts them.",
-    fillEvery:
-      "Plays the drawn fill every 2, 4, 8 or 16 bars, on the bars that are a multiple of that count from bar 1. Off by default.",
-    fillNow:
-      "While on, every bar plays its fill. Presets, Undo and A/B leave it as it is.",
-    scene:
-      "The scene, A to D, that the grid edits and the drums play. Pick it on the stage’s letters; while the host plays, the change waits for Scene quantize.",
-    seqRate:
-      "Plays the pattern at half, normal or double speed against the host.",
-    sceneQuantize:
-      "When a scene change lands while the host plays: at once, or on the next 1/16, beat or bar. Stopped, it changes at once.",
-    engineMode:
-      "Drums plays the grid. MIDI Slicer plays the notes you hold through the gate instead.",
+      "In MIDI Slicer mode it sets how long the notes hold toward the next lit step.",
+    shiftMs: "The grid draws the hits where it puts them.",
+    fillNow: "Presets, Undo and A/B leave it as it is.",
+    scene: "The grid edits the scene it plays; pick it on the stage’s letters.",
     noteMap:
-      "Which notes the eight lanes send: General MIDI, Strike Body, Chromatic (36 to 43), or the layout of one of seven drum instruments. A lane given its own note keeps it.",
-    slicerStyle:
-      "How the held notes play the gate: Stab Chop, Strum / Flam, Break Arp, Bass / Stab, or Clip Slice for notes played in.",
-    strumMs:
-      "In a strum, how long after each held note the next one starts. Bass / Stab spreads its stab by 0.45 of it, or all of it on a flammed step; Break Arp and Clip Slice don’t use it.",
-    slicerLatch:
-      "Keeps the chord playing after you let go of the keys. The next chord you play replaces it.",
-    padProgram:
-      "What the PLAY pad does: Repeat, Roll, Density, Rate, Drop or Fill.",
-    padX: "Where the pad is pressed, left to right; what it sets depends on the program. Not saved in presets.",
-    padY: "Where the pad is pressed, bottom to top; what it sets depends on the program. Not saved in presets.",
-    padTouch:
-      "On while the pad is pressed: the program plays. Not saved in presets.",
-    padHold:
-      "Keeps the pad engaged after you let go. Double-click the pad to switch it. Not saved in presets.",
-    padMidi:
-      "In Drums mode, lets notes 60 to 65 (C4 to F4) on Cutline’s input engage Repeat to Fill while they are held.",
+      "General MIDI, Strike Body, Chromatic (36 to 43), or the layout of one of seven drum instruments.",
+    strumMs: "Break Arp and Clip Slice don’t use it.",
+    padX: "Not saved in presets.",
+    padY: "Not saved in presets.",
+    padTouch: "On while the pad is pressed. Not saved in presets.",
+    padHold: "Double-click the pad to switch it. Not saved in presets.",
     padCcMode:
-      "Sends the pad’s position as MIDI while it is engaged: CC74 from Y and CC1 from X; CC74 from Y, with Y also playing notes up to 22 harder or softer; or CC1 from X and channel pressure from Y.",
-    ccThinMs:
-      "How often the Motion sends and the pad’s CCs go out, at most: every 1, 2, 4 or 8 ms, and only when the value changes.",
-    audition:
-      "Plays Cutline’s own audition kit, so you hear the pattern before it reaches a drum instrument.",
-    auditionGain: "The audition kit’s level.",
-    "motion{n}Speed":
-      "Plays the shape faster or slower than its length, from ÷4 to ×4.",
-    "motion{n}Phase": "Shifts the shape’s cycle against the host’s bars.",
-    "motion{n}Swing":
-      "Delays every second sixteenth of the shape: 50% is straight, 75% the most.",
-    "motion{n}Depth":
-      "How far the modulator moves what it is routed to and what it sends; negative turns it upside down.",
-    "motion{n}Shape":
-      "The modulator’s shape: Sine, Triangle, Ramp up, Ramp down, Square, Steps, or Custom, the drawn curve.",
-    "motion{n}Length":
-      "How long one cycle lasts, from 32 bars to 1/32, on the host’s bars.",
-    "motion{n}Feel": "Makes the length dotted (×1.5) or triplet (×2/3).",
-    "motion{n}Send":
-      "Also sends the modulator out as MIDI: CC74, CC1, CC11, CC71, channel pressure or pitch bend, while the host plays.",
+      "CC74 + CC1 sends Y and X; CC74 + Vel sends Y and plays notes up to 22 harder or softer; CC1 + AT sends X, and Y as channel pressure.",
+    "motion{n}Send": "Only while the host plays.",
   },
 };
 

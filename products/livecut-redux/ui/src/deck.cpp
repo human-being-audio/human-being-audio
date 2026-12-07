@@ -200,7 +200,7 @@ struct ProcedureText {
 constexpr std::array<ProcedureText, kProcedureCount> kProcedureText{{
     {"Nick Collins' BBCut: odd-length cuts played and repeated, and a stutter roll near the phrase's end."},
     {"Nick Collins' WarpCut: plain slices, or rolls that run even, speed up or slow down by Accel."},
-    {"Nick Collins' SQPusher: quavers and semiquavers as busy as Activity, and a Squarepusher fill to close."},
+    {"Nick Collins' SQPusher: quavers and semiquavers as busy as Activity, and a fill to close."},
     {"Straight hits, triplet bounces against the beat, a ratchet that climbs to close, the odd halftime bar."},
     {"The track as it is, and a roll of its last beats into every bar line: even, rushing or dragging."},
     {"The track plays a pass, then loops it, folding into its half, quarter and eighth toward the end."},

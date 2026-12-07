@@ -18,7 +18,7 @@
         "f1Drive": 0.45,
         "f1Spread": 0.0,
         "f1Level": 0.0,
-        "f1Model": "MS-20",
+        "f1Model": "Sallen-Key",
         "f1On": true,
         "f2Cutoff": 250.0,
         "f2Res": 0.3,

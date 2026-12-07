@@ -3,6 +3,9 @@
 
 #include "PluginEditor.h"
 #include "lg/palette.h"
+#include "lg/renamed.h"
+
+#include <hba/host/preset_bank.h>
 
 #include <algorithm>
 #include <cmath>
@@ -163,6 +166,7 @@ void PluginProcessor::handleInput(const juce::MidiBuffer& midi, int numSamples, 
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
+    learn_.process(midi);
     const int numSamples = buffer.getNumSamples();
     if (numSamples <= 0)
         return;
@@ -280,6 +284,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 // Bypassed: what Ligature was playing ends, the incoming MIDI passes through untouched (as JUCE's default bypass and
 // Cutline do), and held notes are still tracked so the played-chord name is right when it comes back.
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    learn_.process(midi);
     buffer.clear();
     handleInput(midi, std::max(1, buffer.getNumSamples()), false, true);
     engine_.releaseAll(out_);
@@ -356,7 +361,32 @@ void PluginProcessor::loadPreset(int index) {
 }
 
 std::string PluginProcessor::presetName() const {
-    return state.state.getProperty(kPresetNameProp, kDefaultPreset).toString().toStdString();
+    return hba::host::presetNameNow(presets.all(),
+                                    state.state.getProperty(kPresetNameProp, kDefaultPreset).toString().toStdString(),
+                                    kRenamedPresets);
+}
+
+hba::host::HostPrograms::Bank PluginProcessor::programBank() {
+    hba::host::HostPrograms::Bank bank;
+    bank.names = [this] {
+        std::vector<std::string> names;
+        for (const auto& song : presets.all())
+            names.push_back(song.name);
+        return names;
+    };
+    // As the editor's own load (PluginModel::loadPreset): a follower plays its leader's song.
+    bank.load = [this](int index) {
+        if (outputRole() < 0)
+            loadPreset(index);
+    };
+    bank.currentName = [this] { return presetName(); };
+    bank.setCurrentName = [this](const std::string& name) {
+        state.state.setProperty(kPresetNameProp, toJuce(name), nullptr);
+    };
+    bank.rescan = [this] { presets.rescan(); };
+    bank.userFolder = Presets::userDirectory();
+    bank.reads = hba::host::HostPrograms::readerOf<Presets>();
+    return bank;
 }
 
 void PluginProcessor::pushCommand(const Command& c) {
@@ -676,6 +706,7 @@ void PluginProcessor::serviceMessageThread() {
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     juce::ValueTree copy = state.copyState();
     copy.setProperty(kFormatProp, kStateFormat, nullptr);
+    learn_.save(copy);
     if (const auto xml = copy.createXml())
         copyXmlToBinary(*xml, destination);
 }
@@ -686,9 +717,12 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
 void PluginProcessor::setStateInformation(const void* data, int size) {
     const auto xml = getXmlFromBinary(data, size);
     std::optional<Song> song;
-    if (xml != nullptr && xml->hasTagName(state.state.getType()) &&
-        xml->getIntAttribute(kFormatProp.toString(), 0) >= kStateFormat) {
-        state.replaceState(juce::ValueTree::fromXml(*xml));
+    const bool current = xml != nullptr && xml->hasTagName(state.state.getType()) &&
+                         xml->getIntAttribute(kFormatProp.toString(), 0) >= kStateFormat;
+    const auto session = current ? juce::ValueTree::fromXml(*xml) : juce::ValueTree();
+    learn_.restore(session);
+    if (current) {
+        state.replaceState(session);
         song = parseSong(state.state.getProperty(kSongProp).toString().toStdString());
     }
     const auto* messages = juce::MessageManager::getInstanceWithoutCreating();
@@ -712,6 +746,7 @@ void PluginProcessor::applyPendingRestore() {
 
 void PluginProcessor::applyRestore(std::optional<Song> song) {
     if (song) {
+        song->name = hba::host::presetNameNow(presets.all(), song->name, kRenamedPresets);
         document_.load(*song, false);
     } else {
         const int index = presets.indexOf(kDefaultPreset);

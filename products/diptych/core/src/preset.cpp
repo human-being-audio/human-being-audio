@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "dp/preset.h"
 
+#include "dp/renamed.h"
+
 #include <hba/core/preset_json.h>
 
 #include <algorithm>
@@ -38,7 +40,7 @@ Json cleanPoints(Json points) {
 }
 
 std::optional<float> readValue(const ParamSpec& spec, const Json& value) {
-    return hba::core::readParamJson(spec, value, clampValue);
+    return hba::core::readParamJson(spec, value, clampValue, kRenamedLabels);
 }
 
 Json writeValue(const ParamSpec& spec, float real) {
