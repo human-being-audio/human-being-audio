@@ -1,35 +1,19 @@
-import { Analytics } from "@vercel/analytics/next";
 import type { Metadata } from "next";
-import type { StaticImageData } from "next/image";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import mark from "../../design/studio/mark.svg";
-import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
+import { PRODUCTS, STUDIO, studioProfiles } from "../lib/catalog.ts";
 import { FAQ_PATH } from "../lib/faq.ts";
 import { pageMeta } from "../lib/metadata.ts";
 import { PORTAL, SUPPORT_EMAIL } from "../lib/store.ts";
 import AiNote from "./ai-note.tsx";
+import SiteAnalytics from "./analytics.tsx";
 
 import "./globals.css";
 import SculptureMount from "./sculpture-mount.tsx";
+import { markImage } from "./studio-mark.ts";
 import TrackClicks from "./track-clicks.tsx";
-
-const isStaticImageData = (value: unknown): value is StaticImageData =>
-  typeof value === "object" &&
-  value !== null &&
-  "src" in value &&
-  typeof value.src === "string" &&
-  "width" in value &&
-  typeof value.width === "number" &&
-  "height" in value &&
-  typeof value.height === "number";
-
-const markAsset: unknown = mark;
-const markImage: StaticImageData = isStaticImageData(markAsset)
-  ? markAsset
-  : { height: 24, src: "", width: 24 };
 
 const productNames = new Intl.ListFormat("en").format(
   PRODUCTS.map((product) => product.name)
@@ -108,18 +92,24 @@ const Layout = ({ children }: { children: ReactNode }) => (
           <Link href={FAQ_PATH}>Questions before buying</Link>
           <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
           <Link href="/about">About</Link>
+          <Link href="/press">Press</Link>
           <Link href="/#notes">Release notes</Link>
           <Link href="/#install">Install notes</Link>
           <Link href="/learn">DSP Field Guides</Link>
           <a href={STUDIO.repository}>Studio source ↗</a>
           <a href={`${STUDIO.repository}/issues`}>Report a problem ↗</a>
+          {studioProfiles().map(({ href, name }) => (
+            <a href={href} key={href}>
+              {name} ↗
+            </a>
+          ))}
           <Link href="/terms">Terms of sale</Link>
           <Link href="/privacy">Privacy</Link>
         </div>
       </footer>
       <AiNote />
       {/* The analytics script is served only by Vercel deployments; elsewhere it would 404. */}
-      {process.env.VERCEL === "1" && <Analytics />}
+      {process.env.VERCEL === "1" && <SiteAnalytics />}
       <TrackClicks />
     </body>
   </html>

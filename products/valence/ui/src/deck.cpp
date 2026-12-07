@@ -786,6 +786,7 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
         });
     Page& p = *page;
     if (which == 0) {
+        p.setRole("The first oscillator; the stack, morph and shape values here play on Osc 2 too.");
         p.tokens(ParamId::osc1Mode);
         p.chooser(ParamId::osc1Wave, "TABLE").setRelevant(readsTable(ctx, ParamId::osc1Mode, ParamId::osc1Wave));
         auto& density = p.valueAt(ParamId::hyperDensity, "DENSITY", 0, 0);
@@ -850,6 +851,8 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
             return changed;
         };
     } else if (which == 1) {
+        p.setRole(
+            "The second oscillator: its pitch and balance against the first, and the sync, FM and ring between them.");
         p.tokens(ParamId::osc2Mode);
         p.chooser(ParamId::osc2Wave, "TABLE").setRelevant(readsTable(ctx, ParamId::osc2Mode, ParamId::osc2Wave));
         // The engine's law: balance is Osc 2's share of the pair. Read-out and scale both say so.
@@ -872,6 +875,7 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
         };
         p.onTick = [view] { return view->tick(); };
     } else {
+        p.setRole("A sub an octave below Osc 1, through the filters or straight out in mono, and stereo noise.");
         p.tokens(ParamId::subShape, "SUB SHAPE");
         p.valueAt(ParamId::subLevel, "SUB LEVEL", 0, 0);
         p.valueAt(ParamId::noiseLevel, "NOISE", 1, 0);
@@ -961,6 +965,8 @@ std::unique_ptr<Page> filterPage(Context& ctx, int which) {
             return choiceName(ctx, first ? ParamId::filt1Type : ParamId::filt2Type);
         });
     Page& p = *page;
+    p.setRole(first ? "Filter 1 shapes every voice before the saturation."
+                    : "After Filter 1, beside it, or on Osc 2, as Route sets.");
     p.tokens(first ? ParamId::filt1Type : ParamId::filt2Type, nullptr, 11.5f, 12.0f);
     if (first) {
         p.toggle(ParamId::ladderPreSat, "Saturate after pole 1");
@@ -1057,6 +1063,7 @@ std::unique_ptr<Page> saturatePage(Context& ctx) {
     auto page =
         std::make_unique<Page>(ctx, "SATURATE  \xc2\xb7  FOCUS", [&ctx] { return choiceName(ctx, ParamId::satType); });
     Page& p = *page;
+    p.setRole("Drive each voice; the level stays near where it was.");
     p.tokens(ParamId::satType, nullptr, 11.5f, 11.0f);
     p.toggle(ParamId::satPost, "Saturate after Filter 2");
     p.valueAt(ParamId::drive, "DRIVE", 0, 0).setLive([&ctx] { return ctx.model.visuals().effDrive; });
@@ -1168,6 +1175,7 @@ std::unique_ptr<Page> saturatePage(Context& ctx) {
 std::unique_ptr<Page> spacePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "SPACE  \xc2\xb7  FOCUS", [] { return std::string("Space"); });
     Page& p = *page;
+    p.setRole("The effects all the voices share, after Character.");
     p.setNote("Phaser, chorus, tape delay and reverb,\nin that order.");
     p.valueAt(ParamId::phaserMix, "PHASER", 0, 0);
     p.valueAt(ParamId::phaserRate, "PHASER RATE", 1, 0);
@@ -1279,6 +1287,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
 std::unique_ptr<Page> outputPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "OUT  \xc2\xb7  FOCUS", [] { return std::string("Output"); });
     Page& p = *page;
+    p.setRole("How notes play: voicing and glide, the level into the limiter, and the lows summed to mono.");
     // How notes are played, in the words every HBA instrument uses, and the glide drawn.
     hba::kit::voicingColumn(p, voicing());
     auto& glide = hba::kit::glideGraph(p, voicing(), kCentreX, 14.0f, kCentreW, 150.0f);
@@ -1363,6 +1372,8 @@ std::unique_ptr<Page> envelopePage(Context& ctx, bool amp) {
     auto page = std::make_unique<Page>(ctx, amp ? "MOTION  \xc2\xb7  ENV A" : "MOTION  \xc2\xb7  ENV F",
                                        [amp] { return std::string(amp ? "Amp envelope" : "Filter envelope"); });
     Page& p = *page;
+    p.setRole(amp ? "Each voice's level over the note, from its attack to its release; velocity sets how loud."
+                  : "Sweeps both filters over the note by Amount; Filter 2 moves three quarters as far unless linked.");
     if (amp) {
         envelopeZone(
             p, "SHAPE", ParamId::ampAttack, ParamId::ampDecay, ParamId::ampSustain, ParamId::ampRelease,
@@ -1398,6 +1409,7 @@ std::unique_ptr<Page> lfoPage(Context& ctx, int lane) {
                        : choiceName(ctx, shape);
         });
     Page& p = *page;
+    p.setRole("One shape all the voices share; Moves sends it.");
     p.tokens(shape, nullptr, 11.0f, 11.0f);
     p.tokens(mode, "MODE", 11.0f, 11.0f);
     p.toggle(pick(ParamId::lfo1Loop, ParamId::lfo2Loop), "Loop to sustain");
@@ -1419,20 +1431,12 @@ std::unique_ptr<Page> lfoPage(Context& ctx, int lane) {
 
 std::unique_ptr<Page> matrixPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
-    hba::kit::addMatrix(*page);
+    page->setRole("Sixteen routes from your playing, the envelopes, LFOs and macros to Valence's continuous controls.");
+    hba::kit::addMatrix(*page, 150.0f);
     return page;
 }
 
 // The responses: one source's routes, each with its own curve over the source's travel.
-std::unique_ptr<Page> responsesPage(Context& ctx) {
-    auto page =
-        std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  RESPONSES", [&ctx] { return hba::kit::mappingTitle(ctx); });
-    Page& p = *page;
-    auto* editor = p.adopt(hba::kit::makeMappingEditor(ctx));
-    p.onLayout = [&p, editor] { editor->setBounds(0.0f, 0.0f, p.width(), p.height()); };
-    return page;
-}
-
 class Deck final : public Panel {
   public:
     explicit Deck(Context& ctx) : Panel(ctx) {
@@ -1449,7 +1453,7 @@ class Deck final : public Panel {
         pages_.push_back(lfoPage(ctx, 0));
         pages_.push_back(lfoPage(ctx, 1));
         pages_.push_back(matrixPage(ctx));
-        pages_.push_back(responsesPage(ctx));
+        pages_.push_back(hba::kit::makeResponsesPage(ctx));
         pages_.push_back(makeLibrary(ctx));
         for (auto& page : pages_) {
             addChild(page.get());

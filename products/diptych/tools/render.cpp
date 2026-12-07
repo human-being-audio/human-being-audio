@@ -13,51 +13,21 @@
 #include "dp/preset.h"
 #include "test_signal.h"
 
+#include <hba/core/preset_canon.h>
 #include <hba/core/wav.h>
 
 #include <algorithm>
 #include <cstdlib>
-#include <fstream>
 #include <iostream>
 #include <memory>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
 
-namespace {
-std::string readFile(const std::string& path) {
-    std::ifstream in(path);
-    std::ostringstream text;
-    text << in.rdbuf();
-    return in ? text.str() : std::string{};
-}
-
-int canon(int argc, char** argv) {
-    int bad = 0;
-    for (int i = 2; i < argc; ++i) {
-        const std::string path = argv[i];
-        const std::string before = readFile(path);
-        std::string error;
-        const auto preset = dp::parsePreset(before, &error);
-        if (!preset) {
-            std::cerr << path << ": " << (before.empty() ? "cannot read" : error) << "\n";
-            ++bad;
-            continue;
-        }
-        const std::string after = dp::serialisePreset(*preset);
-        if (after != before) {
-            std::ofstream(path) << after;
-            std::cout << "rewrote " << path << "\n";
-        }
-    }
-    return bad == 0 ? 0 : 1;
-}
-} // namespace
-
 int main(int argc, char** argv) {
     if (argc >= 3 && std::string_view(argv[1]) == "--canon")
-        return canon(argc, argv);
+        return hba::core::canonicalisePresets(std::span(argv, static_cast<std::size_t>(argc)).subspan(2),
+                                              dp::parsePreset, dp::serialisePreset);
     std::string presetPath, outPath, sourceName = "mix";
     double seconds = 4.0, bpm = 172.0;
     int note = -1, os = 4;
@@ -89,7 +59,7 @@ int main(int argc, char** argv) {
                      "[--source mix|bass|drums|noise] [--note N] [--os 4]\n";
         return 2;
     }
-    const std::string text = readFile(presetPath);
+    const std::string text = hba::core::readPresetText(presetPath);
     if (text.empty()) {
         std::cerr << "cannot open preset: " << presetPath << "\n";
         return 1;

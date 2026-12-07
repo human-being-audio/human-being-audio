@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The All Plugins archive for Ubuntu: each plug-in in its own directory as linux.sh lays it out, its
-# companions' VST3s beside its own, and one INSTALL.txt (bundle.py install-txt).
+# companions' VST3s beside its own, LICENSE and its manual (bundle.py manuals), and one INSTALL.txt
+# (bundle.py install-txt).
 #   linux-bundle.sh PAYLOADS MANIFEST OUTPUT
-# PAYLOADS/<product>/ holds VST3/, Standalone/, LICENSE and README.md as bundle.yml stages them.
+# PAYLOADS/<product>/ holds VST3/, Standalone/, LICENSE and, from a release that has one, its manual, as
+# bundle.yml stages them.
 set -euo pipefail
 [[ $# -eq 3 ]] || { echo "Usage: $0 PAYLOADS MANIFEST OUTPUT" >&2; exit 64; }
 payloads=$1
@@ -16,14 +18,17 @@ trap 'rm -rf "$stage"' EXIT
 folder=$(python3 "$release/bundle.py" field "$manifest" folder)
 file=$(python3 "$release/bundle.py" field "$manifest" files.linux)
 python3 "$release/bundle.py" plugins "$manifest" > "$stage/plugins"
+python3 "$release/bundle.py" manuals "$manifest" "$payloads"
 root="$stage/$folder"
-while IFS=$'\t' read -r slug product version key name formats; do
+while IFS=$'\t' read -r slug product _ key name formats; do
     mkdir -p "$root/$product/VST3" "$root/$product/Standalone"
     cp -a "$payloads/$slug/VST3/$name.vst3" "$root/$product/VST3/"
     if [[ ,$formats, == *,Standalone,* ]]; then
         install -m 755 "$payloads/$slug/Standalone/$name" "$root/$product/Standalone/$name"
     fi
-    cp "$payloads/$slug/"{LICENSE,README.md} "$root/$product/"
+    if [[ $key == "$slug" ]]; then
+        cp "$payloads/$slug/LICENSE" "$payloads/$slug/$product manual.html" "$root/$product/"
+    fi
 done < "$stage/plugins"
 python3 "$release/bundle.py" install-txt "$manifest" > "$root/INSTALL.txt"
 mkdir -p "$output"

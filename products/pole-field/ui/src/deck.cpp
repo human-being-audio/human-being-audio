@@ -146,8 +146,9 @@ class CornerGallery final : public visage::Frame, public Live {
             canvas.setColor(t.accentA(0.35f + 0.6f * std::sqrt(weight)));
             canvas.graphLine(d, x + ctx_.px(6.0f), y + ctx_.px(20.0f), tw - ctx_.px(12.0f), th - ctx_.px(26.0f),
                              std::max(1.0f, ctx_.px(1.2f)));
-            text(canvas, ctx_, cornerLabel(c, cube, imp), x + ctx_.px(7.0f), y + ctx_.px(4.0f), tw - ctx_.px(40.0f),
-                 ctx_.px(14.0f), 9.8f, 0.5f + 0.48f * std::sqrt(weight), Weight::medium);
+            text(canvas, ctx_, fitText(ctx_, cornerLabel(c, cube, imp), tw - ctx_.px(40.0f), 9.8f, Weight::medium),
+                 x + ctx_.px(7.0f), y + ctx_.px(4.0f), tw - ctx_.px(40.0f), ctx_.px(14.0f), 9.8f,
+                 0.5f + 0.48f * std::sqrt(weight), Weight::medium);
             char pc[8];
             std::snprintf(pc, sizeof pc, "%d%%", static_cast<int>(std::lround(weight * 100.0f)));
             tabular(canvas, ctx_, pc, x + tw - ctx_.px(40.0f), y + ctx_.px(4.0f), ctx_.px(14.0f), 9.5f,
@@ -588,9 +589,19 @@ std::unique_ptr<Page> followPage(Context& ctx) {
     g.watch = [&ctx] { return ctx.model.wiredKey(); };
     g.onPaint = [&ctx, traces, time, level](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
-        hba::kit::drawCaption(canvas, graph, "RISE  \xc2\xb7  FALL  \xc2\xb7  90% OF THE WAY");
+        hba::kit::drawCaption(canvas, graph, "Rise  \xc2\xb7  90% of the way");
+        caps(canvas, ctx, "Fall", graph.toX(0.5f) + graph.px(8.0f), graph.px(1.0f), graph.px(12.0f), 0.5f);
         const float line = std::max(1.0f, graph.px(0.8f));
         vline(canvas, graph.toX(0.5f), graph.plotY(), graph.plotH(), line, t.inkA(0.10f));
+        // Each half's time from the change, on the same scale the handles move on.
+        for (const float half : {0.0f, 0.5f})
+            for (const auto& [seconds, label] :
+                 {std::pair{0.05f, "50 ms"}, std::pair{0.25f, "250 ms"}, std::pair{1.0f, "1 s"}}) {
+                const float x = graph.toX(half + time.unit(seconds) * 0.5f);
+                vline(canvas, x, graph.plotY(), graph.plotH(), line, t.inkA(0.045f));
+                text(canvas, ctx, label, x - graph.px(30.0f), graph.plotY() + graph.plotH() + graph.px(3.0f),
+                     graph.px(60.0f), graph.px(13.0f), 9.5f, 0.42f, Weight::regular, visage::Font::kCenter);
+            }
         const double a = static_cast<double>(ctx.model.played(static_cast<int>(ParamId::envAttack))) * 0.001;
         const double r = static_cast<double>(ctx.model.played(static_cast<int>(ParamId::envRelease))) * 0.001;
         std::array<float, 160> curve{};
@@ -614,9 +625,6 @@ std::unique_ptr<Page> followPage(Context& ctx) {
             caps(canvas, ctx, "NOW", graph.plotX() + graph.plotW() - graph.px(30.0f), y - graph.px(14.0f),
                  graph.px(10.0f), 0.6f, 8.0f);
         }
-        for (const auto& [u, label] : {std::pair{0.25f, "RISE"}, std::pair{0.75f, "FALL"}})
-            caps(canvas, ctx, label, graph.toX(u) - graph.px(30.0f), graph.plotY() + graph.plotH() + graph.px(4.0f),
-                 graph.px(10.0f), 0.4f, 8.0f, visage::Font::kCenter, graph.px(60.0f));
     };
     p.valueAt(ParamId::envSens, "SENS", 0, 0);
     p.valueAt(ParamId::envAttack, "ATTACK", 1, 0);
@@ -699,7 +707,7 @@ class ImprintSlots final : public visage::Frame, public Live {
             canvas.roundedRectangleBorder(b.x, b.y, b.w, b.h, ctx_.px(5.0f), 1.0f);
             caps(canvas, ctx_, kNames[static_cast<std::size_t>(s)], b.x + ctx_.px(10.0f), b.y + ctx_.px(10.0f),
                  ctx_.px(12.0f), 0.5f, 8.5f);
-            text(canvas, ctx_, on ? ctx_.model.imprintSlotLabel(s) : std::string("Drop a WAV here"),
+            text(canvas, ctx_, on ? ctx_.model.imprintSlotLabel(s) : std::string("Drop audio here"),
                  b.x + ctx_.px(10.0f), b.y + ctx_.px(26.0f), b.w - ctx_.px(20.0f), ctx_.px(18.0f), 13.0f,
                  on ? 0.95f : 0.4f, Weight::medium);
             // The imprinted corner's own response (its seven sections at Freq 0, Res as imprinted).
@@ -815,7 +823,7 @@ std::unique_ptr<Page> imprintPage(Context& ctx) {
     Page& p = *page;
     p.setRole("Any sound's resonances, found by 14th-order LPC, as the Imprint Cube's four front corners.");
     auto& use = p.own<hba::kit::TextButton>(
-        ctx, "Play the Imprint Cube",
+        ctx, "Use the Imprint Cube",
         [&ctx] {
             if (choiceOf(ctx, ParamId::cube) == kNumCubes - 1)
                 return;
@@ -856,7 +864,7 @@ class LevelPicture final : public visage::Frame, public Live {
         const float lo = -60.0f, hi = 6.0f;
         const float x0 = ctx_.px(40.0f), x1 = width() - ctx_.px(10.0f);
         const auto xAt = [&](float db) { return x0 + (x1 - x0) * (std::clamp(db, lo, hi) - lo) / (hi - lo); };
-        caps(canvas, ctx_, "LEVELS  \xc2\xb7  SAMPLE PEAK, DBFS", 0.0f, ctx_.px(4.0f), ctx_.px(12.0f), 0.5f, 8.5f);
+        caps(canvas, ctx_, "Levels  \xc2\xb7  sample peak, dBFS", 0.0f, ctx_.px(4.0f), ctx_.px(12.0f), 0.5f, 8.5f);
         for (float db : {-60.0f, -48.0f, -36.0f, -24.0f, -12.0f, -6.0f, 0.0f}) {
             vline(canvas, xAt(db), ctx_.px(24.0f), ctx_.px(150.0f), 1.0f, t.inkA(db == 0.0f ? 0.2f : 0.06f));
             char buf[8];
@@ -884,22 +892,23 @@ class LevelPicture final : public visage::Frame, public Live {
         bar(ctx_.px(50.0f), v.inPeakDbRight, "IN R", false);
         bar(ctx_.px(84.0f), v.peakDbLeft, "OUT L", true);
         bar(ctx_.px(100.0f), v.peakDbRight, "OUT R", true);
-        // The limiter's gain reduction, read from the limiter, as its own mark.
+        // The limiter's gain reduction, read from the limiter, as its own mark: down from the ceiling on the
+        // meters' own scale, so a dB taken off is as wide as a dB of level.
         caps(canvas, ctx_, "GR", 0.0f, ctx_.px(131.0f), ctx_.px(10.0f), 0.5f, 8.0f);
-        const float gr = std::clamp(v.gainReductionDb, 0.0f, 24.0f);
+        const float gr = std::max(v.gainReductionDb, 0.0f);
+        const float top = limiting ? ceiling : 0.0f;
         canvas.setColor(t.inkA(0.06f));
         canvas.rectangle(x0, ctx_.px(130.0f), x1 - x0, ctx_.px(6.0f));
         canvas.setColor(t.inkA(0.75f));
-        const float grW = (x1 - x0) * gr / 24.0f;
-        canvas.rectangle(x0, ctx_.px(130.0f), grW, ctx_.px(6.0f));
+        canvas.rectangle(xAt(top - gr), ctx_.px(130.0f), xAt(top) - xAt(top - gr), ctx_.px(6.0f));
         char buf[96];
         const double rate = ctx_.model.sampleRate();
-        std::snprintf(buf, sizeof buf, "GAIN REDUCTION %.1f DB   \xc2\xb7   LATENCY %d SAMPLES (%.2f MS AT %.1f KHZ)",
+        std::snprintf(buf, sizeof buf, "Gain reduction %.1f dB   \xc2\xb7   latency %d samples (%.2f ms at %.1f kHz)",
                       static_cast<double>(gr), v.latencySamples, 1000.0 * v.latencySamples / rate, rate / 1000.0);
         caps(canvas, ctx_, buf, 0.0f, ctx_.px(212.0f), ctx_.px(12.0f), 0.55f, 8.5f);
         caps(canvas, ctx_,
-             limiting ? "LIMITER ON: LOOK-AHEAD, THEN A SOFT CLIP AT THE CEILING"
-                      : "LIMITER OFF: A SOFT CLIP FROM +6 DBFS",
+             limiting ? "Limiter on: look-ahead, then a soft clip at the ceiling"
+                      : "Limiter off: a soft clip from +6 dBFS",
              0.0f, ctx_.px(232.0f), ctx_.px(12.0f), 0.4f, 8.5f);
     }
 
@@ -969,15 +978,6 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
     return page;
 }
 
-std::unique_ptr<Page> responsesPage(Context& ctx) {
-    auto page =
-        std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  RESPONSES", [&ctx] { return hba::kit::mappingTitle(ctx); });
-    Page& p = *page;
-    auto* editor = p.adopt(hba::kit::makeMappingEditor(ctx));
-    p.onLayout = [&p, editor] { editor->setBounds(0.0f, 0.0f, p.width(), p.height()); };
-    return page;
-}
-
 class Deck final : public Panel {
   public:
     explicit Deck(Context& ctx) : Panel(ctx) {
@@ -992,7 +992,7 @@ class Deck final : public Panel {
         for (int m = 0; m < kModCount; ++m)
             pages_.push_back(modPage(ctx, m));
         pages_.push_back(matrixPage(ctx));
-        pages_.push_back(responsesPage(ctx));
+        pages_.push_back(hba::kit::makeResponsesPage(ctx));
         pages_.push_back(makeLibrary(ctx));
         for (auto& page : pages_) {
             addChild(page.get());

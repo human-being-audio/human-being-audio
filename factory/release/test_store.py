@@ -651,6 +651,150 @@ class NoteTests(unittest.TestCase):
                 store.note(EDITION, self.note, polar, self.mapping)
 
 
+SINGLES = [slug for slug, s in release.PRODUCTS.items() if s["tier"] == "paid"][:5]
+BUNDLE_CENTS = release.STUDIO["store"]["bundle"]["price"] * 100
+
+
+def order(product_id, total, status="paid", refunded=0, refunded_tax=0, currency="usd", number=None):
+    return {"id": number or f"order-{product_id}-{total}-{status}", "created_at": "2026-12-01T10:00:00Z",
+            "status": status, "paid": status in ("paid", "partially_refunded", "refunded"),
+            "total_amount": total, "refunded_amount": refunded, "refunded_tax_amount": refunded_tax,
+            "currency": currency, "product_id": product_id}
+
+
+class FakeCreditPolar:
+    """Answers like Polar's customers, orders, products and discounts endpoints, a page at a time."""
+
+    def __init__(self, orders, customers=None, edition_products=None, page=100):
+        self.requests = []
+        self.orders = orders
+        self.customers = [{"id": "cust-1", "email": "buyer@example.com"}] if customers is None else customers
+        self.edition_products = [{"id": "prod-edition"}] if edition_products is None else edition_products
+        self.page = page
+        self.benefits = {f"prod-{slug}": [f"benefit-{slug}"] for slug in SINGLES}
+        self.benefits |= {"prod-edition": ["benefit-edition"], "prod-edition-old": ["benefit-edition-old"],
+                          "prod-other": ["benefit-other"]}
+
+    def __call__(self, method, url, headers, body):
+        self.requests.append((method, url, headers, body))
+        path, _, query = url.split("/v1", 1)[1].partition("?")
+        params = urllib.parse.parse_qs(query)
+        if method == "POST" and path == "/discounts/":
+            return 201, {}, json.dumps(dict(json.loads(body), id="discount-1")).encode()
+        if method != "GET":
+            return 405, {}, b"no"
+        if path.startswith("/products/") and path != "/products/":
+            return 200, {}, json.dumps({"id": path.split("/")[2], "benefits": [
+                {"id": benefit_id} for benefit_id in self.benefits[path.split("/")[2]]]}).encode()
+        items = {"/customers/": self.customers, "/orders/": self.orders, "/products/": self.edition_products}[path]
+        size = min(self.page, int(params["limit"][0]))
+        number = int(params["page"][0])
+        pages = max(1, -(-len(items) // size))
+        return 200, {}, json.dumps({"items": items[(number - 1) * size:number * size],
+                                    "pagination": {"total_count": len(items), "max_page": pages}}).encode()
+
+
+class CreditTests(unittest.TestCase):
+    NOW = store.datetime.datetime(2026, 12, 6, 12, tzinfo=store.datetime.timezone.utc)
+
+    def setUp(self):
+        self.mapping = {slug: f"benefit-{slug}" for slug in SINGLES} | {
+            EDITION: "benefit-edition", release.edition_key(YEAR - 1): "benefit-edition-old"}
+
+    def credit(self, fake, **options):
+        polar = store.Polar("polar_oat_test", "sandbox", send=fake)
+        return store.credit("buyer@example.com", polar, self.mapping, now=self.NOW, code="CREDITTEST", **options)
+
+    def test_credits_what_was_paid_and_kept_for_singles_off_the_edition_once_for_thirty_days(self):
+        a, b = SINGLES[:2]
+        fake = FakeCreditPolar([
+            order(f"prod-{a}", 2052),
+            order(f"prod-{b}", 1900, "partially_refunded", refunded=500, refunded_tax=0),
+            order(f"prod-{a}", 1900, "refunded", refunded=1900),
+            order(f"prod-{b}", 1900, "pending"),
+            order("prod-edition-old", 7900),
+            order("prod-other", 500),
+        ])
+        discount, counted = self.credit(fake)
+        self.assertEqual([(slug, cents) for _, slug, cents in counted], [(a, 2052), (b, 1400)])
+        self.assertEqual(discount, {
+            "type": "fixed", "duration": "once", "name": f"Credit towards {bundle.title(YEAR)}", "code": "CREDITTEST",
+            "amounts": {"usd": 3452}, "products": ["prod-edition"], "max_redemptions": 1,
+            "ends_at": "2027-01-05T12:00:00+00:00", "metadata": {"customer_id": "cust-1"}})
+        self.assertEqual(store.CREDIT_DAYS, 30)
+        reads = [urllib.parse.urlsplit(url) for method, url, *_ in fake.requests]
+        self.assertIn(("email", "buyer@example.com"), urllib.parse.parse_qsl(
+            next(r.query for r in reads if r.path.endswith("/customers/"))))
+        self.assertIn(("customer_id", "cust-1"), urllib.parse.parse_qsl(
+            next(r.query for r in reads if r.path.endswith("/orders/"))))
+        self.assertEqual({("benefit_id", "benefit-edition"), ("is_archived", "false")} - set(urllib.parse.parse_qsl(
+            next(r.query for r in reads if r.path.endswith("/products/")))), set())
+        self.assertTrue(all(method == "GET" for method, *_ in fake.requests), "credit() only reads")
+
+    def test_the_credit_is_at_most_the_bundles_price(self):
+        fake = FakeCreditPolar([order(f"prod-{slug}", 2052, number=f"o{n}") for n, slug in enumerate(SINGLES)] * 2)
+        discount, counted = self.credit(fake)
+        self.assertGreater(sum(cents for *_, cents in counted), BUNDLE_CENTS)
+        self.assertEqual(discount["amounts"], {"usd": BUNDLE_CENTS})
+
+    def test_every_page_of_orders_counts(self):
+        fake = FakeCreditPolar([order(f"prod-{SINGLES[0]}", 100, number=f"o{n}") for n in range(5)], page=2)
+        discount, counted = self.credit(fake)
+        self.assertEqual((len(counted), discount["amounts"]), (5, {"usd": 500}))
+
+    def test_a_bundle_bought_entirely_with_credit_still_counts_as_owned(self):
+        fake = FakeCreditPolar([order(f"prod-{slug}", 2052, number=f"o{n}") for n, slug in enumerate(SINGLES)]
+                               + [order("prod-edition", 0, number="bundle")])
+        with self.assertRaisesRegex(ValueError, r"already owns .*\(order bundle\)"):
+            self.credit(fake)
+
+    def test_a_fully_refunded_bundle_does_not_block_a_credit(self):
+        fake = FakeCreditPolar([order(f"prod-{SINGLES[0]}", 1900),
+                                order("prod-edition", 7900, "refunded", refunded=7900)])
+        discount, counted = self.credit(fake)
+        self.assertEqual((len(counted), discount["amounts"]), (1, {"usd": 1900}))
+
+    def test_a_single_that_kept_nothing_adds_nothing(self):
+        a, b = SINGLES[:2]
+        fake = FakeCreditPolar([order(f"prod-{a}", 1900), order(f"prod-{b}", 0, number="free-single"),
+                                order(f"prod-{b}", 1900, "partially_refunded", refunded=1900, number="all-back")])
+        discount, counted = self.credit(fake)
+        self.assertEqual([(slug, cents) for _, slug, cents in counted], [(a, 1900)])
+        self.assertEqual(discount["amounts"], {"usd": 1900})
+
+    def test_a_made_up_code_is_letters_and_digits_polar_takes(self):
+        polar = store.Polar("t", "sandbox", send=FakeCreditPolar([order(f"prod-{SINGLES[0]}", 1900)]))
+        codes = {store.credit("buyer@example.com", polar, self.mapping)[0]["code"] for _ in range(5)}
+        self.assertEqual(len(codes), 5)
+        for code in codes:
+            self.assertRegex(code, r"^[A-Z0-9]{3,256}$")
+
+    def test_nothing_is_credited_that_should_not_be(self):
+        cases = {
+            "already owns": FakeCreditPolar([order(f"prod-{SINGLES[0]}", 1900), order("prod-edition", 7900)]),
+            "no customer": FakeCreditPolar([], customers=[]),
+            "no paid single": FakeCreditPolar([order(f"prod-{SINGLES[0]}", 1900, "refunded", refunded=1900)]),
+            "work this one out by hand": FakeCreditPolar([order(f"prod-{SINGLES[0]}", 1900, currency="eur")]),
+            "not one": FakeCreditPolar([order(f"prod-{SINGLES[0]}", 1900)], edition_products=[]),
+        }
+        for reason, fake in cases.items():
+            with self.subTest(reason), self.assertRaisesRegex(ValueError, reason):
+                self.credit(fake)
+
+    def test_a_dry_run_creates_nothing_and_a_real_run_creates_the_discount(self):
+        fake = FakeCreditPolar([order(f"prod-{SINGLES[0]}", 1900)])
+        polar = store.Polar("polar_oat_test", "sandbox", send=fake)
+        with mock.patch("sys.stderr"):
+            self.assertIsNone(store.issue_credit("buyer@example.com", polar, self.mapping, dry_run=True,
+                                                 now=self.NOW, code="CREDITTEST"))
+            self.assertEqual([method for method, *_ in fake.requests if method != "GET"], [])
+            self.assertEqual(store.issue_credit("buyer@example.com", polar, self.mapping, now=self.NOW,
+                                                code="CREDITTEST"), "CREDITTEST")
+        posts = [(url, json.loads(body)) for method, url, _, body in fake.requests if method == "POST"]
+        self.assertEqual([url for url, _ in posts], ["https://sandbox-api.polar.sh/v1/discounts/"])
+        self.assertEqual(posts[0][1]["amounts"], {"usd": 1900})
+
+
 class HttpErrorTests(unittest.TestCase):
     """urlopen raises for any status of 400 or more; Polar's reason must still reach the error."""
 

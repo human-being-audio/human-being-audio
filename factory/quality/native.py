@@ -32,10 +32,9 @@ SHARED_TESTS = re.compile(r"modules/[^/]+/tests/")
 LINUX_TOOLCHAIN = {"cmake/ubuntu-26.04-packages.txt", "cmake/with-window-manager.sh"}
 # macOS-only CI inputs: the cached ccache copy and the Visage patch StudioDependencies.cmake applies only on Apple.
 MACOS_TOOLCHAIN = ("cmake/macos-build-tools.sh", "cmake/patches/macos/")
-# What the modules job compiles (modules/CMakeLists.txt): the dsp, core and studio-ui libraries, visage-ui's curve
-# gestures (which need no Visage), and their tests.
+# What the modules job compiles (modules/CMakeLists.txt), in addition to public module headers and shared tests.
 MODULES_JOB_SOURCES = ("modules/dsp/", "modules/core/", "modules/studio-ui/",
-                       "modules/visage-ui/include/hba/ui/movement_edit.h", "modules/visage-ui/src/movement_edit.cpp",
+                       "modules/visage-ui/src/movement_edit.cpp",
                        "modules/CMakeLists.txt", "cmake/")
 # Products whose build compiles another product's code: Ligature's studio voices build these instruments' core and
 # engine directories and embed their factory presets (products/ligature/voices/CMakeLists.txt).
@@ -120,6 +119,14 @@ def affected(products, changes, root=ROOT):
     return [name for name in products if any(touches(name, p) for p in changes)]
 
 
+def modules_job_source(path):
+    if path.startswith(MODULES_JOB_SOURCES):
+        return True
+    p = Path(path)
+    return (len(p.parts) >= 4 and p.parts[0] == "modules" and p.parts[2] == "include"
+            and p.suffix in HEADERS and not VENDOR.intersection(p.parts))
+
+
 def plan_checks(products, changes, version_only=(), root=ROOT):
     if changes is not None:
         changes = [p for p in changes if p not in NO_BUILD_INPUTS]
@@ -152,7 +159,7 @@ def plan_checks(products, changes, version_only=(), root=ROOT):
     if native:
         jobs.append("realtime")
     shared_tests = {p for p in cross_platform if SHARED_TESTS.match(p)}
-    if full or any(p.startswith(MODULES_JOB_SOURCES) for p in cross_platform - shared_tests) or any(
+    if full or any(modules_job_source(p) for p in cross_platform - shared_tests) or any(
             names_shared_test(cmake_text(root / "modules" / "CMakeLists.txt"), p, "") for p in shared_tests):
         jobs.append("modules")
     if windows:
