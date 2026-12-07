@@ -3,8 +3,30 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace hba::kit {
+
+bool Model::setRateAndFeel(double quarters, std::span<const double> rates, int rateId, int feelId) {
+    if (!(quarters > 0.0))
+        return false;
+    for (std::size_t feel = 0; feel < dsp::kLaneFeelFactors.size(); ++feel) {
+        for (std::size_t rate = 0; rate < rates.size(); ++rate) {
+            if (std::abs(rates[rate] * dsp::kLaneFeelFactors[feel] - quarters) > 1.0e-9)
+                continue;
+            for (const auto [id, value] :
+                 {std::pair{rateId, static_cast<float>(rate)}, std::pair{feelId, static_cast<float>(feel)}}) {
+                if (get(id) != value) {
+                    beginJoined(id);
+                    set(id, value);
+                    end(id);
+                }
+            }
+            return true;
+        }
+    }
+    return false;
+}
 
 int Model::findRoute(int src, int dest) const {
     for (int i = 0; i < routeSlots(); ++i) {

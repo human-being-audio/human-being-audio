@@ -265,6 +265,9 @@ class Model {
     bool anyRoutes() const;
     // A macro's live position, a source's reported level, or false.
     bool liveLevel(int src, float& value) const;
+
+  protected:
+    bool setRateAndFeel(double quarters, std::span<const double> rates, int rateId, int feelId);
 };
 
 } // namespace hba::kit
