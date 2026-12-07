@@ -398,25 +398,10 @@ hba::dsp::Curve Model::stockCurve(int index) const {
 }
 
 bool Model::setCurveQuarters(int index, double quarters) {
-    if (index < 0 || index >= kModCount || !(quarters > 0.0) || shapeOwner(*this, index) != index)
+    if (index < 0 || index >= kModCount || shapeOwner(*this, index) != index)
         return false;
-    for (int feel = 0; feel < static_cast<int>(hba::dsp::kLaneFeelFactors.size()); ++feel) {
-        for (std::size_t i = 0; i < kModRateQuarters.size(); ++i) {
-            if (std::abs(kModRateQuarters[i] * hba::dsp::kLaneFeelFactors[static_cast<std::size_t>(feel)] - quarters) >
-                1.0e-9)
-                continue;
-            for (const auto [id, value] : {std::pair{modParam(index, ModField::rate), static_cast<float>(i)},
-                                           std::pair{modParam(index, ModField::feel), static_cast<float>(feel)}}) {
-                if (get(id) == value)
-                    continue;
-                beginJoined(id);
-                set(id, value);
-                end(id);
-            }
-            return true;
-        }
-    }
-    return false;
+    return setRateAndFeel(quarters, kModRateQuarters, static_cast<int>(modParam(index, ModField::rate)),
+                          static_cast<int>(modParam(index, ModField::feel)));
 }
 
 } // namespace cr::ui

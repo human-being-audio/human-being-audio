@@ -2,6 +2,7 @@
 // Conduit parameter contract: the automatable Push/Live banks, the session controls and the six Studio Kit modulators.
 #pragma once
 
+#include <hba/dsp/bark_bands.h>
 #include <hba/dsp/lane_math.h>
 
 #include <algorithm>
@@ -227,7 +228,7 @@ inline constexpr int kMacroCount = 8;
 inline constexpr int kModCount = 6;
 inline constexpr int kModSlotCount = 32;
 inline constexpr int kModStride = 14;
-inline constexpr int kBarkCount = 24;
+using hba::dsp::kBarkCount;
 inline constexpr int kPeerBusCount = 4;
 
 enum class ModField : int {
