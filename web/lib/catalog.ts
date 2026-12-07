@@ -476,7 +476,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     features: [
       [
         "Twenty-three models, either filter",
-        "Clean state-variable shapes, saturating ladders from 6 to 24 dB and a Sallen-Key, variable-slope filters, a Vowel and the five-band Stagger, tuned combs and a frequency shifter. They are the studio’s shared filter primitive: the same code the other products play, each model naming its own controls.",
+        "Clean state-variable shapes, saturating ladders from 6 to 24 dB and a self-oscillating 12 dB Sallen-Key low-pass, variable-slope filters, a Vowel and the five-band Stagger, tuned combs and a frequency shifter. They are the studio’s shared filter primitive: the same code the other products play, each model naming its own controls.",
       ],
       [
         "Four circuits, drawn true",

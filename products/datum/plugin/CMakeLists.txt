@@ -3,7 +3,7 @@ hba_product(datum)
 
 juce_add_plugin(Datum
     PRODUCT_NAME "${HBA_name}"
-    DESCRIPTION "Phase-locked neurofunk kick synthesizer with sample-free pure synthesis, analytical pitch and amp splines, phase-native sculpting, and live Sub-Link sidechain alignment"
+    DESCRIPTION "Phase-locked neurofunk kick synthesizer with four sample-free pure-DSP cores, analytical pitch and amp splines, phase-native sculpting, and live Sub-Link sidechain alignment"
     COMPANY_NAME "${HBA_publisher}"
     COMPANY_WEBSITE "${HBA_website}"
     BUNDLE_ID "${HBA_bundle}"
