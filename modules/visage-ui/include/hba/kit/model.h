@@ -298,6 +298,10 @@ class Model {
     std::function<int()> renderQuality;
     std::function<void(int step)> setRenderQuality;
     std::function<float()> cpuLoad;
+    // Set by the plug-in's editor where the processor keeps MPE in the session (hba/host/mpe.h): whether a note on an
+    // MPE member channel plays as its own voice, offered in the voicing beside the BEND. Unset, it is not shown.
+    std::function<bool()> mpe;
+    std::function<void(bool on)> setMpe;
 
     // So a product can write model.get(ParamId::cutoff) with its own enum.
     template <ParamEnum E> float get(E id) const { return get(static_cast<int>(id)); }

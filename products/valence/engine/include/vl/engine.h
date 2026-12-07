@@ -171,7 +171,8 @@ class Engine {
     void clearUserWavetable() noexcept;
     bool hasUserWavetable() const noexcept;
 
-    // MIDI & expression controls (all audio-thread nonblocking)
+    // MIDI & expression controls (all audio-thread nonblocking). The bend, aftertouch and slide here are channel-wide:
+    // every note follows them, except a note on an MPE member channel (below).
     void setPlayMode(PlayMode mode) noexcept VL_NONBLOCKING;
     void noteOn(int midiNote, float velocity) noexcept VL_NONBLOCKING;
     void noteOff(int midiNote) noexcept VL_NONBLOCKING;
@@ -182,6 +183,20 @@ class Engine {
     void setTimbre(float norm01) noexcept VL_NONBLOCKING;
     void sustain(bool down) noexcept VL_NONBLOCKING;
     void allNotesOff() noexcept VL_NONBLOCKING;
+
+    // MPE: a note on member channel 2..16 is its own voice (or voices, in Unison), which follows that channel's bend
+    // (on top of the channel-wide bend), pressure (its Aftertouch) and slide (its MPE Slide) while its key is held.
+    // Channel 0 is no channel: such a note plays as every note did before MPE. noteOff releases only the notes played
+    // on the same channel.
+    void noteOn(int midiNote, float velocity, int channel) noexcept VL_NONBLOCKING;
+    void noteOff(int midiNote, int channel) noexcept VL_NONBLOCKING;
+    void setChannelBend(int channel, float semitones) noexcept VL_NONBLOCKING;
+    void setChannelPressure(int channel, float norm01) noexcept VL_NONBLOCKING;
+    void setChannelSlide(int channel, float norm01) noexcept VL_NONBLOCKING;
+    // The member channels' bend range, which the Bend source reads a member's wheel against.
+    void setMemberBendRange(float semitones) noexcept VL_NONBLOCKING;
+    // Every member channel back at rest: no bend or pressure, the slide centred.
+    void resetChannels() noexcept VL_NONBLOCKING;
 
     void process(const Params& params, const Transport& transport, float* left, float* right,
                  int numSamples) noexcept VL_NONBLOCKING;

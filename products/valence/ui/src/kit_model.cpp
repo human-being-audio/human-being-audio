@@ -157,6 +157,8 @@ std::string_view tagOf(ModSource source) {
         return "M7";
     case ModSource::macro8:
         return "M8";
+    case ModSource::bend:
+        return "Bend";
     default:
         return "Matrix";
     }
