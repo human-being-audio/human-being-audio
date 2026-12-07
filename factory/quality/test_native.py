@@ -441,13 +441,16 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertEqual(native.plan_checks(self.products, [path])["jobs"], [])
         self.assertIn("modules", native.plan_checks(self.products, ["factory/quality/native.py"])["jobs"])
 
-    def test_the_modules_job_runs_only_for_what_it_compiles(self):
-        for path in ("modules/dsp/include/hba/dsp/gain.h", "modules/studio-ui/StudioHistory.h", "modules/CMakeLists.txt",
-                     "cmake/StudioHelpers.cmake", "modules/visage-ui/include/hba/ui/movement_edit.h",
+    def test_modules_job_covers_public_headers_and_standalone_sources(self):
+        for path in ("modules/plugin-host/include/hba/host/latest_render.h",
+                     "modules/plugin-host/include/hba/host/preset_save.h", "modules/visage-ui/include/hba/kit/graph.h",
+                     "modules/dsp/include/hba/dsp/gain.h", "modules/studio-ui/StudioHistory.h",
+                     "modules/CMakeLists.txt", "cmake/StudioHelpers.cmake",
                      "modules/visage-ui/src/movement_edit.cpp", "modules/visage-ui/tests/CurveEditTests.cpp"):
             with self.subTest(path=path):
                 self.assertIn("modules", native.plan_checks(self.products, [path])["jobs"])
-        for path in ("modules/visage-ui/include/hba/kit/graph.h", "modules/plugin-host/include/hba/host/sidechain.h"):
+        for path in ("modules/visage-ui/src/kit/graph.cpp", "modules/plugin-host/src/midi_expression.cpp",
+                     "modules/visage-ui/include/third_party/vendor.h"):
             with self.subTest(path=path):
                 plan = native.plan_checks(self.products, [path])
                 self.assertNotIn("modules", plan["jobs"])
