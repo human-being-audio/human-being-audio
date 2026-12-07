@@ -55,11 +55,13 @@ inline unsigned scaleRgb(unsigned argb, float gain) {
 
 enum class Weight { regular, medium, semibold };
 
-inline visage::Font fontPx(float pixelSize, Weight weight = Weight::regular) {
+// `dpiScale` is the display's, for text measured before it is drawn: Visage draws a font at round(size x scale)
+// device pixels, and widths taken at another rounding come out short or long by up to a glyph a line.
+inline visage::Font fontPx(float pixelSize, Weight weight = Weight::regular, float dpiScale = 0.0f) {
     const auto& file = weight == Weight::semibold ? fonts::Inter_SemiBold_ttf
                        : weight == Weight::medium ? fonts::Inter_Medium_ttf
                                                   : fonts::Inter_Regular_ttf;
-    return visage::Font(pixelSize, file);
+    return visage::Font(pixelSize, file, dpiScale);
 }
 
 } // namespace hba::ui

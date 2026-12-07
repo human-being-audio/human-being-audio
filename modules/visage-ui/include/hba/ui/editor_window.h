@@ -87,6 +87,8 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
 
     void layout() {
         context_.scale = window_.width() / defaultWidth_;
+        if constexpr (requires { context_.dpi; })
+            context_.dpi = window_.dpiScale();
         for (const auto& [frame, r] : placed_) {
             frame->setBounds(context_.px(r.x), context_.px(r.y), context_.px(r.width), context_.px(r.height));
         }

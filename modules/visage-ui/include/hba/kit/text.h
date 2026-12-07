@@ -14,7 +14,7 @@ namespace hba::kit {
 inline constexpr unsigned kInk = 0u;
 
 inline visage::Font font(const Context& context, float designSize, Weight weight = Weight::regular) {
-    return hba::ui::fontPx(context.textPx(designSize), weight);
+    return hba::ui::fontPx(context.textPx(designSize), weight, context.dpi);
 }
 
 void text(visage::Canvas& canvas, const Context& context, const std::string& s, float x, float y, float w, float h,
