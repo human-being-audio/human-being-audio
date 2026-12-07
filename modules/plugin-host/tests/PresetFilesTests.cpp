@@ -1,0 +1,354 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <hba/host/preset_files.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+using namespace hba::host;
+
+namespace {
+
+struct Scratch {
+    fs::path root;
+    Scratch() {
+        std::random_device seed;
+        root = fs::temp_directory_path() / ("hba-preset-files-" + std::to_string(seed()));
+        fs::create_directories(root);
+    }
+    ~Scratch() {
+        std::error_code ignored;
+        fs::permissions(root, fs::perms::owner_all, fs::perm_options::add, ignored);
+        fs::remove_all(root, ignored);
+    }
+    Scratch(const Scratch&) = delete;
+    Scratch& operator=(const Scratch&) = delete;
+};
+
+std::string readText(const fs::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+void writeText(const fs::path& file, const std::string& text) {
+    fs::create_directories(file.parent_path());
+    std::ofstream(file, std::ios::binary) << text;
+}
+
+std::string preset(const std::string& name, int version = 0) {
+    std::string text = "{\"name\": \"" + name + "\", \"category\": \"Bass\"";
+    if (version > 0)
+        text += ", \"version\": " + std::to_string(version);
+    return text + ", \"params\": {\"drive\": 0.25}}";
+}
+
+std::vector<std::string> listed(const fs::path& folder) {
+    std::vector<std::string> out;
+    for (const auto& item : listUserPresetFiles(folder))
+        out.push_back(item.category + "|" + pathText(item.file.filename()));
+    return out;
+}
+
+// A trash that keeps what it is handed in a folder of its own, so a test can see it was kept, not deleted.
+struct Bin {
+    explicit Bin(fs::path where) : folder(std::move(where)) {}
+    fs::path folder;
+    std::vector<std::string> taken;
+    bool refuse = false;
+    TrashFile trash() {
+        return [this](const fs::path& file, std::string& reason) {
+            if (refuse) {
+                reason = "The trash is not available.";
+                return false;
+            }
+            fs::create_directories(folder);
+            std::error_code ec;
+            fs::rename(file, folder / file.filename(), ec);
+            if (ec) {
+                reason = ec.message();
+                return false;
+            }
+            taken.push_back(pathText(file.filename()));
+            return true;
+        };
+    }
+};
+
+} // namespace
+
+TEST_CASE("The folder's presets are User, and each sub-folder is a category", "[preset-files]") {
+    Scratch scratch;
+    const auto folder = scratch.root / "Presets";
+    writeText(folder / "b.json", preset("B"));
+    writeText(folder / "A.JSON", preset("A"));
+    writeText(folder / "notes.txt", "not a preset");
+    writeText(folder / ".hidden.json", preset("Hidden"));
+    writeText(folder / ".Lead.json.1f.saving", "a save in progress");
+    writeText(folder / "Reese" / "wide.json", preset("Wide"));
+    writeText(folder / "Reese" / "Deep" / "deeper.json", preset("Deeper"));
+    writeText(folder / "acid" / "squelch.json", preset("Squelch"));
+    writeText(folder / ".git" / "objects.json", "{}");
+    writeText(folder / "Reese" / ".cache" / "x.json", "{}");
+    CHECK(listed(folder) == std::vector<std::string>{"User|A.JSON", "User|b.json", "acid|squelch.json",
+                                                     "Reese|deeper.json", "Reese|wide.json"});
+    CHECK(listUserPresetFiles(scratch.root / "absent").empty());
+    CHECK(listUserPresetFiles(folder, "Mine").front().category == "Mine");
+}
+
+TEST_CASE("A preset is listed under the name it carries, or its file's", "[preset-files]") {
+    CHECK(presetNameIn(preset("Glass Pad"), "x.json") == "Glass Pad");
+    CHECK(presetNameIn("{\"params\": {}}", "Night Drive.json") == "Night Drive");
+    CHECK(presetNameIn("not json", "Broken.json") == "Broken");
+}
+
+TEST_CASE("A new name is written into the preset, the rest kept in its order", "[preset-files]") {
+    const auto renamed = withPresetName(preset("Old"), "New");
+    const auto root = hba::core::Json::parse(renamed);
+    CHECK(root["name"] == "New");
+    CHECK(root.begin().key() == "name");
+    CHECK(root["params"]["drive"] == 0.25);
+    CHECK(withPresetName(preset("Same"), "Same") == preset("Same"));
+}
+
+TEST_CASE("A listed preset is found by its category and name", "[preset-files]") {
+    Scratch scratch;
+    const auto folder = scratch.root / "Presets";
+    const auto earlier = scratch.root / "Earlier";
+    writeText(folder / "one.json", preset("One"));
+    writeText(folder / "Bass" / "two.json", preset("Two"));
+    writeText(earlier / "three.json", preset("Three"));
+    writeText(earlier / "one-again.json", preset("One"));
+
+    auto found = findUserPresetFile({folder, earlier}, "User", "One");
+    CHECK(found.ok());
+    CHECK(found.file == folder / "one.json"); // the studio folder's shadows the earlier folder's
+    CHECK(findUserPresetFile({folder, earlier}, "Bass", "Two").file == folder / "Bass" / "two.json");
+    CHECK(findUserPresetFile({folder, earlier}, "User", "Three").file == earlier / "three.json");
+    CHECK(findUserPresetFile({folder, earlier}, "Bass", "One").status == PresetFileStatus::missing);
+
+    writeText(folder / "Bass" / "two-copy.json", preset("Two"));
+    CHECK(findUserPresetFile({folder}, "Bass", "Two").status == PresetFileStatus::ambiguous);
+}
+
+TEST_CASE("Renaming saves the preset under its new name in its own folder", "[preset-files]") {
+    Scratch scratch;
+    Bin bin(scratch.root / "Trash");
+    const auto folder = scratch.root / "Presets" / "Reese";
+    writeText(folder / "Old.json", preset("Old"));
+    const auto result = renameUserPreset(folder / "Old.json", "  Wide Saw ", false, bin.trash());
+    REQUIRE(result.ok());
+    CHECK(result.name == "Wide Saw");
+    CHECK(result.file == folder / "Wide Saw.json");
+    CHECK_FALSE(fs::exists(folder / "Old.json"));
+    CHECK(presetNameIn(readText(folder / "Wide Saw.json"), {}) == "Wide Saw");
+    CHECK(bin.taken.empty());
+}
+
+TEST_CASE("A rename that clashes asks first, and replacing keeps the other in the trash", "[preset-files]") {
+    Scratch scratch;
+    Bin bin(scratch.root / "Trash");
+    const auto folder = scratch.root / "Presets";
+    writeText(folder / "Mine.json", preset("Mine"));
+    writeText(folder / "Theirs.json", preset("Theirs"));
+
+    const auto clash = renameUserPreset(folder / "Mine.json", "Theirs", false, bin.trash());
+    CHECK(clash.status == PresetSaveStatus::exists);
+    CHECK(readText(folder / "Theirs.json") == preset("Theirs"));
+    CHECK(fs::exists(folder / "Mine.json"));
+
+    bin.refuse = true;
+    const auto kept = renameUserPreset(folder / "Mine.json", "Theirs", true, bin.trash());
+    CHECK(kept.status == PresetSaveStatus::writeFailed);
+    CHECK(kept.reason.find("trash") != std::string::npos);
+    CHECK(readText(folder / "Theirs.json") == preset("Theirs"));
+    CHECK(fs::exists(folder / "Mine.json"));
+
+    bin.refuse = false;
+    REQUIRE(renameUserPreset(folder / "Mine.json", "Theirs", true, bin.trash()).ok());
+    CHECK(bin.taken == std::vector<std::string>{"Theirs.json"});
+    CHECK(readText(bin.folder / "Theirs.json") == preset("Theirs"));
+    CHECK(presetNameIn(readText(folder / "Theirs.json"), {}) == "Theirs");
+    CHECK_FALSE(fs::exists(folder / "Mine.json"));
+}
+
+TEST_CASE("A rename that only changes spacing or case renames in place", "[preset-files]") {
+    Scratch scratch;
+    Bin bin(scratch.root / "Trash");
+    const auto folder = scratch.root / "Presets";
+    writeText(folder / "Lead.json", preset("Lead"));
+    REQUIRE(renameUserPreset(folder / "Lead.json", "Lead ", false, bin.trash()).ok());
+    REQUIRE(renameUserPreset(folder / "Lead.json", "LEAD", false, bin.trash()).ok());
+    CHECK(bin.taken.empty());
+    int files = 0;
+    for ([[maybe_unused]] const auto& entry : fs::directory_iterator(folder))
+        ++files;
+    CHECK(files == 1);
+    CHECK(listed(folder).size() == 1);
+    CHECK(presetNameIn(readText(listUserPresetFiles(folder).front().file), {}) == "LEAD");
+}
+
+TEST_CASE("A rename is refused, and nothing changes, when it cannot be done", "[preset-files]") {
+    Scratch scratch;
+    Bin bin(scratch.root / "Trash");
+    const auto folder = scratch.root / "Presets";
+    writeText(folder / "Pad.json", preset("Pad"));
+    CHECK(renameUserPreset(folder / "Pad.json", "   ", false, bin.trash()).status == PresetSaveStatus::emptyName);
+    CHECK(renameUserPreset(folder / "Pad.json", "///", false, bin.trash()).status == PresetSaveStatus::unusableName);
+    const auto gone = renameUserPreset(folder / "Gone.json", "Back", false, bin.trash());
+    CHECK(gone.status == PresetSaveStatus::missing);
+    CHECK(describePresetSave(gone).find("no longer") != std::string::npos);
+    CHECK_FALSE(fs::exists(folder / "Back.json"));
+    CHECK(readText(folder / "Pad.json") == preset("Pad"));
+}
+
+TEST_CASE("A rename in a folder that cannot be written leaves the preset as it was", "[preset-files]") {
+    Scratch scratch;
+    Bin bin(scratch.root / "Trash");
+    const auto folder = scratch.root / "Presets";
+    writeText(folder / "Pad.json", preset("Pad"));
+    fs::permissions(folder, fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write,
+                    fs::perm_options::remove);
+    if (std::ofstream(folder / "probe.json")) { // a system (or user) that writes anyway
+        fs::permissions(folder, fs::perms::owner_write, fs::perm_options::add);
+        SKIP("this folder stays writable here");
+    }
+    const auto result = renameUserPreset(folder / "Pad.json", "Keys", false, bin.trash());
+    fs::permissions(folder, fs::perms::owner_write, fs::perm_options::add);
+    CHECK(result.status == PresetSaveStatus::writeFailed);
+    CHECK_FALSE(result.reason.empty());
+    CHECK(readText(folder / "Pad.json") == preset("Pad"));
+    CHECK_FALSE(fs::exists(folder / "Keys.json"));
+}
+
+TEST_CASE("An import is read and checked before anything is written", "[preset-files]") {
+    Scratch scratch;
+    writeText(scratch.root / "good.json", preset("Imported", 2));
+    writeText(scratch.root / "list.json", "[1, 2, 3]");
+    writeText(scratch.root / "notes.json", "these are notes, not JSON");
+    writeText(scratch.root / "future.json", preset("Future", 3));
+    writeText(scratch.root / "big.json", std::string(kMaxPresetBytes + 1, ' '));
+
+    const auto good = readPresetImport(scratch.root / "good.json", 2);
+    REQUIRE(good.result.ok());
+    CHECK(good.result.name == "Imported");
+    CHECK(good.text == preset("Imported", 2));
+
+    CHECK(readPresetImport(scratch.root / "list.json", 2).result.status == PresetFileStatus::notPreset);
+    const auto notes = readPresetImport(scratch.root / "notes.json", 2).result;
+    CHECK(notes.status == PresetFileStatus::notPreset);
+    CHECK(describePresetFile(notes, "Valence", "be imported") == "\"notes.json\" isn't a Valence preset.");
+    const auto future = readPresetImport(scratch.root / "future.json", 2).result;
+    CHECK(future.status == PresetFileStatus::newer);
+    CHECK(describePresetFile(future, "Valence", "be imported").find("newer version of Valence") != std::string::npos);
+    CHECK(readPresetImport(scratch.root / "future.json", 0).result.ok()); // a product whose presets carry none
+    CHECK(readPresetImport(scratch.root / "big.json", 2).result.status == PresetFileStatus::tooLarge);
+    CHECK(readPresetImport(scratch.root / "absent.json", 2).result.status == PresetFileStatus::missing);
+}
+
+TEST_CASE("An import is written under its name, and a clash asks first", "[preset-files]") {
+    Scratch scratch;
+    Bin bin(scratch.root / "Trash");
+    const auto folder = scratch.root / "Presets";
+    const auto text = preset("Glass");
+    REQUIRE(importUserPreset(folder, text, "Glass", false, bin.trash()).ok());
+    CHECK(readText(folder / "Glass.json") == text); // byte for byte when the name is kept
+
+    const auto clash = importUserPreset(folder, preset("Glass", 1), "Glass", false, bin.trash());
+    CHECK(clash.status == PresetSaveStatus::exists);
+    CHECK(readText(folder / "Glass.json") == text);
+
+    REQUIRE(importUserPreset(folder, preset("Glass", 1), "Glass 2", false, bin.trash()).ok());
+    CHECK(presetNameIn(readText(folder / "Glass 2.json"), {}) == "Glass 2");
+
+    bin.refuse = true;
+    CHECK(importUserPreset(folder, preset("Glass", 1), "Glass", true, bin.trash()).status ==
+          PresetSaveStatus::writeFailed);
+    CHECK(readText(folder / "Glass.json") == text);
+    bin.refuse = false;
+    REQUIRE(importUserPreset(folder, preset("Glass", 1), "Glass", true, bin.trash()).ok());
+    CHECK(readText(bin.folder / "Glass.json") == text);
+    CHECK(readText(folder / "Glass.json") == preset("Glass", 1));
+}
+
+TEST_CASE("An import into a folder that cannot be made says why", "[preset-files]") {
+    Scratch scratch;
+    Bin bin(scratch.root / "Trash");
+    writeText(scratch.root / "Presets", "a file where the folder should be");
+    const auto result = importUserPreset(scratch.root / "Presets" / "User", preset("Pad"), "Pad", false, bin.trash());
+    CHECK(result.status == PresetSaveStatus::folderUnavailable);
+    CHECK_FALSE(result.reason.empty());
+}
+
+TEST_CASE("Exporting copies the preset exactly where the player chose", "[preset-files]") {
+    Scratch scratch;
+    const auto source = scratch.root / "Presets" / "Pad.json";
+    writeText(source, preset("Pad"));
+    const auto out = scratch.root / "Desktop" / "Pad for Sam.json";
+    fs::create_directories(out.parent_path());
+    writeText(out, "an older copy");
+    const auto result = exportPresetFile(source, out);
+    REQUIRE(result.ok());
+    CHECK(readText(out) == preset("Pad"));
+    CHECK(readText(source) == preset("Pad"));
+
+    CHECK(exportPresetFile(scratch.root / "Presets" / "Gone.json", out).status == PresetFileStatus::missing);
+    fs::create_directories(scratch.root / "Desktop" / "Taken.json" / "inside");
+    const auto blocked = exportPresetFile(source, scratch.root / "Desktop" / "Taken.json");
+    CHECK(blocked.status == PresetFileStatus::failed);
+    CHECK_FALSE(blocked.reason.empty());
+    CHECK(describePresetFile(blocked, "Valence", "be exported").find("couldn't be exported") != std::string::npos);
+}
+
+TEST_CASE("Deleting moves the preset to the trash, never deletes it outright", "[preset-files]") {
+    Scratch scratch;
+    Bin bin(scratch.root / "Trash");
+    const auto file = scratch.root / "Presets" / "Pad.json";
+    writeText(file, preset("Pad"));
+
+    bin.refuse = true;
+    const auto refused = trashUserPreset(file, bin.trash());
+    CHECK(refused.status == PresetFileStatus::failed);
+    CHECK(refused.reason == "The trash is not available.");
+    CHECK(fs::exists(file));
+    CHECK(trashUserPreset(file, {}).status == PresetFileStatus::failed);
+    CHECK(fs::exists(file));
+
+    bin.refuse = false;
+    REQUIRE(trashUserPreset(file, bin.trash()).ok());
+    CHECK_FALSE(fs::exists(file));
+    CHECK(readText(bin.folder / "Pad.json") == preset("Pad"));
+    CHECK(trashUserPreset(file, bin.trash()).status == PresetFileStatus::missing);
+}
+
+TEST_CASE("An import or rename starts by writing, and asks only on a clash", "[preset-files]") {
+    Scratch scratch;
+    Bin bin(scratch.root / "Trash");
+    const auto folder = scratch.root / "Presets";
+    writeText(folder / "Glass.json", preset("Glass"));
+    std::vector<std::string> asked;
+    PresetSaveFlow flow({[&](const std::string& name) { asked.push_back("name:" + name); },
+                         [&](const std::string& name) { asked.push_back("replace:" + name); },
+                         [&](const std::string& message) { asked.push_back("error:" + message); }},
+                        [&](const std::string& name, bool replace) {
+                            return importUserPreset(folder, preset("Glass", 1), name, replace, bin.trash());
+                        });
+    flow.startWith("Fresh");
+    CHECK(asked.empty());
+    CHECK(flow.step() == PresetSaveFlow::Step::idle);
+    CHECK(fs::exists(folder / "Fresh.json"));
+
+    flow.startWith("Glass");
+    CHECK(asked == std::vector<std::string>{"replace:Glass"});
+    flow.rename();
+    CHECK(asked.back() == "name:Glass");
+    flow.named("Glass Two");
+    CHECK(flow.step() == PresetSaveFlow::Step::idle);
+    CHECK(readText(folder / "Glass.json") == preset("Glass"));
+    CHECK(fs::exists(folder / "Glass Two.json"));
+}

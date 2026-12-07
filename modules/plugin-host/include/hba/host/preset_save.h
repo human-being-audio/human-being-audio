@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Saving a user preset, the same way in every product: the name is asked for, a clash asks to replace or rename,
-// the file goes into the product's preset folder, and a failure is shown with the system's reason.
+// the file goes into the product's preset folder, and a failure is shown with the system's reason. Renaming and
+// importing a preset hold the same conversation (hba/host/preset_files.h).
 // No JUCE here, so the modules' tests can run every path; hba/host/preset_save_dialog.h puts it on screen.
 #pragma once
 
@@ -25,7 +26,8 @@
 
 namespace hba::host {
 
-enum class PresetSaveStatus { saved, emptyName, unusableName, exists, folderUnavailable, writeFailed };
+// `missing`: what was to be renamed is no longer there (hba/host/preset_files.h).
+enum class PresetSaveStatus { saved, emptyName, unusableName, exists, folderUnavailable, writeFailed, missing };
 
 struct PresetSaveResult {
     PresetSaveStatus status = PresetSaveStatus::writeFailed;
@@ -109,12 +111,55 @@ inline std::string saveTag() {
     const auto end = std::to_chars(text.data(), text.data() + text.size(), tag, 16).ptr;
     return std::string(text.data(), end);
 }
+
+struct Placed {
+    PresetSaveStatus status = PresetSaveStatus::writeFailed;
+    std::string reason;
+};
+
+// Writes `text` as `file`, through a temporary file beside it that is moved over the old one, so a write that fails
+// (a full disk) leaves the earlier file as it was. An existing file is replaced only when `replace` is set.
+// (Where the file system will not move one file over another, the old file is removed first.)
+inline Placed placeFile(const std::filesystem::path& file, std::string_view text, bool replace) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (!replace && fs::exists(fs::symlink_status(file, ec)))
+        return {PresetSaveStatus::exists, {}};
+    const auto temporary =
+        file.parent_path() / utf8Path("." + pathText(file.stem()) + "." + saveTag() + ".saving");
+    const auto fail = [&](std::string reason) {
+        std::error_code ignored;
+        fs::remove(temporary, ignored);
+        return Placed{PresetSaveStatus::writeFailed, std::move(reason)};
+    };
+    {
+        errno = 0;
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        if (!out)
+            return fail(errnoReason(errno));
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        out.flush();
+        out.close();
+        if (out.fail())
+            return fail(errnoReason(errno));
+    }
+    std::error_code probe;
+    fs::rename(temporary, file, ec);
+    if (ec && replace && fs::exists(temporary, probe) && fs::is_regular_file(file, probe)) {
+        // Only when replacing was asked for and this write's own file is still there to move.
+        std::error_code removed;
+        if (fs::remove(file, removed))
+            fs::rename(temporary, file, ec);
+    }
+    if (ec)
+        return fail(ec.message());
+    return {PresetSaveStatus::saved, {}};
+}
 } // namespace detail
 
 // Writes `text` as the preset `name` in `directory`. An existing file is replaced only when `replace` is set;
 // otherwise the result is `exists` and nothing is touched. The text goes to a temporary file first and is moved
-// over the old one, so a write that fails (a full disk) leaves the earlier preset as it was.
-// (Where the file system will not move one file over another, the old file is removed first.)
+// over the old one (detail::placeFile), so a write that fails leaves the earlier preset as it was.
 inline PresetSaveResult writeUserPreset(const std::filesystem::path& directory, std::string_view name,
                                         std::string_view text, bool replace) {
     namespace fs = std::filesystem;
@@ -141,42 +186,9 @@ inline PresetSaveResult writeUserPreset(const std::filesystem::path& directory, 
     }
 
     result.file = directory / utf8Path(stem + ".json");
-    if (!replace && fs::exists(fs::symlink_status(result.file, ec))) {
-        result.status = PresetSaveStatus::exists;
-        return result;
-    }
-
-    const auto temporary = directory / utf8Path("." + stem + "." + detail::saveTag() + ".saving");
-    const auto fail = [&](std::string reason) {
-        std::error_code ignored;
-        fs::remove(temporary, ignored);
-        result.status = PresetSaveStatus::writeFailed;
-        result.reason = std::move(reason);
-        return result;
-    };
-    {
-        errno = 0;
-        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-        if (!out)
-            return fail(detail::errnoReason(errno));
-        out.write(text.data(), static_cast<std::streamsize>(text.size()));
-        out.flush();
-        out.close();
-        if (out.fail())
-            return fail(detail::errnoReason(errno));
-    }
-
-    fs::rename(temporary, result.file, ec);
-    if (ec && replace && fs::exists(temporary, probe) && fs::is_regular_file(result.file, probe)) {
-        // Some file systems will not move a file over another: make room, then move. Only when replacing
-        // was asked for and this save's own file is still there to move.
-        std::error_code removed;
-        if (fs::remove(result.file, removed))
-            fs::rename(temporary, result.file, ec);
-    }
-    if (ec)
-        return fail(ec.message());
-    result.status = PresetSaveStatus::saved;
+    auto placed = detail::placeFile(result.file, text, replace);
+    result.status = placed.status;
+    result.reason = std::move(placed.reason);
     return result;
 }
 
@@ -197,6 +209,8 @@ inline std::string describePresetSave(const PresetSaveResult& result) {
         return "The preset folder can't be written:\n" + pathText(result.file) + because;
     case PresetSaveStatus::writeFailed:
         return quoted + " couldn't be written to\n" + pathText(result.file) + because;
+    case PresetSaveStatus::missing:
+        return "The preset is no longer in the folder:\n" + pathText(result.file);
     }
     return {};
 }
@@ -218,6 +232,13 @@ class PresetSaveFlow {
         name_ = std::move(suggested);
         last_.reset();
         ask();
+    }
+    // Writes under `name` at once; the name is asked for only if it clashes or cannot be used (an import keeps the
+    // name the file carries).
+    void startWith(std::string name) {
+        name_ = std::move(name);
+        last_.reset();
+        save(false);
     }
     void named(std::string typed) {
         if (step_ != Step::naming)
