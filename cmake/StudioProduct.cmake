@@ -75,19 +75,25 @@ function(hba_product slug)
         cmake_language(DEFER CALL hba_seal_plugins)
     endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        cmake_language(DEFER CALL hba_jack_standalones)
+        cmake_language(DEFER CALL hba_standalone_devices JUCE_JACK=1)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+        cmake_language(DEFER CALL hba_standalone_devices JUCE_ASIO=1)
     endif()
 endfunction()
 
-# A Linux app plays through JACK as well as ALSA. JUCE builds its JACK devices against the headers alone and opens
-# libjack.so.0 with dlopen when the app lists its devices, listing none where it is missing, so an app on a machine
-# without JACK starts on ALSA (studio.json's platforms.linux.optionalLibraries, which linux_runtime.py check holds to).
-# JUCE compiles its device code into the plug-in's shared code, which every format links.
-function(hba_jack_standalones)
+# The audio devices an app plays through beside the system's own (ALSA on Linux, WASAPI and DirectSound on Windows),
+# which JUCE lists after those, so the system's stay the default. JUCE compiles its device code into the plug-in's
+# shared code, which every format links.
+# JACK (Linux): JUCE builds it against the headers alone and opens libjack.so.0 with dlopen when the app lists its
+# devices, listing none where it is missing, so an app on a machine without JACK starts on ALSA (studio.json's
+# platforms.linux.optionalLibraries, which linux_runtime.py check holds to).
+# ASIO (Windows): JUCE vendors the ASIO SDK's headers, which Steinberg licenses under GPLv3 as one of two options, in
+# its pinned archive, and lists the ASIO drivers the registry names; with none installed it lists no ASIO devices.
+function(hba_standalone_devices definition)
     get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
     foreach(target IN LISTS targets)
         if(TARGET ${target}_Standalone)
-            target_compile_definitions(${target} PRIVATE JUCE_JACK=1)
+            target_compile_definitions(${target} PRIVATE ${definition})
         endif()
     endforeach()
 endfunction()

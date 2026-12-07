@@ -54,6 +54,19 @@ void test("systems read macOS, Windows, then Linux", () => {
   ]);
 });
 
+void test("the Windows requirement names the Windows 10 version the binaries need", () => {
+  const windows = REQUIREMENTS.find((r) => r.platform === "windows");
+  assert.equal(
+    windows?.system,
+    `Windows ${platforms.windows.minimum} or later`
+  );
+  assert.doesNotMatch(
+    platforms.windows.minimum,
+    /^10$/u,
+    "JUCE runs on Windows 10 from a version on: factory/quality's platform rule says which"
+  );
+});
+
 void test("the offer names only the systems the installers are tested on", () => {
   assert.match(SYSTEMS, /^macOS, Windows and /u);
   assert.ok(SYSTEMS.includes(PLATFORM_NAMES.linux));

@@ -37,7 +37,7 @@
     },
     "windows": {
       "name": "Windows",
-      "minimum": "10",
+      "minimum": "10 version 1607",
       "architectures": [
         "x64"
       ],

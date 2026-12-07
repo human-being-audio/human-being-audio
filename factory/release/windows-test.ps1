@@ -25,6 +25,10 @@ try {
     foreach ($file in @($plugins.PE) + $claps + @($app, $uninstaller)) {
         if ((Test-Signature $file) -ne $publisher) { throw "Publisher mismatch: $file" }
     }
+    # A bundle (PLUGIN_LIST) installs each product's published release, which may predate the static runtime.
+    if (!$env:PLUGIN_LIST) {
+        foreach ($file in @($plugins.PE) + $claps + @($app)) { Test-StaticRuntime $file }
+    }
     $registration = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\HumanBeingAudio-$env:PRODUCT"
     if ($registration.Publisher -ne $env:PUBLISHER -or $registration.DisplayVersion -ne $env:VERSION -or $registration.URLInfoAbout -ne $env:WEBSITE) {
         throw 'Installed product metadata does not match the studio catalog'
