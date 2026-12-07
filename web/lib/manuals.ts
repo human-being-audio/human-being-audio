@@ -17,6 +17,7 @@ import torusGlide from "../../products/torus-glide/docs/parameters.json" with { 
 import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
 import valence from "../../products/valence/docs/parameters.json" with { type: "json" };
 import type { ProductSlug } from "./catalog.ts";
+import type { Paragraph } from "./inline.ts";
 import apertureManual from "./manuals/aperture.ts";
 import benchManual from "./manuals/bench.ts";
 import conduitManual from "./manuals/conduit.ts";
@@ -77,6 +78,9 @@ export interface ProductManual {
   layout: readonly string[];
   pages: readonly ManualPageSection[];
   parameters: Record<string, string>;
+  // Who and what the plug-in is built from and under which licences. Installers carry the manual, not the
+  // product's README, so these are how the people who run it learn them.
+  credits?: readonly Paragraph[];
 }
 
 export interface ReferenceSectionGroup {

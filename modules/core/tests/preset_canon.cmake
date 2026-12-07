@@ -1,0 +1,33 @@
+# Exercise the renderer on its own factory preset, including a mixed batch.
+cmake_minimum_required(VERSION 3.25)
+string(RANDOM token)
+set(folder "${CMAKE_CURRENT_BINARY_DIR}/preset-canon-${token}")
+file(MAKE_DIRECTORY "${folder}")
+set(preset "${folder}/custom name.json")
+set(refused "${folder}/read only.json")
+file(READ "${FACTORY_PRESET}" original)
+file(WRITE "${preset}" "  ${original}")
+
+execute_process(COMMAND "${RENDER}" --canon "${preset}" RESULT_VARIABLE rc OUTPUT_VARIABLE message)
+if(NOT rc EQUAL 0 OR NOT message MATCHES "rewrote ")
+    message(FATAL_ERROR "A writable preset must be rewritten and reported")
+endif()
+file(READ "${preset}" canonical)
+execute_process(COMMAND "${RENDER}" --canon "${preset}" RESULT_VARIABLE rc OUTPUT_VARIABLE message)
+if(NOT rc EQUAL 0 OR NOT message STREQUAL "" OR canonical STREQUAL "  ${original}")
+    message(FATAL_ERROR "An already canonical preset must be left alone")
+endif()
+
+file(WRITE "${refused}" "  ${original}")
+file(WRITE "${preset}" "  ${original}")
+file(CHMOD "${refused}" PERMISSIONS OWNER_READ GROUP_READ WORLD_READ)
+execute_process(COMMAND "${RENDER}" --canon "${refused}" "${preset}"
+    RESULT_VARIABLE rc OUTPUT_VARIABLE message ERROR_VARIABLE error)
+file(CHMOD "${refused}" PERMISSIONS OWNER_READ OWNER_WRITE)
+file(READ "${refused}" after)
+file(READ "${preset}" batch)
+file(REMOVE_RECURSE "${folder}")
+if(rc EQUAL 0 OR NOT error MATCHES "read only.json: .+" OR message MATCHES "read only.json"
+        OR NOT after STREQUAL "  ${original}" OR NOT batch STREQUAL canonical)
+    message(FATAL_ERROR "A refused rewrite must preserve the file, report its path and reason, and fail the batch after processing the remaining files (exit ${rc}, stdout '${message}', stderr '${error}')")
+endif()

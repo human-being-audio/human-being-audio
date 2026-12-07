@@ -4,12 +4,14 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { buildSitemap } from "../app/sitemap.ts";
+import { withoutFragment } from "../lib/analytics.ts";
 import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
 import { readProductChangelog } from "../lib/changelog-fs.ts";
 import {
   changelogPath,
   compareVersionsDesc,
   headingSlug,
+  installedVersion,
   parseReleaseNote,
   rewriteReleaseHref,
   scopedHeadingId,
@@ -40,6 +42,71 @@ void test("compareVersionsDesc orders SemVer 2.0.0 numeric and prerelease versio
     "1.0.0-alpha.1",
     "0.3.0",
   ]);
+});
+
+void test("a What's new link's fragment is compared with the newest published release only, and says nothing otherwise", () => {
+  const versions = ["2.1.0", "2.1.0-rc.1", "2.0.1", "2.0.0", "1.0.0"];
+  assert.deepEqual(installedVersion("#2.1.0", versions, "2.1.0"), {
+    installed: "2.1.0",
+    kind: "current",
+  });
+  assert.deepEqual(installedVersion("#2.0.1", versions, "2.1.0"), {
+    installed: "2.0.1",
+    kind: "behind",
+    latest: "2.1.0",
+  });
+  assert.deepEqual(installedVersion("#1.0.0", versions, "2.1.0"), {
+    installed: "1.0.0",
+    kind: "behind",
+    latest: "2.1.0",
+  });
+  // The newest note is merged but not yet published: 2.0.1 is still current, and nobody is told
+  // 2.1.0 is available.
+  assert.deepEqual(installedVersion("#2.0.1", versions, "2.0.1"), {
+    installed: "2.0.1",
+    kind: "current",
+  });
+  assert.deepEqual(installedVersion("#1.0.0", versions, "2.0.1"), {
+    installed: "1.0.0",
+    kind: "behind",
+    latest: "2.0.1",
+  });
+  assert.equal(installedVersion("#2.1.0", versions, "2.0.1"), null);
+  // Release data unavailable, or the product never published: nothing, whatever the fragment.
+  for (const fragment of ["#2.1.0", "#2.0.1", "#1.0.0"]) {
+    assert.equal(installedVersion(fragment, versions, undefined), null);
+  }
+  // Newer than the published release, a version that never existed, and malformed fragments.
+  for (const fragment of [
+    "#2.2.0",
+    "#3.0.0",
+    "#1.5.0",
+    "#2.1.0-rc.1",
+    "",
+    "#",
+    "#v2.1.0",
+    "#v-2.1.0",
+    "#2.1",
+    "#2.1.0.0",
+    "#2.1.0x",
+    "# 2.1.0",
+    "#%32.1.0",
+    "#v-2.1.0--whats-new",
+  ]) {
+    assert.equal(installedVersion(fragment, versions, "2.1.0"), null, fragment);
+  }
+});
+
+void test("analytics events never carry a URL fragment", () => {
+  const url = "https://humanbeingaudio.com/plugins/datum/changelog";
+  assert.deepEqual(withoutFragment({ type: "pageview", url: `${url}#1.1.0` }), {
+    type: "pageview",
+    url,
+  });
+  assert.deepEqual(
+    withoutFragment({ type: "event", url: `${url}?a=1#1.1.0` }),
+    { type: "event", url: `${url}?a=1` }
+  );
 });
 
 void test("rewriteReleaseHref maps sibling notes to version anchors, scopes fragments, and resolves repo assets", () => {

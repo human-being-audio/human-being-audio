@@ -38,7 +38,7 @@ const isPolarCheckout = (value: unknown): value is PolarCheckout => {
   return typeof url === "string" && url.startsWith("https://");
 };
 
-const polarHeaders = (env: StoreEnv): Record<string, string> => ({
+export const polarHeaders = (env: StoreEnv): Record<string, string> => ({
   Authorization: `Bearer ${env.POLAR_ACCESS_TOKEN ?? ""}`,
   "Content-Type": "application/json",
   "Polar-Version": STUDIO.store.polarVersion,

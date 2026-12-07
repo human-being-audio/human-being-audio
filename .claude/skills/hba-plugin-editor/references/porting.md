@@ -9,8 +9,10 @@ tier, as the founder set them on 2026-11-30:
 | Tier | Products | Editor work |
 |---|---|---|
 | Flagship | Valence, Tract Form, Strike Body, Ligature, Cutline | full design time, one at a time, in Live |
-| Catalogue | Torus Glide, Pole Field, Datum, Prism Vein (on hold), Livecut Redux | the frame and a restyle pass |
-| Lab | Lineage | none (source only) |
+| Catalogue | Torus Glide, Pole Field, Datum, Prism Vein, Livecut Redux | the frame and a restyle pass |
+| Lab | Lineage | the port, and no design time |
+
+Every product begun after the tiers were set was built on the kit from its first commit and has nothing to port.
 
 **Hue**: each product has one, an OKLCH hue (`kit::oklchArgb(h)` in the product's `ui/src/theme.h`, from
 `web/lib/catalog.ts` until it moves into `studio.json`). The kit's alert red sits at hue 28°: a product hue within
@@ -119,7 +121,7 @@ right. For each station:
   the kit model's `curveTime`/`curveClock`/`curveSend`/`curveDepth`/`stock*`/`setCurveQuarters` from the core's
   one timing function and the engine's telemetry, and `shapeLibrary` from `hba::host::UserLibrary`.
 - **Standard sections**: the voicing (`voicingColumn` + `glideGraph`, and `openVoicing` pointing at the page);
-  the matrix page with a Responses button; the Responses page (`makeMappingEditor`) as the motion tab after the
+  the matrix page with a Responses button; the Responses page (`makeResponsesPage`) as the motion tab after the
   matrix; envelopes with `envelopeZone` (pass `left`/`width` to put one in the centre).
 
 ## 4. Tests

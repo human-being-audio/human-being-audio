@@ -11,6 +11,8 @@ tick 15
 focus 8 0
 tick 15
 note off
-tick 40
+tick 180
 focus 5
 tick 30
+tick 30
+still 120

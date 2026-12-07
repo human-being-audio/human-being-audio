@@ -6,6 +6,7 @@
 
 #include "controls.h"
 
+#include <array>
 #include <functional>
 #include <string>
 
@@ -34,12 +35,22 @@ class TopBar final : public visage::Frame, public Live {
     void draw(visage::Canvas& canvas) override;
 
   private:
+    // What the meter shows, in whole pixels and the read-out's text: what it draws, and what it redraws on a change of.
+    struct MeterLook {
+        std::array<long, 2> bar{};
+        std::array<bool, 2> over{};
+        long reduction = -1; // the gain-reduction mark's width, -1 when there is none
+        std::array<char, 16> readout{};
+        bool operator==(const MeterLook&) const = default;
+    };
+    MeterLook meterLook() const;
+
     Context& context_;
     TopBarConfig config_;
     TextButton wordmark_, prev_, name_, next_, slotA_, slotB_, undo_, redo_, size_;
     std::string shownPreset_, category_, number_;
     float peakL_ = -96.0f, peakR_ = -96.0f, gainReduction_ = 0.0f;
-    float drawnKey_ = 0.0f;
+    MeterLook drawnMeter_;
     int shownPercent_ = -1;
     Smooth libraryOpen_;
 };

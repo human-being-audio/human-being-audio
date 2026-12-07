@@ -5,7 +5,10 @@ import type { ReactNode } from "react";
 import { PLATFORMS, PRODUCTS, STUDIO } from "../../lib/catalog.ts";
 import { FAQ_PATH, formatList } from "../../lib/faq.ts";
 import {
+  NEXT_EDITION_PROMISE,
   POLAR_BUYER_TERMS,
+  PRICE_PROMISE,
+  REFUND_DAYS,
   REFUND_PROMISE,
   SUPPORT_REPLY_DAYS,
   TRADEMARKS,
@@ -13,10 +16,12 @@ import {
 import { pageMeta } from "../../lib/metadata.ts";
 import {
   BUNDLE,
+  CREDIT_DAYS,
   EDITION,
   formatPrice,
   nameOf,
   PAID_SLUGS,
+  PORTAL,
   priceOf,
   SUPPORT_EMAIL,
 } from "../../lib/store.ts";
@@ -92,7 +97,8 @@ const FaqPage = () => {
             <p>
               No. There is no AAX version, the format Pro Tools loads. The
               plugins load in any host that takes VST3, or Audio Units on macOS,
-              and each plugin also comes as a standalone app.
+              and each plugin also comes as a standalone app. If you need AAX,
+              tell us at {email}.
             </p>
           </Question>
 
@@ -108,6 +114,23 @@ const FaqPage = () => {
               {EDITION} isn’t part of it. Each of the {PAID_SLUGS.length} paid
               plugins is also {formatPrice(priceOf(PAID_SLUGS[0]))} on its own.
             </p>
+            <p>{NEXT_EDITION_PROMISE}</p>
+          </Question>
+
+          <Question
+            id="credit"
+            question={`I bought single plugins. Do they count towards ${bundle}?`}
+          >
+            <p>
+              Yes. Email {email} from the address you bought with, and we send
+              you a code worth what you paid for your single plugins, up to{" "}
+              {bundle}’s price. It works once, on {bundle} only, for{" "}
+              {CREDIT_DAYS} days.
+            </p>
+          </Question>
+
+          <Question id="sales" question="Do you have sales?">
+            <p>{PRICE_PROMISE}</p>
           </Question>
 
           <Question id="source" question="The source is free. Why buy?">
@@ -153,6 +176,14 @@ const FaqPage = () => {
             </p>
           </Question>
 
+          <Question id="trial" question="Can I try a plugin before buying?">
+            <p>
+              There is no demo version: the refund is how you try one. Buy it,
+              and if it isn’t for you, ask within {REFUND_DAYS} days for a full
+              refund, no questions asked.
+            </p>
+          </Question>
+
           <Question id="refunds" question="Can I get a refund?">
             <p>
               {REFUND_PROMISE}{" "}
@@ -160,16 +191,24 @@ const FaqPage = () => {
             </p>
           </Question>
 
-          <Question
-            id="payment"
-            question="Who takes the payment, and what about tax?"
-          >
+          <Question id="payment" question="How do I pay, and what about tax?">
             <p>
               Polar is the merchant of record for our store. It takes the
               payment, charges any sales tax or VAT, and sends your receipt.
               Prices are in US dollars.{" "}
               <a href={POLAR_BUYER_TERMS}>Polar’s buyer terms ↗</a> cover the
               payment, and we never see your card details.
+            </p>
+            <p>
+              You can pay by credit or debit card, or with Apple Pay in Safari
+              or Google Pay in Chrome where you have them set up. Depending on
+              where you are, Polar’s checkout may offer other ways too. PayPal
+              isn’t available.
+            </p>
+            <p>
+              Your invoice is on your order in{" "}
+              <a href={PORTAL}>your downloads ↗</a>, where you can add a company
+              name, tax ID or billing address to it.
             </p>
           </Question>
 

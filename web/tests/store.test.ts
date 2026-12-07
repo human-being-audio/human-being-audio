@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -18,6 +19,7 @@ import {
   BUNDLE,
   bundleSummary,
   checkoutHref,
+  CREDIT_DAYS,
   EDITION,
   EDITION_SLUGS,
   formatPrice,
@@ -62,6 +64,17 @@ void test("studio.json splits the catalogue into a free tier and priced paid pro
   assert.ok(STUDIO.store.bundle.price > 0);
 });
 
+void test("every paid plugin has one price, the one the hero, pricing section and FAQ quote for all", () => {
+  // They print priceOf(PAID_SLUGS[0]) as what each paid plugin costs. To price plugins apart, word
+  // that copy per product first.
+  const prices = new Set(PAID_SLUGS.map((slug) => priceOf(slug)));
+  assert.deepEqual(
+    [...prices],
+    [priceOf(PAID_SLUGS[0])],
+    `paid prices differ: ${PAID_SLUGS.map((slug) => `${slug} ${priceOf(slug)}`).join(", ")}`
+  );
+});
+
 void test("every paid plugin names the first All Plugins edition that includes it", () => {
   assert.ok(Number.isInteger(EDITION) && EDITION >= 2027);
   for (const slug of PAID_SLUGS) {
@@ -97,6 +110,102 @@ void test("buyers find their downloads in Polar's portal and write to the studio
     SUPPORT_EMAIL.endsWith(`@${new URL(STUDIO.website).hostname}`),
     "SUPPORT_EMAIL is an address at the website's own domain, which the studio controls"
   );
+});
+
+void test("buyers get their invoices from the portal, linked through PORTAL, never a second copy of its URL", () => {
+  const app = new URL("../app/", import.meta.url);
+  for (const file of readdirSync(app, { encoding: "utf-8", recursive: true })) {
+    if (file.endsWith(".tsx")) {
+      assert.doesNotMatch(
+        readFileSync(new URL(file, app), "utf-8"),
+        /polar\.sh\/[^"'`\s]*portal/u,
+        `app/${file} spells out the customer portal's URL: link PORTAL from lib/store.ts`
+      );
+    }
+  }
+  // Polar's portal lets a buyer download an invoice and add a company name, tax ID or billing
+  // address to it, so the answers send buyers there rather than asking them to write.
+  const answers: [string, RegExp][] = [
+    [
+      "support/page.tsx",
+      /<summary>An invoice[^<]*<\/summary>(?<body>.*?)<\/details>/su,
+    ],
+    ["faq/page.tsx", /id="payment"(?<body>.*?)<\/Question>/su],
+  ];
+  for (const [file, pattern] of answers) {
+    const body = pattern.exec(readFileSync(new URL(file, app), "utf-8"))?.groups
+      ?.body;
+    assert.ok(body !== undefined, `app/${file} has no invoice answer`);
+    assert.match(
+      body,
+      /href=\{PORTAL\}/u,
+      `app/${file}'s invoice answer links PORTAL`
+    );
+    assert.match(
+      body,
+      /tax\s+ID/u,
+      `app/${file}'s invoice answer says a tax ID can be added`
+    );
+  }
+});
+
+void test("a buyer who lost the email they bought with proves the order before it moves", () => {
+  const support = readFileSync(
+    new URL("../app/support/page.tsx", import.meta.url),
+    "utf-8"
+  );
+  const body =
+    /<summary>I can’t reach the email I bought with<\/summary>(?<body>.*?)<\/details>/su.exec(
+      support
+    )?.groups?.body;
+  assert.ok(
+    body !== undefined,
+    "app/support/page.tsx lost its lost-email answer"
+  );
+  assert.match(
+    body,
+    /receipt\s+or\s+invoice/u,
+    "ask for the Polar receipt or invoice, which ties the buyer to the order, before moving it"
+  );
+  assert.match(
+    body,
+    /last four digits of the card[^.]*billing name and country/su,
+    "without a receipt, the buyer proves the order with the card's last four digits, the billing name and country (factory/release/README.md, A lost purchase email)"
+  );
+  assert.match(
+    body,
+    /Never send a full card number/u,
+    "the lost-email answer must tell buyers never to send a full card number"
+  );
+});
+
+void test("the credit towards the bundle works for as long as store.py credit's code does", () => {
+  const script =
+    "import sys; sys.path.insert(0, sys.argv[1]); import store; print(store.CREDIT_DAYS)";
+  const days = Number(
+    execFileSync(
+      "python3",
+      [
+        "-I",
+        "-c",
+        script,
+        new URL("../../factory/release", import.meta.url).pathname,
+      ],
+      { encoding: "utf-8" }
+    ).trim()
+  );
+  assert.equal(
+    days,
+    CREDIT_DAYS,
+    "lib/store.ts CREDIT_DAYS, which the support page and the FAQ quote, must equal factory/release/store.py CREDIT_DAYS, the end date the credit code gets"
+  );
+  for (const file of ["support/page.tsx", "faq/page.tsx"]) {
+    assert.match(
+      readFileSync(new URL(`../app/${file}`, import.meta.url), "utf-8"),
+      /\{CREDIT_DAYS\} days/u,
+      `app/${file}'s credit answer says how long the code works, from CREDIT_DAYS`
+    );
+  }
 });
 
 void test("the bundle sells as the edition on sale, keyed by its year", () => {
@@ -374,6 +483,12 @@ void test("a checkout is one product, versioned, and returns Polar's hosted URL"
   assert.equal(firstSeen.body.return_url, "https://example.test/#buy");
   // No address known: Polar isn't sent one, rather than a wrong one.
   assert.ok(!("customer_ip_address" in firstSeen.body));
+  for (const key of ["discount_id", "discount_code"]) {
+    assert.ok(
+      !(key in firstSeen.body),
+      `a checkout sends ${key}: the terms promise prices are the same all year with no seasonal sales (PRICE_PROMISE), so ask the owner and change the terms before the site applies a discount`
+    );
+  }
 });
 
 void test("a checkout passes Polar the buyer's address and the page to go back to", async () => {

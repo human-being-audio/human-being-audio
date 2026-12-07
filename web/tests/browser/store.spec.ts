@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { STUDIO } from "../../lib/catalog.ts";
+import { PRODUCTS, STUDIO, studioProfiles } from "../../lib/catalog.ts";
 import {
   POLAR_BUYER_TERMS,
   POLAR_PRIVACY,
@@ -93,6 +93,7 @@ const PAGES = [
   "/support",
   "/faq",
   "/about",
+  "/press",
   "/terms",
   "/privacy",
 ] as const;
@@ -124,6 +125,19 @@ test("every page's header leads to support and about, and its footer to the buye
       footer.getByRole("link", { exact: true, name: "Privacy" }),
       path
     ).toHaveAttribute("href", "/privacy");
+    await expect(
+      footer.getByRole("link", { exact: true, name: "Press" }),
+      path
+    ).toHaveAttribute("href", "/press");
+    await expect(
+      footer.getByRole("link", { name: "Studio source ↗" }),
+      path
+    ).toHaveAttribute("href", STUDIO.repository);
+    // The YouTube channel and Discussions appear only once their URLs are set in lib/catalog.ts.
+    await expect(
+      footer.locator('a[href*="youtube.com"], a[href$="/discussions"]'),
+      path
+    ).toHaveCount(studioProfiles().length);
   });
 });
 
@@ -145,6 +159,11 @@ test("the support page leads with the way to a buyer's downloads", async ({
   ).toHaveText("Get your downloads");
   await expect(
     page.locator(`main a[href="mailto:${SUPPORT_EMAIL}"]`).first()
+  ).toBeAttached();
+  await expect(
+    page
+      .locator("main details", { hasText: "An invoice" })
+      .locator(`a[href="${PORTAL}"]`)
   ).toBeAttached();
   await fitsTheScreen(page);
 });
@@ -302,6 +321,70 @@ test("the about page carries the founder's note", async ({ page }) => {
   await expect(page.locator("main")).toContainText(
     "I created Human Being Audio while recovering from spine surgery."
   );
+  await expect(page.locator("main")).not.toContainText("for the year");
+  await expect(
+    page.locator("main section").last().getByText("Sean", { exact: true })
+  ).toBeVisible();
+  await fitsTheScreen(page);
+});
+
+test("the press kit offers the mark, a paragraph, the contact and every plug-in's pictures at full size", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/press");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Press kit");
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    new URL("/press", STUDIO.website).href
+  );
+  const main = page.locator("main");
+  await expect(main).toContainText(
+    `${STUDIO.publisher} makes open-source audio plugins`
+  );
+  await expect(main.getByRole("link", { name: SUPPORT_EMAIL })).toHaveAttribute(
+    "href",
+    `mailto:${SUPPORT_EMAIL}`
+  );
+  const markLinks = await main
+    .locator("#mark-title + .press-mark a")
+    .evaluateAll((links) =>
+      links.map((link) => link.getAttribute("href") ?? "")
+    );
+  expect(markLinks).toHaveLength(2);
+  await runSequentially(markLinks, async (href) => {
+    const response = await request.get(href);
+    expect(response.ok(), href).toBe(true);
+  });
+
+  // Every plug-in has pictures today: tests/media.test.ts requires a demo or a screenshot.
+  const products = main.locator("[data-press]");
+  await expect(products).toHaveCount(PRODUCTS.length);
+  await runSequentially(PRODUCTS, async ({ name, slug }) => {
+    const item = main.locator(`[data-press="${slug}"]`);
+    await expect(item.getByRole("link", { exact: true, name })).toHaveAttribute(
+      "href",
+      `/plugins/${slug}`
+    );
+    const lead = item.locator(".press-shots__lead img");
+    await lead.scrollIntoViewIfNeeded();
+    await expect
+      .poll(
+        async () =>
+          await lead.evaluate((image: HTMLImageElement) => image.naturalWidth)
+      )
+      .toBeGreaterThan(0);
+    const files = await item
+      .locator(".press-shots__files a")
+      .evaluateAll((links) =>
+        links.map((link) => link.getAttribute("href") ?? "")
+      );
+    expect(files.length, slug).toBeGreaterThan(0);
+    await runSequentially(files, async (href) => {
+      const response = await request.head(href);
+      expect(response.ok(), href).toBe(true);
+    });
+  });
   await fitsTheScreen(page);
 });
 

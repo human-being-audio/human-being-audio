@@ -31,7 +31,8 @@ renamed freely and nothing needs migrating; get them right rather than compatibl
 - Monochrome chrome (ink on near-black), one accent for "the selected thing", real lighting and depth.
 - Rejected, in the founder's words: "too toy like", "like a website dashboard" (cards, label/value rows, thin
   progress bars), and retro hardware pastiche even when they suggested the era ("tried before and cheap").
-- Cut helper text and secondary labels; if a screen needs them to make sense, fix the layout.
+- Cut helper text and secondary labels beyond each page's role line (the Role line entry in
+  `references/design-system.md`); if a screen needs more to make sense, fix the layout.
 - Make one flagship view at full finish before branching into variants.
 
 ## Table stakes (what a pro reaches for first)

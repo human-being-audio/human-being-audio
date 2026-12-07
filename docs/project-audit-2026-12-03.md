@@ -72,18 +72,20 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 **22. The website swallows store errors.** (fixed)
 - Fixed: A malformed `POLAR_PRODUCT_IDS` is logged, and a refused checkout's error carries Polar's status and up to 500 characters of its body.
 
-**23. Some visible copy is hard-coded where the catalogue could supply it.** (owner's call)
+**23. Some visible copy is hard-coded where the catalogue could supply it.** (fixed)
 - Where: [Hero.jsx:87](../web/app/Hero.jsx#L87), [page.jsx:223](../web/app/page.jsx#L223)
 - The hero says "three free to download"; that is correct today but not derived from `tier`. The bundle section prices every paid plugin as `priceOf(PAID_SLUGS[0])`; all ten are 19 today, but no test requires the paid prices to be equal.
 - Fix: derive the free count from `studio.json`, and either test that paid prices are equal or word the bundle copy per product.
+- Fixed: The hero counts the free plugins from `studio.json`'s tiers. The hero, the pricing section and the FAQ each quote `priceOf(PAID_SLUGS[0])` as what every paid plugin costs, so equal prices are an invariant of the copy: a store test now fails, naming each price, when they differ. The bundle's saving sums each plugin's own price and needs no such rule.
 
 **24. Several website exports are used only in their own file or only by tests.** (fixed)
 - Fixed: `STORE`, `STORE_PLATFORMS`, `BUCHLA_CELLS` and `prepareHiDpiCanvas` are no longer exported, and `dspMath.js` no longer re-exports `NUM_STAGES`. `EDITION_SLUGS` stays exported: its test is the only check of the site's edition rule, and no other export says which plug-ins an edition holds.
 
-**25. `/api/releases` has no caller but an e2e test.** (owner's call)
+**25. `/api/releases` has no caller but an e2e test.** (fixed)
 - Where: [api/releases/route.js](../web/app/api/releases/route.js), [catalog.spec.ts:67](../web/tests/browser/catalog.spec.ts#L67)
 - `git grep 'api/releases'` finds only the test.
 - Fix: keep and document it if it is meant to be a public API. Otherwise remove it and have the test compare against `readCatalog()`.
+- Fixed: The owner chose to remove it. The route is gone, and the two e2e tests read `readReleasesForPage()`, the catalogue the pages render, to learn what the pages should show. The plug-in page test fails when GitHub's release list can't be read, as it did when the route answered 502.
 
 **26. Polar's API version is pinned in two places.** (fixed)
 - Fixed: `studio.json` holds it as `store.polarVersion`, which `checkout.mjs` and `store.py` both read. Each side's test checks that its `Polar-Version` header is the catalogue's value.
@@ -481,10 +483,11 @@ All items in this section are the owner's call: they set version numbers and wha
 **106. Two skills' descriptions don't name Continuum or Bench.** (fixed)
 - Fixed: Both descriptions name Continuum and Bench, and the macros skill covers effects.
 
-**107. The porting guide's tier table has no Continuum or Bench.** (owner's call)
+**107. The porting guide's tier table has no Continuum or Bench.** (fixed)
 - Where: [porting.md:9-13](../.claude/skills/hba-plugin-editor/references/porting.md#L9-L13)
 - The founder set the tiers on 2026-11-30, before both products existed.
 - Fix: place Continuum and Bench in the table.
+- Fixed: The six products begun after the tiers were set (Continuum, Bench, Conduit, Diptych, Aperture and Remanence) were built on the kit from their first commit, so they have nothing to port; a sentence under the table says so, and the table keeps the founder's three tiers. Lineage, which `studio.json` sells, keeps the Lab tier without "source only", and Prism Vein, also sold, is no longer "on hold". Moving any product between tiers stays the founder's call.
 
 **108. The verify guide gives the instrument `auval` type for every product.** (fixed)
 - Fixed: The guide gives `aumu`, `aumf` and `aumi`, and how to read the type from the built component as `release.yml` does.

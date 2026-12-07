@@ -115,7 +115,7 @@ quarter levels (`setValueDivisions`), with both grids drawn.
 Every route has a response map (`hba::dsp::MapCurve`): the source's travel across, what it sends up, joined by
 shaped segments; empty is straight through and bit-identical to a route without one. The engines bend the source
 by it before the amount (`mapSource`, or a baked `MapTable` where routes run per sample). The kit's
-Responses page (`mapping.h` `makeMappingEditor`) shows one source's routes as curves on one axis, the selected one
+Responses page (`mapping.h` `makeResponsesPage`) shows one source's routes as curves on one axis, the selected one
 drawn with its points: drag points (sixteenths across, eighths up; Shift free), double-click adds or
 removes one, drag a line to bend it, right-click a point for line / smooth / hold or delete, right-click a route
 for straight, copy, paste, invert depth, remove. Its depth is a bipolar bar; nine shapes start it (Straight,

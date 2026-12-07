@@ -1,60 +1,18 @@
 import { expect, test } from "@playwright/test";
 
 import { PRODUCTS, STUDIO } from "../../lib/catalog.ts";
-import { isRecord, noSideScroll, runSequentially } from "./helpers.ts";
+import { readReleasesForPage } from "../../lib/releases.ts";
+import type { ProductRelease } from "../../lib/releases.ts";
+import { noSideScroll, runSequentially } from "./helpers.ts";
 
-interface ApiReleaseDownload {
-  os: string;
-  url?: string;
-}
-
-interface ApiReleaseEntry {
-  product: string;
-  version: string;
-  downloads: ApiReleaseDownload[];
-}
-
-interface ReleasesResponsePayload {
-  releases: ApiReleaseEntry[];
+// What the pages should show, read from GitHub the way the pages read it.
+const readCatalogue = async (): Promise<{
+  releases: ProductRelease[];
   unavailable: string[];
-}
-
-const parseReleasesPayload = (payload: unknown): ReleasesResponsePayload => {
-  if (!isRecord(payload)) {
-    return { releases: [], unavailable: [] };
-  }
-  const unavailable = Array.isArray(payload.unavailable)
-    ? payload.unavailable.filter(
-        (item): item is string => typeof item === "string"
-      )
-    : [];
-  const releases: ApiReleaseEntry[] = [];
-  if (Array.isArray(payload.releases)) {
-    for (const item of payload.releases) {
-      if (
-        isRecord(item) &&
-        typeof item.product === "string" &&
-        typeof item.version === "string" &&
-        Array.isArray(item.downloads)
-      ) {
-        const downloads: ApiReleaseDownload[] = [];
-        for (const asset of item.downloads) {
-          if (isRecord(asset) && typeof asset.os === "string") {
-            downloads.push({
-              os: asset.os,
-              ...(typeof asset.url === "string" ? { url: asset.url } : {}),
-            });
-          }
-        }
-        releases.push({
-          downloads,
-          product: item.product,
-          version: item.version,
-        });
-      }
-    }
-  }
-  return { releases, unavailable };
+  failed: boolean;
+}> => {
+  const { releases, errors, unavailable } = await readReleasesForPage();
+  return { failed: unavailable, releases, unavailable: [...errors.keys()] };
 };
 
 const readNaturalWidth = (element: SVGElement | HTMLElement): number =>
@@ -62,7 +20,6 @@ const readNaturalWidth = (element: SVGElement | HTMLElement): number =>
 
 test("the catalogue shows every plug-in as a card that opens its page, and the install notes", async ({
   page,
-  request,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => {
@@ -147,10 +104,7 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
   );
   await noSideScroll(page);
 
-  const releasesResponse = await request.get("/api/releases");
-  const { releases, unavailable } = parseReleasesPayload(
-    await releasesResponse.json()
-  );
+  const { releases, unavailable } = await readCatalogue();
   await runSequentially(unavailable, async (slug) => {
     await expect(page.locator(`#${slug}`)).toContainText("Status unavailable");
   });
@@ -164,15 +118,13 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
 
 test("every plug-in page states its facts, offer, files, structured data and install notes", async ({
   page,
-  request,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => {
     errors.push(error.message);
   });
-  const response = await request.get("/api/releases");
-  expect(response.ok()).toBe(true);
-  const { releases, unavailable } = parseReleasesPayload(await response.json());
+  const { releases, unavailable, failed } = await readCatalogue();
+  expect(failed, "GitHub's release list could not be read").toBe(false);
 
   await runSequentially(PRODUCTS, async ({ slug, name, kind, tagline }) => {
     await page.goto(`/plugins/${slug}`);
