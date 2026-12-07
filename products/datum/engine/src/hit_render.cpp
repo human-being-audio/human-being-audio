@@ -198,6 +198,12 @@ HitRenders renderHitLayers(const Params& params, const Patch& patch, const Click
     return out;
 }
 
+void renderHitSum(const Params& params, const Patch& patch, const ClickSample* click, double sampleRate, double seconds,
+                  std::vector<float>& left, std::vector<float>& right) {
+    render(Engine::previewParameters(params), patch, click, sampleRate > 8000.0 ? sampleRate : 48000.0, seconds, left,
+           right);
+}
+
 std::shared_ptr<HitPicture> renderHit(const Params& params, const Patch& patch, const ClickSample* click,
                                       double sampleRate, std::uint64_t key) {
     const auto renders = renderHitLayers(params, patch, click, sampleRate);

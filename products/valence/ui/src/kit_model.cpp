@@ -43,6 +43,7 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
             p.skew = s.skew;
             p.unit = s.unit;
             p.choices = s.choices;
+            p.mutate = s.mutate;
         }
         // Scales read in their own terms rather than in tenths of the range.
         const auto engrave = [&t](ParamId id, float major, float minor, float pxPerUnit = 0.0f) {

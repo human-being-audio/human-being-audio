@@ -24,21 +24,18 @@ hba::host::StudioAboutConfig aboutConfig() {
 PluginEditor::PluginEditor(PluginProcessor& processor)
     : StudioPluginEditor(processor, {ui::kDefaultWidth, ui::kDefaultHeight}, 0xff09090bu, aboutConfig()) {}
 
-// Action 0 is Mutate, 1.. the starting points.
+// The actions are the starting points; Mutate follows them (hba::host::StudioPluginEditor).
 void PluginEditor::addPresetActions(juce::PopupMenu& menu, int firstId) {
     juce::PopupMenu starts;
     for (std::size_t i = 0; i < kArchetypes.size(); ++i)
-        starts.addItem(firstId + 1 + static_cast<int>(i),
+        starts.addItem(firstId + static_cast<int>(i),
                        juce::String(std::string(makeArchetypeRecipe(kArchetypes[i]).name)));
     menu.addSubMenu("Start from", starts);
-    menu.addItem(firstId, "Mutate");
 }
 
 void PluginEditor::presetAction(int index) {
-    if (index == 0)
-        model_.mutateSound(); // strikes the preview hit itself
-    else if (index <= static_cast<int>(kArchetypes.size()))
-        model_.loadArchetype(kArchetypes[static_cast<std::size_t>(index - 1)]);
+    if (index >= 0 && index < static_cast<int>(kArchetypes.size()))
+        model_.loadArchetype(kArchetypes[static_cast<std::size_t>(index)]);
 }
 
 } // namespace sb

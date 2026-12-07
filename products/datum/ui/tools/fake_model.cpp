@@ -31,6 +31,10 @@ int qualityFactor(const Params& p) { return kQualityFactors[static_cast<std::siz
 } // namespace
 
 FakeModel::FakeModel() : left_(kFrame), right_(kFrame), scLeft_(kFrame), scRight_(kFrame) {
+    // What the processor keeps: an on-render step in the session, and a steady CPU figure.
+    renderQuality = [this] { return renderStep_; };
+    setRenderQuality = [this](int step) { renderStep_ = step; };
+    cpuLoad = [] { return 0.064f; };
     engine_.prepare(kRate, kFrame, qualityFactor(params_));
     strike();
     for (int i = 0; i < 14; ++i) // past the scope's 180 ms window, so the stage and Sub-Link have a hit to show

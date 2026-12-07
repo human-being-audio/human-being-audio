@@ -8,6 +8,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <hba/host/effect_bus_probe.h>
+#include <hba/host/render_quality_probe.h>
 
 #include <embedded/cd_brand.h>
 
@@ -301,4 +302,52 @@ TEST_CASE("Conduit on a mono track outputs stereo, with or without its sidechain
         CHECK(take.rmsLeft > 1.0e-3);
         CHECK(take.rmsRight > 1.0e-3);
     }
+}
+
+TEST_CASE("Conduit drops a ready export when ON RENDER changes", "[plugin][render-quality]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    cd::PluginProcessor processor;
+    cd::PluginModel model(processor);
+    model.bounceExport();
+    for (int waited = 0; processor.exporter.state() == cd::ui::ExportState::rendering && waited < 3000; ++waited)
+        juce::Thread::sleep(10);
+    const auto exported = processor.exporter.readyFile();
+    REQUIRE(exported.existsAsFile());
+    // Choosing what is already chosen keeps it.
+    processor.renderQuality.set(hba::core::kRenderAsLive);
+    CHECK(processor.exporter.readyFile() == exported);
+    // The file on offer was rendered as live; at another step it is no longer what a drag should give.
+    processor.renderQuality.set(2);
+    CHECK(processor.exporter.readyFile() == juce::File{});
+    exported.deleteFile();
+}
+
+TEST_CASE("Conduit bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    // A high sine with the drive full and no key, nothing moving it: what is off the sine's harmonics is the drive
+    // folding.
+    hba::host::BounceSetup setup;
+    setup.patch = [](juce::AudioProcessor& p) {
+        using hba::host::setParameter;
+        for (const auto* id : {"limit", "subShield", "subLock", "subDuck", "motion", "filterRes", "transPunch",
+                               "bodyGlue", "mod1On", "mod2On", "mod3On", "mod4On", "mod5On", "mod6On"})
+            setParameter(p, id, 0.0f);
+        setParameter(p, "filterHz", 20000.0f);
+        setParameter(p, "drive", 1.0f);
+    };
+    const auto make = [] { return std::make_unique<cd::PluginProcessor>(); };
+    const auto found = hba::host::compareRenderQuality(make, setup, 2, setup.inputHz);
+    INFO("folded partials: live 1x " << found.liveFoldDb << " dB, bounced 4x " << found.bounceFoldDb << " dB");
+    CHECK(found.finite);
+    CHECK(found.liveUntouched);
+    CHECK(found.asLiveBouncesLive);
+    CHECK(found.bounceIsThatStep);
+    CHECK(found.switchesBack);
+    CHECK(found.bounceFoldDb < found.liveFoldDb - 10.0);
+    // 4x Ultra's longer FFT is reported to the host as the bounce's latency.
+    CHECK(found.bounceLatency > found.liveLatency);
+
+    const auto session = hba::host::checkRenderQualitySession(make, 2);
+    CHECK(session.restored == 2);
+    CHECK(session.oldSession == hba::core::kRenderAsLive);
 }

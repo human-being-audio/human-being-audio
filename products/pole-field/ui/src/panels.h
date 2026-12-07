@@ -42,9 +42,7 @@ inline hba::kit::Voicing voicing() {
     v.glide = static_cast<int>(ParamId::glide);
     v.quality = static_cast<int>(ParamId::quality);
     v.glideProgress = [](float seconds, float time) {
-        if (!(time > 1.0e-6f))
-            return 1.0f;
-        return 1.0f - std::exp(-seconds * static_cast<float>(kFollowerTimeConstants) / time);
+        return static_cast<float>(followerProgress(static_cast<double>(seconds), static_cast<double>(time)));
     };
     return v;
 }

@@ -36,8 +36,10 @@ add_executable(hba_modules_tests
     core/tests/CorePrimitivesTests.cpp
     core/tests/MidiLearnTests.cpp
     core/tests/ModulationTests.cpp
+    core/tests/MutateTests.cpp
     core/tests/ParamReferenceTests.cpp
     core/tests/PresetJsonTests.cpp
+    core/tests/RenderQualityTests.cpp
     core/tests/ValueTextTests.cpp
     studio-ui/tests/HistoryTests.cpp
     # hba::host::LatestRender needs no JUCE, so it is tested here.
@@ -46,9 +48,14 @@ add_executable(hba_modules_tests
     plugin-host/tests/PresetSaveTests.cpp
     # And the files of the player's presets: categories, rename, import, export, trash (hba/host/preset_files.h).
     plugin-host/tests/PresetFilesTests.cpp
+    # And the CPU figure every product measures (hba/host/cpu_load.h).
+    plugin-host/tests/CpuLoadTests.cpp
     # The shared curve gestures (hba::ui::edit) need only hba_dsp, so they build here without Visage.
     visage-ui/src/movement_edit.cpp
-    visage-ui/tests/CurveEditTests.cpp)
+    visage-ui/tests/CurveEditTests.cpp
+    # So does the kit's Mutate (hba::kit::Model::mutate), which needs only the model, not a frame.
+    visage-ui/src/kit/model.cpp
+    visage-ui/tests/KitMutateTests.cpp)
 hba_build_for_host_only(hba_modules_tests)
 target_include_directories(hba_modules_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/studio-ui"

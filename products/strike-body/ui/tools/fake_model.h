@@ -61,7 +61,6 @@ class FakeModel final : public Model {
     void triggerAudition(Articulation art, float velocity) override;
     void runAutoAlign() override;
     void loadArchetype(Archetype kind) override;
-    void mutateSound() override {}
 
     std::string presetName() const override { return name_; }
     std::vector<PresetEntry> presets() const override;
@@ -102,6 +101,7 @@ class FakeModel final : public Model {
     std::array<int, kParamCount> open_{};
     int faults_ = 0;
     int matrixEdits_ = 0;
+    int renderStep_ = -1;
 };
 
 } // namespace sb::ui

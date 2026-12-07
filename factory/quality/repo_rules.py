@@ -531,6 +531,44 @@ def shared_processor_test_gaps(slugs: Iterable[str], files: Collection[str], roo
     return gaps
 
 
+# What a product offers from the host or the kit that no shared test can hold it to, as each needs the product's own
+# sound: a bounce must play something its Quality changes, and a Mutate is measured by the product's own render. The
+# product's tests call the feature's probes instead.
+_OFFERS_RENDER_QUALITY = re.compile(r"\bhba::host::RenderQuality\s+renderQuality\s*\{")
+_MARKS_MUTATE = re.compile(r"\bmutates\s*\(")
+FEATURE_PROBES: dict[str, tuple[str, ...]] = {
+    "ON RENDER": ("compareRenderQuality", "checkRenderQualitySession"),  # hba/host/render_quality_probe.h
+    "Mutate": ("probeMutate",),  # hba/host/mutate_probe.h
+}
+
+
+def feature_probe_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Products that offer ON RENDER (an hba::host::RenderQuality renderQuality in their plug-in) or Mutate (parameters
+    their core marks with mutates(...)) and build no test that calls each of the feature's probes."""
+    gaps: list[str] = []
+    for slug in slugs:
+        prefix = f"products/{slug}/"
+        code = {path: strip_c((root / path).read_text(encoding="utf-8", errors="replace")) for path in sorted(files)
+                if path.startswith(prefix) and Path(path).suffix in _C_SUFFIXES and (root / path).is_file()}
+        # A test file is built where a CMakeLists.txt in a folder above it names it from there.
+        builds = {str(Path(path).parent): _strip_cmake_comments((root / path).read_text(encoding="utf-8",
+                                                                                         errors="replace"))
+                  for path in sorted(files) if path.startswith(f"{prefix}tests/")
+                  and path.endswith("CMakeLists.txt") and (root / path).is_file()}
+        built = [text for path, text in code.items() if path.startswith(f"{prefix}tests/")
+                 and any(path.startswith(f"{folder}/") and path.removeprefix(f"{folder}/") in listed
+                         for folder, listed in builds.items())]
+        offers = [feature for feature, found in (
+            ("ON RENDER", any(_OFFERS_RENDER_QUALITY.search(text) for path, text in code.items()
+                              if not path.startswith(f"{prefix}tests/"))),
+            ("Mutate", any(_MARKS_MUTATE.search(text) for path, text in code.items()
+                           if path.startswith(f"{prefix}core/")))) if found]
+        gaps += [f"{slug}: offers {feature}, but no test its tests/CMakeLists.txt builds calls {probe}"
+                 for feature in offers for probe in FEATURE_PROBES[feature]
+                 if not any(re.search(rf"\b{probe}\s*[<(]", text) for text in built)]
+    return gaps
+
+
 # APVTS's copy of a parameter: getRawParameterValue's atomic and getParameterAsValue's Value. Both follow the
 # parameter only when its listeners run, which for a learned MIDI controller is on the message thread
 # (hba/host/midi_learn.h): the parameter's own value is the one that plays.
@@ -1005,6 +1043,24 @@ def windows_crt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
             off_windows = any((kind == "win32" and in_else) or (kind == "not_win32" and not in_else)
                               for kind, in_else in stack)
             if not off_windows and re.search(r"\b(?:std::)?(?:getenv|sscanf)\s*\(", line):
+                hits.append(f"{path}:{line_no}: {line.strip()}")
+    return hits
+
+
+# <windows.h>, which JUCE includes, defines `near` and `far` as empty macros.
+_WINDOWS_MACRO_NAME = re.compile(r"\b(?:near|far)\b")
+_JUCE_SIDE = re.compile(r"^(?:modules/plugin-host/|products/[^/]+/plugin/|products/[^/]+/tests/plugin/)")
+
+
+def windows_macro_name_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Code compiled beside JUCE that names something `near` or `far`."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not _JUCE_SIDE.match(path) or not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        for line_no, line in enumerate(code.split("\n"), 1):
+            if _WINDOWS_MACRO_NAME.search(line):
                 hits.append(f"{path}:{line_no}: {line.strip()}")
     return hits
 

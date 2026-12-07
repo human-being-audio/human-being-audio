@@ -11,6 +11,7 @@
 #include "lg/studio_voices.h"
 #endif
 
+#include <hba/host/cpu_load.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/telemetry_channel.h>
@@ -91,6 +92,7 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     juce::AudioProcessorValueTreeState state;
     Presets presets;
     hba::host::HostPrograms programs{*this, state.state, programBank(), hba::product::programs};
+    hba::host::CpuLoad cpuLoad;
 
   private:
     hba::host::HostPrograms::Bank programBank();

@@ -114,6 +114,7 @@ class FakeModel final : public Model {
     ResampleState resample_ = ResampleState::idle;
     std::array<int, kParamCount> open_{};
     int faults_ = 0, matrixEdits_ = 0, sceneEdits_ = 0;
+    int renderStep_ = -1;
 };
 
 } // namespace tg::ui

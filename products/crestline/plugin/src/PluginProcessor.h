@@ -8,10 +8,12 @@
 #include "StudioHistory.h"
 #include "cr/engine.h"
 
+#include <hba/host/cpu_load.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
 #include <hba/host/midi_learn.h>
+#include <hba/host/render_quality.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
@@ -70,6 +72,9 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     };
 
     juce::AudioProcessorValueTreeState state;
+    // After `state`, whose tree keeps it.
+    hba::host::RenderQuality renderQuality{state.state, static_cast<int>(choices::oversample.size())};
+    hba::host::CpuLoad cpuLoad;
     CurveStore curves;
     RouteStore modulation;
     Presets presets;

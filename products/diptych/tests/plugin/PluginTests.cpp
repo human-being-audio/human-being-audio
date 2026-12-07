@@ -6,6 +6,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <hba/host/effect_bus_probe.h>
+#include <hba/host/render_quality_probe.h>
 
 #include <algorithm>
 #include <array>
@@ -856,4 +857,35 @@ TEST_CASE("The editor's size survives a save and reload of the session", "[plugi
     REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("Diptych bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    // A high sine through both filters in series, wide open and driven hard, nothing moving them: what is off the
+    // sine's harmonics is the drive folding.
+    hba::host::BounceSetup setup;
+    setup.patch = [](juce::AudioProcessor& p) {
+        using hba::host::setParameter;
+        setParameter(p, "routing", 0.0f); // Serial
+        for (const auto* id : {"motion", "f1Res", "f2Res", "mod1On", "mod2On", "mod3On", "mod4On"})
+            setParameter(p, id, 0.0f);
+        for (const auto* id : {"f1Cutoff", "f2Cutoff"})
+            setParameter(p, id, 20000.0f);
+        for (const auto* id : {"f1Drive", "f2Drive"})
+            setParameter(p, id, 1.0f);
+        setParameter(p, "inputGain", 12.0f);
+    };
+    const auto make = [] { return std::make_unique<dp::PluginProcessor>(); };
+    const auto found = hba::host::compareRenderQuality(make, setup, 2, setup.inputHz);
+    INFO("folded partials: live 2x " << found.liveFoldDb << " dB, bounced 8x " << found.bounceFoldDb << " dB");
+    CHECK(found.finite);
+    CHECK(found.liveUntouched);
+    CHECK(found.asLiveBouncesLive);
+    CHECK(found.bounceIsThatStep);
+    CHECK(found.switchesBack);
+    CHECK(found.bounceFoldDb < found.liveFoldDb - 10.0);
+
+    const auto session = hba::host::checkRenderQualitySession(make, 2);
+    CHECK(session.restored == 2);
+    CHECK(session.oldSession == hba::core::kRenderAsLive);
 }

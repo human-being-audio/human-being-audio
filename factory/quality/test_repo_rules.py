@@ -837,6 +837,41 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "add_executable) for a product made with hba_product_plugin; a product with its own test "
                       "target adds each file to it:\n" + "\n".join(gaps))
 
+    def test_every_product_probes_its_on_render_and_its_mutate(self):
+        gaps = repo_rules.feature_probe_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("A product that offers ON RENDER bounces in its own tests with "
+                      "hba::host::compareRenderQuality and checks its session with checkRenderQualitySession "
+                      "(hba/host/render_quality_probe.h), on a sound its Quality changes; one that marks parameters "
+                      "for Mutate presses it in its own tests with hba::host::probeMutate (hba/host/mutate_probe.h), "
+                      "measured by its own render. List the test file in the product's tests/CMakeLists.txt:\n"
+                      + "\n".join(gaps))
+
+    def test_feature_probe_gaps_name_each_probe_a_product_skips(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            offers = "hba::host::RenderQuality renderQuality{state.state, 3};"
+            files = _write_tree(root, {
+                "products/a/plugin/src/PluginProcessor.h": offers,
+                "products/a/core/src/params.cpp": "p.mutates(0.5f);",
+                "products/a/tests/CMakeLists.txt": "add_executable(t plugin/PluginTests.cpp)\n"
+                                                   "# plugin/MutateTests.cpp\n",
+                "products/a/tests/plugin/PluginTests.cpp": "compareRenderQuality(make, setup, 2, f0);\n"
+                                                           "// checkRenderQualitySession(make, 2);",
+                "products/a/tests/plugin/MutateTests.cpp": "probeMutate(model, 16, 1.0f, level);",
+                "products/b/plugin/src/PluginProcessor.h": "// hba::host::RenderQuality renderQuality{tree, 3};",
+                "products/b/tests/plugin/PluginTests.cpp": "probeMutate(model, 16, 1.0f, level);",
+                "products/c/src/PluginProcessor.h": offers,
+                "products/c/tests/CMakeLists.txt": "add_executable(t plugin/PluginTests.cpp)",
+                "products/c/tests/plugin/PluginTests.cpp": "compareRenderQuality<Make>(make, s, 1, f);\n"
+                                                           "checkRenderQualitySession(make, 1);",
+            })
+            gaps = repo_rules.feature_probe_gaps(["a", "b", "c"], set(files), root)
+        self.assertEqual(gaps, [
+            "a: offers ON RENDER, but no test its tests/CMakeLists.txt builds calls checkRenderQualitySession",
+            "a: offers Mutate, but no test its tests/CMakeLists.txt builds calls probeMutate",
+        ])
+
     def test_parameters_are_read_through_their_own_value(self):
         gaps = repo_rules.apvts_copy_read_gaps(set(repo_rules.tracked_files()))
         if gaps:
@@ -933,6 +968,13 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         if hits:
             self.fail("MSVC treats `getenv` and `sscanf` as errors. Use `juce::SystemStats::getEnvironmentVariable` "
                       "(or guard `_dupenv_s` under `#if defined(_WIN32)`) and `std::from_chars`:\n" + "\n".join(hits))
+
+    def test_nothing_beside_juce_is_named_near_or_far(self):
+        hits = repo_rules.windows_macro_name_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("`near` and `far` are empty macros in <windows.h>, which JUCE includes, so a variable or lambda "
+                      "with either name compiles on macOS and Linux and fails on Windows, which only the merge queue "
+                      "builds. Give it another name:\n" + "\n".join(hits))
 
     def test_plugins_send_nothing(self):
         hits = repo_rules.network_code_hits(repo_rules.tracked_files())
@@ -1067,6 +1109,28 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             hits = repo_rules.windows_crt_hits(files, root)
             self.assertEqual(len(hits), 1)
             self.assertIn("products/a/bad.cpp:1:", hits[0])
+
+    def test_windows_macro_names_are_caught_beside_juce_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "modules/plugin-host/include/hba/host/probe.h": (
+                    "// how near the two are\n"
+                    "const auto near = [](double a, double b) { return a == b; };\n"
+                    "CHECK(name == \"far below\");\n"
+                    "const float nearest = 0.0f, far = 1.0f;\n"
+                ),
+                "products/a/tests/plugin/PluginTests.cpp": "bool ok = near(a, b);\n",
+                "products/a/plugin/src/PluginModel.cpp": "const int farthest = 2;\n",
+                "modules/visage-ui/src/kit/graph.cpp": "const int near = nearest(x, y);\n",
+                "products/a/ui/src/deck.cpp": "const float far = 1.0f;\n",
+            })
+            self.assertEqual(repo_rules.windows_macro_name_hits(files, root), [
+                "modules/plugin-host/include/hba/host/probe.h:2: const auto near = [](double a, double b) "
+                "{ return a == b; };",
+                "modules/plugin-host/include/hba/host/probe.h:4: const float nearest = 0.0f, far = 1.0f;",
+                "products/a/tests/plugin/PluginTests.cpp:1: bool ok = near(a, b);",
+            ])
 
     def test_network_rule_allows_files_and_the_browser_and_catches_streams(self):
         with tempfile.TemporaryDirectory() as tmp:

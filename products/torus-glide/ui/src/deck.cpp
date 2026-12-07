@@ -167,9 +167,11 @@ std::unique_ptr<Page> playPage(Context& ctx) {
     auto& keySwitch = p.own<hba::kit::Toggle>(ctx, ParamId::keySwitch, "Key switch");
     auto& retrig = p.own<hba::kit::Toggle>(ctx, ParamId::retrig, "Retrigger");
     p.place(quality, kRightX, 24.0f, 136.0f, 22.0f);
-    p.place(mpe, kRightX + 160.0f, 26.0f, 136.0f, 20.0f);
-    p.place(keySwitch, kRightX, 70.0f, 140.0f, 20.0f);
-    p.place(retrig, kRightX + 160.0f, 70.0f, 136.0f, 20.0f);
+    if (auto* render = hba::kit::renderQualityChooser(p, ParamId::quality))
+        p.place(*render, kRightX + 160.0f, 24.0f, 136.0f, 22.0f);
+    p.place(keySwitch, kRightX, 62.0f, 140.0f, 20.0f);
+    p.place(retrig, kRightX + 160.0f, 62.0f, 136.0f, 20.0f);
+    p.place(mpe, kRightX, 88.0f, 136.0f, 20.0f);
     p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
         text(canvas, ctx, "Key switch: C0 to D#0 slide to chords A to D.", p.px(kRightX), p.px(118.0f), p.px(kRightW),
              p.px(16.0f), 10.0f, 0.4f);

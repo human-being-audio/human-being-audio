@@ -176,10 +176,8 @@ bool PluginModel::imprintFileToSlot(const juce::File& file, int slot) {
     }
     const CornerSpec corner = imprintFromAudio(mono, reader->sampleRate);
     recordUndoBoundary();
-    juce::String baseName = file.getFileNameWithoutExtension();
-    if (baseName.length() > 16)
-        baseName = baseName.substring(0, 15) + juce::String::charToString(0x2026);
-    processor_.imprint.setSlot(slot, corner, baseName.toStdString());
+    // The whole name: each place that draws it fits it to its own width (a screen reader hears it all).
+    processor_.imprint.setSlot(slot, corner, file.getFileNameWithoutExtension().toStdString());
     switchToImprintCube();
     return true;
 }
