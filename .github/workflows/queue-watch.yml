@@ -1,18 +1,26 @@
 name: Queue watch
 
-# Every quarter hour, reads main and the merge queue into it with factory/release/queue_status.py. When
-# main is red (its newest finished build, a run of native.yml on main, failed), or the queue is stalled (pull requests
-# queued and nothing merged for an hour) or failing (a queue entry's run failed, or a pull request was
-# ejected with auto-merge off), it keeps one "Merge queue:" issue open, comments when the verdict changes
-# and closes it when main is green and the queue moves again. It never runs for a pull request or the
-# merge queue: it would take a runner from them.
+# Reads main and the merge queue into it with factory/release/queue_status.py. When main is red (its newest
+# finished build, a run of native.yml on main, failed), or the queue is stalled (pull requests queued and nothing
+# merged for an hour) or failing (a queue entry's run failed, or a pull request was ejected with auto-merge off), it
+# keeps one "Merge queue:" issue open, comments when the verdict changes and closes it when main is green and the
+# queue moves again. It also starts main's build when main has moved and its newest build is two hours old.
+#
+# It runs after every Studio checks run ends, and on a timer. The timer alone is not enough: on 2026-12-07 GitHub
+# started this workflow once in 14 hours, never started main's two-hourly build, and started the daily ones 7 to 9
+# hours late. It is never one of a pull request's or the merge queue's checks, where it would hold them up: each
+# run takes one Linux runner for under a minute, and one at most waits behind the one running.
 on:
+  workflow_run:
+    workflows: ["Studio checks"]
+    types: [completed]
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
 
 permissions:
-  actions: read
+  # Write, to start main's build (gh workflow run).
+  actions: write
   contents: read
   pull-requests: read
   issues: write
@@ -35,4 +43,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: python3 factory/release/queue_status.py --issue
+        run: python3 factory/release/queue_status.py --issue --build-main

@@ -11,6 +11,15 @@ runtime="$repo/factory/release/linux_runtime.py"
 packages=$(python3 "$runtime" packages | tr '\n' ' ')
 while IFS=$'\t' read -r -u 3 expect image name; do
     echo "::group::$name ($image), expecting it $expect"
+    # Docker Hub drops a pull now and then: one failed main's build on 2026-12-07 with nothing wrong in the commit.
+    for attempt in 1 2 3; do
+        docker pull --quiet --platform linux/amd64 "$image" > /dev/null && break
+        if [[ $attempt == 3 ]]; then
+            echo "Couldn't pull $image in three tries: Docker Hub's fault or the network's, not the plug-ins'." >&2
+            exit 1
+        fi
+        sleep $((attempt * 10))
+    done
     # --platform lets an arm64 machine run the same check under emulation.
     docker run --rm --platform linux/amd64 -e DEBIAN_FRONTEND=noninteractive -e PACKAGES="$packages" \
         -e EXPECT="$expect" -e NAME="$name" -v "$repo:/repo:ro" -v "$dir:/plugins:ro" "$image" bash -c '

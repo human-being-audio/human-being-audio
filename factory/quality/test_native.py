@@ -547,7 +547,8 @@ class NativeQualityTests(unittest.TestCase):
         self.assertRegex(green.group(1), r'\) \|\| sha=""\n', "A failed lookup must leave the base empty, so the plan "
                                                                "builds every product rather than nothing")
         plan_job = workflow[workflow.index("\n  plan:\n"):workflow.index("\n  format:\n")]
-        self.assertIn("      actions: read\n", plan_job, "The plan job reads past runs to find main's last green build")
+        self.assertIn("      actions: write\n", plan_job, "The plan job reads past runs to find main's last green build, "
+                      "and cancels its own run when the merge queue has dropped the build")
         for job, product in (("macos-product.yml", "matrix.product"), ("livecut.yml", "'livecut-redux'")):
             self.assertRegex(workflow, rf"uses: \./\.github/workflows/{re.escape(job)}\n    with:\n(?:      .*\n)*"
                                        r"      \w*tests: \$\{\{ contains\(fromJSON\(needs\.plan\.outputs\."
