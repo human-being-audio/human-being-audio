@@ -210,7 +210,7 @@ TEST_CASE("Datum Mutate is a single undo step", "[plugin][history]") {
     for (std::size_t i = 0; i < kNudged.size(); ++i)
         before[i] = model.get(kNudged[i]);
 
-    model.mutateKick();
+    REQUIRE(model.mutate(1u));
     REQUIRE(model.canUndo());
     model.undo();
     CHECK_FALSE(model.canUndo());

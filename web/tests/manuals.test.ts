@@ -20,6 +20,8 @@ import {
 import {
   HISTORY_DEPTH,
   kitSections,
+  MUTATE,
+  MUTATES,
   PLAYED_CCS,
   quickStartFor,
 } from "../lib/manuals/kit.ts";
@@ -224,6 +226,40 @@ void test("the kit's sections say what the shared code does", () => {
       `${slug}'s processor refuses other controllers than PLAYED_CCS in web/lib/manuals/kit.ts says: make them agree`
     );
   }
+  // Mutate: the numbers the text quotes, and the products whose table marks what it may vary.
+  const mutate = read("modules/core/include/hba/core/mutate.h");
+  const constant = (name: string): number => {
+    const value = new RegExp(`${name} = (?<value>[\\d.]+)f?;`, "u").exec(mutate)
+      ?.groups?.value;
+    assert.ok(value !== undefined, `hba/core/mutate.h has no ${name}`);
+    return Number(value);
+  };
+  const amounts = /kMutateAmounts\{(?<list>[^}]*)\}/u.exec(mutate)?.groups
+    ?.list;
+  assert.deepEqual(
+    amounts
+      ?.split(",")
+      .map((a) => Math.round(Number(a.trim().replace(/f$/u, "")) * 100)),
+    [...MUTATE.amounts],
+    "Mutate's amounts in hba/core/mutate.h and MUTATE in web/lib/manuals/kit.ts disagree: make them agree"
+  );
+  assert.equal(constant("kMutateDefaultAmount") * 100, MUTATE.start);
+  assert.equal(constant("kMutateMaxRiseDb"), MUTATE.riseDb);
+  assert.equal(constant("kMutateMaxFallDb"), MUTATE.fallDb);
+  assert.equal(constant("kMutateDrawsPerPress"), MUTATE.tries);
+  const marked = execFileSync(
+    "git",
+    ["grep", "-l", "-F", "mutates(", "--", "products"],
+    { cwd: repo, encoding: "utf-8" }
+  )
+    .split("\n")
+    .filter((path) => /^products\/[^/]+\/core\//u.test(path))
+    .map((path) => path.split("/")[1]);
+  assert.deepEqual(
+    [...new Set(marked)].toSorted(),
+    [...MUTATES].toSorted(),
+    "the products whose core marks parameters for Mutate (`mutates(`) and MUTATES in web/lib/manuals/kit.ts disagree: make them agree"
+  );
   // Presets live in Music/Human Being Audio/<the product's name>/Presets.
   for (const { slug, name } of PRODUCTS) {
     const needle = `studioUserDirectory("${name}", "Presets")`;

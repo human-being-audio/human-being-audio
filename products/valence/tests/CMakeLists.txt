@@ -17,7 +17,7 @@ else()
 endif()
 
 if(VL_BUILD_PLUGIN)
-    add_executable(vl_plugin_tests plugin/PluginTests.cpp)
+    add_executable(vl_plugin_tests plugin/PluginTests.cpp plugin/MutateTests.cpp)
     hba_build_for_host_only(vl_plugin_tests)
     target_link_libraries(vl_plugin_tests PRIVATE Valence Catch2::Catch2WithMain vl_warnings)
     catch_discover_tests(vl_plugin_tests DISCOVERY_MODE PRE_TEST)

@@ -40,6 +40,25 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   valence: [1, 64, 74],
 };
 
+// The products whose parameter table marks what Mutate may vary (`mutates(` in its core), so the top bar shows it.
+export const MUTATES: readonly ProductSlug[] = [
+  "datum",
+  "lineage",
+  "strike-body",
+  "torus-glide",
+  "tract-form",
+  "valence",
+];
+
+// Mutate's amounts, the one it starts at, its level limits and its tries per press: hba/core/mutate.h.
+export const MUTATE = {
+  amounts: [10, 25, 50, 75, 100],
+  fallDb: 9,
+  riseDb: 3,
+  start: 50,
+  tries: 4,
+} as const;
+
 const CC_ROLE: Record<number, string> = {
   1: "CC 1, the mod wheel",
   64: "CC 64, the sustain pedal",
@@ -56,6 +75,16 @@ const playedText = (name: string, ccs: readonly number[]): string =>
     ? ""
     : ` ${name} plays ${listed(ccs.map((cc) => CC_ROLE[cc] ?? `CC ${cc}`))} itself, so ${ccs.length === 1 ? "it is" : "they are"} not learned either.`;
 
+// What a drum does once a variation is made: its PluginModel::finishMutation and mutated().
+const MUTATE_AFTER: Partial<Record<ProductSlug, string>> = {
+  datum: " Datum then plays the kick so you hear it.",
+  "strike-body":
+    " Strike Body then lines the shell and wire up with the body again, as Auto-Align does, adds (Mut) to the preset’s name and strikes the hit so you hear it.",
+};
+
+const mutateText = (name: string, slug: ProductSlug): string =>
+  `Mutate varies the sound you have. Each press moves the controls ${name} marks for it, further at a higher amount, and leaves the rest as they are, the macros, the output and Quality among them.${MUTATE_AFTER[slug] ?? ""} The amount sits beside Mutate: click it to step through ${listed(MUTATE.amounts.map((a) => `${a}%`))}, or right-click either one for the list. A new instance starts at ${MUTATE.start}%, and the amount is saved with your session; presets, Undo and A/B leave it alone. Before you hear a variation, ${name} plays it offline and pulls it back toward the sound you had until it is no more than ${MUTATE.riseDb} dB louder, in peak or loudness, and no more than ${MUTATE.fallDb} dB quieter. If none of ${MUTATE.tries} tries fits, the press changes nothing. Each press is one undo step, in the slot you are on.`;
+
 const MOD = "⌘ (Ctrl on Windows and Linux)";
 
 export const kitSections = (
@@ -63,10 +92,12 @@ export const kitSections = (
 ): KitSection[] => {
   const { name, slug } = product;
   const depth = HISTORY_DEPTH[slug] ?? HISTORY_DEPTH.default;
+  const mutates = MUTATES.includes(slug);
   return [
     {
       body: [
-        `The top bar holds ${name}’s wordmark (click it for About), the preset’s name between ‹ and › arrows, A and B, Undo, Redo and the meter. The arrows step through the presets and wrap around at either end. Click the preset’s name to open the library and again to close it. Right-click the name for the preset menu, which has one submenu per category, ${name}’s own preset actions if it has any, Save User Preset…, and a copy between A and B.`,
+        `The top bar holds ${name}’s wordmark (click it for About), the preset’s name between ‹ and › arrows, ${mutates ? "Mutate and its amount, " : ""}A and B, Undo, Redo and the meter. The arrows step through the presets and wrap around at either end. Click the preset’s name to open the library and again to close it. Right-click the name for the preset menu, which has one submenu per category, ${name}’s own preset actions if it has any, ${mutates ? "Mutate, " : ""}Save User Preset…, and a copy between A and B.`,
+        ...(mutates ? [mutateText(name, slug)] : []),
         "The library lays the presets out in four columns. Its tabs are All, Favourites and each category, each with its count. Type in Search presets to narrow the list: every word you type must appear in a preset’s name or category, in any case, and Escape clears the field. Click a preset to load it, and click its star to keep it in Favourites. The arrow keys load as they move: Left and Right go one preset, and Up and Down one row. Where a preset carries a fingerprint, it is a strip of 24 band levels from 40 Hz to 20 kHz, measured from the plug-in’s own engine, so you can see a preset’s balance before you hear it.",
         `Factory presets are sorted by category, then by name. Presets you save are .json files in Music/Human Being Audio/${name}/Presets: ~/Music on macOS and Linux, and your Music folder on Windows. They are listed after the factory presets: those at the top of the folder under User, and those in a folder inside it as a category named for that folder (folders inside it count toward it). The library reads the folder again each time it opens, so a preset you delete there is gone the next time you open it. Favourites are kept beside it in Library/Favourites.json, so every copy of ${name} shares them.`,
         `Along the library’s foot are Import…, Export…, Rename…, Move to Trash… (Move to Recycle Bin… on Windows) and Show Folder, and right-clicking a preset offers the same. They act on your own presets: a factory preset loads, but it is not renamed, exported or moved to the trash. With one of yours picked, F2 renames it and Delete moves it to the trash after asking. Renaming or importing never overwrites a preset without asking: when the name is taken you choose to replace that preset, which goes to the trash, or to pick another name. A renamed preset keeps its star. Import takes one or more preset files and saves each in the folder under its own name; a file from a newer version of ${name}, or one that is not a ${name} preset, is refused with the reason. Show Folder opens the folder in Finder, Explorer or your file manager.`,

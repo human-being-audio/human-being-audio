@@ -71,10 +71,9 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
 
     // Strikes the instrument from the editor (a pad, the drumhead), on the message thread, lock-free.
     virtual void triggerAudition(Articulation art, float velocity = kShownVelocity) = 0;
-    // Each one undo step: lines the shell and wire up with the body, varies the sound, starts from a type.
+    // Each one undo step: lines the shell and wire up with the body, starts from a type.
     virtual void runAutoAlign() = 0;
     virtual void loadArchetype(Archetype kind) = 0;
-    virtual void mutateSound() = 0;
 
     // The hit as a file: rendered off the audio thread, then dragged into the host.
     virtual BounceState bounceState() const { return BounceState::idle; }

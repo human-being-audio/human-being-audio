@@ -36,6 +36,7 @@ add_executable(hba_modules_tests
     core/tests/CorePrimitivesTests.cpp
     core/tests/MidiLearnTests.cpp
     core/tests/ModulationTests.cpp
+    core/tests/MutateTests.cpp
     core/tests/ParamReferenceTests.cpp
     core/tests/PresetJsonTests.cpp
     core/tests/ValueTextTests.cpp
@@ -48,7 +49,10 @@ add_executable(hba_modules_tests
     plugin-host/tests/PresetFilesTests.cpp
     # The shared curve gestures (hba::ui::edit) need only hba_dsp, so they build here without Visage.
     visage-ui/src/movement_edit.cpp
-    visage-ui/tests/CurveEditTests.cpp)
+    visage-ui/tests/CurveEditTests.cpp
+    # So does the kit's Mutate (hba::kit::Model::mutate), which needs only the model, not a frame.
+    visage-ui/src/kit/model.cpp
+    visage-ui/tests/KitMutateTests.cpp)
 hba_build_for_host_only(hba_modules_tests)
 target_include_directories(hba_modules_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/studio-ui"

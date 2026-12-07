@@ -277,14 +277,14 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
             });
     }
 
-    // A product's own preset-level items (starting points, Mutate), between the presets and Save: added with ids
+    // A product's own preset-level items (starting points), between the presets and Mutate: added with ids
     // from firstId up, and handed back to presetAction as id - firstId.
     virtual void addPresetActions(juce::PopupMenu& /*menu*/, int /*firstId*/) {}
     virtual void presetAction(int /*index*/) {}
 
     void openPresetMenu(visage::Frame& anchor) {
-        // Item ids: preset index + 1 (JUCE reserves 0 for "dismissed"), then count + 1 / count + 2, then the
-        // product's actions.
+        // Item ids: preset index + 1 (JUCE reserves 0 for "dismissed"), then count + 1 / count + 2, Mutate at
+        // count + 3, then the product's actions.
         juce::PopupMenu menu;
         const auto presets = model_.presets();
         const int count = static_cast<int>(presets.size());
@@ -295,22 +295,30 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
             menu.addSubMenu(juce::String::fromUTF8(category.c_str()), group);
         });
         menu.addSeparator();
-        const int actionsAt = count + 3;
+        const int mutateId = count + 3;
+        const int actionsAt = count + 4;
         addPresetActions(menu, actionsAt);
+        if constexpr (requires { model_.mutates(); })
+            if (model_.mutates())
+                menu.addItem(mutateId, "Mutate");
         menu.addSeparator(); // JUCE drops it when no action went in
         menu.addItem(count + 1, hba::ui::kSaveUserPresetLabel);
         menu.addItem(count + 2, hba::ui::copyABMenuLabel(model_.isSlotB()));
         const auto area = controlBounds(anchor, view_.rootFrame(), getWidth());
         menu.showMenuAsync(
             juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)),
-            [editor = juce::Component::SafePointer<StudioPluginEditor>(this), count, actionsAt](int selection) {
+            [editor = juce::Component::SafePointer<StudioPluginEditor>(this), count, mutateId,
+             actionsAt](int selection) {
                 if (!editor || selection == 0)
                     return;
                 if (selection == count + 1)
                     editor->model_.savePreset();
                 else if (selection == count + 2)
                     editor->model_.copyAB();
-                else if (selection >= actionsAt)
+                else if (selection == mutateId) {
+                    if constexpr (requires { editor->model_.mutate(); })
+                        editor->model_.mutate();
+                } else if (selection >= actionsAt)
                     editor->presetAction(selection - actionsAt);
                 else
                     editor->model_.loadPreset(selection - 1);
