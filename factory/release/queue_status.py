@@ -2,11 +2,11 @@
 
     python3 factory/release/queue_status.py [--issue [--dry-run]]
 
-Prints the minutes since the last merge to main; whether main's newest finished push run of
-native.yml passed; each queue entry with its merge-group run's jobs still waiting or running per
-platform and the names of any that failed; open pull requests the queue ejected; and who holds the
+Prints the minutes since the last merge to main; whether main's newest finished build (a run of
+native.yml on the branch main, started by its timer or by hand) passed; each queue entry with its
+merge-group run's jobs still waiting or running per platform and the names of any that failed; open pull requests the queue ejected; and who holds the
 runners now. The last line is the verdict and the next action, the first that holds of: main is
-red (that push run failed), failing (a queue entry's run failed, or a pull request was ejected),
+red (that build failed), failing (a queue entry's run failed, or a pull request was ejected),
 stalled (pull requests queued and no merge for STALL_MINUTES), unreadable (gh couldn't read what
 the verdict needs: never "moving"), waiting on runners, moving.
 
@@ -47,7 +47,8 @@ ALARMS = {"main is red", "stalled", "failing"}
 PROVE = ("run `python3 -m unittest discover -s factory/quality` and build the product (the pull request's own run "
          "doesn't prove the branch against current main)")
 EXIT = {"moving": 0, "waiting on runners": 0, "main is red": 1, "stalled": 1, "failing": 1, "unreadable": 2}
-# The workflow whose push runs build every product on main.
+# The workflow whose runs on the branch main build every product. Pull requests and the merge queue run it on
+# other refs.
 MAIN_WORKFLOW = "native.yml"
 # Completed runs that say nothing about main: a cancelled run neither breaks nor clears it.
 NO_ANSWER = {"cancelled", "skipped", "neutral", "stale", ""}
@@ -159,7 +160,7 @@ def holders(snapshot):
 
 
 def red_run(main_runs):
-    """main's newest push run that gave an answer, if it failed; else None. One still running clears nothing."""
+    """main's newest build that gave an answer, if it failed; else None. One still running clears nothing."""
     done = [run for run in main_runs or [] if run["status"] == "completed" and run.get("conclusion") not in NO_ANSWER]
     newest = max(done, key=lambda run: run["created"], default=None)
     return newest if newest and newest["conclusion"] in FAILED else None
@@ -189,7 +190,7 @@ def assess(snapshot):
     if broken:
         failed = run_failed(broken, snapshot["jobs"].get(broken["id"]))
         first_line = (broken.get("title") or "").splitlines()[0] if broken.get("title") else "its commit"
-        return Verdict("main is red", f"the push run of {broken['sha'][:8]} ({first_line}) on main failed at "
+        return Verdict("main is red", f"main's build of {broken['sha'][:8]} ({first_line}) failed at "
                        f"{', '.join(failed) or 'the run'}",
                        f"before anything else merges, its author fixes forward or reverts {broken['sha'][:8]}, and "
                        "tells the owner: a merge on top of a red main hides which commit broke it")
@@ -234,14 +235,14 @@ def screen(snapshot, verdict):
              else "Last merge to main: unread"]
     main_runs = snapshot["main_runs"]
     if main_runs is None:
-        lines.append("Main's push runs: unread")
+        lines.append("Main's builds: unread")
     else:
         broken = red_run(main_runs)
         answered = [run for run in main_runs if run["status"] == "completed" and run.get("conclusion") not in NO_ANSWER]
         newest = broken or max(answered, key=lambda run: run["created"], default=None)
         lines.append(f"Main: red since {newest['sha'][:8]}" if broken else
-                     f"Main: green (newest finished push run, {newest['sha'][:8]}, passed)" if newest
-                     else "Main: no finished push run to judge")
+                     f"Main: green (newest finished build, {newest['sha'][:8]}, passed)" if newest
+                     else "Main: no finished build to judge")
     queue = snapshot["queue"]
     if queue is None:
         lines.append("Queue: unread")
@@ -347,8 +348,8 @@ def read(repo, now, run=gh):
                        for node in nodes), key=lambda entry: entry["position"])
 
     snapshot["queue"] = attempt("the merge queue", queue)
-    snapshot["main_runs"] = attempt("main's push runs", lambda: runs_of(json.loads(run(
-        "run", "list", "-R", repo, "--workflow", MAIN_WORKFLOW, "--branch", "main", "--event", "push",
+    snapshot["main_runs"] = attempt("main's builds", lambda: runs_of(json.loads(run(
+        "run", "list", "-R", repo, "--workflow", MAIN_WORKFLOW, "--branch", "main",
         "--limit", "20", "--json", RUN_FIELDS))))
     snapshot["queue_runs"] = attempt("the merge-group runs", lambda: runs_of(json.loads(run(
         "run", "list", "-R", repo, "--event", "merge_group", "--limit", "100", "--json", RUN_FIELDS))))
