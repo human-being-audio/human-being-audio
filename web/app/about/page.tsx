@@ -84,11 +84,10 @@ const AboutPage = () => (
           <p>
             There is still a real cost to developing and maintaining all of
             this. So my idea is to keep the audio software open, offer low-cost
-            signed binaries for the year that hopefully cover the overhead, and
-            pair it with an <Link href="/learn">educational component</Link>,
-            because when you build DSP with agentic tools, the code and research
-            still carry real cognitive overhead, and I want to unpack that in
-            the open.
+            signed binaries that hopefully cover the overhead, and pair it with
+            an <Link href="/learn">educational component</Link>, because when
+            you build DSP with agentic tools, the code and research still carry
+            real cognitive overhead, and I want to unpack that in the open.
           </p>
         </section>
 
@@ -120,6 +119,7 @@ const AboutPage = () => (
             You don’t want to be overloaded, so expect curation, but hopefully
             community interaction and a brand around the sound itself.
           </p>
+          <p>Sean</p>
           <p>
             <Link className="btn" href="/#plugins">
               See the plugins

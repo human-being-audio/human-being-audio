@@ -78,3 +78,19 @@ void test("each policy page carries a real last-updated date that isn't in the f
     );
   }
 });
+
+const pageText = (page: string): string =>
+  readFileSync(new URL(`../app/${page}/page.tsx`, import.meta.url), "utf-8")
+    .replaceAll(/\s+/gu, " ")
+    .toLowerCase();
+
+void test("the founder's note promises nothing for a year beside terms that give updates for good", () => {
+  assert.ok(
+    pageText("terms").includes("every update to what you bought, for good"),
+    "app/terms/page.tsx no longer promises updates for good: check that the founder's note in app/about/page.tsx still agrees"
+  );
+  assert.ok(
+    !pageText("about").includes("for the year"),
+    "app/about/page.tsx: the founder's note says 'for the year' beside terms that give updates for good; only the founder can reword the note"
+  );
+});
