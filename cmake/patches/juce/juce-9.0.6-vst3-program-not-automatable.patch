@@ -1,0 +1,11 @@
+--- a/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
++++ b/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
+@@ -1033,7 +1033,7 @@
+             info.defaultNormalizedValue = static_cast<Vst::ParamValue> (owner.getCurrentProgram())
+                                             / static_cast<Vst::ParamValue> (info.stepCount);
+             info.unitId = Vst::kRootUnitId;
+-            info.flags = Vst::ParameterInfo::kIsProgramChange | Vst::ParameterInfo::kCanAutomate;
++            info.flags = Vst::ParameterInfo::kIsProgramChange;
+         }
+ 
+         ~ProgramChangeParameter() override = default;

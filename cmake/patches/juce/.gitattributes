@@ -1,0 +1,2 @@
+# JUCE's sources end their lines in CRLF, so a patch's hunks must keep the CR byte for byte.
+*.patch -text
