@@ -4,7 +4,7 @@ import type { ProductManual } from "../manuals.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Valence is a polyphonic synthesizer of up to sixteen voices. Each voice has two oscillators (HyperSaw stacks, classic shapes, wavetables, and pulsar and FM modes that read the tables), a sub an octave below and noise. They run through two filters with a saturation stage between them, and a character stage, phaser, chorus, tape delay and reverb follow.",
+    "Valence is a polyphonic synthesizer of up to sixteen voices. Each voice has two oscillators (saw stacks, classic shapes, wavetables, and pulsar and FM modes that read the tables), a sub an octave below and noise. They run through two filters with a saturation stage between them, and a character stage, phaser, chorus, tape delay and reverb follow.",
     "The two filters can run one after the other, side by side, or split between the oscillators, and the saturation can sit between them or after the second. The window draws this signal path as a beam of light whose height is frequency: the light at each stage is the spectrum measured there in the engine, and the filters, the drive, the mix and the output on it are handles.",
   ],
   quickStart: [
@@ -25,11 +25,11 @@ const manual: ProductManual = {
     {
       title: "Source",
       body: [
-        "The Source page has three tabs: OSC 1, OSC 2 and SUB · NOISE. Both oscillators have the same eight modes. HyperSaw is a stack of up to nine detuned saws: DENSITY sets how many (a fraction fades the last one in), DETUNE how far apart they are, and SPREAD how wide they pan, with the centre saw in the middle; the stack’s level stays steady as the count changes. Away from 50%, SHAPE · WIDTH blends the saws toward pulses. HyperPulse is a stack of nine detuned pulses: SHAPE · WIDTH sets their width and MORPH spreads the widths apart. Classic VA is a band-limited saw, pulse, triangle and sine: MORPH crossfades between two of them (saw to pulse with the first table; the table’s place in the list picks the pair) and SHAPE · WIDTH sets the pulse width.",
+        "The Source page has three tabs: OSC 1, OSC 2 and SUB · NOISE. Both oscillators have the same eight modes. Saw Stack is up to nine detuned saws: DENSITY sets how many (a fraction fades the last one in), DETUNE how far apart they are, and SPREAD how wide they pan, with the centre saw in the middle; the stack’s level stays steady as the count changes. Away from 50%, SHAPE · WIDTH blends the saws toward pulses. Pulse Stack is nine detuned pulses: SHAPE · WIDTH sets their width and MORPH spreads the widths apart. Classic VA is a band-limited saw, pulse, triangle and sine: MORPH crossfades between two of them (saw to pulse with the first table; the table’s place in the list picks the pair) and SHAPE · WIDTH sets the pulse width.",
         "The other modes read a TABLE. Wavetable plays one of sixteen band-limited tables of 32 frames, and MORPH moves through the frames. WavePWM subtracts the table from a copy of itself offset by SHAPE · WIDTH. Formant and Grain play two overlapping windowed grains of the table, with SHAPE · WIDTH setting the grains’ formant; in Grain, DETUNE shortens the grains. TZFM is through-zero FM: a sine modulates the table’s pitch at a ratio MORPH picks (1 to 7), SHAPE · WIDTH sets the depth, and DETUNE detunes the right side against the left. DENSITY, DETUNE, SPREAD, MORPH and SHAPE · WIDTH live on the OSC 1 tab but play on both oscillators (Osc 2 stacks at most five saws), and each dims when neither oscillator’s mode reads it.",
         "The OSC 1 picture shows the swarm’s voices drifting at their real detune, or the table’s frames receding with the live one lit. Drag it to set Detune or Morph. Under it, MIX shows Osc 1, Osc 2, Sub and Noise as levels; drag each to set it. The OSC 2 tab holds the balance (OSC 1 : OSC 2, an equal-power crossfade), HARD SYNC, SEMITONES, FINE, PHASE FM and RING MOD.",
         "SUB · NOISE holds the sub and the noise. The sub plays an octave below Osc 1. Sine, Triangle and Square go through the filters with the oscillators. Direct Sine and Direct Tri go straight to the output: in mono, after the effects and the mono crossover, untouched by the filters and the saturation. Direct Punch is a direct sine that starts 18 semitones above and falls to pitch within a few tens of milliseconds. Noise is stereo white noise, at the same level whatever the oversampling.",
-        "A User WAV is a file dropped on the window: it is summed to mono, cut into 32 frames and resynthesized into a band-limited table, and it is kept with the session. Dropping one switches Osc 1 to the User WAV table, and to Wavetable if Osc 1 was HyperSaw, Classic VA or HyperPulse, as one undo step. Until a file is dropped, User WAV plays the Neuro Growl table.",
+        "A User WAV is a file dropped on the window: it is summed to mono, cut into 32 frames and resynthesized into a band-limited table, and it is kept with the session. Dropping one switches Osc 1 to the User WAV table, and to Wavetable if Osc 1 was Saw Stack, Classic VA or Pulse Stack, as one undo step. Until a file is dropped, User WAV plays the Neuro Growl table.",
       ],
       sections: ["Source"],
     },
@@ -53,9 +53,9 @@ const manual: ProductManual = {
     {
       title: "Saturate",
       body: [
-        "The saturation runs on every voice, between the filters, inside the oversampled engine. Light Asym, Soft Asym and Tube Asym are asymmetric soft clippers, at 2:1, 7.6:1 and 4:1 between their two sides, so they add even harmonics. Hard Asym is a hard clipper with a bias that grows with Drive. Parabolic C1 leaves the signal clean below −6 dBFS and rounds it into a hard ceiling. Sine Fold folds the wave back on itself, Digital Wrap wraps it round like an overflowing number, Rectifier folds the negative half up for octave grit, and Soft Bounce rebounds softly off each rail. Bit/Rate holds samples, from 96 kHz down to under 4 kHz, and cuts bits as Drive rises. Rate+Follow holds samples at a rate that follows the note, so its aliasing stays in tune. Mint Drive, Curry Drive, Saffron Fuzz, Onion Bite and Chili Metal are voiced overdrives, with their own EQ before and after.",
-        "Drive raises the input and lowers the output together, so the level stays near where it was. Most curves are anti-aliased on top of the oversampling; Bit/Rate and Rate+Follow alias on purpose. A DC blocker follows. Saturate after Filter 2 moves the stage from between the filters to after Filter 2 (the beam’s label says after F2).",
-        "TRANSFER draws the curve at the current Drive, against a dashed straight line; drag it up and down for Drive. HARMONICS shows the 2nd to 7th harmonics it adds to a sine. FILTER BALANCE sits here too. CHARACTER, on the right, colours the voices summed, before the effects: Clean leaves them alone; Vintage Air adds a gentle 1.65 dB shelf at 16.5 kHz; Analog Boost lifts 68 Hz by 3.8 dB, dips 285 Hz by 1.5 dB and soft-clips; Disperser smears the phase below about 400 Hz without changing the level; Fixed-Pt 24 rounds the signal to a coarse fixed-point grid with dither, with a little air; Bass Enhancer lifts 58 Hz by 4.4 dB and adds odd harmonics to the lows below 155 Hz; Stereo Wide widens everything above 175 Hz; Speaker Cab is a cabinet’s EQ (a lift at 108 Hz, a scoop at 380 Hz, presence at 2.2 kHz and a low-pass at 6.8 kHz) with a soft clip.",
+        "The saturation runs on every voice, between the filters, inside the oversampled engine. Light Asym, Soft Asym and Tube Asym are asymmetric soft clippers, at 2:1, 7.6:1 and 4:1 between their two sides, so they add even harmonics. Hard Asym is a hard clipper with a bias that grows with Drive. Parabolic C1 leaves the signal clean below −6 dBFS and rounds it into a hard ceiling. Sine Fold folds the wave back on itself, Digital Wrap wraps it round like an overflowing number, Rectifier folds the negative half up for octave grit, and Soft Bounce rebounds softly off each rail. Bit/Rate holds samples, from 96 kHz down to under 4 kHz, and cuts bits as Drive rises. Key Crush holds samples at a rate that follows the note, so its aliasing stays in tune. Bright Drive, Mid Drive, Scoop Fuzz, Octave Fuzz and Metal Fuzz are voiced overdrives, with their own EQ before and after.",
+        "Drive raises the input and lowers the output together, so the level stays near where it was. Most curves are anti-aliased on top of the oversampling; Bit/Rate and Key Crush alias on purpose. A DC blocker follows. Saturate after Filter 2 moves the stage from between the filters to after Filter 2 (the beam’s label says after F2).",
+        "TRANSFER draws the curve at the current Drive, against a dashed straight line; drag it up and down for Drive. HARMONICS shows the 2nd to 7th harmonics it adds to a sine. FILTER BALANCE sits here too. CHARACTER, on the right, colours the voices summed, before the effects: Clean leaves them alone; Vintage Air adds a gentle 1.65 dB shelf at 16.5 kHz; Sub Boost lifts 68 Hz by 3.8 dB, dips 285 Hz by 1.5 dB and soft-clips; Disperser smears the phase below about 400 Hz without changing the level; Fixed-Pt 24 rounds the signal to a coarse fixed-point grid with dither, with a little air; Bass Enhancer lifts 58 Hz by 4.4 dB and adds odd harmonics to the lows below 155 Hz; Stereo Wide widens everything above 175 Hz; Speaker Cab is a cabinet’s EQ (a lift at 108 Hz, a scoop at 380 Hz, presence at 2.2 kHz and a low-pass at 6.8 kHz) with a soft clip.",
       ],
       sections: ["Saturate"],
     },
@@ -125,15 +125,15 @@ const manual: ProductManual = {
     hyperDensity:
       "How many saws or pulses the stack plays, from 1 to 9; a fraction fades the last one in. Osc 2 plays at most 5.",
     wtMorph:
-      "Moves through the table’s 32 frames. Classic VA crossfades between two shapes, HyperPulse spreads its pulse widths, and TZFM picks its ratio. HyperSaw ignores it.",
+      "Moves through the table’s 32 frames. Classic VA crossfades between two shapes, Pulse Stack spreads its pulse widths, and TZFM picks its ratio. Saw Stack ignores it.",
     "osc{n}Mode":
-      "The oscillator: HyperSaw, Classic VA, Wavetable, WavePWM, Formant, HyperPulse, Grain or TZFM.",
+      "The oscillator: Saw Stack, Classic VA, Wavetable, WavePWM, Formant, Pulse Stack, Grain or TZFM.",
     "osc{n}Wave":
       "The table the oscillator reads: one of sixteen factory tables, or User WAV, made from a dropped file.",
     hyperSpread:
       "How wide the stack pans, the centre voice staying in the middle. It also spreads the unison voices, and widens Formant, Grain and TZFM.",
     osc1Shape:
-      "HyperSaw: blends the saws toward pulses away from 50%. HyperPulse, Classic VA and WavePWM: the pulse width. Formant and Grain: the formant. TZFM: the FM depth. Wavetable ignores it.",
+      "Saw Stack: blends the saws toward pulses away from 50%. Pulse Stack, Classic VA and WavePWM: the pulse width. Formant and Grain: the formant. TZFM: the FM depth. Wavetable ignores it.",
     subLevel: "The sub’s level.",
     subShape:
       "Sine, Triangle or Square an octave below Osc 1, through the filters; or Direct Sine, Direct Tri or Direct Punch, straight to the output in mono. Direct Punch starts 18 semitones high and falls to pitch.",
@@ -163,7 +163,7 @@ const manual: ProductManual = {
     ladderPreSat:
       "On, the ladder models saturate after their first pole, which softens the input’s top first; off, they saturate the input. Changes the ladders in both filters.",
     vintageAir:
-      "The character stage on the summed voices, before the effects: Clean, Vintage Air, Analog Boost, Disperser, Fixed-Pt 24, Bass Enhancer, Stereo Wide or Speaker Cab.",
+      "The character stage on the summed voices, before the effects: Clean, Vintage Air, Sub Boost, Disperser, Fixed-Pt 24, Bass Enhancer, Stereo Wide or Speaker Cab.",
     filtEnvAmt:
       "How far Env F moves the cutoffs: up to 5.2 octaves on Filter 1 at full velocity, three quarters as far on Filter 2. Negative sweeps down.",
     ampAttack: "How long the level takes to rise to full.",

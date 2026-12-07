@@ -6,13 +6,16 @@
 #include "sb/params.h"
 #include "sb/performance.h"
 #include "sb/preset.h"
+#include "sb/renamed.h"
 
+#include <hba/core/test/renamed.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <random>
@@ -340,4 +343,32 @@ TEST_CASE("Force and Ghost below: what they are, and the default route that driv
     // A preset written without a matrix gets the default one; one with an empty matrix has none.
     CHECK(sb::parsePresetJson(R"({"name": "x"})")->routes == sb::defaultRoutes());
     CHECK(sb::parsePresetJson(R"({"name": "x", "modMatrix": []})")->routes == sb::ModRoutes{});
+}
+
+TEST_CASE("A preset that names a renamed choice by its old label loads as by its new one", "[core][preset]") {
+    for (const auto& renamed : sb::kRenamedLabels) {
+        INFO(renamed.was);
+        int choices = 0;
+        for (std::size_t i = 0; i < sb::kParams.size(); ++i) {
+            const auto& s = sb::kParams[i];
+            const auto at = std::find(s.choices.begin(), s.choices.end(), renamed.is);
+            if (at == s.choices.end())
+                continue;
+            INFO(s.key);
+            sb::PresetData preset;
+            preset.name = "Renamed";
+            preset.params.values[i] = static_cast<float>(at - s.choices.begin());
+            const auto json = sb::serialisePresetJson(preset);
+            auto old = hba::core::Json::parse(json);
+            REQUIRE(hba::core::test::restoreOldLabel(old, s.key, renamed) == 1);
+            const auto now = sb::parsePresetJson(json);
+            const auto then = sb::parsePresetJson(old.dump());
+            REQUIRE(now.has_value());
+            REQUIRE(then.has_value());
+            CHECK(now->params.values[i] == preset.params.values[i]);
+            CHECK(then->params.values == now->params.values);
+            ++choices;
+        }
+        CHECK(choices > 0);
+    }
 }

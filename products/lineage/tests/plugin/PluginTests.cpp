@@ -784,3 +784,37 @@ TEST_CASE("The editor's size survives a save and reload of the session", "[plugi
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
+
+TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one",
+          "[plugin][presets]") {
+    ensureJuce();
+    const auto proc = std::make_unique<ln::PluginProcessor>();
+    const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
+    const auto shipped = proc->presets.entries();
+    for (const auto& renamed : ln::kRenamedFavourites) {
+        INFO(renamed.was);
+        CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));
+        CHECK(std::ranges::none_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.was; }));
+    }
+    for (const auto& renamed : ln::kRenamedPresets) {
+        INFO(renamed.was);
+        juce::MemoryBlock saved;
+        {
+            const auto saving = std::make_unique<ln::PluginProcessor>();
+            saving->presets.setCurrentName(std::string(renamed.was));
+            saving->getStateInformation(saved);
+        }
+        const auto restored = std::make_unique<ln::PluginProcessor>();
+        restored->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored->presets.currentName() == renamed.is);
+        const int index = restored->presets.currentIndex();
+        REQUIRE(index >= 0);
+        const auto& preset = shipped[static_cast<std::size_t>(index)];
+        CHECK(preset.name == renamed.is);
+        // A star on it by its old name, in whichever category it shipped, follows it.
+        const std::string was = "/" + std::string(renamed.was);
+        const std::string is = preset.category + "/" + std::string(renamed.is);
+        CHECK(std::ranges::any_of(ln::kRenamedFavourites,
+                                  [&](const auto& r) { return r.was.ends_with(was) && r.is == is; }));
+    }
+}

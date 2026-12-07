@@ -48,7 +48,7 @@
     "padProgram": "Strata",
     "coreMode": "Analog Reese",
     "filt1Mode": "Post-P1",
-    "driveType": "Curry",
+    "driveType": "Mid Drive",
     "filt2Mode": "Dual Notch",
     "outputGain": -1.1,
     "strataDir": "Forward",
@@ -154,7 +154,7 @@
     "macroNames": [
         "Snarl",
         "Notch",
-        "Curry",
+        "Drive",
         "Detune",
         "Stack",
         "Slice",

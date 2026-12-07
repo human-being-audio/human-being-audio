@@ -26,6 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # The release tags: test_released_names.py reads the names a release newer than its fixture shipped.
+          fetch-depth: 0
           # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
           sparse-checkout: |
             /*
@@ -34,7 +36,7 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: .cpm-cache
-          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
+          key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-

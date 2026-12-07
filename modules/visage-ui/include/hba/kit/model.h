@@ -22,6 +22,9 @@
 namespace visage {
 class Frame;
 }
+namespace hba::core {
+class MidiLearn;
+}
 
 namespace hba::kit {
 
@@ -43,6 +46,9 @@ struct ParamInfo {
     float major = 0.0f;
     float minor = 0.0f;
     float pxPerUnit = 0.0f; // design pixels per display unit
+    // What it does to the sound, in one sentence (hba/core/param_help.h): the hover text and a screen reader's
+    // description. Empty: no hover text.
+    std::string_view description;
 
     bool log() const { return skew == 0.0f && min > 0.0f; }
 };
@@ -177,6 +183,22 @@ class Model {
     virtual std::vector<std::string> favourites() const { return {}; }
     virtual bool setFavourites(const std::vector<std::string>& /*keys*/) { return false; }
 
+    // The library's actions on preset files (indices as presets() lists them), set by the plug-in's editor
+    // (hba::host::StudioPluginEditor) for every product; each asks and reports in its own dialogs. Unset where
+    // nothing hosts the editor, the library offers none. Only the player's own presets (`owned`) can be renamed,
+    // exported or moved to the trash.
+    struct PresetFiles {
+        std::function<bool(int index)> owned;
+        std::function<void(int index)> rename;
+        std::function<void(int index)> trash;
+        std::function<void(int index)> exportFile;
+        std::function<void()> import;
+        std::function<void()> showFolder;
+    };
+    PresetFiles presetFiles;
+    // Counts the changes those actions made to the list of presets, so the library reads it again.
+    int presetFilesChanged = 0;
+
     virtual int curveCount() const { return 0; }
     virtual std::string curveName(int index) const { return "Curve " + std::to_string(index + 1); }
     virtual hba::dsp::Curve curve(int /*index*/) const { return {}; }
@@ -225,6 +247,10 @@ class Model {
 
     // Called once per frame before anything ticks: pick up what the engine reported since the last.
     virtual void refreshVisuals() {}
+
+    // The instance's MIDI learn (hba/core/midi_learn.h), which knows parameters by key; null where no MIDI reaches
+    // the parameters, and then no control offers to learn one.
+    virtual hba::core::MidiLearn* midiLearn() const { return nullptr; }
 
     virtual bool canUndo() const { return false; }
     virtual bool canRedo() const { return false; }

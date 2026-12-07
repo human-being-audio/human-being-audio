@@ -30,7 +30,7 @@
     "filterRouting": "Serial 4",
     "cutoffLink": false,
     "keyTrack": 0.65,
-    "satType": "Rate+Follow",
+    "satType": "Key Crush",
     "satPost": false,
     "ladderPreSat": true,
     "vintageAir": "Disperser",

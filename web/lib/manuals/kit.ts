@@ -17,6 +17,45 @@ export const HISTORY_DEPTH: { default: number } & Partial<
   ligature: 96,
 };
 
+// The controllers each product plays itself, which MIDI learn refuses: the hba::core constants in the
+// `learn_` member of the product's PluginProcessor.h.
+export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
+  aperture: [1, 74],
+  bench: [1],
+  conduit: [1],
+  continuum: [1],
+  crestline: [1, 74],
+  cutline: [64],
+  datum: [],
+  diptych: [1, 74],
+  ligature: [],
+  lineage: [1, 64, 74],
+  "livecut-redux": [1, 74],
+  "pole-field": [1, 74],
+  "prism-vein": [1, 64],
+  remanence: [1, 74],
+  "strike-body": [],
+  "torus-glide": [1, 64, 74],
+  "tract-form": [1, 64, 74],
+  valence: [1, 64, 74],
+};
+
+const CC_ROLE: Record<number, string> = {
+  1: "CC 1, the mod wheel",
+  64: "CC 64, the sustain pedal",
+  74: "CC 74, MPE slide",
+};
+
+const listed = (items: readonly string[]): string =>
+  items.length < 2
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+const playedText = (name: string, ccs: readonly number[]): string =>
+  ccs.length === 0
+    ? ""
+    : ` ${name} plays ${listed(ccs.map((cc) => CC_ROLE[cc] ?? `CC ${cc}`))} itself, so ${ccs.length === 1 ? "it is" : "they are"} not learned either.`;
+
 const MOD = "⌘ (Ctrl on Windows and Linux)";
 
 export const kitSections = (
@@ -29,7 +68,9 @@ export const kitSections = (
       body: [
         `The top bar holds ${name}’s wordmark (click it for About), the preset’s name between ‹ and › arrows, A and B, Undo, Redo and the meter. The arrows step through the presets and wrap around at either end. Click the preset’s name to open the library and again to close it. Right-click the name for the preset menu, which has one submenu per category, ${name}’s own preset actions if it has any, Save User Preset…, and a copy between A and B.`,
         "The library lays the presets out in four columns. Its tabs are All, Favourites and each category, each with its count. Type in Search presets to narrow the list: every word you type must appear in a preset’s name or category, in any case, and Escape clears the field. Click a preset to load it, and click its star to keep it in Favourites. The arrow keys load as they move: Left and Right go one preset, and Up and Down one row. Where a preset carries a fingerprint, it is a strip of 24 band levels from 40 Hz to 20 kHz, measured from the plug-in’s own engine, so you can see a preset’s balance before you hear it.",
-        `Factory presets are sorted by category, then by name. Presets you save are .json files in Music/Human Being Audio/${name}/Presets: ~/Music on macOS and Linux, and your Music folder on Windows. They are listed under User after the factory presets. The library reads the folder again each time it opens, so a preset you delete there is gone the next time you open it. Favourites are kept beside it in Library/Favourites.json, so every copy of ${name} shares them.`,
+        `Factory presets are sorted by category, then by name. Presets you save are .json files in Music/Human Being Audio/${name}/Presets: ~/Music on macOS and Linux, and your Music folder on Windows. They are listed after the factory presets: those at the top of the folder under User, and those in a folder inside it as a category named for that folder (folders inside it count toward it). The library reads the folder again each time it opens, so a preset you delete there is gone the next time you open it. Favourites are kept beside it in Library/Favourites.json, so every copy of ${name} shares them.`,
+        `Along the library’s foot are Import…, Export…, Rename…, Move to Trash… (Move to Recycle Bin… on Windows) and Show Folder, and right-clicking a preset offers the same. They act on your own presets: a factory preset loads, but it is not renamed, exported or moved to the trash. With one of yours picked, F2 renames it and Delete moves it to the trash after asking. Renaming or importing never overwrites a preset without asking: when the name is taken you choose to replace that preset, which goes to the trash, or to pick another name. A renamed preset keeps its star. Import takes one or more preset files and saves each in the folder under its own name; a file from a newer version of ${name}, or one that is not a ${name} preset, is refused with the reason. Show Folder opens the folder in Finder, Explorer or your file manager.`,
+        `Your host’s program list (a VST3 host’s Program menu, or an Audio Unit’s factory presets) is ${name}’s factory presets, in a fixed order that new presets join at the end. Picking one loads it as the library does; with the editor open it is one step of Undo. The host shows the factory preset last loaded from either place: loading one of your own presets, or changing a control, leaves it as it was. A session reopens on the program it was saved on, and picking that program again changes nothing, so your edits are never undone that way. To go back to a preset as it shipped, load it in the library.`,
       ],
       id: "presets",
       title: "Presets and the library",
@@ -72,6 +113,16 @@ export const kitSections = (
       ],
       id: "values",
       title: "Typed values and the keyboard",
+    },
+    {
+      body: [
+        "Right-click a control or macro, pick Learn MIDI CC, and move a knob, fader or pedal on your MIDI controller. The control takes that controller without moving, and from then on the controller moves it on any MIDI channel: the control follows, the sound takes each move as it takes automation, and your host is told the new value. Across the controller’s travel from 0 to 127 a value covers its whole range, a control with named steps goes through them in order, and a switch turns on at 64. A setting your host does not automate can’t be learned, and its menu says so instead. A learned control’s menu names its controller, as Forget MIDI CC 20, and sliders with room for it, switches and macros also show it in small type.",
+        "While a control waits for a controller it is outlined and shows MIDI. Press Escape or click anywhere to stop waiting, and only one control waits at a time. Each controller moves one control and each control answers to one controller, so learning a controller that already moves something takes it from there, and the editor says from what. To let a controller go, right-click its control and pick Forget MIDI CC.",
+        `Some controllers are never learned, and the editor says why when you move one: bank select (CC 0 and 32), data entry (CC 6 and 38), the RPN and NRPN numbers (CC 96 to 101) and the channel-mode messages (CC 120 to 127).${playedText(name, PLAYED_CCS[slug])}`,
+        `What you learn is saved with your session and belongs to this one instance of ${name}: loading a preset, switching between A and B, and Undo leave it as it is. In the standalone app, turn your controller on first: click Options, choose Audio/MIDI Settings…, and tick it under Active MIDI inputs.`,
+      ],
+      id: "midi",
+      title: "MIDI learn",
     },
   ];
 };

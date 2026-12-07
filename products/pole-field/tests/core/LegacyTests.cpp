@@ -3,11 +3,13 @@
 // by 1.1.3's own code (a session's state and a user preset) or shipped with it (its factory bank).
 #include "pf/legacy.h"
 #include "pf/preset.h"
+#include "pf/renamed.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -131,17 +133,25 @@ const hba::dsp::Curve kOldLanesCurve = hba::dsp::curves::make({{0.0f, -1.0f, 0.3
 } // namespace
 
 TEST_CASE("1.1.3's factory bank converts to the bank 1.2 ships, but for the macros", "[core][preset][legacy]") {
-    // 1.2's factory presets were converted from 1.1's by these rules, and their macros written after.
+    // 1.2's factory presets were converted from 1.1's by these rules, and their macros written after; a preset
+    // renamed since is the one it became.
+    std::map<std::string, pf::Preset, std::less<>> bank;
+    for (const auto& entry : std::filesystem::directory_iterator(PF_PRESET_DIR))
+        if (auto preset = pf::parsePreset(readText(entry.path())))
+            bank.emplace(preset->name, std::move(*preset));
     int count = 0;
+    std::size_t renamed = 0;
     for (const auto& entry : std::filesystem::directory_iterator(kOld / "factory")) {
         CAPTURE(entry.path().filename().string());
         std::string error;
         const auto converted = pf::parsePreset(readText(entry.path()), &error);
         CAPTURE(error);
         REQUIRE(converted.has_value());
-        const auto shipped = pf::parsePreset(readText(std::filesystem::path(PF_PRESET_DIR) / entry.path().filename()));
-        REQUIRE(shipped.has_value());
-        CHECK(converted->name == shipped->name);
+        const auto name = hba::core::renamedTo(converted->name, pf::kRenamedPresets);
+        renamed += name != converted->name ? 1 : 0;
+        const auto found = bank.find(name);
+        REQUIRE(found != bank.end());
+        const auto* shipped = &found->second;
         CHECK(converted->category == shipped->category);
         for (const auto& s : pf::kParams) {
             INFO(s.key);
@@ -169,6 +179,7 @@ TEST_CASE("1.1.3's factory bank converts to the bank 1.2 ships, but for the macr
         ++count;
     }
     CHECK(count == 46);
+    CHECK(renamed == pf::kRenamedPresets.size());
 }
 
 TEST_CASE("A user preset 1.1.3 saved converts lane by lane", "[core][preset][legacy]") {

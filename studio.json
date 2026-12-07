@@ -294,6 +294,17 @@
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
+    },
+    "crestline": {
+      "name": "Crestline",
+      "artifacts": "plugin/Crestline_artefacts/Release",
+      "bundle": "com.humanbeingmusic.crestline",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Crst",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19,
+      "firstEdition": 2027
     }
   }
 }

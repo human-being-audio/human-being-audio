@@ -77,7 +77,7 @@ TABLE = {
         "Tail: tight -0.4",
         "Room: roomAmt 0.84, tight -0.15",
     ],
-    "02 Mefjus Steel Snap": [
+    "02 Steel Snap": [
         "Bright: wireTone 0.48, clickTone 0.45",
         "Pitch: bodyHz 0.25, shellTune 0.2",
         "Snap: tight 0.4",
@@ -147,7 +147,7 @@ TABLE = {
         "Tail: wireDecay 0.35",
         "Room: roomAmt 0.62, tight -0.15",
     ],
-    "13 Hyperpop SOPHIE Slap": [
+    "13 Hyperpop Slap": [
         "Bright: wireTone 0.35, shellDamp -0.48",
         "Pitch: bodyHz 0.25, shellTune 0.25",
         "Snap: tight 0.4",

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/kit/script.h>
 
+#include <hba/core/midi_learn.h>
+#include <hba/core/param_math.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -60,6 +63,43 @@ std::optional<float> readCurve(const Model& model, const std::string& key) {
     return std::nullopt;
 }
 
+// The preset list as the library shows it: "presets.count", "presets.in.Sirens" (how many in a category),
+// "presets.named.Siren_Wash" (1 when one is listed by that name; '_' stands for a space).
+std::optional<float> readPresets(const Model& model, const std::string& key) {
+    if (key.rfind("presets.", 0) != 0)
+        return std::nullopt;
+    const auto list = model.presets();
+    if (key == "presets.count")
+        return static_cast<float>(list.size());
+    const auto spaced = [](std::string s) {
+        std::replace(s.begin(), s.end(), '_', ' ');
+        return s;
+    };
+    for (const auto* field : {"presets.in.", "presets.named."}) {
+        const std::string prefix = field;
+        if (key.rfind(prefix, 0) != 0)
+            continue;
+        const std::string want = spaced(key.substr(prefix.size()));
+        const bool byCategory = prefix == "presets.in.";
+        return static_cast<float>(std::count_if(
+            list.begin(), list.end(), [&](const PresetInfo& p) { return (byCategory ? p.category : p.name) == want; }));
+    }
+    return std::nullopt;
+}
+
+std::optional<visage::KeyCode> keyNamed(const std::string& name) {
+    using K = visage::KeyCode;
+    static const std::pair<const char*, K> keys[] = {
+        {"F2", K::F2},         {"Delete", K::Delete}, {"Backspace", K::Backspace},
+        {"Return", K::Return}, {"Escape", K::Escape}, {"Tab", K::Tab},
+        {"Space", K::Space},   {"Left", K::Left},     {"Right", K::Right},
+        {"Up", K::Up},         {"Down", K::Down}};
+    for (const auto& [n, code] : keys)
+        if (name == n)
+            return code;
+    return std::nullopt;
+}
+
 std::optional<float> readValue(const Model& model, const std::string& key, const ScriptHooks& hooks) {
     if (hooks.value)
         if (auto v = hooks.value(key))
@@ -67,6 +107,8 @@ std::optional<float> readValue(const Model& model, const std::string& key, const
     if (auto id = findKey(model, key))
         return model.get(*id);
     if (auto v = readCurve(model, key))
+        return v;
+    if (auto v = readPresets(model, key))
         return v;
     if (key.rfind("route.", 0) != 0)
         return std::nullopt;
@@ -102,11 +144,83 @@ std::optional<float> readValue(const Model& model, const std::string& key, const
     }
     return std::nullopt;
 }
+
+// The hover text: "tip" (1 while one shows), "tip.clear" (1 when it lies inside the editor and off the control it
+// describes), "tip.KEY" (1 when it describes parameter KEY).
+std::optional<float> readTip(Shell& shell, const Model& model, const std::string& key) {
+    if (key != "tip" && key.rfind("tip.", 0) != 0)
+        return std::nullopt;
+    const auto tip = shell.tip();
+    if (key == "tip")
+        return tip ? 1.0f : 0.0f;
+    if (!tip)
+        return std::nullopt;
+    if (key == "tip.clear") {
+        const auto& b = tip->box;
+        const auto& o = tip->owner;
+        const auto& window = shell.rootFrame();
+        const bool inside =
+            b.x() >= 0.0f && b.y() >= 0.0f && b.right() <= window.width() && b.bottom() <= window.height();
+        const bool covers = b.x() < o.right() && o.x() < b.right() && b.y() < o.bottom() && o.y() < b.bottom();
+        return inside && !covers ? 1.0f : 0.0f;
+    }
+    const auto id = findKey(model, key.substr(4));
+    if (!id)
+        return std::nullopt;
+    return tip->param == *id ? 1.0f : 0.0f;
+}
+
+// MIDI learn: "learn.waiting" (1 while a control waits for a controller), "learn.keys" (1 while that waiting holds
+// the keyboard), "learn.notice" (1 while the editor says what came of it), "learn.KEY" (the controller that moves
+// parameter KEY, -1 for none).
+std::optional<float> readLearn(Shell& shell, const Model& model, const std::string& key) {
+    const auto* table = model.midiLearn();
+    if (table == nullptr || key.rfind("learn.", 0) != 0)
+        return std::nullopt;
+    if (key == "learn.waiting")
+        return table->armed() != hba::core::MidiLearn::kNone ? 1.0f : 0.0f;
+    if (key == "learn.keys")
+        return shell.learnHoldsKeys() ? 1.0f : 0.0f;
+    if (key == "learn.notice") {
+        const auto& l = shell.context().learning;
+        return !l.notice.empty() && shell.context().now < l.noticeUntil ? 1.0f : 0.0f;
+    }
+    const int index = table->indexOf(key.substr(6));
+    if (index == hba::core::MidiLearn::kNone)
+        return std::nullopt;
+    return static_cast<float>(table->ccOf(index));
+}
+
+// A controller as the table takes it: learned while a control waits, else a move of what it learned, which the
+// harness sets through the kit's own mapping of the parameter (the plug-in's JUCE range is the shared processor
+// test's to check, hba/host/midi_learn.h being out of the harness's reach).
+bool controller(Model& model, const ScriptHooks& hooks, int cc, int value) {
+    auto* table = model.midiLearn();
+    if (table == nullptr)
+        return false;
+    int index = hba::core::MidiLearn::kNone;
+    float normalised = 0.0f;
+    if (!table->onController(cc, value, index, normalised))
+        return true;
+    if (const auto id = findKey(model, std::string(table->key(index))); id && hooks.setParam) {
+        const auto& p = model.param(*id);
+        hooks.setParam(
+            *id, hba::core::fromNormalisedLogSkew(normalised, p.min, p.max, p.def, p.skew, p.kind == Kind::continuous));
+    }
+    return true;
+}
 } // namespace
 
 int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& hooks) {
     using P = Shell::Pointer;
     const auto open = [&hooks] { return hooks.openGestures ? hooks.openGestures() : 0; };
+    const auto read = [&](const std::string& key) {
+        if (auto v = readTip(shell, model, key))
+            return v;
+        if (auto v = readLearn(shell, model, key))
+            return v;
+        return readValue(model, key, hooks);
+    };
     std::string line;
     bool shift = false, alt = false, right = false;
     int failures = 0;
@@ -141,6 +255,11 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             shift = v != 0;
         } else if (cmd == "move" && ls >> x >> y) {
             shell.pointer(P::move, x, y, shift);
+        } else if (cmd == "hover" && ls >> x >> y) { // the pointer comes to rest there for MS of editor time
+            int ms = 1000;
+            ls >> ms;
+            shell.pointer(P::move, x, y, shift);
+            shell.advance(std::max(1, static_cast<int>(std::lround(static_cast<double>(ms) * 60.0 / 1000.0))));
         } else if (cmd == "down" && ls >> x >> y) {
             shell.pointer(P::move, x, y, shift);
             shell.pointer(P::down, x, y, shift);
@@ -153,6 +272,44 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             shell.pointer(P::up, x, y, shift);
         } else if (cmd == "wheel" && ls >> x >> y >> d) {
             shell.pointer(P::wheel, x, y, shift, d);
+        } else if (cmd == "key") { // a key pressed on the control last clicked: "key F2", "key Delete"
+            std::string name;
+            ls >> name;
+            const auto code = keyNamed(name);
+            if (!code || !shell.key(*code)) {
+                std::cerr << "key " << name << ": " << (code ? "nothing took it" : "unknown key") << "\n";
+                ++failures;
+            }
+        } else if (cmd == "choose") { // the rest of the line: the start of an option's name on the menu last opened
+            std::string label;
+            std::getline(ls, label);
+            if (!label.empty() && label.front() == ' ')
+                label.erase(0, 1);
+            if (!shell.choose(label)) {
+                std::cerr << "choose " << label << ": no such option on an open menu\n";
+                ++failures;
+            }
+        } else if (cmd == "offers" || cmd == "greyed" || cmd == "lacks") {
+            // The menu last opened has this option enabled, has it greyed, or has none so named.
+            std::string label;
+            std::getline(ls, label);
+            if (!label.empty() && label.front() == ' ')
+                label.erase(0, 1);
+            const auto offered = shell.offers(label);
+            if (cmd == "lacks" ? offered.has_value() : !offered || *offered != (cmd == "offers")) {
+                const char* found = !offered ? "no such option" : *offered ? "it is enabled" : "it is greyed";
+                std::cerr << cmd << " " << label << ": " << found << "\n";
+                ++failures;
+            }
+        } else if (cmd == "dismiss") { // closes the menu last opened without choosing
+            shell.dismiss();
+        } else if (cmd == "cc") { // a MIDI controller: CC VALUE (0..127)
+            int cc = -1, value = 0;
+            ls >> cc >> value;
+            if (!controller(model, hooks, cc, value)) {
+                std::cerr << "cc: this editor has no MIDI learn\n";
+                ++failures;
+            }
         } else if (cmd == "tick") {
             int n = 1;
             ls >> n;
@@ -161,6 +318,10 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             int n = 120;
             ls >> n;
             std::printf("frame = %.2f ms over %d frames\n", shell.measureFrame(n), n);
+        } else if (cmd == "size") { // the editor at this percent of its design size, as the size menu shows it
+            float percent = 100.0f;
+            ls >> percent;
+            shell.showAt(percent / 100.0f);
         } else if (cmd == "still") { // at rest: none of the next N frames redraws anything
             int n = 60;
             ls >> n;
@@ -181,7 +342,7 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
         } else if (cmd == "print") {
             std::string key;
             ls >> key;
-            if (auto v = readValue(model, key, hooks))
+            if (auto v = read(key))
                 std::cout << key << " = " << *v << "  (gestures open: " << open() << ")\n";
         } else if (cmd == "expect") { // the value a parameter (or a route) must hold here
             std::string key;
@@ -189,7 +350,7 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             ls >> key >> want;
             if (!(ls >> tolerance))
                 tolerance = 1.0e-3f * std::max(1.0f, std::abs(want));
-            const auto value = readValue(model, key, hooks);
+            const auto value = read(key);
             const float got = value ? *value : std::nanf("");
             if (!value || !(std::abs(got - want) <= tolerance)) {
                 std::cerr << "expect " << key << ": got " << got << ", wanted " << want << "\n";

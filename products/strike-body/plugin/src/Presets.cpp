@@ -2,6 +2,7 @@
 #include "Presets.h"
 
 #include "StrikeBodyPresetsData.h"
+#include "sb/renamed.h"
 
 #include <hba/host/preset_bank.h>
 
@@ -22,6 +23,8 @@ int categoryOrder(const std::string& cat) {
 
 std::optional<PresetData> Presets::parseJson(std::string_view json) { return parsePresetJson(json); }
 
+std::optional<PresetData> Presets::parseUser(std::string_view json) { return parseJson(json); }
+
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Strike Body", "Presets"); }
 
 Presets::Presets(juce::AudioProcessorValueTreeState& state, hba::host::CurveStore<kModCurveCount>& curves,
@@ -39,7 +42,7 @@ void Presets::scanPresets() {
         StrikeBodyPresetsData::namedResourceList, StrikeBodyPresetsData::originalFilenames,
         StrikeBodyPresetsData::namedResourceListSize, StrikeBodyPresetsData::getNamedResource, parseJson, categoryOrder,
         true);
-    hba::host::appendUserPresets(presets_, userDirectory(), parseJson, "User", false);
+    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, "User", false);
 }
 
 std::vector<ui::PresetEntry> Presets::entries() const {
@@ -113,7 +116,8 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
 
 void Presets::reloadFromState() {
     if (state_.state.hasProperty(kPresetProp))
-        currentName_ = state_.state.getProperty(kPresetProp).toString().toStdString();
+        currentName_ = hba::host::presetNameNow(
+            presets_, state_.state.getProperty(kPresetProp).toString().toStdString(), kRenamedPresets);
     else
         currentName_.clear();
     syncIndexFromName();

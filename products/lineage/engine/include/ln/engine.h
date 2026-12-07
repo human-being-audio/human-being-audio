@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Lineage 2.0 real-time engine: 7-voice oversampled Reese/Virus core, dual filters,
+// Lineage 2.0 real-time engine: 7-voice oversampled Reese/digital core, dual filters,
 // 14-mode ADAA2/Spice/Rate+Follow shaper, 6-stage dispersion, 3-band density,
 // mipmapped polyphonic multi-generation Strata resampler, 6 unified modulators,
 // 32-slot matrix with MapCurve responses, and phase-locked mono sub anchor.

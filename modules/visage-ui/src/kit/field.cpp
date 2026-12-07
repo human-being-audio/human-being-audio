@@ -25,7 +25,7 @@ EditField::EditField(Context& context, std::string name) : visage::TextEditor(na
 }
 
 void EditField::style(float designSize) {
-    setFont(hba::ui::fontPx(context_.px(designSize), Weight::regular));
+    setFont(hba::ui::fontPx(context_.textPx(designSize), Weight::regular));
     setBackgroundRounding(context_.px(4.0f));
     setMargin(context_.px(7.0f), 0.0f);
 }

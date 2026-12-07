@@ -2,6 +2,7 @@
 #include "Presets.h"
 
 #include "Parameters.h"
+#include "ap/renamed.h"
 #include <AperturePresetsData.h>
 #include <hba/core/preset_json.h>
 #include <hba/host/preset_bank.h>
@@ -47,12 +48,12 @@ void Presets::scan() {
     presets_ = hba::host::scanFactoryPresets<Preset>(
         AperturePresetsData::namedResourceList, nullptr, AperturePresetsData::namedResourceListSize,
         AperturePresetsData::getNamedResource, parseFactory, categoryRank, false);
-    hba::host::appendUserPresets(
-        presets_, userDirectory(), [this](std::string_view json) { return parseUser(json); }, kUserCategory, true);
+    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, kUserCategory, true);
 }
 
 std::string Presets::currentName() const {
-    return state_.state.getProperty(kPresetName, kDefaultPreset).toString().toStdString();
+    return hba::host::presetNameNow(
+        presets_, state_.state.getProperty(kPresetName, kDefaultPreset).toString().toStdString(), kRenamedPresets);
 }
 
 void Presets::setCurrentName(const std::string& name) { state_.state.setProperty(kPresetName, toJuce(name), nullptr); }

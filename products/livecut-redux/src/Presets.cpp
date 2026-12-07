@@ -2,6 +2,7 @@
 #include "Presets.h"
 
 #include "Parameters.h"
+#include "lc/renamed.h"
 
 #include <LivecutPresetsData.h>
 #include <hba/core/preset_json.h>
@@ -53,9 +54,8 @@ void Presets::scan() {
             return preset && !preset->name.empty() ? preset : std::nullopt;
         },
         categoryRank, false);
-    hba::host::appendUserPresets(
-        presets_, userDirectory(), hba::host::earlierUserPresetDirectory("Livecut Redux"),
-        [this](std::string_view json) { return parseUser(json); }, kUserCategory);
+    hba::host::appendUserPresets(presets_, userDirectory(), hba::host::earlierUserPresetDirectory("Livecut Redux"),
+                                 parseUser, kUserCategory);
     // As the host will hold them, so a preset's values are the values it plays.
     for (auto& preset : presets_)
         preset.params = settled(preset.params);
@@ -137,9 +137,11 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
 }
 
 void Presets::reloadFromState() {
-    currentName_ = state_.state.hasProperty(kPresetName)
-                       ? state_.state.getProperty(kPresetName).toString().toStdString()
-                       : std::string{};
+    currentName_ =
+        state_.state.hasProperty(kPresetName)
+            ? hba::host::presetNameNow(presets_, state_.state.getProperty(kPresetName).toString().toStdString(),
+                                       lc::kRenamedPresets)
+            : std::string{};
     syncIndexFromName();
 }
 

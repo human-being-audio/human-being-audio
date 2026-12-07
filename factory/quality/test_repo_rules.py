@@ -1,5 +1,7 @@
 import functools
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -262,28 +264,171 @@ class ManualTests(unittest.TestCase):
             "c: no test under products/c/tests compares products/c/docs/parameters.json with the table",
         ])
 
+    def test_described_products_keep_a_sentence_for_every_parameter(self):
+        gaps = repo_rules.description_gaps(repo_rules.studio_products(), repo_rules.DESCRIBED_PRODUCTS,
+                                           repo_rules.DESCRIPTIONS_TO_DO)
+        if gaps:
+            self.fail("Every product is on DESCRIBED_PRODUCTS or DESCRIPTIONS_TO_DO (factory/quality/repo_rules.py). "
+                      "Each parameter of a described product has one sentence in the product's core param_help.h "
+                      "(like products/diptych/core/include/dp/param_help.h): what the control does to the sound, "
+                      f"checked against the DSP, at most {repo_rules.DESCRIPTION_MAX_CHARS} characters, not opening "
+                      "with its name. Write it, then regenerate the reference with "
+                      "`python3 factory/manuals/parameters.py <slug>`. Do not move a product to the described list "
+                      "with vague sentences:\n" + "\n".join(gaps))
+
+    def test_description_gaps_name_each_problem(self):
+        def reference(*parameters):
+            return json.dumps({"product": "x", "parameters": list(parameters)})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = {
+                "a": reference({"id": "gain", "name": "Gain", "description": "Sets the level."}, {"id": "mix"}),
+                "b": reference({"id": "mix", "name": "Mix", "description": "Blends dry and wet."}),
+                "c": reference({"id": "drive", "name": "Drive", "description": "Drive pushes it. Then more"},
+                               {"id": "tone", "name": "Tone", "description": "Tilts it." + " so" * 40 + "."}),
+            }
+            for slug, text in files.items():
+                path = root / f"products/{slug}/docs/parameters.json"
+                path.parent.mkdir(parents=True)
+                path.write_text(text)
+            gaps = repo_rules.description_gaps(["a", "b", "c", "d"], ["a", "d", "gone"], ["b", "c", "d"], root)
+            unlisted = repo_rules.description_gaps(["a", "e"], ["a"], [], root)
+            counts = repo_rules.description_counts(["a", "b", "c"], root)
+        self.assertEqual(gaps, [
+            "gone: listed in DESCRIBED_PRODUCTS but not a product",
+            "a: no sentence for mix",
+            "b: every parameter has its sentence; move it to DESCRIBED_PRODUCTS",
+            "c: every parameter has its sentence; move it to DESCRIBED_PRODUCTS",
+            "c: drive's sentence is not one sentence ending in a full stop",
+            "c: drive's sentence begins with its name",
+            "c: tone's sentence is not one sentence ending in a full stop",
+            "c: tone's sentence is 130 characters, over 120",
+            "d: on both DESCRIBED_PRODUCTS and DESCRIPTIONS_TO_DO",
+            "d: no sentence for any parameter",
+        ])
+        self.assertEqual(unlisted, [
+            "a: no sentence for mix",
+            "e: on neither list; describe every parameter and add it to DESCRIBED_PRODUCTS, or add it to "
+            "DESCRIPTIONS_TO_DO",
+        ])
+        self.assertEqual(counts, {"a": (1, 2), "b": (1, 1), "c": (2, 2)})
+
 
 class CatalogueNameTests(unittest.TestCase):
     def test_trademarks_claim_every_product_name(self):
         gaps = repo_rules.trademark_gaps()
         if gaps:
             self.fail(f"{repo_rules.TRADEMARKS} claims each product's name as a mark, so every product in "
-                      "studio.json must be named in its '## The marks' section. Add these names to the list of "
-                      "product names there, in studio.json's order:\n" + "\n".join(gaps))
+                      "studio.json, and every companion plug-in under a product's 'companions', must be named in "
+                      "its '## The marks' section. Add these names to the list of product names there, in "
+                      "studio.json's order:\n" + "\n".join(gaps))
 
     def test_catalogue_name_gaps_name_each_product_left_out(self):
-        studio = json.dumps({"products": {"ab": {"name": "Ab", "tier": "paid"}, "cd": {"name": "Cd Ef"},
-                                          "gh": {"name": "Gh", "tier": "free"}}})
+        studio = json.dumps({"products": {"ab": {"name": "Ab", "tier": "paid",
+                                                 "companions": {"AbLink": {"name": "Ab Link"},
+                                                                "AbStage": {"name": "Ab Stage"}}},
+                                          "cd": {"name": "Cd Ef"}, "gh": {"name": "Gh", "tier": "free"}}})
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_tree(root, {
                 "studio.json": studio,
-                repo_rules.TRADEMARKS: "# Policy\n\nAb, Cd and Gh.\n\n## The marks\n\nThe names Ab and Cd-Ef.\n\n"
-                                       "## Other\n\nCd Ef and Gh.\n",
+                repo_rules.TRADEMARKS: "# Policy\n\nAb, Cd and Gh.\n\n## The marks\n\nThe names Ab, Ab Link and "
+                                       "Cd-Ef.\n\n## Other\n\nCd Ef, Ab Stage and Gh.\n",
             })
-            self.assertEqual(repo_rules.trademark_gaps(root), ["Cd Ef (cd)", "Gh (gh)"])
+            self.assertEqual(repo_rules.trademark_gaps(root),
+                             ["Ab Stage (ab/AbStage)", "Cd Ef (cd)", "Gh (gh)"])
             (root / repo_rules.TRADEMARKS).write_text("Ab, Cd Ef and Gh.\n", encoding="utf-8")
             self.assertEqual(repo_rules.trademark_gaps(root), ["TRADEMARKS.md: no '## The marks' section"])
+
+    def test_no_other_companys_product_or_artist_describes_ours(self):
+        hits, stale = repo_rules.other_name_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Another company's product name, an artist's name, or a name of ours retired because another "
+                      "maker used it first (RETIRED_NAMES) stands in shipped or published text "
+                      "(presets and their file and folder names, release notes, READMEs, press, parameter "
+                      "references, the website, the clips, brand art, patterns, installers, a plug-in's strings). "
+                      "Say what ours does in its own words. A label or preset renamed keeps its old name in "
+                      "products/<product>/core/include/<ns>/renamed.h, so old presets, sessions and favourites still "
+                      "load. Where the word is honest there (a credit to a person, the common noun it also is, or "
+                      "what a product works with, such as a DAW or a kit map), add (name, glob) naming that one file "
+                      "to ALLOWED_NAMES in factory/quality/repo_rules.py, with a comment saying why:\n"
+                      + "\n".join(hits))
+        if stale:
+            self.fail("Remove the entries of ALLOWED_NAMES in factory/quality/repo_rules.py that no longer match "
+                      "anything:\n" + "\n".join(stale))
+
+    def test_other_name_hits_read_what_ships_and_skip_the_rest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/ab/presets/02-mefjus-snap.json": '{"name": "Snap", "shaper": "Buchla"}\n',
+                "products/ab/README.md": "A ladder and an MS-20.\nA Nordic chill, a Moog-ish ladder.\n",
+                "products/ab/core/include/ab/params.h": ('// The Buchla 259 paper.\n'
+                                                         'auto x = "Warm 909"; auto y = virusGrain;\n'),
+                "products/ab/core/include/ab/renamed.h": 'Renamed r{"Buchla", "West Fold"};\n',
+                "products/ab/core/src/legacy.cpp": 'auto old = "Buchla";\n',
+                "products/ab/plugin/CMakeLists.txt": ('# Nord-grade\n'
+                                                      'juce_add_plugin(Ab DESCRIPTION "Nord-grade synth")\n'),
+                "products/ab/tests/core/Tests.cpp": 'CHECK(label == "Buchla");\n',
+                "products/ab/tools/assign.py": "# Like a Serum bank\n",
+                "web/lib/catalog.ts": 'const a = "with MPC swing";\nconst b = "Hyperpop slap";\n',
+                "web/public/audio/ab/04-sophie-slap.mp3": "",
+                "docs/notes.md": "Kemper\n",
+                "products/ab/brand/logo/ab-logotype.svg": "<text>Ab, after the Korg</text>\n",
+                "products/ab/patterns/akai-swing.json": "{}\n",
+                "products/ab/presets/Rhodes Keys/01-warm.json": '{"name": "Warm"}\n',
+                "products/ab/packaging/macos/scripts/preinstall": 'echo "Kemper"\n',
+                "modules/studio-ui/Product.h.in": '// Roland\nconstexpr auto kName = "@NAME@ for Serum users";\n',
+                "factory/release/windows.nsi": '!define WELCOME "Like a Nord"\n',
+                "factory/release/test_release.py": '"Nord"\n',
+                "products/ab/presets/03-red-chili.json": '{"name": "Red Chili", "drive": "Chili", "m": "Curry Drive"}\n',
+                "products/ab/core/include/ab/spice_drive.h": "// Spice\n",
+            })
+            hits, stale = repo_rules.other_name_hits(
+                files, allow=(("*", "products/*/core/include/*/renamed.h"), ("Buchla", "products/xy/legacy.cpp")),
+                root=root)
+            self.assertEqual(hits, [
+                "factory/release/windows.nsi:1: Nord",
+                "modules/studio-ui/Product.h.in:2: Serum",
+                "products/ab/README.md:1: MS-20",
+                "products/ab/README.md:2: Moog",
+                "products/ab/brand/logo/ab-logotype.svg:1: Korg",
+                "products/ab/core/src/legacy.cpp:1: Buchla",
+                "products/ab/packaging/macos/scripts/preinstall:1: Kemper",
+                "products/ab/patterns/akai-swing.json (its name): Akai",
+                "products/ab/plugin/CMakeLists.txt:2: Nord",
+                "products/ab/presets/02-mefjus-snap.json (its name): Mefjus",
+                "products/ab/presets/02-mefjus-snap.json:1: Buchla",
+                'products/ab/presets/03-red-chili.json:1: "Chili"',
+                "products/ab/presets/03-red-chili.json:1: Curry Drive",
+                "products/ab/presets/Rhodes Keys/ (its name): Rhodes",
+                "web/lib/catalog.ts:1: MPC",
+                "web/public/audio/ab/04-sophie-slap.mp3 (its name): SOPHIE",
+            ])
+            self.assertEqual(stale, ["('Buchla', 'products/xy/legacy.cpp')"])
+
+
+class FactoryPythonTests(unittest.TestCase):
+    def test_factory_python_imports_on_the_macos_system_python(self):
+        hits = repo_rules.newer_python_fstring_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("These f-strings hold a backslash or their own quote inside a {...} field. Python 3.12 reads "
+                      "that; the macOS system Python (3.9) cannot import the file, so the whole suite stops there. "
+                      "Compute the value before the f-string and put the name in the braces:\n" + "\n".join(hits))
+
+    @unittest.skipIf(sys.version_info < (3, 12), "the tokenizer splits f-strings from Python 3.12")
+    def test_newer_python_fstring_hits_find_a_backslash_or_a_reused_quote_in_a_field(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "factory/a.py": ("x = rf\"{n.replace(r'\\ ', '-')}\"\n"
+                                 "y = f\"{d[\"k\"]}\"\n"
+                                 "z = f\"{d['k']!r:>{w}} \\n\"\n"
+                                 "q = f'''{d[\"k\"]}'''\n"),
+                "research/b.py": "x = f\"{d[\"k\"]}\"\n",
+            })
+            self.assertEqual(repo_rules.newer_python_fstring_hits(files, root), ["factory/a.py:1", "factory/a.py:2"])
 
 
 class PaidVersionTests(unittest.TestCase):
@@ -624,6 +769,72 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             gaps = repo_rules.mono_to_stereo_gaps(["a", "b", "c"], set(files), root)
         self.assertEqual(gaps, ["b: no test under products/b/tests plays a mono track onto a stereo output"])
 
+    def test_midi_learn_reserves_exactly_the_controllers_each_product_plays(self):
+        gaps = repo_rules.played_controller_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("A controller a product plays itself (its MidiExpressionParser sink's onModWheel, onSustain "
+                      "or onTimbre with a body, a sustain-pedal test, getControllerNumber() == N) is one MIDI learn "
+                      "must refuse, and one it refuses must be one the product plays. List exactly those in the "
+                      "`learn_` member of its PluginProcessor.h, with the constants of "
+                      f"{repo_rules.MIDI_LEARN_CORE} (add one there for a new controller), then match "
+                      "PLAYED_CCS in web/lib/manuals/kit.ts:\n" + "\n".join(gaps))
+
+    def test_played_controller_gaps_read_the_sink_the_pedal_and_controller_numbers(self):
+        core = ('inline const MidiLearn::Reserved kModWheelCc{1, "plays the Wheel source"};\n'
+                'inline const MidiLearn::Reserved kSustainCc{64, "is the sustain pedal"};\n'
+                'inline const MidiLearn::Reserved kSlideCc{74, "plays the Slide source"};\n')
+        sink = ("void onModWheel(float v) noexcept { engine.setModWheel(v); }\n"
+                "void onSustain(bool) noexcept {}\n"
+                "void onTimbre(float v) noexcept {\n    slide = v;\n}\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                repo_rules.MIDI_LEARN_CORE: core,
+                "products/a/plugin/src/PluginProcessor.h":
+                    "hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc}};",
+                "products/a/plugin/src/PluginProcessor.cpp": sink,
+                "products/b/plugin/src/PluginProcessor.h":
+                    "hba::host::MidiLearn learn_{*this,\n {hba::core::kSustainCc, hba::core::kSlideCc},\n"
+                    " {{\"x\", \"y\"}}};",
+                "products/b/plugin/src/PluginProcessor.cpp": "if (msg.isSustainPedalOn()) down = true;",
+                "products/c/plugin/src/PluginProcessor.cpp": "// learn_ is not here",
+                "products/d/src/PluginProcessor.h": "hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc}};",
+                "products/d/src/PluginProcessor.cpp":
+                    "if (msg.getControllerNumber() == 1) wheel = v; else if (msg.getControllerNumber() == 0) bank();",
+                "products/e/plugin/src/PluginProcessor.h": "hba::host::MidiLearn learn_{*this, {hba::core::kBogusCc}};",
+                "products/e/tests/T.cpp": "if (msg.getControllerNumber() == 7) {}",
+            })
+            gaps = repo_rules.played_controller_gaps(["a", "b", "c", "d", "e"], set(files), root)
+        self.assertEqual(gaps, [
+            "a: plays CC 74 (products/a/plugin/src/PluginProcessor.cpp onTimbre) but learn_ does not reserve it",
+            "b: learn_ reserves CC 74, which nothing in its MIDI handling plays",
+            "c: no `hba::host::MidiLearn learn_{*this, {...}}` member in its plug-in sources",
+            "e: products/e/plugin/src/PluginProcessor.h reserves kBogusCc, not a constant of "
+            f"{repo_rules.MIDI_LEARN_CORE}",
+        ])
+
+    def test_every_product_runs_the_shared_processor_tests(self):
+        gaps = repo_rules.shared_processor_test_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("Each product's plug-in runs the shared processor tests in modules/plugin-host/tests: "
+                      "hba_product_tests builds them for a product made with hba_product_plugin; a product with its "
+                      "own test target adds each file to it:\n" + "\n".join(gaps))
+
+    def test_shared_processor_test_gaps_name_each_file_left_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/CMakeLists.txt": "hba_product_plugin(A)\nhba_product_tests(A)\n",
+                "products/b/CMakeLists.txt": "add_executable(BTests\n    t.cpp\n"
+                                             "    \"${R}/modules/plugin-host/tests/MidiLearnTests.cpp\")\n"
+                                             "# modules/plugin-host/tests/AboutTests.cpp\n",
+            })
+            gaps = repo_rules.shared_processor_test_gaps(["a", "b"], set(files), root)
+        self.assertEqual(gaps, [
+            "b: no test target builds modules/plugin-host/tests/ProgramListTests.cpp",
+            "b: no test target builds modules/plugin-host/tests/AboutTests.cpp",
+        ])
+
     def test_editors_do_not_own_history(self):
         hits = repo_rules.editor_history_hits(repo_rules.tracked_files())
         if hits:
@@ -661,6 +872,15 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("MSVC treats `getenv` and `sscanf` as errors. Use `juce::SystemStats::getEnvironmentVariable` "
                       "(or guard `_dupenv_s` under `#if defined(_WIN32)`) and `std::from_chars`:\n" + "\n".join(hits))
 
+    def test_plugins_send_nothing(self):
+        hits = repo_rules.network_code_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Plug-ins send nothing: no URL streams, downloads, sockets, web views or HTTP clients in "
+                      "`products/` or `modules/`, and every JUCE target keeps `JUCE_USE_CURL=0` and "
+                      "`JUCE_WEB_BROWSER=0`. The one thing allowed is opening a page in the player's browser "
+                      "(`juce::HyperlinkButton`, `juce::URL::launchInDefaultBrowser`), as the About page's links "
+                      "do (`modules/studio-ui/StudioAbout.h`):\n" + "\n".join(hits))
+
     def test_no_visage_on_resize_overwrite(self):
         hits = repo_rules.visage_on_resize_hits(repo_rules.tracked_files())
         if hits:
@@ -695,6 +915,22 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "`saveDialog_.open(...)` on an `hba::host::PresetSaveDialog` member "
                       "(`modules/plugin-host/include/hba/host/preset_save.h`); no FileChooser, no replaceWithText:\n"
                       + "\n".join(gaps))
+
+    def test_every_product_lists_its_factory_presets_as_programs(self):
+        slugs = repo_rules.studio_products()
+        gaps = repo_rules.program_list_gaps(slugs, set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("List every factory preset in the product's `presets/programs.txt`, one file name a line, each "
+                      "once and under a name no other preset carries; add a new preset's line at the end. Answer "
+                      "the host's program calls from `hba::host::HostPrograms programs{*this, presets};` "
+                      "(`modules/plugin-host/include/hba/host/host_programs.h`):\n" + "\n".join(gaps))
+        changes = repo_rules.program_order_changes(slugs)
+        if changes:
+            self.fail("A host keeps a program by its number: keep every line `origin/main`'s `programs.txt` has at "
+                      "its place, and add new presets after them. A factory preset's file may be renamed: change its "
+                      "line where it is. A factory preset on `origin/main` is never removed, as that renumbers every "
+                      "program after it: to retire one, keep its file and line and rework the preset.\n"
+                      + "\n".join(changes))
 
     def test_product_hues_stay_clear_of_alert_red(self):
         hits = repo_rules.alert_hue_hits(repo_rules.studio_products(), set(repo_rules.tracked_files()))
@@ -770,6 +1006,32 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertEqual(len(hits), 1)
             self.assertIn("products/a/bad.cpp:1:", hits[0])
 
+    def test_network_rule_allows_files_and_the_browser_and_catches_streams(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/ok.cpp": (
+                    "auto s = file.createInputStream();\n"
+                    "juce::URL(kSite).launchInDefaultBrowser();\n"
+                    "// url.readEntireTextStream();\n"
+                ),
+                "modules/b/bad.cpp": (
+                    "auto s = juce::URL(u).createInputStream(juce::URL::InputStreamOptions(p));\n"
+                    "auto t = url.createInputStream (false);\n"
+                    "juce::StreamingSocket socket;\n"
+                ),
+                "products/a/plugin/CMakeLists.txt": (
+                    "juce_add_plugin(A)\njuce_add_plugin(ALink)\n"
+                    "target_compile_definitions(A PUBLIC JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)\n"
+                    "# JUCE_USE_CURL=0\n"
+                ),
+            })
+            hits = repo_rules.network_code_hits(files, root)
+            self.assertEqual([h.split(":")[0] + ":" + h.split(":")[1] for h in hits[:3]],
+                             ["modules/b/bad.cpp:1", "modules/b/bad.cpp:2", "modules/b/bad.cpp:3"])
+            self.assertEqual(len(hits), 5)
+            self.assertTrue(all("CMakeLists.txt: 2 JUCE target(s) but 1" in h for h in hits[3:]))
+
     def test_visage_on_resize_and_focus_in_mouse_down_precision(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -816,6 +1078,60 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertTrue(any("Presets.cpp:2: writes or picks" in g for g in gaps))
             self.assertTrue(any("does not ask through" in g for g in gaps))
             self.assertTrue(any(g.startswith("products/c/: no Presets.cpp") for g in gaps))
+
+    def test_program_list_gaps_catch_missing_twice_unknown_and_shared_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/presets/one.json": '{"name": "One"}',
+                "products/a/presets/two.json": '{"name": "Two"}',
+                "products/a/presets/programs.txt": "one.json\n\ntwo.json\n",
+                "products/a/plugin/src/PluginProcessor.h": "hba::host::HostPrograms programs{*this, presets};\n",
+                "products/b/presets/one.json": '{"name": "Same"}',
+                "products/b/presets/two.json": '{"name": "Same"}',
+                "products/b/presets/three.json": '{"name": "Three"}',
+                "products/b/presets/programs.txt": "one.json\none.json\ntwo.json\ngone.json\n",
+                "products/b/src/PluginProcessor.h": "int getNumPrograms() override { return 1; }\n",
+                "products/c/presets/one.json": '{"name": "One"}',
+                "products/d/plugin/src/PluginProcessor.h": "int getNumPrograms() override { return 1; }\n",
+            })
+            self.assertEqual(repo_rules.program_list_gaps(["a", "d"], files, root), [])
+            gaps = repo_rules.program_list_gaps(["b", "c"], files, root)
+            self.assertEqual(len(gaps), 6, gaps)
+            self.assertTrue(any("one.json is listed twice" in g for g in gaps))
+            self.assertTrue(any("gone.json is not a preset" in g for g in gaps))
+            self.assertTrue(any("is named 'Same', as one.json is" in g for g in gaps))
+            self.assertTrue(any("three.json is not listed" in g for g in gaps))
+            self.assertTrue(any("src/PluginProcessor.h: does not answer" in g for g in gaps))
+            self.assertTrue(any(g == "products/c/presets/programs.txt: missing" for g in gaps))
+
+    def test_program_order_changes_allow_only_renames_in_place_and_additions_at_the_end(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            listing = root / "products/a/presets/programs.txt"
+            listing.parent.mkdir(parents=True)
+            git = functools.partial(subprocess.run, cwd=root, check=True, capture_output=True)
+            git(["git", "init", "-q"])
+            listing.write_text("one.json\ntwo.json\nthree.json\n", encoding="utf-8")
+            git(["git", "add", "."])
+            git(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base"])
+            self.assertEqual(repo_rules.program_order_changes(["a", "b"], root, "HEAD"), [])
+            listing.write_text("one.json\ntwo.json\nthree.json\nfour.json\n", encoding="utf-8")
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "HEAD"), [])
+            listing.write_text("uno.json\ntwo.json\ntres.json\nfour.json\n", encoding="utf-8")
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "HEAD"), [])
+            listing.write_text("one.json\nthree.json\nfour.json\n", encoding="utf-8")
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "HEAD"),
+                             ["products/a/presets/programs.txt: two.json, program 1 on HEAD, is gone"])
+            listing.write_text("one.json\ntwo.json\n", encoding="utf-8")
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "HEAD"),
+                             ["products/a/presets/programs.txt: three.json, program 2 on HEAD, is gone"])
+            listing.write_text("one.json\nfour.json\ntwo.json\nthree.json\n", encoding="utf-8")
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "HEAD"),
+                             ["products/a/presets/programs.txt: program 1 is four.json, where HEAD has two.json"])
+            listing.write_text("two.json\none.json\nthree.json\n", encoding="utf-8")
+            self.assertEqual(len(repo_rules.program_order_changes(["a"], root, "HEAD")), 1)
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "no-such-ref"), [])
 
     def test_kit_ordering_checks_motion_and_envelope_zone(self):
         with tempfile.TemporaryDirectory() as tmp:

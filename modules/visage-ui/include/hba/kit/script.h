@@ -1,14 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The off-screen harness's script language, shared by every kit editor. One command per line, with
 // coordinates in design pixels:
-//   focus PAGE [TAB] | move X Y | down X Y | drag X Y | up X Y | dbl X Y | wheel X Y D
-//   shift 0|1 | alt 0|1 | right 0|1 | type TEXT | tick N | time N | still N | wait MS
+//   focus PAGE [TAB] | move X Y | hover X Y [MS] | down X Y | drag X Y | up X Y | dbl X Y | wheel X Y D
+//   shift 0|1 | alt 0|1 | right 0|1 | type TEXT | key NAME | tick N | time N | still N | wait MS | size PERCENT
 //   param KEY VALUE | print KEY | expect KEY VALUE [TOLERANCE] | note on|off | shot FILE
+//   choose OPTION | offers OPTION | greyed OPTION | lacks OPTION | dismiss | cc CC VALUE
 // where KEY is a parameter's key or a matrix route's field: route.SLOT.amount|source|dest|points, or
-// route.SLOT.at.X (its response at X across the source's travel; SLOT counts from 1).
+// route.SLOT.at.X (its response at X across the source's travel; SLOT counts from 1); or the preset list:
+// presets.count, presets.in.CATEGORY, presets.named.NAME ('_' for a space); or the hover text: tip (1 while one
+// shows), tip.clear (1 when it is inside the editor and off its control), tip.PARAM (1 when it describes PARAM); or
+// MIDI learn: learn.waiting (1 while a control waits for a controller), learn.keys (1 while that waiting holds the
+// keyboard), learn.notice (1 while the editor says what came of it), learn.PARAM (the controller that moves PARAM,
+// -1 for none).
+// `choose` picks the option starting OPTION on the menu last opened on a control (a right-click); `offers` and
+// `greyed` fail unless that menu has it enabled or greyed, `lacks` if it has it at all; `dismiss` closes it. A
+// `key` pressed while a control waits for a controller goes to the waiting itself, as the window's keyboard focus
+// would take it: off screen there is no window to hand focus to. `cc` gives a MIDI controller to the
+// model's MIDI learn table, and a move it makes sets the parameter through the kit's own mapping: the plug-in's
+// processor (hba/host/midi_learn.h) and its JUCE range are not in the harness.
+// `hover` moves the pointer and lets MS (1000) of editor time pass; `size` shows the editor at one of the size
+// menu's steps (coordinates stay in design pixels). `key` presses F2, Delete, Backspace, Return,
+// Escape, Tab, Space or an arrow on the control last clicked.
 // It prints "gestures open at end: N". A gesture left open, an `expect` that does not hold, a `still` during which
-// anything redraws (an idle editor must not), or a `type` with no text field showing fails the script (non-zero exit),
-// so each script is a UI test (see a product's tests/ui/scripts).
+// anything redraws (an idle editor must not), a `type` with no text field showing or a `key` nothing took fails the
+// script (non-zero exit), so each script is a UI test (see a product's tests/ui/scripts).
 #pragma once
 
 #include "shell.h"

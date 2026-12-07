@@ -12,6 +12,7 @@
 
 #include <hba/dsp/curve.h>
 
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <vector>
@@ -23,6 +24,18 @@ std::unique_ptr<Panel> makeResponsesPage(Context& context);
 // A route's response drawn small (a matrix row's glyph, a list row): straight and faint when it has none.
 void drawMapGlyph(visage::Canvas& canvas, const Context& context, const Route& route, bool bipolar, float x, float y,
                   float w, float h, float alpha);
+
+// The response editor names each curve where it ends, on the right. Curves whose ends (heights in `ends`) lie within
+// `gap` of each other share one label, at the topmost end, naming them all: the indices of their ends, top first. So
+// no label sits beside a curve it does not name.
+struct EndLabel {
+    float y = 0.0f;
+    std::vector<std::size_t> curves;
+};
+std::vector<EndLabel> endLabels(const std::vector<float>& ends, float gap);
+
+// The names one label carries, as many as fit in `width` and "+N" for the rest: "Morph X, Morph Y +2".
+std::string sharedName(const Context& context, const std::vector<std::string>& names, float width, float designSize);
 
 // The shapes a response starts from, for a source of each polarity. "Straight" is the empty map.
 struct MapShape {

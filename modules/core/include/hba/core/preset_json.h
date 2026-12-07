@@ -10,12 +10,35 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
 namespace hba::core {
 
 using Json = nlohmann::ordered_json;
+
+// A name a release changed (a choice's label, a factory preset's name, a favourite's key): what a preset,
+// session or library saved as `was` loads as `is`. Each product lists its own; one that renamed nothing has none.
+struct Renamed {
+    std::string_view was;
+    std::string_view is;
+};
+
+// `name` as it reads now.
+constexpr std::string_view renamedTo(std::string_view name, std::span<const Renamed> renamed) noexcept {
+    for (const Renamed& r : renamed)
+        if (r.was == name)
+            return r.is;
+    return name;
+}
+
+// `name` as it reads now, unless `owned(name)`: a release renames its own presets, never one of the player's that
+// has the old name.
+template <typename Owned>
+constexpr std::string_view renamedUnlessOwned(std::string_view name, std::span<const Renamed> renamed, Owned&& owned) {
+    return owned(name) ? name : renamedTo(name, renamed);
+}
 
 inline constexpr std::array<std::string_view, 3> kSegmentNames{"line", "smooth", "hold"};
 
@@ -201,13 +224,15 @@ inline std::optional<hba::dsp::Curve> parseCurveJson(std::string_view json) {
 
 inline std::string serialiseCurveJson(const hba::dsp::Curve& curve) { return writeCurveJson(curve).dump(); }
 
+// A choice by its label, a label in `renamed` by the one it became.
 template <typename ParamSpecT, typename ClampFn>
-inline std::optional<float> readParamJson(const ParamSpecT& spec, const Json& value, ClampFn&& clampFn) {
+inline std::optional<float> readParamJson(const ParamSpecT& spec, const Json& value, ClampFn&& clampFn,
+                                          std::span<const Renamed> renamed = {}) {
     using Kind = decltype(spec.kind);
     if (value.is_boolean() && spec.kind == Kind::toggle)
         return value.get<bool>() ? 1.0f : 0.0f;
     if (value.is_string() && spec.kind != Kind::continuous) {
-        const auto label = value.get<std::string>();
+        const std::string_view label = renamedTo(value.get_ref<const std::string&>(), renamed);
         const auto found = std::find(spec.choices.begin(), spec.choices.end(), label);
         if (found == spec.choices.end())
             return std::nullopt;

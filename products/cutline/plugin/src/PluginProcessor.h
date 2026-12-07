@@ -10,6 +10,8 @@
 #include "Telemetry.h"
 #include "cl/engine.h"
 
+#include <hba/host/midi_learn.h>
+#include <hba/host/host_programs.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -20,7 +22,7 @@
 
 namespace cl {
 
-class PluginProcessor final : public juce::AudioProcessor {
+class PluginProcessor final : public juce::AudioProcessor, public hba::host::MidiLearnHost {
   public:
     PluginProcessor();
     ~PluginProcessor() override = default;
@@ -43,14 +45,15 @@ class PluginProcessor final : public juce::AudioProcessor {
     bool isMidiEffect() const override { return wrapperType == wrapperType_AudioUnit; }
     double getTailLengthSeconds() const override;
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    int getNumPrograms() override { return programs.count(); }
+    int getCurrentProgram() override { return programs.current(); }
+    void setCurrentProgram(int index) override { programs.select(index); }
+    const juce::String getProgramName(int index) override { return programs.name(index); }
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
     void loadDefaultState();
 
     // Everything the player edits and a preset carries: one Undo step restores it whole.
@@ -77,6 +80,7 @@ class PluginProcessor final : public juce::AudioProcessor {
     PatternStore patterns;
     Matrix matrix;
     Presets presets;
+    hba::host::HostPrograms programs{*this, presets};
     Telemetry telemetry;
     MidiExporter exporter;
     hba::studio::History<HistorySnapshot> history;
@@ -99,6 +103,9 @@ class PluginProcessor final : public juce::AudioProcessor {
     juce::MidiBuffer releaseMidi_;    // after bypass: the releases of what passed through while bypassed
     double sampleRate_ = 48000.0;
     double standalonePpq_ = 0.0;
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this, {hba::core::kSustainCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

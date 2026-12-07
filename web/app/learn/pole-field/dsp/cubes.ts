@@ -49,7 +49,7 @@ export const FACTORY_CUBES: readonly FactoryCube[] = [
   {
     id: "neuro-chew",
     name: "Neuro Chew",
-    description: "Iconic E-MU Morpheus talking neuro bass cube",
+    description: "Talking neuro bass cube",
     cornerNames: [
       "Vocal chew",
       "Phaser comb",

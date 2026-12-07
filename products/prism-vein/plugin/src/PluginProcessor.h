@@ -10,7 +10,9 @@
 #include "pv/engine.h"
 
 #include <hba/dsp/control.h>
+#include <hba/host/midi_learn.h>
 #include <hba/host/effect_buses.h>
+#include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -22,6 +24,7 @@
 namespace pv {
 
 class PluginProcessor final : public juce::AudioProcessor,
+                              public hba::host::MidiLearnHost,
                               private juce::AudioProcessorValueTreeState::Listener,
                               private juce::AsyncUpdater {
   public:
@@ -43,14 +46,15 @@ class PluginProcessor final : public juce::AudioProcessor,
     // The longest ring the routes can reach (Freeze: for ever), plus the latency.
     double getTailLengthSeconds() const override;
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    int getNumPrograms() override { return programs.count(); }
+    int getCurrentProgram() override { return programs.current(); }
+    void setCurrentProgram(int index) override { programs.select(index); }
+    const juce::String getProgramName(int index) override { return programs.name(index); }
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     Params currentParams() const noexcept { return values_.snapshot(); }
     ModRoutes routes() const { return modulation.routes(); }
@@ -79,6 +83,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     ChordStore chords;
     RouteStore modulation;
     Presets presets;
+    hba::host::HostPrograms programs{*this, presets};
     TelemetryChannel telemetry;
     hba::studio::History<HistorySnapshot> history;
 
@@ -108,6 +113,9 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     std::atomic<bool> pendingPrepare_{false};
     bool bypassed_ = false; // audio thread only: the last block was bypassed
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSustainCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

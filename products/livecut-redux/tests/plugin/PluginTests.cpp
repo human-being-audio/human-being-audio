@@ -242,6 +242,32 @@ TEST_CASE("Every factory preset parses, loads and plays", "[plugin][presets]") {
         CHECK(preset.params.choice(P::play) == static_cast<int>(lc::Play::always));
 }
 
+TEST_CASE("An import asks the reader the player's folder is listed with, so another product's preset is never taken",
+          "[plugin][presets]") {
+    auto processor = makeProcessor();
+    const auto& reads = processor->programs.bank().reads;
+    REQUIRE(reads);
+    const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                            .getChildFile("lc-import-" + juce::String(juce::Random::getSystemRandom().nextInt64()));
+    REQUIRE(folder.createDirectory());
+    const auto path = [&](const char* name) {
+        return hba::host::utf8Path(folder.getChildFile(name).getFullPathName().toStdString());
+    };
+    // A Pole Field preset says version 2, no newer than Livecut Redux's own, but its format is Pole Field's.
+    REQUIRE(hba::product::presetVersion >= 2);
+    REQUIRE(folder.getChildFile("acid-hollow.json")
+                .replaceWithText(R"({"format": "pole-field-preset", "version": 2, "name": "Acid Hollow", )"
+                                 R"("category": "Neuro", "params": {"drive": 0.46}})"));
+    const auto foreign = hba::host::readPresetImport(path("acid-hollow.json"), hba::product::presetVersion, reads);
+    CHECK(foreign.result.status == hba::host::PresetFileStatus::notPreset);
+    CHECK(foreign.text.empty());
+    // One of its own, as it saves them, is taken.
+    REQUIRE(
+        folder.getChildFile("mine.json").replaceWithText(lc::serialisePresetJson(processor->presets.all().front())));
+    CHECK(hba::host::readPresetImport(path("mine.json"), hba::product::presetVersion, reads).result.ok());
+    folder.deleteRecursively();
+}
+
 TEST_CASE("A new instance plays the Cut Breaks preset it shows", "[plugin][presets]") {
     auto processor = makeProcessor();
     CHECK(processor->presets.currentName() == "Cut Breaks");
@@ -1110,4 +1136,35 @@ TEST_CASE("The editor's size survives a save and reload of the session", "[plugi
     REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one",
+          "[plugin][presets]") {
+    const auto proc = makeProcessor();
+    const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
+    const auto shipped = proc->presets.entries();
+    for (const auto& renamed : lc::kRenamedFavourites) {
+        INFO(renamed.was);
+        CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));
+        CHECK(std::ranges::none_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.was; }));
+    }
+    for (const auto& renamed : lc::kRenamedPresets) {
+        INFO(renamed.was);
+        juce::MemoryBlock saved;
+        {
+            const auto saving = makeProcessor();
+            saving->presets.setCurrentName(std::string(renamed.was));
+            saving->getStateInformation(saved);
+        }
+        const auto restored = makeProcessor();
+        restored->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored->presets.currentName() == renamed.is);
+        const int index = restored->presets.currentIndex();
+        REQUIRE(index >= 0);
+        const auto& preset = shipped[static_cast<std::size_t>(index)];
+        CHECK(preset.name == renamed.is);
+        const std::string was = preset.category + "/" + std::string(renamed.was);
+        const std::string is = preset.category + "/" + std::string(renamed.is);
+        CHECK(std::ranges::any_of(lc::kRenamedFavourites, [&](const auto& r) { return r.was == was && r.is == is; }));
+    }
 }
