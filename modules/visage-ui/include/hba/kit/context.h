@@ -51,7 +51,6 @@ struct Context {
     Model& model;
     Theme theme;
     float scale = 1.0f;
-    float dpi = 1.0f;        // the display's scale, so text is measured as it is drawn
     float dt = 1.0f / 60.0f; // seconds since the previous tick, clamped
     double now = 0.0;        // seconds since the editor opened
     std::vector<Live*> live;

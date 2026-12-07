@@ -18,7 +18,16 @@ bool overlaps(const visage::Bounds& a, const visage::Bounds& b) {
     return a.x() < b.right() && b.x() < a.right() && a.y() < b.bottom() && b.y() < a.bottom();
 }
 
-std::vector<std::string> wrap(const Context& context, std::string_view text, float width) {
+// A line's width as the canvas draws it. Visage draws a font at round(size x the display's scale), and its glyphs'
+// advances are whole pixels at that size, so a width taken at 1x comes out short on a 2x display at some editor
+// sizes (80 %, 125 %): the plate, sized to it, then cut off the line's last letters.
+float lineWidth(const Context& context, std::string_view line, float dpi) {
+    return font(context, kSize)
+        .withDpiScale(dpi > 0.0f ? dpi : 1.0f)
+        .stringWidth(visage::String::convertToUtf32(std::string(line)));
+}
+
+std::vector<std::string> wrap(const Context& context, std::string_view text, float width, float dpi) {
     std::vector<std::string> lines;
     std::string line;
     std::size_t at = 0;
@@ -26,7 +35,7 @@ std::vector<std::string> wrap(const Context& context, std::string_view text, flo
         const std::size_t space = std::min(text.find(' ', at), text.size());
         const std::string word(text.substr(at, space - at));
         const std::string trial = line.empty() ? word : line + " " + word;
-        if (!line.empty() && textWidth(context, trial, kSize) > width) {
+        if (!line.empty() && lineWidth(context, trial, dpi) > width) {
             lines.push_back(line);
             line = word;
         } else {
@@ -40,13 +49,14 @@ std::vector<std::string> wrap(const Context& context, std::string_view text, flo
 }
 } // namespace
 
-TipLayout placePlate(const Context& context, visage::Bounds owner, std::string_view text, float width, float height) {
+TipLayout placePlate(const Context& context, visage::Bounds owner, std::string_view text, float width, float height,
+                     float dpi) {
     TipLayout out;
     out.owner = owner;
-    out.lines = wrap(context, text, context.px(kMaxText));
+    out.lines = wrap(context, text, context.px(kMaxText), dpi);
     float textW = 0.0f;
     for (const auto& line : out.lines)
-        textW = std::max(textW, textWidth(context, line, kSize));
+        textW = std::max(textW, lineWidth(context, line, dpi));
     const float w = std::min(textW + context.px(2.0f * kPadX), width - context.px(2.0f * kMargin));
     const float h = context.px(kLine * static_cast<float>(out.lines.size()) + 2.0f * kPadY);
     const float gap = context.px(kGap), margin = context.px(kMargin);
@@ -72,13 +82,13 @@ TipLayout placePlate(const Context& context, visage::Bounds owner, std::string_v
     return out;
 }
 
-std::optional<TipLayout> placeTip(const Context& context, float width, float height) {
+std::optional<TipLayout> placeTip(const Context& context, float width, float height, float dpi) {
     const auto& tip = context.tip;
     if (!context.tipDue() || !tip.owner->isDrawing())
         return std::nullopt;
     const auto at = tip.owner->positionInWindow();
     auto out = placePlate(context, visage::Bounds(at.x, at.y, tip.owner->width(), tip.owner->height()), tip.text, width,
-                          height);
+                          height, dpi);
     out.param = tip.param;
     return out;
 }
@@ -102,7 +112,7 @@ class TipOverlay final : public Panel {
     explicit TipOverlay(Context& ctx) : Panel(ctx) { setIgnoresMouseEvents(true, false); }
 
     void tick() override {
-        const auto placed = placeTip(context_, width(), height());
+        const auto placed = placeTip(context_, width(), height(), dpiScale());
         const bool showing = placed.has_value();
         if (showing != shown_ || (showing && (placed->box.x() != box_.x() || placed->box.y() != box_.y())))
             redraw();
@@ -112,7 +122,7 @@ class TipOverlay final : public Panel {
     }
 
     void draw(visage::Canvas& canvas) override {
-        if (const auto placed = placeTip(context_, width(), height()))
+        if (const auto placed = placeTip(context_, width(), height(), dpiScale()))
             drawPlate(canvas, context_, *placed);
     }
 
