@@ -5,6 +5,8 @@
 // writing the song again.
 #include "lg/ui/model.h"
 
+#include "lg/param_help.h"
+
 #include <hba/ui/movement_edit.h>
 
 #include <algorithm>
@@ -43,6 +45,7 @@ const std::array<hba::kit::ParamInfo, kParamCount>& kitTable() {
             p.skew = s.skew;
             p.unit = hba::core::unitSymbol(s.unit);
             p.choices = s.choices;
+            p.description = hba::core::describe(kParamHelp, s.key);
         }
         // Scales whose ticks are information: velocity and length in tenths of the written, octaves whole.
         const auto engrave = [&t](ParamId id, float major, float minor) {
