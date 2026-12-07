@@ -68,7 +68,9 @@ function(hba_product slug)
     target_link_libraries(hba_studio_ui INTERFACE hba_studio_art)
     target_include_directories(hba_studio_ui INTERFACE "${root}/modules/studio-ui" "${CMAKE_CURRENT_BINARY_DIR}")
     cmake_language(DEFER CALL hba_note_plugin "${HBA_name}")
-    cmake_language(DEFER CALL hba_clap_plugins "${HBA_website}/plugins/${slug}/manual" "${HBA_website}/support")
+    # A deferred call reads its arguments when it runs, in the directory's scope, where this function's slug is gone.
+    set(HBA_manual "${HBA_website}/plugins/${slug}/manual" PARENT_SCOPE)
+    cmake_language(DEFER CALL hba_clap_plugins "${HBA_manual}" "${HBA_website}/support")
     if(APPLE AND NOT CMAKE_GENERATOR STREQUAL "Xcode")
         cmake_language(DEFER CALL hba_seal_plugins)
     endif()
@@ -83,6 +85,10 @@ function(hba_clap_plugins manual support)
     set(features_of_vst3 "Analyzer=analyzer" "Delay=delay" "Distortion=distortion" "Drum=drum" "EQ=equalizer"
         "Filter=filter" "Mastering=mastering" "Pitch Shift=pitch-shifter" "Restoration=restoration" "Reverb=reverb"
         "Sampler=sampler" "Synth=synthesizer" "Tools=utility")
+    if(NOT manual MATCHES "^https://[^/]+/plugins/[a-z0-9-]+/manual$")
+        message(FATAL_ERROR "The CLAP's manual URL is \"${manual}\", not the product's page: hba_product "
+            "(cmake/StudioProduct.cmake) must pass hba_clap_plugins a variable its directory still holds.")
+    endif()
     get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
     foreach(target IN LISTS targets)
         get_target_property(formats ${target} JUCE_ACTIVE_PLUGIN_TARGETS)

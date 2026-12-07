@@ -8,7 +8,7 @@ build=0.4.1-127-g152b982
 case "${RUNNER_OS:-}" in
   macOS) asset=macos-universal; bin=binaries/clap-validator; digest=bbec8cd7d18274e549d5d8c12ece3cec54be966129388dd2e742b9957f2ba9f1 ;;
   Windows) asset=windows; bin=clap-validator.exe; digest=d935c3af0a45c3911ea2e900f4aa5d6709dac82bb485f0c4ce28648ab2cd0c10 ;;
-  Linux) asset=ubuntu-22.04; bin=binaries/clap-validator; digest=49edadcfb407ea0dd946ce418300e853fbd2660fa4b0d00e4f19ff8eef24ad90 ;;
+  Linux) asset=ubuntu-22.04; bin=clap-validator; digest=49edadcfb407ea0dd946ce418300e853fbd2660fa4b0d00e4f19ff8eef24ad90 ;;
   *) echo "clap-validator.sh: set RUNNER_OS to macOS, Windows or Linux" >&2; exit 2 ;;
 esac
 [[ $# -gt 0 ]] || { echo "Usage: clap-validator.sh PLUGIN..." >&2; exit 64; }
@@ -33,7 +33,7 @@ if [[ ${actual%% *} != "$digest" ]]; then
 fi
 rm -rf "${dir:?}/$version"
 unzip -q -o "$zip" -d "$dir/$version"
-# The macOS and Linux archives hold a tarball of the binary.
+# The macOS and Linux archives hold a tarball of the binary: under binaries/ on macOS, at its root on Linux.
 if [[ $RUNNER_OS != Windows ]]; then
   tar -xzf "$dir/$version"/*.tar.gz -C "$dir/$version"
 fi
