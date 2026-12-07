@@ -325,11 +325,11 @@ def studio_commands(root, product, build):
             yield relative.as_posix(), absolute, command
 
 
-def editor_commands(root, products, skip_missing=False):
+def editor_commands(root, products, skip_missing=False, *, preset="dev"):
     commands = {}
     indexed = []
     for product in products:
-        build = root / "products" / product / "build/dev"
+        build = root / "products" / product / "build" / preset
         db = build / "compile_commands.json"
         if skip_missing and not db.exists():
             continue
@@ -370,8 +370,9 @@ def main():
     check.add_argument("--base", default=os.environ.get("HBA_QUALITY_BASE"))
     check.add_argument("--runner", required=True)
     check.add_argument("--tidy", required=True)
-    editor = actions.add_parser("editor", help="index configured dev builds for clangd")
-    editor.add_argument("--available", action="store_true", help="skip products without a configured build/dev directory")
+    editor = actions.add_parser("editor", help="index configured builds for clangd")
+    editor.add_argument("--preset", choices=("dev", "engine"), default="dev", help="build preset to index (default: dev)")
+    editor.add_argument("--available", action="store_true", help="skip products without a database for the selected preset")
     editor.add_argument("products", nargs="*")
     args = parser.parse_args()
     products = list(json.loads((ROOT / "studio.json").read_text())["products"])
@@ -390,15 +391,15 @@ def main():
         if set(selected) - set(products):
             parser.error("unknown studio product")
         try:
-            commands, indexed = editor_commands(ROOT, selected, skip_missing=args.available)
+            commands, indexed = editor_commands(ROOT, selected, skip_missing=args.available, preset=args.preset)
         except FileNotFoundError as e:
-            parser.exit(1, f"Missing {e.filename}. Configure that product with cmake --preset dev (or pass --available).\n")
+            parser.exit(1, f"Missing {e.filename}. Configure that product with cmake --preset {args.preset} (or pass --available).\n")
         except ValueError as e:
-            parser.exit(1, f"{e}. Configure at least one product with cmake --preset dev.\n")
+            parser.exit(1, f"{e}. Configure at least one product with cmake --preset {args.preset}.\n")
         with tempfile.NamedTemporaryFile(mode="w", dir=ROOT, delete=False) as output:
             json.dump(commands, output)
         os.replace(output.name, ROOT / "compile_commands.json")
-        print(f"Indexed {len(commands)} compile commands for {', '.join(indexed)}.")
+        print(f"Indexed {len(commands)} {args.preset} compile commands for {', '.join(indexed)}.")
 
 
 if __name__ == "__main__":
