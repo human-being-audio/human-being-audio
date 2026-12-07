@@ -45,9 +45,26 @@ ParamFrame::ParamFrame(Context& context, int id) : context_(context), id_(id), i
     setName(std::string(info_.name));
     setAcceptsKeystrokes(true);
     context_.live.push_back(this);
+    // On the event lists rather than in the handlers, so a control that overrides a handler still shows and hides
+    // its hover text. A bool list answers with its last callback, so wheel and keys wrap the handler instead.
+    onMouseEnter() += [this](const visage::MouseEvent&) { context_.hoverTip(*this, id_, info_.description); };
+    onMouseMove() += [this](const visage::MouseEvent&) { context_.hoverTip(*this, id_, info_.description); };
+    onMouseExit() += [this](const visage::MouseEvent&) { context_.leaveTip(*this); };
+    onMouseDown() += [this](const visage::MouseEvent&) { context_.hideTip(); };
+    onMouseWheel().set([this](const visage::MouseEvent& e) {
+        context_.hideTip();
+        return mouseWheel(e);
+    });
+    onKeyPress().set([this](const visage::KeyEvent& e) {
+        context_.hideTip();
+        return keyPress(e);
+    });
 }
 
-ParamFrame::~ParamFrame() { std::erase(context_.live, static_cast<Live*>(this)); }
+ParamFrame::~ParamFrame() {
+    context_.leaveTip(*this);
+    std::erase(context_.live, static_cast<Live*>(this));
+}
 
 float ParamFrame::normalised() const {
     return hba::core::toNormalisedLogSkew(value(), info_.min, info_.max, info_.def, info_.skew,

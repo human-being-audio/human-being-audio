@@ -48,6 +48,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/script.h
         include/hba/kit/shell.h
         include/hba/kit/text.h
+        include/hba/kit/tip.h
         include/hba/kit/top_bar.h
         include/hba/kit/voicing.h
         src/kit/controls.cpp
@@ -67,6 +68,7 @@ if(NOT TARGET hba_studio_kit)
         src/kit/shapes.cpp
         src/kit/shell.cpp
         src/kit/text.cpp
+        src/kit/tip.cpp
         src/kit/top_bar.cpp
         src/kit/voicing.cpp
         src/kit/play.cpp

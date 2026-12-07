@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <hba/kit/text.h>
+#include <hba/kit/tip.h>
+
+#include <algorithm>
+#include <array>
+
+namespace hba::kit {
+
+namespace {
+constexpr float kSize = 11.5f;     // the role line's voice
+constexpr float kMaxText = 300.0f; // design px of text before it wraps
+constexpr float kPadX = 9.0f, kPadY = 6.0f, kLine = 16.0f;
+constexpr float kGap = 6.0f;    // from the control
+constexpr float kMargin = 4.0f; // from the editor's edge
+
+bool overlaps(const visage::Bounds& a, const visage::Bounds& b) {
+    return a.x() < b.right() && b.x() < a.right() && a.y() < b.bottom() && b.y() < a.bottom();
+}
+
+std::vector<std::string> wrap(const Context& context, std::string_view text, float width) {
+    std::vector<std::string> lines;
+    std::string line;
+    std::size_t at = 0;
+    while (at < text.size()) {
+        const std::size_t space = std::min(text.find(' ', at), text.size());
+        const std::string word(text.substr(at, space - at));
+        const std::string trial = line.empty() ? word : line + " " + word;
+        if (!line.empty() && textWidth(context, trial, kSize) > width) {
+            lines.push_back(line);
+            line = word;
+        } else {
+            line = trial;
+        }
+        at = space + 1;
+    }
+    if (!line.empty())
+        lines.push_back(line);
+    return lines;
+}
+} // namespace
+
+std::optional<TipLayout> placeTip(const Context& context, float width, float height) {
+    const auto& tip = context.tip;
+    if (!context.tipDue() || !tip.owner->isDrawing())
+        return std::nullopt;
+    const auto at = tip.owner->positionInWindow();
+    TipLayout out;
+    out.owner = visage::Bounds(at.x, at.y, tip.owner->width(), tip.owner->height());
+    out.param = tip.param;
+    out.lines = wrap(context, tip.text, context.px(kMaxText));
+    float textW = 0.0f;
+    for (const auto& line : out.lines)
+        textW = std::max(textW, textWidth(context, line, kSize));
+    const float w = std::min(textW + context.px(2.0f * kPadX), width - context.px(2.0f * kMargin));
+    const float h = context.px(kLine * static_cast<float>(out.lines.size()) + 2.0f * kPadY);
+    const float gap = context.px(kGap), margin = context.px(kMargin);
+    const auto& o = out.owner;
+    const auto clampX = [&](float x) { return std::clamp(x, margin, std::max(margin, width - margin - w)); };
+    const auto clampY = [&](float y) { return std::clamp(y, margin, std::max(margin, height - margin - h)); };
+    // Below, above, then to the right or left of the control, whichever first fits whole without covering it.
+    const std::array<visage::Bounds, 4> candidates{
+        visage::Bounds(clampX(o.x()), o.bottom() + gap, w, h),
+        visage::Bounds(clampX(o.x()), o.y() - gap - h, w, h),
+        visage::Bounds(o.right() + gap, clampY(o.y()), w, h),
+        visage::Bounds(o.x() - gap - w, clampY(o.y()), w, h),
+    };
+    for (const auto& box : candidates) {
+        const bool inside =
+            box.x() >= margin && box.y() >= margin && box.right() <= width - margin && box.bottom() <= height - margin;
+        if (inside && !overlaps(box, o)) {
+            out.box = box;
+            return out;
+        }
+    }
+    out.box = visage::Bounds(clampX(o.x()), clampY(o.bottom() + gap), w, h);
+    return out;
+}
+
+namespace {
+class TipOverlay final : public Panel {
+  public:
+    explicit TipOverlay(Context& ctx) : Panel(ctx) { setIgnoresMouseEvents(true, false); }
+
+    void tick() override {
+        const auto placed = placeTip(context_, width(), height());
+        const bool showing = placed.has_value();
+        if (showing != shown_ || (showing && (placed->box.x() != box_.x() || placed->box.y() != box_.y())))
+            redraw();
+        shown_ = showing;
+        if (placed)
+            box_ = placed->box;
+    }
+
+    void draw(visage::Canvas& canvas) override {
+        const auto placed = placeTip(context_, width(), height());
+        if (!placed)
+            return;
+        const Theme& t = context_.theme;
+        const auto& b = placed->box;
+        canvas.setColor(t.bgA(0.96f));
+        canvas.roundedRectangle(b.x(), b.y(), b.width(), b.height(), px(4.0f));
+        canvas.setColor(t.inkA(0.16f));
+        canvas.roundedRectangleBorder(b.x(), b.y(), b.width(), b.height(), px(4.0f), px(1.0f));
+        for (std::size_t i = 0; i < placed->lines.size(); ++i)
+            text(canvas, context_, placed->lines[i], b.x() + px(kPadX),
+                 b.y() + px(kPadY + kLine * static_cast<float>(i)), b.width() - px(2.0f * kPadX), px(kLine), kSize,
+                 0.86f);
+    }
+
+  private:
+    bool shown_ = false;
+    visage::Bounds box_;
+};
+} // namespace
+
+std::unique_ptr<Panel> makeTipOverlay(Context& context) { return std::make_unique<TipOverlay>(context); }
+
+} // namespace hba::kit

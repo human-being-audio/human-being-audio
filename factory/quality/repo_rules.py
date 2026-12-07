@@ -309,6 +309,57 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
     return gaps
 
 
+# The products whose every parameter has its sentence: one line, true of the DSP, on what the control does to the
+# sound, kept in the product's core param_help.h beside its parameter table. The table writes it into
+# docs/parameters.json for the manual, and the editor shows it on hover and gives it to a screen reader. A product
+# off this list is still to do; one on it keeps every sentence.
+DESCRIBED_PRODUCTS = ("cutline", "diptych")
+DESCRIPTION_MAX_CHARS = 120
+
+
+def _reference_parameters(slug: str, root: Path) -> list[dict]:
+    try:
+        data = json.loads((root / f"products/{slug}/docs/parameters.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return list(data.get("parameters") or [])
+
+
+def description_counts(slugs: Iterable[str], root: Path = ROOT) -> dict[str, tuple[int, int]]:
+    """Per product, how many of its parameters have a sentence, and how many it has."""
+    counts: dict[str, tuple[int, int]] = {}
+    for slug in slugs:
+        parameters = _reference_parameters(slug, root)
+        counts[slug] = (sum(1 for p in parameters if p.get("description")), len(parameters))
+    return counts
+
+
+def description_gaps(slugs: Iterable[str], described: Collection[str], root: Path = ROOT) -> list[str]:
+    """A listed product's parameters with no sentence, an unlisted product that has them all, and a sentence that is
+    not one short sentence of its own."""
+    gaps: list[str] = []
+    for slug in slugs:
+        parameters = _reference_parameters(slug, root)
+        missing = [str(p.get("id")) for p in parameters if not p.get("description")]
+        if slug in described and (missing or not parameters):
+            gaps.append(f"{slug}: no sentence for {', '.join(missing) or 'any parameter'}")
+        if slug not in described and parameters and not missing:
+            gaps.append(f"{slug}: every parameter has its sentence; add it to DESCRIBED_PRODUCTS")
+        for p in parameters:
+            text = str(p.get("description") or "")
+            if not text:
+                continue
+            where = f"{slug}: {p.get('id')}'s sentence"
+            if not text.endswith(".") or ". " in text:
+                gaps.append(f"{where} is not one sentence ending in a full stop")
+            if len(text) > DESCRIPTION_MAX_CHARS:
+                gaps.append(f"{where} is {len(text)} characters, over {DESCRIPTION_MAX_CHARS}")
+            name = str(p.get("name") or "")
+            if name and text.lower().startswith(name.lower()):
+                gaps.append(f"{where} begins with its name")
+    return gaps
+
+
 def tail_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """Products whose processor reports a tail to the host with no test under products/<slug>/tests calling
     getTailLengthSeconds() or the engine's tailSeconds()."""

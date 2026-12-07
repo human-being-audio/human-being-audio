@@ -12,6 +12,7 @@ import {
   familyKey,
   MANUALS,
   manualPath,
+  moreAbout,
   PARAMETER_REFERENCES,
   rangeText,
   referenceSections,
@@ -104,10 +105,17 @@ void test("a written manual describes every parameter, and nothing the plug-in d
       continue;
     }
     const { parameters } = PARAMETER_REFERENCES[slug];
-    for (const { id } of parameters) {
+    for (const parameter of parameters) {
       assert.ok(
-        describe(manual, id) !== undefined,
-        `${slug}'s manual does not describe ${id}`
+        describe(manual, parameter) !== undefined,
+        `${slug}'s manual does not describe ${parameter.id}: give it a sentence in the product's param_help.h, or say what it does in web/lib/manuals/${slug}.ts`
+      );
+      const more = moreAbout(manual, parameter.id);
+      assert.ok(
+        parameter.description === undefined ||
+          more === undefined ||
+          !more.includes(parameter.description),
+        `${slug}'s manual repeats the plug-in's own sentence for ${parameter.id}: keep only what it adds in web/lib/manuals/${slug}.ts`
       );
     }
     const keys = new Set(parameters.flatMap(({ id }) => [id, familyKey(id)]));

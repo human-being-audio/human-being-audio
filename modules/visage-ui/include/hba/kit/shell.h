@@ -5,11 +5,13 @@
 #pragma once
 
 #include "field.h"
+#include "tip.h"
 
 #include <hba/ui/editor_window.h>
 
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace hba::kit {
@@ -36,6 +38,10 @@ class Shell {
 
     enum class Pointer { move, down, drag, up, doubleClick, wheel };
     void openOffscreen(int width, int height);
+    // The editor at a size of its design's, as the size menu shows it (1.0 is the design size).
+    void openOffscreenAt(double scale) {
+        openOffscreen(static_cast<int>(designWidth_ * scale + 0.5), static_cast<int>(designHeight_ * scale + 0.5));
+    }
     // Ticks the editor as if `ticks` frames of `dtSeconds` passed.
     void advance(int ticks, float dtSeconds = 1.0f / 60.0f);
     void pointer(Pointer phase, float designX, float designY, bool shift = false, float wheel = 0.0f);
@@ -48,6 +54,8 @@ class Shell {
     // keyboard focus would have it. False when none took it.
     bool key(visage::KeyCode code, int modifiers = 0);
     void capture(const std::string& path);
+    // The hover text showing now and where, in window pixels; nothing when none is.
+    std::optional<TipLayout> tip();
     void draw(); // draws the current state, as a frame on screen would
     // Ticks and draws `frames` frames; returns the mean wall time of one, in milliseconds.
     double measureFrame(int frames);
@@ -59,6 +67,7 @@ class Shell {
     hba::ui::StudioEditorWindow<Context> host_;
     EditField field_;
     std::unique_ptr<Panel> overlay_;
+    std::unique_ptr<Panel> tipOverlay_;
     std::chrono::steady_clock::time_point last_{};
     bool primed_ = false;
     float forcedDt_ = 0.0f; // > 0 while a script steps time itself

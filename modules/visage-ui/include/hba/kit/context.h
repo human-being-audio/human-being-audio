@@ -13,6 +13,7 @@
 #include <optional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace hba::kit {
@@ -93,6 +94,33 @@ struct Context {
                    ? &modTargets[static_cast<std::size_t>(dropTarget)]
                    : nullptr;
     }
+
+    // The hover text (tip.h): the description of the control the pointer has rested on for kTipDelay. A press, a
+    // wheel turn or a key hides it until the pointer leaves that control.
+    static constexpr double kTipDelay = 0.6;
+    struct Tip {
+        const visage::Frame* owner = nullptr;
+        int param = -1;
+        std::string_view text;
+        double restingSince = 0.0;
+        bool held = false;
+    };
+    Tip tip;
+    bool tipDue() const {
+        return tip.owner != nullptr && !tip.held && !tip.text.empty() && now - tip.restingSince >= kTipDelay;
+    }
+    // The pointer is over `owner` (entered or moved): until the tip shows, every move starts the wait again.
+    void hoverTip(const visage::Frame& owner, int param, std::string_view text) {
+        if (tip.owner != &owner)
+            tip = {&owner, param, text, now, false};
+        else if (!tipDue())
+            tip.restingSince = now;
+    }
+    void leaveTip(const visage::Frame& owner) {
+        if (tip.owner == &owner)
+            tip = {};
+    }
+    void hideTip() { tip.held = tip.owner != nullptr; }
 
     // Type a value or a name over a frame: one shared text field at `anchor`'s local bounds.
     std::function<void(visage::Frame& anchor, float x, float y, float w, float h, const std::string& text,

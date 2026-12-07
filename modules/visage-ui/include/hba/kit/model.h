@@ -43,6 +43,9 @@ struct ParamInfo {
     float major = 0.0f;
     float minor = 0.0f;
     float pxPerUnit = 0.0f; // design pixels per display unit
+    // What it does to the sound, in one sentence (hba/core/param_help.h): the hover text and a screen reader's
+    // description. Empty: no hover text.
+    std::string_view description;
 
     bool log() const { return skew == 0.0f && min > 0.0f; }
 };

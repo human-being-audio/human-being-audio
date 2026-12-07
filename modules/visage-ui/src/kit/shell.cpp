@@ -28,6 +28,8 @@ Shell::Shell(Context& context, float designWidth, float designHeight)
         field_.open(anchor, x, y, w, h, text, size, std::move(commit));
     };
     overlay_ = makeModOverlay(context_);
+    tipOverlay_ = makeTipOverlay(context_);
+    host_.onKeyInput = [this] { context_.hideTip(); };
 }
 
 Shell::~Shell() { release(); }
@@ -40,8 +42,15 @@ void Shell::release() {
 }
 
 void Shell::finish() {
-    // The overlay covers the whole design area, placed last so a carried source shows over everything.
+    // The overlays cover the whole design area, placed last so a carried source and the hover text show over
+    // everything.
     host_.addPlaced(overlay_.get(), {0.0f, 0.0f, designWidth_, designHeight_});
+    host_.addPlaced(tipOverlay_.get(), {0.0f, 0.0f, designWidth_, designHeight_});
+}
+
+std::optional<TipLayout> Shell::tip() {
+    auto& window = host_.window();
+    return placeTip(context_, window.width(), window.height());
 }
 
 void Shell::openOffscreen(int width, int height) {
@@ -112,40 +121,41 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
     visage::Frame* target = window.frameAtPoint(at);
     if (target == nullptr)
         target = &window;
+    // Through each frame's event list, as a window delivers them, so what a control adds there runs too.
     switch (phase) {
     case Pointer::move:
         if (target != hovered_) {
             if (hovered_)
-                hovered_->mouseExit(eventFor(hovered_));
+                hovered_->onMouseExit().callback(eventFor(hovered_));
             hovered_ = target;
-            target->mouseEnter(eventFor(target));
+            target->onMouseEnter().callback(eventFor(target));
         }
-        target->mouseMove(eventFor(target));
+        target->onMouseMove().callback(eventFor(target));
         break;
     case Pointer::down:
     case Pointer::doubleClick:
         pressed_ = target;
         keyed_ = target;
-        target->mouseDown(eventFor(target));
+        target->onMouseDown().callback(eventFor(target));
         break;
     case Pointer::drag:
         if (pressed_)
-            pressed_->mouseDrag(eventFor(pressed_));
+            pressed_->onMouseDrag().callback(eventFor(pressed_));
         break;
     case Pointer::up:
         if (pressed_)
-            pressed_->mouseUp(eventFor(pressed_));
+            pressed_->onMouseUp().callback(eventFor(pressed_));
         pressed_ = nullptr;
         break;
     case Pointer::wheel:
-        target->mouseWheel(eventFor(target));
+        target->onMouseWheel().callback(eventFor(target));
         break;
     }
 }
 
 bool Shell::key(visage::KeyCode code, int modifiers) {
     for (visage::Frame* frame = keyed_; frame != nullptr; frame = frame->parent()) {
-        if (frame->acceptsKeystrokes() && frame->keyPress(visage::KeyEvent(code, modifiers, true)))
+        if (frame->acceptsKeystrokes() && frame->onKeyPress().callback(visage::KeyEvent(code, modifiers, true)))
             return true;
     }
     return false;

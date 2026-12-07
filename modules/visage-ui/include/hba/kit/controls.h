@@ -37,6 +37,7 @@ class ParamFrame : public visage::Frame, public Live, public hba::ui::ParameterC
     std::string_view parameterKey() const override { return info_.key; }
     std::string valueText() const override { return text(); }
     void setFromNormalised(float v) override { commit(fromNormal(v)); }
+    std::string_view description() const override { return info_.description; }
 
     void tick() override;
     void draw(visage::Canvas& canvas) final;

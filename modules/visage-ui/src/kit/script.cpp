@@ -140,11 +140,41 @@ std::optional<float> readValue(const Model& model, const std::string& key, const
     }
     return std::nullopt;
 }
+
+// The hover text: "tip" (1 while one shows), "tip.clear" (1 when it lies inside the editor and off the control it
+// describes), "tip.KEY" (1 when it describes parameter KEY).
+std::optional<float> readTip(Shell& shell, const Model& model, const std::string& key) {
+    if (key != "tip" && key.rfind("tip.", 0) != 0)
+        return std::nullopt;
+    const auto tip = shell.tip();
+    if (key == "tip")
+        return tip ? 1.0f : 0.0f;
+    if (!tip)
+        return std::nullopt;
+    if (key == "tip.clear") {
+        const auto& b = tip->box;
+        const auto& o = tip->owner;
+        const auto& window = shell.rootFrame();
+        const bool inside =
+            b.x() >= 0.0f && b.y() >= 0.0f && b.right() <= window.width() && b.bottom() <= window.height();
+        const bool covers = b.x() < o.right() && o.x() < b.right() && b.y() < o.bottom() && o.y() < b.bottom();
+        return inside && !covers ? 1.0f : 0.0f;
+    }
+    const auto id = findKey(model, key.substr(4));
+    if (!id)
+        return std::nullopt;
+    return tip->param == *id ? 1.0f : 0.0f;
+}
 } // namespace
 
 int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& hooks) {
     using P = Shell::Pointer;
     const auto open = [&hooks] { return hooks.openGestures ? hooks.openGestures() : 0; };
+    const auto read = [&](const std::string& key) {
+        if (auto v = readTip(shell, model, key))
+            return v;
+        return readValue(model, key, hooks);
+    };
     std::string line;
     bool shift = false, alt = false, right = false;
     int failures = 0;
@@ -179,6 +209,14 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             shift = v != 0;
         } else if (cmd == "move" && ls >> x >> y) {
             shell.pointer(P::move, x, y, shift);
+        } else if (cmd == "hover" && ls >> x >> y) { // the pointer comes to rest there for MS of editor time
+            int ms = 1000;
+            ls >> ms;
+            shell.pointer(P::move, x, y, shift);
+            shell.advance(std::max(1, static_cast<int>(std::lround(static_cast<double>(ms) * 60.0 / 1000.0))));
+        } else if (cmd == "size" && ls >> x) { // one of the size menu's steps, in percent
+            shell.openOffscreenAt(static_cast<double>(x) / 100.0);
+            shell.advance(1);
         } else if (cmd == "down" && ls >> x >> y) {
             shell.pointer(P::move, x, y, shift);
             shell.pointer(P::down, x, y, shift);
@@ -216,7 +254,7 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
         } else if (cmd == "print") {
             std::string key;
             ls >> key;
-            if (auto v = readValue(model, key, hooks))
+            if (auto v = read(key))
                 std::cout << key << " = " << *v << "  (gestures open: " << open() << ")\n";
         } else if (cmd == "expect") { // the value a parameter (or a route) must hold here
             std::string key;
@@ -224,7 +262,7 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             ls >> key >> want;
             if (!(ls >> tolerance))
                 tolerance = 1.0e-3f * std::max(1.0f, std::abs(want));
-            const auto value = readValue(model, key, hooks);
+            const auto value = read(key);
             const float got = value ? *value : std::nanf("");
             if (!value || !(std::abs(got - want) <= tolerance)) {
                 std::cerr << "expect " << key << ": got " << got << ", wanted " << want << "\n";

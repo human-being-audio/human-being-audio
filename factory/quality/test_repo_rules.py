@@ -263,6 +263,45 @@ class ManualTests(unittest.TestCase):
             "c: no test under products/c/tests compares products/c/docs/parameters.json with the table",
         ])
 
+    def test_described_products_keep_a_sentence_for_every_parameter(self):
+        gaps = repo_rules.description_gaps(repo_rules.studio_products(), repo_rules.DESCRIBED_PRODUCTS)
+        if gaps:
+            self.fail("Each parameter of a product in DESCRIBED_PRODUCTS (factory/quality/repo_rules.py) has one "
+                      "sentence in the product's core param_help.h (like products/diptych/core/include/dp/"
+                      "param_help.h): what the control does to the sound, checked against the DSP, at most "
+                      f"{repo_rules.DESCRIPTION_MAX_CHARS} characters, not opening with its name. Write it, then "
+                      "regenerate the reference with `python3 factory/manuals/parameters.py <slug>`. Do not put a "
+                      "product on the list with vague sentences:\n" + "\n".join(gaps))
+
+    def test_description_gaps_name_each_problem(self):
+        def reference(*parameters):
+            return json.dumps({"product": "x", "parameters": list(parameters)})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = {
+                "a": reference({"id": "gain", "name": "Gain", "description": "Sets the level."}, {"id": "mix"}),
+                "b": reference({"id": "mix", "name": "Mix", "description": "Blends dry and wet."}),
+                "c": reference({"id": "drive", "name": "Drive", "description": "Drive pushes it. Then more"},
+                               {"id": "tone", "name": "Tone", "description": "Tilts it." + " so" * 40 + "."}),
+            }
+            for slug, text in files.items():
+                path = root / f"products/{slug}/docs/parameters.json"
+                path.parent.mkdir(parents=True)
+                path.write_text(text)
+            gaps = repo_rules.description_gaps(["a", "b", "c"], ["a"], root)
+            counts = repo_rules.description_counts(["a", "b", "c"], root)
+        self.assertEqual(gaps, [
+            "a: no sentence for mix",
+            "b: every parameter has its sentence; add it to DESCRIBED_PRODUCTS",
+            "c: every parameter has its sentence; add it to DESCRIBED_PRODUCTS",
+            "c: drive's sentence is not one sentence ending in a full stop",
+            "c: drive's sentence begins with its name",
+            "c: tone's sentence is not one sentence ending in a full stop",
+            "c: tone's sentence is 130 characters, over 120",
+        ])
+        self.assertEqual(counts, {"a": (1, 2), "b": (1, 1), "c": (2, 2)})
+
 
 class CatalogueNameTests(unittest.TestCase):
     def test_trademarks_claim_every_product_name(self):
