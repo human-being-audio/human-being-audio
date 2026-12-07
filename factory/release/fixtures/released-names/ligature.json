@@ -1,0 +1,388 @@
+{
+  "tag": "ligature/v2.1.5",
+  "choices": {
+    "land": [
+      "Next bar",
+      "2 bars",
+      "Phrase"
+    ],
+    "scene": [
+      "-",
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "audition": [
+      "Off",
+      "On"
+    ],
+    "beat": [
+      "Off",
+      "On"
+    ],
+    "keyChords": [
+      "Off",
+      "On"
+    ],
+    "voices": [
+      "Keys",
+      "Studio"
+    ],
+    "role": [
+      "Lead",
+      "Follow chords",
+      "Follow bass",
+      "Follow melody",
+      "Follow arp"
+    ],
+    "linkGroup": [
+      "Group A",
+      "Group B",
+      "Group C",
+      "Group D"
+    ],
+    "motion1Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp up",
+      "Ramp down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "motion1Mode": [
+      "Sync",
+      "Retrig"
+    ],
+    "motion1Length": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "motion1Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "motion2Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp up",
+      "Ramp down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "motion2Mode": [
+      "Sync",
+      "Retrig"
+    ],
+    "motion2Length": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "motion2Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "chordsStyle": [
+      "Hold",
+      "Stabs",
+      "2-Step",
+      "Push",
+      "Pulse",
+      "Swell",
+      "House",
+      "Neo-Soul",
+      "Funk",
+      "Broken",
+      "Strum",
+      "Arp Comp"
+    ],
+    "bassStyle": [
+      "Anchor",
+      "Garage",
+      "Offbeat",
+      "Rolling",
+      "Sub Pulse",
+      "Halftime",
+      "Pedal",
+      "Octave",
+      "Funk",
+      "Acid",
+      "Walking",
+      "Bounce"
+    ],
+    "melodyStyle": [
+      "Motif",
+      "Hook",
+      "Answer",
+      "Lyrical",
+      "Top-Line",
+      "Pentatonic",
+      "Syncopated",
+      "Ostinato",
+      "Cascade",
+      "Echo",
+      "Off"
+    ],
+    "arpStyle": [
+      "Up 16ths",
+      "Pluck 8ths",
+      "Counter",
+      "Pendulum",
+      "Cascade",
+      "Euclidean",
+      "Poly 3:4",
+      "Gate",
+      "Alberti",
+      "Harp",
+      "Off"
+    ],
+    "chordsRegister": [
+      "Low",
+      "Mid",
+      "High"
+    ],
+    "bassRegister": [
+      "Low",
+      "Mid",
+      "High"
+    ],
+    "melodyRegister": [
+      "Low",
+      "Mid",
+      "High"
+    ],
+    "arpRegister": [
+      "Low",
+      "Mid",
+      "High"
+    ],
+    "chordsRate": [
+      "Half",
+      "Normal",
+      "Double"
+    ],
+    "bassRate": [
+      "Half",
+      "Normal",
+      "Double"
+    ],
+    "melodyRate": [
+      "Half",
+      "Normal",
+      "Double"
+    ],
+    "arpRate": [
+      "Half",
+      "Normal",
+      "Double"
+    ],
+    "voiceLead": [
+      "Off",
+      "On"
+    ]
+  },
+  "presets": [
+    {
+      "name": "Copper Sunrise",
+      "category": "Afro House"
+    },
+    {
+      "name": "Red Earth Ritual",
+      "category": "Afro House"
+    },
+    {
+      "name": "Glacier Hymn",
+      "category": "Ambient"
+    },
+    {
+      "name": "Harbor Lights",
+      "category": "City Pop"
+    },
+    {
+      "name": "Basement Glow",
+      "category": "Deep House"
+    },
+    {
+      "name": "Indigo Hours",
+      "category": "Deep House"
+    },
+    {
+      "name": "Obsidian Drop",
+      "category": "DnB"
+    },
+    {
+      "name": "Quartz Roller",
+      "category": "DnB"
+    },
+    {
+      "name": "Concrete Minor",
+      "category": "Drill"
+    },
+    {
+      "name": "Afro — Amapiano Log",
+      "category": "Essentials"
+    },
+    {
+      "name": "Ambient — Warm Float",
+      "category": "Essentials"
+    },
+    {
+      "name": "Boom-Bap — Dusty Keys",
+      "category": "Essentials"
+    },
+    {
+      "name": "Deep House — Velvet Groove",
+      "category": "Essentials"
+    },
+    {
+      "name": "DnB — Liquid Sunrise",
+      "category": "Essentials"
+    },
+    {
+      "name": "Garage — UK 2-Step",
+      "category": "Essentials"
+    },
+    {
+      "name": "House — Classic Piano",
+      "category": "Essentials"
+    },
+    {
+      "name": "Indie — Broken Guitar",
+      "category": "Essentials"
+    },
+    {
+      "name": "Lo-Fi — Cozy Sunday",
+      "category": "Essentials"
+    },
+    {
+      "name": "Neo-Soul — Warm Rhodes",
+      "category": "Essentials"
+    },
+    {
+      "name": "Nu-Disco — Funk Octave",
+      "category": "Essentials"
+    },
+    {
+      "name": "Pop — Classic 4-Chord",
+      "category": "Essentials"
+    },
+    {
+      "name": "Pop — Modern Dark",
+      "category": "Essentials"
+    },
+    {
+      "name": "Synthwave — Retro Drive",
+      "category": "Essentials"
+    },
+    {
+      "name": "Techno — Melodic Drive",
+      "category": "Essentials"
+    },
+    {
+      "name": "Trap — Dark 808",
+      "category": "Essentials"
+    },
+    {
+      "name": "Neon Pivot",
+      "category": "Garage"
+    },
+    {
+      "name": "Velvet Rewind",
+      "category": "Garage"
+    },
+    {
+      "name": "Mirrorball Circle",
+      "category": "House"
+    },
+    {
+      "name": "Sunday Hands",
+      "category": "House"
+    },
+    {
+      "name": "Rain on Glass",
+      "category": "Liquid"
+    },
+    {
+      "name": "Soft Focus",
+      "category": "Liquid"
+    },
+    {
+      "name": "Dusty Ninths",
+      "category": "Lo-fi"
+    },
+    {
+      "name": "Tape Weather",
+      "category": "Lo-fi"
+    },
+    {
+      "name": "16-Bar Breakdown — Club Build",
+      "category": "Long Bridges"
+    },
+    {
+      "name": "8-Bar Key Journey — Cinematic",
+      "category": "Long Bridges"
+    },
+    {
+      "name": "8-Bar Line Cliché — Midnight Soul",
+      "category": "Long Bridges"
+    },
+    {
+      "name": "8-Bar Middle-8 — Pop Anthem",
+      "category": "Long Bridges"
+    },
+    {
+      "name": "Honey Turnaround",
+      "category": "Neo-soul"
+    },
+    {
+      "name": "Lavender Detour",
+      "category": "Neo-soul"
+    },
+    {
+      "name": "Glass Parade",
+      "category": "Pop"
+    },
+    {
+      "name": "Golden Lift",
+      "category": "Pop"
+    },
+    {
+      "name": "Dub Pressure",
+      "category": "Techno"
+    },
+    {
+      "name": "Gated Horizon",
+      "category": "Trance"
+    },
+    {
+      "name": "Pole Star",
+      "category": "Trance"
+    }
+  ]
+}

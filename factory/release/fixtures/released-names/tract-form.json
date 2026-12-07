@@ -1,0 +1,735 @@
+{
+  "tag": "tract-form/v2.1.3",
+  "choices": {
+    "phaseReset": [
+      "Off",
+      "On"
+    ],
+    "beatLock": [
+      "Off",
+      "On"
+    ],
+    "aModel": [
+      "Sine",
+      "Saw",
+      "Pulse",
+      "PD"
+    ],
+    "bModel": [
+      "Sine",
+      "Saw",
+      "Pulse",
+      "PD"
+    ],
+    "stack": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7"
+    ],
+    "fbTime": [
+      "1/4 cyc",
+      "1/2 cyc",
+      "1 cyc",
+      "2 cyc",
+      "4 cyc"
+    ],
+    "vowelA": [
+      "a",
+      "æ",
+      "e",
+      "i",
+      "o",
+      "u"
+    ],
+    "vowelB": [
+      "a",
+      "æ",
+      "e",
+      "i",
+      "o",
+      "u"
+    ],
+    "tractPos": [
+      "Pre",
+      "Post"
+    ],
+    "foldType": [
+      "Fold",
+      "Sine",
+      "Tube",
+      "Buchla",
+      "Clip",
+      "Parabolic",
+      "Asym 7:1",
+      "Asym 4:1",
+      "Digital Wrap",
+      "Rectifier",
+      "Soft Bounce"
+    ],
+    "filterType": [
+      "Clean",
+      "Ladder",
+      "MS-20",
+      "Low-pass",
+      "Notch",
+      "Post-P1"
+    ],
+    "filterPos": [
+      "Pre",
+      "Post"
+    ],
+    "sculptCount": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+    ],
+    "sculptMode": [
+      "Bell",
+      "Phaser",
+      "Comb"
+    ],
+    "limit": [
+      "Off",
+      "On"
+    ],
+    "quality": [
+      "2×",
+      "4×",
+      "8×"
+    ],
+    "mod1On": [
+      "Off",
+      "On"
+    ],
+    "mod1Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod1Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp up",
+      "Ramp down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod1Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod1Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod1Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod1Loop": [
+      "Off",
+      "On"
+    ],
+    "mod1Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod2On": [
+      "Off",
+      "On"
+    ],
+    "mod2Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod2Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp up",
+      "Ramp down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod2Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod2Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod2Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod2Loop": [
+      "Off",
+      "On"
+    ],
+    "mod2Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod3On": [
+      "Off",
+      "On"
+    ],
+    "mod3Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod3Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp up",
+      "Ramp down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod3Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod3Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod3Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod3Loop": [
+      "Off",
+      "On"
+    ],
+    "mod3Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod4On": [
+      "Off",
+      "On"
+    ],
+    "mod4Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod4Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp up",
+      "Ramp down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod4Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod4Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod4Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod4Loop": [
+      "Off",
+      "On"
+    ],
+    "mod4Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod5On": [
+      "Off",
+      "On"
+    ],
+    "mod5Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod5Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp up",
+      "Ramp down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod5Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod5Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod5Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod5Loop": [
+      "Off",
+      "On"
+    ],
+    "mod5Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod6On": [
+      "Off",
+      "On"
+    ],
+    "mod6Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod6Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp up",
+      "Ramp down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod6Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4",
+      "Mod 5",
+      "Mod 6"
+    ],
+    "mod6Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod6Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod6Loop": [
+      "Off",
+      "On"
+    ],
+    "mod6Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "playMode": [
+      "Mono",
+      "Legato"
+    ],
+    "glideMode": [
+      "Always",
+      "Legato"
+    ],
+    "bendRange": [
+      "±2 st",
+      "±7 st",
+      "±12 st",
+      "±24 st",
+      "±48 st"
+    ],
+    "octave": [
+      "-2 oct",
+      "-1 oct",
+      "0 oct",
+      "+1 oct"
+    ]
+  },
+  "presets": [
+    {
+      "name": "Analog Glide Roller",
+      "category": "Motion"
+    },
+    {
+      "name": "Clockwork",
+      "category": "Motion"
+    },
+    {
+      "name": "Gear Train",
+      "category": "Motion"
+    },
+    {
+      "name": "Ratchet Loop",
+      "category": "Motion"
+    },
+    {
+      "name": "Retrig Phaser",
+      "category": "Motion"
+    },
+    {
+      "name": "Stair Climb",
+      "category": "Motion"
+    },
+    {
+      "name": "Chrome Rasp",
+      "category": "Neuro"
+    },
+    {
+      "name": "Coil Spit",
+      "category": "Neuro"
+    },
+    {
+      "name": "Grinder",
+      "category": "Neuro"
+    },
+    {
+      "name": "Metal Comb Neuro",
+      "category": "Neuro"
+    },
+    {
+      "name": "Molten Cog",
+      "category": "Neuro"
+    },
+    {
+      "name": "Post-P1 Acid Tract",
+      "category": "Neuro"
+    },
+    {
+      "name": "Rectifier Octave Growl",
+      "category": "Neuro"
+    },
+    {
+      "name": "Rivet Gun",
+      "category": "Neuro"
+    },
+    {
+      "name": "Scrapyard Jaw",
+      "category": "Neuro"
+    },
+    {
+      "name": "Shear Pin",
+      "category": "Neuro"
+    },
+    {
+      "name": "Squelch Ladder",
+      "category": "Neuro"
+    },
+    {
+      "name": "Static Maw",
+      "category": "Neuro"
+    },
+    {
+      "name": "West Coast Reese",
+      "category": "Neuro"
+    },
+    {
+      "name": "808 Hammer",
+      "category": "Pluck & Stab"
+    },
+    {
+      "name": "Acid Snap",
+      "category": "Pluck & Stab"
+    },
+    {
+      "name": "Comb Chisel",
+      "category": "Pluck & Stab"
+    },
+    {
+      "name": "Donk Punch",
+      "category": "Pluck & Stab"
+    },
+    {
+      "name": "Neuro Whip",
+      "category": "Pluck & Stab"
+    },
+    {
+      "name": "Reese Stab",
+      "category": "Pluck & Stab"
+    },
+    {
+      "name": "Vowel Slap",
+      "category": "Pluck & Stab"
+    },
+    {
+      "name": "Braided Cable",
+      "category": "Reese"
+    },
+    {
+      "name": "Bristol Chest Reese",
+      "category": "Reese"
+    },
+    {
+      "name": "Cellar Draft",
+      "category": "Reese"
+    },
+    {
+      "name": "Coupled Reese",
+      "category": "Reese"
+    },
+    {
+      "name": "Dark Techstep Roller",
+      "category": "Reese"
+    },
+    {
+      "name": "Estuary",
+      "category": "Reese"
+    },
+    {
+      "name": "Hollow Ladder",
+      "category": "Reese"
+    },
+    {
+      "name": "Iron Clip",
+      "category": "Reese"
+    },
+    {
+      "name": "Liquid Phaser Roller",
+      "category": "Reese"
+    },
+    {
+      "name": "Liquid Velvet Roller",
+      "category": "Reese"
+    },
+    {
+      "name": "Midnight Drift Roller",
+      "category": "Reese"
+    },
+    {
+      "name": "Phase Comb Reese",
+      "category": "Reese"
+    },
+    {
+      "name": "Resonant PD Reese",
+      "category": "Reese"
+    },
+    {
+      "name": "Seven Saw Wall",
+      "category": "Reese"
+    },
+    {
+      "name": "Soft Bounce Neuro Reese",
+      "category": "Reese"
+    },
+    {
+      "name": "Speaker Ready Reese",
+      "category": "Reese"
+    },
+    {
+      "name": "Twin Filament",
+      "category": "Reese"
+    },
+    {
+      "name": "Two Saw Roller",
+      "category": "Reese"
+    },
+    {
+      "name": "Ballast",
+      "category": "Sub"
+    },
+    {
+      "name": "Floor Weight",
+      "category": "Sub"
+    },
+    {
+      "name": "Long Slide",
+      "category": "Sub"
+    },
+    {
+      "name": "Low Drift",
+      "category": "Sub"
+    },
+    {
+      "name": "Warm Analog Sub",
+      "category": "Sub"
+    },
+    {
+      "name": "Digital Wrap Cyber Vowel",
+      "category": "Talk"
+    },
+    {
+      "name": "Free Choir Reese",
+      "category": "Talk"
+    },
+    {
+      "name": "Gossip Box",
+      "category": "Talk"
+    },
+    {
+      "name": "Mutter",
+      "category": "Talk"
+    },
+    {
+      "name": "Speaking Pipe",
+      "category": "Talk"
+    },
+    {
+      "name": "Throat Formant",
+      "category": "Talk"
+    },
+    {
+      "name": "Throat Wobble",
+      "category": "Talk"
+    },
+    {
+      "name": "Vowel Pump",
+      "category": "Talk"
+    },
+    {
+      "name": "Yawn Gate",
+      "category": "Talk"
+    }
+  ]
+}

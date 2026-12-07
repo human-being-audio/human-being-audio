@@ -1,0 +1,517 @@
+{
+  "tag": "pole-field/v1.2.4",
+  "choices": {
+    "cube": [
+      "Neuro Chew",
+      "Vocal Matrix",
+      "Phase Razor",
+      "Metal Reactor",
+      "Break Sculpt",
+      "Acid Ladder",
+      "Subterranean",
+      "Flange Jaw",
+      "Brass & Reed",
+      "Acoustic Body",
+      "Liquid Choir",
+      "Imprint Cube"
+    ],
+    "topology": [
+      "Serial",
+      "Hybrid",
+      "Parallel"
+    ],
+    "stages": [
+      "4P",
+      "8P",
+      "12P",
+      "14P"
+    ],
+    "stereoMode": [
+      "Stereo",
+      "Mid",
+      "Side"
+    ],
+    "foldType": [
+      "Tube",
+      "Clip",
+      "Fold",
+      "Buchla",
+      "Sine",
+      "Parabolic",
+      "Asym 7:1",
+      "Asym 4:1",
+      "Digital Wrap",
+      "Rectifier",
+      "Soft Bounce"
+    ],
+    "drivePos": [
+      "Before",
+      "Between",
+      "After"
+    ],
+    "subLock": [
+      "Off",
+      "On"
+    ],
+    "limit": [
+      "Off",
+      "On"
+    ],
+    "quality": [
+      "2×",
+      "4×",
+      "8×"
+    ],
+    "fmSource": [
+      "Input",
+      "Sidechain",
+      "Pitch Sine"
+    ],
+    "envSource": [
+      "Input",
+      "Sidechain"
+    ],
+    "mod1On": [
+      "Off",
+      "On"
+    ],
+    "mod1Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod1Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod1Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod1Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod1Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod1Loop": [
+      "Off",
+      "On"
+    ],
+    "mod1Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod2On": [
+      "Off",
+      "On"
+    ],
+    "mod2Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod2Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod2Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod2Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod2Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod2Loop": [
+      "Off",
+      "On"
+    ],
+    "mod2Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod3On": [
+      "Off",
+      "On"
+    ],
+    "mod3Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod3Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod3Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod3Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod3Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod3Loop": [
+      "Off",
+      "On"
+    ],
+    "mod3Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod4On": [
+      "Off",
+      "On"
+    ],
+    "mod4Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod4Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod4Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod4Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod4Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod4Loop": [
+      "Off",
+      "On"
+    ],
+    "mod4Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ]
+  },
+  "presets": [
+    {
+      "name": "Brass Growl",
+      "category": "Acoustic"
+    },
+    {
+      "name": "Cello Chamber",
+      "category": "Acoustic"
+    },
+    {
+      "name": "Gentle Sculpt",
+      "category": "Acoustic"
+    },
+    {
+      "name": "Resonator Box",
+      "category": "Acoustic"
+    },
+    {
+      "name": "Woodwind Reed",
+      "category": "Acoustic"
+    },
+    {
+      "name": "Amen Mangler",
+      "category": "Breaks"
+    },
+    {
+      "name": "Break Mid Punch",
+      "category": "Breaks"
+    },
+    {
+      "name": "Halftime Stomp",
+      "category": "Breaks"
+    },
+    {
+      "name": "Jungle Snare Ring",
+      "category": "Breaks"
+    },
+    {
+      "name": "Perc Side Scatter",
+      "category": "Breaks"
+    },
+    {
+      "name": "Techstep Chopper",
+      "category": "Breaks"
+    },
+    {
+      "name": "Audio FM Shredder",
+      "category": "Env & FM"
+    },
+    {
+      "name": "Env Acid Snap",
+      "category": "Env & FM"
+    },
+    {
+      "name": "Env Chew Wah",
+      "category": "Env & FM"
+    },
+    {
+      "name": "Free Retrig Snarl",
+      "category": "Env & FM"
+    },
+    {
+      "name": "Pitch FM Vocaloid",
+      "category": "Env & FM"
+    },
+    {
+      "name": "Sidechain FM Grit",
+      "category": "Env & FM"
+    },
+    {
+      "name": "Sidechain Pump Jaw",
+      "category": "Env & FM"
+    },
+    {
+      "name": "Chrome Reactor",
+      "category": "Metal"
+    },
+    {
+      "name": "Clang Forge",
+      "category": "Metal"
+    },
+    {
+      "name": "Coil Spring",
+      "category": "Metal"
+    },
+    {
+      "name": "Cyber Gong",
+      "category": "Metal"
+    },
+    {
+      "name": "Digital Wrap Metal Reactor",
+      "category": "Metal"
+    },
+    {
+      "name": "Imprint Glass Harp",
+      "category": "Metal"
+    },
+    {
+      "name": "Titanium Bell",
+      "category": "Metal"
+    },
+    {
+      "name": "Acid Hollow",
+      "category": "Neuro"
+    },
+    {
+      "name": "Asym Tube Subterranean",
+      "category": "Neuro"
+    },
+    {
+      "name": "Async Neuro Chew",
+      "category": "Neuro"
+    },
+    {
+      "name": "Buchla Serpent",
+      "category": "Neuro"
+    },
+    {
+      "name": "Mid-Only Growl",
+      "category": "Neuro"
+    },
+    {
+      "name": "Neuro Chew",
+      "category": "Neuro"
+    },
+    {
+      "name": "Reese Jaw Split",
+      "category": "Neuro"
+    },
+    {
+      "name": "Sine Fold Reese",
+      "category": "Neuro"
+    },
+    {
+      "name": "Subterranean Drift",
+      "category": "Neuro"
+    },
+    {
+      "name": "Barberpole Jet",
+      "category": "Phase"
+    },
+    {
+      "name": "Liquid Jaw",
+      "category": "Phase"
+    },
+    {
+      "name": "Ocean Phase Halo",
+      "category": "Phase"
+    },
+    {
+      "name": "Razor Comb",
+      "category": "Phase"
+    },
+    {
+      "name": "Side Phase Halo",
+      "category": "Phase"
+    },
+    {
+      "name": "Soft Bounce Phase Razor",
+      "category": "Phase"
+    },
+    {
+      "name": "Stereo Ripper",
+      "category": "Phase"
+    },
+    {
+      "name": "Sub Phase Sculpt",
+      "category": "Phase"
+    },
+    {
+      "name": "Cyber Throat",
+      "category": "Talk"
+    },
+    {
+      "name": "Free Drift Choir",
+      "category": "Talk"
+    },
+    {
+      "name": "Imprint Talkbox",
+      "category": "Talk"
+    },
+    {
+      "name": "MIDI Formant Track",
+      "category": "Talk"
+    },
+    {
+      "name": "Parallel Choir",
+      "category": "Talk"
+    },
+    {
+      "name": "Rectifier Vowel Shred",
+      "category": "Talk"
+    },
+    {
+      "name": "Vowel Stalker",
+      "category": "Talk"
+    },
+    {
+      "name": "Whisper Formant",
+      "category": "Talk"
+    }
+  ]
+}
