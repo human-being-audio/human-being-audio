@@ -16,6 +16,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <studio/Product.h>
 
+#include <algorithm>
 #include <deque>
 #include <filesystem>
 #include <functional>
@@ -105,7 +106,10 @@ class PresetLibrary {
 
     // The list changed on disk: the product reads it again, and so does the library.
     void changed() {
-        programs_.bank().rescan();
+        auto& bank = programs_.bank();
+        bank.rescan();
+        // A product that keeps the shown preset's place in the list finds it again, so the arrows step from it.
+        bank.setCurrentName(bank.currentName());
         ++model_.presetFilesChanged;
     }
 
@@ -205,17 +209,18 @@ class PresetLibrary {
                     auto destination = chooser.getResult();
                     if (!live || !*live || destination == juce::File{})
                         return;
-                    if (!destination.hasFileExtension("json"))
-                        destination = destination.withFileExtension("json");
+                    // The system's dialog asked about replacing the name chosen; one given ".json" after is not
+                    // replaced unasked.
+                    const bool asked = destination.hasFileExtension("json");
+                    if (!asked)
+                        destination = juce::File(destination.getFullPathName() + ".json");
                     exportFolder_ = destination.getParentDirectory();
-                    inBackground(
-                        [source, to = utf8Path(destination.getFullPathName().toStdString())] {
-                            return exportPresetFile(source, to);
-                        },
-                        [this](PresetFileResult result) {
-                            if (!result)
-                                report(result, "be exported", "Preset not exported");
-                        });
+                    inBackground([source, to = utf8Path(destination.getFullPathName().toStdString()),
+                                  asked] { return exportPresetFile(source, to, asked); },
+                                 [this](PresetFileResult result) {
+                                     if (!result)
+                                         report(result, "be exported", "Preset not exported");
+                                 });
                 });
         });
     }
@@ -270,7 +275,7 @@ class PresetLibrary {
         const auto folder = folders().front();
         const bool asked = dialog_.openWith(
             item.result.name,
-            [folder, body = std::move(item.text)](const std::string& name, bool replace) {
+            [folder, body = item.text](const std::string& name, bool replace) { // a copy: it may wait for a turn
                 return importUserPreset(folder, body, name, replace, moveToSystemTrash);
             },
             &over_, {"Import preset", "Import", "Preset not imported", replacingWords()}, next);
@@ -302,31 +307,48 @@ class PresetLibrary {
     }
 
     // A question in a window this owns, so closing the editor closes it. Buttons answer 1, 2, ... in order; Escape
-    // and closing answer 0.
+    // and closing answer 0. One window at a time: a question asked while another is open waits for it, so every
+    // answer is given (an import goes on after its error is read); one already open or waiting is not asked twice
+    // (a held Delete key repeats).
     void ask(const juce::String& title, const juce::String& message, std::vector<juce::String> buttons,
              std::function<void(int)> answer) {
-        auto window = std::make_unique<juce::AlertWindow>(title, message,
-                                                          buttons.size() > 1 ? juce::MessageBoxIconType::QuestionIcon
-                                                                             : juce::MessageBoxIconType::WarningIcon,
-                                                          &over_);
+        const auto same = [&](const Question& q) { return q.title == title && q.message == message; };
+        if ((window_ != nullptr && same(showing_)) || std::any_of(questions_.begin(), questions_.end(), same))
+            return;
+        questions_.push_back({title, message, std::move(buttons), std::move(answer)});
+        if (window_ == nullptr)
+            askNext();
+    }
+
+    void askNext() {
+        if (questions_.empty())
+            return;
+        showing_ = std::move(questions_.front());
+        questions_.pop_front();
+        const auto& buttons = showing_.buttons;
+        window_ = std::make_unique<juce::AlertWindow>(showing_.title, showing_.message,
+                                                      buttons.size() > 1 ? juce::MessageBoxIconType::QuestionIcon
+                                                                         : juce::MessageBoxIconType::WarningIcon,
+                                                      &over_);
         for (std::size_t i = 0; i < buttons.size(); ++i) {
             const bool last = i + 1 == buttons.size();
-            window->addButton(buttons[i], last && buttons.size() > 1 ? 0 : static_cast<int>(i) + 1,
-                              last ? juce::KeyPress(juce::KeyPress::escapeKey) : juce::KeyPress{},
-                              last ? juce::KeyPress(juce::KeyPress::returnKey) : juce::KeyPress{});
+            window_->addButton(buttons[i], last && buttons.size() > 1 ? 0 : static_cast<int>(i) + 1,
+                               last ? juce::KeyPress(juce::KeyPress::escapeKey) : juce::KeyPress{},
+                               last ? juce::KeyPress(juce::KeyPress::returnKey) : juce::KeyPress{});
         }
-        retired_ = std::move(window_);
-        window_ = std::move(window);
-        auto* shown = window_.get();
-        window_->enterModalState(true,
-                                 juce::ModalCallbackFunction::create([this, guard = std::weak_ptr<bool>(alive_), shown,
-                                                                      answer = std::move(answer)](int choice) {
-                                     const auto alive = guard.lock();
-                                     if (!alive || !*alive || window_.get() != shown)
-                                         return;
-                                     shown->setVisible(false); // a dismissed AlertWindow stays on screen
-                                     answer(choice);
-                                 }));
+        window_->enterModalState(
+            true, juce::ModalCallbackFunction::create([this, guard = std::weak_ptr<bool>(alive_)](int choice) {
+                const auto alive = guard.lock();
+                if (!alive || !*alive || window_ == nullptr)
+                    return;
+                window_->setVisible(false);    // a dismissed AlertWindow stays on screen
+                retired_ = std::move(window_); // kept while its own callback runs
+                const auto answer = std::move(showing_.answer);
+                if (answer)
+                    answer(choice);
+                if (window_ == nullptr)
+                    askNext();
+            }));
     }
 
     HostPrograms& programs_;
@@ -334,7 +356,14 @@ class PresetLibrary {
     juce::Component& over_;
     PresetSaveDialog dialog_;
     std::unique_ptr<juce::FileChooser> chooser_;
+    struct Question {
+        juce::String title, message;
+        std::vector<juce::String> buttons;
+        std::function<void(int)> answer;
+    };
     std::unique_ptr<juce::AlertWindow> window_, retired_;
+    Question showing_;
+    std::deque<Question> questions_;
     std::deque<PresetImport> imports_;
     bool busy_ = false;
     juce::File importFolder_, exportFolder_;

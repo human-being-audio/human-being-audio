@@ -274,6 +274,17 @@ TEST_CASE("An import is written under its name, and a clash asks first", "[prese
     REQUIRE(importUserPreset(folder, preset("Glass", 1), "Glass", true, bin.trash()).ok());
     CHECK(readText(bin.folder / "Glass.json") == text);
     CHECK(readText(folder / "Glass.json") == preset("Glass", 1));
+
+    // Text that is not a preset (nothing, or broken) is never written, nor does it send the one it would replace away.
+    for (const std::string_view broken : {std::string_view{}, std::string_view("{\"name\": ")}) {
+        const auto refused = importUserPreset(folder, broken, "Glass", true, bin.trash());
+        CHECK(refused.status == PresetSaveStatus::writeFailed);
+        CHECK_FALSE(refused.reason.empty());
+        CHECK(readText(folder / "Glass.json") == preset("Glass", 1));
+    }
+    CHECK_FALSE(fs::exists(folder / "Fresh.json"));
+    CHECK(importUserPreset(folder, "", "Fresh", false, bin.trash()).status == PresetSaveStatus::writeFailed);
+    CHECK_FALSE(fs::exists(folder / "Fresh.json"));
 }
 
 TEST_CASE("An import into a folder that cannot be made says why", "[preset-files]") {
@@ -303,6 +314,13 @@ TEST_CASE("Exporting copies the preset exactly where the player chose", "[preset
     CHECK(blocked.status == PresetFileStatus::failed);
     CHECK_FALSE(blocked.reason.empty());
     CHECK(describePresetFile(blocked, "Valence", "be exported").find("couldn't be exported") != std::string::npos);
+
+    // A file no one was asked about stays as it was.
+    writeText(out, "the player's own file");
+    const auto unasked = exportPresetFile(source, out, false);
+    CHECK(unasked.status == PresetFileStatus::failed);
+    CHECK(unasked.reason.find("already there") != std::string::npos);
+    CHECK(readText(out) == "the player's own file");
 }
 
 TEST_CASE("Deleting moves the preset to the trash, never deletes it outright", "[preset-files]") {

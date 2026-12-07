@@ -276,6 +276,12 @@ inline PresetSaveResult importUserPreset(const std::filesystem::path& folder, st
     namespace fs = std::filesystem;
     PresetSaveResult result;
     result.name = trimPresetName(name);
+    if (detail::parseObject(text).is_null()) { // never an empty or broken file under a preset's name
+        result.status = PresetSaveStatus::writeFailed;
+        result.file = folder;
+        result.reason = "What was read is not a preset.";
+        return result;
+    }
     const auto stem = presetFileStem(result.name);
     if (replace && !stem.empty()) {
         const auto target = folder / utf8Path(stem + ".json");
@@ -329,17 +335,20 @@ inline PresetSaveResult renameUserPreset(const std::filesystem::path& file, std:
 
 // Copies the player's preset to `destination`, a file they chose (the system's save dialog has asked before
 // replacing one), through a temporary file so a failed copy leaves what was there.
-inline PresetFileResult exportPresetFile(const std::filesystem::path& source,
-                                         const std::filesystem::path& destination) {
+// `replace` is off when no one was asked about the file there (the dialog's name was given an extension after).
+inline PresetFileResult exportPresetFile(const std::filesystem::path& source, const std::filesystem::path& destination,
+                                         bool replace = true) {
     PresetFileResult result;
     result.file = source;
     const auto text = detail::readFileText(source, result);
     if (!text)
         return result;
     result.name = presetNameIn(*text, source);
-    auto placed = detail::placeFile(destination, *text, true);
+    auto placed = detail::placeFile(destination, *text, replace);
     result.status = placed.status == PresetSaveStatus::saved ? PresetFileStatus::done : PresetFileStatus::failed;
-    result.reason = std::move(placed.reason);
+    result.reason = placed.status == PresetSaveStatus::exists
+                        ? "A file by that name is already there: export it under another name."
+                        : std::move(placed.reason);
     if (!result.ok())
         result.file = destination;
     return result;
