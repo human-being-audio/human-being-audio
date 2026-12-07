@@ -3,13 +3,16 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "hba/core/preset_json.h"
+#include "hba/core/test/renamed.h"
 #include "hba/core/user_library.h"
 
 #include <algorithm>
 #include <array>
 #include <limits>
 #include <span>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 enum class TestKind { continuous, choice, toggle };
@@ -103,11 +106,41 @@ TEST_CASE("A preset is written back with a key's old label, other keys and other
     using hba::core::Json;
     auto preset = Json::parse(R"({"model": "Beta", "other": "Beta", "params": {"model": "Beta", "mode": "Gamma"},
                                   "layers": [{"model": "Beta"}, {"model": "Alpha"}]})");
-    CHECK(hba::core::restoreOldLabel(preset, "model", {"Old Beta", "Beta"}) == 3);
+    CHECK(hba::core::test::restoreOldLabel(preset, "model", {"Old Beta", "Beta"}) == 3);
     CHECK(preset == Json::parse(R"({"model": "Old Beta", "other": "Beta",
                                     "params": {"model": "Old Beta", "mode": "Gamma"},
                                     "layers": [{"model": "Old Beta"}, {"model": "Alpha"}]})"));
-    CHECK(hba::core::restoreOldLabel(preset, "model", {"Old Beta", "Beta"}) == 0);
+    CHECK(hba::core::test::restoreOldLabel(preset, "model", {"Old Beta", "Beta"}) == 0);
+}
+
+TEST_CASE("A star on a renamed factory preset follows it; a star on the player's preset of that name stays",
+          "[core][library]") {
+    using hba::core::Renamed;
+    struct Preset {
+        std::string category;
+        std::string name;
+    };
+    static constexpr std::array<Renamed, 2> kRenamed{
+        {{"Snare/Old Snap", "Snare/Snap"}, {"Virus/Chili", "Digital/Chili"}}};
+    const std::vector<std::string> stars{"Snare/Old Snap", "Virus/Chili", "Snare/Other"};
+
+    const std::vector<Preset> factory{{"Snare", "Snap"}, {"Snare", "Other"}, {"Digital", "Chili"}};
+    CHECK(hba::core::favouritesNow(stars, kRenamed, factory) ==
+          std::vector<std::string>{"Snare/Snap", "Digital/Chili", "Snare/Other"});
+
+    // The player keeps presets in a folder named Virus, one of them Chili: that star is theirs.
+    auto withTheirs = factory;
+    withTheirs.push_back({"Virus", "Chili"});
+    CHECK(hba::core::favouritesNow(stars, kRenamed, withTheirs) ==
+          std::vector<std::string>{"Snare/Snap", "Virus/Chili", "Snare/Other"});
+    // A key only shaped like one of theirs is not theirs.
+    CHECK(hba::core::favouritesNow({"Virus/Chili"}, kRenamed, std::vector<Preset>{{"Viru", "s/Chili"}}) ==
+          std::vector<std::string>{"Digital/Chili"});
+
+    const auto none = [](std::string_view) { return false; };
+    const auto all = [](std::string_view) { return true; };
+    CHECK(hba::core::renamedUnlessOwned("Snare/Old Snap", kRenamed, none) == "Snare/Snap");
+    CHECK(hba::core::renamedUnlessOwned("Snare/Old Snap", kRenamed, all) == "Snare/Old Snap");
 }
 
 TEST_CASE("Curve JSON round-trip clamps out-of-range segment types and rejects malformed input", "[core][json]") {

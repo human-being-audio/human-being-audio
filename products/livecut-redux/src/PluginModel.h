@@ -79,7 +79,9 @@ class PluginModel final : public lc::ui::Model {
     }
 
     // The player's favourites and saved shapes, kept in their user library across sessions.
-    std::vector<std::string> favourites() const override { return library_.favourites(); }
+    std::vector<std::string> favourites() const override {
+        return library_.favourites(lc::kRenamedFavourites, presets());
+    }
     bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
     std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
     bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
@@ -111,7 +113,7 @@ class PluginModel final : public lc::ui::Model {
     lc::ModRoutes routes_ = lc::defaultRoutes();
     lc::MacroNames names_ = lc::defaultMacroNames();
     std::uint64_t routesRevision_ = 0;
-    hba::host::UserLibrary library_{"Livecut Redux", lc::kRenamedFavourites};
+    hba::host::UserLibrary library_{"Livecut Redux"};
     hba::host::PresetSaveDialog saveDialog_;
     bool applyingSnapshot_ = false;
     int gestureDepth_ = 0;

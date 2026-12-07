@@ -62,7 +62,7 @@ class PluginModel final : public ui::Model {
     void stepPreset(int delta) override;
     void savePreset() override;
 
-    std::vector<std::string> favourites() const override { return library_.favourites(); }
+    std::vector<std::string> favourites() const override { return library_.favourites(kRenamedFavourites, presets()); }
     bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
     std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
     bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
@@ -92,7 +92,7 @@ class PluginModel final : public ui::Model {
     ModRoutes routes_ = defaultRoutes();
     MacroNames names_ = defaultMacroNames();
     std::uint64_t routesRevision_ = 0;
-    hba::host::UserLibrary library_{"Pole Field", kRenamedFavourites};
+    hba::host::UserLibrary library_{"Pole Field"};
     bool applyingSnapshot_ = false;
     int gestureDepth_ = 0;
     bool gesturePushedHistory_ = false;

@@ -50,7 +50,7 @@ class PluginModel final : public ui::Model {
     std::string macroName(int k) const override;
     void setMacroName(int k, const std::string& name) override;
 
-    std::vector<std::string> favourites() const override { return library_.favourites(); }
+    std::vector<std::string> favourites() const override { return library_.favourites(kRenamedFavourites, presets()); }
     bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
     std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
     bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
@@ -86,7 +86,7 @@ class PluginModel final : public ui::Model {
     juce::Component* dragSource_ = nullptr;
     ui::Visuals visuals_{};
     EngineTelemetry lastTel_{};
-    hba::host::UserLibrary library_{"Bench", kRenamedFavourites};
+    hba::host::UserLibrary library_{"Bench"};
     hba::host::PresetSaveDialog saveDialog_;
 };
 

@@ -81,7 +81,7 @@ class PluginModel final : public ui::Model {
 
     // The player's favourites and saved shapes, kept in their user library across sessions; the library's
     // prints (each preset's hit rendered and measured from its start); the engine's rate.
-    std::vector<std::string> favourites() const override { return library_.favourites(); }
+    std::vector<std::string> favourites() const override { return library_.favourites(kRenamedFavourites, presets()); }
     bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
     std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
     bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
@@ -114,7 +114,7 @@ class PluginModel final : public ui::Model {
     MacroNames names_ = defaultMacroNames();
     bool applyingSnapshot_ = false;
     std::mt19937 rng_;
-    hba::host::UserLibrary library_{"Strike Body", kRenamedFavourites};
+    hba::host::UserLibrary library_{"Strike Body"};
     hba::host::PresetSaveDialog saveDialog_;
     // What the bounce would render now, and since when (message thread only).
     std::uint64_t bounceSeenKey_ = 0;

@@ -136,9 +136,10 @@ inline void appendUserPresets(std::vector<PresetT>& destination, const juce::Fil
 template <typename PresetT>
 inline std::string presetNameNow(const std::vector<PresetT>& presets, std::string name,
                                  std::span<const hba::core::Renamed> renamed) {
-    if (std::any_of(presets.begin(), presets.end(), [&](const PresetT& p) { return p.name == name; }))
-        return name;
-    return std::string(hba::core::renamedTo(name, renamed));
+    const auto inBank = [&presets](std::string_view n) {
+        return std::any_of(presets.begin(), presets.end(), [n](const PresetT& p) { return p.name == n; });
+    };
+    return std::string(hba::core::renamedUnlessOwned(name, renamed, inBank));
 }
 
 } // namespace hba::host

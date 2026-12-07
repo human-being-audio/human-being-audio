@@ -16,17 +16,20 @@ namespace hba::host {
 
 class UserLibrary {
   public:
-    // `renamed`: the favourites' keys ("Category/Name") the product's factory presets had before a rename.
-    explicit UserLibrary(juce::String product, std::span<const hba::core::Renamed> renamed = {})
-        : product_(std::move(product)), renamed_(renamed) {}
+    explicit UserLibrary(juce::String product) : product_(std::move(product)) {}
 
     std::vector<std::string> favourites() const {
         const juce::File file = favouritesFile();
-        auto keys = file.existsAsFile() ? hba::core::parseNameList(file.loadFileAsString().toStdString())
-                                        : std::vector<std::string>{};
-        for (auto& key : keys)
-            key = std::string(hba::core::renamedTo(key, renamed_));
-        return keys;
+        return file.existsAsFile() ? hba::core::parseNameList(file.loadFileAsString().toStdString())
+                                   : std::vector<std::string>{};
+    }
+
+    // The favourites as `bank` names them now: a key ("Category/Name") a factory preset had before a rename
+    // (`renamed`) is its new one, unless one of the player's presets in `bank` has that key
+    // (hba::core::favouritesNow).
+    template <typename Bank>
+    std::vector<std::string> favourites(std::span<const hba::core::Renamed> renamed, const Bank& bank) const {
+        return hba::core::favouritesNow(favourites(), renamed, bank);
     }
 
     bool setFavourites(const std::vector<std::string>& keys) const {
@@ -65,7 +68,6 @@ class UserLibrary {
     }
 
     juce::String product_;
-    std::span<const hba::core::Renamed> renamed_;
 };
 
 } // namespace hba::host
