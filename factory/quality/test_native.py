@@ -140,6 +140,17 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(plan["windows"], ["future-instrument"])
         self.assertEqual(set(plan["jobs"]), {"ubuntu", "format", "realtime", "windows", "macos"})
 
+    def test_a_parameter_reference_change_runs_the_manual_and_the_product_test_that_writes_it(self):
+        manuals = (native.ROOT / "web/lib/manuals.ts").read_text()
+        for slug in CATALOGUE:
+            path = f"products/{slug}/docs/parameters.json"
+            with self.subTest(path=path):
+                self.assertIn(f'"../../{path}"', manuals)
+                plan = native.plan_checks(CATALOGUE, [path])
+                self.assertIn("website", plan["jobs"])
+                self.assertEqual(plan["products"], [slug])
+        self.assertNotIn("website", native.plan_checks(CATALOGUE, ["products/datum/docs/releases/1.0.0.md"])["jobs"])
+
     def test_version_only_changes_keep_release_checks_and_real_native_changes(self):
         product = "products/tract-form/CMakeLists.txt"
         paths = [product, "products/tract-form/docs/releases/1.1.2.md"]
@@ -295,6 +306,9 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.refresh_checks(self.products, ["cmake/ubuntu-26.04-packages.txt"])["jobs"], ["ubuntu"])
         self.assertEqual(native.refresh_checks(self.products, ["cmake/macos-build-tools.sh"])["jobs"], ["macos", "livecut"])
         self.assertEqual(native.refresh_checks(self.products, ["README.md", "products/datum/engine/a.cpp"])["jobs"], [])
+        # Test presets change what runs, never what compiles: every product is tested, no cache goes stale.
+        self.assertEqual(native.refresh_checks(self.products, ["cmake/native-test-presets.json"])["jobs"], [])
+        self.assertEqual(native.plan_checks(self.products, ["cmake/native-test-presets.json"])["products"], self.products)
         # Workflow edits count only when they touch cache keys, pinned tools or compilers.
         workflow = ".github/workflows/livecut.yml"
         self.assertEqual(native.refresh_checks(self.products, [workflow], lambda path: False)["jobs"], [])
