@@ -337,8 +337,16 @@ def read(repo, now, run=gh):
             snapshot["unread"].append(f"{what} ({error})")
             return None
 
-    snapshot["last_merge"] = attempt("the last merge to main", lambda: parse_time(
-        json.loads(run("api", f"repos/{repo}/commits/main"))["commit"]["committer"]["date"]))
+    def last_merge():
+        # The queue dates an entry's commit when it is queued, an hour early under load (measured 2026-12-07:
+        # 53 minutes), so the pull request's own merge time is read first.
+        merged = [pull["merged_at"] for pull in json.loads(run("api", f"repos/{repo}/commits/main/pulls"))
+                  if pull.get("merged_at")]
+        if merged:
+            return parse_time(max(merged))
+        return parse_time(json.loads(run("api", f"repos/{repo}/commits/main"))["commit"]["committer"]["date"])
+
+    snapshot["last_merge"] = attempt("the last merge to main", last_merge)
 
     def queue():
         data = json.loads(run("api", "graphql", "-f", f"query={QUEUE_QUERY}", "-f", f"owner={owner}",
