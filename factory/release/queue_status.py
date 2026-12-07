@@ -6,9 +6,10 @@ Prints the minutes since the last merge to main; whether main's newest finished 
 native.yml on the branch main, started by its timer or by hand) passed; each queue entry with its
 merge-group run's jobs still waiting or running per platform and the names of any that failed;
 open pull requests the queue ejected; and who holds the runners now. The last line is the verdict
-and the next action, the first that holds of: main is red (that build failed), failing (a queue entry's run failed, or a pull request was ejected),
-stalled (pull requests queued and no merge for STALL_MINUTES), unreadable (gh couldn't read what
-the verdict needs: never "moving"), waiting on runners, moving.
+and the next action, the first that holds of: main is red (that build failed), failing (a queue
+entry's run failed, or a pull request was ejected), stalled (pull requests queued and no merge for
+STALL_MINUTES), unreadable (gh couldn't read what the verdict needs: never "moving"), waiting on
+runners, moving.
 
 Exits 0 when the queue is moving or waiting on runners, 1 when main is red or the queue is stalled
 or failing, 2 when it couldn't be read. --issue keeps one open "Merge queue: <verdict>" issue while
