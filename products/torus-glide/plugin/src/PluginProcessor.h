@@ -34,6 +34,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -142,7 +143,9 @@ class PluginProcessor final : public juce::AudioProcessor,
     std::atomic<bool> restoringState_{false};
 
     // After `state`, whose parameters it moves.
-    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSustainCc, hba::core::kSlideCc}};
+    hba::host::MidiLearn learn_{*this,
+                                {hba::core::kModWheelCc, hba::core::kSustainCc, hba::core::kSlideCc},
+                                {{"voicingPack", "each step loads a voicing pack"}}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

@@ -264,14 +264,16 @@ class ManualTests(unittest.TestCase):
         ])
 
     def test_described_products_keep_a_sentence_for_every_parameter(self):
-        gaps = repo_rules.description_gaps(repo_rules.studio_products(), repo_rules.DESCRIBED_PRODUCTS)
+        gaps = repo_rules.description_gaps(repo_rules.studio_products(), repo_rules.DESCRIBED_PRODUCTS,
+                                           repo_rules.DESCRIPTIONS_TO_DO)
         if gaps:
-            self.fail("Each parameter of a product in DESCRIBED_PRODUCTS (factory/quality/repo_rules.py) has one "
-                      "sentence in the product's core param_help.h (like products/diptych/core/include/dp/"
-                      "param_help.h): what the control does to the sound, checked against the DSP, at most "
-                      f"{repo_rules.DESCRIPTION_MAX_CHARS} characters, not opening with its name. Write it, then "
-                      "regenerate the reference with `python3 factory/manuals/parameters.py <slug>`. Do not put a "
-                      "product on the list with vague sentences:\n" + "\n".join(gaps))
+            self.fail("Every product is on DESCRIBED_PRODUCTS or DESCRIPTIONS_TO_DO (factory/quality/repo_rules.py). "
+                      "Each parameter of a described product has one sentence in the product's core param_help.h "
+                      "(like products/diptych/core/include/dp/param_help.h): what the control does to the sound, "
+                      f"checked against the DSP, at most {repo_rules.DESCRIPTION_MAX_CHARS} characters, not opening "
+                      "with its name. Write it, then regenerate the reference with "
+                      "`python3 factory/manuals/parameters.py <slug>`. Do not move a product to the described list "
+                      "with vague sentences:\n" + "\n".join(gaps))
 
     def test_description_gaps_name_each_problem(self):
         def reference(*parameters):
@@ -289,16 +291,25 @@ class ManualTests(unittest.TestCase):
                 path = root / f"products/{slug}/docs/parameters.json"
                 path.parent.mkdir(parents=True)
                 path.write_text(text)
-            gaps = repo_rules.description_gaps(["a", "b", "c"], ["a"], root)
+            gaps = repo_rules.description_gaps(["a", "b", "c", "d"], ["a", "d", "gone"], ["b", "c", "d"], root)
+            unlisted = repo_rules.description_gaps(["a", "e"], ["a"], [], root)
             counts = repo_rules.description_counts(["a", "b", "c"], root)
         self.assertEqual(gaps, [
+            "gone: listed in DESCRIBED_PRODUCTS but not a product",
             "a: no sentence for mix",
-            "b: every parameter has its sentence; add it to DESCRIBED_PRODUCTS",
-            "c: every parameter has its sentence; add it to DESCRIBED_PRODUCTS",
+            "b: every parameter has its sentence; move it to DESCRIBED_PRODUCTS",
+            "c: every parameter has its sentence; move it to DESCRIBED_PRODUCTS",
             "c: drive's sentence is not one sentence ending in a full stop",
             "c: drive's sentence begins with its name",
             "c: tone's sentence is not one sentence ending in a full stop",
             "c: tone's sentence is 130 characters, over 120",
+            "d: on both DESCRIBED_PRODUCTS and DESCRIPTIONS_TO_DO",
+            "d: no sentence for any parameter",
+        ])
+        self.assertEqual(unlisted, [
+            "a: no sentence for mix",
+            "e: on neither list; describe every parameter and add it to DESCRIBED_PRODUCTS, or add it to "
+            "DESCRIPTIONS_TO_DO",
         ])
         self.assertEqual(counts, {"a": (1, 2), "b": (1, 1), "c": (2, 2)})
 
@@ -588,6 +599,72 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             })
             gaps = repo_rules.mono_to_stereo_gaps(["a", "b", "c"], set(files), root)
         self.assertEqual(gaps, ["b: no test under products/b/tests plays a mono track onto a stereo output"])
+
+    def test_midi_learn_reserves_exactly_the_controllers_each_product_plays(self):
+        gaps = repo_rules.played_controller_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("A controller a product plays itself (its MidiExpressionParser sink's onModWheel, onSustain "
+                      "or onTimbre with a body, a sustain-pedal test, getControllerNumber() == N) is one MIDI learn "
+                      "must refuse, and one it refuses must be one the product plays. List exactly those in the "
+                      "`learn_` member of its PluginProcessor.h, with the constants of "
+                      f"{repo_rules.MIDI_LEARN_CORE} (add one there for a new controller), then match "
+                      "PLAYED_CCS in web/lib/manuals/kit.ts:\n" + "\n".join(gaps))
+
+    def test_played_controller_gaps_read_the_sink_the_pedal_and_controller_numbers(self):
+        core = ('inline const MidiLearn::Reserved kModWheelCc{1, "plays the Wheel source"};\n'
+                'inline const MidiLearn::Reserved kSustainCc{64, "is the sustain pedal"};\n'
+                'inline const MidiLearn::Reserved kSlideCc{74, "plays the Slide source"};\n')
+        sink = ("void onModWheel(float v) noexcept { engine.setModWheel(v); }\n"
+                "void onSustain(bool) noexcept {}\n"
+                "void onTimbre(float v) noexcept {\n    slide = v;\n}\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                repo_rules.MIDI_LEARN_CORE: core,
+                "products/a/plugin/src/PluginProcessor.h":
+                    "hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc}};",
+                "products/a/plugin/src/PluginProcessor.cpp": sink,
+                "products/b/plugin/src/PluginProcessor.h":
+                    "hba::host::MidiLearn learn_{*this,\n {hba::core::kSustainCc, hba::core::kSlideCc},\n"
+                    " {{\"x\", \"y\"}}};",
+                "products/b/plugin/src/PluginProcessor.cpp": "if (msg.isSustainPedalOn()) down = true;",
+                "products/c/plugin/src/PluginProcessor.cpp": "// learn_ is not here",
+                "products/d/src/PluginProcessor.h": "hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc}};",
+                "products/d/src/PluginProcessor.cpp":
+                    "if (msg.getControllerNumber() == 1) wheel = v; else if (msg.getControllerNumber() == 0) bank();",
+                "products/e/plugin/src/PluginProcessor.h": "hba::host::MidiLearn learn_{*this, {hba::core::kBogusCc}};",
+                "products/e/tests/T.cpp": "if (msg.getControllerNumber() == 7) {}",
+            })
+            gaps = repo_rules.played_controller_gaps(["a", "b", "c", "d", "e"], set(files), root)
+        self.assertEqual(gaps, [
+            "a: plays CC 74 (products/a/plugin/src/PluginProcessor.cpp onTimbre) but learn_ does not reserve it",
+            "b: learn_ reserves CC 74, which nothing in its MIDI handling plays",
+            "c: no `hba::host::MidiLearn learn_{*this, {...}}` member in its plug-in sources",
+            "e: products/e/plugin/src/PluginProcessor.h reserves kBogusCc, not a constant of "
+            f"{repo_rules.MIDI_LEARN_CORE}",
+        ])
+
+    def test_every_product_runs_the_shared_processor_tests(self):
+        gaps = repo_rules.shared_processor_test_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("Each product's plug-in runs the shared processor tests in modules/plugin-host/tests: "
+                      "hba_product_tests builds them for a product made with hba_product_plugin; a product with its "
+                      "own test target adds each file to it:\n" + "\n".join(gaps))
+
+    def test_shared_processor_test_gaps_name_each_file_left_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/CMakeLists.txt": "hba_product_plugin(A)\nhba_product_tests(A)\n",
+                "products/b/CMakeLists.txt": "add_executable(BTests\n    t.cpp\n"
+                                             "    \"${R}/modules/plugin-host/tests/MidiLearnTests.cpp\")\n"
+                                             "# modules/plugin-host/tests/AboutTests.cpp\n",
+            })
+            gaps = repo_rules.shared_processor_test_gaps(["a", "b"], set(files), root)
+        self.assertEqual(gaps, [
+            "b: no test target builds modules/plugin-host/tests/ProgramListTests.cpp",
+            "b: no test target builds modules/plugin-host/tests/AboutTests.cpp",
+        ])
 
     def test_editors_do_not_own_history(self):
         hits = repo_rules.editor_history_hits(repo_rules.tracked_files())

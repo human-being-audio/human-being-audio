@@ -159,8 +159,10 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
 }
 
 bool Shell::key(visage::KeyCode code, int modifiers) {
-    if (learnOverlay_->onKeyPress().callback(visage::KeyEvent(code, modifiers, true)))
-        return true;
+    // Off screen there is no window to hand the keyboard to the waiting overlay, so it is asked first while it would
+    // hold it.
+    if (learnOverlay_->acceptsKeystrokes())
+        return learnOverlay_->onKeyPress().callback(visage::KeyEvent(code, modifiers, true));
     for (visage::Frame* frame = keyed_; frame != nullptr; frame = frame->parent()) {
         if (frame->acceptsKeystrokes() && frame->onKeyPress().callback(visage::KeyEvent(code, modifiers, true)))
             return true;
@@ -168,33 +170,52 @@ bool Shell::key(visage::KeyCode code, int modifiers) {
     return false;
 }
 
-bool Shell::choose(const std::string& label) {
-    if (!context_.shownMenu)
-        return false;
-    visage::PopupMenu menu = std::move(*context_.shownMenu);
+namespace {
+// The option whose name starts with `label`, in submenus too; enabled ones first.
+const visage::PopupMenu* findOption(const visage::PopupMenu& menu, const std::string& label, bool enabledOnly) {
+    for (const auto& option : menu.options()) {
+        if (option.isBreak() || (enabledOnly && !option.enabled()))
+            continue;
+        if (option.hasOptions()) {
+            if (const auto* found = findOption(option, label, enabledOnly))
+                return found;
+        } else if (option.name().toUtf8().rfind(label, 0) == 0) {
+            return &option;
+        }
+    }
+    return nullptr;
+}
+} // namespace
+
+bool Shell::learnHoldsKeys() const { return learnOverlay_->acceptsKeystrokes(); }
+
+void Shell::dismiss() {
     context_.shownMenu.reset();
     for (auto* child : host_.window().topParentFrame()->children()) {
         if (dynamic_cast<visage::PopupMenuFrame*>(child) != nullptr)
             child->setVisible(false);
     }
-    const std::function<std::optional<int>(const visage::PopupMenu&)> find =
-        [&](const visage::PopupMenu& m) -> std::optional<int> {
-        for (const auto& option : m.options()) {
-            if (option.isBreak() || !option.enabled())
-                continue;
-            if (option.hasOptions()) {
-                if (auto id = find(option))
-                    return id;
-            } else if (option.name().toUtf8().rfind(label, 0) == 0) {
-                return option.id();
-            }
-        }
+}
+
+std::optional<bool> Shell::offers(const std::string& label) const {
+    if (!context_.shownMenu)
         return std::nullopt;
-    };
-    const auto id = find(menu);
-    if (!id)
+    if (findOption(*context_.shownMenu, label, true) != nullptr)
+        return true;
+    if (findOption(*context_.shownMenu, label, false) != nullptr)
         return false;
-    menu.onSelection().callback(*id);
+    return std::nullopt;
+}
+
+bool Shell::choose(const std::string& label) {
+    if (!context_.shownMenu)
+        return false;
+    visage::PopupMenu menu = std::move(*context_.shownMenu);
+    dismiss();
+    const auto* option = findOption(menu, label, true);
+    if (option == nullptr)
+        return false;
+    menu.onSelection().callback(option->id());
     return true;
 }
 

@@ -13,7 +13,7 @@ namespace hba::kit {
 namespace {
 using hba::core::MidiLearn;
 
-constexpr int kLearn = 5000, kForget = 5001, kCancel = 5002;
+constexpr int kLearn = 5000, kForget = 5001, kRefused = 5002;
 constexpr double kSaid = 2.5; // seconds a result stays in view
 constexpr double kFade = 0.3; // ... the last of them fading
 constexpr double kLost = 0.3; // the table stopped waiting with no report: something else cancelled it
@@ -51,7 +51,7 @@ class LearnOverlay final : public Panel {
   public:
     explicit LearnOverlay(Context& ctx) : Panel(ctx) {
         setIgnoresMouseEvents(true, false);
-        setAcceptsKeystrokes(true);
+        setAcceptsKeystrokes(false);
         if (const auto* table = ctx.model.midiLearn())
             ctx.learning.serial = table->report().serial;
         ctx.learning.changed = [this] { sync(); };
@@ -92,21 +92,39 @@ class LearnOverlay final : public Panel {
 
     // Anything clicked while a control waits for a controller only stops the waiting.
     void mouseDown(const visage::MouseEvent&) override { stopWaiting(context_); }
+    // Escape stops the waiting; Tab does nothing, so the keyboard stays here and Escape still reaches it.
     bool keyPress(const visage::KeyEvent& key) override {
-        if (context_.learning.param < 0 || key.keyCode() != visage::KeyCode::Escape)
+        if (context_.learning.param < 0)
             return false;
-        stopWaiting(context_);
-        return true;
+        if (key.keyCode() == visage::KeyCode::Escape) {
+            stopWaiting(context_);
+            return true;
+        }
+        return key.keyCode() == visage::KeyCode::Tab;
     }
 
   private:
-    // While a control waits, the overlay takes every click and the keyboard.
+    // While a control waits, the overlay takes every click and the keyboard; after, the keyboard goes back to the
+    // control that had it.
     void sync() {
-        const bool waiting = context_.learning.param >= 0;
+        auto& l = context_.learning;
+        const bool waiting = l.param >= 0;
         setIgnoresMouseEvents(!waiting, false);
-        if (waiting && !focusAsked_)
-            requestKeyboardFocus();
+        if (waiting == focusAsked_)
+            return;
         focusAsked_ = waiting;
+        setAcceptsKeystrokes(waiting);
+        if (waiting) {
+            requestKeyboardFocus();
+            return;
+        }
+        auto* handler = eventHandler();
+        const bool holding = handler != nullptr && handler->keyboard_focused_frame != nullptr &&
+                             handler->keyboard_focused_frame() == this;
+        if (holding && handler->request_keyboard_focus != nullptr)
+            handler->request_keyboard_focus(l.focusAlive.expired() ? nullptr : l.focusBack);
+        l.focusBack = nullptr;
+        l.focusAlive.reset();
     }
 
     void read(MidiLearn& table) {
@@ -192,13 +210,22 @@ std::uint64_t learnKey(const Context& ctx) {
     return (static_cast<std::uint64_t>(table->changes()) << 32) | static_cast<std::uint32_t>(table->armed() + 1);
 }
 
-visage::Bounds learnBounds(const Context& ctx, const visage::Frame& anchor, visage::Point at) {
+LearnPlace learnPlace(const Context& ctx, const visage::Frame& anchor, visage::Point at) {
+    LearnPlace place;
     const auto origin = anchor.positionInWindow();
-    if (dynamic_cast<const ParamFrame*>(&anchor) != nullptr)
-        return {origin.x, origin.y, anchor.width(), anchor.height()};
-    // A display holding several controls: the place that was clicked stands for the one asked about.
-    const float r = ctx.px(14.0f);
-    return {origin.x + at.x - r, origin.y + at.y - r, 2.0f * r, 2.0f * r};
+    if (dynamic_cast<const ParamFrame*>(&anchor) != nullptr) {
+        place.at = {origin.x, origin.y, anchor.width(), anchor.height()};
+    } else {
+        // A display holding several controls: the place that was clicked stands for the one asked about.
+        const float r = ctx.px(14.0f);
+        place.at = {origin.x + at.x - r, origin.y + at.y - r, 2.0f * r, 2.0f * r};
+    }
+    if (const auto* handler = anchor.eventHandler(); handler != nullptr && handler->keyboard_focused_frame != nullptr) {
+        place.focus = handler->keyboard_focused_frame();
+        if (place.focus != nullptr)
+            place.focusAlive = place.focus->aliveToken();
+    }
+    return place;
 }
 
 void addLearnOptions(const Context& ctx, visage::PopupMenu& menu, int param) {
@@ -206,37 +233,40 @@ void addLearnOptions(const Context& ctx, visage::PopupMenu& menu, int param) {
     if (index < 0)
         return;
     const auto* table = ctx.model.midiLearn();
-    if (table->armed() == index)
-        menu.addOption(kCancel, "Cancel MIDI learn");
-    else
-        menu.addOption(kLearn, "Learn MIDI CC");
+    if (const auto why = table->refusal(index); !why.empty()) {
+        menu.addOption(kRefused, "No MIDI learn: " + std::string(why)).enable(false);
+        return;
+    }
+    menu.addOption(kLearn, "Learn MIDI CC");
     if (const int cc = table->ccOf(index); cc >= 0)
         menu.addOption(kForget, "Forget MIDI " + ccName(cc));
 }
 
-bool takeLearnOption(Context& ctx, int param, int option, visage::Bounds at) {
-    if (option != kLearn && option != kForget && option != kCancel)
+bool takeLearnOption(Context& ctx, int param, int option, const LearnPlace& place) {
+    if (option != kLearn && option != kForget && option != kRefused)
         return false;
     auto* table = ctx.model.midiLearn();
     const int index = learnIndex(ctx, param);
-    if (table == nullptr || index < 0)
+    if (table == nullptr || index < 0 || !table->learnableParam(index))
         return true;
     if (option == kForget) {
         table->forget(index);
         return true;
     }
     stopWaiting(ctx);
-    if (option == kCancel)
+    if (option != kLearn)
         return true;
     auto& l = ctx.learning;
     l.serial = table->report().serial; // before arming: whatever the table says next is about this control
     table->arm(index);
     l.param = param;
     l.index = index;
-    l.at = at;
+    l.at = place.at;
+    l.focusBack = place.focus;
+    l.focusAlive = place.focusAlive;
     l.scale = ctx.scale;
     l.lostSince = -1.0;
-    say(ctx, "Move a MIDI controller to learn it. Esc cancels.", at, kUntilDone);
+    say(ctx, "Move a MIDI controller to learn it. Esc cancels.", place.at, kUntilDone);
     ctx.hideTip();
     if (l.changed)
         l.changed();

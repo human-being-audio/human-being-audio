@@ -129,6 +129,8 @@ struct Context {
         int param = -1;    // armed, waiting for a controller
         int index = -1;    // the host's index of that parameter, as the MIDI learn table knows it
         visage::Bounds at; // the control, window pixels
+        visage::Frame* focusBack = nullptr; // had the keyboard before the waiting took it
+        std::weak_ptr<bool> focusAlive;
         float scale = 0.0f;
         std::uint32_t serial = 0; // the table's last report the editor has read
         double lostSince = -1.0;  // when the table stopped waiting without a report

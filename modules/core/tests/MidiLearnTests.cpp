@@ -33,8 +33,10 @@ TEST_CASE("An armed parameter learns the next controller, which then moves it", 
     CHECK_FALSE(send(learn, 20, 100).moved);
     learn.arm(0);
     CHECK(learn.armed() == 0);
-    const auto first = send(learn, 20, 127);
+    // The message that is learned moves nothing: the hardware rests wherever it rests.
+    CHECK_FALSE(send(learn, 20, 127).moved);
     CHECK(learn.armed() == MidiLearn::kNone);
+    const auto first = send(learn, 20, 127);
     CHECK(first.moved);
     CHECK(first.param == 0);
     CHECK(first.value == Catch::Approx(1.0f));
@@ -50,6 +52,34 @@ TEST_CASE("An armed parameter learns the next controller, which then moves it", 
     CHECK(send(learn, 20, 0).value == 0.0f);
     CHECK(send(learn, 20, 63).value < 0.5f);
     CHECK(send(learn, 20, 64).value > 0.5f);
+}
+
+TEST_CASE("A host's sustain-off on stop, arriving while a control waits, learns CC 64 and leaves the control be",
+          "[midi-learn]") {
+    auto learn = MidiLearn({"output"});
+    learn.arm(0);
+    CHECK_FALSE(send(learn, 64, 0).moved);
+    CHECK(learn.paramOf(64) == 0);
+    const auto next = send(learn, 64, 0);
+    CHECK(next.moved);
+    CHECK(next.value == 0.0f);
+}
+
+TEST_CASE("A parameter the product refuses is found, with its reason, and never armed, assigned or loaded",
+          "[midi-learn]") {
+    auto learn = MidiLearn({"cutoff", "voicingPack", "quality"}, {},
+                           {{"voicingPack", "each step loads a voicing pack"}, {"quality", ""}, {"gone", "x"}});
+    CHECK(learn.indexOf("voicingPack") == 1);
+    CHECK(learn.refusal(1) == "each step loads a voicing pack");
+    CHECK_FALSE(learn.refusal(2).empty()); // a refusal without words still gives one
+    CHECK(learn.refusal(0).empty());
+    CHECK(learn.learnableParam(0));
+    CHECK_FALSE(learn.learnableParam(1));
+    learn.arm(1);
+    CHECK(learn.armed() == MidiLearn::kNone);
+    CHECK_FALSE(learn.assign(20, 1));
+    learn.load("20:voicingPack 21:cutoff");
+    CHECK(learn.save() == "21:cutoff");
 }
 
 TEST_CASE("One controller moves one parameter: learning a used one takes it, and says from what", "[midi-learn]") {
@@ -83,6 +113,7 @@ TEST_CASE("The product's own controllers and the reserved ones are refused, with
         CHECK_FALSE(learn.assign(cc, 1));
     }
     CHECK(learn.whyNot(1) == "plays the mod wheel");
+    CHECK(learn.refusal(2).empty()); // a control the editor never offers has no key, and so no refusal to give
     CHECK(learn.whyNot(121) == "is a channel-mode message");
     for (const int cc : {2, 7, 11, 20, 74, 102, 119})
         CHECK(learn.learnable(cc));

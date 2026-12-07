@@ -167,6 +167,12 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_, lastNote_});
 }
 
+// A learned controller moves its parameter while bypassed too; the rest is JUCE's own bypass.
+void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    learn_.process(midi);
+    juce::AudioProcessor::processBlockBypassed(buffer, midi);
+}
+
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);

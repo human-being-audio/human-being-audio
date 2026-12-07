@@ -205,8 +205,9 @@ void test("the kit's sections say what the shared code does", () => {
       `products/${slug}/src/PluginProcessor.h`,
     ].find((path) => existsSync(new URL(`../../${path}`, import.meta.url)));
     assert.ok(header !== undefined, `${slug} has no PluginProcessor.h`);
+    // The reserved list, before any parameters the product refuses.
     const own =
-      /hba::host::MidiLearn learn_\{\*this, \{(?<own>[^}]*)\}\};/u.exec(
+      /hba::host::MidiLearn learn_\{\s*\*this,\s*\{(?<own>[^{}]*)\}/u.exec(
         read(header)
       )?.groups?.own;
     assert.ok(

@@ -104,13 +104,22 @@ class FakeModel final : public Model {
     bool playing_ = false;
     std::array<int, kParamCount> open_{};
     int faults_ = 0, matrixEdits_ = 0;
+    // As the plug-in's processor builds it (hba/host/midi_learn.h): every parameter by key, the ones the host does not
+    // automate refused.
     mutable hba::core::MidiLearn learn_{[] {
                                             std::vector<std::string> keys;
                                             for (const auto& s : kParams)
                                                 keys.emplace_back(s.key);
                                             return keys;
                                         }(),
-                                        {hba::core::kModWheelCc, hba::core::kSlideCc}};
+                                        {hba::core::kModWheelCc, hba::core::kSlideCc},
+                                        [] {
+                                            std::vector<hba::core::MidiLearn::Refused> refused;
+                                            for (const auto& s : kParams)
+                                                if (!s.automatable)
+                                                    refused.push_back({std::string(s.key), hba::core::kNotAutomated});
+                                            return refused;
+                                        }()};
 };
 
 } // namespace dp::ui

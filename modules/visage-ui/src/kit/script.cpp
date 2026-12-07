@@ -169,14 +169,17 @@ std::optional<float> readTip(Shell& shell, const Model& model, const std::string
     return tip->param == *id ? 1.0f : 0.0f;
 }
 
-// MIDI learn: "learn.waiting" (1 while a control waits for a controller), "learn.notice" (1 while the editor says
-// what came of it), "learn.KEY" (the controller that moves parameter KEY, -1 for none).
+// MIDI learn: "learn.waiting" (1 while a control waits for a controller), "learn.keys" (1 while that waiting holds
+// the keyboard), "learn.notice" (1 while the editor says what came of it), "learn.KEY" (the controller that moves
+// parameter KEY, -1 for none).
 std::optional<float> readLearn(Shell& shell, const Model& model, const std::string& key) {
     const auto* table = model.midiLearn();
     if (table == nullptr || key.rfind("learn.", 0) != 0)
         return std::nullopt;
     if (key == "learn.waiting")
         return table->armed() != hba::core::MidiLearn::kNone ? 1.0f : 0.0f;
+    if (key == "learn.keys")
+        return shell.learnHoldsKeys() ? 1.0f : 0.0f;
     if (key == "learn.notice") {
         const auto& l = shell.context().learning;
         return !l.notice.empty() && shell.context().now < l.noticeUntil ? 1.0f : 0.0f;
@@ -187,7 +190,9 @@ std::optional<float> readLearn(Shell& shell, const Model& model, const std::stri
     return static_cast<float>(table->ccOf(index));
 }
 
-// A controller as the audio thread takes it: learned while a control waits, else the move of what it learned.
+// A controller as the table takes it: learned while a control waits, else a move of what it learned, which the
+// harness sets through the kit's own mapping of the parameter (the plug-in's JUCE range is the shared processor
+// test's to check, hba/host/midi_learn.h being out of the harness's reach).
 bool controller(Model& model, const ScriptHooks& hooks, int cc, int value) {
     auto* table = model.midiLearn();
     if (table == nullptr)
@@ -286,6 +291,20 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
                 std::cerr << "choose " << label << ": no such option on an open menu\n";
                 ++failures;
             }
+        } else if (cmd == "offers" || cmd == "greyed" || cmd == "lacks") {
+            // The menu last opened has this option enabled, has it greyed, or has none so named.
+            std::string label;
+            std::getline(ls, label);
+            if (!label.empty() && label.front() == ' ')
+                label.erase(0, 1);
+            const auto offered = shell.offers(label);
+            if (cmd == "lacks" ? offered.has_value() : !offered || *offered != (cmd == "offers")) {
+                const char* found = !offered ? "no such option" : *offered ? "it is enabled" : "it is greyed";
+                std::cerr << cmd << " " << label << ": " << found << "\n";
+                ++failures;
+            }
+        } else if (cmd == "dismiss") { // closes the menu last opened without choosing
+            shell.dismiss();
         } else if (cmd == "cc") { // a MIDI controller: CC VALUE (0..127)
             int cc = -1, value = 0;
             ls >> cc >> value;

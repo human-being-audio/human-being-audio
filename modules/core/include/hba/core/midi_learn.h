@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // MIDI learn: which controller (CC) moves which of an instance's host parameters, on any channel. Each controller
 // moves one parameter and each parameter answers to one controller. The audio thread decides, through atomics
-// alone: a controller that arrives while a parameter is armed is learned (taken from whatever it moved before),
-// and a learned one becomes a move of its parameter, its 0..127 spread over the parameter's normalised range, so
-// a choice sweeps its options and a toggle flips at the midpoint. The message thread arms, cancels, forgets, saves
-// and loads; the session keeps the table, presets never do.
+// alone: a controller that arrives while a parameter is armed is learned (taken from whatever it moved before)
+// without moving anything, since its value is wherever the hardware happens to rest; each later message moves the
+// parameter, its 0..127 spread over the parameter's normalised range, so a choice sweeps its options and a toggle
+// flips at the midpoint. The message thread arms, cancels, forgets, saves and loads; the session keeps the table,
+// presets never do.
 //
 // Never learned: bank select (0, 32), data entry (6, 38), the RPN and NRPN numbers (96-101), the channel-mode
 // messages (120-127), and whatever the product plays itself (the mod wheel, the sustain pedal...), each with the
-// reason the editor gives, a clause that follows "CC 1": "plays the mod wheel".
+// reason the editor gives, a clause that follows "CC 1": "plays the Wheel source". A parameter the product refuses
+// (one the host does not automate, or one whose every step does heavy work) is listed with its own reason, a clause
+// that follows "No MIDI learn: ".
 #pragma once
 
 #include <hba/dsp/nonblocking.h>
@@ -33,14 +36,23 @@ class MidiLearn {
 
     struct Reserved {
         int cc;
-        std::string why; // follows "CC 1": "plays the mod wheel"
+        std::string why; // follows "CC 1": "plays the Wheel source"
+    };
+    struct Refused {
+        std::string key;
+        std::string why; // follows "No MIDI learn: ": "your host does not automate it"
     };
 
-    // The host parameters in host order: the key of each one a controller may move, empty for one it may not
-    // (a parameter the host does not automate). Before the audio thread runs.
-    explicit MidiLearn(std::vector<std::string> keys, std::vector<Reserved> own = {}) : keys_(std::move(keys)) {
+    // The host parameters in host order, each by its key (empty for one the editor never offers), and those of them
+    // no controller may move, with why. Before the audio thread runs.
+    explicit MidiLearn(std::vector<std::string> keys, std::vector<Reserved> own = {}, std::vector<Refused> refused = {})
+        : keys_(std::move(keys)) {
         if (keys_.size() > static_cast<std::size_t>(kMaxParams))
             keys_.resize(static_cast<std::size_t>(kMaxParams));
+        refused_.resize(keys_.size());
+        for (auto& r : refused)
+            if (const int at = indexOf(r.key); at != kNone)
+                refused_[static_cast<std::size_t>(at)] = r.why.empty() ? std::string("it is not learned") : r.why;
         for (auto& slot : params_)
             slot.store(kNone, std::memory_order_relaxed);
         for (auto& r : own) {
@@ -71,7 +83,16 @@ class MidiLearn {
     bool learnable(int cc) const { return whyNot(cc).empty(); }
 
     int paramCount() const { return static_cast<int>(keys_.size()); }
-    // The parameter with this key that a controller may move, or kNone.
+    // Why no controller may move this parameter, after "No MIDI learn: "; empty when one may.
+    std::string_view refusal(int param) const {
+        return param >= 0 && param < paramCount() ? std::string_view(refused_[static_cast<std::size_t>(param)])
+                                                  : std::string_view();
+    }
+    bool learnableParam(int param) const {
+        return param >= 0 && param < paramCount() && !keys_[static_cast<std::size_t>(param)].empty() &&
+               refused_[static_cast<std::size_t>(param)].empty();
+    }
+    // The parameter with this key, or kNone; one a controller may not move is found too, for its refusal.
     int indexOf(std::string_view key) const {
         if (key.empty())
             return kNone;
@@ -87,7 +108,7 @@ class MidiLearn {
 
     // Message thread. Arming one parameter disarms any other.
     void arm(int param) {
-        if (param >= 0 && param < paramCount() && !keys_[static_cast<std::size_t>(param)].empty())
+        if (learnableParam(param))
             armed_.store(param, std::memory_order_release);
     }
     void cancel() { armed_.store(kNone, std::memory_order_release); }
@@ -108,7 +129,7 @@ class MidiLearn {
     // Gives `cc` to `param` (taking it from whatever it moved, and `param` from its own) as learning would.
     // False for a controller never learned or a parameter no controller may move.
     bool assign(int cc, int param) {
-        if (!learnable(cc) || param < 0 || param >= paramCount() || keys_[static_cast<std::size_t>(param)].empty())
+        if (!learnable(cc) || !learnableParam(param))
             return false;
         forget(param);
         params_[static_cast<std::size_t>(cc)].store(param, std::memory_order_release);
@@ -195,25 +216,25 @@ class MidiLearn {
         }
     }
 
-    // Audio thread: one controller message. True when it moves a parameter: `param` to `normalised`.
+    // Audio thread: one controller message. True when it moves a parameter: `param` to `normalised`. The message that
+    // completes a learn moves nothing (a host sending CC 64 = 0 on stop must not slam the control to its minimum).
     bool onController(int cc, int value, int& param, float& normalised) noexcept HBA_NONBLOCKING {
         if (cc < 0 || cc >= kControllers)
             return false;
         int armed = armed_.load(std::memory_order_acquire);
         if (armed != kNone) {
-            if (!neverLearned(cc)) {
-                if (armed_.compare_exchange_strong(armed, kNone, std::memory_order_acq_rel)) {
-                    const int previous = params_[static_cast<std::size_t>(cc)].load(std::memory_order_acquire);
-                    for (auto& slot : params_) {
-                        int expected = armed;
-                        slot.compare_exchange_strong(expected, kNone, std::memory_order_acq_rel);
-                    }
-                    params_[static_cast<std::size_t>(cc)].store(armed, std::memory_order_release);
-                    changes_.fetch_add(1, std::memory_order_release);
-                    publish(cc, armed, previous, false);
-                }
-            } else {
+            if (neverLearned(cc)) {
                 publish(cc, armed, kNone, true);
+            } else if (armed_.compare_exchange_strong(armed, kNone, std::memory_order_acq_rel)) {
+                const int previous = params_[static_cast<std::size_t>(cc)].load(std::memory_order_acquire);
+                for (auto& slot : params_) {
+                    int expected = armed;
+                    slot.compare_exchange_strong(expected, kNone, std::memory_order_acq_rel);
+                }
+                params_[static_cast<std::size_t>(cc)].store(armed, std::memory_order_release);
+                changes_.fetch_add(1, std::memory_order_release);
+                publish(cc, armed, previous, false);
+                return false;
             }
         }
         param = params_[static_cast<std::size_t>(cc)].load(std::memory_order_acquire);
@@ -241,6 +262,7 @@ class MidiLearn {
     }
 
     std::vector<std::string> keys_;
+    std::vector<std::string> refused_;
     std::array<std::string, kControllers> own_{};
     std::array<bool, kControllers> owned_{};
     std::array<std::atomic<int>, kControllers> params_{};
@@ -250,6 +272,9 @@ class MidiLearn {
 
     static_assert(std::atomic<int>::is_always_lock_free && std::atomic<std::uint64_t>::is_always_lock_free);
 };
+
+// Why a parameter the host does not automate is never learned (its listeners may post messages).
+inline constexpr const char* kNotAutomated = "your host does not automate it";
 
 // The controllers the studio's products play through hba/host/midi_expression.h, each with the editor's reason.
 inline const MidiLearn::Reserved kModWheelCc{1, "plays the Wheel source"};

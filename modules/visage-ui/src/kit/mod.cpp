@@ -132,7 +132,7 @@ void showControlMenu(Context& ctx, visage::Frame& anchor, int param, visage::Poi
     if (model.routeSlots() > 0 && ctx.showMatrix)
         menu.addOption(kShowMatrix, "Show the matrix");
 
-    menu.onSelection() = [&ctx, param, isDest, routes, learnAt = learnBounds(ctx, anchor, at)](int option) {
+    menu.onSelection() = [&ctx, param, isDest, routes, learnAt = learnPlace(ctx, anchor, at)](int option) {
         Model& m = ctx.model;
         if (takeLearnOption(ctx, param, option, learnAt))
             return;
@@ -199,7 +199,7 @@ void showMacroMenu(Context& ctx, visage::Frame& anchor, int macroSource, visage:
     if (ctx.showMatrix)
         menu.addOption(kShowMatrix, "Show the matrix");
     menu.onSelection() = [&ctx, macroSource, routes, rename = std::move(rename), param,
-                          learnAt = learnBounds(ctx, anchor, at)](int option) {
+                          learnAt = learnPlace(ctx, anchor, at)](int option) {
         Model& m = ctx.model;
         if (takeLearnOption(ctx, param, option, learnAt))
             return;
