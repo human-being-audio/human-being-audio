@@ -76,6 +76,8 @@ ctest --test-dir modules/build --output-on-failure
 
 # Generate root compile_commands.json for clangd from whichever dev builds are configured:
 python3 factory/quality/native.py editor --available
+# Index only a configured engine build for DSP work:
+python3 factory/quality/native.py editor --preset engine diptych
 
 # Factory & quality tests:
 python3 -m unittest discover -s factory/quality
