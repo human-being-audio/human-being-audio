@@ -6,6 +6,7 @@
 #include <hba/host/latest_render.h>
 #include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
+#include "sb/renamed.h"
 #include "sb/ui/model.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -64,6 +65,7 @@ class PluginModel final : public ui::Model {
     void dragBouncedWav() override;
 
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
     const TelemetrySnapshot& visuals() const override { return visuals_; }
 
     // The matrix (a matrix edit is one undo step: begin, set slots, end), the macros' names (a rename is
@@ -80,7 +82,7 @@ class PluginModel final : public ui::Model {
 
     // The player's favourites and saved shapes, kept in their user library across sessions; the library's
     // prints (each preset's hit rendered and measured from its start); the engine's rate.
-    std::vector<std::string> favourites() const override { return library_.favourites(); }
+    std::vector<std::string> favourites() const override { return library_.favourites(kRenamedFavourites, presets()); }
     bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
     std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
     bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }

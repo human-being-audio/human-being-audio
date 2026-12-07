@@ -26,10 +26,10 @@ own ceiling under the sub, so however hard it is driven, the sub does not move.
 - **Beat lock**: the two voices beat exactly once per note division, so a reese
   rolls in time with the track.
 - **Tract**: a five-formant filter that morphs between two of six vowels.
-- **Fold**: eleven wave shapers (Fold, Sine, Tube, Buchla, Clip, Parabolic,
+- **Fold**: eleven wave shapers (Fold, Sine, Tube, West Fold, Clip, Parabolic,
   Asym 7:1, Asym 4:1, Digital Wrap, Rectifier, Soft Bounce) with drive and
   asymmetry, anti-aliased.
-- **Filter**: Clean, Ladder, MS-20, Low-pass, Notch or Post-P1, with resonance and
+- **Filter**: Clean, Ladder, Sallen-Key, Low-pass, Notch or Post-P1, with resonance and
   drive, before or after the fold. Its cutoff, Reach, is a harmonic number, so
   it follows the pitch.
 - **Weight**: how far the spectrum leans to the bottom.

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "controls.h"
+#include "learn.h"
 #include "mod.h"
 
 #include <hba/core/param_math.h>
@@ -55,6 +56,8 @@ class Chooser final : public ParamFrame {
         canvas.setColor(ctx.theme.inkA(0.5f + 0.4f * hover_.value));
         canvas.segment(cx - ctx.px(3.5f), cy - ctx.px(2.0f), cx, cy + ctx.px(2.0f), ctx.px(1.2f), true);
         canvas.segment(cx, cy + ctx.px(2.0f), cx + ctx.px(3.5f), cy - ctx.px(2.0f), ctx.px(1.2f), true);
+        if (const float mw = learnMarkWidth(ctx, id()); mw > 0.0f)
+            drawLearnMark(canvas, ctx, id(), std::min(cx + ctx.px(12.0f), width() - mw), 0.0f, h);
     }
 
     std::string caption_;

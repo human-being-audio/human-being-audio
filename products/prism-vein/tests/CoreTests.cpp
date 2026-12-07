@@ -4,12 +4,16 @@
 #include "pv/modulators.h"
 #include "pv/params.h"
 #include "pv/preset.h"
+#include "pv/renamed.h"
 #include "pv/resonator.h"
 
+#include <hba/core/test/renamed.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <filesystem>
 #include <numbers>
 #include <fstream>
@@ -237,4 +241,32 @@ TEST_CASE("Every factory preset parses, names eight macros and leaves matrix slo
         }
     }
     CHECK(count >= 24);
+}
+
+TEST_CASE("A preset that names a renamed choice by its old label loads as by its new one", "[core][preset]") {
+    for (const auto& renamed : pv::kRenamedLabels) {
+        INFO(renamed.was);
+        int choices = 0;
+        for (std::size_t i = 0; i < pv::kParamSpecs.size(); ++i) {
+            const auto& s = pv::kParamSpecs[i];
+            const auto at = std::find(s.choices.begin(), s.choices.end(), renamed.is);
+            if (at == s.choices.end())
+                continue;
+            INFO(s.key);
+            pv::PresetData preset;
+            preset.name = "Renamed";
+            preset.params.values[i] = static_cast<float>(at - s.choices.begin());
+            const auto json = pv::serialisePresetJson(preset);
+            auto old = hba::core::Json::parse(json);
+            REQUIRE(hba::core::test::restoreOldLabel(old, s.key, renamed) == 1);
+            const auto now = pv::parsePresetJson(json);
+            const auto then = pv::parsePresetJson(old.dump());
+            REQUIRE(now.has_value());
+            REQUIRE(then.has_value());
+            CHECK(now->params.values[i] == preset.params.values[i]);
+            CHECK(then->params.values == now->params.values);
+            ++choices;
+        }
+        CHECK(choices > 0);
+    }
 }

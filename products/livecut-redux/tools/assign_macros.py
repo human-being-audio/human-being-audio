@@ -164,7 +164,7 @@ TABLE = {
         "Reverse: reverse 1",
         DRY,
     ],
-    "jungle-squarepusher-fill": [
+    "jungle-fill": [
         "Fills: phraseMax -1",
         "Busy: activity 0.44",
         CHOKE,

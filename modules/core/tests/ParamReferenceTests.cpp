@@ -1,3 +1,4 @@
+#include <hba/core/param_help.h>
 #include <hba/core/param_reference.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -62,6 +63,44 @@ TEST_CASE("A parameter reference lists each parameter as the plug-in shows it", 
           "\"automatable\": true}\n"
           "  ]\n"
           "}\n");
+}
+
+TEST_CASE("A parameter's sentence is its own or its numbered family's, and the reference writes it", "[reference]") {
+    using hba::core::ParamHelp;
+    CHECK(hba::core::familyKey("mod3Rate") == "mod{n}Rate");
+    CHECK(hba::core::familyKey("f12Cutoff") == "f{n}Cutoff");
+    CHECK(hba::core::familyKey("drive") == "drive");
+    constexpr std::array<ParamHelp, 3> help{{
+        {"drive", "Pushes the tone into a soft clip."},
+        {"mod{n}Rate", "Sets how often the modulator repeats."},
+        {"mod2Rate", "Sets the second one its own way."},
+    }};
+    CHECK(hba::core::describe(help, "drive") == "Pushes the tone into a soft clip.");
+    CHECK(hba::core::describe(help, "mod4Rate") == "Sets how often the modulator repeats.");
+    CHECK(hba::core::describe(help, "mod2Rate") == "Sets the second one its own way.");
+    CHECK(hba::core::describe(help, "shape").empty());
+
+    const auto described = [&](const Spec& s) { return hba::core::describe(help, s.key); };
+    const std::string json = hba::core::parameterReferenceJson("example", kTable, format, sectionOf, described);
+    CHECK_THAT(json, Catch::Matchers::ContainsSubstring(
+                         "\"automatable\": true, \"description\": \"Pushes the tone into a soft clip.\"}"));
+    CHECK_THAT(json, Catch::Matchers::ContainsSubstring("\"automatable\": false},"));
+}
+
+TEST_CASE("A product's sentences describe only its parameters, each once", "[reference]") {
+    using hba::core::ParamHelp;
+    constexpr std::array<ParamHelp, 4> help{{
+        {"drive", "Pushes the tone into a soft clip."},
+        {"drive", "Again."},
+        {"width", "Spreads it."},
+        {"shape", ""},
+    }};
+    const auto problems = hba::core::helpProblems(kTable, help);
+    REQUIRE(problems.size() == 3);
+    CHECK(problems[0] == "\"drive\" is described twice");
+    CHECK(problems[1] == "\"width\" describes no parameter in the table");
+    CHECK(problems[2] == "\"shape\" has an empty sentence");
+    CHECK(hba::core::helpProblems(kTable, std::span<const ParamHelp>(help.data(), 1)).empty());
 }
 
 TEST_CASE("A parameter reference names units and refuses one it does not know", "[reference]") {

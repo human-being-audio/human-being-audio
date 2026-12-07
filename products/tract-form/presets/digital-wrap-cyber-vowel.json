@@ -48,7 +48,7 @@
     "drive": 0.4325,
     "asym": 0.2,
     "weight": 0.74,
-    "filterType": "MS-20",
+    "filterType": "Sallen-Key",
     "filterRes": 0.5,
     "filterDrive": 0.38,
     "filterPos": "Post",

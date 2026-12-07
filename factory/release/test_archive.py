@@ -117,7 +117,9 @@ class TagTests(unittest.TestCase):
 
 class KeepTests(unittest.TestCase):
     def setUp(self):
-        self.enterContext(redirect_stderr(io.StringIO()))
+        quiet = redirect_stderr(io.StringIO())  # enterContext needs Python 3.11; the macOS system Python is 3.9
+        quiet.__enter__()
+        self.addCleanup(quiet.__exit__, None, None, None)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.files = []

@@ -64,6 +64,9 @@ class FakeModel final : public Model {
 
     bool loadFile(const std::string& path);
     void loadBank(const std::string& presetPath);
+    // The player's presets, listed after the factory bank as the plug-in lists them.
+    void setUserPresets(const std::vector<Preset>& presets);
+    int factoryCount() const { return factoryCount_; }
     void play(bool on);
     void setParamLive(ParamId id, float real) { set(id, real); }
     void beginMatrixEdit() override { ++matrixEdits_; }
@@ -86,6 +89,7 @@ class FakeModel final : public Model {
     std::vector<std::string> favourites_;
     hba::kit::ShapeLibrary shapes_;
     std::vector<Preset> bank_;
+    int factoryCount_ = 0;
     std::string name_ = "Init";
     Visuals visuals_{};
     std::vector<float> left_, right_;

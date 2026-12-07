@@ -27,7 +27,7 @@
     "laneAChar2": 0.35,
     "laneAGain": 0.0,
     "laneAWidth": 0.0,
-    "laneBMod1": "Spice ADAA2",
+    "laneBMod1": "Pedal Drive",
     "laneBAmt1": 0.24,
     "laneBTone1": 0.08,
     "laneBChar1": 0.08,
@@ -129,7 +129,7 @@
     ],
     "macroNames": [
         "Shape",
-        "Spice",
+        "Pedal",
         "Shift",
         "Morph",
         "Side",

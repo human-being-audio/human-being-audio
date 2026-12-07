@@ -10,6 +10,8 @@
 #include "StudioHistory.h"
 #include "ln/engine.h"
 
+#include <hba/host/midi_learn.h>
+#include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -21,6 +23,7 @@
 namespace ln {
 
 class PluginProcessor final : public juce::AudioProcessor,
+                              public hba::host::MidiLearnHost,
                               private juce::AudioProcessorValueTreeState::Listener,
                               private juce::AsyncUpdater {
   public:
@@ -31,6 +34,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -40,14 +44,15 @@ class PluginProcessor final : public juce::AudioProcessor,
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return engine_.tailSeconds(currentParams(), routes()); }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    int getNumPrograms() override { return programs.count(); }
+    int getCurrentProgram() override { return programs.current(); }
+    void setCurrentProgram(int index) override { programs.select(index); }
+    const juce::String getProgramName(int index) override { return programs.name(index); }
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     struct Performance {
         int note = 29;
@@ -96,6 +101,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     Matrix matrix;
     PrintStore printStore;
     Presets presets;
+    hba::host::HostPrograms programs{*this, presets};
     Resampler resampler;
     Analysis analysis;
     hba::studio::History<HistorySnapshot> history;
@@ -120,6 +126,9 @@ class PluginProcessor final : public juce::AudioProcessor,
     std::atomic<bool> restoringState_{false};
     std::atomic<bool> resetMidiParser_{false};
     int lastBendChoice_ = 0;
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSustainCc, hba::core::kSlideCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

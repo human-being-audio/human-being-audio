@@ -55,6 +55,7 @@ struct Entry {
     bool hasParams = false;
     bool hasPrint = false;
     bool favourite = false;
+    bool owned = false; // one of the player's own preset files
     Print print{};
 };
 
@@ -110,6 +111,9 @@ class Grid final : public Panel {
     }
 
     std::function<void(int entry)> onToggleFavourite;
+    std::function<void(int entry)> onPicked;                 // loaded from the list: what the file actions act on
+    std::function<void(int entry, visage::Point at)> onMenu; // right-clicked, where
+    std::function<bool()> onRename, onTrash; // F2, and Delete or Backspace: false when there is nothing to act on
 
     void setEntries(std::vector<Entry>* all, std::vector<int> shown) {
         all_ = all;
@@ -209,11 +213,16 @@ class Grid final : public Panel {
         }
     }
 
-    // Arrow keys move through the presets on show, loading each; the view follows.
+    // Arrow keys move through the presets on show, loading each; the view follows. F2 renames the preset picked,
+    // Delete moves it to the trash (each asks first).
     bool keyPress(const visage::KeyEvent& key) override {
         if (all_ == nullptr || shown_.empty() || key.isMainModifier())
             return false;
         using Key = visage::KeyCode;
+        if (key.keyCode() == Key::F2)
+            return onRename && onRename();
+        if (key.keyCode() == Key::Delete || key.keyCode() == Key::Backspace)
+            return onTrash && onTrash();
         int step = 0;
         switch (key.keyCode()) {
         case Key::Right:
@@ -239,7 +248,7 @@ class Grid final : public Panel {
         }
         const int next = at < 0 ? 0 : std::clamp(at + step, 0, static_cast<int>(shown_.size()) - 1);
         if (next != at) {
-            context_.model.loadPreset((*all_)[static_cast<std::size_t>(shown_[static_cast<std::size_t>(next)])].index);
+            pick(shown_[static_cast<std::size_t>(next)]);
             reveal(shown_[static_cast<std::size_t>(next)]);
             redraw();
         }
@@ -257,11 +266,14 @@ class Grid final : public Panel {
         if (idx < 0 || all_ == nullptr)
             return;
         const int entry = shown_[static_cast<std::size_t>(idx)];
-        if (overStar(e.position.x)) {
+        if (e.shouldTriggerPopup()) {
+            if (onMenu)
+                onMenu(entry, e.position);
+        } else if (overStar(e.position.x)) {
             if (onToggleFavourite)
                 onToggleFavourite(entry);
         } else {
-            context_.model.loadPreset((*all_)[static_cast<std::size_t>(entry)].index);
+            pick(entry);
         }
         redraw();
     }
@@ -275,6 +287,12 @@ class Grid final : public Panel {
     }
 
   private:
+    void pick(int entry) {
+        context_.model.loadPreset((*all_)[static_cast<std::size_t>(entry)].index);
+        if (onPicked)
+            onPicked(entry);
+    }
+
     bool overStar(float mx) const {
         const float cw = (width() - px(24.0f) * static_cast<float>(kColumns - 1)) / static_cast<float>(kColumns);
         const float local = std::fmod(mx, cw + px(24.0f));
@@ -310,12 +328,24 @@ class Library final : public Panel {
                   filter();
               },
               11.5f, 18.0f)),
-          grid_(add<Grid>(ctx, prints_.colour)), search_(add<EditField>(ctx, "Search presets")) {
+          grid_(add<Grid>(ctx, prints_.colour)), search_(add<EditField>(ctx, "Search presets")),
+          import_(add<TextButton>(ctx, "Import\u2026", [this] { run(files().import); })),
+          export_(add<TextButton>(ctx, "Export\u2026", [this] { act(files().exportFile); })),
+          rename_(add<TextButton>(ctx, "Rename\u2026", [this] { act(files().rename); })),
+          trash_(add<TextButton>(ctx, kTrashLabel, [this] { act(files().trash); })),
+          folder_(add<TextButton>(ctx, "Show Folder", [this] { run(files().showFolder); })) {
         search_.keepOpen(12.0f, "Search presets", [this](const std::string& text) {
             search_text_ = folded(text);
             filter();
         });
         grid_.onToggleFavourite = [this](int entry) { toggleFavourite(entry); };
+        grid_.onPicked = [this](int entry) { select(entry); };
+        grid_.onMenu = [this](int entry, visage::Point at) { openMenu(entry, at); };
+        grid_.onRename = [this] { return act(files().rename); };
+        grid_.onTrash = [this] { return act(files().trash); };
+        for (auto* button : actions())
+            button->setJustification(visage::Font::kLeft);
+        showActions();
     }
 
     ~Library() override {
@@ -328,7 +358,14 @@ class Library final : public Panel {
         categories_.setBounds(px(60.0f), px(20.0f), width() - px(120.0f) - px(240.0f), px(24.0f));
         search_.setBounds(width() - px(60.0f) - px(220.0f), px(15.0f), px(220.0f), px(26.0f));
         search_.restyle(12.0f); // the window may have been resized
-        grid_.setBounds(px(60.0f), px(54.0f), width() - px(120.0f), height() - px(62.0f));
+        const float footer = hasActions() ? kFooter : 0.0f;
+        grid_.setBounds(px(60.0f), px(54.0f), width() - px(120.0f), height() - px(62.0f) - px(footer));
+        float x = px(60.0f);
+        for (auto* button : actions()) {
+            const float w = px(button == &trash_ ? 132.0f : button == &folder_ ? 92.0f : 74.0f);
+            button->setBounds(x, height() - px(kFooter), w, px(26.0f));
+            x += w + px(12.0f);
+        }
     }
 
     void tick() override {
@@ -338,13 +375,21 @@ class Library final : public Panel {
         }
         const bool opened = !shown_;
         shown_ = true;
+        if (opened)
+            showActions();
         const std::string current = context_.model.presetName();
-        if (opened || current != current_) {
+        const bool filesChanged = context_.model.presetFilesChanged != filesSeen_;
+        if (opened || filesChanged || current != current_) {
             current_ = current;
+            filesSeen_ = context_.model.presetFilesChanged;
             // Each opening re-reads the bank (a preset may have been saved over); measured
             // fingerprints are cached by content, so this only measures what actually changed.
-            if (opened || !known(current))
+            if (opened || filesChanged || !known(current)) {
                 rebuild();
+                selected_ = -1;
+            }
+            if (selected_ < 0 || entries_[static_cast<std::size_t>(selected_)].name != current)
+                select(firstNamed(current));
             for (std::size_t i = 0; i < entries_.size(); ++i) {
                 if (entries_[i].name == current)
                     grid_.reveal(static_cast<int>(i));
@@ -365,6 +410,9 @@ class Library final : public Panel {
 
     void draw(visage::Canvas& canvas) override {
         hline(canvas, px(60.0f), px(48.0f), width() - px(120.0f), std::max(1.0f, px(0.8f)), context_.theme.inkA(0.1f));
+        if (hasActions())
+            hline(canvas, px(60.0f), height() - px(kFooter) - px(6.0f), width() - px(120.0f), std::max(1.0f, px(0.8f)),
+                  context_.theme.inkA(0.1f));
         if (empty_)
             text(canvas, context_,
                  category_ == 1 && search_text_.empty() ? "No favourites yet: click the star beside a preset"
@@ -373,6 +421,98 @@ class Library final : public Panel {
     }
 
   private:
+    static constexpr float kFooter = 34.0f;
+#if defined(_WIN32)
+    static constexpr const char* kTrashLabel = "Move to Recycle Bin\u2026";
+#else
+    static constexpr const char* kTrashLabel = "Move to Trash\u2026";
+#endif
+
+    Model::PresetFiles& files() { return context_.model.presetFiles; }
+    bool hasActions() const { return static_cast<bool>(context_.model.presetFiles.import); }
+    std::array<TextButton*, 5> actions() { return {&import_, &export_, &rename_, &trash_, &folder_}; }
+
+    // The file actions are offered where the editor hosts them; rename, export and the trash act on the player's
+    // own preset picked in the list.
+    void showActions() {
+        const bool on = hasActions();
+        for (auto* button : actions())
+            button->setVisible(on);
+        resized();
+        enableActions();
+    }
+
+    void enableActions() {
+        const bool owned = selected_ >= 0 && entries_[static_cast<std::size_t>(selected_)].owned;
+        export_.setEnabled(owned);
+        rename_.setEnabled(owned);
+        trash_.setEnabled(owned);
+    }
+
+    void select(int entry) {
+        selected_ = entry;
+        enableActions();
+    }
+
+    int firstNamed(const std::string& name) const {
+        for (std::size_t i = 0; i < entries_.size(); ++i)
+            if (entries_[i].name == name)
+                return static_cast<int>(i);
+        return -1;
+    }
+
+    static void run(const std::function<void()>& action) {
+        if (action)
+            action();
+    }
+
+    // Runs a file action on the preset picked; false when it is not one of the player's.
+    bool act(const std::function<void(int)>& action) {
+        if (!action || selected_ < 0 || !entries_[static_cast<std::size_t>(selected_)].owned)
+            return false;
+        action(entries_[static_cast<std::size_t>(selected_)].index);
+        return true;
+    }
+
+    void openMenu(int entry, visage::Point at) {
+        const auto& e = entries_[static_cast<std::size_t>(entry)];
+        visage::PopupMenu menu;
+        menu.addOption(0, "Load");
+        if (hasActions()) {
+            menu.addBreak();
+            menu.addOption(1, "Rename\u2026").enable(e.owned);
+            menu.addOption(2, "Export\u2026").enable(e.owned);
+            menu.addOption(3, kTrashLabel).enable(e.owned);
+            menu.addBreak();
+            menu.addOption(4, "Import\u2026");
+            menu.addOption(5, "Show Folder");
+        }
+        menu.onSelection() = [this, entry](int option) {
+            if (entry >= static_cast<int>(entries_.size()))
+                return;
+            const int index = entries_[static_cast<std::size_t>(entry)].index;
+            if (option == 0) {
+                context_.model.loadPreset(index);
+                select(entry);
+                grid_.markDirty();
+                return;
+            }
+            select(entry);
+            auto& f = files();
+            if (option == 1)
+                act(f.rename);
+            else if (option == 2)
+                act(f.exportFile);
+            else if (option == 3)
+                act(f.trash);
+            else if (option == 4)
+                run(f.import);
+            else if (option == 5)
+                run(f.showFolder);
+        };
+        menu.show(&grid_, at);
+    }
+
     bool known(const std::string& name) const {
         for (const auto& e : entries_) {
             if (e.name == name)
@@ -426,6 +566,7 @@ class Library final : public Panel {
             e.name = list[i].name;
             e.category = list[i].category;
             e.favourite = starred.count(favouriteKey(e)) > 0;
+            e.owned = context_.model.presetFiles.owned && context_.model.presetFiles.owned(e.index);
             std::function<Print()> job;
             if (prints_.prepare && prints_.prepare(e.index, e.key, job)) {
                 e.hasParams = true;
@@ -488,6 +629,9 @@ class Library final : public Panel {
     TabRow& categories_;
     Grid& grid_;
     EditField& search_;
+    TextButton &import_, &export_, &rename_, &trash_, &folder_;
+    int selected_ = -1; // the entry the file actions act on: the preset last picked
+    int filesSeen_ = 0;
     std::vector<Entry> entries_;
     std::vector<std::string> categoryNames_;
     std::vector<std::pair<std::string, int>> counts_;

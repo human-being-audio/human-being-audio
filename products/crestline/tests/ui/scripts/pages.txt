@@ -1,0 +1,52 @@
+# Every station page opens, draws, and accepts typed values on compact right-hand tapes.
+focus 0
+tick 15
+# Chirp page: Dispersion (col 0, row 0) accepts "65%"
+down 947 511
+up 947 511
+type 65%
+expect dispersion 0.65 0.01
+shot page-chirp.png
+# Multiband page: Depth (col 0, row 0) accepts "45%"
+focus 1
+tick 15
+down 947 511
+up 947 511
+type 45%
+expect ottDepth 0.45 0.01
+shot page-multiband-xover.png
+# Switch Multiband view to Mid band OTT transfer curve (ChoiceRow at x=714..860, y=471..491)
+down 798 479
+up 798 479
+tick 5
+shot page-multiband-mid.png
+# Clip page: Drive (col 0, row 0) accepts "6 dB"
+focus 2
+tick 15
+down 947 511
+up 947 511
+type 6 dB
+expect clipDrive 6 0.1
+shot page-clip-transfer.png
+# Switch Clip view to 24-Band Bark Masking inspector (ChoiceRow at x=748..860, y=471..491)
+down 822 479
+up 822 479
+tick 5
+shot page-clip-bark.png
+# Limit page: Ceiling (col 0, row 0) accepts "-1.2 dB"
+focus 3
+tick 15
+down 947 511
+up 947 511
+type -1.2 dB
+expect ceiling -1.2 0.02
+tick 3
+shot page-limit.png
+# Output page: Output gain (col 1, row 0) accepts "-2 dB"
+focus 4
+tick 15
+down 1104 511
+up 1104 511
+type -2 dB
+expect outputGain -2 0.05
+shot page-output.png

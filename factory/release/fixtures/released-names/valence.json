@@ -1,0 +1,575 @@
+{
+  "tag": "valence/v2.0.4",
+  "choices": {
+    "osc1Mode": [
+      "HyperSaw",
+      "Classic VA",
+      "Wavetable",
+      "WavePWM",
+      "Formant",
+      "HyperPulse",
+      "Grain",
+      "TZFM"
+    ],
+    "osc1Wave": [
+      "Prism Saw",
+      "Choir Pulse",
+      "Glass Bell",
+      "Brass Stack",
+      "Acid Hollow",
+      "Metal FM",
+      "Drawbar",
+      "Spectral Swarm",
+      "Neuro Growl",
+      "Reese Phase",
+      "Sub Harmonics",
+      "Riddim Metal",
+      "Talkbox Vowel",
+      "TZFM Tear",
+      "Dirty Organ",
+      "Laser Comb",
+      "User WAV"
+    ],
+    "subShape": [
+      "Sine",
+      "Triangle",
+      "Square",
+      "Direct Sine",
+      "Direct Tri",
+      "Direct Punch"
+    ],
+    "osc2Mode": [
+      "HyperSaw",
+      "Classic VA",
+      "Wavetable",
+      "WavePWM",
+      "Formant",
+      "HyperPulse",
+      "Grain",
+      "TZFM"
+    ],
+    "osc2Wave": [
+      "Prism Saw",
+      "Choir Pulse",
+      "Glass Bell",
+      "Brass Stack",
+      "Acid Hollow",
+      "Metal FM",
+      "Drawbar",
+      "Spectral Swarm",
+      "Neuro Growl",
+      "Reese Phase",
+      "Sub Harmonics",
+      "Riddim Metal",
+      "Talkbox Vowel",
+      "TZFM Tear",
+      "Dirty Organ",
+      "Laser Comb",
+      "User WAV"
+    ],
+    "filt1Type": [
+      "LP 24",
+      "LP 12",
+      "Ladder 24",
+      "Ladder 18",
+      "Ladder 12",
+      "Ladder 6",
+      "HP 12",
+      "BP 12",
+      "Notch",
+      "Vowel",
+      "Comb+",
+      "Comb-",
+      "Stagger 5",
+      "FreqShift",
+      "VariSlope"
+    ],
+    "filt2Type": [
+      "LP 12",
+      "LP 24",
+      "HP 12",
+      "BP 12",
+      "Notch",
+      "Ladder 24",
+      "Vowel",
+      "Comb+",
+      "Comb-",
+      "Bypass",
+      "Stagger 5",
+      "FreqShift",
+      "VariSlope"
+    ],
+    "filterRouting": [
+      "Serial 4",
+      "Serial 6",
+      "Parallel",
+      "Split"
+    ],
+    "cutoffLink": [
+      "Off",
+      "On"
+    ],
+    "satType": [
+      "Off",
+      "Light Asym",
+      "Soft Asym",
+      "Tube Asym",
+      "Hard Asym",
+      "Parabolic C1",
+      "Sine Fold",
+      "Digital Wrap",
+      "Bit/Rate",
+      "Rectifier",
+      "Soft Bounce",
+      "Rate+Follow",
+      "Mint Drive",
+      "Curry Drive",
+      "Saffron Fuzz",
+      "Onion Bite",
+      "Chili Metal"
+    ],
+    "satPost": [
+      "Off",
+      "On"
+    ],
+    "ladderPreSat": [
+      "Off",
+      "On"
+    ],
+    "vintageAir": [
+      "Clean",
+      "Vintage Air",
+      "Analog Boost",
+      "Disperser",
+      "Fixed-Pt 24",
+      "Bass Enhancer",
+      "Stereo Wide",
+      "Speaker Cab"
+    ],
+    "lfo1Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp up",
+      "Ramp down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "lfo1Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "lfo1Length": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "lfo1Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "lfo1Loop": [
+      "Off",
+      "On"
+    ],
+    "lfo1Dest": [
+      "Cutoff 1",
+      "Cutoff 1+2",
+      "Wave Morph",
+      "Pitch",
+      "Hyper Detune",
+      "Shape / PW",
+      "Filter Bal",
+      "Drive",
+      "Filter FM",
+      "Env Morph",
+      "Env Drive"
+    ],
+    "lfo2Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp up",
+      "Ramp down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "lfo2Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "lfo2Length": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "lfo2Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "lfo2Loop": [
+      "Off",
+      "On"
+    ],
+    "lfo2Dest": [
+      "Wave Morph",
+      "Cutoff 2",
+      "Osc 2 Pitch",
+      "Shape / PW",
+      "Phaser Freq",
+      "FM Amount",
+      "Res 1",
+      "Pan",
+      "Filter FM",
+      "Env FM",
+      "Env Sync",
+      "Env Pitch"
+    ],
+    "playMode": [
+      "Poly 16",
+      "Mono",
+      "Legato",
+      "Mono Punch",
+      "Unison 2x",
+      "Unison 4x",
+      "Uni 4x LFO"
+    ],
+    "bendRange": [
+      "2 st",
+      "5 st",
+      "7 st",
+      "12 st",
+      "24 st"
+    ],
+    "octave": [
+      "-2 oct",
+      "-1 oct",
+      "0",
+      "+1 oct",
+      "+2 oct"
+    ],
+    "quality": [
+      "1x",
+      "2x",
+      "4x"
+    ]
+  },
+  "presets": [
+    {
+      "name": "Acid Ladder Squelch",
+      "category": "Acid"
+    },
+    {
+      "name": "Acid Vocal Growl",
+      "category": "Acid"
+    },
+    {
+      "name": "Curry Screamer Acid",
+      "category": "Acid"
+    },
+    {
+      "name": "Dual-Notch Psy Acid",
+      "category": "Acid"
+    },
+    {
+      "name": "Hollow Square Acid",
+      "category": "Acid"
+    },
+    {
+      "name": "Rubber Self-Osc Acid",
+      "category": "Acid"
+    },
+    {
+      "name": "Soft-Asym 303 Overdrive",
+      "category": "Acid"
+    },
+    {
+      "name": "Techno Rumble Acid",
+      "category": "Acid"
+    },
+    {
+      "name": "Lo-Fi Bit Organ",
+      "category": "Keys"
+    },
+    {
+      "name": "Sine Fold Keys",
+      "category": "Keys"
+    },
+    {
+      "name": "WavePWM Brass Poly",
+      "category": "Keys"
+    },
+    {
+      "name": "HyperSaw Cathedral",
+      "category": "Leads"
+    },
+    {
+      "name": "Split Horizon Lead",
+      "category": "Leads"
+    },
+    {
+      "name": "Sync Viper Lead",
+      "category": "Leads"
+    },
+    {
+      "name": "Audio-Rate FM Snarl",
+      "category": "Neuro"
+    },
+    {
+      "name": "Bode Alien Neuro",
+      "category": "Neuro"
+    },
+    {
+      "name": "Comb Neuro Metallic",
+      "category": "Neuro"
+    },
+    {
+      "name": "Digital Wrap Grinder",
+      "category": "Neuro"
+    },
+    {
+      "name": "Formant Talker Neuro",
+      "category": "Neuro"
+    },
+    {
+      "name": "Grain Complex Beast",
+      "category": "Neuro"
+    },
+    {
+      "name": "Key-Track Riddim Crush",
+      "category": "Neuro"
+    },
+    {
+      "name": "Laser Comb Psy Neuro",
+      "category": "Neuro"
+    },
+    {
+      "name": "Modulo Wrap Tearout",
+      "category": "Neuro"
+    },
+    {
+      "name": "Phase FM Ripper",
+      "category": "Neuro"
+    },
+    {
+      "name": "Pitch-Drop Neuro Stab",
+      "category": "Neuro"
+    },
+    {
+      "name": "Rectifier Octave Tear",
+      "category": "Neuro"
+    },
+    {
+      "name": "Sine Fold Cyber Bass",
+      "category": "Neuro"
+    },
+    {
+      "name": "Stagger 5 Liquid Talker",
+      "category": "Neuro"
+    },
+    {
+      "name": "Synced Hyper-Tear",
+      "category": "Neuro"
+    },
+    {
+      "name": "TZFM Neuro Scalpel",
+      "category": "Neuro"
+    },
+    {
+      "name": "Techstep Fog Crawler",
+      "category": "Neuro"
+    },
+    {
+      "name": "Vowel Crawler",
+      "category": "Neuro"
+    },
+    {
+      "name": "Formant Choir Drift",
+      "category": "Pads"
+    },
+    {
+      "name": "Phaser Silk Strings",
+      "category": "Pads"
+    },
+    {
+      "name": "Tape Doppler Dub Pad",
+      "category": "Pads"
+    },
+    {
+      "name": "Velvet Analog Pad",
+      "category": "Pads"
+    },
+    {
+      "name": "Comb Resin Pluck",
+      "category": "Plucks"
+    },
+    {
+      "name": "Glass Bell Wavetable",
+      "category": "Plucks"
+    },
+    {
+      "name": "Trance Pluck Arp",
+      "category": "Plucks"
+    },
+    {
+      "name": "Asym Reese Monolith",
+      "category": "Reese"
+    },
+    {
+      "name": "Bristol Chest Reese",
+      "category": "Reese"
+    },
+    {
+      "name": "Chili Stomp Reese",
+      "category": "Reese"
+    },
+    {
+      "name": "Custom Wobble Reese",
+      "category": "Reese"
+    },
+    {
+      "name": "Detune Swarm Monster",
+      "category": "Reese"
+    },
+    {
+      "name": "Dual Notch Phased Reese",
+      "category": "Reese"
+    },
+    {
+      "name": "Halftime Sub Drone",
+      "category": "Reese"
+    },
+    {
+      "name": "Hollow Pulse Reese",
+      "category": "Reese"
+    },
+    {
+      "name": "HyperPulse Reese Wall",
+      "category": "Reese"
+    },
+    {
+      "name": "Jungle 96 Darkside",
+      "category": "Reese"
+    },
+    {
+      "name": "Liquid Silk Roller",
+      "category": "Reese"
+    },
+    {
+      "name": "Split Stereo Wall",
+      "category": "Reese"
+    },
+    {
+      "name": "Uni 4x LFO Swarm",
+      "category": "Reese"
+    },
+    {
+      "name": "Velvet Wobble Reese",
+      "category": "Reese"
+    },
+    {
+      "name": "Clean Parabolic 808",
+      "category": "Sub & 808"
+    },
+    {
+      "name": "Deep Dub Pressure",
+      "category": "Sub & 808"
+    },
+    {
+      "name": "Disperser 808 Cannon",
+      "category": "Sub & 808"
+    },
+    {
+      "name": "Punch Sub Bass",
+      "category": "Sub & 808"
+    },
+    {
+      "name": "Sine-Fold Sub Weight",
+      "category": "Sub & 808"
+    },
+    {
+      "name": "Speaker-Safe Octave Sub",
+      "category": "Sub & 808"
+    },
+    {
+      "name": "Trap Glide 808",
+      "category": "Sub & 808"
+    },
+    {
+      "name": "Tube Warm Club Sub",
+      "category": "Sub & 808"
+    },
+    {
+      "name": "Bass House Slap",
+      "category": "UK & Electro"
+    },
+    {
+      "name": "Bit-Crushed Grime",
+      "category": "UK & Electro"
+    },
+    {
+      "name": "Bounce UK Roller",
+      "category": "UK & Electro"
+    },
+    {
+      "name": "Digital Wrap Electro",
+      "category": "UK & Electro"
+    },
+    {
+      "name": "Dirty Organ Donk Bass",
+      "category": "UK & Electro"
+    },
+    {
+      "name": "Electro Sync Zap",
+      "category": "UK & Electro"
+    },
+    {
+      "name": "Mid-Bass Pluck Drive",
+      "category": "UK & Electro"
+    },
+    {
+      "name": "Organ House Bass",
+      "category": "UK & Electro"
+    },
+    {
+      "name": "Riddim Metallic Comb",
+      "category": "UK & Electro"
+    },
+    {
+      "name": "UK Garage Donk",
+      "category": "UK & Electro"
+    },
+    {
+      "name": "Wobble Dubstep LFO",
+      "category": "UK & Electro"
+    }
+  ]
+}

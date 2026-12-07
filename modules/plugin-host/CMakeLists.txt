@@ -19,12 +19,15 @@ if(NOT TARGET hba_plugin_host)
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/effect_bus_probe.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/effect_buses.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/external_file_drag.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/host_programs.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/latest_render.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/midi_expression.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/offline_export.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/parameters.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/plugin_editor.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/preset_bank.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/preset_files.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/preset_library.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/preset_save.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/preset_save_dialog.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/render_midi_block.h"
@@ -32,12 +35,17 @@ if(NOT TARGET hba_plugin_host)
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/sidechain.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/state_mailbox.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/stereo_analysis.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/system_trash.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/telemetry_channel.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/user_library.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/visage_surface.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/midi_expression.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/midi_expression.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/system_trash.cpp")
     if(APPLE)
         target_sources(hba_plugin_host INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/src/MacSurface.mm")
+    endif()
+    if(WIN32)
+        target_link_libraries(hba_plugin_host INTERFACE ole32 shell32) # system_trash.cpp
     endif()
     target_link_libraries(hba_plugin_host INTERFACE hba_plugin_host_headers)
 endif()

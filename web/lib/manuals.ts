@@ -2,6 +2,7 @@ import aperture from "../../products/aperture/docs/parameters.json" with { type:
 import bench from "../../products/bench/docs/parameters.json" with { type: "json" };
 import conduit from "../../products/conduit/docs/parameters.json" with { type: "json" };
 import continuum from "../../products/continuum/docs/parameters.json" with { type: "json" };
+import crestline from "../../products/crestline/docs/parameters.json" with { type: "json" };
 import cutline from "../../products/cutline/docs/parameters.json" with { type: "json" };
 import datum from "../../products/datum/docs/parameters.json" with { type: "json" };
 import diptych from "../../products/diptych/docs/parameters.json" with { type: "json" };
@@ -21,6 +22,7 @@ import apertureManual from "./manuals/aperture.ts";
 import benchManual from "./manuals/bench.ts";
 import conduitManual from "./manuals/conduit.ts";
 import continuumManual from "./manuals/continuum.ts";
+import crestlineManual from "./manuals/crestline.ts";
 import cutlineManual from "./manuals/cutline.ts";
 import datumManual from "./manuals/datum.ts";
 import diptychManual from "./manuals/diptych.ts";
@@ -45,6 +47,8 @@ export interface ContinuousParameter {
   max: string;
   default: string;
   automatable: boolean;
+  // The plug-in's own sentence for it, from its parameter table: the editor's hover text.
+  description?: string;
 }
 
 export interface ChoiceParameter {
@@ -55,6 +59,7 @@ export interface ChoiceParameter {
   choices: readonly string[];
   default: string;
   automatable: boolean;
+  description?: string;
 }
 
 export type ParameterSpec = ContinuousParameter | ChoiceParameter;
@@ -75,6 +80,8 @@ export interface ProductManual {
   quickStart: readonly string[];
   layout: readonly string[];
   pages: readonly ManualPageSection[];
+  // What the manual says of a parameter (or a numbered family) beyond the plug-in's own sentence in its
+  // parameter table; for a parameter the table does not describe yet, all of it.
   parameters: Record<string, string>;
   // Who and what the plug-in is built from and under which licences. Installers carry the manual, not the
   // product's README, so these are how the people who run it learn them.
@@ -97,6 +104,7 @@ interface RawParameterSpec {
   choices?: readonly string[];
   default: string;
   automatable: boolean;
+  description?: string;
 }
 
 interface RawParameterReference {
@@ -105,6 +113,8 @@ interface RawParameterReference {
 }
 
 const normalizeParameter = (raw: RawParameterSpec): ParameterSpec => {
+  const described =
+    raw.description === undefined ? {} : { description: raw.description };
   if (raw.kind === "continuous") {
     return {
       automatable: raw.automatable,
@@ -115,6 +125,7 @@ const normalizeParameter = (raw: RawParameterSpec): ParameterSpec => {
       min: raw.min ?? "",
       name: raw.name,
       section: raw.section,
+      ...described,
     };
   }
   return {
@@ -125,6 +136,7 @@ const normalizeParameter = (raw: RawParameterSpec): ParameterSpec => {
     kind: raw.kind === "toggle" ? "toggle" : "choice",
     name: raw.name,
     section: raw.section,
+    ...described,
   };
 };
 
@@ -142,6 +154,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   bench: normalizeReference(bench),
   conduit: normalizeReference(conduit),
   continuum: normalizeReference(continuum),
+  crestline: normalizeReference(crestline),
   cutline: normalizeReference(cutline),
   datum: normalizeReference(datum),
   diptych: normalizeReference(diptych),
@@ -163,6 +176,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   bench: benchManual,
   conduit: conduitManual,
   continuum: continuumManual,
+  crestline: crestlineManual,
   cutline: cutlineManual,
   datum: datumManual,
   diptych: diptychManual,
@@ -185,11 +199,22 @@ export const manualPath = (slug: string): string =>
 // manual describes the six modulators' fields once.
 export const familyKey = (id: string): string => id.replace(/\d+/u, "{n}");
 
-export const describe = (
+// What the manual says beyond the parameter's own sentence.
+export const moreAbout = (
   manual: ProductManual | undefined,
   id: string
 ): string | undefined =>
   manual?.parameters[id] ?? manual?.parameters[familyKey(id)];
+
+// The plug-in's sentence for a parameter, then what the manual adds.
+export const describe = (
+  manual: ProductManual | undefined,
+  parameter: ParameterSpec
+): string | undefined => {
+  const parts = [parameter.description, moreAbout(manual, parameter.id)];
+  const text = parts.filter((part) => part !== undefined).join(" ");
+  return text === "" ? undefined : text;
+};
 
 // The reference's parameters grouped by the page or section the editor shows them on, in the table's order.
 export const referenceSections = (

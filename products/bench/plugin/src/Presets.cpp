@@ -2,12 +2,14 @@
 #include "Presets.h"
 
 #include "BenchPresetsData.h"
+#include "bn/renamed.h"
 
 #include <hba/host/preset_bank.h>
 
 #include <algorithm>
 #include <array>
 #include <string_view>
+#include <utility>
 
 namespace bn {
 
@@ -21,6 +23,8 @@ int categoryOrder(const std::string& cat) {
     return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), cat) - kOrder.begin());
 }
 } // namespace
+
+std::optional<Preset> Presets::parseUser(std::string_view json) { return parsePreset(json); }
 
 juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Bench", "Presets"); }
 
@@ -37,7 +41,7 @@ void Presets::scanPresets() {
     presets_ = hba::host::scanFactoryPresets<Preset>(
         BenchPresetsData::namedResourceList, BenchPresetsData::originalFilenames,
         BenchPresetsData::namedResourceListSize, BenchPresetsData::getNamedResource, parsePreset, categoryOrder, true);
-    hba::host::appendUserPresets(presets_, userDirectory(), parsePreset, "User", true);
+    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, "User", true);
 }
 
 std::vector<ui::PresetInfo> Presets::entries() const {
@@ -52,6 +56,10 @@ const Preset* Presets::at(int index) const {
     if (index < 0 || index >= static_cast<int>(presets_.size()))
         return nullptr;
     return &presets_[static_cast<std::size_t>(index)];
+}
+
+std::string Presets::nameNow(std::string name) const {
+    return hba::host::presetNameNow(presets_, std::move(name), kRenamedPresets);
 }
 
 void Presets::syncIndexFromName() {

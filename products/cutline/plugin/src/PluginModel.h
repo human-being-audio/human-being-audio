@@ -46,6 +46,7 @@ class PluginModel final : public ui::Model {
     void setMacroNames(const MacroNames& names) override;
 
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
     const ui::Visuals& visuals() const override { return visuals_; }
 
     const GrooveState& groove() const override;

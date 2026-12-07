@@ -9,10 +9,13 @@
 
 #include <visage/ui.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace hba::kit {
@@ -37,6 +40,10 @@ struct Theme {
 // a product's hue. Out-of-gamut colours are brought in by lowering chroma, as CSS Color 4 does.
 unsigned oklchArgb(float hueDegrees, float lightness = 0.72f, float chroma = 0.17f);
 
+// The smallest text an editor draws, in pixels. Without it the 8 px captions come out at 6.4 px at 80 %, the size a
+// 1366 x 768 screen opens an editor at, too small to read at a glance. Text designed smaller is drawn as designed.
+inline constexpr float kMinTextPx = 7.5f;
+
 struct Context {
     explicit Context(Model& m) : model(m) {}
     virtual ~Context() = default;
@@ -49,6 +56,8 @@ struct Context {
     std::vector<Live*> live;
 
     float px(float designPixels) const { return designPixels * scale; }
+    // A text size: scaled with the editor, but not below kMinTextPx.
+    float textPx(float designSize) const { return std::max(px(designSize), std::min(designSize, kMinTextPx)); }
 
     // Controls a carried source can land on.
     struct ModTarget {
@@ -92,6 +101,61 @@ struct Context {
         return dropTarget >= 0 && static_cast<std::size_t>(dropTarget) < modTargets.size()
                    ? &modTargets[static_cast<std::size_t>(dropTarget)]
                    : nullptr;
+    }
+
+    // The hover text (tip.h): the description of the control the pointer has rested on for kTipDelay. A press, a
+    // wheel turn or a key hides it until the pointer leaves that control.
+    static constexpr double kTipDelay = 0.6;
+    struct Tip {
+        const visage::Frame* owner = nullptr;
+        int param = -1;
+        std::string_view text;
+        double restingSince = 0.0;
+        bool held = false;
+    };
+    Tip tip;
+    bool tipDue() const {
+        return tip.owner != nullptr && !tip.held && !tip.text.empty() && now - tip.restingSince >= kTipDelay;
+    }
+    // The pointer is over `owner` (entered or moved): until the tip shows, every move starts the wait again.
+    void hoverTip(const visage::Frame& owner, int param, std::string_view text) {
+        if (tip.owner != &owner)
+            tip = {&owner, param, text, now, false};
+        else if (!tipDue())
+            tip.restingSince = now;
+    }
+    void leaveTip(const visage::Frame& owner) {
+        if (tip.owner == &owner)
+            tip = {};
+    }
+    void hideTip() { tip.held = tip.owner != nullptr; }
+
+    // MIDI learn as the editor shows it (learn.h): the control waiting for a controller and where it sits, and what
+    // the editor last said about it.
+    struct Learning {
+        int param = -1;                     // armed, waiting for a controller
+        int index = -1;                     // the host's index of that parameter, as the MIDI learn table knows it
+        visage::Bounds at;                  // the control, window pixels
+        visage::Frame* focusBack = nullptr; // had the keyboard before the waiting took it
+        std::weak_ptr<bool> focusAlive;
+        float scale = 0.0f;
+        std::uint32_t serial = 0; // the table's last report the editor has read
+        double lostSince = -1.0;  // when the table stopped waiting without a report
+        std::string notice;
+        visage::Bounds noticeAt;
+        double noticeUntil = 0.0;
+        // The overlay, told at once when a control starts or stops waiting: the very next click is its.
+        std::function<void()> changed;
+    };
+    Learning learning;
+
+    // The off-screen harness keeps the menu last opened on a control so a script can choose from it.
+    bool keepMenus = false;
+    std::optional<visage::PopupMenu> shownMenu;
+    void showMenu(visage::PopupMenu& menu, visage::Frame& anchor, visage::Point at) {
+        if (keepMenus)
+            shownMenu = menu;
+        menu.show(&anchor, at);
     }
 
     // Type a value or a name over a frame: one shared text field at `anchor`'s local bounds.

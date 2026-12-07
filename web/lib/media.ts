@@ -469,7 +469,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         },
       ],
       caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: three kits of three Strike Body instances (a snare or anvil, a clap or second snare, and a hat) play a drum-and-bass pattern with no kick. Neuro Crack 185Hz shows the Body page and its measured hit while Live automates Metal and Smack. Mefjus Steel Snap shows the Punch page, with Punch and Tight automated. Kirchhoff Anvil Hit shows the Shell page’s 24 modes, with Metal and Smack automated.",
+        "Recorded live in Ableton Live 12 at 172 BPM: three kits of three Strike Body instances (a snare or anvil, a clap or second snare, and a hat) play a drum-and-bass pattern with no kick. Neuro Crack 185Hz shows the Body page and its measured hit while Live automates Metal and Smack. Steel Snap shows the Punch page, with Punch and Tight automated. Kirchhoff Anvil Hit shows the Shell page’s 24 modes, with Metal and Smack automated.",
     },
     gallery: [
       {
@@ -484,14 +484,14 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1596,
         label: "The hit · Neuro Crack",
-        alt: "Neuro Crack 185Hz on the Body page: the hit as a heat map of frequency over time with the body’s falling pitch drawn on it, the first 12 ms of sum, body, shell and wire lined up, and the Warm 909 pitch-drop curve below",
+        alt: "Neuro Crack 185Hz on the Body page: the hit as a heat map of frequency over time with the body’s falling pitch drawn on it, the first 12 ms of sum, body, shell and wire lined up, and the Warm Sine pitch-drop curve below",
       },
       {
         src: "/media/strike-body/gallery/03-punch-steel-snap.webp",
         width: 2560,
         height: 1596,
         label: "Punch · Steel Snap",
-        alt: "Mefjus Steel Snap on the Punch page: the hit’s heat map above the Disperse and Scoop page, with its group-delay and scoop curves and the Disperse, Corner, Scoop, Punch and Smack values",
+        alt: "Steel Snap on the Punch page: the hit’s heat map above the Disperse and Scoop page, with its group-delay and scoop curves and the Disperse, Corner, Scoop, Punch and Smack values",
       },
       {
         src: "/media/strike-body/gallery/04-shell-kirchhoff-anvil.webp",
@@ -514,7 +514,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 1920,
         height: 1080,
         label: "Disperse and scoop",
-        alt: "The Punch page up close for Mefjus Steel Snap: a group-delay curve and a scoop curve beside the Disperse, Corner, Scoop, Punch and Smack values",
+        alt: "The Punch page up close for Steel Snap: a group-delay curve and a scoop curve beside the Disperse, Corner, Scoop, Punch and Smack values",
       },
       {
         src: "/media/strike-body/gallery/07-plate-modes.webp",
@@ -884,7 +884,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         },
       ],
       caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: F minor chords (Fm9, D♭maj7, E♭add9, Cm7) play HyperSaw Cathedral and Formant Choir Drift, and a lead line plays Split Horizon Lead, with two macros automated on each preset. Cathedral shows the bench’s signal path and the Filter 1 page, Choir shows Motion’s LFO 1, and Horizon shows the Matrix.",
+        "Recorded live in Ableton Live 12 at 172 BPM: F minor chords (Fm9, D♭maj7, E♭add9, Cm7) play Saw Stack Cathedral and Formant Choir Drift, and a lead line plays Split Horizon Lead, with two macros automated on each preset. Cathedral shows the bench’s signal path and the Filter 1 page, Choir shows Motion’s LFO 1, and Horizon shows the Matrix.",
     },
     gallery: [
       {
@@ -892,14 +892,14 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1440,
         label: "In Live · Cathedral",
-        alt: "Valence in Ableton Live 12 on the HyperSaw Cathedral track: a 16-bar clip of F minor chords, with the automation lanes for its Swarm and Motion macros drawn across it",
+        alt: "Valence in Ableton Live 12 on the Saw Stack Cathedral track: a 16-bar clip of F minor chords, with the automation lanes for its Swarm and Motion macros drawn across it",
       },
       {
-        src: "/media/valence/gallery/02-bench-hypersaw-cathedral.webp",
+        src: "/media/valence/gallery/02-bench-saw-stack-cathedral.webp",
         width: 2560,
         height: 1596,
-        label: "Bench · HyperSaw Cathedral",
-        alt: "HyperSaw Cathedral on the Serial 4 route: the HyperSaw, second oscillator, sub and noise emitters feeding Filter 1, Saturate, Filter 2 and Space as drawn light, with the Filter 1 page, a Ladder 24, below",
+        label: "Bench · Saw Stack Cathedral",
+        alt: "Saw Stack Cathedral on the Serial 4 route: the Saw Stack, second oscillator, sub and noise emitters feeding Filter 1, Saturate, Filter 2 and Space as drawn light, with the Filter 1 page, a Ladder 24, below",
       },
       {
         src: "/media/valence/gallery/03-motion-formant-choir-drift.webp",
@@ -921,7 +921,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 1920,
         height: 1080,
         label: "Filter 1 · Ladder 24",
-        alt: "The Filter 1 page up close for HyperSaw Cathedral: the Ladder 24 response drawn over the spectrum, the cutoff, resonance, envelope and key track tapes, and the filter envelope",
+        alt: "The Filter 1 page up close for Saw Stack Cathedral: the Ladder 24 response drawn over the spectrum, the cutoff, resonance, envelope and key track tapes, and the filter envelope",
       },
       {
         src: "/media/valence/gallery/06-lfo1-sine.webp",

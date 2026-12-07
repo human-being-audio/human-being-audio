@@ -6,6 +6,7 @@
 #include <hba/core/preset_json.h>
 
 #include <cmath>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -50,6 +51,24 @@ inline std::string serialiseNameList(const std::vector<std::string>& names) {
     for (const auto& n : names)
         root.push_back(n);
     return root.dump(2) + "\n";
+}
+
+// The favourites' keys ("Category/Name") as the bank names them now: a key a factory preset had before a rename
+// is the one it has now, unless a preset in `bank` (each with a `category` and a `name`) has it. A renamed factory
+// preset no longer does, so that preset is the player's own, and its star stays on it.
+template <typename Bank>
+std::vector<std::string> favouritesNow(std::vector<std::string> keys, std::span<const Renamed> renamed,
+                                       const Bank& bank) {
+    const auto inBank = [&bank](std::string_view key) {
+        for (const auto& preset : bank)
+            if (key.size() == preset.category.size() + 1 + preset.name.size() && key.starts_with(preset.category) &&
+                key[preset.category.size()] == '/' && key.ends_with(preset.name))
+                return true;
+        return false;
+    };
+    for (auto& key : keys)
+        key = std::string(renamedUnlessOwned(key, renamed, inBank));
+    return keys;
 }
 
 // {"shapes": [{"name": "Shape 1", "points": [...], "quarters": 16}, ...], "favourites": ["Gates/Trance"]}.

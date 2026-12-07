@@ -1,0 +1,27 @@
+# Stage interaction: Waveform Horizon, 24-Band Bark Masking Meter, Auto-Gain & Delta toggles, and playing state.
+focus 0
+tick 12
+shot stage-rest.png
+# Toggle Auto-Gain and Delta cleanly
+param autoGain 1
+tick 6
+shot stage-autogain.png
+param autoGain 0
+param delta 1
+tick 6
+shot stage-delta.png
+param delta 0
+# Audition playing state with active Chirp, OTT, and Bark Clipper, then silence cleanly back to rest
+param dispersion 0.72
+param chirpFocus 320
+param subAnchor 55
+param ottDepth 0.45
+param clipDrive 5.5
+param ceiling -0.5
+note on
+tick 140
+expect sounding 1
+shot stage-playing.png
+note off
+tick 30
+expect sounding 0

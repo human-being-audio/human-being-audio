@@ -33,7 +33,7 @@
     "satType": "Rectifier",
     "satPost": false,
     "ladderPreSat": true,
-    "vintageAir": "Analog Boost",
+    "vintageAir": "Sub Boost",
     "filtEnvAmt": 0.48,
     "ampAttack": 0.00301,
     "ampDecay": 1.06,
