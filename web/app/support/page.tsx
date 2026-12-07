@@ -193,6 +193,9 @@ const SupportPage = () => (
                   the address you bought with and say what you bought.{" "}
                   <Link href="/terms#refunds">How refunds work</Link>.
                 </p>
+                <p>
+                  There is no demo version: the refund is how you try a plugin.
+                </p>
               </div>
             </details>
             <details>

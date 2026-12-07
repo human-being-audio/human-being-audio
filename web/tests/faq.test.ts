@@ -55,6 +55,23 @@ void test("the FAQ's Pro Tools answer restates the support page's", () => {
   }
 });
 
+void test("the FAQ's no-demo answer restates the support page's refund answer", () => {
+  assert.match(
+    read("faq/page.tsx"),
+    /There is no demo version/u,
+    "app/faq/page.tsx lost its trial answer"
+  );
+  const refund =
+    /<summary>A refund<\/summary>(?<body>.*?)<\/details>/su.exec(
+      read("support/page.tsx")
+    )?.groups?.body ?? "";
+  assert.match(
+    refund,
+    /There is no demo version: the refund is how you try a\s+plugin\./u,
+    'the FAQ says there is no demo version, so app/support/page.tsx\'s "A refund" answer must say it too: "There is no demo version: the refund is how you try a plugin."'
+  );
+});
+
 void test("the FAQ names the formats each platform's installer holds, as the release scripts build them", () => {
   const script =
     "import json, sys; sys.path.insert(0, sys.argv[1]); import release; print(json.dumps(release.PLATFORM_FORMATS))";
