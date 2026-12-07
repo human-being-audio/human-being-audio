@@ -3,5 +3,6 @@ note on
 tick 120
 time 120
 note off
-tick 30
+tick 120
 time 120
+still 120

@@ -57,14 +57,15 @@ void addMotionValues(Page& page, int curve, const MotionValues& ids) {
     // A tempo cycle shows its length, a free one its rate; an envelope its sustain where the swing was.
     const auto show = [length, hz, swing, sustain, tempo, envelope] {
         const bool t = tempo(), env = envelope();
-        if (length)
-            length->setVisible(t || !hz);
-        if (hz)
-            hz->setVisible(!t || !length);
-        if (swing)
-            swing->setVisible(!env || !sustain);
-        if (sustain)
-            sustain->setVisible(env || !swing);
+        // Only on a change: Visage redraws a frame each time it is made visible, already visible or not.
+        const auto setShown = [](Tape* tape, bool shown) {
+            if (tape != nullptr && tape->isVisible() != shown)
+                tape->setVisible(shown);
+        };
+        setShown(length, t || !hz);
+        setShown(hz, !t || !length);
+        setShown(swing, !env || !sustain);
+        setShown(sustain, env || !swing);
         return (t ? 1 : 0) + (env ? 2 : 0);
     };
     show();

@@ -1,3 +1,12 @@
-# Idle stage opens cleanly with zero open gestures
-wait 15
-assert openGestures == 0
+# At rest (nothing sounds, the pointer is still) nothing redraws: on the first page (Tape), Heads and a modulator.
+note on
+tick 30
+note off
+tick 240
+still 120
+focus 1
+tick 60
+still 120
+focus 5 0
+tick 60
+still 120

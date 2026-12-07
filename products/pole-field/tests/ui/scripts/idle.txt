@@ -1,5 +1,5 @@
 # What a frame costs: playing (every picture follows the engine), then idle (nothing comes in, the pointer is still:
-# nothing should redraw), on the Morph page, the Filter page and a Motion page.
+# nothing redraws), on the Morph page, the Filter page and a Motion page.
 note on
 tick 30
 time 60
@@ -7,9 +7,14 @@ focus 1
 tick 10
 time 60
 note off
-tick 60
+tick 120
 expect sounding 0
 time 120
+still 120
+focus 0
+tick 60
+still 120
 focus 7 0
-tick 10
+tick 60
 time 120
+still 120

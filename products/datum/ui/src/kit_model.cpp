@@ -165,6 +165,8 @@ void Model::playCurve(int index) {
 }
 
 float Model::curvePhase(int index) const {
+    if (!visuals().sounding) // the LFO runs free with no note: a playhead at rest would redraw the page every frame
+        return -1.0f;
     return visuals().modPhase[static_cast<std::size_t>(std::clamp(index, 0, kModulatorCount - 1))];
 }
 

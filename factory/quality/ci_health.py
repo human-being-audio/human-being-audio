@@ -39,6 +39,10 @@ CONTENT_HASHED = re.compile(r"^(?P<family>node-cache-.+-|cpm-plugin-v3-[^-]+-|pl
                             r"[0-9a-f]{64}(?:-(?:[0-9a-f]{64}|stock))?$")
 AGGREGATOR = "Studio PR checks"  # Fails whenever any lane fails, so it never says which test flaked.
 LANES = ("ubuntu", "windows", "macos", "rtsan", "livecut-macos", "livecut-windows")
+# Every job that compiles prints its ccache hit rate as a notice (ci_summary.py). Reading them costs one API call per
+# job, so only the newest runs are sampled.
+CCACHE_RUNS = 3
+CCACHE_NOTICE = re.compile(r"^(\d+) of (\d+) compilations came from the cache")
 
 
 UNSAFE = re.compile(r"[^A-Za-z0-9._/@()· :+-]")
@@ -125,6 +129,21 @@ def ranking(mac_minutes, current, min_samples=3):
             "drift": bool(suggested) and set(suggested[:5]) != set(ranked[:5])}
 
 
+def ccache_rates(jobs):
+    """Hit rates per lane from jobs' ccache notices: jobs are {"name", "annotations"}, annotations as GitHub's API
+    returns them. A job without a notice compiled nothing through ccache, or ran before the notices existed."""
+    rates = {}
+    for job in jobs:
+        for note in job["annotations"]:
+            match = CCACHE_NOTICE.match(note.get("message") or "")
+            if note.get("title") == "ccache" and note.get("annotation_level") == "notice" and match:
+                hits, lookups = int(match.group(1)), int(match.group(2))
+                if lookups:
+                    rates.setdefault(safe(lane(job["name"])), []).append((100 * hits / lookups, safe(job["name"])))
+    return {name: {"jobs": len(v), "p50": round(statistics.median(r for r, _ in v), 1),
+                   "lowest": round(min(v)[0], 1), "lowest_job": min(v)[1]} for name, v in sorted(rates.items())}
+
+
 def dead_caches(caches, open_prs):
     """The cache entries nothing can restore again, each with the reason."""
     dead = []
@@ -199,7 +218,15 @@ def collect(repo, days):
             failed = sorted(safe(j["name"]) for j in first if j["conclusion"] == "failure" and j["name"] != AGGREGATOR)
             if failed:
                 flaky.append({"run": r["id"], "branch": safe(r["branch"]), "failed_then_passed": failed})
-    return (runs, flaky, *collect_caches(repo))
+    compiled = []
+    for job in (j for r in runs[-CCACHE_RUNS:] for j in r["jobs"] if j["conclusion"] in ("success", "failure")):
+        try:
+            notes = gh_lines("api", f"repos/{repo}/check-runs/{job['id']}/annotations", "--paginate", "--jq", ".[]")
+        except RuntimeError as error:
+            print(f"warning: skipped the annotations of job {job['id']}: {error}", file=sys.stderr)
+            continue
+        compiled.append({"name": job["name"], "annotations": notes})
+    return (runs, flaky, compiled, *collect_caches(repo))
 
 
 def collect_caches(repo):
@@ -227,6 +254,10 @@ def markdown(report):
             + (f"; unranked products: {', '.join(r['unranked'])}" if r["unranked"] else ""), ""]
     out += ["## Flaky re-runs", ""] + ([f"- run {f['run']} ({f['branch']}): {', '.join(f['failed_then_passed'])}"
                                         for f in report["flaky"]] or ["None."]) + [""]
+    out += [f"## ccache hit rates (newest {CCACHE_RUNS} runs)", ""]
+    out += (["| Lane | Jobs | p50 % | lowest % | lowest job |", "|---|---|---|---|---|"]
+            + [f"| {name} | {s['jobs']} | {s['p50']} | {s['lowest']} | {s['lowest_job']} |"
+               for name, s in report["ccache"].items()] if report["ccache"] else ["No ccache notices."]) + [""]
     c = report["caches"]
     out += ["## Actions cache", "", f"{c['count']} entries, {c['total_mb']} MB ({c['quota_pct']} % of 10 GB). "
             f"By ref: " + ", ".join(f"{k} {v} MB" for k, v in c["by_ref_mb"].items()) + ".",
@@ -256,10 +287,11 @@ def main():
         print(f"{len(dead)} dead entries, {round(sum(c['size_in_bytes'] for c, _ in dead) / 1024**2)} MB.")
         return
     products = list(json.loads((native.ROOT / "studio.json").read_text())["products"])
-    runs, flaky, caches, open_prs = collect(repo, args.days)
+    runs, flaky, compiled, caches, open_prs = collect(repo, args.days)
     dead = dead_caches(caches, open_prs)
     report = {"repo": repo, "days": args.days, "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-              **summarize_runs(runs, products), "flaky": flaky, "caches": summarize_caches(caches, dead)}
+              **summarize_runs(runs, products), "flaky": flaky, "ccache": ccache_rates(compiled),
+              "caches": summarize_caches(caches, dead)}
     if args.delete_dead_caches:
         for cache, _ in dead:
             gh("api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cache['id']}")

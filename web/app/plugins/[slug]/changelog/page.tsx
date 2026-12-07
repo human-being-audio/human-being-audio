@@ -23,13 +23,17 @@ import {
 } from "../../../../lib/changelog.ts";
 import { manualPath } from "../../../../lib/manuals.ts";
 import { pageMeta, pluginCard } from "../../../../lib/metadata.ts";
+import { readReleasesForPage } from "../../../../lib/releases.ts";
+import { PORTAL } from "../../../../lib/store.ts";
 import { pluginPath } from "../../../../lib/structured-data.ts";
 
 import "./changelog.css";
+import InstalledVersionNote from "./installed-version.tsx";
 
-// Every plug-in's changelog is rendered statically from products/<slug>/docs/releases/*.md at
-// build time so it matches the release workflow's files and never touches disk on ISR requests.
-export const dynamic = "force-static";
+// Every plug-in's changelog is rendered from products/<slug>/docs/releases/*.md, the files the
+// release workflow publishes, and revalidated like the plug-in pages so the installed-version note
+// compares with the newest published release, not the newest note.
+export const revalidate = 60;
 export const dynamicParams = false;
 export const generateStaticParams = () =>
   PRODUCT_SLUGS.map((slug) => ({ slug }));
@@ -128,6 +132,11 @@ const ChangelogPage = async ({ params }: ChangelogPageProps) => {
   const product = PRODUCTS_BY_SLUG[slug];
   const entries = readProductChangelog(slug);
   const knownVersions = new Set(entries.map((entry) => entry.version));
+  // A product whose release couldn't be read has no entry here: the note then says nothing.
+  const { releases } = await readReleasesForPage();
+  const published = releases.find(
+    (release) => release.product === slug
+  )?.version;
   const releaseLabel = entries.length === 1 ? "release" : "releases";
 
   return (
@@ -145,6 +154,24 @@ const ChangelogPage = async ({ params }: ChangelogPageProps) => {
           {entries.length} {releaseLabel} recorded in the repository, newest
           first — rendered from the same files the release workflow publishes.
         </p>
+        <InstalledVersionNote
+          name={product.name}
+          published={published}
+          update={
+            product.tier === "paid"
+              ? {
+                  external: true,
+                  href: PORTAL,
+                  text: "Get it from your downloads ↗",
+                }
+              : {
+                  external: false,
+                  href: `${pluginPath(slug)}#offer`,
+                  text: `Download it from the ${product.name} page`,
+                }
+          }
+          versions={entries.map((entry) => entry.version)}
+        />
         <div className="changelog-hero__links">
           <Link href={pluginPath(slug)}>← Back to {product.name}</Link>
           <Link href={manualPath(slug)}>User manual →</Link>

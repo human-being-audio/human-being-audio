@@ -25,6 +25,13 @@
     gap: var(--space-2) var(--space-4);
     font-size: var(--step--1);
   }
+  .changelog-installed {
+    font-size: var(--step--1);
+    color: var(--ink-2);
+    & a {
+      color: var(--ink);
+    }
+  }
   .changelog-versions ol {
     display: flex;
     flex-wrap: wrap;
@@ -69,6 +76,10 @@
     scroll-margin-block-start: var(--space-7);
     &:last-child {
       border-block-end: 0;
+    }
+    &[data-installed] {
+      padding-inline-start: var(--space-4);
+      border-inline-start: 2px solid var(--accent-line);
     }
   }
   .changelog-entry__head {

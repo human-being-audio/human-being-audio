@@ -5,11 +5,18 @@ import { STUDIO } from "./catalog.ts";
 export const REFUND_DAYS = 30;
 export const SUPPORT_REPLY_DAYS = 3;
 export const REFUND_PROMISE = `Full refund within ${REFUND_DAYS} days, no questions asked.`;
+export const PRICE_PROMISE =
+  "Prices are the same all year: there are no seasonal sales.";
+// Binding on every sale of the 2027 edition, so it names its years rather than following the
+// edition on sale.
+export const NEXT_EDITION_PROMISE =
+  "Owners of All Plugins 2027 get All Plugins 2028 for at least 50% off.";
 
-export const UPDATED = { privacy: "2026-12-05", terms: "2026-12-05" } as const;
+export const UPDATED = { privacy: "2026-12-06", terms: "2026-12-06" } as const;
 
 export const POLAR_BUYER_TERMS = "https://polar.sh/legal/checkout-buyer-terms";
 export const POLAR_PRIVACY = "https://polar.sh/legal/privacy-policy";
+export const RESEND_PRIVACY = "https://resend.com/legal/privacy-policy";
 export const VERCEL_ANALYTICS_PRIVACY =
   "https://vercel.com/docs/analytics/privacy-policy";
 export const VERCEL_PRIVACY = "https://vercel.com/legal/privacy-notice";
