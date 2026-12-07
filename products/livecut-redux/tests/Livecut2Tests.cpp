@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <numbers>
 #include <tuple>
@@ -152,9 +153,13 @@ TEST_CASE("All 32 factory presets load cleanly and produce finite stereo audio",
     proc.setPlayHead(&head);
     juce::MidiBuffer midi;
 
+    // Programs are in presets/programs.txt's order (which CMake writes into hba::product::programs), not the bank's.
     for (int i = 0; i < proc.getNumPrograms(); ++i) {
+        const std::string name(hba::product::programs[static_cast<std::size_t>(i)]);
+        CHECK(proc.getProgramName(i).toStdString() == name);
         proc.setCurrentProgram(i);
-        CHECK(proc.getProgramName(i).toStdString() == bank[static_cast<std::size_t>(i)].name);
+        CHECK(proc.getCurrentProgram() == i);
+        CHECK(proc.getPresets().indexOf(name) >= 0);
 
         juce::AudioBuffer<float> buf(2, 256);
         for (int s = 0; s < 256; ++s) {
@@ -275,7 +280,10 @@ TEST_CASE("A host program change applies a preset's processing mode", "[v2][pres
     proc.processBlock(buf, midi);
     REQUIRE(proc.activeMode() == livecut::ProcessingMode::live);
 
-    proc.setCurrentProgram(proc.getPresets().indexOf("Syncopated Reverse"));
+    const auto& programs = hba::product::programs;
+    const auto program = std::find(programs.begin(), programs.end(), "Syncopated Reverse");
+    REQUIRE(program != programs.end());
+    proc.setCurrentProgram(static_cast<int>(program - programs.begin()));
     CHECK(proc.activeMode() == livecut::ProcessingMode::studio);
     CHECK(proc.reportedLatencySamples() == 24000);
 }
