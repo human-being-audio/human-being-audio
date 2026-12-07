@@ -22,6 +22,7 @@ import {
   kitSections,
   MUTATE,
   MUTATES,
+  ON_RENDER,
   PLAYED_CCS,
   quickStartFor,
 } from "../lib/manuals/kit.ts";
@@ -260,6 +261,37 @@ void test("the kit's sections say what the shared code does", () => {
     [...MUTATES].toSorted(),
     "the products whose core marks parameters for Mutate (`mutates(`) and MUTATES in web/lib/manuals/kit.ts disagree: make them agree"
   );
+  // The top bar's CPU figure is every processor's, and ON RENDER is in the manual of each product that keeps one.
+  for (const { slug } of PRODUCTS) {
+    const path =
+      [
+        `products/${slug}/plugin/src/PluginProcessor.h`,
+        `products/${slug}/src/PluginProcessor.h`,
+      ].find((candidate) =>
+        existsSync(new URL(`../../${candidate}`, import.meta.url))
+      ) ?? "";
+    const header = read(path);
+    assert.match(
+      header,
+      /hba::host::CpuLoad cpuLoad;/u,
+      `${slug}'s processor has no CPU figure for the top bar: give it an hba::host::CpuLoad cpuLoad (hba/host/cpu_load.h)`
+    );
+    assert.match(
+      read(path.replace(/\.h$/u, ".cpp")),
+      /cpuLoad\.prepare\(.*cpuLoad\.measure\(/su,
+      `${slug}'s processor keeps a CPU figure it never measures: prepare it in prepareToPlay and hold cpuLoad.measure(...) from the top of processBlock`
+    );
+    const rendersHigher = /hba::host::RenderQuality renderQuality\{/u.test(
+      header
+    );
+    assert.equal(
+      JSON.stringify(MANUALS[slug] ?? {}).includes(ON_RENDER),
+      rendersHigher,
+      rendersHigher
+        ? `${slug} offers ON RENDER: say ON_RENDER (web/lib/manuals/kit.ts) where its manual describes its Quality`
+        : `${slug} offers no ON RENDER, but its manual says it does`
+    );
+  }
   // Presets live in Music/Human Being Audio/<the product's name>/Presets.
   for (const { slug, name } of PRODUCTS) {
     const needle = `studioUserDirectory("${name}", "Presets")`;

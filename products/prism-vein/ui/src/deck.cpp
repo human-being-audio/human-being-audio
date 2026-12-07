@@ -17,6 +17,7 @@
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
 #include <hba/kit/pads.h>
+#include <hba/kit/voicing.h>
 
 #include <visage/graphics.h>
 
@@ -677,6 +678,8 @@ std::unique_ptr<Page> chordsPage(Context& ctx) {
     p.place(tuning, kRightX, kValueTop + 2.0f * kValuePitch + 12.0f, kValueW, 22.0f);
     auto& quality = p.own<hba::kit::Chooser>(ctx, ParamId::quality, "QUALITY");
     p.place(quality, col1, kValueTop + 2.0f * kValuePitch + 12.0f, kValueW, 22.0f);
+    if (auto* render = hba::kit::renderQualityChooser(p, ParamId::quality))
+        p.place(*render, col1, kValueTop + 2.0f * kValuePitch + 38.0f, kValueW, 22.0f);
     auto& from = p.own<hba::kit::Chooser>(ctx, ParamId::chordSource, "CHORDS FROM");
     p.place(from, kRightX, kValueTop + 3.0f * kValuePitch + 12.0f, 296.0f, 22.0f);
     return page;

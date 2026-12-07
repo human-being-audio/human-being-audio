@@ -2,6 +2,7 @@
 #include "hba/kit/voicing.h"
 
 #include <hba/core/param_math.h>
+#include <hba/core/render_quality.h>
 
 #include <algorithm>
 #include <cmath>
@@ -13,7 +14,61 @@ namespace {
 // The glide's time axis: the square root of the time over the longest glide, so the short glides a bass
 // lives on get most of the width.
 float glideUnit(float seconds, float longest) { return std::sqrt(std::clamp(seconds / longest, 0.0f, 1.0f)); }
+
+constexpr std::string_view kRenderQualityHelp =
+    "The Quality a bounce or export plays at when the host renders offline: a step above the one you play at, "
+    "or the same.";
+
+int liveStep(const Context& ctx, int quality) {
+    const auto& spec = ctx.model.param(quality);
+    return std::clamp(static_cast<int>(std::lround(ctx.model.get(quality))), 0,
+                      std::max(0, static_cast<int>(spec.choices.size()) - 1));
+}
+
+std::unique_ptr<SessionChooser> makeRenderQualityChooser(Context& ctx, int quality) {
+    if (!ctx.model.renderQuality || !ctx.model.setRenderQuality)
+        return nullptr;
+    return std::make_unique<SessionChooser>(
+        ctx, "ON RENDER",
+        [&ctx, quality] { return static_cast<int>(ctx.model.param(quality).choices.size()) - liveStep(ctx, quality); },
+        [&ctx, quality](int position) {
+            const auto& choices = ctx.model.param(quality).choices;
+            const auto step = static_cast<std::size_t>(liveStep(ctx, quality) + position);
+            return position == 0 || step >= choices.size() ? std::string("As live") : std::string(choices[step]);
+        },
+        [&ctx, quality] { return hba::core::renderChoicePosition(liveStep(ctx, quality), ctx.model.renderQuality()); },
+        [&ctx, quality](int position) {
+            ctx.model.setRenderQuality(hba::core::renderChoiceStep(liveStep(ctx, quality), position));
+        },
+        std::string(kRenderQualityHelp));
+}
+
+// The QUALITY with ON RENDER beside it, on the one line of the column.
+class QualityRow final : public visage::Frame {
+  public:
+    QualityRow(Context& ctx, int quality, std::unique_ptr<SessionChooser> render)
+        : ctx_(ctx), quality_(ctx, quality, "QUALITY"), render_(std::move(render)) {
+        addChild(&quality_);
+        addChild(render_.get());
+    }
+    void resized() override {
+        const float split = std::min(ctx_.px(kQualityWidth), width());
+        quality_.setBounds(0.0f, 0.0f, split, height());
+        render_->setBounds(split, 0.0f, width() - split, height());
+    }
+
+  private:
+    static constexpr float kQualityWidth = 132.0f;
+    Context& ctx_;
+    Chooser quality_;
+    std::unique_ptr<SessionChooser> render_;
+};
 } // namespace
+
+SessionChooser* renderQualityChooser(Page& page, int quality) {
+    auto chooser = makeRenderQualityChooser(page.context(), quality);
+    return chooser ? static_cast<SessionChooser*>(page.adopt(std::move(chooser))) : nullptr;
+}
 
 void voicingColumn(Page& page, const Voicing& v) {
     if (v.mode >= 0)
@@ -26,8 +81,12 @@ void voicingColumn(Page& page, const Voicing& v) {
         page.chooser(v.bend, "BEND");
     if (v.octave >= 0)
         page.chooser(v.octave, "OCTAVE");
-    if (v.quality >= 0)
-        page.chooser(v.quality, "QUALITY");
+    if (v.quality >= 0) {
+        if (auto render = makeRenderQualityChooser(page.context(), v.quality))
+            page.leftFrame(page.own<QualityRow>(page.context(), v.quality, std::move(render)), 22.0f);
+        else
+            page.chooser(v.quality, "QUALITY");
+    }
 }
 
 Graph& glideGraph(Page& page, const Voicing& v, float x, float y, float w, float h) {

@@ -2,13 +2,15 @@
 // Voicing: how notes are played. Every HBA instrument offers the same controls for it, in the same words
 // and the same order, so a player finds them without looking: VOICE (mono, legato, poly...; a drum's choke),
 // KEYS (what the keys play: a kit of articulations or chromatic pitch), PORTAMENTO
-// (when the pitch glides), GLIDE (how long), BEND (the wheel's range), OCTAVE and QUALITY (oversampling).
+// (when the pitch glides), GLIDE (how long), BEND (the wheel's range), OCTAVE and QUALITY (oversampling), with
+// ON RENDER beside it: the step a host's offline render plays at (hba/core/render_quality.h).
 // A product names the parameters it has and leaves out what it lacks. The macro bar's right end sums them
 // up in every product and opens the page that holds them (Context::openVoicing).
 #pragma once
 
 #include "graph.h"
 #include "page.h"
+#include "pads.h"
 
 #include <functional>
 #include <string>
@@ -31,6 +33,14 @@ struct Voicing {
 
 // The choices down the page's left column, in the standard order and words.
 void voicingColumn(Page& page, const Voicing& voicing);
+
+// ON RENDER for the Quality parameter `quality`: "As live", then each step above the live one. Null where the model
+// keeps no on-render step (Model::renderQuality). voicingColumn puts it beside the QUALITY; a product that places its
+// Quality itself places this beside it.
+SessionChooser* renderQualityChooser(Page& page, int quality);
+template <ParamEnum E> SessionChooser* renderQualityChooser(Page& page, E quality) {
+    return renderQualityChooser(page, static_cast<int>(quality));
+}
 
 // The glide, drawn: the pitch sliding up from the note before (an octave below) over the glide time, on
 // a time axis that gives short glides room. Drag it across to set the time. Returns the graph, so a

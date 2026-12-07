@@ -49,11 +49,16 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     midiParser_.reset(2.0f);
     midiState_ = {};
     heldNotes_ = 0;
+    cpuLoad.prepare(sr);
     prepareEngine();
 }
 
 void PluginProcessor::prepareEngine() {
-    const Params params = values_.snapshot();
+    Params params = values_.snapshot();
+    // The engine takes its FFT size and oversampling from the Quality it is prepared with and keeps them until the
+    // next prepare, whatever the blocks' parameters say.
+    params[ParamId::quality] =
+        static_cast<float>(renderQuality.played(params.choice(ParamId::quality), isNonRealtime()));
     const double sr = sampleRate_.load(std::memory_order_relaxed);
     engine_.setParams(params);
     audioCurves_ = curves.all();
@@ -169,6 +174,7 @@ void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int chan
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
     wasBypassed_ = true;
@@ -192,6 +198,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
     const int numSamples = buffer.getNumSamples();

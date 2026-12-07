@@ -420,6 +420,8 @@ std::unique_ptr<Page> clipPage(Context& ctx, std::shared_ptr<Pictured> pictured)
     p.setRole("Psychoacoustic Bark-masked clipper with 8x ADAA2 anti-aliased ceiling.");
     p.tokens(ParamId::clipMode, "CLIP MODE", 10.6f, 10.0f);
     p.tokens(ParamId::oversample, "OVERSAMPLING", 11.0f, 14.0f);
+    if (auto* render = hba::kit::renderQualityChooser(p, ParamId::oversample))
+        p.leftFrame(*render, 22.0f);
     p.toggle(ParamId::clipOn, "Enable Bark Clipper");
 
     const auto view = std::make_shared<int>(0); // 0 = Transfer, 1 = Bark 24

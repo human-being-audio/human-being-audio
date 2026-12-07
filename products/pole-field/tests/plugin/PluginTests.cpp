@@ -6,6 +6,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <hba/host/effect_bus_probe.h>
+#include <hba/host/render_quality_probe.h>
 
 #include <algorithm>
 #include <cmath>
@@ -629,4 +630,31 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
         const std::string is = preset.category + "/" + std::string(renamed.is);
         CHECK(std::ranges::any_of(pf::kRenamedFavourites, [&](const auto& r) { return r.was == was && r.is == is; }));
     }
+}
+
+TEST_CASE("Pole Field bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    // A high sine driven hard into the filterbank, nothing moving it: what is off the sine's harmonics is the drive
+    // folding.
+    hba::host::BounceSetup setup;
+    setup.patch = [](juce::AudioProcessor& p) {
+        using hba::host::setParameter;
+        for (const auto* id : {"motion", "res", "spread", "mod1On", "mod2On", "mod3On", "mod4On"})
+            setParameter(p, id, 0.0f);
+        setParameter(p, "drive", 1.0f);
+        setParameter(p, "inputGain", 12.0f);
+    };
+    const auto make = [] { return std::make_unique<pf::PluginProcessor>(); };
+    const auto found = hba::host::compareRenderQuality(make, setup, 2, setup.inputHz);
+    INFO("folded partials: live 2x " << found.liveFoldDb << " dB, bounced 8x " << found.bounceFoldDb << " dB");
+    CHECK(found.finite);
+    CHECK(found.liveUntouched);
+    CHECK(found.asLiveBouncesLive);
+    CHECK(found.bounceIsThatStep);
+    CHECK(found.switchesBack);
+    CHECK(found.bounceFoldDb < found.liveFoldDb - 10.0);
+
+    const auto session = hba::host::checkRenderQualitySession(make, 2);
+    CHECK(session.restored == 2);
+    CHECK(session.oldSession == hba::core::kRenderAsLive);
 }

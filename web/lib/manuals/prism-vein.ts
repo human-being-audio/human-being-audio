@@ -36,7 +36,7 @@ const manual: ProductManual = {
       body: [
         "PROGRESSION is Hold, which plays CHORD, or steps through the chords every 1/2 bar, 1 bar, 2 bars or 4 bars of your host’s position, starting from CHORD at bar 1 and skipping empty slots. With the host stopped, it runs on at the host’s tempo. The grid shows the four chords by pitch class: click a cell to add or remove that note, and Shift-click to make it the root. Each chord is voiced from its root, placed between A2 and G#3, with its other notes above it within the octave.",
         "CHORDS FROM sets where the chord comes from. Progression ignores MIDI. MIDI waits for a held chord and colours nothing until one comes. MIDI, else progression plays a held chord when there is one and the progression otherwise. A MIDI chord plays the notes as you hold them, up to the lowest twelve, and the sustain pedal holds them. MIDI hold keeps the chord after you let go, until you play the next one. The pitch wheel bends the chord two semitones each way, or as far as an RPN 0 message from your controller sets.",
-        "SHIFT, DETUNE, GLIDE, OCTAVE and TUNING set how the chord is played. QUALITY oversamples the grit 1×, 2× or 4×; it changes the latency, and presets and undo leave it alone.",
+        "SHIFT, DETUNE, GLIDE, OCTAVE and TUNING set how the chord is played. QUALITY oversamples the grit 1×, 2× or 4×; it changes the latency, and presets and undo leave it alone. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step.",
       ],
       sections: ["Chords"],
     },

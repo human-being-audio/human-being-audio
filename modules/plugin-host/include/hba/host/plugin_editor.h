@@ -130,10 +130,10 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
     template <typename... AboutArgs>
     StudioPluginEditor(ProcessorT& owner, hba::ui::EditorDesign design, std::uint32_t backgroundArgb,
                        AboutArgs&&... aboutArgs)
-        : AudioProcessorEditor(owner), model_(owner), view_(model_, [this] { showAbout(); }),
-          controls_(view_.rootFrame(), owner), about_(std::forward<AboutArgs>(aboutArgs)...),
-          backgroundArgb_(backgroundArgb), session_(sessionTree(owner)), design_(design.extent),
-          scaleDefault_(owner.getName()) {
+        : AudioProcessorEditor(owner), model_(owner), sessionHooked_(hookSession(model_, owner)),
+          view_(model_, [this] { showAbout(); }), controls_(view_.rootFrame(), owner),
+          about_(std::forward<AboutArgs>(aboutArgs)...), backgroundArgb_(backgroundArgb), session_(sessionTree(owner)),
+          design_(design.extent), scaleDefault_(owner.getName()) {
 #if JUCE_WINDOWS
         nativeHost_.onNativeResize = [this](int width, int height) {
             if (width <= 0 || height <= 0)
@@ -370,7 +370,27 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
         attachedTo_ = nullptr;
     }
 
+    // What a kit model reads from the processor itself, wired before the view is built so its pages see it: the
+    // on-render Quality (hba/host/render_quality.h) and the CPU use (hba/host/cpu_load.h). The hooks hold the
+    // processor, which outlives the editor.
+    static bool hookSession(ModelT& model, ProcessorT& owner) {
+        if constexpr (requires {
+                          model.setRenderQuality;
+                          owner.renderQuality.set(0);
+                      }) {
+            model.renderQuality = [&owner] { return owner.renderQuality.step(); };
+            model.setRenderQuality = [&owner](int step) { owner.renderQuality.set(step); };
+        }
+        if constexpr (requires {
+                          model.cpuLoad;
+                          owner.cpuLoad.load();
+                      })
+            model.cpuLoad = [&owner] { return owner.cpuLoad.load(); };
+        return true;
+    }
+
     ModelT model_;
+    bool sessionHooked_ = false;
     // While the editor is open a program the host picks loads as a pick in the library does (one undo step), and
     // the library's file actions are on offer.
     std::optional<ProgramRoute> programRoute_;

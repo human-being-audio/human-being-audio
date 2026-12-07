@@ -2,6 +2,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include <hba/host/editor_scale.h>
+#include <hba/host/render_quality_probe.h>
 #include <memory>
 #include "dt/kick.h"
 
@@ -404,4 +405,53 @@ TEST_CASE("The editor's size survives a save and reload of the session", "[plugi
     REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
     reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
+}
+
+TEST_CASE("Datum bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    // A sine core with no sweep, click, noise or punch, long and driven hard through Digital Wrap.
+    hba::host::BounceSetup setup;
+    setup.note = 48; // an octave over Tune, played chromatically
+    setup.patch = [](juce::AudioProcessor& p) {
+        using hba::host::setParameter;
+        setParameter(p, "keyTrack", 1.0f);     // Chromatic
+        setParameter(p, "coreTopology", 0.0f); // Sine
+        setParameter(p, "tuneHz", 120.0f);
+        setParameter(p, "lengthMs", 900.0f);
+        for (const auto* id : {"pitchDepth", "punchAmt", "clickAmt", "noiseLevel"})
+            setParameter(p, id, 0.0f);
+        setParameter(p, "drive", 1.0f);
+        setParameter(p, "shaperType", 9.0f); // Digital Wrap
+    };
+    // Tension lifts the head's pitch above Tune, so the harmonics are counted from the pitch the take holds.
+    double f0 = 0.0;
+    {
+        auto processor = std::make_unique<dt::PluginProcessor>();
+        const auto take = hba::host::bounce(*processor, setup);
+        double strongest = 0.0;
+        for (double hz = 200.0; hz < 300.0; hz += 0.05)
+            if (const double m = std::abs(hba::dsp::probe::spectrumAt(take.left.data() + 2048, 16384, hz, 48000.0));
+                m > strongest) {
+                strongest = m;
+                f0 = hz;
+            }
+    }
+    REQUIRE(f0 > 200.0); // a silent take has no pitch to measure
+    const auto make = [] { return std::make_unique<dt::PluginProcessor>(); };
+    const auto found = hba::host::compareRenderQuality(make, setup, 2, f0, 2048);
+    INFO("at " << f0 << " Hz, folded partials: live 4x " << found.liveFoldDb << " dB, bounced 16x "
+               << found.bounceFoldDb << " dB; the bounce is " << found.differenceDb << " dB from the live take");
+    CHECK(found.finite);
+    CHECK(found.liveUntouched);
+    CHECK(found.asLiveBouncesLive);
+    CHECK(found.bounceIsThatStep);
+    CHECK(found.switchesBack);
+    // The body never sounds above 260 Hz, and at 4x its shaper already folds under what the probe can see: the
+    // bounce is held to being the 16x shaper's sound and to folding no more than the live take.
+    CHECK(found.differenceDb > -140.0);
+    CHECK(found.bounceFoldDb <= found.liveFoldDb + 0.1);
+
+    const auto session = hba::host::checkRenderQualitySession(make, 2);
+    CHECK(session.restored == 2);
+    CHECK(session.oldSession == hba::core::kRenderAsLive);
 }
