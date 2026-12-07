@@ -1,5 +1,6 @@
 import functools
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -696,6 +697,22 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "(`modules/plugin-host/include/hba/host/preset_save.h`); no FileChooser, no replaceWithText:\n"
                       + "\n".join(gaps))
 
+    def test_every_product_lists_its_factory_presets_as_programs(self):
+        slugs = repo_rules.studio_products()
+        gaps = repo_rules.program_list_gaps(slugs, set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("List every factory preset in the product's `presets/programs.txt`, one file name a line, each "
+                      "once and under a name no other preset carries; add a new preset's line at the end. Answer "
+                      "the host's program calls from `hba::host::HostPrograms programs{*this, presets};` "
+                      "(`modules/plugin-host/include/hba/host/host_programs.h`):\n" + "\n".join(gaps))
+        changes = repo_rules.program_order_changes(slugs)
+        if changes:
+            self.fail("A host keeps a program by its number: keep every line `origin/main`'s `programs.txt` has at "
+                      "its place, and add new presets after them. A factory preset's file may be renamed: change its "
+                      "line where it is. A factory preset on `origin/main` is never removed, as that renumbers every "
+                      "program after it: to retire one, keep its file and line and rework the preset.\n"
+                      + "\n".join(changes))
+
     def test_product_hues_stay_clear_of_alert_red(self):
         hits = repo_rules.alert_hue_hits(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if hits:
@@ -816,6 +833,60 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertTrue(any("Presets.cpp:2: writes or picks" in g for g in gaps))
             self.assertTrue(any("does not ask through" in g for g in gaps))
             self.assertTrue(any(g.startswith("products/c/: no Presets.cpp") for g in gaps))
+
+    def test_program_list_gaps_catch_missing_twice_unknown_and_shared_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/presets/one.json": '{"name": "One"}',
+                "products/a/presets/two.json": '{"name": "Two"}',
+                "products/a/presets/programs.txt": "one.json\n\ntwo.json\n",
+                "products/a/plugin/src/PluginProcessor.h": "hba::host::HostPrograms programs{*this, presets};\n",
+                "products/b/presets/one.json": '{"name": "Same"}',
+                "products/b/presets/two.json": '{"name": "Same"}',
+                "products/b/presets/three.json": '{"name": "Three"}',
+                "products/b/presets/programs.txt": "one.json\none.json\ntwo.json\ngone.json\n",
+                "products/b/src/PluginProcessor.h": "int getNumPrograms() override { return 1; }\n",
+                "products/c/presets/one.json": '{"name": "One"}',
+                "products/d/plugin/src/PluginProcessor.h": "int getNumPrograms() override { return 1; }\n",
+            })
+            self.assertEqual(repo_rules.program_list_gaps(["a", "d"], files, root), [])
+            gaps = repo_rules.program_list_gaps(["b", "c"], files, root)
+            self.assertEqual(len(gaps), 6, gaps)
+            self.assertTrue(any("one.json is listed twice" in g for g in gaps))
+            self.assertTrue(any("gone.json is not a preset" in g for g in gaps))
+            self.assertTrue(any("is named 'Same', as one.json is" in g for g in gaps))
+            self.assertTrue(any("three.json is not listed" in g for g in gaps))
+            self.assertTrue(any("src/PluginProcessor.h: does not answer" in g for g in gaps))
+            self.assertTrue(any(g == "products/c/presets/programs.txt: missing" for g in gaps))
+
+    def test_program_order_changes_allow_only_renames_in_place_and_additions_at_the_end(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            listing = root / "products/a/presets/programs.txt"
+            listing.parent.mkdir(parents=True)
+            git = functools.partial(subprocess.run, cwd=root, check=True, capture_output=True)
+            git(["git", "init", "-q"])
+            listing.write_text("one.json\ntwo.json\nthree.json\n", encoding="utf-8")
+            git(["git", "add", "."])
+            git(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base"])
+            self.assertEqual(repo_rules.program_order_changes(["a", "b"], root, "HEAD"), [])
+            listing.write_text("one.json\ntwo.json\nthree.json\nfour.json\n", encoding="utf-8")
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "HEAD"), [])
+            listing.write_text("uno.json\ntwo.json\ntres.json\nfour.json\n", encoding="utf-8")
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "HEAD"), [])
+            listing.write_text("one.json\nthree.json\nfour.json\n", encoding="utf-8")
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "HEAD"),
+                             ["products/a/presets/programs.txt: two.json, program 1 on HEAD, is gone"])
+            listing.write_text("one.json\ntwo.json\n", encoding="utf-8")
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "HEAD"),
+                             ["products/a/presets/programs.txt: three.json, program 2 on HEAD, is gone"])
+            listing.write_text("one.json\nfour.json\ntwo.json\nthree.json\n", encoding="utf-8")
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "HEAD"),
+                             ["products/a/presets/programs.txt: program 1 is four.json, where HEAD has two.json"])
+            listing.write_text("two.json\none.json\nthree.json\n", encoding="utf-8")
+            self.assertEqual(len(repo_rules.program_order_changes(["a"], root, "HEAD")), 1)
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "no-such-ref"), [])
 
     def test_kit_ordering_checks_motion_and_envelope_zone(self):
         with tempfile.TemporaryDirectory() as tmp:
