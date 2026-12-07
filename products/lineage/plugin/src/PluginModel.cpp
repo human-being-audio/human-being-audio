@@ -2,6 +2,8 @@
 #include "PluginModel.h"
 
 #include <hba/core/hash.h>
+#include <hba/host/editor_scale.h>
+#include <hba/host/mutate_amount.h>
 #include <hba/host/external_file_drag.h>
 #include <hba/kit/library.h>
 
@@ -363,5 +365,27 @@ void PluginModel::redo() {
 void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
 
 void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
+
+float PluginModel::mutateAmount() const { return hba::host::sessionMutateAmount(hba::host::sessionTree(processor_)); }
+
+void PluginModel::setMutateAmount(float amount) {
+    hba::host::setSessionMutateAmount(hba::host::sessionTree(processor_), amount);
+}
+
+std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
+    Params p = processor_.currentParams();
+    for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
+        p[static_cast<ParamId>(i)] = values[i];
+    return noteLevel(p);
+}
+
+hba::core::Level PluginModel::noteLevel(const Params& params) const {
+    const double rate = processor_.currentSampleRate() > 8000.0 ? processor_.currentSampleRate() : 48000.0;
+    const PrintBuffer print = processor_.printStore.copyBuffer();
+    std::vector<float> left, right;
+    Engine::renderOffline(params, processor_.routes(), processor_.curves.all(), rate, 172.0, 29, 1,
+                          print.valid() ? &print : nullptr, left, right, 2);
+    return hba::core::measureLevel(left, right, rate);
+}
 
 } // namespace ln

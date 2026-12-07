@@ -3,6 +3,7 @@
 
 #include <visage/widgets.h>
 
+#include <hba/core/mutate.h>
 #include <hba/ui/top_bar.h>
 
 #include <algorithm>
@@ -13,6 +14,11 @@
 #include <string>
 
 namespace hba::kit {
+
+namespace {
+// The size Mutate's button draws at, which its width is measured at.
+constexpr float kMutateTextSize = 11.5f;
+} // namespace
 
 TopBar::TopBar(Context& ctx, TopBarConfig config)
     : context_(ctx), config_(std::move(config)), wordmark_(
@@ -33,6 +39,10 @@ TopBar::TopBar(Context& ctx, TopBarConfig config)
           14.0f),
       next_(
           ctx, "\xe2\x80\xba", [this] { context_.model.stepPreset(1); }, 19.0f),
+      mutate_(
+          ctx, "Mutate", [this] { context_.model.mutate(); }, kMutateTextSize),
+      mutateAmount_(
+          ctx, "", [this] { stepMutateAmount(); }, 10.5f),
       slotA_(ctx, "A",
              [this] {
                  if (context_.model.isSlotB())
@@ -75,8 +85,13 @@ TopBar::TopBar(Context& ctx, TopBarConfig config)
             context_.model.openEditorSizeMenu(size_);
     });
     size_.setVisible(false);
-    for (visage::Frame* child :
-         std::initializer_list<visage::Frame*>{&wordmark_, &prev_, &name_, &next_, &slotA_, &slotB_, &undo_, &redo_})
+    mutate_.setOnRightClick([this] { showMutateAmounts(mutate_); });
+    mutateAmount_.setOnRightClick([this] { showMutateAmounts(mutateAmount_); });
+    const bool mutates = context_.model.mutates();
+    mutate_.setVisible(mutates);
+    mutateAmount_.setVisible(mutates);
+    for (visage::Frame* child : std::initializer_list<visage::Frame*>{&wordmark_, &prev_, &name_, &next_, &mutate_,
+                                                                      &mutateAmount_, &slotA_, &slotB_, &undo_, &redo_})
         addChild(child);
     addChild(&size_);
     context_.live.push_back(this);
@@ -110,6 +125,12 @@ void TopBar::tick() {
     slotB_.setActive(context_.model.isSlotB());
     undo_.setEnabled(context_.model.canUndo());
     redo_.setEnabled(context_.model.canRedo());
+    if (const int amount = static_cast<int>(std::lround(context_.model.mutateAmount() * 100.0f));
+        amount != shownAmount_) {
+        shownAmount_ = amount;
+        mutateAmount_.setLabel(std::to_string(amount) + "%");
+        mutateAmount_.setName("Mutate amount, " + std::to_string(amount) + "%");
+    }
 
     // The plug-in's editor sets the size hooks after it builds the editor: the size appears at the first tick after.
     const bool sized = context_.model.openEditorSizeMenu && context_.model.editorScale;
@@ -133,6 +154,32 @@ void TopBar::tick() {
         drawnMeter_ = look;
         redraw();
     }
+}
+
+void TopBar::showMutateAmounts(visage::Frame& anchor) {
+    const auto& amounts = hba::core::kMutateAmounts;
+    const float now = context_.model.mutateAmount();
+    std::size_t current = 0;
+    for (std::size_t i = 1; i < amounts.size(); ++i)
+        if (std::abs(amounts[i] - now) < std::abs(amounts[current] - now))
+            current = i;
+    visage::PopupMenu menu;
+    menu.addOption(-1, "Mutate amount").enable(false);
+    for (std::size_t i = 0; i < amounts.size(); ++i)
+        menu.addOption(static_cast<int>(i), std::to_string(std::lround(amounts[i] * 100.0f)) + "%")
+            .select(i == current);
+    menu.onSelection() = [this](int index) {
+        if (index >= 0 && index < static_cast<int>(hba::core::kMutateAmounts.size()))
+            context_.model.setMutateAmount(hba::core::kMutateAmounts[static_cast<std::size_t>(index)]);
+    };
+    context_.showMenu(menu, anchor, {0.0f, anchor.height()});
+}
+
+void TopBar::stepMutateAmount() {
+    const auto& amounts = hba::core::kMutateAmounts;
+    const float now = context_.model.mutateAmount();
+    const auto next = std::find_if(amounts.begin(), amounts.end(), [now](float a) { return a > now + 1.0e-4f; });
+    context_.model.setMutateAmount(next != amounts.end() ? *next : amounts.front());
 }
 
 TopBar::MeterLook TopBar::meterLook() const {
@@ -167,6 +214,12 @@ void TopBar::resized() {
     prev_.setBounds(cx - nameW * 0.5f - px(74.0f), 0.0f, px(28.0f), h - px(3.0f));
     const float catW = textWidth(context_, category_, 11.0f);
     next_.setBounds(cx + nameW * 0.5f + catW + px(22.0f), 0.0f, px(28.0f), h - px(3.0f));
+
+    // Mutate makes a variation to compare: it sits just before A/B, with its amount after it.
+    const float amountW = px(32.0f);
+    const float mutateW = textWidth(context_, "Mutate", kMutateTextSize) + px(14.0f);
+    mutateAmount_.setBounds(px(1000.0f) - px(12.0f) - amountW, 0.0f, amountW, h);
+    mutate_.setBounds(mutateAmount_.x() - mutateW, 0.0f, mutateW, h);
 
     float x = px(1000.0f);
     for (auto* b : {&slotA_, &slotB_}) {

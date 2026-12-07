@@ -61,7 +61,6 @@ class FakeModel final : public Model {
     void triggerAudition(Articulation art, float velocity) override;
     void runAutoAlign() override;
     void loadArchetype(Archetype kind) override;
-    void mutateSound() override {}
 
     std::string presetName() const override { return name_; }
     std::vector<PresetEntry> presets() const override;

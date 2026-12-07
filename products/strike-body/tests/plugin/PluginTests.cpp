@@ -116,7 +116,7 @@ TEST_CASE("PluginModel Undo/Redo, A/B, Archetypes, Mutate, and Auto-Align work e
     // Quick-Start Archetype + Smart Mutate + Undo
     model.loadArchetype(sb::ui::Archetype::clap);
     REQUIRE(model.presetName() == "Init Layered Clap");
-    model.mutateSound();
+    REQUIRE(model.mutate(1u));
     REQUIRE(model.presetName().find("(Mut)") != std::string::npos);
 
     // Auto-Align commits parameters & queues a live audition hit
@@ -153,7 +153,7 @@ TEST_CASE("Mutate and a starting point strike the preview hit once, at the level
         CHECK(after.lastVelocity == Approx(sb::kShownVelocity));
         return after.triggerCount - before;
     };
-    CHECK(strikes([&] { model.mutateSound(); }) == 1u);
+    CHECK(strikes([&] { REQUIRE(model.mutate(1u)); }) == 1u);
     CHECK(strikes([&] { model.loadArchetype(sb::Archetype::clap); }) == 1u);
 }
 
@@ -393,7 +393,7 @@ TEST_CASE("Auto-Align, Mutate and a starting point are one undo step each, with 
     auto* phase = proc.state.getParameter("bodyPhase");
     phase->setValueNotifyingHost(phase->convertTo0to1(270.0f));
     CHECK(stepsAfter([&] { model.runAutoAlign(); }) == 1);
-    CHECK(stepsAfter([&] { model.mutateSound(); }) == 1);
+    CHECK(stepsAfter([&] { REQUIRE(model.mutate(1u)); }) == 1);
     CHECK(proc.routes() == routes); // Mutate keeps the matrix
     CHECK(stepsAfter([&] { model.loadArchetype(sb::Archetype::metal); }) == 1);
     CHECK(model.presetName() == "Init Steel Anvil");

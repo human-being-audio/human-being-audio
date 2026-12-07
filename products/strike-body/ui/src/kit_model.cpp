@@ -39,6 +39,7 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
             p.skew = s.skew;
             p.unit = hba::core::unitSymbol(s.unit);
             p.choices = s.choices;
+            p.mutate = s.mutate;
         }
         // Scales whose ticks are information: semitones in octaves, degrees in quarters, the ±5 ms alignment.
         const auto engrave = [&t](ParamId id, float major, float minor, float pxPerUnit = 0.0f) {

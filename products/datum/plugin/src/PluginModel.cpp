@@ -2,7 +2,9 @@
 #include "PluginModel.h"
 
 #include <hba/core/hash.h>
+#include <hba/host/editor_scale.h>
 #include <hba/host/external_file_drag.h>
+#include <hba/host/mutate_amount.h>
 #include <hba/host/offline_export.h>
 #include <hba/kit/library.h>
 
@@ -298,30 +300,31 @@ void PluginModel::applyArchetype(int archetypeIndex) {
     applyingSnapshot_ = false;
 }
 
-void PluginModel::mutateKick() {
-    recordUndoBoundary();
-    auto nextFloat = [this](float lo, float hi) {
-        rng_ = rng_ * 1664525u + 1013904223u;
-        const float u = static_cast<float>(rng_ >> 8) / static_cast<float>(1u << 24);
-        return lo + u * (hi - lo);
-    };
-    const auto nudge = [&](ParamId id, float delta) {
-        begin(id);
-        set(id, get(id) + delta);
-        end(id);
-    };
-    // One Mutate is one undo step: the nudges keep their host gestures but push no boundaries of their own.
-    applyingSnapshot_ = true;
-    nudge(ParamId::punchAmt, nextFloat(-0.16f, 0.16f));
-    nudge(ParamId::clickAmt, nextFloat(-0.20f, 0.20f));
-    nudge(ParamId::drive, nextFloat(-0.16f, 0.16f));
-    nudge(ParamId::harm2, nextFloat(-0.15f, 0.15f));
-    nudge(ParamId::harm3, nextFloat(-0.12f, 0.12f));
-    nudge(ParamId::fmRatio, nextFloat(-0.75f, 0.75f));
-    nudge(ParamId::beaterTone, nextFloat(-1200.0f, 1200.0f));
-    nudge(ParamId::disperseAmt, nextFloat(-0.12f, 0.12f));
-    applyingSnapshot_ = false;
+float PluginModel::mutateAmount() const { return hba::host::sessionMutateAmount(hba::host::sessionTree(processor_)); }
+
+void PluginModel::setMutateAmount(float amount) {
+    hba::host::setSessionMutateAmount(hba::host::sessionTree(processor_), amount);
 }
+
+hba::core::Level PluginModel::hitLevel(const Params& params) const {
+    // Long enough for the longest hit at its default rate; the same span before and after, so a longer tail
+    // reads as more energy rather than a lower average.
+    constexpr double kSeconds = 1.2;
+    const double rate = processor_.engineSampleRate() > 8000.0 ? processor_.engineSampleRate() : 48000.0;
+    const ClickSample click = processor_.clickStore.copySample();
+    std::vector<float> left, right;
+    renderHitSum(params, processor_.stateStore.all(), click.valid() ? &click : nullptr, rate, kSeconds, left, right);
+    return hba::core::measureLevel(left, right, rate);
+}
+
+std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
+    Params p = processor_.currentParams();
+    for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
+        p.set(static_cast<ParamId>(i), values[i]);
+    return hitLevel(p);
+}
+
+void PluginModel::mutated() { triggerAudition(-1, kFullVelocity); }
 
 // The chooser's answer can arrive after the editor (and this model) has gone: it reaches only the processor,
 // which owns the chooser and outlives it.

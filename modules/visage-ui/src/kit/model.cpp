@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/kit/model.h>
 
+#include <hba/core/param_math.h>
+
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace hba::kit {
@@ -96,6 +99,102 @@ bool Model::liveLevel(int src, float& value) const {
         return true;
     }
     return sourceLevel(src, value);
+}
+
+bool Model::mutates() const {
+    for (int p = 0; p < paramCount(); ++p) {
+        if (param(p).mutate > 0.0f)
+            return true;
+    }
+    return false;
+}
+
+void Model::setMutateAmount(float amount) {
+    mutateAmount_ = std::clamp(std::isfinite(amount) ? amount : hba::core::kMutateDefaultAmount, 0.0f, 1.0f);
+}
+
+bool Model::mutate() {
+    // Two instances on one preset vary it differently from their first press.
+    if (mutateSeed_ == 0u)
+        mutateSeed_ = static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count()) | 1u;
+    // A variation the level limit refuses is drawn again, so a press is heard.
+    MutateBefore before;
+    for (int draw = 0; draw < hba::core::kMutateDrawsPerPress; ++draw) {
+        mutateSeed_ = mutateSeed_ * 1664525u + 1013904223u;
+        if (mutateDraw(mutateSeed_, before))
+            return true;
+    }
+    return false;
+}
+
+bool Model::mutate(std::uint32_t seed) {
+    MutateBefore before;
+    return mutateDraw(seed, before);
+}
+
+bool Model::mutateDraw(std::uint32_t seed, MutateBefore& before) {
+    const int count = paramCount();
+    std::vector<float> now(static_cast<std::size_t>(count));
+    std::vector<int> marked;
+    std::vector<hba::core::MutateSlot> slots;
+    for (int p = 0; p < count; ++p) {
+        const ParamInfo& info = param(p);
+        now[static_cast<std::size_t>(p)] = get(p);
+        if (info.mutate <= 0.0f)
+            continue;
+        const bool continuous = info.kind == Kind::continuous;
+        marked.push_back(p);
+        slots.push_back({hba::core::toNormalisedLogSkew(now[static_cast<std::size_t>(p)], info.min, info.max, info.def,
+                                                        info.skew, continuous),
+                         info.mutate, continuous ? 0 : static_cast<int>(std::lround(info.max - info.min)) + 1});
+    }
+    if (marked.empty())
+        return false;
+    // Only the values a variation moves are read back from their place on the control, so the rest stay exactly.
+    const auto valuesAt = [&](std::span<const float> positions) {
+        std::vector<float> values = now;
+        bool moved = false;
+        for (std::size_t k = 0; k < marked.size(); ++k) {
+            if (positions[k] == slots[k].position)
+                continue;
+            const ParamInfo& info = param(marked[k]);
+            values[static_cast<std::size_t>(marked[k])] = hba::core::fromNormalisedLogSkew(
+                positions[k], info.min, info.max, info.def, info.skew, info.kind == Kind::continuous);
+            moved = true;
+        }
+        if (moved)
+            finishMutation(values);
+        return values;
+    };
+    const auto drawn = hba::core::mutateWithinLevel(
+        slots, mutateAmount(), seed, [&](std::span<const float> positions) -> std::optional<hba::core::Level> {
+            const bool asIs = std::ranges::equal(positions, slots, {}, {}, &hba::core::MutateSlot::position);
+            if (asIs && before)
+                return *before;
+            auto level = mutateLevel(valuesAt(positions));
+            if (asIs)
+                before = level;
+            return level;
+        });
+    if (!drawn)
+        return false;
+    const std::vector<float> next = valuesAt(*drawn);
+    std::vector<int> changed;
+    for (int p = 0; p < count; ++p) {
+        if (next[static_cast<std::size_t>(p)] != now[static_cast<std::size_t>(p)])
+            changed.push_back(p);
+    }
+    if (changed.empty())
+        return false;
+    begin(changed.front());
+    for (std::size_t i = 1; i < changed.size(); ++i)
+        beginJoined(changed[i]);
+    for (const int p : changed)
+        set(p, next[static_cast<std::size_t>(p)]);
+    for (const int p : changed)
+        end(p);
+    mutated();
+    return true;
 }
 
 } // namespace hba::kit

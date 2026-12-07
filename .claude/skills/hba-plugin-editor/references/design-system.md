@@ -13,7 +13,7 @@ is kept in the session and, when picked from the menu, for new instances (`hba/h
 
 | Region | Kit piece | Always holds |
 |---|---|---|
-| Top bar, 56 px | `top_bar.h` `TopBar` | wordmark (About), preset name with ‹ › and the menu, Library, A/B, Undo/Redo, the output meter (red only for a real over; limiter gain reduction as its own mark), and at the right end the editor's size (the size menu, in a plug-in) |
+| Top bar, 56 px | `top_bar.h` `TopBar` | wordmark (About), preset name with ‹ › and the menu, Library, Mutate and its amount (where the product's table marks `mutate` shares), A/B, Undo/Redo, the output meter (red only for a real over; limiter gain reduction as its own mark), and at the right end the editor's size (the size menu, in a plug-in) |
 | Stage, 411 px | the product's own | the one signature picture, which is also a control; the modulation source strip (`mod.h` `SourceStrip`) at its top right; stations or plates that open deck pages |
 | Deck, 281 px | `page.h` `Page` | the focused page (below) |
 | Macro bar, 52 px | `macros.h` | the eight macros (drag the number onto a control to assign; right-click for routes, responses, rename); at the right end the held note and the voicing summary, which opens the voicing |
@@ -57,7 +57,8 @@ Every product has actions of its own; put them where the same kind of action sit
 |---|---|---|
 | An action on the signature picture | on the stage, beside the picture it changes, one undo step | Strike Body's Auto-Align, a scope's freeze |
 | Export and drag-out (WAV, MIDI) | the stage's bottom-right corner, a drag handle plus a click to bounce | Strike Body's and Datum's hit export, Cutline's MIDI |
-| Preset-level (replaces the whole patch) | the preset menu in the top bar, one undo step | Mutate, Randomise, Init |
+| Preset-level (replaces the whole patch) | the preset menu in the top bar, one undo step | Randomise, Init |
+| Mutate (a variation of the sound you have) | the kit's: the top bar's Mutate and amount, and the preset menu, from the `mutate` share beside each parameter the product marks safe in its own table (never the output, mixes, bypass, voice counts, Quality, out-of-key tuning or latency); the product measures each variation (`Model::mutateLevel`) so it plays within `kMutateMaxRiseDb`, and runs `hba::host::probeMutate` in its plug-in tests | Datum, Strike Body, Valence, Tract Form, Lineage, Torus Glide |
 | Starting points | a tab in the library, beside the categories | Strike Body's archetypes |
 | Audition | pads on the Play page (clicks, never unmodified keys) | articulations, kit slots |
 | Layer mute and solo | on each station's plate | Strike Body's body, shell, wire |

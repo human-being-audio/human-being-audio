@@ -1,6 +1,8 @@
 #include "PluginModel.h"
 
 #include <hba/core/hash.h>
+#include <hba/host/editor_scale.h>
+#include <hba/host/mutate_amount.h>
 #include <hba/host/external_file_drag.h>
 #include <hba/kit/library.h>
 
@@ -277,4 +279,29 @@ void PluginModel::redo() {
 void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
 
 void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
+
+float PluginModel::mutateAmount() const { return hba::host::sessionMutateAmount(hba::host::sessionTree(processor_)); }
+
+void PluginModel::setMutateAmount(float amount) {
+    hba::host::setSessionMutateAmount(hba::host::sessionTree(processor_), amount);
+}
+
+std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
+    Params p = processor_.currentParams();
+    for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
+        p[static_cast<ParamId>(i)] = values[i];
+    return noteLevel(p);
+}
+
+hba::core::Level PluginModel::noteLevel(const Params& params) const {
+    RenderRequest request;
+    request.params = params;
+    request.routes = processor_.routes();
+    request.curves = processor_.curves.all();
+    request.bars = 0.5;
+    request.tailSeconds = 0.0;
+    request.sampleRate = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
+    request.oversampling = 2;
+    return hba::core::measureLevel(renderOffline(request), request.sampleRate);
+}
 }

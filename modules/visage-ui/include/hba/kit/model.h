@@ -5,6 +5,7 @@
 // indices, as JUCE's own parameters are, so the kit compiles once for every product.
 #pragma once
 
+#include <hba/core/mutate.h>
 #include <hba/core/user_library.h>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
@@ -49,6 +50,8 @@ struct ParamInfo {
     // What it does to the sound, in one sentence (hba/core/param_help.h): the hover text and a screen reader's
     // description. Empty: no hover text.
     std::string_view description;
+    // How far a Mutate may move it at full amount, from the product's table (hba/core/mutate.h); 0: never.
+    float mutate = 0.0f;
 
     bool log() const { return skew == 0.0f && min > 0.0f; }
 };
@@ -260,6 +263,28 @@ class Model {
     virtual void toggleAB() {}
     virtual void copyAB() {}
 
+    // Mutate (hba/core/mutate.h): a variation of the sound as it is, moving only what the product's table marks
+    // (ParamInfo::mutate), by up to the amount set, as one undo step with a host gesture for each value it moves. Held
+    // within the studio's level limit where the product says how its parameters play. A product that marks nothing
+    // offers no Mutate.
+    bool mutates() const;
+    // How much of each parameter's reach a press uses, 0..1; a plug-in keeps it in the session.
+    virtual float mutateAmount() const { return mutateAmount_; }
+    virtual void setMutateAmount(float amount);
+    // How a held note (a hit, for a drum) plays with every parameter at `values` (real, by index, as get() reads them)
+    // and the rest of the sound as it is; nothing where the product cannot render one here, and Mutate then varies
+    // the sound unmeasured.
+    virtual std::optional<hba::core::Level> mutateLevel(std::span<const float> /*values*/) const {
+        return std::nullopt;
+    }
+    // What the product does to a variation before it is measured and made (Strike Body lines its layers up again).
+    virtual void finishMutation(std::span<float> /*values*/) const {}
+    // Inside the Mutate's undo step, once its values are set (a drum strikes its hit so it is heard).
+    virtual void mutated() {}
+    // One Mutate; false when nothing changed, which leaves no undo step. A seed is one variation.
+    bool mutate(std::uint32_t seed);
+    bool mutate();
+
     // Set by the plug-in's editor (hba::host::StudioPluginEditor), which owns the window's size: its scale now
     // (1 is the design size) and its size menu, opened from the top bar. Unset where nothing hosts the editor
     // (the off-screen harness), and the top bar then offers no size.
@@ -291,6 +316,14 @@ class Model {
     bool anyRoutes() const;
     // A macro's live position, a source's reported level, or false.
     bool liveLevel(int src, float& value) const;
+
+  private:
+    // The sound as it is, measured once for every draw of a press (outer: not measured yet).
+    using MutateBefore = std::optional<std::optional<hba::core::Level>>;
+    bool mutateDraw(std::uint32_t seed, MutateBefore& before);
+
+    float mutateAmount_ = hba::core::kMutateDefaultAmount;
+    std::uint32_t mutateSeed_ = 0;
 };
 
 } // namespace hba::kit

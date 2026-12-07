@@ -23,7 +23,8 @@ struct ArchetypeRecipe {
 // A starting point's parameters (before Auto-Align: callers align them, as the plugin does).
 ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept;
 
-// A musical, in-range variation of a sound (before Auto-Align; deterministic for a given RNG state).
-Params mutateParams(const Params& base, std::mt19937& rng) noexcept;
+// A musical, in-range variation of a sound: the kit's Mutate draw (hba/core/mutate.h) at its default amount over what
+// the table marks, unmeasured (before Auto-Align; deterministic for a given RNG state).
+Params mutateParams(const Params& base, std::mt19937& rng);
 
 } // namespace sb
