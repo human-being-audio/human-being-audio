@@ -4,12 +4,14 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { buildSitemap } from "../app/sitemap.ts";
+import { withoutFragment } from "../lib/analytics.ts";
 import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
 import { readProductChangelog } from "../lib/changelog-fs.ts";
 import {
   changelogPath,
   compareVersionsDesc,
   headingSlug,
+  installedVersion,
   parseReleaseNote,
   rewriteReleaseHref,
   scopedHeadingId,
@@ -40,6 +42,61 @@ void test("compareVersionsDesc orders SemVer 2.0.0 numeric and prerelease versio
     "1.0.0-alpha.1",
     "0.3.0",
   ]);
+});
+
+void test("a What's new link's fragment says whether the installed version is current, and nothing when it isn't one of the page's releases", () => {
+  const versions = ["2.1.0", "2.1.0-rc.1", "2.0.1", "2.0.0", "1.0.0"];
+  assert.deepEqual(installedVersion("#2.1.0", versions), {
+    installed: "2.1.0",
+    kind: "current",
+  });
+  assert.deepEqual(installedVersion("#2.0.1", versions), {
+    installed: "2.0.1",
+    kind: "behind",
+    latest: "2.1.0",
+  });
+  assert.deepEqual(installedVersion("#1.0.0", versions), {
+    installed: "1.0.0",
+    kind: "behind",
+    latest: "2.1.0",
+  });
+  // A prerelease note is never the current version.
+  assert.deepEqual(installedVersion("#2.0.0", ["2.1.0-beta.1", "2.0.0"]), {
+    installed: "2.0.0",
+    kind: "current",
+  });
+  // Newer than the newest release, a version that never existed, and malformed fragments.
+  for (const fragment of [
+    "#2.2.0",
+    "#3.0.0",
+    "#1.5.0",
+    "#2.1.0-rc.1",
+    "",
+    "#",
+    "#v2.1.0",
+    "#v-2.1.0",
+    "#2.1",
+    "#2.1.0.0",
+    "#2.1.0x",
+    "# 2.1.0",
+    "#%32.1.0",
+    "#v-2.1.0--whats-new",
+  ]) {
+    assert.equal(installedVersion(fragment, versions), null, fragment);
+  }
+  assert.equal(installedVersion("#1.0.0", []), null);
+});
+
+void test("analytics events never carry a URL fragment", () => {
+  const url = "https://humanbeingaudio.com/plugins/datum/changelog";
+  assert.deepEqual(withoutFragment({ type: "pageview", url: `${url}#1.1.0` }), {
+    type: "pageview",
+    url,
+  });
+  assert.deepEqual(
+    withoutFragment({ type: "event", url: `${url}?a=1#1.1.0` }),
+    { type: "event", url: `${url}?a=1` }
+  );
 });
 
 void test("rewriteReleaseHref maps sibling notes to version anchors, scopes fragments, and resolves repo assets", () => {

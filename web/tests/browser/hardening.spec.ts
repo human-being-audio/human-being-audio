@@ -1,9 +1,11 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { STUDIO } from "../../lib/catalog.ts";
+import { PRODUCTS_BY_SLUG, STUDIO } from "../../lib/catalog.ts";
+import { readProductChangelog } from "../../lib/changelog-fs.ts";
 import { UPDATED } from "../../lib/legal.ts";
-import { fitsTheScreen } from "./helpers.ts";
+import { PORTAL } from "../../lib/store.ts";
+import { fitsTheScreen, runSequentially } from "./helpers.ts";
 
 interface ViolationRecord {
   blockedURI: string;
@@ -287,4 +289,67 @@ test("every plug-in links a full version history page with rewritten links, resp
     guide.locator('.picker-item[href="/plugins/aperture"]')
   ).toHaveCount(1);
   await fitsTheScreen(page);
+});
+
+test("a plug-in's What's new link says on the changelog whether the installed version is current, in the browser alone", async ({
+  browser,
+  page,
+}) => {
+  const slug = "datum";
+  const { name, tier } = PRODUCTS_BY_SLUG[slug];
+  const versions = readProductChangelog(slug).map((entry) => entry.version);
+  const [latest] = versions;
+  const oldest = versions.at(-1);
+  if (latest === undefined || oldest === undefined || latest === oldest) {
+    throw new Error(`${slug} needs two releases on its changelog`);
+  }
+  const requested: string[] = [];
+  page.on("request", (request) => {
+    requested.push(request.url());
+  });
+  const path = `/plugins/${slug}/changelog`;
+  const note = page.locator(".changelog-installed");
+  // A new document each time: going from one fragment to another on the same page doesn't reload it.
+  const open = async (hash: string): Promise<void> => {
+    await page.goto("about:blank");
+    await page.goto(`${path}${hash}`);
+  };
+
+  await open(`#${oldest}`);
+  await expect(note).toHaveText(
+    new RegExp(`^${name} ${latest} is available; you have ${oldest}\\.`, "u")
+  );
+  await expect(note.getByRole("link", { name: oldest })).toHaveAttribute(
+    "href",
+    `#v-${oldest}`
+  );
+  await expect(note.locator("a").last()).toHaveAttribute(
+    "href",
+    tier === "paid" ? PORTAL : `/plugins/${slug}#offer`
+  );
+  await expect(page.locator(`article[id="v-${oldest}"]`)).toHaveAttribute(
+    "data-installed",
+    ""
+  );
+  await expect(page.locator("article[data-installed]")).toHaveCount(1);
+
+  await open(`#${latest}`);
+  await expect(note).toHaveText(`${name} ${latest} is the current version.`);
+
+  // A version this page doesn't list, or no version at all, leaves the page as it was.
+  await runSequentially(["#99.0.0", "#0.0.1", "#latest", ""], async (hash) => {
+    await open(hash);
+    await expect(page.locator(".changelog-entry")).toHaveCount(versions.length);
+    await expect(note).toHaveCount(0);
+    await expect(page.locator("article[data-installed]")).toHaveCount(0);
+  });
+  expect(requested.filter((url) => url.includes("#"))).toEqual([]);
+
+  // Without JavaScript the page is today's page: every entry, no note.
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const plain = await context.newPage();
+  await plain.goto(`${path}#${oldest}`);
+  await expect(plain.locator(".changelog-entry")).toHaveCount(versions.length);
+  await expect(plain.locator(".changelog-installed")).toHaveCount(0);
+  await context.close();
 });

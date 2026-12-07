@@ -3,12 +3,18 @@ import { test } from "node:test";
 
 import { GET as getLogo } from "../app/logo.png/route.ts";
 import { buildSitemap } from "../app/sitemap.ts";
-import { PRODUCTS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
+import {
+  PRODUCTS,
+  PRODUCTS_BY_SLUG,
+  STUDIO,
+  studioProfiles,
+} from "../lib/catalog.ts";
 import { UPDATED } from "../lib/legal.ts";
 import { readCatalog } from "../lib/releases.ts";
 import type { ProductRelease } from "../lib/releases.ts";
 import {
   organizationJsonLd,
+  organizationSameAs,
   pluginPath,
   productJsonLd,
 } from "../lib/structured-data.ts";
@@ -73,13 +79,34 @@ void test("readCatalog tracks firstDate from the earliest public release and dat
   assert.equal(releases[0]?.date, "2026-12-06");
 });
 
+void test("the footer and sameAs name the YouTube channel and Discussions only once their URL is set", () => {
+  const youtube = "https://www.youtube.com/@humanbeingaudio";
+  const discussions = `${STUDIO.repository}/discussions`;
+  assert.deepEqual(studioProfiles({}), []);
+  assert.deepEqual(studioProfiles({ discussions: "", youtube: "" }), []);
+  assert.deepEqual(organizationSameAs({}), [STUDIO.repository]);
+  assert.deepEqual(studioProfiles({ discussions, youtube }), [
+    { href: youtube, name: "YouTube" },
+    { href: discussions, name: "Discussions" },
+  ]);
+  assert.deepEqual(organizationSameAs({ discussions, youtube }), [
+    STUDIO.repository,
+    youtube,
+    discussions,
+  ]);
+  assert.deepEqual(organizationSameAs({ youtube }), [
+    STUDIO.repository,
+    youtube,
+  ]);
+});
+
 void test("organizationJsonLd exposes logo ImageObject and studio sameAs, and /logo.png serves a valid PNG", async () => {
   const org = organizationJsonLd();
   assert.equal(org["@context"], "https://schema.org");
   assert.equal(org["@type"], "Organization");
   assert.equal(org.name, STUDIO.publisher);
   assert.equal(org.url, STUDIO.website);
-  assert.deepEqual(org.sameAs, [STUDIO.repository]);
+  assert.deepEqual(org.sameAs, organizationSameAs());
   assert.deepEqual(org.logo, {
     "@type": "ImageObject",
     height: 192,

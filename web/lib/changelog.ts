@@ -175,3 +175,37 @@ export const parseReleaseNote = (
     version,
   };
 };
+
+export type InstalledVersion =
+  | { readonly kind: "current"; readonly installed: string }
+  | {
+      readonly kind: "behind";
+      readonly installed: string;
+      readonly latest: string;
+    };
+
+const INSTALLED_FRAGMENT = /^#?(?<version>\d+\.\d+\.\d+)$/u;
+
+// What a plug-in's "What's new" link (changelog#<installed version>) says about the installed
+// copy, given the page's versions newest first. Only a release this page lists counts: anything
+// else, including a version newer than the newest note, says nothing.
+export const installedVersion = (
+  fragment: string,
+  versions: readonly string[]
+): InstalledVersion | null => {
+  const installed = INSTALLED_FRAGMENT.exec(fragment)?.groups?.version;
+  const latest = versions.find((version) => !version.includes("-"));
+  if (
+    installed === undefined ||
+    latest === undefined ||
+    !versions.includes(installed)
+  ) {
+    return null;
+  }
+  if (installed === latest) {
+    return { installed, kind: "current" };
+  }
+  return compareVersionsDesc(installed, latest) > 0
+    ? { installed, kind: "behind", latest }
+    : null;
+};
