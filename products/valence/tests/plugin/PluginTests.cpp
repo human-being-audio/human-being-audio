@@ -898,6 +898,39 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
         const std::string was = found->category + "/" + std::string(renamed.was);
         CHECK(std::ranges::any_of(vl::kRenamedFavourites,
                                   [&](const auto& r) { return r.was == was && r.is == keyOf(*found); }));
+
+        // Saved before programs were kept, and edited, the session is on the program the preset's new name has: the
+        // host setting that program again keeps the edit.
+        const auto cutoff = vl::ParamId::cutoff1;
+        juce::MemoryBlock edited;
+        {
+            vl::PluginProcessor saving;
+            saving.prepareToPlay(48000.0, 256);
+            {
+                vl::PluginModel model(saving);
+                model.begin(cutoff);
+                model.set(cutoff, 4321.0f);
+                model.end(cutoff);
+            }
+            saving.presets.setCurrentName(std::string(renamed.was));
+            saving.getStateInformation(edited);
+        }
+        auto xml = juce::AudioProcessor::getXmlFromBinary(edited.getData(), static_cast<int>(edited.getSize()));
+        REQUIRE(xml != nullptr);
+        xml->removeAttribute("hostProgram");
+        juce::MemoryBlock earlier;
+        juce::AudioProcessor::copyXmlToBinary(*xml, earlier);
+        vl::PluginProcessor older;
+        older.prepareToPlay(48000.0, 256);
+        older.setStateInformation(earlier.getData(), static_cast<int>(earlier.getSize()));
+        int program = 0;
+        while (program < older.getNumPrograms() && older.getProgramName(program).toStdString() != renamed.is)
+            ++program;
+        REQUIRE(program < older.getNumPrograms());
+        older.setCurrentProgram(program);
+        CHECK(older.getCurrentProgram() == program);
+        CHECK(older.presets.currentName() == renamed.is);
+        CHECK(older.currentParams()[cutoff] == Catch::Approx(4321.0f).margin(10.0f));
     }
 }
 

@@ -1,6 +1,8 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include "tf/renamed.h"
+#include <hba/core/test/renamed.h>
 #include <hba/host/editor_scale.h>
 #include <memory>
 
@@ -10,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <thread>
 #include <vector>
 
@@ -908,4 +911,166 @@ TEST_CASE("A size the player gives the editor is saved with the session, and the
     const PluginEditor editor(host.processor);
     CHECK(editor.getWidth() == smallest.width);
     CHECK(editor.getHeight() == smallest.height);
+}
+
+TEST_CASE("a program the host picks with the editor closed lets go of the preset before's resample",
+          "[plugin][programs]") {
+    Host host;
+    auto& processor = host.processor;
+    REQUIRE(processor.getNumPrograms() > 2);
+    {
+        PluginModel model(processor); // a resample is started, then the editor is closed
+        model.resample();
+    }
+    REQUIRE(processor.resampler.state() == ui::ResampleState::rendering);
+    const int other = processor.getCurrentProgram() == 1 ? 2 : 1;
+    processor.setCurrentProgram(other);
+    CHECK(processor.getCurrentProgram() == other);
+    for (int i = 0; i < 4000 && processor.resampler.state() == ui::ResampleState::rendering; ++i)
+        juce::Thread::sleep(5);
+    // Never ready to drag out under the new preset's name.
+    CHECK(processor.resampler.state() == ui::ResampleState::idle);
+    CHECK(processor.resampler.file() == juce::File{});
+}
+
+TEST_CASE("an import of many files takes one file a message, so the stack never grows with the count",
+          "[plugin][presets]") {
+    Host host;
+    PluginModel model(host.processor);
+    juce::Component over;
+    auto& bank = host.processor.programs.bank();
+    const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                          .getChildFile("hba-import-" + juce::String(juce::Random::getSystemRandom().nextInt64()));
+    const auto source = root.getChildFile("Chosen");
+    const auto folder = root.getChildFile("Presets");
+    REQUIRE(source.createDirectory());
+    const auto userFolder = bank.userFolder;
+    bank.userFolder = folder;
+
+    constexpr int kFiles = 20;
+    std::vector<std::filesystem::path> files;
+    for (int i = 0; i < kFiles; ++i) {
+        const auto file = source.getChildFile("p" + juce::String(i) + ".json");
+        REQUIRE(file.replaceWithText("{\"name\": \"Imported " + juce::String(i) + "\"}"));
+        files.push_back(hba::host::utf8Path(file.getFullPathName().toStdString()));
+    }
+    const auto imported = [&folder] { return folder.getNumberOfChildFiles(juce::File::findFiles, "*.json"); };
+    {
+        hba::host::PresetLibrary library(host.processor.programs, model, over);
+        library.importFiles(files);
+        // The files are read on a worker; once back, each is written by a message of its own. (JUCE's macOS queue
+        // delivers up to four messages a turn, so a turn may write a few; all twenty at once means they nested.)
+        for (int turn = 0; turn < 2000 && imported() == 0; ++turn) {
+            juce::Thread::sleep(1);
+            runMessageLoop();
+        }
+        CHECK(imported() > 0);
+        CHECK(imported() < kFiles);
+        for (int turn = 0; turn < kFiles * 2 && imported() < kFiles; ++turn)
+            runMessageLoop();
+        CHECK(imported() == kFiles);
+    }
+    bank.userFolder = userFolder;
+    root.deleteRecursively();
+}
+
+TEST_CASE("an import tells once about the files Tract Form can't read, writes none of them, and takes the rest",
+          "[plugin][presets]") {
+    Host host;
+    PluginModel model(host.processor);
+    juce::Component over;
+    auto& bank = host.processor.programs.bank();
+    const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                          .getChildFile("hba-import-" + juce::String(juce::Random::getSystemRandom().nextInt64()));
+    const auto source = root.getChildFile("Chosen");
+    const auto folder = root.getChildFile("Presets");
+    REQUIRE(source.createDirectory());
+    const auto userFolder = bank.userFolder;
+    bank.userFolder = folder;
+    const auto chosen = [&source](const char* name, const char* text) {
+        const auto file = source.getChildFile(name);
+        REQUIRE(file.replaceWithText(text));
+        return hba::host::utf8Path(file.getFullPathName().toStdString());
+    };
+    const std::vector<std::filesystem::path> files{
+        chosen("a.json", R"({"name": "Imported A"})"),
+        chosen("serpent.json", R"({"format": "pole-field-preset", "version": 2, "name": "Serpent", "params": {}})"),
+        chosen("shopping.json", R"({"title": "Shopping", "items": ["eggs", "milk"]})"),
+        chosen("b.json", R"({"name": "Imported B"})")};
+    const auto imported = [&folder] { return folder.getNumberOfChildFiles(juce::File::findFiles, "*.json"); };
+    auto& modals = *juce::ModalComponentManager::getInstance();
+    {
+        hba::host::PresetLibrary library(host.processor.programs, model, over);
+        library.importFiles(files);
+        for (int turn = 0; turn < 2000 && modals.getNumModalComponents() == 0; ++turn) {
+            juce::Thread::sleep(1);
+            runMessageLoop();
+        }
+        // One message for both files refused, before the next file in the list is taken.
+        REQUIRE(modals.getNumModalComponents() == 1);
+        CHECK(modals.getModalComponent(0)->getName() == "Presets not imported");
+        CHECK(imported() == 1);
+        modals.getModalComponent(0)->exitModalState(1);
+        for (int turn = 0; turn < 200 && imported() < 2; ++turn)
+            runMessageLoop();
+        CHECK(modals.getNumModalComponents() == 0);
+    }
+    CHECK(imported() == 2);
+    CHECK(folder.getChildFile("Imported A.json").existsAsFile());
+    CHECK(folder.getChildFile("Imported B.json").existsAsFile());
+    bank.userFolder = userFolder;
+    root.deleteRecursively();
+}
+
+TEST_CASE("a preset saved with a choice's old label is imported and read as its new one", "[plugin][presets]") {
+    Preset preset;
+    preset.name = "Old Labels";
+    int renamedChoices = 0;
+    for (std::size_t i = 0; i < kParams.size(); ++i) {
+        for (const auto& renamed : kRenamedLabels) {
+            const auto& choices = kParams[i].choices;
+            const auto at = std::find(choices.begin(), choices.end(), renamed.is);
+            if (at != choices.end()) {
+                preset.params.values[i] = static_cast<float>(at - choices.begin());
+                ++renamedChoices;
+            }
+        }
+    }
+    REQUIRE(renamedChoices >= static_cast<int>(kRenamedLabels.size()));
+    auto old = hba::core::Json::parse(serialisePreset(preset));
+    for (std::size_t i = 0; i < kParams.size(); ++i)
+        for (const auto& renamed : kRenamedLabels)
+            hba::core::test::restoreOldLabel(old, kParams[i].key, renamed);
+    const auto oldText = old.dump();
+    for (const auto& renamed : kRenamedLabels)
+        REQUIRE(oldText.find("\"" + std::string(renamed.was) + "\"") != std::string::npos);
+
+    Host host;
+    PluginModel model(host.processor);
+    juce::Component over;
+    auto& bank = host.processor.programs.bank();
+    const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                          .getChildFile("hba-import-" + juce::String(juce::Random::getSystemRandom().nextInt64()));
+    const auto source = root.getChildFile("Chosen");
+    const auto folder = root.getChildFile("Presets");
+    REQUIRE(source.createDirectory());
+    const auto file = source.getChildFile("old-labels.json");
+    REQUIRE(file.replaceWithText(juce::String::fromUTF8(oldText.c_str())));
+    const auto userFolder = bank.userFolder;
+    bank.userFolder = folder;
+    const auto written = folder.getChildFile("Old Labels.json");
+    {
+        hba::host::PresetLibrary library(host.processor.programs, model, over);
+        library.importFiles({hba::host::utf8Path(file.getFullPathName().toStdString())});
+        for (int turn = 0; turn < 2000 && !written.existsAsFile(); ++turn) {
+            juce::Thread::sleep(1);
+            runMessageLoop();
+        }
+    }
+    bank.userFolder = userFolder;
+    REQUIRE(written.existsAsFile());
+    const auto read = Presets::parseUser(written.loadFileAsString().toStdString());
+    root.deleteRecursively();
+    REQUIRE(read.has_value());
+    CHECK(read->params.values == preset.params.values);
 }
