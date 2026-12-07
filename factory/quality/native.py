@@ -109,9 +109,12 @@ def affected(products, changes, root=ROOT):
     if changes is None or any(p in SHARED or (p.startswith(("cmake/", "modules/", "factory/quality/"))
                                               and not SHARED_TESTS.match(p)) for p in changes):
         return products
+    # hba_product_tests (cmake/StudioProject.cmake) builds some shared tests into every product.
+    studio = cmake_text(root / "cmake")
     def touches(name, p):
         if SHARED_TESTS.match(p):
-            return names_shared_test(cmake_text(root / "products" / name), p, "modules/")
+            return (names_shared_test(studio, p, "modules/")
+                    or names_shared_test(cmake_text(root / "products" / name), p, "modules/"))
         if p.startswith(f"products/{name}/"):
             return not p.endswith(".md") and not p.startswith(f"products/{name}/press/")
         return any(p.startswith(f"products/{dep}/{part}") for dep in BUILDS_FROM.get(name, ()) for part in BORROWED_PARTS)

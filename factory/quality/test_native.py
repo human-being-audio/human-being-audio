@@ -235,6 +235,7 @@ class NativeQualityTests(unittest.TestCase):
                 "products/b/tests/CMakeLists.txt": 'target_sources(t PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/host/tests/Drop.mm")\n'
                                                    'add_subdirectory("${PROJECT_SOURCE_DIR}/../../modules/host/tests/extra" extra)\n',
                 "products/c/CMakeLists.txt": "add_subdirectory(engine)\n",
+                "cmake/StudioProject.cmake": 'add_executable(p "${HBA_STUDIO_ROOT}/modules/host/tests/Programs.cpp")\n',
                 # Build trees are skipped even when a fetched dependency spells the same path.
                 "products/c/build/dev/_deps/x/CMakeLists.txt": "modules/dsp/tests/GainTests.cpp\n",
             }
@@ -258,6 +259,8 @@ class NativeQualityTests(unittest.TestCase):
             # A file inside a test directory that a product adds whole.
             self.assertEqual(plan("modules/host/tests/extra/Nested.cpp")["products"], ["b"])
             self.assertEqual(plan("modules/host/tests/extra/CMakeLists.txt")["products"], ["b"])
+            # One the studio's own CMake builds into every product.
+            self.assertEqual(plan("modules/host/tests/Programs.cpp")["products"], products)
             # Helper headers count for every consumer of their module's tests.
             self.assertEqual(plan("modules/dsp/tests/Helpers.h")["products"], ["a"])
             self.assertIn("modules", plan("modules/dsp/tests/Helpers.h")["jobs"])
@@ -276,6 +279,7 @@ class NativeQualityTests(unittest.TestCase):
                 with self.subTest(product=product, path=path):
                     self.assertIn(product, native.affected(CATALOGUE, [path]))
         self.assertGreater(found, 0)
+        self.assertEqual(native.affected(CATALOGUE, ["modules/plugin-host/tests/ProgramListTests.cpp"]), CATALOGUE)
 
     def test_pushes_to_main_rerun_only_the_jobs_whose_caches_went_stale(self):
         plugins = [p for p in self.products if p != "livecut-redux"]
