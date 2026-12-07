@@ -457,7 +457,7 @@ TABLE = {
         "Drag: shiftMs 1",
     ],
     # Jungle
-    "amen-chop": [
+    "chopped-break": [
         "Ghosts: density 0.5",
         "Strip: density -0.5",
         "Build: motion1Depth 1",
@@ -647,7 +647,7 @@ MOTION = {
     "half-step": {1: BUILD, 2: TRADE},
     "halftime-swing": {1: BUILD_FULL, 2: SWAY},
     "halftime-dub": {1: WAVE, 2: HAND},
-    "amen-chop": {1: BUILD_FULL, 2: CHOP},
+    "chopped-break": {1: BUILD_FULL, 2: CHOP},
     "ragga": {1: TRADE, 2: BOUNCE},
     "drumfunk": {1: BUILD, 2: SWAY},
     "hardstep": {1: BUILD, 2: CALL},
