@@ -1009,6 +1009,49 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertEqual(len(repo_rules.quality_label_hits(["a"], root)), 2)
 
 
+class AptStepTests(unittest.TestCase):
+    def test_every_step_that_installs_with_apt_has_its_own_timeout(self):
+        gaps = repo_rules.apt_step_timeout_gaps(repo_rules.tracked_files())
+        if gaps:
+            self.fail("A step that installs with apt-get takes half a minute, and one that hung on a mirror held a "
+                      "pull request's checks to the job's 45-minute limit (2026-12-07). Give the step its own "
+                      "`timeout-minutes`, and in native.yml install with `bash cmake/apt-install.sh <packages>`, "
+                      "which cuts a hung apt-get off and tries again:\n" + "\n".join(gaps))
+
+    def test_apt_step_timeout_gaps_name_each_step(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                ".github/workflows/a.yml": "jobs:\n"
+                                           "  build:\n"
+                                           "    timeout-minutes: 45\n"
+                                           "    strategy:\n"
+                                           "      matrix:\n"
+                                           "        os:\n"
+                                           "          - ubuntu\n"
+                                           "    steps:\n"
+                                           "      - uses: actions/checkout@v7\n"
+                                           "      - name: Install\n"
+                                           "        run: |\n"
+                                           "          sudo apt-get update -qq\n"
+                                           "          - not a step\n"
+                                           "      - run: bash cmake/apt-install.sh clang-22\n"
+                                           "      - name: Install in time\n"
+                                           "        timeout-minutes: 5\n"
+                                           "        run: sudo apt-get install -y clang-22\n"
+                                           "      - timeout-minutes: 5\n"
+                                           "        run: bash cmake/apt-install.sh clang-22\n"
+                                           "      # apt-get is not run here\n"
+                                           "      - run: cmake --preset ci\n",
+                ".github/workflows/release.yml": "    steps:\n      - run: sudo apt-get update\n",
+                "cmake/a.yml": "    steps:\n      - run: sudo apt-get update\n",
+            })
+            self.assertEqual(repo_rules.apt_step_timeout_gaps(files, root), [
+                ".github/workflows/a.yml:10: - name: Install",
+                ".github/workflows/a.yml:14: - run: bash cmake/apt-install.sh clang-22",
+            ])
+
+
 class PluginvalTests(unittest.TestCase):
     def test_every_pluginval_run_is_at_strictness_10(self):
         hits = repo_rules.pluginval_strictness_hits(repo_rules.tracked_files())
