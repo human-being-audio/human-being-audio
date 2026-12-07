@@ -60,11 +60,14 @@ reports milliseconds per ticked-and-drawn frame, sounding and idle (Valence: ~1.
   routing selectors) go non-automatable.
 - **The host's program list is the factory bank** (`hba/host/host_programs.h`: `HostPrograms programs{*this,
   presets};` after the processor's presets, and the five program calls forward to it). Its order is
-  `presets/programs.txt`, append-only (a repo rule). A pick loads as the library does (one undo step with the
-  editor open); picking the current program does nothing, so a reloaded session is never overwritten. With the
-  editor closed only the presets object loads: whatever else the model's `loadPreset` does to the processor goes in
-  a third argument (`[this] { exporter.invalidate(); }`, so a finished render is never dragged out under the next
-  preset's name), or in a product's own `Bank` when it must come first (Torus Glide lets go of a key switch).
+  `presets/programs.txt`, append-only, a renamed file's line changed in place (a repo rule). A pick loads as the
+  library does (one undo step with the editor open); picking the current program does nothing, so a reloaded session
+  is never overwritten. With the editor closed only the presets object loads: whatever else the model's `loadPreset`
+  does to the processor goes in a third argument (`[this] { exporter.invalidate(); }`, so a finished render is never
+  dragged out under the next preset's name), or in a product's own `Bank` when it must come first (Torus Glide lets
+  go of a key switch). A preset the product refuses must be refused on both paths, its `Bank` and its model's
+  `loadPreset` (a Ligature follower plays its leader's song): the program then stays where it was and the host is
+  told. A VST3 host never re-picks the program already reported (JUCE's wrapper drops it).
 - **Live counts automatable parameters, and JUCE's VST3 Program parameter would be one.** With more than one
   program, JUCE's VST3 wrapper adds a Program parameter that is not in `getParameters()`; stock JUCE marks it
   automatable. Measured in Live 12: Valence (64 automatable of about 98) showed all 64 without a program list and an

@@ -5,7 +5,8 @@
 // a preset added later may sit elsewhere in the library. The player's own presets are not programs.
 //
 // - Picking a program loads that factory preset exactly as picking it in the library does: while the editor is open
-//   it is one undo step on the slot (A or B) being edited; with the editor closed it is not on the undo list.
+//   it is one undo step on the slot (A or B) being edited; with the editor closed it is not on the undo list. A
+//   preset the product refuses (a Ligature follower) leaves the program where it was, and the host is told.
 // - The current program is the factory preset last loaded, by any route (the host, the library, the top bar's
 //   arrows). Loading one of the player's presets, or editing, leaves it where it was, so the host's list never jumps.
 //   It is kept in the session, so a reloaded session reports what it reported when it was saved.
@@ -104,8 +105,11 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
                 handleUpdateNowIfNeeded();
             if (program == current_.load() && settled_.load())
                 return;
-            current_.store(program);
-            apply(program);
+            const int before = current_.exchange(program);
+            if (!apply(program)) {
+                current_.store(before);
+                tellHostTheProgram();
+            }
             return;
         }
         if (program == current_.load() && settled_.load() && !isUpdatePending())
@@ -186,19 +190,35 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
     }
 
   private:
-    void apply(int program) {
+    // False when nothing loaded: the product may refuse a preset (a Ligature follower plays its leader's song).
+    bool apply(int program) {
         const int index = presetIndex(program);
         if (index < 0)
-            return;
+            return false;
         hostPicked_.store(true);
         if (loadThroughEditor)
             loadThroughEditor(index);
         else
             bank_.load(index);
         hostPicked_.store(false);
-        setLastName(bank_.currentName());
+        auto now = bank_.currentName();
+        const bool loaded = now == programs_[static_cast<std::size_t>(program)];
+        setLastName(std::move(now));
+        if (!loaded)
+            return false;
         settled_.store(true);
         remember(program);
+        return true;
+    }
+
+    // After the host's own call returns: it set the program it reads back, and is told that one did not change.
+    void tellHostTheProgram() {
+        if (juce::MessageManager::getInstanceWithoutCreating() == nullptr)
+            return;
+        juce::MessageManager::callAsync([this, alive = std::weak_ptr<bool>(alive_)] {
+            if (const auto live = alive.lock(); live && *live)
+                processor_.updateHostDisplay(juce::AudioProcessor::ChangeDetails{}.withProgramChanged(true));
+        });
     }
 
     void remember(int program) {
@@ -258,7 +278,8 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
     Bank bank_;
     std::vector<std::string_view> programs_;
     std::atomic<int> current_{0};
-    // False only while a new instance shows no factory preset: then picking program 0 loads it.
+    // False only while a new instance shows no factory preset: then an Audio Unit host's pick of program 0 loads it.
+    // A VST3 host's never arrives: JUCE's wrapper drops a pick of the program already reported, which is 0.
     std::atomic<bool> settled_{false};
     std::mutex nameLock_;
     std::string lastName_;

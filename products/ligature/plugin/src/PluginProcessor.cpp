@@ -367,7 +367,11 @@ hba::host::HostPrograms::Bank PluginProcessor::programBank() {
             names.push_back(song.name);
         return names;
     };
-    bank.load = [this](int index) { loadPreset(index); };
+    // As the editor's own load (PluginModel::loadPreset): a follower plays its leader's song.
+    bank.load = [this](int index) {
+        if (outputRole() < 0)
+            loadPreset(index);
+    };
     bank.currentName = [this] { return presetName(); };
     bank.setCurrentName = [this](const std::string& name) {
         state.state.setProperty(kPresetNameProp, toJuce(name), nullptr);
