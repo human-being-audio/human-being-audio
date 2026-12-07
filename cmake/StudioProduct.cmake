@@ -74,6 +74,22 @@ function(hba_product slug)
     if(APPLE AND NOT CMAKE_GENERATOR STREQUAL "Xcode")
         cmake_language(DEFER CALL hba_seal_plugins)
     endif()
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        cmake_language(DEFER CALL hba_jack_standalones)
+    endif()
+endfunction()
+
+# A Linux app plays through JACK as well as ALSA. JUCE builds its JACK devices against the headers alone and opens
+# libjack.so.0 with dlopen when the app lists its devices, listing none where it is missing, so an app on a machine
+# without JACK starts on ALSA (studio.json's platforms.linux.optionalLibraries, which linux_runtime.py check holds to).
+# JUCE compiles its device code into the plug-in's shared code, which every format links.
+function(hba_jack_standalones)
+    get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target IN LISTS targets)
+        if(TARGET ${target}_Standalone)
+            target_compile_definitions(${target} PRIVATE JUCE_JACK=1)
+        endif()
+    endforeach()
 endfunction()
 
 # Every plug-in hba_product's directory builds, as a CLAP beside its VST3: JUCE builds no CLAP, so clap-juce-extensions

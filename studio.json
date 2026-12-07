@@ -98,6 +98,9 @@
         "libxkbcommon.so.0": "libxkbcommon0",
         "libXrandr.so.2": "libxrandr2",
         "libXss.so.1": "libxss1"
+      },
+      "optionalLibraries": {
+        "libjack.so.0": "libjack-jackd2-0|libjack0"
       }
     }
   },

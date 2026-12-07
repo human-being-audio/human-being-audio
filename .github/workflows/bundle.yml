@@ -440,21 +440,22 @@ jobs:
         run: |
           folder=$(python3 factory/release/bundle.py field "$RUNNER_TEMP/bundle.json" folder)
           python3 factory/release/bundle.py plugins "$RUNNER_TEMP/bundle.json" > "$RUNNER_TEMP/plugins"
-          mkdir -p "$RUNNER_TEMP/installed" "$HOME/.vst3" "$HOME/.clap"
+          mkdir -p "$RUNNER_TEMP/installed"
           tar -xzf "dist/$LINUX_FILE" -C "$RUNNER_TEMP/installed"
           test -s "$RUNNER_TEMP/installed/$folder/INSTALL.txt"
+          "$RUNNER_TEMP/installed/$folder/install.sh"
           while IFS=$'\t' read -r slug product version key name formats; do
-            cp -a "$RUNNER_TEMP/installed/$folder/$product/VST3/$name.vst3" "$HOME/.vst3/"
-            if [[ ,$formats, == *,CLAP,* ]]; then
-              cp "$RUNNER_TEMP/installed/$folder/$product/CLAP/$name.clap" "$HOME/.clap/"
-            fi
             python3 factory/release/verify_product.py "$slug" "$HOME/.vst3/$name.vst3" --version "$version"
+            if [[ ,$formats, == *,CLAP,* ]]; then test -f "$HOME/.clap/$name.clap"; fi
           done < "$RUNNER_TEMP/plugins"
-          # The first product's own plug-in, as release.yml validates each product.
+          # The first product's own plug-in, as release.yml validates each product. standalone-linux.py knows the app's
+          # window by its file's name, which ~/.local/bin spells in lower case, so it opens the extracted one.
           IFS=$'\t' read -r slug product version key name formats < "$RUNNER_TEMP/plugins"
           clap=""
           if [[ ,$formats, == *,CLAP,* ]]; then clap="$HOME/.clap/$name.clap"; fi
           bash factory/release/validate-installed.sh "$name" "$HOME/.vst3/$name.vst3" "$RUNNER_TEMP/installed/$folder/$product/Standalone/$name" "$clap"
+          "$RUNNER_TEMP/installed/$folder/install.sh" --uninstall
+          test ! -e "$HOME/.vst3/$name.vst3"
       - name: Stage the tested archive in the private draft
         run: gh release upload "$STAGING" "dist/$LINUX_FILE" --repo "$GITHUB_REPOSITORY" --clobber
 

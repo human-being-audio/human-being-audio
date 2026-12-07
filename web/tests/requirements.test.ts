@@ -161,6 +161,27 @@ void test("macOS install notes explain format customization and how to uninstall
   assert.match(ligature, /Ligature Link\.component/u);
 });
 
+void test("the Ubuntu install note is the install.sh both Linux archives pack", () => {
+  const release = path.join(web, "../factory/release");
+  for (const script of ["linux.sh", "linux-bundle.sh"]) {
+    assert.match(
+      readFileSync(path.join(release, script), "utf-8"),
+      /linux-install\.sh"? "\$root\/install\.sh"/u,
+      `${script} no longer packs install.sh: change the Ubuntu install note in lib/install-notes.ts to match`
+    );
+  }
+  const linux = installNotes().find(({ id }) => id === "linux");
+  assert.ok(linux !== undefined, "the install notes lost their Ubuntu note");
+  const text = linux.paragraphs.map(plainText).join("\n");
+  assert.match(text, /\.\/install\.sh /u);
+  assert.match(text, /\.\/install\.sh --uninstall/u);
+  assert.doesNotMatch(
+    text,
+    /\bcopy\b/iu,
+    "install.sh installs: the note must not send anyone to copy by hand"
+  );
+});
+
 void test("an unreadable issue list is unknown, not empty", async (t) => {
   t.mock.method(console, "error", noop);
   assert.equal(
