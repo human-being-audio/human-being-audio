@@ -6,8 +6,10 @@ focus 1 0
 tick 10
 time 60
 note off
-tick 60
+tick 120
 time 120
+still 120
 focus 8 0
 tick 10
 time 120
+still 120

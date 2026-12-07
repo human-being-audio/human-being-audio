@@ -476,6 +476,28 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "measure where the output stays below -90 dBFS and check the tail covers it (see "
                       "products/continuum/tests/engine/EngineTests.cpp):\n" + "\n".join(gaps))
 
+    def test_every_editor_is_checked_idle(self):
+        gaps = repo_rules.idle_repaint_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("An idle editor (no note sounding, pointer still) must not redraw every tick: it burns the "
+                      "host's CPU while Live plays. Give each product with scripted UI sessions a "
+                      "tests/ui/scripts/idle.txt that releases its notes, lets the picture settle (`tick`, `time`) "
+                      "and ends each page it visits with `still 120`, which fails naming the frames that redrew "
+                      "(see products/pole-field/tests/ui/scripts/idle.txt):\n" + "\n".join(gaps))
+
+    def test_idle_repaint_gaps_name_each_product(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/tests/ui/scripts/stage.txt": "focus 0\n",
+                "products/b/tests/ui/scripts/idle.txt": "tick 60\ntime 120\n",
+                "products/c/tests/ui/scripts/idle.txt": "tick 60\n  still 120\n",
+                "products/d/tests/engine/EngineTests.cpp": "",
+            })
+            gaps = repo_rules.idle_repaint_gaps(["a", "b", "c", "d"], files, root)
+        self.assertEqual(gaps, ["a: no products/a/tests/ui/scripts/idle.txt",
+                                "products/b/tests/ui/scripts/idle.txt: no `still N` line"])
+
     def test_platform_requirements_match_the_build(self):
         gaps = repo_rules.platform_requirement_gaps(repo_rules.tracked_files())
         if gaps:

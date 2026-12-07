@@ -330,6 +330,22 @@ def tail_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = RO
     return gaps
 
 
+def idle_repaint_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Products with scripted editor sessions but no tests/ui/scripts/idle.txt holding a `still` line, the
+    harness command that fails when an idle editor (no note, pointer still) redraws anything."""
+    gaps: list[str] = []
+    for slug in slugs:
+        scripts = f"products/{slug}/tests/ui/scripts/"
+        if not any(path.startswith(scripts) and path.endswith(".txt") for path in files):
+            continue
+        idle = f"{scripts}idle.txt"
+        if idle not in files or not (root / idle).is_file():
+            gaps.append(f"{slug}: no {idle}")
+        elif not re.search(r"^\s*still\b", (root / idle).read_text(encoding="utf-8"), re.M):
+            gaps.append(f"{idle}: no `still N` line")
+    return gaps
+
+
 def mono_to_stereo_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """Effects (built as an AU MusicEffect) with no test under products/<slug>/tests playing a mono track onto a
     stereo output through hba::host::playMonoToStereo."""
