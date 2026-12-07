@@ -7,6 +7,7 @@
 #include "pv/renamed.h"
 #include "pv/resonator.h"
 
+#include <hba/core/test/renamed.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -257,7 +258,7 @@ TEST_CASE("A preset that names a renamed choice by its old label loads as by its
             preset.params.values[i] = static_cast<float>(at - s.choices.begin());
             const auto json = pv::serialisePresetJson(preset);
             auto old = hba::core::Json::parse(json);
-            REQUIRE(hba::core::restoreOldLabel(old, s.key, renamed) == 1);
+            REQUIRE(hba::core::test::restoreOldLabel(old, s.key, renamed) == 1);
             const auto now = pv::parsePresetJson(json);
             const auto then = pv::parsePresetJson(old.dump());
             REQUIRE(now.has_value());

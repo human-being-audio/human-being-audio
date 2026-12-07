@@ -33,24 +33,11 @@ constexpr std::string_view renamedTo(std::string_view name, std::span<const Rena
     return name;
 }
 
-// `json` as a release before `renamed` wrote it: each `key`, at any depth, that holds `renamed.is` holds
-// `renamed.was`. The number of values changed. What a product's test of its renamed labels loads.
-inline int restoreOldLabel(Json& json, std::string_view key, const Renamed& renamed) {
-    int changed = 0;
-    if (json.is_object()) {
-        for (auto& [k, v] : json.items()) {
-            if (k == key && v.is_string() && v.get_ref<const std::string&>() == renamed.is) {
-                v = std::string(renamed.was);
-                ++changed;
-            } else {
-                changed += restoreOldLabel(v, key, renamed);
-            }
-        }
-    } else if (json.is_array()) {
-        for (auto& v : json)
-            changed += restoreOldLabel(v, key, renamed);
-    }
-    return changed;
+// `name` as it reads now, unless `owned(name)`: a release renames its own presets, never one of the player's that
+// has the old name.
+template <typename Owned>
+constexpr std::string_view renamedUnlessOwned(std::string_view name, std::span<const Renamed> renamed, Owned&& owned) {
+    return owned(name) ? name : renamedTo(name, renamed);
 }
 
 inline constexpr std::array<std::string_view, 3> kSegmentNames{"line", "smooth", "hold"};

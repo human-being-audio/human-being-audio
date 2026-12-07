@@ -6,6 +6,7 @@
 #include "dp/preset.h"
 #include "dp/renamed.h"
 
+#include <hba/core/test/renamed.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -101,7 +102,7 @@ TEST_CASE("A filter can be every model of the studio's catalogue but Thru, by na
         CHECK(dp::modelChoice(model) == i);
         const auto name = dp::choices::model[static_cast<std::size_t>(i)];
         CHECK(name == hba::dsp::filterInfo(model).name);
-        CHECK(hba::dsp::filterModelNamed(name) == model);
+        CHECK(hba::dsp::filterModelNamed(name, FilterModel::thru) == model);
         CHECK(names.insert(name).second);
     }
 }
@@ -412,7 +413,7 @@ TEST_CASE("A preset that names a renamed choice by its old label loads as by its
             preset.params.values[i] = static_cast<float>(at - s.choices.begin());
             const auto json = dp::serialisePreset(preset);
             auto old = hba::core::Json::parse(json);
-            REQUIRE(hba::core::restoreOldLabel(old, s.key, renamed) == 1);
+            REQUIRE(hba::core::test::restoreOldLabel(old, s.key, renamed) == 1);
             const auto now = dp::parsePreset(json);
             const auto then = dp::parsePreset(old.dump());
             REQUIRE(now.has_value());
