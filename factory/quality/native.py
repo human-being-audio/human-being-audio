@@ -73,8 +73,10 @@ MACOS_LONGEST_FIRST = ("continuum", "bench", "valence", "tract-form", "cutline",
 # effect with a sidechain bus, whose tests hold both shared macOS-only suites (its MacAboutTests.mm and plugin-host's
 # MacFileDropTests.mm); and Ligature, the largest editor, which also compiles four other instruments' engines. A change
 # that selects only some of these tops the sample up from what it selects, longest first. On macOS the sample runs its
-# tests, since it stands in for the products it leaves out; Windows always runs them. Livecut Redux is never in it: on
-# a pull request livecut.yml's macOS leg runs for Livecut's own files, livecut.yml or pluginval.sh only.
+# tests, since it stands in for the products it leaves out; Windows always runs them, and builds Torus Glide's shared
+# editor target when the sample leaves Torus Glide out, so it carries plugin-host's Windows editor suite too. Livecut
+# Redux is never in it: on a pull request livecut.yml's macOS leg runs for Livecut's own files, livecut.yml or
+# pluginval.sh only.
 PR_SAMPLE = ("ligature", "valence", "pole-field")
 # A pull request that changes more products' own files than this (a catalogue-wide rename) builds the sample alone.
 PR_MOST = 4
@@ -176,11 +178,14 @@ def plan_checks(products, changes, version_only=(), root=ROOT, pull_request=Fals
             own = []
     windows_products = set(products if windows_toolchain else native)
     windows = [p for p in products if p in windows_products and p != "livecut-redux"]
+    left_out = []
     # Only the Windows jobs prove a change to the Windows toolchain, so its pull request still builds every product.
     if pull_request and not windows_toolchain:
+        selected = windows
         windows, _ = pull_request_products(windows, own)
+        left_out = [p for p in selected if p not in windows]
     # A full Torus Glide build already includes the shared target.
-    windows_editor_only = bool(windows_editor_tests) and "torus-glide" not in windows
+    windows_editor_only = bool(windows_editor_tests or "torus-glide" in left_out) and "torus-glide" not in windows
     if windows_editor_only:
         windows = [p for p in products if p in windows or p == "torus-glide"]
     # The Ubuntu job alone installs the Linux package list, runs under the headless window manager and runs clang-tidy.

@@ -215,8 +215,8 @@ class NativeQualityTests(unittest.TestCase):
 
     def assert_pull_request_plan(self, changes, macos, macos_tests, products=CATALOGUE, windows=None):
         """A pull request's plan differs from the merge queue's only on macOS and Windows, where it builds `macos` and
-        `windows` (by default the same products), and the jobs it lists are the ones that run: Studio PR checks expects
-        exactly those."""
+        `windows` (by default the same products, plus Torus Glide's shared editor target where the sample leaves it out),
+        and the jobs it lists are the ones that run: Studio PR checks expects exactly those."""
         queued = native.plan_checks(products, changes)
         pull_request = native.plan_checks(products, changes, pull_request=True)
         self.assertEqual(pull_request["macos"], native.longest_first(macos))
@@ -224,7 +224,9 @@ class NativeQualityTests(unittest.TestCase):
         self.assertLessEqual(set(pull_request["macos_tests"]), set(pull_request["macos"]))
         self.assertEqual("macos" in pull_request["jobs"], bool(pull_request["macos"]))
         self.assertEqual(queued["macos_tests"], products)
-        windows = macos if windows is None else windows
+        if windows is None:
+            editor = "torus-glide" in queued["windows"] and "torus-glide" not in macos
+            windows = [*macos, "torus-glide"] if editor else macos
         self.assertEqual(pull_request["windows"], [p for p in products if p in windows])
         self.assertLessEqual(set(pull_request["windows"]), set(queued["windows"]))
         self.assertEqual("windows" in pull_request["jobs"], bool(pull_request["windows"]))
@@ -310,6 +312,26 @@ class NativeQualityTests(unittest.TestCase):
         self.assertTrue(pull_request["windows_editor_only"])
         _, alone = self.assert_pull_request_plan([editor], [], [], windows=["torus-glide"])
         self.assertTrue(alone["windows_editor_only"])
+
+    def test_the_windows_sample_carries_the_shared_editor_tests_through_torus_glide(self):
+        shared = ["modules/dsp/include/hba/dsp/svf.h"]
+        queued, pull_request = self.assert_pull_request_plan(shared, native.PR_SAMPLE, native.PR_SAMPLE,
+                                                             windows=[*native.PR_SAMPLE, "torus-glide"])
+        self.assertTrue(pull_request["windows_editor_only"])
+        self.assertFalse(queued["windows_editor_only"])
+        _, datum = self.assert_pull_request_plan(["products/datum/plugin/src/PluginEditor.cpp"], ["datum"], [],
+                                                 windows=["datum"])
+        self.assertFalse(datum["windows_editor_only"])
+        own = ["continuum", "bench", "tract-form", "cutline", "prism-vein"]
+        _, many = self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], own[:3], own[:3],
+                                                windows=own[:3])
+        self.assertFalse(many["windows_editor_only"], "Torus Glide's editor target runs only where the sample stands "
+                                                      "in for a Torus Glide build the merge queue would run")
+        # Topped up longest first from what a shared change selects, this sample already builds Torus Glide whole.
+        products = ["torus-glide", "datum", "pole-field", "future-instrument", "prism-vein"]
+        sample = ["pole-field", "future-instrument", "torus-glide"]
+        _, whole = self.assert_pull_request_plan(shared, sample, sample, products, windows=sample)
+        self.assertFalse(whole["windows_editor_only"])
 
     def test_the_merge_queue_and_main_build_every_selected_product_on_windows(self):
         plugins = [p for p in CATALOGUE if p != "livecut-redux"]

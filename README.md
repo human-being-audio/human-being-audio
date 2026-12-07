@@ -90,8 +90,9 @@ PR runs the workflow planner and the required check. Pull requests and the merge
 `main` without saving their own. On macOS a pull request builds and validates with pluginval only the plug-ins whose own
 files it changes, without their tests; when a shared change selects more, it also builds and tests a sample of three
 (`PR_SAMPLE` in `factory/quality/native.py`: Ligature, Valence and Pole Field). On Windows a pull request builds and
-tests the same: the plug-ins whose own files it changes, plus that sample when a shared change selects more, or every
-plug-in when it changes the Windows toolchain (`cmake/windows-release.ps1`, `cmake/patches/windows/`). Linux builds and
+tests the same: the plug-ins whose own files it changes, plus that sample when a shared change selects more (with
+Torus Glide's shared editor target, which holds plugin-host's Windows editor tests, when the sample leaves Torus Glide
+out), or every plug-in when it changes the Windows toolchain (`cmake/windows-release.ps1`, `cmake/patches/windows/`). Linux builds and
 tests every selected plug-in on a pull request. A green pull request therefore does not prove that every plug-in builds
 or passes its tests on macOS or Windows: the merge queue builds and tests every selected plug-in, Livecut Redux's
 included, before the change reaches `main`. A push to `main` reruns only the jobs whose caches it made stale (dependencies,
