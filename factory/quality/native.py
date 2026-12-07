@@ -70,7 +70,7 @@ MACOS_LONGEST_FIRST = ("continuum", "bench", "valence", "tract-form", "cutline",
 # Every job of every run shares twenty hosted runners, five of them macOS, and the merge queue runs each entry on its
 # own, so in the merge queue macOS and Windows build only the products whose own files a change touches, plus this
 # sample in place of the rest when a shared change selects more. Linux builds every selected product: it alone runs
-# RealtimeSanitizer. The push to main after each merge builds every selected product on every platform. The sample:
+# RealtimeSanitizer. Main's build, on a timer, builds every selected product on every platform. The sample:
 # Valence, an instrument; Pole Field, an effect with a sidechain bus, whose
 # tests hold both shared macOS-only suites (its MacAboutTests.mm and plugin-host's MacFileDropTests.mm); and Ligature,
 # the largest editor, which also compiles four other instruments' engines. A change that selects only some of these
@@ -82,9 +82,10 @@ MACOS_LONGEST_FIRST = ("continuum", "bench", "valence", "tract-form", "cutline",
 BEFORE_MERGE_SAMPLE = ("ligature", "valence", "pole-field")
 # A change to more products' own files than this (a catalogue-wide rename) builds the sample alone before merge.
 BEFORE_MERGE_MOST = 4
-# The events native.yml plans for: the two that run before a change merges, and the push to main after it.
+# What native.yml plans for: the two events that run before a change merges, and main's own build after it (on a
+# timer or by hand, never per merge: it would take the runners the next pull request is waiting for).
 BEFORE_MERGE = ("pull_request", "merge_group")
-EVENTS = (*BEFORE_MERGE, "push")
+EVENTS = (*BEFORE_MERGE, "main")
 # What only the macOS, Windows, Livecut and RealtimeSanitizer jobs read: the workflows that define them, their
 # toolchains and patches, pluginval's fetch, and plugin-host's macOS- and Windows-only tests. A pull request runs those
 # jobs only when it changes one of these, since then they are what is under test; otherwise the merge queue runs them.
@@ -166,13 +167,13 @@ def modules_job_source(path):
             and p.suffix in HEADERS and not VENDOR.intersection(p.parts))
 
 
-def plan_checks(products, changes, version_only=(), root=ROOT, event="push"):
-    """Plan a run for a GitHub event in EVENTS. A pull request is a Linux check: repo rules, format, modules, website,
+def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
+    """Plan a run for one of EVENTS. A pull request is a Linux check: repo rules, format, modules, website,
     factory and the Ubuntu build and tests of every selected product, with no macOS, Windows, Livecut or
     RealtimeSanitizer job, unless it changes one of PLATFORM_CI_INPUTS (or its changes are unknown); then it also plans
     those jobs as the merge queue does, with macOS tests for the sample only. The merge queue builds and tests on
     macOS and Windows the products whose own files the change touches, plus BEFORE_MERGE_SAMPLE when a shared change
-    selects more, and everything on Linux. A push to main builds and tests every selected product."""
+    selects more, and everything on Linux. Main's build builds and tests every selected product."""
     if event not in EVENTS:
         raise ValueError(f"unknown event {event!r}; expected one of {EVENTS}")
     before_merge = event in BEFORE_MERGE
@@ -261,7 +262,7 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="push"):
 
 
 # Inputs that set a saved CI cache's key or contents, and the jobs that save those caches. Pull requests restore caches
-# from main but never from each other, so a push to main also reruns every job whose cache it left stale.
+# from main but never from each other, so main's build also reruns every job whose cache its range left stale.
 EVERY_NATIVE_CACHE = ("ubuntu", "realtime", "modules", "windows", "macos", "livecut", "factory")
 WINDOWS_CACHES = ("windows", "livecut-windows")
 CACHE_INPUTS = {
@@ -298,7 +299,7 @@ def cache_keys_changed(base, path, head="HEAD"):
 
 
 def refresh_checks(products, changes, keys_changed=lambda path: True):
-    """The jobs whose saved caches a push to main made stale. Unknown changes refresh them all."""
+    """The jobs whose saved caches a change to main made stale. Unknown changes refresh them all."""
     if changes is None:
         stale = {*EVERY_NATIVE_CACHE, "website"}
     else:
@@ -326,8 +327,8 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
             "jobs": [job for job in order if job in stale]}
 
 
-def push_checks(products, changes, version_only=(), root=ROOT, keys_changed=lambda path: True):
-    """Plan a push to main: every product the change selects, on every platform and with its tests, and every job whose
+def main_checks(products, changes, version_only=(), root=ROOT, keys_changed=lambda path: True):
+    """Plan main's build: every product the change selects, on every platform and with its tests, and every job whose
     saved cache it made stale."""
     built = plan_checks(products, changes, version_only, root)
     fresh = refresh_checks(products, changes, keys_changed)
@@ -454,8 +455,8 @@ def main():
     plan = actions.add_parser("plan")
     plan.add_argument("--base")
     plan.add_argument("--event", choices=EVENTS, required=True,
-                      help="the GitHub event: before merge (pull_request, merge_group) macOS and Windows build the "
-                           "plug-ins whose own files the change touches plus BEFORE_MERGE_SAMPLE; a push to main "
+                      help="what to plan: before merge (pull_request, merge_group) macOS and Windows build the "
+                           "plug-ins whose own files the change touches plus BEFORE_MERGE_SAMPLE; main's build "
                            "builds every selected plug-in and every job whose saved cache the change made stale")
     check = actions.add_parser("lint")
     check.add_argument("product")
@@ -472,8 +473,8 @@ def main():
     if args.action == "plan":
         changes = changed_files(args.base)
         version_only = version_only_projects(products, changes, args.base)
-        if args.event == "push":
-            result = push_checks(products, changes, version_only,
+        if args.event == "main":
+            result = main_checks(products, changes, version_only,
                                  keys_changed=lambda path: cache_keys_changed(args.base, path))
         else:
             result = plan_checks(products, changes, version_only, event=args.event)
