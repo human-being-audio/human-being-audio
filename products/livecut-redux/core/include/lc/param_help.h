@@ -165,9 +165,11 @@ inline constexpr std::array<hba::core::ParamHelp, 131> kParamHelp{{
      "Sets one cycle's length in note values, from 32 bars to a 1/32, in every mode but Free and Free R."},
     {"mod{n}Phase", "Sets where in its cycle the modulator starts."},
     {"mod{n}Depth", "Sets how far the modulator moves its destinations."},
-    {"mod{n}Shape", "Picks the modulator's wave: classic shapes, a drawn curve, a smooth random drift or an ADSR."},
+    {"mod{n}Shape",
+     "Picks the modulator's wave: classic shapes, eight random steps, a drawn curve, a smooth random drift or an "
+     "ADSR."},
     {"mod{n}Mode",
-     "Chooses its clock: the host's timeline, a restart at each phrase, one pass per phrase, or free-running Hz."},
+     "Chooses its clock: the host's timeline, a restart at each phrase, one pass per phrase, or Hz, free or restarted."},
     {"mod{n}Hz", "Sets the cycles per second in Free and Free R, from 0.01 to 20."},
     {"mod{n}Sustain", "Sets where an Envelope-mode shape stops and holds until the next phrase."},
     {"mod{n}Loop", "Repeats an Envelope-mode shape from its start to Sustain until the next phrase."},

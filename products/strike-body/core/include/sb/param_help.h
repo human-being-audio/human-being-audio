@@ -85,7 +85,7 @@ inline constexpr std::array<hba::core::ParamHelp, 65> kParamHelp{{
     {"roomAmt", "Adds a small room of 8 to 32 ms reflections, high-passed at 220 Hz, louder and longer as it rises."},
     {"subMono", "Sums everything below 120 Hz to mono after the drive, so the low end stays centred."},
     {"limiter",
-     "Holds true peaks under -0.4 dBFS with a look-ahead limiter; off, a soft clip holds samples under +1.9 dBFS."},
+     "Holds true peaks under -0.35 dBFS with a look-ahead limiter; off, a soft clip holds samples under +1.9 dBFS."},
     {"outputDb", "Sets the level of everything that leaves, from -18 to +6 dB, before the limiter."},
     {"env{n}Time",
      "Sets how long the envelope's drawn curve takes to play from each hit; then it holds its last point."},
