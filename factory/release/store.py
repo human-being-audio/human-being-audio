@@ -474,20 +474,22 @@ def credit(email, polar, mapping, edition=release.EDITION, now=None, code=None):
     benefits_of = {}
     counted = []
     for order in all_items(polar, "/orders/", [("customer_id", customer["id"])]):
-        cents = kept_cents(order)
         product_id = order.get("product_id")
-        if cents <= 0 or not product_id:
+        if order.get("status") not in KEPT_STATUSES or not product_id:
             continue
         if product_id not in benefits_of:
             product = polar.call("GET", f"/products/{product_id}")
             benefits_of[product_id] = {benefit["id"] for benefit in product.get("benefits") or []}
         granted = benefits_of[product_id]
+        # Ownership is the order's state, not its money: a bundle bought entirely with an earlier
+        # credit totals zero, and must still stop a second credit from the same singles.
         if target_benefit in granted:
             raise ValueError(f"{email} already owns {bundle.title(edition)} (order {order['id']})")
         if granted & editions:
             continue
         slug = next((singles[benefit_id] for benefit_id in granted if benefit_id in singles), None)
-        if slug is None:
+        cents = kept_cents(order)
+        if slug is None or cents <= 0:
             continue
         if order.get("currency", "").upper() != release.STUDIO["store"]["currency"]:
             raise ValueError(f"Order {order['id']} was paid in {order.get('currency')}, but a credit code takes "

@@ -742,6 +742,26 @@ class CreditTests(unittest.TestCase):
         discount, counted = self.credit(fake)
         self.assertEqual((len(counted), discount["amounts"]), (5, {"usd": 500}))
 
+    def test_a_bundle_bought_entirely_with_credit_still_counts_as_owned(self):
+        fake = FakeCreditPolar([order(f"prod-{slug}", 2052, number=f"o{n}") for n, slug in enumerate(SINGLES)]
+                               + [order("prod-edition", 0, number="bundle")])
+        with self.assertRaisesRegex(ValueError, r"already owns .*\(order bundle\)"):
+            self.credit(fake)
+
+    def test_a_fully_refunded_bundle_does_not_block_a_credit(self):
+        fake = FakeCreditPolar([order(f"prod-{SINGLES[0]}", 1900),
+                                order("prod-edition", 7900, "refunded", refunded=7900)])
+        discount, counted = self.credit(fake)
+        self.assertEqual((len(counted), discount["amounts"]), (1, {"usd": 1900}))
+
+    def test_a_single_that_kept_nothing_adds_nothing(self):
+        a, b = SINGLES[:2]
+        fake = FakeCreditPolar([order(f"prod-{a}", 1900), order(f"prod-{b}", 0, number="free-single"),
+                                order(f"prod-{b}", 1900, "partially_refunded", refunded=1900, number="all-back")])
+        discount, counted = self.credit(fake)
+        self.assertEqual([(slug, cents) for _, slug, cents in counted], [(a, 1900)])
+        self.assertEqual(discount["amounts"], {"usd": 1900})
+
     def test_a_made_up_code_is_letters_and_digits_polar_takes(self):
         polar = store.Polar("t", "sandbox", send=FakeCreditPolar([order(f"prod-{SINGLES[0]}", 1900)]))
         codes = {store.credit("buyer@example.com", polar, self.mapping)[0]["code"] for _ in range(5)}

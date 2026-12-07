@@ -103,7 +103,7 @@ The support page promises a buyer of single plug-ins a one-use code, worth what 
 python3 factory/release/store.py credit buyer@example.com --dry-run
 ```
 
-It lists each single plug-in order it counts (paid, tax included, less any refund) and the discount it would create: that total, at most the bundle's price, off the edition's product only, one use, ending in 30 days. Run it again without `--dry-run` to create it; it prints the code, which you send to that address. It refuses an address with no customer, a buyer who already owns the edition on sale, and an order paid in another currency.
+It lists each single plug-in order it counts (paid, tax included, less any refund) and the discount it would create: that total, at most the bundle's price, off the edition's product only, one use, ending in 30 days. Run it again without `--dry-run` to create it; it prints the code, which you send to that address. It refuses an address with no customer, a buyer who already owns the edition on sale, and an order paid in another currency. Polar can't list discounts by the customer they were made for, so a second run before the first code is redeemed issues a second code: check your sent mail before running it again for the same address.
 
 ### A lost purchase email with no receipt
 
