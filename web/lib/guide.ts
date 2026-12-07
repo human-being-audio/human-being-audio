@@ -120,6 +120,10 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         slug: "remanence",
         why: "Physical WDF magnetic tape saturator and 4-head dub echo with Mono Sub Anchor and Kronecker feedback.",
       },
+      {
+        slug: "crestline",
+        why: "Mastering and bus loudness chain combining dispersive peak reduction, phase-coherent OTT, Bark masking clipping and 4× safety limiting.",
+      },
     ],
     summary:
       "Multiband shaping, automatic track separation and playable reverb.",
