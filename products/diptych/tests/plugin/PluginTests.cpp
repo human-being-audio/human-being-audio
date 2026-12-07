@@ -13,9 +13,18 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace {
+using Specs = std::remove_const_t<decltype(dp::kParams)>;
+using Snapshotter = hba::host::ParameterSnapshotter<dp::Params, decltype(dp::kParams)>;
+using State = const juce::AudioProcessorValueTreeState&;
+static_assert(std::is_constructible_v<Snapshotter, State, Specs&>);
+static_assert(std::is_constructible_v<Snapshotter, State, const Specs&>);
+static_assert(!std::is_constructible_v<Snapshotter, State, Specs&&>);
+static_assert(!std::is_constructible_v<Snapshotter, State, const Specs&&>);
+
 std::unique_ptr<dp::PluginProcessor> makeProcessor() { return std::make_unique<dp::PluginProcessor>(); }
 
 float playedNow(dp::PluginProcessor& proc, dp::ParamId id) {
