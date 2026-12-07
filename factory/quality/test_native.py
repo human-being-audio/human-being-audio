@@ -371,7 +371,7 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_the_juce_patch_rebuilds_every_product_on_every_platform(self):
         plugins = [p for p in self.products if p != "livecut-redux"]
-        patch = "cmake/patches/juce/juce-9.0.6-vst3-program-not-automatable.patch"
+        patch = "cmake/patches/juce/juce-9.0.6-vst3-program-not-automatable.cmake"
         plan = native.plan_checks(self.products, [patch])
         self.assertEqual((plan["products"], plan["macos"], plan["windows"]),
                          (self.products, native.longest_first(plugins), plugins))

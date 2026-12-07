@@ -71,9 +71,10 @@ reports milliseconds per ticked-and-drawn frame, sounding and idle (Valence: ~1.
 - **Live counts automatable parameters, and JUCE's VST3 Program parameter would be one.** With more than one
   program, JUCE's VST3 wrapper adds a Program parameter that is not in `getParameters()`; stock JUCE marks it
   automatable. Measured in Live 12: Valence (64 automatable of about 98) showed all 64 without a program list and an
-  empty panel with one. `hba_add_juce` applies `cmake/patches/juce/` so the Program parameter is not automatable (a
-  program change loads a whole preset, nothing a host should automate), and its configure fails if the JUCE it
-  compiles still marks it automatable. A new JUCE needs the patch remade.
+  empty panel with one. `hba_add_juce` runs the CMake script in `cmake/patches/juce/` as JUCE's patch step so the
+  Program parameter is not automatable (a program change loads a whole preset, nothing a host should automate), and
+  its configure fails if the JUCE it compiles still marks it automatable. A new JUCE needs the script remade; a
+  `.patch` would not do, as the `patch` on Windows runners cannot apply a hunk to JUCE's CRLF sources.
 - **The meter is red only for a real over** (a peak at 0 dBFS). A limiter catching peaks under its ceiling is
   normal for a hot bass preset and gets its own gain-reduction mark; painting it red made every Tract Form
   preset look like it was clipping.

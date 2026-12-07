@@ -91,11 +91,12 @@ endfunction()
 function(hba_add_juce)
     # Every product lists its factory presets as programs. JUCE's VST3 wrapper then adds a Program parameter it marks
     # automatable, and Ableton Live, which counts automatable parameters, empties the device panel of a product already
-    # at 64. The patch leaves the program list and makes that parameter non-automatable: a program change loads a whole
-    # preset, which is never something to automate.
-    set(juce_patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/juce/juce-9.0.6-vst3-program-not-automatable.patch")
+    # at 64. The script leaves the program list and makes that parameter non-automatable: a program change loads a
+    # whole preset, which is never something to automate. It is a CMake script, not a PATCHES file: CPM applies those
+    # with whichever `patch` it finds, and the one on Windows runners cannot match a hunk in JUCE's CRLF sources.
+    set(juce_patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/juce/juce-9.0.6-vst3-program-not-automatable.cmake")
     set(juce_sha256 103e6c9d5f17f19bc7b5485a890573609d326513aad4db6b045181f4936ef424)
-    # As for Visage: CPM never patches a cached source directory again, so the directory is keyed on the patch.
+    # As for Visage: CPM never patches a cached source directory again, so the directory is keyed on the script.
     file(SHA256 "${juce_patch}" juce_patch_digest)
     string(SHA1 juce_cache_key "${juce_sha256};${juce_patch_digest}")
     string(SUBSTRING "${juce_cache_key}" 0 12 juce_cache_key)
@@ -103,7 +104,7 @@ function(hba_add_juce)
         NAME JUCE
         VERSION 9.0.6
         CUSTOM_CACHE_KEY "9.0.6-${juce_cache_key}"
-        PATCHES "${juce_patch}"
+        PATCH_COMMAND "${CMAKE_COMMAND}" -P "${juce_patch}"
         URL "https://github.com/juce-framework/JUCE/archive/refs/tags/9.0.6.tar.gz"
         URL_HASH SHA256=${juce_sha256}
         SYSTEM YES
@@ -112,9 +113,9 @@ function(hba_add_juce)
     string(REGEX MATCH "kIsProgramChange[^;]*kCanAutomate" juce_program_automatable "${juce_vst3_wrapper}")
     if(juce_program_automatable OR NOT juce_vst3_wrapper MATCHES "kIsProgramChange")
         message(FATAL_ERROR "JUCE's VST3 Program parameter is automatable in ${JUCE_SOURCE_DIR}: Live would count it "
-            "and empty the device panel of a product at 64 automatable parameters. Apply "
-            "cmake/patches/juce/juce-9.0.6-vst3-program-not-automatable.patch in hba_add_juce (remake it for a new "
-            "JUCE: ProgramChangeParameter's flags are kIsProgramChange alone).")
+            "and empty the device panel of a product at 64 automatable parameters. Run ${juce_patch} as JUCE's "
+            "PATCH_COMMAND in hba_add_juce (for a new JUCE, make it set ProgramChangeParameter's flags to "
+            "kIsProgramChange alone).")
     endif()
     # Release artifacts keep JUCE's whole-program LTO. CI check builds (the "ci" preset) turn it off: each LTO link
     # takes 50-90 s and only the release workflow ships what it produces.
