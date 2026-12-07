@@ -2,7 +2,10 @@
 #include <hba/kit/mod.h>
 #include <hba/kit/shell.h>
 
+#include <algorithm>
+#include <cmath>
 #include <functional>
+#include <typeinfo>
 
 namespace hba::kit {
 
@@ -52,6 +55,11 @@ void Shell::openOffscreen(int width, int height) {
     window.topParentFrame()->setDpiScale(window.dpiScale());
     window.setWindowless(width, height);
     host_.layout();
+}
+
+void Shell::showAt(float scale) {
+    openOffscreen(static_cast<int>(std::lround(designWidth_ * scale)),
+                  static_cast<int>(std::lround(designHeight_ * scale)));
 }
 
 void Shell::advance(int ticks, float dtSeconds) {
@@ -143,10 +151,12 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
 
 void Shell::draw() { host_.window().drawWindow(); }
 
-void Shell::capture(const std::string& path) {
+void Shell::capture(const std::string& path) { screenshot().save(path); }
+
+visage::Screenshot Shell::screenshot() {
     // A windowless canvas renders only when asked: draw the current state, then read it back.
     host_.window().drawWindow();
-    host_.window().takeScreenshot().save(path);
+    return host_.window().takeScreenshot();
 }
 
 double Shell::measureFrame(int frames) {
@@ -157,6 +167,36 @@ double Shell::measureFrame(int frames) {
     }
     const std::chrono::duration<double, std::milli> taken = std::chrono::steady_clock::now() - start;
     return frames > 0 ? taken.count() / static_cast<double>(frames) : 0.0;
+}
+
+int Shell::framesRedrawn(int frames, std::vector<std::string>* who) {
+    auto* handler = rootFrame().eventHandler();
+    if (handler == nullptr) { // with no window to watch, nothing is shown to be at rest
+        if (who != nullptr)
+            who->push_back("no window");
+        return frames;
+    }
+    const auto original = handler->request_redraw;
+    bool asked = false;
+    handler->request_redraw = [&](visage::Frame* frame) {
+        asked = true;
+        if (who != nullptr) {
+            std::string name = frame->name().empty() ? typeid(*frame).name() : frame->name();
+            if (std::find(who->begin(), who->end(), name) == who->end())
+                who->push_back(std::move(name));
+        }
+        if (original)
+            original(frame);
+    };
+    int redrawn = 0;
+    for (int i = 0; i < frames; ++i) {
+        asked = false;
+        advance(1);
+        host_.window().drawWindow();
+        redrawn += asked ? 1 : 0;
+    }
+    handler->request_redraw = original;
+    return redrawn;
 }
 
 void Shell::renderToPng(const std::string& path, int width, int height) {

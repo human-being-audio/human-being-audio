@@ -1,0 +1,213 @@
+{
+    "version": 1,
+    "name": "Broadcast Lock",
+    "category": "Vocal",
+    "macroNames": [
+        "Warmth",
+        "Squeeze",
+        "Drive",
+        "Sub",
+        "Scoop",
+        "Disperse",
+        "Air",
+        "Parallel"
+    ],
+    "params": {
+        "dispersion": 0.22,
+        "chirpFocus": 1500.0,
+        "chirpSpread": 0.72,
+        "subAnchor": 180.0,
+        "chirpOrder": 1,
+        "chirpPolarity": 0,
+        "chirpOn": 1,
+        "inputGain": 1.1,
+        "ottDepth": 0.48,
+        "ottTime": 1.0,
+        "ottTilt": 1.0,
+        "lowXover": 210.0,
+        "highXover": 3600.0,
+        "lowGain": 0.0,
+        "midGain": 0.0,
+        "highGain": 0.0,
+        "lowDownThresh": -18.0,
+        "midDownThresh": -18.0,
+        "highDownThresh": -18.0,
+        "ottDownRatio": 6.0,
+        "lowUpThresh": -38.0,
+        "midUpThresh": -38.0,
+        "highUpThresh": -38.0,
+        "ottUpRatio": 3.0,
+        "clipDrive": 3.2,
+        "clipThresh": -1.0,
+        "clipKnee": 0.45,
+        "clipMasking": 0.95,
+        "clipMode": 0,
+        "clipMix": 1.0,
+        "clipOn": 1,
+        "clipPostTilt": 0.0,
+        "ceiling": -1.0,
+        "limRelease": 55.0,
+        "limLink": 1.0,
+        "limAutoRel": 1,
+        "limitOn": 1,
+        "mix": 1.0,
+        "outputGain": 0.0,
+        "autoGain": 0,
+        "motion": 1.0,
+        "envSens": 0.0,
+        "ottAttack": 10.0,
+        "ottRelease": 65.0,
+        "latencyMode": 1,
+        "oversample": 2,
+        "macro1": 0,
+        "macro2": 0,
+        "macro3": 0,
+        "macro4": 0,
+        "macro5": 0,
+        "macro6": 0,
+        "macro7": 0,
+        "macro8": 0
+    },
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "ottTilt",
+            "amount": -0.78
+        },
+        {
+            "source": "Macro 1",
+            "dest": "highGain",
+            "amount": -0.52
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.45
+        },
+        {
+            "source": "Macro 2",
+            "dest": "ottDepth",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 2",
+            "dest": "midDownThresh",
+            "amount": -0.4
+        },
+        {
+            "source": "Macro 2",
+            "dest": "highDownThresh",
+            "amount": -0.34
+        },
+        {
+            "source": "Macro 3",
+            "dest": "clipDrive",
+            "amount": 0.82
+        },
+        {
+            "source": "Macro 3",
+            "dest": "clipPostTilt",
+            "amount": 0.7
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.38
+        },
+        {
+            "source": "Macro 4",
+            "dest": "lowGain",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 4",
+            "dest": "highGain",
+            "amount": -0.42
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.44
+        },
+        {
+            "source": "Macro 5",
+            "dest": "midGain",
+            "amount": -0.68
+        },
+        {
+            "source": "Macro 5",
+            "dest": "highGain",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 6",
+            "dest": "dispersion",
+            "amount": 0.92
+        },
+        {
+            "source": "Macro 6",
+            "dest": "chirpFocus",
+            "amount": -0.55
+        },
+        {
+            "source": "Macro 6",
+            "dest": "midGain",
+            "amount": -0.54
+        },
+        {
+            "source": "Macro 7",
+            "dest": "highGain",
+            "amount": 0.68
+        },
+        {
+            "source": "Macro 7",
+            "dest": "highXover",
+            "amount": -0.52
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.18
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -0.55
+        },
+        {
+            "source": "Macro 8",
+            "dest": "ottTilt",
+            "amount": -0.74
+        },
+        {
+            "source": "Macro 8",
+            "dest": "lowGain",
+            "amount": 0.2
+        },
+        {
+            "source": "Macro 1",
+            "dest": "clipPostTilt",
+            "amount": -0.62
+        },
+        {
+            "source": "Macro 2",
+            "dest": "lowDownThresh",
+            "amount": -0.24
+        },
+        {
+            "source": "Macro 3",
+            "dest": "clipKnee",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 4",
+            "dest": "lowXover",
+            "amount": -0.45
+        }
+    ]
+}

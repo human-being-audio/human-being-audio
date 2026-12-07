@@ -11,6 +11,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace hba::kit {
 
@@ -160,6 +161,21 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             int n = 120;
             ls >> n;
             std::printf("frame = %.2f ms over %d frames\n", shell.measureFrame(n), n);
+        } else if (cmd == "size") { // the editor at this percent of its design size, as the size menu shows it
+            float percent = 100.0f;
+            ls >> percent;
+            shell.showAt(percent / 100.0f);
+        } else if (cmd == "still") { // at rest: none of the next N frames redraws anything
+            int n = 60;
+            ls >> n;
+            std::vector<std::string> who;
+            if (const int redrawn = shell.framesRedrawn(n, &who); redrawn > 0) {
+                std::cerr << "still: " << redrawn << " of " << n << " frames redrawn, by";
+                for (const auto& name : who)
+                    std::cerr << " [" << name << "]";
+                std::cerr << "\n";
+                ++failures;
+            }
         } else if (cmd == "param") {
             std::string key;
             float v = 0.0f;
