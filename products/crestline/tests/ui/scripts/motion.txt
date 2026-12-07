@@ -1,0 +1,22 @@
+# Motion modulators, 32-slot Matrix (with via), Responses curve editor, Macro bar drag, and Library.
+focus 5 0
+tick 15
+shot motion-mod1.png
+focus 5 4
+tick 15
+shot motion-matrix.png
+expect route.1.via 0
+focus 5 5
+tick 15
+shot motion-responses.png
+# Macro 1 dragged up half travel, then double-clicked back to 0.
+down 148 776
+drag 148 686
+up 148 686
+expect macro1 0.5 0.03
+dbl 148 776
+up 148 776
+expect macro1 0 0.01
+focus 6 0
+tick 15
+shot library.png

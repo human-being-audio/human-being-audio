@@ -2,6 +2,7 @@ import aperture from "../../products/aperture/docs/parameters.json" with { type:
 import bench from "../../products/bench/docs/parameters.json" with { type: "json" };
 import conduit from "../../products/conduit/docs/parameters.json" with { type: "json" };
 import continuum from "../../products/continuum/docs/parameters.json" with { type: "json" };
+import crestline from "../../products/crestline/docs/parameters.json" with { type: "json" };
 import cutline from "../../products/cutline/docs/parameters.json" with { type: "json" };
 import datum from "../../products/datum/docs/parameters.json" with { type: "json" };
 import diptych from "../../products/diptych/docs/parameters.json" with { type: "json" };
@@ -21,6 +22,7 @@ import apertureManual from "./manuals/aperture.ts";
 import benchManual from "./manuals/bench.ts";
 import conduitManual from "./manuals/conduit.ts";
 import continuumManual from "./manuals/continuum.ts";
+import crestlineManual from "./manuals/crestline.ts";
 import cutlineManual from "./manuals/cutline.ts";
 import datumManual from "./manuals/datum.ts";
 import diptychManual from "./manuals/diptych.ts";
@@ -152,6 +154,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   bench: normalizeReference(bench),
   conduit: normalizeReference(conduit),
   continuum: normalizeReference(continuum),
+  crestline: normalizeReference(crestline),
   cutline: normalizeReference(cutline),
   datum: normalizeReference(datum),
   diptych: normalizeReference(diptych),
@@ -173,6 +176,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   bench: benchManual,
   conduit: conduitManual,
   continuum: continuumManual,
+  crestline: crestlineManual,
   cutline: cutlineManual,
   datum: datumManual,
   diptych: diptychManual,

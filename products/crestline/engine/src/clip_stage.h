@@ -1,0 +1,802 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Stage 3: 24-Band Bark Perceptual Masking Clipper with 8x HIIR Oversampled ADAA2 ceiling.
+//   - Precision mode: EXACT 64-sample latency across ALL 4 clip modes (Perceptual, Hard, Soft, Warm),
+//     ALL oversampling factors (1x, 4x, 8x), and bypassed state!
+//       * Perceptual: 65-tap Blackman-Harris 4-region Bark split (32 smp) + Bark-masking-allocated
+//         Signalsmith lookahead peak shaving (26 smp) + HIIR ADAA2 ceiling catch (6 smp) = 64 smp.
+//       * Hard / Soft / Warm: 58-sample alignment delay + HIIR ADAA2 (6 smp) = 64 smp.
+//   - Direct mode: 0-sample latency (parallel 24-band Bark masking analyzer still updates telemetry
+//     and guides Perceptual 4-region LR4 clipping without adding audio delay).
+#pragma once
+
+#include "cr/crest.h"
+#include "cr/nonblocking.h"
+
+#include <hba/dsp/adaa.h>
+#include <hba/dsp/bark_masking.h>
+#include <hba/dsp/control.h>
+#include <hba/dsp/crossover.h>
+#include <hba/dsp/gain.h>
+#include <hba/dsp/limiter.h>
+#include <hba/dsp/oversampling.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+
+namespace cr {
+
+struct ClipConfig {
+    bool enabled = true;
+    bool precisionMode = true;
+    ClipMode mode = ClipMode::perceptual;
+    OversampleChoice oversample = OversampleChoice::x8;
+    double driveDb = 0.0;
+    double threshDb = -1.0;
+    double knee01 = 0.35;
+    double masking01 = 0.85;
+    double mix01 = 1.0;
+    double postTiltDb = 0.0;
+};
+
+namespace detail {
+
+// Closed-form runtime-knee ADAA2 soft-clipper (exact C^2 softClip(u, knee, 1.0) antiderivatives).
+class RuntimeSoftClipAdaa2 {
+  public:
+    void reset() noexcept CR_NONBLOCKING {
+        x1_ = x2_ = 0.0;
+        f2_1_ = d1_1_ = 0.0;
+        lastKnee_ = 0.72;
+    }
+
+    double process(double x0, double knee) noexcept CR_NONBLOCKING {
+        const double k = std::clamp(knee, 0.05, 0.995);
+        if (std::abs(k - lastKnee_) > 1.0e-5) {
+            lastKnee_ = k;
+            f2_1_ = ad2(x1_, k);
+            const double diff = x1_ - x2_;
+            d1_1_ = std::abs(diff) > 1.0e-5 ? (f2_1_ - ad2(x2_, k)) / diff : ad1(0.5 * (x1_ + x2_), k);
+        }
+
+        const double f2_0 = ad2(x0, k);
+        const double diff01 = x0 - x1_;
+        const double d1_0 = std::abs(diff01) > 1.0e-5 ? (f2_0 - f2_1_) / diff01 : ad1(0.5 * (x0 + x1_), k);
+        const double diff02 = x0 - x2_;
+
+        double y = 0.0;
+        if (std::abs(diff02) > 1.0e-4) {
+            y = 2.0 * (d1_0 - d1_1_) / diff02;
+        } else {
+            const double xBar = 0.5 * (x0 + x2_);
+            const double delta = xBar - x1_;
+            if (std::abs(delta) > 1.0e-4) {
+                const double f2Bar = ad2(xBar, k);
+                const double d1Bar = (f2Bar - f2_1_) / delta;
+                y = 2.0 * (ad1(xBar, k) - d1Bar) / delta;
+            } else {
+                y = eval((x0 + x1_ + x2_) * (1.0 / 3.0), k);
+            }
+        }
+
+        x2_ = x1_;
+        x1_ = x0;
+        f2_1_ = f2_0;
+        d1_1_ = d1_0;
+        return y;
+    }
+
+    static double eval(double u, double k) noexcept CR_NONBLOCKING { return hba::dsp::softClip(u, k, 1.0); }
+
+    static double ad1(double u, double k) noexcept CR_NONBLOCKING {
+        const double a = std::abs(u);
+        if (a <= k)
+            return 0.5 * a * a;
+        const double r = 1.0 - k;
+        const double t = a - k;
+        return 0.5 * k * k + k * t + r * r * hba::dsp::TanhShaper::ad1(t / r);
+    }
+
+    static double ad2(double u, double k) noexcept CR_NONBLOCKING {
+        const double a = std::abs(u);
+        double val = 0.0;
+        if (a <= k) {
+            val = (1.0 / 6.0) * a * a * a;
+        } else {
+            const double r = 1.0 - k;
+            const double t = a - k;
+            val = (1.0 / 6.0) * k * k * k + 0.5 * k * k * t + 0.5 * k * t * t +
+                  r * r * r * hba::dsp::TanhShaper::ad2(t / r);
+        }
+        return u < 0.0 ? -val : val;
+    }
+
+  private:
+    double x1_ = 0.0;
+    double x2_ = 0.0;
+    double f2_1_ = 0.0;
+    double d1_1_ = 0.0;
+    double lastKnee_ = 0.72;
+};
+
+// Fixed-capacity non-allocating monotonic-queue sliding minimum over `W` samples.
+template <int MaxW> class FixedMovingMin {
+  public:
+    void prepare(int window) noexcept CR_NONBLOCKING {
+        window_ = std::clamp(window, 1, MaxW);
+        reset();
+    }
+    void reset() noexcept CR_NONBLOCKING {
+        head_ = tail_ = count_ = 0;
+        index_ = 0;
+    }
+    double process(double x) noexcept CR_NONBLOCKING {
+        const double v = std::isfinite(x) ? x : 1.0;
+        const int cap = window_ + 1;
+        while (count_ > 0) {
+            const int back = tail_ == 0 ? cap - 1 : tail_ - 1;
+            if (vals_[static_cast<std::size_t>(back)] < v)
+                break;
+            tail_ = back;
+            --count_;
+        }
+        vals_[static_cast<std::size_t>(tail_)] = v;
+        idxs_[static_cast<std::size_t>(tail_)] = index_;
+        tail_ = (tail_ + 1 == cap) ? 0 : tail_ + 1;
+        ++count_;
+        while (idxs_[static_cast<std::size_t>(head_)] <= index_ - window_) {
+            head_ = (head_ + 1 == cap) ? 0 : head_ + 1;
+            --count_;
+        }
+        ++index_;
+        return vals_[static_cast<std::size_t>(head_)];
+    }
+
+  private:
+    std::array<double, MaxW + 1> vals_{};
+    std::array<std::int64_t, MaxW + 1> idxs_{};
+    int window_ = 1;
+    int head_ = 0;
+    int tail_ = 0;
+    int count_ = 0;
+    std::int64_t index_ = 0;
+};
+
+// Fixed-capacity non-allocating integer delay line.
+template <int MaxD> class FixedDelay {
+  public:
+    void setDelay(int delay) noexcept CR_NONBLOCKING {
+        delay_ = std::clamp(delay, 0, MaxD);
+        reset();
+    }
+    void reset() noexcept CR_NONBLOCKING {
+        buf_.fill(0.0);
+        pos_ = 0;
+    }
+    double process(double x) noexcept CR_NONBLOCKING {
+        if (delay_ == 0)
+            return x;
+        buf_[static_cast<std::size_t>(pos_)] = x;
+        int read = pos_ + 1;
+        if (read > delay_)
+            read = 0;
+        const double out = buf_[static_cast<std::size_t>(read)];
+        pos_ = read;
+        return out;
+    }
+
+  private:
+    std::array<double, MaxD + 1> buf_{};
+    int delay_ = 0;
+    int pos_ = 0;
+};
+
+} // namespace detail
+
+class ClipStage {
+  public:
+    static constexpr int kPrecisionDelay = 64;
+    static constexpr int kOsDelay = 6;
+    static constexpr int kLaWindow = law::kBarkLookaheadSamples; // 27 -> 26 smp delay
+    static constexpr int kLaDelay = kLaWindow - 1;               // 26 smp
+    static constexpr int kFirDelay = law::kBarkFirHalf;          // 32 smp
+    static_assert(kFirDelay + kLaDelay + kOsDelay == kPrecisionDelay, "Stage 3 precision delay must equal 64 samples");
+
+    void prepare(double sampleRate) noexcept {
+        sampleRate_ = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
+        barkIn_.prepare(sampleRate_);
+        barkErr_.prepare(sampleRate_);
+        for (int b = 0; b < 3; ++b) {
+            law::designBlackmanHarrisLowpass<law::kBarkFirHalf>(barkFir_[static_cast<std::size_t>(b)],
+                                                                law::kBarkClipSplitsHz[static_cast<std::size_t>(b)],
+                                                                sampleRate_);
+            lr4SplitCoefs_[static_cast<std::size_t>(b)] =
+                hba::dsp::butterworth(law::kBarkClipSplitsHz[static_cast<std::size_t>(b)], sampleRate_);
+        }
+
+        os8L_.prepare(8);
+        os8R_.prepare(8);
+        os4L_.prepare(4);
+        os4R_.prepare(4);
+
+        dcL_.prepare(12.0, sampleRate_);
+        dcR_.prepare(12.0, sampleRate_);
+
+        dryAlignL_.setDelay(kPrecisionDelay);
+        dryAlignR_.setDelay(kPrecisionDelay);
+        nonPercAlignL_.setDelay(kPrecisionDelay - kOsDelay);
+        nonPercAlignR_.setDelay(kPrecisionDelay - kOsDelay);
+        os1PadL_.setDelay(kOsDelay - 1);
+        os1PadR_.setDelay(kOsDelay - 1);
+
+        for (int r = 0; r < 4; ++r) {
+            const auto ur = static_cast<std::size_t>(r);
+            bandDelayL_[ur].setDelay(kLaDelay);
+            bandDelayR_[ur].setDelay(kLaDelay);
+            bandMin_[ur].prepare(kLaWindow);
+        }
+
+        // Ultra-fast 1.2 ms release per Bark region eliminates pumping while preventing harmonic splatter.
+        barkRelCoef_ = hba::dsp::onePoleCoef(0.0012, 1.0 / sampleRate_);
+        directRelCoef_ = hba::dsp::onePoleCoef(0.0040, 1.0 / sampleRate_);
+        shaveRelCoef_ = hba::dsp::onePoleCoef(0.080, 1.0 / sampleRate_);
+        shaveEnvRelCoef_ = hba::dsp::onePoleCoef(0.008, 1.0 / sampleRate_);
+        reset();
+    }
+
+    void reset() noexcept CR_NONBLOCKING {
+        barkIn_.reset();
+        barkErr_.reset();
+        firRingL_.fill(0.0);
+        firRingR_.fill(0.0);
+        firPos_ = 0;
+
+        for (auto& s : lr4L_)
+            s.reset();
+        for (auto& s : lr4R_)
+            s.reset();
+        for (auto& a : lr4ApL_)
+            a.reset();
+        for (auto& a : lr4ApR_)
+            a.reset();
+
+        os8L_.reset();
+        os8R_.reset();
+        os4L_.reset();
+        os4R_.reset();
+        hardAdaaL_.reset();
+        hardAdaaR_.reset();
+        softAdaaL_.reset();
+        softAdaaR_.reset();
+        warmAdaaL_.reset();
+        warmAdaaR_.reset();
+        percAdaaL_.reset();
+        percAdaaR_.reset();
+
+        dcL_.reset();
+        dcR_.reset();
+        tiltL_.reset();
+        tiltR_.reset();
+
+        dryAlignL_.reset();
+        dryAlignR_.reset();
+        nonPercAlignL_.reset();
+        nonPercAlignR_.reset();
+        os1PadL_.reset();
+        os1PadR_.reset();
+        wasBypassed_ = false;
+        lastMode_ = cfg_.mode;
+        lastOversample_ = cfg_.oversample;
+
+        for (int r = 0; r < 4; ++r) {
+            const auto ur = static_cast<std::size_t>(r);
+            bandDelayL_[ur].reset();
+            bandDelayR_[ur].reset();
+            bandMin_[ur].reset();
+            bandBox_[ur].fill(1.0);
+            bandBoxSum_[ur] = static_cast<double>(kLaWindow);
+            bandBoxPos_[ur] = 0;
+            bandRel_[ur] = 1.0;
+            bandPrevReq_[ur] = 1.0;
+            directEnv_[ur] = 1.0;
+        }
+        regionMask_.fill(1.0e-6);
+        barkHeadroomDb_.fill(24.0f);
+        shaveDb_ = 0.0;
+        shaveInEnv_ = 0.0;
+        shaveOutEnv_ = 0.0;
+    }
+
+    void updateConfig(const ClipConfig& cfg) noexcept CR_NONBLOCKING {
+        cfg_ = cfg;
+        driveLin_ = hba::dsp::dbToGain(std::clamp(cfg.driveDb, 0.0, 24.0));
+        threshLin_ = std::max(hba::dsp::dbToGain(std::clamp(cfg.threshDb, -18.0, 0.0)), 0.05);
+        invThresh_ = 1.0 / threshLin_;
+        tiltCoefs_ = law::TiltCoefs::make(cfg.postTiltDb, sampleRate_);
+    }
+
+    void process(double& left, double& right) noexcept CR_NONBLOCKING {
+        const double rawL = left;
+        const double rawR = right;
+
+        // Always feed the real-time 24-band Bark masking analyzer (zero audio delay).
+        if (barkIn_.processSample(static_cast<float>(rawL), static_cast<float>(rawR)))
+            refreshBarkRegions();
+
+        const double dryL = cfg_.precisionMode ? dryAlignL_.process(rawL) : rawL;
+        const double dryR = cfg_.precisionMode ? dryAlignR_.process(rawR) : rawR;
+
+        const bool bypassed = !cfg_.enabled || cfg_.mix01 <= 1.0e-6;
+        if (bypassed) {
+            if (!wasBypassed_) {
+                resetShaperState();
+                wasBypassed_ = true;
+            }
+            // Keep alignment lines synchronized when toggled off.
+            if (cfg_.precisionMode) {
+                (void)nonPercAlignL_.process(rawL);
+                (void)nonPercAlignR_.process(rawR);
+                pushFirRing(rawL, rawR);
+            }
+            barkErr_.processSample(0.0f, 0.0f);
+            shaveInEnv_ *= (1.0 - shaveEnvRelCoef_);
+            shaveOutEnv_ *= (1.0 - shaveEnvRelCoef_);
+            shaveDb_ *= (1.0 - shaveRelCoef_);
+            left = dryL;
+            right = dryR;
+            return;
+        }
+        if (wasBypassed_ || cfg_.mode != lastMode_ || cfg_.oversample != lastOversample_) {
+            resetShaperState();
+            wasBypassed_ = false;
+            lastMode_ = cfg_.mode;
+            lastOversample_ = cfg_.oversample;
+        }
+
+        double wetL = rawL;
+        double wetR = rawR;
+
+        if (cfg_.precisionMode) {
+            // Exact 64-sample precision path across every clip mode.
+            if (cfg_.mode == ClipMode::perceptual) {
+                (void)nonPercAlignL_.process(rawL);
+                (void)nonPercAlignR_.process(rawR);
+                processPerceptualPrecision(rawL, rawR, wetL, wetR);
+            } else {
+                pushFirRing(rawL, rawR);
+                const double alignedL = nonPercAlignL_.process(rawL);
+                const double alignedR = nonPercAlignR_.process(rawR);
+                processShaperOversampled(alignedL * driveLin_, alignedR * driveLin_, cfg_.mode, wetL, wetR);
+            }
+        } else {
+            // Direct (0-sample) path.
+            if (cfg_.mode == ClipMode::perceptual) {
+                processPerceptualDirect(rawL, rawR, wetL, wetR);
+            } else {
+                wetL = law::evalClipTransfer(rawL, cfg_.mode, cfg_.driveDb, cfg_.threshDb, cfg_.knee01);
+                wetR = law::evalClipTransfer(rawR, cfg_.mode, cfg_.driveDb, cfg_.threshDb, cfg_.knee01);
+                if (cfg_.mode == ClipMode::warm) {
+                    wetL = dcL_.process(wetL);
+                    wetR = dcR_.process(wetR);
+                }
+            }
+        }
+
+        // Optional tonal shaping of clipped output.
+        if (std::abs(cfg_.postTiltDb) > 1.0e-4) {
+            wetL = tiltL_.process(tiltCoefs_, wetL);
+            wetR = tiltR_.process(tiltCoefs_, wetR);
+        }
+
+        // Measure clipping residual relative to driven linear dry for live 24-band Bark headroom meter.
+        const double linL = dryL * driveLin_;
+        const double linR = dryR * driveLin_;
+        const double errL = wetL - linL;
+        const double errR = wetR - linR;
+        if (barkErr_.processSample(static_cast<float>(errL), static_cast<float>(errR)))
+            refreshBarkHeadroom();
+
+        const double inPk = std::max(std::abs(linL), std::abs(linR));
+        const double outPk = std::max(std::abs(wetL), std::abs(wetR));
+        // Compare short peak envelopes instead of sample-by-sample ratios so fractional HIIR phase
+        // delay at zero crossings cannot inflate the shave readout.
+        shaveInEnv_ = inPk > shaveInEnv_ ? inPk : shaveInEnv_ + shaveEnvRelCoef_ * (inPk - shaveInEnv_);
+        shaveOutEnv_ = outPk > shaveOutEnv_ ? outPk : shaveOutEnv_ + shaveEnvRelCoef_ * (outPk - shaveOutEnv_);
+        const double instShave = (shaveInEnv_ > threshLin_ * 0.7 && shaveInEnv_ > shaveOutEnv_ + 1.0e-5)
+                                     ? std::min(24.0, hba::dsp::gainToDb(shaveInEnv_ / std::max(shaveOutEnv_, 1.0e-4)))
+                                     : 0.0;
+        shaveDb_ = instShave > shaveDb_ ? instShave : shaveDb_ + shaveRelCoef_ * (instShave - shaveDb_);
+
+        const double mix = std::clamp(cfg_.mix01, 0.0, 1.0);
+        left = dryL + mix * (wetL - dryL);
+        right = dryR + mix * (wetR - dryR);
+    }
+
+    double shaveDb() const noexcept CR_NONBLOCKING { return shaveDb_; }
+    const hba::dsp::BarkMaskingAnalyzer& barkAnalyzer() const noexcept CR_NONBLOCKING { return barkIn_; }
+    const std::array<float, hba::dsp::kBarkCount>& barkHeadroomDb() const noexcept CR_NONBLOCKING {
+        return barkHeadroomDb_;
+    }
+
+  private:
+    void pushFirRing(double l, double r) noexcept CR_NONBLOCKING {
+        firRingL_[static_cast<std::size_t>(firPos_)] = l;
+        firRingR_[static_cast<std::size_t>(firPos_)] = r;
+        firPos_ = (firPos_ + 1) % law::kBarkFirTaps;
+    }
+
+    void refreshBarkRegions() noexcept CR_NONBLOCKING {
+        const auto& m = barkIn_.maskPower();
+        // Map the 24 Zwicker critical bands to our 4 linear-phase Bark regions:
+        //   Region 0: Bark 0..2  (20..300 Hz)
+        //   Region 1: Bark 3..9  (300..1270 Hz)
+        //   Region 2: Bark 10..17 (1270..4400 Hz)
+        //   Region 3: Bark 18..23 (4400..20000 Hz)
+        double r0 = 0.0, r1 = 0.0, r2 = 0.0, r3 = 0.0;
+        for (int b = 0; b <= 2; ++b)
+            r0 += m[static_cast<std::size_t>(b)];
+        for (int b = 3; b <= 9; ++b)
+            r1 += m[static_cast<std::size_t>(b)];
+        for (int b = 10; b <= 17; ++b)
+            r2 += m[static_cast<std::size_t>(b)];
+        for (int b = 18; b < hba::dsp::kBarkCount; ++b)
+            r3 += m[static_cast<std::size_t>(b)];
+        regionMask_[0] = std::max(r0, 1.0e-14);
+        regionMask_[1] = std::max(r1, 1.0e-14);
+        regionMask_[2] = std::max(r2, 1.0e-14);
+        regionMask_[3] = std::max(r3, 1.0e-14);
+    }
+
+    void refreshBarkHeadroom() noexcept CR_NONBLOCKING {
+        const auto& mIn = barkIn_.maskPower();
+        const auto& ath = barkIn_.athPower();
+        const auto& dist = barkErr_.bandPower();
+        const double gainSq = driveLin_ * driveLin_;
+        for (int b = 0; b < hba::dsp::kBarkCount; ++b) {
+            const auto ub = static_cast<std::size_t>(b);
+            const double thresh = std::max(mIn[ub] * gainSq, ath[ub]);
+            const double ratio = thresh / std::max(dist[ub], 1.0e-18);
+            // Positive dB = distortion stays cleanly below the masking threshold; negative = audible over.
+            barkHeadroomDb_[ub] = static_cast<float>(std::clamp(10.0 * std::log10(ratio), -24.0, 36.0));
+        }
+    }
+
+    void processPerceptualPrecision(double rawL, double rawR, double& outL, double& outR) noexcept CR_NONBLOCKING {
+        // 1) 65-tap symmetric Blackman-Harris 4-region linear-phase Bark split (exact 32-sample delay).
+        firRingL_[static_cast<std::size_t>(firPos_)] = rawL;
+        firRingR_[static_cast<std::size_t>(firPos_)] = rawR;
+        const int cIdx = (firPos_ - kFirDelay + law::kBarkFirTaps) % law::kBarkFirTaps;
+        const double cL = firRingL_[static_cast<std::size_t>(cIdx)];
+        const double cR = firRingR_[static_cast<std::size_t>(cIdx)];
+
+        std::array<double, 3> lpL{};
+        std::array<double, 3> lpR{};
+        for (std::size_t f = 0; f < 3; ++f) {
+            const double wc = barkFir_[f][static_cast<std::size_t>(kFirDelay)];
+            lpL[f] = wc * cL;
+            lpR[f] = wc * cR;
+        }
+        for (int m = 1; m <= kFirDelay; ++m) {
+            int iA = cIdx - m;
+            if (iA < 0)
+                iA += law::kBarkFirTaps;
+            int iB = cIdx + m;
+            if (iB >= law::kBarkFirTaps)
+                iB -= law::kBarkFirTaps;
+            const double sL = firRingL_[static_cast<std::size_t>(iA)] + firRingL_[static_cast<std::size_t>(iB)];
+            const double sR = firRingR_[static_cast<std::size_t>(iA)] + firRingR_[static_cast<std::size_t>(iB)];
+            const auto tapIdx = static_cast<std::size_t>(kFirDelay + m);
+            for (std::size_t f = 0; f < 3; ++f) {
+                const double w = barkFir_[f][tapIdx];
+                lpL[f] += w * sL;
+                lpR[f] += w * sR;
+            }
+        }
+        firPos_ = (firPos_ + 1) % law::kBarkFirTaps;
+
+        std::array<double, 4> regL{lpL[0] * driveLin_, (lpL[1] - lpL[0]) * driveLin_, (lpL[2] - lpL[1]) * driveLin_,
+                                   (cL - lpL[2]) * driveLin_};
+        std::array<double, 4> regR{lpR[0] * driveLin_, (lpR[1] - lpR[0]) * driveLin_, (lpR[2] - lpR[1]) * driveLin_,
+                                   (cR - lpR[2]) * driveLin_};
+
+        // 2) Allocate any broadband peak overshoot across the 4 Bark regions strictly in proportion
+        //    to each region's simultaneous masking capacity (leaving exposed quiet bands untouched).
+        const double sumL = regL[0] + regL[1] + regL[2] + regL[3];
+        const double sumR = regR[0] + regR[1] + regR[2] + regR[3];
+        const double maskAmt = std::clamp(cfg_.masking01, 0.0, 1.0);
+        const double expo = 0.75 * maskAmt;
+        const double targetCeil = threshLin_;
+
+        std::array<double, 4> req{1.0, 1.0, 1.0, 1.0};
+        const auto allocateChannel = [&](double sum, const std::array<double, 4>& reg) noexcept CR_NONBLOCKING {
+            const double aSum = std::abs(sum);
+            if (aSum <= targetCeil || maskAmt <= 1.0e-5)
+                return;
+            const double overshoot = (aSum - targetCeil) * maskAmt;
+            const double sgn = sum >= 0.0 ? 1.0 : -1.0;
+            std::array<double, 4> weights{};
+            double wSum = 0.0;
+            for (std::size_t r = 0; r < 4; ++r) {
+                const double contrib = std::max(0.0, sgn * reg[r]);
+                const double maskW = std::pow(regionMask_[r], expo) + 1.0e-12;
+                weights[r] = contrib * maskW;
+                wSum += weights[r];
+            }
+            if (wSum <= 1.0e-15)
+                return;
+            for (std::size_t r = 0; r < 4; ++r) {
+                if (weights[r] <= 0.0)
+                    continue;
+                const double contrib = sgn * reg[r];
+                const double cut = overshoot * (weights[r] / wSum);
+                const double g = std::clamp((contrib - cut) / std::max(contrib, 1.0e-9), 0.12, 1.0);
+                req[r] = std::min(req[r], g);
+            }
+        };
+        allocateChannel(sumL, regL);
+        allocateChannel(sumR, regR);
+
+        // 3) Signalsmith 27-sample lookahead smooth gain per Bark region (exact 26-sample delay).
+        double combL = 0.0;
+        double combR = 0.0;
+        for (std::size_t r = 0; r < 4; ++r) {
+            const double covering = std::min(req[r], bandPrevReq_[r]);
+            bandPrevReq_[r] = req[r];
+            const double held = bandMin_[r].process(covering);
+            bandRel_[r] = held < bandRel_[r] ? held : bandRel_[r] + barkRelCoef_ * (held - bandRel_[r]);
+
+            const auto pos = static_cast<std::size_t>(bandBoxPos_[r]);
+            bandBoxSum_[r] += bandRel_[r] - bandBox_[r][pos];
+            bandBox_[r][pos] = bandRel_[r];
+            bandBoxPos_[r] = (bandBoxPos_[r] + 1 == kLaWindow) ? 0 : bandBoxPos_[r] + 1;
+            if (bandBoxPos_[r] == 0) {
+                double exact = 0.0;
+                for (double v : bandBox_[r])
+                    exact += v;
+                bandBoxSum_[r] = exact;
+            }
+            const double gSm = std::clamp(bandBoxSum_[r] / static_cast<double>(kLaWindow), 0.0, 1.0);
+            combL += bandDelayL_[r].process(regL[r]) * gSm;
+            combR += bandDelayR_[r].process(regR[r]) * gSm;
+        }
+
+        // 4) Final 8x/4x/1x HIIR oversampled ADAA2 ceiling catch (exact 6-sample delay).
+        processShaperOversampled(combL, combR, ClipMode::perceptual, outL, outR);
+    }
+
+    void processPerceptualDirect(double rawL, double rawR, double& outL, double& outR) noexcept CR_NONBLOCKING {
+        // Direct (0-sample) mode: 4-region LR4 split with Bark-weighted fast peak reduction.
+        std::array<double, 4> regL{};
+        std::array<double, 4> regR{};
+        double hi1L = 0.0, hi1R = 0.0, hi2L = 0.0, hi2R = 0.0;
+        lr4L_[0].process(lr4SplitCoefs_[0], rawL, regL[0], hi1L);
+        lr4R_[0].process(lr4SplitCoefs_[0], rawR, regR[0], hi1R);
+        lr4L_[1].process(lr4SplitCoefs_[1], hi1L, regL[1], hi2L);
+        lr4R_[1].process(lr4SplitCoefs_[1], hi1R, regR[1], hi2R);
+        lr4L_[2].process(lr4SplitCoefs_[2], hi2L, regL[2], regL[3]);
+        lr4R_[2].process(lr4SplitCoefs_[2], hi2R, regR[2], regR[3]);
+        regL[0] = lr4ApL_[1].process(lr4SplitCoefs_[2], lr4ApL_[0].process(lr4SplitCoefs_[1], regL[0]));
+        regR[0] = lr4ApR_[1].process(lr4SplitCoefs_[2], lr4ApR_[0].process(lr4SplitCoefs_[1], regR[0]));
+        regL[1] = lr4ApL_[2].process(lr4SplitCoefs_[2], regL[1]);
+        regR[1] = lr4ApR_[2].process(lr4SplitCoefs_[2], regR[1]);
+
+        for (std::size_t r = 0; r < 4; ++r) {
+            regL[r] *= driveLin_;
+            regR[r] *= driveLin_;
+        }
+
+        const double sumL = regL[0] + regL[1] + regL[2] + regL[3];
+        const double sumR = regR[0] + regR[1] + regR[2] + regR[3];
+        const double maskAmt = std::clamp(cfg_.masking01, 0.0, 1.0);
+        const double expo = 0.75 * maskAmt;
+        std::array<double, 4> req{1.0, 1.0, 1.0, 1.0};
+
+        const auto alloc = [&](double sum, const std::array<double, 4>& reg) noexcept CR_NONBLOCKING {
+            const double aSum = std::abs(sum);
+            if (aSum <= threshLin_ || maskAmt <= 1.0e-5)
+                return;
+            const double ov = (aSum - threshLin_) * maskAmt;
+            const double sgn = sum >= 0.0 ? 1.0 : -1.0;
+            std::array<double, 4> w{};
+            double wSum = 0.0;
+            for (std::size_t r = 0; r < 4; ++r) {
+                const double c = std::max(0.0, sgn * reg[r]);
+                w[r] = c * (std::pow(regionMask_[r], expo) + 1.0e-12);
+                wSum += w[r];
+            }
+            if (wSum <= 1.0e-15)
+                return;
+            for (std::size_t r = 0; r < 4; ++r) {
+                if (w[r] > 0.0) {
+                    const double c = sgn * reg[r];
+                    const double g = std::clamp((c - ov * (w[r] / wSum)) / std::max(c, 1.0e-9), 0.12, 1.0);
+                    req[r] = std::min(req[r], g);
+                }
+            }
+        };
+        alloc(sumL, regL);
+        alloc(sumR, regR);
+
+        double combL = 0.0, combR = 0.0;
+        for (std::size_t r = 0; r < 4; ++r) {
+            directEnv_[r] = req[r] < directEnv_[r] ? req[r] : directEnv_[r] + directRelCoef_ * (req[r] - directEnv_[r]);
+            combL += regL[r] * directEnv_[r];
+            combR += regR[r] * directEnv_[r];
+        }
+        const double kPos = 0.96 - 0.30 * cfg_.knee01;
+        outL = hba::dsp::softClip(combL * invThresh_, kPos, 1.0) * threshLin_;
+        outR = hba::dsp::softClip(combR * invThresh_, kPos, 1.0) * threshLin_;
+    }
+
+    double shapeSample(double u, ClipMode mode, bool isLeft) noexcept CR_NONBLOCKING {
+        switch (mode) {
+        case ClipMode::hard:
+            return isLeft ? hardAdaaL_.process(u) : hardAdaaR_.process(u);
+        case ClipMode::soft: {
+            const double kPos = 0.95 - 0.60 * cfg_.knee01;
+            return isLeft ? softAdaaL_.process(u, kPos) : softAdaaR_.process(u, kPos);
+        }
+        case ClipMode::warm: {
+            // Unity-slope C^2 asymmetric ADAA2 blend strictly bounded in (-1, +1) with zero post-ADAA2 clamp.
+            const double kPos = 0.72 - 0.32 * cfg_.knee01;
+            const double w = 0.35 + 0.55 * cfg_.knee01;
+            const double asym = isLeft ? warmAdaaL_.process(u) : warmAdaaR_.process(u);
+            const double soft = isLeft ? softAdaaL_.process(u, kPos) : softAdaaR_.process(u, kPos);
+            return (1.0 - w) * soft + w * asym;
+        }
+        case ClipMode::perceptual: {
+            const double kPos = 0.96 - 0.30 * cfg_.knee01;
+            return isLeft ? percAdaaL_.process(u, kPos) : percAdaaR_.process(u, kPos);
+        }
+        }
+        return u;
+    }
+
+    void processShaperOversampled(double inL, double inR, ClipMode mode, double& outL,
+                                  double& outR) noexcept CR_NONBLOCKING {
+        const double uL = inL * invThresh_;
+        const double uR = inR * invThresh_;
+
+        if (cfg_.oversample == OversampleChoice::x1) {
+            const double pL = os1PadL_.process(uL);
+            const double pR = os1PadR_.process(uR);
+            outL = shapeSample(pL, mode, true) * threshLin_;
+            outR = shapeSample(pR, mode, false) * threshLin_;
+        } else if (cfg_.oversample == OversampleChoice::x4) {
+            std::array<float, 8> bufL{};
+            std::array<float, 8> bufR{};
+            os4L_.up(static_cast<float>(uL), bufL.data());
+            os4R_.up(static_cast<float>(uR), bufR.data());
+            for (int i = 0; i < 4; ++i) {
+                const auto ui = static_cast<std::size_t>(i);
+                bufL[ui] = static_cast<float>(shapeSample(static_cast<double>(bufL[ui]), mode, true));
+                bufR[ui] = static_cast<float>(shapeSample(static_cast<double>(bufR[ui]), mode, false));
+            }
+            outL = static_cast<double>(os4L_.down(bufL.data())) * threshLin_;
+            outR = static_cast<double>(os4R_.down(bufR.data())) * threshLin_;
+        } else {
+            std::array<float, 8> bufL{};
+            std::array<float, 8> bufR{};
+            os8L_.up(static_cast<float>(uL), bufL.data());
+            os8R_.up(static_cast<float>(uR), bufR.data());
+            for (int i = 0; i < 8; ++i) {
+                const auto ui = static_cast<std::size_t>(i);
+                bufL[ui] = static_cast<float>(shapeSample(static_cast<double>(bufL[ui]), mode, true));
+                bufR[ui] = static_cast<float>(shapeSample(static_cast<double>(bufR[ui]), mode, false));
+            }
+            outL = static_cast<double>(os8L_.down(bufL.data())) * threshLin_;
+            outR = static_cast<double>(os8R_.down(bufR.data())) * threshLin_;
+        }
+
+        if (mode == ClipMode::warm) {
+            outL = dcL_.process(outL);
+            outR = dcR_.process(outR);
+        }
+    }
+
+    double sampleRate_ = 48000.0;
+    ClipConfig cfg_{};
+    double driveLin_ = 1.0;
+    double threshLin_ = 0.89125;
+    double invThresh_ = 1.12202;
+
+    hba::dsp::BarkMaskingAnalyzer barkIn_{};
+    hba::dsp::BarkMaskingAnalyzer barkErr_{};
+    std::array<double, 4> regionMask_{1.0e-6, 1.0e-6, 1.0e-6, 1.0e-6};
+    std::array<float, hba::dsp::kBarkCount> barkHeadroomDb_{};
+
+    std::array<std::array<double, law::kBarkFirTaps>, 3> barkFir_{};
+    std::array<double, law::kBarkFirTaps> firRingL_{};
+    std::array<double, law::kBarkFirTaps> firRingR_{};
+    int firPos_ = 0;
+
+    std::array<hba::dsp::SvfCoefs, 3> lr4SplitCoefs_{};
+    std::array<hba::dsp::Lr4Split, 3> lr4L_{};
+    std::array<hba::dsp::Lr4Split, 3> lr4R_{};
+    std::array<hba::dsp::Lr4Allpass, 3> lr4ApL_{};
+    std::array<hba::dsp::Lr4Allpass, 3> lr4ApR_{};
+
+    std::array<detail::FixedDelay<kLaDelay>, 4> bandDelayL_{};
+    std::array<detail::FixedDelay<kLaDelay>, 4> bandDelayR_{};
+    std::array<detail::FixedMovingMin<kLaWindow>, 4> bandMin_{};
+    std::array<std::array<double, kLaWindow>, 4> bandBox_{};
+    std::array<double, 4> bandBoxSum_{};
+    std::array<int, 4> bandBoxPos_{};
+    std::array<double, 4> bandRel_{};
+    std::array<double, 4> bandPrevReq_{};
+    std::array<double, 4> directEnv_{};
+    double barkRelCoef_ = 0.02;
+    double directRelCoef_ = 0.01;
+
+    hba::dsp::Oversampler os8L_{};
+    hba::dsp::Oversampler os8R_{};
+    hba::dsp::Oversampler os4L_{};
+    hba::dsp::Oversampler os4R_{};
+    hba::dsp::Adaa2<hba::dsp::HardClipShaper> hardAdaaL_{};
+    hba::dsp::Adaa2<hba::dsp::HardClipShaper> hardAdaaR_{};
+    detail::RuntimeSoftClipAdaa2 softAdaaL_{};
+    detail::RuntimeSoftClipAdaa2 softAdaaR_{};
+    hba::dsp::Adaa2<hba::dsp::AsymLightShaper> warmAdaaL_{};
+    hba::dsp::Adaa2<hba::dsp::AsymLightShaper> warmAdaaR_{};
+    detail::RuntimeSoftClipAdaa2 percAdaaL_{};
+    detail::RuntimeSoftClipAdaa2 percAdaaR_{};
+
+    hba::dsp::DcBlocker dcL_{};
+    hba::dsp::DcBlocker dcR_{};
+    law::TiltCoefs tiltCoefs_{};
+    law::TiltState tiltL_{};
+    law::TiltState tiltR_{};
+
+    void resetShaperState() noexcept CR_NONBLOCKING {
+        os8L_.reset();
+        os8R_.reset();
+        os4L_.reset();
+        os4R_.reset();
+        hardAdaaL_.reset();
+        hardAdaaR_.reset();
+        softAdaaL_.reset();
+        softAdaaR_.reset();
+        warmAdaaL_.reset();
+        warmAdaaR_.reset();
+        percAdaaL_.reset();
+        percAdaaR_.reset();
+        os1PadL_.reset();
+        os1PadR_.reset();
+        dcL_.reset();
+        dcR_.reset();
+        tiltL_.reset();
+        tiltR_.reset();
+        for (int r = 0; r < 4; ++r) {
+            const auto ur = static_cast<std::size_t>(r);
+            bandDelayL_[ur].reset();
+            bandDelayR_[ur].reset();
+            bandMin_[ur].reset();
+            bandBox_[ur].fill(1.0);
+            bandBoxSum_[ur] = static_cast<double>(kLaWindow);
+            bandBoxPos_[ur] = 0;
+            bandRel_[ur] = 1.0;
+            bandPrevReq_[ur] = 1.0;
+            directEnv_[ur] = 1.0;
+        }
+    }
+
+    detail::FixedDelay<kPrecisionDelay> dryAlignL_{};
+    detail::FixedDelay<kPrecisionDelay> dryAlignR_{};
+    detail::FixedDelay<kPrecisionDelay - kOsDelay> nonPercAlignL_{};
+    detail::FixedDelay<kPrecisionDelay - kOsDelay> nonPercAlignR_{};
+    detail::FixedDelay<kOsDelay> os1PadL_{};
+    detail::FixedDelay<kOsDelay> os1PadR_{};
+    bool wasBypassed_ = false;
+    ClipMode lastMode_ = ClipMode::perceptual;
+    OversampleChoice lastOversample_ = OversampleChoice::x8;
+
+    double shaveDb_ = 0.0;
+    double shaveRelCoef_ = 0.0005;
+    double shaveEnvRelCoef_ = 0.0025;
+    double shaveInEnv_ = 0.0;
+    double shaveOutEnv_ = 0.0;
+};
+
+} // namespace cr
