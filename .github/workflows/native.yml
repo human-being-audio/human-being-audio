@@ -410,7 +410,7 @@ jobs:
     uses: ./.github/workflows/macos-product.yml
     with:
       product: ${{ matrix.product }}
-      tests: ${{ fromJSON(needs.plan.outputs.macos_tests) }}
+      tests: ${{ contains(fromJSON(needs.plan.outputs.macos_tests), matrix.product) }}
 
   livecut:
     needs: plan
@@ -418,7 +418,7 @@ jobs:
     uses: ./.github/workflows/livecut.yml
     with:
       windows_only: ${{ fromJSON(needs.plan.outputs.livecut_windows_only) }}
-      macos_tests: ${{ fromJSON(needs.plan.outputs.macos_tests) }}
+      macos_tests: ${{ contains(fromJSON(needs.plan.outputs.macos_tests), 'livecut-redux') }}
 
   website:
     needs: plan

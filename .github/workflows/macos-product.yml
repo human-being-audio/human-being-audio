@@ -6,7 +6,7 @@ on:
       product:
         required: true
         type: string
-      # Pull requests build and validate the plug-in; the merge queue and main also build and run its tests.
+      # A pull request runs the tests only in native.py's MACOS_PR_SAMPLE; the merge queue and main always run them.
       tests:
         type: boolean
         default: true
@@ -24,7 +24,7 @@ env:
   CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
 
 jobs:
-  # The dev build keeps the product's tests on, so its CTest run covers the core, engine and offline tool tests too.
+  # With the tests on, the dev build's CTest run covers the core, engine and offline tool tests too.
   # Ubuntu's RealtimeSanitizer job covers the plugin-off engine configuration.
   plugin:
     name: ${{ inputs.product }} · macOS plugin
@@ -92,7 +92,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" ccache
       - id: tests
-        name: Run the tests (in the merge queue and on main; a pull request builds and validates only)
+        name: Run the tests
         if: inputs.tests
         run: ctest --preset dev
       - name: Name the failed tests
