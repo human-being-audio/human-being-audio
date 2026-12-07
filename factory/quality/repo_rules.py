@@ -1195,6 +1195,34 @@ def mangled_fnv_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+PLUGINVAL_STRICTNESS = "10"
+_PLUGINVAL_LEVEL = re.compile(r"--strictness-level[ =]+(\S+)|\bSTRICTNESS_LEVEL\s*[:=]\s*(\S+)")
+_PLUGINVAL_RUN = re.compile(r"pluginval.*--validate\b(?!-)", re.I)
+
+
+def pluginval_strictness_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Commands in workflows and scripts that run pluginval below the studio's strictness, or at its default (5)."""
+    hits: list[str] = []
+    for path in sorted(files):
+        if not path.endswith((".yml", ".yaml", ".sh", ".ps1")) or not (root / path).is_file():
+            continue
+        lines = (root / path).read_text(encoding="utf-8").splitlines()
+        number = 0
+        while number < len(lines):
+            first, command = number + 1, lines[number]
+            while command.rstrip().endswith(("\\", "`")) and number + 1 < len(lines):
+                number += 1
+                command = command.rstrip()[:-1] + " " + lines[number].strip()
+            number += 1
+            if command.lstrip().startswith("#"):
+                continue
+            levels = [a or b for a, b in _PLUGINVAL_LEVEL.findall(command)]
+            if any(level.strip("'\"") != PLUGINVAL_STRICTNESS for level in levels) or (
+                    _PLUGINVAL_RUN.search(command) and not levels):
+                hits.append(f"{path}:{first}: {' '.join(command.split())}")
+    return hits
+
+
 # Workflows that may still set CTEST_PARALLEL_LEVEL. bundle.yml builds each paid product from the commit its newest
 # release tag records, whose presets can predate execution.jobs.
 CTEST_PARALLEL_ALLOWED = {".github/workflows/release.yml", ".github/workflows/bundle.yml"}

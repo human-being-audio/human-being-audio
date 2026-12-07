@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The one pinned pluginval for CI and releases.
-#   pluginval.sh PLUGIN       release check: strictness 5, plus the installed Audio Unit named $NAME on macOS
+#   pluginval.sh PLUGIN       release check: strictness 10, plus the installed Audio Unit named $NAME on macOS
 #   pluginval.sh --fetch DIR  keep the verified archive in DIR (a CI cache), unpack it there and print the binary path
 set -euo pipefail
 version=v1.0.4
@@ -36,7 +36,7 @@ fi
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 pluginval=$(fetch "$dir")
-"$pluginval" --strictness-level 5 --validate "$1"
+"$pluginval" --strictness-level 10 --validate "$1"
 if [[ $RUNNER_OS == macOS ]]; then
-  "$pluginval" --strictness-level 5 --validate "/Library/Audio/Plug-Ins/Components/$NAME.component"
+  "$pluginval" --strictness-level 10 --validate "/Library/Audio/Plug-Ins/Components/$NAME.component"
 fi
