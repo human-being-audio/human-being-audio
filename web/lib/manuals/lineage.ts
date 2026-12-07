@@ -113,125 +113,21 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
-    "filt{n}Hz":
-      "The filter’s cutoff. For Filter 1, Keytrack moves it with the note.",
-    filt1Res: "Filter 1’s resonance.",
-    filt2Res: "Filter 2’s resonance.",
-    drive:
-      "How hard the sound drives the shaper between the filters. Its level is turned down as it rises, so it changes the tone more than the loudness.",
-    tone: "Shapes the core engine’s colour; with Filter 1 on VariSlope, also sets its slope.",
-    genMix:
-      "Blends the Strata print against the live sound. Silent until there is a print.",
-    subLevel: "The sub’s level.",
-    unison:
-      "Brings in the core’s outer voices: the centre three always play, the outer pairs fade in as it rises.",
-    detune: "How far apart the core’s voices are, in cents, scaled by Unison.",
-    subWarmth:
-      "Adds the sub’s 2nd and 3rd harmonics, so it reads on small speakers.",
-    subSplit: "Where the sub takes over: below it, only the mono sub plays.",
-    subPhase: "Turns the sub’s phase against the rest of the sound.",
-    asym: "Drives one side of the wave harder than the other.",
-    filt1Keytrack:
-      "How far Filter 1’s cutoff follows the note: as set at F1, exactly at 100%.",
-    motion:
-      "How far the six modulators move what they are routed to, all together.",
-    strataPos:
-      "Where the loop window starts in the print. In Scrub, where the read point is.",
-    strataSpan: "How much of the print the loop window holds.",
-    strataPitch: "Transposes the print, in semitones.",
-    strataFine: "Transposes the print, in cents.",
-    strataFade: "The crossfade where the loop wraps.",
-    postDrive:
-      "Drives the Strata print (or, in Re-Sculpt, the sound after the chain) through a soft shaper.",
-    postTone:
-      "Tilts the Strata print (or the re-sculpted sound) darker or brighter.",
-    strataSplit:
-      "Where Hi-Strata and Lo-Strata divide the print from the live sound.",
-    disperse:
-      "Smears the phase with six all-pass stages around Filter 1’s cutoff, without changing levels.",
-    density: "Glues three bands together and saturates them gently.",
-    width:
-      "Spreads everything above Sub Split, and sets Filter 2’s left and right cutoffs apart. The sub stays mono.",
-    glide: "How long a new note takes to glide to its pitch.",
-    attack: "The amplitude envelope’s attack.",
-    decay: "The amplitude envelope’s decay.",
-    sustain: "The amplitude envelope’s sustain level.",
-    release: "The amplitude envelope’s release.",
-    padX: "The XY world’s across position: 50% adds nothing, either side moves the world’s first pair of controls.",
-    padY: "The XY world’s up-and-down position: 50% adds nothing, either side moves the world’s second pair of controls.",
-    padProgram:
-      "Which controls the XY world moves: Sculpt, Reese, Strata, Disperse or Abyss.",
-    coreMode:
-      "The core’s engine: Analog Reese, Saw Stack, Pulse Reese, Soft Sync, Hard Sync, TZFM, Sub Fold or Formant Grain.",
-    filt1Mode:
-      "Filter 1’s type: LP 24, Post-P1, VariSlope, Stagger 5, BP 12, Notch, Formant, Comb or FreqShift.",
-    driveType:
-      "The drive’s curve: eleven anti-aliased shapers, or Mid Drive and Metal Fuzz, two overdrive pedal models.",
-    filt2Mode:
-      "Filter 2’s type: Dual Notch, Notch, LP 12, BP 12, Phaser 12 or Peak.",
-    outputGain: "The output level.",
-    strataDir:
-      "How the print plays: Forward, Reverse, Ping-Pong, Scrub or Freeze (as grains).",
-    strataBlend:
-      "Full blends the whole print; Hi-Strata only above Strata Split; Lo-Strata only below it.",
-    strataRoute:
-      "Parallel plays the print beside the live chain; Re-Sculpt sends it through Filter 1, the drive and Filter 2.",
-    strataKeytrack:
-      "Plays the print at the note you play, from the note it was printed at.",
-    printBars: "How long PRINT and BOUNCE WAV render: 1, 2 or 4 bars.",
-    ampVelocity:
-      "How much quieter a soft note plays. At 0, every note plays at full level.",
-    limit:
-      "Turns on the 4× true-peak look-ahead limiter, which holds the output under Ceiling.",
-    ceiling: "The highest peak the limiter lets out.",
-    grainLen:
-      "In Freeze, each grain’s length. With Grain sync on, a note value at the host’s tempo.",
-    grainOverlap: "In Freeze, how many grains overlap.",
-    grainStretch:
-      "In Freeze, how fast the grains travel through the print: 0 holds still, negative goes backward.",
-    grainShape:
-      "In Freeze, the grains’ window: a pluck at 0, a smooth sine at 50%, a flat top at 100%.",
-    grainSpray: "In Freeze, how far each grain’s start is scattered at random.",
-    grainReverse: "In Freeze, the share of grains that play backwards.",
-    grainSpread:
-      "In Freeze, how far the grains are spread across the stereo field.",
-    grainSync:
-      "In Freeze, sets grain length in note values at the host’s tempo.",
-    padTouch:
-      "On while the XY world is held: plays the Drone Key when no MIDI note is held.",
-    padHold: "Keeps the Drone Key sounding without MIDI.",
-    droneNote:
-      "The note the stage’s readout, the XY world and Drone hold play, from C1 to B1.",
-    playMode:
-      "Mono, Legato (overlapping notes tie) or Poly 4 (up to four voices, the sub on the lowest).",
-    glideMode:
-      "Always glides from the last note; Legato glides only between tied notes.",
-    bendRange: "How far the pitch wheel bends.",
-    octave: "Shifts the whole instrument by octaves.",
-    quality: "Oversamples the core and the sculpting chain 2×, 4× or 8×.",
-    "mod{n}On": "Turns the modulator on.",
-    "mod{n}Rate":
-      "The modulator’s cycle as a musical length, from 32 bars to 1/32, in the Sync, Retrig and Envelope modes.",
-    "mod{n}Phase": "Where the modulator’s cycle starts.",
-    "mod{n}Depth": "How far the modulator moves what it is routed to.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
+    "filt{n}Hz": "For Filter 1, Keytrack moves it with the note.",
+    drive: "It changes the tone more than the loudness.",
+    width: "The sub stays mono.",
+    padX: "At 50% it adds nothing.",
+    padY: "At 50% it adds nothing.",
+    driveType: "The eleven shapers are anti-aliased.",
+    limit: "It reads true peaks at 4×.",
+    printBars: "BOUNCE WAV renders the same length.",
+    grainStretch: "At 0 the grains hold still.",
     "mod{n}Shape":
-      "The modulator’s wave: Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom (the drawn curve), Drift (a new random level each cycle, eased from one to the next) or ADSR.",
-    "mod{n}Follow":
-      "Own runs the modulator on its own length; choosing another locks it to that one at Ratio.",
-    "mod{n}Ratio": "How fast the modulator runs against the one it follows.",
+      "Drift moves to a new random level each cycle, eased from one to the next.",
+    "mod{n}Follow": "Own runs it on its own length.",
     "mod{n}Mode":
-      "Sync follows the host; Retrig restarts on each note; Envelope plays once from the note and holds at Sustain while it is held; Free runs in Hz; Free R runs in Hz and restarts on each note.",
-    "mod{n}Hz": "The modulator’s rate in the Free modes.",
-    "mod{n}Sustain":
-      "In Envelope mode, the point of the shape it holds at while the note is held.",
-    "mod{n}Loop":
-      "In Envelope mode, plays the shape from its start to the sustain point and round again while the note is held.",
-    "mod{n}Feel": "Straight, Dotted (×1.5) or Triplet (×2/3) lengths.",
-    "mod{n}Speed":
-      "Reads the modulator’s cycle faster or slower, in musical steps from ÷4 to ×4.",
-    "mod{n}Swing":
-      "Delays every second sixteenth, in Sync and Retrig: 50% is straight and 75% the most.",
+      "Envelope holds at Sustain while the note is held; Free R also restarts on each note.",
   },
 };
 
