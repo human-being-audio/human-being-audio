@@ -394,15 +394,6 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
     return page;
 }
 
-std::unique_ptr<Page> responsesPage(Context& ctx) {
-    auto page =
-        std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  RESPONSES", [&ctx] { return hba::kit::mappingTitle(ctx); });
-    Page& p = *page;
-    auto* editor = p.adopt(hba::kit::makeMappingEditor(ctx));
-    p.onLayout = [&p, editor] { editor->setBounds(0.0f, 0.0f, p.width(), p.height()); };
-    return page;
-}
-
 constexpr int kCutPages = kProcedureCount;
 constexpr int kImpactTabs = 3, kTextureTabs = 3, kResonanceTabs = 3;
 
@@ -429,7 +420,7 @@ class Deck final : public Panel {
         for (int m = 0; m < kModCount; ++m)
             add(modPage(ctx, m));
         add(matrixPage(ctx));
-        add(responsesPage(ctx));
+        add(hba::kit::makeResponsesPage(ctx));
         library_ = add(makeLibrary(ctx));
         for (auto& page : pages_) {
             addChild(page.get());

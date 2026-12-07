@@ -93,6 +93,38 @@ Its downloads count in the benefits' download statistics.
 
 When anything needs attention the run fails, and it opens the issue **Store watch: the store needs attention** listing what to fix, or updates it and comments when the list changes. The first run that passes closes it. Polar or the site failing to answer is tried twice more, 20 seconds apart, before it counts.
 
+## Answer a buyer
+
+### Credit single plug-ins towards All Plugins
+
+The support page promises a buyer of single plug-ins a one-use code, worth what they paid for them up to the bundle's price, off the edition on sale. When the request comes from the address they bought with, run `store.py credit` from the repository root with `POLAR_SERVER=production`, `POLAR_BENEFITS` set from `gh variable get POLAR_BENEFITS --env release -R human-being-audio/human-being-audio`, and `POLAR_ACCESS_TOKEN` set to an organization access token with `customers:read`, `orders:read`, `products:read` and `discounts:write`:
+
+```bash
+python3 factory/release/store.py credit buyer@example.com --dry-run
+```
+
+It lists each single plug-in order it counts (paid, tax included, less any refund) and the discount it would create: that total, at most the bundle's price, off the edition's product only, one use, ending in 30 days. Run it again without `--dry-run` to create it; it prints the code, which you send to that address. It refuses an address with no customer, a buyer who already owns the edition on sale, and an order paid in another currency. Polar can't list discounts by the customer they were made for, so a second run before the first code is redeemed issues a second code: check your sent mail before running it again for the same address.
+
+### A lost purchase email with no receipt
+
+1. Find the order under **Sales → Orders** in Polar from what they bought and roughly when.
+2. Download its receipt (**Download Receipt** in the order's actions menu): it shows the card brand and last four digits. The order holds the billing name and address.
+3. If the last four digits, billing name and country, product and date all match, open the customer with the new address under **Customers** (create it with **+** if there is none) and, under **Benefit Grants**, grant the product's downloads benefit.
+4. Leave the original order and its customer as they are. A manual grant can be revoked from the same list if the claim turns out false.
+5. If anything doesn't match, ask for the receipt or invoice number instead. Never ask for a full card number.
+
+## Email list
+
+Polar doesn't email buyers when a benefit gets a new file, so the site keeps an opt-in list in Resend (`web/lib/email-list.ts`): a signup form on the home page's release notes, `/email` and Support, with a confirmation mail; a daily run (`/api/email/buyers`) that adds every buyer of the last three days who ticked the checkout box; and on the 1st of each month (`/api/email/digest`) a "What's new" for the previous month's paid releases. The site sends only the signup's confirmation mail. Every other mail is a draft in Resend that you read and send. Until every variable below is set in Vercel, the site shows no form and says nothing about a list, and the scheduled runs do nothing.
+
+1. Create a Resend account. Under **Domains**, add the domain you'll send from and add the DKIM and SPF records (TXT and MX) Resend lists to its DNS exactly as shown, without a proxy; wait until it shows Verified ([Resend: add a domain](https://resend.com/docs/add-a-domain)).
+2. Create a segment for the list and copy its id.
+3. Under **API keys**, create a key with **Full access**: a Sending access key can't add contacts or create broadcasts.
+4. In Vercel's Production environment set `RESEND_API_KEY` (the key), `RESEND_SEGMENT_ID` (the segment's id), `EMAIL_FROM` (a sender on the verified domain, such as `Human Being Audio <news@humanbeingaudio.com>`), `EMAIL_POSTAL_ADDRESS` (the postal address every mail's footer must carry, on one line), `EMAIL_SIGNING_SECRET` and `CRON_SECRET` (each from `openssl rand -hex 32`). The site's `POLAR_ACCESS_TOKEN` also needs `orders:read`. Redeploy: the pages read the variables when they build.
+5. In Polar, under **Settings → Custom Fields**, create a **Checkbox** field with the slug `email-updates` (the site reads that slug) and a label such as "Email me about updates and new plugins, about once a month". On every paid product and every All Plugins edition, under **Checkout Page → Checkout Fields**, add it and leave **Required** off: a required checkbox must be ticked to pay. It starts unticked.
+6. Check it: sign up on `/email` with your own address, press Confirm in the mail, and see the contact in the segment in Resend. Vercel's **Settings → Cron Jobs** runs either scheduled route on demand.
+7. Send each draft by hand. On the 1st a "What's new" appears under **Broadcasts** as a draft (none in a month without paid releases): open it, read it, send a test to yourself, then **Send**. For a new plug-in's launch mail, from `web/` run `vercel env pull --environment=production .env.production.local`, then `node --env-file=.env.production.local scripts/launch-draft.ts <slug>`, delete `.env.production.local`, and send the draft the same way.
+
 ## Scripts in this directory
 
 The release workflow (`.github/workflows/release.yml`) runs these from the repository root. They read the product from environment variables that `release.py env` exports (`PRODUCT`, `NAME`, `VERSION`, `TAG`, `PUBLISHER`, `WEBSITE`, `BUNDLE`, `ARTIFACTS`, `PAYLOAD`, `MACOS_FILE`, `WINDOWS_FILE`, `LINUX_FILE`).
@@ -107,6 +139,7 @@ The release workflow (`.github/workflows/release.yml`) runs these from the repos
 | `store.py deliver-bundle [--edition YEAR] FILE...` | Uploads one edition's All Plugins installers and adds them to that edition's benefit only. Refuses any other file, including another edition's installers, and a file name the benefit already lists with other bytes. |
 | `store.py open-edition YEAR` | Adds every installer the edition's products' buyers can download to the edition's benefit (`edition.yml`): each product's macOS, Windows and Linux installers, not the read-me note its benefit was started with. |
 | `store.py note <product\|edition-YEAR> FILE` | Replaces a benefit's read-me note with FILE, a `.txt` named as the note it replaces (`note.yml`, from `factory/release/notes/<key>/`): adds it and archives the old one, leaving every installer as it was. See [Replace a benefit's read-me note](#replace-a-benefits-read-me-note). |
+| `store.py credit EMAIL [--dry-run]` | Creates the one-use code that credits what EMAIL paid for single plug-ins towards the All Plugins edition on sale. See [Credit single plug-ins towards All Plugins](#credit-single-plug-ins-towards-all-plugins). |
 | `archive.py keep [--notes TEXT] FILE...` | Copies one delivery's installers, with its `SHA256SUMS`, `release.json` or `bundle.json`, into the private installer archive's release for their tag, and checks GitHub's SHA-256 of each. See [Keep a private copy of every delivered installer](#keep-a-private-copy-of-every-delivered-installer). |
 | `archive.py fetch --customer ID DIR` | Downloads every installer the store's benefits list through that customer's session, checked against Polar's SHA-256, into `DIR/<tag>/` (`archive-backfill.yml`). |
 | `store_watch.py [--issue]` | The daily store check (`store-watch.yml`): reads the site's `/api/store` and every benefit in `POLAR_BENEFITS`, prints what needs attention and exits 1 if anything does. `--issue` keeps the store-watch issue. See [Watch the store](#watch-the-store). Its tests replay Polar answers in `fixtures/store/`, which the website's tests share. |
