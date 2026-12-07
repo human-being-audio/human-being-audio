@@ -123,6 +123,8 @@ template <typename ParamsT, typename SpecArrayT> class ParameterSnapshotter {
         }
     }
 
+    ParameterSnapshotter(const juce::AudioProcessorValueTreeState&, const SpecArrayT&&) = delete;
+
     ParamsT snapshot() const noexcept {
         ParamsT out;
         for (std::size_t i = 0; i < kCount; ++i)
