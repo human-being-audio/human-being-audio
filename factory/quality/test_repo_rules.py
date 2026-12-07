@@ -571,12 +571,15 @@ CPMAddPackage(
 """
 
 
-WATCH = ('on:\n  schedule:\n    - cron: "*/15 * * * *"\n  workflow_dispatch:\n\n'
-         'concurrency:\n  group: studio-queue-watch\n  cancel-in-progress: false\n\njobs:\n')
+WATCH = ('on:\n  workflow_run:\n    workflows: ["Studio checks"]\n    types: [completed]\n'
+         '  schedule:\n    - cron: "*/15 * * * *"\n  workflow_dispatch:\n\n'
+         'permissions:\n  actions: write\n\n'
+         'concurrency:\n  group: studio-queue-watch\n  cancel-in-progress: false\n\njobs:\n'
+         '        run: python3 factory/release/queue_status.py --issue --build-main\n')
 
 
 class QueueWatchTests(unittest.TestCase):
-    def test_the_queue_watch_runs_on_a_schedule_alone_and_never_overlaps(self):
+    def test_the_queue_watch_runs_after_each_studio_checks_run_and_on_a_timer_and_never_overlaps(self):
         gaps = repo_rules.queue_watch_gaps((repo_rules.ROOT / repo_rules.QUEUE_WATCH).read_text(encoding="utf-8"))
         if gaps:
             self.fail("\n".join(gaps))
@@ -587,6 +590,12 @@ class QueueWatchTests(unittest.TestCase):
                                                                    "concurrency: studio-queue-watch")), [])
         cases = {
             "no schedule": (WATCH.replace('  schedule:\n    - cron: "*/15 * * * *"\n', ""), "no schedule"),
+            "the timer alone": (WATCH.replace('  workflow_run:\n    workflows: ["Studio checks"]\n'
+                                              '    types: [completed]\n', ""), "when a Studio checks run ends"),
+            "after another workflow": (WATCH.replace("Studio checks", "Studio website"),
+                                       "when a Studio checks run ends"),
+            "main never built": (WATCH.replace(" --build-main", ""), "--build-main"),
+            "a token that can't start it": (WATCH.replace("actions: write", "actions: read"), "actions: write"),
             "on pull requests": (WATCH.replace("  workflow_dispatch:", "  workflow_dispatch:\n  pull_request:"),
                                  "runs on pull_request"),
             "in the merge queue": (WATCH.replace("  workflow_dispatch:", "  merge_group:"), "runs on merge_group"),
@@ -1372,6 +1381,71 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             })
             self.assertEqual(len(repo_rules.alert_hue_hits(["a"], set(files), root)), 1)
             self.assertEqual(len(repo_rules.quality_label_hits(["a"], root)), 2)
+
+
+class CacheSaveTests(unittest.TestCase):
+    def test_only_main_saves_caches_in_the_workflows_that_run_before_merge(self):
+        gaps = repo_rules.cache_save_gaps()
+        if gaps:
+            self.fail("A cache saved from a pull request or a merge-queue branch is one later runs cannot read, and it "
+                      "counts towards the 10 GB past which GitHub evicts main's (4.6 GB of such copies, 2026-12-07). "
+                      "Restore with `actions/cache/restore` and an `id`, and save in a later step with "
+                      "`if: github.ref == 'refs/heads/main' && steps.<id>.outputs.cache-hit != 'true'`, "
+                      "`uses: actions/cache/save` and `key: ${{ steps.<id>.outputs.cache-primary-key }}`:\n"
+                      + "\n".join(gaps))
+
+    def test_the_to_do_list_names_only_workflows_that_still_save_from_every_branch(self):
+        for path in repo_rules.CACHE_SAVES_TO_DO:
+            self.assertTrue(repo_rules.cache_save_gaps(workflows=(path,), to_do=()),
+                            f"{path} saves caches from main alone now: take it off repo_rules.CACHE_SAVES_TO_DO")
+
+    def test_cache_save_rule_names_the_step_that_saves_from_every_branch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {".github/workflows/a.yml": (
+                "jobs:\n  a:\n    steps:\n"
+                "      - uses: actions/cache/restore@v6\n        id: cpm\n"
+                "      - uses: actions/cache@v6\n        with:\n          path: .tools\n"
+                "      - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'\n"
+                "        uses: actions/cache/save@v6\n"
+                "      - name: Save\n        uses: actions/cache/save@v6\n        if: always()\n"
+                "      - uses: actions/cache/save@v6\n"
+                "      - if: github.ref == 'refs/heads/main'\n        run: echo main\n"
+            )})
+            self.assertEqual(repo_rules.cache_save_gaps(root, (".github/workflows/a.yml",)), [
+                ".github/workflows/a.yml:6: `actions/cache` saves from every branch",
+                ".github/workflows/a.yml:12: this save is not limited to main",
+                ".github/workflows/a.yml:14: this save is not limited to main",
+            ])
+
+
+class QueueGuardTests(unittest.TestCase):
+    def test_a_queue_build_the_queue_dropped_ends_itself(self):
+        gaps = repo_rules.queue_guard_gaps()
+        if gaps:
+            self.fail("GitHub does not stop a merge-queue build when the queue drops or rebuilds its entry, so the "
+                      "old build takes the runners the live ones need. Each of these jobs runs "
+                      "`bash cmake/queue-guard.sh` straight after its checkout, with `GH_TOKEN` set and "
+                      "`actions: write` among the job's permissions:\n" + "\n".join(gaps))
+
+    def test_queue_guard_rule_names_the_job_and_what_it_lacks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            guarded = ("    permissions:\n      actions: write\n      contents: read\n    steps:\n"
+                       "      - run: bash cmake/queue-guard.sh\n")
+            _write_tree(root, {repo_rules.QUEUE_GUARD_WORKFLOW: (
+                "name: Studio checks\njobs:\n"
+                "  plan:\n" + guarded +
+                "  ubuntu:\n    steps:\n      - run: bash cmake/queue-guard.sh\n"
+                "  realtime:\n    permissions:\n      contents: read\n    steps:\n      - run: cmake --build .\n"
+                "  windows:\n" + guarded +
+                "  required:\n    steps:\n      - run: jq -e .\n"
+            )})
+            self.assertEqual(repo_rules.queue_guard_gaps(root), [
+                ".github/workflows/native.yml: job `ubuntu` runs the queue guard without `actions: write`, which "
+                "cancelling its own run needs",
+                ".github/workflows/native.yml: job `realtime` does not run cmake/queue-guard.sh",
+            ])
 
 
 class AptStepTests(unittest.TestCase):

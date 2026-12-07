@@ -30,7 +30,7 @@ jobs:
         id: pw
         run: |
           echo "ver=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         id: pw-cache
         with:
           path: ~/.cache/ms-playwright
@@ -45,3 +45,9 @@ jobs:
       - run: npm run test:e2e
         env:
           STUDIO_RELEASES_TOKEN: ${{ github.token }}
+      # Pull requests and the merge queue only restore (native.yml says why).
+      - if: github.ref == 'refs/heads/main' && steps.pw-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.pw-cache.outputs.cache-primary-key }}
