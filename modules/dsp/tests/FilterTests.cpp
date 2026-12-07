@@ -115,11 +115,16 @@ TEST_CASE("filter catalogue: every model is described once, in order, and found 
         CHECK(info.model == model);
         CHECK_FALSE(info.name.empty());
         CHECK(names.insert(std::string(info.name)).second);
-        CHECK(filterModelNamed(info.name) == model);
+        CHECK(filterModelNamed(info.name, FilterModel::thru) == model);
         CHECK(static_cast<std::size_t>(info.family) < kFilterFamilyNames.size());
     }
-    CHECK(filterModelNamed("No such filter") == FilterModel::thru);
     CHECK(filterModelNamed("No such filter", FilterModel::lp24) == FilterModel::lp24);
+    // A name a model had before still finds it, and no model has it now.
+    for (const FormerFilterName& former : kFormerFilterNames) {
+        INFO(former.name);
+        CHECK(filterModelNamed(former.name, FilterModel::thru) == former.model);
+        CHECK(names.count(std::string(former.name)) == 0);
+    }
     // Families arrive together, so a menu can group them without sorting.
     for (int i = 1; i < kFilterModelCount; ++i)
         CHECK(static_cast<int>(kFilterInfo[static_cast<std::size_t>(i)].family) >=

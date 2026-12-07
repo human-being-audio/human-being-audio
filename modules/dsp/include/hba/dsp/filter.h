@@ -118,12 +118,22 @@ constexpr const FilterInfo& filterInfo(FilterModel model) noexcept {
                                                                             : kFilterInfo.size() - 1u];
 }
 
-// The model a name stands for, or `fallback` when there is none: how a preset's filter survives the
-// catalogue growing or reordering.
-constexpr FilterModel filterModelNamed(std::string_view name, FilterModel fallback = FilterModel::thru) noexcept {
+// A name a model had in an earlier release, which what was saved then still names.
+struct FormerFilterName {
+    std::string_view name;
+    FilterModel model;
+};
+inline constexpr std::array<FormerFilterName, 1> kFormerFilterNames{{{"MS-20", FilterModel::ms20}}};
+
+// The model a name stands for, now or in an earlier release, or `fallback` when there is none: how a preset's
+// filter survives the catalogue growing, reordering or renaming. The caller says what an unknown name plays.
+constexpr FilterModel filterModelNamed(std::string_view name, FilterModel fallback) noexcept {
     for (const FilterInfo& info : kFilterInfo)
         if (info.name == name)
             return info.model;
+    for (const FormerFilterName& former : kFormerFilterNames)
+        if (former.name == name)
+            return former.model;
     return fallback;
 }
 
