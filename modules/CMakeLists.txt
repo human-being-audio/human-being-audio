@@ -23,6 +23,7 @@ include(Catch)
 
 add_executable(hba_modules_tests
     dsp/tests/AdaaTests.cpp
+    dsp/tests/BarkMaskingTests.cpp
     dsp/tests/CurveTests.cpp
     dsp/tests/DspModulesTests.cpp
     dsp/tests/FilterTests.cpp
