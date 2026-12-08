@@ -1953,3 +1953,26 @@ def windows_pin_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
             if pinned.search(line) or _SPELLED_TOOLCHAIN.search(line):
                 hits.append(f"{path}:{number}: {line.strip()}")
     return hits
+
+
+# The release and the bundle each build one product's universal binary, and name it their own way.
+CACHE_KEYS_THAT_DIFFER = ("ccache-universal-release-v1",)
+_CACHE_KEY = re.compile(r"^\s*key:\s*(\S.*?)\s*$")
+
+
+def cache_key_drift(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Places where a workflow spells a cache's key differently from the other workflows that name that cache."""
+    spellings: dict[str, dict[str, list[str]]] = {}
+    for path in _workflow_files(files, root):
+        for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
+            match = _CACHE_KEY.match(line)
+            name = match.group(1).split("${{", 1)[0].rstrip("-") if match else ""
+            if name and name not in CACHE_KEYS_THAT_DIFFER:
+                spellings.setdefault(name, {}).setdefault(match.group(1), []).append(f"{path}:{number}")
+    hits: list[str] = []
+    for name, places in sorted(spellings.items()):
+        if len(places) > 1:
+            usual = max(places.values(), key=len)
+            hits += [f"{place}: `{name}` is not spelled as at {usual[0]}"
+                     for spelled in places.values() if spelled is not usual for place in spelled]
+    return hits

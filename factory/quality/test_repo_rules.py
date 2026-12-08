@@ -1669,5 +1669,34 @@ class WorkflowPinTests(unittest.TestCase):
                 "cmake/windows-release.ps1: no $llvmVersion = '<version>' or $ccacheVersion = '<version>' line"])
 
 
+class CacheKeyTests(unittest.TestCase):
+    def test_the_workflows_spell_a_shared_cache_key_one_way(self):
+        hits = repo_rules.cache_key_drift(repo_rules.tracked_files())
+        if hits:
+            self.fail("A cache two workflows name is one cache only while they spell its key alike: a copy that "
+                      "drifts misses what the others saved, saves its own, and both count towards the "
+                      "repository's 10 GB. Copy the key from the place named (or, where two keys are meant to "
+                      "differ, start them with different names):\n" + "\n".join(hits))
+
+    def test_cache_key_drift_names_the_odd_spelling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            key = "cpm-v3-${{ runner.os }}-${{ hashFiles('cmake/CPM.cmake') }}"
+            files = _write_tree(root, {
+                ".github/workflows/a.yml": f"jobs:\n  a:\n    steps:\n      - with:\n          key: {key}\n",
+                ".github/workflows/b.yml": (
+                    f"jobs:\n  b:\n    steps:\n      - with:\n          key: {key}\n"
+                    "      - with:\n          key: ${{ steps.cpm.outputs.cache-primary-key }}\n"
+                    "      - with:\n          key: ccache-universal-release-v1-${{ inputs.product }}\n"),
+                ".github/workflows/c.yml": (
+                    "jobs:\n  c:\n    steps:\n"
+                    "      - with:\n          key: cpm-v3-${{ runner.os }}-${{ hashFiles('cmake/CPM.cmake', 'x') }}\n"
+                    "      - with:\n          key: ccache-universal-release-v1-${{ matrix.product.slug }}\n"
+                    "      - with:\n          key: pluginval-v1\n"),
+            })
+            self.assertEqual(repo_rules.cache_key_drift(files, root), [
+                ".github/workflows/c.yml:5: `cpm-v3` is not spelled as at .github/workflows/a.yml:5"])
+
+
 if __name__ == "__main__":
     unittest.main()
