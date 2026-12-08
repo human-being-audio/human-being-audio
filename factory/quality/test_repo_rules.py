@@ -1400,11 +1400,6 @@ class CacheSaveTests(unittest.TestCase):
                       "`uses: actions/cache/save` and `key: ${{ steps.<id>.outputs.cache-primary-key }}`:\n"
                       + "\n".join(gaps))
 
-    def test_the_to_do_list_names_only_workflows_that_still_save_from_every_branch(self):
-        for path in repo_rules.CACHE_SAVES_TO_DO:
-            self.assertTrue(repo_rules.cache_save_gaps(workflows=(path,), to_do=()),
-                            f"{path} saves caches from main alone now: take it off repo_rules.CACHE_SAVES_TO_DO")
-
     def test_cache_save_rule_names_the_step_that_saves_from_every_branch(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

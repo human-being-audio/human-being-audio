@@ -1750,19 +1750,13 @@ def queue_guard_gaps(root: Path = ROOT) -> list[str]:
 BEFORE_MERGE_WORKFLOWS = (".github/workflows/native.yml", ".github/workflows/website.yml",
                           ".github/workflows/factory.yml", ".github/workflows/macos-product.yml",
                           ".github/workflows/livecut.yml")
-# Still saving from every branch. An edit to either plans macOS jobs before merge (native.py MACOS_BEFORE_MERGE and
-# livecut.yml's macOS leg), so each is changed along with its next macOS change.
-CACHE_SAVES_TO_DO = (".github/workflows/macos-product.yml", ".github/workflows/livecut.yml")
 _STEP_START = re.compile(r"^ +- ")
 
 
-def cache_save_gaps(root: Path = ROOT, workflows: Iterable[str] = BEFORE_MERGE_WORKFLOWS,
-                    to_do: Collection[str] = CACHE_SAVES_TO_DO) -> list[str]:
+def cache_save_gaps(root: Path = ROOT, workflows: Iterable[str] = BEFORE_MERGE_WORKFLOWS) -> list[str]:
     """Steps of the workflows that run before merge that would save a cache from a branch other than main."""
     gaps: list[str] = []
     for path in workflows:
-        if path in to_do:
-            continue
         lines = (root / path).read_text(encoding="utf-8").splitlines()
         for at, line in enumerate(lines):
             if "uses: actions/cache@" in line:
