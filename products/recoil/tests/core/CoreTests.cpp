@@ -38,12 +38,17 @@ TEST_CASE("Recoil parameters round-trip text formatting, note names, and normali
         CHECK(*parsed == Catch::Approx(def).margin(std::max(0.05f, (s.max - s.min) * 0.01f)));
     }
 
-    // Target note accepts note names, sharps/flats, cent offsets, MIDI numbers, and Hz.
+    // Target note accepts note names, sharps/flats, positive/negative cent offsets, MIDI numbers, and Hz.
     const auto& noteSpec = rc::spec(rc::ParamId::targetNote);
     CHECK(rc::formatValue(noteSpec, 41.0f) == "F2");
     CHECK(rc::parseValueText(noteSpec, "F2").value() == Catch::Approx(41.0f));
     CHECK(rc::parseValueText(noteSpec, "C#3").value() == Catch::Approx(49.0f));
     CHECK(rc::parseValueText(noteSpec, "Bb1").value() == Catch::Approx(34.0f));
+    CHECK(rc::formatValue(noteSpec, 29.45f) == "F1 +45c");
+    CHECK(rc::parseValueText(noteSpec, "F1 +45c").value() == Catch::Approx(29.45f));
+    CHECK(rc::formatValue(noteSpec, 29.70f) == "F#1 -30c");
+    CHECK(rc::parseValueText(noteSpec, "F#1 -30c").value() == Catch::Approx(29.70f));
+    CHECK(!rc::parseValueText(noteSpec, "F1 +-5c").has_value());
     CHECK(rc::parseValueText(noteSpec, "87.307 Hz").value() == Catch::Approx(41.0f).margin(0.02f));
     CHECK(rc::parseValueText(noteSpec, "45").value() == Catch::Approx(45.0f));
 

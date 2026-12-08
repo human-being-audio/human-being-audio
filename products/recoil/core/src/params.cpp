@@ -130,8 +130,14 @@ std::optional<double> parseNoteNameToMidi(std::string_view text) {
     while (rest < t.size() && t[rest] == ' ')
         ++rest;
     if (rest < t.size()) {
+        std::size_t numStart = rest;
+        if (t[numStart] == '+') {
+            ++numStart;
+            if (numStart >= t.size() || t[numStart] == '-')
+                return std::nullopt;
+        }
         int cents = 0;
-        const auto [cPtr, cEc] = std::from_chars(t.data() + rest, t.data() + t.size(), cents);
+        const auto [cPtr, cEc] = std::from_chars(t.data() + numStart, t.data() + t.size(), cents);
         if (cEc == std::errc{}) {
             const std::string_view tail(cPtr, static_cast<std::size_t>((t.data() + t.size()) - cPtr));
             if (tail.empty() || tail == "c" || tail == "ct" || tail == "cents")
