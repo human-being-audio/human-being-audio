@@ -34,6 +34,7 @@ import lattice from "./lattice.ts";
 import membrane from "./membrane.ts";
 import monoliths from "./monoliths.ts";
 import panels from "./panels.ts";
+import pendulum from "./pendulum.ts";
 import piston from "./piston.ts";
 import prisms from "./prisms.ts";
 import rings from "./rings.ts";
@@ -126,6 +127,7 @@ export const FORM_BUILDERS: Record<string, FormBuilder> = {
   iris,
   knot,
   lattice,
+  pendulum,
   membrane,
   monoliths,
   panels,

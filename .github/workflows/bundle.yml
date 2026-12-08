@@ -74,7 +74,7 @@ jobs:
         if: github.event_name != 'schedule'
         run: echo "stale=true" >> "$GITHUB_OUTPUT"
         id: dispatch
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'schedule'
         with:
           persist-credentials: false
@@ -117,7 +117,7 @@ jobs:
       ALLOW_UNRELEASED: ${{ github.event_name == 'schedule' || inputs.allow-unreleased }}
       EDITION: ${{ inputs.edition }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Choose each paid product's newest published release
@@ -166,34 +166,54 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ matrix.product.tag }}
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
       - name: Check out the commit the release records
         env:
           SOURCE: ${{ matrix.product.source }}
         run: test "$(git rev-parse HEAD)" = "$SOURCE"
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
-      - uses: actions/cache@v6
+      - id: pins
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TAG: ${{ matrix.product.tag }}
+        # The release's own script pins its toolchain. One cut before the script printed its pins names them only
+        # in its download file names.
+        run: |
+          if ((Get-Command ./cmake/windows-release.ps1).Parameters.ContainsKey('Pins')) {
+            ./cmake/windows-release.ps1 -Pins >> $env:GITHUB_OUTPUT
+            exit $LASTEXITCODE
+          }
+          $text = Get-Content -Raw ./cmake/windows-release.ps1
+          $llvm = [regex]::Match($text, 'LLVM-(\d+\.\d+\.\d+)-win64')
+          $ccache = [regex]::Match($text, 'ccache-(\d+\.\d+(?:\.\d+)?)-windows-x86_64')
+          if (!$llvm.Success -or !$ccache.Success) {
+            throw "cmake/windows-release.ps1 at $env:TAG has no -Pins and names no LLVM or ccache download to read the pins from."
+          }
+          "llvm=$($llvm.Groups[1].Value)" >> $env:GITHUB_OUTPUT
+          "ccache=$($ccache.Groups[1].Value)" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: runner.os == 'Windows'
         with:
           path: C:\Program Files\LLVM
-          key: llvm-win64-23.1.6
-      - uses: actions/cache@v6
+          key: llvm-win64-${{ steps.pins.outputs.llvm }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: runner.os == 'Windows'
         with:
           path: .tools
-          key: ccache-win64-4.14.3
+          key: ccache-win64-${{ steps.pins.outputs.ccache }}
       - name: Identify the universal macOS compiler cache
         if: runner.os == 'macOS'
         id: mac-toolchain
@@ -210,7 +230,7 @@ jobs:
           fi
           echo "version=$(xcrun clang --version | head -1)-$(xcrun --show-sdk-version)" >> "$GITHUB_OUTPUT"
           echo "CCACHE_MAXSIZE=200M" >> "$GITHUB_ENV"
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: runner.os == 'macOS'
         with:
           path: .ccache
@@ -303,10 +323,10 @@ jobs:
       MANIFEST: ${{ needs.plan.outputs.manifest }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
       - name: Collect the plug-ins from the private draft
@@ -349,10 +369,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
       - name: Collect the plug-ins from the private draft
@@ -418,10 +438,10 @@ jobs:
       MANIFEST: ${{ needs.plan.outputs.manifest }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
       - name: Install Linux dependencies
@@ -479,7 +499,7 @@ jobs:
       MANIFEST: ${{ needs.plan.outputs.manifest }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Collect the three tested installers

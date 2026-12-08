@@ -309,6 +309,17 @@
       "price": 19,
       "firstEdition": 2027
     },
+    "recoil": {
+      "name": "Recoil",
+      "artifacts": "plugin/Recoil_artefacts/Release",
+      "bundle": "com.humanbeingmusic.recoil",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Rcil",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19,
+      "firstEdition": 2027
+    },
     "tessera": {
       "name": "Tessera",
       "artifacts": "plugin/Tessera_artefacts/Release",

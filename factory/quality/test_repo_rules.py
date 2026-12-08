@@ -1599,5 +1599,104 @@ class TestParallelismTests(unittest.TestCase):
                 "products/loose/CMakePresets.json: test preset `ci` does not set execution.jobs"])
 
 
+class WorkflowPinTests(unittest.TestCase):
+    def test_release_workflows_take_every_action_by_commit(self):
+        files = repo_rules.tracked_files()
+        self.assertIn(".github/workflows/release.yml", repo_rules.release_workflows(files))
+        self.assertIn(".github/workflows/bundle.yml", repo_rules.release_workflows(files))
+        hits = repo_rules.unpinned_release_actions(files)
+        if hits:
+            self.fail("A workflow with a job in the release environment, or one it calls, holds the signing, store "
+                      "and archive secrets, so it takes each action by a commit that cannot move. Pin it to the "
+                      "full SHA of the tag you mean, with that tag's exact version after it, as "
+                      "`uses: actions/checkout@<40-hex sha> # v7.0.1`; Dependabot keeps both up to date. "
+                      "`gh api repos/<owner>/<repo>/git/ref/tags/<tag>` gives the SHA (for an annotated tag, "
+                      "follow its object to the commit):\n" + "\n".join(hits))
+
+    def test_workflows_take_the_windows_toolchain_versions_from_the_pin_script(self):
+        hits = repo_rules.windows_pin_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("cmake/windows-release.ps1 pins the Windows LLVM and ccache, with their digests, so a bump "
+                      "is one edit there. A workflow names their caches by its output: run "
+                      "`./cmake/windows-release.ps1 -Pins >> $env:GITHUB_OUTPUT` in a step with `id: pins` and "
+                      "key the caches `llvm-win64-${{ steps.pins.outputs.llvm }}` and "
+                      "`ccache-win64-${{ steps.pins.outputs.ccache }}`:\n" + "\n".join(hits))
+
+    def test_pin_rules_name_each_problem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sha = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+            files = _write_tree(root, {
+                ".github/workflows/release.yml": (
+                    "jobs:\n  package:\n    environment: release\n    steps:\n"
+                    f"      - uses: actions/checkout@{sha} # v7.0.1\n"
+                    "      - uses: actions/cache@v6\n"
+                    f"      - uses: actions/setup-node@{sha}\n"
+                    "      - uses: actions/setup-python@main # v7.1.0\n"
+                    "      - uses: ./.github/actions/local\n"
+                    "  publish:\n    uses: ./.github/workflows/publish.yml\n"),
+                ".github/workflows/publish.yml": "jobs:\n  p:\n    steps:\n      - uses: actions/attest@v4\n",
+                ".github/workflows/store.yml": (
+                    "jobs:\n  s:\n    environment:\n      name: release\n    steps:\n"
+                    "      - uses: 'actions/checkout@v7'\n"),
+                ".github/workflows/native.yml": (
+                    "jobs:\n  w:\n    steps:\n      - uses: actions/checkout@v7\n"
+                    "          key: llvm-win64-${{ steps.pins.outputs.llvm }}\n"
+                    "          key: llvm-win64-23.1.6\n"
+                    "          key: ccache-win64-4.14.4\n"
+                    "        run: echo LLVM 23.1.7 or 23.1.70\n"
+                    "        run: curl -O .../llvmorg-24.1.0/LLVM-24.1.0-win64.msi\n"
+                    # bundle.yml reads an older release tag's pins out of its script's download names.
+                    "          $llvm = [regex]::Match($text, 'LLVM-(\\d+\\.\\d+\\.\\d+)-win64')\n"
+                    "          $ccache = [regex]::Match($text, 'ccache-(\\d+\\.\\d+(?:\\.\\d+)?)-windows-x86_64')\n"),
+                "cmake/windows-release.ps1": "$llvmVersion = '23.1.7'\n$ccacheVersion = '4.14.4'\n",
+            })
+            self.assertEqual(repo_rules.release_workflows(files, root), [
+                ".github/workflows/publish.yml", ".github/workflows/release.yml", ".github/workflows/store.yml"])
+            self.assertEqual(repo_rules.unpinned_release_actions(files, root), [
+                ".github/workflows/publish.yml:4: - uses: actions/attest@v4",
+                ".github/workflows/release.yml:6: - uses: actions/cache@v6",
+                f".github/workflows/release.yml:7: - uses: actions/setup-node@{sha}",
+                ".github/workflows/release.yml:8: - uses: actions/setup-python@main # v7.1.0",
+                ".github/workflows/store.yml:6: - uses: 'actions/checkout@v7'"])
+            self.assertEqual(repo_rules.windows_pin_hits(files, root), [
+                ".github/workflows/native.yml:6: key: llvm-win64-23.1.6",
+                ".github/workflows/native.yml:7: key: ccache-win64-4.14.4",
+                ".github/workflows/native.yml:8: run: echo LLVM 23.1.7 or 23.1.70",
+                ".github/workflows/native.yml:9: run: curl -O .../llvmorg-24.1.0/LLVM-24.1.0-win64.msi"])
+            (root / "cmake/windows-release.ps1").write_text("$llvm = '23.1.7'\n")
+            self.assertEqual(repo_rules.windows_pin_hits(files, root), [
+                "cmake/windows-release.ps1: no $llvmVersion = '<version>' or $ccacheVersion = '<version>' line"])
+
+
+class CacheKeyTests(unittest.TestCase):
+    def test_the_workflows_spell_a_shared_cache_key_one_way(self):
+        hits = repo_rules.cache_key_drift(repo_rules.tracked_files())
+        if hits:
+            self.fail("A cache two workflows name is one cache only while they spell its key alike: a copy that "
+                      "drifts misses what the others saved, saves its own, and both count towards the "
+                      "repository's 10 GB. Copy the key from the place named (or, where two keys are meant to "
+                      "differ, start them with different names):\n" + "\n".join(hits))
+
+    def test_cache_key_drift_names_the_odd_spelling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            key = "cpm-v3-${{ runner.os }}-${{ hashFiles('cmake/CPM.cmake') }}"
+            files = _write_tree(root, {
+                ".github/workflows/a.yml": f"jobs:\n  a:\n    steps:\n      - with:\n          key: {key}\n",
+                ".github/workflows/b.yml": (
+                    f"jobs:\n  b:\n    steps:\n      - with:\n          key: {key}\n"
+                    "      - with:\n          key: ${{ steps.cpm.outputs.cache-primary-key }}\n"
+                    "      - with:\n          key: ccache-universal-release-v1-${{ inputs.product }}\n"),
+                ".github/workflows/c.yml": (
+                    "jobs:\n  c:\n    steps:\n"
+                    "      - with:\n          key: cpm-v3-${{ runner.os }}-${{ hashFiles('cmake/CPM.cmake', 'x') }}\n"
+                    "      - with:\n          key: ccache-universal-release-v1-${{ matrix.product.slug }}\n"
+                    "      - with:\n          key: pluginval-v1\n"),
+            })
+            self.assertEqual(repo_rules.cache_key_drift(files, root), [
+                ".github/workflows/c.yml:5: `cpm-v3` is not spelled as at .github/workflows/a.yml:5"])
+
+
 if __name__ == "__main__":
     unittest.main()
