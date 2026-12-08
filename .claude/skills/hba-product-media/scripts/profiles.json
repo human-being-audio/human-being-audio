@@ -120,6 +120,13 @@
                          ["PrismVeinModCurves", "lane3Curve", "lane3Curve"], ["PrismVeinModCurves", "lane4Curve", "lane4Curve"]],
       "setAttrs": {"PrismVeinState": "2"},
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-5072766E"
+    },
+    "tessera": {
+      "vst3": "Tessera", "root": "Tessera", "nameAttr": "TesseraPresetName", "laneOffset": 1,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["TesseraCurves", "lane1Curve", "lane1Curve"], ["TesseraCurves", "lane2Curve", "lane2Curve"],
+                         ["TesseraCurves", "lane3Curve", "lane3Curve"], ["TesseraCurves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-54737261"
     }
   }
 }

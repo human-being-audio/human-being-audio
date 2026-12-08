@@ -462,5 +462,37 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   gallery takes hall at `at` 0.89. The Decay EQ plot tops out at 24 s while the RT60 runs to 30 s: a curve above
   the 24 s line is longer than 24 s, not 24 s.
 
+## Tessera — a granular instrument; no QA set, the device is cloned from Tract Form
+- No sample to load: every factory preset plays one of six built-in soundscapes, chosen by the `source` choice
+  (0 Glass Choir .. 5 Rain & Foley), which the engine synthesises and tessellates in `prepare()`. A dropped file rides
+  in the session as `TesseraSamplePcm` (base64 16-bit PCM), `TesseraSampleName` and `TesseraSampleRate`; no factory
+  preset uses one, so the sets carry none.
+- Takes (172 BPM, 16 bars, one Tessera on a MIDI track, two macros automated; `cfg/gen_sets.py` in the work dir):
+  `choir` 01 Glacial Choir on the Terrain page playing Fm9, Dbmaj7, Ebadd9, Cm7 two bars each (Formant `macro1` to 0.6,
+  cursor X 62 % to 92 %; Air `macro2`, cursor Y and cutoff); `loom` 14 Micro Crystal Loom on the Grain page, an eighth-
+  note arpeggio of the same chords (Micro `macro1`, grains 34 to 80 ms; Prism `macro4`, shimmer); `roller` 13 Fracture
+  Roller on the Filter page, Tract Form's roller line an octave up (Snarl `macro2`, resonance and warmth; Terrain
+  `macro3` to 0.5). Macros are host parameters `macro1`..`macro8`, resting at 0. Nothing sounds while Live is stopped,
+  so no gate.
+- The Reese Morph terrain is dark: at F1 a reese preset has almost nothing above 300 Hz, so bass lines sit at F2. Many
+  presets' cutoff macros barely change the measured spectrum (the Bite and Filter macros of 11 and 20), because the
+  cells under the cursor carry little top. Macros that move the cursor or the resonance and warmth are the audible
+  ones; measure before choosing (the work dir's `tools/ts_take` plays a set's clip and lanes through `ts::Engine` and
+  prints per-bar telemetry; `tools/ab.py` renders static A/Bs; `tools/perbar.py` the per-bar spectrum).
+- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-54737261`, root `Tessera`, `nameAttr`
+  `TesseraPresetName`, lane offset 1 (no sidechain bus). State: root attributes `modMatrix` and `macroNames` (JSON
+  array) and a `TesseraCurves` child with `lane1Curve..lane4Curve`; preset2state prints `@name`, `@modMatrix`,
+  `@macroNames`, `@lane1Curve..@lane4Curve`. Choices are indices, toggles 0/1. Quality and Touch Play are session
+  settings presets never carry (Touch Play on: a click on the terrain plays a note).
+- Editor 1280x800 pt (window 1280x819), title `Tessera/<track>`; background 0x09090b, accent OKLCH hue 180. It opens on
+  the Terrain page. The stations under the stage are raw clicks (no AX node) at window y 460: Terrain 86, Grain 215,
+  Filter 344, Envelopes 473, Halo 602; the source strip at window y 461: M1 832, M2 868, M3 905, M4 942, Matrix 1234.
+  The stage and deck show hover tips: keep the pointer off the editor during a take.
+- `ts-ui-snapshot <png> <preset.json> <focus> <tab> --play` (in the dev build's `ui/`) draws any page offline at
+  2560x1600: focus 0 Terrain .. 4 Halo, 5 Motion (tab 0-3 Mod 1-4, 4 Matrix). Use it to plan crops before recording.
+- No 1:1 detail is clean on every edge: the deck's left text column reaches x ≈ 660 px and the value tapes start at
+  x ≈ 1848, so a 1920-wide crop cuts one of them. The drafts use (640, 440) with `cover` boxes over the left fragments
+  (the station tab at y ≈ 850-910 and the description line at y ≈ 1100-1150).
+
 ## Not yet treated
 - Remanence: no QA set — clone a device and add profiles.json + preset2state entries first.
