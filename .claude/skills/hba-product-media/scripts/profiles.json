@@ -53,6 +53,13 @@
       "metaAttrs": {"grooveBank": "bank", "modMatrix": "matrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve"},
       "metaLinesAttrs": {"macroNames": "macroNames"}
     },
+    "aperture": {
+      "vst3": "Aperture", "root": "Aperture", "nameAttr": "presetName", "laneOffset": 4,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["ApertureModCurves", "lane1Curve", "lane1Curve"], ["ApertureModCurves", "lane2Curve", "lane2Curve"],
+                         ["ApertureModCurves", "lane3Curve", "lane3Curve"], ["ApertureModCurves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-41707274"
+    },
     "conduit": {
       "vst3": "Conduit", "root": "Conduit", "nameAttr": "ConduitPresetName", "laneOffset": 4,
       "metaAttrs": {"modMatrix": "modMatrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve", "lane3Curve": "lane3Curve",
