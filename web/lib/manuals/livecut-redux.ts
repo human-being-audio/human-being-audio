@@ -83,9 +83,12 @@ const manual: ProductManual = {
       "The first eight host parameters, so a controller’s first bank holds them.",
     procedure:
       "CutProc11, WarpCut and SQPusher come from BBCut; Bounce, Rush, Loops, Grain and Tape are peer modes.",
-    declick: "Overlap crossfade and micro-fade floor removing slice boundary clicks.",
-    sliceCurve: "Smooth (raised cosine), Tight (exponential) or Linear ramps for Attack and Release.",
-    repeatDecay: "Steps down successive repeats in a block, up to −6 dB per repeat at 100 %.",
+    declick:
+      "Overlap crossfade and micro-fade floor removing slice boundary clicks.",
+    sliceCurve:
+      "Smooth (raised cosine), Tight (exponential) or Linear ramps for Attack and Release.",
+    repeatDecay:
+      "Steps down successive repeats in a block, up to −6 dB per repeat at 100 %.",
     phraseMax: "Each phrase draws its length between the two.",
     swing: "Read at each phrase’s start.",
     accent: "Read at the start of each block.",
