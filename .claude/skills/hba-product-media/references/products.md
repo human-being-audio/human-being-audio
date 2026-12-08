@@ -496,7 +496,11 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - No 1:1 detail is clean on every edge: the deck's left text column reaches x ≈ 660 px and the value tapes start at
   x ≈ 1848, so a 1920-wide crop cuts one of them. Details sit at (640, 440) with covers over what the left edge cuts:
   FILTER's tail `[640, 858, 22, 24]` and the description's `[640, 1117, 26, 28]`; on the Filter page the selected
-  station plate instead, `[640, 846, 176, 78]`. Cover colours: 0x0c0b0e in `video.json` (the mov decodes the editor's
+  station plate instead, `[640, 846, 176, 78]`. The cursor's note labels cross the top edge at y 440 whenever the
+  cluster sits near the middle of the terrain: the choir detail is cut from bars 13-15 (Air has raised it out of
+  frame) and the loom one, whose orbit crosses y 440 every bar, from (640, 520), which takes in the macro bar and
+  covers slot 3's cut name with `[640, 1520, 165, 75]`; gallery details are single stills, so pick one whose top rows
+  are clear (`tools/topedge.py` in the work dir counts label pixels there per frame). Cover colours: 0x0c0b0e in `video.json` (the mov decodes the editor's
   black as that), 0x09090b in `gallery.json`.
 - Crops (plug-in window at (1240, 540), Live's browser open) are Crestline's: video `wide` [1146, 528, 3894, 2190],
   gallery `session` [1146, 466, 3894, 2190]. Badge masks differ by take because the active window's title bar is

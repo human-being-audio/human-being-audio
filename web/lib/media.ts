@@ -1494,7 +1494,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1596,
         label: "Micro Crystal Loom",
-        alt: "Micro Crystal Loom on the Grain page: the Pluck Harp soundscape's cells lit around the cursor, the Cloud engine's C2 window at 68 ms and 8.0x overlap, the shimmer interval an octave and a fifth, and the Micro macro at 100",
+        alt: "Micro Crystal Loom on the Grain page: the Pluck Harp soundscape's cells lit around the cursor, the Cloud engine's C2 window at 68 ms and 8.0x overlap, the Shimmer Interval on Oct + 5th, which pitches grains an octave up and a fifth up in turn, and the Micro macro at 100",
       },
       {
         src: "/media/tessera/gallery/05-grain-window-detail.webp",
@@ -1502,7 +1502,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 1920,
         height: 1080,
         label: "Grain window",
-        alt: "The Grain page up close for Micro Crystal Loom: the C2 window drawn over the grain waveform at 67 ms and 8.0x overlap, beside the Size, Density, Smooth, Shimmer, Spread, Attack Snap, Jitter and Reverse values",
+        alt: "The Grain page up close for Micro Crystal Loom: the C2 window drawn over the grain waveform at 70 ms and 8.0x overlap, beside the Size, Density, Smooth, Shimmer, Spread, Attack Snap, Jitter and Reverse values",
       },
       {
         src: "/media/tessera/gallery/06-ladder-filter-fracture-roller.webp",
