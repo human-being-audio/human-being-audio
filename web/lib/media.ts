@@ -284,6 +284,88 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
+  crestline: {
+    video: {
+      title: "Crestline in Ableton Live 12",
+      badge: "Watch it level",
+      seconds: 36,
+      width: 1920,
+      height: 1080,
+      poster: "/media/crestline/crestline-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/crestline/crestline-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/crestline/crestline-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: each take plays a dry stem or mix through Crestline while arrangement automation moves two of its controls. Streaming Glue drives a premaster mix into its ceiling on the Clip page's Bark view with Input automated and Auto-Gain switched on at bar 9, Neuro Snap compresses a break on the Multiband page with OTT Depth and the Drive macro automated, and Dispersive Weight runs a reese through a 16-order chirp on the Chirp page with Dispersion and the Drive macro automated.",
+    },
+    gallery: [
+      {
+        src: "/media/crestline/gallery/01-live-session-master.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Streaming Glue",
+        alt: "Crestline in Ableton Live 12 on the Mix track: the premaster mix clip with the Input lane's ramp risen to its +7 dB plateau and the Auto-Gain lane stepping on at bar 9 just ahead of the playhead, and the Streaming Glue editor on the Clip page's Bark 24 view reading −11.1 LUFS short-term",
+      },
+      {
+        src: "/media/crestline/gallery/02-dispersive-weight-chirp.webp",
+        width: 2560,
+        height: 1596,
+        label: "Chirp · Dispersive Weight",
+        alt: "Dispersive Weight on the Chirp page: a 16-order downward chirp at Dispersion 88 %, its group-delay curve peaking near 100 Hz at about 37 ms on a 44 ms scale, beneath the header |H(f)| = 0.00 dB flat, beside Spread, Focus and Sub Anchor, with the reese drawn on the Waveform Horizon",
+      },
+      {
+        src: "/media/crestline/gallery/03-neuro-snap-multiband.webp",
+        width: 2560,
+        height: 1596,
+        label: "Multiband · Neuro Snap",
+        alt: "Neuro Snap on the Multiband page in Precision (256 smp): the 257-tap FIR crossover plot with its splits at 160 Hz and 2.60 kHz, OTT Depth 100 %, Down Ratio 4.00×, Attack 14 ms and Release 85 ms, the Multiband station's three bars showing each band's gain, and the break's hits on the Waveform Horizon",
+      },
+      {
+        src: "/media/crestline/gallery/04-bark-masking-auto-gain.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "Bark 24 · Auto-Gain on",
+        alt: "Detail of the Clip page's Bark 24 view with Auto-Gain on: 24 masking bars from 50 Hz to 15 kHz, green where masked and amber to red in the top three bands, Tonality 23 %, beside Drive, Threshold, Knee, Masking, Clip Mix and Clip Tone, with the stage reading −19.1 LUFS short-term",
+      },
+      {
+        src: "/media/crestline/gallery/05-streaming-glue-limit.webp",
+        width: 2560,
+        height: 1596,
+        label: "Limit · Streaming Glue",
+        alt: "Streaming Glue on the Limit page: the Adaptive 4× limiter's transfer curve bending flat at its ceiling, set to −1.0 dB, in the Precision (256 smp) latency mode, beside Release 90 ms, Stereo Link 100 % and Input +7.0 dB, with the output trace's peaks meeting the ceiling line on the Waveform Horizon",
+      },
+      {
+        src: "/media/crestline/gallery/06-output-levels.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "Output · Auto-Gain on",
+        alt: "Detail of the Output page with Auto-Gain on: sample-peak bars for the input and output, the shave and limiter reductions, momentary −17.7, short-term −18.9 and integrated −14.5 LUFS, and the readout Auto-Gain −7.8 dB · Latency 256 samples (5.33 ms at 48.0 kHz), beside Mix, Input, Output and Ceiling",
+      },
+      {
+        src: "/media/crestline/gallery/07-motion-matrix.webp",
+        width: 2560,
+        height: 1596,
+        label: "Matrix · Streaming Glue",
+        alt: "Streaming Glue's modulation matrix, routes 1 to 16 of 32: Macro 1 (Warmth) to Tilt, High Gain and Output, Macro 2 (Squeeze) to Depth, Mid Down and High Down, Macro 3 (Drive) to Drive +82 %, Clip Tone +70 % and Output −38 %, Macros 4 and 5 to the band gains and Output, and Macro 6 (Disperse) to Dispersion +92 %, each with its amount and response curve",
+      },
+      {
+        src: "/media/crestline/gallery/08-preset-library.webp",
+        width: 2560,
+        height: 1596,
+        label: "Library",
+        alt: "The preset library open over the stage with Streaming Glue selected: the All tab (34 presets) showing 005 to 028, the Init, Bass / OTT, Creative, Drum Bus, Master and Vocal categories, a measured fingerprint beside each preset, and Import, Export, Rename, Move to Trash and Show Folder",
+      },
+    ],
+  },
   "tract-form": {
     video: {
       title: "Tract Form in Ableton Live 12",

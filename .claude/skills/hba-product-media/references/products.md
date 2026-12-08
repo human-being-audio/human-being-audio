@@ -219,33 +219,43 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Focus at 1.0 takes 006's Parting from 92 % to about 0 (the route is −0.92): the readout passes 30 % at bar 7 and
   reads 1 % at bar 8. Caption the figure the shot rests on, not one it passes.
 
-## Crestline (2026-12-08) — a loudness chain on dry stems; no QA set, the device is cloned from Pole Field
+## Crestline — a loudness chain on dry stems; no QA set, the device is cloned from Pole Field
 - Chirp → 3-band OTT → 24-band Bark clipper → limiter, in Precision (256 smp) or Direct (0 smp). Takes (172 BPM, 16
   bars, two parameters automated; specs and `gen_sets.py` in the work dir's `cfg/`): `ott` break + Neuro Snap on the
-  Multiband page (OTT Depth 0.42 → 1.0 over bars 5–8, Drive `macro3` 0 → 0.8 over bars 10–12); `chirp` reese + Dispersive
-  Weight on the Chirp page (Dispersion 0 → 0.88 over bars 4–7, Drive `macro3` 0 → 0.7 over bars 10–12); `master` a
-  premaster mix + Streaming Glue on the Clip page, Bark 24 tab (Input +0.7 → +7 dB over bars 3–6, `inputGain`
-  normalised (dB + 24) / 48; Auto-Gain off, then on at bar 9). Macros are host parameters `macro1`..`macro8`, resting at 0.
+  Multiband page (OTT Depth 0.42 → 1.0 over bars 5–8, Drive `macro3` 0 → 0.8 over bars 10–12); `chirp` reese +
+  Dispersive Weight on the Chirp page (Dispersion 0 → 0.88 over bars 4–7, Drive `macro3` 0 → 0.7 over bars 10–12);
+  `master` a premaster mix + Streaming Glue on the Clip page, Bark 24 tab (Input +0.7 → +7 dB over bars 3–6, `inputGain`
+  normalised (dB + 24) / 48; Auto-Gain off, then on at bar 9). Macros are host parameters `macro1`..`macro8`, resting at
+  0.
 - Stems: no stock stem is a mix, so `master` plays the work dir's `stems/stem-mix.wav` (0.75 break + 0.6 reese + 0.35
-  chords, peaks −6 dBFS, −18.9 LUFS). cr-render plays only its built-in test signals; to measure a preset on a stem,
-  run `cr::Engine` directly (the work dir's `tools/cr_take.cpp`, which also prints the engine's meters per bar).
-- Measured offline (LUFS against the dry stem): Drive is the honest macro (Neuro Snap: crest 11.5 → 8.7 dB with LUFS
-  within 1.4 LU; Dispersive Weight: 8.8 → 5.3 dB within 0.8 LU); Dispersion moves loudness by 0.1 LU while the chirp
-  crest readout goes 0 → about 4 dB; OTT Depth 0.42 → 1.0 moves it 0.1 LU. Squeeze (`macro2`) lowers loudness 3 LU
-  and raises crest, and Snap (`macro6`) on bass presets drops it 2–3 LU: avoid both for a take. With Auto-Gain on,
-  Streaming Glue and Transparent Ceiling play back within 0.1 LU of the input; presets with a negative Output trim
-  (Club Loudness −1.4 dB, Bark Polish −2.8 dB) sit that much under it, because Output is applied after Auto-Gain.
-- Delta is not automatable (a setup parameter, session-only), so Live can't switch it in a take: click it or leave it.
+  chords, peaks −6 dBFS, −18.9 LUFS). cr-render plays only its built-in test signals; to measure a preset on a stem, run
+  `cr::Engine` directly (the work dir's `tools/cr_take.cpp`, which also prints the engine's meters per bar). Its render
+  matched every Live take bar for bar within 0.1 LU of a constant offset (the work dir's `tools/compare_take.py`), so
+  offline peaks and loudness can back a caption.
+- Drive is the honest macro (Neuro Snap: crest 11.5 → 8.7 dB with LUFS within 1.4 LU; Dispersive Weight: 8.8 → 5.3 dB
+  within 0.8 LU); OTT Depth 0.42 → 1.0 and Dispersion each move loudness about 0.1 LU. Squeeze (`macro2`) lowers
+  loudness 3 LU and raises crest, and Snap (`macro6`) on bass presets drops it 2–3 LU: avoid both for a take. With Auto-
+  Gain on, Streaming Glue and Transparent Ceiling play back within 0.1 LU of the input; presets with a negative Output
+  trim (Club Loudness −1.4 dB, Bark Polish −2.8 dB) sit that much under it, because Output follows Auto-Gain.
+- CHIRP Δ (and the Chirp page's CREST) compares the chirp's smoothed input and output peaks: on a held reese it reads
+  0.0 most of the time and dips to a few dB on transients. Caption a reese's chirp by its flat 0.00 dB and steady
+  loudness, not by crest. Delta is not automatable (a setup parameter, session-only): click it or leave it out.
 - profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-43727374`, root `Crestline`, `nameAttr`
   `presetName`, lane offset 4 (sidechain bus). State: root attributes `modMatrix` and `macroNames` (JSON) and a
   `CrestlineModCurves` child with `lane1Curve..lane4Curve`, plus the PARAMs (117; `setStateInformation` adds missing
   ones at their defaults). preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane4Curve`.
-- Editor 1280x800 pt (2560x1600 px), title `Crestline/<track>`; background 0x09090b, accent #f48221 (OKLCH hue 54,
-  computed). It opens on the Chirp station. From the offline snapshot (`cr-ui-snapshot <png> <preset> <focus> 0 --play`,
-  focus 0..6 = Chirp, Multiband, Clip, Limit, Output, Motion, Library): station plates at window y ≈ 451, x ≈ 176
-  Chirp, 408 Multiband, 641 Clip, 873 Limit, 1106 Output; Motion tabs at y ≈ 97 (M1 808, Matrix 1200). The Multiband
-  page opens on its Xover tab (the "257-TAP FIR CROSSOVER" plot in Precision), with Low/Mid/High transfer tabs beside
-  it (Mid ≈ (791, 499)); the Clip page opens on Transfer, with Bark 24 at ≈ (823, 499). Confirm all in Live.
+- Editor 1280x800 pt, title `Crestline/<track>`; background 0x09090b, accent #f48221 (OKLCH hue 54). It opens on the
+  Chirp station; station plates sit at window y ≈ 451 (x ≈ 176 Chirp, 408 Multiband, 641 Clip, 873 Limit, 1106 Output),
+  the Matrix tab at (1198, 97), the preset name (which opens the Library) at (640, 47); the Multiband page opens on its
+  Xover tab ("257-TAP FIR CROSSOVER" in Precision), the Clip page on Transfer, with Bark 24 at about (823, 499).
+- The footer reads `<LUFS> · <latency> smp · Glide <ms>`: the last figure is Key Glide, not latency.
+- Crops (plug-in window at (1240, 540), Live's browser open): wide `[1146, 528, 3894, 2190]` and session `[1146, 466,
+  3894, 2190]` start right of the browser with the ruler's 0:00 whole and end at the window's right edge. Every deck
+  page's description line runs to about x 320–350 pt, so a detail's left edge has to fall in a word gap (the work dir's
+  `tools/inkcols.py` lists the text columns): Clip and Output pages at offset x 616, Chirp at 640, all at y 440, which
+  drops the macro bar. A shot whose caption names a macro needs the macro bar, so Drive is a close shot, not a detail.
+  The last word of the description line still pokes past x 616 ("ADAA2" on Clip, "glide." on Output): the take's
+  `cover` box `[616, 1112, 90, 28, "0x09090b"]` (Output: width 66, height 32) paints it out in the editor's black.
 
 ## Torus Glide (PR #106; re-shot on the studio kit 2026-12-02)
 - Founder: show the internal generation; MIDI notes that rise inside the manifold sound wrong. The clip is empty
