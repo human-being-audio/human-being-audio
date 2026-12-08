@@ -547,4 +547,51 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   shot's first and last frames; every cut between takes then falls on beat 3, so the bar phase carries across. The
   hits take is about 5 dB quieter than the others (gainDb heads 5.5, tape -1.5).
 
+## Tessera — a granular instrument; no QA set, the device is cloned from Tract Form
+- No sample to load: every factory preset plays one of six built-in soundscapes, chosen by the `source` choice
+  (0 Glass Choir .. 5 Rain & Foley), which the engine synthesises and tessellates in `prepare()`. A dropped file rides
+  in the session as `TesseraSamplePcm` (base64 16-bit PCM), `TesseraSampleName` and `TesseraSampleRate`; no factory
+  preset uses one, so the sets carry none.
+- Takes (172 BPM, 16 bars, one Tessera on a MIDI track, two macros automated; `cfg/gen_sets.py` in the work dir):
+  `choir` 01 Glacial Choir on the Terrain page playing Fm9, Dbmaj7, Ebadd9, Cm7 two bars each (Formant `macro1` to 0.6,
+  the canvas footer's X reads 62 % at bar 3 and 87 % at bar 7; Air `macro2`, cursor Y and cutoff); `loom` 14 Micro
+  Crystal Loom on the Grain page, an eighth-note arpeggio of the same chords (Micro `macro1`: the C2 window's overlap
+  6.4x at bar 3 to 7.8x at bar 7; its ms also sways with Orbit Y, so caption the overlap; Prism `macro4`, shimmer, which
+  the Grain page shows only as the tape's modulation ring); `roller` 13 Fracture
+  Roller on the Filter page, Tract Form's roller line an octave up (Snarl `macro2`, resonance and warmth: the Sculpt
+  footer's WARM reads 61 % at bar 4 and 95 % at bar 8, while the deck's tapes keep showing the 42 % and 52 % they rest
+  at; Terrain `macro3` to 0.5). Macros are host parameters `macro1`..`macro8`, resting at 0. Nothing sounds while Live is stopped,
+  so no gate.
+- The Reese Morph terrain is dark: at F1 a reese preset has almost nothing above 300 Hz, so bass lines sit at F2. Many
+  presets' cutoff macros barely change the measured spectrum (the Bite and Filter macros of 11 and 20), because the
+  cells under the cursor carry little top. Macros that move the cursor or the resonance and warmth are the audible
+  ones; measure before choosing (the work dir's `tools/ts_take` plays a set's clip and lanes through `ts::Engine` and
+  prints per-bar telemetry; `tools/ab.py` renders static A/Bs; `tools/perbar.py` the per-bar spectrum).
+- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-54737261`, root `Tessera`, `nameAttr`
+  `TesseraPresetName`, lane offset 1 (no sidechain bus). State: root attributes `modMatrix` and `macroNames` (JSON
+  array) and a `TesseraCurves` child with `lane1Curve..lane4Curve`; preset2state prints `@name`, `@modMatrix`,
+  `@macroNames`, `@lane1Curve..@lane4Curve`. Choices are indices, toggles 0/1. Quality and Touch Play are session
+  settings presets never carry (Touch Play on: a click on the terrain plays a note).
+- Editor 1280x800 pt (window 1280x819), title `Tessera/<track>`; background 0x09090b, accent OKLCH hue 180. It opens on
+  the Terrain page. The stations under the stage are raw clicks (no AX node) at window y 460: Terrain 86, Grain 215,
+  Filter 344, Envelopes 473, Halo 602; the source strip at window y 461: M1 832, M2 868, M3 905, M4 942, Matrix 1234.
+  The stage and deck show hover tips: keep the pointer off the editor during a take.
+- `ts-ui-snapshot <png> <preset.json> <focus> <tab> --play` (in the dev build's `ui/`) draws any page offline at
+  2560x1600: focus 0 Terrain .. 4 Halo, 5 Motion (tab 0-3 Mod 1-4, 4 Matrix). Use it to plan crops before recording.
+- No 1:1 detail is clean on every edge: the deck's left text column reaches x ≈ 660 px and the value tapes start at
+  x ≈ 1848, so a 1920-wide crop cuts one of them. Details sit at (640, 440) with covers over what the left edge cuts:
+  FILTER's tail `[640, 858, 22, 24]` and the description's `[640, 1117, 26, 28]`; on the Filter page the selected
+  station plate instead, `[640, 846, 176, 78]`. The cursor's note labels cross the top edge at y 440 whenever the
+  cluster sits near the middle of the terrain: the choir detail is cut from bars 13-15 (Air has raised it out of
+  frame) and the loom one, whose orbit crosses y 440 every bar, from (640, 520), which takes in the macro bar and
+  covers slot 3's cut name with `[640, 1520, 165, 75]`; gallery details are single stills, so pick one whose top rows
+  are clear (`tools/topedge.py` in the work dir counts label pixels there per frame). Cover colours: 0x0c0b0e in `video.json` (the mov decodes the editor's
+  black as that), 0x09090b in `gallery.json`.
+- Crops (plug-in window at (1240, 540), Live's browser open) are Crestline's: video `wide` [1146, 528, 3894, 2190],
+  gallery `session` [1146, 466, 3894, 2190]. Badge masks differ by take because the active window's title bar is
+  lighter, so they sit in `takes.<n>.mask` (video) and each session item's `mask` (gallery): video choir
+  [[2498, 1080, 106, 2, "0x373536"], [2492, 1082, 112, 36, "0x2b2929"]], roller the same boxes in 0x454344 and
+  0x323133; gallery [[2494, 1018, 136, 38, tb], [2494, 1056, 136, 1, "0x000000"], [2494, 1057, 136, 1, "0x070708"]]
+  with tb 0x302e2d (choir) or 0x3d3b3b (roller).
+
 ## Not yet treated

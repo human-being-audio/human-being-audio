@@ -1611,4 +1611,87 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
+  tessera: {
+    video: {
+      title: "Tessera in Ableton Live 12",
+      badge: "Watch the terrain",
+      seconds: 36,
+      width: 1920,
+      height: 1080,
+      poster: "/media/tessera/tessera-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/tessera/tessera-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/tessera/tessera-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: a MIDI clip plays Tessera while arrangement automation moves two macros per take. Glacial Choir on the Terrain page, Micro Crystal Loom's Cloud grains on the Grain page, and Fracture Roller's Ladder 12 on the Filter page.",
+    },
+    gallery: [
+      {
+        src: "/media/tessera/gallery/01-live-session-glacial-choir.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Glacial Choir",
+        alt: "Tessera in Ableton Live 12 on the Glacial Choir track: a clip of held chords, with the automation lanes for its Formant and Air macros",
+      },
+      {
+        src: "/media/tessera/gallery/02-voronoi-terrain-glass-choir.webp",
+        width: 2560,
+        height: 1596,
+        label: "Glacial Choir",
+        alt: "Glacial Choir on the Terrain page: the Glass Choir soundscape's 96 Voronoi cells with the cursor at X 88 % inside its radius ring, the Silk grain window at 145 ms and 24 grains, the LP 12 sculpt curve over the spectrum, and the Formant macro at 60",
+      },
+      {
+        src: "/media/tessera/gallery/03-terrain-orbit-detail.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "Terrain and orbit",
+        alt: "The Terrain page up close for Glacial Choir: the circle orbit path beside the Cursor X, Cursor Y, Radius, Orbit Depth, Orbit Rate, Pitch Lock and Cell Level values, under the LP 12 sculpt curve at 18.0 kHz",
+      },
+      {
+        src: "/media/tessera/gallery/04-cloud-grains-micro-crystal-loom.webp",
+        width: 2560,
+        height: 1596,
+        label: "Micro Crystal Loom",
+        alt: "Micro Crystal Loom on the Grain page: the Pluck Harp soundscape's cells lit around the cursor, the Cloud engine's C2 window at 68 ms and 8.0x overlap, the Shimmer Interval on Oct + 5th, which pitches grains an octave up and a fifth up in turn, and the Micro macro at 100",
+      },
+      {
+        src: "/media/tessera/gallery/05-grain-window-detail.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "Grain window",
+        alt: "The Grain page up close for Micro Crystal Loom: the C2 window drawn over the grain waveform at 70 ms and 8.0x overlap, beside the Size, Density, Smooth, Shimmer, Spread, Attack Snap, Jitter and Reverse values",
+      },
+      {
+        src: "/media/tessera/gallery/06-ladder-filter-fracture-roller.webp",
+        width: 2560,
+        height: 1596,
+        label: "Fracture Roller",
+        alt: "Fracture Roller on the Filter page: the Reese Morph soundscape at 87 Hz with Prism grains, the Ladder 12 response with a tall resonant peak over the spectrum, warmth at 95 %, and the Snarl macro at 100",
+      },
+      {
+        src: "/media/tessera/gallery/07-filter-response-detail.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "Ladder 12 response",
+        alt: "The Filter page up close for Fracture Roller: the Ladder 12 response with its resonant peak and the Sub Split line over the spectrum, beside the Cutoff, Resonance, Shape, Env Amt, Key Track, Warmth, Sub Level and Sub Split values",
+      },
+      {
+        src: "/media/tessera/gallery/08-live-session-fracture-roller.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Fracture Roller",
+        alt: "Tessera in Ableton Live 12 on the Fracture Roller track: a clip of a roller bass line in F, with the automation lanes for its Snarl and Terrain macros",
+      },
+    ],
+  },
 };

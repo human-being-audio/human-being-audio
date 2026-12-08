@@ -4,11 +4,9 @@ import type { StaticImageData } from "next/image";
 
 import coriolisImage from "../../products/coriolis/press/screenshots/coriolis-interface.png";
 import recoilImage from "../../products/recoil/press/screenshots/recoil-interface.png";
-import tesseraImage from "../../products/tessera/press/screenshots/tessera-interface.png";
 import type { ProductSlug } from "./catalog.ts";
 
 export const PRODUCT_IMAGES: Partial<Record<ProductSlug, StaticImageData>> = {
   coriolis: coriolisImage,
   recoil: recoilImage,
-  tessera: tesseraImage,
 };
