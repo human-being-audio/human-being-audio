@@ -75,6 +75,37 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   Mod 1 x 611, Mod 2 x 662, Matrix x 1218. The stations (Play, Voices, Tract, Fold, Filter, Sculpt, Sub, Output) are at
   y about 449, x 211, 333, 456, 579, 701, 824, 946, 1069. Same macOS 27 badge masks as Livecut; details at (640, 520).
 
+## Bench (2026-12-08) — effect on dry stems; no QA set, the device is cloned from Livecut Redux
+- STN / 3-Band / M/S + Sub / Parallel split into three lanes of two module slots, then master and limiter. Editor
+  1280x800 pt (window 1280x819 at (1240, 540), captured at 2560x1638), title `Bench/<track>`; background 0x09090b,
+  accent #1eb0f8 (OKLCH hue 238 through `oklchArgb`). It always opens on the Split page. The station plates are raw
+  clicks (no AX node, confirmed in Live) at window y 453: Split 109, Lane A 286, Lane B 463, Lane C 640, LUT Lab 817,
+  Master 994, Motion 1171; the stage's lane rows also open a lane page.
+- Takes (172 BPM, 16 bars, one Bench on an audio track, two macros automated; set specs in the work dir's `cfg/`):
+  `stn` break + 13 Drum Bus Snap Bench on the Split page (Balance `macro5`: sines down, transients and noise up;
+  Chirp `macro2`, the transient lane's Trans Chirp), `lane` reese + 07 Reese Z-Plane Furnace on the Lane B page
+  (Formant `macro2`, Morph `macro4`), `lut` chords + 30 West-Coast Fold Bench on the LUT Lab page (Pedal `macro2`,
+  capped at 0.6 because it turns fizzy above; Morph `macro4`). Macros are host parameters `macro1`..`macro8`, resting
+  at 0. Rejected: Chirp macros on pads (no change), Bode Shift and SAV presets on the chords (chroma r under 0.3).
+- profiles.json: `cloneFrom` Livecut Redux, `cid` `ABCDEF01-9182FAEB-48626D75-426E6368`, root `Bench`, `nameAttr`
+  `BenchPresetName`, lane offset 1. State: root attributes `modMatrix`, `macroNames` (one per line), `lutCurve`,
+  `lane1Curve..lane6Curve` (no child node, no version). preset2state prints Quality and Audition at their defaults
+  (applyPreset skips them; a non-zero Audition plays the built-in loop instead of the track).
+- bn-render only plays built-in loops; to measure a preset on a stem, run `bn::Engine` directly (the work dir's
+  `tools/stem_render.cpp`). Offline the takes ran +3 to +5 dB over dry with the limiter holding -0.3 dB.
+- On load Live shows the set's automation as overridden, as for Diptych: AX-press "Re-Enable Automation" (element
+  [25] in Live 12.4.16) before the take and confirm the envelopes are red. Screen Sharing took focus back after the
+  wrench clicks; re-activating Live with `open -a` until `lsappinfo` names it brought it back.
+- Live's browser was open, so the wide and session crops are Diptych's: video `wide` [1136, 481, 3984, 2241],
+  gallery `session` [1136, 419, 3984, 2241]. Badge masks were sampled per take, as for Diptych (the stn window was
+  inactive, so its title bar is darker): video [[2492, 1078, 140, 40, "0x2a2829"]] (all wide shots are stn); gallery
+  lut [[2490, 1018, 142, 39, "0x3d3b3b"], [2490, 1057, 142, 3, "0x09090b"]], stn the same with "0x302e2d" (Diptych's
+  2480/1012 box stuck out above the window's rounded corner as a square step).
+- No 1:1 detail is clean on all edges: every 1920x1080 crop of the 2560x1600 editor holds the lane rows and the deck,
+  which span the width. All three use (640, 520), which keeps the deck graph and every value tape whole and cuts the
+  slot-1 names and the deck's left text at the left edge. The Lane B deck title is truncated by the editor itself
+  ("...(DRIVE/VOICING/FOLI") and sits in every crop of that page.
+
 ## Pole Field (PR #104; re-shot on the studio kit 2026-12-02)
 - Effect on long-note stems: reese (Ocean Phase Halo, Morph page), chords (Free Drift Choir, Motion 1 page), saw
   fifths (Side Phase Halo, Matrix page). Founder: drop "Neuro Chew" (harsh); long notes with modulation are where it

@@ -284,6 +284,89 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
+  bench: {
+    video: {
+      title: "Bench in Ableton Live 12",
+      badge: "Watch it split",
+      seconds: 36,
+      width: 1920,
+      height: 1080,
+      poster: "/media/bench/bench-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/bench/bench-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/bench/bench-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: dry stems through three factory presets, each on a different split mode, with two macros automated on each. Drum Bus Snap Bench splits a break into sines, transients and noise (Balance and Chirp), Reese Z-Plane Furnace runs a reese's mid band through the Z-Plane shown on the Lane B page (Formant and Morph), and West-Coast Fold Bench shapes the chords through the LUT Lab's drawn curve (Pedal and Morph).",
+    },
+    gallery: [
+      {
+        src: "/media/bench/gallery/01-live-session-stn.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · STN",
+        alt: "Bench in Ableton Live 12 on the break track: the stem's waveform with the automation lanes for macros 5 and 2 (Balance and Chirp), under the Bench window on its Split page",
+      },
+      {
+        src: "/media/bench/gallery/02-drum-bus-snap-stn-split.webp",
+        width: 2560,
+        height: 1596,
+        label: "Drum Bus Snap Bench",
+        alt: "Drum Bus Snap Bench on the Split page in STN mode: the break's spectrum over the Sines, Transients and Noise lanes (LUT-ADAA; Trans Chirp into Pedal Drive; Pedal Drive), the seven station plates, and the 3-way fuzzy STN masks graph beside the Split focus, Morph, Mix and Output values",
+      },
+      {
+        src: "/media/bench/gallery/03-reese-zplane-furnace-lane-b.webp",
+        width: 2560,
+        height: 1596,
+        label: "Reese Z-Plane Furnace",
+        alt: "Reese Z-Plane Furnace on the Lane B page in 3-Band mode: the reese's spectrum over the Low, Mid and High lanes (LUT-ADAA; Z-Plane into Pedal Drive; Bode Shift into 12-Pole Phaser) and the Z-Plane's response graph beside both slots' Amount, Tone and Character values",
+      },
+      {
+        src: "/media/bench/gallery/04-west-coast-fold-lut-lab.webp",
+        width: 2560,
+        height: 1596,
+        label: "West-Coast Fold Bench",
+        alt: "West-Coast Fold Bench on the LUT Lab page in Parallel mode: the chords' spectrum over Bus A, B and C (LUT-ADAA, Pedal Drive, Trans Chirp) and the five-point Fold curve in the Poly-ADAA2 LUT graph beside the LUT drive, Morph and Mix values",
+      },
+      {
+        src: "/media/bench/gallery/05-stn-masks-and-lanes.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "STN masks",
+        alt: "The Split deck up close: the 3-way fuzzy STN masks graph at 64 % focus beside the Split focus, Bus feedback, Morph X and Y, Mix and Output values, under the lane rows and station plates",
+      },
+      {
+        src: "/media/bench/gallery/06-zplane-response.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Z-Plane response",
+        alt: "The Lane B deck up close: the Z-Plane's response graph, its peaks and notches drawn from 35 Hz to 16 kHz, beside each slot's Amount, Tone and Character, Lane gain and Lane width values",
+      },
+      {
+        src: "/media/bench/gallery/07-drawn-lut-curve.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Drawn LUT curve",
+        alt: "The LUT Lab up close: the five-point Fold curve in the Poly-ADAA2 LUT graph, from -1 to +1 in, beside the LUT drive, Lane A amount, tone and character, Morph X and Y, Mix and Output values",
+      },
+      {
+        src: "/media/bench/gallery/08-live-session-lut.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · LUT Lab",
+        alt: "Bench in Ableton Live 12 on the chords track: the stem's waveform with the automation lanes for macros 2 and 4 (Pedal and Morph), under the Bench window on its LUT Lab page",
+      },
+    ],
+  },
   "pole-field": {
     video: {
       title: "Pole Field in Ableton Live 12",
