@@ -42,30 +42,26 @@ TEST_CASE("parameters are found by key") {
 
 TEST_CASE("defaults match the design") {
     const auto p = Params::defaults();
-    CHECK(p[ParamId::coupling] == Approx(0.72f));
-    CHECK(p.on(ParamId::phaseReset));
-    CHECK(choices::vowel[static_cast<std::size_t>(p.choice(ParamId::vowelA))] == "æ");
-    CHECK(kModRateQuarters[static_cast<std::size_t>(p.choice(ParamId::mod2Rate))] == 1.0);
-    // Rates reach 32 bars.
+    CHECK(p[ParamId::coupling] == Approx(0.0f));
+    CHECK_FALSE(p.on(ParamId::phaseReset));
+    CHECK(p.choice(ParamId::tractMode) == static_cast<int>(VocalTractMode::tube));
+    CHECK(p.choice(ParamId::filterType) == static_cast<int>(FilterType::ladder));
+    CHECK(p[ParamId::cutoff] == Approx(680.0f));
+    CHECK(spec(ParamId::cutoff).min == Approx(28.0f));
+    CHECK(spec(ParamId::cutoff).max == Approx(18000.0f));
+    CHECK(p[ParamId::subFuse] == Approx(0.0f));
+    CHECK(p[ParamId::drive] == Approx(0.18f));
+    CHECK(p[ParamId::weight] == Approx(0.10f));
     CHECK(choices::modRate.front() == "32 bars");
     CHECK(kModRateQuarters.front() == 128.0);
-    // Reach and Drive sit where a velocity-0 note plays them; the default velocity routes bring a
-    // full-velocity note to 96 and 0.42.
-    CHECK(p[ParamId::reach] == Approx(96.0f * std::exp2(-1.5f * 0.35f)).epsilon(1e-4));
-    CHECK(p[ParamId::drive] == Approx(0.42f - 0.25f * 0.35f));
-    CHECK(spec(ParamId::reach).min == Approx(2.0f));
-    CHECK(spec(ParamId::reach).max == Approx(256.0f));
-    CHECK(p[ParamId::weight] == Approx(0.3f));
     CHECK(spec(ParamId::fbTime).choices.size() == 5);
     CHECK(kFbCycles[static_cast<std::size_t>(p.choice(ParamId::fbTime))] == 1.0);
-    // The sub/growl split is a harmonic of the note: 2.75 is 120 Hz at F1.
-    CHECK(p[ParamId::subSplit] == Approx(2.75f));
+    CHECK(p[ParamId::subSplit] == Approx(2.5f));
     CHECK(spec(ParamId::subSplit).min == Approx(1.5f));
     CHECK(spec(ParamId::subSplit).max == Approx(6.0f));
     CHECK(spec(ParamId::subSplit).unit == Unit::harmonic);
     CHECK(findParam("subSplit") == ParamId::subSplit);
     CHECK_FALSE(findParam("subFreq").has_value());
-    // Free modulators go down to 0.01 Hz.
     CHECK(spec(ParamId::mod1Hz).min == Approx(0.01f));
 }
 
@@ -87,9 +83,10 @@ TEST_CASE("values are formatted for display") {
     CHECK(formatValue(spec(ParamId::mod1Hz), 0.01f) == "0.010 Hz");
     CHECK(formatValue(spec(ParamId::mod1Hz), 0.25f) == "0.25 Hz");
     CHECK(formatValue(spec(ParamId::bPhase), 180.0f) == "180°");
-    CHECK(formatValue(spec(ParamId::vowelB), 5.0f) == "u");
+    CHECK(formatValue(spec(ParamId::tractMode), 2.0f) == "Cavity");
     CHECK(formatValue(spec(ParamId::limit), 1.0f) == "On");
-    CHECK(formatValue(spec(ParamId::reach), 96.0f) == "×96");
+    CHECK(formatValue(spec(ParamId::cutoff), 680.0f) == "680 Hz");
+    CHECK(formatValue(spec(ParamId::cutoff), 2400.0f) == "2.40 kHz");
     CHECK(formatValue(spec(ParamId::fbTime), 2.0f) == "1 cyc");
     CHECK(formatValue(spec(ParamId::fbTime), 4.0f) == "4 cyc");
     CHECK(formatValue(spec(ParamId::sculpt), 6.0f) == "×6.0");
@@ -121,10 +118,14 @@ TEST_CASE("the eight macros are the first eight host parameters and Live sees at
 }
 
 TEST_CASE("positions, types, voicing, the amp's times and Limit are settings the host does not automate") {
-    constexpr std::array<std::string_view, 19> kSettings{
-        "punchMs",   "aModel",     "bModel",    "stack",     "spread",     "tractPos",    "filterType",
-        "filterPos", "sculptMode", "ampAttack", "ampDecay",  "ampRelease", "ampVelocity", "limit",
-        "quality",   "playMode",   "glideMode", "bendRange", "octave"};
+    constexpr std::array<std::string_view, 47> kSettings{
+        "phaseReset", "beatLock",    "punchMs",       "aRatio",      "bRatio",      "aPhase",      "bPhase",
+        "aPm",        "bPm",         "aModel",        "bModel",      "stack",       "spread",      "fbTime",
+        "fbAmount",   "drift",       "tractMode",     "vowelA",      "vowelB",      "tractPos",    "foldType",
+        "filterType", "filterPos",   "filterRouting", "filter2Type", "fEnvAttack",  "fEnvRelease", "fEnvVel",
+        "chorusRate", "sculptCount", "sculptSpread",  "sculptMode",  "midGain",     "sideGain",    "subSplit",
+        "fit",        "subOctave",   "growlLevel",    "ampAttack",   "ampVelocity", "limit",       "quality",
+        "playMode",   "glideMode",   "bendRange",     "octave",      "glideCurve"};
     std::array<bool, kParamCount> modulatorField{};
     for (int mod = 0; mod < kModCount; ++mod)
         for (int f = 0; f < kModFieldCount; ++f)
@@ -179,11 +180,11 @@ TEST_CASE("typed values take the forms a player types") {
     CHECK(parseValueText(spec(ParamId::ampRelease), "0.5 s") == Approx(500.0f));
     CHECK(parseValueText(spec(ParamId::ampRelease), "350") == Approx(350.0f));
     CHECK(parseValueText(spec(ParamId::sideGain), "-3 dB") == Approx(-3.0f));
-    CHECK(parseValueText(spec(ParamId::reach), "x24") == Approx(24.0f));
-    CHECK(parseValueText(spec(ParamId::reach), "×24") == Approx(24.0f));
+    CHECK(parseValueText(spec(ParamId::cutoff), "680 Hz") == Approx(680.0f));
+    CHECK(parseValueText(spec(ParamId::cutoff), "2.4k") == Approx(2400.0f));
     CHECK(parseValueText(spec(ParamId::fit), "45") == Approx(45.0f));
     CHECK(parseValueText(spec(ParamId::tractShift), "+3 st") == Approx(3.0f));
-    CHECK(parseValueText(spec(ParamId::vowelA), "I") == Approx(3.0f));
+    CHECK(parseValueText(spec(ParamId::tractMode), "formant") == Approx(1.0f));
     CHECK(parseValueText(spec(ParamId::mod1Mode), "envelope") == Approx(2.0f));
     CHECK(parseValueText(spec(ParamId::limit), "off") == Approx(0.0f));
     // Out of range clamps; nonsense is refused.
@@ -196,7 +197,7 @@ TEST_CASE("typed values take the forms a player types") {
 TEST_CASE("each modulator's musical time: a straight length, a feel, a speed in steps and swing") {
     // Fourteen fields each, in the table's order.
     CHECK(kModFieldCount == 14);
-    CHECK(kParamCount == static_cast<int>(ParamId::mod1On) + kModCount * kModFieldCount + 4);
+    CHECK(kParamCount == static_cast<int>(ParamId::mod1On) + kModCount * kModFieldCount + 5);
     for (int mod = 0; mod < kModCount; ++mod) {
         const std::string n = std::to_string(mod + 1);
         CAPTURE(mod);
@@ -214,7 +215,7 @@ TEST_CASE("each modulator's musical time: a straight length, a feel, a speed in 
         CHECK(label.back() != 'T');
     CHECK(choices::modFeel[2] == "Triplet");
     const auto p = Params::defaults();
-    const std::array<double, kModCount> lengths{0.5, 1.0, 0.5, 2.0, 2.0, 8.0}; // 1/8, 1/4, 1/8, 1/2, 1/2, 2 bars
+    const std::array<double, kModCount> lengths{8.0, 2.0, 1.0, 0.5, 2.0, 16.0}; // 2 bars, 1/2, 1/4, 1/8, 1/2, 4 bars
     for (int mod = 0; mod < kModCount; ++mod) {
         CAPTURE(mod);
         CHECK(kModRateQuarters[static_cast<std::size_t>(p.choice(modParam(mod, ModField::rate)))] ==

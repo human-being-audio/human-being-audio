@@ -78,21 +78,25 @@ Rendered render(Engine& engine, const Setup& setup, const std::vector<NoteEvent>
 Params playedDefaults() {
     Params p = Params::defaults();
     const auto sources = restingSources(p, 1.0);
-    for (const auto& route : defaultRoutes())
-        if (route.source == ModSource::velocity) {
-            const auto& info = modDestInfo(route.dest);
-            p[info.param] = static_cast<float>(applyModulation(
-                info, p[info.param], sources[static_cast<std::size_t>(ModSource::velocity)] * route.amount));
-        }
+    std::array<double, kModDestCount> sum{};
+    for (const auto& route : defaultRoutes()) {
+        if (route.source == ModSource::velocity || route.source == ModSource::padX || route.source == ModSource::padY)
+            sum[static_cast<std::size_t>(route.dest)] += routeSend(route, sources);
+    }
+    for (std::size_t d = 0; d < kModDests.size(); ++d) {
+        if (sum[d] != 0.0)
+            p[kModDests[d].param] = static_cast<float>(applyModulation(kModDests[d], p[kModDests[d].param], sum[d]));
+    }
     return p;
 }
 
 ModRoutes playedRoutes() {
     ModRoutes routes{};
     std::size_t slot = 0;
-    for (const auto& route : defaultRoutes())
-        if (route.source != ModSource::velocity)
+    for (const auto& route : defaultRoutes()) {
+        if (route.source != ModSource::velocity && route.source != ModSource::padX && route.source != ModSource::padY)
             routes[slot++] = route;
+    }
     return routes;
 }
 
@@ -100,15 +104,38 @@ Params staticPatch() {
     Params p = playedDefaults();
     for (int i = 0; i < kModCount; ++i)
         p[modParam(i, ModField::on)] = 0.0f;
+    p[ParamId::drift] = 0.0f;
+    p[ParamId::chorus] = 0.0f;
+    p[ParamId::fEnvCutoff] = 0.0f;
+    p[ParamId::fEnvTract] = 0.0f;
+    p[ParamId::ampSustain] = 1.0f;
+    p[ParamId::phaseReset] = 1.0f;
     return p;
 }
 
 Params hotPatch() {
     Params p = playedDefaults();
+    p[ParamId::aModel] = static_cast<float>(VoiceModel::sine);
+    p[ParamId::bModel] = static_cast<float>(VoiceModel::sine);
+    p[ParamId::aPm] = 0.62f;
+    p[ParamId::bPm] = -0.48f;
     p[ParamId::coupling] = 1.0f;
     p[ParamId::drive] = 1.0f;
     p[ParamId::warp] = 1.0f;
     p[ParamId::growlLevel] = 1.0f;
+    p[ParamId::midGain] = -7.5f;
+    p[ParamId::sideGain] = -3.3f;
+    p[ParamId::subFuse] = 1.0f;
+    p[ParamId::subLevel] = 0.5f;
+    p[ParamId::filterType] = static_cast<float>(FilterType::clean);
+    p[ParamId::cutoff] = 4200.0f;
+    p[ParamId::filterKeytrack] = 1.0f;
+    p[ParamId::fEnvCutoff] = 0.0f;
+    p[ParamId::fEnvTract] = 0.0f;
+    p[ParamId::ampSustain] = 1.0f;
+    p[ParamId::chorus] = 0.0f;
+    p[ParamId::drift] = 0.0f;
+    p[ParamId::phaseReset] = 1.0f;
     p[ParamId::fbAmount] = 0.6f;
     p[ParamId::squash] = 0.6f;
     return p;

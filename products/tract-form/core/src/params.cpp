@@ -63,7 +63,11 @@ std::string formatValue(const ParamSpec& spec, float real) {
                 return print("%.2f Hz", real);
             if (real < 30.0f)
                 return print("%.1f Hz", real);
-            return print("%.0f Hz", real);
+            if (real < 1000.0f)
+                return print("%.0f Hz", real);
+            if (real < 10000.0f)
+                return print("%.2f kHz", real * 0.001);
+            return print("%.1f kHz", real * 0.001);
         case Unit::ratio:
             return print("\u00d7%.3f", real);
         case Unit::harmonic:

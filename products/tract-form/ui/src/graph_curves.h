@@ -19,13 +19,13 @@ inline constexpr std::size_t kShapePoints = 160;
 inline constexpr std::size_t kSculptPoints = 768;
 inline constexpr float kSculptTop = 64.0f;
 inline constexpr float kSculptRangeDb = 30.0f;
-// The filter's response in dB, drawn over Reach's own range of harmonics so the cutoff sits where Reach
-// puts it; room above 0 dB for Drive's +24 dB and a resonant peak.
+// The filter's response in dB, drawn over Cutoff's own Hz range (28 Hz..18 kHz); room above 0 dB for
+// Drive's +24 dB and a resonant peak.
 inline constexpr float kFilterFloorDb = -36.0f;
 inline constexpr float kFilterCeilingDb = 30.0f;
-// The tract's response in dB re its input, over the formants' range in Hz.
-inline constexpr float kTractLowHz = 60.0f;
-inline constexpr float kTractHighHz = 8000.0f;
+// The vocal tract's response in dB re its input, from deep sub (40 Hz) through singing formants (10 kHz).
+inline constexpr float kTractLowHz = 40.0f;
+inline constexpr float kTractHighHz = 10000.0f;
 inline constexpr float kTractFloorDb = -36.0f;
 inline constexpr float kTractCeilingDb = 24.0f;
 // The note the pictures assume before any has played: F1.
@@ -45,27 +45,36 @@ EngineRate engineRate(float hz, double sampleRate, int factor);
 GraphCurve<kSparkPoints> voicePeriod(VoiceModel model, float ratio, float phaseDegrees, float pmIndex, float shape);
 
 struct FilterSettings {
-    FilterType type = FilterType::clean;
-    float reach = 66.7f;     // harmonics
-    float resonance = 0.25f; // 0..1
-    float drive = 0.0f;      // Filter drive, 0..1
+    FilterType type = FilterType::ladder;
+    float cutoff = 680.0f;   // Hz (base at C2)
+    float keytrack = 0.40f;  // 0..1
+    float resonance = 0.24f; // 0..1
+    float drive = 0.18f;     // Filter drive, 0..1
+    FilterRouting routing = FilterRouting::serial;
+    Filter2Type type2 = Filter2Type::off;
+    float cutoff2 = 2400.0f; // Filter 2 Hz
+    float res2 = 0.25f;      // Filter 2 resonance 0..1
+    float mix = 0.50f;       // Dual-filter mix / Split crossover
 };
-// The response over Reach's range of harmonics, in dB, held to kFilterFloorDb..kFilterCeilingDb (the floor
-// from the host's Nyquist up).
+// Filter 1 response over Cutoff's Hz range, in dB, held to kFilterFloorDb..kFilterCeilingDb.
 GraphCurve<kShapePoints> filterResponse(const FilterSettings& s, const EngineRate& rate);
-// In the Pre position, the Clean low-pass at 4 x Reach that bounds the fold.
-GraphCurve<kShapePoints> filterBoundResponse(float reach, const EngineRate& rate);
-// The cutoff handle: on the curve at the cutoff (held at 0.45 fo), or for the Notch on its wall at 0.9 x the
-// cutoff, where the response rises with Resonance (at the cutoff it is the null). Its height is the filter's
-// own level there, which the curve shows unless the cutoff is past the host's Nyquist (there the decimator
-// takes it, and the handle stays above the floor so that it can still be set).
+// Filter 2 standalone response and the exact Dual-Filter composite response (Serial/Parallel/Inter-Fold/Split).
+GraphCurve<kShapePoints> filter2ResponseCurve(const FilterSettings& s, const EngineRate& rate);
+GraphCurve<kShapePoints> filterCompositeResponse(const FilterSettings& s, const EngineRate& rate);
+// In the Pre position, the Clean low-pass two octaves above Cutoff that bounds the fold.
+GraphCurve<kShapePoints> filterBoundResponse(float cutoffHz, float keytrack, const EngineRate& rate);
+// The cutoff handle in Hz on the curve (for Notch: on its wall at 0.9 x cutoff).
 inline constexpr float kNotchHandleRatio = 0.9f;
-float filterHandleHarmonic(const FilterSettings& s, const EngineRate& rate);
+float filterHandleHz(const FilterSettings& s, const EngineRate& rate);
 float filterHandleDb(const FilterSettings& s, const EngineRate& rate);
-// Back from the handle: the Reach whose handle sits at `harmonic`, and the Resonance whose curve passes
-// through `db` there (0 below the lowest, 1 above the highest; Clean has none).
-float filterReachAt(FilterType type, float harmonic);
+float filter2HandleHz(const FilterSettings& s, const EngineRate& rate);
+float filter2HandleDb(const FilterSettings& s, const EngineRate& rate);
+// Back from the handle: the base Cutoff (Hz) whose handle sits at `hz`, and the Resonance whose curve passes
+// through `db` there.
+float filterCutoffAt(FilterType type, float hz, float keytrack, const EngineRate& rate);
 float filterResonanceFor(const FilterSettings& s, float db, const EngineRate& rate);
+float filter2CutoffAt(Filter2Type type, float hz, float keytrack, const EngineRate& rate);
+float filter2ResonanceFor(const FilterSettings& s, float db, const EngineRate& rate);
 
 struct SculptSettings {
     SculptMode mode = SculptMode::bell;
@@ -76,9 +85,15 @@ struct SculptSettings {
     float resonance = 0.5f;
     float width = 0.0f;
 };
-// The bank's response over harmonics 1..kSculptTop, in dB, held to +-kSculptRangeDb. Channel A: Phaser and
-// Comb move channel B's centres the other way by the same 2^(0.035 Width).
+// The bank's response over harmonics 1..kSculptTop, in dB, held to +-kSculptRangeDb. Channel A: Phaser,
+// Comb and Disperse move channel B's centres the other way by the same 2^(0.035 Width).
 GraphCurve<kSculptPoints> sculptResponse(const SculptSettings& s, const EngineRate& rate);
+// Group delay in milliseconds for Disperse mode (clamped to 0..kDisperseTopMs for graphing).
+inline constexpr float kDisperseTopMs = 45.0f;
+GraphCurve<kSculptPoints> sculptDisperseMs(const SculptSettings& s, const EngineRate& rate);
+float sculptHandleDisperseMs(const SculptSettings& s, const EngineRate& rate);
+// Cytomic Butterworth high-shelf Air response in dB over harmonics 1..kSculptTop.
+GraphCurve<kSculptPoints> sculptAirResponse(float air, const EngineRate& rate);
 // The band handle: channel A's first band (Comb: its pitch, kept within 25 Hz..0.40 fo), on the curve.
 float sculptHandleHarmonic(const SculptSettings& s, const EngineRate& rate);
 float sculptHandleDb(const SculptSettings& s, const EngineRate& rate);
@@ -88,12 +103,14 @@ float sculptFirstAt(const SculptSettings& s, float harmonic);
 float sculptDepthFor(const SculptSettings& s, float db, const EngineRate& rate);
 
 struct TractSettings {
-    int vowelA = 0, vowelB = 0;
-    float morph = 0.0f, shift = 0.0f, q = 0.5f, amount = 1.0f;
+    VocalTractMode mode = VocalTractMode::tube;
+    int vowelA = 5, vowelB = 2;
+    float x = 0.32f, y = 0.48f, shift = -2.0f, q = 0.45f, amount = 0.42f;
 };
-// (1 - Tract) + Tract x comp x the formants, in dB, over kTractLowHz..kTractHighHz.
+// Exact small-signal response of the active VocalTractMode (Tube / Formant / Cavity), in dB, over
+// kTractLowHz..kTractHighHz.
 GraphCurve<kShapePoints> formantResponse(const TractSettings& s, const EngineRate& rate);
-// The first formant in Hz (as the engine clamps it) and the curve's level there.
+// Primary singing formant peak frequency (Hz) and curve level (dB) for the Size/Focus handle.
 float formantF1Hz(const TractSettings& s, const EngineRate& rate);
 float formantF1Db(const TractSettings& s, const EngineRate& rate);
 

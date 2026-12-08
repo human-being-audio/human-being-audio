@@ -158,9 +158,10 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         }
     }
     for (const auto& r : preset.routes) {
-        const int src = static_cast<int>(r.source), dest = static_cast<int>(r.dest);
+        const int src = static_cast<int>(r.source), dest = static_cast<int>(r.dest), via = static_cast<int>(r.via);
         mix(&src, sizeof src);
         mix(&dest, sizeof dest);
+        mix(&via, sizeof via);
         mix(&r.amount, sizeof r.amount);
         mix(&r.map.count, sizeof r.map.count); // a response changes the sound, so the print too
         for (int i = 0; i < std::clamp(r.map.count, 0, kMaxMapPoints); ++i) {

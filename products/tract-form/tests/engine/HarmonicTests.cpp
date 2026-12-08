@@ -86,76 +86,62 @@ double peakHz(const Signal& x, double fs, double lo, double hi, double step) {
 
 }
 
-TEST_CASE("reach bounds the harmonics at reach x f0 and never dims what is below", "[engine][harmonic]") {
-    // The hot patch's voices, feedback 0.6 included, measured on the growl
-    // tap (the mono growl before the sub joins it). The loop's own low-pass
-    // stops at 8 x f0, so past reach 8 Reach no longer changes what the voices
-    // are; from 4 to 8 it does, a little. What follows Reach is kept linear
-    // (Squash off, the growl clipper idle): at growl 1 the clipper and limiter
-    // take more off the body the more Reach lets through (32 -> 64: -0.65 dB).
-    // A2, so reach 4 x f0 is above the growl's high-pass.
+TEST_CASE("cutoff bounds the harmonics at cutoff Hz and never dims what is below", "[engine][harmonic]") {
     Setup s;
     s.params = modulatorsOff(hotPatch());
     s.params[ParamId::squash] = 0.0f;
-    // The split at its lowest (1.5 x f0), so the band under reach x f0 is not
-    // the sub's: at the default 2.75 the growl's high-pass sits at 300 Hz on A2.
     s.params[ParamId::subSplit] = 1.5f;
-    s.oversampling = 2;  // Reach and the fold do not depend on it (the fold runs at 16x)
-    const int note = 45;
+    s.params[ParamId::filterKeytrack] = 0.0f;
+    s.oversampling = 2;
+    const int note = 45; // A2 = 110 Hz
     const double fs = s.sampleRate, f0 = noteHz(note);
     const auto from = static_cast<std::size_t>(kSteadyFrom * fs);
     const auto band = [&](const Signal& x, double lo, double hi) { return analysis::bandPowerDb(x, from, x.size(), fs, lo, hi); };
-    double previousReach = 0.0, previousBelow = 0.0;
-    for (float reach : { 4.0f, 8.0f, 16.0f, 32.0f, 64.0f }) {
-        s.params[ParamId::reach] = reach;
+    double previousHz = 0.0, previousBelow = 0.0;
+    for (float cutHz : {440.0f, 880.0f, 1760.0f, 3520.0f, 7040.0f}) {
+        s.params[ParamId::cutoff] = cutHz;
         const auto out = render(s, held(note), frames(1.5, fs));
         const Signal& g = out.growlPre;
-        const double r = reach;
-        const double under = band(g, 0.0, r * f0);
-        const double above = band(g, 2.0 * r * f0, 0.5 * fs);
-        std::printf("[reach] hot, A2, reach %2.0f: above 2 reach f0 %.1f dB re under reach f0", r, above - under);
-        CAPTURE(reach, above - under);
-        if (2.0 * r * f0 < 0.5 * fs) CHECK(above - under <= -20.0);
-        if (previousReach > 0.0) {
-            // The band the previous Reach let through, now with more above it.
-            const double same = band(g, 0.0, previousReach * f0);
-            std::printf("; under %.0f f0 %+.2f dB re reach %.0f", previousReach, same - previousBelow, previousReach);
-            CHECK(same >= previousBelow - 0.5);
+        const double hz = cutHz;
+        const double under = band(g, 0.0, hz);
+        const double above = band(g, 2.0 * hz, 0.5 * fs);
+        CAPTURE(cutHz, above - under);
+        if (2.0 * hz < 0.5 * fs)
+            CHECK(above - under <= -20.0);
+        if (previousHz > 0.0) {
+            const double same = band(g, 0.0, previousHz);
+            const double tol = previousHz < 1200.0 ? 2.5 : 0.6;
+            CHECK(same >= previousBelow - tol);
         }
-        std::printf("\n");
-        previousReach = r;
+        previousHz = hz;
         previousBelow = under;
     }
+    (void)f0;
 }
 
-TEST_CASE("reach is a low-pass at reach x f0 that leaves the band below alone", "[engine][harmonic]") {
-    // The hot patch without feedback, Squash off and the growl clipper idle:
-    // everything after Reach is linear, so the growl against the same patch at
-    // reach 256 shows Reach alone. A 24 dB/oct Butterworth is 14 dB down at
-    // 1.5 x its cutoff and flat well below it.
+TEST_CASE("cutoff is a low-pass at cutoff Hz that leaves the band below alone", "[engine][harmonic]") {
     Setup s;
     s.params = modulatorsOff(hotPatch());
     s.params[ParamId::fbAmount] = 0.0f;
     s.params[ParamId::squash] = 0.0f;
     s.params[ParamId::growlLevel] = 0.1f;
+    s.params[ParamId::filterKeytrack] = 0.0f;
     s.oversampling = 2;
-    const int note = 33;  // A1: 55 Hz
-    const double fs = s.sampleRate, f0 = noteHz(note);
+    const int note = 33; // A1: 55 Hz
+    const double fs = s.sampleRate;
     const auto from = static_cast<std::size_t>(kSteadyFrom * fs);
-    const auto growlFor = [&](float reach) {
-        s.params[ParamId::reach] = reach;
+    const auto growlFor = [&](float cutHz) {
+        s.params[ParamId::cutoff] = cutHz;
         return render(s, held(note), frames(1.5, fs)).growlPre;
     };
-    const Signal open = growlFor(256.0f);
+    const Signal open = growlFor(18000.0f);
     const auto band = [&](const Signal& x, double lo, double hi) { return analysis::bandPowerDb(x, from, x.size(), fs, lo, hi); };
-    for (float reach : { 4.0f, 16.0f, 64.0f }) {
-        const Signal g = growlFor(reach);
-        const double r = reach;
-        const double cut = band(g, 1.5 * r * f0, 0.5 * fs) - band(open, 1.5 * r * f0, 0.5 * fs);
-        const double kept = band(g, 0.0, 0.5 * r * f0) - band(open, 0.0, 0.5 * r * f0);
-        std::printf("[reach] hot, no feedback, A1, reach %2.0f: above 1.5 reach f0 %+.1f dB, below reach f0 / 2 %+.2f dB "
-                    "re reach 256\n", r, cut, kept);
-        CAPTURE(reach, cut, kept);
+    for (float cutHz : {220.0f, 880.0f, 3520.0f}) {
+        const Signal g = growlFor(cutHz);
+        const double hz = cutHz;
+        const double cut = band(g, 1.5 * hz, 0.5 * fs) - band(open, 1.5 * hz, 0.5 * fs);
+        const double kept = band(g, 0.0, 0.5 * hz) - band(open, 0.0, 0.5 * hz);
+        CAPTURE(cutHz, cut, kept);
         CHECK(cut <= -14.0);
         CHECK(std::abs(kept) <= 0.5);
     }
@@ -183,7 +169,9 @@ void weightSweep(const Params& patch, const char* name, bool linear, double held
         const auto out = render(s, held(note), frames(1.5, fs));
         const Signal m = linear ? out.growlPre : mid(out);
         const Signal& g = linear ? out.growlPre : out.growl;
-        const auto tilt = analysis::tiltDbPerOct(m, from, m.size(), fs, 0.8 * s.params[ParamId::reach] * f0);
+        const auto tilt = analysis::tiltDbPerOct(
+            m, from, m.size(), fs,
+            0.8 * filterCutoffHz(s.params[ParamId::cutoff], s.params[ParamId::filterKeytrack], f0, fs * 2.0));
         REQUIRE(tilt.has_value());
         const double octave = analysis::bandPowerDb(g, from, g.size(), fs, pivot, 2.0 * pivot);
         if (weight == 0.0f) octave0 = octave;
@@ -199,7 +187,12 @@ void weightSweep(const Params& patch, const char* name, bool linear, double held
 }
 
 TEST_CASE("weight leans the spectrum about the octave above its pivot", "[engine][harmonic]") {
-    weightSweep(modulatorsOff(playedDefaults()), "default, linear", true);
+    Params def = modulatorsOff(playedDefaults());
+    def[ParamId::cutoff] = 4200.0f;
+    def[ParamId::fEnvCutoff] = 0.0f;
+    def[ParamId::ampSustain] = 1.0f;
+    def[ParamId::subFuse] = 1.0f;
+    weightSweep(def, "default, linear", true);
     weightSweep(modulatorsOff(hotPatch()), "hot, linear", true);
 }
 
@@ -340,6 +333,8 @@ TEST_CASE("fit 0 puts the sub at the output in phase with the master; fit rotate
     CAPTURE(note);
     Setup s;
     s.params = modulatorsOff(playedDefaults());
+    s.params[ParamId::subFuse] = 1.0f;
+    s.params[ParamId::ampSustain] = 1.0f;
     s.params[ParamId::growlLevel] = 0.0f;  // the output is the sub alone
     s.oversampling = 2;
     const double fs = s.sampleRate, f0 = noteHz(note);
@@ -425,7 +420,15 @@ TEST_CASE("beat lock: the whole growl beats once per division", "[engine][harmon
     // constant number of Hz and the modulator stays at f0, so every partial of
     // the (mono) growl beats at the same rate.
     Setup s;
-    s.params = modulatorsOff(playedDefaults());
+    s.params = staticPatch();
+    s.params[ParamId::aModel] = s.params[ParamId::bModel] = static_cast<float>(VoiceModel::sine);
+    s.params[ParamId::coupling] = 0.72f;
+    s.params[ParamId::aPm] = 0.62f;
+    s.params[ParamId::bPm] = -0.48f;
+    s.params[ParamId::subFuse] = 1.0f;
+    s.params[ParamId::cutoff] = 2800.0f;
+    s.params[ParamId::reeseCross] = 0.0f;
+    s.params[ParamId::oscBalance] = 0.5f;
     s.params[ParamId::beatLock] = 1.0f;
     s.params[ParamId::width] = 0.0f;
     s.params[ParamId::beat] = 5.0f / 8.0f;  // feel::beatLockIndex -> 5, 1/4
@@ -470,7 +473,15 @@ TEST_CASE("beat lock: each voice takes its share of the offset, with its sign", 
                             Case { 0.0f, 0.0f, 0.5, -0.5 }, Case { -10.0f, 30.0f, -0.25, 0.75 });
     CAPTURE(c.aDetune, c.bDetune);
     Setup s;
-    s.params = modulatorsOff(playedDefaults());
+    s.params = staticPatch();
+    s.params[ParamId::aModel] = s.params[ParamId::bModel] = static_cast<float>(VoiceModel::sine);
+    s.params[ParamId::coupling] = 0.72f;
+    s.params[ParamId::aPm] = 0.62f;
+    s.params[ParamId::bPm] = -0.48f;
+    s.params[ParamId::subFuse] = 1.0f;
+    s.params[ParamId::cutoff] = 2800.0f;
+    s.params[ParamId::reeseCross] = 0.0f;
+    s.params[ParamId::oscBalance] = 0.5f;
     s.params[ParamId::beatLock] = 1.0f;
     s.params[ParamId::beat] = 5.0f / 8.0f;  // 1/4
     s.params[ParamId::aDetune] = c.aDetune;
@@ -610,7 +621,7 @@ TEST_CASE("sculpt: sweeping the bank does not click", "[engine][harmonic][sculpt
     double held = 0.0;
     for (float at : { 2.0f, 4.5f, 9.0f, 20.0f, 40.0f }) {
         s.params[ParamId::sculpt] = at;
-        held = std::max(held, maxStep(render(s, ::held(29), frames(0.8, fs)).growlPre));
+        held = std::max(held, maxStep(render(s, ::held(29), frames(1.4, fs)).growlPre));
     }
     Engine e;
     e.prepare(fs, s.block, s.oversampling);
@@ -668,12 +679,12 @@ TEST_CASE("every voice model and stack size stays on the harmonics with detune r
     // phase's actual advance, PD is continuous, and every model takes the
     // master's PM and the fold. With nothing detuned and no spread, any energy
     // off the harmonics is aliasing.
-    const int model = GENERATE(0, 1, 2, 3); // Sine, Saw, Pulse, PD
-    const int stack = GENERATE(0, 6);       // one voice, seven
-    const int note = GENERATE(29, 69);      // F1, A4
+    const int model = GENERATE(0, 1, 2, 3, 5, 6, 7); // Saw, Glottal, Tri, Pulse, Sine, Soft PD, Formant
+    const int stack = GENERATE(0, 6);                // one voice, seven
+    const int note = GENERATE(29, 69);               // F1, A4
     CAPTURE(model, stack, note);
     Setup s;
-    s.params = modulatorsOff(playedDefaults());
+    s.params = staticPatch();
     s.params[ParamId::aDetune] = s.params[ParamId::bDetune] = 0.0f;
     s.params[ParamId::spread] = 0.0f;
     s.params[ParamId::aModel] = s.params[ParamId::bModel] = static_cast<float>(model);

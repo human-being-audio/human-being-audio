@@ -458,6 +458,37 @@ TEST_CASE(
         CHECK(rejectDb > 40.0);
     }
 
+    // 2b. StereoFreqShifter at oversampled bounce rates (> 384 kHz) keeps exact shift Hz
+    {
+        constexpr double sr = 768000.0; // 48 kHz * 16x offline bounce
+        constexpr int kN = 16384;
+        constexpr double fIn = 1000.0;
+        constexpr double fShift = 250.0;
+        hba::dsp::StereoFreqShifter fs;
+        fs.prepare(sr);
+        std::vector<double> out(kN);
+        for (int i = 0; i < kN + 2048; ++i) {
+            double l = std::sin(2.0 * kPi * fIn * i / sr);
+            double r = l;
+            fs.process(l, r, fShift, 0.0, 0.0, 1.0);
+            if (i >= 2048)
+                out[static_cast<std::size_t>(i - 2048)] = l;
+        }
+        auto dftPowerAt = [&](double hz) {
+            double re = 0.0, im = 0.0;
+            for (int n = 0; n < kN; ++n) {
+                const double w = 0.5 - 0.5 * std::cos(2.0 * kPi * n / kN);
+                const double ang = 2.0 * kPi * hz * n / sr;
+                re += out[static_cast<std::size_t>(n)] * w * std::cos(ang);
+                im -= out[static_cast<std::size_t>(n)] * w * std::sin(ang);
+            }
+            return re * re + im * im;
+        };
+        const double pExact = dftPowerAt(fIn + fShift);
+        const double pDoubled = dftPowerAt(fIn + 2.0 * fShift);
+        CHECK(10.0 * std::log10((pExact + 1e-30) / (pDoubled + 1e-30)) > 40.0);
+    }
+
     // 3. SpiceOverdrive: all 6 stompbox models stay finite, bounded, and audible across drives
     {
         hba::dsp::SpiceOverdrive spice;

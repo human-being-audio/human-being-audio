@@ -1,5 +1,7 @@
 #include "Presets.h"
 
+#include "tf/renamed.h"
+
 #include <BinaryData.h>
 #include <hba/host/preset_bank.h>
 
@@ -16,7 +18,8 @@ constexpr const char* kUserCategory = "User";
 constexpr const char* kDefaultPreset = "Coupled Reese";
 
 std::ptrdiff_t categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 6> kOrder{"Reese", "Neuro", "Talk", "Sub", "Motion", "Pluck & Stab"};
+    static constexpr std::array<std::string_view, 6> kOrder{"Rollers", "Classic", "Vocal",
+                                                            "Reese",   "Sub",     "Pluck & Stab"};
     return std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin();
 }
 } // namespace
@@ -38,7 +41,8 @@ void Presets::scan() {
 }
 
 std::string Presets::currentName() const {
-    return state_.state.getProperty(kPresetName, kDefaultPreset).toString().toStdString();
+    return hba::host::presetNameNow(
+        presets_, state_.state.getProperty(kPresetName, kDefaultPreset).toString().toStdString(), kRenamedPresets);
 }
 
 void Presets::setCurrentName(const std::string& name) { state_.state.setProperty(kPresetName, toJuce(name), nullptr); }

@@ -2,10 +2,29 @@
 // the synth feels under the hand, so they live in one place and are tuned by ear.
 #pragma once
 
+#include <hba/dsp/nonblocking.h>
+
 #include <algorithm>
 #include <cmath>
 
 namespace tf::feel {
+
+// Normalized pitch-glide progress (0..1) at normalized time u (0..1) for Glide curve (-1..1):
+// < 0 snappy analog exponential bend, 0 linear, > 0 smooth S-curve portamento.
+inline double glideProgress(double u, double curve) noexcept HBA_NONBLOCKING {
+    const double t = std::clamp(u, 0.0, 1.0);
+    if (curve < -1.0e-5) {
+        const double p = std::exp2(2.0 * (-curve));
+        return 1.0 - std::pow(1.0 - t, p);
+    }
+    if (curve > 1.0e-5) {
+        const double smooth = t * t * (3.0 - 2.0 * t);
+        const double smooth2 = smooth * smooth * (3.0 - 2.0 * smooth);
+        const double blend = std::clamp(curve, 0.0, 1.0);
+        return (1.0 - blend) * t + blend * (0.5 * smooth + 0.5 * smooth2);
+    }
+    return t;
+}
 
 // Phase-modulation index in radians for a voice's PM amount (-1..1) and the
 // Coupling macro (0..1).

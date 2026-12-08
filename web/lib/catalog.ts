@@ -163,25 +163,25 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     bpm: 172,
     form: "prisms",
     tagline:
-      "Neuro reese bass over a phase-locked mono sub, with vowels you can morph.",
-    alt: "Tract Form’s oscillator flow, Pre/Post formant tract, live analysis, modulation arcs and four movement lanes",
-    body: "One master sine phase-modulates two reese voices, each a sine, saw, pulse or resonant phase-distortion oscillator stacked up to seven deep, and becomes a clean, locked mono sub underneath. Shape them through a resonant filter that follows the note, morph vowels, fold, carve Sculpt notches, and move any of it with six modulators and eight macros through a 32-slot matrix.",
+      "Rolling bass and physical vocal tract over a phase-locked mono sub.",
+    alt: "Tract Form 3.0’s Hero 2D Vocal Field over a live 10-section physical vocal-tract silhouette, station strip, dual ADSR playability and eight macros",
+    body: "Deep, playable bass voices — Saw, Glottal, Tri, Pulse, Sine, Soft PD, seven-saw Hyper and Formant with organic drift — shaped by snappy Amp and Filter/Tract ADSR envelopes, a zero-hollowing 10-section physical vocal tract with an expressive 2D X/Y field, warm anti-aliased saturation, keytracked Hz dual filters and a Dimension stereo chorus over a phase-locked mono sub.",
     features: [
       [
-        "Reese core and resonant filter",
-        "Sine, Saw, Pulse or resonant PD per voice, stacked up to seven deep; a Clean, Ladder, Sallen-Key, Low-pass, Notch or Post-P1 filter that tracks the note before or after the fold; and a phase-locked mono sub that never moves.",
+        "Physical vocal tract & Hero X/Y field",
+        "Three zero-hollowing acoustic modes — 10-section Kelly-Lochbaum Tube, cascaded all-pole Formant, and polar Cavity — locked strictly flat at sub bass and swept expressively from the 2D stage pad.",
       ],
       [
-        "Pre/Post vocal tract & Stereo Sculpt",
-        "Morph six vowels before or after wavefolding, carve multi-notch Bell, Phaser or Comb Stereo Sculpt, and route six modulators (Sync, Retrig, Envelope, Free or Free R; 32 bars to 1/32 with swing and a stepped Speed), eight macros, velocity, CC1, CC74 and aftertouch to 79 destinations in a 32-slot matrix, each route with its own response curve.",
+        "Playable dual envelopes, Dual Hz Filter & Dimension chorus",
+        "Dedicated Amp ADSR and Env 2 Filter/Tract ADSR, sixteen-model keytracked Hz dual filters in Serial, Parallel, Inter-Fold or Split, Dimension stereo chorus strictly above the Mono Below crossover, and a 48-slot Via-scaled modulation matrix.",
       ],
       [
-        "Resample & A/B workflow",
-        "Render four bars offline with 16× oversampling and drag the WAV into a session, with look-ahead safety limiting, 64-step Undo/Redo and A/B compare.",
+        "Fused or split sub & 16× WAV bounce",
+        "Blend smoothly from cohesive fused basslines to isolated split-sub Reeses, render four bars offline at 16× oversampling to WAV, with 64-step Undo/Redo and A/B compare.",
       ],
     ],
     credits:
-      "Includes 58 factory presets, eight macros, Undo/Redo and A/B compare.",
+      "Includes 58 factory presets across Rollers, Classic, Vocal, Reese, Sub and Pluck & Stab, eight macros, Undo/Redo and A/B compare.",
   },
   "pole-field": {
     kind: "Morphing filterbank",

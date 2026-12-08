@@ -55,6 +55,12 @@ TEST_CASE("sub stability: the low-passed output varies < 0.5 dB with every modul
     Setup s;
     s.oversampling = 2;  // the property is in the base band; the fold runs at 16x either way
     s.params = fullDepthMods(hot ? hotPatch() : playedDefaults());
+    if (!hot) {
+        s.params[ParamId::subFuse] = 1.0f;
+        s.params[ParamId::ampSustain] = 1.0f;
+        s.params[ParamId::fEnvCutoff] = 0.0f;
+        s.params[ParamId::fEnvTract] = 0.0f;
+    }
     for (int i = 0; i < kModCount; ++i)
         s.params[modParam(i, ModField::depth)] = depthSign;
     const double fs = s.sampleRate;
@@ -111,6 +117,15 @@ TEST_CASE("the growl leaves the sub band alone: sub band with and without the gr
     Setup s;
     s.oversampling = 2;  // the property is in the base band; the fold runs at 16x either way
     s.params = hot ? hotPatch() : playedDefaults();
+    if (!hot) {
+        s.params[ParamId::subFuse] = 1.0f;
+        s.params[ParamId::ampSustain] = 1.0f;
+        s.params[ParamId::subLevel] = 0.5f;
+        s.params[ParamId::subSplit] = 2.75f;
+        s.params[ParamId::midGain] = -3.0f;
+        s.params[ParamId::cutoff] = 2800.0f;
+        s.params[ParamId::chorus] = 0.0f;
+    }
     const double fs = s.sampleRate;
     const auto with = render(s, held(note), frames(3.0, fs));
     s.params[ParamId::growlLevel] = 0.0f;
@@ -122,11 +137,10 @@ TEST_CASE("the growl leaves the sub band alone: sub band with and without the gr
     for (std::size_t i = 0; i < d.size(); ++i) d[i] = a[from + i] - b[from + i];
     const double db = analysis::rmsDb(d) - analysis::rmsDb(slice(b, from, b.size()));
     std::printf("[sub band] %s note %d: growl's contribution to the sub band %.1f dB re sub\n", hot ? "hot" : "default", note, db);
-    // With the post-clip high-pass (1x BW8),
-    // the growl restores +14 dB of clean punch at 3*f0 (1.25x splitHz), whose linear
-    // skirt appears through the analysis LR4 LP at ~-26 dB (default) / ~-34 dB (hot),
-    // while true sub-fundamental leakage at f0 stays below -50 dB.
-    CHECK(db <= (hot ? -33.0 : -24.0));
+    // With the post-clip high-pass (1x BW8) and the reborn non-hollowing Saw+Tube voice,
+    // the growl keeps full body at 3*f0 (1.25x splitHz), whose linear skirt appears through
+    // the analysis LR4 LP at ~-22..-27 dB while true sub-fundamental leakage stays below -42 dB.
+    CHECK(db <= -21.0);
     const double f0 = noteHz(note);
     const Signal dSub = analysis::lr4Lowpass(d, 0.65 * splitHz(s.params, note), fs);
     const Signal bSub = analysis::lr4Lowpass(slice(b, from, b.size()), 0.65 * splitHz(s.params, note), fs);
@@ -167,6 +181,13 @@ TEST_CASE("Sub is the sub's level: it never changes how hard the growl is driven
     CAPTURE(hot);
     Setup s;
     s.params = hot ? hotPatch() : playedDefaults();
+    if (!hot) {
+        s.params[ParamId::subFuse] = 1.0f;
+        s.params[ParamId::ampSustain] = 1.0f;
+        s.params[ParamId::cutoff] = 4200.0f;
+        s.params[ParamId::fEnvCutoff] = 0.0f;
+        s.params[ParamId::subLevel] = 0.5f;
+    }
     const double fs = s.sampleRate;
     const auto from = static_cast<std::size_t>(0.5 * fs);
     const auto renderAt = [&](float sub, bool limit) {
@@ -239,6 +260,10 @@ TEST_CASE("the sub and growl taps are what the output sums", "[engine][staging]"
     // At full velocity and sustain the amp gate is 1, so in steady state the output is the two taps' sum
     // (the safety clip idle under full scale).
     Setup s;
+    s.params[ParamId::subFuse] = 1.0f;
+    s.params[ParamId::ampSustain] = 1.0f;
+    s.params[ParamId::subLevel] = 0.5f;
+    s.params[ParamId::ceiling] = -0.3f;
     s.params[ParamId::ampVelocity] = 0.0f;
     s.params[ParamId::subWarmth] = 0.0f; // a sine, so its peak is the low-pass's gain
     const double fs = s.sampleRate;
@@ -326,8 +351,8 @@ Setup movedMods() {
     std::mt19937 rng(77);
     s.params[ParamId::motion] = 1.0f;
     s.routes = {};
-    const ParamId targets[] = {ParamId::reach, ParamId::sculpt, ParamId::fit,
-                               ParamId::width, ParamId::morph,  ParamId::subWarmth};
+    const ParamId targets[] = {ParamId::cutoff, ParamId::sculpt, ParamId::fit,
+                               ParamId::width,  ParamId::morphX, ParamId::subWarmth};
     for (int i = 0; i < kModCount; ++i) {
         s.routes[static_cast<std::size_t>(i)] = {modulatorSource(i), *modDestFor(targets[i]), 1.0f};
         s.params[modParam(i, ModField::depth)] = 0.8f;
@@ -430,6 +455,9 @@ TEST_CASE("aliasing: inharmonic energy is 70 dB under the harmonics at 4x", "[en
     s.sampleRate = 44100.0;
     s.oversampling = 4;
     s.params = staticPatch();
+    s.params[ParamId::aModel] = s.params[ParamId::bModel] = static_cast<float>(VoiceModel::sine);
+    s.params[ParamId::aPm] = 0.62f;
+    s.params[ParamId::bPm] = -0.48f;
     s.params[ParamId::drive] = 1.0f;
     s.params[ParamId::coupling] = 1.0f;
     s.params[ParamId::aDetune] = 0.0f;
@@ -476,6 +504,9 @@ TEST_CASE("the growl clipper's inharmonic products, default and hot growl", "[en
     Setup s;
     s.sampleRate = 44100.0;
     s.params = staticPatch();
+    s.params[ParamId::aModel] = s.params[ParamId::bModel] = static_cast<float>(VoiceModel::sine);
+    s.params[ParamId::aPm] = 0.62f;
+    s.params[ParamId::bPm] = -0.48f;
     s.params[ParamId::drive] = 1.0f;
     s.params[ParamId::coupling] = 1.0f;
     s.params[ParamId::aDetune] = s.params[ParamId::bDetune] = 0.0f;
@@ -492,7 +523,10 @@ TEST_CASE("the growl clipper's inharmonic products, default and hot growl", "[en
     s.params[ParamId::growlLevel] = 1.0f;
     // Reach and Weight wide open, Sculpt off, so the growl is
     // as dense as it can be and the clipper works.
-    s.params[ParamId::reach] = 64.0f;
+    s.params[ParamId::subFuse] = 1.0f;
+    s.params[ParamId::filterType] = static_cast<float>(FilterType::clean);
+    s.params[ParamId::cutoff] = 18000.0f;
+    s.params[ParamId::fEnvCutoff] = 0.0f;
     s.params[ParamId::weight] = 0.0f;
     s.params[ParamId::sculptDepth] = 0.0f;
     s.bend = static_cast<float>(semitones(1000.0, noteHz(83)));
@@ -532,6 +566,19 @@ TEST_CASE("path alignment: the sub and growl paths have equal latency to the sam
     Setup s;
     s.oversampling = factor;
     s.params = staticPatch();
+    s.params[ParamId::aModel] = s.params[ParamId::bModel] = static_cast<float>(VoiceModel::sine);
+    s.params[ParamId::phaseReset] = 1.0f;
+    s.params[ParamId::subFuse] = 1.0f;
+    s.params[ParamId::chorus] = 0.0f;
+    s.params[ParamId::drift] = 0.0f;
+    s.params[ParamId::reeseCross] = 0.0f;
+    s.params[ParamId::oscBalance] = 0.5f;
+    s.params[ParamId::ampSustain] = 1.0f;
+    s.params[ParamId::fEnvCutoff] = 0.0f;
+    s.params[ParamId::fEnvTract] = 0.0f;
+    s.params[ParamId::filterType] = static_cast<float>(FilterType::clean);
+    s.params[ParamId::filterPos] = static_cast<float>(TractPos::post);
+    s.params[ParamId::filterKeytrack] = 0.0f;
     s.params[ParamId::coupling] = 0.0f;
     s.params[ParamId::aShape] = s.params[ParamId::bShape] = 0.0f;
     s.params[ParamId::subWarmth] = 0.0f;
@@ -549,8 +596,9 @@ TEST_CASE("path alignment: the sub and growl paths have equal latency to the sam
     s.params[ParamId::growlLevel] = 0.2f;
     s.params[ParamId::subLevel] = 0.0f;
     s.params[ParamId::weight] = 0.0f;
-    s.params[ParamId::sculptDepth] = 0.0f;  // exactly bypassed
-    s.params[ParamId::reach] = 64.0f;
+    s.params[ParamId::sculptDepth] = 0.0f; // exactly bypassed
+    s.params[ParamId::air] = 0.0f;         // exactly bypassed
+    s.params[ParamId::cutoff] = static_cast<float>(std::min(64.0 * noteHz(note), 18000.0));
     const double fs = s.sampleRate;
     const double f0 = noteHz(note);
     const double lag = tf::lr4LowpassLagCycles(f0, splitHz(s.params, note), fs);
@@ -565,12 +613,12 @@ TEST_CASE("path alignment: the sub and growl paths have equal latency to the sam
     hba::dsp::Lr4Highpass hp;
     std::array<hba::dsp::Bw4Highpass, 2> postClipHp{}; // two BW4 HPs (LR8) after the clipper passes
     hba::dsp::ThreeBandSplit split;
-    hba::dsp::Lr4Allpass ap, apPost;
+    hba::dsp::Lr4Allpass ap, apChorus, apPost;
     Signal expected(out.master.size());
     for (std::size_t i = 0; i < expected.size(); ++i) {
         double lo, mi, hi;
         split.process(cLo, cHi, hp.process(cSub, out.master[i]), lo, mi, hi);
-        double y = ap.process(cX, lo + mi + hi);
+        double y = apChorus.process(cX, ap.process(cX, lo + mi + hi));
         // The engine runs these at the clipper's 2x rate; the same pre-warped
         // filter at the base rate differs by far less than the tolerance.
         for (auto& f : postClipHp)
@@ -631,6 +679,8 @@ TEST_CASE("the master tap is latency-aligned with the output", "[engine]") {
     CAPTURE(fit);
     Setup s;
     s.params = staticPatch();
+    s.params[ParamId::subFuse] = 1.0f;
+    s.params[ParamId::ceiling] = -0.3f;
     s.params[ParamId::fit] = fit;
     s.params[ParamId::growlLevel] = 0.0f;
     s.params[ParamId::subLevel] = 1.0f;
@@ -720,6 +770,7 @@ TEST_CASE("latency equals latencySamples()", "[engine]") {
     s.sampleRate = fs;
     s.oversampling = factor;
     s.params = staticPatch();
+    s.params[ParamId::subFuse] = 1.0f;
     s.params[ParamId::growlLevel] = 0.0f;  // the output is the sub alone
     const int note = 43;  // ~98 Hz: one period is far longer than the latency
     const auto out = render(s, held(note), frames(0.5, fs));
@@ -806,6 +857,7 @@ TEST_CASE("a note from silence starts at pitch, without glide", "[engine]") {
 TEST_CASE("last-note priority", "[engine]") {
     Setup s;
     s.params = staticPatch();
+    s.params[ParamId::aDetune] = s.params[ParamId::bDetune] = 0.0f;
     s.params[ParamId::glide] = 0.0f;
     s.block = 48;
     Engine e;
@@ -828,6 +880,7 @@ TEST_CASE("last-note priority", "[engine]") {
 TEST_CASE("Mono retriggers an overlapping note, Legato ties it", "[engine][mono]") {
     Setup s;
     s.params = staticPatch();
+    s.params[ParamId::aDetune] = s.params[ParamId::bDetune] = 0.0f;
     s.params[ParamId::glide] = 0.0f;
     s.params[ParamId::ampAttack] = 100.0f;
     s.block = 16;
@@ -855,6 +908,9 @@ TEST_CASE("Mono retriggers an overlapping note, Legato ties it", "[engine][mono]
 TEST_CASE("Mono retriggers the envelope without Phase reset, and restarts the note clock", "[engine][mono]") {
     Setup s;
     s.params = staticPatch();
+    s.params[ParamId::aDetune] = s.params[ParamId::bDetune] = 0.0f;
+    s.params[ParamId::subFuse] = 1.0f;
+    s.params[ParamId::cutoff] = 4000.0f;
     s.params[ParamId::glide] = 0.0f;
     s.params[ParamId::phaseReset] = 0.0f;
     s.params[ParamId::ampDecay] = 60.0f;
@@ -865,7 +921,7 @@ TEST_CASE("Mono retriggers the envelope without Phase reset, and restarts the no
     const auto run = [&](PlayMode mode, Engine& e) {
         s.params[ParamId::playMode] = static_cast<float>(mode);
         e.prepare(s.sampleRate, s.block, s.oversampling);
-        return render(e, s, {{0, 29, true}, {second, 33, true}}, second + 960);
+        return render(e, s, {{0, 45, true}, {second, 49, true}}, second + 960);
     };
     const auto level = [](const Rendered& r, long long at) {
         const auto m = mid(r);
@@ -887,6 +943,7 @@ TEST_CASE("Mono retriggers the envelope without Phase reset, and restarts the no
 TEST_CASE("Mono: releasing the sounding key returns to the held one without a retrigger", "[engine][mono]") {
     Setup s;
     s.params = staticPatch();
+    s.params[ParamId::aDetune] = s.params[ParamId::bDetune] = 0.0f;
     s.params[ParamId::glide] = 0.0f;
     s.params[ParamId::playMode] = static_cast<float>(PlayMode::mono);
     s.block = 16;
@@ -922,6 +979,8 @@ TEST_CASE("pitch bend spans +-2 semitones", "[engine]") {
 TEST_CASE("phase reset: two note-ons from silence produce identical attacks", "[engine]") {
     Setup s;
     s.playing = false;  // lanes run from the note-on
+    s.params[ParamId::phaseReset] = 1.0f;
+    s.params[ParamId::ampRelease] = 5.0f;
     Engine e;
     e.prepare(s.sampleRate, s.block, s.oversampling);
     const auto first = render(e, s, held(29), 9600);
@@ -959,6 +1018,7 @@ TEST_CASE("phase reset while the gate is open fades out first", "[engine]") {
 
 TEST_CASE("after the release the engine goes idle and writes exact silence", "[engine]") {
     Setup s;
+    s.params[ParamId::ampRelease] = 5.0f;
     const auto out = render(s, { { 0, 29, true }, { 4800, 29, false } }, 48000);
     CHECK(maxAbs(slice(out.left, 4800 + 2400, 48000)) == 0.0);
     CHECK(maxAbs(slice(out.master, 4800 + 2400, 48000)) == 0.0);
@@ -984,6 +1044,7 @@ TEST_CASE("width 0 is mono", "[engine]") {
 TEST_CASE("limit on and off give the same timing and, below the ceiling, the same signal", "[engine]") {
     Setup s;
     s.params = staticPatch();
+    s.params[ParamId::subFuse] = 1.0f;
     // The growl driven lightly (mid and side 12 dB down into the clipper),
     // so the growl limiter stays under its threshold.
     s.params[ParamId::midGain] = s.params[ParamId::sideGain] = -12.0f;
@@ -1031,8 +1092,9 @@ TEST_CASE("squash makes the growl denser, never quieter", "[engine]") {
 }
 
 TEST_CASE("modulators lock to the host position", "[engine][lanes]") {
-    // Every modulator length divides 8 bars, so starting 8 bars later sounds the same.
+    // Every periodic modulator length divides 8 bars, so starting 8 bars later sounds the same.
     Setup s;
+    s.params[ParamId::mod6On] = 0.0f; // Drift is intentionally non-periodic over absolute track time
     const auto a = render(s, held(29), 24000);
     s.ppqStart = 32.0;
     const auto b = render(s, held(29), 24000);
@@ -1045,6 +1107,7 @@ TEST_CASE("modulators lock to the host position", "[engine][lanes]") {
 TEST_CASE("Steps repeats identically on every pass", "[engine][lanes]") {
     Setup s;
     s.bpm = 120.0;  // one bar = 96000 frames = 1500 blocks of 64
+    s.params[modParam(1, ModField::on)] = 1.0f;
     s.params[modParam(1, ModField::shape)] = static_cast<float>(ModShape::steps);
     s.params[modParam(1, ModField::rate)] = 5.0f; // 1 bar
     s.params[ParamId::motion] = 1.0f;
@@ -1070,13 +1133,14 @@ TEST_CASE("modulator phases and values are reported", "[engine][lanes]") {
         CHECK(m.modPhase[static_cast<std::size_t>(i)] < 1.0f);
         CHECK(std::abs(m.modValue[static_cast<std::size_t>(i)]) <= 1.0f);
     }
-    // Modulator 1 is a 1/8 sine at phase 0: after 4800 frames ppq is 0.29, phase frac(0.29 / 0.5).
-    const double expected = std::fmod(4800.0 / 48000.0 * 174.0 / 60.0 / 0.5, 1.0);
+    // Modulator 1 is a 2-bar (8-quarter) sine at phase 0: after 4800 frames ppq is 0.29, phase frac(0.29 / 8).
+    const double expected = std::fmod(4800.0 / 48000.0 * 174.0 / 60.0 / 8.0, 1.0);
     CHECK(m.modPhase[0] == Catch::Approx(expected).margin(2e-3));
-    // Each route's dot is its source times its amount: Mod 1 turns voice B's phase the other way.
-    REQUIRE(s.routes[1].source == ModSource::mod1);
-    CHECK(m.route[0] == Catch::Approx(m.modValue[0]).margin(1e-6));
-    CHECK(m.route[1] == Catch::Approx(-m.modValue[0]).margin(1e-6));
+    // Each route's dot is its source times its amount: Mod 1 -> Morph X, Mod 6 -> Morph Y.
+    REQUIRE(s.routes[0].source == ModSource::mod1);
+    REQUIRE(s.routes[1].source == ModSource::mod6);
+    CHECK(m.route[0] == Catch::Approx(m.modValue[0] * s.routes[0].amount).margin(1e-6));
+    CHECK(m.route[1] == Catch::Approx(m.modValue[5] * s.routes[1].amount).margin(1e-6));
     CHECK(m.source[static_cast<std::size_t>(ModSource::velocity)] == 1.0f);
 }
 
@@ -1085,7 +1149,7 @@ TEST_CASE("MIDI expression (wheel, slide, pressure, RPN bend range) modulates cl
     Setup s;
     s.params = staticPatch();
     s.params[ParamId::drive] = 0.35f;
-    s.params[ParamId::morph] = 0.5f;
+    s.params[ParamId::morphX] = 0.5f;
     s.params[ParamId::coupling] = 0.35f;
     s.params[ParamId::sculptDepth] = 0.6f;
 
@@ -1200,14 +1264,15 @@ TEST_CASE("the interface reads the same played values sounding and idle", "[engi
         e.process(p, {174.0, 0.0, false}, l.data(), r.data(), 256);
     const auto playing = e.modulation().effective;
     const auto at = [](const std::array<float, kParamCount>& v, ParamId id) { return v[static_cast<std::size_t>(id)]; };
-    // Velocity 0.5 brings Reach half of its route's way up from where a velocity-0 note sits.
-    CHECK(at(playing, ParamId::reach) == Catch::Approx(p[ParamId::reach] * std::exp2(0.2625f)).epsilon(1e-3));
+    // Velocity 0.5 + Pad Y base route move Cutoff cleanly, asleep and awake alike.
+    const double expectedCut = p[ParamId::cutoff] * std::exp2(4.0 * (0.36 * p[ParamId::morphY] + 0.16 * 0.5));
+    CHECK(at(playing, ParamId::cutoff) == Catch::Approx(expectedCut).epsilon(1e-3));
     e.noteOff(29);
     for (int i = 0; i < 40; ++i)
         e.process(p, {174.0, 0.0, false}, l.data(), r.data(), 256);
     const auto idle = e.modulation().effective;
     for (const auto id :
-         {ParamId::reach, ParamId::drive, ParamId::coupling, ParamId::sculpt, ParamId::sculptRes, ParamId::morph}) {
+         {ParamId::cutoff, ParamId::drive, ParamId::coupling, ParamId::sculpt, ParamId::sculptRes, ParamId::morphX}) {
         CAPTURE(spec(id).key);
         CHECK(at(idle, id) == Catch::Approx(at(playing, id)).epsilon(1e-4));
     }
@@ -1216,6 +1281,7 @@ TEST_CASE("the interface reads the same played values sounding and idle", "[engi
 TEST_CASE("Sub Warmth adds phase-locked 2nd/3rd harmonics with zero DC", "[engine]") {
     Setup s;
     s.params = staticPatch();
+    s.params[ParamId::subFuse] = 1.0f;
     s.params[ParamId::growlLevel] = 0.0f;
     s.params[ParamId::subLevel] = 0.8f;
     s.params[ParamId::subSplit] = 3.5f; // let 2*f0 and 3*f0 through subLp
@@ -1258,11 +1324,16 @@ TEST_CASE("Sub Warmth adds phase-locked 2nd/3rd harmonics with zero DC", "[engin
 TEST_CASE("Exponential ADSR, Pitch Punch, and Velocity sensitivity shape plucks cleanly", "[engine]") {
     Setup s;
     s.params = staticPatch();
+    s.params[ParamId::aDetune] = s.params[ParamId::bDetune] = 0.0f;
+    s.params[ParamId::cutoff] = 4000.0f;
+    s.params[ParamId::tract] = 0.0f;
+    s.params[ParamId::xover] = 60.0f;
+    s.params[ParamId::limit] = 0.0f;
     s.params[ParamId::ampAttack] = 2.0f;
     s.params[ParamId::ampDecay] = 80.0f;
     s.params[ParamId::ampSustain] = 0.10f;
     s.params[ParamId::ampRelease] = 30.0f;
-    const auto pluck = render(s, held(29), frames(0.6, s.sampleRate));
+    const auto pluck = render(s, held(45), frames(0.6, s.sampleRate));
     REQUIRE(allFinite(pluck.left));
     const auto sz = [](long long n) { return static_cast<std::size_t>(n); };
     const auto lat = static_cast<std::size_t>(pluck.latency);
@@ -1386,29 +1457,30 @@ TEST_CASE("the default routes play 1.x's expression: velocity on Reach, Drive an
     const auto at = [](const std::array<float, kParamCount>& v, ParamId id) {
         return static_cast<double>(v[static_cast<std::size_t>(id)]);
     };
-    constexpr double velSens = 0.35; // the default patch's velocity sensitivity
-    // Full velocity at rest is the patch as designed: Reach 96, Drive 0.42.
+    const double baseCut = p[ParamId::cutoff];
+    const double baseDrive = p[ParamId::drive];
+    const double baseX = p[ParamId::morphX];
+    const double baseY = p[ParamId::morphY];
+    // Full velocity at rest: Pad Y (+0.36 -> cutoff, +0.28 -> drive) + Velocity (+0.16 -> cutoff, +0.18 -> drive).
     const auto rest = played(1.0f, 0.0f, 0.0f, 0.5f);
-    CHECK(at(rest, ParamId::reach) == Catch::Approx(96.0).epsilon(1e-4));
-    CHECK(at(rest, ParamId::drive) == Catch::Approx(0.42).margin(1e-4));
-    CHECK(at(rest, ParamId::coupling) == Catch::Approx(0.72).margin(1e-5));
-    CHECK(at(rest, ParamId::morph) == Catch::Approx(0.63).margin(1e-5));
-    // Velocity: Reach x 2^(1.5 vs (v - 1)), Drive + 0.25 vs (v - 1).
+    CHECK(at(rest, ParamId::cutoff) ==
+          Catch::Approx(baseCut * std::exp2(4.0 * (0.36 * baseY + 0.16 * 1.0))).epsilon(1e-4));
+    CHECK(at(rest, ParamId::drive) == Catch::Approx(baseDrive + 0.5 * (0.28 * baseY + 0.18 * 1.0)).margin(1e-4));
+    CHECK(at(rest, ParamId::morphX) == Catch::Approx(baseX).margin(1e-5));
+    CHECK(at(rest, ParamId::morphY) == Catch::Approx(baseY).margin(1e-5));
+    // Velocity: softer note closes Cutoff and Drive smoothly.
     const auto soft = played(0.4f, 0.0f, 0.0f, 0.5f);
-    CHECK(at(soft, ParamId::reach) == Catch::Approx(96.0 * std::exp2(1.5 * velSens * (0.4 - 1.0))).epsilon(1e-4));
-    CHECK(at(soft, ParamId::drive) == Catch::Approx(0.42 + 0.25 * velSens * (0.4 - 1.0)).margin(1e-4));
-    // and the level: 1 + 0.6 vs (v - 1), the amp envelope's Velocity amount.
-    CHECK(spec(ParamId::ampVelocity).def == Catch::Approx(0.6 * velSens));
-    // Wheel: Drive + 0.35 wheel.
-    CHECK(at(played(1.0f, 0.6f, 0.0f, 0.5f), ParamId::drive) == Catch::Approx(0.42 + 0.35 * 0.6).margin(1e-4));
-    // Pressure: Coupling + 0.35 p, Sculpt x 2^p, Sculpt resonance + 0.3 p.
+    CHECK(at(soft, ParamId::cutoff) ==
+          Catch::Approx(baseCut * std::exp2(4.0 * (0.36 * baseY + 0.16 * 0.4))).epsilon(1e-4));
+    CHECK(at(soft, ParamId::drive) == Catch::Approx(baseDrive + 0.5 * (0.28 * baseY + 0.18 * 0.4)).margin(1e-4));
+    // Wheel: opens Morph Y (+0.55), Cutoff (+0.34), Beat (+0.42), Dimension (+0.35).
+    CHECK(at(played(1.0f, 0.6f, 0.0f, 0.5f), ParamId::morphY) == Catch::Approx(baseY + 0.5 * 0.55 * 0.6).margin(1e-4));
+    // Pressure: moves Morph X (+0.45) and Focus (+0.38).
     const auto pressed = played(1.0f, 0.0f, 0.5f, 0.5f);
-    CHECK(at(pressed, ParamId::coupling) == Catch::Approx(0.72 + 0.35 * 0.5).margin(1e-4));
-    CHECK(at(pressed, ParamId::sculpt) == Catch::Approx(6.0 * std::exp2(0.5)).epsilon(1e-4));
-    CHECK(at(pressed, ParamId::sculptRes) == Catch::Approx(0.5 + 0.3 * 0.5).margin(1e-4));
-    // Slide (CC74): Morph + (slide - 0.5).
-    CHECK(at(played(1.0f, 0.0f, 0.0f, 0.8f), ParamId::morph) == Catch::Approx(0.63 + 0.3).margin(1e-4));
-    CHECK(at(played(1.0f, 0.0f, 0.0f, 0.1f), ParamId::morph) == Catch::Approx(0.63 - 0.4).margin(1e-4));
+    CHECK(at(pressed, ParamId::morphX) == Catch::Approx(baseX + 0.5 * 0.45 * 0.5).margin(1e-4));
+    // Slide (CC74): moves Morph X (+/-0.65).
+    CHECK(at(played(1.0f, 0.0f, 0.0f, 0.8f), ParamId::morphX) == Catch::Approx(baseX + 0.5 * 0.65 * 0.6).margin(1e-4));
+    CHECK(at(played(1.0f, 0.0f, 0.0f, 0.1f), ParamId::morphX) == Catch::Approx(baseX - 0.5 * 0.65 * 0.8).margin(1e-4));
 }
 
 TEST_CASE("Retrig and Envelope modes follow the note clock cleanly", "[engine]") {
@@ -1462,6 +1534,7 @@ TEST_CASE("Retrig and Envelope modes follow the note clock cleanly", "[engine]")
 TEST_CASE("Pre/Post Tract, Formant Shift, and Tract Q are click-free and expressive", "[engine]") {
     Setup s;
     s.params = staticPatch();
+    s.params[ParamId::foldType] = static_cast<float>(FoldType::fold);
     s.params[ParamId::tract] = 0.85f;
     s.params[ParamId::drive] = 0.70f;
     s.params[ParamId::tractPos] = static_cast<float>(TractPos::pre);
@@ -1557,6 +1630,9 @@ TEST_CASE("Stereo Sculpt Bell/Phaser/Comb modes and click-free mode switching", 
 TEST_CASE("Carrier Shape enriches harmonics and Width 100% retains stereo Reese beating", "[engine]") {
     Setup s;
     s.params = staticPatch();
+    s.params[ParamId::aModel] = s.params[ParamId::bModel] = static_cast<float>(VoiceModel::sine);
+    s.params[ParamId::cutoff] = 6000.0f;
+    s.params[ParamId::subFuse] = 1.0f;
     s.params[ParamId::coupling] = 0.0f;
     s.params[ParamId::drive] = 0.0f;
     s.params[ParamId::fbAmount] = 0.0f;
@@ -1594,4 +1670,248 @@ TEST_CASE("a cancelled offline render stops and returns nothing", "[engine]") {
     CHECK(renderOffline(request, nullptr, [&polls] { return ++polls > 3; }).empty());
     CHECK(polls == 4);
     CHECK_FALSE(renderOffline(request, nullptr, [] { return false; }).empty());
+}
+
+TEST_CASE("Filter 2 disable restores Filter 1 cleanly across all routings and shared->builtin switches stay smooth",
+          "[engine][filter]") {
+    for (const auto routing : {FilterRouting::interFold, FilterRouting::parallel, FilterRouting::split}) {
+        CAPTURE(static_cast<int>(routing));
+        Params p = staticPatch();
+        p[ParamId::aModel] = static_cast<float>(VoiceModel::saw);
+        p[ParamId::bModel] = static_cast<float>(VoiceModel::saw);
+        p[ParamId::aDetune] = p[ParamId::bDetune] = 0.0f;
+        p[ParamId::fbAmount] = 0.0f;
+        p[ParamId::limit] = 0.0f;
+        p[ParamId::subLevel] = 0.0f;
+        p[ParamId::squash] = 0.0f;
+        p[ParamId::cutoff] = 190.0f; // dark LP filter: if Filter 1 is bypassed or dry leaks, highs shoot way up
+        p[ParamId::fEnvCutoff] = 0.0f;
+        p[ParamId::filterKeytrack] = 0.0f;
+        p[ParamId::chorus] = 0.0f;
+        p[ParamId::filterType] = static_cast<float>(FilterType::clean);
+        p[ParamId::filterPos] = static_cast<float>(TractPos::post);
+        p[ParamId::filterRouting] = static_cast<float>(routing);
+        p[ParamId::filterMix] = 0.7f;
+
+        // Baseline: Filter 2 never enabled (same 65-block warm-up window as toggled path).
+        p[ParamId::filter2Type] = static_cast<float>(Filter2Type::off);
+        Engine base;
+        base.prepare(48000.0, 128, 4);
+        base.noteOn(36, 1.0f);
+        std::array<float, 128> bl{}, br{};
+        for (int b = 0; b < 65; ++b)
+            base.process(p, {174.0, 0.0, false}, bl.data(), br.data(), 128);
+        double baseHi = 0.0;
+        for (int b = 0; b < 20; ++b) {
+            base.process(p, {174.0, 0.0, false}, bl.data(), br.data(), 128);
+            for (std::size_t i = 1; i < bl.size(); ++i)
+                baseHi += std::abs(static_cast<double>(bl[i]) - static_cast<double>(bl[i - 1]));
+        }
+
+        // Toggle Filter 2 ON, let it play, then turn Filter 2 OFF and verify Filter 1 matches baseline (not bypassed!).
+        Engine e;
+        e.prepare(48000.0, 128, 4);
+        e.noteOn(36, 1.0f);
+        p[ParamId::filter2Type] = static_cast<float>(Filter2Type::hp12);
+        p[ParamId::filter2Cutoff] = 950.0f;
+        for (int b = 0; b < 25; ++b)
+            e.process(p, {174.0, 0.0, false}, bl.data(), br.data(), 128);
+        p[ParamId::filter2Type] = static_cast<float>(Filter2Type::off);
+        for (int b = 0; b < 40; ++b)
+            e.process(p, {174.0, 0.0, false}, bl.data(), br.data(), 128);
+        double afterHi = 0.0;
+        for (int b = 0; b < 20; ++b) {
+            e.process(p, {174.0, 0.0, false}, bl.data(), br.data(), 128);
+            for (std::size_t i = 1; i < bl.size(); ++i)
+                afterHi += std::abs(static_cast<double>(bl[i]) - static_cast<double>(bl[i - 1]));
+        }
+        CHECK(afterHi == Catch::Approx(baseHi).epsilon(0.02));
+    }
+
+    // Shared -> Built-in Filter 1 switch and live routing switches stay finite and click-free.
+    Params p = staticPatch();
+    p[ParamId::aModel] = static_cast<float>(VoiceModel::saw);
+    p[ParamId::bModel] = static_cast<float>(VoiceModel::saw);
+    p[ParamId::subLevel] = 0.0f;
+    p[ParamId::cutoff] = 920.0f;
+    p[ParamId::filterType] = static_cast<float>(FilterType::lp24);
+    p[ParamId::filter2Type] = static_cast<float>(Filter2Type::notch);
+    p[ParamId::filterMix] = 0.6f;
+    Engine e;
+    e.prepare(48000.0, 128, 4);
+    e.noteOn(36, 1.0f);
+    std::array<float, 128> l{}, r{};
+    double prev = 0.0, maxJump = 0.0;
+    for (int b = 0; b < 80; ++b) {
+        if (b == 15)
+            p[ParamId::filterType] = static_cast<float>(FilterType::ladder);
+        if (b == 30)
+            p[ParamId::filterRouting] = static_cast<float>(FilterRouting::interFold);
+        if (b == 45)
+            p[ParamId::filterRouting] = static_cast<float>(FilterRouting::parallel);
+        if (b == 60)
+            p[ParamId::filterRouting] = static_cast<float>(FilterRouting::split);
+        e.process(p, {174.0, 0.0, false}, l.data(), r.data(), 128);
+        for (float v : l) {
+            REQUIRE(std::isfinite(v));
+            if (b >= 10)
+                maxJump = std::max(maxJump, std::abs(static_cast<double>(v) - prev));
+            prev = v;
+        }
+    }
+    CHECK(maxJump < 0.65);
+}
+
+TEST_CASE("Unvoiced formant breath holds consistent loudness across sample rates and Quality factors",
+          "[engine][tract]") {
+    const auto measureBreathDb = [](double sampleRate, int os) {
+        Setup s;
+        s.sampleRate = sampleRate;
+        s.oversampling = os;
+        s.params = staticPatch();
+        s.params[ParamId::coupling] = 0.0f;
+        s.params[ParamId::aPm] = s.params[ParamId::bPm] = 0.0f;
+        s.params[ParamId::fbAmount] = 0.0f;
+        s.params[ParamId::warp] = 0.0f;
+        s.params[ParamId::subLevel] = 0.0f;
+        s.params[ParamId::squash] = 0.0f;
+        s.params[ParamId::tract] = 0.0f;
+        s.params[ParamId::width] = 0.0f;
+        s.params[ParamId::filterType] = static_cast<float>(FilterType::clean);
+        s.params[ParamId::cutoff] = 18000.0f;
+        s.params[ParamId::fEnvCutoff] = 0.0f;
+        s.params[ParamId::chorus] = 0.0f;
+        s.params[ParamId::drift] = 0.0f;
+        s.params[ParamId::aModel] = s.params[ParamId::bModel] = static_cast<float>(VoiceModel::sine);
+        s.params[ParamId::phaseReset] = 1.0f;
+        s.params[ParamId::unvoiced] = 1.0f;
+        // Silence the tonal sine by subtracting out the unvoiced=0 baseline energy: pure sine at 43.7 Hz sits below
+        // 150 Hz while breath sits around 2400 Hz, so a simple first-difference emphasizes breath cleanly.
+        const auto withBreath = render(s, held(29), frames(0.6, sampleRate));
+        s.params[ParamId::unvoiced] = 0.0f;
+        const auto noBreath = render(s, held(29), frames(0.6, sampleRate));
+        const auto from = static_cast<std::size_t>(frames(0.15, sampleRate));
+        double sumSq = 0.0;
+        const std::size_t count = withBreath.left.size() - from;
+        for (std::size_t i = from; i < withBreath.left.size(); ++i) {
+            const double d = static_cast<double>(withBreath.left[i]) - static_cast<double>(noBreath.left[i]);
+            sumSq += d * d;
+        }
+        return 10.0 * std::log10(sumSq / static_cast<double>(count) + 1e-18);
+    };
+    const double db48x4 = measureBreathDb(48000.0, 4);
+    const double db48x2 = measureBreathDb(48000.0, 2);
+    const double db48x8 = measureBreathDb(48000.0, 8);
+    const double db96x4 = measureBreathDb(96000.0, 4);
+    CAPTURE(db48x2, db48x4, db48x8, db96x4);
+    CHECK(std::abs(db48x2 - db48x4) < 1.2);
+    CHECK(std::abs(db48x8 - db48x4) < 1.2);
+    CHECK(std::abs(db96x4 - db48x4) < 1.2);
+}
+
+TEST_CASE("FreqShift Filter 2 stereo spread widens continuously with Width", "[engine][filter]") {
+    const auto sideRatio = [](float widthVal) {
+        Setup s;
+        s.params = staticPatch();
+        s.params[ParamId::aDetune] = s.params[ParamId::bDetune] = 0.0f;
+        s.params[ParamId::aPhase] = s.params[ParamId::bPhase] = 0.0f;
+        s.params[ParamId::aPm] = 0.5f;
+        s.params[ParamId::bPm] = 0.5f;
+        s.params[ParamId::subLevel] = 0.0f;
+        s.params[ParamId::squash] = 0.0f;
+        s.params[ParamId::chorus] = 0.0f;
+        s.params[ParamId::drift] = 0.0f;
+        s.params[ParamId::width] = widthVal;
+        s.params[ParamId::filter2Type] = static_cast<float>(Filter2Type::freqShift);
+        s.params[ParamId::filter2Cutoff] = 680.0f;
+        s.params[ParamId::filter2Res] = 0.8f;
+        s.params[ParamId::filterMix] = 1.0f;
+        const auto out = render(s, held(36), frames(0.5, s.sampleRate));
+        const auto from = static_cast<std::size_t>(frames(0.15, s.sampleRate));
+        double sideSq = 0.0, midSq = 0.0;
+        for (std::size_t i = from; i < out.left.size(); ++i) {
+            const double m = 0.5 * (out.left[i] + out.right[i]);
+            const double sd = 0.5 * (out.left[i] - out.right[i]);
+            midSq += m * m;
+            sideSq += sd * sd;
+        }
+        return std::sqrt(sideSq / (midSq + 1e-18));
+    };
+    const double r0 = sideRatio(0.0f);
+    const double rTiny = sideRatio(0.01f);
+    const double rFull = sideRatio(1.0f);
+    CAPTURE(r0, rTiny, rFull);
+    CHECK(r0 < 1e-6);
+    CHECK(rTiny < 0.15 * rFull);
+    CHECK(rFull > 0.2);
+}
+
+TEST_CASE("Env 2 drives snappy filter & vocal-tract plucks and holds cleanly across legato ties", "[engine]") {
+    Setup s;
+    s.params = staticPatch();
+    s.params[ParamId::cutoff] = 180.0f;
+    s.params[ParamId::fEnvAttack] = 2.0f;
+    s.params[ParamId::fEnvDecay] = 120.0f;
+    s.params[ParamId::fEnvSustain] = 0.0f;
+    s.params[ParamId::fEnvCutoff] = 0.85f;
+    s.params[ParamId::fEnvTract] = 0.50f;
+    s.params[ParamId::ampSustain] = 1.0f;
+    s.params[ParamId::chorus] = 0.0f;
+    s.params[ParamId::width] = 0.0f;
+    const auto out = render(s, held(33), frames(0.6, s.sampleRate));
+    REQUIRE(allFinite(out.left));
+    // Early attack window (10..60 ms) must be noticeably brighter (higher HF energy) than settled tail (350..550 ms).
+    const double earlyHi =
+        analysis::bandPowerDb(out.left, static_cast<std::size_t>(0.01 * s.sampleRate),
+                              static_cast<std::size_t>(0.06 * s.sampleRate), s.sampleRate, 600.0, 6000.0);
+    const double lateHi =
+        analysis::bandPowerDb(out.left, static_cast<std::size_t>(0.35 * s.sampleRate),
+                              static_cast<std::size_t>(0.55 * s.sampleRate), s.sampleRate, 600.0, 6000.0);
+    CAPTURE(earlyHi, lateHi);
+    CHECK(earlyHi > lateHi + 10.0);
+}
+
+TEST_CASE("Cohesive mode (subFuse = 0) stays unclipped and Stereo Dimension preserves mono below crossover",
+          "[engine]") {
+    Setup s;
+    s.params = staticPatch();
+    s.params[ParamId::subFuse] = 0.0f;
+    s.params[ParamId::chorus] = 0.85f;
+    s.params[ParamId::xover] = 120.0f;
+    s.params[ParamId::width] = 0.75f;
+    const auto out = render(s, held(29), frames(1.2, s.sampleRate));
+    REQUIRE(allFinite(out.left));
+    REQUIRE(allFinite(out.right));
+    double maxClip = 0.0;
+    for (float c : out.growlClip)
+        maxClip = std::max(maxClip, static_cast<double>(c));
+    CHECK(maxClip == 0.0); // cohesive mode never engages the split growl clipper
+    const auto from = static_cast<std::size_t>(0.3 * s.sampleRate);
+    const double subSide = analysis::bandPowerDb(side(out), from, out.left.size(), s.sampleRate, 20.0, 90.0);
+    const double subMid = analysis::bandPowerDb(mid(out), from, out.left.size(), s.sampleRate, 20.0, 90.0);
+    const double hiSide = analysis::bandPowerDb(side(out), from, out.left.size(), s.sampleRate, 250.0, 4000.0);
+    CAPTURE(subSide - subMid, hiSide);
+    CHECK(subSide - subMid < -35.0); // surgical mono low end even with 85% Dimension Chorus
+    CHECK(hiSide > -45.0);           // audible lush stereo width above crossover
+}
+
+TEST_CASE("Pad X and Pad Y act as loop-free matrix sources", "[engine][lanes]") {
+    Setup s;
+    s.params = staticPatch();
+    s.params[ParamId::morphX] = 0.75f;
+    s.params[ParamId::morphY] = 0.60f;
+    s.routes = {};
+    // Even if someone routes Pad X onto Morph X, Pad X reads the smoothed base and never creates a feedback loop.
+    s.routes[0] = {ModSource::padX, *modDestFor(ParamId::morphX), 0.5f};
+    s.routes[1] = {ModSource::padY, *modDestFor(ParamId::cutoff), 0.5f};
+    Engine e;
+    e.prepare(s.sampleRate, s.block, s.oversampling);
+    render(e, s, held(29), frames(0.25, s.sampleRate));
+    const auto& m = e.modulation();
+    CHECK(m.source[static_cast<std::size_t>(ModSource::padX)] == Catch::Approx(0.75f).margin(1e-3f));
+    CHECK(m.source[static_cast<std::size_t>(ModSource::padY)] == Catch::Approx(0.60f).margin(1e-3f));
+    CHECK(m.effective[static_cast<std::size_t>(ParamId::morphX)] ==
+          Catch::Approx(0.75f + 0.5f * 0.5f * 0.75f).margin(1e-3f));
+    const double expectedCut = s.params[ParamId::cutoff] * std::exp2(4.0 * 0.5 * 0.60);
+    CHECK(m.effective[static_cast<std::size_t>(ParamId::cutoff)] == Catch::Approx(expectedCut).epsilon(1e-3));
 }

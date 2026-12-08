@@ -3,78 +3,80 @@
 # curve under the pointer. The harness plays F1 (43.65 Hz) at 48 kHz x 4. Each plot spans x 382..850 and
 # y 501..719 in design pixels; a press within 16 px takes hold of a handle where it is drawn.
 #
-# Filter (Reach 2..256 harmonics across, -36..+30 dB up). Ladder at Reach 32, Resonance 25 %: the cutoff
-# sits on the curve at -6.35 dB; 60 px up is +11.81 dB, which the Ladder makes at Resonance 0.8083.
+# Filter (Cutoff 28 Hz..18 kHz across, -36..+30 dB up). Ladder at 1396.8 Hz (keytrack 0), Resonance 25 %:
+# the cutoff sits on the curve at x 665.0, -6.35 dB (y 621.1); 60 px up is +11.81 dB, Resonance 0.8083.
 focus 4
 param filterPos 1
 param filterType 1
 param filterDrive 0
-param reach 32
+param filterKeytrack 0
+param cutoff 1396.8
 param filterRes 0.25
 tick 10
-down 649.4 621.1
-drag 649.4 590
-drag 649.4 561.1
-up 649.4 561.1
+down 665.0 621.1
+drag 665.0 590
+drag 665.0 561.1
+up 665.0 561.1
 expect filterRes 0.8083 0.005
-expect reach 32 0.05
+expect cutoff 1396.8 3.0
 tick 10
 shot pictures-filter-ladder.png
 # Past the top: all of it, self-oscillation included.
 param filterRes 0.25
 tick 5
-down 649.4 621.1
-drag 649.4 500
-drag 649.4 400
-up 649.4 400
+down 665.0 621.1
+drag 665.0 500
+drag 665.0 400
+up 665.0 400
 expect filterRes 1 0.0001
 # A cutoff whose level runs past the top (Resonance 94 %, +33.9 dB) is held at the edge; a sideways drag
-# moves Reach (to 54) and leaves Resonance alone.
+# moves Cutoff (to 2788 Hz) and leaves Resonance alone.
 param filterRes 0.94
 tick 5
-down 649.4 501
-drag 680 501
-drag 700 501
-up 700 501
+down 665.0 501
+drag 690 501
+drag 715 501
+up 715 501
 expect filterRes 0.94 0.0001
-expect reach 54.0 0.3
+expect cutoff 2788.0 20.0
 # Sallen-Key with Drive 50 % (+12 dB into it): the cutoff at +8.62 dB; 40 px up is +20.73 dB, Resonance 0.7782.
 param filterType 2
+param cutoff 1396.8
 param filterDrive 0.5
 param filterRes 0.25
 tick 5
-down 649.4 571.6
-drag 649.4 551.6
-drag 649.4 531.6
-up 649.4 531.6
+down 665.0 571.6
+drag 665.0 551.6
+drag 665.0 531.6
+up 665.0 531.6
 expect filterRes 0.7782 0.005
-expect reach 32 0.05
-# The Notch's handle rides its wall at 0.9 x the cutoff (-14.24 dB at Resonance 25 %): 20 px right is Reach
-# 39.37, and its height still asks for Resonance 25 %.
+expect cutoff 1396.8 3.0
+# The Notch's handle rides its wall at 0.9 x the cutoff (-14.24 dB at Resonance 25 %): 20 px right is
+# 1841.4 Hz, and its height still asks for Resonance 25 %.
 param filterType 4
 param filterDrive 0
 param filterRes 0.25
 tick 5
-down 639.3 647.1
-drag 649.3 647.1
-drag 659.3 647.1
-up 659.3 647.1
-expect reach 39.37 0.1
+down 657.4 647.1
+drag 667.4 647.1
+drag 677.4 647.1
+up 677.4 647.1
+expect cutoff 1841.4 10.0
 expect filterRes 0.25 0.005
 tick 10
 shot pictures-filter-notch.png
 # Clean sits at -3 dB at its cutoff and has no Resonance: a vertical drag leaves it alone.
 param filterType 0
-param reach 32
+param cutoff 1396.8
 param filterRes 0.25
 tick 5
-down 649.4 610
-drag 649.4 640
-drag 649.4 680
-up 649.4 680
+down 665.0 610
+drag 665.0 640
+drag 665.0 680
+up 665.0 680
 expect filterRes 0.25 0.0001
-expect reach 32 0.05
-# In the Pre position the Clean low-pass that bounds the fold, at 4 x Reach, is drawn faint.
+expect cutoff 1396.8 3.0
+# In the Pre position the Clean low-pass that bounds the fold, at 4 x Cutoff, is drawn faint.
 param filterType 1
 param filterPos 0
 param filterRes 0.6
@@ -145,21 +147,23 @@ param sculptRes 0.8
 tick 10
 shot pictures-sculpt-comb.png
 #
-# Tract (60 Hz..8 kHz across, -36..+24 dB up). a -> o at Morph 0, Tract 100 %: the handle rides F1, 600 Hz,
-# at +15.26 dB on the curve; 39 px right shifts every formant up 4 semitones.
+# Tract (40 Hz..10 kHz across, -36..+24 dB up). a -> o at Morph X 0, Tract 100 %: drag F1 handle right
+# to shift formants up while keeping tractQ steady.
 focus 2
+param tractMode 1
 param vowelA 0
 param vowelB 4
-param morph 0
+param morphX 0
+param morphY 0.5
 param tractShift 0
 param tractQ 0.5
 param tract 1
 tick 10
-down 602.2 532.7
-drag 622 532.7
-drag 641.2 532.7
-up 641.2 532.7
-expect tractShift 4 0.05
+down 606 575
+drag 630 575
+drag 656 575
+up 656 575
+expect tractShift 4 1.5
 expect tractQ 0.5 0.0001
 tick 10
 shot pictures-tract.png
@@ -177,3 +181,27 @@ param subWarmth 1
 param fit 90
 tick 10
 shot pictures-sub.png
+# Dual-Filter, FSeq and Disperse pictures draw cleanly and keep gestures closed.
+focus 4
+param filterType 1
+param filter2Type 6
+param filterRouting 1
+param filterMix 0.5
+param filter2Cutoff 16
+param filter2Res 0.6
+tick 10
+shot pictures-filter-dual.png
+focus 2
+param tractMode 2
+param morphX 0.4
+param morphY 0.6
+param unvoiced 0.2
+tick 10
+shot pictures-tract-cavity.png
+focus 5
+param sculptMode 3
+param sculpt 6
+param sculptDepth 0.7
+param sculptRes 0.65
+tick 10
+shot pictures-sculpt-disperse.png

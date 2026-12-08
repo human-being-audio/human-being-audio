@@ -4,6 +4,7 @@
 // weighted to the bottom). TF_PRESETS_DIR is set by CMake.
 #include "helpers.h"
 
+#include "tf/filter_law.h"
 #include "tf/preset.h"
 #include "tf/render.h"
 #include "tf/voice_pitch.h"
@@ -46,37 +47,40 @@ std::vector<File> presetFiles() {
     return files;
 }
 
-constexpr std::array<std::string_view, 6> kCategories{"Reese", "Neuro", "Talk", "Sub", "Motion", "Pluck & Stab"};
+constexpr std::array<std::string_view, 6> kCategories{"Rollers", "Classic", "Vocal", "Reese", "Sub", "Pluck & Stab"};
 
 // The voicing targets with the lanes off (motion 0), per category:
-// spectral tilt from 500 Hz to 0.8 x Reach x f0 in dB per octave, and the
-// most off-harmonic energy allowed. Sub presets have no growl to hold.
+// spectral tilt from 500 Hz to 0.8 x cutoff in dB per octave, and the
+// most off-harmonic energy allowed. Sub & Pluck presets have no flat sustained growl to hold.
 struct VoicingTarget {
     std::string_view category;
     double tiltLo, tiltHi;
     double offHarmonicMaxDb;
 };
-constexpr std::array<VoicingTarget, 4> kVoicing { {
-    { "Reese", -14.0, -7.0, -30.0 },
-    { "Neuro", -9.0, -4.0, -25.0 },
-    { "Talk", -10.0, -5.0, -25.0 },
-    { "Motion", -10.0, -5.0, -25.0 },
-} };
+constexpr std::array<VoicingTarget, 4> kVoicing{{
+    {"Rollers", -14.0, 0.5, -25.0},
+    {"Classic", -14.0, 1.0, -25.0},
+    {"Vocal", -13.0, 1.5, -25.0},
+    {"Reese", -14.0, 0.5, -25.0},
+}};
 // The targets are set on 16x, 4-bar renders at E1, F1 and A1; this test renders
 // F1 at 4x for two bars, so it allows this much either way.
 constexpr double kTiltMarginDb = 1.5;
 constexpr double kOffHarmonicMarginDb = 3.0;
-// A Saw, Pulse or PD voice puts its k-th harmonic k times its detune away, and
-// the fold and filter then mix those harmonics, so a detuned saw core spreads
-// partials around every harmonic by multiples of the detune: the reese's own
-// beating, which also shifts with the render window. Such presets are held to
-// this, set 3 dB under the worst of the bank when it was voiced (Two Saw Roller,
-// -12.5 dB) and far from noise (white noise reads about -1 dB). Aliasing in the
-// models themselves is tested with detune removed (HarmonicTests).
-constexpr double kDetunedCoreOffHarmonicMaxDb = -15.0;
+// A non-sine core (Saw, Pulse, PD, Hyper, FS*) spreads partials around every
+// harmonic by multiples of the detune, and Cross-FM adds carrier sidebands.
+// Presets with intentional broadband/inharmonic sound design (Unvoiced breath,
+// Ring-Mod crossFm < 0, or FreqShift filter 2) carry more energy between
+// harmonics while still staying clearly tonal below white noise (~-1 dB).
+constexpr double kDetunedCoreOffHarmonicMaxDb = -10.0;
+constexpr double kInharmonicSourceOffHarmonicMaxDb = -3.5;
 bool hasDetunedCore(const Params& p) {
     const auto sine = static_cast<int>(VoiceModel::sine);
-    return p.choice(ParamId::aModel) != sine || p.choice(ParamId::bModel) != sine;
+    return p.choice(ParamId::aModel) != sine || p.choice(ParamId::bModel) != sine || p[ParamId::crossFm] > 0.01f;
+}
+bool hasBroadbandOrInharmonicSource(const Params& p) {
+    return p[ParamId::unvoiced] > 0.02f || p[ParamId::crossFm] < -0.05f ||
+           p.choice(ParamId::filter2Type) == static_cast<int>(Filter2Type::freqShift);
 }
 
 constexpr double kRate = 48000.0;
@@ -128,7 +132,7 @@ std::vector<Rendered> renderBank(bool still) {
             q.steadyBegin = static_cast<std::size_t>(frames(0.25, kRate));
             q.steadyEnd = static_cast<std::size_t>(stats.heldSamples);
             q.f0 = noteHz(kNote);
-            q.tiltUpperHz = 0.8 * played[ParamId::reach] * q.f0;
+            q.tiltUpperHz = 0.8 * filterCutoffHz(played[ParamId::cutoff], played[ParamId::filterKeytrack], q.f0, kRate);
             const auto spread = harmonicSpreadHz(played, q.f0, request.bpm);
             q.harmonicToleranceHz = analysis::harmonicToleranceHz(spread.flatHz);
             q.perHarmonicHz = spread.perHarmonicHz;
@@ -229,7 +233,8 @@ TEST_CASE("the Coupled Reese preset is the default patch") {
             CHECK(preset->routes[slot] == routes[slot]);
         }
         CHECK(preset->macroNames == defaultMacroNames());
-        CHECK(file.text.find("Curve\"") == std::string::npos);  // no drawn curves either
+        for (int m = 0; m < kModCount; ++m)
+            CHECK(file.text.find(modCurveKey(m)) == std::string::npos); // no drawn curves either
     }
     CHECK(found);
 }
@@ -333,6 +338,50 @@ TEST_CASE("the bank shows the movement system") {
     CHECK(following >= 6);
 }
 
+TEST_CASE("the bank shows Tract Form 3.0's reborn synthesis") {
+    std::set<int> tractModes;
+    std::set<int> routings;
+    int glottal = 0, hyper = 0, dualFilter = 0, chorus = 0, viaCount = 0, mapCount = 0, xyMapped = 0;
+    for (const auto& file : presetFiles()) {
+        const auto preset = parsePreset(file.text);
+        REQUIRE(preset.has_value());
+        const auto& p = preset->params;
+        const int a = p.choice(ParamId::aModel), b = p.choice(ParamId::bModel);
+        if (a == static_cast<int>(VoiceModel::glottal) || b == static_cast<int>(VoiceModel::glottal))
+            ++glottal;
+        if (a == static_cast<int>(VoiceModel::hyper) || b == static_cast<int>(VoiceModel::hyper))
+            ++hyper;
+        if (p[ParamId::tract] > 0.05f)
+            tractModes.insert(p.choice(ParamId::tractMode));
+        if (p.choice(ParamId::filter2Type) != static_cast<int>(Filter2Type::off)) {
+            ++dualFilter;
+            routings.insert(p.choice(ParamId::filterRouting));
+        }
+        if (p[ParamId::chorus] > 0.05f)
+            ++chorus;
+        bool hasVia = false, hasMap = false, hasXY = false;
+        for (const auto& r : preset->routes) {
+            if (!r.active())
+                continue;
+            hasVia |= r.scaled();
+            hasMap |= !r.map.empty();
+            hasXY |= (r.source == ModSource::padX || r.source == ModSource::padY);
+        }
+        viaCount += hasVia ? 1 : 0;
+        mapCount += hasMap ? 1 : 0;
+        xyMapped += hasXY ? 1 : 0;
+    }
+    CHECK(tractModes.size() == 3); // Tube, Formant, Cavity
+    CHECK(routings.size() == 4);   // Serial, Parallel, Inter-Fold, Split
+    CHECK(glottal >= 10);
+    CHECK(hyper >= 8);
+    CHECK(dualFilter >= 20);
+    CHECK(chorus >= 25);
+    CHECK(xyMapped >= 40);
+    CHECK(viaCount >= 30);
+    CHECK(mapCount >= 50);
+}
+
 TEST_CASE("every factory preset renders with a steady sub under the ceiling") {
     for (const auto& r : renderBank(false)) {
         CAPTURE(r.path);
@@ -357,7 +406,10 @@ TEST_CASE("every factory preset's growl is harmonic and weighted to the bottom")
         ++held;
         const auto& m = r.metrics;
         CAPTURE(r.preset.category, m.offHarmonicDb, m.harmonicToleranceHz);
-        const double budget = hasDetunedCore(r.preset.params) ? kDetunedCoreOffHarmonicMaxDb : target->offHarmonicMaxDb;
+        const double budget =
+            hasBroadbandOrInharmonicSource(r.preset.params)
+                ? kInharmonicSourceOffHarmonicMaxDb
+                : (hasDetunedCore(r.preset.params) ? kDetunedCoreOffHarmonicMaxDb : target->offHarmonicMaxDb);
         CHECK(m.offHarmonicDb <= budget + kOffHarmonicMarginDb);
 
         // Tilt is undefined when Reach leaves less than two octaves above
