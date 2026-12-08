@@ -73,6 +73,10 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         slug: "valence",
         why: "Go-to polyphonic synth for stacked supersaws, lush pads, keys and stabs.",
       },
+      {
+        slug: "tessera",
+        why: "Playable 2D Voronoi granular synth that turns any recording or soundscape into liquid pads, keys and clouds.",
+      },
     ],
     summary: "Progressions, voice-led harmonies, bends and polyphonic pads.",
     title: "For chords & harmony",

@@ -1,0 +1,153 @@
+{
+    "schemaVersion": 1,
+    "product": "tessera",
+    "name": "Astral Koto",
+    "category": "Cinema",
+    "params": {
+        "source": "Pluck Harp",
+        "mapMode": "Timbre",
+        "cursorX": 0.72,
+        "cursorY": 0.58,
+        "radius": 0.16,
+        "orbitShape": "Spiral",
+        "orbitRate": 0.28,
+        "orbitDepth": 0.2,
+        "orbitSync": "Free",
+        "orbitBars": "2 Bars",
+        "grainMode": "Prism",
+        "grainSizeMs": 72.0,
+        "density": 3.4,
+        "smoothness": 0.42,
+        "pitchLock": 1.0,
+        "grainPitch": 0.0,
+        "shimmer": 0.28,
+        "shimmerMode": "Fifth +7",
+        "stereoSpread": 1.05,
+        "attackSnap": 0.85,
+        "jitter": 0.12,
+        "reverseProb": 0.0,
+        "freeze": false,
+        "cellNorm": 0.72,
+        "filterModel": "Comb+",
+        "filterCutoff": 2400.0,
+        "filterRes": 0.34,
+        "filterShape": 0.0,
+        "filterEnvAmt": 0.22,
+        "filterKeyTrack": 0.35,
+        "warmth": 0.18,
+        "subLevel": 0.12,
+        "subSplitHz": 110.0,
+        "subOctave": "-1 Oct",
+        "subLock": true,
+        "ampAttack": 3.0,
+        "ampDecay": 480.0,
+        "ampSustain": 0.32,
+        "ampRelease": 980.0,
+        "envAttack": 18.0,
+        "envDecay": 340.0,
+        "envSustain": 0.35,
+        "envRelease": 420.0,
+        "velSens": 0.45,
+        "haloMix": 0.36,
+        "haloDecay": 2600.0,
+        "haloDamp": 9200.0,
+        "haloShimmer": 0.34,
+        "haloWidth": 1.4,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 18.0,
+        "bendRange": "\u00b12 st",
+        "octave": 0,
+        "limit": true,
+        "ceiling": -0.5,
+        "outputGain": 6.0,
+        "motion": 1.0
+    },
+    "macroNames": [
+        "Bright",
+        "Resonate",
+        "Snap",
+        "Fifth",
+        "Swarm",
+        "Warmth",
+        "Release",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Velocity",
+            "dest": "attackSnap",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterCutoff",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 1",
+            "dest": "cursorX",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filterRes",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filterShape",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 3",
+            "dest": "attackSnap",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 3",
+            "dest": "cursorY",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shimmer",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 4",
+            "dest": "haloShimmer",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 5",
+            "dest": "density",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 5",
+            "dest": "radius",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 6",
+            "dest": "warmth",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampRelease",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDecay",
+            "amount": 0.42
+        }
+    ]
+}

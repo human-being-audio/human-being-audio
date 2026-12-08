@@ -1,0 +1,133 @@
+{
+    "schemaVersion": 1,
+    "product": "tessera",
+    "name": "Init",
+    "category": "Init",
+    "params": {
+        "source": "Glass Choir",
+        "mapMode": "Timbre",
+        "cursorX": 0.42,
+        "cursorY": 0.45,
+        "radius": 0.16,
+        "orbitShape": "Circle",
+        "orbitRate": 0.25,
+        "orbitDepth": 0.14,
+        "orbitSync": "Free",
+        "orbitBars": "2 Bars",
+        "grainMode": "Silk",
+        "grainSizeMs": 90.0,
+        "density": 3.5,
+        "smoothness": 0.58,
+        "pitchLock": 1.0,
+        "grainPitch": 0.0,
+        "shimmer": 0.0,
+        "shimmerMode": "Oct +12",
+        "stereoSpread": 0.55,
+        "attackSnap": 0.35,
+        "jitter": 0.12,
+        "reverseProb": 0.0,
+        "freeze": false,
+        "cellNorm": 0.72,
+        "filterModel": "LP 12",
+        "filterCutoff": 6200.0,
+        "filterRes": 0.18,
+        "filterShape": 0.0,
+        "filterEnvAmt": 0.22,
+        "filterKeyTrack": 0.35,
+        "warmth": 0.18,
+        "subLevel": 0.24,
+        "subSplitHz": 110.0,
+        "subOctave": "-1 Oct",
+        "subLock": true,
+        "ampAttack": 28.0,
+        "ampDecay": 260.0,
+        "ampSustain": 0.85,
+        "ampRelease": 540.0,
+        "envAttack": 18.0,
+        "envDecay": 340.0,
+        "envSustain": 0.35,
+        "envRelease": 420.0,
+        "velSens": 0.45,
+        "haloMix": 0.24,
+        "haloDecay": 1450.0,
+        "haloDamp": 6800.0,
+        "haloShimmer": 0.12,
+        "haloWidth": 1.15,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 18.0,
+        "bendRange": "\u00b12 st",
+        "octave": 0,
+        "limit": true,
+        "ceiling": -0.5,
+        "outputGain": 1.5,
+        "motion": 1.0
+    },
+    "macroNames": [
+        "Horizon",
+        "Altitude",
+        "Bloom",
+        "Grain",
+        "Filter",
+        "Warmth",
+        "Sub",
+        "Halo"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "cursorX",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 2",
+            "dest": "cursorY",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 3",
+            "dest": "radius",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 3",
+            "dest": "orbitDepth",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 4",
+            "dest": "grainSizeMs",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 4",
+            "dest": "density",
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 5",
+            "dest": "filterCutoff",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 6",
+            "dest": "warmth",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloShimmer",
+            "amount": 0.38
+        }
+    ]
+}

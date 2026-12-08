@@ -1,0 +1,148 @@
+{
+    "schemaVersion": 1,
+    "product": "tessera",
+    "name": "Pendulum Droplets",
+    "category": "IDM",
+    "params": {
+        "source": "Rain & Foley",
+        "mapMode": "Timbre",
+        "cursorX": 0.54,
+        "cursorY": 0.56,
+        "radius": 0.28,
+        "orbitShape": "Pendulum",
+        "orbitRate": 0.25,
+        "orbitDepth": 0.36,
+        "orbitSync": "Sync",
+        "orbitBars": "1 Bar",
+        "grainMode": "Prism",
+        "grainSizeMs": 54.0,
+        "density": 4.4,
+        "smoothness": 0.42,
+        "pitchLock": 0.88,
+        "grainPitch": 0.0,
+        "shimmer": 0.0,
+        "shimmerMode": "Oct +12",
+        "stereoSpread": 1.3,
+        "attackSnap": 0.8,
+        "jitter": 0.26,
+        "reverseProb": 0.0,
+        "freeze": false,
+        "cellNorm": 0.72,
+        "filterModel": "Comb-",
+        "filterCutoff": 2100.0,
+        "filterRes": 0.36,
+        "filterShape": 0.0,
+        "filterEnvAmt": 0.22,
+        "filterKeyTrack": 0.35,
+        "warmth": 0.18,
+        "subLevel": 0.16,
+        "subSplitHz": 110.0,
+        "subOctave": "-1 Oct",
+        "subLock": true,
+        "ampAttack": 3.0,
+        "ampDecay": 320.0,
+        "ampSustain": 0.45,
+        "ampRelease": 640.0,
+        "envAttack": 18.0,
+        "envDecay": 340.0,
+        "envSustain": 0.35,
+        "envRelease": 420.0,
+        "velSens": 0.45,
+        "haloMix": 0.34,
+        "haloDecay": 1850.0,
+        "haloDamp": 8400.0,
+        "haloShimmer": 0.12,
+        "haloWidth": 1.4,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 18.0,
+        "bendRange": "\u00b12 st",
+        "octave": 0,
+        "limit": true,
+        "ceiling": -0.5,
+        "outputGain": 6.0,
+        "motion": 1.0
+    },
+    "macroNames": [
+        "Swing",
+        "Wood",
+        "Comb",
+        "Snap",
+        "Pitch",
+        "Shimmer",
+        "Warmth",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Orbit X",
+            "dest": "filterCutoff",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 1",
+            "dest": "orbitDepth",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 1",
+            "dest": "radius",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 2",
+            "dest": "cursorX",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 2",
+            "dest": "cursorY",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 3",
+            "dest": "filterCutoff",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "filterRes",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 4",
+            "dest": "attackSnap",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 4",
+            "dest": "jitter",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 5",
+            "dest": "pitchLock",
+            "amount": -0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "shimmer",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 7",
+            "dest": "warmth",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDecay",
+            "amount": 0.45
+        }
+    ]
+}

@@ -1,0 +1,143 @@
+{
+    "schemaVersion": 1,
+    "product": "tessera",
+    "name": "Rain on Glass",
+    "category": "Cinema",
+    "params": {
+        "source": "Rain & Foley",
+        "mapMode": "Timbre",
+        "cursorX": 0.58,
+        "cursorY": 0.6,
+        "radius": 0.36,
+        "orbitShape": "Drift",
+        "orbitRate": 0.2,
+        "orbitDepth": 0.38,
+        "orbitSync": "Free",
+        "orbitBars": "2 Bars",
+        "grainMode": "Cloud",
+        "grainSizeMs": 110.0,
+        "density": 5.4,
+        "smoothness": 0.68,
+        "pitchLock": 0.78,
+        "grainPitch": 0.0,
+        "shimmer": 0.28,
+        "shimmerMode": "Fifth +7",
+        "stereoSpread": 1.5,
+        "attackSnap": 0.35,
+        "jitter": 0.34,
+        "reverseProb": 0.26,
+        "freeze": false,
+        "cellNorm": 0.72,
+        "filterModel": "BP 12",
+        "filterCutoff": 3200.0,
+        "filterRes": 0.24,
+        "filterShape": 0.0,
+        "filterEnvAmt": 0.22,
+        "filterKeyTrack": 0.35,
+        "warmth": 0.18,
+        "subLevel": 0.16,
+        "subSplitHz": 110.0,
+        "subOctave": "-1 Oct",
+        "subLock": true,
+        "ampAttack": 180.0,
+        "ampDecay": 260.0,
+        "ampSustain": 0.85,
+        "ampRelease": 1500.0,
+        "envAttack": 18.0,
+        "envDecay": 340.0,
+        "envSustain": 0.35,
+        "envRelease": 420.0,
+        "velSens": 0.45,
+        "haloMix": 0.52,
+        "haloDecay": 3800.0,
+        "haloDamp": 7800.0,
+        "haloShimmer": 0.3,
+        "haloWidth": 1.55,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 18.0,
+        "bendRange": "\u00b12 st",
+        "octave": 0,
+        "limit": true,
+        "ceiling": -0.5,
+        "outputGain": 6.0,
+        "motion": 1.0
+    },
+    "macroNames": [
+        "Texture",
+        "Scatter",
+        "Reverse",
+        "Filter",
+        "Pitch",
+        "Shimmer",
+        "Warmth",
+        "Mist"
+    ],
+    "modMatrix": [
+        {
+            "source": "Orbit X",
+            "dest": "filterCutoff",
+            "amount": 0.28
+        },
+        {
+            "source": "Macro 1",
+            "dest": "cursorX",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "cursorY",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 2",
+            "dest": "radius",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 2",
+            "dest": "jitter",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 3",
+            "dest": "reverseProb",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 4",
+            "dest": "filterCutoff",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 4",
+            "dest": "filterRes",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 5",
+            "dest": "pitchLock",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "shimmer",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 7",
+            "dest": "warmth",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDecay",
+            "amount": 0.48
+        }
+    ]
+}
