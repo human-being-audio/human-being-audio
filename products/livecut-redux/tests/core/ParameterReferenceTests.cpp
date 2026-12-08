@@ -1,6 +1,7 @@
 #include "lc/param_help.h"
 #include "lc/params.h"
 
+#include <hba/core/param_math.h>
 #include <hba/core/param_reference.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -57,6 +58,22 @@ TEST_CASE("The parameter reference matches the table", "[core][reference]") {
     const std::string problem = hba::core::checkParameterReference(LC_PARAMETER_REFERENCE, "livecut-redux", json);
     INFO(problem);
     CHECK(problem.empty());
+}
+
+TEST_CASE("A host's float round trip leaves every parameter's text as it was", "[reference]") {
+    for (const auto& problem : hba::core::roundTripTextProblems(
+             lc::kParamSpecs,
+             [](const lc::ParamSpec& s, float v) {
+                 return hba::core::toNormalisedLogSkew(lc::clampValue(s, v), s.min, s.max, s.def, s.skew,
+                                                       s.kind == lc::ParamKind::continuous);
+             },
+             [](const lc::ParamSpec& s, float n) {
+                 return hba::core::fromNormalisedLogSkew(n, s.min, s.max, s.def, s.skew,
+                                                         s.kind == lc::ParamKind::continuous);
+             },
+             [](const lc::ParamSpec& s, float v) { return lc::formatValue(s, v); },
+             [](const lc::ParamSpec& s, const std::string& text) { return lc::parseValueText(s, text); }))
+        FAIL_CHECK(problem);
 }
 
 TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {

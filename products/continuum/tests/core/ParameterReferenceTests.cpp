@@ -58,6 +58,15 @@ TEST_CASE("The parameter reference matches the table", "[reference]") {
     CHECK(problem.empty());
 }
 
+TEST_CASE("A host's float round trip leaves every parameter's text as it was", "[reference]") {
+    for (const auto& problem : hba::core::roundTripTextProblems(
+             cn::kParams, [](const cn::ParamSpec& s, float v) { return cn::toNormalised(s, v); },
+             [](const cn::ParamSpec& s, float n) { return cn::fromNormalised(s, n); },
+             [](const cn::ParamSpec& s, float v) { return cn::formatValue(s, v); },
+             [](const cn::ParamSpec& s, const std::string& text) { return cn::parseValueText(s, text); }))
+        FAIL_CHECK(problem);
+}
+
 TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
     for (const auto& problem : hba::core::helpProblems(cn::kParams, cn::kParamHelp))
         FAIL_CHECK("cn/param_help.h: " << problem);
