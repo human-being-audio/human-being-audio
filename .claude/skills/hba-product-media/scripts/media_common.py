@@ -100,12 +100,15 @@ def close_filter(rect, bg):
             f"pad=1920:1080:{(1920 - sw) // 2}:{(1080 - sh) // 2}:color={bg}")
 
 
-def detail_filter(rect, offset):
-    """A 1:1 1920x1080 crop of the editor at offset (px from the content's top-left), clamped inside it."""
+def detail_filter(rect, offset, cover=()):
+    """A 1:1 1920x1080 crop of the editor at offset (px from the content's top-left), clamped inside it. cover:
+    [[x, y, w, h, "0xRRGGBB"], ...] boxes in the same content px painted first, over the tail of a line of text that
+    the crop's edge would leave in frame when no offset clears it (the deck pages' descriptions run past x 600)."""
     cx, cy, cw, ch = content_box(rect)
     ox = min(max(0, offset[0]), max(0, cw - 1920))
     oy = min(max(0, offset[1]), max(0, ch - 1080))
-    return f"crop=1920:1080:{cx + ox}:{cy + oy}"
+    paint = "".join(f"drawbox={cx + mx}:{cy + my}:{mw}:{mh}:color={col}:t=fill," for mx, my, mw, mh, col in cover)
+    return f"{paint}crop=1920:1080:{cx + ox}:{cy + oy}"
 
 
 def wide_filter(box, mask=()):

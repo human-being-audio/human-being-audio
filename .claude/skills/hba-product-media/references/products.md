@@ -254,6 +254,8 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   page's description line runs to about x 320–350 pt, so a detail's left edge has to fall in a word gap (the work dir's
   `tools/inkcols.py` lists the text columns): Clip and Output pages at offset x 616, Chirp at 640, all at y 440, which
   drops the macro bar. A shot whose caption names a macro needs the macro bar, so Drive is a close shot, not a detail.
+  The last word of the description line still pokes past x 616 ("ADAA2" on Clip, "glide." on Output): the take's
+  `cover` box `[616, 1112, 90, 28, "0x09090b"]` (Output: width 66, height 32) paints it out in the editor's black.
 
 ## Torus Glide (PR #106; re-shot on the studio kit 2026-12-02)
 - Founder: show the internal generation; MIDI notes that rise inside the manifold sound wrong. The clip is empty

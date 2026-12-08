@@ -108,7 +108,8 @@ node scripts/captions.mjs <captions.json> <work>/edit/caps
 scripts/finish_video.sh <work> <slug>
 ```
 Look at a contact sheet of the master (`ffmpeg ... select=eq(n\,N)+...,tile=3x3`) before encoding is final: check
-every shot's framing, caption wrap, and that the detail crops show whole controls.
+every shot's framing, caption wrap, and that the detail crops show whole controls. Where no offset clears a word,
+`cover` (in `video.json`'s take or a gallery item: `[x, y, w, h, colour]` boxes in content px) paints the fragment out.
 
 ### 5. Gallery and poster
 

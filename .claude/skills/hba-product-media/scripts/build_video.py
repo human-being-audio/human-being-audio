@@ -8,7 +8,8 @@ Usage: build_video.py <video.json> [--audio-only]       (see examples/*/video.js
 Each EDL row is [take, first bar, end bar (exclusive), framing, caption-or-null]:
   wide   - Live's whole window (the session with its automation lanes), scaled to 1080p
   close  - the whole plug-in editor, as large as fits, padded with the editor's background colour
-  detail - a 1:1 1920x1080 crop of the editor at the take's "detail" offset
+  detail - a 1:1 1920x1080 crop of the editor at the take's "detail" offset; the take's "cover" boxes (content px)
+           paint over a line of text the crop's edge would cut
 """
 import json
 import subprocess
@@ -48,7 +49,7 @@ def main():
         if kind == "close":
             return close_filter(tk["rect"], bg)
         if kind == "detail":
-            return detail_filter(tk["rect"], tc.get("detail", cfg.get("detail", [24, 442])))
+            return detail_filter(tk["rect"], tc.get("detail", cfg.get("detail", [24, 442])), tc.get("cover", []))
         sys.exit(f"unknown framing {kind}")
 
     gains = cfg.get("gainDb", {})
