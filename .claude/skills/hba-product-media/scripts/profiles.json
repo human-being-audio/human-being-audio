@@ -106,6 +106,13 @@
       "metaLinesAttrs": {"macroNames": "macroNames"},
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-436E746D"
     },
+    "crestline": {
+      "vst3": "Crestline", "root": "Crestline", "nameAttr": "presetName", "laneOffset": 4,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["CrestlineModCurves", "lane1Curve", "lane1Curve"], ["CrestlineModCurves", "lane2Curve", "lane2Curve"],
+                         ["CrestlineModCurves", "lane3Curve", "lane3Curve"], ["CrestlineModCurves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-43727374"
+    },
     "valence": {
       "vst3": "Valence", "root": "Valence", "nameAttr": "ValencePresetName", "laneOffset": 1,
       "metaAttrs": {"ValenceMatrix": "matrix", "ValenceMatrixMaps": "maps"}, "metaLinesAttrs": {"ValenceMacroNames": "macroNames"},
