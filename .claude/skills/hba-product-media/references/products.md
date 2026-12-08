@@ -219,6 +219,43 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Focus at 1.0 takes 006's Parting from 92 % to about 0 (the route is −0.92): the readout passes 30 % at bar 7 and
   reads 1 % at bar 8. Caption the figure the shot rests on, not one it passes.
 
+## Coriolis — a four-node cross-feedback effect on dry stems; no QA set, the device is cloned from Pole Field
+- Four nodes (A-D), each any of eight engines, wired Serial / Dual / Quad / Cross, with Morph and Swirl as global
+  inputs to every node (the stage's Orbital Morph Arena: X Morph, Y Swirl). Takes (172 BPM, 16 bars, two host
+  parameters automated directly, not macros: the macros pile width and tilt routes onto every move; specs and
+  `gen_sets.py` in the work dir's `cfg/`): `phaser` reese + 02 Phaser-DDL Neuro Split on the Node C page (`morph`
+  0.26 -> 0.85 over bars 3-8, back to 0.5 by 15; `swirl` 0.44 -> 0.8 over bars 9-12); `cavity` saw fifths + 04
+  Cross-FB Acid Cavity on the Node A page (Scale `nodeARate` 0.48 -> 0.85 over bars 3-8; Peak `nodeADepth` 0.84 -> 1.0
+  over bars 9-12); `halo` stabs + 35 Slow Orbit Halo on the Node B page (Contour `nodeBFeedback` -60 % -> +90 % over
+  bars 5-8, the picture's heading turning from GATED SLAM to REVERSE SUCTION; Size `nodeBRate` 0.88 -> 0.4 over bars
+  10-12). Every node parameter is linear: normalised = real, or (real + 1) / 2 for the bipolar ones.
+- Presets with an audible Van der Pol node (01, 03, 05, 13) keep oscillating at -8 to -13 dBFS after the input stops,
+  for as long as the engine runs (offline, 12 bars of silence after the stem), so they drone in Live after Stop: keep
+  them out of a take. 04 (Van der Pol on Node C at 60 %) leaves a -90 dBFS residue, inaudible. Raising 04's Spiral to
+  +85 % with Bus Drive at 85 %, or Spiral and B to A both to +90 %, makes it sustain at -17 to -19 dBFS after the
+  input too. The energy tank never engaged on these
+  takes (tank headroom 100 %), and Freeze cuts the halo's input, so on stabs it held less than the open halo did.
+- `co-render` plays its own test signals; to measure a preset on a stem with host-parameter lanes, run `co::Engine`
+  directly (the work dir's `tools/co_take`, which also prints per-bar peak, RMS, L/R correlation, tank headroom and
+  limiter reduction). The three takes peak at -5.0, -4.4 and -0.7 dBFS offline with no limiting.
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-43726C73`, root `Coriolis`, `nameAttr`
+  `presetName`, lane offset 4 (a disabled sidechain input). State: root attributes `modMatrix` and `macroNames` (JSON)
+  and a `CoriolisModCurves` child with `lane1Curve..lane4Curve` (presets call them `mod1Curve..mod4Curve`), plus the
+  PARAMs (121; `setStateInformation` adds missing ones at their defaults). preset2state prints `@name`, `@modMatrix`,
+  `@macroNames`, `@lane1Curve..@lane4Curve`. A set whose lane does not start at the preset's value sets the PARAM in
+  the track's `state` too, so the editor reads the lane's first value before Play (the halo take's Contour).
+- Editor 1280x800 pt, title `Coriolis/<track>`; background 0x09090b, accent #909afe (OKLCH hue 278, sampled). It
+  always opens on Node A. The seven stations are Hotspots (AX buttons named for the station and its value, e.g.
+  "Node C Phaser-DDL  86%") at window y ≈ 428: x ≈ 139 Node A, 306 Node B, 473 Node C, 640 Node D, 807 Routing, 974
+  Tone, 1141 Output. The Motion pages have no tab or station. Don't click the arena
+  (dragging the orb writes Morph and Swirl, and presets with Spring armed spring them back), the Latch / Sync /
+  Freeze pads, the topology or engine tokens, Mutate or the preset arrows: each changes the sound.
+- No 1:1 detail is clean: the deck page's description and engine tokens run to x ≈ 690 px, every station row and
+  macro bar span the width, and the maximum x offset is 640. The drafts use (0, 0) for the arena (covering the
+  console's left edge, the Tone station and the deck below y 915) and (640, 520) for deck pages (covering the stage
+  remnant above y 715, the Node B station fragment, the description's last word, the engine-token underline and
+  macro 3).
+
 ## Crestline — a loudness chain on dry stems; no QA set, the device is cloned from Pole Field
 - Chirp → 3-band OTT → 24-band Bark clipper → limiter, in Precision (256 smp) or Direct (0 smp). Takes (172 BPM, 16
   bars, two parameters automated; specs and `gen_sets.py` in the work dir's `cfg/`): `ott` break + Neuro Snap on the

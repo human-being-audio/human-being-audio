@@ -67,6 +67,13 @@
       "metaLinesAttrs": {"macroNames": "macroNames"},
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-436E6474"
     },
+    "coriolis": {
+      "vst3": "Coriolis", "root": "Coriolis", "nameAttr": "presetName", "laneOffset": 4,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["CoriolisModCurves", "lane1Curve", "lane1Curve"], ["CoriolisModCurves", "lane2Curve", "lane2Curve"],
+                         ["CoriolisModCurves", "lane3Curve", "lane3Curve"], ["CoriolisModCurves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-43726C73"
+    },
     "torus-glide": {
       "vst3": "Torus Glide", "qa": "torus-glide", "root": "TorusGlide", "nameAttr": "TorusGlidePresetName", "laneOffset": 1,
       "strip": ["TorusGlideCurves"], "dropUnknownParams": true, "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
