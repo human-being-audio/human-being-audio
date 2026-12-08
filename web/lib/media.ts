@@ -205,7 +205,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     video: {
       title: "Aperture in Ableton Live 12",
       badge: "Watch it breathe",
-      seconds: 35,
+      seconds: 36,
       width: 1920,
       height: 1080,
       poster: "/media/aperture/aperture-demo-poster.webp",
@@ -242,7 +242,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1596,
         label: "Decay EQ · Breathing Vault",
-        alt: "Breathing Vault on the Space page's Decay EQ view: the eight-line Cathedral network at 4.60 s, with the Darken and Tail macros raised and the decay curve falling from the lows to the highs",
+        alt: "Breathing Vault on the Space page's Decay EQ view: the eight-line Cathedral network with Decay set to 4.60 s, the Darken and Tail macros raised, and the decay curve falling from the lows to the highs",
       },
       {
         src: "/media/aperture/gallery/04-nonlinear-cathedral-shimmer.webp",
@@ -265,7 +265,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 1920,
         height: 1080,
         label: "RT60 curve · Breathing Vault",
-        alt: "Detail of the multiband RT60 curve: about 24 s below 200 Hz falling to about 6 s above 2 kHz, beside the Size, Decay and Decay Tilt controls, with the Tail macro at 83",
+        alt: "Detail of the multiband RT60 curve: longer than the plot's 24 s top line below 200 Hz, falling to about 7 s above 2 kHz, beside the Size, Decay and Decay Tilt controls, with the Tail macro at 83",
       },
       {
         src: "/media/aperture/gallery/07-shimmer-frozen.webp",
