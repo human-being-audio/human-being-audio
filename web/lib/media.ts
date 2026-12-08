@@ -450,6 +450,89 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
+  ligature: {
+    video: {
+      title: "Ligature in Ableton Live 12",
+      badge: "Watch it modulate",
+      seconds: 39,
+      width: 1920,
+      height: 1080,
+      poster: "/media/ligature/ligature-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/ligature/ligature-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/ligature/ligature-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: the track's clip is empty and Ligature plays its own factory songs through its built-in sound, while arrangement automation launches sections through the Scene parameter and moves two macros per take. Quartz Roller on the Chords page, Rain on Glass's three keys on the Section page (which turns to the Bridge page while each bridge plays), and DnB — Liquid Sunrise's eight-bar bridge on the Bridge page.",
+    },
+    gallery: [
+      {
+        src: "/media/ligature/gallery/01-live-session-roller.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Quartz Roller",
+        alt: "Ligature in Ableton Live 12 on the Quartz Roller track, with the automation lanes for its Scene parameter and Macro 2 (Stab) beside the editor open on the Chords page",
+      },
+      {
+        src: "/media/ligature/gallery/02-chords-quartz-roller.webp",
+        width: 2560,
+        height: 1596,
+        label: "Quartz Roller",
+        alt: "Quartz Roller on the Chords page: the Switch section in Bb minor playing after the stutter slam, its chords drawn as played in the score, and the Chords part's notes with velocity stems and its velocity, length, octave and density values",
+      },
+      {
+        src: "/media/ligature/gallery/03-section-rain-on-glass.webp",
+        width: 2560,
+        height: 1596,
+        label: "Rain on Glass",
+        alt: "Rain on Glass on the Section page: the C Lift section in Ab major, with every section's key on the circle of fifths and the bridges between them, and the Lift macro at 70",
+      },
+      {
+        src: "/media/ligature/gallery/04-bridge-liquid-sunrise.webp",
+        width: 2560,
+        height: 1596,
+        label: "DnB — Liquid Sunrise",
+        alt: "DnB — Liquid Sunrise on the Bridge page: the eight-bar Breakdown → Build bridge from E minor into G major, its eight chords, and what each part plays in each quarter",
+      },
+      {
+        src: "/media/ligature/gallery/05-chords-played-notes.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Chords as played",
+        alt: "The Chords page up close: the part's notes as played with a velocity stem under each, beside its velocity, length, octave, density and strum values and four new takes",
+      },
+      {
+        src: "/media/ligature/gallery/06-circle-of-fifths.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Circle of fifths",
+        alt: "The Section page up close: sections A to D on the circle of fifths in Eb major, F major, Ab major and C minor, joined by their bridges, beside the progression library",
+      },
+      {
+        src: "/media/ligature/gallery/07-bridge-quarters.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Bridge quarters",
+        alt: "The Bridge page up close: the Breakdown → Build chords over each part's play, build, fill or drop in each quarter, beside the E minor to G major arrangement note",
+      },
+      {
+        src: "/media/ligature/gallery/08-live-session-liquid.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Liquid Sunrise",
+        alt: "Ligature in Ableton Live 12 on the Liquid Sunrise track, with the automation lanes for its Scene parameter and Macro 7 (Sparkle) beside the editor open on the Bridge page",
+      },
+    ],
+  },
   cutline: {
     video: {
       title: "Cutline in Ableton Live 12",

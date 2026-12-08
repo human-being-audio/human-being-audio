@@ -43,6 +43,11 @@
       "metaChildAttrs": [["PoleFieldModCurves", "lane1Curve", "lane1Curve"], ["PoleFieldModCurves", "lane2Curve", "lane2Curve"],
                          ["PoleFieldModCurves", "lane3Curve", "lane3Curve"], ["PoleFieldModCurves", "lane4Curve", "lane4Curve"]]
     },
+    "ligature": {
+      "vst3": "Ligature", "root": "Ligature", "nameAttr": "presetName", "laneOffset": 4,
+      "setAttrs": {"format": "2"}, "metaAttrs": {"song": "song"},
+      "cloneFrom": {"qa": "datum", "vst3": "Datum", "root": "Datum"}, "cid": "ABCDEF01-9182FAEB-48626D75-4C677472"
+    },
     "cutline": {
       "vst3": "Cutline", "qa": "cutline", "root": "Cutline", "nameAttr": "presetName", "laneOffset": 1, "setAttrs": {"format": "3"},
       "metaAttrs": {"grooveBank": "bank", "modMatrix": "matrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve"},
