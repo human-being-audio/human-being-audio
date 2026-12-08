@@ -1196,6 +1196,89 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
+  halide: {
+    video: {
+      title: "Halide in Ableton Live 12",
+      badge: "Watch it play",
+      seconds: 36,
+      width: 1920,
+      height: 1080,
+      poster: "/media/halide/halide-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/halide/halide-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/halide/halide-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: a MIDI clip plays each preset while arrangement automation moves its controls. Crystalline Horizon's Wave Pos sweeps the Crystal Glass wavetable, Zero Chimes' TZ-FM Depth rises to 95 %, and Diode Acid's Diode 18 filter opens to 2.99 kHz before its Cubic shaper is driven harder.",
+    },
+    gallery: [
+      {
+        src: "/media/halide/gallery/01-live-session-wave.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Wavetable",
+        alt: "Halide in Ableton Live 12 on the Crystalline Horizon track: a MIDI clip of pad chords, with the automation lanes for its Wave Pos and Warp",
+      },
+      {
+        src: "/media/halide/gallery/02-crystalline-horizon-wavetable.webp",
+        width: 2560,
+        height: 1598,
+        label: "Crystalline Horizon",
+        alt: "Crystalline Horizon on the Osc A page: the Crystal Glass wavetable drawn as stacked frames on the stage, the PhaseBend modifier, and the Wave Pos, Warp, Level and Detune values",
+      },
+      {
+        src: "/media/halide/gallery/03-zero-chimes-thru-zero-fm.webp",
+        width: 2560,
+        height: 1598,
+        label: "Zero Chimes",
+        alt: "Zero Chimes on the Osc B page: the sine modulator and the frequency-modulated wave it makes, beside the Ratio, TZ-FM Depth at 95 %, Ring Mod, Feedback and Strike values",
+      },
+      {
+        src: "/media/halide/gallery/04-diode-acid-filter-1.webp",
+        width: 2560,
+        height: 1598,
+        label: "Diode Acid",
+        alt: "Diode Acid on the Filter 1 page: the Diode 18 filter's response over the live spectrum with its resonant peak near 3 kHz, the Cubic inter-stage shaper chosen, and the cutoff, resonance and Shaper Drive values",
+      },
+      {
+        src: "/media/halide/gallery/05-wavetable-and-warp.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Wave Pos and Warp",
+        alt: "The Osc A page up close: the played Crystal Glass frame with its PhaseBend warp, beside Wave Pos at 90 %, Warp, Osc A Level, Pan, Detune and Octave",
+      },
+      {
+        src: "/media/halide/gallery/06-thru-zero-fm-depth.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Thru-zero FM depth",
+        alt: "The Osc B page up close: the sine modulator over Osc A's thru-zero modulated wave, beside TZ-FM Depth at 95 %, Ratio, Ring Mod, Osc B Level, Feedback and the Strike exciter",
+      },
+      {
+        src: "/media/halide/gallery/07-diode-filter-and-shaper.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Diode filter and shaper",
+        alt: "The Filter 1 page up close: the Diode 18 response with the Cubic shaper's transfer curve above it, beside F1 Cutoff at 2.99 kHz, resonance 74 %, Diode Bias and Shaper Drive",
+      },
+      {
+        src: "/media/halide/gallery/08-live-session-acid.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Diode Acid",
+        alt: "Halide in Ableton Live 12 on the Diode Acid track: a MIDI clip of a bass figure, with the automation lanes for its Filter 1 Cutoff and Drive",
+      },
+    ],
+  },
   continuum: {
     video: {
       title: "Continuum in Ableton Live 12",

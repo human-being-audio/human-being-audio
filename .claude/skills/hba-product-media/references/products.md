@@ -260,10 +260,16 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 ## Halide — a polyphonic instrument; no QA set, the device is cloned from Tract Form
 - Wavetable Osc A, thru-zero FM Osc B, two nonlinear filters with an inter-stage shaper. Takes (172 BPM, 16 bars, a MIDI
   clip each; specs and `gen_sets.py` in the work dir's `cfg/`): `wave` 56 Crystalline Horizon on the Osc A page (Fm9,
-  Dbmaj7, Ebadd9, Cm7 two bars each; Wave Pos 10 → 90 % over bars 3-8, Warp +24 → +80 % over bars 9-12); `fm` 22 Zero
-  Chimes on the Osc B page (the same chords as eighth-note arpeggios; Thru-Zero FM 20 → 95 % over bars 3-10); `acid`
-  34 Diode Acid on the Filter 1 page (a two-bar F / Db bass figure; F1 Cutoff 380 Hz → 3 kHz over bars 3-8, Drive
-  52 → 90 % over bars 9-12).
+  Dbmaj7, Ebadd9, Cm7 two bars each; Wave Pos 10 → 90 % from bar 3 to bar 9, Warp +24 → +80 % from bar 9 to bar 13);
+  `fm` 22 Zero Chimes on the Osc B page (the same chords as eighth-note arpeggios; TZ-FM Depth 20 → 95 % from bar 3 to
+  bar 11); `acid` 34 Diode Acid on the Filter 1 page (a two-bar F / Db bass figure, legato; F1 Cutoff 379 Hz → 2.99
+  kHz from bar 3 to bar 9, Shaper Drive 52 → 90 % from bar 9 to bar 13). The page's tapes read these values in the
+  recorded stills; the stage's POS readout shows the played value, Mod 1's sway included, so caption the tape.
+- The cut (26 bars): wave 1-3 wide title, 3-5 wide context, 5-10 close, 10-12 detail; fm 8-12 close, 12-14 detail;
+  acid 6-10 close, 10-12 detail, 12-15 wide end. Each close shot ends after its value has reached the caption's
+  number. Over those bars wave reads -24.6 LUFS, fm -28.7 and acid -31.0: `gainDb` fm +4, acid +4.5.
+- The capture badge runs two rows into the content of the plug-in stills (not of the video frames): gallery.json
+  `"trim": 2`.
 - Automate the raw parameters, not the macros: most macros carry `outputGain` trims, and on the bass
   presets Open and Drive pull the level down 3-4 dB as they rise; the raw lanes hold it within 1 dB. The specs' `state`
   sets each automated parameter to its first breakpoint, so the editor reads the take's start before Play. Wave Pos is
