@@ -26,6 +26,32 @@ std::string lowerTrim(std::string_view s) {
     return out;
 }
 
+// Normalize Unicode choice glyphs (×, ÷, ±) to ASCII so host-typed strings like "2x", "/2", or "12 st" parse cleanly.
+std::string normalizeChoiceAscii(std::string_view s) {
+    std::string low = lowerTrim(s);
+    auto replaceAll = [](std::string& str, std::string_view from, std::string_view to) {
+        std::size_t pos = 0;
+        while ((pos = str.find(from, pos)) != std::string::npos) {
+            str.replace(pos, from.size(), to);
+            pos += to.size();
+        }
+    };
+    replaceAll(low, "\xc3\x97", "x");
+    replaceAll(low, "\xc3\xb7", "/");
+    replaceAll(low, "\xc2\xb1", "");
+    replaceAll(low, "+/-", "");
+    replaceAll(low, "+-", "");
+    return lowerTrim(low);
+}
+
+std::string stripStSuffix(std::string s) {
+    if (s.size() >= 2 && s.substr(s.size() - 2) == "st") {
+        s.resize(s.size() - 2);
+        return lowerTrim(s);
+    }
+    return s;
+}
+
 } // namespace
 
 std::string formatValue(const ParamSpec& spec, float real) {
@@ -61,6 +87,24 @@ std::optional<float> parseValue(const ParamSpec& spec, std::string_view text) {
         for (std::size_t i = 0; i < spec.choices.size(); ++i) {
             if (lowerTrim(spec.choices[i]) == clean)
                 return static_cast<float>(i);
+        }
+        const std::string ascii = normalizeChoiceAscii(clean);
+        std::string altAscii;
+        if (ascii.size() >= 2 && ascii.back() == 'x')
+            altAscii = "x" + ascii.substr(0, ascii.size() - 1);
+        else if (ascii.size() >= 2 && ascii.front() == 'x')
+            altAscii = ascii.substr(1) + "x";
+        for (std::size_t i = 0; i < spec.choices.size(); ++i) {
+            const std::string norm = normalizeChoiceAscii(spec.choices[i]);
+            if (norm == ascii || (!altAscii.empty() && norm == altAscii))
+                return static_cast<float>(i);
+        }
+        if (spec.id == ParamId::bendRange) {
+            const std::string bare = stripStSuffix(ascii);
+            for (std::size_t i = 0; i < spec.choices.size(); ++i) {
+                if (stripStSuffix(normalizeChoiceAscii(spec.choices[i])) == bare)
+                    return static_cast<float>(i);
+            }
         }
         return std::nullopt;
     }

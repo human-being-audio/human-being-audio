@@ -20,14 +20,14 @@ ROOT = Path(__file__).resolve().parent.parent
 PRESETS_DIR = ROOT / "presets"
 
 CATEGORY_NAMES: dict[str, list[str]] = {
-    "Init":              ["Prism", "Morph", "Index", "Warp", "Drive", "Resonance", "Release", "Space"],
+    "Init":      ["Prism", "Morph", "Index", "Warp", "Drive", "Reso", "Release", "Space"],
     "Keys":      ["Tone", "Scan", "Bell", "Bend", "Warmth", "Spark", "Release", "Space"],
-    "Pads":         ["Bloom", "Drift", "Shimmer", "Fold", "Body", "Color", "Tail", "Horizon"],
+    "Pads":      ["Bloom", "Drift", "Shimmer", "Fold", "Body", "Color", "Tail", "Horizon"],
     "Plucks":    ["Bright", "Glass", "Chime", "Edge", "Bite", "Ring", "Decay", "Echo"],
     "Leads":     ["Cutoff", "Table", "Index", "Sync", "Grit", "Peak", "Glide", "Space"],
-    "Bass":       ["Open", "Morph", "Growl", "Fold", "Drive", "Sub", "Punch", "Width"],
+    "Bass":      ["Open", "Morph", "Growl", "Fold", "Drive", "Sub", "Punch", "Width"],
     "Chords":    ["Filter", "Wave", "Glass", "Bend", "Heat", "Phase", "Decay", "Dub"],
-    "Textures": ["Prism", "Scan", "Index", "Warp", "Saturate", "Motion", "Tail", "Cloud"],
+    "Textures":  ["Prism", "Scan", "Index", "Warp", "Drive", "Motion", "Tail", "Cloud"],
 }
 
 

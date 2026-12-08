@@ -389,10 +389,16 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         const float botY = h - botHud;
         hline(canvas, 0.0f, botY, w, ctx_.px(1.0f), t.inkA(0.06f));
         char botBuf[128];
-        std::snprintf(botBuf, sizeof botBuf, "POS %.0f%%   ·   WARP %+.0f%%   ·   UNISON %s×   ·   DRAG X WARP / Y POS",
-                      static_cast<double>(pos * 100.0f), static_cast<double>(warp * 100.0f),
-                      std::string(choices::unisonVoices[static_cast<std::size_t>(choiceOf(ctx_, ParamId::unisonVoices))])
-                          .c_str());
+        const std::string uniStr(
+            choices::unisonVoices[static_cast<std::size_t>(choiceOf(ctx_, ParamId::unisonVoices))]);
+        if (sounding && snap.activeVoices > 0) {
+            std::snprintf(botBuf, sizeof botBuf, "POS %.0f%%   ·   WARP %+.0f%%   ·   UNISON %s×",
+                          static_cast<double>(pos * 100.0f), static_cast<double>(warp * 100.0f), uniStr.c_str());
+        } else {
+            std::snprintf(botBuf, sizeof botBuf,
+                          "POS %.0f%%   ·   WARP %+.0f%%   ·   UNISON %s×   ·   DRAG X WARP / Y POS",
+                          static_cast<double>(pos * 100.0f), static_cast<double>(warp * 100.0f), uniStr.c_str());
+        }
         caps(canvas, ctx_, botBuf, ctx_.px(14.0f), botY + ctx_.px(8.0f), ctx_.px(10.0f), 0.48f, 7.8f);
 
         // Active polyphonic note pills aligned right in bottom HUD
@@ -546,8 +552,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         const float gap = ctx_.px(5.0f);
         float rx = width() - ctx_.px(10.0f);
         const float wWav = ctx_.px(68.0f);
-        const float wHold = ctx_.px(42.0f);
-        const float wPlay = ctx_.px(68.0f);
+        const float wHold = ctx_.px(44.0f);
+        const float wPlay = ctx_.px(80.0f);
         rx -= wWav;
         chips_[2] = {rx, cy, wWav, ch, "WAV"};
         rx -= (gap + wHold);
@@ -644,7 +650,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
                     ctx_.model.begin(ParamId::filtRouting);
                     ctx_.model.set(ParamId::filtRouting, static_cast<float>(i));
                     ctx_.model.end(ParamId::filtRouting);
-                    ctx_.setFocus(Focus::filter1);
+                    ctx_.setFocus(Focus::filter2);
                     redraw();
                 });
             spot->setRow(&chipRow_);
@@ -848,9 +854,10 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
         const std::string f1Name = "F1  " + upper(choices::filt1Model[static_cast<std::size_t>(f1Idx)]);
         const std::string f2Name = "F2  " + upper(choices::filt2Model[static_cast<std::size_t>(f2Idx)]);
         const float f1W = textWidth(ctx_, f1Name, 9.5f, Weight::semibold);
+        const float f2X = std::max(ctx_.px(148.0f), ctx_.px(34.0f) + f1W * 1.32f);
         caps(canvas, ctx_, f1Name, ctx_.px(12.0f), ctx_.px(10.0f), ctx_.px(12.0f), 0.95f, 8.8f, visage::Font::kLeft,
              0.0f, prismLight());
-        caps(canvas, ctx_, f2Name, ctx_.px(28.0f) + f1W, ctx_.px(10.0f), ctx_.px(12.0f), f2Active ? 0.92f : 0.36f, 8.8f,
+        caps(canvas, ctx_, f2Name, f2X, ctx_.px(10.0f), ctx_.px(12.0f), f2Active ? 0.92f : 0.36f, 8.8f,
              visage::Font::kLeft, 0.0f, f2Active ? cyanLight() : t.ink);
 
         layoutChips();
@@ -893,6 +900,8 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        if (dragOrb_ >= 0)
+            return;
         ctx_.hideTip();
         const int chip = chipAt(e.position.x, e.position.y);
         if (chip >= 0) {
@@ -904,8 +913,6 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
             return;
         }
 
-        if (dragOrb_ >= 0)
-            return;
         const int orb = nearestOrb(e.position.x, e.position.y);
         const ParamId cutId = (orb == 1) ? ParamId::filt2Cutoff : ParamId::filt1Cutoff;
         const ParamId resId = (orb == 1) ? ParamId::filt2Res : ParamId::filt1Res;
@@ -973,7 +980,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
         const float cy = ctx_.px(5.5f);
         const float gap = ctx_.px(4.0f);
         static constexpr std::array<const char*, 4> kLbl{"SERIES", "PARALLEL", "SPLIT", "CROSS-FB"};
-        static constexpr std::array<float, 4> kW{52.0f, 62.0f, 44.0f, 62.0f};
+        static constexpr std::array<float, 4> kW{58.0f, 72.0f, 48.0f, 74.0f};
         float rx = width() - ctx_.px(10.0f);
         for (int i = 3; i >= 0; --i) {
             const float cw = ctx_.px(kW[static_cast<std::size_t>(i)]);

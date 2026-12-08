@@ -512,3 +512,174 @@ TEST_CASE("Dynamic delay pools handle 24 kHz, 48 kHz, and 192 kHz with live 1x t
         CHECK(sumSq > 1.0e-3);
     }
 }
+
+TEST_CASE("Fast cutoff and level automation stays smooth and zipper-free", "[engine]") {
+    hl::Engine eng;
+    eng.prepare(48000.0, 128);
+    eng.setOversamplingOverride(1);
+    hl::Params params;
+    params[hl::ParamId::oscATable] = 0.0f;
+    params[hl::ParamId::oscAPos] = 0.0f; // Pure sine
+    params[hl::ParamId::unisonVoices] = 0.0f;
+    params[hl::ParamId::oscALevel] = 0.9f;
+    params[hl::ParamId::oscBLevel] = 0.0f;
+    params[hl::ParamId::strikeLevel] = 0.0f;
+    params[hl::ParamId::filt1Model] = static_cast<float>(hl::FilterModel::compLp24);
+    params[hl::ParamId::filt1Cutoff] = 400.0f;
+    params[hl::ParamId::filt1Res] = 0.1f;
+    params[hl::ParamId::filt1EnvAmt] = 0.0f;
+    params[hl::ParamId::filt2Model] = 0.0f;
+    params[hl::ParamId::chorusMix] = 0.0f;
+    params[hl::ParamId::phaserMix] = 0.0f;
+    params[hl::ParamId::echoMix] = 0.0f;
+    params[hl::ParamId::ampAttack] = 1.0f;
+
+    eng.noteOn(57, 0.9f, 1); // 220 Hz sine
+    std::array<float, 128> l{}, r{};
+    // Let attack settle
+    for (int b = 0; b < 8; ++b)
+        eng.process(params, {120.0, 0.0, true}, {}, l.data(), r.data(), 128);
+
+    // Abrupt step jumps in cutoff (400 -> 8000 Hz) and Osc A level (0.9 -> 0.1 -> 0.9) across blocks
+    double maxDelta = 0.0;
+    double prev = static_cast<double>(l.back());
+    for (int b = 0; b < 16; ++b) {
+        params[hl::ParamId::filt1Cutoff] = (b & 1) ? 8000.0f : 400.0f;
+        params[hl::ParamId::oscALevel] = (b % 3 == 0) ? 0.1f : 0.9f;
+        eng.process(params, {120.0, 0.0, true}, {}, l.data(), r.data(), 128);
+        for (float s : l) {
+            REQUIRE(std::isfinite(s));
+            maxDelta = std::max(maxDelta, std::abs(static_cast<double>(s) - prev));
+            prev = static_cast<double>(s);
+        }
+    }
+    // Without smoothing, a 0.9 -> 0.1 level step produces ~0.25 instantaneous jump; smoothed stays well under 0.04.
+    CHECK(maxDelta < 0.04);
+}
+
+TEST_CASE("Space FX Phaser and Hadamard Echo flush stale feedback when muted and re-enabled", "[engine]") {
+    hl::Engine eng;
+    eng.prepare(48000.0, 256);
+    eng.setOversamplingOverride(1);
+    hl::Params params;
+    params[hl::ParamId::phaserMix] = 0.85f;
+    params[hl::ParamId::phaserFeedback] = 0.80f;
+    params[hl::ParamId::echoSync] = 0.0f; // Unsynced so echoTime = 120 ms governs the exact delay
+    params[hl::ParamId::echoMix] = 0.75f;
+    params[hl::ParamId::echoTime] = 120.0f;
+    params[hl::ParamId::echoFeedback] = 0.82f;
+    params[hl::ParamId::echoDiffusion] = 0.8f;
+    params[hl::ParamId::chorusMix] = 0.0f;
+    params[hl::ParamId::ampAttack] = 1.0f;
+    params[hl::ParamId::ampRelease] = 10.0f;
+
+    eng.noteOn(60, 0.9f, 1);
+    std::array<float, 256> l{}, r{};
+    // Run 80 blocks (426 ms > 3.5x the 120 ms delay) so mainL/mainR, diff[0..7], and feedback are thoroughly charged
+    for (int b = 0; b < 80; ++b)
+        eng.process(params, {120.0, 0.0, true}, {}, l.data(), r.data(), 256);
+
+    // Release note and verify Echo tail is genuinely active before muting
+    eng.noteOff(60, 1);
+    double tailPeak = 0.0;
+    for (int b = 0; b < 32; ++b) {
+        eng.process(params, {120.0, 0.0, true}, {}, l.data(), r.data(), 256);
+        if (b >= 12) {
+            for (float s : l)
+                tailPeak = std::max(tailPeak, static_cast<double>(std::abs(s)));
+        }
+    }
+    REQUIRE(tailPeak > 0.02);
+
+    // Mute Phaser + Echo for 48 blocks (~256 ms: ~18 ms mix decay + ~85 ms full 262k-sample O(1) ring scrub)
+    params[hl::ParamId::phaserMix] = 0.0f;
+    params[hl::ParamId::echoMix] = 0.0f;
+    for (int b = 0; b < 48; ++b)
+        eng.process(params, {120.0, 0.0, true}, {}, l.data(), r.data(), 256);
+
+    // Re-enable both at a long 1200 ms delay with silent input -> zero stale burst anywhere in the ring!
+    params[hl::ParamId::phaserMix] = 0.85f;
+    params[hl::ParamId::echoMix] = 0.80f;
+    params[hl::ParamId::echoTime] = 1200.0f;
+    double burstPeak = 0.0;
+    for (int b = 0; b < 24; ++b) {
+        eng.process(params, {120.0, 0.0, true}, {}, l.data(), r.data(), 256);
+        for (int i = 0; i < 256; ++i) {
+            burstPeak = std::max(burstPeak, static_cast<double>(std::abs(l[static_cast<std::size_t>(i)])));
+            burstPeak = std::max(burstPeak, static_cast<double>(std::abs(r[static_cast<std::size_t>(i)])));
+        }
+    }
+    CHECK(burstPeak < 1.0e-4);
+}
+
+TEST_CASE("Adversarial deterministic DSP fuzz across all filters, routings, shapers, sample rates, and voice stealing",
+          "[engine]") {
+    std::uint32_t rng = 0x51A7C0DEu;
+    auto nextU = [&]() noexcept -> double {
+        rng = rng * 1664525u + 1013904223u;
+        return static_cast<double>((rng >> 8) & 0xFFFFFFu) / 16777216.0;
+    };
+
+    constexpr std::array<double, 5> kRates{24000.0, 44100.0, 48000.0, 96000.0, 192000.0};
+    for (double sr : kRates) {
+        hl::Engine eng;
+        eng.prepare(sr, 256);
+        eng.setOversamplingOverride(1);
+        std::array<float, 256> l{}, r{};
+
+        // 24 extreme patches per sample rate = 120 adversarial combinations covering every filter, routing, and shaper!
+        for (int c = 0; c < 24; ++c) {
+            hl::Params p;
+            p[hl::ParamId::oscATable] = static_cast<float>(c % hl::kWavetableCount);
+            p[hl::ParamId::oscAPos] = static_cast<float>(nextU());
+            p[hl::ParamId::oscAModMode] = static_cast<float>(c % static_cast<int>(hl::OscModMode::count));
+            p[hl::ParamId::oscAWarp] = static_cast<float>(nextU() * 2.0 - 1.0);
+            p[hl::ParamId::unisonVoices] = static_cast<float>(c % 4);
+            p[hl::ParamId::unisonDetune] = static_cast<float>(nextU());
+            p[hl::ParamId::oscBShape] = static_cast<float>(c % static_cast<int>(hl::OscBShape::count));
+            p[hl::ParamId::oscBFmAmt] = static_cast<float>(nextU());
+            p[hl::ParamId::oscBRingAmt] = static_cast<float>(nextU());
+            p[hl::ParamId::oscBLevel] = static_cast<float>(nextU());
+            p[hl::ParamId::oscBFeedback] = static_cast<float>(nextU());
+            p[hl::ParamId::strikeMode] = static_cast<float>(c % static_cast<int>(hl::StrikeMode::count));
+            p[hl::ParamId::strikeLevel] = static_cast<float>(nextU());
+            p[hl::ParamId::filt1Model] = static_cast<float>(c % hl::kFilt1ModelCount);
+            p[hl::ParamId::filt1Cutoff] = static_cast<float>(20.0 * std::pow(1000.0, nextU()));
+            p[hl::ParamId::filt1Res] = static_cast<float>(0.6 + 0.4 * nextU());
+            p[hl::ParamId::filt1Shape] = static_cast<float>(nextU());
+            p[hl::ParamId::filt1FmAmt] = static_cast<float>(nextU());
+            p[hl::ParamId::driveMode] = static_cast<float>(c % static_cast<int>(hl::DriveMode::count));
+            p[hl::ParamId::driveAmt] = static_cast<float>(0.5 + 0.5 * nextU());
+            p[hl::ParamId::filt2Model] = static_cast<float>(c % hl::kFilt2ModelCount);
+            p[hl::ParamId::filt2Cutoff] = static_cast<float>(20.0 * std::pow(1000.0, nextU()));
+            p[hl::ParamId::filt2Res] = static_cast<float>(0.6 + 0.4 * nextU());
+            p[hl::ParamId::filtRouting] = static_cast<float>(c % static_cast<int>(hl::FilterRouting::count));
+            p[hl::ParamId::filtBalance] = static_cast<float>(nextU() * 2.0 - 1.0);
+            p[hl::ParamId::subLevel] = static_cast<float>(nextU());
+            p[hl::ParamId::chorusMix] = static_cast<float>(nextU());
+            p[hl::ParamId::phaserMix] = static_cast<float>(nextU());
+            p[hl::ParamId::echoMix] = static_cast<float>(nextU());
+            p[hl::ParamId::echoFeedback] = static_cast<float>(0.5 + 0.42 * nextU());
+            p[hl::ParamId::limit] = 1.0f;
+
+            // Voice-stealing storm: trigger 16 overlapping notes across 12 voices while switching DriveMode mid-chord
+            for (int n = 0; n < 16; ++n)
+                eng.noteOn(36 + ((c * 5 + n * 3) % 60), 0.9f, 1);
+
+            for (int b = 0; b < 4; ++b) {
+                if (b == 2) {
+                    p[hl::ParamId::driveMode] = static_cast<float>((c + 2) % static_cast<int>(hl::DriveMode::count));
+                    p[hl::ParamId::filt1Model] = static_cast<float>((c + 3) % hl::kFilt1ModelCount);
+                }
+                eng.process(p, {128.0, static_cast<double>(b) * 0.01, true}, {}, l.data(), r.data(), 256);
+                for (int i = 0; i < 256; ++i) {
+                    REQUIRE(std::isfinite(l[static_cast<std::size_t>(i)]));
+                    REQUIRE(std::isfinite(r[static_cast<std::size_t>(i)]));
+                    REQUIRE(std::abs(l[static_cast<std::size_t>(i)]) < 2.0f);
+                    REQUIRE(std::abs(r[static_cast<std::size_t>(i)]) < 2.0f);
+                }
+            }
+            eng.allNotesOff();
+        }
+    }
+}

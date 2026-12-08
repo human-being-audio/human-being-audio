@@ -104,7 +104,7 @@ inline ModCurves defaultModCurves() {
 }
 
 inline MacroNames defaultMacroNames() {
-    return {"Prism", "Morph", "Index", "Wrap", "Bite", "Strike", "Decay", "Ensemble"};
+    return {"Prism", "Morph", "Index", "Wrap", "Bite", "Strike", "Decay", "Space"};
 }
 
 std::optional<ModSource> findModSource(std::string_view name);

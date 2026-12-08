@@ -11,7 +11,25 @@
 #include <thread>
 #include <vector>
 
+#if JUCE_MAC
+#include <CoreFoundation/CoreFoundation.h>
+#else
+namespace juce::detail {
+bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages);
+}
+#endif
+
 namespace {
+void pumpMessageThread() {
+#if JUCE_MAC
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
+#else
+    const auto end = juce::Time::getMillisecondCounter() + 50;
+    while (juce::Time::getMillisecondCounter() < end)
+        juce::detail::dispatchNextMessageOnSystemQueue(true);
+#endif
+}
+
 struct GuiSession {
     juce::ScopedJuceInitialiser_GUI gui;
     std::unique_ptr<hl::PluginProcessor> proc = std::make_unique<hl::PluginProcessor>();
@@ -155,4 +173,78 @@ TEST_CASE("Halide PluginEditor constructs and destroys cleanly", "[plugin]") {
     REQUIRE(ed != nullptr);
     REQUIRE(ed->getWidth() > 400);
     REQUIRE(ed->getHeight() > 300);
+}
+
+TEST_CASE("Halide handles prime/odd block sizes, mono bus downmix, bypass, and off-thread state load", "[plugin]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    p.prepareToPlay(48000.0, 512);
+
+    // 1. Prime/odd stereo block sizes with mid-block MIDI events
+    double stereoEnergy = 0.0;
+    for (int sz : {1, 7, 31, 32, 33, 64, 513, 1024}) {
+        juce::AudioBuffer<float> buf(2, sz);
+        buf.clear();
+        juce::MidiBuffer midi;
+        if (sz == 1)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.85f), 0);
+        else if (sz == 31)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 67, 0.80f), 13);
+        p.processBlock(buf, midi);
+        for (int ch = 0; ch < 2; ++ch) {
+            for (int i = 0; i < sz; ++i) {
+                const float v = buf.getSample(ch, i);
+                REQUIRE(std::isfinite(v));
+                stereoEnergy += static_cast<double>(v) * v;
+            }
+        }
+    }
+    REQUIRE(stereoEnergy > 0.05);
+
+    // 2. processBlockBypassed clears/passes safely without crashing
+    {
+        juce::AudioBuffer<float> bypassBuf(2, 64);
+        bypassBuf.clear();
+        juce::MidiBuffer midi;
+        p.processBlockBypassed(bypassBuf, midi);
+        for (int i = 0; i < 64; ++i)
+            REQUIRE(std::isfinite(bypassBuf.getSample(0, i)));
+    }
+
+    // 3. Mono output bus (including block larger than monoScratchR_ = 2048 to exercise chunking)
+    {
+        juce::AudioBuffer<float> monoBuf(1, 3072);
+        monoBuf.clear();
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::noteOn(1, 64, 0.90f), 0);
+        p.processBlock(monoBuf, midi);
+        double monoEnergy = 0.0;
+        for (int i = 0; i < 3072; ++i) {
+            const float v = monoBuf.getSample(0, i);
+            REQUIRE(std::isfinite(v));
+            monoEnergy += static_cast<double>(v) * v;
+        }
+        REQUIRE(monoEnergy > 0.05);
+    }
+
+    // 4. Off-thread state load with changed quality (1x -> 4x) and renderQuality must defer latency sync safely
+    auto src = std::make_unique<hl::PluginProcessor>();
+    src->prepareToPlay(48000.0, 512);
+    hba::host::setParameter(*src, "quality", 2.0f); // 4x oversampling
+    src->renderQuality.set(2);
+    juce::MemoryBlock bytes;
+    src->getStateInformation(bytes);
+    REQUIRE(bytes.getSize() > 64u);
+
+    hba::host::setParameter(p, "quality", 0.0f); // 1x oversampling (latency = 0)
+    p.renderQuality.set(hba::core::kRenderAsLive);
+    REQUIRE(p.getLatencySamples() == 0);
+
+    std::thread worker([&] { p.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize())); });
+    worker.join();
+    // Latency must stay deferred off the worker thread and update once the message thread dispatches async updates.
+    REQUIRE(p.getLatencySamples() == 0);
+    pumpMessageThread();
+    REQUIRE(p.renderQuality.step() == 2);
+    REQUIRE(p.getLatencySamples() == hl::Engine::latencyForOversampling(4));
 }

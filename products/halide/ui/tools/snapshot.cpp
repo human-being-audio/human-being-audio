@@ -7,6 +7,8 @@
 #include <hba/kit/script.h>
 #include <hba/kit/shell.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -57,6 +59,7 @@ int main(int argc, char** argv) {
     }
 
     bool play = false;
+    float scale = 1.0f;
     int positional = 0;
     std::string preset;
     int focus = -1, tab = 0;
@@ -64,6 +67,10 @@ int main(int argc, char** argv) {
         const std::string a = argv[i];
         if (a == "--play") {
             play = true;
+            continue;
+        }
+        if (a == "--scale" && i + 1 < argc) {
+            scale = std::clamp(std::strtof(argv[++i], nullptr), 0.5f, 2.0f);
             continue;
         }
         if (positional == 0)
@@ -85,7 +92,9 @@ int main(int argc, char** argv) {
     if (focus >= 0)
         editor.setFocus(focus, tab);
     auto& shell = editor.shell();
-    shell.openOffscreen(hl::ui::kDefaultWidth, hl::ui::kDefaultHeight);
+    const int shotW = std::max(320, static_cast<int>(std::lround(static_cast<float>(hl::ui::kDefaultWidth) * scale)));
+    const int shotH = std::max(200, static_cast<int>(std::lround(static_cast<float>(hl::ui::kDefaultHeight) * scale)));
+    shell.openOffscreen(shotW, shotH);
     model.play(play);
     shell.advance(play ? 45 : 30);
     shell.capture(first);

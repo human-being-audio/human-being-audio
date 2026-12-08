@@ -149,23 +149,34 @@ inline double evalShaperTransfer(DriveMode mode, double drive, double x) noexcep
 struct AdaaShaper {
     double prevU = 0.0;
     double prevF1 = 0.0;
+    DriveMode lastMode = DriveMode::clean;
     bool primed = false;
 
     void reset() noexcept HL_NONBLOCKING {
         prevU = 0.0;
         prevF1 = 0.0;
+        lastMode = DriveMode::clean;
         primed = false;
     }
 
     double process(DriveMode mode, double drive, double x) noexcept HL_NONBLOCKING {
+        if (!std::isfinite(x)) {
+            primed = false;
+            return 0.0;
+        }
         if (mode == DriveMode::clean || drive <= 1.0e-5) {
             primed = false;
+            lastMode = mode;
             return x;
+        }
+        if (mode != lastMode) {
+            primed = false;
+            lastMode = mode;
         }
         const double d = std::clamp(drive, 0.0, 1.0);
         const double pre = shaperPreGain(mode, d);
         const double post = shaperPostComp(mode, d);
-        const double u = x * pre;
+        const double u = std::clamp(x * pre, -64.0, 64.0);
         const double f1 = shaperF1(mode, u);
         double y = 0.0;
         if (!primed) {

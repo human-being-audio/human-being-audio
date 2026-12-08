@@ -42,11 +42,14 @@ struct HalideFilter {
     double combLp = 0.0;
     bool combDirty = false;
 
-    // Cached parameters to avoid recomputing tan() when cutoff is stationary
+    // Cached parameters to avoid recomputing tan() / pow() when cutoff or comb damping is stationary
     FilterModel lastModel = FilterModel::bypass;
     double lastCutoff = -1.0;
     double lastSr = -1.0;
     double cachedG = 0.1;
+    double lastCombShape = -1.0;
+    double lastCombSr = -1.0;
+    double cachedCombDamp = 0.0;
 
     void bindCombBuffer(float* buf, int size) noexcept HL_NONBLOCKING {
         combBuf = buf;
@@ -83,6 +86,15 @@ struct HalideFilter {
             cachedG = filterTptG(cutoffHz, sampleRate);
         }
         return cachedG;
+    }
+
+    double combDampFor(double shape, double sampleRate) noexcept HL_NONBLOCKING {
+        if (shape != lastCombShape || sampleRate != lastCombSr) {
+            lastCombShape = shape;
+            lastCombSr = sampleRate;
+            cachedCombDamp = combDampPole(shape, sampleRate);
+        }
+        return cachedCombDamp;
     }
 
     double process(const FilterSpec& spec, double sampleRate, double x) noexcept HL_NONBLOCKING {
@@ -204,7 +216,7 @@ struct HalideFilter {
                 return x;
             const double D = std::min(combDelaySamples(spec.cutoffHz, sampleRate), static_cast<double>(combSize - 4));
             const double fb = combFeedbackG(spec.model, spec.resonance);
-            const double a = combDampPole(spec.shape, sampleRate);
+            const double a = combDampFor(spec.shape, sampleRate);
             const int di = static_cast<int>(std::floor(D));
             const double frac = D - static_cast<double>(di);
             const int idx0 = (combWrite - di) & combMask;

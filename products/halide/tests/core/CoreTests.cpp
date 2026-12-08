@@ -10,6 +10,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <limits>
 
 TEST_CASE("Parameter table invariants and formatting round-trip", "[core]") {
     int automatable = 0;
@@ -107,4 +108,48 @@ TEST_CASE("Shaper first antiderivatives match raw nonlinearities numerically", "
             CHECK(deriv == Catch::Approx(exact).margin(1.0e-4));
         }
     }
+}
+
+TEST_CASE("AdaaShaper handles live DriveMode switches at tiny du and non-finite inputs without spikes", "[core]") {
+    hl::AdaaShaper sh;
+    sh.reset();
+    // Prime in Quartic at x = 0.65, then switch across every mode with tiny du = 1e-5 where a stale F1 would explode!
+    double x = 0.65;
+    const double y0 = sh.process(hl::DriveMode::quartic, 0.85, x);
+    REQUIRE(std::isfinite(y0));
+    for (hl::DriveMode m : {hl::DriveMode::cubic, hl::DriveMode::waveWrap, hl::DriveMode::sineClip,
+                            hl::DriveMode::quartic, hl::DriveMode::clean, hl::DriveMode::waveWrap}) {
+        x += 1.0e-5;
+        const double y = sh.process(m, 0.85, x);
+        REQUIRE(std::isfinite(y));
+        CHECK(std::abs(y) < 1.5);
+    }
+    CHECK(sh.process(hl::DriveMode::quartic, 0.9, std::numeric_limits<double>::quiet_NaN()) == 0.0);
+    CHECK(std::isfinite(sh.process(hl::DriveMode::quartic, 0.9, 1.0e6)));
+}
+
+TEST_CASE("Choice parser accepts ergonomic ASCII fallbacks for Unicode symbols", "[core]") {
+    const auto q2 = hl::parseValue(hl::specOf(hl::ParamId::quality), "2x");
+    const auto q4 = hl::parseValue(hl::specOf(hl::ParamId::quality), "4X");
+    REQUIRE(q2.has_value());
+    REQUIRE(q4.has_value());
+    CHECK(*q2 == Catch::Approx(1.0f));
+    CHECK(*q4 == Catch::Approx(2.0f));
+
+    const auto b12 = hl::parseValue(hl::specOf(hl::ParamId::bendRange), "12");
+    const auto b12st = hl::parseValue(hl::specOf(hl::ParamId::bendRange), "+-12 st");
+    const auto b48 = hl::parseValue(hl::specOf(hl::ParamId::bendRange), "48 st");
+    REQUIRE(b12.has_value());
+    REQUIRE(b12st.has_value());
+    REQUIRE(b48.has_value());
+    CHECK(*b12 == Catch::Approx(2.0f));
+    CHECK(*b12st == Catch::Approx(2.0f));
+    CHECK(*b48 == Catch::Approx(4.0f));
+
+    const auto rHalf = hl::parseValue(hl::specOf(hl::ParamId::mod1Ratio), "/2");
+    const auto r2x = hl::parseValue(hl::specOf(hl::ParamId::mod1Ratio), "2x");
+    REQUIRE(rHalf.has_value());
+    REQUIRE(r2x.has_value());
+    CHECK(*rHalf == Catch::Approx(2.0f));
+    CHECK(*r2x == Catch::Approx(4.0f));
 }

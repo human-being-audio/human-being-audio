@@ -15,7 +15,10 @@ PluginProcessor::PluginProcessor()
       state(*this, nullptr, "Halide", makeParameterLayout()), values_(state),
       curves(state, defaultModCurves(), "HalideCurves", false), modulation(state),
       presets(state, curves, modulation) {
-    renderQuality.onChange = [this] { bouncer.invalidate(); };
+    renderQuality.onChange = [this] {
+        triggerAsyncUpdate();
+        bouncer.invalidate();
+    };
     state.addParameterListener("quality", this);
 }
 

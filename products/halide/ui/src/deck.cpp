@@ -702,12 +702,12 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
 
         char cap[112];
         if (synced) {
-            std::snprintf(cap, sizeof cap, "ENSEMBLE %.0f%%  ·  PHASER %.0f%%  ·  ECHO %s SYNC %.0f%%  ·  DRAG DIFF / FB",
+            std::snprintf(cap, sizeof cap, "ENS %.0f%%  ·  PHS %.0f%%  ·  ECHO %s %.0f%%  ·  DRAG DIFF / FB",
                           static_cast<double>(cMix * 100.0f), static_cast<double>(pMix * 100.0f),
                           upper(choices::echoDiv[static_cast<std::size_t>(divIdx)]).c_str(),
                           static_cast<double>(eMix * 100.0f));
         } else {
-            std::snprintf(cap, sizeof cap, "ENSEMBLE %.0f%%  ·  PHASER %.0f%%  ·  ECHO %.0f ms %.0f%%  ·  DRAG TIME / FB",
+            std::snprintf(cap, sizeof cap, "ENS %.0f%%  ·  PHS %.0f%%  ·  ECHO %.0fms %.0f%%  ·  DRAG TIME / FB",
                           static_cast<double>(cMix * 100.0f), static_cast<double>(pMix * 100.0f),
                           static_cast<double>(played[ParamId::echoTime]), static_cast<double>(eMix * 100.0f));
         }
@@ -783,9 +783,9 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
     constexpr float kSubPitch = 99.2f;
     constexpr float kSubY = 214.0f;
     p.value(ParamId::chorusRate, "ENS RATE", kCentreX, kSubY, kSubW);
-    p.value(ParamId::phaserFeedback, "PHASER FB", kCentreX + kSubPitch, kSubY, kSubW);
-    p.value(ParamId::echoDiffusion, "DIFFUSION", kCentreX + 2.0f * kSubPitch, kSubY, kSubW);
-    p.value(ParamId::echoDamp, "ECHO DAMP", kCentreX + 3.0f * kSubPitch, kSubY, kSubW);
+    p.value(ParamId::phaserFeedback, "PHS FB", kCentreX + kSubPitch, kSubY, kSubW);
+    p.value(ParamId::echoDiffusion, "DIFFUSE", kCentreX + 2.0f * kSubPitch, kSubY, kSubW);
+    p.value(ParamId::echoDamp, "DAMP", kCentreX + 3.0f * kSubPitch, kSubY, kSubW);
     p.value(ParamId::ceiling, "CEILING", kCentreX + 4.0f * kSubPitch, kSubY, kSubW)
         .setRelevant([&ctx] { return flagOf(ctx, ParamId::limit); });
 

@@ -46,7 +46,28 @@ inline double polyBlep(double t, double dt) noexcept HL_NONBLOCKING {
     return 0.0;
 }
 
-// Smooth exponential ADSR envelope with fast linear-to-exp attack and click-free retrigger.
+// Precomputed 32-sample chunk coefficients for AdsrEnv (avoids per-sample std::exp() across voices).
+struct AdsrCoefs {
+    double atk = 0.01;
+    double dec = 0.001;
+    double sus = 0.7;
+    double susSmooth = 0.001;
+    double rel = 0.001;
+};
+
+inline AdsrCoefs makeAdsrCoefs(double sr, double atkMs, double decMs, double sus,
+                               double relMs) noexcept HL_NONBLOCKING {
+    const double fs = std::max(8000.0, sr);
+    AdsrCoefs c{};
+    c.atk = 1.0 - std::exp(-1.6094379124341003 / (std::max(0.0008, atkMs * 0.001) * fs));
+    c.dec = 1.0 - std::exp(-4.605170185988091 / (std::max(0.005, decMs * 0.001) * fs));
+    c.sus = std::clamp(sus, 0.0, 1.0);
+    c.susSmooth = 1.0 - std::exp(-1.0 / (0.015 * fs));
+    c.rel = 1.0 - std::exp(-6.907755278982137 / (std::max(0.005, relMs * 0.001) * fs));
+    return c;
+}
+
+// Smooth exponential ADSR envelope with fast curved attack and click-free retrigger.
 struct AdsrEnv {
     enum class Stage : std::uint8_t { idle, attack, decay, sustain, release };
 
@@ -67,50 +88,36 @@ struct AdsrEnv {
 
     bool active() const noexcept HL_NONBLOCKING { return stage != Stage::idle; }
 
-    double tick(double sr, double atkMs, double decMs, double sus, double relMs) noexcept HL_NONBLOCKING {
-        const double fs = std::max(8000.0, sr);
+    double tick(const AdsrCoefs& c) noexcept HL_NONBLOCKING {
         switch (stage) {
         case Stage::idle:
             value = 0.0;
             return 0.0;
-        case Stage::attack: {
-            const double sec = std::max(0.0008, atkMs * 0.001);
-            // Slight overshoot target (1.25) gives crisp analog curved attack reaching 1.0 smoothly.
-            const double coef = 1.0 - std::exp(-1.6094379124341003 / (sec * fs));
-            value += (1.25 - value) * coef;
+        case Stage::attack:
+            // Slight overshoot target (1.25) gives crisp curved attack reaching 1.0 smoothly.
+            value += (1.25 - value) * c.atk;
             if (value >= 1.0) {
                 value = 1.0;
                 stage = Stage::decay;
             }
             return value;
-        }
-        case Stage::decay: {
-            const double sec = std::max(0.005, decMs * 0.001);
-            const double s = std::clamp(sus, 0.0, 1.0);
-            const double coef = 1.0 - std::exp(-4.605170185988091 / (sec * fs));
-            value += (s - value) * coef;
-            if (std::abs(value - s) < 1.0e-4) {
-                value = s;
+        case Stage::decay:
+            value += (c.sus - value) * c.dec;
+            if (std::abs(value - c.sus) < 1.0e-4) {
+                value = c.sus;
                 stage = Stage::sustain;
             }
             return value;
-        }
-        case Stage::sustain: {
-            const double s = std::clamp(sus, 0.0, 1.0);
-            const double coef = 1.0 - std::exp(-1.0 / (0.015 * fs));
-            value += (s - value) * coef;
+        case Stage::sustain:
+            value += (c.sus - value) * c.susSmooth;
             return value;
-        }
-        case Stage::release: {
-            const double sec = std::max(0.005, relMs * 0.001);
-            const double coef = 1.0 - std::exp(-6.907755278982137 / (sec * fs));
-            value += (0.0 - value) * coef;
+        case Stage::release:
+            value += (0.0 - value) * c.rel;
             if (value <= 1.0e-4) {
                 value = 0.0;
                 stage = Stage::idle;
             }
             return value;
-        }
         }
         return 0.0;
     }
@@ -234,6 +241,33 @@ struct StrikeExciter {
     }
 };
 
+// Per-voice 1-pole smoothed hot parameters (seeded on noteOn so attack transients have zero lag).
+struct VoiceSmooth {
+    bool init = false;
+    double oscAPos = 0.0;
+    double oscAWarp = 0.0;
+    double oscALevel = 0.85;
+    double oscAPanL = 1.0;
+    double oscAPanR = 1.0;
+    double oscBFmAmt = 0.0;
+    double oscBRingAmt = 0.0;
+    double oscBLevel = 0.0;
+    double oscBFb = 0.0;
+    double strikeLevel = 0.0;
+    double logF1Cut = 11.89;
+    double f1Res = 0.24;
+    double f1Shape = 0.35;
+    double f1EnvAmt = 0.32;
+    double f1FmAmt = 0.0;
+    double driveAmt = 0.18;
+    double logF2Cut = 12.89;
+    double f2Res = 0.16;
+    double f2Shape = 0.20;
+    double f2EnvAmt = 0.12;
+    double filtBalance = 0.0;
+    double subLevel = 0.0;
+};
+
 struct Voice {
     bool active = false;
     bool held = false;
@@ -258,6 +292,7 @@ struct Voice {
     AdsrEnv fltEnv;
     AdsrEnv modEnv;
     StrikeExciter strike;
+    VoiceSmooth sm;
 
     DualFilterChannel filterL;
     DualFilterChannel filterR;
@@ -271,7 +306,7 @@ struct Voice {
         age = 0;
         velocity = 0.8f;
         notePressure = 0.0f;
-        // Golden-ratio distributed per-voice spread in [-1, 1] for subtle organic analog life.
+        // Golden-ratio distributed per-voice spread in [-1, 1] for subtle organic stereo/timbre life.
         const double g = std::fmod(static_cast<double>(idx + 1) * 0.6180339887498949, 1.0);
         voiceRnd = static_cast<float>(2.0 * g - 1.0);
         targetPitch = 60.0;
@@ -285,6 +320,7 @@ struct Voice {
         fltEnv.reset();
         modEnv.reset();
         strike.reset(0x13579Bu + static_cast<std::uint32_t>(idx) * 0x2468Au);
+        sm = {};
         filterL.reset();
         filterR.reset();
     }
@@ -435,10 +471,14 @@ struct Engine::Impl {
     StereoPhaser6 phaser;
     HadamardCrystalEcho echo;
 
-    // Output DC blocker & peak meter smoothing
+    // Output DC blocker, Space mix & output gain smoothers
     double dcPrevInL = 0.0, dcPrevOutL = 0.0;
     double dcPrevInR = 0.0, dcPrevOutR = 0.0;
     double smoothOutGain = 1.0;
+    double smoothChorusMix = 0.0;
+    double smoothPhaserMix = 0.0;
+    double smoothEchoMix = 0.0;
+    bool spaceSmoothInit = false;
 
     // Live telemetry buffers
     LogSpectrum spectrum;
@@ -497,6 +537,10 @@ struct Engine::Impl {
         phaser.reset();
         echo.reset();
         dcPrevInL = dcPrevOutL = dcPrevInR = dcPrevOutR = 0.0;
+        smoothChorusMix = 0.0;
+        smoothPhaserMix = 0.0;
+        smoothEchoMix = 0.0;
+        spaceSmoothInit = false;
         spectrum.reset();
         waveRingL.fill(0.0f);
         waveRingR.fill(0.0f);
@@ -563,6 +607,7 @@ struct Engine::Impl {
                 v.phaseSub = 0.0;
                 v.oscBPrev1 = 0.0;
                 v.oscBPrev2 = 0.0;
+                v.sm.init = false;
                 v.filterL.reset();
                 v.filterR.reset();
             }
@@ -874,6 +919,18 @@ struct Engine::Impl {
         ModSends lastSends{};
         Params modParams = params;
         const double gainAlpha = 1.0 - std::exp(-1.0 / (0.005 * sampleRate));
+        const double paramAlpha = 1.0 - std::exp(-1.0 / (0.0015 * sampleRate));
+        const double oscAOctMult = std::exp2(oscAOctSt / 12.0);
+        const double dcCoeff = 1.0 - (kTwoPi * 12.0 / sampleRate);
+
+        std::array<double, kMaxUnison> uniPanL{};
+        std::array<double, kMaxUnison> uniPanR{};
+        for (int u = 0; u < uniCount; ++u) {
+            const double upan = kUnisonPanTable[static_cast<std::size_t>(uniIdx)][static_cast<std::size_t>(u)];
+            const double uAng = (0.5 + 0.40 * upan) * (0.5 * kPi);
+            uniPanL[static_cast<std::size_t>(u)] = 1.4142135623730951 * std::cos(uAng);
+            uniPanR[static_cast<std::size_t>(u)] = 1.4142135623730951 * std::sin(uAng);
+        }
 
         struct VoiceChunkParams {
             double oscAPos = 0.0;
@@ -891,6 +948,7 @@ struct Engine::Impl {
             double strikeTone = 0.5;
             double strikeDecay = 38.0;
             double f1CutoffBase = 3800.0;
+            double logF1Cut = 11.89;
             double f1Res = 0.24;
             double f1Shape = 0.35;
             double f1EnvAmt = 0.32;
@@ -898,6 +956,7 @@ struct Engine::Impl {
             double f1KeyTrack = 0.65;
             double driveAmt = 0.18;
             double f2CutoffBase = 7600.0;
+            double logF2Cut = 12.89;
             double f2Res = 0.16;
             double f2Shape = 0.20;
             double f2EnvAmt = 0.12;
@@ -927,6 +986,7 @@ struct Engine::Impl {
             vp.strikeTone = std::clamp(vm(ParamId::strikeTone), 0.0, 1.0);
             vp.strikeDecay = std::clamp(vm(ParamId::strikeDecay), 5.0, 500.0);
             vp.f1CutoffBase = std::clamp(vm(ParamId::filt1Cutoff), 20.0, 20000.0);
+            vp.logF1Cut = std::log2(vp.f1CutoffBase);
             vp.f1Res = std::clamp(vm(ParamId::filt1Res), 0.0, 1.0);
             vp.f1Shape = std::clamp(vm(ParamId::filt1Shape), 0.0, 1.0);
             vp.f1EnvAmt = std::clamp(vm(ParamId::filt1EnvAmt), -1.0, 1.0);
@@ -934,6 +994,7 @@ struct Engine::Impl {
             vp.f1KeyTrack = std::clamp(vm(ParamId::filt1KeyTrack), 0.0, 1.0);
             vp.driveAmt = std::clamp(vm(ParamId::driveAmt), 0.0, 1.0);
             vp.f2CutoffBase = std::clamp(vm(ParamId::filt2Cutoff), 20.0, 20000.0);
+            vp.logF2Cut = std::log2(vp.f2CutoffBase);
             vp.f2Res = std::clamp(vm(ParamId::filt2Res), 0.0, 1.0);
             vp.f2Shape = std::clamp(vm(ParamId::filt2Shape), 0.0, 1.0);
             vp.f2EnvAmt = std::clamp(vm(ParamId::filt2EnvAmt), -1.0, 1.0);
@@ -1038,23 +1099,30 @@ struct Engine::Impl {
                 }
             }
 
-            const double ampA = mv(ParamId::ampAttack);
-            const double ampD = mv(ParamId::ampDecay);
-            const double ampS = mv(ParamId::ampSustain);
-            const double ampR = mv(ParamId::ampRelease);
-            const double fltA = mv(ParamId::fltAttack);
-            const double fltD = mv(ParamId::fltDecay);
-            const double fltS = mv(ParamId::fltSustain);
-            const double fltR = mv(ParamId::fltRelease);
-            const double modA = mv(ParamId::modAttack);
-            const double modD = mv(ParamId::modDecay);
-            const double modS = mv(ParamId::modSustain);
-            const double modR = mv(ParamId::modRelease);
+            const AdsrCoefs ampCoefs = makeAdsrCoefs(sampleRate, mv(ParamId::ampAttack), mv(ParamId::ampDecay),
+                                                     mv(ParamId::ampSustain), mv(ParamId::ampRelease));
+            const AdsrCoefs fltCoefs = makeAdsrCoefs(sampleRate, mv(ParamId::fltAttack), mv(ParamId::fltDecay),
+                                                     mv(ParamId::fltSustain), mv(ParamId::fltRelease));
+            const AdsrCoefs modCoefs = makeAdsrCoefs(sampleRate, mv(ParamId::modAttack), mv(ParamId::modDecay),
+                                                     mv(ParamId::modSustain), mv(ParamId::modRelease));
             const double velToAmp = std::clamp(mv(ParamId::velToAmp), 0.0, 1.0);
             const double glideMs = std::max(0.0, mv(ParamId::glideMs));
             // Reaches 90% of target interval in glideMs (matches UI glideGraph 1 - exp(-2.302585 * t / time)).
             const double glideCoef =
                 (glideMs < 0.25) ? 1.0 : (1.0 - std::exp(-2.3025850929940459 / (glideMs * 0.001 * sampleRate)));
+
+            std::array<std::array<double, kMaxUnison>, kMaxVoices> uniDetuneMult{};
+            for (int vi = 0; vi < kMaxVoices; ++vi) {
+                if (!voices[static_cast<std::size_t>(vi)].active)
+                    continue;
+                const double detCents = voiceChunk[static_cast<std::size_t>(vi)].uniDetuneCents;
+                for (int u = 0; u < uniCount; ++u) {
+                    const double ct =
+                        kUnisonDetuneTable[static_cast<std::size_t>(uniIdx)][static_cast<std::size_t>(u)] * detCents;
+                    uniDetuneMult[static_cast<std::size_t>(vi)][static_cast<std::size_t>(u)] =
+                        (uniCount > 1 && std::abs(ct) > 1.0e-6) ? std::exp2(ct / 1200.0) : 1.0;
+                }
+            }
 
             const double chorusMix = std::clamp(mv(ParamId::chorusMix), 0.0, 1.0);
             const double chorusDepth = std::clamp(mv(ParamId::chorusDepth), 0.0, 1.0);
@@ -1070,6 +1138,13 @@ struct Engine::Impl {
                 echoSync ? (kEchoDivQuarters[static_cast<std::size_t>(echoDiv)] * (60.0 / bpm))
                          : (std::clamp(mv(ParamId::echoTime), 40.0, 1200.0) * 0.001);
             const double targetOutGain = hba::dsp::dbToGain(mv(ParamId::outputGain));
+            if (!spaceSmoothInit) {
+                smoothChorusMix = chorusMix;
+                smoothPhaserMix = phaserMix;
+                smoothEchoMix = echoMix;
+                smoothOutGain = targetOutGain;
+                spaceSmoothInit = true;
+            }
 
             // Record effective modulated values for telemetry
             if (pos + chunk >= numSamples) {
@@ -1089,10 +1164,13 @@ struct Engine::Impl {
                 std::array<float, 4> osBufL{};
                 std::array<float, 4> osBufR{};
 
-                // Step base-rate voice envelopes & pitch glide once per base sample
+                // Step base-rate voice envelopes, parameter smoothers & pitch glide once per base sample
                 std::array<double, kMaxVoices> vAmp{};
-                std::array<double, kMaxVoices> vFlt{};
                 std::array<double, kMaxVoices> vPitchHz{};
+                std::array<double, kMaxVoices> vAHertz{};
+                std::array<double, kMaxVoices> vIncB{};
+                std::array<double, kMaxVoices> vF1BaseHz{};
+                std::array<double, kMaxVoices> vF2Hz{};
                 std::array<double, kMaxVoices> vStrike{};
 
                 const double masterBendSt = expression.hasMasterBendSt
@@ -1105,9 +1183,9 @@ struct Engine::Impl {
                     if (!v.active)
                         continue;
 
-                    const double ae = v.ampEnv.tick(sampleRate, ampA, ampD, ampS, ampR);
-                    const double fe = v.fltEnv.tick(sampleRate, fltA, fltD, fltS, fltR);
-                    const double me = v.modEnv.tick(sampleRate, modA, modD, modS, modR);
+                    const double ae = v.ampEnv.tick(ampCoefs);
+                    const double fe = v.fltEnv.tick(fltCoefs);
+                    const double me = v.modEnv.tick(modCoefs);
                     if (!v.ampEnv.active()) {
                         v.active = false;
                         continue;
@@ -1122,15 +1200,72 @@ struct Engine::Impl {
                     const double hz = 440.0 * std::exp2((noteSt - 69.0) / 12.0);
 
                     const double velAmpGain = (1.0 - velToAmp) + velToAmp * static_cast<double>(v.velocity);
-                    vAmp[static_cast<std::size_t>(vi)] = ae * velAmpGain;
-                    vFlt[static_cast<std::size_t>(vi)] = fe;
-                    vPitchHz[static_cast<std::size_t>(vi)] = hz;
-
                     const auto& vp = voiceChunk[static_cast<std::size_t>(vi)];
-                    if (vp.strikeLevel > 1.0e-4) {
+                    if (!v.sm.init) {
+                        v.sm.oscAPos = vp.oscAPos;
+                        v.sm.oscAWarp = vp.oscAWarp;
+                        v.sm.oscALevel = vp.oscALevel;
+                        v.sm.oscAPanL = vp.oscAPanL;
+                        v.sm.oscAPanR = vp.oscAPanR;
+                        v.sm.oscBFmAmt = vp.oscBFmAmt;
+                        v.sm.oscBRingAmt = vp.oscBRingAmt;
+                        v.sm.oscBLevel = vp.oscBLevel;
+                        v.sm.oscBFb = vp.oscBFb;
+                        v.sm.strikeLevel = vp.strikeLevel;
+                        v.sm.logF1Cut = vp.logF1Cut;
+                        v.sm.f1Res = vp.f1Res;
+                        v.sm.f1Shape = vp.f1Shape;
+                        v.sm.f1EnvAmt = vp.f1EnvAmt;
+                        v.sm.f1FmAmt = vp.f1FmAmt;
+                        v.sm.driveAmt = vp.driveAmt;
+                        v.sm.logF2Cut = vp.logF2Cut;
+                        v.sm.f2Res = vp.f2Res;
+                        v.sm.f2Shape = vp.f2Shape;
+                        v.sm.f2EnvAmt = vp.f2EnvAmt;
+                        v.sm.filtBalance = vp.filtBalance;
+                        v.sm.subLevel = vp.subLevel;
+                        v.sm.init = true;
+                    } else {
+                        v.sm.oscAPos += paramAlpha * (vp.oscAPos - v.sm.oscAPos);
+                        v.sm.oscAWarp += paramAlpha * (vp.oscAWarp - v.sm.oscAWarp);
+                        v.sm.oscALevel += paramAlpha * (vp.oscALevel - v.sm.oscALevel);
+                        v.sm.oscAPanL += paramAlpha * (vp.oscAPanL - v.sm.oscAPanL);
+                        v.sm.oscAPanR += paramAlpha * (vp.oscAPanR - v.sm.oscAPanR);
+                        v.sm.oscBFmAmt += paramAlpha * (vp.oscBFmAmt - v.sm.oscBFmAmt);
+                        v.sm.oscBRingAmt += paramAlpha * (vp.oscBRingAmt - v.sm.oscBRingAmt);
+                        v.sm.oscBLevel += paramAlpha * (vp.oscBLevel - v.sm.oscBLevel);
+                        v.sm.oscBFb += paramAlpha * (vp.oscBFb - v.sm.oscBFb);
+                        v.sm.strikeLevel += paramAlpha * (vp.strikeLevel - v.sm.strikeLevel);
+                        v.sm.logF1Cut += paramAlpha * (vp.logF1Cut - v.sm.logF1Cut);
+                        v.sm.f1Res += paramAlpha * (vp.f1Res - v.sm.f1Res);
+                        v.sm.f1Shape += paramAlpha * (vp.f1Shape - v.sm.f1Shape);
+                        v.sm.f1EnvAmt += paramAlpha * (vp.f1EnvAmt - v.sm.f1EnvAmt);
+                        v.sm.f1FmAmt += paramAlpha * (vp.f1FmAmt - v.sm.f1FmAmt);
+                        v.sm.driveAmt += paramAlpha * (vp.driveAmt - v.sm.driveAmt);
+                        v.sm.logF2Cut += paramAlpha * (vp.logF2Cut - v.sm.logF2Cut);
+                        v.sm.f2Res += paramAlpha * (vp.f2Res - v.sm.f2Res);
+                        v.sm.f2Shape += paramAlpha * (vp.f2Shape - v.sm.f2Shape);
+                        v.sm.f2EnvAmt += paramAlpha * (vp.f2EnvAmt - v.sm.f2EnvAmt);
+                        v.sm.filtBalance += paramAlpha * (vp.filtBalance - v.sm.filtBalance);
+                        v.sm.subLevel += paramAlpha * (vp.subLevel - v.sm.subLevel);
+                    }
+
+                    const double keyOct = (v.currentPitch - 60.0) / 12.0;
+                    const double velOct = vp.velToFilt * (static_cast<double>(v.velocity) - 0.5) * 3.0;
+                    vAmp[static_cast<std::size_t>(vi)] = ae * velAmpGain;
+                    vPitchHz[static_cast<std::size_t>(vi)] = hz;
+                    vAHertz[static_cast<std::size_t>(vi)] = hz * oscAOctMult;
+                    vIncB[static_cast<std::size_t>(vi)] = std::min(hz * vp.oscBMult, 0.45 * osSr) / osSr;
+                    vF1BaseHz[static_cast<std::size_t>(vi)] =
+                        std::exp2(v.sm.logF1Cut + vp.f1KeyTrack * keyOct + v.sm.f1EnvAmt * 5.2 * fe + velOct);
+                    vF2Hz[static_cast<std::size_t>(vi)] = std::clamp(
+                        std::exp2(v.sm.logF2Cut + vp.f2KeyTrack * keyOct + v.sm.f2EnvAmt * 5.2 * fe + 0.6 * velOct),
+                        20.0, 0.44 * osSr);
+
+                    if (v.sm.strikeLevel > 1.0e-4) {
                         const double st =
                             v.strike.tick(strikeMode, sampleRate, hz, vp.strikeTone, vp.strikeDecay, v.velocity) *
-                            vp.strikeLevel;
+                            v.sm.strikeLevel;
                         vStrike[static_cast<std::size_t>(vi)] = st;
                         strikePeak = std::max(strikePeak, std::abs(st));
                     }
@@ -1142,6 +1277,7 @@ struct Engine::Impl {
 
                 // Oversampled oscillator + Thru-Zero FM + dual nonlinear filter synthesis
                 if (activeNow > 0) {
+                    const double voiceTrim = (vMode == VoiceMode::poly) ? 0.34 : 0.42;
                     for (int sub = 0; sub < os; ++sub) {
                     double mixL = 0.0;
                     double mixR = 0.0;
@@ -1151,75 +1287,64 @@ struct Engine::Impl {
                         if (!v.active)
                             continue;
 
-                        const auto& vp = voiceChunk[static_cast<std::size_t>(vi)];
+                        const auto& sm = v.sm;
                         const double baseHz = vPitchHz[static_cast<std::size_t>(vi)];
-                        const double aHz = baseHz * std::exp2(oscAOctSt / 12.0);
-                        const double bHz = std::min(baseHz * vp.oscBMult, 0.45 * osSr);
-                        const double incB = bHz / osSr;
+                        const double aHz = vAHertz[static_cast<std::size_t>(vi)];
+                        const double incB = vIncB[static_cast<std::size_t>(vi)];
 
                         // Advance Oscillator B
                         v.phaseB = wrapPhase01(v.phaseB + incB);
-                        const double oscBVal = evalOscB(v, oscBShape, v.phaseB, incB, vp.oscBFb);
+                        const double oscBVal = evalOscB(v, oscBShape, v.phaseB, incB, sm.oscBFb);
 
                         // Advance Oscillator A (1..5 unison strands) with True Thru-Zero Linear FM from Osc B!
                         // Linear FM depth up to +/- 3.5x carrier frequency -> reverses phase cleanly through zero.
-                        const double fmFactor = 1.0 + 3.5 * vp.oscBFmAmt * oscBVal;
+                        const double fmFactor = 1.0 + 3.5 * sm.oscBFmAmt * oscBVal;
+                        const double fmMipScale = 1.0 + 2.0 * sm.oscBFmAmt;
+                        const auto& detRow = uniDetuneMult[static_cast<std::size_t>(vi)];
                         double sigAL = 0.0;
                         double sigAR = 0.0;
                         for (int u = 0; u < uniCount; ++u) {
-                            const double ct = kUnisonDetuneTable[static_cast<std::size_t>(uniIdx)]
-                                                                [static_cast<std::size_t>(u)]
-                                              * vp.uniDetuneCents;
-                            const double uHz = aHz * std::exp2(ct / 1200.0);
-                            const double incA = uHz / osSr;
+                            const double incA = (aHz * detRow[static_cast<std::size_t>(u)]) / osSr;
                             auto& ph = v.phaseA[static_cast<std::size_t>(u)];
                             ph = wrapPhase01(ph + incA * fmFactor);
 
-                            const double modP = applyOscPhaseMod(oscAMod, ph, vp.oscAWarp);
-                            const int mip = wavetableMipForInc(incA * (1.0 + 2.0 * vp.oscBFmAmt));
-                            double s = readWavetable(*bank, oscATable, vp.oscAPos, modP, mip);
-                            s = applyOscAmpMod(oscAMod, s, modP, vp.oscAWarp);
+                            const double modP = applyOscPhaseMod(oscAMod, ph, sm.oscAWarp);
+                            const int mip = wavetableMipForInc(incA * fmMipScale);
+                            double s = readWavetable(*bank, oscATable, sm.oscAPos, modP, mip);
+                            s = applyOscAmpMod(oscAMod, s, modP, sm.oscAWarp);
 
-                            const double upan = kUnisonPanTable[static_cast<std::size_t>(uniIdx)]
-                                                               [static_cast<std::size_t>(u)];
-                            const double uAng = (0.5 + 0.40 * upan) * (0.5 * kPi);
-                            const double gL = 1.4142135623730951 * std::cos(uAng);
-                            const double gR = 1.4142135623730951 * std::sin(uAng);
-                            sigAL += s * gL;
-                            sigAR += s * gR;
+                            sigAL += s * uniPanL[static_cast<std::size_t>(u)];
+                            sigAR += s * uniPanR[static_cast<std::size_t>(u)];
                         }
                         sigAL *= uniGain;
                         sigAR *= uniGain;
 
                         // Balanced Ring Mod between Osc A and Osc B
-                        if (vp.oscBRingAmt > 1.0e-4) {
-                            sigAL = sigAL * (1.0 - vp.oscBRingAmt) + (sigAL * oscBVal) * (1.15 * vp.oscBRingAmt);
-                            sigAR = sigAR * (1.0 - vp.oscBRingAmt) + (sigAR * oscBVal) * (1.15 * vp.oscBRingAmt);
+                        if (sm.oscBRingAmt > 1.0e-4) {
+                            sigAL = sigAL * (1.0 - sm.oscBRingAmt) + (sigAL * oscBVal) * (1.15 * sm.oscBRingAmt);
+                            sigAR = sigAR * (1.0 - sm.oscBRingAmt) + (sigAR * oscBVal) * (1.15 * sm.oscBRingAmt);
                         }
 
                         // Scale Osc A + Osc B + Strike
-                        const double inAL = sigAL * vp.oscALevel * vp.oscAPanL;
-                        const double inAR = sigAR * vp.oscALevel * vp.oscAPanR;
-                        const double bAndStrike = oscBVal * vp.oscBLevel + vStrike[static_cast<std::size_t>(vi)];
+                        const double inAL = sigAL * sm.oscALevel * sm.oscAPanL;
+                        const double inAR = sigAR * sm.oscALevel * sm.oscAPanR;
+                        const double bAndStrike = oscBVal * sm.oscBLevel + vStrike[static_cast<std::size_t>(vi)];
 
-                        // Filter 1 & Filter 2 cutoff with KeyTrack, Filter Env, Velocity, and Audio-Rate Filter FM!
-                        const double keyOct = (v.currentPitch - 60.0) / 12.0;
-                        const double velOct = vp.velToFilt * (static_cast<double>(v.velocity) - 0.5) * 3.0;
-                        const double fe = vFlt[static_cast<std::size_t>(vi)];
-                        const double f1FmOct = (vp.f1FmAmt > 1.0e-5) ? (2.6 * vp.f1FmAmt * oscBVal) : 0.0;
-                        const double f1Hz = std::clamp(
-                            vp.f1CutoffBase * std::exp2(vp.f1KeyTrack * keyOct + vp.f1EnvAmt * 5.2 * fe + velOct + f1FmOct),
-                            20.0, 0.44 * osSr);
-                        const double f2Hz = std::clamp(
-                            vp.f2CutoffBase * std::exp2(vp.f2KeyTrack * keyOct + vp.f2EnvAmt * 5.2 * fe + 0.6 * velOct),
-                            20.0, 0.44 * osSr);
+                        // Filter 1 & Filter 2 cutoff (F2 & non-FM F1 hoisted to base sample rate)
+                        const double f1Hz =
+                            (sm.f1FmAmt > 1.0e-5)
+                                ? std::clamp(vF1BaseHz[static_cast<std::size_t>(vi)] *
+                                                 std::exp2(2.6 * sm.f1FmAmt * oscBVal),
+                                             20.0, 0.44 * osSr)
+                                : std::clamp(vF1BaseHz[static_cast<std::size_t>(vi)], 20.0, 0.44 * osSr);
+                        const double f2Hz = vF2Hz[static_cast<std::size_t>(vi)];
 
-                        const FilterSpec sp1{f1Model, f1Hz, vp.f1Res, vp.f1Shape, gainComp};
-                        const FilterSpec sp2{f2Model, f2Hz, vp.f2Res, vp.f2Shape, gainComp};
+                        const FilterSpec sp1{f1Model, f1Hz, sm.f1Res, sm.f1Shape, gainComp};
+                        const FilterSpec sp2{f2Model, f2Hz, sm.f2Res, sm.f2Shape, gainComp};
 
-                        double outVL = v.filterL.process(sp1, sp2, filtRouting, vp.filtBalance, driveMode, vp.driveAmt,
+                        double outVL = v.filterL.process(sp1, sp2, filtRouting, sm.filtBalance, driveMode, sm.driveAmt,
                                                          osSr, inAL, bAndStrike);
-                        double outVR = v.filterR.process(sp1, sp2, filtRouting, vp.filtBalance, driveMode, vp.driveAmt,
+                        double outVR = v.filterR.process(sp1, sp2, filtRouting, sm.filtBalance, driveMode, sm.driveAmt,
                                                          osSr, inAR, bAndStrike);
                         if (!std::isfinite(outVL) || !std::isfinite(outVR)) {
                             v.filterL.reset();
@@ -1229,14 +1354,13 @@ struct Engine::Impl {
                         }
 
                         // Optional clean pitch-locked sine Sub Anchor below the filters
-                        if (vp.subLevel > 1.0e-4) {
+                        if (sm.subLevel > 1.0e-4) {
                             v.phaseSub = wrapPhase01(v.phaseSub + (0.5 * baseHz) / osSr);
-                            const double subVal = std::sin(kTwoPi * v.phaseSub) * vp.subLevel * 0.72;
+                            const double subVal = std::sin(kTwoPi * v.phaseSub) * sm.subLevel * 0.72;
                             outVL += subVal;
                             outVR += subVal;
                         }
 
-                        const double voiceTrim = (vMode == VoiceMode::poly) ? 0.34 : 0.42;
                         const double gain = vAmp[static_cast<std::size_t>(vi)] * voiceTrim;
                         mixL += outVL * gain;
                         mixR += outVR * gain;
@@ -1259,7 +1383,6 @@ struct Engine::Impl {
                 }
 
                 // Gentle 12 Hz DC blocker to remove asymmetric quartic/FM DC bias before Space FX
-                const double dcCoeff = 1.0 - (kTwoPi * 12.0 / sampleRate);
                 const double cleanL = sampleL - dcPrevInL + dcCoeff * dcPrevOutL;
                 dcPrevInL = sampleL;
                 dcPrevOutL = cleanL;
@@ -1270,9 +1393,12 @@ struct Engine::Impl {
                 sampleR = cleanR;
 
                 // Output Space chain: Symphonic 3-phase Ensemble -> 6-stage Stereo Phaser -> Hadamard Crystal Echo
-                ensemble.process(sampleRate, chorusMix, chorusDepth, chorusRate, sampleL, sampleR);
-                phaser.process(sampleRate, phaserMix, phaserRate, phaserFb, sampleL, sampleR);
-                echo.process(sampleRate, echoMix, echoSec, echoFb, echoDiff, echoDamp, sampleL, sampleR);
+                smoothChorusMix += paramAlpha * (chorusMix - smoothChorusMix);
+                smoothPhaserMix += paramAlpha * (phaserMix - smoothPhaserMix);
+                smoothEchoMix += paramAlpha * (echoMix - smoothEchoMix);
+                ensemble.process(sampleRate, smoothChorusMix, chorusDepth, chorusRate, sampleL, sampleR);
+                phaser.process(sampleRate, smoothPhaserMix, phaserRate, phaserFb, sampleL, sampleR);
+                echo.process(sampleRate, smoothEchoMix, echoSec, echoFb, echoDiff, echoDamp, sampleL, sampleR);
 
                 // Sample-rate-invariant smooth output gain trim (~5 ms)
                 smoothOutGain += gainAlpha * (targetOutGain - smoothOutGain);
