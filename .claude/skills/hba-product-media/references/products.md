@@ -257,6 +257,43 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   The last word of the description line still pokes past x 616 ("ADAA2" on Clip, "glide." on Output): the take's
   `cover` box `[616, 1112, 90, 28, "0x09090b"]` (Output: width 66, height 32) paints it out in the editor's black.
 
+## Halide — a polyphonic instrument; no QA set, the device is cloned from Tract Form
+- Wavetable Osc A, thru-zero FM Osc B, two nonlinear filters with an inter-stage shaper. Takes (172 BPM, 16 bars, a MIDI
+  clip each; specs and `gen_sets.py` in the work dir's `cfg/`): `wave` 56 Crystalline Horizon on the Osc A page (Fm9,
+  Dbmaj7, Ebadd9, Cm7 two bars each; Wave Pos 10 → 90 % from bar 3 to bar 9, Warp +24 → +80 % from bar 9 to bar 13);
+  `fm` 22 Zero Chimes on the Osc B page (the same chords as eighth-note arpeggios; TZ-FM Depth 20 → 95 % from bar 3 to
+  bar 11); `acid` 34 Diode Acid on the Filter 1 page (a two-bar F / Db bass figure, legato; F1 Cutoff 379 Hz → 2.99
+  kHz from bar 3 to bar 9, Shaper Drive 52 → 90 % from bar 9 to bar 13). The page's tapes read these values in the
+  recorded stills; the stage's POS readout shows the played value, Mod 1's sway included, so caption the tape.
+- The cut (26 bars): wave 1-3 wide title, 3-5 wide context, 5-10 close, 10-12 detail; fm 8-12 close, 12-14 detail;
+  acid 6-10 close, 10-12 detail, 12-15 wide end. Each close shot ends after its value has reached the caption's
+  number. Over those bars wave reads -24.6 LUFS, fm -28.7 and acid -31.0: `gainDb` fm +4, acid +4.5.
+- The capture badge runs two rows into the content of the plug-in stills (not of the video frames): gallery.json
+  `"trim": 2`.
+- Automate the raw parameters, not the macros: most macros carry `outputGain` trims, and on the bass
+  presets Open and Drive pull the level down 3-4 dB as they rise; the raw lanes hold it within 1 dB. The specs' `state`
+  sets each automated parameter to its first breakpoint, so the editor reads the take's start before Play. Wave Pos is
+  also swayed by Mod 1 in most pads, so the stage ribbon and the handle move around the automated value.
+- Offline: no CLI plays automation (`hl-render` plays fixed phrases), so the work dir's `tools/hl_take` renders a set
+  spec through `hl::Engine` (preset, clip, lanes mapped by `hl::fromNormalized`) and `tools/perbar.py` prints per-bar
+  level and spectral centroid. Over the same chord, the three takes move the centroid 1.3 → 2.9 kHz (wave), 1.8 → 2.7
+  kHz (fm) and 0.54 → 2.2 kHz (acid). FM depth barely shows on bright or low-passed presets (Steel Pendulum, Glacier
+  Bells); Zero Chimes shows it best.
+- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-486C6465`, root `Halide`, `nameAttr`
+  `HalidePresetName`, lane offset 1 (no sidechain). State: root attributes `modMatrix` and `macroNames` (JSON) and a
+  `HalideCurves` child with `lane1Curve..lane4Curve`, plus 142 PARAMs (choices as indices). preset2state prints `@name`,
+  `@modMatrix`, `@macroNames`, `@lane1Curve..@lane4Curve`; Quality and Touch Play print at their defaults.
+- Editor 1280x800 pt (window 1280x819), accent #909afe (OKLCH hue 278), Osc B / Filter 2 cyan #3fd1de, shaper gold
+  #fda57e. The stage (prism ribbon, dual-filter spectrum, shaper, stereo bloom) is the same on every page; the deck
+  below follows the station strip, whose tabs sit at window y 460, x 74 (Osc A), 180 (Osc B), 285 (Filter 1), 391
+  (Filter 2), 496 (Env), 602 (Space), AX titles "Osc A deck" .. "Space deck" (", open" on the current one). The editor
+  opens on Osc A every time its window opens. A click on the prism ribbon plays a note (Touch Play) and a drag moves Wave
+  Pos and Warp: switch pages only from the station strip.
+- Details at (640, 520) take a 1920x1080 crop that cuts the prism card, the spectrum's bottom edge, the description's
+  first line, the Filter 1 tab and macro 3: covers `[640, 520, 1920, 50]`, `[640, 520, 520, 316]`, `[640, 844, 36, 78]`,
+  `[640, 1095, 90, 60]`, `[640, 1500, 178, 90]`, all `0x09090b`, leave the shaper, the stereo bloom, the page's picture
+  and its values whole.
+
 ## Torus Glide (PR #106; re-shot on the studio kit 2026-12-02)
 - Founder: show the internal generation; MIDI notes that rise inside the manifold sound wrong. The clip is empty
   and DRONE (the stage button; parameter `padHold`, "Drone Hold") is on. Space no longer latches it. Gate it:
