@@ -305,7 +305,9 @@ TEST_CASE("benchmark: 4-voice chord at default 2x quality runs well faster than 
     const double audioSec = static_cast<double>(kBlocks * 256) / 48000.0;
     const double xRealtime = audioSec / std::max(1.0e-6, elapsed);
     INFO("4-voice chord @ 2x OS: " << xRealtime << "x real time (" << (100.0 / xRealtime) << "% of 1 core)");
-    CHECK(xRealtime > 4.0);
+    // A floor against a gross regression, not a tuning target: a shared macOS runner measured 2.7x where an
+    // M4 measures about 12x, and its timing varies from run to run, so the floor is about half its figure.
+    CHECK(xRealtime > 1.5);
 }
 
 TEST_CASE("Polyphonic aftertouch modulates only the targeted voice", "[mpe]") {

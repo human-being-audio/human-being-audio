@@ -31,8 +31,11 @@ TEST_CASE("benchmark: the default patch runs well faster than real time", "[engi
         std::printf("[benchmark] default patch, 48 kHz, %dx, block 64: %.1fx real time (%.2f%% of one core)\n", factor,
                     factorRt, 100.0 / factorRt);
         // A floor against a gross regression, not a tuning target: a shared CI
-        // runner is several times slower than a studio machine and its timing
-        // varies from run to run. The printed figure is the measurement.
-        if (factor == 4) CHECK(factorRt > 2.5);
+        // runner is several times slower than a studio machine (2.1x where an
+        // M4 measures 7.4x) and its timing varies from run to run, so the
+        // floor is about half its slowest figure. The printed figure is the
+        // measurement.
+        if (factor == 4)
+            CHECK(factorRt > 1.25);
     }
 }
