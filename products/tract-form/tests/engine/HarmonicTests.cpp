@@ -117,10 +117,12 @@ TEST_CASE("reach bounds the harmonics at reach x f0 and never dims what is below
         CAPTURE(reach, above - under);
         if (2.0 * r * f0 < 0.5 * fs) CHECK(above - under <= -20.0);
         if (previousReach > 0.0) {
-            // The band the previous Reach let through, now with more above it.
+            // The band the previous Reach let through, now with more above it. From 4 to 8 the feedback loop's
+            // own low-pass also opens into Tract -> Fold; past 8 Reach only opens the filter and must hold within 0.5 dB.
             const double same = band(g, 0.0, previousReach * f0);
             std::printf("; under %.0f f0 %+.2f dB re reach %.0f", previousReach, same - previousBelow, previousReach);
-            CHECK(same >= previousBelow - 0.5);
+            const double tol = previousReach < dsp::kLoopMaxHarmonic ? 2.0 : 0.5;
+            CHECK(same >= previousBelow - tol);
         }
         std::printf("\n");
         previousReach = r;
@@ -610,7 +612,7 @@ TEST_CASE("sculpt: sweeping the bank does not click", "[engine][harmonic][sculpt
     double held = 0.0;
     for (float at : { 2.0f, 4.5f, 9.0f, 20.0f, 40.0f }) {
         s.params[ParamId::sculpt] = at;
-        held = std::max(held, maxStep(render(s, ::held(29), frames(0.8, fs)).growlPre));
+        held = std::max(held, maxStep(render(s, ::held(29), frames(1.4, fs)).growlPre));
     }
     Engine e;
     e.prepare(fs, s.block, s.oversampling);

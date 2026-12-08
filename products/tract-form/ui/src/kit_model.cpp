@@ -78,6 +78,8 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
         engrave(ParamId::midGain, 6.0f, 1.0f);
         engrave(ParamId::sideGain, 6.0f, 1.0f);
         engrave(ParamId::ceiling, 3.0f, 0.5f);
+        engrave(ParamId::crossFm, 0.5f, 0.25f);
+        engrave(ParamId::glideCurve, 0.5f, 0.25f);
         for (ParamId id : {ParamId::aPhase, ParamId::bPhase, ParamId::fit})
             engrave(id, 90.0f, 15.0f, 1.2f);
         return t;
@@ -104,11 +106,16 @@ std::string_view groupOf(ParamId id) {
     case ParamId::beat:
     case ParamId::punchAmt:
     case ParamId::punchMs:
+    case ParamId::reeseCross:
+    case ParamId::crossFm:
         return "Voices";
+    case ParamId::glideCurve:
+        return "Play";
     case ParamId::tract:
     case ParamId::morph:
     case ParamId::tractShift:
     case ParamId::tractQ:
+    case ParamId::unvoiced:
         return "Tract";
     case ParamId::warp:
     case ParamId::drive:
@@ -118,11 +125,15 @@ std::string_view groupOf(ParamId id) {
     case ParamId::reach:
     case ParamId::filterRes:
     case ParamId::filterDrive:
+    case ParamId::filter2Cutoff:
+    case ParamId::filter2Res:
+    case ParamId::filterMix:
         return "Filter";
     case ParamId::sculpt:
     case ParamId::sculptDepth:
     case ParamId::sculptSpread:
     case ParamId::sculptRes:
+    case ParamId::air:
         return "Sculpt";
     case ParamId::subSplit:
     case ParamId::fit:
@@ -216,7 +227,8 @@ std::vector<std::string> Model::destGroupOrder() const {
 
 hba::kit::Route Model::route(int slot) const {
     const ModRoute r = modRoute(slot);
-    return {static_cast<int>(r.source), static_cast<int>(modDestInfo(r.dest).param), r.amount, r.map};
+    return {static_cast<int>(r.source), static_cast<int>(modDestInfo(r.dest).param), r.amount, r.map,
+            static_cast<int>(r.via)};
 }
 
 void Model::setRoute(int slot, const hba::kit::Route& route) {
@@ -227,7 +239,8 @@ void Model::setRoute(int slot, const hba::kit::Route& route) {
     }
     if (!dest)
         return;
-    setModRoute(slot, ModRoute{static_cast<ModSource>(route.source), *dest, route.amount, route.map});
+    const auto via = route.via > 0 && route.via < kModSourceCount ? static_cast<ModSource>(route.via) : ModSource::off;
+    setModRoute(slot, ModRoute{static_cast<ModSource>(route.source), *dest, route.amount, route.map, via});
 }
 
 bool Model::routeLevel(int slot, float& value) const {

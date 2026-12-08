@@ -12,7 +12,7 @@
 
 namespace tf {
 
-inline constexpr std::array<hba::core::ParamHelp, 84> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 95> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"coupling", "Scales how deeply the master sine phase-modulates both voices, from none to their full PM amounts."},
     {"beat", "Scales the voices' and the stack's detune, so the reese beats faster; under Beat lock it picks the "
@@ -25,9 +25,10 @@ inline constexpr std::array<hba::core::ParamHelp, 84> kParamHelp{{
      "Puts the first Sculpt band, or the comb's pitch, on this harmonic of the note, from the 1.5th to the 48th."},
     {"motion", "Scales how far all six modulators move their destinations, from still to their full depth."},
     {"width",
-     "Pans voice A left and B right, from mono at 0 to 18% bleed at 100%, and detunes Phaser and Comb across them."},
-    {"glide", "Sets how long the pitch takes to slide in a straight line to a new note; Portamento says which notes "
-              "slide."},
+     "Pans A left and B right (mono at 0, 18% bleed at 100%) and spreads Tract formants, Phaser, Comb, Disperse and "
+     "FreqShift."},
+    {"glide",
+     "Sets how long pitch slides to a new note along Glide curve; Portamento chooses which notes glide."},
     {"phaseReset", "Restarts every oscillator at the same fixed phases on each untied note, after a 1 ms fade if a "
                    "note is sounding."},
     {"beatLock",
@@ -50,15 +51,13 @@ inline constexpr std::array<hba::core::ParamHelp, 84> kParamHelp{{
     {"bPm", "Sets how deeply the master sine phase-modulates voice B, up to 8 radians at full Coupling; below zero, "
             "inverted."},
     {"aModel",
-     "Picks voice A's oscillator: a sine warped by Shape, a saw, a pulse or resonant phase distortion, crossfaded."},
+     "Picks voice A's oscillator: Sine, Saw, Pulse, phase distortion, seven-saw Hyper, or formant-shaping FM."},
     {"bModel",
-     "Picks voice B's oscillator: a sine warped by Shape, a saw, a pulse or resonant phase distortion, crossfaded."},
+     "Picks voice B's oscillator: Sine, Saw, Pulse, phase distortion, seven-saw Hyper, or formant-shaping FM."},
     {"aShape",
-     "Shapes voice A by its model: warps the Sine, bends the Saw, narrows the Pulse to 5% or raises PD's resonant "
-     "harmonic."},
+     "Shapes voice A: warps Sine, bends Saw, narrows Pulse, shifts PD, detunes Hyper, or sweeps formant skirt."},
     {"bShape",
-     "Shapes voice B by its model: warps the Sine, bends the Saw, narrows the Pulse to 5% or raises PD's resonant "
-     "harmonic."},
+     "Shapes voice B: warps Sine, bends Saw, narrows Pulse, shifts PD, detunes Hyper, or sweeps formant skirt."},
     {"stack", "Plays 1 to 7 copies of each voice, detuned around it by Spread, at equal power so the level holds."},
     {"spread",
      "Detunes the stack's outer copies up to 60 cents at full Beat, growing with its square; under Beat lock, in Hz."},
@@ -69,7 +68,7 @@ inline constexpr std::array<hba::core::ParamHelp, 84> kParamHelp{{
     {"vowelA", "Picks the vowel the Tract's formants sit on at Morph 0."},
     {"vowelB", "Picks the vowel the Tract's formants sit on at Morph 100%."},
     {"morph",
-     "Moves the formants from Vowel A at 0 to Vowel B at 100%, blending their frequencies, widths and levels."},
+     "Moves formants from Vowel A to Vowel B, or scrubs the active FSeq trajectory from start to end."},
     {"tractShift",
      "Moves all five formants up or down by up to two octaves, keeping their Q, while the note stays put."},
     {"tractQ", "Sets the formants' width: 2.4 times natural at 0, natural at 50%, 0.42 times natural at 100%."},
@@ -84,8 +83,8 @@ inline constexpr std::array<hba::core::ParamHelp, 84> kParamHelp{{
     {"weight",
      "Darkens the growl above its 3rd harmonic or higher, toward 12 dB/oct far above, holding the octave there level."},
     {"filterType",
-     "Picks the Reach filter: clean 24 dB/oct, a ladder, the Post-P1 ladder, Sallen-Key, a 12 dB low-pass or a "
-     "notch."},
+     "Picks Filter 1 across 16 models: Clean, Ladder, Sallen-Key, Post-P1, LP/BP/HP, Notch, Peak, Vowel, Stagger and "
+     "Combs."},
     {"filterRes",
      "Sharpens the cutoff's peak or narrows the notch (not Clean); ladders and Sallen-Key ring by themselves near the "
      "top."},
@@ -94,13 +93,16 @@ inline constexpr std::array<hba::core::ParamHelp, 84> kParamHelp{{
     {"filterPos", "Puts the filter before the Tract and fold, a clean low-pass at four times Reach then taming the "
                   "fold, or after."},
     {"sculptDepth",
-     "Cuts each band up to 30 dB or lifts it up to 15 dB in Bell; in Phaser and Comb, sets the mix and its polarity."},
-    {"sculptCount", "Sets how many bands Bell and Phaser play, from 1 to 6; Comb ignores it."},
+     "Cuts up to 30 dB or lifts up to 15 dB in Bell; sets mix/polarity in Phaser and Comb, or spread/chirp in "
+     "Disperse."},
+    {"sculptCount", "Sets how many bands Bell, Phaser and Disperse play, from 1 to 6; Comb ignores it."},
     {"sculptSpread",
-     "Sets each band this many times the harmonic of the one below it, from ×1.2 to ×4; Comb ignores it."},
-    {"sculptRes", "Narrows the bands from Q 1.5 to 24 and, in Phaser and Comb, feeds more back for a sharper ring."},
+     "Sets each band this many times the harmonic below it, from ×1.2 to ×4, in Bell, Phaser and Disperse."},
+    {"sculptRes",
+     "Narrows bands from Q 1.5 to 24, raises Phaser/Comb feedback, and sharpens Disperse group-delay peaks."},
     {"sculptMode",
-     "Chooses peaks and dips on the harmonics, fed-back all-pass notches, or a feedback comb tuned to Sculpt."},
+     "Chooses peaks and dips on the harmonics, fed-back all-pass notches, a tuned comb, or an all-pass phase "
+     "disperser."},
     {"midGain", "Sets the growl's mid level by ±12 dB before its clipper, so a boost also drives the clip harder."},
     {"sideGain", "Sets the growl's side level by ±12 dB before its clipper; the side is cut below the crossover."},
     {"xover", "Sets the frequency, 60 to 300 Hz, below which the growl's side is cut, so its lows play in mono."},
@@ -150,6 +152,28 @@ inline constexpr std::array<hba::core::ParamHelp, 84> kParamHelp{{
                   "held."},
     {"bendRange", "Sets how far the pitch wheel bends the note each way, from 2 to 48 semitones."},
     {"octave", "Transposes every note, from two octaves down to one up."},
+    {"reeseCross",
+     "Blends voice A and B together before Tract, Fold and Filters so they intermodulate like a true summed Reese."},
+    {"crossFm",
+     "Phase-modulates voices A and B into each other above zero, or blends ring modulation between them below zero."},
+    {"unvoiced",
+     "Injects formant-tracked stereo breath and fricative noise from the Tract or FSeq into the voices before folding."},
+    {"tractMode",
+     "Runs the Tract between two vowels or scrubs one of seven formant-sequence (FSeq) trajectories with Morph."},
+    {"filterRouting",
+     "Routes Filter 1 and Filter 2 in Serial, Parallel, Inter-Fold (with second-stage tube grit) or crossover Split."},
+    {"filter2Type",
+     "Picks the second filter model, from 12/24 dB LP, HP, BP, Notch, Peak and Analog circuits to Vowel, Comb and "
+     "FreqShift."},
+    {"filter2Cutoff",
+     "Sets Filter 2's cutoff as a harmonic of the note, from the 2nd to the 256th, tracking the pitch."},
+    {"filter2Res", "Sets Filter 2's resonance, focus or feedback, from gentle shaping up to self-oscillation."},
+    {"filterMix",
+     "Blends Filter 2 wet in Serial and Inter-Fold, balances Filter 1 and 2 in Parallel, or sets the Split crossover."},
+    {"air",
+     "Lifts the growl's upper presence and sheen with a smooth analog high-shelf up to +9 dB above 2 kHz."},
+    {"glideCurve",
+     "Bends the portamento pitch curve from a snappy exponential dive below zero to an expressive S-curve above zero."},
 }};
 
 } // namespace tf

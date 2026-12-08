@@ -33,6 +33,15 @@ void Engine::Impl::prepare(double sampleRate, int oversampling) {
     feedback.prepare(static_cast<int>(std::ceil(kMaxFeedbackDelaySeconds * fo)));
     feedbackDc.prepare(5.0, fo);
     vowelComp = computeVowelCompDb(fo);
+    fseqComp = computeFseqCompDb(fo);
+    filterRate = hba::dsp::FilterRate::make(fo);
+    for (auto* f : {&filterPreA, &filterPreB, &filterPostA, &filterPostB})
+        f->prepare(fo);
+    for (auto* f2 : {&filter2PreA, &filter2PreB, &filter2PostA, &filter2PostB})
+        f2->prepare(fo);
+    stage2TubeA.prepare(fo);
+    stage2TubeB.prepare(fo);
+    crossFmCoef = 1.0 - std::exp(-kTwoPi * 12000.0 / std::max(fo, 1000.0));
     foldA.prepare(fo * localA.factor());
     foldB.prepare(fo * localB.factor());
     for (auto& ch : sculptA)
@@ -122,14 +131,30 @@ void Engine::Impl::resetDsp() noexcept TF_NONBLOCKING {
     foldA.reset();
     foldB.reset();
     subFoldDelay = 0.0f;
-    filterPreA.reset();
-    filterPreB.reset();
-    filterPostA.reset();
-    filterPostB.reset();
+    filterPreA.reset(0x23456789u);
+    filterPreB.reset(0x67892345u);
+    filterPostA.reset(0x3456789au);
+    filterPostB.reset(0x789a3456u);
+    filter2PreA.reset(0x456789abu);
+    filter2PreB.reset(0x89ab4567u);
+    filter2PostA.reset(0x56789abcu);
+    filter2PostB.reset(0x9abc5678u);
+    stage2TubeA.reset();
+    stage2TubeB.reset();
     topA.reset();
     topB.reset();
-    filterMix = 1.0;
+    filterXfade = 1.0;
+    filter2Xfade = 1.0;
+    splitPreStateA = splitPreStateB = 0.0;
+    splitPostStateA = splitPostStateB = 0.0;
     preActive = topActive = false;
+    prevVoiceA = prevVoiceB = 0.0;
+    unvRngA = 0x12345678u;
+    unvRngB = 0x87654321u;
+    unvFilterA.reset();
+    unvFilterB.reset();
+    airL.reset();
+    airR.reset();
     weightA.reset();
     weightB.reset();
     for (auto& ch : sculptA)
@@ -231,6 +256,9 @@ void Engine::Impl::startNote(int note, double velocity) noexcept TF_NONBLOCKING 
 void Engine::Impl::beginNote(int note, double velocity) noexcept TF_NONBLOCKING {
     if (phaseResetOn) {
         phaseMaster = phaseA = phaseB = phaseLockA = phaseLockB = 0.0;
+        prevVoiceA = prevVoiceB = 0.0;
+        unvRngA = 0x12345678u ^ (static_cast<std::uint32_t>(note) * 0x9e3779b9u);
+        unvRngB = 0x87654321u ^ (static_cast<std::uint32_t>(note) * 0x7f4a7c15u);
         resetStacks();
     }
     noteVelocity = std::clamp(velocity, 0.01, 1.0);
@@ -491,9 +519,10 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
 // `first`: the first band's harmonic, Sculpt as moved.
 void Engine::Impl::updateSculptTargets(const Params& p, double f0, double first, double widthVal, double c,
                                        bool snap) noexcept TF_NONBLOCKING {
-    // Stereo Sculpt: Bell / Phaser / Comb with subtle stereo A/B detune scaled by Width.
+    // Stereo Sculpt: Bell / Phaser / Comb / Disperse with subtle stereo A/B detune scaled by Width.
     {
-        const auto sMode = static_cast<SculptMode>(std::clamp(p.choice(ParamId::sculptMode), 0, 2));
+        const auto sMode = static_cast<SculptMode>(
+            std::clamp(p.choice(ParamId::sculptMode), 0, static_cast<int>(choices::sculptMode.size()) - 1));
         if (snap) {
             sculptModeCur = sculptModePrev = sMode;
             sculptXfadeMix = 1.0;
@@ -510,9 +539,10 @@ void Engine::Impl::updateSculptTargets(const Params& p, double f0, double first,
         const double depthEff = e(ParamId::sculptDepth);
         const double gainDb = sculptBellDb(depthEff);
         const double sculptResEff = e(ParamId::sculptRes);
-        const double k = sculptDamping(sculptResEff);
+        const double k = sMode == SculptMode::disperse ? disperseDamping(sculptResEff, depthEff)
+                                                       : sculptDamping(sculptResEff);
         const double spread = e(ParamId::sculptSpread);
-        // Bell tracks exact harmonics; Phaser and Comb apply subtle opposing stereo offset when Width > 0.
+        // Bell tracks exact harmonics; Phaser, Comb and Disperse apply subtle opposing stereo offset when Width > 0.
         const double stereoRatio = sculptStereoRatio(sMode, widthVal);
 
         sculptCoefsA.setSpecial(count, depthEff, sculptResEff, combDelaySamples(first, f0, stereoRatio, false, fo),
@@ -520,8 +550,8 @@ void Engine::Impl::updateSculptTargets(const Params& p, double f0, double first,
         sculptCoefsB.setSpecial(count, depthEff, sculptResEff, combDelaySamples(first, f0, stereoRatio, true, fo),
                                 snap ? 0 : controlOs);
 
-        double harmonic = first;
-        for (int i = 0; i < kSculptMaxBands; ++i, harmonic *= spread) {
+        for (int i = 0; i < kSculptMaxBands; ++i) {
+            const double harmonic = sculptBandHarmonic(sMode, first, spread, depthEff, i);
             const SculptBand a = sculptBand(i, harmonic, count, f0, stereoRatio, false, fo);
             const SculptBand b = sculptBand(i, harmonic, count, f0, stereoRatio, true, fo);
             auto& gs = sculptGainSmooth[static_cast<std::size_t>(i)];
@@ -556,8 +586,8 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
         gate.setEnvelope(envelope[0], envelope[1], envelope[2], envelope[3]);
     }
 
-    // Pitch + phase-locked Pitch Punch transient.
-    glide.advance(controlBase);
+    // Pitch + phase-locked Pitch Punch transient (with expressive glide curve).
+    glide.advance(controlBase, e(ParamId::glideCurve));
     punch.advance(controlBase, e(ParamId::punchMs));
     double incM, incAv, incBv;
     pitchIncrements(incM, incAv, incBv);
@@ -579,11 +609,13 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     t[pmB] = feel::pmIndex(static_cast<float>(e(ParamId::bPm)), coupling);
     t[fbGain] = feel::feedbackRadians(static_cast<float>(e(ParamId::fbAmount)));
 
-    // Reach: 24 dB/oct at reach x f0, below 0.45 of the oversampled rate;
+    // Reach: filter cutoff at reach x f0, below 0.45 of the oversampled rate;
     // the loop's at min(reach, kLoopMaxHarmonic) x f0.
     const double f0 = incM * fo;
     const double reachHarmonic = e(ParamId::reach);
-    t[reachG] = SvfCoefs::prewarp(filterCutoffHz(reachHarmonic, f0, fo), fo);
+    const double reachHz = filterCutoffHz(reachHarmonic, f0, fo);
+    t[reachHzO] = reachHz;
+    t[reachG] = SvfCoefs::prewarp(reachHz, fo);
     t[topG] = SvfCoefs::prewarp(topCutoffHz(reachHarmonic, f0, fo), fo);
     const double loopHarmonic = std::min(reachHarmonic, kLoopMaxHarmonic);
     t[loopG] = SvfCoefs::prewarp(std::min(loopHarmonic * f0, kMaxFilterRatio * fo), fo);
@@ -606,7 +638,28 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     t[shapeB] = e(ParamId::bShape);
     t[filterResO] = e(ParamId::filterRes);
     t[filterDriveG] = filterDriveGain(e(ParamId::filterDrive));
-    t[filterPost_] = std::clamp(sm(filterPosSm), 0.0, 1.0);
+    filterRoutingCur = static_cast<FilterRouting>(
+        std::clamp(p.choice(ParamId::filterRouting), 0, static_cast<int>(choices::filterRouting.size()) - 1));
+    const auto f2typePreview = static_cast<Filter2Type>(
+        std::clamp(p.choice(ParamId::filter2Type), 0, static_cast<int>(choices::filter2Type.size()) - 1));
+    t[filterPost_] = (f2typePreview != Filter2Type::off && filterRoutingCur == FilterRouting::interFold)
+                         ? 0.0
+                         : std::clamp(sm(filterPosSm), 0.0, 1.0);
+    t[reeseCrossO] = e(ParamId::reeseCross);
+    t[crossFmO] = e(ParamId::crossFm);
+    t[filter2HzO] = filterCutoffHz(e(ParamId::filter2Cutoff), f0, fo);
+    t[filter2ResO] = e(ParamId::filter2Res);
+    t[filterMixO] = e(ParamId::filterMix);
+    const double splitG = SvfCoefs::prewarp(std::min(splitCrossoverHz(t[filterMixO]), kMaxFilterRatio * fo), fo);
+    t[splitGainO] = splitG / (1.0 + splitG);
+    t[stage2DriveO] = std::clamp((0.25 + 0.75 * e(ParamId::drive)) * t[filterMixO], 0.0, 1.0);
+    // Cytomic 2nd-order Butterworth High-Shelf Air band: A = 10^(9*air/40), gShelf = g * sqrt(A) anchors
+    // the half-gain midpoint (|H| = A) cleanly at airCornerHz (2.2..5.2 kHz).
+    const double airA = std::pow(10.0, (9.0 * e(ParamId::air)) / 40.0);
+    t[airAmtO] = airA;
+    const double airCornerHz = std::clamp(32.0 * f0, 2200.0, 5200.0);
+    const double aG = SvfCoefs::prewarp(std::min(airCornerHz, kMaxFilterRatio * fo), fo);
+    t[airG] = aG * std::sqrt(airA);
 
     // The stack: equal-power gains for its size, Szabo's offsets scaled by
     // Spread (squared, for a fine low end) and Beat in cents, or under Beat lock
@@ -661,9 +714,23 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
 
     updateSculptTargets(p, f0, e(ParamId::sculpt), t[width], c, snap);
 
-    // Tract: vowels + morph + formant shift + Q focus.
-    const auto vowels = mixVowels(p.choice(ParamId::vowelA), p.choice(ParamId::vowelB), e(ParamId::morph),
-                                  e(ParamId::tractShift), e(ParamId::tractQ), vowelComp);
+    // Tract: classic vowels or FSeq trajectories + morph + formant shift + Q focus.
+    const auto tMode = static_cast<TractMode>(
+        std::clamp(p.choice(ParamId::tractMode), 0, static_cast<int>(choices::tractMode.size()) - 1));
+    double unvHz = 2400.0;
+    double unvAmtScale = 0.35;
+    const auto vowels = mixFormants(tMode, p.choice(ParamId::vowelA), p.choice(ParamId::vowelB), e(ParamId::morph),
+                                    e(ParamId::tractShift), e(ParamId::tractQ), vowelComp, fseqComp, &unvHz,
+                                    &unvAmtScale);
+    const double unvLevel = e(ParamId::unvoiced) * unvAmtScale;
+    const double unvGTarget = SvfCoefs::prewarp(std::min(unvHz, kMaxFilterRatio * fo), fo);
+    if (snap) {
+        os[unvoicedO].snap(unvLevel);
+        os[unvG].snap(unvGTarget);
+    } else {
+        os[unvoicedO].to(unvLevel, controlOs);
+        os[unvG].to(unvGTarget, controlOs);
+    }
     FormantTargets f;
     for (std::size_t i = 0; i < kFormantCount; ++i) {
         f.logHz[i] = formantSmooth[i].step(vowels.logHz[i], c);
@@ -671,10 +738,23 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
         f.gainDb[i] = formantSmooth[2 * kFormantCount + i].step(vowels.gainDb[i], c);
     }
     f.compDb = formantSmooth[3 * kFormantCount].step(vowels.compDb, c);
-    if (snap)
-        tractCoefs.snap(f, fo);
-    else
-        tractCoefs.setTarget(f, fo, controlOs);
+    // Subtle opposing stereo formant shift on F2/F3 scaled by Width (0 at mono -> exact TractLaw).
+    FormantTargets fA = f;
+    FormantTargets fB = f;
+    const double stereoShift = t[width] * (0.45 * 0.6931471805599453 / 12.0);
+    if (stereoShift > 1.0e-6) {
+        fA.logHz[1] = std::clamp(f.logHz[1] + stereoShift, std::log(60.0), std::log(18000.0));
+        fA.logHz[2] = std::clamp(f.logHz[2] - stereoShift, std::log(60.0), std::log(18000.0));
+        fB.logHz[1] = std::clamp(f.logHz[1] - stereoShift, std::log(60.0), std::log(18000.0));
+        fB.logHz[2] = std::clamp(f.logHz[2] + stereoShift, std::log(60.0), std::log(18000.0));
+    }
+    if (snap) {
+        tractCoefs.snap(fA, fo);
+        tractCoefsB.snap(fB, fo);
+    } else {
+        tractCoefs.setTarget(fA, fo, controlOs);
+        tractCoefsB.setTarget(fB, fo, controlOs);
+    }
 
     // Fold type: crossfade on change.
     const auto type = static_cast<FoldType>(
@@ -713,18 +793,43 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
         std::clamp(p.choice(ParamId::filterType), 0, static_cast<int>(choices::filterType.size()) - 1));
     if (snap) {
         filterFrom = filterTo = ftype;
-        filterMix = 1.0;
+        filterXfade = 1.0;
     } else if (ftype != filterTo && ftype == filterFrom) {
-        // Back to the type still fading out: reverse the fade, keep its state.
+        // Back to the type still fading out: reverse the fade and swap shared slots so each keeps its state.
+        if (isSharedFilter(filterFrom) && isSharedFilter(filterTo)) {
+            for (auto* filter : {&filterPreA, &filterPreB, &filterPostA, &filterPostB})
+                filter->swapSharedSlots();
+        }
         filterFrom = filterTo;
         filterTo = ftype;
-        filterMix = 1.0 - filterMix;
+        filterXfade = 1.0 - filterXfade;
     } else if (ftype != filterTo) {
-        filterFrom = filterMix >= 0.5 ? filterTo : filterFrom;
+        const bool advanceFrom = filterXfade >= 0.5;
+        filterFrom = advanceFrom ? filterTo : filterFrom;
         filterTo = ftype;
-        filterMix = 0.0;
+        filterXfade = 0.0;
+        const bool flipShared = advanceFrom || !isSharedFilter(filterFrom);
         for (auto* filter : {&filterPreA, &filterPreB, &filterPostA, &filterPostB})
-            filter->resetType(ftype);
+            filter->resetType(ftype, flipShared);
+    }
+
+    const auto f2type = f2typePreview;
+    if (snap) {
+        filter2From = filter2To = f2type;
+        filter2Xfade = 1.0;
+    } else if (f2type != filter2To && f2type == filter2From) {
+        for (auto* f2 : {&filter2PreA, &filter2PreB, &filter2PostA, &filter2PostB})
+            f2->swapSlots();
+        filter2From = filter2To;
+        filter2To = f2type;
+        filter2Xfade = 1.0 - filter2Xfade;
+    } else if (f2type != filter2To) {
+        const bool advanceFrom = filter2Xfade >= 0.5;
+        filter2From = advanceFrom ? filter2To : filter2From;
+        filter2To = f2type;
+        filter2Xfade = 0.0;
+        for (auto* f2 : {&filter2PreA, &filter2PreB, &filter2PostA, &filter2PostB})
+            f2->resetTarget(advanceFrom);
     }
 
     // Base rate.

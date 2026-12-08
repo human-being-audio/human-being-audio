@@ -11,6 +11,8 @@
 // each band a TPT state-variable band-pass, bilinear at fo with its centre pre-warped.
 #pragma once
 
+#include "tf/fseq_data.h"
+#include "tf/params.h"
 #include "tf/vowels.h"
 
 #include <hba/dsp/control.h>
@@ -30,9 +32,9 @@ inline constexpr int kVowelCount = static_cast<int>(kVowels.size());
 inline constexpr std::array<double, kFormantCount> kFormantSign{1.0, -1.0, 1.0, -1.0, 1.0};
 
 // RMS gain of the tract at tract = 1 for white noise band-limited to 20 kHz.
-// Below unity because a bass signal concentrates its energy where the
-// formants are, and the fold that follows adds plenty of gain.
-inline constexpr double kTractNoiseGainDb = -6.0;
+// Calibrated at -5.5 dB alongside the re-voiced present upper-formant vowel gains so engaging Tract
+// preserves crisp mid/high energy without over-driving the growl clipper on hot patches.
+inline constexpr double kTractNoiseGainDb = -5.5;
 
 // Highest formant frequency, relative to the (oversampled) sample rate.
 inline constexpr double kMaxFormantRatio = 0.45;
@@ -78,7 +80,8 @@ inline std::array<double, kVowelCount> computeVowelCompDb(double sampleRate) {
         }
         double power = 0.0;
         int count = 0;
-        for (double hz = 20.0; hz <= 20000.0; hz += 1.0, ++count) {
+        const double hiHz = std::min(20000.0, 0.45 * sampleRate);
+        for (double hz = 20.0; hz <= hiHz; hz += 1.0, ++count) {
             std::complex<double> sum{0.0, 0.0};
             const double w = std::tan(hba::dsp::kPi * hz / sampleRate);
             for (std::size_t i = 0; i < kFormantCount; ++i) {
@@ -91,6 +94,52 @@ inline std::array<double, kVowelCount> computeVowelCompDb(double sampleRate) {
         }
         power /= count;
         comp[static_cast<std::size_t>(v)] = kTractNoiseGainDb - 10.0 * std::log10(power);
+    }
+    return comp;
+}
+
+inline double fseqBandwidthHz(double hz) noexcept HBA_NONBLOCKING {
+    return std::clamp(0.085 * hz + 25.0, 45.0, 260.0);
+}
+
+// Per-FSeq-track loudness constants in dB at `sampleRate`, averaged across eight representative
+// keyframes per track so every FSeq track matches Vowel mode's calibrated loudness.
+inline std::array<double, kFseqCount> computeFseqCompDb(double sampleRate) {
+    std::array<double, kFseqCount> comp{};
+    constexpr std::array<int, 8> kSampleFrames{0, 4, 9, 13, 18, 22, 27, 31};
+    for (int t = 0; t < kFseqCount; ++t) {
+        const auto& track = kFseqTracks[static_cast<std::size_t>(t)];
+        double trackPower = 0.0;
+        for (const int idx : kSampleFrames) {
+            const auto& fr = track[static_cast<std::size_t>(idx)];
+            std::array<double, kFormantCount> g{};
+            std::array<double, kFormantCount> k{};
+            std::array<double, kFormantCount> signedGain{};
+            for (std::size_t i = 0; i < kFormantCount; ++i) {
+                const double f = clampFormantHz(static_cast<double>(fr.hz[i]), sampleRate);
+                const double bw = fseqBandwidthHz(f);
+                g[i] = std::tan(hba::dsp::kPi * f / sampleRate);
+                k[i] = bw / f;
+                signedGain[i] = kFormantSign[i] * hba::dsp::dbToGain(fr.gainDb[i]);
+            }
+            double power = 0.0;
+            int count = 0;
+            const double hiHz = std::min(20000.0, 0.45 * sampleRate);
+            for (double hz = 20.0; hz <= hiHz; hz += 2.0, ++count) {
+                std::complex<double> sum{0.0, 0.0};
+                const double w = std::tan(hba::dsp::kPi * hz / sampleRate);
+                for (std::size_t i = 0; i < kFormantCount; ++i) {
+                    const double omega = w / g[i];
+                    const std::complex<double> s{0.0, omega};
+                    const std::complex<double> h = k[i] * s / (s * s + k[i] * s + 1.0);
+                    sum += signedGain[i] * h;
+                }
+                power += std::norm(sum);
+            }
+            trackPower += power / static_cast<double>(count);
+        }
+        trackPower /= static_cast<double>(kSampleFrames.size());
+        comp[static_cast<std::size_t>(t)] = kTractNoiseGainDb - 10.0 * std::log10(std::max(trackPower, 1.0e-12));
     }
     return comp;
 }
@@ -125,6 +174,63 @@ inline FormantTargets mixVowels(int a, int b, double morph, double shiftSt, doub
     }
     t.compDb = (1.0 - m) * compDb[static_cast<std::size_t>(std::clamp(a, 0, kVowelCount - 1))] +
                m * compDb[static_cast<std::size_t>(std::clamp(b, 0, kVowelCount - 1))] + qCompDb;
+    return t;
+}
+
+// Formants for either classic two-vowel morphing or one of the seven FSeq trajectories scrubbed
+// by `morph` (0..1), with formant pitch shift, Q focus, and optional unvoiced breath target.
+inline FormantTargets mixFormants(TractMode mode, int vowelA, int vowelB, double morph, double shiftSt, double qAmt,
+                                  const std::array<double, kVowelCount>& vowelComp,
+                                  const std::array<double, kFseqCount>& fseqComp, double* outUnvHz = nullptr,
+                                  double* outUnvAmt = nullptr) noexcept HBA_NONBLOCKING {
+    if (mode == TractMode::vowel) {
+        const auto t = mixVowels(vowelA, vowelB, morph, shiftSt, qAmt, vowelComp);
+        if (outUnvHz != nullptr)
+            *outUnvHz = std::clamp(std::exp(t.logHz[2]) * 1.15, 1000.0, 9000.0);
+        if (outUnvAmt != nullptr)
+            *outUnvAmt = 0.35;
+        return t;
+    }
+
+    const int trackIdx = std::clamp(static_cast<int>(mode) - 1, 0, kFseqCount - 1);
+    const auto& track = kFseqTracks[static_cast<std::size_t>(trackIdx)];
+    const double m = std::clamp(morph, 0.0, 1.0);
+    const double pos = m * static_cast<double>(kFseqFrames - 1);
+    const int i0 = std::min(static_cast<int>(std::floor(pos)), kFseqFrames - 2);
+    const int i1 = i0 + 1;
+    const double frac = pos - static_cast<double>(i0);
+    const auto& f0 = track[static_cast<std::size_t>(i0)];
+    const auto& f1 = track[static_cast<std::size_t>(i1)];
+
+    const double logShift = std::clamp(shiftSt, -24.0, 24.0) * (0.6931471805599453 / 12.0);
+    const double qNorm = std::clamp(qAmt, 0.0, 1.0);
+    const double logBwScale = std::log(0.42) * (qNorm - 0.5) * 2.0;
+    const double qCompDb = -3.0 * (qNorm - 0.5);
+
+    FormantTargets t;
+    for (std::size_t i = 0; i < kFormantCount; ++i) {
+        const double hz0 = static_cast<double>(f0.hz[i]);
+        const double hz1 = static_cast<double>(f1.hz[i]);
+        const double baseLogHz = (1.0 - frac) * std::log(hz0) + frac * std::log(hz1);
+        const double shiftedLogHz = std::clamp(baseLogHz + logShift, std::log(60.0), std::log(18000.0));
+        const double baseLogBw =
+            (1.0 - frac) * std::log(fseqBandwidthHz(hz0)) + frac * std::log(fseqBandwidthHz(hz1));
+        const double minLogBw = shiftedLogHz + std::log(0.03);
+        const double maxLogBw = shiftedLogHz + std::log(1.2);
+        t.logHz[i] = shiftedLogHz;
+        t.logBandwidth[i] = std::clamp(baseLogBw + logShift + logBwScale, minLogBw, maxLogBw);
+        t.gainDb[i] = (1.0 - frac) * f0.gainDb[i] + frac * f1.gainDb[i];
+    }
+    t.compDb = fseqComp[static_cast<std::size_t>(trackIdx)] + qCompDb;
+    if (outUnvHz != nullptr) {
+        const double logU =
+            (1.0 - frac) * std::log(static_cast<double>(f0.unvoicedHz)) + frac * std::log(static_cast<double>(f1.unvoicedHz));
+        *outUnvHz = std::clamp(std::exp(logU + logShift), 800.0, 12000.0);
+    }
+    if (outUnvAmt != nullptr) {
+        const double rawU = (1.0 - frac) * f0.unvoicedAmt + frac * f1.unvoicedAmt;
+        *outUnvAmt = std::clamp(0.22 + 1.6 * rawU, 0.22, 1.0);
+    }
     return t;
 }
 

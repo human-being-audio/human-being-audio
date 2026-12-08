@@ -72,6 +72,24 @@ inline double sculptBandG(double hz, double osRate) noexcept HBA_NONBLOCKING {
 inline double sculptDamping(double res) noexcept HBA_NONBLOCKING {
     return 1.0 / feel::sculptQ(static_cast<float>(res));
 }
+// Disperse mode: 2nd-order allpass cascade (two stages per band, 2..12 total) with unity magnitude.
+// Positive depth spreads bands by `spread`; negative depth piles them tightly around `first` for a laser chirp.
+inline double disperseFade(double depth) noexcept HBA_NONBLOCKING {
+    return std::clamp(std::abs(depth) / 0.05, 0.0, 1.0);
+}
+inline double disperseDamping(double res, double depth) noexcept HBA_NONBLOCKING {
+    const double focus = std::clamp(0.15 + 0.85 * std::clamp(res, 0.0, 1.0) * std::abs(depth), 0.0, 1.0);
+    return sculptDamping(focus);
+}
+inline double sculptBandHarmonic(SculptMode mode, double first, double spread, double depth,
+                                 int band) noexcept HBA_NONBLOCKING {
+    if (mode == SculptMode::disperse && depth < 0.0)
+        return first * (1.0 + 0.06 * static_cast<double>(band));
+    double h = first;
+    for (int i = 0; i < band; ++i)
+        h *= spread;
+    return h;
+}
 // Bell's band gain in dB for Depth.
 inline double sculptBellDb(double depth) noexcept HBA_NONBLOCKING {
     return feel::sculptGainDb(static_cast<float>(depth));
@@ -151,11 +169,43 @@ struct SculptLaw {
             const C loop = one / (one - combFb * lp * tap);
             return ((1.0 - 0.5 * wet) + 0.5 * wet * loop) * combLevelGain;
         }
+        case SculptMode::disperse: {
+            C ap = one;
+            for (int i = 0; i < count; ++i) {
+                const C s{0.0, t / g[static_cast<std::size_t>(i)]};
+                const C stage = (s * s - k * s + one) / (s * s + k * s + one);
+                ap *= stage * stage;
+            }
+            const double fade = disperseFade(depth);
+            return (1.0 - fade) + fade * ap;
+        }
         }
         return one;
     }
     double responseDbAt(double f) const noexcept {
         return 20.0 * std::log10(std::max(std::abs(responseAt(f)), 1.0e-12));
+    }
+    // Exact closed-form analytic group delay (ms) for Disperse mode: each band cascades two 2nd-order
+    // TPT allpass sections H(jW) = (1 - W^2 - j k W) / (1 - W^2 + j k W), W = tan(pi f / fs) / g.
+    // tau_stage(f) = k (1 + W^2) (1 + g^2 W^2) / (fs * g * ((1 - W^2)^2 + (k W)^2)).
+    double groupDelayMsAt(double f) const noexcept {
+        if (mode != SculptMode::disperse || std::abs(depth) <= 1.0e-5)
+            return 0.0;
+        const double fade = disperseFade(depth);
+        const double clampedF = std::clamp(f, 1.0, 0.495 * osRate);
+        const double t = std::tan(hba::dsp::kPi * clampedF / osRate);
+        const double sec2 = 1.0 + t * t;
+        double seconds = 0.0;
+        for (int i = 0; i < count; ++i) {
+            const double gi = std::max(g[static_cast<std::size_t>(i)], 1.0e-7);
+            const double w = t / gi;
+            const double w2 = w * w;
+            const double num = k * (1.0 + w2) * sec2;
+            const double den = osRate * gi * ((1.0 - w2) * (1.0 - w2) + (k * w) * (k * w));
+            if (den > 1.0e-18)
+                seconds += 2.0 * (num / den); // two cascaded 2nd-order stages per band
+        }
+        return fade * seconds * 1000.0;
     }
 };
 
@@ -169,12 +219,12 @@ inline SculptLaw sculptLaw(SculptMode mode, double first, int count, double spre
     law.depth = std::clamp(depth, -1.0, 1.0);
     law.res = res;
     law.osRate = osRate;
-    law.k = sculptDamping(res);
+    law.k = mode == SculptMode::disperse ? disperseDamping(res, law.depth) : sculptDamping(res);
     law.bellMix = sculptBellMix(sculptBellDb(depth), law.k);
     const double ratio = sculptStereoRatio(mode, width);
-    double harmonic = first;
-    for (int i = 0; i < kSculptMaxBands; ++i, harmonic *= spread) {
+    for (int i = 0; i < kSculptMaxBands; ++i) {
         const auto b = static_cast<std::size_t>(i);
+        const double harmonic = sculptBandHarmonic(mode, first, spread, law.depth, i);
         const double bandHz = harmonic * f0;
         const double centre = sculptBandHz(bandHz, i, ratio, false);
         law.on[b] = sculptBandOn(i, law.count, bandHz, osRate);

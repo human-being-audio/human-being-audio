@@ -55,7 +55,7 @@ TEST_CASE("defaults match the design") {
     CHECK(p[ParamId::drive] == Approx(0.42f - 0.25f * 0.35f));
     CHECK(spec(ParamId::reach).min == Approx(2.0f));
     CHECK(spec(ParamId::reach).max == Approx(256.0f));
-    CHECK(p[ParamId::weight] == Approx(0.3f));
+    CHECK(p[ParamId::weight] == Approx(0.22f));
     CHECK(spec(ParamId::fbTime).choices.size() == 5);
     CHECK(kFbCycles[static_cast<std::size_t>(p.choice(ParamId::fbTime))] == 1.0);
     // The sub/growl split is a harmonic of the note: 2.75 is 120 Hz at F1.
@@ -121,10 +121,12 @@ TEST_CASE("the eight macros are the first eight host parameters and Live sees at
 }
 
 TEST_CASE("positions, types, voicing, the amp's times and Limit are settings the host does not automate") {
-    constexpr std::array<std::string_view, 19> kSettings{
-        "punchMs",   "aModel",     "bModel",    "stack",     "spread",     "tractPos",    "filterType",
-        "filterPos", "sculptMode", "ampAttack", "ampDecay",  "ampRelease", "ampVelocity", "limit",
-        "quality",   "playMode",   "glideMode", "bendRange", "octave"};
+    constexpr std::array<std::string_view, 31> kSettings{
+        "phaseReset", "beatLock",   "punchMs",     "aModel",        "bModel",      "stack",       "spread",
+        "fbTime",     "vowelA",     "vowelB",      "tractPos",      "foldType",    "filterType",  "filterPos",
+        "sculptCount","sculptMode", "fit",         "ampAttack",     "ampDecay",    "ampRelease",  "ampVelocity",
+        "limit",      "quality",    "playMode",    "glideMode",     "bendRange",   "octave",      "tractMode",
+        "filterRouting", "filter2Type", "glideCurve"};
     std::array<bool, kParamCount> modulatorField{};
     for (int mod = 0; mod < kModCount; ++mod)
         for (int f = 0; f < kModFieldCount; ++f)
@@ -196,7 +198,7 @@ TEST_CASE("typed values take the forms a player types") {
 TEST_CASE("each modulator's musical time: a straight length, a feel, a speed in steps and swing") {
     // Fourteen fields each, in the table's order.
     CHECK(kModFieldCount == 14);
-    CHECK(kParamCount == static_cast<int>(ParamId::mod1On) + kModCount * kModFieldCount + 4);
+    CHECK(kParamCount == static_cast<int>(ParamId::mod1On) + kModCount * kModFieldCount + 15);
     for (int mod = 0; mod < kModCount; ++mod) {
         const std::string n = std::to_string(mod + 1);
         CAPTURE(mod);

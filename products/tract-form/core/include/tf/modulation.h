@@ -110,9 +110,9 @@ using hba::core::modDomain;
 // scales it (see MapCurve): empty, as every route starts, reads the source as it is.
 using ModRoute = hba::core::ModRoute<ModSource, ModDest>;
 
-// Thirty-two slots: the default patch's expression wiring and its lanes take twelve, and every factory
-// preset routes its eight macros on top, with room left for the player.
-inline constexpr int kModSlotCount = 32;
+// Forty-eight slots: rich multi-modulator motion, Reese wheel and expression, plus eight remapped macros
+// with plenty of room left for the player.
+inline constexpr int kModSlotCount = 48;
 using ModRoutes = std::array<ModRoute, kModSlotCount>;
 
 // The macros' names, the user's or the preset's. An empty one names itself after what it moves.

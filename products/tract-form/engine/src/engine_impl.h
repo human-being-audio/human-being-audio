@@ -136,6 +136,7 @@ enum Os : std::size_t {
     filterResO,   // filter resonance, 0..1
     filterDriveG, // drive gain into the saturated filter types
     filterPost_,  // 0 = filter before Tract and Fold, 1 = after Fold
+    reachHzO,     // Filter A cutoff in Hz (for shared hba::dsp::Filter models)
     topG,         // Pre position: the Clean low-pass two octaves above Reach that bounds the fold
     stackGain0,   // the stack's centre gain, then stackGain0 + j for side voice j
     stackGainLast = stackGain0 + static_cast<std::size_t>(hba::dsp::kMaxUnison) - 1,
@@ -146,6 +147,17 @@ enum Os : std::size_t {
     weightDry,
     weightOne,
     weightTwo, // Weight blend, level compensation included
+    reeseCrossO,
+    crossFmO,
+    unvoicedO,
+    unvG,
+    filter2HzO,
+    filter2ResO,
+    filterMixO,
+    splitGainO,
+    stage2DriveO,
+    airAmtO,
+    airG,
     osCount
 };
 // Base-rate control values, ramped per base sample.
@@ -182,6 +194,8 @@ struct Engine::Impl {
     double decimatorDelayExact = 0.0;
     double tickCoef = 1.0, delayTickCoef = 1.0;
     std::array<double, kVowelCount> vowelComp{};
+    std::array<double, kFseqCount> fseqComp{};
+    hba::dsp::FilterRate filterRate{};
 
     // Oversampled domain. Voice A runs through channel A's tract, fold, Reach
     // and Weight, voice B through channel B's; Width mixes them after that.
@@ -196,25 +210,37 @@ struct Engine::Impl {
     detail::FeedbackDelay feedback;
     detail::DcBlocker feedbackDc;
     detail::ReachFilter feedbackLp; // the loop's 24 dB/oct low-pass at min(reach, 8) x f0
-    detail::TractCoefs tractCoefs;
+    detail::TractCoefs tractCoefs, tractCoefsB;
     detail::TractChannel tractA, tractB;
     detail::TractChannel tractPostA, tractPostB;
     detail::Folder foldA, foldB;
     float subFoldDelay = 0.0f;
-    // The filter at Reach, in either position, and in
-    // the Pre position the Clean low-pass above it that bounds the fold.
+    // Filter A (Reach) and Filter B (dual-filter) in Pre/Post positions, plus the Pre bounding LP.
     detail::VoiceFilter filterPreA, filterPreB, filterPostA, filterPostB;
+    detail::Filter2Channel filter2PreA, filter2PreB, filter2PostA, filter2PostB;
+    detail::Stage2Tube stage2TubeA, stage2TubeB;
     detail::ReachFilter topA, topB;
     FilterType filterFrom = FilterType::clean, filterTo = FilterType::clean;
-    double filterMix = 1.0;
+    double filterXfade = 1.0;
+    Filter2Type filter2From = Filter2Type::off, filter2To = Filter2Type::off;
+    double filter2Xfade = 1.0;
+    FilterRouting filterRoutingCur = FilterRouting::serial;
+    double splitPreStateA = 0.0, splitPreStateB = 0.0;
+    double splitPostStateA = 0.0, splitPostStateB = 0.0;
     bool preActive = false, topActive = false; // the Pre filters and the bounding low-pass ran last sample
+    bool unvActive = false, airActive = false, stage2Active = false;
+    double crossFmCoef = 0.65;
+    double prevVoiceA = 0.0, prevVoiceB = 0.0;
+    std::uint32_t unvRngA = 0x12345678u, unvRngB = 0x87654321u;
+    hba::dsp::SvfState unvFilterA, unvFilterB;
     // Each voice's stack: the side voices' phases (cycles; [0] unused, the centre
-    // is phaseA / phaseB), every stack voice's last phase for PolyBLEP, and the
-    // model with its crossfade.
+    // is phaseA / phaseB), every stack voice's last phase for PolyBLEP, continuous
+    // Hyper side-saw phases, and the model with its crossfade.
     struct VoiceStack {
         std::array<double, hba::dsp::kMaxUnison> phase{};
         std::array<double, hba::dsp::kMaxUnison> lastT{};
         std::array<bool, hba::dsp::kMaxUnison> live{}; // lastT holds last sample's phase
+        std::array<double, 6> hyperPhase{};
         VoiceModel from = VoiceModel::sine, to = VoiceModel::sine;
         double mix = 1.0;
         detail::ModelShape shape{};
@@ -246,6 +272,7 @@ struct Engine::Impl {
     detail::SvfCoefs cSub, cXover, cXoverClip;
     detail::Bw4Coefs cSubClip;
     detail::Squash squash;
+    hba::dsp::SvfState airL, airR;
     detail::Limiter limiter;           // on the growl
     detail::Limiter subLimiter;        // on the sub, idle unless the sub alone exceeds the ceiling
     detail::MovingMinimum subPeakHold; // of -|sub|: a moving maximum

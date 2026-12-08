@@ -813,15 +813,19 @@ TEST_CASE("routes, macro names and every modulator's curve travel with the sessi
 TEST_CASE("a route's map travels with the session and with undo, and the audio thread plays it") {
     Host host;
     PluginModel model(host.processor);
-    // The default patch's Macro 1 on Reach (slot 12), made to act over the macro's second half only.
+    // The default patch's Macro 1 on Reach, made to act over the macro's second half only.
     auto routes = host.processor.routes();
-    REQUIRE(routes[12].source == ModSource::macro1);
-    routes[12].map = maps::make({{0.5f, 0.0f}, {1.0f, 1.0f, 0.4f, Segment::smooth}});
+    const auto it = std::find_if(routes.begin(), routes.end(),
+                                 [](const ModRoute& r) { return r.active() && r.source == ModSource::macro1; });
+    REQUIRE(it != routes.end());
+    const int slot = static_cast<int>(it - routes.begin());
+    const auto slotU = static_cast<std::size_t>(slot);
+    routes[slotU].map = maps::make({{0.5f, 0.0f}, {1.0f, 1.0f, 0.4f, Segment::smooth}});
     model.beginMatrixEdit();
-    model.setModRoute(12, routes[12]);
+    model.setModRoute(slot, routes[slotU]);
     model.endMatrixEdit();
     CHECK(host.processor.routes() == routes);
-    CHECK(model.modRoute(12).map == routes[12].map);
+    CHECK(model.modRoute(slot).map == routes[slotU].map);
 
     juce::MemoryBlock saved;
     host.processor.getStateInformation(saved);
@@ -838,10 +842,10 @@ TEST_CASE("a route's map travels with the session and with undo, and the audio t
         restored.run(30);
         const auto played = restored.processor.modulation();
         REQUIRE(played.has_value());
-        return played->route[12];
+        return played->route[slotU];
     };
     CHECK(sendAt(0.4f) == 0.0f);
-    CHECK(sendAt(1.0f) == Approx(routes[12].amount).margin(1e-3f));
+    CHECK(sendAt(1.0f) == Approx(routes[slotU].amount).margin(1e-3f));
 
     // Undo takes the map off with the edit that drew it; redo puts it back.
     REQUIRE(model.canUndo());
@@ -849,6 +853,43 @@ TEST_CASE("a route's map travels with the session and with undo, and the audio t
     CHECK(host.processor.routes() == defaultRoutes());
     model.redo();
     CHECK(host.processor.routes() == routes);
+}
+
+TEST_CASE("a route's via source scales modulation on the audio thread and survives session save") {
+    Host host;
+    PluginModel model(host.processor);
+    CHECK(model.routesVia());
+    auto routes = host.processor.routes();
+    const auto it = std::find_if(routes.begin(), routes.end(),
+                                 [](const ModRoute& r) { return r.active() && r.source == ModSource::macro1; });
+    REQUIRE(it != routes.end());
+    const int slot = static_cast<int>(it - routes.begin());
+    const auto slotU = static_cast<std::size_t>(slot);
+    routes[slotU].via = ModSource::wheel;
+    model.beginMatrixEdit();
+    model.setModRoute(slot, routes[slotU]);
+    model.endMatrixEdit();
+    CHECK(model.modRoute(slot).via == ModSource::wheel);
+
+    juce::MemoryBlock saved;
+    host.processor.getStateInformation(saved);
+    Host restored;
+    restored.processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(restored.processor.routes()[slotU].via == ModSource::wheel);
+
+    PluginModel restoredModel(restored.processor);
+    restoredModel.set(ParamId::macro1, 1.0f);
+    const auto on = juce::MidiMessage::noteOn(1, 29, 1.0f);
+    restored.run(12, &on);
+    auto played = restored.processor.modulation();
+    REQUIRE(played.has_value());
+    CHECK(played->route[slotU] == Approx(0.0f).margin(1e-3f));
+
+    const auto wheelUp = juce::MidiMessage::controllerEvent(1, 1, 127);
+    restored.run(24, &wheelUp);
+    played = restored.processor.modulation();
+    REQUIRE(played.has_value());
+    CHECK(played->route[slotU] == Approx(routes[slotU].amount).margin(1e-2f));
 }
 
 TEST_CASE("MPE: the sounding note's channel supplies pressure, slide and bend") {

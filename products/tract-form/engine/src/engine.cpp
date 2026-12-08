@@ -9,14 +9,17 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     for (auto& r : os)
         r.next();
     tractCoefs.advance();
+    tractCoefsB.advance();
     sculptCoefsA.advance();
     sculptCoefsB.advance();
     if (foldMix < 1.0)
         foldMix = std::min(1.0, foldMix + foldMixStep);
     if (sculptXfadeMix < 1.0)
         sculptXfadeMix = std::min(1.0, sculptXfadeMix + foldMixStep);
-    if (filterMix < 1.0)
-        filterMix = std::min(1.0, filterMix + foldMixStep);
+    if (filterXfade < 1.0)
+        filterXfade = std::min(1.0, filterXfade + foldMixStep);
+    if (filter2Xfade < 1.0)
+        filter2Xfade = std::min(1.0, filter2Xfade + foldMixStep);
     if (stackA.mix < 1.0)
         stackA.mix = std::min(1.0, stackA.mix + foldMixStep);
     if (stackB.mix < 1.0)
@@ -48,28 +51,124 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     const double phiB = kTwoPi * frac(phaseB + os[offB].value);
     const double phiLockA = kTwoPi * frac(phaseLockA + os[offA].value);
     const double phiLockB = kTwoPi * frac(phaseLockB + os[offB].value);
-    const double modA = os[pmA].value * master + fb;
-    const double modB = os[pmB].value * master + fb;
-    double a = renderVoice(stackA, os[shapeA].value, phiA, phiLockA, modA, os[incA].value, os[offA].value);
-    double b = renderVoice(stackB, os[shapeB].value, phiB, phiLockB, modB, os[incB].value, os[offB].value);
-    const double lockA = std::sin(phiLockA + modA);
-    const double lockB = std::sin(phiLockB + modB);
+    const double xfm = os[crossFmO].value;
+    const double xfmRad = xfm > 1.0e-5 ? (4.2 * xfm * xfm) : 0.0;
+    const double modA = os[pmA].value * master + fb + xfmRad * prevVoiceB;
+    const double modB = os[pmB].value * master + fb + xfmRad * prevVoiceA;
+    double rawA = renderVoice(stackA, os[shapeA].value, phiA, phiLockA, modA, os[incA].value, os[offA].value);
+    double rawB = renderVoice(stackB, os[shapeB].value, phiB, phiLockB, modB, os[incB].value, os[offB].value);
+    prevVoiceA += crossFmCoef * (rawA - prevVoiceA);
+    prevVoiceB += crossFmCoef * (rawB - prevVoiceB);
+    const double lockA = std::sin(phiLockA + os[pmA].value * master + fb);
+    const double lockB = std::sin(phiLockB + os[pmB].value * master + fb);
 
     feedback.write(static_cast<float>(feedbackLp.process(reachCoefs(os[loopG].value), 0.5 * (lockA + lockB))));
 
-    // The filter in the Pre position, before Tract and Fold (crossfaded with the Post position).
-    const FilterControls fc =
-        filterControls(os[reachG].value, os[filterResO].value, os[filterDriveG].value, filterFrom, filterTo);
+    // Negative Cross-FM blends Ring Modulation (A * B) before the shaper.
+    if (xfm < -1.0e-5) {
+        const double rm = -xfm;
+        const double ring = 1.45 * rawA * rawB;
+        rawA = (1.0 - 0.65 * rm) * rawA + 0.85 * rm * ring;
+        rawB = (1.0 - 0.65 * rm) * rawB + 0.85 * rm * ring;
+    }
+
+    // Pre-shaper Reese intermodulation: symmetric cross-sum of A and B BEFORE Tract, Fold and
+    // Filters so both detuned voices intermodulate through the nonlinearities with balanced L/R image.
+    double a = rawA, b = rawB;
+    const double rc = os[reeseCrossO].value;
+    if (rc > 1.0e-5) {
+        const double invNorm = 1.0 / std::sqrt(1.0 + rc * rc);
+        a = (rawA + rc * rawB) * invNorm;
+        b = (rawB + rc * rawA) * invNorm;
+    }
+
+    // Formant-tracked unvoiced breath/fricative noise.
+    const double unv = os[unvoicedO].value;
+    if (unv > 1.0e-5) {
+        const auto nextNoise = [](std::uint32_t& state) noexcept TF_NONBLOCKING -> double {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            return static_cast<double>(static_cast<std::int32_t>(state)) * (1.0 / 2147483648.0);
+        };
+        const auto uCoefs = hba::dsp::SvfCoefs::fromGK(os[unvG].value, 1.0 / 1.8);
+        a += 0.55 * unv * unvFilterA.bandpass(uCoefs, nextNoise(unvRngA));
+        b += 0.55 * unv * unvFilterB.bandpass(uCoefs, nextNoise(unvRngB));
+        unvActive = true;
+    } else if (unvActive) {
+        unvFilterA.reset();
+        unvFilterB.reset();
+        unvActive = false;
+    }
+
+    // Dual-filter coefficients and routing.
+    const double stereoSgn = os[width].value > 1.0e-4 ? 1.0 : 0.0;
+    const FilterControls fc = filterControls(os[reachHzO].value, os[reachG].value, os[filterResO].value,
+                                             os[filterDriveG].value, filterFrom, filterTo, filterRate);
+    const bool hasF2 = filter2To != Filter2Type::off || filter2From != Filter2Type::off;
+    hba::dsp::FilterCoefs f2cFrom{}, f2cTo{};
+    if (hasF2) {
+        if (filter2To != Filter2Type::off)
+            f2cTo.set({filter2TypeToSharedModel(filter2To), os[filter2HzO].value, os[filter2ResO].value, 0.5, true},
+                      filterRate);
+        if (filter2From != Filter2Type::off) {
+            if (filter2From == filter2To)
+                f2cFrom = f2cTo;
+            else
+                f2cFrom.set(
+                    {filter2TypeToSharedModel(filter2From), os[filter2HzO].value, os[filter2ResO].value, 0.5, true},
+                    filterRate);
+        }
+    }
+    const double f2Mix = os[filterMixO].value;
+    const double splitG = os[splitGainO].value;
+    const bool interFold = hasF2 && filterRoutingCur == FilterRouting::interFold;
     const double filterPost = os[filterPost_].value;
+
+    // Pre-Fold filter stage (Inter-Fold puts Filter 1 pre-fold; Pre runs the whole dual filterbank pre-fold).
     if (filterPost < 1.0 - 1.0e-5) {
-        const double pa = filterPreA.process(filterFrom, filterTo, filterMix, fc, a);
-        const double pb = filterPreB.process(filterFrom, filterTo, filterMix, fc, b);
+        double pa = a, pb = b;
+        if (hasF2 && filterRoutingCur == FilterRouting::parallel) {
+            const double f1a = filterPreA.process(filterFrom, filterTo, filterXfade, fc, a, -stereoSgn);
+            const double f1b = filterPreB.process(filterFrom, filterTo, filterXfade, fc, b, stereoSgn);
+            const double f2a = filter2PreA.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, a, -stereoSgn);
+            const double f2b = filter2PreB.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, b, stereoSgn);
+            pa = (1.0 - f2Mix) * f1a + f2Mix * f2a;
+            pb = (1.0 - f2Mix) * f1b + f2Mix * f2b;
+            splitPreStateA = splitPreStateB = 0.0;
+        } else if (hasF2 && filterRoutingCur == FilterRouting::split) {
+            const double va = (a - splitPreStateA) * splitG;
+            const double lpA = va + splitPreStateA;
+            splitPreStateA = lpA + va;
+            const double vb = (b - splitPreStateB) * splitG;
+            const double lpB = vb + splitPreStateB;
+            splitPreStateB = lpB + vb;
+            pa = filterPreA.process(filterFrom, filterTo, filterXfade, fc, lpA, -stereoSgn) +
+                 filter2PreA.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, a - lpA, -stereoSgn);
+            pb = filterPreB.process(filterFrom, filterTo, filterXfade, fc, lpB, stereoSgn) +
+                 filter2PreB.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, b - lpB, stereoSgn);
+        } else {
+            pa = filterPreA.process(filterFrom, filterTo, filterXfade, fc, a, -stereoSgn);
+            pb = filterPreB.process(filterFrom, filterTo, filterXfade, fc, b, stereoSgn);
+            if (hasF2 && filterRoutingCur == FilterRouting::serial) {
+                const double f2a =
+                    filter2PreA.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, pa, -stereoSgn);
+                const double f2b =
+                    filter2PreB.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, pb, stereoSgn);
+                pa = (1.0 - f2Mix) * pa + f2Mix * f2a;
+                pb = (1.0 - f2Mix) * pb + f2Mix * f2b;
+            }
+            splitPreStateA = splitPreStateB = 0.0;
+        }
         a = (1.0 - filterPost) * pa + filterPost * a;
         b = (1.0 - filterPost) * pb + filterPost * b;
         preActive = true;
     } else if (preActive) {
         filterPreA.reset();
         filterPreB.reset();
+        filter2PreA.reset();
+        filter2PreB.reset();
+        splitPreStateA = splitPreStateB = 0.0;
         preActive = false;
     }
 
@@ -83,7 +182,7 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     double vaIn = a, vbIn = b;
     if (postMix < 1.0 - 1.0e-5) {
         const double preA = tractA.process(tractCoefs, tractAmount, a);
-        const double preB = tractB.process(tractCoefs, tractAmount, b);
+        const double preB = tractB.process(tractCoefsB, tractAmount, b);
         vaIn = (1.0 - postMix) * preA + postMix * a;
         vbIn = (1.0 - postMix) * preB + postMix * b;
     } else {
@@ -102,7 +201,7 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
 
     if (postMix > 1.0e-5) {
         const double postA = tractPostA.process(tractCoefs, tractAmount, ya);
-        const double postB = tractPostB.process(tractCoefs, tractAmount, yb);
+        const double postB = tractPostB.process(tractCoefsB, tractAmount, yb);
         ya = (1.0 - postMix) * ya + postMix * postA;
         yb = (1.0 - postMix) * yb + postMix * postB;
     } else {
@@ -118,35 +217,90 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     }
     const float sub = localSub.down(buf);
 
-    // Reach, Weight, and Stereo Sculpt (with click-free mode crossfade).
+    // Post-Fold Dual Filter, Weight, and Stereo Sculpt (with click-free mode crossfade).
     const WeightMix mix{os[weightG].value, os[weightDry].value, os[weightOne].value, os[weightTwo].value};
-    // The filter in the Post position, after Fold. In the Pre position a Clean
-    // low-pass two octaves above Reach keeps the fold's harmonics bounded.
     double filtA = ya, filtB = yb;
-    if (filterPost > 1.0e-5) {
-        const double pa = filterPostA.process(filterFrom, filterTo, filterMix, fc, ya);
-        const double pb = filterPostB.process(filterFrom, filterTo, filterMix, fc, yb);
-        if (filterPost < 1.0 - 1.0e-5) {
-            const ReachCoefs top = reachCoefs(os[topG].value);
-            filtA = filterPost * pa + (1.0 - filterPost) * topA.process(top, ya);
-            filtB = filterPost * pb + (1.0 - filterPost) * topB.process(top, yb);
-            topActive = true;
-        } else {
-            filtA = pa;
-            filtB = pb;
-            if (topActive) {
-                topA.reset();
-                topB.reset();
-                topActive = false;
-            }
-        }
-    } else {
+    if (interFold) {
         filterPostA.reset();
         filterPostB.reset();
-        const ReachCoefs top = reachCoefs(os[topG].value);
-        filtA = topA.process(top, ya);
-        filtB = topB.process(top, yb);
-        topActive = true;
+        splitPostStateA = splitPostStateB = 0.0;
+        const double f2a = filter2PostA.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, ya, -stereoSgn);
+        const double f2b = filter2PostB.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, yb, stereoSgn);
+        filtA = stage2TubeA.process((1.0 - f2Mix) * ya + f2Mix * f2a, os[stage2DriveO].value);
+        filtB = stage2TubeB.process((1.0 - f2Mix) * yb + f2Mix * f2b, os[stage2DriveO].value);
+        stage2Active = true;
+        if (topActive) {
+            topA.reset();
+            topB.reset();
+            topActive = false;
+        }
+    } else {
+        if (stage2Active) {
+            stage2TubeA.reset();
+            stage2TubeB.reset();
+            stage2Active = false;
+        }
+        if (filterPost > 1.0e-5) {
+            double pa = ya, pb = yb;
+            if (hasF2 && filterRoutingCur == FilterRouting::parallel) {
+                const double f1a = filterPostA.process(filterFrom, filterTo, filterXfade, fc, ya, -stereoSgn);
+                const double f1b = filterPostB.process(filterFrom, filterTo, filterXfade, fc, yb, stereoSgn);
+                const double f2a =
+                    filter2PostA.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, ya, -stereoSgn);
+                const double f2b =
+                    filter2PostB.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, yb, stereoSgn);
+                pa = (1.0 - f2Mix) * f1a + f2Mix * f2a;
+                pb = (1.0 - f2Mix) * f1b + f2Mix * f2b;
+                splitPostStateA = splitPostStateB = 0.0;
+            } else if (hasF2 && filterRoutingCur == FilterRouting::split) {
+                const double va = (ya - splitPostStateA) * splitG;
+                const double lpA = va + splitPostStateA;
+                splitPostStateA = lpA + va;
+                const double vb = (yb - splitPostStateB) * splitG;
+                const double lpB = vb + splitPostStateB;
+                splitPostStateB = lpB + vb;
+                pa = filterPostA.process(filterFrom, filterTo, filterXfade, fc, lpA, -stereoSgn) +
+                     filter2PostA.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, ya - lpA, -stereoSgn);
+                pb = filterPostB.process(filterFrom, filterTo, filterXfade, fc, lpB, stereoSgn) +
+                     filter2PostB.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, yb - lpB, stereoSgn);
+            } else {
+                pa = filterPostA.process(filterFrom, filterTo, filterXfade, fc, ya, -stereoSgn);
+                pb = filterPostB.process(filterFrom, filterTo, filterXfade, fc, yb, stereoSgn);
+                if (hasF2) {
+                    const double f2a =
+                        filter2PostA.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, pa, -stereoSgn);
+                    const double f2b =
+                        filter2PostB.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, pb, stereoSgn);
+                    pa = (1.0 - f2Mix) * pa + f2Mix * f2a;
+                    pb = (1.0 - f2Mix) * pb + f2Mix * f2b;
+                }
+                splitPostStateA = splitPostStateB = 0.0;
+            }
+            if (filterPost < 1.0 - 1.0e-5) {
+                const ReachCoefs top = reachCoefs(os[topG].value);
+                filtA = filterPost * pa + (1.0 - filterPost) * topA.process(top, ya);
+                filtB = filterPost * pb + (1.0 - filterPost) * topB.process(top, yb);
+                topActive = true;
+            } else {
+                filtA = pa;
+                filtB = pb;
+                if (topActive) {
+                    topA.reset();
+                    topB.reset();
+                    topActive = false;
+                }
+            }
+        } else {
+            filterPostA.reset();
+            filterPostB.reset();
+            filter2PostA.reset();
+            filter2PostB.reset();
+            splitPostStateA = splitPostStateB = 0.0;
+            const ReachCoefs top = reachCoefs(os[topG].value);
+            filtA = topA.process(top, ya);
+            filtB = topB.process(top, yb);
+            topActive = true;
+        }
     }
     const double preScA = weightA.process(mix, filtA);
     const double preScB = weightB.process(mix, filtB);
@@ -168,8 +322,31 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     const double w = os[width].value;
     const double bleed = 1.0 - 0.82 * w;
     const double invNorm = 1.0 / (1.0 + bleed);
-    const double l = (ya + bleed * yb) * invNorm;
-    const double r = (yb + bleed * ya) * invNorm;
+    double l = (ya + bleed * yb) * invNorm;
+    double r = (yb + bleed * ya) * invNorm;
+
+    // Cytomic 2nd-order Butterworth High-Shelf Air band (up to +9 dB above ~2.2-5.2 kHz):
+    // strictly monotonic, zero aliasing, zero low-frequency phase shift vs the locked sub.
+    const double airA = os[airAmtO].value;
+    if (airA > 1.0 + 1.0e-5) {
+        constexpr double kAirK = 1.4142135623730951; // sqrt(2), Butterworth Q = 0.7071
+        const auto cAir = hba::dsp::SvfCoefs::fromGK(os[airG].value, kAirK);
+        const double a2 = airA * airA;
+        double v1l = 0.0, v2l = 0.0;
+        airL.tick(cAir, l, v1l, v2l);
+        const double hl = l - kAirK * v1l - v2l;
+        l = v2l + airA * kAirK * v1l + a2 * hl;
+
+        double v1r = 0.0, v2r = 0.0;
+        airR.tick(cAir, r, v1r, v2r);
+        const double hr = r - kAirK * v1r - v2r;
+        r = v2r + airA * kAirK * v1r + a2 * hr;
+        airActive = true;
+    } else if (airActive) {
+        airL.reset();
+        airR.reset();
+        airActive = false;
+    }
 
     const auto idx = static_cast<std::size_t>(j);
     bufSub[idx] = sub;
@@ -190,10 +367,13 @@ double Engine::Impl::renderVoice(VoiceStack& v, double shape, double phi, double
         v.live[0] = false;
         return os[stackGain0].value * warpedSine(shape, phi, phiLock, mod, inc, beatLockOn);
     }
-    const auto model = [&](VoiceModel m, double ph, double phLock, double t, double dt, double step,
+    const auto model = [&](std::size_t j, VoiceModel m, double ph, double phLock, double t, double dt, double step,
                            bool locked) noexcept TF_NONBLOCKING -> double {
-        return m == VoiceModel::sine ? warpedSine(shape, ph, phLock, mod, step, locked)
-                                     : modelSample(m, v.shape, t, dt);
+        if (m == VoiceModel::sine)
+            return warpedSine(shape, ph, phLock, mod, step, locked);
+        if (m == VoiceModel::hyper && j == 0)
+            return hyperCenterSample(v.hyperPhase, v.shape, t, dt, step, modCycles, offset);
+        return modelSample(m, v.shape, t, dt);
     };
     const auto sample = [&](std::size_t j, double ph, double phLock, double step,
                             bool locked) noexcept TF_NONBLOCKING -> double {
@@ -205,10 +385,10 @@ double Engine::Impl::renderVoice(VoiceStack& v, double shape, double phi, double
         const double dt = v.live[j] ? wrapHalf(t - v.lastT[j]) : 0.0;
         v.lastT[j] = t;
         v.live[j] = true;
-        const double now = model(v.to, ph, phLock, t, dt, step, locked);
+        const double now = model(j, v.to, ph, phLock, t, dt, step, locked);
         if (v.mix >= 1.0 || v.from == v.to)
             return now;
-        return v.mix * now + (1.0 - v.mix) * model(v.from, ph, phLock, t, dt, step, locked);
+        return v.mix * now + (1.0 - v.mix) * model(j, v.from, ph, phLock, t, dt, step, locked);
     };
     double out = os[stackGain0].value * sample(0, phi, phiLock, inc, beatLockOn);
     for (std::size_t j = 1; j < stackEnd; ++j) {
@@ -231,6 +411,10 @@ double Engine::Impl::renderVoice(VoiceStack& v, double shape, double phi, double
 void Engine::Impl::resetStacks() noexcept TF_NONBLOCKING {
     hba::dsp::unisonSpreadPhases(0.0, stackA.phase);
     hba::dsp::unisonSpreadPhases(0.5, stackB.phase);
+    constexpr std::array<double, 6> kHyperSeedA{0.113, 0.289, 0.461, 0.637, 0.809, 0.941};
+    constexpr std::array<double, 6> kHyperSeedB{0.197, 0.373, 0.547, 0.719, 0.883, 0.059};
+    stackA.hyperPhase = kHyperSeedA;
+    stackB.hyperPhase = kHyperSeedB;
     stackA.live.fill(false);
     stackB.live.fill(false);
 }

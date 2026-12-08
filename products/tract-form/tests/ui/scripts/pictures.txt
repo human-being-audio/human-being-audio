@@ -177,3 +177,26 @@ param subWarmth 1
 param fit 90
 tick 10
 shot pictures-sub.png
+# Dual-Filter, FSeq and Disperse pictures draw cleanly and keep gestures closed.
+focus 4
+param filterType 1
+param filter2Type 6
+param filterRouting 1
+param filterMix 0.5
+param filter2Cutoff 16
+param filter2Res 0.6
+tick 10
+shot pictures-filter-dual.png
+focus 2
+param tractMode 1
+param morph 0.4
+param unvoiced 0.2
+tick 10
+shot pictures-tract-fseq.png
+focus 5
+param sculptMode 3
+param sculpt 6
+param sculptDepth 0.7
+param sculptRes 0.65
+tick 10
+shot pictures-sculpt-disperse.png

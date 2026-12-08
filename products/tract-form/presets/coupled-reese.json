@@ -17,7 +17,7 @@
     "sculpt": 6.0,
     "motion": 0.78,
     "width": 0.64,
-    "glide": 12.5,
+    "glide": 22.0,
     "phaseReset": true,
     "beatLock": false,
     "punchAmt": 0.0,
@@ -47,7 +47,7 @@
     "foldType": "Fold",
     "drive": 0.3325,
     "asym": 0.18,
-    "weight": 0.3,
+    "weight": 0.22,
     "filterType": "Clean",
     "filterRes": 0.25,
     "filterDrive": 0.0,
@@ -62,7 +62,7 @@
     "xover": 100.0,
     "subSplit": 2.75,
     "fit": 0.0,
-    "subWarmth": 0.22,
+    "subWarmth": 0.26,
     "subLevel": 0.5,
     "growlLevel": 1.0,
     "squash": 0.3,
@@ -159,8 +159,19 @@
     "mod6Swing": 0.5,
     "playMode": "Legato",
     "glideMode": "Legato",
-    "bendRange": "±2 st",
+    "bendRange": "±12 st",
     "octave": "0 oct",
+    "reeseCross": 0.0,
+    "crossFm": 0.0,
+    "unvoiced": 0.0,
+    "tractMode": "Vowel",
+    "filterRouting": "Serial",
+    "filter2Type": "Off",
+    "filter2Cutoff": 24.0,
+    "filter2Res": 0.3,
+    "filterMix": 0.5,
+    "air": 0.08,
+    "glideCurve": 0.0,
     "macroNames": [
         "Reach",
         "Growl",
@@ -213,6 +224,21 @@
             "amount": 0.7
         },
         {
+            "source": "Wheel",
+            "dest": "beat",
+            "amount": 0.55
+        },
+        {
+            "source": "Wheel",
+            "dest": "reeseCross",
+            "amount": 0.4
+        },
+        {
+            "source": "Wheel",
+            "dest": "air",
+            "amount": 0.4
+        },
+        {
             "source": "Pressure",
             "dest": "coupling",
             "amount": 0.7
@@ -235,7 +261,27 @@
         {
             "source": "Macro 1",
             "dest": "reach",
-            "amount": 0.5
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 1",
+            "dest": "air",
+            "amount": 0.85
+        },
+        {
+            "source": "Macro 1",
+            "dest": "weight",
+            "amount": -0.55
+        },
+        {
+            "source": "Macro 1",
+            "dest": "aShape",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 1",
+            "dest": "bShape",
+            "amount": 0.55
         },
         {
             "source": "Macro 2",
@@ -270,7 +316,27 @@
         {
             "source": "Macro 6",
             "dest": "sculpt",
-            "amount": 0.5
+            "amount": -0.82
+        },
+        {
+            "source": "Macro 6",
+            "dest": "sculptDepth",
+            "amount": 0.9
+        },
+        {
+            "source": "Macro 6",
+            "dest": "sculptRes",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 6",
+            "dest": "sculptSpread",
+            "amount": -0.6
+        },
+        {
+            "source": "Macro 6",
+            "dest": "reach",
+            "amount": -0.85
         },
         {
             "source": "Macro 7",
@@ -285,7 +351,17 @@
         {
             "source": "Macro 8",
             "dest": "width",
-            "amount": 0.8
+            "amount": 0.36
+        },
+        {
+            "source": "Macro 8",
+            "dest": "sideGain",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 8",
+            "dest": "xover",
+            "amount": -0.55
         }
     ]
 }

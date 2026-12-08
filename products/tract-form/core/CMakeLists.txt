@@ -3,6 +3,7 @@ add_library(tf_core STATIC
     include/tf/feel.h
     include/tf/filter_law.h
     include/tf/fold_law.h
+    include/tf/fseq_data.h
     include/tf/modulation.h
     include/tf/modulators.h
     include/tf/params.h

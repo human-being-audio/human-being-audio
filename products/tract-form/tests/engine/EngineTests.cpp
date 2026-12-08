@@ -550,6 +550,7 @@ TEST_CASE("path alignment: the sub and growl paths have equal latency to the sam
     s.params[ParamId::subLevel] = 0.0f;
     s.params[ParamId::weight] = 0.0f;
     s.params[ParamId::sculptDepth] = 0.0f;  // exactly bypassed
+    s.params[ParamId::air] = 0.0f;          // exactly bypassed
     s.params[ParamId::reach] = 64.0f;
     const double fs = s.sampleRate;
     const double f0 = noteHz(note);

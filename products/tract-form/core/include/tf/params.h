@@ -179,6 +179,17 @@ enum class ParamId : std::uint8_t {
     glideMode,
     bendRange,
     octave,
+    reeseCross,
+    crossFm,
+    unvoiced,
+    tractMode,
+    filterRouting,
+    filter2Type,
+    filter2Cutoff,
+    filter2Res,
+    filterMix,
+    air,
+    glideCurve,
     count
 };
 
@@ -252,20 +263,29 @@ inline constexpr std::array<std::string_view, 9> beatLock {
     "8 bars", "4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/16", "1/32"
 };
 inline constexpr std::array<std::string_view, 6> vowel { "a", "æ", "e", "i", "o", "u" };
+inline constexpr std::array<std::string_view, 8> tractMode{"Vowel",    "Oiyai",  "MyaOh", "Yeeah",
+                                                           "FreeForm", "UooLha", "Boom",  "Blaster"};
 inline constexpr std::array<std::string_view, 2> tractPos{"Pre", "Post"};
-// What each reese voice plays: a warped sine, a PolyBLEP saw or pulse, or Casio-style
-// resonant phase distortion.
-inline constexpr std::array<std::string_view, 4> voiceModel{"Sine", "Saw", "Pulse", "PD"};
+// What each reese voice plays: Sine, Saw, Pulse, PD, seven-saw Hyper, or formant-shaping FM
+// (All harmonics, Odd harmonics, or dual Resonant formant carrier).
+inline constexpr std::array<std::string_view, 8> voiceModel{"Sine",  "Saw",    "Pulse",  "PD",
+                                                            "Hyper", "FS All", "FS Odd", "FS Res"};
 inline constexpr std::array<std::string_view, 7> stack{"1", "2", "3", "4", "5", "6", "7"};
-// Clean is a plain 24 dB/oct Butterworth, which ignores Resonance and Drive.
-inline constexpr std::array<std::string_view, 6> filterType{"Clean",    "Ladder", "Sallen-Key",
-                                                            "Low-pass", "Notch",  "Post-P1"};
+// Clean is a plain 24 dB/oct Butterworth, which ignores Resonance and Drive. Models 6..15 come from the
+// studio's shared filter catalogue (hba::dsp::Filter).
+inline constexpr std::array<std::string_view, 16> filterType{
+    "Clean", "Ladder", "Sallen-Key", "Low-pass", "Notch",   "Post-P1",  "LP 24", "HP 12",
+    "BP 12", "BP 24",  "Peak",       "Allpass",  "Vowel",   "Stagger 5", "Comb+", "Comb-"};
+inline constexpr std::array<std::string_view, 4> filterRouting{"Serial", "Parallel", "Inter-Fold", "Split"};
+inline constexpr std::array<std::string_view, 16> filter2Type{
+    "Off",   "LP 12",   "LP 24",      "HP 12",   "BP 12",     "BP 24", "Notch", "Peak",
+    "Allpass", "Ladder 24", "Sallen-Key", "Vowel", "Stagger 5", "Comb+", "Comb-", "FreqShift"};
 inline constexpr std::array<std::string_view, 11> foldType{
     "Fold",     "Sine",     "Tube",         "West Fold", "Clip",        "Parabolic",
     "Asym 7:1", "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce",
 };
 inline constexpr std::array<std::string_view, 6> sculptCount { "1", "2", "3", "4", "5", "6" };
-inline constexpr std::array<std::string_view, 3> sculptMode{"Bell", "Phaser", "Comb"};
+inline constexpr std::array<std::string_view, 4> sculptMode{"Bell", "Phaser", "Comb", "Disperse"};
 inline constexpr std::array<std::string_view, 3> quality { "2×", "4×", "8×" };
 inline constexpr std::array<std::string_view, 2> playMode{"Mono", "Legato"};
 inline constexpr std::array<std::string_view, 2> glideMode{"Always", "Legato"};
@@ -308,7 +328,8 @@ inline constexpr std::array<int, 4> kOctaveSemitones{-24, -12, 0, 12};
 using hba::dsp::kLaneRatios;
 
 enum class TractPos : std::uint8_t { pre, post };
-enum class SculptMode : std::uint8_t { bell, phaser, comb };
+enum class TractMode : std::uint8_t { vowel, oiyai, myaOh, yeeah, freeForm, uooLha, boom, blaster };
+enum class SculptMode : std::uint8_t { bell, phaser, comb, disperse };
 enum class FoldType : std::uint8_t {
     fold,
     sine,
@@ -322,8 +343,44 @@ enum class FoldType : std::uint8_t {
     rectifier,
     bounce
 };
-enum class VoiceModel : std::uint8_t { sine, saw, pulse, pd };
-enum class FilterType : std::uint8_t { clean, ladder, ms20, lowpass, notch, postPole1 };
+enum class VoiceModel : std::uint8_t { sine, saw, pulse, pd, hyper, fsAll, fsOdd, fsRes };
+enum class FilterType : std::uint8_t {
+    clean,
+    ladder,
+    ms20,
+    lowpass,
+    notch,
+    postPole1,
+    lp24,
+    hp12,
+    bp12,
+    bp24,
+    peak,
+    allpass,
+    vowel,
+    stagger5,
+    combPos,
+    combNeg
+};
+enum class FilterRouting : std::uint8_t { serial, parallel, interFold, split };
+enum class Filter2Type : std::uint8_t {
+    off,
+    lp12,
+    lp24,
+    hp12,
+    bp12,
+    bp24,
+    notch,
+    peak,
+    allpass,
+    ladder24,
+    ms20,
+    vowel,
+    stagger5,
+    combPos,
+    combNeg,
+    freqShift
+};
 enum class PlayMode : std::uint8_t { mono, legato };
 enum class GlideMode : std::uint8_t { always, legato };
 enum class ModShape : std::uint8_t { sine, triangle, rampUp, rampDown, square, steps, custom, drift, adsr };
@@ -421,9 +478,9 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::mutates(0.15f, detail::ranged("sculpt", "Sculpt", 1.5f, 48.0f, 6.0f, Unit::harmonic, 0.0f)),
     detail::mutates(0.2f, detail::amount("motion", "Motion", 0.78f)),
     detail::mutates(0.15f, detail::amount("width", "Width", 0.64f)),
-    detail::ranged("glide", "Glide", 0.0f, 500.0f, 12.5f, Unit::ms, 3.0f),
-    detail::toggle("phaseReset", "Phase reset", true),
-    detail::toggle("beatLock", "Beat lock", false),
+    detail::ranged("glide", "Glide", 0.0f, 500.0f, 22.0f, Unit::ms, 3.0f),
+    detail::toggle("phaseReset", "Phase reset", true, false),
+    detail::toggle("beatLock", "Beat lock", false, false),
     detail::mutates(0.15f, detail::ranged("punchAmt", "Punch", 0.0f, 24.0f, 0.0f, Unit::semitones)),
     detail::mutates(0.2f,
                     detail::moved(detail::ranged("punchMs", "Punch time", 5.0f, 180.0f, 32.0f, Unit::ms, 2.0f, false),
@@ -443,25 +500,25 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::mutates(0.25f, detail::amount("bShape", "B shape", 0.16f)),
     detail::choice("stack", "Stack", choices::stack, 0, false),
     detail::mutates(0.2f, detail::amount("spread", "Spread", 0.35f, false)),
-    detail::mutates(0.15f, detail::choice("fbTime", "Feedback time", choices::fbTime, 2)),
+    detail::mutates(0.15f, detail::choice("fbTime", "Feedback time", choices::fbTime, 2, false)),
     detail::mutates(0.2f, detail::amount("fbAmount", "Feedback", 0.49f)),
-    detail::mutates(0.2f, detail::choice("vowelA", "Vowel A", choices::vowel, 1)),
-    detail::mutates(0.2f, detail::choice("vowelB", "Vowel B", choices::vowel, 5)),
+    detail::mutates(0.2f, detail::choice("vowelA", "Vowel A", choices::vowel, 1, false)),
+    detail::mutates(0.2f, detail::choice("vowelB", "Vowel B", choices::vowel, 5, false)),
     detail::mutates(0.25f, detail::amount("morph", "Morph", 0.63f)),
     detail::mutates(0.15f, detail::moved(detail::ranged("tractShift", "Shift", -24.0f, 24.0f, 0.0f, Unit::semitones),
                                          ModScale::linear, 18.0f)),
     detail::mutates(0.2f, detail::amount("tractQ", "Tract Q", 0.50f)),
     detail::choice("tractPos", "Tract pos", choices::tractPos, 0, false),
-    detail::mutates(0.15f, detail::choice("foldType", "Fold type", choices::foldType, 0)),
+    detail::mutates(0.15f, detail::choice("foldType", "Fold type", choices::foldType, 0, false)),
     detail::mutates(0.2f, detail::amount("drive", "Drive", 0.3325f)),
     detail::mutates(0.2f, detail::amount("asym", "Asym", 0.18f)),
-    detail::mutates(0.2f, detail::amount("weight", "Weight", 0.3f)),
+    detail::mutates(0.2f, detail::amount("weight", "Weight", 0.22f)),
     detail::choice("filterType", "Filter", choices::filterType, 0, false),
     detail::mutates(0.2f, detail::amount("filterRes", "Resonance", 0.25f)),
     detail::mutates(0.2f, detail::amount("filterDrive", "Filter drive", 0.0f)),
     detail::choice("filterPos", "Filter pos", choices::tractPos, 1, false),
     detail::mutates(0.2f, detail::bipolar("sculptDepth", "Sculpt depth", -0.5f)),
-    detail::choice("sculptCount", "Sculpt bands", choices::sculptCount, 2),
+    detail::choice("sculptCount", "Sculpt bands", choices::sculptCount, 2, false),
     detail::mutates(0.2f,
                     detail::moved(detail::ranged("sculptSpread", "Sculpt spread", 1.2f, 4.0f, 2.0f, Unit::ratio, 0.0f),
                                   ModScale::octaves, 1.0f)),
@@ -472,8 +529,8 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::moved(detail::ranged("xover", "Crossover", 60.0f, 300.0f, 100.0f, Unit::hz, 0.0f), ModScale::octaves, 1.0f),
     detail::moved(detail::ranged("subSplit", "Sub split", 1.5f, 6.0f, 2.75f, Unit::harmonic, 0.0f), ModScale::octaves,
                   1.0f),
-    detail::ranged("fit", "Fit", 0.0f, 360.0f, 0.0f, Unit::degrees),
-    detail::mutates(0.2f, detail::amount("subWarmth", "Sub warmth", 0.22f)),
+    detail::ranged("fit", "Fit", 0.0f, 360.0f, 0.0f, Unit::degrees, 1.0f, false),
+    detail::mutates(0.2f, detail::amount("subWarmth", "Sub warmth", 0.26f)),
     detail::amount("subLevel", "Sub", 0.5f),
     detail::amount("growlLevel", "Growl", 1.0f),
     detail::mutates(0.2f, detail::amount("squash", "Squash", 0.3f)),
@@ -502,8 +559,19 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     TF_MOD(6, 4, 0.0f, 1.0f, ModShape::drift, ModMode::sync, 1.0f),
     detail::choice("playMode", "Play mode", choices::playMode, 1, false),
     detail::choice("glideMode", "Portamento", choices::glideMode, 1, false),
-    detail::choice("bendRange", "Bend range", choices::bendRange, 0, false),
+    detail::choice("bendRange", "Bend range", choices::bendRange, 2, false),
     detail::choice("octave", "Octave", choices::octave, 2, false),
+    detail::mutates(0.2f, detail::amount("reeseCross", "Reese cross", 0.0f)),
+    detail::mutates(0.2f, detail::bipolar("crossFm", "Cross FM", 0.0f)),
+    detail::mutates(0.15f, detail::amount("unvoiced", "Unvoiced", 0.0f)),
+    detail::choice("tractMode", "Tract mode", choices::tractMode, 0, false),
+    detail::choice("filterRouting", "Filter routing", choices::filterRouting, 0, false),
+    detail::choice("filter2Type", "Filter 2", choices::filter2Type, 0, false),
+    detail::mutates(0.2f, detail::ranged("filter2Cutoff", "Filter 2 cutoff", 2.0f, 256.0f, 24.0f, Unit::harmonic, 0.0f)),
+    detail::mutates(0.2f, detail::amount("filter2Res", "Filter 2 res", 0.30f)),
+    detail::mutates(0.15f, detail::amount("filterMix", "Filter mix", 0.50f)),
+    detail::mutates(0.15f, detail::amount("air", "Air", 0.08f)),
+    detail::bipolar("glideCurve", "Glide curve", 0.0f, false),
 }};
 
 #undef TF_MOD
@@ -563,6 +631,8 @@ static_assert(spec(ParamId::filterType).key == "filterType" && spec(ParamId::fil
 static_assert(spec(ParamId::subWarmth).key == "subWarmth" && spec(ParamId::ampVelocity).key == "ampVelocity",
               "kParams order");
 static_assert(spec(ParamId::octave).key == "octave", "kParams order");
+static_assert(spec(ParamId::reeseCross).key == "reeseCross" && spec(ParamId::glideCurve).key == "glideCurve",
+              "kParams order");
 static_assert(kFbCycles.size() == choices::fbTime.size());
 static_assert(kBeatLockQuarters.size() == choices::beatLock.size());
 static_assert(kModRateQuarters.size() == choices::modRate.size());

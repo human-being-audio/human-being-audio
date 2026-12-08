@@ -107,6 +107,7 @@ TablePatch tablePatch(std::optional<ParamId> dest = std::nullopt) {
     auto& p = s.params;
     p[ParamId::punchAmt] = 4.0f;
     p[ParamId::filterType] = static_cast<float>(FilterType::ladder);
+    p[ParamId::filter2Type] = static_cast<float>(Filter2Type::lp24);
     p[ParamId::stack] = 2.0f;
     p[ParamId::sculptDepth] = -0.6f;
     p[ParamId::ampDecay] = 60.0f;

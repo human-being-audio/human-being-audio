@@ -20,12 +20,13 @@ On Ubuntu, the editor uses Vulkan through the desktop graphics driver. The studi
 ## What it does
 
 - **Master sine** sets the pitch, phase-modulates both reese voices and becomes the sub.
-- **Reese A and B** each play Sine, Saw, Pulse or resonant phase distortion (PD), stacked up to seven deep, with detune, ratio, phase offset and a feedback loop into their phase timed in cycles of the note.
-- **Tract** morphs a five-formant filter between two vowels (switchable Pre or Post fold).
-- **Filter** follows the note: Clean, Ladder, Sallen-Key, Low-pass, Notch or Post-P1, with resonance and drive, before or after the fold.
+- **Reese A and B** each play eight models — Sine, Saw, Pulse, phase distortion (PD), seven-saw Hyper, or formant-shaping FM (`FS All`, `FS Odd`, `FS Res`) — stacked up to seven deep, with pre-shaper Reese Cross-Mix, Cross-FM / Ring-Mod, detune, ratio, phase offset and a pitch-tracked feedback loop.
+- **Tract** morphs a five-formant filter between two vowels or scrubs seven articulatory formant-sequence (FSeq) trajectories, plus formant-tracked unvoiced breath (switchable Pre or Post fold).
+- **Dual Filter** follows the note across sixteen models (Clean, Ladder, Sallen-Key, Low-pass, Notch, Post-P1, LP 24, HP 12, BP 12, BP 24, Peak, Allpass, Vowel, Stagger 5, Comb+, Comb−, plus FreqShift on Filter 2) wired in Serial, Parallel, Inter-Fold or Split.
+- **Sculpt & Air** pairs six pitch-tracked bands (`Bell`, `Phaser`, `Comb`, or 12-stage all-pass `Disperse`) with an oversampled high-shelf `Air` presence band.
 - **Fold & 4× ADAA1 Growl Stage** pairs an oversampled ADAA2 wavefolder with a 4× HIIR ADAA1 growl clipper for clean, alias-free rolling harmonics.
 - **Mid/side** keeps everything below the crossover mono.
-- **Modulation & MIDI expression**: six modulators (`Sync`, `Retrig`, `Envelope`, BPM-independent `Free` and note-retriggered `Free R`; nine shapes, a curve you draw among them, with about ninety factory shapes in banks and your own; lengths from 32 bars to 1/32, straight, dotted or triplet, a `Speed` that steps from `÷4` to `×4` and stays in sync, swing and phase; any can `Follow` another at `÷4..×4`), velocity, note, `CC1`, aftertouch, `CC74`, a per-note random and eight macros route to 79 destinations in a 32-slot matrix, each route with its own response curve. Every control draws the reach of the routes that move it, and `CC121` and RPN `00 00` pitch-bend range are honoured.
+- **Modulation & MIDI expression**: six modulators (`Sync`, `Retrig`, `Envelope`, BPM-independent `Free` and note-retriggered `Free R`; nine shapes, a curve you draw among them, with about ninety factory shapes in banks and your own; lengths from 32 bars to 1/32, straight, dotted or triplet, a `Speed` that steps from `÷4` to `×4` and stays in sync, swing and phase; any can `Follow` another at `÷4..×4`), velocity, note, `CC1`, aftertouch, `CC74`, a per-note random and eight macros route across a 48-slot matrix, each route with its own response curve and `Via` scaling. Every control draws the reach of the routes that move it, and `CC121` and RPN `00 00` pitch-bend range are honoured.
 - **Resample & A/B workflow** renders four bars offline at 16× and hands you the WAV to drag into your session, alongside 64-step Undo/Redo (`⌘Z` / `⌘⇧Z`) and A/B Compare.
 
 ## Install and release

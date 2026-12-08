@@ -49,10 +49,17 @@ struct FilterSettings {
     float reach = 66.7f;     // harmonics
     float resonance = 0.25f; // 0..1
     float drive = 0.0f;      // Filter drive, 0..1
+    FilterRouting routing = FilterRouting::serial;
+    Filter2Type type2 = Filter2Type::off;
+    float cutoff2 = 24.0f;   // Filter 2 harmonics
+    float res2 = 0.30f;      // Filter 2 resonance 0..1
+    float mix = 0.50f;       // Dual-filter mix / Split crossover
 };
-// The response over Reach's range of harmonics, in dB, held to kFilterFloorDb..kFilterCeilingDb (the floor
-// from the host's Nyquist up).
+// Filter 1 response over Reach's range of harmonics, in dB, held to kFilterFloorDb..kFilterCeilingDb.
 GraphCurve<kShapePoints> filterResponse(const FilterSettings& s, const EngineRate& rate);
+// Filter 2 standalone response and the exact Dual-Filter composite response (Serial/Parallel/Inter-Fold/Split).
+GraphCurve<kShapePoints> filter2ResponseCurve(const FilterSettings& s, const EngineRate& rate);
+GraphCurve<kShapePoints> filterCompositeResponse(const FilterSettings& s, const EngineRate& rate);
 // In the Pre position, the Clean low-pass at 4 x Reach that bounds the fold.
 GraphCurve<kShapePoints> filterBoundResponse(float reach, const EngineRate& rate);
 // The cutoff handle: on the curve at the cutoff (held at 0.45 fo), or for the Notch on its wall at 0.9 x the
@@ -62,10 +69,14 @@ GraphCurve<kShapePoints> filterBoundResponse(float reach, const EngineRate& rate
 inline constexpr float kNotchHandleRatio = 0.9f;
 float filterHandleHarmonic(const FilterSettings& s, const EngineRate& rate);
 float filterHandleDb(const FilterSettings& s, const EngineRate& rate);
+float filter2HandleHarmonic(const FilterSettings& s, const EngineRate& rate);
+float filter2HandleDb(const FilterSettings& s, const EngineRate& rate);
 // Back from the handle: the Reach whose handle sits at `harmonic`, and the Resonance whose curve passes
 // through `db` there (0 below the lowest, 1 above the highest; Clean has none).
 float filterReachAt(FilterType type, float harmonic);
 float filterResonanceFor(const FilterSettings& s, float db, const EngineRate& rate);
+float filter2CutoffAt(Filter2Type type, float harmonic);
+float filter2ResonanceFor(const FilterSettings& s, float db, const EngineRate& rate);
 
 struct SculptSettings {
     SculptMode mode = SculptMode::bell;
@@ -76,9 +87,12 @@ struct SculptSettings {
     float resonance = 0.5f;
     float width = 0.0f;
 };
-// The bank's response over harmonics 1..kSculptTop, in dB, held to +-kSculptRangeDb. Channel A: Phaser and
-// Comb move channel B's centres the other way by the same 2^(0.035 Width).
+// The bank's response over harmonics 1..kSculptTop, in dB, held to +-kSculptRangeDb. Channel A: Phaser,
+// Comb and Disperse move channel B's centres the other way by the same 2^(0.035 Width).
 GraphCurve<kSculptPoints> sculptResponse(const SculptSettings& s, const EngineRate& rate);
+// Group delay in milliseconds for Disperse mode (clamped to 0..26 ms for graphing).
+GraphCurve<kSculptPoints> sculptDisperseMs(const SculptSettings& s, const EngineRate& rate);
+float sculptHandleDisperseMs(const SculptSettings& s, const EngineRate& rate);
 // The band handle: channel A's first band (Comb: its pitch, kept within 25 Hz..0.40 fo), on the curve.
 float sculptHandleHarmonic(const SculptSettings& s, const EngineRate& rate);
 float sculptHandleDb(const SculptSettings& s, const EngineRate& rate);
@@ -88,6 +102,7 @@ float sculptFirstAt(const SculptSettings& s, float harmonic);
 float sculptDepthFor(const SculptSettings& s, float db, const EngineRate& rate);
 
 struct TractSettings {
+    TractMode mode = TractMode::vowel;
     int vowelA = 0, vowelB = 0;
     float morph = 0.0f, shift = 0.0f, q = 0.5f, amount = 1.0f;
 };
