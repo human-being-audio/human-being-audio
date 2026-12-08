@@ -75,6 +75,34 @@ class CiHealthTests(unittest.TestCase):
         self.assertIn("superseded by a newer node-cache-Linux-x64-npm- entry on refs/heads/main", dead[1])
         self.assertIn("cpm-plugin-v3-macOS-", dead[6])
 
+    def test_caches_left_on_deleted_merge_queue_branches_are_counted_apart(self):
+        queue = "refs/heads/gh-readonly-queue/main/pr-{}-0123abcd"
+        caches = [
+            cache(1, "playwright-ubuntu-shell-1.65.2", ref=queue.format(292), mb=113),       # branch gone
+            cache(2, f"cpm-plugin-v3-Linux-{HASH_A}-stock", ref=queue.format(292), mb=57),  # branch gone
+            cache(3, "playwright-ubuntu-shell-1.65.2", ref=queue.format(301), mb=113),       # still queued: kept
+            cache(4, f"ccache-ubuntu-datum-{SHA_A}", ref=queue.format(293), created="2026-11-28T00:00:00Z"),
+            cache(5, f"ccache-ubuntu-datum-{SHA_B}", ref=queue.format(293), created="2026-11-29T00:00:00Z"),
+            cache(6, "llvm-win64-23.1.6", ref="refs/heads/gh-readonly-queue-notes"),          # not a queue branch
+            cache(7, "llvm-win64-23.1.6"),                                                    # main: kept
+        ]
+        dead = ci_health.dead_caches(caches, open_prs=set())
+        self.assertEqual([c["id"] for c, _ in dead], [4], "the superseded entry is dead already, so counted once")
+        gone = ci_health.gone_queue_caches(caches, {queue.format(301)}, dead)
+        self.assertEqual([c["id"] for c in gone], [1, 2, 5])
+        self.assertEqual(ci_health.gone_queue_caches(caches, None, dead), None)
+        summary = ci_health.summarize_caches(caches, dead, gone)
+        self.assertEqual(summary["queue_gone"], {"count": 3, "mb": 180})
+        self.assertEqual([d["id"] for d in summary["dead"]], [4], "nothing new is listed for deletion")
+        report = {"days": 7, "generated": "now", "runs": [], "lanes": {}, "flaky": [], "ccache": {},
+                  "macos_queue": {"jobs": 0, "over_1_min": 0, "p90": 0.0, "max": 0.0},
+                  "macos_ranking": ci_health.ranking({}, ()), "caches": summary}
+        text = ci_health.markdown(report)
+        self.assertIn("Dead: 1 entries, 10 MB.\nLeft on deleted merge-queue branches: 3 entries, 180 MB "
+                      "(counted, not deleted).\n", text)
+        unread = ci_health.markdown({**report, "caches": ci_health.summarize_caches(caches, dead, None)})
+        self.assertIn("Left on deleted merge-queue branches: unknown, the queue's branches could not be read.", unread)
+
     def test_runs_summarize_lanes_queueing_and_full_runs(self):
         products = ["tract-form", "cutline"]
         jobs = [
