@@ -23,6 +23,11 @@ export const runSequentially = async <T>(
   await runSequentially(items, fn, index + 1);
 };
 
+// A test that opens one page per product takes longer with every product added, so its limit follows the count.
+export const allowPerPage = (pages: number): void => {
+  test.setTimeout(Math.max(30_000, pages * 4000));
+};
+
 export const requireViewport = (
   page: Page
 ): { width: number; height: number } => {
