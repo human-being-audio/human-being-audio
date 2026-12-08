@@ -41,7 +41,7 @@ const manual: ProductManual = {
     {
       title: "Tone & Space",
       body: [
-        "After the four-node feedback graph and ESP Bus Drive, the wet signal passes through a 23-model Post Filter (`hba::dsp::Filter`: state-variable LP/HP/BP, Notch, Peak, Allpass, Morph, saturating ladders, MS-20, variable-slope shapes, Vowel, Stagger 5, tuned Combs, Frequency Shifter and Thru) followed by a 1 kHz bilinear Tilt shelf and Mid/Side stereo Width.",
+        "After the four-node feedback graph and ESP Bus Drive, the wet signal passes through a 23-model Post Filter (`hba::dsp::Filter`: state-variable LP/HP/BP, Notch, Peak, Allpass, Morph, saturating ladders, Sallen-Key, variable-slope shapes, Vowel, Stagger 5, tuned Combs, Frequency Shifter and Thru) followed by a 1 kHz bilinear Tilt shelf and Mid/Side stereo Width.",
         "When Sub Shield is enabled, an LR4 crossover splits the input at Mono Below (30 to 300 Hz): sub-bass sums cleanly to mono, bypasses modulation and cross-feedback, and recombines phase-coherently before the equal-power wet/dry Mix.",
         "Drag the filter handle on the Tone graph for Cutoff and Resonance, or drag the vertical cyan Sub Shield marker sideways to set Mono Below while watching both the composite filter+tilt curve and the LR4 crossover slopes update live.",
       ],

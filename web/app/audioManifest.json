@@ -9358,7 +9358,7 @@
       "tag": "Neuro",
       "bpm": 172,
       "key": "A Minor",
-      "note": "Van der Pol nonlinear entrainment into 12-stage asymmetric Phaser-DDL and MS-20 filter with LR4 Mono Sub Shield locked below 120 Hz",
+      "note": "Van der Pol nonlinear entrainment into 12-stage asymmetric Phaser-DDL and Sallen-Key filter with LR4 Mono Sub Shield locked below 120 Hz",
       "duration": 6.0,
       "src": "/audio/coriolis/01-reese-vdp-snarl.mp3",
       "peaks": [

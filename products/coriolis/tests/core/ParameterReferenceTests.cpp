@@ -1,3 +1,4 @@
+#include "co/param_help.h"
 #include "co/params.h"
 
 #include <hba/core/param_reference.h>
@@ -47,8 +48,13 @@ std::string sectionOf(const co::ParamSpec& spec, std::size_t) {
 TEST_CASE("The parameter reference matches the table", "[reference]") {
     const std::string json = hba::core::parameterReferenceJson(
         "coriolis", co::kParams, [](const co::ParamSpec& spec, float value) { return co::formatValue(spec, value); },
-        sectionOf);
+        sectionOf, [](const co::ParamSpec& spec) { return hba::core::describe(co::kParamHelp, spec.key); });
     const std::string problem = hba::core::checkParameterReference(CO_PARAMETER_REFERENCE, "coriolis", json);
     INFO(problem);
     CHECK(problem.empty());
+}
+
+TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
+    for (const auto& problem : hba::core::helpProblems(co::kParams, co::kParamHelp))
+        FAIL_CHECK("co/param_help.h: " << problem);
 }

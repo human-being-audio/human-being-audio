@@ -62,6 +62,7 @@ class PluginModel final : public ui::Model {
     bool isSlotB() const override { return processor_.history.isSlotB(); }
     void toggleAB() override;
     void copyAB() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
 
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;
