@@ -3,9 +3,10 @@
 # Qualifies the notarized All Plugins PKG on a clean Mac, from the repository root:
 #   macos-bundle-test.sh MANIFEST PKG
 # Installer must list one visible, preselected choice per plug-in; choosing one installs only it and its
-# companions; the full install puts every plug-in's VST3, AU and app (a companion has none) in place, signed
-# by MACOS_APPLICATION_IDENTITY (when set) with the catalogue's identities; and the first plug-in runs
-# through auval, the standalone check and pluginval as release.yml runs each product.
+# companions; the full install puts every plug-in's VST3, AU, CLAP (where its release built one) and app (a
+# companion has none) in place, signed by MACOS_APPLICATION_IDENTITY (when set) with the catalogue's identities;
+# and the first plug-in runs through auval, the standalone check, pluginval and clap-validator as release.yml runs
+# each product.
 set -euo pipefail
 manifest=$1
 pkg=$2
@@ -19,6 +20,9 @@ python3 "$release/bundle.py" plugins "$manifest" > "$work/plugins"
 bundles() {
     echo "/Library/Audio/Plug-Ins/VST3/$1.vst3"
     echo "/Library/Audio/Plug-Ins/Components/$1.component"
+    if [[ ,$2, == *,CLAP,* ]]; then
+        echo "/Library/Audio/Plug-Ins/CLAP/$1.clap"
+    fi
     if [[ ,$2, == *,Standalone,* ]]; then
         echo "/Applications/$1.app"
     fi
@@ -61,5 +65,9 @@ while IFS=$'\t' read -r -u 3 slug product version key name formats; do
     python3 "$release/verify_product.py" "$slug" "/Library/Audio/Plug-Ins/VST3/$name.vst3" --version "$version"
 done 3< "$work/plugins"
 
-IFS=$'\t' read -r slug name version identifier < "$work/rows"
-bash "$release/validate-installed.sh" "$name" "/Library/Audio/Plug-Ins/VST3/$name.vst3" "/Applications/$name.app"
+IFS=$'\t' read -r slug product version key name formats < "$work/plugins"
+clap=""
+if [[ ,$formats, == *,CLAP,* ]]; then
+    clap="/Library/Audio/Plug-Ins/CLAP/$name.clap"
+fi
+bash "$release/validate-installed.sh" "$name" "/Library/Audio/Plug-Ins/VST3/$name.vst3" "/Applications/$name.app" "$clap"

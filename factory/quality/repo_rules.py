@@ -205,6 +205,23 @@ def studio_products(root: Path = ROOT) -> list[str]:
     return list(json.loads((root / "studio.json").read_text(encoding="utf-8"))["products"])
 
 
+AGENTS_GUIDE = "AGENTS.md"
+_PRODUCTS_LIST = re.compile(r"^- `products/`:\n((?:  - [^\n]*\n?)*)", re.M)
+_PRODUCT_BULLET = re.compile(r"^  - `([^`]+)` — \S", re.M)
+
+
+def product_list_gaps(root: Path = ROOT) -> list[str]:
+    """Products in studio.json that AGENTS.md's `products/` list has no `<slug>` — description bullet for, and
+    bullets there naming no product."""
+    found = _PRODUCTS_LIST.search((root / AGENTS_GUIDE).read_text(encoding="utf-8"))
+    if found is None:
+        return [f"{AGENTS_GUIDE}: no '- `products/`:' list"]
+    listed = _PRODUCT_BULLET.findall(found.group(1))
+    products = studio_products(root)
+    return ([f"missing: {slug}" for slug in products if slug not in listed]
+            + [f"not in studio.json: {slug}" for slug in listed if slug not in products])
+
+
 TRADEMARKS = "TRADEMARKS.md"
 _MARKS_SECTION = re.compile(r"^## The marks\n(.*?)(?=^## |\Z)", re.M | re.S)
 
@@ -235,11 +252,16 @@ def trademark_gaps(root: Path = ROOT) -> list[str]:
 
 _FORMATS = re.compile(r"^\s*FORMATS\s+([^)\n]+)", re.M)
 
+# The oldest Windows each JUCE runs on: the Windows deployment target its README states. Visage asks for Windows 10
+# (WINVER 0x0A00), and the linker's subsystem version (6.00) asks for less, so JUCE's is the one that binds.
+JUCE_WINDOWS_MINIMUM = {"9.0.6": "10 version 1607"}
+
 
 def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list[str]:
     """Where studio.json's platforms, which every plug-in page prints as its system requirements, say other
     than what the build makes and the release workflow tests: the macOS deployment target and architectures,
-    the runner each package is built and tested on, the Linux archive's name, and the plug-in formats."""
+    the oldest Windows the pinned JUCE runs on, the runner each package is built and tested on, the Linux
+    archive's name, and the plug-in formats."""
     studio = json.loads((root / "studio.json").read_text(encoding="utf-8"))
     platforms = studio["platforms"]
     macos, linux = platforms["macos"], platforms["linux"]
@@ -255,6 +277,15 @@ def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list
     if release.get("CMAKE_OSX_ARCHITECTURES", "").split(";") != macos["architectures"]:
         gaps.append("cmake/native-presets.json: the release preset's CMAKE_OSX_ARCHITECTURES is not "
                     f"{';'.join(macos['architectures'])}, the architectures of studio.json's platforms.macos")
+    juce = re.search(r"NAME JUCE\s+VERSION (\S+)", (root / STUDIO_DEPENDENCIES).read_text(encoding="utf-8"))
+    version = juce.group(1) if juce else "(no version found)"
+    if version not in JUCE_WINDOWS_MINIMUM:
+        gaps.append(f"{STUDIO_DEPENDENCIES}: JUCE {version} has no row in repo_rules.JUCE_WINDOWS_MINIMUM. Add the "
+                    "Windows deployment target its README states, and set studio.json's platforms.windows.minimum "
+                    "to it")
+    elif platforms["windows"]["minimum"] != JUCE_WINDOWS_MINIMUM[version]:
+        gaps.append(f"studio.json: platforms.windows.minimum is not {JUCE_WINDOWS_MINIMUM[version]}, the oldest "
+                    f"Windows JUCE {version} runs on")
     workflow = (root / ".github/workflows/release.yml").read_text(encoding="utf-8")
     matrix = re.search(r"^\s+os: \[([^\]]+)\]", workflow, re.M)
     runners = sorted(p["runner"] for p in platforms.values())
@@ -1736,19 +1767,13 @@ def queue_guard_gaps(root: Path = ROOT) -> list[str]:
 BEFORE_MERGE_WORKFLOWS = (".github/workflows/native.yml", ".github/workflows/website.yml",
                           ".github/workflows/factory.yml", ".github/workflows/macos-product.yml",
                           ".github/workflows/livecut.yml")
-# Still saving from every branch. An edit to either plans macOS jobs before merge (native.py MACOS_BEFORE_MERGE and
-# livecut.yml's macOS leg), so each is changed along with its next macOS change.
-CACHE_SAVES_TO_DO = (".github/workflows/macos-product.yml", ".github/workflows/livecut.yml")
 _STEP_START = re.compile(r"^ +- ")
 
 
-def cache_save_gaps(root: Path = ROOT, workflows: Iterable[str] = BEFORE_MERGE_WORKFLOWS,
-                    to_do: Collection[str] = CACHE_SAVES_TO_DO) -> list[str]:
+def cache_save_gaps(root: Path = ROOT, workflows: Iterable[str] = BEFORE_MERGE_WORKFLOWS) -> list[str]:
     """Steps of the workflows that run before merge that would save a cache from a branch other than main."""
     gaps: list[str] = []
     for path in workflows:
-        if path in to_do:
-            continue
         lines = (root / path).read_text(encoding="utf-8").splitlines()
         for at, line in enumerate(lines):
             if "uses: actions/cache@" in line:

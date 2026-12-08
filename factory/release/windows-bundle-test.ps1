@@ -5,19 +5,22 @@ $ErrorActionPreference = 'Stop'
 # registered, and its own uninstaller removes them. Then
 # windows-test.ps1, the product installer's test, installs everything silently and runs the first plug-in end
 # to end before uninstalling it. Every other plug-in gets the same signature, Installed apps and VST3 identity
-# checks, and its own uninstaller must remove it, leaving no Human Being Audio folder behind.
+# checks, and its own uninstaller must remove it, leaving no Human Being Audio folder behind. A plug-in's CLAP is
+# checked wherever its release built one.
 $bundle = Get-Content -Raw -LiteralPath $Manifest | ConvertFrom-Json
 $products = @($bundle.products)
 $installer = (Resolve-Path "dist/$env:WINDOWS_FILE").Path
 $root = Join-Path $env:ProgramFiles $bundle.publisher
 
-# Plugins and PEs: the product's own VST3 and each of its companions'.
+# Plugins and PEs: the product's own VST3 and each of its companions', and the binaries of those and of their CLAPs.
 function Get-Installed($product) {
     $folder = Join-Path $root $product.name
     $names = @($product.plugins | ForEach-Object { $_.name })
+    $claps = @($product.plugins | Where-Object { $_.formats -contains 'CLAP' } | ForEach-Object { $_.name })
     return [pscustomobject]@{
         Plugins = @($names | ForEach-Object { "$env:CommonProgramFiles\VST3\$_.vst3" })
-        PEs = @($names | ForEach-Object { "$env:CommonProgramFiles\VST3\$_.vst3\Contents\x86_64-win\$_.vst3" })
+        PEs = @($names | ForEach-Object { "$env:CommonProgramFiles\VST3\$_.vst3\Contents\x86_64-win\$_.vst3" }) +
+              @($claps | ForEach-Object { "$env:CommonProgramFiles\CLAP\$_.clap" })
         App = Join-Path $folder "$($product.name).exe"
         Uninstaller = Join-Path $folder 'Uninstall.exe'
         Key = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\HumanBeingAudio-$($product.slug)"
@@ -64,6 +67,10 @@ $first = $products[0]
 $env:PRODUCT = $first.slug
 $env:NAME = $first.name
 $env:VERSION = $first.version
+# What the first product's release built, not what this checkout would.
+$env:PLUGIN_LIST = [IO.Path]::GetTempFileName()
+python factory/release/bundle.py product-plugins $Manifest $first.slug | Set-Content -LiteralPath $env:PLUGIN_LIST
+if ($LASTEXITCODE) { throw "bundle.py product-plugins $($first.slug) failed" }
 & "$PSScriptRoot/windows-test.ps1"
 if (!(Test-Gone $first)) { throw "The uninstaller left $($first.name) behind" }
 
