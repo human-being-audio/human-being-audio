@@ -2,14 +2,12 @@
 // tests/media.test.ts checks that every product has one or the other.
 import type { StaticImageData } from "next/image";
 
-import crestlineImage from "../../products/crestline/press/screenshots/crestline-interface.png";
 import recoilImage from "../../products/recoil/press/screenshots/recoil-interface.png";
 import remanenceImage from "../../products/remanence/press/screenshots/remanence-interface.png";
 import tesseraImage from "../../products/tessera/press/screenshots/tessera-interface.png";
 import type { ProductSlug } from "./catalog.ts";
 
 export const PRODUCT_IMAGES: Partial<Record<ProductSlug, StaticImageData>> = {
-  crestline: crestlineImage,
   recoil: recoilImage,
   remanence: remanenceImage,
   tessera: tesseraImage,
