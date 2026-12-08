@@ -193,12 +193,12 @@ void test("a buyer who can still sign in changes their own email in the portal",
     body !== undefined,
     "app/support/page.tsx lost its lost-email answer"
   );
-  // The store allows email address changes in Polar's customer portal, so a buyer who
-  // can sign in needs no proof of purchase; the proof route is for those who cannot.
+  // The store allows email address changes in Polar's customer portal. Signing in takes a code sent
+  // to the old address, so the proof route stays for buyers who can no longer read it.
   assert.match(
     body,
     /href=\{PORTAL\}[^]*?change\s+your\s+email\s+address\s+yourself\s+in\s+the\s+portal/u,
-    "the lost-email answer must first say that a buyer who can still sign in to their downloads (linked through PORTAL) can change their email address there"
+    "the lost-email answer must first say that a buyer whose old address still receives mail can sign in to their downloads (linked through PORTAL) and change their email address there"
   );
   assert.match(
     body,

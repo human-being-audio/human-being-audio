@@ -123,9 +123,9 @@ const SupportPage = () => (
               <summary>I can’t reach the email I bought with</summary>
               <div className="faq__body">
                 <p>
-                  If you can still sign in to{" "}
-                  <a href={PORTAL}>your downloads ↗</a>, you can change your
-                  email address yourself in the portal.
+                  If the old address still receives mail, sign in to{" "}
+                  <a href={PORTAL}>your downloads ↗</a> and change your email
+                  address yourself in the portal.
                 </p>
                 <p>
                   Can’t sign in? Email{" "}
