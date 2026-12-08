@@ -1029,7 +1029,7 @@ struct Engine::Impl {
                 modSources[static_cast<std::size_t>(ModSource::voiceRnd)] = lv.voiceRnd;
                 const float chP = (lv.memberChannel > 1) ? chPress[static_cast<std::size_t>(lv.memberChannel)] : 0.0f;
                 modSources[static_cast<std::size_t>(ModSource::pressure)] =
-                    std::max({expression.pressure, chP, lv.notePressure});
+                    std::max(expression.pressure, std::max(chP, lv.notePressure));
                 modSources[static_cast<std::size_t>(ModSource::slide)] =
                     (lv.memberChannel > 1)
                         ? std::clamp(expression.slide + chSlide[static_cast<std::size_t>(lv.memberChannel)], -1.0f,
@@ -1079,7 +1079,7 @@ struct Engine::Impl {
                     const float vChP =
                         (v.memberChannel > 1) ? chPress[static_cast<std::size_t>(v.memberChannel)] : 0.0f;
                     vs[static_cast<std::size_t>(ModSource::pressure)] =
-                        std::max({expression.pressure, vChP, v.notePressure});
+                        std::max(expression.pressure, std::max(vChP, v.notePressure));
                     vs[static_cast<std::size_t>(ModSource::slide)] =
                         (v.memberChannel > 1)
                             ? std::clamp(expression.slide + chSlide[static_cast<std::size_t>(v.memberChannel)], -1.0f,
