@@ -114,6 +114,47 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   Roll .22, Density .42, Rate .62, Drop .81, Fill 1; slicerStyle Stab Chop 0, Strum / Flam .3, Break Arp .55.
 - The Play page's Repeat program draws its "1/8" and "SHORT" labels on top of each other: keep Repeat off screen.
 
+## Conduit (2026-12-08) — a cross-track effect keyed by a second track; no QA set, the device is cloned from Pole Field
+- Every take is two audio tracks: Conduit on track 1 and the key on track 2, routed by the set's `"sidechain"`
+  track option (live-sets.md). Real Live sidechain, not the Peer Field Bus: Live delay-compensates the 2151-sample
+  (2x Studio) latency, and the 0° sub lock needs the key sample-aligned. Peer fallbacks (a second Conduit on the key
+  track with Send Bus Peer 1 and Mix 0, the featured one on Trigger Peer 1) are in the work dir's `cfg/set-*-peer.json`.
+  In Live the key is arriving when the device's sidechain section shows the track and "Post FX", the KEY chooser and
+  the macro bar read "Sidechain", the amber KEY trace moves and the "NO KEY AUDIO YET" strip is gone.
+- Takes (172 BPM, 16 bars, two macros automated; macros `macro1`..`macro8` rest at 0): `lock` F1 sub keyed by an F1
+  kick + 007 0-Deg Kick-Sub Lock on the Sub Phase page (Punch `macro6` 0 → 0.8 over beats 16–28, hold, → 0.4 by 48;
+  SubCarve `macro3` 0 → 0.6 over 44–56); `carve` reese keyed by the break + 026 Neuro Break Carve on the Field page
+  (Magnet `macro1` 0 → 1 over 16–28, hold to 44, → 0.2 by 60; Air `macro8` 0 → 0.8 over 32–44); `part` chords keyed
+  by a centred mono lead + 006 Chord Curtain Part on the Parting page (Focus `macro2` 0 → 1 over 16–28, back to 0 by
+  44; Contour `macro5` 0 → 0.7 over 32–44). Stems: `build_stems.sh <dir> 172 kick sub lead`.
+- The lock needs the kick's tail on the sub's note: `stem-kick` and `stem-sub` are both F1. A drum-kit kick with a
+  49 Hz tail under a moving sub gave coherence 0.25 and no lock. SubCarve also turns Phase Trim off 0°, so from bar 13
+  the radar reads ALIGNING; it comes in last for that reason. On screen at bars 5–12 the radar reads LOCKED 0°.
+- Magnet takes 026's Force from Repel −72 % to Attract (+22 % at Magnet 94): the force-field header and the green
+  line follow, but the Field deck's title ("Repel Carve") and the Force tape show the base value. Caption only what
+  the header and the line show.
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-436E6474`, root `Conduit`, `nameAttr`
+  `ConduitPresetName`, lane offset 4 (sidechain bus). State: root attributes `modMatrix`, `macroNames` (one per line)
+  and `lane1Curve..lane6Curve`, plus PARAMs; choices are indices (`triggerSource` 0 Sidechain, 1 Self, 2–5 Peer 1–4;
+  `peerSendBus` 0 Off, 1–4). cd-render plays only audition scenes; to measure a preset on a stem with its key, run
+  `cd::Engine` directly (the work dir's `harness/cd_take.cpp`).
+- Editor 1280x800 pt (window 1280x819 at (1240, 540), captured at 2560x1638), title `Conduit/<track>`; background
+  0x09090b, accent #48c063 (OKLCH hue 148 through `oklchArgb`). It opens on the Field station. The station plates
+  are raw clicks at window y 453: Field 108, Parting 286, Sub Phase 463, STN & Glue 640, Peer Bus 816, Master 994,
+  Motion 1171.
+- Live's browser was open, so the crops are Diptych's: video `wide` [1136, 481, 3984, 2241], gallery `session`
+  [1136, 419, 3984, 2241]. The part take's Info View shows hover help, so the session shots are lock and carve.
+  Badge masks were sampled per take, because the title bar is lighter in the active window: video [[2490, 1081, 140,
+  37, "0x363334"]] (all wide shots are lock); gallery lock [[2490, 1018, 142, 38, "0x3d3b3b"], [2490, 1056, 142, 4,
+  "0x09090b"]], carve the same with "0x302e2d" (its window was inactive). One row more of title bar leaves a step
+  in its lower edge.
+- Details: lock (640, 0) (radar, peer panel, stations; the force-field's left half cut), carve (0, 0) (KEY chooser
+  and the whole force-field), part (640, 412) (the parting curve and its values over the foot of the force-field; the deck's left text
+  cut). At (640, 520) the macro bar is in the crop and macro 3 reads "UBLOCK"; 640 is the largest x offset, so leave
+  the macro bar out.
+- Focus at 1.0 takes 006's Parting from 92 % to about 0 (the route is −0.92): the readout passes 30 % at bar 7 and
+  reads 1 % at bar 8. Caption the figure the shot rests on, not one it passes.
+
 ## Torus Glide (PR #106; re-shot on the studio kit 2026-12-02)
 - Founder: show the internal generation; MIDI notes that rise inside the manifold sound wrong. The clip is empty
   and DRONE (the stage button; parameter `padHold`, "Drone Hold") is on. Space no longer latches it. Gate it:

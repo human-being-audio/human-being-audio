@@ -450,6 +450,89 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
+  conduit: {
+    video: {
+      title: "Conduit in Ableton Live 12",
+      badge: "Watch it carve",
+      seconds: 36,
+      width: 1920,
+      height: 1080,
+      poster: "/media/conduit/conduit-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/conduit/conduit-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/conduit/conduit-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: each take routes a second track into Conduit's sidechain while arrangement automation moves two macros. 0-Deg Kick-Sub Lock turns an F1 sub's phase onto an F1 kick on the Sub Phase page with Punch and SubCarve automated, Neuro Break Carve carves a reese against a break on the Field page with Magnet and Air automated, and Chord Curtain Part parts held chords around a centred lead on the Parting page with Focus and Contour automated.",
+    },
+    gallery: [
+      {
+        src: "/media/conduit/gallery/01-live-session-lock.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Lock",
+        alt: "Conduit in Ableton Live 12 on the Sub track, keyed by the Kick track, with the automation lanes for Macro 3 (SubCarve) and Macro 6 (Punch) beside the editor on the Sub Phase page, its radar reading LOCKED 0°",
+      },
+      {
+        src: "/media/conduit/gallery/02-zero-deg-kick-sub-lock-sub-phase.webp",
+        width: 2560,
+        height: 1596,
+        label: "0-Deg Kick-Sub Lock",
+        alt: "0-Deg Kick-Sub Lock on the Sub Phase page: the 0° sub phase radar at Lock 100 % reading LOCKED 0°, the LR4 sub split at 115 Hz, and the Sub Lock, Phase Trim, Coherence and Sub Duck values, with Punch at 80 on the macro bar",
+      },
+      {
+        src: "/media/conduit/gallery/03-neuro-break-carve-field.webp",
+        width: 2560,
+        height: 1596,
+        label: "Neuro Break Carve",
+        alt: "Neuro Break Carve on the Field page at Repel −72 %: the green force-field line dips below 0 dB against the amber key trace of the break, above the Repel Carve detector curve and its Force, Attack, Release and Carve Floor values",
+      },
+      {
+        src: "/media/conduit/gallery/04-chord-curtain-part-parting.webp",
+        width: 2560,
+        height: 1596,
+        label: "Chord Curtain Part",
+        alt: "Chord Curtain Part on the Parting page in Center Out at 92 %: the green curve of the parting applied band by band, beside the Parting, Part Width, Part Floor and Part Slope values",
+      },
+      {
+        src: "/media/conduit/gallery/05-sub-phase-radar-locked.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Sub phase radar",
+        alt: "The Sub Phase page up close: the 0° sub phase radar at Lock 100 % reading LOCKED 0°, the Peer Field Bus panel and the station plates, above the Sub Lock and Sub Split values",
+      },
+      {
+        src: "/media/conduit/gallery/06-force-field-attract.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Force-field at Attract",
+        alt: "The Field page up close with the Magnet macro raised: the force-field header reads Attract +22 % and the green line runs above 0 dB, with the key set to Sidechain",
+      },
+      {
+        src: "/media/conduit/gallery/07-stereo-parting-curve.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Parting curve",
+        alt: "The Parting page up close: Parting 92 %, Floor 250 Hz and Width 185 % over the curve of parting applied per band, beside the Parting, Part Width, Part Floor, Part Slope, Stereo Link and Focus Low values",
+      },
+      {
+        src: "/media/conduit/gallery/08-live-session-carve.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Carve",
+        alt: "Conduit in Ableton Live 12 on the reese track, keyed by the Break track, with the automation lanes for Macro 1 (Magnet) and Macro 8 (Air) beside the editor on the Field page, its force-field at Attract +28 %",
+      },
+    ],
+  },
   "torus-glide": {
     video: {
       title: "Torus Glide in Ableton Live 12",

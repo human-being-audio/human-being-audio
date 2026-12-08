@@ -24,12 +24,16 @@ automation and the lane layout come out the same every time, and Live opens it r
     "notes": [[0, 7.6, 41, 0.92]],    // MIDI clip: [beat, length, key, velocity 0..1]; [] = empty clip
     "clip": "Seq · Neuro Core 52",
     "stem": "~/.cache/hba-media/stems/stem-reese.wav", "loop": false,   // audio tracks
-    "gain": 1.0
+    "gain": 1.0,
+    "sidechain": "Kick"               // key the device from the set's track of that name, post FX (needs a device)
   }]
 }
 ```
 
-A track with `preset` (or `state` alone) gets the product's device. Paths may use `~`; quote the project dir
+A track with `preset` (or `state` alone) gets the product's device. `sidechain` switches the device's sidechain on
+and routes it from another track of the set, written the way Live saves it: Target
+`AudioIn/Track.<that track's Id>/PostFxOut`, the track's name and "Post FX" as the display strings. Live delay-compensates
+the key against the plug-in's latency. In Live the device's sidechain section shows the track and "Post FX". Paths may use `~`; quote the project dir
 because "Demo Project" has a space. Several tracks are fine: Strike Body used one
 instance per drum voice (several MIDI tracks), Tract Form a bass track over a drum stem on an audio track.
 

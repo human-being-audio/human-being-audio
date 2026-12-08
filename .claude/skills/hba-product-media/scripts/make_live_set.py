@@ -340,6 +340,16 @@ def main():
         targets, preset_name = {}, ""
         if ts.get("preset") or ts.get("state"):
             pd, targets, preset_name = build_device(product, ts, spec, ids, cache)
+            if ts.get("sidechain"):  # key the device from another track of the set, post FX, as Live saves it
+                names = [t["name"] for t in spec["tracks"]]
+                if ts["sidechain"] not in names:
+                    sys.exit(f"sidechain '{ts['sidechain']}' is not a track of this set")
+                src = names.index(ts["sidechain"])
+                pd.find("SideChain/OnOff/Manual").set("Value", "true")
+                route = pd.find("SideChain/RoutedInput/Routable")
+                route.find("Target").set("Value", f"AudioIn/Track.{next_track_id + src}/PostFxOut")
+                route.find("UpperDisplayString").set("Value", ts["sidechain"])  # Live lists a track by its name
+                route.find("LowerDisplayString").set("Value", "Post FX")
             devs.append(pd)
 
         seq = "ClipTimeable" if kind == "midi" else "Sample"
