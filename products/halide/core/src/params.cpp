@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "hl/modulation.h"
+#include "hl/params.h"
+
+#include <hba/core/value_text.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+namespace hl {
+
+namespace {
+
+std::string lowerTrim(std::string_view s) {
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front())))
+        s.remove_prefix(1);
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back())))
+        s.remove_suffix(1);
+    std::string out(s);
+    for (char& c : out)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+}
+
+// Normalize Unicode choice glyphs (×, ÷, ±) to ASCII so host-typed strings like "2x", "/2", or "12 st" parse cleanly.
+std::string normalizeChoiceAscii(std::string_view s) {
+    std::string low = lowerTrim(s);
+    auto replaceAll = [](std::string& str, std::string_view from, std::string_view to) {
+        std::size_t pos = 0;
+        while ((pos = str.find(from, pos)) != std::string::npos) {
+            str.replace(pos, from.size(), to);
+            pos += to.size();
+        }
+    };
+    replaceAll(low, "\xc3\x97", "x");
+    replaceAll(low, "\xc3\xb7", "/");
+    replaceAll(low, "\xc2\xb1", "");
+    replaceAll(low, "+/-", "");
+    replaceAll(low, "+-", "");
+    return lowerTrim(low);
+}
+
+std::string stripStSuffix(std::string s) {
+    if (s.size() >= 2 && s.substr(s.size() - 2) == "st") {
+        s.resize(s.size() - 2);
+        return lowerTrim(s);
+    }
+    return s;
+}
+
+} // namespace
+
+std::string formatValue(const ParamSpec& spec, float real) {
+    const float v = clampValue(spec, real);
+    if (spec.kind == ParamKind::toggle)
+        return v >= 0.5f ? "On" : "Off";
+    if (spec.kind == ParamKind::choice && !spec.choices.empty()) {
+        const auto idx = static_cast<std::size_t>(
+            std::clamp<int>(static_cast<int>(std::lround(v)), 0, static_cast<int>(spec.choices.size()) - 1));
+        return std::string(spec.choices[idx]);
+    }
+    if (spec.id == ParamId::octave || spec.id == ParamId::oscAOctave) {
+        const int oct = static_cast<int>(std::lround(v));
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%+d oct", oct);
+        return oct == 0 ? "0 oct" : std::string(buf);
+    }
+    return hba::core::formatValueText(static_cast<double>(v), {spec.unit, spec.min < 0.0f, false});
+}
+
+std::optional<float> parseValue(const ParamSpec& spec, std::string_view text) {
+    const std::string clean = lowerTrim(text);
+    if (clean.empty())
+        return std::nullopt;
+    if (spec.kind == ParamKind::toggle) {
+        if (clean == "on" || clean == "1" || clean == "true" || clean == "yes")
+            return 1.0f;
+        if (clean == "off" || clean == "0" || clean == "false" || clean == "no")
+            return 0.0f;
+        return std::nullopt;
+    }
+    if (spec.kind == ParamKind::choice) {
+        for (std::size_t i = 0; i < spec.choices.size(); ++i) {
+            if (lowerTrim(spec.choices[i]) == clean)
+                return static_cast<float>(i);
+        }
+        const std::string ascii = normalizeChoiceAscii(clean);
+        std::string altAscii;
+        if (ascii.size() >= 2 && ascii.back() == 'x')
+            altAscii = "x" + ascii.substr(0, ascii.size() - 1);
+        else if (ascii.size() >= 2 && ascii.front() == 'x')
+            altAscii = ascii.substr(1) + "x";
+        for (std::size_t i = 0; i < spec.choices.size(); ++i) {
+            const std::string norm = normalizeChoiceAscii(spec.choices[i]);
+            if (norm == ascii || (!altAscii.empty() && norm == altAscii))
+                return static_cast<float>(i);
+        }
+        if (spec.id == ParamId::bendRange) {
+            const std::string bare = stripStSuffix(ascii);
+            for (std::size_t i = 0; i < spec.choices.size(); ++i) {
+                if (stripStSuffix(normalizeChoiceAscii(spec.choices[i])) == bare)
+                    return static_cast<float>(i);
+            }
+        }
+        return std::nullopt;
+    }
+    if (spec.id == ParamId::octave || spec.id == ParamId::oscAOctave) {
+        char* end = nullptr;
+        const long oct = std::strtol(clean.c_str(), &end, 10);
+        if (end && end != clean.c_str())
+            return clampValue(spec, static_cast<float>(oct));
+        return std::nullopt;
+    }
+    auto parsed = hba::core::parseValueText(text, {spec.unit, spec.min < 0.0f, false});
+    if (!parsed)
+        return std::nullopt;
+    return clampValue(spec, static_cast<float>(*parsed));
+}
+
+std::optional<ParamId> findParam(std::string_view key) {
+    for (std::size_t i = 0; i < kParamCount; ++i) {
+        if (kParams[i].key == key)
+            return kParams[i].id;
+    }
+    return std::nullopt;
+}
+
+std::optional<ModSource> findModSource(std::string_view name) {
+    const std::string target = lowerTrim(name);
+    for (int i = 0; i < kModSourceCount; ++i) {
+        const auto s = static_cast<ModSource>(i);
+        const auto& info = modSourceInfo(s);
+        if (lowerTrim(info.name) == target || (!info.tag.empty() && lowerTrim(info.tag) == target))
+            return s;
+    }
+    return std::nullopt;
+}
+
+std::optional<ModDest> findModDest(std::string_view key) {
+    const auto id = findParam(key);
+    if (!id)
+        return std::nullopt;
+    return Matrix::destFor(*id);
+}
+
+} // namespace hl

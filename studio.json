@@ -331,6 +331,17 @@
       "price": 19,
       "firstEdition": 2027
     },
+    "halide": {
+      "name": "Halide",
+      "artifacts": "plugin/Halide_artefacts/Release",
+      "bundle": "com.humanbeingmusic.halide",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Hlde",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19,
+      "firstEdition": 2027
+    },
     "coriolis": {
       "name": "Coriolis",
       "artifacts": "plugin/Coriolis_artefacts/Release",

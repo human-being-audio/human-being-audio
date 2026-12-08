@@ -51,6 +51,10 @@ export const FACTORY_PRESETS: Record<ProductSlug, ProductPresetBank> = {
     ...rawPresets.diptych,
     kind: "presets",
   },
+  halide: {
+    ...rawPresets.halide,
+    kind: "presets",
+  },
   ligature: {
     ...rawPresets.ligature,
     kind: "songs",
