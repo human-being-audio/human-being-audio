@@ -49,6 +49,50 @@ std::vector<std::complex<double>> dftWindow(const std::vector<float>& sig, int s
 
 } // namespace
 
+TEST_CASE("The FFT is the transform's definition, also past the stages whose twiddles are tabled", "[engine][fft]") {
+    constexpr int kSmall = 64;
+    std::vector<std::complex<double>> x(kSmall);
+    for (int i = 0; i < kSmall; ++i)
+        x[static_cast<std::size_t>(i)] = {std::sin(0.37 * i) + 0.25 * std::cos(1.9 * i), 0.5 * std::sin(0.11 * i * i)};
+    auto fast = x;
+    complexFft(fast, false);
+    double worst = 0.0;
+    for (int k = 0; k < kSmall; ++k) {
+        std::complex<double> sum{0.0, 0.0};
+        for (int i = 0; i < kSmall; ++i)
+            sum += x[static_cast<std::size_t>(i)] * std::polar(1.0, -kTwoPi * static_cast<double>(k * i) / kSmall);
+        worst = std::max(worst, std::abs(fast[static_cast<std::size_t>(k)] - sum));
+    }
+    CHECK(worst < 1.0e-11);
+    complexFft(fast, true);
+    for (int i = 0; i < kSmall; ++i)
+        worst = std::max(worst, std::abs(fast[static_cast<std::size_t>(i)] - x[static_cast<std::size_t>(i)]));
+    CHECK(worst < 1.0e-11);
+
+    // 131072 points: the two longest stages step their twiddles, the fifteen before them read the table. One turning
+    // phasor is one bin, and the inverse gives it back.
+    constexpr int kLarge = 131072;
+    constexpr int kBin = 1001;
+    std::vector<std::complex<double>> tone(kLarge);
+    for (int i = 0; i < kLarge; ++i)
+        tone[static_cast<std::size_t>(i)] =
+            std::polar(1.0, kTwoPi * static_cast<double>((static_cast<long long>(kBin) * i) % kLarge) / kLarge);
+    auto spec = tone;
+    complexFft(spec, false);
+    double leak = 0.0;
+    for (int k = 0; k < kLarge; ++k)
+        if (k != kBin)
+            leak = std::max(leak, std::abs(spec[static_cast<std::size_t>(k)]));
+    CHECK(std::abs(spec[kBin] - std::complex<double>{static_cast<double>(kLarge), 0.0}) < 1.0e-6);
+    CHECK(leak < 1.0e-6);
+    complexFft(spec, true);
+    double roundTrip = 0.0;
+    for (int i = 0; i < kLarge; ++i)
+        roundTrip =
+            std::max(roundTrip, std::abs(spec[static_cast<std::size_t>(i)] - tone[static_cast<std::size_t>(i)]));
+    CHECK(roundTrip < 1.0e-10);
+}
+
 TEST_CASE("Engine A Optimal Transport physically glides 220 Hz sine toward 880 Hz midpoint 440 Hz", "[engine]") {
     constexpr double kSr = 48000.0;
     constexpr int kLen = 32768;

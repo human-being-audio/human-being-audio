@@ -19,12 +19,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <exception>
 #include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <system_error>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace cn {
 
@@ -506,7 +509,42 @@ struct UpolsConvolver {
 
 using BuiltinCorpora = std::array<CorpusBank, static_cast<std::size_t>(CorpusWorld::count)>;
 
-// The eight built-in worlds depend on nothing but the FFT size and the rate, and take most of a second to build, so
+// Builds the eight worlds, each on a core of its own where the machine has them: no world reads another, so the set
+// is the same however many threads build it. The caller waits for all of them, and builds too.
+void buildWorlds(BuiltinCorpora& set, int fftSize, double sampleRate) {
+    constexpr int worlds = static_cast<int>(CorpusWorld::count);
+    std::atomic<int> next{0};
+    std::mutex failureMutex;
+    std::exception_ptr failure;
+    const auto buildUntilNoneLeft = [&] {
+        try {
+            for (int w = next.fetch_add(1); w < worlds; w = next.fetch_add(1))
+                set[static_cast<std::size_t>(w)] = buildBuiltinCorpus(static_cast<CorpusWorld>(w), fftSize, sampleRate);
+        } catch (...) {
+            next.store(worlds);
+            const std::lock_guard lock(failureMutex);
+            if (!failure)
+                failure = std::current_exception();
+        }
+    };
+
+    const int helpers = std::clamp(static_cast<int>(std::thread::hardware_concurrency()), 1, worlds) - 1;
+    std::vector<std::thread> threads;
+    threads.reserve(static_cast<std::size_t>(helpers));
+    try {
+        for (int i = 0; i < helpers; ++i)
+            threads.emplace_back(buildUntilNoneLeft);
+    } catch (const std::system_error&) {
+        // The machine would not start another thread: this one builds whatever the started ones leave.
+    }
+    buildUntilNoneLeft();
+    for (auto& thread : threads)
+        thread.join();
+    if (failure)
+        std::rethrow_exception(failure);
+}
+
+// The eight built-in worlds depend on nothing but the FFT size and the rate, and are most of a second's work, so
 // every engine in the process at the same two plays one set, which lasts as long as any of them holds it.
 std::shared_ptr<const BuiltinCorpora> sharedBuiltinCorpora(int fftSize, double sampleRate) {
     static std::mutex mutex;
@@ -517,8 +555,7 @@ std::shared_ptr<const BuiltinCorpora> sharedBuiltinCorpora(int fftSize, double s
     if (auto built = slot.lock())
         return built;
     auto built = std::make_shared<BuiltinCorpora>();
-    for (int w = 0; w < static_cast<int>(CorpusWorld::count); ++w)
-        (*built)[static_cast<std::size_t>(w)] = buildBuiltinCorpus(static_cast<CorpusWorld>(w), fftSize, sampleRate);
+    buildWorlds(*built, fftSize, sampleRate);
     slot = built;
     return built;
 }

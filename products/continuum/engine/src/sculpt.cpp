@@ -305,6 +305,31 @@ CorpusGrain buildPartitionedGrain(const std::vector<double>& irLIn, const std::v
 
 } // namespace
 
+namespace {
+
+// The longest butterfly stage whose twiddles are tabled: what a corpus grain's minimum-phase step needs. A longer
+// transform (a Sculpt render) steps its later stages' twiddles as it goes.
+constexpr std::size_t kTwiddleMaxLen = 32768;
+
+// A stage's twiddles do not depend on the transform's size, so one table serves every size: the stage of half-length
+// h reads the h pairs (cos, -sin) starting at pair h, in order.
+const double* stageTwiddles() {
+    static const std::vector<double> table = [] {
+        std::vector<double> t(2 * kTwiddleMaxLen, 0.0);
+        for (std::size_t half = 1; half < kTwiddleMaxLen; half <<= 1) {
+            for (std::size_t j = 0; j < half; ++j) {
+                const double angle = -kPi * static_cast<double>(j) / static_cast<double>(half);
+                t[2 * (half + j)] = std::cos(angle);
+                t[2 * (half + j) + 1] = std::sin(angle);
+            }
+        }
+        return t;
+    }();
+    return table.data();
+}
+
+} // namespace
+
 void complexFft(std::vector<std::complex<double>>& data, bool inverse) {
     const std::size_t n = data.size();
     if (n <= 1)
@@ -319,11 +344,35 @@ void complexFft(std::vector<std::complex<double>>& data, bool inverse) {
             std::swap(data[i], data[j]);
     }
 
-    // Iterative Cooley-Tukey butterflies
+    // Iterative Cooley-Tukey butterflies. A tabled stage works on the values as pairs of doubles (how a std::complex
+    // array is laid out) and carries nothing from one butterfly to the next, about three times as fast as stepping a
+    // twiddle through the library's complex multiply. It matters when the plug-in is activated at a new rate: the
+    // built-in worlds are 288 grains of up to 1.3 million butterflies each.
+    double* const values = reinterpret_cast<double*>(data.data());
+    const double* const table = stageTwiddles();
+    const double imagSign = inverse ? -1.0 : 1.0;
     for (std::size_t len = 2; len <= n; len <<= 1) {
+        const std::size_t half = len >> 1;
+        if (len <= kTwiddleMaxLen) {
+            const double* const tw = table + 2 * half;
+            for (std::size_t i = 0; i < n; i += len) {
+                double* const a = values + 2 * i;
+                double* const b = a + 2 * half;
+                for (std::size_t j = 0; j < half; ++j) {
+                    const double wr = tw[2 * j];
+                    const double wi = imagSign * tw[2 * j + 1];
+                    const double vr = b[2 * j] * wr - b[2 * j + 1] * wi;
+                    const double vi = b[2 * j] * wi + b[2 * j + 1] * wr;
+                    b[2 * j] = a[2 * j] - vr;
+                    b[2 * j + 1] = a[2 * j + 1] - vi;
+                    a[2 * j] += vr;
+                    a[2 * j + 1] += vi;
+                }
+            }
+            continue;
+        }
         const double angle = (inverse ? kTwoPi : -kTwoPi) / static_cast<double>(len);
         const std::complex<double> wLen(std::cos(angle), std::sin(angle));
-        const std::size_t half = len >> 1;
         for (std::size_t i = 0; i < n; i += len) {
             std::complex<double> w(1.0, 0.0);
             for (std::size_t j = 0; j < half; ++j) {
