@@ -124,7 +124,7 @@ TEST_CASE ("Selection is immutable and ineligible decisions cannot change midvoi
     render (player);
     CHECK_FALSE (player.setCurrentTransform ({ epoch, 20, 4 }, false));
     const auto output = render (player);
-    CHECK_THAT (output.left, WithinAbs (inputFrame (12).left * fadeEnvelope (1, 1, 4), 1.0e-7));
+    CHECK_THAT(output.left, WithinAbs(inputFrame(12).left, 1.0e-7));
     render (player); render (player);
     REQUIRE (player.currentCut() == 1);
     CHECK_FALSE (player.cuts()[1].transformDecided);
@@ -145,9 +145,9 @@ TEST_CASE ("A transform freezes original output budget as well as ceil-padded so
     player.setSamplesPerUnit (20.0);
     CHECK (player.currentSoundingFrames() == 6);
     const auto third = render (player), fourth = render (player), fifth = render (player);
-    CHECK_THAT (third.left, WithinAbs (inputFrame (11).left * fadeEnvelope (2, 1, 4), 1.0e-7));
+    CHECK_THAT(third.left, WithinAbs(inputFrame(11).left, 1.0e-7));
     const auto blended = .5f * (inputFrame (10).left + inputFrame (11).left);
-    CHECK_THAT (fourth.left, WithinAbs (blended * fadeEnvelope (3, 1, 4), 1.0e-7));
+    CHECK_THAT(fourth.left, WithinAbs(blended, 1.0e-7));
     CHECK_THAT (fifth.left, WithinAbs (0.0, 0.0));
     CHECK_FALSE (player.hasSourceError());
 }
@@ -167,7 +167,7 @@ TEST_CASE ("Swing retiming exposes physical sounding frames and can shorten a se
     CHECK (player.currentSoundingFrames() == 3);
     render (player, false);
     const auto final = render (player, false), gated = render (player, false);
-    CHECK_THAT (final.left, WithinAbs (inputFrame (14).left * fadeEnvelope (2, 1, 3), 1.0e-7));
+    CHECK_THAT(final.left, WithinAbs(inputFrame(14).left, 1.0e-7));
     CHECK_THAT (gated.left, WithinAbs (0.0, 0.0));
 }
 
@@ -236,7 +236,7 @@ TEST_CASE ("The combined Studio retention budget preserves the actual last rever
     {
         CHECK (inputValid);
         CHECK_FALSE (player.hasSourceError());
-        CHECK_THAT (output.left, WithinAbs (inputFrame (0).left * fadeEnvelope (static_cast<int> (extent - 1), 1, static_cast<int> (extent)), 1.0e-8));
+        CHECK_THAT(output.left, WithinAbs(inputFrame(0).left, 1.0e-8));
     }
     else
     {

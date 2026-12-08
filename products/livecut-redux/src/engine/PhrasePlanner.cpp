@@ -9,6 +9,7 @@
 #include "engine/PhraseSeed.h"
 #include "engine/RealtimeAssert.h"
 
+#include <lc/slice_envelope.h>
 #include <lc/telemetry.h>
 
 #include <algorithm>
@@ -138,8 +139,8 @@ PlannedBlock PhrasePlanner::chooseFracture(const BlockContext& context, Fracture
 }
 
 PhrasePlanner::Committed PhrasePlanner::commit(std::span<Cut> out, FractureProcedure family, float accent,
-                                               bool seamless, std::uint32_t seed, std::int64_t phraseBar,
-                                               const CrusherParameters& crusherParams,
+                                               float repeatDecay, bool seamless, std::uint32_t seed,
+                                               std::int64_t phraseBar, const CrusherParameters& crusherParams,
                                                const CombParameters& combParams) noexcept HBA_NONBLOCKING {
     LC_ASSERT(out.size() >= list.size());
     Committed committed;
@@ -148,6 +149,9 @@ PhrasePlanner::Committed PhrasePlanner::commit(std::span<Cut> out, FractureProce
         out[i] = list[i];
         if (accent > 0.0f && !seamless)
             out[i].amp *= accentGain(accent, seed, phraseBar, cutOrdinal);
+        if (repeatDecay > 0.0f && i > 0 && out[i].loopLevel == 0 &&
+            !(family == FractureProcedure::tapeCut && out[i].tape != TapeMotion::cycle))
+            out[i].amp *= lc::repeatDecayGain(repeatDecay, i);
         ++cutOrdinal;
     }
     if (family != FractureProcedure::classic)
@@ -187,7 +191,9 @@ void startPhraseReport(lc::PhraseReport& report, std::int64_t bar, int bars, int
     report.unitsPerBar = static_cast<std::uint16_t>(std::clamp(unitsPerBar, 0, 0xffff));
     report.beatsPerBar = static_cast<float>(beatsPerBar);
     report.startUnits = static_cast<float>(startUnits);
-    report.procedure = static_cast<std::uint8_t>(procedure);
+    report.procedure = family == FractureProcedure::grainCut  ? static_cast<std::uint8_t>(lc::Procedure::grain)
+                       : family == FractureProcedure::tapeCut ? static_cast<std::uint8_t>(lc::Procedure::tape)
+                                                              : static_cast<std::uint8_t>(procedure);
     report.reader = static_cast<std::uint8_t>(family);
     report.overflow = 0;
     report.blockCount = 0;

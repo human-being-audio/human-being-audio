@@ -102,6 +102,8 @@ if(LC_BUILD_PLUGIN)
     # so tests link directly instead of recompiling plugin & JUCE.
     target_sources(Livecut
         PRIVATE
+            src/AuditionPlayer.cpp
+            src/AuditionPlayer.h
             src/CaptureService.cpp
             src/CaptureService.h
             src/DisplayState.h
@@ -122,6 +124,8 @@ if(LC_BUILD_PLUGIN)
             src/PluginProcessor.h
             src/Presets.cpp
             src/Presets.h
+            src/RollingBarCapture.cpp
+            src/RollingBarCapture.h
             src/RouteStore.h
             src/StreamResources.h)
     target_include_directories(Livecut PUBLIC src)
@@ -150,9 +154,10 @@ if(LC_BUILD_PLUGIN)
     # JUCE's module sources compile into these targets too, so Clang's effect analysis
     # (verified by hba_require_nonblocking above) is enabled per file, on Livecut's own sources only.
     set_source_files_properties(
-        src/CaptureService.cpp src/HostSync.cpp src/OfflineRender.cpp src/Parameters.cpp
+        src/AuditionPlayer.cpp src/CaptureService.cpp src/HostSync.cpp src/OfflineRender.cpp src/Parameters.cpp
         src/PhraseCapture.cpp src/PluginEditor.cpp src/PluginModel.cpp src/PluginProcessor.cpp src/Presets.cpp
-        src/spectral/SpectralStage.cpp src/spectral/SpectralKernel.cpp src/spectral/JuceFft.cpp
+        src/RollingBarCapture.cpp src/spectral/SpectralStage.cpp src/spectral/SpectralKernel.cpp
+        src/spectral/JuceFft.cpp
         PROPERTIES COMPILE_OPTIONS "-Wfunction-effects;-Werror=function-effects")
 
     # lc-render: a preset through the real processor, off line.

@@ -65,8 +65,9 @@ lc::PhraseReport forecastPhrase(const ForecastInput& in, PhraseCarry* next) {
         blockEnd = planned.end;
         const auto count = planner.cuts().size();
         const auto firstLevel = count > 0 ? planner.cuts().front().loopLevel : std::uint8_t{0};
-        const auto committed = planner.commit({scratch->cuts.data(), scratch->cuts.size()}, family, side.accent,
-                                              rush || loops, base.seed, in.bar, side.crusher, side.comb);
+        const auto committed =
+            planner.commit({scratch->cuts.data(), scratch->cuts.size()}, family, side.accent, side.cut.repeatDecay,
+                           rush || loops, base.seed, in.bar, side.crusher, side.comb);
         // Loops: a track block captures the phrase's loop as it starts, once the start of its pass was heard (as it
         // plays, for a block that starts on it; before the phrase, for a phrase begun mid-pass).
         if (loops && !captured && side.cut.loopBars > 0.0 && count > 0 && firstLevel == 0) {

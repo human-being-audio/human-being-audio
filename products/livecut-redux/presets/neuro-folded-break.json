@@ -16,7 +16,7 @@
         "procedure": "SQPusher",
         "grid": "16",
         "seed": 12.0,
-        "fade": 2.5,
+        "declick": 2.5,
         "activity": 0.72,
         "driveDb": 15.0,
         "subAnchor": 125.0,

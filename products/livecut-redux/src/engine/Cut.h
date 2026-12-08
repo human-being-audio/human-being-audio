@@ -113,6 +113,7 @@ struct CutParameters
     float maxCents = 0.0f;
     double dutyCycle = 1.0;     // gate of regular cuts
     double fillDutyCycle = 1.0; // gate of stutters, rolls and fills
+    float repeatDecay = 0.0f;   // 0..1: gain drop per consecutive repeat in a block (up to -6 dB/step)
     bool straight = false;      // Every cut on even divisions of the beat; unrelated to WarpCut's straightChance
 
     // CutProc11

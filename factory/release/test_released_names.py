@@ -37,6 +37,7 @@ def renamed_tables(slug: str, root: Path = ROOT) -> dict[str, dict[str, str]]:
 
 def unloadable(slug: str, released: dict, root: Path = ROOT) -> list[str]:
     tables = renamed_tables(slug, root)
+    params = tables.get("kRenamedParams", {})
     labels = tables.get("kRenamedLabels", {})
     presets = tables.get("kRenamedPresets", {})
     favourites = tables.get("kRenamedFavourites", {})
@@ -48,7 +49,7 @@ def unloadable(slug: str, released: dict, root: Path = ROOT) -> list[str]:
     keys = {f"{preset.get('category', '')}/{preset['name']}" for preset in bank}
     problems: list[str] = []
     for key, olds in released["choices"].items():
-        now = choices.get(key)
+        now = choices.get(params.get(key, key))
         if not now:
             problems.append(f"{slug}: {key} is no longer a choice")
             continue
@@ -183,6 +184,17 @@ class ReleasesInARepository(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual(unloadable("demo", pinned, self.root),
                          ["demo: mode label 'Spice'", "demo: preset 'Old Name'", "demo: favourite 'Leads/Old Name'"])
+
+
+    def test_renamed_choice_parameter_resolves_through_target_choices(self):
+        self.release("demo/v1.0.0", ["Saw"], ["Keep"])
+        (self.product / "docs/parameters.json").write_text(
+            json.dumps({"parameters": [{"id": "engine", "choices": ["Saw", "Grain"]}]}), encoding="utf-8")
+        self.assertEqual(unloadable("demo", {"choices": {"mode": ["Saw"]}, "presets": []}, self.root),
+                         ["demo: mode is no longer a choice"])
+        (self.product / "core/include/dm/renamed.h").write_text(
+            'inline constexpr std::array<Renamed, 1> kRenamedParams{{{"mode", "engine"}}};\n', encoding="utf-8")
+        self.assertEqual(unloadable("demo", {"choices": {"mode": ["Saw"]}, "presets": []}, self.root), [])
 
 
 if __name__ == "__main__":

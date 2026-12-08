@@ -30,14 +30,6 @@ int nearestFrame(double frames) noexcept HBA_NONBLOCKING {
 }
 } // namespace
 
-float fadeEnvelope(int t, int fade, int length) noexcept HBA_NONBLOCKING {
-    const auto time = static_cast<double> (t);
-    const auto fadeLength = static_cast<double> (fade);
-    const auto attack = 1.0 - std::exp (-5.0 * time / fadeLength);
-    const auto release = 1.0 - std::exp (5.0 * (time - length) / fadeLength);
-    return static_cast<float> (attack * release);
-}
-
 int playableSamples(int length, double rate, int recorded, int capacity) noexcept HBA_NONBLOCKING {
     const auto readable = [&] (int t)
     {
@@ -80,7 +72,16 @@ void LivePlayer::prepare (int newCapacity, std::size_t retainedFrames)
     position = 0;
 }
 
-void LivePlayer::setFadeSamples(int samples) noexcept HBA_NONBLOCKING { fade = std::max(samples, 1); }
+void LivePlayer::setFadeSamples(int samples) noexcept HBA_NONBLOCKING {
+    setSliceEnvelope(samples, 0, 0, lc::SliceCurve::smooth);
+}
+
+void LivePlayer::setSliceEnvelope(int declick, int attack, int release, lc::SliceCurve curve) noexcept HBA_NONBLOCKING {
+    declickSamples = std::max(declick, 0);
+    attackSamples = std::max(attack, 0);
+    releaseSamples = std::max(release, 0);
+    envelopeCurve = curve;
+}
 
 int LivePlayer::playableFor(const PlayingCut& cut, int soundingLength) const noexcept HBA_NONBLOCKING {
     // A live cut reading slower than the recording never catches up with it.
@@ -389,6 +390,8 @@ std::optional<LivePlayer::Tail> LivePlayer::tail(std::size_t index, int from) co
 
 bool LivePlayer::Tail::next(const LivePlayer& player, float& left, float& right) noexcept HBA_NONBLOCKING {
     left = right = 0.0f;
+    if (ll == 0.0f && lr == 0.0f && rl == 0.0f && rr == 0.0f)
+        return true;
     const auto frame = player.readSourceFrame (source, position);
     if (! frame)
         return false;
@@ -446,7 +449,19 @@ void LivePlayer::renderFrame(float& left, float& right, bool advanceBySamples) n
         inRight = frame->right;
 
         // A cut with no fade joins the audio before it sample for sample.
-        const auto envelope = cut.requested.fade ? fadeEnvelope (position, fade, sounding) : 1.0f;
+        float envelope = 1.0f;
+        if (cut.requested.fade) {
+            int effAttack = attackSamples;
+            int effRelease = releaseSamples;
+            if (!crossfadeBoundaries || transform) {
+                effAttack = std::max(effAttack, declickSamples);
+                effRelease = std::max(effRelease, declickSamples);
+            } else if (sounding < cut.size) {
+                // Gated or pitch-truncated cuts end in silence before the next cut: always smooth their release edge.
+                effRelease = std::max(effRelease, declickSamples);
+            }
+            envelope = lc::sliceEnvelope(position, effAttack, effRelease, sounding, envelopeCurve);
+        }
         outLeft = envelope * (cut.leftToLeft * inLeft + cut.rightToLeft * inRight);
         outRight = envelope * (cut.leftToRight * inLeft + cut.rightToRight * inRight);
     }

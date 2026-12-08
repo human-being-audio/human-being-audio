@@ -36,26 +36,27 @@ double decimal(float value) noexcept HBA_NONBLOCKING {
 template <typename Enum> Enum pick(const lc::Params& p, P id) noexcept HBA_NONBLOCKING {
     return static_cast<Enum>(p.choice(id));
 }
-
-FractureProcedure family(lc::Reader reader) noexcept HBA_NONBLOCKING {
-    switch (reader) {
-    case lc::Reader::grain:
-        return FractureProcedure::grainCut;
-    case lc::Reader::tape:
-        return FractureProcedure::tapeCut;
-    case lc::Reader::cut:
-        break;
-    }
-    return FractureProcedure::classic;
-}
 } // namespace
 
 Settings settingsFrom(const lc::Params& p) noexcept HBA_NONBLOCKING {
     Settings s;
-    s.procedure = pick<Procedure>(p, P::procedure);
+    const auto mode = pick<lc::Procedure>(p, P::procedure);
+    if (mode == lc::Procedure::grain) {
+        s.procedure = Procedure::cutProc11;
+        s.fracture.procedure = FractureProcedure::grainCut;
+    } else if (mode == lc::Procedure::tape) {
+        s.procedure = Procedure::cutProc11;
+        s.fracture.procedure = FractureProcedure::tapeCut;
+    } else {
+        s.procedure = static_cast<Procedure>(mode);
+        s.fracture.procedure = FractureProcedure::classic;
+    }
     s.unitsPerBar = lc::kGridUnits[static_cast<std::size_t>(p.choice(P::grid))];
     s.seed = static_cast<std::uint32_t>(p.whole(P::seed));
-    s.fadeMilliseconds = decimal(p.real(P::fade));
+    s.sliceEnvelope.declickMs = decimal(p.real(P::declick));
+    s.sliceEnvelope.attackMs = decimal(p.real(P::sliceAttack));
+    s.sliceEnvelope.releaseMs = decimal(p.real(P::sliceRelease));
+    s.sliceEnvelope.curve = pick<lc::SliceCurve>(p, P::sliceCurve);
     s.swingPercent = decimal(p.real(P::swing)) * 100.0;
     s.accent = p.real(P::accent);
 
@@ -86,6 +87,7 @@ Settings settingsFrom(const lc::Params& p) noexcept HBA_NONBLOCKING {
     cut.maxCents = p.real(P::pitchMax);
     cut.dutyCycle = decimal(p.real(P::gate));
     cut.fillDutyCycle = decimal(p.real(P::fillGate));
+    cut.repeatDecay = p.real(P::repeatDecay);
     cut.straight = p.flag(P::straight);
     cut.stutterChance = decimal(p.real(P::stutter));
     cut.stutterArea = decimal(p.real(P::stutterArea));
@@ -176,7 +178,6 @@ Settings settingsFrom(const lc::Params& p) noexcept HBA_NONBLOCKING {
     s.impact.decayMs = p.real(P::impactDecay);
 
     auto& fracture = s.fracture;
-    fracture.procedure = family(pick<lc::Reader>(p, P::reader));
     fracture.activity = p.real(P::grainActivity);
     fracture.grain.sizeMs = p.real(P::grainSize);
     fracture.grain.density = p.real(P::grainDensity);
@@ -245,7 +246,7 @@ void apply(Cutter& cutter, const Settings& s) {
     cutter.setSwing(s.swingPercent);
     cutter.setAccent(s.accent);
     cutter.setTransforms(cutSide(s).transform);
-    cutter.setFadeMilliseconds(s.fadeMilliseconds);
+    cutter.setSliceEnvelope(s.sliceEnvelope);
     cutter.setParameters(s.cut);
     cutter.setCrusher(s.crusher);
     cutter.setComb(s.comb);

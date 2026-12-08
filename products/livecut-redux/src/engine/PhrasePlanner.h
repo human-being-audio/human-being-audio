@@ -65,8 +65,9 @@ class PhrasePlanner {
         std::uint64_t firstOrdinal = 0;
         std::array<double, 6> effects{};
     };
-    Committed commit(std::span<Cut> out, FractureProcedure, float accent, bool seamless, std::uint32_t seed,
-                     std::int64_t phraseBar, const CrusherParameters&, const CombParameters&) noexcept HBA_NONBLOCKING;
+    Committed commit(std::span<Cut> out, FractureProcedure, float accent, float repeatDecay, bool seamless,
+                     std::uint32_t seed, std::int64_t phraseBar, const CrusherParameters&,
+                     const CombParameters&) noexcept HBA_NONBLOCKING;
 
     const CutList& cuts() const noexcept HBA_NONBLOCKING { return list; }
     // The seed the phrase started with: Grain's and Tape's draws and the effects' cut identities use it.

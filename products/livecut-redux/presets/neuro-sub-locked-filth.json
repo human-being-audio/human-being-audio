@@ -16,7 +16,7 @@
         "procedure": "WarpCut",
         "grid": "16",
         "seed": 14.0,
-        "fade": 2.5,
+        "declick": 2.5,
         "filterCutoff": 260.0,
         "filterQ": 2.1,
         "subAnchor": 140.0,
@@ -68,8 +68,8 @@
         },
         {
             "source": "Macro 5",
-            "dest": "fade",
-            "amount": 1.0
+            "dest": "sliceAttack",
+            "amount": 0.6
         },
         {
             "source": "Macro 6",

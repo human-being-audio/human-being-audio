@@ -91,8 +91,7 @@ TEST_CASE ("Recut selects a complete stereo reverse span before the cut's first 
             {
                 const auto actual = rig.step (i);
                 const auto source = rig.input (frames - 1 - i);
-                const auto envelope = fadeEnvelope (i, 1, frames);
-                exact &= actual.left == envelope * source.left && actual.right == envelope * source.right;
+                exact &= actual.left == source.left && actual.right == source.right;
             }
             CHECK (exact);
             CHECK (rig.cutter.transformStats().eligible == 1);
@@ -148,8 +147,7 @@ TEST_CASE ("Attack selection freezes one linked stereo source with the declared 
             {
                 const auto actual = rig.step (i);
                 const auto source = rig.input (80 + (reverse ? frames - 1 - i : i));
-                const auto envelope = fadeEnvelope (i, 1, frames);
-                exact &= actual.left == envelope * source.left && actual.right == envelope * source.right;
+                exact &= actual.left == source.left && actual.right == source.right;
             }
             CHECK (exact);
             CHECK (rig.valid);

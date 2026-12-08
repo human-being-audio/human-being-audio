@@ -40,7 +40,10 @@ struct Editor::Impl final {
             context.mapSlot = slot;
             context.setMotion(kResponsesTab);
         };
-        context.openVoicing = [this] { context.setFocus(Focus::phrase); };
+        context.openVoicing = [this] {
+            context.cutTab = 1;
+            context.setFocus(Focus::cut);
+        };
         context.openSource = [this](int source) { context.setMotion(sourcePage(source)); };
         context.isSourceOpen = [this](int source) {
             if (context.focus != Focus::motion)
@@ -88,13 +91,16 @@ void Editor::setFocus(int focus, int tab) {
     const auto f = static_cast<Focus>(std::clamp(focus, 0, kStationCount - 1));
     switch (f) {
     case Focus::cut:
-        c.cutTab = std::clamp(tab, -1, kProcedureCount - 1);
+        c.cutTab = std::clamp(tab, 0, 1);
+        break;
+    case Focus::slice:
+        c.sliceTab = std::clamp(tab, 0, 1);
         break;
     case Focus::impact:
         c.impactTab = std::clamp(tab, 0, 2);
         break;
-    case Focus::texture:
-        c.textureTab = std::clamp(tab, 0, 2);
+    case Focus::glitch:
+        c.glitchTab = std::clamp(tab, 0, 1);
         break;
     case Focus::resonance:
         c.resonanceTab = std::clamp(tab, 0, 2);

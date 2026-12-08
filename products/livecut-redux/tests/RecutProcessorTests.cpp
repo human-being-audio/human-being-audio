@@ -937,6 +937,7 @@ TEST_CASE ("Studio transforms feed one delayed mixer and final-output capture wi
     setRecut(processor, "grid", 6.0f); // 32 units: complete first source fits the500ms lead
     setRecut(processor, "panMin", 0.0f);
     setRecut(processor, "panMax", 0.0f);
+    setRecut(processor, "declick", 0.0f);
     setRecut(processor, "mix", .5f);
     setRecut(processor, "output", -6.0f);
     processor.prepareToPlay (8000.0, 137);
@@ -977,7 +978,7 @@ TEST_CASE ("Studio transforms feed one delayed mixer and final-output capture wi
     for (int channel = 0; channel < 2; ++channel)
     {
         const auto source = raw (80 + (reverse ? firstSoundingFrames - 1 - 17 : 17), channel);
-        const auto wet = livecut::engine::fadeEnvelope (17, 1, firstSoundingFrames) * source;
+        const auto wet = source;
         const auto dry = raw (17, channel);
         CHECK(juce::exactlyEqual(heard[static_cast<std::size_t>(channel)][4017], (dry + .5f * (wet - dry)) * gain));
     }

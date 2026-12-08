@@ -4,6 +4,7 @@
 #include "OfflineRender.h"
 
 #include <hba/host/external_file_drag.h>
+#include <hba/host/mutate_amount.h>
 #include <hba/host/parameters.h>
 #include <hba/host/preset_bank.h>
 #include <hba/kit/library.h>
@@ -184,17 +185,72 @@ void PluginModel::setModCurve(int mod, const hba::dsp::Curve& curve) {
     processor_.curves.set(mod, curve);
 }
 
+void PluginModel::syncSeedHistory() {
+    const int cur = static_cast<int>(std::lround(get(lc::ParamId::seed)));
+    if (seedHistory_.empty()) {
+        seedHistory_.push_back(cur);
+        seedHistoryIndex_ = 0;
+        return;
+    }
+    if (seedHistoryIndex_ >= 0 && seedHistoryIndex_ < static_cast<int>(seedHistory_.size()) &&
+        seedHistory_[static_cast<std::size_t>(seedHistoryIndex_)] != cur) {
+        seedHistory_.resize(static_cast<std::size_t>(seedHistoryIndex_ + 1));
+        seedHistory_.push_back(cur);
+        if (seedHistory_.size() > 32u)
+            seedHistory_.erase(seedHistory_.begin());
+        seedHistoryIndex_ = static_cast<int>(seedHistory_.size()) - 1;
+    }
+}
+
 void PluginModel::reseed() {
     // A new seed, never the one playing: every phrase cuts a new way. One undo step.
+    syncSeedHistory();
     const auto& s = lc::spec(lc::ParamId::seed);
     const auto span = static_cast<std::uint32_t>(s.max - s.min) + 1u;
     const auto current = static_cast<std::uint32_t>(std::lround(get(lc::ParamId::seed)));
     auto next = static_cast<std::uint32_t>(s.min) + mix32(current * 0x9e3779b9U ^ ++reseedCount_) % span;
     if (next == current)
         next = static_cast<std::uint32_t>(s.min) + (next - static_cast<std::uint32_t>(s.min) + 1u) % span;
+    if (seedHistoryIndex_ >= 0 && seedHistoryIndex_ + 1 < static_cast<int>(seedHistory_.size()))
+        seedHistory_.resize(static_cast<std::size_t>(seedHistoryIndex_ + 1));
+    if (seedHistory_.empty() || seedHistory_.back() != static_cast<int>(current))
+        seedHistory_.push_back(static_cast<int>(current));
+    seedHistory_.push_back(static_cast<int>(next));
+    if (seedHistory_.size() > 32u)
+        seedHistory_.erase(seedHistory_.begin());
+    seedHistoryIndex_ = static_cast<int>(seedHistory_.size()) - 1;
     recordUndoBoundary();
     setInGesture(lc::ParamId::seed, static_cast<float>(next));
     dropIfUnchanged();
+}
+
+bool PluginModel::canStepSeed(int delta) const {
+    if (seedHistory_.size() < 2u || seedHistoryIndex_ < 0)
+        return false;
+    const int nextIdx = seedHistoryIndex_ + (delta < 0 ? -1 : 1);
+    return nextIdx >= 0 && nextIdx < static_cast<int>(seedHistory_.size());
+}
+
+void PluginModel::stepSeed(int delta) {
+    syncSeedHistory();
+    if (!canStepSeed(delta))
+        return;
+    seedHistoryIndex_ += (delta < 0 ? -1 : 1);
+    const int target = seedHistory_[static_cast<std::size_t>(seedHistoryIndex_)];
+    recordUndoBoundary();
+    setInGesture(lc::ParamId::seed, static_cast<float>(target));
+    dropIfUnchanged();
+}
+
+void PluginModel::exportAndDrag(const juce::Result& result, const juce::File& file) {
+    if (result.failed()) {
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "WAV export failed",
+                                               result.getErrorMessage() + "\nTry dragging again.");
+        return;
+    }
+    if (dragSource_ == nullptr || !hba::host::dragExternalFile(file, dragSource_))
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Could not start the drag",
+                                               "Drag the saved WAV from " + file.getFullPathName());
 }
 
 void PluginModel::dragKeptPhrase() {
@@ -202,14 +258,80 @@ void PluginModel::dragKeptPhrase() {
     const auto dir = hba::host::studioUserDirectory("Livecut Redux", "Captures");
     const auto result = processor_.getCaptureService().prepareDragWav(
         juce::String::fromUTF8(processor_.presets.currentName().c_str()), dir, file);
-    if (result.failed()) {
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "WAV export failed",
-                                               result.getErrorMessage() + "\nTry dragging the phrase again.");
+    exportAndDrag(result, file);
+}
+
+std::uint64_t PluginModel::barHistoryRevision() const {
+    const auto& aud = processor_.getAuditionPlayer();
+    const std::uint64_t rev = processor_.getCaptureService().barHistoryRevision();
+    const std::uint64_t audId = aud.activeId();
+    const std::uint64_t audBits = audId == 0
+                                      ? 0ull
+                                      : ((audId * 1315423911ull) ^ (aud.activeIsPin() ? 0x9e3779b97f4a7c15ull : 0ull) ^
+                                         static_cast<std::uint64_t>(std::lround(aud.progress() * 1000.0f)));
+    return rev ^ audBits;
+}
+
+lc::BarHistoryView PluginModel::barHistory() const {
+    const auto& aud = processor_.getAuditionPlayer();
+    return processor_.getCaptureService().barHistoryView(aud.activeId(), aud.activeIsPin(), aud.progress());
+}
+
+void PluginModel::togglePinBar(std::uint64_t serial) { processor_.getCaptureService().togglePinBar(serial); }
+
+void PluginModel::unpinBar(std::uint64_t pinId) { processor_.getCaptureService().unpinBar(pinId); }
+
+void PluginModel::auditionBar(std::uint64_t id, bool isPin) {
+    auto& aud = processor_.getAuditionPlayer();
+    if (aud.activeId() == id && aud.activeIsPin() == isPin && id != 0) {
+        aud.stop();
         return;
     }
-    if (dragSource_ == nullptr || !hba::host::dragExternalFile(file, dragSource_))
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Could not start the drag",
-                                               "Drag the saved WAV from " + file.getFullPathName());
+    CapturedPhrase audio;
+    if (processor_.getCaptureService().extractBarAudio(id, isPin, audio))
+        aud.play(audio, id, isPin);
+}
+
+void PluginModel::stopAudition() { processor_.getAuditionPlayer().stop(); }
+
+void PluginModel::dragBarRange(std::uint64_t fromSerial, std::uint64_t toSerial) {
+    juce::File file;
+    const auto dir = hba::host::studioUserDirectory("Livecut Redux", "Captures");
+    const auto result = processor_.getCaptureService().prepareBarRangeDragWav(fromSerial, toSerial, dir, file);
+    exportAndDrag(result, file);
+}
+
+void PluginModel::dragPinnedBar(std::uint64_t pinId) {
+    juce::File file;
+    const auto dir = hba::host::studioUserDirectory("Livecut Redux", "Captures");
+    const auto result = processor_.getCaptureService().preparePinnedDragWav(pinId, dir, file);
+    exportAndDrag(result, file);
+}
+
+void PluginModel::dragRecentBars(int barCount) {
+    juce::File file;
+    const auto dir = hba::host::studioUserDirectory("Livecut Redux", "Captures");
+    const auto result = processor_.getCaptureService().prepareRecentBarsDragWav(barCount, dir, file);
+    exportAndDrag(result, file);
+}
+
+float PluginModel::mutateAmount() const { return hba::host::sessionMutateAmount(processor_.getParameterState().state); }
+
+void PluginModel::setMutateAmount(float amount) {
+    hba::host::setSessionMutateAmount(processor_.getParameterState().state, amount);
+}
+
+std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
+    lc::PresetData candidate;
+    candidate.params = processor_.currentParams();
+    for (std::size_t i = 0; i < lc::kParamCount && i < values.size(); ++i)
+        candidate.params.set(static_cast<lc::ParamId>(i), values[i]);
+    candidate.routes = processor_.routes();
+    candidate.curves = processor_.curves.all();
+    candidate.macroNames = processor_.macroNames();
+    constexpr double kRate = 48000.0;
+    const auto rendered = renderPresetOffline(candidate, kRate, 140.0, 2);
+    return hba::core::measureLevel(rendered.left, rendered.right, kRate);
 }
 
 bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
@@ -240,6 +362,8 @@ void PluginModel::loadPreset(int index) {
     processor_.presets.load(index);
     processor_.applyRequestedMode();
     readMatrix();
+    seedHistory_.clear();
+    seedHistoryIndex_ = -1;
     dropIfUnchanged();
 }
 
@@ -248,6 +372,8 @@ void PluginModel::stepPreset(int delta) {
     processor_.presets.step(delta);
     processor_.applyRequestedMode();
     readMatrix();
+    seedHistory_.clear();
+    seedHistoryIndex_ = -1;
     dropIfUnchanged();
 }
 

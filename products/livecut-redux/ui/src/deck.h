@@ -40,10 +40,11 @@ inline void setOnce(Context& ctx, ParamId id, float value) {
     ctx.model.end(id);
 }
 
-std::unique_ptr<Page> shapePage(Context& ctx);
-std::unique_ptr<Page> glitchPage(Context& ctx);
+std::unique_ptr<Page> grainCutPage(Context& ctx);
+std::unique_ptr<Page> tapeCutPage(Context& ctx);
+std::unique_ptr<Page> slicePage(Context& ctx, int tab);
 std::unique_ptr<Page> impactPage(Context& ctx, int tab);
-std::unique_ptr<Page> texturePage(Context& ctx, int tab);
+std::unique_ptr<Page> glitchPage(Context& ctx, int tab);
 std::unique_ptr<Page> resonancePage(Context& ctx, int tab);
 std::unique_ptr<Page> outputPage(Context& ctx);
 

@@ -5,6 +5,7 @@
 // the editor's telemetry (lc/telemetry.h) at the sample the host plays.
 #pragma once
 
+#include "AuditionPlayer.h"
 #include "CaptureService.h"
 #include "DisplayState.h"
 #include "OutputMixer.h"
@@ -111,6 +112,8 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     }
     const livecut::DisplayState& getDisplayState() const { return display; }
     livecut::CaptureService& getCaptureService() { return capture; }
+    livecut::AuditionPlayer& getAuditionPlayer() { return audition; }
+    const livecut::AuditionPlayer& getAuditionPlayer() const { return audition; }
     livecut::Presets& getPresets() { return presets; }
     const livecut::Presets& getPresets() const { return presets; }
     lc::Params currentParams() const noexcept { return reader.read(); }
@@ -173,6 +176,7 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     livecut::DisplayState display;
     livecut::OutputMixer mixer;
     livecut::CaptureService capture;
+    livecut::AuditionPlayer audition;
     livecut::engine::WetHold wetHold;
     livecut::engine::PadGate gate; // Play: Held
     livecut::engine::ModulationRuntime runtime;
@@ -196,6 +200,7 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     std::atomic<bool> resetHoldRequested{false};
     std::uint64_t transportEpochCounter = 1;
     bool processingRunning = false;
+    bool barCaptureWasRunning = false;
     livecut::spectral::Packet* collectingPacket = nullptr;
     bool collectingAfter = false, haveDelayedDisplay = false;
     livecut::spectral::DisplaySnapshot delayedDisplay, chunkDisplay;

@@ -18,7 +18,7 @@
         "phraseMin": 4.0,
         "phraseMax": 4.0,
         "seed": 2.0,
-        "fade": 2.5,
+        "declick": 2.5,
         "bounce": 0.48,
         "ratchet": 0.65,
         "climb": 5.0,
@@ -79,8 +79,8 @@
         },
         {
             "source": "Macro 7",
-            "dest": "fade",
-            "amount": 1.0
+            "dest": "sliceAttack",
+            "amount": 0.6
         },
         {
             "source": "Macro 8",

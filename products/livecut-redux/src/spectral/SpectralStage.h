@@ -36,6 +36,10 @@ struct Event
     bool fullStart = false;
     std::int64_t bar = 0;
     double phraseQuarterNotes = 0;
+    double bpm = 120.0;
+    double beatsPerBar = 4.0;
+    std::uint8_t procedure = 0;
+    std::uint16_t seed = 1;
 };
 template <std::size_t Capacity> struct Events
 {

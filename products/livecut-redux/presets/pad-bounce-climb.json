@@ -105,8 +105,8 @@
         },
         {
             "source": "Macro 7",
-            "dest": "fade",
-            "amount": 1.0,
+            "dest": "sliceAttack",
+            "amount": 0.6,
             "map": [
                 [
                     0,

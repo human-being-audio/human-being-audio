@@ -88,6 +88,7 @@ void usePlainPatch(LivecutAudioProcessor& processor, const Setup& setup) {
     setParam(processor, P::spectralMix, setup.spectralMix);
     setParam(processor, P::smear, setup.smear);
     setParam(processor, P::procedure, static_cast<float>(setup.procedure));
+    setParam(processor, P::declick, 0.0f);
     setParam(processor, P::grid, 3.0f); // 16 units a bar
     setParam(processor, P::seed, 5.0f);
     setParam(processor, P::phraseMin, 1.0f);
@@ -269,10 +270,13 @@ Measured measure(const Bench& bench) {
         }
         ++m.cuts;
         const auto at = static_cast<std::size_t>(heard);
-        const auto silentStart = seamless || std::abs(bench.left[at]) < 1.0e-6f;
+        const auto startOk = seamless || [&] {
+            const auto first = decode(bench.left[at], bench.right[at], cut.sourceFrame);
+            return first && *first == cut.sourceFrame;
+        }();
         const auto read = decode(bench.left[at + static_cast<std::size_t>(probe)],
                                  bench.right[at + static_cast<std::size_t>(probe)], cut.sourceFrame + probe);
-        if (!silentStart || !read || *read != cut.sourceFrame + probe) {
+        if (!startOk || !read || *read != cut.sourceFrame + probe) {
             ++m.unheard;
             std::ostringstream s;
             s << "the cut the engine started at frame " << cut.outputFrame << " (reading " << cut.sourceFrame

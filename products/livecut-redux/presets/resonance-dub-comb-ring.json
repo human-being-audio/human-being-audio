@@ -16,7 +16,7 @@
         "procedure": "CutProc11",
         "grid": "8",
         "seed": 7.0,
-        "fade": 3.0,
+        "declick": 3.0,
         "resonatorMix": 0.45,
         "subAnchor": 110.0,
         "limiter": true,
@@ -92,8 +92,8 @@
         },
         {
             "source": "Macro 6",
-            "dest": "fade",
-            "amount": 1.0,
+            "dest": "sliceAttack",
+            "amount": 0.6,
             "map": [
                 [
                     0,

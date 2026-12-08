@@ -147,9 +147,9 @@ TEST_CASE("A preset with a bad value, route or curve is refused with a reason", 
     CHECK(!lc::parsePresetJson(made(R"("macroNames": [1, 2])"), &error).has_value());
     CHECK(!lc::parsePresetJson(made(R"("mod1Curve": "x")"), &error).has_value());
     // Out-of-range numbers are held to the range; whole numbers are rounded.
-    const auto clamped = lc::parsePresetJson(made(R"("params": {"fade": 500, "climb": 6.6})"));
+    const auto clamped = lc::parsePresetJson(made(R"("params": {"declick": 500, "climb": 6.6})"));
     REQUIRE(clamped.has_value());
-    CHECK(clamped->params[lc::ParamId::fade] == 100.0f);
+    CHECK(clamped->params[lc::ParamId::declick] == 25.0f);
     CHECK(clamped->params[lc::ParamId::climb] == 7.0f);
 }
 
@@ -172,4 +172,28 @@ TEST_CASE("Session state round-trips every matrix slot and the macro names", "[c
 
     CHECK(lc::modCurveKey(0) == "mod1Curve");
     CHECK(lc::modCurveKey(1) == "mod2Curve");
+}
+
+TEST_CASE("2.1.x presets migrate reader and fade keys into procedure and declick", "[core][preset]") {
+    const auto grain = lc::parsePresetJson(
+        R"({"format": "livecut-redux-preset", "version": 3, "name": "Old Grain",
+            "params": {"procedure": "WarpCut", "reader": "Grain", "fade": 4.5},
+            "modMatrix": [{"source": "Macro 1", "dest": "fade", "amount": 0.4}]})");
+    REQUIRE(grain.has_value());
+    CHECK(grain->params.choice(lc::ParamId::procedure) == static_cast<int>(lc::Procedure::grain));
+    CHECK(grain->params[lc::ParamId::declick] == 4.5f);
+    CHECK(grain->routes[0] == lc::makeRoute(lc::ModSource::macro1, lc::ParamId::declick, 0.4f));
+
+    const auto tape = lc::parsePresetJson(
+        R"({"format": "livecut-redux-preset", "version": 3, "name": "Old Tape",
+            "params": {"procedure": "CutProc11", "reader": "Tape"}})");
+    REQUIRE(tape.has_value());
+    CHECK(tape->params.choice(lc::ParamId::procedure) == static_cast<int>(lc::Procedure::tape));
+
+    const auto cut = lc::parsePresetJson(
+        R"({"format": "livecut-redux-preset", "version": 3, "name": "Old Cut",
+            "params": {"procedure": "SQPusher", "reader": "Cut", "fade": 2.0, "declick": 6.0}})");
+    REQUIRE(cut.has_value());
+    CHECK(cut->params.choice(lc::ParamId::procedure) == static_cast<int>(lc::Procedure::sqPusher));
+    CHECK(cut->params[lc::ParamId::declick] == 6.0f);
 }

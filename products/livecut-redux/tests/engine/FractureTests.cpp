@@ -146,7 +146,7 @@ TEST_CASE("Grain bounded overlap does not allocate or steal voices","[fracture][
     FractureCutContext c;
     c.source={source.epoch,0,FractureReader::grainPoolFrames(p.grain,0,8000)};
     c.outputFrames=12000;
-    c.fadeFrames=16;
+    c.declickFrames = 16;
     reader.startCut(c);
     std::size_t allocations=0,voices=0;
     double maximum=0;
@@ -212,7 +212,7 @@ TEST_CASE("Tape tempo extension remains causal while transformed output budget s
         reader.setParameters(p);
         FractureCutContext context;
         context.outputFrames=4000;
-        context.fadeFrames=16;
+        context.declickFrames = 16;
         context.completeTapeSource=complete;
         context.reverse=complete;
         TapeTrajectory frozen;
@@ -260,7 +260,7 @@ TEST_CASE("Unity Tape reproduces the existing reader envelope and stereo matrix 
     c.cut=cuts[0];
     c.source=source.sourceAtFrame(0);
     c.outputFrames=4000;
-    c.fadeFrames=16;
+    c.declickFrames = 16;
     reader.startCut(c);
     for(int age=0;age<4000;++age)
     {

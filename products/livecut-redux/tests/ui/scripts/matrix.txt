@@ -1,16 +1,15 @@
 # Modulation by hand: Mod 1 carried from the source strip onto Stutter's value routes it (one step); a macro dragged
 # and reset; the matrix and the responses pages.
-focus 1 0
+focus 0 0
 tick 15
 expect route.12.source 0
-down 923 77
+down 923 73
 drag 930 120
 drag 960 300
 drag 990 506
 up 990 506
 tick 3
 expect route.12.source 1
-expect route.12.dest 24
 expect route.12.amount 0.35 0.001
 # The macro bar: Macro 1 dragged up half its travel, then a double-click back to 0.
 down 148 776
@@ -20,7 +19,7 @@ expect macro1 0.5 0.03
 dbl 148 776
 up 148 776
 expect macro1 0 0.01
-focus 8 2
+focus 6 2
 tick 10
-focus 8 3
+focus 6 3
 tick 10

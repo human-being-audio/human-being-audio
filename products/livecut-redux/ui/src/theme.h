@@ -41,9 +41,9 @@ class Key : public hba::core::Fnv1a {
     float asFloat() const { return static_cast<float>(value() % 1000003ull); }
 };
 
-// What the deck shows: one of the eight stations, Motion, or the library.
-enum class Focus { phrase, cut, shape, glitch, impact, texture, resonance, output, motion, library };
-inline constexpr int kStationCount = 8;
+// What the deck shows: one of the six stations, Motion, or the library.
+enum class Focus { cut, slice, impact, glitch, resonance, output, motion, library };
+inline constexpr int kStationCount = 6;
 // Motion tabs: the two modulators, then the matrix and the responses.
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
@@ -58,10 +58,11 @@ struct Context : hba::kit::Context {
     Focus focus = Focus::cut;
     Focus beforeLibrary = Focus::cut;
     int motionTab = 0;
-    int cutTab = -1; // the procedure the Cut page shows; -1: the one that plays
-    int impactTab = 0;
-    int textureTab = 0;
-    int resonanceTab = 0;
+    int cutTab = 0;       // 0: active mode, 1: Phrase
+    int sliceTab = 0;     // 0: Envelope, 1: Scatter
+    int impactTab = 0;    // 0: Filter, 1: Drive, 2: Transient
+    int glitchTab = 0;    // 0: Crusher & Comb, 1: Shift
+    int resonanceTab = 0; // 0: Resonator, 1: Voices, 2: Spectral
     // The forecasts this editor draws (phrase.h forecaster()), made on first use and gone with the editor.
     mutable std::shared_ptr<Forecaster> forecast;
 
@@ -87,10 +88,6 @@ inline int choiceOf(const Context& ctx, ParamId id) {
 }
 inline bool flagOf(const Context& ctx, ParamId id) { return ctx.model.get(id) >= 0.5f; }
 inline Procedure procedureOf(const Context& ctx) { return static_cast<Procedure>(choiceOf(ctx, ParamId::procedure)); }
-// The procedure the Cut page shows.
-inline Procedure shownProcedure(const Context& ctx) {
-    return ctx.cutTab >= 0 ? static_cast<Procedure>(ctx.cutTab) : procedureOf(ctx);
-}
 
 // A colour of the product's light at a given strength (0..1), mixed toward the ink as it fades: a cut's repeats.
 inline unsigned light(const Context& ctx, float alpha) { return ctx.theme.accentA(std::clamp(alpha, 0.0f, 1.0f)); }

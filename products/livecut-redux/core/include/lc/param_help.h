@@ -11,10 +11,10 @@
 
 namespace lc {
 
-inline constexpr std::array<hba::core::ParamHelp, 131> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 134> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"procedure",
-     "Picks how phrases are cut: the three classic procedures, Bounce's triplets and ratchets, Rush's rolls or Loops."},
+     "Picks one of the eight cutting modes: CutProc11, WarpCut, SQPusher, Bounce, Rush, Loops, Grain or Tape."},
     {"grid", "Sets how many units a bar is divided into, the grid CutProc11 and WarpCut count their cuts in."},
     {"play", "Always cuts whenever the host plays; Held cuts only while Cut is held or latched."},
     {"held", "While on, Held play cuts, as holding the stage or a MIDI note does; undo and A/B leave it alone."},
@@ -24,9 +24,16 @@ inline constexpr std::array<hba::core::ParamHelp, 131> kParamHelp{{
     {"output", "Sets the level of everything that leaves, dry and cut, from -24 to +24 dB, before the limiter."},
     {"phraseMin", "Sets the fewest bars a phrase may last; Rush and Loops set their own lengths."},
     {"phraseMax", "Sets the most bars a phrase may last; Rush and Loops set their own lengths."},
-    {"seed", "Picks the random draws each phrase starts from, with its bar, so every pass cuts the same way."},
-    {"fade", "Ramps each cut in and out over about this time; Rush's and Loops' seamless cuts are not faded."},
-    {"gate", "Sets how much of each plain cut sounds before it falls silent; stutters, rolls, fills and ratchets use "
+    {"seed", "Picks the random draws each phrase starts from; changing it switches cleanly on the next beat."},
+    {"declick",
+     "Crossfades slice boundaries and gated edges over this time to prevent clicks without dulling transients."},
+    {"sliceAttack", "Fades each slice in from silence over this time, turning percussive hits into softer swells."},
+    {"sliceRelease", "Fades each slice out to silence over this time before its end or gate closes."},
+    {"sliceCurve",
+     "Picks the slope of the slice Attack and Release ramps: Smooth raised cosine, Tight exponential or Linear."},
+    {"repeatDecay",
+     "Lowers each consecutive repeat in a block by up to 6 dB per step, turning flat rolls into natural echoes."},
+    {"gate", "Sets how much of each plain slice sounds before it falls silent; stutters, rolls, fills and ratchets use "
              "Fill Gate."},
     {"fillGate", "Sets how much of each CutProc11 stutter, WarpCut roll, SQPusher fill or Bounce ratchet cut sounds."},
     {"swing",
@@ -70,7 +77,8 @@ inline constexpr std::array<hba::core::ParamHelp, 131> kParamHelp{{
     {"shiftHz", "Sets the ring modulator's carrier, or how far Shift mode moves every frequency up or down, in Hz."},
     {"resonatorMix", "Crossfades the cuts into the resonator: 0 leaves them dry, 100% plays only the ringing voices."},
     {"freeze", "Holds the spectrum as it stands and lets it ring on, while the spectral engine is on."},
-    {"hold", "Loops the last whole phrase as it was cut, from the next bar line and in time with the host, until off."},
+    {"hold",
+     "Loops the last whole phrase, or the last completed bar, from the next bar line in time with the host until off."},
     {"straight", "Keeps the procedures' stutters, fills, bounces and rolls on even divisions of the beat: no tuplets."},
     {"subAnchor", "Below this frequency the dry input's low end, in mono, replaces the cuts'; under 40 Hz it is off."},
     {"limiter",
@@ -124,10 +132,8 @@ inline constexpr std::array<hba::core::ParamHelp, 131> kParamHelp{{
     {"transientTime", "Sets how slowly the shaper's level followers move: longer treats more of each hit as attack."},
     {"transientMix", "Blends the unshaped cuts with the shaped ones."},
     {"impactAttack",
-     "Sets how long each cut's envelope takes to rise, the envelope the Impact and Shift amounts follow."},
-    {"impactDecay", "Sets how long each cut's envelope takes to fall 60 dB after its peak."},
-    {"reader", "Plays each cut as it is, as a cloud of grains, or at a changing tape speed; Grain and Tape replace the "
-               "procedure."},
+     "Sets how long each cut's modulation envelope takes to rise, driving the Impact and Shift envelope amounts."},
+    {"impactDecay", "Sets how long each cut's modulation envelope takes to fall 60 dB after its peak."},
     {"grainActivity", "Splits each Grain block, at most a beat, into one cut at 0, two at 50% and four at 100%."},
     {"grainSize", "Sets each grain's length."},
     {"grainDensity", "Sets how many grains overlap: a new one starts every Size divided by this."},

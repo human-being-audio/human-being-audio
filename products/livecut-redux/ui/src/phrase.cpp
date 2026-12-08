@@ -5,6 +5,7 @@
 #include "engine/Forecast.h"
 
 #include <hba/kit/text.h>
+#include <lc/slice_envelope.h>
 
 #include <algorithm>
 #include <cmath>
@@ -395,22 +396,54 @@ void drawPhrase(visage::Canvas& canvas, const Context& ctx, const PhraseLayout& 
                 canvas.setColor(theme.inkA(0.16f * a));
                 canvas.rectangle(xg, mid, x1 - gap * 0.5f - xg, one);
             }
-            // Inside: the stretch of input it replays, read at its rate from its source (heard ones only).
+            // Inside: the stretch of input it replays, read at its rate from its source (heard ones only), tapered by
+            // the slice envelope so Attack/Release visibly shape the waveform on the stage.
             if (style.waves && !forecast && recorded >= 0.0) {
                 const int columns = static_cast<int>(std::max(0.0f, w - one));
                 const double units =
                     static_cast<double>(cut.units) * std::clamp(static_cast<double>(cut.gate), 0.0, 1.0);
                 const bool reversed = (cut.flags & kCutReversed) != 0;
+                const bool transformed = (cut.flags & (kCutReversed | kCutAligned)) != 0;
+                const auto& blk = phrase.blocks[std::min<std::size_t>(cut.block, kMaxPhraseBlocks - 1)];
+                const bool noFadeBlock =
+                    blk.kind == BlockKind::track || blk.kind == BlockKind::rush || blk.kind == BlockKind::loop ||
+                    (blk.reader == 2 && choiceOf(ctx, ParamId::tapeLayout) == static_cast<int>(TapeLayout::stops));
+                const double sr = std::max(8000.0, t.sampleRate);
+                const double secPerUnit = (60.0 / std::max(20.0, phrase.bpm)) * beatsPerBar / static_cast<double>(upb);
+                const int cutFrames = std::max(1, static_cast<int>(std::lround(units * secPerUnit * sr)));
+                const auto played = ctx.model.playedParams();
+                const int declickF = std::max(0, static_cast<int>(std::lround(played[ParamId::declick] * 0.001 * sr)));
+                const int attackF =
+                    std::max(0, static_cast<int>(std::lround(played[ParamId::sliceAttack] * 0.001 * sr)));
+                const int releaseF =
+                    std::max(0, static_cast<int>(std::lround(played[ParamId::sliceRelease] * 0.001 * sr)));
+                const bool fracture = blk.reader != 0;
+                const int effAttackF =
+                    noFadeBlock ? 0 : (transformed || fracture ? std::max(attackF, declickF) : attackF);
+                const int effReleaseF =
+                    noFadeBlock
+                        ? 0
+                        : ((transformed || fracture || cut.gate < 0.999f) ? std::max(releaseF, declickF) : releaseF);
+                const auto curve = static_cast<lc::SliceCurve>(
+                    std::clamp(static_cast<int>(std::lround(played[ParamId::sliceCurve])), 0, 2));
+                const bool applyEnv = effAttackF > 0 || effReleaseF > 0;
                 canvas.setColor(hba::ui::colour::withAlpha(colour, 0.85f * strength));
                 for (int c = 0; c < columns; ++c) {
-                    const double into = units * static_cast<double>(c) / std::max(1.0, static_cast<double>(w));
+                    const double frac = static_cast<double>(c) / std::max(1.0, static_cast<double>(w));
+                    const double into = units * frac;
                     if (static_cast<double>(cut.start) + into > recorded)
                         break;
                     const double read = static_cast<double>(cut.rate) * (reversed ? units - into : into);
                     const float level = inputAt(t, phrase, static_cast<double>(cut.source) + read);
                     if (level < 0.0f)
                         continue;
-                    const float lh = std::max(one, std::min(1.0f, level) * h * 0.92f);
+                    float env = 1.0f;
+                    if (applyEnv) {
+                        const int pos =
+                            std::clamp(static_cast<int>(std::lround(frac * (cutFrames - 1))), 0, cutFrames - 1);
+                        env = lc::sliceEnvelope(pos, effAttackF, effReleaseF, cutFrames, curve);
+                    }
+                    const float lh = std::max(one, std::min(1.0f, level * env) * h * 0.92f);
                     canvas.rectangle(x0 + gap * 0.5f + one + static_cast<float>(c), mid - lh * 0.5f, one, lh);
                 }
             }
