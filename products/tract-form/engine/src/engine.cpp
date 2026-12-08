@@ -64,12 +64,18 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     const double master = std::sin(kTwoPi * phaseMaster);
     const double subBasePhase = subDownOct ? phaseSubHalf : phaseMaster;
     const double subWarmthVal = os[subWarmth_].value;
-    const double subFused = subWave(kTwoPi * frac(subBasePhase + os[subFitRot].value), subWarmthVal);
+    const double sfG = os[subFusedGain].value;
+    const double subFused =
+        sfG > 1.0e-5 ? subWave(kTwoPi * frac(subBasePhase + os[subFitRot].value), subWarmthVal) : 0.0;
     const auto subSine = static_cast<float>(subWave(kTwoPi * frac(subBasePhase + os[subRot].value), subWarmthVal));
 
-    const double fbTap2 = std::min(os[fbDelay].value + os[fbPeriod].value, feedback.maxDelay());
-    const double fbRaw = 0.5 * (feedback.read(os[fbDelay].value) + feedback.read(fbTap2));
-    const double fb = os[fbGain].value * std::tanh(feedbackDc.process(fbRaw));
+    const double fbGainVal = os[fbGain].value;
+    double fb = 0.0;
+    if (fbGainVal > 1.0e-7) {
+        const double fbTap2 = std::min(os[fbDelay].value + os[fbPeriod].value, feedback.maxDelay());
+        const double fbRaw = 0.5 * (feedback.read(os[fbDelay].value) + feedback.read(fbTap2));
+        fb = fbGainVal * std::tanh(feedbackDc.process(fbRaw));
+    }
 
     const double phiA = kTwoPi * frac(phaseA + os[offA].value);
     const double phiB = kTwoPi * frac(phaseB + os[offB].value);
@@ -83,10 +89,17 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     double rawB = renderVoice(stackB, os[shapeB].value, phiB, phiLockB, modB, os[incB].value, os[offB].value);
     prevVoiceA += crossFmCoef * (rawA - prevVoiceA);
     prevVoiceB += crossFmCoef * (rawB - prevVoiceB);
-    const double lockA = std::sin(phiLockA + os[pmA].value * master + fb);
-    const double lockB = std::sin(phiLockB + os[pmB].value * master + fb);
-
-    feedback.write(static_cast<float>(feedbackLp.process(reachCoefs(os[loopG].value), 0.5 * (lockA + lockB))));
+    if (fbGainVal > 1.0e-7) {
+        const double lockA = std::sin(phiLockA + os[pmA].value * master + fb);
+        const double lockB = std::sin(phiLockB + os[pmB].value * master + fb);
+        feedback.write(static_cast<float>(feedbackLp.process(reachCoefs(os[loopG].value), 0.5 * (lockA + lockB))));
+        fbActive = true;
+    } else if (fbActive) {
+        feedback.clear();
+        feedbackDc.reset();
+        feedbackLp.reset();
+        fbActive = false;
+    }
 
     // Negative Cross-FM blends Ring Modulation (A * B) before the shaper.
     if (xfm < -1.0e-5) {
@@ -110,7 +123,6 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
         a = ca;
         b = cb;
     }
-    const double sfG = os[subFusedGain].value;
     if (sfG > 1.0e-5) {
         const double subScale = 1.0 / (1.0 + 0.55 * sfG);
         a = (a + sfG * subFused) * subScale;
@@ -138,21 +150,27 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
 
     // Dual-filter coefficients and smoothly blended routing weights.
     const double stereoSgn = os[width].value;
-    const FilterControls fc = filterControls(os[reachHzO].value, os[reachG].value, os[filterResO].value,
-                                             os[filterDriveG].value, filterFrom, filterTo, filterRate);
+    const FilterControls fc =
+        filterControls(os[reachHzO].value, os[reachG].value, os[filterResO].value, os[filterDriveG].value, filterFrom,
+                       filterTo, filterRate, fcSharedFrom, fcSharedTo);
     const bool hasF2 = filter2To != Filter2Type::off || filter2From != Filter2Type::off;
-    hba::dsp::FilterCoefs f2cFrom{}, f2cTo{};
+    const hba::dsp::FilterCoefs* f2cFrom = nullptr;
+    const hba::dsp::FilterCoefs* f2cTo = nullptr;
     if (hasF2) {
-        if (filter2To != Filter2Type::off)
-            f2cTo.set({filter2TypeToSharedModel(filter2To), os[filter2HzO].value, os[filter2ResO].value, 0.5, true},
-                      filterRate);
+        if (filter2To != Filter2Type::off) {
+            f2cToBuf.set({filter2TypeToSharedModel(filter2To), os[filter2HzO].value, os[filter2ResO].value, 0.5, true},
+                         filterRate);
+            f2cTo = &f2cToBuf;
+        }
         if (filter2From != Filter2Type::off) {
-            if (filter2From == filter2To)
+            if (filter2From == filter2To) {
                 f2cFrom = f2cTo;
-            else
-                f2cFrom.set(
+            } else {
+                f2cFromBuf.set(
                     {filter2TypeToSharedModel(filter2From), os[filter2HzO].value, os[filter2ResO].value, 0.5, true},
                     filterRate);
+                f2cFrom = &f2cFromBuf;
+            }
         }
     }
     const double f2Mix = os[filterMixO].value;
@@ -186,17 +204,23 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
             const double invPreF2 = 1.0 / preF2W;
             const double f2InA = (serialW * f1a + parallelW * a + splitW * (a - lpA)) * invPreF2;
             const double f2InB = (serialW * f1b + parallelW * b + splitW * (b - lpB)) * invPreF2;
+            const auto& fcFromRef = f2cFrom != nullptr ? *f2cFrom : f2cFromBuf;
+            const auto& fcToRef = f2cTo != nullptr ? *f2cTo : f2cToBuf;
             const double f2a =
-                filter2PreA.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, f2InA, -stereoSgn);
+                filter2PreA.process(filter2From, filter2To, filter2Xfade, fcFromRef, fcToRef, f2InA, -stereoSgn);
             const double f2b =
-                filter2PreB.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, f2InB, stereoSgn);
+                filter2PreB.process(filter2From, filter2To, filter2Xfade, fcFromRef, fcToRef, f2InB, stereoSgn);
             const double spMixA = (1.0 - f2Mix) * f1a + f2Mix * f2a;
             const double spMixB = (1.0 - f2Mix) * f1b + f2Mix * f2b;
             pa = (serialW + parallelW) * spMixA + splitW * (f1a + f2a) + interFoldW * f1a;
             pb = (serialW + parallelW) * spMixB + splitW * (f1b + f2b) + interFoldW * f1b;
+            preF2Active = true;
         } else {
-            filter2PreA.reset();
-            filter2PreB.reset();
+            if (preF2Active) {
+                filter2PreA.reset();
+                filter2PreB.reset();
+                preF2Active = false;
+            }
             pa = f1a;
             pb = f1b;
         }
@@ -206,8 +230,11 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     } else if (preActive) {
         filterPreA.reset();
         filterPreB.reset();
-        filter2PreA.reset();
-        filter2PreB.reset();
+        if (preF2Active) {
+            filter2PreA.reset();
+            filter2PreB.reset();
+            preF2Active = false;
+        }
         splitPreStateA = splitPreStateB = 0.0;
         preActive = false;
     }
@@ -265,11 +292,17 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     const WeightMix mix{os[weightG].value, os[weightDry].value, os[weightOne].value, os[weightTwo].value};
     double filtA = ya, filtB = yb;
     if (interFoldW >= 1.0 - 1.0e-5) {
-        filterPostA.reset();
-        filterPostB.reset();
+        if (postF1Active) {
+            filterPostA.reset();
+            filterPostB.reset();
+            postF1Active = false;
+        }
         splitPostStateA = splitPostStateB = 0.0;
-        const double f2a = filter2PostA.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, ya, -stereoSgn);
-        const double f2b = filter2PostB.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, yb, stereoSgn);
+        const auto& fcFromRef = f2cFrom != nullptr ? *f2cFrom : f2cFromBuf;
+        const auto& fcToRef = f2cTo != nullptr ? *f2cTo : f2cToBuf;
+        const double f2a = filter2PostA.process(filter2From, filter2To, filter2Xfade, fcFromRef, fcToRef, ya, -stereoSgn);
+        const double f2b = filter2PostB.process(filter2From, filter2To, filter2Xfade, fcFromRef, fcToRef, yb, stereoSgn);
+        postF2Active = true;
         filtA = stage2TubeA.process((1.0 - f2Mix) * ya + f2Mix * f2a, os[stage2DriveO].value);
         filtB = stage2TubeB.process((1.0 - f2Mix) * yb + f2Mix * f2b, os[stage2DriveO].value);
         stage2Active = true;
@@ -300,10 +333,12 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
             const double f1InB = splitW > 1.0e-5 ? ((1.0 - splitNorm) * yb + splitNorm * lpB) : yb;
             f1a = filterPostA.process(filterFrom, filterTo, filterXfade, fc, f1InA, -stereoSgn);
             f1b = filterPostB.process(filterFrom, filterTo, filterXfade, fc, f1InB, stereoSgn);
-        } else {
+            postF1Active = true;
+        } else if (postF1Active) {
             filterPostA.reset();
             filterPostB.reset();
             splitPostStateA = splitPostStateB = 0.0;
+            postF1Active = false;
         }
 
         const bool needPostF2 = hasF2 && (needPostF1 || interFoldW > 1.0e-5);
@@ -315,11 +350,15 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
             const double invSum = 1.0 / std::max(serEff + parEff + splEff, 1.0e-6);
             const double f2InA = (serEff * f1a + parEff * ya + splEff * (ya - lpA)) * invSum;
             const double f2InB = (serEff * f1b + parEff * yb + splEff * (yb - lpB)) * invSum;
-            f2a = filter2PostA.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, f2InA, -stereoSgn);
-            f2b = filter2PostB.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, f2InB, stereoSgn);
-        } else {
+            const auto& fcFromRef = f2cFrom != nullptr ? *f2cFrom : f2cFromBuf;
+            const auto& fcToRef = f2cTo != nullptr ? *f2cTo : f2cToBuf;
+            f2a = filter2PostA.process(filter2From, filter2To, filter2Xfade, fcFromRef, fcToRef, f2InA, -stereoSgn);
+            f2b = filter2PostB.process(filter2From, filter2To, filter2Xfade, fcFromRef, fcToRef, f2InB, stereoSgn);
+            postF2Active = true;
+        } else if (postF2Active) {
             filter2PostA.reset();
             filter2PostB.reset();
+            postF2Active = false;
         }
 
         if (needPostF1) {

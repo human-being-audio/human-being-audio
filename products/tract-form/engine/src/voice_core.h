@@ -178,7 +178,8 @@ inline double hyperCenterSample(std::array<double, 6>& sidePhases, const ModelSh
     return (center + sideGain * sides) * norm;
 }
 
-// Per-sample filter controls for Filter A (Reach).
+// Per-sample filter controls for Filter A (Reach). Shared FilterCoefs live in Engine::Impl scratch
+// storage so built-in models never zero-initialise large FilterCoefs structs per oversampled sample.
 struct FilterControls {
     double cutoffHz = 1000.0;
     double g = 0.0;
@@ -186,27 +187,32 @@ struct FilterControls {
     double drive = 1.0;
     ReachCoefs clean{};
     hba::dsp::SvfCoefs svf{};
-    hba::dsp::FilterCoefs sharedFrom{};
-    hba::dsp::FilterCoefs sharedTo{};
+    const hba::dsp::FilterCoefs* sharedFrom = nullptr;
+    const hba::dsp::FilterCoefs* sharedTo = nullptr;
 };
 
 inline bool usesSvf(FilterType t) noexcept TF_NONBLOCKING { return t == FilterType::lowpass || t == FilterType::notch; }
 
 // The controls for one sample, with only the coefficients the playing types use.
 inline FilterControls filterControls(double cutoffHz, double g, double res, double drive, FilterType from,
-                                     FilterType to, const hba::dsp::FilterRate& rate) noexcept TF_NONBLOCKING {
-    FilterControls c{cutoffHz, g, res, drive, {}, {}, {}, {}};
+                                     FilterType to, const hba::dsp::FilterRate& rate, hba::dsp::FilterCoefs& sharedFrom,
+                                     hba::dsp::FilterCoefs& sharedTo) noexcept TF_NONBLOCKING {
+    FilterControls c{cutoffHz, g, res, drive, {}, {}, nullptr, nullptr};
     if (from == FilterType::clean || to == FilterType::clean)
         c.clean = reachCoefs(g);
     if (usesSvf(from) || usesSvf(to))
         c.svf = hba::dsp::SvfCoefs::fromGK(g, svfDamping(res));
-    if (isSharedFilter(to))
-        c.sharedTo.set({filterTypeToSharedModel(to), cutoffHz, res, 0.5, true}, rate);
+    if (isSharedFilter(to)) {
+        sharedTo.set({filterTypeToSharedModel(to), cutoffHz, res, 0.5, true}, rate);
+        c.sharedTo = &sharedTo;
+    }
     if (isSharedFilter(from)) {
-        if (from == to)
+        if (from == to) {
             c.sharedFrom = c.sharedTo;
-        else
-            c.sharedFrom.set({filterTypeToSharedModel(from), cutoffHz, res, 0.5, true}, rate);
+        } else {
+            sharedFrom.set({filterTypeToSharedModel(from), cutoffHz, res, 0.5, true}, rate);
+            c.sharedFrom = &sharedFrom;
+        }
     }
     return c;
 }
@@ -287,7 +293,7 @@ class VoiceFilter {
             // so the live fading-out shared state still lives in sharedSlot_ (not sharedSlot_ ^ 1).
             const auto slot =
                 static_cast<std::size_t>(isTo ? sharedSlot_ : (toIsShared ? (sharedSlot_ ^ 1) : sharedSlot_));
-            return shared_[slot].process(isTo ? c.sharedTo : c.sharedFrom, in, stereoSign);
+            return shared_[slot].process(isTo ? *c.sharedTo : *c.sharedFrom, in, stereoSign);
         }
         }
     }

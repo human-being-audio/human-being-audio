@@ -30,10 +30,15 @@ inline SubWarmth subWarmthHarmonics(double warmth) noexcept HBA_NONBLOCKING {
 
 // The sub oscillator at phase `p` (radians) for Sub Warmth `sw`.
 inline double subWave(double p, double sw) noexcept HBA_NONBLOCKING {
-    const double subFund = std::sin(p);
+    const double s1 = std::sin(p);
+    if (sw <= 1.0e-5)
+        return s1;
+    const double c1 = std::cos(p);
+    const double s2 = 2.0 * s1 * c1;
+    const double s3 = s1 * (3.0 - 4.0 * s1 * s1);
     const double sw2 = 0.24 * sw + 0.14 * sw * sw;
     const double sw3 = 0.14 * sw + 0.08 * sw * sw;
-    return sw <= 1.0e-5 ? subFund : (subFund + sw2 * std::sin(2.0 * p) + sw3 * std::sin(3.0 * p)) / (1.0 + sw2);
+    return (s1 + sw2 * s2 + sw3 * s3) / (1.0 + sw2);
 }
 
 // Phase lag, in cycles, of the engine's LR4 low-pass (two TPT Butterworth

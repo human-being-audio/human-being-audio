@@ -151,7 +151,8 @@ void Engine::Impl::resetDsp() noexcept TF_NONBLOCKING {
     filter2Xfade = 1.0;
     splitPreStateA = splitPreStateB = 0.0;
     splitPostStateA = splitPostStateB = 0.0;
-    preActive = topActive = false;
+    preActive = postF1Active = preF2Active = postF2Active = false;
+    topActive = fbActive = false;
     tractPreActive = tractPostActive = false;
     prevVoiceA = prevVoiceB = 0.0;
     unvRngA = 0x12345678u;
@@ -219,6 +220,9 @@ void Engine::Impl::reset() noexcept TF_NONBLOCKING {
     for (auto& s : sourceSmooth)
         s.reset();
     effPrimed = false;
+    destCacheValid = false;
+    weightSlopeCache = -999.0;
+    weightPivotCache = -1.0;
     ui = ModulationState{};
     envelopeSet = {};
     filterEnvSet = {};
@@ -500,18 +504,37 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
     // Smooth every destination's user/DAW base value first so Pad X and Pad Y can act as matrix sources
     // without feedback loops (even if routed back toward Morph X / Morph Y).
     std::array<double, kModDestCount> baseDest{};
+    std::array<bool, kModDestCount> destSettled{};
     for (std::size_t d = 0; d < kModDests.size(); ++d) {
         const auto& info = kModDests[d];
         const auto i = static_cast<std::size_t>(info.param);
-        double target = modDomain(info, static_cast<double>(p.values[i]));
+        const float raw = p.values[i];
+        if (!destCacheValid || raw != destRawCache[d]) {
+            destRawCache[d] = raw;
+            destDomainCache[d] = modDomain(info, static_cast<double>(raw));
+            destClampedCache[d] = fromModDomain(info, destDomainCache[d], 0.0);
+        }
+        double target = destDomainCache[d];
         if (info.scale == ModScale::wrap && !fresh) {
             const auto& s = spec(info.param);
             const double range = static_cast<double>(s.max) - static_cast<double>(s.min);
             const double current = destSmooth[d].value();
             target = current + range * wrapHalf((target - current) / range);
         }
-        baseDest[d] = destSmooth[d].step(target, c);
+        if (fresh) {
+            destSmooth[d].snap(target);
+            baseDest[d] = target;
+            destSettled[d] = (info.scale != ModScale::wrap);
+        } else if (std::abs(destSmooth[d].value() - target) <= 1.0e-12) {
+            destSmooth[d].snap(target);
+            baseDest[d] = target;
+            destSettled[d] = (info.scale != ModScale::wrap);
+        } else {
+            baseDest[d] = destSmooth[d].step(target, c);
+            destSettled[d] = false;
+        }
     }
+    destCacheValid = true;
 
     const double velCur =
         snap ? (sourceSmooth[velSm].snap(noteVelocity), noteVelocity) : sourceSmooth[velSm].step(noteVelocity, c);
@@ -548,7 +571,8 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
     for (std::size_t d = 0; d < kModDests.size(); ++d) {
         const auto& info = kModDests[d];
         const auto i = static_cast<std::size_t>(info.param);
-        const double value = fromModDomain(info, baseDest[d], sum[d]);
+        const bool idleDest = sum[d] == 0.0 && destSettled[d];
+        const double value = idleDest ? destClampedCache[d] : fromModDomain(info, baseDest[d], sum[d]);
         eff[i] = value;
         ui.effective[i] = static_cast<float>(displayValue(info, value));
     }
@@ -779,10 +803,15 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     t[unvoicedO] = e(ParamId::unvoiced) * 0.45;
     t[unvG] = SvfCoefs::prewarp(std::min(unvHz, kMaxFilterRatio * fo), fo);
 
-    // Weight: dry -> one one-pole -> two at the pivot, level-matched over
-    // the octave above it.
-    const auto blend =
-        weightBlend(feel::weightSlopeDb(static_cast<float>(e(ParamId::weight))), weightPivotHz(f0, splitHz), fo);
+    // Weight: dry -> one one-pole -> two at the pivot, level-matched over the octave above it.
+    const double wSlope = feel::weightSlopeDb(static_cast<float>(e(ParamId::weight)));
+    const double wPivot = weightPivotHz(f0, splitHz);
+    if (wSlope != weightSlopeCache || wPivot != weightPivotCache) {
+        weightSlopeCache = wSlope;
+        weightPivotCache = wPivot;
+        weightBlendCache = weightBlend(wSlope, wPivot, fo);
+    }
+    const auto& blend = weightBlendCache;
     t[weightG] = blend.gain;
     t[weightDry] = blend.dry;
     t[weightOne] = blend.one;
@@ -824,10 +853,23 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     const int vB = std::clamp(p.choice(ParamId::vowelB), 0, 5);
     const double stereoSt = 0.28 * t[width];
     const int tractSteps = snap ? 0 : controlOs;
-    tractPreA.update(tractFrom, tractTo, effTractX, effTractY, sizeSt + stereoSt, focus, tractSteps, snap, vA, vB);
-    tractPreB.update(tractFrom, tractTo, effTractX, effTractY, sizeSt - stereoSt, focus, tractSteps, snap, vA, vB);
-    tractPostA.update(tractFrom, tractTo, effTractX, effTractY, sizeSt + stereoSt, focus, tractSteps, snap, vA, vB);
-    tractPostB.update(tractFrom, tractTo, effTractX, effTractY, sizeSt - stereoSt, focus, tractSteps, snap, vA, vB);
+    const bool needTube = tractFrom == VocalTractMode::tube || tractTo == VocalTractMode::tube;
+    detail::VocalTractChannel::TubeShared tubeShared{};
+    if (needTube)
+        tubeShared = detail::VocalTractChannel::computeTubeShared(effTractX, effTractY, focus, vA, vB);
+    const auto* tubePtr = needTube ? &tubeShared : nullptr;
+    if (snap || t[tractPost_] < 1.0 - 1.0e-5 || tractPreActive) {
+        tractPreA.update(tractFrom, tractTo, effTractX, effTractY, sizeSt + stereoSt, focus, tractSteps, snap, vA, vB,
+                         tubePtr);
+        tractPreB.update(tractFrom, tractTo, effTractX, effTractY, sizeSt - stereoSt, focus, tractSteps, snap, vA, vB,
+                         tubePtr);
+    }
+    if (snap || t[tractPost_] > 1.0e-5 || tractPostActive) {
+        tractPostA.update(tractFrom, tractTo, effTractX, effTractY, sizeSt + stereoSt, focus, tractSteps, snap, vA, vB,
+                          tubePtr);
+        tractPostB.update(tractFrom, tractTo, effTractX, effTractY, sizeSt - stereoSt, focus, tractSteps, snap, vA, vB,
+                          tubePtr);
+    }
 
     // Fold type: crossfade on change.
     const auto type = static_cast<FoldType>(

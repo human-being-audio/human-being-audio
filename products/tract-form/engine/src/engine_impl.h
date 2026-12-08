@@ -247,9 +247,11 @@ struct Engine::Impl {
     FilterRouting filterRoutingCur = FilterRouting::serial;
     double splitPreStateA = 0.0, splitPreStateB = 0.0;
     double splitPostStateA = 0.0, splitPostStateB = 0.0;
-    bool preActive = false, topActive = false; // the Pre filters and the bounding low-pass ran last sample
+    bool preActive = false, postF1Active = false, preF2Active = false, postF2Active = false;
+    bool topActive = false, fbActive = false; // active flags prevent redundant per-sample reset() clears
     bool tractPreActive = false, tractPostActive = false;
     bool unvActive = false, airActive = false, stage2Active = false;
+    hba::dsp::FilterCoefs fcSharedFrom{}, fcSharedTo{}, f2cFromBuf{}, f2cToBuf{};
     double crossFmCoef = 0.65;
     double unvRateScale = 1.0;
     double prevVoiceA = 0.0, prevVoiceB = 0.0;
@@ -314,6 +316,12 @@ struct Engine::Impl {
     // send and the controller sources smoothed, and every parameter as played (`eff`, in the engine's
     // units: wrapping destinations unwrapped).
     std::array<detail::Smoother, kModDestCount> destSmooth{};
+    std::array<float, kModDestCount> destRawCache{};
+    std::array<double, kModDestCount> destDomainCache{};
+    std::array<double, kModDestCount> destClampedCache{};
+    bool destCacheValid = false;
+    double weightSlopeCache = -999.0, weightPivotCache = -1.0;
+    detail::WeightMix weightBlendCache{};
     std::array<detail::Smoother, kModCount> modSmooth{};
     std::array<detail::Smoother, detail::srcSmCount> sourceSmooth{};
     std::array<double, kParamCount> eff{};

@@ -97,7 +97,9 @@ TEST_CASE("the Filter page draws what each type plays", "[truth][filter]") {
                         if (driveSetting > 0.0 && res != resonances[resonances.size() / 2])
                             continue;
                         const double drive = filterDriveGain(driveSetting);
-                        const auto fc = dsp::filterControls(cutoff, g, res, drive, type, type, filterRate);
+                        hba::dsp::FilterCoefs sharedFrom{}, sharedTo{};
+                        const auto fc =
+                            dsp::filterControls(cutoff, g, res, drive, type, type, filterRate, sharedFrom, sharedTo);
                         DualFilterLaw law;
                         law.set(FilterRouting::serial, type, cutoff, res, drive, Filter2Type::off, cutoff, 0.0, 0.0, fo,
                                 rate.host);
@@ -208,7 +210,9 @@ TEST_CASE("the Dual-Filter routings (Serial, Parallel, Split) match DualFilterLa
     for (const auto routing : {FilterRouting::serial, FilterRouting::parallel, FilterRouting::split}) {
         for (const auto f2 : {Filter2Type::lp24, Filter2Type::notch, Filter2Type::bp24, Filter2Type::combPos}) {
             const double resA = 0.45, resB = 0.50, mix = 0.55;
-            const auto fc = dsp::filterControls(cutA, gA, resA, 1.0, FilterType::ladder, FilterType::ladder, rate);
+            hba::dsp::FilterCoefs sharedFrom{}, sharedTo{};
+            const auto fc = dsp::filterControls(cutA, gA, resA, 1.0, FilterType::ladder, FilterType::ladder, rate,
+                                                sharedFrom, sharedTo);
             hba::dsp::FilterCoefs f2c{};
             f2c.set({filter2TypeToSharedModel(f2), cutB, resB, 0.5, true}, rate);
             const double splitG = hba::dsp::SvfCoefs::prewarp(splitCrossoverHz(mix), fo);

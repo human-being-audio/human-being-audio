@@ -217,10 +217,12 @@ public:
             const bool needCoefs = active(b) || i < activeCount_;
             if (!needCoefs)
                 continue;
+            const bool moving = b.g.increment != 0.0 || b.k.increment != 0.0;
             b.g.next();
             b.k.next();
             b.m.next();
-            b.coefs = hba::dsp::SvfCoefs::fromGK(b.g.value, b.k.value);
+            if (moving)
+                b.coefs = hba::dsp::SvfCoefs::fromGK(b.g.value, b.k.value);
         }
     }
     bool active(int band) const noexcept TF_NONBLOCKING { return active(bands_[static_cast<std::size_t>(band)]); }

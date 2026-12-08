@@ -29,10 +29,7 @@ class KellyLochbaumTube {
     }
 
     void reset() noexcept TF_NONBLOCKING {
-        for (auto& b : fwd_)
-            b.fill(0.0);
-        for (auto& b : bwd_)
-            b.fill(0.0);
+        ring_.fill({});
         wallLp_.fill(0.0);
         lipState_ = 0.0;
         wp_ = 0;
@@ -69,51 +66,49 @@ class KellyLochbaumTube {
         const double d = delay_.value;
         const int di = static_cast<int>(d);
         const double df = d - static_cast<double>(di);
+        const double oneMinusDf = 1.0 - df;
         constexpr int kMask = kMaxTubeSectionDelay - 1;
-        const int idx0 = (wp_ - di) & kMask;
-        const int idx1 = (wp_ - di - 1) & kMask;
+        const Slice& s0 = ring_[static_cast<std::size_t>((wp_ - di) & kMask)];
+        const Slice& s1 = ring_[static_cast<std::size_t>((wp_ - di - 1) & kMask)];
         const double wl = wallLoss_.value;
         const double rl = rLip_.value;
 
         std::array<double, kTubeSections> fArr{}, bArr{};
         for (std::size_t s = 0; s < kTubeSections; ++s) {
-            const double fRaw =
-                (1.0 - df) * fwd_[s][static_cast<std::size_t>(idx0)] + df * fwd_[s][static_cast<std::size_t>(idx1)];
-            const double bRaw =
-                (1.0 - df) * bwd_[s][static_cast<std::size_t>(idx0)] + df * bwd_[s][static_cast<std::size_t>(idx1)];
+            const double fRaw = oneMinusDf * s0.f[s] + df * s1.f[s];
+            const double bRaw = oneMinusDf * s0.b[s] + df * s1.b[s];
             wallLp_[s] += wallC_ * (fRaw - wallLp_[s]);
             fArr[s] = wl * (0.72 * fRaw + 0.28 * wallLp_[s]);
             bArr[s] = wl * bRaw;
         }
 
-        std::array<double, kTubeSections> fNext{}, bNext{};
-        fNext[0] = x + kTubeGlottisReflection * bArr[0];
+        Slice& dst = ring_[static_cast<std::size_t>(wp_)];
+        dst.f[0] = x + kTubeGlottisReflection * bArr[0];
         for (std::size_t i = 0; i < kTubeJunctions; ++i) {
             const double w = r_[i].value * (fArr[i] - bArr[i + 1]);
-            fNext[i + 1] = fArr[i] + w;
-            bNext[i] = bArr[i + 1] + w;
+            dst.f[i + 1] = fArr[i] + w;
+            dst.b[i] = bArr[i + 1] + w;
         }
-        bNext[kTubeSections - 1] = rl * fArr[kTubeSections - 1];
+        dst.b[kTubeSections - 1] = rl * fArr[kTubeSections - 1];
 
         const double outRaw = (1.0 - rl) * fArr[kTubeSections - 1] * invDc_.value;
         lipState_ += lipC_ * (outRaw - lipState_);
 
-        const auto wIdx = static_cast<std::size_t>(wp_);
-        for (std::size_t s = 0; s < kTubeSections; ++s) {
-            fwd_[s][wIdx] = fNext[s];
-            bwd_[s][wIdx] = bNext[s];
-        }
         wp_ = (wp_ + 1) & kMask;
         return lipState_;
     }
 
   private:
     static_assert((kMaxTubeSectionDelay & (kMaxTubeSectionDelay - 1)) == 0, "delay length must be power of two");
+    // Interleaved per-time-step layout avoids 4096-byte L1D cache-set aliasing across the 20 section rings.
+    struct Slice {
+        std::array<double, kTubeSections> f{};
+        std::array<double, kTubeSections> b{};
+    };
     double osRate_ = 192000.0;
     double wallC_ = 0.2;
     double lipC_ = 0.1;
-    std::array<std::array<double, kMaxTubeSectionDelay>, kTubeSections> fwd_{};
-    std::array<std::array<double, kMaxTubeSectionDelay>, kTubeSections> bwd_{};
+    std::array<Slice, kMaxTubeSectionDelay> ring_{};
     std::array<double, kTubeSections> wallLp_{};
     double lipState_ = 0.0;
     int wp_ = 0;
@@ -243,19 +238,42 @@ class VocalTractChannel {
         }
     }
 
+    struct TubeShared {
+        TubeReflections r{};
+        double wallLoss = 0.99;
+        double rLip = -0.7;
+        double invDc = 1.0;
+    };
+
+    static TubeShared computeTubeShared(double x, double y, double focus, int vowelA = 5,
+                                        int vowelB = 2) noexcept TF_NONBLOCKING {
+        TubeShared s{};
+        s.r = tubeReflections(tubeAreasAt(x, y, vowelA, vowelB));
+        s.wallLoss = tubeWallLoss(focus);
+        s.rLip = tubeLipReflection(focus);
+        s.invDc = 1.0 / std::max(std::abs(klDcGain(s.r, s.wallLoss, kTubeGlottisReflection, s.rLip)), 1.0e-4);
+        return s;
+    }
+
+    void updateTube(const TubeShared& s, double sizeSemitones, int steps, bool snap) noexcept TF_NONBLOCKING {
+        const double delay = tubeSectionDelaySamples(sizeSemitones, osRate_);
+        if (snap)
+            tube_.snap(s.r, delay, s.wallLoss, s.rLip, s.invDc);
+        else
+            tube_.setTarget(s.r, delay, s.wallLoss, s.rLip, s.invDc, steps);
+    }
+
     void update(VocalTractMode from, VocalTractMode to, double x, double y, double sizeSemitones, double focus,
-                int steps, bool snap, int vowelA = 5, int vowelB = 2) noexcept TF_NONBLOCKING {
+                int steps, bool snap, int vowelA = 5, int vowelB = 2,
+                const TubeShared* precomputedTube = nullptr) noexcept TF_NONBLOCKING {
         const auto apply = [&](VocalTractMode m) noexcept TF_NONBLOCKING {
             if (m == VocalTractMode::tube) {
-                const auto r = tubeReflections(tubeAreasAt(x, y, vowelA, vowelB));
-                const double delay = tubeSectionDelaySamples(sizeSemitones, osRate_);
-                const double wl = tubeWallLoss(focus);
-                const double rl = tubeLipReflection(focus);
-                const double invDc = 1.0 / std::max(std::abs(klDcGain(r, wl, kTubeGlottisReflection, rl)), 1.0e-4);
-                if (snap)
-                    tube_.snap(r, delay, wl, rl, invDc);
-                else
-                    tube_.setTarget(r, delay, wl, rl, invDc, steps);
+                if (precomputedTube != nullptr) {
+                    updateTube(*precomputedTube, sizeSemitones, steps, snap);
+                } else {
+                    const TubeShared s = computeTubeShared(x, y, focus, vowelA, vowelB);
+                    updateTube(s, sizeSemitones, steps, snap);
+                }
             } else if (m == VocalTractMode::formant) {
                 const auto t = formantCascadeTargets(x, y, sizeSemitones, focus, osRate_, vowelA, vowelB);
                 if (snap)
