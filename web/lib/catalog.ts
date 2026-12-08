@@ -20,7 +20,8 @@ export type SculptureFormId =
   | "panels"
   | "iris"
   | "spools"
-  | "horizon";
+  | "horizon"
+  | "voronoi";
 
 export type ProductSlug = keyof typeof studio.products;
 
@@ -596,6 +597,32 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     credits:
       "Includes 34 factory presets with eight loudness-compensated macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
+  tessera: {
+    kind: "2D Voronoi timbre-terrain granular synthesizer",
+    hue: 180,
+    bpm: 120,
+    form: "voronoi",
+    tagline:
+      "Play any sound as a 2D Voronoi mosaic with Silk WSOLA, 23 filters and Kronecker Halo.",
+    alt: "Tessera 2D Voronoi timbre-terrain granular synthesizer showing 96 Lloyd-relaxed glacial facets, orbiting cursor, zoomed grain window prism, 2D filter sculpt pad and deck controls",
+    body: "Drop any audio file or play six built-in soundscapes tessellated into 96 Lloyd-relaxed Voronoi cells across Timbre, Pitch and Time projections. Twelve polyphonic and MPE voices run Silk, Cloud and Prism extrema-locked grain engines with YIN pitch-locking and rate-aware mid-overlap WSOLA, feeding 23 studio filters, ADAA2 warmth, lowest-note mono sub lock and an 8×8 Kronecker Halo.",
+    features: [
+      [
+        "2D Voronoi timbre terrain & live Touch play",
+        "Deterministic offline acoustic analysis extracts YIN pitch, 16-band spectral centroid, flatness, flux and extrema density to relax 96 convex facets. Play polyphonic clouds directly with your mouse, right-click any cell to Freeze, orbit along parametric paths, or drag WAV ↗ straight onto your DAW timeline.",
+      ],
+      [
+        "Silk, Cloud & Prism extrema-locked grains",
+        "Rate-aware mid-overlap WSOLA phase continuation, C² Tukey-to-Hann² adaptive grain windows, measured stereo coherence loudness compensation, and per-grain upward-pitch anti-aliasing keep pads silky smooth and attacks crisp across four octaves.",
+      ],
+      [
+        "23 studio filters, Mono Sub Lock & Kronecker Halo",
+        "Per-voice 1×/2×/4× oversampled studio filters with exact response plots over a 32-band spectrum, ADAA2 warmth, lowest-note 24 dB/oct Linkwitz–Riley mono sub lock, and passive 8×8 Kronecker unitary diffusion with octave shimmer.",
+      ],
+    ],
+    credits:
+      "Includes 36 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+  },
 };
 
 export const isProductSlug = (value: string): value is ProductSlug =>
@@ -670,6 +697,7 @@ export const PRODUCTS_BY_SLUG: Record<ProductSlug, Product> = {
   "prism-vein": buildProduct("prism-vein"),
   remanence: buildProduct("remanence"),
   "strike-body": buildProduct("strike-body"),
+  tessera: buildProduct("tessera"),
   "torus-glide": buildProduct("torus-glide"),
   "tract-form": buildProduct("tract-form"),
   valence: buildProduct("valence"),
@@ -700,6 +728,7 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   iris: "Iris",
   spools: "Spools",
   horizon: "Horizon",
+  voronoi: "Voronoi",
 };
 
 export const SCULPTURE_FORMS: SculptureForm[] = PRODUCTS.map(
@@ -1041,6 +1070,25 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
       "24-Band Zwicker Bark Spreading & Terhardt ATH",
       "8× HIIR Oversampled ADAA2 Perceptual Clipping",
       "4× Inter-Sample Peak Lookahead Limiting & BS.1770-4",
+    ],
+  },
+  {
+    num: "Chapter 19",
+    slug: "tessera",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.tessera.hue,
+    title:
+      "Voronoi Timbre Terrains: Rate-Aware Mid-Overlap WSOLA, Measured Stereo Coherence & 8×8 Kronecker Halo",
+    summary:
+      "Tessellate arbitrary audio into Lloyd-relaxed convex Voronoi cells via YIN and Goertzel descriptors, align overlapping grains right at their Hann overlap peak with measured stereo pairwise coherence, and keep polyphonic granular clouds grounded under a 24 dB/oct mono sub lock.",
+    topics: [
+      "Lloyd-Relaxed Sutherland–Hodgman Voronoi Maps",
+      "Rate-Aware Mid-Overlap WSOLA & Extrema Anchors",
+      "Measured Stereo Coherence Overlap Gain",
+      "C² Adaptive Tukey-to-Hann² Windowing",
+      "Lowest-Note LR4 Mono Sub Lock & 8×8 Kronecker Halo",
     ],
   },
   {

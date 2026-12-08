@@ -1,0 +1,96 @@
+// Tessera's manual: its 2D Voronoi terrain stage, five deck pages, Motion modulators, and every parameter,
+// matching products/tessera/core/include/ts/params.h, engine/src, ui/src, and plugin/src.
+import type { ProductManual } from "../manuals.ts";
+import { ON_RENDER } from "./kit.ts";
+
+const manual: ProductManual = {
+  intro: [
+    "Tessera is a 2D Voronoi timbre-terrain granular and extrema-locked polyphonic synthesizer. Drop any audio file or choose one of six built-in soundscapes to tessellate it into 96 Lloyd-relaxed convex Voronoi facets arranged by spectral brightness, texture, pitch register, or timeline.",
+    "Twelve polyphonic voices each run up to eight extrema-locked grains in Silk, Cloud, or Prism mode with YIN fundamental pitch-locking and rate-aware WSOLA phase continuation, feeding 23 studio filter models, ADAA2 warmth, a lowest-note 24 dB/oct mono sub anchor, and an 8×8 Kronecker Halo.",
+  ],
+  quickStart: [
+    "Load Tessera on a MIDI instrument track. A new instance opens on Init (Glass Choir in Silk mode) with Touch audition turned on.",
+    "Click and drag directly on the 2D Voronoi terrain to audition polyphonic clouds live with your mouse, or play chords from a keyboard or MPE controller.",
+    "Use the scroll wheel over the terrain to adjust Grain Size and Shift + wheel to widen or tighten the Spatial Radius. Right-click any facet to lock Freeze on that cell.",
+    "Switch between Timbre, Pitch, and Time projections at the top of the terrain, or drop any WAV, AIFF, FLAC, OGG, or MP3 file onto the window to tessellate it immediately.",
+    "Click the Grain Prism pills (Silk, Cloud, Prism) or drag the 2D Sculpt pad (Cutoff × Warmth; wheel for Mono Sub Anchor), and drag WAV ↗ straight onto your DAW timeline to bounce a stereo stem.",
+    "Open the preset library from the top bar to browse 36 cross-genre presets across Cinema, DnB, IDM, Club, Hip-Hop, and Wave, each with eight custom performance macros.",
+  ],
+  layout: [
+    "The top bar holds Tessera’s Voronoi mark (click for About), the preset selector and library toggle, CPU load, Mutate and its amount, A/B compare, Undo/Redo, window scale, and stereo peak/gain-reduction meters.",
+    "The stage centers on the 2D Voronoi Timbre Terrain on the left (96 acoustic facets colored from deep slate to glacial teal by brightness and energy, animated when switching Timbre, Pitch, or Time maps). Active grains illuminate their source tiles with glowing curved tendrils to the voice cursor, encircled by the Spatial Radius halo and parametric Orbit trajectory.",
+    "To the right of the terrain sit the live Grain Prism (zoomed active grain waveform overlaid with its C² adaptive window and Silk/Cloud/Prism selector) and the 2D Sculpt pad (Cutoff × Warmth over a live 32-band output spectrum, exact 23-model filter curve, and live Mono Sub correlation indicator).",
+    "Below the stage sit five station tabs (Terrain, Grain, Filter, Envelopes, Halo) beside the draggable modulation source strip (M1–M4, Env, Orbit X, Orbit Y, Vel, Slide, Aftertouch, Matrix). Drag any source onto a control to create a route, or click a station to open its page in the deck above the eight-macro bar.",
+  ],
+  pages: [
+    {
+      title: "Terrain",
+      body: [
+        "Choose among six built-in monophonic-per-frame studio soundscapes (Glass Choir, Bowed Metal, Tape Keys, Reese Morph, Pluck Harp, Rain & Foley) or User Sample for any dropped recording up to 24 seconds. MAP switches the 2D Voronoi layout between Timbre (Brightness × Texture), Pitch (Register × Brightness), and Time (Timeline × Brightness).",
+        "ORBIT steers each voice around the cursor along Still, Circle, Figure-8, Drift, Pendulum, or Spiral paths in free Hz or tempo-synced bar lengths. PITCH LOCK tunes every grain to the played MIDI note using each cell’s YIN fundamental estimate, while CELL LEVEL balances quiet and loud regions across a sample.",
+      ],
+      sections: ["Terrain"],
+    },
+    {
+      title: "Grain",
+      body: [
+        "MODE picks the granular engine. Silk stays locked to the cursor’s Voronoi tile with rate-aware mid-overlap WSOLA phase continuation for smooth, artifact-free sustains. Cloud scatters grains across the Spatial Radius using golden-ratio quasirandom placement and wide stereo bloom. Prism anchors the first grain cleanly on a cell’s attack onset before gliding into smooth sustain.",
+        "SIZE sets grain length (snapped to integer pitch periods on tonal cells in Silk and Prism), DENSITY sets overlap count with measured stereo coherence loudness compensation, and SMOOTH morphs the C² window continuously from flat-top Tukey through exact COLA Hann to liquid Hann². SHIMMER pitches selected grains by Octave Up, Fifth, Oct + 5th, Sub Down, or Choir ±12.",
+      ],
+      sections: ["Grain"],
+    },
+    {
+      title: "Filter and Sub",
+      body: [
+        "Every voice runs one of the studio’s 23 filter models (Clean SVFs, saturating Ladders and Sallen-Key, Variable-Slope, Vowel, Stagger 5, tuned Combs, and Frequency Shifter), with control labels updating to match the active model and live response curves drawn directly from the engine’s transfer functions over a 32-band output spectrum.",
+        "WARMTH applies second-order antiderivative saturation (ADAA2) strictly above the sub crossover. With Mono Sub Lock enabled, a lowest-note phase-locked sub oscillator and 24 dB/oct Linkwitz–Riley split collapse everything below SUB SPLIT to strict mono and scrub stereo sub bleed after saturation and Halo.",
+      ],
+      sections: ["Filter"],
+    },
+    {
+      title: "Envelopes and Voicing",
+      body: [
+        `The left column holds the studio’s standard voicing controls: VOICE (Poly, Mono, Legato), PORTAMENTO (Always or Legato), BEND range up to ±48 semitones with per-voice MPE, OCTAVE, and per-voice filter oversampling QUALITY (1×, 2×, 4×). ${ON_RENDER}`,
+        "The centre holds interactive Amp and Mod ADSR graphs above the live Glide curve. Drag any envelope node directly or dial the compact values on the right.",
+      ],
+      sections: ["Envelopes", "Voicing"],
+    },
+    {
+      title: "Halo and Output",
+      body: [
+        "Kronecker Halo feeds the upper band through a norm-preserving 8×8 Kronecker unitary diffusion lattice bounded by a passive energy tank, with independent RT60 Decay, high-frequency Damp, dual-window octave Shimmer, and Mid/Side Width.",
+        "Output provides clean gain staging, a soft ceiling safety limiter, Touch Play toggle, and buttons to browse or clear the loaded user audio sample.",
+      ],
+      sections: ["Halo", "Setup", "Macros"],
+    },
+    {
+      title: "Motion and the Matrix",
+      body: [
+        "Four Motion lanes (Mod 1 to Mod 4) offer stock waveforms, drawable Bezier curves, tempo-synced or free timing, Follow ratio linking, and a shared shape library.",
+        "The 32-slot modulation matrix routes Mod 1–4, Mod Env, Orbit X, Orbit Y, Velocity, Key, Pitch Bend, Mod Wheel, Slide, Aftertouch, and the eight macros to any continuous destination, each with its own response map and optional via scaling source.",
+      ],
+      sections: ["Motion", "Mod 1", "Mod 2", "Mod 3", "Mod 4"],
+    },
+  ],
+  parameters: {
+    "macro{n}":
+      "The first eight host parameters so hardware controllers map all eight macros on Bank 1.",
+    cursorX: "Primary horizontal cursor on the 2D Voronoi terrain.",
+    cursorY: "Primary vertical cursor on the 2D Voronoi terrain.",
+    radius:
+      "Spatial selection circle around the cursor; Shift + wheel over the terrain adjusts it directly.",
+    pitchLock:
+      "At 100%, every cell plays locked to the played MIDI note via its analyzed YIN fundamental.",
+    smoothness:
+      "0% is flat-top Tukey for crisp transients, 50% is exact COLA Hann, and 100% is Hann² liquid silk.",
+    subLock:
+      "Engages the 24 dB/oct Linkwitz–Riley crossover and post-FX sub high-pass scrub for mono low end.",
+    quality:
+      "Per-voice filter oversampling; presets, Undo, and A/B leave it untouched.",
+    touchPlay:
+      "Saved as a workflow preference; click and drag the Voronoi terrain to play live without MIDI.",
+    "mod{n}Speed": "Automatable tempo multiplier on each Motion lane.",
+  },
+};
+
+export default manual;

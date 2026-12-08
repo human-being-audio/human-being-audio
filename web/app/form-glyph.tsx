@@ -344,6 +344,44 @@ const GLYPHS: Record<SculptureFormId, ReactNode> = {
       />
     </>
   ),
+  voronoi: (
+    <>
+      <polygon
+        fill="none"
+        points="8,1.6 13.6,4.8 13.6,11.2 8,14.4 2.4,11.2 2.4,4.8"
+        strokeLinejoin="round"
+        strokeWidth="1.35"
+      />
+      <line
+        opacity="0.7"
+        strokeLinecap="round"
+        strokeWidth="1.2"
+        x1="7.2"
+        x2="8"
+        y1="7.4"
+        y2="1.6"
+      />
+      <line
+        opacity="0.7"
+        strokeLinecap="round"
+        strokeWidth="1.2"
+        x1="7.2"
+        x2="13.6"
+        y1="7.4"
+        y2="10.4"
+      />
+      <line
+        opacity="0.7"
+        strokeLinecap="round"
+        strokeWidth="1.2"
+        x1="7.2"
+        x2="2.4"
+        y1="7.4"
+        y2="11.2"
+      />
+      <circle cx="7.2" cy="7.4" r="1.4" />
+    </>
+  ),
 };
 
 export const GLYPH_FORMS = Object.keys(GLYPHS);

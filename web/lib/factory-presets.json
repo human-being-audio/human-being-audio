@@ -1370,5 +1370,80 @@
     ],
     "kind": "presets",
     "total": 34
+  },
+  "tessera": {
+    "categories": [
+      {
+        "category": "Cinema",
+        "presets": [
+          "Astral Koto",
+          "Bowed Obsidian",
+          "Frozen Cathedral",
+          "Glacial Choir",
+          "Rain on Glass",
+          "Solstice Harp",
+          "Velvet Horizon"
+        ]
+      },
+      {
+        "category": "Club",
+        "presets": [
+          "Deep House Plume",
+          "Garage Tine Organ",
+          "Melodic Techno Lead",
+          "UKG Velvet Chords",
+          "Warehouse Sub Chord"
+        ]
+      },
+      {
+        "category": "DnB",
+        "presets": [
+          "Bristol Fog Bass",
+          "Fracture Roller",
+          "Halftime Sub Monolith",
+          "Jungle Glass Stabs",
+          "Liquid Silk Pad",
+          "Neuro Voronoi Reese"
+        ]
+      },
+      {
+        "category": "Hip-Hop",
+        "presets": [
+          "Dusty Felt Keys",
+          "Midnight Cloud Pad",
+          "Neo-Soul Tines",
+          "Phonk Iron Bell",
+          "Velvet Sub Terrain"
+        ]
+      },
+      {
+        "category": "IDM",
+        "presets": [
+          "Extrema Polyrhythm",
+          "Metallic Origami",
+          "Micro Crystal Loom",
+          "Pendulum Droplets",
+          "Rain Marimba",
+          "Reverse Porcelain"
+        ]
+      },
+      {
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "Wave",
+        "presets": [
+          "Aurora Glass Lead",
+          "Chrome Arpeggio",
+          "Dreamwave Cloud",
+          "Neon Horizon Brass",
+          "Pastel Tape Bloom",
+          "Starlight Strings"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 36
   }
 }

@@ -1,0 +1,147 @@
+{
+    "schemaVersion": 1,
+    "product": "tessera",
+    "name": "Melodic Techno Lead",
+    "category": "Club",
+    "params": {
+        "source": "Bowed Metal",
+        "mapMode": "Timbre",
+        "cursorX": 0.62,
+        "cursorY": 0.52,
+        "radius": 0.14,
+        "orbitShape": "Circle",
+        "orbitRate": 0.25,
+        "orbitDepth": 0.22,
+        "orbitSync": "Sync",
+        "orbitBars": "1 Bar",
+        "grainMode": "Silk",
+        "grainSizeMs": 74.0,
+        "density": 3.6,
+        "smoothness": 0.5,
+        "pitchLock": 1.0,
+        "grainPitch": 0.0,
+        "shimmer": 0.0,
+        "shimmerMode": "Oct +12",
+        "stereoSpread": 0.88,
+        "attackSnap": 0.35,
+        "jitter": 0.12,
+        "reverseProb": 0.0,
+        "freeze": false,
+        "cellNorm": 0.72,
+        "filterModel": "Sallen-Key",
+        "filterCutoff": 2400.0,
+        "filterRes": 0.38,
+        "filterShape": 0.0,
+        "filterEnvAmt": 0.4,
+        "filterKeyTrack": 0.35,
+        "warmth": 0.38,
+        "subLevel": 0.24,
+        "subSplitHz": 110.0,
+        "subOctave": "-1 Oct",
+        "subLock": true,
+        "ampAttack": 6.0,
+        "ampDecay": 360.0,
+        "ampSustain": 0.62,
+        "ampRelease": 480.0,
+        "envAttack": 18.0,
+        "envDecay": 340.0,
+        "envSustain": 0.35,
+        "envRelease": 420.0,
+        "velSens": 0.45,
+        "haloMix": 0.34,
+        "haloDecay": 2100.0,
+        "haloDamp": 6200.0,
+        "haloShimmer": 0.18,
+        "haloWidth": 1.35,
+        "voiceMode": "Legato",
+        "glideMode": "Always",
+        "glideMs": 42.0,
+        "bendRange": "\u00b12 st",
+        "octave": 0,
+        "limit": true,
+        "ceiling": -0.5,
+        "outputGain": 4.0,
+        "motion": 1.0,
+        "mod1On": true,
+        "mod1Rate": "1/4",
+        "mod1Shape": "Ramp Down",
+        "mod1Depth": 0.48
+    },
+    "macroNames": [
+        "Cutoff",
+        "Acid",
+        "Pulse",
+        "Bow",
+        "Octave",
+        "Size",
+        "Sub",
+        "Arena"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod 1",
+            "dest": "filterCutoff",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterCutoff",
+            "amount": 0.58
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filterRes",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 2",
+            "dest": "warmth",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 3",
+            "dest": "mod1Depth",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 4",
+            "dest": "cursorX",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 4",
+            "dest": "cursorY",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shimmer",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "grainSizeMs",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 6",
+            "dest": "density",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDecay",
+            "amount": 0.48
+        }
+    ]
+}

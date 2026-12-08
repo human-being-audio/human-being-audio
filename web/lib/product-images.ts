@@ -9,6 +9,7 @@ import crestlineImage from "../../products/crestline/press/screenshots/crestline
 import diptychImage from "../../products/diptych/press/screenshots/diptych-interface.png";
 import ligatureImage from "../../products/ligature/press/screenshots/ligature-interface.png";
 import remanenceImage from "../../products/remanence/press/screenshots/remanence-interface.png";
+import tesseraImage from "../../products/tessera/press/screenshots/tessera-interface.png";
 import type { ProductSlug } from "./catalog.ts";
 
 export const PRODUCT_IMAGES: Partial<Record<ProductSlug, StaticImageData>> = {
@@ -19,4 +20,5 @@ export const PRODUCT_IMAGES: Partial<Record<ProductSlug, StaticImageData>> = {
   diptych: diptychImage,
   ligature: ligatureImage,
   remanence: remanenceImage,
+  tessera: tesseraImage,
 };

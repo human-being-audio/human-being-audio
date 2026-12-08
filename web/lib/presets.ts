@@ -75,6 +75,10 @@ export const FACTORY_PRESETS: Record<ProductSlug, ProductPresetBank> = {
     ...rawPresets["strike-body"],
     kind: "presets",
   },
+  tessera: {
+    ...rawPresets.tessera,
+    kind: "presets",
+  },
   "torus-glide": {
     ...rawPresets["torus-glide"],
     kind: "presets",

@@ -1,0 +1,162 @@
+{
+    "schemaVersion": 1,
+    "product": "tessera",
+    "name": "Fracture Roller",
+    "category": "DnB",
+    "params": {
+        "source": "Reese Morph",
+        "mapMode": "Timbre",
+        "cursorX": 0.62,
+        "cursorY": 0.58,
+        "radius": 0.18,
+        "orbitShape": "Spiral",
+        "orbitRate": 0.25,
+        "orbitDepth": 0.28,
+        "orbitSync": "Sync",
+        "orbitBars": "1 Bar",
+        "grainMode": "Prism",
+        "grainSizeMs": 58.0,
+        "density": 4.2,
+        "smoothness": 0.45,
+        "pitchLock": 1.0,
+        "grainPitch": 0.0,
+        "shimmer": 0.0,
+        "shimmerMode": "Oct +12",
+        "stereoSpread": 1.2,
+        "attackSnap": 0.68,
+        "jitter": 0.12,
+        "reverseProb": 0.0,
+        "freeze": false,
+        "cellNorm": 0.72,
+        "filterModel": "Ladder 12",
+        "filterCutoff": 1150.0,
+        "filterRes": 0.42,
+        "filterShape": 0.0,
+        "filterEnvAmt": 0.22,
+        "filterKeyTrack": 0.35,
+        "warmth": 0.52,
+        "subLevel": 0.62,
+        "subSplitHz": 120.0,
+        "subOctave": "Unison",
+        "subLock": true,
+        "ampAttack": 4.0,
+        "ampDecay": 260.0,
+        "ampSustain": 0.85,
+        "ampRelease": 160.0,
+        "envAttack": 18.0,
+        "envDecay": 340.0,
+        "envSustain": 0.35,
+        "envRelease": 420.0,
+        "velSens": 0.45,
+        "haloMix": 0.12,
+        "haloDecay": 620.0,
+        "haloDamp": 6800.0,
+        "haloShimmer": 0.12,
+        "haloWidth": 1.15,
+        "voiceMode": "Mono",
+        "glideMode": "Legato",
+        "glideMs": 32.0,
+        "bendRange": "\u00b112 st",
+        "octave": 0,
+        "limit": true,
+        "ceiling": -0.5,
+        "outputGain": -0.5,
+        "motion": 1.0,
+        "mod1On": true,
+        "mod1Rate": "1/2",
+        "mod1Shape": "Sine",
+        "mod1Depth": 0.62
+    },
+    "macroNames": [
+        "Wobble",
+        "Snarl",
+        "Terrain",
+        "Swarm",
+        "Snap",
+        "Width",
+        "Sub",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod 1",
+            "dest": "filterCutoff",
+            "amount": 0.42
+        },
+        {
+            "source": "Mod 1",
+            "dest": "cursorX",
+            "amount": 0.26
+        },
+        {
+            "source": "Macro 1",
+            "dest": "mod1Depth",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterCutoff",
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filterRes",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 2",
+            "dest": "warmth",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 3",
+            "dest": "cursorX",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 3",
+            "dest": "cursorY",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 4",
+            "dest": "density",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 4",
+            "dest": "radius",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 5",
+            "dest": "attackSnap",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 5",
+            "dest": "grainSizeMs",
+            "amount": -0.32
+        },
+        {
+            "source": "Macro 6",
+            "dest": "stereoSpread",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDecay",
+            "amount": 0.35
+        }
+    ]
+}

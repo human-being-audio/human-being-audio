@@ -1,0 +1,1388 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "ts/engine.h"
+
+#include "halo.h"
+
+#include <hba/dsp/adaa.h>
+#include <hba/dsp/control.h>
+#include <hba/dsp/crossover.h>
+#include <hba/dsp/denormals.h>
+#include <hba/dsp/extrema_ola.h>
+#include <hba/dsp/filter.h>
+#include <hba/dsp/filter_response.h>
+#include <hba/dsp/limiter.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+
+namespace ts {
+
+namespace {
+
+inline double midiToHz(double midi) noexcept TS_NONBLOCKING { return 440.0 * std::pow(2.0, (midi - 69.0) / 12.0); }
+
+inline double expCoefFromMs(double ms, double sr) noexcept TS_NONBLOCKING {
+    const double sec = std::max(0.0005, ms * 0.001);
+    return 1.0 - std::exp(-2.302585092994046 / (sec * sr));
+}
+
+struct Adsr {
+    enum class Stage : std::uint8_t { idle, attack, decay, sustain, release };
+    Stage stage = Stage::idle;
+    double value = 0.0;
+
+    void reset() noexcept TS_NONBLOCKING {
+        stage = Stage::idle;
+        value = 0.0;
+    }
+    void trigger() noexcept TS_NONBLOCKING { stage = Stage::attack; }
+    void release() noexcept TS_NONBLOCKING {
+        if (stage != Stage::idle)
+            stage = Stage::release;
+    }
+    bool isActive() const noexcept TS_NONBLOCKING { return stage != Stage::idle; }
+
+    double tick(double attMs, double decMs, double sus, double relMs, double sr) noexcept TS_NONBLOCKING {
+        const double s = std::clamp(sus, 0.0, 1.0);
+        switch (stage) {
+        case Stage::idle:
+            value = 0.0;
+            return 0.0;
+        case Stage::attack: {
+            // Smooth exponential rise aiming slightly above 1.0 (1.08) gives a silky convex knee with zero attack pop.
+            const double c = expCoefFromMs(attMs, sr);
+            value += c * (1.08 - value);
+            if (value >= 1.0) {
+                value = 1.0;
+                stage = Stage::decay;
+            }
+            return value;
+        }
+        case Stage::decay: {
+            const double c = expCoefFromMs(decMs, sr);
+            value += c * (s - value);
+            if (std::abs(value - s) < 1.0e-4) {
+                value = s;
+                stage = Stage::sustain;
+            }
+            return value;
+        }
+        case Stage::sustain:
+            value += expCoefFromMs(8.0, sr) * (s - value);
+            return value;
+        case Stage::release: {
+            const double c = expCoefFromMs(relMs, sr);
+            value += c * (0.0 - value);
+            if (value < 1.0e-5) {
+                value = 0.0;
+                stage = Stage::idle;
+            }
+            return value;
+        }
+        }
+        return value;
+    }
+};
+
+struct Grain {
+    bool active = false;
+    bool reverse = false;
+    bool isShimmer = false;
+    int cellIndex = 0;
+    double readPos = 0.0;
+    double rate = 1.0;
+    double lengthSamples = 2048.0;
+    double ageSamples = 0.0;
+    double gain = 1.0;
+    double pan = 0.0;
+    double panL = 0.7071;
+    double panR = 0.7071;
+    double smoothness = 0.5;
+    double transientness = 0.0;
+    double aaCoef = 1.0;
+    double aaL = 0.0;
+    double aaR = 0.0;
+};
+
+struct Voice {
+    static constexpr int kMaxGrains = 8;
+
+    bool active = false;
+    bool held = false;
+    bool sustained = false;
+    bool isTouch = false;
+    int note = 60;
+    int channel = 1;
+    float velocity = 0.8f;
+    std::uint64_t age = 0u;
+
+    double currentMidi = 60.0;
+    double targetMidi = 60.0;
+    double mpeBend = 0.0;     // normalized -1..+1
+    double mpeSlide = 0.0;    // normalized -1..+1
+    double mpePressure = 0.0; // normalized 0..1
+
+    double spawnCountdown = 0.0;
+    int spawnedCount = 0;
+    int lastCellIndex = 0;
+    double cursorX = 0.42;
+    double cursorY = 0.45;
+
+    Adsr ampEnv{};
+    Adsr modEnv{};
+    std::array<Grain, kMaxGrains> grains{};
+
+    double prevSumL = 0.0;
+    double prevSumR = 0.0;
+
+    hba::dsp::Filter filtL{};
+    hba::dsp::Filter filtR{};
+    hba::dsp::FilterCoefs filtCoefs{};
+
+    void prepare(double sr) {
+        filtL.prepare(sr);
+        filtR.prepare(sr);
+        reset();
+    }
+
+    void reset() noexcept TS_NONBLOCKING {
+        active = false;
+        held = false;
+        sustained = false;
+        isTouch = false;
+        ampEnv.reset();
+        modEnv.reset();
+        for (auto& g : grains)
+            g.active = false;
+        prevSumL = 0.0;
+        prevSumR = 0.0;
+        filtL.reset();
+        filtR.reset();
+        spawnCountdown = 0.0;
+        spawnedCount = 0;
+    }
+};
+
+// Fast deterministic audio-thread PRNG.
+struct RtRng {
+    std::uint32_t s = 0x9e3779b9u;
+    double unit() noexcept TS_NONBLOCKING {
+        s ^= s << 13u;
+        s ^= s >> 17u;
+        s ^= s << 5u;
+        return static_cast<double>(s & 0x00ffffffu) / static_cast<double>(0x01000000u);
+    }
+    double bipolar() noexcept TS_NONBLOCKING { return 2.0 * unit() - 1.0; }
+};
+
+double shimmerSemitones(ShimmerMode mode, int counter) noexcept TS_NONBLOCKING {
+    switch (mode) {
+    case ShimmerMode::octUp:
+        return 12.0;
+    case ShimmerMode::fifth:
+        return 7.0;
+    case ShimmerMode::octFifth:
+        return (counter & 1) == 0 ? 12.0 : 7.0;
+    case ShimmerMode::subDown:
+        return -12.0;
+    case ShimmerMode::choir:
+        return (counter & 1) == 0 ? 12.0 : -12.0;
+    }
+    return 12.0;
+}
+
+} // namespace
+
+struct Engine::Impl {
+    static constexpr int kMaxVoices = 12;
+    static constexpr int kControlInterval = 32;
+
+    double sr = 48000.0;
+    hba::dsp::FilterRate filtRate = hba::dsp::FilterRate::make(48000.0);
+    hba::dsp::FilterRate filtRate2x = hba::dsp::FilterRate::make(96000.0);
+    hba::dsp::FilterRate filtRate4x = hba::dsp::FilterRate::make(192000.0);
+    int oversamplingOverride = 0;
+
+    ModRoutes routes{};
+    ModCurves curves = defaultModCurves();
+    ModSends lastSends{};
+    ModSourceValues modSources{};
+
+    std::array<Voice, kMaxVoices> voices{};
+    std::array<double, 17> chanBend{};
+    std::array<double, 17> chanSlide{};
+    std::array<double, 17> chanPressure{};
+    bool mpeEnabled = false;
+    bool lastSustain = false;
+    VoiceMode lastVoiceMode = VoiceMode::poly;
+    std::uint64_t voiceCounter = 0u;
+    int lastMidiNote = 60;
+    float lastVelocity = 0.8f;
+
+    // Smooth mono sub anchor state.
+    double subPhase = 0.0;
+    double subHz = 65.406;
+    double subEnv = 0.0;
+
+    // Smooth orbit & modulator timeline state.
+    double orbitPhase = 0.0;
+    double modFreeSeconds = 0.0;
+    double modPpq = 0.0;
+    double noteRetrigSec = 0.0;
+    double noteRetrigPpq = 0.0;
+    int freezeCellIndex = -1;
+    bool wasFrozen = false;
+    bool prevTouchActive = false;
+
+    // Master LR4 mono sub split, post-FX sub scrub HP, ADAA2 Warmth, 8x8 Kronecker Halo & spectrum bank.
+    hba::dsp::Lr4Split splitL{};
+    hba::dsp::Lr4Split splitR{};
+    hba::dsp::Lr4Highpass postSubHpL{};
+    hba::dsp::Lr4Highpass postSubHpR{};
+    hba::dsp::Adaa2<hba::dsp::TanhShaper> warmthL{};
+    hba::dsp::Adaa2<hba::dsp::TanhShaper> warmthR{};
+    detail::KroneckerHalo halo{};
+
+    // Smoothed master parameters (zipper-free live mouse performance!).
+    double smCursorX = 0.42;
+    double smCursorY = 0.45;
+    double smRadius = 0.16;
+    double smCutoff = 4800.0;
+    double smWarmth = 0.22;
+    double smSubLevel = 0.30;
+    double smHaloMix = 0.24;
+    double smOutGain = 1.0;
+
+    // Real-time sub correlation & lightweight 32-band resonator spectrum for UI.
+    hba::dsp::Lr4Lowpass subProbeL{};
+    hba::dsp::Lr4Lowpass subProbeR{};
+    double subCorrDot = 1.0e-6;
+    double subCorrLL = 1.0e-6;
+    double subCorrRR = 1.0e-6;
+    double subCorrelation = 1.0;
+    double smoothedLimiterGrDb = 0.0;
+
+    std::array<hba::dsp::SvfCoefs, kTelemetrySpecBins> specCoefs{};
+    std::array<hba::dsp::SvfState, kTelemetrySpecBins> specStates{};
+    std::array<double, kTelemetrySpecBins> specEnv{};
+
+    RtRng rng{};
+
+    void prepare(double sampleRate) {
+        sr = std::clamp(std::isfinite(sampleRate) ? sampleRate : 48000.0, 8000.0, 192000.0);
+        filtRate = hba::dsp::FilterRate::make(sr);
+        filtRate2x = hba::dsp::FilterRate::make(sr * 2.0);
+        filtRate4x = hba::dsp::FilterRate::make(sr * 4.0);
+        for (auto& v : voices)
+            v.prepare(sr * 4.0); // allocate comb buffers for up to 4x oversampling
+        halo.prepare(sr);
+        for (int b = 0; b < kTelemetrySpecBins; ++b) {
+            const double frac = static_cast<double>(b) / static_cast<double>(kTelemetrySpecBins - 1);
+            const double hz = std::min(0.45 * sr, 36.0 * std::pow(450.0, frac));
+            specCoefs[static_cast<std::size_t>(b)] = hba::dsp::SvfCoefs::make(hz, 3.2, sr);
+        }
+        reset();
+    }
+
+    void reset() noexcept TS_NONBLOCKING {
+        for (auto& v : voices)
+            v.reset();
+        chanBend.fill(0.0);
+        chanSlide.fill(0.0);
+        chanPressure.fill(0.0);
+        splitL.reset();
+        splitR.reset();
+        postSubHpL.reset();
+        postSubHpR.reset();
+        warmthL.reset();
+        warmthR.reset();
+        halo.reset();
+        subProbeL.reset();
+        subProbeR.reset();
+        for (auto& s : specStates)
+            s.reset();
+        specEnv.fill(0.0);
+        subPhase = 0.0;
+        subEnv = 0.0;
+        orbitPhase = 0.0;
+        modFreeSeconds = 0.0;
+        modPpq = 0.0;
+        subCorrDot = 1.0e-6;
+        subCorrLL = 1.0e-6;
+        subCorrRR = 1.0e-6;
+        subCorrelation = 1.0;
+        smoothedLimiterGrDb = 0.0;
+        freezeCellIndex = -1;
+        wasFrozen = false;
+        prevTouchActive = false;
+        lastSustain = false;
+        modSources.fill(0.0);
+        lastSends.fill(0.0f);
+    }
+
+    int allocateVoice(int midiNote, int channel, VoiceMode mode, bool isTouch) noexcept TS_NONBLOCKING {
+        if (isTouch) {
+            for (int i = 0; i < kMaxVoices; ++i)
+                if (voices[static_cast<std::size_t>(i)].active && voices[static_cast<std::size_t>(i)].isTouch)
+                    return i;
+        }
+        if (mode != VoiceMode::poly && !isTouch) {
+            for (int i = 0; i < kMaxVoices; ++i)
+                if (voices[static_cast<std::size_t>(i)].active && !voices[static_cast<std::size_t>(i)].isTouch)
+                    return i;
+        }
+        // Re-use same note + channel if retriggered.
+        for (int i = 0; i < kMaxVoices; ++i) {
+            const auto& v = voices[static_cast<std::size_t>(i)];
+            if (v.active && !v.isTouch && v.note == midiNote && (!mpeEnabled || v.channel == channel))
+                return i;
+        }
+        // Free voice.
+        for (int i = 0; i < kMaxVoices; ++i) {
+            if (!voices[static_cast<std::size_t>(i)].active)
+                return i;
+        }
+        // Steal quietest released voice, else oldest voice.
+        int bestIdx = 0;
+        double bestScore = 1.0e9;
+        for (int i = 0; i < kMaxVoices; ++i) {
+            const auto& v = voices[static_cast<std::size_t>(i)];
+            if (v.isTouch)
+                continue;
+            const double score = (v.held ? 10.0 : 0.0) + v.ampEnv.value + static_cast<double>(v.age) * 1.0e-9;
+            if (score < bestScore) {
+                bestScore = score;
+                bestIdx = i;
+            }
+        }
+        return bestIdx;
+    }
+
+    int pickCellForVoice(const Terrain& terrain, double vx, double vy, double radius, MapMode mapMode,
+                         GrainMode grainMode, int spawnIdx) noexcept TS_NONBLOCKING {
+        if (terrain.cellCount <= 0)
+            return 0;
+        if (freezeCellIndex >= 0 && freezeCellIndex < terrain.cellCount)
+            return freezeCellIndex;
+
+        const auto m = static_cast<std::size_t>(std::clamp<int>(static_cast<int>(mapMode), 0, 2));
+        int nearestIdx = 0;
+        int secondIdx = -1;
+        double nearestD2 = 1.0e9;
+        double secondD2 = 1.0e9;
+
+        for (int i = 0; i < terrain.cellCount; ++i) {
+            const auto& site = terrain.cells[static_cast<std::size_t>(i)].maps[m];
+            const double dx = vx - static_cast<double>(site.x);
+            const double dy = vy - static_cast<double>(site.y);
+            const double d2 = dx * dx + dy * dy;
+            if (d2 < nearestD2) {
+                secondD2 = nearestD2;
+                secondIdx = nearestIdx;
+                nearestD2 = d2;
+                nearestIdx = i;
+            } else if (d2 < secondD2) {
+                secondD2 = d2;
+                secondIdx = i;
+            }
+        }
+
+        // Silk mode tracks the cursor's Voronoi cell continuously with zero hop-rate flutter,
+        // gently blending only its immediate neighbor when Radius widens beyond 18%.
+        if (grainMode == GrainMode::silk) {
+            if (secondIdx >= 0 && radius > 0.18 && secondD2 <= (radius * 1.45) * (radius * 1.45)) {
+                const double blendProb = std::clamp((radius - 0.18) * 0.85, 0.0, 0.30);
+                const double u = hba::dsp::frac(static_cast<double>(spawnIdx) * 0.6180339887498949);
+                if (u < blendProb)
+                    return secondIdx;
+            }
+            return nearestIdx;
+        }
+
+        // Prism attack always nails the exact cell directly under the cursor.
+        if (grainMode == GrainMode::prism && spawnIdx == 0)
+            return nearestIdx;
+
+        // Cloud (and Prism sustain): lush golden-ratio spatial swarm across Voronoi cells inside Radius.
+        const double sigma = std::max(0.015, radius * (grainMode == GrainMode::prism ? 0.38 : 0.72));
+        const double inv2Sig2 = 1.0 / (2.0 * sigma * sigma);
+        std::array<double, kMaxCells> weights{};
+        double weightSum = 0.0;
+        for (int i = 0; i < terrain.cellCount; ++i) {
+            const auto& site = terrain.cells[static_cast<std::size_t>(i)].maps[m];
+            const double dx = vx - static_cast<double>(site.x);
+            const double dy = vy - static_cast<double>(site.y);
+            const double d2 = dx * dx + dy * dy;
+            if (d2 <= (radius * 2.2) * (radius * 2.2)) {
+                const double w = std::exp(-d2 * inv2Sig2);
+                weights[static_cast<std::size_t>(i)] = w;
+                weightSum += w;
+            }
+        }
+        if (weightSum <= 1.0e-9)
+            return nearestIdx;
+
+        const double u = hba::dsp::frac(static_cast<double>(spawnIdx) * 0.6180339887498949 + 0.35 * rng.unit());
+        double target = u * weightSum;
+        for (int i = 0; i < terrain.cellCount; ++i) {
+            target -= weights[static_cast<std::size_t>(i)];
+            if (target <= 0.0)
+                return i;
+        }
+        return nearestIdx;
+    }
+
+    void spawnGrain(Voice& voice, const Terrain& terrain, const Params& p, double voiceX, double voiceY,
+                    double totalBendSemi) noexcept TS_NONBLOCKING {
+        if (!terrain.valid())
+            return;
+
+        // Pick a free grain slot, or overwrite the oldest finishing grain.
+        int slot = -1;
+        double oldestFrac = -1.0;
+        for (int i = 0; i < Voice::kMaxGrains; ++i) {
+            const auto& g = voice.grains[static_cast<std::size_t>(i)];
+            if (!g.active) {
+                slot = i;
+                break;
+            }
+            const double frac = g.ageSamples / std::max(1.0, g.lengthSamples);
+            if (frac > oldestFrac) {
+                oldestFrac = frac;
+                slot = i;
+            }
+        }
+        if (slot < 0)
+            return;
+
+        const auto grainMode = static_cast<GrainMode>(p.choice(ParamId::grainMode));
+        const auto mapMode = static_cast<MapMode>(p.choice(ParamId::mapMode));
+        const auto shimMode = static_cast<ShimmerMode>(p.choice(ParamId::shimmerMode));
+        const double grainSizeMs = std::clamp(static_cast<double>(p[ParamId::grainSizeMs]), 18.0, 360.0);
+        const double density = std::clamp(static_cast<double>(p[ParamId::density]), 1.0, 8.0);
+        const double smoothness = std::clamp(static_cast<double>(p[ParamId::smoothness]), 0.0, 1.0);
+        const double pitchLock = std::clamp(static_cast<double>(p[ParamId::pitchLock]), 0.0, 1.0);
+        const double grainPitchSemi = static_cast<double>(p[ParamId::grainPitch]);
+        const double shimmerAmt = std::clamp(static_cast<double>(p[ParamId::shimmer]), 0.0, 1.0);
+        const double spread = std::clamp(static_cast<double>(p[ParamId::stereoSpread]), 0.0, 2.0);
+        const double attackSnap = std::clamp(static_cast<double>(p[ParamId::attackSnap]), 0.0, 1.0);
+        const double cellNorm = std::clamp(static_cast<double>(p[ParamId::cellNorm]), 0.0, 1.0);
+        const double revProb = std::clamp(static_cast<double>(p[ParamId::reverseProb]), 0.0, 1.0);
+        const double octaveShift = 12.0 * std::round(static_cast<double>(p[ParamId::octave]));
+
+        const int cellIdx = pickCellForVoice(terrain, voiceX, voiceY, smRadius, mapMode, grainMode, voice.spawnedCount);
+        voice.lastCellIndex = cellIdx;
+        const auto& cell = terrain.cells[static_cast<std::size_t>(cellIdx)];
+
+        const bool isFirstAttack = (voice.spawnedCount == 0 && grainMode == GrainMode::prism && attackSnap > 0.05);
+        const bool isShimmer = !isFirstAttack && shimmerAmt > 0.02 && (rng.unit() < (0.48 * shimmerAmt));
+        const double shimSemi = isShimmer ? shimmerSemitones(shimMode, voice.spawnedCount) : 0.0;
+
+        // Exact YIN Pitch-Lock playback ratio (log-pitch blended cleanly between raw & cell-F0 normalized!).
+        const double playedMidi = voice.currentMidi + octaveShift + totalBendSemi + grainPitchSemi + shimSemi;
+        const double targetHz = midiToHz(playedMidi);
+        const double cellF0 = (cell.pitchConf > 0.25f && cell.f0Hz > 30.0f) ? static_cast<double>(cell.f0Hz)
+                                                                            : static_cast<double>(terrain.medianF0Hz);
+        const double lockedRate = std::clamp(targetHz / std::max(25.0, cellF0), 0.125, 6.0);
+        const double rawRate = std::clamp(targetHz / 261.625565, 0.125, 6.0);
+        double rate = rawRate * std::pow(lockedRate / rawRate, pitchLock);
+        // Scale rate if user sample rate differs from host sample rate!
+        rate *= (terrain.sampleRate / sr);
+        rate = std::clamp(rate, 0.08, 6.5);
+
+        // Adaptive grain length: snap to integer pitch period in Silk & Prism sustain so COLA never buzzes!
+        double desiredSamples = std::clamp(grainSizeMs * 0.001 * sr, 0.014 * sr, 0.42 * sr);
+        if (grainMode != GrainMode::cloud && !isFirstAttack) {
+            const double outPeriodSamples = sr / std::max(30.0, targetHz);
+            desiredSamples = hba::dsp::snapIntegerPeriodLength(desiredSamples, outPeriodSamples,
+                                                               static_cast<double>(cell.pitchConf));
+        }
+
+        const bool reverse = !isFirstAttack && revProb > 0.01 && (rng.unit() < revProb);
+
+        // Effective window smoothness per mode:
+        double effSmooth = smoothness;
+        if (isFirstAttack)
+            effSmooth = smoothness * (1.0 - 0.85 * attackSnap);
+        else if (grainMode == GrainMode::cloud)
+            effSmooth = std::min(1.0, smoothness + 0.18);
+
+        // Find live reference grain in this voice for rate-aware WSOLA phase alignment!
+        int refIdx = -1;
+        double bestRefCenter = 1.0e9;
+        for (int i = 0; i < Voice::kMaxGrains; ++i) {
+            if (i == slot)
+                continue;
+            const auto& og = voice.grains[static_cast<std::size_t>(i)];
+            if (!og.active || og.isShimmer || og.reverse != reverse)
+                continue;
+            const double frac = og.ageSamples / std::max(1.0, og.lengthSamples);
+            const double distMid = std::abs(frac - 0.45);
+            if (distMid < bestRefCenter) {
+                bestRefCenter = distMid;
+                refIdx = i;
+            }
+        }
+
+        const double maxSafePos = std::max(8.0, static_cast<double>(terrain.frameCount()) - 8.0);
+        const double halfSpan = 0.5 * desiredSamples * rate;
+        double startPos = isFirstAttack ? cell.startSample : (cell.centerSample - 0.35 * halfSpan);
+        startPos = std::clamp(startPos, 2.0, std::max(2.0, maxSafePos - desiredSamples * rate));
+
+        // Stereo pan: tight & coherent in Silk, golden-ratio bloom in Cloud & Shimmer.
+        const double goldenPan = std::sin(static_cast<double>(voice.spawnedCount) * 2.399963229728653);
+        const double modePanScale = (grainMode == GrainMode::silk) ? 0.22 : (isShimmer ? 0.95 : 0.80);
+        const double panSpread = modePanScale * std::min(1.0, spread);
+        const double pan = std::clamp(goldenPan * panSpread, -0.95, 0.95);
+        const double panAngle = 0.25 * hba::dsp::kPi * (pan + 1.0);
+        const double panL = std::cos(panAngle);
+        const double panR = std::sin(panAngle);
+
+        double coherence = 0.0;
+        if (!reverse && !isFirstAttack && refIdx >= 0 && grainMode != GrainMode::cloud) {
+            const auto& ref = voice.grains[static_cast<std::size_t>(refIdx)];
+            const double searchRad = std::clamp(0.75 * std::max<double>(cell.periodSamples, 64.0), 64.0, 640.0);
+            // Align right at the peak of the Hann overlap window (tMid), where constructive/destructive
+            // interference actually determines audio smoothness and loudness!
+            const double overlapRem = std::max(64.0, ref.lengthSamples - ref.ageSamples);
+            const double tMid = std::clamp(0.45 * overlapRem, 32.0, 0.38 * desiredSamples);
+            const double refMidPos = ref.readPos + tMid * ref.rate;
+            const double candMidPos = startPos + tMid * rate;
+            double corr = 0.0;
+            const double bestMid = hba::dsp::bestWsolaAlignedStart(terrain.mono.data(), terrain.frameCount(), refMidPos,
+                                                                   ref.rate, candMidPos, rate, searchRad, &corr);
+            startPos = std::clamp(bestMid - tMid * rate, 2.0, std::max(2.0, maxSafePos - desiredSamples * rate));
+
+            // Empirically measure true stereo pairwise coherence across ALL active overlapping grains
+            // (handles vibrato, chorus detuning, golden-angle pan spread, and arbitrary user recordings).
+            if (!isShimmer) {
+                double rhoSum = 0.0;
+                double weightSum = 0.0;
+                const std::size_t nFrames = terrain.frameCount();
+                for (int gi = 0; gi < Voice::kMaxGrains; ++gi) {
+                    if (gi == slot)
+                        continue;
+                    const auto& og = voice.grains[static_cast<std::size_t>(gi)];
+                    if (!og.active || og.isShimmer)
+                        continue;
+                    const double ogRem = og.lengthSamples - og.ageSamples;
+                    if (ogRem < 64.0)
+                        continue;
+                    const double wOverlap = std::min(ogRem, desiredSamples) / std::max(64.0, desiredSamples);
+                    double dot = 0.0, eOg = 0.0, eCand = 0.0;
+                    const double probeOffsets[3] = {0.25 * ogRem, 0.50 * ogRem, 0.75 * ogRem};
+                    for (double off : probeOffsets) {
+                        for (int k = 0; k < 12; ++k) {
+                            const double dt = off + static_cast<double>(k) * 3.0;
+                            const double op = og.readPos + dt * (og.reverse ? -og.rate : og.rate);
+                            const double cp = startPos + dt * rate;
+                            const double oL = hba::dsp::readCatmullRom(terrain.left.data(), nFrames, op) * og.panL;
+                            const double oR = hba::dsp::readCatmullRom(terrain.right.data(), nFrames, op) * og.panR;
+                            const double cL = hba::dsp::readCatmullRom(terrain.left.data(), nFrames, cp) * panL;
+                            const double cR = hba::dsp::readCatmullRom(terrain.right.data(), nFrames, cp) * panR;
+                            dot += oL * cL + oR * cR;
+                            eOg += oL * oL + oR * oR;
+                            eCand += cL * cL + cR * cR;
+                        }
+                    }
+                    const double denom = std::sqrt(std::max(1.0e-12, eOg * eCand));
+                    rhoSum += wOverlap * std::clamp(dot / denom, -0.35, 0.96);
+                    weightSum += wOverlap;
+                }
+                const double stereoRho = (weightSum > 1.0e-6) ? std::clamp(rhoSum / weightSum, 0.0, 0.94) : 0.30;
+                coherence = (grainMode == GrainMode::silk) ? stereoRho : (0.75 * stereoRho);
+            } else {
+                coherence = 0.04;
+            }
+        } else if (!reverse && !isFirstAttack) {
+            startPos = hba::dsp::snapToNearestExtremaAnchor(terrain.mono.data(), terrain.frameCount(), startPos, 160.0);
+            coherence = (grainMode == GrainMode::silk && !isShimmer) ? 0.30 : 0.04;
+        } else if (reverse) {
+            startPos = std::clamp(cell.centerSample + 0.5 * halfSpan, desiredSamples * rate + 2.0, maxSafePos);
+            coherence = 0.04;
+        }
+
+        // Exact effective overlap (accounting for period-snapped grain length vs nominal scheduled hop!).
+        const double nominalSamples = std::clamp(grainSizeMs * 0.001 * sr, 0.014 * sr, 0.42 * sr);
+        const double actualOverlap = std::clamp(density * (desiredSamples / std::max(64.0, nominalSamples)), 1.0,
+                                                static_cast<double>(Voice::kMaxGrains));
+        const double compGain = hba::dsp::overlapCompensationGain(actualOverlap, coherence, effSmooth,
+                                                                  static_cast<double>(cell.transientness));
+        const double normBoost = 1.0 + cellNorm * (static_cast<double>(cell.normGain) - 1.0);
+        const double shimWeight = isShimmer ? (0.45 + 0.55 * shimmerAmt) : 1.0;
+        const double attackBoost = isFirstAttack ? (1.0 + 0.35 * attackSnap) : 1.0;
+
+        // Per-grain anti-aliasing 1-pole pre-filter when reading upward (ratio > 1.05).
+        double aaCoef = 1.0;
+        if (rate > 1.05) {
+            const double aaFc = std::clamp(0.42 * sr / rate, 1200.0, 0.44 * sr);
+            aaCoef = std::clamp(1.0 - std::exp(-hba::dsp::kTwoPi * aaFc / sr), 0.08, 1.0);
+        }
+
+        auto& g = voice.grains[static_cast<std::size_t>(slot)];
+        g.active = true;
+        g.reverse = reverse;
+        g.isShimmer = isShimmer;
+        g.cellIndex = cellIdx;
+        g.readPos = startPos;
+        g.rate = rate;
+        g.lengthSamples = desiredSamples;
+        g.ageSamples = 0.0;
+        g.gain = compGain * normBoost * shimWeight * attackBoost;
+        g.pan = pan;
+        g.panL = panL;
+        g.panR = panR;
+        g.smoothness = effSmooth;
+        g.transientness = static_cast<double>(cell.transientness);
+        g.aaCoef = aaCoef;
+        g.aaL = 0.0;
+        g.aaR = 0.0;
+
+        ++voice.spawnedCount;
+    }
+};
+
+Engine::Engine() : impl_(std::make_unique<Impl>()) {}
+Engine::~Engine() = default;
+
+void Engine::prepare(double sampleRate, int /*maxBlockSize*/) {
+    sampleRate_ = std::clamp(std::isfinite(sampleRate) ? sampleRate : 48000.0, 8000.0, 192000.0);
+    impl_->prepare(sampleRate_);
+    for (int i = 0; i < kBuiltInSourceCount; ++i)
+        buildSoundscapeTerrain(static_cast<SourceKind>(i), sampleRate_, builtIns_[static_cast<std::size_t>(i)],
+                               static_cast<std::uint64_t>(i + 1));
+}
+
+void Engine::reset() noexcept TS_NONBLOCKING { impl_->reset(); }
+void Engine::setRoutes(const ModRoutes& routes) noexcept TS_NONBLOCKING { impl_->routes = routes; }
+void Engine::setModCurves(const ModCurves& curves) noexcept TS_NONBLOCKING { impl_->curves = curves; }
+void Engine::setOversamplingOverride(int factor) noexcept TS_NONBLOCKING { impl_->oversamplingOverride = factor; }
+
+const Terrain& Engine::builtInTerrain(SourceKind kind) const noexcept {
+    const auto idx = static_cast<std::size_t>(std::clamp<int>(static_cast<int>(kind), 0, kBuiltInSourceCount - 1));
+    return builtIns_[idx];
+}
+
+void Engine::setTouchPlayState(bool active, float x, float y, int midiNote) noexcept {
+    touchX_.store(std::clamp(x, 0.0f, 1.0f), std::memory_order_relaxed);
+    touchY_.store(std::clamp(y, 0.0f, 1.0f), std::memory_order_relaxed);
+    touchNote_.store(std::clamp(midiNote, 24, 96), std::memory_order_relaxed);
+    touchActive_.store(active, std::memory_order_release);
+}
+
+void Engine::noteOn(int midiNote, float velocity, int channel) noexcept TS_NONBLOCKING {
+    const int ch = std::clamp(channel, 1, 16);
+    const int note = std::clamp(midiNote, 0, 127);
+    const float vel = std::clamp(velocity, 0.05f, 1.0f);
+
+    impl_->lastMidiNote = note;
+    impl_->lastVelocity = vel;
+    impl_->noteRetrigSec = impl_->modFreeSeconds;
+    impl_->noteRetrigPpq = impl_->modPpq;
+
+    // Default allocation (VoiceMode resolved in process via held count; mono/legato reuses voice 0 when active).
+    const int idx = impl_->allocateVoice(note, ch, impl_->lastVoiceMode, false);
+    auto& v = impl_->voices[static_cast<std::size_t>(idx)];
+    const bool wasActive = v.active;
+    const bool legatoOverlap = (impl_->lastVoiceMode == VoiceMode::legato) && wasActive && v.held;
+    v.active = true;
+    v.held = true;
+    v.sustained = false;
+    v.isTouch = false;
+    v.note = note;
+    v.channel = ch;
+    v.velocity = vel;
+    v.age = ++impl_->voiceCounter;
+    v.targetMidi = static_cast<double>(note);
+    if (!wasActive) {
+        v.currentMidi = static_cast<double>(impl_->lastMidiNote);
+        if (impl_->voiceCounter <= 1u)
+            v.currentMidi = v.targetMidi;
+        v.spawnCountdown = 0.0;
+        v.spawnedCount = 0;
+        for (auto& g : v.grains)
+            g.active = false;
+        v.prevSumL = 0.0;
+        v.prevSumR = 0.0;
+        v.filtL.reset();
+        v.filtR.reset();
+    }
+    v.mpeBend = impl_->chanBend[static_cast<std::size_t>(ch)];
+    v.mpeSlide = impl_->chanSlide[static_cast<std::size_t>(ch)];
+    v.mpePressure = impl_->chanPressure[static_cast<std::size_t>(ch)];
+    if (!legatoOverlap) {
+        v.ampEnv.trigger();
+        v.modEnv.trigger();
+    }
+}
+
+void Engine::noteOff(int midiNote, int channel) noexcept TS_NONBLOCKING {
+    const int ch = std::clamp(channel, 1, 16);
+    for (auto& v : impl_->voices) {
+        if (!v.active || v.isTouch)
+            continue;
+        if (v.note == midiNote && (!impl_->mpeEnabled || v.channel == ch)) {
+            v.held = false;
+            if (impl_->lastSustain) {
+                v.sustained = true;
+            } else {
+                v.ampEnv.release();
+                v.modEnv.release();
+            }
+        }
+    }
+}
+
+void Engine::allNotesOff() noexcept TS_NONBLOCKING {
+    for (auto& v : impl_->voices) {
+        if (v.active) {
+            v.held = false;
+            v.sustained = false;
+            v.ampEnv.release();
+            v.modEnv.release();
+        }
+    }
+}
+
+void Engine::setChannelPitchBend(int channel, float normBend) noexcept TS_NONBLOCKING {
+    const int ch = std::clamp(channel, 1, 16);
+    const double val = std::clamp(static_cast<double>(normBend), -1.0, 1.0);
+    impl_->chanBend[static_cast<std::size_t>(ch)] = val;
+    for (auto& v : impl_->voices)
+        if (v.active && (!impl_->mpeEnabled || v.channel == ch))
+            v.mpeBend = val;
+}
+
+void Engine::setChannelSlide(int channel, float normSlide) noexcept TS_NONBLOCKING {
+    const int ch = std::clamp(channel, 1, 16);
+    const double val = std::clamp(static_cast<double>(normSlide), -1.0, 1.0);
+    impl_->chanSlide[static_cast<std::size_t>(ch)] = val;
+    for (auto& v : impl_->voices)
+        if (v.active && (!impl_->mpeEnabled || v.channel == ch))
+            v.mpeSlide = val;
+}
+
+void Engine::setChannelPressure(int channel, float pressure) noexcept TS_NONBLOCKING {
+    const int ch = std::clamp(channel, 1, 16);
+    const double val = std::clamp(static_cast<double>(pressure), 0.0, 1.0);
+    impl_->chanPressure[static_cast<std::size_t>(ch)] = val;
+    for (auto& v : impl_->voices)
+        if (v.active && (!impl_->mpeEnabled || v.channel == ch))
+            v.mpePressure = val;
+}
+
+void Engine::setMpeEnabled(bool enabled) noexcept TS_NONBLOCKING { impl_->mpeEnabled = enabled; }
+
+void Engine::process(const Params& params, const Transport& transport, const Expression& expr, float* outL, float* outR,
+                     int numSamples, TelemetrySnapshot* telemetry) noexcept TS_NONBLOCKING {
+    hba::dsp::ScopedFlushDenormals noDenormals;
+    if (numSamples <= 0 || !outL || !outR)
+        return;
+
+    // Pull any newly published user sample terrain wait-free.
+    userTerrainExchange_.pull();
+
+    // Release sustained voices when sustain pedal lifts.
+    if (impl_->lastSustain && !expr.sustain) {
+        for (auto& v : impl_->voices) {
+            if (v.active && v.sustained && !v.held) {
+                v.sustained = false;
+                v.ampEnv.release();
+                v.modEnv.release();
+            }
+        }
+    }
+    impl_->lastSustain = expr.sustain;
+
+    // Handle direct mouse Voronoi Touch Play voice!
+    const bool tNow = touchActive_.load(std::memory_order_acquire) && params.on(ParamId::touchPlay);
+    if (tNow && !impl_->prevTouchActive) {
+        const int idx = impl_->allocateVoice(touchNote_.load(std::memory_order_relaxed), 1, VoiceMode::poly, true);
+        auto& v = impl_->voices[static_cast<std::size_t>(idx)];
+        v.active = true;
+        v.held = true;
+        v.sustained = false;
+        v.isTouch = true;
+        v.note = touchNote_.load(std::memory_order_relaxed);
+        v.channel = 1;
+        v.velocity = 0.85f;
+        v.age = ++impl_->voiceCounter;
+        v.currentMidi = static_cast<double>(v.note);
+        v.targetMidi = v.currentMidi;
+        v.spawnCountdown = 0.0;
+        v.spawnedCount = 0;
+        for (auto& g : v.grains)
+            g.active = false;
+        v.filtL.reset();
+        v.filtR.reset();
+        v.ampEnv.trigger();
+        v.modEnv.trigger();
+    } else if (!tNow && impl_->prevTouchActive) {
+        for (auto& v : impl_->voices) {
+            if (v.active && v.isTouch) {
+                v.held = false;
+                v.ampEnv.release();
+                v.modEnv.release();
+            }
+        }
+    }
+    impl_->prevTouchActive = tNow;
+
+    // Resolve active Terrain (fall back cleanly to Glass Choir if User Sample isn't loaded yet).
+    const auto srcKind = static_cast<SourceKind>(params.choice(ParamId::source));
+    const Terrain& userTerr = userTerrainExchange_.current();
+    const Terrain& terrain =
+        (srcKind == SourceKind::userSample && userTerr.valid())
+            ? userTerr
+            : builtIns_[static_cast<std::size_t>(std::clamp<int>(
+                  srcKind == SourceKind::userSample ? 0 : static_cast<int>(srcKind), 0, kBuiltInSourceCount - 1))];
+
+    const double bpm =
+        std::clamp(std::isfinite(transport.bpm) && transport.bpm > 20.0 ? transport.bpm : 120.0, 20.0, 300.0);
+    const double beatsPerSec = bpm / 60.0;
+    const double dtBlock = static_cast<double>(numSamples) / impl_->sr;
+    if (transport.playing)
+        impl_->modPpq = transport.ppq;
+    else
+        impl_->modPpq += dtBlock * beatsPerSec;
+    impl_->modFreeSeconds += dtBlock;
+
+    // Advance geometric Orbit phase (Free Hz or host-tempo synced bars).
+    const auto orbitShape = static_cast<OrbitShape>(params.choice(ParamId::orbitShape));
+    const bool orbitSynced = params.choice(ParamId::orbitSync) == 1;
+    double orbitHz = static_cast<double>(params[ParamId::orbitRate]);
+    if (orbitSynced) {
+        const double q = kOrbitBarQuarters[static_cast<std::size_t>(params.choice(ParamId::orbitBars))];
+        orbitHz = beatsPerSec / std::max(0.25, q);
+    }
+    impl_->orbitPhase = hba::dsp::frac(impl_->orbitPhase + dtBlock * orbitHz);
+
+    // Compute representative envelope & active note for block-level modulation sources.
+    double maxModEnv = 0.0;
+    double maxAmpEnv = 0.0;
+    bool anyHeld = false;
+    for (const auto& v : impl_->voices) {
+        if (!v.active)
+            continue;
+        maxModEnv = std::max(maxModEnv, v.modEnv.value);
+        maxAmpEnv = std::max(maxAmpEnv, v.ampEnv.value);
+        anyHeld = anyHeld || v.held || v.sustained;
+    }
+
+    const OrbitPoint rawOrb =
+        evaluateOrbit(orbitShape, impl_->orbitPhase, static_cast<double>(params[ParamId::orbitDepth]));
+    // Populate modulation sources and run shared hba::core::runModulators!
+    for (int m = 0; m < kMacroCount; ++m)
+        impl_->modSources[static_cast<std::size_t>(macroSource(m))] = static_cast<double>(params[macroParam(m)]);
+    impl_->modSources[static_cast<std::size_t>(ModSource::env)] = maxModEnv;
+    impl_->modSources[static_cast<std::size_t>(ModSource::orbitX)] = std::clamp(rawOrb.dx / 0.34, -1.0, 1.0);
+    impl_->modSources[static_cast<std::size_t>(ModSource::orbitY)] = std::clamp(rawOrb.dy / 0.34, -1.0, 1.0);
+    impl_->modSources[static_cast<std::size_t>(ModSource::key)] =
+        std::clamp((static_cast<double>(impl_->lastMidiNote) - 60.0) / 48.0, -1.0, 1.0);
+    impl_->modSources[static_cast<std::size_t>(ModSource::vel)] = static_cast<double>(impl_->lastVelocity);
+    impl_->modSources[static_cast<std::size_t>(ModSource::bend)] = static_cast<double>(expr.pitchBend);
+    impl_->modSources[static_cast<std::size_t>(ModSource::wheel)] = static_cast<double>(expr.modWheel);
+    impl_->modSources[static_cast<std::size_t>(ModSource::slide)] = static_cast<double>(expr.slide);
+    impl_->modSources[static_cast<std::size_t>(ModSource::pressure)] = static_cast<double>(expr.pressure);
+
+    const double notePpqElapsed = std::max(0.0, impl_->modPpq - impl_->noteRetrigPpq);
+    const double noteSecElapsed = std::max(0.0, impl_->modFreeSeconds - impl_->noteRetrigSec);
+    const hba::dsp::LaneClock laneClock{impl_->modPpq, notePpqElapsed, anyHeld ? -1.0 : notePpqElapsed,
+                                        impl_->modFreeSeconds, noteSecElapsed};
+    double motionScale = static_cast<double>(params[ParamId::motion]);
+    const auto liveMods = hba::core::runModulators<MotionTraits>(params, impl_->routes, impl_->curves, laneClock,
+                                                                 impl_->modSources, motionScale);
+
+    const auto sums = Matrix::sums(impl_->routes, impl_->modSources, impl_->lastSends);
+    const Params played = Matrix::apply(params, sums);
+
+    // Handle Freeze latch on current nearest cell.
+    const bool frozenNow = played.on(ParamId::freeze);
+    const auto mapMode = static_cast<MapMode>(played.choice(ParamId::mapMode));
+    if (frozenNow && !impl_->wasFrozen) {
+        impl_->freezeCellIndex = terrain.nearestCell(static_cast<double>(played[ParamId::cursorX]),
+                                                     static_cast<double>(played[ParamId::cursorY]), mapMode);
+    } else if (!frozenNow) {
+        impl_->freezeCellIndex = -1;
+    }
+    impl_->wasFrozen = frozenNow;
+
+    const auto voiceMode = static_cast<VoiceMode>(played.choice(ParamId::voiceMode));
+    impl_->lastVoiceMode = voiceMode;
+    const auto glideMode = static_cast<GlideMode>(played.choice(ParamId::glideMode));
+    const double glideMs = static_cast<double>(played[ParamId::glideMs]);
+    const double glideCoef = (glideMs > 0.2) ? expCoefFromMs(glideMs, impl_->sr) : 1.0;
+    const double bendRangeSemi =
+        static_cast<double>(kBendSemitones[static_cast<std::size_t>(played.choice(ParamId::bendRange))]);
+    const auto filterModel = filterModelAt(played.choice(ParamId::filterModel));
+    const double filtRes = std::clamp(static_cast<double>(played[ParamId::filterRes]), 0.0, 1.0);
+    const double filtShape = std::clamp(static_cast<double>(played[ParamId::filterShape]), 0.0, 1.0);
+    const double filtEnvAmt = std::clamp(static_cast<double>(played[ParamId::filterEnvAmt]), -1.0, 1.0);
+    const double keyTrack = std::clamp(static_cast<double>(played[ParamId::filterKeyTrack]), 0.0, 1.0);
+    const double velSens = std::clamp(static_cast<double>(played[ParamId::velSens]), 0.0, 1.0);
+    const double subSplitHz = std::clamp(static_cast<double>(played[ParamId::subSplitHz]), 50.0, 220.0);
+    const bool subLockOn = played.on(ParamId::subLock);
+    const auto subOct = static_cast<SubOctave>(played.choice(ParamId::subOctave));
+    const double haloDecayMs = std::clamp(static_cast<double>(played[ParamId::haloDecay]), 120.0, 8000.0);
+    const double haloDampHz = std::clamp(static_cast<double>(played[ParamId::haloDamp]), 800.0, 16000.0);
+    const double haloShim = std::clamp(static_cast<double>(played[ParamId::haloShimmer]), 0.0, 1.0);
+    const double haloWidth = std::clamp(static_cast<double>(played[ParamId::haloWidth]), 0.0, 2.0);
+    const double jitter = std::clamp(static_cast<double>(played[ParamId::jitter]), 0.0, 1.0);
+    const bool limitOn = played.on(ParamId::limit);
+    const double ceilingLin = std::pow(10.0, static_cast<double>(played[ParamId::ceiling]) * 0.05);
+    const double outGainTarget = std::pow(10.0, static_cast<double>(played[ParamId::outputGain]) * 0.05);
+    const int osFactor = (impl_->oversamplingOverride > 0)
+                             ? std::clamp(impl_->oversamplingOverride, 1, 4)
+                             : kQualityFactors[static_cast<std::size_t>(played.choice(ParamId::quality))];
+    const hba::dsp::FilterRate& activeRate =
+        (osFactor >= 4) ? impl_->filtRate4x : (osFactor == 2 ? impl_->filtRate2x : impl_->filtRate);
+
+    const double ampA = static_cast<double>(played[ParamId::ampAttack]);
+    const double ampD = static_cast<double>(played[ParamId::ampDecay]);
+    const double ampS = static_cast<double>(played[ParamId::ampSustain]);
+    const double ampR = static_cast<double>(played[ParamId::ampRelease]);
+    const double modA = static_cast<double>(played[ParamId::envAttack]);
+    const double modD = static_cast<double>(played[ParamId::envDecay]);
+    const double modS = static_cast<double>(played[ParamId::envSustain]);
+    const double modR = static_cast<double>(played[ParamId::envRelease]);
+
+    const double smoothCoef = expCoefFromMs(14.0, impl_->sr);
+    const double subGlideCoef = expCoefFromMs(12.0, impl_->sr);
+    const double lrCoefsG = subSplitHz;
+    const auto lrCoefs = hba::dsp::butterworth(lrCoefsG, impl_->sr);
+    const auto subProbeCoefs = hba::dsp::butterworth(std::min(subSplitHz, 120.0), impl_->sr);
+
+    const double targetCurX = std::clamp(static_cast<double>(played[ParamId::cursorX]), 0.0, 1.0);
+    const double targetCurY = std::clamp(static_cast<double>(played[ParamId::cursorY]), 0.0, 1.0);
+    const double targetRad = std::clamp(static_cast<double>(played[ParamId::radius]), 0.02, 0.60);
+    const double targetCut = std::clamp(static_cast<double>(played[ParamId::filterCutoff]), 20.0, 18000.0);
+    const double targetWarm = std::clamp(static_cast<double>(played[ParamId::warmth]), 0.0, 1.0);
+    const double targetSub = std::clamp(static_cast<double>(played[ParamId::subLevel]), 0.0, 1.0);
+    const double targetHalo = std::clamp(static_cast<double>(played[ParamId::haloMix]), 0.0, 1.0);
+
+    const double orbDepth = std::clamp(static_cast<double>(played[ParamId::orbitDepth]), 0.0, 1.0);
+    const double orbInc = orbitHz / impl_->sr;
+
+    // Enforce Mono/Legato voice trimming cleanly if switched mid-chord.
+    if (voiceMode != VoiceMode::poly) {
+        int newest = -1;
+        std::uint64_t newestAge = 0u;
+        for (int i = 0; i < Impl::kMaxVoices; ++i) {
+            const auto& v = impl_->voices[static_cast<std::size_t>(i)];
+            if (v.active && !v.isTouch && v.held && v.age > newestAge) {
+                newestAge = v.age;
+                newest = i;
+            }
+        }
+        if (newest >= 0) {
+            for (int i = 0; i < Impl::kMaxVoices; ++i) {
+                auto& v = impl_->voices[static_cast<std::size_t>(i)];
+                if (i != newest && v.active && !v.isTouch && v.held) {
+                    v.held = false;
+                    v.ampEnv.release();
+                    v.modEnv.release();
+                }
+            }
+        }
+    }
+
+    float blockPeakL = 0.0f;
+    float blockPeakR = 0.0f;
+    double blockSq = 0.0;
+    double minLimGain = 1.0;
+
+    for (int s = 0; s < numSamples; ++s) {
+        impl_->smCursorX += smoothCoef * (targetCurX - impl_->smCursorX);
+        impl_->smCursorY += smoothCoef * (targetCurY - impl_->smCursorY);
+        impl_->smRadius += smoothCoef * (targetRad - impl_->smRadius);
+        impl_->smCutoff += smoothCoef * (targetCut - impl_->smCutoff);
+        impl_->smWarmth += smoothCoef * (targetWarm - impl_->smWarmth);
+        impl_->smSubLevel += smoothCoef * (targetSub - impl_->smSubLevel);
+        impl_->smHaloMix += smoothCoef * (targetHalo - impl_->smHaloMix);
+        impl_->smOutGain += smoothCoef * (outGainTarget - impl_->smOutGain);
+
+        const double sampleOrbPhase =
+            hba::dsp::frac(impl_->orbitPhase - dtBlock * orbitHz + static_cast<double>(s) * orbInc);
+        const OrbitPoint orb = evaluateOrbit(orbitShape, sampleOrbPhase, orbDepth);
+
+        double voiceBusL = 0.0;
+        double voiceBusR = 0.0;
+        double lowestMidi = 999.0;
+        double lowestEnv = 0.0;
+
+        const bool updateCoefs = (s & 15) == 0;
+        const double density = std::clamp(static_cast<double>(played[ParamId::density]), 1.0, 8.0);
+        const double baseGrainSamples = std::clamp(
+            static_cast<double>(played[ParamId::grainSizeMs]) * 0.001 * impl_->sr, 0.014 * impl_->sr, 0.42 * impl_->sr);
+        const auto gMode = static_cast<GrainMode>(played.choice(ParamId::grainMode));
+
+        for (int vi = 0; vi < Impl::kMaxVoices; ++vi) {
+            auto& v = impl_->voices[static_cast<std::size_t>(vi)];
+            if (!v.active)
+                continue;
+
+            const double aEnv = v.ampEnv.tick(ampA, ampD, ampS, ampR, impl_->sr);
+            const double mEnv = v.modEnv.tick(modA, modD, modS, modR, impl_->sr);
+            if (!v.ampEnv.isActive()) {
+                v.active = false;
+                continue;
+            }
+
+            // Smooth pitch glide (Always or Legato).
+            const bool doGlide = (glideMode == GlideMode::always) || (v.spawnedCount > 0);
+            if (doGlide)
+                v.currentMidi += glideCoef * (v.targetMidi - v.currentMidi);
+            else
+                v.currentMidi = v.targetMidi;
+
+            const double vBend = (impl_->mpeEnabled ? v.mpeBend : static_cast<double>(expr.pitchBend)) * bendRangeSemi;
+            const double vSlide = impl_->mpeEnabled ? v.mpeSlide : static_cast<double>(expr.slide);
+            const double vPress = impl_->mpeEnabled ? v.mpePressure : static_cast<double>(expr.pressure);
+
+            const double baseX =
+                v.isTouch ? static_cast<double>(touchX_.load(std::memory_order_relaxed)) : impl_->smCursorX;
+            const double baseY =
+                v.isTouch ? static_cast<double>(touchY_.load(std::memory_order_relaxed)) : impl_->smCursorY;
+            const double vx = std::clamp(baseX + orb.dx, 0.01, 0.99);
+            const double vy = std::clamp(baseY + orb.dy + (impl_->mpeEnabled ? 0.35 * vSlide : 0.0), 0.01, 0.99);
+            v.cursorX = vx;
+            v.cursorY = vy;
+
+            // Track lowest active MIDI voice for phase-locked Mono Sub Anchor!
+            const double effectiveMidi =
+                v.currentMidi + 12.0 * std::round(static_cast<double>(played[ParamId::octave])) + vBend;
+            if (effectiveMidi < lowestMidi) {
+                lowestMidi = effectiveMidi;
+                lowestEnv = aEnv * (1.0 - velSens + velSens * static_cast<double>(v.velocity));
+            }
+
+            // Grain scheduler (phase-safe COLA spacing with optional gentle jitter).
+            v.spawnCountdown -= 1.0;
+            if (v.spawnCountdown <= 0.0) {
+                impl_->spawnGrain(v, terrain, played, vx, vy, vBend);
+                const double baseHop = std::max(64.0, baseGrainSamples / density);
+                const double jitScale = (gMode == GrainMode::silk) ? 0.08 : 0.30;
+                const double hop = baseHop * (1.0 + jitScale * jitter * impl_->rng.bipolar());
+                v.spawnCountdown = std::max(48.0, hop);
+            }
+
+            // Sum active extrema-locked grains for this voice.
+            double gSumL = 0.0;
+            double gSumR = 0.0;
+            for (int gi = 0; gi < Voice::kMaxGrains; ++gi) {
+                auto& g = v.grains[static_cast<std::size_t>(gi)];
+                if (!g.active)
+                    continue;
+                const double u = g.ageSamples / std::max(1.0, g.lengthSamples);
+                if (u >= 1.0) {
+                    g.active = false;
+                    continue;
+                }
+                const double w = hba::dsp::adaptiveGrainWindow(u, g.smoothness, g.transientness) * g.gain;
+                const double rawL = hba::dsp::readCatmullRom(terrain.left.data(), terrain.frameCount(), g.readPos);
+                const double rawR = hba::dsp::readCatmullRom(terrain.right.data(), terrain.frameCount(), g.readPos);
+
+                // Per-grain upward-pitch anti-aliasing smoothing (unity bypass when rate <= 1.05).
+                g.aaL += g.aaCoef * (rawL - g.aaL);
+                g.aaR += g.aaCoef * (rawR - g.aaR);
+                const double mono = 0.5 * (g.aaL + g.aaR);
+                const double side = 0.5 * (g.aaL - g.aaR);
+                const double sigL = (mono + side) * g.panL;
+                const double sigR = (mono - side) * g.panR;
+
+                gSumL += sigL * w;
+                gSumR += sigR * w;
+
+                g.readPos += g.reverse ? -g.rate : g.rate;
+                if (g.readPos < 1.0)
+                    g.readPos = 1.0;
+                else if (g.readPos > static_cast<double>(terrain.frameCount() - 2u))
+                    g.readPos = static_cast<double>(terrain.frameCount() - 2u);
+                g.ageSamples += 1.0;
+            }
+
+            // Per-voice 23-model Studio Filter (updated every 16 samples -> exact, zero zipper, low CPU).
+            if (updateCoefs) {
+                const double ktOct = keyTrack * ((effectiveMidi - 60.0) / 12.0);
+                const double envOct = filtEnvAmt * 4.8 * mEnv * (0.4 + 0.6 * static_cast<double>(v.velocity));
+                const double pressOct = impl_->mpeEnabled ? (1.8 * vPress) : 0.0;
+                const double cutHz =
+                    std::clamp(impl_->smCutoff * std::pow(2.0, ktOct + envOct + pressOct), 20.0, 19500.0);
+                v.filtCoefs.set({filterModel, cutHz, filtRes, filtShape}, activeRate);
+            }
+
+            double fL = gSumL;
+            double fR = gSumR;
+            if (osFactor == 1) {
+                fL = v.filtL.process(v.filtCoefs, gSumL, -1.0);
+                fR = v.filtR.process(v.filtCoefs, gSumR, +1.0);
+            } else {
+                const double invOs = 1.0 / static_cast<double>(osFactor);
+                double accL = 0.0, accR = 0.0;
+                for (int k = 1; k <= osFactor; ++k) {
+                    const double frac = static_cast<double>(k) * invOs;
+                    const double inL = v.prevSumL + frac * (gSumL - v.prevSumL);
+                    const double inR = v.prevSumR + frac * (gSumR - v.prevSumR);
+                    accL += v.filtL.process(v.filtCoefs, inL, -1.0);
+                    accR += v.filtR.process(v.filtCoefs, inR, +1.0);
+                }
+                fL = accL * invOs;
+                fR = accR * invOs;
+            }
+            v.prevSumL = gSumL;
+            v.prevSumR = gSumR;
+
+            const double velGain = (1.0 - velSens) + velSens * static_cast<double>(v.velocity);
+            const double voiceGain = aEnv * velGain * 0.62;
+            voiceBusL += fL * voiceGain;
+            voiceBusR += fR * voiceGain;
+        }
+
+        // Lowest-Note Phase-Locked Mono Sub Anchor.
+        if (lowestMidi < 500.0) {
+            const double octOff = (subOct == SubOctave::down) ? -12.0 : (subOct == SubOctave::up ? 12.0 : 0.0);
+            const double targetSubHz = std::clamp(midiToHz(lowestMidi + octOff), 24.0, 260.0);
+            impl_->subHz += subGlideCoef * (targetSubHz - impl_->subHz);
+        }
+        impl_->subEnv += expCoefFromMs(8.0, impl_->sr) * (lowestEnv - impl_->subEnv);
+        impl_->subPhase += hba::dsp::kTwoPi * impl_->subHz / impl_->sr;
+        if (impl_->subPhase >= hba::dsp::kTwoPi)
+            impl_->subPhase -= hba::dsp::kTwoPi;
+        const double subOsc = (std::sin(impl_->subPhase) + 0.06 * std::sin(2.0 * impl_->subPhase)) * impl_->subEnv *
+                              impl_->smSubLevel * 0.48;
+
+        // 24 dB/oct Linkwitz-Riley Mono Sub Split: Low (< subSplitHz) vs High (> subSplitHz).
+        double loL = 0.0, hiL = 0.0, loR = 0.0, hiR = 0.0;
+        impl_->splitL.process(lrCoefs, voiceBusL, loL, hiL);
+        impl_->splitR.process(lrCoefs, voiceBusR, loR, hiR);
+
+        // Analytic RMS-compensated ADAA2 Warmth on upper band only (preserves ultra-clean mono sub!).
+        if (impl_->smWarmth > 1.0e-4) {
+            const double drive = 1.0 + 4.8 * impl_->smWarmth;
+            const double comp = 1.0 / (1.0 + 0.58 * impl_->smWarmth);
+            const double satL = impl_->warmthL.process(hiL * drive) * comp;
+            const double satR = impl_->warmthR.process(hiR * drive) * comp;
+            hiL += impl_->smWarmth * (satL - hiL);
+            hiR += impl_->smWarmth * (satR - hiR);
+        }
+
+        // 8x8 Kronecker Unitary Diffusion Halo strictly on the upper band (> subSplitHz)!
+        double haloL = 0.0, haloR = 0.0;
+        impl_->halo.process(hiL, hiR, haloDecayMs, haloDampHz, haloShim, haloL, haloR);
+        const double dryMix = std::cos(0.5 * hba::dsp::kPi * impl_->smHaloMix);
+        const double wetMix = std::sin(0.5 * hba::dsp::kPi * impl_->smHaloMix);
+        double upL = hiL * dryMix + haloL * wetMix;
+        double upR = hiR * dryMix + haloR * wetMix;
+
+        // Stereo Mid/Side Width strictly on upper band.
+        const double mid = 0.5 * (upL + upR);
+        const double side = 0.5 * (upL - upR) * haloWidth;
+        upL = mid + side;
+        upR = mid - side;
+
+        // Recombine Mono-Locked Low Band + Sub Anchor + Upper Stereo Band.
+        double finalL = 0.0, finalR = 0.0;
+        if (subLockOn) {
+            // Scrub any post-saturation / post-halo stereo sub bleed below Sub Split with LR4 HP.
+            const double cleanUpL = impl_->postSubHpL.process(lrCoefs, upL);
+            const double cleanUpR = impl_->postSubHpR.process(lrCoefs, upR);
+            const double monoLow = 0.5 * (loL + loR) + subOsc;
+            finalL = monoLow + cleanUpL;
+            finalR = monoLow + cleanUpR;
+        } else {
+            finalL = loL + subOsc + upL;
+            finalR = loR + subOsc + upR;
+        }
+
+        finalL *= impl_->smOutGain;
+        finalR *= impl_->smOutGain;
+
+        // Linked C^2 0-sample output safety ceiling.
+        if (limitOn) {
+            const double knee = ceilingLin * 0.82;
+            const double gLim = hba::dsp::softClipLinked(finalL, finalR, knee, ceilingLin);
+            minLimGain = std::min(minLimGain, gLim);
+        }
+
+        outL[s] = static_cast<float>(finalL);
+        outR[s] = static_cast<float>(finalR);
+
+        blockPeakL = std::max(blockPeakL, std::abs(outL[s]));
+        blockPeakR = std::max(blockPeakR, std::abs(outR[s]));
+        blockSq += 0.5 * (finalL * finalL + finalR * finalR);
+
+        // Live telemetry measurement (sub correlation + 32-band spectrum only when UI reads telemetry!).
+        if (telemetry) {
+            const double sL = impl_->subProbeL.process(subProbeCoefs, finalL);
+            const double sR = impl_->subProbeR.process(subProbeCoefs, finalR);
+            constexpr double kCorrAlpha = 0.002;
+            impl_->subCorrDot += kCorrAlpha * (sL * sR - impl_->subCorrDot);
+            impl_->subCorrLL += kCorrAlpha * (sL * sL - impl_->subCorrLL);
+            impl_->subCorrRR += kCorrAlpha * (sR * sR - impl_->subCorrRR);
+
+            const double monoSample = 0.5 * (finalL + finalR);
+            if ((s & 3) == 0) {
+                for (int b = 0; b < kTelemetrySpecBins; ++b) {
+                    const double bp = impl_->specStates[static_cast<std::size_t>(b)].bandpass(
+                        impl_->specCoefs[static_cast<std::size_t>(b)], monoSample);
+                    const double mag = std::abs(bp);
+                    auto& e = impl_->specEnv[static_cast<std::size_t>(b)];
+                    e += (mag > e ? 0.14 : 0.025) * (mag - e);
+                }
+            }
+        }
+    }
+
+    if (telemetry) {
+        const double denom = std::sqrt(std::max(1.0e-12, impl_->subCorrLL * impl_->subCorrRR));
+        impl_->subCorrelation = (denom > 1.0e-7) ? std::clamp(impl_->subCorrDot / denom, -1.0, 1.0) : 1.0;
+        const double grDb = (minLimGain < 0.9999) ? (20.0 * std::log10(std::max(1.0e-4, minLimGain))) : 0.0;
+        impl_->smoothedLimiterGrDb +=
+            (grDb < impl_->smoothedLimiterGrDb ? 0.45 : 0.08) * (grDb - impl_->smoothedLimiterGrDb);
+
+        telemetry->peakL = blockPeakL;
+        telemetry->peakR = blockPeakR;
+        telemetry->rmsDb =
+            static_cast<float>(10.0 * std::log10(std::max(1.0e-10, blockSq / static_cast<double>(numSamples))));
+        telemetry->limiterGrDb = static_cast<float>(impl_->smoothedLimiterGrDb);
+        telemetry->subCorrelation = static_cast<float>(impl_->subCorrelation);
+        telemetry->cursorX = static_cast<float>(impl_->smCursorX);
+        telemetry->cursorY = static_cast<float>(impl_->smCursorY);
+        const OrbitPoint orbNow = evaluateOrbit(orbitShape, impl_->orbitPhase, orbDepth);
+        telemetry->orbitX = static_cast<float>(std::clamp(impl_->smCursorX + orbNow.dx, 0.01, 0.99));
+        telemetry->orbitY = static_cast<float>(std::clamp(impl_->smCursorY + orbNow.dy, 0.01, 0.99));
+        telemetry->orbitPhase = static_cast<float>(impl_->orbitPhase);
+        telemetry->effectiveRadius = static_cast<float>(impl_->smRadius);
+        telemetry->effectiveCutoffHz = static_cast<float>(impl_->smCutoff);
+        telemetry->ampEnvPeak = static_cast<float>(maxAmpEnv);
+        telemetry->modEnvPeak = static_cast<float>(maxModEnv);
+        telemetry->terrainGeneration = terrain.generation;
+        telemetry->hasUserSample = userTerr.valid();
+        telemetry->sampleRate = static_cast<float>(impl_->sr);
+        telemetry->oversampling = osFactor;
+        telemetry->frozenCell = impl_->freezeCellIndex;
+        telemetry->modSends = impl_->lastSends;
+        for (std::size_t si = 0; si < kModSourceCount; ++si)
+            telemetry->source[si] = static_cast<float>(impl_->modSources[si]);
+        telemetry->modulated = Matrix::shown(params, sums);
+
+        for (int m = 0; m < kModCount; ++m) {
+            const auto mi = static_cast<std::size_t>(m);
+            const auto time = hba::dsp::resolveLaneTime(liveMods, m);
+            telemetry->modTime[mi] = time;
+            telemetry->modPhases[mi] = static_cast<float>(hba::dsp::resolveLanePhase(liveMods, m, laneClock));
+            telemetry->modValues[mi] =
+                static_cast<float>(impl_->modSources[static_cast<std::size_t>(modulatorSource(m))]);
+            telemetry->modClock[mi] = time.mode == ModMode::freeRun      ? laneClock.freeSec
+                                      : time.mode == ModMode::freeRetrig ? laneClock.noteSec
+                                      : time.mode == ModMode::sync       ? laneClock.hostPpq
+                                                                         : laneClock.notePpq;
+        }
+
+        // Fill active voice orbs & active grain dots for luminous Voronoi tendrils!
+        const auto mIdx = static_cast<std::size_t>(std::clamp<int>(static_cast<int>(mapMode), 0, 2));
+        int activeV = 0;
+        int grainCursor = 0;
+        int heroCell = terrain.nearestCell(static_cast<double>(telemetry->orbitX),
+                                           static_cast<double>(telemetry->orbitY), mapMode);
+        double heroGrainStart = (terrain.valid() && heroCell < terrain.cellCount)
+                                    ? terrain.cells[static_cast<std::size_t>(heroCell)].startSample
+                                    : 0.0;
+        double heroGrainLen =
+            std::clamp(static_cast<double>(played[ParamId::grainSizeMs]) * 0.001 * impl_->sr, 256.0, 0.36 * impl_->sr);
+        double heroSmooth = static_cast<double>(played[ParamId::smoothness]);
+        double heroTrans = (terrain.valid() && heroCell < terrain.cellCount)
+                               ? static_cast<double>(terrain.cells[static_cast<std::size_t>(heroCell)].transientness)
+                               : 0.0;
+
+        for (int vi = 0; vi < Impl::kMaxVoices; ++vi) {
+            const auto& v = impl_->voices[static_cast<std::size_t>(vi)];
+            auto& orbOut = telemetry->voices[static_cast<std::size_t>(vi)];
+            orbOut.active = v.active;
+            if (!v.active)
+                continue;
+            ++activeV;
+            orbOut.x = static_cast<float>(v.cursorX);
+            orbOut.y = static_cast<float>(v.cursorY);
+            orbOut.env = static_cast<float>(v.ampEnv.value);
+            orbOut.pitchHz = static_cast<float>(midiToHz(v.currentMidi));
+
+            for (int gi = 0; gi < Voice::kMaxGrains && grainCursor < kTelemetryMaxGrains; ++gi) {
+                const auto& g = v.grains[static_cast<std::size_t>(gi)];
+                if (!g.active || g.cellIndex < 0 || g.cellIndex >= terrain.cellCount)
+                    continue;
+                const auto& site = terrain.cells[static_cast<std::size_t>(g.cellIndex)].maps[mIdx];
+                const double u = std::clamp(g.ageSamples / std::max(1.0, g.lengthSamples), 0.0, 1.0);
+                const double w = hba::dsp::adaptiveGrainWindow(u, g.smoothness, g.transientness);
+                auto& dot = telemetry->grains[static_cast<std::size_t>(grainCursor++)];
+                dot.cellIndex = g.cellIndex;
+                dot.voiceIndex = vi;
+                dot.x = site.x;
+                dot.y = site.y;
+                dot.amp = static_cast<float>(std::clamp(w * v.ampEnv.value, 0.0, 1.0));
+                dot.pan = static_cast<float>(g.pan);
+                dot.shimmer = g.isShimmer;
+
+                if (grainCursor == 1) {
+                    heroCell = g.cellIndex;
+                    heroGrainStart = std::max(0.0, g.readPos - (g.reverse ? 0.0 : g.ageSamples * g.rate));
+                    heroGrainLen = g.lengthSamples * g.rate;
+                    heroSmooth = g.smoothness;
+                    heroTrans = g.transientness;
+                }
+            }
+        }
+        telemetry->activeVoices = activeV;
+        telemetry->activeGrainCount = grainCursor;
+        telemetry->active = (activeV > 0) || (blockPeakL > 1.0e-4f) || (blockPeakR > 1.0e-4f);
+        telemetry->activeCellIndex = heroCell;
+        if (terrain.valid() && heroCell >= 0 && heroCell < terrain.cellCount) {
+            const auto& hc = terrain.cells[static_cast<std::size_t>(heroCell)];
+            telemetry->activeCellF0Hz = hc.f0Hz;
+            telemetry->activeCellBright = hc.brightness;
+            telemetry->activeCellTrans = hc.transientness;
+        }
+
+        // Fill zoomed grain waveform + active adaptive window curve for the Grain Prism display!
+        for (int k = 0; k < kTelemetryWavePts; ++k) {
+            const double u = static_cast<double>(k) / static_cast<double>(kTelemetryWavePts - 1);
+            const double pos = heroGrainStart + u * heroGrainLen;
+            telemetry->grainWave[static_cast<std::size_t>(k)] =
+                terrain.valid()
+                    ? static_cast<float>(hba::dsp::readCatmullRom(terrain.mono.data(), terrain.frameCount(), pos))
+                    : 0.0f;
+            telemetry->grainWindow[static_cast<std::size_t>(k)] =
+                static_cast<float>(hba::dsp::adaptiveGrainWindow(u, heroSmooth, heroTrans));
+        }
+
+        for (int b = 0; b < kTelemetrySpecBins; ++b) {
+            const double db = 20.0 * std::log10(std::max(1.0e-5, impl_->specEnv[static_cast<std::size_t>(b)] * 4.5));
+            telemetry->spectrum[static_cast<std::size_t>(b)] =
+                static_cast<float>(std::clamp((db + 66.0) / 66.0, 0.0, 1.0));
+        }
+    }
+}
+
+double Engine::tailSeconds(const Params& params, const ModRoutes& /*routes*/) const noexcept {
+    // Amp release to -90 dBFS (~1.5x RT60) + Kronecker Halo RT60*1.55 when Halo Mix > 0.
+    const double ampRelSec = static_cast<double>(params[ParamId::ampRelease]) * 0.001 * 1.65;
+    const double haloMix = static_cast<double>(params[ParamId::haloMix]);
+    const double haloSec = (haloMix > 1.0e-3) ? (static_cast<double>(params[ParamId::haloDecay]) * 0.001 * 1.65) : 0.0;
+    return std::clamp(ampRelSec + haloSec + 0.08, 0.10, 22.0);
+}
+
+double Engine::probeFilterMagnitude(const Params& params, double hz) const noexcept {
+    const auto model = filterModelAt(params.choice(ParamId::filterModel));
+    const double cutHz = std::clamp(static_cast<double>(params[ParamId::filterCutoff]), 20.0, 18000.0);
+    const double res = std::clamp(static_cast<double>(params[ParamId::filterRes]), 0.0, 1.0);
+    const double shape = std::clamp(static_cast<double>(params[ParamId::filterShape]), 0.0, 1.0);
+    const auto rate = hba::dsp::FilterRate::make(sampleRate_);
+    hba::dsp::FilterCoefs coefs;
+    coefs.set({model, cutHz, res, shape}, rate);
+    return std::abs(hba::dsp::filterResponse(coefs, hz));
+}
+
+} // namespace ts

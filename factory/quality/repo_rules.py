@@ -324,7 +324,7 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
 # them and a product leaves the first only by an edit here.
 DESCRIBED_PRODUCTS = ("aperture", "bench", "conduit", "continuum", "crestline", "cutline", "datum", "diptych",
                       "ligature", "lineage", "livecut-redux", "pole-field", "prism-vein", "remanence", "strike-body",
-                      "torus-glide", "tract-form", "valence")
+                      "tessera", "torus-glide", "tract-form", "valence")
 DESCRIPTIONS_TO_DO: tuple[str, ...] = ()
 DESCRIPTION_MAX_CHARS = 120
 
