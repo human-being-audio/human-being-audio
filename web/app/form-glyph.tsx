@@ -259,6 +259,45 @@ const GLYPHS: Record<SculptureFormId, ReactNode> = {
       <rect height="7" rx="0.6" width="3" x="11" y="7" />
     </>
   ),
+  octahedron: (
+    <>
+      <polygon
+        fill="none"
+        points="8,1.5 13.8,8 8,14.5 2.2,8"
+        strokeLinejoin="round"
+        strokeWidth="1.4"
+      />
+      <line
+        opacity="0.7"
+        strokeLinecap="round"
+        strokeWidth="1.1"
+        x1="2.2"
+        x2="13.8"
+        y1="8"
+        y2="8"
+      />
+      <line
+        opacity="0.7"
+        strokeLinecap="round"
+        strokeWidth="1.1"
+        x1="8"
+        x2="5.4"
+        y1="1.5"
+        y2="8"
+      />
+      <line
+        opacity="0.7"
+        strokeLinecap="round"
+        strokeWidth="1.1"
+        x1="8"
+        x2="10.6"
+        y1="14.5"
+        y2="8"
+      />
+      <circle cx="5.4" cy="8" r="1.1" />
+      <circle cx="10.6" cy="8" r="1.1" />
+    </>
+  ),
   panels: (
     <>
       <path

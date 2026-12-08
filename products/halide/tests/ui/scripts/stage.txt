@@ -1,0 +1,31 @@
+# Exercise 3D Wavetable Ribbon drag, Dual-Filter orb drag, Routing chip click, Shaper chip click, and every Deck page.
+note on
+tick 30
+drag 260 220 420 175
+tick 15
+drag 860 165 980 145
+tick 15
+click 1150 82
+tick 12
+click 790 302
+tick 12
+focus 1
+tick 12
+focus 2
+tick 12
+focus 3
+tick 12
+focus 4
+tick 12
+focus 5
+tick 12
+focus 6 0
+tick 12
+focus 6 4
+tick 12
+focus 6 5
+tick 12
+focus 7
+tick 12
+note off
+tick 20
