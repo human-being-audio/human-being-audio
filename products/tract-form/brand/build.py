@@ -49,7 +49,7 @@ SECOND = 0.55        # the second voice's stroke steps back, as in the editor's 
 PAPER = "#f3f5f7"
 
 NAME = "Tract Form"
-DESCRIPTOR = "Sub-locked neuro bass synthesizer"
+DESCRIPTOR = "Rolling vocal-tract bass synthesizer"
 
 
 def outline(text: str, weight: str = "SemiBold", size: float = 100.0, tracking: float = 0.0) -> tuple[str, float]:
@@ -379,7 +379,7 @@ def build_press_images() -> None:
 SCREENSHOTS = [
     # file, preset, seconds of audio before the picture
     ("tract-form-interface.png", "Coupled Reese", 1.9),
-    ("tract-form-neuro.png", "Chrome Rasp", 2.3),
+    ("tract-form-neuro.png", "Phonk Drift Bass", 2.3),
     ("tract-form-talk.png", "Speaking Pipe", 1.6),
     ("tract-form-reese.png", "Twin Filament", 2.1),
 ]

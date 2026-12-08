@@ -142,6 +142,13 @@ public:
     Stage stage() const noexcept TF_NONBLOCKING { return stage_; }
     bool silent() const noexcept TF_NONBLOCKING { return stage_ == Stage::closed && value_ <= 0.0; }
 
+    // Advances `samples` base samples (for control-rate modulation envelopes like Env 2).
+    double advance(int samples) noexcept TF_NONBLOCKING {
+        for (int i = 0; i < samples; ++i)
+            (void)step();
+        return value_;
+    }
+
 private:
   double sr_ = 48000.0;
   Stage stage_ = Stage::closed;

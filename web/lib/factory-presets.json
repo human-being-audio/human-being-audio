@@ -65,32 +65,21 @@
   "tract-form": {
     "categories": [
       {
-        "category": "Motion",
+        "category": "Classic",
         "presets": [
-          "Analog Glide Roller",
-          "Clockwork",
-          "Gear Train",
-          "Ratchet Loop",
-          "Retrig Phaser",
-          "Stair Climb"
-        ]
-      },
-      {
-        "category": "Neuro",
-        "presets": [
-          "Chrome Rasp",
-          "Coil Spit",
-          "Grinder",
-          "Metal Comb Neuro",
-          "Molten Cog",
-          "Post-P1 Acid Tract",
-          "Rectifier Octave Growl",
-          "Rivet Gun",
-          "Scrapyard Jaw",
-          "Shear Pin",
-          "Squelch Ladder",
-          "Static Maw",
-          "West Coast Reese"
+          "Acid Line 303",
+          "Deep Techno Rumble",
+          "Dreamwave Chorus",
+          "Dub Comb Bass",
+          "Hip-Hop Warm Mono",
+          "IDM Hollow Tri",
+          "Jungle Sub Saw",
+          "Phonk Drift Bass",
+          "Rubber 101 Bass",
+          "Synthwave Octave",
+          "Tech House Punch",
+          "UKG Organ Sub",
+          "Warm Ladder Bass"
         ]
       },
       {
@@ -100,8 +89,8 @@
           "Acid Snap",
           "Comb Chisel",
           "Donk Punch",
-          "Neuro Whip",
           "Reese Stab",
+          "Snap Whip",
           "Vowel Slap"
         ]
       },
@@ -112,19 +101,29 @@
           "Bristol Chest Reese",
           "Cellar Draft",
           "Coupled Reese",
-          "Dark Techstep Roller",
           "Estuary",
           "Hollow Ladder",
-          "Iron Clip",
-          "Liquid Phaser Roller",
-          "Liquid Velvet Roller",
-          "Midnight Drift Roller",
           "Phase Comb Reese",
           "Resonant PD Reese",
           "Seven Saw Wall",
-          "Soft Bounce Neuro Reese",
+          "Soft Bounce Reese",
           "Speaker Ready Reese",
           "Twin Filament",
+          "Warm Tape Reese"
+        ]
+      },
+      {
+        "category": "Rollers",
+        "presets": [
+          "Analog Glide Roller",
+          "Broken Beat Roller",
+          "Dark Techstep Roller",
+          "Deep Pulse Roller",
+          "Liquid Phaser Roller",
+          "Liquid Velvet Roller",
+          "Midnight Drift Roller",
+          "Retrig Phaser",
+          "Triplet Dub Roller",
           "Two Saw Roller"
         ]
       },
@@ -139,17 +138,18 @@
         ]
       },
       {
-        "category": "Talk",
+        "category": "Vocal",
         "presets": [
-          "Digital Wrap Cyber Vowel",
-          "Free Choir Reese",
-          "Gossip Box",
-          "Mutter",
+          "Breath Reed Bass",
+          "Dark Chest Vowel",
+          "Formant Chord Swell",
+          "Glass Formant Bass",
+          "Liquid Vowel Tide",
+          "Silky Vocal Glide",
+          "Singing Cellar",
           "Speaking Pipe",
           "Throat Formant",
-          "Throat Wobble",
-          "Vowel Pump",
-          "Yawn Gate"
+          "Velvet Choir Bass"
         ]
       }
     ],

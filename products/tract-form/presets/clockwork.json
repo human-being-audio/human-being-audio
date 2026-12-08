@@ -1,6 +1,6 @@
 {
-    "name": "Clockwork",
-    "category": "Motion",
+    "name": "Deep Pulse Roller",
+    "category": "Rollers",
     "macro1": 0.0,
     "macro2": 0.0,
     "macro3": 0.0,
@@ -9,75 +9,100 @@
     "macro6": 0.0,
     "macro7": 0.0,
     "macro8": 0.0,
-    "coupling": 0.58,
-    "beat": 0.38,
-    "reach": 32.0,
-    "tract": 0.4,
-    "warp": 0.72,
+    "morphX": 0.34,
+    "morphY": 0.46,
+    "coupling": 0.0,
+    "beat": 0.3,
+    "cutoff": 360.0,
+    "tract": 0.38,
+    "warp": 0.28,
     "sculpt": 6.0,
-    "motion": 0.9,
-    "width": 0.72,
-    "glide": 34.0,
-    "phaseReset": true,
+    "motion": 0.7,
+    "width": 0.46,
+    "glide": 18.0,
+    "phaseReset": false,
     "beatLock": false,
     "punchAmt": 0.0,
-    "punchMs": 32.0,
-    "aDetune": 12.0,
-    "bDetune": -12.0,
+    "punchMs": 30.0,
+    "aDetune": -7.0,
+    "bDetune": 7.0,
     "aRatio": 1.0,
     "bRatio": 1.0,
     "aPhase": 0.0,
     "bPhase": 90.0,
-    "aPm": 0.48,
-    "bPm": -0.44,
-    "aModel": "FS Odd",
-    "bModel": "PD",
-    "aShape": 0.66,
-    "bShape": 0.62,
-    "stack": "2",
-    "spread": 0.36,
+    "aPm": 0.0,
+    "bPm": 0.0,
+    "aModel": "Pulse",
+    "bModel": "Saw",
+    "aShape": 0.34,
+    "bShape": 0.18,
+    "oscBalance": 0.42,
+    "stack": "1",
+    "spread": 0.3,
     "fbTime": "1 cyc",
-    "fbAmount": 0.38,
-    "vowelA": "i",
-    "vowelB": "o",
-    "morph": 0.46,
-    "tractShift": 0.0,
-    "tractQ": 0.56,
-    "tractPos": "Post",
-    "foldType": "West Fold",
-    "drive": 0.46,
-    "asym": 0.28,
-    "weight": 0.12,
-    "filterType": "LP 24",
-    "filterRes": 0.36,
-    "filterDrive": 0.28,
+    "fbAmount": 0.0,
+    "reeseCross": 0.28,
+    "crossFm": 0.0,
+    "drift": 0.15,
+    "tractMode": "Tube",
+    "vowelA": "u",
+    "vowelB": "e",
+    "tractShift": -2.0,
+    "tractQ": 0.44,
+    "tractPos": "Pre",
+    "unvoiced": 0.0,
+    "foldType": "Tube",
+    "drive": 0.2,
+    "asym": 0.12,
+    "weight": 0.38,
+    "filterType": "Ladder",
+    "filterRes": 0.24,
+    "filterDrive": 0.2,
+    "filterKeytrack": 0.45,
     "filterPos": "Post",
-    "sculptDepth": 0.62,
-    "sculptCount": "4",
+    "filterRouting": "Serial",
+    "filter2Type": "Off",
+    "filter2Cutoff": 2400.0,
+    "filter2Res": 0.25,
+    "filterMix": 0.5,
+    "fEnvAttack": 2.0,
+    "fEnvDecay": 240.0,
+    "fEnvSustain": 0.28,
+    "fEnvRelease": 180.0,
+    "fEnvCutoff": 0.36,
+    "fEnvTract": 0.2,
+    "fEnvVel": 0.55,
+    "chorus": 0.24,
+    "chorusRate": 0.44,
+    "sculptDepth": 0.0,
+    "sculptCount": "3",
     "sculptSpread": 2.0,
-    "sculptRes": 0.64,
-    "sculptMode": "Disperse",
+    "sculptRes": 0.35,
+    "sculptMode": "Bell",
+    "air": 0.0,
     "midGain": 0.0,
-    "sideGain": 3.6,
-    "xover": 100.0,
-    "subSplit": 2.4,
+    "sideGain": 0.0,
+    "xover": 110.0,
+    "subSplit": 2.5,
     "fit": 0.0,
-    "subWarmth": 0.32,
-    "subLevel": 0.56,
-    "growlLevel": 0.96,
-    "squash": 0.4,
+    "subWarmth": 0.24,
+    "subLevel": 0.48,
+    "subOctave": "-1 oct",
+    "subFuse": 0.0,
+    "growlLevel": 0.88,
+    "squash": 0.0,
     "ampAttack": 2.0,
-    "ampDecay": 180.0,
-    "ampSustain": 1.0,
-    "ampRelease": 30.0,
-    "ampVelocity": 0.21,
+    "ampDecay": 420.0,
+    "ampSustain": 0.78,
+    "ampRelease": 160.0,
+    "ampVelocity": 0.45,
     "limit": true,
-    "ceiling": -0.3,
+    "ceiling": -0.5,
     "mod1On": true,
-    "mod1Rate": "1/16",
+    "mod1Rate": "1/2",
     "mod1Phase": 0.0,
-    "mod1Depth": 0.64,
-    "mod1Shape": "Steps",
+    "mod1Depth": 0.55,
+    "mod1Shape": "Custom",
     "mod1Follow": "Own",
     "mod1Ratio": "×1",
     "mod1Mode": "Sync",
@@ -88,12 +113,12 @@
     "mod1Speed": 1.0,
     "mod1Swing": 0.5,
     "mod2On": true,
-    "mod2Rate": "1/4",
-    "mod2Phase": 0.0,
-    "mod2Depth": 0.56,
-    "mod2Shape": "Sine",
+    "mod2Rate": "1/2",
+    "mod2Phase": 90.0,
+    "mod2Depth": 0.42,
+    "mod2Shape": "Triangle",
     "mod2Follow": "Mod 1",
-    "mod2Ratio": "÷4",
+    "mod2Ratio": "×2",
     "mod2Mode": "Sync",
     "mod2Hz": 0.5,
     "mod2Sustain": 1.0,
@@ -101,11 +126,11 @@
     "mod2Feel": "Straight",
     "mod2Speed": 1.0,
     "mod2Swing": 0.5,
-    "mod3On": true,
-    "mod3Rate": "1/2",
-    "mod3Phase": 0.0,
-    "mod3Depth": 0.62,
-    "mod3Shape": "Custom",
+    "mod3On": false,
+    "mod3Rate": "1/4",
+    "mod3Phase": 180.0,
+    "mod3Depth": 0.3,
+    "mod3Shape": "Sine",
     "mod3Follow": "Own",
     "mod3Ratio": "×1",
     "mod3Mode": "Sync",
@@ -115,11 +140,11 @@
     "mod3Feel": "Straight",
     "mod3Speed": 1.0,
     "mod3Swing": 0.5,
-    "mod4On": true,
-    "mod4Rate": "2 bars",
-    "mod4Phase": 0.0,
-    "mod4Depth": 0.45,
-    "mod4Shape": "Drift",
+    "mod4On": false,
+    "mod4Rate": "1/8",
+    "mod4Phase": 270.0,
+    "mod4Depth": 0.25,
+    "mod4Shape": "Sine",
     "mod4Follow": "Own",
     "mod4Ratio": "×1",
     "mod4Mode": "Sync",
@@ -129,7 +154,7 @@
     "mod4Feel": "Straight",
     "mod4Speed": 1.0,
     "mod4Swing": 0.5,
-    "mod5On": true,
+    "mod5On": false,
     "mod5Rate": "1/2",
     "mod5Phase": 0.0,
     "mod5Depth": 1.0,
@@ -138,15 +163,15 @@
     "mod5Ratio": "×1",
     "mod5Mode": "Envelope",
     "mod5Hz": 0.5,
-    "mod5Sustain": 0.7,
+    "mod5Sustain": 0.5,
     "mod5Loop": false,
     "mod5Feel": "Straight",
     "mod5Speed": 1.0,
     "mod5Swing": 0.5,
-    "mod6On": true,
-    "mod6Rate": "2 bars",
+    "mod6On": false,
+    "mod6Rate": "4 bars",
     "mod6Phase": 0.0,
-    "mod6Depth": 1.0,
+    "mod6Depth": 0.22,
     "mod6Shape": "Drift",
     "mod6Follow": "Own",
     "mod6Ratio": "×1",
@@ -161,136 +186,22 @@
     "glideMode": "Legato",
     "bendRange": "±12 st",
     "octave": "0 oct",
-    "reeseCross": 0.44,
-    "crossFm": 0.32,
-    "unvoiced": 0.0,
-    "tractMode": "Vowel",
-    "filterRouting": "Split",
-    "filter2Type": "Comb+",
-    "filter2Cutoff": 16.0,
-    "filter2Res": 0.56,
-    "filterMix": 0.44,
-    "air": 0.46,
-    "glideCurve": -0.5,
-    "mod3Curve": [
-        [
-            0.0,
-            1.0,
-            0.0,
-            "hold"
-        ],
-        [
-            0.22,
-            -0.8,
-            0.0,
-            "hold"
-        ],
-        [
-            0.37,
-            0.85,
-            -0.3,
-            "line"
-        ],
-        [
-            0.55,
-            -0.9,
-            0.0,
-            "hold"
-        ],
-        [
-            0.72,
-            0.95,
-            0.0,
-            "hold"
-        ],
-        [
-            0.88,
-            -0.85,
-            0.0,
-            "line"
-        ]
-    ],
+    "glideCurve": 0.2,
     "macroNames": [
-        "Bite",
-        "Fold",
-        "Talk",
-        "Tick",
-        "Clang",
-        "Comb",
+        "Open",
+        "Step",
+        "Warmth",
+        "Vocal",
+        "Pulse",
         "Sub",
+        "Chorus",
         "Width"
     ],
     "modMatrix": [
         {
-            "source": "Mod 1",
-            "dest": "filter2Cutoff",
-            "amount": 0.62
-        },
-        {
-            "source": "Mod 2",
-            "dest": "morph",
-            "amount": 0.68
-        },
-        {
-            "source": "Mod 3",
-            "dest": "reach",
-            "amount": 0.48
-        },
-        {
-            "source": "Mod 3",
-            "dest": "sculpt",
-            "amount": 0.54
-        },
-        {
-            "source": "Mod 4",
-            "dest": "crossFm",
-            "amount": 0.3
-        },
-        {
-            "source": "Velocity",
-            "dest": "reach",
-            "amount": 0.3
-        },
-        {
-            "source": "Velocity",
-            "dest": "drive",
-            "amount": 0.24
-        },
-        {
-            "source": "Wheel",
-            "dest": "drive",
-            "amount": 0.55
-        },
-        {
-            "source": "Wheel",
-            "dest": "reeseCross",
-            "amount": 0.45
-        },
-        {
-            "source": "Wheel",
-            "dest": "air",
-            "amount": 0.48
-        },
-        {
-            "source": "Pressure",
-            "dest": "crossFm",
-            "amount": 0.45
-        },
-        {
-            "source": "Slide",
-            "dest": "morph",
-            "amount": 0.9
-        },
-        {
-            "source": "Mod 1",
-            "dest": "drive",
-            "amount": 0.42,
-            "via": "Wheel"
-        },
-        {
-            "source": "Macro 1",
-            "dest": "reach",
-            "amount": 0.62,
+            "source": "Pad Y",
+            "dest": "cutoff",
+            "amount": 0.44,
             "map": [
                 [
                     0.0,
@@ -313,9 +224,9 @@
             ]
         },
         {
-            "source": "Macro 1",
-            "dest": "air",
-            "amount": 0.5,
+            "source": "Pad Y",
+            "dest": "drive",
+            "amount": 0.26,
             "map": [
                 [
                     0.0,
@@ -324,7 +235,7 @@
                     "line"
                 ],
                 [
-                    0.42,
+                    0.4,
                     0.0,
                     0.35,
                     "smooth"
@@ -338,60 +249,62 @@
             ]
         },
         {
-            "source": "Macro 1",
+            "source": "Pad X",
+            "dest": "tractQ",
+            "amount": 0.26
+        },
+        {
+            "source": "Pad X",
             "dest": "bShape",
-            "amount": 0.36
+            "amount": 0.28
         },
         {
-            "source": "Macro 2",
-            "dest": "drive",
-            "amount": 0.68
+            "source": "Velocity",
+            "dest": "cutoff",
+            "amount": 0.2
         },
         {
-            "source": "Macro 2",
-            "dest": "reeseCross",
-            "amount": 0.46
+            "source": "Velocity",
+            "dest": "tractQ",
+            "amount": 0.22,
+            "via": "Pad Y"
         },
         {
-            "source": "Macro 3",
-            "dest": "tract",
-            "amount": 0.56
+            "source": "Wheel",
+            "dest": "morphY",
+            "amount": 0.52
         },
         {
-            "source": "Macro 3",
-            "dest": "morph",
-            "amount": 0.58
-        },
-        {
-            "source": "Macro 3",
-            "dest": "tractShift",
-            "amount": -0.45
-        },
-        {
-            "source": "Macro 4",
-            "dest": "mod1Depth",
+            "source": "Wheel",
+            "dest": "cutoff",
             "amount": 0.34
         },
         {
-            "source": "Macro 4",
-            "dest": "mod3Depth",
-            "amount": 0.36
+            "source": "Pressure",
+            "dest": "morphX",
+            "amount": 0.45
         },
         {
-            "source": "Macro 4",
-            "dest": "beat",
+            "source": "Slide",
+            "dest": "morphX",
             "amount": 0.62
         },
         {
-            "source": "Macro 5",
-            "dest": "crossFm",
-            "amount": 0.52,
+            "source": "Mod 1",
+            "dest": "cutoff",
+            "amount": 0.34,
             "map": [
                 [
                     0.0,
                     0.0,
-                    0.55,
+                    -0.3,
                     "line"
+                ],
+                [
+                    0.45,
+                    0.65,
+                    0.15,
+                    "smooth"
                 ],
                 [
                     1.0,
@@ -402,84 +315,186 @@
             ]
         },
         {
-            "source": "Macro 5",
-            "dest": "fbAmount",
+            "source": "Mod 2",
+            "dest": "morphX",
+            "amount": 0.45,
+            "via": "Pad Y"
+        },
+        {
+            "source": "Macro 1",
+            "dest": "cutoff",
+            "amount": 0.75
+        },
+        {
+            "source": "Macro 1",
+            "dest": "air",
+            "amount": 0.56,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.0,
+                    0.35,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 2",
+            "dest": "mod1Depth",
+            "amount": 0.9
+        },
+        {
+            "source": "Macro 2",
+            "dest": "mod2Depth",
+            "amount": 0.85
+        },
+        {
+            "source": "Macro 2",
+            "dest": "cutoff",
+            "amount": -0.32
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filterRes",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 3",
+            "dest": "drive",
+            "amount": 0.64
+        },
+        {
+            "source": "Macro 3",
+            "dest": "filterDrive",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 3",
+            "dest": "warp",
+            "amount": 0.66
+        },
+        {
+            "source": "Macro 3",
+            "dest": "asym",
             "amount": 0.48
         },
         {
-            "source": "Macro 6",
-            "dest": "filter2Cutoff",
-            "amount": -0.82
-        },
-        {
-            "source": "Macro 6",
-            "dest": "filter2Res",
-            "amount": 0.44
-        },
-        {
-            "source": "Macro 6",
-            "dest": "filterMix",
-            "amount": -0.58
-        },
-        {
-            "source": "Macro 6",
-            "dest": "reach",
-            "amount": -0.48
-        },
-        {
-            "source": "Macro 7",
-            "dest": "subLevel",
-            "amount": 0.4
-        },
-        {
-            "source": "Macro 7",
-            "dest": "subWarmth",
-            "amount": 0.62
-        },
-        {
-            "source": "Macro 7",
+            "source": "Macro 3",
             "dest": "growlLevel",
-            "amount": -0.1
+            "amount": -0.52
+        },
+        {
+            "source": "Macro 4",
+            "dest": "tract",
+            "amount": 0.8
+        },
+        {
+            "source": "Macro 4",
+            "dest": "morphX",
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 4",
+            "dest": "tractQ",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 5",
+            "dest": "aShape",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 5",
+            "dest": "beat",
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 6",
+            "dest": "subLevel",
+            "amount": 0.82
+        },
+        {
+            "source": "Macro 6",
+            "dest": "subWarmth",
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 6",
+            "dest": "cutoff",
+            "amount": -0.25
+        },
+        {
+            "source": "Macro 6",
+            "dest": "weight",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 7",
+            "dest": "chorus",
+            "amount": 0.92
+        },
+        {
+            "source": "Macro 7",
+            "dest": "width",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 7",
+            "dest": "sideGain",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 7",
+            "dest": "chorusRate",
+            "amount": 0.48
         },
         {
             "source": "Macro 8",
             "dest": "width",
-            "amount": 0.36
+            "amount": 0.72
         },
         {
             "source": "Macro 8",
             "dest": "sideGain",
-            "amount": 0.68
-        },
-        {
-            "source": "Macro 8",
-            "dest": "xover",
-            "amount": -0.6
-        },
-        {
-            "source": "Macro 8",
-            "dest": "spread",
-            "amount": 0.52,
-            "map": [
-                [
-                    0.0,
-                    0.0,
-                    0.0,
-                    "line"
-                ],
-                [
-                    0.42,
-                    0.0,
-                    0.35,
-                    "smooth"
-                ],
-                [
-                    1.0,
-                    1.0,
-                    0.0,
-                    "line"
-                ]
-            ]
+            "amount": 0.44
         }
+    ],
+    "mod1Curve": [
+        [
+            0.0,
+            0.7,
+            0.0,
+            "hold"
+        ],
+        [
+            0.25,
+            -0.25,
+            0.0,
+            "hold"
+        ],
+        [
+            0.5,
+            0.4,
+            0.0,
+            "hold"
+        ],
+        [
+            0.75,
+            -0.75,
+            0.0,
+            "hold"
+        ]
     ]
 }

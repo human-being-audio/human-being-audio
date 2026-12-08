@@ -32,8 +32,8 @@ void Engine::Impl::prepare(double sampleRate, int oversampling) {
 
     feedback.prepare(static_cast<int>(std::ceil(kMaxFeedbackDelaySeconds * fo)));
     feedbackDc.prepare(5.0, fo);
-    vowelComp = computeVowelCompDb(fo);
-    fseqComp = computeFseqCompDb(fo);
+    for (auto* tr : {&tractPreA, &tractPreB, &tractPostA, &tractPostB})
+        tr->prepare(fo);
     filterRate = hba::dsp::FilterRate::make(fo);
     for (auto* f : {&filterPreA, &filterPreB, &filterPostA, &filterPostB})
         f->prepare(fo);
@@ -49,12 +49,14 @@ void Engine::Impl::prepare(double sampleRate, int oversampling) {
         ch.prepare(fo);
     for (auto& ch : sculptB)
         ch.prepare(fo);
+    dimension.prepare(fs);
     squash.prepare(fs);
     limiter.prepare(fs, kGrowlLimiterReleaseSeconds);
     subLimiter.prepare(fs);
     subPeakHold.prepare(static_cast<int>(std::lround(kSubHoldSeconds * fs)));
     subEnvelopeRelease = onePoleCoef(kSubReleaseSeconds, 1.0 / fs);
     gate.prepare(fs);
+    filterEnv.prepare(fs);
     punch.prepare(fs);
     gateDelay.prepare(decimatorDelay);
     reset();
@@ -125,10 +127,11 @@ void Engine::Impl::resetDsp() noexcept TF_NONBLOCKING {
     feedback.clear();
     feedbackDc.reset();
     feedbackLp.reset();
-    tractA.reset();
-    tractB.reset();
+    tractPreA.reset();
+    tractPreB.reset();
     tractPostA.reset();
     tractPostB.reset();
+    tractModeXfade = 1.0;
     foldA.reset();
     foldB.reset();
     subFoldDelay = 0.0f;
@@ -149,6 +152,7 @@ void Engine::Impl::resetDsp() noexcept TF_NONBLOCKING {
     splitPreStateA = splitPreStateB = 0.0;
     splitPostStateA = splitPostStateB = 0.0;
     preActive = topActive = false;
+    tractPreActive = tractPostActive = false;
     prevVoiceA = prevVoiceB = 0.0;
     unvRngA = 0x12345678u;
     unvRngB = 0x87654321u;
@@ -167,12 +171,19 @@ void Engine::Impl::resetDsp() noexcept TF_NONBLOCKING {
     growlHpL.reset();
     growlHpR.reset();
     sideHp.reset();
+    sideHp2.reset();
     sideHpPost.reset();
     for (auto& pass : postClipHp)
         for (auto& f : pass)
             f.reset();
     midAp.reset();
     midApPost.reset();
+    chorusSplit.reset();
+    chorusSideHp.reset();
+    chorusSideHp2.reset();
+    dimension.reset();
+    cleanHalfDelayL = cleanHalfDelayR = 0.0;
+    fuseClipActive = false;
     subLp.reset();
     squash.reset();
     limiter.reset();
@@ -186,6 +197,7 @@ void Engine::Impl::resetDsp() noexcept TF_NONBLOCKING {
 void Engine::Impl::reset() noexcept TF_NONBLOCKING {
     resetDsp();
     gate.reset();
+    filterEnv.reset();
     punch.reset();
     notes.clear();
     physicalNotes.clear();
@@ -194,7 +206,9 @@ void Engine::Impl::reset() noexcept TF_NONBLOCKING {
     pendingNote = -1;
     pendingVelocity = 1.0;
     noteVelocity = 1.0;
-    phaseMaster = phaseA = phaseB = phaseLockA = phaseLockB = 0.0;
+    phaseMaster = phaseSubHalf = phaseA = phaseB = phaseLockA = phaseLockB = 0.0;
+    driftPhaseA = 0.13;
+    driftPhaseB = 0.67;
     resetStacks();
     for (auto& s : smooth)
         s.reset();
@@ -207,8 +221,7 @@ void Engine::Impl::reset() noexcept TF_NONBLOCKING {
     effPrimed = false;
     ui = ModulationState{};
     envelopeSet = {};
-    for (auto& s : formantSmooth)
-        s.reset();
+    filterEnvSet = {};
     cycleSmooth.reset();
     for (auto& g : sculptGainSmooth)
         g.reset();
@@ -256,8 +269,10 @@ void Engine::Impl::startNote(int note, double velocity) noexcept TF_NONBLOCKING 
 
 void Engine::Impl::beginNote(int note, double velocity) noexcept TF_NONBLOCKING {
     if (phaseResetOn) {
-        phaseMaster = phaseA = phaseB = phaseLockA = phaseLockB = 0.0;
+        phaseMaster = phaseSubHalf = phaseA = phaseB = phaseLockA = phaseLockB = 0.0;
         prevVoiceA = prevVoiceB = 0.0;
+        driftPhaseA = 0.13;
+        driftPhaseB = 0.67;
         unvRngA = 0x12345678u ^ (static_cast<std::uint32_t>(note) * 0x9e3779b9u);
         unvRngB = 0x87654321u ^ (static_cast<std::uint32_t>(note) * 0x7f4a7c15u);
         resetStacks();
@@ -278,6 +293,7 @@ void Engine::Impl::beginNote(int note, double velocity) noexcept TF_NONBLOCKING 
     if (!snapNext)
         retargetPitchNow();
     gate.open();
+    filterEnv.open();
 }
 
 // Legato ties a note played over a held one: it glides there and nothing restarts. Mono starts every
@@ -352,34 +368,37 @@ void Engine::Impl::allNotesOff() noexcept TF_NONBLOCKING {
         release();
 }
 
-// The note ends: the amp envelope releases, and so do the modulators in Envelope mode.
+// The note ends: the amp & Env 2 envelopes release, and so do the modulators in Envelope mode.
 void Engine::Impl::release() noexcept TF_NONBLOCKING {
     gate.close();
+    filterEnv.close();
     if (releasedAt < 0)
         releasedAt = sinceNoteStart;
 }
 
 // Cycles per oversampled sample. The voices sit at f0 x ratio, detuned in
-// cents, or with Beat lock offset by a constant number of Hz, so every
-// partial of a voice (the modulator stays at exactly f0) moves by the same
-// amount and the whole spectrum beats at one rate.
+// cents (plus gentle slow analog drift), or with Beat lock offset by a constant
+// number of Hz, so every partial of a voice moves by the same amount.
 void Engine::Impl::pitchIncrements(double& master, double& a, double& b) const noexcept TF_NONBLOCKING {
     const double punchSt = e(ParamId::punchAmt) * punch.value();
     const double f0 = midiToHz(glide.current() + static_cast<double>(octaveSt) + sm(bend) + punchSt);
     const double beat = e(ParamId::beat);
+    const double driftAmt = e(ParamId::drift);
+    const double driftA = 3.8 * driftAmt * std::sin(kTwoPi * driftPhaseA);
+    const double driftB = 3.8 * driftAmt * std::sin(kTwoPi * driftPhaseB);
     master = f0 / fo;
     if (beatLockOn) {
         const double delta = beatLockHz(anchorBpmOrCurrent(), beat);
         const auto share = beatLockShares(e(ParamId::aDetune), e(ParamId::bDetune));
         const double minHz = std::max(8.0, 0.25 * f0);
-        const double aHz = std::max(minHz, f0 * e(ParamId::aRatio) + delta * share.a);
-        const double bHz = std::max(minHz, f0 * e(ParamId::bRatio) + delta * share.b);
+        const double aHz = std::max(minHz, (f0 * e(ParamId::aRatio) + delta * share.a) * std::exp2(driftA / 1200.0));
+        const double bHz = std::max(minHz, (f0 * e(ParamId::bRatio) + delta * share.b) * std::exp2(driftB / 1200.0));
         a = aHz / fo;
         b = bHz / fo;
         return;
     }
-    const auto detA = feel::detuneCents(static_cast<float>(e(ParamId::aDetune)), static_cast<float>(beat));
-    const auto detB = feel::detuneCents(static_cast<float>(e(ParamId::bDetune)), static_cast<float>(beat));
+    const auto detA = feel::detuneCents(static_cast<float>(e(ParamId::aDetune)), static_cast<float>(beat)) + driftA;
+    const auto detB = feel::detuneCents(static_cast<float>(e(ParamId::bDetune)), static_cast<float>(beat)) + driftB;
     a = master * e(ParamId::aRatio) * std::exp2(detA / 1200.0);
     b = master * e(ParamId::bRatio) * std::exp2(detB / 1200.0);
 }
@@ -478,31 +497,9 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
             }
         }
     }
-    const double velCur = snap ? (sourceSmooth[velSm].snap(noteVelocity), noteVelocity)
-                               : sourceSmooth[velSm].step(noteVelocity, c);
-    src[static_cast<std::size_t>(ModSource::velocity)] = velCur;
-    src[static_cast<std::size_t>(ModSource::note)] = noteSourceValue(glide.current() + static_cast<double>(octaveSt));
-    src[static_cast<std::size_t>(ModSource::wheel)] = sourceSmooth[wheelSm].step(wheelTarget, c);
-    src[static_cast<std::size_t>(ModSource::pressure)] = sourceSmooth[pressureSm].step(pressureTarget, c);
-    src[static_cast<std::size_t>(ModSource::slide)] = sourceSmooth[slideSm].step(slideTarget, c);
-    src[static_cast<std::size_t>(ModSource::random)] = sourceSmooth[randomSm].step(noteRandom, c);
-    for (int k = 0; k < kMacroCount; ++k)
-        src[static_cast<std::size_t>(macroSource(k))] = sourceSmooth[macroSm0 + static_cast<std::size_t>(k)].step(
-            std::clamp(static_cast<double>(p[macroParam(k)]), 0.0, 1.0), c);
-    for (std::size_t s = 0; s < src.size(); ++s)
-        ui.source[s] = static_cast<float>(src[s]);
-
-    // The routes, each source through its route's map, summed per destination.
-    const auto sum = modSums(routes, src, ui.route);
-
-    // Every parameter as played: the rest as set, each destination's base smoothed in its domain (a
-    // wrapping one the short way round) and moved by its sum.
-    for (std::size_t i = 0; i < eff.size(); ++i) {
-        if (kModDestIndex[i] < 0) {
-            eff[i] = static_cast<double>(p.values[i]);
-            ui.effective[i] = p.values[i];
-        }
-    }
+    // Smooth every destination's user/DAW base value first so Pad X and Pad Y can act as matrix sources
+    // without feedback loops (even if routed back toward Morph X / Morph Y).
+    std::array<double, kModDestCount> baseDest{};
     for (std::size_t d = 0; d < kModDests.size(); ++d) {
         const auto& info = kModDests[d];
         const auto i = static_cast<std::size_t>(info.param);
@@ -513,7 +510,45 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
             const double current = destSmooth[d].value();
             target = current + range * wrapHalf((target - current) / range);
         }
-        const double value = fromModDomain(info, destSmooth[d].step(target, c), sum[d]);
+        baseDest[d] = destSmooth[d].step(target, c);
+    }
+
+    const double velCur = snap ? (sourceSmooth[velSm].snap(noteVelocity), noteVelocity)
+                               : sourceSmooth[velSm].step(noteVelocity, c);
+    const double fEnvVelScale = 1.0 - std::clamp(static_cast<double>(p[ParamId::fEnvVel]), 0.0, 1.0) * (1.0 - velCur);
+    src[static_cast<std::size_t>(ModSource::velocity)] = velCur;
+    src[static_cast<std::size_t>(ModSource::note)] = noteSourceValue(glide.current() + static_cast<double>(octaveSt));
+    src[static_cast<std::size_t>(ModSource::wheel)] = sourceSmooth[wheelSm].step(wheelTarget, c);
+    src[static_cast<std::size_t>(ModSource::pressure)] = sourceSmooth[pressureSm].step(pressureTarget, c);
+    src[static_cast<std::size_t>(ModSource::slide)] = sourceSmooth[slideSm].step(slideTarget, c);
+    src[static_cast<std::size_t>(ModSource::random)] = sourceSmooth[randomSm].step(noteRandom, c);
+    src[static_cast<std::size_t>(ModSource::filterEnv)] = std::clamp(filterEnv.value() * fEnvVelScale, 0.0, 1.0);
+    const int dMorphX = kModDestIndex[static_cast<std::size_t>(ParamId::morphX)];
+    const int dMorphY = kModDestIndex[static_cast<std::size_t>(ParamId::morphY)];
+    src[static_cast<std::size_t>(ModSource::padX)] =
+        dMorphX >= 0 ? std::clamp(baseDest[static_cast<std::size_t>(dMorphX)], 0.0, 1.0) : 0.0;
+    src[static_cast<std::size_t>(ModSource::padY)] =
+        dMorphY >= 0 ? std::clamp(baseDest[static_cast<std::size_t>(dMorphY)], 0.0, 1.0) : 0.0;
+    for (int k = 0; k < kMacroCount; ++k)
+        src[static_cast<std::size_t>(macroSource(k))] = sourceSmooth[macroSm0 + static_cast<std::size_t>(k)].step(
+            std::clamp(static_cast<double>(p[macroParam(k)]), 0.0, 1.0), c);
+    for (std::size_t s = 0; s < src.size(); ++s)
+        ui.source[s] = static_cast<float>(src[s]);
+
+    // The routes, each source through its route's map, summed per destination.
+    const auto sum = modSums(routes, src, ui.route);
+
+    // Every parameter as played: the rest as set, each destination's smoothed base moved by its sum.
+    for (std::size_t i = 0; i < eff.size(); ++i) {
+        if (kModDestIndex[i] < 0) {
+            eff[i] = static_cast<double>(p.values[i]);
+            ui.effective[i] = p.values[i];
+        }
+    }
+    for (std::size_t d = 0; d < kModDests.size(); ++d) {
+        const auto& info = kModDests[d];
+        const auto i = static_cast<std::size_t>(info.param);
+        const double value = fromModDomain(info, baseDest[d], sum[d]);
         eff[i] = value;
         ui.effective[i] = static_cast<float>(displayValue(info, value));
     }
@@ -599,6 +634,21 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
         envelopeSet = envelope;
         gate.setEnvelope(envelope[0], envelope[1], envelope[2], envelope[3]);
     }
+    const std::array<double, 4> fEnv{e(ParamId::fEnvAttack), e(ParamId::fEnvDecay), e(ParamId::fEnvSustain),
+                                     e(ParamId::fEnvRelease)};
+    if (fEnv != filterEnvSet) {
+        filterEnvSet = fEnv;
+        filterEnv.setEnvelope(fEnv[0], fEnv[1], fEnv[2], fEnv[3]);
+    }
+
+    // Slow organic analog oscillator drift phases (zero impact when drift == 0).
+    const double dtSec = static_cast<double>(controlBase) / fs;
+    driftPhaseA += 0.173 * dtSec;
+    if (driftPhaseA >= 1.0)
+        driftPhaseA -= 1.0;
+    driftPhaseB += 0.289 * dtSec;
+    if (driftPhaseB >= 1.0)
+        driftPhaseB -= 1.0;
 
     // Pitch + phase-locked Pitch Punch transient (with expressive glide curve).
     glide.advance(controlBase, e(ParamId::glideCurve));
@@ -606,6 +656,10 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     double incM, incAv, incBv;
     pitchIncrements(incM, incAv, incBv);
     hz = static_cast<float>(incM * fo);
+
+    // Env 2 (velocity-scaled) directly drives Filter Cutoff and Vocal Tract Y.
+    const double env2Val =
+        std::clamp(filterEnv.value() * (1.0 - e(ParamId::fEnvVel) * (1.0 - sourceSmooth[velSm].value())), 0.0, 1.0);
 
     // Oversampled targets.
     std::array<double, osCount> t{};
@@ -623,16 +677,30 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     t[pmB] = feel::pmIndex(static_cast<float>(e(ParamId::bPm)), coupling);
     t[fbGain] = feel::feedbackRadians(static_cast<float>(e(ParamId::fbAmount)));
 
-    // Reach: filter cutoff at reach x f0, below 0.45 of the oversampled rate;
-    // the loop's at min(reach, kLoopMaxHarmonic) x f0.
+    // Osc balance: 0 = centered Osc A, 0.5 = full stereo A/B, 1 = centered Osc B.
+    const double bal = std::clamp(e(ParamId::oscBalance), 0.0, 1.0);
+    t[oscGainA] = std::clamp(2.0 * (1.0 - bal), 0.0, 1.0);
+    t[oscGainB] = std::clamp(2.0 * bal, 0.0, 1.0);
+
+    // Sub oscillator routing: subFuse = 0 fuses Sub straight into the voice mix (cohesive bass);
+    // subFuse = 1 moves Sub onto the dedicated bypass bus + engages the split growl clipper.
+    const double subLvl = e(ParamId::subLevel);
+    const double fuseAmt = std::clamp(e(ParamId::subFuse), 0.0, 1.0);
+    t[subFusedGain] = (1.0 - fuseAmt) * subLvl;
+    t[subBypassGain] = fuseAmt * subLvl;
+    subDownOct = p.choice(ParamId::subOctave) == static_cast<int>(SubOctave::downOct);
+
+    // Filter A cutoff in Hz + keytrack + Env 2 sweep (+/-4 octaves).
     const double f0 = incM * fo;
-    const double reachHarmonic = e(ParamId::reach);
-    const double reachHz = filterCutoffHz(reachHarmonic, f0, fo);
+    const double keytrack = e(ParamId::filterKeytrack);
+    const double cutoffEnvHz = std::clamp(e(ParamId::cutoff) * std::exp2(4.0 * e(ParamId::fEnvCutoff) * env2Val), 20.0,
+                                          22000.0);
+    const double reachHz = filterCutoffHz(cutoffEnvHz, keytrack, f0, fo);
     t[reachHzO] = reachHz;
     t[reachG] = SvfCoefs::prewarp(reachHz, fo);
-    t[topG] = SvfCoefs::prewarp(topCutoffHz(reachHarmonic, f0, fo), fo);
-    const double loopHarmonic = std::min(reachHarmonic, kLoopMaxHarmonic);
-    t[loopG] = SvfCoefs::prewarp(std::min(loopHarmonic * f0, kMaxFilterRatio * fo), fo);
+    t[topG] = SvfCoefs::prewarp(topCutoffHz(cutoffEnvHz, keytrack, f0, fo), fo);
+    const double loopHz = std::min(reachHz, std::max(1200.0, kLoopMaxHarmonic * f0));
+    t[loopG] = SvfCoefs::prewarp(std::min(loopHz, kMaxFilterRatio * fo), fo);
 
     // Feedback delay in cycles of the note (two-tap comb at 1x and 2x cycles).
     const auto fbChoice =
@@ -658,7 +726,7 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     t[splitO] = std::clamp(sm(splitSm), 0.0, 1.0);
     t[reeseCrossO] = e(ParamId::reeseCross);
     t[crossFmO] = e(ParamId::crossFm);
-    t[filter2HzO] = filterCutoffHz(e(ParamId::filter2Cutoff), f0, fo);
+    t[filter2HzO] = filterCutoffHz(e(ParamId::filter2Cutoff), keytrack, f0, fo);
     t[filter2ResO] = e(ParamId::filter2Res);
     t[filterMixO] = e(ParamId::filterMix);
     const double splitG = SvfCoefs::prewarp(std::min(splitCrossoverHz(t[filterMixO]), kMaxFilterRatio * fo), fo);
@@ -693,12 +761,23 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     }
     t[tractPost_] = std::clamp(sm(tractPosSm), 0.0, 1.0);
 
-    // Fit: the sub runs ahead of the master by the phase its LR4 low-pass
-    // takes away at f0, plus fit, so at fit 0 the sub at the output is in
-    // phase with the master. Fit arrives unwrapped, so it moves the short way round.
+    // Fit: bypass sub runs ahead of master by the LR4 lag plus Fit; fused sub uses Fit alone.
     const double splitHz = subSplitHz(e(ParamId::subSplit), f0);
-    const double rotation = lr4LowpassLagCycles(f0, splitHz, fs) + e(ParamId::fit) / 360.0;
+    const double fitCyc = e(ParamId::fit) / 360.0;
+    const double rotation = lr4LowpassLagCycles(f0, splitHz, fs) + fitCyc;
     t[subRot] = snap ? rotation : os[subRot].value + wrapHalf(rotation - os[subRot].value);
+    t[subFitRot] = snap ? fitCyc : os[subFitRot].value + wrapHalf(fitCyc - os[subFitRot].value);
+
+    // Vocal Tract: 3 lush zero-hollowing modes (Tube Kelly-Lochbaum, Formant Cascade, Cavity Z-Plane)
+    // driven by the 2D X/Y pad + Env 2 + Size + Focus with click-free mode crossfade.
+    const double effTractX = std::clamp(e(ParamId::morphX), 0.0, 1.0);
+    const double effTractY = std::clamp(e(ParamId::morphY) + e(ParamId::fEnvTract) * env2Val, 0.0, 1.0);
+    const double sizeSt = e(ParamId::tractShift);
+    const double focus = e(ParamId::tractQ);
+    const double unvHz =
+        std::clamp((1200.0 + 1800.0 * effTractX + 900.0 * effTractY) * std::exp2(sizeSt / 12.0), 400.0, 9000.0);
+    t[unvoicedO] = e(ParamId::unvoiced) * 0.45;
+    t[unvG] = SvfCoefs::prewarp(std::min(unvHz, kMaxFilterRatio * fo), fo);
 
     // Weight: dry -> one one-pole -> two at the pivot, level-matched over
     // the octave above it.
@@ -725,47 +804,30 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
 
     updateSculptTargets(p, f0, e(ParamId::sculpt), t[width], c, snap);
 
-    // Tract: classic vowels or FSeq trajectories + morph + formant shift + Q focus.
-    const auto tMode = static_cast<TractMode>(
+    const auto tMode = static_cast<VocalTractMode>(
         std::clamp(p.choice(ParamId::tractMode), 0, static_cast<int>(choices::tractMode.size()) - 1));
-    double unvHz = 2400.0;
-    double unvAmtScale = 0.35;
-    const auto vowels = mixFormants(tMode, p.choice(ParamId::vowelA), p.choice(ParamId::vowelB), e(ParamId::morph),
-                                    e(ParamId::tractShift), e(ParamId::tractQ), vowelComp, fseqComp, &unvHz,
-                                    &unvAmtScale);
-    const double unvLevel = e(ParamId::unvoiced) * unvAmtScale;
-    const double unvGTarget = SvfCoefs::prewarp(std::min(unvHz, kMaxFilterRatio * fo), fo);
     if (snap) {
-        os[unvoicedO].snap(unvLevel);
-        os[unvG].snap(unvGTarget);
-    } else {
-        os[unvoicedO].to(unvLevel, controlOs);
-        os[unvG].to(unvGTarget, controlOs);
+        tractFrom = tractTo = tMode;
+        tractModeXfade = 1.0;
+    } else if (tMode != tractTo && tMode == tractFrom) {
+        tractFrom = tractTo;
+        tractTo = tMode;
+        tractModeXfade = 1.0 - tractModeXfade;
+    } else if (tMode != tractTo) {
+        tractFrom = tractModeXfade >= 0.5 ? tractTo : tractFrom;
+        tractTo = tMode;
+        tractModeXfade = 0.0;
+        for (auto* tr : {&tractPreA, &tractPreB, &tractPostA, &tractPostB})
+            tr->resetMode(tMode);
     }
-    FormantTargets f;
-    for (std::size_t i = 0; i < kFormantCount; ++i) {
-        f.logHz[i] = formantSmooth[i].step(vowels.logHz[i], c);
-        f.logBandwidth[i] = formantSmooth[kFormantCount + i].step(vowels.logBandwidth[i], c);
-        f.gainDb[i] = formantSmooth[2 * kFormantCount + i].step(vowels.gainDb[i], c);
-    }
-    f.compDb = formantSmooth[3 * kFormantCount].step(vowels.compDb, c);
-    // Subtle opposing stereo formant shift on F2/F3 scaled by Width (0 at mono -> exact TractLaw).
-    FormantTargets fA = f;
-    FormantTargets fB = f;
-    const double stereoShift = t[width] * (0.45 * 0.6931471805599453 / 12.0);
-    if (stereoShift > 1.0e-6) {
-        fA.logHz[1] = std::clamp(f.logHz[1] + stereoShift, std::log(60.0), std::log(18000.0));
-        fA.logHz[2] = std::clamp(f.logHz[2] - stereoShift, std::log(60.0), std::log(18000.0));
-        fB.logHz[1] = std::clamp(f.logHz[1] - stereoShift, std::log(60.0), std::log(18000.0));
-        fB.logHz[2] = std::clamp(f.logHz[2] + stereoShift, std::log(60.0), std::log(18000.0));
-    }
-    if (snap) {
-        tractCoefs.snap(fA, fo);
-        tractCoefsB.snap(fB, fo);
-    } else {
-        tractCoefs.setTarget(fA, fo, controlOs);
-        tractCoefsB.setTarget(fB, fo, controlOs);
-    }
+    const int vA = std::clamp(p.choice(ParamId::vowelA), 0, 5);
+    const int vB = std::clamp(p.choice(ParamId::vowelB), 0, 5);
+    const double stereoSt = 0.28 * t[width];
+    const int tractSteps = snap ? 0 : controlOs;
+    tractPreA.update(tractFrom, tractTo, effTractX, effTractY, sizeSt + stereoSt, focus, tractSteps, snap, vA, vB);
+    tractPreB.update(tractFrom, tractTo, effTractX, effTractY, sizeSt - stereoSt, focus, tractSteps, snap, vA, vB);
+    tractPostA.update(tractFrom, tractTo, effTractX, effTractY, sizeSt + stereoSt, focus, tractSteps, snap, vA, vB);
+    tractPostB.update(tractFrom, tractTo, effTractX, effTractY, sizeSt - stereoSt, focus, tractSteps, snap, vA, vB);
 
     // Fold type: crossfade on change.
     const auto type = static_cast<FoldType>(
@@ -856,16 +918,20 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     cXover = butterworth(xoverHz, fs);
     cXoverClip = butterworth(xoverHz, fs * ClipTrip::kFactor);
     std::array<double, baseCount> b{};
-    b[subLevel] = e(ParamId::subLevel);
+    b[subLevel] = subLvl;
+    b[subFuseAmt] = fuseAmt;
     b[growlLevel] = e(ParamId::growlLevel);
     b[midGain] = dbToGain(e(ParamId::midGain));
     b[sideGain] = dbToGain(e(ParamId::sideGain));
+    b[chorusAmt] = e(ParamId::chorus);
+    b[chorusRateHz] = e(ParamId::chorusRate);
+    b[chorusWidth] = std::clamp(t[width] * 2.0, 0.0, 1.0); // exact 0 (bit-exact mono) at Width = 0%
     b[squashAmt] = e(ParamId::squash);
     b[ceilingGain] = dbToGain(std::min(0.0, e(ParamId::ceiling)));
     b[limitAmt] = std::clamp(sm(limitOn), 0.0, 1.0);
     b[ampVel] = std::clamp(1.0 - e(ParamId::ampVelocity) * (1.0 - sourceSmooth[velSm].value()), 0.0, 1.0);
-    // The growl limiter's static threshold: room for the sub's exact steady-state peak.
-    const double subPeak = b[subLevel] * lr4LowpassMagnitude(f0, splitHz, fs);
+    // The split-mode growl limiter's static threshold: room for the bypassed sub's steady-state peak.
+    const double subPeak = b[subLevel] * b[subFuseAmt] * lr4LowpassMagnitude(f0, splitHz, fs);
     b[growlCeiling] = staging::growlThreshold(subPeak, b[growlLevel]);
     for (std::size_t i = 0; i < baseCount; ++i) {
         if (snap)

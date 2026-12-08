@@ -7,6 +7,7 @@
 #include "panels.h"
 
 #include "tf/feel.h"
+#include "tf/vocal_tract_law.h"
 
 #include <hba/core/note_name.h>
 #include <hba/kit/mod.h>
@@ -60,23 +61,30 @@ std::string stationValue(Context& ctx, Focus f) {
         return (a == b ? a : a + " + " + b) + (stack == "1" ? std::string() : "  \xc3\x97" + stack);
     }
     case Focus::tract: {
-        const int tm = static_cast<int>(std::lround(ctx.model.get(ParamId::tractMode)));
-        if (tm > 0)
-            return choiceOf(ctx, ParamId::tractMode) + "  " + percentOf(ctx, ParamId::morph);
-        return choiceOf(ctx, ParamId::vowelA) + " \xe2\x86\x92 " + choiceOf(ctx, ParamId::vowelB) + "  " +
-               percentOf(ctx, ParamId::morph);
+        char buf[32];
+        std::snprintf(buf, sizeof buf, "%s  %d/%d", choiceOf(ctx, ParamId::tractMode).c_str(),
+                      static_cast<int>(std::lround(ctx.model.get(ParamId::morphX) * 100.0f)),
+                      static_cast<int>(std::lround(ctx.model.get(ParamId::morphY) * 100.0f)));
+        return buf;
     }
     case Focus::fold:
         return choiceOf(ctx, ParamId::foldType) + "  " + percentOf(ctx, ParamId::drive);
     case Focus::filter: {
         const int f2 = static_cast<int>(std::lround(ctx.model.get(ParamId::filter2Type)));
         const std::string f1 = choiceOf(ctx, ParamId::filterType);
-        return f2 > 0 ? (f1 + " + " + choiceOf(ctx, ParamId::filter2Type)) : f1;
+        if (f2 > 0)
+            return f1 + " + " + choiceOf(ctx, ParamId::filter2Type);
+        return f1 + "  " + ctx.model.format(ParamId::cutoff, ctx.model.get(ParamId::cutoff));
     }
-    case Focus::sculpt:
+    case Focus::sculpt: {
+        const float ch = ctx.model.get(ParamId::chorus);
+        if (ch > 0.02f && std::abs(ctx.model.get(ParamId::sculptDepth)) < 0.02f)
+            return "Dim  " + percentOf(ctx, ParamId::chorus);
         return choiceOf(ctx, ParamId::sculptMode) + "  \xc3\x97" + choiceOf(ctx, ParamId::sculptCount);
+    }
     case Focus::sub:
-        return percentOf(ctx, ParamId::subLevel);
+        return percentOf(ctx, ParamId::subLevel) +
+               (ctx.model.get(ParamId::subFuse) > 0.02f ? "  Split" : "  Fused");
     case Focus::output:
         return ctx.model.format(ParamId::ceiling, ctx.model.get(ParamId::ceiling));
     default:
@@ -92,19 +100,20 @@ class Stage final : public Panel {
               ctx, std::vector<int>{static_cast<int>(ModSource::mod1), static_cast<int>(ModSource::mod2),
                                     static_cast<int>(ModSource::mod3), static_cast<int>(ModSource::mod4),
                                     static_cast<int>(ModSource::mod5), static_cast<int>(ModSource::mod6),
-                                    static_cast<int>(ModSource::velocity), static_cast<int>(ModSource::note),
-                                    static_cast<int>(ModSource::wheel), static_cast<int>(ModSource::pressure),
-                                    static_cast<int>(ModSource::slide), static_cast<int>(ModSource::random),
-                                    hba::kit::kNoSource})),
+                                    static_cast<int>(ModSource::filterEnv), static_cast<int>(ModSource::padX),
+                                    static_cast<int>(ModSource::padY), static_cast<int>(ModSource::velocity),
+                                    static_cast<int>(ModSource::note), static_cast<int>(ModSource::wheel),
+                                    static_cast<int>(ModSource::pressure), static_cast<int>(ModSource::slide),
+                                    static_cast<int>(ModSource::random), hba::kit::kNoSource})),
           pad_(add<hba::kit::DragPad>(
-              ctx, [] { return std::optional<int>(static_cast<int>(ParamId::morph)); },
-              [] { return std::optional<int>(static_cast<int>(ParamId::drive)); }, 1.0f, 1.0f)) {
+              ctx, [] { return std::optional<int>(static_cast<int>(ParamId::morphX)); },
+              [] { return std::optional<int>(static_cast<int>(ParamId::morphY)); }, 1.0f, 1.0f)) {
         setName("Stage");
         stations_.fill(Smooth{});
     }
 
     void resized() override {
-        sources_.setBounds(px(560.0f), px(14.0f), px(680.0f), px(26.0f));
+        sources_.setBounds(px(396.0f), px(14.0f), px(844.0f), px(26.0f));
         pad_.setBounds(px(kWaveX), px(kWaveY), px(kWaveW), px(kWaveH));
     }
 
@@ -119,21 +128,25 @@ class Stage final : public Panel {
         // shows has changed.
         float key = static_cast<float>(context_.focus) * 7.0f + static_cast<float>(v.note) * 3.1f +
                     (context_.dragSource != hba::kit::kNoSource ? 0.5f : 0.0f);
-        for (ParamId id : {ParamId::playMode,    ParamId::glide,        ParamId::aModel,     ParamId::bModel,
-                           ParamId::stack,       ParamId::vowelA,       ParamId::vowelB,     ParamId::morph,
-                           ParamId::foldType,    ParamId::drive,        ParamId::filterType, ParamId::sculptMode,
-                           ParamId::sculptCount, ParamId::subLevel,     ParamId::ceiling,    ParamId::ampAttack,
-                           ParamId::ampDecay,    ParamId::ampSustain,   ParamId::ampRelease, ParamId::aShape,
-                           ParamId::aPhase,      ParamId::bShape,       ParamId::bPhase,     ParamId::aPm,
-                           ParamId::bPm,         ParamId::coupling,     ParamId::tractShift, ParamId::tractQ,
-                           ParamId::asym,        ParamId::reach,        ParamId::filterRes,  ParamId::sculpt,
-                           ParamId::sculptDepth, ParamId::sculptSpread, ParamId::sculptRes,  ParamId::subWarmth,
-                           ParamId::fit,         ParamId::growlLevel,   ParamId::subSplit,   ParamId::xover,
-                           ParamId::sideGain,    ParamId::midGain,      ParamId::aRatio,     ParamId::bRatio,
-                           ParamId::tract,       ParamId::filterDrive,  ParamId::width,      ParamId::quality,
-                           ParamId::reeseCross,  ParamId::crossFm,      ParamId::unvoiced,   ParamId::tractMode,
-                           ParamId::filterRouting, ParamId::filter2Type, ParamId::filter2Cutoff, ParamId::filter2Res,
-                           ParamId::filterMix,   ParamId::air,          ParamId::glideCurve})
+        for (ParamId id : {ParamId::playMode,       ParamId::glide,          ParamId::aModel,       ParamId::bModel,
+                           ParamId::stack,          ParamId::morphX,         ParamId::morphY,       ParamId::oscBalance,
+                           ParamId::foldType,       ParamId::drive,          ParamId::filterType,   ParamId::sculptMode,
+                           ParamId::sculptCount,    ParamId::subLevel,       ParamId::subFuse,      ParamId::subOctave,
+                           ParamId::ceiling,        ParamId::ampAttack,      ParamId::ampDecay,     ParamId::ampSustain,
+                           ParamId::ampRelease,     ParamId::fEnvAttack,     ParamId::fEnvDecay,    ParamId::fEnvSustain,
+                           ParamId::fEnvRelease,    ParamId::fEnvCutoff,     ParamId::fEnvTract,    ParamId::aShape,
+                           ParamId::aPhase,         ParamId::bShape,         ParamId::bPhase,       ParamId::aPm,
+                           ParamId::bPm,            ParamId::coupling,       ParamId::tractShift,   ParamId::tractQ,
+                           ParamId::asym,           ParamId::cutoff,         ParamId::filterKeytrack, ParamId::filterRes,
+                           ParamId::sculpt,         ParamId::sculptDepth,    ParamId::sculptSpread, ParamId::sculptRes,
+                           ParamId::chorus,         ParamId::chorusRate,     ParamId::subWarmth,    ParamId::fit,
+                           ParamId::growlLevel,     ParamId::subSplit,       ParamId::xover,        ParamId::sideGain,
+                           ParamId::midGain,        ParamId::aRatio,         ParamId::bRatio,       ParamId::tract,
+                           ParamId::filterDrive,    ParamId::width,          ParamId::quality,      ParamId::reeseCross,
+                           ParamId::crossFm,        ParamId::drift,          ParamId::unvoiced,     ParamId::tractMode,
+                           ParamId::vowelA,         ParamId::vowelB,
+                           ParamId::filterRouting,  ParamId::filter2Type,    ParamId::filter2Cutoff, ParamId::filter2Res,
+                           ParamId::filterMix,      ParamId::air,            ParamId::glideCurve})
             key += context_.model.get(id) * (static_cast<float>(id) + 1.0f);
         // The filter, the bank and the tract are drawn at the rate the engine runs, for the note it plays.
         key += v.hz * 0.017f + static_cast<float>(v.sampleRate) * 1.0e-4f + static_cast<float>(v.oversampling) * 0.37f;
@@ -147,14 +160,15 @@ class Stage final : public Panel {
         const auto& t = context_.theme;
         auto& v = context_.model.visuals();
 
-        // The light the stage is lit by, strongest behind the waveform.
-        canvas.setColor(visage::Brush::radial(visage::Gradient(t.accentA(0.075f), t.accentA(0.0f)),
+        // Ambient stage light centered softly behind the Hero X/Y Vocal Field.
+        canvas.setColor(visage::Brush::radial(visage::Gradient(t.accentA(0.08f), t.accentA(0.0f)),
                                               {px(kWaveX + kWaveW * 0.5f), px(kWaveY + kWaveH * 0.5f)},
-                                              px(kWaveW * 0.62f), px(kWaveH * 1.1f)));
+                                              px(kWaveW * 0.62f), px(kWaveH * 1.15f)));
         canvas.rectangle(0.0f, 0.0f, width(), height());
 
         drawReadout(canvas, v);
-        caps(canvas, context_, "Motion", px(560.0f) - px(70.0f), px(21.0f), px(12.0f), 0.42f);
+        caps(canvas, context_, "Motion", px(330.0f), px(21.0f), px(12.0f), 0.42f);
+        drawTractSilhouette(canvas, v);
         drawWave(canvas, v);
         drawBands(canvas, v);
         drawPuck(canvas);
@@ -221,14 +235,94 @@ class Stage final : public Panel {
     void drawReadout(visage::Canvas& canvas, const Visuals& v) {
         caps(canvas, context_, "Note", px(60.0f), px(21.0f), px(12.0f), 0.42f);
         if (v.note < 0 || v.hz <= 0.0f) {
-            text(canvas, context_, "\xe2\x80\x94", px(104.0f), px(15.0f), px(40.0f), px(24.0f), 15.0f, 0.4f);
-            return;
+            text(canvas, context_, "\xe2\x80\x94", px(104.0f), px(15.0f), px(36.0f), px(24.0f), 15.0f, 0.4f);
+        } else {
+            const std::string note = hba::core::midiNoteName(v.note, false);
+            const float w =
+                tabular(canvas, context_, note, px(104.0f), px(15.0f), px(24.0f), 15.0f, 0.95f, Weight::medium);
+            char hz[24];
+            std::snprintf(hz, sizeof hz, "%.1f Hz", static_cast<double>(v.hz));
+            tabular(canvas, context_, hz, px(104.0f) + w + px(8.0f), px(17.0f), px(22.0f), 11.0f, 0.5f);
         }
-        const std::string note = hba::core::midiNoteName(v.note, false);
-        const float w = tabular(canvas, context_, note, px(104.0f), px(15.0f), px(24.0f), 15.0f, 0.95f, Weight::medium);
-        char hz[24];
-        std::snprintf(hz, sizeof hz, "%.1f Hz", static_cast<double>(v.hz));
-        tabular(canvas, context_, hz, px(104.0f) + w + px(10.0f), px(17.0f), px(22.0f), 11.0f, 0.5f);
+        // Subtle live X/Y coordinate readout beside Note.
+        auto& m = context_.model;
+        const float mx = m.sounding() ? m.effective(ParamId::morphX) : m.get(ParamId::morphX);
+        const float my = m.sounding() ? m.effective(ParamId::morphY) : m.get(ParamId::morphY);
+        char xy[32];
+        std::snprintf(xy, sizeof xy, "X %d  Y %d", static_cast<int>(std::lround(std::clamp(mx, 0.0f, 1.0f) * 100.0f)),
+                      static_cast<int>(std::lround(std::clamp(my, 0.0f, 1.0f) * 100.0f)));
+        tabular(canvas, context_, xy, px(228.0f), px(17.0f), px(22.0f), 10.5f, 0.46f);
+    }
+
+    // Live 10-section physical vocal-tract tube silhouette + four vowel-field corner anchors behind the wave.
+    void drawTractSilhouette(visage::Canvas& canvas, const Visuals& v) {
+        const auto& t = context_.theme;
+        auto& m = context_.model;
+        const float x0 = px(kWaveX), y0 = px(kWaveY), w = px(kWaveW), h = px(kWaveH);
+        const float mid = y0 + h * 0.5f;
+        const float mx = std::clamp(v.gate ? m.effective(ParamId::morphX) : m.get(ParamId::morphX), 0.0f, 1.0f);
+        const float my = std::clamp(v.gate ? m.effective(ParamId::morphY) : m.get(ParamId::morphY), 0.0f, 1.0f);
+        const float tractAmt = std::clamp(v.gate ? m.effective(ParamId::tract) : m.get(ParamId::tract), 0.0f, 1.0f);
+        const float presence = (0.30f + 0.70f * tractAmt) * (v.gate ? 1.0f : 0.62f);
+
+        const int va = std::clamp(static_cast<int>(std::lround(m.get(ParamId::vowelA))), 0, 5);
+        const int vb = std::clamp(static_cast<int>(std::lround(m.get(ParamId::vowelB))), 0, 5);
+        const auto areas = tubeAreasAt(static_cast<double>(mx), static_cast<double>(my), va, vb);
+        constexpr int kSamples = 72;
+        const auto radiusAt = [&](float u) {
+            const float pos = std::clamp(u, 0.0f, 1.0f) * static_cast<float>(kTubeSections - 1);
+            const int i0 = std::min(static_cast<int>(std::floor(pos)), static_cast<int>(kTubeSections) - 2);
+            const float f = pos - static_cast<float>(i0);
+            const float sf = 0.5f - 0.5f * std::cos(3.14159265f * f); // smooth cosine profile between sections
+            const float a = static_cast<float>(areas[static_cast<std::size_t>(i0)] * (1.0 - sf) +
+                                               areas[static_cast<std::size_t>(i0 + 1)] * sf);
+            // sqrt(area) maps physical cross-section area to anatomical tube half-width.
+            return std::clamp(std::sqrt(std::max(a, 0.25f)) / 3.45f, 0.12f, 0.92f) * (h * 0.44f);
+        };
+
+        visage::Path topWall, botWall, body;
+        for (int i = 0; i < kSamples; ++i) {
+            const float u = static_cast<float>(i) / static_cast<float>(kSamples - 1);
+            const float x = x0 + w * u;
+            const float r = radiusAt(u);
+            if (i == 0) {
+                topWall.moveTo(x, mid - r);
+                botWall.moveTo(x, mid + r);
+                body.moveTo(x, mid - r);
+            } else {
+                topWall.lineTo(x, mid - r);
+                botWall.lineTo(x, mid + r);
+                body.lineTo(x, mid - r);
+            }
+        }
+        for (int i = kSamples - 1; i >= 0; --i) {
+            const float u = static_cast<float>(i) / static_cast<float>(kSamples - 1);
+            body.lineTo(x0 + w * u, mid + radiusAt(u));
+        }
+        body.close();
+
+        // Translucent cavity fill + delicate upper/lower acoustic wall contours.
+        canvas.setColor(visage::Brush::linear(visage::Gradient(t.accentA(0.065f * presence), t.accentA(0.015f * presence)),
+                                              {0.0f, y0}, {0.0f, y0 + h}));
+        canvas.fill(body, 0.0f, 0.0f, width(), height());
+        canvas.setColor(t.accentA(0.18f * presence));
+        canvas.stroke(topWall, 0.0f, 0.0f, width(), height(), px(1.1f));
+        canvas.stroke(botWall, 0.0f, 0.0f, width(), height(), px(1.1f));
+
+        // Four subtle vowel-field corner anchors that gently brighten as the puck approaches them.
+        const auto cornerAlpha = [&](float cx, float cy) {
+            const float d = std::hypot(mx - cx, my - cy);
+            return 0.22f + 0.36f * std::clamp(1.0f - d * 1.15f, 0.0f, 1.0f);
+        };
+        const float padIn = px(12.0f), labelW = px(92.0f), labelH = px(12.0f);
+        caps(canvas, context_, "OH \xc2\xb7 WARM", x0 + padIn, y0 + px(8.0f), labelH, cornerAlpha(0.0f, 1.0f), 8.5f,
+             visage::Font::kLeft, labelW);
+        caps(canvas, context_, "AH \xc2\xb7 OPEN", x0 + w - padIn - labelW, y0 + px(8.0f), labelH,
+             cornerAlpha(1.0f, 1.0f), 8.5f, visage::Font::kRight, labelW);
+        caps(canvas, context_, "OO \xc2\xb7 DEEP", x0 + padIn, y0 + h - px(18.0f), labelH, cornerAlpha(0.0f, 0.0f),
+             8.5f, visage::Font::kLeft, labelW);
+        caps(canvas, context_, "EH \xc2\xb7 VOICE", x0 + w - padIn - labelW, y0 + h - px(18.0f), labelH,
+             cornerAlpha(1.0f, 0.0f), 8.5f, visage::Font::kRight, labelW);
     }
 
     // Two periods of the voice, phase-locked to the note.
@@ -294,25 +388,44 @@ class Stage final : public Panel {
         }
     }
 
-    // Where Morph and Drive sit (a ring) and where they are being played right now (a dot).
+    // Hero X/Y Vocal-Tone Field cursor: glowing spotlight halo, crisp set ring + crosshairs,
+    // and live modulated cursor dot + tether when LFOs, Env 2, or Macros sweep X/Y.
     void drawPuck(visage::Canvas& canvas) {
         const auto& t = context_.theme;
         auto& m = context_.model;
-        const auto place = [&](float morph, float drive) {
-            return std::pair{px(kWaveX) + px(kWaveW) * std::clamp(morph, 0.0f, 1.0f),
-                             px(kWaveY + kWaveH) - px(kWaveH) * std::clamp(drive, 0.0f, 1.0f)};
+        const auto place = [&](float mx, float my) {
+            return std::pair{px(kWaveX) + px(kWaveW) * std::clamp(mx, 0.0f, 1.0f),
+                             px(kWaveY + kWaveH) - px(kWaveH) * std::clamp(my, 0.0f, 1.0f)};
         };
-        const auto [sx, sy] = place(m.get(ParamId::morph), m.get(ParamId::drive));
-        const auto [lx, ly] = place(m.effective(ParamId::morph), m.effective(ParamId::drive));
-        const float r = px(6.0f);
+        const auto [sx, sy] = place(m.get(ParamId::morphX), m.get(ParamId::morphY));
+        const auto [lx, ly] = place(m.effective(ParamId::morphX), m.effective(ParamId::morphY));
+        const float haloR = px(26.0f);
+        const float cx = m.visuals().gate ? lx : sx;
+        const float cy = m.visuals().gate ? ly : sy;
+        canvas.setColor(visage::Brush::radial(visage::Gradient(t.accentA(0.24f), t.accentA(0.0f)), {cx, cy}, haloR,
+                                              haloR));
+        canvas.circle(cx - haloR, cy - haloR, 2.0f * haloR);
+
+        const float r = px(7.0f);
+        const float arm = px(13.0f);
+        const float thin = std::max(1.0f, px(0.9f));
+        hline(canvas, sx - arm, sy, arm - r - px(1.5f), thin, t.inkA(0.25f));
+        hline(canvas, sx + r + px(1.5f), sy, arm - r - px(1.5f), thin, t.inkA(0.25f));
+        vline(canvas, sx, sy - arm, arm - r - px(1.5f), thin, t.inkA(0.25f));
+        vline(canvas, sx, sy + r + px(1.5f), arm - r - px(1.5f), thin, t.inkA(0.25f));
+
         if (std::hypot(lx - sx, ly - sy) > px(1.5f) && m.visuals().gate) {
-            canvas.setColor(t.accentA(0.5f));
-            canvas.segment(sx, sy, lx, ly, px(1.0f), true);
+            canvas.setColor(t.accentA(0.65f));
+            canvas.segment(sx, sy, lx, ly, px(1.2f), true);
             canvas.setColor(t.accent);
-            canvas.circle(lx - px(2.5f), ly - px(2.5f), px(5.0f));
+            canvas.circle(lx - px(3.0f), ly - px(3.0f), px(6.0f));
         }
-        canvas.setColor(t.inkA(0.75f));
-        canvas.ring(sx - r, sy - r, 2.0f * r, px(1.3f));
+        canvas.setColor(t.accentA(0.25f));
+        canvas.circle(sx - r, sy - r, 2.0f * r);
+        canvas.setColor(t.inkA(0.88f));
+        canvas.ring(sx - r, sy - r, 2.0f * r, px(1.5f));
+        canvas.setColor(t.accent);
+        canvas.circle(sx - px(2.0f), sy - px(2.0f), px(4.0f));
     }
 
     // One small picture per station, as played: the envelope, the two voices, the formants, the
@@ -343,24 +456,32 @@ class Stage final : public Panel {
             };
             switch (st.focus) {
             case Focus::play: {
-                // Attack, decay to sustain, hold, release, in their share of a fixed width.
-                std::array<float, 96> env{};
-                const float a = 0.04f + 0.22f * std::sqrt(std::clamp(m.get(ParamId::ampAttack) / 2000.0f, 0.0f, 1.0f));
-                const float d = 0.04f + 0.22f * std::sqrt(std::clamp(m.get(ParamId::ampDecay) / 4000.0f, 0.0f, 1.0f));
-                const float r = 0.04f + 0.22f * std::sqrt(std::clamp(m.get(ParamId::ampRelease) / 4000.0f, 0.0f, 1.0f));
-                const float s = std::clamp(m.get(ParamId::ampSustain), 0.0f, 1.0f);
-                for (std::size_t k = 0; k < env.size(); ++k) {
-                    const float u = static_cast<float>(k) / static_cast<float>(env.size() - 1);
-                    if (u < a)
-                        env[k] = u / a;
-                    else if (u < a + d)
-                        env[k] = 1.0f - (1.0f - s) * (u - a) / d;
-                    else if (u < 1.0f - r)
-                        env[k] = s;
-                    else
-                        env[k] = s * (1.0f - (u - (1.0f - r)) / r);
-                }
-                fill(data, env.data(), env.size(), -0.05f, 1.1f);
+                // Amp ADSR (bright) + Env 2 Filter/Tract ADSR (ghost).
+                const auto makeEnv = [&](ParamId pa, ParamId pd, ParamId ps, ParamId pr) {
+                    std::array<float, 96> env{};
+                    const float a = 0.04f + 0.22f * std::sqrt(std::clamp(m.get(pa) / 2000.0f, 0.0f, 1.0f));
+                    const float d = 0.04f + 0.22f * std::sqrt(std::clamp(m.get(pd) / 4000.0f, 0.0f, 1.0f));
+                    const float r = 0.04f + 0.22f * std::sqrt(std::clamp(m.get(pr) / 4000.0f, 0.0f, 1.0f));
+                    const float s = std::clamp(m.get(ps), 0.0f, 1.0f);
+                    for (std::size_t k = 0; k < env.size(); ++k) {
+                        const float u = static_cast<float>(k) / static_cast<float>(env.size() - 1);
+                        if (u < a)
+                            env[k] = u / a;
+                        else if (u < a + d)
+                            env[k] = 1.0f - (1.0f - s) * (u - a) / d;
+                        else if (u < 1.0f - r)
+                            env[k] = s;
+                        else
+                            env[k] = s * (1.0f - (u - (1.0f - r)) / r);
+                    }
+                    return env;
+                };
+                const auto amp = makeEnv(ParamId::ampAttack, ParamId::ampDecay, ParamId::ampSustain, ParamId::ampRelease);
+                const auto fenv =
+                    makeEnv(ParamId::fEnvAttack, ParamId::fEnvDecay, ParamId::fEnvSustain, ParamId::fEnvRelease);
+                fill(data, amp.data(), amp.size(), -0.05f, 1.1f);
+                fill(ghost, fenv.data(), fenv.size(), -0.05f, 1.1f);
+                withGhost = true;
                 break;
             }
             case Focus::voices: {
@@ -380,11 +501,10 @@ class Stage final : public Panel {
             }
             case Focus::tract: {
                 TractSettings tract;
-                tract.mode = static_cast<TractMode>(
+                tract.mode = static_cast<VocalTractMode>(
                     std::clamp(pick(ParamId::tractMode), 0, static_cast<int>(choices::tractMode.size()) - 1));
-                tract.vowelA = pick(ParamId::vowelA);
-                tract.vowelB = pick(ParamId::vowelB);
-                tract.morph = at(ParamId::morph);
+                tract.x = at(ParamId::morphX);
+                tract.y = at(ParamId::morphY);
                 tract.shift = at(ParamId::tractShift);
                 tract.q = at(ParamId::tractQ);
                 tract.amount = at(ParamId::tract);
@@ -402,7 +522,8 @@ class Stage final : public Panel {
                 FilterSettings filter;
                 filter.type = static_cast<FilterType>(
                     std::clamp(pick(ParamId::filterType), 0, static_cast<int>(choices::filterType.size()) - 1));
-                filter.reach = at(ParamId::reach);
+                filter.cutoff = at(ParamId::cutoff);
+                filter.keytrack = at(ParamId::filterKeytrack);
                 filter.resonance = at(ParamId::filterRes);
                 filter.drive = at(ParamId::filterDrive);
                 filter.routing = static_cast<FilterRouting>(
@@ -437,15 +558,17 @@ class Stage final : public Panel {
                 break;
             }
             case Focus::sub: {
-                // The sub and the growl meeting at the split, over harmonics 1/2..16.
+                // Full-range fused body (subFuse = 0) smoothly morphing into the split crossover (subFuse = 1).
                 std::array<float, 96> low{}, high{};
                 const float split = splitHarmonic(at(ParamId::subSplit), m.visuals().hz);
                 const float sub = at(ParamId::subLevel), growl = at(ParamId::growlLevel);
+                const float fuse = std::clamp(at(ParamId::subFuse), 0.0f, 1.0f);
+                const bool downOct = pick(ParamId::subOctave) == static_cast<int>(SubOctave::downOct);
                 for (std::size_t k = 0; k < low.size(); ++k) {
                     const float hmn =
                         0.5f * std::pow(32.0f, static_cast<float>(k) / static_cast<float>(low.size() - 1));
-                    low[k] = sub * subGainAt(hmn, split);
-                    high[k] = growl * growlGainAt(hmn, split);
+                    low[k] = sub * lerp(subGainAt(downOct ? hmn * 2.0f : hmn, 1.8f), subGainAt(hmn, split), fuse);
+                    high[k] = growl * lerp(1.0f, growlGainAt(hmn, split), fuse);
                 }
                 fill(data, high.data(), high.size(), -0.05f, 1.15f);
                 fill(ghost, low.data(), low.size(), -0.05f, 1.15f);

@@ -39,13 +39,18 @@ inline constexpr double kFilterMaxDriveDb = 24.0;
 // In the Pre position, the Clean low-pass that bounds the fold sits this many times above Reach.
 inline constexpr double kTopHarmonicRatio = 4.0;
 
-// The filter's cutoff in Hz for Reach (harmonics of f0), at the oversampled rate `osRate`.
-inline double filterCutoffHz(double reach, double f0, double osRate) noexcept HBA_NONBLOCKING {
-    return std::min(reach * f0, kMaxFilterRatio * osRate);
+// Cutoff in Hz for `cutoffHz` (28..18000 Hz) pivoted around C2 (65.406 Hz) by `keytrack` (0..1).
+inline double filterCutoffHz(double cutoffHz, double keytrack, double f0, double osRate) noexcept HBA_NONBLOCKING {
+    const double ratio = std::pow(std::max(f0, 16.0) / 65.40639132514966, std::clamp(keytrack, 0.0, 1.0));
+    return std::clamp(cutoffHz * ratio, 20.0, kMaxFilterRatio * osRate);
 }
-// The Pre position's Clean low-pass after the fold.
-inline double topCutoffHz(double reach, double f0, double osRate) noexcept HBA_NONBLOCKING {
-    return std::min(kTopHarmonicRatio * reach * f0, kMaxFilterRatio * osRate);
+// Compatibility 3-arg overload (fixed Hz cutoff without keytrack).
+inline double filterCutoffHz(double cutoffHz, double /*f0*/, double osRate) noexcept HBA_NONBLOCKING {
+    return std::clamp(cutoffHz, 20.0, kMaxFilterRatio * osRate);
+}
+// In the Pre position, a gentle bounding low-pass sits four times above Filter 1's cutoff.
+inline double topCutoffHz(double cutoffHz, double keytrack, double f0, double osRate) noexcept HBA_NONBLOCKING {
+    return std::min(kTopHarmonicRatio * filterCutoffHz(cutoffHz, keytrack, f0, osRate), kMaxFilterRatio * osRate);
 }
 // Filter drive (0..1) as the linear gain into the filter.
 inline double filterDriveGain(double filterDrive) noexcept HBA_NONBLOCKING {

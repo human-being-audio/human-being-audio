@@ -3,12 +3,13 @@
 
 #include "tf/engine.h"
 
+#include "chorus.h"
 #include "feedback_delay.h"
 #include "fold.h"
 #include "harmonic.h"
 #include "limiter.h"
 #include "squash.h"
-#include "tract.h"
+#include "vocal_tract.h"
 #include "voice.h"
 #include "voice_core.h"
 
@@ -129,7 +130,8 @@ enum Os : std::size_t {
     warpAmt,
     incLockA,
     incLockB,   // the voices at exactly f0 x ratio: what the feedback loop hears
-    subRot,     // the sub's phase against the master, cycles, unwrapped
+    subRot,     // the bypass sub's phase against the master (LR4 lag + Fit), cycles, unwrapped
+    subFitRot,  // the fused sub's phase against the master (Fit only), cycles, unwrapped
     subWarmth_, // phase-locked 2nd/3rd sub saturation amount (0..1)
     shapeA,     // each voice's Shape (model-dependent; Sine: the warp)
     shapeB,
@@ -149,6 +151,10 @@ enum Os : std::size_t {
     weightTwo, // Weight blend, level compensation included
     reeseCrossO,
     crossFmO,
+    oscGainA,
+    oscGainB,
+    subFusedGain,
+    subBypassGain,
     unvoicedO,
     unvG,
     filter2HzO,
@@ -166,9 +172,13 @@ enum Os : std::size_t {
 // Base-rate control values, ramped per base sample.
 enum Base : std::size_t {
     subLevel,
+    subFuseAmt,
     growlLevel,
     midGain,
     sideGain,
+    chorusAmt,
+    chorusRateHz,
+    chorusWidth,
     squashAmt,
     ceilingGain,
     limitAmt,
@@ -196,8 +206,6 @@ struct Engine::Impl {
     int decimatorDelay = 0;
     double decimatorDelayExact = 0.0;
     double tickCoef = 1.0, delayTickCoef = 1.0;
-    std::array<double, kVowelCount> vowelComp{};
-    std::array<double, kFseqCount> fseqComp{};
     hba::dsp::FilterRate filterRate{};
 
     // Oversampled domain. Voice A runs through channel A's tract, fold, Reach
@@ -212,10 +220,11 @@ struct Engine::Impl {
     std::array<float, detail::kMaxOversampling> bufSub{}, bufL{}, bufR{}, bufLocal{};
     detail::FeedbackDelay feedback;
     detail::DcBlocker feedbackDc;
-    detail::ReachFilter feedbackLp; // the loop's 24 dB/oct low-pass at min(reach, 8) x f0
-    detail::TractCoefs tractCoefs, tractCoefsB;
-    detail::TractChannel tractA, tractB;
-    detail::TractChannel tractPostA, tractPostB;
+    detail::ReachFilter feedbackLp; // the loop's 24 dB/oct low-pass
+    detail::VocalTractChannel tractPreA, tractPreB;
+    detail::VocalTractChannel tractPostA, tractPostB;
+    VocalTractMode tractFrom = VocalTractMode::tube, tractTo = VocalTractMode::tube;
+    double tractModeXfade = 1.0;
     detail::Folder foldA, foldB;
     float subFoldDelay = 0.0f;
     // Filter A (Reach) and Filter B (dual-filter) in Pre/Post positions, plus the Pre bounding LP.
@@ -231,6 +240,7 @@ struct Engine::Impl {
     double splitPreStateA = 0.0, splitPreStateB = 0.0;
     double splitPostStateA = 0.0, splitPostStateB = 0.0;
     bool preActive = false, topActive = false; // the Pre filters and the bounding low-pass ran last sample
+    bool tractPreActive = false, tractPostActive = false;
     bool unvActive = false, airActive = false, stage2Active = false;
     double crossFmCoef = 0.65;
     double unvRateScale = 1.0;
@@ -260,18 +270,25 @@ struct Engine::Impl {
     SculptMode sculptModeCur = SculptMode::bell;
     SculptMode sculptModePrev = SculptMode::bell;
     double sculptXfadeMix = 1.0;
-    double phaseMaster = 0.0, phaseA = 0.0, phaseB = 0.0;
+    double phaseMaster = 0.0, phaseSubHalf = 0.0, phaseA = 0.0, phaseB = 0.0;
     double phaseLockA = 0.0, phaseLockB = 0.0;
+    double driftPhaseA = 0.13, driftPhaseB = 0.67;
+    bool subDownOct = false;
     FoldType foldFrom = FoldType::fold, foldTo = FoldType::fold;
     double foldMix = 1.0, foldMixStep = 1.0;
     std::array<detail::Ramp, detail::osCount> os{};
 
     // Base rate.
     detail::Lr4Highpass growlHpL, growlHpR;
-    detail::Lr4Highpass sideHp, sideHpPost;
+    detail::Lr4Highpass sideHp, sideHp2, sideHpPost;
     // After each pass of the growl clipper, at the clipper's 4x rate, per channel.
     std::array<std::array<hba::dsp::Bw4Highpass, 2>, detail::kClipPasses> postClipHp{};
     detail::Lr4Allpass midAp, midApPost;
+    detail::Lr4Split chorusSplit;
+    detail::Lr4Highpass chorusSideHp, chorusSideHp2;
+    detail::StereoDimension dimension;
+    double cleanHalfDelayL = 0.0, cleanHalfDelayR = 0.0;
+    bool fuseClipActive = false;
     detail::Lr4Lowpass subLp;
     detail::SvfCoefs cSub, cXover, cXoverClip;
     detail::Bw4Coefs cSubClip;
@@ -296,9 +313,9 @@ struct Engine::Impl {
     ModRoutes routes{}; // none until setRoutes(): the parameters play as set
     ModCurves modCurves = defaultModCurves();
     ModulationState ui{};
-    std::array<double, 4> envelopeSet{}; // the amp envelope's attack, decay, sustain and release as last set
-    std::array<detail::Smoother, kFormantCount * 3 + 1> formantSmooth{};
-    detail::Smoother cycleSmooth;                                             // feedback delay in cycles of the note
+    std::array<double, 4> envelopeSet{};     // amp envelope's attack, decay, sustain and release as last set
+    std::array<double, 4> filterEnvSet{};    // Env 2 (Filter/Tract ADSR) attack, decay, sustain, release
+    detail::Smoother cycleSmooth;            // feedback delay in cycles of the note
     std::array<detail::Smoother, kSculptMaxBands> sculptGainSmooth{};         // dB, per band
     int countdown = 0;
     bool snapNext = true;
@@ -309,6 +326,7 @@ struct Engine::Impl {
     bool sustainDown = false;
     detail::Glide glide;
     detail::Gate gate;
+    detail::Gate filterEnv; // Env 2: dedicated Filter / Tract ADSR
     detail::PitchPunch punch;
     detail::DelayLine<double> gateDelay;
     int pendingNote = -1;

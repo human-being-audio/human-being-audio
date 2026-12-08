@@ -212,7 +212,7 @@ TEST_CASE("state survives a save and restore") {
     Host host;
     PluginModel model(host.processor);
     model.set(ParamId::coupling, 0.25f);
-    model.set(ParamId::vowelB, 3.0f);
+    model.set(ParamId::tractMode, 2.0f);
     model.set(ParamId::mod2Depth, -0.5f);
 
     juce::MemoryBlock saved;
@@ -222,7 +222,7 @@ TEST_CASE("state survives a save and restore") {
     restored.processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     PluginModel restoredModel(restored.processor);
     CHECK(restoredModel.get(ParamId::coupling) == Approx(0.25f));
-    CHECK(restoredModel.get(ParamId::vowelB) == Approx(3.0f));
+    CHECK(restoredModel.get(ParamId::tractMode) == Approx(2.0f));
     CHECK(restoredModel.get(ParamId::mod2Depth) == Approx(-0.5f));
     CHECK(restoredModel.presetName() == model.presetName());
 }
@@ -385,12 +385,12 @@ TEST_CASE("PluginProcessor applies RPN 00 00 pitch bend range and MIDI expressio
     tf::ui::Visuals visuals;
     host.processor.analysis.update(visuals, 0.016f);
     CHECK(12.0 * std::log2(static_cast<double>(visuals.hz) / 110.0) == Catch::Approx(12.0).margin(0.15));
-    // The wheel and slide move Drive and Morph through the default routes.
+    // The wheel and slide move Cutoff, Morph Y, and Morph X through the default routes.
     REQUIRE(host.processor.modulation().has_value());
     const auto still = modulated(host.processor.currentParams(), host.processor.routes(),
                                  restingSources(host.processor.currentParams(), 1.0, 45));
-    CHECK(visuals.mod.effective[static_cast<std::size_t>(ParamId::drive)] > still[ParamId::drive] + 0.1f);
-    CHECK(visuals.mod.effective[static_cast<std::size_t>(ParamId::morph)] > still[ParamId::morph] + 0.1f);
+    CHECK(visuals.mod.effective[static_cast<std::size_t>(ParamId::cutoff)] > still[ParamId::cutoff] * 1.4f);
+    CHECK(visuals.mod.effective[static_cast<std::size_t>(ParamId::morphX)] > still[ParamId::morphX] + 0.1f);
 
     // CC121 Reset All Controllers returns pitch bend to 0 st (A2 = 110 Hz).
     juce::MidiBuffer resetMidi;
@@ -751,7 +751,7 @@ TEST_CASE("the host reads typed values the way the plugin shows them") {
     CHECK(read("ampRelease", "0.5 s") == Approx(500.0f).margin(0.1f));
     CHECK(read("sideGain", "-3 dB") == Approx(-3.0f).margin(1e-3f));
     CHECK(read("coupling", "40 %") == Approx(0.4f).margin(1e-4f));
-    CHECK(read("reach", "×24") == Approx(24.0f).margin(0.01f));
+    CHECK(read("cutoff", "680 Hz") == Approx(680.0f).margin(0.5f));
     CHECK(read("macro3", "75") == Approx(0.75f).margin(1e-4f));
     // What a parameter shows reads back as itself.
     for (const char* id : {"glide", "aDetune", "fit", "tractShift", "mod2Hz"}) {
@@ -1142,6 +1142,38 @@ TEST_CASE("a preset saved with a choice's old label is imported and read as its 
     CHECK(read->params.values == preset.params.values);
 }
 
+TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one",
+          "[plugin][presets]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto proc = std::make_unique<tf::PluginProcessor>();
+    const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
+    const auto& shipped = proc->presets.all();
+    for (const auto& renamed : tf::kRenamedFavourites) {
+        INFO(renamed.was);
+        CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));
+        CHECK(std::ranges::none_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.was; }));
+    }
+    for (const auto& renamed : tf::kRenamedPresets) {
+        INFO(renamed.was);
+        juce::MemoryBlock saved;
+        {
+            const auto saving = std::make_unique<tf::PluginProcessor>();
+            saving->presets.setCurrentName(std::string(renamed.was));
+            saving->getStateInformation(saved);
+        }
+        const auto restored = std::make_unique<tf::PluginProcessor>();
+        restored->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored->presets.currentName() == renamed.is);
+        const auto it = std::ranges::find_if(shipped, [&](const auto& p) { return p.name == renamed.is; });
+        REQUIRE(it != shipped.end());
+        const std::string suffix = "/" + std::string(renamed.was);
+        const std::string is = keyOf(*it);
+        CHECK(std::ranges::any_of(tf::kRenamedFavourites, [&](const auto& r) {
+            return r.is == is && r.was.size() > suffix.size() && r.was.ends_with(suffix);
+        }));
+    }
+}
+
 TEST_CASE("Tract Form bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     // Both voices on the note with nothing moving them and the tract out, driven hard: what is off the note's
@@ -1149,9 +1181,11 @@ TEST_CASE("Tract Form bounces at its on-render Quality and plays live as before"
     hba::host::BounceSetup setup;
     setup.patch = [](juce::AudioProcessor& p) {
         using hba::host::setParameter;
-        for (const auto* id : {"aDetune", "bDetune", "motion", "beat", "width", "subLevel", "tract", "mod1On", "mod2On",
-                               "mod3On", "mod4On", "mod5On", "mod6On"})
+        for (const auto* id : {"aDetune", "bDetune", "drift", "beat", "width", "chorus", "subLevel", "tract", "mod1On",
+                               "mod2On", "mod3On", "mod4On", "mod5On", "mod6On"})
             setParameter(p, id, 0.0f);
+        setParameter(p, "foldType", 3.0f);
+        setParameter(p, "cutoff", 18000.0f);
         setParameter(p, "drive", 1.0f);
     };
     const double f0 = 440.0 * std::pow(2.0, (setup.note - 69) / 12.0);

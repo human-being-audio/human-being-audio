@@ -3,7 +3,6 @@ add_library(tf_core STATIC
     include/tf/feel.h
     include/tf/filter_law.h
     include/tf/fold_law.h
-    include/tf/fseq_data.h
     include/tf/modulation.h
     include/tf/modulators.h
     include/tf/params.h
@@ -11,8 +10,7 @@ add_library(tf_core STATIC
     include/tf/sculpt_law.h
     include/tf/staging.h
     include/tf/sub_law.h
-    include/tf/tract_law.h
-    include/tf/vowels.h
+    include/tf/vocal_tract_law.h
     src/modulation.cpp
     src/params.cpp
     src/preset.cpp)

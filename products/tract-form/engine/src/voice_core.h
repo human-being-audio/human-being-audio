@@ -66,96 +66,90 @@ struct ModelShape {
     double pulseDc = 0.0;     // Pulse: mean of the raw wave
     double pdK = 1.0;         // PD: resonance harmonic
     double pdDc = 0.5;        // PD: mean of the raw wave
-    double hyperDetune = 0.0; // Hyper: detune span (fraction of f0, max ~+/-75 cents)
-    double hyperSide = 0.55;  // Hyper: side-saw mix gain
-    double fsK = 1.5;         // FS All / FS Odd: formant centre harmonic
-    double fsSkirt = 0.65;    // FS All / FS Odd: von Mises skirt exponent
-    double fsNorm = 1.5;      // FS All / FS Odd: RMS-matched packet gain
-    double fsResK1 = 2.0;     // FS Res: lower formant harmonic
-    double fsResK2 = 3.236;   // FS Res: upper formant harmonic
-    double fsResSkirt = 1.2;  // FS Res: tighter resonant skirt
-    double fsResNorm = 1.6;   // FS Res: RMS-matched packet gain
-    double fsMaxK = 32.0;     // smooth control-rate Nyquist ceiling for FS-FM harmonic index
+    double hyperDetune = 0.06; // Hyper: detune span (~+/-4..36 ct)
+    double hyperSide = 0.55;   // Hyper: side-saw mix gain
+    double glottalOq = 0.62;   // Glottal: open quotient O_q in [0.34, 0.86]
+    double glottalDc = 0.62 / hba::dsp::kPi;
+    double glottalNorm = 2.0;
+    double triFold = 0.0;      // Tri: smooth sinusoidal warm fold amount
+    double fsK = 2.5;          // Formant: centre harmonic
+    double fsSkirt = 1.4;      // Formant: von Mises skirt exponent
+    double fsNorm = 1.3;       // Formant: RMS-matched packet gain
+    double fsMaxK = 32.0;      // smooth control-rate Nyquist ceiling for Formant-FM harmonic index
 };
 
 inline ModelShape modelShape(double shape, double peakInc = 1.0e-3) noexcept TF_NONBLOCKING {
     const double s = std::clamp(shape, 0.0, 1.0);
     ModelShape m;
     m.bend = kWarpDepth * s;
-    m.width = 0.5 - 0.45 * s;
+    m.width = 0.5 - 0.42 * s;
     m.pulseDc = 2.0 * m.width - 1.0;
-    m.pdK = std::exp2(kPdMaxOctaves * s);
+    m.pdK = std::exp2(3.0 * s); // gentler 1..8 harmonic range for musical warmth
     const double w = hba::dsp::kTwoPi * m.pdK;
     m.pdDc = 0.5 - (1.0 - std::cos(w)) / (w * w);
 
-    // Hyper: quadratic detune curve from tight +/-5 ct sheen up to massive +/-75 ct wall.
-    m.hyperDetune = 0.04 + 0.36 * (0.3 * s + 0.7 * s * s);
-    m.hyperSide = 0.42 + 0.46 * s;
+    // Hyper: lush quadratic detune from velvety +/-4 ct chorus-saw up to wide +/-36 ct rolling Reese.
+    m.hyperDetune = 0.025 + 0.185 * (0.35 * s + 0.65 * s * s);
+    m.hyperSide = 0.38 + 0.46 * s;
 
-    // Formant-shaping FM: Shape sweeps formant harmonic 1.5..17 and sharpens skirt.
-    m.fsK = 1.5 * std::exp2(3.5 * s);
-    m.fsSkirt = 0.65 + 3.2 * s;
-    m.fsNorm = 1.35 * std::sqrt(1.0 + 0.52 * m.fsSkirt);
+    // Physical Glottal pulse: s = 0 -> mellow baritone/cello (Oq = 0.86), s = 1 -> rich vocal brass (Oq = 0.34).
+    m.glottalOq = 0.86 - 0.52 * s;
+    m.glottalDc = m.glottalOq / hba::dsp::kPi;
+    m.glottalNorm = 1.68 / std::sqrt(m.glottalOq);
 
-    m.fsResK1 = 2.0 * std::exp2(2.8 * s);
-    m.fsResK2 = m.fsResK1 * (1.6180339887 + 0.38 * s);
-    m.fsResSkirt = 1.2 + 4.4 * s;
-    m.fsResNorm = 1.05 * std::sqrt(1.0 + 0.48 * m.fsResSkirt);
+    m.triFold = s;
+
+    // Smooth Formant-FM carrier (warm tilted harmonic packet, zero harsh fizz).
+    m.fsK = 1.6 * std::exp2(2.8 * s);
+    m.fsSkirt = 0.85 + 2.8 * s;
+    m.fsNorm = 1.25 * std::sqrt(1.0 + 0.45 * m.fsSkirt);
     m.fsMaxK = std::clamp(0.32 / std::max(peakInc, 1.0e-5), 1.0, 32.0);
     return m;
 }
 
 // One sample of a non-sine model. `t` is the phase in cycles, [0, 1), and `dt`
-// how far it moved this sample (cycles, either direction under deep PM).
+// how far it moved this sample (cycles, either direction under PM).
 inline double modelSample(VoiceModel model, const ModelShape& m, double t, double dt) noexcept TF_NONBLOCKING {
     const double step = std::min(std::abs(dt), 0.5);
     switch (model) {
     case VoiceModel::saw: {
-        // The warp leaves t = 0 and t = 1 in place, so the step stays at the wrap.
         const double bent = t + m.bend / hba::dsp::kTwoPi * std::sin(hba::dsp::kTwoPi * t);
         return (2.0 * bent - 1.0) - hba::dsp::polyBlep(t, step);
     }
+    case VoiceModel::glottal: {
+        // Exact DC-free Rosenberg/LF glottal flow pulse: C^1 smooth at wrap & closure, zero aliasing, warm -12 dB/oct.
+        double p = 0.0;
+        if (t < m.glottalOq) {
+            const double u = hba::dsp::kPi * (t / m.glottalOq);
+            p = 0.5 * (1.0 - std::cos(u)) * std::sin(u);
+        }
+        return m.glottalNorm * (p - m.glottalDc);
+    }
+    case VoiceModel::tri: {
+        // Pure analog triangle smoothly warmed via soft sinusoidal wave-bend.
+        const double tri = 1.0 - 4.0 * std::abs(t - 0.5);
+        if (m.triFold <= 1.0e-5)
+            return tri;
+        const double k = 1.0 + 1.65 * m.triFold;
+        return std::sin(k * (0.5 * hba::dsp::kPi) * tri);
+    }
     case VoiceModel::pulse:
         return hba::dsp::polyBlepPulse(t, step, m.width) - m.pulseDc;
-    case VoiceModel::pd: {
-        const double raw = (1.0 - t) * (1.0 - std::cos(hba::dsp::kTwoPi * m.pdK * t));
-        return 1.2 * (raw - m.pdDc);
-    }
     case VoiceModel::hyper:
         // Side stack voices (stack > 1) add detuned PolyBLEP saws around the 7-saw hyper centre without comb hollowing.
         return (2.0 * t - 1.0) - hba::dsp::polyBlep(t, step);
-    case VoiceModel::fsAll: {
-        // Raised-cosine von Mises spectral packet: C^1 zero at wrap, exact zero DC, smooth control-rate band-limit.
+    case VoiceModel::pd: {
+        const double raw = (1.0 - t) * (1.0 - std::cos(hba::dsp::kTwoPi * m.pdK * t));
+        return 1.15 * (raw - m.pdDc);
+    }
+    case VoiceModel::formant: {
+        // Warm low-pass-tilted vocal-FM packet with smooth control-rate anti-aliasing.
         const double ang = hba::dsp::kTwoPi * t;
         const double c = std::cos(ang);
         const double env = 0.5 * (1.0 - c) * std::exp(-m.fsSkirt * (1.0 + c));
         const double kEff = std::min(m.fsK, m.fsMaxK);
         const double pkt = m.fsNorm * env * std::sin(hba::dsp::kTwoPi * kEff * (t - 0.5));
-        return 0.38 * std::sin(ang) + 0.78 * pkt;
-    }
-    case VoiceModel::fsOdd: {
-        // Half-wave antisymmetric formant packet: strictly odd harmonics clustered around the formant peak.
-        const bool hi = t >= 0.5;
-        const double t2 = hi ? (2.0 * t - 1.0) : (2.0 * t);
-        const double sgn = hi ? -1.0 : 1.0;
-        const double ang2 = hba::dsp::kTwoPi * t2;
-        const double c2 = std::cos(ang2);
-        const double env = 0.5 * (1.0 - c2) * std::exp(-m.fsSkirt * (1.0 + c2));
-        const double kHalf = std::min(0.5 * m.fsK, std::max(0.5, 0.5 * m.fsMaxK));
-        const double pkt = sgn * m.fsNorm * env * std::sin(hba::dsp::kTwoPi * kHalf * (t2 - 0.5));
-        return 0.36 * std::sin(hba::dsp::kTwoPi * t) + 0.80 * pkt;
-    }
-    case VoiceModel::fsRes: {
-        // Dual coupled vocal-FM formant packets.
-        const double ang = hba::dsp::kTwoPi * t;
-        const double c = std::cos(ang);
-        const double env = 0.5 * (1.0 - c) * std::exp(-m.fsResSkirt * (1.0 + c));
-        const double k1 = std::min(m.fsResK1, m.fsMaxK);
-        const double k2 = std::min(m.fsResK2, m.fsMaxK);
-        const double u = t - 0.5;
-        const double pkt = m.fsResNorm * env *
-                           (0.68 * std::sin(hba::dsp::kTwoPi * k1 * u) + 0.52 * std::sin(hba::dsp::kTwoPi * k2 * u));
-        return 0.32 * std::sin(ang) + 0.86 * pkt;
+        return 0.52 * std::sin(ang) + 0.64 * pkt;
     }
     case VoiceModel::sine:
         break;

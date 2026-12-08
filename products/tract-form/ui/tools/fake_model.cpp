@@ -52,7 +52,8 @@ void FakeModel::compute() {
 
     const float coupling = played[ParamId::coupling];
     const float drive = played[ParamId::drive] * (0.4f + played[ParamId::warp]);
-    const float morph = played[ParamId::morph];
+    const float morphX = played[ParamId::morphX];
+    const float morphY = played[ParamId::morphY];
     const float beatPhase = kTwoPi * 0.18f * t;
     for (int i = 0; i < Visuals::kScopePoints; ++i) {
         const float phase = kTwoPi * 2.0f * static_cast<float>(i) / Visuals::kScopePoints;
@@ -60,14 +61,13 @@ void FakeModel::compute() {
         const float a = std::sin(phase + beatPhase + feel::pmIndex(played[ParamId::aPm], coupling) * master);
         const float b =
             std::sin(phase - beatPhase + kTwoPi * 0.5f + feel::pmIndex(played[ParamId::bPm], coupling) * master);
-        const float talk = std::sin(phase * (3.0f + 4.0f * morph)) * 0.25f * morph;
-        const float growl = std::sin(1.5707963f * (1.0f + 4.0f * drive) * 0.5f * (a + b) + talk);
+        const float talk = std::sin(phase * (2.0f + 5.0f * morphX)) * (0.12f + 0.25f * morphY) * played[ParamId::tract];
+        const float body = std::tanh((1.0f + 2.4f * drive) * (0.55f * (a + b) + talk + 0.55f * played[ParamId::subLevel] * master));
         const float sub = played[ParamId::subLevel] * master;
         visuals_.scopeMaster[static_cast<std::size_t>(i)] = master;
         visuals_.scopeSub[static_cast<std::size_t>(i)] = sub;
-        visuals_.scopeGrowl[static_cast<std::size_t>(i)] = 0.45f * played[ParamId::growlLevel] * growl;
-        visuals_.scopeOut[static_cast<std::size_t>(i)] =
-            visuals_.scopeSub[static_cast<std::size_t>(i)] + visuals_.scopeGrowl[static_cast<std::size_t>(i)];
+        visuals_.scopeGrowl[static_cast<std::size_t>(i)] = 0.65f * played[ParamId::growlLevel] * body;
+        visuals_.scopeOut[static_cast<std::size_t>(i)] = 0.85f * body;
     }
     const float width = played[ParamId::width];
     for (int i = 0; i < Visuals::kGonioPoints; ++i) {

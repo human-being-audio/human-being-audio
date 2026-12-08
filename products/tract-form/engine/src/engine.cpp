@@ -8,10 +8,13 @@ using namespace detail;
 void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     for (auto& r : os)
         r.next();
-    tractCoefs.advance();
-    tractCoefsB.advance();
     sculptCoefsA.advance();
     sculptCoefsB.advance();
+    if (tractModeXfade < 1.0) {
+        tractModeXfade = std::min(1.0, tractModeXfade + foldMixStep);
+        if (tractModeXfade >= 1.0)
+            tractFrom = tractTo;
+    }
     if (foldMix < 1.0) {
         foldMix = std::min(1.0, foldMix + foldMixStep);
         if (foldMix >= 1.0)
@@ -44,22 +47,25 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     }
 
     phaseMaster += os[incMaster].value;
+    phaseSubHalf += 0.5 * os[incMaster].value;
     phaseA += os[incA].value;
     phaseB += os[incB].value;
     phaseLockA += os[incLockA].value;
     phaseLockB += os[incLockB].value;
     phaseMaster -= std::floor(phaseMaster);
+    phaseSubHalf -= std::floor(phaseSubHalf);
     phaseA -= std::floor(phaseA);
     phaseB -= std::floor(phaseB);
     phaseLockA -= std::floor(phaseLockA);
     phaseLockB -= std::floor(phaseLockB);
 
-    // Master sine plus Sub Warmth: phase-locked 2nd and 3rd harmonics added before subLp (no DC,
-    // no phase shift). Their level grows faster than linearly with the control, so low settings
-    // stay close to a pure sine.
+    // Master sine plus Sub Warmth: phase-locked 2nd and 3rd harmonics (no DC, no phase shift).
+    // Fused sub uses Fit alone (direct oscillator lock); bypass sub adds LR4 lag for split lock.
     const double master = std::sin(kTwoPi * phaseMaster);
-    const double pSub = kTwoPi * frac(phaseMaster + os[subRot].value);
-    const auto subSine = static_cast<float>(subWave(pSub, os[subWarmth_].value)); // tf/sub_law.h
+    const double subBasePhase = subDownOct ? phaseSubHalf : phaseMaster;
+    const double subWarmthVal = os[subWarmth_].value;
+    const double subFused = subWave(kTwoPi * frac(subBasePhase + os[subFitRot].value), subWarmthVal);
+    const auto subSine = static_cast<float>(subWave(kTwoPi * frac(subBasePhase + os[subRot].value), subWarmthVal));
 
     const double fbTap2 = std::min(os[fbDelay].value + os[fbPeriod].value, feedback.maxDelay());
     const double fbRaw = 0.5 * (feedback.read(os[fbDelay].value) + feedback.read(fbTap2));
@@ -90,14 +96,25 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
         rawB = (1.0 - 0.65 * rm) * rawB + 0.85 * rm * ring;
     }
 
-    // Pre-shaper Reese intermodulation: symmetric cross-sum of A and B BEFORE Tract, Fold and
-    // Filters so both detuned voices intermodulate through the nonlinearities with balanced L/R image.
-    double a = rawA, b = rawB;
+    // Centered oscillator balance (0 = mono Osc A, 0.5 = full stereo A/B, 1 = mono Osc B)
+    // followed by optional pre-shaper Reese cross-mix and fused phase-locked sub foundation.
+    const double gA = os[oscGainA].value;
+    const double gB = os[oscGainB].value;
+    double a = gA * rawA + (1.0 - gA) * rawB;
+    double b = gB * rawB + (1.0 - gB) * rawA;
     const double rc = os[reeseCrossO].value;
     if (rc > 1.0e-5) {
         const double invNorm = 1.0 / std::sqrt(1.0 + rc * rc);
-        a = (rawA + rc * rawB) * invNorm;
-        b = (rawB + rc * rawA) * invNorm;
+        const double ca = (a + rc * b) * invNorm;
+        const double cb = (b + rc * a) * invNorm;
+        a = ca;
+        b = cb;
+    }
+    const double sfG = os[subFusedGain].value;
+    if (sfG > 1.0e-5) {
+        const double subScale = 1.0 / (1.0 + 0.55 * sfG);
+        a = (a + sfG * subFused) * subScale;
+        b = (b + sfG * subFused) * subScale;
     }
 
     // Formant-tracked unvoiced breath/fricative noise.
@@ -193,7 +210,7 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
         preActive = false;
     }
 
-    // Pre/Post-Fold Tract with click-free crossfade; fold runs at local 16x rate.
+    // Pre/Post-Fold Vocal Tract (Tube / Formant / Cavity) with click-free crossfade; fold at local 16x rate.
     const double tractAmount = os[tractAmt].value;
     const double postMix = os[tractPost_].value;
     const double g = os[driveGain].value, off = os[asymOffset].value, warp = os[warpAmt].value;
@@ -201,14 +218,16 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     float* buf = bufLocal.data();
 
     double vaIn = a, vbIn = b;
-    if (postMix < 1.0 - 1.0e-5) {
-        const double preA = tractA.process(tractCoefs, tractAmount, a);
-        const double preB = tractB.process(tractCoefsB, tractAmount, b);
+    if (postMix < 1.0 - 1.0e-5 && tractAmount > 1.0e-5) {
+        const double preA = tractPreA.process(tractFrom, tractTo, tractModeXfade, tractAmount, a);
+        const double preB = tractPreB.process(tractFrom, tractTo, tractModeXfade, tractAmount, b);
         vaIn = (1.0 - postMix) * preA + postMix * a;
         vbIn = (1.0 - postMix) * preB + postMix * b;
-    } else {
-        tractA.reset();
-        tractB.reset();
+        tractPreActive = true;
+    } else if (tractPreActive) {
+        tractPreA.reset();
+        tractPreB.reset();
+        tractPreActive = false;
     }
 
     localA.up(static_cast<float>(vaIn), buf);
@@ -220,14 +239,16 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
         buf[k] = static_cast<float>(foldB.process(buf[k], g, off, warp, foldFrom, foldTo, foldMix));
     double yb = localB.down(buf);
 
-    if (postMix > 1.0e-5) {
-        const double postA = tractPostA.process(tractCoefs, tractAmount, ya);
-        const double postB = tractPostB.process(tractCoefsB, tractAmount, yb);
+    if (postMix > 1.0e-5 && tractAmount > 1.0e-5) {
+        const double postA = tractPostA.process(tractFrom, tractTo, tractModeXfade, tractAmount, ya);
+        const double postB = tractPostB.process(tractFrom, tractTo, tractModeXfade, tractAmount, yb);
         ya = (1.0 - postMix) * ya + postMix * postA;
         yb = (1.0 - postMix) * yb + postMix * postB;
-    } else {
+        tractPostActive = true;
+    } else if (tractPostActive) {
         tractPostA.reset();
         tractPostB.reset();
+        tractPostActive = false;
     }
 
     localSub.up(subSine, buf);
@@ -465,6 +486,7 @@ void Engine::Impl::resetStacks() noexcept TF_NONBLOCKING {
 void Engine::Impl::goIdle() noexcept TF_NONBLOCKING {
     resetDsp();
     gate.reset();
+    filterEnv.reset();
     idle = true;
     silentCount = 0;
     snapNext = true;
@@ -512,6 +534,7 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
                 pendingNote = -1;
                 beginNote(note, vel);
             }
+            filterEnv.step();
             const double env = gateDelay.process(gate.value());
 
             for (int j = 0; j < factor; ++j)
@@ -523,31 +546,45 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
             for (auto& ramp : base)
                 ramp.next();
 
-            // Growl: high-pass at the split, squash, the fixed gain into the
-            // growl's ceiling stage. (growlLevel comes after that stage.)
-            double gl = growlHpL.process(cSub, l);
-            double gr = growlHpR.process(cSub, r);
+            // Cohesive bass (subFuse = 0): full-range body without forced HP chasm or clipper slam.
+            // Sub bypass (subFuse > 0): smoothly engages the LR4 sub split + dedicated 4x growl clipper.
+            const double fuse = std::clamp(base[subFuseAmt].value, 0.0, 1.0);
+            const double hpL = growlHpL.process(cSub, l);
+            const double hpR = growlHpR.process(cSub, r);
+            double gl = (1.0 - fuse) * l + fuse * hpL;
+            double gr = (1.0 - fuse) * r + fuse * hpR;
             squash.process(gl, gr, base[squashAmt].value);
-            gl *= kGrowlGain;
-            gr *= kGrowlGain;
+            const double stageGain = 1.0 + fuse * (kGrowlGain - 1.0);
+            gl *= stageGain;
+            gr *= stageGain;
 
-            // Mid/side: the side is high-passed at the crossover; the mid gets
-            // the matching all-pass so both keep the same phase above it.
-            double mid = 0.5 * (gl + gr), side = 0.5 * (gl - gr);
-            mid = midAp.process(cXover, mid) * base[midGain].value;
-            side = sideHp.process(cXover, side) * base[sideGain].value;
+            // Surgical -48 dB/oct mono-below-xover (2x LR4 HP on side, matched 2x LR4 AP on mid)
+            // plus Stereo Dimension strictly above xover, collapsing to bit-exact mono at Width = 0%.
+            double midLo = 0.0, midHi = 0.0;
+            const double midAligned = midAp.process(cXover, 0.5 * (gl + gr));
+            chorusSplit.process(cXover, midAligned, midLo, midHi);
+            const double mGain = base[midGain].value;
+            midLo *= mGain;
+            midHi *= mGain;
+            const double side =
+                sideHp2.process(cXover, sideHp.process(cXover, 0.5 * (gl - gr))) * base[sideGain].value;
+            double hiL = midHi + side;
+            double hiR = midHi - side;
+            const double dryHiL = hiL, dryHiR = hiR;
+            dimension.process(hiL, hiR, base[chorusAmt].value, base[chorusRateHz].value);
+            const double dL = hiL - dryHiL;
+            const double dR = hiR - dryHiR;
+            const double dMid = 0.5 * (dL + dR);
+            const double dSide = chorusSideHp2.process(cXover, chorusSideHp.process(cXover, 0.5 * (dL - dR))) *
+                                 base[chorusWidth].value;
+            const double stL = midLo + dryHiL + dMid + dSide;
+            const double stR = midLo + dryHiR + dMid - dSide;
 
-            // The growl clipper, at 4x (ClipTrip), at fixed fractions of the growl's
-            // own ceiling (tf::staging): pass 0 per channel through ADAA1, pass 1
-            // linked (one gain from the larger channel). Any memoryless
-            // nonlinearity on a harmonic growl regenerates f0 and 2 f0, so both
-            // channels are high-passed at the sub frequency again after it. (A
-            // second side high-pass at the crossover here measured 2 dB worse
-            // for mono low end, not better, so there is none.) The sub and the
-            // master tap take the same 4x trip.
-            // Sub lock: the same 4x trip + matched pass-0 ADAA1 linear midpoint, nothing else.
+            // Sub lock: the 4x trip + matched 0.5-sample linear midpoint keeps exact latency parity
+            // between cohesive mode, split-bypass mode, subOut, and masterTap.
             std::array<float, ClipTrip::kFactor> upSub{}, upMaster{};
-            clip2xSub.up(static_cast<float>(subLp.process(cSub, sub) * base[subLevel].value), upSub.data());
+            const double bypassSubGain = base[subLevel].value * fuse;
+            clip2xSub.up(static_cast<float>(subLp.process(cSub, sub) * bypassSubGain), upSub.data());
             clip2xMaster.up(static_cast<float>(sub), upMaster.data());
             for (std::size_t k = 0; k < ClipTrip::kFactor; ++k) {
                 const double vs = upSub[k];
@@ -560,44 +597,65 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
             const double subOut = clip2xSub.down(upSub.data());
             const double masterTap = clip2xMaster.down(upMaster.data());
 
-            // The growl limiter's threshold: room for the sub's exact steady-state
-            // peak per control period, lowered further only while the sub's own
-            // transients (a note start through the LR4) rise above it. The held
-            // sub envelope holds 60 ms and releases slowly, so in steady state it
-            // equals the sub peak and never follows the waveform.
             const double held = -subPeakHold.process(-std::abs(subOut));
             subEnvelope = held > subEnvelope ? held : subEnvelope + subEnvelopeRelease * (held - subEnvelope);
-            const double growlThreshold =
-                std::min(base[growlCeiling].value, staging::growlThreshold(subEnvelope, base[growlLevel].value));
+            const double level = base[growlLevel].value;
+            const double cohesiveThreshold = staging::kMargin / std::max(level, 0.05);
+            const double splitThreshold =
+                std::min(base[growlCeiling].value, staging::growlThreshold(subEnvelope, level));
+            const double growlThreshold = (1.0 - fuse) * cohesiveThreshold + fuse * splitThreshold;
             const double lim = base[limitAmt].value;
-            // Pass 0 clips at 0.85 x the growl's ceiling (ADAA1 at 4x); pass 1 trims post-BW4
-            // overshoot to 0.73 x (knee 0.78 -> linear up to 0.57 x) so the final BW4 HP lands
-            // under the look-ahead limiter's threshold, free of 5-15 Hz side ripple.
+
             constexpr double clipCeil0 = staging::kClipCeiling0;
             constexpr double clipCeil1 = staging::kClipCeiling1;
             std::array<float, ClipTrip::kFactor> upL{}, upR{};
-            const double preClip = mid; // (L + R) / 2
-            clip2xL.up(static_cast<float>(mid + side), upL.data());
-            clip2xR.up(static_cast<float>(mid - side), upR.data());
+            const double preClip = 0.5 * (stL + stR);
+            clip2xL.up(static_cast<float>(stL), upL.data());
+            clip2xR.up(static_cast<float>(stR), upR.data());
             double clipDbNow = 0.0;
-            for (std::size_t k = 0; k < ClipTrip::kFactor; ++k) {
-                double a = upL[k], c = upR[k];
-                for (std::size_t pass = 0; pass < kClipPasses; ++pass) {
-                    const double gain = pass == 0 ? growlClipAdaa.process(a, c, clipCeil0)
-                                                  : softClipLinked(a, c, 0.78 * clipCeil1, clipCeil1);
-                    if (pass == 0)
-                        clipDbNow = std::max(clipDbNow, -gainToDb(gain));
-                    a = postClipHp[pass][0].process(cSubClip, a);
-                    c = postClipHp[pass][1].process(cSubClip, c);
-                    if (pass == 0) {
-                        const double pm = midApPost.process(cXoverClip, 0.5 * (a + c));
-                        const double ps = sideHpPost.process(cXoverClip, 0.5 * (a - c));
-                        a = pm + ps;
-                        c = pm - ps;
+            if (fuse > 1.0e-5) {
+                for (std::size_t k = 0; k < ClipTrip::kFactor; ++k) {
+                    const double rawL = upL[k], rawR = upR[k];
+                    const double cleanL = 0.5 * (rawL + cleanHalfDelayL);
+                    cleanHalfDelayL = rawL;
+                    const double cleanR = 0.5 * (rawR + cleanHalfDelayR);
+                    cleanHalfDelayR = rawR;
+                    double a = rawL, c = rawR;
+                    for (std::size_t pass = 0; pass < kClipPasses; ++pass) {
+                        const double gain = pass == 0 ? growlClipAdaa.process(a, c, clipCeil0)
+                                                      : softClipLinked(a, c, 0.78 * clipCeil1, clipCeil1);
+                        if (pass == 0)
+                            clipDbNow = std::max(clipDbNow, -gainToDb(gain));
+                        a = postClipHp[pass][0].process(cSubClip, a);
+                        c = postClipHp[pass][1].process(cSubClip, c);
+                        if (pass == 0) {
+                            const double pm = midApPost.process(cXoverClip, 0.5 * (a + c));
+                            const double ps = sideHpPost.process(cXoverClip, 0.5 * (a - c));
+                            a = pm + ps;
+                            c = pm - ps;
+                        }
                     }
+                    upL[k] = static_cast<float>((1.0 - fuse) * cleanL + fuse * a);
+                    upR[k] = static_cast<float>((1.0 - fuse) * cleanR + fuse * c);
                 }
-                upL[k] = static_cast<float>(a);
-                upR[k] = static_cast<float>(c);
+                fuseClipActive = true;
+            } else {
+                if (fuseClipActive) {
+                    growlClipAdaa.reset();
+                    for (auto& pass : postClipHp)
+                        for (auto& f : pass)
+                            f.reset();
+                    midApPost.reset();
+                    sideHpPost.reset();
+                    fuseClipActive = false;
+                }
+                for (std::size_t k = 0; k < ClipTrip::kFactor; ++k) {
+                    const double rawL = upL[k], rawR = upR[k];
+                    upL[k] = static_cast<float>(0.5 * (rawL + cleanHalfDelayL));
+                    cleanHalfDelayL = rawL;
+                    upR[k] = static_cast<float>(0.5 * (rawR + cleanHalfDelayR));
+                    cleanHalfDelayR = rawR;
+                }
             }
             gl = clip2xL.down(upL.data());
             gr = clip2xR.down(upR.data());
@@ -613,7 +671,6 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
             double outL = gl * velEnv, outR = gr * velEnv;
             std::array<double, 1> growlDelayed{0.5 * (gl + gr)};
             limiter.process(outL, outR, growlDelayed, growlThreshold, lim);
-            const double level = base[growlLevel].value;
             outL *= level;
             outR *= level;
             growlDelayed[0] *= level;

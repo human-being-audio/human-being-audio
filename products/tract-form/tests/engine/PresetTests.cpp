@@ -4,6 +4,7 @@
 // weighted to the bottom). TF_PRESETS_DIR is set by CMake.
 #include "helpers.h"
 
+#include "tf/filter_law.h"
 #include "tf/preset.h"
 #include "tf/render.h"
 #include "tf/voice_pitch.h"
@@ -46,21 +47,21 @@ std::vector<File> presetFiles() {
     return files;
 }
 
-constexpr std::array<std::string_view, 6> kCategories{"Reese", "Neuro", "Talk", "Sub", "Motion", "Pluck & Stab"};
+constexpr std::array<std::string_view, 6> kCategories{"Rollers", "Classic", "Vocal", "Reese", "Sub", "Pluck & Stab"};
 
 // The voicing targets with the lanes off (motion 0), per category:
-// spectral tilt from 500 Hz to 0.8 x Reach x f0 in dB per octave, and the
-// most off-harmonic energy allowed. Sub presets have no growl to hold.
+// spectral tilt from 500 Hz to 0.8 x cutoff in dB per octave, and the
+// most off-harmonic energy allowed. Sub & Pluck presets have no flat sustained growl to hold.
 struct VoicingTarget {
     std::string_view category;
     double tiltLo, tiltHi;
     double offHarmonicMaxDb;
 };
 constexpr std::array<VoicingTarget, 4> kVoicing{{
-    {"Reese", -13.0, -1.5, -30.0},
-    {"Neuro", -9.5, 1.5, -25.0},
-    {"Talk", -10.5, 1.0, -25.0},
-    {"Motion", -10.5, 1.0, -25.0},
+    {"Rollers", -14.0, 0.5, -25.0},
+    {"Classic", -14.0, 1.0, -25.0},
+    {"Vocal", -13.0, 1.5, -25.0},
+    {"Reese", -14.0, 0.5, -25.0},
 }};
 // The targets are set on 16x, 4-bar renders at E1, F1 and A1; this test renders
 // F1 at 4x for two bars, so it allows this much either way.
@@ -131,7 +132,8 @@ std::vector<Rendered> renderBank(bool still) {
             q.steadyBegin = static_cast<std::size_t>(frames(0.25, kRate));
             q.steadyEnd = static_cast<std::size_t>(stats.heldSamples);
             q.f0 = noteHz(kNote);
-            q.tiltUpperHz = 0.8 * played[ParamId::reach] * q.f0;
+            q.tiltUpperHz =
+                0.8 * filterCutoffHz(played[ParamId::cutoff], played[ParamId::filterKeytrack], q.f0, kRate);
             const auto spread = harmonicSpreadHz(played, q.f0, request.bpm);
             q.harmonicToleranceHz = analysis::harmonicToleranceHz(spread.flatHz);
             q.perHarmonicHz = spread.perHarmonicHz;
@@ -337,44 +339,47 @@ TEST_CASE("the bank shows the movement system") {
     CHECK(following >= 6);
 }
 
-TEST_CASE("the bank shows Tract Form v3's synthesis") {
-    std::set<int> fseqModes;
+TEST_CASE("the bank shows Tract Form 3.0's reborn synthesis") {
+    std::set<int> tractModes;
     std::set<int> routings;
-    int hyper = 0, fsFm = 0, dualFilter = 0, disperse = 0, viaCount = 0, mapCount = 0;
+    int glottal = 0, hyper = 0, dualFilter = 0, chorus = 0, viaCount = 0, mapCount = 0, xyMapped = 0;
     for (const auto& file : presetFiles()) {
         const auto preset = parsePreset(file.text);
         REQUIRE(preset.has_value());
         const auto& p = preset->params;
         const int a = p.choice(ParamId::aModel), b = p.choice(ParamId::bModel);
+        if (a == static_cast<int>(VoiceModel::glottal) || b == static_cast<int>(VoiceModel::glottal))
+            ++glottal;
         if (a == static_cast<int>(VoiceModel::hyper) || b == static_cast<int>(VoiceModel::hyper))
             ++hyper;
-        if (a >= static_cast<int>(VoiceModel::fsAll) || b >= static_cast<int>(VoiceModel::fsAll))
-            ++fsFm;
-        if (const int tm = p.choice(ParamId::tractMode); tm > 0)
-            fseqModes.insert(tm);
+        if (p[ParamId::tract] > 0.05f)
+            tractModes.insert(p.choice(ParamId::tractMode));
         if (p.choice(ParamId::filter2Type) != static_cast<int>(Filter2Type::off)) {
             ++dualFilter;
             routings.insert(p.choice(ParamId::filterRouting));
         }
-        if (p.choice(ParamId::sculptMode) == static_cast<int>(SculptMode::disperse))
-            ++disperse;
-        bool hasVia = false, hasMap = false;
+        if (p[ParamId::chorus] > 0.05f)
+            ++chorus;
+        bool hasVia = false, hasMap = false, hasXY = false;
         for (const auto& r : preset->routes) {
             if (!r.active())
                 continue;
             hasVia |= r.scaled();
             hasMap |= !r.map.empty();
+            hasXY |= (r.source == ModSource::padX || r.source == ModSource::padY);
         }
         viaCount += hasVia ? 1 : 0;
         mapCount += hasMap ? 1 : 0;
+        xyMapped += hasXY ? 1 : 0;
     }
-    CHECK(fseqModes.size() == 7); // all seven articulatory FSeq tracks
-    CHECK(routings.size() == 4);  // Serial, Parallel, Inter-Fold, Split
-    CHECK(hyper >= 12);
-    CHECK(fsFm >= 18);
-    CHECK(dualFilter >= 40);
-    CHECK(disperse >= 10);
-    CHECK(viaCount >= 40);
+    CHECK(tractModes.size() == 3); // Tube, Formant, Cavity
+    CHECK(routings.size() == 4);   // Serial, Parallel, Inter-Fold, Split
+    CHECK(glottal >= 10);
+    CHECK(hyper >= 8);
+    CHECK(dualFilter >= 20);
+    CHECK(chorus >= 25);
+    CHECK(xyMapped >= 40);
+    CHECK(viaCount >= 30);
     CHECK(mapCount >= 50);
 }
 

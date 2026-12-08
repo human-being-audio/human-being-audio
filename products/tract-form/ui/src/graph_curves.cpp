@@ -6,7 +6,7 @@
 #include "tf/fold_law.h"
 #include "tf/sculpt_law.h"
 #include "tf/sub_law.h"
-#include "tf/tract_law.h"
+#include "tf/vocal_tract_law.h"
 
 #include <hba/ui/controls.h>
 
@@ -43,52 +43,6 @@ double rising(const std::function<double(double)>& f, double target, double lo, 
     return 0.5 * (lo + hi);
 }
 
-// The vowels' loudness constants for a bank at `osRate`: 120 000 terms per vowel, so worked out once per
-// rate and kept for the few rates in use (the interfaces run on one thread).
-const std::array<double, kVowelCount>& vowelComp(double osRate) {
-    struct Entry {
-        double rate = -1.0;
-        std::array<double, kVowelCount> comp{};
-    };
-    static std::array<Entry, 8> cache{};
-    static std::size_t next = 0;
-    for (const auto& e : cache) {
-        if (e.rate == osRate)
-            return e.comp;
-    }
-    auto& e = cache[next];
-    next = (next + 1) % cache.size();
-    e.comp = computeVowelCompDb(osRate);
-    e.rate = osRate;
-    return e.comp;
-}
-
-const std::array<double, kFseqCount>& fseqComp(double osRate) {
-    struct Entry {
-        double rate = -1.0;
-        std::array<double, kFseqCount> comp{};
-    };
-    static std::array<Entry, 8> cache{};
-    static std::size_t next = 0;
-    for (const auto& e : cache) {
-        if (e.rate == osRate)
-            return e.comp;
-    }
-    auto& e = cache[next];
-    next = (next + 1) % cache.size();
-    e.comp = computeFseqCompDb(osRate);
-    e.rate = osRate;
-    return e.comp;
-}
-
-TractLaw tractLawFor(const TractSettings& s, const EngineRate& rate) {
-    const double fo = rate.os();
-    const auto targets = mixFormants(s.mode, s.vowelA, s.vowelB, static_cast<double>(s.morph),
-                                     static_cast<double>(s.shift), static_cast<double>(s.q), vowelComp(fo),
-                                     fseqComp(fo));
-    return tractLaw(targets, static_cast<double>(s.amount), fo);
-}
-
 SculptLaw sculptLawFor(const SculptSettings& s, const EngineRate& rate) {
     return sculptLaw(s.mode, static_cast<double>(s.first), s.count, static_cast<double>(s.spread),
                      static_cast<double>(s.depth), static_cast<double>(s.resonance), static_cast<double>(s.width),
@@ -96,7 +50,13 @@ SculptLaw sculptLawFor(const SculptSettings& s, const EngineRate& rate) {
 }
 
 double filterCutoff(const FilterSettings& s, const EngineRate& rate) {
-    return filterCutoffHz(static_cast<double>(s.reach), rate.f0, rate.os());
+    return filterCutoffHz(static_cast<double>(s.cutoff), static_cast<double>(s.keytrack), rate.f0, rate.os());
+}
+
+double keytrackFactor(float keytrack, double f0) {
+    constexpr double kKeytrackPivotHz = 65.40639132514966; // C2
+    const double kt = std::clamp(static_cast<double>(keytrack), 0.0, 1.0);
+    return std::pow(std::max(f0, 10.0) / kKeytrackPivotHz, kt);
 }
 } // namespace
 
@@ -131,6 +91,21 @@ GraphCurve<kSparkPoints> voicePeriod(VoiceModel model, float ratio, float phaseD
         case VoiceModel::saw:
             values[i] = 2.0f * (t + kWarp * shp / kTwoPi * std::sin(kTwoPi * t)) - 1.0f;
             break;
+        case VoiceModel::glottal: {
+            const float oq = 0.78f - 0.56f * shp;
+            const float dc = oq / kUiPi;
+            const float raw = t < oq ? std::sin(kUiPi * t / oq) : 0.0f;
+            values[i] = std::clamp((raw - dc) * 1.45f, -1.15f, 1.15f);
+            break;
+        }
+        case VoiceModel::tri: {
+            const float tri = 1.0f - 4.0f * std::abs(t - 0.5f);
+            const float drive = 1.0f + 2.8f * shp;
+            values[i] = std::clamp(std::sin(1.15f * drive * tri) / std::sin(1.15f) * 0.85f +
+                                       (1.0f - shp) * 0.25f * tri,
+                                   -1.15f, 1.15f);
+            break;
+        }
         case VoiceModel::pulse:
             values[i] = t < width ? 1.0f : -1.0f;
             break;
@@ -150,43 +125,15 @@ GraphCurve<kSparkPoints> voicePeriod(VoiceModel model, float ratio, float phaseD
             values[i] = std::clamp(sum / (1.0f + 0.75f * sideMix), -1.1f, 1.1f);
             break;
         }
-        case VoiceModel::fsAll: {
+        case VoiceModel::formant: {
             const float ang = kTwoPi * t;
             const float c = std::cos(ang);
-            const float skirt = 0.65f + 3.2f * shp;
-            const float k = 1.5f * std::exp2(3.5f * shp);
+            const float skirt = 0.65f + 2.6f * shp;
+            const float k = 1.5f * std::exp2(3.0f * shp);
             const float env = 0.5f * (1.0f - c) * std::exp(-skirt * (1.0f + c));
             const float norm = 1.35f * std::sqrt(1.0f + 0.52f * skirt);
-            const float raw = 0.38f * std::sin(ang) + 0.78f * norm * env * std::sin(kTwoPi * k * (t - 0.5f));
-            values[i] = std::clamp(raw / (1.0f + 0.60f * shp), -1.15f, 1.15f);
-            break;
-        }
-        case VoiceModel::fsOdd: {
-            const bool hi = t >= 0.5f;
-            const float t2 = hi ? (2.0f * t - 1.0f) : (2.0f * t);
-            const float sgn = hi ? -1.0f : 1.0f;
-            const float c2 = std::cos(kTwoPi * t2);
-            const float skirt = 0.65f + 3.2f * shp;
-            const float kHalf = 0.75f * std::exp2(3.5f * shp);
-            const float env = 0.5f * (1.0f - c2) * std::exp(-skirt * (1.0f + c2));
-            const float norm = 1.35f * std::sqrt(1.0f + 0.52f * skirt);
-            const float raw =
-                0.36f * std::sin(kTwoPi * t) + 0.80f * sgn * norm * env * std::sin(kTwoPi * kHalf * (t2 - 0.5f));
-            values[i] = std::clamp(raw / (1.0f + 0.85f * shp), -1.15f, 1.15f);
-            break;
-        }
-        case VoiceModel::fsRes: {
-            const float ang = kTwoPi * t;
-            const float c = std::cos(ang);
-            const float skirt = 1.2f + 4.4f * shp;
-            const float k1 = 2.0f * std::exp2(2.8f * shp);
-            const float k2 = k1 * (1.6180339887f + 0.38f * shp);
-            const float env = 0.5f * (1.0f - c) * std::exp(-skirt * (1.0f + c));
-            const float norm = 1.05f * std::sqrt(1.0f + 0.48f * skirt);
-            const float u = t - 0.5f;
-            const float pkt = norm * env * (0.68f * std::sin(kTwoPi * k1 * u) + 0.52f * std::sin(kTwoPi * k2 * u));
-            const float raw = 0.32f * std::sin(ang) + 0.86f * pkt;
-            values[i] = std::clamp(raw / (1.0f + 0.62f * shp), -1.15f, 1.15f);
+            const float raw = 0.42f * std::sin(ang) + 0.72f * norm * env * std::sin(kTwoPi * k * (t - 0.5f));
+            values[i] = std::clamp(raw / (1.0f + 0.55f * shp), -1.15f, 1.15f);
             break;
         }
         }
@@ -197,77 +144,77 @@ GraphCurve<kSparkPoints> voicePeriod(VoiceModel model, float ratio, float phaseD
 DualFilterLaw dualFilterLawFor(const FilterSettings& s, const EngineRate& rate) {
     DualFilterLaw law;
     const double cutA = filterCutoff(s, rate);
-    const double cutB = filterCutoffHz(static_cast<double>(s.cutoff2), rate.f0, rate.os());
+    const double cutB =
+        filterCutoffHz(static_cast<double>(s.cutoff2), static_cast<double>(s.keytrack), rate.f0, rate.os());
     law.set(s.routing, s.type, cutA, static_cast<double>(s.resonance), filterDriveGain(static_cast<double>(s.drive)),
             s.type2, cutB, static_cast<double>(s.res2), static_cast<double>(s.mix), rate.os(), rate.sampleRate);
     return law;
 }
 
 GraphCurve<kShapePoints> filterResponse(const FilterSettings& s, const EngineRate& rate) {
-    const ParamSpec& range = spec(ParamId::reach);
+    const ParamSpec& range = spec(ParamId::cutoff);
     const auto law = dualFilterLawFor(s, rate);
     GraphCurve<kShapePoints> values{};
     for (std::size_t i = 0; i < values.size(); ++i) {
-        const double hz = logAcross(range.min, range.max, i, values.size()) * rate.f0;
+        const double hz = logAcross(range.min, range.max, i, values.size());
         values[i] = clampDb(law.responseADb(hz), kFilterFloorDb, kFilterCeilingDb);
     }
     return values;
 }
 
 GraphCurve<kShapePoints> filter2ResponseCurve(const FilterSettings& s, const EngineRate& rate) {
-    const ParamSpec& range = spec(ParamId::reach);
+    const ParamSpec& range = spec(ParamId::cutoff);
     const auto law = dualFilterLawFor(s, rate);
     GraphCurve<kShapePoints> values{};
     for (std::size_t i = 0; i < values.size(); ++i) {
-        const double hz = logAcross(range.min, range.max, i, values.size()) * rate.f0;
+        const double hz = logAcross(range.min, range.max, i, values.size());
         values[i] = clampDb(law.responseBDb(hz), kFilterFloorDb, kFilterCeilingDb);
     }
     return values;
 }
 
 GraphCurve<kShapePoints> filterCompositeResponse(const FilterSettings& s, const EngineRate& rate) {
-    const ParamSpec& range = spec(ParamId::reach);
+    const ParamSpec& range = spec(ParamId::cutoff);
     const auto law = dualFilterLawFor(s, rate);
     GraphCurve<kShapePoints> values{};
     for (std::size_t i = 0; i < values.size(); ++i) {
-        const double hz = logAcross(range.min, range.max, i, values.size()) * rate.f0;
+        const double hz = logAcross(range.min, range.max, i, values.size());
         values[i] = clampDb(law.compositeDb(hz), kFilterFloorDb, kFilterCeilingDb);
     }
     return values;
 }
 
-GraphCurve<kShapePoints> filterBoundResponse(float reach, const EngineRate& rate) {
-    const ParamSpec& range = spec(ParamId::reach);
-    const double cutoff = topCutoffHz(static_cast<double>(reach), rate.f0, rate.os());
+GraphCurve<kShapePoints> filterBoundResponse(float cutoffHz, float keytrack, const EngineRate& rate) {
+    const ParamSpec& range = spec(ParamId::cutoff);
+    const double cutoff = topCutoffHz(static_cast<double>(cutoffHz), static_cast<double>(keytrack), rate.f0, rate.os());
     GraphCurve<kShapePoints> values{};
     for (std::size_t i = 0; i < values.size(); ++i) {
-        const double hz = logAcross(range.min, range.max, i, values.size()) * rate.f0;
+        const double hz = logAcross(range.min, range.max, i, values.size());
         values[i] = clampDb(filterResponseDb(FilterType::clean, hz, cutoff, 0.0, 1.0, rate.os(), rate.sampleRate),
                             kFilterFloorDb, kFilterCeilingDb);
     }
     return values;
 }
 
-float filterHandleHarmonic(const FilterSettings& s, const EngineRate& rate) {
-    const double at = filterCutoff(s, rate) / rate.f0;
+float filterHandleHz(const FilterSettings& s, const EngineRate& rate) {
+    const double at = filterCutoff(s, rate);
     return static_cast<float>(s.type == FilterType::notch ? static_cast<double>(kNotchHandleRatio) * at : at);
 }
 
 float filterHandleDb(const FilterSettings& s, const EngineRate& rate) {
-    const double hz = static_cast<double>(filterHandleHarmonic(s, rate)) * rate.f0;
-    // The filter's own level: no host Nyquist (the oversampled rate's own stands in for it).
+    const double hz = static_cast<double>(filterHandleHz(s, rate));
     return static_cast<float>(filterResponseDb(s.type, hz, filterCutoff(s, rate), static_cast<double>(s.resonance),
                                                filterDriveGain(static_cast<double>(s.drive)), rate.os(), rate.os()));
 }
 
-float filterReachAt(FilterType type, float harmonic) {
-    return type == FilterType::notch ? harmonic / kNotchHandleRatio : harmonic;
+float filterCutoffAt(FilterType type, float hz, float keytrack, const EngineRate& rate) {
+    const double target = type == FilterType::notch ? static_cast<double>(hz) / kNotchHandleRatio : static_cast<double>(hz);
+    return static_cast<float>(target / std::max(keytrackFactor(keytrack, rate.f0), 1.0e-4));
 }
 
 float filterResonanceFor(const FilterSettings& s, float db, const EngineRate& rate) {
     if (s.type == FilterType::clean || s.type == FilterType::allpass)
         return s.resonance;
-    // The ladders and the Sallen-Key rise without bound towards self-oscillation; the SVF types up to Resonance 1.
     const double edge = filterSelfOscillationRes(s.type);
     const double top = edge < 1.0 ? edge * (1.0 - 1.0e-7) : 1.0;
     FilterSettings at = s;
@@ -278,19 +225,23 @@ float filterResonanceFor(const FilterSettings& s, float db, const EngineRate& ra
     return static_cast<float>(rising(level, static_cast<double>(db), 0.0, top));
 }
 
-float filter2HandleHarmonic(const FilterSettings& s, const EngineRate& rate) {
-    const double at = filterCutoffHz(static_cast<double>(s.cutoff2), rate.f0, rate.os()) / rate.f0;
+float filter2HandleHz(const FilterSettings& s, const EngineRate& rate) {
+    const double at =
+        filterCutoffHz(static_cast<double>(s.cutoff2), static_cast<double>(s.keytrack), rate.f0, rate.os());
     return static_cast<float>(s.type2 == Filter2Type::notch ? static_cast<double>(kNotchHandleRatio) * at : at);
 }
 
 float filter2HandleDb(const FilterSettings& s, const EngineRate& rate) {
-    const double hz = static_cast<double>(filter2HandleHarmonic(s, rate)) * rate.f0;
-    const double cutB = filterCutoffHz(static_cast<double>(s.cutoff2), rate.f0, rate.os());
+    const double hz = static_cast<double>(filter2HandleHz(s, rate));
+    const double cutB =
+        filterCutoffHz(static_cast<double>(s.cutoff2), static_cast<double>(s.keytrack), rate.f0, rate.os());
     return static_cast<float>(filter2ResponseDb(s.type2, hz, cutB, static_cast<double>(s.res2), rate.os(), rate.os()));
 }
 
-float filter2CutoffAt(Filter2Type type, float harmonic) {
-    return type == Filter2Type::notch ? harmonic / kNotchHandleRatio : harmonic;
+float filter2CutoffAt(Filter2Type type, float hz, float keytrack, const EngineRate& rate) {
+    const double target =
+        type == Filter2Type::notch ? static_cast<double>(hz) / kNotchHandleRatio : static_cast<double>(hz);
+    return static_cast<float>(target / std::max(keytrackFactor(keytrack, rate.f0), 1.0e-4));
 }
 
 float filter2ResonanceFor(const FilterSettings& s, float db, const EngineRate& rate) {
@@ -393,7 +344,9 @@ float sculptDepthFor(const SculptSettings& s, float db, const EngineRate& rate) 
 }
 
 GraphCurve<kShapePoints> formantResponse(const TractSettings& s, const EngineRate& rate) {
-    const auto law = tractLawFor(s, rate);
+    const auto law = VocalTractLaw::make(s.mode, static_cast<double>(s.x), static_cast<double>(s.y),
+                                         static_cast<double>(s.shift), static_cast<double>(s.q),
+                                         static_cast<double>(s.amount), rate.os(), s.vowelA, s.vowelB);
     GraphCurve<kShapePoints> values{};
     for (std::size_t i = 0; i < values.size(); ++i) {
         const double hz = logAcross(kTractLowHz, kTractHighHz, i, values.size());
@@ -403,13 +356,18 @@ GraphCurve<kShapePoints> formantResponse(const TractSettings& s, const EngineRat
 }
 
 float formantF1Hz(const TractSettings& s, const EngineRate& rate) {
-    const auto band = tractLawFor(s, rate).band[0];
-    return static_cast<float>(std::atan(band.g) * rate.os() / hba::dsp::kPi);
+    const auto formants =
+        formantCascadeTargets(static_cast<double>(s.x), static_cast<double>(s.y), static_cast<double>(s.shift),
+                              static_cast<double>(s.q), rate.os(), s.vowelA, s.vowelB);
+    return static_cast<float>(std::clamp(std::atan(formants.g[0]) * rate.os() / hba::dsp::kPi,
+                                         static_cast<double>(kTractLowHz), static_cast<double>(kTractHighHz)));
 }
 
 float formantF1Db(const TractSettings& s, const EngineRate& rate) {
-    const auto law = tractLawFor(s, rate);
-    return static_cast<float>(law.responseDbAt(std::atan(law.band[0].g) * rate.os() / hba::dsp::kPi));
+    const auto law = VocalTractLaw::make(s.mode, static_cast<double>(s.x), static_cast<double>(s.y),
+                                         static_cast<double>(s.shift), static_cast<double>(s.q),
+                                         static_cast<double>(s.amount), rate.os(), s.vowelA, s.vowelB);
+    return clampDb(law.responseDbAt(static_cast<double>(formantF1Hz(s, rate))), kTractFloorDb, kTractCeilingDb);
 }
 
 GraphCurve<kShapePoints> foldTransfer(FoldType type, float drive, float asym, float extent) {

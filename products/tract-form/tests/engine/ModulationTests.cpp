@@ -115,8 +115,11 @@ TablePatch tablePatch(std::optional<ParamId> dest = std::nullopt) {
     p[ParamId::ampRelease] = 40.0f;
     p[ParamId::ampVelocity] = 0.5f;
     p[ParamId::drive] = 0.6f;
-    const ParamId gentle[] = {ParamId::morph, ParamId::beat,      ParamId::drive,
-                              ParamId::width, ParamId::subWarmth, ParamId::tractShift};
+    p[ParamId::coupling] = 0.5f;
+    p[ParamId::aPm] = 0.3f;
+    p[ParamId::bPm] = -0.3f;
+    const ParamId gentle[] = {ParamId::morphX, ParamId::beat,      ParamId::drive,
+                              ParamId::width,  ParamId::subWarmth, ParamId::tractShift};
     for (int i = 0; i < kModCount; ++i) {
         setMod(p, i, ModShape::adsr, kRateSixteenth, 0.5f);
         p[modParam(i, ModField::mode)] = static_cast<float>(ModMode::oneShot);
@@ -213,8 +216,9 @@ TEST_CASE("the sub stays steady whatever the modulators move in the growl", "[en
     // destination but those that are the sub's own or move the whole note (its level, envelope, pitch and
     // the output ceiling): the low-passed output's 50 ms RMS holds within 0.15 dB.
     const ParamId exempt[] = {ParamId::fit,         ParamId::subSplit, ParamId::subWarmth,  ParamId::subLevel,
-                              ParamId::ampAttack,   ParamId::ampDecay, ParamId::ampSustain, ParamId::ampRelease,
-                              ParamId::ampVelocity, ParamId::punchAmt, ParamId::punchMs,    ParamId::ceiling};
+                              ParamId::subFuse,     ParamId::ampAttack, ParamId::ampDecay,  ParamId::ampSustain,
+                              ParamId::ampRelease,  ParamId::ampVelocity, ParamId::punchAmt, ParamId::punchMs,
+                              ParamId::ceiling};
     std::vector<std::pair<std::string, std::future<double>>> jobs;
     for (const auto& info : kModDests) {
         if (std::find(std::begin(exempt), std::end(exempt), info.param) != std::end(exempt))
@@ -222,6 +226,8 @@ TEST_CASE("the sub stays steady whatever the modulators move in the growl", "[en
         jobs.emplace_back(std::string(spec(info.param).key), std::async(std::launch::async, [info] {
                               Setup s;
                               s.oversampling = 2;
+                              s.params[ParamId::subFuse] = 1.0f;
+                              s.params[ParamId::ampSustain] = 1.0f;
                               s.params[ParamId::motion] = 1.0f;
                               s.routes = {};
                               for (int i = 0; i < kModCount; ++i) {
@@ -254,6 +260,9 @@ TEST_CASE("a modulator turning Fit rotates the sub without changing its level", 
     // low-passed output must hold; and with the growl off the sub's own amplitude (the peak of each 50 ms)
     // moves under 0.1 dB.
     Setup s = still();
+    s.params[ParamId::subFuse] = 1.0f;
+    s.params[ParamId::subLevel] = 0.5f;
+    s.params[ParamId::subSplit] = 2.75f;
     s.oversampling = 2;
     setMod(s.params, 0, ModShape::sine, kRateBar, 1.0f);
     s.routes[0] = route(ModSource::mod1, ParamId::fit);
@@ -275,7 +284,7 @@ TEST_CASE("a modulator turning Fit rotates the sub without changing its level", 
 }
 
 TEST_CASE("the default patch's movement is deterministic and its modulators move it", "[engine][lanes]") {
-    constexpr std::size_t kFrames = 24000;
+    constexpr std::size_t kFrames = 96000;
     Setup a;
     const auto first = render(a, held(29), kFrames);
     const auto second = render(a, held(29), kFrames);
@@ -321,6 +330,7 @@ TEST_CASE("a two-level hold curve plays two levels, switching at its points", "[
     // Modulator 1 Custom at one bar on Fit (growl off: the output is the sub), the curve holding +0.5 from
     // 0 to 0.3 of the cycle and -0.25 after: the sub sits at +90 then -45 degrees.
     Setup s = still();
+    s.params[ParamId::subFuse] = 1.0f;
     s.params[ParamId::growlLevel] = 0.0f;
     s.oversampling = 2;
     setMod(s.params, 0, ModShape::custom, kRateBar, 1.0f);
@@ -463,15 +473,15 @@ TEST_CASE("a route's map bends what it sends, and the interface sees what the en
     // values are what tf::modSums and tf::modulated give the interface.
     Setup s = still();
     s.oversampling = 2;
-    s.params[ParamId::morph] = 0.25f;
+    s.params[ParamId::morphX] = 0.25f;
     s.params[ParamId::width] = 0.3f;
     setMod(s.params, 0, ModShape::custom, kRateBar, 1.0f);
     s.curves[0] = curves::make({{0.0f, -0.6f, 0.0f, Segment::hold}});
-    s.routes[0] = route(ModSource::macro1, ParamId::morph);
+    s.routes[0] = route(ModSource::macro1, ParamId::morphX);
     s.routes[0].map = maps::make({{0.5f, 0.0f}, {1.0f, 1.0f}});
     s.routes[1] = route(ModSource::mod1, ParamId::width, 0.5f);
     s.routes[1].map = maps::make({{0.0f, 1.0f}, {0.5f, 0.0f}, {1.0f, 1.0f}});
-    const auto morph = static_cast<std::size_t>(ParamId::morph);
+    const auto morph = static_cast<std::size_t>(ParamId::morphX);
     const auto width = static_cast<std::size_t>(ParamId::width);
     for (const float macro : {0.0f, 0.4f, 0.75f, 1.0f}) {
         CAPTURE(macro);
@@ -490,7 +500,7 @@ TEST_CASE("a route's map bends what it sends, and the interface sees what the en
         CHECK(m.route[0] == Catch::Approx(sends[0]).margin(1e-6));
         CHECK(m.route[1] == Catch::Approx(sends[1]).margin(1e-6));
         CHECK(m.route[1] == Catch::Approx(0.3f).margin(1e-4)); // |-0.6| x 0.5
-        CHECK(m.effective[morph] == Catch::Approx(played[ParamId::morph]).margin(1e-4));
+        CHECK(m.effective[morph] == Catch::Approx(played[ParamId::morphX]).margin(1e-4));
         CHECK(m.effective[width] == Catch::Approx(played[ParamId::width]).margin(1e-4));
         if (macro <= 0.5f) { // below half, nothing
             CHECK(m.route[0] == 0.0f);
@@ -526,7 +536,7 @@ TEST_CASE("the interface sees the same modulation asleep and awake", "[engine][l
             const double dp = std::abs(m.modPhase[i] - n.modPhase[i]);
             worstPhase = std::max(worstPhase, std::min(dp, 1.0 - dp));
         }
-        for (const auto id : {ParamId::aPhase, ParamId::morph, ParamId::drive, ParamId::beat}) {
+        for (const auto id : {ParamId::aPhase, ParamId::morphX, ParamId::drive, ParamId::beat}) {
             const auto i = static_cast<std::size_t>(id);
             worstPlayed = std::max(worstPlayed, static_cast<double>(std::abs(m.effective[i] - n.effective[i])) /
                                                     static_cast<double>(spec(id).max - spec(id).min));
@@ -542,6 +552,7 @@ TEST_CASE("the interface sees the same modulation asleep and awake", "[engine][l
 
 TEST_CASE("modulator phases follow a leader at its ratio", "[engine][lanes]") {
     Setup s;
+    s.params[modParam(0, ModField::rate)] = 8.0f; // 1/8 = 0.5 quarters
     s.params[modParam(3, ModField::follow)] = 1.0f; // modulator 4 follows modulator 1 (1/8) at x1/2
     s.params[modParam(3, ModField::ratio)] = 2.0f;
     Engine e;
@@ -571,7 +582,7 @@ TEST_CASE("Free and Free R Hz modulators are BPM-independent and stay phase-lock
     setMod(fastBpm.params, 2, ModShape::rampUp, kRateBar, 0.4f);
     fastBpm.params[modParam(2, ModField::mode)] = static_cast<float>(ModMode::freeRetrig);
     fastBpm.params[modParam(2, ModField::hz)] = 1.25f;
-    fastBpm.routes[0] = route(ModSource::mod1, ParamId::morph);
+    fastBpm.routes[0] = route(ModSource::mod1, ParamId::morphX);
     fastBpm.routes[1] = route(ModSource::mod2, ParamId::width);
     fastBpm.routes[2] = route(ModSource::mod3, ParamId::drive);
 
@@ -617,7 +628,7 @@ TEST_CASE("Free and Free R Hz modulators are BPM-independent and stay phase-lock
 
 TEST_CASE("Random holds one level per note, repeats for the same notes and differs between them", "[engine][lanes]") {
     Setup s = still();
-    s.routes[0] = route(ModSource::random, ParamId::morph);
+    s.routes[0] = route(ModSource::random, ParamId::morphX);
     const auto level = [&s](const std::vector<NoteEvent>& events) {
         Engine e;
         e.prepare(s.sampleRate, s.block, s.oversampling);

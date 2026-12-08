@@ -80,6 +80,8 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
         engrave(ParamId::ceiling, 3.0f, 0.5f);
         engrave(ParamId::crossFm, 0.5f, 0.25f);
         engrave(ParamId::glideCurve, 0.5f, 0.25f);
+        engrave(ParamId::fEnvCutoff, 0.5f, 0.25f);
+        engrave(ParamId::fEnvTract, 0.5f, 0.25f);
         for (ParamId id : {ParamId::aPhase, ParamId::bPhase, ParamId::fit})
             engrave(id, 90.0f, 15.0f, 1.2f);
         return t;
@@ -101,6 +103,7 @@ std::string_view groupOf(ParamId id) {
     case ParamId::bPm:
     case ParamId::aShape:
     case ParamId::bShape:
+    case ParamId::oscBalance:
     case ParamId::spread:
     case ParamId::fbAmount:
     case ParamId::beat:
@@ -108,12 +111,28 @@ std::string_view groupOf(ParamId id) {
     case ParamId::punchMs:
     case ParamId::reeseCross:
     case ParamId::crossFm:
+    case ParamId::drift:
         return "Voices";
     case ParamId::glide:
     case ParamId::glideCurve:
+    case ParamId::ampAttack:
+    case ParamId::ampDecay:
+    case ParamId::ampSustain:
+    case ParamId::ampRelease:
+    case ParamId::ampVelocity:
+    case ParamId::fEnvAttack:
+    case ParamId::fEnvDecay:
+    case ParamId::fEnvSustain:
+    case ParamId::fEnvRelease:
+    case ParamId::fEnvCutoff:
+    case ParamId::fEnvTract:
+    case ParamId::fEnvVel:
         return "Play";
     case ParamId::tract:
-    case ParamId::morph:
+    case ParamId::vowelA:
+    case ParamId::vowelB:
+    case ParamId::morphX:
+    case ParamId::morphY:
     case ParamId::tractShift:
     case ParamId::tractQ:
     case ParamId::unvoiced:
@@ -123,7 +142,8 @@ std::string_view groupOf(ParamId id) {
     case ParamId::asym:
     case ParamId::weight:
         return "Fold";
-    case ParamId::reach:
+    case ParamId::cutoff:
+    case ParamId::filterKeytrack:
     case ParamId::filterRes:
     case ParamId::filterDrive:
     case ParamId::filter2Cutoff:
@@ -134,12 +154,15 @@ std::string_view groupOf(ParamId id) {
     case ParamId::sculptDepth:
     case ParamId::sculptSpread:
     case ParamId::sculptRes:
+    case ParamId::chorus:
+    case ParamId::chorusRate:
     case ParamId::air:
         return "Sculpt";
     case ParamId::subSplit:
     case ParamId::fit:
     case ParamId::subWarmth:
     case ParamId::subLevel:
+    case ParamId::subFuse:
     case ParamId::growlLevel:
     case ParamId::xover:
         return "Sub";
@@ -148,11 +171,6 @@ std::string_view groupOf(ParamId id) {
     case ParamId::sideGain:
     case ParamId::squash:
     case ParamId::ceiling:
-    case ParamId::ampAttack:
-    case ParamId::ampDecay:
-    case ParamId::ampSustain:
-    case ParamId::ampRelease:
-    case ParamId::ampVelocity:
         return "Output";
     default:
         return "Movement";
@@ -161,8 +179,8 @@ std::string_view groupOf(ParamId id) {
 
 std::string_view tagOf(ModSource s) {
     static constexpr std::array<std::string_view, kModSourceCount> kTags{
-        "Off",   "Mod 1", "Mod 2", "Mod 3", "Mod 4", "Mod 5", "Mod 6", "Vel", "Note", "Wheel", "Press",
-        "Slide", "Rand",  "M1",    "M2",    "M3",    "M4",    "M5",    "M6",  "M7",   "M8"};
+        "Off",   "Mod 1", "Mod 2", "Mod 3", "Mod 4", "Mod 5", "Mod 6", "Env 2", "Pad X", "Pad Y", "Vel", "Note",
+        "Wheel", "Press", "Slide", "Rand",  "M1",    "M2",    "M3",    "M4",    "M5",    "M6",    "M7",  "M8"};
     return kTags[std::min(static_cast<std::size_t>(s), kTags.size() - 1)];
 }
 
