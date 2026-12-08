@@ -10,8 +10,10 @@
 #include "Telemetry.h"
 #include "dt/engine.h"
 
+#include <hba/host/cpu_load.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
+#include <hba/host/render_quality.h>
 #include <hba/host/sidechain.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -76,6 +78,9 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     // Declaration order guarantees engine_ outlives clickStore (engine receives callbacks).
     juce::AudioProcessorValueTreeState state;
+    // After `state`, whose tree keeps it.
+    hba::host::RenderQuality renderQuality{state.state, static_cast<int>(kQualityFactors.size())};
+    hba::host::CpuLoad cpuLoad;
 
   private:
     ParameterValues values_;

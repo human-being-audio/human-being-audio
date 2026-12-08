@@ -324,6 +324,27 @@ class CatalogueNameTests(unittest.TestCase):
                       "its '## The marks' section. Add these names to the list of product names there, in "
                       "studio.json's order:\n" + "\n".join(gaps))
 
+    def test_agents_guide_lists_every_product(self):
+        gaps = repo_rules.product_list_gaps()
+        if gaps:
+            self.fail(f"{repo_rules.AGENTS_GUIDE}'s `products/` list names every product in studio.json, one "
+                      "bullet each: \"  - `<slug>` — <what it is, from the product's README> (JUCE 9 + Visage 1.0)\". "
+                      "Add a bullet for each missing product at the end of the list, remove any for a product "
+                      "studio.json no longer has, and name the product in the studio kit paragraph's list of "
+                      "products built on it:\n" + "\n".join(gaps))
+
+    def test_product_list_gaps_name_each_product_left_out(self):
+        studio = json.dumps({"products": {"ab": {"name": "Ab"}, "cd": {"name": "Cd"}, "ef": {"name": "Ef"}}})
+        guide = ("# Guide\n- `modules/`: `ab` — not this list\n- `products/`:\n  - `ab` — An instrument\n"
+                 "  - `gone` — Left the catalogue\n  - `cd`: no dash, not a bullet\n- `factory/`: `ef` — elsewhere\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {"studio.json": studio, repo_rules.AGENTS_GUIDE: guide})
+            self.assertEqual(repo_rules.product_list_gaps(root),
+                             ["missing: cd", "missing: ef", "not in studio.json: gone"])
+            (root / repo_rules.AGENTS_GUIDE).write_text(guide.replace("`products/`", "`items/`"), encoding="utf-8")
+            self.assertEqual(repo_rules.product_list_gaps(root), ["AGENTS.md: no '- `products/`:' list"])
+
     def test_catalogue_name_gaps_name_each_product_left_out(self):
         studio = json.dumps({"products": {"ab": {"name": "Ab", "tier": "paid",
                                                  "companions": {"AbLink": {"name": "Ab Link"},
@@ -571,12 +592,15 @@ CPMAddPackage(
 """
 
 
-WATCH = ('on:\n  schedule:\n    - cron: "*/15 * * * *"\n  workflow_dispatch:\n\n'
-         'concurrency:\n  group: studio-queue-watch\n  cancel-in-progress: false\n\njobs:\n')
+WATCH = ('on:\n  workflow_run:\n    workflows: ["Studio checks"]\n    types: [completed]\n'
+         '  schedule:\n    - cron: "*/15 * * * *"\n  workflow_dispatch:\n\n'
+         'permissions:\n  actions: write\n\n'
+         'concurrency:\n  group: studio-queue-watch\n  cancel-in-progress: false\n\njobs:\n'
+         '        run: python3 factory/release/queue_status.py --issue --build-main\n')
 
 
 class QueueWatchTests(unittest.TestCase):
-    def test_the_queue_watch_runs_on_a_schedule_alone_and_never_overlaps(self):
+    def test_the_queue_watch_runs_after_each_studio_checks_run_and_on_a_timer_and_never_overlaps(self):
         gaps = repo_rules.queue_watch_gaps((repo_rules.ROOT / repo_rules.QUEUE_WATCH).read_text(encoding="utf-8"))
         if gaps:
             self.fail("\n".join(gaps))
@@ -587,6 +611,12 @@ class QueueWatchTests(unittest.TestCase):
                                                                    "concurrency: studio-queue-watch")), [])
         cases = {
             "no schedule": (WATCH.replace('  schedule:\n    - cron: "*/15 * * * *"\n', ""), "no schedule"),
+            "the timer alone": (WATCH.replace('  workflow_run:\n    workflows: ["Studio checks"]\n'
+                                              '    types: [completed]\n', ""), "when a Studio checks run ends"),
+            "after another workflow": (WATCH.replace("Studio checks", "Studio website"),
+                                       "when a Studio checks run ends"),
+            "main never built": (WATCH.replace(" --build-main", ""), "--build-main"),
+            "a token that can't start it": (WATCH.replace("actions: write", "actions: read"), "actions: write"),
             "on pull requests": (WATCH.replace("  workflow_dispatch:", "  workflow_dispatch:\n  pull_request:"),
                                  "runs on pull_request"),
             "in the merge queue": (WATCH.replace("  workflow_dispatch:", "  merge_group:"), "runs on merge_group"),
@@ -715,7 +745,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         platforms = {
             "macos": {"minimum": "12", "architectures": ["arm64", "x86_64"], "formats": ["VST3", "AU"],
                       "runner": "macos-26"},
-            "windows": {"architectures": ["x64"], "formats": ["VST3", "AU"], "runner": "windows-2025"},
+            "windows": {"minimum": "10", "architectures": ["x64"], "formats": ["VST3", "AU"],
+                        "runner": "windows-2025"},
             "linux": {"architectures": ["x86_64"], "formats": ["VST3"], "runner": "ubuntu-26.04",
                       "runsOn": [{"image": "ubuntu:24.04"}]},
         }
@@ -730,14 +761,19 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     {"name": "release", "cacheVariables": {"CMAKE_OSX_ARCHITECTURES": "arm64"}}]}),
                 ".github/workflows/release.yml": "    matrix:\n        os: [macos-26, ubuntu-26.04]\n",
                 "factory/release/release.py": '"-ubuntu-26.04-aarch64.tar.gz"',
+                "cmake/StudioDependencies.cmake": "CPMAddPackage(\n        NAME JUCE\n        VERSION 9.0.6\n",
             })
             gaps = "\n".join(repo_rules.platform_requirement_gaps(files, root))
+            (root / "cmake/StudioDependencies.cmake").write_text("NAME JUCE\n        VERSION 10.0.0\n")
+            unknown = "\n".join(repo_rules.platform_requirement_gaps(files, root))
         for expected in ("CMAKE_OSX_DEPLOYMENT_TARGET is not macOS 12", "CMAKE_OSX_ARCHITECTURES is not arm64;x86_64",
                          "the package matrix is not macos-26, ubuntu-26.04, windows-2025",
                          "cmake/ubuntu-26.04-packages.txt is missing", "doesn't name ubuntu:26.04",
                          "not named *-ubuntu-26.04-x86_64.tar.gz", "only platforms.macos can list AU",
-                         "builds CLAP, LV2, which no platform", "builds CLAP, which studio.json's formatsNotOffered"):
+                         "builds CLAP, LV2, which no platform", "builds CLAP, which studio.json's formatsNotOffered",
+                         "platforms.windows.minimum is not 10 version 1607, the oldest Windows JUCE 9.0.6 runs on"):
             self.assertIn(expected, gaps)
+        self.assertIn("JUCE 10.0.0 has no row in repo_rules.JUCE_WINDOWS_MINIMUM", unknown)
 
     def test_tail_test_gaps_skip_tested_and_tailless_products(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -830,6 +866,41 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "hba_product_tests in cmake/StudioProject.cmake builds each of them (keep every file in its "
                       "add_executable) for a product made with hba_product_plugin; a product with its own test "
                       "target adds each file to it:\n" + "\n".join(gaps))
+
+    def test_every_product_probes_its_on_render_and_its_mutate(self):
+        gaps = repo_rules.feature_probe_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("A product that offers ON RENDER bounces in its own tests with "
+                      "hba::host::compareRenderQuality and checks its session with checkRenderQualitySession "
+                      "(hba/host/render_quality_probe.h), on a sound its Quality changes; one that marks parameters "
+                      "for Mutate presses it in its own tests with hba::host::probeMutate (hba/host/mutate_probe.h), "
+                      "measured by its own render. List the test file in the product's tests/CMakeLists.txt:\n"
+                      + "\n".join(gaps))
+
+    def test_feature_probe_gaps_name_each_probe_a_product_skips(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            offers = "hba::host::RenderQuality renderQuality{state.state, 3};"
+            files = _write_tree(root, {
+                "products/a/plugin/src/PluginProcessor.h": offers,
+                "products/a/core/src/params.cpp": "p.mutates(0.5f);",
+                "products/a/tests/CMakeLists.txt": "add_executable(t plugin/PluginTests.cpp)\n"
+                                                   "# plugin/MutateTests.cpp\n",
+                "products/a/tests/plugin/PluginTests.cpp": "compareRenderQuality(make, setup, 2, f0);\n"
+                                                           "// checkRenderQualitySession(make, 2);",
+                "products/a/tests/plugin/MutateTests.cpp": "probeMutate(model, 16, 1.0f, level);",
+                "products/b/plugin/src/PluginProcessor.h": "// hba::host::RenderQuality renderQuality{tree, 3};",
+                "products/b/tests/plugin/PluginTests.cpp": "probeMutate(model, 16, 1.0f, level);",
+                "products/c/src/PluginProcessor.h": offers,
+                "products/c/tests/CMakeLists.txt": "add_executable(t plugin/PluginTests.cpp)",
+                "products/c/tests/plugin/PluginTests.cpp": "compareRenderQuality<Make>(make, s, 1, f);\n"
+                                                           "checkRenderQualitySession(make, 1);",
+            })
+            gaps = repo_rules.feature_probe_gaps(["a", "b", "c"], set(files), root)
+        self.assertEqual(gaps, [
+            "a: offers ON RENDER, but no test its tests/CMakeLists.txt builds calls checkRenderQualitySession",
+            "a: offers Mutate, but no test its tests/CMakeLists.txt builds calls probeMutate",
+        ])
 
     def test_parameters_are_read_through_their_own_value(self):
         gaps = repo_rules.apvts_copy_read_gaps(set(repo_rules.tracked_files()))
@@ -927,6 +998,13 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         if hits:
             self.fail("MSVC treats `getenv` and `sscanf` as errors. Use `juce::SystemStats::getEnvironmentVariable` "
                       "(or guard `_dupenv_s` under `#if defined(_WIN32)`) and `std::from_chars`:\n" + "\n".join(hits))
+
+    def test_nothing_beside_juce_is_named_near_or_far(self):
+        hits = repo_rules.windows_macro_name_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("`near` and `far` are empty macros in <windows.h>, which JUCE includes, so a variable or lambda "
+                      "with either name compiles on macOS and Linux and fails on Windows, which only the merge queue "
+                      "builds. Give it another name:\n" + "\n".join(hits))
 
     def test_plugins_send_nothing(self):
         hits = repo_rules.network_code_hits(repo_rules.tracked_files())
@@ -1061,6 +1139,28 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             hits = repo_rules.windows_crt_hits(files, root)
             self.assertEqual(len(hits), 1)
             self.assertIn("products/a/bad.cpp:1:", hits[0])
+
+    def test_windows_macro_names_are_caught_beside_juce_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "modules/plugin-host/include/hba/host/probe.h": (
+                    "// how near the two are\n"
+                    "const auto near = [](double a, double b) { return a == b; };\n"
+                    "CHECK(name == \"far below\");\n"
+                    "const float nearest = 0.0f, far = 1.0f;\n"
+                ),
+                "products/a/tests/plugin/PluginTests.cpp": "bool ok = near(a, b);\n",
+                "products/a/plugin/src/PluginModel.cpp": "const int farthest = 2;\n",
+                "modules/visage-ui/src/kit/graph.cpp": "const int near = nearest(x, y);\n",
+                "products/a/ui/src/deck.cpp": "const float far = 1.0f;\n",
+            })
+            self.assertEqual(repo_rules.windows_macro_name_hits(files, root), [
+                "modules/plugin-host/include/hba/host/probe.h:2: const auto near = [](double a, double b) "
+                "{ return a == b; };",
+                "modules/plugin-host/include/hba/host/probe.h:4: const float nearest = 0.0f, far = 1.0f;",
+                "products/a/tests/plugin/PluginTests.cpp:1: bool ok = near(a, b);",
+            ])
 
     def test_network_rule_allows_files_and_the_browser_and_catches_streams(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1310,6 +1410,147 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertEqual(len(repo_rules.quality_label_hits(["a"], root)), 2)
 
 
+class CacheSaveTests(unittest.TestCase):
+    def test_only_main_saves_caches_in_the_workflows_that_run_before_merge(self):
+        gaps = repo_rules.cache_save_gaps()
+        if gaps:
+            self.fail("A cache saved from a pull request or a merge-queue branch is one later runs cannot read, and it "
+                      "counts towards the 10 GB past which GitHub evicts main's (4.6 GB of such copies, 2026-12-07). "
+                      "Restore with `actions/cache/restore` and an `id`, and save in a later step with "
+                      "`if: github.ref == 'refs/heads/main' && steps.<id>.outputs.cache-hit != 'true'`, "
+                      "`uses: actions/cache/save` and `key: ${{ steps.<id>.outputs.cache-primary-key }}`:\n"
+                      + "\n".join(gaps))
+
+    def test_cache_save_rule_names_the_step_that_saves_from_every_branch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {".github/workflows/a.yml": (
+                "jobs:\n  a:\n    steps:\n"
+                "      - uses: actions/cache/restore@v6\n        id: cpm\n"
+                "      - uses: actions/cache@v6\n        with:\n          path: .tools\n"
+                "      - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'\n"
+                "        uses: actions/cache/save@v6\n"
+                "      - name: Save\n        uses: actions/cache/save@v6\n        if: always()\n"
+                "      - uses: actions/cache/save@v6\n"
+                "      - if: github.ref == 'refs/heads/main'\n        run: echo main\n"
+            )})
+            self.assertEqual(repo_rules.cache_save_gaps(root, (".github/workflows/a.yml",)), [
+                ".github/workflows/a.yml:6: `actions/cache` saves from every branch",
+                ".github/workflows/a.yml:12: this save is not limited to main",
+                ".github/workflows/a.yml:14: this save is not limited to main",
+            ])
+
+
+class QueueGuardTests(unittest.TestCase):
+    def test_a_queue_build_the_queue_dropped_ends_itself(self):
+        gaps = repo_rules.queue_guard_gaps()
+        if gaps:
+            self.fail("GitHub does not stop a merge-queue build when the queue drops or rebuilds its entry, so the "
+                      "old build takes the runners the live ones need. Each of these jobs runs "
+                      "`bash cmake/queue-guard.sh` straight after its checkout, with `GH_TOKEN` set and "
+                      "`actions: write` among the job's permissions:\n" + "\n".join(gaps))
+
+    def test_queue_guard_rule_names_the_job_and_what_it_lacks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            guarded = ("    permissions:\n      actions: write\n      contents: read\n    steps:\n"
+                       "      - run: bash cmake/queue-guard.sh\n")
+            _write_tree(root, {repo_rules.QUEUE_GUARD_WORKFLOW: (
+                "name: Studio checks\njobs:\n"
+                "  plan:\n" + guarded +
+                "  ubuntu:\n    steps:\n      - run: bash cmake/queue-guard.sh\n"
+                "  realtime:\n    permissions:\n      contents: read\n    steps:\n      - run: cmake --build .\n"
+                "  windows:\n" + guarded +
+                "  required:\n    steps:\n      - run: jq -e .\n"
+            )})
+            self.assertEqual(repo_rules.queue_guard_gaps(root), [
+                ".github/workflows/native.yml: job `ubuntu` runs the queue guard without `actions: write`, which "
+                "cancelling its own run needs",
+                ".github/workflows/native.yml: job `realtime` does not run cmake/queue-guard.sh",
+            ])
+
+
+class AptStepTests(unittest.TestCase):
+    def test_every_step_that_installs_with_apt_has_its_own_timeout(self):
+        gaps = repo_rules.apt_step_timeout_gaps(repo_rules.tracked_files())
+        if gaps:
+            self.fail("A step that installs with apt-get takes half a minute, and one that hung on a mirror held a "
+                      "pull request's checks to the job's 45-minute limit (2026-12-07). Give the step its own "
+                      "`timeout-minutes`, and in native.yml install with `bash cmake/apt-install.sh <packages>`, "
+                      "which cuts a hung apt-get off and tries again:\n" + "\n".join(gaps))
+
+    def test_apt_step_timeout_gaps_name_each_step(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                ".github/workflows/a.yml": "jobs:\n"
+                                           "  build:\n"
+                                           "    timeout-minutes: 45\n"
+                                           "    strategy:\n"
+                                           "      matrix:\n"
+                                           "        os:\n"
+                                           "          - ubuntu\n"
+                                           "    steps:\n"
+                                           "      - uses: actions/checkout@v7\n"
+                                           "      - name: Install\n"
+                                           "        run: |\n"
+                                           "          sudo apt-get update -qq\n"
+                                           "          - not a step\n"
+                                           "      - run: bash cmake/apt-install.sh clang-22\n"
+                                           "      - name: Install in time\n"
+                                           "        timeout-minutes: 5\n"
+                                           "        run: sudo apt-get install -y clang-22\n"
+                                           "      - timeout-minutes: 5\n"
+                                           "        run: bash cmake/apt-install.sh clang-22\n"
+                                           "      # apt-get is not run here\n"
+                                           "      - run: cmake --preset ci\n",
+                ".github/workflows/release.yml": "    steps:\n      - run: sudo apt-get update\n",
+                "cmake/a.yml": "    steps:\n      - run: sudo apt-get update\n",
+            })
+            self.assertEqual(repo_rules.apt_step_timeout_gaps(files, root), [
+                ".github/workflows/a.yml:10: - name: Install",
+                ".github/workflows/a.yml:14: - run: bash cmake/apt-install.sh clang-22",
+            ])
+
+
+class PluginvalTests(unittest.TestCase):
+    def test_every_pluginval_run_is_at_strictness_10(self):
+        hits = repo_rules.pluginval_strictness_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Releases and CI validate every plug-in with pluginval at --strictness-level 10. Do not lower "
+                      "it, or leave it to pluginval's default of 5, to get a pass: fix what the failing test found in "
+                      "the product or the shared code, with a test that pins it. The log pluginval prints names the "
+                      "failing test:\n" + "\n".join(hits))
+
+    def test_pluginval_strictness_hits_name_each_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "a.sh": '"$pluginval" --strictness-level 10 --validate "$1"\n'
+                        '"$pluginval" --strictness-level 5 --validate "$1"\n'
+                        '# "$pluginval" --validate "$1"\n'
+                        'bash pluginval.sh --fetch "$dir"\n'
+                        '"$pluginval" --validate "$1"\n'
+                        '"$pluginval" --validate x  # --strictness-level 10\n'
+                        'pluginval --strictness-level=10 --validate x && pluginval --validate y\n',
+                "b.yml": '  "$PLUGINVAL" --strictness-level 10 --validate-in-process \\\n'
+                         '    --skip-gui-tests --validate "$x"\n'
+                         '  "$PLUGINVAL" --validate-in-process \\\n'
+                         '    --validate "$x"\n'
+                         '  STRICTNESS_LEVEL: 7\n',
+                "c.ps1": '& $pluginval --strictness-level `\n  "$level" --validate $plugin\n',
+                "d.txt": '"$pluginval" --strictness-level 1 --validate "$1"\n',
+            })
+            self.assertEqual(repo_rules.pluginval_strictness_hits(files, root), [
+                'a.sh:2: "$pluginval" --strictness-level 5 --validate "$1"',
+                'a.sh:5: "$pluginval" --validate "$1"',
+                'a.sh:6: "$pluginval" --validate x # --strictness-level 10',
+                "a.sh:7: pluginval --strictness-level=10 --validate x && pluginval --validate y",
+                'b.yml:3: "$PLUGINVAL" --validate-in-process --validate "$x"',
+                "b.yml:5: STRICTNESS_LEVEL: 7",
+                'c.ps1:1: & $pluginval --strictness-level "$level" --validate $plugin'])
+
+
 class TestParallelismTests(unittest.TestCase):
     def test_workflows_leave_test_parallelism_to_the_presets(self):
         hits = repo_rules.ctest_parallel_hits(repo_rules.tracked_files())
@@ -1356,6 +1597,76 @@ class TestParallelismTests(unittest.TestCase):
                 "products/loose/CMakePresets.json: no `dev` test preset",
                 "products/loose/CMakePresets.json: no `check` workflow preset",
                 "products/loose/CMakePresets.json: test preset `ci` does not set execution.jobs"])
+
+
+class WorkflowPinTests(unittest.TestCase):
+    def test_release_workflows_take_every_action_by_commit(self):
+        files = repo_rules.tracked_files()
+        self.assertIn(".github/workflows/release.yml", repo_rules.release_workflows(files))
+        self.assertIn(".github/workflows/bundle.yml", repo_rules.release_workflows(files))
+        hits = repo_rules.unpinned_release_actions(files)
+        if hits:
+            self.fail("A workflow with a job in the release environment, or one it calls, holds the signing, store "
+                      "and archive secrets, so it takes each action by a commit that cannot move. Pin it to the "
+                      "full SHA of the tag you mean, with that tag's exact version after it, as "
+                      "`uses: actions/checkout@<40-hex sha> # v7.0.1`; Dependabot keeps both up to date. "
+                      "`gh api repos/<owner>/<repo>/git/ref/tags/<tag>` gives the SHA (for an annotated tag, "
+                      "follow its object to the commit):\n" + "\n".join(hits))
+
+    def test_workflows_take_the_windows_toolchain_versions_from_the_pin_script(self):
+        hits = repo_rules.windows_pin_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("cmake/windows-release.ps1 pins the Windows LLVM and ccache, with their digests, so a bump "
+                      "is one edit there. A workflow names their caches by its output: run "
+                      "`./cmake/windows-release.ps1 -Pins >> $env:GITHUB_OUTPUT` in a step with `id: pins` and "
+                      "key the caches `llvm-win64-${{ steps.pins.outputs.llvm }}` and "
+                      "`ccache-win64-${{ steps.pins.outputs.ccache }}`:\n" + "\n".join(hits))
+
+    def test_pin_rules_name_each_problem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sha = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+            files = _write_tree(root, {
+                ".github/workflows/release.yml": (
+                    "jobs:\n  package:\n    environment: release\n    steps:\n"
+                    f"      - uses: actions/checkout@{sha} # v7.0.1\n"
+                    "      - uses: actions/cache@v6\n"
+                    f"      - uses: actions/setup-node@{sha}\n"
+                    "      - uses: actions/setup-python@main # v7.1.0\n"
+                    "      - uses: ./.github/actions/local\n"
+                    "  publish:\n    uses: ./.github/workflows/publish.yml\n"),
+                ".github/workflows/publish.yml": "jobs:\n  p:\n    steps:\n      - uses: actions/attest@v4\n",
+                ".github/workflows/store.yml": (
+                    "jobs:\n  s:\n    environment:\n      name: release\n    steps:\n"
+                    "      - uses: 'actions/checkout@v7'\n"),
+                ".github/workflows/native.yml": (
+                    "jobs:\n  w:\n    steps:\n      - uses: actions/checkout@v7\n"
+                    "          key: llvm-win64-${{ steps.pins.outputs.llvm }}\n"
+                    "          key: llvm-win64-23.1.6\n"
+                    "          key: ccache-win64-4.14.4\n"
+                    "        run: echo LLVM 23.1.7 or 23.1.70\n"
+                    "        run: curl -O .../llvmorg-24.1.0/LLVM-24.1.0-win64.msi\n"
+                    # bundle.yml reads an older release tag's pins out of its script's download names.
+                    "          $llvm = [regex]::Match($text, 'LLVM-(\\d+\\.\\d+\\.\\d+)-win64')\n"
+                    "          $ccache = [regex]::Match($text, 'ccache-(\\d+\\.\\d+(?:\\.\\d+)?)-windows-x86_64')\n"),
+                "cmake/windows-release.ps1": "$llvmVersion = '23.1.7'\n$ccacheVersion = '4.14.4'\n",
+            })
+            self.assertEqual(repo_rules.release_workflows(files, root), [
+                ".github/workflows/publish.yml", ".github/workflows/release.yml", ".github/workflows/store.yml"])
+            self.assertEqual(repo_rules.unpinned_release_actions(files, root), [
+                ".github/workflows/publish.yml:4: - uses: actions/attest@v4",
+                ".github/workflows/release.yml:6: - uses: actions/cache@v6",
+                f".github/workflows/release.yml:7: - uses: actions/setup-node@{sha}",
+                ".github/workflows/release.yml:8: - uses: actions/setup-python@main # v7.1.0",
+                ".github/workflows/store.yml:6: - uses: 'actions/checkout@v7'"])
+            self.assertEqual(repo_rules.windows_pin_hits(files, root), [
+                ".github/workflows/native.yml:6: key: llvm-win64-23.1.6",
+                ".github/workflows/native.yml:7: key: ccache-win64-4.14.4",
+                ".github/workflows/native.yml:8: run: echo LLVM 23.1.7 or 23.1.70",
+                ".github/workflows/native.yml:9: run: curl -O .../llvmorg-24.1.0/LLVM-24.1.0-win64.msi"])
+            (root / "cmake/windows-release.ps1").write_text("$llvm = '23.1.7'\n")
+            self.assertEqual(repo_rules.windows_pin_hits(files, root), [
+                "cmake/windows-release.ps1: no $llvmVersion = '<version>' or $ccacheVersion = '<version>' line"])
 
 
 if __name__ == "__main__":

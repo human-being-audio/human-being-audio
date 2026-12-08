@@ -10,6 +10,7 @@
 #include "StudioHistory.h"
 #include "rc/engine.h"
 
+#include <hba/host/cpu_load.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
@@ -76,6 +77,7 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     };
 
     juce::AudioProcessorValueTreeState state;
+    hba::host::CpuLoad cpuLoad;
     CurveStore curves;
     RouteStore modulation;
     Presets presets;

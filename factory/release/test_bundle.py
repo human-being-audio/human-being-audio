@@ -25,14 +25,17 @@ def published(slug, version, **flags):
     return {"tag_name": f"{slug}/v{version}", "draft": False, "prerelease": False, **flags}
 
 
-def record(slug, version, source=SHA):
-    return {"product": slug, "version": version, "source": source,
-            "plugins": [plugin["key"] for plugin in release.plugins(release.product(slug))],
-            "downloads": {"linux": {"file": f"{slug}-{version}.tar.gz"}}}
+def record(slug, version, source=SHA, clap=True):
+    """A release.json as release.record writes it, or one from before CLAP, which names no formats."""
+    found = {"product": slug, "version": version, "source": source,
+             "plugins": [plugin["key"] for plugin in release.plugins(release.product(slug))],
+             "downloads": {"linux": {"file": f"{slug}-{version}.tar.gz"}}}
+    return dict(found, formats=list(release.FORMATS)) if clap else found
 
 
 class Planned(unittest.TestCase):
-    """A manifest for every paid product at 1.<index>.0, planned from fake releases and records."""
+    """A manifest for every paid product at 1.<index>.0, planned from fake releases and records: every other one
+    from before CLAP."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -42,8 +45,9 @@ class Planned(unittest.TestCase):
         for index, slug in enumerate(PAID):
             version = f"1.{index}.0"
             self.releases.append(published(slug, version))
-            (self.records / f"{slug}.json").write_text(json.dumps(record(slug, version)))
+            (self.records / f"{slug}.json").write_text(json.dumps(record(slug, version, clap=index % 2 == 0)))
         self.manifest = bundle.plan(self.releases, self.records, "2026.12.2")
+        self.with_clap = [p["slug"] for p in self.manifest["products"] if "CLAP" in p["plugins"][0]["formats"]]
 
 
 class LatestTests(unittest.TestCase):
@@ -143,6 +147,13 @@ class PlanTests(Planned):
         self.assertEqual(bundle.field(self.manifest, "files.macos"), self.manifest["files"]["macos"])
         with self.assertRaises(ValueError):
             bundle.field(self.manifest, "products")
+        for item in self.manifest["products"]:
+            with self.subTest(product=item["slug"]):
+                rows = [line.split("\t") for line in bundle.product_plugins(self.manifest, item["slug"]).splitlines()]
+                self.assertEqual(rows, [[plugin["key"], plugin["name"], plugin["bundle"], ",".join(plugin["formats"])]
+                                        for plugin in item["plugins"]])
+        with self.assertRaises(ValueError):
+            bundle.product_plugins(self.manifest, FREE[0])
         env = bundle.env(self.manifest)
         self.assertEqual(env["WINDOWS_FILE"], self.manifest["files"]["windows"])
         self.assertEqual(env["BUNDLE_EDITION"], str(release.EDITION))
@@ -196,7 +207,8 @@ class MacInstallerTests(Planned):
         self.assertIn('"$packages/$key-$component.pkg"', script)
         self.assertIn('--identifier "$BUNDLE.notices"', script)
         self.assertIn('"$packages/$PRODUCT-notices.pkg"', script)
-        self.assertIn('done 3< <(python3 "$repo/factory/release/release.py" plugins "$PRODUCT")', script)
+        self.assertIn('done 3< <(plugin_list)', script)
+        self.assertIn('python3 "$repo/factory/release/release.py" plugins "$PRODUCT"', script)
         for component in release.MAC_COMPONENTS.values():
             self.assertRegex(script, rf'(?m)^ +package "[^"]+" "[^"]+" "\$key" "\$identifier" {component} ')
 
@@ -229,7 +241,10 @@ class MacInstallerTests(Planned):
         # fixtures/bundle-choices.plist is `installer -showChoicesXML` for a locally built bundle.
         shown = (HERE / "fixtures/bundle-choices.plist").read_bytes()
         listed = [item["choiceIdentifier"] for item in plistlib.loads(shown)[0]["childItems"]]
-        manifest = {"products": [{"slug": slug} for slug in listed]}
+        # Built before CLAP, so with each release's formats from then.
+        manifest = {"products": [{"slug": slug, "plugins": release.plugins(dict(release.product(slug),
+                                                                               formats=release.UNRECORDED_FORMATS))}
+                                 for slug in listed]}
         self.assertEqual(bundle.check_choices(manifest, shown), listed)
         for change in ({"choiceIsSelected": 0}, {"choiceIsVisible": False}, {"choiceIsEnabled": False}):
             with self.subTest(change=change):
@@ -250,7 +265,8 @@ class MacInstallerTests(Planned):
             root = ET.parse(directory / "distribution.xml").getroot()
             self.assertEqual(root.findtext("title"), f"All Plugins {release.EDITION} · {release.STUDIO['publisher']}")
             self.assertEqual(root.find("welcome").get("file"), "welcome.html")
-            self.assertEqual(len(root.findall("choice")), len(PAID) * (1 + len(release.MAC_FORMAT_CHOICES)))
+            self.assertEqual(len(root.findall("choice")),
+                             sum(1 + len(release.mac_format_groups(item["plugins"])) for item in self.manifest["products"]))
             html = (directory / "resources/welcome.html").read_text()
             self.assertIn(self.manifest["version"], html)
             for item in self.manifest["products"]:
@@ -265,7 +281,7 @@ class MacInstallerTests(Planned):
             item = release.product(PAID[0])
             html = (directory / "resources/welcome.html").read_text()
             self.assertIn(f"<h2>{item['name']}</h2><p>Version {item['version']} · {item['license']}</p>", html)
-            self.assertIn("Install the Audio Unit, VST3 plug-in and standalone app.", html)
+            self.assertIn("Install the Audio Unit, VST3 and CLAP plug-ins and the standalone app.", html)
             self.assertEqual(ET.parse(directory / "distribution.xml").getroot().findtext("title"),
                              f"{item['name']} · {release.STUDIO['publisher']}")
 
@@ -283,6 +299,14 @@ class WindowsInstallerTests(Planned):
             for companion in item["plugins"][1:]:
                 self.assertIn(f'!insertmacro InstallCompanion "{item["slug"]}" "{companion["name"]}"', script)
                 self.assertIn(f'!insertmacro RemoveCompanion "{companion["name"]}"', script)
+            # A CLAP only where the release built one.
+            for plugin in item["plugins"]:
+                clap = "CLAP" in plugin["formats"]
+                self.assertEqual(clap, item["slug"] in self.with_clap)
+                for line in (f'!insertmacro InstallClap "{item["slug"]}" "{plugin["name"]}"',
+                             f'!insertmacro RemoveClap "{plugin["name"]}"'):
+                    self.assertEqual(script.count(line), int(clap), line)
+        self.assertTrue(self.with_clap)
         self.assertNotRegex(script, r"(?m)^Section /o")
 
     def test_every_section_is_counted_offered_on_the_command_line_and_described(self):
@@ -342,6 +366,10 @@ class WindowsInstallerTests(Planned):
         self.assertLess(nsi.index("!macro RemoveProduct"), nsi.index('!include "$%BUNDLE_SECTIONS%"'))
         self.assertLess(nsi.index("!macro InstallCompanion _SLUG _NAME"), nsi.index('!include "$%BUNDLE_SECTIONS%"'))
         self.assertLess(nsi.index("!macro RemoveCompanion _NAME"), nsi.index('!include "$%BUNDLE_SECTIONS%"'))
+        for macro in ("!macro InstallClap _SLUG _NAME", "!macro RemoveClap _NAME"):
+            self.assertLess(nsi.index(macro), nsi.index('!include "$%BUNDLE_SECTIONS%"'))
+        install_clap = nsi[nsi.index("!macro InstallClap _SLUG _NAME"):]
+        self.assertIn(r'File "$%PAYLOADS%\${_SLUG}\CLAP\${_NAME}.clap"', install_clap[:install_clap.index("!macroend")])
         self.assertIn("!insertmacro MUI_PAGE_COMPONENTS", nsi)
         # The same install places and uninstall entry as each product's own installer.
         product = (HERE / "windows.nsi").read_text(encoding="utf-8-sig")
@@ -374,9 +402,13 @@ class WindowsInstallerTests(Planned):
         subprocess.run([sys.executable, str(HERE / "bundle.py"), "nsis", str(manifest), str(path)], check=True)
         self.assertTrue(path.read_bytes().startswith(b"\xef\xbb\xbf"))
 
-    def test_sign_list_names_each_standalone_and_vst3_binary(self):
+    def test_sign_list_names_each_standalone_vst3_and_clap_binary(self):
         files = bundle.sign_list(self.manifest, "D:\\a\\_temp\\payloads")
-        self.assertEqual(len(files), sum(1 + len(item["plugins"]) for item in self.manifest["products"]))
+        self.assertEqual(len(files), sum(1 + len(item["plugins"]) * (2 if item["slug"] in self.with_clap else 1)
+                                         for item in self.manifest["products"]))
+        clap = self.manifest["products"][0]
+        self.assertIn(clap["slug"], self.with_clap)
+        self.assertIn(f"D:\\a\\_temp\\payloads\\{clap['slug']}\\CLAP\\{clap['name']}.clap", files)
         name, slug = self.manifest["products"][0]["name"], PAID[0]
         self.assertEqual(files[:2], [f"D:\\a\\_temp\\payloads\\{slug}\\Standalone\\{name}.exe",
                                      f"D:\\a\\_temp\\payloads\\{slug}\\VST3\\{name}.vst3\\Contents\\x86_64-win\\{name}.vst3"])
@@ -490,7 +522,14 @@ class LinuxArchiveTests(Planned):
     def test_install_text_lists_each_plug_in_with_its_source(self):
         text = bundle.install_txt(self.manifest)
         self.assertIn(f"All Plugins {release.EDITION} 2026.12.2", text)
+        self.assertIn("run ./install.sh in this directory", text)
+        self.assertIn("./install.sh --uninstall", text)
         self.assertIn("~/.vst3/", text)
+        self.assertIn("~/.clap/", text)
+        self.assertEqual(bundle.install_list(self.manifest).splitlines(),
+                         [f"{p['name']}\t{p['name']}\t{p['version']}" for p in self.manifest["products"]])
+        older = dict(self.manifest, products=[p for p in self.manifest["products"] if p["slug"] not in self.with_clap])
+        self.assertNotIn("CLAP", bundle.install_txt(older), "a bundle of releases from before CLAP holds none")
         for item in self.manifest["products"]:
             listed = release.with_companions(f"{item['name']} {item['version']}", item["plugins"])
             self.assertIn(f"{listed}  {release.STUDIO['repository']}/tree/{SHA}/products/{item['slug']}", text)
@@ -538,8 +577,11 @@ class WorkflowTests(unittest.TestCase):
                          "Build Release and run the native Windows tests"):
             self.assertIn(expected, shared)
         self.assertEqual(sum(key.startswith("uses: actions/cache@") for key in shared), 4)
+        # The payload checks out each product's release tag and asks that tag's own script for its Windows toolchain
+        # pins, which a tag cut before the script printed them names only in its download file names.
+        self.assertIn("id: pins #0", shared)
         for key in shared:
-            if key != "uses: actions/checkout@v7 #0":
+            if not key.startswith("uses: actions/checkout@") and key != "id: pins #0":
                 self.assertEqual(payload_steps[key], release_steps[key], key)
 
     def test_universal_macos_ccache_key_hashes_the_macos_visage_patch(self):

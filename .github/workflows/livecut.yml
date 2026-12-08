@@ -52,7 +52,8 @@ jobs:
           sparse-checkout-cone-mode: false
 
       # Homebrew's ccache, copied by cmake/macos-build-tools.sh: only a job that finds no copy installs it.
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: ccache-tool
         if: runner.os == 'macOS'
         with:
           path: .tools/ccache
@@ -61,7 +62,8 @@ jobs:
         if: runner.os == 'macOS'
         run: bash "$GITHUB_WORKSPACE/cmake/macos-build-tools.sh" "$GITHUB_WORKSPACE/.tools"
 
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: cpm
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
@@ -76,27 +78,43 @@ jobs:
           key: ccache-livecut-${{ runner.os }}-${{ github.sha }}
           restore-keys: ccache-livecut-${{ runner.os }}-
 
-      - uses: actions/cache@v6
+      - id: pins
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./cmake/windows-release.ps1 -Pins >> $env:GITHUB_OUTPUT
+
+      - uses: actions/cache/restore@v6
+        id: llvm
         if: runner.os == 'Windows'
         with:
           path: C:\Program Files\LLVM
-          key: llvm-win64-23.1.6
+          key: llvm-win64-${{ steps.pins.outputs.llvm }}
 
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: ccache-win
         if: runner.os == 'Windows'
         with:
           path: .tools
-          key: ccache-win64-4.14.3
+          key: ccache-win64-${{ steps.pins.outputs.ccache }}
 
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: vst3validator
         with:
           path: .vst3validator
           key: vst3sdk-validator-${{ runner.os }}-${{ env.VST3SDK_TAG }}
 
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: pluginval
         with:
           path: .pluginval
           key: pluginval-${{ runner.os }}-${{ hashFiles('factory/release/pluginval.sh') }}
+
+      - uses: actions/cache/restore@v6
+        id: clap-validator
+        with:
+          path: .clap-validator
+          key: clap-validator-${{ runner.os }}-${{ hashFiles('factory/release/clap-validator.sh') }}
 
       - name: Test installer preinstall script
         if: runner.os == 'macOS'
@@ -192,6 +210,22 @@ jobs:
             --vst3validator "$GITHUB_WORKSPACE/.vst3validator/validator${{ runner.os == 'Windows' && '.exe' || '' }}" \
             --validate "$ARTEFACTS/VST3/Livecut Redux.vst3"
 
+      - name: Validate CLAP
+        env:
+          CLAP_VALIDATOR_CACHE: ${{ github.workspace }}/.clap-validator
+        run: bash "$GITHUB_WORKSPACE/factory/release/clap-validator.sh" "$ARTEFACTS/CLAP/Livecut Redux.clap"
+
+      # The release's installer test makes this check on the installed files; here it runs before a change merges.
+      - name: Hold the Windows binaries to the static C++ runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . "$env:GITHUB_WORKSPACE/factory/release/windows-common.ps1"
+          Test-StaticRuntime "$env:ARTEFACTS/VST3/Livecut Redux.vst3/Contents/x86_64-win/Livecut Redux.vst3"
+          Test-StaticRuntime "$env:ARTEFACTS/CLAP/Livecut Redux.clap"
+          Test-StaticRuntime "$env:ARTEFACTS/Standalone/Livecut Redux.exe"
+
       - name: Validate AU
         if: runner.os == 'macOS'
         run: |
@@ -209,3 +243,38 @@ jobs:
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && runner.os == 'macOS' && steps.ccache-tool.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .tools/ccache
+          key: ${{ steps.ccache-tool.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .cpm-cache
+          key: ${{ steps.cpm.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && runner.os == 'Windows' && steps.llvm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: C:\Program Files\LLVM
+          key: ${{ steps.llvm.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && runner.os == 'Windows' && steps.ccache-win.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .tools
+          key: ${{ steps.ccache-win.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.vst3validator.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .vst3validator
+          key: ${{ steps.vst3validator.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.pluginval.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .pluginval
+          key: ${{ steps.pluginval.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.clap-validator.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .clap-validator
+          key: ${{ steps.clap-validator.outputs.cache-primary-key }}

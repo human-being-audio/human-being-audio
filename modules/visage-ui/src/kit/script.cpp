@@ -219,6 +219,10 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             return v;
         if (auto v = readLearn(shell, model, key))
             return v;
+        if (key == "render" && model.renderQuality)
+            return std::optional<float>(static_cast<float>(model.renderQuality()));
+        if (key == "mpe" && model.mpe)
+            return std::optional<float>(model.mpe() ? 1.0f : 0.0f);
         return readValue(model, key, hooks);
     };
     std::string line;

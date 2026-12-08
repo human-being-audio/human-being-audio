@@ -3,6 +3,7 @@
 
 #include <visage/widgets.h>
 
+#include <hba/core/mutate.h>
 #include <hba/ui/top_bar.h>
 
 #include <algorithm>
@@ -13,6 +14,23 @@
 #include <string>
 
 namespace hba::kit {
+
+namespace {
+// The size Mutate's button draws at, which its width is measured at.
+constexpr float kMutateTextSize = 11.5f;
+} // namespace
+
+std::string cpuLoadText(float load) {
+    const double percent = 100.0 * std::max(0.0, static_cast<double>(load));
+    char buf[24];
+    if (percent < 0.1)
+        std::snprintf(buf, sizeof buf, "CPU <0.1%%");
+    else if (percent < 9.95)
+        std::snprintf(buf, sizeof buf, "CPU %.1f%%", percent);
+    else
+        std::snprintf(buf, sizeof buf, "CPU %.0f%%", percent);
+    return buf;
+}
 
 TopBar::TopBar(Context& ctx, TopBarConfig config)
     : context_(ctx), config_(std::move(config)), wordmark_(
@@ -33,6 +51,10 @@ TopBar::TopBar(Context& ctx, TopBarConfig config)
           14.0f),
       next_(
           ctx, "\xe2\x80\xba", [this] { context_.model.stepPreset(1); }, 19.0f),
+      mutate_(
+          ctx, "Mutate", [this] { context_.model.mutate(); }, kMutateTextSize),
+      mutateAmount_(
+          ctx, "", [this] { stepMutateAmount(); }, 10.5f),
       slotA_(ctx, "A",
              [this] {
                  if (context_.model.isSlotB())
@@ -75,8 +97,13 @@ TopBar::TopBar(Context& ctx, TopBarConfig config)
             context_.model.openEditorSizeMenu(size_);
     });
     size_.setVisible(false);
-    for (visage::Frame* child :
-         std::initializer_list<visage::Frame*>{&wordmark_, &prev_, &name_, &next_, &slotA_, &slotB_, &undo_, &redo_})
+    mutate_.setOnRightClick([this] { showMutateAmounts(mutate_); });
+    mutateAmount_.setOnRightClick([this] { showMutateAmounts(mutateAmount_); });
+    const bool mutates = context_.model.mutates();
+    mutate_.setVisible(mutates);
+    mutateAmount_.setVisible(mutates);
+    for (visage::Frame* child : std::initializer_list<visage::Frame*>{&wordmark_, &prev_, &name_, &next_, &mutate_,
+                                                                      &mutateAmount_, &slotA_, &slotB_, &undo_, &redo_})
         addChild(child);
     addChild(&size_);
     context_.live.push_back(this);
@@ -90,7 +117,6 @@ void TopBar::tick() {
     if (current != shownPreset_ || context_.model.presetFilesChanged != filesSeen_) {
         shownPreset_ = std::move(current);
         filesSeen_ = context_.model.presetFilesChanged;
-        name_.setLabel(shownPreset_.empty() ? "Init" : shownPreset_);
         category_.clear();
         number_.clear();
         const auto list = context_.model.presets();
@@ -110,6 +136,12 @@ void TopBar::tick() {
     slotB_.setActive(context_.model.isSlotB());
     undo_.setEnabled(context_.model.canUndo());
     redo_.setEnabled(context_.model.canRedo());
+    if (const int amount = static_cast<int>(std::lround(context_.model.mutateAmount() * 100.0f));
+        amount != shownAmount_) {
+        shownAmount_ = amount;
+        mutateAmount_.setLabel(std::to_string(amount) + "%");
+        mutateAmount_.setName("Mutate amount, " + std::to_string(amount) + "%");
+    }
 
     // The plug-in's editor sets the size hooks after it builds the editor: the size appears at the first tick after.
     const bool sized = context_.model.openEditorSizeMenu && context_.model.editorScale;
@@ -125,6 +157,14 @@ void TopBar::tick() {
     if (libraryOpen_.step(context_.dt, 0.05f))
         redraw();
 
+    if (context_.model.cpuLoad && (cpuReadAt_ < 0.0 || context_.now - cpuReadAt_ >= 0.5)) {
+        cpuReadAt_ = context_.now;
+        if (auto text = cpuLoadText(context_.model.cpuLoad()); text != cpuText_) {
+            cpuText_ = std::move(text);
+            redraw();
+        }
+    }
+
     const TopBarConfig::Meter tel = config_.meter ? config_.meter() : TopBarConfig::Meter{};
     peakL_ = std::max(tel.peakDbLeft, peakL_ - 36.0f * context_.dt);
     peakR_ = std::max(tel.peakDbRight, peakR_ - 36.0f * context_.dt);
@@ -133,6 +173,32 @@ void TopBar::tick() {
         drawnMeter_ = look;
         redraw();
     }
+}
+
+void TopBar::showMutateAmounts(visage::Frame& anchor) {
+    const auto& amounts = hba::core::kMutateAmounts;
+    const float now = context_.model.mutateAmount();
+    std::size_t current = 0;
+    for (std::size_t i = 1; i < amounts.size(); ++i)
+        if (std::abs(amounts[i] - now) < std::abs(amounts[current] - now))
+            current = i;
+    visage::PopupMenu menu;
+    menu.addOption(-1, "Mutate amount").enable(false);
+    for (std::size_t i = 0; i < amounts.size(); ++i)
+        menu.addOption(static_cast<int>(i), std::to_string(std::lround(amounts[i] * 100.0f)) + "%")
+            .select(i == current);
+    menu.onSelection() = [this](int index) {
+        if (index >= 0 && index < static_cast<int>(hba::core::kMutateAmounts.size()))
+            context_.model.setMutateAmount(hba::core::kMutateAmounts[static_cast<std::size_t>(index)]);
+    };
+    context_.showMenu(menu, anchor, {0.0f, anchor.height()});
+}
+
+void TopBar::stepMutateAmount() {
+    const auto& amounts = hba::core::kMutateAmounts;
+    const float now = context_.model.mutateAmount();
+    const auto next = std::find_if(amounts.begin(), amounts.end(), [now](float a) { return a > now + 1.0e-4f; });
+    context_.model.setMutateAmount(next != amounts.end() ? *next : amounts.front());
 }
 
 TopBar::MeterLook TopBar::meterLook() const {
@@ -160,13 +226,35 @@ void TopBar::resized() {
     // As wide as the product's name ("strike body" outruns a fixed width), plus room to click.
     wordmark_.setBounds(px(58.0f), 0.0f, textWidth(context_, config_.wordmark, 15.5f, Weight::medium) + px(10.0f), h);
 
-    const float nameW =
-        textWidth(context_, shownPreset_.empty() ? "Init" : shownPreset_, 14.0f, Weight::medium) + px(16.0f);
-    const float cx = width() * 0.5f;
-    name_.setBounds(cx - nameW * 0.5f, 0.0f, nameW, h);
-    prev_.setBounds(cx - nameW * 0.5f - px(74.0f), 0.0f, px(28.0f), h - px(3.0f));
-    const float catW = textWidth(context_, category_, 11.0f);
-    next_.setBounds(cx + nameW * 0.5f + catW + px(22.0f), 0.0f, px(28.0f), h - px(3.0f));
+    // Mutate makes a variation to compare: it sits just before A/B, with its amount after it.
+    const float amountW = px(32.0f);
+    const float mutateW = textWidth(context_, "Mutate", kMutateTextSize) + px(14.0f);
+    mutateAmount_.setBounds(px(1000.0f) - px(12.0f) - amountW, 0.0f, amountW, h);
+    mutate_.setBounds(mutateAmount_.x() - mutateW, 0.0f, mutateW, h);
+
+    // The CPU figure ends before Mutate, or before A/B where there is none. The room kept for it is its widest
+    // figure's, so the preset's place does not follow the figure.
+    const float cluster = mutate_.isVisible() ? mutate_.x() : px(1000.0f);
+    cpuRight_ = cluster - px(mutate_.isVisible() ? 14.0f : 12.0f);
+    const float cpuW = context_.model.cpuLoad ? std::max(textWidth(context_, cpuLoadText(1.0f), 11.0f),
+                                                         textWidth(context_, cpuLoadText(0.0f), 11.0f))
+                                              : 0.0f;
+    const float rightLimit = (context_.model.cpuLoad ? cpuRight_ - cpuW : cluster) - px(14.0f);
+    const float leftLimit = wordmark_.x() + wordmark_.width() + px(14.0f);
+
+    // The preset sits at the centre with its number and arrow before it and its category and arrow after. A long
+    // name moves left until that clears the controls on the right, and is cut short where even that is not enough.
+    const float before = px(74.0f), catW = textWidth(context_, category_, 11.0f), after = catW + px(50.0f);
+    const float pad = px(16.0f);
+    const std::string label = fitText(context_, shownPreset_.empty() ? "Init" : shownPreset_,
+                                      rightLimit - leftLimit - before - after - pad, 14.0f, Weight::medium);
+    const float nameW = textWidth(context_, label, 14.0f, Weight::medium) + pad;
+    const float nameX =
+        std::max(std::min(width() * 0.5f - nameW * 0.5f, rightLimit - after - nameW), leftLimit + before);
+    name_.setLabel(label);
+    name_.setBounds(nameX, 0.0f, nameW, h);
+    prev_.setBounds(nameX - before, 0.0f, px(28.0f), h - px(3.0f));
+    next_.setBounds(nameX + nameW + catW + px(22.0f), 0.0f, px(28.0f), h - px(3.0f));
 
     float x = px(1000.0f);
     for (auto* b : {&slotA_, &slotB_}) {
@@ -200,6 +288,11 @@ void TopBar::draw(visage::Canvas& canvas) {
         canvas.setColor(t.accentA(libraryOpen_.value));
         canvas.rectangle(nameX + nameW * 0.5f - half, cy + px(13.0f), 2.0f * half, std::max(1.0f, px(1.4f)));
     }
+
+    // What the processor takes of each audio block's time, quiet beside the controls it does not belong to.
+    if (!cpuText_.empty())
+        text(canvas, context_, cpuText_, cpuRight_ - px(88.0f), 0.0f, px(88.0f), height(), 11.0f, 0.4f, Weight::regular,
+             visage::Font::kRight);
 
     // Output: two hairlines and the peak. Red means a real over (a peak at full scale); a limiter
     // catching peaks under its ceiling is not one. What the limiter takes off shows on its own, as a

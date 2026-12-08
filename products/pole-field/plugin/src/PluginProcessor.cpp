@@ -71,11 +71,13 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     inScratchL_.assign(scratchSize, 0.0f);
     inScratchR_.assign(scratchSize, 0.0f);
     analysis.setSampleRate(sampleRate_);
+    cpuLoad.prepare(sampleRate_);
     prepareEngine();
 }
 
 void PluginProcessor::prepareEngine() {
-    const auto quality = static_cast<std::size_t>(values_.snapshot().choice(ParamId::quality));
+    const auto quality =
+        static_cast<std::size_t>(renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime()));
     engine_.prepare(sampleRate_, blockSize_, kQualityFactors[quality]);
     engine_.setModCurves(curves.all());
     engine_.setRoutes(modulation.routes());
@@ -160,6 +162,7 @@ void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int chan
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
     advanceDryDelay(buffer, widener_.widen(*this, buffer), true);
     for (const auto event : midi)
@@ -169,6 +172,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
 

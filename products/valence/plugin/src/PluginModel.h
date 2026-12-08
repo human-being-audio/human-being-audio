@@ -74,6 +74,14 @@ class PluginModel final : public ui::Model {
     void toggleAB() override;
     void copyAB() override;
 
+    // Mutate's amount lives in the session (hba/host/mutate_amount.h); a variation is measured as a held note plays.
+    float mutateAmount() const override;
+    void setMutateAmount(float amount) override;
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
+    // A held C3 at `params` with the matrix, LFO curves and the player's WAV table as they are, at the session's rate
+    // and Quality: what mutateLevel measures.
+    hba::core::Level noteLevel(const Params& params) const;
+
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;
 

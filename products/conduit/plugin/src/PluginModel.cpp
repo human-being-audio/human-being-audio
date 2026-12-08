@@ -274,6 +274,8 @@ void PluginModel::redo() {
 void PluginModel::bounceExport() {
     ExportRequest req;
     req.params = processor_.currentParams();
+    req.params[ParamId::quality] =
+        static_cast<float>(processor_.renderQuality.played(req.params.choice(ParamId::quality), true));
     req.routes = processor_.matrix.routes();
     req.curves = processor_.curves.all();
     req.sampleRate = processor_.currentSampleRate();

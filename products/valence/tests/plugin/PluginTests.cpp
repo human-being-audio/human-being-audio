@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "vl/renamed.h"
 #include <hba/host/editor_scale.h>
+#include <hba/host/render_quality_probe.h>
 #include <memory>
 
 #include <catch2/catch_approx.hpp>
@@ -12,8 +13,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <cstdlib>
+#include <initializer_list>
 #include <limits>
 #include <map>
 #include <set>
@@ -1043,4 +1046,297 @@ TEST_CASE("Valence's factory presets are the host's programs, picked as the libr
         model.toggleAB();
         CHECK(edited.getCurrentProgram() == 20);
     }
+}
+
+TEST_CASE("Valence bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
+    ensureJuce();
+    // One plain saw, driven hard, with nothing after it that moves: what is off its harmonics is folding.
+    hba::host::BounceSetup setup;
+    setup.patch = [](juce::AudioProcessor& p) {
+        using hba::host::setParameter;
+        setParameter(p, "osc1Mode", static_cast<float>(vl::OscMode::classicVa));
+        setParameter(p, "oscBalance", -1.0f);
+        for (const auto* id : {"subLevel", "noiseLevel", "lfo1Amt", "filtEnvAmt", "keyTrack", "res1", "res2",
+                               "phaserMix", "chorusMix", "delayMix", "reverbMix"})
+            setParameter(p, id, 0.0f);
+        setParameter(p, "cutoff1", 20000.0f);
+        setParameter(p, "cutoff2", 20000.0f);
+        setParameter(p, "drive", 1.0f);
+    };
+    const double f0 = 440.0 * std::pow(2.0, (setup.note - 69) / 12.0);
+    const auto found =
+        hba::host::compareRenderQuality([] { return std::make_unique<vl::PluginProcessor>(); }, setup, 2, f0);
+    INFO("folded partials: live 1x " << found.liveFoldDb << " dB, bounced 4x " << found.bounceFoldDb << " dB");
+    CHECK(found.finite);
+    CHECK(found.liveUntouched);
+    CHECK(found.asLiveBouncesLive);
+    CHECK(found.bounceIsThatStep);
+    CHECK(found.switchesBack);
+    CHECK(found.bounceFoldDb < found.liveFoldDb - 10.0);
+
+    const auto session =
+        hba::host::checkRenderQualitySession([] { return std::make_unique<vl::PluginProcessor>(); }, 2);
+    CHECK(session.restored == 2);
+    CHECK(session.oldSession == hba::core::kRenderAsLive);
+}
+
+namespace {
+
+// Poly 16 with no glide, Osc 1 alone as a sine (Classic VA's Tri->Sine at its sine end) and nothing after it that
+// moves, and pressure routed to each voice's level alone: each held note is one partial, and its level says what
+// pressed it.
+void mpeProbePatch(vl::PluginProcessor& proc) {
+    for (auto* parameter : proc.getParameters())
+        parameter->setValueNotifyingHost(parameter->getDefaultValue());
+    setReal(proc, "playMode", static_cast<float>(vl::PlayMode::poly16));
+    setReal(proc, "glide", 0.0f);
+    setReal(proc, "osc1Mode", static_cast<float>(vl::OscMode::classicVa));
+    setReal(proc, "osc1Wave", 2.0f);
+    setReal(proc, "wtMorph", 1.0f);
+    setReal(proc, "oscBalance", -1.0f);
+    for (const auto* key : {"subLevel", "noiseLevel", "lfo1Amt", "lfo2Amt", "filtEnvAmt", "keyTrack", "res1", "res2",
+                            "phaserMix", "chorusMix", "delayMix", "reverbMix"})
+        setReal(proc, key, 0.0f);
+    setReal(proc, "filt1Type", static_cast<float>(vl::Filt1Type::lp12));
+    setReal(proc, "cutoff1", 18000.0f);
+    setReal(proc, "cutoff2", 18000.0f);
+    setReal(proc, "filt2Type", static_cast<float>(vl::Filt2Type::bypass));
+    setReal(proc, "satType", static_cast<float>(vl::SatType::off));
+    setReal(proc, "monoSubHz", 20.0f);
+    setReal(proc, "ampAttack", 0.002f);
+    setReal(proc, "ampSustain", 1.0f);
+    vl::ModMatrix matrix{};
+    matrix[0] = vl::ModSlot{vl::ModSource::aftertouch, vl::ModDest::level, -0.5f}; // full pressure: -12 dB
+    proc.setModMatrix(matrix);
+}
+
+// `frames` samples through the processor with `events` at the start; the left channel.
+std::vector<float> play(vl::PluginProcessor& proc, std::initializer_list<juce::MidiMessage> events, int frames) {
+    std::vector<float> out;
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    for (const auto& event : events)
+        midi.addEvent(event, 0);
+    for (int at = 0; at < frames; at += 256) {
+        audio.clear();
+        proc.processBlock(audio, midi);
+        midi.clear();
+        out.insert(out.end(), audio.getReadPointer(0), audio.getReadPointer(0) + 256);
+    }
+    return out;
+}
+
+std::vector<float> lastOf(const std::vector<float>& x, std::size_t n) {
+    return {x.end() - static_cast<std::ptrdiff_t>(n), x.end()};
+}
+
+double hzOfNote(double midi) { return 440.0 * std::pow(2.0, (midi - 69.0) / 12.0); }
+
+// The Hann-windowed level of `x` at `hz`, in dB.
+double levelDbAt(const std::vector<float>& x, double hz) {
+    std::complex<double> sum = 0.0, turn = 1.0;
+    const std::complex<double> step = std::polar(1.0, -2.0 * juce::MathConstants<double>::pi * hz / 48000.0);
+    const double n = static_cast<double>(x.size());
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        const double window = 0.5 - 0.5 * std::cos(2.0 * juce::MathConstants<double>::pi * static_cast<double>(i) / n);
+        sum += static_cast<double>(x[i]) * window * turn;
+        turn *= step;
+    }
+    return 20.0 * std::log10(std::max(2.0 * std::abs(sum) / n, 1.0e-12));
+}
+
+// The frequency of the strongest partial between lo and hi: a 1 Hz scan, then a golden-section search.
+double peakHzIn(const std::vector<float>& x, double lo, double hi) {
+    double best = lo, bestDb = -1.0e9;
+    for (double f = lo; f <= hi; f += 1.0) {
+        if (const double db = levelDbAt(x, f); db > bestDb) {
+            bestDb = db;
+            best = f;
+        }
+    }
+    double a = best - 1.0, b = best + 1.0;
+    const double g = 0.5 * (std::sqrt(5.0) - 1.0);
+    for (int it = 0; it < 30; ++it) {
+        const double c = b - g * (b - a), d = a + g * (b - a);
+        if (levelDbAt(x, c) > levelDbAt(x, d))
+            b = d;
+        else
+            a = c;
+    }
+    return 0.5 * (a + b);
+}
+
+} // namespace
+
+TEST_CASE("Valence plays an MPE controller: each member channel's note bends and is pressed on its own",
+          "[plugin][mpe]") {
+    ensureJuce();
+    using M = juce::MidiMessage;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    mpeProbePatch(proc);
+    proc.mpe.set(true);
+    constexpr int kLow = 48, kHigh = 64;
+    play(proc, {M::noteOn(2, kLow, 0.9f), M::noteOn(3, kHigh, 0.9f)}, 12032);
+    const auto before = play(proc, {}, 8192);
+
+    // Channel 2's wheel a twenty-fourth of the way up (2 st of MPE's 48), channel 3 pressed all the way.
+    play(proc, {M::pitchWheel(2, 8192 + 341), M::channelPressureChange(3, 127)}, 12032);
+    const auto after = play(proc, {}, 8192);
+    const double bent = kLow + 48.0 * 341.0 / 8191.0;
+    CHECK(peakHzIn(before, 100.0, 200.0) == Catch::Approx(hzOfNote(kLow)).epsilon(2.0e-3));
+    CHECK(peakHzIn(after, 100.0, 200.0) == Catch::Approx(hzOfNote(bent)).epsilon(2.0e-3));
+    CHECK(peakHzIn(after, 280.0, 380.0) == Catch::Approx(hzOfNote(kHigh)).epsilon(2.0e-3));
+    CHECK(levelDbAt(after, hzOfNote(bent)) - levelDbAt(before, hzOfNote(kLow)) == Catch::Approx(0.0).margin(0.3));
+    CHECK(levelDbAt(after, hzOfNote(kHigh)) - levelDbAt(before, hzOfNote(kHigh)) == Catch::Approx(-12.0).margin(0.3));
+
+    // RPN 0 on a member channel sets every member channel's range: at 12 st the same wheel bends a quarter as far.
+    play(proc,
+         {M::controllerEvent(2, 101, 0), M::controllerEvent(2, 100, 0), M::controllerEvent(2, 6, 12),
+          M::pitchWheel(2, 8192 + 341)},
+         12032);
+    CHECK(peakHzIn(play(proc, {}, 8192), 100.0, 200.0) ==
+          Catch::Approx(hzOfNote(kLow + 12.0 * 341.0 / 8191.0)).epsilon(2.0e-3));
+
+    // A note-off on another channel leaves the note playing; on its own channel it lets it go.
+    play(proc, {M::noteOff(2, kHigh)}, 4864);
+    CHECK(levelDbAt(play(proc, {}, 8192), hzOfNote(kHigh)) ==
+          Catch::Approx(levelDbAt(after, hzOfNote(kHigh))).margin(0.3));
+    play(proc, {M::noteOff(3, kHigh)}, 48128);
+    CHECK(levelDbAt(play(proc, {}, 8192), hzOfNote(kHigh)) < levelDbAt(after, hzOfNote(kHigh)) - 40.0);
+}
+
+TEST_CASE("Valence without MPE plays every channel as one, as it always did", "[plugin][mpe]") {
+    ensureJuce();
+    using M = juce::MidiMessage;
+    // Two notes, then the wheel, pressure (channel and polyphonic), slide and the mod wheel, on the channels given.
+    const auto render = [](bool probe, bool mpe, int a, int b) {
+        vl::PluginProcessor proc;
+        proc.prepareToPlay(48000.0, 256);
+        if (probe)
+            mpeProbePatch(proc);
+        proc.mpe.set(mpe);
+        auto out = play(proc, {M::noteOn(a, 48, 0.9f), M::noteOn(b, 64, 0.9f)}, 12032);
+        const auto moved =
+            play(proc,
+                 {M::pitchWheel(a, 8192 + 4095), M::channelPressureChange(b, 127), M::aftertouchChange(b, 64, 100),
+                  M::controllerEvent(a, 74, 100), M::controllerEvent(a, 1, 90)},
+                 24064);
+        out.insert(out.end(), moved.begin(), moved.end());
+        return out;
+    };
+    // Off, as a new instance and every session saved before MPE is: channels 2 and 3 play exactly as channel 1 does.
+    const auto split = render(true, false, 2, 3);
+    CHECK(split == render(true, false, 1, 1));
+    // The wheel bends both notes by its own range (BEND's 2 st, half way up: 1 st) and the last pressure, the
+    // polyphonic 100, presses both.
+    const auto before = std::vector<float>(split.begin() + 3840, split.begin() + 12032);
+    const auto after = lastOf(split, 8192);
+    const double st = 2.0 * 4095.0 / 8191.0;
+    const double pressedDb = -12.0 * 100.0 / 127.0;
+    CHECK(peakHzIn(after, 100.0, 200.0) == Catch::Approx(hzOfNote(48.0 + st)).epsilon(2.0e-3));
+    CHECK(peakHzIn(after, 280.0, 380.0) == Catch::Approx(hzOfNote(64.0 + st)).epsilon(2.0e-3));
+    CHECK(levelDbAt(after, hzOfNote(48.0 + st)) - levelDbAt(before, hzOfNote(48.0)) ==
+          Catch::Approx(pressedDb).margin(0.3));
+    CHECK(levelDbAt(after, hzOfNote(64.0 + st)) - levelDbAt(before, hzOfNote(64.0)) ==
+          Catch::Approx(pressedDb).margin(0.3));
+    // On, a controller that plays on channel 1 alone sounds exactly as it does with MPE off, on the first preset too.
+    CHECK(render(true, true, 1, 1) == render(true, false, 1, 1));
+    CHECK(render(false, true, 1, 1) == render(false, false, 1, 1));
+}
+
+TEST_CASE("Valence keeps MPE in the session; presets, A/B and Undo leave it, and older sessions play without it",
+          "[plugin][mpe][state]") {
+    ensureJuce();
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    vl::PluginModel model(proc);
+    CHECK_FALSE(proc.mpe.on());
+    juce::MemoryBlock older; // a session as every one saved before MPE: no MPE in it
+    proc.getStateInformation(older);
+
+    proc.mpe.set(true);
+    model.begin(vl::ParamId::cutoff1);
+    model.set(vl::ParamId::cutoff1, 900.0f);
+    model.end(vl::ParamId::cutoff1);
+    model.undo();
+    model.loadPreset(0);
+    model.toggleAB();
+    model.toggleAB();
+    CHECK(proc.mpe.on());
+
+    juce::MemoryBlock blob;
+    proc.getStateInformation(blob);
+    vl::PluginProcessor restored;
+    restored.prepareToPlay(48000.0, 256);
+    restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(restored.mpe.on());
+    restored.setStateInformation(older.getData(), static_cast<int>(older.getSize()));
+    CHECK_FALSE(restored.mpe.on());
+}
+
+TEST_CASE("Valence with MPE: a member channel's pedal, All Notes Off and polyphonic pressure reach its own notes alone",
+          "[plugin][mpe]") {
+    ensureJuce();
+    using M = juce::MidiMessage;
+    vl::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    mpeProbePatch(proc);
+    proc.mpe.set(true);
+    constexpr int kLow = 48, kMid = 57, kHigh = 64; // on member channel 2, the master channel 1, member channel 3
+    const auto level = [](const std::vector<float>& x, int note) { return levelDbAt(x, hzOfNote(note)); };
+    play(proc, {M::noteOn(2, kLow, 0.9f), M::noteOn(1, kMid, 0.9f), M::noteOn(3, kHigh, 0.9f)}, 12032);
+    const auto held = play(proc, {}, 8192);
+
+    // Polyphonic pressure on channel 3 presses its note alone.
+    play(proc, {M::aftertouchChange(3, kHigh, 127)}, 12032);
+    const auto pressed = play(proc, {}, 8192);
+    CHECK(level(pressed, kHigh) - level(held, kHigh) == Catch::Approx(-12.0).margin(0.3));
+    CHECK(level(pressed, kMid) == Catch::Approx(level(held, kMid)).margin(0.3));
+    CHECK(level(pressed, kLow) == Catch::Approx(level(held, kLow)).margin(0.3));
+
+    // Channel 2's pedal holds channel 2's note alone: channel 1's lets go.
+    play(proc, {M::controllerEvent(2, 64, 127), M::noteOff(2, kLow), M::noteOff(1, kMid)}, 48128);
+    const auto pedalled = play(proc, {}, 8192);
+    CHECK(level(pedalled, kLow) == Catch::Approx(level(held, kLow)).margin(0.3));
+    CHECK(level(pedalled, kMid) < level(held, kMid) - 40.0);
+    // Channel 1's pedal holds every note, and still holds channel 2's once channel 2's own is up.
+    play(proc, {M::controllerEvent(1, 64, 127), M::noteOff(3, kHigh), M::controllerEvent(2, 64, 0)}, 12032);
+    const auto masterPedal = play(proc, {}, 8192);
+    CHECK(level(masterPedal, kHigh) == Catch::Approx(level(pressed, kHigh)).margin(0.3));
+    CHECK(level(masterPedal, kLow) == Catch::Approx(level(held, kLow)).margin(0.3));
+    play(proc, {M::controllerEvent(1, 64, 0)}, 48128);
+    const auto letGo = play(proc, {}, 8192);
+    CHECK(level(letGo, kLow) < level(held, kLow) - 40.0);
+    CHECK(level(letGo, kHigh) < level(pressed, kHigh) - 40.0);
+
+    // All Notes Off and All Sound Off on a member channel let its notes go alone; on channel 1, every note.
+    play(proc, {M::noteOn(2, kLow, 0.9f), M::noteOn(1, kMid, 0.9f), M::noteOn(3, kHigh, 0.9f)}, 12032);
+    const auto again = play(proc, {}, 8192);
+    play(proc, {M::allNotesOff(3), M::allSoundOff(2)}, 48128);
+    const auto cleared = play(proc, {}, 8192);
+    CHECK(level(cleared, kMid) == Catch::Approx(level(again, kMid)).margin(0.3));
+    CHECK(level(cleared, kLow) < level(again, kLow) - 40.0);
+    CHECK(level(cleared, kHigh) < level(again, kHigh) - 40.0);
+    play(proc, {M::noteOn(2, kLow, 0.9f), M::allNotesOff(1)}, 48128);
+    const auto silent = play(proc, {}, 8192);
+    CHECK(level(silent, kMid) < level(again, kMid) - 40.0);
+    CHECK(level(silent, kLow) < level(again, kLow) - 40.0);
+
+    // With MPE off they reach every note on every channel, exactly as on channel 1.
+    const auto render = [](int a, int b) {
+        vl::PluginProcessor off;
+        off.prepareToPlay(48000.0, 256);
+        mpeProbePatch(off);
+        std::vector<float> out;
+        const auto add = [&out](const std::vector<float>& x) { out.insert(out.end(), x.begin(), x.end()); };
+        add(play(off, {M::noteOn(a, 48, 0.9f), M::noteOn(b, 64, 0.9f)}, 8192));
+        add(play(off, {M::aftertouchChange(b, 64, 127)}, 8192));
+        add(play(off, {M::controllerEvent(a, 64, 127), M::noteOff(a, 48), M::noteOff(b, 64)}, 8192));
+        add(play(off, {M::controllerEvent(a, 64, 0)}, 8192));
+        add(play(off, {M::noteOn(a, 48, 0.9f), M::noteOn(b, 64, 0.9f)}, 8192));
+        add(play(off, {M::allNotesOff(b)}, 8192));
+        return out;
+    };
+    CHECK(render(2, 3) == render(1, 1));
 }

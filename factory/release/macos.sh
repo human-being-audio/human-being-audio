@@ -33,7 +33,7 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# Every plug-in's VST3, AU and app packages and the notices; Customize lets buyers choose formats.
+# Every plug-in's VST3, AU, CLAP and app packages and the notices; Customize lets buyers choose formats.
 bash "$repo/factory/release/macos-components.sh" "$artefacts" "$version" "$work/packages" "${sign[@]}"
 
 python3 "$repo/factory/release/release.py" mac-distribution "$PRODUCT" > "$work/distribution.xml"

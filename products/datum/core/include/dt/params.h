@@ -191,6 +191,8 @@ struct ParamSpec {
     float modReach = 0.0f;
     ModTiming timing = ModTiming::sample;
     Section section = Section::core;
+    // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
+    float mutate = 0.0f;
 };
 
 namespace choices {
@@ -294,9 +296,15 @@ constexpr ParamSpec unrouted(ParamSpec s) {
 constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view name) {
     return unrouted(amount(id, key, name, 0.0f, Section::macro));
 }
+constexpr ParamSpec mutates(float share, ParamSpec s) {
+    s.mutate = share;
+    return s;
+}
 } // namespace detail
 
 namespace detail {
+// Mutate (detail::mutates) varies the punch, click, drive, H2 and H3, beater tone, FM ratio and disperser. It leaves
+// alone the tune, the layers' levels, the output, ceiling and limiter, headroom, the slots, the sequencer and Quality.
 // Timing: `hit` is read when a voice starts, `sample` every sample
 // per voice, `block` by the shared bus after the voices (following the newest voice's sources).
 constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
@@ -316,12 +324,12 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         // Tune: the base pitch the sweep ends on (Kit mode), one octave at full depth.
         detail::ranged(P::tuneHz, "tuneHz", "Tune", 28.0f, 120.0f, 52.0f, Unit::hz, 0.0f, S::core, T::hit, 1.0f),
         // Punch: how far the pitch sweep starts above Tune, with Pitch depth.
-        detail::amount(P::punchAmt, "punchAmt", "Punch", 0.62f, S::core, T::hit),
+        detail::mutates(0.32f, detail::amount(P::punchAmt, "punchAmt", "Punch", 0.62f, S::core, T::hit)),
         // Length: the hit's length before Tight, the kit slot and Zero-X.
         detail::ranged(P::lengthMs, "lengthMs", "Length", 45.0f, 900.0f, 145.0f, Unit::ms, 0.0f, S::core, T::hit),
         // Click: the impact layer's level in each voice.
-        detail::amount(P::clickAmt, "clickAmt", "Click", 0.48f, S::impact),
-        detail::amount(P::drive, "drive", "Drive", 0.36f, S::shape, T::block),
+        detail::mutates(0.40f, detail::amount(P::clickAmt, "clickAmt", "Click", 0.48f, S::impact)),
+        detail::mutates(0.32f, detail::amount(P::drive, "drive", "Drive", 0.36f, S::shape, T::block)),
         // Tight: shortens the hit (x(1 - 0.42 tight)) and deepens the box cut (+2.5 dB x tight).
         detail::amount(P::tight, "tight", "Tight", 0.35f, S::shape, T::hit),
         // Force: how hard the kick is struck. Scales the pitch sweep, the Twin-T's strike and the impact layer;
@@ -332,8 +340,8 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::choice(P::coreTopology, "coreTopology", "Core", choices::coreTopology, 2, S::core),
         detail::ranged(P::startPhase, "startPhase", "Start phase", 0.0f, 360.0f, 0.0f, Unit::degrees, 1.0f, S::core,
                        T::hit),
-        detail::amount(P::harm2, "harm2", "H2", 0.34f, S::core),
-        detail::amount(P::harm3, "harm3", "H3", 0.22f, S::core),
+        detail::mutates(0.30f, detail::amount(P::harm2, "harm2", "H2", 0.34f, S::core)),
+        detail::mutates(0.24f, detail::amount(P::harm3, "harm3", "H3", 0.22f, S::core)),
         detail::amount(P::harm4, "harm4", "H4", 0.12f, S::core),
         detail::amount(P::harm5, "harm5", "H5", 0.06f, S::core),
         detail::amount(P::harm6, "harm6", "H6", 0.03f, S::core),
@@ -348,11 +356,11 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::amount(P::beaterHard, "beaterHard", "Hardness", 0.58f, S::impact),
         // The beater's low-pass at a full-velocity hit (the default Velocity route lowers it an octave at the
         // softest).
-        detail::ranged(P::beaterTone, "beaterTone", "Beater tone", 250.0f, 16000.0f, 4160.0f, Unit::hz, 0.0f,
-                       S::impact),
+        detail::mutates(0.14f, detail::ranged(P::beaterTone, "beaterTone", "Beater tone", 250.0f, 16000.0f, 4160.0f,
+                                              Unit::hz, 0.0f, S::impact)),
         detail::amount(P::fmDepth, "fmDepth", "FM depth", 0.30f, S::impact),
-        detail::ranged(P::fmRatio, "fmRatio", "FM ratio", 0.5f, 8.0f, 2.35f, Unit::ratio, 0.0f, S::impact, T::sample,
-                       1.0f),
+        detail::mutates(0.24f, detail::ranged(P::fmRatio, "fmRatio", "FM ratio", 0.5f, 8.0f, 2.35f, Unit::ratio, 0.0f,
+                                              S::impact, T::sample, 1.0f)),
         // Decay times are the time to -60 dB (each layer stops there, or at the hit's end). The ranges hold every
         // 1.x time constant (FM 2..65 ms, noise 3..120 ms) carried to its time.
         detail::ranged(P::fmDecayMs, "fmDecayMs", "FM decay", 10.0f, 500.0f, 75.985f, Unit::ms, 0.0f, S::impact),
@@ -384,7 +392,7 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
 
         detail::ranged(P::phaseRotate, "phaseRotate", "Phase rotate", 0.0f, 360.0f, 0.0f, Unit::degrees, 1.0f,
                        S::master, T::block),
-        detail::amount(P::disperseAmt, "disperseAmt", "Disperser", 0.14f, S::master, T::block),
+        detail::mutates(0.24f, detail::amount(P::disperseAmt, "disperseAmt", "Disperser", 0.14f, S::master, T::block)),
         detail::ranged(P::disperseHz, "disperseHz", "Disperser tune", 90.0f, 1200.0f, 340.0f, Unit::hz, 0.0f, S::master,
                        T::block),
         detail::ranged(P::outputDb, "outputDb", "Output", -18.0f, 6.0f, 0.0f, Unit::dB, 1.0f, S::master, T::block),

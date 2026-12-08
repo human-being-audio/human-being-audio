@@ -3,11 +3,15 @@ on:
   pull_request:
   merge_group:
   # A pull request runs on Linux only unless it changes what the other platforms' jobs read (native.py
-  # PLATFORM_CI_INPUTS). The merge queue builds on macOS and Windows only what a change touches plus a tested sample
-  # (native.py BEFORE_MERGE_SAMPLE). Main's build is on a timer, not on every merge: it builds everything merged since
-  # main's last green build, on every platform, and reruns the jobs whose saved caches that made stale. Only main saves
-  # caches. Measured 2026-12-07: started by the merge itself, it held 14 of the account's 20 runners while the next
-  # pull request's checks waited with 4. A timer run on an unchanged main plans nothing.
+  # PLATFORM_CI_INPUTS). The merge queue builds on Windows only what a change touches plus a tested sample (native.py
+  # BEFORE_MERGE_SAMPLE), and on macOS the same for a change only macOS can prove (MACOS_BEFORE_MERGE), since a macOS
+  # job that finds no runner is cancelled and takes its entry out of the queue. Main's build is on a timer, not on
+  # every merge: it builds everything merged since main's last green build, on every platform, and reruns the jobs
+  # whose saved caches that made stale. Only main saves caches: one saved from a merge-queue branch can be read by no
+  # later run, and on 2026-12-07 such copies held 4.6 GB of the repository's 10 GB while main's were evicted. Measured
+  # the same day: started by the merge itself, main's build held 14 of the account's 20 runners while the next pull
+  # request's checks waited with 4. A timer run on an unchanged main plans nothing. GitHub never started this timer
+  # that day, so Queue watch starts main's build by workflow_dispatch when it is due (queue_status.py --build-main).
   schedule:
     - cron: "23 */2 * * *"
   workflow_dispatch:
@@ -26,7 +30,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
-      actions: read
+      actions: write
       contents: read
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
@@ -47,6 +51,14 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
+      # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
+      - name: Stop if the merge queue has dropped this build
+        if: github.event_name == 'merge_group'
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash cmake/queue-guard.sh
       - run: python3 -m unittest discover -s factory/quality
       - id: green
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -85,7 +97,8 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
-      - run: sudo apt-get -o Acquire::Retries=3 update -qq && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends clang-format-22
+      - run: bash cmake/apt-install.sh clang-format-22
+        timeout-minutes: 8
       - name: Check changed studio C++ lines
         env:
           BASE: ${{ needs.plan.outputs.base }}
@@ -136,9 +149,8 @@ jobs:
           key: ccache-modules-${{ github.sha }}
           restore-keys: ccache-modules-
       - name: Install toolchain
-        run: |
-          sudo apt-get -o Acquire::Retries=3 update -qq
-          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends build-essential ca-certificates ccache clang-22 cmake git ninja-build
+        timeout-minutes: 20
+        run: bash cmake/apt-install.sh build-essential ca-certificates ccache clang-22 cmake git ninja-build
       - run: cmake -S modules -B modules/build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build modules/build
       - name: Report the ccache hit rate
@@ -169,6 +181,9 @@ jobs:
     name: ${{ matrix.product }} · Ubuntu x64
     runs-on: ubuntu-26.04
     timeout-minutes: 45
+    permissions:
+      actions: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -196,7 +211,16 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
-      - uses: actions/cache@v6
+      # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
+      - name: Stop if the merge queue has dropped this build
+        if: github.event_name == 'merge_group'
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash cmake/queue-guard.sh
+      - uses: actions/cache/restore@v6
+        id: cpm
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
@@ -215,9 +239,8 @@ jobs:
             ccache-ubuntu-
       - name: Install build dependencies
         working-directory: .
-        run: |
-          sudo apt-get -o Acquire::Retries=3 update -qq
-          xargs -a cmake/ubuntu-26.04-packages.txt sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends clang-tidy-22
+        timeout-minutes: 20
+        run: xargs -a cmake/ubuntu-26.04-packages.txt bash cmake/apt-install.sh clang-tidy-22
       # The ci preset is Release without LTO; release.yml builds the shipped LTO binaries.
       - run: cmake --preset ci
       - run: cmake --build --preset ci
@@ -253,6 +276,11 @@ jobs:
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .cpm-cache
+          key: ${{ steps.cpm.outputs.cache-primary-key }}
 
   realtime:
     needs: plan
@@ -260,6 +288,9 @@ jobs:
     name: ${{ matrix.product }} · RealtimeSanitizer
     runs-on: ubuntu-26.04
     timeout-minutes: 25
+    permissions:
+      actions: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -284,6 +315,14 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
+      # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
+      - name: Stop if the merge queue has dropped this build
+        if: github.event_name == 'merge_group'
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash cmake/queue-guard.sh
       - uses: actions/cache/restore@v6
         with:
           path: .cpm-cache
@@ -303,9 +342,8 @@ jobs:
             ccache-rtsan-
       - name: Install LLVM and engine build dependencies
         working-directory: .
-        run: |
-          sudo apt-get -o Acquire::Retries=3 update -qq
-          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends build-essential ca-certificates ccache clang-22 cmake git libclang-rt-22-dev ninja-build
+        timeout-minutes: 20
+        run: bash cmake/apt-install.sh build-essential ca-certificates ccache clang-22 cmake git libclang-rt-22-dev ninja-build
       - id: tests
         run: cmake --workflow --preset rtsan
       - name: Report the ccache hit rate
@@ -334,6 +372,9 @@ jobs:
     name: ${{ matrix.product == 'torus-glide' && fromJSON(needs.plan.outputs.windows_editor_only) && 'Shared editor' || matrix.product }} · Windows x64
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
+    permissions:
+      actions: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -356,21 +397,35 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
-      - uses: actions/cache@v6
+      # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
+      - name: Stop if the merge queue has dropped this build
+        if: github.event_name == 'merge_group'
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash cmake/queue-guard.sh
+      - uses: actions/cache/restore@v6
+        id: cpm
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
-      - uses: actions/cache@v6
+      - id: pins
+        shell: pwsh
+        run: ./cmake/windows-release.ps1 -Pins >> $env:GITHUB_OUTPUT
+      - uses: actions/cache/restore@v6
+        id: llvm
         with:
           path: C:\Program Files\LLVM
-          key: llvm-win64-23.1.6
-      - uses: actions/cache@v6
+          key: llvm-win64-${{ steps.pins.outputs.llvm }}
+      - uses: actions/cache/restore@v6
+        id: ccache-tool
         with:
           path: .tools
-          key: ccache-win64-4.14.3
+          key: ccache-win64-${{ steps.pins.outputs.ccache }}
       - uses: actions/cache/restore@v6
         id: ccache
         with:
@@ -410,6 +465,21 @@ jobs:
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .cpm-cache
+          key: ${{ steps.cpm.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.llvm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: C:\Program Files\LLVM
+          key: ${{ steps.llvm.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.ccache-tool.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .tools
+          key: ${{ steps.ccache-tool.outputs.cache-primary-key }}
 
   macos:
     needs: plan

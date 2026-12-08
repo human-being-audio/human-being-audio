@@ -80,6 +80,27 @@ def read_member(archive, name):
         return tar.extractfile(name).read().decode()
 
 
+def installed_from(archive, folder, work):
+    """Extracts a Linux archive and runs its install.sh for a user whose home is in `work`, then --uninstall: what
+    each left in the home, as paths relative to it, files and plug-in bundles only."""
+    with tarfile.open(archive) as tar:
+        mode = tar.getmember(f"{folder}/install.sh").mode
+        if sys.version_info >= (3, 12):
+            tar.extractall(work / "extracted", filter="tar")
+        else:
+            tar.extractall(work / "extracted")
+    assert mode & 0o111, "install.sh must be packed runnable, so ./install.sh works"
+    home = work / "home"
+    home.mkdir()
+    env = {"HOME": str(home), "PATH": os.environ["PATH"]}
+    script = work / "extracted" / folder / "install.sh"
+    left = []
+    for args in ([], ["--uninstall"]):
+        subprocess.run([str(script), *args], env=env, check=True, capture_output=True)
+        left.append({str(p.relative_to(home)) for p in home.rglob("*") if p.is_file() or p.suffix == ".vst3"})
+    return left
+
+
 def job(workflow, name):
     """One job's text in a workflow, failing with what to do when the job is not there."""
     text = (ROOT / ".github/workflows" / workflow).read_text()
@@ -121,6 +142,8 @@ class LinuxArchiveTests(test_bundle.Planned):
         payload = work / "payload"
         for plugin in release.plugins(item):
             (payload / "VST3" / f"{plugin['name']}.vst3" / "Contents").mkdir(parents=True)
+            (payload / "CLAP").mkdir(exist_ok=True)
+            (payload / "CLAP" / f"{plugin['name']}.clap").write_text("clap")
             if "Standalone" in plugin["formats"]:
                 (payload / "Standalone").mkdir(exist_ok=True)
                 (payload / "Standalone" / plugin["name"]).write_text("app")
@@ -140,7 +163,18 @@ class LinuxArchiveTests(test_bundle.Planned):
         self.assertEqual(read_member(archive, manual), "manual of ligature 9.8.7\n")
         self.assertIn(f"{item['name']}/LICENSE", found)
         self.assertNotIn(f"{item['name']}/README.md", found, README.format(where="linux.sh", what="packs it"))
-        self.assertIn(release.manual_name(item["name"]), read_member(archive, f"{item['name']}/INSTALL.txt"))
+        install = read_member(archive, f"{item['name']}/INSTALL.txt")
+        self.assertIn(release.manual_name(item["name"]), install)
+        for plugin in release.plugins(item):
+            self.assertIn(f"{item['name']}/CLAP/{plugin['name']}.clap", found)
+        self.assertIn("run ./install.sh", install)
+        self.assertIn("  CLAP/Ligature.clap and CLAP/Ligature Link.clap into ~/.clap/\n", install)
+        self.assertIn("  Standalone/Ligature, the app, into ~/.local/bin/ligature\n", install)
+        self.assertEqual(read_member(archive, f"{item['name']}/install.list"), f".\t{item['name']}\t9.8.7\n")
+        installed, left = installed_from(archive, item["name"], work)
+        self.assertLessEqual({".vst3/Ligature.vst3", ".vst3/Ligature Link.vst3", ".clap/Ligature.clap",
+                              ".clap/Ligature Link.clap", ".local/bin/ligature"}, installed)
+        self.assertEqual(left, set(), "install.sh --uninstall removes everything install.sh installed")
 
     def test_the_all_plugins_archive_packs_each_releases_own_manual_or_one_that_says_it_is_newer(self):
         work = Path(self.tmp.name)
@@ -156,6 +190,9 @@ class LinuxArchiveTests(test_bundle.Planned):
             folder = payloads / slug
             for plugin in item["plugins"]:
                 (folder / "VST3" / f"{plugin['name']}.vst3" / "Contents").mkdir(parents=True)
+                if "CLAP" in plugin["formats"]:
+                    (folder / "CLAP").mkdir(exist_ok=True)
+                    (folder / "CLAP" / f"{plugin['name']}.clap").write_text("clap")
                 if "Standalone" in plugin["formats"]:
                     (folder / "Standalone").mkdir(exist_ok=True)
                     (folder / "Standalone" / plugin["name"]).write_text("app")
@@ -182,6 +219,14 @@ class LinuxArchiveTests(test_bundle.Planned):
                                  "one from before manuals must be the newest, which says so (bundle.py manuals)")
                 self.assertIn(f"{folder}/LICENSE", found)
                 self.assertNotIn(f"{folder}/README.md", found)
+                for plugin in item["plugins"]:
+                    self.assertEqual(f"{folder}/CLAP/{plugin['name']}.clap" in found, "CLAP" in plugin["formats"])
+        installed, left = installed_from(archive, self.manifest["folder"], work)
+        for item in self.manifest["products"]:
+            for plugin in item["plugins"]:
+                self.assertIn(f".vst3/{plugin['name']}.vst3", installed)
+                self.assertEqual(f".clap/{plugin['name']}.clap" in installed, "CLAP" in plugin["formats"])
+        self.assertEqual(left, set(), "install.sh --uninstall removes everything install.sh installed")
         self.assertNotIn("README", bundle.install_txt(self.manifest),
                          README.format(where="bundle.py install-txt", what="names it"))
         self.assertIn("manual", bundle.install_txt(self.manifest))
@@ -197,7 +242,7 @@ class MacPackageTests(unittest.TestCase):
             env = stub_tools(work / "bin", {"node": STUB_NODE, **MAC_STUBS})
             artefacts = work / "artefacts"
             for plugin in release.plugins(item):
-                for folder, suffix in (("VST3", "vst3"), ("AU", "component"), ("Standalone", "app")):
+                for folder, suffix in (("VST3", "vst3"), ("AU", "component"), ("CLAP", "clap"), ("Standalone", "app")):
                     if folder == "Standalone" and "Standalone" not in plugin["formats"]:
                         continue
                     binary = artefacts / folder / f"{plugin['name']}.{suffix}" / "Contents/MacOS" / plugin["name"]
@@ -222,6 +267,36 @@ class MacPackageTests(unittest.TestCase):
                     self.assertEqual(files, ["LICENSE", name],
                                      README.format(where="macos-components.sh", what="packs something else"))
                     self.assertEqual((packages / f"{item['slug']}-notices.pkg.root" / name).read_text(), expected)
+
+    def test_a_clap_goes_into_the_clap_folder_where_its_release_built_one(self):
+        item = release.product("ligature")
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            env = stub_tools(work / "bin", {"node": STUB_NODE, **MAC_STUBS})
+            artefacts = work / "artefacts"
+            for plugin in release.plugins(item):
+                for folder, suffix in (("VST3", "vst3"), ("AU", "component"), ("CLAP", "clap"), ("Standalone", "app")):
+                    binary = artefacts / folder / f"{plugin['name']}.{suffix}" / "Contents/MacOS" / plugin["name"]
+                    binary.parent.mkdir(parents=True, exist_ok=True)
+                    binary.write_text("binary")
+            older = work / "older.tsv"
+            older.write_text("".join(f"{p['key']}\t{p['name']}\t{p['bundle']}\t{','.join(p['formats'])}\n"
+                                     for p in release.plugins(dict(item, formats=release.UNRECORDED_FORMATS))))
+            for plugin_list, claps in ((None, True), (older, False)):
+                with self.subTest(plugin_list=plugin_list):
+                    packages = work / ("older" if plugin_list else "current")
+                    run_env = dict(env, PRODUCT=item["slug"], NAME=item["name"], BUNDLE=item["bundle"])
+                    if plugin_list:
+                        run_env["PLUGIN_LIST"] = str(plugin_list)
+                    subprocess.run(["bash", str(HERE / "macos-components.sh"), str(artefacts), "9.8.7", str(packages),
+                                    "--unsigned"], env=run_env, check=True, capture_output=True)
+                    for key, name in (("ligature", "Ligature"), ("ligature-link", "Ligature Link")):
+                        package = packages / f"{key}-clap.pkg"
+                        self.assertEqual(package.exists(), claps)
+                        if claps:
+                            location, *files = package.read_text().splitlines()
+                            self.assertEqual((location, files),
+                                             ("/Library/Audio/Plug-Ins/CLAP", [f"{name}.clap/Contents/MacOS/{name}"]))
 
     def test_the_manual_is_written_before_any_bundle_is_signed(self):
         script = (HERE / "macos-components.sh").read_text()
@@ -344,7 +419,8 @@ class WorkflowTests(unittest.TestCase):
 
     def test_every_job_that_writes_the_manual_sets_up_a_node_that_can(self):
         todo = ("{workflow}'s {job} job writes or packs the manual with release.py manual: give it "
-                "`- uses: actions/setup-node@v7` with a node-version of 22.18 or newer before `{before}`")
+                "`- uses: actions/setup-node@<sha> # v7.x.y` (pinned like every release action) with a node-version "
+                "of 22.18 or newer before `{before}`")
         for workflow, name, before in (("release.yml", "prepare", "release.py manual"),
                                        ("release.yml", "package", "notarize.sh"),
                                        ("release.yml", "package", "release.py nsis"),
@@ -370,7 +446,7 @@ class WorkflowTests(unittest.TestCase):
         for workflow, name in (("release.yml", "package"), ("bundle.yml", "payload")):
             keys = list(test_bundle.steps(workflow, name))
             with self.subTest(workflow=workflow, job=name):
-                self.assertEqual(keys[1], "uses: actions/setup-node@v7 #0",
+                self.assertTrue(keys[1].startswith("uses: actions/setup-node@"),
                                  f"{workflow}'s {name} job must set up Node directly after checkout, so a failure "
                                  "there costs nothing and the build steps stay identical to the bundle's")
         check = test_bundle.steps("release.yml", "prepare")["Check source and version"]

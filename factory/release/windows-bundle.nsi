@@ -38,13 +38,13 @@ VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
 BrandingText "${PUBLISHER}"
 Caption "${BUNDLE} · ${PUBLISHER}"
 !define MUI_WELCOMEPAGE_TITLE "${BUNDLE}"
-!define MUI_WELCOMEPAGE_TEXT "${PUBLISHER}  /  ${VERSION}$\r$\n$\r$\nChoose the plug-ins to install on the next page. Each one installs its VST3 plug-in and standalone app. Close your audio host before installing.$\r$\n$\r$\nThe plug-ins go into the system VST3 folder. The apps are available in the ${PUBLISHER} Start menu folder, and each plug-in can be removed on its own from Installed apps."
+!define MUI_WELCOMEPAGE_TEXT "${PUBLISHER}  /  ${VERSION}$\r$\n$\r$\nChoose the plug-ins to install on the next page. Each one installs its plug-ins and standalone app. Close your audio host before installing.$\r$\n$\r$\nThe plug-ins go into the system VST3 and CLAP folders. The apps are available in the ${PUBLISHER} Start menu folder, and each plug-in can be removed on its own from Installed apps."
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_FINISHPAGE_LINK "${PUBLISHER}"
 !define MUI_FINISHPAGE_LINK_LOCATION "$%WEBSITE%"
 !insertmacro MUI_PAGE_WELCOME
 ; A page's custom function belongs to the page inserted right after it.
-!define MUI_COMPONENTSPAGE_TEXT_TOP "Tick the plug-ins to install. Each comes as a VST3 plug-in and a standalone app."
+!define MUI_COMPONENTSPAGE_TEXT_TOP "Tick the plug-ins to install. Each comes as a plug-in and a standalone app."
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE ComponentsLeave
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
@@ -103,6 +103,15 @@ Caption "${BUNDLE} · ${PUBLISHER}"
 !macroend
 !macro RemoveCompanion _NAME
   RMDir /r "$COMMONFILES64\VST3\${_NAME}.vst3"
+!macroend
+
+; A plug-in's CLAP, for each plug-in whose release built one (bundle.py nsis reads that from the manifest).
+!macro InstallClap _SLUG _NAME
+  SetOutPath "$COMMONFILES64\CLAP"
+  File "$%PAYLOADS%\${_SLUG}\CLAP\${_NAME}.clap"
+!macroend
+!macro RemoveClap _NAME
+  Delete "$COMMONFILES64\CLAP\${_NAME}.clap"
 !macroend
 
 ; A plug-in installed in a newer version, by its own installer or a later bundle, stays as it is: an older

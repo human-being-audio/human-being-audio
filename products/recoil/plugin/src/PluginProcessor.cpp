@@ -33,6 +33,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     inScratchL_.assign(scratchSize, 0.0f);
     inScratchR_.assign(scratchSize, 0.0f);
     analysis.setSampleRate(sampleRate_);
+    cpuLoad.prepare(sampleRate_);
     prepareEngine();
 }
 
@@ -101,6 +102,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 void PluginProcessor::reset() { engine_.reset(); }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
     (void)widener_.widen(*this, buffer);
     for (const auto event : midi)
@@ -110,6 +112,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
 

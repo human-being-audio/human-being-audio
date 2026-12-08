@@ -53,7 +53,7 @@ const manual: ProductManual = {
       body: [
         "Stage 4 enforces your output ceiling with a 4× inter-sample peak lookahead safety limiter in Precision mode (exact 64-sample stage delay within the 256-sample total budget) and a zero-delay causal inter-sample peak guard in Direct mode.",
         "CEILING sets the output limit from −12.0 to 0.0 dB. RELEASE sets the base recovery time (10 to 500 ms), while Auto Rel engages a dual-stage program-dependent release that stays fast on isolated drum peaks and slows smoothly on sustained loud masters to avoid pumping.",
-        "LINK blends stereo gain-reduction linking continuously from 0% (independent dual-mono limiting) to 100% (locked stereo image). LATENCY switches the entire plugin cleanly between Precision (256 smp) and Direct (0 smp), and OVERSAMPLE selects 1×, 4× or 8× HIIR processing inside Stage 3 without altering the 256-sample precision latency budget.",
+        "LINK blends stereo gain-reduction linking continuously from 0% (independent dual-mono limiting) to 100% (locked stereo image). LATENCY switches the entire plugin cleanly between Precision (256 smp) and Direct (0 smp), and OVERSAMPLE selects 1×, 4× or 8× HIIR processing inside Stage 3 without altering the 256-sample precision latency budget. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step.",
       ],
       sections: ["Limit"],
     },
@@ -78,135 +78,19 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A performance macro: drives its assigned routes in the modulation matrix. Mapped to the first eight host parameters.",
-    dispersion:
-      "Amount of unity-magnitude allpass phase dispersion in Stage 1 (0% to 100%); lowers transient crest factor without altering frequency magnitude.",
-    chirpFocus:
-      "Centre frequency around which the Stage 1 allpass poles cluster, from 80 Hz to 6.00 kHz.",
-    chirpSpread:
-      "Controls how widely the Stage 1 allpass poles distribute across the spectrum above Sub Anchor, from 0% to 100%.",
-    subAnchor:
-      "Phase-protection anchor frequency (20 to 250 Hz): Stage 1 places poles above this point so sub-bass phase stays locked.",
-    chirpOrder:
-      "Number of cascaded biquad allpass sections in Stage 1: 4, 8, 12 or 16.",
-    chirpPolarity:
-      "Stereo dispersion symmetry: Down applies matched dispersion to L and R; Split offsets left and right poles for subtle stereo widening.",
-    chirpOn:
-      "Enables or bypasses Stage 1 Dispersive Chirp while preserving total plugin latency.",
-    inputGain:
-      "Pre-chain input trim from −24.0 to +24.0 dB before all four processing stages.",
-    ottDepth:
-      "Global amount of Stage 2 upward-downward multiband OTT compression, from 0% (unity null) to 100%.",
-    ottTime:
-      "Global time multiplier scaling Stage 2 OTT Attack and Release together, from 10% (fast) to 400% (slow).",
-    ottTilt:
-      "Tonal tilt applied across Stage 2’s Low, Mid and High bands from −6.0 dB (warm) to +6.0 dB (bright).",
-    lowXover:
-      "Crossover frequency separating Stage 2’s Low and Mid bands, from 60 Hz to 500 Hz.",
-    highXover:
-      "Crossover frequency separating Stage 2’s Mid and High bands, from 1.00 kHz to 10.0 kHz.",
-    lowGain: "Makeup gain for Stage 2’s Low band, from −12.0 to +12.0 dB.",
-    midGain: "Makeup gain for Stage 2’s Mid band, from −12.0 to +12.0 dB.",
-    highGain: "Makeup gain for Stage 2’s High band, from −12.0 to +12.0 dB.",
-    lowDownThresh:
-      "Downward compression threshold for Stage 2’s Low band, from −48.0 to 0.0 dB.",
-    midDownThresh:
-      "Downward compression threshold for Stage 2’s Mid band, from −48.0 to 0.0 dB.",
-    highDownThresh:
-      "Downward compression threshold for Stage 2’s High band, from −48.0 to 0.0 dB.",
-    ottDownRatio:
-      "Downward compression ratio shared across all three OTT bands, from 1.00× to 20.00×.",
-    lowUpThresh:
-      "Upward expansion/lift threshold for Stage 2’s Low band, from −64.0 to −8.0 dB.",
-    midUpThresh:
-      "Upward expansion/lift threshold for Stage 2’s Mid band, from −64.0 to −8.0 dB.",
-    highUpThresh:
-      "Upward expansion/lift threshold for Stage 2’s High band, from −64.0 to −8.0 dB.",
-    ottUpRatio:
-      "Upward compression ratio lifting quiet passages across all three OTT bands, from 1.00× to 8.00×.",
-    ottAttack:
-      "Base RMS detector attack time for Stage 2 OTT, from 0.50 to 60.0 ms (scaled by Time).",
-    ottRelease:
-      "Base RMS detector release time for Stage 2 OTT, from 15.0 to 500 ms (scaled by Time).",
-    clipDrive:
-      "Pre-shaper drive feeding Stage 3’s clipper, from 0.0 to 24.0 dB.",
-    clipThresh:
-      "Ceiling threshold where Stage 3’s Bark clipper begins shaving peaks, from −18.0 to 0.0 dB.",
-    clipKnee:
-      "Softness of Stage 3’s clipping knee transition from 0% (crisp) to 100% (round).",
-    clipMasking:
-      "Weighting strength of the 24-band Zwicker Bark masking allocator in Perceptual clip mode, from 0% to 100%.",
-    clipMode:
-      "Selects Stage 3’s clipping engine: Perceptual (24-band Bark masking + ADAA2), Hard (ADAA2), Soft (C² ADAA2) or Warm (asymmetric saturation).",
-    clipMix:
-      "Parallel wet/dry blend for Stage 3’s clipper alone, from 0% to 100%.",
-    clipOn:
-      "Enables or bypasses Stage 3 Clipper while keeping Stage 3’s exact 64-sample precision delay aligned.",
-    clipPostTilt:
-      "Post-clipper spectral tilt shelf from −6.0 dB (darker) to +6.0 dB (brighter).",
-    ceiling:
-      "Final output ceiling enforced by Stage 4 Safety Limiter, from −12.0 to 0.0 dB.",
-    limRelease:
-      "Base recovery time of Stage 4 Safety Limiter, from 10.0 to 500 ms.",
-    limLink:
-      "Stereo gain-reduction linking in Stage 4, from 0% (dual mono) to 100% (locked stereo).",
-    limAutoRel:
-      "Engages dual-stage program-dependent release in Stage 4 to hold fast transients without pumping sustained material.",
-    limitOn:
-      "Enables or bypasses Stage 4 Safety Limiter while maintaining exact alignment delay.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
+    chirpOrder: "Each section is a biquad allpass.",
+    chirpOn: "The latency stays the same.",
+    ottDownRatio: "One ratio for all three bands.",
+    ottUpRatio: "One ratio for all three bands.",
+    ottAttack: "Each band’s detector reads its RMS level.",
+    clipMode: "All four curves are antialiased with ADAA2.",
     latencyMode:
-      "Switches between Precision (256 samples: 257-tap FIR crossovers, 65-tap Bark split, 8× HIIR ADAA2, 4× lookahead limiting) and Direct (0 samples: LR4 crossovers and causal peak limiting).",
-    oversample:
-      "Oversampling factor inside Stage 3 Clipper in Precision mode: 1×, 4× or 8× HIIR polyphase filtering.",
-    mix: "Overall wet/dry blend between the latency-aligned input and the full four-stage output, from 0% to 100%.",
-    outputGain: "Post-chain output trim from −24.0 to +12.0 dB.",
-    autoGain:
-      "Continuously compensates output loudness to match the post-Input BS.1770-4 momentary loudness for fair A/B judgement.",
-    mixLock:
-      "Session-level toggle that keeps your current Mix percentage intact when loading or browsing presets (excluded from Undo and A/B).",
-    delta:
-      "Auditions the exact sample-aligned difference between processed wet audio and latency-matched input (excluded from Undo and A/B).",
-    envSens:
-      "Input gain applied to the Env modulation follower, from −24.0 to +24.0 dB.",
-    envSource:
-      "Selects whether the Env modulation follower listens to the main Input or the external Sidechain bus.",
-    envAttack:
-      "Attack time of the Env modulation follower, from 1.00 to 120 ms.",
-    envRelease:
-      "Release time of the Env modulation follower, from 15.0 to 800 ms.",
-    peerBus:
-      "Publishes Crestline’s live envelope and band profile to a lock-free Peer Field Bus slot (Off, Peer 1 to Peer 4).",
-    glide:
-      "Portamento smoothing time for the MIDI Key modulation source, from 0.00 ms to 2.00 s.",
-    motion:
-      "Global depth scaling all four Motion modulators together, from 0% to 100%.",
-    "mod{n}Speed":
-      "Continuous playback speed multiplier for Motion modulator {n}, from ÷4 to ×4 (automatable).",
-    "mod{n}On": "Enables or mutes Motion modulator {n}.",
-    "mod{n}Rate":
-      "Host-synced musical cycle length for Motion modulator {n}, from 32 bars down to 1/32.",
-    "mod{n}Phase":
-      "Starting phase offset for Motion modulator {n}, from 0° to 360°.",
-    "mod{n}Depth":
-      "Output amplitude depth of Motion modulator {n}, from 0% to 100%.",
-    "mod{n}Shape":
-      "Waveform or contour generator for Motion modulator {n}: Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom, Drift or ADSR.",
-    "mod{n}Follow":
-      "Links Motion modulator {n} to track another modulator’s curve instead of its own.",
-    "mod{n}Ratio":
-      "Frequency ratio applied when Motion modulator {n} follows another modulator, from ÷4 to ×4.",
-    "mod{n}Mode":
-      "Clocking and trigger behaviour for Motion modulator {n}: Sync, Retrig, Envelope, Free or Free R.",
-    "mod{n}Hz":
-      "Free-running oscillator frequency for Motion modulator {n} when Mode is Free or Free R, from 0.05 to 40.0 Hz.",
-    "mod{n}Sustain":
-      "Sustain level of Motion modulator {n} when Shape is ADSR, from 0% to 100%.",
-    "mod{n}Loop":
-      "Loops the ADSR contour of Motion modulator {n} while a MIDI note is held.",
-    "mod{n}Feel":
-      "Rhythmic subdivision multiplier for synced Motion modulator {n}: Straight, Dotted or Triplet.",
-    "mod{n}Swing":
-      "Swing displacement applied to rhythmic steps in Motion modulator {n}, from 0% to 100%.",
+      "Precision splits the bands with 257-tap FIR crossovers and catches peaks between samples; Direct uses LR4 crossovers and an instant-attack limiter.",
+    autoGain: "Loudness is measured to ITU-R BS.1770-4.",
+    mixLock: "It is a session setting, left alone by Undo and A/B.",
+    delta: "It is left alone by Undo and A/B.",
+    peerBus: "Off, or Peer 1 to Peer 4.",
   },
 };
 

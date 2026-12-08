@@ -201,7 +201,7 @@ TEST_CASE("A starting point and a Mutate are one undo step each, with balanced g
     CHECK_FALSE(model.canUndo());
     CHECK(proc.currentParams()[dt::ParamId::tuneHz] == Approx(start[dt::ParamId::tuneHz]).margin(1e-3f));
 
-    model.mutateKick();
+    REQUIRE(model.mutate(1u));
     CHECK(gestures.balanced());
     CHECK(gestures.begins > 0);
     model.undo();

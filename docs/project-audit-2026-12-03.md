@@ -148,10 +148,11 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 **39. The Actions cache is full again.** (fixed)
 - Fixed: after every push to `main` that saves caches, a `cache-sweep` job (`actions: write`) runs `ci_health.py --caches-only --delete-dead-caches`, so superseded entries go as soon as newer ones are saved, not at the weekly check. Run without deleting on 2026-12-03, the sweep found 16 dead entries (3.7 GB). It first runs on `main` after this merges.
 
-**40. `bundle.yml` also pins the Windows toolchain.** (owner's call)
+**40. `bundle.yml` also pins the Windows toolchain.** (fixed)
 - Where: [bundle.yml:131](../.github/workflows/bundle.yml#L131), [bundle.yml:136](../.github/workflows/bundle.yml#L136); the owner decision in [ci-audit-2026-11-30.md](ci-audit-2026-11-30.md) names only `native.yml`, `livecut.yml` and `release.yml`
 - `key: llvm-win64-23.1.6` and `key: ccache-win64-4.14.3` appear here too. Bundle's payload jobs run the release tag's `cmake/windows-release.ps1`, so after a bump the cache key (read from `main`) and the installer pins (read from the tag) disagree. The cache hits, never re-saves, and every run reinstalls the 1.1 GB LLVM package.
 - Fix: include `bundle.yml` in the bump. Optionally key on `hashFiles('cmake/windows-release.ps1')` so there are no literal versions to keep in step.
+- Fixed: Every workflow names its LLVM and ccache caches by the versions `cmake/windows-release.ps1` pins, and a repo rule fails a workflow that spells one. Bundle's payload jobs read them from the release tag's own script (`-Pins`, or the download file names of a script older than that), so the key always matches what that tag installs.
 
 **41. The universal macOS release ccache key ignores the macOS Visage patch.** (fixed)
 - Fixed: The key also hashes `cmake/patches/macos/**`.

@@ -23,7 +23,7 @@ const manual: ProductManual = {
     {
       title: "Play",
       body: [
-        "The voicing column: VOICE is Mono, which retriggers every note, or Legato, which ties overlapping notes. PORTAMENTO is Legato, gliding only between tied notes, or Always, gliding from the last note every time. BEND sets the pitch wheel’s range, and an RPN 0 message from your controller can set it too. OCTAVE shifts the instrument from −2 to +1 octaves, and QUALITY oversamples the voices 2×, 4× or 8×. Glide is linear in pitch, and the glide graph shows how the pitch arrives. Sustain (CC64) holds notes.",
+        "The voicing column: VOICE is Mono, which retriggers every note, or Legato, which ties overlapping notes. PORTAMENTO is Legato, gliding only between tied notes, or Always, gliding from the last note every time. BEND sets the pitch wheel’s range, and an RPN 0 message from your controller can set it too. OCTAVE shifts the instrument from −2 to +1 octaves, and QUALITY oversamples the voices 2×, 4× or 8×. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step. Glide is linear in pitch, and the glide graph shows how the pitch arrives. Sustain (CC64) holds notes.",
         "AMP is the amplitude envelope, with Velocity setting how much a soft note is quieter. PITCH PUNCH starts each note up to 24 semitones sharp and falls to pitch within Punch time; it is struck harder by harder notes. Beat sets how fast the reese beats, by scaling both voices’ detune. With Beat lock on, the voices beat in time instead: Beat picks a division from 8 bars to 1/32, and the voices sit a constant distance in Hz from each other, so they beat once per division at any note.",
       ],
       sections: ["Play"],
@@ -104,120 +104,21 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
-    coupling:
-      "How hard the master sine phase-modulates both voices; scales A PM and B PM, up to 8 radians.",
-    beat: "How fast the reese beats: scales both voices’ detune. With Beat lock on, picks the division instead.",
-    reach: "The filter’s cutoff, in harmonics of the note.",
-    tract: "How much of the vocal tract is mixed in.",
-    warp: "Mixes the folded sound with the clean one.",
-    sculpt: "Where the first sculpt band sits, in harmonics of the note.",
-    motion: "Scales what all six modulators send.",
-    width:
-      "Spreads the voices across the stereo field. At 0 the output is exactly mono.",
-    glide: "How long the pitch takes to glide to a new note; linear in pitch.",
-    phaseReset:
-      "Starts every note at the same phase, with a 1 ms fade first if the last note is still sounding.",
-    beatLock:
-      "Locks the reese’s beat to the tempo: Beat picks a division from 8 bars to 1/32.",
-    punchAmt: "How far above the note each note’s pitch starts.",
-    punchMs: "How long the pitch punch takes to fall to the note.",
-    aDetune: "Voice A’s detune, scaled by Beat.",
-    bDetune: "Voice B’s detune, scaled by Beat.",
-    aRatio: "Voice A’s frequency as a multiple of the note.",
-    bRatio: "Voice B’s frequency as a multiple of the note.",
-    aPhase: "Voice A’s phase against the master.",
-    bPhase: "Voice B’s phase against the master.",
-    aPm: "How far the master phase-modulates voice A, and in which direction; scaled by Coupling.",
-    bPm: "How far the master phase-modulates voice B, and in which direction; scaled by Coupling.",
-    aModel:
-      "Voice A’s oscillator: Sine (a warped sine), Saw, Pulse or PD (phase distortion).",
-    bModel:
-      "Voice B’s oscillator: Sine (a warped sine), Saw, Pulse or PD (phase distortion).",
-    aShape: "Bends voice A’s wave; on Pulse it narrows the pulse.",
-    bShape: "Bends voice B’s wave; on Pulse it narrows the pulse.",
-    stack: "How many copies of each voice play, spread by Spread.",
-    spread: "How far the stacked copies are detuned from each other.",
-    fbTime: "The feedback delay, in cycles of the note, so it stays in tune.",
-    fbAmount: "How much of the voices feeds back into their phase modulation.",
-    vowelA: "The vowel Morph starts from.",
-    vowelB: "The vowel Morph moves to.",
-    morph: "Moves the tract from vowel A to vowel B.",
-    tractShift:
-      "Moves every formant up or down. Formants stay within 60 Hz to 18 kHz.",
-    tractQ:
-      "How broad the formants are: lower is broader, 50% is a natural voice, higher is narrower.",
-    tractPos: "Pre puts the tract before the fold; Post after it.",
-    foldType: "The fold’s curve.",
-    drive: "How hard the voices drive the fold, up to 30 dB.",
-    asym: "Tilts the fold so it folds one side more than the other.",
-    weight:
-      "Tilts the sound darker, up to 12 dB per octave above a pivot that follows the note.",
-    filterType:
-      "The filter’s model. Clean is a plain 24 dB/octave low-pass with no resonance or drive; Ladder and Sallen-Key (a two-pole, 12 dB low-pass) self-oscillate.",
-    filterRes: "The filter’s resonance. Clean has none.",
-    filterDrive: "How hard the filter is driven, up to 24 dB. Clean has none.",
-    filterPos:
-      "Post puts the filter after the fold; Pre before it, with a clean low-pass at four times Reach after.",
-    sculptDepth:
-      "Cuts the sculpt bands by up to 30 dB, or lifts them by up to 15 dB.",
-    sculptCount: "How many sculpt bands there are.",
-    sculptSpread:
-      "How far apart the bands are: each is this many times the one below.",
-    sculptRes: "How narrow the bands are.",
-    sculptMode:
-      "Bell: peaks and dips. Phaser: all-pass notches with feedback. Comb: a comb filter tuned to the first band.",
-    midGain: "The level of the mid above the crossover.",
-    sideGain: "The level of the side above the crossover.",
-    xover: "Mono below: everything under this frequency is mono.",
-    subSplit:
-      "Where the sub and growl divide, as a multiple of the note, kept within 30 to 400 Hz.",
-    fit: "Turns the sub’s phase against the growl.",
-    subWarmth: "Adds the sub’s 2nd and 3rd harmonics.",
-    subLevel: "The sub’s level.",
-    growlLevel: "The level of everything above the sub split.",
-    squash:
-      "A three-band compressor on the growl that lifts quiet detail and holds peaks. At 0 it leaves the level untouched.",
-    ampAttack: "The amplitude envelope’s attack.",
-    ampDecay: "The amplitude envelope’s decay to Sustain.",
-    ampSustain: "The level held while a note is held.",
-    ampRelease: "How long a note takes to fade after it is released.",
-    ampVelocity:
-      "How much quieter a soft note plays. At 0 every note is full level.",
-    limit:
-      "Holds the output at or under the ceiling. Off, a soft knee from +6 dBFS and a hard cap at +12 dBFS stay.",
-    ceiling: "The output’s level; it only turns it down.",
-    quality:
-      "How far the voices are oversampled. Presets don’t change it, and undo skips it.",
-    "mod{n}On": "Turns the modulator on. Off, it sends nothing.",
-    "mod{n}Rate":
-      "The modulator’s length, from 32 bars to 1/32, in every mode but Free and Free R.",
-    "mod{n}Phase": "Where the modulator’s cycle starts.",
-    "mod{n}Depth":
-      "How far the modulator moves what it is routed to; negative turns it upside down. The only one of its values offered to host automation.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
+    beatLock: "Beat’s divisions run from 8 bars to 1/32.",
+    tractShift: "Formants stay within 60 Hz to 18 kHz.",
+    tractPos: "Pre is before the fold, Post after it.",
+    filterType: "Sallen-Key is a two-pole, 12 dB per octave low-pass.",
+    filterPos: "Pre is before the Tract and fold, Post after them.",
+    sculptMode: "In order: Bell, Phaser and Comb.",
+    growlLevel: "The growl is everything above the sub split.",
+    squash: "At 0 it leaves the level untouched.",
+    limit: "That soft clip tops out at +12 dBFS.",
+    quality: "Presets don’t change it, and undo skips it.",
+    "mod{n}Depth": "The only one of its values offered to host automation.",
     "mod{n}Shape":
-      "The modulator’s wave. Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
-    "mod{n}Follow":
-      "Own, or another modulator whose shape this one plays at Ratio.",
-    "mod{n}Ratio": "How fast a follower runs against its leader.",
-    "mod{n}Mode":
-      "Sync follows the host’s position; Retrig restarts on each note; Envelope plays once from the note; Free and Free R run in Hz, Free R restarting on each note.",
-    "mod{n}Hz": "The modulator’s rate in the Free modes.",
-    "mod{n}Sustain":
-      "In Envelope mode, where the shape holds while the note is held.",
-    "mod{n}Loop":
-      "In Envelope mode, repeats the shape up to the sustain point while the note is held.",
-    "mod{n}Feel":
-      "Plays the length straight, dotted (×1.5) or as a triplet (×2/3).",
-    "mod{n}Speed":
-      "Reads the cycle faster or slower, in musical steps from ÷4 to ×4.",
-    "mod{n}Swing":
-      "Delays every second sixteenth, in Sync and Retrig: 50% is straight, 75% the most.",
-    playMode: "Mono retriggers every note; Legato ties overlapping notes.",
-    glideMode:
-      "Legato glides only between tied notes; Always glides from the last note every time.",
-    bendRange: "The pitch wheel’s range.",
-    octave: "Shifts the instrument by whole octaves.",
+      "Custom plays the drawn curve and Drift is a smooth random walk; ADSR is a rise, fall, plateau and release.",
+    "mod{n}Mode": "In order: Sync, Retrig, Envelope, Free and Free R.",
   },
 };
 

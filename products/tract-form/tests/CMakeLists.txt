@@ -12,7 +12,7 @@ catch_discover_tests(tf_core_tests DISCOVERY_MODE PRE_TEST)
 add_subdirectory(engine)
 
 if(TF_BUILD_PLUGIN)
-    add_executable(tf_plugin_tests plugin/PluginTests.cpp)
+    add_executable(tf_plugin_tests plugin/PluginTests.cpp plugin/MutateTests.cpp)
     hba_build_for_host_only(tf_plugin_tests)
     if(APPLE)
         target_sources(tf_plugin_tests PRIVATE plugin/MacAboutTests.mm)

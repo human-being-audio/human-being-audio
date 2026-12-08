@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
@@ -92,5 +93,31 @@ void test("the founder's note promises nothing for a year beside terms that give
   assert.ok(
     !pageText("about").includes("for the year"),
     "app/about/page.tsx: the founder's note says 'for the year' beside terms that give updates for good; only the founder can reword the note"
+  );
+});
+
+void test("store.py loyalty quotes the promise the site makes to an edition's owners", () => {
+  const script =
+    "import sys; sys.path.insert(0, sys.argv[1]); import store; print(store.NEXT_EDITION_PROMISE); print(store.LOYALTY_FLOOR)";
+  const [promise, floor] = execFileSync(
+    "python3",
+    [
+      "-I",
+      "-c",
+      script,
+      new URL("../../factory/release", import.meta.url).pathname,
+    ],
+    { encoding: "utf-8" }
+  )
+    .trim()
+    .split("\n");
+  assert.equal(
+    promise,
+    NEXT_EDITION_PROMISE,
+    "factory/release/store.py NEXT_EDITION_PROMISE, which `store.py loyalty` holds its codes to, must be lib/legal.ts's: change both"
+  );
+  assert.ok(
+    NEXT_EDITION_PROMISE.includes(`at least ${floor}% off`),
+    "factory/release/store.py LOYALTY_FLOOR must be the percentage NEXT_EDITION_PROMISE names"
   );
 });

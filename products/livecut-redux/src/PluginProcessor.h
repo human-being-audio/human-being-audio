@@ -19,6 +19,7 @@
 #include "engine/WetHold.h"
 
 #include <StudioHistory.h>
+#include <hba/host/cpu_load.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/telemetry_channel.h>
@@ -129,6 +130,7 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     livecut::Presets presets;
     hba::host::HostPrograms programs{*this, parameters.state, programBank(), hba::product::programs};
     hba::studio::History<livecut::HistorySnapshot> history;
+    hba::host::CpuLoad cpuLoad;
 
     juce::String holdStatusText() const;
 

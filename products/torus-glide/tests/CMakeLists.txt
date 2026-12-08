@@ -23,7 +23,7 @@ endif()
 
 if(TG_BUILD_PLUGIN)
     add_executable(tg_plugin_tests
-        plugin/PluginTests.cpp)
+        plugin/PluginTests.cpp plugin/MutateTests.cpp)
     if(WIN32)
         add_subdirectory("${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/windows"
                          "${CMAKE_CURRENT_BINARY_DIR}/windows-editor")

@@ -7,31 +7,18 @@ const LANES = ["A", "B", "C"] as const;
 const laneParameters = (): Record<string, string> =>
   Object.fromEntries(
     LANES.flatMap((lane) => [
-      [
-        `lane${lane}Mod{n}`,
-        `The module in one of Lane ${lane}’s two slots; slot 1 plays before slot 2. A change crossfades over 8 ms. Bypass passes the lane through untouched.`,
-      ],
+      [`lane${lane}Mod{n}`, "Bypass passes the lane through untouched."],
       [
         `lane${lane}Amt{n}`,
-        "The slot’s first value. What it does depends on the module, and the page names it: Drive, FM Index, Lock, Rattle, Morph, Punch, Mix, Crush or Depth. Morph Y adds to it.",
+        "The page names it for the module: Drive, FM Index, Lock, Rattle, Morph, Punch, Mix, Crush or Depth.",
       ],
       [
         `lane${lane}Tone{n}`,
-        "The slot’s second value, usually where the module works: Bias, Delay, Ratio, Pitch, Shift, Cutoff, Voicing, Chirp Hz, Shift Hz, Clock or Center. Morph X adds to it.",
+        "The page names it for the module: Bias, Delay, Ratio, Pitch, Shift, Cutoff, Voicing, Chirp Hz, Shift Hz, Clock or Center.",
       ],
       [
         `lane${lane}Char{n}`,
-        "The slot’s third value, the module’s character: Mix, Damp, Chaos, Stiff, Res, Topology, Fold, Dispersion, Spread/FB, Bits or Feedback. Morph Y adds to it.",
-      ],
-      [`lane${lane}Gain`, `Lane ${lane}’s level after its slots.`],
-      [
-        `lane${lane}Width`,
-        `Lane ${lane}’s stereo width after its slots: 0% is mono, 100% as it is, 200% twice the side.`,
-      ],
-      [`lane${lane}Mute`, `Silences Lane ${lane}.`],
-      [
-        `lane${lane}Solo`,
-        "While any lane is soloed, only the soloed lanes play (a muted lane stays silent).",
+        "The page names it for the module: Mix, Damp, Chaos, Stiff, Res, Topology, Fold, Dispersion, Spread/FB, Bits or Feedback.",
       ],
     ])
   );
@@ -59,7 +46,7 @@ const manual: ProductManual = {
       title: "Split",
       body: [
         "SPLIT MODE decides what each lane holds. STN splits the sound, frequency by frequency, into Sines (steady tones, Lane A), Transients (Lane B) and Noise (Lane C); at every frequency the three add up to one. 3-Band splits at Low Split and High Split into Low, Mid and High, with Linkwitz–Riley crossovers that add back flat. M/S + Sub sends everything below Low Split to Lane A, and above it the mid to Lane B and the side to Lane C. Parallel gives each lane a third of the whole sound.",
-        "The picture shows the split: in STN, the three masks against how tonal or how sudden a frequency is, with a handle for Split Focus; otherwise each lane’s response, with handles for the split frequencies. Bus Feedback feeds each lane’s output into the next one’s input, C into A, A into B and B into C, softly limited and with DC removed; high settings ring on after the input stops. QUALITY oversamples the lanes 1×, 2× or 4×; at 1× Fast the STN analysis is also shorter, which lowers the latency.",
+        "The picture shows the split: in STN, the three masks against how tonal or how sudden a frequency is, with a handle for Split Focus; otherwise each lane’s response, with handles for the split frequencies. Bus Feedback feeds each lane’s output into the next one’s input, C into A, A into B and B into C, softly limited and with DC removed; high settings ring on after the input stops. QUALITY oversamples the lanes 1×, 2× or 4×; at 1× Fast the STN analysis is also shorter, which lowers the latency. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step. Drag WAV renders at it too.",
       ],
       sections: ["Split"],
     },
@@ -108,68 +95,21 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
-    splitMode:
-      "What the lanes hold: STN (sines, transients, noise), 3-Band (low, mid, high), M/S + Sub (sub, mid, side) or Parallel (three copies).",
-    splitFocus:
-      "In STN, how clearly tonal or sudden a sound must be to go to the Sines or Transients lane; higher is stricter, and more goes to Noise.",
-    splitLowHz:
-      "The lower crossover in 3-Band, and the sub split in M/S + Sub.",
-    splitHighHz: "The upper crossover in 3-Band.",
-    perfX:
-      "The puck’s sideways position: adds up to ±35% to every slot’s Tone.",
-    perfY:
-      "The puck’s height: adds up to ±30% to every slot’s Amt and ±25% to its Char.",
-    mix: "The blend of the dry sound and Bench’s, after the master filter, tilt, width and sub.",
-    outputGain: "The level after Mix, before the limiter.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
+    perfX: "The puck’s sideways position on the analyser.",
+    perfY: "The puck’s height on the analyser.",
+    mix: "It comes after the master filter, tilt, width and sub.",
     ...laneParameters(),
-    busFeedback:
-      "Feeds each lane’s output into the next lane’s input (C into A, A into B, B into C), softly limited. High settings ring on after the input stops.",
-    filterHz: "The master filter’s frequency.",
-    filterRes: "The master filter’s resonance.",
-    toneTilt:
-      "Tilts the lanes’ sum around 1 kHz: positive is brighter, negative darker.",
-    width:
-      "The width of the lanes’ sum: 0% is mono, 100% as it is, 200% twice the side.",
-    filterMode:
-      "The master filter’s type: low-pass, band-pass, high-pass or notch.",
-    subShield:
-      "Makes everything below Mono Below mono, after the master filter and width.",
-    subSplit: "Where Sub Shield’s mono region ends.",
-    limit:
-      "A 4× oversampled true-peak limiter with look-ahead, holding the output at Ceiling.",
-    ceiling: "The highest true peak the limiter lets out.",
-    motion: "Scales what all six modulators send.",
-    curveDrive:
-      "How hard every LUT-ADAA slot drives into the drawn curve, together with that slot’s Drive.",
+    busFeedback: "High settings ring on after the input stops.",
+    subShield: "It acts after the master filter and width.",
+    limit: "It is 4× oversampled.",
     quality:
-      "Oversamples the lanes 1×, 2× or 4×. 1x Fast also shortens the STN analysis, so it has the lowest latency.",
-    auditionLoop:
-      "A built-in loop played into Bench at the host’s tempo, added to the input. Drag WAV renders it; with Off, it renders Drum Break.",
-    "mod{n}On": "Turns the modulator on. Off, it sends nothing.",
+      "1x Fast also shortens the STN analysis, so it has the lowest latency.",
+    auditionLoop: "Drag WAV renders it; with Off, it renders Drum Break.",
     "mod{n}Mode":
       "Sync follows the host’s position; Retrig restarts on each MIDI note; Envelope plays once from the note; Free and Free R run in Hz, Free R restarting on each note.",
-    "mod{n}Rate":
-      "The modulator’s length, from 32 bars to 1/32, in every mode but Free and Free R.",
-    "mod{n}Feel":
-      "Plays the length straight, dotted (×1.5) or as a triplet (×2/3).",
-    "mod{n}Speed":
-      "Reads the cycle faster or slower, in musical steps from ÷4 to ×4.",
-    "mod{n}Swing":
-      "Delays every second sixteenth, in Sync and Retrig: 50% is straight, 75% the most.",
-    "mod{n}Phase": "Where the modulator’s cycle starts.",
-    "mod{n}Depth":
-      "How far the modulator moves what it is routed to; negative turns it upside down.",
     "mod{n}Shape":
-      "The modulator’s wave. Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
-    "mod{n}Hz": "The modulator’s rate in the Free modes.",
-    "mod{n}Sustain":
-      "In Envelope mode, where the shape holds while the note is held.",
-    "mod{n}Loop":
-      "In Envelope mode, repeats the shape up to the sustain point while the note is held.",
-    "mod{n}Follow":
-      "Own, or another modulator whose shape this one plays at Ratio.",
-    "mod{n}Ratio": "How fast a follower runs against its leader.",
+      "Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
   },
 };
 

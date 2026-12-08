@@ -110,6 +110,7 @@ class FakeModel final : public Model {
     bool playing_ = false;
     std::array<int, kParamCount> open_{};
     int faults_ = 0, matrixEdits_ = 0;
+    int renderStep_ = -1;
 };
 
 } // namespace pf::ui

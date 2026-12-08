@@ -69,11 +69,12 @@ RESEARCH_GAIN_SOURCES = (
     "products/tract-form/engine/",
     ".github/workflows/factory.yml",
 )
-# macOS plugin jobs, longest first (median minutes over 14 days of CI to 3 December 2026; ci_health.py reports drift).
+# macOS plugin jobs, longest first (median minutes over 7 days of CI to 7 December 2026; ci_health.py reports drift).
 # GitHub starts at most five macOS jobs at a time, so the rest queue: starting the slowest first ends the lane sooner. A
 # product missing here starts first, its cost unknown.
-MACOS_LONGEST_FIRST = ("continuum", "bench", "valence", "tract-form", "cutline", "lineage", "ligature", "pole-field",
-                       "torus-glide", "datum", "strike-body", "prism-vein")
+MACOS_LONGEST_FIRST = ("continuum", "tract-form", "ligature", "lineage", "valence", "pole-field", "remanence", "aperture",
+                       "strike-body", "crestline", "diptych", "cutline", "torus-glide", "prism-vein", "conduit", "datum",
+                       "bench")
 # Every job of every run shares twenty hosted runners, five of them macOS, and the merge queue runs each entry on its
 # own, so in the merge queue Windows builds only the products whose own files a change touches, plus this sample in
 # place of the rest when a shared change selects more; macOS does the same, for a change to MACOS_BEFORE_MERGE or an
@@ -86,7 +87,7 @@ MACOS_LONGEST_FIRST = ("continuum", "bench", "valence", "tract-form", "cutline",
 # it stands in for the products it leaves out; the merge queue tests every macOS product it builds, and Windows always
 # does. Windows also builds Torus Glide's shared editor target when the sample leaves Torus Glide out, so the sample
 # carries plugin-host's Windows editor suite too. Livecut Redux is never in it: before merge livecut.yml's macOS leg
-# runs for Livecut's own files, livecut.yml or pluginval.sh only.
+# runs for Livecut's own files, livecut.yml, pluginval.sh or clap-validator.sh only.
 BEFORE_MERGE_SAMPLE = ("ligature", "valence", "pole-field")
 # A change to more products' own files than this (a catalogue-wide rename) builds the sample alone before merge.
 BEFORE_MERGE_MOST = 4
@@ -95,11 +96,13 @@ BEFORE_MERGE_MOST = 4
 BEFORE_MERGE = ("pull_request", "merge_group")
 EVENTS = (*BEFORE_MERGE, "main")
 # What only the macOS, Windows, Livecut and RealtimeSanitizer jobs read: the workflows that define them, their
-# toolchains and patches, pluginval's fetch, and plugin-host's macOS- and Windows-only tests. A pull request runs those
-# jobs only when it changes one of these, since then they are what is under test; otherwise the merge queue runs them.
+# toolchains and patches, pluginval's and clap-validator's fetch, and plugin-host's macOS- and Windows-only tests. A
+# pull request runs those jobs only when it changes one of these, since then they are what is under test; otherwise the
+# merge queue runs them.
 PLATFORM_CI_INPUTS = (".github/workflows/native.yml", ".github/workflows/macos-product.yml",
                       ".github/workflows/livecut.yml", "cmake/windows-release.ps1", "cmake/patches/windows/",
                       "cmake/patches/macos/", "cmake/macos-build-tools.sh", "factory/release/pluginval.sh",
+                      "factory/release/clap-validator.sh",
                       "modules/plugin-host/tests/windows/", "modules/plugin-host/tests/Windows",
                       "modules/plugin-host/tests/Mac")
 PLATFORM_JOBS = ("realtime", "windows", "macos", "livecut")
@@ -248,9 +251,11 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
             macos, livecut_macos = [], False
     if macos:
         jobs.append("macos")
-    # livecut.yml is the cheapest job that fetches pluginval through factory/release/pluginval.sh on macOS and Windows.
+    # livecut.yml is the cheapest job that fetches pluginval and clap-validator through their scripts on macOS and
+    # Windows.
     livecut_all_platforms = livecut_macos or bool(
-        paths.intersection({".github/workflows/livecut.yml", "factory/release/pluginval.sh"}))
+        paths.intersection({".github/workflows/livecut.yml", "factory/release/pluginval.sh",
+                            "factory/release/clap-validator.sh"}))
     livecut_windows_only = "livecut-redux" in windows_products and not livecut_all_platforms
     if livecut_all_platforms or livecut_windows_only:
         jobs.append("livecut")

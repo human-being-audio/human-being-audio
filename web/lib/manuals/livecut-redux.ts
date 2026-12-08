@@ -94,176 +94,20 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
-    procedure:
-      "The cutting procedure: CutProc11, WarpCut and SQPusher from BBCut, or Bounce, Rush and Loops.",
-    grid: "How many units a bar holds: the grid the cuts fall on.",
-    play: "Always cuts whenever the host plays; Held cuts only while Cut is held.",
-    held: "With Play on Held, cuts while on. Pressing the phrase on the stage or holding a MIDI note does the same. Left out of undo and A/B.",
-    latch: "Keeps cutting after Cut is let go.",
-    quantize:
-      "With Play on Held, whether cutting stops on the next beat or the next bar after you let go.",
-    mix: "The cuts against the dry input.",
-    output: "The output level, before the limiter.",
-    phraseMin: "The shortest a phrase may be, in bars.",
-    phraseMax:
-      "The longest a phrase may be, in bars. Each phrase draws its length between the two.",
-    seed: "The seed every phrase is drawn from, with its bar: the same seed cuts the same way every time through.",
-    fade: "Fades each cut in and out.",
-    gate: "The share of a regular cut that sounds; the rest is silent.",
-    fillGate:
-      "The share of a stutter’s, roll’s, fill’s or ratchet’s cuts that sounds.",
-    swing:
-      "Plays the second sixteenth of each pair late: 50% is straight. Read at each phrase’s start.",
-    accent:
-      "Louder downbeats and backbeats and quieter ghost notes. Read at the start of each block.",
-    stutter:
-      "CutProc11: the chance of a stutter roll near the end of a phrase.",
-    stutterArea: "CutProc11: how near the phrase’s end a stutter may start.",
-    repeatsMin: "CutProc11: the fewest times a block repeats its cut.",
-    repeatsMax: "CutProc11: the most times a block repeats its cut.",
-    warpSlices:
-      "WarpCut: the chance a block is a plain slice rather than a roll.",
-    warpEven:
-      "WarpCut: the chance a roll runs even rather than speeding up or slowing down.",
-    warpRitard:
-      "WarpCut: the chance an uneven roll slows down rather than speeds up.",
-    warpAccel: "WarpCut: the ratio between one cut of a roll and the next.",
-    activity: "SQPusher: how busy the quavers and semiquavers are.",
-    bounce: "Bounce: the chance of triplet bounces against the beat.",
-    ratchet: "Bounce: the chance a phrase closes with a ratchet.",
-    climb: "Bounce: how far the closing ratchet climbs, in semitones.",
-    halftime: "Bounce: the chance of a halftime bar.",
-    rollBeats: "Rush: how many beats the roll into each bar line takes.",
-    rollCurve:
-      "Rush: the roll’s shape: 0 is even; one way it rushes, the other it drags.",
-    rollPitch: "Rush: how far the roll’s pitch rises (or falls) across it.",
-    ampMin: "The lowest gain a cut is drawn at.",
-    ampMax: "The highest gain a cut is drawn at.",
-    panMin: "The furthest left a cut is drawn.",
-    panMax: "The furthest right a cut is drawn.",
-    pitchMin:
-      "The lowest pitch a cut is drawn at. A block’s first cut keeps its pitch.",
-    pitchMax: "The highest pitch a cut is drawn at.",
-    loopLength: "Loops: the length of the loop the pass folds into.",
-    loopDepth:
-      "Loops: how many times the loop folds, into its half, quarter and eighth.",
-    filterCutoff: "The Impact filter’s cutoff, shown with its note.",
-    filterQ: "The Impact filter’s resonance.",
-    driveDb: "How hard the Impact drive is driven.",
-    shiftHz: "How far the ring modulation or frequency shift moves the cuts.",
-    resonatorMix: "The resonator’s level.",
-    freeze: "Holds the spectrum, in the spectral engine.",
-    hold: "Holds the last whole phrase as it was cut and plays it on.",
-    straight:
-      "Keeps every cut on even divisions of the beat: no procedure plays triplets.",
-    subAnchor:
-      "Keeps the dry low end under this frequency mono and steady under the cuts. Off below 40 Hz.",
-    limiter:
-      "A safety limiter with no latency: untouched below −1.1 dBFS, always under 0 dBFS.",
-    "mod{n}Speed":
-      "Reads the modulator’s cycle faster or slower, in musical steps from ÷4 to ×4. The one modulator setting a host can automate.",
-    reverse: "In Studio mode, the chance a cut plays backwards.",
-    crusher:
-      "Turns on the crusher: fewer bits and a lower sample rate, swept across each block.",
-    comb: "Turns on the comb: a short delay swept across each block.",
-    tapeDensity:
-      "With Tape’s Stops: how often the track stops, from every four bars at 0 to every beat at 4.",
-    mode: "Live has no look-ahead; Studio adds 500 ms, for Attack align and Reverse, reported to the host as latency.",
-    attackAlign: "In Studio mode, starts a cut on the input’s attack.",
-    attackThreshold:
-      "How sharply the input must rise, in dB, for Attack align to hear an attack: lower hears more.",
-    bitsMin: "The fewest bits the crusher draws for a block.",
-    bitsMax: "The most bits the crusher draws for a block.",
-    rateMin: "The lowest sample rate the crusher draws for a block.",
-    rateMax: "The highest sample rate the crusher draws for a block.",
-    combType: "Feedforward or Feedback comb.",
-    combFeedback: "How much of the comb’s delay returns.",
-    delayMin: "The shortest delay the comb draws for a block.",
-    delayMax: "The longest delay the comb draws for a block.",
-    filterOn: "Turns on the Impact filter.",
-    filterType:
-      "Low-pass, Band-pass, High-pass, Suction (a band closing in on the cutoff) or Sweep (a high-pass at 30 Hz into a low-pass, with a tuned tail).",
-    filterChance:
-      "How often the filter plays: at 100% on every cut; lower, some cuts play without it.",
-    filterEnv:
-      "How far each cut’s envelope moves the cutoff at its peak, in octaves.",
-    filterRepeat:
-      "How far a block’s repeats move the cutoff, in octaves, the full amount by its last repeat.",
-    filterMix: "The filtered sound against the unfiltered.",
-    squeeze: "Suction: how far the band’s edges close in on the cutoff.",
-    tailLevel: "Sweep: the level of the tuned tail each roll strikes.",
-    tailDecay: "Sweep: how long the tail takes to fall 60 dB.",
-    driveOn: "Turns on the Impact drive.",
-    driveMode:
-      "The drive’s shape: Drive, Wavefold, Digital Wrap, Rectifier, Soft Bounce or Asym 4:1.",
-    driveChance:
-      "How often the drive plays: at 100% on every cut; lower, some cuts play without it.",
-    driveEnv: "How much more drive each cut’s envelope adds at its peak.",
-    driveRepeat:
-      "How much more drive a block’s repeats add, the full amount by its last repeat.",
-    driveMix: "The driven sound against the clean.",
-    transientOn: "Turns on the transient shaper.",
-    transientChance:
-      "How often the transient shaper plays: at 100% on every cut; lower, some cuts play without it.",
-    transientAttack: "Lifts or cuts each cut’s attack.",
-    transientSustain: "Lifts or cuts each cut’s sustain.",
-    transientTime: "How quickly the transient shaper responds.",
-    transientMix: "The shaped sound against the unshaped.",
-    impactAttack: "How long each cut’s envelope takes to rise.",
-    impactDecay: "How long each cut’s envelope takes to fall 60 dB.",
-    reader:
-      "How a cut reads its source: Cut as it is, Grain as a cloud of grains, or Tape at a varying speed. Grain and Tape lay out every cut themselves.",
-    grainActivity: "How busy the grains are.",
-    grainSize: "Each grain’s length.",
-    grainDensity: "How many grains overlap.",
-    grainSpread: "How far around where the cut reads the grains are taken.",
-    grainPitch: "How far each grain’s pitch is drawn from the cut’s.",
-    grainPan: "How far each grain is panned at random.",
-    tapeLayout:
-      "Cycle varispeeds every cut; Stops lets the track play and brakes it onto the grid.",
-    tapeStart: "Cycle: the speed a cut starts at.",
-    tapeEnd: "Cycle: the speed a cut ends at.",
-    tapeCurve:
-      "Cycle: how the speed moves from start to end, Linear or Smooth.",
-    tapeCycle: "Cycle: how long each cut is, in beats.",
-    tapeAlternate: "Cycle: swaps the start and end speeds on every other cut.",
-    tapeStop: "Stops: how long a stop takes to brake.",
-    shiftOn: "Turns on the ring modulation or frequency shift.",
-    shiftMode: "Ring modulation or frequency shift.",
-    shiftChance:
-      "How often the shift plays: at 100% on every cut; lower, some cuts play without it.",
-    shiftEnv:
-      "How much further each cut’s envelope moves the shift at its peak.",
-    shiftRepeat:
-      "How much further a block’s repeats move the shift, the full amount by its last repeat.",
-    shiftMix: "The shifted sound against the unshifted.",
-    resonatorOn: "Turns on the resonator’s four tuned voices.",
-    resonatorRoot: "The note the resonator’s chord is built on.",
-    resonatorDecay: "How long the resonator rings.",
-    resonatorExcite: "How hard the cuts strike the resonator.",
-    "interval{n}": "One resonator voice’s interval over the root.",
-    "weight{n}": "One resonator voice’s level.",
-    effectOrder: "The order of the cut effects: Impact, Resonator and Shift.",
-    spectral: "Turns on the spectral engine, which adds its FFT’s latency.",
-    smear: "Blurs the spectrum over time.",
-    spectralMix: "The spectral engine’s sound against the dry.",
-    "mod{n}On": "Turns the modulator on.",
-    "mod{n}Rate":
-      "The modulator’s cycle as a musical length, from 32 bars to 1/32, in the Sync, Retrig and Envelope modes.",
-    "mod{n}Phase": "Where the modulator’s cycle starts.",
-    "mod{n}Depth": "How far the modulator moves what it is routed to.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
+    procedure: "CutProc11, WarpCut and SQPusher come from BBCut.",
+    phraseMax: "Each phrase draws its length between the two.",
+    swing: "Read at each phrase’s start.",
+    accent: "Read at the start of each block.",
+    pitchMin: "A block’s first cut keeps its pitch.",
+    filterCutoff: "Shown with its note.",
+    "mod{n}Speed": "The one modulator setting a host can automate.",
+    mode: "Studio’s delay is reported to the host as latency.",
+    filterType: "Sweep is a high-pass at 30 Hz into a low-pass.",
     "mod{n}Shape":
-      "The modulator’s wave: Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom (the drawn curve), Drift (a new random level each cycle, eased from one to the next) or ADSR.",
+      "Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom (the drawn curve), Drift (a new random level each cycle, eased from one to the next) or ADSR.",
     "mod{n}Mode":
-      "Sync follows the host; Retrig restarts at each phrase; Envelope plays once from each phrase’s start; Free runs in Hz; Free R runs in Hz from each phrase’s start.",
-    "mod{n}Hz": "The modulator’s rate in the Free modes.",
-    "mod{n}Sustain": "In Envelope mode, the point of the shape it stops at.",
-    "mod{n}Loop":
-      "In Envelope mode, plays the shape from its start to the sustain point and round again.",
-    "mod{n}Feel": "Straight, Dotted (×1.5) or Triplet (×2/3) lengths.",
-    "mod{n}Swing":
-      "Delays every second sixteenth, in Sync and Retrig: 50% is straight and 75% the most.",
+      "Sync, Retrig, Envelope and Free, in that order; Free R runs in Hz from each phrase’s start.",
   },
   // products/livecut-redux/README.md's Credits and License.
   credits: [

@@ -77,14 +77,16 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
     standalonePpq_ = 0.0;
+    cpuLoad.prepare(sampleRate_);
     prepareEngine();
 }
 
 void PluginProcessor::prepareEngine() {
-    const auto qualityIdx = static_cast<std::size_t>(
-        std::clamp(values_.snapshot().choice(ParamId::quality), 0, static_cast<int>(kQualityFactors.size()) - 1));
+    const auto qualityIdx =
+        static_cast<std::size_t>(renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime()));
     engine_.prepare(sampleRate_, blockSize_, kQualityFactors[qualityIdx]);
     engine_.setPitchBendRange(midiParser_.pitchBendRangeSt());
+    engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
     setLatencySamples(engine_.latencySamples());
 }
 
@@ -137,36 +139,84 @@ Transport PluginProcessor::readTransport(int numSamples) {
 }
 
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
+    // A note on an MPE member channel, and that channel's bend, pressure, slide, pedal and All Notes Off, are its
+    // voice's own. The rest, and every channel while MPE is off, reach every voice, as they always have.
     struct Sink {
         Engine& engine;
-        void onNoteOn(int note, float velocity) noexcept { engine.noteOn(note, velocity); }
-        void onNoteOff(int note) noexcept { engine.noteOff(note); }
-        void onPitchBend(float semitones) noexcept { engine.pitchBend(semitones); }
-        void onPitchBendRange(float semitones) noexcept { engine.setPitchBendRange(semitones); }
+        int member; // the MPE member channel this message came on, or 0
+        void onNoteOn(int note, float velocity) noexcept { engine.noteOn(note, velocity, member); }
+        void onNoteOff(int note) noexcept { engine.noteOff(note, member); }
+        void onPitchBend(float semitones) noexcept {
+            if (member > 0)
+                engine.setChannelBend(member, semitones);
+            else
+                engine.pitchBend(semitones);
+        }
+        void onPitchBendRange(float semitones) noexcept {
+            if (member > 0)
+                engine.setMemberBendRange(semitones);
+            else
+                engine.setPitchBendRange(semitones);
+        }
         void onModWheel(float norm01) noexcept { engine.setModWheel(norm01); }
-        void onSustain(bool down) noexcept { engine.sustain(down); }
-        void onTimbre(float norm01) noexcept { engine.setTimbre(norm01); }
-        void onChannelPressure(float norm01) noexcept { engine.setAftertouch(norm01); }
-        void onPolyAftertouch(int, float norm01) noexcept { engine.setAftertouch(norm01); }
+        void onSustain(bool down) noexcept {
+            if (member > 0)
+                engine.setChannelSustain(member, down);
+            else
+                engine.sustain(down);
+        }
+        void onTimbre(float norm01) noexcept {
+            if (member > 0)
+                engine.setChannelSlide(member, norm01);
+            else
+                engine.setTimbre(norm01);
+        }
+        void onChannelPressure(float norm01) noexcept {
+            if (member > 0)
+                engine.setChannelPressure(member, norm01);
+            else
+                engine.setAftertouch(norm01);
+        }
+        void onPolyAftertouch(int note, float norm01) noexcept {
+            if (member > 0)
+                engine.setNotePressure(member, note, norm01);
+            else
+                engine.setAftertouch(norm01);
+        }
         void onResetControllers() noexcept {
+            if (member > 0) {
+                engine.setChannelBend(member, 0.0f);
+                engine.setChannelPressure(member, 0.0f);
+                engine.setChannelSlide(member, 0.5f);
+                engine.setChannelSustain(member, false);
+                return;
+            }
             engine.sustain(false);
             engine.setModWheel(0.0f);
             engine.setTimbre(0.5f);
             engine.setAftertouch(0.0f);
             engine.pitchBend(0.0f);
         }
-        void onAllNotesOff() noexcept { engine.allNotesOff(); }
+        void onAllNotesOff() noexcept {
+            if (member > 0)
+                engine.releaseChannel(member);
+            else
+                engine.allNotesOff();
+        }
     };
-    midiParser_.process(message, Sink{engine_});
+    const int channel = message.getChannel();
+    midiParser_.process(message, Sink{engine_, midiParser_.isMemberChannel(channel) ? channel : 0});
 }
 
 // A learned controller moves its parameter while bypassed too; the rest is JUCE's own bypass.
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
     juce::AudioProcessor::processBlockBypassed(buffer, midi);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
 
@@ -191,6 +241,13 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         const float st = static_cast<float>(kBendSemitones[static_cast<std::size_t>(bendChoice)]);
         midiParser_.setPitchBendRange(st);
         engine_.setPitchBendRange(st);
+    }
+    // Turning MPE on or off changes which channel a note-off has to come on, so the held notes are let go first.
+    if (const bool mpeOn = mpe.on(); mpeOn != lastMpe_) {
+        lastMpe_ = mpeOn;
+        midiParser_.setMpe(mpeOn);
+        engine_.allNotesOff();
+        engine_.resetChannels();
     }
 
     const Transport transportStart = readTransport(numSamples);

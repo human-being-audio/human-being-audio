@@ -1,4 +1,5 @@
 #include "dt/modulators.h"
+#include "dt/param_help.h"
 #include "dt/params.h"
 
 #include <hba/core/param_reference.h>
@@ -56,8 +57,13 @@ std::string sectionOf(const dt::ParamSpec& spec, std::size_t) {
 TEST_CASE("The parameter reference matches the table", "[reference]") {
     const std::string json = hba::core::parameterReferenceJson(
         "datum", dt::kParamSpecs, [](const dt::ParamSpec& spec, float value) { return dt::formatValue(spec, value); },
-        sectionOf);
+        sectionOf, [](const dt::ParamSpec& spec) { return hba::core::describe(dt::kParamHelp, spec.key); });
     const std::string problem = hba::core::checkParameterReference(DT_PARAMETER_REFERENCE, "datum", json);
     INFO(problem);
     CHECK(problem.empty());
+}
+
+TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
+    for (const auto& problem : hba::core::helpProblems(dt::kParamSpecs, dt::kParamHelp))
+        FAIL_CHECK("dt/param_help.h: " << problem);
 }

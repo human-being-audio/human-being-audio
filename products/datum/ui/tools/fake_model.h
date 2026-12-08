@@ -124,6 +124,7 @@ class FakeModel final : public Model {
     std::array<bool, 2> exported_{};
     int faults_ = 0;
     int matrixEdits_ = 0;
+    int renderStep_ = -1;
 };
 
 } // namespace dt::ui

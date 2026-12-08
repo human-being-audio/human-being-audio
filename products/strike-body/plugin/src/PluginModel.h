@@ -14,7 +14,6 @@
 #include <array>
 #include <cstdint>
 #include <memory>
-#include <random>
 
 namespace sb {
 
@@ -38,7 +37,16 @@ class PluginModel final : public ui::Model {
     void triggerAudition(Articulation art, float velocity = kShownVelocity) override;
     void runAutoAlign() override;
     void loadArchetype(ui::Archetype kind) override;
-    void mutateSound() override;
+
+    // Mutate's amount lives in the session (hba/host/mutate_amount.h). A variation is measured as the hit it strikes,
+    // its layers lined up again (Auto-Align), and once made it is named "(Mut)" and struck.
+    float mutateAmount() const override;
+    void setMutateAmount(float amount) override;
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
+    void finishMutation(std::span<float> values) const override;
+    void mutated() override;
+    // The hit at `params` with the matrix and curves as they are: what mutateLevel measures.
+    hba::core::Level hitLevel(const Params& params) const;
 
     std::string presetName() const override { return processor_.presets.currentName(); }
     std::vector<ui::PresetEntry> presets() const override { return processor_.presets.entries(); }
@@ -114,7 +122,6 @@ class PluginModel final : public ui::Model {
     ModRoutes routes_{};
     MacroNames names_ = defaultMacroNames();
     bool applyingSnapshot_ = false;
-    std::mt19937 rng_;
     hba::host::UserLibrary library_{"Strike Body"};
     hba::host::PresetSaveDialog saveDialog_;
     // What the bounce would render now, and since when (message thread only).

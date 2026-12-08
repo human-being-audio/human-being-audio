@@ -79,8 +79,9 @@ const SupportPage = () => (
               plugins you want.
             </li>
             <li>
-              <b>Ubuntu</b>, the <code>.tar.gz</code>: every plugin has its own
-              folder. Copy the ones you want as its <code>INSTALL.txt</code>{" "}
+              <b>Ubuntu</b>, the <code>.tar.gz</code>: run{" "}
+              <code>./install.sh</code> in the extracted folder for every
+              plugin, or name the ones you want, as its <code>INSTALL.txt</code>{" "}
               says.
             </li>
           </ul>
@@ -122,11 +123,17 @@ const SupportPage = () => (
               <summary>I can’t reach the email I bought with</summary>
               <div className="faq__body">
                 <p>
-                  Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>{" "}
-                  with that address, roughly when you bought, what you bought,
-                  and your Polar receipt or invoice, or its number. We check
-                  these against your order before we move it to a new address
-                  and get your downloads to you.
+                  If the old address still receives mail, sign in to{" "}
+                  <a href={PORTAL}>your downloads ↗</a> and change your email
+                  address yourself in the portal.
+                </p>
+                <p>
+                  Can’t sign in? Email{" "}
+                  <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> with
+                  the address you bought with, roughly when you bought, what you
+                  bought, and your Polar receipt or invoice, or its number. We
+                  check these against your order before we move it to a new
+                  address and get your downloads to you.
                 </p>
                 <p>
                   Have neither? Send the last four digits of the card you paid

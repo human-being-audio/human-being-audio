@@ -326,10 +326,11 @@ class NativeQualityTests(unittest.TestCase):
     def test_a_pull_request_that_changes_many_products_builds_the_sample_alone(self):
         # None of these is in the sample, so it is drawn from them, longest first.
         own = ["continuum", "bench", "tract-form", "cutline", "prism-vein"]
-        self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], own[:3], own[:3])
+        longest = native.longest_first(own)[:3]
+        self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], longest, longest)
         mixed = ["valence", "pole-field", "cutline", "bench", "prism-vein"]
-        self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in mixed], ["valence", "pole-field", "bench"],
-                                      ["valence", "pole-field", "bench"])
+        topped_up = ["valence", "pole-field", native.longest_first(["cutline", "bench", "prism-vein"])[0]]
+        self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in mixed], topped_up, topped_up)
         _, rename = self.assert_pull_request_plan([f"products/{p}/plugin/src/PluginEditor.cpp" for p in CATALOGUE],
                                                   native.BEFORE_MERGE_SAMPLE, native.BEFORE_MERGE_SAMPLE)
         self.assertTrue(rename["livecut_windows_only"])
@@ -377,8 +378,9 @@ class NativeQualityTests(unittest.TestCase):
                                                  windows=["datum"])
         self.assertFalse(datum["windows_editor_only"])
         own = ["continuum", "bench", "tract-form", "cutline", "prism-vein"]
-        _, many = self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], own[:3], own[:3],
-                                                windows=own[:3])
+        longest = native.longest_first(own)[:3]
+        _, many = self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], longest, longest,
+                                                windows=longest)
         self.assertFalse(many["windows_editor_only"], "Torus Glide's editor target runs only where the sample stands "
                                                       "in for a Torus Glide build the merge queue would run")
         # Topped up longest first from what a shared change selects, this sample already builds Torus Glide whole.
@@ -454,7 +456,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(kit["jobs"], ["ubuntu", "format", "modules"])
         inputs = (".github/workflows/native.yml", ".github/workflows/macos-product.yml", ".github/workflows/livecut.yml",
                   "cmake/windows-release.ps1", "cmake/patches/windows/visage.patch", "cmake/patches/macos/visage.patch",
-                  "cmake/macos-build-tools.sh", "factory/release/pluginval.sh",
+                  "cmake/macos-build-tools.sh", "factory/release/pluginval.sh", "factory/release/clap-validator.sh",
                   "modules/plugin-host/tests/windows/WindowsEditorLifetimeTests.cpp",
                   "modules/plugin-host/tests/WindowsEditorSizeTests.cpp", "modules/plugin-host/tests/MacFileDropTests.mm")
         self.assertTrue(all(p.startswith(native.PLATFORM_CI_INPUTS) for p in inputs))
@@ -545,7 +547,8 @@ class NativeQualityTests(unittest.TestCase):
         self.assertRegex(green.group(1), r'\) \|\| sha=""\n', "A failed lookup must leave the base empty, so the plan "
                                                                "builds every product rather than nothing")
         plan_job = workflow[workflow.index("\n  plan:\n"):workflow.index("\n  format:\n")]
-        self.assertIn("      actions: read\n", plan_job, "The plan job reads past runs to find main's last green build")
+        self.assertIn("      actions: write\n", plan_job, "The plan job reads past runs to find main's last green build, "
+                      "and cancels its own run when the merge queue has dropped the build")
         for job, product in (("macos-product.yml", "matrix.product"), ("livecut.yml", "'livecut-redux'")):
             self.assertRegex(workflow, rf"uses: \./\.github/workflows/{re.escape(job)}\n    with:\n(?:      .*\n)*"
                                        r"      \w*tests: \$\{\{ contains\(fromJSON\(needs\.plan\.outputs\."
@@ -732,10 +735,12 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.refresh_checks(self.products, [patch])["jobs"],
                          ["ubuntu", "realtime", "modules", "windows", "macos", "livecut", "factory"])
 
-    def test_pluginval_script_changes_exercise_its_macos_and_windows_fetch(self):
-        plan = native.plan_checks(self.products, ["factory/release/pluginval.sh"])
-        self.assertIn("livecut", plan["jobs"])
-        self.assertFalse(plan["livecut_windows_only"])
+    def test_validator_script_changes_exercise_their_macos_and_windows_fetch(self):
+        for script in ("factory/release/pluginval.sh", "factory/release/clap-validator.sh"):
+            with self.subTest(script=script):
+                plan = native.plan_checks(self.products, [script])
+                self.assertIn("livecut", plan["jobs"])
+                self.assertFalse(plan["livecut_windows_only"])
 
     def test_unreachable_or_zero_base_falls_back_to_full_build(self):
         self.assertIsNone(native.changed_files(""))
