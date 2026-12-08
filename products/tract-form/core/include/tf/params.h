@@ -274,32 +274,40 @@ struct ParamSpec {
 namespace choices {
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
 inline constexpr std::array<std::string_view, 5> fbTime{"1/4 cyc", "1/2 cyc", "1 cyc", "2 cyc", "4 cyc"};
-inline constexpr std::array<std::string_view, 9> beatLock{
-    "8 bars", "4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/16", "1/32"};
+inline constexpr std::array<std::string_view, 9> beatLock{"8 bars", "4 bars", "2 bars", "1 bar", "1/2",
+                                                          "1/4",    "1/8",    "1/16",   "1/32"};
 inline constexpr std::array<std::string_view, 3> tractMode{"Tube", "Formant", "Cavity"};
 inline constexpr std::array<std::string_view, 6> vowel{"a", "\xc3\xa6", "e", "i", "o", "u"};
 inline constexpr std::array<std::string_view, 2> tractPos{"Pre", "Post"};
 inline constexpr std::array<std::string_view, 2> subOctave{"Unison", "-1 oct"};
-inline constexpr std::array<std::string_view, 8> voiceModel{
-    "Saw", "Glottal", "Tri", "Pulse", "Hyper", "Sine", "Soft PD", "Formant"};
+inline constexpr std::array<std::string_view, 8> voiceModel{"Saw",   "Glottal", "Tri",     "Pulse",
+                                                            "Hyper", "Sine",    "Soft PD", "Formant"};
 inline constexpr std::array<std::string_view, 7> stack{"1", "2", "3", "4", "5", "6", "7"};
 inline constexpr std::array<std::string_view, 16> filterType{
-    "Clean", "Ladder", "Sallen-Key", "Low-pass", "Notch",   "Post-P1",  "LP 24", "HP 12",
-    "BP 12", "BP 24",  "Peak",       "Allpass",  "Vowel",   "Stagger 5", "Comb+", "Comb-"};
+    "Clean", "Ladder", "Sallen-Key", "Low-pass", "Notch", "Post-P1",   "LP 24", "HP 12",
+    "BP 12", "BP 24",  "Peak",       "Allpass",  "Vowel", "Stagger 5", "Comb+", "Comb-"};
 inline constexpr std::array<std::string_view, 4> filterRouting{"Serial", "Parallel", "Inter-Fold", "Split"};
 inline constexpr std::array<std::string_view, 16> filter2Type{
-    "Off",     "LP 12",     "LP 24",      "HP 12",   "BP 12",     "BP 24", "Notch", "Peak",
-    "Allpass", "Ladder 24", "Sallen-Key", "Vowel",   "Stagger 5", "Comb+", "Comb-", "FreqShift"};
-inline constexpr std::array<std::string_view, 11> foldType{
-    "Fold",     "Sine",     "Tube",         "West Fold", "Clip",        "Parabolic",
-    "Asym 7:1", "Asym 4:1", "Digital Wrap", "Rectifier", "Soft Bounce"};
+    "Off",     "LP 12",     "LP 24",      "HP 12", "BP 12",     "BP 24", "Notch", "Peak",
+    "Allpass", "Ladder 24", "Sallen-Key", "Vowel", "Stagger 5", "Comb+", "Comb-", "FreqShift"};
+inline constexpr std::array<std::string_view, 11> foldType{"Fold",         "Sine",      "Tube",       "West Fold",
+                                                           "Clip",         "Parabolic", "Asym 7:1",   "Asym 4:1",
+                                                           "Digital Wrap", "Rectifier", "Soft Bounce"};
 inline constexpr std::array<std::string_view, 6> sculptCount{"1", "2", "3", "4", "5", "6"};
 inline constexpr std::array<std::string_view, 4> sculptMode{"Bell", "Phaser", "Comb", "Disperse"};
 inline constexpr std::array<std::string_view, 3> quality{"2×", "4×", "8×"};
 inline constexpr std::array<std::string_view, 2> playMode{"Mono", "Legato"};
 inline constexpr std::array<std::string_view, 2> glideMode{"Always", "Legato"};
-inline constexpr std::array<std::string_view, 5> bendRange{"\xc2\xb1" "2 st", "\xc2\xb1" "7 st", "\xc2\xb1" "12 st",
-                                                           "\xc2\xb1" "24 st", "\xc2\xb1" "48 st"};
+inline constexpr std::array<std::string_view, 5> bendRange{"\xc2\xb1"
+                                                           "2 st",
+                                                           "\xc2\xb1"
+                                                           "7 st",
+                                                           "\xc2\xb1"
+                                                           "12 st",
+                                                           "\xc2\xb1"
+                                                           "24 st",
+                                                           "\xc2\xb1"
+                                                           "48 st"};
 inline constexpr std::array<std::string_view, 4> octave{"-2 oct", "-1 oct", "0 oct", "+1 oct"};
 inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;
 inline constexpr auto& modFeel = hba::dsp::kLaneFeelLabels;
@@ -526,18 +534,16 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
                                         ModScale::octaves, 4.0f)),
     detail::mutates(0.2f, detail::amount("filter2Res", "Filter 2 res", 0.25f)),
     detail::mutates(0.15f, detail::amount("filterMix", "Filter mix", 0.50f)),
-    detail::mutates(0.15f,
-                    detail::moved(detail::ranged("fEnvAttack", "Env 2 attack", 1.0f, 2000.0f, 4.0f, Unit::ms, 2.5f,
-                                                 false),
-                                  ModScale::octaves)),
+    detail::mutates(
+        0.15f, detail::moved(detail::ranged("fEnvAttack", "Env 2 attack", 1.0f, 2000.0f, 4.0f, Unit::ms, 2.5f, false),
+                             ModScale::octaves)),
     detail::mutates(0.2f,
                     detail::moved(detail::ranged("fEnvDecay", "Env 2 decay", 10.0f, 4000.0f, 360.0f, Unit::ms, 2.5f),
                                   ModScale::octaves)),
     detail::mutates(0.2f, detail::amount("fEnvSustain", "Env 2 sustain", 0.28f)),
-    detail::mutates(0.15f,
-                    detail::moved(detail::ranged("fEnvRelease", "Env 2 release", 5.0f, 4000.0f, 260.0f, Unit::ms, 2.5f,
-                                                 false),
-                                  ModScale::octaves)),
+    detail::mutates(0.15f, detail::moved(detail::ranged("fEnvRelease", "Env 2 release", 5.0f, 4000.0f, 260.0f, Unit::ms,
+                                                        2.5f, false),
+                                         ModScale::octaves)),
     detail::mutates(0.2f, detail::bipolar("fEnvCutoff", "Env → Cutoff", 0.42f)),
     detail::mutates(0.2f, detail::bipolar("fEnvTract", "Env → Tract", 0.22f)),
     detail::amount("fEnvVel", "Env 2 velocity", 0.55f, false),
@@ -567,13 +573,11 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::mutates(0.15f,
                     detail::moved(detail::ranged("ampAttack", "Attack", 1.0f, 2000.0f, 3.0f, Unit::ms, 2.5f, false),
                                   ModScale::octaves)),
-    detail::mutates(0.2f,
-                    detail::moved(detail::ranged("ampDecay", "Decay", 10.0f, 4000.0f, 480.0f, Unit::ms, 2.5f),
-                                  ModScale::octaves)),
+    detail::mutates(0.2f, detail::moved(detail::ranged("ampDecay", "Decay", 10.0f, 4000.0f, 480.0f, Unit::ms, 2.5f),
+                                        ModScale::octaves)),
     detail::mutates(0.15f, detail::amount("ampSustain", "Sustain", 0.78f)),
-    detail::mutates(0.2f,
-                    detail::moved(detail::ranged("ampRelease", "Release", 5.0f, 4000.0f, 180.0f, Unit::ms, 2.5f),
-                                  ModScale::octaves)),
+    detail::mutates(0.2f, detail::moved(detail::ranged("ampRelease", "Release", 5.0f, 4000.0f, 180.0f, Unit::ms, 2.5f),
+                                        ModScale::octaves)),
     detail::amount("ampVelocity", "Velocity", 0.45f, false),
     detail::toggle("limit", "Limit", true, false),
     detail::ranged("ceiling", "Ceiling", -12.0f, 0.0f, -0.5f, Unit::dB),
@@ -638,8 +642,7 @@ static_assert(static_cast<int>(ParamId::macro8) == 7 && spec(ParamId::macro8).ke
 static_assert(spec(ParamId::morphX).key == "morphX" && spec(ParamId::morphY).key == "morphY", "Hero X/Y layout");
 static_assert(spec(ParamId::cutoff).key == "cutoff" && spec(ParamId::filterKeytrack).key == "filterKeytrack",
               "kParams order");
-static_assert(spec(ParamId::fEnvAttack).key == "fEnvAttack" && spec(ParamId::fEnvVel).key == "fEnvVel",
-              "Env 2 layout");
+static_assert(spec(ParamId::fEnvAttack).key == "fEnvAttack" && spec(ParamId::fEnvVel).key == "fEnvVel", "Env 2 layout");
 static_assert(spec(ParamId::chorus).key == "chorus" && spec(ParamId::chorusRate).key == "chorusRate",
               "Dimension layout");
 static_assert(spec(ParamId::subOctave).key == "subOctave" && spec(ParamId::subFuse).key == "subFuse", "Sub layout");

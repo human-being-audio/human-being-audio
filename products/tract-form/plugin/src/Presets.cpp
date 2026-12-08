@@ -18,7 +18,8 @@ constexpr const char* kUserCategory = "User";
 constexpr const char* kDefaultPreset = "Coupled Reese";
 
 std::ptrdiff_t categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 6> kOrder{"Rollers", "Classic", "Vocal", "Reese", "Sub", "Pluck & Stab"};
+    static constexpr std::array<std::string_view, 6> kOrder{"Rollers", "Classic", "Vocal",
+                                                            "Reese",   "Sub",     "Pluck & Stab"};
     return std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin();
 }
 } // namespace

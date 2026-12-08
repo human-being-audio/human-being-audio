@@ -215,9 +215,9 @@ TEST_CASE("the sub stays steady whatever the modulators move in the growl", "[en
     // Every modulator of the default patch at full depth, all routed to one destination, for every
     // destination but those that are the sub's own or move the whole note (its level, envelope, pitch and
     // the output ceiling): the low-passed output's 50 ms RMS holds within 0.15 dB.
-    const ParamId exempt[] = {ParamId::fit,         ParamId::subSplit, ParamId::subWarmth,  ParamId::subLevel,
-                              ParamId::subFuse,     ParamId::ampAttack, ParamId::ampDecay,  ParamId::ampSustain,
-                              ParamId::ampRelease,  ParamId::ampVelocity, ParamId::punchAmt, ParamId::punchMs,
+    const ParamId exempt[] = {ParamId::fit,        ParamId::subSplit,    ParamId::subWarmth, ParamId::subLevel,
+                              ParamId::subFuse,    ParamId::ampAttack,   ParamId::ampDecay,  ParamId::ampSustain,
+                              ParamId::ampRelease, ParamId::ampVelocity, ParamId::punchAmt,  ParamId::punchMs,
                               ParamId::ceiling};
     std::vector<std::pair<std::string, std::future<double>>> jobs;
     for (const auto& info : kModDests) {
@@ -552,7 +552,7 @@ TEST_CASE("the interface sees the same modulation asleep and awake", "[engine][l
 
 TEST_CASE("modulator phases follow a leader at its ratio", "[engine][lanes]") {
     Setup s;
-    s.params[modParam(0, ModField::rate)] = 8.0f; // 1/8 = 0.5 quarters
+    s.params[modParam(0, ModField::rate)] = 8.0f;   // 1/8 = 0.5 quarters
     s.params[modParam(3, ModField::follow)] = 1.0f; // modulator 4 follows modulator 1 (1/8) at x1/2
     s.params[modParam(3, ModField::ratio)] = 2.0f;
     Engine e;

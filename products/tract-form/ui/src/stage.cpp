@@ -83,8 +83,7 @@ std::string stationValue(Context& ctx, Focus f) {
         return choiceOf(ctx, ParamId::sculptMode) + "  \xc3\x97" + choiceOf(ctx, ParamId::sculptCount);
     }
     case Focus::sub:
-        return percentOf(ctx, ParamId::subLevel) +
-               (ctx.model.get(ParamId::subFuse) > 0.02f ? "  Split" : "  Fused");
+        return percentOf(ctx, ParamId::subLevel) + (ctx.model.get(ParamId::subFuse) > 0.02f ? "  Split" : "  Fused");
     case Focus::output:
         return ctx.model.format(ParamId::ceiling, ctx.model.get(ParamId::ceiling));
     default:
@@ -128,25 +127,25 @@ class Stage final : public Panel {
         // shows has changed.
         float key = static_cast<float>(context_.focus) * 7.0f + static_cast<float>(v.note) * 3.1f +
                     (context_.dragSource != hba::kit::kNoSource ? 0.5f : 0.0f);
-        for (ParamId id : {ParamId::playMode,       ParamId::glide,          ParamId::aModel,       ParamId::bModel,
-                           ParamId::stack,          ParamId::morphX,         ParamId::morphY,       ParamId::oscBalance,
-                           ParamId::foldType,       ParamId::drive,          ParamId::filterType,   ParamId::sculptMode,
-                           ParamId::sculptCount,    ParamId::subLevel,       ParamId::subFuse,      ParamId::subOctave,
-                           ParamId::ceiling,        ParamId::ampAttack,      ParamId::ampDecay,     ParamId::ampSustain,
-                           ParamId::ampRelease,     ParamId::fEnvAttack,     ParamId::fEnvDecay,    ParamId::fEnvSustain,
-                           ParamId::fEnvRelease,    ParamId::fEnvCutoff,     ParamId::fEnvTract,    ParamId::aShape,
-                           ParamId::aPhase,         ParamId::bShape,         ParamId::bPhase,       ParamId::aPm,
-                           ParamId::bPm,            ParamId::coupling,       ParamId::tractShift,   ParamId::tractQ,
-                           ParamId::asym,           ParamId::cutoff,         ParamId::filterKeytrack, ParamId::filterRes,
-                           ParamId::sculpt,         ParamId::sculptDepth,    ParamId::sculptSpread, ParamId::sculptRes,
-                           ParamId::chorus,         ParamId::chorusRate,     ParamId::subWarmth,    ParamId::fit,
-                           ParamId::growlLevel,     ParamId::subSplit,       ParamId::xover,        ParamId::sideGain,
-                           ParamId::midGain,        ParamId::aRatio,         ParamId::bRatio,       ParamId::tract,
-                           ParamId::filterDrive,    ParamId::width,          ParamId::quality,      ParamId::reeseCross,
-                           ParamId::crossFm,        ParamId::drift,          ParamId::unvoiced,     ParamId::tractMode,
-                           ParamId::vowelA,         ParamId::vowelB,
-                           ParamId::filterRouting,  ParamId::filter2Type,    ParamId::filter2Cutoff, ParamId::filter2Res,
-                           ParamId::filterMix,      ParamId::air,            ParamId::glideCurve})
+        for (ParamId id : {ParamId::playMode,      ParamId::glide,       ParamId::aModel,         ParamId::bModel,
+                           ParamId::stack,         ParamId::morphX,      ParamId::morphY,         ParamId::oscBalance,
+                           ParamId::foldType,      ParamId::drive,       ParamId::filterType,     ParamId::sculptMode,
+                           ParamId::sculptCount,   ParamId::subLevel,    ParamId::subFuse,        ParamId::subOctave,
+                           ParamId::ceiling,       ParamId::ampAttack,   ParamId::ampDecay,       ParamId::ampSustain,
+                           ParamId::ampRelease,    ParamId::fEnvAttack,  ParamId::fEnvDecay,      ParamId::fEnvSustain,
+                           ParamId::fEnvRelease,   ParamId::fEnvCutoff,  ParamId::fEnvTract,      ParamId::aShape,
+                           ParamId::aPhase,        ParamId::bShape,      ParamId::bPhase,         ParamId::aPm,
+                           ParamId::bPm,           ParamId::coupling,    ParamId::tractShift,     ParamId::tractQ,
+                           ParamId::asym,          ParamId::cutoff,      ParamId::filterKeytrack, ParamId::filterRes,
+                           ParamId::sculpt,        ParamId::sculptDepth, ParamId::sculptSpread,   ParamId::sculptRes,
+                           ParamId::chorus,        ParamId::chorusRate,  ParamId::subWarmth,      ParamId::fit,
+                           ParamId::growlLevel,    ParamId::subSplit,    ParamId::xover,          ParamId::sideGain,
+                           ParamId::midGain,       ParamId::aRatio,      ParamId::bRatio,         ParamId::tract,
+                           ParamId::filterDrive,   ParamId::width,       ParamId::quality,        ParamId::reeseCross,
+                           ParamId::crossFm,       ParamId::drift,       ParamId::unvoiced,       ParamId::tractMode,
+                           ParamId::vowelA,        ParamId::vowelB,      ParamId::filterRouting,  ParamId::filter2Type,
+                           ParamId::filter2Cutoff, ParamId::filter2Res,  ParamId::filterMix,      ParamId::air,
+                           ParamId::glideCurve})
             key += context_.model.get(id) * (static_cast<float>(id) + 1.0f);
         // The filter, the bank and the tract are drawn at the rate the engine runs, for the note it plays.
         key += v.hz * 0.017f + static_cast<float>(v.sampleRate) * 1.0e-4f + static_cast<float>(v.oversampling) * 0.37f;
@@ -302,8 +301,8 @@ class Stage final : public Panel {
         body.close();
 
         // Translucent cavity fill + delicate upper/lower acoustic wall contours.
-        canvas.setColor(visage::Brush::linear(visage::Gradient(t.accentA(0.065f * presence), t.accentA(0.015f * presence)),
-                                              {0.0f, y0}, {0.0f, y0 + h}));
+        canvas.setColor(visage::Brush::linear(
+            visage::Gradient(t.accentA(0.065f * presence), t.accentA(0.015f * presence)), {0.0f, y0}, {0.0f, y0 + h}));
         canvas.fill(body, 0.0f, 0.0f, width(), height());
         canvas.setColor(t.accentA(0.18f * presence));
         canvas.stroke(topWall, 0.0f, 0.0f, width(), height(), px(1.1f));
@@ -402,8 +401,8 @@ class Stage final : public Panel {
         const float haloR = px(26.0f);
         const float cx = m.visuals().gate ? lx : sx;
         const float cy = m.visuals().gate ? ly : sy;
-        canvas.setColor(visage::Brush::radial(visage::Gradient(t.accentA(0.24f), t.accentA(0.0f)), {cx, cy}, haloR,
-                                              haloR));
+        canvas.setColor(
+            visage::Brush::radial(visage::Gradient(t.accentA(0.24f), t.accentA(0.0f)), {cx, cy}, haloR, haloR));
         canvas.circle(cx - haloR, cy - haloR, 2.0f * haloR);
 
         const float r = px(7.0f);
@@ -476,7 +475,8 @@ class Stage final : public Panel {
                     }
                     return env;
                 };
-                const auto amp = makeEnv(ParamId::ampAttack, ParamId::ampDecay, ParamId::ampSustain, ParamId::ampRelease);
+                const auto amp =
+                    makeEnv(ParamId::ampAttack, ParamId::ampDecay, ParamId::ampSustain, ParamId::ampRelease);
                 const auto fenv =
                     makeEnv(ParamId::fEnvAttack, ParamId::fEnvDecay, ParamId::fEnvSustain, ParamId::fEnvRelease);
                 fill(data, amp.data(), amp.size(), -0.05f, 1.1f);

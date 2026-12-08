@@ -107,7 +107,8 @@ struct TractSettings {
     int vowelA = 5, vowelB = 2;
     float x = 0.32f, y = 0.48f, shift = -2.0f, q = 0.45f, amount = 0.42f;
 };
-// Exact small-signal response of the active VocalTractMode (Tube / Formant / Cavity), in dB, over kTractLowHz..kTractHighHz.
+// Exact small-signal response of the active VocalTractMode (Tube / Formant / Cavity), in dB, over
+// kTractLowHz..kTractHighHz.
 GraphCurve<kShapePoints> formantResponse(const TractSettings& s, const EngineRate& rate);
 // Primary singing formant peak frequency (Hz) and curve level (dB) for the Size/Focus handle.
 float formantF1Hz(const TractSettings& s, const EngineRate& rate);

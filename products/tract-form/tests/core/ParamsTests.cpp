@@ -119,13 +119,13 @@ TEST_CASE("the eight macros are the first eight host parameters and Live sees at
 
 TEST_CASE("positions, types, voicing, the amp's times and Limit are settings the host does not automate") {
     constexpr std::array<std::string_view, 47> kSettings{
-        "phaseReset",    "beatLock",     "punchMs",      "aRatio",       "bRatio",       "aPhase",      "bPhase",
-        "aPm",           "bPm",          "aModel",       "bModel",       "stack",        "spread",      "fbTime",
-        "fbAmount",      "drift",        "tractMode",    "vowelA",       "vowelB",       "tractPos",    "foldType",
-        "filterType",    "filterPos",    "filterRouting","filter2Type",  "fEnvAttack",   "fEnvRelease", "fEnvVel",
-        "chorusRate",    "sculptCount",  "sculptSpread", "sculptMode",   "midGain",      "sideGain",    "subSplit",
-        "fit",           "subOctave",    "growlLevel",   "ampAttack",    "ampVelocity",  "limit",       "quality",
-        "playMode",      "glideMode",    "bendRange",    "octave",       "glideCurve"};
+        "phaseReset", "beatLock",    "punchMs",       "aRatio",      "bRatio",      "aPhase",      "bPhase",
+        "aPm",        "bPm",         "aModel",        "bModel",      "stack",       "spread",      "fbTime",
+        "fbAmount",   "drift",       "tractMode",     "vowelA",      "vowelB",      "tractPos",    "foldType",
+        "filterType", "filterPos",   "filterRouting", "filter2Type", "fEnvAttack",  "fEnvRelease", "fEnvVel",
+        "chorusRate", "sculptCount", "sculptSpread",  "sculptMode",  "midGain",     "sideGain",    "subSplit",
+        "fit",        "subOctave",   "growlLevel",    "ampAttack",   "ampVelocity", "limit",       "quality",
+        "playMode",   "glideMode",   "bendRange",     "octave",      "glideCurve"};
     std::array<bool, kParamCount> modulatorField{};
     for (int mod = 0; mod < kModCount; ++mod)
         for (int f = 0; f < kModFieldCount; ++f)

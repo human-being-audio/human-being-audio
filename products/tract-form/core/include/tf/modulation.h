@@ -62,10 +62,10 @@ struct ModSourceInfo {
     bool bipolar = false; // -1..1; otherwise 0..1
 };
 inline constexpr std::array<ModSourceInfo, kModSourceCount> kModSources{{
-    {"Off", false},      {"Mod 1", true},    {"Mod 2", true},    {"Mod 3", true},    {"Mod 4", true},
-    {"Mod 5", true},     {"Mod 6", true},    {"Env 2", false},   {"Pad X", false},   {"Pad Y", false},
+    {"Off", false},      {"Mod 1", true},    {"Mod 2", true},    {"Mod 3", true},     {"Mod 4", true},
+    {"Mod 5", true},     {"Mod 6", true},    {"Env 2", false},   {"Pad X", false},    {"Pad Y", false},
     {"Velocity", false}, {"Note", true},     {"Wheel", false},   {"Pressure", false}, {"Slide", true},
-    {"Random", true},    {"Macro 1", false}, {"Macro 2", false}, {"Macro 3", false}, {"Macro 4", false},
+    {"Random", true},    {"Macro 1", false}, {"Macro 2", false}, {"Macro 3", false},  {"Macro 4", false},
     {"Macro 5", false},  {"Macro 6", false}, {"Macro 7", false}, {"Macro 8", false},
 }};
 constexpr const ModSourceInfo& modSourceInfo(ModSource source) {

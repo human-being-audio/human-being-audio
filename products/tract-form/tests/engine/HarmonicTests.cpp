@@ -98,7 +98,7 @@ TEST_CASE("cutoff bounds the harmonics at cutoff Hz and never dims what is below
     const auto from = static_cast<std::size_t>(kSteadyFrom * fs);
     const auto band = [&](const Signal& x, double lo, double hi) { return analysis::bandPowerDb(x, from, x.size(), fs, lo, hi); };
     double previousHz = 0.0, previousBelow = 0.0;
-    for (float cutHz : { 440.0f, 880.0f, 1760.0f, 3520.0f, 7040.0f }) {
+    for (float cutHz : {440.0f, 880.0f, 1760.0f, 3520.0f, 7040.0f}) {
         s.params[ParamId::cutoff] = cutHz;
         const auto out = render(s, held(note), frames(1.5, fs));
         const Signal& g = out.growlPre;
@@ -106,7 +106,8 @@ TEST_CASE("cutoff bounds the harmonics at cutoff Hz and never dims what is below
         const double under = band(g, 0.0, hz);
         const double above = band(g, 2.0 * hz, 0.5 * fs);
         CAPTURE(cutHz, above - under);
-        if (2.0 * hz < 0.5 * fs) CHECK(above - under <= -20.0);
+        if (2.0 * hz < 0.5 * fs)
+            CHECK(above - under <= -20.0);
         if (previousHz > 0.0) {
             const double same = band(g, 0.0, previousHz);
             const double tol = previousHz < 1200.0 ? 2.5 : 0.6;
@@ -135,7 +136,7 @@ TEST_CASE("cutoff is a low-pass at cutoff Hz that leaves the band below alone", 
     };
     const Signal open = growlFor(18000.0f);
     const auto band = [&](const Signal& x, double lo, double hi) { return analysis::bandPowerDb(x, from, x.size(), fs, lo, hi); };
-    for (float cutHz : { 220.0f, 880.0f, 3520.0f }) {
+    for (float cutHz : {220.0f, 880.0f, 3520.0f}) {
         const Signal g = growlFor(cutHz);
         const double hz = cutHz;
         const double cut = band(g, 1.5 * hz, 0.5 * fs) - band(open, 1.5 * hz, 0.5 * fs);
@@ -168,9 +169,9 @@ void weightSweep(const Params& patch, const char* name, bool linear, double held
         const auto out = render(s, held(note), frames(1.5, fs));
         const Signal m = linear ? out.growlPre : mid(out);
         const Signal& g = linear ? out.growlPre : out.growl;
-        const auto tilt = analysis::tiltDbPerOct(m, from, m.size(), fs,
-                                                 0.8 * filterCutoffHz(s.params[ParamId::cutoff],
-                                                                      s.params[ParamId::filterKeytrack], f0, fs * 2.0));
+        const auto tilt = analysis::tiltDbPerOct(
+            m, from, m.size(), fs,
+            0.8 * filterCutoffHz(s.params[ParamId::cutoff], s.params[ParamId::filterKeytrack], f0, fs * 2.0));
         REQUIRE(tilt.has_value());
         const double octave = analysis::bandPowerDb(g, from, g.size(), fs, pivot, 2.0 * pivot);
         if (weight == 0.0f) octave0 = octave;

@@ -59,11 +59,11 @@ class StereoDimension {
         const double baseMs = 7.5;
         const double depthMs = 2.6 + 1.8 * amount;
         const double dL1 = std::clamp((baseMs + depthMs * s1) * 1.0e-3 * fs_, 2.0, static_cast<double>(kBufSize - 4));
-        const double dL2 = std::clamp((baseMs * 1.38 - depthMs * 0.72 * c1) * 1.0e-3 * fs_, 2.0,
-                                      static_cast<double>(kBufSize - 4));
+        const double dL2 =
+            std::clamp((baseMs * 1.38 - depthMs * 0.72 * c1) * 1.0e-3 * fs_, 2.0, static_cast<double>(kBufSize - 4));
         const double dR1 = std::clamp((baseMs - depthMs * s1) * 1.0e-3 * fs_, 2.0, static_cast<double>(kBufSize - 4));
-        const double dR2 = std::clamp((baseMs * 1.38 + depthMs * 0.72 * c1) * 1.0e-3 * fs_, 2.0,
-                                      static_cast<double>(kBufSize - 4));
+        const double dR2 =
+            std::clamp((baseMs * 1.38 + depthMs * 0.72 * c1) * 1.0e-3 * fs_, 2.0, static_cast<double>(kBufSize - 4));
 
         const auto readTap = [&](const std::array<float, kBufSize>& buf, double delay) noexcept TF_NONBLOCKING {
             const int di = static_cast<int>(delay);

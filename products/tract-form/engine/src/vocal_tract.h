@@ -77,10 +77,10 @@ class KellyLochbaumTube {
 
         std::array<double, kTubeSections> fArr{}, bArr{};
         for (std::size_t s = 0; s < kTubeSections; ++s) {
-            const double fRaw = (1.0 - df) * fwd_[s][static_cast<std::size_t>(idx0)] +
-                                df * fwd_[s][static_cast<std::size_t>(idx1)];
-            const double bRaw = (1.0 - df) * bwd_[s][static_cast<std::size_t>(idx0)] +
-                                df * bwd_[s][static_cast<std::size_t>(idx1)];
+            const double fRaw =
+                (1.0 - df) * fwd_[s][static_cast<std::size_t>(idx0)] + df * fwd_[s][static_cast<std::size_t>(idx1)];
+            const double bRaw =
+                (1.0 - df) * bwd_[s][static_cast<std::size_t>(idx0)] + df * bwd_[s][static_cast<std::size_t>(idx1)];
             wallLp_[s] += wallC_ * (fRaw - wallLp_[s]);
             fArr[s] = wl * (0.72 * fRaw + 0.28 * wallLp_[s]);
             bArr[s] = wl * bRaw;

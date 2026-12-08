@@ -101,8 +101,7 @@ GraphCurve<kSparkPoints> voicePeriod(VoiceModel model, float ratio, float phaseD
         case VoiceModel::tri: {
             const float tri = 1.0f - 4.0f * std::abs(t - 0.5f);
             const float drive = 1.0f + 2.8f * shp;
-            values[i] = std::clamp(std::sin(1.15f * drive * tri) / std::sin(1.15f) * 0.85f +
-                                       (1.0f - shp) * 0.25f * tri,
+            values[i] = std::clamp(std::sin(1.15f * drive * tri) / std::sin(1.15f) * 0.85f + (1.0f - shp) * 0.25f * tri,
                                    -1.15f, 1.15f);
             break;
         }
@@ -208,7 +207,8 @@ float filterHandleDb(const FilterSettings& s, const EngineRate& rate) {
 }
 
 float filterCutoffAt(FilterType type, float hz, float keytrack, const EngineRate& rate) {
-    const double target = type == FilterType::notch ? static_cast<double>(hz) / kNotchHandleRatio : static_cast<double>(hz);
+    const double target =
+        type == FilterType::notch ? static_cast<double>(hz) / kNotchHandleRatio : static_cast<double>(hz);
     return static_cast<float>(target / std::max(keytrackFactor(keytrack, rate.f0), 1.0e-4));
 }
 
@@ -274,9 +274,10 @@ GraphCurve<kSculptPoints> sculptDisperseMs(const SculptSettings& s, const Engine
     const auto law = sculptLawFor(s, rate);
     for (std::size_t i = 0; i < values.size(); ++i) {
         const double hz = logAcross(1.0, static_cast<double>(kSculptTop), i, values.size()) * rate.f0;
-        values[i] = hz >= 0.5 * rate.sampleRate
-                        ? 0.0f
-                        : static_cast<float>(std::clamp(law.groupDelayMsAt(hz), 0.0, static_cast<double>(kDisperseTopMs)));
+        values[i] =
+            hz >= 0.5 * rate.sampleRate
+                ? 0.0f
+                : static_cast<float>(std::clamp(law.groupDelayMsAt(hz), 0.0, static_cast<double>(kDisperseTopMs)));
     }
     return values;
 }
@@ -344,9 +345,9 @@ float sculptDepthFor(const SculptSettings& s, float db, const EngineRate& rate) 
 }
 
 GraphCurve<kShapePoints> formantResponse(const TractSettings& s, const EngineRate& rate) {
-    const auto law = VocalTractLaw::make(s.mode, static_cast<double>(s.x), static_cast<double>(s.y),
-                                         static_cast<double>(s.shift), static_cast<double>(s.q),
-                                         static_cast<double>(s.amount), rate.os(), s.vowelA, s.vowelB);
+    const auto law =
+        VocalTractLaw::make(s.mode, static_cast<double>(s.x), static_cast<double>(s.y), static_cast<double>(s.shift),
+                            static_cast<double>(s.q), static_cast<double>(s.amount), rate.os(), s.vowelA, s.vowelB);
     GraphCurve<kShapePoints> values{};
     for (std::size_t i = 0; i < values.size(); ++i) {
         const double hz = logAcross(kTractLowHz, kTractHighHz, i, values.size());
@@ -364,9 +365,9 @@ float formantF1Hz(const TractSettings& s, const EngineRate& rate) {
 }
 
 float formantF1Db(const TractSettings& s, const EngineRate& rate) {
-    const auto law = VocalTractLaw::make(s.mode, static_cast<double>(s.x), static_cast<double>(s.y),
-                                         static_cast<double>(s.shift), static_cast<double>(s.q),
-                                         static_cast<double>(s.amount), rate.os(), s.vowelA, s.vowelB);
+    const auto law =
+        VocalTractLaw::make(s.mode, static_cast<double>(s.x), static_cast<double>(s.y), static_cast<double>(s.shift),
+                            static_cast<double>(s.q), static_cast<double>(s.amount), rate.os(), s.vowelA, s.vowelB);
     return clampDb(law.responseDbAt(static_cast<double>(formantF1Hz(s, rate))), kTractFloorDb, kTractCeilingDb);
 }
 

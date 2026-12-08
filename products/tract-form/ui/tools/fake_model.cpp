@@ -62,7 +62,8 @@ void FakeModel::compute() {
         const float b =
             std::sin(phase - beatPhase + kTwoPi * 0.5f + feel::pmIndex(played[ParamId::bPm], coupling) * master);
         const float talk = std::sin(phase * (2.0f + 5.0f * morphX)) * (0.12f + 0.25f * morphY) * played[ParamId::tract];
-        const float body = std::tanh((1.0f + 2.4f * drive) * (0.55f * (a + b) + talk + 0.55f * played[ParamId::subLevel] * master));
+        const float body =
+            std::tanh((1.0f + 2.4f * drive) * (0.55f * (a + b) + talk + 0.55f * played[ParamId::subLevel] * master));
         const float sub = played[ParamId::subLevel] * master;
         visuals_.scopeMaster[static_cast<std::size_t>(i)] = master;
         visuals_.scopeSub[static_cast<std::size_t>(i)] = sub;

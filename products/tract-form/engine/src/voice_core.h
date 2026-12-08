@@ -61,21 +61,21 @@ inline constexpr std::array<double, 6> kHyperDetune{-0.11002313, -0.06288439, -0
 
 // Model-dependent constants, recomputed per control period.
 struct ModelShape {
-    double bend = 0.0;        // Saw: warp depth
-    double width = 0.5;       // Pulse: duty cycle
-    double pulseDc = 0.0;     // Pulse: mean of the raw wave
-    double pdK = 1.0;         // PD: resonance harmonic
-    double pdDc = 0.5;        // PD: mean of the raw wave
+    double bend = 0.0;         // Saw: warp depth
+    double width = 0.5;        // Pulse: duty cycle
+    double pulseDc = 0.0;      // Pulse: mean of the raw wave
+    double pdK = 1.0;          // PD: resonance harmonic
+    double pdDc = 0.5;         // PD: mean of the raw wave
     double hyperDetune = 0.06; // Hyper: detune span (~+/-4..36 ct)
     double hyperSide = 0.55;   // Hyper: side-saw mix gain
     double glottalOq = 0.62;   // Glottal: open quotient O_q in [0.34, 0.86]
     double glottalDc = 0.62 / hba::dsp::kPi;
     double glottalNorm = 2.0;
-    double triFold = 0.0;      // Tri: smooth sinusoidal warm fold amount
-    double fsK = 2.5;          // Formant: centre harmonic
-    double fsSkirt = 1.4;      // Formant: von Mises skirt exponent
-    double fsNorm = 1.3;       // Formant: RMS-matched packet gain
-    double fsMaxK = 32.0;      // smooth control-rate Nyquist ceiling for Formant-FM harmonic index
+    double triFold = 0.0; // Tri: smooth sinusoidal warm fold amount
+    double fsK = 2.5;     // Formant: centre harmonic
+    double fsSkirt = 1.4; // Formant: von Mises skirt exponent
+    double fsNorm = 1.3;  // Formant: RMS-matched packet gain
+    double fsMaxK = 32.0; // smooth control-rate Nyquist ceiling for Formant-FM harmonic index
 };
 
 inline ModelShape modelShape(double shape, double peakInc = 1.0e-3) noexcept TF_NONBLOCKING {
@@ -285,7 +285,8 @@ class VoiceFilter {
             const double in = hba::dsp::softSaturate(c.drive * x, kSvfLimit);
             // When crossfading from a shared model to a built-in model, sharedSlot_ was not flipped
             // so the live fading-out shared state still lives in sharedSlot_ (not sharedSlot_ ^ 1).
-            const auto slot = static_cast<std::size_t>(isTo ? sharedSlot_ : (toIsShared ? (sharedSlot_ ^ 1) : sharedSlot_));
+            const auto slot =
+                static_cast<std::size_t>(isTo ? sharedSlot_ : (toIsShared ? (sharedSlot_ ^ 1) : sharedSlot_));
             return shared_[slot].process(isTo ? c.sharedTo : c.sharedFrom, in, stereoSign);
         }
         }
@@ -337,7 +338,8 @@ class Filter2Channel {
 
     double process(Filter2Type from, Filter2Type to, double mix, const hba::dsp::FilterCoefs& cFrom,
                    const hba::dsp::FilterCoefs& cTo, double x, double stereoSign = 0.0) noexcept TF_NONBLOCKING {
-        const double now = to == Filter2Type::off ? x : slots_[static_cast<std::size_t>(slot_)].process(cTo, x, stereoSign);
+        const double now =
+            to == Filter2Type::off ? x : slots_[static_cast<std::size_t>(slot_)].process(cTo, x, stereoSign);
         if (mix >= 1.0 || from == to)
             return now;
         const double old =

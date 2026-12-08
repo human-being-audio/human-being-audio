@@ -191,7 +191,15 @@ enum Base : std::size_t {
 // Smoothed values that are not modulation destinations (those are smoothed where routes are applied).
 enum Sm : std::size_t { filterPosSm, tractPosSm, interFoldSm, parallelSm, splitSm, limitOn, bend, smCount };
 // Smoothed sources: velocity (for tied legato), controllers, Random, and the macros.
-enum SrcSm : std::size_t { velSm, wheelSm, pressureSm, slideSm, randomSm, macroSm0, srcSmCount = macroSm0 + kMacroCount };
+enum SrcSm : std::size_t {
+    velSm,
+    wheelSm,
+    pressureSm,
+    slideSm,
+    randomSm,
+    macroSm0,
+    srcSmCount = macroSm0 + kMacroCount
+};
 
 } // namespace detail
 
@@ -313,9 +321,9 @@ struct Engine::Impl {
     ModRoutes routes{}; // none until setRoutes(): the parameters play as set
     ModCurves modCurves = defaultModCurves();
     ModulationState ui{};
-    std::array<double, 4> envelopeSet{};     // amp envelope's attack, decay, sustain and release as last set
-    std::array<double, 4> filterEnvSet{};    // Env 2 (Filter/Tract ADSR) attack, decay, sustain, release
-    detail::Smoother cycleSmooth;            // feedback delay in cycles of the note
+    std::array<double, 4> envelopeSet{};  // amp envelope's attack, decay, sustain and release as last set
+    std::array<double, 4> filterEnvSet{}; // Env 2 (Filter/Tract ADSR) attack, decay, sustain, release
+    detail::Smoother cycleSmooth;         // feedback delay in cycles of the note
     std::array<detail::Smoother, kSculptMaxBands> sculptGainSmooth{};         // dB, per band
     int countdown = 0;
     bool snapNext = true;

@@ -106,14 +106,18 @@ const manual: ProductManual = {
     "macro{n}":
       "The first eight host parameters, so a controller’s first bank holds them.",
     beatLock: "Beat’s divisions run from 8 bars to 1/32.",
-    tractMode: "In order: Tube (10-section physical waveguide), Formant (4-stage all-pole) and Cavity (6-pole polar morph).",
+    tractMode:
+      "In order: Tube (10-section physical waveguide), Formant (4-stage all-pole) and Cavity (6-pole polar morph).",
     tractShift: "Formants stay within 40 Hz to 10 kHz.",
     tractPos: "Pre is before the fold, Post after it.",
-    filterType: "Sixteen models: Clean, Ladder, Sallen-Key, Low-pass, Notch, Post-P1, LP 24, HP 12, BP 12, BP 24, Peak, Allpass, Vowel, Stagger 5, Comb+ and Comb−.",
+    filterType:
+      "Sixteen models: Clean, Ladder, Sallen-Key, Low-pass, Notch, Post-P1, LP 24, HP 12, BP 12, BP 24, Peak, Allpass, Vowel, Stagger 5, Comb+ and Comb−.",
     filterPos: "Pre is before the Tract and fold, Post after them.",
-    filterRouting: "Serial, Parallel, Inter-Fold (Filter 1 pre-fold, Filter 2 post-fold) or Split.",
+    filterRouting:
+      "Serial, Parallel, Inter-Fold (Filter 1 pre-fold, Filter 2 post-fold) or Split.",
     sculptMode: "In order: Bell, Phaser, Comb and Disperse.",
-    subFuse: "0 % fuses the sub through the voice; 100 % isolates a clean bypassed sub bus.",
+    subFuse:
+      "0 % fuses the sub through the voice; 100 % isolates a clean bypassed sub bus.",
     growlLevel: "Sets the level of the main voice body above the sub.",
     squash: "At 0 it leaves the level untouched.",
     limit: "That soft clip tops out at +12 dBFS.",

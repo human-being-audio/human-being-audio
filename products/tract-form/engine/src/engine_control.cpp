@@ -513,8 +513,8 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
         baseDest[d] = destSmooth[d].step(target, c);
     }
 
-    const double velCur = snap ? (sourceSmooth[velSm].snap(noteVelocity), noteVelocity)
-                               : sourceSmooth[velSm].step(noteVelocity, c);
+    const double velCur =
+        snap ? (sourceSmooth[velSm].snap(noteVelocity), noteVelocity) : sourceSmooth[velSm].step(noteVelocity, c);
     const double fEnvVelScale = 1.0 - std::clamp(static_cast<double>(p[ParamId::fEnvVel]), 0.0, 1.0) * (1.0 - velCur);
     src[static_cast<std::size_t>(ModSource::velocity)] = velCur;
     src[static_cast<std::size_t>(ModSource::note)] = noteSourceValue(glide.current() + static_cast<double>(octaveSt));
@@ -578,8 +578,8 @@ void Engine::Impl::updateSculptTargets(const Params& p, double f0, double first,
         const double depthEff = e(ParamId::sculptDepth);
         const double gainDb = sculptBellDb(depthEff);
         const double sculptResEff = e(ParamId::sculptRes);
-        const double k = sMode == SculptMode::disperse ? disperseDamping(sculptResEff, depthEff)
-                                                       : sculptDamping(sculptResEff);
+        const double k =
+            sMode == SculptMode::disperse ? disperseDamping(sculptResEff, depthEff) : sculptDamping(sculptResEff);
         const double spread = e(ParamId::sculptSpread);
         // Bell tracks exact harmonics; Phaser, Comb and Disperse apply subtle opposing stereo offset when Width > 0.
         const double stereoRatio = sculptStereoRatio(sMode, widthVal);
@@ -693,8 +693,8 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     // Filter A cutoff in Hz + keytrack + Env 2 sweep (+/-4 octaves).
     const double f0 = incM * fo;
     const double keytrack = e(ParamId::filterKeytrack);
-    const double cutoffEnvHz = std::clamp(e(ParamId::cutoff) * std::exp2(4.0 * e(ParamId::fEnvCutoff) * env2Val), 20.0,
-                                          22000.0);
+    const double cutoffEnvHz =
+        std::clamp(e(ParamId::cutoff) * std::exp2(4.0 * e(ParamId::fEnvCutoff) * env2Val), 20.0, 22000.0);
     const double reachHz = filterCutoffHz(cutoffEnvHz, keytrack, f0, fo);
     t[reachHzO] = reachHz;
     t[reachG] = SvfCoefs::prewarp(reachHz, fo);

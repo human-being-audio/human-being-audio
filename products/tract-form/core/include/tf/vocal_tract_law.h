@@ -17,6 +17,7 @@
 #include <cmath>
 #include <complex>
 #include <cstddef>
+#include <cstdint>
 
 namespace tf {
 
@@ -118,7 +119,8 @@ inline double tubeOnePoleCoef(double hz, double osRate) noexcept HBA_NONBLOCKING
 
 // Exact closed-form DC transmission gain of the 10-section Kelly-Lochbaum waveguide (z = 1).
 // Dividing radiated output by this locks sub-bass gain to exact 0.000 dB across the entire X/Y plane.
-inline double klDcGain(const TubeReflections& r, double wallLoss, double rGlottis, double rLip) noexcept HBA_NONBLOCKING {
+inline double klDcGain(const TubeReflections& r, double wallLoss, double rGlottis,
+                       double rLip) noexcept HBA_NONBLOCKING {
     double fNext = 1.0;
     double bNext = rLip * wallLoss;
     for (int i = kTubeJunctions - 1; i >= 0; --i) {
@@ -210,11 +212,11 @@ inline FormantCascadeTargets formantCascadeTargets(double x, double y, double si
     const double qOpen = 0.35 + 0.65 * yc;
     FormantCascadeTargets t{};
     for (std::size_t i = 0; i < kCascadeStages; ++i) {
-        const double openHz =
-            fullSpline
-                ? std::exp((1.0 - frac) * std::log(kCascadeOpenHz[idx][i]) + frac * std::log(kCascadeOpenHz[idx + 1][i]))
-                : std::exp((1.0 - xc) * std::log(kCascadeByVowel[static_cast<std::size_t>(va)][i]) +
-                           xc * std::log(kCascadeByVowel[static_cast<std::size_t>(vb)][i]));
+        const double openHz = fullSpline
+                                  ? std::exp((1.0 - frac) * std::log(kCascadeOpenHz[idx][i]) +
+                                             frac * std::log(kCascadeOpenHz[idx + 1][i]))
+                                  : std::exp((1.0 - xc) * std::log(kCascadeByVowel[static_cast<std::size_t>(va)][i]) +
+                                             xc * std::log(kCascadeByVowel[static_cast<std::size_t>(vb)][i]));
         const double baseHz = std::exp((1.0 - yc) * std::log(kCascadeClosedHz[i]) + yc * std::log(openHz));
         t.hz[i] = std::clamp(baseHz * scale, 60.0, kTractMaxCutoffRatio * osRate);
         t.g[i] = hba::dsp::SvfCoefs::prewarp(t.hz[i], osRate);
@@ -269,11 +271,10 @@ inline CavityTargets cavityTargets(double x, double y, double sizeSemitones, dou
     const int va = std::clamp(vowelA, 0, 5);
     const int vb = std::clamp(vowelB, 0, 5);
     const double xRaw = std::clamp(x, 0.0, 1.0);
-    const double xc = (va == 5 && vb == 2)
-                          ? xRaw
-                          : std::clamp((1.0 - xRaw) * kCavityVowelPos[static_cast<std::size_t>(va)] +
-                                           xRaw * kCavityVowelPos[static_cast<std::size_t>(vb)],
-                                       0.0, 1.0);
+    const double xc = (va == 5 && vb == 2) ? xRaw
+                                           : std::clamp((1.0 - xRaw) * kCavityVowelPos[static_cast<std::size_t>(va)] +
+                                                            xRaw * kCavityVowelPos[static_cast<std::size_t>(vb)],
+                                                        0.0, 1.0);
     const double yc = std::clamp(y, 0.0, 1.0);
     const double fc = std::clamp(focus, 0.0, 1.0);
     const double scale = std::exp2(std::clamp(sizeSemitones, -24.0, 24.0) / 12.0);

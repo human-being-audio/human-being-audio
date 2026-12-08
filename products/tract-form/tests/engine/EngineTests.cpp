@@ -1265,8 +1265,7 @@ TEST_CASE("the interface reads the same played values sounding and idle", "[engi
     const auto playing = e.modulation().effective;
     const auto at = [](const std::array<float, kParamCount>& v, ParamId id) { return v[static_cast<std::size_t>(id)]; };
     // Velocity 0.5 + Pad Y base route move Cutoff cleanly, asleep and awake alike.
-    const double expectedCut =
-        p[ParamId::cutoff] * std::exp2(4.0 * (0.36 * p[ParamId::morphY] + 0.16 * 0.5));
+    const double expectedCut = p[ParamId::cutoff] * std::exp2(4.0 * (0.36 * p[ParamId::morphY] + 0.16 * 0.5));
     CHECK(at(playing, ParamId::cutoff) == Catch::Approx(expectedCut).epsilon(1e-3));
     e.noteOff(29);
     for (int i = 0; i < 40; ++i)
@@ -1475,16 +1474,13 @@ TEST_CASE("the default routes play 1.x's expression: velocity on Reach, Drive an
           Catch::Approx(baseCut * std::exp2(4.0 * (0.36 * baseY + 0.16 * 0.4))).epsilon(1e-4));
     CHECK(at(soft, ParamId::drive) == Catch::Approx(baseDrive + 0.5 * (0.28 * baseY + 0.18 * 0.4)).margin(1e-4));
     // Wheel: opens Morph Y (+0.55), Cutoff (+0.34), Beat (+0.42), Dimension (+0.35).
-    CHECK(at(played(1.0f, 0.6f, 0.0f, 0.5f), ParamId::morphY) ==
-          Catch::Approx(baseY + 0.5 * 0.55 * 0.6).margin(1e-4));
+    CHECK(at(played(1.0f, 0.6f, 0.0f, 0.5f), ParamId::morphY) == Catch::Approx(baseY + 0.5 * 0.55 * 0.6).margin(1e-4));
     // Pressure: moves Morph X (+0.45) and Focus (+0.38).
     const auto pressed = played(1.0f, 0.0f, 0.5f, 0.5f);
     CHECK(at(pressed, ParamId::morphX) == Catch::Approx(baseX + 0.5 * 0.45 * 0.5).margin(1e-4));
     // Slide (CC74): moves Morph X (+/-0.65).
-    CHECK(at(played(1.0f, 0.0f, 0.0f, 0.8f), ParamId::morphX) ==
-          Catch::Approx(baseX + 0.5 * 0.65 * 0.6).margin(1e-4));
-    CHECK(at(played(1.0f, 0.0f, 0.0f, 0.1f), ParamId::morphX) ==
-          Catch::Approx(baseX - 0.5 * 0.65 * 0.8).margin(1e-4));
+    CHECK(at(played(1.0f, 0.0f, 0.0f, 0.8f), ParamId::morphX) == Catch::Approx(baseX + 0.5 * 0.65 * 0.6).margin(1e-4));
+    CHECK(at(played(1.0f, 0.0f, 0.0f, 0.1f), ParamId::morphX) == Catch::Approx(baseX - 0.5 * 0.65 * 0.8).margin(1e-4));
 }
 
 TEST_CASE("Retrig and Envelope modes follow the note clock cleanly", "[engine]") {
@@ -1865,12 +1861,12 @@ TEST_CASE("Env 2 drives snappy filter & vocal-tract plucks and holds cleanly acr
     const auto out = render(s, held(33), frames(0.6, s.sampleRate));
     REQUIRE(allFinite(out.left));
     // Early attack window (10..60 ms) must be noticeably brighter (higher HF energy) than settled tail (350..550 ms).
-    const double earlyHi = analysis::bandPowerDb(out.left, static_cast<std::size_t>(0.01 * s.sampleRate),
-                                                 static_cast<std::size_t>(0.06 * s.sampleRate), s.sampleRate, 600.0,
-                                                 6000.0);
-    const double lateHi = analysis::bandPowerDb(out.left, static_cast<std::size_t>(0.35 * s.sampleRate),
-                                                static_cast<std::size_t>(0.55 * s.sampleRate), s.sampleRate, 600.0,
-                                                6000.0);
+    const double earlyHi =
+        analysis::bandPowerDb(out.left, static_cast<std::size_t>(0.01 * s.sampleRate),
+                              static_cast<std::size_t>(0.06 * s.sampleRate), s.sampleRate, 600.0, 6000.0);
+    const double lateHi =
+        analysis::bandPowerDb(out.left, static_cast<std::size_t>(0.35 * s.sampleRate),
+                              static_cast<std::size_t>(0.55 * s.sampleRate), s.sampleRate, 600.0, 6000.0);
     CAPTURE(earlyHi, lateHi);
     CHECK(earlyHi > lateHi + 10.0);
 }
@@ -1914,7 +1910,8 @@ TEST_CASE("Pad X and Pad Y act as loop-free matrix sources", "[engine][lanes]") 
     const auto& m = e.modulation();
     CHECK(m.source[static_cast<std::size_t>(ModSource::padX)] == Catch::Approx(0.75f).margin(1e-3f));
     CHECK(m.source[static_cast<std::size_t>(ModSource::padY)] == Catch::Approx(0.60f).margin(1e-3f));
-    CHECK(m.effective[static_cast<std::size_t>(ParamId::morphX)] == Catch::Approx(0.75f + 0.5f * 0.5f * 0.75f).margin(1e-3f));
+    CHECK(m.effective[static_cast<std::size_t>(ParamId::morphX)] ==
+          Catch::Approx(0.75f + 0.5f * 0.5f * 0.75f).margin(1e-3f));
     const double expectedCut = s.params[ParamId::cutoff] * std::exp2(4.0 * 0.5 * 0.60);
     CHECK(m.effective[static_cast<std::size_t>(ParamId::cutoff)] == Catch::Approx(expectedCut).epsilon(1e-3));
 }

@@ -177,9 +177,8 @@ int main(int argc, char** argv) {
         q.steadyBegin = static_cast<std::size_t>(std::lround(0.25 * request.sampleRate));
         q.steadyEnd = static_cast<std::size_t>(stats.heldSamples);
         q.f0 = 440.0 * std::exp2((request.note - 69) / 12.0);
-        q.tiltUpperHz =
-            0.8 * tf::filterCutoffHz(played[tf::ParamId::cutoff], played[tf::ParamId::filterKeytrack], q.f0,
-                                     request.sampleRate);
+        q.tiltUpperHz = 0.8 * tf::filterCutoffHz(played[tf::ParamId::cutoff], played[tf::ParamId::filterKeytrack], q.f0,
+                                                 request.sampleRate);
         const auto spread = tf::harmonicSpreadHz(played, q.f0, request.bpm);
         q.harmonicToleranceHz = tf::analysis::harmonicToleranceHz(spread.flatHz);
         q.perHarmonicHz = spread.perHarmonicHz;

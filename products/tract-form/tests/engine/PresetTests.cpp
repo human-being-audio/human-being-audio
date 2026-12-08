@@ -132,8 +132,7 @@ std::vector<Rendered> renderBank(bool still) {
             q.steadyBegin = static_cast<std::size_t>(frames(0.25, kRate));
             q.steadyEnd = static_cast<std::size_t>(stats.heldSamples);
             q.f0 = noteHz(kNote);
-            q.tiltUpperHz =
-                0.8 * filterCutoffHz(played[ParamId::cutoff], played[ParamId::filterKeytrack], q.f0, kRate);
+            q.tiltUpperHz = 0.8 * filterCutoffHz(played[ParamId::cutoff], played[ParamId::filterKeytrack], q.f0, kRate);
             const auto spread = harmonicSpreadHz(played, q.f0, request.bpm);
             q.harmonicToleranceHz = analysis::harmonicToleranceHz(spread.flatHz);
             q.perHarmonicHz = spread.perHarmonicHz;
@@ -407,9 +406,10 @@ TEST_CASE("every factory preset's growl is harmonic and weighted to the bottom")
         ++held;
         const auto& m = r.metrics;
         CAPTURE(r.preset.category, m.offHarmonicDb, m.harmonicToleranceHz);
-        const double budget = hasBroadbandOrInharmonicSource(r.preset.params)
-                                  ? kInharmonicSourceOffHarmonicMaxDb
-                                  : (hasDetunedCore(r.preset.params) ? kDetunedCoreOffHarmonicMaxDb : target->offHarmonicMaxDb);
+        const double budget =
+            hasBroadbandOrInharmonicSource(r.preset.params)
+                ? kInharmonicSourceOffHarmonicMaxDb
+                : (hasDetunedCore(r.preset.params) ? kDetunedCoreOffHarmonicMaxDb : target->offHarmonicMaxDb);
         CHECK(m.offHarmonicDb <= budget + kOffHarmonicMarginDb);
 
         // Tilt is undefined when Reach leaves less than two octaves above

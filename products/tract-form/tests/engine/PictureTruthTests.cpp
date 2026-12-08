@@ -88,8 +88,8 @@ TEST_CASE("the Filter page draws what each type plays", "[truth][filter]") {
             std::vector<double> resonances{0.0, 0.5, edge < 1.0 ? edge - 0.05 : 0.95};
             if (type == FilterType::clean)
                 resonances = {0.5};
-            for (const auto& [baseHz, f0] :
-                 std::array<std::pair<double, double>, 4>{{{180.0, kF1}, {1400.0, kF1}, {8800.0, kF1}, {18000.0, 220.0}}}) {
+            for (const auto& [baseHz, f0] : std::array<std::pair<double, double>, 4>{
+                     {{180.0, kF1}, {1400.0, kF1}, {8800.0, kF1}, {18000.0, 220.0}}}) {
                 const double cutoff = filterCutoffHz(baseHz, 0.4, f0, fo);
                 const double g = hba::dsp::SvfCoefs::prewarp(cutoff, fo);
                 for (const double res : resonances) {

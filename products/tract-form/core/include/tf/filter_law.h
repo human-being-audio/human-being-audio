@@ -287,7 +287,8 @@ class DualFilterLaw {
         case FilterRouting::parallel:
             return (1.0 - mix_) * h1 + mix_ * h2;
         case FilterRouting::split: {
-            const double w = std::tan(hba::dsp::kPi * std::min(std::max(hz, 0.0), 0.4999 * osRate_) / osRate_) / splitG_;
+            const double w =
+                std::tan(hba::dsp::kPi * std::min(std::max(hz, 0.0), 0.4999 * osRate_) / osRate_) / splitG_;
             const std::complex<double> s{0.0, w};
             const std::complex<double> one{1.0, 0.0};
             const auto lp = one / (one + s);

@@ -186,8 +186,10 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
             const double invPreF2 = 1.0 / preF2W;
             const double f2InA = (serialW * f1a + parallelW * a + splitW * (a - lpA)) * invPreF2;
             const double f2InB = (serialW * f1b + parallelW * b + splitW * (b - lpB)) * invPreF2;
-            const double f2a = filter2PreA.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, f2InA, -stereoSgn);
-            const double f2b = filter2PreB.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, f2InB, stereoSgn);
+            const double f2a =
+                filter2PreA.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, f2InA, -stereoSgn);
+            const double f2b =
+                filter2PreB.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, f2InB, stereoSgn);
             const double spMixA = (1.0 - f2Mix) * f1a + f2Mix * f2a;
             const double spMixB = (1.0 - f2Mix) * f1b + f2Mix * f2b;
             pa = (serialW + parallelW) * spMixA + splitW * (f1a + f2a) + interFoldW * f1a;
@@ -566,8 +568,7 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
             const double mGain = base[midGain].value;
             midLo *= mGain;
             midHi *= mGain;
-            const double side =
-                sideHp2.process(cXover, sideHp.process(cXover, 0.5 * (gl - gr))) * base[sideGain].value;
+            const double side = sideHp2.process(cXover, sideHp.process(cXover, 0.5 * (gl - gr))) * base[sideGain].value;
             double hiL = midHi + side;
             double hiR = midHi - side;
             const double dryHiL = hiL, dryHiR = hiR;
@@ -575,8 +576,8 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
             const double dL = hiL - dryHiL;
             const double dR = hiR - dryHiR;
             const double dMid = 0.5 * (dL + dR);
-            const double dSide = chorusSideHp2.process(cXover, chorusSideHp.process(cXover, 0.5 * (dL - dR))) *
-                                 base[chorusWidth].value;
+            const double dSide =
+                chorusSideHp2.process(cXover, chorusSideHp.process(cXover, 0.5 * (dL - dR))) * base[chorusWidth].value;
             const double stL = midLo + dryHiL + dMid + dSide;
             const double stR = midLo + dryHiR + dMid - dSide;
 
