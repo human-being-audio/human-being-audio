@@ -462,5 +462,40 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   gallery takes hall at `at` 0.89. The Decay EQ plot tops out at 24 s while the RT60 runs to 30 s: a curve above
   the 24 s line is longer than 24 s, not 24 s.
 
+## Remanence — a tape echo on dry stems; no QA set, the device is cloned from Pole Field
+- An echo shows only where the source leaves room, and its tail outlasts the source. Every take plays a stock stem
+  silenced from bar 15 with an 80 ms fade (the work dir's `tools/trim_stems.py`, `stems/stem-*-to14.wav`), so bars
+  15-16 are the repeats alone and a cut can end on the tail decaying rather than mid-repeat.
+- Takes (172 BPM, 16 bars; `cfg/gen_sets.py` in the work dir): `dub` stabs + Kingston Space Dub on the Dub Loop page
+  (Feedback 72 % to 110 % over bars 5-8, held, back by bar 14, `feedback` normalised value / 1.15; Dub Cutoff 2.41 kHz
+  to 850 Hz over bars 8-11, back by bar 14); `heads` hits + Halftime Sub Step on the Heads page (Tap Division `headBeats`
+  1/4. to 1/8. at bar 7, index / 11; Feedback 66 % to 40 % over bars 13-14 so the ducked tail ends inside bar 16);
+  `tape` the lead + Worn 3.75 Memory on the Tape page (Drive 20 % to 75 % over bars 5-8, Wow 30 % to 85 % over bars
+  9-12; the set's `state` starts the device at both lanes' first values).
+- Measure on a stem with the work dir's `tools/rm_take` (rm::Engine, host-parameter lanes as the set writes them;
+  prints per-bar peak, RMS, side, B-H flux, saturation and the energy tank's gain); `rm-render` plays only its test
+  signals. Offline: at Feedback 110 % the tank's gain falls to 0.81 and the echo between stabs rises about 10 dB with
+  peaks under -1.8 dBFS; Drive 20 % to 75 % keeps the lead's mean RMS within 1 dB (saturation 0.38 to 0.80), while
+  Drive to 100 % drops it 3 dB, so stop at 75 %. Head levels on a Kronecker preset barely change the sound (the loop
+  dominates); a division step moves both the picture and the rhythm. With Duck 0.48 a preset's echo blooms after
+  the source stops and rings past bar 16 at its own feedback.
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-526D6E6E`, root `Remanence`, `nameAttr`
+  `presetName`, lane offset 4 (a disabled sidechain input). State: root attributes `modMatrix` and `macroNames` (JSON)
+  and a `RemanenceModCurves` child with `lane1Curve..lane4Curve`; preset2state prints `@name`, `@modMatrix`,
+  `@macroNames`, `@lane1Curve..@lane4Curve`. Choices are indices, toggles 0/1; `setStateInformation` adds missing
+  PARAMs at their defaults. Mix Lock is a session setting presets never carry. A preset's display name can differ
+  from its file (`polyrhythmic-triplets.json` is "Triplet Polyrhythm").
+- Editor 1280x800 pt, title `Remanence/<track>`; background 0x09090b, accent #e28f15 (OKLCH hue 68, sampled). It
+  opens on the Tape page every time the window opens (B-H Loop view). Station hotspots ("Tape page", "Heads page",
+  "Dub Loop page", "Tone page", "Output page", each followed by its summary) sit at window y about 448, x 176, 408, 640,
+  872, 1104; the Matrix tab is at about (1200, 97), the preset name (Library) at (640, 47). The stage's two hero
+  panels (transport, B-H scope) are always shown above the deck.
+- The Dub Loop page's description names Kronecker scattering whatever the routing; caption the routing the tokens
+  and station show. The TANK bar under the dub filter is the tank's gain (full length at 1.0, shorter as
+  it holds the loop back) and turns from teal to orange whenever Feedback is above 99 %, whether or not the tank acts.
+- No 1:1 detail is clean without covers: a 1080-high crop that keeps the deck cuts the foot of the hero panels, and
+  x 640 cuts each page's first description line and macro 3. `rm-ui-snapshot <png> <preset.json> <focus> 0 --play`
+  (focus 0 Tape .. 4 Output) previews a page without Live; the work dir's `tools/preview.py` overrides values and
+  `tools/detail_check.py` applies an offset and cover boxes to a snapshot.
+
 ## Not yet treated
-- Remanence: no QA set — clone a device and add profiles.json + preset2state entries first.
