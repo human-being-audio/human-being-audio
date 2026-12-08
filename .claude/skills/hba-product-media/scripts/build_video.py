@@ -43,7 +43,7 @@ def main():
     def framing(name, kind):
         tk, tc = takes[name], takes_cfg.get(name, {})
         if kind == "wide":
-            return wide_filter(tc.get("wide", wide), cfg.get("mask", []))
+            return wide_filter(tc.get("wide", wide), tc.get("mask", cfg.get("mask", [])))  # a take's own mask: an active window's title bar is lighter
         if tk["rect"] is None:
             sys.exit(f"{name}: no '{cfg['pluginTitle']}' window in the take log; set takes.{name}.window")
         if kind == "close":
