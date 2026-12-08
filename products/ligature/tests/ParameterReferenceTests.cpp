@@ -35,6 +35,18 @@ TEST_CASE("The parameter reference matches the table", "[reference]") {
     CHECK(problem.empty());
 }
 
+TEST_CASE("A host's float round trip leaves every parameter's text as it was", "[reference]") {
+    // The host's range is JUCE's linear one over the table's min..max (plugin/src/Parameters.cpp).
+    const auto table = lg::paramTable();
+    const auto id = [&table](const lg::ParamSpec& s) { return static_cast<lg::ParamId>(&s - table.data()); };
+    for (const auto& problem : hba::core::roundTripTextProblems(
+             table, [](const lg::ParamSpec& s, float v) { return (v - s.min) / (s.max - s.min); },
+             [](const lg::ParamSpec& s, float n) { return s.min + (s.max - s.min) * n; },
+             [&id](const lg::ParamSpec& s, float v) { return lg::formatValue(id(s), v); },
+             [&id](const lg::ParamSpec& s, const std::string& text) { return lg::parseValueText(id(s), text); }))
+        FAIL_CHECK(problem);
+}
+
 TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
     for (const auto& problem : hba::core::helpProblems(lg::paramTable(), lg::kParamHelp))
         FAIL_CHECK("lg/param_help.h: " << problem);

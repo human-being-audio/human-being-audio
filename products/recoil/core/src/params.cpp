@@ -70,7 +70,7 @@ std::string formatValue(const ParamSpec& s, float value) {
             std::snprintf(buf, sizeof(buf), "%.1f BPM", rounded);
         return std::string(buf);
     }
-    return hba::core::formatValueText(static_cast<double>(v), valueStyle(s));
+    return hba::core::formatValueText(hba::core::withoutRoundTripNoise(v, s.min, s.max), valueStyle(s));
 }
 
 namespace {
