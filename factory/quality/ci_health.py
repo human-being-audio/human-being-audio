@@ -10,7 +10,9 @@ The weekly CI-health task runs this, and so can anyone with the GitHub CLI signe
 Only the dead caches are ever deleted: entries saved for a pull request that is no longer open (nothing else can restore
 them), per-commit ccache entries that a newer entry of the same family on the same ref has superseded (restore-keys
 picks the newest, so the older ones are never read again), and likewise older content-hashed entries (the npm, CPM,
-pluginval and macOS ccache-tool caches) once their inputs have changed.
+pluginval and macOS ccache-tool caches) once their inputs have changed. Entries saved on a merge-queue branch that
+GitHub has since deleted (it does once the entry merges or leaves the queue) can't be restored either; the report counts
+them on a line of their own and nothing deletes them yet.
 """
 import argparse
 import json
@@ -29,13 +31,15 @@ import native  # noqa: E402  (shares the catalogue and the macOS ranking)
 WORKFLOW = "native.yml"
 CACHE_QUOTA = 10 * 1024**3
 PR_REF = re.compile(r"^refs/pull/(\d+)/merge$")
+QUEUE_REF = re.compile(r"^refs/heads/gh-readonly-queue/")
 PER_COMMIT = re.compile(r"^(?P<family>ccache-.+)-[0-9a-f]{40}$")
 # Keys named by a hash of their inputs (hashFiles, or setup-node's hash of the lockfile). A newer entry of a family on
-# the same ref was saved from newer inputs: setup-node and the pluginval and ccache-tool steps have no restore keys, and
-# the CPM cache's restore key is its family, which picks the newest. Only a branch that predates the change still asks
-# for the older entry, by its exact key, and without it that run fills the cache again. A family is everything before
-# the hash, so another OS, architecture or runner image is another family.
-CONTENT_HASHED = re.compile(r"^(?P<family>node-cache-.+-|cpm-plugin-v3-[^-]+-|pluginval-[^-]+-|macos-ccache-tool-.+-)"
+# the same ref was saved from newer inputs: setup-node and the pluginval, clap-validator and ccache-tool steps have no
+# restore keys, and the CPM cache's restore key is its family, which picks the newest. Only a branch that predates the
+# change still asks for the older entry, by its exact key, and without it that run fills the cache again. A family is
+# everything before the hash, so another OS, architecture or runner image is another family.
+CONTENT_HASHED = re.compile(r"^(?P<family>node-cache-.+-|cpm-plugin-v3-[^-]+-|pluginval-[^-]+-|clap-validator-[^-]+-|"
+                            r"macos-ccache-tool-.+-)"
                             r"[0-9a-f]{64}(?:-(?:[0-9a-f]{64}|stock))?$")
 AGGREGATOR = "Studio PR checks"  # Fails whenever any lane fails, so it never says which test flaked.
 LANES = ("ubuntu", "windows", "macos", "rtsan", "livecut-macos", "livecut-windows")
@@ -166,7 +170,22 @@ def dead_caches(caches, open_prs):
     return dead
 
 
-def summarize_caches(caches, dead):
+def gone_queue_caches(caches, queue_refs, dead=()):
+    """The entries saved on a merge-queue branch that no longer exists, other than those already dead. Each queue entry
+    builds on a branch of its own, so no later run asks for them. None when the queue's branches could not be read."""
+    if queue_refs is None:
+        return None
+    counted = {c["id"] for c, _ in dead}
+    return [c for c in caches if QUEUE_REF.match(c["ref"]) and c["ref"] not in queue_refs and c["id"] not in counted]
+
+
+def gone_line(gone):
+    if gone is None:
+        return "Left on deleted merge-queue branches: unknown, the queue's branches could not be read."
+    return f"Left on deleted merge-queue branches: {gone['count']} entries, {gone['mb']} MB (counted, not deleted)."
+
+
+def summarize_caches(caches, dead, gone=()):
     by_ref = {}
     for cache in caches:
         kind = "main" if cache["ref"] == "refs/heads/main" else "pull request" if PR_REF.match(cache["ref"]) else "other"
@@ -178,7 +197,9 @@ def summarize_caches(caches, dead):
                         sorted(caches, key=lambda c: -c["size_in_bytes"])[:5]],
             "dead": [{"id": c["id"], "key": safe(c["key"]), "ref": safe(c["ref"]), "mb": round(c["size_in_bytes"] / 2**20),
                       "why": why} for c, why in dead],
-            "dead_mb": round(sum(c["size_in_bytes"] for c, _ in dead) / 2**20)}
+            "dead_mb": round(sum(c["size_in_bytes"] for c, _ in dead) / 2**20),
+            "queue_gone": None if gone is None else {"count": len(gone),
+                                                     "mb": round(sum(c["size_in_bytes"] for c in gone) / 2**20)}}
 
 
 def gh(*args, attempts=4):
@@ -236,7 +257,13 @@ def collect_caches(repo):
     caches = gh_lines("api", f"repos/{repo}/actions/caches?per_page=100", "--paginate", "--jq", ".actions_caches[]")
     open_prs = {p["number"] for p in json.loads(gh("pr", "list", "-R", repo, "--state", "open", "--limit", "500",
                                                    "--json", "number"))}
-    return caches, open_prs
+    try:
+        queue_refs = {r["ref"] for r in gh_lines("api", f"repos/{repo}/git/matching-refs/heads/gh-readonly-queue/",
+                                                  "--paginate", "--jq", ".[]")}
+    except RuntimeError as error:
+        print(f"warning: could not read the merge queue's branches: {error}", file=sys.stderr)
+        queue_refs = None
+    return caches, open_prs, queue_refs
 
 
 def markdown(report):
@@ -265,7 +292,7 @@ def markdown(report):
     out += ["## Actions cache", "", f"{c['count']} entries, {c['total_mb']} MB ({c['quota_pct']} % of 10 GB). "
             f"By ref: " + ", ".join(f"{k} {v} MB" for k, v in c["by_ref_mb"].items()) + ".",
             "Largest: " + ", ".join(f"`{k}` {mb} MB" for k, mb in c["largest"]) + ".",
-            f"Dead: {len(c['dead'])} entries, {c['dead_mb']} MB."]
+            f"Dead: {len(c['dead'])} entries, {c['dead_mb']} MB.", gone_line(c["queue_gone"])]
     if report.get("deleted") is not None:
         out.append(f"Deleted: {report['deleted']} dead entries.")
     return "\n".join(out) + "\n"
@@ -282,19 +309,21 @@ def main():
     args = parser.parse_args()
     repo = args.repo or json.loads(gh("repo", "view", "--json", "nameWithOwner"))["nameWithOwner"]
     if args.caches_only:
-        dead = dead_caches(*collect_caches(repo))
+        caches, open_prs, queue_refs = collect_caches(repo)
+        dead = dead_caches(caches, open_prs)
         for cache, why in dead:
             if args.delete_dead_caches:
                 gh("api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cache['id']}")
             print(f"{'deleted' if args.delete_dead_caches else 'dead'}: {safe(cache['key'])} ({why})")
         print(f"{len(dead)} dead entries, {round(sum(c['size_in_bytes'] for c, _ in dead) / 1024**2)} MB.")
+        print(gone_line(summarize_caches(caches, dead, gone_queue_caches(caches, queue_refs, dead))["queue_gone"]))
         return
     products = list(json.loads((native.ROOT / "studio.json").read_text())["products"])
-    runs, flaky, compiled, caches, open_prs = collect(repo, args.days)
+    runs, flaky, compiled, caches, open_prs, queue_refs = collect(repo, args.days)
     dead = dead_caches(caches, open_prs)
     report = {"repo": repo, "days": args.days, "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
               **summarize_runs(runs, products), "flaky": flaky, "ccache": ccache_rates(compiled),
-              "caches": summarize_caches(caches, dead)}
+              "caches": summarize_caches(caches, dead, gone_queue_caches(caches, queue_refs, dead))}
     if args.delete_dead_caches:
         for cache, _ in dead:
             gh("api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cache['id']}")

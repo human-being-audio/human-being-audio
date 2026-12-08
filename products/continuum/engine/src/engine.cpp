@@ -20,8 +20,11 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <map>
+#include <memory>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 namespace cn {
 
@@ -501,6 +504,31 @@ struct UpolsConvolver {
     }
 };
 
+using BuiltinCorpora = std::array<CorpusBank, static_cast<std::size_t>(CorpusWorld::count)>;
+
+// The eight built-in worlds depend on nothing but the FFT size and the rate, and take most of a second to build, so
+// every engine in the process at the same two plays one set, which lasts as long as any of them holds it.
+std::shared_ptr<const BuiltinCorpora> sharedBuiltinCorpora(int fftSize, double sampleRate) {
+    static std::mutex mutex;
+    static std::map<std::pair<int, double>, std::weak_ptr<const BuiltinCorpora>> sets;
+    const std::lock_guard lock(mutex);
+    std::erase_if(sets, [](const auto& entry) { return entry.second.expired(); });
+    auto& slot = sets[{fftSize, sampleRate}];
+    if (auto built = slot.lock())
+        return built;
+    auto built = std::make_shared<BuiltinCorpora>();
+    for (int w = 0; w < static_cast<int>(CorpusWorld::count); ++w)
+        (*built)[static_cast<std::size_t>(w)] = buildBuiltinCorpus(static_cast<CorpusWorld>(w), fftSize, sampleRate);
+    slot = built;
+    return built;
+}
+
+// What an engine that was never prepared reads: eight banks with no kernels.
+const BuiltinCorpora& noBuiltinCorpora() {
+    static const BuiltinCorpora none{};
+    return none;
+}
+
 } // namespace
 
 struct Engine::Impl {
@@ -509,8 +537,11 @@ struct Engine::Impl {
     int numBins = 1025;
     int hopSize = 512;
 
-    // Built-in precomputed minimum-phase 6x6 corpus worlds (allocated once in prepare())
-    std::array<CorpusBank, static_cast<std::size_t>(CorpusWorld::count)> builtinCorpora{};
+    // Built-in precomputed minimum-phase 6x6 corpus worlds. An engine keeps the set of each FFT size it has played at
+    // its rate (1024, then 2048), so switching Quality back costs nothing; the audio thread reads the current one.
+    std::array<std::shared_ptr<const BuiltinCorpora>, 2> builtinSets{};
+    double builtinSampleRate = 0.0;
+    const BuiltinCorpora* builtinCorpora = &noBuiltinCorpora();
     std::mutex publishMutex; // Serializes non-RT producer threads publishing into single-producer SampleExchange
     hba::dsp::SampleExchange<CorpusHandle> userCorpusExchange{};
     hba::dsp::SampleExchange<SculptHandle> sculptExchange{};
@@ -663,10 +694,16 @@ struct Engine::Impl {
 
         transSplit.prepare(sampleRate);
 
-        // Precompute all 8 built-in minimum-phase 6x6 corpus worlds off the audio thread
-        for (int w = 0; w < static_cast<int>(CorpusWorld::count); ++w)
-            builtinCorpora[static_cast<std::size_t>(w)] =
-                buildBuiltinCorpus(static_cast<CorpusWorld>(w), fftSize, sampleRate);
+        // The built-in worlds, off the audio thread. A host that prepares again at the same FFT size and rate (each
+        // time it activates the plug-in, or changes its block size) builds nothing.
+        if (builtinSampleRate != sampleRate) {
+            builtinSets = {};
+            builtinSampleRate = sampleRate;
+        }
+        auto& set = builtinSets[fftSize == 1024 ? 0 : 1];
+        if (set == nullptr)
+            set = sharedBuiltinCorpora(fftSize, sampleRate);
+        builtinCorpora = set.get();
 
         reset();
     }
@@ -1501,7 +1538,7 @@ struct Engine::Impl {
         const CorpusBank* activeCorpus =
             (userBank != nullptr && userBank->valid() && userBank->fftSize == fftSize)
                 ? userBank
-                : &builtinCorpora[static_cast<std::size_t>(
+                : &(*builtinCorpora)[static_cast<std::size_t>(
                       std::clamp(static_cast<int>(corpusWorld), 0, static_cast<int>(CorpusWorld::count) - 1))];
 
         // Effective 2D Corpus coordinates: blend manual cursor with live input (Centroid, Roughness) tracker!

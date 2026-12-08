@@ -11,8 +11,10 @@ import lineage from "../../products/lineage/docs/parameters.json" with { type: "
 import livecutRedux from "../../products/livecut-redux/docs/parameters.json" with { type: "json" };
 import poleField from "../../products/pole-field/docs/parameters.json" with { type: "json" };
 import prismVein from "../../products/prism-vein/docs/parameters.json" with { type: "json" };
+import recoil from "../../products/recoil/docs/parameters.json" with { type: "json" };
 import remanence from "../../products/remanence/docs/parameters.json" with { type: "json" };
 import strikeBody from "../../products/strike-body/docs/parameters.json" with { type: "json" };
+import tessera from "../../products/tessera/docs/parameters.json" with { type: "json" };
 import torusGlide from "../../products/torus-glide/docs/parameters.json" with { type: "json" };
 import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
 import valence from "../../products/valence/docs/parameters.json" with { type: "json" };
@@ -31,8 +33,10 @@ import lineageManual from "./manuals/lineage.ts";
 import livecutReduxManual from "./manuals/livecut-redux.ts";
 import poleFieldManual from "./manuals/pole-field.ts";
 import prismVeinManual from "./manuals/prism-vein.ts";
+import recoilManual from "./manuals/recoil.ts";
 import remanenceManual from "./manuals/remanence.ts";
 import strikeBodyManual from "./manuals/strike-body.ts";
+import tesseraManual from "./manuals/tessera.ts";
 import torusGlideManual from "./manuals/torus-glide.ts";
 import tractFormManual from "./manuals/tract-form.ts";
 import valenceManual from "./manuals/valence.ts";
@@ -163,8 +167,10 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   "livecut-redux": normalizeReference(livecutRedux),
   "pole-field": normalizeReference(poleField),
   "prism-vein": normalizeReference(prismVein),
+  recoil: normalizeReference(recoil),
   remanence: normalizeReference(remanence),
   "strike-body": normalizeReference(strikeBody),
+  tessera: normalizeReference(tessera),
   "torus-glide": normalizeReference(torusGlide),
   "tract-form": normalizeReference(tractForm),
   valence: normalizeReference(valence),
@@ -185,8 +191,10 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   "livecut-redux": livecutReduxManual,
   "pole-field": poleFieldManual,
   "prism-vein": prismVeinManual,
+  recoil: recoilManual,
   remanence: remanenceManual,
   "strike-body": strikeBodyManual,
+  tessera: tesseraManual,
   "torus-glide": torusGlideManual,
   "tract-form": tractFormManual,
   valence: valenceManual,

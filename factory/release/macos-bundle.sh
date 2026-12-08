@@ -4,8 +4,8 @@
 # packages its own installer holds) in one product archive whose Installation Type screen shows one
 # preselected checkbox per plug-in (bundle.py distribution).
 #   macos-bundle.sh PAYLOADS MANIFEST OUTPUT --sign APPLICATION_ID INSTALLER_ID | --unsigned
-# PAYLOADS/<product>/ holds VST3/, AU/, Standalone/, LICENSE and, from a release that has one, its manual, as
-# bundle.yml stages them; bundle.py manuals gives the others theirs.
+# PAYLOADS/<product>/ holds VST3/, AU/, Standalone/, LICENSE and, from a release that has them, CLAP/ and its
+# manual, as bundle.yml stages them; bundle.py manuals gives the others theirs.
 # MANIFEST is the bundle.json from `bundle.py plan`.
 set -euo pipefail
 
@@ -42,7 +42,8 @@ trap 'rm -rf "$work"' EXIT
 python3 "$release/bundle.py" manuals "$manifest" "$payloads"
 python3 "$release/bundle.py" rows "$manifest" > "$work/rows"
 while IFS=$'\t' read -r slug name version identifier; do
-    PRODUCT=$slug NAME=$name BUNDLE=$identifier NOTICES="$payloads/$slug" \
+    python3 "$release/bundle.py" product-plugins "$manifest" "$slug" > "$work/plugins-$slug" </dev/null
+    PRODUCT=$slug NAME=$name BUNDLE=$identifier NOTICES="$payloads/$slug" PLUGIN_LIST="$work/plugins-$slug" \
         bash "$release/macos-components.sh" "$payloads/$slug" "$version" "$work/packages" "${sign[@]}" </dev/null
 done < "$work/rows"
 

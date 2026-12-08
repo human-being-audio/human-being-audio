@@ -148,10 +148,11 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 **39. The Actions cache is full again.** (fixed)
 - Fixed: after every push to `main` that saves caches, a `cache-sweep` job (`actions: write`) runs `ci_health.py --caches-only --delete-dead-caches`, so superseded entries go as soon as newer ones are saved, not at the weekly check. Run without deleting on 2026-12-03, the sweep found 16 dead entries (3.7 GB). It first runs on `main` after this merges.
 
-**40. `bundle.yml` also pins the Windows toolchain.** (owner's call)
+**40. `bundle.yml` also pins the Windows toolchain.** (fixed)
 - Where: [bundle.yml:131](../.github/workflows/bundle.yml#L131), [bundle.yml:136](../.github/workflows/bundle.yml#L136); the owner decision in [ci-audit-2026-11-30.md](ci-audit-2026-11-30.md) names only `native.yml`, `livecut.yml` and `release.yml`
 - `key: llvm-win64-23.1.6` and `key: ccache-win64-4.14.3` appear here too. Bundle's payload jobs run the release tag's `cmake/windows-release.ps1`, so after a bump the cache key (read from `main`) and the installer pins (read from the tag) disagree. The cache hits, never re-saves, and every run reinstalls the 1.1 GB LLVM package.
 - Fix: include `bundle.yml` in the bump. Optionally key on `hashFiles('cmake/windows-release.ps1')` so there are no literal versions to keep in step.
+- Fixed: Every workflow names its LLVM and ccache caches by the versions `cmake/windows-release.ps1` pins, and a repo rule fails a workflow that spells one. Bundle's payload jobs read them from the release tag's own script (`-Pins`, or the download file names of a script older than that), so the key always matches what that tag installs.
 
 **41. The universal macOS release ccache key ignores the macOS Visage patch.** (fixed)
 - Fixed: The key also hashes `cmake/patches/macos/**`.
@@ -380,17 +381,19 @@ All items in this section are the owner's call: they set version numbers and wha
 
 ## Duplicated code
 
-**89. Nine products keep their own modulator engine.** (partly fixed)
+**89. Nine products keep their own modulator engine.** (fixed; the rest kept)
 - Where: [bn/modulators.h](../products/bench/core/include/bn/modulators.h), [cn/modulators.h](../products/continuum/core/include/cn/modulators.h), [ln/modulators.h](../products/lineage/core/include/ln/modulators.h), and the copies in datum, livecut-redux, pole-field, prism-vein, torus-glide and tract-form
 - Bench's, Continuum's and Lineage's are identical apart from the namespace and include paths. `modLeader`, `modLengthQuarters`, `modUsesFreeClock`, `modRateHz` and `modSend` have no callers in Continuum or Bench, and `modLeader` none in Lineage. The porting guide now says to lift the engine into `hba_dsp`.
 - Fix: lift the shared modulator code into `hba_dsp`. Until then, delete the unused helpers from the Continuum and Bench copies.
 - Partly fixed: Continuum's and Bench's copies no longer carry the five helpers nothing calls, and Lineage's no longer carries `modLeader`. The engine itself is the shared lane router (`lane_math.h`); what each product kept was reading its parameters into it, and that is now one function, `hba::dsp::laneConfigs`, which Bench, Continuum, Lineage, Tract Form, Pole Field and Conduit call with their own field layout. Pole Field's copy did not hold `feel` to the last feel, but `lane_math.h` holds it on every read, so nothing it plays changes. Torus Glide, Prism Vein and Livecut keep their readers: their parameters spell a switch `flag` rather than `on`, and Livecut's modulators have no follow or ratio. Each product still binds the lane functions (`modTime`, `modPhase`, its curves) to its own parameters.
+- Kept, 2026-12-08: nothing that remains is a copy. The three readers left read a different layout (a `flag` switch; no follow or ratio in Livecut), and binding the lane functions to its own parameters is each product's part.
 
-**90. The route and matrix stores are near-copies of one `StateMailbox` wrapper.** (partly fixed)
+**90. The route and matrix stores are near-copies of one `StateMailbox` wrapper.** (fixed; the rest is the owner's call)
 - Where: `plugin/src/Matrix.{h,cpp}` in bench, continuum, cutline, lineage, strike-body and tract-form; `RouteStore.{h,cpp}` in [livecut-redux](../products/livecut-redux/src/RouteStore.h), [pole-field](../products/pole-field/plugin/src/RouteStore.h), [prism-vein](../products/prism-vein/plugin/src/RouteStore.h) and [torus-glide](../products/torus-glide/plugin/src/RouteStore.h); [cutline Matrix.cpp:21](../products/cutline/plugin/src/Matrix.cpp#L21)
 - The four `RouteStore`s are identical apart from the namespace. Cutline's `Matrix` is a variant that re-parses a newline-joined string on every `macroNames()` call.
 - Fix: one `hba::host::RouteStore<Routes, Names>` beside the shared `CurveStore`. Lift Livecut's copy: it is GPL-3.0 like `modules/`, while the other three are AGPL-3.0.
 - Partly fixed: `hba::host::RouteStore<Codec>` (`route_store.h`), lifted from Livecut's copy, replaces the four `RouteStore`s; each product keeps only a codec naming its types and its text functions. They were not quite identical: a session that carries no routes recalls none in Livecut but the product's default routes in Pole Field, Prism Vein and Torus Glide (their tests pin it). The codec keeps each product's choice; whether they should agree is the owner's call. The six `Matrix` classes stay: they save macro names as newline-joined text, some carry a curve beside the routes, and they reload missing routes as the defaults rather than empty, so folding them in would change what sessions recall.
+- Owner's call, 2026-12-08: both things left change what a session recalls: the six `Matrix` classes reload missing routes as the defaults, and a session without routes recalls none in Livecut but the defaults in the other three. Not planned without that decision.
 
 **91. `Hotspot` is copied in four products.** (fixed)
 - Where: [livecut-redux hotspot.h](../products/livecut-redux/ui/src/hotspot.h), [pole-field hotspot.h](../products/pole-field/ui/src/hotspot.h), [prism-vein hotspot.h](../products/prism-vein/ui/src/hotspot.h), [torus-glide hotspot.h](../products/torus-glide/ui/src/hotspot.h)
@@ -410,11 +413,12 @@ All items in this section are the owner's call: they set version numbers and wha
 - Fix: alias to `hba::core` as Torus Glide does ([tg/modulation.h:86](../products/torus-glide/core/include/tg/modulation.h#L86)). Accept up to one ulp of change on unmodulated octave-scale values.
 - Fixed: `tf/modulation.h` (301 lines to 190) takes `ModScale`, `ModDestInfo`, `ModRoute`, the destination tables and the domain helpers from `hba::core`, as Torus Glide does; `routeSend`, `modSums` and `modulated` forward to the shared ones with Tract Form's sources. The engine smooths in `modDomain` and moves by `fromModDomain`, which were already the same, so what plays is unchanged. The shared `applyModulation` returns the clamped base when nothing moves a destination, where Tract Form's went through `exp2(log2(x))`: at most an ulp of a double away, which the cast to float every caller makes (the modulation rings, `tf-render`'s metrics) rounds back to the same value. A route to an out-of-range destination now sends nothing instead of moving the last one; routes load by parameter key (`modDestFor`), so none arrives.
 
-**94. Continuum and Bench share DSP laws, an audition synth and lane ranges by copy.** (partly fixed)
+**94. Continuum and Bench share DSP laws, an audition synth and lane ranges by copy.** (fixed; the rest is the owner's call)
 - Where: [cn/dsp_law.h:44-150](../products/continuum/core/include/cn/dsp_law.h#L44-L150), [bn/dsp_law.h](../products/bench/core/include/bn/dsp_law.h), [continuum engine.cpp:88-264](../products/continuum/engine/src/engine.cpp#L88-L264), [bench engine.cpp:380](../products/bench/engine/src/engine.cpp#L380), [cn/params.h:325-327](../products/continuum/core/include/cn/params.h#L325-L327), [bn/params.h:442-444](../products/bench/core/include/bn/params.h#L442-L444)
 - Both `dsp_law.h` files repeat `TiltCoefs`, `TiltState`, `tiltResponse`, `postFilterResponse`, `postChainMagDb`, the `svf*` helpers and `lr4*Mag`. `AuditionSynth` is copied in both engines. Both `params.h` hard-code the lane speed and swing ranges (`0.25f, 4.0f` / `0.50f, 0.75f`), where Lineage uses `hba::dsp::kLaneSpeedMin` and its siblings.
 - Fix: move the tilt/SVF/LR4 magnitude laws and the audition synth into `modules/dsp` (or `plugin-host`), and use the `hba::dsp` lane constants. The values are identical, so recall is unchanged.
 - Partly fixed: The SVF, LR4 and tilt prototypes (`bilinearRatio`, `svfLp`/`Hp`/`Bp`/`Notch`/`Allpass`, `lr4Lp`/`Hp`, `TiltCoefs`, `TiltState`, `tiltResponse`) are one copy in `hba/dsp/svf_response.h`, which Lineage's laws use too. Both `params.h` read the lane ranges from `hba::dsp`. The two `AuditionSynth`s are not copies: their pluck arps differ in cutoff, resonance and pan, so merging them would change one product's audition loop, which is the owner's call. The filter laws built on the prototypes (`postFilterResponse`, `postChainMagDb`) stay in each product, with its own `FilterMode`.
+- Owner's call, 2026-12-08: one `AuditionSynth` for both changes one product's audition loop. Not planned without that decision. The filter laws stay with each product's `FilterMode`.
 
 **95. Datum and Strike Body copy the host preset menu.** (fixed)
 - Where: [datum PluginEditor.cpp:42](../products/datum/plugin/src/PluginEditor.cpp#L42), [strike-body PluginEditor.cpp:34](../products/strike-body/plugin/src/PluginEditor.cpp#L34), [plugin_editor.h:182](../modules/plugin-host/include/hba/host/plugin_editor.h#L182)
@@ -429,10 +433,11 @@ All items in this section are the owner's call: they set version numbers and wha
 - Partly fixed: The names are kept once, in `PluginModel::kStartingPoints`; the menu lists them and `applyArchetype` names the preset from them. A test checks the name a starting point gives.
 - Fixed: The render worker is one `hba::host::LatestRender` (`latest_render.h`), with Strike Body's rest between renders as a setting. Tested in the shared modules.
 
-**97. Pole Field and Torus Glide have largely parallel plugin layers.**
+**97. Pole Field and Torus Glide have largely parallel plugin layers.** (won't do)
 - Where: [pole-field plugin/src](../products/pole-field/plugin/src), [torus-glide plugin/src](../products/torus-glide/plugin/src)
 - `PluginModel.cpp` (about 290 of 365/390 lines differ) and `kit_model.cpp` (about 281 of 450/501) run in parallel, and `Telemetry.h`, `Parameters.cpp` and `Presets.cpp` are near-identical across products.
 - Fix: extract the common parts as the next product needs them.
+- Won't do as a change of its own, 2026-12-08: the fix is to extract a part when a product needs it, and that is how the shared parts left these layers since (`EditorBase`, `RouteStore`, `PresetLibrary`, `HostPrograms`, `PresetSaveFlow`).
 
 **98. Every product forwards its editor to the host by hand.** (fixed)
 - Where: each product's `ui/src/editor.cpp` (about 13 files)
@@ -440,10 +445,11 @@ All items in this section are the owner's call: they set version numbers and wha
 - Fix: adopt a kit-level forwarding base, or accept the copies.
 - Fixed: `hba::kit::EditorBase` ([kit/editor.h](../modules/visage-ui/include/hba/kit/editor.h)) holds what a host and the tools drive: attach, detach, size, the root frame, the Linux event loop, a PNG at the editor's default size or any other, and the Shell for the script runner. Every product's `Editor` derives from it and binds the Shell its implementation owns, and keeps only its own methods (focus, Cutline's fill view, Ligature's chord selection and so on). Valence also drops the nine off-screen forwards the other twelve had already dropped; its snapshot tool drives the Shell as theirs do. The four `DesignRect` constants stay with each product, since they are its layout. The base header declares only `visage::Frame` and `Shell`, so a plug-in still includes `editor.h` without Visage's headers.
 
-**99. The studio has two tanh soft clippers.**
-- Where: [svf.h:87](../modules/dsp/include/hba/dsp/svf.h#L87), [limiter.h:22](../modules/dsp/include/hba/dsp/limiter.h#L22)
+**99. The studio has two tanh soft clippers.** (checked)
+- Where: [svf.h:119](../modules/dsp/include/hba/dsp/svf.h#L119), [limiter.h:20](../modules/dsp/include/hba/dsp/limiter.h#L20)
 - `softS1Limit` (used by bench, torus-glide, pole-field, lineage, valence, and inside character.h, spice_drive.h, freq_shift.h and svf.h) and `softClip` match for finite input. They differ for NaN input (`softS1Limit` returns NaN, `softClip` 0) and for a ceiling at or below 1e-6 (`softS1Limit` passes x through).
 - Fix: merge them if those two cases may change; it touches many audio paths.
+- Checked 2026-12-08, kept: they are two laws, and do not match for finite input. `softS1Limit` is `ceiling * tanh(x / ceiling)`, which bends from zero (0.5 gives 0.462 at a ceiling of 1); `softClip` passes everything below its knee of 0.8 unchanged and bends only above it (0.5 gives 0.5). Making one of the other would change the level and harmonics of every stage that calls it.
 
 **100. Datum and Ligature compute one-pole coefficients by hand.** (fixed)
 - Where: [datum engine.cpp:703](../products/datum/engine/src/engine.cpp#L703), [:819](../products/datum/engine/src/engine.cpp#L819), [:1154](../products/datum/engine/src/engine.cpp#L1154), [sketch_synth.h:246](../products/ligature/engine/src/sketch_synth.h#L246); shared [control.h:24](../modules/dsp/include/hba/dsp/control.h#L24)
@@ -451,7 +457,7 @@ All items in this section are the owner's call: they set version numbers and wha
 - Fix: switch, and re-baseline any bit-exact tests.
 - Fixed: The four sites call `hba::dsp::onePoleCoef`. No test held their last bit: Datum's bit-exact tests compare the engine with itself across block sizes and routes, and still pass.
 
-**101. Products keep their own smoother, `hzToMidi` and `toDb`.** (partly fixed)
+**101. Products keep their own smoother, `hzToMidi` and `toDb`.** (fixed; the rest kept)
 - Where: [valence engine.cpp:80](../products/valence/engine/src/engine.cpp#L80), [torus-glide played.h:177](../products/torus-glide/ui/src/played.h#L177), [prism-vein pictures.h:25](../products/prism-vein/ui/src/pictures.h#L25), [torus-glide deck.cpp:51](../products/torus-glide/ui/src/deck.cpp#L51), [datum deck.cpp:56](../products/datum/ui/src/deck.cpp#L56), [datum hit_view.cpp:41](../products/datum/ui/src/hit_view.cpp#L41)
 - Valence's `Smoother` starts from 0, whereas `hba::dsp::Smoother` jumps to the first value it sees. Torus Glide's `hzToMidi` floors at 1e-3, `pitch.h` at 1e-6. The four `toDb` helpers floor at 1e-9; the shared `gainToDb` floors at 1e-30 and `probe::toDb` at 1e-12. Each switch changes a start-up ramp or what a meter reads at silence.
 - Fix: switch where the difference is acceptable, one product at a time.

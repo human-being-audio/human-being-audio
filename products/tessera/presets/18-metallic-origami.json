@@ -1,0 +1,148 @@
+{
+    "schemaVersion": 1,
+    "product": "tessera",
+    "name": "Metallic Origami",
+    "category": "IDM",
+    "params": {
+        "source": "Bowed Metal",
+        "mapMode": "Timbre",
+        "cursorX": 0.74,
+        "cursorY": 0.64,
+        "radius": 0.24,
+        "orbitShape": "Figure-8",
+        "orbitRate": 0.48,
+        "orbitDepth": 0.3,
+        "orbitSync": "Free",
+        "orbitBars": "2 Bars",
+        "grainMode": "Cloud",
+        "grainSizeMs": 36.0,
+        "density": 5.2,
+        "smoothness": 0.44,
+        "pitchLock": 1.0,
+        "grainPitch": 0.0,
+        "shimmer": 0.0,
+        "shimmerMode": "Oct +12",
+        "stereoSpread": 1.35,
+        "attackSnap": 0.35,
+        "jitter": 0.24,
+        "reverseProb": 0.0,
+        "freeze": false,
+        "cellNorm": 0.72,
+        "filterModel": "Morph",
+        "filterCutoff": 4200.0,
+        "filterRes": 0.32,
+        "filterShape": 0.32,
+        "filterEnvAmt": 0.22,
+        "filterKeyTrack": 0.35,
+        "warmth": 0.28,
+        "subLevel": 0.16,
+        "subSplitHz": 110.0,
+        "subOctave": "-1 Oct",
+        "subLock": true,
+        "ampAttack": 12.0,
+        "ampDecay": 260.0,
+        "ampSustain": 0.85,
+        "ampRelease": 780.0,
+        "envAttack": 18.0,
+        "envDecay": 340.0,
+        "envSustain": 0.35,
+        "envRelease": 420.0,
+        "velSens": 0.45,
+        "haloMix": 0.36,
+        "haloDecay": 2200.0,
+        "haloDamp": 8600.0,
+        "haloShimmer": 0.24,
+        "haloWidth": 1.45,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 18.0,
+        "bendRange": "\u00b12 st",
+        "octave": 0,
+        "limit": true,
+        "ceiling": -0.5,
+        "outputGain": 6.0,
+        "motion": 1.0
+    },
+    "macroNames": [
+        "Fold",
+        "Metal",
+        "Grain",
+        "Orbit",
+        "Drive",
+        "Reverse",
+        "Sub",
+        "Halo"
+    ],
+    "modMatrix": [
+        {
+            "source": "Orbit Y",
+            "dest": "filterShape",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterCutoff",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterShape",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 2",
+            "dest": "cursorX",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 2",
+            "dest": "cursorY",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 3",
+            "dest": "grainSizeMs",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 3",
+            "dest": "density",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 4",
+            "dest": "orbitDepth",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 4",
+            "dest": "radius",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 5",
+            "dest": "warmth",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 6",
+            "dest": "reverseProb",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDecay",
+            "amount": 0.45
+        }
+    ]
+}

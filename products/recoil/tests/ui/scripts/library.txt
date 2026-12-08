@@ -1,0 +1,80 @@
+# The library's file actions on the player's own presets (a scratch folder: one at the top, two in a "Drops"
+# sub-folder, which reads as a category). The harness answers the dialogs: a rename adds " Renamed".
+focus 6
+tick 30
+expect presets.in.Drops 2
+expect presets.in.User 1
+
+# A factory preset is not a file: Rename, Export and Move to Trash do nothing for it, and neither does F2
+down 148 537
+up 148 537
+tick 5
+down 259 728
+up 259 728
+down 169 728
+up 169 728
+down 363 728
+up 363 728
+tick 5
+expect files.exported 0
+expect files.trashed 0
+expect presets.count 39
+
+# The Drops tab, its first preset picked: the actions are on
+down 712 497
+up 712 497
+tick 10
+down 148 537
+up 148 537
+tick 20
+
+# Rename (the footer), then F2 on the renamed one, picked again
+down 259 728
+up 259 728
+tick 10
+expect presets.named.Neuro_Slam 0
+expect presets.named.Neuro_Slam_Renamed 1
+expect presets.in.Drops 2
+down 148 537
+up 148 537
+tick 5
+key F2
+tick 10
+expect presets.named.Neuro_Slam_Renamed_Renamed 1
+
+# Delete moves it to the trash
+down 148 537
+up 148 537
+tick 5
+key Delete
+tick 10
+expect files.trashed 1
+expect presets.in.Drops 1
+expect presets.count 38
+
+# Export the one left, import a file, show the folder
+down 148 537
+up 148 537
+tick 5
+down 169 728
+up 169 728
+expect files.exported 1
+down 82 728
+up 82 728
+tick 10
+expect presets.named.Imported_Drop 1
+expect presets.in.User 2
+down 497 728
+up 497 728
+expect folder.shown 1
+
+# At rest after the file actions, with the footer showing, nothing redraws
+tick 240
+still 120
+
+# The right-click menu on a preset
+right 1
+down 148 537
+up 148 537
+right 0
+tick 10

@@ -324,6 +324,27 @@ class CatalogueNameTests(unittest.TestCase):
                       "its '## The marks' section. Add these names to the list of product names there, in "
                       "studio.json's order:\n" + "\n".join(gaps))
 
+    def test_agents_guide_lists_every_product(self):
+        gaps = repo_rules.product_list_gaps()
+        if gaps:
+            self.fail(f"{repo_rules.AGENTS_GUIDE}'s `products/` list names every product in studio.json, one "
+                      "bullet each: \"  - `<slug>` — <what it is, from the product's README> (JUCE 9 + Visage 1.0)\". "
+                      "Add a bullet for each missing product at the end of the list, remove any for a product "
+                      "studio.json no longer has, and name the product in the studio kit paragraph's list of "
+                      "products built on it:\n" + "\n".join(gaps))
+
+    def test_product_list_gaps_name_each_product_left_out(self):
+        studio = json.dumps({"products": {"ab": {"name": "Ab"}, "cd": {"name": "Cd"}, "ef": {"name": "Ef"}}})
+        guide = ("# Guide\n- `modules/`: `ab` — not this list\n- `products/`:\n  - `ab` — An instrument\n"
+                 "  - `gone` — Left the catalogue\n  - `cd`: no dash, not a bullet\n- `factory/`: `ef` — elsewhere\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {"studio.json": studio, repo_rules.AGENTS_GUIDE: guide})
+            self.assertEqual(repo_rules.product_list_gaps(root),
+                             ["missing: cd", "missing: ef", "not in studio.json: gone"])
+            (root / repo_rules.AGENTS_GUIDE).write_text(guide.replace("`products/`", "`items/`"), encoding="utf-8")
+            self.assertEqual(repo_rules.product_list_gaps(root), ["AGENTS.md: no '- `products/`:' list"])
+
     def test_catalogue_name_gaps_name_each_product_left_out(self):
         studio = json.dumps({"products": {"ab": {"name": "Ab", "tier": "paid",
                                                  "companions": {"AbLink": {"name": "Ab Link"},
@@ -724,7 +745,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         platforms = {
             "macos": {"minimum": "12", "architectures": ["arm64", "x86_64"], "formats": ["VST3", "AU"],
                       "runner": "macos-26"},
-            "windows": {"architectures": ["x64"], "formats": ["VST3", "AU"], "runner": "windows-2025"},
+            "windows": {"minimum": "10", "architectures": ["x64"], "formats": ["VST3", "AU"],
+                        "runner": "windows-2025"},
             "linux": {"architectures": ["x86_64"], "formats": ["VST3"], "runner": "ubuntu-26.04",
                       "runsOn": [{"image": "ubuntu:24.04"}]},
         }
@@ -739,14 +761,19 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     {"name": "release", "cacheVariables": {"CMAKE_OSX_ARCHITECTURES": "arm64"}}]}),
                 ".github/workflows/release.yml": "    matrix:\n        os: [macos-26, ubuntu-26.04]\n",
                 "factory/release/release.py": '"-ubuntu-26.04-aarch64.tar.gz"',
+                "cmake/StudioDependencies.cmake": "CPMAddPackage(\n        NAME JUCE\n        VERSION 9.0.6\n",
             })
             gaps = "\n".join(repo_rules.platform_requirement_gaps(files, root))
+            (root / "cmake/StudioDependencies.cmake").write_text("NAME JUCE\n        VERSION 10.0.0\n")
+            unknown = "\n".join(repo_rules.platform_requirement_gaps(files, root))
         for expected in ("CMAKE_OSX_DEPLOYMENT_TARGET is not macOS 12", "CMAKE_OSX_ARCHITECTURES is not arm64;x86_64",
                          "the package matrix is not macos-26, ubuntu-26.04, windows-2025",
                          "cmake/ubuntu-26.04-packages.txt is missing", "doesn't name ubuntu:26.04",
                          "not named *-ubuntu-26.04-x86_64.tar.gz", "only platforms.macos can list AU",
-                         "builds CLAP, LV2, which no platform", "builds CLAP, which studio.json's formatsNotOffered"):
+                         "builds CLAP, LV2, which no platform", "builds CLAP, which studio.json's formatsNotOffered",
+                         "platforms.windows.minimum is not 10 version 1607, the oldest Windows JUCE 9.0.6 runs on"):
             self.assertIn(expected, gaps)
+        self.assertIn("JUCE 10.0.0 has no row in repo_rules.JUCE_WINDOWS_MINIMUM", unknown)
 
     def test_tail_test_gaps_skip_tested_and_tailless_products(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1394,11 +1421,6 @@ class CacheSaveTests(unittest.TestCase):
                       "`uses: actions/cache/save` and `key: ${{ steps.<id>.outputs.cache-primary-key }}`:\n"
                       + "\n".join(gaps))
 
-    def test_the_to_do_list_names_only_workflows_that_still_save_from_every_branch(self):
-        for path in repo_rules.CACHE_SAVES_TO_DO:
-            self.assertTrue(repo_rules.cache_save_gaps(workflows=(path,), to_do=()),
-                            f"{path} saves caches from main alone now: take it off repo_rules.CACHE_SAVES_TO_DO")
-
     def test_cache_save_rule_names_the_step_that_saves_from_every_branch(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1575,6 +1597,105 @@ class TestParallelismTests(unittest.TestCase):
                 "products/loose/CMakePresets.json: no `dev` test preset",
                 "products/loose/CMakePresets.json: no `check` workflow preset",
                 "products/loose/CMakePresets.json: test preset `ci` does not set execution.jobs"])
+
+
+class WorkflowPinTests(unittest.TestCase):
+    def test_release_workflows_take_every_action_by_commit(self):
+        files = repo_rules.tracked_files()
+        self.assertIn(".github/workflows/release.yml", repo_rules.release_workflows(files))
+        self.assertIn(".github/workflows/bundle.yml", repo_rules.release_workflows(files))
+        hits = repo_rules.unpinned_release_actions(files)
+        if hits:
+            self.fail("A workflow with a job in the release environment, or one it calls, holds the signing, store "
+                      "and archive secrets, so it takes each action by a commit that cannot move. Pin it to the "
+                      "full SHA of the tag you mean, with that tag's exact version after it, as "
+                      "`uses: actions/checkout@<40-hex sha> # v7.0.1`; Dependabot keeps both up to date. "
+                      "`gh api repos/<owner>/<repo>/git/ref/tags/<tag>` gives the SHA (for an annotated tag, "
+                      "follow its object to the commit):\n" + "\n".join(hits))
+
+    def test_workflows_take_the_windows_toolchain_versions_from_the_pin_script(self):
+        hits = repo_rules.windows_pin_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("cmake/windows-release.ps1 pins the Windows LLVM and ccache, with their digests, so a bump "
+                      "is one edit there. A workflow names their caches by its output: run "
+                      "`./cmake/windows-release.ps1 -Pins >> $env:GITHUB_OUTPUT` in a step with `id: pins` and "
+                      "key the caches `llvm-win64-${{ steps.pins.outputs.llvm }}` and "
+                      "`ccache-win64-${{ steps.pins.outputs.ccache }}`:\n" + "\n".join(hits))
+
+    def test_pin_rules_name_each_problem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sha = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+            files = _write_tree(root, {
+                ".github/workflows/release.yml": (
+                    "jobs:\n  package:\n    environment: release\n    steps:\n"
+                    f"      - uses: actions/checkout@{sha} # v7.0.1\n"
+                    "      - uses: actions/cache@v6\n"
+                    f"      - uses: actions/setup-node@{sha}\n"
+                    "      - uses: actions/setup-python@main # v7.1.0\n"
+                    "      - uses: ./.github/actions/local\n"
+                    "  publish:\n    uses: ./.github/workflows/publish.yml\n"),
+                ".github/workflows/publish.yml": "jobs:\n  p:\n    steps:\n      - uses: actions/attest@v4\n",
+                ".github/workflows/store.yml": (
+                    "jobs:\n  s:\n    environment:\n      name: release\n    steps:\n"
+                    "      - uses: 'actions/checkout@v7'\n"),
+                ".github/workflows/native.yml": (
+                    "jobs:\n  w:\n    steps:\n      - uses: actions/checkout@v7\n"
+                    "          key: llvm-win64-${{ steps.pins.outputs.llvm }}\n"
+                    "          key: llvm-win64-23.1.6\n"
+                    "          key: ccache-win64-4.14.4\n"
+                    "        run: echo LLVM 23.1.7 or 23.1.70\n"
+                    "        run: curl -O .../llvmorg-24.1.0/LLVM-24.1.0-win64.msi\n"
+                    # bundle.yml reads an older release tag's pins out of its script's download names.
+                    "          $llvm = [regex]::Match($text, 'LLVM-(\\d+\\.\\d+\\.\\d+)-win64')\n"
+                    "          $ccache = [regex]::Match($text, 'ccache-(\\d+\\.\\d+(?:\\.\\d+)?)-windows-x86_64')\n"),
+                "cmake/windows-release.ps1": "$llvmVersion = '23.1.7'\n$ccacheVersion = '4.14.4'\n",
+            })
+            self.assertEqual(repo_rules.release_workflows(files, root), [
+                ".github/workflows/publish.yml", ".github/workflows/release.yml", ".github/workflows/store.yml"])
+            self.assertEqual(repo_rules.unpinned_release_actions(files, root), [
+                ".github/workflows/publish.yml:4: - uses: actions/attest@v4",
+                ".github/workflows/release.yml:6: - uses: actions/cache@v6",
+                f".github/workflows/release.yml:7: - uses: actions/setup-node@{sha}",
+                ".github/workflows/release.yml:8: - uses: actions/setup-python@main # v7.1.0",
+                ".github/workflows/store.yml:6: - uses: 'actions/checkout@v7'"])
+            self.assertEqual(repo_rules.windows_pin_hits(files, root), [
+                ".github/workflows/native.yml:6: key: llvm-win64-23.1.6",
+                ".github/workflows/native.yml:7: key: ccache-win64-4.14.4",
+                ".github/workflows/native.yml:8: run: echo LLVM 23.1.7 or 23.1.70",
+                ".github/workflows/native.yml:9: run: curl -O .../llvmorg-24.1.0/LLVM-24.1.0-win64.msi"])
+            (root / "cmake/windows-release.ps1").write_text("$llvm = '23.1.7'\n")
+            self.assertEqual(repo_rules.windows_pin_hits(files, root), [
+                "cmake/windows-release.ps1: no $llvmVersion = '<version>' or $ccacheVersion = '<version>' line"])
+
+
+class CacheKeyTests(unittest.TestCase):
+    def test_the_workflows_spell_a_shared_cache_key_one_way(self):
+        hits = repo_rules.cache_key_drift(repo_rules.tracked_files())
+        if hits:
+            self.fail("A cache two workflows name is one cache only while they spell its key alike: a copy that "
+                      "drifts misses what the others saved, saves its own, and both count towards the "
+                      "repository's 10 GB. Copy the key from the place named (or, where two keys are meant to "
+                      "differ, start them with different names):\n" + "\n".join(hits))
+
+    def test_cache_key_drift_names_the_odd_spelling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            key = "cpm-v3-${{ runner.os }}-${{ hashFiles('cmake/CPM.cmake') }}"
+            files = _write_tree(root, {
+                ".github/workflows/a.yml": f"jobs:\n  a:\n    steps:\n      - with:\n          key: {key}\n",
+                ".github/workflows/b.yml": (
+                    f"jobs:\n  b:\n    steps:\n      - with:\n          key: {key}\n"
+                    "      - with:\n          key: ${{ steps.cpm.outputs.cache-primary-key }}\n"
+                    "      - with:\n          key: ccache-universal-release-v1-${{ inputs.product }}\n"),
+                ".github/workflows/c.yml": (
+                    "jobs:\n  c:\n    steps:\n"
+                    "      - with:\n          key: cpm-v3-${{ runner.os }}-${{ hashFiles('cmake/CPM.cmake', 'x') }}\n"
+                    "      - with:\n          key: ccache-universal-release-v1-${{ matrix.product.slug }}\n"
+                    "      - with:\n          key: pluginval-v1\n"),
+            })
+            self.assertEqual(repo_rules.cache_key_drift(files, root), [
+                ".github/workflows/c.yml:5: `cpm-v3` is not spelled as at .github/workflows/a.yml:5"])
 
 
 if __name__ == "__main__":

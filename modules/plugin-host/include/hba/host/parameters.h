@@ -18,6 +18,29 @@ inline juce::String toJuce(std::string_view utf8) {
     return juce::String::fromUTF8(utf8.data(), static_cast<int>(utf8.size()));
 }
 
+// A saved value loads back as itself, bit for bit, so saving again writes the same state (clap-validator's
+// state-reproducibility-binary): JUCE keeps a parameter's real value and takes it to 0..1 and back on every load, and
+// a skewed or logarithmic range's two float conversions are not exact inverses. So every value the parameter takes is
+// snapped to where that round trip settles; both conversions are monotonic, so it does, in a step or two. A stepped
+// range already snaps to its steps.
+inline juce::NormalisableRange<float> withRoundTripSnap(juce::NormalisableRange<float> raw) {
+    if (raw.interval > 0.0f)
+        return raw;
+    const auto settle = [raw](float value) {
+        value = raw.snapToLegalValue(value);
+        for (int step = 0; step < 8; ++step) {
+            const float next = raw.snapToLegalValue(raw.convertFrom0to1(raw.convertTo0to1(value)));
+            if (juce::exactlyEqual(next, value))
+                break;
+            value = next;
+        }
+        return value;
+    };
+    return {raw.start, raw.end, [raw](float, float, float norm) { return raw.convertFrom0to1(norm); },
+            [raw](float, float, float real) { return raw.convertTo0to1(real); },
+            [settle](float, float, float value) { return settle(value); }};
+}
+
 // Builds one JUCE parameter per spec. A spec needs key, name, kind (toggle / choice / continuous), def,
 // choices and automatable; makeRange(spec) gives a continuous parameter's NormalisableRange and
 // formatValue(spec, real) its display text.
@@ -45,7 +68,7 @@ makeParameterLayout(const SpecRangeT& specs, MakeRangeFn&& makeRange, FormatFn&&
                 pid, name, labels, static_cast<int>(spec.def),
                 juce::AudioParameterChoiceAttributes().withAutomatable(spec.automatable)));
         } else {
-            const juce::NormalisableRange<float> range = makeRange(spec);
+            const juce::NormalisableRange<float> range = withRoundTripSnap(makeRange(spec));
             auto attributes = juce::AudioParameterFloatAttributes()
                                   .withAutomatable(spec.automatable)
                                   .withStringFromValueFunction(

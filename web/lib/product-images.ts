@@ -8,7 +8,9 @@ import conduitImage from "../../products/conduit/press/screenshots/conduit-inter
 import crestlineImage from "../../products/crestline/press/screenshots/crestline-interface.png";
 import diptychImage from "../../products/diptych/press/screenshots/diptych-interface.png";
 import ligatureImage from "../../products/ligature/press/screenshots/ligature-interface.png";
+import recoilImage from "../../products/recoil/press/screenshots/recoil-interface.png";
 import remanenceImage from "../../products/remanence/press/screenshots/remanence-interface.png";
+import tesseraImage from "../../products/tessera/press/screenshots/tessera-interface.png";
 import type { ProductSlug } from "./catalog.ts";
 
 export const PRODUCT_IMAGES: Partial<Record<ProductSlug, StaticImageData>> = {
@@ -18,5 +20,7 @@ export const PRODUCT_IMAGES: Partial<Record<ProductSlug, StaticImageData>> = {
   crestline: crestlineImage,
   diptych: diptychImage,
   ligature: ligatureImage,
+  recoil: recoilImage,
   remanence: remanenceImage,
+  tessera: tesseraImage,
 };

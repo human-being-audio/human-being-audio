@@ -12,6 +12,7 @@ import {
   STUDIO,
 } from "../lib/catalog.ts";
 import { changelogPath } from "../lib/changelog.ts";
+import { FAQ_CREDIT_PATH } from "../lib/faq.ts";
 import { PICKER_GUIDE } from "../lib/guide.ts";
 import { NEXT_EDITION_PROMISE } from "../lib/legal.ts";
 import { PRODUCT_MEDIA } from "../lib/media.ts";
@@ -301,6 +302,12 @@ const Page = async () => {
               plug-in released in {EDITION}, with one installer per platform
               where you tick the plugins you want. You keep it, and updates to
               every plugin in it, for good. {NEXT_EDITION_PROMISE}
+            </p>
+            <p>
+              Bought single plugins already? What you paid for them counts in
+              full towards {nameOf(BUNDLE)}, up to its price: ask us and we send
+              you a code that works once.{" "}
+              <Link href={FAQ_CREDIT_PATH}>How the credit works</Link>.
             </p>
             {}
             <ul

@@ -37,7 +37,7 @@
     },
     "windows": {
       "name": "Windows",
-      "minimum": "10",
+      "minimum": "10 version 1607",
       "architectures": [
         "x64"
       ],
@@ -98,6 +98,9 @@
         "libxkbcommon.so.0": "libxkbcommon0",
         "libXrandr.so.2": "libxrandr2",
         "libXss.so.1": "libxss1"
+      },
+      "optionalLibraries": {
+        "libjack.so.0": "libjack-jackd2-0|libjack0"
       }
     }
   },
@@ -301,6 +304,28 @@
       "bundle": "com.humanbeingmusic.crestline",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Crst",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19,
+      "firstEdition": 2027
+    },
+    "recoil": {
+      "name": "Recoil",
+      "artifacts": "plugin/Recoil_artefacts/Release",
+      "bundle": "com.humanbeingmusic.recoil",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Rcil",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19,
+      "firstEdition": 2027
+    },
+    "tessera": {
+      "name": "Tessera",
+      "artifacts": "plugin/Tessera_artefacts/Release",
+      "bundle": "com.humanbeingmusic.tessera",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Tsra",
       "license": "AGPL-3.0-or-later",
       "tier": "paid",
       "price": 19,

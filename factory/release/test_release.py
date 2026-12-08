@@ -155,6 +155,8 @@ class ProductIdentityTests(unittest.TestCase):
             "aperture": ("ABCDEF019182FAEB48626D7541707274", "ABCDEF011234ABCD48626D7541707274"),
             "remanence": ("ABCDEF019182FAEB48626D75526D6E6E", "ABCDEF011234ABCD48626D75526D6E6E"),
             "crestline": ("ABCDEF019182FAEB48626D7543727374", "ABCDEF011234ABCD48626D7543727374"),
+            "recoil": ("ABCDEF019182FAEB48626D755263696C", "ABCDEF011234ABCD48626D755263696C"),
+            "tessera": ("ABCDEF019182FAEB48626D7554737261", "ABCDEF011234ABCD48626D7554737261"),
         }
         self.assertEqual(set(expected), set(release.PRODUCTS))
         for slug, pair in expected.items():
@@ -229,15 +231,22 @@ class InstallerPluginTests(unittest.TestCase):
                                   f"({item['bundle']}.<suffix>) and pluginCode, read them with "
                                   f"hba_companion({slug} {target}) before juce_add_plugin({target} ...) and build it "
                                   "with FORMATS VST3 AU. Every packager installs each plug-in release.py plugins lists.")
+                    # JUCE builds no CLAP: hba_product's directory wraps each of its plug-ins in one (hba_clap_plugins).
+                    self.assertRegex(text, r"(?m)^[ \t]*hba_product\(",
+                                     f"{where}: {target} is in {item['name']}'s installers as a CLAP too, which only "
+                                     "the directory that calls hba_product builds (hba_clap_plugins in "
+                                     "cmake/StudioProduct.cmake): add the plug-in beside the product's own")
                     variable = "HBA_" if plugin["key"] == slug else "HBA_companion_"
                     for keyword, field in (("PRODUCT_NAME", "name"), ("BUNDLE_ID", "bundle"), ("PLUGIN_CODE", "pluginCode")):
                         self.assertRegex(arguments, rf'\b{keyword}\s+"\$\{{{variable}{field}\}}"',
                                          f"{where}: {target} takes its {keyword} from studio.json, ${{{variable}{field}}}, "
                                          "the identity its installers and checks expect")
                     formats = FORMATS.search(arguments)
-                    self.assertEqual(formats[1].split() if formats else [], plugin["formats"],
+                    juce = [fmt for fmt in plugin["formats"] if fmt != "CLAP"]
+                    self.assertEqual(formats[1].split() if formats else [], juce,
                                      f"{where}: {item['name']}'s installers hold {target} as "
-                                     f"{' '.join(plugin['formats'])}; build exactly those FORMATS")
+                                     f"{' '.join(plugin['formats'])}; build exactly FORMATS {' '.join(juce)} "
+                                     "(hba_clap_plugins makes the CLAP)")
                     if variable == "HBA_companion_":
                         self.assertIn(f"hba_companion({slug} {target})", text[:text.index(f"juce_add_plugin({target}")],
                                       f"{where}: call hba_companion({slug} {target}) before juce_add_plugin({target} ...)")
@@ -272,12 +281,13 @@ class InstallerPluginTests(unittest.TestCase):
     def test_a_companion_has_its_products_bundle_id_and_no_app(self):
         item = release.product("ligature")
         own, link = release.plugins(item)
-        self.assertEqual((own["key"], own["formats"]), ("ligature", ["VST3", "AU", "Standalone"]))
+        self.assertEqual((own["key"], own["formats"]), ("ligature", ["VST3", "AU", "CLAP", "Standalone"]))
         self.assertEqual((link["key"], link["name"], link["formats"], link["artifacts"]),
-                         ("ligature-link", "Ligature Link", ["VST3", "AU"], "plugin/LigatureLink_artefacts/Release"))
+                         ("ligature-link", "Ligature Link", ["VST3", "AU", "CLAP"], "plugin/LigatureLink_artefacts/Release"))
         self.assertEqual([file for _, file in release.mac_packages("ligature", item["bundle"], [own, link])],
-                         ["ligature-vst3.pkg", "ligature-au.pkg", "ligature-app.pkg", "ligature-link-vst3.pkg",
-                          "ligature-link-au.pkg", "ligature-notices.pkg"])
+                         ["ligature-vst3.pkg", "ligature-au.pkg", "ligature-clap.pkg", "ligature-app.pkg",
+                          "ligature-link-vst3.pkg", "ligature-link-au.pkg", "ligature-link-clap.pkg",
+                          "ligature-notices.pkg"])
         for bundle in ("com.humanbeingmusic.link", "com.humanbeingmusic.ligature.Link", "com.humanbeingmusic.ligature"):
             broken = dict(item, companions={"LigatureLink": dict(item["companions"]["LigatureLink"], bundle=bundle)})
             with self.subTest(bundle=bundle), self.assertRaises(ValueError):
@@ -294,6 +304,36 @@ class InstallerPluginTests(unittest.TestCase):
                                              plugins=["ligature", "ligature-link"]))
         self.assertEqual([plugin["key"] for plugin in release.plugins(new)], ["ligature", "ligature-link"])
 
+    def test_a_release_holds_only_the_formats_its_record_lists(self):
+        # A release from before CLAP built none, and its record names no formats; release.record names them since.
+        item = release.product("ligature")
+        downloads = {"linux": {"file": "Ligature-2.1.1.tar.gz"}}
+        keys = ["ligature", "ligature-link"]
+        old = release.from_record(item, dict(product="ligature", version="2.1.1", downloads=downloads, plugins=keys))
+        self.assertEqual([plugin["formats"] for plugin in release.plugins(old)],
+                         [["VST3", "AU", "Standalone"], ["VST3", "AU"]])
+        self.assertEqual(release.installs(release.plugins(old)[0], "windows"), "the VST3 plug-in and the standalone app")
+        new = release.from_record(item, dict(product="ligature", version="2.2.0", downloads=downloads, plugins=keys,
+                                             formats=list(release.FORMATS)))
+        self.assertEqual([plugin["formats"] for plugin in release.plugins(new)],
+                         [["VST3", "AU", "CLAP", "Standalone"], ["VST3", "AU", "CLAP"]])
+        with self.assertRaises(ValueError):
+            release.from_record(item, dict(product="ligature", version="2.2.0", downloads=downloads, formats=["AAX"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp)
+            current = dict(item, assets={"linux": "Ligature.tar.gz"})
+            (dist / "Ligature.tar.gz").write_bytes(b"archive")
+            release.record(current, dist, "c" * 40)
+            recorded = json.loads((dist / "release.json").read_text())
+            self.assertEqual(recorded["formats"], list(release.FORMATS))
+            self.assertEqual(release.plugins(release.from_record(item, recorded)), release.plugins(item))
+
+    def test_installs_names_what_each_platforms_installer_puts_in_place(self):
+        own = release.plugins(release.product("ligature"))[0]
+        self.assertEqual(release.installs(own, "macos"), "the Audio Unit, VST3 and CLAP plug-ins and the standalone app")
+        self.assertEqual(release.installs(own, "windows"), "the VST3 and CLAP plug-ins and the standalone app")
+        self.assertEqual(release.installs(dict(own, formats=["VST3"]), "linux"), "the VST3 plug-in")
+
     def test_stage_lays_out_every_plug_in_for_each_platforms_installer(self):
         item = release.product("ligature")
         names = {"macos": ("Ligature.app", "Ligature"), "windows": ("Ligature.exe",), "linux": ("Ligature",)}
@@ -308,10 +348,16 @@ class InstallerPluginTests(unittest.TestCase):
                         (folder / f"{plugin['name']}.app/Contents").mkdir(parents=True)
                         for file in (f"{plugin['name']}.exe", plugin["name"]):
                             (folder / file).write_text(file)
+                        # A bundle on macOS, one library file elsewhere.
+                        if platform == "macos":
+                            (folder / f"{plugin['name']}.clap/Contents").mkdir(parents=True)
+                        else:
+                            (folder / f"{plugin['name']}.clap").write_text("clap")
                 (payload / "stale").mkdir(parents=True)
                 release.stage(item, platform, build, payload)
                 staged = sorted(str(path.relative_to(payload)) for path in payload.glob("*/*"))
-                expected = ["VST3/Ligature Link.vst3", "VST3/Ligature.vst3"] + [f"Standalone/{names[platform][0]}"]
+                expected = ["VST3/Ligature Link.vst3", "VST3/Ligature.vst3", "CLAP/Ligature Link.clap",
+                            "CLAP/Ligature.clap", f"Standalone/{names[platform][0]}"]
                 if platform == "macos":
                     expected += ["AU/Ligature Link.component", "AU/Ligature.component"]
                 self.assertEqual(staged, sorted(expected))
@@ -320,7 +366,8 @@ class InstallerPluginTests(unittest.TestCase):
 
     def test_windows_installer_installs_and_removes_each_companion(self):
         ligature = release.nsis(release.plugins(release.product("ligature")), "Ligature manual.html")
-        self.assertIn('!define INSTALLS "the VST3 plug-in and standalone app, with Ligature Link"', ligature)
+        self.assertIn('!define INSTALLS "the VST3 and CLAP plug-ins and the standalone app, with Ligature Link"',
+                      ligature)
         install = ligature[ligature.index("!macro InstallCompanions"):ligature.index("!macro RemoveCompanions")]
         self.assertIn('!insertmacro InstallCompanion "Ligature Link"', install)
         self.assertIn('!insertmacro RemoveCompanion "Ligature Link"', ligature[ligature.index("!macro RemoveCompanions"):])
@@ -332,10 +379,20 @@ class InstallerPluginTests(unittest.TestCase):
         install, uninstall = nsi.split('Section "Uninstall"')
         self.assertIn("!insertmacro InstallCompanions", install)
         self.assertIn("!insertmacro RemoveCompanions", uninstall)
+        # The CLAPs go into the system CLAP folder, the product's own and each companion's, and leave with them.
+        companion = nsi[nsi.index("!macro InstallCompanion _NAME"):nsi.index('!include "$%PLUGIN_COMPANIONS%"')]
+        for text in (install, companion):
+            self.assertIn('SetOutPath "$COMMONFILES64\\CLAP"', text)
+        self.assertIn(r'File "$%PAYLOAD%\CLAP\${NAME}.clap"', install)
+        self.assertIn(r'File "$%PAYLOAD%\CLAP\${_NAME}.clap"', companion)
+        self.assertIn(r'Delete "$COMMONFILES64\CLAP\${NAME}.clap"', uninstall)
+        self.assertIn(r'Delete "$COMMONFILES64\CLAP\${_NAME}.clap"', companion)
         files = release.sign_list(release.plugins(release.product("ligature")), "D:\\payload")
         self.assertEqual(files, ["D:\\payload\\Standalone\\Ligature.exe",
                                  "D:\\payload\\VST3\\Ligature.vst3\\Contents\\x86_64-win\\Ligature.vst3",
-                                 "D:\\payload\\VST3\\Ligature Link.vst3\\Contents\\x86_64-win\\Ligature Link.vst3"])
+                                 "D:\\payload\\CLAP\\Ligature.clap",
+                                 "D:\\payload\\VST3\\Ligature Link.vst3\\Contents\\x86_64-win\\Ligature Link.vst3",
+                                 "D:\\payload\\CLAP\\Ligature Link.clap"])
 
     def test_mac_distribution_requires_macos_minimum_and_offers_selectable_formats(self):
         expected_min = release.macos_min_version()
@@ -351,9 +408,9 @@ class InstallerPluginTests(unittest.TestCase):
                 self.assertIsNotNone(os_version)
                 self.assertEqual(os_version.get("min"), expected_min)
                 outline = [line.get("choice") for line in root.find("choices-outline")]
-                self.assertEqual(outline, ["au", "vst3", "app", "notices"])
+                self.assertEqual(outline, ["au", "vst3", "clap", "app", "notices"])
                 choices = {c.get("id"): c for c in root.findall("choice")}
-                for fmt_id in ("au", "vst3", "app"):
+                for fmt_id in ("au", "vst3", "clap", "app"):
                     self.assertEqual((choices[fmt_id].get("visible"), choices[fmt_id].get("start_selected")),
                                      ("true", "true"))
                 self.assertEqual((choices["notices"].get("visible"), choices["notices"].get("enabled"),
@@ -362,6 +419,8 @@ class InstallerPluginTests(unittest.TestCase):
                                  [f"{p['bundle']}.au" for p in found if "AU" in p["formats"]])
                 self.assertEqual([ref.get("id") for ref in choices["vst3"].findall("pkg-ref")],
                                  [f"{p['bundle']}.vst3" for p in found if "VST3" in p["formats"]])
+                self.assertEqual([ref.get("id") for ref in choices["clap"].findall("pkg-ref")],
+                                 [f"{p['bundle']}.clap" for p in found])
                 self.assertEqual([ref.get("id") for ref in choices["app"].findall("pkg-ref")],
                                  [f"{p['bundle']}.app" for p in found if "Standalone" in p["formats"]])
                 self.assertEqual([ref.get("id") for ref in choices["notices"].findall("pkg-ref")],
@@ -383,14 +442,18 @@ class InstallerPluginTests(unittest.TestCase):
         # Each holds or checks every plug-in only by reading the list; naming $NAME's bundle alone would leave out the
         # companions.
         wiring = {
-            "factory/release/macos-components.sh": ['done 3< <(python3 "$repo/factory/release/release.py" plugins "$PRODUCT")'],
+            "factory/release/macos-components.sh": ['python3 "$repo/factory/release/release.py" plugins "$PRODUCT"',
+                                                    "done 3< <(plugin_list)"],
+            "factory/release/macos-bundle.sh": ['bundle.py" product-plugins "$manifest" "$slug"',
+                                                'PLUGIN_LIST="$work/plugins-$slug"'],
             "factory/release/macos.sh": ['python3 "$repo/factory/release/release.py" mac-distribution "$PRODUCT" > "$work/distribution.xml"'],
             "factory/release/notarize.sh": ['macos.sh "$PAYLOAD"', 'done 3< <(python3 factory/release/release.py plugins "$PRODUCT")'],
             "factory/release/linux.sh": ['done 3< <(python3 factory/release/release.py plugins "$PRODUCT")'],
             "factory/release/linux-bundle.sh": ['bundle.py" plugins "$manifest"'],
             "factory/release/macos-bundle-test.sh": ['bundle.py" plugins "$manifest"'],
             "factory/release/windows-test.ps1": ["python factory/release/release.py plugins $env:PRODUCT"],
-            "factory/release/windows-bundle-test.ps1": ["$product.plugins"],
+            "factory/release/windows-bundle-test.ps1": ["$product.plugins",
+                                                        "bundle.py product-plugins $Manifest $first.slug"],
             ".github/workflows/release.yml": [
                 '"$PY" factory/release/release.py stage "$PRODUCT"', '"$PY" factory/release/release.py sign-list "$PRODUCT"',
                 "files: ${{ steps.payload.outputs.files }}", "python factory/release/release.py nsis $env:PRODUCT",

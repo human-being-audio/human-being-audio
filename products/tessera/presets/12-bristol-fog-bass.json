@@ -1,0 +1,148 @@
+{
+    "schemaVersion": 1,
+    "product": "tessera",
+    "name": "Bristol Fog Bass",
+    "category": "DnB",
+    "params": {
+        "source": "Bowed Metal",
+        "mapMode": "Timbre",
+        "cursorX": 0.48,
+        "cursorY": 0.56,
+        "radius": 0.16,
+        "orbitShape": "Pendulum",
+        "orbitRate": 0.36,
+        "orbitDepth": 0.32,
+        "orbitSync": "Free",
+        "orbitBars": "2 Bars",
+        "grainMode": "Silk",
+        "grainSizeMs": 86.0,
+        "density": 3.6,
+        "smoothness": 0.54,
+        "pitchLock": 1.0,
+        "grainPitch": 0.0,
+        "shimmer": 0.0,
+        "shimmerMode": "Oct +12",
+        "stereoSpread": 1.15,
+        "attackSnap": 0.35,
+        "jitter": 0.12,
+        "reverseProb": 0.0,
+        "freeze": false,
+        "cellNorm": 0.72,
+        "filterModel": "Vowel",
+        "filterCutoff": 920.0,
+        "filterRes": 0.42,
+        "filterShape": 0.38,
+        "filterEnvAmt": 0.34,
+        "filterKeyTrack": 0.35,
+        "warmth": 0.56,
+        "subLevel": 0.64,
+        "subSplitHz": 120.0,
+        "subOctave": "Unison",
+        "subLock": true,
+        "ampAttack": 12.0,
+        "ampDecay": 260.0,
+        "ampSustain": 0.85,
+        "ampRelease": 220.0,
+        "envAttack": 18.0,
+        "envDecay": 340.0,
+        "envSustain": 0.35,
+        "envRelease": 420.0,
+        "velSens": 0.45,
+        "haloMix": 0.14,
+        "haloDecay": 840.0,
+        "haloDamp": 3600.0,
+        "haloShimmer": 0.12,
+        "haloWidth": 1.15,
+        "voiceMode": "Legato",
+        "glideMode": "Always",
+        "glideMs": 45.0,
+        "bendRange": "\u00b112 st",
+        "octave": 0,
+        "limit": true,
+        "ceiling": -0.5,
+        "outputGain": 0.0,
+        "motion": 1.0
+    },
+    "macroNames": [
+        "Vowel",
+        "Res",
+        "Drive",
+        "Slide",
+        "Orbit",
+        "Wide",
+        "Sub",
+        "Fog"
+    ],
+    "modMatrix": [
+        {
+            "source": "Orbit X",
+            "dest": "filterShape",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterCutoff",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterShape",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filterRes",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 3",
+            "dest": "warmth",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 4",
+            "dest": "cursorX",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 4",
+            "dest": "cursorY",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 5",
+            "dest": "orbitDepth",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 5",
+            "dest": "orbitRate",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 6",
+            "dest": "stereoSpread",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 6",
+            "dest": "radius",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDecay",
+            "amount": 0.4
+        }
+    ]
+}
