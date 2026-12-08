@@ -15,6 +15,13 @@
         ["LivecutModCurves", "lane2Curve", "lane2Curve"]
       ]
     },
+    "diptych": {
+      "vst3": "Diptych", "root": "Diptych", "nameAttr": "presetName", "laneOffset": 4,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["DiptychModCurves", "lane1Curve", "lane1Curve"], ["DiptychModCurves", "lane2Curve", "lane2Curve"],
+                         ["DiptychModCurves", "lane3Curve", "lane3Curve"], ["DiptychModCurves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-44707479"
+    },
     "tract-form": {
       "vst3": "Tract Form", "qa": "tract-form", "root": "TractForm", "nameAttr": "presetName", "laneOffset": 1,
       "dropUnknownParams": true,

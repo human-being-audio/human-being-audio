@@ -118,6 +118,89 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
+  diptych: {
+    video: {
+      title: "Diptych in Ableton Live 12",
+      badge: "Watch it filter",
+      seconds: 36,
+      width: 1920,
+      height: 1080,
+      poster: "/media/diptych/diptych-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/diptych/diptych-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/diptych/diptych-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: dry stems through three factory presets, one per circuit, with two macros automated on each. Hot Ladder runs a held reese through a driven Ladder 24 into a Ladder 6 (Serial) with Close and Reso automated, Twin Choir gives each side of saw fifths its own Vowel filter (Left/Right) with Vowel and Chew automated, and Halo Sides puts an LP 12 on the mid of held chords and a Comb− on the side (Mid/Side) with Halo and Sweep automated.",
+    },
+    gallery: [
+      {
+        src: "/media/diptych/gallery/01-live-session-ladder.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Hot Ladder",
+        alt: "Diptych in Ableton Live 12 on the reese track: the held reese clip with the automation lanes for the Close and Reso macros, and the Hot Ladder editor open on its Motion Mod 1 page",
+      },
+      {
+        src: "/media/diptych/gallery/02-hot-ladder-serial.webp",
+        width: 2560,
+        height: 1596,
+        label: "Serial · Hot Ladder",
+        alt: "Hot Ladder on the Serial circuit, a Ladder 24 into a Ladder 6, with each filter's response and what the circuit does drawn over the input spectrum, above the Motion Mod 1 page: a one-bar sine in Sync mode, and the Close and Reso macros raised",
+      },
+      {
+        src: "/media/diptych/gallery/03-twin-choir-left-right.webp",
+        width: 2560,
+        height: 1596,
+        label: "Left/Right · Twin Choir",
+        alt: "Twin Choir on the Left/Right circuit, a Vowel filter on each side, with the Circuit page open: the left and right responses in to out, beside Balance, Mix, Cutoff 1 at 300 Hz, Cutoff 2 at 1.40 kHz, both resonances and Motion, and the Vowel and Chew macros raised",
+      },
+      {
+        src: "/media/diptych/gallery/04-halo-sides-mid-side.webp",
+        width: 2560,
+        height: 1596,
+        label: "Mid/Side · Halo Sides",
+        alt: "Halo Sides on the Mid/Side circuit, an LP 12 on the mid and a Comb− on the side, its comb's teeth drawn across the response, with the Motion Matrix page listing route slots 1 to 16 of 32, and the Halo and Sweep macros raised",
+      },
+      {
+        src: "/media/diptych/gallery/05-mod1-sine.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Mod 1 · one-bar sine",
+        alt: "Hot Ladder up close: the Mod 1 sine with its playhead, beside Length 1 bar, Speed ×1, Straight feel, Phase 0°, Swing 50 % and Depth 100 %, under the Ladder 24 into Ladder 6 circuit and the right half of the response",
+      },
+      {
+        src: "/media/diptych/gallery/06-left-right-circuit.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Left/Right · two vowels",
+        alt: "Twin Choir up close: the two Vowel responses and their handles on the response graph, beside the Circuit panel with Vowel on the left channel and Vowel on the right and Left/Right selected",
+      },
+      {
+        src: "/media/diptych/gallery/07-matrix-routes.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Matrix routes",
+        alt: "Halo Sides up close: matrix slots 1 to 16, among them Macro 2 to Filter 2 Resonance at +70 %, Macro 2 to Balance at +45 % and Macro 5 to Motion at +100 %, each with its amount and response curve, above the macro bar with Sweep raised",
+      },
+      {
+        src: "/media/diptych/gallery/08-live-session-halo.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Halo Sides",
+        alt: "Diptych in Ableton Live 12 on the chords track: the held chords clip with the automation lanes for the Halo and Sweep macros, and the Halo Sides editor open on its Motion Matrix page",
+      },
+    ],
+  },
   "tract-form": {
     video: {
       title: "Tract Form in Ableton Live 12",

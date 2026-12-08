@@ -25,6 +25,40 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Close-shot captions (width 480) cover the editor's left text column; make_gallery/captions accept `trim` and
   `width`.
 
+## Diptych (2026-12-07) — effect on dry stems; no QA set, the device is cloned from Pole Field
+- Takes (172 BPM, 16 bars, one Diptych on an audio track, two macros automated; `cfg/gen_sets.py` in the work dir):
+  `ladder` reese + 002 Hot Ladder (Serial, a driven Ladder 24 at 1.50 kHz into a Ladder 6 at 9.00 kHz; Close `macro1`,
+  Reso `macro2`), `choir` saw fifths + 033 Twin Choir (Left/Right, Vowel at 300 Hz left and 1.40 kHz right; Vowel
+  `macro1`, Chew `macro2`, which scales Mod 3, a 1/8 sine, onto both cutoffs through the matrix's `via`), `halo` chords +
+  023 Halo Sides (Mid/Side, LP 12 on the mid, Comb- at 900 Hz on the side; Halo `macro2`, Sweep `macro5`, the Motion
+  depth). Macros are host parameters `macro1`..`macro8`, resting at 0. Rejected: Slow Tide on the reese (its linked
+  high-pass thins the bass for two of every four bars) and Jet Stream.
+- profiles.json: `cloneFrom` Pole Field, root `Diptych`, `nameAttr` `presetName`, lane offset 4 (the sidechain bus).
+  State: root attributes `presetName`, `modMatrix` and `macroNames` and a `DiptychModCurves` child with
+  `lane1Curve..lane4Curve`; preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane4Curve`.
+- Editor 1280x800 pt (window 1280x819 at (1240, 540), captured at 2560x1638), title `Diptych/<track>`; background
+  0x09090b, accent #b1a936 (sampled); Filter 2 is drawn in lilac. It opens on the Filter 1 station. The station plates
+  (Filter 1, Filter 2, Circuit, Follow, Output) are AX buttons (Circuit was element [16] of the plug-in window); the
+  Motion tabs are raw clicks in the window frame: M1 (806, 97), Matrix (1198, 97). Pages shown: Motion Mod 1 (ladder),
+  Circuit (choir), Motion Matrix (halo).
+- On load Live shows the set's automation as overridden (grey envelopes, Re-Enable Automation lit): AX-press
+  "Re-Enable Automation" (element [25] of Live's main window in Live 12.4.16) before the take and confirm the
+  envelopes are red. Cause not found; the Prism Vein and Continuum sets do not do this.
+- In Live a Filter Level of 0 dB reads "+0.0000007 dB" on the Filter 1/2 pages (the offline snapshot shows 0.0), a
+  product display bug, so Hot Ladder was recorded on the Motion page instead.
+- Live's browser was open and wide (its Name column lists third-party vendors), so the wide and session crops start
+  right of it: video `wide` [1136, 481, 3984, 2241] (mov frames), gallery `session` [1136, 419, 3984, 2241] (snap
+  composites, 62 px higher). They lose the ruler but keep both automation lanes and the whole plug-in window. Badge
+  masks: the active plug-in window's title bar is lighter than Livecut's 0x2f2d2c, so that colour showed as a dark
+  patch: video [[2492, 1078, 140, 40, "0x363334"]], gallery [[2480, 1012, 160, 44, "0x3d3b3b"], [2480, 1056, 160, 4,
+  "0x09090b"]] (the composite badge runs to y 1057, four rows past Livecut's mask; the second box paints the editor's
+  top rows back to its background). Sample the title bar in a frame before reusing either.
+- No 1:1 detail of this editor is clean on all four edges: the stage (response graph and Circuit panel) and the deck
+  page together are taller than 1080 px and the graph spans the width. Used: ladder (640, 278) (the graph's header and
+  its left end cut), choir (640, 0) (the graph's "SMALL SIGNAL" heading cut at the left, the Circuit page's graph top
+  at the bottom), halo (576, 520) (the full sixteen-route list and the macro bar from Dark; the stage cut at the top).
+- Halo Sides is wide by design: L/R correlation -0.5 and the side 5 dB over the mid in the take, so it thins in mono.
+
 ## Tract Form (PR #101; re-shot on the studio kit 2026-12-02)
 - Bass alone, no drums (the founder wants the instrument audible): a MIDI clip of the showcase lines
   (`factory/showcase/clips_tract_form.cpp`: roller, talker, vowel line) tiled over 16 bars. The talker line has a
