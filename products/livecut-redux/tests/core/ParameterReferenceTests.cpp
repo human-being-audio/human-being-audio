@@ -10,36 +10,29 @@
 
 namespace {
 
-// The station or page each parameter is on (ui/src/stage.cpp, ui/src/deck.cpp, ui/src/effects.cpp): the table's
-// section, with every procedure's settings on the Cut pages, the procedure and the gates where those pages show
-// them, Fade on Shape, and each Motion modulator on its own page.
+// The station or page each parameter is on (ui/src/stage.cpp, ui/src/deck.cpp, ui/src/effects.cpp): the six
+// stations (Cut, Slice, Impact, Glitch, Resonance, Output) plus Macros and Mod 1 / Mod 2.
 std::string sectionOf(const lc::ParamSpec& spec, std::size_t) {
-    using lc::ParamId;
     using lc::Section;
-    if (spec.id == ParamId::procedure || spec.id == ParamId::gate || spec.id == ParamId::fillGate)
-        return "Cut";
-    if (spec.id == ParamId::fade)
-        return "Shape";
     switch (spec.section) {
     case Section::macro:
         return "Macros";
     case Section::phrase:
-        return "Phrase";
     case Section::cutProc11:
     case Section::warpCut:
     case Section::sqPusher:
     case Section::bounce:
     case Section::rush:
     case Section::loops:
+    case Section::grain:
+    case Section::tape:
         return "Cut";
-    case Section::shape:
-        return "Shape";
+    case Section::slice:
+        return "Slice";
     case Section::glitch:
         return "Glitch";
     case Section::impact:
         return "Impact";
-    case Section::texture:
-        return "Texture";
     case Section::resonance:
         return "Resonance";
     case Section::output:

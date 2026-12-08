@@ -46,6 +46,7 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
             p.unit = hba::core::unitSymbol(s.unit);
             p.choices = s.choices;
             p.description = hba::core::describe(kParamHelp, s.key);
+            p.mutate = s.mutate;
         }
         const auto engrave = [&t](ParamId id, float major, float minor, float pxPerUnit = 0.0f) {
             auto& p = t[static_cast<std::size_t>(id)];
@@ -88,14 +89,16 @@ std::string_view groupOf(ParamId id) {
         return "Rush";
     case Section::loops:
         return "Loops";
-    case Section::shape:
-        return "Shape";
+    case Section::grain:
+        return "Grain";
+    case Section::tape:
+        return "Tape";
+    case Section::slice:
+        return "Slice";
     case Section::glitch:
         return "Glitch";
     case Section::impact:
         return "Impact";
-    case Section::texture:
-        return "Texture";
     case Section::resonance:
         return "Resonance";
     case Section::motion:
@@ -227,8 +230,8 @@ std::optional<float> Model::moved(int param, float base, float sum) const {
 std::string_view Model::destGroup(int param) const { return groupOf(static_cast<ParamId>(param)); }
 
 std::vector<std::string> Model::destGroupOrder() const {
-    return {"Phrase", "CutProc11", "WarpCut", "SQPusher", "Bounce",    "Rush",   "Loops",
-            "Shape",  "Glitch",    "Impact",  "Texture",  "Resonance", "Output", "Motion"};
+    return {"Phrase", "CutProc11", "WarpCut", "SQPusher", "Bounce",    "Rush",   "Loops", "Grain",
+            "Tape",   "Slice",     "Impact",  "Glitch",   "Resonance", "Output", "Motion"};
 }
 
 hba::kit::Route Model::route(int slot) const {

@@ -16,7 +16,7 @@
         "procedure": "Bounce",
         "grid": "16",
         "seed": 3.0,
-        "fade": 2.5,
+        "declick": 2.5,
         "bounce": 0.55,
         "ratchet": 0.75,
         "climb": 7.0,

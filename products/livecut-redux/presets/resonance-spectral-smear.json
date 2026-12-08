@@ -16,7 +16,7 @@
         "procedure": "CutProc11",
         "grid": "8",
         "seed": 2.0,
-        "fade": 4.0,
+        "declick": 4.0,
         "resonatorMix": 0.42,
         "subAnchor": 100.0,
         "limiter": true,

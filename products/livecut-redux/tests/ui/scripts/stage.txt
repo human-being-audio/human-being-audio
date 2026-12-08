@@ -1,9 +1,9 @@
-# The stage while the host plays: the phrase is cut and reported; a cut is pointed at (its description); Play: Held
-# cuts while the phrase is pressed and lets go on the next beat.
-tick 60
+# The stage while the host plays: the phrase is cut and reported; bars accumulate in the rolling capture strip;
+# clicking a bar when stopped auditions it; Play: Held cuts while the phrase is pressed.
+tick 180
 expect cutting 1
 expect phrase.procedure 0
-move 700 250
+move 700 190
 tick 2
 shot stage-hover.png
 move 700 440
@@ -11,17 +11,50 @@ move 700 440
 param play 1
 tick 40
 expect engaged 0
-down 700 250
+down 700 190
 tick 20
 expect engaged 1
 shot stage-held.png
-up 700 250
+up 700 190
 tick 60
 expect engaged 0
 param play 0
 tick 10
-# A station opens its page.
-down 300 395
-up 300 395
+# Stop transport, pin the first captured bar, then click to audition and stop.
+note off
+tick 15
+expect bars.pinned 0
+move 120 342
+tick 2
+down 172 318
+up 172 318
+tick 5
+expect bars.pinned 1
+down 120 342
+up 120 342
+tick 10
+expect audition.active 1
+down 120 342
+up 120 342
+tick 10
+expect audition.active 0
+# Unpin cleanly and switch mode with 1 click on the mode strip (WarpCut).
+down 172 318
+up 172 318
+tick 5
+expect bars.pinned 0
+down 158 77
+up 158 77
+tick 5
+expect procedure 1
+down 90 77
+up 90 77
+tick 5
+expect procedure 0
+# Restart transport and click a station to open its page.
+note on
+tick 20
+down 300 415
+up 300 415
 tick 15
 expect cutting 1

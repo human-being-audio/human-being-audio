@@ -86,7 +86,7 @@ struct BlockReport {
     std::uint16_t firstCut = 0;
     std::uint16_t cutCount = 0;
     BlockKind kind = BlockKind::plain;
-    std::uint8_t reader = 0;  // lc::Reader
+    std::uint8_t reader = 0;  // internal engine family (0 classic, 1 grain, 2 tape)
     std::uint8_t planned = 1; // 1: the engine planned it; 0: a forecast
     std::uint8_t pad = 0;
 };
@@ -99,8 +99,8 @@ struct PhraseReport {
     std::uint16_t unitsPerBar = 8;
     float beatsPerBar = 4.0f;   // quarter notes a bar (3.5 in 7/8)
     float startUnits = 0.0f;    // a phrase started mid-bar (after a transport start) begins this far in
-    std::uint8_t procedure = 0; // lc::Procedure
-    std::uint8_t reader = 0;    // lc::Reader
+    std::uint8_t procedure = 0; // lc::Procedure (0..7: includes Grain and Tape)
+    std::uint8_t reader = 0;    // internal engine family (0 classic, 1 grain, 2 tape)
     std::uint8_t overflow = 0;  // more blocks or cuts than fit: the last ones are left out
     std::uint8_t pad = 0;
     std::uint16_t blockCount = 0;

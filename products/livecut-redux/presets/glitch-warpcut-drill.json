@@ -18,7 +18,7 @@
         "phraseMin": 1.0,
         "phraseMax": 2.0,
         "seed": 13.0,
-        "fade": 2.0,
+        "declick": 2.0,
         "warpSlices": 0.15,
         "warpEven": 0.45,
         "warpRitard": 0.65,
@@ -58,8 +58,8 @@
         },
         {
             "source": "Macro 3",
-            "dest": "fade",
-            "amount": 1.0
+            "dest": "sliceAttack",
+            "amount": 0.6
         },
         {
             "source": "Macro 4",

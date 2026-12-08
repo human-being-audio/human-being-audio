@@ -308,7 +308,7 @@ void renderLivecutClips(const fs::path& repoRoot, const fs::path& outDir) {
             "Tape Brake & Catch-Up",
             "Tape FX",
             "F min",
-            "Tape Stop: the Tape reader brakes a dub breakbeat to a halt on the grid and spins it back up into the "
+            "Tape Stop: Tape mode brakes a dub breakbeat to a halt on the grid and spins it back up into the "
             "next hit, the Stops macro bringing the stops closer bar by bar",
             stepperBreak(168.0),
             "pad-tape-stop.json",

@@ -84,24 +84,24 @@ TEST_CASE("A Classic preset 2.0.4 saved converts key by key", "[core][preset][le
     const auto preset = lc::parsePresetJson(readText(kOld / "user/old-groove.json"));
     REQUIRE(preset.has_value());
     CHECK(preset->name == "Old Groove");
-    checkParams(preset->params, {{P::procedure, 1.0f}, // WarpCut
-                                 {P::grid, 3.0f},      // 16
-                                 {P::seed, 5.0f},
-                                 {P::fade, 2.5f},
-                                 {P::ampMin, 0.74f},
-                                 {P::ampMax, 0.89f},
-                                 {P::warpSlices, 0.42f},
-                                 {P::warpAccel, 0.8f},
-                                 {P::swing, 0.58f}, // 58%
-                                 {P::driveOn, 1.0f},
-                                 {P::driveMode, 1.0f}, // Wavefold
-                                 {P::driveDb, 12.5f},
-                                 {P::reader, 1.0f}, // GrainCut is Grain
-                                 {P::grainSize, 80.0f},
-                                 {P::interval2, 5.0f},
-                                 {P::effectOrder, 2.0f}, // Impact, Shift, Resonator
-                                 {P::subAnchor, 95.0f},
-                                 {P::limiter, 1.0f}}); // and the pad's X, which Classic didn't play, is gone
+    checkParams(preset->params,
+                {{P::procedure, static_cast<float>(lc::Procedure::grain)}, // GrainCut overrides to Grain
+                 {P::grid, 3.0f},                                          // 16
+                 {P::seed, 5.0f},
+                 {P::declick, 2.5f},
+                 {P::ampMin, 0.74f},
+                 {P::ampMax, 0.89f},
+                 {P::warpSlices, 0.42f},
+                 {P::warpAccel, 0.8f},
+                 {P::swing, 0.58f}, // 58%
+                 {P::driveOn, 1.0f},
+                 {P::driveMode, 1.0f}, // Wavefold
+                 {P::driveDb, 12.5f},
+                 {P::grainSize, 80.0f},
+                 {P::interval2, 5.0f},
+                 {P::effectOrder, 2.0f}, // Impact, Shift, Resonator
+                 {P::subAnchor, 95.0f},
+                 {P::limiter, 1.0f}}); // and the pad's X, which Classic didn't play, is gone
     CHECK(preset->routes == lc::defaultRoutes());
     CHECK(preset->macroNames == lc::defaultMacroNames());
 }

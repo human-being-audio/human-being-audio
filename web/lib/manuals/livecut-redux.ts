@@ -4,90 +4,76 @@ import type { ProductManual } from "../manuals.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Livecut Redux is a live beat slicer. Instead of chopping audio into equal slices, it re-edits whatever plays through it the way a jungle or drum & bass producer re-edits a break: it builds phrases of a few bars out of blocks of cuts, and each block repeats, stutters, rolls or fills according to the cutting procedure you choose. It is a ground-up port of Remy Muller’s Livecut, on Nick Collins’ BBCut algorithms.",
-    "It follows your host. Phrases start on bar lines and stay locked through loops, scrubbing and tempo changes, and each phrase is drawn from the Seed and its bar, so a loop cuts the same way every time through. While the host is stopped, the input passes through dry.",
+    "Livecut Redux is a live beat slicer built for fast idea generation and resampling. Instead of chopping audio into equal slices, it re-edits whatever plays through it the way a jungle or drum & bass producer re-edits a break: it builds phrases of a few bars out of blocks of cuts, and each block repeats, stutters, rolls, granulates or tape-brakes according to the mode you pick. It is a ground-up port of Remy Muller’s Livecut, expanding Nick Collins’ BBCut algorithms.",
+    "It follows your host. Phrases start on bar lines and stay locked through loops, scrubbing and tempo changes, and each phrase is drawn from the Seed and its bar, so a loop cuts the same way every time through. Every completed bar is captured into a 16-bar rolling strip you can click to audition when stopped, pin into protected slots, and drag straight onto a DAW track as a tempo-tagged WAV.",
   ],
   quickStart: [
-    "Insert Livecut Redux on a track or bus with a drum break and press play in your host. It cuts only while the host plays; stopped, the break passes through dry.",
-    "Watch the stage: each block of cuts is a band, each cut a card holding the stretch of input it replays, and the rest of the phrase is drawn fainter as it will cut.",
-    "Open the library from the preset name and pick one of the 32 factory presets. Move its eight macros.",
-    "Click the Cut station and choose a procedure: CutProc11, WarpCut, SQPusher, Bounce, Rush or Loops. Each page draws the next two phrases as that procedure would cut them; click Cut with … to play it.",
-    "On the Phrase page, drag Shortest and Longest along the bar axis to set how long a phrase may be, and click New seed for another set of cuts.",
-    "Drag the Last phrase corner on the stage onto a track to get the last whole phrase as a WAV.",
+    "Insert Livecut Redux on a track or bus with a drum break and press play in your host. It cuts while the host plays; stopped, the input passes through dry and you can click any captured bar to audition it.",
+    "Switch between all eight modes in one click along the top of the stage (CutProc11, WarpCut, SQPusher, Bounce, Rush, Loops, Grain and Tape) — mode and seed switches crossfade cleanly on the next beat.",
+    "Tap SEED on the stage (or use the ‹ and › seed history arrows) to try new rhythmic variations, tap Mutate in the top bar for level-checked patch variations, and tap or hold HOLD to lock the current bar or phrase.",
+    "Adjust DE-CLICK on the stage (or open Slice → Envelope) to eliminate zero-crossing clicks on rapid repeats, shape slice attack and release, or add Repeat Decay so rolls naturally tail off.",
+    "Hover the Recent Bars strip to pause incoming tiles, click any bar to audition it, click a tile’s corner dot to pin up to four keepers, or drag any tile, horizontal multi-bar selection, or Quick Export pad (1B, 2B, 4B, PHR) straight into your DAW as a WAV.",
+    "Open the library from the preset name to explore the 32 factory presets and move their eight macros.",
   ],
   layout: [
-    "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage draws the phrase as it is cut, live. Across the top are the cuts: each block of cuts is a band named for what its procedure chose (Repeat, Stutter, Roll, Fill, Ratchet, Rush, Loop and so on), and each cut is a card as long as it lasts and as tall as its gain. A block’s first cut plays the input as it arrives, in ink; its repeats replay that slice, in Livecut’s light, threaded to the slice they read in the input lane underneath. Point at a cut and it says what it is and what it plays. The playhead is the host’s beat at the sample you hear.",
-    "Beyond the blocks the engine has planned, the rest of the phrase is drawn fainter: a forecast by the engine’s own planner, exact while nothing changes. Along the stage’s foot are the eight stations, Phrase, Cut, Shape, Glitch, Impact, Texture, Resonance and Output; click one to open its page. The source strip holds Mod 1, Mod 2, Phrase, Random, Wheel, AT (pressure), Slide and the matrix. Livecut Redux opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size.",
-    "With Play set to Held, the stage shows HOLD TO CUT: press and hold the phrase to cut while you hold it. Any MIDI note held, or the Cut parameter automated, does the same. A new Livecut has no routes in its matrix.",
+    "The window follows the studio layout: the top bar (preset library, Mutate with adjustable amount, A/B, Undo/Redo, level meter and editor scale), the stage, the deck of pages and the macro bar.",
+    "Across the top of the stage sit the one-click eight-mode strip and the modulation source strip (Mod 1, Mod 2, Phrase, Random, Wheel, AT, Slide and Matrix). Beneath them is the live performance strip: seed back/reseed/forward, Grid, Bars, De-click, Hold (tap to latch, press-and-hold for momentary hold), Mix and Play (Always or Held).",
+    "In the centre of the stage, the live Cuts and Input lanes draw each block as a band and each cut as a card holding the waveform slice it replays, with repeats in Livecut’s light threaded to their source below and the rest of the phrase drawn fainter as an exact forecast. Beneath the lanes sits the Rolling Bar Capture strip (up to 16 recent bars plus 4 pinned clips) beside the Quick Export corner (1B, 2B, 4B, PHR). Along the stage’s foot are six stations — Cut, Slice, Impact, Glitch, Resonance and Output — with clickable power dots on Impact, Glitch and Resonance for instant one-click bypass.",
+    "With Play set to Held, press and hold the phrase lane (or hold any MIDI note, or automate Cut) to cut on demand; release lets go on the next beat or bar. Livecut Redux opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size menu scales from 70 % to 200 %.",
   ],
   pages: [
     {
-      title: "Phrase",
-      body: [
-        "A phrase is a few bars cut in blocks. UNITS A BAR sets the grid the cuts fall on, from 6 to 32 units a bar. PLAY is Always, which cuts whenever the host plays, or Held, which cuts only while Cut is held and lets go on the next beat or bar (LETS GO). Latch keeps it cutting after you let go. New seed picks another seed, so every phrase cuts differently.",
-        "The centre draws the next three phrases on one bar axis, as they will cut, with handles for the shortest and longest a phrase may be; each phrase draws its length between the two. Straight keeps every cut on even divisions of the beat, so no procedure plays triplets. Hold the phrase holds the last whole phrase as it was cut and plays it on. Swing and Accent are read at the start of each phrase and each block.",
-      ],
-      sections: ["Phrase"],
-    },
-    {
       title: "Cut",
       body: [
-        "The Cut page has a page for each procedure, explaining it and drawing its next two phrases as it would cut them. Any of them can switch the procedure that plays with its Cut with … button, which reads Cutting now when that procedure is the one playing. CutProc11 (from BBCut) plays odd-length cuts and repeats them, with a stutter roll near the end of each phrase. WarpCut (BBCut) plays plain slices, or rolls that run even, speed up or slow down by Accel. SQPusher (BBCut) plays quavers and semiquavers as busy as Activity, and a fill on each phrase’s last bar.",
-        "Bounce, new to this port, plays straight hits, triplet bounces against the beat, a ratchet that climbs in semitones to close a phrase, and the odd halftime bar. Rush plays the track as it is, and a roll of its last beats into every bar line, even, rushing or dragging. Loops plays a pass, then loops it, folding into its half, quarter and eighth toward the end. Gate is the share of a regular cut that sounds, and the second gate the share of a stutter’s, roll’s, fill’s or ratchet’s. With the Grain or Tape reader on the Texture page, the reader lays out every cut instead, and the procedure’s values rest.",
+        "The Cut station holds two tabs: Mode (which automatically displays the active mode’s controls with no extra confirmation click) and Phrase. Switching modes on the stage switches the Mode tab immediately and crossfades on the next beat.",
+        "CutProc11 (from BBCut) plays odd-length cuts and repeats them, with a stutter roll near the end of each phrase. WarpCut (BBCut) plays plain slices or rolls that run even, speed up or slow down by Accel and Ritard. SQPusher (BBCut) plays quavers and semiquavers scaled by Activity with a fill on the last bar. Bounce plays straight hits, triplet bounces, a climbing ratchet and the odd halftime bar. Rush plays the track straight and rolls its last beats into every bar line. Loops plays a pass, then folds it into its half, quarter and eighth. Grain plays each cut as a cloud of short grains around the read head. Tape varispeeds each cut across a Cycle, or brakes the track to a halt on the grid and spins it back up (Stops).",
+        "The Phrase tab controls bar length (drag Shortest and Longest across the three-phrase forecast), Grid (6 to 32 units a bar), Play (Always or Held, with Beat/Bar release quantization and Latch), Seed, Swing, Straight (even divisions with no triplets) and Hold the loop (which locks on the next bar line even before a multi-bar phrase finishes).",
       ],
       sections: ["Cut"],
     },
     {
-      title: "Shape",
+      title: "Slice",
       body: [
-        "Each cut draws its gain, pan and pitch at random between the bounds on this page; a block’s first cut keeps its pitch. The centre is a box of pan across and pitch up and down: drag its low and high corners to set the bounds, and the dots are this phrase’s cuts. Fade fades each cut in and out, and Accent makes downbeats and backbeats louder and ghost notes quieter.",
+        "The Slice station has two tabs: Envelope and Scatter. Envelope shapes each cut’s amplitude directly from the same curve the engine runs: De-click sets the overlap crossfade and micro-fade floor (default 3.0 ms) that removes clicks on repeats without a zero-sample notch; Attack and Release shape each slice’s onset and fade-out along a Smooth (raised cosine), Tight (exponential) or Linear curve; Repeat Decay steps down successive repeats in a block so stutters and rolls breathe naturally; Gate and Fill Gate set the sounding share of regular and fill slices; Accent lifts downbeats and softens ghost notes. Drag Attack, Release and Gate right on the envelope graph.",
+        "Scatter draws each cut’s gain, pan and pitch between two bounds (a block’s first cut keeps its pitch). Drag the low and high corners of the pan-by-pitch box while watching this phrase’s cuts appear inside it.",
       ],
-      sections: ["Shape"],
-    },
-    {
-      title: "Glitch",
-      body: [
-        "Crusher and Comb are swept across each block, from one setting to another, each drawn at random between the Low and High bounds. The crusher lowers the bits and the sample rate; the comb is a short delay, Feedforward or Feedback, with Feedback setting how much returns. The display draws the comb at both bounds.",
-      ],
-      sections: ["Glitch"],
+      sections: ["Slice"],
     },
     {
       title: "Impact",
       body: [
-        "Every cut strikes an envelope: up over Strike and down to −60 dB over Decay. Impact’s three tabs follow it. Filter is a low-pass, band-pass or high-pass, Suction (a band whose edges close in on the cutoff by Squeeze) or Sweep (a high-pass at 30 Hz into a low-pass at the cutoff, whose rolls strike a tuned tail). Envelope moves the cutoff by up to ±6 octaves at the envelope’s peak, and Repeat moves it across a block’s repeats, the full amount by its last. Drag the display’s handle sideways for Cutoff and up and down for Resonance.",
-        "Drive is one of six shapes, Drive, Wavefold, Digital Wrap, Rectifier, Soft Bounce and Asym 4:1, anti-aliased, and driven harder by Drive Env at the envelope’s peak and by Drive Repeat across the repeats. Transient lifts or cuts each cut’s attack and sustain. Each tab has its own on switch, mix, and chance: at 100% every cut gets it, and lower some cuts play without it.",
+        "Every cut triggers a modulation envelope (Mod Attack up, Mod Decay down to −60 dB) that drives Filter, Drive and Shift. Impact’s three tabs are Filter (Low-pass, Band-pass, High-pass, Suction’s squeezed band, or Sweep’s tuned rolling tail; drag Cutoff and Resonance on the curve), Drive (six anti-aliased shapes: Drive, Wavefold, Digital Wrap, Rectifier, Soft Bounce and Asym 4:1), and Transient (attack and sustain shaping per cut, alongside the interactive Mod Envelope graph). Each tab has its own On switch, Mix and per-block Chance, and Impact’s stage power dot toggles the active effects together.",
       ],
       sections: ["Impact"],
     },
     {
-      title: "Texture",
+      title: "Glitch",
       body: [
-        "A CUT READS ITS SOURCE AS sets the reader: Cut plays each cut as it is; Grain plays it as a cloud of short grains around where it reads, at their own pitches and pans; Tape varispeeds it. On the Tape tab, Cycle makes every cut Cycle long, its speed moving from Start Speed to End Speed along Curve, with Alternate speeds swapping the two on every other cut. Stops lets the track play, brakes it onto the grid over Stop and spins it back up; Stops sets how often, from every four bars at 0 to every beat at 4, and a seed and bar stop the same way every time.",
-        "The Shift tab is ring modulation or a frequency shift on the cuts, struck by each cut’s envelope (Shift Env) and moved across a block’s repeats (Shift Repeat), with its own chance and mix.",
+        "Glitch has two tabs: Crusher & Comb and Shift. Crusher lowers bit depth and sample-and-hold rate across each block between Low and High bounds; Comb sweeps a Feedforward or Feedback delay between its bounds. Shift applies ring modulation or frequency shifting to the cuts, struck by the cut modulation envelope (Shift Env) and stepped across repeats (Shift Repeat), with its own Chance and Mix.",
       ],
-      sections: ["Texture"],
+      sections: ["Glitch"],
     },
     {
       title: "Resonance",
       body: [
-        "The Resonator is four tuned voices the cuts strike: a chord over Root, ringing for Decay, with Excite setting how hard the cuts strike it and Ring Mix its level. On the Voices tab, each voice is an interval over the root, from −12 to +24 semitones, and a level; drag a voice along for its interval and up for its level. ORDER puts the resonator before or after Impact and Shift.",
-        "The Spectral tab freezes the spectrum (Freeze) or blurs it over time (Smear). The spectral engine adds the latency of its FFT, which Livecut reports to your host.",
+        "Resonance has three tabs: Resonator, Voices and Spectral. The Resonator is four tuned voices the cuts strike — a chord over Root ringing for Decay, with Excite and Ring Mix, plus ORDER placing it before or after Impact and Shift. On the Voices tab, drag each voice horizontally for its semitone interval and vertically for its level.",
+        "The Spectral tab freezes the spectrum (Freeze) or blurs it over time (Smear). Enabling the spectral engine adds FFT latency, reported to your host.",
       ],
       sections: ["Resonance"],
     },
     {
       title: "Output",
       body: [
-        "Mix blends the cuts with the dry input, and Output trims the level. The Limiter is a safety limiter with no latency: it leaves the sound alone below −1.1 dBFS and keeps it under 0 dBFS. Sub Anchor keeps the dry low end under its frequency mono and steady under the cuts; Off below 40 Hz. The display draws the level in and out with a handle for Output, and the meters show the peaks in and out, the limiting and the latency.",
-        "MODE is Live or Studio. Studio adds 500 ms of look-ahead, so a cut can start on the input’s attack (Attack align, above Threshold) or play backwards (Reverse, the chance a cut does). The look-ahead is reported to your host as latency.",
+        "Mix blends the cuts with the dry input, and Output trims the level. The zero-latency safety Limiter leaves the signal untouched below −1.1 dBFS and keeps peaks under 0 dBFS. Sub Anchor keeps the dry low end below its frequency mono and steady under the cuts (Off below 40 Hz). The display shows the transfer curve with a draggable Output handle beside live input, output, limiting and latency readouts.",
+        "MODE chooses Live (zero look-ahead) or Studio (500 ms look-ahead, reported as latency), which enables Attack Align (snapping cuts onto input transients above Threshold) and Reverse.",
       ],
       sections: ["Output"],
     },
     {
       title: "Modulators and the matrix",
       body: [
-        "Mod 1 and Mod 2 are Motion modulators on the host’s bars: Mod 1 a bar’s sine and Mod 2 a four-bar rise in a new Livecut, moving nothing until a route reaches for them. For an effect, the note a modulator restarts from is the phrase: Retrig restarts at every phrase, Envelope plays once from each, and Free R runs in Hz from each.",
-        "The matrix holds sixteen routes. Its sources are Mod 1 and 2; Phrase, how far through its phrase a block starts; Random, a level drawn for each phrase from the seed and its bar, so it is the same every pass; the mod wheel, pressure and slide (CC74); and the eight macros. A block of cuts reads its routes once, at its own start, which is why the forecast is exact.",
+        "Mod 1 and Mod 2 are Motion modulators synced to the host’s bars, with ninety factory shapes and custom drawable curves. Retrig restarts at every phrase, Envelope plays once per phrase, and Free R runs in Hz from each phrase’s start.",
+        "The sixteen-route matrix connects Mod 1, Mod 2, Phrase (progress through the current phrase), Random (drawn deterministically per phrase from Seed and bar), mod wheel, pressure, slide (CC74) and the eight macros. Every route has a drawable response curve. A block reads its routes once at its start, keeping the stage forecast exact.",
       ],
       sections: ["Mod 1", "Mod 2"],
     },
@@ -95,7 +81,14 @@ const manual: ProductManual = {
   parameters: {
     "macro{n}":
       "The first eight host parameters, so a controller’s first bank holds them.",
-    procedure: "CutProc11, WarpCut and SQPusher come from BBCut.",
+    procedure:
+      "CutProc11, WarpCut and SQPusher come from BBCut; Bounce, Rush, Loops, Grain and Tape are peer modes.",
+    declick:
+      "Overlap crossfade and micro-fade floor removing slice boundary clicks.",
+    sliceCurve:
+      "Smooth (raised cosine), Tight (exponential) or Linear ramps for Attack and Release.",
+    repeatDecay:
+      "Steps down successive repeats in a block, up to −6 dB per repeat at 100 %.",
     phraseMax: "Each phrase draws its length between the two.",
     swing: "Read at each phrase’s start.",
     accent: "Read at the start of each block.",

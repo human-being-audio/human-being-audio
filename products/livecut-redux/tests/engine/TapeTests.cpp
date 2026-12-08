@@ -54,7 +54,7 @@ struct Rig
         context.cut.tape = motion;
         context.source = { epoch, recorded, std::numeric_limits<std::int64_t>::max() - recorded };
         context.outputFrames = frames;
-        context.fadeFrames = 96; // a 2 ms fade a motion must ignore
+        context.declickFrames = 96; // a 2 ms fade a motion must ignore
         context.ordinal = 1;     // odd, so Alternate would swap a cycle's speeds
         reader.startCut (context);
     }

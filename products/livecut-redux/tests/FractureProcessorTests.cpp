@@ -48,13 +48,13 @@ void set (LivecutAudioProcessor& processor, const char* id, float value)
 void configure (LivecutAudioProcessor& processor, bool studio, float family)
 {
     set(processor, "mode", studio ? 1.0f : 0.0f);
-    set(processor, "procedure", 1.0f);
+    set(processor, "procedure", family == 1.0f ? 6.0f : 7.0f);
+    set(processor, "declick", 0.0f);
     set(processor, "warpSlices", 1.0f);
     set(processor, "phraseMin", 1.0f);
     set(processor, "phraseMax", 1.0f);
     set(processor, "panMin", 0.0f);
     set(processor, "panMax", 0.0f);
-    set(processor, "reader", family);
     set(processor, "tapeStart", 1.0f);
     set(processor, "tapeEnd", .2f);
     set(processor, "shiftOn", 1.0f);

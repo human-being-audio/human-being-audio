@@ -20,6 +20,8 @@
 // cannot automate (a macro or a route moves them).
 #pragma once
 
+#include "lc/slice_envelope.h"
+
 #include <hba/core/modulation.h>
 #include <hba/core/param_math.h>
 #include <hba/core/value_text.h>
@@ -48,12 +50,10 @@ using hba::core::Unit;
 
 enum class ParamKind : std::uint8_t { continuous, choice, toggle };
 
-// The cutting procedures. CutProc11, WarpCut and SQPusher are Nick Collins' BBCut procedures; Bounce, Rush and
-// Loops are Livecut Redux's own.
-enum class Procedure : std::uint8_t { cutProc11, warpCut, sqPusher, bounce, rush, loops };
-inline constexpr int kProcedureCount = 6;
-// How a cut reads its source: Cut replays it (every procedure), Grain scatters grains over it, Tape varispeeds it.
-enum class Reader : std::uint8_t { cut, grain, tape };
+// The eight cutting modes: three classic procedures (CutProc11, WarpCut, SQPusher), Bounce, Rush, Loops,
+// Grain and Tape.
+enum class Procedure : std::uint8_t { cutProc11, warpCut, sqPusher, bounce, rush, loops, grain, tape };
+inline constexpr int kProcedureCount = 8;
 // Always: Livecut cuts while the host plays. Held: it cuts while Cut is held (the stage, a MIDI note, the Cut
 // parameter) or latched, from the next unit of its grid, and lets go on the next beat or bar (Quantize).
 enum class Play : std::uint8_t { always, held };
@@ -66,17 +66,19 @@ using ModShape = hba::dsp::LaneWaveform;
 // Where a parameter lives: the editor's pages and the matrix's destination groups.
 enum class Section : std::uint8_t {
     macro,
-    phrase,    // the grid, phrase lengths, seed, gates, fade, swing, accent, how it plays
-    cutProc11, // each procedure's own settings
+    phrase,    // the grid, phrase lengths, seed, swing, straight, how it plays, hold
+    cutProc11, // each mode's own settings
     warpCut,
     sqPusher,
     bounce,
     rush,
     loops,
-    shape,   // every cut's random gain, pan and pitch
-    glitch,  // the crusher and the comb
-    impact,  // the slice filter, drive and transient shaper
-    texture, // the readers (grain, tape) and the ring / frequency shift
+    grain,
+    tape,
+    slice,  // the slice envelope (de-click, attack, release, curve, gates, repeat decay) and scatter (gain, pan, pitch,
+            // accent)
+    glitch, // the crusher, comb, and ring / frequency shift
+    impact, // the slice filter, drive and transient shaper
     resonance,
     output,
     motion,
@@ -93,25 +95,25 @@ enum class ParamId : std::uint8_t {
     macro7,
     macro8,
 
-    // Bank 2 (8..15): what cuts, and the output.
+    // Bank 2 (8..15): what cuts, performance, and the output.
     procedure,
     grid,
     play,
     held,
     latch,
-    quantize,
+    hold,
     mix,
     output,
 
-    // Bank 3 (16..23): the phrase.
+    // Bank 3 (16..23): the phrase and slice envelope.
     phraseMin,
     phraseMax,
     seed,
-    fade,
+    declick,
+    sliceAttack,
+    sliceRelease,
     gate,
     fillGate,
-    swing,
-    accent,
 
     // Bank 4 (24..31): CutProc11 and WarpCut.
     stutter,
@@ -133,7 +135,7 @@ enum class ParamId : std::uint8_t {
     rollCurve,
     rollPitch,
 
-    // Bank 6 (40..47): every cut's shape, and Loops.
+    // Bank 6 (40..47): every slice's scatter, and Loops.
     ampMin,
     ampMax,
     panMin,
@@ -143,19 +145,19 @@ enum class ParamId : std::uint8_t {
     loopLength,
     loopDepth,
 
-    // Bank 7 (48..55): the effects a performer reaches for.
+    // Bank 7 (48..55): effects and groove a performer reaches for.
     filterCutoff,
     filterQ,
     driveDb,
     shiftHz,
     resonatorMix,
     freeze,
-    hold,
-    straight,
+    swing,
+    accent,
 
     // Bank 8 (56..63).
     subAnchor,
-    limiter,
+    repeatDecay,
     mod1Speed,
     mod2Speed,
     reverse,
@@ -164,6 +166,10 @@ enum class ParamId : std::uint8_t {
     tapeDensity,
 
     // Not automatable: a macro or a route moves the continuous ones.
+    quantize,
+    straight,
+    sliceCurve,
+    limiter,
     mode,
     attackAlign,
     attackThreshold,
@@ -201,7 +207,6 @@ enum class ParamId : std::uint8_t {
     impactAttack,
     impactDecay,
 
-    reader,
     grainActivity,
     grainSize,
     grainDensity,
@@ -312,23 +317,25 @@ struct ParamSpec {
     float modReach = 0.0f;
     ModTiming timing = ModTiming::hit;
     Section section = Section::phrase;
+    // Share of travel a full-amount Mutate may move this control (0: never mutated).
+    float mutate = 0.0f;
 };
 
 namespace choices {
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
-inline constexpr std::array<std::string_view, kProcedureCount> procedure{"CutProc11", "WarpCut", "SQPusher",
-                                                                         "Bounce",    "Rush",    "Loops"};
+inline constexpr std::array<std::string_view, kProcedureCount> procedure{"CutProc11", "WarpCut", "SQPusher", "Bounce",
+                                                                         "Rush",      "Loops",   "Grain",    "Tape"};
 // Units a bar: the grid every cut is a whole number of.
 inline constexpr std::array<std::string_view, 7> grid{"6", "8", "12", "16", "18", "24", "32"};
 inline constexpr std::array<std::string_view, 2> play{"Always", "Held"};
 inline constexpr std::array<std::string_view, 2> quantize{"Beat", "Bar"};
+inline constexpr std::array<std::string_view, 3> sliceCurve{"Smooth", "Tight", "Linear"};
 inline constexpr std::array<std::string_view, 3> loopLength{"1 bar", "1/2 bar", "1/4 bar"};
 inline constexpr std::array<std::string_view, 2> mode{"Live", "Studio"};
 inline constexpr std::array<std::string_view, 2> combType{"Feedforward", "Feedback"};
 inline constexpr std::array<std::string_view, 5> filterType{"Low-pass", "Band-pass", "High-pass", "Suction", "Sweep"};
 inline constexpr std::array<std::string_view, 6> driveMode{"Drive",     "Wavefold",    "Digital Wrap",
                                                            "Rectifier", "Soft Bounce", "Asym 4:1"};
-inline constexpr std::array<std::string_view, 3> reader{"Cut", "Grain", "Tape"};
 inline constexpr std::array<std::string_view, 2> tapeLayout{"Cycle", "Stops"};
 inline constexpr std::array<std::string_view, 2> tapeCurve{"Linear", "Smooth"};
 inline constexpr std::array<std::string_view, 4> beats{"1/2 beat", "1 beat", "2 beats", "4 beats"};
@@ -415,6 +422,10 @@ constexpr ParamSpec perBlock(ParamSpec s) {
     s.timing = ModTiming::block;
     return s;
 }
+constexpr ParamSpec vary(ParamSpec s, float share) {
+    s.mutate = share;
+    return s;
+}
 constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view name) {
     return perBlock(unrouted(amount(id, key, name, 0.0f, Section::macro)));
 }
@@ -467,93 +478,129 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::macro(P::macro7, "macro7", "Macro 7"),
         detail::macro(P::macro8, "macro8", "Macro 8"),
 
-        detail::choice(P::procedure, "procedure", "Procedure", choices::procedure, 0, S::phrase),
-        detail::choice(P::grid, "grid", "Grid", choices::grid, 1, S::phrase), // 8 units a bar
+        detail::vary(detail::choice(P::procedure, "procedure", "Procedure", choices::procedure, 0, S::phrase), 0.2f),
+        detail::vary(detail::choice(P::grid, "grid", "Grid", choices::grid, 1, S::phrase), 0.25f), // 8 units a bar
         detail::choice(P::play, "play", "Play", choices::play, 0, S::phrase),
         // The performer's hand: excluded from undo and A/B (isPerformanceParameter).
         detail::toggle(P::held, "held", "Cut", false, S::phrase),
         detail::toggle(P::latch, "latch", "Latch", false, S::phrase),
-        detail::choice(P::quantize, "quantize", "Quantize", choices::quantize, 0, S::phrase),
+        // Audio Hold: holds the last whole phrase (or completed bar) as cut and plays it on.
+        detail::toggle(P::hold, "hold", "Hold", false, S::phrase),
         detail::perBlock(detail::amount(P::mix, "mix", "Mix", 1.0f, S::output)),
         detail::perBlock(
             detail::ranged(P::output, "output", "Output", -24.0f, 24.0f, 0.0f, U::dB, 1.0f, S::output, 12.0f)),
 
-        // Bank 3: the phrase. Lengths in whole bars; a phrase draws its length between the two.
-        detail::whole(P::phraseMin, "phraseMin", "Shortest", 1.0f, 8.0f, 1.0f, U::none, S::phrase, 3.5f),
-        detail::whole(P::phraseMax, "phraseMax", "Longest", 1.0f, 8.0f, 4.0f, U::none, S::phrase, 3.5f),
-        // Every phrase reseeds from the seed and its bar, so a seed cuts the same way every time through.
-        detail::unrouted(detail::whole(P::seed, "seed", "Seed", 1.0f, 999.0f, 1.0f, U::none, S::phrase)),
-        // Each cut's fade in and out (an exponential attack and release).
-        detail::perBlock(detail::ranged(P::fade, "fade", "Fade", 0.0f, 100.0f, 0.0f, U::ms, 3.0f, S::phrase, 25.0f)),
+        // Bank 3: the phrase and slice envelope.
+        detail::vary(detail::whole(P::phraseMin, "phraseMin", "Shortest", 1.0f, 8.0f, 1.0f, U::none, S::phrase, 3.5f),
+                     0.35f),
+        detail::vary(detail::whole(P::phraseMax, "phraseMax", "Longest", 1.0f, 8.0f, 4.0f, U::none, S::phrase, 3.5f),
+                     0.35f),
+        // Every phrase reseeds from the seed and its bar; changing it switches on the next beat.
+        detail::vary(detail::unrouted(detail::whole(P::seed, "seed", "Seed", 1.0f, 999.0f, 1.0f, U::none, S::phrase)),
+                     0.6f),
+        // Overlap crossfade & micro-fade floor across slice boundaries.
+        detail::perBlock(
+            detail::ranged(P::declick, "declick", "De-click", 0.0f, 25.0f, 3.0f, U::ms, 2.0f, S::slice, 10.0f)),
+        detail::vary(detail::perBlock(detail::ranged(P::sliceAttack, "sliceAttack", "Attack", 0.0f, 100.0f, 0.0f, U::ms,
+                                                     2.5f, S::slice, 25.0f)),
+                     0.2f),
+        detail::vary(detail::perBlock(detail::ranged(P::sliceRelease, "sliceRelease", "Release", 0.0f, 200.0f, 0.0f,
+                                                     U::ms, 2.5f, S::slice, 50.0f)),
+                     0.25f),
         // The share of a regular cut that sounds, and of a stutter's, roll's or fill's.
-        detail::amount(P::gate, "gate", "Gate", 1.0f, S::phrase),
-        detail::amount(P::fillGate, "fillGate", "Fill Gate", 1.0f, S::phrase),
-        // The second sixteenth of each pair lands this late (50% is straight). Read at each phrase's start.
-        detail::ranged(P::swing, "swing", "Swing", 0.5f, 0.75f, 0.5f, U::percent, 1.0f, S::phrase, 0.125f),
-        // Louder downbeats and backbeats, quieter ghosts: read at the start of each block of cuts.
-        detail::amount(P::accent, "accent", "Accent", 0.0f, S::phrase),
+        detail::vary(detail::amount(P::gate, "gate", "Gate", 1.0f, S::slice), 0.35f),
+        detail::vary(detail::amount(P::fillGate, "fillGate", "Fill Gate", 1.0f, S::slice), 0.35f),
 
         // Bank 4: CutProc11 (odd-length cuts, repeated, and a stutter roll near the end of each phrase).
-        detail::amount(P::stutter, "stutter", "Stutter", 0.8f, S::cutProc11),
+        detail::vary(detail::amount(P::stutter, "stutter", "Stutter", 0.8f, S::cutProc11), 0.5f),
         // A stutter may start once fewer than this many bars of the phrase remain.
-        detail::amount(P::stutterArea, "stutterArea", "Stutter Area", 0.5f, S::cutProc11),
-        detail::whole(P::repeatsMin, "repeatsMin", "Fewest", 0.0f, 4.0f, 0.0f, U::none, S::cutProc11, 2.0f),
-        detail::whole(P::repeatsMax, "repeatsMax", "Most", 0.0f, 4.0f, 1.0f, U::none, S::cutProc11, 2.0f),
+        detail::vary(detail::amount(P::stutterArea, "stutterArea", "Stutter Area", 0.5f, S::cutProc11), 0.5f),
+        detail::vary(
+            detail::whole(P::repeatsMin, "repeatsMin", "Fewest", 0.0f, 4.0f, 0.0f, U::none, S::cutProc11, 2.0f), 0.4f),
+        detail::vary(detail::whole(P::repeatsMax, "repeatsMax", "Most", 0.0f, 4.0f, 1.0f, U::none, S::cutProc11, 2.0f),
+                     0.5f),
         // WarpCut: a block is a plain slice, or a roll that is even, accelerating or slowing.
-        detail::amount(P::warpSlices, "warpSlices", "Slices", 0.3f, S::warpCut),
-        detail::amount(P::warpEven, "warpEven", "Even", 0.5f, S::warpCut),
-        detail::amount(P::warpRitard, "warpRitard", "Ritard", 0.5f, S::warpCut),
+        detail::vary(detail::amount(P::warpSlices, "warpSlices", "Slices", 0.3f, S::warpCut), 0.5f),
+        detail::vary(detail::amount(P::warpEven, "warpEven", "Even", 0.5f, S::warpCut), 0.5f),
+        detail::vary(detail::amount(P::warpRitard, "warpRitard", "Ritard", 0.5f, S::warpCut), 0.5f),
         // The ratio between successive cuts of a roll.
-        detail::ranged(P::warpAccel, "warpAccel", "Accel", 0.5f, 0.999f, 0.9f, U::ratio, 1.0f, S::warpCut),
+        detail::vary(detail::ranged(P::warpAccel, "warpAccel", "Accel", 0.5f, 0.999f, 0.9f, U::ratio, 1.0f, S::warpCut),
+                     0.4f),
 
         // Bank 5: SQPusher (quavers and semiquavers, a transcribed fill on every phrase's last bar).
-        detail::amount(P::activity, "activity", "Activity", 0.5f, S::sqPusher),
+        detail::vary(detail::amount(P::activity, "activity", "Activity", 0.5f, S::sqPusher), 0.5f),
         // Bounce: triplet bounces against the beat, a ratchet that climbs to close a phrase, the odd halftime bar.
-        detail::amount(P::bounce, "bounce", "Bounce", 0.4f, S::bounce),
-        detail::amount(P::ratchet, "ratchet", "Ratchet", 0.7f, S::bounce),
-        detail::whole(P::climb, "climb", "Climb", 0.0f, 12.0f, 7.0f, U::semitones, S::bounce, 6.0f),
-        detail::amount(P::halftime, "halftime", "Halftime", 0.15f, S::bounce),
+        detail::vary(detail::amount(P::bounce, "bounce", "Bounce", 0.4f, S::bounce), 0.5f),
+        detail::vary(detail::amount(P::ratchet, "ratchet", "Ratchet", 0.7f, S::bounce), 0.5f),
+        detail::vary(detail::whole(P::climb, "climb", "Climb", 0.0f, 12.0f, 7.0f, U::semitones, S::bounce, 6.0f), 0.5f),
+        detail::vary(detail::amount(P::halftime, "halftime", "Halftime", 0.15f, S::bounce), 0.35f),
         // Rush: the track, and a roll of whole beats into every bar line, even, rushing or dragging.
-        detail::whole(P::rollBeats, "rollBeats", "Roll", 1.0f, 4.0f, 3.0f, U::none, S::rush, 3.0f),
-        detail::ranged(P::rollCurve, "rollCurve", "Curve", -1.0f, 1.0f, 0.0f, U::percent, 1.0f, S::rush),
-        detail::ranged(P::rollPitch, "rollPitch", "Rise", -1200.0f, 1200.0f, 0.0f, U::cents, 1.0f, S::rush, 600.0f),
+        detail::vary(detail::whole(P::rollBeats, "rollBeats", "Roll", 1.0f, 4.0f, 3.0f, U::none, S::rush, 3.0f), 0.5f),
+        detail::vary(detail::ranged(P::rollCurve, "rollCurve", "Curve", -1.0f, 1.0f, 0.0f, U::percent, 1.0f, S::rush),
+                     0.5f),
+        detail::vary(
+            detail::ranged(P::rollPitch, "rollPitch", "Rise", -1200.0f, 1200.0f, 0.0f, U::cents, 1.0f, S::rush, 600.0f),
+            0.4f),
 
-        // Bank 6: every cut's random gain, pan and pitch, between two bounds; and Loops.
-        detail::amount(P::ampMin, "ampMin", "Gain Low", 1.0f, S::shape),
-        detail::amount(P::ampMax, "ampMax", "Gain High", 1.0f, S::shape),
-        detail::ranged(P::panMin, "panMin", "Pan Left", -1.0f, 1.0f, -0.2f, U::percent, 1.0f, S::shape),
-        detail::ranged(P::panMax, "panMax", "Pan Right", -1.0f, 1.0f, 0.2f, U::percent, 1.0f, S::shape),
-        detail::ranged(P::pitchMin, "pitchMin", "Pitch Low", -2400.0f, 2400.0f, 0.0f, U::cents, 1.0f, S::shape,
-                       1200.0f),
-        detail::ranged(P::pitchMax, "pitchMax", "Pitch High", -2400.0f, 2400.0f, 0.0f, U::cents, 1.0f, S::shape,
-                       1200.0f),
-        detail::choice(P::loopLength, "loopLength", "Loop", choices::loopLength, 1, S::loops),
-        detail::whole(P::loopDepth, "loopDepth", "Depth", 0.0f, 3.0f, 2.0f, U::none, S::loops, 3.0f),
+        // Bank 6: every slice's random gain, pan and pitch, between two bounds; and Loops.
+        detail::vary(detail::amount(P::ampMin, "ampMin", "Gain Low", 1.0f, S::slice), 0.25f),
+        detail::amount(P::ampMax, "ampMax", "Gain High", 1.0f, S::slice),
+        detail::vary(detail::ranged(P::panMin, "panMin", "Pan Left", -1.0f, 1.0f, -0.2f, U::percent, 1.0f, S::slice),
+                     0.3f),
+        detail::vary(detail::ranged(P::panMax, "panMax", "Pan Right", -1.0f, 1.0f, 0.2f, U::percent, 1.0f, S::slice),
+                     0.3f),
+        detail::vary(detail::ranged(P::pitchMin, "pitchMin", "Pitch Low", -2400.0f, 2400.0f, 0.0f, U::cents, 1.0f,
+                                    S::slice, 1200.0f),
+                     0.2f),
+        detail::vary(detail::ranged(P::pitchMax, "pitchMax", "Pitch High", -2400.0f, 2400.0f, 0.0f, U::cents, 1.0f,
+                                    S::slice, 1200.0f),
+                     0.2f),
+        detail::vary(detail::choice(P::loopLength, "loopLength", "Loop", choices::loopLength, 1, S::loops), 0.35f),
+        detail::vary(detail::whole(P::loopDepth, "loopDepth", "Depth", 0.0f, 3.0f, 2.0f, U::none, S::loops, 3.0f),
+                     0.5f),
 
-        detail::ranged(P::filterCutoff, "filterCutoff", "Cutoff", 30.0f, 18000.0f, 12000.0f, U::hz, 0.0f, S::impact,
-                       3.0f),
-        detail::ranged(P::filterQ, "filterQ", "Resonance", 0.5f, 8.0f, 0.707f, U::none, 0.0f, S::impact, 1.5f),
-        detail::ranged(P::driveDb, "driveDb", "Drive", 0.0f, 30.0f, 6.0f, U::dB, 1.0f, S::impact, 15.0f),
-        detail::ranged(P::shiftHz, "shiftHz", "Shift", -2000.0f, 2000.0f, 100.0f, U::hz, 1.0f, S::texture, 500.0f),
+        // Bank 7: effects and groove.
+        detail::vary(detail::ranged(P::filterCutoff, "filterCutoff", "Cutoff", 30.0f, 18000.0f, 12000.0f, U::hz, 0.0f,
+                                    S::impact, 3.0f),
+                     0.35f),
+        detail::vary(
+            detail::ranged(P::filterQ, "filterQ", "Resonance", 0.5f, 8.0f, 0.707f, U::none, 0.0f, S::impact, 1.5f),
+            0.3f),
+        detail::vary(detail::ranged(P::driveDb, "driveDb", "Drive", 0.0f, 30.0f, 6.0f, U::dB, 1.0f, S::impact, 15.0f),
+                     0.25f),
+        detail::vary(
+            detail::ranged(P::shiftHz, "shiftHz", "Shift", -2000.0f, 2000.0f, 100.0f, U::hz, 1.0f, S::glitch, 500.0f),
+            0.3f),
         detail::amount(P::resonatorMix, "resonatorMix", "Ring Mix", 1.0f, S::resonance),
         detail::toggle(P::freeze, "freeze", "Freeze", false, S::resonance),
-        // Audio Hold: holds the last whole phrase as cut and plays it on.
-        detail::toggle(P::hold, "hold", "Hold", false, S::phrase),
-        // Every cut on even divisions of the beat: a procedure plays no triplets.
-        detail::toggle(P::straight, "straight", "Straight", false, S::phrase),
+        // The second sixteenth of each pair lands this late (50% is straight). Read at each phrase's start.
+        detail::vary(detail::ranged(P::swing, "swing", "Swing", 0.5f, 0.75f, 0.5f, U::percent, 1.0f, S::phrase, 0.125f),
+                     0.35f),
+        // Louder downbeats and backbeats, quieter ghosts: read at the start of each block of cuts.
+        detail::vary(detail::amount(P::accent, "accent", "Accent", 0.0f, S::slice), 0.4f),
 
+        // Bank 8.
         detail::perBlock(detail::ranged(P::subAnchor, "subAnchor", "Sub Anchor", 0.0f, 200.0f, 0.0f, U::hz, 1.0f,
                                         S::output, 100.0f)),
-        detail::toggle(P::limiter, "limiter", "Limiter", false, S::output),
+        // Gain drop per consecutive repeat in a block (0: flat, 100%: -6 dB per repeat).
+        detail::vary(detail::amount(P::repeatDecay, "repeatDecay", "Repeat Decay", 0.0f, S::slice), 0.45f),
         detail::modSpeed(P::mod1Speed, "mod1Speed", "Mod 1 Speed"),
         detail::modSpeed(P::mod2Speed, "mod2Speed", "Mod 2 Speed"),
         // Studio: the chance a cut plays backwards.
-        detail::amount(P::reverse, "reverse", "Reverse", 0.0f, S::output),
+        detail::vary(detail::amount(P::reverse, "reverse", "Reverse", 0.0f, S::output), 0.35f),
         detail::toggle(P::crusher, "crusher", "Crusher", false, S::glitch),
         detail::toggle(P::comb, "comb", "Comb", false, S::glitch),
         // Tape stops: 0 stops every four bars, 4 every beat.
-        detail::ranged(P::tapeDensity, "tapeDensity", "Stops", 0.0f, 4.0f, 0.0f, U::none, 1.0f, S::texture, 2.0f),
+        detail::vary(
+            detail::ranged(P::tapeDensity, "tapeDensity", "Stops", 0.0f, 4.0f, 0.0f, U::none, 1.0f, S::tape, 2.0f),
+            0.5f),
 
+        // Non-automatable setup preferences.
+        detail::setup(detail::choice(P::quantize, "quantize", "Quantize", choices::quantize, 0, S::phrase)),
+        // Every cut on even divisions of the beat: a procedure plays no triplets.
+        detail::setup(detail::toggle(P::straight, "straight", "Straight", false, S::phrase)),
+        detail::setup(detail::choice(P::sliceCurve, "sliceCurve", "Curve", choices::sliceCurve, 0, S::slice)),
+        detail::setup(detail::toggle(P::limiter, "limiter", "Limiter", false, S::output)),
         // Studio: 500 ms of look-ahead, so a cut can start on the input's attack or play backwards.
         detail::setup(detail::choice(P::mode, "mode", "Mode", choices::mode, 0, S::output)),
         detail::setup(detail::toggle(P::attackAlign, "attackAlign", "Attack Align", false, S::output)),
@@ -611,39 +658,47 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
                                      S::impact)),
         detail::setup(detail::amount(P::transientMix, "transientMix", "Transient Mix", 1.0f, S::impact)),
         detail::setup(
-            detail::ranged(P::impactAttack, "impactAttack", "Strike", 0.0f, 25.0f, 1.0f, U::ms, 1.0f, S::impact)),
-        // The cut envelope's decay to -60 dB.
+            detail::ranged(P::impactAttack, "impactAttack", "Mod Attack", 0.0f, 25.0f, 1.0f, U::ms, 1.0f, S::impact)),
+        // The modulation envelope's decay to -60 dB.
         detail::setup(
-            detail::ranged(P::impactDecay, "impactDecay", "Decay", 5.0f, 1000.0f, 80.0f, U::ms, 0.0f, S::impact)),
+            detail::ranged(P::impactDecay, "impactDecay", "Mod Decay", 5.0f, 1000.0f, 80.0f, U::ms, 0.0f, S::impact)),
 
-        // Texture: how a cut reads its source, and the ring / frequency shift.
-        detail::setup(detail::choice(P::reader, "reader", "Reader", choices::reader, 0, S::texture)),
-        detail::setup(detail::amount(P::grainActivity, "grainActivity", "Activity", 0.5f, S::texture)),
-        detail::setup(
-            detail::ranged(P::grainSize, "grainSize", "Size", 10.0f, 160.0f, 40.0f, U::ms, 0.0f, S::texture, 1.0f)),
-        detail::setup(detail::ranged(P::grainDensity, "grainDensity", "Density", 0.5f, 4.0f, 2.0f, U::ratio, 0.0f,
-                                     S::texture, 1.0f)),
-        detail::setup(
-            detail::ranged(P::grainSpread, "grainSpread", "Spread", 0.0f, 250.0f, 40.0f, U::ms, 1.0f, S::texture)),
-        detail::setup(detail::ranged(P::grainPitch, "grainPitch", "Pitch Spread", 0.0f, 1200.0f, 300.0f, U::cents, 1.0f,
-                                     S::texture)),
-        detail::setup(detail::amount(P::grainPan, "grainPan", "Pan Spread", 0.3f, S::texture)),
-        detail::setup(detail::choice(P::tapeLayout, "tapeLayout", "Tape", choices::tapeLayout, 0, S::texture)),
-        detail::setup(
-            detail::ranged(P::tapeStart, "tapeStart", "Start Speed", 0.0f, 1.0f, 1.0f, U::ratio, 1.0f, S::texture)),
-        detail::setup(detail::ranged(P::tapeEnd, "tapeEnd", "End Speed", 0.0f, 1.0f, 0.0f, U::ratio, 1.0f, S::texture)),
-        detail::setup(detail::choice(P::tapeCurve, "tapeCurve", "Curve", choices::tapeCurve, 1, S::texture)),
-        detail::setup(detail::choice(P::tapeCycle, "tapeCycle", "Cycle", choices::beats, 1, S::texture)),
-        detail::setup(detail::toggle(P::tapeAlternate, "tapeAlternate", "Alternate", false, S::texture)),
-        detail::setup(detail::choice(P::tapeStop, "tapeStop", "Stop", choices::beats, 1, S::texture)),
-        detail::setup(detail::toggle(P::shiftOn, "shiftOn", "Shift On", false, S::texture)),
-        detail::setup(detail::choice(P::shiftMode, "shiftMode", "Shift Mode", choices::shiftMode, 0, S::texture)),
-        detail::setup(detail::amount(P::shiftChance, "shiftChance", "Shift Chance", 1.0f, S::texture)),
+        // Grain and Tape cutting modes, and the ring / frequency shift (Glitch).
+        detail::vary(detail::setup(detail::amount(P::grainActivity, "grainActivity", "Activity", 0.5f, S::grain)),
+                     0.5f),
+        detail::vary(detail::setup(detail::ranged(P::grainSize, "grainSize", "Size", 10.0f, 160.0f, 40.0f, U::ms, 0.0f,
+                                                  S::grain, 1.0f)),
+                     0.45f),
+        detail::vary(detail::setup(detail::ranged(P::grainDensity, "grainDensity", "Density", 0.5f, 4.0f, 2.0f,
+                                                  U::ratio, 0.0f, S::grain, 1.0f)),
+                     0.45f),
+        detail::vary(detail::setup(detail::ranged(P::grainSpread, "grainSpread", "Spread", 0.0f, 250.0f, 40.0f, U::ms,
+                                                  1.0f, S::grain)),
+                     0.45f),
+        detail::vary(detail::setup(detail::ranged(P::grainPitch, "grainPitch", "Pitch Spread", 0.0f, 1200.0f, 300.0f,
+                                                  U::cents, 1.0f, S::grain)),
+                     0.35f),
+        detail::vary(detail::setup(detail::amount(P::grainPan, "grainPan", "Pan Spread", 0.3f, S::grain)), 0.4f),
+        detail::setup(detail::choice(P::tapeLayout, "tapeLayout", "Tape", choices::tapeLayout, 0, S::tape)),
+        detail::vary(detail::setup(detail::ranged(P::tapeStart, "tapeStart", "Start Speed", 0.0f, 1.0f, 1.0f, U::ratio,
+                                                  1.0f, S::tape)),
+                     0.4f),
+        detail::vary(detail::setup(
+                         detail::ranged(P::tapeEnd, "tapeEnd", "End Speed", 0.0f, 1.0f, 0.0f, U::ratio, 1.0f, S::tape)),
+                     0.4f),
+        detail::setup(detail::choice(P::tapeCurve, "tapeCurve", "Curve", choices::tapeCurve, 1, S::tape)),
+        detail::vary(detail::setup(detail::choice(P::tapeCycle, "tapeCycle", "Cycle", choices::beats, 1, S::tape)),
+                     0.35f),
+        detail::setup(detail::toggle(P::tapeAlternate, "tapeAlternate", "Alternate", false, S::tape)),
+        detail::vary(detail::setup(detail::choice(P::tapeStop, "tapeStop", "Stop", choices::beats, 1, S::tape)), 0.35f),
+        detail::setup(detail::toggle(P::shiftOn, "shiftOn", "Shift On", false, S::glitch)),
+        detail::setup(detail::choice(P::shiftMode, "shiftMode", "Shift Mode", choices::shiftMode, 0, S::glitch)),
+        detail::setup(detail::amount(P::shiftChance, "shiftChance", "Shift Chance", 1.0f, S::glitch)),
         detail::setup(detail::ranged(P::shiftEnv, "shiftEnv", "Shift Env", -2000.0f, 2000.0f, 0.0f, U::hz, 1.0f,
-                                     S::texture, 500.0f)),
+                                     S::glitch, 500.0f)),
         detail::setup(detail::ranged(P::shiftRepeat, "shiftRepeat", "Shift Repeat", -2000.0f, 2000.0f, 0.0f, U::hz,
-                                     1.0f, S::texture, 500.0f)),
-        detail::setup(detail::amount(P::shiftMix, "shiftMix", "Shift Mix", 1.0f, S::texture)),
+                                     1.0f, S::glitch, 500.0f)),
+        detail::setup(detail::amount(P::shiftMix, "shiftMix", "Shift Mix", 1.0f, S::glitch)),
 
         // Resonance: four tuned voices struck by the cuts, and the spectral freeze and smear.
         detail::setup(detail::toggle(P::resonatorOn, "resonatorOn", "Resonator", false, S::resonance)),

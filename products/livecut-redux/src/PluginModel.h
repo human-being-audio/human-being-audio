@@ -61,9 +61,26 @@ class PluginModel final : public lc::ui::Model {
 
     void setCutHeld(bool held) override { processor_.setCutHeld(held); }
     void reseed() override;
+    bool canStepSeed(int delta) const override;
+    void stepSeed(int delta) override;
 
     bool phraseKept() const override { return processor_.getCaptureService().hasPhraseReady(); }
     void dragKeptPhrase() override;
+
+    std::uint64_t barHistoryRevision() const override;
+    bool hasAnyBar() const override { return processor_.getCaptureService().hasAnyBar(); }
+    lc::BarHistoryView barHistory() const override;
+    void togglePinBar(std::uint64_t serial) override;
+    void unpinBar(std::uint64_t pinId) override;
+    void auditionBar(std::uint64_t id, bool isPin) override;
+    void stopAudition() override;
+    void dragBarRange(std::uint64_t fromSerial, std::uint64_t toSerial) override;
+    void dragPinnedBar(std::uint64_t pinId) override;
+    void dragRecentBars(int barCount) override;
+
+    float mutateAmount() const override;
+    void setMutateAmount(float amount) override;
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 
@@ -105,6 +122,8 @@ class PluginModel final : public lc::ui::Model {
     void dropIfUnchanged();
     void readMatrix();
     void setInGesture(lc::ParamId id, float real);
+    void exportAndDrag(const juce::Result& result, const juce::File& file);
+    void syncSeedHistory();
 
     LivecutAudioProcessor& processor_;
     std::array<juce::RangedAudioParameter*, lc::kParamCount> params_{};
@@ -121,6 +140,8 @@ class PluginModel final : public lc::ui::Model {
     bool gesturePushedHistory_ = false;
     int matrixEditDepth_ = 0;
     std::uint32_t reseedCount_ = 0;
+    std::vector<int> seedHistory_;
+    int seedHistoryIndex_ = -1;
     // The burst of nudges under way: the snapshot its step began from, its control and its last nudge's time.
     std::optional<Snapshot> nudgeRun_;
     std::uint64_t nudgeTag_ = 0;

@@ -18,7 +18,7 @@
         "phraseMin": 2.0,
         "phraseMax": 4.0,
         "seed": 7.0,
-        "fade": 2.0,
+        "declick": 2.0,
         "accent": 0.45,
         "activity": 0.78,
         "panMin": -0.35,
@@ -69,8 +69,8 @@
         },
         {
             "source": "Macro 6",
-            "dest": "fade",
-            "amount": 1.0
+            "dest": "sliceAttack",
+            "amount": 0.6
         },
         {
             "source": "Macro 7",

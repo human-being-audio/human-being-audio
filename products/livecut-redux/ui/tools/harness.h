@@ -59,8 +59,25 @@ class Harness final : public Model {
         inner_->setCutHeld(held);
     }
     void reseed() override { inner_->reseed(); }
+    bool canStepSeed(int delta) const override { return inner_->canStepSeed(delta); }
+    void stepSeed(int delta) override { inner_->stepSeed(delta); }
     bool phraseKept() const override { return inner_->phraseKept(); }
     void dragKeptPhrase() override {}
+    std::uint64_t barHistoryRevision() const override { return inner_->barHistoryRevision(); }
+    bool hasAnyBar() const override { return inner_->hasAnyBar(); }
+    lc::BarHistoryView barHistory() const override { return inner_->barHistory(); }
+    void togglePinBar(std::uint64_t serial) override { inner_->togglePinBar(serial); }
+    void unpinBar(std::uint64_t pinId) override { inner_->unpinBar(pinId); }
+    void auditionBar(std::uint64_t id, bool isPin) override { inner_->auditionBar(id, isPin); }
+    void stopAudition() override { inner_->stopAudition(); }
+    void dragBarRange(std::uint64_t, std::uint64_t) override {}
+    void dragPinnedBar(std::uint64_t) override {}
+    void dragRecentBars(int) override {}
+    float mutateAmount() const override { return inner_->mutateAmount(); }
+    void setMutateAmount(float amount) override { inner_->setMutateAmount(amount); }
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override {
+        return inner_->mutateLevel(values);
+    }
     bool presetPrint(int, std::uint64_t&, std::function<std::array<float, 24>()>&) const override { return false; }
     std::string presetName() const override { return inner_->presetName(); }
     std::vector<PresetEntry> presets() const override { return inner_->presets(); }

@@ -44,17 +44,17 @@ Patch patchFor(int procedure, int gridIndex, int seed, ReaderCase reader) {
     case ReaderCase::cut:
         break;
     case ReaderCase::grain:
-        p.set(P::reader, static_cast<float>(lc::Reader::grain));
+        p.set(P::procedure, static_cast<float>(lc::Procedure::grain));
         p.set(P::grainActivity, 0.7f);
         break;
     case ReaderCase::tapeCycle:
-        p.set(P::reader, static_cast<float>(lc::Reader::tape));
+        p.set(P::procedure, static_cast<float>(lc::Procedure::tape));
         p.set(P::tapeAlternate, 1.0f);
         p.set(P::tapeStart, 0.9f);
         p.set(P::tapeEnd, 0.2f);
         break;
     case ReaderCase::tapeStops:
-        p.set(P::reader, static_cast<float>(lc::Reader::tape));
+        p.set(P::procedure, static_cast<float>(lc::Procedure::tape));
         p.set(P::tapeLayout, static_cast<float>(lc::TapeLayout::stops));
         p.set(P::tapeDensity, 2.5f);
         break;
@@ -131,7 +131,7 @@ Patch plainPatch(int procedure, int gridIndex, int seed) {
     p.set(P::repeatsMax, 3.0f);
     p.set(P::panMin, 0.0f);
     p.set(P::panMax, 0.0f);
-    p.set(P::fade, 0.0f);
+    p.set(P::declick, 0.0f);
     p.set(P::climb, 0.0f);    // Bounce's ratchet climbs no pitch
     p.set(P::halftime, 0.0f); // and plays no halftime bar (an octave down)
     return patch;
@@ -385,9 +385,8 @@ TEST_CASE("The output is the input read where the report says, times the cut's e
         const auto end = std::min(cut.outputFrame + cut.frames, played[i + 1].outputFrame);
         for (auto frame = cut.outputFrame; frame < end; ++frame) {
             const auto t = static_cast<int>(frame - cut.outputFrame);
-            // Fade 0 is the engine's shortest envelope, one sample: a cut's first sample is silent, its second at
-            // 1 - e^-5 (-0.06 dB).
-            const auto envelope = t < cut.gateFrames ? fadeEnvelope(t, 1, cut.gateFrames) : 0.0f;
+            // De-click 0 with Attack/Release 0 plays unity with no 1-sample zero notch.
+            const auto envelope = t < cut.gateFrames ? 1.0f : 0.0f;
             const auto source = cut.sourceFrame + t;
             const auto left = rig.inputLeft(source), right = rig.inputRight(source);
             const auto expectedLeft = envelope * (cut.ll * left + cut.rl * right);
@@ -528,7 +527,7 @@ TEST_CASE("Block-time modulation plans and plays the same in every buffer size",
     patch.params.set(P::pitchMax, 300.0f);
     patch.params.set(P::panMin, -0.5f);
     patch.params.set(P::panMax, 0.5f);
-    patch.params.set(P::fade, 2.0f);
+    patch.params.set(P::declick, 2.0f);
     patch.routes[0] = lc::makeRoute(lc::ModSource::mod1, P::stutter, 0.9f);
     patch.routes[1] = lc::makeRoute(lc::ModSource::mod1, P::warpSlices, -0.6f);
     patch.routes[2] = lc::makeRoute(lc::ModSource::mod1, P::bounce, 0.6f);
@@ -571,7 +570,7 @@ TEST_CASE("An empty route map sends exactly its source times its amount, and no 
     const auto reader = GENERATE(ReaderCase::cut, ReaderCase::grain, ReaderCase::tapeStops);
     CAPTURE(procedure, static_cast<int>(reader));
     auto patch = patchFor(procedure, 5, 21, reader);
-    patch.params.set(P::fade, 3.0f);
+    patch.params.set(P::declick, 3.0f);
     patch.params.set(P::crusher, 1.0f);
     patch.params.set(P::bitsMin, 8.0f);
     patch.params.set(P::bitsMax, 12.0f);

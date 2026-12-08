@@ -4,6 +4,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include <hba/host/editor_scale.h>
+#include <hba/host/mutate_probe.h>
 #include "engine/AllocationCounter.h"
 
 #include <hba/host/parameters.h>
@@ -182,7 +183,7 @@ TEST_CASE("A value set through the host is the value that plays", "[plugin][para
                                                                    {P::shiftHz, 185.0f},
                                                                    {P::shiftHz, 100.0f},
                                                                    {P::filterCutoff, 4200.0f},
-                                                                   {P::fade, 2.5f},
+                                                                   {P::declick, 2.5f},
                                                                    {P::panMin, -0.2f},
                                                                    {P::rateMin, 4200.0f}}) {
         setParam(*processor, id, real);
@@ -395,10 +396,10 @@ TEST_CASE("A Classic session 2.0.4 saved opens as it played", "[plugin][state][l
     const auto state = savedBy204("session-classic.bin");
     processor->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
     CHECK(processor->getPresets().currentName() == "Old Groove");
-    checkOnly(*processor, {{P::procedure, 1.0f}, // WarpCut
-                           {P::grid, 3.0f},      // 16
+    checkOnly(*processor, {{P::procedure, static_cast<float>(lc::Procedure::grain)}, // GrainCut overrides to Grain
+                           {P::grid, 3.0f},                                          // 16
                            {P::seed, 5.0f},
-                           {P::fade, 2.5f},
+                           {P::declick, 2.5f},
                            {P::ampMin, 0.74f},
                            {P::ampMax, 0.89f},
                            {P::warpSlices, 0.42f},
@@ -407,7 +408,6 @@ TEST_CASE("A Classic session 2.0.4 saved opens as it played", "[plugin][state][l
                            {P::driveOn, 1.0f},
                            {P::driveMode, 1.0f}, // Wavefold
                            {P::driveDb, 12.5f},
-                           {P::reader, 1.0f}, // GrainCut is Grain
                            {P::grainSize, 80.0f},
                            {P::interval2, 5.0f},
                            {P::effectOrder, 2.0f},
@@ -470,7 +470,7 @@ TEST_CASE("A route edit and a preset load are one undo step each; undo, redo and
     // A matrix edit of two slots is one step.
     model.beginMatrixEdit();
     model.setModRoute(a, mappedRoute());
-    model.setModRoute(b, lc::makeRoute(lc::ModSource::mod2, P::fade, 0.5f));
+    model.setModRoute(b, lc::makeRoute(lc::ModSource::mod2, P::declick, 0.5f));
     model.endMatrixEdit();
     CHECK(model.modRoute(a) == mappedRoute());
     REQUIRE(model.canUndo());
@@ -1174,4 +1174,83 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
         const std::string is = preset.category + "/" + std::string(renamed.is);
         CHECK(std::ranges::any_of(lc::kRenamedFavourites, [&](const auto& r) { return r.was == was && r.is == is; }));
     }
+}
+
+TEST_CASE("Mutate varies only marked controls, stays within level limits, and undoes in one step", "[plugin][mutate]") {
+    auto processor = makeProcessor();
+    livecut::PluginModel model(*processor);
+    REQUIRE(model.mutates());
+    const auto levelNow = [&] {
+        const auto vals = hba::host::modelValues(model);
+        return model.mutateLevel(vals).value_or(hba::core::Level{});
+    };
+    const auto take = hba::host::probeMutate(model, 8, 0.5f, levelNow);
+    CHECK(take.made >= 4);
+    CHECK(take.overLimit == 0);
+    CHECK(take.silent == 0);
+    CHECK(take.unmarkedMoved == 0);
+    CHECK(take.notOneStep == 0);
+    CHECK(take.continuousMoved > 0);
+}
+
+TEST_CASE("Reseed keeps back/forward seed history with one-step undo", "[plugin][history]") {
+    auto processor = makeProcessor();
+    livecut::PluginModel model(*processor);
+    const int s0 = static_cast<int>(std::lround(model.get(P::seed)));
+    CHECK_FALSE(model.canStepSeed(-1));
+    model.reseed();
+    const int s1 = static_cast<int>(std::lround(model.get(P::seed)));
+    CHECK(s1 != s0);
+    REQUIRE(model.canStepSeed(-1));
+    model.reseed();
+    const int s2 = static_cast<int>(std::lround(model.get(P::seed)));
+    CHECK(s2 != s1);
+    model.stepSeed(-1);
+    CHECK(static_cast<int>(std::lround(model.get(P::seed))) == s1);
+    REQUIRE(model.canStepSeed(1));
+    model.stepSeed(-1);
+    CHECK(static_cast<int>(std::lround(model.get(P::seed))) == s0);
+    model.stepSeed(1);
+    CHECK(static_cast<int>(std::lround(model.get(P::seed))) == s1);
+}
+
+TEST_CASE("Legacy v3 session strips reader and fade after migrating so later edits persist across reloads",
+          "[plugin][state]") {
+    juce::MemoryBlock legacyState;
+    {
+        auto p = makeProcessor();
+        auto state = p->getParameterState().copyState();
+        state.setProperty("stateVersion", 2, nullptr);
+        if (auto dc = state.getChildWithProperty("id", "declick"); dc.isValid())
+            state.removeChild(dc, nullptr);
+        juce::ValueTree oldFade("PARAM");
+        oldFade.setProperty("id", "fade", nullptr);
+        oldFade.setProperty("value", 5.5f, nullptr);
+        state.appendChild(oldFade, nullptr);
+        juce::ValueTree oldReader("PARAM");
+        oldReader.setProperty("id", "reader", nullptr);
+        oldReader.setProperty("value", 1.0f, nullptr); // Grain
+        state.appendChild(oldReader, nullptr);
+        if (const auto xml = state.createXml()) {
+            const auto text = xml->toString();
+            juce::AudioProcessor::copyXmlToBinary(*xml, legacyState);
+            (void)text;
+        }
+    }
+    // Load legacy state -> migrates to Grain + declick 5.5 ms.
+    auto p = makeProcessor();
+    p->setStateInformation(legacyState.getData(), static_cast<int>(legacyState.getSize()));
+    CHECK(p->currentParams().choice(P::procedure) == static_cast<int>(lc::Procedure::grain));
+    CHECK(p->currentParams()[P::declick] == Catch::Approx(5.5f));
+
+    // User switches procedure to WarpCut and saves project again.
+    setParam(*p, P::procedure, static_cast<float>(lc::Procedure::warpCut));
+    juce::MemoryBlock resaved;
+    p->getStateInformation(resaved);
+
+    // Reloading the re-saved state must stay WarpCut (never revert to Grain!).
+    auto reloaded = makeProcessor();
+    reloaded->setStateInformation(resaved.getData(), static_cast<int>(resaved.getSize()));
+    CHECK(reloaded->currentParams().choice(P::procedure) == static_cast<int>(lc::Procedure::warpCut));
+    CHECK(reloaded->currentParams()[P::declick] == Catch::Approx(5.5f));
 }

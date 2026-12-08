@@ -8,6 +8,16 @@
 
 namespace lc {
 
+// Choice parameters whose choices moved into another parameter (`reader` merged into `procedure`, with
+// `Cut` keeping the chosen procedure and `Grain`/`Tape` becoming peer modes).
+inline constexpr std::array<hba::core::Renamed, 1> kRenamedParams{{
+    {"reader", "procedure"},
+}};
+
+inline constexpr std::array<hba::core::Renamed, 1> kRenamedLabels{{
+    {"Cut", "CutProc11"},
+}};
+
 inline constexpr std::array<hba::core::Renamed, 4> kRenamedPresets{{
     {"Squarepusher Fill", "Jungle Fill"},
     {"Amen 172 Chopper", "Break 172 Chopper"},

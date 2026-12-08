@@ -5,6 +5,8 @@
 #include "engine/Cut.h"
 #include "engine/AudioHistory.h"
 
+#include <lc/slice_envelope.h>
+
 #include <array>
 #include <span>
 #include <optional>
@@ -12,9 +14,11 @@
 namespace livecut::engine
 {
 
-// Livecut's cut envelope at sample `t` of a cut `length` samples long: an
-// exponential attack and release over `fade` samples.
-float fadeEnvelope(int t, int fade, int length) noexcept HBA_NONBLOCKING;
+// Livecut's slice envelope at sample `t` of a cut `length` samples long: smooth raised-cosine
+// attack and release over `fade` samples (0 returns 1.0 everywhere with no zero-sample notch).
+inline float fadeEnvelope(int t, int fade, int length) noexcept HBA_NONBLOCKING {
+    return lc::sliceEnvelope(t, fade, fade, length, lc::SliceCurve::smooth);
+}
 
 // How many samples of a pitched cut can sound before its read head overtakes
 // the recording. The cut starts once `recorded` samples of its block have been
@@ -50,6 +54,11 @@ public:
     void prepare (int capacity, std::size_t retainedFrames = 0);
 
     void setFadeSamples(int samples) noexcept HBA_NONBLOCKING;
+    void setSliceEnvelope(int declickSamples, int attackSamples, int releaseSamples,
+                          lc::SliceCurve curve) noexcept HBA_NONBLOCKING;
+    // When true (Cutter), untransformed full-length cuts leave boundary de-clicking to the caller's overlap
+    // crossfade while gated or transformed cuts still apply de-click micro-fades directly.
+    void setCrossfadeBoundaries(bool enabled) noexcept HBA_NONBLOCKING { crossfadeBoundaries = enabled; }
 
     // Starts a block on the next frame, which lies `lead` units past the block's place on the host's timeline
     // (within half a frame either way). Every cut starts on the frame nearest its own place, the earlier at an exact
@@ -169,7 +178,11 @@ public:
     // frame its start was rounded by counts too).
     double retimedUnits = 0.0;
     int retimedPosition = 0;
-    int fade = 1;
+    int declickSamples = 0;
+    int attackSamples = 0;
+    int releaseSamples = 0;
+    lc::SliceCurve envelopeCurve = lc::SliceCurve::smooth;
+    bool crossfadeBoundaries = false;
     double samplesPerUnit = 1.0;
 };
 

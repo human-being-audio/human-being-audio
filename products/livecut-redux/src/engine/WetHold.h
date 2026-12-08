@@ -25,7 +25,7 @@ public:
                        ? std::min(frames, maxFrames)
                        : static_cast<std::size_t>(std::min(std::ceil(16.0 * rate), static_cast<double>(maxFrames)));
         for (auto& slot : slots)
-            slot.resize (capacity);
+            slot.resize(capacity);
         transitionSamples = std::max (1, static_cast<int> (std::lround (rate * 0.005)));
         seamFrames = std::max (1.0, rate * 0.002);
         interrupt();
@@ -36,7 +36,9 @@ public:
     }
     void interrupt() noexcept HBA_NONBLOCKING {
         recording = ready = held = overflow = false;
-        written = length = 0;
+        barRecording = barOverflow = false;
+        written = length = barWritten = 0;
+        barCandidateBeats = 0.0;
         amount = 0.0f;
         phase = 0.0;
         currentState = requested ? State::waiting : State::live;
@@ -46,6 +48,12 @@ public:
         written = 0;
         candidateBeats = quarterNotes;
         overflow = false;
+        if (!fullStart) {
+            barRecording = false;
+            barOverflow = false;
+            barWritten = 0;
+            barCandidateBeats = 0.0;
+        }
     }
     void completePhrase() noexcept HBA_NONBLOCKING {
         if (! recording)
@@ -53,19 +61,32 @@ public:
         recording = false;
         if (overflow || written == 0 || ! (candidateBeats > 0.0))
             return;
-        latest = writing;
-        writing = 1 - writing;
+        std::swap(latest, writing);
         length = written;
         durationBeats = candidateBeats;
         ready = true;
         updateState();
     }
     // Called after phrase completion and before the new bar's first sample.
-    void barStarted() noexcept HBA_NONBLOCKING {
+    // When `barBeats > 0`, promotes a completed bar in O(1) if no whole phrase has completed yet so Hold responds
+    // within 1 bar.
+    void barStarted(double barBeats = 0.0) noexcept HBA_NONBLOCKING {
+        if (!ready && !frozen() && barRecording && !barOverflow && barWritten > 0 && barCandidateBeats > 0.0 &&
+            barWritten <= capacity) {
+            std::swap(latest, barSlot);
+            length = barWritten;
+            durationBeats = barCandidateBeats;
+            ready = true;
+        }
+        barWritten = 0;
+        barOverflow = false;
+        barCandidateBeats = barBeats > 0.0 ? barBeats : 0.0;
+        barRecording = barBeats > 0.0 && !frozen();
         if (requested && ! held && ready)
         {
             held = true;
             recording = false;
+            barRecording = false;
             phase = 0.0;
         }
         else if (! requested && held)
@@ -87,6 +108,12 @@ public:
             }
             else
                 slots[static_cast<std::size_t> (writing)][written++] = live;
+        }
+        if (barRecording && !barOverflow && !frozen()) {
+            if (barWritten < capacity)
+                slots[static_cast<std::size_t>(barSlot)][barWritten++] = live;
+            else
+                barOverflow = true;
         }
         const auto step = 1.0f / static_cast<float> (transitionSamples);
         if (held)
@@ -138,12 +165,14 @@ public:
         else
             currentState = State::live;
     }
-    std::array<std::vector<StereoFrame>, 2> slots;
-    std::size_t capacity = 0, written = 0, length = 0;
-    int writing = 0, latest = 1, transitionSamples = 1;
-    double sampleRate = 48000.0, seamFrames = 96.0, candidateBeats = 0.0, durationBeats = 0.0, phase = 0.0;
+    std::array<std::vector<StereoFrame>, 3> slots;
+    std::size_t capacity = 0, written = 0, length = 0, barWritten = 0;
+    int writing = 0, latest = 1, barSlot = 2, transitionSamples = 1;
+    double sampleRate = 48000.0, seamFrames = 96.0, candidateBeats = 0.0, barCandidateBeats = 0.0, durationBeats = 0.0,
+           phase = 0.0;
     float amount = 0.0f;
     bool requested = false, recording = false, ready = false, held = false, overflow = false;
+    bool barRecording = false, barOverflow = false;
     State currentState = State::live;
 };
 } // namespace livecut::engine

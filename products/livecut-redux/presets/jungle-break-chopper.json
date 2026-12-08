@@ -18,7 +18,7 @@
         "phraseMin": 2.0,
         "phraseMax": 4.0,
         "seed": 4.0,
-        "fade": 2.5,
+        "declick": 2.5,
         "swing": 0.54,
         "accent": 0.35,
         "stutter": 0.85,

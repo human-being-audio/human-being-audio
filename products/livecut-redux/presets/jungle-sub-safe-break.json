@@ -18,7 +18,7 @@
         "phraseMin": 2.0,
         "phraseMax": 4.0,
         "seed": 5.0,
-        "fade": 2.5,
+        "declick": 2.5,
         "bounce": 0.6,
         "ratchet": 0.8,
         "climb": 12.0,

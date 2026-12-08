@@ -14,6 +14,8 @@
 #include "engine/AttackCandidates.h"
 #include "engine/PhrasePlanner.h"
 
+#include <lc/slice_envelope.h>
+
 #include <cstdint>
 #include <limits>
 #include <array>
@@ -55,7 +57,7 @@ public:
     // Allocates everything the cutter needs. Call before processing, never on the audio thread.
     void prepare (double sampleRate, std::int64_t latencyFrames = 0);
 
-    // Structural changes land on the next bar line.
+    // Mode and seed changes land on the next beat; grid changes land on the next bar line.
     void setProcedure (Procedure procedure);
     void setUnitsPerBar (int unitsPerBar);
 
@@ -187,6 +189,7 @@ public:
     const TransformStats& transformStats() const { return transforms; }
 
     void setFadeMilliseconds (double milliseconds);
+    void setSliceEnvelope(const lc::SliceEnvelope& envelope) noexcept HBA_NONBLOCKING;
 
     // Forgets the current phrase. Until the next unit boundary the input
     // passes through; cutting then resumes in the current bar.
@@ -236,6 +239,7 @@ public:
     bool isTimingSupported() const { return timingSupported; }
     Procedure activeProcedure() const { return procedure; }
     int activeUnitsPerBar() const { return unitsPerBar; }
+    std::uint32_t activeSeed() const noexcept HBA_NONBLOCKING { return seed; }
     std::int64_t phraseStartBar() const { return phraseBar; }
     double blockStartUnits() const { return hasActivePlan ? activePlan.start : blockStart; } // within the phrase
     double blockEndUnits() const { return hasActivePlan ? activePlan.end : blockEnd; }
@@ -267,7 +271,8 @@ public:
 
   private:
     double samplesPerUnit(const Timing& timing) const noexcept HBA_NONBLOCKING;
-    void startPhrase(std::int64_t bar, int unitsIntoBar, const Timing& timing) noexcept HBA_NONBLOCKING;
+    void startPhrase(std::int64_t bar, int unitsIntoBar, const Timing& timing,
+                     bool allowGridChange = true) noexcept HBA_NONBLOCKING;
     void planBlock(const Timing& timing) noexcept HBA_NONBLOCKING;
     void activatePlans(std::int64_t bar, double beats, double halfSample,
                        const Timing& timing) noexcept HBA_NONBLOCKING;
@@ -283,9 +288,11 @@ public:
     void renderSource(std::int64_t frame, float& left, float& right, bool advanceBySamples) noexcept HBA_NONBLOCKING;
     void selectTransform(std::int64_t renderFrame) noexcept HBA_NONBLOCKING;
     void noteCutStart(std::int64_t frame) noexcept HBA_NONBLOCKING;
-    void applyStructuralChanges() noexcept HBA_NONBLOCKING;
+    void applyStructuralChanges(bool allowGridChange = true) noexcept HBA_NONBLOCKING;
     void drop(int sampleOffset, Observer* observer) noexcept HBA_NONBLOCKING;
     std::optional<LivePlayer::Tail> rushSound(std::int64_t frame) const noexcept HBA_NONBLOCKING;
+    void captureOutgoingTail(std::int64_t frame, int minCrossfadeFrames) noexcept HBA_NONBLOCKING;
+    void mixSpliceTail(float& left, float& right) noexcept HBA_NONBLOCKING;
     void mixTail(std::optional<LivePlayer::Tail>& tail, int& age, int frames, float& left,
                  float& right) noexcept HBA_NONBLOCKING;
 
@@ -444,6 +451,16 @@ public:
     static constexpr std::int64_t holdCheckpoint = 32;
     static constexpr std::int64_t holdReadsPerFrame = 32;
     std::optional<LivePlayer::Tail> loopRunOn; // the pad's Loops: a replay block's last cut, run on to the next block
+    // Classic overlap crossfade (raised cosine over declickFrames) and 1-sample block-end continuation.
+    std::optional<LivePlayer::Tail> spliceTail;
+    int spliceTailAge = 0, spliceTailFrames = 1;
+    bool spliceTailAdditive = false;
+    bool switchTailCaptured = false;
+    std::optional<LivePlayer::Tail> classicRunOn;
+    std::uint64_t classicActivation = 0;
+    std::size_t classicCut = 0;
+    int classicCutNextAge = 0;
+    bool classicLastSounding = false;
     std::optional<std::size_t> fractureCut;
     bool frequencySelected = false;
     double fractureBpm = 0.0;
@@ -460,7 +477,11 @@ public:
     int unitsPerBar = 8;
     int pendingUnitsPerBar = 8;
     std::uint32_t seed = 1;
-    double fadeMilliseconds = 0.0;
+    std::uint32_t pendingSeed = 1;
+    lc::SliceEnvelope sliceEnvelope{0.0, 0.0, 0.0, lc::SliceCurve::smooth};
+    int declickFrames = 0;
+    int attackFrames = 0;
+    int releaseFrames = 0;
 
     bool timingSupported = true;
     bool cutting = false;
