@@ -3,7 +3,6 @@
 import type { StaticImageData } from "next/image";
 
 import apertureImage from "../../products/aperture/press/screenshots/aperture-interface.png";
-import conduitImage from "../../products/conduit/press/screenshots/conduit-interface.png";
 import crestlineImage from "../../products/crestline/press/screenshots/crestline-interface.png";
 import recoilImage from "../../products/recoil/press/screenshots/recoil-interface.png";
 import remanenceImage from "../../products/remanence/press/screenshots/remanence-interface.png";
@@ -12,7 +11,6 @@ import type { ProductSlug } from "./catalog.ts";
 
 export const PRODUCT_IMAGES: Partial<Record<ProductSlug, StaticImageData>> = {
   aperture: apertureImage,
-  conduit: conduitImage,
   crestline: crestlineImage,
   recoil: recoilImage,
   remanence: remanenceImage,

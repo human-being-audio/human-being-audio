@@ -53,6 +53,13 @@
       "metaAttrs": {"grooveBank": "bank", "modMatrix": "matrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve"},
       "metaLinesAttrs": {"macroNames": "macroNames"}
     },
+    "conduit": {
+      "vst3": "Conduit", "root": "Conduit", "nameAttr": "ConduitPresetName", "laneOffset": 4,
+      "metaAttrs": {"modMatrix": "modMatrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve", "lane3Curve": "lane3Curve",
+                    "lane4Curve": "lane4Curve", "lane5Curve": "lane5Curve", "lane6Curve": "lane6Curve"},
+      "metaLinesAttrs": {"macroNames": "macroNames"},
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-436E6474"
+    },
     "torus-glide": {
       "vst3": "Torus Glide", "qa": "torus-glide", "root": "TorusGlide", "nameAttr": "TorusGlidePresetName", "laneOffset": 1,
       "strip": ["TorusGlideCurves"], "dropUnknownParams": true, "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
