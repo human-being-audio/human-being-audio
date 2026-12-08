@@ -1,13 +1,13 @@
 ---
 name: hba-product-media
-description: Make a Human Being Audio "product treatment" — a 30–60 s demo video and an eight-shot Retina screenshot gallery of one studio plug-in, captured live in Ableton Live 12 under background control (generated .als sets, ScreenCaptureKit recording; Live needs focus only during each take), cut with captions, mastered, encoded, and wired into the homepage card via web/lib/media.ts with passing web tests, then PR'd. Also covers re-making a product's website audio demo clips (factory/showcase). Use this whenever the user asks for a product treatment, demo video, product video, screenshots, gallery, poster, media or showcase clips for any HBA plug-in (Tract Form, Pole Field, Cutline, Torus Glide, Strike Body, Livecut Redux, Lineage, Datum, Prism Vein, Ligature, Valence, Continuum, Bench, Conduit or a new one), or to re-capture, re-cut or fix one, even if they don't say "treatment".
+description: Make a Human Being Audio "product treatment" — a 30–60 s demo video and an eight-shot Retina screenshot gallery of one studio plug-in, captured live in Ableton Live 12 under background control (generated .als sets, ScreenCaptureKit recording; Live needs focus only during each take), cut with captions, mastered, encoded, and wired into the homepage card via web/lib/media.ts with passing web tests, then PR'd. Also covers re-making a product's website audio demo clips (factory/showcase). Use this whenever the user asks for a product treatment, demo video, product video, screenshots, gallery, poster, media or showcase clips for any HBA plug-in (Tract Form, Pole Field, Cutline, Torus Glide, Strike Body, Livecut Redux, Lineage, Datum, Prism Vein, Ligature, Valence, Continuum, Bench, Conduit, Aperture or a new one), or to re-capture, re-cut or fix one, even if they don't say "treatment".
 ---
 
 # HBA product treatment
 
 A treatment is what a product's homepage card shows: a demo video recorded live in Ableton Live 12, an eight-shot
-gallery, and a poster. Fifteen products have one (Livecut Redux, Tract Form, Pole Field, Cutline, Torus Glide,
-Strike Body, Lineage, Datum, Prism Vein, Valence, Continuum, Diptych, Conduit, Bench, Ligature — PRs #100–#110, #141–#155 and #314 onward). Everything here was learned making those; the bundled
+gallery, and a poster. Sixteen products have one (Livecut Redux, Tract Form, Pole Field, Cutline, Torus Glide,
+Strike Body, Lineage, Datum, Prism Vein, Valence, Continuum, Diptych, Conduit, Bench, Ligature, Aperture — PRs #100–#110, #141–#155 and #314 onward). Everything here was learned making those; the bundled
 scripts replace the scratch scripts that were lost to a reboot, so use them rather than rewriting.
 
 ## What "done" looks like

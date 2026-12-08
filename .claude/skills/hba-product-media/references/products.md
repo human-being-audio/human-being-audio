@@ -434,6 +434,23 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   five stations (Envelope, Space, Shimmer, Tone, Output) open the deck pages; the Space page has a Lines / Decay EQ
   switch, the Output page holds "Lock Mix (Send mode)". The stage labels Shape as Decay (< -25 %), Plate or Suction
   (> +25 %).
+- On load Live shows the set's automation as overridden, as for Diptych: AX-press "Re-Enable Automation" (element
+  [25] of Live's main window) before every take and check the editor snaps to the lanes' first values. Missed, a take
+  plays only the preset: the editor sits at the preset's values (Half-Bar Inhale's Shape +78 %, macros 0) and the take
+  matches a render without the lanes. Check each take against the offline render (the work dir's `tools/perbar.py`:
+  per-bar side level and side centroid) by the shape of the change across bars.
+- Capture: plug-in window (1240, 540, 1280, 819) in every take; video `wide` [1136, 481, 3984, 2241] and gallery
+  `session` [1136, 419, 3984, 2241] keep the whole editor and the lanes and leave out Live's browser (its sample names
+  carry a brand and an artist). Masks: the badge (video [2494, 1080, 136, 38, "0x2a2829"], gallery [2494, 1018, 136,
+  40, "0x302e2d"]; its last row is y 1057) and the return tracks' "Post" buttons and meter right of the editor (video
+  [5040, 2096, 63, 128, "0x313131"], gallery [5040, 2036, 63, 128, "0x363636"]; the editor ends at x 5039).
+- No 1:1 detail of this editor is clean on every edge: a 1920-wide crop of the 2560-wide editor always cuts the
+  Chamber panel or the envelope graph. Details that cut no word where a whole one fits: inhale (0, 10) (the bottom
+  edge sits between the "Suction" heading, rows to 1084, and the Darkness label, from 1091), gallery 06 (601, 478)
+  (the macro bar starts at item 3, DOPPLER whole at the top), halo (640, 0). The hall curve tilts only once Darken
+  has risen, so the video shows hall as one close shot over bars 7-14 (Tail, then Darken in the macro bar) and the
+  gallery takes hall at `at` 0.89. The Decay EQ plot tops out at 24 s while the RT60 runs to 30 s: a curve above
+  the 24 s line is longer than 24 s, not 24 s.
 
 ## Not yet treated
 - Remanence: no QA set — clone a device and add profiles.json + preset2state entries first.
