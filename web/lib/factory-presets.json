@@ -363,7 +363,7 @@
         ]
       },
       {
-        "category": "M\u00f6bius",
+        "category": "Möbius",
         "presets": [
           "Mobius Dim7 Rise 4Bar",
           "Mobius Falling Choir",
@@ -754,22 +754,22 @@
       {
         "category": "Essentials",
         "presets": [
-          "Afro \u2014 Amapiano Log",
-          "Ambient \u2014 Warm Float",
-          "Boom-Bap \u2014 Dusty Keys",
-          "Deep House \u2014 Velvet Groove",
-          "DnB \u2014 Liquid Sunrise",
-          "Garage \u2014 UK 2-Step",
-          "House \u2014 Classic Piano",
-          "Indie \u2014 Broken Guitar",
-          "Lo-Fi \u2014 Cozy Sunday",
-          "Neo-Soul \u2014 Warm Tines",
-          "Nu-Disco \u2014 Funk Octave",
-          "Pop \u2014 Classic 4-Chord",
-          "Pop \u2014 Modern Dark",
-          "Synthwave \u2014 Retro Drive",
-          "Techno \u2014 Melodic Drive",
-          "Trap \u2014 Dark 808"
+          "Afro — Amapiano Log",
+          "Ambient — Warm Float",
+          "Boom-Bap — Dusty Keys",
+          "Deep House — Velvet Groove",
+          "DnB — Liquid Sunrise",
+          "Garage — UK 2-Step",
+          "House — Classic Piano",
+          "Indie — Broken Guitar",
+          "Lo-Fi — Cozy Sunday",
+          "Neo-Soul — Warm Tines",
+          "Nu-Disco — Funk Octave",
+          "Pop — Classic 4-Chord",
+          "Pop — Modern Dark",
+          "Synthwave — Retro Drive",
+          "Techno — Melodic Drive",
+          "Trap — Dark 808"
         ]
       },
       {
@@ -803,10 +803,10 @@
       {
         "category": "Long Bridges",
         "presets": [
-          "8-Bar Key Journey \u2014 Cinematic",
-          "8-Bar Line Clich\u00e9 \u2014 Midnight Soul",
-          "8-Bar Middle-8 \u2014 Pop Anthem",
-          "16-Bar Breakdown \u2014 Club Build"
+          "8-Bar Key Journey — Cinematic",
+          "8-Bar Line Cliché — Midnight Soul",
+          "8-Bar Middle-8 — Pop Anthem",
+          "16-Bar Breakdown — Club Build"
         ]
       },
       {
@@ -1521,7 +1521,9 @@
       },
       {
         "category": "Init",
-        "presets": ["Init"]
+        "presets": [
+          "Init"
+        ]
       },
       {
         "category": "Phonk",
@@ -1605,7 +1607,9 @@
       },
       {
         "category": "Init",
-        "presets": ["Init"]
+        "presets": [
+          "Init"
+        ]
       },
       {
         "category": "Wave",
