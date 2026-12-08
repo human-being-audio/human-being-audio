@@ -176,7 +176,8 @@ struct HalideFilter {
             const double hp = (x - (twoR + g) * s[0] - s[1]) / denom;
             const double bp = g * hp + s[0];
             const double lp = g * bp + s[1];
-            // Saturate integrator state updates rather than feedback subtraction so damping stays passive at all levels.
+            // Saturate integrator state updates rather than feedback subtraction so damping stays passive at all
+            // levels.
             s[0] = unitTanh(g * hp + bp, 0.28);
             s[1] = unitTanh(g * bp + lp, 0.28);
 
@@ -221,8 +222,8 @@ struct HalideFilter {
             const double frac = D - static_cast<double>(di);
             const int idx0 = (combWrite - di) & combMask;
             const int idx1 = (combWrite - di - 1) & combMask;
-            const double tap = (1.0 - frac) * static_cast<double>(combBuf[idx0])
-                               + frac * static_cast<double>(combBuf[idx1]);
+            const double tap =
+                (1.0 - frac) * static_cast<double>(combBuf[idx0]) + frac * static_cast<double>(combBuf[idx1]);
             combLp = (1.0 - a) * tap + a * combLp;
             const double inGain = 1.0 - 0.45 * std::abs(fb);
             double y = inGain * x + fb * combLp;
@@ -302,8 +303,8 @@ struct DualFilterChannel {
     }
 
     double process(const FilterSpec& spec1, const FilterSpec& spec2, FilterRouting routing, double balance,
-                   DriveMode driveMode, double driveAmt, double sampleRate, double inA, double inB) noexcept
-        HL_NONBLOCKING {
+                   DriveMode driveMode, double driveAmt, double sampleRate, double inA,
+                   double inB) noexcept HL_NONBLOCKING {
         const double sumIn = inA + inB;
         if (spec2.model == FilterModel::bypass) {
             f2.softResetIfModelChanged(FilterModel::bypass);
@@ -342,7 +343,8 @@ struct DualFilterChannel {
         }
         case FilterRouting::count:
         default:
-            return f2.process(spec2, sampleRate, shaper.process(driveMode, driveAmt, f1.process(spec1, sampleRate, sumIn)));
+            return f2.process(spec2, sampleRate,
+                              shaper.process(driveMode, driveAmt, f1.process(spec1, sampleRate, sumIn)));
         }
     }
 };

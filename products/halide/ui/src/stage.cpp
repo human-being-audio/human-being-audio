@@ -229,10 +229,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             float xL = 0.0f, xR = 0.0f, baseY = 0.0f, ampH = 0.0f;
             sliceGeometry(fNorm, xL, xR, baseY, ampH);
 
-            const auto& mipData = bank.tables[static_cast<std::size_t>(tableIdx)]
-                                      .frames[static_cast<std::size_t>(fi)]
-                                      .mips[2]
-                                      .data;
+            const auto& mipData =
+                bank.tables[static_cast<std::size_t>(tableIdx)].frames[static_cast<std::size_t>(fi)].mips[2].data;
 
             std::array<float, kPts> sx{};
             std::array<float, kPts> sy{};
@@ -246,8 +244,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
 
             // Subtle dark crystal curtain beneath each slice so stacked waves occlude cleanly
             const float curtainBot = baseY + ampH * 0.95f;
-            const unsigned fillCol =
-                hba::ui::colour::withAlpha(0xff0b0c11u, lerp(0.68f, 0.44f, fNorm));
+            const unsigned fillCol = hba::ui::colour::withAlpha(0xff0b0c11u, lerp(0.68f, 0.44f, fNorm));
             for (int i = 0; i + 1 < kPts; ++i) {
                 const float x0 = sx[static_cast<std::size_t>(i)];
                 const float y0 = sy[static_cast<std::size_t>(i)];
@@ -287,8 +284,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             canvas.segment(xL, baseY, xR, baseY, ctx_.px(0.9f), false);
 
             // Soft amethyst-cyan outer bloom behind the live wave
-            const unsigned glowCol = (fmAmt > 0.25f) ? hba::ui::colour::lerpArgb(prismLight(), cyanLight(), 0.45f)
-                                                     : prismLight();
+            const unsigned glowCol =
+                (fmAmt > 0.25f) ? hba::ui::colour::lerpArgb(prismLight(), cyanLight(), 0.45f) : prismLight();
             canvas.setColor(hba::ui::colour::withAlpha(glowCol, 0.24f + 0.20f * energy));
             float pxPrev = 0.0f, pyPrev = 0.0f;
             for (int i = 0; i < kTelemetryWavePts; ++i) {
@@ -338,11 +335,12 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         const std::string wtTitle = upper(choices::wavetable[static_cast<std::size_t>(tableIdx)]);
         const std::string modStr = upper(choices::oscModMode[static_cast<std::size_t>(modMode)]);
         const float titleW = textWidth(ctx_, wtTitle, 11.2f, Weight::semibold);
-        text(canvas, ctx_, wtTitle, ctx_.px(14.0f), ctx_.px(8.5f), titleW + ctx_.px(8.0f), ctx_.px(17.0f), 11.2f,
-             0.96f, Weight::semibold);
+        text(canvas, ctx_, wtTitle, ctx_.px(14.0f), ctx_.px(8.5f), titleW + ctx_.px(8.0f), ctx_.px(17.0f), 11.2f, 0.96f,
+             Weight::semibold);
 
         char badgeBuf[64];
-        std::snprintf(badgeBuf, sizeof badgeBuf, "%s  ·  FM %.0f%%", modStr.c_str(), static_cast<double>(fmAmt * 100.0f));
+        std::snprintf(badgeBuf, sizeof badgeBuf, "%s  ·  FM %.0f%%", modStr.c_str(),
+                      static_cast<double>(fmAmt * 100.0f));
         caps(canvas, ctx_, badgeBuf, ctx_.px(20.0f) + titleW, ctx_.px(11.5f), ctx_.px(12.0f), 0.52f, 8.2f,
              visage::Font::kLeft, 0.0f, fmAmt > 0.05f ? cyanLight() : t.ink);
 
@@ -375,8 +373,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             const bool hov = (hoverChip_ == ci);
             const unsigned bg =
                 active ? hba::ui::colour::withAlpha(activeCol, 0.22f) : (hov ? t.inkA(0.11f) : t.inkA(0.045f));
-            const unsigned bd =
-                active ? hba::ui::colour::withAlpha(activeCol, 0.60f) : t.inkA(hov ? 0.22f : 0.10f);
+            const unsigned bd = active ? hba::ui::colour::withAlpha(activeCol, 0.60f) : t.inkA(hov ? 0.22f : 0.10f);
             canvas.setColor(bg);
             canvas.roundedRectangle(c.x, c.y, c.w, c.h, ctx_.px(4.0f));
             canvas.setColor(bd);
@@ -770,8 +767,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
         for (int i = 0; i < kN; ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(kN - 1);
             const double hz = static_cast<double>(unitToFreq(u));
-            yF1[static_cast<std::size_t>(i)] =
-                dbToY(static_cast<float>(ctx_.model.probeFilter1Db(played, hz)), gy, gh);
+            yF1[static_cast<std::size_t>(i)] = dbToY(static_cast<float>(ctx_.model.probeFilter1Db(played, hz)), gy, gh);
             if (f2Active) {
                 yF2[static_cast<std::size_t>(i)] =
                     dbToY(static_cast<float>(ctx_.model.probeFilter2Db(played, hz)), gy, gh);
@@ -870,8 +866,8 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
             canvas.roundedRectangle(c.x, c.y, c.w, c.h, ctx_.px(4.0f));
             canvas.setColor(active ? hba::ui::colour::withAlpha(ac, 0.58f) : t.inkA(hov ? 0.20f : 0.08f));
             canvas.roundedRectangleBorder(c.x, c.y, c.w, c.h, ctx_.px(4.0f), ctx_.px(0.9f));
-            caps(canvas, ctx_, c.label, c.x, c.y + ctx_.px(4.5f), ctx_.px(10.0f), active ? 0.98f : (hov ? 0.85f : 0.56f),
-                 7.8f, visage::Font::kCenter, c.w, active ? ac : t.ink);
+            caps(canvas, ctx_, c.label, c.x, c.y + ctx_.px(4.5f), ctx_.px(10.0f),
+                 active ? 0.98f : (hov ? 0.85f : 0.56f), 7.8f, visage::Font::kCenter, c.w, active ? ac : t.ink);
         }
 
         canvas.setColor(t.inkA(0.08f));
@@ -888,8 +884,9 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
             ctx_.hoverTip(*this, static_cast<int>(ParamId::filt2Cutoff),
                           "Drag Filter 2 orb for Cutoff (X) and Resonance (Y). Wheel adjusts Filter 2 Shape.");
         } else {
-            ctx_.hoverTip(*this, static_cast<int>(ParamId::filt1Cutoff),
-                          "Drag Filter 1 or Filter 2 orbs directly for Cutoff (X) and Resonance (Y). Wheel adjusts Shape.");
+            ctx_.hoverTip(
+                *this, static_cast<int>(ParamId::filt1Cutoff),
+                "Drag Filter 1 or Filter 2 orbs directly for Cutoff (X) and Resonance (Y). Wheel adjusts Shape.");
         }
     }
 
@@ -1299,7 +1296,8 @@ class ShaperTransferCard final : public visage::Frame, public Live {
     }
     void applyDrag(float px, float py) {
         const float u = std::clamp((px - ctx_.px(12.0f)) / std::max(16.0f, width() - ctx_.px(24.0f)), 0.0f, 1.0f);
-        const float v = std::clamp(1.0f - (py - ctx_.px(28.0f)) / std::max(16.0f, height() - ctx_.px(38.0f)), 0.0f, 1.0f);
+        const float v =
+            std::clamp(1.0f - (py - ctx_.px(28.0f)) / std::max(16.0f, height() - ctx_.px(38.0f)), 0.0f, 1.0f);
         ctx_.model.set(ParamId::driveAmt, u);
         ctx_.model.set(ParamId::filt1FmAmt, v);
         redraw();
@@ -1479,8 +1477,8 @@ class StationStrip final : public visage::Frame, public Live {
   public:
     explicit StationStrip(Context& ctx) : ctx_(ctx) {
         ctx_.live.push_back(this);
-        static constexpr const char* kNames[kStationCount] = {"Osc A", "Osc B", "Filter 1", "Filter 2", "Envelopes",
-                                                              "Space"};
+        static constexpr const char* kNames[kStationCount] = {"Osc A",    "Osc B",     "Filter 1",
+                                                              "Filter 2", "Envelopes", "Space"};
         for (int i = 0; i < kStationCount; ++i) {
             auto spot = std::make_unique<hba::kit::Hotspot>(
                 ctx_,
@@ -1551,8 +1549,8 @@ class StationStrip final : public visage::Frame, public Live {
             }
             caps(canvas, ctx_, tab.title, tab.x + ctx_.px(8.0f), ctx_.px(7.5f), ctx_.px(10.0f),
                  active ? 0.98f : (hov ? 0.85f : 0.60f), 8.6f, visage::Font::kLeft, 0.0f, active ? accent : t.ink);
-            text(canvas, ctx_, sub, tab.x + ctx_.px(8.0f), ctx_.px(19.0f), tab.w - ctx_.px(12.0f), ctx_.px(13.0f),
-                 9.5f, active ? 0.78f : 0.42f);
+            text(canvas, ctx_, sub, tab.x + ctx_.px(8.0f), ctx_.px(19.0f), tab.w - ctx_.px(12.0f), ctx_.px(13.0f), 9.5f,
+                 active ? 0.78f : 0.42f);
             if (active) {
                 canvas.setColor(accent);
                 canvas.rectangle(tab.x + ctx_.px(6.0f), h - ctx_.px(2.5f), tab.w - ctx_.px(12.0f), ctx_.px(2.0f));
@@ -1590,7 +1588,8 @@ class StationStrip final : public visage::Frame, public Live {
         const float w = width();
         const float gap = ctx_.px(5.0f);
         const float tabW = (w - static_cast<float>(kStationCount - 1) * gap) / static_cast<float>(kStationCount);
-        static constexpr const char* kTitles[kStationCount] = {"OSC A", "OSC B", "FILTER 1", "FILTER 2", "ENV", "SPACE"};
+        static constexpr const char* kTitles[kStationCount] = {"OSC A",    "OSC B", "FILTER 1",
+                                                               "FILTER 2", "ENV",   "SPACE"};
         float x = 0.0f;
         for (int i = 0; i < kStationCount; ++i) {
             tabs_[static_cast<std::size_t>(i)] = {x, tabW, kTitles[i]};

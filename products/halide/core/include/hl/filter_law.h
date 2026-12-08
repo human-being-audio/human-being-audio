@@ -197,7 +197,8 @@ inline std::complex<double> filterComplex(const FilterSpec& spec, double freqHz,
 
 // Exact composite response of Filter 1 + Filter 2 for the active routing (small-signal linear regime).
 inline std::complex<double> dualFilterComplex(const FilterSpec& f1, const FilterSpec& f2, FilterRouting routing,
-                                              double balance, double freqHz, double sampleRate) noexcept HL_NONBLOCKING {
+                                              double balance, double freqHz,
+                                              double sampleRate) noexcept HL_NONBLOCKING {
     const auto h1 = filterComplex(f1, freqHz, sampleRate);
     if (f2.model == FilterModel::bypass)
         return h1;

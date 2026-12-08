@@ -276,7 +276,7 @@ struct Voice {
     int memberChannel = 1;
     std::uint64_t age = 0;
     float velocity = 0.8f;
-    float voiceRnd = 0.0f; // deterministic per-voice bipolar offset in [-1, 1]
+    float voiceRnd = 0.0f;     // deterministic per-voice bipolar offset in [-1, 1]
     float notePressure = 0.0f; // per-note polyphonic aftertouch in [0, 1]
 
     double targetPitch = 60.0;
@@ -339,8 +339,8 @@ struct LogSpectrum {
     void prepare(double sr) noexcept HL_NONBLOCKING {
         const double fs = std::max(8000.0, sr);
         for (int n = 0; n < kSpecFftSize; ++n) {
-            hann[static_cast<std::size_t>(n)] =
-                static_cast<float>(0.5 - 0.5 * std::cos(kTwoPi * static_cast<double>(n) / static_cast<double>(kSpecFftSize - 1)));
+            hann[static_cast<std::size_t>(n)] = static_cast<float>(
+                0.5 - 0.5 * std::cos(kTwoPi * static_cast<double>(n) / static_cast<double>(kSpecFftSize - 1)));
         }
         for (int b = 0; b < kTelemetrySpecBins; ++b) {
             const double t = static_cast<double>(b) / static_cast<double>(kTelemetrySpecBins - 1);
@@ -379,8 +379,8 @@ struct LogSpectrum {
             double im = 0.0;
             for (int n = 0; n < kSpecFftSize; ++n) {
                 const int idx = (writePos + n) & (kSpecFftSize - 1);
-                const double x = static_cast<double>(ring[static_cast<std::size_t>(idx)])
-                                 * static_cast<double>(hann[static_cast<std::size_t>(n)]);
+                const double x = static_cast<double>(ring[static_cast<std::size_t>(idx)]) *
+                                 static_cast<double>(hann[static_cast<std::size_t>(n)]);
                 re += x * wr;
                 im -= x * wi;
                 const double nextWr = wr * c - wi * s;
@@ -437,8 +437,8 @@ struct Engine::Impl {
     std::array<float, 17> chSlide{};
 
     // Lock-free bit-packed touch-play payload: [active:1 | chord:2 | midi:7 | x16:16 | y16:16]
-    static std::uint64_t packTouch(bool active, float xNorm, float yNorm, int midiNote, int chordMode) noexcept
-        HL_NONBLOCKING {
+    static std::uint64_t packTouch(bool active, float xNorm, float yNorm, int midiNote,
+                                   int chordMode) noexcept HL_NONBLOCKING {
         const auto a = static_cast<std::uint64_t>(active ? 1u : 0u);
         const auto c = static_cast<std::uint64_t>(std::clamp(chordMode, 0, 3));
         const auto n = static_cast<std::uint64_t>(std::clamp(midiNote, 24, 96));
@@ -624,8 +624,8 @@ struct Engine::Impl {
         ++laneClock.seed;
     }
 
-    void noteOn(int midiNote, float velocity, int memberChannel, VoiceMode vMode, GlideMode gMode) noexcept
-        HL_NONBLOCKING {
+    void noteOn(int midiNote, float velocity, int memberChannel, VoiceMode vMode,
+                GlideMode gMode) noexcept HL_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
         const int ch = std::clamp(memberChannel, 1, 16);
         if (vMode == VoiceMode::poly) {
@@ -719,10 +719,10 @@ struct Engine::Impl {
             if (touchWasActive)
                 releaseTouch();
             constexpr std::array<std::array<int, 4>, 4> kChords{{
-                {0, -1, -1, -1},   // Single note
-                {0, 3, 7, 10},     // Minor 7th (lush keys/pad)
-                {0, 4, 7, 11},     // Major 7th (crystalline glass)
-                {0, 7, 12, 14},    // Open 5th + 9th (wide ambient)
+                {0, -1, -1, -1}, // Single note
+                {0, 3, 7, 10},   // Minor 7th (lush keys/pad)
+                {0, 4, 7, 11},   // Major 7th (crystalline glass)
+                {0, 7, 12, 14},  // Open 5th + 9th (wide ambient)
             }};
             const auto& intervals = kChords[static_cast<std::size_t>(std::clamp(touchChordMode, 0, 3))];
             touchNoteCount = 0;
@@ -854,9 +854,8 @@ struct Engine::Impl {
         }
 
         const double osSr = sampleRate * static_cast<double>(os);
-        const double bpm = (transport.bpm > 20.0 && transport.bpm < 400.0 && std::isfinite(transport.bpm))
-                               ? transport.bpm
-                               : 120.0;
+        const double bpm =
+            (transport.bpm > 20.0 && transport.bpm < 400.0 && std::isfinite(transport.bpm)) ? transport.bpm : 120.0;
         lastBpm = bpm;
         const double beatsPerSample = bpm / (60.0 * sampleRate);
 
@@ -868,7 +867,8 @@ struct Engine::Impl {
         modSources[static_cast<std::size_t>(ModSource::pressure)] = expression.pressure;
         modSources[static_cast<std::size_t>(ModSource::slide)] = expression.slide;
 
-        // Check whether any active route references per-voice sources (envelopes, velocity, key, bend, pressure, slide).
+        // Check whether any active route references per-voice sources (envelopes, velocity, key, bend, pressure,
+        // slide).
         auto isPerVoiceSrc = [](ModSource s) noexcept -> bool {
             return s == ModSource::fltEnv || s == ModSource::modEnv || s == ModSource::vel || s == ModSource::key ||
                    s == ModSource::voiceRnd || s == ModSource::bend || s == ModSource::pressure ||
@@ -1032,7 +1032,8 @@ struct Engine::Impl {
                     std::max({expression.pressure, chP, lv.notePressure});
                 modSources[static_cast<std::size_t>(ModSource::slide)] =
                     (lv.memberChannel > 1)
-                        ? std::clamp(expression.slide + chSlide[static_cast<std::size_t>(lv.memberChannel)], -1.0f, 1.0f)
+                        ? std::clamp(expression.slide + chSlide[static_cast<std::size_t>(lv.memberChannel)], -1.0f,
+                                     1.0f)
                         : expression.slide;
                 modSources[static_cast<std::size_t>(ModSource::bend)] =
                     (lv.memberChannel > 1)
@@ -1053,13 +1054,11 @@ struct Engine::Impl {
             laneClock.hostPpq =
                 transport.playing ? (transport.ppq + beatsPerSample * static_cast<double>(pos)) : internalPpq;
             laneClock.freeSec = freeClockSec;
-            lastLiveMods = hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources,
-                                                                  motionScale);
+            lastLiveMods =
+                hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources, motionScale);
             lastSums = Matrix::sums(routes, modSources, lastSends);
 
-            auto mv = [&](ParamId id) noexcept HL_NONBLOCKING -> double {
-                return Matrix::moved(params, lastSums, id);
-            };
+            auto mv = [&](ParamId id) noexcept HL_NONBLOCKING -> double { return Matrix::moved(params, lastSums, id); };
 
             const VoiceChunkParams leadChunk = fillVoiceChunk(lastSums);
             std::array<VoiceChunkParams, kMaxVoices> voiceChunk{};
@@ -1134,9 +1133,8 @@ struct Engine::Impl {
             const double echoFb = std::clamp(mv(ParamId::echoFeedback), 0.0, 0.92);
             const double echoDiff = std::clamp(mv(ParamId::echoDiffusion), 0.0, 1.0);
             const double echoDamp = std::clamp(mv(ParamId::echoDamp), 0.0, 1.0);
-            const double echoSec =
-                echoSync ? (kEchoDivQuarters[static_cast<std::size_t>(echoDiv)] * (60.0 / bpm))
-                         : (std::clamp(mv(ParamId::echoTime), 40.0, 1200.0) * 0.001);
+            const double echoSec = echoSync ? (kEchoDivQuarters[static_cast<std::size_t>(echoDiv)] * (60.0 / bpm))
+                                            : (std::clamp(mv(ParamId::echoTime), 40.0, 1200.0) * 0.001);
             const double targetOutGain = hba::dsp::dbToGain(mv(ParamId::outputGain));
             if (!spaceSmoothInit) {
                 smoothChorusMix = chorusMix;
@@ -1149,7 +1147,8 @@ struct Engine::Impl {
             // Record effective modulated values for telemetry
             if (pos + chunk >= numSamples) {
                 for (std::size_t pi = 0; pi < kParamCount; ++pi)
-                    modParams.values[pi] = static_cast<float>(Matrix::moved(params, lastSums, static_cast<ParamId>(pi)));
+                    modParams.values[pi] =
+                        static_cast<float>(Matrix::moved(params, lastSums, static_cast<ParamId>(pi)));
                 telemetry.effectivePos = static_cast<float>(leadChunk.oscAPos);
                 telemetry.effectiveWarp = static_cast<float>(leadChunk.oscAWarp);
                 telemetry.effectiveFm = static_cast<float>(leadChunk.oscBFmAmt);
@@ -1279,95 +1278,95 @@ struct Engine::Impl {
                 if (activeNow > 0) {
                     const double voiceTrim = (vMode == VoiceMode::poly) ? 0.34 : 0.42;
                     for (int sub = 0; sub < os; ++sub) {
-                    double mixL = 0.0;
-                    double mixR = 0.0;
+                        double mixL = 0.0;
+                        double mixR = 0.0;
 
-                    for (int vi = 0; vi < kMaxVoices; ++vi) {
-                        auto& v = voices[static_cast<std::size_t>(vi)];
-                        if (!v.active)
-                            continue;
+                        for (int vi = 0; vi < kMaxVoices; ++vi) {
+                            auto& v = voices[static_cast<std::size_t>(vi)];
+                            if (!v.active)
+                                continue;
 
-                        const auto& sm = v.sm;
-                        const double baseHz = vPitchHz[static_cast<std::size_t>(vi)];
-                        const double aHz = vAHertz[static_cast<std::size_t>(vi)];
-                        const double incB = vIncB[static_cast<std::size_t>(vi)];
+                            const auto& sm = v.sm;
+                            const double baseHz = vPitchHz[static_cast<std::size_t>(vi)];
+                            const double aHz = vAHertz[static_cast<std::size_t>(vi)];
+                            const double incB = vIncB[static_cast<std::size_t>(vi)];
 
-                        // Advance Oscillator B
-                        v.phaseB = wrapPhase01(v.phaseB + incB);
-                        const double oscBVal = evalOscB(v, oscBShape, v.phaseB, incB, sm.oscBFb);
+                            // Advance Oscillator B
+                            v.phaseB = wrapPhase01(v.phaseB + incB);
+                            const double oscBVal = evalOscB(v, oscBShape, v.phaseB, incB, sm.oscBFb);
 
-                        // Advance Oscillator A (1..5 unison strands) with True Thru-Zero Linear FM from Osc B!
-                        // Linear FM depth up to +/- 3.5x carrier frequency -> reverses phase cleanly through zero.
-                        const double fmFactor = 1.0 + 3.5 * sm.oscBFmAmt * oscBVal;
-                        const double fmMipScale = 1.0 + 2.0 * sm.oscBFmAmt;
-                        const auto& detRow = uniDetuneMult[static_cast<std::size_t>(vi)];
-                        double sigAL = 0.0;
-                        double sigAR = 0.0;
-                        for (int u = 0; u < uniCount; ++u) {
-                            const double incA = (aHz * detRow[static_cast<std::size_t>(u)]) / osSr;
-                            auto& ph = v.phaseA[static_cast<std::size_t>(u)];
-                            ph = wrapPhase01(ph + incA * fmFactor);
+                            // Advance Oscillator A (1..5 unison strands) with True Thru-Zero Linear FM from Osc B!
+                            // Linear FM depth up to +/- 3.5x carrier frequency -> reverses phase cleanly through zero.
+                            const double fmFactor = 1.0 + 3.5 * sm.oscBFmAmt * oscBVal;
+                            const double fmMipScale = 1.0 + 2.0 * sm.oscBFmAmt;
+                            const auto& detRow = uniDetuneMult[static_cast<std::size_t>(vi)];
+                            double sigAL = 0.0;
+                            double sigAR = 0.0;
+                            for (int u = 0; u < uniCount; ++u) {
+                                const double incA = (aHz * detRow[static_cast<std::size_t>(u)]) / osSr;
+                                auto& ph = v.phaseA[static_cast<std::size_t>(u)];
+                                ph = wrapPhase01(ph + incA * fmFactor);
 
-                            const double modP = applyOscPhaseMod(oscAMod, ph, sm.oscAWarp);
-                            const int mip = wavetableMipForInc(incA * fmMipScale);
-                            double s = readWavetable(*bank, oscATable, sm.oscAPos, modP, mip);
-                            s = applyOscAmpMod(oscAMod, s, modP, sm.oscAWarp);
+                                const double modP = applyOscPhaseMod(oscAMod, ph, sm.oscAWarp);
+                                const int mip = wavetableMipForInc(incA * fmMipScale);
+                                double s = readWavetable(*bank, oscATable, sm.oscAPos, modP, mip);
+                                s = applyOscAmpMod(oscAMod, s, modP, sm.oscAWarp);
 
-                            sigAL += s * uniPanL[static_cast<std::size_t>(u)];
-                            sigAR += s * uniPanR[static_cast<std::size_t>(u)];
+                                sigAL += s * uniPanL[static_cast<std::size_t>(u)];
+                                sigAR += s * uniPanR[static_cast<std::size_t>(u)];
+                            }
+                            sigAL *= uniGain;
+                            sigAR *= uniGain;
+
+                            // Balanced Ring Mod between Osc A and Osc B
+                            if (sm.oscBRingAmt > 1.0e-4) {
+                                sigAL = sigAL * (1.0 - sm.oscBRingAmt) + (sigAL * oscBVal) * (1.15 * sm.oscBRingAmt);
+                                sigAR = sigAR * (1.0 - sm.oscBRingAmt) + (sigAR * oscBVal) * (1.15 * sm.oscBRingAmt);
+                            }
+
+                            // Scale Osc A + Osc B + Strike
+                            const double inAL = sigAL * sm.oscALevel * sm.oscAPanL;
+                            const double inAR = sigAR * sm.oscALevel * sm.oscAPanR;
+                            const double bAndStrike = oscBVal * sm.oscBLevel + vStrike[static_cast<std::size_t>(vi)];
+
+                            // Filter 1 & Filter 2 cutoff (F2 & non-FM F1 hoisted to base sample rate)
+                            const double f1Hz =
+                                (sm.f1FmAmt > 1.0e-5)
+                                    ? std::clamp(vF1BaseHz[static_cast<std::size_t>(vi)] *
+                                                     std::exp2(2.6 * sm.f1FmAmt * oscBVal),
+                                                 20.0, 0.44 * osSr)
+                                    : std::clamp(vF1BaseHz[static_cast<std::size_t>(vi)], 20.0, 0.44 * osSr);
+                            const double f2Hz = vF2Hz[static_cast<std::size_t>(vi)];
+
+                            const FilterSpec sp1{f1Model, f1Hz, sm.f1Res, sm.f1Shape, gainComp};
+                            const FilterSpec sp2{f2Model, f2Hz, sm.f2Res, sm.f2Shape, gainComp};
+
+                            double outVL = v.filterL.process(sp1, sp2, filtRouting, sm.filtBalance, driveMode,
+                                                             sm.driveAmt, osSr, inAL, bAndStrike);
+                            double outVR = v.filterR.process(sp1, sp2, filtRouting, sm.filtBalance, driveMode,
+                                                             sm.driveAmt, osSr, inAR, bAndStrike);
+                            if (!std::isfinite(outVL) || !std::isfinite(outVR)) {
+                                v.filterL.reset();
+                                v.filterR.reset();
+                                outVL = 0.0;
+                                outVR = 0.0;
+                            }
+
+                            // Optional clean pitch-locked sine Sub Anchor below the filters
+                            if (sm.subLevel > 1.0e-4) {
+                                v.phaseSub = wrapPhase01(v.phaseSub + (0.5 * baseHz) / osSr);
+                                const double subVal = std::sin(kTwoPi * v.phaseSub) * sm.subLevel * 0.72;
+                                outVL += subVal;
+                                outVR += subVal;
+                            }
+
+                            const double gain = vAmp[static_cast<std::size_t>(vi)] * voiceTrim;
+                            mixL += outVL * gain;
+                            mixR += outVR * gain;
                         }
-                        sigAL *= uniGain;
-                        sigAR *= uniGain;
 
-                        // Balanced Ring Mod between Osc A and Osc B
-                        if (sm.oscBRingAmt > 1.0e-4) {
-                            sigAL = sigAL * (1.0 - sm.oscBRingAmt) + (sigAL * oscBVal) * (1.15 * sm.oscBRingAmt);
-                            sigAR = sigAR * (1.0 - sm.oscBRingAmt) + (sigAR * oscBVal) * (1.15 * sm.oscBRingAmt);
-                        }
-
-                        // Scale Osc A + Osc B + Strike
-                        const double inAL = sigAL * sm.oscALevel * sm.oscAPanL;
-                        const double inAR = sigAR * sm.oscALevel * sm.oscAPanR;
-                        const double bAndStrike = oscBVal * sm.oscBLevel + vStrike[static_cast<std::size_t>(vi)];
-
-                        // Filter 1 & Filter 2 cutoff (F2 & non-FM F1 hoisted to base sample rate)
-                        const double f1Hz =
-                            (sm.f1FmAmt > 1.0e-5)
-                                ? std::clamp(vF1BaseHz[static_cast<std::size_t>(vi)] *
-                                                 std::exp2(2.6 * sm.f1FmAmt * oscBVal),
-                                             20.0, 0.44 * osSr)
-                                : std::clamp(vF1BaseHz[static_cast<std::size_t>(vi)], 20.0, 0.44 * osSr);
-                        const double f2Hz = vF2Hz[static_cast<std::size_t>(vi)];
-
-                        const FilterSpec sp1{f1Model, f1Hz, sm.f1Res, sm.f1Shape, gainComp};
-                        const FilterSpec sp2{f2Model, f2Hz, sm.f2Res, sm.f2Shape, gainComp};
-
-                        double outVL = v.filterL.process(sp1, sp2, filtRouting, sm.filtBalance, driveMode, sm.driveAmt,
-                                                         osSr, inAL, bAndStrike);
-                        double outVR = v.filterR.process(sp1, sp2, filtRouting, sm.filtBalance, driveMode, sm.driveAmt,
-                                                         osSr, inAR, bAndStrike);
-                        if (!std::isfinite(outVL) || !std::isfinite(outVR)) {
-                            v.filterL.reset();
-                            v.filterR.reset();
-                            outVL = 0.0;
-                            outVR = 0.0;
-                        }
-
-                        // Optional clean pitch-locked sine Sub Anchor below the filters
-                        if (sm.subLevel > 1.0e-4) {
-                            v.phaseSub = wrapPhase01(v.phaseSub + (0.5 * baseHz) / osSr);
-                            const double subVal = std::sin(kTwoPi * v.phaseSub) * sm.subLevel * 0.72;
-                            outVL += subVal;
-                            outVR += subVal;
-                        }
-
-                        const double gain = vAmp[static_cast<std::size_t>(vi)] * voiceTrim;
-                        mixL += outVL * gain;
-                        mixR += outVR * gain;
-                    }
-
-                    osBufL[static_cast<std::size_t>(sub)] = static_cast<float>(mixL);
-                    osBufR[static_cast<std::size_t>(sub)] = static_cast<float>(mixR);
+                        osBufL[static_cast<std::size_t>(sub)] = static_cast<float>(mixL);
+                        osBufR[static_cast<std::size_t>(sub)] = static_cast<float>(mixR);
                     }
                 }
 
@@ -1454,7 +1453,8 @@ struct Engine::Impl {
         telemetry.rmsDb = static_cast<float>(10.0 * std::log10(std::max(1.0e-10, meanSq)));
         telemetry.limiterGrDb = static_cast<float>(20.0 * std::log10(std::max(1.0e-4, worstGr)));
         const double denomCorr = std::sqrt(sumSqL * sumSqR);
-        telemetry.stereoCorr = (denomCorr > 1.0e-10) ? static_cast<float>(std::clamp(sumProdLR / denomCorr, -1.0, 1.0)) : 1.0f;
+        telemetry.stereoCorr =
+            (denomCorr > 1.0e-10) ? static_cast<float>(std::clamp(sumProdLR / denomCorr, -1.0, 1.0)) : 1.0f;
         telemetry.stereoWidth = static_cast<float>(std::clamp(0.5 * (1.0 - telemetry.stereoCorr), 0.0, 1.0));
 
         telemetry.ampEnvPeak = static_cast<float>(peakAmpEnv);
@@ -1503,14 +1503,16 @@ struct Engine::Impl {
         }
 
         // Sample live modulated Osc A + Thru-Zero FM display waveform for the Hero Optical Prism
-        const double bRatio = oscBFreqMultiplier(modParams[ParamId::oscBPitch], modParams[ParamId::oscBFine], ratioMode);
+        const double bRatio =
+            oscBFreqMultiplier(modParams[ParamId::oscBPitch], modParams[ParamId::oscBFine], ratioMode);
         const double wPos = std::clamp(static_cast<double>(modParams[ParamId::oscAPos]), 0.0, 1.0);
         const double wWarp = std::clamp(static_cast<double>(modParams[ParamId::oscAWarp]), -1.0, 1.0);
         const double wFm = std::clamp(static_cast<double>(modParams[ParamId::oscBFmAmt]), 0.0, 1.0);
         const double wRing = std::clamp(static_cast<double>(modParams[ParamId::oscBRingAmt]), 0.0, 1.0);
         for (int i = 0; i < kTelemetryWavePts; ++i) {
             const double p = static_cast<double>(i) / static_cast<double>(kTelemetryWavePts);
-            const double bVal = evalOscBShape(oscBShape, p * std::clamp(bRatio, 0.25, 8.0), modParams[ParamId::oscBFeedback]);
+            const double bVal =
+                evalOscBShape(oscBShape, p * std::clamp(bRatio, 0.25, 8.0), modParams[ParamId::oscBFeedback]);
             const double fmP = wrapPhase01(p + 0.36 * wFm * bVal);
             const double modP = applyOscPhaseMod(oscAMod, fmP, wWarp);
             double aVal = readWavetable(*bank, oscATable, wPos, modP, 1);
@@ -1600,8 +1602,8 @@ void Engine::clearNotePressures() noexcept HL_NONBLOCKING {
         v.notePressure = 0.0f;
 }
 
-void Engine::setTouchPlayState(bool active, float xNorm, float yNorm, int midiNote, int chordMode) noexcept
-    HL_NONBLOCKING {
+void Engine::setTouchPlayState(bool active, float xNorm, float yNorm, int midiNote,
+                               int chordMode) noexcept HL_NONBLOCKING {
     impl_->touchPacked.store(Impl::packTouch(active, xNorm, yNorm, midiNote, chordMode), std::memory_order_release);
 }
 
@@ -1618,9 +1620,10 @@ double Engine::tailSeconds(const Params& params, const ModRoutes&) const noexcep
         const double fb = std::clamp(static_cast<double>(params[ParamId::echoFeedback]), 0.0, 0.92);
         const double bpm = (impl_->lastBpm > 20.0 && impl_->lastBpm < 400.0) ? impl_->lastBpm : 120.0;
         const int echoDiv = params.choice(ParamId::echoDiv);
-        const double delaySec = params.on(ParamId::echoSync)
-                                    ? (kEchoDivQuarters[static_cast<std::size_t>(echoDiv)] * (60.0 / bpm))
-                                    : (std::clamp(static_cast<double>(params[ParamId::echoTime]), 40.0, 1200.0) * 0.001);
+        const double delaySec =
+            params.on(ParamId::echoSync)
+                ? (kEchoDivQuarters[static_cast<std::size_t>(echoDiv)] * (60.0 / bpm))
+                : (std::clamp(static_cast<double>(params[ParamId::echoTime]), 40.0, 1200.0) * 0.001);
         const double repeats = (fb > 0.02) ? std::min(16.0, -3.0 / std::log10(std::max(0.05, fb))) : 1.0;
         echoTail = delaySec * repeats;
     }

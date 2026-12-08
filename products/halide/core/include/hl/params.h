@@ -268,15 +268,7 @@ enum class OscBShape : std::uint8_t {
     count = 8
 };
 
-enum class StrikeMode : std::uint8_t {
-    mallet = 0,
-    tine = 1,
-    pluck = 2,
-    breath = 3,
-    bow = 4,
-    lfsrAir = 5,
-    count = 6
-};
+enum class StrikeMode : std::uint8_t { mallet = 0, tine = 1, pluck = 2, breath = 3, bow = 4, lfsrAir = 5, count = 6 };
 
 enum class FilterModel : std::uint8_t {
     sineLp24 = 0,
@@ -326,9 +318,8 @@ struct ParamSpec {
 namespace choices {
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
 inline constexpr std::array<std::string_view, kWavetableCount> wavetable{
-    "Analog Pure",    "Crystal Glass", "Tine Electric", "Hollow Organ",
-    "Formant Choir",  "Brass Horn",    "Resonant Sweep", "Digital Glaze",
-    "Pluck String",   "Metallic Bell", "Sync Edge",     "Woody Reed",
+    "Analog Pure",    "Crystal Glass", "Tine Electric", "Hollow Organ",  "Formant Choir", "Brass Horn",
+    "Resonant Sweep", "Digital Glaze", "Pluck String",  "Metallic Bell", "Sync Edge",     "Woody Reed",
     "Sub Fold",       "Pulse Lush",    "Transwave Air", "Liquid Metal",
 };
 inline constexpr std::array<std::string_view, 6> oscModMode{
@@ -342,8 +333,7 @@ inline constexpr std::array<std::string_view, 6> strikeMode{
     "Mallet", "Tine", "Pluck", "Breath", "Bow", "LFSR Air",
 };
 inline constexpr std::array<std::string_view, kFilt1ModelCount> filt1Model{
-    "Sine LP 24", "Comp LP 24", "Edge LP 24", "Morph 12", "Diode 18",
-    "Phase Warp", "Comb+",      "Comb-",      "BP 24",    "HP 24",
+    "Sine LP 24", "Comp LP 24", "Edge LP 24", "Morph 12", "Diode 18", "Phase Warp", "Comb+", "Comb-", "BP 24", "HP 24",
 };
 inline constexpr std::array<std::string_view, kFilt2ModelCount> filt2Model{
     "Bypass",     "Sine LP 24", "Comp LP 24", "Edge LP 24", "Morph 12", "Diode 18",
@@ -354,8 +344,16 @@ inline constexpr std::array<std::string_view, 5> driveMode{"Clean", "Quartic", "
 inline constexpr std::array<std::string_view, 3> voiceMode{"Poly", "Mono", "Legato"};
 inline constexpr std::array<std::string_view, 2> glideMode{"Always", "Legato"};
 inline constexpr std::array<std::string_view, 5> bendRange{
-    "\xc2\xb1" "2 st",  "\xc2\xb1" "7 st",  "\xc2\xb1" "12 st",
-    "\xc2\xb1" "24 st", "\xc2\xb1" "48 st",
+    "\xc2\xb1"
+    "2 st",
+    "\xc2\xb1"
+    "7 st",
+    "\xc2\xb1"
+    "12 st",
+    "\xc2\xb1"
+    "24 st",
+    "\xc2\xb1"
+    "48 st",
 };
 inline constexpr std::array<std::string_view, 3> quality{"1\xc3\x97", "2\xc3\x97", "4\xc3\x97"};
 inline constexpr std::array<std::string_view, 9> echoDiv{

@@ -13,8 +13,7 @@ namespace hl {
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       state(*this, nullptr, "Halide", makeParameterLayout()), values_(state),
-      curves(state, defaultModCurves(), "HalideCurves", false), modulation(state),
-      presets(state, curves, modulation) {
+      curves(state, defaultModCurves(), "HalideCurves", false), modulation(state), presets(state, curves, modulation) {
     renderQuality.onChange = [this] {
         triggerAsyncUpdate();
         bouncer.invalidate();

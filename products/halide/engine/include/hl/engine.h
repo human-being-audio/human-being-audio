@@ -22,12 +22,12 @@ struct Transport {
 };
 
 struct Expression {
-    float pitchBend = 0.0f;      // -1..+1 (matrix ModSource::bend & fallback master bend)
-    float masterBendSt = 0.0f;   // Exact master pitch bend in semitones when hasMasterBendSt is true
+    float pitchBend = 0.0f;    // -1..+1 (matrix ModSource::bend & fallback master bend)
+    float masterBendSt = 0.0f; // Exact master pitch bend in semitones when hasMasterBendSt is true
     bool hasMasterBendSt = false;
-    float modWheel = 0.0f;       // 0..1
-    float pressure = 0.0f;       // 0..1
-    float slide = 0.0f;          // -1..+1
+    float modWheel = 0.0f; // 0..1
+    float pressure = 0.0f; // 0..1
+    float slide = 0.0f;    // -1..+1
     bool sustain = false;
 };
 
@@ -62,8 +62,8 @@ class Engine {
     void clearNotePressures() noexcept HL_NONBLOCKING;
 
     // Low-friction mouse audition directly from the Hero Optical Prism.
-    void setTouchPlayState(bool active, float xNorm, float yNorm, int midiNote, int chordMode = 0) noexcept
-        HL_NONBLOCKING;
+    void setTouchPlayState(bool active, float xNorm, float yNorm, int midiNote,
+                           int chordMode = 0) noexcept HL_NONBLOCKING;
 
     void process(const Params& params, const Transport& transport, const Expression& expression, float* outL,
                  float* outR, int numSamples) noexcept HL_NONBLOCKING;

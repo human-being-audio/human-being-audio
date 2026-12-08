@@ -66,8 +66,8 @@ struct SymphonicEnsemble {
         const double f = d - static_cast<double>(di);
         const int i0 = (wp - di) & mask;
         const int i1 = (wp - di - 1) & mask;
-        return (1.0 - f) * static_cast<double>(buf[static_cast<std::size_t>(i0)])
-               + f * static_cast<double>(buf[static_cast<std::size_t>(i1)]);
+        return (1.0 - f) * static_cast<double>(buf[static_cast<std::size_t>(i0)]) +
+               f * static_cast<double>(buf[static_cast<std::size_t>(i1)]);
     }
 
     void process(double sampleRate, double mix, double depth, double rateHz, double& ioL,
@@ -273,8 +273,8 @@ struct HadamardCrystalEcho {
         const double f = d - static_cast<double>(di);
         const int i0 = (wp - di) & mainMask;
         const int i1 = (wp - di - 1) & mainMask;
-        return (1.0 - f) * static_cast<double>(buf[static_cast<std::size_t>(i0)])
-               + f * static_cast<double>(buf[static_cast<std::size_t>(i1)]);
+        return (1.0 - f) * static_cast<double>(buf[static_cast<std::size_t>(i0)]) +
+               f * static_cast<double>(buf[static_cast<std::size_t>(i1)]);
     }
 
     void process(double sampleRate, double mix, double delaySec, double feedback, double diffusion, double damp,
@@ -333,11 +333,12 @@ struct HadamardCrystalEcho {
         std::array<double, 8> h{};
         const double srScale = fs / 48000.0;
         for (int i = 0; i < 8; ++i) {
-            const int len = std::clamp(static_cast<int>(kDiffLens[static_cast<std::size_t>(i)] * srScale), 8,
-                                       diffSize - 4);
+            const int len =
+                std::clamp(static_cast<int>(kDiffLens[static_cast<std::size_t>(i)] * srScale), 8, diffSize - 4);
             const int wp = diffWrite[static_cast<std::size_t>(i)];
             const int rp = (wp - len) & diffMask;
-            h[static_cast<std::size_t>(i)] = static_cast<double>(diff[static_cast<std::size_t>(i)][static_cast<std::size_t>(rp)]);
+            h[static_cast<std::size_t>(i)] =
+                static_cast<double>(diff[static_cast<std::size_t>(i)][static_cast<std::size_t>(rp)]);
         }
 
         // Fast Sylvester H8 butterfly (orthogonal, gain = 1/sqrt(8) = 0.35355339)

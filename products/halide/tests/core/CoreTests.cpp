@@ -79,7 +79,8 @@ TEST_CASE("All 16 wavetables are finite, zero-mean, bounded, and octave mip-limi
     const auto& bank = hl::wavetableBank();
     for (int ti = 0; ti < hl::kWavetableCount; ++ti) {
         for (int fi = 0; fi < hl::kWtFrames; ++fi) {
-            const auto& mip0 = bank.tables[static_cast<std::size_t>(ti)].frames[static_cast<std::size_t>(fi)].mips[0].data;
+            const auto& mip0 =
+                bank.tables[static_cast<std::size_t>(ti)].frames[static_cast<std::size_t>(fi)].mips[0].data;
             double sum = 0.0;
             double sumSq = 0.0;
             for (int n = 0; n < hl::kWtSamples; ++n) {

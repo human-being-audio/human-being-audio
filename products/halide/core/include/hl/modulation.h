@@ -60,12 +60,12 @@ struct ModSourceInfo {
 };
 
 inline constexpr std::array<ModSourceInfo, kModSourceCount> kModSources{{
-    {"Off", "", false},          {"Mod 1", "M1", true},       {"Mod 2", "M2", true},      {"Mod 3", "M3", true},
-    {"Mod 4", "M4", true},       {"Flt Env", "FEnv", false},  {"Mod Env", "MEnv", false}, {"Key", "Key", true},
-    {"Velocity", "Vel", false},  {"Bend", "Bnd", true},       {"Wheel", "Whl", false},    {"Slide", "Sld", true},
-    {"Pressure", "AT", false},   {"Voice Rnd", "Rnd", true},  {"Macro 1", "1", false},    {"Macro 2", "2", false},
-    {"Macro 3", "3", false},     {"Macro 4", "4", false},     {"Macro 5", "5", false},    {"Macro 6", "6", false},
-    {"Macro 7", "7", false},     {"Macro 8", "8", false},
+    {"Off", "", false},         {"Mod 1", "M1", true},      {"Mod 2", "M2", true},      {"Mod 3", "M3", true},
+    {"Mod 4", "M4", true},      {"Flt Env", "FEnv", false}, {"Mod Env", "MEnv", false}, {"Key", "Key", true},
+    {"Velocity", "Vel", false}, {"Bend", "Bnd", true},      {"Wheel", "Whl", false},    {"Slide", "Sld", true},
+    {"Pressure", "AT", false},  {"Voice Rnd", "Rnd", true}, {"Macro 1", "1", false},    {"Macro 2", "2", false},
+    {"Macro 3", "3", false},    {"Macro 4", "4", false},    {"Macro 5", "5", false},    {"Macro 6", "6", false},
+    {"Macro 7", "7", false},    {"Macro 8", "8", false},
 }};
 
 constexpr const ModSourceInfo& modSourceInfo(ModSource source) noexcept {

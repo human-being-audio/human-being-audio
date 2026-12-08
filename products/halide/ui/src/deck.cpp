@@ -91,7 +91,8 @@ std::string filterShapeLabel(FilterModel m) {
 // 1. OSC A PAGE (Band-Limited Wavetable, Hardware Modifiers, Stereo Unison)
 // ============================================================================
 std::unique_ptr<Page> oscAPage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "OSC A  ·  WAVETABLE", [&ctx] { return choiceText(ctx, ParamId::oscATable); });
+    auto page =
+        std::make_unique<Page>(ctx, "OSC A  ·  WAVETABLE", [&ctx] { return choiceText(ctx, ParamId::oscATable); });
     Page& p = *page;
     p.setRole("16 mip-mapped wavetables with phase/amplitude modifiers and equal-power unison.");
     p.chooser(ParamId::oscATable, "WAVETABLE");
@@ -105,10 +106,10 @@ std::unique_ptr<Page> oscAPage(Context& ctx) {
     h.x = static_cast<int>(ParamId::oscAPos);
     h.y = static_cast<int>(ParamId::oscAWarp);
     h.place = [&ctx](bool played) {
-        const float pos = played ? ctx.model.played(static_cast<int>(ParamId::oscAPos))
-                                 : ctx.model.restParams()[ParamId::oscAPos];
-        const float wrp = played ? ctx.model.played(static_cast<int>(ParamId::oscAWarp))
-                                 : ctx.model.restParams()[ParamId::oscAWarp];
+        const float pos =
+            played ? ctx.model.played(static_cast<int>(ParamId::oscAPos)) : ctx.model.restParams()[ParamId::oscAPos];
+        const float wrp =
+            played ? ctx.model.played(static_cast<int>(ParamId::oscAWarp)) : ctx.model.restParams()[ParamId::oscAWarp];
         return visage::Point{std::clamp(pos, 0.0f, 1.0f), std::clamp(0.5f * (wrp + 1.0f), 0.0f, 1.0f)};
     };
     h.pick = [&ctx](visage::Point u) {
@@ -158,7 +159,8 @@ std::unique_ptr<Page> oscAPage(Context& ctx) {
         if (uniCount > 1) {
             const float det = played[ParamId::unisonDetune];
             for (int u = 0; u < uniCount; ++u) {
-                const float phOff = (static_cast<float>(u) - 0.5f * static_cast<float>(uniCount - 1)) * 0.035f * (0.4f + det);
+                const float phOff =
+                    (static_cast<float>(u) - 0.5f * static_cast<float>(uniCount - 1)) * 0.035f * (0.4f + det);
                 float ox = 0.0f, oy = 0.0f;
                 canvas.setColor(hba::ui::colour::withAlpha(cyanLight(), 0.22f));
                 for (int i = 0; i < kN; ++i) {
@@ -206,7 +208,8 @@ std::unique_ptr<Page> oscAPage(Context& ctx) {
 // 2. OSC B & STRIKE PAGE (Thru-Zero Linear FM, Ring Mod, Transient Exciter)
 // ============================================================================
 std::unique_ptr<Page> oscBPage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "OSC B  ·  THRU-ZERO FM", [&ctx] { return choiceText(ctx, ParamId::oscBShape); });
+    auto page =
+        std::make_unique<Page>(ctx, "OSC B  ·  THRU-ZERO FM", [&ctx] { return choiceText(ctx, ParamId::oscBShape); });
     Page& p = *page;
     p.setRole("Phase-preserving thru-zero linear FM modulator, ring mod, and Strike exciter.");
     p.chooser(ParamId::oscBShape, "OSC B SHAPE");
@@ -259,8 +262,8 @@ std::unique_ptr<Page> oscBPage(Context& ctx) {
         const float stLvl = std::clamp(played[ParamId::strikeLevel], 0.0f, 1.0f);
 
         char cap[96];
-        std::snprintf(cap, sizeof cap, "RATIO %.2f×  ·  TZ-FM %.0f%%  ·  RING %.0f%%  ·  DRAG FM / FB",
-                      mult, static_cast<double>(fm * 100.0f), static_cast<double>(ring * 100.0f));
+        std::snprintf(cap, sizeof cap, "RATIO %.2f×  ·  TZ-FM %.0f%%  ·  RING %.0f%%  ·  DRAG FM / FB", mult,
+                      static_cast<double>(fm * 100.0f), static_cast<double>(ring * 100.0f));
         hba::kit::drawCaption(canvas, graph, cap);
 
         const float px0 = graph.plotX();
@@ -360,7 +363,8 @@ std::unique_ptr<Page> oscBPage(Context& ctx) {
 // 3. FILTER 1 & DRIVE PAGE (10 Nonlinear Topologies + Inter-Stage ADAA1 Shaper)
 // ============================================================================
 std::unique_ptr<Page> filter1Page(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "FILTER 1  ·  DRIVE", [&ctx] { return choiceText(ctx, ParamId::filt1Model); });
+    auto page =
+        std::make_unique<Page>(ctx, "FILTER 1  ·  DRIVE", [&ctx] { return choiceText(ctx, ParamId::filt1Model); });
     Page& p = *page;
     p.setRole("Ten nonlinear filter topologies with audio-rate FM and inter-stage ADAA1 shaper.");
     p.chooser(ParamId::filt1Model, "FILTER 1 MODEL");
@@ -376,8 +380,8 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
     fh.place = [&ctx](bool played) {
         const float cut = played ? ctx.model.played(static_cast<int>(ParamId::filt1Cutoff))
                                  : ctx.model.restParams()[ParamId::filt1Cutoff];
-        const float res = played ? ctx.model.played(static_cast<int>(ParamId::filt1Res))
-                                 : ctx.model.restParams()[ParamId::filt1Res];
+        const float res =
+            played ? ctx.model.played(static_cast<int>(ParamId::filt1Res)) : ctx.model.restParams()[ParamId::filt1Res];
         return visage::Point{kFreqAxis.unit(cut), std::clamp(res, 0.0f, 1.0f)};
     };
     fh.pick = [&ctx](visage::Point u) {
@@ -472,7 +476,8 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
 // 4. FILTER 2 & DUAL ROUTING PAGE (Composite Dual-Filter Response + Sub Anchor)
 // ============================================================================
 std::unique_ptr<Page> filter2Page(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "FILTER 2  ·  ROUTING", [&ctx] { return choiceText(ctx, ParamId::filt2Model); });
+    auto page =
+        std::make_unique<Page>(ctx, "FILTER 2  ·  ROUTING", [&ctx] { return choiceText(ctx, ParamId::filt2Model); });
     Page& p = *page;
     p.setRole("Secondary resonant filter in Series, Parallel, Oscillator-Split, or Cross-Feedback.");
     auto f2On = [&ctx] { return filt2ModelAt(choiceOf(ctx, ParamId::filt2Model)) != FilterModel::bypass; };
@@ -491,8 +496,8 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
     fh.place = [&ctx](bool played) {
         const float cut = played ? ctx.model.played(static_cast<int>(ParamId::filt2Cutoff))
                                  : ctx.model.restParams()[ParamId::filt2Cutoff];
-        const float res = played ? ctx.model.played(static_cast<int>(ParamId::filt2Res))
-                                 : ctx.model.restParams()[ParamId::filt2Res];
+        const float res =
+            played ? ctx.model.played(static_cast<int>(ParamId::filt2Res)) : ctx.model.restParams()[ParamId::filt2Res];
         return visage::Point{kFreqAxis.unit(cut), std::clamp(res, 0.0f, 1.0f)};
     };
     fh.pick = [&ctx](visage::Point u) {
@@ -769,8 +774,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
             if (eDiff > 0.04f) {
                 const float haloW = graph.px(6.0f + 18.0f * eDiff);
                 canvas.setColor(hba::ui::colour::withAlpha(col, 0.14f + 0.12f * eDiff));
-                canvas.roundedRectangle(x - haloW * 0.5f, py0 + ph - hBar * 0.88f, haloW, hBar * 0.88f,
-                                        graph.px(3.5f));
+                canvas.roundedRectangle(x - haloW * 0.5f, py0 + ph - hBar * 0.88f, haloW, hBar * 0.88f, graph.px(3.5f));
             }
             canvas.setColor(hba::ui::colour::withAlpha(col, 0.42f + 0.54f * visAmp));
             canvas.roundedRectangle(x - graph.px(1.8f), topY, graph.px(3.6f), hBar, graph.px(1.8f));
@@ -786,8 +790,9 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
     p.value(ParamId::phaserFeedback, "PHS FB", kCentreX + kSubPitch, kSubY, kSubW);
     p.value(ParamId::echoDiffusion, "DIFFUSE", kCentreX + 2.0f * kSubPitch, kSubY, kSubW);
     p.value(ParamId::echoDamp, "DAMP", kCentreX + 3.0f * kSubPitch, kSubY, kSubW);
-    p.value(ParamId::ceiling, "CEILING", kCentreX + 4.0f * kSubPitch, kSubY, kSubW)
-        .setRelevant([&ctx] { return flagOf(ctx, ParamId::limit); });
+    p.value(ParamId::ceiling, "CEILING", kCentreX + 4.0f * kSubPitch, kSubY, kSubW).setRelevant([&ctx] {
+        return flagOf(ctx, ParamId::limit);
+    });
 
     p.valueAt(ParamId::chorusMix, "ENSEMBLE", 0, 0);
     p.valueAt(ParamId::chorusDepth, "ENS DEPTH", 1, 0);

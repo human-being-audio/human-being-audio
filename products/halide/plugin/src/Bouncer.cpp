@@ -28,9 +28,8 @@ std::vector<float> Bouncer::renderAudio(const BounceRequest& req, const hba::hos
     const double sr = std::clamp(req.sampleRate, 8000.0, 192000.0);
     const double bpm = std::clamp(req.bpm, 60.0, 200.0);
     const double holdSec = std::clamp(4.0 * 60.0 / bpm, 1.5, 3.0);
-    const double tailSec = std::clamp(req.params[ParamId::ampRelease] * 0.001 +
-                                          (req.params[ParamId::echoMix] > 0.05f ? 1.2 : 0.4),
-                                      0.5, 2.5);
+    const double tailSec = std::clamp(
+        req.params[ParamId::ampRelease] * 0.001 + (req.params[ParamId::echoMix] > 0.05f ? 1.2 : 0.4), 0.5, 2.5);
     const int totalFrames = static_cast<int>(std::llround((holdSec + tailSec) * sr));
     const int releaseFrame = static_cast<int>(std::llround(holdSec * sr));
 

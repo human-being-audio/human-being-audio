@@ -34,7 +34,8 @@ TEST_CASE("All 10 filter topologies match analytical response within 0.05 dB acr
         hl::Engine::measureFilterBlock(f1, f2, hl::FilterRouting::series, 0.0, kSr, impulse.data(), out.data(), kLen);
 
         for (double hz : kTestHz) {
-            const auto measured = hba::dsp::probe::spectrumAt(out.data(), static_cast<std::size_t>(kLen), hz, kSr) / 0.01;
+            const auto measured =
+                hba::dsp::probe::spectrumAt(out.data(), static_cast<std::size_t>(kLen), hz, kSr) / 0.01;
             const double measDb = hba::dsp::probe::toDb(std::abs(measured));
             const double predDb = hl::filterMagnitudeDb(f1, hz, kSr);
             if (predDb < -55.0)
@@ -63,7 +64,8 @@ TEST_CASE("Dual-filter routings (Series, Parallel, Split, Cross-FB) match analyt
         const double bal = (routing == hl::FilterRouting::crossFb) ? 0.55 : 0.25;
         hl::Engine::measureFilterBlock(f1, f2, routing, bal, kSr, impulse.data(), out.data(), kLen);
         for (double hz : kTestHz) {
-            const auto measured = hba::dsp::probe::spectrumAt(out.data(), static_cast<std::size_t>(kLen), hz, kSr) / 0.01;
+            const auto measured =
+                hba::dsp::probe::spectrumAt(out.data(), static_cast<std::size_t>(kLen), hz, kSr) / 0.01;
             const double measDb = hba::dsp::probe::toDb(std::abs(measured));
             const double predDb = hl::dualFilterMagnitudeDb(f1, f2, routing, bal, hz, kSr);
             if (predDb < -55.0)
@@ -184,8 +186,8 @@ TEST_CASE("Morph 12 and BP 24 stay strictly passive and finite at extreme resona
         for (double fc : {5000.0, 15000.0}) {
             const hl::FilterSpec f1{model, fc, 0.98, 0.5, true};
             const hl::FilterSpec f2{hl::FilterModel::bypass, 8000.0, 0.0, 0.0, true};
-            const double peak = hl::Engine::measureFilterBlock(f1, f2, hl::FilterRouting::series, 0.0, kSr, in.data(),
-                                                               out.data(), kN);
+            const double peak =
+                hl::Engine::measureFilterBlock(f1, f2, hl::FilterRouting::series, 0.0, kSr, in.data(), out.data(), kN);
             REQUIRE(std::isfinite(peak));
             CHECK(peak < 25.0);
             // Tail must remain finite and decay cleanly after input ceases.
@@ -219,7 +221,8 @@ TEST_CASE("MPE pitch bend sums master + member semitones, and per-channel pressu
 
     // Route MPE Pressure -> Filter 1 Cutoff to confirm per-channel pressure is live through the matrix.
     hl::ModRoutes routes{};
-    const auto cutDest = static_cast<hl::ModDest>(hl::Matrix::kDestIndex[static_cast<std::size_t>(hl::ParamId::filt1Cutoff)]);
+    const auto cutDest =
+        static_cast<hl::ModDest>(hl::Matrix::kDestIndex[static_cast<std::size_t>(hl::ParamId::filt1Cutoff)]);
     routes[0] = {hl::ModSource::pressure, cutDest, 0.8f};
     engine.setRoutes(routes);
 

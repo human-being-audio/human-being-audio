@@ -55,7 +55,8 @@ Spectrum buildSpectrum(int tableIdx, int frameIdx) {
             const double pw = 0.50 - 0.34 * u;
             for (int k = 1; k <= 96; ++k) {
                 const double saw = 0.72 / static_cast<double>(k);
-                const double pulse = (2.0 / (kPiD * static_cast<double>(k))) * std::sin(kPiD * static_cast<double>(k) * pw);
+                const double pulse =
+                    (2.0 / (kPiD * static_cast<double>(k))) * std::sin(kPiD * static_cast<double>(k) * pw);
                 const double blend = std::min(1.0, u * 1.8);
                 sp.amp[static_cast<std::size_t>(k)] = (1.0 - blend) * saw + blend * pulse;
             }
@@ -109,9 +110,12 @@ Spectrum buildSpectrum(int tableIdx, int frameIdx) {
         const double pos = t * 4.0;
         const int i0 = std::clamp(static_cast<int>(pos), 0, 3);
         const double frac = pos - static_cast<double>(i0);
-        const double f1 = kF1[static_cast<std::size_t>(i0)] + frac * (kF1[static_cast<std::size_t>(i0 + 1)] - kF1[static_cast<std::size_t>(i0)]);
-        const double f2 = kF2[static_cast<std::size_t>(i0)] + frac * (kF2[static_cast<std::size_t>(i0 + 1)] - kF2[static_cast<std::size_t>(i0)]);
-        const double f3 = kF3[static_cast<std::size_t>(i0)] + frac * (kF3[static_cast<std::size_t>(i0 + 1)] - kF3[static_cast<std::size_t>(i0)]);
+        const double f1 = kF1[static_cast<std::size_t>(i0)] +
+                          frac * (kF1[static_cast<std::size_t>(i0 + 1)] - kF1[static_cast<std::size_t>(i0)]);
+        const double f2 = kF2[static_cast<std::size_t>(i0)] +
+                          frac * (kF2[static_cast<std::size_t>(i0 + 1)] - kF2[static_cast<std::size_t>(i0)]);
+        const double f3 = kF3[static_cast<std::size_t>(i0)] +
+                          frac * (kF3[static_cast<std::size_t>(i0 + 1)] - kF3[static_cast<std::size_t>(i0)]);
         for (int k = 1; k <= 48; ++k) {
             const double dk = static_cast<double>(k);
             const double form = 1.0 * gauss(dk, f1, 1.35) + 0.72 * gauss(dk, f2, 2.0) + 0.32 * gauss(dk, f3, 2.8);
@@ -174,7 +178,8 @@ Spectrum buildSpectrum(int tableIdx, int frameIdx) {
         for (std::size_t i = 0; i < kBell.size(); ++i) {
             const int k = kBell[i];
             const double j = std::abs(std::sin(idx * (0.45 + 0.28 * static_cast<double>(i))));
-            sp.amp[static_cast<std::size_t>(k)] = (0.62 * j * (0.25 + 0.75 * t)) / std::pow(static_cast<double>(k), 0.52);
+            sp.amp[static_cast<std::size_t>(k)] =
+                (0.62 * j * (0.25 + 0.75 * t)) / std::pow(static_cast<double>(k), 0.52);
             sp.phase[static_cast<std::size_t>(k)] = 0.7 * static_cast<double>(i);
         }
         break;
@@ -249,7 +254,8 @@ Spectrum buildSpectrum(int tableIdx, int frameIdx) {
             const double dk = static_cast<double>(k);
             const double notch = std::abs(std::cos(kPiD * dk * (0.12 + 0.23 * t)));
             const double peaks = 0.90 * gauss(dk, c1, 2.2) + 0.75 * gauss(dk, c2, 3.0);
-            sp.amp[static_cast<std::size_t>(k)] = ((0.22 / std::pow(dk, 0.75)) + peaks / std::pow(dk, 0.35)) * (0.35 + 0.65 * notch);
+            sp.amp[static_cast<std::size_t>(k)] =
+                ((0.22 / std::pow(dk, 0.75)) + peaks / std::pow(dk, 0.35)) * (0.35 + 0.65 * notch);
             sp.phase[static_cast<std::size_t>(k)] = 0.62 * static_cast<double>(k % 5) + 1.5 * t;
         }
         break;
