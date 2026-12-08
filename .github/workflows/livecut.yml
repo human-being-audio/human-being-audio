@@ -52,7 +52,8 @@ jobs:
           sparse-checkout-cone-mode: false
 
       # Homebrew's ccache, copied by cmake/macos-build-tools.sh: only a job that finds no copy installs it.
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: ccache-tool
         if: runner.os == 'macOS'
         with:
           path: .tools/ccache
@@ -61,7 +62,8 @@ jobs:
         if: runner.os == 'macOS'
         run: bash "$GITHUB_WORKSPACE/cmake/macos-build-tools.sh" "$GITHUB_WORKSPACE/.tools"
 
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: cpm
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
@@ -76,29 +78,34 @@ jobs:
           key: ccache-livecut-${{ runner.os }}-${{ github.sha }}
           restore-keys: ccache-livecut-${{ runner.os }}-
 
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: llvm
         if: runner.os == 'Windows'
         with:
           path: C:\Program Files\LLVM
           key: llvm-win64-23.1.6
 
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: ccache-win
         if: runner.os == 'Windows'
         with:
           path: .tools
           key: ccache-win64-4.14.3
 
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: vst3validator
         with:
           path: .vst3validator
           key: vst3sdk-validator-${{ runner.os }}-${{ env.VST3SDK_TAG }}
 
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: pluginval
         with:
           path: .pluginval
           key: pluginval-${{ runner.os }}-${{ hashFiles('factory/release/pluginval.sh') }}
 
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: clap-validator
         with:
           path: .clap-validator
           key: clap-validator-${{ runner.os }}-${{ hashFiles('factory/release/clap-validator.sh') }}
@@ -230,3 +237,38 @@ jobs:
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && runner.os == 'macOS' && steps.ccache-tool.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .tools/ccache
+          key: ${{ steps.ccache-tool.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .cpm-cache
+          key: ${{ steps.cpm.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && runner.os == 'Windows' && steps.llvm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: C:\Program Files\LLVM
+          key: ${{ steps.llvm.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && runner.os == 'Windows' && steps.ccache-win.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .tools
+          key: ${{ steps.ccache-win.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.vst3validator.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .vst3validator
+          key: ${{ steps.vst3validator.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.pluginval.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .pluginval
+          key: ${{ steps.pluginval.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.clap-validator.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .clap-validator
+          key: ${{ steps.clap-validator.outputs.cache-primary-key }}
