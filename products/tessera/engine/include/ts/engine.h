@@ -85,8 +85,11 @@ class Engine {
 
   private:
     struct Impl;
+    struct BuiltInBank;
+    static std::shared_ptr<const BuiltInBank> acquireBuiltInBank(double sampleRate);
     std::unique_ptr<Impl> impl_;
-    std::array<Terrain, kBuiltInSourceCount> builtIns_{};
+    std::shared_ptr<const BuiltInBank> builtIns_;
+    const std::array<Terrain, kBuiltInSourceCount>* builtInPtr_ = nullptr;
     hba::dsp::SampleExchange<Terrain> userTerrainExchange_{};
     double sampleRate_ = 48000.0;
 

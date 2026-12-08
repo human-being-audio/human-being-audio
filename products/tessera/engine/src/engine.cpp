@@ -18,6 +18,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
+#include <unordered_map>
 
 namespace ts {
 
@@ -695,15 +697,59 @@ struct Engine::Impl {
     }
 };
 
-Engine::Engine() : impl_(std::make_unique<Impl>()) {}
+struct Engine::BuiltInBank {
+    double sampleRate = 0.0;
+    std::array<Terrain, kBuiltInSourceCount> terrains{};
+};
+
+std::shared_ptr<const Engine::BuiltInBank> Engine::acquireBuiltInBank(double sampleRate) {
+    static std::mutex cacheMutex;
+    static std::unordered_map<std::int64_t, std::weak_ptr<const Engine::BuiltInBank>> cache;
+
+    const std::int64_t key = static_cast<std::int64_t>(std::llround(sampleRate * 1000.0));
+    {
+        const std::lock_guard<std::mutex> lock(cacheMutex);
+        if (const auto it = cache.find(key); it != cache.end()) {
+            if (auto existing = it->second.lock())
+                return existing;
+        }
+    }
+
+    auto built = std::make_shared<Engine::BuiltInBank>();
+    built->sampleRate = sampleRate;
+    for (int i = 0; i < kBuiltInSourceCount; ++i) {
+        buildSoundscapeTerrain(static_cast<SourceKind>(i), sampleRate, built->terrains[static_cast<std::size_t>(i)],
+                               static_cast<std::uint64_t>(i + 1));
+    }
+
+    const std::lock_guard<std::mutex> lock(cacheMutex);
+    // Prune expired weak entries so changing sample rates never accumulates dead slots.
+    for (auto it = cache.begin(); it != cache.end();) {
+        if (it->second.expired())
+            it = cache.erase(it);
+        else
+            ++it;
+    }
+    if (const auto it = cache.find(key); it != cache.end()) {
+        if (auto existing = it->second.lock())
+            return existing;
+    }
+    cache[key] = built;
+    return built;
+}
+
+Engine::Engine() : impl_(std::make_unique<Impl>()), builtIns_(std::make_shared<const BuiltInBank>()) {
+    builtInPtr_ = &builtIns_->terrains;
+}
 Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/) {
     sampleRate_ = std::clamp(std::isfinite(sampleRate) ? sampleRate : 48000.0, 8000.0, 192000.0);
     impl_->prepare(sampleRate_);
-    for (int i = 0; i < kBuiltInSourceCount; ++i)
-        buildSoundscapeTerrain(static_cast<SourceKind>(i), sampleRate_, builtIns_[static_cast<std::size_t>(i)],
-                               static_cast<std::uint64_t>(i + 1));
+    if (!builtIns_ || builtIns_->sampleRate != sampleRate_) {
+        builtIns_ = acquireBuiltInBank(sampleRate_);
+        builtInPtr_ = &builtIns_->terrains;
+    }
 }
 
 void Engine::reset() noexcept TS_NONBLOCKING { impl_->reset(); }
@@ -718,7 +764,7 @@ int Engine::latencySamples() const noexcept {
 
 const Terrain& Engine::builtInTerrain(SourceKind kind) const noexcept {
     const auto idx = static_cast<std::size_t>(std::clamp<int>(static_cast<int>(kind), 0, kBuiltInSourceCount - 1));
-    return builtIns_[idx];
+    return (*builtInPtr_)[idx];
 }
 
 void Engine::setTouchPlayState(bool active, float x, float y, int midiNote, int chordMode) noexcept {
@@ -933,7 +979,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     const Terrain& terrain =
         (srcKind == SourceKind::userSample && userTerr.valid())
             ? userTerr
-            : builtIns_[static_cast<std::size_t>(std::clamp<int>(
+            : (*builtInPtr_)[static_cast<std::size_t>(std::clamp<int>(
                   srcKind == SourceKind::userSample ? 0 : static_cast<int>(srcKind), 0, kBuiltInSourceCount - 1))];
 
     const double bpm =

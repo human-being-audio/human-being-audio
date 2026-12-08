@@ -517,3 +517,23 @@ TEST_CASE("Chord Touch audition voices 1, 2, and 4 simultaneous voices and relea
         engine.process(p, {120.0, 0.0, false}, {}, L.data(), R.data(), 256, &snap);
     REQUIRE(snap.activeVoices == 0);
 }
+
+TEST_CASE("Built-in terrain banks are shared across activations and instances at the same sample rate",
+          "[engine][truth]") {
+    ts::Engine a, b;
+    a.prepare(48000.0, 256);
+    b.prepare(48000.0, 512);
+    const auto* ptrA = &a.builtInTerrain(ts::SourceKind::glassChoir);
+    const auto* ptrB = &b.builtInTerrain(ts::SourceKind::glassChoir);
+    REQUIRE(ptrA == ptrB);
+
+    // Re-preparing at the same rate reuses the shared bank without rebuilding.
+    a.prepare(48000.0, 128);
+    REQUIRE(&a.builtInTerrain(ts::SourceKind::glassChoir) == ptrA);
+
+    // Switching sample rate and returning restores the exact same shared bank while b holds it.
+    a.prepare(44100.0, 256);
+    REQUIRE(&a.builtInTerrain(ts::SourceKind::glassChoir) != ptrA);
+    a.prepare(48000.0, 256);
+    REQUIRE(&a.builtInTerrain(ts::SourceKind::glassChoir) == ptrA);
+}

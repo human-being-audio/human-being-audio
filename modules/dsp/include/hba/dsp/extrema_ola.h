@@ -66,7 +66,7 @@ inline YinEstimate estimateYinPitch(const float* mono, std::size_t count, double
     const std::size_t minLag = std::max<std::size_t>(4u, static_cast<std::size_t>(std::floor(sampleRate / hiHz)));
     const std::size_t halfCount = count / 2u;
     const std::size_t maxLag =
-        std::min({kMaxLag - 1u, halfCount, static_cast<std::size_t>(std::ceil(sampleRate / loHz))});
+        std::min(kMaxLag - 1u, std::min(halfCount, static_cast<std::size_t>(std::ceil(sampleRate / loHz))));
     if (maxLag <= minLag + 2u)
         return out;
 
