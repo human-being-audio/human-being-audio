@@ -34,6 +34,89 @@ export interface ProductMediaEntry {
 }
 
 export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
+  remanence: {
+    video: {
+      title: "Remanence in Ableton Live 12",
+      badge: "Watch it echo",
+      seconds: 38,
+      width: 1920,
+      height: 1080,
+      poster: "/media/remanence/remanence-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/remanence/remanence-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/remanence/remanence-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: dry chord stabs, hits and a mono lead play through Remanence while arrangement automation moves one or two of its controls per take. Kingston Space Dub's Feedback pushed from 72 % to 110 % on the Dub Loop page, Halftime Sub Step's Division stepping from 1/4. to 1/8. on Heads, and Worn 3.75 Memory's Drive and Wow raised on the Tape page.",
+    },
+    gallery: [
+      {
+        src: "/media/remanence/gallery/01-live-session-dub.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Dub",
+        alt: "Remanence in Ableton Live 12 on the Stabs track: a clip of chord stabs with the automation lanes for Feedback and Dub Cutoff, and the editor on Kingston Space Dub with Feedback at 110 %",
+      },
+      {
+        src: "/media/remanence/gallery/02-kingston-space-dub-dub-loop.webp",
+        width: 2560,
+        height: 1596,
+        label: "Kingston Space Dub",
+        alt: "Kingston Space Dub on the Dub Loop page: the four-head transport and B–H loop on the stage, over the dub loop filter's response with its tank bar, Feedback at 110 % and Dub Cutoff at 1.17 kHz",
+      },
+      {
+        src: "/media/remanence/gallery/03-halftime-sub-step-heads.webp",
+        width: 2560,
+        height: 1596,
+        label: "Halftime Sub Step",
+        alt: "Halftime Sub Step on the Heads page with Division at 1/8.: the four playback heads' times and levels on a log time axis, beside Head 1 to Head 4 at 92, 62, 45 and 32 %",
+      },
+      {
+        src: "/media/remanence/gallery/04-dub-loop-filter-tank.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Dub loop filter",
+        alt: "The Dub Loop page up close: the dub loop filter's response with the tank bar across it, beside Feedback at 110 %, Dub Cutoff at 984 Hz, Loop HPF, Cross-Feed and Resonance",
+      },
+      {
+        src: "/media/remanence/gallery/05-worn-375-memory-tape.webp",
+        width: 2560,
+        height: 1596,
+        label: "Worn 3.75 Memory",
+        alt: "Worn 3.75 Memory on the Tape page with Tape Bus on: the B–H hysteresis loop beside Drive at 75 %, Wow at 85 % and the Bias, Head Bump, Gap Loss and Flutter values",
+      },
+      {
+        src: "/media/remanence/gallery/06-bh-hysteresis-loop.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "B–H hysteresis loop",
+        alt: "The Tape page up close: the B–H hysteresis loop at Drive 75 %, beside the Bias, Head Bump, Gap Loss, Wow and Flutter values",
+      },
+      {
+        src: "/media/remanence/gallery/07-playback-heads.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Playback heads",
+        alt: "The Heads page up close: the four playback heads' times and levels synced to 1/8., beside Head 1 to Head 4 at 92, 62, 45 and 32 % and the dimmed Tap Time",
+      },
+      {
+        src: "/media/remanence/gallery/08-live-session-tape.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Tape",
+        alt: "Remanence in Ableton Live 12 on the Lead track: a clip of a mono lead with the automation lanes for Tape Drive and Wow, and the editor on Worn 3.75 Memory with Drive at 75 %",
+      },
+    ],
+  },
   "livecut-redux": {
     video: {
       title: "Livecut Redux in Ableton Live 12",
@@ -1193,6 +1276,89 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         height: 1440,
         label: "In Live · Birch",
         alt: "Datum in Ableton Live 12 on the Birch 22 Studio track: a MIDI clip of kick notes, with the automation lanes for its Click and Boom macros",
+      },
+    ],
+  },
+  halide: {
+    video: {
+      title: "Halide in Ableton Live 12",
+      badge: "Watch it play",
+      seconds: 36,
+      width: 1920,
+      height: 1080,
+      poster: "/media/halide/halide-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/halide/halide-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/halide/halide-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: a MIDI clip plays each preset while arrangement automation moves its controls. Crystalline Horizon's Wave Pos sweeps the Crystal Glass wavetable, Zero Chimes' TZ-FM Depth rises to 95 %, and Diode Acid's Diode 18 filter opens to 2.99 kHz before its Cubic shaper is driven harder.",
+    },
+    gallery: [
+      {
+        src: "/media/halide/gallery/01-live-session-wave.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Wavetable",
+        alt: "Halide in Ableton Live 12 on the Crystalline Horizon track: a MIDI clip of pad chords, with the automation lanes for its Wave Pos and Warp",
+      },
+      {
+        src: "/media/halide/gallery/02-crystalline-horizon-wavetable.webp",
+        width: 2560,
+        height: 1598,
+        label: "Crystalline Horizon",
+        alt: "Crystalline Horizon on the Osc A page: the Crystal Glass wavetable drawn as stacked frames on the stage, the PhaseBend modifier, and the Wave Pos, Warp, Level and Detune values",
+      },
+      {
+        src: "/media/halide/gallery/03-zero-chimes-thru-zero-fm.webp",
+        width: 2560,
+        height: 1598,
+        label: "Zero Chimes",
+        alt: "Zero Chimes on the Osc B page: the sine modulator and the frequency-modulated wave it makes, beside the Ratio, TZ-FM Depth at 95 %, Ring Mod, Feedback and Strike values",
+      },
+      {
+        src: "/media/halide/gallery/04-diode-acid-filter-1.webp",
+        width: 2560,
+        height: 1598,
+        label: "Diode Acid",
+        alt: "Diode Acid on the Filter 1 page: the Diode 18 filter's response over the live spectrum with its resonant peak near 3 kHz, the Cubic inter-stage shaper chosen, and the cutoff, resonance and Shaper Drive values",
+      },
+      {
+        src: "/media/halide/gallery/05-wavetable-and-warp.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Wave Pos and Warp",
+        alt: "The Osc A page up close: the played Crystal Glass frame with its PhaseBend warp, beside Wave Pos at 90 %, Warp, Osc A Level, Pan, Detune and Octave",
+      },
+      {
+        src: "/media/halide/gallery/06-thru-zero-fm-depth.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Thru-zero FM depth",
+        alt: "The Osc B page up close: the sine modulator over Osc A's thru-zero modulated wave, beside TZ-FM Depth at 95 %, Ratio, Ring Mod, Osc B Level, Feedback and the Strike exciter",
+      },
+      {
+        src: "/media/halide/gallery/07-diode-filter-and-shaper.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Diode filter and shaper",
+        alt: "The Filter 1 page up close: the Diode 18 response with the Cubic shaper's transfer curve above it, beside F1 Cutoff at 2.99 kHz, resonance 74 %, Diode Bias and Shaper Drive",
+      },
+      {
+        src: "/media/halide/gallery/08-live-session-acid.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Diode Acid",
+        alt: "Halide in Ableton Live 12 on the Diode Acid track: a MIDI clip of a bass figure, with the automation lanes for its Filter 1 Cutoff and Shaper Drive",
       },
     ],
   },

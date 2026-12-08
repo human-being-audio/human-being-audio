@@ -257,6 +257,43 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   The last word of the description line still pokes past x 616 ("ADAA2" on Clip, "glide." on Output): the take's
   `cover` box `[616, 1112, 90, 28, "0x09090b"]` (Output: width 66, height 32) paints it out in the editor's black.
 
+## Halide — a polyphonic instrument; no QA set, the device is cloned from Tract Form
+- Wavetable Osc A, thru-zero FM Osc B, two nonlinear filters with an inter-stage shaper. Takes (172 BPM, 16 bars, a MIDI
+  clip each; specs and `gen_sets.py` in the work dir's `cfg/`): `wave` 56 Crystalline Horizon on the Osc A page (Fm9,
+  Dbmaj7, Ebadd9, Cm7 two bars each; Wave Pos 10 → 90 % from bar 3 to bar 9, Warp +24 → +80 % from bar 9 to bar 13);
+  `fm` 22 Zero Chimes on the Osc B page (the same chords as eighth-note arpeggios; TZ-FM Depth 20 → 95 % from bar 3 to
+  bar 11); `acid` 34 Diode Acid on the Filter 1 page (a two-bar F / Db bass figure, legato; F1 Cutoff 379 Hz → 2.99
+  kHz from bar 3 to bar 9, Shaper Drive 52 → 90 % from bar 9 to bar 13). The page's tapes read these values in the
+  recorded stills; the stage's POS readout shows the played value, Mod 1's sway included, so caption the tape.
+- The cut (26 bars): wave 1-3 wide title, 3-5 wide context, 5-10 close, 10-12 detail; fm 8-12 close, 12-14 detail;
+  acid 6-10 close, 10-12 detail, 12-15 wide end. Each close shot ends after its value has reached the caption's
+  number. Over those bars wave reads -24.6 LUFS, fm -28.7 and acid -31.0: `gainDb` fm +4, acid +4.5.
+- The capture badge runs two rows into the content of the plug-in stills (not of the video frames): gallery.json
+  `"trim": 2`.
+- Automate the raw parameters, not the macros: most macros carry `outputGain` trims, and on the bass
+  presets Open and Drive pull the level down 3-4 dB as they rise; the raw lanes hold it within 1 dB. The specs' `state`
+  sets each automated parameter to its first breakpoint, so the editor reads the take's start before Play. Wave Pos is
+  also swayed by Mod 1 in most pads, so the stage ribbon and the handle move around the automated value.
+- Offline: no CLI plays automation (`hl-render` plays fixed phrases), so the work dir's `tools/hl_take` renders a set
+  spec through `hl::Engine` (preset, clip, lanes mapped by `hl::fromNormalized`) and `tools/perbar.py` prints per-bar
+  level and spectral centroid. Over the same chord, the three takes move the centroid 1.3 → 2.9 kHz (wave), 1.8 → 2.7
+  kHz (fm) and 0.54 → 2.2 kHz (acid). FM depth barely shows on bright or low-passed presets (Steel Pendulum, Glacier
+  Bells); Zero Chimes shows it best.
+- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-486C6465`, root `Halide`, `nameAttr`
+  `HalidePresetName`, lane offset 1 (no sidechain). State: root attributes `modMatrix` and `macroNames` (JSON) and a
+  `HalideCurves` child with `lane1Curve..lane4Curve`, plus 142 PARAMs (choices as indices). preset2state prints `@name`,
+  `@modMatrix`, `@macroNames`, `@lane1Curve..@lane4Curve`; Quality and Touch Play print at their defaults.
+- Editor 1280x800 pt (window 1280x819), accent #909afe (OKLCH hue 278), Osc B / Filter 2 cyan #3fd1de, shaper gold
+  #fda57e. The stage (prism ribbon, dual-filter spectrum, shaper, stereo bloom) is the same on every page; the deck
+  below follows the station strip, whose tabs sit at window y 460, x 74 (Osc A), 180 (Osc B), 285 (Filter 1), 391
+  (Filter 2), 496 (Env), 602 (Space), AX titles "Osc A deck" .. "Space deck" (", open" on the current one). The editor
+  opens on Osc A every time its window opens. A click on the prism ribbon plays a note (Touch Play) and a drag moves Wave
+  Pos and Warp: switch pages only from the station strip.
+- Details at (640, 520) take a 1920x1080 crop that cuts the prism card, the spectrum's bottom edge, the description's
+  first line, the Filter 1 tab and macro 3: covers `[640, 520, 1920, 50]`, `[640, 520, 520, 316]`, `[640, 844, 36, 78]`,
+  `[640, 1095, 90, 60]`, `[640, 1500, 178, 90]`, all `0x09090b`, leave the shaper, the stereo bloom, the page's picture
+  and its values whole.
+
 ## Torus Glide (PR #106; re-shot on the studio kit 2026-12-02)
 - Founder: show the internal generation; MIDI notes that rise inside the manifold sound wrong. The clip is empty
   and DRONE (the stage button; parameter `padHold`, "Drone Hold") is on. Space no longer latches it. Gate it:
@@ -462,6 +499,54 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   gallery takes hall at `at` 0.89. The Decay EQ plot tops out at 24 s while the RT60 runs to 30 s: a curve above
   the 24 s line is longer than 24 s, not 24 s.
 
+## Remanence — a tape echo on dry stems; no QA set, the device is cloned from Pole Field
+- An echo shows only where the source leaves room, and its tail outlasts the source. Every take plays a stock stem
+  silenced from bar 15 with an 80 ms fade (the work dir's `tools/trim_stems.py`, `stems/stem-*-to14.wav`), so bars
+  15-16 are the repeats alone and a cut can end on the tail decaying rather than mid-repeat.
+- Takes (172 BPM, 16 bars; `cfg/gen_sets.py` in the work dir): `dub` stabs + Kingston Space Dub on the Dub Loop page
+  (Feedback 72 % to 110 % over bars 5-8, held, back by bar 14, `feedback` normalised value / 1.15; Dub Cutoff 2.41 kHz
+  to 850 Hz over bars 8-11, back by bar 14); `heads` hits + Halftime Sub Step on the Heads page (Tap Division `headBeats`
+  1/4. to 1/8. at bar 7, index / 11; Feedback 66 % to 40 % over bars 13-14 so the ducked tail ends inside bar 16);
+  `tape` the lead + Worn 3.75 Memory on the Tape page (Drive 20 % to 75 % over bars 5-8, Wow 30 % to 85 % over bars
+  9-12; the set's `state` starts the device at both lanes' first values).
+- Measure on a stem with the work dir's `tools/rm_take` (rm::Engine, host-parameter lanes as the set writes them;
+  prints per-bar peak, RMS, side, B-H flux, saturation and the energy tank's gain); `rm-render` plays only its test
+  signals. Offline: at Feedback 110 % the tank's gain falls to 0.81 and the echo between stabs rises about 10 dB with
+  peaks under -1.8 dBFS; Drive 20 % to 75 % keeps the lead's mean RMS within 1 dB (saturation 0.38 to 0.80), while
+  Drive to 100 % drops it 3 dB, so stop at 75 %. Head levels on a Kronecker preset barely change the sound (the loop
+  dominates); a division step moves both the picture and the rhythm. With Duck 0.48 a preset's echo blooms after
+  the source stops and rings past bar 16 at its own feedback.
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-526D6E6E`, root `Remanence`, `nameAttr`
+  `presetName`, lane offset 4 (a disabled sidechain input). State: root attributes `modMatrix` and `macroNames` (JSON)
+  and a `RemanenceModCurves` child with `lane1Curve..lane4Curve`; preset2state prints `@name`, `@modMatrix`,
+  `@macroNames`, `@lane1Curve..@lane4Curve`. Choices are indices, toggles 0/1; `setStateInformation` adds missing
+  PARAMs at their defaults. Mix Lock is a session setting presets never carry. A preset's display name can differ
+  from its file (`polyrhythmic-triplets.json` is "Triplet Polyrhythm").
+- Editor 1280x800 pt, title `Remanence/<track>`; background 0x09090b, accent #e28f15 (OKLCH hue 68, sampled). It
+  opens on the Tape page every time the window opens (B-H Loop view). Station hotspots ("Tape page", "Heads page",
+  "Dub Loop page", "Tone page", "Output page", each followed by its summary) sit at window y about 448, x 176, 408, 640,
+  872, 1104; the Matrix tab is at about (1200, 97), the preset name (Library) at (640, 47). The stage's two hero
+  panels (transport, B-H scope) are always shown above the deck.
+- The Dub Loop page's description names Kronecker scattering whatever the routing; caption the routing the tokens
+  and station show. The TANK bar under the dub filter is the tank's gain (full length at 1.0, shorter as
+  it holds the loop back) and turns from teal to orange whenever Feedback is above 99 %, whether or not the tank acts.
+- No 1:1 detail is clean without covers: a 1080-high crop that keeps the deck cuts the foot of the hero panels, and
+  x 640 cuts each page's first description line and macro 3. Detail at content px (640, 520), the lowest a crop goes,
+  with covers `[640, 520, 1920, 188]` (the panels' foot), `[640, 1108, w, 38]` (w 24 Dub Loop, 64 Heads, 80 Tape:
+  the description line's tail) and `[640, 1507, 186, 93]` (macro 3), all in the editor background. Content px start
+  below the 38-row title bar, so a p-*.png still's rows are content y + 38. `rm-ui-snapshot <png> <preset.json>
+  <focus> 0 --play` (focus 0 Tape .. 4 Output) previews a page without Live; the work dir's `tools/preview.py`
+  overrides values and `tools/detail_real.py` applies an offset and cover boxes to a recorded still.
+- With the window at (1240, 540), Aperture's wide box, session box and masks fit as they are: video wide
+  `[1136, 481, 3984, 2241]`, masks `[2494, 1080, 136, 38, 0x2a2829]` (capture badge) and `[5040, 2096, 63, 128,
+  0x313131]` (the return tracks' Post buttons right of the editor); gallery session `[1136, 419, 3984, 2241]`, masks
+  `[2494, 1018, 136, 40, 0x302e2d]` and `[5040, 2036, 63, 128, 0x363636]`.
+- In a recording the editor shows a ramp's value up to a frame or two late, so a shot cut on the bar a ramp starts
+  or ends reads one step off it (Drive 21 % for 20 %, Wow 84 % for 85 %). Start and end captioned shots half a bar
+  clear of a ramp (`dub` 5-9.5, `heads` 4.5-8.5, `tape` 4.5-9.5 and 9.5-13.5) so each caption's values sit on its
+  shot's first and last frames; every cut between takes then falls on beat 3, so the bar phase carries across. The
+  hits take is about 5 dB quieter than the others (gainDb heads 5.5, tape -1.5).
+
 ## Tessera — a granular instrument; no QA set, the device is cloned from Tract Form
 - No sample to load: every factory preset plays one of six built-in soundscapes, chosen by the `source` choice
   (0 Glass Choir .. 5 Rain & Foley), which the engine synthesises and tessellates in `prepare()`. A dropped file rides
@@ -510,4 +595,3 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   with tb 0x302e2d (choir) or 0x3d3b3b (roller).
 
 ## Not yet treated
-- Remanence: no QA set — clone a device and add profiles.json + preset2state entries first.
