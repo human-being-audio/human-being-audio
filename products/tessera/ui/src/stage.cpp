@@ -56,8 +56,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
     }
 
     ~VoronoiCanvas() override {
-        if (touching_)
-            ctx_.model.setTouchPlay(false, 0.5f, 0.5f, 60);
+        if (touching_ || heldTouch_)
+            ctx_.model.setTouchPlay(false, 0.5f, 0.5f, 48, 0);
         ctx_.leaveTip(*this);
         std::erase(ctx_.live, static_cast<Live*>(this));
     }
@@ -146,6 +146,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         k.add(ctx_.model.isDraggingFileOver() ? 1.0f : 0.0f);
         k.add(static_cast<float>(hoveredCell_));
         k.add(static_cast<float>(hoverChip_));
+        k.add(heldTouch_ ? 1.0f : 0.0f);
+        k.add(static_cast<float>(touchChord_));
         if (snap.active) {
             k.add(snap.orbitPhase);
             k.add(snap.cursorX);
@@ -174,11 +176,13 @@ class VoronoiCanvas final : public visage::Frame, public Live {
 
         const float padX = ctx_.px(10.0f);
         const float topHud = ctx_.px(34.0f);
-        const float botHud = ctx_.px(24.0f);
+        const float stripH = ctx_.px(16.0f);
+        const float botHud = ctx_.px(22.0f);
         const float mapX = padX;
         const float mapY = topHud;
         const float mapW = std::max(16.0f, w - 2.0f * padX);
-        const float mapH = std::max(16.0f, h - topHud - botHud);
+        const float mapH = std::max(16.0f, h - topHud - stripH - botHud);
+        const float stripY = mapY + mapH;
 
         const auto toPxX = [&](float u) { return mapX + std::clamp(u, 0.0f, 1.0f) * mapW; };
         const auto toPxY = [&](float v) { return mapY + (1.0f - std::clamp(v, 0.0f, 1.0f)) * mapH; };
@@ -191,8 +195,10 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                                   ? snap.frozenCell
                                   : (frozen ? terrain.nearestCell(curX, curY, static_cast<MapMode>(lastMapIdx_)) : -1);
 
-        // 1. Render all 96 inset Voronoi crystal polygons via fast GPU triangle fans!
+        // 1. Render all 96 inset Voronoi crystal polygons with directional glacial-glass facet shading!
         const float insetPx = ctx_.px(0.95f);
+        constexpr float kLightX = -0.62f;
+        constexpr float kLightY = -0.78f;
         for (int i = 0; i < cellCount_; ++i) {
             const auto& poly = curPolys_[static_cast<std::size_t>(i)];
             if (poly.count < 3)
@@ -223,13 +229,19 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             }
 
             const float boostGlow = std::max(glow, isHovered ? 0.22f : (isFrozenCell ? 0.34f : 0.0f));
-            const unsigned fillCol =
-                voronoiCellArgb(cell.brightness, cell.energyNorm, cell.transientness, inRad, boostGlow);
-            canvas.setColor(fillCol);
             for (int k = 0; k < poly.count; ++k) {
                 const int kn = (k + 1) % poly.count;
-                canvas.triangle(cxPx, cyPx, pxVerts[static_cast<std::size_t>(k)], pyVerts[static_cast<std::size_t>(k)],
-                                pxVerts[static_cast<std::size_t>(kn)], pyVerts[static_cast<std::size_t>(kn)]);
+                const float x1 = pxVerts[static_cast<std::size_t>(k)];
+                const float y1 = pyVerts[static_cast<std::size_t>(k)];
+                const float x2 = pxVerts[static_cast<std::size_t>(kn)];
+                const float y2 = pyVerts[static_cast<std::size_t>(kn)];
+                const float mx = 0.5f * (x1 + x2) - cxPx;
+                const float my = 0.5f * (y1 + y2) - cyPx;
+                const float mLen = std::max(1.0f, std::sqrt(mx * mx + my * my));
+                const float facetLight = (mx / mLen) * kLightX + (my / mLen) * kLightY;
+                canvas.setColor(voronoiCellArgb(cell.brightness, cell.energyNorm, cell.transientness, inRad, boostGlow,
+                                                facetLight));
+                canvas.triangle(cxPx, cyPx, x1, y1, x2, y2);
             }
 
             // Crisp crystalline hairline rim — glows brighter inside Spatial Radius or when firing!
@@ -237,7 +249,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                 (isFrozenCell)   ? hba::ui::colour::withAlpha(warmLight(), 0.85f)
                 : (glow > 0.12f) ? hba::ui::colour::withAlpha(iceLight(), 0.35f + 0.55f * glow)
                                  : (inRad > 0.05f ? hba::ui::colour::withAlpha(t.accent, 0.14f + 0.32f * inRad)
-                                                  : hba::ui::colour::withAlpha(t.ink, isHovered ? 0.26f : 0.075f));
+                                                  : hba::ui::colour::withAlpha(t.ink, isHovered ? 0.28f : 0.075f));
             const float rimW = ctx_.px((isFrozenCell || glow > 0.25f) ? 1.35f : 0.85f);
             canvas.setColor(rimCol);
             for (int k = 0; k < poly.count; ++k) {
@@ -254,14 +266,14 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             canvas.circle(cxPx - dotR, cyPx - dotR, 2.0f * dotR);
         }
 
-        // 2. Parametric Orbit Trajectory Path Preview around primary cursor.
+        // 2. Parametric Orbit Trajectory Path Preview + luminous Fading Comet Trail when sounding!
         const double orbDepth = static_cast<double>(ctx_.model.played(static_cast<int>(ParamId::orbitDepth)));
         const auto orbShape = static_cast<OrbitShape>(choiceOf(ctx_, ParamId::orbitShape));
         const float restX = ctx_.model.restParams()[ParamId::cursorX];
         const float restY = ctx_.model.restParams()[ParamId::cursorY];
         if (orbDepth > 0.015) {
             constexpr int kOrbSteps = 64;
-            canvas.setColor(hba::ui::colour::withAlpha(t.accent, 0.34f));
+            canvas.setColor(hba::ui::colour::withAlpha(t.accent, 0.26f));
             float prevX = 0.0f, prevY = 0.0f;
             for (int s = 0; s <= kOrbSteps; ++s) {
                 const double ph = static_cast<double>(s) / static_cast<double>(kOrbSteps);
@@ -269,9 +281,32 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                 const float px = toPxX(static_cast<float>(std::clamp(static_cast<double>(restX) + pt.dx, 0.01, 0.99)));
                 const float py = toPxY(static_cast<float>(std::clamp(static_cast<double>(restY) + pt.dy, 0.01, 0.99)));
                 if (s > 0)
-                    canvas.segment(prevX, prevY, px, py, ctx_.px(1.1f), true);
+                    canvas.segment(prevX, prevY, px, py, ctx_.px(1.05f), true);
                 prevX = px;
                 prevY = py;
+            }
+            if (sounding) {
+                constexpr int kTrailSteps = 22;
+                float trPrevX = 0.0f, trPrevY = 0.0f;
+                for (int s = 0; s <= kTrailSteps; ++s) {
+                    const float frac = static_cast<float>(s) / static_cast<float>(kTrailSteps);
+                    const double ph =
+                        hba::dsp::frac(static_cast<double>(snap.orbitPhase) - (1.0 - static_cast<double>(frac)) * 0.30);
+                    const auto pt = evaluateOrbit(orbShape, ph, orbDepth);
+                    const float px =
+                        toPxX(static_cast<float>(std::clamp(static_cast<double>(curX) + pt.dx, 0.01, 0.99)));
+                    const float py =
+                        toPxY(static_cast<float>(std::clamp(static_cast<double>(curY) + pt.dy, 0.01, 0.99)));
+                    if (s > 0) {
+                        canvas.setColor(hba::ui::colour::withAlpha(iceLight(), 0.08f + 0.72f * frac * frac));
+                        canvas.segment(trPrevX, trPrevY, px, py, ctx_.px(1.0f + 1.3f * frac), true);
+                    }
+                    trPrevX = px;
+                    trPrevY = py;
+                }
+                const float headR = ctx_.px(2.4f);
+                canvas.setColor(iceLight());
+                canvas.circle(trPrevX - headR, trPrevY - headR, 2.0f * headR);
             }
         }
 
@@ -312,19 +347,40 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             }
         }
 
-        // 5. Polyphonic voice orbs & luminous Primary Cursor Handle.
+        // 5. Polyphonic voice orbs with crisp outward note pills & luminous Primary Cursor Handle.
         if (sounding) {
+            int activeIdx = 0;
             for (int vi = 0; vi < kTelemetryMaxVoices; ++vi) {
                 const auto& vo = snap.voices[static_cast<std::size_t>(vi)];
                 if (!vo.active)
                     continue;
-                const float vx = toPxX(vo.x);
-                const float vy = toPxY(vo.y);
-                const float orR = ctx_.px(4.5f + 3.0f * vo.env);
-                canvas.setColor(hba::ui::colour::withAlpha(t.accent, 0.25f * vo.env));
+                // Spread stacked chord voices delicately around the cursor so each note pill stays crisp and separate.
+                const float ang = static_cast<float>(activeIdx) * 1.5707963f + 0.55f;
+                const float dxNorm = std::cos(ang);
+                const float dyNorm = std::sin(ang);
+                const float spreadR = (snap.activeVoices > 1) ? ctx_.px(14.0f) : 0.0f;
+                const float vx = toPxX(vo.x) + spreadR * dxNorm;
+                const float vy = toPxY(vo.y) + spreadR * dyNorm;
+                const float orR = ctx_.px(4.0f + 2.4f * vo.env);
+                canvas.setColor(hba::ui::colour::withAlpha(t.accent, 0.24f * vo.env));
                 canvas.circle(vx - orR * 1.8f, vy - orR * 1.8f, orR * 3.6f);
-                canvas.setColor(hba::ui::colour::withAlpha(t.ink, 0.78f));
-                canvas.ring(vx - orR, vy - orR, 2.0f * orR, ctx_.px(1.4f));
+                canvas.setColor(hba::ui::colour::withAlpha(t.ink, 0.84f));
+                canvas.ring(vx - orR, vy - orR, 2.0f * orR, ctx_.px(1.35f));
+                if (activeIdx < 6 && vo.env > 0.08f) {
+                    const std::string lbl = midiNoteName(vo.midiNote);
+                    const float pw = ctx_.px(22.0f);
+                    const float ph = ctx_.px(12.0f);
+                    const bool goLeft = (snap.activeVoices > 1 && dxNorm < 0.0f);
+                    const float px = goLeft ? (vx - orR - ctx_.px(3.0f) - pw) : (vx + orR + ctx_.px(3.0f));
+                    const float py = vy - ph * 0.5f;
+                    canvas.setColor(0xc80b0d10u);
+                    canvas.roundedRectangle(px, py, pw, ph, ctx_.px(3.0f));
+                    canvas.setColor(hba::ui::colour::withAlpha(iceLight(), 0.35f));
+                    canvas.roundedRectangleBorder(px, py, pw, ph, ctx_.px(3.0f), ctx_.px(0.8f));
+                    caps(canvas, ctx_, lbl, px, py + ctx_.px(2.0f), ctx_.px(9.0f), 0.70f + 0.30f * vo.env, 7.5f,
+                         visage::Font::kCenter, pw, iceLight());
+                }
+                ++activeIdx;
             }
         }
 
@@ -340,25 +396,28 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         canvas.setColor(frozen ? warmLight() : iceLight());
         canvas.circle(curPxX - coreR, curPxY - coreR, 2.0f * coreR);
 
-        // 6. Crisp Top HUD Bar inside Terrain frame: Source Name | Map Pills | Touch / Freeze | Load / WAV Drag.
+        // 6. Crisp Top HUD Bar inside Terrain frame: Source Name | Map Pills | Touch / Hold / Freeze | Load / WAV.
         canvas.setColor(0xd80b0d10u);
         canvas.roundedRectangle(0.0f, 0.0f, w, topHud, r);
         hline(canvas, 0.0f, topHud, w, ctx_.px(1.0f), t.inkA(0.08f));
 
-        const std::string srcTitle = terrain.name.empty() ? "GLASS CHOIR" : upper(terrain.name);
+        std::string srcTitle = terrain.name.empty() ? "GLASS CHOIR" : upper(terrain.name);
+        if (srcTitle.size() > 18u)
+            srcTitle = srcTitle.substr(0u, 17u) + "\xe2\x80\xa6";
         char metaBuf[64];
         std::snprintf(metaBuf, sizeof metaBuf, "%d CELLS  ·  %.0f HZ", cellCount_,
                       static_cast<double>(terrain.medianF0Hz));
         const float titleW = textWidth(ctx_, srcTitle, 11.0f, Weight::semibold);
         text(canvas, ctx_, srcTitle, ctx_.px(14.0f), ctx_.px(8.0f), titleW + ctx_.px(8.0f), ctx_.px(18.0f), 11.0f,
              0.96f, Weight::semibold);
-        caps(canvas, ctx_, metaBuf, ctx_.px(24.0f) + titleW, ctx_.px(11.5f), ctx_.px(12.0f), 0.44f, 8.5f);
+        caps(canvas, ctx_, metaBuf, ctx_.px(22.0f) + titleW, ctx_.px(11.5f), ctx_.px(12.0f), 0.44f, 8.2f);
 
         // Interactive inline glass chips (computed in layoutChips).
         layoutChips();
         const int curMap = choiceOf(ctx_, ParamId::mapMode);
         const bool touchOn = flagOf(ctx_, ParamId::touchPlay);
         const auto bState = ctx_.model.bounceState();
+        static constexpr const char* kTouchLabels[4] = {"TOUCH", "TOUCH 5", "TOUCH m9", "TOUCH M7"};
 
         for (int ci = 0; ci < static_cast<int>(chips_.size()); ++ci) {
             const auto& c = chips_[static_cast<std::size_t>(ci)];
@@ -369,10 +428,14 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                 active = (curMap == ci);
             } else if (ci == 3) {
                 active = touchOn;
+                label = kTouchLabels[std::clamp(touchChord_, 0, 3)];
             } else if (ci == 4) {
+                active = heldTouch_;
+                activeCol = iceLight();
+            } else if (ci == 5) {
                 active = frozen;
                 activeCol = warmLight();
-            } else if (ci == 6) {
+            } else if (ci == 7) {
                 if (bState == BounceState::rendering) {
                     label = "BOUNCING…";
                     active = true;
@@ -391,26 +454,75 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             canvas.setColor(bd);
             canvas.roundedRectangleBorder(c.x, c.y, c.w, c.h, ctx_.px(4.0f), ctx_.px(1.0f));
             caps(canvas, ctx_, label, c.x, c.y + ctx_.px(5.0f), ctx_.px(10.0f), active ? 0.98f : (hov ? 0.86f : 0.62f),
-                 8.5f, visage::Font::kCenter, c.w, active ? activeCol : t.ink);
+                 8.2f, visage::Font::kCenter, c.w, active ? activeCol : t.ink);
         }
 
-        // 7. Bottom Axis Legend + Live Cursor Telemetry Strip.
-        canvas.setColor(0xe60b0d10u);
+        // 7. Live Sample Timeline Mini-Strip (bridges 2D Voronoi tiles back to physical audio sample time!).
+        canvas.setColor(0xe0090b0eu);
+        canvas.rectangle(0.0f, stripY, w, stripH);
+        hline(canvas, 0.0f, stripY, w, ctx_.px(1.0f), t.inkA(0.07f));
+        {
+            const float midS = stripY + stripH * 0.5f;
+            const float halfS = stripH * 0.40f;
+            const float stepW = mapW / static_cast<float>(kOverviewPoints);
+            float maxPk = 0.05f;
+            for (float v : terrain.waveOverview)
+                maxPk = std::max(maxPk, v);
+            for (std::size_t b = 0u; b < kOverviewPoints; ++b) {
+                const float norm = std::clamp(terrain.waveOverview[b] / maxPk, 0.04f, 1.0f);
+                const float bh = std::max(ctx_.px(1.0f), norm * halfS);
+                canvas.setColor(hba::ui::colour::withAlpha(t.accent, sounding ? 0.26f : 0.16f));
+                canvas.rectangle(mapX + static_cast<float>(b) * stepW, midS - bh, std::max(1.0f, stepW - ctx_.px(0.8f)),
+                                 bh * 2.0f);
+            }
+            if (hoveredCell_ >= 0 && hoveredCell_ < cellCount_) {
+                const float hx = mapX + terrain.cells[static_cast<std::size_t>(hoveredCell_)].timeNorm * mapW;
+                canvas.setColor(t.inkA(0.55f));
+                canvas.rectangle(hx - ctx_.px(0.75f), stripY + ctx_.px(1.0f), ctx_.px(1.5f), stripH - ctx_.px(2.0f));
+            }
+            if (freezeIdx >= 0 && freezeIdx < cellCount_) {
+                const float fx = mapX + terrain.cells[static_cast<std::size_t>(freezeIdx)].timeNorm * mapW;
+                canvas.setColor(warmLight());
+                canvas.rectangle(fx - ctx_.px(1.0f), stripY + ctx_.px(1.0f), ctx_.px(2.0f), stripH - ctx_.px(2.0f));
+            }
+            if (sounding && snap.activeGrainCount > 0) {
+                for (int gi = 0; gi < snap.activeGrainCount; ++gi) {
+                    const auto& gd = snap.grains[static_cast<std::size_t>(gi)];
+                    const float gx = mapX + std::clamp(gd.timeNorm, 0.0f, 1.0f) * mapW;
+                    const unsigned col = gd.shimmer ? warmLight() : iceLight();
+                    canvas.setColor(hba::ui::colour::withAlpha(col, std::clamp(0.35f + 0.65f * gd.amp, 0.2f, 0.95f)));
+                    canvas.rectangle(gx - ctx_.px(0.9f), stripY + ctx_.px(2.0f), ctx_.px(1.8f), stripH - ctx_.px(4.0f));
+                }
+            }
+        }
+
+        // 8. Bottom Axis Legend / Hovered Tile Acoustic Inspector + Live Cursor Telemetry Strip.
+        canvas.setColor(0xea0b0d10u);
         canvas.rectangle(0.0f, h - botHud, w, botHud);
         hline(canvas, 0.0f, h - botHud, w, ctx_.px(1.0f), t.inkA(0.07f));
 
-        const char* axisLabel =
-            (curMap == 0) ? "X BRIGHTNESS   ·   Y TEXTURE"
-                          : (curMap == 1 ? "X PITCH REGISTER   ·   Y BRIGHTNESS" : "X TIMELINE   ·   Y BRIGHTNESS");
-        caps(canvas, ctx_, axisLabel, ctx_.px(14.0f), h - botHud + ctx_.px(7.0f), ctx_.px(10.0f), 0.44f, 8.2f);
+        if (hoveredCell_ >= 0 && hoveredCell_ < cellCount_) {
+            const auto& hc = terrain.cells[static_cast<std::size_t>(hoveredCell_)];
+            char cellBuf[96];
+            std::snprintf(cellBuf, sizeof cellBuf, "TILE #%02d  ·  %s (%.0f HZ)  ·  BRIGHT %.0f%%  ·  TRANS %.0f%%",
+                          hoveredCell_ + 1, hzToNoteName(hc.f0Hz).c_str(), static_cast<double>(hc.f0Hz),
+                          static_cast<double>(hc.brightness * 100.0f), static_cast<double>(hc.transientness * 100.0f));
+            caps(canvas, ctx_, cellBuf, ctx_.px(14.0f), h - botHud + ctx_.px(6.5f), ctx_.px(10.0f), 0.72f, 8.0f,
+                 visage::Font::kLeft, 0.0f, iceLight());
+        } else {
+            const char* axisLabel =
+                (curMap == 0) ? "X BRIGHTNESS   ·   Y TEXTURE"
+                              : (curMap == 1 ? "X PITCH REGISTER   ·   Y BRIGHTNESS" : "X TIMELINE   ·   Y BRIGHTNESS");
+            caps(canvas, ctx_, axisLabel, ctx_.px(14.0f), h - botHud + ctx_.px(6.5f), ctx_.px(10.0f), 0.44f, 8.0f);
+        }
 
         char hudBuf[128];
         const float sizeMs = ctx_.model.played(static_cast<int>(ParamId::grainSizeMs));
         std::snprintf(hudBuf, sizeof hudBuf,
-                      "X %.0f%%  ·  Y %.0f%%  ·  RADIUS %.0f%%  ·  SIZE %.0f MS  ·  WHEEL: SIZE / SHIFT+WHEEL: RADIUS",
+                      "X %.0f%%  ·  Y %.0f%%  ·  RADIUS %.0f%%  ·  SIZE %.0f MS  ·  WHEEL: SIZE / SHIFT: RADIUS",
                       static_cast<double>(curX * 100.0f), static_cast<double>(curY * 100.0f),
                       static_cast<double>(rad * 100.0f), static_cast<double>(sizeMs));
-        caps(canvas, ctx_, hudBuf, ctx_.px(14.0f), h - botHud + ctx_.px(7.0f), ctx_.px(10.0f), 0.56f, 8.2f,
+        caps(canvas, ctx_, hudBuf, ctx_.px(14.0f), h - botHud + ctx_.px(6.5f), ctx_.px(10.0f), 0.56f, 8.0f,
              visage::Font::kRight, w - ctx_.px(28.0f));
 
         // 8. Luminous Drag-and-Drop Audio Sample Overlay Scrim!
@@ -439,7 +551,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                 "Timbre Map: arranges cells by spectral brightness and surface texture.",
                 "Pitch Map: arranges cells by YIN pitch register and spectral brightness.",
                 "Time Map: arranges cells along the sample timeline by brightness.",
-                "Touch Play: click and drag on the Voronoi terrain to audition polyphonic clouds live.",
+                "Touch Play: click/drag on terrain to play live (right-click cycles Note / 5th / Min9 / Maj7 voicing).",
+                "Hold Latch: latches the active Touch note/chord hands-free while you sculpt filter, grain, or macros.",
                 "Freeze: locks grain spawning onto the current Voronoi cell (or right-click any tile).",
                 "Load Audio: browse for a WAV, AIFF, FLAC, OGG or MP3 to tessellate into Voronoi cells.",
                 "WAV Drag-Out: renders a stereo stem of the current terrain and drags it into your DAW.",
@@ -471,16 +584,31 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                 ctx_.model.set(ParamId::mapMode, static_cast<float>(ci));
                 ctx_.model.end(ParamId::mapMode);
             } else if (ci == 3) {
-                ctx_.model.begin(ParamId::touchPlay);
-                ctx_.model.set(ParamId::touchPlay, flagOf(ctx_, ParamId::touchPlay) ? 0.0f : 1.0f);
-                ctx_.model.end(ParamId::touchPlay);
+                if (e.isRightButton()) {
+                    touchChord_ = (touchChord_ + 1) % 4;
+                    if (heldTouch_)
+                        pushTouchState(true);
+                } else {
+                    ctx_.model.begin(ParamId::touchPlay);
+                    ctx_.model.set(ParamId::touchPlay, flagOf(ctx_, ParamId::touchPlay) ? 0.0f : 1.0f);
+                    ctx_.model.end(ParamId::touchPlay);
+                }
             } else if (ci == 4) {
+                if (e.isRightButton()) {
+                    touchChord_ = (touchChord_ + 1) % 4;
+                    if (heldTouch_)
+                        pushTouchState(true);
+                } else {
+                    heldTouch_ = !heldTouch_;
+                    pushTouchState(heldTouch_);
+                }
+            } else if (ci == 5) {
                 ctx_.model.begin(ParamId::freeze);
                 ctx_.model.set(ParamId::freeze, flagOf(ctx_, ParamId::freeze) ? 0.0f : 1.0f);
                 ctx_.model.end(ParamId::freeze);
-            } else if (ci == 5) {
-                ctx_.model.openSampleBrowser();
             } else if (ci == 6) {
+                ctx_.model.openSampleBrowser();
+            } else if (ci == 7) {
                 ctx_.model.startWavDrag();
             }
             redraw();
@@ -529,7 +657,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         ctx_.model.endPair(ParamId::cursorX, ParamId::cursorY);
         if (touching_) {
             touching_ = false;
-            ctx_.model.setTouchPlay(false, 0.5f, 0.5f, 60);
+            if (!heldTouch_)
+                ctx_.model.setTouchPlay(false, 0.5f, 0.5f, activeTouchNote(), touchChord_);
         }
         redraw();
     }
@@ -589,28 +718,31 @@ class VoronoiCanvas final : public visage::Frame, public Live {
     void layoutChips() {
         const float y = ctx_.px(7.0f);
         const float h = ctx_.px(20.0f);
-        const float gap = ctx_.px(5.0f);
+        const float gap = ctx_.px(4.5f);
         const float wRight = width() - ctx_.px(10.0f);
 
-        // Right-aligned: [TIMBRE] [PITCH] [TIME]  |  [TOUCH] [FREEZE]  |  [LOAD] [WAV ↗]
-        const float wWav = ctx_.px(76.0f);
-        const float wLoad = ctx_.px(48.0f);
-        const float wFreeze = ctx_.px(52.0f);
-        const float wTouch = ctx_.px(48.0f);
-        const float wTime = ctx_.px(42.0f);
-        const float wPitch = ctx_.px(46.0f);
-        const float wTimbre = ctx_.px(54.0f);
+        // Right-aligned: [TIMBRE] [PITCH] [TIME]  |  [TOUCH] [HOLD] [FREEZE]  |  [LOAD] [WAV ↗]
+        const float wWav = ctx_.px(72.0f);
+        const float wLoad = ctx_.px(44.0f);
+        const float wFreeze = ctx_.px(50.0f);
+        const float wHold = ctx_.px(44.0f);
+        const float wTouch = ctx_.px(58.0f);
+        const float wTime = ctx_.px(38.0f);
+        const float wPitch = ctx_.px(44.0f);
+        const float wTimbre = ctx_.px(50.0f);
 
         float rx = wRight;
         rx -= wWav;
-        chips_[6] = {rx, y, wWav, h, "WAV \xe2\x86\x97"};
+        chips_[7] = {rx, y, wWav, h, "WAV \xe2\x86\x97"};
         rx -= gap + wLoad;
-        chips_[5] = {rx, y, wLoad, h, "LOAD"};
-        rx -= gap * 2.2f + wFreeze;
-        chips_[4] = {rx, y, wFreeze, h, "FREEZE"};
+        chips_[6] = {rx, y, wLoad, h, "LOAD"};
+        rx -= gap * 2.0f + wFreeze;
+        chips_[5] = {rx, y, wFreeze, h, "FREEZE"};
+        rx -= gap + wHold;
+        chips_[4] = {rx, y, wHold, h, "HOLD"};
         rx -= gap + wTouch;
         chips_[3] = {rx, y, wTouch, h, "TOUCH"};
-        rx -= gap * 2.2f + wTime;
+        rx -= gap * 2.0f + wTime;
         chips_[2] = {rx, y, wTime, h, "TIME"};
         rx -= gap + wPitch;
         chips_[1] = {rx, y, wPitch, h, "PITCH"};
@@ -631,22 +763,33 @@ class VoronoiCanvas final : public visage::Frame, public Live {
     std::pair<float, float> pixelToMap(float px, float py) const {
         const float padX = ctx_.px(10.0f);
         const float topHud = ctx_.px(34.0f);
-        const float botHud = ctx_.px(24.0f);
+        const float stripH = ctx_.px(16.0f);
+        const float botHud = ctx_.px(22.0f);
         const float mapW = std::max(16.0f, width() - 2.0f * padX);
-        const float mapH = std::max(16.0f, height() - topHud - botHud);
+        const float mapH = std::max(16.0f, height() - topHud - stripH - botHud);
         const float u = std::clamp((px - padX) / mapW, 0.01f, 0.99f);
         const float v = std::clamp(1.0f - (py - topHud) / mapH, 0.01f, 0.99f);
         return {u, v};
+    }
+
+    int activeTouchNote() const {
+        const int last = ctx_.model.visuals().lastMidiNote;
+        return (last >= 24 && last <= 96) ? last : 48;
+    }
+
+    void pushTouchState(bool on) {
+        const float u = ctx_.model.get(ParamId::cursorX);
+        const float v = ctx_.model.get(ParamId::cursorY);
+        ctx_.model.setTouchPlay(on, u, v, activeTouchNote(), touchChord_);
     }
 
     void applyDragAt(float px, float py) {
         const auto [u, v] = pixelToMap(px, py);
         ctx_.model.set(ParamId::cursorX, u);
         ctx_.model.set(ParamId::cursorY, v);
-        if (flagOf(ctx_, ParamId::touchPlay)) {
+        if (heldTouch_ || flagOf(ctx_, ParamId::touchPlay)) {
             touching_ = true;
-            // Expressive pitch mapping: horizontal exploration holds musical root C3 (48) smoothly!
-            ctx_.model.setTouchPlay(true, u, v, 48);
+            ctx_.model.setTouchPlay(true, u, v, activeTouchNote(), touchChord_);
         }
         redraw();
     }
@@ -655,7 +798,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
     std::array<PolyState, kMaxCells> curPolys_{};
     std::array<PolyState, kMaxCells> tgtPolys_{};
     std::array<float, kMaxCells> cellGlow_{};
-    std::array<Chip, 7> chips_{};
+    std::array<Chip, 8> chips_{};
     int cellCount_ = 0;
     std::uint64_t lastGen_ = 0u;
     int lastMapIdx_ = -1;
@@ -663,6 +806,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
     bool hadGlow_ = false;
     bool dragging_ = false;
     bool touching_ = false;
+    bool heldTouch_ = false;
+    int touchChord_ = 0;
     int hoveredCell_ = -1;
     int hoverChip_ = -1;
     Smooth hoverAnim_;
@@ -799,13 +944,26 @@ class GrainPrismCard final : public visage::Frame, public Live {
             }
         }
 
-        // Footer telemetry: Size · Density · Pitch Lock · Live Grains.
+        // Luminous interactive window-sculpt handle (X = Grain Size, Y = Smoothness).
+        {
+            const float sizeU =
+                std::clamp(std::log(std::clamp(sizeMs, 18.0f, 360.0f) / 18.0f) / std::log(20.0f), 0.0f, 1.0f);
+            const float hx = gx + sizeU * gw;
+            const float hy = gy + (1.0f - std::clamp(smooth, 0.0f, 1.0f)) * gh * 0.86f + gh * 0.06f;
+            canvas.setColor(hba::ui::colour::withAlpha(iceLight(), dragging_ ? 0.30f : 0.16f));
+            canvas.circle(hx - ctx_.px(10.0f), hy - ctx_.px(10.0f), ctx_.px(20.0f));
+            canvas.setColor(t.inkA(0.88f));
+            canvas.ring(hx - ctx_.px(5.0f), hy - ctx_.px(5.0f), ctx_.px(10.0f), ctx_.px(1.35f));
+            canvas.setColor(iceLight());
+            canvas.circle(hx - ctx_.px(2.2f), hy - ctx_.px(2.2f), ctx_.px(4.4f));
+        }
+
+        // Footer telemetry: Size · Density (Wheel) · Smoothness · Live Grains.
         char foot[96];
-        const float pLock = ctx_.model.get(ParamId::pitchLock) * 100.0f;
-        std::snprintf(foot, sizeof foot, "%.0f MS  ·  %.1fX DENS  ·  YIN LOCK %.0f%%  ·  %d GRAINS",
-                      static_cast<double>(sizeMs), static_cast<double>(dens), static_cast<double>(pLock),
+        std::snprintf(foot, sizeof foot, "%.0f MS  ·  %.1fX (WHEEL)  ·  SMOOTH %.0f%%  ·  %d GRAINS",
+                      static_cast<double>(sizeMs), static_cast<double>(dens), static_cast<double>(smooth * 100.0f),
                       snap.activeGrainCount);
-        caps(canvas, ctx_, foot, ctx_.px(12.0f), h - ctx_.px(18.0f), ctx_.px(10.0f), 0.52f, 8.2f);
+        caps(canvas, ctx_, foot, ctx_.px(12.0f), h - ctx_.px(18.0f), ctx_.px(10.0f), 0.52f, 8.0f);
 
         canvas.setColor(t.inkA(0.11f));
         canvas.roundedRectangleBorder(0.0f, 0.0f, w, h, r, ctx_.px(1.0f));
@@ -814,8 +972,8 @@ class GrainPrismCard final : public visage::Frame, public Live {
     void mouseMove(const visage::MouseEvent& e) override {
         hoverMode_ = modeAt(e.position.x, e.position.y);
         ctx_.hoverTip(*this, -1,
-                      "Live extrema-locked grain waveform & C2 window. Click Silk/Cloud/Prism or click card to open "
-                      "Grain controls.");
+                      "Interactive Grain Prism: drag X for Grain Size, Y to morph C2 Smoothness (Tukey -> Hann -> "
+                      "Hann^2). Wheel sets Density; double-click resets.");
     }
 
     void mouseExit(const visage::MouseEvent&) override {
@@ -834,9 +992,57 @@ class GrainPrismCard final : public visage::Frame, public Live {
             return;
         }
         ctx_.setFocus(Focus::grain);
+        if (e.repeat_click_count >= 2) {
+            ctx_.model.beginPair(ParamId::grainSizeMs, ParamId::smoothness);
+            ctx_.model.set(ParamId::grainSizeMs, specOf(ParamId::grainSizeMs).def);
+            ctx_.model.set(ParamId::smoothness, specOf(ParamId::smoothness).def);
+            ctx_.model.endPair(ParamId::grainSizeMs, ParamId::smoothness);
+            redraw();
+            return;
+        }
+        dragging_ = true;
+        ctx_.model.beginPair(ParamId::grainSizeMs, ParamId::smoothness);
+        applyPrismAt(e.position.x, e.position.y);
+    }
+
+    void mouseDrag(const visage::MouseEvent& e) override {
+        if (dragging_)
+            applyPrismAt(e.position.x, e.position.y);
+    }
+
+    void mouseUp(const visage::MouseEvent&) override {
+        if (!dragging_)
+            return;
+        dragging_ = false;
+        ctx_.model.endPair(ParamId::grainSizeMs, ParamId::smoothness);
+        redraw();
+    }
+
+    bool mouseWheel(const visage::MouseEvent& e) override {
+        if (std::abs(e.wheel_delta_y) < 1.0e-5f)
+            return false;
+        const float dir = e.wheel_delta_y > 0.0f ? 1.0f : -1.0f;
+        const float cur = ctx_.model.get(ParamId::density);
+        ctx_.model.beginNudge(ParamId::density);
+        ctx_.model.set(ParamId::density, std::clamp(cur + dir * 0.35f, 1.0f, 8.0f));
+        ctx_.model.end(ParamId::density);
+        redraw();
+        return true;
     }
 
   private:
+    void applyPrismAt(float px, float py) {
+        const float gx = ctx_.px(12.0f);
+        const float gy = ctx_.px(34.0f);
+        const float gw = std::max(16.0f, width() - ctx_.px(24.0f));
+        const float gh = std::max(16.0f, height() - ctx_.px(58.0f));
+        const float u = std::clamp((px - gx) / gw, 0.0f, 1.0f);
+        const float v = std::clamp(1.0f - (py - gy) / gh, 0.0f, 1.0f);
+        ctx_.model.set(ParamId::grainSizeMs, 18.0f * std::pow(20.0f, u));
+        ctx_.model.set(ParamId::smoothness, v);
+        redraw();
+    }
+
     int modeAt(float px, float py) const {
         const float pillW = ctx_.px(50.0f);
         const float pillH = ctx_.px(18.0f);
@@ -855,6 +1061,7 @@ class GrainPrismCard final : public visage::Frame, public Live {
 
     Context& ctx_;
     int hoverMode_ = -1;
+    bool dragging_ = false;
     float drawnKey_ = -1.0f;
 };
 

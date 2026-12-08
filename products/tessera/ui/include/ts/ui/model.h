@@ -63,8 +63,8 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     virtual std::string userSampleName() const { return {}; }
     virtual bool hasUserSample() const { return false; }
 
-    // Mouse-playable Voronoi Touch audition & sample drop/load + stereo WAV drag-out.
-    virtual void setTouchPlay(bool /*active*/, float /*x*/, float /*y*/, int /*midiNote*/) {}
+    // Mouse-playable Voronoi Touch & Hold Chord audition, sample drop/load, and stereo WAV drag-out.
+    virtual void setTouchPlay(bool /*active*/, float /*x*/, float /*y*/, int /*midiNote*/, int /*chordMode*/ = 0) {}
     virtual void openSampleBrowser() {}
     virtual void clearUserSample() {}
     virtual bool isDraggingFileOver() const { return false; }

@@ -21,15 +21,17 @@ inline constexpr int kTelemetrySpecBins = 32;
 struct GrainDot {
     int cellIndex = -1;
     int voiceIndex = -1;
-    float x = 0.5f;   // cell position X in current map projection
-    float y = 0.5f;   // cell position Y in current map projection
-    float amp = 0.0f; // instantaneous windowed amplitude (0..1)
-    float pan = 0.0f; // -1..+1 stereo placement
+    float x = 0.5f;        // cell position X in current map projection
+    float y = 0.5f;        // cell position Y in current map projection
+    float amp = 0.0f;      // instantaneous windowed amplitude (0..1)
+    float pan = 0.0f;      // -1..+1 stereo placement
+    float timeNorm = 0.0f; // normalized sample timeline position (0..1) for waveform strip pips
     bool shimmer = false;
 };
 
 struct VoiceOrb {
     bool active = false;
+    int midiNote = 60;
     float x = 0.5f;       // voice cursor X (includes Orbit + MPE Slide/Bend offset)
     float y = 0.5f;       // voice cursor Y
     float env = 0.0f;     // amp envelope 0..1
@@ -58,6 +60,7 @@ struct TelemetrySnapshot {
     int activeGrainCount = 0;
     int activeCellIndex = 0;
     int frozenCell = -1;
+    int lastMidiNote = 48;
     bool active = false;
     float sampleRate = 48000.0f;
     int oversampling = 1;

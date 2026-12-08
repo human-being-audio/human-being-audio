@@ -24,7 +24,10 @@
 
 namespace ts {
 
-class PluginProcessor final : public juce::AudioProcessor, public hba::host::MidiLearnHost {
+class PluginProcessor final : public juce::AudioProcessor,
+                              public hba::host::MidiLearnHost,
+                              private juce::AudioProcessorValueTreeState::Listener,
+                              private juce::AsyncUpdater {
   public:
     PluginProcessor();
     ~PluginProcessor() override;
@@ -90,6 +93,9 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     hba::studio::History<HistorySnapshot> history;
 
   private:
+    void parameterChanged(const juce::String& parameterID, float newValue) override;
+    void handleAsyncUpdate() override;
+    void syncQualityLatency();
     Transport readTransport(int numSamples);
     void handleMidi(const juce::MidiMessage& message) noexcept;
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// 8x8 Kronecker Unitary Diffusion Halo with smooth dual-window octave shimmer and
-// port-Hamiltonian PassiveEnergyTank regulation (hba/dsp/scattering.h).
+// 8x8 Kronecker Unitary Diffusion Halo with 2-stage allpass input diffusion, Catmull-Rom delay &
+// octave-up shimmer interpolation, pre-shimmer low-cut / air smoothing, and port-Hamiltonian
+// PassiveEnergyTank regulation (hba/dsp/scattering.h).
 // Zero-allocation and [[clang::nonblocking]] clean.
 #pragma once
 
@@ -13,8 +14,58 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 namespace ts::detail {
+
+inline double readCircularCatmullRom(const float* buf, std::size_t mask, double pos) noexcept TS_NONBLOCKING {
+    const double base = std::floor(pos);
+    const double t = pos - base;
+    const auto i1 = static_cast<std::size_t>(static_cast<std::int64_t>(base)) & mask;
+    const auto i0 = (i1 - 1u) & mask;
+    const auto i2 = (i1 + 1u) & mask;
+    const auto i3 = (i1 + 2u) & mask;
+
+    const double y0 = static_cast<double>(buf[i0]);
+    const double y1 = static_cast<double>(buf[i1]);
+    const double y2 = static_cast<double>(buf[i2]);
+    const double y3 = static_cast<double>(buf[i3]);
+
+    const double a0 = -0.5 * y0 + 1.5 * y1 - 1.5 * y2 + 0.5 * y3;
+    const double a1 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+    const double a2 = -0.5 * y0 + 0.5 * y2;
+    return ((a0 * t + a1) * t + a2) * t + y1;
+}
+
+// Unity-magnitude Schroeder allpass input diffuser so sharp plucks bloom into smooth cloud immediately.
+struct HaloAllpass {
+    static constexpr std::size_t kCap = 2048u;
+    static constexpr std::size_t kMask = kCap - 1u;
+
+    std::array<float, kCap> buf{};
+    std::size_t writePos = 0u;
+    std::size_t delaySamples = 240u;
+
+    void prepare(double delayMs, double sr) noexcept TS_NONBLOCKING {
+        delaySamples = static_cast<std::size_t>(
+            std::clamp(std::llround(delayMs * 0.001 * sr), 16ll, static_cast<long long>(kCap - 8u)));
+        reset();
+    }
+
+    void reset() noexcept TS_NONBLOCKING {
+        buf.fill(0.0f);
+        writePos = 0u;
+    }
+
+    double process(double x, double g = 0.52) noexcept TS_NONBLOCKING {
+        const std::size_t rPos = (writePos - delaySamples) & kMask;
+        const double d = static_cast<double>(buf[rPos]);
+        const double v = x + g * d;
+        buf[writePos] = static_cast<float>(std::clamp(v, -4.0, 4.0));
+        writePos = (writePos + 1u) & kMask;
+        return d - g * v;
+    }
+};
 
 class KroneckerHalo {
   public:
@@ -31,6 +82,12 @@ class KroneckerHalo {
         constexpr std::array<double, kLines> kBaseMs{23.71, 29.17, 34.93, 41.29, 47.83, 53.47, 60.11, 67.33};
         for (std::size_t i = 0u; i < kLines; ++i)
             baseDelay_[i] = std::clamp(kBaseMs[i] * 0.001 * sr_, 64.0, static_cast<double>(kLineCap - 64u));
+        diffL_[0].prepare(4.73, sr_);
+        diffL_[1].prepare(7.91, sr_);
+        diffR_[0].prepare(5.31, sr_);
+        diffR_[1].prepare(8.87, sr_);
+        shimHpCoef_ = 1.0 - std::exp(-hba::dsp::kTwoPi * 260.0 / sr_);
+        shimLpCoef_ = 1.0 - std::exp(-hba::dsp::kTwoPi * std::min(10500.0, 0.42 * sr_) / sr_);
         scattering_ = hba::dsp::KroneckerScattering8::make(0.92);
         tank_.prepare(sr_);
         reset();
@@ -39,12 +96,20 @@ class KroneckerHalo {
     void reset() noexcept TS_NONBLOCKING {
         for (auto& buf : lines_)
             buf.fill(0.0f);
+        for (auto& ap : diffL_)
+            ap.reset();
+        for (auto& ap : diffR_)
+            ap.reset();
         writePos_.fill(0u);
         dampState_.fill(0.0);
         dcX_.fill(0.0);
         dcY_.fill(0.0);
         shimBufL_.fill(0.0f);
         shimBufR_.fill(0.0f);
+        shimHpL_ = 0.0;
+        shimHpR_ = 0.0;
+        shimLpL_ = 0.0;
+        shimLpR_ = 0.0;
         shimWrite_ = 0u;
         shimPhase_ = 0.0;
         lfoPhase_ = 0.0;
@@ -56,6 +121,10 @@ class KroneckerHalo {
         const double decaySec = std::clamp(decayMs * 0.001, 0.10, 10.0);
         const double dampCoef = 1.0 - std::exp(-hba::dsp::kTwoPi * std::clamp(dampHz, 500.0, 0.44 * sr_) / sr_);
         const double shim = std::clamp(shimmerAmt, 0.0, 1.0);
+
+        // 2-stage unity-magnitude stereo allpass input pre-diffusion removes early-echo slap on plucks.
+        const double difInL = diffL_[1].process(diffL_[0].process(inL, 0.54), 0.48);
+        const double difInR = diffR_[1].process(diffR_[0].process(inR, 0.54), 0.48);
 
         // Gentle chorus LFO (0.28 Hz) prevents static comb ringing without audible pitch wobble.
         lfoPhase_ += hba::dsp::kTwoPi * 0.28 / sr_;
@@ -69,11 +138,8 @@ class KroneckerHalo {
             const double delay =
                 std::clamp(baseDelay_[i] + modDepth * std::sin(ang), 32.0, static_cast<double>(kLineCap - 16u));
             const double readIdx = static_cast<double>(writePos_[i]) - delay + static_cast<double>(kLineCap);
-            const std::size_t i0 = static_cast<std::size_t>(readIdx) & kLineMask;
-            const std::size_t i1 = (i0 + 1u) & kLineMask;
-            const double frac = readIdx - std::floor(readIdx);
-            const double raw =
-                static_cast<double>(lines_[i][i0]) * (1.0 - frac) + static_cast<double>(lines_[i][i1]) * frac;
+            // 4-point Catmull-Rom delay read keeps high-frequency shimmer crisp at every LFO phase.
+            const double raw = readCircularCatmullRom(lines_[i].data(), kLineMask, readIdx);
 
             // High-frequency air damping + gentle DC blocker inside each tank line.
             dampState_[i] += dampCoef * (raw - dampState_[i]);
@@ -100,12 +166,16 @@ class KroneckerHalo {
         const double outL = (tap[0] + tap[2] - tap[4] + tap[6]) * kOutScale;
         const double outR = (tap[1] - tap[3] + tap[5] + tap[7]) * kOutScale;
 
-        // Smooth dual-window Hann octave-up shimmer shifter (read at 2x speed, zero clicks!).
+        // Smooth dual-window Hann octave-up shimmer shifter with Catmull-Rom interpolation + band conditioning.
         double shimL = 0.0;
         double shimR = 0.0;
         if (shim > 1.0e-4) {
-            shimBufL_[shimWrite_] = static_cast<float>(outL);
-            shimBufR_[shimWrite_] = static_cast<float>(outR);
+            // 260 Hz HPF before octave shift keeps shimmer airy and prevents low-mid mud buildup.
+            shimHpL_ += shimHpCoef_ * (outL - shimHpL_);
+            shimHpR_ += shimHpCoef_ * (outR - shimHpR_);
+            shimBufL_[shimWrite_] = static_cast<float>(outL - shimHpL_);
+            shimBufR_[shimWrite_] = static_cast<float>(outR - shimHpR_);
+
             const double winSamples = std::clamp(0.055 * sr_, 512.0, 2048.0);
             shimPhase_ += 1.0 / winSamples;
             if (shimPhase_ >= 1.0)
@@ -114,23 +184,25 @@ class KroneckerHalo {
             const auto readShim = [&](double ph, const std::array<float, kShimCap>& buf) noexcept TS_NONBLOCKING {
                 const double delay = (1.0 - ph) * winSamples;
                 const double rPos = static_cast<double>(shimWrite_) - delay + static_cast<double>(kShimCap);
-                const std::size_t idx0 = static_cast<std::size_t>(rPos) & kShimMask;
-                const std::size_t idx1 = (idx0 + 1u) & kShimMask;
-                const double fr = rPos - std::floor(rPos);
                 const double w = 0.5 * (1.0 - std::cos(hba::dsp::kTwoPi * ph));
-                return (static_cast<double>(buf[idx0]) * (1.0 - fr) + static_cast<double>(buf[idx1]) * fr) * w;
+                return readCircularCatmullRom(buf.data(), kShimMask, rPos) * w;
             };
             const double phB = shimPhase_ + 0.5 >= 1.0 ? shimPhase_ - 0.5 : shimPhase_ + 0.5;
-            shimL = readShim(shimPhase_, shimBufL_) + readShim(phB, shimBufL_);
-            shimR = readShim(shimPhase_, shimBufR_) + readShim(phB, shimBufR_);
+            const double rawShimL = readShim(shimPhase_, shimBufL_) + readShim(phB, shimBufL_);
+            const double rawShimR = readShim(shimPhase_, shimBufR_) + readShim(phB, shimBufR_);
+            // Gentle 10.5 kHz crystalline smoothing keeps repeated octave feedback silky.
+            shimLpL_ += shimLpCoef_ * (rawShimL - shimLpL_);
+            shimLpR_ += shimLpCoef_ * (rawShimR - shimLpR_);
+            shimL = shimLpL_;
+            shimR = shimLpR_;
             shimWrite_ = (shimWrite_ + 1u) & kShimMask;
         }
 
-        // Inject stereo input + subtle shimmer feedback symmetrically across the 8 unitary lines.
+        // Inject diffused stereo input + subtle shimmer feedback symmetrically across the 8 unitary lines.
         const double injScale = 0.50;
-        const double fbShim = 0.32 * shim;
-        const double feedL = inL * injScale + shimR * fbShim;
-        const double feedR = inR * injScale + shimL * fbShim;
+        const double fbShim = 0.30 * shim;
+        const double feedL = difInL * injScale + shimR * fbShim;
+        const double feedR = difInR * injScale + shimL * fbShim;
         constexpr std::array<double, kLines> kSignL{1.0, 0.0, -1.0, 0.0, 1.0, 0.0, -1.0, 0.0};
         constexpr std::array<double, kLines> kSignR{0.0, 1.0, 0.0, -1.0, 0.0, 1.0, 0.0, -1.0};
 
@@ -148,6 +220,8 @@ class KroneckerHalo {
     double sr_ = 48000.0;
     std::array<double, kLines> baseDelay_{};
     std::array<std::array<float, kLineCap>, kLines> lines_{};
+    std::array<HaloAllpass, 2> diffL_{};
+    std::array<HaloAllpass, 2> diffR_{};
     std::array<std::size_t, kLines> writePos_{};
     std::array<double, kLines> dampState_{};
     std::array<double, kLines> dcX_{};
@@ -155,6 +229,12 @@ class KroneckerHalo {
 
     std::array<float, kShimCap> shimBufL_{};
     std::array<float, kShimCap> shimBufR_{};
+    double shimHpCoef_ = 0.03;
+    double shimLpCoef_ = 0.75;
+    double shimHpL_ = 0.0;
+    double shimHpR_ = 0.0;
+    double shimLpL_ = 0.0;
+    double shimLpR_ = 0.0;
     std::size_t shimWrite_ = 0u;
     double shimPhase_ = 0.0;
     double lfoPhase_ = 0.0;

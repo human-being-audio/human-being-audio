@@ -53,7 +53,7 @@ class PluginModel final : public ui::Model {
     std::string userSampleName() const override { return processor_.samples.name(); }
     bool hasUserSample() const override { return processor_.samples.hasSample(); }
 
-    void setTouchPlay(bool active, float x, float y, int midiNote) override;
+    void setTouchPlay(bool active, float x, float y, int midiNote, int chordMode = 0) override;
     void openSampleBrowser() override;
     void clearUserSample() override;
     bool importSampleFile(const juce::File& file);

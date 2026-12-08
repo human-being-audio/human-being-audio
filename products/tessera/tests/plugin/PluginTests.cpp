@@ -129,7 +129,7 @@ TEST_CASE("Tessera RenderQuality switches cleanly between live and offline bounc
     REQUIRE(found.bounceIsThatStep);
     REQUIRE(found.switchesBack);
     REQUIRE(found.liveLatency == 0);
-    REQUIRE(found.bounceLatency == 0);
+    REQUIRE(found.bounceLatency == ts::Engine::latencyForOversampling(4));
     REQUIRE(found.differenceDb > -90.0);
 
     const auto session = hba::host::checkRenderQualitySession(make, /*step=*/2);

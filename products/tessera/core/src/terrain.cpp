@@ -261,10 +261,18 @@ void analyzeTerrain(Terrain& terrain, std::uint64_t generation) {
     }
 
     double globalSq = 0.0;
+    double leftSq = 0.0;
     for (std::size_t i = 0u; i < n; ++i) {
         const float m = 0.5f * (terrain.left[i] + terrain.right[i]);
         terrain.mono[i] = m;
         globalSq += static_cast<double>(m) * static_cast<double>(m);
+        leftSq += static_cast<double>(terrain.left[i]) * static_cast<double>(terrain.left[i]);
+    }
+    // Anti-phase stereo guard: if L+R cancels (>16 dB drop vs L), analyze L so wide/inverted stems tessellate cleanly.
+    if (leftSq > 1.0e-8 && globalSq < 0.025 * leftSq) {
+        globalSq = leftSq;
+        for (std::size_t i = 0u; i < n; ++i)
+            terrain.mono[i] = terrain.left[i];
     }
     terrain.globalRms = static_cast<float>(std::sqrt(globalSq / static_cast<double>(n)));
 
@@ -279,12 +287,51 @@ void analyzeTerrain(Terrain& terrain, std::uint64_t generation) {
     }
 
     const double sr = std::clamp(terrain.sampleRate, 8000.0, 192000.0);
-    // Choose cell count proportional to length (32 .. 96 cells) so short hits and 30 s stems both tessellate cleanly.
-    const double durSec = static_cast<double>(n) / sr;
+    // Active-region auto-trim for user audio drops: skip leading/trailing dead silence (< -54 dBFS rel. peak)
+    // so every Voronoi tile holds playable sound even on uncropped DAW clips.
+    std::size_t activeStart = 0u;
+    std::size_t activeEnd = n;
+    if (terrain.isUserSample && n > 1024u) {
+        const std::size_t hop = std::clamp<std::size_t>(static_cast<std::size_t>(sr * 0.010), 64u, 1024u);
+        const std::size_t numBlocks = (n + hop - 1u) / hop;
+        std::vector<double> blkRms(numBlocks, 0.0);
+        double peakBlk = 0.0;
+        for (std::size_t b = 0u; b < numBlocks; ++b) {
+            const std::size_t s0 = b * hop;
+            const std::size_t s1 = std::min(n, s0 + hop);
+            double sq = 0.0;
+            for (std::size_t i = s0; i < s1; ++i) {
+                const double v = static_cast<double>(terrain.mono[i]);
+                sq += v * v;
+            }
+            blkRms[b] = std::sqrt(sq / static_cast<double>(std::max<std::size_t>(1u, s1 - s0)));
+            peakBlk = std::max(peakBlk, blkRms[b]);
+        }
+        if (peakBlk > 1.0e-5) {
+            const double thresh = peakBlk * 0.002; // -54 dB below clip peak
+            std::size_t firstBlk = 0u;
+            while (firstBlk < numBlocks && blkRms[firstBlk] < thresh)
+                ++firstBlk;
+            std::size_t lastBlk = numBlocks;
+            while (lastBlk > firstBlk && blkRms[lastBlk - 1u] < thresh)
+                --lastBlk;
+            const std::size_t pad = std::min<std::size_t>(n / 8u, static_cast<std::size_t>(sr * 0.020));
+            const std::size_t candStart = (firstBlk * hop > pad) ? (firstBlk * hop - pad) : 0u;
+            const std::size_t candEnd = std::min(n, lastBlk * hop + pad);
+            if (candEnd > candStart + 512u) {
+                activeStart = candStart;
+                activeEnd = candEnd;
+            }
+        }
+    }
+
+    const std::size_t activeLen = activeEnd - activeStart;
+    // Choose cell count proportional to active length (32 .. 96 cells) so short hits & 24 s stems tessellate cleanly.
+    const double durSec = static_cast<double>(activeLen) / sr;
     const int targetCells =
         std::clamp<int>(static_cast<int>(std::lround(durSec * 28.0)), 32, static_cast<int>(kMaxCells));
     const std::size_t analysisWin =
-        std::min<std::size_t>(n, static_cast<std::size_t>(std::clamp(sr * 0.046, 512.0, 2048.0)));
+        std::min<std::size_t>(activeLen, static_cast<std::size_t>(std::clamp(sr * 0.046, 512.0, 2048.0)));
     const std::size_t halfWin = analysisWin / 2u;
 
     // 16 log-spaced frequency probes across 110 Hz .. 10.5 kHz for deterministic spectral centroid & flatness.
@@ -307,8 +354,10 @@ void analyzeTerrain(Terrain& terrain, std::uint64_t generation) {
     terrain.cellCount = targetCells;
     for (int i = 0; i < targetCells; ++i) {
         const double frac = (static_cast<double>(i) + 0.5) / static_cast<double>(targetCells);
-        const double nominalCenter = std::clamp(frac * static_cast<double>(n - 1u), static_cast<double>(halfWin),
-                                                static_cast<double>(n - 1u - halfWin));
+        const double activeSpan = static_cast<double>(activeLen > 1u ? activeLen - 1u : 1u);
+        const double rawCenter = static_cast<double>(activeStart) + frac * activeSpan;
+        const double nominalCenter =
+            std::clamp(rawCenter, static_cast<double>(halfWin), static_cast<double>(n - 1u - halfWin));
         // Anchor every cell onto a real zero-crossing / extrema boundary!
         const double anchored = hba::dsp::snapToNearestExtremaAnchor(terrain.mono.data(), n, nominalCenter,
                                                                      std::min(256.0, 0.25 * sr / 60.0));
@@ -381,7 +430,7 @@ void analyzeTerrain(Terrain& terrain, std::uint64_t generation) {
         cell.pitchConf = static_cast<float>(yin.confidence);
         cell.rms = static_cast<float>(rms);
         cell.transientness = static_cast<float>(transientness);
-        cell.timeNorm = static_cast<float>(frac);
+        cell.timeNorm = static_cast<float>(std::clamp(anchored / static_cast<double>(n), 0.0, 1.0));
 
         // Independent spectral-texture axis: combines flatness, micro-transient extrema, flux, and golden-phase
         // harmonic spread so tonal soundscapes fill the full 2D plane cleanly without diagonal clumping.
@@ -396,6 +445,52 @@ void analyzeTerrain(Terrain& terrain, std::uint64_t generation) {
                                                        ? std::log2(yin.hz)
                                                        : (std::log2(220.0) + 0.25 * (centroidLog - 2.0));
         rawTime[static_cast<std::size_t>(i)] = frac;
+    }
+
+    // YIN octave-continuity de-glitching: eliminate isolated 2x / 0.5x octave flips on breathy or noisy frames
+    // so dragging across neighboring Voronoi tiles stays musically smooth on real vocal & instrument drops.
+    std::vector<double> smoothedF0(static_cast<std::size_t>(targetCells), 220.0);
+    for (int i = 0; i < targetCells; ++i)
+        smoothedF0[static_cast<std::size_t>(i)] = static_cast<double>(terrain.cells[static_cast<std::size_t>(i)].f0Hz);
+
+    for (int i = 0; i < targetCells; ++i) {
+        const auto& c = terrain.cells[static_cast<std::size_t>(i)];
+        if (c.pitchConf < 0.28f || c.pitchConf >= 0.92f)
+            continue;
+        std::array<double, 5> nbr{};
+        int nCount = 0;
+        for (int off = -2; off <= 2; ++off) {
+            if (off == 0)
+                continue;
+            const int j = i + off;
+            if (j < 0 || j >= targetCells)
+                continue;
+            const auto& nc = terrain.cells[static_cast<std::size_t>(j)];
+            if (nc.pitchConf > 0.45f && nc.f0Hz >= 45.0f && nc.f0Hz <= 1400.0f)
+                nbr[static_cast<std::size_t>(nCount++)] = static_cast<double>(nc.f0Hz);
+        }
+        if (nCount >= 2) {
+            std::sort(nbr.begin(), nbr.begin() + nCount);
+            const double localMed = nbr[static_cast<std::size_t>(nCount / 2)];
+            const double ratio = static_cast<double>(c.f0Hz) / std::max(25.0, localMed);
+            if (ratio > 1.84 && ratio < 2.16)
+                smoothedF0[static_cast<std::size_t>(i)] = static_cast<double>(c.f0Hz) * 0.5;
+            else if (ratio > 0.46 && ratio < 0.54)
+                smoothedF0[static_cast<std::size_t>(i)] = static_cast<double>(c.f0Hz) * 2.0;
+        }
+    }
+
+    confidentPitches.clear();
+    for (int i = 0; i < targetCells; ++i) {
+        auto& c = terrain.cells[static_cast<std::size_t>(i)];
+        const double f0 = smoothedF0[static_cast<std::size_t>(i)];
+        if (c.pitchConf >= 0.28f && f0 >= 40.0 && f0 <= 1600.0) {
+            c.f0Hz = static_cast<float>(f0);
+            c.periodSamples = static_cast<float>(sr / f0);
+            rawPitchLog[static_cast<std::size_t>(i)] = std::log2(f0);
+            if (c.pitchConf > 0.55f)
+                confidentPitches.push_back(f0);
+        }
     }
 
     // Compute median F0 across confident cells and gently backfill unpitched cells so pitch-lock stays musical.

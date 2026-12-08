@@ -16,9 +16,30 @@ PluginProcessor::PluginProcessor()
       curves(state, defaultModCurves(), "TesseraCurves", false), modulation(state), samples(state, engine_),
       presets(state, curves, modulation) {
     renderQuality.onChange = [this] { bouncer.invalidate(); };
+    state.addParameterListener("quality", this);
 }
 
-PluginProcessor::~PluginProcessor() = default;
+PluginProcessor::~PluginProcessor() {
+    state.removeParameterListener("quality", this);
+    cancelPendingUpdate();
+}
+
+void PluginProcessor::syncQualityLatency() {
+    const int qStep = renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime());
+    const int factor = kQualityFactors[static_cast<std::size_t>(qStep)];
+    engine_.setOversamplingOverride(factor);
+    setLatencySamples(Engine::latencyForOversampling(factor));
+}
+
+void PluginProcessor::parameterChanged(const juce::String&, float) {
+    if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+        mm != nullptr && mm->isThisTheMessageThread())
+        handleAsyncUpdate();
+    else
+        triggerAsyncUpdate();
+}
+
+void PluginProcessor::handleAsyncUpdate() { syncQualityLatency(); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = (sampleRate > 8000.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
@@ -28,7 +49,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     engine_.prepare(sampleRate_, blockSize_);
     engine_.setRoutes(modulation.routes());
     engine_.setModCurves(curves.all());
-    setLatencySamples(0);
+    syncQualityLatency();
 }
 
 void PluginProcessor::reset() { engine_.reset(); }

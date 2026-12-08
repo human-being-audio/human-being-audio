@@ -38,21 +38,36 @@ inline unsigned iceLight() { return hba::kit::oklchArgb(kIceHue, 0.80f, 0.12f); 
 inline unsigned warmLight() { return hba::kit::oklchArgb(kWarmHue, 0.78f, 0.14f); }
 
 // Smooth Voronoi tile fill colour from real acoustic descriptors (brightness 0..1, energy 0..1, active grain glow
-// 0..1).
-inline unsigned voronoiCellArgb(float brightness, float energy, float transientness, float inRadius, float activeGlow) {
+// 0..1) with subtle directional bevel lighting (`facetLight` in [-1, +1]) for carved glacial-glass facets.
+inline unsigned voronoiCellArgb(float brightness, float energy, float transientness, float inRadius, float activeGlow,
+                                float facetLight = 0.0f) {
     const float b = std::clamp(brightness, 0.0f, 1.0f);
     const float e = std::clamp(energy, 0.0f, 1.0f);
     const float tr = std::clamp(transientness, 0.0f, 1.0f);
     const float rad = std::clamp(inRadius, 0.0f, 1.0f);
     const float g = std::clamp(activeGlow, 0.0f, 1.0f);
+    const float bevel = std::clamp(facetLight, -1.0f, 1.0f) * (0.022f + 0.018f * rad + 0.032f * g);
 
     // Subtle deep slate-teal field -> glacial teal under cursor -> luminous ice-cyan bloom when firing!
-    const float L = std::clamp(0.14f + 0.12f * b + 0.08f * e + 0.09f * rad + 0.36f * g, 0.10f, 0.86f);
+    const float L = std::clamp(0.14f + 0.12f * b + 0.08f * e + 0.09f * rad + 0.36f * g + bevel, 0.09f, 0.90f);
     const float C = std::clamp(0.018f + 0.038f * b + 0.042f * rad + 0.095f * g, 0.01f, 0.15f);
     // Warm-to-glacial hue shift: low warmth/transients drift slightly teal-emerald, bright air shifts ice-cyan.
     const float hue = (g > 0.35f && tr > 0.55f) ? lerp(kIceHue, kWarmHue, std::clamp((tr - 0.55f) * 0.9f, 0.0f, 0.45f))
                                                 : lerp(172.0f, 202.0f, b);
     return hba::kit::oklchArgb(hue, L, C);
+}
+
+inline std::string midiNoteName(int midi) {
+    static constexpr const char* kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    const int m = std::clamp(midi, 0, 127);
+    return std::string(kNames[m % 12]) + std::to_string((m / 12) - 1);
+}
+
+inline std::string hzToNoteName(float hz) {
+    if (hz < 24.0f || !std::isfinite(hz))
+        return "--";
+    const int m = static_cast<int>(std::lround(69.0 + 12.0 * std::log2(static_cast<double>(hz) / 440.0)));
+    return midiNoteName(m);
 }
 
 class Key : public hba::core::Fnv1a {

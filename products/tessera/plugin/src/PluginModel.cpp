@@ -154,8 +154,8 @@ std::uint64_t PluginModel::terrainGeneration() const {
     return (processor_.samples.generation() << 8u) ^ static_cast<std::uint64_t>(src * 16 + map);
 }
 
-void PluginModel::setTouchPlay(bool active, float x, float y, int midiNote) {
-    processor_.engine().setTouchPlayState(active, x, y, midiNote);
+void PluginModel::setTouchPlay(bool active, float x, float y, int midiNote, int chordMode) {
+    processor_.engine().setTouchPlayState(active, x, y, midiNote, chordMode);
 }
 
 bool PluginModel::importSampleFile(const juce::File& file) {

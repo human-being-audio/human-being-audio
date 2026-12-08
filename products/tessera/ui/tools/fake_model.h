@@ -111,6 +111,10 @@ class FakeModel final : public Model {
                                           std::lround(params_[ParamId::mapMode]) + 1);
     }
 
+    void setTouchPlay(bool active, float x, float y, int midiNote, int chordMode = 0) override {
+        engine_.setTouchPlayState(active, x, y, midiNote, chordMode);
+    }
+
     std::string presetName() const override { return presetName_; }
     std::vector<PresetInfo> presets() const override {
         std::vector<PresetInfo> out;

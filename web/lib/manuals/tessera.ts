@@ -10,16 +10,16 @@ const manual: ProductManual = {
   ],
   quickStart: [
     "Load Tessera on a MIDI instrument track. A new instance opens on Init (Glass Choir in Silk mode) with Touch audition turned on.",
-    "Click and drag directly on the 2D Voronoi terrain to audition polyphonic clouds live with your mouse, or play chords from a keyboard or MPE controller.",
+    "Click and drag directly on the 2D Voronoi terrain to audition clouds live with your mouse (right-click TOUCH to cycle Note, 5th, Min9, or Maj7 chord voicings; click HOLD to latch hands-free while sculpting), or play from a keyboard or MPE controller.",
     "Use the scroll wheel over the terrain to adjust Grain Size and Shift + wheel to widen or tighten the Spatial Radius. Right-click any facet to lock Freeze on that cell.",
-    "Switch between Timbre, Pitch, and Time projections at the top of the terrain, or drop any WAV, AIFF, FLAC, OGG, or MP3 file onto the window to tessellate it immediately.",
-    "Click the Grain Prism pills (Silk, Cloud, Prism) or drag the 2D Sculpt pad (Cutoff × Warmth; wheel for Mono Sub Anchor), and drag WAV ↗ straight onto your DAW timeline to bounce a stereo stem.",
+    "Switch between Timbre, Pitch, and Time projections at the top of the terrain, or drop any WAV, AIFF, FLAC, OGG, or MP3 file onto the window to auto-trim silence and tessellate it immediately.",
+    "Drag directly on the Grain Prism (X = Grain Size, Y = C² Smoothness, wheel = Density) or the 2D Sculpt pad (Cutoff × Warmth; wheel for Mono Sub Anchor), and drag WAV ↗ straight onto your DAW timeline to bounce a stereo stem.",
     "Open the preset library from the top bar to browse 36 cross-genre presets across Cinema, DnB, IDM, Club, Hip-Hop, and Wave, each with eight custom performance macros.",
   ],
   layout: [
     "The top bar holds Tessera’s Voronoi mark (click for About), the preset selector and library toggle, CPU load, Mutate and its amount, A/B compare, Undo/Redo, window scale, and stereo peak/gain-reduction meters.",
-    "The stage centers on the 2D Voronoi Timbre Terrain on the left (96 acoustic facets colored from deep slate to glacial teal by brightness and energy, animated when switching Timbre, Pitch, or Time maps). Active grains illuminate their source tiles with glowing curved tendrils to the voice cursor, encircled by the Spatial Radius halo and parametric Orbit trajectory.",
-    "To the right of the terrain sit the live Grain Prism (zoomed active grain waveform overlaid with its C² adaptive window and Silk/Cloud/Prism selector) and the 2D Sculpt pad (Cutoff × Warmth over a live 32-band output spectrum, exact 23-model filter curve, and live Mono Sub correlation indicator).",
+    "The stage centers on the 2D Voronoi Timbre Terrain on the left (96 beveled glacial facets colored by brightness and energy, animated when switching Timbre, Pitch, or Time maps) above a live waveform timeline strip showing each active grain’s real sample position. Active grains illuminate their source tiles with glowing curved tendrils, orbit comet trail, and voice note badges, while hovering any tile reads out its analyzed pitch and brightness.",
+    "To the right of the terrain sit the interactive Grain Prism (zoomed active grain waveform overlaid with its C² adaptive window, Silk/Cloud/Prism selector, Size × Smoothness drag, and wheel Density) and the 2D Sculpt pad (Cutoff × Warmth over a live 32-band output spectrum, exact 23-model filter curve, and live Mono Sub correlation indicator).",
     "Below the stage sit five station tabs (Terrain, Grain, Filter, Envelopes, Halo) beside the draggable modulation source strip (M1–M4, Env, Orbit X, Orbit Y, Vel, Slide, Aftertouch, Matrix). Drag any source onto a control to create a route, or click a station to open its page in the deck above the eight-macro bar.",
   ],
   pages: [

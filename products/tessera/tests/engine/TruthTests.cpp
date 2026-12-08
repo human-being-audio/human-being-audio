@@ -324,3 +324,196 @@ TEST_CASE("Sample-rate invariance (44.1 / 48 / 96 kHz) and tailSeconds -90 dBFS 
     INFO("Tail residual at tailSeconds=" << tailSec << "s: " << endDb << " dBFS");
     REQUIRE(endDb < -75.0);
 }
+
+TEST_CASE("Always portamento glides smoothly across non-overlapping notes", "[engine][truth]") {
+    constexpr double kSr = 48000.0;
+    ts::Engine engine;
+    engine.prepare(kSr, 256);
+
+    ts::Params p;
+    p[ts::ParamId::voiceMode] = static_cast<float>(ts::VoiceMode::poly);
+    p[ts::ParamId::glideMode] = static_cast<float>(ts::GlideMode::always);
+    p[ts::ParamId::glideMs] = 120.0f;
+    p[ts::ParamId::ampRelease] = 15.0f;
+
+    std::array<float, 256> L{}, R{};
+    ts::TelemetrySnapshot snap{};
+
+    // First note establishes lastGlideMode and starting pitch C3 (48 = 130.81 Hz).
+    engine.noteOn(48, 0.85f);
+    for (int b = 0; b < 8; ++b)
+        engine.process(p, {120.0, 0.0, false}, {}, L.data(), R.data(), 256, &snap);
+    engine.noteOff(48);
+    // Let first note fade completely silent so the second note is non-overlapping!
+    for (int b = 0; b < 32; ++b)
+        engine.process(p, {120.0, 0.0, false}, {}, L.data(), R.data(), 256, &snap);
+
+    // Trigger non-overlapping C4 (60 = 261.63 Hz): early pitch must sit strictly mid-glide!
+    engine.noteOn(60, 0.85f);
+    for (int b = 0; b < 4; ++b) // ~21 ms into 120 ms glide
+        engine.process(p, {120.0, 0.0, false}, {}, L.data(), R.data(), 256, &snap);
+
+    float earlyHz = 0.0f;
+    for (const auto& vo : snap.voices)
+        if (vo.active)
+            earlyHz = std::max(earlyHz, vo.pitchHz);
+    INFO("Early Always-glide pitch at ~21 ms: " << earlyHz << " Hz (130.8 -> 261.6 Hz)");
+    REQUIRE(earlyHz > 142.0f);
+    REQUIRE(earlyHz < 235.0f);
+
+    // After ~350 ms the glide must have arrived at C4 (~261.6 Hz).
+    for (int b = 0; b < 64; ++b)
+        engine.process(p, {120.0, 0.0, false}, {}, L.data(), R.data(), 256, &snap);
+    float finalHz = 0.0f;
+    for (const auto& vo : snap.voices)
+        if (vo.active)
+            finalHz = std::max(finalHz, vo.pitchHz);
+    REQUIRE(std::abs(finalHz - 261.625f) < 3.0f);
+}
+
+TEST_CASE("Spread sweeps continuously from exact mono at 0% through wider bloom at 200%", "[engine][truth]") {
+    constexpr double kSr = 48000.0;
+    ts::Engine engine;
+    engine.prepare(kSr, 256);
+
+    ts::Params p;
+    p[ts::ParamId::source] = static_cast<float>(ts::SourceKind::glassChoir);
+    p[ts::ParamId::grainMode] = static_cast<float>(ts::GrainMode::cloud);
+    p[ts::ParamId::haloMix] = 0.0f;
+    p[ts::ParamId::haloWidth] = 1.0f;
+    p[ts::ParamId::subLevel] = 0.0f;
+    p[ts::ParamId::subLock] = 0.0f;
+    p[ts::ParamId::ampAttack] = 10.0f;
+
+    auto measureSideRatio = [&](float spread, double& outCorr) {
+        engine.reset();
+        p[ts::ParamId::stereoSpread] = spread;
+        std::vector<float> L, R;
+        renderHold(engine, p, 60, 24000, L, R, kSr);
+        double midSq = 0.0, sideSq = 0.0, dot = 0.0, ll = 0.0, rr = 0.0;
+        for (std::size_t i = 6000u; i < 22000u; ++i) {
+            const double l = L[i];
+            const double r = R[i];
+            const double m = 0.5 * (l + r);
+            const double s = 0.5 * (l - r);
+            midSq += m * m;
+            sideSq += s * s;
+            dot += l * r;
+            ll += l * l;
+            rr += r * r;
+        }
+        outCorr = dot / std::sqrt(std::max(1.0e-15, ll * rr));
+        return std::sqrt(sideSq / std::max(1.0e-15, midSq));
+    };
+
+    double corr0 = 0.0, corr1 = 0.0, corr2 = 0.0;
+    const double ratio0 = measureSideRatio(0.0f, corr0);
+    const double ratio1 = measureSideRatio(1.0f, corr1);
+    const double ratio2 = measureSideRatio(2.0f, corr2);
+    INFO("Spread 0%/100%/200% side/mid ratios: " << ratio0 << " / " << ratio1 << " / " << ratio2 << " (corr0=" << corr0
+                                                 << ")");
+    REQUIRE(corr0 > 0.999);
+    REQUIRE(ratio0 < 0.01);
+    REQUIRE(ratio1 > 0.12);
+    REQUIRE(ratio2 > ratio1 * 1.25);
+}
+
+TEST_CASE("Short 120 ms user sample sustains smoothly at +24 st via ping-pong reflection", "[engine][truth]") {
+    constexpr double kSr = 48000.0;
+    ts::Engine engine;
+    engine.prepare(kSr, 256);
+
+    auto& ut = engine.writableUserTerrain();
+    const std::size_t n = static_cast<std::size_t>(0.12 * kSr); // 120 ms short chop!
+    ut.name = "ShortChop";
+    ut.sampleRate = kSr;
+    ut.isUserSample = true;
+    ut.left.resize(n);
+    ut.right.resize(n);
+    for (std::size_t i = 0u; i < n; ++i) {
+        const double t = static_cast<double>(i) / kSr;
+        const float s = static_cast<float>(0.55 * std::sin(hba::dsp::kTwoPi * 220.0 * t) +
+                                           0.20 * std::sin(hba::dsp::kTwoPi * 440.0 * t));
+        ut.left[i] = s;
+        ut.right[i] = s;
+    }
+    ts::analyzeTerrain(ut, 77u);
+    engine.publishUserTerrain();
+
+    ts::Params p;
+    p[ts::ParamId::source] = static_cast<float>(ts::SourceKind::userSample);
+    p[ts::ParamId::grainMode] = static_cast<float>(ts::GrainMode::silk);
+    p[ts::ParamId::grainSizeMs] = 240.0f; // 240 ms * 4x pitch rate = 960 ms read > 120 ms sample!
+    p[ts::ParamId::density] = 3.0f;
+    p[ts::ParamId::haloMix] = 0.0f;
+    p[ts::ParamId::subLevel] = 0.0f;
+    p[ts::ParamId::ampAttack] = 10.0f;
+
+    std::vector<float> L, R;
+    renderHold(engine, p, 81, 24000, L, R, kSr); // A5 (+24 st above 220 Hz -> 880 Hz -> 4x read rate)
+    const double earlyDb = rmsDb(L, R, 4800u, 11000u);
+    const double lateDb = rmsDb(L, R, 14000u, 22000u);
+    double maxDiff = 0.0;
+    for (std::size_t i = 4800u; i < 22000u; ++i) {
+        REQUIRE(std::isfinite(L[i]));
+        maxDiff = std::max(maxDiff, std::abs(static_cast<double>(L[i]) - static_cast<double>(L[i - 1u])));
+    }
+    INFO("Short 120 ms chop at +24 st: early=" << earlyDb << " dB, late=" << lateDb << " dB, maxDiff=" << maxDiff);
+    REQUIRE(earlyDb > -32.0);
+    REQUIRE(lateDb > -32.0);
+    REQUIRE(std::abs(earlyDb - lateDb) < 4.0);
+    REQUIRE(maxDiff < 0.35);
+}
+
+TEST_CASE("User sample auto-trim ignores dead silence and handles anti-phase stereo cleanly", "[engine][truth]") {
+    constexpr double kSr = 48000.0;
+    ts::Terrain t;
+    t.name = "TrimmedVocal";
+    t.sampleRate = kSr;
+    t.isUserSample = true;
+    const std::size_t total = static_cast<std::size_t>(2.5 * kSr);
+    const std::size_t s0 = static_cast<std::size_t>(0.8 * kSr);
+    const std::size_t s1 = static_cast<std::size_t>(1.7 * kSr);
+    t.left.assign(total, 0.0f);
+    t.right.assign(total, 0.0f);
+    for (std::size_t i = s0; i < s1; ++i) {
+        const double sec = static_cast<double>(i) / kSr;
+        const float v = static_cast<float>(0.6 * std::sin(hba::dsp::kTwoPi * 220.0 * sec));
+        // Anti-phase stereo test too (R = -L): must NOT cancel out to silence!
+        t.left[i] = v;
+        t.right[i] = -v;
+    }
+    ts::analyzeTerrain(t, 99u);
+    REQUIRE(t.cellCount >= 20);
+    REQUIRE(std::abs(t.medianF0Hz - 220.0f) < 6.0f);
+    for (int i = 0; i < t.cellCount; ++i) {
+        const double posSec = t.cells[static_cast<std::size_t>(i)].centerSample / kSr;
+        REQUIRE(posSec >= 0.72);
+        REQUIRE(posSec <= 1.78);
+    }
+}
+
+TEST_CASE("Chord Touch audition voices 1, 2, and 4 simultaneous voices and releases cleanly", "[engine][truth]") {
+    constexpr double kSr = 48000.0;
+    ts::Engine engine;
+    engine.prepare(kSr, 256);
+
+    ts::Params p;
+    p[ts::ParamId::ampAttack] = 5.0f;
+    p[ts::ParamId::ampRelease] = 20.0f;
+    std::array<float, 256> L{}, R{};
+    ts::TelemetrySnapshot snap{};
+
+    // Latch Minor 9th chord (4 voices: 48, 51, 55, 62)
+    engine.setTouchPlayState(true, 0.5f, 0.5f, 48, 2);
+    for (int b = 0; b < 12; ++b)
+        engine.process(p, {120.0, 0.0, false}, {}, L.data(), R.data(), 256, &snap);
+    REQUIRE(snap.active);
+    REQUIRE(snap.activeVoices == 4);
+
+    // Release and confirm all 4 touch voices fade to idle!
+    engine.setTouchPlayState(false, 0.5f, 0.5f, 48, 2);
+    for (int b = 0; b < 48; ++b)
+        engine.process(p, {120.0, 0.0, false}, {}, L.data(), R.data(), 256, &snap);
+    REQUIRE(snap.activeVoices == 0);
+}

@@ -46,6 +46,10 @@ class Engine {
     void setRoutes(const ModRoutes& routes) noexcept TS_NONBLOCKING;
     void setModCurves(const ModCurves& curves) noexcept TS_NONBLOCKING;
     void setOversamplingOverride(int factor) noexcept TS_NONBLOCKING; // 0 = follow Quality param
+    static constexpr int latencyForOversampling(int factor) noexcept {
+        return factor <= 1 ? 0 : (factor == 2 ? 8 : 10);
+    }
+    int latencySamples() const noexcept;
 
     // Wait-free user sample terrain swap (prepare on worker/message thread, publish atomically).
     Terrain& writableUserTerrain() noexcept { return userTerrainExchange_.writable(); }
@@ -64,8 +68,9 @@ class Engine {
     void setChannelPressure(int channel, float pressure) noexcept TS_NONBLOCKING;
     void setMpeEnabled(bool enabled) noexcept TS_NONBLOCKING;
 
-    // Mouse-playable direct Voronoi Touch audition (lock-free atomic from UI -> audio thread).
-    void setTouchPlayState(bool active, float x, float y, int midiNote = 60) noexcept;
+    // Mouse-playable direct Voronoi Touch & Hold Chord audition (lock-free atomic from UI -> audio thread).
+    // chordMode: 0 = Single Note, 1 = Open 5th, 2 = Min 9, 3 = Maj 7.
+    void setTouchPlayState(bool active, float x, float y, int midiNote = 48, int chordMode = 0) noexcept;
 
     // Audio-thread block render (stereo out, 0-sample latency).
     void process(const Params& params, const Transport& transport, const Expression& expr, float* outL, float* outR,
@@ -88,7 +93,8 @@ class Engine {
     std::atomic<bool> touchActive_{false};
     std::atomic<float> touchX_{0.42f};
     std::atomic<float> touchY_{0.45f};
-    std::atomic<int> touchNote_{60};
+    std::atomic<int> touchNote_{48};
+    std::atomic<int> touchChord_{0};
 };
 
 } // namespace ts
