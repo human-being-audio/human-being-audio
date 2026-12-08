@@ -419,7 +419,8 @@ class WorkflowTests(unittest.TestCase):
 
     def test_every_job_that_writes_the_manual_sets_up_a_node_that_can(self):
         todo = ("{workflow}'s {job} job writes or packs the manual with release.py manual: give it "
-                "`- uses: actions/setup-node@v7` with a node-version of 22.18 or newer before `{before}`")
+                "`- uses: actions/setup-node@<sha> # v7.x.y` (pinned like every release action) with a node-version "
+                "of 22.18 or newer before `{before}`")
         for workflow, name, before in (("release.yml", "prepare", "release.py manual"),
                                        ("release.yml", "package", "notarize.sh"),
                                        ("release.yml", "package", "release.py nsis"),
@@ -445,7 +446,7 @@ class WorkflowTests(unittest.TestCase):
         for workflow, name in (("release.yml", "package"), ("bundle.yml", "payload")):
             keys = list(test_bundle.steps(workflow, name))
             with self.subTest(workflow=workflow, job=name):
-                self.assertEqual(keys[1], "uses: actions/setup-node@v7 #0",
+                self.assertTrue(keys[1].startswith("uses: actions/setup-node@"),
                                  f"{workflow}'s {name} job must set up Node directly after checkout, so a failure "
                                  "there costs nothing and the build steps stay identical to the bundle's")
         check = test_bundle.steps("release.yml", "prepare")["Check source and version"]

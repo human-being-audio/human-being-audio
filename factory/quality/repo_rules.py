@@ -1890,3 +1890,66 @@ def product_test_preset_gaps(slugs: Iterable[str], root: Path = ROOT) -> list[st
         gaps += [f"{path}: test preset `{name}` does not set execution.jobs" for name in visible
                  if _preset_field(tests, name, "execution", "jobs") is None]
     return gaps
+
+
+_WORKFLOWS = ".github/workflows/"
+_RELEASE_ENVIRONMENT = re.compile(r"^\s+environment:\s*['\"]?release['\"]?\s*$"
+                                  r"|^\s+environment:\s*\n\s+name:\s*['\"]?release['\"]?\s*$", re.M)
+_CALLED_WORKFLOW = re.compile(r"^\s*(?:-\s+)?uses:\s*\./(\.github/workflows/[^\s#@'\"]+)", re.M)
+_USES = re.compile(r"^\s*(?:-\s+)?uses:\s*['\"]?(?P<action>[^\s'\"#]+)['\"]?(?P<comment>.*)$")
+_PINNED_ACTION = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+_VERSION_COMMENT = re.compile(r"^\s+#\s*v\d+(?:\.\d+)*\s*$")
+
+
+def _workflow_files(files: Iterable[str], root: Path) -> list[str]:
+    return sorted(path for path in files if path.startswith(_WORKFLOWS) and path.endswith((".yml", ".yaml"))
+                  and (root / path).is_file())
+
+
+def release_workflows(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Workflows with a job in the `release` environment, which holds the signing, store and archive secrets, and
+    every workflow they call."""
+    texts = {path: (root / path).read_text(encoding="utf-8") for path in _workflow_files(files, root)}
+    pending = [path for path, text in texts.items() if _RELEASE_ENVIRONMENT.search(text)]
+    found: set[str] = set()
+    while pending:
+        path = pending.pop()
+        if path in found or path not in texts:
+            continue
+        found.add(path)
+        pending += _CALLED_WORKFLOW.findall(texts[path])
+    return sorted(found)
+
+
+def unpinned_release_actions(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Actions a release workflow takes by a tag or branch, which can be moved, instead of by a commit SHA with its
+    version beside it."""
+    hits: list[str] = []
+    for path in release_workflows(files, root):
+        for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
+            use = _USES.match(line)
+            if not use or use.group("action").startswith(("./", "docker://")):
+                continue
+            if not (_PINNED_ACTION.match(use.group("action")) and _VERSION_COMMENT.match(use.group("comment"))):
+                hits.append(f"{path}:{number}: {line.strip()}")
+    return hits
+
+
+WINDOWS_PINS = "cmake/windows-release.ps1"
+_WINDOWS_PIN = re.compile(r"^\$(llvm|ccache)Version\s*=\s*'([^']+)'", re.M)
+_SPELLED_TOOLCHAIN = re.compile(r"\b(?:llvm|ccache)-win64-\d|\bLLVM-\d+\.\d+\.\d+-win64|\bllvmorg-\d"
+                                r"|\bccache-\d+\.\d+(?:\.\d+)?-windows", re.I)
+
+
+def windows_pin_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Workflow lines that spell a version of the Windows LLVM or ccache, which cmake/windows-release.ps1 pins."""
+    pins = dict(_WINDOWS_PIN.findall((root / WINDOWS_PINS).read_text(encoding="utf-8")))
+    if set(pins) != {"llvm", "ccache"}:
+        return [f"{WINDOWS_PINS}: no $llvmVersion = '<version>' or $ccacheVersion = '<version>' line"]
+    pinned = re.compile("|".join(rf"(?<![\w.]){re.escape(version)}(?![\w.])" for version in pins.values()))
+    hits: list[str] = []
+    for path in _workflow_files(files, root):
+        for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
+            if pinned.search(line) or _SPELLED_TOOLCHAIN.search(line):
+                hits.append(f"{path}:{number}: {line.strip()}")
+    return hits

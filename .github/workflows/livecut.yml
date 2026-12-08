@@ -78,19 +78,25 @@ jobs:
           key: ccache-livecut-${{ runner.os }}-${{ github.sha }}
           restore-keys: ccache-livecut-${{ runner.os }}-
 
+      - id: pins
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./cmake/windows-release.ps1 -Pins >> $env:GITHUB_OUTPUT
+
       - uses: actions/cache/restore@v6
         id: llvm
         if: runner.os == 'Windows'
         with:
           path: C:\Program Files\LLVM
-          key: llvm-win64-23.1.6
+          key: llvm-win64-${{ steps.pins.outputs.llvm }}
 
       - uses: actions/cache/restore@v6
         id: ccache-win
         if: runner.os == 'Windows'
         with:
           path: .tools
-          key: ccache-win64-4.14.3
+          key: ccache-win64-${{ steps.pins.outputs.ccache }}
 
       - uses: actions/cache/restore@v6
         id: vst3validator
