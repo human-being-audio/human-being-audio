@@ -6,6 +6,7 @@
     store.py open-edition YEAR
     store.py note <product|edition-YEAR> FILE
     store.py credit EMAIL [--dry-run]
+    store.py loyalty OLD NEW --ends YYYY-MM-DD [--percent N] [--dry-run]
 
 The All Plugins bundle sells in yearly editions, each with its own downloadables benefit; a paid
 product belongs to every edition from its firstEdition on. `deliver` uploads each FILE, a paid
@@ -24,9 +25,12 @@ buyers meet the newest installers first, and archives each installer's versions 
 newest (arranged()); an archived file stays in Polar, hidden from buyers, and nothing leaves a list.
 `credit` makes the code the support page promises a buyer of single plug-ins: what the customer with
 EMAIL paid for them and kept, at most the bundle's price, off the edition on sale, once, within
-CREDIT_DAYS; it prints the code, or with --dry-run what it would create.
-Reads POLAR_ACCESS_TOKEN (scopes files:write, benefits:read, benefits:write; for `credit`,
-customers:read, orders:read, products:read and discounts:write), POLAR_SERVER
+CREDIT_DAYS; it prints the code, or with --dry-run what it would create. `loyalty` keeps the promise
+to an edition's owners: one single-use code per owner of edition OLD (a paid or partly refunded
+order), N percent (at least LOYALTY_FLOOR) off edition NEW until the end of the day given, skipping an
+owner an earlier run gave one; it prints each owner's email and code.
+Reads POLAR_ACCESS_TOKEN (scopes files:write, benefits:read, benefits:write; for `credit` and
+`loyalty`, customers:read, orders:read, products:read, discounts:read and discounts:write), POLAR_SERVER
 ("production"; anything else is the sandbox) and POLAR_BENEFITS, a JSON object mapping each paid
 product slug and each edition-<year> to its benefit id. Standard library only.
 """
@@ -62,6 +66,10 @@ EDITION_KEY = re.compile(r"edition-(\d{4})")
 KEEP_VERSIONS = 2
 # How long a credit code works, as the support page and the FAQ say (web/lib/store.ts CREDIT_DAYS).
 CREDIT_DAYS = 30
+# The owner's promise to an edition's owners (web/lib/legal.ts NEXT_EDITION_PROMISE), which binds every
+# sale of the 2027 edition: `loyalty` takes no less than LOYALTY_FLOOR percent off.
+NEXT_EDITION_PROMISE = "Owners of All Plugins 2027 get All Plugins 2028 for at least 50% off."
+LOYALTY_FLOOR = 50
 # Polar's list endpoints answer at most 100 items a page.
 LIST_PAGE = 100
 # An order's buyer kept what it paid for unless it was refunded in full or never paid.
@@ -463,10 +471,7 @@ def credit(email, polar, mapping, edition=release.EDITION, now=None, code=None):
     singles = {mapping[slug]: slug for slug, settings in release.PRODUCTS.items()
                if settings["tier"] == "paid" and mapping.get(slug)}
     editions = {benefit_id for key, benefit_id in mapping.items() if EDITION_KEY.fullmatch(key)}
-    products = all_items(polar, "/products/", [("benefit_id", target_benefit), ("is_archived", "false")])
-    if len(products) != 1:
-        raise ValueError(f"{bundle.title(edition)}: Polar has {len(products)} live products granting its benefit, "
-                         "not one")
+    target_product = edition_product(polar, mapping, edition)
     customers = all_items(polar, "/customers/", [("email", email)])
     if len(customers) != 1:
         raise ValueError(f"Polar has no customer with the email {email}: credit goes to the address that bought")
@@ -503,7 +508,7 @@ def credit(email, polar, mapping, edition=release.EDITION, now=None, code=None):
         "type": "fixed", "duration": "once", "name": f"Credit towards {bundle.title(edition)}",
         "code": code or "CREDIT" + "".join(secrets.choice(CODE_CHARACTERS) for _ in range(8)),
         "amounts": {release.STUDIO["store"]["currency"].lower(): cents},
-        "products": [products[0]["id"]], "max_redemptions": 1,
+        "products": [target_product["id"]], "max_redemptions": 1,
         "ends_at": (now + datetime.timedelta(days=CREDIT_DAYS)).isoformat(),
         "metadata": {"customer_id": customer["id"]},
     }
@@ -528,6 +533,115 @@ def issue_credit(email, polar, mapping, dry_run=False, **options):
     return created.get("code") or discount["code"]
 
 
+def edition_product(polar, mapping, edition):
+    """The one live Polar product that sells `edition`."""
+    benefit_id, = require(mapping, [release.edition_key(edition)])
+    products = all_items(polar, "/products/", [("benefit_id", benefit_id), ("is_archived", "false")])
+    if len(products) != 1:
+        raise ValueError(f"{bundle.title(edition)}: Polar has {len(products)} live products granting its benefit, "
+                         "not one")
+    return products[0]
+
+
+def edition_owners(polar, mapping, edition):
+    """Each customer who owns `edition`, by customer id: (email, their orders of it). An order counts
+    while it is paid or only partly refunded, whatever it totalled, as in credit(); every product that
+    ever granted the edition's benefit counts, archived ones included, since an edition's product may
+    be archived once the next edition is on sale."""
+    benefit_id, = require(mapping, [release.edition_key(edition)])
+    owners = {}
+    for product in all_items(polar, "/products/", [("benefit_id", benefit_id)]):
+        # A filter Polar ignored would make every buyer an owner, so each answer is checked too.
+        benefits = product.get("benefits") or polar.call("GET", f"/products/{product['id']}").get("benefits") or []
+        if benefit_id not in {benefit["id"] for benefit in benefits}:
+            continue
+        for order in all_items(polar, "/orders/", [("product_id", product["id"])]):
+            customer_id = order.get("customer_id") or (order.get("customer") or {}).get("id")
+            if order.get("status") not in KEPT_STATUSES or not customer_id or order.get("product_id") != product["id"]:
+                continue
+            if customer_id not in owners:
+                email = (order.get("customer") or {}).get("email") \
+                    or polar.call("GET", f"/customers/{customer_id}").get("email")
+                owners[customer_id] = (email, [])
+            owners[customer_id][1].append(order)
+    return owners
+
+
+def loyalty_percent(percent):
+    """`percent` if the promise allows it: every sale of the 2027 edition promised its owners at
+    least LOYALTY_FLOOR percent off the next one."""
+    if not LOYALTY_FLOOR <= int(percent) <= 100:
+        raise ValueError(f"{percent}% off breaks the promise \"{NEXT_EDITION_PROMISE}\" (web/lib/legal.ts): "
+                         f"give --percent from {LOYALTY_FLOOR} to 100")
+    return int(percent)
+
+
+def loyalty(old, new, polar, mapping, ends, percent=LOYALTY_FLOOR, now=None, codes=None):
+    """For each owner of edition `old`, by email: (email, the discount to create on edition `new`,
+    or the code an earlier run made them). Like credit's, each discount names its customer in its
+    metadata; Polar can't list discounts by it, so every discount is read and compared."""
+    loyalty_percent(percent)
+    if new <= old:
+        raise ValueError(f"{bundle.title(new)} does not replace {bundle.title(old)}")
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    ends_at = datetime.datetime.combine(ends + datetime.timedelta(days=1), datetime.time(), datetime.timezone.utc)
+    if ends_at <= now:
+        raise ValueError(f"{ends.isoformat()} has passed: give the last day the codes should work")
+    product = edition_product(polar, mapping, new)
+    owners = edition_owners(polar, mapping, old)
+    tag = {"owner_of": release.edition_key(old), "for": release.edition_key(new)}
+    issued = {}
+    for discount in all_items(polar, "/discounts/", []):
+        metadata = discount.get("metadata") or {}
+        if metadata.get("customer_id") and all(metadata.get(key) == value for key, value in tag.items()):
+            issued.setdefault(metadata["customer_id"], discount.get("code") or "?")
+    codes = iter(codes or ())
+    plan = []
+    for customer_id, (email, _) in sorted(owners.items(), key=lambda item: (item[1][0] or "").lower()):
+        if customer_id in issued:
+            plan.append((email, issued[customer_id]))
+            continue
+        plan.append((email, {
+            "type": "percentage", "duration": "once", "basis_points": percent * 100,
+            "name": f"{bundle.title(old)} owners: {percent}% off {bundle.title(new)}",
+            "code": next(codes, None) or f"OWNER{new}" + "".join(secrets.choice(CODE_CHARACTERS) for _ in range(8)),
+            "products": [product["id"]], "max_redemptions": 1, "ends_at": ends_at.isoformat(),
+            "metadata": {"customer_id": customer_id, **tag},
+        }))
+    return plan
+
+
+def issue_loyalty(old, new, polar, mapping, ends, percent=LOYALTY_FLOOR, dry_run=False, **options):
+    """Create the codes loyalty() plans, printing each owner's email and code to stdout as it goes,
+    so a run that stops part way has still shown every code it made; with dry_run, create nothing.
+    Returns the codes created."""
+    plan = loyalty(old, new, polar, mapping, ends, percent, **options)
+    fresh = sum(isinstance(discount, dict) for _, discount in plan)
+    print(f"{bundle.title(old)}: {len(plan)} owners, {len(plan) - fresh} with a code already; "
+          f"{'would create' if dry_run else 'creating'} {fresh} codes for {percent}% off {bundle.title(new)}, "
+          f"one use each, until the end of {ends.isoformat()} UTC", file=sys.stderr)
+    width = max([len("Email"), *(len(email or "?") for email, _ in plan)])
+    print(f"{'Email'.ljust(width)}  Code", flush=True)
+    created = []
+    for email, discount in plan:
+        if not isinstance(discount, dict):
+            code = f"already has one ({discount})"
+        elif dry_run:
+            code = "would get one"
+        else:
+            created.append(polar.call("POST", "/discounts/", discount).get("code") or discount["code"])
+            code = created[-1]
+        print(f"{(email or '?').ljust(width)}  {code}", flush=True)
+    return created
+
+
+def percent_argument(text):
+    try:
+        return loyalty_percent(int(text))
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -545,9 +659,20 @@ def main():
     credited = commands.add_parser("credit")
     credited.add_argument("email", help="the address the single plug-ins were bought with")
     credited.add_argument("--dry-run", action="store_true", help="print the discount and create nothing")
+    loyal = commands.add_parser("loyalty", help="one code per owner of edition OLD, off edition NEW")
+    loyal.add_argument("old", type=int, metavar="OLD", help="the edition whose owners get a code")
+    loyal.add_argument("new", type=int, metavar="NEW", help="the edition the codes take off")
+    loyal.add_argument("--ends", required=True, type=datetime.date.fromisoformat, metavar="YYYY-MM-DD",
+                       help="the last day (UTC) a code works")
+    loyal.add_argument("--percent", type=percent_argument, default=LOYALTY_FLOOR, metavar="N",
+                       help=f"percent off, at least {LOYALTY_FLOOR} (default)")
+    loyal.add_argument("--dry-run", action="store_true", help="print who would get a code and create nothing")
     args = parser.parse_args()
     mapping = json.loads(os.environ.get("POLAR_BENEFITS") or "{}")
     polar = Polar(os.environ.get("POLAR_ACCESS_TOKEN"), os.environ.get("POLAR_SERVER", "sandbox"))
+    if args.command == "loyalty":
+        issue_loyalty(args.old, args.new, polar, mapping, args.ends, args.percent, args.dry_run)
+        return
     if args.command == "credit":
         if code := issue_credit(args.email, polar, mapping, args.dry_run):
             print(code)
