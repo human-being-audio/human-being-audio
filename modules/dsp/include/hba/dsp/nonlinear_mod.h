@@ -45,7 +45,8 @@ class CubicDelayLine {
     }
 
     void clear() noexcept HBA_NONBLOCKING {
-        std::fill(buffer_.begin(), buffer_.end(), 0.0);
+        for (auto& s : buffer_)
+            s = 0.0;
         writePos_ = 0u;
     }
 
