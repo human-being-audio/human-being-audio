@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Build and run the stem renderer (scripts/stems/render_stems.cpp) against factory/showcase, which already
 # knows how to render Tract Form basses, chord pads and license-clean breaks.
-# Usage: build_stems.sh <out-dir> [bpm] [name ...]   (names, e.g. "kick sub lead", render only those stems)
+# Usage: build_stems.sh <out-dir> [bpm] [name ...]   (names, e.g. "kick sub lead" or "hits stabs", render only those)
 set -eu
 here=${0:A:h}
 repo=$(git -C "$here" rev-parse --show-toplevel)

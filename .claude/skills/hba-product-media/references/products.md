@@ -382,5 +382,30 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   cut reads the log's rect, and a gallery item with a different window takes its own `mask` (make_gallery.py).
 - Captions: Corpus's cursor tracks brightness and roughness; Sculpt's picture is the time-sculpture grid with a playhead.
   Details at (640, 520) cut the left text column at the edge, as for Livecut.
+## Aperture (2026-12-08) — a reverb on dry stems; no QA set, the device is cloned from Pole Field
+- A reverb reads only where the source leaves space: on the break every room preset measured L/R correlation 0.95+
+  and the tail sat under the hits. So `build_stems.sh` gained two sparse, room-free stems: `hits` (mono snare on beat 3
+  and rim on beat 1 of every bar) and `stabs` (one-beat chord stabs on beat 1 of every bar, the chords stem's chords,
+  cutoff 1.5 kHz so an octave shimmer above them is new). The other stems carry the showcase synths' small room.
+- Takes (172 BPM, 16 bars, one Aperture on an audio track; `cfg/gen_sets.py` in the work dir): `inhale` hits + Half-Bar
+  Inhale (velvet window synced to 1/2; `shape` -70 % for bars 1-4, 0 by bar 9, +100 % by bar 12) on the Envelope page;
+  `hall` the mono lead + Breathing Vault (Cathedral; Tail `macro5`, Darken `macro1`) on the Space page's Decay EQ view;
+  `halo` stabs + Nonlinear Cathedral (+12 st; `shimmer` 10 % -> 100 % over bars 2-7, `freeze` on at beat 33, off at 48)
+  on the Shimmer page. Offline the Shape lane turns the snare's tail from -22 -> -49 dB (decaying) into -31 -> -25 dB
+  (rising into the downbeat); Freeze holds the tail at about -31 dB where it would fall to -45; the lead comes out at
+  L/R correlation 0.39. Choose shimmer intervals against the freeze: Oct+5th adds D over the Db chord that follows.
+- Measure presets on a stem with the work dir's `tools/ap_take` (ap::Engine, a stem, host-parameter lanes as the set
+  writes them); `ap-render` plays only its own test signals. Octave shimmer on bright saws barely moves the spectrum
+  (their harmonics already hold the octaves); a sine stab showed it (880 Hz +27 dB at Shimmer 100 %).
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-41707274`, root `Aperture`, `nameAttr`
+  `presetName`, lane offset 4 (a disabled sidechain input). State: root attributes `modMatrix` and `macroNames` (JSON
+  array) and an `ApertureModCurves` child with `lane1Curve..lane4Curve`; preset2state prints `@name`, `@modMatrix`,
+  `@macroNames`, `@lane1Curve..@lane4Curve`. Choices are indices (`dvnBeats` 6 = 1/2), toggles 0/1. Mix Lock is a
+  session setting presets never carry.
+- Editor 1280x800 pt; accent #1db5e2 (OKLCH hue 225, sampled), FDN teal hue 188, shimmer violet hue 282. The stage's
+  five stations (Envelope, Space, Shimmer, Tone, Output) open the deck pages; the Space page has a Lines / Decay EQ
+  switch, the Output page holds "Lock Mix (Send mode)". The stage labels Shape as Decay (< -25 %), Plate or Suction
+  (> +25 %).
+
 ## Not yet treated
-- Aperture, Remanence and Crestline: no QA set — clone a device and add profiles.json + preset2state entries first.
+- Remanence and Crestline: no QA set — clone a device and add profiles.json + preset2state entries first.
