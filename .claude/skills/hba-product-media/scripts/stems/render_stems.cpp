@@ -6,6 +6,8 @@
 //   stem-kick.wav    a kick tuned to F1, two-step (beats 1 and 3.5 of every bar), the key of a kick-sub lock
 //   stem-sub.wav     a held F1 sine sub, lightly saturated so small speakers hear its harmonics
 //   stem-lead.wav    mono saw lead on the chords' tones (E4..Ab5), a centred key for stereo parting
+//   stem-hits.wav    dry mono snare on beat 3 and rim on beat 1 of every bar, nothing else: space for a reverb's tail
+//   stem-stabs.wav   dry chord stabs, one beat long on beat 1 of every bar (the chords stem's chords), no room
 // Built by build_stems.sh against factory/showcase. Usage: render_stems <repo-root> <out-dir> [bpm] [name ...]
 // (names such as "kick sub" render only those stems).
 #include "showcase_common.h"
@@ -144,6 +146,80 @@ static std::vector<float> leadStem(double bpm, int bars) {
     return o;
 }
 
+static std::vector<float> hitsStem(double bpm, int bars) {
+    // A dry mono snare (resonant body and band-passed wire noise) on beat 3 and a rim click on beat 1 of every bar:
+    // no room, no other voices, so everything after a hit is the effect's.
+    const int frames = static_cast<int>(std::llround(4.0 * bars * 60.0 / bpm * kSr));
+    std::vector<float> o(static_cast<std::size_t>(frames) * 2u, 0.0f);
+    const double spb = 60.0 / bpm * kSr;
+    std::uint32_t rng = 0x51a7c3d1u;
+    double snEnv = 0.0, snBody = 0.0, snPhase = 0.0, rimEnv = 0.0, rimPhase = 0.0;
+    double bp1 = 0.0, bp2 = 0.0, rb1 = 0.0, rb2 = 0.0;
+    const auto bandpass = [](double x, double f, double q, double& s1, double& s2) {
+        const double g = std::tan(0.5 * kTwoPi * f / kSr), k = 1.0 / q, a1 = 1.0 / (1.0 + g * (g + k));
+        const double v1 = a1 * (s1 + g * (x - s2)), v2 = s2 + g * v1;
+        s1 = 2.0 * v1 - s1;
+        s2 = 2.0 * v2 - s2;
+        return k * v1;
+    };
+    for (int i = 0; i < frames; ++i) {
+        const double inBar = std::fmod(i / spb, 4.0), prev = i ? std::fmod((i - 1) / spb, 4.0) : -1.0;
+        if (prev < 2.0 && inBar >= 2.0) {
+            snEnv = snBody = 1.0;
+            snPhase = 0.0;
+        }
+        if (i == 0 || inBar < prev) {
+            rimEnv = 0.62;
+            rimPhase = 0.0;
+        }
+        rng = rng * 1664525u + 1013904223u;
+        const double n = static_cast<double>(rng) / 2147483648.0 - 1.0;
+        snPhase += 210.0 * (1.0 + 0.55 * snBody) / kSr;
+        rimPhase += 420.0 / kSr;
+        const double wire = bandpass(n, 2400.0, 1.1, bp1, bp2);
+        const double body = std::sin(kTwoPi * snPhase) * snBody * 0.78;
+        const double sn = std::tanh((body + (wire * 0.95 + n * 0.3) * snEnv * 0.85) * 1.35);
+        const double rim = (std::sin(kTwoPi * rimPhase) * 0.45 + bandpass(n, 3200.0, 2.0, rb1, rb2) * 0.9) * rimEnv;
+        const float v = static_cast<float>(sn + rim);
+        o[static_cast<std::size_t>(i) * 2] = v;
+        o[static_cast<std::size_t>(i) * 2 + 1] = v;
+        snEnv *= std::exp(-1.0 / (0.095 * kSr));
+        snBody *= std::exp(-1.0 / (0.042 * kSr));
+        rimEnv *= std::exp(-1.0 / (0.022 * kSr));
+    }
+    return o;
+}
+
+static std::vector<float> stabsStem(double bpm, int bars, const std::array<int, 4> (&prog)[8]) {
+    // One-beat chord stabs on beat 1 of every bar, two bars per chord, with the synth's room off. Darker than the
+    // chords stem (1.5 kHz cutoff), so an octave or fifth shimmer above them is heard as new.
+    const int frames = static_cast<int>(std::llround(4.0 * bars * 60.0 / bpm * kSr));
+    std::vector<float> o(static_cast<std::size_t>(frames) * 2u, 0.0f);
+    LushMpeSynth syn;
+    syn.globalCutoffHz = 1500.0;
+    syn.resonance = 1.0;
+    syn.attackSec = 0.006;
+    syn.releaseSec = 0.18;
+    const double spb = 60.0 / bpm * kSr;
+    for (int i = 0; i < frames; ++i) {
+        const double beat = i / spb;
+        const int bar = static_cast<int>(beat / 4.0);
+        const auto& chord = prog[(bar / 2) % 8];
+        const double inBar = beat - 4.0 * bar, prev = i ? (i - 1) / spb - 4.0 * bar : -1.0;
+        if (prev < 0.0 && inBar >= 0.0)
+            for (int n : chord)
+                syn.noteOn(1, n, 0.85);
+        if (prev < 0.9 && inBar >= 0.9)
+            for (int n : chord)
+                syn.noteOff(1, n);
+        float l = 0, r = 0;
+        syn.tick(l, r, 0.0f);
+        o[static_cast<std::size_t>(i) * 2] = l;
+        o[static_cast<std::size_t>(i) * 2 + 1] = r;
+    }
+    return o;
+}
+
 int main(int argc, char** argv) {
     if (argc < 3)
         return 2;
@@ -186,9 +262,19 @@ int main(int argc, char** argv) {
         masterClip(reese, -16.0, -3.0);
         writeWavFloat32(out / "stem-reese.wav", reese, 48000);
     }
+    const std::array<int, 4> prog[8] = {{53, 56, 60, 63}, {49, 56, 60, 65}, {51, 55, 58, 63}, {48, 55, 58, 64},
+                                        {53, 56, 60, 67}, {49, 56, 61, 65}, {46, 53, 58, 61}, {48, 55, 60, 64}};
+    if (want("hits")) {
+        auto hits = hitsStem(bpm, 16);
+        masterClip(hits, -24.0, -3.0);
+        writeWavFloat32(out / "stem-hits.wav", hits, 48000);
+    }
+    if (want("stabs")) {
+        auto stabs = stabsStem(bpm, 16, prog);
+        masterClip(stabs, -18.0, -3.0);
+        writeWavFloat32(out / "stem-stabs.wav", stabs, 48000);
+    }
     if (want("chords")) {
-        const std::array<int, 4> prog[8] = {{53, 56, 60, 63}, {49, 56, 60, 65}, {51, 55, 58, 63}, {48, 55, 58, 64},
-                                            {53, 56, 60, 67}, {49, 56, 61, 65}, {46, 53, 58, 61}, {48, 55, 60, 64}};
         std::vector<std::array<int, 4>> chords;
         for (const auto& c : prog) {
             chords.push_back(c);

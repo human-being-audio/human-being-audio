@@ -7,6 +7,7 @@
 
 #include <hba/core/value_text.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -260,6 +261,61 @@ template <typename Specs, typename Format, typename SectionOf>
 std::string parameterReferenceJson(std::string_view slug, const Specs& specs, Format&& format, SectionOf&& sectionOf) {
     return parameterReferenceJson(slug, specs, std::forward<Format>(format), std::forward<SectionOf>(sectionOf),
                                   [](const auto&) { return std::string_view(); });
+}
+
+// Each continuous parameter whose text changes when a host's float 0..1 round trip returns its value: empty when
+// none does. The values are each parameter's default, ends and zero, and values as a preset or a typed entry
+// holds them (the text of 33 points across the range, read back with `parse(spec, text)`). The round trip is the
+// one hba::host::withRoundTripSnap settles to: `fromNormalised(spec, toNormalised(spec, value))`, clamped, until
+// it stops moving, so what a host shows is the text of that value.
+template <typename Specs, typename ToNormalised, typename FromNormalised, typename Format, typename Parse>
+std::vector<std::string> roundTripTextProblems(const Specs& specs, ToNormalised&& toNormalised,
+                                               FromNormalised&& fromNormalised, Format&& format, Parse&& parse) {
+    std::vector<std::string> problems;
+    for (const auto& spec : specs) {
+        using Kind = std::remove_cvref_t<decltype(spec.kind)>;
+        if (spec.kind == Kind::toggle || spec.kind == Kind::choice)
+            continue;
+        const float low = static_cast<float>(spec.min);
+        const float high = static_cast<float>(spec.max);
+        const auto inRange = [&](float v) { return std::clamp(v, low, high); };
+        const auto host = [&](float v) {
+            v = inRange(v);
+            for (int step = 0; step < 8; ++step) {
+                const float norm = std::clamp(static_cast<float>(toNormalised(spec, v)), 0.0f, 1.0f);
+                const float next = inRange(static_cast<float>(fromNormalised(spec, norm)));
+                if (next == v)
+                    break;
+                v = next;
+            }
+            return v;
+        };
+        std::vector<float> values{static_cast<float>(spec.def), low, high};
+        if (low < 0.0f && high > 0.0f)
+            values.push_back(0.0f);
+        for (int i = 0; i <= 32; ++i) {
+            const float swept = inRange(static_cast<float>(fromNormalised(spec, static_cast<float>(i) / 32.0f)));
+            if (const std::optional<float> typed = parse(spec, std::string(format(spec, swept))))
+                values.push_back(inRange(*typed));
+        }
+        for (const float value : values) {
+            const std::string text(format(spec, value));
+            const float back = host(value);
+            const std::string shown(format(spec, back));
+            if (shown == text)
+                continue;
+            char numbers[64];
+            std::snprintf(numbers, sizeof numbers, "%.9g", static_cast<double>(value));
+            std::string problem =
+                "parameter \"" + std::string(spec.key) + "\": " + numbers + " reads \"" + text + "\", but ";
+            std::snprintf(numbers, sizeof numbers, "%.9g", static_cast<double>(back));
+            problems.push_back(problem + numbers + ", which a host's float 0..1 round trip returns, reads \"" + shown +
+                               "\". Show the value a host returns as the value it stands for: in formatValue, pass it "
+                               "through hba::core::withoutRoundTripNoise(value, spec.min, spec.max) "
+                               "(hba/core/value_text.h) for noise about zero, or show fewer decimals.");
+        }
+    }
+    return problems;
 }
 
 // What is wrong with the reference at `path` against `json`, the one the table generates: empty when they match.

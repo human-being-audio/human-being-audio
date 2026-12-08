@@ -43,7 +43,7 @@ std::string formatValue(const ParamSpec& s, float value) {
     }
     if (isModSpeed(s.id))
         return std::string(hba::dsp::laneSpeedLabel(static_cast<double>(v)));
-    return hba::core::formatValueText(static_cast<double>(v), valueStyle(s));
+    return hba::core::formatValueText(hba::core::withoutRoundTripNoise(v, s.min, s.max), valueStyle(s));
 }
 
 namespace {

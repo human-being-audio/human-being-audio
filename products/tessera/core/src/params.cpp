@@ -42,7 +42,8 @@ std::string formatValue(const ParamSpec& spec, float real) {
         std::snprintf(buf, sizeof(buf), "%+d oct", oct);
         return oct == 0 ? "0 oct" : std::string(buf);
     }
-    return hba::core::formatValueText(static_cast<double>(v), {spec.unit, spec.min < 0.0f, false});
+    return hba::core::formatValueText(hba::core::withoutRoundTripNoise(v, spec.min, spec.max),
+                                      {spec.unit, spec.min < 0.0f, false});
 }
 
 std::optional<float> parseValue(const ParamSpec& spec, std::string_view text) {

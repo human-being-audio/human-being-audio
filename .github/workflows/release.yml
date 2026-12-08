@@ -184,7 +184,7 @@ jobs:
         if: runner.os == 'macOS'
         with:
           python-version: '3.12'
-      - name: Validate each installed Mac Audio Unit, VST3 and standalone
+      - name: Validate each installed Mac Audio Unit, VST3, CLAP and standalone
         if: runner.os == 'macOS'
         run: |
           python -m pip install --only-binary=:all: pedalboard==0.9.26
@@ -192,9 +192,11 @@ jobs:
             vst3="/Library/Audio/Plug-Ins/VST3/$name.vst3"
             app=""
             if [[ ,$formats, == *,Standalone,* ]]; then app="/Applications/$name.app"; fi
+            clap=""
+            if [[ ,$formats, == *,CLAP,* ]]; then clap="/Library/Audio/Plug-Ins/CLAP/$name.clap"; fi
             python3 factory/release/verify_product.py "$PRODUCT" "$vst3"
             python factory/release/verify_recall.py "$PRODUCT" "$vst3"
-            bash factory/release/validate-installed.sh "$name" "$vst3" "$app"
+            bash factory/release/validate-installed.sh "$name" "$vst3" "$app" "$clap"
           done 3< <(python3 factory/release/release.py plugins "$PRODUCT")
 
       - name: Log in to the Windows signing profile with GitHub OIDC
@@ -204,7 +206,7 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Sign the Windows standalone and VST3 payloads
+      - name: Sign the Windows standalone, VST3 and CLAP payloads
         if: runner.os == 'Windows'
         uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
         with:
@@ -235,24 +237,29 @@ jobs:
           signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
           files: ${{ github.workspace }}\dist\${{ env.WINDOWS_FILE }}
-      - name: Install, verify signatures, validate VST3 and uninstall
+      - name: Install, verify signatures, validate VST3 and CLAP, and uninstall
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./factory/release/windows-test.ps1
 
-      - name: Install the Linux archive and validate each packaged VST3
+      - name: Install the Linux archive with its install.sh and validate each packaged VST3 and CLAP
         if: runner.os == 'Linux'
         run: |
           bash factory/release/linux.sh
-          mkdir -p "$RUNNER_TEMP/installed" "$HOME/.vst3"
+          mkdir -p "$RUNNER_TEMP/installed"
           tar -xzf "dist/$LINUX_FILE" -C "$RUNNER_TEMP/installed"
+          "$RUNNER_TEMP/installed/$NAME/install.sh"
           while IFS=$'\t' read -r -u 3 key name identifier formats; do
-            cp -a "$RUNNER_TEMP/installed/$NAME/VST3/$name.vst3" "$HOME/.vst3/"
+            # standalone-linux.py knows the app's window by its file's name, which ~/.local/bin spells in lower case.
             app=""
             if [[ ,$formats, == *,Standalone,* ]]; then app="$RUNNER_TEMP/installed/$NAME/Standalone/$name"; fi
+            clap=""
+            if [[ ,$formats, == *,CLAP,* ]]; then clap="$HOME/.clap/$name.clap"; fi
             python3 factory/release/verify_product.py "$PRODUCT" "$HOME/.vst3/$name.vst3"
-            bash factory/release/validate-installed.sh "$name" "$HOME/.vst3/$name.vst3" "$app"
+            bash factory/release/validate-installed.sh "$name" "$HOME/.vst3/$name.vst3" "$app" "$clap"
           done 3< <(python3 factory/release/release.py plugins "$PRODUCT")
+          "$RUNNER_TEMP/installed/$NAME/install.sh" --uninstall
+          test ! -e "$HOME/.vst3/$NAME.vst3"
       - name: Hold the Linux plug-ins to the requirements the website prints
         if: runner.os == 'Linux'
         run: |

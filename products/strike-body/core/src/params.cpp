@@ -46,7 +46,7 @@ std::string formatValue(const ParamSpec& spec, float real) {
             std::clamp(static_cast<int>(std::lround(c)), 0, static_cast<int>(spec.choices.size()) - 1));
         return std::string(spec.choices[index]);
     }
-    return hba::core::formatValueText(static_cast<double>(c), spec.style());
+    return hba::core::formatValueText(hba::core::withoutRoundTripNoise(c, spec.min, spec.max), spec.style());
 }
 
 namespace {
