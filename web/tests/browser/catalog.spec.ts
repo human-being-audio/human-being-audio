@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { PRODUCTS, STUDIO } from "../../lib/catalog.ts";
 import { readReleasesForPage } from "../../lib/releases.ts";
 import type { ProductRelease } from "../../lib/releases.ts";
-import { noSideScroll, runSequentially } from "./helpers.ts";
+import { allowPerPage, noSideScroll, runSequentially } from "./helpers.ts";
 
 // What the pages should show, read from GitHub the way the pages read it.
 const readCatalogue = async (): Promise<{
@@ -119,6 +119,7 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
 test("every plug-in page states its facts, offer, files, structured data and install notes", async ({
   page,
 }) => {
+  allowPerPage(PRODUCTS.length);
   const errors: string[] = [];
   page.on("pageerror", (error) => {
     errors.push(error.message);

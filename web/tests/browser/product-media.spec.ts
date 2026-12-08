@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { isProductSlug, PRODUCTS_BY_SLUG } from "../../lib/catalog.ts";
 import { PRODUCT_MEDIA } from "../../lib/media.ts";
-import { runSequentially } from "./helpers.ts";
+import { allowPerPage, runSequentially } from "./helpers.ts";
 
 const readNaturalWidth = (element: SVGElement | HTMLElement): number =>
   element instanceof HTMLImageElement ? element.naturalWidth : 0;
@@ -143,6 +143,7 @@ test("every product with media shows its demo link and screenshot thumbnails", a
   page,
 }) => {
   const entries = Object.entries(PRODUCT_MEDIA);
+  allowPerPage(entries.length);
   await runSequentially(entries, async ([slug, media]) => {
     if (!isProductSlug(slug) || media === undefined) {
       return;
