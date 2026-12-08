@@ -113,6 +113,13 @@
                          ["CrestlineModCurves", "lane3Curve", "lane3Curve"], ["CrestlineModCurves", "lane4Curve", "lane4Curve"]],
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-43727374"
     },
+    "halide": {
+      "vst3": "Halide", "root": "Halide", "nameAttr": "HalidePresetName", "laneOffset": 1,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["HalideCurves", "lane1Curve", "lane1Curve"], ["HalideCurves", "lane2Curve", "lane2Curve"],
+                         ["HalideCurves", "lane3Curve", "lane3Curve"], ["HalideCurves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-486C6465"
+    },
     "prism-vein": {
       "vst3": "Prism Vein", "root": "PrismVein", "nameAttr": "PrismVeinPresetName", "laneOffset": 4,
       "metaAttrs": {"chords": "chords", "modMatrix": "modMatrix", "macroNames": "macroNames"},
