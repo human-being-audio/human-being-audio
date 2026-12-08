@@ -123,11 +123,17 @@ const SupportPage = () => (
               <summary>I can’t reach the email I bought with</summary>
               <div className="faq__body">
                 <p>
-                  Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>{" "}
-                  with that address, roughly when you bought, what you bought,
-                  and your Polar receipt or invoice, or its number. We check
-                  these against your order before we move it to a new address
-                  and get your downloads to you.
+                  If you can still sign in to{" "}
+                  <a href={PORTAL}>your downloads ↗</a>, you can change your
+                  email address yourself in the portal.
+                </p>
+                <p>
+                  Can’t sign in? Email{" "}
+                  <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> with
+                  the address you bought with, roughly when you bought, what you
+                  bought, and your Polar receipt or invoice, or its number. We
+                  check these against your order before we move it to a new
+                  address and get your downloads to you.
                 </p>
                 <p>
                   Have neither? Send the last four digits of the card you paid

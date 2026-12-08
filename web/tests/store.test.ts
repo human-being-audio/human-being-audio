@@ -15,6 +15,7 @@ import {
   storeUnavailable,
 } from "../lib/checkout.ts";
 import type { FetchLike } from "../lib/checkout.ts";
+import { FAQ_CREDIT_PATH, FAQ_PATH } from "../lib/faq.ts";
 import {
   BUNDLE,
   bundleSummary,
@@ -176,6 +177,58 @@ void test("a buyer who lost the email they bought with proves the order before i
     body,
     /Never send a full card number/u,
     "the lost-email answer must tell buyers never to send a full card number"
+  );
+});
+
+void test("a buyer who can still sign in changes their own email in the portal", () => {
+  const support = readFileSync(
+    new URL("../app/support/page.tsx", import.meta.url),
+    "utf-8"
+  );
+  const body =
+    /<summary>I can’t reach the email I bought with<\/summary>(?<body>.*?)<\/details>/su.exec(
+      support
+    )?.groups?.body;
+  assert.ok(
+    body !== undefined,
+    "app/support/page.tsx lost its lost-email answer"
+  );
+  // The store allows email address changes in Polar's customer portal, so a buyer who
+  // can sign in needs no proof of purchase; the proof route is for those who cannot.
+  assert.match(
+    body,
+    /href=\{PORTAL\}[^]*?change\s+your\s+email\s+address\s+yourself\s+in\s+the\s+portal/u,
+    "the lost-email answer must first say that a buyer who can still sign in to their downloads (linked through PORTAL) can change their email address there"
+  );
+  assert.match(
+    body,
+    /Can’t sign in\?/u,
+    "the proof-of-purchase route must stay for buyers who cannot sign in"
+  );
+});
+
+void test("the home page's bundle section states the credit for single plug-ins and links the FAQ's answer", () => {
+  assert.equal(FAQ_CREDIT_PATH, `${FAQ_PATH}#credit`);
+  assert.match(
+    readFileSync(new URL("../app/faq/page.tsx", import.meta.url), "utf-8"),
+    /id="credit"/u,
+    "app/faq/page.tsx's credit answer must keep the id FAQ_CREDIT_PATH links"
+  );
+  const home = readFileSync(
+    new URL("../app/page.tsx", import.meta.url),
+    "utf-8"
+  );
+  const section =
+    /id="buy"(?<body>.*?)<\/section>/su.exec(home)?.groups?.body ?? "";
+  assert.match(
+    section,
+    /counts\s+in\s+full\s+towards\s+\{nameOf\(BUNDLE\)\},\s+up\s+to\s+its\s+price:\s+ask\s+us\s+and\s+we\s+send\s+you\s+a\s+code\s+that\s+works\s+once\./u,
+    "app/page.tsx's bundle section must say what single plug-ins cost counts in full towards the bundle, on request, by a one-use code, as the FAQ's credit answer does"
+  );
+  assert.match(
+    section,
+    /href=\{FAQ_CREDIT_PATH\}/u,
+    "app/page.tsx's credit sentence must link the FAQ's answer through FAQ_CREDIT_PATH"
   );
 });
 
