@@ -14,6 +14,7 @@
 #include <cmath>
 #include <complex>
 #include <memory>
+#include <utility>
 #include <vector>
 
 using namespace cn;
@@ -342,6 +343,57 @@ TEST_CASE("Producer guardrails: LR4 Mono Sub Shield locks sub mono and exact imp
     }
     const double corr = dot / std::sqrt(std::max(1.0e-12, pL * pR));
     CHECK(corr > 0.999);
+}
+
+TEST_CASE("An engine prepared again plays the built-in corpus of its new FFT size and rate", "[engine]") {
+    constexpr int kBlk = 256;
+    constexpr int kBlocks = 48;
+    Params p = Params::defaults();
+    p[ParamId::engineMode] = static_cast<float>(EngineMode::corpus);
+    p[ParamId::corpusWorld] = static_cast<float>(CorpusWorld::glass);
+    p[ParamId::corpusFollow] = 0.0f;
+    p[ParamId::morph] = 1.0f;
+    p[ParamId::mix] = 1.0f;
+
+    const auto render = [&](Engine& eng, double sr) {
+        ModRoutes emptyRoutes{};
+        eng.setRoutes(emptyRoutes);
+        std::vector<float> out;
+        std::vector<float> bufL(kBlk), bufR(kBlk);
+        Transport tr{};
+        double phase = 0.0;
+        for (int b = 0; b < kBlocks; ++b) {
+            for (int i = 0; i < kBlk; ++i) {
+                phase += 110.0 / sr;
+                phase -= std::floor(phase);
+                bufL[static_cast<std::size_t>(i)] = bufR[static_cast<std::size_t>(i)] =
+                    static_cast<float>(0.35 * (2.0 * phase - 1.0));
+            }
+            eng.process(p, tr, bufL.data(), bufR.data(), kBlk);
+            out.insert(out.end(), bufL.begin(), bufL.end());
+            out.insert(out.end(), bufR.begin(), bufR.end());
+        }
+        return out;
+    };
+
+    for (const auto& [sr, fft] : {std::pair{44100.0, 2048}, std::pair{48000.0, 1024}}) {
+        Engine fresh;
+        fresh.prepare(sr, kBlk, fft);
+        const auto expected = render(fresh, sr);
+        REQUIRE(std::any_of(expected.begin(), expected.end(), [](float v) { return std::abs(v) > 1.0e-3f; }));
+
+        // A corpus kept from another rate or FFT size would play at the wrong pitch or length.
+        Engine eng;
+        eng.prepare(48000.0, kBlk, 2048);
+        eng.prepare(sr, kBlk, fft);
+        CHECK(render(eng, sr) == expected);
+        eng.prepare(sr, 512, fft);
+        CHECK(render(eng, sr) == expected);
+        // Back from the other Quality at the same rate, where the engine kept the set it had.
+        eng.prepare(sr, kBlk, fft == 1024 ? 2048 : 1024);
+        eng.prepare(sr, kBlk, fft);
+        CHECK(render(eng, sr) == expected);
+    }
 }
 
 TEST_CASE("Block-size invariance and User WAV corpus build", "[engine]") {
