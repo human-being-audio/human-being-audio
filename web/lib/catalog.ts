@@ -22,7 +22,8 @@ export type SculptureFormId =
   | "spools"
   | "horizon"
   | "pendulum"
-  | "voronoi";
+  | "voronoi"
+  | "octahedron";
 
 export type ProductSlug = keyof typeof studio.products;
 
@@ -650,6 +651,32 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     credits:
       "Includes 36 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
+  halide: {
+    kind: "Wavetable, thru-zero FM & dual nonlinear-filter synthesizer",
+    hue: 278,
+    bpm: 120,
+    form: "octahedron",
+    tagline:
+      "Crystalline wavetables, thru-zero linear FM, ten nonlinear filters and Hadamard space.",
+    alt: "Halide wavetable and thru-zero linear FM polyphonic synthesizer showing its 3D wavetable crystal ribbon, dual nonlinear filter refraction spectrum, ADAA1 shaper curve, stereo bloom vectorscope and deck controls",
+    body: "Twelve polyphonic and MPE voices pair 16 band-limited mip-mapped wavetables and five phase or amplitude modifiers with pitch-stable thru-zero linear FM, balanced ring modulation and six Strike transient exciters. Sculpt through ten nonlinear filter topologies in Series, Parallel, Split or Cross-FB routing around an antiderivative-antialiased inter-stage shaper, clean pitch-locked sub anchor and three-stage Stereo Space.",
+    features: [
+      [
+        "16 mip-mapped wavetables, modifiers & thru-zero linear FM",
+        "Scan 16-frame mip-mapped wavetables with PhaseBend, HardSync, WaveWrap, EdgeXOR and Tilt modifiers, equal-power stereo unison, pitch-stable thru-zero linear FM from Oscillator B, ring modulation and six velocity-shaped Strike transient exciters.",
+      ],
+      [
+        "Ten nonlinear filters & inter-stage ADAA1 shaper",
+        "Route Sine LP 24, Comp LP 24, Edge LP 24, Morph 12, Diode 18, Phase Warp, Comb+, Comb−, BP 24 and HP 24 in Series, Parallel, Split or Cross-FB around a five-mode ADAA1 shaper and audio-rate Filter 1 FM under 1×/2×/4× HIIR oversampling.",
+      ],
+      [
+        "Playable prism stage & three-stage Stereo Space",
+        "Drag directly across the 3D Wavetable Crystal Ribbon, audition chords live with Play M7 and Hold, drag dual filter pole orbs over a live 48-band spectrum, drag WAV stems into your DAW, and polish with Symphonic Ensemble, 6-stage Stereo Phaser and 8-tap Hadamard Crystal Echo.",
+      ],
+    ],
+    credits:
+      "Includes 57 factory presets with eight level-compensated macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+  },
 };
 
 export const isProductSlug = (value: string): value is ProductSlug =>
@@ -718,6 +745,7 @@ export const PRODUCTS_BY_SLUG: Record<ProductSlug, Product> = {
   cutline: buildProduct("cutline"),
   datum: buildProduct("datum"),
   diptych: buildProduct("diptych"),
+  halide: buildProduct("halide"),
   ligature: buildProduct("ligature"),
   lineage: buildProduct("lineage"),
   "livecut-redux": buildProduct("livecut-redux"),
@@ -759,6 +787,7 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   horizon: "Horizon",
   pendulum: "Pendulum",
   voronoi: "Voronoi",
+  octahedron: "Octahedron",
 };
 
 export const SCULPTURE_FORMS: SculptureForm[] = PRODUCTS.map(
@@ -1138,6 +1167,25 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
       "Measured Stereo Coherence Overlap Gain",
       "C² Adaptive Tukey-to-Hann² Windowing",
       "Lowest-Note LR4 Mono Sub Lock & 8×8 Kronecker Halo",
+    ],
+  },
+  {
+    num: "Chapter 21",
+    slug: "halide",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.halide.hue,
+    title:
+      "Crystalline Hybrid Synthesis: Mip-Mapped Wavetables, Thru-Zero Linear FM & Nonlinear Dual Filters",
+    summary:
+      "Build band-limited 16-frame mip-mapped wavetables with phase and amplitude modifiers, pitch-stable thru-zero linear FM, exact small-signal-verified nonlinear ladders, diode, allpass and comb filters, closed-form ADAA1 inter-stage shaping and Hadamard stereo diffusion.",
+    topics: [
+      "Mip-Mapped Wavetables & Phase Modifiers",
+      "Pitch-Stable Thru-Zero Linear FM",
+      "Ten Exact Small-Signal Nonlinear Filter Topologies",
+      "Closed-Form ADAA1 Inter-Stage Shapers",
+      "3-Phase Symphonic Ensemble & 8-Tap Hadamard Echo",
     ],
   },
   {
