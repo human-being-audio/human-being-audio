@@ -1,4 +1,5 @@
 #include <hba/core/param_help.h>
+#include <hba/core/param_math.h>
 #include <hba/core/param_reference.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -148,8 +149,13 @@ TEST_CASE("Section runs place every parameter in the section that starts at or b
 TEST_CASE("A host's float round trip leaves each parameter's text as it was", "[reference]") {
     // An output gain of -24..+12 dB: 0 dB sits at 2/3, which float cannot hold, so a host returns 7.2e-7 dB.
     constexpr std::array<Spec, 1> gain{{{.key = "outputGain", .name = "Output", .min = -24.0f, .max = 12.0f}}};
-    const auto toNormalised = [](const Spec& s, float v) { return (v - s.min) / (s.max - s.min); };
-    const auto fromNormalised = [](const Spec& s, float n) { return s.min + (s.max - s.min) * n; };
+    // The conversions a product's table uses: they work in double, so the noise is the same on every compiler.
+    const auto toNormalised = [](const Spec& s, float v) {
+        return hba::core::toNormalisedLogSkew(v, s.min, s.max, 0.0f, 1.0f, true);
+    };
+    const auto fromNormalised = [](const Spec& s, float n) {
+        return hba::core::fromNormalisedLogSkew(n, s.min, s.max, 0.0f, 1.0f, true);
+    };
     const hba::core::ValueStyle dB{hba::core::Unit::dB, true};
     const auto parse = [&dB](const Spec&, const std::string& text) -> std::optional<float> {
         if (const auto v = hba::core::parseValueText(text, dB))
