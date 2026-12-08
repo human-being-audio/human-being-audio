@@ -898,7 +898,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1596,
         label: "Node C · Phaser-DDL Neuro Split",
-        alt: "Phaser-DDL Neuro Split on the Node C page in the Dual topology: Morph at 85 % and Swirl at 62 % put the orb across the Orbital Morph Arena, and the six-stage Phaser-DDL draws three notches with delays of 316 / 211 ms",
+        alt: "Phaser-DDL Neuro Split on the Node C page in the Dual topology: Morph at 85 % and Swirl at 62 %, the orb in the Orbital Morph Arena at 61 % · 62 %, and the six-stage Phaser-DDL draws three notches with delays of 316 / 211 ms",
       },
       {
         src: "/media/coriolis/gallery/03-cross-fb-cavity.webp",
