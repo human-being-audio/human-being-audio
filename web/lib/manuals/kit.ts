@@ -24,6 +24,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   bench: [1],
   conduit: [1],
   continuum: [1],
+  coriolis: [1, 74],
   crestline: [1, 74],
   cutline: [64],
   datum: [],

@@ -7,7 +7,7 @@ on:
       product:
         description: Product to package
         type: choice
-        options: [livecut-redux, tract-form, pole-field, cutline, torus-glide, strike-body, lineage, datum, prism-vein, ligature, valence, continuum, bench, conduit, diptych, aperture, remanence, crestline, recoil, tessera, halide]
+        options: [livecut-redux, tract-form, pole-field, cutline, torus-glide, strike-body, lineage, datum, prism-vein, ligature, valence, continuum, bench, conduit, diptych, aperture, remanence, crestline, recoil, tessera, halide, coriolis]
         required: true
       publish:
         description: Publish the verified draft immediately

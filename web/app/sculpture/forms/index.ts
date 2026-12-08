@@ -44,6 +44,7 @@ import strata from "./strata.ts";
 import triad from "./triad.ts";
 import tube from "./tube.ts";
 import voronoi from "./voronoi.ts";
+import vortex from "./vortex.ts";
 import wavetable from "./wavetable.ts";
 
 export type ThreeWebGpuModule = typeof ThreeWebGpu;
@@ -141,5 +142,6 @@ export const FORM_BUILDERS: Record<string, FormBuilder> = {
   triad,
   tube,
   voronoi,
+  vortex,
   wavetable,
 };

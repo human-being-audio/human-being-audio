@@ -378,6 +378,24 @@ const GLYPHS: Record<SculptureFormId, ReactNode> = {
       <circle cx="8" cy="8" r="1.6" />
     </>
   ),
+  vortex: (
+    <>
+      <path
+        d="M8 2.2 C11.6 2.2 13.8 5 13.4 8.2 C13 10.6 11 11.8 9.2 11.2"
+        fill="none"
+        strokeLinecap="round"
+        strokeWidth="1.45"
+      />
+      <path
+        d="M8 13.8 C4.4 13.8 2.2 11 2.6 7.8 C3 5.4 5 4.2 6.8 4.8"
+        fill="none"
+        opacity="0.65"
+        strokeLinecap="round"
+        strokeWidth="1.45"
+      />
+      <circle cx="8" cy="8" r="1.65" />
+    </>
+  ),
   wavetable: (
     <>
       <path

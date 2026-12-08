@@ -1,0 +1,53 @@
+# Orbital Morph Arena live drag + Spring physics return + page tour.
+focus 0
+tick 10
+# Drag Morph Orb in Latch mode (arena inner spans x=98..870, y=128..324)
+down 484 226
+drag 680 175
+up 680 175
+tick 10
+# Verify Latch held the dragged Morph (~0.75) & Swirl (~0.76) values
+expect morph 0.75 0.08
+expect swirl 0.76 0.08
+# Arm Spring mode at minimum 60 ms springTime (tests unconditional closed-form stability) -> springs cleanly back
+param springMode 1
+param springTime 60
+tick 5
+down 680 175
+drag 260 280
+up 260 280
+tick 30
+expect morph 0.75 0.08
+expect swirl 0.76 0.08
+# Also test longer 240 ms Spring return
+param springTime 240
+tick 5
+down 680 175
+drag 260 280
+up 260 280
+tick 75
+expect morph 0.75 0.08
+expect swirl 0.76 0.08
+# Verify SYNC pad toggle (centered at x=1072, y=171) and MUTATE button (centered at x=1174, y=114)
+down 1072 171
+up 1072 171
+tick 4
+expect tempoSync 0 0.01
+down 1072 171
+up 1072 171
+tick 4
+expect tempoSync 1 0.01
+down 1174 114
+up 1174 114
+tick 6
+# Visit Routing, Tone, Output, Matrix, and Library cleanly
+focus 4
+tick 10
+focus 5
+tick 10
+focus 6
+tick 10
+focus 7 4
+tick 10
+focus 8
+tick 10

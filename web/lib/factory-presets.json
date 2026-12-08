@@ -1621,5 +1621,87 @@
     ],
     "kind": "presets",
     "total": 57
+  },
+  "coriolis": {
+    "categories": [
+      {
+        "category": "Dreamwave",
+        "presets": ["Slow Orbit Halo", "Velvet Vortex Cloud"]
+      },
+      {
+        "category": "Hip-Hop",
+        "presets": [
+          "Dusty Cavity Tape-Box",
+          "Head-Nod Octa Detune",
+          "Soulful Non-Lin Air",
+          "Vinyl Phaser Pocket"
+        ]
+      },
+      {
+        "category": "IDM",
+        "presets": [
+          "Cross-Matrix Melt",
+          "Env-Morph Glitch Halo",
+          "Micro-Pitch Fractal",
+          "Quad Metric Swirl",
+          "Van der Pol Insect",
+          "Vortex Cycloid Scatter"
+        ]
+      },
+      {
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "Jungle",
+        "presets": [
+          "94 Amens Phaser-DDL",
+          "Breakbeat Doppler Pan",
+          "Non-Lin Jungle Room",
+          "Ragga Micro-Spiral",
+          "Tunable Dub Speaker"
+        ]
+      },
+      {
+        "category": "Neuro",
+        "presets": [
+          "Cross-FB Acid Cavity",
+          "Doppler Growl Whip",
+          "Frozen Neuro Void",
+          "Phaser-DDL Neuro Split",
+          "Reese VDP Snarl",
+          "Sub-Safe Spiral Tear"
+        ]
+      },
+      {
+        "category": "Phonk",
+        "presets": [
+          "Dark Sub-Safe Spiral",
+          "Drift Octa Spread",
+          "Lo-Fi Doppler Ghost",
+          "Memphis Cowbell Cavity"
+        ]
+      },
+      {
+        "category": "Synthwave",
+        "presets": [
+          "80s Symphonic Chorus",
+          "Glass Phaser Pad",
+          "Neon Horizon Swirl",
+          "Outrun Pitch Shimmer"
+        ]
+      },
+      {
+        "category": "Tech House",
+        "presets": [
+          "Ducking Warehouse Halo",
+          "Hypnotic 4-Stage Roll",
+          "Minimal Cavity Box",
+          "Sub-Locked Club Slap"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 36
   }
 }
