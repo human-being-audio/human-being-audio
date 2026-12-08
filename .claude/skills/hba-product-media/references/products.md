@@ -383,7 +383,10 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   bars 10–12). Break Fusion ratchets in the second bar of each two-bar cycle; Neuro F2 Drop on beats 3–4 of every bar.
 - Trigger Auto Bar also runs on Recoil's own clock while Live is stopped, so every set gates it: the `trigger` lane is
   Perform (0) at beat 0 and Auto Bar (0.35) from beat 0.02, and the track's `state` sets `trigger` to 0. Before Play
-  the editor reads Perform; that is the gate, not a missed lane.
+  the editor reads Perform; that is the gate, not a missed lane. Auto Bar keeps firing while Live's transport runs past
+  the clip, so every take sounds past bar 16: cut inside bars 1–16.
+- Read caption numbers off the recorded frames, not `rc_take`: in Live Break Fusion's header reads 11.5 Hz → A2
+  (11.3 Hz before Play), where the offline render printed 9.3 Hz.
 - Measure a preset on a stem with the work dir's `tools/rc_take` (`rc::Engine`, a stem, host-parameter lanes as the
   set writes them; prints per-bar level, hit count, source and the played values); `rc-render` plays only its built-in
   phrases. Presets whose fused pitch measured clean and loud on the break: Break Fusion, Neuro F2 Drop, Liquid Rise,
@@ -401,6 +404,8 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Details at (580, 520) show the station row and the deck's picture and values with whole words, once the take's
   `cover` paints out the top graph's foot (`[580, 520, 1920, 180]`), the description's line ends (`[580, 1108, 120,
   66]`) and, on the Trajectory page, the Cycle and Release menus (`[580, 1390, 60, 72]`).
+- Capture: plug-in window (1240, 540, 1280, 819); Aperture's video `wide`, gallery `session` and badge and Post masks
+  fit these frames unchanged.
 
 ## Valence (2026-12-02) — no QA set; the device is cloned from Tract Form
 - Chords, a pad and a lead, all polyphonic: `cathedral` 43 Saw Stack Cathedral (the bench on Serial 4, its Filter 1 page; Swarm
