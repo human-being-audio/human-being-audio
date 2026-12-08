@@ -2,7 +2,7 @@
     "schemaVersion": 1,
     "product": "halide",
     "name": "Liquid Sine Lead",
-    "category": "Leads & Brass",
+    "category": "Leads",
     "params": {
         "macro1": 0.0,
         "macro2": 0.0,
@@ -234,12 +234,12 @@
         {
             "source": "Macro 6",
             "dest": "filt1Res",
-            "amount": -0.52
+            "amount": -0.66
         },
         {
             "source": "Macro 6",
             "dest": "filt1FmAmt",
-            "amount": 0.38
+            "amount": 0.48
         },
         {
             "source": "Macro 6",
@@ -249,17 +249,17 @@
         {
             "source": "Macro 7",
             "dest": "glideMs",
-            "amount": 0.74
+            "amount": 0.8
         },
         {
             "source": "Macro 7",
-            "dest": "fltAttack",
-            "amount": 0.56
+            "dest": "fltSustain",
+            "amount": 0.85
         },
         {
             "source": "Macro 7",
-            "dest": "ampAttack",
-            "amount": 0.36
+            "dest": "outputGain",
+            "amount": -0.16
         },
         {
             "source": "Macro 8",

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Halide's Optical Prism Hero Stage:
 //   Left (x=24..574, y=12..358): Interactive 16-slice 3D Wavetable Crystal Ribbon & Thru-Zero FM live wave
-//     (drag X for Wave Pos, Y for Warp, Shift+Y for FM Depth, wheel for Wavetable bank, inline Touch/Hold/WAV).
+//     (drag Y for Wave Pos, X for Warp, Shift+X for FM Depth, wheel for Wavetable bank, inline Touch/Hold/WAV).
 //   Right Top (x=590..1256, y=12..224): Dual-Filter Optical Refraction Chamber over live 48-bin output spectrum
 //     (exact Filter 1 amethyst curve, Filter 2 cyan curve, Composite pearl curve, draggable F1 & F2 pole orbs,
 //     clickable Series / Parallel / Split / Cross-FB routing chips).
@@ -80,6 +80,11 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
     }
 
     ~WavetablePrismCanvas() override {
+        if (dragging_) {
+            dragging_ = false;
+            const ParamId xParam = shiftDrag_ ? ParamId::oscBFmAmt : ParamId::oscAWarp;
+            ctx_.model.endPair(xParam, ParamId::oscAPos);
+        }
         if (touching_ || heldTouch_)
             ctx_.model.setTouchPlay(false, 0.5f, 0.5f, 60, 0);
         ctx_.leaveTip(*this);
@@ -109,6 +114,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         k.add(ctx_.model.get(ParamId::oscBRatioMode));
         k.add(ctx_.model.get(ParamId::oscBFmAmt));
         k.add(ctx_.model.get(ParamId::oscBRingAmt));
+        k.add(ctx_.model.get(ParamId::oscBFeedback));
         k.add(ctx_.model.get(ParamId::unisonVoices));
         k.add(ctx_.model.get(ParamId::touchPlay));
         k.add(static_cast<float>(ctx_.model.bounceState()));
@@ -162,6 +168,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         const float warp = std::clamp(played[ParamId::oscAWarp], -1.0f, 1.0f);
         const float fmAmt = std::clamp(played[ParamId::oscBFmAmt], 0.0f, 1.0f);
         const float ringAmt = std::clamp(played[ParamId::oscBRingAmt], 0.0f, 1.0f);
+        const float fbAmt = std::clamp(played[ParamId::oscBFeedback], 0.0f, 1.0f);
         const float restPos = std::clamp(ctx_.model.restParams()[ParamId::oscAPos], 0.0f, 1.0f);
         const double bMult = oscBFreqMultiplier(played[ParamId::oscBPitch], played[ParamId::oscBFine], ratioMode);
         const float energy = sounding ? std::clamp(snap.ampEnvPeak * 0.9f + snap.peakL * 0.4f, 0.0f, 1.0f) : 0.0f;
@@ -272,7 +279,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             if (sounding) {
                 liveWave = snap.oscWave;
             } else {
-                sampleOscDisplayWave(liveWave, tableIdx, pos, modMode, warp, oscBShape, fmAmt, ringAmt, bMult);
+                sampleOscDisplayWave(liveWave, tableIdx, pos, modMode, warp, oscBShape, fmAmt, ringAmt, bMult, fbAmt);
             }
 
             // Subtle vertical baseline rail at active slice
@@ -382,7 +389,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         const float botY = h - botHud;
         hline(canvas, 0.0f, botY, w, ctx_.px(1.0f), t.inkA(0.06f));
         char botBuf[128];
-        std::snprintf(botBuf, sizeof botBuf, "POS %.0f%%   ·   WARP %+.0f%%   ·   UNISON %s×   ·   DRAG POS / WARP",
+        std::snprintf(botBuf, sizeof botBuf, "POS %.0f%%   ·   WARP %+.0f%%   ·   UNISON %s×   ·   DRAG X WARP / Y POS",
                       static_cast<double>(pos * 100.0f), static_cast<double>(warp * 100.0f),
                       std::string(choices::unisonVoices[static_cast<std::size_t>(choiceOf(ctx_, ParamId::unisonVoices))])
                           .c_str());
@@ -427,7 +434,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             ctx_.hoverTip(*this, -1, "Drag out a rendered stereo WAV of the current patch into your DAW.");
         } else {
             ctx_.hoverTip(*this, static_cast<int>(ParamId::oscAPos),
-                          "Drag X for Wave Pos, Y for Warp (Shift+Y for FM Depth). Wheel steps Wavetable bank.");
+                          "Drag Y for Wave Pos across the 16 slices, X for Warp (Shift+X for FM Depth). Double-click "
+                          "resets. Wheel steps Wavetable bank.");
         }
     }
 
@@ -437,6 +445,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        if (dragging_)
+            return;
         ctx_.hideTip();
         const int chip = chipAt(e.position.x, e.position.y);
         if (chip >= 0) {
@@ -455,6 +465,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::oscAPos), e.position);
             return;
         }
+        if (!e.isLeftButton())
+            return;
 
         ctx_.setFocus(Focus::oscA);
         if (e.repeat_click_count >= 2) {
@@ -468,8 +480,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
 
         dragging_ = true;
         shiftDrag_ = e.isShiftDown();
-        const ParamId yParam = shiftDrag_ ? ParamId::oscBFmAmt : ParamId::oscAWarp;
-        ctx_.model.beginPair(ParamId::oscAPos, yParam);
+        const ParamId xParam = shiftDrag_ ? ParamId::oscBFmAmt : ParamId::oscAWarp;
+        ctx_.model.beginPair(xParam, ParamId::oscAPos);
         applyDrag(e.position.x, e.position.y);
 
         if (flagOf(ctx_, ParamId::touchPlay) && !heldTouch_) {
@@ -484,7 +496,9 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         applyDrag(e.position.x, e.position.y);
     }
 
-    void mouseUp(const visage::MouseEvent&) override {
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (!e.isLeftButton())
+            return;
         if (touching_ && !heldTouch_) {
             touching_ = false;
             ctx_.model.setTouchPlay(false, 0.5f, 0.5f, 48, touchChord_);
@@ -492,11 +506,13 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         if (!dragging_)
             return;
         dragging_ = false;
-        const ParamId yParam = shiftDrag_ ? ParamId::oscBFmAmt : ParamId::oscAWarp;
-        ctx_.model.endPair(ParamId::oscAPos, yParam);
+        const ParamId xParam = shiftDrag_ ? ParamId::oscBFmAmt : ParamId::oscAWarp;
+        ctx_.model.endPair(xParam, ParamId::oscAPos);
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
+        if (dragging_)
+            return true;
         if (std::abs(e.wheel_delta_y) < 1.0e-5f)
             return false;
         const int dir = e.wheel_delta_y > 0.0f ? 1 : -1;
@@ -572,18 +588,26 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
     }
 
     void applyDrag(float px, float py) {
+        // Exact inverse of sliceGeometry so the glowing orb stays locked 1:1 under the mouse cursor.
         const float topHud = ctx_.px(34.0f);
         const float botHud = ctx_.px(26.0f);
-        const float padX = ctx_.px(18.0f);
-        const float pw = std::max(16.0f, width() - 2.0f * padX);
-        const float ph = std::max(16.0f, height() - topHud - botHud - ctx_.px(16.0f));
-        const float u = std::clamp((px - padX) / pw, 0.0f, 1.0f);
-        const float v = std::clamp(1.0f - (py - (topHud + ctx_.px(8.0f))) / ph, 0.0f, 1.0f);
-        ctx_.model.set(ParamId::oscAPos, u);
+        const float padX = ctx_.px(14.0f);
+        const float plotX = padX;
+        const float plotY = topHud + ctx_.px(8.0f);
+        const float plotW = std::max(32.0f, width() - 2.0f * padX);
+        const float plotH = std::max(32.0f, height() - topHud - botHud - ctx_.px(16.0f));
+        const float frontY = plotY + 0.82f * plotH;
+        const float backY = plotY + 0.22f * plotH;
+        const float pos = std::clamp((frontY - py) / std::max(16.0f, frontY - backY), 0.0f, 1.0f);
+        const float xL = plotX + lerp(0.02f, 0.14f, pos) * plotW;
+        const float xR = plotX + lerp(0.86f, 0.96f, pos) * plotW;
+        const float xNorm = std::clamp((px - xL) / std::max(16.0f, xR - xL), 0.0f, 1.0f);
+
+        ctx_.model.set(ParamId::oscAPos, pos);
         if (shiftDrag_)
-            ctx_.model.set(ParamId::oscBFmAmt, v);
+            ctx_.model.set(ParamId::oscBFmAmt, xNorm);
         else
-            ctx_.model.set(ParamId::oscAWarp, v * 2.0f - 1.0f);
+            ctx_.model.set(ParamId::oscAWarp, std::clamp((xNorm - 0.5f) / 0.42f, -1.0f, 1.0f));
         redraw();
     }
 
@@ -630,6 +654,12 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
         }
     }
     ~DualFilterRefractionCanvas() override {
+        if (dragOrb_ >= 0) {
+            const ParamId cutId = (dragOrb_ == 1) ? ParamId::filt2Cutoff : ParamId::filt1Cutoff;
+            const ParamId resId = (dragOrb_ == 1) ? ParamId::filt2Res : ParamId::filt1Res;
+            dragOrb_ = -1;
+            ctx_.model.endPair(cutId, resId);
+        }
         ctx_.leaveTip(*this);
         std::erase(ctx_.live, static_cast<Live*>(this));
     }
@@ -874,6 +904,8 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
             return;
         }
 
+        if (dragOrb_ >= 0)
+            return;
         const int orb = nearestOrb(e.position.x, e.position.y);
         const ParamId cutId = (orb == 1) ? ParamId::filt2Cutoff : ParamId::filt1Cutoff;
         const ParamId resId = (orb == 1) ? ParamId::filt2Res : ParamId::filt1Res;
@@ -882,6 +914,8 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
             hba::kit::showControlMenu(ctx_, *this, static_cast<int>(cutId), e.position);
             return;
         }
+        if (!e.isLeftButton())
+            return;
 
         ctx_.setFocus(orb == 1 ? Focus::filter2 : Focus::filter1);
         if (e.repeat_click_count >= 2) {
@@ -903,8 +937,8 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
             applyDrag(e.position.x, e.position.y);
     }
 
-    void mouseUp(const visage::MouseEvent&) override {
-        if (dragOrb_ < 0)
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (dragOrb_ < 0 || !e.isLeftButton())
             return;
         const ParamId cutId = (dragOrb_ == 1) ? ParamId::filt2Cutoff : ParamId::filt1Cutoff;
         const ParamId resId = (dragOrb_ == 1) ? ParamId::filt2Res : ParamId::filt1Res;
@@ -913,6 +947,8 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
+        if (dragOrb_ >= 0)
+            return true;
         if (std::abs(e.wheel_delta_y) < 1.0e-5f)
             return false;
         const int orb = nearestOrb(e.position.x, e.position.y);
@@ -1030,6 +1066,10 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         }
     }
     ~ShaperTransferCard() override {
+        if (dragging_) {
+            dragging_ = false;
+            ctx_.model.endPair(ParamId::driveAmt, ParamId::filt1FmAmt);
+        }
         ctx_.leaveTip(*this);
         std::erase(ctx_.live, static_cast<Live*>(this));
     }
@@ -1152,8 +1192,10 @@ class ShaperTransferCard final : public visage::Frame, public Live {
 
     void mouseMove(const visage::MouseEvent& e) override {
         hoverChip_ = chipAt(e.position.x, e.position.y);
-        ctx_.hoverTip(*this, static_cast<int>(ParamId::driveAmt),
-                      "Click curve chip to select inter-stage ADAA1 shaper. Drag X for Drive, Y for Filter 1 FM.");
+        const bool overFm = isOverFiltFm(e.position.x, e.position.y);
+        ctx_.hoverTip(*this, static_cast<int>(overFm ? ParamId::filt1FmAmt : ParamId::driveAmt),
+                      "Click curve chip to select inter-stage ADAA1 shaper. Drag X for Drive, Y for Filter 1 FM. "
+                      "Double-click resets. Wheel nudges Drive (or Filter FM over gauge / with Shift).");
     }
     void mouseExit(const visage::MouseEvent&) override {
         hoverChip_ = -1;
@@ -1161,6 +1203,8 @@ class ShaperTransferCard final : public visage::Frame, public Live {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        if (dragging_)
+            return;
         ctx_.hideTip();
         const int chip = chipAt(e.position.x, e.position.y);
         if (chip >= 0) {
@@ -1172,10 +1216,21 @@ class ShaperTransferCard final : public visage::Frame, public Live {
             return;
         }
         if (e.isRightButton()) {
-            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::driveAmt), e.position);
+            const ParamId target = isOverFiltFm(e.position.x, e.position.y) ? ParamId::filt1FmAmt : ParamId::driveAmt;
+            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(target), e.position);
             return;
         }
+        if (!e.isLeftButton())
+            return;
         ctx_.setFocus(Focus::filter1);
+        if (e.repeat_click_count >= 2) {
+            ctx_.model.beginPair(ParamId::driveAmt, ParamId::filt1FmAmt);
+            ctx_.model.set(ParamId::driveAmt, specOf(ParamId::driveAmt).def);
+            ctx_.model.set(ParamId::filt1FmAmt, specOf(ParamId::filt1FmAmt).def);
+            ctx_.model.endPair(ParamId::driveAmt, ParamId::filt1FmAmt);
+            redraw();
+            return;
+        }
         dragging_ = true;
         ctx_.model.beginPair(ParamId::driveAmt, ParamId::filt1FmAmt);
         applyDrag(e.position.x, e.position.y);
@@ -1184,14 +1239,31 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         if (dragging_)
             applyDrag(e.position.x, e.position.y);
     }
-    void mouseUp(const visage::MouseEvent&) override {
-        if (!dragging_)
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (!dragging_ || !e.isLeftButton())
             return;
         dragging_ = false;
         ctx_.model.endPair(ParamId::driveAmt, ParamId::filt1FmAmt);
     }
 
+    bool mouseWheel(const visage::MouseEvent& e) override {
+        if (dragging_)
+            return true;
+        if (std::abs(e.wheel_delta_y) < 1.0e-5f)
+            return false;
+        const ParamId target =
+            (e.isShiftDown() || isOverFiltFm(e.position.x, e.position.y)) ? ParamId::filt1FmAmt : ParamId::driveAmt;
+        const float dir = e.wheel_delta_y > 0.0f ? 1.0f : -1.0f;
+        const float cur = ctx_.model.get(target);
+        ctx_.model.beginNudge(target);
+        ctx_.model.set(target, std::clamp(cur + dir * 0.04f, 0.0f, 1.0f));
+        ctx_.model.end(target);
+        redraw();
+        return true;
+    }
+
   private:
+    bool isOverFiltFm(float x, float y) const { return x >= ctx_.px(164.0f) && y >= ctx_.px(64.0f); }
     struct Chip {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         const char* label = "";

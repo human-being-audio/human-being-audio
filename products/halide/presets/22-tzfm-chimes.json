@@ -2,7 +2,7 @@
     "schemaVersion": 1,
     "product": "halide",
     "name": "Zero Chimes",
-    "category": "Plucks & Bells",
+    "category": "Plucks",
     "params": {
         "macro1": 0.0,
         "macro2": 0.0,
@@ -159,12 +159,17 @@
         {
             "source": "Macro 1",
             "dest": "filt1Cutoff",
-            "amount": -0.64
+            "amount": -0.78
         },
         {
             "source": "Macro 1",
             "dest": "filt1Res",
-            "amount": 0.34
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 1",
+            "dest": "oscAPos",
+            "amount": 0.28
         },
         {
             "source": "Macro 1",

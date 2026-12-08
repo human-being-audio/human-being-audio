@@ -2,7 +2,7 @@
     "schemaVersion": 1,
     "product": "halide",
     "name": "Prism Horn",
-    "category": "Leads & Brass",
+    "category": "Leads",
     "params": {
         "macro1": 0.0,
         "macro2": 0.0,
@@ -164,7 +164,7 @@
         {
             "source": "Macro 1",
             "dest": "outputGain",
-            "amount": -0.3
+            "amount": -0.26
         },
         {
             "source": "Macro 1",
@@ -244,17 +244,22 @@
         {
             "source": "Macro 7",
             "dest": "glideMs",
-            "amount": 0.74
+            "amount": 0.8
         },
         {
             "source": "Macro 7",
-            "dest": "fltAttack",
+            "dest": "fltSustain",
             "amount": 0.56
         },
         {
             "source": "Macro 7",
-            "dest": "ampAttack",
-            "amount": 0.36
+            "dest": "filt2Cutoff",
+            "amount": 0.64
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.14
         },
         {
             "source": "Macro 8",

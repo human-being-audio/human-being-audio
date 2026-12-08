@@ -48,6 +48,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     engine_.prepare(sampleRate_, blockSize_);
     engine_.setRoutes(modulation.routes());
     engine_.setModCurves(curves.all());
+    engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
     const int qStep = renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime());
     engine_.setOversamplingOverride(kQualityFactors[static_cast<std::size_t>(qStep)]);
     syncQualityLatency();
@@ -103,7 +104,10 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
                 expr.hasMasterBendSt = true;
             }
         }
-        void onPitchBendRange(float) noexcept {}
+        void onPitchBendRange(float semitones) noexcept {
+            if (member > 0)
+                engine.setMemberBendRange(semitones);
+        }
         void onModWheel(float norm01) noexcept { expr.modWheel = std::clamp(norm01, 0.0f, 1.0f); }
         void onSustain(bool down) noexcept { expr.sustain = down; }
         void onTimbre(float norm01) noexcept {
@@ -120,7 +124,9 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
             else
                 expr.pressure = p;
         }
-        void onPolyAftertouch(int, float norm01) noexcept { onChannelPressure(norm01); }
+        void onPolyAftertouch(int note, float norm01) noexcept {
+            engine.setNotePressure(note, std::clamp(norm01, 0.0f, 1.0f));
+        }
         void onResetControllers() noexcept {
             if (member > 0) {
                 engine.setChannelPitchBend(member, 0.0f);
@@ -128,6 +134,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
                 engine.setChannelPressure(member, 0.0f);
             } else {
                 expr = {};
+                engine.clearNotePressures();
             }
         }
         void onAllNotesOff() noexcept { engine.allNotesOff(); }
@@ -178,6 +185,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (const bool mpeOn = mpe.on(); mpeOn != lastMpe_) {
         lastMpe_ = mpeOn;
         midiParser_.setMpe(mpeOn);
+        engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
         engine_.allNotesOff();
     }
 
@@ -224,6 +232,11 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     curves.reloadFromState();
     modulation.reloadFromState();
     presets.reloadFromState();
+    if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+        mm != nullptr && mm->isThisTheMessageThread())
+        syncQualityLatency();
+    else
+        triggerAsyncUpdate();
     bouncer.invalidate();
 }
 

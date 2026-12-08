@@ -261,30 +261,65 @@ Spectrum buildSpectrum(int tableIdx, int frameIdx) {
 
 std::unique_ptr<WavetableBank> buildWavetableBank() {
     auto bank = std::make_unique<WavetableBank>();
+    // Precompute base unit-circle steps for exact trigonometric recurrence per sample (avoids ~16M sin() calls).
+    std::array<double, kWtSamples> cosBase{};
+    std::array<double, kWtSamples> sinBase{};
+    for (int n = 0; n < kWtSamples; ++n) {
+        const double theta = kTwoPiD * static_cast<double>(n) / static_cast<double>(kWtSamples);
+        cosBase[static_cast<std::size_t>(n)] = std::cos(theta);
+        sinBase[static_cast<std::size_t>(n)] = std::sin(theta);
+    }
+
     for (int ti = 0; ti < kWavetableCount; ++ti) {
         for (int fi = 0; fi < kWtFrames; ++fi) {
             const Spectrum sp = buildSpectrum(ti, fi);
+
+            // Precompute complex harmonic coefficients a_k * cos(phi_k) and a_k * sin(phi_k).
+            std::array<double, kMaxHarm + 1> aCos{};
+            std::array<double, kMaxHarm + 1> aSin{};
+            int activeMaxH = 1;
+            for (int k = 1; k <= kMaxHarm; ++k) {
+                const double a = sp.amp[static_cast<std::size_t>(k)];
+                if (std::abs(a) < 1.0e-7)
+                    continue;
+                aCos[static_cast<std::size_t>(k)] = a * std::cos(sp.phase[static_cast<std::size_t>(k)]);
+                aSin[static_cast<std::size_t>(k)] = a * std::sin(sp.phase[static_cast<std::size_t>(k)]);
+                activeMaxH = k;
+            }
 
             // Render mip 0 first to determine RMS scale for uniform loudness across tables and frames.
             double refRms = 1.0;
             for (int mi = 0; mi < kWtMips; ++mi) {
                 const int maxH = std::max(1, kMaxHarm >> mi);
+                const int loopMax = std::min(maxH, activeMaxH);
+
+                // Lanczos sigma window weights for this mip level.
+                std::array<double, kMaxHarm + 1> wCos{};
+                std::array<double, kMaxHarm + 1> wSin{};
+                for (int k = 1; k <= loopMax; ++k) {
+                    double sigma = 1.0;
+                    if (maxH > 2) {
+                        const double x = kPiD * static_cast<double>(k) / static_cast<double>(maxH + 1);
+                        sigma = std::sin(x) / x;
+                    }
+                    wCos[static_cast<std::size_t>(k)] = aCos[static_cast<std::size_t>(k)] * sigma;
+                    wSin[static_cast<std::size_t>(k)] = aSin[static_cast<std::size_t>(k)] * sigma;
+                }
+
                 std::array<double, kWtSamples> buf{};
                 double sumSq = 0.0;
                 for (int n = 0; n < kWtSamples; ++n) {
-                    const double theta = kTwoPiD * static_cast<double>(n) / static_cast<double>(kWtSamples);
+                    const double c1 = cosBase[static_cast<std::size_t>(n)];
+                    const double s1 = sinBase[static_cast<std::size_t>(n)];
+                    double ck = c1;
+                    double sk = s1;
                     double acc = 0.0;
-                    for (int k = 1; k <= maxH; ++k) {
-                        const double a = sp.amp[static_cast<std::size_t>(k)];
-                        if (std::abs(a) < 1.0e-7)
-                            continue;
-                        // Lanczos sigma window suppresses Gibbs ringing at mip cutoff boundaries.
-                        double sigma = 1.0;
-                        if (maxH > 2) {
-                            const double x = kPiD * static_cast<double>(k) / static_cast<double>(maxH + 1);
-                            sigma = std::sin(x) / x;
-                        }
-                        acc += a * sigma * std::sin(static_cast<double>(k) * theta + sp.phase[static_cast<std::size_t>(k)]);
+                    for (int k = 1; k <= loopMax; ++k) {
+                        // sin(k*theta + phi) = sin(k*theta)*cos(phi) + cos(k*theta)*sin(phi)
+                        acc += sk * wCos[static_cast<std::size_t>(k)] + ck * wSin[static_cast<std::size_t>(k)];
+                        const double nextC = ck * c1 - sk * s1;
+                        sk = sk * c1 + ck * s1;
+                        ck = nextC;
                     }
                     buf[static_cast<std::size_t>(n)] = acc;
                     sumSq += acc * acc;

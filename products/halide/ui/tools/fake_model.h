@@ -24,6 +24,10 @@ class FakeModel final : public Model {
         Preset init;
         bank_.push_back(init);
         applyPreset(init);
+        mpe = [this] { return mpeOn_; };
+        setMpe = [this](bool on) { mpeOn_ = on; };
+        renderQuality = [this] { return renderQ_; };
+        setRenderQuality = [this](int step) { renderQ_ = step; };
     }
 
     float get(ParamId id) const override { return params_[id]; }
@@ -185,6 +189,8 @@ class FakeModel final : public Model {
     int currentIdx_ = 0;
     int openGestures_ = 0;
     bool playing_ = false;
+    bool mpeOn_ = false;
+    int renderQ_ = 0;
     double ppq_ = 0.0;
 };
 

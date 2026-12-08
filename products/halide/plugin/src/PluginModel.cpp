@@ -183,6 +183,28 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         h.add(static_cast<float>(static_cast<unsigned char>(ch)));
     for (float v : preset.params.values)
         h.add(v);
+    for (const auto& r : preset.routes) {
+        h.add(static_cast<float>(r.source));
+        h.add(static_cast<float>(r.dest));
+        h.add(r.amount);
+        h.add(static_cast<float>(r.via));
+        h.add(static_cast<float>(r.map.count));
+        for (int i = 0; i < r.map.count; ++i) {
+            h.add(r.map.points[static_cast<std::size_t>(i)].x);
+            h.add(r.map.points[static_cast<std::size_t>(i)].y);
+            h.add(r.map.points[static_cast<std::size_t>(i)].tension);
+            h.add(static_cast<float>(r.map.points[static_cast<std::size_t>(i)].segment));
+        }
+    }
+    for (const auto& c : preset.curves) {
+        h.add(static_cast<float>(c.count));
+        for (int i = 0; i < c.count; ++i) {
+            h.add(c.points[static_cast<std::size_t>(i)].x);
+            h.add(c.points[static_cast<std::size_t>(i)].y);
+            h.add(c.points[static_cast<std::size_t>(i)].tension);
+            h.add(static_cast<float>(c.points[static_cast<std::size_t>(i)].segment));
+        }
+    }
     key = h.value();
 
     job = [preset]() -> std::array<float, 24> {

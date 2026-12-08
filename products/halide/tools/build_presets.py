@@ -141,7 +141,7 @@ PRESETS = [
     ]),
 
     # ---- Keys & Tines (01..08) ----
-    p("01-silver-tines.json", "Silver Tines", "Keys & Tines", {
+    p("01-silver-tines.json", "Silver Tines", "Keys", {
         "oscATable": "Tine Electric", "oscAPos": 0.28, "oscAModMode": "PhaseBend", "oscAWarp": 0.12,
         "unisonVoices": "2", "unisonDetune": 0.14, "oscBShape": "Soft Bell", "oscBPitch": -4.0,
         "oscBFmAmt": 0.24, "oscBLevel": 0.16, "strikeMode": "Tine", "strikeLevel": 0.28, "strikeTone": 0.74, "strikeDecay": 45.0,
@@ -158,7 +158,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "chorusMix", "amount": 0.42},
     ]),
 
-    p("02-quartz-electric.json", "Quartz Electric", "Keys & Tines", {
+    p("02-quartz-electric.json", "Quartz Electric", "Keys", {
         "oscATable": "Tine Electric", "oscAPos": 0.52, "oscAModMode": "Tilt", "oscAWarp": -0.22,
         "unisonVoices": "1", "oscBShape": "Sine", "oscBPitch": 8.0, "oscBFmAmt": 0.16, "oscBLevel": 0.14,
         "strikeMode": "Mallet", "strikeLevel": 0.24, "strikeTone": 0.52, "strikeDecay": 34.0,
@@ -176,24 +176,24 @@ PRESETS = [
         {"source": "Wheel", "dest": "phaserMix", "amount": 0.42},
     ]),
 
-    p("03-glass-clavinet.json", "Glass Clavinet", "Keys & Tines", {
+    p("03-glass-clavinet.json", "Glass Clavinet", "Keys", {
         "oscATable": "Pluck String", "oscAPos": 0.46, "oscAModMode": "PhaseBend", "oscAWarp": 0.42,
         "unisonVoices": "1", "oscBShape": "Pulse", "oscBPitch": -12.0, "oscBFmAmt": 0.14, "oscBLevel": 0.22,
         "strikeMode": "Pluck", "strikeLevel": 0.34, "strikeTone": 0.78, "strikeDecay": 22.0,
         "filt1Model": "Edge LP 24", "filt1Cutoff": 2800.0, "filt1Res": 0.36, "filt1Shape": 0.62, "filt1EnvAmt": 0.52,
-        "driveMode": "Cubic", "driveAmt": 0.32,
+        "driveMode": "Cubic", "driveAmt": 0.22,
         "filt2Model": "Comb+", "filt2Cutoff": 860.0, "filt2Res": 0.38, "filt2Shape": 0.32,
         "filtRouting": "Parallel", "filtBalance": -0.40,
-        "ampAttack": 1.0, "ampDecay": 340.0, "ampSustain": 0.18, "ampRelease": 140.0,
+        "ampAttack": 1.0, "ampDecay": 340.0, "ampSustain": 0.12, "ampRelease": 140.0,
         "fltAttack": 1.0, "fltDecay": 210.0, "fltSustain": 0.12, "fltRelease": 160.0,
         "chorusMix": 0.10, "phaserMix": 0.24, "phaserRate": 0.65, "echoMix": 0.14, "echoDiv": "1/16",
-        "outputGain": 2.0,
+        "outputGain": 1.0,
     }, [
         {"source": "Velocity", "dest": "filt1Cutoff", "amount": 0.32},
         {"source": "Wheel", "dest": "oscAWarp", "amount": 0.45},
     ]),
 
-    p("04-hollow-celesta.json", "Hollow Celesta", "Keys & Tines", {
+    p("04-hollow-celesta.json", "Hollow Celesta", "Keys", {
         "oscATable": "Hollow Organ", "oscAPos": 0.62, "oscAModMode": "Clean", "oscAWarp": 0.0,
         "unisonVoices": "2", "unisonDetune": 0.12, "oscBShape": "Soft Bell", "oscBPitch": 0.0,
         "oscBFmAmt": 0.34, "oscBLevel": 0.18, "strikeMode": "Tine", "strikeLevel": 0.32, "strikeTone": 0.84, "strikeDecay": 54.0,
@@ -210,7 +210,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "echoDiffusion", "amount": 0.42},
     ]),
 
-    p("05-velvet-epiano.json", "Velvet Keys", "Keys & Tines", {
+    p("05-velvet-epiano.json", "Velvet Keys", "Keys", {
         "oscATable": "Crystal Glass", "oscAPos": 0.18, "oscAModMode": "Tilt", "oscAWarp": -0.18,
         "unisonVoices": "3", "unisonDetune": 0.18, "oscBShape": "Sine", "oscBPitch": -12.0,
         "oscBFmAmt": 0.28, "oscBLevel": 0.20, "strikeMode": "Tine", "strikeLevel": 0.18, "strikeTone": 0.68,
@@ -225,7 +225,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.45},
     ]),
 
-    p("06-halide-piano.json", "Halide Grand", "Keys & Tines", {
+    p("06-halide-piano.json", "Halide Grand", "Keys", {
         "oscATable": "Pluck String", "oscAPos": 0.22, "oscAModMode": "Clean", "oscAWarp": 0.0,
         "unisonVoices": "2", "unisonDetune": 0.10, "oscBShape": "Tri" if False else "Triangle", "oscBPitch": -16.0,
         "oscBFmAmt": 0.12, "oscBLevel": 0.34, "strikeMode": "Mallet", "strikeLevel": 0.28, "strikeTone": 0.62, "strikeDecay": 28.0,
@@ -242,7 +242,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "echoMix", "amount": 0.38},
     ]),
 
-    p("07-organ-drawbars.json", "Prism Organ", "Keys & Tines", {
+    p("07-organ-drawbars.json", "Prism Organ", "Keys", {
         "oscATable": "Hollow Organ", "oscAPos": 0.44, "oscAModMode": "Tilt", "oscAWarp": 0.20,
         "unisonVoices": "2", "unisonDetune": 0.16, "oscBShape": "Super 3", "oscBPitch": -12.0,
         "oscBFmAmt": 0.08, "oscBLevel": 0.32, "strikeMode": "Mallet", "strikeLevel": 0.14, "strikeDecay": 14.0,
@@ -260,7 +260,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "driveAmt", "amount": 0.38},
     ]),
 
-    p("08-frozen-harpsi.json", "Frozen Harpsi", "Keys & Tines", {
+    p("08-frozen-harpsi.json", "Frozen Harpsi", "Keys", {
         "oscATable": "Pluck String", "oscAPos": 0.74, "oscAModMode": "HardSync", "oscAWarp": 0.26,
         "unisonVoices": "2", "unisonDetune": 0.14, "oscBShape": "Saw", "oscBPitch": 0.0,
         "oscBFmAmt": 0.18, "oscBRingAmt": 0.16, "oscBLevel": 0.18,
@@ -278,7 +278,7 @@ PRESETS = [
     ]),
 
     # ---- Lush Pads (09..16) ----
-    p("09-ultraviolet-veil.json", "Ultraviolet Veil", "Lush Pads", {
+    p("09-ultraviolet-veil.json", "Ultraviolet Veil", "Pads", {
         "oscATable": "Transwave Air", "oscAPos": 0.36, "oscAModMode": "PhaseBend", "oscAWarp": 0.22,
         "unisonVoices": "5", "unisonDetune": 0.44, "oscBShape": "Formant", "oscBPitch": -12.0,
         "oscBFmAmt": 0.14, "oscBLevel": 0.22, "strikeMode": "Breath", "strikeLevel": 0.14, "strikeDecay": 220.0,
@@ -299,7 +299,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.52},
     ]),
 
-    p("10-cathedral-choir.json", "Cathedral Choir", "Lush Pads", {
+    p("10-cathedral-choir.json", "Cathedral Choir", "Pads", {
         "oscATable": "Formant Choir", "oscAPos": 0.42, "oscAModMode": "Tilt", "oscAWarp": 0.14,
         "unisonVoices": "5", "unisonDetune": 0.38, "oscBShape": "Formant", "oscBPitch": -16.0,
         "oscBFmAmt": 0.10, "oscBLevel": 0.26, "strikeMode": "Breath", "strikeLevel": 0.18, "strikeDecay": 260.0,
@@ -319,7 +319,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt2Res", "amount": 0.38},
     ]),
 
-    p("11-nordic-strings.json", "Solstice Strings", "Lush Pads", {
+    p("11-nordic-strings.json", "Solstice Strings", "Pads", {
         "oscATable": "Pulse Lush", "oscAPos": 0.38, "oscAModMode": "PhaseBend", "oscAWarp": 0.28,
         "unisonVoices": "5", "unisonDetune": 0.46, "oscBShape": "Saw", "oscBPitch": -16.0,
         "oscBFmAmt": 0.06, "oscBLevel": 0.24, "strikeMode": "Bow", "strikeLevel": 0.16, "strikeDecay": 180.0,
@@ -338,7 +338,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.50},
     ]),
 
-    p("12-polar-shimmer.json", "Polar Shimmer", "Lush Pads", {
+    p("12-polar-shimmer.json", "Polar Shimmer", "Pads", {
         "oscATable": "Crystal Glass", "oscAPos": 0.54, "oscAModMode": "WaveWrap", "oscAWarp": 0.24,
         "unisonVoices": "3", "unisonDetune": 0.34, "oscBShape": "Feedback", "oscBPitch": -12.0,
         "oscBFmAmt": 0.26, "oscBFeedback": 0.32, "oscBLevel": 0.14,
@@ -358,7 +358,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt2Res", "amount": 0.36},
     ]),
 
-    p("13-obsidian-drift.json", "Obsidian Drift", "Lush Pads", {
+    p("13-obsidian-drift.json", "Obsidian Drift", "Pads", {
         "oscATable": "Analog Pure", "oscAPos": 0.48, "oscAModMode": "Tilt", "oscAWarp": -0.34,
         "unisonVoices": "5", "unisonDetune": 0.42, "oscBShape": "Sine", "oscBPitch": -24.0,
         "oscBFmAmt": 0.16, "oscBLevel": 0.28,
@@ -378,7 +378,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.56},
     ]),
 
-    p("14-liquid-aurora.json", "Liquid Aurora", "Lush Pads", {
+    p("14-liquid-aurora.json", "Liquid Aurora", "Pads", {
         "oscATable": "Liquid Metal", "oscAPos": 0.34, "oscAModMode": "WaveWrap", "oscAWarp": 0.28,
         "unisonVoices": "3", "unisonDetune": 0.32, "oscBShape": "Super 3", "oscBPitch": -12.0,
         "oscBFmAmt": 0.22, "oscBLevel": 0.18,
@@ -397,7 +397,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "oscAWarp", "amount": 0.46},
     ]),
 
-    p("15-velvet-nebula.json", "Velvet Nebula", "Lush Pads", {
+    p("15-velvet-nebula.json", "Velvet Nebula", "Pads", {
         "oscATable": "Resonant Sweep", "oscAPos": 0.44, "oscAModMode": "PhaseBend", "oscAWarp": -0.18,
         "unisonVoices": "5", "unisonDetune": 0.40, "oscBShape": "Sine", "oscBPitch": -16.0,
         "oscBFmAmt": 0.12, "oscBLevel": 0.22, "strikeMode": "Breath", "strikeLevel": 0.22, "strikeDecay": 280.0,
@@ -416,7 +416,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Res", "amount": 0.40},
     ]),
 
-    p("16-cobalt-glass.json", "Cobalt Glass", "Lush Pads", {
+    p("16-cobalt-glass.json", "Cobalt Glass", "Pads", {
         "oscATable": "Digital Glaze", "oscAPos": 0.38, "oscAModMode": "EdgeXOR", "oscAWarp": 0.16,
         "unisonVoices": "3", "unisonDetune": 0.28, "oscBShape": "Soft Bell", "oscBPitch": -8.0,
         "oscBFmAmt": 0.18, "oscBRingAmt": 0.14, "oscBLevel": 0.16,
@@ -434,7 +434,7 @@ PRESETS = [
     ]),
 
     # ---- Plucks & Bells (17..24) ----
-    p("17-comb-marimba.json", "Comb Marimba", "Plucks & Bells", {
+    p("17-comb-marimba.json", "Comb Marimba", "Plucks", {
         "oscATable": "Pluck String", "oscAPos": 0.26, "oscAModMode": "Clean", "oscAWarp": 0.0,
         "unisonVoices": "1", "oscBShape": "Soft Bell", "oscBPitch": -8.0, "oscBFmAmt": 0.20, "oscBLevel": 0.12,
         "strikeMode": "Mallet", "strikeLevel": 0.46, "strikeTone": 0.62, "strikeDecay": 26.0,
@@ -451,7 +451,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt2Res", "amount": 0.32},
     ]),
 
-    p("18-glacier-bells.json", "Glacier Bells", "Plucks & Bells", {
+    p("18-glacier-bells.json", "Glacier Bells", "Plucks", {
         "oscATable": "Metallic Bell", "oscAPos": 0.48, "oscAModMode": "WaveWrap", "oscAWarp": 0.16,
         "unisonVoices": "2", "unisonDetune": 0.14, "oscBShape": "Soft Bell", "oscBPitch": 4.0,
         "oscBFmAmt": 0.44, "oscBLevel": 0.18, "strikeMode": "Tine", "strikeLevel": 0.38, "strikeTone": 0.88, "strikeDecay": 48.0,
@@ -468,7 +468,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "echoDiffusion", "amount": 0.42},
     ]),
 
-    p("19-koto-prism.json", "Koto Prism", "Plucks & Bells", {
+    p("19-koto-prism.json", "Koto Prism", "Plucks", {
         "oscATable": "Pluck String", "oscAPos": 0.62, "oscAModMode": "PhaseBend", "oscAWarp": 0.48,
         "unisonVoices": "1", "oscBShape": "Triangle", "oscBPitch": -12.0, "oscBFmAmt": 0.26, "oscBLevel": 0.14,
         "strikeMode": "Pluck", "strikeLevel": 0.44, "strikeTone": 0.76, "strikeDecay": 28.0,
@@ -485,7 +485,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.42},
     ]),
 
-    p("20-crystal-harp.json", "Crystal Harp", "Plucks & Bells", {
+    p("20-crystal-harp.json", "Crystal Harp", "Plucks", {
         "oscATable": "Crystal Glass", "oscAPos": 0.42, "oscAModMode": "Clean", "oscAWarp": 0.0,
         "unisonVoices": "2", "unisonDetune": 0.16, "oscBShape": "Sine", "oscBPitch": -12.0,
         "oscBFmAmt": 0.22, "oscBLevel": 0.18, "strikeMode": "Pluck", "strikeLevel": 0.30, "strikeTone": 0.72, "strikeDecay": 32.0,
@@ -501,7 +501,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "echoMix", "amount": 0.40},
     ]),
 
-    p("21-kalimba-spark.json", "Kalimba Spark", "Plucks & Bells", {
+    p("21-kalimba-spark.json", "Kalimba Spark", "Plucks", {
         "oscATable": "Woody Reed", "oscAPos": 0.32, "oscAModMode": "Tilt", "oscAWarp": -0.24,
         "unisonVoices": "1", "oscBShape": "Soft Bell", "oscBPitch": 0.0, "oscBFmAmt": 0.28, "oscBLevel": 0.14,
         "strikeMode": "Tine", "strikeLevel": 0.42, "strikeTone": 0.78, "strikeDecay": 36.0,
@@ -517,7 +517,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Res", "amount": 0.36},
     ]),
 
-    p("22-tzfm-chimes.json", "Zero Chimes", "Plucks & Bells", {
+    p("22-tzfm-chimes.json", "Zero Chimes", "Plucks", {
         "oscATable": "Crystal Glass", "oscAPos": 0.14, "oscAModMode": "Clean", "oscAWarp": 0.0,
         "unisonVoices": "2", "unisonDetune": 0.12, "oscBShape": "Sine", "oscBPitch": -4.0,
         "oscBFmAmt": 0.52, "oscBLevel": 0.12, "strikeMode": "Tine", "strikeLevel": 0.28, "strikeTone": 0.90, "strikeDecay": 42.0,
@@ -533,7 +533,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.42},
     ]),
 
-    p("23-muted-mallet.json", "Muted Mallet", "Plucks & Bells", {
+    p("23-muted-mallet.json", "Muted Mallet", "Plucks", {
         "oscATable": "Analog Pure", "oscAPos": 0.18, "oscAModMode": "Tilt", "oscAWarp": -0.28,
         "unisonVoices": "2", "unisonDetune": 0.18, "oscBShape": "Triangle", "oscBPitch": -16.0,
         "oscBFmAmt": 0.14, "oscBLevel": 0.20, "strikeMode": "Mallet", "strikeLevel": 0.36, "strikeTone": 0.46, "strikeDecay": 24.0,
@@ -549,7 +549,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.48},
     ]),
 
-    p("24-steel-pendulum.json", "Steel Pendulum", "Plucks & Bells", {
+    p("24-steel-pendulum.json", "Steel Pendulum", "Plucks", {
         "oscATable": "Metallic Bell", "oscAPos": 0.64, "oscAModMode": "EdgeXOR", "oscAWarp": 0.24,
         "unisonVoices": "1", "oscBShape": "Feedback", "oscBPitch": 0.0, "oscBFmAmt": 0.34, "oscBRingAmt": 0.28,
         "oscBFeedback": 0.28, "oscBLevel": 0.14, "strikeMode": "Pluck", "strikeLevel": 0.36, "strikeTone": 0.84, "strikeDecay": 32.0,
@@ -566,7 +566,7 @@ PRESETS = [
     ]),
 
     # ---- Leads & Brass (25..32) ----
-    p("25-liquid-sine-lead.json", "Liquid Sine Lead", "Leads & Brass", {
+    p("25-liquid-sine-lead.json", "Liquid Sine Lead", "Leads", {
         "voiceMode": "Legato", "glideMode": "Legato", "glideMs": 68.0,
         "oscATable": "Sync Edge", "oscAPos": 0.42, "oscAModMode": "PhaseBend", "oscAWarp": 0.22,
         "unisonVoices": "2", "unisonDetune": 0.18, "oscBShape": "Sine", "oscBPitch": -12.0,
@@ -585,7 +585,7 @@ PRESETS = [
         {"source": "Pressure", "dest": "filt1Res", "amount": 0.24},
     ]),
 
-    p("26-brass-horizon.json", "Brass Horizon", "Leads & Brass", {
+    p("26-brass-horizon.json", "Brass Horizon", "Leads", {
         "voiceMode": "Poly", "glideMs": 18.0,
         "oscATable": "Brass Horn", "oscAPos": 0.48, "oscAModMode": "Tilt", "oscAWarp": 0.24,
         "unisonVoices": "3", "unisonDetune": 0.28, "oscBShape": "Saw", "oscBPitch": -16.0,
@@ -602,7 +602,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.48},
     ]),
 
-    p("27-sync-blade.json", "Sync Blade", "Leads & Brass", {
+    p("27-sync-blade.json", "Sync Blade", "Leads", {
         "voiceMode": "Legato", "glideMode": "Legato", "glideMs": 55.0,
         "oscATable": "Sync Edge", "oscAPos": 0.58, "oscAModMode": "HardSync", "oscAWarp": 0.42,
         "unisonVoices": "2", "unisonDetune": 0.22, "oscBShape": "Saw", "oscBPitch": -16.0,
@@ -621,7 +621,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "oscAWarp", "amount": 0.48},
     ]),
 
-    p("28-glass-flute.json", "Glass Flute", "Leads & Brass", {
+    p("28-glass-flute.json", "Glass Flute", "Leads", {
         "voiceMode": "Legato", "glideMode": "Legato", "glideMs": 42.0,
         "oscATable": "Woody Reed", "oscAPos": 0.22, "oscAModMode": "Clean", "oscAWarp": 0.0,
         "unisonVoices": "1", "oscBShape": "Sine", "oscBPitch": -12.0, "oscBFmAmt": 0.14, "oscBLevel": 0.16,
@@ -639,7 +639,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "oscAPos", "amount": 0.42},
     ]),
 
-    p("29-prism-trumpet.json", "Prism Horn", "Leads & Brass", {
+    p("29-prism-trumpet.json", "Prism Horn", "Leads", {
         "voiceMode": "Legato", "glideMode": "Legato", "glideMs": 36.0,
         "oscATable": "Brass Horn", "oscAPos": 0.62, "oscAModMode": "PhaseBend", "oscAWarp": 0.28,
         "unisonVoices": "2", "unisonDetune": 0.16, "oscBShape": "Formant", "oscBPitch": -16.0,
@@ -657,7 +657,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.48},
     ]),
 
-    p("30-neon-glide.json", "Neon Glide", "Leads & Brass", {
+    p("30-neon-glide.json", "Neon Glide", "Leads", {
         "voiceMode": "Legato", "glideMode": "Legato", "glideMs": 74.0,
         "oscATable": "Pulse Lush", "oscAPos": 0.54, "oscAModMode": "PhaseBend", "oscAWarp": 0.32,
         "unisonVoices": "5", "unisonDetune": 0.46, "oscBShape": "Saw", "oscBPitch": -12.0,
@@ -674,7 +674,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "unisonDetune", "amount": 0.36},
     ]),
 
-    p("31-fm-soloist.json", "Zero Soloist", "Leads & Brass", {
+    p("31-fm-soloist.json", "Zero Soloist", "Leads", {
         "voiceMode": "Legato", "glideMode": "Legato", "glideMs": 58.0,
         "oscATable": "Analog Pure", "oscAPos": 0.24, "oscAModMode": "Clean", "oscAWarp": 0.0,
         "unisonVoices": "2", "unisonDetune": 0.14, "oscBShape": "Feedback", "oscBPitch": -12.0,
@@ -691,7 +691,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "oscBFeedback", "amount": 0.48},
     ]),
 
-    p("32-phase-reed.json", "Phase Reed", "Leads & Brass", {
+    p("32-phase-reed.json", "Phase Reed", "Leads", {
         "voiceMode": "Legato", "glideMode": "Legato", "glideMs": 46.0,
         "oscATable": "Woody Reed", "oscAPos": 0.56, "oscAModMode": "Tilt", "oscAWarp": 0.28,
         "unisonVoices": "2", "unisonDetune": 0.18, "oscBShape": "Formant", "oscBPitch": -16.0,
@@ -708,7 +708,7 @@ PRESETS = [
     ]),
 
     # ---- Modern Bass (33..40) ----
-    p("33-sub-crystal.json", "Sub Crystal", "Modern Bass", {
+    p("33-sub-crystal.json", "Sub Crystal", "Bass", {
         "voiceMode": "Mono", "glideMode": "Legato", "glideMs": 32.0,
         "oscATable": "Sub Fold", "oscAPos": 0.34, "oscAModMode": "PhaseBend", "oscAWarp": 0.18,
         "unisonVoices": "1", "oscBShape": "Sine", "oscBPitch": -16.0, "oscBFmAmt": 0.18, "oscBLevel": 0.22,
@@ -725,7 +725,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.54},
     ]),
 
-    p("34-diode-acid.json", "Diode Acid", "Modern Bass", {
+    p("34-diode-acid.json", "Diode Acid", "Bass", {
         "voiceMode": "Legato", "glideMode": "Legato", "glideMs": 52.0,
         "oscATable": "Analog Pure", "oscAPos": 0.68, "oscAModMode": "PhaseBend", "oscAWarp": 0.24,
         "unisonVoices": "1", "oscBShape": "Saw", "oscBPitch": -16.0, "oscBFmAmt": 0.06, "oscBLevel": 0.26,
@@ -741,7 +741,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "driveAmt", "amount": 0.34},
     ]),
 
-    p("35-fm-donk-bass.json", "Zero House Bass", "Modern Bass", {
+    p("35-fm-donk-bass.json", "Zero House Bass", "Bass", {
         "voiceMode": "Mono", "glideMs": 14.0,
         "oscATable": "Analog Pure", "oscAPos": 0.12, "oscAModMode": "Clean", "oscAWarp": 0.0,
         "unisonVoices": "1", "oscBShape": "Sine", "oscBPitch": -12.0, "oscBFmAmt": 0.42, "oscBLevel": 0.12,
@@ -759,7 +759,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.48},
     ]),
 
-    p("36-quartic-reese.json", "Quartic Reese", "Modern Bass", {
+    p("36-quartic-reese.json", "Quartic Reese", "Bass", {
         "voiceMode": "Legato", "glideMode": "Legato", "glideMs": 88.0,
         "oscATable": "Analog Pure", "oscAPos": 0.58, "oscAModMode": "Tilt", "oscAWarp": 0.22,
         "unisonVoices": "5", "unisonDetune": 0.54, "oscBShape": "Saw", "oscBPitch": -16.0, "oscBFine": 9.0,
@@ -778,7 +778,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.52},
     ]),
 
-    p("37-wavewrap-growl.json", "Wrap Growl", "Modern Bass", {
+    p("37-wavewrap-growl.json", "Wrap Growl", "Bass", {
         "voiceMode": "Legato", "glideMode": "Legato", "glideMs": 64.0,
         "oscATable": "Sub Fold", "oscAPos": 0.48, "oscAModMode": "WaveWrap", "oscAWarp": 0.46,
         "unisonVoices": "2", "unisonDetune": 0.26, "oscBShape": "Feedback", "oscBPitch": -16.0,
@@ -798,7 +798,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1FmAmt", "amount": 0.44},
     ]),
 
-    p("38-comb-neuro.json", "Comb Neuro", "Modern Bass", {
+    p("38-comb-neuro.json", "Comb Neuro", "Bass", {
         "voiceMode": "Legato", "glideMode": "Legato", "glideMs": 72.0,
         "oscATable": "Sync Edge", "oscAPos": 0.46, "oscAModMode": "PhaseBend", "oscAWarp": 0.34,
         "unisonVoices": "3", "unisonDetune": 0.38, "oscBShape": "Saw", "oscBPitch": -16.0,
@@ -817,7 +817,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt2Res", "amount": 0.34},
     ]),
 
-    p("39-velvet-low.json", "Velvet Low", "Modern Bass", {
+    p("39-velvet-low.json", "Velvet Low", "Bass", {
         "voiceMode": "Mono", "glideMode": "Legato", "glideMs": 28.0,
         "oscATable": "Analog Pure", "oscAPos": 0.26, "oscAModMode": "Tilt", "oscAWarp": -0.24,
         "unisonVoices": "1", "oscBShape": "Triangle", "oscBPitch": -24.0, "oscBFmAmt": 0.08, "oscBLevel": 0.32,
@@ -832,7 +832,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.56},
     ]),
 
-    p("40-rubber-pluck.json", "Rubber Pluck", "Modern Bass", {
+    p("40-rubber-pluck.json", "Rubber Pluck", "Bass", {
         "voiceMode": "Mono", "glideMs": 12.0,
         "oscATable": "Pulse Lush", "oscAPos": 0.34, "oscAModMode": "PhaseBend", "oscAWarp": 0.26,
         "unisonVoices": "2", "unisonDetune": 0.16, "oscBShape": "Pulse", "oscBPitch": -16.0,
@@ -850,7 +850,7 @@ PRESETS = [
     ]),
 
     # ---- Chords & Stabs (41..48) ----
-    p("41-dub-quartz-stab.json", "Dub Quartz Stab", "Chords & Stabs", {
+    p("41-dub-quartz-stab.json", "Dub Quartz Stab", "Chords", {
         "oscATable": "Resonant Sweep", "oscAPos": 0.38, "oscAModMode": "PhaseBend", "oscAWarp": 0.20,
         "unisonVoices": "2", "unisonDetune": 0.24, "oscBShape": "Saw", "oscBPitch": -16.0,
         "oscBFmAmt": 0.12, "oscBLevel": 0.22,
@@ -869,7 +869,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.44},
     ]),
 
-    p("42-chrome-house.json", "Chrome House", "Chords & Stabs", {
+    p("42-chrome-house.json", "Chrome House", "Chords", {
         "oscATable": "Tine Electric", "oscAPos": 0.54, "oscAModMode": "PhaseBend", "oscAWarp": 0.28,
         "unisonVoices": "2", "unisonDetune": 0.22, "oscBShape": "Soft Bell", "oscBPitch": -12.0,
         "oscBFmAmt": 0.24, "oscBLevel": 0.20, "strikeMode": "Tine", "strikeLevel": 0.20, "strikeDecay": 26.0,
@@ -884,7 +884,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.50},
     ]),
 
-    p("43-garage-organ.json", "Garage Organ", "Chords & Stabs", {
+    p("43-garage-organ.json", "Garage Organ", "Chords", {
         "oscATable": "Hollow Organ", "oscAPos": 0.36, "oscAModMode": "Clean", "oscAWarp": 0.0,
         "unisonVoices": "1", "oscBShape": "Sine", "oscBPitch": -12.0, "oscBFmAmt": 0.16, "oscBLevel": 0.26,
         "strikeMode": "Mallet", "strikeLevel": 0.24, "strikeDecay": 18.0,
@@ -899,7 +899,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "oscAPos", "amount": 0.46},
     ]),
 
-    p("44-prism-brass-stab.json", "Prism Brass Stab", "Chords & Stabs", {
+    p("44-prism-brass-stab.json", "Prism Brass Stab", "Chords", {
         "oscATable": "Brass Horn", "oscAPos": 0.64, "oscAModMode": "Tilt", "oscAWarp": 0.30,
         "unisonVoices": "3", "unisonDetune": 0.32, "oscBShape": "Saw", "oscBPitch": -16.0,
         "oscBFmAmt": 0.12, "oscBLevel": 0.28,
@@ -915,7 +915,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.48},
     ]),
 
-    p("45-crystal-swell.json", "Crystal Swell", "Chords & Stabs", {
+    p("45-crystal-swell.json", "Crystal Swell", "Chords", {
         "oscATable": "Digital Glaze", "oscAPos": 0.44, "oscAModMode": "PhaseBend", "oscAWarp": 0.22,
         "unisonVoices": "3", "unisonDetune": 0.30, "oscBShape": "Soft Bell", "oscBPitch": -12.0,
         "oscBFmAmt": 0.24, "oscBLevel": 0.18,
@@ -932,7 +932,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Shape", "amount": 0.46},
     ]),
 
-    p("46-phased-poly.json", "Phased Poly", "Chords & Stabs", {
+    p("46-phased-poly.json", "Phased Poly", "Chords", {
         "oscATable": "Pulse Lush", "oscAPos": 0.48, "oscAModMode": "PhaseBend", "oscAWarp": 0.30,
         "unisonVoices": "3", "unisonDetune": 0.28, "oscBShape": "Saw", "oscBPitch": -16.0,
         "oscBFmAmt": 0.08, "oscBLevel": 0.24,
@@ -950,7 +950,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "phaserFeedback", "amount": 0.42},
     ]),
 
-    p("47-metallic-chord.json", "Metallic Chord", "Chords & Stabs", {
+    p("47-metallic-chord.json", "Metallic Chord", "Chords", {
         "oscATable": "Metallic Bell", "oscAPos": 0.46, "oscAModMode": "WaveWrap", "oscAWarp": 0.24,
         "unisonVoices": "2", "unisonDetune": 0.22, "oscBShape": "Soft Bell", "oscBPitch": -8.0,
         "oscBFmAmt": 0.28, "oscBRingAmt": 0.22, "oscBLevel": 0.16, "strikeMode": "Tine", "strikeLevel": 0.24,
@@ -966,7 +966,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "oscBRingAmt", "amount": 0.44},
     ]),
 
-    p("48-twilight-poly.json", "Twilight Poly", "Chords & Stabs", {
+    p("48-twilight-poly.json", "Twilight Poly", "Chords", {
         "oscATable": "Analog Pure", "oscAPos": 0.56, "oscAModMode": "Tilt", "oscAWarp": 0.14,
         "unisonVoices": "3", "unisonDetune": 0.28, "oscBShape": "Saw", "oscBPitch": -16.0, "oscBFine": 6.0,
         "oscBRatioMode": False, "oscBFmAmt": 0.08, "oscBLevel": 0.26,
@@ -983,7 +983,7 @@ PRESETS = [
     ]),
 
     # ---- Evolving Textures (49..56) ----
-    p("49-spectral-prism.json", "Spectral Prism", "Evolving Textures", {
+    p("49-spectral-prism.json", "Spectral Prism", "Textures", {
         "oscATable": "Transwave Air", "oscAPos": 0.40, "oscAModMode": "WaveWrap", "oscAWarp": 0.26,
         "unisonVoices": "3", "unisonDetune": 0.36, "oscBShape": "Formant", "oscBPitch": -8.0,
         "oscBFmAmt": 0.26, "oscBLevel": 0.18, "strikeMode": "LFSR Air", "strikeLevel": 0.18, "strikeDecay": 260.0,
@@ -1005,7 +1005,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.44},
     ]),
 
-    p("50-comb-cathedral.json", "Comb Cathedral", "Evolving Textures", {
+    p("50-comb-cathedral.json", "Comb Cathedral", "Textures", {
         "oscATable": "Transwave Air", "oscAPos": 0.42, "oscAModMode": "PhaseBend", "oscAWarp": 0.18,
         "unisonVoices": "3", "unisonDetune": 0.30, "oscBShape": "Soft Bell", "oscBPitch": -12.0,
         "oscBFmAmt": 0.16, "oscBLevel": 0.16, "strikeMode": "Breath", "strikeLevel": 0.12, "strikeTone": 0.38, "strikeDecay": 220.0,
@@ -1023,7 +1023,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Res", "amount": 0.32},
     ]),
 
-    p("51-binary-glass.json", "Binary Glass", "Evolving Textures", {
+    p("51-binary-glass.json", "Binary Glass", "Textures", {
         "oscATable": "Digital Glaze", "oscAPos": 0.44, "oscAModMode": "EdgeXOR", "oscAWarp": 0.38,
         "unisonVoices": "2", "unisonDetune": 0.24, "oscBShape": "Pulse", "oscBPitch": -8.0,
         "oscBFmAmt": 0.30, "oscBRingAmt": 0.22, "oscBLevel": 0.16,
@@ -1042,7 +1042,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "oscAWarp", "amount": 0.48},
     ]),
 
-    p("52-solar-choir.json", "Solar Choir", "Evolving Textures", {
+    p("52-solar-choir.json", "Solar Choir", "Textures", {
         "oscATable": "Formant Choir", "oscAPos": 0.56, "oscAModMode": "Tilt", "oscAWarp": 0.20,
         "unisonVoices": "5", "unisonDetune": 0.44, "oscBShape": "Formant", "oscBPitch": -12.0,
         "oscBFmAmt": 0.16, "oscBLevel": 0.28, "strikeMode": "Bow", "strikeLevel": 0.22, "strikeDecay": 280.0,
@@ -1061,7 +1061,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filtBalance", "amount": 0.60},
     ]),
 
-    p("53-submerged-tides.json", "Submerged Tides", "Evolving Textures", {
+    p("53-submerged-tides.json", "Submerged Tides", "Textures", {
         "oscATable": "Liquid Metal", "oscAPos": 0.38, "oscAModMode": "PhaseBend", "oscAWarp": -0.26,
         "unisonVoices": "3", "unisonDetune": 0.34, "oscBShape": "Sine", "oscBPitch": -24.0,
         "oscBFmAmt": 0.22, "oscBLevel": 0.24,
@@ -1080,7 +1080,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1Res", "amount": 0.36},
     ]),
 
-    p("54-clockwork-shards.json", "Clockwork Shards", "Evolving Textures", {
+    p("54-clockwork-shards.json", "Clockwork Shards", "Textures", {
         "oscATable": "Metallic Bell", "oscAPos": 0.36, "oscAModMode": "HardSync", "oscAWarp": 0.30,
         "unisonVoices": "2", "unisonDetune": 0.18, "oscBShape": "Soft Bell", "oscBPitch": 0.0,
         "oscBFmAmt": 0.34, "oscBLevel": 0.16, "strikeMode": "Tine", "strikeLevel": 0.26, "strikeDecay": 48.0,
@@ -1099,7 +1099,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.42},
     ]),
 
-    p("55-auroral-feedback.json", "Auroral Feedback", "Evolving Textures", {
+    p("55-auroral-feedback.json", "Auroral Feedback", "Textures", {
         "oscATable": "Liquid Metal", "oscAPos": 0.52, "oscAModMode": "WaveWrap", "oscAWarp": 0.28,
         "unisonVoices": "3", "unisonDetune": 0.32, "oscBShape": "Feedback", "oscBPitch": -12.0,
         "oscBFmAmt": 0.38, "oscBFeedback": 0.46, "oscBLevel": 0.20,
@@ -1117,7 +1117,7 @@ PRESETS = [
         {"source": "Wheel", "dest": "filt1FmAmt", "amount": 0.42},
     ]),
 
-    p("56-crystalline-horizon.json", "Crystalline Horizon", "Evolving Textures", {
+    p("56-crystalline-horizon.json", "Crystalline Horizon", "Textures", {
         "oscATable": "Crystal Glass", "oscAPos": 0.42, "oscAModMode": "PhaseBend", "oscAWarp": 0.24,
         "unisonVoices": "5", "unisonDetune": 0.36, "oscBShape": "Soft Bell", "oscBPitch": -12.0,
         "oscBFmAmt": 0.28, "oscBLevel": 0.20, "strikeMode": "Tine", "strikeLevel": 0.18, "strikeDecay": 85.0,

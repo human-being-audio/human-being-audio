@@ -21,13 +21,13 @@ PRESETS_DIR = ROOT / "presets"
 
 CATEGORY_NAMES: dict[str, list[str]] = {
     "Init":              ["Prism", "Morph", "Index", "Warp", "Drive", "Resonance", "Release", "Space"],
-    "Keys & Tines":      ["Tone", "Scan", "Bell", "Bend", "Warmth", "Spark", "Release", "Space"],
-    "Lush Pads":         ["Bloom", "Drift", "Shimmer", "Fold", "Body", "Color", "Tail", "Horizon"],
-    "Plucks & Bells":    ["Bright", "Glass", "Chime", "Edge", "Bite", "Ring", "Decay", "Echo"],
-    "Leads & Brass":     ["Cutoff", "Table", "Index", "Sync", "Grit", "Peak", "Glide", "Space"],
-    "Modern Bass":       ["Open", "Morph", "Growl", "Fold", "Drive", "Sub", "Punch", "Width"],
-    "Chords & Stabs":    ["Filter", "Wave", "Glass", "Bend", "Heat", "Phase", "Decay", "Dub"],
-    "Evolving Textures": ["Prism", "Scan", "Index", "Warp", "Saturate", "Motion", "Tail", "Cloud"],
+    "Keys":      ["Tone", "Scan", "Bell", "Bend", "Warmth", "Spark", "Release", "Space"],
+    "Pads":         ["Bloom", "Drift", "Shimmer", "Fold", "Body", "Color", "Tail", "Horizon"],
+    "Plucks":    ["Bright", "Glass", "Chime", "Edge", "Bite", "Ring", "Decay", "Echo"],
+    "Leads":     ["Cutoff", "Table", "Index", "Sync", "Grit", "Peak", "Glide", "Space"],
+    "Bass":       ["Open", "Morph", "Growl", "Fold", "Drive", "Sub", "Punch", "Width"],
+    "Chords":    ["Filter", "Wave", "Glass", "Bend", "Heat", "Phase", "Decay", "Dub"],
+    "Textures": ["Prism", "Scan", "Index", "Warp", "Saturate", "Motion", "Tail", "Cloud"],
 }
 
 
@@ -58,7 +58,7 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
     voice_mode = str(params.get("voiceMode", "Poly"))
     osc_table = str(params.get("oscATable", "Crystal Glass"))
 
-    if cat == "Leads & Brass" and voice_mode == "Poly":
+    if cat == "Leads" and voice_mode == "Poly":
         names[6] = "Swell"
 
     routes: list[dict] = []
@@ -73,8 +73,10 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
         add(1, "filt1Res", -0.34)
         add(1, "filt2Cutoff", 0.45)
     elif f1_cut > 3600.0:
-        add(1, "filt1Cutoff", -0.64)
-        add(1, "filt1Res", 0.34)
+        add(1, "filt1Cutoff", -0.78 if f1_cut > 5000.0 else -0.64)
+        add(1, "filt1Res", 0.44 if f1_cut > 5000.0 else 0.34)
+        if f1_cut > 5000.0 and pos < 0.35:
+            add(1, "oscAPos", 0.28)
         add(1, "outputGain", -0.22 if f2_model == "Comb+" else 0.06)
     elif f1_cut < 900.0:
         add(1, "filt1Cutoff", 0.76)
@@ -84,7 +86,12 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
         add(1, "filt1Cutoff", 0.68)
         if f2_model == "Bypass":
             add(1, "filt1Shape", 0.34)
-        trim = -0.30 if f2_model == "Comb+" else (-0.12 if f2_model == "Comb-" else -0.16)
+        if f2_model == "Comb+":
+            trim = -0.10 if (str(params.get("filtRouting", "")) == "Parallel" and f2_cut > 1800.0) else -0.26
+        elif f2_model == "Comb-":
+            trim = -0.12
+        else:
+            trim = -0.16
         add(1, "outputGain", trim)
     if f2_model not in ("Bypass", "HP 24") and f1_model != "BP 24":
         if f2_model in ("Comb+", "Comb-"):
@@ -135,11 +142,12 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
         warp_dir = -0.78 if warp > 0.30 else 0.78
         add(4, "oscAWarp", warp_dir)
         if f1_model in ("Comb+", "Comb-"):
-            add(4, "filt1Shape", -0.46)
-            add(4, "filt2Shape", -0.46)
+            add(4, "filt1Shape", 0.46)
+            add(4, "filt2Cutoff", 0.42)
+            add(4, "outputGain", 0.06)
         else:
             add(4, "filt1FmAmt", 0.44)
-        add(4, "outputGain", -0.08)
+            add(4, "outputGain", -0.08)
 
     # Macro 5: Saturation / Drive + Harmonic Grit (cleanly handles Clean mode & low-drive keys)
     if drive_mode == "Clean":
@@ -156,30 +164,31 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
             add(5, "filt1Res", 0.48 if f1_res < 0.45 else -0.44)
             if drive_mode == "WaveWrap":
                 add(5, "oscBFeedback", 0.55)
-            add(5, "outputGain", 0.06 if drive > 0.58 else -0.18)
+            m5_trim = 0.06 if drive > 0.58 else (-0.26 if f1_model == "BP 24" else -0.18)
+            add(5, "outputGain", m5_trim)
 
     # Macro 6: Category-distinctive character control
-    if cat == "Modern Bass":
+    if cat == "Bass":
         add(6, "subLevel", -0.68 if sub_lvl > 0.45 else 0.68)
         add(6, "filt1Cutoff", -0.34)
         add(6, "outputGain", 0.06 if sub_lvl > 0.45 else -0.14)
-    elif cat == "Keys & Tines":
+    elif cat == "Keys":
         add(6, "strikeLevel", 0.65)
         add(6, "oscBRingAmt", 0.42)
         add(6, "outputGain", -0.10)
-    elif cat == "Lush Pads":
+    elif cat == "Pads":
         add(6, "phaserMix", 0.68 if p_mix < 0.35 else -0.68)
         add(6, "filt1Res", 0.38)
         add(6, "outputGain", -0.08)
-    elif cat == "Plucks & Bells":
+    elif cat == "Plucks":
         add(6, "oscBRingAmt", 0.56)
         add(6, "strikeLevel", 0.50)
         add(6, "outputGain", -0.10)
-    elif cat == "Leads & Brass":
-        add(6, "filt1Res", -0.52 if f1_res > 0.55 else 0.58)
-        add(6, "filt1FmAmt", 0.38)
+    elif cat == "Leads":
+        add(6, "filt1Res", -0.66 if f1_res > 0.55 else 0.58)
+        add(6, "filt1FmAmt", 0.48 if f1_res > 0.55 else 0.38)
         add(6, "outputGain", -0.14)
-    elif cat == "Chords & Stabs":
+    elif cat == "Chords":
         if p_mix >= 0.40:
             add(6, "phaserMix", -0.52)
             add(6, "phaserFeedback", -0.72)
@@ -189,7 +198,7 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
             add(6, "phaserMix", 0.70)
             add(6, "phaserFeedback", 0.50)
             add(6, "outputGain", -0.08)
-    elif cat == "Evolving Textures":
+    elif cat == "Textures":
         add(6, "mod1Speed", 0.75)
         add(6, "phaserMix", 0.54)
         add(6, "outputGain", -0.08)
@@ -199,21 +208,31 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
         add(6, "outputGain", -0.12)
 
     # Macro 7: Envelope / Articulation
-    if cat == "Modern Bass":
+    if cat == "Bass":
         amp_sus = float(params.get("ampSustain", 0.72))
         add(7, "ampSustain", -0.58 if amp_sus >= 0.65 else -0.38)
         add(7, "fltDecay", -0.52)
         add(7, "strikeLevel", 0.68)
-    elif cat == "Leads & Brass":
+    elif cat == "Leads":
         if voice_mode == "Poly":
             add(7, "ampAttack", 0.56)
             add(7, "fltAttack", 0.64)
             add(7, "ampRelease", 0.50)
         else:
-            add(7, "glideMs", 0.74)
-            add(7, "fltAttack", 0.56)
-            add(7, "ampAttack", 0.36)
-    elif cat in ("Lush Pads", "Evolving Textures"):
+            flt_sus = float(params.get("fltSustain", 0.35))
+            f1_env = float(params.get("filt1EnvAmt", 0.35))
+            add(7, "glideMs", 0.80)
+            if abs(f1_env) < 0.36:
+                add(7, "filt1EnvAmt", 0.44)
+                add(7, "fltSustain", 0.68 if flt_sus < 0.50 else -0.60)
+            elif f2_model == "Comb+" and str(params.get("filtRouting", "")) == "Parallel":
+                add(7, "fltSustain", 0.56)
+                add(7, "filt2Cutoff", 0.64)
+                add(7, "outputGain", -0.14)
+            else:
+                add(7, "fltSustain", 0.85 if flt_sus < 0.40 else -0.78)
+                add(7, "outputGain", -0.16 if flt_sus < 0.40 else 0.06)
+    elif cat in ("Pads", "Textures"):
         if amp_atk < 180.0:
             add(7, "ampAttack", 0.85)
             add(7, "ampSustain", -0.55)
@@ -221,9 +240,9 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
         else:
             add(7, "ampAttack", -0.58)
             add(7, "ampRelease", 0.55)
-            add(7, "fltDecay", 0.55)
-    elif cat in ("Plucks & Bells", "Chords & Stabs"):
-        if cat == "Plucks & Bells" and amp_dec >= 500.0:
+            add(7, "outputGain", -0.18)
+    elif cat in ("Plucks", "Chords"):
+        if cat == "Plucks" and amp_dec >= 500.0:
             add(7, "ampSustain", 0.82)
             add(7, "fltSustain", 0.72)
             add(7, "ampRelease", 0.36)
@@ -239,15 +258,15 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
         add(7, "outputGain", -0.12)
 
     # Macro 8: Stereo Space / Ensemble / Hadamard Crystal Echo
-    if cat == "Modern Bass":
+    if cat == "Bass":
         add(8, "chorusMix", 0.72)
         add(8, "phaserMix", 0.42)
         add(8, "outputGain", -0.14)
-    elif e_mix > 0.34 and cat in ("Lush Pads", "Evolving Textures") and amp_atk >= 180.0:
+    elif e_mix > 0.34 and cat in ("Pads", "Textures") and amp_atk >= 180.0:
         add(8, "echoMix", -min(0.65, max(0.38, e_mix)))
         add(8, "chorusMix", -min(0.62, max(0.38, c_mix)))
         add(8, "phaserMix", 0.64 if p_mix < 0.40 else -min(0.50, p_mix))
-    elif e_mix > 0.34 and cat == "Evolving Textures":
+    elif e_mix > 0.34 and cat == "Textures":
         add(8, "echoMix", 0.56)
         add(8, "chorusMix", 0.66)
         add(8, "outputGain", -0.18)

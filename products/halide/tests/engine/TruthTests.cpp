@@ -11,6 +11,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -302,4 +303,212 @@ TEST_CASE("benchmark: 4-voice chord at default 2x quality runs well faster than 
     const double xRealtime = audioSec / std::max(1.0e-6, elapsed);
     INFO("4-voice chord @ 2x OS: " << xRealtime << "x real time (" << (100.0 / xRealtime) << "% of 1 core)");
     CHECK(xRealtime > 4.0);
+}
+
+TEST_CASE("Polyphonic aftertouch modulates only the targeted voice", "[mpe]") {
+    hl::Params params;
+    params[hl::ParamId::oscATable] = 0.0f;
+    params[hl::ParamId::oscAPos] = 0.65f; // Saw-like harmonics
+    params[hl::ParamId::filt1Model] = static_cast<float>(hl::FilterModel::compLp24);
+    params[hl::ParamId::filt1Cutoff] = 180.0f;
+    params[hl::ParamId::filt1Res] = 0.1f;
+    params[hl::ParamId::filt1EnvAmt] = 0.0f;
+    params[hl::ParamId::filt1KeyTrack] = 0.0f;
+    params[hl::ParamId::filt2Model] = 0.0f;
+    params[hl::ParamId::chorusMix] = 0.0f;
+    params[hl::ParamId::phaserMix] = 0.0f;
+    params[hl::ParamId::echoMix] = 0.0f;
+    params[hl::ParamId::strikeLevel] = 0.0f;
+    params[hl::ParamId::limit] = 0.0f;
+    params[hl::ParamId::ampAttack] = 1.0f;
+
+    hl::ModRoutes routes{};
+    routes[0] = hl::ModRoute{hl::ModSource::pressure, *hl::Matrix::destFor(hl::ParamId::filt1Cutoff), 0.90f, {}};
+
+    auto toneMag = [](const std::vector<float>& sig, double hz, double sr) {
+        double re = 0.0, im = 0.0;
+        const double w = hl::kTwoPi * hz / sr;
+        const double nMinus1 = static_cast<double>(sig.size() - 1u);
+        for (std::size_t i = 0; i < sig.size(); ++i) {
+            const double win = 0.5 - 0.5 * std::cos(hl::kTwoPi * static_cast<double>(i) / nMinus1);
+            const double x = static_cast<double>(sig[i]) * win;
+            re += x * std::cos(w * static_cast<double>(i));
+            im -= x * std::sin(w * static_cast<double>(i));
+        }
+        return std::hypot(re, im) * (4.0 / static_cast<double>(sig.size()));
+    };
+
+    auto renderPair = [&](float pressOnHigh, bool clearAfter) {
+        hl::Engine eng;
+        eng.prepare(48000.0, 256);
+        eng.setRoutes(routes);
+        eng.setOversamplingOverride(1);
+        eng.noteOn(48, 0.85f, 1); // C3 = 130.81 Hz (3rd harmonic = 392.44 Hz)
+        eng.noteOn(72, 0.85f, 1); // C5 = 523.25 Hz (3rd harmonic = 1569.75 Hz)
+        eng.setNotePressure(72, pressOnHigh);
+        eng.setNotePressure(48, 0.0f);
+        if (clearAfter)
+            eng.clearNotePressures();
+        std::array<float, 256> l{}, r{};
+        std::vector<float> capture;
+        capture.reserve(4096);
+        for (int b = 0; b < 24; ++b) {
+            eng.process(params, {120.0, 0.0, true}, {}, l.data(), r.data(), 256);
+            if (b >= 8)
+                capture.insert(capture.end(), l.begin(), l.end());
+        }
+        return std::pair{toneMag(capture, 392.44, 48000.0), toneMag(capture, 1569.75, 48000.0)};
+    };
+
+    const auto [lowBase, highBase] = renderPair(0.0f, false);
+    const auto [lowPressed, highPressed] = renderPair(1.0f, false);
+    const auto [lowCleared, highCleared] = renderPair(1.0f, true);
+
+    // Note 48's 3rd harmonic must stay untouched (< 0.5 dB drift) while note 72's 3rd harmonic jumps > 12 dB!
+    const double lowDriftDb = std::abs(20.0 * std::log10(std::max(1.0e-7, lowPressed) / std::max(1.0e-7, lowBase)));
+    const double highGainDb = 20.0 * std::log10(std::max(1.0e-7, highPressed) / std::max(1.0e-7, highBase));
+    CHECK(lowDriftDb < 0.5);
+    CHECK(highGainDb > 12.0);
+    CHECK(highCleared < highBase * 1.15);
+    CHECK(lowCleared > 0.0);
+}
+
+TEST_CASE("All 8 Osc B shapes stay bounded and free of Nyquist bifurcation at max self-PM feedback", "[osc]") {
+    for (int sh = 0; sh < static_cast<int>(hl::OscBShape::count); ++sh) {
+        hl::Engine eng;
+        eng.prepare(48000.0, 256);
+        hl::Params params;
+        params[hl::ParamId::oscALevel] = 0.0f;
+        params[hl::ParamId::oscBShape] = static_cast<float>(sh);
+        params[hl::ParamId::oscBFeedback] = 1.0f;
+        params[hl::ParamId::oscBLevel] = 0.85f;
+        params[hl::ParamId::oscBPitch] = 0.0f;
+        params[hl::ParamId::oscBRatioMode] = 0.0f;
+        params[hl::ParamId::filt1Cutoff] = 18000.0f;
+        params[hl::ParamId::filt2Model] = 0.0f;
+        params[hl::ParamId::chorusMix] = 0.0f;
+        params[hl::ParamId::phaserMix] = 0.0f;
+        params[hl::ParamId::echoMix] = 0.0f;
+
+        eng.setOversamplingOverride(2);
+        eng.noteOn(45, 0.85f, 1); // A2 = 110 Hz
+        std::array<float, 256> l{}, r{};
+        double peak = 0.0;
+        double sumSq = 0.0;
+        double diffSq = 0.0;
+        double prev = 0.0;
+        constexpr int kBlocks = 48;
+        for (int b = 0; b < kBlocks; ++b) {
+            eng.process(params, {120.0, 0.0, true}, {}, l.data(), r.data(), 256);
+            for (int i = 0; i < 256; ++i) {
+                const double s = static_cast<double>(l[static_cast<std::size_t>(i)]);
+                REQUIRE(std::isfinite(s));
+                REQUIRE(std::isfinite(r[static_cast<std::size_t>(i)]));
+                peak = std::max(peak, std::abs(s));
+                if (b >= 8) {
+                    sumSq += s * s;
+                    diffSq += (s - prev) * (s - prev);
+                }
+                prev = s;
+            }
+        }
+        const double rms = std::sqrt(sumSq / static_cast<double>((kBlocks - 8) * 256));
+        const double hfRatio = std::sqrt(diffSq / std::max(1.0e-12, sumSq));
+        INFO("OscBShape=" << sh << " rms=" << rms << " peak=" << peak << " hfRatio=" << hfRatio);
+        CHECK(rms > 0.02);
+        CHECK(peak <= 1.05);
+        // Chaotic Nyquist/fs/3 bifurcation spikes hfRatio > 0.90; clean periodic waveforms stay well below 0.55.
+        CHECK(hfRatio < 0.55);
+    }
+}
+
+TEST_CASE("MPE ModSource::bend scales by member bend range rather than master bend range", "[mpe]") {
+    hl::Engine eng;
+    eng.prepare(48000.0, 256);
+    eng.setOversamplingOverride(1);
+    eng.setMemberBendRange(48.0f);
+
+    hl::Params params;
+    params[hl::ParamId::bendRange] = 0.0f; // Master = +/-2 st
+    params[hl::ParamId::oscAPos] = 0.5f;
+    hl::ModRoutes routes{};
+    routes[0] = hl::ModRoute{hl::ModSource::bend, *hl::Matrix::destFor(hl::ParamId::oscAPos), 0.5f, {}};
+    eng.setRoutes(routes);
+
+    eng.noteOn(60, 0.85f, 2);
+    eng.setChannelPitchBend(2, 24.0f); // Half of 48 st member range -> bend source = +0.5 (not clipped to +1.0!)
+    std::array<float, 256> l{}, r{};
+    eng.process(params, {120.0, 0.0, true}, {}, l.data(), r.data(), 256);
+    CHECK(eng.telemetry().source[static_cast<std::size_t>(hl::ModSource::bend)] == Catch::Approx(0.5f).margin(0.02f));
+}
+
+TEST_CASE("Bypassing Filter 2 flushes stale Comb+ delay energy before re-enabling", "[truth]") {
+    hl::Engine eng;
+    eng.prepare(48000.0, 256);
+    eng.setOversamplingOverride(1);
+    hl::Params params;
+    params[hl::ParamId::filt1Model] = static_cast<float>(hl::FilterModel::compLp24);
+    params[hl::ParamId::filt1Cutoff] = 16000.0f;
+    params[hl::ParamId::filt2Model] = static_cast<float>(hl::FilterModel::combPos) + 1.0f;
+    params[hl::ParamId::filt2Cutoff] = 220.0f;
+    params[hl::ParamId::filt2Res] = 0.90f;
+    params[hl::ParamId::filtRouting] = static_cast<float>(hl::FilterRouting::series);
+    params[hl::ParamId::chorusMix] = 0.0f;
+    params[hl::ParamId::phaserMix] = 0.0f;
+    params[hl::ParamId::echoMix] = 0.0f;
+    params[hl::ParamId::strikeLevel] = 0.0f;
+    params[hl::ParamId::ampAttack] = 1.0f;
+
+    eng.noteOn(60, 0.90f, 1);
+    std::array<float, 256> l{}, r{};
+    // Charge F2 Comb+ with hot audio
+    for (int b = 0; b < 8; ++b)
+        eng.process(params, {120.0, 0.0, true}, {}, l.data(), r.data(), 256);
+
+    // Silence oscillators, switch F2 to Bypass long enough for the 12 Hz DC blocker to settle, then re-enable Comb+
+    params[hl::ParamId::oscALevel] = 0.0f;
+    params[hl::ParamId::oscBLevel] = 0.0f;
+    params[hl::ParamId::subLevel] = 0.0f;
+    params[hl::ParamId::filt2Model] = 0.0f; // Bypass
+    for (int b = 0; b < 32; ++b)
+        eng.process(params, {120.0, 0.0, true}, {}, l.data(), r.data(), 256);
+
+    params[hl::ParamId::filt2Model] = static_cast<float>(hl::FilterModel::combPos) + 1.0f;
+    double reEnablePeak = 0.0;
+    for (int b = 0; b < 4; ++b) {
+        eng.process(params, {120.0, 0.0, true}, {}, l.data(), r.data(), 256);
+        for (float s : l)
+            reEnablePeak = std::max(reEnablePeak, static_cast<double>(std::abs(s)));
+    }
+    CHECK(reEnablePeak < 1.0e-4);
+}
+
+TEST_CASE("Dynamic delay pools handle 24 kHz, 48 kHz, and 192 kHz with live 1x to 4x switching", "[engine]") {
+    for (double sr : {24000.0, 48000.0, 192000.0}) {
+        hl::Engine eng;
+        eng.prepare(sr, 256);
+        hl::Params params;
+        params[hl::ParamId::filt1Model] = static_cast<float>(hl::FilterModel::combPos);
+        params[hl::ParamId::filt1Cutoff] = 110.0f;
+        params[hl::ParamId::filt1Res] = 0.72f;
+        params[hl::ParamId::chorusMix] = 0.45f;
+        params[hl::ParamId::echoMix] = 0.45f;
+        params[hl::ParamId::echoFeedback] = 0.60f;
+        eng.setOversamplingOverride(1);
+        eng.noteOn(55, 0.85f, 1);
+
+        std::array<float, 256> l{}, r{};
+        double sumSq = 0.0;
+        for (int b = 0; b < 12; ++b) {
+            if (b == 6)
+                eng.setOversamplingOverride(4);
+            eng.process(params, {120.0, 0.0, true}, {}, l.data(), r.data(), 256);
+            for (int i = 0; i < 256; ++i) {
+                REQUIRE(std::isfinite(l[static_cast<std::size_t>(i)]));
+                REQUIRE(std::isfinite(r[static_cast<std::size_t>(i)]));
+                sumSq += static_cast<double>(l[static_cast<std::size_t>(i)]) * l[static_cast<std::size_t>(i)];
+            }
+        }
+        CHECK(sumSq > 1.0e-3);
+    }
 }

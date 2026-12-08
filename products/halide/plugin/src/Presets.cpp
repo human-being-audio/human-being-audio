@@ -17,8 +17,7 @@ const juce::Identifier kPresetProp{"HalidePresetName"};
 
 int categoryOrder(const std::string& cat) {
     static constexpr std::array<std::string_view, 8> kOrder{
-        "Init",           "Keys & Tines", "Lush Pads",      "Plucks & Bells",
-        "Leads & Brass",  "Modern Bass",  "Chords & Stabs", "Evolving Textures",
+        "Init", "Keys", "Pads", "Plucks", "Leads", "Bass", "Chords", "Textures",
     };
     return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), cat) - kOrder.begin());
 }

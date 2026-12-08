@@ -2,7 +2,7 @@
     "schemaVersion": 1,
     "product": "halide",
     "name": "Solar Choir",
-    "category": "Evolving Textures",
+    "category": "Textures",
     "params": {
         "macro1": 0.0,
         "macro2": 0.0,
@@ -234,7 +234,7 @@
         {
             "source": "Macro 5",
             "dest": "outputGain",
-            "amount": -0.18
+            "amount": -0.26
         },
         {
             "source": "Macro 6",
@@ -263,8 +263,8 @@
         },
         {
             "source": "Macro 7",
-            "dest": "fltDecay",
-            "amount": 0.55
+            "dest": "outputGain",
+            "amount": -0.18
         },
         {
             "source": "Macro 8",

@@ -1600,6 +1600,7 @@ _MOTION_EYEBROW = re.compile(r'"MOTION\s+(?:\\xc2\\xb7|·)')
 ROLE_LINE_EXEMPT: tuple[tuple[str, str], ...] = (
     ("products/bench/ui/src/deck.cpp", "lanePage"),
     ("products/bench/ui/src/deck.cpp", "masterPage"),
+    ("products/halide/ui/src/deck.cpp", "envelopesPage"),
     ("products/lineage/ui/src/deck.cpp", "strataPage"),
 )
 

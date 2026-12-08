@@ -1524,76 +1524,7 @@
   "halide": {
     "categories": [
       {
-        "category": "Chords & Stabs",
-        "presets": [
-          "Chrome House",
-          "Crystal Swell",
-          "Dub Quartz Stab",
-          "Garage Organ",
-          "Metallic Chord",
-          "Phased Poly",
-          "Prism Brass Stab",
-          "Twilight Poly"
-        ]
-      },
-      {
-        "category": "Evolving Textures",
-        "presets": [
-          "Auroral Feedback",
-          "Binary Glass",
-          "Clockwork Shards",
-          "Comb Cathedral",
-          "Crystalline Horizon",
-          "Solar Choir",
-          "Spectral Prism",
-          "Submerged Tides"
-        ]
-      },
-      {
-        "category": "Init",
-        "presets": ["Init"]
-      },
-      {
-        "category": "Keys & Tines",
-        "presets": [
-          "Frozen Harpsi",
-          "Glass Clavinet",
-          "Halide Grand",
-          "Hollow Celesta",
-          "Prism Organ",
-          "Quartz Electric",
-          "Silver Tines",
-          "Velvet Keys"
-        ]
-      },
-      {
-        "category": "Leads & Brass",
-        "presets": [
-          "Brass Horizon",
-          "Glass Flute",
-          "Liquid Sine Lead",
-          "Neon Glide",
-          "Phase Reed",
-          "Prism Horn",
-          "Sync Blade",
-          "Zero Soloist"
-        ]
-      },
-      {
-        "category": "Lush Pads",
-        "presets": [
-          "Cathedral Choir",
-          "Cobalt Glass",
-          "Liquid Aurora",
-          "Obsidian Drift",
-          "Polar Shimmer",
-          "Solstice Strings",
-          "Ultraviolet Veil",
-          "Velvet Nebula"
-        ]
-      },
-      {
-        "category": "Modern Bass",
+        "category": "Bass",
         "presets": [
           "Comb Neuro",
           "Diode Acid",
@@ -1606,7 +1537,63 @@
         ]
       },
       {
-        "category": "Plucks & Bells",
+        "category": "Chords",
+        "presets": [
+          "Chrome House",
+          "Crystal Swell",
+          "Dub Quartz Stab",
+          "Garage Organ",
+          "Metallic Chord",
+          "Phased Poly",
+          "Prism Brass Stab",
+          "Twilight Poly"
+        ]
+      },
+      {
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "Keys",
+        "presets": [
+          "Frozen Harpsi",
+          "Glass Clavinet",
+          "Halide Grand",
+          "Hollow Celesta",
+          "Prism Organ",
+          "Quartz Electric",
+          "Silver Tines",
+          "Velvet Keys"
+        ]
+      },
+      {
+        "category": "Leads",
+        "presets": [
+          "Brass Horizon",
+          "Glass Flute",
+          "Liquid Sine Lead",
+          "Neon Glide",
+          "Phase Reed",
+          "Prism Horn",
+          "Sync Blade",
+          "Zero Soloist"
+        ]
+      },
+      {
+        "category": "Pads",
+        "presets": [
+          "Cathedral Choir",
+          "Cobalt Glass",
+          "Liquid Aurora",
+          "Obsidian Drift",
+          "Polar Shimmer",
+          "Solstice Strings",
+          "Ultraviolet Veil",
+          "Velvet Nebula"
+        ]
+      },
+      {
+        "category": "Plucks",
         "presets": [
           "Comb Marimba",
           "Crystal Harp",
@@ -1616,6 +1603,19 @@
           "Muted Mallet",
           "Steel Pendulum",
           "Zero Chimes"
+        ]
+      },
+      {
+        "category": "Textures",
+        "presets": [
+          "Auroral Feedback",
+          "Binary Glass",
+          "Clockwork Shards",
+          "Comb Cathedral",
+          "Crystalline Horizon",
+          "Solar Choir",
+          "Spectral Prism",
+          "Submerged Tides"
         ]
       }
     ],

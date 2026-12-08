@@ -2,7 +2,7 @@
     "schemaVersion": 1,
     "product": "halide",
     "name": "Metallic Chord",
-    "category": "Chords & Stabs",
+    "category": "Chords",
     "params": {
         "macro1": 0.0,
         "macro2": 0.0,
@@ -164,7 +164,7 @@
         {
             "source": "Macro 1",
             "dest": "outputGain",
-            "amount": -0.3
+            "amount": -0.26
         },
         {
             "source": "Macro 1",

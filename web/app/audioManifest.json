@@ -9355,7 +9355,7 @@
     {
       "id": "01-ultraviolet-veil",
       "title": "Ultraviolet Veil",
-      "tag": "Lush Pads",
+      "tag": "Pads",
       "bpm": 120,
       "key": "F min",
       "note": "Transwave Air 5x unison through parallel Sine LP 24 and 6-stage Phase Warp with Hadamard crystal echo",
@@ -9431,7 +9431,7 @@
     {
       "id": "02-silver-tines",
       "title": "Silver Tines",
-      "tag": "Keys & Tines",
+      "tag": "Keys",
       "bpm": 120,
       "key": "F min",
       "note": "Tine Electric wavetable with thru-zero FM bell partials, Tine Strike exciter, and 3-phase Symphonic Ensemble",
@@ -9507,7 +9507,7 @@
     {
       "id": "03-comb-marimba",
       "title": "Comb Marimba",
-      "tag": "Plucks & Bells",
+      "tag": "Plucks",
       "bpm": 124,
       "key": "F min",
       "note": "Pluck String and Mallet Strike through key-tracked Comb+ resonance and dotted-eighth diffused echo",
@@ -9583,7 +9583,7 @@
     {
       "id": "04-liquid-sine-lead",
       "title": "Liquid Sine Lead",
-      "tag": "Leads & Brass",
+      "tag": "Leads",
       "bpm": 124,
       "key": "F min",
       "note": "Expressive legato Sine LP 24 singing lead with smooth portamento glide and PhaseBend harmonics",
@@ -9659,7 +9659,7 @@
     {
       "id": "05-quartic-reese",
       "title": "Quartic Reese",
-      "tag": "Modern Bass",
+      "tag": "Bass",
       "bpm": 128,
       "key": "F min",
       "note": "Five-voice saw stack through Cross-FB Sine LP 24 and Morph 12 with Quartic ADAA1 drive and pitch-locked sub",
@@ -9735,7 +9735,7 @@
     {
       "id": "06-dub-quartz-stab",
       "title": "Dub Quartz Stab",
-      "tag": "Chords & Stabs",
+      "tag": "Chords",
       "bpm": 122,
       "key": "F min",
       "note": "Resonant Sweep chords through Series Comp LP 24 and Phase Warp into dotted-eighth crystal dub echo",

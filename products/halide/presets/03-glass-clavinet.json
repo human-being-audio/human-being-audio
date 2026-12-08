@@ -2,7 +2,7 @@
     "schemaVersion": 1,
     "product": "halide",
     "name": "Glass Clavinet",
-    "category": "Keys & Tines",
+    "category": "Keys",
     "params": {
         "macro1": 0.0,
         "macro2": 0.0,
@@ -35,7 +35,7 @@
         "filt1EnvAmt": 0.52,
         "filt1FmAmt": 0.06,
         "driveMode": "Cubic",
-        "driveAmt": 0.32,
+        "driveAmt": 0.22,
         "filt2Model": "Comb+",
         "filt2Cutoff": 860.0,
         "filt2Res": 0.38,
@@ -46,7 +46,7 @@
         "subLevel": 0.12,
         "ampAttack": 1.0,
         "ampDecay": 340.0,
-        "ampSustain": 0.18,
+        "ampSustain": 0.12,
         "ampRelease": 140.0,
         "fltAttack": 1.0,
         "fltDecay": 210.0,
@@ -64,7 +64,7 @@
         "echoTime": 310.0,
         "echoFeedback": 0.34,
         "echoDiffusion": 0.48,
-        "outputGain": 2.0,
+        "outputGain": 1.0,
         "voiceMode": "Poly",
         "glideMode": "Legato",
         "glideMs": 15.0,
@@ -164,7 +164,7 @@
         {
             "source": "Macro 1",
             "dest": "outputGain",
-            "amount": -0.3
+            "amount": -0.26
         },
         {
             "source": "Macro 1",

@@ -2,7 +2,7 @@
     "schemaVersion": 1,
     "product": "halide",
     "name": "Comb Cathedral",
-    "category": "Evolving Textures",
+    "category": "Textures",
     "params": {
         "macro1": 0.0,
         "macro2": 0.0,
@@ -209,17 +209,17 @@
         {
             "source": "Macro 4",
             "dest": "filt1Shape",
-            "amount": -0.46
+            "amount": 0.46
         },
         {
             "source": "Macro 4",
-            "dest": "filt2Shape",
-            "amount": -0.46
+            "dest": "filt2Cutoff",
+            "amount": 0.42
         },
         {
             "source": "Macro 4",
             "dest": "outputGain",
-            "amount": -0.08
+            "amount": 0.06
         },
         {
             "source": "Macro 5",
@@ -263,8 +263,8 @@
         },
         {
             "source": "Macro 7",
-            "dest": "fltDecay",
-            "amount": 0.55
+            "dest": "outputGain",
+            "amount": -0.18
         },
         {
             "source": "Macro 8",

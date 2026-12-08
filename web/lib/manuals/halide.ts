@@ -11,10 +11,10 @@ const manual: ProductManual = {
   quickStart: [
     "Load Halide on a MIDI instrument track. A new instance opens on Init (Crystal Glass through parallel Sine LP 24 and Comb+ filters).",
     "Click PLAY MIN7 on the Wavetable Prism stage to audition a live chord with your mouse (click HOLD to latch hands-free while sculpting), or play from a keyboard or MPE controller.",
-    "Drag directly on the 3D Wavetable Crystal Ribbon to scan Wave Position (X) and Modifier Warp (Y), hold Shift + drag vertically for Thru-Zero FM Index, or scroll the wheel over the ribbon to step through all 16 wavetable banks.",
+    "Drag directly on the 3D Wavetable Crystal Ribbon to scan Wave Position vertically across the 16 slices (Y) and Modifier Warp horizontally (X), hold Shift + drag horizontally for Thru-Zero FM Index, or scroll the wheel over the ribbon to step through all 16 wavetable banks.",
     "Drag either glowing pole orb (1 or 2) directly across the Dual Filter Refraction spectrum to sweep Cutoff and Resonance, click SERIES / PARALLEL / SPLIT / CROSS-FB to switch filter routing, and drag across the Opal Gold Shaper card for Inter-Stage Drive × Audio-Rate Filter FM.",
     "Drag the WAV chip onto your DAW timeline or desktop to bounce and export a stereo chord stem directly from the live patch.",
-    "Open the preset library from the top bar to browse 57 factory presets across Init, Keys & Tines, Lush Pads, Plucks & Bells, Leads & Brass, Modern Bass, Chords & Stabs, and Evolving Textures, each with eight custom performance macros.",
+    "Open the preset library from the top bar to browse 57 factory presets across Init, Keys, Pads, Plucks, Leads, Bass, Chords, and Textures, each with eight custom performance macros.",
   ],
   layout: [
     "The top bar holds Halide’s octahedral crystal mark (click for About), the preset selector and library toggle, CPU load, Mutate and its amount, A/B compare, Undo/Redo, window scale, and stereo peak/gain-reduction meters.",

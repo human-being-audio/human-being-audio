@@ -294,7 +294,7 @@ std::unique_ptr<Page> oscBPage(Context& ctx) {
             std::array<float, kN> wave{};
             sampleOscDisplayWave(wave, played.choice(ParamId::oscATable), played[ParamId::oscAPos],
                                  static_cast<OscModMode>(played.choice(ParamId::oscAModMode)),
-                                 played[ParamId::oscAWarp], shape, fm, ring, visRatio);
+                                 played[ParamId::oscAWarp], shape, fm, ring, visRatio, fb);
             float ox = 0.0f, oy = 0.0f;
             canvas.setColor(hba::ui::colour::lerpArgb(prismLight(), t.ink, 0.35f));
             for (int i = 0; i < kN; ++i) {
@@ -327,7 +327,7 @@ std::unique_ptr<Page> oscBPage(Context& ctx) {
         }
     };
 
-    p.valueAt(ParamId::oscBPitch, "PITCH / RATIO", 0, 0);
+    auto& pitchTape = p.valueAt(ParamId::oscBPitch, "PITCH / RATIO", 0, 0);
     p.valueAt(ParamId::oscBFine, "FINE", 1, 0);
     p.valueAt(ParamId::oscBFmAmt, "TZ-FM DEPTH", 0, 1);
     p.valueAt(ParamId::oscBRingAmt, "RING MOD", 1, 1);
@@ -335,6 +335,24 @@ std::unique_ptr<Page> oscBPage(Context& ctx) {
     p.valueAt(ParamId::oscBFeedback, "FEEDBACK", 1, 2);
     p.valueAt(ParamId::strikeLevel, "STRIKE LVL", 0, 3);
     p.valueAt(ParamId::strikeTone, "STRIKE TONE", 1, 3);
+
+    p.onTick = [&ctx, &pitchTape, lastMode = -1, lastPitch = -999.0f]() mutable {
+        const int ratioOn = flagOf(ctx, ParamId::oscBRatioMode) ? 1 : 0;
+        const float pitch = ctx.model.get(ParamId::oscBPitch);
+        if (ratioOn == lastMode && std::abs(pitch - lastPitch) < 1.0e-3f)
+            return false;
+        lastMode = ratioOn;
+        lastPitch = pitch;
+        if (ratioOn != 0) {
+            const double mult = oscBFreqMultiplier(pitch, 0.0, true);
+            char lbl[32];
+            std::snprintf(lbl, sizeof lbl, "RATIO %.2f×", mult);
+            pitchTape.setLabel(lbl);
+        } else {
+            pitchTape.setLabel("PITCH");
+        }
+        return true;
+    };
     return page;
 }
 
@@ -457,8 +475,10 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "FILTER 2  ·  ROUTING", [&ctx] { return choiceText(ctx, ParamId::filt2Model); });
     Page& p = *page;
     p.setRole("Secondary resonant filter in Series, Parallel, Oscillator-Split, or Cross-Feedback.");
+    auto f2On = [&ctx] { return filt2ModelAt(choiceOf(ctx, ParamId::filt2Model)) != FilterModel::bypass; };
     p.chooser(ParamId::filt2Model, "FILTER 2 MODEL");
-    p.tokens(ParamId::filtRouting, "DUAL ROUTING", 11.2f, 12.0f);
+    auto& routeTokens = p.tokens(ParamId::filtRouting, "DUAL ROUTING", 11.2f, 12.0f);
+    routeTokens.setRelevant(f2On);
     p.toggle(ParamId::filtGainComp, "Quadratic Bass Gain Comp");
 
     auto& g = p.display();
@@ -491,12 +511,14 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
         k.add(ctx.model.get(ParamId::filt1Model));
         k.add(ctx.model.get(ParamId::filt1Cutoff));
         k.add(ctx.model.get(ParamId::filt1Res));
+        k.add(ctx.model.get(ParamId::filt1Shape));
         k.add(ctx.model.get(ParamId::filt2Model));
         k.add(ctx.model.get(ParamId::filt2Cutoff));
         k.add(ctx.model.get(ParamId::filt2Res));
         k.add(ctx.model.get(ParamId::filt2Shape));
         k.add(ctx.model.get(ParamId::filtRouting));
         k.add(ctx.model.get(ParamId::filtBalance));
+        k.add(ctx.model.get(ParamId::filtGainComp));
         return k.asFloat();
     };
     g.onPaint = [&ctx, trace1, trace2, traceDual](visage::Canvas& canvas, Graph& graph) {
@@ -506,8 +528,9 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
         hba::kit::drawGrid(canvas, graph, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz),
                            Axis{kFloorDb, kCeilingDb}, dbLines());
         hba::kit::drawCaption(canvas, graph,
-                              upper(choiceText(ctx, ParamId::filtRouting)) + "  ·  " +
-                                  upper(choiceText(ctx, ParamId::filt2Model)));
+                              f2Active ? (upper(choiceText(ctx, ParamId::filtRouting)) + "  ·  " +
+                                          upper(choiceText(ctx, ParamId::filt2Model)))
+                                       : std::string("BYPASS  ·  SELECT A FILTER 2 MODEL TO ENGAGE"));
 
         constexpr int kN = 128;
         std::array<float, kN> d1{}, d2{}, dBoth{};
@@ -533,12 +556,13 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
         traceDual->draw(canvas, graph, Look::ink);
     };
 
-    p.valueAt(ParamId::filt2Cutoff, "F2 CUTOFF", 0, 0);
-    p.valueAt(ParamId::filt2Res, "F2 RES", 1, 0);
+    p.valueAt(ParamId::filt2Cutoff, "F2 CUTOFF", 0, 0).setRelevant(f2On);
+    p.valueAt(ParamId::filt2Res, "F2 RES", 1, 0).setRelevant(f2On);
     auto& shp2Tape = p.valueAt(ParamId::filt2Shape, "SHAPE", 0, 1);
-    p.valueAt(ParamId::filt2EnvAmt, "F2 ENV AMT", 1, 1);
-    p.valueAt(ParamId::filt2KeyTrack, "F2 KEY TRK", 0, 2);
-    p.valueAt(ParamId::filtBalance, "F1 / F2 BAL", 1, 2);
+    shp2Tape.setRelevant(f2On);
+    p.valueAt(ParamId::filt2EnvAmt, "F2 ENV AMT", 1, 1).setRelevant(f2On);
+    p.valueAt(ParamId::filt2KeyTrack, "F2 KEY TRK", 0, 2).setRelevant(f2On);
+    p.valueAt(ParamId::filtBalance, "F1 / F2 BAL", 1, 2).setRelevant(f2On);
     p.valueAt(ParamId::subLevel, "SUB ANCHOR", 0, 3);
     p.valueAt(ParamId::driveAmt, "SHAPER DRIVE", 1, 3);
 
@@ -560,7 +584,6 @@ std::unique_ptr<Page> envelopesPage(Context& ctx) {
     auto page =
         std::make_unique<Page>(ctx, "ENVELOPES  ·  VOICING", [&ctx] { return choiceText(ctx, ParamId::voiceMode); });
     Page& p = *page;
-    p.setRole("Poly/Mono/Legato voicing, MPE, oversampling, and triple interactive ADSR curves.");
     hba::kit::voicingColumn(p, voicing());
 
     // Three side-by-side interactive ADSR EnvGraphs across kCentreW (488 px = 3 * 156 + 2 * 10)
@@ -611,22 +634,44 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
 
     auto& g = p.display(kCentreX, kPlotTop, kCentreW, 186.0f);
     g.setInsets(16.0f, 24.0f, 16.0f, 18.0f);
-    Graph::Handle eh;
-    eh.name = "Echo Time · Feedback";
-    eh.x = static_cast<int>(ParamId::echoTime);
-    eh.y = static_cast<int>(ParamId::echoFeedback);
-    eh.place = [&ctx](bool played) {
-        const float tm = played ? ctx.model.played(static_cast<int>(ParamId::echoTime))
-                                : ctx.model.restParams()[ParamId::echoTime];
-        const float fb = played ? ctx.model.played(static_cast<int>(ParamId::echoFeedback))
-                                : ctx.model.restParams()[ParamId::echoFeedback];
-        return visage::Point{toNormalized(specOf(ParamId::echoTime), tm), std::clamp(fb / 0.92f, 0.0f, 1.0f)};
-    };
-    eh.pick = [&ctx](visage::Point u) {
-        ctx.model.set(ParamId::echoTime, fromNormalized(specOf(ParamId::echoTime), std::clamp(u.x, 0.0f, 1.0f)));
-        ctx.model.set(ParamId::echoFeedback, std::clamp(u.y * 0.92f, 0.0f, 0.92f));
-    };
-    g.addHandle(std::move(eh));
+    {
+        Graph::Handle eh;
+        eh.name = "Echo Time · Feedback";
+        eh.x = static_cast<int>(ParamId::echoTime);
+        eh.y = static_cast<int>(ParamId::echoFeedback);
+        eh.shown = [&ctx] { return !flagOf(ctx, ParamId::echoSync); };
+        eh.place = [&ctx](bool played) {
+            const float tm = played ? ctx.model.played(static_cast<int>(ParamId::echoTime))
+                                    : ctx.model.restParams()[ParamId::echoTime];
+            const float fb = played ? ctx.model.played(static_cast<int>(ParamId::echoFeedback))
+                                    : ctx.model.restParams()[ParamId::echoFeedback];
+            return visage::Point{toNormalized(specOf(ParamId::echoTime), tm), std::clamp(fb / 0.92f, 0.0f, 1.0f)};
+        };
+        eh.pick = [&ctx](visage::Point u) {
+            ctx.model.set(ParamId::echoTime, fromNormalized(specOf(ParamId::echoTime), std::clamp(u.x, 0.0f, 1.0f)));
+            ctx.model.set(ParamId::echoFeedback, std::clamp(u.y * 0.92f, 0.0f, 0.92f));
+        };
+        g.addHandle(std::move(eh));
+    }
+    {
+        Graph::Handle sh;
+        sh.name = "Diffusion · Feedback";
+        sh.x = static_cast<int>(ParamId::echoDiffusion);
+        sh.y = static_cast<int>(ParamId::echoFeedback);
+        sh.shown = [&ctx] { return flagOf(ctx, ParamId::echoSync); };
+        sh.place = [&ctx](bool played) {
+            const float diff = played ? ctx.model.played(static_cast<int>(ParamId::echoDiffusion))
+                                      : ctx.model.restParams()[ParamId::echoDiffusion];
+            const float fb = played ? ctx.model.played(static_cast<int>(ParamId::echoFeedback))
+                                    : ctx.model.restParams()[ParamId::echoFeedback];
+            return visage::Point{std::clamp(diff, 0.0f, 1.0f), std::clamp(fb / 0.92f, 0.0f, 1.0f)};
+        };
+        sh.pick = [&ctx](visage::Point u) {
+            ctx.model.set(ParamId::echoDiffusion, std::clamp(u.x, 0.0f, 1.0f));
+            ctx.model.set(ParamId::echoFeedback, std::clamp(u.y * 0.92f, 0.0f, 0.92f));
+        };
+        g.addHandle(std::move(sh));
+    }
     g.watch = [&ctx] {
         Key k;
         k.add(ctx.model.wiredKey());
@@ -652,11 +697,20 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         const float eFb = std::clamp(played[ParamId::echoFeedback], 0.0f, 0.92f);
         const float eDiff = std::clamp(played[ParamId::echoDiffusion], 0.0f, 1.0f);
         const float eDamp = std::clamp(played[ParamId::echoDamp], 0.0f, 1.0f);
+        const bool synced = played.on(ParamId::echoSync);
+        const int divIdx = played.choice(ParamId::echoDiv);
 
-        char cap[96];
-        std::snprintf(cap, sizeof cap, "ENSEMBLE %.0f%%  ·  PHASER %.0f%%  ·  HADAMARD ECHO %.0f%%",
-                      static_cast<double>(cMix * 100.0f), static_cast<double>(pMix * 100.0f),
-                      static_cast<double>(eMix * 100.0f));
+        char cap[112];
+        if (synced) {
+            std::snprintf(cap, sizeof cap, "ENSEMBLE %.0f%%  ·  PHASER %.0f%%  ·  ECHO %s SYNC %.0f%%  ·  DRAG DIFF / FB",
+                          static_cast<double>(cMix * 100.0f), static_cast<double>(pMix * 100.0f),
+                          upper(choices::echoDiv[static_cast<std::size_t>(divIdx)]).c_str(),
+                          static_cast<double>(eMix * 100.0f));
+        } else {
+            std::snprintf(cap, sizeof cap, "ENSEMBLE %.0f%%  ·  PHASER %.0f%%  ·  ECHO %.0f ms %.0f%%  ·  DRAG TIME / FB",
+                          static_cast<double>(cMix * 100.0f), static_cast<double>(pMix * 100.0f),
+                          static_cast<double>(played[ParamId::echoTime]), static_cast<double>(eMix * 100.0f));
+        }
         hba::kit::drawCaption(canvas, graph, cap);
 
         const float px0 = graph.plotX();
@@ -687,8 +741,12 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         }
 
         // Visualize 8 Hadamard echo taps & sculpted diffusion shimmer envelope
+        const double divQ = kEchoDivQuarters[static_cast<std::size_t>(divIdx)];
+        const float syncNorm =
+            0.24f + 0.52f * std::clamp(static_cast<float>(std::log2(std::max(0.25, divQ) / 0.25) / 4.0), 0.0f, 1.0f);
         const float baseSpacing =
-            std::clamp(toNormalized(specOf(ParamId::echoTime), played[ParamId::echoTime]), 0.14f, 0.85f);
+            synced ? syncNorm
+                   : std::clamp(toNormalized(specOf(ParamId::echoTime), played[ParamId::echoTime]), 0.22f, 0.82f);
         float amp = std::max(0.28f, 0.25f + 0.75f * eMix);
         float envPrevX = 0.0f, envPrevY = 0.0f;
         for (int tap = 0; tap < 12; ++tap) {
@@ -728,7 +786,8 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
     p.value(ParamId::phaserFeedback, "PHASER FB", kCentreX + kSubPitch, kSubY, kSubW);
     p.value(ParamId::echoDiffusion, "DIFFUSION", kCentreX + 2.0f * kSubPitch, kSubY, kSubW);
     p.value(ParamId::echoDamp, "ECHO DAMP", kCentreX + 3.0f * kSubPitch, kSubY, kSubW);
-    p.value(ParamId::ceiling, "CEILING", kCentreX + 4.0f * kSubPitch, kSubY, kSubW);
+    p.value(ParamId::ceiling, "CEILING", kCentreX + 4.0f * kSubPitch, kSubY, kSubW)
+        .setRelevant([&ctx] { return flagOf(ctx, ParamId::limit); });
 
     p.valueAt(ParamId::chorusMix, "ENSEMBLE", 0, 0);
     p.valueAt(ParamId::chorusDepth, "ENS DEPTH", 1, 0);

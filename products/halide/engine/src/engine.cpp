@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace hl {
 
@@ -242,6 +243,7 @@ struct Voice {
     std::uint64_t age = 0;
     float velocity = 0.8f;
     float voiceRnd = 0.0f; // deterministic per-voice bipolar offset in [-1, 1]
+    float notePressure = 0.0f; // per-note polyphonic aftertouch in [0, 1]
 
     double targetPitch = 60.0;
     double currentPitch = 60.0;
@@ -268,6 +270,7 @@ struct Voice {
         memberChannel = 1;
         age = 0;
         velocity = 0.8f;
+        notePressure = 0.0f;
         // Golden-ratio distributed per-voice spread in [-1, 1] for subtle organic analog life.
         const double g = std::fmod(static_cast<double>(idx + 1) * 0.6180339887498949, 1.0);
         voiceRnd = static_cast<float>(2.0 * g - 1.0);
@@ -381,6 +384,8 @@ struct Engine::Impl {
     int activeOs = 2;
 
     std::array<Voice, kMaxVoices> voices{};
+    std::vector<float> combPool;
+    int combStride = 0;
     hba::dsp::NoteStack monoStack{};
     std::uint64_t noteCounter = 0;
     int lastMidiNote = 60;
@@ -390,6 +395,7 @@ struct Engine::Impl {
     GlideMode lastGlideMode = GlideMode::legato;
 
     // Per-MPE-member-channel expression (channels 1..16; bend in semitones)
+    float memberBendRangeSt = 48.0f;
     std::array<float, 17> chBendSt{};
     std::array<float, 17> chPress{};
     std::array<float, 17> chSlide{};
@@ -437,12 +443,25 @@ struct Engine::Impl {
     // Live telemetry buffers
     LogSpectrum spectrum;
     TelemetrySnapshot telemetry{};
+    std::array<float, kTelemetryWavePts> waveRingL{};
+    std::array<float, kTelemetryWavePts> waveRingR{};
     int waveWrite = 0;
     int waveDecim = 0;
 
     void prepare(double sr) {
         bank = &wavetableBank();
-        sampleRate = (sr > 8000.0 && std::isfinite(sr)) ? sr : 48000.0;
+        sampleRate = std::clamp(std::isfinite(sr) ? sr : 48000.0, 8000.0, 768000.0);
+        const int needComb = static_cast<int>(std::ceil((sampleRate * 4.0) / 24.0)) + 16;
+        combStride = nextPow2Clamped(needComb, 2048, kCombMaxDelay);
+        combPool.assign(static_cast<std::size_t>(kMaxVoices * 4) * static_cast<std::size_t>(combStride), 0.0f);
+        for (int i = 0; i < kMaxVoices; ++i) {
+            float* base = combPool.data() + static_cast<std::size_t>(i * 4) * static_cast<std::size_t>(combStride);
+            auto& v = voices[static_cast<std::size_t>(i)];
+            v.filterL.bindCombBuffers(base, base + combStride, combStride);
+            v.filterR.bindCombBuffers(base + 2 * combStride, base + 3 * combStride, combStride);
+        }
+        ensemble.prepare(sampleRate);
+        echo.prepare(sampleRate);
         decim2L.prepare(2);
         decim2R.prepare(2);
         decim4L.prepare(4);
@@ -479,6 +498,10 @@ struct Engine::Impl {
         echo.reset();
         dcPrevInL = dcPrevOutL = dcPrevInR = dcPrevOutR = 0.0;
         spectrum.reset();
+        waveRingL.fill(0.0f);
+        waveRingR.fill(0.0f);
+        waveWrite = 0;
+        waveDecim = 0;
         telemetry = {};
         telemetry.sampleRate = static_cast<float>(sampleRate);
     }
@@ -520,6 +543,7 @@ struct Engine::Impl {
         v.midiNote = midiNote;
         v.memberChannel = std::clamp(memberChannel, 1, 16);
         v.velocity = std::clamp(velocity, 0.01f, 1.0f);
+        v.notePressure = 0.0f;
         v.age = ++noteCounter;
         v.targetPitch = static_cast<double>(midiNote);
         if (shouldGlide) {
@@ -590,6 +614,7 @@ struct Engine::Impl {
                 voices[0].midiNote = top;
                 voices[0].targetPitch = static_cast<double>(top);
                 voices[0].held = true;
+                voices[0].notePressure = 0.0f;
                 if (vMode == VoiceMode::mono) {
                     voices[0].ampEnv.trigger();
                     voices[0].fltEnv.trigger();
@@ -676,7 +701,18 @@ struct Engine::Impl {
 
     double evalOscB(Voice& v, OscBShape shape, double phase01, double inc, double fbAmt) noexcept HL_NONBLOCKING {
         const double fbAvg = 0.5 * (v.oscBPrev1 + v.oscBPrev2);
-        const double p = wrapPhase01(phase01 + 0.34 * fbAmt * fbAvg);
+        // Per-shape self-PM scaling stays strictly below chaotic bifurcation across all 8 shapes.
+        // Discontinuous PolyBLEP shapes (saw, pulse) use smooth sinusoidal self-PM so PolyBLEP phase stays monotonic.
+        double p = phase01;
+        if (fbAmt > 1.0e-4) {
+            if (shape == OscBShape::saw || shape == OscBShape::pulse) {
+                const double smoothFb = std::sin(kTwoPi * phase01 + 0.55 * fbAmt * std::sin(kTwoPi * phase01));
+                p = wrapPhase01(phase01 + 0.16 * fbAmt * smoothFb);
+            } else {
+                const double gain = (shape == OscBShape::formant) ? 0.075 : 0.20;
+                p = wrapPhase01(phase01 + gain * fbAmt * fbAvg);
+            }
+        }
         const double th = kTwoPi * p;
         double out = 0.0;
         switch (shape) {
@@ -705,8 +741,8 @@ struct Engine::Impl {
             out = 0.52 * std::sin(th) + 0.30 * std::sin(2.0 * th + 0.4) + 0.22 * std::sin(3.0 * th + 1.1);
             break;
         case OscBShape::feedback: {
-            const double s1 = std::sin(th + 0.65 * fbAvg);
-            out = std::sin(th + (0.95 + 0.55 * fbAmt) * s1);
+            const double s1 = std::sin(th + 0.48 * fbAvg);
+            out = std::sin(th + (0.65 + 0.40 * fbAmt) * s1);
             break;
         }
         case OscBShape::count:
@@ -758,6 +794,17 @@ struct Engine::Impl {
             decim2R.reset();
             decim4L.reset();
             decim4R.reset();
+            // Flush active Comb buffers when oversampling rate changes so stale delay samples do not pitch-jump.
+            for (auto& v : voices) {
+                if (v.filterL.f1.combDirty)
+                    v.filterL.f1.reset();
+                if (v.filterL.f2.combDirty)
+                    v.filterL.f2.reset();
+                if (v.filterR.f1.combDirty)
+                    v.filterR.f1.reset();
+                if (v.filterR.f2.combDirty)
+                    v.filterR.f2.reset();
+            }
             activeOs = os;
         }
 
@@ -776,10 +823,11 @@ struct Engine::Impl {
         modSources[static_cast<std::size_t>(ModSource::pressure)] = expression.pressure;
         modSources[static_cast<std::size_t>(ModSource::slide)] = expression.slide;
 
-        // Check whether any active route references per-voice sources (envelopes, velocity, key, MPE pressure/slide).
+        // Check whether any active route references per-voice sources (envelopes, velocity, key, bend, pressure, slide).
         auto isPerVoiceSrc = [](ModSource s) noexcept -> bool {
             return s == ModSource::fltEnv || s == ModSource::modEnv || s == ModSource::vel || s == ModSource::key ||
-                   s == ModSource::voiceRnd || s == ModSource::pressure || s == ModSource::slide;
+                   s == ModSource::voiceRnd || s == ModSource::bend || s == ModSource::pressure ||
+                   s == ModSource::slide;
         };
         bool hasVoiceRoutes = false;
         for (const auto& r : routes) {
@@ -918,19 +966,26 @@ struct Engine::Impl {
                     std::clamp((lv.currentPitch - 60.0) / 48.0, -1.0, 1.0);
                 modSources[static_cast<std::size_t>(ModSource::vel)] = lv.velocity;
                 modSources[static_cast<std::size_t>(ModSource::voiceRnd)] = lv.voiceRnd;
+                const float chP = (lv.memberChannel > 1) ? chPress[static_cast<std::size_t>(lv.memberChannel)] : 0.0f;
                 modSources[static_cast<std::size_t>(ModSource::pressure)] =
-                    (lv.memberChannel > 1)
-                        ? std::max(expression.pressure, chPress[static_cast<std::size_t>(lv.memberChannel)])
-                        : expression.pressure;
+                    std::max({expression.pressure, chP, lv.notePressure});
                 modSources[static_cast<std::size_t>(ModSource::slide)] =
                     (lv.memberChannel > 1)
                         ? std::clamp(expression.slide + chSlide[static_cast<std::size_t>(lv.memberChannel)], -1.0f, 1.0f)
                         : expression.slide;
+                modSources[static_cast<std::size_t>(ModSource::bend)] =
+                    (lv.memberChannel > 1)
+                        ? std::clamp(static_cast<double>(expression.pitchBend) +
+                                         static_cast<double>(chBendSt[static_cast<std::size_t>(lv.memberChannel)]) /
+                                             std::max(1.0, static_cast<double>(memberBendRangeSt)),
+                                     -1.0, 1.0)
+                        : static_cast<double>(expression.pitchBend);
             } else {
                 modSources[static_cast<std::size_t>(ModSource::fltEnv)] = 0.0;
                 modSources[static_cast<std::size_t>(ModSource::modEnv)] = 0.0;
                 modSources[static_cast<std::size_t>(ModSource::pressure)] = expression.pressure;
                 modSources[static_cast<std::size_t>(ModSource::slide)] = expression.slide;
+                modSources[static_cast<std::size_t>(ModSource::bend)] = expression.pitchBend;
             }
 
             // Advance Motion clock & evaluate all 4 Motion modulators + matrix sums once per control sub-block.
@@ -961,15 +1016,22 @@ struct Engine::Impl {
                         std::clamp((v.currentPitch - 60.0) / 48.0, -1.0, 1.0);
                     vs[static_cast<std::size_t>(ModSource::vel)] = v.velocity;
                     vs[static_cast<std::size_t>(ModSource::voiceRnd)] = v.voiceRnd;
+                    const float vChP =
+                        (v.memberChannel > 1) ? chPress[static_cast<std::size_t>(v.memberChannel)] : 0.0f;
                     vs[static_cast<std::size_t>(ModSource::pressure)] =
-                        (v.memberChannel > 1)
-                            ? std::max(expression.pressure, chPress[static_cast<std::size_t>(v.memberChannel)])
-                            : expression.pressure;
+                        std::max({expression.pressure, vChP, v.notePressure});
                     vs[static_cast<std::size_t>(ModSource::slide)] =
                         (v.memberChannel > 1)
                             ? std::clamp(expression.slide + chSlide[static_cast<std::size_t>(v.memberChannel)], -1.0f,
                                          1.0f)
                             : expression.slide;
+                    vs[static_cast<std::size_t>(ModSource::bend)] =
+                        (v.memberChannel > 1)
+                            ? std::clamp(static_cast<double>(expression.pitchBend) +
+                                             static_cast<double>(chBendSt[static_cast<std::size_t>(v.memberChannel)]) /
+                                                 std::max(1.0, static_cast<double>(memberBendRangeSt)),
+                                         -1.0, 1.0)
+                            : static_cast<double>(expression.pitchBend);
                     ModSends voiceSends{};
                     const ModSums vSums = Matrix::sums(routes, vs, voiceSends);
                     voiceChunk[static_cast<std::size_t>(vi)] = fillVoiceChunk(vSums);
@@ -990,8 +1052,9 @@ struct Engine::Impl {
             const double modR = mv(ParamId::modRelease);
             const double velToAmp = std::clamp(mv(ParamId::velToAmp), 0.0, 1.0);
             const double glideMs = std::max(0.0, mv(ParamId::glideMs));
+            // Reaches 90% of target interval in glideMs (matches UI glideGraph 1 - exp(-2.302585 * t / time)).
             const double glideCoef =
-                (glideMs < 0.25) ? 1.0 : (1.0 - std::exp(-1.0 / (glideMs * 0.001 * sampleRate)));
+                (glideMs < 0.25) ? 1.0 : (1.0 - std::exp(-2.3025850929940459 / (glideMs * 0.001 * sampleRate)));
 
             const double chorusMix = std::clamp(mv(ParamId::chorusMix), 0.0, 1.0);
             const double chorusDepth = std::clamp(mv(ParamId::chorusDepth), 0.0, 1.0);
@@ -1239,11 +1302,12 @@ struct Engine::Impl {
                 sumProdLR += sampleL * sampleR;
 
                 spectrum.push(0.5f * (fL + fR));
-                if ((++waveDecim & 3) == 0) {
-                    const auto wi = static_cast<std::size_t>(waveWrite & (kTelemetryWavePts - 1));
-                    telemetry.outWaveL[wi] = fL;
-                    telemetry.outWaveR[wi] = fR;
-                    ++waveWrite;
+                waveDecim = (waveDecim + 1) & 3;
+                if (waveDecim == 0) {
+                    const auto wi = static_cast<std::size_t>(waveWrite);
+                    waveRingL[wi] = fL;
+                    waveRingR[wi] = fR;
+                    waveWrite = (waveWrite + 1) & (kTelemetryWavePts - 1);
                 }
             }
 
@@ -1291,6 +1355,12 @@ struct Engine::Impl {
         telemetry.sampleRate = static_cast<float>(sampleRate);
         telemetry.oversampling = activeOs;
         telemetry.spectrum = spectrum.smoothed;
+        // Linearize stereo Lissajous waveform oldest -> newest so the scope never draws a wrap-around chord.
+        for (int i = 0; i < kTelemetryWavePts; ++i) {
+            const auto srcIdx = static_cast<std::size_t>((waveWrite + i) & (kTelemetryWavePts - 1));
+            telemetry.outWaveL[static_cast<std::size_t>(i)] = waveRingL[srcIdx];
+            telemetry.outWaveR[static_cast<std::size_t>(i)] = waveRingR[srcIdx];
+        }
         telemetry.modulated = modParams;
 
         // Populate Motion modulator telemetry for the UI curves and live playheads
@@ -1371,6 +1441,10 @@ void Engine::allNotesOff() noexcept HL_NONBLOCKING {
     impl_->laneClock.releasePpq = impl_->laneClock.notePpq;
 }
 
+void Engine::setMemberBendRange(float semitones) noexcept HL_NONBLOCKING {
+    impl_->memberBendRangeSt = std::clamp(semitones, 1.0f, 96.0f);
+}
+
 void Engine::setChannelPitchBend(int channel, float semitones) noexcept HL_NONBLOCKING {
     const int ch = std::clamp(channel, 1, 16);
     impl_->chBendSt[static_cast<std::size_t>(ch)] = std::clamp(semitones, -96.0f, 96.0f);
@@ -1384,6 +1458,20 @@ void Engine::setChannelPressure(int channel, float norm01) noexcept HL_NONBLOCKI
 void Engine::setChannelSlide(int channel, float normMinus1To1) noexcept HL_NONBLOCKING {
     const int ch = std::clamp(channel, 1, 16);
     impl_->chSlide[static_cast<std::size_t>(ch)] = std::clamp(normMinus1To1, -1.0f, 1.0f);
+}
+
+void Engine::setNotePressure(int midiNote, float norm01) noexcept HL_NONBLOCKING {
+    const int note = std::clamp(midiNote, 0, 127);
+    const float p = std::clamp(norm01, 0.0f, 1.0f);
+    for (auto& v : impl_->voices) {
+        if (v.active && v.midiNote == note)
+            v.notePressure = p;
+    }
+}
+
+void Engine::clearNotePressures() noexcept HL_NONBLOCKING {
+    for (auto& v : impl_->voices)
+        v.notePressure = 0.0f;
 }
 
 void Engine::setTouchPlayState(bool active, float xNorm, float yNorm, int midiNote, int chordMode) noexcept
@@ -1417,7 +1505,11 @@ const TelemetrySnapshot& Engine::telemetry() const noexcept HL_NONBLOCKING { ret
 
 double Engine::measureFilterBlock(const FilterSpec& f1, const FilterSpec& f2, FilterRouting routing, double balance,
                                   double sampleRate, const double* in, double* out, int numSamples) {
+    const int needComb = static_cast<int>(std::ceil(std::max(8000.0, sampleRate) / 24.0)) + 16;
+    const int stride = nextPow2Clamped(needComb, 2048, kCombMaxDelay);
+    std::vector<float> combMem(static_cast<std::size_t>(2 * stride), 0.0f);
     auto ch = std::make_unique<DualFilterChannel>();
+    ch->bindCombBuffers(combMem.data(), combMem.data() + stride, stride);
     ch->reset();
     double peak = 0.0;
     for (int i = 0; i < numSamples; ++i) {

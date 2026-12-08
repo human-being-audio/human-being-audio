@@ -2,7 +2,7 @@
     "schemaVersion": 1,
     "product": "halide",
     "name": "Ultraviolet Veil",
-    "category": "Lush Pads",
+    "category": "Pads",
     "params": {
         "macro1": 0.0,
         "macro2": 0.0,
@@ -253,8 +253,8 @@
         },
         {
             "source": "Macro 7",
-            "dest": "fltDecay",
-            "amount": 0.55
+            "dest": "outputGain",
+            "amount": -0.18
         },
         {
             "source": "Macro 8",

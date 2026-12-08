@@ -11,42 +11,64 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <vector>
 
 namespace hl {
 
-struct SymphonicEnsemble {
-    static constexpr int kBufSize = 8192; // > 42 ms @ 192 kHz so all three staggered taps stay unclamped
-    static constexpr int kMask = kBufSize - 1;
+inline int nextPow2Clamped(int needed, int lo, int hi) noexcept {
+    int p = lo;
+    while (p < needed && p < hi)
+        p <<= 1;
+    return std::clamp(p, lo, hi);
+}
 
-    std::array<float, kBufSize> bufL{};
-    std::array<float, kBufSize> bufR{};
+struct SymphonicEnsemble {
+    std::vector<float> bufL;
+    std::vector<float> bufR;
+    int bufSize = 0;
+    int mask = 0;
     int writePos = 0;
     double lfoPhase = 0.0;
     double dampL = 0.0;
     double dampR = 0.0;
 
+    void prepare(double sampleRate) {
+        const double fs = std::clamp(std::isfinite(sampleRate) ? sampleRate : 48000.0, 8000.0, 768000.0);
+        const int need = static_cast<int>(std::ceil(fs * 0.030)) + 16;
+        bufSize = nextPow2Clamped(need, 2048, 8192);
+        mask = bufSize - 1;
+        bufL.assign(static_cast<std::size_t>(bufSize), 0.0f);
+        bufR.assign(static_cast<std::size_t>(bufSize), 0.0f);
+        reset();
+    }
+
     void reset() noexcept HL_NONBLOCKING {
-        bufL.fill(0.0f);
-        bufR.fill(0.0f);
+        float* l = bufL.data();
+        float* r = bufR.data();
+        for (int i = 0; i < bufSize; ++i) {
+            l[i] = 0.0f;
+            r[i] = 0.0f;
+        }
         writePos = 0;
         lfoPhase = 0.0;
         dampL = 0.0;
         dampR = 0.0;
     }
 
-    static double readFrac(const std::array<float, kBufSize>& buf, int wp, double delaySamples) noexcept
-        HL_NONBLOCKING {
-        const double d = std::clamp(delaySamples, 2.0, static_cast<double>(kBufSize - 4));
+    double readFrac(const std::vector<float>& buf, int wp, double delaySamples) const noexcept HL_NONBLOCKING {
+        const double d = std::clamp(delaySamples, 2.0, static_cast<double>(bufSize - 4));
         const int di = static_cast<int>(std::floor(d));
         const double f = d - static_cast<double>(di);
-        const int i0 = (wp - di) & kMask;
-        const int i1 = (wp - di - 1) & kMask;
+        const int i0 = (wp - di) & mask;
+        const int i1 = (wp - di - 1) & mask;
         return (1.0 - f) * static_cast<double>(buf[static_cast<std::size_t>(i0)])
                + f * static_cast<double>(buf[static_cast<std::size_t>(i1)]);
     }
 
     void process(double sampleRate, double mix, double depth, double rateHz, double& ioL,
                  double& ioR) noexcept HL_NONBLOCKING {
+        if (bufSize < 64)
+            return;
         bufL[static_cast<std::size_t>(writePos)] = static_cast<float>(ioL);
         bufR[static_cast<std::size_t>(writePos)] = static_cast<float>(ioR);
 
@@ -56,7 +78,7 @@ struct SymphonicEnsemble {
             lfoPhase -= 1.0;
 
         if (mix <= 1.0e-5) {
-            writePos = (writePos + 1) & kMask;
+            writePos = (writePos + 1) & mask;
             return;
         }
 
@@ -82,7 +104,7 @@ struct SymphonicEnsemble {
         double wetL = (0.42 * l0 + 0.34 * l1 + 0.34 * l2);
         double wetR = (0.42 * r0 + 0.34 * r1 + 0.34 * r2);
 
-        // Gentle analog warmth lowpass on chorus wet taps (~9 kHz at 48k).
+        // Gentle warmth lowpass on chorus wet taps (~9.5 kHz).
         const double a = std::exp(-kTwoPiD * 9500.0 / std::max(8000.0, sampleRate));
         dampL = (1.0 - a) * wetL + a * dampL;
         dampR = (1.0 - a) * wetR + a * dampR;
@@ -93,7 +115,7 @@ struct SymphonicEnsemble {
         ioL = ioL * dryG + dampL * wetG;
         ioR = ioR * dryG + dampR * wetG;
 
-        writePos = (writePos + 1) & kMask;
+        writePos = (writePos + 1) & mask;
     }
 };
 
@@ -157,14 +179,13 @@ struct StereoPhaser6 {
 };
 
 struct HadamardCrystalEcho {
-    static constexpr int kMainBuf = 524288; // > 2.73 s @ 192 kHz so 1/1 synced & 1200 ms delays stay unclamped
-    static constexpr int kMainMask = kMainBuf - 1;
-    static constexpr int kDiffBuf = 8192; // Keeps all 8 prime diffusion taps distinct up to 192 kHz
-    static constexpr int kDiffMask = kDiffBuf - 1;
-
-    std::array<float, kMainBuf> mainL{};
-    std::array<float, kMainBuf> mainR{};
-    std::array<std::array<float, kDiffBuf>, 8> diff{};
+    std::vector<float> mainL;
+    std::vector<float> mainR;
+    std::array<std::vector<float>, 8> diff;
+    int mainSize = 0;
+    int mainMask = 0;
+    int diffSize = 0;
+    int diffMask = 0;
     std::array<int, 8> diffWrite{};
     int mainWrite = 0;
     double dampL = 0.0;
@@ -174,11 +195,35 @@ struct HadamardCrystalEcho {
 
     static constexpr std::array<int, 8> kDiffLens{173, 281, 419, 577, 733, 941, 1187, 1451};
 
-    void reset() noexcept HL_NONBLOCKING {
-        mainL.fill(0.0f);
-        mainR.fill(0.0f);
+    void prepare(double sampleRate) {
+        const double fs = std::clamp(std::isfinite(sampleRate) ? sampleRate : 48000.0, 8000.0, 768000.0);
+        // Up to 4.10 s so 1/1 synced delays stay unclamped down to ~59 BPM across 24..192 kHz.
+        const int needMain = static_cast<int>(std::ceil(fs * 4.10)) + 16;
+        mainSize = nextPow2Clamped(needMain, 65536, 524288);
+        mainMask = mainSize - 1;
+        mainL.assign(static_cast<std::size_t>(mainSize), 0.0f);
+        mainR.assign(static_cast<std::size_t>(mainSize), 0.0f);
+
+        const int needDiff = static_cast<int>(std::ceil(1500.0 * fs / 48000.0)) + 16;
+        diffSize = nextPow2Clamped(needDiff, 2048, 8192);
+        diffMask = diffSize - 1;
         for (auto& d : diff)
-            d.fill(0.0f);
+            d.assign(static_cast<std::size_t>(diffSize), 0.0f);
+        reset();
+    }
+
+    void reset() noexcept HL_NONBLOCKING {
+        float* ml = mainL.data();
+        float* mr = mainR.data();
+        for (int i = 0; i < mainSize; ++i) {
+            ml[i] = 0.0f;
+            mr[i] = 0.0f;
+        }
+        for (auto& d : diff) {
+            float* dp = d.data();
+            for (int i = 0; i < diffSize; ++i)
+                dp[i] = 0.0f;
+        }
         diffWrite.fill(0);
         mainWrite = 0;
         dampL = 0.0;
@@ -187,20 +232,22 @@ struct HadamardCrystalEcho {
         delayInit = false;
     }
 
-    static double readMain(const std::array<float, kMainBuf>& buf, int wp, double delay) noexcept HL_NONBLOCKING {
-        const double d = std::clamp(delay, 4.0, static_cast<double>(kMainBuf - 4));
+    double readMain(const std::vector<float>& buf, int wp, double delay) const noexcept HL_NONBLOCKING {
+        const double d = std::clamp(delay, 4.0, static_cast<double>(mainSize - 4));
         const int di = static_cast<int>(std::floor(d));
         const double f = d - static_cast<double>(di);
-        const int i0 = (wp - di) & kMainMask;
-        const int i1 = (wp - di - 1) & kMainMask;
+        const int i0 = (wp - di) & mainMask;
+        const int i1 = (wp - di - 1) & mainMask;
         return (1.0 - f) * static_cast<double>(buf[static_cast<std::size_t>(i0)])
                + f * static_cast<double>(buf[static_cast<std::size_t>(i1)]);
     }
 
     void process(double sampleRate, double mix, double delaySec, double feedback, double diffusion, double damp,
                  double& ioL, double& ioR) noexcept HL_NONBLOCKING {
+        if (mainSize < 64 || diffSize < 64)
+            return;
         const double fs = std::max(8000.0, sampleRate);
-        const double targetDelay = std::clamp(delaySec * fs, 16.0, static_cast<double>(kMainBuf - 8));
+        const double targetDelay = std::clamp(delaySec * fs, 16.0, static_cast<double>(mainSize - 8));
         if (!delayInit) {
             smoothDelay = targetDelay;
             delayInit = true;
@@ -218,9 +265,9 @@ struct HadamardCrystalEcho {
         const double srScale = fs / 48000.0;
         for (int i = 0; i < 8; ++i) {
             const int len = std::clamp(static_cast<int>(kDiffLens[static_cast<std::size_t>(i)] * srScale), 8,
-                                       kDiffBuf - 4);
+                                       diffSize - 4);
             const int wp = diffWrite[static_cast<std::size_t>(i)];
-            const int rp = (wp - len) & kDiffMask;
+            const int rp = (wp - len) & diffMask;
             h[static_cast<std::size_t>(i)] = static_cast<double>(diff[static_cast<std::size_t>(i)][static_cast<std::size_t>(rp)]);
         }
 
@@ -248,7 +295,7 @@ struct HadamardCrystalEcho {
             const double inVal = 0.35 * src + diffFb * (h[static_cast<std::size_t>(i)] * kInvSqrt8);
             const int wp = diffWrite[static_cast<std::size_t>(i)];
             diff[static_cast<std::size_t>(i)][static_cast<std::size_t>(wp)] = static_cast<float>(std::tanh(inVal));
-            diffWrite[static_cast<std::size_t>(i)] = (wp + 1) & kDiffMask;
+            diffWrite[static_cast<std::size_t>(i)] = (wp + 1) & diffMask;
         }
 
         const double cloudL = 0.5 * (h[0] + h[2] - h[4] + h[6]) * kInvSqrt8;
@@ -266,7 +313,7 @@ struct HadamardCrystalEcho {
         // Cross-fed ping-pong write
         mainL[static_cast<std::size_t>(mainWrite)] = static_cast<float>(std::tanh(ioL + fb * dampR));
         mainR[static_cast<std::size_t>(mainWrite)] = static_cast<float>(std::tanh(ioR + fb * dampL));
-        mainWrite = (mainWrite + 1) & kMainMask;
+        mainWrite = (mainWrite + 1) & mainMask;
 
         const double m = std::clamp(mix, 0.0, 1.0);
         if (m > 1.0e-5) {

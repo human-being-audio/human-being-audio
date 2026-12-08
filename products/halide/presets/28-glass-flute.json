@@ -2,7 +2,7 @@
     "schemaVersion": 1,
     "product": "halide",
     "name": "Glass Flute",
-    "category": "Leads & Brass",
+    "category": "Leads",
     "params": {
         "macro1": 0.0,
         "macro2": 0.0,
@@ -244,17 +244,17 @@
         {
             "source": "Macro 7",
             "dest": "glideMs",
-            "amount": 0.74
+            "amount": 0.8
         },
         {
             "source": "Macro 7",
-            "dest": "fltAttack",
-            "amount": 0.56
+            "dest": "filt1EnvAmt",
+            "amount": 0.44
         },
         {
             "source": "Macro 7",
-            "dest": "ampAttack",
-            "amount": 0.36
+            "dest": "fltSustain",
+            "amount": 0.68
         },
         {
             "source": "Macro 8",

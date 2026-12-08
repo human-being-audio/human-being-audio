@@ -33,10 +33,14 @@ inline double unitSineFb(double x, double b) noexcept HL_NONBLOCKING {
 struct HalideFilter {
     // 4-pole ladder / 2-stage SVF / 6-stage allpass states
     std::array<double, 6> s{};
-    // Comb delay line & 1-pole loop damping state
-    std::array<float, kCombMaxDelay> combBuf{};
+    // Non-owning view into sample-rate-sized Comb delay pool allocated in Engine::prepare().
+    // Keeping the buffer out-of-line shrinks Voice from ~524 KB to <600 B for L1 cache locality.
+    float* combBuf = nullptr;
+    int combSize = 0;
+    int combMask = 0;
     int combWrite = 0;
     double combLp = 0.0;
+    bool combDirty = false;
 
     // Cached parameters to avoid recomputing tan() when cutoff is stationary
     FilterModel lastModel = FilterModel::bypass;
@@ -44,9 +48,23 @@ struct HalideFilter {
     double lastSr = -1.0;
     double cachedG = 0.1;
 
+    void bindCombBuffer(float* buf, int size) noexcept HL_NONBLOCKING {
+        combBuf = buf;
+        combSize = size;
+        combMask = (size > 0) ? (size - 1) : 0;
+        combWrite = 0;
+        combLp = 0.0;
+        combDirty = false;
+    }
+
     void reset() noexcept HL_NONBLOCKING {
         s.fill(0.0);
-        combBuf.fill(0.0f);
+        // Only zero the comb buffer when a Comb model actually wrote to it; non-comb noteOn clears just 48 bytes.
+        if (combDirty && combBuf != nullptr && combSize > 0) {
+            for (int i = 0; i < combSize; ++i)
+                combBuf[i] = 0.0f;
+            combDirty = false;
+        }
         combWrite = 0;
         combLp = 0.0;
     }
@@ -182,24 +200,26 @@ struct HalideFilter {
 
         case FilterModel::combPos:
         case FilterModel::combNeg: {
-            const double D = combDelaySamples(spec.cutoffHz, sampleRate);
+            if (combBuf == nullptr || combSize < 16)
+                return x;
+            const double D = std::min(combDelaySamples(spec.cutoffHz, sampleRate), static_cast<double>(combSize - 4));
             const double fb = combFeedbackG(spec.model, spec.resonance);
             const double a = combDampPole(spec.shape, sampleRate);
             const int di = static_cast<int>(std::floor(D));
             const double frac = D - static_cast<double>(di);
-            constexpr int kMask = kCombMaxDelay - 1;
-            const int idx0 = (combWrite - di) & kMask;
-            const int idx1 = (combWrite - di - 1) & kMask;
-            const double tap = (1.0 - frac) * static_cast<double>(combBuf[static_cast<std::size_t>(idx0)])
-                               + frac * static_cast<double>(combBuf[static_cast<std::size_t>(idx1)]);
+            const int idx0 = (combWrite - di) & combMask;
+            const int idx1 = (combWrite - di - 1) & combMask;
+            const double tap = (1.0 - frac) * static_cast<double>(combBuf[idx0])
+                               + frac * static_cast<double>(combBuf[idx1]);
             combLp = (1.0 - a) * tap + a * combLp;
             const double inGain = 1.0 - 0.45 * std::abs(fb);
             double y = inGain * x + fb * combLp;
             // Soft safety clamp well above linear probe range so self-oscillation stays musical.
             if (std::abs(y) > 2.0)
                 y = 2.0 * std::tanh(y * 0.5);
-            combBuf[static_cast<std::size_t>(combWrite)] = static_cast<float>(y);
-            combWrite = (combWrite + 1) & kMask;
+            combBuf[combWrite] = static_cast<float>(y);
+            combWrite = (combWrite + 1) & combMask;
+            combDirty = true;
             return y;
         }
 
@@ -257,6 +277,11 @@ struct DualFilterChannel {
     AdaaShaper shaper;
     double crossState = 0.0;
 
+    void bindCombBuffers(float* buf1, float* buf2, int size) noexcept HL_NONBLOCKING {
+        f1.bindCombBuffer(buf1, size);
+        f2.bindCombBuffer(buf2, size);
+    }
+
     void reset() noexcept HL_NONBLOCKING {
         f1.reset();
         f2.reset();
@@ -269,6 +294,8 @@ struct DualFilterChannel {
         HL_NONBLOCKING {
         const double sumIn = inA + inB;
         if (spec2.model == FilterModel::bypass) {
+            f2.softResetIfModelChanged(FilterModel::bypass);
+            crossState = 0.0;
             const double y1 = f1.process(spec1, sampleRate, sumIn);
             return shaper.process(driveMode, driveAmt, y1);
         }

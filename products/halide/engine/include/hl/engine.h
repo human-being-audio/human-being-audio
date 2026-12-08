@@ -53,10 +53,13 @@ class Engine {
     void noteOff(int midiNote, int memberChannel = 1) noexcept HL_NONBLOCKING;
     void allNotesOff() noexcept HL_NONBLOCKING;
 
-    // Per-MPE-member-channel pitch bend in semitones, pressure in [0, 1], slide in [-1, 1].
+    // Per-MPE-member-channel pitch bend in semitones, pressure in [0, 1], slide in [-1, 1], and poly aftertouch.
+    void setMemberBendRange(float semitones) noexcept HL_NONBLOCKING;
     void setChannelPitchBend(int channel, float semitones) noexcept HL_NONBLOCKING;
     void setChannelPressure(int channel, float norm01) noexcept HL_NONBLOCKING;
     void setChannelSlide(int channel, float normMinus1To1) noexcept HL_NONBLOCKING;
+    void setNotePressure(int midiNote, float norm01) noexcept HL_NONBLOCKING;
+    void clearNotePressures() noexcept HL_NONBLOCKING;
 
     // Low-friction mouse audition directly from the Hero Optical Prism.
     void setTouchPlayState(bool active, float xNorm, float yNorm, int midiNote, int chordMode = 0) noexcept
