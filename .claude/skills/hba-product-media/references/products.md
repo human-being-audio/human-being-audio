@@ -233,8 +233,15 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   for as long as the engine runs (offline, 12 bars of silence after the stem), so they drone in Live after Stop: keep
   them out of a take. 04 (Van der Pol on Node C at 60 %) leaves a -90 dBFS residue, inaudible. Raising 04's Spiral to
   +85 % with Bus Drive at 85 %, or Spiral and B to A both to +90 %, makes it sustain at -17 to -19 dBFS after the
-  input too. The energy tank never engaged on these
-  takes (tank headroom 100 %), and Freeze cuts the halo's input, so on stabs it held less than the open halo did.
+  input too. The energy tank never engaged on these takes (tank headroom 100 %), and Freeze cuts the halo's input, so
+  on stabs it held less than the open halo did.
+- The preset files' numbers are not the editor's: 02, 04 and 35 show as 022 Phaser-DDL Neuro Split, 019 Cross-FB
+  Acid Cavity and 002 Slow Orbit Halo. Captions and alt text use the editor's names.
+- Mod 1 also drives Morph (phaser) and Scale (cavity), so the orb readout and the deck headings (the Phaser-DDL's
+  delay times, the cavity's three resonances) swing around the automated value: Morph's tape reads 85 % while the
+  heading shows 267 / 178 ms, but the cavity heading at Scale 85 % read 330 / 982 / 9932 Hz in one bar and
+  483 / 1440 / 14568 Hz in the next. Quote the tapes in captions; quote a heading only for the frame it is on (alt
+  text).
 - `co-render` plays its own test signals; to measure a preset on a stem with host-parameter lanes, run `co::Engine`
   directly (the work dir's `tools/co_take`, which also prints per-bar peak, RMS, L/R correlation, tank headroom and
   limiter reduction). The three takes peak at -5.0, -4.4 and -0.7 dBFS offline with no limiting.
@@ -250,11 +257,27 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   Tone, 1141 Output. The Motion pages have no tab or station. Don't click the arena
   (dragging the orb writes Morph and Swirl, and presets with Spring armed spring them back), the Latch / Sync /
   Freeze pads, the topology or engine tokens, Mutate or the preset arrows: each changes the sound.
+- Capture: plug-in window (1240, 540, 1280, 819) in every take, Live's browser open, so the crops are Aperture's:
+  video `wide` [1136, 481, 3984, 2241], gallery `session` [1136, 419, 3984, 2241]. Masks sampled on these takes:
+  video [[2494, 1080, 136, 38, "0x2a2829"], [5040, 2096, 63, 128, "0x303030"]]; gallery [[2494, 1018, 136, 38,
+  "0x302e2d"], [2494, 1056, 136, 1, "0x000000"], [2494, 1057, 136, 1, "0x070708"], [5040, 2034, 63, 130,
+  "0x363636"]] (the composite badge's last two rows sit on the editor's top edge, which is black, not the
+  background). The editor's background is 0x0c0b0e in the takes' frames and 0x09090b in the p- stills, so video
+  `bg` and video covers use the first, gallery covers the second.
 - No 1:1 detail is clean: the deck page's description and engine tokens run to x ≈ 690 px, every station row and
-  macro bar span the width, and the maximum x offset is 640. The drafts use (0, 0) for the arena (covering the
-  console's left edge, the Tone station and the deck below y 915) and (640, 520) for deck pages (covering the stage
-  remnant above y 715, the Node B station fragment, the description's last word, the engine-token underline and
-  macro 3).
+  macro bar span the width, and the maximum x offset is 640. Used: the arena at (0, 0), covering [0, 915, 1920, 165]
+  (the deck), [1780, 700, 140, 215] (the Tone station), [1836, 180, 84, 540] (the console's left edge) and
+  [1860, 40, 60, 32] (the top bar's cut "CPU"), plus in the gallery [16, 0, 140, 2] (the badge's last rows, black
+  then 0x070708); deck pages at (640, 520), covering [640, 520, 1920, 195] (the stage), [640, 716, 135, 200] (the
+  Node B station fragment), [640, 1100, 75, 50] (the description's last word), [640, 1280, 30, 70] (the engine-token
+  underline) and [640, 1490, 180, 110] (macro 3), plus in the video [2520, 1570, 40, 30] (the window's rounded corner,
+  where Live's grey shows; the p- stills have black there).
+- Cut (43 s): phaser wide 1-3 (title), phaser close 3-9, phaser arena detail 9-11, cavity wide 1-3 (context), cavity
+  close 3-9, cavity detail 10-12, halo close 4-10, halo detail 10-13, phaser wide 13-15 (end). The takes measured
+  -26.6 (phaser), -27.8 (cavity) and -29.5 (halo) LUFS over their close shots: `gainDb` cavity 1.0, halo 2.9 put the
+  three within 0.4 LU in the master. A close shot that opens on the bar the automation starts shows the start value
+  for less time than the caption takes to fade in, so the phaser and cavity captions quote only where the control
+  arrives; the halo shot opens a bar before its lane moves and quotes both ends.
 
 ## Crestline — a loudness chain on dry stems; no QA set, the device is cloned from Pole Field
 - Chirp → 3-band OTT → 24-band Bark clipper → limiter, in Precision (256 smp) or Direct (0 smp). Takes (172 BPM, 16
