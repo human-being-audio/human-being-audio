@@ -8,6 +8,7 @@ import { PLATFORMS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
 import { plainText } from "../lib/inline.ts";
 import { installNotes } from "../lib/install-notes.ts";
 import { knownIssuesOf, readKnownIssues } from "../lib/known-issues.ts";
+import { PRODUCT_MEDIA } from "../lib/media.ts";
 import {
   PLATFORM_NAMES,
   REQUIREMENTS,
@@ -108,10 +109,13 @@ void test("the tested hosts name every runner release.yml tests on", () => {
     assert.ok(hosts.includes(name), runner);
   }
   assert.ok(hosts.includes("Ableton Live 12 on macOS"));
-  assert.ok(
-    !testedHosts(PRODUCTS_BY_SLUG.ligature).join(" ").includes("Ableton"),
-    "a host is named only where a demo was recorded in it"
-  );
+  for (const product of Object.values(PRODUCTS_BY_SLUG)) {
+    assert.equal(
+      testedHosts(product).join(" ").includes("Ableton"),
+      PRODUCT_MEDIA[product.slug]?.video !== undefined,
+      `${product.slug}: a host is named only where a demo was recorded in it`
+    );
+  }
 });
 
 void test("no page or library spells out a system version studio.json holds", () => {
