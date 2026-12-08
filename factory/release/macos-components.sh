@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # One product's component packages, as release.py mac-packages lists them: each of its plug-ins' (release.py
-# plugins) PACKAGES/<key>-vst3.pkg, -au.pkg and, for one with an app, -app.pkg, identified <bundle id>.vst3 and
-# so on, then PACKAGES/$PRODUCT-notices.pkg; each bundle is signed first unless --unsigned. macos.sh joins them
-# into the product's own installer and macos-bundle.sh joins every paid product's into the All Plugins
-# installer, so both install the same files under the same receipts. ARTIFACTS holds every plug-in's VST3/,
-# AU/ and Standalone/ bundles, as release.py stage and bundle.yml stage them. Needs PRODUCT, NAME and BUNDLE.
-# NOTICES is the directory holding the product's LICENSE (default products/$PRODUCT) and, for a bundle, its
-# manual; the notices package installs both together.
+# plugins) PACKAGES/<key>-vst3.pkg, -au.pkg, -clap.pkg for one with a CLAP and -app.pkg for one with an app,
+# identified <bundle id>.vst3 and so on, then PACKAGES/$PRODUCT-notices.pkg; each bundle is signed first unless
+# --unsigned. macos.sh joins them into the product's own installer and macos-bundle.sh joins every paid product's
+# into the All Plugins installer, so both install the same files under the same receipts. ARTIFACTS holds every
+# plug-in's VST3/, AU/, CLAP/ and Standalone/ bundles, as release.py stage and bundle.yml stage them. Needs
+# PRODUCT, NAME and BUNDLE. NOTICES is the directory holding the product's LICENSE (default products/$PRODUCT)
+# and, for a bundle, its manual; the notices package installs both together. PLUGIN_LIST is a file of the
+# plug-ins as release.py plugins prints them, for a bundle the ones its release built (bundle.py
+# product-plugins); by default this checkout's.
 set -euo pipefail
 
 usage() {
@@ -90,11 +92,21 @@ if [[ -f "$notices/$NAME manual.html" ]]; then
 else
     python3 "$repo/factory/release/release.py" manual "$PRODUCT" "$work/notices" --version "$version"
 fi
+plugin_list() {
+    if [[ -n ${PLUGIN_LIST:-} ]]; then
+        cat "$PLUGIN_LIST"
+    else
+        python3 "$repo/factory/release/release.py" plugins "$PRODUCT"
+    fi
+}
 # A standalone gets the audio-input entitlement when it processes live input: when its Info.plist asks for the
 # microphone, which JUCE writes for MICROPHONE_PERMISSION_ENABLED (every effect sets it; test_bundle.py checks).
 while IFS=$'\t' read -r -u 3 key name identifier formats; do
     package "$artefacts/VST3/$name.vst3" "/Library/Audio/Plug-Ins/VST3" "$key" "$identifier" vst3 ""
     package "$artefacts/AU/$name.component" "/Library/Audio/Plug-Ins/Components" "$key" "$identifier" au ""
+    if [[ ,$formats, == *,CLAP,* ]]; then
+        package "$artefacts/CLAP/$name.clap" "/Library/Audio/Plug-Ins/CLAP" "$key" "$identifier" clap ""
+    fi
     if [[ ,$formats, == *,Standalone,* ]]; then
         entitlements=""
         if plutil -extract NSMicrophoneUsageDescription raw -o - "$artefacts/Standalone/$name.app/Contents/Info.plist" >/dev/null 2>&1; then
@@ -102,7 +114,7 @@ while IFS=$'\t' read -r -u 3 key name identifier formats; do
         fi
         package "$artefacts/Standalone/$name.app" "/Applications" "$key" "$identifier" app "$entitlements"
     fi
-done 3< <(python3 "$repo/factory/release/release.py" plugins "$PRODUCT")
+done 3< <(plugin_list)
 # Attach Livecut Redux's migration preinstall script to the always-installed notices package so
 # AU-only or Standalone-only Customize installs still remove conflicting older Livecut bundles.
 scripts=()

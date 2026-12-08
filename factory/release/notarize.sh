@@ -48,6 +48,9 @@ spctl --assess --type install --verbose=2 "$pkg"
 sudo installer -pkg "$pkg" -target /
 while IFS=$'\t' read -r -u 3 key name identifier formats; do
   bundles=("/Library/Audio/Plug-Ins/VST3/$name.vst3" "/Library/Audio/Plug-Ins/Components/$name.component")
+  if [[ ,$formats, == *,CLAP,* ]]; then
+    bundles+=("/Library/Audio/Plug-Ins/CLAP/$name.clap")
+  fi
   if [[ ,$formats, == *,Standalone,* ]]; then
     bundles+=("/Applications/$name.app")
   fi

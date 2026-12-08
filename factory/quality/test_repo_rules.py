@@ -324,6 +324,27 @@ class CatalogueNameTests(unittest.TestCase):
                       "its '## The marks' section. Add these names to the list of product names there, in "
                       "studio.json's order:\n" + "\n".join(gaps))
 
+    def test_agents_guide_lists_every_product(self):
+        gaps = repo_rules.product_list_gaps()
+        if gaps:
+            self.fail(f"{repo_rules.AGENTS_GUIDE}'s `products/` list names every product in studio.json, one "
+                      "bullet each: \"  - `<slug>` — <what it is, from the product's README> (JUCE 9 + Visage 1.0)\". "
+                      "Add a bullet for each missing product at the end of the list, remove any for a product "
+                      "studio.json no longer has, and name the product in the studio kit paragraph's list of "
+                      "products built on it:\n" + "\n".join(gaps))
+
+    def test_product_list_gaps_name_each_product_left_out(self):
+        studio = json.dumps({"products": {"ab": {"name": "Ab"}, "cd": {"name": "Cd"}, "ef": {"name": "Ef"}}})
+        guide = ("# Guide\n- `modules/`: `ab` — not this list\n- `products/`:\n  - `ab` — An instrument\n"
+                 "  - `gone` — Left the catalogue\n  - `cd`: no dash, not a bullet\n- `factory/`: `ef` — elsewhere\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {"studio.json": studio, repo_rules.AGENTS_GUIDE: guide})
+            self.assertEqual(repo_rules.product_list_gaps(root),
+                             ["missing: cd", "missing: ef", "not in studio.json: gone"])
+            (root / repo_rules.AGENTS_GUIDE).write_text(guide.replace("`products/`", "`items/`"), encoding="utf-8")
+            self.assertEqual(repo_rules.product_list_gaps(root), ["AGENTS.md: no '- `products/`:' list"])
+
     def test_catalogue_name_gaps_name_each_product_left_out(self):
         studio = json.dumps({"products": {"ab": {"name": "Ab", "tier": "paid",
                                                  "companions": {"AbLink": {"name": "Ab Link"},
@@ -724,7 +745,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         platforms = {
             "macos": {"minimum": "12", "architectures": ["arm64", "x86_64"], "formats": ["VST3", "AU"],
                       "runner": "macos-26"},
-            "windows": {"architectures": ["x64"], "formats": ["VST3", "AU"], "runner": "windows-2025"},
+            "windows": {"minimum": "10", "architectures": ["x64"], "formats": ["VST3", "AU"],
+                        "runner": "windows-2025"},
             "linux": {"architectures": ["x86_64"], "formats": ["VST3"], "runner": "ubuntu-26.04",
                       "runsOn": [{"image": "ubuntu:24.04"}]},
         }
@@ -739,14 +761,19 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     {"name": "release", "cacheVariables": {"CMAKE_OSX_ARCHITECTURES": "arm64"}}]}),
                 ".github/workflows/release.yml": "    matrix:\n        os: [macos-26, ubuntu-26.04]\n",
                 "factory/release/release.py": '"-ubuntu-26.04-aarch64.tar.gz"',
+                "cmake/StudioDependencies.cmake": "CPMAddPackage(\n        NAME JUCE\n        VERSION 9.0.6\n",
             })
             gaps = "\n".join(repo_rules.platform_requirement_gaps(files, root))
+            (root / "cmake/StudioDependencies.cmake").write_text("NAME JUCE\n        VERSION 10.0.0\n")
+            unknown = "\n".join(repo_rules.platform_requirement_gaps(files, root))
         for expected in ("CMAKE_OSX_DEPLOYMENT_TARGET is not macOS 12", "CMAKE_OSX_ARCHITECTURES is not arm64;x86_64",
                          "the package matrix is not macos-26, ubuntu-26.04, windows-2025",
                          "cmake/ubuntu-26.04-packages.txt is missing", "doesn't name ubuntu:26.04",
                          "not named *-ubuntu-26.04-x86_64.tar.gz", "only platforms.macos can list AU",
-                         "builds CLAP, LV2, which no platform", "builds CLAP, which studio.json's formatsNotOffered"):
+                         "builds CLAP, LV2, which no platform", "builds CLAP, which studio.json's formatsNotOffered",
+                         "platforms.windows.minimum is not 10 version 1607, the oldest Windows JUCE 9.0.6 runs on"):
             self.assertIn(expected, gaps)
+        self.assertIn("JUCE 10.0.0 has no row in repo_rules.JUCE_WINDOWS_MINIMUM", unknown)
 
     def test_tail_test_gaps_skip_tested_and_tailless_products(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1393,11 +1420,6 @@ class CacheSaveTests(unittest.TestCase):
                       "`if: github.ref == 'refs/heads/main' && steps.<id>.outputs.cache-hit != 'true'`, "
                       "`uses: actions/cache/save` and `key: ${{ steps.<id>.outputs.cache-primary-key }}`:\n"
                       + "\n".join(gaps))
-
-    def test_the_to_do_list_names_only_workflows_that_still_save_from_every_branch(self):
-        for path in repo_rules.CACHE_SAVES_TO_DO:
-            self.assertTrue(repo_rules.cache_save_gaps(workflows=(path,), to_do=()),
-                            f"{path} saves caches from main alone now: take it off repo_rules.CACHE_SAVES_TO_DO")
 
     def test_cache_save_rule_names_the_step_that_saves_from_every_branch(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import http.server
+import io
 import json
 import os
 from pathlib import Path
@@ -793,6 +794,166 @@ class CreditTests(unittest.TestCase):
         posts = [(url, json.loads(body)) for method, url, _, body in fake.requests if method == "POST"]
         self.assertEqual([url for url, _ in posts], ["https://sandbox-api.polar.sh/v1/discounts/"])
         self.assertEqual(posts[0][1]["amounts"], {"usd": 1900})
+
+
+def owner_order(customer, total=7900, status="paid", refunded=0, product="prod-old", number=None):
+    return dict(order(product, total, status, refunded=refunded, number=number or f"order-{customer}-{status}"),
+                customer_id=customer, customer={"id": customer, "email": f"{customer}@example.com"})
+
+
+class FakeLoyaltyPolar(FakeCreditPolar):
+    """FakeCreditPolar with the edition products' benefits, orders filtered by product and the
+    discounts it has made, which it lists like any other page."""
+
+    def __init__(self, orders, discounts=None, page=100, filters=True):
+        super().__init__(orders, page=page)
+        self.products = [{"id": "prod-old", "benefit": "benefit-edition-old", "is_archived": True},
+                         {"id": "prod-old-2", "benefit": "benefit-edition-old", "is_archived": False},
+                         {"id": "prod-edition", "benefit": "benefit-edition", "is_archived": False},
+                         {"id": f"prod-{SINGLES[0]}", "benefit": f"benefit-{SINGLES[0]}", "is_archived": False}]
+        self.discounts = list(discounts or [])
+        self.filters = filters
+
+    def __call__(self, method, url, headers, body):
+        path, _, query = url.split("/v1", 1)[1].partition("?")
+        params = dict(urllib.parse.parse_qsl(query))
+        if method == "POST" and path == "/discounts/":
+            self.requests.append((method, url, headers, body))
+            self.discounts.append(dict(json.loads(body), id=f"discount-{len(self.discounts) + 1}"))
+            return 201, {}, json.dumps(self.discounts[-1]).encode()
+        if method == "GET" and path.startswith("/customers/") and path != "/customers/":
+            self.requests.append((method, url, headers, body))
+            customer = path.split("/")[2]
+            return 200, {}, json.dumps({"id": customer, "email": f"{customer}@example.com"}).encode()
+        kept = (lambda value, wanted: value == wanted) if self.filters else (lambda value, wanted: True)
+        lists = {
+            "/orders/": lambda: [o for o in self.orders if kept(o["product_id"], params["product_id"])],
+            "/products/": lambda: [{"id": p["id"], "benefits": [{"id": p["benefit"]}]} for p in self.products
+                                   if kept(p["benefit"], params["benefit_id"])
+                                   and params.get("is_archived") in (None, str(p["is_archived"]).lower())],
+            "/discounts/": lambda: self.discounts,
+        }
+        if method != "GET" or path not in lists:
+            return super().__call__(method, url, headers, body)
+        self.requests.append((method, url, headers, body))
+        items = lists[path]()
+        size = min(self.page, int(params["limit"]))
+        number = int(params["page"])
+        return 200, {}, json.dumps({"items": items[(number - 1) * size:number * size],
+                                    "pagination": {"total_count": len(items),
+                                                   "max_page": max(1, -(-len(items) // size))}}).encode()
+
+
+class LoyaltyTests(unittest.TestCase):
+    NOW = store.datetime.datetime(2027, 12, 1, 12, tzinfo=store.datetime.timezone.utc)
+    ENDS = store.datetime.date(2028, 2, 29)
+
+    def setUp(self):
+        self.mapping = {EDITION: "benefit-edition-old", release.edition_key(YEAR + 1): "benefit-edition"}
+
+    def issue(self, fake, dry_run=False, percent=store.LOYALTY_FLOOR):
+        polar = store.Polar("polar_oat_test", "sandbox", send=fake)
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out), mock.patch("sys.stderr", io.StringIO()) as err:
+            created = store.issue_loyalty(YEAR, YEAR + 1, polar, self.mapping, self.ENDS, percent, dry_run,
+                                          now=self.NOW)
+        self.assertNotIn("polar_oat_test", out.getvalue() + err.getvalue())
+        return created, [line.split() for line in out.getvalue().splitlines()[1:]]
+
+    def posted(self, fake):
+        return [json.loads(body) for method, _, _, body in fake.requests if method == "POST"]
+
+    def test_one_code_per_owner_of_the_edition_off_the_next_one(self):
+        fake = FakeLoyaltyPolar([owner_order("ann"), owner_order("bob", product="prod-old-2"),
+                                 owner_order("cy", 0), owner_order("dee", status="partially_refunded", refunded=4000),
+                                 owner_order("eve", status="pending")], page=2)
+        created, rows = self.issue(fake)
+        posted = self.posted(fake)
+        owners = ["ann", "bob", "cy", "dee"]
+        self.assertEqual([row[0] for row in rows], [f"{o}@example.com" for o in owners])
+        self.assertEqual([row[1] for row in rows], created)
+        self.assertEqual([d["metadata"]["customer_id"] for d in posted], owners)
+        self.assertEqual(len(set(created)), 4)
+        for code in created:
+            self.assertRegex(code, rf"^OWNER{YEAR + 1}[A-Z0-9]{{8}}$")
+        self.assertEqual({k: v for k, v in posted[0].items() if k not in ("code", "metadata")}, {
+            "type": "percentage", "duration": "once", "basis_points": 5000,
+            "name": f"{bundle.title(YEAR)} owners: 50% off {bundle.title(YEAR + 1)}",
+            "products": ["prod-edition"], "max_redemptions": 1, "ends_at": "2028-03-01T00:00:00+00:00"})
+        self.assertEqual(posted[0]["metadata"], {"customer_id": "ann", "owner_of": EDITION,
+                                                 "for": release.edition_key(YEAR + 1)})
+
+    def test_a_fully_refunded_order_is_not_an_owner(self):
+        fake = FakeLoyaltyPolar([owner_order("ann"), owner_order("bob", status="refunded", refunded=7900)])
+        created, rows = self.issue(fake)
+        self.assertEqual([row[0] for row in rows], ["ann@example.com"])
+        self.assertEqual(len(created), 1)
+
+    def test_an_owner_with_two_orders_gets_one_code(self):
+        fake = FakeLoyaltyPolar([owner_order("ann", number="first"), owner_order("ann", number="second"),
+                                 owner_order("ann", product="prod-old-2", number="third")])
+        created, rows = self.issue(fake)
+        self.assertEqual((len(created), len(rows)), (1, 1))
+
+    def test_an_order_without_its_customers_email_looks_the_customer_up(self):
+        fake = FakeLoyaltyPolar([dict(owner_order("ann"), customer={"id": "ann"})])
+        _, rows = self.issue(fake)
+        self.assertEqual([row[0] for row in rows], ["ann@example.com"])
+
+    def test_a_buyer_of_anything_else_is_not_an_owner_even_if_polar_ignored_a_filter(self):
+        orders = [owner_order("ann"), owner_order("sam", product=f"prod-{SINGLES[0]}"),
+                  owner_order("ned", product="prod-edition")]
+        for filters in (True, False):
+            polar = store.Polar("t", "sandbox", send=FakeLoyaltyPolar(orders, filters=filters))
+            with self.subTest(filters=filters):
+                self.assertEqual(list(store.edition_owners(polar, self.mapping, YEAR)), ["ann"])
+
+    def test_a_rerun_creates_none_and_shows_each_owners_code(self):
+        fake = FakeLoyaltyPolar([owner_order("ann"), owner_order("bob")], page=1)
+        first, _ = self.issue(fake)
+        again, rows = self.issue(fake)
+        self.assertEqual(again, [])
+        self.assertEqual(len(self.posted(fake)), 2)
+        self.assertEqual(rows, [[f"{o}@example.com", "already", "has", "one", f"({code})"]
+                                for o, code in zip(("ann", "bob"), first)])
+
+    def test_a_code_for_another_edition_or_another_purpose_does_not_count(self):
+        others = [{"code": "CREDIT1", "metadata": {"customer_id": "ann"}},
+                  {"code": "OLD", "metadata": {"customer_id": "ann", "owner_of": release.edition_key(YEAR - 1),
+                                               "for": EDITION}}]
+        fake = FakeLoyaltyPolar([owner_order("ann")], discounts=others)
+        created, _ = self.issue(fake)
+        self.assertEqual(len(created), 1)
+
+    def test_a_dry_run_creates_nothing(self):
+        fake = FakeLoyaltyPolar([owner_order("ann"), owner_order("bob")])
+        created, rows = self.issue(fake, dry_run=True)
+        self.assertEqual((created, self.posted(fake)), ([], []))
+        self.assertEqual(rows, [["ann@example.com", "would", "get", "one"], ["bob@example.com", "would", "get", "one"]])
+        self.assertTrue(all(method == "GET" for method, *_ in fake.requests))
+
+    def test_less_than_the_promised_floor_is_refused_before_anything_is_read(self):
+        self.assertIn(f"at least {store.LOYALTY_FLOOR}% off", store.NEXT_EDITION_PROMISE)
+        fake = FakeLoyaltyPolar([owner_order("ann")])
+        for percent in (49, 0, 101):
+            with self.subTest(percent), self.assertRaisesRegex(ValueError, re.escape(store.NEXT_EDITION_PROMISE)):
+                self.issue(fake, percent=percent)
+        self.assertEqual(fake.requests, [])
+        with mock.patch("sys.stderr", io.StringIO()) as err, self.assertRaises(SystemExit), \
+                mock.patch("sys.argv", ["store.py", "loyalty", "2027", "2028", "--ends", "2028-02-29",
+                                        "--percent", "40"]):
+            store.main()
+        self.assertIn(store.NEXT_EDITION_PROMISE, err.getvalue())
+
+    def test_an_end_date_that_has_passed_is_refused(self):
+        polar = store.Polar("t", "sandbox", send=FakeLoyaltyPolar([owner_order("ann")]))
+        with self.assertRaisesRegex(ValueError, "has passed"):
+            store.loyalty(YEAR, YEAR + 1, polar, self.mapping, store.datetime.date(2027, 11, 30), now=self.NOW)
+
+    @unittest.skipUnless((release.ROOT / "web/lib/legal.ts").exists(), "the factory job checks out no web/")
+    def test_the_promise_is_the_websites(self):
+        self.assertIn(json.dumps(store.NEXT_EDITION_PROMISE), (release.ROOT / "web/lib/legal.ts").read_text(),
+                      "store.NEXT_EDITION_PROMISE quotes web/lib/legal.ts's NEXT_EDITION_PROMISE: change both")
 
 
 class HttpErrorTests(unittest.TestCase):
