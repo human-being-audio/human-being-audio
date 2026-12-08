@@ -167,8 +167,8 @@ void renderTractFormClips(const fs::path& repoRoot, const fs::path& outDir) {
             {10.00, 0.90, 30, 0.95f, -1.0f},{11.00, 0.85, 29, 0.92f, 0.0f},
             {12.00, 1.45, 36, 0.98f, -4.0f},{13.50, 2.30, 29, 1.00f, 0.0f},
         };
-        auto audio = renderTractSequence(pDir / "vowel-slap.json", 172.0, 4, talk,
-            [](tf::Params& p, tf::Engine&, double t) {
+        auto audio =
+            renderTractSequence(pDir / "vowel-slap.json", 172.0, 4, talk, [](tf::Params& p, tf::Engine&, double t) {
                 p[tf::ParamId::morphX] = lerpF(0.08f, 0.95f, 0.5 + 0.5 * std::sin(kTwoPi * t * 2.5));
                 p[tf::ParamId::tractQ] = lerpF(0.35f, 0.85f, t);
                 p[tf::ParamId::width] = lerpF(0.45f, 0.88f, t);
@@ -200,8 +200,8 @@ void renderTractFormClips(const fs::path& repoRoot, const fs::path& outDir) {
 
     {
         const std::vector<NoteEvent> drone = {{0.0, 15.8, 29, 0.95f, 0.0f}};
-        auto audio = renderTractSequence(pDir / "low-drift.json", 136.0, 4, drone,
-            [](tf::Params& p, tf::Engine&, double t) {
+        auto audio =
+            renderTractSequence(pDir / "low-drift.json", 136.0, 4, drone, [](tf::Params& p, tf::Engine&, double t) {
                 p[tf::ParamId::morphX] = lerpF(0.12f, 0.92f, smoothStep(t));
                 p[tf::ParamId::width] = lerpF(0.25f, 0.95f, smoothStep(t));
                 p[tf::ParamId::sculptDepth] = lerpF(0.20f, 0.85f, std::sin(kTwoPi * 0.5 * t));
