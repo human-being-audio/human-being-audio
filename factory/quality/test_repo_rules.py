@@ -324,6 +324,27 @@ class CatalogueNameTests(unittest.TestCase):
                       "its '## The marks' section. Add these names to the list of product names there, in "
                       "studio.json's order:\n" + "\n".join(gaps))
 
+    def test_agents_guide_lists_every_product(self):
+        gaps = repo_rules.product_list_gaps()
+        if gaps:
+            self.fail(f"{repo_rules.AGENTS_GUIDE}'s `products/` list names every product in studio.json, one "
+                      "bullet each: \"  - `<slug>` — <what it is, from the product's README> (JUCE 9 + Visage 1.0)\". "
+                      "Add a bullet for each missing product at the end of the list, remove any for a product "
+                      "studio.json no longer has, and name the product in the studio kit paragraph's list of "
+                      "products built on it:\n" + "\n".join(gaps))
+
+    def test_product_list_gaps_name_each_product_left_out(self):
+        studio = json.dumps({"products": {"ab": {"name": "Ab"}, "cd": {"name": "Cd"}, "ef": {"name": "Ef"}}})
+        guide = ("# Guide\n- `modules/`: `ab` — not this list\n- `products/`:\n  - `ab` — An instrument\n"
+                 "  - `gone` — Left the catalogue\n  - `cd`: no dash, not a bullet\n- `factory/`: `ef` — elsewhere\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {"studio.json": studio, repo_rules.AGENTS_GUIDE: guide})
+            self.assertEqual(repo_rules.product_list_gaps(root),
+                             ["missing: cd", "missing: ef", "not in studio.json: gone"])
+            (root / repo_rules.AGENTS_GUIDE).write_text(guide.replace("`products/`", "`items/`"), encoding="utf-8")
+            self.assertEqual(repo_rules.product_list_gaps(root), ["AGENTS.md: no '- `products/`:' list"])
+
     def test_catalogue_name_gaps_name_each_product_left_out(self):
         studio = json.dumps({"products": {"ab": {"name": "Ab", "tier": "paid",
                                                  "companions": {"AbLink": {"name": "Ab Link"},

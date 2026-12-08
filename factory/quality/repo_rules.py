@@ -205,6 +205,23 @@ def studio_products(root: Path = ROOT) -> list[str]:
     return list(json.loads((root / "studio.json").read_text(encoding="utf-8"))["products"])
 
 
+AGENTS_GUIDE = "AGENTS.md"
+_PRODUCTS_LIST = re.compile(r"^- `products/`:\n((?:  - [^\n]*\n?)*)", re.M)
+_PRODUCT_BULLET = re.compile(r"^  - `([^`]+)` — \S", re.M)
+
+
+def product_list_gaps(root: Path = ROOT) -> list[str]:
+    """Products in studio.json that AGENTS.md's `products/` list has no `<slug>` — description bullet for, and
+    bullets there naming no product."""
+    found = _PRODUCTS_LIST.search((root / AGENTS_GUIDE).read_text(encoding="utf-8"))
+    if found is None:
+        return [f"{AGENTS_GUIDE}: no '- `products/`:' list"]
+    listed = _PRODUCT_BULLET.findall(found.group(1))
+    products = studio_products(root)
+    return ([f"missing: {slug}" for slug in products if slug not in listed]
+            + [f"not in studio.json: {slug}" for slug in listed if slug not in products])
+
+
 TRADEMARKS = "TRADEMARKS.md"
 _MARKS_SECTION = re.compile(r"^## The marks\n(.*?)(?=^## |\Z)", re.M | re.S)
 
