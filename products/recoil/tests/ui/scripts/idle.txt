@@ -1,0 +1,15 @@
+# At rest (nothing sounds, pointer still) nothing redraws on Trajectory, Capture, Filter, and Mod 1.
+note on
+tick 30
+note off
+tick 240
+still 120
+focus 1
+tick 60
+still 120
+focus 3
+tick 60
+still 120
+focus 5 0
+tick 60
+still 120

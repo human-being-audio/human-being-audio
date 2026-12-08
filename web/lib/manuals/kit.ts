@@ -33,6 +33,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   "livecut-redux": [1, 74],
   "pole-field": [1, 74],
   "prism-vein": [1, 64],
+  recoil: [1, 74],
   remanence: [1, 74],
   "strike-body": [],
   "torus-glide": [1, 64, 74],

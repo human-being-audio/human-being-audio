@@ -1,0 +1,12 @@
+# Motion modulators and Matrix route gestures keep host gestures balanced.
+focus 5 0
+tick 20
+note on
+tick 30
+note off
+tick 20
+focus 5 4
+tick 20
+focus 5 5
+tick 20
+assert openGestures == 0

@@ -1,0 +1,267 @@
+{
+    "version": 1,
+    "name": "Minimal Bounce",
+    "category": "Club",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "shape": "Rebound",
+        "trigger": "Audio",
+        "span": "1 Beat",
+        "cycle": "1 Bar",
+        "startRate": "1/16",
+        "startHz": 11.6,
+        "curve": 0.3,
+        "apex": 0.62,
+        "targetNote": 45.0,
+        "fineTune": 0.0,
+        "fusionDrive": 0.52,
+        "carrierTone": "Matched",
+        "subLevel": 0.48,
+        "subOctave": "Unison",
+        "subSplitHz": 115.0,
+        "glideMs": 15.0,
+        "source": "Auto",
+        "kitHit": "Rim",
+        "captureStart": 0.0,
+        "grainWidth": 1.3,
+        "grainPitch": 0.0,
+        "pitchTrack": 0.18,
+        "reverse": false,
+        "freeze": false,
+        "filterModel": "BP 12",
+        "filterCutoff": 1650.0,
+        "filterRes": 0.3,
+        "filterShape": 0.0,
+        "filterFusion": 0.38,
+        "satDrive": 0.26,
+        "character": 0.22,
+        "stereoWidth": 1.4,
+        "spaceMix": 0.22,
+        "spaceDecay": 560.0,
+        "spaceDamp": 6400.0,
+        "dryDuck": 0.65,
+        "mix": 1.0,
+        "outputGain": 2.5,
+        "latch": false,
+        "motion": 1.0,
+        "envSens": 0.0,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0,
+        "subLock": true,
+        "envSource": "Input",
+        "envAttack": 6.0,
+        "envRelease": 140.0,
+        "inputGain": 0.0,
+        "limit": true,
+        "ceiling": -0.5,
+        "audioThresh": -25.0,
+        "internalBpm": 127.0,
+        "mod1On": true,
+        "mod1Rate": "1 bar",
+        "mod1Phase": 0.0,
+        "mod1Depth": 1.0,
+        "mod1Shape": "Sine",
+        "mod1Follow": "Own",
+        "mod1Ratio": "×1",
+        "mod1Mode": "Sync",
+        "mod1Hz": 1.0,
+        "mod1Sustain": 1.0,
+        "mod1Loop": false,
+        "mod1Feel": "Straight",
+        "mod1Swing": 0.0,
+        "mod2On": true,
+        "mod2Rate": "1 bar",
+        "mod2Phase": 0.0,
+        "mod2Depth": 1.0,
+        "mod2Shape": "Sine",
+        "mod2Follow": "Own",
+        "mod2Ratio": "×1",
+        "mod2Mode": "Sync",
+        "mod2Hz": 1.0,
+        "mod2Sustain": 1.0,
+        "mod2Loop": false,
+        "mod2Feel": "Straight",
+        "mod2Swing": 0.0,
+        "mod3On": true,
+        "mod3Rate": "1 bar",
+        "mod3Phase": 0.0,
+        "mod3Depth": 1.0,
+        "mod3Shape": "Sine",
+        "mod3Follow": "Own",
+        "mod3Ratio": "×1",
+        "mod3Mode": "Sync",
+        "mod3Hz": 1.0,
+        "mod3Sustain": 1.0,
+        "mod3Loop": false,
+        "mod3Feel": "Straight",
+        "mod3Swing": 0.0,
+        "mod4On": true,
+        "mod4Rate": "1 bar",
+        "mod4Phase": 0.0,
+        "mod4Depth": 1.0,
+        "mod4Shape": "Sine",
+        "mod4Follow": "Own",
+        "mod4Ratio": "×1",
+        "mod4Mode": "Sync",
+        "mod4Hz": 1.0,
+        "mod4Sustain": 1.0,
+        "mod4Loop": false,
+        "mod4Feel": "Straight",
+        "mod4Swing": 0.0,
+        "dynamics": -0.45,
+        "chordMode": "Mono",
+        "releaseMode": "Cut",
+        "captureBand": "Mid"
+    },
+    "macroNames": [
+        "Darken",
+        "Snap",
+        "Climb",
+        "Grain",
+        "Drive",
+        "Sub",
+        "Disperse",
+        "Wash"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "filterCutoff",
+            "amount": -0.58
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterRes",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterFusion",
+            "amount": -0.52
+        },
+        {
+            "source": "Macro 2",
+            "dest": "curve",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "apex",
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 3",
+            "dest": "targetNote",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 3",
+            "dest": "filterCutoff",
+            "amount": 0.2
+        },
+        {
+            "source": "Macro 4",
+            "dest": "grainPitch",
+            "amount": 0.85
+        },
+        {
+            "source": "Macro 4",
+            "dest": "pitchTrack",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.08
+        },
+        {
+            "source": "Macro 5",
+            "dest": "satDrive",
+            "amount": 0.92
+        },
+        {
+            "source": "Macro 5",
+            "dest": "fusionDrive",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 5",
+            "dest": "filterCutoff",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.05
+        },
+        {
+            "source": "Macro 6",
+            "dest": "subLevel",
+            "amount": 0.9
+        },
+        {
+            "source": "Macro 6",
+            "dest": "subSplitHz",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "filterCutoff",
+            "amount": -0.24
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.13
+        },
+        {
+            "source": "Macro 7",
+            "dest": "character",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "filterCutoff",
+            "amount": -0.22
+        },
+        {
+            "source": "Macro 7",
+            "dest": "filterRes",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 7",
+            "dest": "stereoWidth",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 8",
+            "dest": "spaceMix",
+            "amount": 0.819
+        },
+        {
+            "source": "Macro 8",
+            "dest": "spaceDecay",
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 8",
+            "dest": "spaceDamp",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 8",
+            "dest": "stereoWidth",
+            "amount": 0.6
+        }
+    ]
+}
