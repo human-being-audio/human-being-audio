@@ -3,6 +3,7 @@
 #include "tf/ui/model.h"
 
 #include "tf/modulators.h"
+#include "tf/param_help.h"
 
 #include <hba/ui/movement_edit.h>
 
@@ -61,6 +62,8 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
             p.skew = s.skew;
             p.unit = unitText(s.unit);
             p.choices = s.choices;
+            p.description = hba::core::describe(kParamHelp, s.key);
+            p.mutate = s.mutate;
         }
         const auto engrave = [&t](ParamId id, float major, float minor, float pxPerUnit = 0.0f) {
             auto& p = t[static_cast<std::size_t>(id)];
@@ -75,6 +78,10 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
         engrave(ParamId::midGain, 6.0f, 1.0f);
         engrave(ParamId::sideGain, 6.0f, 1.0f);
         engrave(ParamId::ceiling, 3.0f, 0.5f);
+        engrave(ParamId::crossFm, 0.5f, 0.25f);
+        engrave(ParamId::glideCurve, 0.5f, 0.25f);
+        engrave(ParamId::fEnvCutoff, 0.5f, 0.25f);
+        engrave(ParamId::fEnvTract, 0.5f, 0.25f);
         for (ParamId id : {ParamId::aPhase, ParamId::bPhase, ParamId::fit})
             engrave(id, 90.0f, 15.0f, 1.2f);
         return t;
@@ -96,35 +103,66 @@ std::string_view groupOf(ParamId id) {
     case ParamId::bPm:
     case ParamId::aShape:
     case ParamId::bShape:
+    case ParamId::oscBalance:
     case ParamId::spread:
     case ParamId::fbAmount:
     case ParamId::beat:
     case ParamId::punchAmt:
     case ParamId::punchMs:
+    case ParamId::reeseCross:
+    case ParamId::crossFm:
+    case ParamId::drift:
         return "Voices";
+    case ParamId::glide:
+    case ParamId::glideCurve:
+    case ParamId::ampAttack:
+    case ParamId::ampDecay:
+    case ParamId::ampSustain:
+    case ParamId::ampRelease:
+    case ParamId::ampVelocity:
+    case ParamId::fEnvAttack:
+    case ParamId::fEnvDecay:
+    case ParamId::fEnvSustain:
+    case ParamId::fEnvRelease:
+    case ParamId::fEnvCutoff:
+    case ParamId::fEnvTract:
+    case ParamId::fEnvVel:
+        return "Play";
     case ParamId::tract:
-    case ParamId::morph:
+    case ParamId::vowelA:
+    case ParamId::vowelB:
+    case ParamId::morphX:
+    case ParamId::morphY:
     case ParamId::tractShift:
     case ParamId::tractQ:
+    case ParamId::unvoiced:
         return "Tract";
     case ParamId::warp:
     case ParamId::drive:
     case ParamId::asym:
     case ParamId::weight:
         return "Fold";
-    case ParamId::reach:
+    case ParamId::cutoff:
+    case ParamId::filterKeytrack:
     case ParamId::filterRes:
     case ParamId::filterDrive:
+    case ParamId::filter2Cutoff:
+    case ParamId::filter2Res:
+    case ParamId::filterMix:
         return "Filter";
     case ParamId::sculpt:
     case ParamId::sculptDepth:
     case ParamId::sculptSpread:
     case ParamId::sculptRes:
+    case ParamId::chorus:
+    case ParamId::chorusRate:
+    case ParamId::air:
         return "Sculpt";
     case ParamId::subSplit:
     case ParamId::fit:
     case ParamId::subWarmth:
     case ParamId::subLevel:
+    case ParamId::subFuse:
     case ParamId::growlLevel:
     case ParamId::xover:
         return "Sub";
@@ -133,11 +171,6 @@ std::string_view groupOf(ParamId id) {
     case ParamId::sideGain:
     case ParamId::squash:
     case ParamId::ceiling:
-    case ParamId::ampAttack:
-    case ParamId::ampDecay:
-    case ParamId::ampSustain:
-    case ParamId::ampRelease:
-    case ParamId::ampVelocity:
         return "Output";
     default:
         return "Movement";
@@ -146,8 +179,8 @@ std::string_view groupOf(ParamId id) {
 
 std::string_view tagOf(ModSource s) {
     static constexpr std::array<std::string_view, kModSourceCount> kTags{
-        "Off",   "Mod 1", "Mod 2", "Mod 3", "Mod 4", "Mod 5", "Mod 6", "Vel", "Note", "Wheel", "Press",
-        "Slide", "Rand",  "M1",    "M2",    "M3",    "M4",    "M5",    "M6",  "M7",   "M8"};
+        "Off",   "Mod 1", "Mod 2", "Mod 3", "Mod 4", "Mod 5", "Mod 6", "Env 2", "Pad X", "Pad Y", "Vel", "Note",
+        "Wheel", "Press", "Slide", "Rand",  "M1",    "M2",    "M3",    "M4",    "M5",    "M6",    "M7",  "M8"};
     return kTags[std::min(static_cast<std::size_t>(s), kTags.size() - 1)];
 }
 
@@ -208,12 +241,13 @@ std::optional<float> Model::moved(int param, float base, float sum) const {
 std::string_view Model::destGroup(int param) const { return groupOf(static_cast<ParamId>(param)); }
 
 std::vector<std::string> Model::destGroupOrder() const {
-    return {"Voices", "Tract", "Fold", "Filter", "Sculpt", "Sub", "Output", "Movement"};
+    return {"Play", "Voices", "Tract", "Fold", "Filter", "Sculpt", "Sub", "Output", "Movement"};
 }
 
 hba::kit::Route Model::route(int slot) const {
     const ModRoute r = modRoute(slot);
-    return {static_cast<int>(r.source), static_cast<int>(modDestInfo(r.dest).param), r.amount, r.map};
+    return {static_cast<int>(r.source), static_cast<int>(modDestInfo(r.dest).param), r.amount, r.map,
+            static_cast<int>(r.via)};
 }
 
 void Model::setRoute(int slot, const hba::kit::Route& route) {
@@ -224,7 +258,8 @@ void Model::setRoute(int slot, const hba::kit::Route& route) {
     }
     if (!dest)
         return;
-    setModRoute(slot, ModRoute{static_cast<ModSource>(route.source), *dest, route.amount, route.map});
+    const auto via = route.via > 0 && route.via < kModSourceCount ? static_cast<ModSource>(route.via) : ModSource::off;
+    setModRoute(slot, ModRoute{static_cast<ModSource>(route.source), *dest, route.amount, route.map, via});
 }
 
 bool Model::routeLevel(int slot, float& value) const {
@@ -369,25 +404,10 @@ hba::dsp::Curve Model::stockCurve(int index) const {
 // feel that make it exactly (four bars, or a bar dotted).
 bool Model::setCurveQuarters(int index, double quarters) {
     // A follower's length is its leader's over its ratio: a shape's own length is not its to set.
-    if (index < 0 || index >= kModCount || !(quarters > 0.0) || shapeOwner(*this, index) != index)
+    if (index < 0 || index >= kModCount || shapeOwner(*this, index) != index)
         return false;
-    for (int feel = 0; feel < static_cast<int>(hba::dsp::kLaneFeelFactors.size()); ++feel) {
-        for (std::size_t i = 0; i < kModRateQuarters.size(); ++i) {
-            if (std::abs(kModRateQuarters[i] * hba::dsp::kLaneFeelFactors[static_cast<std::size_t>(feel)] - quarters) >
-                1.0e-9)
-                continue;
-            for (const auto [id, value] : {std::pair{modParam(index, ModField::rate), static_cast<float>(i)},
-                                           std::pair{modParam(index, ModField::feel), static_cast<float>(feel)}}) {
-                if (get(id) == value)
-                    continue;
-                beginJoined(id);
-                set(id, value);
-                end(id);
-            }
-            return true;
-        }
-    }
-    return false;
+    return setRateAndFeel(quarters, kModRateQuarters, static_cast<int>(modParam(index, ModField::rate)),
+                          static_cast<int>(modParam(index, ModField::feel)));
 }
 
 } // namespace tf::ui

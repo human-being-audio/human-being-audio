@@ -9,6 +9,7 @@
 #include <hba/core/value_text.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/transient_split.h>
+#include <hba/kit/deck.h>
 #include <hba/kit/controls.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/hit.h>
@@ -17,6 +18,7 @@
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
 #include <hba/kit/pads.h>
+#include <hba/kit/voicing.h>
 
 #include <visage/graphics.h>
 
@@ -677,6 +679,8 @@ std::unique_ptr<Page> chordsPage(Context& ctx) {
     p.place(tuning, kRightX, kValueTop + 2.0f * kValuePitch + 12.0f, kValueW, 22.0f);
     auto& quality = p.own<hba::kit::Chooser>(ctx, ParamId::quality, "QUALITY");
     p.place(quality, col1, kValueTop + 2.0f * kValuePitch + 12.0f, kValueW, 22.0f);
+    if (auto* render = hba::kit::renderQualityChooser(p, ParamId::quality))
+        p.place(*render, col1, kValueTop + 2.0f * kValuePitch + 38.0f, kValueW, 22.0f);
     auto& from = p.own<hba::kit::Chooser>(ctx, ParamId::chordSource, "CHORDS FROM");
     p.place(from, kRightX, kValueTop + 3.0f * kValuePitch + 12.0f, 296.0f, 22.0f);
     return page;
@@ -1088,51 +1092,26 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
     return page;
 }
 
-class Deck final : public Panel {
+class Deck final : public hba::kit::DeckPages<Panel> {
   public:
-    explicit Deck(Context& ctx) : Panel(ctx) {
-        pages_.push_back(latticePage(ctx));
-        pages_.push_back(combPage(ctx));
-        pages_.push_back(vocoderPage(ctx));
-        pages_.push_back(freezePage(ctx));
-        pages_.push_back(chordsPage(ctx));
-        pages_.push_back(spacePage(ctx));
-        pages_.push_back(vowelPage(ctx));
-        pages_.push_back(shieldPage(ctx));
-        pages_.push_back(subPage(ctx));
-        pages_.push_back(tamePage(ctx));
-        pages_.push_back(outputPage(ctx));
+    explicit Deck(Context& ctx) : DeckPages(ctx) {
+        addPage(latticePage(ctx));
+        addPage(combPage(ctx));
+        addPage(vocoderPage(ctx));
+        addPage(freezePage(ctx));
+        addPage(chordsPage(ctx));
+        addPage(spacePage(ctx));
+        addPage(vowelPage(ctx));
+        addPage(shieldPage(ctx));
+        addPage(subPage(ctx));
+        addPage(tamePage(ctx));
+        addPage(outputPage(ctx));
         for (int m = 0; m < kModCount; ++m)
-            pages_.push_back(modPage(ctx, m));
-        pages_.push_back(matrixPage(ctx));
-        pages_.push_back(hba::kit::makeResponsesPage(ctx));
-        pages_.push_back(makeLibrary(ctx));
-        for (auto& page : pages_) {
-            addChild(page.get());
-            page->setVisible(false);
-        }
-        current_ = wanted();
-        pages_[current_]->setVisible(true);
-        reveal_.snap(1.0f);
-    }
-
-    void resized() override { place(); }
-
-    void tick() override {
-        const std::size_t want = wanted();
-        if (want != current_) {
-            pages_[current_]->setVisible(false);
-            pages_[current_]->setAlphaTransparency(1.0f);
-            current_ = want;
-            pages_[current_]->setVisible(true);
-            reveal_.snap(0.0f);
-            reveal_.target = 1.0f;
-            place();
-        }
-        if (reveal_.step(context_.dt, 0.07f)) {
-            place();
-            redraw();
-        }
+            addPage(modPage(ctx, m));
+        addPage(matrixPage(ctx));
+        addPage(hba::kit::makeResponsesPage(ctx));
+        addPage(makeLibrary(ctx));
+        showInitialPage();
     }
 
     void draw(visage::Canvas& canvas) override {
@@ -1144,7 +1123,7 @@ class Deck final : public Panel {
   private:
     // Pages: the four Colour pages (by engine), the seven other stations, the Motion tabs, the library.
     static constexpr std::size_t kColourPages = 4;
-    std::size_t wanted() const {
+    std::size_t wanted() const override {
         switch (context_.focus) {
         case Focus::colour:
             return static_cast<std::size_t>(engineOf(context_));
@@ -1152,22 +1131,11 @@ class Deck final : public Panel {
             return kColourPages + kStationCount - 1 +
                    static_cast<std::size_t>(std::clamp(context_.motionTab, 0, kResponsesTab));
         case Focus::library:
-            return pages_.size() - 1;
+            return pageCount() - 1;
         default:
             return kColourPages + static_cast<std::size_t>(context_.focus) - 1;
         }
     }
-
-    void place() {
-        const float t = smoothstep(reveal_.value);
-        auto& page = *pages_[current_];
-        page.setBounds(0.0f, (1.0f - t) * px(10.0f), width(), height());
-        page.setAlphaTransparency(reveal_.value >= 1.0f ? 1.0f : t);
-    }
-
-    std::vector<std::unique_ptr<visage::Frame>> pages_;
-    std::size_t current_ = 0;
-    Smooth reveal_;
 };
 
 } // namespace

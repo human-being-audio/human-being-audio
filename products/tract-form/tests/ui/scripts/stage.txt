@@ -1,4 +1,4 @@
-# The waveform is a control: sideways is Morph, up and down is Drive; a double-click resets both.
+# The waveform is a control: sideways is Morph X, up and down is Morph Y; a double-click resets both.
 focus 1
 tick 20
 move 640 250
@@ -6,13 +6,13 @@ down 640 250
 drag 700 200
 drag 760 150
 up 760 150
-expect morph 0.7224 0.002
-expect drive 0.6979 0.002
+expect morphX 0.4024 0.002
+expect morphY 0.9254 0.002
 tick 10
 shot stage-dragged.png
 dbl 640 250
-expect morph 0.63
-expect drive 0.3325
+expect morphX 0.32 0.005
+expect morphY 0.48 0.005
 # The stations (and their pictures) open their pages.
 move 579 420
 down 579 420
@@ -22,4 +22,4 @@ shot stage-fold.png
 # Holding the note readout plays a note; letting go stops it (a held note counts as an open gesture).
 down 110 85
 up 110 85
-expect morph 0.63
+expect morphX 0.32 0.005

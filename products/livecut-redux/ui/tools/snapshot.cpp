@@ -61,6 +61,12 @@ int main(int argc, char** argv) {
                 return static_cast<float>(v.phrase.procedure);
             if (key == "engaged")
                 return v.engaged ? 1.0f : 0.0f;
+            if (key == "bars.count")
+                return static_cast<float>(model.barHistory().rolling.size());
+            if (key == "bars.pinned")
+                return static_cast<float>(model.barHistory().pinned.size());
+            if (key == "audition.active")
+                return model.barHistory().auditionId != 0 ? 1.0f : 0.0f;
             return std::nullopt;
         };
         hooks.saveShots = saveShots;

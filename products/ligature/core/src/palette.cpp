@@ -33,7 +33,7 @@ const std::vector<Progression>& library() {
         {"Berlin hypnosis", "Techno", Mode::minor, {{0, Q::m7}, {1, Q::maj7}, {10, Q::m7}, {0, Q::m9}}},
         {"Liquid horizon", "DnB", Mode::minor, {{8, Q::maj9}, {10, Q::add9}, {0, Q::m9}, {3, Q::maj9}}},
         {"Outrun minor", "Synthwave", Mode::minor, {{0, Q::m9}, {8, Q::maj9}, {10, Q::add9}, {5, Q::m9}}},
-        {"Velvet Rhodes", "Neo-soul", Mode::minor, {{0, Q::m11}, {10, Q::d13}, {8, Q::maj9}, {7, Q::d7b9}}},
+        {"Velvet Tines", "Neo-soul", Mode::minor, {{0, Q::m11}, {10, Q::d13}, {8, Q::maj9}, {7, Q::d7b9}}},
         {"Rainy tape", "Lo-fi", Mode::minor, {{5, Q::m9}, {10, Q::d13}, {3, Q::maj9}, {8, Q::maj9}}},
         {"Lagos sunset", "Afro", Mode::minor, {{0, Q::m9}, {8, Q::maj9}, {5, Q::m9}, {10, Q::add9}}},
         {"Noir jazz", "Jazz", Mode::minor, {{0, Q::m6}, {2, Q::hdim}, {7, Q::d7b9}, {0, Q::m9}}},

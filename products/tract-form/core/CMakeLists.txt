@@ -10,8 +10,7 @@ add_library(tf_core STATIC
     include/tf/sculpt_law.h
     include/tf/staging.h
     include/tf/sub_law.h
-    include/tf/tract_law.h
-    include/tf/vowels.h
+    include/tf/vocal_tract_law.h
     src/modulation.cpp
     src/params.cpp
     src/preset.cpp)

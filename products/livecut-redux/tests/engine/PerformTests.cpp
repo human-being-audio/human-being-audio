@@ -33,7 +33,7 @@ TEST_CASE ("Source-addressed player retains a whole 64-second block and its inte
         if (sample > extent * 7 && sample % 113 == 0)
         {
             const auto position = sample % extent;
-            const auto expected = static_cast<float> (position + 1) / 1000.0f * fadeEnvelope (position, 1, extent);
+            const auto expected = static_cast<float>(position + 1) / 1000.0f;
             if (std::abs (left - expected) > 1.0e-6f || std::abs (right + expected) > 1.0e-6f)
                 failed = true;
         }
@@ -341,4 +341,37 @@ TEST_CASE ("Sub-quarter meters keep the straight player path at every Swing sett
     CHECK (firstMismatch == -1);
     CHECK (straight.error() == Cutter::Error::none);
     CHECK (swung.error() == Cutter::Error::none);
+}
+
+TEST_CASE("WetHold 1-bar promotion rejects ineligible warmup bars and keeps recorded meter across meter changes",
+          "[perform][hold]") {
+    WetHold hold;
+    hold.prepare(1000.0, 2000);
+    // Bar 1 starts in 3/4, then spectral warmup marks it ineligible via startPhrase(false, 0.0).
+    hold.barStarted(3.0);
+    hold.startPhrase(false, 0.0);
+    for (int i = 0; i < 300; ++i) {
+        float l = 0.25f, r = -0.25f;
+        hold.process(l, r, 3.0 / 300.0);
+    }
+    // Next bar starts in 4/4: warmup bar must NOT have been promoted to ready!
+    hold.barStarted(4.0);
+    CHECK_FALSE(hold.hasPhrase());
+
+    // Now record a valid 4/4 bar (400 samples) and change meter to 3/4 on the following downbeat.
+    for (int i = 0; i < 400; ++i) {
+        float l = 0.5f, r = -0.5f;
+        hold.process(l, r, 4.0 / 400.0);
+    }
+    hold.request(true);
+    hold.barStarted(3.0);
+    REQUIRE(hold.hasPhrase());
+    CHECK(hold.isHeld());
+    CHECK(hold.phraseFrames() == 400);
+    // Advancing 3.5 beats must NOT wrap early at 3.0 beats (it must loop at the recorded 4.0-beat duration).
+    for (int i = 0; i < 350; ++i) {
+        float l = 0.0f, r = 0.0f;
+        hold.process(l, r, 0.01);
+    }
+    CHECK_THAT(hold.phaseBeats(), WithinAbs(3.5, 1e-6));
 }

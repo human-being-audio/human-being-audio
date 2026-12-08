@@ -5,6 +5,7 @@
 // the editor's telemetry (lc/telemetry.h) at the sample the host plays.
 #pragma once
 
+#include "AuditionPlayer.h"
 #include "CaptureService.h"
 #include "DisplayState.h"
 #include "OutputMixer.h"
@@ -19,6 +20,8 @@
 #include "engine/WetHold.h"
 
 #include <StudioHistory.h>
+#include <hba/host/cpu_load.h>
+#include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/telemetry_channel.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -55,6 +58,7 @@ struct HistorySnapshot {
 } // namespace livecut
 
 class LivecutAudioProcessor final : public juce::AudioProcessor,
+                                    public hba::host::MidiLearnHost,
                                     private livecut::engine::Cutter::Observer,
                                     private juce::AudioProcessorValueTreeState::Listener,
                                     private juce::Timer {
@@ -99,6 +103,7 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     juce::AudioProcessorValueTreeState& getParameterState() { return parameters; }
     const livecut::engine::Cutter& getCutter() const {
@@ -107,6 +112,8 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     }
     const livecut::DisplayState& getDisplayState() const { return display; }
     livecut::CaptureService& getCaptureService() { return capture; }
+    livecut::AuditionPlayer& getAuditionPlayer() { return audition; }
+    const livecut::AuditionPlayer& getAuditionPlayer() const { return audition; }
     livecut::Presets& getPresets() { return presets; }
     const livecut::Presets& getPresets() const { return presets; }
     lc::Params currentParams() const noexcept { return reader.read(); }
@@ -126,6 +133,7 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     livecut::Presets presets;
     hba::host::HostPrograms programs{*this, parameters.state, programBank(), hba::product::programs};
     hba::studio::History<livecut::HistorySnapshot> history;
+    hba::host::CpuLoad cpuLoad;
 
     juce::String holdStatusText() const;
 
@@ -168,6 +176,7 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     livecut::DisplayState display;
     livecut::OutputMixer mixer;
     livecut::CaptureService capture;
+    livecut::AuditionPlayer audition;
     livecut::engine::WetHold wetHold;
     livecut::engine::PadGate gate; // Play: Held
     livecut::engine::ModulationRuntime runtime;
@@ -191,6 +200,7 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     std::atomic<bool> resetHoldRequested{false};
     std::uint64_t transportEpochCounter = 1;
     bool processingRunning = false;
+    bool barCaptureWasRunning = false;
     livecut::spectral::Packet* collectingPacket = nullptr;
     bool collectingAfter = false, haveDelayedDisplay = false;
     livecut::spectral::DisplaySnapshot delayedDisplay, chunkDisplay;
@@ -224,6 +234,9 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     int declaredLatency = 0; // callback-guard protected; retained during normal host deactivation
     std::atomic<bool> latencyUpdateInProgress{false};
     bool preparationFailed = false;
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSlideCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LivecutAudioProcessor)
 };

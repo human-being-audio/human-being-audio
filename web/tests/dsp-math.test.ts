@@ -196,7 +196,7 @@ void test("log-polar interpolation preserves resonance while Cartesian collapses
   assert.ok(mid.polar.r > mid.cartesian.r);
 });
 
-void test("ADAA reduces worst inharmonic aliasing peak on driven Buchla wavefolder", () => {
+void test("ADAA reduces worst inharmonic aliasing peak on driven West Coast wavefolder", () => {
   const res = evaluateAdaaSpectrum(6, 2130, "buchla");
   assert.ok(
     res.reductionDb > 6,

@@ -12,6 +12,7 @@ import {
   familyKey,
   MANUALS,
   manualPath,
+  moreAbout,
   PARAMETER_REFERENCES,
   rangeText,
   referenceSections,
@@ -19,6 +20,10 @@ import {
 import {
   HISTORY_DEPTH,
   kitSections,
+  MUTATE,
+  MUTATES,
+  ON_RENDER,
+  PLAYED_CCS,
   quickStartFor,
 } from "../lib/manuals/kit.ts";
 import { pluginPath } from "../lib/structured-data.ts";
@@ -104,10 +109,17 @@ void test("a written manual describes every parameter, and nothing the plug-in d
       continue;
     }
     const { parameters } = PARAMETER_REFERENCES[slug];
-    for (const { id } of parameters) {
+    for (const parameter of parameters) {
       assert.ok(
-        describe(manual, id) !== undefined,
-        `${slug}'s manual does not describe ${id}`
+        describe(manual, parameter) !== undefined,
+        `${slug}'s manual does not describe ${parameter.id}: give it a sentence in the product's param_help.h, or say what it does in web/lib/manuals/${slug}.ts`
+      );
+      const more = moreAbout(manual, parameter.id);
+      assert.ok(
+        parameter.description === undefined ||
+          more === undefined ||
+          !more.includes(parameter.description),
+        `${slug}'s manual repeats the plug-in's own sentence for ${parameter.id}: keep only what it adds in web/lib/manuals/${slug}.ts`
       );
     }
     const keys = new Set(parameters.flatMap(({ id }) => [id, familyKey(id)]));
@@ -163,7 +175,7 @@ void test("every plug-in's manual has a quick start and the kit's shared section
     const shared = kitSections(product);
     assert.deepEqual(
       shared.map(({ id }) => id),
-      ["presets", "macros", "modulation", "history", "values"]
+      ["presets", "macros", "modulation", "history", "values", "midi"]
     );
     for (const { body } of shared) {
       assert.ok(
@@ -184,6 +196,102 @@ void test("the kit's sections say what the shared code does", () => {
     read("products/ligature/core/include/lg/document.h"),
     new RegExp(`History<Song, ${HISTORY_DEPTH.ligature}>`, "u")
   );
+  // MIDI learn refuses the controllers each product plays, as its processor tells the table.
+  const PLAYED = new Map([
+    ["kModWheelCc", 1],
+    ["kSlideCc", 74],
+    ["kSustainCc", 64],
+  ]);
+  for (const { slug } of PRODUCTS) {
+    const header = [
+      `products/${slug}/plugin/src/PluginProcessor.h`,
+      `products/${slug}/src/PluginProcessor.h`,
+    ].find((path) => existsSync(new URL(`../../${path}`, import.meta.url)));
+    assert.ok(header !== undefined, `${slug} has no PluginProcessor.h`);
+    // The reserved list, before any parameters the product refuses.
+    const own =
+      /hba::host::MidiLearn learn_\{\s*\*this,\s*\{(?<own>[^{}]*)\}/u.exec(
+        read(header)
+      )?.groups?.own;
+    assert.ok(
+      own !== undefined,
+      `${header} does not give its processor MIDI learn (hba/host/midi_learn.h)`
+    );
+    // An hba::core constant the map does not know reads as -1, and fails.
+    const ccs = [...own.matchAll(/hba::core::(?<constant>k\w+Cc)/gu)].map(
+      ({ groups }) => PLAYED.get(groups?.constant ?? "") ?? -1
+    );
+    assert.deepEqual(
+      ccs.toSorted((a, b) => a - b),
+      [...PLAYED_CCS[slug]],
+      `${slug}'s processor refuses other controllers than PLAYED_CCS in web/lib/manuals/kit.ts says: make them agree`
+    );
+  }
+  // Mutate: the numbers the text quotes, and the products whose table marks what it may vary.
+  const mutate = read("modules/core/include/hba/core/mutate.h");
+  const constant = (name: string): number => {
+    const value = new RegExp(`${name} = (?<value>[\\d.]+)f?;`, "u").exec(mutate)
+      ?.groups?.value;
+    assert.ok(value !== undefined, `hba/core/mutate.h has no ${name}`);
+    return Number(value);
+  };
+  const amounts = /kMutateAmounts\{(?<list>[^}]*)\}/u.exec(mutate)?.groups
+    ?.list;
+  assert.deepEqual(
+    amounts
+      ?.split(",")
+      .map((a) => Math.round(Number(a.trim().replace(/f$/u, "")) * 100)),
+    [...MUTATE.amounts],
+    "Mutate's amounts in hba/core/mutate.h and MUTATE in web/lib/manuals/kit.ts disagree: make them agree"
+  );
+  assert.equal(constant("kMutateDefaultAmount") * 100, MUTATE.start);
+  assert.equal(constant("kMutateMaxRiseDb"), MUTATE.riseDb);
+  assert.equal(constant("kMutateMaxFallDb"), MUTATE.fallDb);
+  assert.equal(constant("kMutateDrawsPerPress"), MUTATE.tries);
+  const marked = execFileSync(
+    "git",
+    ["grep", "-l", "-F", "mutates(", "--", "products"],
+    { cwd: repo, encoding: "utf-8" }
+  )
+    .split("\n")
+    .filter((path) => /^products\/[^/]+\/core\//u.test(path))
+    .map((path) => path.split("/")[1]);
+  assert.deepEqual(
+    [...new Set(marked)].toSorted(),
+    [...MUTATES].toSorted(),
+    "the products whose core marks parameters for Mutate (`mutates(`) and MUTATES in web/lib/manuals/kit.ts disagree: make them agree"
+  );
+  // The top bar's CPU figure is every processor's, and ON RENDER is in the manual of each product that keeps one.
+  for (const { slug } of PRODUCTS) {
+    const path =
+      [
+        `products/${slug}/plugin/src/PluginProcessor.h`,
+        `products/${slug}/src/PluginProcessor.h`,
+      ].find((candidate) =>
+        existsSync(new URL(`../../${candidate}`, import.meta.url))
+      ) ?? "";
+    const header = read(path);
+    assert.match(
+      header,
+      /hba::host::CpuLoad cpuLoad;/u,
+      `${slug}'s processor has no CPU figure for the top bar: give it an hba::host::CpuLoad cpuLoad (hba/host/cpu_load.h)`
+    );
+    assert.match(
+      read(path.replace(/\.h$/u, ".cpp")),
+      /cpuLoad\.prepare\(.*cpuLoad\.measure\(/su,
+      `${slug}'s processor keeps a CPU figure it never measures: prepare it in prepareToPlay and hold cpuLoad.measure(...) from the top of processBlock`
+    );
+    const rendersHigher = /hba::host::RenderQuality renderQuality\{/u.test(
+      header
+    );
+    assert.equal(
+      JSON.stringify(MANUALS[slug] ?? {}).includes(ON_RENDER),
+      rendersHigher,
+      rendersHigher
+        ? `${slug} offers ON RENDER: say ON_RENDER (web/lib/manuals/kit.ts) where its manual describes its Quality`
+        : `${slug} offers no ON RENDER, but its manual says it does`
+    );
+  }
   // Presets live in Music/Human Being Audio/<the product's name>/Presets.
   for (const { slug, name } of PRODUCTS) {
     const needle = `studioUserDirectory("${name}", "Presets")`;

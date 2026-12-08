@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The kit's shared pieces filled by Crestline: the macro bar (latency + live LUFS + glide summary), the library's
+// The kit's shared pieces filled by Crestline: the macro bar (latency + live LUFS + Glide time), the library's
 // audio-measured fingerprints in Crestline's Solar Amber spectrum, and the top bar with Crestline's mark.
 #include "cr/ui/editor.h"
 #include "mark.h"
@@ -37,7 +37,11 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
         else
             std::snprintf(buf, sizeof buf, "%s  \xc2\xb7  %d smp", v.latencySamples > 0 ? "Precision" : "Direct",
                           v.latencySamples);
-        return std::string(buf) + "  \xc2\xb7  " + hba::kit::voicingSummary(context, voicing());
+        // Named, so the glide time beside the latency in samples is not read as the latency in ms.
+        std::string text = buf;
+        if (const float glide = context.model.get(ParamId::glide); glide > 0.0f)
+            text += "  \xc2\xb7  Glide " + context.model.format(static_cast<int>(ParamId::glide), glide);
+        return text;
     };
     return hba::kit::makeMacroBar(context, std::move(status));
 }

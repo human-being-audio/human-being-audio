@@ -25,22 +25,18 @@ hba::host::StudioAboutConfig aboutConfig() {
 PluginEditor::PluginEditor(PluginProcessor& processor)
     : StudioPluginEditor(processor, {ui::kDefaultWidth, ui::kDefaultHeight}, 0xff09090bu, aboutConfig()) {}
 
-// Action 0 is Mutate, 1.. the starting points.
+// The actions are the starting points; Mutate follows them (hba::host::StudioPluginEditor).
 void PluginEditor::addPresetActions(juce::PopupMenu& menu, int firstId) {
     juce::PopupMenu starts;
     for (std::size_t i = 0; i < PluginModel::kStartingPoints.size(); ++i)
-        starts.addItem(firstId + 1 + static_cast<int>(i), PluginModel::kStartingPoints[i]);
+        starts.addItem(firstId + static_cast<int>(i), PluginModel::kStartingPoints[i]);
     menu.addSubMenu("Start from", starts);
-    menu.addItem(firstId, "Mutate");
 }
 
 void PluginEditor::presetAction(int index) {
-    if (index == 0)
-        model_.mutateKick();
-    else if (index <= static_cast<int>(PluginModel::kStartingPoints.size()))
-        model_.applyArchetype(index - 1);
-    else
+    if (index < 0 || index >= static_cast<int>(PluginModel::kStartingPoints.size()))
         return;
+    model_.applyArchetype(index);
     model_.triggerAudition(-1, kFullVelocity);
 }
 

@@ -100,3 +100,20 @@ TEST_CASE("The pictures are the circuit's formula at what the engine plays", "[u
         model.refreshVisuals();
     CHECK_FALSE(model.sounding());
 }
+
+TEST_CASE("Playing a saved shape sets its length and feel only on an independent lane", "[ui]") {
+    dp::ui::FakeModel model;
+    const auto rate = dp::modParam(1, dp::ModField::rate);
+    const auto feel = dp::modParam(1, dp::ModField::feel);
+    const auto follow = dp::modParam(1, dp::ModField::follow);
+    model.set(follow, 0.0f);
+    REQUIRE(model.setCurveQuarters(1, 1.5));
+    CHECK(dp::kModRateQuarters[static_cast<std::size_t>(model.get(rate))] == 1.0);
+    CHECK(model.get(feel) == 1.0f);
+    CHECK_FALSE(model.setCurveQuarters(1, 1.49));
+    model.set(follow, 1.0f);
+    CHECK_FALSE(model.setCurveQuarters(1, 2.0));
+    CHECK(dp::kModRateQuarters[static_cast<std::size_t>(model.get(rate))] == 1.0);
+    CHECK(model.get(feel) == 1.0f);
+    CHECK(model.openGestures() == 0);
+}

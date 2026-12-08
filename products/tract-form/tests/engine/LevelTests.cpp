@@ -2,6 +2,7 @@
 // growl's ceiling stage, and the split is subSplit x f0.
 #include "helpers.h"
 
+#include "tf/filter_law.h"
 #include "tf/render.h"
 #include "tf/voice_pitch.h"
 
@@ -50,7 +51,8 @@ Measured measure(const Params& params, int note) {
     q.steadyBegin = static_cast<std::size_t>(0.3 * request.sampleRate);
     q.steadyEnd = static_cast<std::size_t>(m.stats.heldSamples);
     q.f0 = noteHz(note);
-    q.tiltUpperHz = 0.8 * params[ParamId::reach] * q.f0;
+    q.tiltUpperHz =
+        0.8 * filterCutoffHz(params[ParamId::cutoff], params[ParamId::filterKeytrack], q.f0, request.sampleRate);
     m.metrics = analysis::computeMetrics(audio, q);
     return m;
 }
@@ -58,12 +60,16 @@ Measured measure(const Params& params, int note) {
 }
 
 TEST_CASE("growl level sets loudness and nothing else", "[engine][level]") {
-    // growlLevel is a linear gain after the clipper, high-passes and limiter:
-    // 0.25 -> 0.5 -> 1 is +6.02 dB a step, the clipper works the same at
-    // every setting, and the growl's spectrum (tilt) does not move.
     const bool hot = GENERATE(false, true);
     CAPTURE(hot);
     Params p = modulatorsOff(hot ? hotPatch() : playedDefaults());
+    if (!hot) {
+        p[ParamId::subFuse] = 1.0f;
+        p[ParamId::cutoff] = 4200.0f;
+        p[ParamId::fEnvCutoff] = 0.0f;
+        p[ParamId::ampSustain] = 1.0f;
+        p[ParamId::chorus] = 0.0f;
+    }
     std::vector<Measured> runs;
     for (float level : { 0.25f, 0.5f, 1.0f }) {
         p[ParamId::growlLevel] = level;
@@ -94,15 +100,16 @@ TEST_CASE("growl level sets loudness and nothing else", "[engine][level]") {
 }
 
 TEST_CASE("the sub/growl balance holds across a bassline's range", "[engine][level]") {
-    // E1, F1, A1, E2: the split moves with the note, so growl - sub stays
-    // within 1.5 dB (a fixed 120 Hz split moved it 3-4 dB from E1 to A1 at
-    // low Reach) and the sub's level within 0.2 dB.
-    const float reach = GENERATE(96.0f, 16.0f);
-    CAPTURE(reach);
-    Params p = modulatorsOff(playedDefaults());
-    p[ParamId::reach] = reach;
+    const float cutHz = GENERATE(4200.0f, 900.0f);
+    CAPTURE(cutHz);
+    Params p = modulatorsOff(hotPatch());
+    p[ParamId::tract] = 0.0f;
+    p[ParamId::cutoff] = cutHz;
+    p[ParamId::filterKeytrack] = 1.0f;
+    p[ParamId::drive] = 0.4f;
+    p[ParamId::squash] = 0.0f;
     double balanceLo = 1e9, balanceHi = -1e9, subLo = 1e9, subHi = -1e9;
-    std::printf("[split] reach %.0f, growl - sub:", static_cast<double>(reach));
+    std::printf("[split] cutoff %.0f Hz, growl - sub:", static_cast<double>(cutHz));
     for (int note : { 28, 29, 33, 40 }) {
         const auto m = measure(p, note).metrics;
         const double balance = m.growlRmsDb - m.subRmsDb;

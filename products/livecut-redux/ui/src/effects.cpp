@@ -12,6 +12,7 @@
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/probe.h>
 #include <hba/kit/controls.h>
+#include <lc/slice_envelope.h>
 
 #include <visage/graphics.h>
 
@@ -51,9 +52,167 @@ std::vector<hba::kit::GridLine> dbLines(float lo, float hi, float step) {
 
 } // namespace
 
-std::unique_ptr<Page> shapePage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "SHAPE", [] { return std::string("Every cut"); });
+// Slice: tab 0 is the slice envelope (De-click, Attack, Release, Curve, Repeat Decay, Gate) drawn from the exact
+// lc::sliceEnvelope function the engine runs; tab 1 is Scatter (each cut's gain, pan and pitch bounds).
+
+std::unique_ptr<Page> slicePage(Context& ctx, int tab) {
+    auto page = std::make_unique<Page>(ctx, "SLICE", [tab] { return std::string(tab == 0 ? "Envelope" : "Scatter"); });
     Page& p = *page;
+    p.setTabs({"Envelope", "Scatter"}, [&ctx] { return ctx.sliceTab; }, [&ctx](int i) { ctx.sliceTab = i; });
+    if (tab == 0) {
+        p.setRole("Shapes each slice's onset, release and de-click crossfade. Repeat Decay fades repeats in a roll.");
+        p.tokens(ParamId::sliceCurve, "CURVE", 11.0f, 12.0f);
+        constexpr float kPreviewMs = 200.0f;
+        const Axis ms{0.0f, kPreviewMs}, lvl{0.0f, 1.08f};
+        auto& g = p.display();
+        g.setInsets(28.0f, 22.0f, 10.0f, 18.0f);
+        g.watch = [&ctx] {
+            Key k;
+            for (const auto id : {ParamId::declick, ParamId::sliceAttack, ParamId::sliceRelease, ParamId::sliceCurve,
+                                  ParamId::repeatDecay, ParamId::gate})
+                k(static_cast<double>(ctx.model.get(id)));
+            return k.asFloat();
+        };
+        g.onPaint = [&ctx, ms, lvl](visage::Canvas& canvas, Graph& graph) {
+            hba::kit::drawCaption(canvas, graph, "SLICE ENVELOPE  \xc2\xb7  DE-CLICK, ATTACK, RELEASE & GATE");
+            hba::kit::drawGrid(canvas, graph, ms,
+                               {{0.0f, "0"}, {50.0f, "50"}, {100.0f, "100"}, {150.0f, "150"}, {200.0f, "200 ms"}}, lvl,
+                               {{0.0f, ""}, {0.5f, ""}, {1.0f, ""}});
+            const auto played = ctx.model.playedParams();
+            const double sr = sampleRateOf(ctx);
+            const float gateFrac = std::clamp(played[ParamId::gate], 0.05f, 1.0f);
+            const float gateMs = gateFrac * kPreviewMs;
+            const int totalSamples = std::max(1, static_cast<int>(std::lround(gateMs * 0.001 * sr)));
+            const int declickF = std::max(0, static_cast<int>(std::lround(played[ParamId::declick] * 0.001 * sr)));
+            const int attackF = std::max(0, static_cast<int>(std::lround(played[ParamId::sliceAttack] * 0.001 * sr)));
+            const int releaseF = std::max(0, static_cast<int>(std::lround(played[ParamId::sliceRelease] * 0.001 * sr)));
+            const auto proc = static_cast<Procedure>(choiceOf(ctx, ParamId::procedure));
+            const bool fractureFade =
+                proc == Procedure::grain ||
+                (proc == Procedure::tape && choiceOf(ctx, ParamId::tapeLayout) == static_cast<int>(TapeLayout::cycle));
+            // Classic full-gate cuts overlap-crossfade boundaries without dipping to 0; gated cuts smooth their
+            // release.
+            const int effAttackF = fractureFade ? std::max(attackF, declickF) : attackF;
+            const int effReleaseF = (fractureFade || gateFrac < 0.999f) ? std::max(releaseF, declickF) : releaseF;
+            const auto curve = static_cast<lc::SliceCurve>(
+                std::clamp(static_cast<int>(std::lround(played[ParamId::sliceCurve])), 0, 2));
+            const float repeatDecay = std::clamp(played[ParamId::repeatDecay], 0.0f, 1.0f);
+
+            // Shaded de-click boundary crossfade zones at onset and gate edge.
+            const float dcMs = std::min(played[ParamId::declick], gateMs * 0.5f);
+            if (dcMs > 0.05f) {
+                const float x0 = graph.toX(ms.unit(0.0f));
+                const float x1 = graph.toX(ms.unit(dcMs));
+                const float x2 = graph.toX(ms.unit(std::max(0.0f, gateMs - dcMs)));
+                const float x3 = graph.toX(ms.unit(gateMs));
+                const float top = graph.toY(lvl.unit(1.0f));
+                const float bot = graph.toY(lvl.unit(0.0f));
+                canvas.setColor(ctx.theme.inkA(0.06f));
+                canvas.rectangle(x0, top, std::max(1.0f, x1 - x0), bot - top);
+                canvas.rectangle(x2, top, std::max(1.0f, x3 - x2), bot - top);
+            }
+
+            // Representative drum-transient waveform silhouette attenuated by the exact sliceEnvelope.
+            const int cols = std::max(1, static_cast<int>(graph.plotW()));
+            const float one = std::max(1.0f, graph.px(1.0f));
+            const float yBase = graph.toY(lvl.unit(0.0f));
+            const float yTop = graph.toY(lvl.unit(1.0f));
+            const float maxH = std::max(1.0f, yBase - yTop);
+            canvas.setColor(ctx.theme.inkA(0.22f));
+            for (int c = 0; c < cols; ++c) {
+                const float tMs = ms.value(static_cast<float>(c) / static_cast<float>(std::max(1, cols - 1)));
+                if (tMs > gateMs)
+                    break;
+                const int pos = std::clamp(static_cast<int>(std::lround(tMs * 0.001 * sr)), 0, totalSamples - 1);
+                const float env = lc::sliceEnvelope(pos, effAttackF, effReleaseF, totalSamples, curve);
+                const float hit =
+                    0.28f + 0.72f * std::exp(-tMs / 55.0f) * (0.55f + 0.45f * std::abs(std::sin(tMs * 0.42f + 0.3f)));
+                const float h = std::max(one, hit * env * maxH * 0.88f);
+                canvas.rectangle(graph.plotX() + static_cast<float>(c), yBase - h, one, h);
+            }
+
+            // Primary slice envelope curve + decaying ghost traces when Repeat Decay > 0.
+            constexpr int kPts = 260;
+            std::array<float, kPts> ys{};
+            for (int i = 0; i < kPts; ++i) {
+                const float tMs = ms.value(static_cast<float>(i) / static_cast<float>(kPts - 1));
+                if (tMs > gateMs) {
+                    ys[static_cast<std::size_t>(i)] = 0.0f;
+                } else {
+                    const int pos = std::clamp(static_cast<int>(std::lround(tMs * 0.001 * sr)), 0, totalSamples - 1);
+                    ys[static_cast<std::size_t>(i)] =
+                        lc::sliceEnvelope(pos, effAttackF, effReleaseF, totalSamples, curve);
+                }
+            }
+            if (repeatDecay > 0.005f) {
+                for (int rep = 2; rep >= 1; --rep) {
+                    const float gain = lc::repeatDecayGain(repeatDecay, static_cast<std::size_t>(rep));
+                    std::array<float, kPts> ghost{};
+                    for (int i = 0; i < kPts; ++i)
+                        ghost[static_cast<std::size_t>(i)] = ys[static_cast<std::size_t>(i)] * gain;
+                    Trace gt;
+                    gt.set(ghost, lvl.min, lvl.max);
+                    gt.draw(canvas, graph, Look::light, -1.0f, rep == 1 ? 0.36f : 0.18f);
+                }
+            }
+            Trace tr;
+            tr.set(ys, lvl.min, lvl.max);
+            tr.draw(canvas, graph, Look::light, 0.0f);
+
+            // Gate edge marker.
+            const float gx = graph.toX(ms.unit(gateMs));
+            canvas.setColor(ctx.theme.accentA(0.45f));
+            canvas.rectangle(gx - one * 0.5f, yTop, one, yBase - yTop);
+        };
+
+        auto atk = hba::kit::handleX(ctx.model, "Attack", ParamId::sliceAttack);
+        atk.place = [&ctx, ms, lvl](bool played) {
+            const float a =
+                played ? ctx.model.played(static_cast<int>(ParamId::sliceAttack)) : ctx.model.get(ParamId::sliceAttack);
+            return visage::Point{ms.unit(std::clamp(a, 0.0f, ms.max)), lvl.unit(1.0f)};
+        };
+        atk.pick = [&ctx, ms](visage::Point u) {
+            ctx.model.set(ParamId::sliceAttack, std::clamp(ms.value(u.x), 0.0f, 100.0f));
+        };
+        g.addHandle(std::move(atk));
+
+        auto rel = hba::kit::handleX(ctx.model, "Release", ParamId::sliceRelease);
+        rel.place = [&ctx, ms, lvl](bool played) {
+            const float gateMs =
+                std::clamp(played ? ctx.model.played(static_cast<int>(ParamId::gate)) : ctx.model.get(ParamId::gate),
+                           0.05f, 1.0f) *
+                ms.max;
+            const float r = played ? ctx.model.played(static_cast<int>(ParamId::sliceRelease))
+                                   : ctx.model.get(ParamId::sliceRelease);
+            return visage::Point{ms.unit(std::clamp(gateMs - r, 0.0f, gateMs)), lvl.unit(1.0f)};
+        };
+        rel.pick = [&ctx, ms](visage::Point u) {
+            const float gateMs = std::clamp(ctx.model.get(ParamId::gate), 0.05f, 1.0f) * ms.max;
+            ctx.model.set(ParamId::sliceRelease, std::clamp(gateMs - ms.value(u.x), 0.0f, 200.0f));
+        };
+        g.addHandle(std::move(rel));
+
+        auto gate = hba::kit::handleX(ctx.model, "Gate", ParamId::gate);
+        gate.place = [&ctx, ms, lvl](bool played) {
+            const float gVal =
+                played ? ctx.model.played(static_cast<int>(ParamId::gate)) : ctx.model.get(ParamId::gate);
+            return visage::Point{ms.unit(std::clamp(gVal, 0.05f, 1.0f) * ms.max), lvl.unit(0.10f)};
+        };
+        gate.pick = [&ctx, ms](visage::Point u) {
+            ctx.model.set(ParamId::gate, std::clamp(ms.value(u.x) / ms.max, 0.05f, 1.0f));
+        };
+        g.addHandle(std::move(gate));
+
+        p.valueAt(ParamId::declick, "DE-CLICK", 0, 0);
+        p.valueAt(ParamId::sliceAttack, "ATTACK", 1, 0);
+        p.valueAt(ParamId::sliceRelease, "RELEASE", 0, 1);
+        p.valueAt(ParamId::repeatDecay, "REPEAT DECAY", 1, 1);
+        p.valueAt(ParamId::gate, "GATE", 0, 2);
+        p.valueAt(ParamId::fillGate, "FILL GATE", 1, 2);
+        p.valueAt(ParamId::accent, "ACCENT", 0, 3);
+        return page;
+    }
+
     p.setRole("Each cut's gain, pan and pitch, drawn between these bounds. A block's first cut keeps its pitch.");
     const Axis pan{-1.0f, 1.0f}, pitch{-2400.0f, 2400.0f};
     auto& g = p.display();
@@ -99,22 +258,62 @@ std::unique_ptr<Page> shapePage(Context& ctx) {
     p.valueAt(ParamId::pitchMax, "PITCH HIGH", 1, 1);
     p.valueAt(ParamId::ampMin, "GAIN LOW", 0, 2);
     p.valueAt(ParamId::ampMax, "GAIN HIGH", 1, 2);
-    p.valueAt(ParamId::fade, "FADE", 0, 3);
-    p.valueAt(ParamId::accent, "ACCENT", 1, 3);
     return page;
 }
 
-// Glitch: the crusher (bits and sample-and-hold rate, swept across each block from one random setting to another
-// within the bounds) and the comb (a delay swept the same way). Left: a test cycle through the crusher at both
-// bounds, as the engine steps it (round(x / step) * step, a new sample every rate). Right: the comb's response at
-// both bounds of its delay.
+// Glitch: tab 0 is Crusher & Comb; tab 1 is Ring / Frequency Shift.
 
-std::unique_ptr<Page> glitchPage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "GLITCH", [&ctx] {
+std::unique_ptr<Page> glitchPage(Context& ctx, int tab) {
+    auto page = std::make_unique<Page>(ctx, "GLITCH", [&ctx, tab] {
+        if (tab == 1)
+            return flagOf(ctx, ParamId::shiftOn) ? name(ctx, ParamId::shiftMode) : std::string("Shift off");
         const bool c = flagOf(ctx, ParamId::crusher), m = flagOf(ctx, ParamId::comb);
         return std::string(c && m ? "Crusher + Comb" : c ? "Crusher" : m ? "Comb" : "Off");
     });
     Page& p = *page;
+    p.setTabs({"Crusher & Comb", "Shift"}, [&ctx] { return ctx.glitchTab; }, [&ctx](int i) { ctx.glitchTab = i; });
+    if (tab == 1) {
+        p.setRole(
+            "Ring modulation or a frequency shift on the cuts, struck by each cut and moved by a roll's repeats.");
+        p.toggle(ParamId::shiftOn, "On");
+        p.tokens(ParamId::shiftMode, nullptr, 11.0f, 12.0f);
+        p.leftValue(ParamId::shiftChance, "CHANCE A BLOCK", 160.0f);
+        const Axis hz{50.0f, 5000.0f, true}, lvl{0.0f, 1.2f};
+        auto& g = p.display();
+        g.setInsets(28.0f, 22.0f, 10.0f, 18.0f);
+        g.watch = [&ctx] {
+            return ctx.model.get(ParamId::shiftHz) * 0.01f + ctx.model.get(ParamId::shiftMode) * 7.0f +
+                   ctx.model.get(ParamId::shiftOn) * 3.0f;
+        };
+        g.onPaint = [&ctx, hz, lvl](visage::Canvas& canvas, Graph& graph) {
+            hba::kit::drawCaption(canvas, graph, "A 440 HZ TONE IN, WHAT COMES OUT");
+            hba::kit::drawGrid(canvas, graph, hz, hba::kit::frequencyLines(hz.min, hz.max), lvl, {{0.0f, ""}});
+            const auto played = ctx.model.playedParams();
+            const double f = played[ParamId::shiftHz];
+            const bool ring = choiceOf(ctx, ParamId::shiftMode) == 0;
+            const auto bar = [&](double at, float height, unsigned colour) {
+                const double a = std::abs(at);
+                if (a < hz.min || a > hz.max)
+                    return;
+                const float x = graph.toX(hz.unit(static_cast<float>(a)));
+                canvas.setColor(colour);
+                canvas.rectangle(x - graph.px(1.0f), graph.toY(lvl.unit(height)), graph.px(2.0f),
+                                 graph.toY(0.0f) - graph.toY(lvl.unit(height)));
+            };
+            bar(440.0, 1.0f, ctx.theme.inkA(0.35f));
+            if (ring) {
+                bar(440.0 + f, 0.5f, ctx.theme.accent);
+                bar(440.0 - f, 0.5f, ctx.theme.accent);
+            } else {
+                bar(440.0 + f, 1.0f, ctx.theme.accent);
+            }
+        };
+        p.valueAt(ParamId::shiftHz, "SHIFT", 0, 0);
+        p.valueAt(ParamId::shiftEnv, "ENVELOPE", 1, 0);
+        p.valueAt(ParamId::shiftRepeat, "REPEAT", 0, 1);
+        p.valueAt(ParamId::shiftMix, "MIX", 1, 1);
+        return page;
+    }
     p.setRole("A crusher and a comb, each swept across a block between two settings drawn inside these bounds.");
     p.toggle(ParamId::crusher, "Crusher");
     p.toggle(ParamId::comb, "Comb");
@@ -372,11 +571,11 @@ std::unique_ptr<Page> impactPage(Context& ctx, int tab) {
         p.valueAt(ParamId::driveEnv, "ENVELOPE", 1, 0);
         p.valueAt(ParamId::driveRepeat, "REPEAT", 0, 1);
         p.valueAt(ParamId::driveMix, "MIX", 1, 1);
-        p.valueAt(ParamId::impactAttack, "STRIKE", 0, 2);
-        p.valueAt(ParamId::impactDecay, "DECAY", 1, 2);
+        p.valueAt(ParamId::impactAttack, "MOD ATTACK", 0, 2);
+        p.valueAt(ParamId::impactDecay, "MOD DECAY", 1, 2);
     } else {
         p.setRole(
-            "Every cut strikes an envelope the filter and drive follow: up over Strike, down to -60 dB over Decay.");
+            "Every cut triggers a mod envelope driving Filter, Drive and Shift. Transient shapes each hit's punch.");
         p.toggle(ParamId::transientOn, "Transient shaper");
         p.leftValue(ParamId::transientChance, "CHANCE A BLOCK", 160.0f);
         const Axis ms{0.0f, 400.0f, false, true}, lvl{0.0f, 1.05f};
@@ -384,7 +583,7 @@ std::unique_ptr<Page> impactPage(Context& ctx, int tab) {
         g.setInsets(28.0f, 22.0f, 10.0f, 18.0f);
         g.watch = [&ctx] { return ctx.model.get(ParamId::impactAttack) + 0.37f * ctx.model.get(ParamId::impactDecay); };
         g.onPaint = [&ctx, ms, lvl](visage::Canvas& canvas, Graph& graph) {
-            hba::kit::drawCaption(canvas, graph, "THE CUT'S ENVELOPE");
+            hba::kit::drawCaption(canvas, graph, "MOD ENVELOPE  \xc2\xb7  DRIVES FILTER, DRIVE & SHIFT");
             hba::kit::drawGrid(canvas, graph, ms, {{10.0f, "10"}, {50.0f, "50"}, {100.0f, "100"}, {200.0f, "200 ms"}},
                                lvl, {{0.0f, ""}, {1.0f, ""}});
             const auto played = ctx.model.playedParams();
@@ -397,7 +596,7 @@ std::unique_ptr<Page> impactPage(Context& ctx, int tab) {
             tr.set(ys, lvl.min, lvl.max);
             tr.draw(canvas, graph, Look::light, 0.0f);
         };
-        auto strike = hba::kit::handleX(ctx.model, "Strike", ParamId::impactAttack);
+        auto strike = hba::kit::handleX(ctx.model, "Mod Attack", ParamId::impactAttack);
         strike.place = [&ctx, ms, lvl](bool played) {
             const float a = played ? ctx.model.played(static_cast<int>(ParamId::impactAttack))
                                    : ctx.model.get(ParamId::impactAttack);
@@ -407,7 +606,7 @@ std::unique_ptr<Page> impactPage(Context& ctx, int tab) {
             ctx.model.set(ParamId::impactAttack, std::clamp(ms.value(u.x), 0.0f, 25.0f));
         };
         g.addHandle(std::move(strike));
-        auto decay = hba::kit::handleX(ctx.model, "Decay", ParamId::impactDecay);
+        auto decay = hba::kit::handleX(ctx.model, "Mod Decay", ParamId::impactDecay);
         decay.place = [&ctx, ms, lvl](bool played) {
             const float a = played ? ctx.model.played(static_cast<int>(ParamId::impactAttack))
                                    : ctx.model.get(ParamId::impactAttack);
@@ -420,8 +619,8 @@ std::unique_ptr<Page> impactPage(Context& ctx, int tab) {
             ctx.model.set(ParamId::impactDecay, std::clamp(3.0f * (ms.value(u.x) - a), 5.0f, 1000.0f));
         };
         g.addHandle(std::move(decay));
-        p.valueAt(ParamId::impactAttack, "STRIKE", 0, 0);
-        p.valueAt(ParamId::impactDecay, "DECAY", 1, 0);
+        p.valueAt(ParamId::impactAttack, "MOD ATTACK", 0, 0);
+        p.valueAt(ParamId::impactDecay, "MOD DECAY", 1, 0);
         p.valueAt(ParamId::transientAttack, "ATTACK", 0, 1);
         p.valueAt(ParamId::transientSustain, "SUSTAIN", 1, 1);
         p.valueAt(ParamId::transientTime, "TIME", 0, 2);
@@ -430,169 +629,132 @@ std::unique_ptr<Page> impactPage(Context& ctx, int tab) {
     return page;
 }
 
-std::unique_ptr<Page> texturePage(Context& ctx, int tab) {
-    auto page = std::make_unique<Page>(ctx, "TEXTURE", [&ctx, tab] {
-        if (tab == 2)
-            return flagOf(ctx, ParamId::shiftOn) ? name(ctx, ParamId::shiftMode) : std::string("Shift off");
-        return name(ctx, ParamId::reader);
-    });
+std::unique_ptr<Page> grainCutPage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "CUT", [] { return std::string("Grain"); });
     Page& p = *page;
-    p.setTabs({"Grain", "Tape", "Shift"}, [&ctx] { return ctx.textureTab; }, [&ctx](int i) { ctx.textureTab = i; });
-    if (tab == 0 || tab == 1) {
-        p.tokens(ParamId::reader, "A CUT READS ITS SOURCE AS", 11.0f, 12.0f);
-    }
-    if (tab == 0) {
-        p.setRole(
-            "Grain plays each cut as a cloud of short grains around where it reads, at their own pitches and pans.");
-        const Axis ms{-20.0f, 420.0f}, st{-12.0f, 12.0f};
-        auto& g = p.display();
-        g.setInsets(28.0f, 22.0f, 10.0f, 18.0f);
-        g.watch = [&ctx] {
-            Key k;
-            for (const auto id : {ParamId::grainSize, ParamId::grainDensity, ParamId::grainSpread, ParamId::grainPitch,
-                                  ParamId::reader})
-                k(static_cast<double>(ctx.model.get(id)));
-            return k.asFloat();
-        };
-        g.onPaint = [&ctx, ms, st](visage::Canvas& canvas, Graph& graph) {
-            hba::kit::drawCaption(canvas, graph, "WHERE GRAINS MAY FALL  \xc2\xb7  TIME ACROSS, PITCH UP");
-            hba::kit::drawGrid(canvas, graph, ms, {{0.0f, "the read", true}, {100.0f, "+100"}, {200.0f, "+200 ms"}}, st,
-                               {{-12.0f, "-12"}, {0.0f, "0 st", true}, {12.0f, "+12"}});
-            const auto played = ctx.model.playedParams();
-            const float spread = played[ParamId::grainSpread], size = played[ParamId::grainSize];
-            const float pitch = played[ParamId::grainPitch] / 100.0f;
-            // A grain starts 0 to Spread after the read and lasts Size at its pitch (up to Pitch Spread faster).
-            const float reach = spread + size * std::exp2(pitch / 12.0f);
-            const float x0 = graph.toX(ms.unit(0.0f)), x1 = graph.toX(ms.unit(std::min(reach, ms.max)));
-            const float y0 = graph.toY(st.unit(std::min(pitch, 12.0f))),
-                        y1 = graph.toY(st.unit(-std::min(pitch, 12.0f)));
-            canvas.setColor(ctx.theme.accentA(0.08f));
-            canvas.rectangle(x0, y0, std::max(1.0f, x1 - x0), std::max(1.0f, y1 - y0));
-            // One grain at the read, as long as Size, and how many overlap (Density).
-            const float gx0 = graph.toX(ms.unit(0.0f)), gx1 = graph.toX(ms.unit(size));
-            const int overlap = std::max(1, static_cast<int>(std::lround(played[ParamId::grainDensity])));
-            for (int i = 0; i < overlap; ++i) {
-                const float off = (gx1 - gx0) * static_cast<float>(i) / static_cast<float>(overlap);
-                canvas.setColor(ctx.theme.accentA(0.75f - 0.15f * static_cast<float>(i)));
-                canvas.rectangle(gx0 + off, graph.toY(st.unit(0.0f)) - graph.px(5.0f), gx1 - gx0, graph.px(2.0f));
+    p.setTabs({"Mode", "Phrase"}, [&ctx] { return ctx.cutTab; }, [&ctx](int i) { ctx.cutTab = i; });
+    p.setRole("Plays each cut as a cloud of short grains around the read head, at their own pitches and pans.");
+    const Axis ms{-20.0f, 420.0f}, st{-12.0f, 12.0f};
+    auto& g = p.display();
+    g.setInsets(28.0f, 22.0f, 10.0f, 18.0f);
+    g.watch = [&ctx] {
+        Key k;
+        for (const auto id : {ParamId::grainSize, ParamId::grainDensity, ParamId::grainSpread, ParamId::grainPitch})
+            k(static_cast<double>(ctx.model.get(id)));
+        return k.asFloat();
+    };
+    g.onPaint = [&ctx, ms, st](visage::Canvas& canvas, Graph& graph) {
+        hba::kit::drawCaption(canvas, graph, "WHERE GRAINS MAY FALL  \xc2\xb7  TIME ACROSS, PITCH UP");
+        hba::kit::drawGrid(canvas, graph, ms, {{0.0f, "the read", true}, {100.0f, "+100"}, {200.0f, "+200 ms"}}, st,
+                           {{-12.0f, "-12"}, {0.0f, "0 st", true}, {12.0f, "+12"}});
+        const auto played = ctx.model.playedParams();
+        const float spread = played[ParamId::grainSpread], size = played[ParamId::grainSize];
+        const float pitch = played[ParamId::grainPitch] / 100.0f;
+        const float reach = spread + size * std::exp2(pitch / 12.0f);
+        const float x0 = graph.toX(ms.unit(0.0f)), x1 = graph.toX(ms.unit(std::min(reach, ms.max)));
+        const float y0 = graph.toY(st.unit(std::min(pitch, 12.0f))), y1 = graph.toY(st.unit(-std::min(pitch, 12.0f)));
+        canvas.setColor(ctx.theme.accentA(0.08f));
+        canvas.rectangle(x0, y0, std::max(1.0f, x1 - x0), std::max(1.0f, y1 - y0));
+        const float gx0 = graph.toX(ms.unit(0.0f)), gx1 = graph.toX(ms.unit(size));
+        const int overlap = std::max(1, static_cast<int>(std::lround(played[ParamId::grainDensity])));
+        for (int i = 0; i < overlap; ++i) {
+            const float off = (gx1 - gx0) * static_cast<float>(i) / static_cast<float>(overlap);
+            canvas.setColor(ctx.theme.accentA(0.75f - 0.15f * static_cast<float>(i)));
+            canvas.rectangle(gx0 + off, graph.toY(st.unit(0.0f)) - graph.px(5.0f), gx1 - gx0, graph.px(2.0f));
+        }
+    };
+    auto cloud = hba::kit::handle(ctx.model, "Spread & Pitch", ParamId::grainSpread, ParamId::grainPitch);
+    cloud.place = [&ctx, ms, st](bool played) {
+        const float sp =
+            played ? ctx.model.played(static_cast<int>(ParamId::grainSpread)) : ctx.model.get(ParamId::grainSpread);
+        const float pt =
+            (played ? ctx.model.played(static_cast<int>(ParamId::grainPitch)) : ctx.model.get(ParamId::grainPitch)) /
+            100.0f;
+        return visage::Point{ms.unit(std::clamp(sp, 0.0f, 250.0f)), st.unit(std::clamp(pt, 0.0f, 12.0f))};
+    };
+    cloud.pick = [&ctx, ms, st](visage::Point u) {
+        ctx.model.set(ParamId::grainSpread, std::clamp(ms.value(u.x), 0.0f, 250.0f));
+        ctx.model.set(ParamId::grainPitch, std::clamp(st.value(u.y) * 100.0f, 0.0f, 1200.0f));
+    };
+    g.addHandle(std::move(cloud));
+    p.valueAt(ParamId::grainActivity, "ACTIVITY", 0, 0);
+    p.valueAt(ParamId::grainSize, "SIZE", 1, 0);
+    p.valueAt(ParamId::grainDensity, "DENSITY", 0, 1);
+    p.valueAt(ParamId::grainSpread, "SPREAD", 1, 1);
+    p.valueAt(ParamId::grainPitch, "PITCH SPREAD", 0, 2);
+    p.valueAt(ParamId::grainPan, "PAN SPREAD", 1, 2);
+    return page;
+}
+
+std::unique_ptr<Page> tapeCutPage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "CUT", [] { return std::string("Tape"); });
+    Page& p = *page;
+    p.setTabs({"Mode", "Phrase"}, [&ctx] { return ctx.cutTab; }, [&ctx](int i) { ctx.cutTab = i; });
+    p.setRole("Varispeeds each cut. Stops let the track play, brake it onto the grid and spin it back up.");
+    p.tokens(ParamId::tapeLayout, "TAPE", 11.0f, 12.0f);
+    p.toggle(ParamId::tapeAlternate, "Alternate speeds");
+    const Axis t{0.0f, 1.0f}, v{0.0f, 1.25f};
+    auto& g = p.display();
+    g.setInsets(28.0f, 22.0f, 10.0f, 18.0f);
+    g.watch = [&ctx] {
+        Key k;
+        for (const auto id :
+             {ParamId::tapeStart, ParamId::tapeEnd, ParamId::tapeCurve, ParamId::tapeLayout, ParamId::tapeStop})
+            k(static_cast<double>(ctx.model.get(id)));
+        return k.asFloat();
+    };
+    g.onPaint = [&ctx, t, v](visage::Canvas& canvas, Graph& graph) {
+        const bool stops = choiceOf(ctx, ParamId::tapeLayout) == static_cast<int>(TapeLayout::stops);
+        hba::kit::drawCaption(canvas, graph, stops ? "A STOP'S SPEED, THEN ITS SPIN-UP" : "SPEED ACROSS A CYCLE");
+        hba::kit::drawGrid(canvas, graph, t, {{0.0f, ""}, {0.5f, ""}, {1.0f, ""}}, v,
+                           {{0.0f, "0"}, {0.5f, "0.5"}, {1.0f, "1\xc3\x97", true}});
+        const auto played = ctx.model.playedParams();
+        using Tape = livecut::engine::FractureParameters::Tape;
+        constexpr int frames = 1000;
+        livecut::engine::TapeTrajectory tr;
+        std::array<float, 240> ys{};
+        if (stops) {
+            const double brake = kBeatChoices[static_cast<std::size_t>(choiceOf(ctx, ParamId::tapeStop))];
+            const double total = brake + livecut::engine::tapeSpinUpBeats;
+            const int brakeFrames = std::max(1, static_cast<int>(std::lround(frames * brake / total)));
+            const int upFrames = std::max(1, frames - brakeFrames);
+            livecut::engine::TapeTrajectory up;
+            tr.start(1.0, 0.0, brakeFrames, Tape::Curve::quadratic);
+            up.start(0.0, 1.0, upFrames, Tape::Curve::catchUp);
+            for (std::size_t i = 0; i < ys.size(); ++i) {
+                const int f =
+                    static_cast<int>(static_cast<double>(i) / static_cast<double>(ys.size() - 1) * (frames - 1));
+                ys[i] = static_cast<float>(f < brakeFrames ? tr.speed(f)
+                                                           : up.speed(std::min(f - brakeFrames, upFrames - 1)));
             }
-        };
-        p.valueAt(ParamId::grainActivity, "ACTIVITY", 0, 0);
-        p.valueAt(ParamId::grainSize, "SIZE", 1, 0);
-        p.valueAt(ParamId::grainDensity, "DENSITY", 0, 1);
-        p.valueAt(ParamId::grainSpread, "SPREAD", 1, 1);
-        p.valueAt(ParamId::grainPitch, "PITCH SPREAD", 0, 2);
-        p.valueAt(ParamId::grainPan, "PAN SPREAD", 1, 2);
-    } else if (tab == 1) {
-        p.setRole("Tape varispeeds each cut. Stops let the track play, brake it onto the grid and spin it back up.");
-        p.tokens(ParamId::tapeLayout, "TAPE", 11.0f, 12.0f);
-        const Axis t{0.0f, 1.0f}, v{0.0f, 1.25f};
-        auto& g = p.display();
-        g.setInsets(28.0f, 22.0f, 10.0f, 18.0f);
-        g.watch = [&ctx] {
-            Key k;
-            for (const auto id : {ParamId::tapeStart, ParamId::tapeEnd, ParamId::tapeCurve, ParamId::tapeLayout,
-                                  ParamId::reader, ParamId::tapeStop})
-                k(static_cast<double>(ctx.model.get(id)));
-            return k.asFloat();
-        };
-        g.onPaint = [&ctx, t, v](visage::Canvas& canvas, Graph& graph) {
-            const bool stops = choiceOf(ctx, ParamId::tapeLayout) == static_cast<int>(TapeLayout::stops);
-            hba::kit::drawCaption(canvas, graph, stops ? "A STOP'S SPEED, THEN ITS SPIN-UP" : "SPEED ACROSS A CYCLE");
-            hba::kit::drawGrid(canvas, graph, t, {{0.0f, ""}, {0.5f, ""}, {1.0f, ""}}, v,
-                               {{0.0f, "0"}, {0.5f, "0.5"}, {1.0f, "1\xc3\x97", true}});
-            const auto played = ctx.model.playedParams();
-            using Tape = livecut::engine::FractureParameters::Tape;
-            constexpr int frames = 1000;
-            livecut::engine::TapeTrajectory tr;
-            std::array<float, 240> ys{};
-            if (stops) {
-                // A stop: the quadratic brake to rest over Stop's beats, then the catch-up back onto the track over its
-                // eighth of a beat (livecut::engine::tapeSpinUpBeats), on one time axis.
-                const double brake = kBeatChoices[static_cast<std::size_t>(choiceOf(ctx, ParamId::tapeStop))];
-                const double total = brake + livecut::engine::tapeSpinUpBeats;
-                const int brakeFrames = std::max(1, static_cast<int>(std::lround(frames * brake / total)));
-                const int upFrames = std::max(1, frames - brakeFrames);
-                livecut::engine::TapeTrajectory up;
-                tr.start(1.0, 0.0, brakeFrames, Tape::Curve::quadratic);
-                up.start(0.0, 1.0, upFrames, Tape::Curve::catchUp);
-                for (std::size_t i = 0; i < ys.size(); ++i) {
-                    const int f =
-                        static_cast<int>(static_cast<double>(i) / static_cast<double>(ys.size() - 1) * (frames - 1));
-                    ys[i] = static_cast<float>(f < brakeFrames ? tr.speed(f)
-                                                               : up.speed(std::min(f - brakeFrames, upFrames - 1)));
-                }
-            } else {
-                const auto curve = choiceOf(ctx, ParamId::tapeCurve) == 0 ? Tape::Curve::linear : Tape::Curve::smooth;
-                tr.start(played[ParamId::tapeStart], played[ParamId::tapeEnd], frames, curve);
-                for (std::size_t i = 0; i < ys.size(); ++i)
-                    ys[i] = static_cast<float>(tr.speed(
-                        static_cast<int>(static_cast<double>(i) / static_cast<double>(ys.size() - 1) * (frames - 1))));
-            }
-            Trace trace;
-            trace.set(ys, v.min, v.max);
-            trace.draw(canvas, graph, Look::light, 0.0f,
-                       choiceOf(ctx, ParamId::reader) == static_cast<int>(Reader::tape) ? 1.0f : 0.4f);
-        };
-        const auto layout = [&ctx](TapeLayout l) {
-            return [&ctx, l] { return choiceOf(ctx, ParamId::tapeLayout) == static_cast<int>(l); };
-        };
-        p.valueAt(ParamId::tapeStart, "START SPEED", 0, 0).setRelevant(layout(TapeLayout::cycle));
-        p.valueAt(ParamId::tapeEnd, "END SPEED", 1, 0).setRelevant(layout(TapeLayout::cycle));
-        p.valueAt(ParamId::tapeDensity, "STOPS", 0, 1).setRelevant(layout(TapeLayout::stops));
-        auto& curve = p.own<hba::kit::Chooser>(ctx, static_cast<int>(ParamId::tapeCurve), "CURVE");
-        auto& cycle = p.own<hba::kit::Chooser>(ctx, static_cast<int>(ParamId::tapeCycle), "CYCLE");
-        auto& stop = p.own<hba::kit::Chooser>(ctx, static_cast<int>(ParamId::tapeStop), "STOP");
-        curve.setRelevant(layout(TapeLayout::cycle));
-        cycle.setRelevant(layout(TapeLayout::cycle));
-        stop.setRelevant(layout(TapeLayout::stops));
-        constexpr float kColumn2 = kRightX + hba::kit::kValueW + hba::kit::kValueGap;
-        constexpr float kRow2 = hba::kit::kValueTop + 2.0f * hba::kit::kValuePitch + 6.0f;
-        p.place(curve, kRightX, kRow2, hba::kit::kValueW, 22.0f);
-        p.place(cycle, kColumn2, kRow2, hba::kit::kValueW, 22.0f);
-        p.place(stop, kColumn2, hba::kit::kValueTop + hba::kit::kValuePitch + 6.0f, hba::kit::kValueW, 22.0f);
-        p.toggle(ParamId::tapeAlternate, "Alternate speeds");
-    } else {
-        p.setRole(
-            "Ring modulation or a frequency shift on the cuts, struck by each cut and moved by a roll's repeats.");
-        p.toggle(ParamId::shiftOn, "On");
-        p.tokens(ParamId::shiftMode, nullptr, 11.0f, 12.0f);
-        p.leftValue(ParamId::shiftChance, "CHANCE A BLOCK", 160.0f);
-        const Axis hz{50.0f, 5000.0f, true}, lvl{0.0f, 1.2f};
-        auto& g = p.display();
-        g.setInsets(28.0f, 22.0f, 10.0f, 18.0f);
-        g.watch = [&ctx] {
-            return ctx.model.get(ParamId::shiftHz) * 0.01f + ctx.model.get(ParamId::shiftMode) * 7.0f +
-                   ctx.model.get(ParamId::shiftOn) * 3.0f;
-        };
-        g.onPaint = [&ctx, hz, lvl](visage::Canvas& canvas, Graph& graph) {
-            hba::kit::drawCaption(canvas, graph, "A 440 HZ TONE IN, WHAT COMES OUT");
-            hba::kit::drawGrid(canvas, graph, hz, hba::kit::frequencyLines(hz.min, hz.max), lvl, {{0.0f, ""}});
-            const auto played = ctx.model.playedParams();
-            const double f = played[ParamId::shiftHz];
-            const bool ring = choiceOf(ctx, ParamId::shiftMode) == 0;
-            const auto bar = [&](double at, float height, unsigned colour) {
-                const double a = std::abs(at); // a partial below 0 Hz folds back up
-                if (a < hz.min || a > hz.max)
-                    return;
-                const float x = graph.toX(hz.unit(static_cast<float>(a)));
-                canvas.setColor(colour);
-                canvas.rectangle(x - graph.px(1.0f), graph.toY(lvl.unit(height)), graph.px(2.0f),
-                                 graph.toY(0.0f) - graph.toY(lvl.unit(height)));
-            };
-            bar(440.0, 1.0f, ctx.theme.inkA(0.35f));
-            if (ring) {
-                bar(440.0 + f, 0.5f, ctx.theme.accent);
-                bar(440.0 - f, 0.5f, ctx.theme.accent);
-            } else {
-                bar(440.0 + f, 1.0f, ctx.theme.accent);
-            }
-        };
-        p.valueAt(ParamId::shiftHz, "SHIFT", 0, 0);
-        p.valueAt(ParamId::shiftEnv, "ENVELOPE", 1, 0);
-        p.valueAt(ParamId::shiftRepeat, "REPEAT", 0, 1);
-        p.valueAt(ParamId::shiftMix, "MIX", 1, 1);
-    }
+        } else {
+            const auto curve = choiceOf(ctx, ParamId::tapeCurve) == 0 ? Tape::Curve::linear : Tape::Curve::smooth;
+            tr.start(played[ParamId::tapeStart], played[ParamId::tapeEnd], frames, curve);
+            for (std::size_t i = 0; i < ys.size(); ++i)
+                ys[i] = static_cast<float>(tr.speed(
+                    static_cast<int>(static_cast<double>(i) / static_cast<double>(ys.size() - 1) * (frames - 1))));
+        }
+        Trace trace;
+        trace.set(ys, v.min, v.max);
+        trace.draw(canvas, graph, Look::light, 0.0f, 1.0f);
+    };
+    const auto layout = [&ctx](TapeLayout l) {
+        return [&ctx, l] { return choiceOf(ctx, ParamId::tapeLayout) == static_cast<int>(l); };
+    };
+    p.valueAt(ParamId::tapeStart, "START SPEED", 0, 0).setRelevant(layout(TapeLayout::cycle));
+    p.valueAt(ParamId::tapeEnd, "END SPEED", 1, 0).setRelevant(layout(TapeLayout::cycle));
+    p.valueAt(ParamId::tapeDensity, "STOPS", 0, 1).setRelevant(layout(TapeLayout::stops));
+    auto& curve = p.own<hba::kit::Chooser>(ctx, static_cast<int>(ParamId::tapeCurve), "CURVE");
+    auto& cycle = p.own<hba::kit::Chooser>(ctx, static_cast<int>(ParamId::tapeCycle), "CYCLE");
+    auto& stop = p.own<hba::kit::Chooser>(ctx, static_cast<int>(ParamId::tapeStop), "STOP");
+    curve.setRelevant(layout(TapeLayout::cycle));
+    cycle.setRelevant(layout(TapeLayout::cycle));
+    stop.setRelevant(layout(TapeLayout::stops));
+    constexpr float kColumn2 = kRightX + hba::kit::kValueW + hba::kit::kValueGap;
+    constexpr float kRow2 = hba::kit::kValueTop + 2.0f * hba::kit::kValuePitch + 6.0f;
+    p.place(curve, kRightX, kRow2, hba::kit::kValueW, 22.0f);
+    p.place(cycle, kColumn2, kRow2, hba::kit::kValueW, 22.0f);
+    p.place(stop, kColumn2, hba::kit::kValueTop + hba::kit::kValuePitch + 6.0f, hba::kit::kValueW, 22.0f);
     return page;
 }
 

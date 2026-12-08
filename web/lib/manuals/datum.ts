@@ -22,7 +22,7 @@ const manual: ProductManual = {
     {
       title: "Play",
       body: [
-        "The voicing column sets how notes play. VOICE is the choke: Mono chokes every ringing hit over 1.2 ms; Split Sub fades only the older hits’ sub; Poly 4 has no choke and plays up to four hits, stealing the oldest. KEYS is Kit, where notes 36 to 39 play slots A to D and other notes play the nearest slot, or Chromatic, where every note plays the active slot transposed by its distance from note 36. QUALITY oversamples the shaper 4×, 8× or 16×. A note-off is ignored: a kick plays its whole length.",
+        "The voicing column sets how notes play. VOICE is the choke: Mono chokes every ringing hit over 1.2 ms; Split Sub fades only the older hits’ sub; Poly 4 has no choke and plays up to four hits, stealing the oldest. KEYS is Kit, where notes 36 to 39 play slots A to D and other notes play the nearest slot, or Chromatic, where every note plays the active slot transposed by its distance from note 36. QUALITY oversamples the shaper 4×, 8× or 16×. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step. A note-off is ignored: a kick plays its whole length.",
         "The four pads strike the slots, from full velocity at the top to a quarter at the bottom. In Kit mode they show each slot’s key. Beside them are the kick’s main values, from Tune to Humanize, and the line “Tune it to the track’s key first; Length and Tight set how it sits in the groove.”",
       ],
       sections: ["Play"],
@@ -86,107 +86,20 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
-    tuneHz:
-      "The pitch the sweep ends on, shown with its note. Each kit slot’s tune offset moves it, and in Chromatic mode so does the note’s distance from note 36.",
-    punchAmt:
-      "How far above Tune the pitch sweep starts, scaled by Pitch depth.",
-    lengthMs: "The hit’s length before Tight, the slot’s length and Zero-X.",
-    clickAmt:
-      "The impact layer’s level: the beater, FM knock, noise and sample together.",
-    drive: "How hard the body drives the shaper.",
-    tight:
-      "Shortens the hit (by up to 42%) and deepens the box cut (by up to 2.5 dB).",
-    force:
-      "How hard the kick is struck. It scales the pitch sweep, the Twin-T’s strike and the impact. 100% is a full-velocity hit; the default Velocity route lowers it for softer ones.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
+    tuneHz: "Shown with its note.",
     coreTopology:
-      "The core: Sine, Twin-T (a struck resonator with a diode drive), Harmonic (partials H2 to H6) or Membrane (drum-head modes).",
-    startPhase:
-      "Where the core’s cycle starts. Match phase in Sub-Link sets it. Starting off a zero crossing gets a 0.15 ms rise, so it does not click.",
-    "harm{n}":
-      "The level of one of the Harmonic core’s partials, at that multiple of the fundamental.",
-    harmTilt: "How much faster the higher partials decay than the lower ones.",
-    tension:
-      "How far the pitch rises with level: strongly on Membrane, slightly on the other cores.",
-    cavityHz: "The cavity resonator’s tuning.",
-    cavityQ:
-      "The cavity resonator’s resonance and mix into the body. Off below 1%.",
-    pitchDepth: "The range of the pitch sweep, which Punch moves through.",
-    beaterType:
-      "The beater: Felt, Wood, Plastic, Leather (with some noise), Metal, or Dirac (a single sine cycle).",
-    beaterHard: "The beater’s hardness: harder is shorter.",
-    beaterTone:
-      "The beater’s low-pass at a full-velocity hit. The default Velocity route lowers it, by up to an octave for the softest hits.",
-    fmDepth:
-      "The level and depth of the FM knock: a two-operator click riding the pitch.",
-    fmRatio: "The FM knock’s modulator frequency against its carrier.",
-    fmDecayMs: "How long the FM knock takes to fall 60 dB.",
-    noiseMode: "The noise burst’s filter: low-pass, band-pass or high-pass.",
-    noiseLevel: "The noise burst’s level.",
-    noiseHz:
-      "The noise filter’s frequency at a full-velocity hit; the default Velocity route lowers it at softer ones.",
-    noiseQ: "The noise filter’s resonance.",
-    noiseDecayMs: "How long the noise takes to fall 60 dB.",
-    clickWavMix: "The loaded sample’s level in the impact.",
-    subLevel: "The sub band’s level.",
-    bodyLevel: "The body band’s level.",
-    clickLevel: "The click band’s level.",
-    envAttack: "Lifts or cuts the attack region, by up to 6.5 dB.",
-    envPunch: "Lifts or cuts the body region around 24 ms, by up to 5.5 dB.",
-    envTail: "Lifts or cuts the tail from about 58 ms on, by up to 7 dB.",
-    shaperType: "Which of the twelve shapers drives the body.",
-    shaperGlue:
-      "How much of the sub goes through the shaper with the body; the rest bypasses it, delay-matched.",
-    boxCutHz: "The centre of the box cut.",
-    boxCutDb: "The box cut’s depth; Tight adds up to 2.5 dB to it.",
-    boxZeroPhase:
-      "On, the box cut turns each partial down as it passes, with no phase shift; off, it is a minimum-phase cut.",
-    airWidth:
-      "Spreads the noise’s right channel away from its left. The sub stays mono.",
-    phaseRotate: "Rotates the whole kick’s phase. Bypassed at 0°.",
-    disperseAmt:
-      "How much of the disperser’s all-pass chain mixes in with the dry kick.",
-    disperseHz: "Where the disperser works.",
-    outputDb: "The output level.",
-    ceilingDb: "The highest sample peak Limit lets out.",
-    limitOn:
-      "Soft-clips at the ceiling with no look-ahead and no latency. Off, a safety clip at about +1.2 dBFS stays.",
-    humanize:
-      "Varies each hit’s pitch by up to ±0.4% and its length by up to ±3%. At 0 every hit is identical.",
-    activeSlot:
-      "The kit slot the editor edits, Chromatic mode plays and the pads strike.",
-    slotMorph:
-      "Blends each hit’s slot settings (tune, length, click, drive and level) toward the next slot’s: A toward B, and D round to A.",
-    seqRun: "Runs the Compose pattern.",
-    seqSteps: "The pattern’s length in steps.",
-    seqRate: "The pattern’s step length.",
-    seqSwing:
-      "Delays every second step of the pattern, by up to half a step at 50%.",
-    keyTrack:
-      "Kit: notes 36 to 39 play slots A to D. Chromatic: every note plays the active slot, transposed.",
-    chokeMode:
-      "Mono chokes every ringing hit; Split Sub fades only the older hits’ sub; Poly 4 plays up to four hits without choking.",
-    zeroCross:
-      "Moves the hit’s end (by at most 15 ms) so the tail closes on a zero crossing.",
-    headroomMode:
-      "The Harmonic core’s partials’ starting phases: Zero, Schroeder or Peak-Min.",
-    quality: "The shaper’s oversampling. Presets do not change it.",
-    refBassMode:
-      "A reference sub-bass that plays under the pattern while it or the host plays. Not saved in presets or undo.",
-    "env{n}Time":
-      "How long the envelope takes to play its curve once from the hit.",
-    "env{n}Depth":
-      "How far the envelope moves what it is routed to; negative turns it upside down.",
-    lfoRate:
-      "The LFO’s cycle in bars and note values, in the Sync and Retrig modes.",
-    lfoHz: "The LFO’s rate in the Free modes.",
-    lfoMode:
-      "Sync follows the host; Retrig restarts on each hit; Free runs on its own clock; Free R restarts it on each hit.",
-    lfoShape:
-      "The LFO’s wave. Custom plays the drawn curve, and Drift is a smooth random walk.",
-    lfoPhase: "Where the LFO’s cycle starts.",
-    lfoDepth:
-      "How far the LFO moves what it is routed to; negative turns it upside down.",
+      "In order: Sine, Twin-T, Harmonic (partials H2 to H6) and Membrane.",
+    startPhase: "Match phase in Sub-Link sets it.",
+    "harm{n}": "Each sits at its multiple of the fundamental.",
+    shaperType: "Twelve in all.",
+    shaperGlue: "The rest bypasses it, delay-matched.",
+    airWidth: "The sub stays mono.",
+    humanize: "At 0 every hit is identical.",
+    activeSlot: "It is also the slot the editor edits.",
+    headroomMode: "In order: Zero, Schroeder and Peak-Min.",
+    quality: "Presets do not change it.",
+    refBassMode: "Not saved in presets or undo.",
   },
 };
 

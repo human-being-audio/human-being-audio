@@ -1,3 +1,4 @@
+#include "ln/param_help.h"
 #include "ln/params.h"
 
 #include <hba/core/param_reference.h>
@@ -54,8 +55,22 @@ std::string sectionOf(const ln::ParamSpec& spec, std::size_t index) {
 TEST_CASE("The parameter reference matches the table", "[reference]") {
     const std::string json = hba::core::parameterReferenceJson(
         "lineage", ln::kParams, [](const ln::ParamSpec& spec, float value) { return ln::formatValue(spec, value); },
-        sectionOf);
+        sectionOf, [](const ln::ParamSpec& spec) { return hba::core::describe(ln::kParamHelp, spec.key); });
     const std::string problem = hba::core::checkParameterReference(LN_PARAMETER_REFERENCE, "lineage", json);
     INFO(problem);
     CHECK(problem.empty());
+}
+
+TEST_CASE("A host's float round trip leaves every parameter's text as it was", "[reference]") {
+    for (const auto& problem : hba::core::roundTripTextProblems(
+             ln::kParams, [](const ln::ParamSpec& s, float v) { return ln::toNormalised(s, v); },
+             [](const ln::ParamSpec& s, float n) { return ln::fromNormalised(s, n); },
+             [](const ln::ParamSpec& s, float v) { return ln::formatValue(s, v); },
+             [](const ln::ParamSpec& s, const std::string& text) { return ln::parseValueText(s, text); }))
+        FAIL_CHECK(problem);
+}
+
+TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
+    for (const auto& problem : hba::core::helpProblems(ln::kParams, ln::kParamHelp))
+        FAIL_CHECK("ln/param_help.h: " << problem);
 }

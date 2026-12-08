@@ -56,6 +56,7 @@ class PluginModel final : public ui::Model {
     double sampleRate() const override { return processor_.engine().sampleRate(); }
 
     void refreshVisuals() override { visuals_ = processor_.telemetry.read(); }
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
     const TelemetrySnapshot& visuals() override { return visuals_; }
 
     std::string presetName() const override { return processor_.presets.currentName(); }
@@ -72,6 +73,14 @@ class PluginModel final : public ui::Model {
     bool isSlotB() const override { return processor_.history.isSlotB(); }
     void toggleAB() override;
     void copyAB() override;
+
+    // Mutate's amount lives in the session (hba/host/mutate_amount.h); a variation is measured as a held note plays.
+    float mutateAmount() const override;
+    void setMutateAmount(float amount) override;
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
+    // A held C3 at `params` with the matrix, LFO curves and the player's WAV table as they are, at the session's rate
+    // and Quality: what mutateLevel measures.
+    hba::core::Level noteLevel(const Params& params) const;
 
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;

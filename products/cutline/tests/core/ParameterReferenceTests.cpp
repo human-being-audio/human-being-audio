@@ -1,3 +1,4 @@
+#include "cl/param_help.h"
 #include "cl/params.h"
 
 #include <hba/core/param_reference.h>
@@ -40,8 +41,22 @@ std::string sectionOf(const cl::ParamSpec& spec, std::size_t) {
 TEST_CASE("The parameter reference matches the table", "[reference]") {
     const std::string json = hba::core::parameterReferenceJson(
         "cutline", cl::kParams, [](const cl::ParamSpec& spec, float value) { return cl::formatValue(spec, value); },
-        sectionOf);
+        sectionOf, [](const cl::ParamSpec& spec) { return hba::core::describe(cl::kParamHelp, spec.key); });
     const std::string problem = hba::core::checkParameterReference(CL_PARAMETER_REFERENCE, "cutline", json);
     INFO(problem);
     CHECK(problem.empty());
+}
+
+TEST_CASE("A host's float round trip leaves every parameter's text as it was", "[reference]") {
+    for (const auto& problem : hba::core::roundTripTextProblems(
+             cl::kParams, [](const cl::ParamSpec& s, float v) { return cl::toNormalised(s, v); },
+             [](const cl::ParamSpec& s, float n) { return cl::fromNormalised(s, n); },
+             [](const cl::ParamSpec& s, float v) { return cl::formatValue(s, v); },
+             [](const cl::ParamSpec& s, const std::string& text) { return cl::parseValue(s, text); }))
+        FAIL_CHECK(problem);
+}
+
+TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
+    for (const auto& problem : hba::core::helpProblems(cl::kParams, cl::kParamHelp))
+        FAIL_CHECK("cl/param_help.h: " << problem);
 }

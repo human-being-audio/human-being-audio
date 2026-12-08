@@ -728,7 +728,7 @@ TEST_CASE("Filter engaged on the same bar line plays the same, whatever played b
     REQUIRE(struck); // engaged, its rolls strike the tail
     for (const auto program : {PadProgram::cut, PadProgram::filter}) {
         CAPTURE(program);
-        const auto before = program == PadProgram::cut ? mapPad(PadProgram::cut, .5f, 0.f, {})
+        const auto before = program == PadProgram::cut ? mapPad(PadProgram::cut, .5f, .8f, {})
                                                        : mapPad(PadProgram::filter, 0.f, .5f, {});
         const auto played = programOutput(before, loop, 512, bars, engagedOnBar4(2 * bar));
         REQUIRE(firstDifference(played, fresh) < static_cast<std::size_t>(2 * bar)); // a different history

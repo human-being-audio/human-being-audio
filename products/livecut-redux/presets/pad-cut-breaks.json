@@ -71,8 +71,8 @@
         },
         {
             "source": "Macro 5",
-            "dest": "fade",
-            "amount": 1.0
+            "dest": "sliceAttack",
+            "amount": 0.6
         },
         {
             "source": "Macro 6",

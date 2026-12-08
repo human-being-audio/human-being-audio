@@ -71,12 +71,20 @@ export const FACTORY_PRESETS: Record<ProductSlug, ProductPresetBank> = {
     ...rawPresets["prism-vein"],
     kind: "presets",
   },
+  recoil: {
+    ...rawPresets.recoil,
+    kind: "presets",
+  },
   remanence: {
     ...rawPresets.remanence,
     kind: "presets",
   },
   "strike-body": {
     ...rawPresets["strike-body"],
+    kind: "presets",
+  },
+  tessera: {
+    ...rawPresets.tessera,
     kind: "presets",
   },
   "torus-glide": {

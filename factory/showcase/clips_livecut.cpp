@@ -267,13 +267,13 @@ void renderLivecutClips(const fs::path& repoRoot, const fs::path& outDir) {
     const std::vector<LivecutClip> clips = {
         {
             "01-jungle-amen-chop",
-            "Jungle Amen Chopper",
+            "Jungle Break Chopper",
             "Breakbeat",
             "F min",
-            "Amen 172 Chopper: CutProc11 re-edits an Amen break live, the Chop macro rising over four bars as plain "
+            "Break 172 Chopper: CutProc11 re-edits a jungle break live, the Chop macro rising over four bars as plain "
             "slices give way to repeats and a stutter roll",
             amenBreak(172.0),
-            "jungle-amen-chopper.json",
+            "jungle-break-chopper.json",
             [](lc::Params& p, double bars, bool) { setMacro(p, 1, bars / 4.0); },
         },
         {
@@ -308,7 +308,7 @@ void renderLivecutClips(const fs::path& repoRoot, const fs::path& outDir) {
             "Tape Brake & Catch-Up",
             "Tape FX",
             "F min",
-            "Tape Stop: the Tape reader brakes a dub breakbeat to a halt on the grid and spins it back up into the "
+            "Tape Stop: Tape mode brakes a dub breakbeat to a halt on the grid and spins it back up into the "
             "next hit, the Stops macro bringing the stops closer bar by bar",
             stepperBreak(168.0),
             "pad-tape-stop.json",

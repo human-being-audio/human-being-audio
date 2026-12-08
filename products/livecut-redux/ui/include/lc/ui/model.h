@@ -7,6 +7,7 @@
 #include <hba/kit/model.h>
 #include <hba/ui/accessible_controls.h>
 
+#include "lc/bar_history.h"
 #include "lc/modulation.h"
 #include "lc/modulators.h"
 #include "lc/params.h"
@@ -67,13 +68,27 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
 
     // The stage's Cut button (Play: Held): pressed, and let go. A performance, not an undo step.
     virtual void setCutHeld(bool held) = 0;
-    // A new seed, so every phrase cuts a new way: one undo step.
+    // A new seed, so every phrase cuts a new way: one undo step. Plus back/forward history across seeds tried.
     virtual void reseed() = 0;
+    virtual bool canStepSeed(int /*delta*/) const { return false; }
+    virtual void stepSeed(int /*delta*/) {}
 
     // The last whole phrase as it was cut, kept by the plugin: whether there is one, and a drag of it out of the
     // plugin as a WAV (to the host's arrangement or the desktop).
     virtual bool phraseKept() const { return false; }
     virtual void dragKeptPhrase() {}
+
+    // Rolling Bar Capture: up to 16 recent audio bars + 4 pinned clips, click-to-audition, and multi-bar WAV drag-out.
+    virtual std::uint64_t barHistoryRevision() const { return 0; }
+    virtual bool hasAnyBar() const { return false; }
+    virtual lc::BarHistoryView barHistory() const { return {}; }
+    virtual void togglePinBar(std::uint64_t /*serial*/) {}
+    virtual void unpinBar(std::uint64_t /*pinId*/) {}
+    virtual void auditionBar(std::uint64_t /*id*/, bool /*isPin*/) {}
+    virtual void stopAudition() {}
+    virtual void dragBarRange(std::uint64_t /*fromSerial*/, std::uint64_t /*toSerial*/) {}
+    virtual void dragPinnedBar(std::uint64_t /*pinId*/) {}
+    virtual void dragRecentBars(int /*barCount*/) {}
 
     // A library fingerprint for preset `index`: a key for its content, and a job (run on a worker thread) that
     // renders the preset through the engine and measures it. False when it cannot be measured.

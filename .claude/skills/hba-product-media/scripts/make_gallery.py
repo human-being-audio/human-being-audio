@@ -7,7 +7,8 @@ Usage: make_gallery.py <gallery.json>          (see examples/*/gallery.json)
 Item kinds:
   session - a composite still of Live's windows (f-*.png), cropped to the session box and scaled to 2560x1440
   full    - the whole plug-in editor (p-*.png minus its title bar), 1:1 Retina
-  detail  - a 1:1 1920x1080 crop of the editor at "offset" (px from the content's top-left); marked detail: true
+  detail  - a 1:1 1920x1080 crop of the editor at "offset" (px from the content's top-left); marked detail: true;
+            "cover" paints boxes (content px) over text the crop's edge would cut (video.json: takes.<n>.cover)
 "at" picks the still by position in the take (0..1), so 0.6 is 60% of the way through.
 """
 import json
@@ -60,7 +61,11 @@ def main():
             im = src.crop((0, TITLE_BAR_PX + cfg.get("trim", 0), src.width, src.height))  # "trim": rows of the badge below the title bar
         elif it["kind"] == "detail":
             ox, oy = it["offset"]
-            im = Image.open(pick("p-*.png")).convert("RGB").crop((ox, TITLE_BAR_PX + oy, ox + 1920, TITLE_BAR_PX + oy + 1080))
+            im = Image.open(pick("p-*.png")).convert("RGB")
+            for mx, my, mw, mh, col in it.get("cover", []):  # content px, as media_common.detail_filter's cover
+                box = (mx, TITLE_BAR_PX + my, mx + mw, TITLE_BAR_PX + my + mh)
+                im.paste(tuple(int(col[i:i + 2], 16) for i in (2, 4, 6)), box)
+            im = im.crop((ox, TITLE_BAR_PX + oy, ox + 1920, TITLE_BAR_PX + oy + 1080))
         else:
             sys.exit(f"unknown kind {it['kind']}")
         png = tmp / f"{it['file']}.png"

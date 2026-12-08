@@ -135,6 +135,7 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     std::string_view destGroup(int param) const final;
     std::vector<std::string> destGroupOrder() const final;
     int routeSlots() const final { return kModSlotCount; }
+    bool routesVia() const final { return true; }
     hba::kit::Route route(int slot) const final;
     void setRoute(int slot, const hba::kit::Route& route) final;
     bool routeLevel(int slot, float& value) const final;

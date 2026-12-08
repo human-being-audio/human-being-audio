@@ -1,0 +1,20 @@
+# ON RENDER offers the steps above the live Quality and keeps the one picked in the session. Once the live Quality
+# reaches that step the chooser shows As live, and picking As live there clears the step, so lowering the live
+# Quality again does not bring it back.
+focus 6
+tick 10
+expect render -1
+wheel 260 614 1
+tick 5
+expect render 2
+param quality 2
+tick 5
+expect render 2
+wheel 260 614 -1
+tick 5
+expect render -1
+param quality 1
+tick 5
+expect render -1
+tick 120
+still 60

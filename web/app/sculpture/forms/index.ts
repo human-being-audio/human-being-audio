@@ -34,6 +34,7 @@ import lattice from "./lattice.ts";
 import membrane from "./membrane.ts";
 import monoliths from "./monoliths.ts";
 import panels from "./panels.ts";
+import pendulum from "./pendulum.ts";
 import piston from "./piston.ts";
 import prisms from "./prisms.ts";
 import rings from "./rings.ts";
@@ -41,6 +42,7 @@ import spools from "./spools.ts";
 import strata from "./strata.ts";
 import triad from "./triad.ts";
 import tube from "./tube.ts";
+import voronoi from "./voronoi.ts";
 import vortex from "./vortex.ts";
 import wavetable from "./wavetable.ts";
 
@@ -126,6 +128,7 @@ export const FORM_BUILDERS: Record<string, FormBuilder> = {
   iris,
   knot,
   lattice,
+  pendulum,
   membrane,
   monoliths,
   panels,
@@ -136,6 +139,7 @@ export const FORM_BUILDERS: Record<string, FormBuilder> = {
   strata,
   triad,
   tube,
+  voronoi,
   vortex,
   wavetable,
 };

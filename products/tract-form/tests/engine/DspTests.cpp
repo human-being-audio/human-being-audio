@@ -7,8 +7,9 @@
 #include "limiter.h"
 #include "squash.h"
 #include "tf/feel.h"
-#include "tract.h"
+#include "vocal_tract.h"
 #include "voice.h"
+#include "voice_core.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
@@ -108,47 +109,59 @@ TEST_CASE("the SVF band-pass peaks at its frequency with unity gain", "[dsp][svf
     CHECK(20 * std::log10(std::abs(h)) == Catch::Approx(0.0).margin(0.01));
 }
 
-TEST_CASE("every vowel passes broadband noise at the same level at tract = 1", "[dsp][tract]") {
-    const int factor = GENERATE(2, 4, 16);
+TEST_CASE("vocal tract modes stay finite, stable, and sub-locked across the 2D X/Y field", "[dsp][tract]") {
+    const int factor = GENERATE(2, 4, 8);
     const double fs = 48000.0 * factor;
     CAPTURE(factor);
-    const auto comp = computeVowelCompDb(fs);
     std::mt19937 rng(7);
     std::normal_distribution<double> noise(0.0, 0.1);
-    Signal in(static_cast<std::size_t>(fs * 2.0));
-    for (auto& v : in) v = noise(rng);
+    Signal in(static_cast<std::size_t>(fs * 0.4));
+    for (auto& v : in)
+        v = noise(rng);
 
-    std::vector<double> levels;
-    for (int v = 0; v < kVowelCount; ++v) {
-        TractCoefs coefs;
-        coefs.snap(mixVowels(v, v, 0.0, 0.0, 0.5, comp), fs);
-        TractChannel ch;
-        Signal out(in.size());
-        for (std::size_t i = 0; i < in.size(); ++i) out[i] = ch.process(coefs, 1.0, in[i]);
-        const auto skip = static_cast<std::size_t>(0.2 * fs);
-        levels.push_back(analysis::rmsDb(test::slice(out, skip, out.size())));
+    for (const auto mode : {VocalTractMode::tube, VocalTractMode::formant, VocalTractMode::cavity}) {
+        std::vector<double> levels;
+        for (const auto& [x, y] :
+             std::array<std::pair<double, double>, 5>{{{0.0, 0.0}, {0.0, 1.0}, {1.0, 0.0}, {1.0, 1.0}, {0.5, 0.5}}}) {
+            VocalTractChannel ch;
+            ch.prepare(fs);
+            ch.update(mode, mode, x, y, -2.0, 0.55, 0, true);
+            Signal out(in.size());
+            for (std::size_t i = 0; i < in.size(); ++i)
+                out[i] = ch.process(mode, mode, 1.0, 1.0, in[i]);
+            REQUIRE(test::allFinite(out));
+            const auto skip = static_cast<std::size_t>(0.05 * fs);
+            levels.push_back(analysis::rmsDb(test::slice(out, skip, out.size())));
+        }
+        const double lo = *std::min_element(levels.begin(), levels.end());
+        const double hi = *std::max_element(levels.begin(), levels.end());
+        CHECK(hi - lo <= 14.0);
     }
-    const double lo = *std::min_element(levels.begin(), levels.end());
-    const double hi = *std::max_element(levels.begin(), levels.end());
-    INFO("vowel noise levels spread " << hi - lo << " dB");
-    CHECK(hi - lo <= 3.0);  // within +-1.5 dB of the centre
-    // The reference is white noise band-limited to 20 kHz; this noise is white
-    // up to fs/2, so only the share below 20 kHz counts.
-    const double inLevel = analysis::rmsDb(in) + 10.0 * std::log10(20000.0 / (fs / 2));
-    for (double l : levels) CHECK(l - inLevel == Catch::Approx(kTractNoiseGainDb).margin(1.0));
 }
 
-TEST_CASE("formants are clamped below 0.45 fs", "[dsp][tract]") {
-    // At 1x and 8 kHz the top formants of every vowel would be above 0.45 fs.
+TEST_CASE("vocal tract modes remain stable down to 8 kHz and Glottal oscillator has zero DC", "[dsp][tract]") {
     const double fs = 8000.0;
-    const auto comp = computeVowelCompDb(fs);
-    TractCoefs coefs;
-    coefs.snap(mixVowels(1, 1, 0.0, 0.0, 0.5, comp), fs);
-    for (const auto& c : coefs.coefs()) CHECK(c.g <= std::tan(kPi * 0.45) + 1e-12);
-    TractChannel ch;
-    double peak = 0;
-    for (int i = 0; i < 8000; ++i) peak = std::max(peak, std::abs(ch.process(coefs, 1.0, i == 0 ? 1.0 : 0.0)));
-    CHECK(std::isfinite(peak));
+    for (const auto mode : {VocalTractMode::tube, VocalTractMode::formant, VocalTractMode::cavity}) {
+        VocalTractChannel ch;
+        ch.prepare(fs);
+        ch.update(mode, mode, 0.85, 0.90, 12.0, 1.0, 0, true);
+        double peak = 0.0;
+        for (int i = 0; i < 4000; ++i)
+            peak = std::max(peak, std::abs(ch.process(mode, mode, 1.0, 1.0, i == 0 ? 1.0 : 0.0)));
+        CHECK(std::isfinite(peak));
+        CHECK(peak < 20.0);
+    }
+
+    // Glottal pulse must have exact zero DC across all Shape values (open quotient O_q).
+    for (const double shp : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+        const auto ms = modelShape(shp, 440.0 / 192000.0);
+        double sum = 0.0;
+        constexpr int kN = 4096;
+        for (int i = 0; i < kN; ++i)
+            sum += modelSample(VoiceModel::glottal, ms, static_cast<double>(i) / kN, 1.0 / kN);
+        CAPTURE(shp);
+        CHECK(std::abs(sum / kN) < 1.0e-4);
+    }
 }
 
 TEST_CASE("each shaper's antiderivative matches the shaper", "[dsp][fold]") {
@@ -523,4 +536,57 @@ TEST_CASE("Squash ramping amount to zero has no 1-sample gain pop", "[dsp][squas
     }
     CHECK(squash.makeupDb() == 0.0);
     CHECK(maxMakeupStep < 0.5);
+}
+
+TEST_CASE("Stage2Tube preserves saturation headroom and resets DC cleanly", "[dsp][fold]") {
+    Stage2Tube tube;
+    const double fo = 192000.0;
+    tube.prepare(fo);
+    constexpr int kSettle = 16384;
+    constexpr int kEval = 16384;
+    double sumSq = 0.0;
+    double sum = 0.0;
+    for (int i = 0; i < kSettle + kEval; ++i) {
+        const double x = std::sin(2.0 * kPi * 220.0 * static_cast<double>(i) / fo);
+        const double y = tube.process(x, 1.0);
+        REQUIRE(std::isfinite(y));
+        if (i >= kSettle) {
+            sumSq += y * y;
+            sum += y;
+        }
+    }
+    const double rmsDb = 20.0 * std::log10(std::sqrt(sumSq / kEval));
+    const double dc = std::abs(sum / kEval);
+    // Unit sine is -3.01 dBFS RMS; warm tube saturation holds near unity instead of collapsing by -9.5 dB.
+    CHECK(rmsDb > -5.0);
+    CHECK(rmsDb < 0.5);
+    CHECK(dc < 0.01);
+    CHECK(tube.process(0.42, 0.0) == Catch::Approx(0.42).margin(1e-12));
+}
+
+TEST_CASE("Cytomic Butterworth Air high-shelf anchors half-gain at its corner frequency", "[dsp][air]") {
+    const double fo = GENERATE(192000.0, 384000.0);
+    const double cornerHz = 2800.0;
+    const double airA = std::pow(10.0, 9.0 / 40.0); // +9 dB shelf -> +4.5 dB midpoint
+    const double gShelf = SvfCoefs::prewarp(cornerHz, fo) * std::sqrt(airA);
+    constexpr double kAirK = 1.4142135623730951;
+    const auto cAir = SvfCoefs::fromGK(gShelf, kAirK);
+    const double a2 = airA * airA;
+    SvfState st;
+    constexpr std::size_t n = 1 << 16;
+    const auto y = impulseResponse(n, [&](double x) {
+        double v1 = 0.0, v2 = 0.0;
+        st.tick(cAir, x, v1, v2);
+        const double hp = x - kAirK * v1 - v2;
+        return v2 + airA * kAirK * v1 + a2 * hp;
+    });
+    const auto gainAt = [&](double hz) {
+        std::complex<double> h{0.0, 0.0};
+        for (std::size_t i = 0; i < n; ++i)
+            h += y[i] * std::polar(1.0, -2.0 * kPi * hz / fo * static_cast<double>(i));
+        return 20.0 * std::log10(std::max(std::abs(h), 1e-12));
+    };
+    CHECK(gainAt(60.0) == Catch::Approx(0.0).margin(0.02));
+    CHECK(gainAt(cornerHz) == Catch::Approx(4.5).margin(0.05));
+    CHECK(gainAt(18000.0) == Catch::Approx(9.0).margin(0.05));
 }

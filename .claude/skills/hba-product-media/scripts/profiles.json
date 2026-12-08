@@ -15,12 +15,26 @@
         ["LivecutModCurves", "lane2Curve", "lane2Curve"]
       ]
     },
+    "diptych": {
+      "vst3": "Diptych", "root": "Diptych", "nameAttr": "presetName", "laneOffset": 4,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["DiptychModCurves", "lane1Curve", "lane1Curve"], ["DiptychModCurves", "lane2Curve", "lane2Curve"],
+                         ["DiptychModCurves", "lane3Curve", "lane3Curve"], ["DiptychModCurves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-44707479"
+    },
     "tract-form": {
       "vst3": "Tract Form", "qa": "tract-form", "root": "TractForm", "nameAttr": "presetName", "laneOffset": 1,
       "dropUnknownParams": true,
       "metaAttrs": {"modMatrix": "modMatrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve", "lane3Curve": "lane3Curve",
                     "lane4Curve": "lane4Curve", "lane5Curve": "lane5Curve", "lane6Curve": "lane6Curve"},
       "metaLinesAttrs": {"macroNames": "macroNames"}
+    },
+    "bench": {
+      "vst3": "Bench", "root": "Bench", "nameAttr": "BenchPresetName", "laneOffset": 1,
+      "metaAttrs": {"modMatrix": "modMatrix", "lutCurve": "lutCurve", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve",
+                    "lane3Curve": "lane3Curve", "lane4Curve": "lane4Curve", "lane5Curve": "lane5Curve", "lane6Curve": "lane6Curve"},
+      "metaLinesAttrs": {"macroNames": "macroNames"},
+      "cloneFrom": {"qa": "livecut-redux", "vst3": "Livecut Redux", "root": "Livecut"}, "cid": "ABCDEF01-9182FAEB-48626D75-426E6368"
     },
     "pole-field": {
       "vst3": "Pole Field", "qa": "pole-field", "root": "PoleField", "nameAttr": "presetName", "laneOffset": 4,
@@ -29,10 +43,29 @@
       "metaChildAttrs": [["PoleFieldModCurves", "lane1Curve", "lane1Curve"], ["PoleFieldModCurves", "lane2Curve", "lane2Curve"],
                          ["PoleFieldModCurves", "lane3Curve", "lane3Curve"], ["PoleFieldModCurves", "lane4Curve", "lane4Curve"]]
     },
+    "ligature": {
+      "vst3": "Ligature", "root": "Ligature", "nameAttr": "presetName", "laneOffset": 4,
+      "setAttrs": {"format": "2"}, "metaAttrs": {"song": "song"},
+      "cloneFrom": {"qa": "datum", "vst3": "Datum", "root": "Datum"}, "cid": "ABCDEF01-9182FAEB-48626D75-4C677472"
+    },
     "cutline": {
       "vst3": "Cutline", "qa": "cutline", "root": "Cutline", "nameAttr": "presetName", "laneOffset": 1, "setAttrs": {"format": "3"},
       "metaAttrs": {"grooveBank": "bank", "modMatrix": "matrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve"},
       "metaLinesAttrs": {"macroNames": "macroNames"}
+    },
+    "aperture": {
+      "vst3": "Aperture", "root": "Aperture", "nameAttr": "presetName", "laneOffset": 4,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["ApertureModCurves", "lane1Curve", "lane1Curve"], ["ApertureModCurves", "lane2Curve", "lane2Curve"],
+                         ["ApertureModCurves", "lane3Curve", "lane3Curve"], ["ApertureModCurves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-41707274"
+    },
+    "conduit": {
+      "vst3": "Conduit", "root": "Conduit", "nameAttr": "ConduitPresetName", "laneOffset": 4,
+      "metaAttrs": {"modMatrix": "modMatrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve", "lane3Curve": "lane3Curve",
+                    "lane4Curve": "lane4Curve", "lane5Curve": "lane5Curve", "lane6Curve": "lane6Curve"},
+      "metaLinesAttrs": {"macroNames": "macroNames"},
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-436E6474"
     },
     "torus-glide": {
       "vst3": "Torus Glide", "qa": "torus-glide", "root": "TorusGlide", "nameAttr": "TorusGlidePresetName", "laneOffset": 1,
@@ -73,11 +106,12 @@
       "metaLinesAttrs": {"macroNames": "macroNames"},
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-436E746D"
     },
-    "valence": {
-      "vst3": "Valence", "root": "Valence", "nameAttr": "ValencePresetName", "laneOffset": 1,
-      "metaAttrs": {"ValenceMatrix": "matrix", "ValenceMatrixMaps": "maps"}, "metaLinesAttrs": {"ValenceMacroNames": "macroNames"},
-      "metaChildAttrs": [["ValenceCurves", "lane1Curve", "lane1Curve"], ["ValenceCurves", "lane2Curve", "lane2Curve"]],
-      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-566C6E63"
+    "crestline": {
+      "vst3": "Crestline", "root": "Crestline", "nameAttr": "presetName", "laneOffset": 4,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["CrestlineModCurves", "lane1Curve", "lane1Curve"], ["CrestlineModCurves", "lane2Curve", "lane2Curve"],
+                         ["CrestlineModCurves", "lane3Curve", "lane3Curve"], ["CrestlineModCurves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-43727374"
     },
     "prism-vein": {
       "vst3": "Prism Vein", "root": "PrismVein", "nameAttr": "PrismVeinPresetName", "laneOffset": 4,

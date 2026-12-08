@@ -66,8 +66,8 @@ std::string formatValue(const ParamSpec& s, float real) {
         return buf;
     }
     if (perOctave(s.id))
-        return hba::core::formatValueText(static_cast<double>(v), valueStyle(s)) + "/oct";
-    return hba::core::formatValueText(static_cast<double>(v), valueStyle(s));
+        return hba::core::formatValueText(hba::core::withoutRoundTripNoise(v, s.min, s.max), valueStyle(s)) + "/oct";
+    return hba::core::formatValueText(hba::core::withoutRoundTripNoise(v, s.min, s.max), valueStyle(s));
 }
 
 std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {

@@ -52,11 +52,13 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     const int callsPerBlock = (blockSize_ + kMaxRenderFrames - 1) / kMaxRenderFrames;
     generatedMidi_.ensureSize(static_cast<std::size_t>(std::max(4096, callsPerBlock * OutMidiBuffer::kCapacity * 9)));
     standalonePpq_ = 0.0;
+    cpuLoad.prepare(sampleRate_);
     prepareEngine();
 }
 
 void PluginProcessor::prepareEngine() {
-    const auto qualityIdx = static_cast<std::size_t>(values_.snapshot().choice(ParamId::quality));
+    const auto qualityIdx =
+        static_cast<std::size_t>(renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime()));
     engine_.prepare(sampleRate_, blockSize_, kQualityFactors[qualityIdx]);
     engine_.setModCurves(curves.all());
     engine_.setRoutes(modulation.routes());
@@ -153,8 +155,17 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message, bool allowKey
     midiParser_.process(message, Sink{engine_, lastNote_, allowKeySwitch});
 }
 
+// A learned controller moves its parameter while bypassed too; the rest is JUCE's own bypass.
+void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
+    learn_.process(midi);
+    juce::AudioProcessor::processBlockBypassed(buffer, midi);
+}
+
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
+    learn_.process(midi);
 
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
@@ -250,7 +261,9 @@ PluginProcessor::Performance PluginProcessor::lastPerformance() const noexcept {
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    if (const auto xml = state.copyState().createXml())
+    auto tree = state.copyState();
+    learn_.save(tree);
+    if (const auto xml = tree.createXml())
         copyXmlToBinary(*xml, destination);
 }
 
@@ -273,6 +286,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     }
     restoringState_.store(true, std::memory_order_relaxed);
     state.replaceState(session);
+    learn_.restore(session);
     curves.reloadFromState();
     matrix.reloadFromState();
     modulation.reloadFromState();

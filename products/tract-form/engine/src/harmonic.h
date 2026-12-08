@@ -260,6 +260,8 @@ public:
         for (auto& s : state_) s.reset();
         for (auto& s : phaserState_)
             s.reset();
+        for (auto& s : disperseState_)
+            s.reset();
         phaserFb_ = 0.0;
         combDamp_ = 0.0;
         if (!combBuf_.empty()) {
@@ -315,6 +317,28 @@ public:
             return (1.0 - 0.5 * wet) * x + 0.5 * wet * sign * sig;
         }
 
+        if (mode == SculptMode::disperse) {
+            double sig = x;
+            const int stages = c.activeCount();
+            for (int i = 0; i < kSculptMaxBands; ++i) {
+                auto& s1 = phaserState_[static_cast<std::size_t>(i)];
+                auto& s2 = disperseState_[static_cast<std::size_t>(i)];
+                if (i >= stages) {
+                    s1.reset();
+                    s2.reset();
+                    continue;
+                }
+                const auto& cf = c.coefs(i);
+                double v1, v2;
+                s1.tick(cf, sig, v1, v2);
+                sig = sig - 2.0 * cf.k * v1;
+                s2.tick(cf, sig, v1, v2);
+                sig = sig - 2.0 * cf.k * v1;
+            }
+            const double fade = disperseFade(depth);
+            return (1.0 - fade) * x + fade * sig;
+        }
+
         // Comb mode: pitch-tracked fractional-delay feedback comb filter with damped loop.
         if (combSize_ <= 8)
             return x;
@@ -344,6 +368,7 @@ public:
 private:
   std::array<hba::dsp::SvfState, kSculptMaxBands> state_{};
   std::array<hba::dsp::SvfState, kSculptMaxBands> phaserState_{};
+  std::array<hba::dsp::SvfState, kSculptMaxBands> disperseState_{};
   double phaserFb_ = 0.0;
   std::vector<float> combBuf_;
   int combSize_ = 0;

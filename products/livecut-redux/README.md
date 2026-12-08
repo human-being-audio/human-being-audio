@@ -7,15 +7,16 @@ way a jungle or drum & bass producer would re-edit a break. It is based on
 Nick Collins' [BBCut](https://composerprogrammer.com/bbcut2.html) library for
 SuperCollider.
 
-CutProc11, WarpCut and SQPusher come from BBCut; Bounce, Rush and Loops are
-new to this port. Bounce cuts the way 2020s club music does: triplet bounces
-against a straight beat, a ratchet that climbs in semitones to close each
-phrase, and the odd halftime bar.
+CutProc11, WarpCut and SQPusher come from BBCut; Bounce, Rush, Loops, Grain
+and Tape are peer modes in this port. Bounce cuts with triplet bounces against a
+straight beat, a ratchet that climbs in semitones to close each phrase, and the
+odd halftime bar; Grain scatters cuts into granular clouds; Tape varispeeds and
+brakes cuts onto the grid.
 
 This repository is a ground-up port of Remy Muller's original Livecut plugin to
-[JUCE 9](https://juce.com) as a native 64-bit **VST3**, **AU** and
-**Standalone** app, for current DAWs (Ableton Live 12, Logic, Reaper, Bitwig…)
-on macOS, Windows and Ubuntu, with an editor on the studio's kit.
+[JUCE 9](https://juce.com) as a native 64-bit **VST3**, **AU**, **CLAP** and
+**Standalone** app on macOS, Windows and Ubuntu, with an editor on the studio's
+kit.
 
 ![Livecut Redux's editor: the phrase as it is cut across the stage, each cut a card holding the stretch of input it replays, threaded to the input below, and the CutProc11 page under it](press/screenshots/livecut-redux-interface.png)
 
@@ -40,43 +41,48 @@ the Seed and their bar (a loop cuts the same way every pass), and stay locked
 through loops, scrubbing and tempo changes. While the host is stopped, dry
 audio passes through and the stage shows the first phrase as it will cut.
 
-## Playing it
+## Playing & capturing ideas
 
+- **One-click 8-mode strip & stage pills**: switch between CutProc11, WarpCut,
+  SQPusher, Bounce, Rush, Loops, Grain and Tape in one click (mode and seed
+  changes crossfade cleanly on the next beat), reseed or step through seed
+  history (`‹` / `›`), dial Grid, Bars, De-click, Mix, Play and tap/momentary
+  Hold right on the stage, or tap **Mutate** in the top bar for level-checked
+  variations.
+- **Rolling Bar Capture**: every completed bar is captured lock-free into a
+  16-bar rolling strip with 4 protected pin slots. Hover to pause incoming
+  tiles, click any bar to audition it through the plugin output when stopped,
+  click a tile's pin dot to keep it, drag horizontally across tiles to select a
+  multi-bar span, and drag any tile, range or Quick Export pad (`1B`, `2B`,
+  `4B`, `PHR`) straight into a DAW as a tempo-tagged 32-bit float WAV.
 - **Play: Always** cuts whenever the host plays. **Held** cuts while Cut is
   held — press the phrase on the stage, hold any MIDI note, or automate the Cut
   parameter — and lets go on the next beat or bar. Latch keeps it cutting.
 - The mod wheel (CC1), pressure and slide (CC74) are modulation sources.
-- The stage's corner hands out the last whole phrase as a WAV.
 
 ## The pages
 
-Each station on the stage opens a page: a line on what it is for, its choices
-on the left, a picture in the centre that is the control (drawn from the
-function the engine runs), and its values on the right.
+Six stations along the stage's foot open the deck (with clickable power dots on
+Impact, Glitch and Resonance for one-click bypass):
 
-- **Phrase**: units a bar, how it plays, the next three phrases on one bar
-  axis with the shortest and longest a phrase may be dragged along it; seed,
-  gates, swing and accent.
-- **Cut**: a page for each procedure, explaining it and drawing its next two
-  phrases as it will cut them — **CutProc11**, **WarpCut** and **SQPusher**
-  (Nick Collins' BBCut), **Bounce** (triplet bounces, a climbing ratchet, the
-  odd halftime bar), **Rush** (the track, and a roll of its last beats into
-  every bar line) and **Loops** (a pass, then its loop folding into its half,
-  quarter and eighth). Any page can switch the procedure that plays.
-- **Shape**: each cut's gain, pan and pitch, drawn at random between bounds;
-  the bounds are a box you drag, the dots this phrase's cuts.
-- **Glitch**: a crusher and a comb swept across each block.
-- **Impact**: a filter (low-, band-, high-pass, Suction's squeezed band, a
-  Sweep that rings its rolls out), a drive with six ADAA shapes and a transient
-  shaper, all struck by each cut's envelope.
-- **Texture**: the Grain and Tape readers (Tape varispeeds each cut, or stops
-  the track onto the grid and spins it back up) and a ring / frequency shift.
-- **Resonance**: four tuned voices the cuts strike, and the spectral freeze
-  and smear.
-- **Output**: input and output meters, mix, output level through the safety
-  limiter, Sub Anchor (the dry low end kept mono under the cuts), and Studio
-  mode's 500 ms of look-ahead for attack align and reverse, with the latency
-  Livecut reports to the host.
+- **Cut** (`Mode` / `Phrase`): `Mode` automatically displays the active mode's
+  controls and forecast across all eight modes (CutProc11, WarpCut, SQPusher,
+  Bounce, Rush, Loops, Grain, Tape). `Phrase` sets bar length, grid, Play
+  (Always/Held), Seed, Swing, Straight and bar-level Hold.
+- **Slice** (`Envelope` / `Scatter`): interactive `Slice Envelope` with
+  De-click overlap crossfade (default 3 ms, zero notch), Attack, Release,
+  Smooth/Tight/Linear curves, Repeat Decay, Gate, Fill Gate and Accent; plus
+  `Scatter` for per-cut gain, pan and pitch bounds.
+- **Impact** (`Filter` / `Drive` / `Transient`): cut-triggered Mod Envelope
+  driving the 5-type Filter (including Suction and Sweep), 6 ADAA Drive shapes
+  and per-cut Transient shaper.
+- **Glitch** (`Crusher & Comb` / `Shift`): per-block swept bit/rate Crusher,
+  Feedforward/Feedback Comb, and Ring / Frequency Shift.
+- **Resonance** (`Resonator` / `Voices` / `Spectral`): four tuned voices the
+  cuts strike, and the FFT spectral Freeze & Smear stage.
+- **Output**: input/output transfer curve and meters, Mix, Output trim,
+  safety Limiter, mono Sub Anchor, and Live vs Studio mode
+  (500 ms look-ahead for Attack Align and Reverse).
 
 ## Macros, Motion and the matrix
 
@@ -106,7 +112,7 @@ what the pad's X and Y did is on their first macros.
   preset through the real plug-in (the macro audit and library prints use it).
 - `lc-ui-snapshot out.png [preset.json] [focus] [tab]` renders the editor off
   screen with the real plug-in cutting a break; `lc-ui-snapshot --script
-  tests/ui/scripts/pages.txt presets/jungle-amen-chopper.json` drives it (the
+  tests/ui/scripts/pages.txt presets/jungle-break-chopper.json` drives it (the
   scripts run as tests).
 - Truth tests: `tests/engine/TruthTests.cpp` (the forecast is the engine's
   plan; cut boundaries on the sample through loops, scrubbing and tempo

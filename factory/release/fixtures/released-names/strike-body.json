@@ -1,0 +1,217 @@
+{
+  "tag": "strike-body/v1.1.3",
+  "choices": {
+    "bodyWave": [
+      "Pure Sine",
+      "Warm 909",
+      "Tri-Punch",
+      "Sub-Square"
+    ],
+    "shellModel": [
+      "Snare Shell",
+      "Kirchhoff Plate",
+      "Drumhead",
+      "Metallic Bar",
+      "Hollow Pipe",
+      "Glass Bell"
+    ],
+    "malletType": [
+      "Wood Stick",
+      "Hard Felt",
+      "Metal Hammer",
+      "Rim Flam",
+      "Skin Thump",
+      "Laser Snap"
+    ],
+    "shellInvert": [
+      "Off",
+      "On"
+    ],
+    "wireColor": [
+      "Snare Wire",
+      "Crushed Metal",
+      "Air Sizzle"
+    ],
+    "wireInvert": [
+      "Off",
+      "On"
+    ],
+    "driveModel": [
+      "Clip",
+      "Tube",
+      "Buchla",
+      "Fold",
+      "Sine",
+      "Parabolic",
+      "Asym 7:1",
+      "Asym 4:1",
+      "Digital Wrap",
+      "Rectifier",
+      "Soft Bounce"
+    ],
+    "subMono": [
+      "Off",
+      "On"
+    ],
+    "limiter": [
+      "Off",
+      "On"
+    ],
+    "lfoShape": [
+      "Sine",
+      "Triangle",
+      "Ramp up",
+      "Ramp down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift"
+    ],
+    "lfoMode": [
+      "Sync",
+      "Retrig",
+      "Free",
+      "Free R"
+    ],
+    "lfoRate": [
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/4T",
+      "1/8",
+      "1/8T",
+      "1/16",
+      "1/16T",
+      "1/32"
+    ],
+    "keyTrack": [
+      "Kit",
+      "Chromatic"
+    ],
+    "chokeMode": [
+      "Split Sub",
+      "Poly 4",
+      "Mono"
+    ],
+    "quality": [
+      "2×",
+      "4×",
+      "8×"
+    ],
+    "bypass": [
+      "Off",
+      "On"
+    ],
+    "bodyMute": [
+      "Off",
+      "On"
+    ],
+    "shellMute": [
+      "Off",
+      "On"
+    ],
+    "wireMute": [
+      "Off",
+      "On"
+    ],
+    "layerSolo": [
+      "Off",
+      "Body",
+      "Shell",
+      "Wire"
+    ]
+  },
+  "presets": [
+    {
+      "name": "Hyperpop SOPHIE Slap",
+      "category": "Clap & Slap"
+    },
+    {
+      "name": "Layered Neuro Clap",
+      "category": "Clap & Slap"
+    },
+    {
+      "name": "Soft Bounce Industrial Clap",
+      "category": "Clap & Slap"
+    },
+    {
+      "name": "Warehouse Rim Clap",
+      "category": "Clap & Slap"
+    },
+    {
+      "name": "Laser Zap Perc",
+      "category": "FX & Hats"
+    },
+    {
+      "name": "Pitch-Drop Impact Boom",
+      "category": "FX & Hats"
+    },
+    {
+      "name": "Razor Neuro Hat",
+      "category": "FX & Hats"
+    },
+    {
+      "name": "Cyber Pipe Cowbell",
+      "category": "Metallic"
+    },
+    {
+      "name": "Digital Wrap Cyber Rim",
+      "category": "Metallic"
+    },
+    {
+      "name": "Glass Bell Perc",
+      "category": "Metallic"
+    },
+    {
+      "name": "Kirchhoff Anvil Hit",
+      "category": "Metallic"
+    },
+    {
+      "name": "Metallic Bar Gong",
+      "category": "Metallic"
+    },
+    {
+      "name": "Halftime Brick Snare",
+      "category": "Snare"
+    },
+    {
+      "name": "Hollow Clank Snare",
+      "category": "Snare"
+    },
+    {
+      "name": "Liquid Rim Snare",
+      "category": "Snare"
+    },
+    {
+      "name": "Mefjus Steel Snap",
+      "category": "Snare"
+    },
+    {
+      "name": "Neuro Crack 185Hz",
+      "category": "Snare"
+    },
+    {
+      "name": "Rectifier Neuro Snare",
+      "category": "Snare"
+    },
+    {
+      "name": "Studio Acoustic Brass",
+      "category": "Snare"
+    },
+    {
+      "name": "Techno Jungle Tom",
+      "category": "Toms"
+    },
+    {
+      "name": "Tensioned Floor Tom",
+      "category": "Toms"
+    },
+    {
+      "name": "Timpani Sub Roll",
+      "category": "Toms"
+    }
+  ]
+}

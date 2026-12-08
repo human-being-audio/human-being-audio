@@ -33,7 +33,7 @@
     "satType": "Tube Asym",
     "satPost": false,
     "ladderPreSat": true,
-    "vintageAir": "Analog Boost",
+    "vintageAir": "Sub Boost",
     "filtEnvAmt": 0.66,
     "ampAttack": 0.00151,
     "ampDecay": 0.58,

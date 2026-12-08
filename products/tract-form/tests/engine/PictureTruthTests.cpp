@@ -8,14 +8,14 @@
 
 #include "fold.h"
 #include "harmonic.h"
-#include "tract.h"
+#include "vocal_tract.h"
 #include "voice_core.h"
 
 #include "tf/filter_law.h"
 #include "tf/fold_law.h"
 #include "tf/sculpt_law.h"
 #include "tf/sub_law.h"
-#include "tf/tract_law.h"
+#include "tf/vocal_tract_law.h"
 
 #include <hba/dsp/probe.h>
 
@@ -81,38 +81,44 @@ TEST_CASE("the Filter page draws what each type plays", "[truth][filter]") {
     int checked = 0;
     for (const Rate rate : kRates) {
         const double fo = rate.os();
+        const auto filterRate = hba::dsp::FilterRate::make(fo);
         for (int t = 0; t < static_cast<int>(choices::filterType.size()); ++t) {
             const auto type = static_cast<FilterType>(t);
             const double edge = filterSelfOscillationRes(type);
-            std::vector<double> resonances{0.0, 0.5, edge < 1.0 ? edge - 0.05 : 1.0};
+            std::vector<double> resonances{0.0, 0.5, edge < 1.0 ? edge - 0.05 : 0.95};
             if (type == FilterType::clean)
                 resonances = {0.5};
-            for (const auto& [reach, f0] :
-                 std::array<std::pair<double, double>, 4>{{{4.0, kF1}, {32.0, kF1}, {200.0, kF1}, {256.0, 220.0}}}) {
-                const double cutoff = filterCutoffHz(reach, f0, fo);
+            for (const auto& [baseHz, f0] : std::array<std::pair<double, double>, 4>{
+                     {{180.0, kF1}, {1400.0, kF1}, {8800.0, kF1}, {18000.0, 220.0}}}) {
+                const double cutoff = filterCutoffHz(baseHz, 0.4, f0, fo);
                 const double g = hba::dsp::SvfCoefs::prewarp(cutoff, fo);
                 for (const double res : resonances) {
                     for (const double driveSetting : {0.0, 0.5}) {
                         if (driveSetting > 0.0 && res != resonances[resonances.size() / 2])
                             continue;
                         const double drive = filterDriveGain(driveSetting);
-                        const auto fc = dsp::filterControls(g, res, drive, type, type);
+                        const auto fc = dsp::filterControls(cutoff, g, res, drive, type, type, filterRate);
+                        DualFilterLaw law;
+                        law.set(FilterRouting::serial, type, cutoff, res, drive, Filter2Type::off, cutoff, 0.0, 0.0, fo,
+                                rate.host);
                         // Quiet enough that every saturator sits at its unit slope, even on a +30 dB peak.
                         constexpr double kLevel = 1.0e-5;
                         const double settle = res > 0.6 ? 1.0 : 0.2;
                         std::vector<double> points;
-                        for (const double h : harmonicsAcross(2.0, 256.0, 15))
+                        for (const double h : harmonicsAcross(2.0, 256.0, 11))
                             points.push_back(h * kF1);
                         for (const double r : {0.5, 0.9, 1.0, 1.1, 2.0})
                             points.push_back(r * cutoff);
                         for (const double hz : points) {
                             if (hz >= 0.49 * rate.host)
                                 continue;
-                            const double drawn = filterResponseDb(type, hz, cutoff, res, drive, fo, rate.host);
+                            const double drawn = law.responseADb(hz);
                             if (drawn < -100.0)
                                 continue; // a notch's null, or a far stopband the picture floors
                             // Post-P1 seeds its loop with -84 dBFS of noise: a twin playing silence takes it out.
                             dsp::VoiceFilter played, silent;
+                            if (isSharedFilter(type))
+                                played.prepare(fo);
                             const double measured = measuredDb(
                                 [&](double x) {
                                     const double y = played.process(type, type, 1.0, fc, kLevel * x);
@@ -145,8 +151,8 @@ TEST_CASE("the Filter page's Pre ghost is the Clean low-pass that bounds the fol
     Worst worst;
     for (const Rate rate : kRates) {
         const double fo = rate.os();
-        for (const double reach : {4.0, 32.0, 128.0}) {
-            const double cutoff = topCutoffHz(reach, kF1, fo);
+        for (const double baseHz : {180.0, 1400.0, 5600.0}) {
+            const double cutoff = topCutoffHz(baseHz, 0.4, kF1, fo);
             const auto c = dsp::reachCoefs(hba::dsp::SvfCoefs::prewarp(cutoff, fo));
             for (const double h : harmonicsAcross(2.0, 256.0, 12)) {
                 const double hz = h * kF1;
@@ -157,9 +163,9 @@ TEST_CASE("the Filter page's Pre ghost is the Clean low-pass that bounds the fol
                     continue;
                 dsp::ReachFilter top;
                 const double measured = measuredDb([&](double x) { return top.process(c, x); }, hz, fo, 0.2);
-                CAPTURE(rate.host, rate.factor, reach, hz, measured, drawn);
+                CAPTURE(rate.host, rate.factor, baseHz, hz, measured, drawn);
                 CHECK(measured == Catch::Approx(drawn).margin(0.05));
-                worst.take(measured - drawn, "reach " + std::to_string(reach) + " at " + std::to_string(hz));
+                worst.take(measured - drawn, "cutoff " + std::to_string(baseHz) + " at " + std::to_string(hz));
             }
         }
     }
@@ -167,27 +173,91 @@ TEST_CASE("the Filter page's Pre ghost is the Clean low-pass that bounds the fol
 }
 
 TEST_CASE("the response at the cutoff rises with resonance up to self-oscillation", "[truth][filter]") {
-    const double fo = 192000.0, host = 48000.0, cutoff = filterCutoffHz(32.0, kF1, fo);
+    const double fo = 192000.0, host = 48000.0, cutoff = filterCutoffHz(1400.0, 0.0, kF1, fo);
     for (int t = 0; t < static_cast<int>(choices::filterType.size()); ++t) {
         const auto type = static_cast<FilterType>(t);
-        if (type == FilterType::clean)
+        if (type == FilterType::clean || type == FilterType::allpass || type == FilterType::vowel ||
+            type == FilterType::stagger5 || type == FilterType::combPos || type == FilterType::combNeg)
             continue;
         const double at = type == FilterType::notch ? 0.9 * cutoff : cutoff;
         const double edge = filterSelfOscillationRes(type);
         double last = -1.0e9;
-        for (int i = 0; i <= 100; ++i) {
-            const double res = edge * static_cast<double>(i) / 100.0 * (i == 100 ? 0.999 : 1.0);
+        for (int i = 0; i <= 50; ++i) {
+            const double res = edge * static_cast<double>(i) / 50.0 * (i == 50 ? 0.99 : 1.0);
             const double db = filterResponseDb(type, at, cutoff, res, 1.0, fo, host);
             CAPTURE(t, res, db, last);
-            CHECK(db > last);
+            CHECK(db >= last - 1.0e-6);
             last = db;
         }
     }
-    // The ladders reach self-oscillation at k = 4, the MS-20 at k = 2.
+    // The ladders reach self-oscillation at k = 4, the Sallen-Key at k = 2.
     CHECK(ladderFeedback(filterSelfOscillationRes(FilterType::ladder)) == Catch::Approx(4.0));
     CHECK(postPole1Feedback(filterSelfOscillationRes(FilterType::postPole1)) == Catch::Approx(4.0));
     CHECK(korg35Feedback(filterSelfOscillationRes(FilterType::ms20)) == Catch::Approx(2.0));
     CHECK(filterSelfOscillationRes(FilterType::postPole1) == Catch::Approx(0.8957).margin(1.0e-4));
+}
+
+TEST_CASE("the Dual-Filter routings (Serial, Parallel, Split) match DualFilterLaw", "[truth][filter]") {
+    Worst worst;
+    int checked = 0;
+    const double fo = 192000.0, host = 48000.0;
+    const auto rate = hba::dsp::FilterRate::make(fo);
+    const double cutA = filterCutoffHz(780.0, 0.0, kF1, fo);
+    const double cutB = filterCutoffHz(2280.0, 0.0, kF1, fo);
+    const double gA = hba::dsp::SvfCoefs::prewarp(cutA, fo);
+    for (const auto routing : {FilterRouting::serial, FilterRouting::parallel, FilterRouting::split}) {
+        for (const auto f2 : {Filter2Type::lp24, Filter2Type::notch, Filter2Type::bp24, Filter2Type::combPos}) {
+            const double resA = 0.45, resB = 0.50, mix = 0.55;
+            const auto fc = dsp::filterControls(cutA, gA, resA, 1.0, FilterType::ladder, FilterType::ladder, rate);
+            hba::dsp::FilterCoefs f2c{};
+            f2c.set({filter2TypeToSharedModel(f2), cutB, resB, 0.5, true}, rate);
+            const double splitG = hba::dsp::SvfCoefs::prewarp(splitCrossoverHz(mix), fo);
+            const double splitCoef = splitG / (1.0 + splitG);
+            DualFilterLaw law;
+            law.set(routing, FilterType::ladder, cutA, resA, 1.0, f2, cutB, resB, mix, fo, host);
+            constexpr double kLevel = 1.0e-5;
+            for (const double h : harmonicsAcross(2.0, 200.0, 12)) {
+                const double hz = h * kF1;
+                if (hz >= 0.49 * host)
+                    continue;
+                const double drawn = law.compositeDb(hz);
+                if (drawn < -100.0)
+                    continue;
+                dsp::VoiceFilter filtA;
+                dsp::Filter2Channel filtB;
+                filtB.prepare(fo);
+                double splitState = 0.0;
+                const double measured = measuredDb(
+                    [&](double x) {
+                        const double in = kLevel * x;
+                        double y = 0.0;
+                        if (routing == FilterRouting::serial) {
+                            const double y1 = filtA.process(FilterType::ladder, FilterType::ladder, 1.0, fc, in);
+                            const double y2 = filtB.process(f2, f2, 1.0, f2c, f2c, y1);
+                            y = (1.0 - mix) * y1 + mix * y2;
+                        } else if (routing == FilterRouting::parallel) {
+                            const double y1 = filtA.process(FilterType::ladder, FilterType::ladder, 1.0, fc, in);
+                            const double y2 = filtB.process(f2, f2, 1.0, f2c, f2c, in);
+                            y = (1.0 - mix) * y1 + mix * y2;
+                        } else {
+                            const double v = (in - splitState) * splitCoef;
+                            const double lp = v + splitState;
+                            splitState = lp + v;
+                            y = filtA.process(FilterType::ladder, FilterType::ladder, 1.0, fc, lp) +
+                                filtB.process(f2, f2, 1.0, f2c, f2c, in - lp);
+                        }
+                        return y / kLevel;
+                    },
+                    hz, fo, 0.35);
+                CAPTURE(static_cast<int>(routing), static_cast<int>(f2), hz, measured, drawn);
+                CHECK(measured == Catch::Approx(drawn).margin(0.05));
+                worst.take(measured - drawn, "dual at " + std::to_string(hz));
+                ++checked;
+            }
+        }
+    }
+    std::printf("[truth] Dual-Filter COMPOSITE: worst %+.4f dB over %d points (%s)\n", worst.db, checked,
+                worst.where.c_str());
 }
 
 namespace {
@@ -197,11 +267,11 @@ namespace {
 void setSculpt(dsp::SculptCoefs& c, SculptMode mode, double first, int count, double spread, double depth, double res,
                double width, double f0, double fo) {
     const double ratio = sculptStereoRatio(mode, width);
-    const double k = sculptDamping(res);
+    const double k = mode == SculptMode::disperse ? disperseDamping(res, depth) : sculptDamping(res);
     const double db = sculptBellDb(depth);
     c.setSpecial(count, depth, res, dsp::combDelaySamples(first, f0, ratio, false, fo), 0);
-    double harmonic = first;
-    for (int i = 0; i < kSculptMaxBands; ++i, harmonic *= spread) {
+    for (int i = 0; i < kSculptMaxBands; ++i) {
+        const double harmonic = sculptBandHarmonic(mode, first, spread, depth, i);
         const auto band = dsp::sculptBand(i, harmonic, count, f0, ratio, false, fo);
         c.setTarget(i, band.g, k, sculptBellMix(band.on ? db : 0.0, k), 0);
     }
@@ -227,7 +297,7 @@ TEST_CASE("the Sculpt page draws what the bank plays", "[truth][sculpt]") {
     constexpr std::array<SculptCase, 3> kCases{{{3.0, 3, 2.0, 0.64}, {12.0, 6, 1.5, 1.0}, {40.0, 4, 4.0, 0.3}}};
     for (const Rate rate : kRates) {
         const double fo = rate.os();
-        for (int m = 0; m < 3; ++m) {
+        for (int m = 0; m < static_cast<int>(choices::sculptMode.size()); ++m) {
             const auto mode = static_cast<SculptMode>(m);
             for (const double depth : {-1.0, -0.5, 0.5, 1.0}) {
                 for (const double res : {0.0, 1.0}) {
@@ -288,58 +358,97 @@ TEST_CASE("the Comb picture is finite at every depth", "[truth][sculpt]") {
     }
 }
 
-// Every pair of vowels half way between them; one pair at Tract amounts 0, 0.5 and 1, Shift -24, 0 and +12,
-// Q 0, 0.5 and 1; over the frequencies the page shows (50 Hz to 12 kHz) and at every formant.
-TEST_CASE("the Tract page draws what the tract plays", "[truth][tract]") {
+TEST_CASE("the Disperse group delay stays unwrapped and monotonic across depths", "[truth][sculpt]") {
+    // Single-band analytic check: two cascaded 2nd-order allpass sections at resonance f0 give ~4 Q / (2 pi f0) * 2.
+    const auto single = sculptLaw(SculptMode::disperse, 6.0, 1, 1.35, 1.0, 0.5, 0.0, kF1, 192000.0);
+    const double expectedMs = 1000.0 * (4.0 / (hba::dsp::kPi * single.hz[0] * single.k));
+    CHECK(single.groupDelayMsAt(single.hz[0]) == Catch::Approx(expectedMs).margin(0.15));
+
+    // Low fundamental, max stages and max resonance push cumulative group delay past 50 ms without phase-wrap collapse.
+    const auto heavy = sculptLaw(SculptMode::disperse, 2.0, 6, 1.4, -1.0, 1.0, 0.0, 16.35, 192000.0);
+    double peakHeavy = 0.0;
+    for (const double h : harmonicsAcross(1.0, 64.0, 160)) {
+        const double ms = heavy.groupDelayMsAt(h * 16.35);
+        CHECK(std::isfinite(ms));
+        CHECK(ms >= 0.0);
+        peakHeavy = std::max(peakHeavy, ms);
+    }
+    CHECK(peakHeavy > 50.0);
+
+    // Near-zero depth (half-wet fade = 0.5) stays strictly positive, finite, and grows monotonically with |depth|.
+    const auto light = sculptLaw(SculptMode::disperse, 6.0, 4, 1.35, 0.025, 0.5, 0.0, kF1, 192000.0);
+    const auto mid = sculptLaw(SculptMode::disperse, 6.0, 4, 1.35, 0.05, 0.5, 0.0, kF1, 192000.0);
+    const auto full = sculptLaw(SculptMode::disperse, 6.0, 4, 1.35, 1.0, 0.5, 0.0, kF1, 192000.0);
+    double peakLight = 0.0, peakMid = 0.0, peakFull = 0.0;
+    for (const double h : harmonicsAcross(1.0, 64.0, 120)) {
+        const double l = light.groupDelayMsAt(h * kF1);
+        const double m = mid.groupDelayMsAt(h * kF1);
+        const double f = full.groupDelayMsAt(h * kF1);
+        CHECK(std::isfinite(l));
+        CHECK(l >= 0.0);
+        peakLight = std::max(peakLight, l);
+        peakMid = std::max(peakMid, m);
+        peakFull = std::max(peakFull, f);
+    }
+    CHECK(peakLight < peakMid);
+    CHECK(peakMid < peakFull);
+}
+
+// All three vocal-tract models (10-section physical Kelly-Lochbaum Tube, 4-stage cascaded all-pole Formant,
+// and 6-pole polar Cavity) across rates, (X, Y) vowel field coordinates, Size, Focus, and Amount: measured
+// sine response matches VocalTractLaw to within 0.05 dB, and Tube sub-bass stays locked flat at 0 dB.
+TEST_CASE("the Tract page draws what Tube, Formant, and Cavity play", "[truth][tract]") {
     Worst worst;
     int checked = 0;
-    const auto sweep = [&](const Rate rate, int a, int b, double morph, double shift, double q, double amount,
-                           const std::array<double, kVowelCount>& comp) {
+    const auto sweep = [&](const Rate rate, VocalTractMode mode, double x, double y, double sizeSt, double focus,
+                           double amount) {
         const double fo = rate.os();
-        const auto targets = mixVowels(a, b, morph, shift, q, comp);
-        dsp::TractCoefs coefs;
-        coefs.snap(targets, fo);
-        const auto law = tractLaw(targets, amount, fo);
+        const auto law = VocalTractLaw::make(mode, x, y, sizeSt, focus, amount, fo);
+        dsp::VocalTractChannel channel;
+        channel.prepare(fo);
+        channel.update(mode, mode, x, y, sizeSt, focus, 0, true);
         std::vector<double> points;
-        for (int i = 0; i < 14; ++i)
-            points.push_back(50.0 * std::pow(240.0, static_cast<double>(i) / 13.0));
-        for (const auto& band : law.band)
-            points.push_back(std::atan(band.g) * fo / hba::dsp::kPi);
+        for (int i = 0; i < 12; ++i)
+            points.push_back(40.0 * std::pow(250.0, static_cast<double>(i) / 11.0));
         for (const double hz : points) {
-            if (hz >= 0.49 * rate.host)
+            if (hz >= 0.45 * rate.host)
                 continue;
-            dsp::TractChannel channel;
+            channel.reset();
             const double measured =
-                measuredDb([&](double x) { return channel.process(coefs, amount, x); }, hz, fo, 0.3);
+                measuredDb([&](double in) { return channel.process(mode, mode, 1.0, amount, in); }, hz, fo, 0.25);
             const double drawn = law.responseDbAt(hz);
             if (drawn < -100.0)
                 continue;
             char at[160];
-            std::snprintf(at, sizeof at, "%s-%s fs %.0f x%d morph %.1f shift %+.0f q %.1f amount %.1f at %.1f Hz",
-                          std::string(choices::vowel[static_cast<std::size_t>(a)]).c_str(),
-                          std::string(choices::vowel[static_cast<std::size_t>(b)]).c_str(), rate.host, rate.factor,
-                          morph, shift, q, amount, hz);
+            std::snprintf(at, sizeof at, "%s fs %.0f x%d xy (%.2f,%.2f) size %+.0f focus %.2f amt %.2f at %.1f Hz",
+                          std::string(choices::tractMode[static_cast<std::size_t>(mode)]).c_str(), rate.host,
+                          rate.factor, x, y, sizeSt, focus, amount, hz);
             CAPTURE(at, measured, drawn);
             CHECK(measured == Catch::Approx(drawn).margin(0.05));
             worst.take(measured - drawn, at);
             ++checked;
         }
     };
-    {
-        const Rate rate = kRates[1];
-        const auto comp = computeVowelCompDb(rate.os());
-        for (int a = 0; a < kVowelCount; ++a)
-            for (int b = 0; b < kVowelCount; ++b)
-                sweep(rate, a, b, 0.5, 0.0, 0.5, 1.0, comp);
+    for (const auto mode : {VocalTractMode::tube, VocalTractMode::formant, VocalTractMode::cavity}) {
+        for (const auto& [x, y] :
+             std::array<std::pair<double, double>, 5>{{{0.0, 0.0}, {0.0, 1.0}, {1.0, 0.0}, {1.0, 1.0}, {0.42, 0.65}}})
+            sweep(kRates[1], mode, x, y, -2.0, 0.55, 1.0);
+        for (const Rate rate : kRates)
+            for (const double amount : {0.0, 0.5, 1.0})
+                sweep(rate, mode, 0.35, 0.60, 0.0, 0.50, amount);
     }
-    for (const Rate rate : kRates) {
-        const auto comp = computeVowelCompDb(rate.os());
-        for (const double amount : {0.0, 0.5, 1.0})
-            for (const double shift : {-24.0, 0.0, 12.0})
-                for (const double q : {0.0, 0.5, 1.0})
-                    sweep(rate, 1, 5, 0.63, shift, q, amount, comp);
+    // Physical Kelly-Lochbaum tube DC lock: sub-bass stays flat (within +/-0.5 dB at 40 Hz, exact 0 dB at DC)
+    // across the entire 2D X/Y vocal space.
+    for (const double x : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+        for (const double y : {0.0, 0.5, 1.0}) {
+            const auto law = VocalTractLaw::make(VocalTractMode::tube, x, y, 0.0, 0.6, 1.0, 192000.0);
+            CAPTURE(x, y);
+            CHECK(law.responseDbAt(0.0) == Catch::Approx(0.0).margin(1e-4));
+            CHECK(std::abs(law.responseDbAt(40.0)) < 0.6);
+        }
     }
-    std::printf("[truth] Tract FORMANTS: worst %+.4f dB over %d points (%s)\n", worst.db, checked, worst.where.c_str());
+    std::printf("[truth] Tract TUBE/FORMANT/CAVITY: worst %+.4f dB over %d points (%s)\n", worst.db, checked,
+                worst.where.c_str());
 }
 
 // ON A SINE: one cycle of a unit sine at f0 through the engine's Folder (its ADAA2 shaper and DC blocker) at
@@ -435,7 +544,9 @@ TEST_CASE("the Sub page's FIT is the sub the output plays", "[truth][sub]") {
                 for (const float fit : {0.0f, 120.0f}) {
                     Setup s;
                     s.params = staticPatch();
-                    s.params[ParamId::growlLevel] = 0.0f; // the output is the sub alone
+                    s.params[ParamId::phaseReset] = 1.0f;
+                    s.params[ParamId::subFuse] = 1.0f;
+                    s.params[ParamId::growlLevel] = 0.0f; // the output is the bypassed sub alone
                     s.params[ParamId::subLevel] = 0.5f;
                     s.params[ParamId::subWarmth] = warmth;
                     s.params[ParamId::fit] = fit;

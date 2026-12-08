@@ -76,118 +76,39 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the modulation matrix routes it to. The first eight host parameters, mapped to a controller’s first bank.",
-    dvnLength:
-      "Length of the Dark Velvet Noise chamber window when Window Sync is off, from 60 ms to 2.00 s.",
-    shape:
-      "Morphs the Dark Velvet Noise envelope from −100% (tight exponential decay) through 0% (flat plate) to +100% (reverse suction swell).",
-    darkness:
-      "Widens the Dark Velvet Noise boxcar pulses to roll off high frequencies smoothly with a sample-rate-independent sinc slope.",
-    dvnDensity:
-      "Number of active Dark Velvet Noise pulses across the window, from 8 sparse taps at 0% up to all 128 stratified pulses at 100%.",
-    preDelay:
-      "Delay before audio enters the velvet chamber and FDN when Pre-Delay Sync is off, from 0 to 250 ms.",
-    choke:
-      "Manually shuts the acoustic Choke door over the Door time and rapidly drains the FDN feedback loop.",
-    chokeTime:
-      "Raised-cosine transition time for the acoustic Choke door (and MIDI Door) to open or shut, from 2 to 120 ms.",
-    balance:
-      "Equal-power blend between the Dark Velvet Noise chamber (−100%) and the 8×8 Kronecker FDN (+100%); 0% plays both equally.",
-    dvnSync:
-      "Locks the Dark Velvet Noise Window length to musical beat divisions of the host tempo.",
-    dvnBeats:
-      "Musical beat division used for the Dark Velvet Noise window while Window Sync is on, from 1/16 to 2 Bars.",
-    preDelaySync:
-      "Locks Pre-Delay to musical beat divisions of the host tempo.",
-    preDelayBeats:
-      "Musical beat division used for Pre-Delay while Pre-Delay Sync is on, from 1/64 to 1/4.",
+      "The first eight host parameters, mapped to a controller’s first bank.",
+    darkness: "The roll-off is the same at every sample rate.",
+    balance: "0% plays both equally.",
+    dvnBeats: "From 1/16 to 2 Bars.",
+    preDelayBeats: "From 1/64 to 1/4.",
     midiDoor:
-      "Lets incoming MIDI notes control the Choke door: Off leaves it manual, Gate opens the chamber only while a note is held, and Choke shuts and drains it while held.",
+      "Off leaves the door to the Choke switch, which shuts it in every mode.",
     geometry:
-      "Selects the eight FDN delay-line spacings: Chamber (natural coprime), Plate (tight dense studio), Cathedral (wide cavernous) or Harmonic (just-intonation chord ratios).",
-    size: "Scales all eight FDN delay lines from 0.20× to 3.00×; sweeping it bends pitch according to Doppler inertia.",
-    decay:
-      "Nominal RT60 decay time of the 8×8 Kronecker FDN, from 150 ms to 24.0 s.",
+      "Harmonic spaces its lines at just-intonation ratios: 1 : 9/8 : 5/4 : 3/2 : 2 : 9/4 : 5/2 : 3.",
     decayTilt:
-      "Jot multiband RT60 tilt around 1 kHz: negative damps highs faster for a warm hall; positive clears lows faster for a tight club tail.",
-    diffusion:
-      "Controls the norm-preserving Givens scattering angle inside the 8×8 Kronecker FDN and the depth of the DVN stereo micro-diffuser.",
-    doppler:
-      "Physical wall inertia when Size changes: 0% tracks quickly; higher values slow wall movement for sweeping tape/room Doppler pitch bends.",
-    modDepth:
-      "Depth of the quadrature chorus modulation applied across the eight FDN delay lines to soften metallic resonances.",
-    modRate:
-      "Speed of the quadrature chorus oscillators modulating the FDN delay lines, from 0.05 to 6.00 Hz.",
-    freeze:
-      "Stops new audio entering the chambers and sets FDN feedback to unity, sustaining the current cloud indefinitely.",
-    shimmer:
-      "Amount of in-loop quadrature pitch-shifted shimmer fed back into the FDN and blended into the late tail.",
+      "Negative shortens the highs up to 3.5 times and lengthens the lows up to 1.35 times; positive shortens the lows up to 3.5 times and lengthens the highs up to 1.25 times.",
+    modDepth: "It grows with Size, up to 1.5 times at Size 1.5 and above.",
+    freeze: "While it is on, Aperture tells your host its tail never ends.",
     shimmerShift:
-      "Stereo pitch-shift interval for Shimmer: +12 st, +7 st, −12 st, Oct+5th (octave left, fifth right) or Sub+Oct (octave down left, octave up right).",
-    shimmerSpread:
-      "Applies up to ±10 cents of opposite stereo micro-detuning between the left and right shimmer shifters for a wider cloud.",
-    drive:
-      "Adds strictly passive in-loop saturation (preserving RT60) and warm post-chamber asymmetric harmonic saturation, regulated by the passive energy tank.",
-    lowCut:
-      "24 dB/oct Linkwitz–Riley high-pass cutoff on the wet tail — and the crossover frequency for Mono Sub Shield when Sub Shield is on.",
-    highCut:
-      "12 dB/oct Butterworth low-pass damping cutoff on the wet tail, from 800 Hz to 20 kHz.",
-    tilt: "Bilinear 1 kHz spectral tilt EQ on the wet tail, from −12 dB (warmer) to +12 dB (brighter).",
-    width:
-      "Mid/side stereo width of the wet signal above Mono Below, from 0% (mono) through 100% (natural) to 200% (wide).",
-    shield:
-      "Transient Shield amount: suppresses sharp drum or percussive attacks entering the wet chambers while keeping dry audio untouched and 100% wet sends purely wet.",
+      "Oct+5th puts an octave up on the left and a fifth up on the right; Sub+Oct an octave down on the left and an octave up on the right.",
+    drive: "The saturation inside the loop never lengthens the decay.",
+    lowCut: "Shown with its note.",
+    highCut: "Shown with its note.",
+    tilt: "From −12 dB (warmer) to +12 dB (brighter).",
     subLock:
-      "Enables Mono Sub Shield: splits below Mono Below with a phase-matched LR4 crossover so dry low end sums cleanly to mono and stays out of the stereo reverb.",
-    mix: "Equal-power blend between dry (0%) and wet (100%) with no mid-mix volume dip.",
-    mixLock:
-      "Keeps your current Mix value unchanged when browsing or loading presets — useful when running Aperture 100% wet on a Send bus.",
-    duck: "Attenuates the wet reverb tail in response to the envelope follower, carving space cleanly under vocals, kicks or snares.",
+      "The crossover sums flat, so the dry signal’s response does not change.",
+    mixLock: "Presets and undo leave Mix Lock itself alone.",
+    duck: "Clears space for vocals, kicks or snares.",
     envSource:
-      "Selects whether the envelope follower listens to the main Input or the host Sidechain bus (falling back to Input if sidechain is off).",
-    envSens:
-      "Input gain into the envelope follower detector, from −24 to +24 dB.",
-    envAttack:
-      "Time for the envelope follower to rise 90% of the way to a louder signal, from 1 to 250 ms.",
-    envRelease:
-      "Time for the envelope follower to fall 90% of the way to a quieter signal, from 10 ms to 2.00 s.",
-    inputGain:
-      "Trim applied to the incoming signal before the guardrails, follower and reverb chambers.",
-    outputGain:
-      "Final output trim applied to the blended dry and wet signal before the peak limiter.",
+      "While the host’s sidechain input is off, Sidechain hears the input.",
     limit:
-      "Enables the constant-latency look-ahead peak limiter at Ceiling; off leaves a soft-clip safety guard from +6 dBFS.",
-    ceiling: "Maximum peak level held by the output limiter when Limit is on.",
-    glide:
-      "Time for the MIDI Key modulation source to glide 90% of the way to a new note. Not a modulation destination.",
-    motion:
-      "Global depth multiplier scaling what all four Motion modulators send.",
-    "mod{n}Speed":
-      "Reads the modulator’s cycle faster or slower in musical steps from ÷4 to ×4. Automatable by the host.",
-    "mod{n}On": "Turns the modulator on or off. Off, it sends nothing.",
-    "mod{n}Rate":
-      "Cycle length of the modulator, from 32 bars to 1/32, in Sync, Retrig and Envelope modes.",
-    "mod{n}Phase":
-      "Starting phase offset of the modulator’s cycle, 0° to 360°.",
-    "mod{n}Depth":
-      "Modulation depth before the global Motion control scales it.",
+      "Its look-ahead is the latency Aperture reports to your host, on or off.",
+    glide: "Not a modulation destination.",
+    "mod{n}Speed": "The only one of a modulator’s values a host can automate.",
     "mod{n}Shape":
-      "Modulator waveform: Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom (drawn curve), Drift (smooth random walk) or ADSR.",
-    "mod{n}Follow":
-      "Own, or another modulator whose shape this modulator follows at Ratio.",
-    "mod{n}Ratio":
-      "Speed multiplier applied when following another modulator, from ÷4 to ×4.",
+      "Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
     "mod{n}Mode":
-      "Sync locks to host transport; Retrig restarts on each MIDI note; Envelope plays one-shot from MIDI note; Free and Free R run in Hz (Free R restarts on MIDI note).",
-    "mod{n}Hz": "Cycle frequency in Hz when Mode is Free or Free R.",
-    "mod{n}Sustain":
-      "Level where the shape pauses while a MIDI note is held in Envelope mode.",
-    "mod{n}Loop":
-      "In Envelope mode, repeats the segment up to the sustain point while a note is held.",
-    "mod{n}Feel":
-      "Scales the synced length straight, dotted (×1.5) or triplet (×2/3).",
-    "mod{n}Swing":
-      "Delays every second sixteenth note in Sync and Retrig modes.",
+      "Sync follows the host’s position; Retrig restarts on each MIDI note; Envelope plays once from the note; Free and Free R run in Hz, Free R restarting on each note.",
   },
 };
 

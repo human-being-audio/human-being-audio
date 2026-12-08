@@ -38,7 +38,7 @@ ModRoutes defaultRoutes() noexcept {
     // 1. Drive: saturates Lane A LUT + LUT Drive
     add(ModSource::macro1, ParamId::laneAAmt1, 0.45f);
     add(ModSource::macro1, ParamId::curveDrive, 0.50f);
-    // 2. Punch: boosts Lane B Transient Chirp & Spice
+    // 2. Punch: boosts Lane B Transient Chirp & Pedal Drive
     add(ModSource::macro2, ParamId::laneBAmt1, 0.45f);
     add(ModSource::macro2, ParamId::laneBAmt2, 0.40f);
     // 3. Shift: sweeps Lane C Bode Shift & Phaser

@@ -35,6 +35,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     inScratchL_.assign(scratchSize, 0.0f);
     inScratchR_.assign(scratchSize, 0.0f);
     analysis.setSampleRate(sampleRate_);
+    cpuLoad.prepare(sampleRate_);
     prepareEngine();
 }
 
@@ -121,6 +122,8 @@ void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int chan
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
+    learn_.process(midi);
     const int lat = Engine::latencySamplesFor(values_.snapshot());
     if (lat != audioLatency_) {
         audioLatency_ = lat;
@@ -136,14 +139,20 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
+    learn_.process(midi);
 
     const int numSamples = buffer.getNumSamples();
     const int totalChannels = buffer.getNumChannels();
     if (numSamples <= 0 || totalChannels < 1)
         return;
 
-    const Params params = values_.snapshot();
+    Params params = values_.snapshot();
+    // The clipper switches its oversampling block by block at the same latency for every step, so it follows a host
+    // that marks a block offline without preparing again.
+    params[ParamId::oversample] =
+        static_cast<float>(renderQuality.played(params.choice(ParamId::oversample), isNonRealtime()));
     const int lat = Engine::latencySamplesFor(params);
     if (lat != audioLatency_) {
         audioLatency_ = lat;
@@ -213,7 +222,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    if (const auto xml = state.copyState().createXml())
+    auto tree = state.copyState();
+    learn_.save(tree);
+    if (const auto xml = tree.createXml())
         copyXmlToBinary(*xml, destination);
 }
 
@@ -232,6 +243,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         }
     }
     state.replaceState(session);
+    learn_.restore(session);
     curves.reloadFromState();
     modulation.reloadFromState();
     const int lat = Engine::latencySamplesFor(values_.snapshot());

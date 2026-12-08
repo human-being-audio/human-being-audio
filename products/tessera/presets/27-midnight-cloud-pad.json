@@ -1,0 +1,138 @@
+{
+    "schemaVersion": 1,
+    "product": "tessera",
+    "name": "Midnight Cloud Pad",
+    "category": "Hip-Hop",
+    "params": {
+        "source": "Glass Choir",
+        "mapMode": "Timbre",
+        "cursorX": 0.3,
+        "cursorY": 0.44,
+        "radius": 0.28,
+        "orbitShape": "Drift",
+        "orbitRate": 0.16,
+        "orbitDepth": 0.26,
+        "orbitSync": "Free",
+        "orbitBars": "2 Bars",
+        "grainMode": "Cloud",
+        "grainSizeMs": 155.0,
+        "density": 5.0,
+        "smoothness": 0.88,
+        "pitchLock": 1.0,
+        "grainPitch": 0.0,
+        "shimmer": 0.24,
+        "shimmerMode": "Sub -12",
+        "stereoSpread": 1.35,
+        "attackSnap": 0.35,
+        "jitter": 0.12,
+        "reverseProb": 0.0,
+        "freeze": false,
+        "cellNorm": 0.72,
+        "filterModel": "LP 24",
+        "filterCutoff": 2400.0,
+        "filterRes": 0.18,
+        "filterShape": 0.0,
+        "filterEnvAmt": 0.22,
+        "filterKeyTrack": 0.35,
+        "warmth": 0.34,
+        "subLevel": 0.32,
+        "subSplitHz": 110.0,
+        "subOctave": "-1 Oct",
+        "subLock": true,
+        "ampAttack": 210.0,
+        "ampDecay": 260.0,
+        "ampSustain": 0.85,
+        "ampRelease": 1500.0,
+        "envAttack": 18.0,
+        "envDecay": 340.0,
+        "envSustain": 0.35,
+        "envRelease": 420.0,
+        "velSens": 0.45,
+        "haloMix": 0.46,
+        "haloDecay": 3200.0,
+        "haloDamp": 4200.0,
+        "haloShimmer": 0.12,
+        "haloWidth": 1.45,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 18.0,
+        "bendRange": "\u00b12 st",
+        "octave": 0,
+        "limit": true,
+        "ceiling": -0.5,
+        "outputGain": -1.5,
+        "motion": 1.0
+    },
+    "macroNames": [
+        "Veil",
+        "Cloud",
+        "Drift",
+        "SubOct",
+        "Warmth",
+        "Reverse",
+        "Weight",
+        "Dream"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod Wheel",
+            "dest": "filterCutoff",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterCutoff",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 2",
+            "dest": "radius",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "density",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 3",
+            "dest": "orbitDepth",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 3",
+            "dest": "cursorX",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shimmer",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 5",
+            "dest": "warmth",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 6",
+            "dest": "reverseProb",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDecay",
+            "amount": 0.48
+        }
+    ]
+}

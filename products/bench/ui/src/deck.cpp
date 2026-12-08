@@ -5,10 +5,12 @@
 #include "bn/dsp_law.h"
 #include "bn/lut_adaa.h"
 
+#include <hba/kit/deck.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
+#include <hba/kit/voicing.h>
 
 #include <algorithm>
 #include <array>
@@ -56,6 +58,8 @@ std::unique_ptr<Page> splitPage(Context& ctx) {
     p.setRole("Phase-coherent 3-way decomposition with exact unity reconstruction across all 4 modes.");
     p.tokens(ParamId::splitMode, "SPLIT MODE", 10.5f, 10.0f);
     p.tokens(ParamId::quality, "QUALITY & OVERSAMPLING", 10.2f, 10.0f);
+    if (auto* render = hba::kit::renderQualityChooser(p, ParamId::quality))
+        p.leftFrame(*render, 22.0f);
 
     auto& g = p.display();
     g.setInsets(30.0f, 22.0f, 14.0f, 20.0f);
@@ -700,6 +704,8 @@ std::unique_ptr<Page> masterPage(Context& ctx) {
     p.toggle(ParamId::subShield, "LR4 Mono Sub Shield");
     p.toggle(ParamId::limit, "4\xc3\x97 True-Peak Limiter");
     p.tokens(ParamId::quality, "QUALITY", 10.2f, 10.0f);
+    if (auto* render = hba::kit::renderQualityChooser(p, ParamId::quality))
+        p.leftFrame(*render, 22.0f);
 
     auto& g = p.display();
     g.setInsets(32.0f, 22.0f, 14.0f, 20.0f);
@@ -827,46 +833,21 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
     return page;
 }
 
-class Deck final : public Panel {
+class Deck final : public hba::kit::DeckPages<Panel> {
   public:
-    explicit Deck(Context& ctx) : Panel(ctx) {
-        pages_.push_back(splitPage(ctx));
-        pages_.push_back(lanePage(ctx, 0));
-        pages_.push_back(lanePage(ctx, 1));
-        pages_.push_back(lanePage(ctx, 2));
-        pages_.push_back(lutLabPage(ctx));
-        pages_.push_back(masterPage(ctx));
+    explicit Deck(Context& ctx) : DeckPages(ctx) {
+        addPage(splitPage(ctx));
+        addPage(lanePage(ctx, 0));
+        addPage(lanePage(ctx, 1));
+        addPage(lanePage(ctx, 2));
+        addPage(lutLabPage(ctx));
+        addPage(masterPage(ctx));
         for (int m = 0; m < kModCount; ++m)
-            pages_.push_back(modPage(ctx, m));
-        pages_.push_back(matrixPage(ctx));
-        pages_.push_back(hba::kit::makeResponsesPage(ctx));
-        pages_.push_back(makeLibrary(ctx));
-        for (auto& page : pages_) {
-            addChild(page.get());
-            page->setVisible(false);
-        }
-        current_ = wanted();
-        pages_[current_]->setVisible(true);
-        reveal_.snap(1.0f);
-    }
-
-    void resized() override { place(); }
-
-    void tick() override {
-        const std::size_t want = wanted();
-        if (want != current_) {
-            pages_[current_]->setVisible(false);
-            pages_[current_]->setAlphaTransparency(1.0f);
-            current_ = want;
-            pages_[current_]->setVisible(true);
-            reveal_.snap(0.0f);
-            reveal_.target = 1.0f;
-            place();
-        }
-        if (reveal_.step(context_.dt, 0.07f)) {
-            place();
-            redraw();
-        }
+            addPage(modPage(ctx, m));
+        addPage(matrixPage(ctx));
+        addPage(hba::kit::makeResponsesPage(ctx));
+        addPage(makeLibrary(ctx));
+        showInitialPage();
     }
 
     void draw(visage::Canvas& canvas) override {
@@ -876,27 +857,16 @@ class Deck final : public Panel {
     }
 
   private:
-    std::size_t wanted() const {
+    std::size_t wanted() const override {
         switch (context_.focus) {
         case Focus::motion:
             return static_cast<std::size_t>(kStationCount + std::clamp(context_.motionTab, 0, kResponsesTab));
         case Focus::library:
-            return pages_.size() - 1;
+            return pageCount() - 1;
         default:
             return static_cast<std::size_t>(context_.focus);
         }
     }
-
-    void place() {
-        const float t = smoothstep(reveal_.value);
-        auto& page = *pages_[current_];
-        page.setBounds(0.0f, (1.0f - t) * px(10.0f), width(), height());
-        page.setAlphaTransparency(reveal_.value >= 1.0f ? 1.0f : t);
-    }
-
-    std::vector<std::unique_ptr<visage::Frame>> pages_;
-    std::size_t current_ = 0;
-    Smooth reveal_;
 };
 
 } // namespace

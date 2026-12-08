@@ -102,6 +102,8 @@ if(LC_BUILD_PLUGIN)
     # so tests link directly instead of recompiling plugin & JUCE.
     target_sources(Livecut
         PRIVATE
+            src/AuditionPlayer.cpp
+            src/AuditionPlayer.h
             src/CaptureService.cpp
             src/CaptureService.h
             src/DisplayState.h
@@ -122,6 +124,8 @@ if(LC_BUILD_PLUGIN)
             src/PluginProcessor.h
             src/Presets.cpp
             src/Presets.h
+            src/RollingBarCapture.cpp
+            src/RollingBarCapture.h
             src/RouteStore.h
             src/StreamResources.h)
     target_include_directories(Livecut PUBLIC src)
@@ -150,9 +154,10 @@ if(LC_BUILD_PLUGIN)
     # JUCE's module sources compile into these targets too, so Clang's effect analysis
     # (verified by hba_require_nonblocking above) is enabled per file, on Livecut's own sources only.
     set_source_files_properties(
-        src/CaptureService.cpp src/HostSync.cpp src/OfflineRender.cpp src/Parameters.cpp
+        src/AuditionPlayer.cpp src/CaptureService.cpp src/HostSync.cpp src/OfflineRender.cpp src/Parameters.cpp
         src/PhraseCapture.cpp src/PluginEditor.cpp src/PluginModel.cpp src/PluginProcessor.cpp src/Presets.cpp
-        src/spectral/SpectralStage.cpp src/spectral/SpectralKernel.cpp src/spectral/JuceFft.cpp
+        src/RollingBarCapture.cpp src/spectral/SpectralStage.cpp src/spectral/SpectralKernel.cpp
+        src/spectral/JuceFft.cpp
         PROPERTIES COMPILE_OPTIONS "-Wfunction-effects;-Werror=function-effects")
 
     # lc-render: a preset through the real processor, off line.
@@ -189,7 +194,10 @@ if(LC_BUILD_TESTS)
             tests/RecutProcessorTests.cpp
             tests/ResonanceProcessorTests.cpp
             tests/SpectralTests.cpp
-            tests/TimingTests.cpp)
+            tests/TimingTests.cpp
+            "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/ProgramListTests.cpp"
+            "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/AboutTests.cpp"
+            "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/MidiLearnTests.cpp")
         hba_build_for_host_only(LivecutTests)
         target_include_directories(LivecutTests PRIVATE tests)
         target_compile_definitions(LivecutTests PRIVATE LC_LEGACY_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/2.0.4")
@@ -278,13 +286,13 @@ if(LC_BUILD_TESTS)
         catch_discover_tests(LivecutUiTests DISCOVERY_MODE PRE_TEST)
     endif()
 
-    # The editor's scripted sessions (tests/ui/scripts), run on the Amen 172 Chopper preset with the real plug-in.
+    # The editor's scripted sessions (tests/ui/scripts), run on the Break 172 Chopper preset with the real plug-in.
     if(LC_BUILD_PLUGIN)
         file(GLOB LC_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/scripts/*.txt")
         foreach(script IN LISTS LC_UI_SCRIPTS)
             get_filename_component(name "${script}" NAME_WE)
             add_test(NAME "ui.script.${name}" COMMAND lc-ui-snapshot --script "${script}" --no-shots
-                "${CMAKE_CURRENT_SOURCE_DIR}/presets/jungle-amen-chopper.json")
+                "${CMAKE_CURRENT_SOURCE_DIR}/presets/jungle-break-chopper.json")
         endforeach()
     endif()
 

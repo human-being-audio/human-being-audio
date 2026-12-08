@@ -576,10 +576,14 @@ bool FractureReader::process(const LivePlayer& player, int age, int soundingFram
             voice.active=voice.age<grainFrames;
             state.activeVoices+=voice.active?1:0;
         }
-        const auto fade=std::max(context.fadeFrames,static_cast<int>(std::ceil(.002*sampleRate)));
-        const auto gain=fadeEnvelope(age,fade,soundingFrames)/std::max(1.0,sum);
-        left*=static_cast<float>(gain);
-        right*=static_cast<float>(gain);
+        const auto floorFade = std::max(context.declickFrames, static_cast<int>(std::ceil(.002 * sampleRate)));
+        const auto effAttack = std::max(context.attackFrames, floorFade);
+        const auto effRelease = std::max(context.releaseFrames, floorFade);
+        const auto gain =
+            static_cast<double>(lc::sliceEnvelope(age, effAttack, effRelease, soundingFrames, context.curve)) /
+            std::max(1.0, sum);
+        left *= static_cast<float>(gain);
+        right *= static_cast<float>(gain);
     }
     else
     {
@@ -599,9 +603,12 @@ bool FractureReader::process(const LivePlayer& player, int age, int soundingFram
         }
         // A motion joins its neighbours without a seam, so it has no fade, and a
         // spin-up's overshoot bends the pitch, never the level.
+        const auto cycleEnv =
+            lc::sliceEnvelope(age, std::max(context.attackFrames, context.declickFrames),
+                              std::max(context.releaseFrames, context.declickFrames), soundingFrames, context.curve);
         const auto gain = context.cut.tape == TapeMotion::cycle
-                        ? static_cast<float>(std::sqrt(state.tapeSpeed))*fadeEnvelope(age,context.fadeFrames,soundingFrames)
-                        : static_cast<float> (std::sqrt (std::min (state.tapeSpeed, 1.0)));
+                              ? static_cast<float>(std::sqrt(state.tapeSpeed)) * cycleEnv
+                              : static_cast<float>(std::sqrt(std::min(state.tapeSpeed, 1.0)));
         left = gain * (tapePan.ll * frame->left + tapePan.rl * frame->right);
         right = gain * (tapePan.lr * frame->left + tapePan.rr * frame->right);
     }

@@ -1,6 +1,7 @@
 """Comment scanners and prose matchers behind the repo's rules-as-tests."""
 from __future__ import annotations
 
+import fnmatch
 import io
 import json
 import posixpath
@@ -204,6 +205,23 @@ def studio_products(root: Path = ROOT) -> list[str]:
     return list(json.loads((root / "studio.json").read_text(encoding="utf-8"))["products"])
 
 
+AGENTS_GUIDE = "AGENTS.md"
+_PRODUCTS_LIST = re.compile(r"^- `products/`:\n((?:  - [^\n]*\n?)*)", re.M)
+_PRODUCT_BULLET = re.compile(r"^  - `([^`]+)` — \S", re.M)
+
+
+def product_list_gaps(root: Path = ROOT) -> list[str]:
+    """Products in studio.json that AGENTS.md's `products/` list has no `<slug>` — description bullet for, and
+    bullets there naming no product."""
+    found = _PRODUCTS_LIST.search((root / AGENTS_GUIDE).read_text(encoding="utf-8"))
+    if found is None:
+        return [f"{AGENTS_GUIDE}: no '- `products/`:' list"]
+    listed = _PRODUCT_BULLET.findall(found.group(1))
+    products = studio_products(root)
+    return ([f"missing: {slug}" for slug in products if slug not in listed]
+            + [f"not in studio.json: {slug}" for slug in listed if slug not in products])
+
+
 TRADEMARKS = "TRADEMARKS.md"
 _MARKS_SECTION = re.compile(r"^## The marks\n(.*?)(?=^## |\Z)", re.M | re.S)
 
@@ -213,12 +231,19 @@ def _names(name: str, text: str) -> bool:
 
 
 def _product_names(root: Path) -> dict[str, str]:
+    """Each product's name and each companion plug-in's, a companion keyed `<slug>/<target>`."""
     products = json.loads((root / "studio.json").read_text(encoding="utf-8"))["products"]
-    return {slug: item["name"] for slug, item in products.items()}
+    names: dict[str, str] = {}
+    for slug, item in products.items():
+        names[slug] = item["name"]
+        for target, companion in item.get("companions", {}).items():
+            names[f"{slug}/{target}"] = companion["name"]
+    return names
 
 
 def trademark_gaps(root: Path = ROOT) -> list[str]:
-    """Products in studio.json whose names TRADEMARKS.md's "The marks" section does not claim."""
+    """Products and companion plug-ins in studio.json whose names TRADEMARKS.md's "The marks" section does not
+    claim."""
     marks = _MARKS_SECTION.search((root / TRADEMARKS).read_text(encoding="utf-8"))
     if marks is None:
         return [f"{TRADEMARKS}: no '## The marks' section"]
@@ -227,11 +252,16 @@ def trademark_gaps(root: Path = ROOT) -> list[str]:
 
 _FORMATS = re.compile(r"^\s*FORMATS\s+([^)\n]+)", re.M)
 
+# The oldest Windows each JUCE runs on: the Windows deployment target its README states. Visage asks for Windows 10
+# (WINVER 0x0A00), and the linker's subsystem version (6.00) asks for less, so JUCE's is the one that binds.
+JUCE_WINDOWS_MINIMUM = {"9.0.6": "10 version 1607"}
+
 
 def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list[str]:
     """Where studio.json's platforms, which every plug-in page prints as its system requirements, say other
     than what the build makes and the release workflow tests: the macOS deployment target and architectures,
-    the runner each package is built and tested on, the Linux archive's name, and the plug-in formats."""
+    the oldest Windows the pinned JUCE runs on, the runner each package is built and tested on, the Linux
+    archive's name, and the plug-in formats."""
     studio = json.loads((root / "studio.json").read_text(encoding="utf-8"))
     platforms = studio["platforms"]
     macos, linux = platforms["macos"], platforms["linux"]
@@ -247,6 +277,15 @@ def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list
     if release.get("CMAKE_OSX_ARCHITECTURES", "").split(";") != macos["architectures"]:
         gaps.append("cmake/native-presets.json: the release preset's CMAKE_OSX_ARCHITECTURES is not "
                     f"{';'.join(macos['architectures'])}, the architectures of studio.json's platforms.macos")
+    juce = re.search(r"NAME JUCE\s+VERSION (\S+)", (root / STUDIO_DEPENDENCIES).read_text(encoding="utf-8"))
+    version = juce.group(1) if juce else "(no version found)"
+    if version not in JUCE_WINDOWS_MINIMUM:
+        gaps.append(f"{STUDIO_DEPENDENCIES}: JUCE {version} has no row in repo_rules.JUCE_WINDOWS_MINIMUM. Add the "
+                    "Windows deployment target its README states, and set studio.json's platforms.windows.minimum "
+                    "to it")
+    elif platforms["windows"]["minimum"] != JUCE_WINDOWS_MINIMUM[version]:
+        gaps.append(f"studio.json: platforms.windows.minimum is not {JUCE_WINDOWS_MINIMUM[version]}, the oldest "
+                    f"Windows JUCE {version} runs on")
     workflow = (root / ".github/workflows/release.yml").read_text(encoding="utf-8")
     matrix = re.search(r"^\s+os: \[([^\]]+)\]", workflow, re.M)
     runners = sorted(p["runner"] for p in platforms.values())
@@ -309,6 +348,69 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
     return gaps
 
 
+# The products whose every parameter has its sentence: one line, true of the DSP, on what the control does to the
+# sound, kept in the product's core param_help.h beside its parameter table. The table writes it into
+# docs/parameters.json for the manual, and the editor shows it on hover and gives it to a screen reader. One on the
+# first list keeps every sentence; every other product is on the second, still to do, so a new product joins one of
+# them and a product leaves the first only by an edit here.
+DESCRIBED_PRODUCTS = ("aperture", "bench", "conduit", "continuum", "crestline", "cutline", "datum", "diptych",
+                      "ligature", "lineage", "livecut-redux", "pole-field", "prism-vein", "recoil", "remanence",
+                      "strike-body", "tessera", "torus-glide", "tract-form", "valence")
+DESCRIPTIONS_TO_DO: tuple[str, ...] = ()
+DESCRIPTION_MAX_CHARS = 120
+
+
+def _reference_parameters(slug: str, root: Path) -> list[dict]:
+    try:
+        data = json.loads((root / f"products/{slug}/docs/parameters.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return list(data.get("parameters") or [])
+
+
+def description_counts(slugs: Iterable[str], root: Path = ROOT) -> dict[str, tuple[int, int]]:
+    """Per product, how many of its parameters have a sentence, and how many it has."""
+    counts: dict[str, tuple[int, int]] = {}
+    for slug in slugs:
+        parameters = _reference_parameters(slug, root)
+        counts[slug] = (sum(1 for p in parameters if p.get("description")), len(parameters))
+    return counts
+
+
+def description_gaps(slugs: Iterable[str], described: Collection[str], to_do: Collection[str],
+                     root: Path = ROOT) -> list[str]:
+    """A described product's parameters with no sentence, a product on neither list or on both, a to-do product
+    that has them all, a listed name that is no product, and a sentence that is not one short sentence of its own."""
+    slugs = list(slugs)
+    gaps = [f"{name}: listed in {where} but not a product" for where, names in
+            (("DESCRIBED_PRODUCTS", described), ("DESCRIPTIONS_TO_DO", to_do)) for name in names if name not in slugs]
+    for slug in slugs:
+        parameters = _reference_parameters(slug, root)
+        missing = [str(p.get("id")) for p in parameters if not p.get("description")]
+        if slug in described and slug in to_do:
+            gaps.append(f"{slug}: on both DESCRIBED_PRODUCTS and DESCRIPTIONS_TO_DO")
+        elif slug not in described and slug not in to_do:
+            gaps.append(f"{slug}: on neither list; describe every parameter and add it to DESCRIBED_PRODUCTS, "
+                        "or add it to DESCRIPTIONS_TO_DO")
+        if slug in described and (missing or not parameters):
+            gaps.append(f"{slug}: no sentence for {', '.join(missing) or 'any parameter'}")
+        if slug in to_do and slug not in described and parameters and not missing:
+            gaps.append(f"{slug}: every parameter has its sentence; move it to DESCRIBED_PRODUCTS")
+        for p in parameters:
+            text = str(p.get("description") or "")
+            if not text:
+                continue
+            where = f"{slug}: {p.get('id')}'s sentence"
+            if not text.endswith(".") or ". " in text:
+                gaps.append(f"{where} is not one sentence ending in a full stop")
+            if len(text) > DESCRIPTION_MAX_CHARS:
+                gaps.append(f"{where} is {len(text)} characters, over {DESCRIPTION_MAX_CHARS}")
+            name = str(p.get("name") or "")
+            if name and text.lower().startswith(name.lower()):
+                gaps.append(f"{where} begins with its name")
+    return gaps
+
+
 def tail_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """Products whose processor reports a tail to the host with no test under products/<slug>/tests calling
     getTailLengthSeconds() or the engine's tailSeconds()."""
@@ -363,6 +465,160 @@ def mono_to_stereo_gaps(slugs: Iterable[str], files: Collection[str], root: Path
                              strip_c((root / path).read_text(encoding="utf-8", errors="replace")))
                    for path in tests):
             gaps.append(f"{slug}: no test under {prefix}tests plays a mono track onto a stereo output")
+    return gaps
+
+
+MIDI_LEARN_CORE = "modules/core/include/hba/core/midi_learn.h"
+_RESERVED_CONSTANT = re.compile(r"\binline\s+const\s+MidiLearn::Reserved\s+(k\w+)\s*\{\s*(\d+)\s*,")
+_LEARN_MEMBER = re.compile(r"\bMidiLearn\s+learn_\s*\{\s*\*\s*this\s*,\s*\{([^{}]*)\}")
+_SINK_HANDLER = re.compile(r"\bvoid\s+(onModWheel|onSustain|onTimbre)\s*\([^)]*\)\s*(?:const\s*)?(?:noexcept\s*)?"
+                           r"(?:override\s*)?(?:final\s*)?\{(.*?)\}", re.S)
+_SINK_CC = {"onModWheel": 1, "onSustain": 64, "onTimbre": 74}
+_SUSTAIN_TEST = re.compile(r"\bisSustainPedal(?:On|Off)?\s*\(")
+_CONTROLLER_TEST = re.compile(r"\bgetControllerNumber\s*\(\s*\)\s*==\s*(\d+)")
+# Never learned whatever a product does with them (hba::core::MidiLearn::whyNot).
+_NEVER_LEARNED = {0, 6, 32, 38, *range(96, 102), *range(120, 128)}
+
+
+def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Products whose MIDI learn reserves other controllers than their processor plays: the hba::core constants in
+    the `learn_` member against the MidiExpressionParser sink's handlers with a body (onModWheel CC 1, onSustain
+    CC 64, onTimbre CC 74, noexcept or not), sustain-pedal tests and getControllerNumber() == N in the plug-in's
+    sources and its core."""
+    constants = {name: int(cc) for name, cc in
+                 _RESERVED_CONSTANT.findall(strip_c((root / MIDI_LEARN_CORE).read_text(encoding="utf-8")))}
+    gaps: list[str] = []
+    for slug in slugs:
+        sources = [path for path in sorted(files) if Path(path).suffix in _C_SUFFIXES and (root / path).is_file()
+                   and path.startswith((f"products/{slug}/plugin/src/", f"products/{slug}/src/",
+                                        f"products/{slug}/core/"))]
+        reserved: set[int] | None = None
+        played: dict[int, str] = {}
+        for path in sources:
+            code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+            if member := _LEARN_MEMBER.search(code):
+                names = re.findall(r"\b(k\w+)\b", member.group(1))
+                unknown = [name for name in names if name not in constants]
+                if unknown:
+                    gaps.append(f"{slug}: {path} reserves {', '.join(unknown)}, not a constant of {MIDI_LEARN_CORE}")
+                reserved = {constants[name] for name in names if name in constants}
+            for handler, body in _SINK_HANDLER.findall(code):
+                if body.strip():
+                    played.setdefault(_SINK_CC[handler], f"{path} {handler}")
+            if _SUSTAIN_TEST.search(code):
+                played.setdefault(64, f"{path} sustain pedal")
+            for cc in _CONTROLLER_TEST.findall(code):
+                played.setdefault(int(cc), f"{path} getControllerNumber() == {cc}")
+        if reserved is None:
+            gaps.append(f"{slug}: no `hba::host::MidiLearn learn_{{*this, {{...}}}}` member in its plug-in sources")
+            continue
+        for cc, where in sorted(played.items()):
+            if cc not in reserved and cc not in _NEVER_LEARNED:
+                gaps.append(f"{slug}: plays CC {cc} ({where}) but learn_ does not reserve it")
+        gaps += [f"{slug}: learn_ reserves CC {cc}, which nothing in its MIDI handling plays"
+                 for cc in sorted(reserved - played.keys())]
+    return gaps
+
+
+SHARED_PROCESSOR_TESTS = ("ProgramListTests.cpp", "AboutTests.cpp", "MidiLearnTests.cpp")
+STUDIO_PROJECT_CMAKE = "cmake/StudioProject.cmake"
+_PRODUCT_TESTS_MACRO = re.compile(r"\bmacro\s*\(\s*hba_product_tests\b(.*?)\bendmacro\s*\(", re.S)
+
+
+def shared_processor_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Products whose build runs none of a shared processor test: hba_product_tests (cmake/StudioProject.cmake)
+    builds each one against the plug-in, and a product with its own test target names each file under
+    modules/plugin-host/tests."""
+    project = root / STUDIO_PROJECT_CMAKE
+    macro = _PRODUCT_TESTS_MACRO.search(_strip_cmake_comments(project.read_text(encoding="utf-8"))
+                                        if project.is_file() else "")
+    shared = macro.group(1) if macro else ""
+    gaps: list[str] = []
+    for slug in slugs:
+        builds = "\n".join(_strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
+                           for path in sorted(files) if path.startswith(f"products/{slug}/")
+                           and path.endswith("CMakeLists.txt") and (root / path).is_file())
+        if re.search(r"\bhba_product_tests\s*\(", builds) and re.search(r"\bhba_product_plugin\s*\(", builds):
+            gaps += [f"{slug}: hba_product_tests in {STUDIO_PROJECT_CMAKE} does not build "
+                     f"modules/plugin-host/tests/{name}" for name in SHARED_PROCESSOR_TESTS
+                     if f"modules/plugin-host/tests/{name}" not in shared]
+            continue
+        gaps += [f"{slug}: no test target builds modules/plugin-host/tests/{name}" for name in SHARED_PROCESSOR_TESTS
+                 if f"modules/plugin-host/tests/{name}" not in builds]
+    return gaps
+
+
+# What a product offers from the host or the kit that no shared test can hold it to, as each needs the product's own
+# sound: a bounce must play something its Quality changes, and a Mutate is measured by the product's own render. The
+# product's tests call the feature's probes instead.
+_OFFERS_RENDER_QUALITY = re.compile(r"\bhba::host::RenderQuality\s+renderQuality\s*\{")
+_MARKS_MUTATE = re.compile(r"\bmutates\s*\(")
+FEATURE_PROBES: dict[str, tuple[str, ...]] = {
+    "ON RENDER": ("compareRenderQuality", "checkRenderQualitySession"),  # hba/host/render_quality_probe.h
+    "Mutate": ("probeMutate",),  # hba/host/mutate_probe.h
+}
+
+
+def feature_probe_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Products that offer ON RENDER (an hba::host::RenderQuality renderQuality in their plug-in) or Mutate (parameters
+    their core marks with mutates(...)) and build no test that calls each of the feature's probes."""
+    gaps: list[str] = []
+    for slug in slugs:
+        prefix = f"products/{slug}/"
+        code = {path: strip_c((root / path).read_text(encoding="utf-8", errors="replace")) for path in sorted(files)
+                if path.startswith(prefix) and Path(path).suffix in _C_SUFFIXES and (root / path).is_file()}
+        # A test file is built where a CMakeLists.txt in a folder above it names it from there.
+        builds = {str(Path(path).parent): _strip_cmake_comments((root / path).read_text(encoding="utf-8",
+                                                                                         errors="replace"))
+                  for path in sorted(files) if path.startswith(f"{prefix}tests/")
+                  and path.endswith("CMakeLists.txt") and (root / path).is_file()}
+        built = [text for path, text in code.items() if path.startswith(f"{prefix}tests/")
+                 and any(path.startswith(f"{folder}/") and path.removeprefix(f"{folder}/") in listed
+                         for folder, listed in builds.items())]
+        offers = [feature for feature, found in (
+            ("ON RENDER", any(_OFFERS_RENDER_QUALITY.search(text) for path, text in code.items()
+                              if not path.startswith(f"{prefix}tests/"))),
+            ("Mutate", any(_MARKS_MUTATE.search(text) for path, text in code.items()
+                           if path.startswith(f"{prefix}core/")))) if found]
+        gaps += [f"{slug}: offers {feature}, but no test its tests/CMakeLists.txt builds calls {probe}"
+                 for feature in offers for probe in FEATURE_PROBES[feature]
+                 if not any(re.search(rf"\b{probe}\s*[<(]", text) for text in built)]
+    return gaps
+
+
+# APVTS's copy of a parameter: getRawParameterValue's atomic and getParameterAsValue's Value. Both follow the
+# parameter only when its listeners run, which for a learned MIDI controller is on the message thread
+# (hba/host/midi_learn.h): the parameter's own value is the one that plays.
+_APVTS_COPY_READ = re.compile(r"\b(?:getRawParameterValue|getParameterAsValue)\s*\(")
+# Each file allowed to read APVTS's copy: how many reads, and why each must stay.
+APVTS_COPY_READS_ALLOWED: dict[str, tuple[int, str]] = {
+    "modules/plugin-host/include/hba/host/parameters.h": (
+        1, "ParameterReadout itself: APVTS's copy is its read for a parameter of a kind JUCE does not ship"),
+    "products/ligature/plugin/src/LinkProcessor.cpp": (
+        5, "Ligature Link has no MIDI learn, so host automation is all that moves its settings, and the wrappers "
+           "run APVTS's listener in the same call"),
+    "products/livecut-redux/src/PluginProcessor.cpp": (
+        1, "setStateInformation, on the message thread, aligns a discrete parameter with APVTS's copy after "
+           "replaceState skipped it: that copy is what it repairs to"),
+}
+
+
+def apvts_copy_read_gaps(files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Products' and modules' sources (tests aside) that read a parameter through APVTS's copy, beyond what
+    APVTS_COPY_READS_ALLOWED lets each file read."""
+    gaps: list[str] = []
+    counted = {path for path in files if path.startswith(("products/", "modules/")) and "/tests/" not in path
+               and Path(path).suffix in _C_SUFFIXES and (root / path).is_file()}
+    for path in sorted(counted | APVTS_COPY_READS_ALLOWED.keys()):
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace")) if path in counted else ""
+        reads = len(_APVTS_COPY_READ.findall(code))
+        allowed = APVTS_COPY_READS_ALLOWED.get(path, (0, ""))[0]
+        if reads > allowed:
+            gaps.append(f"{path}: {reads} read(s) of APVTS's copy (getRawParameterValue, getParameterAsValue)"
+                        + (f", {allowed} allowed" if allowed else ""))
+        elif reads < allowed:
+            gaps.append(f"{path}: APVTS_COPY_READS_ALLOWED allows {allowed} read(s), it has {reads}; lower the "
+                        "count, or drop the entry")
     return gaps
 
 
@@ -517,7 +773,7 @@ _QUEUE_WATCH_FORBIDDEN = ("pull_request", "pull_request_target", "merge_group", 
 
 
 def queue_watch_gaps(text: str) -> list[str]:
-    """What keeps queue-watch.yml from being a quarter-hourly alarm that never competes with CI for runners."""
+    """What keeps queue-watch.yml from being an alarm that sounds and never competes with CI for runners."""
     on = re.search(r"^on:[ \t]*(.*)\n((?:[ \t]+.*\n|[ \t]*\n)*)", text, re.M)
     triggers = set()
     if on:
@@ -527,9 +783,21 @@ def queue_watch_gaps(text: str) -> list[str]:
     if "schedule" not in triggers or not re.search(r"^\s+- cron: ", on.group(2) if on else "", re.M):
         gaps.append(f"{QUEUE_WATCH}: no schedule with a cron, so a stalled queue raises no alarm when no agent "
                     "is watching. Keep `on: schedule: - cron:` in it")
+    if "workflow_run" not in triggers or not re.search(r"^\s+workflows:.*[\"']Studio checks[\"']", on.group(2) if on else "",
+                                                       re.M):
+        gaps.append(f"{QUEUE_WATCH}: doesn't run when a Studio checks run ends, so the alarm and main's build wait "
+                    "for GitHub's timer, which started this workflow once in 14 hours on 2026-12-07. Keep "
+                    '`on: workflow_run: workflows: ["Studio checks"]` in it')
+    if not re.search(r"queue_status\.py\b.*--build-main", text):
+        gaps.append(f"{QUEUE_WATCH}: doesn't run queue_status.py with --build-main, so main is built on every "
+                    "platform only when GitHub's timer starts native.yml, which it never did on 2026-12-07")
+    elif not re.search(r"^\s+actions: write\b", text, re.M):
+        gaps.append(f"{QUEUE_WATCH}: without `permissions: actions: write` its token can't start main's build "
+                    "(gh workflow run native.yml)")
     for event in sorted(triggers.intersection(_QUEUE_WATCH_FORBIDDEN)):
         gaps.append(f"{QUEUE_WATCH}: runs on {event}, so it takes a runner from the pull requests and the merge "
-                    "queue it watches. Remove that trigger: the schedule and workflow_dispatch are enough")
+                    "queue it watches. Remove that trigger: workflow_run, the schedule and workflow_dispatch are "
+                    "enough")
     if not re.search(r"^concurrency:[ \t]*(?:[^\s#]|\n(?:[ \t]+.*\n)*?[ \t]+group:[ \t]*\S)", text, re.M):
         gaps.append(f"{QUEUE_WATCH}: no top-level concurrency group, so two runs can overlap and file the alarm "
                     "issue twice. Add `concurrency: group: studio-queue-watch`")
@@ -808,6 +1076,54 @@ def windows_crt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+# <windows.h>, which JUCE includes, defines `near` and `far` as empty macros.
+_WINDOWS_MACRO_NAME = re.compile(r"\b(?:near|far)\b")
+_JUCE_SIDE = re.compile(r"^(?:modules/plugin-host/|products/[^/]+/plugin/|products/[^/]+/tests/plugin/)")
+
+
+def windows_macro_name_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Code compiled beside JUCE that names something `near` or `far`."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not _JUCE_SIDE.match(path) or not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        for line_no, line in enumerate(code.split("\n"), 1):
+            if _WINDOWS_MACRO_NAME.search(line):
+                hits.append(f"{path}:{line_no}: {line.strip()}")
+    return hits
+
+
+# A file's createInputStream() takes no argument; a URL's takes its options or the old post flag.
+_NETWORK_CODE = re.compile(
+    r"\bcreateInputStream\s*\(\s*[^)\s]"
+    r"|\b(?:InputStreamOptions|WebInputStream|StreamingSocket|DatagramSocket|InterprocessConnection(?:Server)?"
+    r"|DownloadTask|downloadToFile|readEntire(?:Text|Binary|Xml)Stream|WebBrowserComponent"
+    r"|NSURLSession\w*|NSURLConnection|NSURLRequest|NSMutableURLRequest|CFHTTPMessage\w*|CFStreamCreatePairWithSocket\w*"
+    r"|curl_\w+|WinHttp\w+|InternetOpen\w*|InternetConnect\w*|getaddrinfo|gethostbyname)\b")
+_JUCE_APP = re.compile(r"\bjuce_add_(?:plugin|gui_app|console_app)\s*\(")
+
+
+def network_code_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        for line_no, line in enumerate(code.split("\n"), 1):
+            if _NETWORK_CODE.search(line):
+                hits.append(f"{path}:{line_no}: {line.strip()}")
+    for path in sorted(files):
+        if not (path.startswith("products/") and Path(path).name == "CMakeLists.txt") or not (root / path).is_file():
+            continue
+        text = _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
+        apps = len(_JUCE_APP.findall(text))
+        for flag in ("JUCE_USE_CURL=0", "JUCE_WEB_BROWSER=0"):
+            if apps and text.count(flag) < apps:
+                hits.append(f"{path}: {apps} JUCE target(s) but {text.count(flag)} {flag}")
+    return hits
+
+
 def visage_on_resize_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     hits: list[str] = []
     for path in _c_files(sorted(files), ("products/", "modules/")):
@@ -896,7 +1212,6 @@ MEASURED_CLAIMS: tuple[tuple[str, str], ...] = (
     ("products/lineage/ui/src/deck.cpp", "True-peak limiter"),
     ("products/torus-glide/README.md", "4× true-peak look-ahead limiter"),
     ("products/valence/README.md", "**Analog Ladder**"),
-    ("products/valence/README.md", "`Analog Boost`"),
 )
 
 
@@ -962,6 +1277,141 @@ def measured_claim_hits(files: Iterable[str], allow: Collection[tuple[str, str]]
                 hits.append(f"{path}:{line_no}: {line.strip()}")
     stale = [f"{path}: {snippet!r}" for path, snippet in allow if (path, snippet) not in seen]
     return hits, stale
+
+
+# Other companies' product names, and artists' names, that a studio product, preset or page never uses to say what
+# it is or sounds like, in anything shipped or published. Names for what a product works with (Cutline's kit maps,
+# DAWs, plug-in formats) are not listed.
+OTHER_MARKS: tuple[str, ...] = (
+    "Virus", "DSP56300", "Nord", "Clavia", "Kemper", "E-MU", "E-mu", "Morpheus", "Proteus", "Buchla", "MS-20",
+    "Korg", "Moog", "Minimoog", "Roland", "MPC", "Akai", "Serum", "Omnisphere", "Kontakt", "Oberheim", "TB-303",
+    "TR-808", "TR-909", "Rhodes", "Vocaloid")
+ARTIST_NAMES: tuple[str, ...] = (
+    "Mefjus", "SOPHIE", "Squarepusher", "Burial", "Photek", "Noisia", "Phace", "Skream", "Aphex Twin", "Goldie",
+    "Calyx", "Teebee", "Dillinja", "Ed Rush", "Alix Perez", "Ivy Lab", "Billain", "Sub Focus", "Skrillex")
+# Names of ours retired because another maker's product used them first: the Virus TI's oscillator, overdrive and
+# boost names, and the pedals one of them and a module's short code echoed. The overdrive names and the code are
+# ordinary words, so they stand here as the label strings and phrases that named a drive, not as the words.
+_DRIVE_WORDS = ("Mint", "Curry", "Saffron", "Onion", "Pepper", "Chili")
+RETIRED_NAMES: tuple[str, ...] = (
+    "HyperSaw", "Hypersaw", "hypersaw", "Rate+Follow", "Analog Boost", "Spice", "Tube Screamer", "tube screamer",
+    *(f'"{word}"' for word in (*_DRIVE_WORDS, "RAT")),
+    *(f"{word} {kind}" for word in _DRIVE_WORDS
+      for kind in ("Drive", "Overdrive", "Fuzz", "Bite", "Metal", "Stomp", "Screamer")))
+# Records whose drum breaks are known by the record's name. "Think" is also an ordinary word, so it stands here as the
+# label string that named a pattern or preset.
+RECORDING_NAMES: tuple[str, ...] = ("Amen", '"Think"', "Think Var")
+# (name, glob): a file where a listed name may stand. Every entry must still match something.
+ALLOWED_NAMES: tuple[tuple[str, str], ...] = (
+    ("*", "products/*/core/include/*/renamed.h"),  # what a release renamed, so old presets and sessions still load
+    ("Buchla", "products/pole-field/core/src/legacy.cpp"),  # 1.1.3's labels, by which its presets convert
+    ("MS-20", "modules/dsp/include/hba/dsp/filter.h"),  # a model's former name, by which saved filters still load
+    # A published clip's or picture's file name: its URL, kept so links to it hold.
+    ("Amen", "web/public/audio/*/*amen*.mp3"),
+    ("Amen", "web/public/media/livecut-redux/gallery/*amen*.webp"),
+)
+
+_SHIPPED = re.compile(
+    r"^(?:products/[^/]+/(?:presets|docs|press|brand|patterns|fills|voices|packaging)/"
+    r"|products/[^/]+/(?:README\.md|CMakeLists\.txt)$|design/|cmake/"
+    r"|products/[^/]+/(?:core|engine|ui|plugin|src)/|modules/[^/]+/(?:include|src)/"
+    r"|modules/studio-ui/(?:StudioAbout\.h|Product\.h\.in)$|factory/(?:release|showcase)/"
+    r"|web/(?:app|lib|content|public)/|README\.md$|studio\.json$)")
+_NOT_SHIPPED = re.compile(
+    r"(?:^|/)(?:tests?|fixtures)/|(?:^|/)test_[^/]*$|(?:^|/)(?:LICEN[CS]E|NOTICE|COPYING)[^/]*$")
+# Text an installer, a script that writes one, or a picture shows; "" is a script without a suffix.
+_SHIPPED_TEXT = ({".md", ".json", ".ts", ".tsx", ".js", ".mjs", ".txt", ".html", ".cmake", ".svg", ".py", ".sh",
+                  ".ps1", ".nsi", ".swift", ".plist", ".in", ""} | _C_SUFFIXES)
+
+
+def _shown_text(path: str, text: str) -> list[tuple[int, str]]:
+    """What a file shows: a C++ file's string literals, a CMake file without its comments, any other file whole."""
+    if Path(path).suffix in _C_SUFFIXES or path.endswith(".h.in"):
+        return [(text.count("\n", 0, m.start()) + 1, m.group()) for m in _C_TOKENS.finditer(text)
+                if m.lastgroup not in ("line", "block") and m.group().startswith(('"', 'R"'))]
+    if Path(path).suffix == ".cmake" or Path(path).name == "CMakeLists.txt":
+        text = _strip_cmake_comments(text)
+    return list(enumerate(text.split("\n"), 1))
+
+
+def other_name_hits(files: Iterable[str], names: Iterable[str] = OTHER_MARKS + ARTIST_NAMES + RETIRED_NAMES + RECORDING_NAMES,
+                    allow: Collection[tuple[str, str]] = ALLOWED_NAMES,
+                    root: Path = ROOT) -> tuple[list[str], list[str]]:
+    """Each place a listed name stands in shipped or published text or in a shipped file's or folder's name (a
+    preset's, a clip's: any case, words split by - or _), and each allowed (name, glob) that matched nothing."""
+    names = tuple(names)
+    in_text = {name: re.compile(rf"(?<![\w-]){re.escape(name)}(?!\w)") for name in names}
+    spaced = {name: re.escape(name).replace(r"\ ", "[-_ ]") for name in names}
+    in_file_name = {name: re.compile(rf"(?<![a-z0-9]){spaced[name]}(?![a-z0-9])", re.I) for name in names}
+    seen: set[tuple[str, str]] = set()
+    hits: list[str] = []
+    folders: set[str] = set()
+
+    def found(path: str, mark: str, where: str) -> None:
+        allowed = [(m, g) for m, g in allow if m in ("*", mark) and fnmatch.fnmatchcase(path, g)]
+        if allowed:
+            seen.update(allowed)
+        else:
+            hits.append(f"{where}: {mark}")
+
+    for path in sorted(files):
+        if not _SHIPPED.match(path) or _NOT_SHIPPED.search(path):
+            continue
+        name = Path(path).name
+        for folder in (str(parent) for parent in Path(path).parents if str(parent) != "."):
+            if folder not in folders:
+                folders.add(folder)
+                for mark, pattern in in_file_name.items():
+                    if pattern.search(Path(folder).name):
+                        found(folder, mark, f"{folder}/ (its name)")
+        for mark, pattern in in_file_name.items():
+            # A source file's name does not ship; what it shows does.
+            if Path(path).suffix not in _C_SUFFIXES and pattern.search(Path(name).stem):
+                found(path, mark, f"{path} (its name)")
+        if Path(path).suffix not in _SHIPPED_TEXT and name != "CMakeLists.txt":
+            continue
+        try:
+            text = (root / path).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for number, chunk in _shown_text(path, text):
+            for mark, pattern in in_text.items():
+                if pattern.search(chunk):
+                    found(path, mark, f"{path}:{number}")
+    stale = [f"({mark!r}, {glob!r})" for mark, glob in allow if (mark, glob) not in seen]
+    return hits, stale
+
+
+def _quote(token: str) -> str:
+    body = token.lstrip("rRbBfFuUtT")
+    return body[:3] if body[:3] in ('"""', "'''") else body[:1]
+
+
+def newer_python_fstring_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Each f-string in the factory's Python whose replacement field holds a backslash or the f-string's own
+    quote: Python 3.12 reads those, the macOS system Python (3.9) cannot import the file. Read only by 3.12 and
+    later, whose tokenizer splits an f-string into its parts."""
+    if sys.version_info < (3, 12):
+        return []
+    hits: list[str] = []
+    for path in sorted(files):
+        if not (path.startswith("factory/") and path.endswith(".py")):
+            continue
+        quotes: list[str] = []
+        try:
+            text = (root / path).read_text(encoding="utf-8")
+            for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+                name = tokenize.tok_name[tok.type]
+                if quotes and name in ("STRING", "FSTRING_START") and (
+                        "\\" in tok.string or _quote(tok.string) == quotes[-1]):
+                    hits.append(f"{path}:{tok.start[0]}")
+                if name == "FSTRING_START":
+                    quotes.append(_quote(tok.string))
+                elif name == "FSTRING_END":
+                    quotes.pop()
+        except (OSError, UnicodeDecodeError, tokenize.TokenError, SyntaxError):
+            continue
+    return hits
 
 
 KIT_ALERT_HUE = 28.0
@@ -1258,8 +1708,84 @@ def mangled_fnv_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+PLUGINVAL_STRICTNESS = "10"
+_PLUGINVAL_LEVEL = re.compile(r"--strictness-level[ =]+(\S+)|\bSTRICTNESS_LEVEL\s*[:=]\s*(\S+)")
+_PLUGINVAL_RUN = re.compile(r"pluginval.*--validate\b(?!-)", re.I)
+_TRAILING_COMMENT = re.compile(r"(?:^|\s)#.*$")
+_SHELL_SEPARATOR = re.compile(r"\s(?:&&|\|\||;|\|)\s")
+
+
+def pluginval_strictness_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Commands in workflows and scripts that run pluginval below the studio's strictness, or at its default (5)."""
+    hits: list[str] = []
+    for path in sorted(files):
+        if not path.endswith((".yml", ".yaml", ".sh", ".ps1")) or not (root / path).is_file():
+            continue
+        lines = (root / path).read_text(encoding="utf-8").splitlines()
+        number = 0
+        while number < len(lines):
+            first, command = number + 1, lines[number]
+            while command.rstrip().endswith(("\\", "`")) and number + 1 < len(lines):
+                number += 1
+                command = command.rstrip()[:-1] + " " + lines[number].strip()
+            number += 1
+            for part in _SHELL_SEPARATOR.split(_TRAILING_COMMENT.sub("", command)):
+                levels = [a or b for a, b in _PLUGINVAL_LEVEL.findall(part)]
+                if any(level.strip("'\"") != PLUGINVAL_STRICTNESS for level in levels) or (
+                        _PLUGINVAL_RUN.search(part) and not levels):
+                    hits.append(f"{path}:{first}: {' '.join(command.split())}")
+                    break
+    return hits
+
+
 # Workflows that may still set CTEST_PARALLEL_LEVEL. bundle.yml builds each paid product from the commit its newest
 # release tag records, whose presets can predate execution.jobs.
+QUEUE_GUARD_WORKFLOW = ".github/workflows/native.yml"
+# Every merge-queue build starts with plan, and these three are most of its jobs, so one of them is the next to start.
+QUEUE_GUARD_JOBS = ("plan", "ubuntu", "realtime", "windows")
+
+
+def queue_guard_gaps(root: Path = ROOT) -> list[str]:
+    """Jobs of the merge queue's build that would not end a build the queue has dropped."""
+    text = (root / QUEUE_GUARD_WORKFLOW).read_text(encoding="utf-8")
+    jobs = text.split("\njobs:\n", 1)[-1]
+    blocks = {block.split(":", 1)[0].strip(): block for block in re.split(r"(?m)^(?=  [A-Za-z][\w-]*:\n)", jobs)}
+    gaps: list[str] = []
+    for job in QUEUE_GUARD_JOBS:
+        block = blocks.get(job, "")
+        if "bash cmake/queue-guard.sh" not in block:
+            gaps.append(f"{QUEUE_GUARD_WORKFLOW}: job `{job}` does not run cmake/queue-guard.sh")
+        elif not re.search(r"(?m)^    permissions:\n(?:      .*\n)*?      actions: write\n", block):
+            gaps.append(f"{QUEUE_GUARD_WORKFLOW}: job `{job}` runs the queue guard without `actions: write`, which "
+                        "cancelling its own run needs")
+    return gaps
+
+
+# The workflows that run before a change merges. A cache saved from a pull request can be read only by that pull
+# request, and one saved from a merge-queue branch by no later run at all, yet each counts towards the repository's
+# 10 GB, past which GitHub evicts main's.
+BEFORE_MERGE_WORKFLOWS = (".github/workflows/native.yml", ".github/workflows/website.yml",
+                          ".github/workflows/factory.yml", ".github/workflows/macos-product.yml",
+                          ".github/workflows/livecut.yml")
+_STEP_START = re.compile(r"^ +- ")
+
+
+def cache_save_gaps(root: Path = ROOT, workflows: Iterable[str] = BEFORE_MERGE_WORKFLOWS) -> list[str]:
+    """Steps of the workflows that run before merge that would save a cache from a branch other than main."""
+    gaps: list[str] = []
+    for path in workflows:
+        lines = (root / path).read_text(encoding="utf-8").splitlines()
+        for at, line in enumerate(lines):
+            if "uses: actions/cache@" in line:
+                gaps.append(f"{path}:{at + 1}: `actions/cache` saves from every branch")
+            elif "uses: actions/cache/save@" in line:
+                first = next(i for i in range(at, -1, -1) if _STEP_START.match(lines[i]))
+                last = next((i for i in range(at + 1, len(lines)) if _STEP_START.match(lines[i])), len(lines))
+                if not any(re.search(r"\bif: .*github\.ref == 'refs/heads/main'", step) for step in lines[first:last]):
+                    gaps.append(f"{path}:{at + 1}: this save is not limited to main")
+    return gaps
+
+
 CTEST_PARALLEL_ALLOWED = {".github/workflows/release.yml", ".github/workflows/bundle.yml"}
 _CTEST_PARALLEL = re.compile(r"\bCTEST_PARALLEL_LEVEL\b")
 
@@ -1277,6 +1803,41 @@ def ctest_parallel_hits(files: Iterable[str], root: Path = ROOT,
             if _CTEST_PARALLEL.search(line) and not line.lstrip().startswith("#"):
                 hits.append(f"{path}:{number}: {line.strip()}")
     return hits
+
+
+# release.yml is edited by the owner only, and test_bundle.py holds bundle.yml's build steps to it.
+APT_STEP_ALLOWED = {".github/workflows/release.yml", ".github/workflows/bundle.yml"}
+_WORKFLOW_STEP = re.compile(r"^(\s*)- ")
+_APT_INSTALL = re.compile(r"\bapt-get\b|\bapt-install\.sh\b")
+_STEP_TIMEOUT = re.compile(r"^\s*(?:- )?timeout-minutes:\s*\d")
+
+
+def apt_step_timeout_gaps(files: Iterable[str], root: Path = ROOT,
+                          allowed: Collection[str] = APT_STEP_ALLOWED) -> list[str]:
+    """Workflow steps that install with apt-get and set no `timeout-minutes` of their own."""
+    gaps: list[str] = []
+    for path in sorted(files):
+        if not path.startswith(".github/workflows/") or not path.endswith((".yml", ".yaml")) or path in allowed:
+            continue
+        if not (root / path).is_file():
+            continue
+        steps: list[tuple[int, int, list[str]]] = []
+        open_step = False
+        for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
+            indent = len(line) - len(line.lstrip())
+            start = _WORKFLOW_STEP.match(line)
+            if start and not (open_step and indent > steps[-1][1]):
+                steps.append((number, indent, [line]))
+                open_step = True
+            elif open_step and (not line.strip() or indent > steps[-1][1]):
+                steps[-1][2].append(line)
+            else:
+                open_step = False
+        for number, _, lines in steps:
+            body = [line for line in lines if not line.lstrip().startswith("#")]
+            if any(_APT_INSTALL.search(line) for line in body) and not any(_STEP_TIMEOUT.match(line) for line in body):
+                gaps.append(f"{path}:{number}: {lines[0].strip()}")
+    return gaps
 
 
 SHARED_TEST_PRESETS = "cmake/native-test-presets.json"
@@ -1329,3 +1890,89 @@ def product_test_preset_gaps(slugs: Iterable[str], root: Path = ROOT) -> list[st
         gaps += [f"{path}: test preset `{name}` does not set execution.jobs" for name in visible
                  if _preset_field(tests, name, "execution", "jobs") is None]
     return gaps
+
+
+_WORKFLOWS = ".github/workflows/"
+_RELEASE_ENVIRONMENT = re.compile(r"^\s+environment:\s*['\"]?release['\"]?\s*$"
+                                  r"|^\s+environment:\s*\n\s+name:\s*['\"]?release['\"]?\s*$", re.M)
+_CALLED_WORKFLOW = re.compile(r"^\s*(?:-\s+)?uses:\s*\./(\.github/workflows/[^\s#@'\"]+)", re.M)
+_USES = re.compile(r"^\s*(?:-\s+)?uses:\s*['\"]?(?P<action>[^\s'\"#]+)['\"]?(?P<comment>.*)$")
+_PINNED_ACTION = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+_VERSION_COMMENT = re.compile(r"^\s+#\s*v\d+(?:\.\d+)*\s*$")
+
+
+def _workflow_files(files: Iterable[str], root: Path) -> list[str]:
+    return sorted(path for path in files if path.startswith(_WORKFLOWS) and path.endswith((".yml", ".yaml"))
+                  and (root / path).is_file())
+
+
+def release_workflows(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Workflows with a job in the `release` environment, which holds the signing, store and archive secrets, and
+    every workflow they call."""
+    texts = {path: (root / path).read_text(encoding="utf-8") for path in _workflow_files(files, root)}
+    pending = [path for path, text in texts.items() if _RELEASE_ENVIRONMENT.search(text)]
+    found: set[str] = set()
+    while pending:
+        path = pending.pop()
+        if path in found or path not in texts:
+            continue
+        found.add(path)
+        pending += _CALLED_WORKFLOW.findall(texts[path])
+    return sorted(found)
+
+
+def unpinned_release_actions(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Actions a release workflow takes by a tag or branch, which can be moved, instead of by a commit SHA with its
+    version beside it."""
+    hits: list[str] = []
+    for path in release_workflows(files, root):
+        for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
+            use = _USES.match(line)
+            if not use or use.group("action").startswith(("./", "docker://")):
+                continue
+            if not (_PINNED_ACTION.match(use.group("action")) and _VERSION_COMMENT.match(use.group("comment"))):
+                hits.append(f"{path}:{number}: {line.strip()}")
+    return hits
+
+
+WINDOWS_PINS = "cmake/windows-release.ps1"
+_WINDOWS_PIN = re.compile(r"^\$(llvm|ccache)Version\s*=\s*'([^']+)'", re.M)
+_SPELLED_TOOLCHAIN = re.compile(r"\b(?:llvm|ccache)-win64-\d|\bLLVM-\d+\.\d+\.\d+-win64|\bllvmorg-\d"
+                                r"|\bccache-\d+\.\d+(?:\.\d+)?-windows", re.I)
+
+
+def windows_pin_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Workflow lines that spell a version of the Windows LLVM or ccache, which cmake/windows-release.ps1 pins."""
+    pins = dict(_WINDOWS_PIN.findall((root / WINDOWS_PINS).read_text(encoding="utf-8")))
+    if set(pins) != {"llvm", "ccache"}:
+        return [f"{WINDOWS_PINS}: no $llvmVersion = '<version>' or $ccacheVersion = '<version>' line"]
+    pinned = re.compile("|".join(rf"(?<![\w.]){re.escape(version)}(?![\w.])" for version in pins.values()))
+    hits: list[str] = []
+    for path in _workflow_files(files, root):
+        for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
+            if pinned.search(line) or _SPELLED_TOOLCHAIN.search(line):
+                hits.append(f"{path}:{number}: {line.strip()}")
+    return hits
+
+
+# The release and the bundle each build one product's universal binary, and name it their own way.
+CACHE_KEYS_THAT_DIFFER = ("ccache-universal-release-v1",)
+_CACHE_KEY = re.compile(r"^\s*key:\s*(\S.*?)\s*$")
+
+
+def cache_key_drift(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Places where a workflow spells a cache's key differently from the other workflows that name that cache."""
+    spellings: dict[str, dict[str, list[str]]] = {}
+    for path in _workflow_files(files, root):
+        for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
+            match = _CACHE_KEY.match(line)
+            name = match.group(1).split("${{", 1)[0].rstrip("-") if match else ""
+            if name and name not in CACHE_KEYS_THAT_DIFFER:
+                spellings.setdefault(name, {}).setdefault(match.group(1), []).append(f"{path}:{number}")
+    hits: list[str] = []
+    for name, places in sorted(spellings.items()):
+        if len(places) > 1:
+            usual = max(places.values(), key=len)
+            hits += [f"{place}: `{name}` is not spelled as at {usual[0]}"
+                     for spelled in places.values() if spelled is not usual for place in spelled]
+    return hits

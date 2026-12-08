@@ -65,7 +65,7 @@ const manual: ProductManual = {
       title: "Master",
       body: [
         "Auto Makeup matches the processed sound’s level to the dry sound’s, smoothly, by up to about 6 dB either way. Mix then blends it with the dry sound. The post chain follows: POST FILTER (Lowpass, Bandpass, Highpass or Notch), the Tilt EQ pivoting at 1 kHz, Width and Output.",
-        "Monitor Key adds the Key to the output, after Output. Then the 4× True-Peak Limiter holds the peaks, between samples too, at Ceiling; the latency is the same with it on or off. QUALITY oversamples the drive 1×, 2× or 4×; at 1× Fast the spectral analysis is also shorter, which lowers the latency.",
+        "Monitor Key adds the Key to the output, after Output. Then the 4× True-Peak Limiter holds the peaks, between samples too, at Ceiling; the latency is the same with it on or off. QUALITY oversamples the drive 1×, 2× or 4×; at 1× Fast the spectral analysis is also shorter, which lowers the latency. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step. Drag WAV renders at it too.",
       ],
       sections: ["Master"],
     },
@@ -88,124 +88,30 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
-    force:
-      "Where the Key presses: negative carves the track down (Repel), positive lifts it (Attract). Field X adds to it.",
-    parting:
-      "How much of the clashing sound goes out of the Key’s way in the stereo field, in the way Part Mode sets. Field Y adds to it.",
-    partWidth: "How far out to the sides the parted sound goes.",
-    sensitivity:
-      "Raises or lowers the Key’s level before Conduit judges it: raise it for a quiet Key.",
-    attackMs: "How fast the pressure rises when the Key gets louder.",
-    releaseMs: "How fast the pressure falls when the Key gets quieter.",
-    spread:
-      "Shares each band’s pressure with its neighbours, for a smoother, broader response.",
-    mix: "The blend of the dry sound and Conduit’s, after Auto Makeup. THRU on the Peer panel sets it to 0% or 100%.",
-    focusLowHz:
-      "Below this the Key’s pressure fades away (12 dB per octave), so the field leaves the low end alone.",
-    focusHighHz:
-      "Above this the Key’s pressure fades away (12 dB per octave). It stays at least half an octave above Focus Low.",
-    keyTilt:
-      "Tilts how the Key is heard around 1 kHz: positive makes its highs count for more, negative its lows.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
+    force: "Negative is Repel, positive Attract. Field X adds to it.",
+    parting: "Part Mode sets how. Field Y adds to it.",
+    mix: "THRU on the Peer panel sets it to 0% or 100%.",
+    focusHighHz: "It stays at least half an octave above Focus Low.",
     triggerSource:
-      "The Key: the sidechain input, the track itself (Self) or one of the four Peer buses.",
+      "Self is the track’s own input, for a single track; Peer 1 to 4 hear another Conduit’s Send Bus.",
     partMode:
-      "Center Out turns the clashing middle out to the sides; Key Pan pushes away from a panned Key; Mid Only cuts the middle; Side Only lifts the sides.",
-    magnetHarm:
-      "With Force above 0, lifts the track’s own partials where the Key’s are strong.",
-    magnetGlue:
-      "With Force above 0, narrows the track toward the centre where it meets the Key.",
-    deltaListen:
-      "Plays only what Conduit changes: the processed sound minus the dry, scaled by Mix.",
-    subLock:
-      "How much of the measured phase difference between the sub and the Key the servo turns away. 100% lands at 0°.",
-    subFreq:
-      "The crossover below which the sub is locked, made mono and ducked.",
-    subPhaseDeg: "A turn of the sub’s phase of your own, added to the servo’s.",
-    subPolarity: "Flips the sub’s polarity.",
-    subDuck:
-      "Turns the sub down while the Key’s low end plays, by up to 24 dB.",
-    subDuckRelMs: "How fast the sub comes back up after Sub Duck.",
-    subShield: "Makes the sub, below Sub Split, mono.",
-    subGain: "The sub’s level.",
-    stnFocus:
-      "How clearly tonal or sudden a sound must be to count as a sine or a transient; higher is stricter, and more counts as noise.",
-    sineWeight: "How much the field may change the track’s steady tones.",
-    transWeight: "How much the field may change the track’s transients.",
-    noiseWeight: "How much the field may change the track’s noise.",
-    transPunch:
-      "Raises (positive) or softens (negative) the attacks, by up to 9 dB.",
-    bodyGlue:
-      "Gently compresses the sound under the attacks, restoring about half of what it takes.",
-    drive: "Saturates the processed sound, oversampled at Quality.",
-    driveTone:
-      "Tilts what goes into the drive brighter (above 50%) or darker, and back the other way after it.",
-    perfX: "The field display’s sideways position: adds up to ±45% to Force.",
-    perfY: "The field display’s height: adds up to ±45% to Parting.",
-    peerRole:
-      "The label this Conduit shows on the Peer bus when it sends: Bass, Pad, Synth, Lead, Vocal, Drums, Kick or Bus.",
-    peerSendBus:
-      "Puts this track’s input on one of the four Peer buses, for other Conduits to use as their Key.",
-    duckFloorDb:
-      "The deepest cut Repel makes, at −100% Force and full pressure.",
-    attractCeilDb: "The most Attract lifts, at +100% Force and full pressure.",
-    stereoLink:
-      "At 100% the Key’s left and right are judged together; at 0% each side of the track answers its own side of the Key.",
-    motion: "Scales what all six modulators send.",
-    filterMode:
-      "The post filter’s type: low-pass, band-pass, high-pass or notch.",
-    filterHz: "The post filter’s frequency.",
-    filterRes: "The post filter’s resonance.",
-    toneTilt:
-      "Tilts the output around 1 kHz: positive is brighter, negative darker.",
-    width:
-      "The output’s stereo width: 0% is mono, 100% as it is, 200% twice the side.",
+      "Mid Only cuts the middle by up to 80%. In Mid Only and Side Only, Force works on the middle or the sides alone.",
+    deltaListen: "Auto Makeup is left out of it.",
+    stnFocus: "Stricter leaves more of the sound counted as noise.",
+    peerSendBus: "While an audition scene plays, nothing is sent.",
     limit:
-      "A 4× oversampled true-peak limiter with look-ahead, holding the output at Ceiling.",
-    ceiling: "The highest true peak the limiter lets out.",
-    outputGain:
-      "The level after the post chain, before Monitor Key and the limiter.",
-    partFreqHz: "Parting works only above this, so the low end stays centred.",
-    partSlope:
-      "Tilts the parting toward the low bands (below 50%) or the high ones (above).",
-    phaseSpeed: "How long the phase measurement takes to settle.",
-    phaseConf:
-      "How alike the sub and the Key must be before the servo updates its reading; between hits it holds the last one.",
-    sineGain: "The level of the track’s steady tones, by up to ±12 dB.",
-    transGain: "The level of the track’s transients, by up to ±12 dB.",
-    noiseGain: "The level of the track’s noise, by up to ±12 dB.",
+      "Its detector is 4× oversampled, so it catches peaks between samples; the latency is the same on or off.",
+    sineGain: "It acts whether the field is working or not.",
+    transGain: "It acts whether the field is working or not.",
+    noiseGain: "It acts whether the field is working or not.",
     autoGain:
-      "How far Conduit brings the processed sound back to the dry sound’s level, by up to about 6 dB either way.",
-    quality:
-      "Oversamples the drive 1×, 2× or 4×. 1x Fast also shortens the spectral analysis, so it has the lowest latency.",
-    auditionScene:
-      "A built-in pair played as the track and the Key at the host’s tempo; the host’s input is added to the track. Drag WAV renders it; with Off, it renders Kick + Sub.",
-    monitorTrigger:
-      "Adds the Key to the output, after Output and before the limiter, so you can hear the two together.",
-    "mod{n}On": "Turns the modulator on. Off, it sends nothing.",
+      "It moves smoothly, over about a fifth of a second, and Delta leaves it out.",
+    auditionScene: "Drag WAV renders it; with Off, it renders Kick + Sub.",
     "mod{n}Mode":
       "Sync follows the host’s position; Retrig restarts on each MIDI note; 1-Shot plays once from the note; Free and Free R run in Hz, Free R restarting on each note.",
-    "mod{n}Rate":
-      "The modulator’s length, from 32 bars to 1/32, in every mode but Free and Free R.",
-    "mod{n}Feel":
-      "Plays the length straight, dotted (×1.5) or as a triplet (×2/3).",
-    "mod{n}Speed":
-      "Reads the cycle faster or slower, in musical steps from ÷4 to ×4.",
-    "mod{n}Swing":
-      "Delays every second sixteenth, in Sync and Retrig: 50% is straight, 75% the most.",
-    "mod{n}Phase": "Where the modulator’s cycle starts.",
-    "mod{n}Depth":
-      "How far the modulator moves what it is routed to; negative turns it upside down.",
     "mod{n}Shape":
-      "The modulator’s wave. Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
-    "mod{n}Hz": "The modulator’s rate in the Free modes.",
-    "mod{n}Sustain":
-      "In 1-Shot mode, where the shape holds while the note is held.",
-    "mod{n}Loop":
-      "In 1-Shot mode, repeats the shape up to the sustain point while the note is held.",
-    "mod{n}Follow":
-      "Own, or another modulator whose shape this one plays at Ratio.",
-    "mod{n}Ratio": "How fast a follower runs against its leader.",
+      "Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
   },
 };
 

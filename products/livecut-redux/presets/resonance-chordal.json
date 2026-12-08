@@ -16,7 +16,7 @@
         "procedure": "Bounce",
         "grid": "8",
         "seed": 4.0,
-        "fade": 3.0,
+        "declick": 3.0,
         "resonatorMix": 0.58,
         "subAnchor": 105.0,
         "limiter": true,

@@ -143,9 +143,16 @@ export const installNotes = (product?: InstallProduct): InstallNote[] => [
     id: "linux",
     paragraphs: [
       [
-        `On ${LINUX_DISTRIBUTION} (${LINUX_ARCHITECTURES}), extract the archive and copy the entire .vst3 directory into `,
-        { code: "~/.vst3/" },
-        ". Rescan in your host. The standalone runs from the extracted Standalone folder.",
+        // factory/release/linux-install.sh, which linux.sh and linux-bundle.sh pack as install.sh
+        `On ${LINUX_DISTRIBUTION} (${LINUX_ARCHITECTURES}), extract the archive, close your host and run `,
+        { code: "./install.sh" },
+        " in the extracted folder. Without sudo, it puts the VST3 in ",
+        { code: "~/.vst3" },
+        " and the standalone in ",
+        { code: "~/.local/bin" },
+        ", and says what it replaced. Rescan in your host. ",
+        { code: "./install.sh --uninstall" },
+        " removes what it installed and nothing else.",
       ],
     ],
     title: "Ubuntu",

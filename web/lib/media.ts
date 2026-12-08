@@ -54,22 +54,22 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         },
       ],
       caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: an Amen-style break from the studio’s own synthesized drum kit plays through three factory presets. Amen 172 Chopper shows the Cut page, with the cuts as they play and the next phrases as CutProc11 will cut them, while Live automates the Chop and Repeat macros. WarpCut Drill shows the Shape page, with Slices and Warp automated. Rush Drop shows the Matrix page, with Push and Grit automated.",
+        "Recorded live in Ableton Live 12 at 172 BPM: a jungle break from the studio’s own synthesized drum kit plays through three factory presets. Break 172 Chopper shows the Cut page, with the cuts as they play and the next phrases as CutProc11 will cut them, while Live automates the Chop and Repeat macros. WarpCut Drill shows the Shape page, with Slices and Warp automated. Rush Drop shows the Matrix page, with Push and Grit automated.",
     },
     gallery: [
       {
         src: "/media/livecut-redux/gallery/01-live-session-amen.webp",
         width: 2560,
         height: 1440,
-        label: "In Live · Amen",
-        alt: "Livecut Redux in Ableton Live 12 cutting a break clip with the Amen 172 Chopper preset on its Cut page, the Macro 1 and Macro 2 automation lanes drawn across the clip behind it",
+        label: "In Live · Break 172 Chopper",
+        alt: "Livecut Redux in Ableton Live 12 cutting a break clip with the Break 172 Chopper preset on its Cut page, the Macro 1 and Macro 2 automation lanes drawn across the clip behind it",
       },
       {
         src: "/media/livecut-redux/gallery/02-amen-chopper-cut.webp",
         width: 2560,
         height: 1596,
         label: "Cut · CutProc11",
-        alt: "Amen 172 Chopper on the Cut page: the stage draws the cuts as they play, with repeats and an upcoming stutter, over the input they read, and CutProc11 draws the next phrases below it, with Chop at 65 and Repeat at 19 in the macro bar",
+        alt: "Break 172 Chopper on the Cut page: the stage draws the cuts as they play, with repeats and an upcoming stutter, over the input they read, and CutProc11 draws the next phrases below it, with Chop at 65 and Repeat at 19 in the macro bar",
       },
       {
         src: "/media/livecut-redux/gallery/03-warpcut-drill-shape.webp",
@@ -115,6 +115,254 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         height: 1440,
         label: "In Live · WarpCut",
         alt: "Livecut Redux in Ableton Live 12 cutting a break clip with WarpCut Drill on its Shape page, the Macro 2 and Macro 4 automation lanes drawn across the clip behind it",
+      },
+    ],
+  },
+  diptych: {
+    video: {
+      title: "Diptych in Ableton Live 12",
+      badge: "Watch it filter",
+      seconds: 36,
+      width: 1920,
+      height: 1080,
+      poster: "/media/diptych/diptych-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/diptych/diptych-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/diptych/diptych-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: dry stems through three factory presets, one per circuit, with two macros automated on each. Hot Ladder runs a held reese through a driven Ladder 24 into a Ladder 6 (Serial) with Close and Reso automated, Twin Choir gives each side of saw fifths its own Vowel filter (Left/Right) with Vowel and Chew automated, and Halo Sides puts an LP 12 on the mid of held chords and a Comb− on the side (Mid/Side) with Halo and Sweep automated.",
+    },
+    gallery: [
+      {
+        src: "/media/diptych/gallery/01-live-session-ladder.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Hot Ladder",
+        alt: "Diptych in Ableton Live 12 on the reese track: the held reese clip with the automation lanes for the Close and Reso macros, and the Hot Ladder editor open on its Motion Mod 1 page",
+      },
+      {
+        src: "/media/diptych/gallery/02-hot-ladder-serial.webp",
+        width: 2560,
+        height: 1596,
+        label: "Serial · Hot Ladder",
+        alt: "Hot Ladder on the Serial circuit, a Ladder 24 into a Ladder 6, with each filter's response and what the circuit does drawn over the input spectrum, above the Motion Mod 1 page: a one-bar sine in Sync mode, and the Close and Reso macros raised",
+      },
+      {
+        src: "/media/diptych/gallery/03-twin-choir-left-right.webp",
+        width: 2560,
+        height: 1596,
+        label: "Left/Right · Twin Choir",
+        alt: "Twin Choir on the Left/Right circuit, a Vowel filter on each side, with the Circuit page open: the left and right responses in to out, beside Balance, Mix, Cutoff 1 at 300 Hz, Cutoff 2 at 1.40 kHz, both resonances and Motion, and the Vowel and Chew macros raised",
+      },
+      {
+        src: "/media/diptych/gallery/04-halo-sides-mid-side.webp",
+        width: 2560,
+        height: 1596,
+        label: "Mid/Side · Halo Sides",
+        alt: "Halo Sides on the Mid/Side circuit, an LP 12 on the mid and a Comb− on the side, its comb's teeth drawn across the response, with the Motion Matrix page listing route slots 1 to 16 of 32, and the Halo and Sweep macros raised",
+      },
+      {
+        src: "/media/diptych/gallery/05-mod1-sine.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Mod 1 · one-bar sine",
+        alt: "Hot Ladder up close: the Mod 1 sine with its playhead, beside Length 1 bar, Speed ×1, Straight feel, Phase 0°, Swing 50 % and Depth 100 %, under the Ladder 24 into Ladder 6 circuit and the right half of the response",
+      },
+      {
+        src: "/media/diptych/gallery/06-left-right-circuit.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Left/Right · two vowels",
+        alt: "Twin Choir up close: the two Vowel responses and their handles on the response graph, beside the Circuit panel with Vowel on the left channel and Vowel on the right and Left/Right selected",
+      },
+      {
+        src: "/media/diptych/gallery/07-matrix-routes.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Matrix routes",
+        alt: "Halo Sides up close: matrix slots 1 to 16, among them Macro 2 to Filter 2 Resonance at +70 %, Macro 2 to Balance at +45 % and Macro 5 to Motion at +100 %, each with its amount and response curve, above the macro bar with Sweep raised",
+      },
+      {
+        src: "/media/diptych/gallery/08-live-session-halo.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Halo Sides",
+        alt: "Diptych in Ableton Live 12 on the chords track: the held chords clip with the automation lanes for the Halo and Sweep macros, and the Halo Sides editor open on its Motion Matrix page",
+      },
+    ],
+  },
+  aperture: {
+    video: {
+      title: "Aperture in Ableton Live 12",
+      badge: "Watch it breathe",
+      seconds: 36,
+      width: 1920,
+      height: 1080,
+      poster: "/media/aperture/aperture-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/aperture/aperture-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/aperture/aperture-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: each take plays a dry stem through Aperture while arrangement automation moves its controls. Half-Bar Inhale moves Shape from Decay through Plate to Suction on dry snare and rim hits on the Envelope page, Breathing Vault turns a mono lead into a stereo Cathedral hall on the Space page with the Tail and Darken macros automated, and Nonlinear Cathedral raises an octave shimmer and freezes its tail under chord stabs on the Shimmer page.",
+    },
+    gallery: [
+      {
+        src: "/media/aperture/gallery/01-live-session-inhale.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Half-Bar Inhale",
+        alt: "Aperture in Ableton Live 12 on the hits track: the snare and rim clip with the Shape automation lane rising, and the Half-Bar Inhale editor on its Envelope page passing through Plate",
+      },
+      {
+        src: "/media/aperture/gallery/02-half-bar-inhale-envelope.webp",
+        width: 2560,
+        height: 1596,
+        label: "Envelope · Half-Bar Inhale",
+        alt: "Half-Bar Inhale on the Envelope page at Suction: the space envelope swells through a half-note window and cuts off, the velvet noise contour rises with it, and Sync window to tempo is on with the window at 1/2",
+      },
+      {
+        src: "/media/aperture/gallery/03-breathing-vault-decay-eq.webp",
+        width: 2560,
+        height: 1596,
+        label: "Decay EQ · Breathing Vault",
+        alt: "Breathing Vault on the Space page's Decay EQ view: the eight-line Cathedral network with Decay set to 4.60 s, the Darken and Tail macros raised, and the decay curve falling from the lows to the highs",
+      },
+      {
+        src: "/media/aperture/gallery/04-nonlinear-cathedral-shimmer.webp",
+        width: 2560,
+        height: 1596,
+        label: "Shimmer · Nonlinear Cathedral",
+        alt: "Nonlinear Cathedral on the Shimmer page with Freeze on: a +12 st shimmer at 100 %, the nonlinear transfer curve above its passive energy tank, and the stage reading Cathedral Frozen",
+      },
+      {
+        src: "/media/aperture/gallery/05-space-envelope-suction.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "Suction · Half-Bar Inhale",
+        alt: "Detail of the space envelope at Suction: the velvet noise swells to the half-note grid line and cuts off, with the stage reading 1/2 Suction",
+      },
+      {
+        src: "/media/aperture/gallery/06-decay-eq-curve.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "RT60 curve · Breathing Vault",
+        alt: "Detail of the multiband RT60 curve: longer than the plot's 24 s top line below 200 Hz, falling to about 7 s above 2 kHz, beside the Size, Decay and Decay Tilt controls, with the Tail macro at 83",
+      },
+      {
+        src: "/media/aperture/gallery/07-shimmer-frozen.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "Freeze · Nonlinear Cathedral",
+        alt: "Detail of Nonlinear Cathedral frozen: the network's tail drawn as a flat frozen cloud, the Freeze switch on, and the stage reading Cathedral Frozen and Shimmer +12 st 100 %",
+      },
+      {
+        src: "/media/aperture/gallery/08-live-session-halo.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Nonlinear Cathedral",
+        alt: "Aperture in Ableton Live 12 on the stabs track: the Shimmer lane risen to its top and the Freeze lane stepping on at the playhead, with the Nonlinear Cathedral editor on its Shimmer page at +12 st 100 %",
+      },
+    ],
+  },
+  crestline: {
+    video: {
+      title: "Crestline in Ableton Live 12",
+      badge: "Watch it level",
+      seconds: 36,
+      width: 1920,
+      height: 1080,
+      poster: "/media/crestline/crestline-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/crestline/crestline-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/crestline/crestline-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: each take plays a dry stem or mix through Crestline while arrangement automation moves two of its controls. Streaming Glue drives a premaster mix into its ceiling on the Clip page's Bark view with Input automated and Auto-Gain switched on at bar 9, Neuro Snap compresses a break on the Multiband page with OTT Depth and the Drive macro automated, and Dispersive Weight runs a reese through a 16-order chirp on the Chirp page with Dispersion and the Drive macro automated.",
+    },
+    gallery: [
+      {
+        src: "/media/crestline/gallery/01-live-session-master.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Streaming Glue",
+        alt: "Crestline in Ableton Live 12 on the Mix track: the premaster mix clip with the Input lane's ramp risen to its +7 dB plateau and the Auto-Gain lane stepping on at bar 9 just ahead of the playhead, and the Streaming Glue editor on the Clip page's Bark 24 view reading −11.1 LUFS short-term",
+      },
+      {
+        src: "/media/crestline/gallery/02-dispersive-weight-chirp.webp",
+        width: 2560,
+        height: 1596,
+        label: "Chirp · Dispersive Weight",
+        alt: "Dispersive Weight on the Chirp page: a 16-order downward chirp at Dispersion 88 %, its group-delay curve peaking near 100 Hz at about 37 ms on a 44 ms scale, beneath the header |H(f)| = 0.00 dB flat, beside Spread, Focus and Sub Anchor, with the reese drawn on the Waveform Horizon",
+      },
+      {
+        src: "/media/crestline/gallery/03-neuro-snap-multiband.webp",
+        width: 2560,
+        height: 1596,
+        label: "Multiband · Neuro Snap",
+        alt: "Neuro Snap on the Multiband page in Precision (256 smp): the 257-tap FIR crossover plot with its splits at 160 Hz and 2.60 kHz, OTT Depth 100 %, Down Ratio 4.00×, Attack 14 ms and Release 85 ms, the Multiband station's three bars showing each band's gain, and the break's hits on the Waveform Horizon",
+      },
+      {
+        src: "/media/crestline/gallery/04-bark-masking-auto-gain.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "Bark 24 · Auto-Gain on",
+        alt: "Detail of the Clip page's Bark 24 view with Auto-Gain on: 24 masking bars from 50 Hz to 15 kHz, green where masked and amber to red in the top three bands, Tonality 23 %, beside Drive, Threshold, Knee, Masking, Clip Mix and Clip Tone, with the stage reading −19.1 LUFS short-term",
+      },
+      {
+        src: "/media/crestline/gallery/05-streaming-glue-limit.webp",
+        width: 2560,
+        height: 1596,
+        label: "Limit · Streaming Glue",
+        alt: "Streaming Glue on the Limit page: the Adaptive 4× limiter's transfer curve bending flat at its ceiling, set to −1.0 dB, in the Precision (256 smp) latency mode, beside Release 90 ms, Stereo Link 100 % and Input +7.0 dB, with the output trace's peaks meeting the ceiling line on the Waveform Horizon",
+      },
+      {
+        src: "/media/crestline/gallery/06-output-levels.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "Output · Auto-Gain on",
+        alt: "Detail of the Output page with Auto-Gain on: sample-peak bars for the input and output, the shave and limiter reductions, momentary −17.7, short-term −18.9 and integrated −14.5 LUFS, and the readout Auto-Gain −7.8 dB · Latency 256 samples (5.33 ms at 48.0 kHz), beside Mix, Input, Output and Ceiling",
+      },
+      {
+        src: "/media/crestline/gallery/07-motion-matrix.webp",
+        width: 2560,
+        height: 1596,
+        label: "Matrix · Streaming Glue",
+        alt: "Streaming Glue's modulation matrix, routes 1 to 16 of 32: Macro 1 (Warmth) to Tilt, High Gain and Output, Macro 2 (Squeeze) to Depth, Mid Down and High Down, Macro 3 (Drive) to Drive +82 %, Clip Tone +70 % and Output −38 %, Macros 4 and 5 to the band gains and Output, and Macro 6 (Disperse) to Dispersion +92 %, each with its amount and response curve",
+      },
+      {
+        src: "/media/crestline/gallery/08-preset-library.webp",
+        width: 2560,
+        height: 1596,
+        label: "Library",
+        alt: "The preset library open over the stage with Streaming Glue selected: the All tab (34 presets) showing 005 to 028, the Init, Bass / OTT, Creative, Drum Bus, Master and Vocal categories, a measured fingerprint beside each preset, and Import, Export, Rename, Move to Trash and Show Folder",
       },
     ],
   },
@@ -201,6 +449,89 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
+  bench: {
+    video: {
+      title: "Bench in Ableton Live 12",
+      badge: "Watch it split",
+      seconds: 36,
+      width: 1920,
+      height: 1080,
+      poster: "/media/bench/bench-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/bench/bench-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/bench/bench-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: dry stems through three factory presets, each on a different split mode, with two macros automated on each. Drum Bus Snap Bench splits a break into sines, transients and noise (Balance and Chirp), Reese Z-Plane Furnace runs a reese's mid band through the Z-Plane shown on the Lane B page (Formant and Morph), and West-Coast Fold Bench shapes the chords through the LUT Lab's drawn curve (Pedal and Morph).",
+    },
+    gallery: [
+      {
+        src: "/media/bench/gallery/01-live-session-stn.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · STN",
+        alt: "Bench in Ableton Live 12 on the break track: the stem's waveform with the automation lanes for macros 5 and 2 (Balance and Chirp), under the Bench window on its Split page",
+      },
+      {
+        src: "/media/bench/gallery/02-drum-bus-snap-stn-split.webp",
+        width: 2560,
+        height: 1596,
+        label: "Drum Bus Snap Bench",
+        alt: "Drum Bus Snap Bench on the Split page in STN mode: the break's spectrum over the Sines, Transients and Noise lanes (LUT-ADAA; Trans Chirp into Pedal Drive; Pedal Drive), the seven station plates, and the 3-way fuzzy STN masks graph beside the Split focus, Morph, Mix and Output values",
+      },
+      {
+        src: "/media/bench/gallery/03-reese-zplane-furnace-lane-b.webp",
+        width: 2560,
+        height: 1596,
+        label: "Reese Z-Plane Furnace",
+        alt: "Reese Z-Plane Furnace on the Lane B page in 3-Band mode: the reese's spectrum over the Low, Mid and High lanes (LUT-ADAA; Z-Plane into Pedal Drive; Bode Shift into 12-Pole Phaser) and the Z-Plane's response graph beside both slots' Amount, Tone and Character values",
+      },
+      {
+        src: "/media/bench/gallery/04-west-coast-fold-lut-lab.webp",
+        width: 2560,
+        height: 1596,
+        label: "West-Coast Fold Bench",
+        alt: "West-Coast Fold Bench on the LUT Lab page in Parallel mode: the chords' spectrum over Bus A, B and C (LUT-ADAA, Pedal Drive, Trans Chirp) and the five-point Fold curve in the Poly-ADAA2 LUT graph beside the LUT drive, Morph and Mix values",
+      },
+      {
+        src: "/media/bench/gallery/05-stn-masks-and-lanes.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "STN masks",
+        alt: "The Split deck up close: the 3-way fuzzy STN masks graph at 64 % focus beside the Split focus, Bus feedback, Morph X and Y, Mix and Output values, under the lane rows and station plates",
+      },
+      {
+        src: "/media/bench/gallery/06-zplane-response.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Z-Plane response",
+        alt: "The Lane B deck up close: the Z-Plane's response graph, its peaks and notches drawn from 35 Hz to 16 kHz, beside each slot's Amount, Tone and Character, Lane gain and Lane width values",
+      },
+      {
+        src: "/media/bench/gallery/07-drawn-lut-curve.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Drawn LUT curve",
+        alt: "The LUT Lab up close: the five-point Fold curve in the Poly-ADAA2 LUT graph, from -1 to +1 in, beside the LUT drive, Lane A amount, tone and character, Morph X and Y, Mix and Output values",
+      },
+      {
+        src: "/media/bench/gallery/08-live-session-lut.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · LUT Lab",
+        alt: "Bench in Ableton Live 12 on the chords track: the stem's waveform with the automation lanes for macros 2 and 4 (Pedal and Morph), under the Bench window on its LUT Lab page",
+      },
+    ],
+  },
   "pole-field": {
     video: {
       title: "Pole Field in Ableton Live 12",
@@ -284,6 +615,89 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
+  ligature: {
+    video: {
+      title: "Ligature in Ableton Live 12",
+      badge: "Watch it modulate",
+      seconds: 39,
+      width: 1920,
+      height: 1080,
+      poster: "/media/ligature/ligature-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/ligature/ligature-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/ligature/ligature-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: the track's clip is empty and Ligature plays its own factory songs through its built-in sound, while arrangement automation launches sections through the Scene parameter and moves two macros per take. Quartz Roller on the Chords page, Rain on Glass's three keys on the Section page (which turns to the Bridge page while each bridge plays), and DnB — Liquid Sunrise's eight-bar bridge on the Bridge page.",
+    },
+    gallery: [
+      {
+        src: "/media/ligature/gallery/01-live-session-roller.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Quartz Roller",
+        alt: "Ligature in Ableton Live 12 on the Quartz Roller track, with the automation lanes for its Scene parameter and Macro 2 (Stab) beside the editor open on the Chords page",
+      },
+      {
+        src: "/media/ligature/gallery/02-chords-quartz-roller.webp",
+        width: 2560,
+        height: 1596,
+        label: "Quartz Roller",
+        alt: "Quartz Roller on the Chords page: the Switch section in Bb minor playing after the stutter slam, its chords drawn as played in the score, and the Chords part's notes with velocity stems and its velocity, length, octave and density values",
+      },
+      {
+        src: "/media/ligature/gallery/03-section-rain-on-glass.webp",
+        width: 2560,
+        height: 1596,
+        label: "Rain on Glass",
+        alt: "Rain on Glass on the Section page: the C Lift section in Ab major, with every section's key on the circle of fifths and the bridges between them, and the Lift macro at 70",
+      },
+      {
+        src: "/media/ligature/gallery/04-bridge-liquid-sunrise.webp",
+        width: 2560,
+        height: 1596,
+        label: "DnB — Liquid Sunrise",
+        alt: "DnB — Liquid Sunrise on the Bridge page: the eight-bar Breakdown → Build bridge from E minor into G major, its eight chords, and what each part plays in each quarter",
+      },
+      {
+        src: "/media/ligature/gallery/05-chords-played-notes.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Chords as played",
+        alt: "The Chords page up close: the part's notes as played with a velocity stem under each, beside its velocity, length, octave, density and strum values and four new takes",
+      },
+      {
+        src: "/media/ligature/gallery/06-circle-of-fifths.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Circle of fifths",
+        alt: "The Section page up close: sections A to D on the circle of fifths in Eb major, F major, Ab major and C minor, joined by their bridges, beside the progression library",
+      },
+      {
+        src: "/media/ligature/gallery/07-bridge-quarters.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Bridge quarters",
+        alt: "The Bridge page up close: the Breakdown → Build chords over each part's play, build, fill or drop in each quarter, beside the E minor to G major arrangement note",
+      },
+      {
+        src: "/media/ligature/gallery/08-live-session-liquid.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Liquid Sunrise",
+        alt: "Ligature in Ableton Live 12 on the Liquid Sunrise track, with the automation lanes for its Scene parameter and Macro 7 (Sparkle) beside the editor open on the Bridge page",
+      },
+    ],
+  },
   cutline: {
     video: {
       title: "Cutline in Ableton Live 12",
@@ -303,7 +717,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         },
       ],
       caption:
-        "Recorded live in Ableton Live 12 at 172 BPM through Cutline’s built-in audition kit and stab synth: the Build macro opens an eight-bar Motion ramp onto Density in Rollers, automation plays the PLAY pad on Amen (a snare roll, double time, a hat roll in triplets), and held Fm(add9) and D♭maj7 chords run through the MIDI Slicer as Stab Chop, Strum / Flam and Break Arp in Slicer: UKG Chord Stabs.",
+        "Recorded live in Ableton Live 12 at 172 BPM through Cutline’s built-in audition kit and stab synth: the Build macro opens an eight-bar Motion ramp onto Density in Rollers, automation plays the PLAY pad on Jungle Break (a snare roll, double time, a hat roll in triplets), and held Fm(add9) and D♭maj7 chords run through the MIDI Slicer as Stab Chop, Strum / Flam and Break Arp in Slicer: UKG Chord Stabs.",
     },
     gallery: [
       {
@@ -325,7 +739,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1600,
         label: "PLAY · Roll",
-        alt: "Amen with Roll held on the snare: the roll’s notes light up on the grid where they land, the PLAY pad draws what Cutline sent, and audition pads for all eight lanes",
+        alt: "Jungle Break with Roll held on the snare: the roll’s notes light up on the grid where they land, the PLAY pad draws what Cutline sent, and audition pads for all eight lanes",
       },
       {
         src: "/media/cutline/gallery/04-midi-slicer.webp",
@@ -364,6 +778,89 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         height: 1440,
         label: "In Live · Slicer",
         alt: "Cutline in Ableton Live 12 slicing a clip of held chords, its Slicer lane stepping at bars 9 and 13 and its Gate lane ramping, as Stab Chop plays D♭maj7 (C#3, F3, G#3, C4) through the 16-step gate",
+      },
+    ],
+  },
+  conduit: {
+    video: {
+      title: "Conduit in Ableton Live 12",
+      badge: "Watch it carve",
+      seconds: 36,
+      width: 1920,
+      height: 1080,
+      poster: "/media/conduit/conduit-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/conduit/conduit-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/conduit/conduit-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: each take routes a second track into Conduit's sidechain while arrangement automation moves two macros. 0-Deg Kick-Sub Lock turns an F1 sub's phase onto an F1 kick on the Sub Phase page with Punch and SubCarve automated, Neuro Break Carve carves a reese against a break on the Field page with Magnet and Air automated, and Chord Curtain Part parts held chords around a centred lead on the Parting page with Focus and Contour automated.",
+    },
+    gallery: [
+      {
+        src: "/media/conduit/gallery/01-live-session-lock.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Lock",
+        alt: "Conduit in Ableton Live 12 on the Sub track, keyed by the Kick track, with the automation lanes for Macro 3 (SubCarve) and Macro 6 (Punch) beside the editor on the Sub Phase page, its radar reading LOCKED 0°",
+      },
+      {
+        src: "/media/conduit/gallery/02-zero-deg-kick-sub-lock-sub-phase.webp",
+        width: 2560,
+        height: 1596,
+        label: "0-Deg Kick-Sub Lock",
+        alt: "0-Deg Kick-Sub Lock on the Sub Phase page: the 0° sub phase radar at Lock 100 % reading LOCKED 0°, the LR4 sub split at 115 Hz, and the Sub Lock, Phase Trim, Coherence and Sub Duck values, with Punch at 80 on the macro bar",
+      },
+      {
+        src: "/media/conduit/gallery/03-neuro-break-carve-field.webp",
+        width: 2560,
+        height: 1596,
+        label: "Neuro Break Carve",
+        alt: "Neuro Break Carve on the Field page at Repel −72 %: the green force-field line dips below 0 dB against the amber key trace of the break, above the Repel Carve detector curve and its Force, Attack, Release and Carve Floor values",
+      },
+      {
+        src: "/media/conduit/gallery/04-chord-curtain-part-parting.webp",
+        width: 2560,
+        height: 1596,
+        label: "Chord Curtain Part",
+        alt: "Chord Curtain Part on the Parting page in Center Out at 92 %: the green curve of the parting applied band by band, beside the Parting, Part Width, Part Floor and Part Slope values",
+      },
+      {
+        src: "/media/conduit/gallery/05-sub-phase-radar-locked.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Sub phase radar",
+        alt: "The Sub Phase page up close: the 0° sub phase radar at Lock 100 % reading LOCKED 0°, the Peer Field Bus panel and the station plates, above the Sub Lock and Sub Split values",
+      },
+      {
+        src: "/media/conduit/gallery/06-force-field-attract.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Force-field at Attract",
+        alt: "The Field page up close with the Magnet macro raised: the force-field header reads Attract +22 % and the green line runs above 0 dB, with the key set to Sidechain",
+      },
+      {
+        src: "/media/conduit/gallery/07-stereo-parting-curve.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Parting curve",
+        alt: "The Parting page up close: Parting 92 %, Floor 250 Hz and Width 185 % over the curve of parting applied per band, beside the Parting, Part Width, Part Floor, Part Slope, Stereo Link and Focus Low values",
+      },
+      {
+        src: "/media/conduit/gallery/08-live-session-carve.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Carve",
+        alt: "Conduit in Ableton Live 12 on the reese track, keyed by the Break track, with the automation lanes for Macro 1 (Magnet) and Macro 8 (Air) beside the editor on the Field page, its force-field at Attract +28 %",
       },
     ],
   },
@@ -469,7 +966,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         },
       ],
       caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: three kits of three Strike Body instances (a snare or anvil, a clap or second snare, and a hat) play a drum-and-bass pattern with no kick. Neuro Crack 185Hz shows the Body page and its measured hit while Live automates Metal and Smack. Mefjus Steel Snap shows the Punch page, with Punch and Tight automated. Kirchhoff Anvil Hit shows the Shell page’s 24 modes, with Metal and Smack automated.",
+        "Recorded live in Ableton Live 12 at 172 BPM: three kits of three Strike Body instances (a snare or anvil, a clap or second snare, and a hat) play a drum-and-bass pattern with no kick. Neuro Crack 185Hz shows the Body page and its measured hit while Live automates Metal and Smack. Steel Snap shows the Punch page, with Punch and Tight automated. Kirchhoff Anvil Hit shows the Shell page’s 24 modes, with Metal and Smack automated.",
     },
     gallery: [
       {
@@ -484,14 +981,14 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1596,
         label: "The hit · Neuro Crack",
-        alt: "Neuro Crack 185Hz on the Body page: the hit as a heat map of frequency over time with the body’s falling pitch drawn on it, the first 12 ms of sum, body, shell and wire lined up, and the Warm 909 pitch-drop curve below",
+        alt: "Neuro Crack 185Hz on the Body page: the hit as a heat map of frequency over time with the body’s falling pitch drawn on it, the first 12 ms of sum, body, shell and wire lined up, and the Warm Sine pitch-drop curve below",
       },
       {
         src: "/media/strike-body/gallery/03-punch-steel-snap.webp",
         width: 2560,
         height: 1596,
         label: "Punch · Steel Snap",
-        alt: "Mefjus Steel Snap on the Punch page: the hit’s heat map above the Disperse and Scoop page, with its group-delay and scoop curves and the Disperse, Corner, Scoop, Punch and Smack values",
+        alt: "Steel Snap on the Punch page: the hit’s heat map above the Disperse and Scoop page, with its group-delay and scoop curves and the Disperse, Corner, Scoop, Punch and Smack values",
       },
       {
         src: "/media/strike-body/gallery/04-shell-kirchhoff-anvil.webp",
@@ -514,7 +1011,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 1920,
         height: 1080,
         label: "Disperse and scoop",
-        alt: "The Punch page up close for Mefjus Steel Snap: a group-delay curve and a scoop curve beside the Disperse, Corner, Scoop, Punch and Smack values",
+        alt: "The Punch page up close for Steel Snap: a group-delay curve and a scoop curve beside the Disperse, Corner, Scoop, Punch and Smack values",
       },
       {
         src: "/media/strike-body/gallery/07-plate-modes.webp",
@@ -884,7 +1381,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         },
       ],
       caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: F minor chords (Fm9, D♭maj7, E♭add9, Cm7) play HyperSaw Cathedral and Formant Choir Drift, and a lead line plays Split Horizon Lead, with two macros automated on each preset. Cathedral shows the bench’s signal path and the Filter 1 page, Choir shows Motion’s LFO 1, and Horizon shows the Matrix.",
+        "Recorded live in Ableton Live 12 at 172 BPM: F minor chords (Fm9, D♭maj7, E♭add9, Cm7) play Saw Stack Cathedral and Formant Choir Drift, and a lead line plays Split Horizon Lead, with two macros automated on each preset. Cathedral shows the bench’s signal path and the Filter 1 page, Choir shows Motion’s LFO 1, and Horizon shows the Matrix.",
     },
     gallery: [
       {
@@ -892,14 +1389,14 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1440,
         label: "In Live · Cathedral",
-        alt: "Valence in Ableton Live 12 on the HyperSaw Cathedral track: a 16-bar clip of F minor chords, with the automation lanes for its Swarm and Motion macros drawn across it",
+        alt: "Valence in Ableton Live 12 on the Saw Stack Cathedral track: a 16-bar clip of F minor chords, with the automation lanes for its Swarm and Motion macros drawn across it",
       },
       {
-        src: "/media/valence/gallery/02-bench-hypersaw-cathedral.webp",
+        src: "/media/valence/gallery/02-bench-saw-stack-cathedral.webp",
         width: 2560,
         height: 1596,
-        label: "Bench · HyperSaw Cathedral",
-        alt: "HyperSaw Cathedral on the Serial 4 route: the HyperSaw, second oscillator, sub and noise emitters feeding Filter 1, Saturate, Filter 2 and Space as drawn light, with the Filter 1 page, a Ladder 24, below",
+        label: "Bench · Saw Stack Cathedral",
+        alt: "Saw Stack Cathedral on the Serial 4 route: the Saw Stack, second oscillator, sub and noise emitters feeding Filter 1, Saturate, Filter 2 and Space as drawn light, with the Filter 1 page, a Ladder 24, below",
       },
       {
         src: "/media/valence/gallery/03-motion-formant-choir-drift.webp",
@@ -921,7 +1418,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 1920,
         height: 1080,
         label: "Filter 1 · Ladder 24",
-        alt: "The Filter 1 page up close for HyperSaw Cathedral: the Ladder 24 response drawn over the spectrum, the cutoff, resonance, envelope and key track tapes, and the filter envelope",
+        alt: "The Filter 1 page up close for Saw Stack Cathedral: the Ladder 24 response drawn over the spectrum, the cutoff, resonance, envelope and key track tapes, and the filter envelope",
       },
       {
         src: "/media/valence/gallery/06-lfo1-sine.webp",

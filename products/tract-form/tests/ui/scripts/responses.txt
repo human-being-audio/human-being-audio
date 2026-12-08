@@ -1,6 +1,6 @@
 # The responses page: Macro 1's first route (slot 13) takes the "Late" shape, its middle point is dragged
 # up (then on up to the straight line, where the response is stored as none), and its depth is dragged; then
-# a matrix row's glyph opens Mod 1's route and "Invert" flips it.
+# a matrix row's glyph opens Pad Y's route and "Invert" flips it.
 focus 8 7
 tick 20
 expect route.13.points 0
@@ -27,12 +27,12 @@ up 681 560
 tick 5
 expect route.13.points 0
 expect route.13.at.0.5 0.5 0.02
-move 1090 515
-down 1090 515
-drag 1110 515
-drag 1127 515
-up 1127 515
-expect route.13.amount -0.4 0.02
+move 1127 515
+down 1127 515
+drag 1100 515
+drag 1080 515
+up 1080 515
+expect route.13.amount 0.145 0.02
 shot responses-macro.png
 focus 8 6
 tick 20
@@ -46,32 +46,32 @@ up 1188 706
 tick 5
 expect route.1.points 2
 expect route.1.at.0 1
-expect route.1.at.1 -1
+expect route.1.at.1 0
 shot responses-mod1.png
 # Wiggling the right end of a straight response leaves it straight (no response, no undo step); a click
 # that snaps onto an end adds nothing.
 focus 8 6
 tick 20
-move 1157 671
-down 1157 671
-up 1157 671
+move 1157 695
+down 1157 695
+up 1157 695
 tick 20
-expect route.14.points 0
+expect route.15.points 0
 move 983 508
 down 983 508
 drag 985 508
 drag 983 509
 up 983 509
 tick 5
-expect route.14.points 0
+expect route.15.points 0
 move 1118 646
 down 1118 646
 up 1118 646
 tick 5
-expect route.14.points 3
+expect route.15.points 3
 move 971 612
 down 971 612
 up 971 612
 tick 5
-expect route.14.points 3
-expect route.14.at.1 1
+expect route.15.points 3
+expect route.15.at.1 1

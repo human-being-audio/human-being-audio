@@ -90,6 +90,19 @@ TEST_CASE("Values print in their unit, and nothing that is not zero reads as zer
     CHECK(hba::core::unitSymbol(Unit::none).empty());
 }
 
+TEST_CASE("A host's round-trip noise about zero reads as zero, and only that", "[core][value-text]") {
+    using hba::core::withoutRoundTripNoise;
+    // Crestline's Output, -24..+12 dB, at 0 dB after a host's float 0..1 round trip.
+    CHECK(formatValueText(withoutRoundTripNoise(7.2e-7, -24.0, 12.0), {Unit::dB, true}) == "+0.0 dB");
+    CHECK(formatValueText(withoutRoundTripNoise(-7.2e-7, -24.0, 12.0), {Unit::dB, true}) == "+0.0 dB");
+    CHECK(formatValueText(withoutRoundTripNoise(-1.0e-8, -1.0, 1.0), {Unit::percent, true}) == "+0.0%");
+    // Small values a control can set still show.
+    CHECK(formatValueText(withoutRoundTripNoise(-0.04, -24.0, 12.0), {Unit::dB, true}) == "-0.04 dB");
+    CHECK(formatValueText(withoutRoundTripNoise(0.0004, -1.0, 1.0), {Unit::percent, true}) == "+0.04%");
+    // A range that starts at zero holds it exactly: its small values are not noise.
+    CHECK(formatValueText(withoutRoundTripNoise(0.004, 0.0, 5000.0), {Unit::ms}) == "0.004 ms");
+}
+
 TEST_CASE("Every unit round-trips: text reads back to a value that prints the same text", "[core][value-text]") {
     const std::vector<ValueStyle> styles{
         {Unit::none},        {Unit::none, true},

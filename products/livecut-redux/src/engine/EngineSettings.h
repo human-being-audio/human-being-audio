@@ -37,7 +37,7 @@ struct Settings {
     Procedure procedure = Procedure::cutProc11;
     int unitsPerBar = 8;
     std::uint32_t seed = 1;
-    double fadeMilliseconds = 0.0;
+    lc::SliceEnvelope sliceEnvelope{};
     double swingPercent = 50.0; // 50..75: the second sixteenth of each pair lands this late
     float accent = 0.0f;
 

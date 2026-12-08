@@ -25,7 +25,7 @@ const manual: ProductManual = {
     {
       title: "Play",
       body: [
-        "The voicing column sets how hits play. VOICE is the choke. Split Sub fades only the ringing hits’ body when a new hit lands, so their shell and wire ring on; Mono fades every ringing hit; Poly 4 chokes nothing. Strike Body plays up to four hits at once, and a fifth takes the oldest, which fades out over 2 ms. KEYS is Kit or Chromatic, and QUALITY oversamples the drive stage 2×, 4× or 8×. SOLO plays one layer alone, whatever the layers’ mutes. A note-off is ignored: a hit plays itself out.",
+        "The voicing column sets how hits play. VOICE is the choke. Split Sub fades only the ringing hits’ body when a new hit lands, so their shell and wire ring on; Mono fades every ringing hit; Poly 4 chokes nothing. Strike Body plays up to four hits at once, and a fifth takes the oldest, which fades out over 2 ms. KEYS is Kit or Chromatic, and QUALITY oversamples the drive stage 2×, 4× or 8×. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step. SOLO plays one layer alone, whatever the layers’ mutes. A note-off is ignored: a hit plays itself out.",
         "In Kit mode, each octave’s C plays Main, C# Ghost, D Rim, and D# and E Roll. Every other key plays Main, and a Main hit softer than GHOST BELOW plays as Ghost. Ghost is quieter and shorter, with a softer click. Rim keeps about a quarter of the body, raises the shell 4.5 semitones, strikes it nearer the edge and lifts the click. Roll is shorter, with a brighter click. In Chromatic mode every key plays Main: C4 at Body Hz and the others transposed, the shell with it.",
         "The four pads strike Main, Ghost, Rim and Roll, from full velocity at the top to a quarter at the bottom; in Kit mode they show each one’s key. Beside them are the performance values. Punch, Tight, Metal and Smack each move a set of other values by fixed amounts, listed below; the pages’ pictures and the controls’ live marks show the values as they play. Force is how hard the hit plays. The matrix’s first route sends Velocity to Force at full depth, so Force follows velocity; remove that route and every hit plays at the Force set.",
         "Punch and Smack are on the Punch page too, and Humanize on the Output page.",
@@ -35,7 +35,7 @@ const manual: ProductManual = {
     {
       title: "Body",
       body: [
-        "The body is the hit’s weight and its note: a tone that starts Drop above Body Hz and falls to it. The wave is Pure Sine, Warm 909 (with some 2nd and 3rd harmonic), Tri-Punch (with some 3rd and 5th) or Sub-Square (a sine driven toward a square). Mute silences the body. START PHASE is where its cycle starts, under a 0.2 ms fade-in so it never clicks; Auto-align sets it.",
+        "The body is the hit’s weight and its note: a tone that starts Drop above Body Hz and falls to it. The wave is Pure Sine, Warm Sine (with some 2nd and 3rd harmonic), Tri-Punch (with some 3rd and 5th) or Sub-Square (a sine driven toward a square). Mute silences the body. START PHASE is where its cycle starts, under a 0.2 ms fade-in so it never clicks; Auto-align sets it.",
         "The display draws the pitch over time, with the body’s level shaded under it. Drop sits where the pitch starts, Drop time where the drop has run out, and Body at its note; drag each. Drop Time is where the drop has fallen to 1/1000 of its depth, whatever Drop Curve’s shape. At 50% the drop is an exponential; lower holds the pitch up and falls late, and higher snaps down early and settles slowly. FM phase-modulates the body with a sine at FM Ratio times its pitch, deepest while the pitch drops.",
       ],
       sections: ["Body"],
@@ -67,7 +67,7 @@ const manual: ProductManual = {
     {
       title: "Drive",
       body: [
-        "DRIVE saturates the whole hit through one of eleven SHAPER curves: Clip, Tube, Buchla, Fold, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier and Soft Bounce. It runs oversampled at Quality, with anti-aliasing. Drive raises the gain into the shaper by up to ×8.5 and mixes in more of the shaped sound, all of it from 74%; below 0.5% the hit passes through. Punch and Smack add to it.",
+        "DRIVE saturates the whole hit through one of eleven SHAPER curves: Clip, Tube, West Fold, Fold, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier and Soft Bounce. It runs oversampled at Quality, with anti-aliasing. Drive raises the gain into the shaper by up to ×8.5 and mixes in more of the shaped sound, all of it from 74%; below 0.5% the hit passes through. Punch and Smack add to it.",
         "The Transfer display draws the curve against a straight line; drag its handle up or down for Drive. OUTPUT is on this page too.",
       ],
       sections: ["Drive"],
@@ -93,119 +93,61 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
     punch:
-      "Hits harder: adds up to 6 semitones to the drop, up to 25% to Drop Curve and shortens Drop Time by up to 35%, and adds to Body FM, the body’s level, Tension, Click, Wire Duck, Scoop and Drive.",
-    tight:
-      "Scales every decay, the body’s, the shell’s and the wire’s: ×0.41 at +100%, ×2.45 at −100%. It shortens or lengthens the room’s ring too.",
+      "Up to 6 semitones more drop, 25% more Drop Curve and 35% less Drop Time, and the body’s level rises with it.",
+    tight: "The room’s ring shortens or lengthens with it too.",
     metal:
-      "Makes the shell more metallic: raises its tune by up to 3.5 semitones and its Tension, Strike Pos, Stretch and Spread, lengthens Shell Decay by up to 35%, lowers Hi Damp, lifts the shell’s level, lowers the body’s and adds Body FM.",
-    smack: "Adds up to 55% to the disperser, 25% to Scoop and 42% to Drive.",
-    force:
-      "How hard the hit plays: every layer’s level, from −12 dB at 0% to full at 100%, and how far the strike bends the shell’s modes. The matrix’s first route makes it the hit’s velocity.",
+      "It also raises Tension, Strike Pos, Stretch and Spread, lengthens Shell Decay by up to 35%, lowers Hi Damp and adds Body FM.",
+    force: "The matrix’s first route makes it the hit’s velocity.",
     bodyHz:
-      "The note the body falls to, shown with its note name. The shell is tuned from it. In Chromatic mode it is the pitch of C4.",
-    bodyWave:
-      "The body’s wave: Pure Sine, Warm 909 (some 2nd and 3rd harmonic), Tri-Punch (some 3rd and 5th) or Sub-Square (a sine driven toward a square).",
-    bodyPhase:
-      "Where the body’s cycle starts, under a 0.2 ms fade-in. Auto-align sets it.",
-    pitchDrop:
-      "How far above Body Hz the body’s pitch starts. Punch adds up to 6 semitones.",
-    pitchCurve:
-      "The drop’s shape: 50% is an exponential, lower holds the pitch up and falls late, higher snaps down early and settles slowly.",
-    pitchTime:
-      "When the drop has fallen to 1/1000 of its depth, whatever its curve. Punch shortens it by up to 35%.",
-    bodyDecay:
-      "How long the body takes to fall 60 dB, before Tight. Ghost, Rim and Roll shorten it.",
-    bodyFm:
-      "How far a sine at FM Ratio phase-modulates the body, deepest while the pitch drops and fading with the body.",
-    bodyFmRatio: "The FM sine’s frequency, as a multiple of the body’s pitch.",
-    bodyLevel: "The body’s level.",
+      "Shown with its note name. In Chromatic mode it is the pitch of C4.",
+    bodyWave: "In order: Pure Sine, Warm Sine, Tri-Punch and Sub-Square.",
+    bodyPhase: "Auto-align sets it.",
+    pitchDrop: "Punch adds up to 6 semitones.",
+    pitchCurve: "Above 50% it settles slowly after the snap.",
+    pitchTime: "It reaches that point whatever its curve.",
+    bodyDecay: "Ghost, Rim and Roll shorten it.",
     shellModel:
-      "The shell’s geometry, which sets the ratios of its 24 modes: Snare Shell, Kirchhoff Plate, Drumhead, Metallic Bar, Hollow Pipe or Glass Bell.",
+      "In order: Snare Shell, Kirchhoff Plate, Drumhead, Metallic Bar, Hollow Pipe and Glass Bell.",
     malletType:
-      "What strikes the shell: Wood Stick, Hard Felt, Metal Hammer, Rim Flam (two strikes 2.2 ms apart), Skin Thump (filtered noise) or Laser Snap (a falling chirp).",
+      "In order: Wood Stick, Hard Felt, Metal Hammer, Rim Flam, Skin Thump (filtered noise) and Laser Snap.",
     shellTune:
-      "The shell’s root against Body Hz, kept within 45 Hz to 4.4 kHz. Metal adds up to 3.5 semitones, and Ghost, Rim and Roll raise it.",
-    shellTension:
-      "How far the strike bends the modes sharp before they settle. Harder hits bend them further.",
-    strikePos:
-      "Where the shell is struck, from the centre, which favours the low modes, to the edge, which favours the higher ones. Rim, Ghost and Roll strike nearer the edge.",
-    shellStretch:
-      "Spreads the modes above the root apart, or squeezes them together below 0.",
-    shellDecay:
-      "How long the shell’s root mode takes to fall 60 dB, before Tight and Metal. Higher modes fall faster, by Hi Damp.",
-    shellDamp: "How much faster the higher modes die than the root.",
-    shellSpread:
-      "Pans the modes alternately left and right; the first two stay in the middle.",
+      "Kept within 45 Hz to 4.4 kHz. Metal adds up to 3.5 semitones, and Ghost, Rim and Roll raise it.",
+    strikePos: "Rim, Ghost and Roll strike nearer the edge.",
+    shellDecay: "Tight and Metal scale it.",
     shellOffsetMs:
-      "Moves the shell against the body by up to 5 ms either way, smoothly. Drag the stage’s Shell lane to set it. Below 0 the other layers are delayed instead, so the hit starts later.",
-    shellInvert:
-      "Flips the shell’s polarity; Invert on the Shell page. Auto-align sets it.",
-    shellLevel: "The shell’s level.",
-    wireColor:
-      "The wire’s noise: Snare Wire (band-passed at Wire Tone), Crushed Metal (stepped through a sample-and-hold first) or Air Sizzle (mostly high-passed).",
-    wireBuzz:
-      "Couples the wire to the ringing shell and body: the more Buzz, the more its level follows theirs.",
+      "It moves smoothly; drag the stage’s Shell lane to set it. Earlier makes the whole hit start later.",
+    shellInvert: "Invert on the Shell page. Auto-align sets it.",
+    wireColor: "In order: Snare Wire, Crushed Metal and Air Sizzle.",
     clickAmt:
-      "The level of the stick’s click. It is part of the wire layer, so Wire Mute and Wire Polarity take it too. Punch adds up to 32%.",
-    clickTone: "The centre of the click’s band-pass.",
-    wireDuck:
-      "How far the wire is turned down at the hit, so the hit lands first. Punch adds up to 22%.",
-    wireDuckMs: "How long the duck takes to let the wire back to within 0.1%.",
-    wireTone:
-      "Where the wire’s band sits; Crushed Metal’s sample-and-hold steps at 1.4 times it.",
-    wireDecay:
-      "How long the wire takes to fall 60 dB, before Tight. Ghost, Rim and Roll shorten it.",
-    wireWidth:
-      "Spreads the wire’s noise, from the same on both sides at 0 to independent left and right at 100%.",
+      "The click is part of the wire layer, so Wire Mute and Wire Polarity take it too. Punch adds up to 32%.",
+    wireDuck: "Punch adds up to 22%.",
+    wireTone: "Crushed Metal’s sample-and-hold steps at 1.4 times it.",
+    wireDecay: "Ghost, Rim and Roll shorten it.",
     wireOffsetMs:
-      "Moves the wire and click against the body by up to 5 ms either way, smoothly. Drag the stage’s Wire lane to set it. Below 0 the other layers are delayed instead, so the hit starts later.",
-    wireInvert:
-      "Flips the polarity of the wire and the click; Invert on the Wire page. Auto-align sets it.",
-    wireLevel: "The wire’s level.",
+      "It moves smoothly; drag the stage’s Wire lane to set it. Earlier makes the whole hit start later.",
+    wireInvert: "Invert on the Wire page. Auto-align sets it.",
     humanize:
-      "Varies each hit’s pitch by up to ±0.35 semitone, its decays by up to ±14% and its strike position by up to ±10%. At 0 every hit is identical. The stage’s picture and the WAV bounce leave it out.",
-    disperserAmt:
-      "How many of the disperser’s eight all-pass pairs are in, from none to all. Smack adds up to 55%.",
-    disperserHz: "Where the disperser’s pairs work; CORNER on the Punch page.",
+      "At 0 every hit is identical. The stage’s picture and the WAV bounce leave it out.",
+    disperserAmt: "Smack adds up to 55%.",
+    disperserHz: "CORNER on the Punch page.",
     drive:
-      "How hard the whole hit drives the shaper, up to ×8.5 gain, and how much of the shaped sound is mixed in. Punch and Smack add to it.",
-    driveModel: "Which of the eleven shaper curves Drive goes through.",
-    scoopAmt:
-      "Cuts 380 Hz and lifts 6.2 kHz above 0, lifts 380 Hz and cuts 6.2 kHz below it. Off within 1% of 0. Punch and Smack add to it.",
-    roomAmt:
-      "The room’s level and how long it rings. Off below 0.3%. A full-depth route sweeps its whole range.",
-    subMono:
-      "Sums the hit below 120 Hz to mono, through a 24 dB/octave crossover.",
-    limiter:
-      "Holds the output under −0.35 dBFS, peaks between samples included. Off, a soft guard keeps peaks under +1.9 dBFS.",
-    outputDb: "The level into the limiter.",
-    "env{n}Time":
-      "How long the envelope takes to play its drawn curve once from the hit; then it holds its last point.",
-    lfoShape:
-      "The LFO’s wave. Steps plays eight steps a cycle, Custom plays the drawn curve, and Drift eases to a new random level each cycle.",
-    lfoMode:
-      "Sync follows the host; Retrig restarts on each hit; Free runs on its own clock; Free R restarts it on each hit.",
-    lfoRate:
-      "The LFO’s cycle in bars and note values, in the Sync and Retrig modes.",
-    lfoHz: "The LFO’s rate in the Free modes.",
-    lfoPhase: "Where the LFO’s cycle starts.",
+      "It also sets how much of the shaped sound is mixed in. Punch and Smack add to it.",
+    scoopAmt: "Off within 1% of 0. Punch and Smack add to it.",
+    roomAmt: "Off below 0.3%. A full-depth route sweeps its whole range.",
+    subMono: "Through a 24 dB/octave crossover.",
+    lfoShape: "Drift eases to a new random level each cycle.",
     keyTrack:
-      "Kit: each octave’s C, C#, D, and D# and E play Main, Ghost, Rim and Roll, and other keys Main. Chromatic: every key plays Main, transposed from Body Hz at C4. KEYS on the Play page.",
-    ghostBelow:
-      "In Kit mode, a Main hit softer than this plays as Ghost. At 0 it never does.",
-    chokeMode:
-      "Split Sub fades only the ringing hits’ body; Poly 4 chokes nothing; Mono fades every ringing hit. VOICE on the Play page.",
-    quality:
-      "The drive stage’s oversampling. Presets, Undo and A/B leave it alone.",
+      "In Kit, each octave’s C and the keys above E play Main. KEYS on the Play page.",
+    chokeMode: "VOICE on the Play page.",
+    quality: "Presets, Undo and A/B leave it alone.",
     bypass:
-      "The host’s bypass switch, not shown in the editor. On, Strike Body is silent and its hits hold. Presets, Undo, A/B and the WAV bounce leave it alone.",
-    bodyMute: "Silences the body; Mute on the Body page.",
-    shellMute: "Silences the shell; Mute on the Shell page.",
-    wireMute: "Silences the wire and the click; Mute on the Wire page.",
-    layerSolo:
-      "Plays one layer alone, Body, Shell or Wire, whatever the mutes. SOLO on the Play page.",
+      "The host’s bypass switch, not shown in the editor. Presets, Undo, A/B and the WAV bounce leave it alone.",
+    bodyMute: "Mute on the Body page.",
+    shellMute: "Mute on the Shell page.",
+    wireMute: "Mute on the Wire page.",
+    layerSolo: "SOLO on the Play page.",
   },
 };
 

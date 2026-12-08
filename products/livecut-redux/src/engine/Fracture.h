@@ -8,6 +8,8 @@
 #include "engine/ImpactEffects.h"
 #include "engine/Primitives.h"
 
+#include <lc/slice_envelope.h>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -157,7 +159,10 @@ struct FractureCutContext
     std::uint64_t transportEpoch = 0;
     std::uint64_t ordinal = 0; // new-family outer cuts since render reset, across phrases
     int outputFrames = 0;
-    int fadeFrames = 1;
+    int declickFrames = 0;
+    int attackFrames = 0;
+    int releaseFrames = 0;
+    lc::SliceCurve curve = lc::SliceCurve::smooth;
     bool reverse = false;
     bool completeTapeSource = false;
 };

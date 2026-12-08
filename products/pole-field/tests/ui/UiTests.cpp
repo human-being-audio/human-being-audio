@@ -329,3 +329,35 @@ TEST_CASE("The keyboard and a screen reader reach the Filter page's Magnitude an
     CHECK(phase->keyPress(visage::KeyEvent(visage::KeyCode::Left, 0, true)));
     CHECK_FALSE(phase->keyPress(visage::KeyEvent(visage::KeyCode::A, 0, true)));
 }
+
+TEST_CASE("The Imprint page's cube button says whether the Imprint Cube plays, to the eye and a screen reader",
+          "[ui][host]") {
+    pf::ui::FakeModel model;
+    pf::ui::Editor editor(model);
+    auto& shell = editor.shell();
+    shell.openOffscreen(pf::ui::kDefaultWidth, pf::ui::kDefaultHeight);
+    model.set(pf::ParamId::cube, 0.0f);
+    editor.setFocus(5);
+    shell.advance(10);
+    const auto find = [&shell](const std::string& name) -> hba::ui::ActionControl* {
+        hba::ui::ActionControl* found = nullptr;
+        std::function<void(visage::Frame&)> visit = [&](visage::Frame& parent) {
+            for (auto* frame : parent.children()) {
+                if (!frame->isVisible())
+                    continue;
+                if (auto* action = dynamic_cast<hba::ui::ActionControl*>(frame); action && frame->name() == name)
+                    found = action;
+                visit(*frame);
+            }
+        };
+        visit(shell.rootFrame());
+        return found;
+    };
+    auto* use = find("Use the Imprint Cube");
+    REQUIRE(use != nullptr);
+    use->activate();
+    shell.advance(2);
+    CHECK(model.get(pf::ParamId::cube) == static_cast<float>(pf::kNumCubes - 1));
+    CHECK(find("Use the Imprint Cube") == nullptr);
+    CHECK(find("Imprint Cube in use") != nullptr);
+}

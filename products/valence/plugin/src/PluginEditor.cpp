@@ -11,9 +11,9 @@ hba::host::StudioAboutConfig aboutConfig() {
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::valence_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::valence_mark_on_dark_svg.data;
     cfg.monogramSize = static_cast<std::size_t>(ui::brand::valence_mark_on_dark_svg.size);
-    cfg.accessibilitySuffix = ". Dual-filter HyperSaw and wavetable polyphonic synthesizer.";
-    cfg.headline = "Dual-filter HyperSaw & wavetable poly-synth";
-    cfg.body = "16 voices of HyperSaw, wavetable, WavePWM, Grain and TZFM with drag-and-drop User WAV tables, "
+    cfg.accessibilitySuffix = ". Dual-filter saw-stack and wavetable polyphonic synthesizer.";
+    cfg.headline = "Dual-filter saw-stack & wavetable poly-synth";
+    cfg.body = "16 voices of Saw Stack, wavetable, WavePWM, Grain and TZFM with drag-and-drop User WAV tables, "
                "through dual ZDF filters and 17-mode ADAA2 saturation. Every control can be modulated: drag a "
                "source onto it. Drawn LFO shapes, phaser, chorus, tape delay and reverb.";
     return cfg;

@@ -1,3 +1,4 @@
+#include "pf/param_help.h"
 #include "pf/params.h"
 
 #include <hba/core/param_reference.h>
@@ -51,8 +52,22 @@ std::string sectionOf(const pf::ParamSpec& spec, std::size_t) {
 TEST_CASE("The parameter reference matches the table", "[reference]") {
     const std::string json = hba::core::parameterReferenceJson(
         "pole-field", pf::kParams, [](const pf::ParamSpec& spec, float value) { return pf::formatValue(spec, value); },
-        sectionOf);
+        sectionOf, [](const pf::ParamSpec& spec) { return hba::core::describe(pf::kParamHelp, spec.key); });
     const std::string problem = hba::core::checkParameterReference(PF_PARAMETER_REFERENCE, "pole-field", json);
     INFO(problem);
     CHECK(problem.empty());
+}
+
+TEST_CASE("A host's float round trip leaves every parameter's text as it was", "[reference]") {
+    for (const auto& problem : hba::core::roundTripTextProblems(
+             pf::kParams, [](const pf::ParamSpec& s, float v) { return pf::toNormalised(s, v); },
+             [](const pf::ParamSpec& s, float n) { return pf::fromNormalised(s, n); },
+             [](const pf::ParamSpec& s, float v) { return pf::formatValue(s, v); },
+             [](const pf::ParamSpec& s, const std::string& text) { return pf::parseValueText(s, text); }))
+        FAIL_CHECK(problem);
+}
+
+TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
+    for (const auto& problem : hba::core::helpProblems(pf::kParams, pf::kParamHelp))
+        FAIL_CHECK("pf/param_help.h: " << problem);
 }

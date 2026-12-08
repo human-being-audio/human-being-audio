@@ -12,8 +12,10 @@ import lineage from "../../products/lineage/docs/parameters.json" with { type: "
 import livecutRedux from "../../products/livecut-redux/docs/parameters.json" with { type: "json" };
 import poleField from "../../products/pole-field/docs/parameters.json" with { type: "json" };
 import prismVein from "../../products/prism-vein/docs/parameters.json" with { type: "json" };
+import recoil from "../../products/recoil/docs/parameters.json" with { type: "json" };
 import remanence from "../../products/remanence/docs/parameters.json" with { type: "json" };
 import strikeBody from "../../products/strike-body/docs/parameters.json" with { type: "json" };
+import tessera from "../../products/tessera/docs/parameters.json" with { type: "json" };
 import torusGlide from "../../products/torus-glide/docs/parameters.json" with { type: "json" };
 import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
 import valence from "../../products/valence/docs/parameters.json" with { type: "json" };
@@ -33,8 +35,10 @@ import lineageManual from "./manuals/lineage.ts";
 import livecutReduxManual from "./manuals/livecut-redux.ts";
 import poleFieldManual from "./manuals/pole-field.ts";
 import prismVeinManual from "./manuals/prism-vein.ts";
+import recoilManual from "./manuals/recoil.ts";
 import remanenceManual from "./manuals/remanence.ts";
 import strikeBodyManual from "./manuals/strike-body.ts";
+import tesseraManual from "./manuals/tessera.ts";
 import torusGlideManual from "./manuals/torus-glide.ts";
 import tractFormManual from "./manuals/tract-form.ts";
 import valenceManual from "./manuals/valence.ts";
@@ -49,6 +53,8 @@ export interface ContinuousParameter {
   max: string;
   default: string;
   automatable: boolean;
+  // The plug-in's own sentence for it, from its parameter table: the editor's hover text.
+  description?: string;
 }
 
 export interface ChoiceParameter {
@@ -59,6 +65,7 @@ export interface ChoiceParameter {
   choices: readonly string[];
   default: string;
   automatable: boolean;
+  description?: string;
 }
 
 export type ParameterSpec = ContinuousParameter | ChoiceParameter;
@@ -79,6 +86,8 @@ export interface ProductManual {
   quickStart: readonly string[];
   layout: readonly string[];
   pages: readonly ManualPageSection[];
+  // What the manual says of a parameter (or a numbered family) beyond the plug-in's own sentence in its
+  // parameter table; for a parameter the table does not describe yet, all of it.
   parameters: Record<string, string>;
   // Who and what the plug-in is built from and under which licences. Installers carry the manual, not the
   // product's README, so these are how the people who run it learn them.
@@ -101,6 +110,7 @@ interface RawParameterSpec {
   choices?: readonly string[];
   default: string;
   automatable: boolean;
+  description?: string;
 }
 
 interface RawParameterReference {
@@ -109,6 +119,8 @@ interface RawParameterReference {
 }
 
 const normalizeParameter = (raw: RawParameterSpec): ParameterSpec => {
+  const described =
+    raw.description === undefined ? {} : { description: raw.description };
   if (raw.kind === "continuous") {
     return {
       automatable: raw.automatable,
@@ -119,6 +131,7 @@ const normalizeParameter = (raw: RawParameterSpec): ParameterSpec => {
       min: raw.min ?? "",
       name: raw.name,
       section: raw.section,
+      ...described,
     };
   }
   return {
@@ -129,6 +142,7 @@ const normalizeParameter = (raw: RawParameterSpec): ParameterSpec => {
     kind: raw.kind === "toggle" ? "toggle" : "choice",
     name: raw.name,
     section: raw.section,
+    ...described,
   };
 };
 
@@ -156,8 +170,10 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   "livecut-redux": normalizeReference(livecutRedux),
   "pole-field": normalizeReference(poleField),
   "prism-vein": normalizeReference(prismVein),
+  recoil: normalizeReference(recoil),
   remanence: normalizeReference(remanence),
   "strike-body": normalizeReference(strikeBody),
+  tessera: normalizeReference(tessera),
   "torus-glide": normalizeReference(torusGlide),
   "tract-form": normalizeReference(tractForm),
   valence: normalizeReference(valence),
@@ -179,8 +195,10 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   "livecut-redux": livecutReduxManual,
   "pole-field": poleFieldManual,
   "prism-vein": prismVeinManual,
+  recoil: recoilManual,
   remanence: remanenceManual,
   "strike-body": strikeBodyManual,
+  tessera: tesseraManual,
   "torus-glide": torusGlideManual,
   "tract-form": tractFormManual,
   valence: valenceManual,
@@ -193,11 +211,22 @@ export const manualPath = (slug: string): string =>
 // manual describes the six modulators' fields once.
 export const familyKey = (id: string): string => id.replace(/\d+/u, "{n}");
 
-export const describe = (
+// What the manual says beyond the parameter's own sentence.
+export const moreAbout = (
   manual: ProductManual | undefined,
   id: string
 ): string | undefined =>
   manual?.parameters[id] ?? manual?.parameters[familyKey(id)];
+
+// The plug-in's sentence for a parameter, then what the manual adds.
+export const describe = (
+  manual: ProductManual | undefined,
+  parameter: ParameterSpec
+): string | undefined => {
+  const parts = [parameter.description, moreAbout(manual, parameter.id)];
+  const text = parts.filter((part) => part !== undefined).join(" ");
+  return text === "" ? undefined : text;
+};
 
 // The reference's parameters grouped by the page or section the editor shows them on, in the table's order.
 export const referenceSections = (

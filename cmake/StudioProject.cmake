@@ -38,6 +38,10 @@ macro(hba_product_setup ns)
     set(CMAKE_CXX_STANDARD 20)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
     set(CMAKE_CXX_EXTENSIONS OFF)
+    # Windows: every target, JUCE, Visage and each CPM dependency included, links the C and C++ runtimes statically,
+    # so a plug-in or app needs no Visual C++ Redistributable. The MSVC headers stop a link that mixes in a DLL-runtime
+    # C++ object (LNK2038), and windows-test.ps1 fails an installed binary that imports the runtime.
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
     cmake_dependent_option(${ns}_BUILD_PLUGIN "Build the interface and the plugin (fetches JUCE and Visage)" ON
         "PROJECT_IS_TOP_LEVEL;NOT HBA_RTSAN;NOT HBA_ENGINE_ONLY" OFF)
@@ -61,6 +65,7 @@ endmacro()
 macro(hba_add_plugin_modules)
     hba_add_visage()
     hba_add_juce()
+    hba_add_clap_juce_extensions()
     add_subdirectory("${HBA_STUDIO_ROOT}/modules/visage-ui" "${PROJECT_BINARY_DIR}/studio-visage-ui")
     add_subdirectory("${HBA_STUDIO_ROOT}/modules/plugin-host" "${PROJECT_BINARY_DIR}/studio-plugin-host")
 endmacro()
@@ -90,7 +95,10 @@ macro(hba_product_tests ns)
         add_subdirectory(tests)
         get_property(_hba_plugin DIRECTORY PROPERTY HBA_PLUGIN)
         if(_hba_plugin)
-            add_executable(hba_program_tests "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/ProgramListTests.cpp")
+            add_executable(hba_program_tests "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/ProgramListTests.cpp"
+                                             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/AboutTests.cpp"
+                                             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/MidiLearnTests.cpp"
+                                             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/HostFormatTests.cpp")
             hba_build_for_host_only(hba_program_tests)
             target_link_libraries(hba_program_tests PRIVATE ${_hba_plugin} Catch2::Catch2WithMain)
             catch_discover_tests(hba_program_tests DISCOVERY_MODE PRE_TEST)

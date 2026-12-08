@@ -4,7 +4,7 @@ What was captured, what worked, and what to watch for. Window sizes are the plug
 title bar; positions are where the sets put it (right half of a 2560x1440 display).
 
 ## Livecut Redux (PR #100, re-cut #103; re-shot on the studio kit 2026-12-02)
-- Effect on an audio track playing the license-clean break (`stem-break.wav`, an Amen-style break from the showcase
+- Effect on an audio track playing the license-clean break (`stem-break.wav`, a jungle break from the showcase
   StudioDrumKit). It cuts only while the transport plays, so no gate. No sidechain bus: lane offset 1. The Pad and
   Classic surfaces are gone (PR #146); the editor is the kit's stage over deck pages.
 - preset2state exists (`scripts/preset2state/livecut-redux.cpp`): `@name`, `@modMatrix`, `@macroNames`,
@@ -12,7 +12,7 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   `livecutState="3"` (profiles.json sets it; without it the plug-in loads defaults) plus `presetName`, `modMatrix`,
   `macroNames` and a `LivecutModCurves` child; `dropUnknownParams` strips the QA set's old PARAMs.
 - Macros are host parameters 0-7 (`macro1`..`macro8`) and rest at 0 in every preset, so the set automates them.
-  Takes: Amen 172 Chopper (Chop, Repeat) on the Cut page; WarpCut Drill (Slices, Warp) on the Shape page; Rush Drop,
+  Takes: Break 172 Chopper (Chop, Repeat) on the Cut page; WarpCut Drill (Slices, Warp) on the Shape page; Rush Drop,
   a Perform preset (Push, Grit), on the Matrix page. The Cut page's tab follows the preset's procedure.
 - Kit editor 1280x800 (window 1280x819) at (1240, 540), title "Livecut Redux/Break"; background 0x09090b, accent
   #f97b43. The deck stations (Phrase, Cut, Shape, Glitch, Impact, Texture, Resonance, Output) are AX buttons; the
@@ -24,6 +24,40 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   largest offset).
 - Close-shot captions (width 480) cover the editor's left text column; make_gallery/captions accept `trim` and
   `width`.
+
+## Diptych (2026-12-07) — effect on dry stems; no QA set, the device is cloned from Pole Field
+- Takes (172 BPM, 16 bars, one Diptych on an audio track, two macros automated; `cfg/gen_sets.py` in the work dir):
+  `ladder` reese + 002 Hot Ladder (Serial, a driven Ladder 24 at 1.50 kHz into a Ladder 6 at 9.00 kHz; Close `macro1`,
+  Reso `macro2`), `choir` saw fifths + 033 Twin Choir (Left/Right, Vowel at 300 Hz left and 1.40 kHz right; Vowel
+  `macro1`, Chew `macro2`, which scales Mod 3, a 1/8 sine, onto both cutoffs through the matrix's `via`), `halo` chords +
+  023 Halo Sides (Mid/Side, LP 12 on the mid, Comb- at 900 Hz on the side; Halo `macro2`, Sweep `macro5`, the Motion
+  depth). Macros are host parameters `macro1`..`macro8`, resting at 0. Rejected: Slow Tide on the reese (its linked
+  high-pass thins the bass for two of every four bars) and Jet Stream.
+- profiles.json: `cloneFrom` Pole Field, root `Diptych`, `nameAttr` `presetName`, lane offset 4 (the sidechain bus).
+  State: root attributes `presetName`, `modMatrix` and `macroNames` and a `DiptychModCurves` child with
+  `lane1Curve..lane4Curve`; preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane4Curve`.
+- Editor 1280x800 pt (window 1280x819 at (1240, 540), captured at 2560x1638), title `Diptych/<track>`; background
+  0x09090b, accent #b1a936 (sampled); Filter 2 is drawn in lilac. It opens on the Filter 1 station. The station plates
+  (Filter 1, Filter 2, Circuit, Follow, Output) are AX buttons (Circuit was element [16] of the plug-in window); the
+  Motion tabs are raw clicks in the window frame: M1 (806, 97), Matrix (1198, 97). Pages shown: Motion Mod 1 (ladder),
+  Circuit (choir), Motion Matrix (halo).
+- On load Live shows the set's automation as overridden (grey envelopes, Re-Enable Automation lit): AX-press
+  "Re-Enable Automation" (element [25] of Live's main window in Live 12.4.16) before the take and confirm the
+  envelopes are red. Cause not found; the Prism Vein and Continuum sets do not do this.
+- In Live a Filter Level of 0 dB reads "+0.0000007 dB" on the Filter 1/2 pages (the offline snapshot shows 0.0), a
+  product display bug, so Hot Ladder was recorded on the Motion page instead.
+- Live's browser was open and wide (its Name column lists third-party vendors), so the wide and session crops start
+  right of it: video `wide` [1136, 481, 3984, 2241] (mov frames), gallery `session` [1136, 419, 3984, 2241] (snap
+  composites, 62 px higher). They lose the ruler but keep both automation lanes and the whole plug-in window. Badge
+  masks: the active plug-in window's title bar is lighter than Livecut's 0x2f2d2c, so that colour showed as a dark
+  patch: video [[2492, 1078, 140, 40, "0x363334"]], gallery [[2480, 1012, 160, 44, "0x3d3b3b"], [2480, 1056, 160, 4,
+  "0x09090b"]] (the composite badge runs to y 1057, four rows past Livecut's mask; the second box paints the editor's
+  top rows back to its background). Sample the title bar in a frame before reusing either.
+- No 1:1 detail of this editor is clean on all four edges: the stage (response graph and Circuit panel) and the deck
+  page together are taller than 1080 px and the graph spans the width. Used: ladder (640, 278) (the graph's header and
+  its left end cut), choir (640, 0) (the graph's "SMALL SIGNAL" heading cut at the left, the Circuit page's graph top
+  at the bottom), halo (576, 520) (the full sixteen-route list and the macro bar from Dark; the stage cut at the top).
+- Halo Sides is wide by design: L/R correlation -0.5 and the side 5 dB over the mid in the take, so it thins in mono.
 
 ## Tract Form (PR #101; re-shot on the studio kit 2026-12-02)
 - Bass alone, no drums (the founder wants the instrument audible): a MIDI clip of the showcase lines
@@ -40,6 +74,37 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   captions, computed). It opens on the Play station; the Motion tabs (Mod 1.. Matrix) are at y 99 in the window frame:
   Mod 1 x 611, Mod 2 x 662, Matrix x 1218. The stations (Play, Voices, Tract, Fold, Filter, Sculpt, Sub, Output) are at
   y about 449, x 211, 333, 456, 579, 701, 824, 946, 1069. Same macOS 27 badge masks as Livecut; details at (640, 520).
+
+## Bench (2026-12-08) — effect on dry stems; no QA set, the device is cloned from Livecut Redux
+- STN / 3-Band / M/S + Sub / Parallel split into three lanes of two module slots, then master and limiter. Editor
+  1280x800 pt (window 1280x819 at (1240, 540), captured at 2560x1638), title `Bench/<track>`; background 0x09090b,
+  accent #1eb0f8 (OKLCH hue 238 through `oklchArgb`). It always opens on the Split page. The station plates are raw
+  clicks (no AX node, confirmed in Live) at window y 453: Split 109, Lane A 286, Lane B 463, Lane C 640, LUT Lab 817,
+  Master 994, Motion 1171; the stage's lane rows also open a lane page.
+- Takes (172 BPM, 16 bars, one Bench on an audio track, two macros automated; set specs in the work dir's `cfg/`):
+  `stn` break + 13 Drum Bus Snap Bench on the Split page (Balance `macro5`: sines down, transients and noise up;
+  Chirp `macro2`, the transient lane's Trans Chirp), `lane` reese + 07 Reese Z-Plane Furnace on the Lane B page
+  (Formant `macro2`, Morph `macro4`), `lut` chords + 30 West-Coast Fold Bench on the LUT Lab page (Pedal `macro2`,
+  capped at 0.6 because it turns fizzy above; Morph `macro4`). Macros are host parameters `macro1`..`macro8`, resting
+  at 0. Rejected: Chirp macros on pads (no change), Bode Shift and SAV presets on the chords (chroma r under 0.3).
+- profiles.json: `cloneFrom` Livecut Redux, `cid` `ABCDEF01-9182FAEB-48626D75-426E6368`, root `Bench`, `nameAttr`
+  `BenchPresetName`, lane offset 1. State: root attributes `modMatrix`, `macroNames` (one per line), `lutCurve`,
+  `lane1Curve..lane6Curve` (no child node, no version). preset2state prints Quality and Audition at their defaults
+  (applyPreset skips them; a non-zero Audition plays the built-in loop instead of the track).
+- bn-render only plays built-in loops; to measure a preset on a stem, run `bn::Engine` directly (the work dir's
+  `tools/stem_render.cpp`). Offline the takes ran +3 to +5 dB over dry with the limiter holding -0.3 dB.
+- On load Live shows the set's automation as overridden, as for Diptych: AX-press "Re-Enable Automation" (element
+  [25] in Live 12.4.16) before the take and confirm the envelopes are red. Screen Sharing took focus back after the
+  wrench clicks; re-activating Live with `open -a` until `lsappinfo` names it brought it back.
+- Live's browser was open, so the wide and session crops are Diptych's: video `wide` [1136, 481, 3984, 2241],
+  gallery `session` [1136, 419, 3984, 2241]. Badge masks were sampled per take, as for Diptych (the stn window was
+  inactive, so its title bar is darker): video [[2492, 1078, 140, 40, "0x2a2829"]] (all wide shots are stn); gallery
+  lut [[2490, 1018, 142, 39, "0x3d3b3b"], [2490, 1057, 142, 3, "0x09090b"]], stn the same with "0x302e2d" (Diptych's
+  2480/1012 box stuck out above the window's rounded corner as a square step).
+- No 1:1 detail is clean on all edges: every 1920x1080 crop of the 2560x1600 editor holds the lane rows and the deck,
+  which span the width. All three use (640, 520), which keeps the deck graph and every value tape whole and cuts the
+  slot-1 names and the deck's left text at the left edge. The Lane B deck title is truncated by the editor itself
+  ("...(DRIVE/VOICING/FOLI") and sits in every crop of that page.
 
 ## Pole Field (PR #104; re-shot on the studio kit 2026-12-02)
 - Effect on long-note stems: reese (Ocean Phase Halo, Morph page), chords (Free Drift Choir, Motion 1 page), saw
@@ -67,9 +132,39 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   the plug-in window at y 1080 (the log's rect), the snap composites at y 1014: use a different mask y for each.
 - The Choir take started late (Stop/Stop/Play sent after a screenshot), leaving 12.6 bars: cut only bars 1-12 of it.
 
+## Ligature (2026-12-08) — a MIDI generator that plays its own song; no QA set, the device is cloned from Datum
+- The track's clip stays empty: Ligature plays its factory song through its built-in sound (Sound = Studio, the
+  default; Click off). Sections are launched by automating **Scene** (a choice -, A-D; lane values 0, 0.29, 0.5, 0.71,
+  1.0, steps 0.01 beat long), which launches only while the host plays: Land = Phrase times each bridge to land on a
+  4-bar boundary. Nothing sounds while Live is stopped, so no gate is needed, but never click a chord (it auditions),
+  a strip launch/fire button or the editor's play before a take: each starts its own preview clock.
+- Takes (172 BPM, 16 bars, Scene + two macros; set specs and `gen_sets.py` in the work dir's `cfg/`):
+  `roller` 16 Quartz Roller on the Chords page (B at beat 17: a one-bar Stutter slam at bar 8, Bb minor Switch at 9,
+  two-bar Hexatonic pole at 11, G minor Roller at 13; Stab `macro2`, Build `macro6`); `rain` 17 Rain on Glass on the
+  Section page (B at 17, C at 33: Eb major, Pivot chord, F major at 9, Backdoor, Ab major Lift at 13; Rain `macro1`,
+  Lift `macro2`); `liquid` 38 "DnB — Liquid Sunrise" on the Bridge page (B at beat 6: E minor 1-4, the eight-bar
+  Breakdown → Build 5-12, G major at 13; Sparkle `macro7`, Lift `macro1`). The work dir's `tools/lg-take` renders a
+  take offline with the same launches and macro lanes and prints each bar's item, key and level.
+- profiles.json: `cloneFrom` Datum (stereo out plus a disabled sidechain input, so lane offset 4; confirmed in Live:
+  the lanes read Scene, Macro N), `cid` `ABCDEF01-9182FAEB-48626D75-4C677472`, root `Ligature`, `nameAttr`
+  `presetName`, `setAttrs` format 2 (without it the default song loads). The song JSON rides in the root's `song`
+  attribute; preset2state prints it on one line as `@song`.
+- Editor 1280x800 pt (window 1280x819 at (1240, 540), stills 2560x1638), title `Ligature/<song>`; background 0x09090b,
+  accent #ad8dfe (OKLCH hue 295). It opens on Harmony with no tab row. Pages open from the stage (window points): a
+  part's lane header (Chords at (45, 329)); the score header (60, 191) for Section, which turns Follow off, so click
+  Follow (725, 92) after it and the deck follows into the Bridge page while each bridge plays. The top bar shows the
+  host program number (Quartz Roller 030, Rain on Glass 031, Liquid Sunrise 014), not the file number.
+- Live's browser was open, so the crops are Diptych's: video `wide` [1136, 481, 3984, 2241], gallery `session`
+  [1136, 419, 3984, 2241]. Badge masks sampled on these takes: video [[2492, 1080, 116, 38, "0x363334"]] (the badge
+  is grey there, x 2496-2599); gallery [[2492, 1018, 140, 38, "0x3d3b3b"], [2492, 1056, 140, 1, "0x000000"], [2492,
+  1057, 140, 1, "0x070708"]] (purple, down to y 1057). Full views trim 4.
+- Details at (580, 520): the deck's graph and values, macro cells 3-8 and the right-hand chord/LAND readout whole; the
+  deck's left title and text are cut at the left edge (no 1920-wide crop of a 2560-wide deck avoids that).
+- The takes came in at -34.8 LUFS raw; finish_video.sh's +19.3 dB brought them to -15.5 with peaks at -2.9 dBFS.
+
 ## Cutline (PR #105; re-shot on the studio kit 2026-12-01) — examples/cutline
 - MIDI track; its audition kit (drums) and 8-voice stab synth (MIDI Slicer) make the sound. Takes: Rollers on the
-  Groove page with Build (Macro 3, which opens Motion 1's eight-bar ramp onto Density) and Scene automated; Amen on
+  Groove page with Build (Macro 3, which opens Motion 1's eight-bar ramp onto Density) and Scene automated; Jungle Break on
   the Play page with padTouch/padProgram/padX/padY; Slicer: UKG Chord Stabs on the Slicer page over a clip of held
   Fm(add9) and D♭maj7 chords, with slicerStyle and gateLen automated.
 - Kit editor 1280x800 (window 1280x819) at (1240, 540); background 0x09090b, accent #7ea2f4. Its state needs
@@ -82,6 +177,85 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   (padProgram 0.2 played Repeat, not Roll; scene 1/3 happened to work). Mid-band values: padProgram Repeat 0,
   Roll .22, Density .42, Rate .62, Drop .81, Fill 1; slicerStyle Stab Chop 0, Strum / Flam .3, Break Arp .55.
 - The Play page's Repeat program draws its "1/8" and "SHORT" labels on top of each other: keep Repeat off screen.
+
+## Conduit (2026-12-08) — a cross-track effect keyed by a second track; no QA set, the device is cloned from Pole Field
+- Every take is two audio tracks: Conduit on track 1 and the key on track 2, routed by the set's `"sidechain"`
+  track option (live-sets.md). Real Live sidechain, not the Peer Field Bus: Live delay-compensates the 2151-sample
+  (2x Studio) latency, and the 0° sub lock needs the key sample-aligned. Peer fallbacks (a second Conduit on the key
+  track with Send Bus Peer 1 and Mix 0, the featured one on Trigger Peer 1) are in the work dir's `cfg/set-*-peer.json`.
+  In Live the key is arriving when the device's sidechain section shows the track and "Post FX", the KEY chooser and
+  the macro bar read "Sidechain", the amber KEY trace moves and the "NO KEY AUDIO YET" strip is gone.
+- Takes (172 BPM, 16 bars, two macros automated; macros `macro1`..`macro8` rest at 0): `lock` F1 sub keyed by an F1
+  kick + 007 0-Deg Kick-Sub Lock on the Sub Phase page (Punch `macro6` 0 → 0.8 over beats 16–28, hold, → 0.4 by 48;
+  SubCarve `macro3` 0 → 0.6 over 44–56); `carve` reese keyed by the break + 026 Neuro Break Carve on the Field page
+  (Magnet `macro1` 0 → 1 over 16–28, hold to 44, → 0.2 by 60; Air `macro8` 0 → 0.8 over 32–44); `part` chords keyed
+  by a centred mono lead + 006 Chord Curtain Part on the Parting page (Focus `macro2` 0 → 1 over 16–28, back to 0 by
+  44; Contour `macro5` 0 → 0.7 over 32–44). Stems: `build_stems.sh <dir> 172 kick sub lead`.
+- The lock needs the kick's tail on the sub's note: `stem-kick` and `stem-sub` are both F1. A drum-kit kick with a
+  49 Hz tail under a moving sub gave coherence 0.25 and no lock. SubCarve also turns Phase Trim off 0°, so from bar 13
+  the radar reads ALIGNING; it comes in last for that reason. On screen at bars 5–12 the radar reads LOCKED 0°.
+- Magnet takes 026's Force from Repel −72 % to Attract (+22 % at Magnet 94): the force-field header and the green
+  line follow, but the Field deck's title ("Repel Carve") and the Force tape show the base value. Caption only what
+  the header and the line show.
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-436E6474`, root `Conduit`, `nameAttr`
+  `ConduitPresetName`, lane offset 4 (sidechain bus). State: root attributes `modMatrix`, `macroNames` (one per line)
+  and `lane1Curve..lane6Curve`, plus PARAMs; choices are indices (`triggerSource` 0 Sidechain, 1 Self, 2–5 Peer 1–4;
+  `peerSendBus` 0 Off, 1–4). cd-render plays only audition scenes; to measure a preset on a stem with its key, run
+  `cd::Engine` directly (the work dir's `harness/cd_take.cpp`).
+- Editor 1280x800 pt (window 1280x819 at (1240, 540), captured at 2560x1638), title `Conduit/<track>`; background
+  0x09090b, accent #48c063 (OKLCH hue 148 through `oklchArgb`). It opens on the Field station. The station plates
+  are raw clicks at window y 453: Field 108, Parting 286, Sub Phase 463, STN & Glue 640, Peer Bus 816, Master 994,
+  Motion 1171.
+- Live's browser was open, so the crops are Diptych's: video `wide` [1136, 481, 3984, 2241], gallery `session`
+  [1136, 419, 3984, 2241]. The part take's Info View shows hover help, so the session shots are lock and carve.
+  Badge masks were sampled per take, because the title bar is lighter in the active window: video [[2490, 1081, 140,
+  37, "0x363334"]] (all wide shots are lock); gallery lock [[2490, 1018, 142, 38, "0x3d3b3b"], [2490, 1056, 142, 4,
+  "0x09090b"]], carve the same with "0x302e2d" (its window was inactive). One row more of title bar leaves a step
+  in its lower edge.
+- Details: lock (640, 0) (radar, peer panel, stations; the force-field's left half cut), carve (0, 0) (KEY chooser
+  and the whole force-field), part (640, 412) (the parting curve and its values over the foot of the force-field; the deck's left text
+  cut). At (640, 520) the macro bar is in the crop and macro 3 reads "UBLOCK"; 640 is the largest x offset, so leave
+  the macro bar out.
+- Focus at 1.0 takes 006's Parting from 92 % to about 0 (the route is −0.92): the readout passes 30 % at bar 7 and
+  reads 1 % at bar 8. Caption the figure the shot rests on, not one it passes.
+
+## Crestline — a loudness chain on dry stems; no QA set, the device is cloned from Pole Field
+- Chirp → 3-band OTT → 24-band Bark clipper → limiter, in Precision (256 smp) or Direct (0 smp). Takes (172 BPM, 16
+  bars, two parameters automated; specs and `gen_sets.py` in the work dir's `cfg/`): `ott` break + Neuro Snap on the
+  Multiband page (OTT Depth 0.42 → 1.0 over bars 5–8, Drive `macro3` 0 → 0.8 over bars 10–12); `chirp` reese +
+  Dispersive Weight on the Chirp page (Dispersion 0 → 0.88 over bars 4–7, Drive `macro3` 0 → 0.7 over bars 10–12);
+  `master` a premaster mix + Streaming Glue on the Clip page, Bark 24 tab (Input +0.7 → +7 dB over bars 3–6, `inputGain`
+  normalised (dB + 24) / 48; Auto-Gain off, then on at bar 9). Macros are host parameters `macro1`..`macro8`, resting at
+  0.
+- Stems: no stock stem is a mix, so `master` plays the work dir's `stems/stem-mix.wav` (0.75 break + 0.6 reese + 0.35
+  chords, peaks −6 dBFS, −18.9 LUFS). cr-render plays only its built-in test signals; to measure a preset on a stem, run
+  `cr::Engine` directly (the work dir's `tools/cr_take.cpp`, which also prints the engine's meters per bar). Its render
+  matched every Live take bar for bar within 0.1 LU of a constant offset (the work dir's `tools/compare_take.py`), so
+  offline peaks and loudness can back a caption.
+- Drive is the honest macro (Neuro Snap: crest 11.5 → 8.7 dB with LUFS within 1.4 LU; Dispersive Weight: 8.8 → 5.3 dB
+  within 0.8 LU); OTT Depth 0.42 → 1.0 and Dispersion each move loudness about 0.1 LU. Squeeze (`macro2`) lowers
+  loudness 3 LU and raises crest, and Snap (`macro6`) on bass presets drops it 2–3 LU: avoid both for a take. With Auto-
+  Gain on, Streaming Glue and Transparent Ceiling play back within 0.1 LU of the input; presets with a negative Output
+  trim (Club Loudness −1.4 dB, Bark Polish −2.8 dB) sit that much under it, because Output follows Auto-Gain.
+- CHIRP Δ (and the Chirp page's CREST) compares the chirp's smoothed input and output peaks: on a held reese it reads
+  0.0 most of the time and dips to a few dB on transients. Caption a reese's chirp by its flat 0.00 dB and steady
+  loudness, not by crest. Delta is not automatable (a setup parameter, session-only): click it or leave it out.
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-43727374`, root `Crestline`, `nameAttr`
+  `presetName`, lane offset 4 (sidechain bus). State: root attributes `modMatrix` and `macroNames` (JSON) and a
+  `CrestlineModCurves` child with `lane1Curve..lane4Curve`, plus the PARAMs (117; `setStateInformation` adds missing
+  ones at their defaults). preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane4Curve`.
+- Editor 1280x800 pt, title `Crestline/<track>`; background 0x09090b, accent #f48221 (OKLCH hue 54). It opens on the
+  Chirp station; station plates sit at window y ≈ 451 (x ≈ 176 Chirp, 408 Multiband, 641 Clip, 873 Limit, 1106 Output),
+  the Matrix tab at (1198, 97), the preset name (which opens the Library) at (640, 47); the Multiband page opens on its
+  Xover tab ("257-TAP FIR CROSSOVER" in Precision), the Clip page on Transfer, with Bark 24 at about (823, 499).
+- The footer reads `<LUFS> · <latency> smp · Glide <ms>`: the last figure is Key Glide, not latency.
+- Crops (plug-in window at (1240, 540), Live's browser open): wide `[1146, 528, 3894, 2190]` and session `[1146, 466,
+  3894, 2190]` start right of the browser with the ruler's 0:00 whole and end at the window's right edge. Every deck
+  page's description line runs to about x 320–350 pt, so a detail's left edge has to fall in a word gap (the work dir's
+  `tools/inkcols.py` lists the text columns): Clip and Output pages at offset x 616, Chirp at 640, all at y 440, which
+  drops the macro bar. A shot whose caption names a macro needs the macro bar, so Drive is a close shot, not a detail.
+  The last word of the description line still pokes past x 616 ("ADAA2" on Clip, "glide." on Output): the take's
+  `cover` box `[616, 1112, 90, 28, "0x09090b"]` (Output: width 66, height 32) paints it out in the editor's black.
 
 ## Torus Glide (PR #106; re-shot on the studio kit 2026-12-02)
 - Founder: show the internal generation; MIDI notes that rise inside the manifold sound wrong. The clip is empty
@@ -110,7 +284,7 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   featured one FIRST so its device is the one Live shows. Kit mode keys by pitch class: 36 Main, 37 Ghost, 38 Rim,
   39 Roll. Takes (172 BPM, 16 bars; `~/.cache/hba-media/work/strike-body/cfg/gen_sets.py` writes the sets):
   `snare` Neuro Crack 185Hz (Body page, the editor's default; Metal and Smack automated, with Layered Neuro Clap
-  and Razor Neuro Hat behind), `punch` Mefjus Steel Snap (Punch page; Punch and Tight), `metal` Kirchhoff Anvil
+  and Razor Neuro Hat behind), `punch` Steel Snap (Punch page; Punch and Tight), `metal` Kirchhoff Anvil
   Hit (Shell page; Metal and Smack, with Rectifier Neuro Snare and the hat). Hat `outputDb` -9, clap -4.5.
 - Factory macros are unrouted ("Macro 1" to "Macro 8", all 0), so the sets automate the performance parameters
   Punch, Tight, Metal and Smack (host parameters 8-11, normalised; Tight is -1..1, so 0.5 is rest). Do not caption
@@ -199,7 +373,7 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Not shown: Vocoder (the Lattice on the reese, Freeze and Comb were the three takes) and the Motion Matrix page.
 
 ## Valence (2026-12-02) — no QA set; the device is cloned from Tract Form
-- Chords, a pad and a lead, all polyphonic: `cathedral` 43 HyperSaw Cathedral (the bench on Serial 4, its Filter 1 page; Swarm
+- Chords, a pad and a lead, all polyphonic: `cathedral` 43 Saw Stack Cathedral (the bench on Serial 4, its Filter 1 page; Swarm
   `macro2`, Motion `macro4`) and `choir` 47 Formant Choir Drift (Motion LFO 1; Vowel `macro1`, Drift `macro4`) play Fm9,
   Dbmaj7, Ebadd9 and Cm7, one chord per bar; `horizon` 45 Split Horizon Lead (Motion Matrix; Split `macro2`, Motion
   `macro4`) plays an F minor line. All presets route and name the macros (rest 0). The horizon take is quiet (-36 dB rms):
@@ -246,10 +420,47 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   cut reads the log's rect, and a gallery item with a different window takes its own `mask` (make_gallery.py).
 - Captions: Corpus's cursor tracks brightness and roughness; Sculpt's picture is the time-sculpture grid with a playhead.
   Details at (640, 520) cut the left text column at the edge, as for Livecut.
+## Aperture (2026-12-08) — a reverb on dry stems; no QA set, the device is cloned from Pole Field
+- A reverb reads only where the source leaves space: on the break every room preset measured L/R correlation 0.95+
+  and the tail sat under the hits. So `build_stems.sh` gained two sparse, room-free stems: `hits` (mono snare on beat 3
+  and rim on beat 1 of every bar) and `stabs` (one-beat chord stabs on beat 1 of every bar, the chords stem's chords,
+  cutoff 1.5 kHz so an octave shimmer above them is new). The other stems carry the showcase synths' small room.
+- Takes (172 BPM, 16 bars, one Aperture on an audio track; `cfg/gen_sets.py` in the work dir): `inhale` hits + Half-Bar
+  Inhale (velvet window synced to 1/2; `shape` -70 % for bars 1-4, 0 by bar 9, +100 % by bar 12) on the Envelope page;
+  `hall` the mono lead + Breathing Vault (Cathedral; Tail `macro5`, Darken `macro1`) on the Space page's Decay EQ view;
+  `halo` stabs + Nonlinear Cathedral (+12 st; `shimmer` 10 % -> 100 % over bars 2-7, `freeze` on at beat 33, off at 48)
+  on the Shimmer page. Offline the Shape lane turns the snare's tail from -22 -> -49 dB (decaying) into -31 -> -25 dB
+  (rising into the downbeat); Freeze holds the tail at about -31 dB where it would fall to -45; the lead comes out at
+  L/R correlation 0.39. Choose shimmer intervals against the freeze: Oct+5th adds D over the Db chord that follows.
+- Measure presets on a stem with the work dir's `tools/ap_take` (ap::Engine, a stem, host-parameter lanes as the set
+  writes them); `ap-render` plays only its own test signals. Octave shimmer on bright saws barely moves the spectrum
+  (their harmonics already hold the octaves); a sine stab showed it (880 Hz +27 dB at Shimmer 100 %).
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-41707274`, root `Aperture`, `nameAttr`
+  `presetName`, lane offset 4 (a disabled sidechain input). State: root attributes `modMatrix` and `macroNames` (JSON
+  array) and an `ApertureModCurves` child with `lane1Curve..lane4Curve`; preset2state prints `@name`, `@modMatrix`,
+  `@macroNames`, `@lane1Curve..@lane4Curve`. Choices are indices (`dvnBeats` 6 = 1/2), toggles 0/1. Mix Lock is a
+  session setting presets never carry.
+- Editor 1280x800 pt; accent #1db5e2 (OKLCH hue 225, sampled), FDN teal hue 188, shimmer violet hue 282. The stage's
+  five stations (Envelope, Space, Shimmer, Tone, Output) open the deck pages; the Space page has a Lines / Decay EQ
+  switch, the Output page holds "Lock Mix (Send mode)". The stage labels Shape as Decay (< -25 %), Plate or Suction
+  (> +25 %).
+- On load Live shows the set's automation as overridden, as for Diptych: AX-press "Re-Enable Automation" (element
+  [25] of Live's main window) before every take and check the editor snaps to the lanes' first values. Missed, a take
+  plays only the preset: the editor sits at the preset's values (Half-Bar Inhale's Shape +78 %, macros 0) and the take
+  matches a render without the lanes. Check each take against the offline render (the work dir's `tools/perbar.py`:
+  per-bar side level and side centroid) by the shape of the change across bars.
+- Capture: plug-in window (1240, 540, 1280, 819) in every take; video `wide` [1136, 481, 3984, 2241] and gallery
+  `session` [1136, 419, 3984, 2241] keep the whole editor and the lanes and leave out Live's browser (its sample names
+  carry a brand and an artist). Masks: the badge (video [2494, 1080, 136, 38, "0x2a2829"], gallery [2494, 1018, 136,
+  40, "0x302e2d"]; its last row is y 1057) and the return tracks' "Post" buttons and meter right of the editor (video
+  [5040, 2096, 63, 128, "0x313131"], gallery [5040, 2036, 63, 128, "0x363636"]; the editor ends at x 5039).
+- No 1:1 detail of this editor is clean on every edge: a 1920-wide crop of the 2560-wide editor always cuts the
+  Chamber panel or the envelope graph. Details that cut no word where a whole one fits: inhale (0, 10) (the bottom
+  edge sits between the "Suction" heading, rows to 1084, and the Darkness label, from 1091), gallery 06 (601, 478)
+  (the macro bar starts at item 3, DOPPLER whole at the top), halo (640, 0). The hall curve tilts only once Darken
+  has risen, so the video shows hall as one close shot over bars 7-14 (Tail, then Darken in the macro bar) and the
+  gallery takes hall at `at` 0.89. The Decay EQ plot tops out at 24 s while the RT60 runs to 30 s: a curve above
+  the 24 s line is longer than 24 s, not 24 s.
+
 ## Not yet treated
-- Bench: no media yet (its card shows the `product-images.ts` screenshot); add profiles.json and
-  preset2state entries first.
-- Ligature: no QA set yet — clone a device and add profiles.json + preset2state entries first.
-- Ligature's editor is 1240 pt wide, so a full view comes out at 2480 px, under the site's 2560 minimum for full
-  views. Check whether its editor can be enlarged before capturing; if it can't, use session shots and 1:1 details
-  for the gallery instead of full views.
+- Remanence: no QA set — clone a device and add profiles.json + preset2state entries first.

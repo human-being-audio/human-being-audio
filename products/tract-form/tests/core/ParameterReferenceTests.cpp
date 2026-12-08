@@ -1,3 +1,4 @@
+#include "tf/param_help.h"
 #include "tf/params.h"
 
 #include <hba/core/param_reference.h>
@@ -21,16 +22,22 @@ struct Section {
 const std::array<Section, 10> kSections{{
     {"Macros", {"macro1", "macro2", "macro3", "macro4", "macro5", "macro6", "macro7", "macro8"}},
     {"Play",
-     {"beat", "beatLock", "glide", "punchAmt", "punchMs", "ampAttack", "ampDecay", "ampSustain", "ampRelease",
-      "ampVelocity", "playMode", "glideMode", "bendRange", "octave", "quality"}},
-    {"Voices",
-     {"coupling", "phaseReset", "aDetune", "bDetune", "aRatio", "bRatio", "aPhase", "bPhase", "aPm", "bPm", "aModel",
-      "bModel", "aShape", "bShape", "stack", "spread"}},
-    {"Tract", {"tract", "vowelA", "vowelB", "morph", "tractShift", "tractQ", "tractPos"}},
+     {"beat",       "beatLock",   "glide",       "glideCurve", "punchAmt",  "punchMs",     "ampAttack",   "ampDecay",
+      "ampSustain", "ampRelease", "ampVelocity", "fEnvAttack", "fEnvDecay", "fEnvSustain", "fEnvRelease", "fEnvCutoff",
+      "fEnvTract",  "fEnvVel",    "playMode",    "glideMode",  "bendRange", "octave",      "quality"}},
+    {"Voices", {"coupling",   "phaseReset", "aDetune", "bDetune",    "aRatio",  "bRatio", "aPhase",
+                "bPhase",     "aPm",        "bPm",     "aModel",     "bModel",  "aShape", "bShape",
+                "oscBalance", "stack",      "spread",  "reeseCross", "crossFm", "drift"}},
+    {"Tract",
+     {"tract", "tractMode", "vowelA", "vowelB", "morphX", "morphY", "tractShift", "tractQ", "unvoiced", "tractPos"}},
     {"Fold", {"warp", "fbTime", "fbAmount", "foldType", "drive", "asym", "weight"}},
-    {"Filter", {"reach", "filterType", "filterRes", "filterDrive", "filterPos"}},
-    {"Sculpt", {"sculpt", "sculptDepth", "sculptCount", "sculptSpread", "sculptRes", "sculptMode"}},
-    {"Sub", {"subSplit", "fit", "subWarmth", "subLevel", "growlLevel"}},
+    {"Filter",
+     {"cutoff", "filterKeytrack", "filterType", "filterRes", "filterDrive", "filterPos", "filterRouting", "filter2Type",
+      "filter2Cutoff", "filter2Res", "filterMix"}},
+    {"Sculpt",
+     {"sculpt", "sculptDepth", "sculptCount", "sculptSpread", "sculptRes", "sculptMode", "chorus", "chorusRate",
+      "air"}},
+    {"Sub", {"subSplit", "fit", "subWarmth", "subLevel", "subOctave", "subFuse", "growlLevel"}},
     {"Output", {"width", "midGain", "sideGain", "xover", "squash", "limit", "ceiling"}},
     {"Matrix", {"motion"}},
 }};
@@ -51,8 +58,22 @@ std::string sectionOf(const tf::ParamSpec& spec, std::size_t index) {
 TEST_CASE("The parameter reference matches the table", "[reference]") {
     const std::string json = hba::core::parameterReferenceJson(
         "tract-form", tf::kParams, [](const tf::ParamSpec& spec, float value) { return tf::formatValue(spec, value); },
-        sectionOf);
+        sectionOf, [](const tf::ParamSpec& spec) { return hba::core::describe(tf::kParamHelp, spec.key); });
     const std::string problem = hba::core::checkParameterReference(TF_PARAMETER_REFERENCE, "tract-form", json);
     INFO(problem);
     CHECK(problem.empty());
+}
+
+TEST_CASE("A host's float round trip leaves every parameter's text as it was", "[reference]") {
+    for (const auto& problem : hba::core::roundTripTextProblems(
+             tf::kParams, [](const tf::ParamSpec& s, float v) { return tf::toNormalised(s, v); },
+             [](const tf::ParamSpec& s, float n) { return tf::fromNormalised(s, n); },
+             [](const tf::ParamSpec& s, float v) { return tf::formatValue(s, v); },
+             [](const tf::ParamSpec& s, const std::string& text) { return tf::parseValueText(s, text); }))
+        FAIL_CHECK(problem);
+}
+
+TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
+    for (const auto& problem : hba::core::helpProblems(tf::kParams, tf::kParamHelp))
+        FAIL_CHECK("tf/param_help.h: " << problem);
 }

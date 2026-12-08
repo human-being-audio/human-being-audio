@@ -10,7 +10,10 @@
 #include "Telemetry.h"
 #include "dt/engine.h"
 
+#include <hba/host/cpu_load.h>
+#include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
+#include <hba/host/render_quality.h>
 #include <hba/host/sidechain.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -22,6 +25,7 @@
 namespace dt {
 
 class PluginProcessor final : public juce::AudioProcessor,
+                              public hba::host::MidiLearnHost,
                               private juce::AudioProcessorValueTreeState::Listener,
                               private juce::AsyncUpdater {
   public:
@@ -33,6 +37,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     juce::VST3ClientExtensions* getVST3ClientExtensions() override { return &auxSidechainExt_; }
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -50,6 +55,7 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     Params currentParams() const noexcept { return values_.snapshot(); }
     double lastBpm() const noexcept { return lastBpm_.load(std::memory_order_relaxed); }
@@ -72,6 +78,9 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     // Declaration order guarantees engine_ outlives clickStore (engine receives callbacks).
     juce::AudioProcessorValueTreeState state;
+    // After `state`, whose tree keeps it.
+    hba::host::RenderQuality renderQuality{state.state, static_cast<int>(kQualityFactors.size())};
+    hba::host::CpuLoad cpuLoad;
 
   private:
     ParameterValues values_;
@@ -107,6 +116,9 @@ class PluginProcessor final : public juce::AudioProcessor,
     std::atomic<bool> pendingPrepare_{false};
     std::atomic<int> pendingAuditionSlot_{-2}; // -2 = none, -1 = activeSlot, 0..3 = specific slot
     std::atomic<float> pendingAuditionVel_{kFullVelocity};
+
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this, {}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

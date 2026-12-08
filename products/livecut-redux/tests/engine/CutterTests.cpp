@@ -3,6 +3,8 @@
 #include "AllocationCounter.h"
 #include "engine/Cutter.h"
 
+#include <lc/telemetry.h>
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -227,24 +229,36 @@ TEST_CASE ("The same seed and position always cut the same way", "[cutter]")
     CHECK (std::memcmp (first.data(), other.data(), first.size() * sizeof (float)) != 0);
 }
 
-TEST_CASE ("Procedure and subdivision changes land on the next bar line", "[cutter]")
-{
+TEST_CASE("Mode and seed changes land on the next beat while subdivision changes land on the next bar line",
+          "[cutter]") {
     Cutter cutter;
     cutter.prepare (sampleRate);
     Host host;
     const auto bar = samplesPerBar (host);
+    const auto beat = bar / 4;
 
-    runSamples (cutter, host, bar / 2);
+    // 1.5 beats into bar 0: request a mode change, seed change, and grid change.
+    runSamples(cutter, host, beat + beat / 2);
     cutter.setProcedure (Procedure::sqPusher);
+    cutter.setSeed(42);
     cutter.setUnitsPerBar (16);
-    runSamples (cutter, host, bar / 2 - 32);
+    runSamples(cutter, host, beat / 2 - 32);
 
+    // Still before beat 2: none of them has landed yet.
     CHECK (cutter.activeProcedure() == Procedure::cutProc11);
+    CHECK(cutter.activeSeed() == 1);
     CHECK (cutter.activeUnitsPerBar() == 8);
 
+    // Crossing beat 2: mode and seed land immediately; grid waits for the bar line.
     runSamples (cutter, host, 64);
+    CHECK(cutter.activeProcedure() == Procedure::sqPusher);
+    CHECK(cutter.activeSeed() == 42);
+    CHECK(cutter.activeUnitsPerBar() == 8);
 
+    // Crossing the bar line: grid lands cleanly on the bar.
+    runSamples(cutter, host, 2 * beat);
     CHECK (cutter.activeProcedure() == Procedure::sqPusher);
+    CHECK(cutter.activeSeed() == 42);
     CHECK (cutter.activeUnitsPerBar() == 16);
     CHECK_THAT (std::fmod (cutter.blockStartUnits(), 16.0), WithinAbs (0.0, 1.0e-9));
 }
@@ -1091,4 +1105,97 @@ TEST_CASE ("A restart requested on a unit boundary takes effect on that sample",
     REQUIRE (events.startCount == 2);
     CHECK (events.resets[1] == 12000);
     CHECK (events.starts[1] == 12000);
+}
+
+TEST_CASE("Default 3 ms De-click prevents clicks on continuous low-frequency audio across repeats and switches",
+          "[cutter][declick]") {
+    // A continuous 60 Hz full-scale sine wave has a max natural sample step of 2*pi*60/48000 = 0.00785.
+    // Un-crossfaded slice jumps or 1-sample zero notches produce spikes of 0.5..1.9; with raised-cosine
+    // De-click overlap crossfade and smooth gated edges, every sample step stays strictly smooth.
+    constexpr double freq = 60.0;
+    const auto testProcedure = [&](Procedure proc, double duty, double bpm) {
+        Cutter cutter;
+        cutter.prepare(sampleRate);
+        cutter.setProcedure(proc);
+        cutter.setUnitsPerBar(16);
+        cutter.setSeed(7);
+        cutter.setSliceEnvelope({3.0, 0.0, 0.0, lc::SliceCurve::smooth});
+        CutParameters params;
+        params.minPhraseBars = 1;
+        params.maxPhraseBars = 2;
+        params.minRepeats = 1;
+        params.maxRepeats = 3;
+        params.stutterChance = 0.8;
+        params.dutyCycle = duty;
+        params.fillDutyCycle = duty;
+        params.minPan = params.maxPan = 0.0f;
+        cutter.setParameters(params);
+
+        Host host;
+        host.bpm = bpm;
+        const auto totalSamples = static_cast<int>(std::lround(4.0 * 4.0 * 60.0 / bpm * sampleRate));
+        float prevL = 0.0f;
+        float maxDelta = 0.0f;
+        for (int offset = 0; offset < totalSamples; offset += 256) {
+            const int n = std::min(256, totalSamples - offset);
+            Buffer buf(n);
+            for (int i = 0; i < n; ++i) {
+                const float s =
+                    static_cast<float>(std::sin(2.0 * 3.14159265358979323846 * freq * (offset + i) / sampleRate));
+                buf.left[static_cast<std::size_t>(i)] = s;
+                buf.right[static_cast<std::size_t>(i)] = s;
+            }
+            if (offset == totalSamples / 2)
+                cutter.setSeed(99); // live mid-phrase beat-quantized seed switch
+            run(cutter, host, buf);
+            for (int i = 0; i < n; ++i) {
+                const float v = buf.left[static_cast<std::size_t>(i)];
+                REQUIRE(std::isfinite(v));
+                if (offset + i > 0)
+                    maxDelta = std::max(maxDelta, std::abs(v - prevL));
+                prevL = v;
+            }
+        }
+        return maxDelta;
+    };
+
+    for (const auto proc : {Procedure::cutProc11, Procedure::warpCut, Procedure::sqPusher, Procedure::bounce}) {
+        CAPTURE(static_cast<int>(proc));
+        // Full-gate repeats + fractional BPM (131 BPM) + mid-phrase seed switch.
+        CHECK(testProcedure(proc, 1.0, 131.0) < 0.06f);
+        // Gated cuts (duty 0.6): both gate-close and fade-in from silence must stay click-free.
+        CHECK(testProcedure(proc, 0.6, 125.0) < 0.06f);
+    }
+}
+
+TEST_CASE("Repeat Decay cascades repeat amplitudes cleanly in both Cutter and Forecast", "[cutter][declick]") {
+    Cutter cutter;
+    cutter.prepare(sampleRate);
+    cutter.setProcedure(Procedure::cutProc11);
+    cutter.setUnitsPerBar(16);
+    cutter.setSeed(5);
+    CutParameters params;
+    params.minPhraseBars = 2;
+    params.maxPhraseBars = 2;
+    params.minRepeats = 2;
+    params.maxRepeats = 3;
+    params.repeatDecay = 1.0f; // -6 dB per repeat
+    cutter.setParameters(params);
+
+    Host host;
+    runSamples(cutter, host, samplesPerBar(host) * 2);
+    lc::PhraseReport report;
+    cutter.reportPhrase(report);
+    REQUIRE(report.cutCount > 0);
+    bool sawDecayingRepeat = false;
+    for (std::size_t b = 0; b < report.blockCount; ++b) {
+        const auto& blk = report.blocks[b];
+        if (blk.cutCount >= 2) {
+            const auto& c0 = report.cuts[blk.firstCut];
+            const auto& c1 = report.cuts[blk.firstCut + 1];
+            CHECK_THAT(c1.amp / c0.amp, WithinAbs(0.5, 1.0e-5));
+            sawDecayingRepeat = true;
+        }
+    }
+    CHECK(sawDecayingRepeat);
 }

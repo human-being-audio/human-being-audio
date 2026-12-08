@@ -110,7 +110,7 @@ class FilterResponse {
     bool selfOscillates() const noexcept { return sings_; }
     double singsAtHz() const noexcept { return singsAtHz_; }
     // How near the edge a model with a feedback loop is: the loop's gain where its phase is a half turn (the
-    // ladders' k / 4, the MS-20's k / 2). It sings from 1; 0 for the models that cannot.
+    // ladders' k / 4, the Sallen-Key's k / 2). It sings from 1; 0 for the models that cannot.
     double edge() const noexcept { return edge_; }
 
     // The complex response at `hz`. Unity for the models that have none (FilterInfo::response).
@@ -290,7 +290,7 @@ class FilterResponse {
 
     FilterCoefs c_{};
     CombTuning comb_{};
-    double loopFeedback_ = 0.0; // ladders, MS-20: k; Vari, Stagger 5: the loop's feedback; as drawn
+    double loopFeedback_ = 0.0; // ladders, Sallen-Key: k; Vari, Stagger 5: the loop's feedback; as drawn
     bool sings_ = false;
     double singsAtHz_ = 0.0;
     double edge_ = 0.0;

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "AuditionPlayer.h"
 #include "CaptureService.h"
 #include "OutputMixer.h"
 #include "PhraseCapture.h"
+#include "RollingBarCapture.h"
+#include "engine/AllocationCounter.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -367,4 +370,223 @@ TEST_CASE("Dragging after Capture exports the captured phrase, not a newer one",
         CHECK(juce::exactlyEqual(exported.getSample(0, i), 0.25f));
         CHECK(juce::exactlyEqual(exported.getSample(1, i), -0.25f));
     }
+}
+
+TEST_CASE("RollingBarCapture retains 16 recent bars across stop, wrap, and zero audio-thread allocations",
+          "[capture][bars]") {
+    livecut::RollingBarCapture bars;
+    // Use 100 Hz so 100 samples = 1.0 s (> 1 beat at 140 BPM); 2400 samples holds 16 full bars comfortably.
+    bars.prepare(100.0, 2400);
+
+    std::size_t allocations = 0;
+    {
+        livecut::engine::testing::AllocationCounter counter;
+        // Record 20 bars of 100 samples each (forces 16-bar slot wrap and ring wrap).
+        for (int b = 0; b < 20; ++b) {
+            bars.beginBar(b, 140.0, 4.0, static_cast<std::uint8_t>(b % 8), static_cast<std::uint16_t>(b + 1));
+            const float val = 0.02f * static_cast<float>(b + 1);
+            for (int s = 0; s < 100; ++s)
+                bars.push(val, -val);
+        }
+        // Transport stop commits the final bar (or retains all previous completed bars).
+        bars.transportStopped();
+        allocations = counter.count();
+    }
+    CHECK(allocations == 0);
+    CHECK(bars.hasAnyBar());
+
+    const auto snap = bars.snapshotBars();
+    REQUIRE(snap.size() == lc::kBarHistorySlots);
+    // Chronological order: newest bar is bar 19 (serial 20).
+    CHECK(snap.back().hostBar == 19);
+    CHECK(snap.front().hostBar == 4);
+    CHECK(snap.back().bpm == 140.0);
+    CHECK(snap.back().seed == 20);
+    CHECK(snap.back().peaks[0] > 0.35f);
+
+    // Transport stop after a tiny < 1 beat fragment must NOT erase any of the 16 completed bars!
+    bars.beginBar(20, 140.0, 4.0, 0, 99);
+    bars.push(0.9f, 0.9f);
+    bars.transportStopped();
+    const auto afterStop = bars.snapshotBars();
+    REQUIRE(afterStop.size() == lc::kBarHistorySlots);
+    CHECK(afterStop.back().hostBar == 19);
+
+    // Multi-bar range extraction copies exact contiguous samples across 2 bars.
+    livecut::CapturedPhrase clip;
+    lc::BarSummary meta;
+    int barCount = 0;
+    const auto toSerial = afterStop.back().serial;
+    const auto fromSerial = toSerial - 1;
+    REQUIRE(bars.copyRange(fromSerial, toSerial, clip, meta, barCount, false));
+    CHECK(barCount == 2);
+    CHECK(clip.size() == 200);
+    CHECK_THAT(clip.channels[0][0], WithinAbs(0.02f * 19.0f, 1e-6));
+    CHECK_THAT(clip.channels[0][100], WithinAbs(0.02f * 20.0f, 1e-6));
+}
+
+TEST_CASE("CaptureService pins up to 4 bars, survives rolling overwrite, and exports tempo-tagged WAVs",
+          "[capture][bars][wav]") {
+    livecut::CaptureService service;
+    service.bars().prepare(100.0, 4096);
+
+    for (int b = 0; b < 5; ++b) {
+        service.bars().beginBar(b, 172.0, 4.0, 3, static_cast<std::uint16_t>(10 + b));
+        const float val = 0.1f * static_cast<float>(b + 1);
+        for (int s = 0; s < 128; ++s)
+            service.bars().push(val, -val);
+    }
+    service.bars().transportStopped();
+
+    const auto view1 = service.barHistoryView();
+    REQUIRE(view1.rolling.size() == 5);
+    const auto pinSerial = view1.rolling[1].serial;
+    REQUIRE(service.togglePinBar(pinSerial));
+    const auto view2 = service.barHistoryView();
+    REQUIRE(view2.pinned.size() == 1);
+    const auto pinId = view2.pinned[0].pinId;
+    CHECK(view2.rolling[1].pinned);
+
+    // Overwrite the entire rolling ring buffer with 30 newer bars; pinned clip must survive!
+    for (int b = 5; b < 35; ++b) {
+        service.bars().beginBar(b, 172.0, 4.0, 1, 77);
+        for (int s = 0; s < 128; ++s)
+            service.bars().push(0.5f, -0.5f);
+    }
+    service.bars().transportStopped();
+
+    juce::TemporaryFile folder;
+    juce::File pinWav;
+    REQUIRE(service.preparePinnedDragWav(pinId, folder.getFile(), pinWav).wasOk());
+    CHECK(pinWav.getFileName().contains("172bpm"));
+    CHECK(pinWav.getFileName().contains("1bar"));
+    CHECK(pinWav.getFileName().contains("Bounce"));
+
+    juce::WavAudioFormat format;
+    std::unique_ptr<juce::AudioFormatReader> reader(format.createReaderFor(pinWav.createInputStream().release(), true));
+    REQUIRE(reader != nullptr);
+    CHECK(reader->lengthInSamples == 128);
+    CHECK(reader->metadataValues.getValue(juce::WavAudioFormat::acidTempo, "").contains("172"));
+
+    // Recent 2-bar quick export.
+    juce::File recentWav;
+    REQUIRE(service.prepareRecentBarsDragWav(2, folder.getFile(), recentWav).wasOk());
+    CHECK(recentWav.getFileName().contains("2bar"));
+    std::unique_ptr<juce::AudioFormatReader> reader2(
+        format.createReaderFor(recentWav.createInputStream().release(), true));
+    REQUIRE(reader2 != nullptr);
+    CHECK(reader2->lengthInSamples == 256);
+
+    REQUIRE(service.unpinBar(pinId));
+    CHECK(service.barHistoryView().pinned.empty());
+
+    // Monotonic serials across prepare(): re-preparing rolling capture must never collide with old pinned serials.
+    service.bars().beginBar(40, 172.0, 4.0, 2, 55);
+    for (int s = 0; s < 128; ++s)
+        service.bars().push(0.25f, -0.25f);
+    service.bars().transportStopped();
+    const auto beforeRe = service.barHistoryView().rolling.back().serial;
+    REQUIRE(service.togglePinBar(beforeRe));
+    service.bars().prepare(100.0, 4096);
+    service.bars().beginBar(0, 172.0, 4.0, 0, 1);
+    for (int s = 0; s < 128; ++s)
+        service.bars().push(0.3f, -0.3f);
+    service.bars().transportStopped();
+    const auto afterRe = service.barHistoryView();
+    REQUIRE(afterRe.rolling.size() == 1);
+    CHECK(afterRe.rolling[0].serial > beforeRe);
+    CHECK_FALSE(afterRe.rolling[0].pinned);
+}
+
+TEST_CASE("AuditionPlayer plays lock-free with zero allocations and fades out when transport starts",
+          "[capture][audition]") {
+    livecut::AuditionPlayer audition;
+    audition.prepare(48000.0, 4096);
+
+    livecut::CapturedPhrase clip;
+    clip.sampleRate = 48000.0;
+    clip.channels[0].assign(600, 0.5f);
+    clip.channels[1].assign(600, -0.5f);
+    REQUIRE(audition.play(clip, 42, false));
+
+    std::vector<float> left(256, 0.0f), right(256, 0.0f);
+    std::size_t allocations = 0;
+    {
+        livecut::engine::testing::AllocationCounter counter;
+        audition.render(left.data(), right.data(), 256, false);
+        allocations = counter.count();
+    }
+    CHECK(allocations == 0);
+    CHECK(audition.isPlaying());
+    CHECK(audition.activeId() == 42);
+    CHECK(audition.progress() > 0.3f);
+    // Smooth cosine fade-in at sample 0, full level by sample 150.
+    CHECK_THAT(left[0], WithinAbs(0.0, 1e-6));
+    CHECK_THAT(left[150], WithinAbs(0.5, 1e-5));
+    CHECK_THAT(right[150], WithinAbs(-0.5, 1e-5));
+
+    // When host transport starts, audition fades out cleanly and stops.
+    std::fill(left.begin(), left.end(), 0.0f);
+    std::fill(right.begin(), right.end(), 0.0f);
+    audition.render(left.data(), right.data(), 256, true);
+    CHECK_FALSE(audition.isPlaying());
+    CHECK(std::abs(left[255]) == 0.0f);
+}
+
+TEST_CASE(
+    "AuditionPlayer triple buffer preserves play->stop order, crossfades bar switches, and resamples rate changes",
+    "[capture][audition]") {
+    livecut::AuditionPlayer audition;
+    audition.prepare(48000.0, 4096);
+
+    livecut::CapturedPhrase clipA;
+    clipA.sampleRate = 48000.0;
+    clipA.channels[0].assign(800, 0.6f);
+    clipA.channels[1].assign(800, 0.6f);
+
+    livecut::CapturedPhrase clipB;
+    clipB.sampleRate = 48000.0;
+    clipB.channels[0].assign(800, -0.6f);
+    clipB.channels[1].assign(800, -0.6f);
+
+    // Play then immediately stop before any audio callback: stop must win (never lost).
+    REQUIRE(audition.play(clipA, 1, false));
+    REQUIRE(audition.play(clipB, 2, false));
+    audition.stop();
+    std::vector<float> l(256, 0.0f), r(256, 0.0f);
+    audition.render(l.data(), r.data(), 256, false);
+    CHECK_FALSE(audition.isPlaying());
+    CHECK(audition.activeId() == 0);
+    for (float s : l)
+        CHECK(s == 0.0f);
+
+    // Start clipA, let it reach steady +0.6, then switch to clipB (-0.6): sample 0 must crossfade smoothly (no hard
+    // jump).
+    REQUIRE(audition.play(clipA, 10, false));
+    audition.render(l.data(), r.data(), 256, false);
+    CHECK_THAT(l[255], WithinAbs(0.6, 1e-5));
+    const float lastBeforeSwitch = l[255];
+
+    REQUIRE(audition.play(clipB, 11, true));
+    std::fill(l.begin(), l.end(), 0.0f);
+    std::fill(r.begin(), r.end(), 0.0f);
+    audition.render(l.data(), r.data(), 256, false);
+    CHECK(audition.isPlaying());
+    CHECK(audition.activeId() == 11);
+    CHECK(audition.activeIsPin());
+    // Smooth cosine crossfade: adjacent sample delta at switch boundary is tiny (no jump from +0.6 to 0 or -0.6).
+    CHECK(std::abs(l[0] - lastBeforeSwitch) < 0.05f);
+    CHECK_THAT(l[200], WithinAbs(-0.6, 1e-5));
+
+    // Pinned clip recorded at 24 kHz resamples to 2x frames on a 48 kHz player.
+    livecut::CapturedPhrase halfRate;
+    halfRate.sampleRate = 24000.0;
+    halfRate.channels[0].assign(300, 0.4f);
+    halfRate.channels[1].assign(300, -0.4f);
+    REQUIRE(audition.play(halfRate, 12, true));
+    std::fill(l.begin(), l.end(), 0.0f);
+    std::fill(r.begin(), r.end(), 0.0f);
+    audition.render(l.data(), r.data(), 256, false);
+    CHECK(audition.isPlaying());
+    CHECK_THAT(l[200], WithinAbs(0.4, 1e-4));
 }

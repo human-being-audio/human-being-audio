@@ -6,7 +6,7 @@ TABLE holds them, keyed by preset file name: one line per macro, "Name: destinat
 where a destination is a parameter key from core/include/lc/params.h (every continuous parameter the table does
 not keep out of reach) and each amount is the route's depth at full travel (-1..+1). How far that moves the
 destination is its reach (params.h `modReach`; half the range where none is given, two octaves on a logarithmic
-parameter): 0.5 of a chance or a mix, 2 repeats, 3.5 bars of phrase, 25 ms of Fade, 12.5% of Swing, 1200 cents of
+parameter): 0.5 of a chance or a mix, 2 repeats, 3.5 bars of phrase, 25 ms of Slice Attack, 12.5% of Swing, 1200 cents of
 pitch, 3 octaves of cutoff, 15 dB of drive. Two routes to one destination add. An amount may be followed by a
 response from RESPONSES, the shape the route reads the macro through.
 
@@ -108,7 +108,7 @@ TABLE = {
         "Drill: warpSlices -1",
         "Shift: shiftHz 1",
         "Dive: shiftEnv -1",
-        "Soft: fade 1",
+        "Soft: sliceAttack 0.6",
         "Warp: warpEven -1",
         "Climb: shiftRepeat 1",
         SWING,
@@ -127,14 +127,14 @@ TABLE = {
     "glitch-warpcut-drill": [
         "Drill: warpEven 1, warpSlices -0.3",
         "Slices: warpSlices 1",
-        "Soft: fade 1",
+        "Soft: sliceAttack 0.6",
         "Warp: warpEven -1",
         "Rush: warpAccel -1",
         SWING,
         "Dive: pitchMin -1, pitchMax -0.5",
         DRY,
     ],
-    "jungle-amen-chopper": [
+    "jungle-break-chopper": [
         "Chop: stutterArea 1, repeatsMax 1 late",
         "Repeat: repeatsMin 1",
         CHOKE,
@@ -164,13 +164,13 @@ TABLE = {
         "Reverse: reverse 1",
         DRY,
     ],
-    "jungle-squarepusher-fill": [
+    "jungle-fill": [
         "Fills: phraseMax -1",
         "Busy: activity 0.44",
         CHOKE,
         SWING,
         "Pitch: pitchMin -1, pitchMax 1",
-        "Soft: fade 1",
+        "Soft: sliceAttack 0.6",
         "Ghost: ampMin -1, accent 1",
         "Width: panMin -0.65, panMax 0.65",
     ],
@@ -181,7 +181,7 @@ TABLE = {
         CHOKE,
         SWING,
         "Ratchet: phraseMin -1, phraseMax -1, ratchet 0.7",
-        "Soft: fade 1",
+        "Soft: sliceAttack 0.6",
         DRY,
     ],
     "jungle-sub-safe-break": [
@@ -199,7 +199,7 @@ TABLE = {
         "Stutter: phraseMax -1, stutterArea 0.5",
         CHOKE,
         SWING,
-        "Soft: fade 1, gate -0.2",
+        "Soft: sliceAttack 0.6, gate -0.2",
         "Ghost: ampMin -1, accent 1",
         "Long: phraseMin 1, phraseMax 1",
         DRY,
@@ -224,7 +224,7 @@ TABLE = {
         SWING,
         WIDTH,
     ],
-    "neuro-folded-amen": [
+    "neuro-folded-break": [
         "Fills: phraseMax -1, activity 0.4",
         "Fold: driveDb 1",
         "Tight: transientSustain -1",
@@ -259,7 +259,7 @@ TABLE = {
         "Crush: bitsMax -1, bitsMin -0.3",
         "Thin: filterCutoff 1",
         "Warp: warpEven -1",
-        "Soft: fade 1",
+        "Soft: sliceAttack 0.6",
         "Alias: rateMax -1, rateMin -1",
         SWING,
         WIDTH,
@@ -283,7 +283,7 @@ TABLE = {
         "Reverse: reverse 1",
         SWING,
         "Long: phraseMin 1, phraseMax 1",
-        "Soft: fade 1 late",
+        "Soft: sliceAttack 0.6 late",
         WIDTH,
     ],
     "pad-cut-breaks": [
@@ -291,7 +291,7 @@ TABLE = {
         "Edit: stutter 0.714, stutterArea 0.504, repeatsMax 0.5",
         CHOKE,
         SWING,
-        "Soft: fade 1",
+        "Soft: sliceAttack 0.6",
         "Reverse: reverse 1 late",
         "Ghost: ampMax -1",
         DRY,
@@ -373,7 +373,7 @@ TABLE = {
         "Tune: delayMax -1",
         "Choke: gate -1 early",
         "Damp: combFeedback -1",
-        "Soft: fade 1 late",
+        "Soft: sliceAttack 0.6 late",
         SWING,
         DRY,
     ],
@@ -381,7 +381,7 @@ TABLE = {
         "Drill: warpSlices -1",
         "Bell: resonatorMix 1",
         "Dark: filterCutoff -1",
-        "Soft: fade 1",
+        "Soft: sliceAttack 0.6",
         "Warp: warpEven -1",
         SWING,
         "Reverse: reverse 1 early",

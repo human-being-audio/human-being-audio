@@ -11,11 +11,12 @@ hba::host::StudioAboutConfig aboutConfig() {
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::tract_form_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::tract_form_tile_svg.data; // the app icon's tile
     cfg.monogramSize = static_cast<std::size_t>(ui::brand::tract_form_tile_svg.size);
-    cfg.accessibilitySuffix = ". Sub-locked neuro bass synthesizer.";
-    cfg.headline = "Sub-locked neuro bass synthesizer";
-    cfg.body = "One master sine drives two reese voices and becomes a phase-locked sub the growl never touches. "
-               "Talk through a five-formant vowel tract, fold and filter the growl, and move anything with six "
-               "drawn modulators, eight macros and a 32-slot matrix with a response curve on every route.";
+    cfg.accessibilitySuffix = ". Vocal-tract and deep bass synthesizer.";
+    cfg.headline = "Vocal-tract and deep bass synthesizer";
+    cfg.body = "Cohesive analog and glottal oscillators fuse with a phase-locked sub through a 10-section physical "
+               "vocal waveguide, all-pole formant cascade, and resonant cavity. Sweep the live X/Y vocal field, "
+               "play dual Amp and Filter/Tract envelopes, shape with 16 dual filters, warm saturation, and "
+               "mono-safe Stereo Dimension, and move anything across six modulators, eight macros, and 48 Via slots.";
     return cfg;
 }
 

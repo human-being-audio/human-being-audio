@@ -19,15 +19,18 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "$%PUBLISHER%"
 !uninstfinalize 'pwsh -NoProfile -NonInteractive -File "$%GITHUB_WORKSPACE%\factory\release\sign-uninstaller.ps1" "%1"' = 0
 
-; A companion plug-in (studio.json's companions) installs its VST3 beside the product's own. release.py nsis
-; writes $%PLUGIN_COMPANIONS%: INSTALLS, MANUAL (the product's manual, written beside it), and the macros that
+; A companion plug-in (studio.json's companions) installs its VST3 and CLAP beside the product's own. release.py
+; nsis writes $%PLUGIN_COMPANIONS%: INSTALLS, MANUAL (the product's manual, written beside it), and the macros that
 ; install and remove each of the product's companions.
 !macro InstallCompanion _NAME
   SetOutPath "$COMMONFILES64\VST3\${_NAME}.vst3"
   File /r "$%PAYLOAD%\VST3\${_NAME}.vst3\*"
+  SetOutPath "$COMMONFILES64\CLAP"
+  File "$%PAYLOAD%\CLAP\${_NAME}.clap"
 !macroend
 !macro RemoveCompanion _NAME
   RMDir /r "$COMMONFILES64\VST3\${_NAME}.vst3"
+  Delete "$COMMONFILES64\CLAP\${_NAME}.clap"
 !macroend
 !include "$%PLUGIN_COMPANIONS%"
 
@@ -38,7 +41,7 @@ VIAddVersionKey "LegalCopyright" "$%PUBLISHER%"
 BrandingText "$%PUBLISHER%"
 Caption "${NAME} · $%PUBLISHER%"
 !define MUI_WELCOMEPAGE_TITLE "${NAME}"
-!define MUI_WELCOMEPAGE_TEXT "$%PUBLISHER%  /  ${VERSION}$\r$\n$\r$\nInstall ${INSTALLS}. Close your audio host before installing.$\r$\n$\r$\nPlug-ins go into the system VST3 folder. The app is available in the $%PUBLISHER% Start menu folder."
+!define MUI_WELCOMEPAGE_TEXT "$%PUBLISHER%  /  ${VERSION}$\r$\n$\r$\nInstall ${INSTALLS}. Close your audio host before installing.$\r$\n$\r$\nPlug-ins go into the system VST3 and CLAP folders. The app is available in the $%PUBLISHER% Start menu folder."
 !define MUI_FINISHPAGE_LINK "$%PUBLISHER%"
 !define MUI_FINISHPAGE_LINK_LOCATION "$%WEBSITE%"
 !insertmacro MUI_PAGE_WELCOME
@@ -60,6 +63,8 @@ Section "Install"
   SetShellVarContext all
   SetOutPath "$COMMONFILES64\VST3\${NAME}.vst3"
   File /r "$%PAYLOAD%\VST3\${NAME}.vst3\*"
+  SetOutPath "$COMMONFILES64\CLAP"
+  File "$%PAYLOAD%\CLAP\${NAME}.clap"
   !insertmacro InstallCompanions
   SetOutPath "$INSTDIR"
   File "$%PAYLOAD%\Standalone\${NAME}.exe"
@@ -85,6 +90,7 @@ Section "Uninstall"
   SetRegView 64
   SetShellVarContext all
   RMDir /r "$COMMONFILES64\VST3\${NAME}.vst3"
+  Delete "$COMMONFILES64\CLAP\${NAME}.clap"
   !insertmacro RemoveCompanions
   Delete "$INSTDIR\${NAME}.exe"
   Delete "$INSTDIR\LICENSE"

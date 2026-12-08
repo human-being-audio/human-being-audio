@@ -108,6 +108,48 @@ const GLYPHS: Record<SculptureFormId, ReactNode> = {
       />
     </>
   ),
+  pendulum: (
+    <>
+      <line
+        strokeLinecap="round"
+        strokeWidth="1.25"
+        x1="2.4"
+        x2="2.4"
+        y1="13.5"
+        y2="10.4"
+      />
+      <line
+        strokeLinecap="round"
+        strokeWidth="1.25"
+        x1="5.6"
+        x2="5.6"
+        y1="13.5"
+        y2="9.2"
+      />
+      <line
+        strokeLinecap="round"
+        strokeWidth="1.25"
+        x1="8.2"
+        x2="8.2"
+        y1="13.5"
+        y2="7.2"
+      />
+      <path
+        d="M2.2 11.2 Q7.8 9.6 11.2 4.2"
+        fill="none"
+        strokeLinecap="round"
+        strokeWidth="1.45"
+      />
+      <line
+        strokeLinecap="round"
+        strokeWidth="1.7"
+        x1="13.4"
+        x2="13.4"
+        y1="2.5"
+        y2="13.5"
+      />
+    </>
+  ),
   iris: (
     <>
       <circle cx="8" cy="8" fill="none" r="6.2" strokeWidth="1.3" />
@@ -360,6 +402,44 @@ const GLYPHS: Record<SculptureFormId, ReactNode> = {
         y1="12.6"
         y2="12.6"
       />
+    </>
+  ),
+  voronoi: (
+    <>
+      <polygon
+        fill="none"
+        points="8,1.6 13.6,4.8 13.6,11.2 8,14.4 2.4,11.2 2.4,4.8"
+        strokeLinejoin="round"
+        strokeWidth="1.35"
+      />
+      <line
+        opacity="0.7"
+        strokeLinecap="round"
+        strokeWidth="1.2"
+        x1="7.2"
+        x2="8"
+        y1="7.4"
+        y2="1.6"
+      />
+      <line
+        opacity="0.7"
+        strokeLinecap="round"
+        strokeWidth="1.2"
+        x1="7.2"
+        x2="13.6"
+        y1="7.4"
+        y2="10.4"
+      />
+      <line
+        opacity="0.7"
+        strokeLinecap="round"
+        strokeWidth="1.2"
+        x1="7.2"
+        x2="2.4"
+        y1="7.4"
+        y2="11.2"
+      />
+      <circle cx="7.2" cy="7.4" r="1.4" />
     </>
   ),
 };

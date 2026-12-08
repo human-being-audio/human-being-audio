@@ -6,6 +6,7 @@
 #include <hba/host/latest_render.h>
 #include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
+#include "sb/renamed.h"
 #include "sb/ui/model.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -13,7 +14,6 @@
 #include <array>
 #include <cstdint>
 #include <memory>
-#include <random>
 
 namespace sb {
 
@@ -37,7 +37,16 @@ class PluginModel final : public ui::Model {
     void triggerAudition(Articulation art, float velocity = kShownVelocity) override;
     void runAutoAlign() override;
     void loadArchetype(ui::Archetype kind) override;
-    void mutateSound() override;
+
+    // Mutate's amount lives in the session (hba/host/mutate_amount.h). A variation is measured as the hit it strikes,
+    // its layers lined up again (Auto-Align), and once made it is named "(Mut)" and struck.
+    float mutateAmount() const override;
+    void setMutateAmount(float amount) override;
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
+    void finishMutation(std::span<float> values) const override;
+    void mutated() override;
+    // The hit at `params` with the matrix and curves as they are: what mutateLevel measures.
+    hba::core::Level hitLevel(const Params& params) const;
 
     std::string presetName() const override { return processor_.presets.currentName(); }
     std::vector<ui::PresetEntry> presets() const override { return processor_.presets.entries(); }
@@ -64,6 +73,7 @@ class PluginModel final : public ui::Model {
     void dragBouncedWav() override;
 
     void refreshVisuals() override;
+    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
     const TelemetrySnapshot& visuals() const override { return visuals_; }
 
     // The matrix (a matrix edit is one undo step: begin, set slots, end), the macros' names (a rename is
@@ -80,7 +90,7 @@ class PluginModel final : public ui::Model {
 
     // The player's favourites and saved shapes, kept in their user library across sessions; the library's
     // prints (each preset's hit rendered and measured from its start); the engine's rate.
-    std::vector<std::string> favourites() const override { return library_.favourites(); }
+    std::vector<std::string> favourites() const override { return library_.favourites(kRenamedFavourites, presets()); }
     bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
     std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
     bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
@@ -112,7 +122,6 @@ class PluginModel final : public ui::Model {
     ModRoutes routes_{};
     MacroNames names_ = defaultMacroNames();
     bool applyingSnapshot_ = false;
-    std::mt19937 rng_;
     hba::host::UserLibrary library_{"Strike Body"};
     hba::host::PresetSaveDialog saveDialog_;
     // What the bounce would render now, and since when (message thread only).

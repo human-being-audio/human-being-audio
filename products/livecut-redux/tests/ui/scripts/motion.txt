@@ -1,5 +1,5 @@
 # Motion on Mod 2 (the kit's page): a point added, the pencil, invert, random and x2, the shape browser.
-focus 8 1
+focus 6 1
 param mod2Shape 0
 param mod2Mode 0
 param mod2Rate 5

@@ -16,7 +16,7 @@
         "procedure": "CutProc11",
         "grid": "8",
         "seed": 14.0,
-        "fade": 2.5,
+        "declick": 2.5,
         "driveDb": 10.5,
         "subAnchor": 105.0,
         "limiter": true,

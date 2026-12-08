@@ -170,6 +170,19 @@ inline std::optional<double> noteHz(const std::string& t) {
 
 } // namespace value_text_detail
 
+// Within this share of a range's span, a value of a range that runs through zero is zero. A host keeps a value
+// as a float 0..1, where zero inside a range rarely falls exactly (Crestline's Output, -24..+12 dB, has it at 2/3),
+// so it comes back as about span x 1e-7 (+0.00000072 dB): float noise, which no control can set apart from zero.
+inline constexpr double kRoundTripNoise = 1.0e-6;
+
+// `value` of a parameter ranging `min`..`max`, with a host's round-trip noise about zero taken off: what a
+// product's formatValue shows, so 0 dB reads "+0.0 dB" in a host as in the editor. A range that starts or ends
+// at zero holds it exactly, so it keeps its small values.
+inline double withoutRoundTripNoise(double value, double min, double max) {
+    const bool throughZero = min < 0.0 && max > 0.0;
+    return throughZero && std::abs(value) <= (max - min) * kRoundTripNoise ? 0.0 : value;
+}
+
 // The text for `value` (in the stored units) in `style`.
 inline std::string formatValueText(double value, ValueStyle style) {
     using value_text_detail::number;

@@ -17,17 +17,95 @@ export const HISTORY_DEPTH: { default: number } & Partial<
   ligature: 96,
 };
 
+// The controllers each product plays itself, which MIDI learn refuses: the hba::core constants in the
+// `learn_` member of the product's PluginProcessor.h.
+export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
+  aperture: [1, 74],
+  bench: [1],
+  conduit: [1],
+  continuum: [1],
+  crestline: [1, 74],
+  cutline: [64],
+  datum: [],
+  diptych: [1, 74],
+  ligature: [],
+  lineage: [1, 64, 74],
+  "livecut-redux": [1, 74],
+  "pole-field": [1, 74],
+  "prism-vein": [1, 64],
+  recoil: [1, 74],
+  remanence: [1, 74],
+  "strike-body": [],
+  tessera: [1, 64, 74],
+  "torus-glide": [1, 64, 74],
+  "tract-form": [1, 64, 74],
+  valence: [1, 64, 74],
+};
+
+// The products whose parameter table marks what Mutate may vary (`mutates(` in its core), so the top bar shows it.
+export const MUTATES: readonly ProductSlug[] = [
+  "datum",
+  "lineage",
+  "strike-body",
+  "tessera",
+  "torus-glide",
+  "tract-form",
+  "valence",
+];
+
+// Mutate's amounts, the one it starts at, its level limits and its tries per press: hba/core/mutate.h.
+export const MUTATE = {
+  amounts: [10, 25, 50, 75, 100],
+  fallDb: 9,
+  riseDb: 3,
+  start: 50,
+  tries: 4,
+} as const;
+
+const CC_ROLE: Record<number, string> = {
+  1: "CC 1, the mod wheel",
+  64: "CC 64, the sustain pedal",
+  74: "CC 74, MPE slide",
+};
+
+const listed = (items: readonly string[]): string =>
+  items.length < 2
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+const playedText = (name: string, ccs: readonly number[]): string =>
+  ccs.length === 0
+    ? ""
+    : ` ${name} plays ${listed(ccs.map((cc) => CC_ROLE[cc] ?? `CC ${cc}`))} itself, so ${ccs.length === 1 ? "it is" : "they are"} not learned either.`;
+
+// What a drum does once a variation is made: its PluginModel::finishMutation and mutated().
+const MUTATE_AFTER: Partial<Record<ProductSlug, string>> = {
+  datum: " Datum then plays the kick so you hear it.",
+  "strike-body":
+    " Strike Body then lines the shell and wire up with the body again, as Auto-Align does, adds (Mut) to the preset’s name and strikes the hit so you hear it.",
+};
+
+const mutateText = (name: string, slug: ProductSlug): string =>
+  `Mutate varies the sound you have. Each press moves the controls ${name} marks for it, further at a higher amount, and leaves the rest as they are, the macros, the output and Quality among them.${MUTATE_AFTER[slug] ?? ""} The amount sits beside Mutate: click it to step through ${listed(MUTATE.amounts.map((a) => `${a}%`))}, or right-click either one for the list. A new instance starts at ${MUTATE.start}%, and the amount is saved with your session; presets, Undo and A/B leave it alone. Before you hear a variation, ${name} plays it offline and pulls it back toward the sound you had until it is no more than ${MUTATE.riseDb} dB louder, in peak or loudness, and no more than ${MUTATE.fallDb} dB quieter. If none of ${MUTATE.tries} tries fits, the press changes nothing. Each press is one undo step, in the slot you are on.`;
+
 const MOD = "⌘ (Ctrl on Windows and Linux)";
+
+// The on-render step a product with a Quality offers (hba/host/render_quality.h), as every such product's manual
+// says it where it describes its Quality.
+export const ON_RENDER =
+  "ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step.";
 
 export const kitSections = (
   product: Pick<Product, "name" | "slug">
 ): KitSection[] => {
   const { name, slug } = product;
   const depth = HISTORY_DEPTH[slug] ?? HISTORY_DEPTH.default;
+  const mutates = MUTATES.includes(slug);
   return [
     {
       body: [
-        `The top bar holds ${name}’s wordmark (click it for About), the preset’s name between ‹ and › arrows, A and B, Undo, Redo and the meter. The arrows step through the presets and wrap around at either end. Click the preset’s name to open the library and again to close it. Right-click the name for the preset menu, which has one submenu per category, ${name}’s own preset actions if it has any, Save User Preset…, and a copy between A and B.`,
+        `The top bar holds ${name}’s wordmark (click it for About), the preset’s name between ‹ and › arrows, CPU, ${mutates ? "Mutate and its amount, " : ""}A and B, Undo, Redo and the meter. CPU is the time ${name} takes to process each block of audio as a share of the block’s length, smoothed over about a third of a second of audio and read twice a second. The arrows step through the presets and wrap around at either end. Click the preset’s name to open the library and again to close it. Right-click the name for the preset menu, which has one submenu per category, ${name}’s own preset actions if it has any, ${mutates ? "Mutate, " : ""}Save User Preset…, and a copy between A and B.`,
+        ...(mutates ? [mutateText(name, slug)] : []),
         "The library lays the presets out in four columns. Its tabs are All, Favourites and each category, each with its count. Type in Search presets to narrow the list: every word you type must appear in a preset’s name or category, in any case, and Escape clears the field. Click a preset to load it, and click its star to keep it in Favourites. The arrow keys load as they move: Left and Right go one preset, and Up and Down one row. Where a preset carries a fingerprint, it is a strip of 24 band levels from 40 Hz to 20 kHz, measured from the plug-in’s own engine, so you can see a preset’s balance before you hear it.",
         `Factory presets are sorted by category, then by name. Presets you save are .json files in Music/Human Being Audio/${name}/Presets: ~/Music on macOS and Linux, and your Music folder on Windows. They are listed after the factory presets: those at the top of the folder under User, and those in a folder inside it as a category named for that folder (folders inside it count toward it). The library reads the folder again each time it opens, so a preset you delete there is gone the next time you open it. Favourites are kept beside it in Library/Favourites.json, so every copy of ${name} shares them.`,
         `Along the library’s foot are Import…, Export…, Rename…, Move to Trash… (Move to Recycle Bin… on Windows) and Show Folder, and right-clicking a preset offers the same. They act on your own presets: a factory preset loads, but it is not renamed, exported or moved to the trash. With one of yours picked, F2 renames it and Delete moves it to the trash after asking. Renaming or importing never overwrites a preset without asking: when the name is taken you choose to replace that preset, which goes to the trash, or to pick another name. A renamed preset keeps its star. Import takes one or more preset files and saves each in the folder under its own name; a file from a newer version of ${name}, or one that is not a ${name} preset, is refused with the reason. Show Folder opens the folder in Finder, Explorer or your file manager.`,
@@ -70,10 +148,20 @@ export const kitSections = (
       body: [
         "Drag a value sideways and it follows the pointer; drag up or down and about 190 pixels cover its range. Values land on the ticks of their scale; hold Shift to move freely between them at a tenth of the speed. Click or drag the rail under a value to jump to that point, and flick it to let it coast to a tick. The mouse wheel moves one tick per notch. Double-click to return to the default.",
         "Click the number without dragging to type a value: Return commits it, Escape cancels, and clicking away commits. A bare number is read in the unit shown, so 20 is 20% on a percentage and 350 is 350 ms on a time. Units can be typed as you would write them: 2.4k or 2.4 kHz, 0.35 s, -3db, st or semis, ct or cents, 45deg, x2.5. Where a frequency shows its note, typing a note alone (G3, F#2, Bb1) sets that pitch, with A4 at 440 Hz. Text that can’t be read leaves the value as it was, and a value that is not zero never reads as zero. A control with named steps opens its list instead.",
-        `Tab and Shift-Tab move keyboard focus through the controls, and the focus outline shows only while you use the keyboard. With a value focused, the arrows step one tick and Shift-arrows 0.1% of the range, and Return opens typing. Buttons press with Return or Space, and Shift-Return does what a right-click does. Keys ${name} doesn’t use, and arrows held with ${MOD}, go to your host, so after a click Return and Space still reach its transport.`,
+        `Tab and Shift-Tab move keyboard focus through the controls, and the focus outline shows only while you use the keyboard. With a value focused, the arrows step one tick and Shift-arrows 0.1% of the range, and Return opens typing. Buttons press with Return or Space. On either, Shift-Return does what a right-click does, so a value’s menu, Learn MIDI CC among it, is a key away. Keys ${name} doesn’t use, and arrows held with ${MOD}, go to your host, so after a click Return and Space still reach its transport.`,
       ],
       id: "values",
       title: "Typed values and the keyboard",
+    },
+    {
+      body: [
+        "Right-click a control or macro, pick Learn MIDI CC, and move a knob, fader or pedal on your MIDI controller. The control takes that controller without moving, and from then on the controller moves it on any MIDI channel: the control follows, the sound takes each move as it takes automation, and your host is told the new value. Across the controller’s travel from 0 to 127 a value covers its whole range, a control with named steps goes through them in order, and a switch turns on at 64. A setting your host does not automate can’t be learned, and its menu says so instead. A learned control’s menu names its controller, as Forget MIDI CC 20, and sliders with room for it, switches and macros also show it in small type.",
+        "While a control waits for a controller it is outlined and shows MIDI. Press Escape or click anywhere to stop waiting, and only one control waits at a time. Each controller moves one control and each control answers to one controller, so learning a controller that already moves something takes it from there, and the editor says from what. To let a controller go, right-click its control and pick Forget MIDI CC.",
+        `Some controllers are never learned, and the editor says why when you move one: bank select (CC 0 and 32), data entry (CC 6 and 38), the RPN and NRPN numbers (CC 96 to 101) and the channel-mode messages (CC 120 to 127).${playedText(name, PLAYED_CCS[slug])}`,
+        `What you learn is saved with your session and belongs to this one instance of ${name}: ${name}’s own presets, switching between A and B, and Undo leave learned controllers alone, while a preset saved by your host carries the controllers it was saved with. In the standalone app, turn your controller on first: click Options, choose Audio/MIDI Settings…, and tick it under Active MIDI inputs.`,
+      ],
+      id: "midi",
+      title: "MIDI learn",
     },
   ];
 };

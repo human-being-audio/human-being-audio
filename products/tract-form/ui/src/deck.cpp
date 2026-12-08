@@ -6,10 +6,12 @@
 
 #include "tf/beat_lock.h"
 #include "tf/feel.h"
+#include "tf/filter_law.h"
 #include "tf/staging.h"
 #include "tf/sub_law.h"
-#include "tf/vowels.h"
+#include "tf/vocal_tract_law.h"
 
+#include <hba/kit/deck.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
@@ -204,18 +206,69 @@ void drawSpectrum(visage::Canvas& canvas, Graph& g, Trace& trace, const Visuals&
 std::unique_ptr<Page> playPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "PLAY", [&ctx] { return choiceOf(ctx, ParamId::playMode); });
     Page& p = *page;
-    p.setRole("How a note plays: the voicing, its glide and envelope, the pitch punch, and how fast the reese beats.");
+    p.setRole("Voicing, glide, pitch punch, and dual playable Amp and Filter/Tract envelopes.");
     hba::kit::voicingColumn(p, voicing());
-    // The envelope zone sets the page's layout hook, so it goes first and the rest chain onto it.
-    hba::kit::envelopeZone(
-        p, "AMP", ParamId::ampAttack, ParamId::ampDecay, ParamId::ampSustain, ParamId::ampRelease, [] { return 0.0f; },
-        40.0f, 150.0f);
-    auto& glide = hba::kit::glideGraph(p, voicing(), kCentreX, kPlotTop, 236.0f, 122.0f);
-    glide.animate = [&ctx] { return ctx.model.sounding(); };
+
+    // Dual interactive ADSR envelopes stacked cleanly in the right-hand zone: AMP (top) + ENV 2 (bottom).
+    auto& ampEnv = p.own<hba::kit::EnvGraph>(
+        ctx,
+        std::array<int, 4>{static_cast<int>(ParamId::ampAttack), static_cast<int>(ParamId::ampDecay),
+                           static_cast<int>(ParamId::ampSustain), static_cast<int>(ParamId::ampRelease)},
+        [] { return 0.0f; });
+    auto& fltEnv = p.own<hba::kit::EnvGraph>(
+        ctx,
+        std::array<int, 4>{static_cast<int>(ParamId::fEnvAttack), static_cast<int>(ParamId::fEnvDecay),
+                           static_cast<int>(ParamId::fEnvSustain), static_cast<int>(ParamId::fEnvRelease)},
+        [&ctx] {
+            const auto& v = ctx.model.visuals();
+            return v.gate ? v.mod.source[static_cast<std::size_t>(ModSource::filterEnv)] : 0.0f;
+        });
+    p.place(ampEnv, kRightX - 4.0f, 24.0f, kRightW + 8.0f, 76.0f);
+    p.place(fltEnv, kRightX - 4.0f, 152.0f, kRightW + 8.0f, 76.0f);
+    p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
+        const auto drawReadout = [&](const char* title, float top, ParamId a, ParamId d, ParamId s, ParamId r) {
+            caps(canvas, ctx, title, p.px(kRightX), p.px(top - 15.0f), p.px(12.0f), 0.55f);
+            const std::array<std::pair<const char*, ParamId>, 4> cells{{{"A", a}, {"D", d}, {"S", s}, {"R", r}}};
+            const float pitch = kRightW / 4.0f;
+            for (std::size_t i = 0; i < cells.size(); ++i) {
+                const float x = p.px(kRightX + static_cast<float>(i) * pitch);
+                const float y = p.px(top + 82.0f);
+                caps(canvas, ctx, cells[i].first, x, y + p.px(1.5f), p.px(11.0f), 0.45f);
+                text(canvas, ctx, ctx.model.format(cells[i].second, ctx.model.get(cells[i].second)), x + p.px(12.0f), y,
+                     p.px(60.0f), p.px(14.0f), 10.5f, 0.85f);
+            }
+        };
+        drawReadout("AMP", 24.0f, ParamId::ampAttack, ParamId::ampDecay, ParamId::ampSustain, ParamId::ampRelease);
+        drawReadout("ENV 2  \xc2\xb7  FILTER / TRACT", 152.0f, ParamId::fEnvAttack, ParamId::fEnvDecay,
+                    ParamId::fEnvSustain, ParamId::fEnvRelease);
+    };
+    p.onTick = [&ctx, last = 0.0f]() mutable {
+        const float sum = ctx.model.get(ParamId::ampAttack) + ctx.model.get(ParamId::ampDecay) * 1.3f +
+                          ctx.model.get(ParamId::ampSustain) * 1.7f + ctx.model.get(ParamId::ampRelease) * 2.1f +
+                          ctx.model.get(ParamId::fEnvAttack) * 2.3f + ctx.model.get(ParamId::fEnvDecay) * 2.7f +
+                          ctx.model.get(ParamId::fEnvSustain) * 3.1f + ctx.model.get(ParamId::fEnvRelease) * 3.7f;
+        const bool changed = sum != last;
+        last = sum;
+        return changed;
+    };
+
+    auto v = voicing();
+    v.glideProgress = [&ctx](float seconds, float time) {
+        if (time <= 1.0e-6f)
+            return 1.0f;
+        const bool played = ctx.model.sounding();
+        return static_cast<float>(tf::feel::glideProgress(seconds / time, playedOr(ctx, ParamId::glideCurve, played)));
+    };
+    auto& glide = hba::kit::glideGraph(p, v, kCentreX, kPlotTop, 236.0f, 94.0f);
+    const auto baseGlideWatch = glide.watch;
+    glide.watch = [&ctx, baseGlideWatch] {
+        return (baseGlideWatch ? baseGlideWatch() : 0.0f) + ctx.model.get(ParamId::glideCurve) * 7.0f;
+    };
+    glide.animate = [&ctx] { return ctx.model.visuals().gate; };
 
     constexpr float kSpanMs = 200.0f;
     const Axis time{0.0f, kSpanMs}, pitch{0.0f, 24.0f};
-    auto& g = p.display(kCentreX + 252.0f, kPlotTop, 236.0f, 122.0f);
+    auto& g = p.display(kCentreX + 252.0f, kPlotTop, 236.0f, 94.0f);
     g.setInsets(10.0f, 20.0f, 10.0f, 16.0f);
     auto punchAt = std::make_shared<Trace>(), soft = std::make_shared<Trace>();
     g.onPaint = [&ctx, time, pitch, punchAt, soft](visage::Canvas& canvas, Graph& graph) {
@@ -246,13 +299,20 @@ std::unique_ptr<Page> playPage(Context& ctx) {
     fall.xValue = valueOn(time);
     g.addHandle(std::move(fall));
 
-    p.value(ParamId::punchAmt, "PUNCH", kCentreX, 150.0f, 150.0f);
-    p.value(ParamId::punchMs, "PUNCH TIME", kCentreX + 169.0f, 150.0f, 150.0f);
-    p.value(ParamId::glide, "GLIDE", kCentreX + 338.0f, 150.0f, 150.0f);
-    p.value(ParamId::beat, "BEAT", kCentreX, 210.0f, 150.0f);
-    p.value(ParamId::ampVelocity, "VELOCITY", kCentreX + 169.0f, 210.0f, 150.0f);
+    constexpr float kColW = 114.0f, kColStep = 124.0f;
+    p.value(ParamId::fEnvCutoff, "ENV \xe2\x86\x92 CUT", kCentreX, 116.0f, kColW);
+    p.value(ParamId::fEnvTract, "ENV \xe2\x86\x92 TRACT", kCentreX + kColStep, 116.0f, kColW);
+    p.value(ParamId::fEnvVel, "ENV 2 VEL", kCentreX + 2.0f * kColStep, 116.0f, kColW);
+    p.value(ParamId::ampVelocity, "AMP VEL", kCentreX + 3.0f * kColStep, 116.0f, kColW);
+
+    p.value(ParamId::glide, "GLIDE", kCentreX, 170.0f, kColW);
+    p.value(ParamId::glideCurve, "GLIDE CRV", kCentreX + kColStep, 170.0f, kColW);
+    p.value(ParamId::punchAmt, "PUNCH", kCentreX + 2.0f * kColStep, 170.0f, kColW);
+    p.value(ParamId::punchMs, "PUNCH MS", kCentreX + 3.0f * kColStep, 170.0f, kColW);
+
+    p.value(ParamId::beat, "BEAT", kCentreX, 224.0f, 140.0f);
     auto& lock = p.own<hba::kit::Toggle>(ctx, ParamId::beatLock, "Beat lock");
-    p.place(lock, kCentreX + 338.0f, 224.0f, 150.0f, 20.0f);
+    p.place(lock, kCentreX + 160.0f, 240.0f, 140.0f, 20.0f);
     return page;
 }
 
@@ -297,7 +357,8 @@ void voiceDisplay(Page& p, Context& ctx, float x, bool b) {
             vline(canvas, graph.toX(static_cast<float>(k) / 4.0f), graph.plotY(), graph.plotH(), line,
                   t.inkA(k == 2 ? 0.08f : 0.04f));
 
-        const auto type = static_cast<VoiceModel>(std::clamp(choiceIndex(ctx, model), 0, 3));
+        const auto type = static_cast<VoiceModel>(
+            std::clamp(choiceIndex(ctx, model), 0, static_cast<int>(choices::voiceModel.size()) - 1));
         const float index = feel::pmIndex(playedOr(ctx, pm, played), playedOr(ctx, ParamId::coupling, played));
         const float r = playedOr(ctx, ratio, played), ph = playedOr(ctx, phase, played);
         const float sh = playedOr(ctx, shape, played);
@@ -338,49 +399,58 @@ void voiceDisplay(Page& p, Context& ctx, float x, bool b) {
 std::unique_ptr<Page> voicesPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "VOICES", [&ctx] {
         const std::string a = choiceOf(ctx, ParamId::aModel), b = choiceOf(ctx, ParamId::bModel);
-        return a == b ? a + " reese" : a + " + " + b;
+        return a == b ? a : a + " + " + b;
     });
     Page& p = *page;
-    p.setRole("The reese: two voices, phase-modulated by a sine.");
-    p.tokens(ParamId::aModel, "A", 11.5f, 12.0f);
-    p.tokens(ParamId::bModel, "B", 11.5f, 12.0f);
+    p.setRole("Saw, Glottal, Hyper and Formant oscillators with organic drift and optional FM.");
+    p.chooser(ParamId::aModel, "A MODEL");
+    p.chooser(ParamId::bModel, "B MODEL");
     p.tokens(ParamId::stack, "STACK", 11.0f, 10.0f);
-    p.toggle(ParamId::phaseReset, "Restart the phase on each note");
+    auto& reset = p.own<hba::kit::Toggle>(ctx, static_cast<int>(ParamId::phaseReset), "Phase reset");
+    p.place(reset, kLeftX + 148.0f, 198.0f, 136.0f, 20.0f);
+    p.value(ParamId::reeseCross, "REESE CROSS", kLeftX, 232.0f, 134.0f);
+    p.value(ParamId::crossFm, "CROSS FM", kLeftX + 146.0f, 232.0f, 134.0f);
     voiceDisplay(p, ctx, kCentreX, false);
     voiceDisplay(p, ctx, kCentreX + 252.0f, true);
-    p.valueAt(ParamId::coupling, "COUPLING", 0, 0);
-    p.valueAt(ParamId::spread, "SPREAD", 1, 0);
-    p.valueAt(ParamId::aDetune, "A DETUNE", 0, 1);
-    p.valueAt(ParamId::bDetune, "B DETUNE", 1, 1);
-    p.valueAt(ParamId::aPm, "A PM", 0, 2);
-    p.valueAt(ParamId::bPm, "B PM", 1, 2);
-    p.valueAt(ParamId::aRatio, "A RATIO", 0, 3);
-    p.valueAt(ParamId::bRatio, "B RATIO", 1, 3);
+    const auto cell = [&](ParamId id, const char* label, int col, int row) {
+        p.value(id, label, kRightX + static_cast<float>(col) * (kValueW + kValueGap),
+                12.0f + static_cast<float>(row) * 51.0f);
+    };
+    cell(ParamId::oscBalance, "OSC MIX", 0, 0);
+    cell(ParamId::drift, "DRIFT", 1, 0);
+    cell(ParamId::aDetune, "A DETUNE", 0, 1);
+    cell(ParamId::bDetune, "B DETUNE", 1, 1);
+    cell(ParamId::aRatio, "A RATIO", 0, 2);
+    cell(ParamId::bRatio, "B RATIO", 1, 2);
+    cell(ParamId::coupling, "COUPLING", 0, 3);
+    cell(ParamId::spread, "SPREAD", 1, 3);
+    cell(ParamId::aPm, "A PM", 0, 4);
+    cell(ParamId::bPm, "B PM", 1, 4);
     return page;
 }
 
-// Tract: the formant response as played, in dB re the tract's input at the Tract amount it is mixed in at
-// (its small-signal response, at the rate the engine runs it), between the two vowels it morphs across (the
-// faint curves), and the vowels on the chart a phonetician draws them on: front to back across, close to
-// open down.
+// Tract: three lush zero-hollowing vocal-tract models (10-section physical Kelly-Lochbaum Tube,
+// 4-stage cascaded all-pole Formant, and 6-pole polar Cavity) with exact 0 dB sub lock, driven by
+// the interactive 2D X/Y Vocal Field (synced 1:1 with the Hero Stage).
 
 std::unique_ptr<Page> tractPage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "TRACT", [&ctx] {
-        return choiceOf(ctx, ParamId::vowelA) + " \xe2\x86\x92 " + choiceOf(ctx, ParamId::vowelB);
-    });
+    auto page = std::make_unique<Page>(ctx, "TRACT", [&ctx] { return choiceOf(ctx, ParamId::tractMode); });
     Page& p = *page;
-    p.setRole("A vocal tract: five formants that move from one vowel to another, before or after the fold.");
-    p.tokens(ParamId::vowelA, "FROM");
-    p.tokens(ParamId::vowelB, "TO");
-    p.tokens(ParamId::tractPos, "PLACE");
+    p.setRole("Physical vocal tube, all-pole formant cascade, and polar cavity — locked flat at sub bass.");
+    p.tokens(ParamId::tractMode, "MODEL", 11.5f, 12.0f);
+    p.tokens(ParamId::tractPos, "PLACE", 11.0f, 12.0f);
+    p.chooser(ParamId::vowelA, "VOWEL A");
+    p.chooser(ParamId::vowelB, "VOWEL B");
 
     const Axis hz{kTractLowHz, kTractHighHz, true}, level{kTractFloorDb, kTractCeilingDb};
-    // The tract as played (or as set), at `morph` (below 0: Morph as played or set too).
-    const auto settings = [&ctx](bool played, float morph = -1.0f) {
+    const auto settings = [&ctx](bool played, float xOverride = -1.0f, float yOverride = -1.0f) {
         TractSettings s;
-        s.vowelA = choiceIndex(ctx, ParamId::vowelA);
-        s.vowelB = choiceIndex(ctx, ParamId::vowelB);
-        s.morph = morph >= 0.0f ? morph : playedOr(ctx, ParamId::morph, played);
+        s.mode = static_cast<VocalTractMode>(
+            std::clamp(choiceIndex(ctx, ParamId::tractMode), 0, static_cast<int>(choices::tractMode.size()) - 1));
+        s.vowelA = std::clamp(choiceIndex(ctx, ParamId::vowelA), 0, 5);
+        s.vowelB = std::clamp(choiceIndex(ctx, ParamId::vowelB), 0, 5);
+        s.x = xOverride >= 0.0f ? xOverride : playedOr(ctx, ParamId::morphX, played);
+        s.y = yOverride >= 0.0f ? yOverride : playedOr(ctx, ParamId::morphY, played);
         s.shift = playedOr(ctx, ParamId::tractShift, played);
         s.q = playedOr(ctx, ParamId::tractQ, played);
         s.amount = playedOr(ctx, ParamId::tract, played);
@@ -391,25 +461,29 @@ std::unique_ptr<Page> tractPage(Context& ctx) {
     const auto traces = std::make_shared<std::array<Trace, 4>>();
     g.onPaint = [&ctx, hz, level, traces, settings](visage::Canvas& canvas, Graph& graph) {
         const bool played = graph.sounding();
-        hba::kit::drawCaption(canvas, graph, "FORMANTS");
+        const int mode = choiceIndex(ctx, ParamId::tractMode);
+        const char* cap = mode == 0   ? "PHYSICAL TUBE RESPONSE"
+                          : mode == 1 ? "ALL-POLE FORMANT CASCADE"
+                                      : "POLAR CAVITY RESPONSE";
+        hba::kit::drawCaption(canvas, graph, cap);
         hba::kit::drawGrid(canvas, graph, hz, hba::kit::frequencyLines(hz.min, hz.max), level,
                            {{0.0f, "0 dB", true}, {-24.0f, "-24"}, {12.0f, "+12"}});
+        drawSpectrum(canvas, graph, (*traces)[3], ctx.model.visuals(), hz);
         const auto rate = rateOf(ctx);
-        (*traces)[0].set(formantResponse(settings(played, 0.0f), rate), level.min, level.max);
-        (*traces)[0].draw(canvas, graph, Look::ghost, -1.0f, 0.7f);
-        (*traces)[1].set(formantResponse(settings(played, 1.0f), rate), level.min, level.max);
-        (*traces)[1].draw(canvas, graph, Look::ghost, -1.0f, 0.7f);
+        (*traces)[0].set(formantResponse(settings(played, 0.0f, 0.0f), rate), level.min, level.max);
+        (*traces)[0].draw(canvas, graph, Look::ghost, -1.0f, 0.5f);
+        (*traces)[1].set(formantResponse(settings(played, 1.0f, 1.0f), rate), level.min, level.max);
+        (*traces)[1].draw(canvas, graph, Look::ghost, -1.0f, 0.5f);
         (*traces)[2].set(formantResponse(settings(played), rate), level.min, level.max);
         (*traces)[2].draw(canvas, graph, Look::light, level.unit(0.0f));
     };
     g.watch = [&ctx] {
-        return ctx.model.get(ParamId::vowelA) * 3.0f + ctx.model.get(ParamId::vowelB) * 5.0f +
-               ctx.model.get(ParamId::morph) * 7.0f + ctx.model.get(ParamId::tract) * 11.0f + rateKey(ctx);
+        return ctx.model.get(ParamId::tractMode) * 2.3f + ctx.model.get(ParamId::vowelA) * 1.7f +
+               ctx.model.get(ParamId::vowelB) * 1.9f + ctx.model.get(ParamId::morphX) * 3.0f +
+               ctx.model.get(ParamId::morphY) * 5.0f + ctx.model.get(ParamId::tract) * 11.0f + rateKey(ctx);
     };
     g.animate = [&ctx] { return ctx.model.visuals().gate; };
-    // The handle rides the first formant's peak on the curve: sideways shifts every formant, up and down
-    // narrows them (Q).
-    auto h = handle(ctx.model, "Formants", ParamId::tractShift, ParamId::tractQ);
+    auto h = handle(ctx.model, "Size  \xc2\xb7  Focus", ParamId::tractShift, ParamId::tractQ);
     h.follow = false;
     h.place = [&ctx, hz, level, settings](bool played) {
         const auto s = settings(played && ctx.model.sounding());
@@ -418,59 +492,76 @@ std::unique_ptr<Page> tractPage(Context& ctx) {
     };
     g.addHandle(std::move(h));
 
-    // The vowel chart: F2 across (front on the left), F1 down (open at the bottom), log-spaced.
-    const Axis f2{2400.0f, 550.0f, true}, f1{900.0f, 220.0f, true};
-    const auto at = [f1, f2](int vowel) {
-        const auto& v = kVowels[static_cast<std::size_t>(std::clamp(vowel, 0, 5))];
-        return visage::Point{f2.unit(v.hz[1]), f1.unit(v.hz[0])};
-    };
-    auto& chart = p.display(kRightX, kPlotTop, kRightW, 120.0f);
-    chart.setInsets(14.0f, 20.0f, 14.0f, 6.0f);
-    chart.onPaint = [&ctx, at](visage::Canvas& canvas, Graph& graph) {
+    // Interactive 2D Vocal Field synced 1:1 with the Hero Stage X/Y pad.
+    auto& field = p.display(kRightX, kPlotTop, kRightW, 124.0f);
+    field.setInsets(12.0f, 20.0f, 12.0f, 8.0f);
+    field.onPaint = [&ctx](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
-        hba::kit::drawCaption(canvas, graph, "VOWELS");
+        hba::kit::drawCaption(canvas, graph, "VOCAL FIELD  \xc2\xb7  X / Y");
         const float line = std::max(1.0f, graph.px(0.8f));
-        canvas.setColor(t.inkA(0.12f));
-        canvas.roundedRectangleBorder(graph.plotX() - graph.px(8.0f), graph.plotY() - graph.px(4.0f),
-                                      graph.plotW() + graph.px(16.0f), graph.plotH() + graph.px(8.0f), graph.px(6.0f),
-                                      line);
-        const int a = choiceIndex(ctx, ParamId::vowelA), b = choiceIndex(ctx, ParamId::vowelB);
-        const visage::Point pa = at(a), pb = at(b);
-        canvas.setColor(t.accentA(0.45f));
-        canvas.segment(graph.toX(pa.x), graph.toY(pa.y), graph.toX(pb.x), graph.toY(pb.y), graph.px(1.2f), true);
-        for (int v = 0; v < 6; ++v) {
-            const visage::Point u = at(v);
-            const bool end = v == a || v == b;
-            const float vx = graph.toX(u.x), vy = graph.toY(u.y);
-            canvas.setColor(end ? t.inkA(0.9f) : t.inkA(0.3f));
-            canvas.circle(vx - graph.px(2.0f), vy - graph.px(2.0f), graph.px(4.0f));
-            text(canvas, ctx, std::string(choices::vowel[static_cast<std::size_t>(v)]), vx + graph.px(5.0f),
-                 vy - graph.px(15.0f), graph.px(30.0f), graph.px(14.0f), 12.0f, end ? 0.95f : 0.4f, Weight::medium);
-        }
-    };
-    chart.watch = [&ctx] { return ctx.model.get(ParamId::vowelA) * 3.0f + ctx.model.get(ParamId::vowelB) * 5.0f; };
-    // Morph rides the line from one vowel to the other; drag it anywhere and it finds the nearest point.
-    Graph::Handle morph;
-    morph.name = "Morph";
-    morph.x = static_cast<int>(ParamId::morph);
-    morph.liveX = [&ctx] { return ctx.model.effective(ParamId::morph); };
-    morph.place = [&ctx, at](bool played) {
-        const visage::Point pa = at(choiceIndex(ctx, ParamId::vowelA)), pb = at(choiceIndex(ctx, ParamId::vowelB));
-        const float m = std::clamp(playedOr(ctx, ParamId::morph, played && ctx.model.sounding()), 0.0f, 1.0f);
-        return visage::Point{lerp(pa.x, pb.x, m), lerp(pa.y, pb.y, m)};
-    };
-    morph.pick = [&ctx, at](visage::Point u) {
-        const visage::Point pa = at(choiceIndex(ctx, ParamId::vowelA)), pb = at(choiceIndex(ctx, ParamId::vowelB));
-        const float dx = pb.x - pa.x, dy = pb.y - pa.y, len = dx * dx + dy * dy;
-        const float m = len < 1.0e-6f ? 0.0f : ((u.x - pa.x) * dx + (u.y - pa.y) * dy) / len;
-        ctx.model.set(ParamId::morph, std::clamp(m, 0.0f, 1.0f));
-    };
-    chart.addHandle(std::move(morph));
+        const float px0 = graph.plotX(), py0 = graph.plotY(), pw = graph.plotW(), ph = graph.plotH();
+        canvas.setColor(t.inkA(0.14f));
+        canvas.roundedRectangleBorder(px0 - graph.px(6.0f), py0 - graph.px(3.0f), pw + graph.px(12.0f),
+                                      ph + graph.px(6.0f), graph.px(6.0f), line);
+        hline(canvas, px0, graph.toY(0.5f), pw, line, t.inkA(0.08f));
+        vline(canvas, graph.toX(0.5f), py0, ph, line, t.inkA(0.08f));
 
-    p.value(ParamId::tract, "TRACT", kRightX, 150.0f);
-    p.value(ParamId::morph, "MORPH", kRightX + kValueW + kValueGap, 150.0f);
-    p.value(ParamId::tractShift, "SHIFT", kRightX, 210.0f);
-    p.value(ParamId::tractQ, "Q", kRightX + kValueW + kValueGap, 210.0f);
+        // Subtle live 10-section tube cross-section silhouette inside the pad.
+        const float mx = std::clamp(
+            ctx.model.sounding() ? ctx.model.effective(ParamId::morphX) : ctx.model.get(ParamId::morphX), 0.0f, 1.0f);
+        const float my = std::clamp(
+            ctx.model.sounding() ? ctx.model.effective(ParamId::morphY) : ctx.model.get(ParamId::morphY), 0.0f, 1.0f);
+        const int va = std::clamp(choiceIndex(ctx, ParamId::vowelA), 0, 5);
+        const int vb = std::clamp(choiceIndex(ctx, ParamId::vowelB), 0, 5);
+        const auto areas = tubeAreasAt(static_cast<double>(mx), static_cast<double>(my), va, vb);
+        visage::Path topW, botW;
+        constexpr int kN = 32;
+        const float cy = py0 + ph * 0.5f;
+        for (int i = 0; i < kN; ++i) {
+            const float u = static_cast<float>(i) / static_cast<float>(kN - 1);
+            const float pos = u * static_cast<float>(kTubeSections - 1);
+            const int i0 = std::min(static_cast<int>(std::floor(pos)), static_cast<int>(kTubeSections) - 2);
+            const float fr = pos - static_cast<float>(i0);
+            const float a = static_cast<float>(areas[static_cast<std::size_t>(i0)] * (1.0 - fr) +
+                                               areas[static_cast<std::size_t>(i0 + 1)] * fr);
+            const float r = std::clamp(std::sqrt(std::max(a, 0.25f)) / 3.5f, 0.14f, 0.88f) * (ph * 0.42f);
+            const float x = px0 + pw * u;
+            if (i == 0) {
+                topW.moveTo(x, cy - r);
+                botW.moveTo(x, cy + r);
+            } else {
+                topW.lineTo(x, cy - r);
+                botW.lineTo(x, cy + r);
+            }
+        }
+        canvas.setColor(t.accentA(0.24f));
+        canvas.stroke(topW, 0.0f, 0.0f, graph.width(), graph.height(), graph.px(1.0f));
+        canvas.stroke(botW, 0.0f, 0.0f, graph.width(), graph.height(), graph.px(1.0f));
+
+        // Four corner vowel cues.
+        caps(canvas, ctx, "OH", px0 + graph.px(2.0f), py0 + graph.px(2.0f), graph.px(11.0f), 0.52f, 8.5f);
+        caps(canvas, ctx, "AH", px0 + pw - graph.px(26.0f), py0 + graph.px(2.0f), graph.px(11.0f), 0.52f, 8.5f,
+             visage::Font::kRight, graph.px(24.0f));
+        caps(canvas, ctx, "OO", px0 + graph.px(2.0f), py0 + ph - graph.px(12.0f), graph.px(11.0f), 0.52f, 8.5f);
+        caps(canvas, ctx, "EH", px0 + pw - graph.px(26.0f), py0 + ph - graph.px(12.0f), graph.px(11.0f), 0.52f, 8.5f,
+             visage::Font::kRight, graph.px(24.0f));
+    };
+    field.watch = [&ctx] {
+        return ctx.model.get(ParamId::tractMode) * 2.3f + ctx.model.get(ParamId::vowelA) * 1.7f +
+               ctx.model.get(ParamId::vowelB) * 1.9f + ctx.model.get(ParamId::morphX) * 3.0f +
+               ctx.model.get(ParamId::morphY) * 5.0f;
+    };
+    field.animate = [&ctx] { return ctx.model.visuals().gate; };
+    auto xy = handle(ctx.model, "Morph X  \xc2\xb7  Morph Y", ParamId::morphX, ParamId::morphY);
+    xy.name = "Vocal Field";
+    field.addHandle(std::move(xy));
+
+    p.value(ParamId::tract, "TRACT", kRightX, 152.0f, 92.0f);
+    p.value(ParamId::tractShift, "SIZE", kRightX + 102.0f, 152.0f, 92.0f);
+    p.value(ParamId::tractQ, "FOCUS", kRightX + 204.0f, 152.0f, 92.0f);
+    p.value(ParamId::morphX, "MORPH X", kRightX, 210.0f, 92.0f);
+    p.value(ParamId::morphY, "MORPH Y", kRightX + 102.0f, 210.0f, 92.0f);
+    p.value(ParamId::unvoiced, "BREATH", kRightX + 204.0f, 210.0f, 92.0f);
     return page;
 }
 
@@ -560,109 +651,253 @@ std::unique_ptr<Page> foldPage(Context& ctx) {
 // its wall at 0.9 x the cutoff; Clean has no Resonance, and drag past the top for all of it).
 
 std::unique_ptr<Page> filterPage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "FILTER", [&ctx] { return choiceOf(ctx, ParamId::filterType); });
+    auto page = std::make_unique<Page>(ctx, "FILTER", [&ctx] {
+        const std::string f1 = choiceOf(ctx, ParamId::filterType);
+        if (choiceIndex(ctx, ParamId::filter2Type) == 0)
+            return f1;
+        const auto r = static_cast<FilterRouting>(std::clamp(choiceIndex(ctx, ParamId::filterRouting), 0,
+                                                             static_cast<int>(choices::filterRouting.size()) - 1));
+        const char* sym = r == FilterRouting::parallel ? " + " : r == FilterRouting::split ? " / " : " \xe2\x86\x92 ";
+        return f1 + sym + choiceOf(ctx, ParamId::filter2Type);
+    });
     Page& p = *page;
-    p.setRole("A filter that follows the note: Reach sets its cutoff in harmonics, before or after the fold.");
-    p.tokens(ParamId::filterType, nullptr, 12.0f, 13.0f);
-    p.tokens(ParamId::filterPos, "PLACE");
-
-    const ParamSpec& range = spec(ParamId::reach);
-    const Axis harmonic{range.min, range.max, true}, db{kFilterFloorDb, kFilterCeilingDb};
-    const auto type = [&ctx] {
-        return static_cast<FilterType>(std::clamp(choiceIndex(ctx, ParamId::filterType), 0, 5));
+    p.setRole("Dual keytracked Hz filters across 16 models in Serial, Parallel, Inter-Fold or Split.");
+    const auto hasF2 = [&ctx] { return choiceIndex(ctx, ParamId::filter2Type) != 0; };
+    const auto notInterFold = [&ctx] {
+        return choiceIndex(ctx, ParamId::filter2Type) == 0 ||
+               choiceIndex(ctx, ParamId::filterRouting) != static_cast<int>(FilterRouting::interFold);
     };
-    const auto settings = [&ctx, type](bool played) {
+    p.chooser(ParamId::filterType, "FILTER 1");
+    p.chooser(ParamId::filter2Type, "FILTER 2");
+    p.tokens(ParamId::filterRouting, "ROUTING", 10.5f, 10.0f).setRelevant(hasF2);
+    p.tokens(ParamId::filterPos, "PLACE", 11.0f, 12.0f).setRelevant(notInterFold);
+
+    const ParamSpec& range = spec(ParamId::cutoff);
+    const Axis hzAxis{range.min, range.max, true}, db{kFilterFloorDb, kFilterCeilingDb};
+    const auto type = [&ctx] {
+        return static_cast<FilterType>(
+            std::clamp(choiceIndex(ctx, ParamId::filterType), 0, static_cast<int>(choices::filterType.size()) - 1));
+    };
+    const auto type2 = [&ctx] {
+        return static_cast<Filter2Type>(
+            std::clamp(choiceIndex(ctx, ParamId::filter2Type), 0, static_cast<int>(choices::filter2Type.size()) - 1));
+    };
+    const auto settings = [&ctx, type, type2](bool played) {
         FilterSettings s;
         s.type = type();
-        s.reach = playedOr(ctx, ParamId::reach, played);
+        s.cutoff = playedOr(ctx, ParamId::cutoff, played);
+        s.keytrack = playedOr(ctx, ParamId::filterKeytrack, played);
         s.resonance = playedOr(ctx, ParamId::filterRes, played);
         s.drive = playedOr(ctx, ParamId::filterDrive, played);
+        s.routing = static_cast<FilterRouting>(std::clamp(choiceIndex(ctx, ParamId::filterRouting), 0,
+                                                          static_cast<int>(choices::filterRouting.size()) - 1));
+        s.type2 = type2();
+        s.cutoff2 = playedOr(ctx, ParamId::filter2Cutoff, played);
+        s.res2 = playedOr(ctx, ParamId::filter2Res, played);
+        s.mix = playedOr(ctx, ParamId::filterMix, played);
         return s;
     };
     auto& g = p.display(kCentreX, kPlotTop, kCentreW, kPlotH);
     g.setInsets(10.0f, 20.0f, 10.0f, 18.0f);
-    const auto traces = std::make_shared<std::array<Trace, 4>>();
-    g.onPaint = [&ctx, harmonic, db, traces, settings](visage::Canvas& canvas, Graph& graph) {
+    const auto traces = std::make_shared<std::array<Trace, 5>>();
+    g.onPaint = [&ctx, hzAxis, db, traces, settings](visage::Canvas& canvas, Graph& graph) {
         const bool played = graph.sounding();
         const auto& v = ctx.model.visuals();
         const auto rate = rateOf(ctx);
-        hba::kit::drawCaption(canvas, graph, "RESPONSE");
-        hba::kit::drawGrid(canvas, graph, harmonic, harmonicLines(harmonic.min, harmonic.max), db,
+        const auto s = settings(played);
+        const bool dual = s.type2 != Filter2Type::off;
+        const char* caption = !dual ? "RESPONSE"
+                                    : (s.routing == FilterRouting::interFold
+                                           ? "INTER-FOLD  \xc2\xb7  F1 \xe2\x86\x92 FOLD \xe2\x86\x92 F2"
+                                           : "DUAL RESPONSE");
+        hba::kit::drawCaption(canvas, graph, caption);
+        hba::kit::drawGrid(canvas, graph, hzAxis, hba::kit::frequencyLines(hzAxis.min, hzAxis.max), db,
                            {{0.0f, "0 dB", true}, {-24.0f, "-24"}, {12.0f, "+12"}, {24.0f, "+24"}});
-        drawSpectrum(canvas, graph, (*traces)[0], v, harmonic, v.hz);
-        if (choiceIndex(ctx, ParamId::filterPos) == static_cast<int>(TractPos::pre)) {
-            (*traces)[3].set(filterBoundResponse(playedOr(ctx, ParamId::reach, played), rate), db.min, db.max);
-            (*traces)[3].draw(canvas, graph, Look::ink, -1.0f, 0.45f);
+        drawSpectrum(canvas, graph, (*traces)[0], v, hzAxis);
+        if (!dual) {
+            if (choiceIndex(ctx, ParamId::filterPos) == static_cast<int>(TractPos::pre)) {
+                (*traces)[3].set(filterBoundResponse(s.cutoff, s.keytrack, rate), db.min, db.max);
+                (*traces)[3].draw(canvas, graph, Look::ink, -1.0f, 0.45f);
+            }
+            if (played &&
+                (moved(ctx, ParamId::cutoff) || moved(ctx, ParamId::filterRes) || moved(ctx, ParamId::filterDrive))) {
+                (*traces)[1].set(filterResponse(settings(false), rate), db.min, db.max);
+                (*traces)[1].draw(canvas, graph, Look::ghost);
+            }
+            (*traces)[2].setTint(0);
+            (*traces)[2].set(filterResponse(s, rate), db.min, db.max);
+            (*traces)[2].draw(canvas, graph, Look::light, 0.0f);
+        } else {
+            if (s.routing == FilterRouting::split) {
+                const float splitHz = static_cast<float>(splitCrossoverHz(s.mix));
+                if (splitHz >= hzAxis.min && splitHz <= hzAxis.max) {
+                    const float x = graph.toX(hzAxis.unit(splitHz));
+                    for (float y = graph.plotY(); y < graph.plotY() + graph.plotH(); y += graph.px(7.0f))
+                        vline(canvas, x, y, graph.px(3.5f), std::max(1.0f, graph.px(0.8f)), ctx.theme.inkA(0.35f));
+                    const float labelX =
+                        x + graph.px(44.0f) > graph.plotX() + graph.plotW() ? x - graph.px(36.0f) : x + graph.px(4.0f);
+                    caps(canvas, ctx, "SPLIT", labelX, graph.plotY() + graph.px(2.0f), graph.px(12.0f), 0.4f, 8.0f);
+                }
+            }
+            if (s.routing != FilterRouting::interFold &&
+                choiceIndex(ctx, ParamId::filterPos) == static_cast<int>(TractPos::pre)) {
+                (*traces)[3].set(filterBoundResponse(s.cutoff, s.keytrack, rate), db.min, db.max);
+                (*traces)[3].draw(canvas, graph, Look::ink, -1.0f, 0.45f);
+            }
+            (*traces)[1].set(filterResponse(s, rate), db.min, db.max);
+            (*traces)[1].draw(canvas, graph, Look::ghost, -1.0f, 0.65f);
+            (*traces)[2].set(filter2ResponseCurve(s, rate), db.min, db.max);
+            (*traces)[2].setTint(hba::ui::colour::lerpArgb(ctx.theme.accent, 0xFF5AE8D8u, 0.55f));
+            (*traces)[2].draw(canvas, graph, Look::light, -1.0f, 0.48f);
+            (*traces)[4].set(filterCompositeResponse(s, rate), db.min, db.max);
+            (*traces)[4].draw(canvas, graph, Look::light, 0.0f);
         }
-        if (played &&
-            (moved(ctx, ParamId::reach) || moved(ctx, ParamId::filterRes) || moved(ctx, ParamId::filterDrive))) {
-            (*traces)[1].set(filterResponse(settings(false), rate), db.min, db.max);
-            (*traces)[1].draw(canvas, graph, Look::ghost);
-        }
-        (*traces)[2].set(filterResponse(settings(played), rate), db.min, db.max);
-        (*traces)[2].draw(canvas, graph, Look::light, 0.0f);
     };
     g.watch = [&ctx] {
         return ctx.model.get(ParamId::filterType) * 3.0f + ctx.model.get(ParamId::filterPos) * 5.0f +
-               ctx.model.get(ParamId::filterDrive) * 7.0f + rateKey(ctx);
+               ctx.model.get(ParamId::filterDrive) * 7.0f + ctx.model.get(ParamId::filterKeytrack) * 9.0f +
+               ctx.model.get(ParamId::filterRouting) * 11.0f + ctx.model.get(ParamId::filter2Type) * 13.0f +
+               ctx.model.get(ParamId::filter2Cutoff) * 0.019f + ctx.model.get(ParamId::filter2Res) * 17.0f +
+               ctx.model.get(ParamId::filterMix) * 23.0f + rateKey(ctx);
     };
     g.animate = [&ctx] { return ctx.model.visuals().gate; };
-    auto h = handle(ctx.model, "Reach  \xc2\xb7  Resonance", ParamId::reach, ParamId::filterRes);
+    auto h = handle(ctx.model, "Cutoff  \xc2\xb7  Resonance", ParamId::cutoff, ParamId::filterRes);
     h.name = "Cutoff";
-    const auto place = [&ctx, harmonic, db, settings](bool played) {
+    const auto place = [&ctx, hzAxis, db, settings](bool played) {
         const auto s = settings(played && ctx.model.sounding());
         const auto rate = rateOf(ctx);
-        return inPlot(harmonic.unit(filterHandleHarmonic(s, rate)), db.unit(filterHandleDb(s, rate)));
+        return inPlot(hzAxis.unit(filterHandleHz(s, rate)), db.unit(filterHandleDb(s, rate)));
     };
     h.place = place;
     const auto drag =
-        std::make_shared<HandleDrag>(ctx, g, ParamId::reach, ParamId::filterRes, [place] { return place(false); });
-    h.pick = [&ctx, harmonic, db, settings, drag](visage::Point u) {
+        std::make_shared<HandleDrag>(ctx, g, ParamId::cutoff, ParamId::filterRes, [place] { return place(false); });
+    h.pick = [&ctx, hzAxis, db, settings, drag](visage::Point u) {
         auto s = settings(false);
+        const auto rate = rateOf(ctx);
         if (drag->across(u)) {
-            // The plot's left edge is Reach's least (the Notch's handle sits at 0.9 x the cutoff).
-            const auto& reach = spec(ParamId::reach);
-            s.reach = u.x <= 1.0e-4f ? reach.min
-                                     : std::clamp(filterReachAt(s.type, harmonic.value(u.x)), reach.min, reach.max);
-            ctx.model.set(ParamId::reach, s.reach);
+            const auto& r = spec(ParamId::cutoff);
+            s.cutoff = u.x <= 1.0e-4f
+                           ? r.min
+                           : std::clamp(filterCutoffAt(s.type, hzAxis.value(u.x), s.keytrack, rate), r.min, r.max);
+            ctx.model.set(ParamId::cutoff, s.cutoff);
         }
-        if (s.type == FilterType::clean || !drag->up(u))
+        if (s.type == FilterType::clean)
             return;
-        const float res = u.y >= 0.999f ? 1.0f : filterResonanceFor(s, db.value(u.y), rateOf(ctx));
+        const bool freeY = s.type == FilterType::bp12 || s.type == FilterType::bp24 || s.type == FilterType::allpass ||
+                           s.type == FilterType::vowel || s.type == FilterType::stagger5 ||
+                           s.type == FilterType::combPos || s.type == FilterType::combNeg;
+        if (freeY) {
+            const float travel = drag->travel(u);
+            if (travel != 0.0f)
+                ctx.model.set(ParamId::filterRes, std::clamp(s.resonance + travel, 0.0f, 1.0f));
+            return;
+        }
+        if (!drag->up(u))
+            return;
+        const float res = u.y >= 0.999f ? 1.0f : filterResonanceFor(s, db.value(u.y), rate);
         ctx.model.set(ParamId::filterRes, std::clamp(res, 0.0f, 1.0f));
     };
     g.addHandle(std::move(h));
 
-    // Clean ignores Resonance and Drive.
+    // Handle 2: Filter 2 cutoff and resonance (shown only while Filter 2 is active).
+    auto h2 = handle(ctx.model, "Filter 2  \xc2\xb7  Resonance", ParamId::filter2Cutoff, ParamId::filter2Res);
+    h2.name = "Filter 2";
+    h2.shown = hasF2;
+    const auto place2 = [&ctx, hzAxis, db, settings](bool played) {
+        const auto s = settings(played && ctx.model.sounding());
+        const auto rate = rateOf(ctx);
+        return inPlot(hzAxis.unit(filter2HandleHz(s, rate)), db.unit(filter2HandleDb(s, rate)));
+    };
+    h2.place = place2;
+    const auto drag2 = std::make_shared<HandleDrag>(ctx, g, ParamId::filter2Cutoff, ParamId::filter2Res,
+                                                    [place2] { return place2(false); });
+    h2.pick = [&ctx, hzAxis, db, settings, drag2](visage::Point u) {
+        auto s = settings(false);
+        const auto rate = rateOf(ctx);
+        if (drag2->across(u)) {
+            const auto& r2 = spec(ParamId::filter2Cutoff);
+            s.cutoff2 = u.x <= 1.0e-4f
+                            ? r2.min
+                            : std::clamp(filter2CutoffAt(s.type2, hzAxis.value(u.x), s.keytrack, rate), r2.min, r2.max);
+            ctx.model.set(ParamId::filter2Cutoff, s.cutoff2);
+        }
+        const bool freeY = s.type2 == Filter2Type::bp12 || s.type2 == Filter2Type::bp24 ||
+                           s.type2 == Filter2Type::allpass || s.type2 == Filter2Type::vowel ||
+                           s.type2 == Filter2Type::stagger5 || s.type2 == Filter2Type::combPos ||
+                           s.type2 == Filter2Type::combNeg || s.type2 == Filter2Type::freqShift;
+        if (freeY) {
+            const float travel = drag2->travel(u);
+            if (travel != 0.0f)
+                ctx.model.set(ParamId::filter2Res, std::clamp(s.res2 + travel, 0.0f, 1.0f));
+            return;
+        }
+        if (!drag2->up(u))
+            return;
+        const float res = u.y >= 0.999f ? 1.0f : filter2ResonanceFor(s, db.value(u.y), rate);
+        ctx.model.set(ParamId::filter2Res, std::clamp(res, 0.0f, 1.0f));
+    };
+    g.addHandle(std::move(h2));
+
     const auto shaped = [type] { return type() != FilterType::clean; };
-    p.valueAt(ParamId::reach, "REACH", 0, 0);
+    p.valueAt(ParamId::cutoff, "CUTOFF", 0, 0);
     p.valueAt(ParamId::filterRes, "RESONANCE", 1, 0).setRelevant(shaped);
     p.valueAt(ParamId::filterDrive, "DRIVE", 0, 1).setRelevant(shaped);
+    p.valueAt(ParamId::filterKeytrack, "KEYTRACK", 1, 1);
+    auto& f2Cut = p.valueAt(ParamId::filter2Cutoff, "F2 CUTOFF", 0, 2);
+    auto& f2Res = p.valueAt(ParamId::filter2Res, "F2 RES", 1, 2);
+    f2Cut.setRelevant(hasF2);
+    f2Res.setRelevant(hasF2);
+    auto& fmix = p.valueAt(ParamId::filterMix, "F MIX", 0, 3);
+    fmix.setRelevant(hasF2);
+    fmix.setText([&ctx](float v) {
+        if (choiceIndex(ctx, ParamId::filterRouting) == static_cast<int>(FilterRouting::split)) {
+            const double hz = splitCrossoverHz(v);
+            char buf[24];
+            if (hz >= 1000.0)
+                std::snprintf(buf, sizeof buf, "%.2f kHz", hz * 0.001);
+            else
+                std::snprintf(buf, sizeof buf, "%.0f Hz", hz);
+            return std::string(buf);
+        }
+        return formatValue(spec(ParamId::filterMix), v);
+    });
+    p.onTick = [&ctx, &fmix, &f2Cut, &f2Res, lastSplit = -1, lastShift = -1]() mutable {
+        bool changed = false;
+        const int isSplit = choiceIndex(ctx, ParamId::filterRouting) == static_cast<int>(FilterRouting::split) ? 1 : 0;
+        if (isSplit != lastSplit) {
+            lastSplit = isSplit;
+            fmix.setLabel(isSplit ? "SPLIT" : "F MIX");
+            changed = true;
+        }
+        const int isShift = choiceIndex(ctx, ParamId::filter2Type) == static_cast<int>(Filter2Type::freqShift) ? 1 : 0;
+        if (isShift != lastShift) {
+            lastShift = isShift;
+            f2Cut.setLabel(isShift ? "F2 SHIFT" : "F2 CUTOFF");
+            f2Res.setLabel(isShift ? "F2 FB" : "F2 RES");
+            changed = true;
+        }
+        return changed;
+    };
     return page;
 }
 
-// Sculpt: the bank's response over the first 64 harmonics, each harmonic ticked so you can see which ones it
-// catches, and Reach where the filter cuts. Its small-signal response at the rate the engine runs it, for the
-// note playing; Phaser and Comb move the two channels' centres apart with Width, and this is channel A (its
-// even bands and its comb pitch up by 2^(0.035 Width), its odd bands down). The handle is the first band, on
-// the curve: sideways for where it sits; up and down for Depth, which in Bell sets the curve's height there
-// (cuts to -30 dB, lifts to +15) and in Phaser and Comb, where no height moves one way with Depth, follows the
-// pointer's travel (the plot's height is Depth's whole range).
+// Sculpt: six harmonic bands (Bell, Phaser, Comb or all-pass Phase Disperse) plus the high-shelf Air band.
 
 std::unique_ptr<Page> sculptPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "SCULPT", [&ctx] { return choiceOf(ctx, ParamId::sculptMode); });
     Page& p = *page;
-    p.setRole("Up to six bands on the harmonics, after the filter: peaks and dips, phaser notches or a comb.");
-    p.tokens(ParamId::sculptMode, nullptr);
+    p.setRole("Six pitch-tracked harmonic bands: Bell, Phaser, Comb or all-pass Disperse, plus Air.");
+    p.tokens(ParamId::sculptMode, nullptr, 11.0f, 11.0f);
     p.tokens(ParamId::sculptCount, "BANDS", 11.0f, 11.0f);
 
-    const Axis harmonic{1.0f, kSculptTop, true}, db{-kSculptRangeDb, kSculptRangeDb};
+    const Axis harmonic{1.0f, kSculptTop, true}, db{-kSculptRangeDb, kSculptRangeDb}, dispMs{0.0f, kDisperseTopMs};
     auto& g = p.display(kCentreX, kPlotTop, kCentreW, kPlotH);
     g.setInsets(10.0f, 20.0f, 10.0f, 18.0f);
-    const auto traces = std::make_shared<std::array<Trace, 3>>();
+    const auto traces = std::make_shared<std::array<Trace, 4>>();
     const auto settings = [&ctx](bool played) {
         SculptSettings s;
-        s.mode = static_cast<SculptMode>(std::clamp(choiceIndex(ctx, ParamId::sculptMode), 0, 2));
+        s.mode = static_cast<SculptMode>(
+            std::clamp(choiceIndex(ctx, ParamId::sculptMode), 0, static_cast<int>(choices::sculptMode.size()) - 1));
         s.first = playedOr(ctx, ParamId::sculpt, played);
         s.count = std::clamp(choiceIndex(ctx, ParamId::sculptCount), 0, 5) + 1;
         s.spread = playedOr(ctx, ParamId::sculptSpread, played);
@@ -671,44 +906,76 @@ std::unique_ptr<Page> sculptPage(Context& ctx) {
         s.width = playedOr(ctx, ParamId::width, played);
         return s;
     };
-    g.onPaint = [&ctx, harmonic, db, traces, settings](visage::Canvas& canvas, Graph& graph) {
+    g.onPaint = [&ctx, harmonic, db, dispMs, traces, settings](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const bool played = graph.sounding();
         const auto& v = ctx.model.visuals();
         const auto rate = rateOf(ctx);
-        hba::kit::drawCaption(canvas, graph, "BANDS ON THE HARMONICS");
-        hba::kit::drawGrid(canvas, graph, harmonic, harmonicLines(harmonic.min, harmonic.max, true), db,
-                           {{0.0f, "0 dB", true}, {-24.0f, "-24"}, {24.0f, "+24"}});
+        const auto cur = settings(played);
+        const bool disperse = cur.mode == SculptMode::disperse;
+        hba::kit::drawCaption(canvas, graph, disperse ? "PHASE DISPERSION" : "BANDS ON THE HARMONICS");
+        if (disperse) {
+            hba::kit::drawGrid(canvas, graph, harmonic, harmonicLines(harmonic.min, harmonic.max, true), dispMs,
+                               {{0.0f, "", true}, {10.0f, "10 ms"}, {25.0f, "25"}, {40.0f, "40"}});
+        } else {
+            hba::kit::drawGrid(canvas, graph, harmonic, harmonicLines(harmonic.min, harmonic.max, true), db,
+                               {{0.0f, "0 dB", true}, {-24.0f, "-24"}, {24.0f, "+24"}});
+        }
         drawSpectrum(canvas, graph, (*traces)[0], v, harmonic, v.hz);
-        // Where the filter cuts, when it cuts inside the bank's range.
-        const float reach = playedOr(ctx, ParamId::reach, played);
-        if (reach <= harmonic.max) {
-            const float x = graph.toX(harmonic.unit(reach));
+        // Where Filter 1 cuts, when it cuts inside the bank's harmonic range.
+        const float cutH = static_cast<float>(
+            filterCutoffHz(static_cast<double>(playedOr(ctx, ParamId::cutoff, played)),
+                           static_cast<double>(playedOr(ctx, ParamId::filterKeytrack, played)), rate.f0, rate.os()) /
+            std::max(rate.f0, 1.0));
+        if (cutH >= harmonic.min && cutH <= harmonic.max) {
+            const float x = graph.toX(harmonic.unit(cutH));
             for (float y = graph.plotY(); y < graph.plotY() + graph.plotH(); y += graph.px(7.0f))
                 vline(canvas, x, y, graph.px(3.5f), std::max(1.0f, graph.px(0.8f)), t.inkA(0.35f));
-            caps(canvas, ctx, "REACH", x + graph.px(4.0f), graph.plotY() + graph.px(2.0f), graph.px(12.0f), 0.4f, 8.0f);
+            const float labelX =
+                x + graph.px(52.0f) > graph.plotX() + graph.plotW() ? x - graph.px(46.0f) : x + graph.px(4.0f);
+            caps(canvas, ctx, "CUTOFF", labelX, graph.plotY() + graph.px(2.0f), graph.px(12.0f), 0.4f, 8.0f);
         }
-        if (played &&
-            (moved(ctx, ParamId::sculpt) || moved(ctx, ParamId::sculptDepth) || moved(ctx, ParamId::sculptSpread) ||
-             moved(ctx, ParamId::sculptRes) || moved(ctx, ParamId::width))) {
-            (*traces)[1].set(sculptResponse(settings(false), rate), db.min, db.max);
-            (*traces)[1].draw(canvas, graph, Look::ghost);
+        if (disperse) {
+            if (played &&
+                (moved(ctx, ParamId::sculpt) || moved(ctx, ParamId::sculptDepth) || moved(ctx, ParamId::sculptSpread) ||
+                 moved(ctx, ParamId::sculptRes) || moved(ctx, ParamId::width))) {
+                (*traces)[1].set(sculptDisperseMs(settings(false), rate), dispMs.min, dispMs.max);
+                (*traces)[1].draw(canvas, graph, Look::ghost);
+            }
+            (*traces)[2].set(sculptDisperseMs(cur, rate), dispMs.min, dispMs.max);
+            (*traces)[2].draw(canvas, graph, Look::light, 0.0f);
+        } else {
+            const float airAmt = playedOr(ctx, ParamId::air, played);
+            if (airAmt > 0.005f) {
+                (*traces)[3].set(sculptAirResponse(airAmt, rate), db.min, db.max);
+                (*traces)[3].setTint(hba::ui::colour::lerpArgb(t.accent, 0xFF5AE8D8u, 0.55f));
+                (*traces)[3].draw(canvas, graph, Look::light, 0.5f, 0.42f);
+            }
+            if (played &&
+                (moved(ctx, ParamId::sculpt) || moved(ctx, ParamId::sculptDepth) || moved(ctx, ParamId::sculptSpread) ||
+                 moved(ctx, ParamId::sculptRes) || moved(ctx, ParamId::width))) {
+                (*traces)[1].set(sculptResponse(settings(false), rate), db.min, db.max);
+                (*traces)[1].draw(canvas, graph, Look::ghost);
+            }
+            (*traces)[2].set(sculptResponse(cur, rate), db.min, db.max);
+            (*traces)[2].draw(canvas, graph, Look::light, 0.5f);
         }
-        (*traces)[2].set(sculptResponse(settings(played), rate), db.min, db.max);
-        (*traces)[2].draw(canvas, graph, Look::light, 0.5f);
     };
     g.watch = [&ctx] {
         return ctx.model.get(ParamId::sculptMode) * 3.0f + ctx.model.get(ParamId::sculptCount) * 5.0f +
                ctx.model.get(ParamId::sculptSpread) * 7.0f + ctx.model.get(ParamId::sculptRes) * 11.0f +
-               ctx.model.get(ParamId::reach) * 0.013f + ctx.model.get(ParamId::width) * 13.0f + rateKey(ctx);
+               ctx.model.get(ParamId::cutoff) * 0.0013f + ctx.model.get(ParamId::width) * 13.0f +
+               ctx.model.get(ParamId::air) * 19.0f + rateKey(ctx);
     };
     g.animate = [&ctx] { return ctx.model.visuals().gate; };
     auto h = handle(ctx.model, "Sculpt  \xc2\xb7  Depth", ParamId::sculpt, ParamId::sculptDepth);
     h.name = "Band";
-    const auto place = [&ctx, harmonic, db, settings](bool played) {
+    const auto place = [&ctx, harmonic, db, dispMs, settings](bool played) {
         const auto s = settings(played && ctx.model.sounding());
         const auto rate = rateOf(ctx);
-        return inPlot(harmonic.unit(sculptHandleHarmonic(s, rate)), db.unit(sculptHandleDb(s, rate)));
+        const float y = s.mode == SculptMode::disperse ? dispMs.unit(sculptHandleDisperseMs(s, rate))
+                                                       : db.unit(sculptHandleDb(s, rate));
+        return inPlot(harmonic.unit(sculptHandleHarmonic(s, rate)), y);
     };
     h.place = place;
     const auto drag =
@@ -740,25 +1007,32 @@ std::unique_ptr<Page> sculptPage(Context& ctx) {
     p.valueAt(ParamId::sculptDepth, "DEPTH", 1, 0);
     p.valueAt(ParamId::sculptSpread, "SPREAD", 0, 1);
     p.valueAt(ParamId::sculptRes, "RESONANCE", 1, 1);
+    p.valueAt(ParamId::air, "AIR", 0, 2);
+    p.valueAt(ParamId::chorus, "DIMENSION", 1, 2);
+    p.valueAt(ParamId::chorusRate, "DIM RATE", 0, 3);
     return page;
 }
 
-// Sub: where the sub hands over to the growl (in harmonics of the note), at their levels; and the sub as
-// the output plays it against one cycle of the master (Fit): Warmth's 2nd and 3rd harmonics through the
-// sub's low-pass at the split, the whole run ahead by Fit.
+// Sub: cohesive phase-locked Sub fused straight into the filter/tract by default (Sub Bypass 0%),
+// or smoothly split out onto a clean bypass bus (Sub Bypass 100%) for heavy distorted basses.
 
 std::unique_ptr<Page> subPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "SUB", [&ctx] {
+        const float fuse = ctx.model.get(ParamId::subFuse);
+        if (fuse < 0.02f)
+            return std::string("Fused  \xc2\xb7  ") + choiceOf(ctx, ParamId::subOctave);
         const float hz = ctx.model.visuals().hz;
         if (hz <= 0.0f)
-            return std::string("Locked sub");
+            return std::string("Split bypass");
         char buf[40];
         std::snprintf(buf, sizeof buf, "Split at %.0f Hz",
                       subSplitHz(static_cast<double>(ctx.model.get(ParamId::subSplit)), static_cast<double>(hz)));
         return std::string(buf);
     });
     Page& p = *page;
-    p.setRole("A sub locked to the master's phase, so it never drifts against the growl above it.");
+    p.setRole("Phase-locked sub fused into the voice (0%) or split out to a clean bypass bus (100%).");
+    p.tokens(ParamId::subOctave, "OCTAVE", 11.5f, 12.0f);
+    p.leftValue(ParamId::subFuse, "SUB BYPASS", 200.0f);
 
     const Axis harmonic{0.5f, 16.0f, true}, gain{0.0f, 1.15f};
     auto& g = p.display(kCentreX, kPlotTop, 236.0f, kPlotH);
@@ -766,24 +1040,27 @@ std::unique_ptr<Page> subPage(Context& ctx) {
     const auto traces = std::make_shared<std::array<Trace, 2>>();
     g.onPaint = [&ctx, harmonic, gain, traces](visage::Canvas& canvas, Graph& graph) {
         const bool played = graph.sounding();
-        hba::kit::drawCaption(canvas, graph, "SPLIT");
+        const float fuse = std::clamp(playedOr(ctx, ParamId::subFuse, played), 0.0f, 1.0f);
+        hba::kit::drawCaption(canvas, graph, fuse < 0.02f ? "FUSED BODY  \xc2\xb7  SUB" : "SPLIT");
         hba::kit::drawGrid(canvas, graph, harmonic, harmonicLines(1.0f, harmonic.max), gain, {{0.0f, {}, true}});
         const float split = splitHarmonic(playedOr(ctx, ParamId::subSplit, played), ctx.model.visuals().hz);
         const float sub = playedOr(ctx, ParamId::subLevel, played), growl = playedOr(ctx, ParamId::growlLevel, played);
-        // Peaks at the output (full scale 1): the sub at its level through its low-pass; the growl at its own
-        // ceiling times its level, less what Limit takes to make room for the sub (tf::staging); both after
-        // Ceiling's gain.
         const float out = std::pow(10.0f, ctx.model.get(ParamId::ceiling) / 20.0f);
         const bool limit = ctx.model.get(ParamId::limit) >= 0.5f;
-        const double room = limit ? staging::growlRoomGain(static_cast<double>(sub * subPeakPerLevel(ctx, played)),
-                                                           static_cast<double>(growl))
-                                  : 1.0;
-        const auto growlPeak = static_cast<float>(staging::kGrowlCeiling * room) * growl * out;
+        const double room = limit
+                                ? staging::growlRoomGain(static_cast<double>(sub * fuse * subPeakPerLevel(ctx, played)),
+                                                         static_cast<double>(growl))
+                                : 1.0;
+        const auto splitGrowlPeak = static_cast<float>(staging::kGrowlCeiling * room) * growl * out;
+        const float bodyPeak = std::min(out * growl, static_cast<float>(staging::kMargin) * out);
+        const bool downOct = choiceIndex(ctx, ParamId::subOctave) == static_cast<int>(SubOctave::downOct);
         std::array<float, 160> low{}, high{};
         for (std::size_t i = 0; i < low.size(); ++i) {
             const float h = harmonic.value(static_cast<float>(i) / static_cast<float>(low.size() - 1));
-            low[i] = out * sub * subGainAt(h, split);
-            high[i] = growlPeak * growlGainAt(h, split);
+            const float fusedSub = out * sub * subGainAt(downOct ? h * 2.0f : h, 1.8f);
+            const float splitSub = out * sub * subGainAt(h, split);
+            low[i] = lerp(fusedSub, splitSub, fuse);
+            high[i] = lerp(bodyPeak, splitGrowlPeak * growlGainAt(h, split), fuse);
         }
         (*traces)[0].set(low, gain.min, gain.max);
         (*traces)[0].draw(canvas, graph, Look::ink, 0.0f);
@@ -792,7 +1069,8 @@ std::unique_ptr<Page> subPage(Context& ctx) {
     };
     g.watch = [&ctx] {
         return ctx.model.get(ParamId::ceiling) * 3.0f + ctx.model.get(ParamId::limit) * 5.0f +
-               ctx.model.get(ParamId::subWarmth) * 7.0f + ctx.model.get(ParamId::fit) * 0.011f + rateKey(ctx);
+               ctx.model.get(ParamId::subWarmth) * 7.0f + ctx.model.get(ParamId::subFuse) * 13.0f +
+               ctx.model.get(ParamId::subOctave) * 17.0f + ctx.model.get(ParamId::fit) * 0.011f + rateKey(ctx);
     };
     g.animate = [&ctx] { return ctx.model.visuals().gate; };
     // Split sits on the sub's curve where it hands over (6 dB down).
@@ -831,17 +1109,21 @@ std::unique_ptr<Page> subPage(Context& ctx) {
         return static_cast<double>(ctx.model.get(ParamId::subLevel) * subPeakPerLevel(ctx, false));
     };
     growlLevel.yUnit = [&ctx, gain, outGain, subPeak, growlAtHandle](float v) {
+        const float fuse = std::clamp(ctx.model.get(ParamId::subFuse), 0.0f, 1.0f);
         const bool limit = ctx.model.get(ParamId::limit) >= 0.5f;
-        const double room = limit ? staging::growlRoomGain(subPeak(), static_cast<double>(v)) : 1.0;
-        return gain.unit(outGain() * static_cast<float>(staging::kGrowlCeiling * room) * v * growlAtHandle());
+        const double room = limit ? staging::growlRoomGain(subPeak() * fuse, static_cast<double>(v)) : 1.0;
+        const float splitY = outGain() * static_cast<float>(staging::kGrowlCeiling * room) * v * growlAtHandle();
+        const float fusedY = std::min(outGain() * v, static_cast<float>(staging::kMargin) * outGain());
+        return gain.unit(lerp(fusedY, splitY, fuse));
     };
-    // On Limit's plateau every Growl above the knee (where the room for the sub starts to bind) draws at the
-    // same height, so reading that height back must not pull Growl down to the knee.
     growlLevel.yValue = [&ctx, gain, outGain, subPeak, growlAtHandle](float u) {
-        const float v =
-            gain.value(u) / std::max(outGain() * static_cast<float>(staging::kGrowlCeiling) * growlAtHandle(), 1.0e-6f);
-        if (ctx.model.get(ParamId::limit) >= 0.5f) {
-            const double room = std::max(staging::kMargin - subPeak(), staging::kGrowlFloor);
+        const float fuse = std::clamp(ctx.model.get(ParamId::subFuse), 0.0f, 1.0f);
+        const float splitScale =
+            std::max(outGain() * static_cast<float>(staging::kGrowlCeiling) * growlAtHandle(), 1.0e-6f);
+        const float fusedScale = std::max(outGain(), 1.0e-6f);
+        const float v = gain.value(u) / lerp(fusedScale, splitScale, fuse);
+        if (fuse > 0.5f && ctx.model.get(ParamId::limit) >= 0.5f) {
+            const double room = std::max(staging::kMargin - subPeak() * fuse, staging::kGrowlFloor);
             const auto knee = static_cast<float>(room / staging::kGrowlCeiling);
             if (v >= knee - 1.0e-3f)
                 return std::max(v, ctx.model.get(ParamId::growlLevel));
@@ -878,7 +1160,7 @@ std::unique_ptr<Page> subPage(Context& ctx) {
     fit.addHandle(std::move(h));
 
     p.valueAt(ParamId::subLevel, "SUB", 0, 0);
-    p.valueAt(ParamId::growlLevel, "GROWL", 1, 0);
+    p.valueAt(ParamId::growlLevel, "BODY", 1, 0);
     p.valueAt(ParamId::subSplit, "SPLIT", 0, 1);
     p.valueAt(ParamId::fit, "FIT", 1, 1);
     p.valueAt(ParamId::subWarmth, "WARMTH", 0, 2);
@@ -1191,55 +1473,30 @@ std::unique_ptr<Page> modPage(Context& ctx, int mod) {
 std::unique_ptr<Page> matrixPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
     Page& p = *page;
-    p.setRole("Thirty-two routes from the modulators, macros and playing to the values; Motion scales the modulators.");
+    p.setRole("Forty-eight routes with curve remapping and Via scaling; Motion scales the modulators.");
     p.leftValue(ParamId::motion, "MOTION");
     hba::kit::addMatrix(p, 196.0f);
     return page;
 }
 
 // The responses: one source's routes, each with its own curve over the source's travel.
-class Deck final : public Panel {
+class Deck final : public hba::kit::DeckPages<Panel> {
   public:
-    explicit Deck(Context& ctx) : Panel(ctx) {
-        pages_.push_back(playPage(ctx));
-        pages_.push_back(voicesPage(ctx));
-        pages_.push_back(tractPage(ctx));
-        pages_.push_back(foldPage(ctx));
-        pages_.push_back(filterPage(ctx));
-        pages_.push_back(sculptPage(ctx));
-        pages_.push_back(subPage(ctx));
-        pages_.push_back(outputPage(ctx));
+    explicit Deck(Context& ctx) : DeckPages(ctx) {
+        addPage(playPage(ctx));
+        addPage(voicesPage(ctx));
+        addPage(tractPage(ctx));
+        addPage(foldPage(ctx));
+        addPage(filterPage(ctx));
+        addPage(sculptPage(ctx));
+        addPage(subPage(ctx));
+        addPage(outputPage(ctx));
         for (int m = 0; m < kModCount; ++m)
-            pages_.push_back(modPage(ctx, m));
-        pages_.push_back(matrixPage(ctx));
-        pages_.push_back(hba::kit::makeResponsesPage(ctx));
-        pages_.push_back(makeLibrary(ctx));
-        for (auto& page : pages_) {
-            addChild(page.get());
-            page->setVisible(false);
-        }
-        current_ = wanted();
-        pages_[current_]->setVisible(true);
-        reveal_.snap(1.0f);
-    }
-
-    void resized() override { place(); }
-
-    void tick() override {
-        const std::size_t want = wanted();
-        if (want != current_) {
-            pages_[current_]->setVisible(false);
-            pages_[current_]->setAlphaTransparency(1.0f);
-            current_ = want;
-            pages_[current_]->setVisible(true);
-            reveal_.snap(0.0f);
-            reveal_.target = 1.0f;
-            place();
-        }
-        if (reveal_.step(context_.dt, 0.07f)) {
-            place();
-            redraw();
-        }
+            addPage(modPage(ctx, m));
+        addPage(matrixPage(ctx));
+        addPage(hba::kit::makeResponsesPage(ctx));
+        addPage(makeLibrary(ctx));
+        showInitialPage();
     }
 
     void draw(visage::Canvas& canvas) override {
@@ -1249,28 +1506,18 @@ class Deck final : public Panel {
     }
 
   private:
-    std::size_t wanted() const {
+    std::size_t wanted() const override {
         switch (context_.focus) {
         case Focus::motion:
             return static_cast<std::size_t>(kStationCount + std::clamp(context_.motionTab, 0, kResponsesTab));
         case Focus::library:
-            return pages_.size() - 1;
+            return pageCount() - 1;
         default:
             return static_cast<std::size_t>(context_.focus);
         }
     }
 
     // The incoming page rises a few pixels as it fades in.
-    void place() {
-        const float t = smoothstep(reveal_.value);
-        auto& page = *pages_[current_];
-        page.setBounds(0.0f, (1.0f - t) * px(10.0f), width(), height());
-        page.setAlphaTransparency(reveal_.value >= 1.0f ? 1.0f : t);
-    }
-
-    std::vector<std::unique_ptr<visage::Frame>> pages_;
-    std::size_t current_ = 1;
-    Smooth reveal_;
 };
 
 } // namespace

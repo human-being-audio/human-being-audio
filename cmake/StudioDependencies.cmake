@@ -128,6 +128,47 @@ function(hba_add_juce)
     set(JUCE_SOURCE_DIR "${JUCE_SOURCE_DIR}" PARENT_SCOPE)
 endfunction()
 
+# JUCE builds no CLAP of its own: clap-juce-extensions wraps a JUCE plug-in as one (clap_juce_extensions_plugin). Its
+# archive leaves out CLAP and its helpers, git submodules it pins in clap-libs/, so each is pinned at that commit and
+# copied there when CPM unpacks the wrapper.
+function(hba_add_clap_juce_extensions)
+    set(clap_sha256 30f68830ee462dbe86acf0cdb57743cfb9539c6f1fa0d3e2275aa1b06b179cca)
+    set(clap_helpers_sha256 e902dd65e6b3996c656ece9dfb09e57d7cc28b118ba482cbdf61a1dbdf27abbf)
+    set(clap_juce_sha256 6a3c515103f4f09355fbccd26d72c16b5c6149897c5348c5fd867a99d419a7aa)
+    CPMAddPackage(
+        NAME clap_source
+        VERSION 1.2.10
+        URL "https://github.com/free-audio/clap/archive/195b42a004144fab0b3cf95e9c067187d15365b7.tar.gz"
+        URL_HASH SHA256=${clap_sha256}
+        DOWNLOAD_ONLY YES
+    )
+    CPMAddPackage(
+        NAME clap_helpers_source
+        URL "https://github.com/free-audio/clap-helpers/archive/a380c978f429103e08afc1d17e9efbf3e3c96ee2.tar.gz"
+        URL_HASH SHA256=${clap_helpers_sha256}
+        DOWNLOAD_ONLY YES
+    )
+    set(clap_juce_patch
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/juce/clap-juce-extensions-text-to-value-utf8.cmake")
+    # CPM never fills or patches a cached source directory again, so the wrapper's is keyed on all three archives and
+    # the patch.
+    file(SHA256 "${clap_juce_patch}" clap_juce_patch_digest)
+    string(SHA1 clap_juce_cache_key
+        "${clap_juce_sha256};${clap_sha256};${clap_helpers_sha256};${clap_juce_patch_digest}")
+    string(SUBSTRING "${clap_juce_cache_key}" 0 12 clap_juce_cache_key)
+    CPMAddPackage(
+        NAME clap-juce-extensions
+        CUSTOM_CACHE_KEY "${clap_juce_cache_key}"
+        URL "https://github.com/free-audio/clap-juce-extensions/archive/1a1f724153f7fe9960804b045d8d708f3eb29ac3.tar.gz"
+        URL_HASH SHA256=${clap_juce_sha256}
+        PATCH_COMMAND "${CMAKE_COMMAND}" -E copy_directory "${clap_source_SOURCE_DIR}" clap-libs/clap
+            COMMAND "${CMAKE_COMMAND}" -E copy_directory "${clap_helpers_source_SOURCE_DIR}" clap-libs/clap-helpers
+            COMMAND "${CMAKE_COMMAND}" -P "${clap_juce_patch}"
+        EXCLUDE_FROM_ALL YES
+        SYSTEM YES
+    )
+endfunction()
+
 function(hba_add_catch2)
     CPMAddPackage(
         NAME Catch2

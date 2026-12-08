@@ -159,6 +159,7 @@ TEST_CASE("a Custom modulator plays its drawn curve and sends depth times Motion
     curves[2] = curves::make({ { 0.0f, 0.25f, 0.0f, Segment::hold }, { 0.5f, -0.75f, 0.0f, Segment::hold } });
     const auto at = [](double ppq) { return LaneClock{ppq, 0.0, 0.0, 0.0}; };
 
+    params[modParam(2, ModField::on)] = 1.0f;
     params[modParam(2, ModField::shape)] = static_cast<float>(ModShape::custom);
     params[modParam(2, ModField::rate)] = 7.0f; // 1/4
     params[modParam(2, ModField::phase)] = 0.0f;
@@ -260,10 +261,10 @@ TEST_CASE("every continuous parameter but the macros and Free rates is a destina
     // The destinations' spans: two octaves of Reach and Sculpt, half the range of an amount, 18 semitones of
     // Shift, 90 degrees of the voices' phases, 180 of Fit.
     const auto reach = [](ParamId id) { return modDestInfo(*modDestFor(id)).reach; };
-    CHECK(reach(ParamId::reach) == 2.0);
+    CHECK(reach(ParamId::cutoff) == 4.0);
     CHECK(reach(ParamId::sculpt) == 2.0);
     CHECK(reach(ParamId::drive) == 0.5);
-    CHECK(reach(ParamId::tractShift) == 18.0);
+    CHECK(reach(ParamId::tractShift) == 12.0);
     CHECK(reach(ParamId::aPhase) == 90.0);
     CHECK(reach(ParamId::fit) == 180.0);
     CHECK(modDestInfo(*modDestFor(ParamId::ampRelease)).scale == ModScale::octaves);
@@ -271,15 +272,15 @@ TEST_CASE("every continuous parameter but the macros and Free rates is a destina
 
 TEST_CASE("routes on one destination add up; octaves multiply, wraps wrap, the rest is clamped") {
     Params params = Params::defaults();
-    params[ParamId::reach] = 16.0f;
-    params[ParamId::morph] = 0.5f;
+    params[ParamId::cutoff] = 200.0f;
+    params[ParamId::morphX] = 0.5f;
     params[ParamId::fit] = 300.0f;
     ModRoutes routes{};
-    routes[0] = {ModSource::mod1, *modDestFor(ParamId::reach), 0.5f};
-    routes[1] = {ModSource::mod2, *modDestFor(ParamId::reach), 0.5f};
-    routes[2] = {ModSource::mod3, *modDestFor(ParamId::morph), -1.0f};
+    routes[0] = {ModSource::mod1, *modDestFor(ParamId::cutoff), 0.25f};
+    routes[1] = {ModSource::mod2, *modDestFor(ParamId::cutoff), 0.25f};
+    routes[2] = {ModSource::mod3, *modDestFor(ParamId::morphX), -1.0f};
     routes[3] = {ModSource::macro1, *modDestFor(ParamId::fit), 1.0f};
-    routes[4] = {ModSource::mod4, *modDestFor(ParamId::morph), 0.0f}; // amount 0: inert
+    routes[4] = {ModSource::mod4, *modDestFor(ParamId::morphX), 0.0f}; // amount 0: inert
     ModSourceValues sources{};
     sources[static_cast<std::size_t>(ModSource::mod1)] = 0.5;
     sources[static_cast<std::size_t>(ModSource::mod2)] = 0.5;
@@ -287,14 +288,14 @@ TEST_CASE("routes on one destination add up; octaves multiply, wraps wrap, the r
     sources[static_cast<std::size_t>(ModSource::mod4)] = 1.0;
     sources[static_cast<std::size_t>(ModSource::macro1)] = 0.5;
     const auto moved = modulated(params, routes, sources);
-    CHECK(moved[ParamId::reach] == Approx(32.0f)); // half of two octaves up
-    CHECK(moved[ParamId::morph] == Approx(0.0f));  // 0.5 - 0.5
-    CHECK(moved[ParamId::fit] == Approx(30.0f));   // 300 + 90, round to 30
+    CHECK(moved[ParamId::cutoff] == Approx(400.0f)); // 0.25 * 4 octaves = +1 octave
+    CHECK(moved[ParamId::morphX] == Approx(0.0f));   // 0.5 - 0.5
+    CHECK(moved[ParamId::fit] == Approx(30.0f));     // 300 + 90, round to 30
     CHECK(moved[ParamId::coupling] == params[ParamId::coupling]);
     sources[static_cast<std::size_t>(ModSource::mod3)] = -1.0;
-    CHECK(modulated(params, routes, sources)[ParamId::morph] == Approx(1.0f));
-    sources[static_cast<std::size_t>(ModSource::mod1)] = -4.0;
-    CHECK(modulated(params, routes, sources)[ParamId::reach] == Approx(spec(ParamId::reach).min));
+    CHECK(modulated(params, routes, sources)[ParamId::morphX] == Approx(1.0f));
+    sources[static_cast<std::size_t>(ModSource::mod1)] = -8.0;
+    CHECK(modulated(params, routes, sources)[ParamId::cutoff] == Approx(spec(ParamId::cutoff).min));
 }
 
 namespace {
@@ -305,7 +306,7 @@ TEST_CASE("a route without a map sends exactly its source times its amount, for 
     // The sum routes made before maps, bit for bit: a session or preset without maps plays as it did.
     const double values[] = {-4.0, -1.0, -0.73, -0.25, 0.0, 0.1, 0.5, 0.999, 1.0, 3.0};
     const float amounts[] = {0.37f, -0.81f, 1.0f, 0.0f};
-    const ParamId dests[] = {ParamId::morph, ParamId::reach, ParamId::morph, ParamId::fit};
+    const ParamId dests[] = {ParamId::morphX, ParamId::cutoff, ParamId::morphY, ParamId::fit};
     for (int s = 0; s < kModSourceCount; ++s) {
         const auto source = static_cast<ModSource>(s);
         CAPTURE(modSourceInfo(source).name);
@@ -340,17 +341,17 @@ TEST_CASE("a route without a map sends exactly its source times its amount, for 
 
 TEST_CASE("a macro route mapped to its second half sends nothing below half and everything at the top") {
     Params params = Params::defaults();
-    params[ParamId::morph] = 0.25f;
+    params[ParamId::morphX] = 0.25f;
     ModRoutes routes{};
-    routes[0] = {ModSource::macro1, *modDestFor(ParamId::morph), 1.0f}; // Morph's reach: 0.5
+    routes[0] = {ModSource::macro1, *modDestFor(ParamId::morphX), 1.0f}; // Morph X's reach: 0.5
     routes[0].map = maps::make({{0.5f, 0.0f}, {1.0f, 1.0f}});
     const auto morphAt = [&](float macro) {
         params[macroParam(0)] = macro;
-        return modulated(params, routes, restingSources(params))[ParamId::morph];
+        return modulated(params, routes, restingSources(params))[ParamId::morphX];
     };
     const auto sumAt = [&](float macro) {
         params[macroParam(0)] = macro;
-        return modSums(routes, restingSources(params))[destOf(ParamId::morph)];
+        return modSums(routes, restingSources(params))[destOf(ParamId::morphX)];
     };
     for (const float macro : {0.0f, 0.1f, 0.25f, 0.4f, 0.5f}) {
         CAPTURE(macro);
@@ -373,7 +374,7 @@ TEST_CASE("a bipolar source is spread across its map: -1 at the left, 0 in the m
     routes[0] = {ModSource::mod1, *modDestFor(ParamId::width), 0.5f};
     routes[0].map = maps::make({{0.0f, 1.0f}, {0.5f, 0.0f}, {1.0f, 1.0f}});
     // The same map on a unipolar source reads it from 0 at the left: a macro at 0 sends the full 1.
-    routes[1] = {ModSource::macro2, *modDestFor(ParamId::morph), 1.0f};
+    routes[1] = {ModSource::macro2, *modDestFor(ParamId::morphX), 1.0f};
     routes[1].map = routes[0].map;
     for (const double v : {-1.0, -0.6, -0.2, 0.0, 0.3, 0.8, 1.0}) {
         CAPTURE(v);
@@ -384,7 +385,7 @@ TEST_CASE("a bipolar source is spread across its map: -1 at the left, 0 in the m
         const auto sum = modSums(routes, sources, sends);
         CHECK(sum[destOf(ParamId::width)] == Approx(0.5 * std::abs(v)).margin(1e-6));
         CHECK(sends[0] == Approx(0.5 * std::abs(v)).margin(1e-6));
-        CHECK(sum[destOf(ParamId::morph)] == Approx(std::abs(v)).margin(1e-6));
+        CHECK(sum[destOf(ParamId::morphX)] == Approx(std::abs(v)).margin(1e-6));
     }
     // Out of range, a source holds the map's ends.
     ModSourceValues wild{};

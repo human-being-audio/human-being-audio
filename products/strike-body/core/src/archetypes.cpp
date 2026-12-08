@@ -3,6 +3,11 @@
 
 #include "sb/performance.h"
 
+#include <hba/core/mutate.h>
+
+#include <cmath>
+#include <vector>
+
 namespace sb {
 
 namespace {
@@ -26,7 +31,7 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
     case Archetype::snare:
         name = "Init Neuro Snare";
         p.set(ParamId::bodyHz, 185.0f);
-        p.set(ParamId::bodyWave, 1.0f); // Warm 909
+        p.set(ParamId::bodyWave, 1.0f); // Warm Sine
         p.set(ParamId::pitchDrop, 19.0f);
         p.set(ParamId::pitchCurve, pct(62.0f));
         p.set(ParamId::pitchTime, dropTime(11.0f, 62.0f));
@@ -115,7 +120,7 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
         p.set(ParamId::disperserAmt, pct(36.0f));
         p.set(ParamId::disperserHz, 520.0f);
         p.set(ParamId::drive, pct(56.0f));
-        p.set(ParamId::driveModel, 2.0f); // Buchla
+        p.set(ParamId::driveModel, 2.0f); // West Fold
         p.set(ParamId::scoopAmt, pct(22.0f));
         p.set(ParamId::roomAmt, pct(32.0f));
         break;
@@ -123,7 +128,7 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
     case Archetype::tom:
         name = "Init Tension Tom";
         p.set(ParamId::bodyHz, 96.0f);
-        p.set(ParamId::bodyWave, 1.0f); // Warm 909
+        p.set(ParamId::bodyWave, 1.0f); // Warm Sine
         p.set(ParamId::pitchDrop, 12.0f);
         p.set(ParamId::pitchCurve, pct(44.0f));
         p.set(ParamId::pitchTime, dropTime(28.0f, 44.0f));
@@ -187,44 +192,23 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
     return {name, p};
 }
 
-Params mutateParams(const Params& base, std::mt19937& rng) noexcept {
+Params mutateParams(const Params& base, std::mt19937& rng) {
+    std::vector<ParamId> marked;
+    std::vector<hba::core::MutateSlot> slots;
+    for (const ParamSpec& s : kParams) {
+        if (s.mutate <= 0.0f)
+            continue;
+        const bool continuous = s.kind == ParamKind::continuous;
+        marked.push_back(s.id);
+        slots.push_back({toNormalised(s, base.real(s.id)), s.mutate,
+                         continuous ? 0 : static_cast<int>(std::lround(s.max - s.min)) + 1});
+    }
+    const auto drawn =
+        hba::core::drawMutation(slots, hba::core::kMutateDefaultAmount, static_cast<std::uint32_t>(rng()));
     Params p = base;
-    std::uniform_real_distribution<float> uni(-1.0f, 1.0f);
-
-    auto jitterMul = [&](ParamId id, float share) {
-        const auto& s = specOf(id);
-        p.set(id, clampValue(s, p.real(id) * (1.0f + uni(rng) * share)));
-    };
-    auto jitterAdd = [&](ParamId id, float delta) {
-        const auto& s = specOf(id);
-        p.set(id, clampValue(s, p.real(id) + uni(rng) * delta));
-    };
-
-    jitterMul(ParamId::bodyHz, 0.08f);
-    jitterAdd(ParamId::pitchDrop, 3.5f);
-    jitterAdd(ParamId::pitchCurve, pct(14.0f));
-    jitterMul(ParamId::pitchTime, 0.18f);
-    jitterAdd(ParamId::bodyFm, pct(12.0f));
-    jitterAdd(ParamId::shellTune, 3.0f);
-    jitterAdd(ParamId::shellTension, pct(15.0f));
-    jitterAdd(ParamId::strikePos, pct(18.0f));
-    jitterAdd(ParamId::shellStretch, pct(14.0f));
-    jitterAdd(ParamId::shellDamp, pct(12.0f));
-    jitterMul(ParamId::wireTone, 0.16f);
-    jitterMul(ParamId::clickTone, 0.16f);
-    jitterAdd(ParamId::wireBuzz, pct(16.0f));
-    jitterMul(ParamId::disperserHz, 0.18f);
-    jitterAdd(ParamId::scoopAmt, pct(14.0f));
-    jitterAdd(ParamId::roomAmt, pct(8.0f));
-
-    if (uni(rng) > 0.55f) {
-        std::uniform_int_distribution<int> malletDist(0, 5);
-        p.set(ParamId::malletType, static_cast<float>(malletDist(rng)));
-    }
-    if (uni(rng) > 0.62f) {
-        std::uniform_int_distribution<int> waveDist(0, 3);
-        p.set(ParamId::bodyWave, static_cast<float>(waveDist(rng)));
-    }
+    for (std::size_t k = 0; k < marked.size(); ++k)
+        if (drawn[k] != slots[k].position)
+            p.set(marked[k], fromNormalised(spec(marked[k]), drawn[k]));
     return p;
 }
 

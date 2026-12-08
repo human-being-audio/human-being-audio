@@ -2,6 +2,7 @@
 # every Growl above the knee draws at one height. Touching it there must not pull Growl down to the knee;
 # dragging it below the plateau sets Growl from its height.
 focus 6
+param subFuse 1
 param limit 1
 param subLevel 0.8
 param growlLevel 0.9

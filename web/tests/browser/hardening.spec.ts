@@ -296,6 +296,23 @@ test("every plug-in links a full version history page with rewritten links, resp
   await expect(page.locator("#pages")).toBeVisible();
   await fitsTheScreen(page);
 
+  // Recoil's product page, 36-preset bank and full written manual render cleanly.
+  await page.goto("/plugins/recoil");
+  await expect(page.locator('[data-track="buy"]')).toHaveCount(0);
+  const recoilPresets = page.locator("#presets");
+  await expect(recoilPresets).toBeVisible();
+  await expect(recoilPresets.locator(".preset-group")).toHaveCount(7);
+  await expect(recoilPresets.locator(".preset-group__list li")).toHaveCount(36);
+  await fitsTheScreen(page);
+
+  await page.goto("/plugins/recoil/manual");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Recoil manual"
+  );
+  await expect(page.locator(".manual-note")).toHaveCount(0);
+  await expect(page.locator("#pages")).toBeVisible();
+  await fitsTheScreen(page);
+
   // Home page renders the "Which one should I get?" guide linking all use cases cleanly.
   await page.goto("/");
   const guide = page.locator("#guide");

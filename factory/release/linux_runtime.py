@@ -2,12 +2,13 @@
 which the website prints as each plug-in's Linux requirements.
 
   check PATH...       every ELF under PATH needs no newer glibc or libstdc++ than studio.json states,
-                      and every library it links or opens by name is one studio.json lists
+                      and every library it links or opens by name is one studio.json lists: in libraries,
+                      or in optionalLibraries when it only opens it, so it runs where the library is missing
   packages            the packages that provide those libraries, one choice per line (a|b: a, else b)
   distros             expect, image and name of every distribution studio.json says it runs or fails on
   load --expect runs|fails NAME PATH...
-                      inside one of those distributions: load every VST3 under PATH and resolve every
-                      app; on a distribution it fails on, every VST3 must be refused for its glibc
+                      inside one of those distributions: load every VST3 and CLAP under PATH and resolve
+                      every app; on a distribution it fails on, every plug-in must be refused for its glibc
 Runs under the Python of Debian 12, so it reads studio.json itself rather than importing release.py."""
 import argparse
 import ctypes
@@ -88,7 +89,7 @@ def check(paths):
     files = list(elf_files(paths))
     if not files:
         sys.exit(f"No ELF files under {', '.join(map(str, paths))}")
-    glibc, glibcxx, libraries = (), (), set()
+    glibc, glibcxx, libraries, linked = (), (), set(), set()
     for file in files:
         info = dynamic(file.read_bytes())
         if info is None:
@@ -97,6 +98,7 @@ def check(paths):
         glibc = max(glibc, newest(versions, "GLIBC_"))
         glibcxx = max(glibcxx, newest(versions, "GLIBCXX_"))
         libraries |= (needed | opened) - RUNTIME
+        linked |= needed
     problems = []
     if glibc > version(LINUX["glibc"]):
         problems.append(f"needs glibc {'.'.join(map(str, glibc))}, newer than the {LINUX['glibc']} studio.json "
@@ -105,25 +107,54 @@ def check(paths):
     if glibcxx > version(LINUX["glibcxx"]):
         problems.append(f"needs GLIBCXX_{'.'.join(map(str, glibcxx))}, newer than the {LINUX['glibcxx']} "
                         "studio.json states. Update platforms.linux.glibcxx and retest its distributions.")
-    unlisted = sorted(libraries - set(LINUX["libraries"]), key=str.lower)
+    optional = set(LINUX.get("optionalLibraries", {}))
+    unlisted = sorted(libraries - set(LINUX["libraries"]) - optional, key=str.lower)
     if unlisted:
         problems.append(f"uses {', '.join(unlisted)}, which studio.json's platforms.linux.libraries doesn't "
                         "list. Add each with the package that provides it on every distribution listed there.")
+    hard = sorted(linked & optional, key=str.lower)
+    if hard:
+        problems.append(f"links {', '.join(hard)}, which studio.json's platforms.linux.optionalLibraries lists as "
+                        "opened only when present: a file that links it doesn't load without it. Open it with "
+                        "dlopen, or move it to libraries.")
     print(f"{len(files)} ELF files need glibc {'.'.join(map(str, glibc))}, GLIBCXX_{'.'.join(map(str, glibcxx))} "
           f"and {', '.join(sorted(libraries, key=str.lower))}")
     if problems:
         sys.exit("\n".join(problems))
 
 
+class ClapEntry(ctypes.Structure):
+    """clap/entry.h's clap_plugin_entry_t."""
+    _fields_ = [("version", ctypes.c_uint32 * 3), ("init", ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_char_p)),
+                ("deinit", ctypes.CFUNCTYPE(None)), ("get_factory", ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_char_p))]
+
+
+def has_factory(plugin):
+    """Whether a plug-in loads and hands a host its factory, as a VST3 (GetPluginFactory) or a CLAP (clap_entry)."""
+    library = ctypes.CDLL(str(plugin))
+    if plugin.suffix == ".so":
+        factory = library.GetPluginFactory
+        factory.restype = ctypes.c_void_p
+        return bool(factory())
+    entry = ClapEntry.in_dll(library, "clap_entry")
+    if not entry.init(str(plugin).encode()):
+        return False
+    try:
+        return bool(entry.get_factory(b"clap.plugin-factory"))
+    finally:
+        entry.deinit()
+
+
 def load(expect, name, paths):
-    """Load what the archive holds as a host and a user would: each VST3 through dlopen and its factory,
-    each app through the dynamic linker's own resolution."""
+    """Load what the archive holds as a host and a user would: each VST3 and CLAP through dlopen and its
+    factory, each app through the dynamic linker's own resolution."""
     glibc = os.confstr("CS_GNU_LIBC_VERSION").split()[1]
     floor = version(LINUX["glibc"])
     files = list(elf_files(paths))
-    plugins = [file for file in files if file.parent.name == "x86_64-linux" and file.suffix == ".so"]
+    plugins = [file for file in files
+               if file.parent.name == "x86_64-linux" and file.suffix == ".so" or file.suffix == ".clap"]
     apps = [file for file in files if file not in plugins]
-    if not plugins:
+    if not any(plugin.suffix == ".so" for plugin in plugins):
         sys.exit(f"No VST3 under {', '.join(map(str, paths))}")
     if expect == "runs":
         if version(glibc) < floor:
@@ -131,10 +162,8 @@ def load(expect, name, paths):
         for library in LINUX["libraries"]:
             ctypes.CDLL(library)
         for plugin in plugins:
-            factory = ctypes.CDLL(str(plugin)).GetPluginFactory
-            factory.restype = ctypes.c_void_p
-            if not factory():
-                sys.exit(f"{plugin.name} returned no VST3 factory on {name}")
+            if not has_factory(plugin):
+                sys.exit(f"{plugin.name} returned no plug-in factory on {name}")
             print(f"{name} (glibc {glibc}) loads {plugin.name}")
         for app in apps:
             resolved = subprocess.run(["ldd", str(app)], capture_output=True, text=True, check=True).stdout

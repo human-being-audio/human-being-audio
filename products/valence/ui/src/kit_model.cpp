@@ -4,6 +4,7 @@
 #include "vl/ui/model.h"
 
 #include "kit_model.h"
+#include "vl/param_help.h"
 
 #include <hba/dsp/lane_math.h>
 #include <hba/ui/movement_edit.h>
@@ -43,6 +44,8 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
             p.skew = s.skew;
             p.unit = s.unit;
             p.choices = s.choices;
+            p.description = hba::core::describe(kParamHelp, s.key);
+            p.mutate = s.mutate;
         }
         // Scales read in their own terms rather than in tenths of the range.
         const auto engrave = [&t](ParamId id, float major, float minor, float pxPerUnit = 0.0f) {
@@ -154,6 +157,8 @@ std::string_view tagOf(ModSource source) {
         return "M7";
     case ModSource::macro8:
         return "M8";
+    case ModSource::bend:
+        return "Bend";
     default:
         return "Matrix";
     }
@@ -430,26 +435,11 @@ hba::dsp::Curve Model::stockCurve(int index) const {
 // A shape made for a length sets the LFO to it, joining the edit already begun: the length and feel that make
 // it exactly (four bars, or a bar dotted).
 bool Model::setCurveQuarters(int index, double quarters) {
-    if (index < 0 || index >= kLfoLaneCount || !(quarters > 0.0))
+    if (index < 0 || index >= kLfoLaneCount)
         return false;
     const auto ids = lfoIds(index);
-    for (int feel = 0; feel < static_cast<int>(hba::dsp::kLaneFeelFactors.size()); ++feel) {
-        for (std::size_t i = 0; i < hba::dsp::kLaneLengthQuarters.size(); ++i) {
-            if (std::abs(hba::dsp::kLaneLengthQuarters[i] * hba::dsp::kLaneFeelFactors[static_cast<std::size_t>(feel)] -
-                         quarters) > 1.0e-9)
-                continue;
-            for (const auto [id, value] :
-                 {std::pair{ids.length, static_cast<float>(i)}, std::pair{ids.feel, static_cast<float>(feel)}}) {
-                if (get(id) == value)
-                    continue;
-                beginJoined(id);
-                set(id, value);
-                end(id);
-            }
-            return true;
-        }
-    }
-    return false;
+    return setRateAndFeel(quarters, hba::dsp::kLaneLengthQuarters, static_cast<int>(ids.length),
+                          static_cast<int>(ids.feel));
 }
 
 const char* destGroup(ModDest dest) {

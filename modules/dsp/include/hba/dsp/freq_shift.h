@@ -38,9 +38,12 @@ struct HilbertCoefs {
 
     static HilbertCoefs make(double sampleRateHz) noexcept HBA_NONBLOCKING {
         HilbertCoefs out{};
-        out.sampleRate = std::clamp(sampleRateHz, 8000.0, 384000.0);
-        // hiir's PolyphaseIir2Designer: k = tan^2((1 - 2 * tbw) * pi / 4), here with tbw = 40 / fs.
-        const double k = std::pow(std::tan((1.0 - 80.0 / out.sampleRate) * kPi * 0.25), 2.0);
+        // Keep the true rate so the quadrature oscillator shifts at the exact Hz at 8x/16x oversampling,
+        // while clamping the elliptic transition bandwidth at the 384 kHz design floor for numerical stability.
+        out.sampleRate = std::max(sampleRateHz, 8000.0);
+        const double designRate = std::clamp(sampleRateHz, 8000.0, 384000.0);
+        // hiir's PolyphaseIir2Designer: k = tan^2((1 - 2 * tbw) * pi / 4), here with tbw = 40 / designRate.
+        const double k = std::pow(std::tan((1.0 - 80.0 / designRate) * kPi * 0.25), 2.0);
         const double q = std::exp(-kPi * agm(1.0, std::sqrt(std::max(1.0e-18, 1.0 - k * k))) / agm(1.0, k));
         constexpr int order = static_cast<int>(2u * kSectionCount + 1u);
         for (std::size_t i = 0; i < kSectionCount; ++i) {

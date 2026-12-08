@@ -501,7 +501,7 @@ class VoiceOscillator {
         }
 
         case OscMode::grainComplex: {
-            // Virus TI @05D658 Grain Complex: dual 180-deg staggered Hann-windowed pulsar grains with
+            // Grain Complex: dual 180-deg staggered Hann-windowed pulsar grains with
             // decoupled morph (table frame), shape (formant ratio 0.6x..9x), detune (grain compression/duty), spread!
             const double formantRatio = std::exp2(3.8 * (shape01 - 0.18));
             const double duty = std::clamp(0.95 - 0.62 * detune01, 0.25, 0.95);
@@ -607,6 +607,26 @@ struct Voice {
     double punchEnv = 0.0;
     double lastEnvFilt = 0.0;
 
+    // MPE: the member channel (2..16) the note came on, or 0 for none. A member note follows its channel's bend
+    // (semitones), pressure and slide (0..1, centred at 0.5) while its key is held, each smoothed per voice; let go,
+    // it keeps the last it had, so a channel the controller hands to a new note does not move its release.
+    struct Expression {
+        double bend = 0.0, pressure = 0.0, slide = 0.5;
+    };
+    int channel = 0;
+    Expression expressionTarget{};
+    Expression expression{};
+    // What moved the voice last sample: its pressure, slide (-1..1), bend on top of the channel-wide bend (semitones)
+    // and Bend source. A voice handed from one channel to another while it sounds (Mono, Legato) eases from these to
+    // what it now follows, by `ease`, rather than stepping.
+    struct Felt {
+        double pressure = 0.0, slide = 0.0, bend = 0.0, wheel = 0.0;
+    };
+    Felt felt{};
+    Felt ease{};
+    bool handed = false; // `ease` is taken from `felt` on the voice's next sample
+    bool easing = false;
+
     // Matrix modulation of what a voice reads before its matrix runs (its envelopes and glide):
     // taken from the previous sample, and cleared when the voice starts a new note.
     struct HeldMods {
@@ -664,6 +684,13 @@ struct Voice {
         subPhase = 0.0;
         punchEnv = 0.0;
         lastEnvFilt = 0.0;
+        channel = 0;
+        expressionTarget = {};
+        expression = {};
+        felt = {};
+        ease = {};
+        handed = false;
+        easing = false;
         osc1.reset(seed ^ 0x11111111u);
         osc2.reset(seed ^ 0x22222222u);
         filt1L.reset(seed ^ 0x33333333u);
@@ -709,21 +736,44 @@ struct Engine::Impl {
     double aftertouch = 0.0;
     double timbre = 0.5;
 
+    // MPE: each member channel's latest bend, pressure and slide (index 2..16), which a note on it starts from.
+    std::array<Voice::Expression, 17> channelExpression{};
+    double memberBendRangeSt = 48.0;
+    // Per oversampled sample: a member note's bend and pressure smooth as the channel-wide ones do; its slide too.
+    double bendCoef = 1.0, pressureCoef = 1.0, slideCoef = 1.0;
+    // The same per engine sample, for what the shared destinations follow.
+    double sharedBendCoef = 1.0, sharedPressureCoef = 1.0;
+
     // The newest voice's per-voice sources and the LFOs' last values, a sample old: what the
-    // shared destinations (LFO rate and depth, the effects, the mono crossover) follow.
+    // shared destinations (LFO rate and depth, the effects, the mono crossover) follow. The newest held key
+    // brings its own pressure, slide and bend if it is on a member channel (`member`, `age` naming the note);
+    // otherwise they follow the channel-wide ones.
     struct LeadSources {
         double velocity = 0.0, key = 0.0, ampEnv = 0.0, filtEnv = 0.0;
+        bool member = false;
+        std::uint64_t age = 0;
+        double pressure = 0.0, slide = 0.0, bend = 0.0;
     } lead{};
+    // The pressure, slide and Bend the shared destinations were last moved by (in `felt`'s pressure, slide and
+    // wheel), the note they follow (its age; 0 for the channel-wide controls), and the easing from what they
+    // followed before, so a held member note taking over or letting go moves them without a step.
+    Voice::Felt sharedFelt{}, sharedEase{};
+    std::uint64_t sharedFollows = 0;
+    bool sharedEasing = false;
     double prevL1 = 0.0, prevL2 = 0.0;
     bool sustainDown = false;
+    // MPE: each member channel's own pedal (index 2..16), which holds only that channel's notes.
+    std::array<bool, 17> channelSustain{};
     int lastNote = 60;
     int monoHeldCount = 0;
     std::array<int, 16> monoStack{};
+    std::array<int, 16> monoChannel{}; // each held note's member channel, 0 for none
 
     Lfo lfo1{};
     Lfo lfo2{};
     // The note the LFOs follow, the newest, while its key (or the pedal) holds it; -1 once it is let go.
     int lfoNote = -1;
+    int lfoChannel = 0;
     bool lfoReleaseOnPedal = false;
     LfoCurves customCurves = defaultLfoCurves();
     ModMatrix modMatrix = defaultModMatrix();
@@ -825,6 +875,7 @@ struct Engine::Impl {
         lfo1.reset();
         lfo2.reset();
         lfoNote = -1;
+        lfoChannel = 0;
         lfoReleaseOnPedal = false;
 
         const Params def{};
@@ -852,6 +903,11 @@ struct Engine::Impl {
         smPitchBend.prepare(sampleRate, 0.008, 0.0);
         smModWheel.prepare(sampleRate, 0.012, 0.0);
         smAftertouch.prepare(sampleRate, 0.015, 0.0);
+        bendCoef = hba::dsp::onePoleCoef(0.008, 1.0 / osRate);
+        pressureCoef = hba::dsp::onePoleCoef(0.015, 1.0 / osRate);
+        slideCoef = hba::dsp::onePoleCoef(0.015, 1.0 / osRate);
+        sharedBendCoef = hba::dsp::onePoleCoef(0.008, 1.0 / sampleRate);
+        sharedPressureCoef = hba::dsp::onePoleCoef(0.015, 1.0 / sampleRate);
         firstBlock = true;
     }
 
@@ -872,18 +928,26 @@ struct Engine::Impl {
         monoSplitR.reset();
         limiter.reset();
         monoHeldCount = 0;
+        channelExpression = {};
+        lead.member = false;
+        sharedFelt = {};
+        sharedEase = {};
+        sharedFollows = 0;
+        sharedEasing = false;
         sustainDown = false;
+        channelSustain = {};
         noteCounter = 0;
         lfoNote = -1;
+        lfoChannel = 0;
         lfoReleaseOnPedal = false;
         meterPeakL = meterPeakR = 0.0f;
         snap = TelemetrySnapshot{};
         firstBlock = true;
     }
 
-    Voice& allocatePolyVoice(int midiNote, int uSlot = 0) noexcept VL_NONBLOCKING {
+    Voice& allocatePolyVoice(int midiNote, int uSlot, int channel) noexcept VL_NONBLOCKING {
         for (auto& v : voices) {
-            if (v.active && v.note == midiNote && v.unisonSlot == uSlot)
+            if (v.active && v.note == midiNote && v.unisonSlot == uSlot && v.channel == channel)
                 return v;
         }
         for (auto& v : voices) {
@@ -921,20 +985,26 @@ struct Engine::Impl {
     }
 
     // A note the LFOs follow: their note clocks start again, and Drift takes a new walk for it.
-    void lfoNoteOn(int note) noexcept VL_NONBLOCKING {
+    void lfoNoteOn(int note, int channel) noexcept VL_NONBLOCKING {
         const std::uint32_t seed = hba::dsp::laneHash(static_cast<std::uint32_t>(noteCounter));
         lfo1.noteOn(seed);
         lfo2.noteOn(seed);
         lfoNote = note;
+        lfoChannel = channel;
         lfoReleaseOnPedal = false;
+    }
+
+    // Whether a pedal holds a note on `channel` let go: the channel-wide pedal, or the member channel's own.
+    bool pedalHolds(int channel) const noexcept VL_NONBLOCKING {
+        return sustainDown || (channel > 0 && channelSustain[static_cast<std::size_t>(channel)]);
     }
 
     // A key let go: if it is the note the LFOs follow, an Envelope LFO plays on past its sustain (once the
     // pedal lets go too).
-    void lfoNoteOff(int note) noexcept VL_NONBLOCKING {
-        if (note != lfoNote)
+    void lfoNoteOff(int note, int channel) noexcept VL_NONBLOCKING {
+        if (note != lfoNote || channel != lfoChannel)
             return;
-        if (sustainDown)
+        if (pedalHolds(channel))
             lfoReleaseOnPedal = true;
         else
             lfoRelease();
@@ -944,12 +1014,70 @@ struct Engine::Impl {
         lfo1.release();
         lfo2.release();
         lfoNote = -1;
+        lfoChannel = 0;
         lfoReleaseOnPedal = false;
     }
 
-    void triggerNote(int midiNote, float velocity, PlayMode playMode) noexcept VL_NONBLOCKING {
+    // A pedal let go: what it held lets go too, unless the other pedal that reaches it is down.
+    void pedalUp() noexcept VL_NONBLOCKING {
+        if (lfoReleaseOnPedal && !pedalHolds(lfoChannel))
+            lfoRelease();
+        for (auto& v : voices) {
+            if (v.active && v.sustained && !pedalHolds(v.channel)) {
+                v.sustained = false;
+                v.ampEnv.release();
+                v.filtEnv.release();
+            }
+        }
+    }
+
+    static int memberChannel(int channel) noexcept VL_NONBLOCKING {
+        return channel >= 2 && channel <= 16 ? channel : 0;
+    }
+
+    // A voice starts following `channel` (0: none), from the channel's latest expression. `startThere` is a new
+    // note's attack; otherwise the sounding voice is handed on (Legato, or Mono going back to a held key), and if
+    // a member channel is either side of the hand-over, what it plays eases from what it played to what the new
+    // channel says rather than stepping.
+    void followChannel(Voice& v, int channel, bool startThere) noexcept VL_NONBLOCKING {
+        const bool handOver = !startThere && (channel > 0 || v.channel > 0);
+        v.channel = channel;
+        v.expressionTarget = channel > 0 ? channelExpression[static_cast<std::size_t>(channel)] : Voice::Expression{};
+        v.expression = v.expressionTarget;
+        if (handOver) {
+            v.handed = true;
+        } else if (startThere) {
+            v.handed = false;
+            v.easing = false;
+            v.ease = {};
+        }
+    }
+
+    // Mono and Legato: the newest key still held sounds again once the key above it lets go.
+    void returnToHeld(PlayMode playMode) noexcept VL_NONBLOCKING {
+        Voice& v = voices[0];
+        const auto top = static_cast<std::size_t>(monoHeldCount - 1);
+        const int prev = monoStack[top];
+        const int prevChannel = monoChannel[top];
+        v.note = prev;
+        followChannel(v, prevChannel, false);
+        v.glideTo(static_cast<double>(prev));
+        lastNote = prev;
+        if (playMode == PlayMode::mono || playMode == PlayMode::monoPunch) {
+            v.punchEnv = 1.0;
+            v.ampEnv.trigger();
+            v.filtEnv.trigger();
+            lfoNoteOn(prev, prevChannel);
+        } else {
+            lfoNote = prev;
+            lfoChannel = prevChannel;
+        }
+    }
+
+    void triggerNote(int midiNote, float velocity, PlayMode playMode, int channel) noexcept VL_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
         const float vel = std::clamp(velocity, 0.01f, 1.0f);
+        const int ch = memberChannel(channel);
         // Capture previous note BEFORE overwriting lastNote so Poly 16 glide slides from prev -> new!
         const int prevNote = (noteCounter > 0) ? lastNote : note;
         lastNote = note;
@@ -958,13 +1086,15 @@ struct Engine::Impl {
         if (isMonoPlayMode(playMode)) {
             bool found = false;
             for (int i = 0; i < monoHeldCount; ++i) {
-                if (monoStack[static_cast<std::size_t>(i)] == note) {
+                if (monoStack[static_cast<std::size_t>(i)] == note && monoChannel[static_cast<std::size_t>(i)] == ch) {
                     found = true;
                     break;
                 }
             }
-            if (!found && monoHeldCount < static_cast<int>(monoStack.size()))
-                monoStack[static_cast<std::size_t>(monoHeldCount++)] = note;
+            if (!found && monoHeldCount < static_cast<int>(monoStack.size())) {
+                monoStack[static_cast<std::size_t>(monoHeldCount)] = note;
+                monoChannel[static_cast<std::size_t>(monoHeldCount++)] = ch;
+            }
 
             for (std::size_t i = 1; i < voices.size(); ++i) {
                 if (voices[i].active) {
@@ -988,14 +1118,16 @@ struct Engine::Impl {
             v.unisonGain = 1.0;
             v.monoPunchMode = (playMode == PlayMode::monoPunch);
             v.velocity = vel;
+            followChannel(v, ch, !alreadyLegato);
             v.active = true;
             v.gate = true;
             v.sustained = false;
             v.age = noteCounter;
             if (alreadyLegato) {
                 lfoNote = note; // the LFOs follow the envelopes: a legato note carries on where they were
+                lfoChannel = ch;
             } else {
-                lfoNoteOn(note);
+                lfoNoteOn(note, ch);
                 v.held = {};
                 v.osc1.retrigger(true);
                 v.osc2.retrigger(true);
@@ -1007,13 +1139,14 @@ struct Engine::Impl {
             return;
         }
 
-        lfoNoteOn(note);
+        lfoNoteOn(note, ch);
         const int stackN = unisonVoiceCount(playMode);
         const bool spreadLfo = (playMode == PlayMode::unison4Spread);
         const double stackGain = 1.0 / std::sqrt(static_cast<double>(stackN));
         for (int u = 0; u < stackN; ++u) {
-            Voice& v = allocatePolyVoice(note, u);
+            Voice& v = allocatePolyVoice(note, u, ch);
             const bool wasActive = v.active;
+            followChannel(v, ch, true);
             v.note = note;
             v.unisonSlot = u;
             v.velocity = vel;
@@ -1056,36 +1189,28 @@ struct Engine::Impl {
         }
     }
 
-    void releaseNote(int midiNote, PlayMode playMode) noexcept VL_NONBLOCKING {
+    void releaseNote(int midiNote, PlayMode playMode, int channel) noexcept VL_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
+        const int ch = memberChannel(channel);
 
         if (isMonoPlayMode(playMode)) {
             for (int i = 0; i < monoHeldCount; ++i) {
-                if (monoStack[static_cast<std::size_t>(i)] == note) {
-                    for (int j = i; j + 1 < monoHeldCount; ++j)
+                if (monoStack[static_cast<std::size_t>(i)] == note && monoChannel[static_cast<std::size_t>(i)] == ch) {
+                    for (int j = i; j + 1 < monoHeldCount; ++j) {
                         monoStack[static_cast<std::size_t>(j)] = monoStack[static_cast<std::size_t>(j + 1)];
+                        monoChannel[static_cast<std::size_t>(j)] = monoChannel[static_cast<std::size_t>(j + 1)];
+                    }
                     --monoHeldCount;
                     break;
                 }
             }
             Voice& v = voices[0];
             if (monoHeldCount > 0) {
-                const int prev = monoStack[static_cast<std::size_t>(monoHeldCount - 1)];
-                v.note = prev;
-                v.glideTo(static_cast<double>(prev));
-                lastNote = prev;
-                if (playMode == PlayMode::mono || playMode == PlayMode::monoPunch) {
-                    v.punchEnv = 1.0;
-                    v.ampEnv.trigger();
-                    v.filtEnv.trigger();
-                    lfoNoteOn(prev);
-                } else {
-                    lfoNote = prev;
-                }
+                returnToHeld(playMode);
                 return;
             }
-            lfoNoteOff(note);
-            if (sustainDown) {
+            lfoNoteOff(note, ch);
+            if (pedalHolds(v.channel)) {
                 v.sustained = true;
                 v.gate = false;
             } else {
@@ -1097,9 +1222,9 @@ struct Engine::Impl {
         }
 
         for (auto& v : voices) {
-            if (v.active && v.note == note && v.gate) {
+            if (v.active && v.note == note && v.gate && v.channel == ch) {
                 v.gate = false;
-                if (sustainDown) {
+                if (pedalHolds(ch)) {
                     v.sustained = true;
                 } else {
                     v.ampEnv.release();
@@ -1107,17 +1232,67 @@ struct Engine::Impl {
                 }
             }
         }
-        // Keys still held: the LFOs carry on with one of them, an Envelope LFO held at its sustain until the
-        // last key is let go.
-        if (note == lfoNote) {
-            for (const auto& v : voices) {
-                if (v.active && v.gate) {
-                    lfoNote = v.note;
-                    return;
-                }
+        if (!lfoCarriesOn(note, ch))
+            lfoNoteOff(note, ch);
+    }
+
+    // Keys still held when the note the LFOs follow lets go: the LFOs carry on with one of them, an Envelope LFO
+    // held at its sustain until the last key is let go.
+    bool lfoCarriesOn(int note, int channel) noexcept VL_NONBLOCKING {
+        if (note != lfoNote || channel != lfoChannel)
+            return false;
+        for (const auto& v : voices) {
+            if (v.active && v.gate) {
+                lfoNote = v.note;
+                lfoChannel = v.channel;
+                return true;
             }
         }
-        lfoNoteOff(note);
+        return false;
+    }
+
+    // A member channel's All Notes Off: its keys let go at once, whatever the pedals say, as every key does at
+    // the instrument's.
+    void releaseChannel(int channel, PlayMode playMode) noexcept VL_NONBLOCKING {
+        const int ch = memberChannel(channel);
+        if (ch == 0)
+            return;
+        channelSustain[static_cast<std::size_t>(ch)] = false;
+        if (isMonoPlayMode(playMode)) {
+            int kept = 0;
+            for (int i = 0; i < monoHeldCount; ++i) {
+                const auto from = static_cast<std::size_t>(i);
+                if (monoChannel[from] == ch)
+                    continue;
+                monoStack[static_cast<std::size_t>(kept)] = monoStack[from];
+                monoChannel[static_cast<std::size_t>(kept++)] = monoChannel[from];
+            }
+            monoHeldCount = kept;
+            Voice& v = voices[0];
+            if (!v.active || v.channel != ch)
+                return;
+            if (v.gate && monoHeldCount > 0) {
+                returnToHeld(playMode);
+                return;
+            }
+            v.gate = false;
+            v.sustained = false;
+            v.ampEnv.release();
+            v.filtEnv.release();
+            if (lfoChannel == ch)
+                lfoRelease();
+            return;
+        }
+        for (auto& v : voices) {
+            if (v.active && v.channel == ch) {
+                v.gate = false;
+                v.sustained = false;
+                v.ampEnv.release();
+                v.filtEnv.release();
+            }
+        }
+        if (lfoNote >= 0 && lfoChannel == ch && !lfoCarriesOn(lfoNote, ch))
+            lfoRelease();
     }
 
     void updateOsc1Preview(OscMode mode, int bank, double morph01, double shape01,
@@ -1229,11 +1404,102 @@ bool Engine::hasUserWavetable() const noexcept {
 
 void Engine::setPlayMode(PlayMode mode) noexcept VL_NONBLOCKING { impl_->cachedPlayMode = mode; }
 
-void Engine::noteOn(int midiNote, float velocity) noexcept VL_NONBLOCKING {
-    impl_->triggerNote(midiNote, velocity, impl_->cachedPlayMode);
+void Engine::noteOn(int midiNote, float velocity) noexcept VL_NONBLOCKING { noteOn(midiNote, velocity, 0); }
+
+void Engine::noteOff(int midiNote) noexcept VL_NONBLOCKING { noteOff(midiNote, 0); }
+
+void Engine::noteOn(int midiNote, float velocity, int channel) noexcept VL_NONBLOCKING {
+    impl_->triggerNote(midiNote, velocity, impl_->cachedPlayMode, channel);
 }
 
-void Engine::noteOff(int midiNote) noexcept VL_NONBLOCKING { impl_->releaseNote(midiNote, impl_->cachedPlayMode); }
+void Engine::noteOff(int midiNote, int channel) noexcept VL_NONBLOCKING {
+    impl_->releaseNote(midiNote, impl_->cachedPlayMode, channel);
+}
+
+void Engine::setChannelBend(int channel, float semitones) noexcept VL_NONBLOCKING {
+    auto& d = *impl_;
+    const int ch = Impl::memberChannel(channel);
+    if (ch == 0)
+        return;
+    const double bend = std::isfinite(semitones) ? std::clamp(static_cast<double>(semitones), -96.0, 96.0) : 0.0;
+    d.channelExpression[static_cast<std::size_t>(ch)].bend = bend;
+    for (auto& v : d.voices) {
+        if (v.active && v.gate && v.channel == ch)
+            v.expressionTarget.bend = bend;
+    }
+}
+
+void Engine::setChannelPressure(int channel, float norm01) noexcept VL_NONBLOCKING {
+    auto& d = *impl_;
+    const int ch = Impl::memberChannel(channel);
+    if (ch == 0)
+        return;
+    const double pressure = std::clamp(std::isfinite(norm01) ? static_cast<double>(norm01) : 0.0, 0.0, 1.0);
+    d.channelExpression[static_cast<std::size_t>(ch)].pressure = pressure;
+    for (auto& v : d.voices) {
+        if (v.active && v.gate && v.channel == ch)
+            v.expressionTarget.pressure = pressure;
+    }
+}
+
+void Engine::setChannelSlide(int channel, float norm01) noexcept VL_NONBLOCKING {
+    auto& d = *impl_;
+    const int ch = Impl::memberChannel(channel);
+    if (ch == 0)
+        return;
+    const double slide = std::clamp(std::isfinite(norm01) ? static_cast<double>(norm01) : 0.5, 0.0, 1.0);
+    d.channelExpression[static_cast<std::size_t>(ch)].slide = slide;
+    for (auto& v : d.voices) {
+        if (v.active && v.gate && v.channel == ch)
+            v.expressionTarget.slide = slide;
+    }
+}
+
+void Engine::setChannelSustain(int channel, bool down) noexcept VL_NONBLOCKING {
+    auto& d = *impl_;
+    const int ch = Impl::memberChannel(channel);
+    if (ch == 0)
+        return;
+    d.channelSustain[static_cast<std::size_t>(ch)] = down;
+    if (!down)
+        d.pedalUp();
+}
+
+void Engine::releaseChannel(int channel) noexcept VL_NONBLOCKING {
+    impl_->releaseChannel(channel, impl_->cachedPlayMode);
+}
+
+void Engine::setNotePressure(int channel, int midiNote, float norm01) noexcept VL_NONBLOCKING {
+    auto& d = *impl_;
+    const int ch = Impl::memberChannel(channel);
+    if (ch == 0)
+        return;
+    const double pressure = std::clamp(std::isfinite(norm01) ? static_cast<double>(norm01) : 0.0, 0.0, 1.0);
+    d.channelExpression[static_cast<std::size_t>(ch)].pressure = pressure;
+    for (auto& v : d.voices) {
+        if (v.active && v.gate && v.channel == ch && v.note == midiNote)
+            v.expressionTarget.pressure = pressure;
+    }
+}
+
+void Engine::setMemberBendRange(float semitones) noexcept VL_NONBLOCKING {
+    impl_->memberBendRangeSt = std::clamp(std::isfinite(semitones) ? static_cast<double>(semitones) : 48.0, 1.0, 48.0);
+}
+
+void Engine::resetChannels() noexcept VL_NONBLOCKING {
+    auto& d = *impl_;
+    d.channelExpression = {};
+    d.channelSustain = {};
+    d.lead.member = false;
+    for (auto& v : d.voices) {
+        if (v.active && v.channel > 0)
+            d.followChannel(v, 0, false);
+    }
+    for (int i = 0; i < d.monoHeldCount; ++i)
+        d.monoChannel[static_cast<std::size_t>(i)] = 0;
+    d.lfoChannel = 0;
+    d.pedalUp();
+}
 
 void Engine::pitchBend(float semitones) noexcept VL_NONBLOCKING {
     impl_->pitchBendSt = std::isfinite(semitones) ? static_cast<double>(semitones) : 0.0;
@@ -1257,23 +1523,15 @@ void Engine::setTimbre(float norm01) noexcept VL_NONBLOCKING {
 
 void Engine::sustain(bool down) noexcept VL_NONBLOCKING {
     impl_->sustainDown = down;
-    if (!down && impl_->lfoReleaseOnPedal)
-        impl_->lfoRelease();
-    if (!down) {
-        for (auto& v : impl_->voices) {
-            if (v.active && v.sustained) {
-                v.sustained = false;
-                v.ampEnv.release();
-                v.filtEnv.release();
-            }
-        }
-    }
+    if (!down)
+        impl_->pedalUp();
 }
 
 void Engine::allNotesOff() noexcept VL_NONBLOCKING {
     impl_->lfoRelease();
     impl_->monoHeldCount = 0;
     impl_->sustainDown = false;
+    impl_->channelSustain = {};
     for (auto& v : impl_->voices) {
         if (v.active) {
             v.gate = false;
@@ -1417,6 +1675,37 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double bend = d.smPitchBend.next(d.pitchBendSt);
         const double mw = d.smModWheel.next(d.modWheel);
         const double at = d.smAftertouch.next(d.aftertouch);
+        // The channel-wide wheel, -1..1 of its range: the Bend of every note on no member channel.
+        const double wheel = std::clamp(bend / d.pitchBendRangeSt, -1.0, 1.0);
+
+        // What the shared destinations are pressed, slid and bent by: the newest held key's own on a member channel,
+        // otherwise the channel-wide ones; easing from one to the other when that changes.
+        double sharedPressure = at, sharedSlide = (d.timbre - 0.5) * 2.0, sharedWheel = wheel;
+        if (d.lead.member) {
+            sharedPressure = d.lead.pressure;
+            sharedSlide = d.lead.slide;
+            sharedWheel = d.lead.bend;
+        }
+        if (const std::uint64_t follows = d.lead.member ? d.lead.age : 0; follows != d.sharedFollows) {
+            d.sharedFollows = follows;
+            d.sharedEase = {d.sharedFelt.pressure - sharedPressure, d.sharedFelt.slide - sharedSlide, 0.0,
+                            d.sharedFelt.wheel - sharedWheel};
+            d.sharedEasing = true;
+        }
+        if (d.sharedEasing) {
+            auto& e = d.sharedEase;
+            sharedPressure = std::clamp(sharedPressure + e.pressure, 0.0, 1.0);
+            sharedSlide = std::clamp(sharedSlide + e.slide, -1.0, 1.0);
+            sharedWheel = std::clamp(sharedWheel + e.wheel, -1.0, 1.0);
+            e.pressure -= d.sharedPressureCoef * e.pressure;
+            e.slide -= d.sharedPressureCoef * e.slide;
+            e.wheel -= d.sharedBendCoef * e.wheel;
+            if (std::abs(e.pressure) + std::abs(e.slide) + std::abs(e.wheel) < 1.0e-9) {
+                e = {};
+                d.sharedEasing = false;
+            }
+        }
+        d.sharedFelt = {sharedPressure, sharedSlide, 0.0, sharedWheel};
 
         // Matrix routes to what every voice shares, once per sample.
         double gLfo1Rate = 0.0, gLfo1Amt = 0.0, gLfo2Rate = 0.0, gLfo2Amt = 0.0;
@@ -1439,10 +1728,13 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 src = mw;
                 break;
             case ModSource::aftertouch:
-                src = at;
+                src = sharedPressure;
                 break;
             case ModSource::timbre:
-                src = (d.timbre - 0.5) * 2.0;
+                src = sharedSlide;
+                break;
+            case ModSource::bend:
+                src = sharedWheel;
                 break;
             case ModSource::keyTrack:
                 src = d.lead.key;
@@ -1672,6 +1964,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         Impl::LeadSources lead{};
         std::uint64_t leadAge = 0;
         bool leadFound = false;
+        bool heldFound = false;
         bool liveSeen = false;
 
         std::array<double, kStageTapCount> stageAcc{};
@@ -1699,7 +1992,44 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 v.lastEnvFilt = filtEnvVal;
                 v.punchEnv *= punchDecay;
 
-                // Evaluate per-voice Modulation Matrix (and Virus Unison LFO Phase Spread!)
+                // What this voice is bent, pressed and slid by: the channel-wide ones, or its own on top of the
+                // channel-wide bend for a note on an MPE member channel.
+                double vBend = bend, vPressure = at, vSlide = (d.timbre - 0.5) * 2.0, vWheel = wheel;
+                if (v.channel > 0) {
+                    auto& e = v.expression;
+                    const auto& target = v.expressionTarget;
+                    e.bend += d.bendCoef * (target.bend - e.bend);
+                    e.pressure += d.pressureCoef * (target.pressure - e.pressure);
+                    e.slide += d.slideCoef * (target.slide - e.slide);
+                    vBend = bend + e.bend;
+                    vPressure = e.pressure;
+                    vSlide = (e.slide - 0.5) * 2.0;
+                    vWheel = std::clamp(wheel + e.bend / d.memberBendRangeSt, -1.0, 1.0);
+                }
+                if (v.handed) {
+                    v.ease = {v.felt.pressure - vPressure, v.felt.slide - vSlide, v.felt.bend - (vBend - bend),
+                              v.felt.wheel - vWheel};
+                    v.handed = false;
+                    v.easing = true;
+                }
+                if (v.easing) {
+                    auto& e = v.ease;
+                    vPressure = std::clamp(vPressure + e.pressure, 0.0, 1.0);
+                    vSlide = std::clamp(vSlide + e.slide, -1.0, 1.0);
+                    vBend += e.bend;
+                    vWheel = std::clamp(vWheel + e.wheel, -1.0, 1.0);
+                    e.pressure -= d.pressureCoef * e.pressure;
+                    e.slide -= d.slideCoef * e.slide;
+                    e.bend -= d.bendCoef * e.bend;
+                    e.wheel -= d.bendCoef * e.wheel;
+                    if (std::abs(e.pressure) + std::abs(e.slide) + std::abs(e.bend) + std::abs(e.wheel) < 1.0e-9) {
+                        e = {};
+                        v.easing = false;
+                    }
+                }
+                v.felt = {vPressure, vSlide, vBend - bend, vWheel};
+
+                // Evaluate per-voice Modulation Matrix (and Unison LFO Phase Spread!)
                 double mCut1 = 0.0, mCut2 = 0.0, mRes1 = 0.0, mRes2 = 0.0;
                 double mDrive = 0.0, mMorph = 0.0, mShape = 0.0, mOsc2Semi = 0.0;
                 double mFm = 0.0, mSync = 0.0, mRing = 0.0, mFBal = 0.0, mPan = 0.0;
@@ -1731,7 +2061,6 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 }
 
                 const double vKeyNorm = std::clamp((v.currentPitchMidi - 60.0) / 36.0, -1.0, 1.0);
-                const double vTimbreBip = (d.timbre - 0.5) * 2.0;
 
                 for (std::size_t slotIdx = 0; slotIdx < d.modMatrix.size(); ++slotIdx) {
                     const auto& slot = d.modMatrix[slotIdx];
@@ -1749,10 +2078,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                         src = mw;
                         break;
                     case ModSource::aftertouch:
-                        src = at;
+                        src = vPressure;
                         break;
                     case ModSource::timbre:
-                        src = vTimbreBip;
+                        src = vSlide;
                         break;
                     case ModSource::keyTrack:
                         src = vKeyNorm;
@@ -1768,6 +2097,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                         break;
                     case ModSource::lfo2:
                         src = vL2;
+                        break;
+                    case ModSource::bend:
+                        src = vWheel;
                         break;
                     default: // the macros
                         src = macros[static_cast<std::size_t>(macroIndex(slot.source))];
@@ -1907,15 +2239,28 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                     vO2Gain = voiceGains.osc2 * kOscMixLevel;
                 }
 
-                if (s == 0 && v.unisonSlot == 0 && (!leadFound || v.age > leadAge)) {
-                    leadFound = true;
-                    leadAge = v.age;
-                    lead = {static_cast<double>(v.velocity), vKeyNorm, ampEnvVal, filtEnvVal};
+                if (s == 0 && v.unisonSlot == 0) {
+                    if (!leadFound || v.age > leadAge) {
+                        leadFound = true;
+                        leadAge = v.age;
+                        lead.velocity = static_cast<double>(v.velocity);
+                        lead.key = vKeyNorm;
+                        lead.ampEnv = ampEnvVal;
+                        lead.filtEnv = filtEnvVal;
+                    }
+                    if (v.gate && (!heldFound || v.age > lead.age)) {
+                        heldFound = true;
+                        lead.member = v.channel > 0;
+                        lead.age = v.age;
+                        lead.pressure = vPressure;
+                        lead.slide = vSlide;
+                        lead.bend = vWheel;
+                    }
                 }
 
                 const double punchSemi = (subShape == SubShape::directPunch) ? (18.0 * v.punchEnv) : 0.0;
                 const double unisonDetuneSemi = v.unisonDetuneFactor * hba::dsp::hyperDetuneCurve(vDetune) * 0.42;
-                const double voiceMidi = v.currentPitchMidi + octaveSemi + bend + pitchModSemi +
+                const double voiceMidi = v.currentPitchMidi + octaveSemi + vBend + pitchModSemi +
                                          envToPitchSt * filtEnvVal + punchSemi + unisonDetuneSemi;
                 const double freq1 = hba::dsp::midiToHz(std::clamp(voiceMidi, 8.0, 127.0));
 
@@ -1950,8 +2295,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const double subFreq =
                     subShape == SubShape::directPunch
                         ? hba::dsp::midiToHz(
-                              std::clamp(v.currentPitchMidi + octaveSemi + bend + punchSemi - 12.0, 8.0, 110.0))
-                        : (hba::dsp::midiToHz(std::clamp(v.currentPitchMidi + octaveSemi + bend + pitchModSemi +
+                              std::clamp(v.currentPitchMidi + octaveSemi + vBend + punchSemi - 12.0, 8.0, 110.0))
+                        : (hba::dsp::midiToHz(std::clamp(v.currentPitchMidi + octaveSemi + vBend + pitchModSemi +
                                                              envToPitchSt * filtEnvVal + punchSemi,
                                                          8.0, 127.0)) *
                            0.5);
@@ -2168,10 +2513,12 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         // With every voice gone the envelopes are at rest, but the last velocity and key stand: an
         // effect they set must not snap back and cut its own tail.
-        if (leadFound)
+        if (leadFound) {
             d.lead = lead;
-        else
+        } else {
             d.lead.ampEnv = d.lead.filtEnv = 0.0;
+            d.lead.member = false;
+        }
 
         double outL = static_cast<double>(d.decimatorL.process(osBufL.data()));
         double outR = static_cast<double>(d.decimatorR.process(osBufR.data()));

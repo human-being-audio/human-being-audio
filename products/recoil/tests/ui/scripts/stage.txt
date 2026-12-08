@@ -1,0 +1,54 @@
+# Stage direct mouse playability: FIRE hold, LATCH toggle, Shape/Span/Pitch pills,
+# 2D ballistic trajectory drag, wheel bend, Fusion Core pad drag & wheel Sub, and station clicks.
+focus 0
+tick 20
+
+# Hold FIRE pill briefly and release (momentary)
+down 98 124
+tick 10
+up 98 124
+tick 10
+
+# Click LATCH pill on and off
+down 160 124
+up 160 124
+tick 10
+down 160 124
+up 160 124
+tick 10
+
+# Step Shape pill with click and wheel
+down 540 124
+up 540 124
+tick 5
+wheel 540 124 1
+tick 5
+
+# Step Target Pitch pill with wheel
+wheel 785 124 2
+tick 5
+
+# Drag open ballistic trajectory canvas to bend Apex x Curve live
+down 420 220
+move 520 180
+up 520 180
+tick 10
+
+# Wheel bend on ballistic trajectory canvas
+wheel 420 220 1
+tick 5
+
+# Drag Right Hero 2D Cutoff x Fusion pad and scroll Sub Anchor
+down 1040 270
+move 1090 240
+up 1090 240
+tick 10
+wheel 1040 270 1
+tick 5
+
+# Click Capture station on bottom strip
+down 360 400
+up 360 400
+tick 20
+
+assert openGestures == 0

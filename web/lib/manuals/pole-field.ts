@@ -41,7 +41,7 @@ const manual: ProductManual = {
     {
       title: "Drive",
       body: [
-        "SHAPER picks one of eleven curves: Tube, Clip, Fold, Buchla, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier and Soft Bounce. DRIVE AT puts the shaper Before the sections, Between them (two shapers inside the chain, so the resonances drive the second) or After them. The shapers run oversampled at the Quality set on the Output page, and are anti-aliased. The TRANSFER display shows the curve as it plays; its handle goes with your hand, up for more Drive and sideways for Asym.",
+        "SHAPER picks one of eleven curves: Tube, Clip, Fold, West Fold, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier and Soft Bounce. DRIVE AT puts the shaper Before the sections, Between them (two shapers inside the chain, so the resonances drive the second) or After them. The shapers run oversampled at the Quality set on the Output page, and are anti-aliased. The TRANSFER display shows the curve as it plays; its handle goes with your hand, up for more Drive and sideways for Asym.",
         "FM moves every section’s frequency at audio rate, by up to 2.2 octaves either way at 100%. FM FROM is what moves it: the Input, the Sidechain (both summed to mono), or Pitch Sine, a sine at F1 moved by Freq, so it follows the played note when Key moves Freq.",
       ],
       sections: ["Drive"],
@@ -50,7 +50,7 @@ const manual: ProductManual = {
       title: "Sub Lock",
       body: [
         "With Sub lock on, a crossover splits the input at Sub split. Below it, both channels are summed to mono and passed around the filter and the drive, delayed to stay in time with them; above it, the sound goes through the filter. The two parts add back up flat, and the filtered side is high-passed at the split too, so nothing under the split is left in stereo.",
-        "The SPLIT display has a handle for Sub split, and the stage’s response has another. FIT turns the sub’s phase against the filtered body, so you can choose where the two meet; its display reads how far the sub leads. Fit is accurate from 20 to 400 Hz.",
+        "With Sub lock on, the SPLIT display has a handle for Sub split, and the stage’s response has another; with it off they are gone, as the split does nothing then, and Sub split’s value still sets it. FIT turns the sub’s phase against the filtered body, so you can choose where the two meet; its display reads how far the sub leads. Fit is accurate from 20 to 400 Hz.",
       ],
       sections: ["Sub"],
     },
@@ -66,13 +66,13 @@ const manual: ProductManual = {
       title: "Imprint",
       body: [
         "Imprint finds the resonances of any sound, by 14th-order linear prediction, and puts them on one of the Imprint Cube’s four front corners: A top left, B top right, C bottom left and D bottom right. Drop a WAV, AIFF or FLAC on a corner, or click its LOAD, or click CAPTURE to imprint the last 32,768 samples that came in (0.68 s at 48 kHz). CLEAR gives the corner back its own shape. Each corner shows the response it plays.",
-        "Imprints play only on the Imprint Cube: click Use the Imprint Cube to switch to it. The back corners stay the cube’s own. Imprints are saved with your session and follow A/B and undo.",
+        "Imprints play only on the Imprint Cube: click Use the Imprint Cube to switch to it (on it, the button reads Imprint Cube in use). The back corners stay the cube’s own. Imprints are saved with your session and follow A/B and undo.",
       ],
     },
     {
       title: "Output",
       body: [
-        "The voicing column holds what MIDI plays with. GLIDE is how long the Key source takes to move 90% of the way to a new note; the first note glides from F1. QUALITY oversamples the filter and the drive 2×, 4× or 8×. Pole Field follows the last note held, and when you let go, Key stays on the last note, so a host stopping doesn’t drop the filter.",
+        "The voicing column holds what MIDI plays with. GLIDE is how long the Key source takes to move 90% of the way to a new note; the first note glides from F1. QUALITY oversamples the filter and the drive 2×, 4× or 8×. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step. Pole Field follows the last note held, and when you let go, Key stays on the last note, so a host stopping doesn’t drop the filter.",
         "The levels picture shows the sample peaks in and out of each channel, the gain reduction (down from the ceiling, on the same dB scale) and the latency Pole Field reports to your host. Input sets the level into the filter and the follower. Output sets the level of the filtered sound and the sub; Mix blends that with the dry input, which is delayed to stay in time and is not changed by Input or Output. With Limit on, a look-ahead limiter and then a soft clip hold the peak at the ceiling. With it off, only a soft clip from +6 dBFS stays.",
       ],
       sections: ["Output"],
@@ -96,83 +96,27 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "A macro: moves whatever the matrix routes it to. The first eight host parameters, so a controller’s first bank holds them.",
-    morphX:
-      "Where the morph stands across the cube, from the left corners to the right. Mod 1 and slide move it by default.",
-    morphY:
-      "Where the morph stands up the cube, from the bottom corners to the top. Mod 2 and the mod wheel move it by default.",
-    morphZ:
-      "Where the morph stands through the cube’s depth, from the front corners (0) to the back (100%). Aftertouch moves it by default.",
-    freq: "Moves every pole and zero together, in semitones. The default Key route adds the played note’s distance from F1, and Bend the bent semitones.",
-    res: "How sharp every section’s resonance is, from broad to ringing, against the cube’s own. Pole Field turns the level down as it rises.",
-    transform:
-      "Bends each zero’s distance from its pole: positive pushes the zeros further from their poles, negative draws them in, tilting each section’s shape.",
-    spread:
-      "Shifts alternate sections up in the left channel and down in the right, by up to 5 semitones at 100%, to widen the sound.",
-    mix: "The filtered sound against the dry input. The dry part is delayed to stay in time and bypasses Input and Output.",
-    cube: "The cube of eight filter shapes the morph moves through. On the Imprint Cube, an imprinted front corner plays its imprint.",
+      "The first eight host parameters, so a controller’s first bank holds them.",
+    morphX: "Mod 1 and slide move it by default.",
+    morphY: "Mod 2 and the mod wheel move it by default.",
+    morphZ: "Aftertouch moves it by default.",
+    freq: "A Key route adds the played note’s distance from F1, and the default Bend route the bent semitones.",
+    res: "It scales each corner’s own resonance.",
     topology:
-      "Serial sets the sections in a row, Hybrid in two interleaved branches summed together, Parallel side by side.",
-    stages:
-      "How many poles play: 4, 8, 12 or 14 (two, four, six or seven sections). Switching fades rather than clicks.",
-    stereoMode:
-      "Stereo filters both channels; Mid filters only the mid and Side only the side, letting the other through.",
-    drive: "How hard the shaper is driven.",
-    asym: "Tilts the shaper so it drives one side of the wave harder than the other.",
+      "Serial is the one chain, Hybrid the two interleaved chains, Parallel the band-passes side by side.",
     foldType:
-      "The shaper’s curve: Tube, Clip, Fold, Buchla, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier or Soft Bounce.",
-    drivePos:
-      "Where the shaper sits: Before the sections, Between them (two shapers inside the chain) or After them.",
-    fmAmount:
-      "Moves every section’s frequency at audio rate by the FM source, up to 2.2 octaves either way at 100%.",
-    subLock:
-      "Keeps everything under Sub split mono and out of the filter and the drive.",
-    subSplit:
-      "Where Sub Lock splits the low end from the rest, shown with its note. A full route moves it an octave.",
-    fit: "Turns the sub’s phase against the filtered body. Accurate from 20 to 400 Hz.",
-    inputGain: "The level into the filter, the drive and the follower.",
-    outputGain:
-      "The level of the filtered sound and the sub, before Mix and the limiter.",
-    limit:
-      "On, a look-ahead limiter and a soft clip hold the peak at the ceiling. Off, only a soft clip from +6 dBFS stays.",
-    ceiling: "The highest sample peak Limit lets out.",
-    motion:
-      "How far the four Motion modulators move what they are routed to, all together. It does not scale the other sources.",
-    envSens: "How hard the envelope follower hears what comes in.",
-    envAttack:
-      "How long the follower takes to rise 90% of the way to a louder level.",
-    envRelease:
-      "How long the follower takes to fall 90% of the way to a quieter level.",
-    "mod{n}Speed":
-      "Reads the modulator’s cycle faster or slower, in musical steps from ÷4 to ×4. The one modulator setting a host can automate.",
-    quality:
-      "Oversamples the filter and the drive 2×, 4× or 8×. Higher costs more processing and changes the latency Pole Field reports.",
-    glide:
-      "How long the Key source takes to move 90% of the way to a new note. The first note glides from F1.",
-    fmSource:
-      "What drives FM: the Input, the Sidechain (summed to mono), or Pitch Sine, a sine at F1 moved by Freq.",
-    envSource:
-      "What the follower hears: the Input, after Input gain, or the Sidechain. With no sidechain connected it hears the input.",
-    "mod{n}On": "Turns the modulator on.",
-    "mod{n}Rate":
-      "The modulator’s cycle as a musical length, from 32 bars to 1/32, in the Sync, Retrig and Envelope modes.",
-    "mod{n}Phase": "Where the modulator’s cycle starts.",
-    "mod{n}Depth": "How far the modulator moves what it is routed to.",
+      "Tube, Clip, Fold, West Fold, Sine, Parabolic, Asym 7:1, Asym 4:1, Digital Wrap, Rectifier or Soft Bounce.",
+    subSplit: "Shown with its note. A full route moves it an octave.",
+    fit: "Accurate from 20 to 400 Hz.",
+    limit: "Off, a hard cap at +12 dBFS stays as well.",
+    motion: "It does not scale the other sources.",
+    "mod{n}Speed": "The one modulator setting a host can automate.",
+    fmSource: "With no sidechain connected, Sidechain hears the input.",
+    envSource: "With no sidechain connected, Sidechain hears the input.",
     "mod{n}Shape":
-      "The modulator’s wave: Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom (the drawn curve), Drift (a new random level each cycle, eased from one to the next) or ADSR.",
-    "mod{n}Follow":
-      "Own runs the modulator on its own length; choosing another locks it to that one at Ratio.",
-    "mod{n}Ratio": "How fast the modulator runs against the one it follows.",
+      "Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom (the drawn curve), Drift (a new random level each cycle, eased from one to the next) or ADSR.",
     "mod{n}Mode":
       "Sync follows the host; Retrig restarts on each note; Envelope plays once from the note and holds at Sustain while it is held; Free runs in Hz; Free R runs in Hz and restarts on each note.",
-    "mod{n}Hz": "The modulator’s rate in the Free modes.",
-    "mod{n}Sustain":
-      "In Envelope mode, the point of the shape it holds at while the note is held.",
-    "mod{n}Loop":
-      "In Envelope mode, plays the shape from its start to the sustain point and round again while the note is held.",
-    "mod{n}Feel": "Straight, Dotted (×1.5) or Triplet (×2/3) lengths.",
-    "mod{n}Swing":
-      "Delays every second sixteenth, in Sync and Retrig: 50% is straight and 75% the most.",
   },
 };
 

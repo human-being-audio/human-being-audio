@@ -1,0 +1,38 @@
+{
+    "format": 3,
+    "name": "Jungle Break",
+    "category": "Jungle",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X.........X.....|X.........X.....",
+            "groove": "..x........x....|..x.............",
+            "detail": "................|...........x...."
+        },
+        "snare": {
+            "core": "....X.......X...|....X.......X...",
+            "groove": ".......o.x.....o|.......o.x....o.",
+            "offsetMs": 3
+        },
+        "ghost": {
+            "detail": "..o..o..........|.....o......o...",
+            "offsetMs": 2
+        },
+        "hat": {
+            "core": "x.x.x.x.x.x.x.x.|x.x.x.x.x.x.x.x.",
+            "detail": "...o.......o....|...o.......o....",
+            "offsetMs": -1
+        },
+        "percB": {
+            "detail": "................|..........x....."
+        }
+    },
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "kick": "........x.x.....",
+            "snare": ".........x..x.xX",
+            "ghost": "...........o...."
+        }
+    }
+}

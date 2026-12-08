@@ -4,6 +4,7 @@
 // own planner makes, block by block), and its values compact on the right.
 #include "deck.h"
 
+#include <hba/kit/deck.h>
 #include <hba/kit/controls.h>
 #include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
@@ -105,29 +106,12 @@ Graph& phraseRows(Page& p, Context& ctx, std::function<Procedure()> procedureNow
     return g;
 }
 
-// The "cut with this procedure" button, or that it is the one playing.
-void procedureButton(Page& p, Context& ctx, Procedure procedure) {
-    auto& b = p.own<hba::kit::TextButton>(
-        ctx, std::string("Cut with ") + std::string(choices::procedure[static_cast<std::size_t>(procedure)]),
-        [&ctx, procedure] { setOnce(ctx, ParamId::procedure, static_cast<float>(procedure)); });
-    b.setJustification(visage::Font::kLeft);
-    p.leftFrame(b, 22.0f, nullptr, 180.0f);
-    p.onTick = [&ctx, &b, procedure, before = std::move(p.onTick), shown = -1]() mutable {
-        const bool playing = procedureOf(ctx) == procedure;
-        const int now = playing ? 1 : 0;
-        if (now != shown) {
-            shown = now;
-            b.setLabel(playing ? std::string("Cutting now")
-                               : std::string("Cut with ") +
-                                     std::string(choices::procedure[static_cast<std::size_t>(procedure)]));
-            b.setActive(playing);
-        }
-        return before ? before() : false;
-    };
+void cutTabs(Page& p, Context& ctx) {
+    p.setTabs({"Mode", "Phrase"}, [&ctx] { return ctx.cutTab; }, [&ctx](int i) { ctx.cutTab = i; });
 }
 
 std::unique_ptr<Page> phrasePage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "PHRASE", [&ctx] {
+    auto page = std::make_unique<Page>(ctx, "CUT", [&ctx] {
         const int lo = static_cast<int>(std::lround(ctx.model.get(ParamId::phraseMin)));
         const int hi = static_cast<int>(std::lround(ctx.model.get(ParamId::phraseMax)));
         const int a = std::min(lo, hi), b = std::max(lo, hi);
@@ -135,6 +119,7 @@ std::unique_ptr<Page> phrasePage(Context& ctx) {
                (b == 1 ? " bar" : " bars");
     });
     Page& p = *page;
+    cutTabs(p, ctx);
     p.setRole(
         "A phrase is a few bars cut in blocks. It reseeds from the seed and its bar: a loop cuts alike each pass.");
     p.tokens(ParamId::grid, "UNITS A BAR", 11.0f, 10.0f);
@@ -189,7 +174,7 @@ std::unique_ptr<Page> phrasePage(Context& ctx) {
             hba::kit::kValueW, 20.0f);
     p.place(p.own<hba::kit::Toggle>(ctx, static_cast<int>(ParamId::straight), "Straight"), kRightX, kRow3 + 12.0f,
             hba::kit::kValueW, 20.0f);
-    p.place(p.own<hba::kit::Toggle>(ctx, static_cast<int>(ParamId::hold), "Hold the phrase"), kColumn2, kRow3 + 12.0f,
+    p.place(p.own<hba::kit::Toggle>(ctx, static_cast<int>(ParamId::hold), "Hold the loop"), kColumn2, kRow3 + 12.0f,
             hba::kit::kValueW, 20.0f);
     return page;
 }
@@ -197,12 +182,12 @@ std::unique_ptr<Page> phrasePage(Context& ctx) {
 struct ProcedureText {
     const char* role;
 };
-constexpr std::array<ProcedureText, kProcedureCount> kProcedureText{{
-    {"Nick Collins' BBCut: odd-length cuts played and repeated, and a stutter roll near the phrase's end."},
-    {"Nick Collins' WarpCut: plain slices, or rolls that run even, speed up or slow down by Accel."},
-    {"Nick Collins' SQPusher: quavers and semiquavers as busy as Activity, and a Squarepusher fill to close."},
-    {"Straight hits, triplet bounces against the beat, a ratchet that climbs to close, the odd halftime bar."},
-    {"The track as it is, and a roll of its last beats into every bar line: even, rushing or dragging."},
+constexpr std::array<ProcedureText, 6> kProcedureText{{
+    {"Odd-length slices played and repeated, with a stutter roll near the phrase's end."},
+    {"Plain slices, or rolls that run even, speed up or slow down by Accel and Ritard."},
+    {"Quavers and semiquavers scaled by Activity, closing with a fill into the bar line."},
+    {"Straight hits, triplet bounces against the beat, a climbing ratchet and the odd halftime bar."},
+    {"The track plays straight, then rolls its last beats into every bar line: even, rushing or dragging."},
     {"The track plays a pass, then loops it, folding into its half, quarter and eighth toward the end."},
 }};
 
@@ -211,16 +196,8 @@ std::unique_ptr<Page> cutPage(Context& ctx, Procedure procedure) {
     auto page = std::make_unique<Page>(
         ctx, "CUT", [procedure] { return std::string(choices::procedure[static_cast<std::size_t>(procedure)]); });
     Page& p = *page;
+    cutTabs(p, ctx);
     p.setRole(kProcedureText[index].role);
-    // With the Grain or Tape reader the reader lays out every cut and the procedure rests: its values say so.
-    const auto cuts = [&ctx] { return choiceOf(ctx, ParamId::reader) == static_cast<int>(Reader::cut); };
-    const auto value = [&p, cuts](ParamId id, const char* label, int column, int row) {
-        p.valueAt(id, label, column, row).setRelevant(cuts);
-    };
-    p.choices([] { return std::vector<std::string>(choices::procedure.begin(), choices::procedure.end()); },
-              [&ctx] { return static_cast<int>(shownProcedure(ctx)); }, [&ctx](int i) { ctx.cutTab = i; }, nullptr,
-              11.0f, 11.0f);
-    procedureButton(p, ctx, procedure);
 
     std::function<void(visage::Canvas&, Graph&, const Rows&)> overlay;
     switch (procedure) {
@@ -269,13 +246,9 @@ std::unique_ptr<Page> cutPage(Context& ctx, Procedure procedure) {
         break;
     }
     auto& g = phraseRows(p, ctx, [procedure] { return procedure; }, 2, overlay);
-    g.onPaint = [&ctx, procedure, inner = g.onPaint](visage::Canvas& canvas, Graph& graph) {
+    g.onPaint = [inner = g.onPaint](visage::Canvas& canvas, Graph& graph) {
         inner(canvas, graph);
-        const bool cutting = choiceOf(ctx, ParamId::reader) == static_cast<int>(Reader::cut);
-        hba::kit::drawCaption(canvas, graph,
-                              !cutting                        ? "THE TEXTURE PAGE'S READER CUTS: THIS PROCEDURE RESTS"
-                              : procedureOf(ctx) == procedure ? "AS IT WILL CUT THE NEXT PHRASES"
-                                                              : "IF IT CUT THE NEXT PHRASES");
+        hba::kit::drawCaption(canvas, graph, "THE NEXT TWO PHRASES, AS IT WILL CUT");
     };
     g.watch = [&ctx] {
         return static_cast<float>(forecaster(ctx).key(ctx) % 1000003ull) + ctx.model.get(ParamId::procedure);
@@ -299,34 +272,34 @@ std::unique_ptr<Page> cutPage(Context& ctx, Procedure procedure) {
                           std::clamp((r.units() - u.x * rows.units) / static_cast<float>(r.unitsPerBar), 0.0f, 1.0f));
         };
         g.addHandle(std::move(h));
-        value(ParamId::stutter, "STUTTER", 0, 0);
-        value(ParamId::stutterArea, "STUTTER AREA", 1, 0);
-        value(ParamId::repeatsMin, "FEWEST REPEATS", 0, 1);
-        value(ParamId::repeatsMax, "MOST REPEATS", 1, 1);
-        value(ParamId::gate, "GATE", 0, 2);
-        value(ParamId::fillGate, "STUTTER GATE", 1, 2);
+        p.valueAt(ParamId::stutter, "STUTTER", 0, 0);
+        p.valueAt(ParamId::stutterArea, "STUTTER AREA", 1, 0);
+        p.valueAt(ParamId::repeatsMin, "FEWEST REPEATS", 0, 1);
+        p.valueAt(ParamId::repeatsMax, "MOST REPEATS", 1, 1);
+        p.valueAt(ParamId::gate, "GATE", 0, 2);
+        p.valueAt(ParamId::fillGate, "STUTTER GATE", 1, 2);
         break;
     }
     case Procedure::warpCut:
-        value(ParamId::warpSlices, "SLICES", 0, 0);
-        value(ParamId::warpEven, "EVEN", 1, 0);
-        value(ParamId::warpRitard, "RITARD", 0, 1);
-        value(ParamId::warpAccel, "ACCEL", 1, 1);
-        value(ParamId::gate, "GATE", 0, 2);
-        value(ParamId::fillGate, "ROLL GATE", 1, 2);
+        p.valueAt(ParamId::warpSlices, "SLICES", 0, 0);
+        p.valueAt(ParamId::warpEven, "EVEN", 1, 0);
+        p.valueAt(ParamId::warpRitard, "RITARD", 0, 1);
+        p.valueAt(ParamId::warpAccel, "ACCEL", 1, 1);
+        p.valueAt(ParamId::gate, "GATE", 0, 2);
+        p.valueAt(ParamId::fillGate, "ROLL GATE", 1, 2);
         break;
     case Procedure::sqPusher:
-        value(ParamId::activity, "ACTIVITY", 0, 0);
-        value(ParamId::gate, "GATE", 0, 1);
-        value(ParamId::fillGate, "FILL GATE", 1, 1);
+        p.valueAt(ParamId::activity, "ACTIVITY", 0, 0);
+        p.valueAt(ParamId::gate, "GATE", 0, 1);
+        p.valueAt(ParamId::fillGate, "FILL GATE", 1, 1);
         break;
     case Procedure::bounce:
-        value(ParamId::bounce, "BOUNCE", 0, 0);
-        value(ParamId::ratchet, "RATCHET", 1, 0);
-        value(ParamId::climb, "CLIMB", 0, 1);
-        value(ParamId::halftime, "HALFTIME", 1, 1);
-        value(ParamId::gate, "GATE", 0, 2);
-        value(ParamId::fillGate, "RATCHET GATE", 1, 2);
+        p.valueAt(ParamId::bounce, "BOUNCE", 0, 0);
+        p.valueAt(ParamId::ratchet, "RATCHET", 1, 0);
+        p.valueAt(ParamId::climb, "CLIMB", 0, 1);
+        p.valueAt(ParamId::halftime, "HALFTIME", 1, 1);
+        p.valueAt(ParamId::gate, "GATE", 0, 2);
+        p.valueAt(ParamId::fillGate, "RATCHET GATE", 1, 2);
         break;
     case Procedure::rush: {
         // How many beats roll into the bar line: drag the roll's start.
@@ -348,14 +321,16 @@ std::unique_ptr<Page> cutPage(Context& ctx, Procedure procedure) {
                           std::clamp(std::round((static_cast<float>(r.unitsPerBar) - intoBar) / upBeat), 1.0f, 4.0f));
         };
         g.addHandle(std::move(h));
-        value(ParamId::rollBeats, "ROLL", 0, 0);
-        value(ParamId::rollCurve, "CURVE", 1, 0);
-        value(ParamId::rollPitch, "RISE", 0, 1);
+        p.valueAt(ParamId::rollBeats, "ROLL", 0, 0);
+        p.valueAt(ParamId::rollCurve, "CURVE", 1, 0);
+        p.valueAt(ParamId::rollPitch, "RISE", 0, 1);
         break;
     }
     case Procedure::loops:
         p.tokens(ParamId::loopLength, "THE LOOP", 11.0f, 12.0f);
-        value(ParamId::loopDepth, "DEPTH", 0, 0);
+        p.valueAt(ParamId::loopDepth, "DEPTH", 0, 0);
+        break;
+    default:
         break;
     }
     return page;
@@ -394,60 +369,37 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
     return page;
 }
 
-constexpr int kCutPages = kProcedureCount;
-constexpr int kImpactTabs = 3, kTextureTabs = 3, kResonanceTabs = 3;
+constexpr int kSliceTabs = 2, kImpactTabs = 3, kGlitchTabs = 2, kResonanceTabs = 3;
 
-class Deck final : public Panel {
+class Deck final : public hba::kit::DeckPages<Panel> {
   public:
-    explicit Deck(Context& ctx) : Panel(ctx) {
-        add(phrasePage(ctx));
-        cutBase_ = pages_.size();
-        for (int i = 0; i < kCutPages; ++i)
-            add(cutPage(ctx, static_cast<Procedure>(i)));
-        shape_ = add(shapePage(ctx));
-        glitch_ = add(glitchPage(ctx));
-        impactBase_ = pages_.size();
+    explicit Deck(Context& ctx) : DeckPages(ctx) {
+        cutBase_ = pageCount();
+        for (int i = 0; i < 6; ++i)
+            addPage(cutPage(ctx, static_cast<Procedure>(i)));
+        addPage(grainCutPage(ctx));
+        addPage(tapeCutPage(ctx));
+        phrase_ = addPage(phrasePage(ctx));
+        sliceBase_ = pageCount();
+        for (int i = 0; i < kSliceTabs; ++i)
+            addPage(slicePage(ctx, i));
+        impactBase_ = pageCount();
         for (int i = 0; i < kImpactTabs; ++i)
-            add(impactPage(ctx, i));
-        textureBase_ = pages_.size();
-        for (int i = 0; i < kTextureTabs; ++i)
-            add(texturePage(ctx, i));
-        resonanceBase_ = pages_.size();
+            addPage(impactPage(ctx, i));
+        glitchBase_ = pageCount();
+        for (int i = 0; i < kGlitchTabs; ++i)
+            addPage(glitchPage(ctx, i));
+        resonanceBase_ = pageCount();
         for (int i = 0; i < kResonanceTabs; ++i)
-            add(resonancePage(ctx, i));
-        output_ = add(outputPage(ctx));
-        motionBase_ = pages_.size();
+            addPage(resonancePage(ctx, i));
+        output_ = addPage(outputPage(ctx));
+        motionBase_ = pageCount();
         for (int m = 0; m < kModCount; ++m)
-            add(modPage(ctx, m));
-        add(matrixPage(ctx));
-        add(hba::kit::makeResponsesPage(ctx));
-        library_ = add(makeLibrary(ctx));
-        for (auto& page : pages_) {
-            addChild(page.get());
-            page->setVisible(false);
-        }
-        current_ = wanted();
-        pages_[current_]->setVisible(true);
-        reveal_.snap(1.0f);
-    }
-
-    void resized() override { place(); }
-
-    void tick() override {
-        const std::size_t want = wanted();
-        if (want != current_) {
-            pages_[current_]->setVisible(false);
-            pages_[current_]->setAlphaTransparency(1.0f);
-            current_ = want;
-            pages_[current_]->setVisible(true);
-            reveal_.snap(0.0f);
-            reveal_.target = 1.0f;
-            place();
-        }
-        if (reveal_.step(context_.dt, 0.07f)) {
-            place();
-            redraw();
-        }
+            addPage(modPage(ctx, m));
+        addPage(matrixPage(ctx));
+        addPage(hba::kit::makeResponsesPage(ctx));
+        library_ = addPage(makeLibrary(ctx));
+        showInitialPage();
     }
 
     void draw(visage::Canvas& canvas) override {
@@ -457,26 +409,17 @@ class Deck final : public Panel {
     }
 
   private:
-    template <class P> std::size_t add(std::unique_ptr<P> page) {
-        pages_.push_back(std::move(page));
-        return pages_.size() - 1;
-    }
-
-    std::size_t wanted() const {
+    std::size_t wanted() const override {
         const auto& c = context_;
         switch (c.focus) {
-        case Focus::phrase:
-            return 0;
         case Focus::cut:
-            return cutBase_ + static_cast<std::size_t>(shownProcedure(c));
-        case Focus::shape:
-            return shape_;
-        case Focus::glitch:
-            return glitch_;
+            return c.cutTab == 1 ? phrase_ : cutBase_ + static_cast<std::size_t>(procedureOf(c));
+        case Focus::slice:
+            return sliceBase_ + static_cast<std::size_t>(std::clamp(c.sliceTab, 0, kSliceTabs - 1));
         case Focus::impact:
             return impactBase_ + static_cast<std::size_t>(std::clamp(c.impactTab, 0, kImpactTabs - 1));
-        case Focus::texture:
-            return textureBase_ + static_cast<std::size_t>(std::clamp(c.textureTab, 0, kTextureTabs - 1));
+        case Focus::glitch:
+            return glitchBase_ + static_cast<std::size_t>(std::clamp(c.glitchTab, 0, kGlitchTabs - 1));
         case Focus::resonance:
             return resonanceBase_ + static_cast<std::size_t>(std::clamp(c.resonanceTab, 0, kResonanceTabs - 1));
         case Focus::output:
@@ -489,18 +432,8 @@ class Deck final : public Panel {
         return 0;
     }
 
-    void place() {
-        const float t = smoothstep(reveal_.value);
-        auto& page = *pages_[current_];
-        page.setBounds(0.0f, (1.0f - t) * px(10.0f), width(), height());
-        page.setAlphaTransparency(reveal_.value >= 1.0f ? 1.0f : t);
-    }
-
-    std::vector<std::unique_ptr<visage::Frame>> pages_;
-    std::size_t cutBase_ = 0, shape_ = 0, glitch_ = 0, impactBase_ = 0, textureBase_ = 0, resonanceBase_ = 0,
+    std::size_t cutBase_ = 0, phrase_ = 0, sliceBase_ = 0, impactBase_ = 0, glitchBase_ = 0, resonanceBase_ = 0,
                 output_ = 0, motionBase_ = 0, library_ = 0;
-    std::size_t current_ = 0;
-    Smooth reveal_;
 };
 
 } // namespace

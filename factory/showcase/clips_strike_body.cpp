@@ -187,15 +187,15 @@ void renderStrikeBodyClips(const fs::path& repoRoot, const fs::path& outDir) {
         }
         auto audio = renderStrikeBodyMix(146.0, 4,
                                          {
-                                             {sbDir / "13 Hyperpop SOPHIE Slap.json", slap, 0.90f,
+                                             {sbDir / "13 Hyperpop Slap.json", slap, 0.90f,
                                               [](sb::Params& p, double t) {
                                                   p.set(sb::ParamId::shellTension, lerpF(0.62f, 0.96f, t));
                                                   p.set(sb::ParamId::strikePos, lerpF(0.25f, 0.82f, t));
                                               }},
                                              {sbDir / "12 Layered Neuro Clap.json", clap, 0.84f, nullptr},
                                          });
-        emitClip(outDir, "strike-body", "04-hyperpop-sophie-slap", "Hyperpop Plastic Slap", "Hyperpop", 146.0, "C#4 · 272 Hz",
-                 "Hollow Pipe modes excited by Laser Snap & Rim Flam mallets sweeping tension into Buchla ADAA2",
+        emitClip(outDir, "strike-body", "04-hyperpop-slap", "Hyperpop Plastic Slap", "Hyperpop", 146.0, "C#4 · 272 Hz",
+                 "Hollow Pipe modes excited by Laser Snap & Rim Flam mallets sweeping tension into West Fold ADAA2",
                  std::move(audio), -11.8);
     }
 

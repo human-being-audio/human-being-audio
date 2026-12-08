@@ -5,6 +5,7 @@
 // indices, as JUCE's own parameters are, so the kit compiles once for every product.
 #pragma once
 
+#include <hba/core/mutate.h>
 #include <hba/core/user_library.h>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
@@ -22,6 +23,9 @@
 namespace visage {
 class Frame;
 }
+namespace hba::core {
+class MidiLearn;
+}
 
 namespace hba::kit {
 
@@ -37,12 +41,17 @@ struct ParamInfo {
     // real = min + (max - min) * normalised^skew; zero means logarithmic (hba::core::param_math).
     float skew = 1.0f;
     // Decides how the scale is engraved and read: "%" reads as whole numbers, "s" ticks in ms and s.
-    std::string_view unit;
+    std::string_view unit = {};
     std::span<const std::string_view> choices = {};
     // Engraving overrides, in display units (zero: worked out from the range).
     float major = 0.0f;
     float minor = 0.0f;
     float pxPerUnit = 0.0f; // design pixels per display unit
+    // What it does to the sound, in one sentence (hba/core/param_help.h): the hover text and a screen reader's
+    // description. Empty: no hover text.
+    std::string_view description = {};
+    // How far a Mutate may move it at full amount, from the product's table (hba/core/mutate.h); 0: never.
+    float mutate = 0.0f;
 
     bool log() const { return skew == 0.0f && min > 0.0f; }
 };
@@ -242,6 +251,10 @@ class Model {
     // Called once per frame before anything ticks: pick up what the engine reported since the last.
     virtual void refreshVisuals() {}
 
+    // The instance's MIDI learn (hba/core/midi_learn.h), which knows parameters by key; null where no MIDI reaches
+    // the parameters, and then no control offers to learn one.
+    virtual hba::core::MidiLearn* midiLearn() const { return nullptr; }
+
     virtual bool canUndo() const { return false; }
     virtual bool canRedo() const { return false; }
     virtual void undo() {}
@@ -250,11 +263,45 @@ class Model {
     virtual void toggleAB() {}
     virtual void copyAB() {}
 
+    // Mutate (hba/core/mutate.h): a variation of the sound as it is, moving only what the product's table marks
+    // (ParamInfo::mutate), by up to the amount set, as one undo step with a host gesture for each value it moves. Held
+    // within the studio's level limit where the product says how its parameters play. A product that marks nothing
+    // offers no Mutate.
+    bool mutates() const;
+    // How much of each parameter's reach a press uses, 0..1; a plug-in keeps it in the session.
+    virtual float mutateAmount() const { return mutateAmount_; }
+    virtual void setMutateAmount(float amount);
+    // How a held note (a hit, for a drum) plays with every parameter at `values` (real, by index, as get() reads them)
+    // and the rest of the sound as it is; nothing where the product cannot render one here, and Mutate then varies
+    // the sound unmeasured.
+    virtual std::optional<hba::core::Level> mutateLevel(std::span<const float> /*values*/) const {
+        return std::nullopt;
+    }
+    // What the product does to a variation before it is measured and made (Strike Body lines its layers up again).
+    virtual void finishMutation(std::span<float> /*values*/) const {}
+    // Inside the Mutate's undo step, once its values are set (a drum strikes its hit so it is heard).
+    virtual void mutated() {}
+    // One Mutate; false when nothing changed, which leaves no undo step. A seed is one variation.
+    bool mutate(std::uint32_t seed);
+    bool mutate();
+
     // Set by the plug-in's editor (hba::host::StudioPluginEditor), which owns the window's size: its scale now
     // (1 is the design size) and its size menu, opened from the top bar. Unset where nothing hosts the editor
     // (the off-screen harness), and the top bar then offers no size.
     std::function<double()> editorScale;
     std::function<void(visage::Frame& anchor)> openEditorSizeMenu;
+
+    // Set by the plug-in's editor before it builds the editor, where the processor keeps them: the step of the
+    // voicing's Quality the host's offline renders play at (hba/core/render_quality.h; kRenderAsLive for the live
+    // step), offered beside the Quality; and the share of each audio block's time the processor takes
+    // (hba::host::CpuLoad), shown in the top bar. Unset, neither is shown.
+    std::function<int()> renderQuality;
+    std::function<void(int step)> setRenderQuality;
+    std::function<float()> cpuLoad;
+    // Set by the plug-in's editor where the processor keeps MPE in the session (hba/host/mpe.h): whether a note on an
+    // MPE member channel plays as its own voice, offered in the voicing beside the BEND. Unset, it is not shown.
+    std::function<bool()> mpe;
+    std::function<void(bool on)> setMpe;
 
     // So a product can write model.get(ParamId::cutoff) with its own enum.
     template <ParamEnum E> float get(E id) const { return get(static_cast<int>(id)); }
@@ -281,6 +328,17 @@ class Model {
     bool anyRoutes() const;
     // A macro's live position, a source's reported level, or false.
     bool liveLevel(int src, float& value) const;
+
+  protected:
+    bool setRateAndFeel(double quarters, std::span<const double> rates, int rateId, int feelId);
+
+  private:
+    // The sound as it is, measured once for every draw of a press (outer: not measured yet).
+    using MutateBefore = std::optional<std::optional<hba::core::Level>>;
+    bool mutateDraw(std::uint32_t seed, MutateBefore& before);
+
+    float mutateAmount_ = hba::core::kMutateDefaultAmount;
+    std::uint32_t mutateSeed_ = 0;
 };
 
 } // namespace hba::kit

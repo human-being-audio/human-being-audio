@@ -4,3 +4,10 @@ if(NOT TARGET hba_core)
     target_include_directories(hba_core INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
     target_link_libraries(hba_core INTERFACE hba_dsp nlohmann_json::nlohmann_json)
 endif()
+
+# What products' tests share and no plug-in ships.
+if(NOT TARGET hba_core_testing)
+    add_library(hba_core_testing INTERFACE)
+    target_include_directories(hba_core_testing INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/testing/include")
+    target_link_libraries(hba_core_testing INTERFACE hba_core)
+endif()

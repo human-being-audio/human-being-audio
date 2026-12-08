@@ -70,7 +70,7 @@ constexpr auto kOld = std::to_array<Old>({
     whole("seed", 1.0f, 16.0f, 1.0f, P::seed),
     whole("minPhraseBars", 1.0f, 8.0f, 1.0f, P::phraseMin),
     whole("maxPhraseBars", 1.0f, 8.0f, 4.0f, P::phraseMax),
-    number("fade", 0.0f, 100.0f, 0.0f, P::fade),
+    number("fade", 0.0f, 100.0f, 0.0f, P::count),
     amount("minAmp", 1.0f, P::ampMin),
     amount("maxAmp", 1.0f, P::ampMax),
     number("minPan", -1.0f, 1.0f, -0.2f, P::panMin),
@@ -136,7 +136,7 @@ constexpr auto kOld = std::to_array<Old>({
     number("impactAttackMs", 0.0f, 25.0f, 1.0f, P::impactAttack),
     number("impactDecayMs", 5.0f, 1000.0f, 80.0f, P::impactDecay),
 
-    choice("fractureProcedure", was::reader, 0, P::reader),
+    choice("fractureProcedure", was::reader, 0, P::count),
     amount("fractureActivity", 0.5f, P::grainActivity),
     number("fractureGrainSizeMs", 10.0f, 160.0f, 40.0f, P::grainSize),
     number("fractureGrainDensity", 0.5f, 4.0f, 2.0f, P::grainDensity),
@@ -235,6 +235,13 @@ Params classic(const LegacyValues& values) {
     for (const auto& o : kOld)
         if (o.to != P::count)
             p.set(o.to, read(values, o) / o.per);
+    if (values.contains("fade"))
+        p.set(P::declick, read(values, "fade"));
+    const int legacyReader = static_cast<int>(read(values, "fractureProcedure"));
+    if (legacyReader == 1)
+        p.set(P::procedure, static_cast<float>(Procedure::grain));
+    else if (legacyReader == 2)
+        p.set(P::procedure, static_cast<float>(Procedure::tape));
     return p;
 }
 
@@ -331,9 +338,8 @@ void mapPad(Params& p, int program, float x, float y) {
         break;
     }
     case 5: // Tape
-        p.set(P::procedure, f(Procedure::cutProc11));
+        p.set(P::procedure, f(Procedure::tape));
         p.set(P::seed, 606.0f);
-        p.set(P::reader, f(Reader::tape));
         p.set(P::tapeLayout, f(TapeLayout::stops));
         p.set(P::tapeStop, f(std::min(static_cast<int>(4.0f * x), 3)));
         p.set(P::tapeDensity, 4.0f * y);

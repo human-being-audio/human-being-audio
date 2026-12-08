@@ -2,6 +2,7 @@
 // priority) is hba::dsp::NoteStack.
 #pragma once
 
+#include "tf/feel.h"
 #include "tf/nonblocking.h"
 
 #include <hba/dsp/note_stack.h>
@@ -29,10 +30,12 @@ public:
         length_ = lengthSamples;
     }
     // Moves `samples` forward and returns the pitch there.
-    double advance(double samples) noexcept TF_NONBLOCKING {
+    // `curve` (-1..1): < 0 fast exponential analog snap, 0 straight line, > 0 smooth S-curve portamento.
+    double advance(double samples, double curve = 0.0) noexcept TF_NONBLOCKING {
         if (position_ < length_) {
             position_ = std::min(length_, position_ + samples);
-            current_ = from_ + (to_ - from_) * (position_ / length_);
+            const double s = tf::feel::glideProgress(position_ / length_, curve);
+            current_ = from_ + (to_ - from_) * s;
         } else {
             current_ = to_;
         }
@@ -138,6 +141,13 @@ public:
     double value() const noexcept TF_NONBLOCKING { return value_; }
     Stage stage() const noexcept TF_NONBLOCKING { return stage_; }
     bool silent() const noexcept TF_NONBLOCKING { return stage_ == Stage::closed && value_ <= 0.0; }
+
+    // Advances `samples` base samples (for control-rate modulation envelopes like Env 2).
+    double advance(int samples) noexcept TF_NONBLOCKING {
+        for (int i = 0; i < samples; ++i)
+            (void)step();
+        return value_;
+    }
 
 private:
   double sr_ = 48000.0;

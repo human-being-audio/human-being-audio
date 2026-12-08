@@ -45,6 +45,36 @@ class LinuxRuntimeTests(unittest.TestCase):
                 linux_runtime.check([Path(os.path.realpath(sys.executable))])
         self.assertIn("newer than the 2.0 studio.json states", str(failure.exception))
 
+    def check_one(self, needed, opened):
+        """check() on one file that links `needed` and names `opened`, as dynamic() reads them."""
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "Standalone"
+            file.write_bytes(b"\x7fELF")
+            with mock.patch.object(linux_runtime, "dynamic", return_value=(needed, {"GLIBC_2.2.5"}, opened)), \
+                 redirect_stdout(io.StringIO()):
+                linux_runtime.check([file])
+
+    def test_an_optional_library_may_be_opened_but_not_linked(self):
+        optional = next(iter(linux_runtime.LINUX["optionalLibraries"]))
+        self.check_one({"libc.so.6"}, {optional})
+        with self.assertRaises(SystemExit) as failure:
+            self.check_one({"libc.so.6", optional}, set())
+        self.assertIn(f"links {optional}, which studio.json's platforms.linux.optionalLibraries",
+                      str(failure.exception))
+        with self.assertRaises(SystemExit) as failure:
+            self.check_one({"libc.so.6"}, {"libnowhere.so.3"})
+        self.assertIn("uses libnowhere.so.3", str(failure.exception))
+
+    def test_the_standalone_opens_jack_only_when_it_is_there(self):
+        # JUCE_JACK=1 (cmake/StudioProduct.cmake) builds JUCE's JACK device type, which dlopens libjack.so.0 when the
+        # app lists its devices and lists none without it: the packages to install stay those of libraries.
+        self.assertIn("libjack.so.0", linux_runtime.LINUX["optionalLibraries"])
+        self.assertNotIn("libjack.so.0", linux_runtime.LINUX["libraries"])
+        output = io.StringIO()
+        with redirect_stdout(output):
+            linux_runtime.main(["packages"])
+        self.assertNotIn("jack", output.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

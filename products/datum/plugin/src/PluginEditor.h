@@ -22,8 +22,8 @@ class PluginEditor final : public hba::host::StudioPluginEditor<PluginProcessor,
     void filesDropped(const juce::StringArray& files, int x, int y) override;
 
   private:
-    // Datum's preset-level actions in the preset menu: starting points and Mutate (each one undo step, each
-    // auditioned so it is heard).
+    // Datum's preset-level actions in the preset menu: the starting points (each one undo step, auditioned so it is
+    // heard). Mutate, after them, is the kit's.
     void addPresetActions(juce::PopupMenu& menu, int firstId) override;
     void presetAction(int index) override;
 };

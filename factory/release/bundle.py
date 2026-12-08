@@ -6,8 +6,9 @@ per platform.
     bundle.py delivered --releases FILE [--edition YEAR]
     bundle.py stale --releases FILE --version VERSION [--delivered-version VERSION] [--delivered MANIFEST]
                     [--taken FILE] [--edition YEAR] [--allow-unreleased]
-    bundle.py env|rows|plugins|summary|distribution|install-txt MANIFEST
+    bundle.py env|rows|plugins|summary|distribution|install-txt|install-list MANIFEST
     bundle.py field MANIFEST KEY
+    bundle.py product-plugins MANIFEST PRODUCT
     bundle.py choices MANIFEST --only PRODUCT...
     bundle.py check-choices MANIFEST SHOWN
     bundle.py nsis MANIFEST OUTPUT
@@ -204,6 +205,17 @@ def plugins(manifest):
                    f"{','.join(plugin['formats'])}\n" for p in manifest["products"] for plugin in p["plugins"])
 
 
+def product_plugins(manifest, slug):
+    """One product's plug-ins as `release.py plugins` lists them (key, name, bundle id, formats), but as its release
+    recorded them, which may be fewer than this checkout builds: what macos-components.sh and windows-test.ps1
+    package and check for the bundle."""
+    found = [p for p in manifest["products"] if p["slug"] == slug]
+    if not found:
+        raise ValueError(f"{slug} is not in the bundle")
+    return "".join(f"{plugin['key']}\t{plugin['name']}\t{plugin['bundle']}\t{','.join(plugin['formats'])}\n"
+                   for plugin in found[0]["plugins"])
+
+
 def env(manifest):
     return dict(BUNDLE_NAME=manifest["name"], BUNDLE_VERSION=manifest["version"],
                 BUNDLE_EDITION=str(manifest["edition"]), PUBLISHER=manifest["publisher"], WEBSITE=manifest["website"],
@@ -222,7 +234,8 @@ def summary(manifest):
 
 def distribution(manifest):
     """Installer's distribution.xml: enforces the minimum macOS version and shows one visible,
-    preselected checkbox per plug-in with expandable format choices (AU, VST3, Standalone).
+    preselected checkbox per plug-in with expandable format choices (AU, VST3, CLAP where its release has one,
+    Standalone).
 
     customize="always" opens the Installation Type screen on the list of choices, so the buyer sees
     the checkboxes without first pressing Customize. macos-welcome.py adds the title and welcome."""
@@ -238,8 +251,8 @@ def distribution(manifest):
         for component, _, _, _ in release.mac_format_groups(p["plugins"]):
             ET.SubElement(parent, "line", choice=f"{p['slug']}-{component}")
     for p in manifest["products"]:
-        description = release.with_companions(f"{p['name']} {p['version']}: the VST3 and Audio Unit plug-ins and "
-                                              "the standalone app", p["plugins"]) + "."
+        description = release.with_companions(f"{p['name']} {p['version']}: "
+                                              + release.installs(p["plugins"][0], "macos"), p["plugins"]) + "."
         choice = ET.SubElement(root, "choice", {
             "id": p["slug"], "visible": "true", "start_selected": "true", "title": p["name"],
             "description": description})
@@ -283,18 +296,20 @@ def _top_choices(items):
 
 def check_choices(manifest, shown):
     """Fails unless `installer -showChoicesXML` lists one visible, enabled, preselected choice per
-    plug-in in catalogue order, with its visible format choices (AU, VST3, Standalone) nested beneath."""
+    plug-in in catalogue order, with its visible format choices (AU, VST3, CLAP where its release has one,
+    Standalone) nested beneath."""
     top = [item for item in _top_choices(plistlib.loads(shown)) if item.get("choiceIsVisible")]
     found = [item["choiceIdentifier"] for item in top]
     if found != _slugs(manifest):
         raise ValueError(f"Installer shows {found}, expected {_slugs(manifest)}")
-    expected_formats = [component for _, component, _, _ in release.MAC_FORMAT_CHOICES]
+    formats = {p["slug"]: [component for component, _, _, _ in release.mac_format_groups(p["plugins"])]
+               for p in manifest["products"]}
     for item in top:
         if not item.get("choiceIsEnabled") or item.get("choiceIsSelected") != 1:
             raise ValueError(f"{item['choiceIdentifier']} is not an enabled, preselected choice: {item}")
         children = [child for child in item.get("childItems") or [] if child.get("choiceIsVisible")]
         child_ids = [child["choiceIdentifier"] for child in children]
-        expected_children = [f"{item['choiceIdentifier']}-{fmt}" for fmt in expected_formats]
+        expected_children = [f"{item['choiceIdentifier']}-{fmt}" for fmt in formats[item["choiceIdentifier"]]]
         if child_ids != expected_children:
             raise ValueError(f"{item['choiceIdentifier']} shows formats {child_ids}, expected {expected_children}")
         for child in children:
@@ -337,6 +352,8 @@ def nsis(manifest):
                 f"  !insertmacro InstallProduct {_nsis(p['slug'])} {_nsis(p['name'])} {_nsis(p['version'])}",
                 *(f"  !insertmacro InstallCompanion {_nsis(p['slug'])} {_nsis(plugin['name'])}"
                   for plugin in p["plugins"][1:]),
+                *(f"  !insertmacro InstallClap {_nsis(p['slug'])} {_nsis(plugin['name'])}"
+                  for plugin in p["plugins"] if "CLAP" in plugin["formats"]),
                 "SectionEnd", ""]
     out += ["; /PLUGINS=tract-form,cutline installs only those plug-ins (a silent install takes them all).",
             "Function SelectFromCommandLine", "  ${GetParameters} $R0", "  ClearErrors",
@@ -357,12 +374,14 @@ def nsis(manifest):
     for index, p in enumerate(products):
         out += [f"  ${{{'If' if index == 0 else 'ElseIf'}}} $R0 == {_nsis(p['name'])}",
                 *(f"    !insertmacro RemoveCompanion {_nsis(plugin['name'])}" for plugin in p["plugins"][1:]),
+                *(f"    !insertmacro RemoveClap {_nsis(plugin['name'])}"
+                  for plugin in p["plugins"] if "CLAP" in plugin["formats"]),
                 f"    !insertmacro RemoveProduct {_nsis(p['slug'])} {_nsis(p['name'])}"]
     out += ["  ${Else}", "    SetErrorLevel 2", '    Abort "$INSTDIR is not a plug-in folder of this bundle."',
             "  ${EndIf}", "FunctionEnd", "", "!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN"]
     for p in products:
-        description = release.with_companions(f"{p['name']} {p['version']}: the VST3 plug-in and the standalone app",
-                                              p["plugins"]) + "."
+        description = release.with_companions(f"{p['name']} {p['version']}: "
+                                              + release.installs(p["plugins"][0], "windows"), p["plugins"]) + "."
         out.append(f"  !insertmacro MUI_DESCRIPTION_TEXT ${{{_section(p['slug'])}}} {_nsis(description)}")
     out += ["!insertmacro MUI_FUNCTION_DESCRIPTION_END", ""]
     return "\n".join(out)
@@ -376,20 +395,36 @@ def sign_list(manifest, payloads):
 def install_txt(manifest):
     names = "\n".join(f"  {release.with_companions(p['name'] + ' ' + p['version'], p['plugins'])}  "
                       f"{manifest['repository']}/tree/{p['source']}/products/{p['slug']}" for p in manifest["products"])
+    if any("CLAP" in plugin["formats"] for p in manifest["products"] for plugin in p["plugins"]):
+        holds = "its VST3 plug-in, its CLAP plug-in where its release has one, its standalone app"
+        places = "VST3s into ~/.vst3/, CLAPs into ~/.clap/"
+    else:
+        holds = "its VST3 plug-in, standalone app"
+        places = "VST3s into ~/.vst3/"
+    first = manifest["products"][0]["name"]
+    command = first.lower().replace(" ", "-")
     return f"""{manifest['publisher']}
 {manifest['website']}
 
 {manifest['name']} {manifest['version']} — Ubuntu 26.04 x86_64
 
-Each plug-in has its own directory with its VST3 plug-in, standalone app, LICENSE and its manual,
+Each plug-in has its own directory with {holds}, LICENSE and its manual,
 <plug-in> manual.html, which links to its newest copy on {manifest['website']}.
-Close your host. Copy the .vst3 directories in VST3/ of each plug-in you want into ~/.vst3/
-and rescan VST3 plugins in your host. Run Standalone/<plug-in> to use a plug-in's app.
-To uninstall a plug-in, remove its copied bundles and its directory.
+Close your host and run ./install.sh in this directory. Without sudo, it copies each plug-in's
+{places} and app into ~/.local/bin ({first}'s as {command}),
+and says what it replaced. Then rescan plug-ins in your host.
+To install only some, name them: ./install.sh "{first}"
+To uninstall, run ./install.sh --uninstall, naming plug-ins or not: it removes what install.sh installed,
+and nothing else.
 
 Included, each with the source and dependency pins it was built from:
 {names}
 """
+
+
+def install_list(manifest):
+    """install.sh's list: each plug-in's directory, the name it is installed and removed by, and its version."""
+    return "".join(f"{p['name']}\t{p['name']}\t{p['version']}\n" for p in manifest["products"])
 
 
 def note(manifest, template):
@@ -418,12 +453,14 @@ def main():
             command.add_argument("--delivered-version", default="")
             command.add_argument("--delivered", type=Path)
             command.add_argument("--taken", type=Path)
-    for name in ("env", "rows", "plugins", "summary", "distribution", "install-txt", "field", "choices", "check-choices",
-                 "nsis", "manuals", "sign-list", "note"):
+    for name in ("env", "rows", "plugins", "product-plugins", "summary", "distribution", "install-txt",
+                 "install-list", "field", "choices", "check-choices", "nsis", "manuals", "sign-list", "note"):
         command = commands.add_parser(name)
         command.add_argument("manifest", type=Path)
         if name == "field":
             command.add_argument("key")
+        if name == "product-plugins":
+            command.add_argument("product")
         if name == "choices":
             command.add_argument("--only", nargs="+", required=True)
         if name in ("check-choices", "nsis"):
@@ -481,12 +518,16 @@ def run(args):
         sys.stdout.write(rows(manifest))
     elif args.command == "plugins":
         sys.stdout.write(plugins(manifest))
+    elif args.command == "product-plugins":
+        sys.stdout.write(product_plugins(manifest, args.product))
     elif args.command == "summary":
         sys.stdout.write(summary(manifest))
     elif args.command == "distribution":
         sys.stdout.write(distribution(manifest))
     elif args.command == "install-txt":
         sys.stdout.write(install_txt(manifest))
+    elif args.command == "install-list":
+        sys.stdout.write(install_list(manifest))
     elif args.command == "field":
         print(field(manifest, args.key))
     elif args.command == "choices":

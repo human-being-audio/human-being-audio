@@ -66,7 +66,8 @@ std::string formatValue(const ParamSpec& s, float real) {
         return print(isSigned ? "%+.0f %%" : "%.0f %%", pct);
     }
     case Unit::ms:
-        return print(real < 10.0f ? "%.1f ms" : "%.0f ms", real);
+        // The tier is judged as the value prints, so a host's 9.999999 ms for 10 ms reads "10 ms" too.
+        return print(std::round(real * 10.0f) < 100.0f ? "%.1f ms" : "%.0f ms", real);
     case Unit::degrees: {
         if (isSigned && std::abs(real) < 0.5f)
             return "0\xc2\xb0";

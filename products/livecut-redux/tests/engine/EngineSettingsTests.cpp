@@ -15,7 +15,7 @@ TEST_CASE("The parameter table's defaults are the engine's own defaults", "[sett
     CHECK(s.procedure == Procedure::cutProc11);
     CHECK(s.unitsPerBar == 8);
     CHECK(s.seed == 1);
-    CHECK(s.fadeMilliseconds == 0.0);
+    CHECK(s.sliceEnvelope == lc::SliceEnvelope{3.0, 0.0, 0.0, lc::SliceCurve::smooth});
     CHECK(s.swingPercent == 50.0);
     CHECK(s.accent == 0.0f);
     CHECK(s.play == lc::Play::always);
@@ -55,20 +55,37 @@ TEST_CASE("The parameter table's defaults are the engine's own defaults", "[sett
     CHECK(s.resonance == ResonatorParameters{});
 }
 
-TEST_CASE("Choices reach their engine values: procedure, grid, reader, loop, tape, filter, order", "[settings]") {
+TEST_CASE("Choices reach their engine values: procedure (8 modes), grid, loop, tape, filter, order, slice curve",
+          "[settings]") {
     auto p = lc::Params::defaults();
-    for (int i = 0; i < lc::kProcedureCount; ++i) {
+    for (int i = 0; i < 6; ++i) {
         p.set(P::procedure, static_cast<float>(i));
-        CHECK(settingsFrom(p).procedure == static_cast<Procedure>(i));
+        const auto s = settingsFrom(p);
+        CHECK(s.procedure == static_cast<Procedure>(i));
+        CHECK(s.fracture.procedure == FractureProcedure::classic);
     }
+    p.set(P::procedure, static_cast<float>(lc::Procedure::grain));
+    CHECK(settingsFrom(p).fracture.procedure == FractureProcedure::grainCut);
+    p.set(P::procedure, static_cast<float>(lc::Procedure::tape));
+    CHECK(settingsFrom(p).fracture.procedure == FractureProcedure::tapeCut);
+    p.set(P::procedure, 0.0f);
     for (std::size_t i = 0; i < lc::kGridUnits.size(); ++i) {
         p.set(P::grid, static_cast<float>(i));
         CHECK(settingsFrom(p).unitsPerBar == lc::kGridUnits[i]);
     }
-    p.set(P::reader, static_cast<float>(lc::Reader::grain));
-    CHECK(settingsFrom(p).fracture.procedure == FractureProcedure::grainCut);
-    p.set(P::reader, static_cast<float>(lc::Reader::tape));
-    CHECK(settingsFrom(p).fracture.procedure == FractureProcedure::tapeCut);
+    p.set(P::declick, 6.0f);
+    p.set(P::sliceAttack, 12.0f);
+    p.set(P::sliceRelease, 45.0f);
+    p.set(P::sliceCurve, static_cast<float>(lc::SliceCurve::tight));
+    p.set(P::repeatDecay, 0.5f);
+    {
+        const auto s = settingsFrom(p);
+        CHECK(s.sliceEnvelope.declickMs == 6.0);
+        CHECK(s.sliceEnvelope.attackMs == 12.0);
+        CHECK(s.sliceEnvelope.releaseMs == 45.0);
+        CHECK(s.sliceEnvelope.curve == lc::SliceCurve::tight);
+        CHECK(s.cut.repeatDecay == 0.5f);
+    }
     for (std::size_t i = 0; i < lc::kLoopBars.size(); ++i) {
         p.set(P::loopLength, static_cast<float>(i));
         CHECK(settingsFrom(p).cut.loopBars == lc::kLoopBars[i]);

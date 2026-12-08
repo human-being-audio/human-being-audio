@@ -8,6 +8,7 @@ import { PLATFORMS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
 import { plainText } from "../lib/inline.ts";
 import { installNotes } from "../lib/install-notes.ts";
 import { knownIssuesOf, readKnownIssues } from "../lib/known-issues.ts";
+import { PRODUCT_MEDIA } from "../lib/media.ts";
 import {
   PLATFORM_NAMES,
   REQUIREMENTS,
@@ -54,6 +55,19 @@ void test("systems read macOS, Windows, then Linux", () => {
   ]);
 });
 
+void test("the Windows requirement names the Windows 10 version the binaries need", () => {
+  const windows = REQUIREMENTS.find((r) => r.platform === "windows");
+  assert.equal(
+    windows?.system,
+    `Windows ${platforms.windows.minimum} or later`
+  );
+  assert.doesNotMatch(
+    platforms.windows.minimum,
+    /^10$/u,
+    "JUCE runs on Windows 10 from a version on: factory/quality's platform rule says which"
+  );
+});
+
 void test("the offer names only the systems the installers are tested on", () => {
   assert.match(SYSTEMS, /^macOS, Windows and /u);
   assert.ok(SYSTEMS.includes(PLATFORM_NAMES.linux));
@@ -95,10 +109,13 @@ void test("the tested hosts name every runner release.yml tests on", () => {
     assert.ok(hosts.includes(name), runner);
   }
   assert.ok(hosts.includes("Ableton Live 12 on macOS"));
-  assert.ok(
-    !testedHosts(PRODUCTS_BY_SLUG.ligature).join(" ").includes("Ableton"),
-    "a host is named only where a demo was recorded in it"
-  );
+  for (const product of Object.values(PRODUCTS_BY_SLUG)) {
+    assert.equal(
+      testedHosts(product).join(" ").includes("Ableton"),
+      PRODUCT_MEDIA[product.slug]?.video !== undefined,
+      `${product.slug}: a host is named only where a demo was recorded in it`
+    );
+  }
 });
 
 void test("no page or library spells out a system version studio.json holds", () => {
@@ -159,6 +176,27 @@ void test("macOS install notes explain format customization and how to uninstall
     .flatMap(({ paragraphs }) => paragraphs.map(plainText))
     .join("\n");
   assert.match(ligature, /Ligature Link\.component/u);
+});
+
+void test("the Ubuntu install note is the install.sh both Linux archives pack", () => {
+  const release = path.join(web, "../factory/release");
+  for (const script of ["linux.sh", "linux-bundle.sh"]) {
+    assert.match(
+      readFileSync(path.join(release, script), "utf-8"),
+      /linux-install\.sh"? "\$root\/install\.sh"/u,
+      `${script} no longer packs install.sh: change the Ubuntu install note in lib/install-notes.ts to match`
+    );
+  }
+  const linux = installNotes().find(({ id }) => id === "linux");
+  assert.ok(linux !== undefined, "the install notes lost their Ubuntu note");
+  const text = linux.paragraphs.map(plainText).join("\n");
+  assert.match(text, /\.\/install\.sh /u);
+  assert.match(text, /\.\/install\.sh --uninstall/u);
+  assert.doesNotMatch(
+    text,
+    /\bcopy\b/iu,
+    "install.sh installs: the note must not send anyone to copy by hand"
+  );
 });
 
 void test("an unreadable issue list is unknown, not empty", async (t) => {

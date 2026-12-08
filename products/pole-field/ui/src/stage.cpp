@@ -219,7 +219,14 @@ class Cube {
             canvas.setColor(t.accentA(0.10f + 0.55f * w));
             canvas.circle(p.x - r, p.y - r, 2.0f * r);
             const bool right = (c & 1) != 0, bottom = ((c >> 1) & 1) != 0;
-            const float lw = g.px(118.0f);
+            // The corner across the same edge has its name on that edge too, growing towards this one: this one takes
+            // what that name leaves, and at least half, less a gap, so two names never run into each other.
+            const int other = c ^ 1;
+            const auto across = px(g, static_cast<float>(other & 1), static_cast<float>((other >> 1) & 1),
+                                   static_cast<float>((other >> 2) & 1));
+            const float room = std::abs(across.x - p.x) + g.px(12.0f - 4.0f);
+            const float otherW = textWidth(ctx_, cornerName(ctx_, other), 9.6f, Weight::medium);
+            const float lw = std::min(g.px(118.0f), std::max(room * 0.5f, room - otherW));
             const float lx = right ? p.x - lw + g.px(6.0f) : p.x - g.px(6.0f);
             float ly = bottom ? p.y + g.px(5.0f) : p.y - g.px(17.0f);
             if ((c & 4) != 0 && bottom) // the back's lower corners sit inside the cube: label above them
@@ -249,7 +256,8 @@ class Cube {
         for (int c = 1; c < kNumCorners; ++c)
             if (w[static_cast<std::size_t>(c)] > w[static_cast<std::size_t>(best)])
                 best = c;
-        return "X " + pct(x) + "  Y " + pct(y) + "  Z " + pct(z) + "  \xc2\xb7  " + cornerName(ctx_, best) + " " +
+        return "X " + pct(x) + "  Y " + pct(y) + "  Z " + pct(z) + "  \xc2\xb7  " +
+               fitText(ctx_, cornerName(ctx_, best), ctx_.px(118.0f), 9.6f, Weight::medium) + " " +
                pct(w[static_cast<std::size_t>(best)]);
     }
 

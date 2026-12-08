@@ -544,6 +544,45 @@ TEST_CASE("Envelope Follower tracks main Input and Sidechain bus independently",
     }
 }
 
+TEST_CASE("The follower rises and falls as the Follow page draws it: 90% of the way at Attack and at Release",
+          "[engine][truth]") {
+    // A step on the sidechain, up then down: the Env level against followerProgress, the curve the page draws, at
+    // every block across the page's two seconds. Within 1% of the step.
+    constexpr double fs = 48000.0;
+    constexpr int block = 64;
+    auto params = pf::Params::defaults();
+    params[pf::ParamId::envSource] = static_cast<float>(pf::EnvSource::sidechain);
+    params[pf::ParamId::envSens] = 0.0f;
+    params[pf::ParamId::envAttack] = 40.0f;
+    params[pf::ParamId::envRelease] = 500.0f;
+    pf::Engine eng;
+    eng.prepare(fs, block, 4);
+    eng.setRoutes(pf::ModRoutes{});
+    std::array<float, block> l{}, r{}, sc{};
+    const auto run = [&](float level) {
+        sc.fill(level);
+        l.fill(0.0f);
+        r.fill(0.0f);
+        eng.process(params, {120.0, 0.0, false}, l.data(), r.data(), block, sc.data(), sc.data());
+        return static_cast<double>(eng.telemetry().envLevel);
+    };
+    for (int b = 0; b < 50; ++b)
+        run(0.0f);
+    constexpr double step = 0.5 / (1.0 + 0.5 * 0.65); // the detector's soft knee at 0.5
+    for (int b = 1; b <= static_cast<int>(2.0 * fs) / block; ++b) {
+        const double t = static_cast<double>(b * block) / fs;
+        const double env = run(0.5f);
+        CAPTURE(t, env);
+        CHECK(env / step == Catch::Approx(pf::followerProgress(t, 0.040)).margin(0.01));
+    }
+    for (int b = 1; b <= static_cast<int>(2.0 * fs) / block; ++b) {
+        const double t = static_cast<double>(b * block) / fs;
+        const double env = run(0.0f);
+        CAPTURE(t, env);
+        CHECK(env / step == Catch::Approx(1.0 - pf::followerProgress(t, 0.500)).margin(0.01));
+    }
+}
+
 TEST_CASE("Audio-rate Filter FM (Input, Sidechain, Pitch Sine) modulates cutoff stably", "[engine]") {
     constexpr double fs = 48000.0;
     constexpr int total = 4096;

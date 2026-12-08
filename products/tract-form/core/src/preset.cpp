@@ -1,5 +1,7 @@
 #include "tf/preset.h"
 
+#include "tf/renamed.h"
+
 #include <hba/core/preset_json.h>
 
 #include <algorithm>
@@ -43,11 +45,22 @@ std::optional<ModRoute> readRoute(const Json& entry, bool strictMap = true) {
         if (read)
             map = *read;
     }
-    return ModRoute{*source, *dest, static_cast<float>(std::clamp(amount, -1.0, 1.0)), map};
+    ModSource via = ModSource::off;
+    if (entry.contains("via")) {
+        if (!entry["via"].is_string()) {
+            if (strictMap)
+                return std::nullopt;
+        } else if (const auto v = findModSource(entry["via"].get<std::string>())) {
+            via = *v;
+        } else if (strictMap) {
+            return std::nullopt;
+        }
+    }
+    return ModRoute{*source, *dest, static_cast<float>(std::clamp(amount, -1.0, 1.0)), map, via};
 }
 
 // The routes in slot order: every slot (the session keeps each route where the player put it), or only
-// the active ones (a preset). A route's map is written only when it has one.
+// the active ones (a preset). A route's map and via are written only when present.
 Json writeRoutes(const ModRoutes& routes, bool everySlot) {
     Json list = Json::array();
     for (const auto& route : routes) {
@@ -58,6 +71,8 @@ Json writeRoutes(const ModRoutes& routes, bool everySlot) {
                    {"amount", route.amount}};
         if (!route.map.empty())
             entry["map"] = hba::core::writeMapJson(route.map);
+        if (route.scaled())
+            entry["via"] = std::string(modSourceInfo(route.via).name);
         list.push_back(std::move(entry));
     }
     return list;
@@ -127,7 +142,7 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
             fail(error, "unknown parameter \"" + key + "\"");
             return std::nullopt;
         }
-        const auto real = hba::core::readParamJson(spec(*id), value, clampToRange);
+        const auto real = hba::core::readParamJson(spec(*id), value, clampToRange, kRenamedLabels);
         if (!real) {
             fail(error, "bad value for \"" + key + "\"");
             return std::nullopt;

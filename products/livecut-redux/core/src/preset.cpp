@@ -52,7 +52,7 @@ Json writeParam(const ParamSpec& s, float real) {
 }
 
 std::optional<ModDest> findDest(const std::string& key) {
-    const auto id = findParam(key);
+    const auto id = findParam(key == "fade" ? std::string_view("declick") : std::string_view(key));
     return id ? modDestFor(*id) : std::nullopt;
 }
 
@@ -122,7 +122,34 @@ std::optional<PresetData> parsePresetJson(std::string_view json, std::string* er
     data.category = hba::core::jsonStringOr(root, "category", "General");
 
     const auto& paramsObj = root.contains("params") && root["params"].is_object() ? root["params"] : root;
+    const bool hasDeclick = paramsObj.contains("declick");
+    std::optional<Procedure> readerOverride;
     for (const auto& [key, val] : paramsObj.items()) {
+        if (key == "fade" && !hasDeclick) {
+            const auto parsed = hba::core::readParamJson(spec(ParamId::declick), val, clampValue);
+            if (!parsed) {
+                fail(error, "bad value for \"fade\"");
+                return std::nullopt;
+            }
+            data.params[ParamId::declick] = *parsed;
+            continue;
+        }
+        if (key == "reader") {
+            if (val.is_string()) {
+                const auto s = val.get<std::string>();
+                if (s == "Grain")
+                    readerOverride = Procedure::grain;
+                else if (s == "Tape")
+                    readerOverride = Procedure::tape;
+            } else if (val.is_number()) {
+                const int idx = static_cast<int>(std::lround(val.get<double>()));
+                if (idx == 1)
+                    readerOverride = Procedure::grain;
+                else if (idx == 2)
+                    readerOverride = Procedure::tape;
+            }
+            continue;
+        }
         const auto id = findParam(key);
         if (!id || !presetCarries(*id))
             continue; // a key another version wrote, or the performer's hand
@@ -133,6 +160,8 @@ std::optional<PresetData> parsePresetJson(std::string_view json, std::string* er
         }
         data.params[*id] = *parsed;
     }
+    if (readerOverride)
+        data.params.set(ParamId::procedure, static_cast<float>(*readerOverride));
 
     if (root.contains("modMatrix")) {
         const auto& list = root["modMatrix"];

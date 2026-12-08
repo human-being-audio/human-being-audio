@@ -26,6 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # The release tags: test_released_names.py reads the names a release newer than its fixture shipped.
+          fetch-depth: 0
           # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
           sparse-checkout: |
             /*
@@ -45,6 +47,7 @@ jobs:
           key: ccache-showcase-${{ github.sha }}
           restore-keys: ccache-showcase-
       - name: Check the native artwork and release metadata
+        timeout-minutes: 20
         run: |
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends python3-pil python3-xlib xvfb xauth \

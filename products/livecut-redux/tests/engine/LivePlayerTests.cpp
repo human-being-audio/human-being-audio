@@ -316,6 +316,19 @@ TEST_CASE ("A pitched-down first cut reads only recorded audio at its first samp
     REQUIRE_THAT (output.right[0], WithinAbs (0.0, 1.0e-6));
 }
 
+TEST_CASE("Zero fade plays every sample at unity without a sample-0 zero notch", "[player]") {
+    LivePlayer player;
+    player.prepare(1000);
+    player.setFadeSamples(0);
+    const std::vector cuts{makeCut(1.0), makeCut(1.0)};
+    player.startBlock(cuts, 100.0);
+
+    const auto output = play(player, 200);
+    CHECK_THAT(output.left[0], WithinAbs(inputLeft(0), 1.0e-6));
+    CHECK_THAT(output.left[99], WithinAbs(inputLeft(99), 1.0e-6));
+    CHECK_THAT(output.left[100], WithinAbs(inputLeft(0), 1.0e-6));
+}
+
 TEST_CASE ("A block is silent once its cuts run out", "[player]")
 {
     LivePlayer player;
@@ -333,8 +346,26 @@ TEST_CASE ("The fade envelope rises from silence and falls towards it", "[player
 {
     CHECK_THAT (fadeEnvelope (0, 10, 100), WithinAbs (0.0, 1.0e-6));
     CHECK (fadeEnvelope (50, 10, 100) > 0.99f);
-    CHECK (fadeEnvelope (99, 10, 100) < 0.4f);
+    CHECK_THAT(fadeEnvelope(99, 10, 100), WithinAbs(0.0, 1.0e-6));
     CHECK (fadeEnvelope (5, 10, 100) < fadeEnvelope (10, 10, 100));
+    // Zero de-click/attack/release produces unity on every sample (no 1-sample zero notch).
+    CHECK(lc::sliceEnvelope(0, 0, 0, 100, lc::SliceCurve::smooth) == 1.0f);
+    CHECK(lc::sliceEnvelope(99, 0, 0, 100, lc::SliceCurve::smooth) == 1.0f);
+    // Short rolls scale attack and release proportionally instead of collapsing amplitude.
+    CHECK(lc::sliceEnvelope(5, 48, 48, 10, lc::SliceCurve::smooth) > 0.8f);
+    // Attack exceeding length with 0 release must never introduce a 1-sample zero notch at the end.
+    CHECK(lc::sliceEnvelope(28, 49, 0, 29, lc::SliceCurve::smooth) > 0.9f);
+    CHECK(lc::sliceEnvelope(0, 0, 49, 29, lc::SliceCurve::smooth) > 0.9f);
+    // Tight (exponential) and Linear curves hit exact 0 and 1 endpoints.
+    for (const auto curve : {lc::SliceCurve::smooth, lc::SliceCurve::tight, lc::SliceCurve::linear}) {
+        CHECK_THAT(lc::sliceEnvelope(0, 20, 20, 100, curve), WithinAbs(0.0, 1.0e-6));
+        CHECK_THAT(lc::sliceEnvelope(50, 20, 20, 100, curve), WithinAbs(1.0, 1.0e-6));
+        CHECK_THAT(lc::sliceEnvelope(99, 20, 20, 100, curve), WithinAbs(0.0, 1.0e-6));
+    }
+    // Repeat decay lowers each consecutive repeat and preserves hit 0.
+    CHECK(lc::repeatDecayGain(1.0f, 0) == 1.0f);
+    CHECK_THAT(lc::repeatDecayGain(1.0f, 1), WithinAbs(0.5, 1.0e-6));
+    CHECK_THAT(lc::repeatDecayGain(1.0f, 2), WithinAbs(0.25, 1.0e-6));
 }
 
 TEST_CASE ("A tempo change re-times the rest of the block", "[player]")

@@ -519,8 +519,21 @@ bool Graph::mouseWheel(const visage::MouseEvent& e) {
         return true; // held: the wheel does nothing, and nothing behind gets it either
     if (e.wheel_delta_y == 0.0f)
         return false;
-    const int index = hover_ >= 0 ? hover_ : (handles_.size() == 1 ? 0 : -1);
-    if (index < 0 || !isShown(static_cast<std::size_t>(index)))
+    int index = hover_;
+    if (index >= 0 && !isShown(static_cast<std::size_t>(index)))
+        index = -1;
+    if (index < 0) {
+        for (std::size_t i = 0; i < handles_.size(); ++i) {
+            if (!isShown(i))
+                continue;
+            if (index >= 0) {
+                index = -1;
+                break;
+            }
+            index = static_cast<int>(i);
+        }
+    }
+    if (index < 0)
         return false;
     const Handle& h = handles_[static_cast<std::size_t>(index)];
     const int id = h.y >= 0 ? h.y : h.x;

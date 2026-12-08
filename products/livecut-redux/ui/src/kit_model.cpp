@@ -3,6 +3,8 @@
 // (lc/params.h, lc/modulation.h, lc/modulators.h) and the engine's telemetry.
 #include "lc/ui/model.h"
 
+#include "lc/param_help.h"
+
 #include <hba/core/hash.h>
 #include <hba/ui/movement_edit.h>
 
@@ -43,6 +45,8 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
             p.skew = s.skew;
             p.unit = hba::core::unitSymbol(s.unit);
             p.choices = s.choices;
+            p.description = hba::core::describe(kParamHelp, s.key);
+            p.mutate = s.mutate;
         }
         const auto engrave = [&t](ParamId id, float major, float minor, float pxPerUnit = 0.0f) {
             auto& p = t[static_cast<std::size_t>(id)];
@@ -85,14 +89,16 @@ std::string_view groupOf(ParamId id) {
         return "Rush";
     case Section::loops:
         return "Loops";
-    case Section::shape:
-        return "Shape";
+    case Section::grain:
+        return "Grain";
+    case Section::tape:
+        return "Tape";
+    case Section::slice:
+        return "Slice";
     case Section::glitch:
         return "Glitch";
     case Section::impact:
         return "Impact";
-    case Section::texture:
-        return "Texture";
     case Section::resonance:
         return "Resonance";
     case Section::motion:
@@ -224,8 +230,8 @@ std::optional<float> Model::moved(int param, float base, float sum) const {
 std::string_view Model::destGroup(int param) const { return groupOf(static_cast<ParamId>(param)); }
 
 std::vector<std::string> Model::destGroupOrder() const {
-    return {"Phrase", "CutProc11", "WarpCut", "SQPusher", "Bounce",    "Rush",   "Loops",
-            "Shape",  "Glitch",    "Impact",  "Texture",  "Resonance", "Output", "Motion"};
+    return {"Phrase", "CutProc11", "WarpCut", "SQPusher", "Bounce",    "Rush",   "Loops", "Grain",
+            "Tape",   "Slice",     "Impact",  "Glitch",   "Resonance", "Output", "Motion"};
 }
 
 hba::kit::Route Model::route(int slot) const {
@@ -340,25 +346,10 @@ hba::dsp::Curve Model::stockCurve(int index) const {
 }
 
 bool Model::setCurveQuarters(int index, double quarters) {
-    if (index < 0 || index >= kModCount || !(quarters > 0.0))
+    if (index < 0 || index >= kModCount)
         return false;
-    for (int feel = 0; feel < static_cast<int>(hba::dsp::kLaneFeelFactors.size()); ++feel) {
-        for (std::size_t i = 0; i < kModRateQuarters.size(); ++i) {
-            if (std::abs(kModRateQuarters[i] * hba::dsp::kLaneFeelFactors[static_cast<std::size_t>(feel)] - quarters) >
-                1.0e-9)
-                continue;
-            for (const auto [id, value] : {std::pair{modParam(index, ModField::rate), static_cast<float>(i)},
-                                           std::pair{modParam(index, ModField::feel), static_cast<float>(feel)}}) {
-                if (get(id) == value)
-                    continue;
-                beginJoined(id);
-                set(id, value);
-                end(id);
-            }
-            return true;
-        }
-    }
-    return false;
+    return setRateAndFeel(quarters, kModRateQuarters, static_cast<int>(modParam(index, ModField::rate)),
+                          static_cast<int>(modParam(index, ModField::feel)));
 }
 
 } // namespace lc::ui
