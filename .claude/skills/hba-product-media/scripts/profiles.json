@@ -53,6 +53,13 @@
       "metaAttrs": {"grooveBank": "bank", "modMatrix": "matrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve"},
       "metaLinesAttrs": {"macroNames": "macroNames"}
     },
+    "aperture": {
+      "vst3": "Aperture", "root": "Aperture", "nameAttr": "presetName", "laneOffset": 4,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["ApertureModCurves", "lane1Curve", "lane1Curve"], ["ApertureModCurves", "lane2Curve", "lane2Curve"],
+                         ["ApertureModCurves", "lane3Curve", "lane3Curve"], ["ApertureModCurves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-41707274"
+    },
     "conduit": {
       "vst3": "Conduit", "root": "Conduit", "nameAttr": "ConduitPresetName", "laneOffset": 4,
       "metaAttrs": {"modMatrix": "modMatrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve", "lane3Curve": "lane3Curve",
@@ -105,12 +112,6 @@
       "metaChildAttrs": [["CrestlineModCurves", "lane1Curve", "lane1Curve"], ["CrestlineModCurves", "lane2Curve", "lane2Curve"],
                          ["CrestlineModCurves", "lane3Curve", "lane3Curve"], ["CrestlineModCurves", "lane4Curve", "lane4Curve"]],
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-43727374"
-    },
-    "valence": {
-      "vst3": "Valence", "root": "Valence", "nameAttr": "ValencePresetName", "laneOffset": 1,
-      "metaAttrs": {"ValenceMatrix": "matrix", "ValenceMatrixMaps": "maps"}, "metaLinesAttrs": {"ValenceMacroNames": "macroNames"},
-      "metaChildAttrs": [["ValenceCurves", "lane1Curve", "lane1Curve"], ["ValenceCurves", "lane2Curve", "lane2Curve"]],
-      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-566C6E63"
     },
     "prism-vein": {
       "vst3": "Prism Vein", "root": "PrismVein", "nameAttr": "PrismVeinPresetName", "laneOffset": 4,
