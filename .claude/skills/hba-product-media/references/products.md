@@ -494,8 +494,20 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   and station show. The TANK bar under the dub filter is the tank's gain (full length at 1.0, shorter as
   it holds the loop back) and turns from teal to orange whenever Feedback is above 99 %, whether or not the tank acts.
 - No 1:1 detail is clean without covers: a 1080-high crop that keeps the deck cuts the foot of the hero panels, and
-  x 640 cuts each page's first description line and macro 3. `rm-ui-snapshot <png> <preset.json> <focus> 0 --play`
-  (focus 0 Tape .. 4 Output) previews a page without Live; the work dir's `tools/preview.py` overrides values and
-  `tools/detail_check.py` applies an offset and cover boxes to a snapshot.
+  x 640 cuts each page's first description line and macro 3. Detail at content px (640, 520), the lowest a crop goes,
+  with covers `[640, 520, 1920, 188]` (the panels' foot), `[640, 1108, w, 38]` (w 24 Dub Loop, 64 Heads, 80 Tape:
+  the description line's tail) and `[640, 1507, 186, 93]` (macro 3), all in the editor background. Content px start
+  below the 38-row title bar, so a p-*.png still's rows are content y + 38. `rm-ui-snapshot <png> <preset.json>
+  <focus> 0 --play` (focus 0 Tape .. 4 Output) previews a page without Live; the work dir's `tools/preview.py`
+  overrides values and `tools/detail_real.py` applies an offset and cover boxes to a recorded still.
+- With the window at (1240, 540), Aperture's wide box, session box and masks fit as they are: video wide
+  `[1136, 481, 3984, 2241]`, masks `[2494, 1080, 136, 38, 0x2a2829]` (capture badge) and `[5040, 2096, 63, 128,
+  0x313131]` (the return tracks' Post buttons right of the editor); gallery session `[1136, 419, 3984, 2241]`, masks
+  `[2494, 1018, 136, 40, 0x302e2d]` and `[5040, 2036, 63, 128, 0x363636]`.
+- In a recording the editor shows a ramp's value up to a frame or two late, so a shot cut on the bar a ramp starts
+  or ends reads one step off it (Drive 21 % for 20 %, Wow 84 % for 85 %). Start and end captioned shots half a bar
+  clear of a ramp (`dub` 5-9.5, `heads` 4.5-8.5, `tape` 4.5-9.5 and 9.5-13.5) so each caption's values sit on its
+  shot's first and last frames; every cut between takes then falls on beat 3, so the bar phase carries across. The
+  hits take is about 5 dB quieter than the others (gainDb heads 5.5, tape -1.5).
 
 ## Not yet treated

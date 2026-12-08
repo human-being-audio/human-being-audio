@@ -34,6 +34,89 @@ export interface ProductMediaEntry {
 }
 
 export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
+  remanence: {
+    video: {
+      title: "Remanence in Ableton Live 12",
+      badge: "Watch it echo",
+      seconds: 38,
+      width: 1920,
+      height: 1080,
+      poster: "/media/remanence/remanence-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/remanence/remanence-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/remanence/remanence-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: dry chord stabs, hits and a mono lead play through Remanence while arrangement automation moves one or two of its controls per take. Kingston Space Dub's Feedback pushed from 72 % to 110 % on the Dub Loop page, Halftime Sub Step's Division stepping from 1/4. to 1/8. on Heads, and Worn 3.75 Memory's Drive and Wow raised on the Tape page.",
+    },
+    gallery: [
+      {
+        src: "/media/remanence/gallery/01-live-session-dub.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Dub",
+        alt: "Remanence in Ableton Live 12 on the Stabs track: a clip of chord stabs with the automation lanes for Feedback and Dub Cutoff, and the editor on Kingston Space Dub with Feedback at 110 %",
+      },
+      {
+        src: "/media/remanence/gallery/02-kingston-space-dub-dub-loop.webp",
+        width: 2560,
+        height: 1596,
+        label: "Kingston Space Dub",
+        alt: "Kingston Space Dub on the Dub Loop page: the four-head transport and B–H loop on the stage, over the dub loop filter's response with its tank bar, Feedback at 110 % and Dub Cutoff at 1.17 kHz",
+      },
+      {
+        src: "/media/remanence/gallery/03-halftime-sub-step-heads.webp",
+        width: 2560,
+        height: 1596,
+        label: "Halftime Sub Step",
+        alt: "Halftime Sub Step on the Heads page with Division at 1/8.: the four playback heads' times and levels on a log time axis, beside Head 1 to Head 4 at 92, 62, 45 and 32 %",
+      },
+      {
+        src: "/media/remanence/gallery/04-dub-loop-filter-tank.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Dub loop filter",
+        alt: "The Dub Loop page up close: the dub loop filter's response with the tank bar across it, beside Feedback at 110 %, Dub Cutoff at 984 Hz, Loop HPF, Cross-Feed and Resonance",
+      },
+      {
+        src: "/media/remanence/gallery/05-worn-375-memory-tape.webp",
+        width: 2560,
+        height: 1596,
+        label: "Worn 3.75 Memory",
+        alt: "Worn 3.75 Memory on the Tape page with Tape Bus on: the B–H hysteresis loop beside Drive at 75 %, Wow at 85 % and the Bias, Head Bump, Gap Loss and Flutter values",
+      },
+      {
+        src: "/media/remanence/gallery/06-bh-hysteresis-loop.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "B–H hysteresis loop",
+        alt: "The Tape page up close: the B–H hysteresis loop at Drive 75 %, beside the Bias, Head Bump, Gap Loss, Wow and Flutter values",
+      },
+      {
+        src: "/media/remanence/gallery/07-playback-heads.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Playback heads",
+        alt: "The Heads page up close: the four playback heads' times and levels synced to 1/8., beside Head 1 to Head 4 at 92, 62, 45 and 32 % and the dimmed Tap Time",
+      },
+      {
+        src: "/media/remanence/gallery/08-live-session-tape.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Tape",
+        alt: "Remanence in Ableton Live 12 on the Lead track: a clip of a mono lead with the automation lanes for Tape Drive and Wow, and the editor on Worn 3.75 Memory with Drive at 75 %",
+      },
+    ],
+  },
   "livecut-redux": {
     video: {
       title: "Livecut Redux in Ableton Live 12",
