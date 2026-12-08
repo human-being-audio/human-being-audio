@@ -148,6 +148,13 @@
       "metaChildAttrs": [["TesseraCurves", "lane1Curve", "lane1Curve"], ["TesseraCurves", "lane2Curve", "lane2Curve"],
                          ["TesseraCurves", "lane3Curve", "lane3Curve"], ["TesseraCurves", "lane4Curve", "lane4Curve"]],
       "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-54737261"
+    },
+    "recoil": {
+      "vst3": "Recoil", "root": "Recoil", "nameAttr": "presetName", "laneOffset": 4,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["RecoilModCurves", "lane1Curve", "lane1Curve"], ["RecoilModCurves", "lane2Curve", "lane2Curve"],
+                         ["RecoilModCurves", "lane3Curve", "lane3Curve"], ["RecoilModCurves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-5263696C"
     }
   }
 }

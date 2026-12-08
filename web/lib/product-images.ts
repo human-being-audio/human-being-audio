@@ -2,9 +2,6 @@
 // tests/media.test.ts checks that every product has one or the other.
 import type { StaticImageData } from "next/image";
 
-import recoilImage from "../../products/recoil/press/screenshots/recoil-interface.png";
 import type { ProductSlug } from "./catalog.ts";
 
-export const PRODUCT_IMAGES: Partial<Record<ProductSlug, StaticImageData>> = {
-  recoil: recoilImage,
-};
+export const PRODUCT_IMAGES: Partial<Record<ProductSlug, StaticImageData>> = {};
