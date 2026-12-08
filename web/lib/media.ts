@@ -201,6 +201,89 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
+  aperture: {
+    video: {
+      title: "Aperture in Ableton Live 12",
+      badge: "Watch it breathe",
+      seconds: 35,
+      width: 1920,
+      height: 1080,
+      poster: "/media/aperture/aperture-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/aperture/aperture-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/aperture/aperture-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: each take plays a dry stem through Aperture while arrangement automation moves its controls. Half-Bar Inhale moves Shape from Decay through Plate to Suction on dry snare and rim hits on the Envelope page, Breathing Vault turns a mono lead into a stereo Cathedral hall on the Space page with the Tail and Darken macros automated, and Nonlinear Cathedral raises an octave shimmer and freezes its tail under chord stabs on the Shimmer page.",
+    },
+    gallery: [
+      {
+        src: "/media/aperture/gallery/01-live-session-inhale.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Half-Bar Inhale",
+        alt: "Aperture in Ableton Live 12 on the hits track: the snare and rim clip with the Shape automation lane rising, and the Half-Bar Inhale editor on its Envelope page passing through Plate",
+      },
+      {
+        src: "/media/aperture/gallery/02-half-bar-inhale-envelope.webp",
+        width: 2560,
+        height: 1596,
+        label: "Envelope · Half-Bar Inhale",
+        alt: "Half-Bar Inhale on the Envelope page at Suction: the space envelope swells through a half-note window and cuts off, the velvet noise contour rises with it, and Sync window to tempo is on with the window at 1/2",
+      },
+      {
+        src: "/media/aperture/gallery/03-breathing-vault-decay-eq.webp",
+        width: 2560,
+        height: 1596,
+        label: "Decay EQ · Breathing Vault",
+        alt: "Breathing Vault on the Space page's Decay EQ view: the eight-line Cathedral network at 4.60 s, with the Darken and Tail macros raised and the decay curve falling from the lows to the highs",
+      },
+      {
+        src: "/media/aperture/gallery/04-nonlinear-cathedral-shimmer.webp",
+        width: 2560,
+        height: 1596,
+        label: "Shimmer · Nonlinear Cathedral",
+        alt: "Nonlinear Cathedral on the Shimmer page with Freeze on: a +12 st shimmer at 100 %, the nonlinear transfer curve above its passive energy tank, and the stage reading Cathedral Frozen",
+      },
+      {
+        src: "/media/aperture/gallery/05-space-envelope-suction.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "Suction · Half-Bar Inhale",
+        alt: "Detail of the space envelope at Suction: the velvet noise swells to the half-note grid line and cuts off, with the stage reading 1/2 Suction",
+      },
+      {
+        src: "/media/aperture/gallery/06-decay-eq-curve.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "RT60 curve · Breathing Vault",
+        alt: "Detail of the multiband RT60 curve: about 24 s below 200 Hz falling to about 6 s above 2 kHz, beside the Size, Decay and Decay Tilt controls, with the Tail macro at 83",
+      },
+      {
+        src: "/media/aperture/gallery/07-shimmer-frozen.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "Freeze · Nonlinear Cathedral",
+        alt: "Detail of Nonlinear Cathedral frozen: the network's tail drawn as a flat frozen cloud, the Freeze switch on, and the stage reading Cathedral Frozen and Shimmer +12 st 100 %",
+      },
+      {
+        src: "/media/aperture/gallery/08-live-session-halo.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Nonlinear Cathedral",
+        alt: "Aperture in Ableton Live 12 on the stabs track: the Shimmer lane risen to its top and the Freeze lane stepping on at the playhead, with the Nonlinear Cathedral editor on its Shimmer page at +12 st 100 %",
+      },
+    ],
+  },
   "tract-form": {
     video: {
       title: "Tract Form in Ableton Live 12",
