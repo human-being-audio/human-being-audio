@@ -429,7 +429,7 @@ class Stage final : public Panel {
                 sculpt.width = at(ParamId::width);
                 if (sculpt.mode == SculptMode::disperse) {
                     const auto curve = sculptDisperseMs(sculpt, rate);
-                    fill(data, curve.data(), curve.size(), 0.0f, 26.0f);
+                    fill(data, curve.data(), curve.size(), 0.0f, kDisperseTopMs);
                 } else {
                     const auto curve = sculptResponse(sculpt, rate);
                     fill(data, curve.data(), curve.size(), -kSculptRangeDb, kSculptRangeDb);

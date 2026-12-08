@@ -42,6 +42,7 @@ void Engine::Impl::prepare(double sampleRate, int oversampling) {
     stage2TubeA.prepare(fo);
     stage2TubeB.prepare(fo);
     crossFmCoef = 1.0 - std::exp(-kTwoPi * 12000.0 / std::max(fo, 1000.0));
+    unvRateScale = std::sqrt(std::max(fo, 1000.0) / 192000.0);
     foldA.prepare(fo * localA.factor());
     foldB.prepare(fo * localB.factor());
     for (auto& ch : sculptA)
@@ -262,6 +263,7 @@ void Engine::Impl::beginNote(int note, double velocity) noexcept TF_NONBLOCKING 
         resetStacks();
     }
     noteVelocity = std::clamp(velocity, 0.01, 1.0);
+    sourceSmooth[velSm].snap(noteVelocity);
     ++noteCount;
     noteSeed = laneHash(static_cast<std::uint32_t>(note) * 0x9e3779b9U + noteCount);
     noteRandom = static_cast<double>(laneHash(noteSeed ^ 0x68e31da4U)) / 2147483647.5 - 1.0;
@@ -476,7 +478,9 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
             }
         }
     }
-    src[static_cast<std::size_t>(ModSource::velocity)] = noteVelocity;
+    const double velCur = snap ? (sourceSmooth[velSm].snap(noteVelocity), noteVelocity)
+                               : sourceSmooth[velSm].step(noteVelocity, c);
+    src[static_cast<std::size_t>(ModSource::velocity)] = velCur;
     src[static_cast<std::size_t>(ModSource::note)] = noteSourceValue(glide.current() + static_cast<double>(octaveSt));
     src[static_cast<std::size_t>(ModSource::wheel)] = sourceSmooth[wheelSm].step(wheelTarget, c);
     src[static_cast<std::size_t>(ModSource::pressure)] = sourceSmooth[pressureSm].step(pressureTarget, c);
@@ -575,8 +579,18 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     // Every modulated value, evaluated at the end of this control period.
     modTick(p, c, snap);
     const auto step = [&](Sm id, double target) noexcept TF_NONBLOCKING { smooth[id].step(target, c); };
-    step(filterPosSm, p.choice(ParamId::filterPos) == static_cast<int>(TractPos::post) ? 1.0 : 0.0);
+    filterRoutingCur = static_cast<FilterRouting>(
+        std::clamp(p.choice(ParamId::filterRouting), 0, static_cast<int>(choices::filterRouting.size()) - 1));
+    const auto f2typePreview = static_cast<Filter2Type>(
+        std::clamp(p.choice(ParamId::filter2Type), 0, static_cast<int>(choices::filter2Type.size()) - 1));
+    const bool f2Active = f2typePreview != Filter2Type::off;
+    const bool wantInterFold = f2Active && filterRoutingCur == FilterRouting::interFold;
+    step(filterPosSm,
+         wantInterFold ? 0.0 : (p.choice(ParamId::filterPos) == static_cast<int>(TractPos::post) ? 1.0 : 0.0));
     step(tractPosSm, p.choice(ParamId::tractPos) == static_cast<int>(TractPos::post) ? 1.0 : 0.0);
+    step(interFoldSm, wantInterFold ? 1.0 : 0.0);
+    step(parallelSm, (f2Active && filterRoutingCur == FilterRouting::parallel) ? 1.0 : 0.0);
+    step(splitSm, (f2Active && filterRoutingCur == FilterRouting::split) ? 1.0 : 0.0);
     step(limitOn, p.on(ParamId::limit) ? 1.0 : 0.0);
     step(bend, bendTarget);
     const std::array<double, 4> envelope{e(ParamId::ampAttack), e(ParamId::ampDecay), e(ParamId::ampSustain),
@@ -638,13 +652,10 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     t[shapeB] = e(ParamId::bShape);
     t[filterResO] = e(ParamId::filterRes);
     t[filterDriveG] = filterDriveGain(e(ParamId::filterDrive));
-    filterRoutingCur = static_cast<FilterRouting>(
-        std::clamp(p.choice(ParamId::filterRouting), 0, static_cast<int>(choices::filterRouting.size()) - 1));
-    const auto f2typePreview = static_cast<Filter2Type>(
-        std::clamp(p.choice(ParamId::filter2Type), 0, static_cast<int>(choices::filter2Type.size()) - 1));
-    t[filterPost_] = (f2typePreview != Filter2Type::off && filterRoutingCur == FilterRouting::interFold)
-                         ? 0.0
-                         : std::clamp(sm(filterPosSm), 0.0, 1.0);
+    t[filterPost_] = std::clamp(sm(filterPosSm), 0.0, 1.0);
+    t[interFoldO] = std::clamp(sm(interFoldSm), 0.0, 1.0);
+    t[parallelO] = std::clamp(sm(parallelSm), 0.0, 1.0);
+    t[splitO] = std::clamp(sm(splitSm), 0.0, 1.0);
     t[reeseCrossO] = e(ParamId::reeseCross);
     t[crossFmO] = e(ParamId::crossFm);
     t[filter2HzO] = filterCutoffHz(e(ParamId::filter2Cutoff), f0, fo);
@@ -652,7 +663,7 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     t[filterMixO] = e(ParamId::filterMix);
     const double splitG = SvfCoefs::prewarp(std::min(splitCrossoverHz(t[filterMixO]), kMaxFilterRatio * fo), fo);
     t[splitGainO] = splitG / (1.0 + splitG);
-    t[stage2DriveO] = std::clamp((0.25 + 0.75 * e(ParamId::drive)) * t[filterMixO], 0.0, 1.0);
+    t[stage2DriveO] = std::clamp((0.25 + 0.75 * e(ParamId::drive)) * t[filterMixO] * t[interFoldO], 0.0, 1.0);
     // Cytomic 2nd-order Butterworth High-Shelf Air band: A = 10^(9*air/40), gShelf = g * sqrt(A) anchors
     // the half-gain midpoint (|H| = A) cleanly at airCornerHz (2.2..5.2 kHz).
     const double airA = std::pow(10.0, (9.0 * e(ParamId::air)) / 40.0);
@@ -784,11 +795,16 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     updateModel(stackA, ParamId::aModel);
     updateModel(stackB, ParamId::bModel);
     // The non-sine models' constants, once the models are settled (Sine reads
-    // its Shape per sample).
-    if (stackA.to != VoiceModel::sine || stackA.from != VoiceModel::sine)
-        stackA.shape = modelShape(t[shapeA]);
-    if (stackB.to != VoiceModel::sine || stackB.from != VoiceModel::sine)
-        stackB.shape = modelShape(t[shapeB]);
+    // its Shape per sample). Smooth control-rate peakInc keeps FS-FM band-limited without per-sample PM aliasing.
+    const double xfmPeak = t[crossFmO] > 1.0e-5 ? (4.2 * t[crossFmO] * t[crossFmO]) : 0.0;
+    if (stackA.to != VoiceModel::sine || stackA.from != VoiceModel::sine) {
+        const double peakIncA = t[incA] + (std::abs(t[pmA]) + t[fbGain] + xfmPeak) * t[incMaster];
+        stackA.shape = modelShape(t[shapeA], peakIncA);
+    }
+    if (stackB.to != VoiceModel::sine || stackB.from != VoiceModel::sine) {
+        const double peakIncB = t[incB] + (std::abs(t[pmB]) + t[fbGain] + xfmPeak) * t[incMaster];
+        stackB.shape = modelShape(t[shapeB], peakIncB);
+    }
     const auto ftype = static_cast<FilterType>(
         std::clamp(p.choice(ParamId::filterType), 0, static_cast<int>(choices::filterType.size()) - 1));
     if (snap) {
@@ -847,7 +863,7 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     b[squashAmt] = e(ParamId::squash);
     b[ceilingGain] = dbToGain(std::min(0.0, e(ParamId::ceiling)));
     b[limitAmt] = std::clamp(sm(limitOn), 0.0, 1.0);
-    b[ampVel] = std::clamp(1.0 - e(ParamId::ampVelocity) * (1.0 - noteVelocity), 0.0, 1.0);
+    b[ampVel] = std::clamp(1.0 - e(ParamId::ampVelocity) * (1.0 - sourceSmooth[velSm].value()), 0.0, 1.0);
     // The growl limiter's static threshold: room for the sub's exact steady-state peak.
     const double subPeak = b[subLevel] * lr4LowpassMagnitude(f0, splitHz, fs);
     b[growlCeiling] = staging::growlThreshold(subPeak, b[growlLevel]);

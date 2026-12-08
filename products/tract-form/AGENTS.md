@@ -70,7 +70,7 @@ test in `tests/engine/ModulationTests.cpp` pick it up with no other code.
 
 ## Modulation and macros
 
-Six modulators, a 32-slot matrix and eight macros (the first eight host parameters). The routes and the
+Six modulators, a 48-slot Via-scaled matrix and eight macros (the first eight host parameters). The routes and the
 macros' names are session state and preset JSON (`modMatrix`, `macroNames`), not host parameters. Every
 factory preset has eight macros written for its own sound (named for what they do there, each audible
 across its travel), kept in the table in `tools/assign_macros.py`: after changing a

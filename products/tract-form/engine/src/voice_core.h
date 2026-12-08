@@ -75,9 +75,10 @@ struct ModelShape {
     double fsResK2 = 3.236;   // FS Res: upper formant harmonic
     double fsResSkirt = 1.2;  // FS Res: tighter resonant skirt
     double fsResNorm = 1.6;   // FS Res: RMS-matched packet gain
+    double fsMaxK = 32.0;     // smooth control-rate Nyquist ceiling for FS-FM harmonic index
 };
 
-inline ModelShape modelShape(double shape) noexcept TF_NONBLOCKING {
+inline ModelShape modelShape(double shape, double peakInc = 1.0e-3) noexcept TF_NONBLOCKING {
     const double s = std::clamp(shape, 0.0, 1.0);
     ModelShape m;
     m.bend = kWarpDepth * s;
@@ -100,6 +101,7 @@ inline ModelShape modelShape(double shape) noexcept TF_NONBLOCKING {
     m.fsResK2 = m.fsResK1 * (1.6180339887 + 0.38 * s);
     m.fsResSkirt = 1.2 + 4.4 * s;
     m.fsResNorm = 1.05 * std::sqrt(1.0 + 0.48 * m.fsResSkirt);
+    m.fsMaxK = std::clamp(0.32 / std::max(peakInc, 1.0e-5), 1.0, 32.0);
     return m;
 }
 
@@ -119,22 +121,15 @@ inline double modelSample(VoiceModel model, const ModelShape& m, double t, doubl
         const double raw = (1.0 - t) * (1.0 - std::cos(hba::dsp::kTwoPi * m.pdK * t));
         return 1.2 * (raw - m.pdDc);
     }
-    case VoiceModel::hyper: {
-        // Stateless 3-saw fallback for side stack voices and waveform previews.
-        const double s0 = (2.0 * t - 1.0) - hba::dsp::polyBlep(t, step);
-        const double t1 = hba::dsp::frac(t + 0.331);
-        const double t2 = hba::dsp::frac(t + 0.673);
-        const double s1 = (2.0 * t1 - 1.0) - hba::dsp::polyBlep(t1, step);
-        const double s2 = (2.0 * t2 - 1.0) - hba::dsp::polyBlep(t2, step);
-        return (s0 + 0.55 * m.hyperSide * (s1 + s2)) / (1.0 + 0.78 * m.hyperSide);
-    }
+    case VoiceModel::hyper:
+        // Side stack voices (stack > 1) add detuned PolyBLEP saws around the 7-saw hyper centre without comb hollowing.
+        return (2.0 * t - 1.0) - hba::dsp::polyBlep(t, step);
     case VoiceModel::fsAll: {
-        // Raised-cosine von Mises spectral packet: C^2 zero at wrap, exact zero DC, band-limited skirt.
+        // Raised-cosine von Mises spectral packet: C^1 zero at wrap, exact zero DC, smooth control-rate band-limit.
         const double ang = hba::dsp::kTwoPi * t;
         const double c = std::cos(ang);
         const double env = 0.5 * (1.0 - c) * std::exp(-m.fsSkirt * (1.0 + c));
-        const double maxK = std::max(1.0, 0.32 / std::max(step, 1.0e-5));
-        const double kEff = std::min(m.fsK, maxK);
+        const double kEff = std::min(m.fsK, m.fsMaxK);
         const double pkt = m.fsNorm * env * std::sin(hba::dsp::kTwoPi * kEff * (t - 0.5));
         return 0.38 * std::sin(ang) + 0.78 * pkt;
     }
@@ -146,8 +141,7 @@ inline double modelSample(VoiceModel model, const ModelShape& m, double t, doubl
         const double ang2 = hba::dsp::kTwoPi * t2;
         const double c2 = std::cos(ang2);
         const double env = 0.5 * (1.0 - c2) * std::exp(-m.fsSkirt * (1.0 + c2));
-        const double maxK = std::max(0.5, 0.16 / std::max(step, 1.0e-5));
-        const double kHalf = std::min(0.5 * m.fsK, maxK);
+        const double kHalf = std::min(0.5 * m.fsK, std::max(0.5, 0.5 * m.fsMaxK));
         const double pkt = sgn * m.fsNorm * env * std::sin(hba::dsp::kTwoPi * kHalf * (t2 - 0.5));
         return 0.36 * std::sin(hba::dsp::kTwoPi * t) + 0.80 * pkt;
     }
@@ -156,9 +150,8 @@ inline double modelSample(VoiceModel model, const ModelShape& m, double t, doubl
         const double ang = hba::dsp::kTwoPi * t;
         const double c = std::cos(ang);
         const double env = 0.5 * (1.0 - c) * std::exp(-m.fsResSkirt * (1.0 + c));
-        const double maxK = std::max(1.0, 0.32 / std::max(step, 1.0e-5));
-        const double k1 = std::min(m.fsResK1, maxK);
-        const double k2 = std::min(m.fsResK2, maxK);
+        const double k1 = std::min(m.fsResK1, m.fsMaxK);
+        const double k2 = std::min(m.fsResK2, m.fsMaxK);
         const double u = t - 0.5;
         const double pkt = m.fsResNorm * env *
                            (0.68 * std::sin(hba::dsp::kTwoPi * k1 * u) + 0.52 * std::sin(hba::dsp::kTwoPi * k2 * u));
@@ -273,7 +266,7 @@ class VoiceFilter {
         }
     }
 
-    double run(FilterType type, bool isTo, const FilterControls& c, double x,
+    double run(FilterType type, bool isTo, bool toIsShared, const FilterControls& c, double x,
                double stereoSign = 0.0) noexcept TF_NONBLOCKING {
         switch (type) {
         case FilterType::clean:
@@ -296,7 +289,9 @@ class VoiceFilter {
             return postPole1_.process(x, c.g, c.res, 4, true, c.drive);
         default: {
             const double in = hba::dsp::softSaturate(c.drive * x, kSvfLimit);
-            const auto slot = static_cast<std::size_t>(isTo ? sharedSlot_ : (sharedSlot_ ^ 1));
+            // When crossfading from a shared model to a built-in model, sharedSlot_ was not flipped
+            // so the live fading-out shared state still lives in sharedSlot_ (not sharedSlot_ ^ 1).
+            const auto slot = static_cast<std::size_t>(isTo ? sharedSlot_ : (toIsShared ? (sharedSlot_ ^ 1) : sharedSlot_));
             return shared_[slot].process(isTo ? c.sharedTo : c.sharedFrom, in, stereoSign);
         }
         }
@@ -307,10 +302,11 @@ class VoiceFilter {
                    double stereoSign = 0.0) noexcept TF_NONBLOCKING {
         if (to == FilterType::clean && (mix >= 1.0 || from == to))
             return clean_.process(c.clean, x);
-        const double now = run(to, true, c, x, stereoSign);
+        const bool toIsShared = isSharedFilter(to);
+        const double now = run(to, true, toIsShared, c, x, stereoSign);
         if (mix >= 1.0 || from == to)
             return now;
-        return mix * now + (1.0 - mix) * run(from, false, c, x, stereoSign);
+        return mix * now + (1.0 - mix) * run(from, false, toIsShared, c, x, stereoSign);
     }
 
   private:
@@ -360,7 +356,7 @@ class Filter2Channel {
     int slot_ = 0;
 };
 
-// Stage-2 asymmetric warm tube saturation for Inter-Fold routing (unit slope at zero, DC-blocked).
+// Stage-2 asymmetric warm tube saturation for Inter-Fold routing (peak-normalized headroom, DC-blocked).
 class Stage2Tube {
   public:
     void prepare(double osRate) noexcept TF_NONBLOCKING {
@@ -369,16 +365,17 @@ class Stage2Tube {
     }
     void reset() noexcept TF_NONBLOCKING { dc_ = 0.0; }
     double process(double x, double amount) noexcept TF_NONBLOCKING {
-        if (amount <= 1.0e-5)
+        if (amount <= 1.0e-5) {
+            dc_ = 0.0;
             return x;
-        const double g = 1.0 + 3.2 * amount;
-        // Smooth asymmetric soft saturator with unit slope at x = 0:
-        // f(u) = (tanh(u + b) - tanh(b)) / (sech^2(b)), normalized so df/du|_{0} = 1.
-        constexpr double kBias = 0.28;
+        }
+        // Asymmetric soft saturation normalized to its full-scale span so headroom holds near unity
+        // across drive settings instead of collapsing by 1/g.
+        const double g = 1.0 + 1.8 * amount;
+        constexpr double kBias = 0.24;
         const double tb = std::tanh(kBias);
-        const double invSlope = 1.0 / (1.0 - tb * tb);
-        const double u = g * x;
-        const double sat = ((std::tanh(u + kBias) - tb) * invSlope) / g;
+        const double peakSpan = 0.5 * (std::tanh(g + kBias) - std::tanh(-g + kBias));
+        const double sat = 0.90 * (std::tanh(g * x + kBias) - tb) / std::max(peakSpan, 1.0e-6);
         dc_ += dcCoef_ * (sat - dc_);
         const double wet = sat - dc_;
         return (1.0 - amount) * x + amount * wet;

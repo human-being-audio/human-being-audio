@@ -9,6 +9,7 @@
 #include "tf/feel.h"
 #include "tract.h"
 #include "voice.h"
+#include "voice_core.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
@@ -523,4 +524,57 @@ TEST_CASE("Squash ramping amount to zero has no 1-sample gain pop", "[dsp][squas
     }
     CHECK(squash.makeupDb() == 0.0);
     CHECK(maxMakeupStep < 0.5);
+}
+
+TEST_CASE("Stage2Tube preserves saturation headroom and resets DC cleanly", "[dsp][fold]") {
+    Stage2Tube tube;
+    const double fo = 192000.0;
+    tube.prepare(fo);
+    constexpr int kSettle = 16384;
+    constexpr int kEval = 16384;
+    double sumSq = 0.0;
+    double sum = 0.0;
+    for (int i = 0; i < kSettle + kEval; ++i) {
+        const double x = std::sin(2.0 * kPi * 220.0 * static_cast<double>(i) / fo);
+        const double y = tube.process(x, 1.0);
+        REQUIRE(std::isfinite(y));
+        if (i >= kSettle) {
+            sumSq += y * y;
+            sum += y;
+        }
+    }
+    const double rmsDb = 20.0 * std::log10(std::sqrt(sumSq / kEval));
+    const double dc = std::abs(sum / kEval);
+    // Unit sine is -3.01 dBFS RMS; warm tube saturation holds near unity instead of collapsing by -9.5 dB.
+    CHECK(rmsDb > -5.0);
+    CHECK(rmsDb < 0.5);
+    CHECK(dc < 0.01);
+    CHECK(tube.process(0.42, 0.0) == Catch::Approx(0.42).margin(1e-12));
+}
+
+TEST_CASE("Cytomic Butterworth Air high-shelf anchors half-gain at its corner frequency", "[dsp][air]") {
+    const double fo = GENERATE(192000.0, 384000.0);
+    const double cornerHz = 2800.0;
+    const double airA = std::pow(10.0, 9.0 / 40.0); // +9 dB shelf -> +4.5 dB midpoint
+    const double gShelf = SvfCoefs::prewarp(cornerHz, fo) * std::sqrt(airA);
+    constexpr double kAirK = 1.4142135623730951;
+    const auto cAir = SvfCoefs::fromGK(gShelf, kAirK);
+    const double a2 = airA * airA;
+    SvfState st;
+    constexpr std::size_t n = 1 << 16;
+    const auto y = impulseResponse(n, [&](double x) {
+        double v1 = 0.0, v2 = 0.0;
+        st.tick(cAir, x, v1, v2);
+        const double hp = x - kAirK * v1 - v2;
+        return v2 + airA * kAirK * v1 + a2 * hp;
+    });
+    const auto gainAt = [&](double hz) {
+        std::complex<double> h{0.0, 0.0};
+        for (std::size_t i = 0; i < n; ++i)
+            h += y[i] * std::polar(1.0, -2.0 * kPi * hz / fo * static_cast<double>(i));
+        return 20.0 * std::log10(std::max(std::abs(h), 1e-12));
+    };
+    CHECK(gainAt(60.0) == Catch::Approx(0.0).margin(0.02));
+    CHECK(gainAt(cornerHz) == Catch::Approx(4.5).margin(0.05));
+    CHECK(gainAt(18000.0) == Catch::Approx(9.0).margin(0.05));
 }

@@ -40,15 +40,17 @@ its level.
 
 Because the growl is built on harmonics of the note, its controls are too.
 Reach sets the highest harmonic, so brightness follows the pitch. Weight leans
-the spectrum towards the bottom. Sculpt places up to six notches or peaks on
-chosen harmonics, and stays in tune across the keyboard. Beat lock makes the two
-voices beat once per note division, for a reese that rolls in time. A
-five-formant vowel filter and an anti-aliased wave folder give it a voice.
+the spectrum towards the bottom. Sculpt places up to six notches, peaks or
+twelve-stage all-pass phase dispersers on chosen harmonics, and stays in tune
+across the keyboard. Beat lock makes the two voices beat once per note division,
+for a reese that rolls in time. A five-formant vowel and FSeq articulator, an
+anti-aliased wave folder and dual sixteen-model filters give it a voice.
 
 Six modulators each play a shape or a curve you draw, in time or free, and a
-32-slot matrix aims them, the macros and your controller at any of 67
-parameters, each route with its own response curve. A modulator can follow
-another at a ratio, so one gesture can drive several parts of the sound at once.
+48-slot matrix aims them, the macros and your controller at any of 87
+destinations, each route with its own response curve and Via scaling. A
+modulator can follow another at a ratio, so one gesture can drive several parts
+of the sound at once.
 
 Tract Form is open source and runs as VST3 and standalone on macOS, Windows and Ubuntu, with Audio Unit on macOS.
 

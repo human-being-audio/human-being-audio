@@ -109,6 +109,7 @@ std::string_view groupOf(ParamId id) {
     case ParamId::reeseCross:
     case ParamId::crossFm:
         return "Voices";
+    case ParamId::glide:
     case ParamId::glideCurve:
         return "Play";
     case ParamId::tract:
@@ -222,7 +223,7 @@ std::optional<float> Model::moved(int param, float base, float sum) const {
 std::string_view Model::destGroup(int param) const { return groupOf(static_cast<ParamId>(param)); }
 
 std::vector<std::string> Model::destGroupOrder() const {
-    return {"Voices", "Tract", "Fold", "Filter", "Sculpt", "Sub", "Output", "Movement"};
+    return {"Play", "Voices", "Tract", "Fold", "Filter", "Sculpt", "Sub", "Output", "Movement"};
 }
 
 hba::kit::Route Model::route(int slot) const {

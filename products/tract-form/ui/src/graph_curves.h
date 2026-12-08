@@ -90,9 +90,12 @@ struct SculptSettings {
 // The bank's response over harmonics 1..kSculptTop, in dB, held to +-kSculptRangeDb. Channel A: Phaser,
 // Comb and Disperse move channel B's centres the other way by the same 2^(0.035 Width).
 GraphCurve<kSculptPoints> sculptResponse(const SculptSettings& s, const EngineRate& rate);
-// Group delay in milliseconds for Disperse mode (clamped to 0..26 ms for graphing).
+// Group delay in milliseconds for Disperse mode (clamped to 0..kDisperseTopMs for graphing).
+inline constexpr float kDisperseTopMs = 45.0f;
 GraphCurve<kSculptPoints> sculptDisperseMs(const SculptSettings& s, const EngineRate& rate);
 float sculptHandleDisperseMs(const SculptSettings& s, const EngineRate& rate);
+// Cytomic Butterworth high-shelf Air response in dB over harmonics 1..kSculptTop.
+GraphCurve<kSculptPoints> sculptAirResponse(float air, const EngineRate& rate);
 // The band handle: channel A's first band (Comb: its pitch, kept within 25 Hz..0.40 fo), on the curve.
 float sculptHandleHarmonic(const SculptSettings& s, const EngineRate& rate);
 float sculptHandleDb(const SculptSettings& s, const EngineRate& rate);

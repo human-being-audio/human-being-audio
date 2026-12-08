@@ -156,6 +156,9 @@ enum Os : std::size_t {
     filterMixO,
     splitGainO,
     stage2DriveO,
+    interFoldO,
+    parallelO,
+    splitO,
     airAmtO,
     airG,
     osCount
@@ -176,9 +179,9 @@ enum Base : std::size_t {
 
 // The sub's LR4 low-pass, its lag and level at a frequency: tf/sub_law.h.
 // Smoothed values that are not modulation destinations (those are smoothed where routes are applied).
-enum Sm : std::size_t { filterPosSm, tractPosSm, limitOn, bend, smCount };
-// Smoothed sources: the controllers, Random, and the macros.
-enum SrcSm : std::size_t { wheelSm, pressureSm, slideSm, randomSm, macroSm0, srcSmCount = macroSm0 + kMacroCount };
+enum Sm : std::size_t { filterPosSm, tractPosSm, interFoldSm, parallelSm, splitSm, limitOn, bend, smCount };
+// Smoothed sources: velocity (for tied legato), controllers, Random, and the macros.
+enum SrcSm : std::size_t { velSm, wheelSm, pressureSm, slideSm, randomSm, macroSm0, srcSmCount = macroSm0 + kMacroCount };
 
 } // namespace detail
 
@@ -230,6 +233,7 @@ struct Engine::Impl {
     bool preActive = false, topActive = false; // the Pre filters and the bounding low-pass ran last sample
     bool unvActive = false, airActive = false, stage2Active = false;
     double crossFmCoef = 0.65;
+    double unvRateScale = 1.0;
     double prevVoiceA = 0.0, prevVoiceB = 0.0;
     std::uint32_t unvRngA = 0x12345678u, unvRngB = 0x87654321u;
     hba::dsp::SvfState unvFilterA, unvFilterB;

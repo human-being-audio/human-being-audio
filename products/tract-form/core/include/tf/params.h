@@ -570,7 +570,7 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::mutates(0.2f, detail::ranged("filter2Cutoff", "Filter 2 cutoff", 2.0f, 256.0f, 24.0f, Unit::harmonic, 0.0f)),
     detail::mutates(0.2f, detail::amount("filter2Res", "Filter 2 res", 0.30f)),
     detail::mutates(0.15f, detail::amount("filterMix", "Filter mix", 0.50f)),
-    detail::mutates(0.15f, detail::amount("air", "Air", 0.08f)),
+    detail::mutates(0.15f, detail::amount("air", "Air", 0.0f)),
     detail::bipolar("glideCurve", "Glide curve", 0.0f, false),
 }};
 

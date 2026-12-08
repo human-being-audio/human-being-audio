@@ -157,8 +157,8 @@ GraphCurve<kSparkPoints> voicePeriod(VoiceModel model, float ratio, float phaseD
             const float k = 1.5f * std::exp2(3.5f * shp);
             const float env = 0.5f * (1.0f - c) * std::exp(-skirt * (1.0f + c));
             const float norm = 1.35f * std::sqrt(1.0f + 0.52f * skirt);
-            values[i] = std::clamp(0.38f * std::sin(ang) + 0.78f * norm * env * std::sin(kTwoPi * k * (t - 0.5f)),
-                                   -1.15f, 1.15f);
+            const float raw = 0.38f * std::sin(ang) + 0.78f * norm * env * std::sin(kTwoPi * k * (t - 0.5f));
+            values[i] = std::clamp(raw / (1.0f + 0.60f * shp), -1.15f, 1.15f);
             break;
         }
         case VoiceModel::fsOdd: {
@@ -170,9 +170,9 @@ GraphCurve<kSparkPoints> voicePeriod(VoiceModel model, float ratio, float phaseD
             const float kHalf = 0.75f * std::exp2(3.5f * shp);
             const float env = 0.5f * (1.0f - c2) * std::exp(-skirt * (1.0f + c2));
             const float norm = 1.35f * std::sqrt(1.0f + 0.52f * skirt);
-            values[i] = std::clamp(
-                0.36f * std::sin(kTwoPi * t) + 0.80f * sgn * norm * env * std::sin(kTwoPi * kHalf * (t2 - 0.5f)),
-                -1.15f, 1.15f);
+            const float raw =
+                0.36f * std::sin(kTwoPi * t) + 0.80f * sgn * norm * env * std::sin(kTwoPi * kHalf * (t2 - 0.5f));
+            values[i] = std::clamp(raw / (1.0f + 0.85f * shp), -1.15f, 1.15f);
             break;
         }
         case VoiceModel::fsRes: {
@@ -185,7 +185,8 @@ GraphCurve<kSparkPoints> voicePeriod(VoiceModel model, float ratio, float phaseD
             const float norm = 1.05f * std::sqrt(1.0f + 0.48f * skirt);
             const float u = t - 0.5f;
             const float pkt = norm * env * (0.68f * std::sin(kTwoPi * k1 * u) + 0.52f * std::sin(kTwoPi * k2 * u));
-            values[i] = std::clamp(0.32f * std::sin(ang) + 0.86f * pkt, -1.15f, 1.15f);
+            const float raw = 0.32f * std::sin(ang) + 0.86f * pkt;
+            values[i] = std::clamp(raw / (1.0f + 0.62f * shp), -1.15f, 1.15f);
             break;
         }
         }
@@ -322,15 +323,40 @@ GraphCurve<kSculptPoints> sculptDisperseMs(const SculptSettings& s, const Engine
     const auto law = sculptLawFor(s, rate);
     for (std::size_t i = 0; i < values.size(); ++i) {
         const double hz = logAcross(1.0, static_cast<double>(kSculptTop), i, values.size()) * rate.f0;
-        values[i] = hz >= 0.5 * rate.sampleRate ? 0.0f
-                                                : static_cast<float>(std::clamp(law.groupDelayMsAt(hz), 0.0, 26.0));
+        values[i] = hz >= 0.5 * rate.sampleRate
+                        ? 0.0f
+                        : static_cast<float>(std::clamp(law.groupDelayMsAt(hz), 0.0, static_cast<double>(kDisperseTopMs)));
     }
     return values;
 }
 
 float sculptHandleDisperseMs(const SculptSettings& s, const EngineRate& rate) {
     const auto law = sculptLawFor(s, rate);
-    return static_cast<float>(std::clamp(law.groupDelayMsAt(law.hz[0]), 0.0, 26.0));
+    return static_cast<float>(std::clamp(law.groupDelayMsAt(law.hz[0]), 0.0, static_cast<double>(kDisperseTopMs)));
+}
+
+GraphCurve<kSculptPoints> sculptAirResponse(float air, const EngineRate& rate) {
+    GraphCurve<kSculptPoints> values{};
+    const double amt = std::clamp(static_cast<double>(air), 0.0, 1.0);
+    if (amt <= 1.0e-5)
+        return values;
+    const double fo = rate.os();
+    const double airA = std::pow(10.0, (9.0 * amt) / 40.0);
+    const double a4 = airA * airA * airA * airA;
+    const double airCornerHz = std::clamp(32.0 * rate.f0, 2200.0, 5200.0);
+    const double gShelf = std::tan(hba::dsp::kPi * std::min(airCornerHz, kMaxFilterRatio * fo) / fo) * std::sqrt(airA);
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        const double hz = logAcross(1.0, static_cast<double>(kSculptTop), i, values.size()) * rate.f0;
+        if (hz >= 0.5 * rate.sampleRate) {
+            values[i] = 0.0f;
+            continue;
+        }
+        const double w = std::tan(hba::dsp::kPi * std::min(hz, 0.499 * fo) / fo) / std::max(gShelf, 1.0e-7);
+        const double w4 = w * w * w * w;
+        const double mag2 = (1.0 + a4 * w4) / (1.0 + w4);
+        values[i] = clampDb(10.0 * std::log10(std::max(mag2, 1.0e-12)), -kSculptRangeDb, kSculptRangeDb);
+    }
+    return values;
 }
 
 namespace {

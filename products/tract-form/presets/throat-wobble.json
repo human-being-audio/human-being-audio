@@ -476,12 +476,27 @@
         {
             "source": "Macro 6",
             "dest": "sculpt",
-            "amount": -0.58
+            "amount": 0.82
         },
         {
             "source": "Macro 6",
             "dest": "sculptDepth",
-            "amount": -0.46
+            "amount": 0.88
+        },
+        {
+            "source": "Macro 6",
+            "dest": "sculptRes",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "sculptSpread",
+            "amount": -0.42
+        },
+        {
+            "source": "Macro 6",
+            "dest": "air",
+            "amount": 0.42
         },
         {
             "source": "Macro 7",

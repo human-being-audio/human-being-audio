@@ -341,7 +341,7 @@
         {
             "source": "Macro 2",
             "dest": "drive",
-            "amount": 0.82,
+            "amount": 0.85,
             "map": [
                 [
                     0.0,
@@ -366,7 +366,7 @@
         {
             "source": "Macro 2",
             "dest": "warp",
-            "amount": 0.68,
+            "amount": 0.72,
             "map": [
                 [
                     0.0,
@@ -436,6 +436,11 @@
                     "line"
                 ]
             ]
+        },
+        {
+            "source": "Macro 2",
+            "dest": "coupling",
+            "amount": 0.32
         },
         {
             "source": "Macro 3",

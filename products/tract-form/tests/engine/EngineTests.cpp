@@ -1596,3 +1596,167 @@ TEST_CASE("a cancelled offline render stops and returns nothing", "[engine]") {
     CHECK(polls == 4);
     CHECK_FALSE(renderOffline(request, nullptr, [] { return false; }).empty());
 }
+
+TEST_CASE("Filter 2 disable restores Filter 1 cleanly across all routings and shared->builtin switches stay smooth",
+          "[engine][filter]") {
+    for (const auto routing : {FilterRouting::interFold, FilterRouting::parallel, FilterRouting::split}) {
+        CAPTURE(static_cast<int>(routing));
+        Params p = staticPatch();
+        p[ParamId::aModel] = static_cast<float>(VoiceModel::saw);
+        p[ParamId::bModel] = static_cast<float>(VoiceModel::saw);
+        p[ParamId::aDetune] = p[ParamId::bDetune] = 0.0f;
+        p[ParamId::fbAmount] = 0.0f;
+        p[ParamId::limit] = 0.0f;
+        p[ParamId::subLevel] = 0.0f;
+        p[ParamId::squash] = 0.0f;
+        p[ParamId::reach] = 3.0f; // dark LP filter: if Filter 1 is bypassed or dry leaks, highs shoot way up
+        p[ParamId::filterType] = static_cast<float>(FilterType::clean);
+        p[ParamId::filterPos] = static_cast<float>(TractPos::post);
+        p[ParamId::filterRouting] = static_cast<float>(routing);
+        p[ParamId::filterMix] = 0.7f;
+
+        // Baseline: Filter 2 never enabled (same 65-block warm-up window as toggled path).
+        p[ParamId::filter2Type] = static_cast<float>(Filter2Type::off);
+        Engine base;
+        base.prepare(48000.0, 128, 4);
+        base.noteOn(36, 1.0f);
+        std::array<float, 128> bl{}, br{};
+        for (int b = 0; b < 65; ++b)
+            base.process(p, {174.0, 0.0, false}, bl.data(), br.data(), 128);
+        double baseHi = 0.0;
+        for (int b = 0; b < 20; ++b) {
+            base.process(p, {174.0, 0.0, false}, bl.data(), br.data(), 128);
+            for (std::size_t i = 1; i < bl.size(); ++i)
+                baseHi += std::abs(static_cast<double>(bl[i]) - static_cast<double>(bl[i - 1]));
+        }
+
+        // Toggle Filter 2 ON, let it play, then turn Filter 2 OFF and verify Filter 1 matches baseline (not bypassed!).
+        Engine e;
+        e.prepare(48000.0, 128, 4);
+        e.noteOn(36, 1.0f);
+        p[ParamId::filter2Type] = static_cast<float>(Filter2Type::hp12);
+        p[ParamId::filter2Cutoff] = 16.0f;
+        for (int b = 0; b < 25; ++b)
+            e.process(p, {174.0, 0.0, false}, bl.data(), br.data(), 128);
+        p[ParamId::filter2Type] = static_cast<float>(Filter2Type::off);
+        for (int b = 0; b < 40; ++b)
+            e.process(p, {174.0, 0.0, false}, bl.data(), br.data(), 128);
+        double afterHi = 0.0;
+        for (int b = 0; b < 20; ++b) {
+            e.process(p, {174.0, 0.0, false}, bl.data(), br.data(), 128);
+            for (std::size_t i = 1; i < bl.size(); ++i)
+                afterHi += std::abs(static_cast<double>(bl[i]) - static_cast<double>(bl[i - 1]));
+        }
+        CHECK(afterHi == Catch::Approx(baseHi).epsilon(0.02));
+    }
+
+    // Shared -> Built-in Filter 1 switch and live routing switches stay finite and click-free.
+    Params p = staticPatch();
+    p[ParamId::aModel] = static_cast<float>(VoiceModel::saw);
+    p[ParamId::bModel] = static_cast<float>(VoiceModel::saw);
+    p[ParamId::subLevel] = 0.0f;
+    p[ParamId::reach] = 14.0f;
+    p[ParamId::filterType] = static_cast<float>(FilterType::lp24);
+    p[ParamId::filter2Type] = static_cast<float>(Filter2Type::notch);
+    p[ParamId::filterMix] = 0.6f;
+    Engine e;
+    e.prepare(48000.0, 128, 4);
+    e.noteOn(36, 1.0f);
+    std::array<float, 128> l{}, r{};
+    double prev = 0.0, maxJump = 0.0;
+    for (int b = 0; b < 80; ++b) {
+        if (b == 15)
+            p[ParamId::filterType] = static_cast<float>(FilterType::ladder);
+        if (b == 30)
+            p[ParamId::filterRouting] = static_cast<float>(FilterRouting::interFold);
+        if (b == 45)
+            p[ParamId::filterRouting] = static_cast<float>(FilterRouting::parallel);
+        if (b == 60)
+            p[ParamId::filterRouting] = static_cast<float>(FilterRouting::split);
+        e.process(p, {174.0, 0.0, false}, l.data(), r.data(), 128);
+        for (float v : l) {
+            REQUIRE(std::isfinite(v));
+            if (b >= 10)
+                maxJump = std::max(maxJump, std::abs(static_cast<double>(v) - prev));
+            prev = v;
+        }
+    }
+    CHECK(maxJump < 0.65);
+}
+
+TEST_CASE("Unvoiced formant breath holds consistent loudness across sample rates and Quality factors",
+          "[engine][tract]") {
+    const auto measureBreathDb = [](double sampleRate, int os) {
+        Setup s;
+        s.sampleRate = sampleRate;
+        s.oversampling = os;
+        s.params = staticPatch();
+        s.params[ParamId::coupling] = 0.0f;
+        s.params[ParamId::aPm] = s.params[ParamId::bPm] = 0.0f;
+        s.params[ParamId::fbAmount] = 0.0f;
+        s.params[ParamId::warp] = 0.0f;
+        s.params[ParamId::subLevel] = 0.0f;
+        s.params[ParamId::squash] = 0.0f;
+        s.params[ParamId::tract] = 0.0f;
+        s.params[ParamId::width] = 0.0f;
+        s.params[ParamId::filterType] = static_cast<float>(FilterType::clean);
+        s.params[ParamId::reach] = 256.0f;
+        s.params[ParamId::unvoiced] = 1.0f;
+        // Silence the tonal sine by subtracting out the unvoiced=0 baseline energy: pure sine at 43.7 Hz sits below
+        // 150 Hz while breath sits around 2400 Hz, so a simple first-difference emphasizes breath cleanly.
+        const auto withBreath = render(s, held(29), frames(0.6, sampleRate));
+        s.params[ParamId::unvoiced] = 0.0f;
+        const auto noBreath = render(s, held(29), frames(0.6, sampleRate));
+        const auto from = static_cast<std::size_t>(frames(0.15, sampleRate));
+        double sumSq = 0.0;
+        const std::size_t count = withBreath.left.size() - from;
+        for (std::size_t i = from; i < withBreath.left.size(); ++i) {
+            const double d = static_cast<double>(withBreath.left[i]) - static_cast<double>(noBreath.left[i]);
+            sumSq += d * d;
+        }
+        return 10.0 * std::log10(sumSq / static_cast<double>(count) + 1e-18);
+    };
+    const double db48x4 = measureBreathDb(48000.0, 4);
+    const double db48x2 = measureBreathDb(48000.0, 2);
+    const double db48x8 = measureBreathDb(48000.0, 8);
+    const double db96x4 = measureBreathDb(96000.0, 4);
+    CAPTURE(db48x2, db48x4, db48x8, db96x4);
+    CHECK(std::abs(db48x2 - db48x4) < 1.2);
+    CHECK(std::abs(db48x8 - db48x4) < 1.2);
+    CHECK(std::abs(db96x4 - db48x4) < 1.2);
+}
+
+TEST_CASE("FreqShift Filter 2 stereo spread widens continuously with Width", "[engine][filter]") {
+    const auto sideRatio = [](float widthVal) {
+        Setup s;
+        s.params = staticPatch();
+        s.params[ParamId::aDetune] = s.params[ParamId::bDetune] = 0.0f;
+        s.params[ParamId::aPhase] = s.params[ParamId::bPhase] = 0.0f;
+        s.params[ParamId::aPm] = 0.5f;
+        s.params[ParamId::bPm] = 0.5f;
+        s.params[ParamId::subLevel] = 0.0f;
+        s.params[ParamId::squash] = 0.0f;
+        s.params[ParamId::width] = widthVal;
+        s.params[ParamId::filter2Type] = static_cast<float>(Filter2Type::freqShift);
+        s.params[ParamId::filter2Cutoff] = 12.0f;
+        s.params[ParamId::filter2Res] = 0.8f;
+        s.params[ParamId::filterMix] = 1.0f;
+        const auto out = render(s, held(36), frames(0.5, s.sampleRate));
+        const auto from = static_cast<std::size_t>(frames(0.15, s.sampleRate));
+        double sideSq = 0.0, midSq = 0.0;
+        for (std::size_t i = from; i < out.left.size(); ++i) {
+            const double m = 0.5 * (out.left[i] + out.right[i]);
+            const double sd = 0.5 * (out.left[i] - out.right[i]);
+            midSq += m * m;
+            sideSq += sd * sd;
+        }
+        return std::sqrt(sideSq / (midSq + 1e-18));
+    };
+    const double r0 = sideRatio(0.0f);
+    const double rTiny = sideRatio(0.01f);
+    const double rFull = sideRatio(1.0f);
+    CAPTURE(r0, rTiny, rFull);
+    CHECK(r0 < 1e-6);
+    CHECK(rTiny < 0.15 * rFull);
+    CHECK(rFull > 0.2);
+}

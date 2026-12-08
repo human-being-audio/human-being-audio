@@ -367,7 +367,7 @@
         {
             "source": "Macro 3",
             "dest": "filterRes",
-            "amount": 0.52,
+            "amount": 0.62,
             "map": [
                 [
                     0.0,
@@ -386,6 +386,11 @@
         {
             "source": "Macro 3",
             "dest": "filter2Res",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 3",
+            "dest": "filterDrive",
             "amount": 0.42
         },
         {

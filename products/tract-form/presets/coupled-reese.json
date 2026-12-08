@@ -170,7 +170,7 @@
     "filter2Cutoff": 24.0,
     "filter2Res": 0.3,
     "filterMix": 0.5,
-    "air": 0.08,
+    "air": 0.0,
     "glideCurve": 0.0,
     "macroNames": [
         "Reach",

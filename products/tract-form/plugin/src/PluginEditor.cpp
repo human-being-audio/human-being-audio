@@ -14,8 +14,8 @@ hba::host::StudioAboutConfig aboutConfig() {
     cfg.accessibilitySuffix = ". Sub-locked neuro bass synthesizer.";
     cfg.headline = "Sub-locked neuro bass synthesizer";
     cfg.body = "One master sine drives two reese voices and becomes a phase-locked sub the growl never touches. "
-               "Talk through a five-formant vowel tract, fold and filter the growl, and move anything with six "
-               "drawn modulators, eight macros and a 32-slot matrix with a response curve on every route.";
+               "Articulate through vowels or FSeq trajectories, fold and sculpt through dual pitch-tracked filters "
+               "and Disperse, and move anything with six drawn modulators, eight macros and a 48-slot Via matrix.";
     return cfg;
 }
 

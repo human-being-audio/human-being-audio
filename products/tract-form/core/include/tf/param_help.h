@@ -97,7 +97,7 @@ inline constexpr std::array<hba::core::ParamHelp, 95> kParamHelp{{
      "Disperse."},
     {"sculptCount", "Sets how many bands Bell, Phaser and Disperse play, from 1 to 6; Comb ignores it."},
     {"sculptSpread",
-     "Sets each band this many times the harmonic below it, from ×1.2 to ×4, in Bell, Phaser and Disperse."},
+     "Sets each band's harmonic ratio (×1.2 to ×4) in Bell, Phaser and positive-depth Disperse."},
     {"sculptRes",
      "Narrows bands from Q 1.5 to 24, raises Phaser/Comb feedback, and sharpens Disperse group-delay peaks."},
     {"sculptMode",
@@ -163,7 +163,7 @@ inline constexpr std::array<hba::core::ParamHelp, 95> kParamHelp{{
     {"filterRouting",
      "Routes Filter 1 and Filter 2 in Serial, Parallel, Inter-Fold (with second-stage tube grit) or crossover Split."},
     {"filter2Type",
-     "Picks the second filter model, from 12/24 dB LP, HP, BP, Notch, Peak and Analog circuits to Vowel, Comb and "
+     "Picks the second filter: LP 12/24, HP 12, BP 12/24, Notch, Peak, Allpass, Ladder, Sallen-Key, Vowel, Comb or "
      "FreqShift."},
     {"filter2Cutoff",
      "Sets Filter 2's cutoff as a harmonic of the note, from the 2nd to the 256th, tracking the pitch."},
@@ -171,7 +171,7 @@ inline constexpr std::array<hba::core::ParamHelp, 95> kParamHelp{{
     {"filterMix",
      "Blends Filter 2 wet in Serial and Inter-Fold, balances Filter 1 and 2 in Parallel, or sets the Split crossover."},
     {"air",
-     "Lifts the growl's upper presence and sheen with a smooth analog high-shelf up to +9 dB above 2 kHz."},
+     "Lifts the growl's upper presence with a pitch-tracked Butterworth high-shelf up to +9 dB above 2.2 to 5.2 kHz."},
     {"glideCurve",
      "Bends the portamento pitch curve from a snappy exponential dive below zero to an expressive S-curve above zero."},
 }};

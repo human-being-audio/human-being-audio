@@ -163,15 +163,15 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     tagline:
       "Neuro reese bass over a phase-locked mono sub, with vowels you can morph.",
     alt: "Tract Form’s oscillator flow, Pre/Post formant tract, live analysis, modulation arcs and four movement lanes",
-    body: "One master sine phase-modulates two reese voices, each a sine, saw, pulse or resonant phase-distortion oscillator stacked up to seven deep, and becomes a clean, locked mono sub underneath. Shape them through a resonant filter that follows the note, morph vowels, fold, carve Sculpt notches, and move any of it with six modulators and eight macros through a 32-slot matrix.",
+    body: "One master sine phase-modulates two reese voices — Sine, Saw, Pulse, PD, seven-saw Hyper or Formant-Shaping FM stacked up to seven deep with Reese Cross-Mix and Cross-FM — and becomes a clean, locked mono sub underneath. Articulate through vowels or seven FSeq trajectories, fold, carve through sixteen-model dual filters, Disperse and Air, and move anything across a 48-slot Via matrix.",
     features: [
       [
-        "Reese core and resonant filter",
-        "Sine, Saw, Pulse or resonant PD per voice, stacked up to seven deep; a Clean, Ladder, Sallen-Key, Low-pass, Notch or Post-P1 filter that tracks the note before or after the fold; and a phase-locked mono sub that never moves.",
+        "Hyper & FS-FM voices, Dual Filter",
+        "Eight voice models stacked up to seven deep with Reese Cross-Mix and Cross-FM; two sixteen-model pitch-tracked filters routed in Serial, Parallel, Inter-Fold or crossover Split; and a phase-locked mono sub that never moves.",
       ],
       [
-        "Pre/Post vocal tract & Stereo Sculpt",
-        "Morph six vowels before or after wavefolding, carve multi-notch Bell, Phaser or Comb Stereo Sculpt, and route six modulators (Sync, Retrig, Envelope, Free or Free R; 32 bars to 1/32 with swing and a stepped Speed), eight macros, velocity, CC1, CC74 and aftertouch to 79 destinations in a 32-slot matrix, each route with its own response curve.",
+        "FSeq vocal tract, Disperse & 48-slot Via matrix",
+        "Morph six vowels or scrub seven articulatory FSeq trajectories with unvoiced breath, carve Bell, Phaser, Comb or twelve-stage Disperse plus Air, and route six modulators, eight macros, velocity, CC1, CC74 and aftertouch to 87 destinations in a 48-slot Via-scaled matrix.",
       ],
       [
         "Resample & A/B workflow",

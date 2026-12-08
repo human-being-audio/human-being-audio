@@ -154,7 +154,7 @@ MACROS = {
     ],
     'donk-punch.json': [
         ('Donk', [('crossFm', 0.38, [[0.0, 0.0, 0.55, 'line'], [1.0, 1.0, 0.0, 'line']]), ('reach', 0.65, [[0.0, 0.0, -0.45, 'line'], [0.62, 0.86, 0.0, 'smooth'], [1.0, 1.0, 0.0, 'line']]), ('air', 0.52, [[0.0, 0.0, 0.0, 'line'], [0.42, 0.0, 0.35, 'smooth'], [1.0, 1.0, 0.0, 'line']])]),
-        ('Fold', [('drive', 0.82, [[0.0, 0.0, -0.45, 'line'], [0.62, 0.86, 0.0, 'smooth'], [1.0, 1.0, 0.0, 'line']]), ('warp', 0.68, [[0.0, 0.0, -0.45, 'line'], [0.62, 0.86, 0.0, 'smooth'], [1.0, 1.0, 0.0, 'line']]), ('asym', 0.65), ('filterDrive', 0.72), ('reeseCross', 0.55)]),
+        ('Fold', [('drive', 0.85), ('warp', 0.72), ('asym', 0.65), ('filterDrive', 0.72), ('reeseCross', 0.55), ('coupling', 0.32)]),
         ('Hollow', [('filter2Cutoff', -0.78), ('filter2Res', 0.48), ('filterMix', 0.54), ('reach', -0.55), ('sculpt', -0.68)]),
         ('Vowel', [('tract', 0.66), ('morph', 0.58), ('tractShift', -0.42)]),
         ('Punch', [('punchAmt', 0.72), ('punchMs', 0.6), ('ampDecay', -0.46), ('coupling', 0.22), ('reach', 0.58), ('drive', 0.5)]),
@@ -304,7 +304,7 @@ MACROS = {
     ],
     'molten-cog.json': [
         ('Open', [('filter2Cutoff', 0.82, [[0.0, 0.0, -0.45, 'line'], [0.62, 0.86, 0.0, 'smooth'], [1.0, 1.0, 0.0, 'line']]), ('reach', 0.58), ('air', 0.74), ('weight', -0.42, [[0.0, 0.0, 0.0, 'line'], [0.42, 0.0, 0.35, 'smooth'], [1.0, 1.0, 0.0, 'line']])]),
-        ('Molten', [('drive', 0.68), ('filterDrive', 0.55, [[0.0, 0.0, 0.55, 'line'], [1.0, 1.0, 0.0, 'line']]), ('reeseCross', 0.38)]),
+        ('Molten', [('drive', 0.82), ('warp', 0.58), ('filterDrive', 0.72), ('reeseCross', 0.54)]),
         ('Stagger', [('reach', 0.65), ('filterRes', 0.4, [[0.0, 0.0, 0.55, 'line'], [1.0, 1.0, 0.0, 'line']])]),
         ('Throat', [('tract', 0.52), ('morph', 0.58), ('tractShift', -0.35)]),
         ('Cog', [('mod1Depth', 0.34), ('mod2Depth', 0.42), ('beat', 0.68)]),
@@ -528,7 +528,7 @@ MACROS = {
         ('Growl', [('drive', 0.76), ('filterDrive', 0.72), ('warp', 0.58), ('reeseCross', 0.54), ('crossFm', 0.42, [[0.0, 0.0, 0.0, 'line'], [0.42, 0.0, 0.35, 'smooth'], [1.0, 1.0, 0.0, 'line']])]),
         ('Band', [('filter2Cutoff', -0.82), ('filter2Res', 0.48), ('filterMix', 0.44), ('reach', -0.52)]),
         ('Lfo', [('mod1Depth', 0.26), ('mod2Depth', 0.42), ('beat', 0.68)]),
-        ('Sculpt', [('sculpt', -0.58), ('sculptDepth', -0.46)]),
+        ('Sculpt', [('sculpt', 0.82), ('sculptDepth', 0.88), ('sculptRes', 0.45), ('sculptSpread', -0.42), ('air', 0.42)]),
         ('Sub', [('subLevel', 0.38), ('subWarmth', 0.6), ('growlLevel', -0.1)]),
         ('Width', [('width', 0.44), ('sideGain', 0.48)]),
     ],
@@ -545,7 +545,7 @@ MACROS = {
     'two-saw-roller.json': [
         ('Open', [('reach', 0.82, [[0.0, 0.0, -0.45, 'line'], [0.62, 0.86, 0.0, 'smooth'], [1.0, 1.0, 0.0, 'line']]), ('filter2Cutoff', 0.78), ('air', 0.76), ('weight', -0.48)]),
         ('Drive', [('drive', 0.68), ('filterDrive', 0.52, [[0.0, 0.0, 0.55, 'line'], [1.0, 1.0, 0.0, 'line']]), ('reeseCross', 0.38)]),
-        ('Squelch', [('filterRes', 0.52, [[0.0, 0.0, 0.55, 'line'], [1.0, 1.0, 0.0, 'line']]), ('filter2Res', 0.42)]),
+        ('Squelch', [('filterRes', 0.62), ('filter2Res', 0.55), ('filterDrive', 0.42)]),
         ('Roll', [('beat', 0.68), ('mod1Depth', 0.38), ('mod2Depth', 0.45)]),
         ('Vowel', [('tract', 0.62), ('morph', 0.55)]),
         ('Carve', [('sculpt', -0.82), ('sculptDepth', -0.62), ('sculptRes', 0.48), ('sculptSpread', -0.55), ('reach', -0.45)]),

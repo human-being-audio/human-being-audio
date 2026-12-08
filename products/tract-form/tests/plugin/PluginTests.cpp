@@ -601,7 +601,7 @@ TEST_CASE("PluginProcessor chunks oversized host blocks cleanly and filters Poly
           Approx(host.processor.currentParams()[ParamId::coupling]).margin(0.05f));
 }
 
-TEST_CASE("PluginModel audition pill triggers lock-free F1 note and bank exposes all 54 factory presets") {
+TEST_CASE("PluginModel audition pill triggers lock-free F1 note and bank exposes all 58 factory presets") {
     Host host;
     PluginModel model(host.processor);
     CHECK(model.presets().size() >= 58);
