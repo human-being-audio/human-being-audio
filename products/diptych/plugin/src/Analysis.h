@@ -7,6 +7,7 @@
 #include "dp/telemetry.h"
 #include "dp/ui/model.h"
 
+#include <hba/host/peak_meter.h>
 #include <hba/host/stereo_analysis.h>
 #include <hba/host/telemetry_channel.h>
 
@@ -39,8 +40,7 @@ class Analysis {
     Analyzer in_;
     PeakAnalyzer out_;
     hba::host::TelemetryChannel<TelemetrySnapshot> telemetry_;
-    std::atomic<float> inPeakL_{0.0f};
-    std::atomic<float> inPeakR_{0.0f};
+    hba::host::PeakSinceLastRead inPeakL_, inPeakR_;
     std::atomic<double> sampleRate_{48000.0};
     std::atomic<int> latency_{0};
 };

@@ -445,6 +445,23 @@ TEST_CASE("Capturing the input for an imprint leaves its peaks to the input mete
     CHECK(visuals.inPeakDbRight == Catch::Approx(20.0f * std::log10(0.9f)).margin(0.01f));
 }
 
+TEST_CASE("The output meters hold each channel's loudest block and decay by elapsed time", "[plugin][meter]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    pf::Analysis analysis;
+    const float left = -0.5f, right = 0.25f, quiet = 0.1f;
+    analysis.push(&quiet, &quiet, &left, &right, 1);
+    analysis.push(&quiet, &quiet, &quiet, &quiet, 1);
+    pf::ui::Visuals visuals;
+    analysis.update(visuals, 0.0f);
+    const float leftDb = 20.0f * std::log10(-left);
+    const float rightDb = 20.0f * std::log10(right);
+    CHECK(visuals.peakDbLeft == Catch::Approx(leftDb).margin(0.01f));
+    CHECK(visuals.peakDbRight == Catch::Approx(rightDb).margin(0.01f));
+    analysis.update(visuals, 0.1f);
+    CHECK(visuals.peakDbLeft == Catch::Approx(leftDb - 3.0f).margin(0.01f));
+    CHECK(visuals.peakDbRight == Catch::Approx(rightDb - 3.0f).margin(0.01f));
+}
+
 TEST_CASE("A session Pole Field 1.1.3 saved plays its lanes as routes", "[plugin][state][legacy]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     // tests/fixtures/1.1.3: a session 1.1.3's own code saved, and the user preset it saved from the same settings.

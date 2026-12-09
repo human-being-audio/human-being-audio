@@ -6,14 +6,6 @@
 
 namespace pf {
 
-namespace {
-void atomicMax(std::atomic<float>& slot, float v) noexcept {
-    float cur = slot.load(std::memory_order_relaxed);
-    while (v > cur && !slot.compare_exchange_weak(cur, v, std::memory_order_relaxed)) {
-    }
-}
-} // namespace
-
 Analysis::Analysis() = default;
 
 void Analysis::push(const float* inLeft, const float* inRight, const float* outLeft, const float* outRight,
@@ -26,10 +18,8 @@ void Analysis::push(const float* inLeft, const float* inRight, const float* outL
     if (outRight != nullptr)
         for (int i = 0; i < numSamples; ++i)
             pR = std::max(pR, std::abs(outRight[i]));
-    if (pL > 0.0f)
-        atomicMax(outPeakL_, pL);
-    if (pR > 0.0f)
-        atomicMax(outPeakR_, pR);
+    outPeakL_.publishPeak(pL);
+    outPeakR_.publishPeak(pR);
 }
 
 void Analysis::snapshotInput(std::vector<float>& destination, double& outSampleRate) {
@@ -49,8 +39,8 @@ void Analysis::update(ui::Visuals& visuals, float seconds) {
     in_.drainQueue(0, 1, inL, inR);
     in_.computeSpectrum(0, 1, sampleRate, seconds, visuals.inputSpectrumDb);
     in_.updatePeakMeters(inL, inR, seconds, visuals.inPeakDbLeft, visuals.inPeakDbRight);
-    const float outL = outPeakL_.exchange(0.0f, std::memory_order_relaxed);
-    const float outR = outPeakR_.exchange(0.0f, std::memory_order_relaxed);
+    const float outL = outPeakL_.takePeak();
+    const float outR = outPeakR_.takePeak();
     const float fall = Analyzer::kMeterFallDbPerSecond * seconds;
     outPeakDbL_ = std::max(Analyzer::linearToDb(outL), outPeakDbL_ - fall);
     outPeakDbR_ = std::max(Analyzer::linearToDb(outR), outPeakDbR_ - fall);
