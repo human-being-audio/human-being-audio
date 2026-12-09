@@ -294,7 +294,6 @@ class ManualTests(unittest.TestCase):
                 path.write_text(text)
             gaps = repo_rules.description_gaps(["a", "b", "c", "d"], ["a", "d", "gone"], ["b", "c", "d"], root)
             unlisted = repo_rules.description_gaps(["a", "e"], ["a"], [], root)
-            counts = repo_rules.description_counts(["a", "b", "c"], root)
         self.assertEqual(gaps, [
             "gone: listed in DESCRIBED_PRODUCTS but not a product",
             "a: no sentence for mix",
@@ -312,7 +311,6 @@ class ManualTests(unittest.TestCase):
             "e: on neither list; describe every parameter and add it to DESCRIBED_PRODUCTS, or add it to "
             "DESCRIPTIONS_TO_DO",
         ])
-        self.assertEqual(counts, {"a": (1, 2), "b": (1, 1), "c": (2, 2)})
 
 
 class CatalogueNameTests(unittest.TestCase):
@@ -946,7 +944,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     "macro(hba_product_tests ns)\n"
                     "    add_executable(hba_program_tests \"${R}/modules/plugin-host/tests/ProgramListTests.cpp\"\n"
                     "        # \"${R}/modules/plugin-host/tests/AboutTests.cpp\"\n"
-                    "        \"${R}/modules/plugin-host/tests/MidiLearnTests.cpp\")\n"
+                    "        \"${R}/modules/plugin-host/tests/MidiLearnTests.cpp\"\n"
+                    "        \"${R}/modules/plugin-host/tests/HostFormatTests.cpp\")\n"
                     "endmacro()\n"
                     "# modules/plugin-host/tests/AboutTests.cpp\n",
                 "products/a/CMakeLists.txt": "hba_product_plugin(A)\nhba_product_tests(A)\n",
@@ -960,6 +959,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             "modules/plugin-host/tests/AboutTests.cpp",
             "b: no test target builds modules/plugin-host/tests/ProgramListTests.cpp",
             "b: no test target builds modules/plugin-host/tests/AboutTests.cpp",
+            "b: no test target builds modules/plugin-host/tests/HostFormatTests.cpp",
         ])
 
     def test_editors_do_not_own_history(self):

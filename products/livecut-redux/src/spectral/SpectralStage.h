@@ -66,8 +66,8 @@ struct Controls
 struct OutputContext
 {
     double quarterNotesPerSample = 0;
-    float globalMix = 1, trimDb = 0;
-    bool running = false, bypass = false, hold = false, resetHold = false;
+    float globalMix = 1, trimDb = 0, subAnchorHz = 0;
+    bool running = false, bypass = false, hold = false, resetHold = false, limiter = false;
 };
 // Values captured from the original rendered sample, never a Cutter/timeline pointer.
 struct DisplaySnapshot

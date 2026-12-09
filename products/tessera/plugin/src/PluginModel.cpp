@@ -35,29 +35,33 @@ float PluginModel::get(ParamId id) const {
 }
 
 void PluginModel::begin(ParamId id) {
-    if (!applyingSnapshot_ && presetCarries(id))
+    if (!applyingSnapshot_ && gestureDepth_ == 0 && presetCarries(id))
         recordUndoBoundary();
+    ++gestureDepth_;
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->beginChangeGesture();
 }
 
 void PluginModel::beginNudge(ParamId id) {
-    if (!applyingSnapshot_ && presetCarries(id)) {
+    if (!applyingSnapshot_ && gestureDepth_ == 0 && presetCarries(id)) {
         processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
                                          static_cast<std::int64_t>(juce::Time::currentTimeMillis()));
     }
+    ++gestureDepth_;
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->beginChangeGesture();
 }
 
 void PluginModel::beginJoined(ParamId id) {
+    ++gestureDepth_;
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->beginChangeGesture();
 }
 
 void PluginModel::beginPair(ParamId a, ParamId b) {
-    if (!applyingSnapshot_)
+    if (!applyingSnapshot_ && gestureDepth_ == 0)
         recordUndoBoundary();
+    gestureDepth_ += 2;
     if (auto* pa = params_[static_cast<std::size_t>(a)])
         pa->beginChangeGesture();
     if (auto* pb = params_[static_cast<std::size_t>(b)])
@@ -74,6 +78,8 @@ void PluginModel::set(ParamId id, float real) {
 void PluginModel::end(ParamId id) {
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->endChangeGesture();
+    if (gestureDepth_ > 0 && --gestureDepth_ == 0 && !applyingSnapshot_)
+        processor_.history.dropIfUnchanged(captureSnapshot());
 }
 
 void PluginModel::endPair(ParamId a, ParamId b) {
@@ -129,21 +135,17 @@ bool PluginModel::setShapeLibrary(const hba::kit::ShapeLibrary& lib) { return li
 void PluginModel::refreshVisuals() {
     visuals_ = processor_.telemetry.read();
     invalidateRest();
-    if (pendingDragLaunch_ && processor_.bouncer.state() == ui::BounceState::ready) {
-        pendingDragLaunch_ = false;
-        const auto wav = processor_.bouncer.file();
-        if (wav.existsAsFile())
-            hba::host::dragExternalFile(wav, dragSource_);
-    } else if (pendingDragLaunch_ && processor_.bouncer.state() == ui::BounceState::failed) {
-        pendingDragLaunch_ = false;
-    }
 }
 
 const Terrain& PluginModel::activeTerrain() const {
     const auto src = static_cast<SourceKind>(
         std::clamp<int>(static_cast<int>(std::lround(get(ParamId::source))), 0, kBuiltInSourceCount));
-    if (src == SourceKind::userSample && processor_.samples.hasSample())
-        return processor_.samples.uiTerrain();
+    if (src == SourceKind::userSample) {
+        if (auto snap = processor_.samples.uiTerrainSnapshot(); snap && snap->valid() && snap->isUserSample) {
+            cachedUserTerrain_ = std::move(snap);
+            return *cachedUserTerrain_;
+        }
+    }
     const auto builtIn = (src == SourceKind::userSample) ? SourceKind::glassChoir : src;
     return processor_.engine().builtInTerrain(builtIn);
 }
@@ -184,40 +186,47 @@ void PluginModel::openSampleBrowser() {
 void PluginModel::clearUserSample() {
     const auto before = captureSnapshot();
     processor_.samples.clear();
-    if (static_cast<SourceKind>(std::lround(get(ParamId::source))) == SourceKind::userSample)
-        set(ParamId::source, static_cast<float>(SourceKind::glassChoir));
+    if (static_cast<SourceKind>(std::lround(get(ParamId::source))) == SourceKind::userSample) {
+        if (auto* p = params_[static_cast<std::size_t>(ParamId::source)]) {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(SourceKind::glassChoir)));
+            p->endChangeGesture();
+        }
+    }
     processor_.bouncer.invalidate();
     if (!applyingSnapshot_ && !(captureSnapshot() == before))
         processor_.history.push(before);
     invalidateRest();
 }
 
-void PluginModel::startWavDrag() {
+void PluginModel::prepareWavBounce(bool force) {
     const auto st = processor_.bouncer.state();
-    if (st == ui::BounceState::ready) {
+    if (!force && (st == ui::BounceState::ready || st == ui::BounceState::rendering))
+        return;
+    BounceRequest req;
+    req.params = processor_.currentParams();
+    req.routes = processor_.modulation.routes();
+    req.curves = processor_.curves.all();
+    if (auto snap = processor_.samples.uiTerrainSnapshot(); snap && snap->valid() && snap->isUserSample) {
+        req.hasUserTerrain = true;
+        req.userTerrain = *snap;
+    }
+    req.sampleRate = processor_.sampleRate();
+    req.bpm = processor_.lastBpm();
+    const int qStep = processor_.renderQuality.played(req.params.choice(ParamId::quality), true);
+    req.oversampling = kQualityFactors[static_cast<std::size_t>(qStep)];
+    processor_.bouncer.start(req, processor_.presets.currentName());
+}
+
+void PluginModel::startWavDrag() {
+    if (processor_.bouncer.state() == ui::BounceState::ready) {
         const auto wav = processor_.bouncer.file();
         if (wav.existsAsFile()) {
             hba::host::dragExternalFile(wav, dragSource_);
             return;
         }
     }
-    if (st == ui::BounceState::rendering) {
-        pendingDragLaunch_ = true;
-        return;
-    }
-    BounceRequest req;
-    req.params = processor_.currentParams();
-    req.routes = processor_.modulation.routes();
-    req.curves = processor_.curves.all();
-    req.hasUserTerrain = processor_.samples.hasSample();
-    if (req.hasUserTerrain)
-        req.userTerrain = processor_.samples.uiTerrain();
-    req.sampleRate = processor_.sampleRate();
-    req.bpm = processor_.lastBpm();
-    const int qStep = processor_.renderQuality.played(req.params.choice(ParamId::quality), true);
-    req.oversampling = kQualityFactors[static_cast<std::size_t>(qStep)];
-    pendingDragLaunch_ = true;
-    processor_.bouncer.start(req, processor_.presets.currentName());
+    prepareWavBounce(false);
 }
 
 bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
@@ -229,6 +238,30 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         h.add(static_cast<float>(static_cast<unsigned char>(ch)));
     for (float v : preset.params.values)
         h.add(v);
+    for (const auto& r : preset.routes) {
+        h.add(static_cast<float>(r.source));
+        h.add(static_cast<float>(r.dest));
+        h.add(r.amount);
+        h.add(static_cast<float>(r.via));
+        h.add(static_cast<float>(r.map.count));
+        for (int i = 0; i < r.map.count; ++i) {
+            const auto& pt = r.map.points[static_cast<std::size_t>(i)];
+            h.add(pt.x);
+            h.add(pt.y);
+            h.add(pt.tension);
+            h.add(static_cast<float>(pt.segment));
+        }
+    }
+    for (const auto& c : preset.curves) {
+        h.add(static_cast<float>(c.count));
+        for (int i = 0; i < c.count; ++i) {
+            const auto& pt = c.points[static_cast<std::size_t>(i)];
+            h.add(pt.x);
+            h.add(pt.y);
+            h.add(pt.tension);
+            h.add(static_cast<float>(pt.segment));
+        }
+    }
     key = h.value();
 
     job = [preset]() -> std::array<float, 24> {
@@ -357,8 +390,8 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     engine->setRoutes(processor_.modulation.routes());
     engine->setModCurves(processor_.curves.all());
     engine->setOversamplingOverride(1);
-    if (processor_.samples.hasSample()) {
-        engine->writableUserTerrain() = processor_.samples.uiTerrain();
+    if (auto snap = processor_.samples.uiTerrainSnapshot(); snap && snap->valid() && snap->isUserSample) {
+        engine->writableUserTerrain() = *snap;
         engine->publishUserTerrain();
     }
     engine->noteOn(kNote, 0.88f);

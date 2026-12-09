@@ -78,7 +78,7 @@ words (a drum product's built-in "macros" are performance parameters; Datum's "K
 
 ## Modulation, end to end
 
-A route is `{source, destination, amount, map}`. Its contribution is the source, bent by its response map,
+A route is `{source, destination, amount, map, via}` (where optional `via` scales the route by a second source when `Model::routesVia()` is true; `hba/core/modulation.h`). Its contribution is the source, bent by its response map,
 times the amount, times the destination's reach (`hba::dsp::mapSource`; `MapTable` where it is read every
 sample). An empty map is straight through, bit-identical to a route without one. Maps are written in preset
 and session JSON as `"map": [[x, y, tension, "line"|"smooth"|"hold"], ...]` and only when not empty

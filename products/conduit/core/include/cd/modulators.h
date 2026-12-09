@@ -13,7 +13,6 @@
 namespace cd {
 
 using hba::dsp::LaneClock;
-using hba::dsp::laneHash;
 
 inline double modShapeValue(ModShape shape, double phase, int mod) noexcept HBA_NONBLOCKING {
     if (shape == ModShape::drift)
@@ -37,25 +36,6 @@ inline ModConfigs modConfigs(const Params& params) noexcept HBA_NONBLOCKING {
 
 inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept {
     return hba::dsp::resolveLaneTime(modConfigs(params), mod);
-}
-inline int modLeader(const Params& params, int mod) noexcept {
-    return hba::dsp::resolveLaneSource(modConfigs(params), mod);
-}
-inline double modLengthQuarters(const Params& params, int mod) noexcept {
-    return hba::dsp::resolveLaneLengthQuarters(modConfigs(params), mod);
-}
-inline bool modUsesFreeClock(const Params& params, int mod) noexcept {
-    return hba::dsp::resolveLaneUsesFreeClock(modConfigs(params), mod);
-}
-inline double modRateHz(const Params& params, int mod) noexcept {
-    return hba::dsp::resolveLaneRateHz(modConfigs(params), mod);
-}
-inline double modPhase(const Params& params, int mod, const LaneClock& clock) noexcept {
-    return hba::dsp::resolveLanePhase(modConfigs(params), mod, clock);
-}
-inline double modSend(const Params& params, const ModCurves& curves, int mod, const LaneClock& clock) noexcept {
-    return hba::dsp::evaluateLaneSend(modConfigs(params), curves, mod, clock,
-                                      static_cast<double>(params[ParamId::motion]));
 }
 
 } // namespace cd

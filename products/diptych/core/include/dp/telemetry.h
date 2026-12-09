@@ -16,7 +16,6 @@ namespace dp {
 struct TelemetrySnapshot {
     float sampleRate = 48000.0f;
     int oversampling = 4;
-    float bpm = 172.0f;
     // Whether something plays through it: input above -80 dBFS within the last 300 ms, or a MIDI note held. While
     // it does the pictures follow the modulation; at rest they show the values as set.
     bool active = false;

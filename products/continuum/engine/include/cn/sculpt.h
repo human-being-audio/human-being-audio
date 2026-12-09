@@ -122,11 +122,12 @@ struct SculptBuffer {
 using SculptHandle = std::shared_ptr<const SculptBuffer>;
 
 // General-purpose power-of-2 radix-2 complex FFT (offline / worker-thread only).
-void complexFft(std::vector<std::complex<double>>& data, bool inverse);
+void complexFft(std::vector<std::complex<double>>& data, bool inverse, const std::function<bool()>& cancelled = {});
 
 // Computes the forward Giant-FFT source representation from captured stereo audio (worker-thread).
 SculptSource analyzeSculptSource(const float* left, const float* right, int numSamples, double sampleRate, double bpm,
-                                 int bars, std::string label = "Captured Loop");
+                                 int bars, std::string label = "Captured Loop",
+                                 const std::function<bool()>& cancelled = {});
 
 // Executes Giant-FFT Time Sculpture (Group Delay / Palindrome / Spectral Echo / Phase Cloud) from cached SculptSource.
 SculptBuffer renderSculptFromSource(const SculptSource& source, SculptMode mode, double delayWarp, double echoRate,
@@ -145,10 +146,11 @@ CorpusBank buildBuiltinCorpus(CorpusWorld world, int fftSize, double sampleRate)
 
 // Builds a custom 6x6 minimum-phase perceptual Corpus Bank from user-dropped stereo PCM audio.
 CorpusBank buildUserCorpusFromPcm(const float* left, const float* right, int numSamples, double srcSampleRate,
-                                  int fftSize, double targetSampleRate, std::string label = "User Corpus");
+                                  int fftSize, double targetSampleRate, std::string label = "User Corpus",
+                                  const std::function<bool()>& cancelled = {});
 
 // Extracts an average stereo magnitude + IPD spectrum from user PCM for Capture B Optimal Transport target.
 CaptureBSpectrum buildCaptureBFromPcm(const float* left, const float* right, int numSamples, int fftSize,
-                                      std::string label = "User Target B");
+                                      std::string label = "User Target B", const std::function<bool()>& cancelled = {});
 
 } // namespace cn

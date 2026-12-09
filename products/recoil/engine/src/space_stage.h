@@ -48,10 +48,29 @@ class SpaceStage {
         apIdxL_.fill(0);
         apIdxR_.fill(0);
         dampState_.fill(0.0);
+        lastDecayMs_ = -1.0;
+        lastDampHz_ = -1.0;
+        energy_ = 0.0;
     }
 
-    void process(double inL, double inR, double decayMs, double dampHz, double& wetL,
-                 double& wetR) noexcept RC_NONBLOCKING {
+    void updateControl(double decayMs, double dampHz) noexcept RC_NONBLOCKING {
+        const double rt60 = std::clamp(decayMs * 0.001, 0.06, 3.6);
+        const double clampedDamp = std::clamp(dampHz, 800.0, 0.42 * sampleRate_);
+        if (std::abs(decayMs - lastDecayMs_) > 1.0e-4) {
+            lastDecayMs_ = decayMs;
+            for (int i = 0; i < kLines; ++i)
+                lineGains_[static_cast<std::size_t>(i)] =
+                    std::min(std::pow(10.0, -3.0 * delaysSec_[static_cast<std::size_t>(i)] / rt60), 0.992);
+        }
+        if (std::abs(clampedDamp - lastDampHz_) > 1.0e-3) {
+            lastDampHz_ = clampedDamp;
+            lpAlpha_ = 1.0 - std::exp(-6.283185307179586 * clampedDamp / sampleRate_);
+        }
+    }
+
+    bool isQuiet() const noexcept RC_NONBLOCKING { return energy_ < 1.0e-12; }
+
+    void process(double inL, double inR, double& wetL, double& wetR) noexcept RC_NONBLOCKING {
         // Input 2-stage stereo Schroeder allpass diffusers (g = 0.52) for instant stereo smear.
         double xL = inL;
         double xR = inR;
@@ -75,19 +94,20 @@ class SpaceStage {
                 pR = 0;
         }
 
-        const double rt60 = std::clamp(decayMs * 0.001, 0.06, 3.6);
-        const double lpAlpha =
-            1.0 - std::exp(-6.283185307179586 * std::clamp(dampHz, 800.0, 0.42 * sampleRate_) / sampleRate_);
-
         std::array<double, kLines> rd{};
+        double lineEnergy = xL * xL + xR * xR;
         for (int i = 0; i < kLines; ++i) {
             auto& buf = lines_[static_cast<std::size_t>(i)];
             const int p = lineIdx_[static_cast<std::size_t>(i)];
             const double raw = static_cast<double>(buf[static_cast<std::size_t>(p)]);
-            dampState_[static_cast<std::size_t>(i)] += lpAlpha * (raw - dampState_[static_cast<std::size_t>(i)]);
-            const double g = std::pow(10.0, -3.0 * delaysSec_[static_cast<std::size_t>(i)] / rt60);
-            rd[static_cast<std::size_t>(i)] = dampState_[static_cast<std::size_t>(i)] * std::min(g, 0.992);
+            dampState_[static_cast<std::size_t>(i)] += lpAlpha_ * (raw - dampState_[static_cast<std::size_t>(i)]);
+            rd[static_cast<std::size_t>(i)] =
+                dampState_[static_cast<std::size_t>(i)] * lineGains_[static_cast<std::size_t>(i)];
+            lineEnergy += rd[static_cast<std::size_t>(i)] * rd[static_cast<std::size_t>(i)];
         }
+        energy_ = std::max(lineEnergy, energy_ * 0.9995);
+        if (energy_ < 1.0e-14)
+            energy_ = 0.0;
 
         // Unitary 4x4 Hadamard feedback scattering (energy-preserving: ||H||_2 = 1).
         const double h0 = 0.5 * (rd[0] + rd[1] + rd[2] + rd[3]);
@@ -124,6 +144,11 @@ class SpaceStage {
     double sampleRate_ = 48000.0;
     std::array<std::vector<float>, kLines> lines_{};
     std::array<double, kLines> delaysSec_{0.0233, 0.0317, 0.0391, 0.0467};
+    std::array<double, kLines> lineGains_{0.8, 0.8, 0.8, 0.8};
+    double lpAlpha_ = 0.5;
+    double lastDecayMs_ = -1.0;
+    double lastDampHz_ = -1.0;
+    double energy_ = 0.0;
     std::array<int, kLines> lineIdx_{};
     std::array<double, kLines> dampState_{};
     std::array<std::vector<float>, 2> apL_{};

@@ -464,9 +464,9 @@ std::unique_ptr<Page> freezePage(Context& ctx) {
     const Axis db{-60.0f, 0.0f};
     auto& g = p.display();
     g.setInsets(40.0f, 18.0f, 8.0f, 18.0f);
-    auto mask = std::make_shared<Trace>(), ghost = std::make_shared<Trace>(), out = std::make_shared<Trace>();
+    auto out = std::make_shared<Trace>();
     g.watch = [&ctx] { return ctx.model.wiredKey(); };
-    g.onPaint = [&ctx, freq, db, mask, ghost, out](visage::Canvas& canvas, Graph& graph) {
+    g.onPaint = [&ctx, freq, db, out](visage::Canvas& canvas, Graph& graph) {
         const Now n = nowOf(ctx), r = ghostOf(ctx);
         hba::kit::drawGrid(canvas, graph, freq, hba::kit::frequencyLines(freq.min, freq.max), db,
                            dbLines(db.min, db.max, 12.0f));
@@ -504,8 +504,6 @@ std::unique_ptr<Page> freezePage(Context& ctx) {
         if (n.sounding)
             stems(r, 0.0f, true);
         stems(n, 0.95f, false);
-        (void)mask;
-        (void)ghost;
         hba::kit::drawCaption(canvas, graph,
                               v.frozen ? "HELD  \xc2\xb7  THE PARTIALS, dB RE THE LOUDEST  \xc2\xb7  THE OUTPUT, dBFS"
                                        : "THE PARTIALS, dB RE THE LOUDEST  \xc2\xb7  THE OUTPUT, dBFS");

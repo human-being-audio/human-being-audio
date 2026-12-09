@@ -217,10 +217,12 @@ struct Engine::Impl {
 
     // Bidirectional wait-free SampleExchange:
     //   userSampleExchange: message thread -> audio thread (dropped/loaded sample)
+    //   frozenRestoreExchange: message thread -> audio thread (session-restored frozen live capture)
     //   liveSnapshotExchange: audio thread -> message thread (pre-allocated slots for Pin Live / Freeze save)
     std::mutex sampleWriteMutex;
     mutable std::mutex snapshotReadMutex;
     hba::dsp::SampleExchange<UserSample> userSampleExchange{};
+    hba::dsp::SampleExchange<UserSample> frozenRestoreExchange{};
     hba::dsp::SampleExchange<UserSample> liveSnapshotExchange{};
     std::atomic<bool> hasLiveSnapshot{false};
     std::atomic<int> requestedHitSlot{-1};
@@ -278,9 +280,25 @@ struct Engine::Impl {
     int controlCounter = 0;
     double motionScale = 1.0;
 
+    // Control-rate cached coefficients & gains (avoids per-sample exp/pow/cos/sin/tanh).
+    double cachedGlideMs = -1.0;
+    double cachedGlideAlpha = 1.0;
+    double cachedSatAmt = -1.0;
+    double cachedSatDrv = 1.0;
+    double cachedSatComp = 1.0;
+    double cachedSatWet = 0.0;
+    double cachedSpaceMix = -1.0;
+    double cachedUpperDry = 1.0;
+    double cachedUpperWet = 0.0;
+    double cachedOutGainDb = -999.0;
+    double cachedOutGainLin = 1.0;
+    double cachedCeilDb = -999.0;
+    double cachedCeilLin = 1.0;
+    double cachedTargetNoteForBp = -999.0;
+    double cachedDynGain = 1.0;
+    hba::dsp::BallisticParams cachedBp{};
+
     // Smoothed meter values
-    double inPeakL = 0.0;
-    double inPeakR = 0.0;
     double outPeakL = 0.0;
     double outPeakR = 0.0;
     double grDb = 0.0;
@@ -375,7 +393,22 @@ struct Engine::Impl {
         modSumsState = {};
         modSends = {};
         controlCounter = 0;
-        inPeakL = inPeakR = outPeakL = outPeakR = grDb = 0.0;
+        cachedGlideMs = -1.0;
+        cachedGlideAlpha = 1.0;
+        cachedSatAmt = -1.0;
+        cachedSatDrv = 1.0;
+        cachedSatComp = 1.0;
+        cachedSatWet = 0.0;
+        cachedSpaceMix = -1.0;
+        cachedUpperDry = 1.0;
+        cachedUpperWet = 0.0;
+        cachedOutGainDb = -999.0;
+        cachedOutGainLin = 1.0;
+        cachedCeilDb = -999.0;
+        cachedCeilLin = 1.0;
+        cachedTargetNoteForBp = -999.0;
+        cachedDynGain = 1.0;
+        outPeakL = outPeakR = grDb = 0.0;
         hasLiveSnapshot.store(false, std::memory_order_release);
         tel = {};
         tel.sampleRate = static_cast<float>(sampleRate);
@@ -539,6 +572,67 @@ struct Engine::Impl {
         modCfg = runModulators(baseParams, routes, curves, tickClock, modSources, motionScale);
         modSumsState = modSums(routes, modSources, modSends);
         played = playedParams(baseParams, modSumsState);
+
+        const double glideMs = std::max(0.0, static_cast<double>(played[ParamId::glideMs]));
+        if (std::abs(glideMs - cachedGlideMs) > 1.0e-4) {
+            cachedGlideMs = glideMs;
+            cachedGlideAlpha =
+                (glideMs <= 0.1) ? 1.0 : (1.0 - std::exp(-kFollowerTimeConstants / (glideMs * 0.001 * sampleRate)));
+        }
+
+        const double satAmt = std::clamp(static_cast<double>(played[ParamId::satDrive]), 0.0, 1.0);
+        if (std::abs(satAmt - cachedSatAmt) > 1.0e-5) {
+            cachedSatAmt = satAmt;
+            if (satAmt > 1.0e-4) {
+                cachedSatDrv = 1.0 + 6.0 * satAmt + 26.0 * satAmt * satAmt;
+                constexpr double kSatRef = 0.155;
+                cachedSatComp = kSatRef / std::max(std::tanh(kSatRef * cachedSatDrv), 1.0e-6);
+                cachedSatWet = std::min(1.0, satAmt * 5.0);
+            } else {
+                cachedSatDrv = 1.0;
+                cachedSatComp = 1.0;
+                cachedSatWet = 0.0;
+            }
+        }
+
+        const double spaceMix = std::clamp(static_cast<double>(played[ParamId::spaceMix]), 0.0, 1.0);
+        if (std::abs(spaceMix - cachedSpaceMix) > 1.0e-5) {
+            cachedSpaceMix = spaceMix;
+            cachedUpperDry = std::cos(spaceMix * 0.40 * kPi);
+            cachedUpperWet = std::sin(spaceMix * 0.50 * kPi) * 1.12;
+        }
+        space.updateControl(static_cast<double>(played[ParamId::spaceDecay]),
+                            static_cast<double>(played[ParamId::spaceDamp]));
+
+        const double outDb = static_cast<double>(played[ParamId::outputGain]);
+        if (std::abs(outDb - cachedOutGainDb) > 1.0e-4) {
+            cachedOutGainDb = outDb;
+            cachedOutGainLin = hba::dsp::dbToGain(outDb);
+        }
+        const double ceilDb = static_cast<double>(played[ParamId::ceiling]);
+        if (std::abs(ceilDb - cachedCeilDb) > 1.0e-4) {
+            cachedCeilDb = ceilDb;
+            cachedCeilLin = hba::dsp::dbToGain(ceilDb);
+        }
+        if (filterGate > 0.0) {
+            const double baseCut = static_cast<double>(played[ParamId::filterCutoff]);
+            const double fusionOct = static_cast<double>(played[ParamId::filterFusion]) * currentFusion * 4.0;
+            const double effCut = std::clamp(baseCut * std::exp2(fusionOct), 20.0, 20000.0);
+            const auto fModel = filterModelAt(played.choice(ParamId::filterModel));
+            filterCoefs.set({fModel, effCut, static_cast<double>(played[ParamId::filterRes]),
+                             static_cast<double>(played[ParamId::filterShape])},
+                            filterRate);
+        }
+        const double effectiveNote = smoothTargetNote + static_cast<double>(pitchBendSemitones);
+        cachedTargetNoteForBp = effectiveNote;
+        cachedBp = played.ballisticParams(bpm, effectiveNote);
+        if (solver.active()) {
+            const double progressU = static_cast<double>(solver.frame()) /
+                                     static_cast<double>(std::max<std::int64_t>(1, solver.totalFrames()));
+            cachedDynGain = ballisticDynamicsGain(progressU, static_cast<double>(played[ParamId::dynamics]));
+        } else {
+            cachedDynGain = ballisticDynamicsGain(1.0, static_cast<double>(played[ParamId::dynamics]));
+        }
     }
 
     void processBlock(const Params& baseParams, const Transport& transport, float* left, float* right, int numSamples,
@@ -552,6 +646,11 @@ struct Engine::Impl {
             for (auto& v : voices)
                 if (v.source == ActiveSource::sample)
                     v.active = false;
+        }
+        if (frozenRestoreExchange.pull()) {
+            const auto& restored = frozenRestoreExchange.current();
+            if (restored.valid())
+                capture.restoreFrozenSample(restored);
         }
 
         // Apply any pending hit history slot selection lock-free.
@@ -585,6 +684,8 @@ struct Engine::Impl {
             static_cast<EnvSource>(baseParams.choice(ParamId::envSource)) == EnvSource::sidechain && scLeft != nullptr;
 
         const double gateAlpha = 1.0 - std::exp(-1.0 / (0.0025 * sampleRate));
+        const double fgAtkAlpha = 1.0 - std::exp(-1.0 / (0.001 * sampleRate));
+        const double fgRelAlpha = 1.0 - std::exp(-1.0 / (0.025 * sampleRate));
         const double dynAlpha = 1.0 - std::exp(-1.0 / (0.0020 * sampleRate));
         const double ringDecay = std::exp(-1.0 / (0.14 * sampleRate));
         const double rmsAlpha = 1.0 - std::exp(-1.0 / (0.018 * sampleRate));
@@ -593,7 +694,6 @@ struct Engine::Impl {
         const double inputGainLin = hba::dsp::dbToGain(static_cast<double>(baseParams[ParamId::inputGain]));
         const double audioThreshLin = hba::dsp::dbToGain(static_cast<double>(baseParams[ParamId::audioThresh]));
 
-        double blockMaxInL = 0.0, blockMaxInR = 0.0;
         double blockMaxOutL = 0.0, blockMaxOutR = 0.0;
         double blockMaxGrDb = 0.0;
 
@@ -617,8 +717,6 @@ struct Engine::Impl {
 
             const double inL = static_cast<double>(left[i]) * inputGainLin;
             const double inR = static_cast<double>(right[i]) * inputGainLin;
-            blockMaxInL = std::max(blockMaxInL, std::abs(inL));
-            blockMaxInR = std::max(blockMaxInR, std::abs(inR));
 
             // Envelope follower (input or sidechain).
             const double envSrcL = envFromSc ? static_cast<double>(scLeft[i]) : inL;
@@ -643,13 +741,10 @@ struct Engine::Impl {
                 static_cast<double>(played[ParamId::targetNote] - baseParams[ParamId::targetNote]);
             const double wantNote = useMidiTarget ? std::clamp(midiTargetNote + targetNoteMod, 24.0, 84.0)
                                                   : static_cast<double>(played[ParamId::targetNote]);
-            const double glideMs = std::max(0.0, static_cast<double>(played[ParamId::glideMs]));
-            if (glideMs <= 0.1) {
+            if (cachedGlideMs <= 0.1)
                 smoothTargetNote = wantNote;
-            } else {
-                const double gAlpha = 1.0 - std::exp(-kFollowerTimeConstants / (glideMs * 0.001 * sampleRate));
-                smoothTargetNote += gAlpha * (wantNote - smoothTargetNote);
-            }
+            else
+                smoothTargetNote += cachedGlideAlpha * (wantNote - smoothTargetNote);
 
             // Trigger & phrase scheduling.
             const auto trigMode = static_cast<TriggerMode>(played.choice(ParamId::trigger));
@@ -704,7 +799,11 @@ struct Engine::Impl {
 
             // Step closed-loop ballistic integrator, MIDI sustain, Beat-1 release tail, or UI hit audition.
             const double effectiveNote = smoothTargetNote + static_cast<double>(pitchBendSemitones);
-            const auto liveBp = played.ballisticParams(bpm, effectiveNote);
+            if (std::abs(effectiveNote - cachedTargetNoteForBp) > 1.0e-3) {
+                cachedTargetNoteForBp = effectiveNote;
+                cachedBp = played.ballisticParams(bpm, effectiveNote);
+            }
+            const auto& liveBp = cachedBp;
             bool phraseSounding = false;
             bool duckingActive = false;
             double activePhase = 0.0;
@@ -713,9 +812,7 @@ struct Engine::Impl {
             if (solver.active()) {
                 phraseSounding = true;
                 duckingActive = true;
-                const double progressU = static_cast<double>(solver.frame()) /
-                                         static_cast<double>(std::max<std::int64_t>(1, solver.totalFrames()));
-                targetDynGain = ballisticDynamicsGain(progressU, static_cast<double>(played[ParamId::dynamics]));
+                targetDynGain = cachedDynGain;
                 const auto st = solver.step(liveBp);
                 currentInstHz = st.instHz;
                 currentFusion = st.fusion;
@@ -748,7 +845,7 @@ struct Engine::Impl {
             } else if (midiSustaining) {
                 phraseSounding = true;
                 duckingActive = true;
-                targetDynGain = ballisticDynamicsGain(1.0, static_cast<double>(played[ParamId::dynamics]));
+                targetDynGain = cachedDynGain;
                 currentInstHz = liveBp.targetHz;
                 currentFusion = hba::dsp::fusionAmountForHz(currentInstHz);
                 activePhase = sustainPhase;
@@ -763,7 +860,7 @@ struct Engine::Impl {
                 sustainPhase += dPh;
             } else if (ringEnv > 1.0e-3) {
                 phraseSounding = true;
-                targetDynGain = ballisticDynamicsGain(1.0, static_cast<double>(played[ParamId::dynamics])) * ringEnv;
+                targetDynGain = cachedDynGain * ringEnv;
                 currentInstHz = ringTargetHz;
                 currentFusion = hba::dsp::fusionAmountForHz(currentInstHz);
                 activePhase = sustainPhase;
@@ -789,11 +886,20 @@ struct Engine::Impl {
             // from leaking into idle dry pass-through or keeping SpaceStage above -90 dBFS).
             phraseGate += gateAlpha * ((phraseSounding ? 1.0 : 0.0) - phraseGate);
             const double fgTarget = (phraseSounding || phraseGate > 1.0e-4) ? 1.0 : 0.0;
-            const double fgAlpha = fgTarget > filterGate ? (1.0 - std::exp(-1.0 / (0.001 * sampleRate)))
-                                                         : (1.0 - std::exp(-1.0 / (0.025 * sampleRate)));
+            const bool fgOpening = (filterGate == 0.0 && fgTarget > 0.0);
+            const double fgAlpha = fgTarget > filterGate ? fgAtkAlpha : fgRelAlpha;
             filterGate += fgAlpha * (fgTarget - filterGate);
             if (filterGate < 1.0e-6)
                 filterGate = 0.0;
+            if (fgOpening && filterGate > 0.0) {
+                const double baseCut = static_cast<double>(played[ParamId::filterCutoff]);
+                const double fusionOct = static_cast<double>(played[ParamId::filterFusion]) * currentFusion * 4.0;
+                const double effCut = std::clamp(baseCut * std::exp2(fusionOct), 20.0, 20000.0);
+                const auto fModel = filterModelAt(played.choice(ParamId::filterModel));
+                filterCoefs.set({fModel, effCut, static_cast<double>(played[ParamId::filterRes]),
+                                 static_cast<double>(played[ParamId::filterShape])},
+                                filterRate);
+            }
 
             // Render active PSOLA grain pool.
             double gL = 0.0;
@@ -888,28 +994,15 @@ struct Engine::Impl {
             double hiL = 0.0;
             double hiR = 0.0;
             if (filterGate > 0.0) {
-                const double baseCut = static_cast<double>(played[ParamId::filterCutoff]);
-                const double fusionOct = static_cast<double>(played[ParamId::filterFusion]) * currentFusion * 4.0;
-                const double effCut = std::clamp(baseCut * std::exp2(fusionOct), 20.0, 20000.0);
-                const auto fModel = filterModelAt(played.choice(ParamId::filterModel));
-                filterCoefs.set({fModel, effCut, static_cast<double>(played[ParamId::filterRes]),
-                                 static_cast<double>(played[ParamId::filterShape])},
-                                filterRate);
-
                 hiL = filterL.process(filterCoefs, snHiL + carrierL, -1.0) * filterGate;
                 hiR = filterR.process(filterCoefs, snHiR + carrierR, +1.0) * filterGate;
 
                 // ADAA2 harmonic glue (zero aliasing) with analytic RMS-preserving drive scaling.
-                const double satAmt = std::clamp(static_cast<double>(played[ParamId::satDrive]), 0.0, 1.0);
-                if (satAmt > 1.0e-4) {
-                    const double drv = 1.0 + 6.0 * satAmt + 26.0 * satAmt * satAmt;
-                    constexpr double kSatRef = 0.155;
-                    const double comp = kSatRef / std::max(std::tanh(kSatRef * drv), 1.0e-6);
-                    const double wet = std::min(1.0, satAmt * 5.0);
-                    const double sL = satL.process(hiL * drv) * comp;
-                    const double sR = satR.process(hiR * drv) * comp;
-                    hiL += wet * (sL - hiL);
-                    hiR += wet * (sR - hiR);
+                if (cachedSatAmt > 1.0e-4) {
+                    const double sL = satL.process(hiL * cachedSatDrv) * cachedSatComp;
+                    const double sR = satR.process(hiR * cachedSatDrv) * cachedSatComp;
+                    hiL += cachedSatWet * (sL - hiL);
+                    hiR += cachedSatWet * (sR - hiR);
                 } else {
                     (void)satL.process(hiL);
                     (void)satR.process(hiR);
@@ -934,17 +1027,16 @@ struct Engine::Impl {
             }
 
             // Stereo diffusion space fed by upper ballistic band (rings cleanly across Beat 1 drop!).
-            const double spaceMix = std::clamp(static_cast<double>(played[ParamId::spaceMix]), 0.0, 1.0);
             double spL = 0.0;
             double spR = 0.0;
-            space.process(hiL, hiR, static_cast<double>(played[ParamId::spaceDecay]),
-                          static_cast<double>(played[ParamId::spaceDamp]), spL, spR);
+            if (cachedSpaceMix > 1.0e-5)
+                space.process(hiL, hiR, spL, spR);
+            else if (!space.isQuiet())
+                space.process(0.0, 0.0, spL, spR);
 
             // Sub band: 100% mono phase-locked anchor when subLock is enabled.
-            const double upperDry = std::cos(spaceMix * 0.40 * kPi);
-            const double upperWet = std::sin(spaceMix * 0.50 * kPi) * 1.12;
-            double upperL = hiL * upperDry + spL * upperWet;
-            double upperR = hiR * upperDry + spR * upperWet;
+            double upperL = hiL * cachedUpperDry + spL * cachedUpperWet;
+            double upperR = hiR * cachedUpperDry + spR * cachedUpperWet;
             double lowL = snLowL;
             double lowR = snLowR;
             if (played.flag(ParamId::subLock)) {
@@ -980,14 +1072,12 @@ struct Engine::Impl {
             double outL = inL * dryGain + wetL * mix;
             double outR = inR * dryGain + wetR * mix;
 
-            const double outGain = hba::dsp::dbToGain(static_cast<double>(played[ParamId::outputGain]));
-            outL *= outGain;
-            outR *= outGain;
+            outL *= cachedOutGainLin;
+            outR *= cachedOutGainLin;
 
             // Zero-latency linked C^2 output safety ceiling.
             if (played.flag(ParamId::limit)) {
-                const double ceilLin = hba::dsp::dbToGain(static_cast<double>(played[ParamId::ceiling]));
-                const double gain = hba::dsp::softClipLinked(outL, outR, 0.85 * ceilLin, ceilLin);
+                const double gain = hba::dsp::softClipLinked(outL, outR, 0.85 * cachedCeilLin, cachedCeilLin);
                 if (gain < 0.9999) {
                     const double gr = -hba::dsp::gainToDb(std::max(gain, 1.0e-6));
                     blockMaxGrDb = std::max(blockMaxGrDb, gr);
@@ -1015,8 +1105,6 @@ struct Engine::Impl {
         }
 
         const double blockDecay = std::pow(meterDecay, static_cast<double>(numSamples));
-        inPeakL = std::max(blockMaxInL, inPeakL * blockDecay);
-        inPeakR = std::max(blockMaxInR, inPeakR * blockDecay);
         outPeakL = std::max(blockMaxOutL, outPeakL * blockDecay);
         outPeakR = std::max(blockMaxOutR, outPeakR * blockDecay);
         grDb = std::max(blockMaxGrDb, grDb * blockDecay);
@@ -1038,7 +1126,6 @@ struct Engine::Impl {
         tel.fusion = static_cast<float>(currentFusion);
         tel.targetHz = static_cast<float>(resolvedTargetHz(smoothTargetNote + static_cast<double>(pitchBendSemitones),
                                                            static_cast<double>(played[ParamId::fineTune])));
-        tel.targetHits = solver.targetHits();
         tel.landingErrMs = static_cast<float>(lastLandingErrMs);
         tel.capturedLive = capture.hasLiveHit();
         tel.hasUserSample = hasUserSample();
@@ -1058,9 +1145,6 @@ struct Engine::Impl {
             tel.hitWave = kit.wavePreview(played.choice(ParamId::kitHit));
 
         tel.envLevel = static_cast<float>(std::clamp(envFollower, 0.0, 1.0));
-        tel.duckGain = static_cast<float>(1.0 - static_cast<double>(played[ParamId::dryDuck]) * phraseGate);
-        tel.inPeakL = static_cast<float>(inPeakL);
-        tel.inPeakR = static_cast<float>(inPeakR);
         tel.outPeakL = static_cast<float>(outPeakL);
         tel.outPeakR = static_cast<float>(outPeakR);
         tel.gainReductionDb = static_cast<float>(grDb);
@@ -1109,14 +1193,29 @@ void Engine::clearUserSample() {
 }
 
 void Engine::restoreFrozenLiveSample(const UserSample& sample) {
-    impl_->capture.restoreFrozenSample(sample);
-    const std::lock_guard<std::mutex> lock(impl_->snapshotReadMutex);
-    auto& w = impl_->liveSnapshotExchange.writable();
-    if (impl_->capture.copyActiveTo(w)) {
-        impl_->liveSnapshotExchange.publish();
-        (void)impl_->liveSnapshotExchange.pull();
-        impl_->hasLiveSnapshot.store(true, std::memory_order_release);
+    if (!sample.valid())
+        return;
+    const std::lock_guard<std::mutex> lock(impl_->sampleWriteMutex);
+    const double dstSr = std::max(impl_->sampleRate, 8000.0);
+    const double srcSr = std::max(sample.sampleRate, 8000.0);
+    UserSample resampled = sample;
+    if (std::abs(srcSr - dstSr) > 1.0) {
+        const double ratio = srcSr / dstSr;
+        const int maxOut = std::max(64, impl_->capture.hitLength());
+        const int outFrames =
+            std::clamp(static_cast<int>(std::llround(static_cast<double>(sample.frames()) / ratio)), 64, maxOut);
+        resampled.left.assign(static_cast<std::size_t>(outFrames), 0.0f);
+        resampled.right.assign(static_cast<std::size_t>(outFrames), 0.0f);
+        for (int i = 0; i < outFrames; ++i) {
+            double l = 0.0, r = 0.0;
+            sample.readHermite(static_cast<double>(i) * ratio, l, r);
+            resampled.left[static_cast<std::size_t>(i)] = static_cast<float>(l);
+            resampled.right[static_cast<std::size_t>(i)] = static_cast<float>(r);
+        }
+        resampled.sampleRate = dstSr;
     }
+    impl_->frozenRestoreExchange.writable() = std::move(resampled);
+    impl_->frozenRestoreExchange.publish();
 }
 
 bool Engine::copyActiveLiveSample(UserSample& out) const {
@@ -1207,7 +1306,8 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     }
     const double spaceTail = SpaceStage::tailSecondsFor(maxSpaceMix, maxDecayMs);
     const auto relMode = static_cast<ReleaseMode>(params.choice(ParamId::releaseMode));
-    const double relTail = relMode == ReleaseMode::ring ? 0.50 : (relMode == ReleaseMode::snap ? 0.35 : 0.30);
+    // ReleaseMode::ring decays ringEnv = exp(-t / 0.14) down to 1e-3 (0.967 s) plus 25 ms filterGate decay to -90 dBFS.
+    const double relTail = relMode == ReleaseMode::ring ? 1.30 : (relMode == ReleaseMode::snap ? 0.35 : 0.30);
     return std::max(0.35, spaceTail + relTail);
 }
 

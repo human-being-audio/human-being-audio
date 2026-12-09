@@ -143,8 +143,8 @@ template <int NumChannels, int QueueSize, int HistorySize, int FftOrder, int Spe
         std::fill(fftBufferR_.begin() + kFftSize, fftBufferR_.end(), 0.0f);
         window_.multiplyWithWindowingTable(fftBufferL_.data(), static_cast<std::size_t>(kFftSize));
         window_.multiplyWithWindowingTable(fftBufferR_.data(), static_cast<std::size_t>(kFftSize));
-        fft_.performFrequencyOnlyForwardTransform(fftBufferL_.data());
-        fft_.performFrequencyOnlyForwardTransform(fftBufferR_.data());
+        fft_.performFrequencyOnlyForwardTransform(fftBufferL_.data(), true);
+        fft_.performFrequencyOnlyForwardTransform(fftBufferR_.data(), true);
 
         constexpr float scale = 4.0f / static_cast<float>(kFftSize);
         const double safeSr = sampleRate > 1000.0 ? sampleRate : 48000.0;

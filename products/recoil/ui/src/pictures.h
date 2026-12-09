@@ -36,7 +36,6 @@ std::vector<hba::kit::GridLine> filterDbLines();
 std::vector<hba::kit::GridLine> trajHzLines();
 std::string hzText(double hz);
 std::string msText(double ms);
-float spectrumAt(const std::array<float, Visuals::kSpectrumBands>& bands, float hz);
 
 struct Pictures {
     Shape shape = Shape::accel;

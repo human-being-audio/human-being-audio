@@ -59,10 +59,13 @@ class Telemetry {
     // Audio thread, bypassed: the editor shows Cutline stopped (no playhead, nothing sounding) and stops redrawing
     // every frame. Never blocks; a skipped update is made by the next bypassed block.
     void markStopped() noexcept {
+        heldPeakL_ = heldPeakR_ = 0.0f;
         const juce::SpinLock::ScopedTryLockType scoped(lock_);
         if (!scoped.isLocked())
             return;
         snapshot_.playing = false;
+        snapshot_.laneFlash.fill(0.0f);
+        snapshot_.peakLeft = snapshot_.peakRight = 0.0f;
     }
 
     // Message thread: copies latest snapshot for rendering and resets the held peaks. The slicer plan is copied only

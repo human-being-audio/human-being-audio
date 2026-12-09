@@ -76,7 +76,6 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFa
 
 void Engine::reset() noexcept HBA_NONBLOCKING {
     triggerSeq_ = 0;
-    newest_ = -1;
     for (auto& v : voices_)
         v = {};
     ownPpq_ = 0.0;
@@ -183,7 +182,14 @@ void Engine::voiceSources(const Voice& v, ModSourceValues& s, bool envelopes) co
 }
 
 const Engine::Voice* Engine::newestVoice() const noexcept HBA_NONBLOCKING {
-    return newest_ >= 0 ? &voices_[static_cast<std::size_t>(newest_)] : nullptr;
+    const Voice* best = nullptr;
+    for (const auto& v : voices_) {
+        if (!v.active)
+            continue;
+        if (best == nullptr || v.triggerId > best->triggerId)
+            best = &v;
+    }
+    return best;
 }
 
 // What a voice reads every sample, from its tone values (the parameters, their routes applied), the Metal its
@@ -339,8 +345,12 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     const Voice* newest = newestVoice();
     ModSourceValues blockSources = macroValues_;
     blockSources[src(ModSource::lfo)] = lfoValue_;
-    if (newest != nullptr)
+    if (newest != nullptr) {
         voiceSources(*newest, blockSources, true);
+    } else {
+        blockSources[src(ModSource::env1)] = envelopeValue(curves_[0], 1.0);
+        blockSources[src(ModSource::env2)] = envelopeValue(curves_[1], 1.0);
+    }
     const auto blockSums = modSums(routes_, blockSources);
     std::array<double, kModDestCount> blockPlayed{};
     for (std::size_t d = 0; d < kModDests.size(); ++d)
@@ -819,8 +829,12 @@ void Engine::publishModulation(const Params& params, const std::array<double, kM
     const Voice* newest = newestVoice();
     ModSourceValues s = macroValues_;
     s[src(ModSource::lfo)] = lfoValue_;
-    if (newest != nullptr)
+    if (newest != nullptr) {
         voiceSources(*newest, s, true);
+    } else {
+        s[src(ModSource::env1)] = envelopeValue(curves_[0], 1.0);
+        s[src(ModSource::env2)] = envelopeValue(curves_[1], 1.0);
+    }
     modSums(routes_, s, telemetry_.route);
     for (std::size_t k = 0; k < s.size(); ++k)
         telemetry_.source[k] = static_cast<float>(s[k]);

@@ -725,18 +725,21 @@ class Stage final : public Panel {
         case Focus::sub: { // the sub-anchor's floor through the crossover's low side, 20..200 Hz
             out.resize(1);
             auto& d = line(0);
+            const auto path = PathCoefs::make(n);
             for (int k = 0; k < kN; ++k) {
                 const double hz = 20.0 * std::pow(10.0, u(k));
-                put(d, k, subFloor(n, hz) * pathAt(n, hz).sub, -0.06, 1.1);
+                put(d, k, subFloor(n, hz) * path.at(hz).sub, -0.06, 1.1);
             }
             break;
         }
         case Focus::shape: { // the filter's response, 20 Hz..20 kHz in dB
             out.resize(1);
             auto& d = line(0);
+            const double sr = n.sampleRate > 1000.0 ? n.sampleRate : 48000.0;
+            const auto coefs = manifold::filterCoefs(played, sr);
             for (int k = 0; k < kN; ++k) {
                 const double hz = 20.0 * std::pow(1000.0, u(k));
-                const double g = std::abs(manifold::filterResponse(played, hz, n.sampleRate));
+                const double g = std::abs(manifold::filterResponse(coefs, hz, sr));
                 put(d, k, 20.0 * std::log10(std::max(1.0e-6, g)), -36.0, 18.0);
             }
             break;

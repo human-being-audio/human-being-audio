@@ -20,7 +20,8 @@ inline constexpr std::array<hba::core::ParamHelp, 121> kParamHelp{{
     {"macro8", "Drives the eighth programmable performance macro across its matrix routes."},
 
     // Morph Field & Cross-Feedback Topology
-    {"morph", "Blends continuously between the left/right or A-B / C-D node pairs across the arena."},
+    {"morph",
+     "Transforms geometry, harmonic ratios, delay constellations, and engine character across all four nodes."},
     {"swirl", "Intensifies quadrature phase coupling and cross-node stereo animation across all four nodes."},
     {"topology", "Wires Nodes A, B, C, and D in Serial, Dual parallel, Quad parallel, or Cross-matrix flow."},
     {"fbBtoA", "Sends bipolar feedback from Node B back into Node A through saturating protection."},
@@ -94,7 +95,7 @@ inline constexpr std::array<hba::core::ParamHelp, 121> kParamHelp{{
     {"inputGain", "Trims the stereo input level entering the four-node feedback network in decibels."},
     {"limit", "Engages protective soft peak limiting at the stereo output ceiling."},
     {"ceiling", "Sets the maximum output peak ceiling of the protective limiter in decibels."},
-    {"glide", "Smooths MIDI note-tracking transitions for tuned filter and cavity pitches in milliseconds."},
+    {"glide", "Smooths MIDI Key modulation transitions in milliseconds."},
 
     // Mod 1..4
     {"mod1On", "Enables or mutes Motion modulator 1 without clearing its matrix routes."},

@@ -157,11 +157,33 @@ struct Context {
             shownMenu = menu;
         menu.show(&anchor, at);
     }
+    void showMenu(visage::PopupMenu& menu, visage::Frame& anchor) {
+        if (keepMenus)
+            shownMenu = menu;
+        menu.show(&anchor);
+    }
 
     // Type a value or a name over a frame: one shared text field at `anchor`'s local bounds.
-    std::function<void(visage::Frame& anchor, float x, float y, float w, float h, const std::string& text,
-                       float designSize, std::function<void(const std::string&)> commit)>
-        editText;
+    struct EditTextOp {
+        std::function<void(visage::Frame&, float, float, float, float, const std::string&, float,
+                           std::function<void(const std::string&)>, bool)>
+            fn;
+        explicit operator bool() const noexcept { return static_cast<bool>(fn); }
+        void operator()(visage::Frame& anchor, float x, float y, float w, float h, const std::string& text,
+                        float designSize, std::function<void(const std::string&)> commit,
+                        bool commitUnchanged = false) const {
+            fn(anchor, x, y, w, h, text, designSize, std::move(commit), commitUnchanged);
+        }
+        EditTextOp& operator=(std::nullptr_t) noexcept {
+            fn = nullptr;
+            return *this;
+        }
+        template <typename F> EditTextOp& operator=(F&& f) {
+            fn = std::forward<F>(f);
+            return *this;
+        }
+    };
+    EditTextOp editText;
     std::function<void()> showMatrix;
     // Opens the response editor on `source`'s routes, with `slot` selected (-1: its first).
     std::function<void(int source, int slot)> openMapping;

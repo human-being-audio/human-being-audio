@@ -32,7 +32,7 @@ macOS)
 Linux)
     window_manager="$release/../../cmake/with-window-manager.sh"
     if [[ -n $standalone ]]; then
-        xvfb-run -a "$window_manager" /usr/bin/python3 "$release/standalone-linux.py" "$standalone"
+        xvfb-run -a "$window_manager" /usr/bin/python3 "$release/standalone-linux.py" "$standalone" "$name"
     fi
     xvfb-run -a "$window_manager" bash "$release/pluginval.sh" "$vst3"
     if [[ -n $clap ]]; then

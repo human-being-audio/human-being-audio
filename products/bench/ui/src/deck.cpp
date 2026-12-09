@@ -240,12 +240,18 @@ std::unique_ptr<Page> lanePage(Context& ctx, int lane) {
     g.setInsets(30.0f, 22.0f, 14.0f, 20.0f);
     const auto trace1 = std::make_shared<Trace>();
     const auto trace2 = std::make_shared<Trace>();
+    struct LutTableCache {
+        bool valid = false;
+        std::uint64_t rev = 0;
+        LutAdaa2Table table{};
+    };
+    const auto lutCache = std::make_shared<LutTableCache>();
     const Axis unitAxis{0.0f, 1.0f};
     const Axis freqAxis{35.0f, 16000.0f, true};
     const Axis dbAxis{-24.0f, 24.0f};
 
-    g.onPaint = [&ctx, lane, mod1, amt1, tone1, char1, mod2, amt2, tone2, char2, trace1, trace2, unitAxis, freqAxis,
-                 dbAxis](visage::Canvas& canvas, Graph& graph) {
+    g.onPaint = [&ctx, lane, mod1, amt1, tone1, char1, mod2, amt2, tone2, char2, trace1, trace2, lutCache, unitAxis,
+                 freqAxis, dbAxis](visage::Canvas& canvas, Graph& graph) {
         const auto& v = ctx.model.visuals();
         const auto k1 = static_cast<ModuleKind>(std::clamp(choiceIndex(ctx, mod1), 0, 11));
         const auto k2 = static_cast<ModuleKind>(std::clamp(choiceIndex(ctx, mod2), 0, 11));
@@ -287,8 +293,13 @@ std::unique_ptr<Page> lanePage(Context& ctx, int lane) {
             hba::kit::drawGrid(canvas, graph, biAxis,
                                {{-0.5f, "-0.5", false}, {0.0f, "0", true}, {0.5f, "+0.5", false}}, biAxis,
                                {{-0.5f, "-0.5", false}, {0.0f, "0", true}, {0.5f, "+0.5", false}});
-            LutAdaa2Table table;
-            table.build(ctx.model.lutCurve());
+            const std::uint64_t rev = ctx.model.lutRevision();
+            if (!lutCache->valid || lutCache->rev != rev) {
+                lutCache->table.build(ctx.model.lutCurve());
+                lutCache->rev = rev;
+                lutCache->valid = true;
+            }
+            const auto& table = lutCache->table;
             const float useA = (k1 == ModuleKind::lutAdaa) ? a1 : a2;
             const float useT = (k1 == ModuleKind::lutAdaa) ? t1 : t2;
             const float useC = (k1 == ModuleKind::lutAdaa) ? c1 : c2;
@@ -395,8 +406,7 @@ class LutLabCanvas final : public Panel {
     void tick() override {
         const auto& v = context_.model.visuals();
         const float key = static_cast<float>(context_.model.lutRevision()) * 17.0f +
-                          context_.model.get(ParamId::curveDrive) * 7.0f +
-                          (v.sounding ? (v.lutProbeIn * 31.0f + v.lutProbeOut * 29.0f) : 0.0f);
+                          context_.model.get(ParamId::curveDrive) * 7.0f + (v.sounding ? (v.lutProbeIn * 31.0f) : 0.0f);
         if (std::abs(key - lastKey_) > 1.0e-4f || v.sounding != lastSounding_) {
             lastKey_ = key;
             lastSounding_ = v.sounding;
@@ -564,9 +574,14 @@ class LutLabCanvas final : public Panel {
         canvas.setColor(t.inkA(0.14f));
         canvas.stroke(diag, 0.0f, 0.0f, w, h, 1.0f);
 
-        // Exact compiled LutAdaa2Table curve
-        LutAdaa2Table table;
-        table.build(curve);
+        // Exact compiled LutAdaa2Table curve (cached per lutRevision)
+        const std::uint64_t rev = context_.model.lutRevision();
+        if (!lutTableValid_ || cachedLutRev_ != rev) {
+            cachedTable_.build(curve);
+            cachedLutRev_ = rev;
+            lutTableValid_ = true;
+        }
+        const auto& table = cachedTable_;
         visage::Path path;
         for (int i = 0; i <= 128; ++i) {
             const float nx = static_cast<float>(i) / 128.0f;
@@ -648,6 +663,9 @@ class LutLabCanvas final : public Panel {
     float lastKey_ = -1.0f;
     bool lastSounding_ = false;
     MapCurve dragStartCurve_{};
+    bool lutTableValid_ = false;
+    std::uint64_t cachedLutRev_ = 0;
+    LutAdaa2Table cachedTable_{};
 };
 
 std::unique_ptr<Page> lutLabPage(Context& ctx) {

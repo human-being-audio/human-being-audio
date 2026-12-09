@@ -29,3 +29,9 @@ if(TARGET ts_ui)
             COMMAND ts-ui-snapshot --script "${script}" --no-shots "${PROJECT_SOURCE_DIR}/presets/00-init.json")
     endforeach()
 endif()
+
+if(TS_BUILD_PLUGIN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_test(NAME tessera-editor-renders
+        COMMAND /usr/bin/python3 "${PROJECT_SOURCE_DIR}/../../factory/release/standalone-linux.py"
+                "$<TARGET_FILE:Tessera_Standalone>")
+endif()

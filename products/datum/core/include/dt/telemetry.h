@@ -33,9 +33,6 @@ struct TelemetrySnapshot {
     float peakL = 0.0f;
     float peakR = 0.0f;
     float truePeakDb = -60.0f;
-    float rmsDb = -60.0f;
-    float crestDb = 0.0f;
-    float dcPercent = 0.0f;
     float limiterGrDb = 0.0f;
 
     // Sub-Link: the live sidechain's alignment.
@@ -45,8 +42,6 @@ struct TelemetrySnapshot {
     float scRootHz = 0.0f;
 
     int activeVoices = 0;
-    int lastSlot = 0;
-    int lastMidiNote = 36;
     int currentSeqStep = -1;
     // The gate: true while any voice sounds.
     bool sounding = false;
@@ -56,7 +51,6 @@ struct TelemetrySnapshot {
 
     std::array<float, kScopePoints> kickScope{};
     std::array<float, kScopePoints> scScope{};
-    std::array<float, kScopePoints> sumScope{};
     // The hit the scopes above were captured after. A newer hit replaces `hit` at once, but the scopes only when its
     // 180 ms capture finishes (a hit sooner than that restarts it): Sub-Link's Match solves for this one.
     HitReport scopeHit{};
@@ -68,27 +62,10 @@ struct TelemetrySnapshot {
     // Every source's level (the newest voice's for per-hit sources), every route's send now.
     std::array<float, kModSourceCount> source{};
     std::array<float, kModSlotCount> route{};
-    // Env 1, Env 2 (the newest voice's) and the LFO: phase 0..1 and what each sends.
+    // Env 1, Env 2 (the newest voice's) and the LFO: phase 0..1.
     std::array<float, kModulatorCount> modPhase{};
-    std::array<float, kModulatorCount> modValue{};
     HitReport hit{};
 };
 static_assert(std::is_trivially_copyable_v<TelemetrySnapshot>);
-
-// One hit rendered off-line for the stage's picture (the live engine's chain, the newest settings).
-struct PreviewSnapshot {
-    std::array<float, kScopePoints> subWave{};
-    std::array<float, kScopePoints> bodyWave{};
-    std::array<float, kScopePoints> clickWave{};
-    std::array<float, kScopePoints> sumWave{};
-    std::array<float, kScopePoints> pitchNorm{};
-    float effectiveLengthMs = 145.0f;
-    float truePeakDb = -60.0f;
-    float rmsDb = -60.0f;
-    float crestDb = 0.0f;
-    float dcPercent = 0.0f;
-    float zeroCrossNorm = 1.0f;
-};
-static_assert(std::is_trivially_copyable_v<PreviewSnapshot>);
 
 } // namespace dt

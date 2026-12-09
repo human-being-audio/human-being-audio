@@ -20,13 +20,14 @@ PluginProcessor::PluginProcessor()
       state(*this, nullptr, "TorusGlide", makeParameterLayout()),
       curves(state, defaultModCurves(), juce::Identifier("TorusGlideModCurves"), true), matrix(state),
       modulation(state), presets(state, curves, matrix, modulation), values_(state) {
-    for (const auto& s : kParamSpecs)
-        state.addParameterListener(std::string(s.key), this);
+    presets.setPackGuard(&restoringState_, &pendingPack_);
+    state.addParameterListener(kQualityId, this);
+    state.addParameterListener(kVoicingPackId, this);
 }
 
 PluginProcessor::~PluginProcessor() {
-    for (const auto& s : kParamSpecs)
-        state.removeParameterListener(std::string(s.key), this);
+    state.removeParameterListener(kQualityId, this);
+    state.removeParameterListener(kVoicingPackId, this);
     cancelPendingUpdate();
 }
 
@@ -67,23 +68,25 @@ void PluginProcessor::prepareEngine() {
     setLatencySamples(engine_.latencySamples());
 }
 
+void PluginProcessor::scheduleAsync() {
+    const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+    if (mm == nullptr || mm->isThisTheMessageThread())
+        handleAsyncUpdate();
+    else
+        triggerAsyncUpdate();
+}
+
 // Called on whichever thread changed the parameter (automation: the audio thread). The resample is not invalidated
 // here: PluginModel makes it stale once what is set has moved on and held still.
 void PluginProcessor::parameterChanged(const juce::String& id, float value) {
-    const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
-    const bool onMessageThread = mm != nullptr && mm->isThisTheMessageThread();
+    if (restoringState_.load(std::memory_order_relaxed))
+        return;
     if (id == kQualityId) {
         pendingPrepare_.store(true, std::memory_order_release);
-        if (onMessageThread)
-            handleAsyncUpdate();
-        else
-            triggerAsyncUpdate();
-    } else if (id == kVoicingPackId && !restoringState_.load(std::memory_order_relaxed)) {
+        scheduleAsync();
+    } else if (id == kVoicingPackId) {
         pendingPack_.store(static_cast<int>(std::lround(value)), std::memory_order_release);
-        if (onMessageThread)
-            handleAsyncUpdate();
-        else
-            triggerAsyncUpdate();
+        scheduleAsync();
     }
 }
 
@@ -155,11 +158,19 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message, bool allowKey
     midiParser_.process(message, Sink{engine_, lastNote_, allowKeySwitch});
 }
 
-// A learned controller moves its parameter while bypassed too; the rest is JUCE's own bypass.
+// A learned controller moves its parameter while bypassed too; emit MPE all-notes-off and clear meters.
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
     juce::AudioProcessor::processBlockBypassed(buffer, midi);
+    engine_.flushBypass(&outMidi_);
+    for (int i = 0; i < outMidi_.count; ++i) {
+        const auto& ev = outMidi_.events[static_cast<std::size_t>(i)];
+        if (ev.size > 0 && ev.size <= 3)
+            midi.addEvent(ev.data, ev.size, 0);
+    }
+    published_ = engine_.telemetry();
+    telemetry.publish(published_);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
@@ -213,7 +224,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     generatedMidi_.clear();
     // The meter covers the whole host block: the engine reports each slice (split at MIDI events and at
     // kMaxRenderFrames), and the peaks, the RMS and the limiter's reduction are gathered across them.
-    float peakL = 0.0f, peakR = 0.0f, subPeak = 0.0f, gainReductionDb = 0.0f, limiterGain = 1.0f;
+    float peakL = 0.0f, peakR = 0.0f, gainReductionDb = 0.0f, limiterGain = 1.0f;
     double squares = 0.0;
     int rendered = 0;
     // At most kMaxRenderFrames per engine call: one call's MPE output (a bend and a
@@ -228,7 +239,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             const auto& slice = engine_.telemetry();
             peakL = std::max(peakL, slice.peakL);
             peakR = std::max(peakR, slice.peakR);
-            subPeak = std::max(subPeak, slice.subPeak);
             gainReductionDb = std::max(gainReductionDb, slice.gainReductionDb);
             limiterGain = std::min(limiterGain, slice.limiterGain);
             squares += static_cast<double>(slice.rmsLevel) * static_cast<double>(slice.rmsLevel) * count;
@@ -247,7 +257,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     published_ = engine_.telemetry();
     published_.peakL = peakL;
     published_.peakR = peakR;
-    published_.subPeak = subPeak;
     published_.gainReductionDb = gainReductionDb;
     published_.limiterGain = limiterGain;
     published_.rmsLevel = rendered > 0 ? static_cast<float>(std::sqrt(squares / rendered)) : 0.0f;
@@ -285,6 +294,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         }
     }
     restoringState_.store(true, std::memory_order_relaxed);
+    pendingPack_.store(-1, std::memory_order_release);
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();
@@ -294,6 +304,8 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     resampler.invalidate();
     history = {}; // undo and A/B belong to the session that was replaced
     restoringState_.store(false, std::memory_order_relaxed);
+    pendingPrepare_.store(true, std::memory_order_release);
+    scheduleAsync();
 }
 
 } // namespace tg

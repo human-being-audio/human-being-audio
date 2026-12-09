@@ -150,6 +150,22 @@ public:
         return peak;
     }
 
+    double processMono(double sample) noexcept HBA_NONBLOCKING {
+        pos_ = pos_ + 1 == kWidth ? 0 : pos_ + 1;
+        const std::size_t w = static_cast<std::size_t>(pos_);
+        auto& h = history_[0];
+        h[w] = h[w + kWidth] = static_cast<float>(std::isfinite(sample) ? sample : 0.0);
+        const float* window = h.data() + w + 1;
+        float peak = std::abs(window[kWidth - 1 - kDelay]);
+        for (const auto& phase : taps_) {
+            float v = 0.0f;
+            for (std::size_t j = 0; j < kWidth; ++j)
+                v += phase[j] * window[j];
+            peak = std::max(peak, std::abs(v));
+        }
+        return peak;
+    }
+
 private:
     std::array<std::array<float, kWidth>, kPhases - 1> taps_ {};
     std::array<std::array<float, 2 * kWidth + 1>, 2> history_ {};

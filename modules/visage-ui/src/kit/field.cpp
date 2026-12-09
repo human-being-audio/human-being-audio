@@ -31,7 +31,7 @@ void EditField::style(float designSize) {
 }
 
 void EditField::open(visage::Frame& anchor, float x, float y, float w, float h, const std::string& text,
-                     float designSize, std::function<void(const std::string&)> commit) {
+                     float designSize, std::function<void(const std::string&)> commit, bool commitUnchanged) {
     if (open_)
         finish(true);
     if (parent() != &anchor) {
@@ -40,6 +40,7 @@ void EditField::open(visage::Frame& anchor, float x, float y, float w, float h, 
         anchor.addChild(this);
     }
     persistent_ = false;
+    commitUnchanged_ = commitUnchanged;
     commit_ = std::move(commit);
     style(designSize);
     setBounds(x, y, w, h);
@@ -85,9 +86,11 @@ void EditField::finish(bool commit) {
     open_ = false;
     auto done = std::move(commit_);
     commit_ = nullptr;
+    const bool allowSame = commitUnchanged_;
+    commitUnchanged_ = false;
     const std::string typed = text().toUtf8();
     setVisible(false);
-    if (commit && done && typed != opened_)
+    if (commit && done && (allowSame || typed != opened_))
         done(typed);
 }
 

@@ -7,6 +7,7 @@
 #include "hl/ui/model.h"
 
 #include <hba/core/hash.h>
+#include <hba/core/note_name.h>
 #include <hba/kit/anim.h>
 #include <hba/kit/context.h>
 #include <hba/kit/text.h>
@@ -48,11 +49,7 @@ inline unsigned sliceColorArgb(float depth01, float proximity01, float energy01)
     return hba::kit::oklchArgb(hue, L, C);
 }
 
-inline std::string midiNoteName(int midi) {
-    static constexpr const char* kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    const int m = std::clamp(midi, 0, 127);
-    return std::string(kNames[m % 12]) + std::to_string((m / 12) - 1);
-}
+inline std::string midiNoteName(int midi) { return hba::core::midiNoteName(std::clamp(midi, 0, 127)); }
 
 class Key : public hba::core::Fnv1a {
   public:

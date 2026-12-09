@@ -25,7 +25,7 @@ PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
         params_[i] = processor_.state.getParameter(std::string(kParams[i].key));
 }
 
-PluginModel::~PluginModel() { processor_.engine().setTouchPlayState(false, 0.5f, 0.5f, 60); }
+PluginModel::~PluginModel() { processor_.engine().setTouchPlayState(false, 60); }
 
 float PluginModel::get(ParamId id) const {
     const auto idx = static_cast<std::size_t>(id);
@@ -135,33 +135,18 @@ bool PluginModel::setShapeLibrary(const hba::kit::ShapeLibrary& lib) { return li
 void PluginModel::refreshVisuals() {
     visuals_ = processor_.telemetry.read();
     invalidateRest();
-    if (pendingDragLaunch_ && processor_.bouncer.state() == ui::BounceState::ready) {
-        pendingDragLaunch_ = false;
-        const auto wav = processor_.bouncer.file();
-        if (wav.existsAsFile())
-            hba::host::dragExternalFile(wav, dragSource_);
-    } else if (pendingDragLaunch_ && processor_.bouncer.state() == ui::BounceState::failed) {
-        pendingDragLaunch_ = false;
-    }
 }
 
-void PluginModel::setTouchPlay(bool active, float x, float y, int midiNote, int chordMode) {
-    processor_.engine().setTouchPlayState(active, x, y, midiNote, chordMode);
+void PluginModel::setTouchPlay(bool active, int midiNote, int chordMode) {
+    processor_.engine().setTouchPlayState(active, midiNote, chordMode);
 }
 
-void PluginModel::startWavDrag() {
+void PluginModel::prepareWavBounce(bool force) {
     const auto st = processor_.bouncer.state();
-    if (st == ui::BounceState::ready) {
-        const auto wav = processor_.bouncer.file();
-        if (wav.existsAsFile()) {
-            hba::host::dragExternalFile(wav, dragSource_);
-            return;
-        }
-    }
-    if (st == ui::BounceState::rendering) {
-        pendingDragLaunch_ = true;
+    if (st == ui::BounceState::rendering)
         return;
-    }
+    if (!force && st == ui::BounceState::ready && processor_.bouncer.file().existsAsFile())
+        return;
     BounceRequest req;
     req.params = processor_.currentParams();
     req.routes = processor_.modulation.routes();
@@ -170,8 +155,15 @@ void PluginModel::startWavDrag() {
     req.bpm = processor_.lastBpm();
     const int qStep = processor_.renderQuality.played(req.params.choice(ParamId::quality), true);
     req.oversampling = kQualityFactors[static_cast<std::size_t>(qStep)];
-    pendingDragLaunch_ = true;
     processor_.bouncer.start(req, processor_.presets.currentName());
+}
+
+void PluginModel::startWavDrag() {
+    if (processor_.bouncer.state() != ui::BounceState::ready)
+        return;
+    const auto wav = processor_.bouncer.file();
+    if (wav.existsAsFile())
+        hba::host::dragExternalFile(wav, dragSource_);
 }
 
 bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {

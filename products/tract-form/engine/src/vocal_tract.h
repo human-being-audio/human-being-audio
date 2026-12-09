@@ -214,6 +214,36 @@ class ZPlaneCavity {
     hba::dsp::Ramp gain_{};
 };
 
+// Precomputed control-rate vocal tract coefficients shared across Pre/Post pairs.
+struct VocalTractTargets {
+    TubeReflections tubeR{};
+    double tubeDelay = 1.0;
+    double tubeWallLoss = 0.99;
+    double tubeRLip = -0.8;
+    double tubeInvDc = 1.0;
+    FormantCascadeTargets cascade{};
+    CavityTargets cavity{};
+
+    static VocalTractTargets compute(VocalTractMode mode, double x, double y, double sizeSemitones, double focus,
+                                     double osRate, int vowelA = 5, int vowelB = 2) noexcept TF_NONBLOCKING {
+        VocalTractTargets out{};
+        if (mode == VocalTractMode::tube) {
+            out.tubeR = tubeReflections(tubeAreasAt(x, y, vowelA, vowelB));
+            out.tubeDelay = tubeSectionDelaySamples(sizeSemitones, osRate);
+            out.tubeWallLoss = tf::tubeWallLoss(focus);
+            out.tubeRLip = tubeLipReflection(focus);
+            out.tubeInvDc =
+                1.0 /
+                std::max(std::abs(klDcGain(out.tubeR, out.tubeWallLoss, kTubeGlottisReflection, out.tubeRLip)), 1.0e-4);
+        } else if (mode == VocalTractMode::formant) {
+            out.cascade = formantCascadeTargets(x, y, sizeSemitones, focus, osRate, vowelA, vowelB);
+        } else {
+            out.cavity = cavityTargets(x, y, sizeSemitones, focus, osRate, vowelA, vowelB);
+        }
+        return out;
+    }
+};
+
 // One audio channel's complete 3-mode physical/acoustic vocal tract with click-free mode crossfading.
 class VocalTractChannel {
   public:
@@ -243,32 +273,30 @@ class VocalTractChannel {
         }
     }
 
+    void applyTargets(VocalTractMode mode, const VocalTractTargets& t, int steps, bool snap) noexcept TF_NONBLOCKING {
+        if (mode == VocalTractMode::tube) {
+            if (snap)
+                tube_.snap(t.tubeR, t.tubeDelay, t.tubeWallLoss, t.tubeRLip, t.tubeInvDc);
+            else
+                tube_.setTarget(t.tubeR, t.tubeDelay, t.tubeWallLoss, t.tubeRLip, t.tubeInvDc, steps);
+        } else if (mode == VocalTractMode::formant) {
+            if (snap)
+                cascade_.snap(t.cascade);
+            else
+                cascade_.setTarget(t.cascade, steps);
+        } else {
+            if (snap)
+                cavity_.snap(t.cavity);
+            else
+                cavity_.setTarget(t.cavity, steps);
+        }
+    }
+
     void update(VocalTractMode from, VocalTractMode to, double x, double y, double sizeSemitones, double focus,
                 int steps, bool snap, int vowelA = 5, int vowelB = 2) noexcept TF_NONBLOCKING {
         const auto apply = [&](VocalTractMode m) noexcept TF_NONBLOCKING {
-            if (m == VocalTractMode::tube) {
-                const auto r = tubeReflections(tubeAreasAt(x, y, vowelA, vowelB));
-                const double delay = tubeSectionDelaySamples(sizeSemitones, osRate_);
-                const double wl = tubeWallLoss(focus);
-                const double rl = tubeLipReflection(focus);
-                const double invDc = 1.0 / std::max(std::abs(klDcGain(r, wl, kTubeGlottisReflection, rl)), 1.0e-4);
-                if (snap)
-                    tube_.snap(r, delay, wl, rl, invDc);
-                else
-                    tube_.setTarget(r, delay, wl, rl, invDc, steps);
-            } else if (m == VocalTractMode::formant) {
-                const auto t = formantCascadeTargets(x, y, sizeSemitones, focus, osRate_, vowelA, vowelB);
-                if (snap)
-                    cascade_.snap(t);
-                else
-                    cascade_.setTarget(t, steps);
-            } else {
-                const auto c = cavityTargets(x, y, sizeSemitones, focus, osRate_, vowelA, vowelB);
-                if (snap)
-                    cavity_.snap(c);
-                else
-                    cavity_.setTarget(c, steps);
-            }
+            applyTargets(m, VocalTractTargets::compute(m, x, y, sizeSemitones, focus, osRate_, vowelA, vowelB), steps,
+                         snap);
         };
         apply(to);
         if (from != to)

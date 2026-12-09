@@ -138,7 +138,7 @@ class PluginModel final : public ui::Model {
 
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;
-    void requestHitPicture(const Params& params, const Patch& patch, double rate, std::uint64_t clickVersion);
+    void requestHitPicture(const Params& params, const Patch& patch, double rate, std::uint64_t key);
     // Invalidates the export once what is set has moved away from what it rendered and held still (above).
     void keepExportCurrent(std::uint64_t stateKey, const ComposePattern& pattern);
     Snapshot captureSnapshot() const;

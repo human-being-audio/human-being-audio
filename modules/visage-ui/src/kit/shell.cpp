@@ -29,8 +29,8 @@ Shell::Shell(Context& context, float designWidth, float designHeight)
         context_.now += static_cast<double>(context_.dt);
     };
     context_.editText = [this](visage::Frame& anchor, float x, float y, float w, float h, const std::string& text,
-                               float size, std::function<void(const std::string&)> commit) {
-        field_.open(anchor, x, y, w, h, text, size, std::move(commit));
+                               float size, std::function<void(const std::string&)> commit, bool commitUnchanged) {
+        field_.open(anchor, x, y, w, h, text, size, std::move(commit), commitUnchanged);
     };
     overlay_ = makeModOverlay(context_);
     tipOverlay_ = makeTipOverlay(context_);

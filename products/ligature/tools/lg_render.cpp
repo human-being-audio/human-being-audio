@@ -117,9 +117,15 @@ int main(int argc, char** argv) {
         }
     }
 
+    lg::MacroValues macros{};
+    for (int k = 0; k < lg::kMacroCount; ++k) {
+        const auto i = static_cast<std::size_t>(k);
+        macros[i] = macroOverrides[i].value_or(song.macros[i]);
+    }
+
     if (outPath.size() > 4 && outPath.substr(outPath.size() - 4) == ".mid") {
         lg::Document doc(song);
-        const auto bytes = lg::songMidiFile(doc, std::nullopt, song.bpm);
+        const auto bytes = lg::songMidiFile(doc, std::nullopt, song.bpm, 1, &macros);
         std::ofstream out(outPath, std::ios::binary);
         out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
         std::printf("%s: %zu bytes\n", outPath.c_str(), bytes.size());
@@ -137,10 +143,7 @@ int main(int argc, char** argv) {
 
     lg::EngineParams params;
     params.beat = beat;
-    for (int k = 0; k < lg::kMacroCount; ++k) {
-        const auto i = static_cast<std::size_t>(k);
-        params.macros[i] = macroOverrides[i].value_or(song.macros[i]);
-    }
+    params.macros = macros;
 #if LG_RENDER_STUDIO
     std::unique_ptr<lg::StudioVoices> voices;
     if (studio) {

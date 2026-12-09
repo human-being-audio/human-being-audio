@@ -128,7 +128,7 @@ struct ModSums {
 inline void sumModRoutes(const ModRoutes& routes, const ModValues& sources, ModSums& out) noexcept HBA_NONBLOCKING {
     out.clear();
     for (const auto& route : routes) {
-        if (!route.active())
+        if (!route.active() || static_cast<std::size_t>(route.dest) >= kModDestCount)
             continue;
         const double raw = sources[route.source];
         const bool bipolar = modSourceInfo(route.source).bipolar;

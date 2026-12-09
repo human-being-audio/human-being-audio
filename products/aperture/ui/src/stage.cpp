@@ -120,7 +120,7 @@ class SpaceEnvelopePicture {
                 return visage::Point{ux, uy};
             };
             h.pick = [this](visage::Point u) {
-                const double preSec = static_cast<double>(ctx_.model.restParams()[ParamId::preDelay]) * 0.001;
+                const double preSec = pictured_->rest().preDelaySec;
                 const double targetMs =
                     std::clamp((static_cast<double>(kTimeAxis.value(u.x)) - preSec) * 1000.0, 60.0, 2000.0);
                 const double targetShape = std::clamp((static_cast<double>(u.y) - 0.5) / 0.44, -1.0, 1.0);
@@ -449,7 +449,7 @@ class ChamberPicture final : public visage::Frame, public Live {
             hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::size), e.position);
             return;
         }
-        if (!e.isLeftButton())
+        if (!e.isLeftButton() || dragging_)
             return;
         if (e.repeatClickCount() >= 2) {
             ctx_.model.begin(ParamId::size);
@@ -481,8 +481,8 @@ class ChamberPicture final : public visage::Frame, public Live {
         ctx_.model.set(ParamId::size, fromNormalised(spec(ParamId::size), norm));
         redraw();
     }
-    void mouseUp(const visage::MouseEvent&) override {
-        if (!dragging_)
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (!dragging_ || (!e.isLeftButton() && !e.isCancelled()))
             return;
         dragging_ = false;
         if (gestureOpen_) {
@@ -494,6 +494,10 @@ class ChamberPicture final : public visage::Frame, public Live {
         redraw();
     }
     bool mouseWheel(const visage::MouseEvent& e) override {
+        if (dragging_)
+            return true;
+        if (e.wheel_delta_y == 0.0f)
+            return false;
         const float step = (e.wheel_delta_y > 0.0f ? 1.0f : -1.0f) * (e.isShiftDown() ? 0.01f : 0.035f);
         const float curNorm = toNormalised(spec(ParamId::size), ctx_.model.get(ParamId::size));
         const float nextNorm = std::clamp(curNorm + step, 0.0f, 1.0f);
@@ -527,7 +531,8 @@ class ChamberPicture final : public visage::Frame, public Live {
 
 class Stage final : public Panel {
   public:
-    explicit Stage(Context& ctx) : Panel(ctx), pictured_(std::make_shared<Pictured>(ctx)), envPic_(ctx, pictured_) {
+    Stage(Context& ctx, std::shared_ptr<Pictured> pictured)
+        : Panel(ctx), pictured_(std::move(pictured)), envPic_(ctx, pictured_) {
         setName("Stage");
         envGraph_ = &add<Graph>(ctx);
         envPic_.attach(*envGraph_);
@@ -773,6 +778,8 @@ class Stage final : public Panel {
 
 } // namespace
 
-std::unique_ptr<Panel> makeStage(Context& context) { return std::make_unique<Stage>(context); }
+std::unique_ptr<Panel> makeStage(Context& context, std::shared_ptr<Pictured> pictured) {
+    return std::make_unique<Stage>(context, std::move(pictured));
+}
 
 } // namespace ap::ui

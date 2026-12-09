@@ -65,8 +65,6 @@ std::string formatValue(const ParamSpec& s, float real) {
             return "0 %";
         return print(isSigned ? "%+.0f %%" : "%.0f %%", pct);
     }
-    case Unit::ms:
-        return print(real < 100.0f ? "%.1f ms" : "%.0f ms", real);
     case Unit::degrees:
         return print("%.0f\xc2\xb0", real);
     case Unit::dB: {
@@ -94,10 +92,6 @@ std::string formatValue(const ParamSpec& s, float real) {
         if (real >= 1000.0f)
             return print(real >= 10000.0f ? "%.1f kHz" : "%.2f kHz", real * 0.001);
         return print("%.0f Hz", real);
-    case Unit::semitones:
-        if (std::abs(real) < 0.05f)
-            return "0.0 st";
-        return print(isSigned ? "%+.1f st" : "%.1f st", real);
     case Unit::speed:
         return std::string(hba::dsp::laneSpeedLabel(static_cast<double>(real)));
     case Unit::none:
@@ -148,12 +142,6 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
             return std::nullopt;
         value *= 0.01;
         break;
-    case Unit::ms:
-        if (suffix == "s" || suffix == "sec")
-            value *= 1000.0;
-        else if (!is({"ms"}))
-            return std::nullopt;
-        break;
     case Unit::degrees:
         if (!is({"\xc2\xb0", "deg", "degrees"}))
             return std::nullopt;
@@ -166,10 +154,6 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
         if (suffix == "k" || suffix == "khz")
             value *= 1000.0;
         else if (!is({"hz"}))
-            return std::nullopt;
-        break;
-    case Unit::semitones:
-        if (!is({"st", "semi", "semitones"}))
             return std::nullopt;
         break;
     case Unit::speed:

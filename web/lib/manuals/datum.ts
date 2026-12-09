@@ -1,6 +1,7 @@
 // Datum's manual: its pages and every parameter, as products/datum's code makes them
 // (core/include/dt/params.h and kick.h, engine/src, ui/src, plugin/src).
 import type { ProductManual } from "../manuals.ts";
+import { ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
@@ -22,7 +23,7 @@ const manual: ProductManual = {
     {
       title: "Play",
       body: [
-        "The voicing column sets how notes play. VOICE is the choke: Mono chokes every ringing hit over 1.2 ms; Split Sub fades only the older hits’ sub; Poly 4 has no choke and plays up to four hits, stealing the oldest. KEYS is Kit, where notes 36 to 39 play slots A to D and other notes play the nearest slot, or Chromatic, where every note plays the active slot transposed by its distance from note 36. QUALITY oversamples the shaper 4×, 8× or 16×. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step. A note-off is ignored: a kick plays its whole length.",
+        `The voicing column sets how notes play. VOICE is the choke: Mono chokes every ringing hit over 1.2 ms; Split Sub fades only the older hits’ sub; Poly 4 has no choke and plays up to four hits, stealing the oldest. KEYS is Kit, where notes 36 to 39 play slots A to D and other notes play the nearest slot, or Chromatic, where every note plays the active slot transposed by its distance from note 36. QUALITY oversamples the shaper 4×, 8× or 16×. ${ON_RENDER} A note-off is ignored: a kick plays its whole length.`,
         "The four pads strike the slots, from full velocity at the top to a quarter at the bottom. In Kit mode they show each slot’s key. Beside them are the kick’s main values, from Tune to Humanize, and the line “Tune it to the track’s key first; Length and Tight set how it sits in the groove.”",
       ],
       sections: ["Play"],

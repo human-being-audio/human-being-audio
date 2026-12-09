@@ -22,8 +22,6 @@ class MacroSlot final : public ParamFrame {
     ~MacroSlot() override {
         if (carrying_)
             carryCancel(context_);
-        if (held_) // the editor closed mid-drag: the host's gesture still has to end
-            context_.model.end(id());
         if (context_.hoverSource == source())
             context_.hoverSource = kNoSource;
     }
@@ -128,6 +126,8 @@ class MacroSlot final : public ParamFrame {
                 carryCancel(context_);
             else
                 carryDrop(context_);
+            if (!active() && context_.hoverSource == source())
+                context_.hoverSource = kNoSource;
         } else if (!e.isCancelled()) {
             context_.selectedSource = source();
         }

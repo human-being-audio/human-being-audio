@@ -461,8 +461,8 @@ def read(repo, now, run=gh):
     queued = {entry["number"] for entry in snapshot["queue"] or []}
     for pr in snapshot["open_prs"] or []:
         found = latest_run(pr["number"], snapshot["queue_runs"] or [])
-        if pr["number"] not in queued and not pr["auto_merge"] and found and found["status"] == "completed" \
-                and found.get("conclusion") in FAILED:
+        if pr["number"] not in queued and not pr["auto_merge"] and not pr["draft"] and found \
+                and found["status"] == "completed" and found.get("conclusion") in FAILED:
             wanted[found["id"]] = found
     for run_id in sorted(set(wanted) - set(snapshot["jobs"])):
         read_jobs(run_id)

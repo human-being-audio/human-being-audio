@@ -13,33 +13,7 @@
 
 namespace pf::dsp {
 
-inline hba::dsp::ShaperModel toShaperModel(FoldType type) noexcept PF_NONBLOCKING {
-    switch (type) {
-    case FoldType::tube:
-        return hba::dsp::ShaperModel::tube;
-    case FoldType::clip:
-        return hba::dsp::ShaperModel::clip;
-    case FoldType::fold:
-        return hba::dsp::ShaperModel::fold;
-    case FoldType::buchla:
-        return hba::dsp::ShaperModel::buchla;
-    case FoldType::sine:
-        return hba::dsp::ShaperModel::sine;
-    case FoldType::parabolic:
-        return hba::dsp::ShaperModel::parabolic;
-    case FoldType::asymSoft:
-        return hba::dsp::ShaperModel::asymSoft;
-    case FoldType::asymTube:
-        return hba::dsp::ShaperModel::asymTube;
-    case FoldType::wrap:
-        return hba::dsp::ShaperModel::wrap;
-    case FoldType::rectifier:
-        return hba::dsp::ShaperModel::rectifier;
-    case FoldType::bounce:
-        return hba::dsp::ShaperModel::bounce;
-    }
-    return hba::dsp::ShaperModel::tube;
-}
+using pf::toShaperModel;
 
 class Saturator {
 public:

@@ -238,6 +238,8 @@ struct Engine::Impl {
     // Filter A (Reach) and Filter B (dual-filter) in Pre/Post positions, plus the Pre bounding LP.
     detail::VoiceFilter filterPreA, filterPreB, filterPostA, filterPostB;
     detail::Filter2Channel filter2PreA, filter2PreB, filter2PostA, filter2PostB;
+    detail::FilterControls f1c{};
+    hba::dsp::FilterCoefs f2cFrom{}, f2cTo{};
     detail::Stage2Tube stage2TubeA, stage2TubeB;
     detail::ReachFilter topA, topB;
     FilterType filterFrom = FilterType::clean, filterTo = FilterType::clean;
@@ -249,6 +251,7 @@ struct Engine::Impl {
     double splitPostStateA = 0.0, splitPostStateB = 0.0;
     bool preActive = false, topActive = false; // the Pre filters and the bounding low-pass ran last sample
     bool tractPreActive = false, tractPostActive = false;
+    bool tractPreSnap = true, tractPostSnap = true;
     bool unvActive = false, airActive = false, stage2Active = false;
     double crossFmCoef = 0.65;
     double unvRateScale = 1.0;

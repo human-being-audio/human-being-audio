@@ -11,6 +11,7 @@
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/allpass.h>
 #include <hba/dsp/biquad.h>
+#include <hba/dsp/svf_response.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/svf.h>
@@ -313,27 +314,17 @@ inline double crushIncrement(double toneHz, double sampleRate) noexcept HBA_NONB
     return std::clamp(toneHz * 1.4, 960.0, 0.48 * sampleRate) / sampleRate;
 }
 
-// A TPT state-variable filter's exact responses at `hz` (the analogue prototype at the bilinear ratio).
-inline std::complex<double> svfDenominator(double hz, const hba::dsp::SvfCoefs& c, double sampleRate) {
-    const double r = std::tan(hba::dsp::kPi * std::min(hz, 0.4999999 * sampleRate) / sampleRate) / c.g;
-    const std::complex<double> s(0.0, r);
-    return s * s + c.k * s + 1.0;
-}
-inline std::complex<double> svfBandResponse(double hz, const hba::dsp::SvfCoefs& c, double sampleRate) {
-    const double r = std::tan(hba::dsp::kPi * std::min(hz, 0.4999999 * sampleRate) / sampleRate) / c.g;
-    return c.k * std::complex<double>(0.0, r) / svfDenominator(hz, c, sampleRate);
-}
-inline std::complex<double> svfHighpassResponse(double hz, const hba::dsp::SvfCoefs& c, double sampleRate) {
-    const double r = std::tan(hba::dsp::kPi * std::min(hz, 0.4999999 * sampleRate) / sampleRate) / c.g;
-    const std::complex<double> s(0.0, r);
-    return s * s / svfDenominator(hz, c, sampleRate);
-}
+// Frequency responses of the click and wire filters, via the shared TPT SVF response helpers.
 inline std::complex<double> clickResponse(double hz, double toneHz, double sampleRate) {
-    return 1.15 * svfBandResponse(hz, clickCoefs(toneHz, sampleRate), sampleRate) + 0.42;
+    const double fc = std::min(std::clamp(toneHz, 800.0, 12000.0), 0.45 * sampleRate);
+    return 1.15 * hba::dsp::response::svfBp(hz, fc, kClickQ, sampleRate) + 0.42;
 }
 inline std::complex<double> wireResponse(double hz, WireColor color, double toneHz, double sampleRate) {
-    return wireBandGain(color) * svfBandResponse(hz, wireBandCoefs(color, toneHz, sampleRate), sampleRate) +
-           wireHighpassGain(color) * svfHighpassResponse(hz, wireHighpassCoefs(toneHz, sampleRate), sampleRate);
+    const double clampedTone = std::clamp(toneHz, 600.0, 14000.0);
+    const double bpFc = std::min(clampedTone, 0.45 * sampleRate);
+    const double hpFc = std::min(wireHighpassHz(clampedTone), 0.45 * sampleRate);
+    return wireBandGain(color) * hba::dsp::response::svfBp(hz, bpFc, wireBandQ(color), sampleRate) +
+           wireHighpassGain(color) * hba::dsp::response::svfHp(hz, hpFc, 0.707, sampleRate);
 }
 
 // White noise of a fixed level per sample spreads its power to Nyquist, so it would get 3 dB quieter in the

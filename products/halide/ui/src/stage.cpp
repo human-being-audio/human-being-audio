@@ -19,6 +19,7 @@
 #include <hba/kit/graph.h>
 #include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
+#include <hba/ui/controls.h>
 
 #include <algorithm>
 #include <array>
@@ -86,7 +87,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             ctx_.model.endPair(xParam, ParamId::oscAPos);
         }
         if (touching_ || heldTouch_)
-            ctx_.model.setTouchPlay(false, 0.5f, 0.5f, 60, 0);
+            ctx_.model.setTouchPlay(false, 60, 0);
         ctx_.leaveTip(*this);
         std::erase(ctx_.live, static_cast<Live*>(this));
     }
@@ -434,7 +435,10 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         } else if (hoverChip_ == 1) {
             ctx_.hoverTip(*this, -1, "Click to hold or release the audition chord hands-free while sculpting.");
         } else if (hoverChip_ == 2) {
-            ctx_.hoverTip(*this, -1, "Drag out a rendered stereo WAV of the current patch into your DAW.");
+            if (ctx_.model.bounceState() == BounceState::idle)
+                ctx_.model.prepareWavBounce(false);
+            ctx_.hoverTip(*this, -1,
+                          "Drag out a rendered stereo WAV of the current patch into your DAW. Click to re-render.");
         } else {
             ctx_.hoverTip(*this, static_cast<int>(ParamId::oscAPos),
                           "Drag Y for Wave Pos across the 16 slices, X for Warp (Shift+X for FM Depth). Double-click "
@@ -457,6 +461,17 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
                 ctx_.model.begin(ParamId::touchPlay);
                 ctx_.model.set(ParamId::touchPlay, flagOf(ctx_, ParamId::touchPlay) ? 0.0f : 1.0f);
                 ctx_.model.end(ParamId::touchPlay);
+                redraw();
+                return;
+            }
+            if (!e.isLeftButton())
+                return;
+            if (chip == 2) {
+                wavPressed_ = true;
+                wavDragged_ = false;
+                wavPressAt_ = e.position;
+                if (ctx_.model.bounceState() == BounceState::idle || ctx_.model.bounceState() == BounceState::failed)
+                    ctx_.model.prepareWavBounce(false);
                 redraw();
                 return;
             }
@@ -489,11 +504,24 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
 
         if (flagOf(ctx_, ParamId::touchPlay) && !heldTouch_) {
             touching_ = true;
-            ctx_.model.setTouchPlay(true, ctx_.model.get(ParamId::oscAPos), 0.5f, 48, touchChord_);
+            ctx_.model.setTouchPlay(true, 48, touchChord_);
         }
     }
 
     void mouseDrag(const visage::MouseEvent& e) override {
+        if (wavPressed_) {
+            if (!wavDragged_ && ctx_.model.bounceState() == BounceState::ready &&
+                std::hypot(e.position.x - wavPressAt_.x, e.position.y - wavPressAt_.y) >= ctx_.px(5.0f)) {
+                wavDragged_ = true;
+                wavPressed_ = false;
+                redraw();
+#if defined(__linux__)
+                hba::ui::releasePointerForFileDrag(*this, e); // Visage's X11 grab would keep the drag from starting
+#endif
+                ctx_.model.startWavDrag();
+            }
+            return;
+        }
         if (!dragging_)
             return;
         applyDrag(e.position.x, e.position.y);
@@ -502,9 +530,18 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
     void mouseUp(const visage::MouseEvent& e) override {
         if (!e.isLeftButton())
             return;
+        if (wavPressed_) {
+            const bool click = !wavDragged_ && !e.isCancelled() && chipAt(e.position.x, e.position.y) == 2;
+            wavPressed_ = false;
+            wavDragged_ = false;
+            if (click)
+                ctx_.model.prepareWavBounce(true);
+            redraw();
+            return;
+        }
         if (touching_ && !heldTouch_) {
             touching_ = false;
-            ctx_.model.setTouchPlay(false, 0.5f, 0.5f, 48, touchChord_);
+            ctx_.model.setTouchPlay(false, 48, touchChord_);
         }
         if (!dragging_)
             return;
@@ -569,14 +606,14 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
                 touchChord_ = (touchChord_ + 1) % 4;
             }
             if (heldTouch_)
-                ctx_.model.setTouchPlay(true, ctx_.model.get(ParamId::oscAPos), 0.5f, 48, touchChord_);
+                ctx_.model.setTouchPlay(true, 48, touchChord_);
             redraw();
         } else if (chip == 1) {
             heldTouch_ = !heldTouch_;
-            ctx_.model.setTouchPlay(heldTouch_, ctx_.model.get(ParamId::oscAPos), 0.5f, 48, touchChord_);
+            ctx_.model.setTouchPlay(heldTouch_, 48, touchChord_);
             redraw();
         } else if (chip == 2) {
-            ctx_.model.startWavDrag();
+            ctx_.model.prepareWavBounce(true);
         }
     }
 
@@ -622,6 +659,9 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
     int touchChord_ = 1; // Default to lush Minor 7th audition
     bool dragging_ = false;
     bool shiftDrag_ = false;
+    bool wavPressed_ = false;
+    bool wavDragged_ = false;
+    visage::Point wavPressAt_{};
     bool touching_ = false;
     bool heldTouch_ = false;
     float drawnKey_ = -1.0f;

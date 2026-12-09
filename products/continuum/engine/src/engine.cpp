@@ -432,13 +432,19 @@ struct UpolsConvolver {
             const std::size_t off = static_cast<std::size_t>(p * numBins);
             // Matches 48 kHz / 2048-pt (partSec = 21.333 ms -> 2.4 / 0.021333 = 112.5) across all sample rates!
             const float dampTimeScale = 1.6f + 112.5f * (static_cast<float>(p) * partSec);
+            const bool hasDamp = damp > 1.0e-6f;
+            const float stepDecay = hasDamp ? std::exp(-dampTimeScale * damp * binToNorm24k) : 1.0f;
+            const float kneeDamp = hasDamp ? std::exp(-dampTimeScale * damp) : 1.0f;
+            const int kneeBin =
+                hasDamp ? static_cast<int>(std::floor(1.0f / std::max(binToNorm24k, 1.0e-9f))) : numBins;
+            float hfDamp = 1.0f;
 
             for (int b = 0; b < numBins; ++b) {
                 const auto ub = static_cast<std::size_t>(b);
                 const std::size_t idx = off + ub;
                 // Sample-rate invariant HF damping referenced to 24 kHz (1.0 at damp == 0)
-                const float fRef = std::min(1.0f, static_cast<float>(b) * binToNorm24k);
-                const float hfDamp = std::exp(-dampTimeScale * damp * fRef);
+                if (hasDamp && b > 0)
+                    hfDamp = (b <= kneeBin) ? (hfDamp * stepDecay) : kneeDamp;
                 const float gain = pDecay * hfDamp;
 
                 const float hReL =
@@ -675,9 +681,16 @@ struct Engine::Impl {
     hba::dsp::Smoother sculptPosSinSmooth{};
     int lastEngineMode = -1;
     double modeFade = 1.0;
+    bool prevRunStft = false;
+    bool prevRunUpols = false;
+
+    std::array<int, TelemetrySnapshot::kSpecBins> specBinStart{};
+    std::array<int, TelemetrySnapshot::kSpecBins> specBinEnd{};
+    std::array<double, kMaxFftBins> log2BinHz{};
 
     ModCurves modCurves = defaultModCurves();
     ModRoutes routes = defaultRoutes();
+    std::array<double, kModCount> prevModSend{};
     hba::dsp::LaneClock modClock{};
     double freeClockSec = 0.0;
     double noteElapsedPpq = 0.0;
@@ -731,6 +744,24 @@ struct Engine::Impl {
 
         transSplit.prepare(sampleRate);
 
+        const double minLog = std::log2(32.0);
+        const double maxLog = std::log2(std::min(18000.0, 0.48 * sampleRate));
+        const double span = std::max(0.1, maxLog - minLog);
+        for (int i = 0; i < TelemetrySnapshot::kSpecBins; ++i) {
+            const double t0 = static_cast<double>(i) / static_cast<double>(TelemetrySnapshot::kSpecBins);
+            const double t1 = static_cast<double>(i + 1) / static_cast<double>(TelemetrySnapshot::kSpecBins);
+            const double f0 = std::exp2(minLog + t0 * span);
+            const double f1 = std::exp2(minLog + t1 * span);
+            const int b0 = std::clamp(static_cast<int>(std::floor(f0 * fftSize / sampleRate)), 1, numBins - 2);
+            const int b1 = std::clamp(static_cast<int>(std::ceil(f1 * fftSize / sampleRate)), b0 + 1, numBins - 1);
+            specBinStart[static_cast<std::size_t>(i)] = b0;
+            specBinEnd[static_cast<std::size_t>(i)] = b1;
+        }
+        const double binHz = sampleRate / static_cast<double>(fftSize);
+        log2BinHz.fill(0.0);
+        for (int k = 1; k < numBins; ++k)
+            log2BinHz[static_cast<std::size_t>(k)] = std::log2(static_cast<double>(k) * binHz);
+
         // The built-in worlds, off the audio thread. A host that prepares again at the same FFT size and rate (each
         // time it activates the plug-in, or changes its block size) builds nothing.
         if (builtinSampleRate != sampleRate) {
@@ -779,6 +810,7 @@ struct Engine::Impl {
         noteReleased = false;
         const auto seq = captureSeq.load(std::memory_order_relaxed);
         captureSeq.store(seq + 1, std::memory_order_release);
+        std::atomic_thread_fence(std::memory_order_seq_cst);
         captureWritePos.store(0, std::memory_order_relaxed);
         captureFilled.store(0, std::memory_order_relaxed);
         captureSeq.store(seq + 2, std::memory_order_release);
@@ -808,6 +840,9 @@ struct Engine::Impl {
         sculptPosSinSmooth.reset();
         lastEngineMode = -1;
         modeFade = 1.0;
+        prevRunStft = false;
+        prevRunUpols = false;
+        prevModSend.fill(0.0);
         freeClockSec = 0.0;
         auditionBeat = 0.0;
         sculptPlayPhase = 0.0;
@@ -819,8 +854,6 @@ struct Engine::Impl {
         roughnessFollower = 0.3;
         subCorrSmooth = 1.0;
         animTimeSec = 0.0;
-        captureWritePos.store(0, std::memory_order_relaxed);
-        captureFilled.store(0, std::memory_order_relaxed);
     }
 
     int latencySamples() const noexcept HBA_NONBLOCKING { return fftSize + fftSize / 2 + limiter.latency(); }
@@ -1029,7 +1062,7 @@ struct Engine::Impl {
             const double hz = static_cast<double>(k) * binHz;
             if (k >= 1 && hz >= 50.0 && hz <= 15000.0) {
                 sumMagA += static_cast<double>(mMid);
-                weightedLogHz += static_cast<double>(mMid) * std::log2(hz);
+                weightedLogHz += static_cast<double>(mMid) * log2BinHz[uk];
                 sumLogMag += std::log(std::max(static_cast<double>(mMid), 1.0e-6));
                 const double diff = std::max(0.0, static_cast<double>(mMid - prevMagA[uk]));
                 fluxAcc += diff;
@@ -1219,10 +1252,13 @@ struct Engine::Impl {
             massSumB += static_cast<double>(cdfB[uk]);
         }
         if (!std::isfinite(massSumA) || massSumA <= 1.0e-12 || !std::isfinite(massSumB) || massSumB <= 1.0e-12) {
-            std::fill(fb.reL, fb.reL + bins, 0.0f);
-            std::fill(fb.imL, fb.imL + bins, 0.0f);
-            std::fill(fb.reR, fb.reR + bins, 0.0f);
-            std::fill(fb.imR, fb.imR + bins, 0.0f);
+            const float silentFbDecay = static_cast<float>(std::exp(-hopSec / 0.030));
+            for (int k = 0; k < bins; ++k) {
+                fb.reL[k] = fb.imL[k] = fb.reR[k] = fb.imR[k] = 0.0f;
+                fbMag[static_cast<std::size_t>(k)] *= silentFbDecay;
+            }
+            telemetry.arcCount = 0;
+            telemetry.specOut.fill(0.0f);
             return;
         }
         const float invMassA = 1.0f / static_cast<float>(massSumA);
@@ -1455,24 +1491,18 @@ struct Engine::Impl {
     void updateSpectrumTelemetry(const std::array<float, kMaxFftBins>& mags,
                                  std::array<float, TelemetrySnapshot::kSpecBins>& dst,
                                  double hopSec) const noexcept HBA_NONBLOCKING {
-        const double minLog = std::log2(32.0);
-        const double maxLog = std::log2(std::min(18000.0, 0.48 * sampleRate));
-        const double span = std::max(0.1, maxLog - minLog);
         const double invN = 1.0 / static_cast<double>(fftSize);
         const float alpha = static_cast<float>(hba::dsp::onePoleCoef(0.025, hopSec));
         for (int i = 0; i < TelemetrySnapshot::kSpecBins; ++i) {
-            const double t0 = static_cast<double>(i) / static_cast<double>(TelemetrySnapshot::kSpecBins);
-            const double t1 = static_cast<double>(i + 1) / static_cast<double>(TelemetrySnapshot::kSpecBins);
-            const double f0 = std::exp2(minLog + t0 * span);
-            const double f1 = std::exp2(minLog + t1 * span);
-            const int b0 = std::clamp(static_cast<int>(std::floor(f0 * fftSize / sampleRate)), 1, numBins - 2);
-            const int b1 = std::clamp(static_cast<int>(std::ceil(f1 * fftSize / sampleRate)), b0 + 1, numBins - 1);
+            const auto ui = static_cast<std::size_t>(i);
+            const int b0 = specBinStart[ui];
+            const int b1 = specBinEnd[ui];
             float peak = 0.0f;
             for (int b = b0; b < b1; ++b)
                 peak = std::max(peak, mags[static_cast<std::size_t>(b)]);
             const double db = 20.0 * std::log10(std::max(static_cast<double>(peak) * invN * 4.0, 1.0e-5));
             const float norm = static_cast<float>(std::clamp((db + 66.0) / 66.0, 0.0, 1.0));
-            dst[static_cast<std::size_t>(i)] += alpha * (norm - dst[static_cast<std::size_t>(i)]);
+            dst[ui] += alpha * (norm - dst[ui]);
         }
     }
 
@@ -1500,23 +1530,17 @@ struct Engine::Impl {
         const double beatsPerSample = 1.0 / (secPerBeat * sampleRate);
         const double blockDurSec = static_cast<double>(numSamples) / sampleRate;
 
-        // 1. Evaluate the Motion modulators and the ModMatrix
+        // 1. Evaluate the Motion modulators and the ModMatrix (two-pass so routes to Mod 1..6 & Motion act live)
         const double activePpq = transport.playing ? transport.ppq : auditionBeat;
         modClock.hostPpq = activePpq;
         modClock.notePpq = noteElapsedPpq;
         modClock.freeSec = freeClockSec;
         modClock.noteSec = noteElapsedSec;
         modClock.releasePpq = noteReleasePpq;
-        const auto cfgs = modConfigs(params);
 
         ModValues srcVals{};
-        for (int m = 0; m < kModCount; ++m) {
-            const double send =
-                hba::dsp::evaluateLaneSend(cfgs, modCurves, m, modClock, static_cast<double>(params[ParamId::motion]));
-            srcVals[modulatorSource(m)] = send;
-            telemetry.modPhases[static_cast<std::size_t>(m)] =
-                static_cast<float>(hba::dsp::resolveLanePhase(cfgs, m, modClock));
-        }
+        for (int m = 0; m < kModCount; ++m)
+            srcVals[modulatorSource(m)] = prevModSend[static_cast<std::size_t>(m)];
         srcVals[ModSource::env] = std::clamp(envFollower, 0.0, 1.0);
         srcVals[ModSource::centroid] = std::clamp(centroidFollower, 0.0, 1.0);
         srcVals[ModSource::flux] = std::clamp(fluxFollower, 0.0, 1.0);
@@ -1527,6 +1551,48 @@ struct Engine::Impl {
             srcVals[macroSource(k)] = std::clamp(static_cast<double>(params[macroParam(k)]), 0.0, 1.0);
 
         ModSums modSums{};
+        sumModRoutes(routes, srcVals, modSums);
+
+        ModConfigs cfgs = modConfigs(params);
+        for (int m = 0; m < kModCount; ++m) {
+            auto& cfg = cfgs[static_cast<std::size_t>(m)];
+            cfg.speed = modSums.read(modParam(m, ModField::speed), cfg.speed);
+            cfg.swing = modSums.read(modParam(m, ModField::swing), cfg.swing);
+            cfg.phaseDeg = modSums.read(modParam(m, ModField::phase), cfg.phaseDeg);
+            cfg.depth = modSums.read(modParam(m, ModField::depth), cfg.depth);
+            cfg.hz = modSums.read(modParam(m, ModField::hz), cfg.hz);
+        }
+        const double playedMotion =
+            std::clamp(modSums.read(ParamId::motion, static_cast<double>(params[ParamId::motion])), 0.0, 1.0);
+
+        for (int m = 0; m < kModCount; ++m) {
+            const auto mu = static_cast<std::size_t>(m);
+            const auto lt = hba::dsp::resolveLaneTime(cfgs, m);
+            const double ph = hba::dsp::resolveLanePhase(cfgs, m, modClock);
+            const double send = hba::dsp::evaluateLaneSend(cfgs, modCurves, m, modClock, playedMotion);
+            double rawClock = modClock.hostPpq;
+            switch (lt.mode) {
+            case hba::dsp::LaneMode::freeRun:
+                rawClock = modClock.freeSec;
+                break;
+            case hba::dsp::LaneMode::freeRetrig:
+                rawClock = modClock.noteSec;
+                break;
+            case hba::dsp::LaneMode::retrig:
+            case hba::dsp::LaneMode::oneShot:
+                rawClock = modClock.notePpq;
+                break;
+            case hba::dsp::LaneMode::sync:
+                rawClock = modClock.hostPpq;
+                break;
+            }
+            prevModSend[mu] = send;
+            srcVals[modulatorSource(m)] = send;
+            telemetry.modPhases[mu] = static_cast<float>(ph - std::floor(ph));
+            telemetry.modTimes[mu] = lt;
+            telemetry.modClocks[mu] = rawClock;
+        }
+
         sumModRoutes(routes, srcVals, modSums);
 
         // Read all modulated destinations cleanly (single source of truth!)
@@ -1601,7 +1667,8 @@ struct Engine::Impl {
         const double targetScSin = std::sin(targetScAngle);
 
         const int modeInt = static_cast<int>(mode);
-        if (lastEngineMode >= 0 && lastEngineMode != modeInt)
+        const bool hadMode = lastEngineMode >= 0;
+        if (hadMode && lastEngineMode != modeInt)
             modeFade = 0.0;
         lastEngineMode = modeInt;
 
@@ -1615,10 +1682,23 @@ struct Engine::Impl {
 
         const bool runStft = (mode == EngineMode::transport || mode == EngineMode::cascade);
         const bool runUpols = (mode == EngineMode::corpus || mode == EngineMode::cascade);
+        if (hadMode && runStft && !prevRunStft) {
+            stft.reset();
+            otPadDelayL.clear();
+            otPadDelayR.clear();
+            fbMag.fill(0.0f);
+        }
+        if (hadMode && runUpols && !prevRunUpols) {
+            upols.reset();
+            corpusPadDelayL.clear();
+            corpusPadDelayR.clear();
+        }
+        prevRunStft = runStft;
+        prevRunUpols = runUpols;
         const bool hasValidSculpt = (sculptBuf != nullptr && sculptBuf->valid());
         const bool sculptAudible = hasValidSculpt || fadeFromValid; // includes a sculpture fading out to none
         const bool needSculptPlayback =
-            sculptAudible && (mode == EngineMode::sculpt || targetSrc == TargetSource::sculpt);
+            sculptAudible && (mode == EngineMode::sculpt || (runStft && targetSrc == TargetSource::sculpt));
         const double sculptFadeInc = 1.0 / std::max(1.0, kSculptFadeSec * sampleRate);
         if (!needSculptPlayback)
             sculptFade = 1.0; // nothing is heard, so there is nothing to fade
@@ -1631,6 +1711,7 @@ struct Engine::Impl {
 
         const auto seqBefore = captureSeq.load(std::memory_order_relaxed);
         captureSeq.store(seqBefore + 1, std::memory_order_release);
+        std::atomic_thread_fence(std::memory_order_seq_cst);
         int ringW = captureWritePos.load(std::memory_order_relaxed);
         int ringFill = captureFilled.load(std::memory_order_relaxed);
 
@@ -1907,7 +1988,6 @@ struct Engine::Impl {
             static_cast<float>(std::max(0.0, -20.0 * std::log10(std::max(blockMinLimiterGain, 1.0e-5))));
         telemetry.sounding = telemetry.rms > 1.0e-4f || auditionLoop != AuditionLoop::off;
 
-        telemetry.bpm = bpm;
         telemetry.sampleRate = sampleRate;
         telemetry.fftSize = fftSize;
         telemetry.latencySamples = latencySamples();
@@ -1980,10 +2060,11 @@ void Engine::noteOn(int midiNote, float /*velocity*/) noexcept HBA_NONBLOCKING {
     impl_->noteElapsedSec = 0.0;
     impl_->noteReleasePpq = -1.0;
     impl_->noteReleased = false;
+    ++impl_->modClock.seed;
 }
 
 void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
-    if (impl_->activeMidiNote == midiNote) {
+    if (impl_->activeMidiNote == std::clamp(midiNote, 12, 96)) {
         if (!impl_->noteReleased) {
             impl_->noteReleasePpq = impl_->noteElapsedPpq;
             impl_->noteReleased = true;
@@ -2080,7 +2161,8 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes, bool s
     const auto target = static_cast<TargetSource>(params.choice(ParamId::targetSource));
     const bool transports = mode == EngineMode::transport || mode == EngineMode::cascade;
     const bool convolves = mode == EngineMode::corpus || mode == EngineMode::cascade;
-    const bool sculptHeard = sculptLoaded && (mode == EngineMode::sculpt || target == TargetSource::sculpt);
+    const bool sculptHeard =
+        sculptLoaded && (mode == EngineMode::sculpt || (transports && target == TargetSource::sculpt));
     if (params.choice(ParamId::auditionLoop) != static_cast<int>(AuditionLoop::off) || sculptHeard ||
         (transports && (params.on(ParamId::freeze) || reach(ParamId::feedback, true) > 0.001)))
         return std::numeric_limits<double>::infinity();

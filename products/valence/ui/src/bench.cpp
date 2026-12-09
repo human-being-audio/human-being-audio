@@ -417,26 +417,6 @@ class Bench final : public Panel {
         }
     }
 
-    bool sourceActive(MotionTab tab) const {
-        switch (tab) {
-        case MotionTab::filtEnv:
-            return std::abs(get(ParamId::filtEnvAmt)) > 0.005f;
-        case MotionTab::lfo1:
-            return std::abs(get(ParamId::lfo1Amt)) > 0.005f;
-        case MotionTab::lfo2:
-            return std::abs(get(ParamId::lfo2Amt)) > 0.005f;
-        case MotionTab::matrix:
-            for (int i = 0; i < kModSlotCount; ++i) {
-                const auto slot = context_.model.modSlot(i);
-                if (slot.source != ModSource::off && std::abs(slot.amount) > 0.005f)
-                    return true;
-            }
-            return false;
-        default:
-            return false;
-        }
-    }
-
     // Where every element wants to be for the current routing. Springs carry them there,
     // so changing route makes the beam unzip into two lanes and the plates glide to them.
     bool updateLayout(float dt) {
@@ -1050,7 +1030,6 @@ class Bench final : public Panel {
         poly(canvas, {{x - hw, bot + slant}, {x - hw, top + slant}, {x + hw, top - slant}, {x + hw, bot - slant}});
 
         // What the filter removes
-        const float beamTop = specY(1.0f, yc, sc), beamBot = specY(0.0f, yc, sc);
         const float f = info.feather * sc;
         switch (info.blade) {
         case Blade::low:
@@ -1086,12 +1065,6 @@ class Bench final : public Panel {
         case Blade::formant: {
             // Three windows of light: the vowel's formants. Everything between them is held back.
             const float baseHz = specToHz(cutSpec);
-            float edge = top;
-            for (float mult : {0.42f, 1.0f, 2.3f}) {
-                const float yy = specY(hzToSpec(baseHz * mult), yc, sc);
-                (void)edge;
-                edge = yy;
-            }
             const float y3 = specY(hzToSpec(baseHz * 2.3f), yc, sc), y2 = specY(hzToSpec(baseHz), yc, sc),
                         y1 = specY(hzToSpec(baseHz * 0.42f), yc, sc);
             const float win = 6.0f * sc;
@@ -1113,8 +1086,6 @@ class Bench final : public Panel {
         case Blade::bypass:
             break;
         }
-        (void)beamTop;
-        (void)beamBot;
 
         // Specular sweep and the edges
         canvas.setColor(colour::inkA(0.035f));

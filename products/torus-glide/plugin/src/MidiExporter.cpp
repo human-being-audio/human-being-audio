@@ -8,9 +8,10 @@
 namespace tg {
 
 juce::File MidiExporter::writeTempFile(const Params& params, const ModRoutes& routes, const ModCurves& curves,
-                                       const SceneMatrix& matrix, int rootNote, double bpm,
+                                       const SceneMatrix& matrix, int rootNote, double bpm, double sampleRate,
                                        const juce::String& presetName) {
-    const auto bytes = exportMpeSmf(params, routes, curves, matrix, rootNote, bpm);
+    const double sr = sampleRate > 8000.0 ? sampleRate : 48000.0;
+    const auto bytes = exportMpeSmf(params, routes, curves, matrix, rootNote, bpm, sr);
     const auto safe = juce::File::createLegalFileName(presetName.isEmpty() ? juce::String("Torus Glide") : presetName);
     const auto filename = safe + " " + juce::String(juce::roundToInt(bpm)) + "bpm " +
                           juce::Time::getCurrentTime().formatted("%H%M%S") + ".mid";

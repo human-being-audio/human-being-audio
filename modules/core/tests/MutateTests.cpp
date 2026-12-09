@@ -113,6 +113,14 @@ TEST_CASE("Level reads RMS, sample peak and the loudest 100 ms of a render", "[c
     CHECK(hba::core::measureLevel(interleaved, kRate).rmsDb == Catch::Approx(level.rmsDb));
     const Level silent = hba::core::measureLevel(std::vector<float>(480, 0.0f), std::vector<float>(480, 0.0f), kRate);
     CHECK(silent.rmsDb <= -200.0f);
+
+    std::vector<float> badL(4800, 0.1f), badR(4800, 0.1f);
+    badR[123] = NAN;
+    const Level bad = hba::core::measureLevel(badL, badR, 48000.0);
+    CHECK_FALSE(std::isfinite(bad.rmsDb));
+    CHECK_FALSE(std::isfinite(bad.peakDb));
+    CHECK_FALSE(std::isfinite(bad.loudestDb));
+    CHECK_FALSE(hba::core::withinLevel({-18.0f, -6.0f, -15.0f}, bad));
 }
 
 TEST_CASE("The level limit lets a variation be 3 dB louder at most and 9 dB quieter at most", "[core][mutate]") {

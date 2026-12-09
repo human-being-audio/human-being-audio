@@ -4,11 +4,9 @@
 #include "theme.h"
 
 #include <hba/kit/context.h>
-#include <hba/kit/graph.h>
 #include <hba/kit/top_bar.h>
 #include <hba/kit/voicing.h>
 
-#include <cmath>
 #include <functional>
 #include <memory>
 
@@ -22,15 +20,10 @@ class Panel : public hba::kit::Panel {
     Context& context_;
 };
 
-// Coriolis's MIDI voicing: Key source glide time (90% settling one-pole).
+// Coriolis's MIDI voicing: Key source glide time.
 inline hba::kit::Voicing voicing() {
     hba::kit::Voicing v;
     v.glide = static_cast<int>(ParamId::glide);
-    v.glideProgress = [](float seconds, float time) {
-        if (!(time > 1.0e-6f))
-            return 1.0f;
-        return 1.0f - std::exp(-seconds * static_cast<float>(kFollowerTimeConstants) / time);
-    };
     return v;
 }
 

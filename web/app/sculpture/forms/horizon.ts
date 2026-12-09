@@ -114,6 +114,8 @@ const horizon: FormBuilder = ({
     roughness: 0.08,
     transparent: true,
   });
+  capMat.positionNode = deform(positionLocal);
+  capMat.opacityNode = solid.mul(0.42);
   capMat.emissiveNode = cyan.mul(float(0.28).add(U.hit.mul(0.55)));
   const cap = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.24, 4), capMat);
   cap.position.y = 0.68;

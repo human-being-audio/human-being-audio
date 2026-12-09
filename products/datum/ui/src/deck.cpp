@@ -1308,7 +1308,7 @@ std::unique_ptr<Page> composePage(Context& ctx) {
     static constexpr std::array<const char*, 4> kGrooves{"2-step", "Half", "4/4", "Clear"};
     for (int i = 0; i < 4; ++i) {
         auto& b = p.own<hba::kit::TextButton>(
-            ctx, kGrooves[static_cast<std::size_t>(i)], [&ctx, i] { loadGroove(ctx, i == 3 ? 3 : i); }, 11.0f);
+            ctx, kGrooves[static_cast<std::size_t>(i)], [&ctx, i] { loadGroove(ctx, i); }, 11.0f);
         p.place(b, kRightX + static_cast<float>(i) * 76.0f, 82.0f, 68.0f, 24.0f);
     }
     auto& midi = p.own<hba::kit::DragOut>(

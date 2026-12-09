@@ -14,7 +14,8 @@ Task {
     do {
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
         guard let app = content.applications.first(where: { $0.bundleIdentifier == bundle }) else { print("no app"); exit(1) }
-        let display = content.displays.first!
+        let wins = content.windows.filter { $0.owningApplication?.bundleIdentifier == bundle && $0.isOnScreen }
+        guard let display = content.displays.first(where: { dsp in wins.contains { dsp.frame.intersects($0.frame) } }) ?? content.displays.first else { print("no display"); exit(1) }
         let filter: SCContentFilter
         if let t = titleSub, let w = content.windows.first(where: { $0.owningApplication?.bundleIdentifier == bundle && ($0.title ?? "").contains(t) }) {
             filter = SCContentFilter(desktopIndependentWindow: w)

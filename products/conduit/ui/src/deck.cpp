@@ -115,11 +115,15 @@ std::unique_ptr<Page> fieldPage(Context& ctx) {
         traceGain->set(liveDb, dbAxis.min, dbAxis.max);
         traceGain->draw(canvas, graph, Look::light, dbAxis.unit(0.0f));
     };
+    g.animate = [&ctx] { return ctx.model.sounding(); };
     g.watch = [&ctx] {
         const auto& v = ctx.model.visuals();
-        return ctx.model.get(ParamId::focusLowHz) * 0.05f + ctx.model.get(ParamId::focusHighHz) * 0.005f +
-               ctx.model.get(ParamId::keyTilt) * 3.0f + ctx.model.get(ParamId::force) * 19.0f +
-               (v.sounding ? v.barkGainDb[8] * 2.0f : 0.0f);
+        const bool s = v.sounding;
+        return playedOr(ctx, ParamId::focusLowHz, s) * 0.05f + playedOr(ctx, ParamId::focusHighHz, s) * 0.005f +
+               playedOr(ctx, ParamId::keyTilt, s) * 3.0f + playedOr(ctx, ParamId::force, s) * 19.0f +
+               ctx.model.get(ParamId::sensitivity) * 0.7f + ctx.model.get(ParamId::duckFloorDb) * 0.3f +
+               ctx.model.get(ParamId::attractCeilDb) * 0.5f + ctx.model.get(ParamId::perfX) * 7.0f +
+               (s ? 100.0f : 0.0f);
     };
     g.describe = [&ctx, freqAxis](visage::Point u) -> std::string {
         const double hz = freqAxis.value(std::clamp(u.x, 0.0f, 1.0f));
@@ -241,11 +245,12 @@ std::unique_ptr<Page> partingPage(Context& ctx) {
         traceLive->set(livePts, pctAxis.min, pctAxis.max);
         traceLive->draw(canvas, graph, Look::light, 0.0f);
     };
+    g.animate = [&ctx] { return ctx.model.sounding(); };
     g.watch = [&ctx] {
-        const auto& v = ctx.model.visuals();
-        return ctx.model.get(ParamId::parting) * 19.0f + ctx.model.get(ParamId::partFreqHz) * 0.03f +
-               ctx.model.get(ParamId::partSlope) * 11.0f + ctx.model.get(ParamId::partWidth) * 7.0f +
-               (v.sounding ? v.barkPart[10] * 13.0f : 0.0f);
+        const bool s = ctx.model.visuals().sounding;
+        return playedOr(ctx, ParamId::parting, s) * 19.0f + playedOr(ctx, ParamId::partFreqHz, s) * 0.03f +
+               playedOr(ctx, ParamId::partSlope, s) * 11.0f + playedOr(ctx, ParamId::partWidth, s) * 7.0f +
+               (s ? 100.0f : 0.0f);
     };
 
     auto hPart = handle(ctx.model, "Part Floor / Parting", ParamId::partFreqHz, ParamId::parting);
@@ -335,10 +340,12 @@ std::unique_ptr<Page> subPhasePage(Context& ctx) {
         traceLp->set(lpPts, dbAxis.min, dbAxis.max);
         traceLp->draw(canvas, graph, Look::light, 0.0f);
     };
+    g.animate = [&ctx] { return ctx.model.sounding(); };
     g.watch = [&ctx] {
         const auto& v = ctx.model.visuals();
-        return ctx.model.get(ParamId::subFreq) * 0.13f + ctx.model.get(ParamId::subLock) * 19.0f +
-               ctx.model.get(ParamId::subPhaseDeg) * 0.05f + v.subCoherence * 7.0f;
+        const bool s = v.sounding;
+        return playedOr(ctx, ParamId::subFreq, s) * 0.13f + playedOr(ctx, ParamId::subLock, s) * 19.0f +
+               playedOr(ctx, ParamId::subPhaseDeg, s) * 0.05f + v.subCoherence * 7.0f;
     };
 
     auto hSplit = handleX(ctx.model, "Sub Split", ParamId::subFreq);
@@ -414,9 +421,11 @@ std::unique_ptr<Page> stnGluePage(Context& ctx) {
         traceS->set(sPts, 0.0f, 1.0f);
         traceS->draw(canvas, graph, Look::light, 0.0f);
     };
+    g.animate = [&ctx] { return ctx.model.sounding(); };
     g.watch = [&ctx] {
-        return ctx.model.get(ParamId::stnFocus) * 19.0f + ctx.model.get(ParamId::sineWeight) * 5.0f +
-               ctx.model.get(ParamId::transWeight) * 7.0f + ctx.model.get(ParamId::noiseWeight) * 11.0f;
+        const bool s = ctx.model.visuals().sounding;
+        return playedOr(ctx, ParamId::stnFocus, s) * 19.0f + playedOr(ctx, ParamId::sineWeight, s) * 5.0f +
+               playedOr(ctx, ParamId::transWeight, s) * 7.0f + playedOr(ctx, ParamId::noiseWeight, s) * 11.0f;
     };
 
     auto hFocus = handleX(ctx.model, "STN Focus", ParamId::stnFocus);
@@ -499,10 +508,14 @@ std::unique_ptr<Page> peerBusPage(Context& ctx) {
         traceColl->set(cPts, 0.0f, 1.0f);
         traceColl->draw(canvas, graph, Look::light, 0.0f);
     };
+    g.animate = [&ctx] { return ctx.model.sounding(); };
     g.watch = [&ctx] {
         const auto& v = ctx.model.visuals();
+        float peerBits = 0.0f;
+        for (std::size_t i = 0; i < v.peerActive.size(); ++i)
+            peerBits += v.peerActive[i] ? static_cast<float>(1u << i) : 0.0f;
         return ctx.model.get(ParamId::peerSendBus) * 19.0f + ctx.model.get(ParamId::triggerSource) * 13.0f +
-               v.collisionPeak * 23.0f + (v.sounding ? v.barkCollision[8] * 11.0f : 0.0f);
+               v.collisionPeak * 23.0f + peerBits * 37.0f + (v.sounding ? 100.0f : 0.0f);
     };
 
     p.valueAt(ParamId::perfX, "FIELD X", 0, 0);
@@ -559,10 +572,12 @@ std::unique_ptr<Page> masterPage(Context& ctx) {
         tracePost->set(pts, dbAxis.min, dbAxis.max);
         tracePost->draw(canvas, graph, Look::light, dbAxis.unit(0.0f));
     };
+    g.animate = [&ctx] { return ctx.model.sounding(); };
     g.watch = [&ctx] {
         const auto& v = ctx.model.visuals();
-        return ctx.model.get(ParamId::filterMode) * 19.0f + ctx.model.get(ParamId::filterHz) * 0.01f +
-               ctx.model.get(ParamId::filterRes) * 11.0f + ctx.model.get(ParamId::toneTilt) * 3.0f +
+        const bool s = v.sounding;
+        return ctx.model.get(ParamId::filterMode) * 19.0f + playedOr(ctx, ParamId::filterHz, s) * 0.01f +
+               playedOr(ctx, ParamId::filterRes, s) * 11.0f + playedOr(ctx, ParamId::toneTilt, s) * 3.0f +
                ctx.model.get(ParamId::quality) * 29.0f + static_cast<float>(v.osFactor) * 3.0f;
     };
 

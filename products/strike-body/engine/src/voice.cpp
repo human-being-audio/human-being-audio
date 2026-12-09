@@ -17,6 +17,7 @@ void Engine::startVoice(Voice& v, Articulation art, double vel, double pitchRati
     ++triggerSeq_;
     v = {};
     v.active = true;
+    v.triggerId = triggerSeq_;
     v.midiNote = midiNote;
     v.art = art;
     v.velocity = std::clamp(vel, 0.05, 1.0);
@@ -258,7 +259,6 @@ void Engine::trigger(Articulation art, float velocity, float pitchRatio, int not
 
     // A retriggered LFO restarts with the hit.
     sinceHit_ = 0;
-    newest_ = chosen;
     startVoice(voices_[static_cast<std::size_t>(chosen)], art, static_cast<double>(velocity),
                static_cast<double>(pitchRatio), note, cachedParams_);
 }

@@ -42,8 +42,6 @@ struct Anatomy {
     std::array<std::array<float, kColumns * kRows>, layerCount> db{};
     // Each layer's first kOnsetMs as it plays (alignment and inversion applied), re the sum's peak there.
     std::array<std::array<float, kOnset>, layerCount> onset{};
-    // The body's measured pitch per column (Hz), 0 where the body is more than 60 dB under its peak.
-    std::array<float, kColumns> bodyHz{};
     // What it was rendered from (parameters, routes, curves, rate), so a reader knows when it is current.
     std::uint64_t key = 0;
     // The layers' offsets it was rendered with (ms), so the alignment lanes move a lane by what has changed since.

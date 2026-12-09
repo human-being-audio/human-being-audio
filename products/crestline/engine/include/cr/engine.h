@@ -56,9 +56,6 @@ class Engine {
     // Sample-aligned host bypass helper: delays stereo audio by exact latencySamples().
     void advanceDryDelay(float* left, float* right, int numSamples) noexcept CR_NONBLOCKING;
 
-    // Resets the integrated LUFS accumulator (e.g. from UI loudness reset).
-    void resetLoudness() noexcept CR_NONBLOCKING;
-
     static int latencySamplesFor(const Params& params) noexcept CR_NONBLOCKING {
         return params.choice(ParamId::latencyMode) == static_cast<int>(LatencyMode::precision)
                    ? law::kPrecisionLatencySamples

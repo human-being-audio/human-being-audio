@@ -73,17 +73,17 @@ class HitView final : public Panel {
   private:
     // The time axis: long enough for the next hit as set (everything stops at its end), in the kit's steps; it
     // holds still while a handle is dragged, so the pointer and the value keep agreeing.
-    float axisSeconds() const {
-        if (graph_.held() || context_.now - frozenAt_ < 0.25)
-            return frozenSeconds_;
+    float unfrozenAxisSeconds() const {
         return hba::kit::hit::axisSeconds(static_cast<float>(restHit(context_).lengthSec * 1.08 + 0.005));
     }
-    Axis timeAxis() const { return hba::kit::hit::timeAxis(axisSeconds()); }
-    // A drag (a pick) keeps the axis it began on.
-    void hold() {
-        frozenSeconds_ = axisSeconds();
-        frozenAt_ = context_.now;
+    float axisSeconds() const {
+        if (!graph_.held() && context_.now - frozenAt_ >= 0.25)
+            frozenSeconds_ = unfrozenAxisSeconds();
+        return frozenSeconds_;
     }
+    Axis timeAxis() const { return hba::kit::hit::timeAxis(axisSeconds()); }
+    // Keep the drag's axis briefly after release so a rapid follow-up click lands on the same scale.
+    void hold() { frozenAt_ = context_.now; }
 
     void build() {
         auto& g = graph_;
@@ -391,14 +391,16 @@ class HitView final : public Panel {
                                   timeText(s).c_str(), timeText(fmEnd).c_str());
                     return buf;
                 }
-                const auto [lo, hi] = noiseBand(h);
                 const double noiseEnd = std::min(h.lengthSec, h.v(ParamId::noiseDecayMs) * 0.001);
-                if (h.v(ParamId::noiseLevel) > 1.0e-4 && s <= noiseEnd && f >= lo && f <= hi) {
-                    std::snprintf(buf, sizeof buf, "Noise  %s to %s  \xc2\xb7  %s at %s, gone by %s",
-                                  hzText(lo).c_str(), hzText(hi).c_str(),
-                                  dbText(-60.0 * s / std::max(1.0e-4, h.v(ParamId::noiseDecayMs) * 0.001)).c_str(),
-                                  timeText(s).c_str(), timeText(noiseEnd).c_str());
-                    return buf;
+                if (h.v(ParamId::noiseLevel) > 1.0e-4 && s <= noiseEnd) {
+                    const auto [lo, hi] = noiseBand(h);
+                    if (f >= lo && f <= hi) {
+                        std::snprintf(buf, sizeof buf, "Noise  %s to %s  \xc2\xb7  %s at %s, gone by %s",
+                                      hzText(lo).c_str(), hzText(hi).c_str(),
+                                      dbText(-60.0 * s / std::max(1.0e-4, h.v(ParamId::noiseDecayMs) * 0.001)).c_str(),
+                                      timeText(s).c_str(), timeText(noiseEnd).c_str());
+                        return buf;
+                    }
                 }
             }
         }
@@ -429,7 +431,7 @@ class HitView final : public Panel {
     Graph& graph_;
     hba::kit::hit::Playhead& playhead_;
     double frozenAt_ = -1.0e9;
-    float frozenSeconds_ = 0.25f;
+    mutable float frozenSeconds_ = 0.25f;
 };
 
 } // namespace

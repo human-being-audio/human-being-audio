@@ -116,18 +116,41 @@ jobs:
 
       - name: Validate with pluginval
         env:
-          PRODUCT_NAME: ${{ steps.meta.outputs.name }}
-          ARTEFACTS: ${{ steps.meta.outputs.artefacts }}
+          PRODUCT: ${{ inputs.product }}
         run: |
           pluginval=$(bash "$GITHUB_WORKSPACE/factory/release/pluginval.sh" --fetch "$GITHUB_WORKSPACE/.pluginval")
-          "$pluginval" --strictness-level 10 --validate-in-process \
-            --skip-gui-tests --timeout-ms 300000 --validate "$ARTEFACTS/VST3/${PRODUCT_NAME}.vst3"
+          while IFS=$'\t' read -r -u 3 name artefacts; do
+            "$pluginval" --strictness-level 10 --validate-in-process \
+              --skip-gui-tests --timeout-ms 300000 --validate "$artefacts/VST3/${name}.vst3"
+          done 3< <(python3 - "$GITHUB_WORKSPACE/factory/release" "$PRODUCT" <<'PY'
+          import sys
+          sys.path.insert(0, sys.argv[1])
+          import release
+          for p in release.plugins(release.product(sys.argv[2])):
+              art = "build/dev/" + p["artifacts"].replace("/Release", "/RelWithDebInfo")
+              print(p["name"], art, sep="\t")
+          PY
+          )
       - name: Validate the CLAP
         env:
-          PRODUCT_NAME: ${{ steps.meta.outputs.name }}
-          ARTEFACTS: ${{ steps.meta.outputs.artefacts }}
+          PRODUCT: ${{ inputs.product }}
           CLAP_VALIDATOR_CACHE: ${{ github.workspace }}/.clap-validator
-        run: bash "$GITHUB_WORKSPACE/factory/release/clap-validator.sh" "$ARTEFACTS/CLAP/${PRODUCT_NAME}.clap"
+        run: |
+          claps=()
+          while IFS=$'\t' read -r -u 3 name artefacts formats; do
+            if [[ ,$formats, == *,CLAP,* ]]; then
+              claps+=("$artefacts/CLAP/${name}.clap")
+            fi
+          done 3< <(python3 - "$GITHUB_WORKSPACE/factory/release" "$PRODUCT" <<'PY'
+          import sys
+          sys.path.insert(0, sys.argv[1])
+          import release
+          for p in release.plugins(release.product(sys.argv[2])):
+              art = "build/dev/" + p["artifacts"].replace("/Release", "/RelWithDebInfo")
+              print(p["name"], art, ",".join(p["formats"]), sep="\t")
+          PY
+          )
+          bash "$GITHUB_WORKSPACE/factory/release/clap-validator.sh" "${claps[@]}"
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6

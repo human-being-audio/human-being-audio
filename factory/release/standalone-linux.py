@@ -30,7 +30,8 @@ def editor_paints(root, window, pid, name, atoms):
     return ImageGrab.grab(bbox=region, xdisplay=os.environ["DISPLAY"]).convert("L").getcolors(16) is None
 
 
-def verify(executable):
+def verify(executable, title=None):
+    window_title = title or executable.name
     deadline = time.monotonic() + 30
     screen = display.Display()
     root = screen.screen().root
@@ -43,11 +44,11 @@ def verify(executable):
                     if clients is not None:
                         for xid in clients.value:
                             window = screen.create_resource_object("window", xid)
-                            if editor_paints(root, window, app.pid, executable.name.encode(), atoms):
-                                print(f"{executable.name} opened and painted its editor")
+                            if editor_paints(root, window, app.pid, window_title.encode(), atoms):
+                                print(f"{window_title} opened and painted its editor")
                                 return
                     time.sleep(0.1)
-                raise RuntimeError(f"{executable.name} did not paint its editor")
+                raise RuntimeError(f"{window_title} did not paint its editor")
             finally:
                 if app.poll() is None:
                     app.terminate()
@@ -56,4 +57,4 @@ def verify(executable):
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]).resolve())
+    verify(Path(sys.argv[1]).resolve(), sys.argv[2] if len(sys.argv) > 2 else None)

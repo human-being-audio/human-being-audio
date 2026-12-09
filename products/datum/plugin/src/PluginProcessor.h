@@ -90,7 +90,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     StateStore stateStore;
     ClickStore clickStore;
     Presets presets;
-    hba::host::HostPrograms programs{*this, presets};
+    hba::host::HostPrograms programs{*this, presets, [this] { resampler.invalidate(); }};
     Resampler resampler;
     TelemetryChannel telemetry;
     hba::studio::History<HistorySnapshot> history;

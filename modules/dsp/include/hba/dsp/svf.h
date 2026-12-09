@@ -165,7 +165,7 @@ struct StaggeredFilter5 {
 
         static Coefs make(double cutoffHz, double res01, double sampleRate) noexcept HBA_NONBLOCKING {
             const double r = std::clamp(res01, 0.0, 1.0);
-            const double sr = std::max(sampleRate, 8000.0);
+            const double sr = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
             const double fc = std::clamp(cutoffHz, 40.0, 0.32 * sr);
             const double q = 1.6 + 8.5 * r * r;
             Coefs out{};
@@ -217,16 +217,16 @@ struct VariSlopeFilter {
         double fb = 0.0;
 
         static Coefs make(double cutoffHz, double res01, double sampleRate, int mode = 0) noexcept HBA_NONBLOCKING {
-            const double sr = std::max(sampleRate, 8000.0);
+            const double sr = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
             const double fc = std::clamp(cutoffHz, 24.0, 0.44 * sr);
             const double r = std::clamp(res01, 0.0, 1.0);
             const double g = std::tan(kPi * fc / sr);
             Coefs out{};
             out.G = g / (1.0 + g);
             // Gentle per-stage Q + global feedback yields smooth self-oscillation across all slopes
-            out.c1 = SvfCoefs::make(fc, 0.707 + 3.4 * r * r, sr);
-            out.c2 = SvfCoefs::make(fc, 0.707 + 1.8 * r * r, sr);
-            out.c3 = SvfCoefs::make(fc, 0.707 + 1.2 * r * r, sr);
+            out.c1 = SvfCoefs::fromGK(g, 1.0 / (0.707 + 3.4 * r * r));
+            out.c2 = SvfCoefs::fromGK(g, 1.0 / (0.707 + 1.8 * r * r));
+            out.c3 = SvfCoefs::fromGK(g, 1.0 / (0.707 + 1.2 * r * r));
             out.fb = (mode == 0) ? (0.48 * r * r) : (0.28 * r * r);
             return out;
         }

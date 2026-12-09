@@ -114,7 +114,6 @@ void FakeModel::compute() {
         const float reese = std::tanh((0.6f * std::sin(ph * 2.0f + t * 2.2f) + 0.4f * std::sin(ph * 5.0f - t * 1.4f)) *
                                       (1.2f + 3.2f * drive)) *
                             0.42f;
-        visuals_.subScope[static_cast<std::size_t>(i)] = gate_ ? sub : 0.0f;
         visuals_.scope[static_cast<std::size_t>(i)] = gate_ ? std::clamp(sub + reese, -0.95f, 0.95f) : 0.0f;
     }
 
@@ -144,7 +143,6 @@ void FakeModel::compute() {
     visuals_.gainReductionDb = gate_ ? -1.2f : 0.0f;
     visuals_.note = gate_ ? 29 : -1;
     visuals_.hz = 43.6535f;
-    visuals_.activeVoices = gate_ ? 1 : 0;
     visuals_.gate = gate_;
     visuals_.padActive = params_.on(ParamId::padTouch) || params_.on(ParamId::padHold);
     visuals_.bpm = 172.0;

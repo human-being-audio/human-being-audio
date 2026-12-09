@@ -382,7 +382,7 @@ constexpr std::string_view laneRoleName(SplitMode mode, int lane) noexcept {
 }
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
-enum class Unit : std::uint8_t { none, percent, ms, degrees, dB, hz, semitones, speed };
+enum class Unit : std::uint8_t { none, percent, degrees, dB, hz, speed };
 // How a route moves a parameter: the shared matrix's scales (hba/core/modulation.h).
 using hba::core::ModScale;
 

@@ -76,14 +76,12 @@ struct LushMpeSynth {
         double vel = 0.8;
         double env = 0.0;
         bool gate = false;
-        double bendSt = 0.0;
         double cc74 = 0.5;
         double phA = 0.0, phB = 0.0, phSub = 0.0;
         double pan = 0.0;
         hba::dsp::SvfState lpL{}, lpR{};
     };
     std::array<Voice, 12> voices{};
-    double bendRange = 48.0;
     double globalCutoffHz = 1800.0;
     double resonance = 1.6;
     double attackSec = 0.035;
@@ -92,7 +90,6 @@ struct LushMpeSynth {
 
     void noteOn(int ch, int note, double vel);
     void noteOff(int ch, int note);
-    void pitchBend(int ch, double semitones);
     void slideCc74(int ch, double norm01);
     void tick(float& outL, float& outR, float roomWet = 0.28f);
 };

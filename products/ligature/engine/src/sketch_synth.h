@@ -58,8 +58,6 @@ class SketchSynth {
         arpHpR_.reset();
     }
 
-    void setTempo(double) noexcept LG_NONBLOCKING {}
-
     void noteOn(int role, int pitch, float velocity) noexcept LG_NONBLOCKING {
         // Bass (1) and Melody (2) are strictly monophonic: rapidly fade any previous note of the same role so notes
         // never smear or clash on top of each other.
@@ -241,6 +239,8 @@ class SketchSynth {
         double gainL = 1.0;
         double gainR = 1.0;
         hba::dsp::SvfState filter;
+        hba::dsp::SvfCoefs coefs{};
+        double lastCoefsCutoff = -1.0;
         std::uint32_t age = 0;
     };
     struct Drum {
@@ -324,8 +324,12 @@ class SketchSynth {
             break;
         }
         }
-        const auto c = hba::dsp::SvfCoefs::make(std::min(v.cutoff, 0.42 * sr_), v.q, sr_);
-        return v.filter.lowpass(c, x) * v.env;
+        const double cut = std::min(v.cutoff, 0.42 * sr_);
+        if (v.lastCoefsCutoff < 0.0 || std::abs(cut - v.lastCoefsCutoff) > 0.5) {
+            v.coefs = hba::dsp::SvfCoefs::make(cut, v.q, sr_);
+            v.lastCoefsCutoff = cut;
+        }
+        return v.filter.lowpass(v.coefs, x) * v.env;
     }
 
     // Subtle dry studio metronome (damped felt downbeat + clean woodblock ticks).

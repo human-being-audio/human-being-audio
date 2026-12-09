@@ -3,8 +3,10 @@ add_library(lc_core STATIC
     include/lc/legacy.h
     include/lc/modulation.h
     include/lc/modulators.h
+    include/lc/param_help.h
     include/lc/params.h
     include/lc/preset.h
+    include/lc/renamed.h
     include/lc/slice_envelope.h
     include/lc/telemetry.h
     src/legacy.cpp

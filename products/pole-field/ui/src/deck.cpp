@@ -231,6 +231,7 @@ class CornerGallery final : public visage::Frame, public Live {
                               ParamId::transform, ParamId::cube, ParamId::topology, ParamId::stages})
             k(static_cast<double>(p[id]));
         k(static_cast<double>(hover_))(static_cast<double>(ctx_.model.imprintKey() % 1000003ull));
+        k(ctx_.model.sampleRate())(static_cast<double>(ctx_.model.oversampling()));
         return k.asFloat();
     }
     void refreshCurves(const Params& played, const ImprintData& imp) {
@@ -240,7 +241,7 @@ class CornerGallery final : public visage::Frame, public Live {
             k(static_cast<double>(played[id]));
         (void)imp;
         k(static_cast<double>(ctx_.model.imprintKey() % 1000003ull));
-        k(ctx_.model.sampleRate());
+        k(ctx_.model.sampleRate())(static_cast<double>(ctx_.model.oversampling()));
         if (k.value() == curvesKey_)
             return;
         curvesKey_ = k.value();
@@ -682,8 +683,11 @@ class ImprintSlots final : public visage::Frame, public Live {
             return;
         Key k;
         k(static_cast<double>(ctx_.model.imprintKey() % 1000003ull));
-        k(static_cast<double>(hover_))(static_cast<double>(hoverButton_))(ctx_.model.sampleRate());
+        k(static_cast<double>(hover_))(static_cast<double>(hoverButton_))(ctx_.model.sampleRate())(
+            static_cast<double>(ctx_.model.oversampling()));
         k(static_cast<double>(choiceOf(ctx_, ParamId::cube)));
+        for (int s = 0; s < kNumImprintSlots; ++s)
+            k(std::string_view{ctx_.model.imprintSlotLabel(s)});
         if (k.asFloat() != drawnKey_) {
             drawnKey_ = k.asFloat();
             for (auto* spot : spots_)
@@ -698,7 +702,7 @@ class ImprintSlots final : public visage::Frame, public Live {
         const bool cubeOn = choiceOf(ctx_, ParamId::cube) == kNumCubes - 1;
         static constexpr std::array<const char*, kNumImprintSlots> kNames{
             "A  \xc2\xb7  TOP LEFT", "B  \xc2\xb7  TOP RIGHT", "C  \xc2\xb7  BOTTOM LEFT", "D  \xc2\xb7  BOTTOM RIGHT"};
-        const double osRate = ctx_.model.sampleRate() * static_cast<double>(ctx_.model.oversampling());
+        refreshCurves(imp);
         for (int s = 0; s < kNumImprintSlots; ++s) {
             const auto b = tile(s);
             const bool on = imp.slotEnabled(s);
@@ -720,21 +724,8 @@ class ImprintSlots final : public visage::Frame, public Live {
             canvas.setColor(t.inkA(0.06f));
             canvas.rectangle(gx, gy + gh * 0.5f, gw, 1.0f);
             if (on) {
-                constexpr int kPoints = 80;
-                auto& d = data_[static_cast<std::size_t>(s)];
-                d.setNumPoints(kPoints);
-                pf::ResolvedLattice lat;
-                lat.stages = imp.slotCorner(s).stages;
-                lat.makeupLinear =
-                    static_cast<float>(hba::dsp::dbToGain(static_cast<double>(imp.slotCorner(s).makeupDb)));
-                for (int i = 0; i < kPoints; ++i) {
-                    const double hz = 30.0 * std::pow(18000.0 / 30.0, static_cast<double>(i) / (kPoints - 1));
-                    const double db =
-                        20.0 * std::log10(std::max(std::abs(response::latticeResponse(lat, {}, hz, osRate)), 1e-6));
-                    d[i] = 1.0f - dbUnit(static_cast<float>(db), -40.0f, 40.0f);
-                }
                 canvas.setColor(t.accentA(cubeOn ? 0.95f : 0.5f));
-                canvas.graphLine(d, gx, gy, gw, gh, std::max(1.0f, ctx_.px(1.3f)));
+                canvas.graphLine(data_[static_cast<std::size_t>(s)], gx, gy, gw, gh, std::max(1.0f, ctx_.px(1.3f)));
             }
             for (int k = 0; k < 3; ++k) {
                 const auto bb = button(s, k);
@@ -807,8 +798,37 @@ class ImprintSlots final : public visage::Frame, public Live {
         }
     }
 
+    void refreshCurves(const ImprintData& imp) {
+        Key k;
+        k(static_cast<double>(ctx_.model.imprintKey() % 1000003ull))(ctx_.model.sampleRate())(
+            static_cast<double>(ctx_.model.oversampling()));
+        if (curvesValid_ && k.value() == curvesKey_)
+            return;
+        curvesKey_ = k.value();
+        curvesValid_ = true;
+        const double osRate = ctx_.model.sampleRate() * static_cast<double>(ctx_.model.oversampling());
+        constexpr int kPoints = 80;
+        for (int s = 0; s < kNumImprintSlots; ++s) {
+            if (!imp.slotEnabled(s))
+                continue;
+            auto& d = data_[static_cast<std::size_t>(s)];
+            d.setNumPoints(kPoints);
+            pf::ResolvedLattice lat;
+            lat.stages = imp.slotCorner(s).stages;
+            lat.makeupLinear = static_cast<float>(hba::dsp::dbToGain(static_cast<double>(imp.slotCorner(s).makeupDb)));
+            for (int i = 0; i < kPoints; ++i) {
+                const double hz = 30.0 * std::pow(18000.0 / 30.0, static_cast<double>(i) / (kPoints - 1));
+                const double db =
+                    20.0 * std::log10(std::max(std::abs(response::latticeResponse(lat, {}, hz, osRate)), 1e-6));
+                d[i] = 1.0f - dbUnit(static_cast<float>(db), -40.0f, 40.0f);
+            }
+        }
+    }
+
     Context& ctx_;
     std::array<visage::GraphData, kNumImprintSlots> data_{};
+    bool curvesValid_ = false;
+    std::uint64_t curvesKey_ = 0;
     int hover_ = -1, hoverButton_ = -1;
     float drawnKey_ = -1.0f;
     std::vector<std::unique_ptr<Hotspot>> owned_;

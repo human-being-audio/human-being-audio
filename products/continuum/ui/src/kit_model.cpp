@@ -276,6 +276,9 @@ float Model::played(int id) {
 std::optional<hba::dsp::LaneTime> Model::curveTime(int index) const {
     if (index < 0 || index >= kModCount)
         return std::nullopt;
+    const auto& v = const_cast<Model&>(*this).visuals();
+    if (v.sounding)
+        return v.modTimes[static_cast<std::size_t>(index)];
     return modTime(readParams(*this), index);
 }
 
@@ -283,7 +286,7 @@ bool Model::curveClock(int index, double& clock) const {
     const auto& v = const_cast<Model&>(*this).visuals();
     if (!v.sounding || index < 0 || index >= kModCount)
         return false;
-    clock = static_cast<double>(v.modPhases[modIndex(index)]) * modTime(readParams(*this), index).quarters;
+    clock = v.modClocks[static_cast<std::size_t>(index)];
     return true;
 }
 

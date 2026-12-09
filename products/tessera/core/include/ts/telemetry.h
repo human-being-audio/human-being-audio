@@ -20,11 +20,9 @@ inline constexpr int kTelemetrySpecBins = 32;
 
 struct GrainDot {
     int cellIndex = -1;
-    int voiceIndex = -1;
     float x = 0.5f;        // cell position X in current map projection
     float y = 0.5f;        // cell position Y in current map projection
     float amp = 0.0f;      // instantaneous windowed amplitude (0..1)
-    float pan = 0.0f;      // -1..+1 stereo placement
     float timeNorm = 0.0f; // normalized sample timeline position (0..1) for waveform strip pips
     bool shimmer = false;
 };
@@ -41,34 +39,22 @@ struct VoiceOrb {
 struct TelemetrySnapshot {
     float peakL = 0.0f;
     float peakR = 0.0f;
-    float rmsDb = -100.0f;
     float limiterGrDb = 0.0f;
     float subCorrelation = 1.0f;
-    float cpuLoad = 0.0f;
 
     float cursorX = 0.42f; // primary cursor after modulation
     float cursorY = 0.45f;
-    float orbitX = 0.42f; // live orbiting playhead X in [0, 1]
-    float orbitY = 0.45f; // live orbiting playhead Y in [0, 1]
     float orbitPhase = 0.0f;
-    float effectiveRadius = 0.16f;
-    float effectiveCutoffHz = 4800.0f;
     float ampEnvPeak = 0.0f;
     float modEnvPeak = 0.0f;
 
     int activeVoices = 0;
     int activeGrainCount = 0;
-    int activeCellIndex = 0;
     int frozenCell = -1;
     int lastMidiNote = 48;
     bool active = false;
     float sampleRate = 48000.0f;
     int oversampling = 1;
-    float activeCellF0Hz = 220.0f;
-    float activeCellBright = 0.5f;
-    float activeCellTrans = 0.0f;
-    std::uint64_t terrainGeneration = 0u;
-    bool hasUserSample = false;
 
     std::array<GrainDot, kTelemetryMaxGrains> grains{};
     std::array<VoiceOrb, kTelemetryMaxVoices> voices{};

@@ -77,7 +77,7 @@ export const RECIPES: readonly LatticeRecipe[] = [
   },
 ];
 
-export const CPP_DIPOLE = `// products/pole-field/core/src/response.cpp:83-98
+export const CPP_DIPOLE = `// products/pole-field/core/src/response.cpp:55-70
 SectionCoefs sectionCoefs(const SectionSpec& s, double rate) noexcept PF_NONBLOCKING {
     const double gp = hba::dsp::SvfCoefs::prewarp(static_cast<double>(s.poleHz), rate);
     const double gz = hba::dsp::SvfCoefs::prewarp(static_cast<double>(s.zeroHz), rate);

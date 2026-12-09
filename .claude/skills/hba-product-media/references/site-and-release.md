@@ -49,13 +49,9 @@ caption was wrong), rerun the tests, then open the PR.
 
 ## Merging (only when the user says so)
 
-The repo requires branches to be up to date with `main`. Merging a stack one PR at a time stalls: after the first
-merge the next is behind. What worked:
-1. Merge the bottom PR (`gh pr merge N --merge`).
-2. Point the next PR at `main` (`gh pr edit N+1 --base main`) and update it (`gh pr update-branch N+1`).
-3. For the PR above that, merge the lower PR's updated head into its branch and push, retarget it to `main`, and
-   enable auto-merge on it alone. When it lands, GitHub marks the lower PR merged too, because its head is now
-   in `main`.
+`main` uses GitHub's squash merge queue (see `AGENTS.md`). Queue a ready PR with `gh pr merge N --auto --squash`
+(never `--merge`). For stacked PRs, wait for the bottom PR to land (or retarget and rebase/update the next PR once
+it does), and monitor the queue with `python3 factory/release/queue_status.py`.
 
 ## Deploy check
 

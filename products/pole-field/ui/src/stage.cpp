@@ -294,7 +294,10 @@ class ResponsePicture {
         g.addHandle(std::move(split));
         g.watch = [this] {
             return ctx_.model.wiredKey() + 3.0f * static_cast<float>(choiceOf(ctx_, ParamId::cube)) +
-                   (flagOf(ctx_, ParamId::subLock) ? 0.5f : 0.0f) + restKey_;
+                   (flagOf(ctx_, ParamId::subLock) ? 0.5f : 0.0f) +
+                   static_cast<float>(ctx_.model.imprintKey() % 1000003ull) +
+                   static_cast<float>(ctx_.model.sampleRate()) * 0.001f +
+                   static_cast<float>(ctx_.model.oversampling()) * 7.0f;
         };
         g.onPaint = [this](visage::Canvas& canvas, Graph& graph) { paint(canvas, graph); };
         g.describe = [this](visage::Point unit) {
@@ -526,11 +529,6 @@ class ZPlane {
 
     Context& ctx_;
     ResponsePicture& responses_;
-};
-
-struct Rect {
-    float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
-    bool contains(float px_, float py_) const { return px_ >= x && px_ <= x + w && py_ >= y && py_ <= y + h; }
 };
 
 class Stage final : public Panel {

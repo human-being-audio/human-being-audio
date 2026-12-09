@@ -106,7 +106,7 @@ void PhraseCapture::interrupt() noexcept HBA_NONBLOCKING {
     currentStatus.store (Status::interrupted, std::memory_order_relaxed);
 }
 
-void PhraseCapture::startPhrase(bool completeStart) noexcept HBA_NONBLOCKING {
+void PhraseCapture::startPhrase(bool completeStart, bool completePrevious) noexcept HBA_NONBLOCKING {
     if (active == nullptr)
         return;
     if (! completeStart)
@@ -114,7 +114,8 @@ void PhraseCapture::startPhrase(bool completeStart) noexcept HBA_NONBLOCKING {
         interrupt();
         return;
     }
-    completePhrase();
+    if (completePrevious)
+        completePhrase();
     auto& s = *active;
     if (! s.overflow && (! available.load (std::memory_order_relaxed) || status() == Status::interrupted))
         currentStatus.store (Status::recording, std::memory_order_relaxed);

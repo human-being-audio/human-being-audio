@@ -243,3 +243,15 @@ TEST_CASE("clearHistory drops both slots' stacks but keeps the A/B snapshots", "
     CHECK_FALSE(h.canUndo());
     CHECK(h.toggleAB(current) == 2);
 }
+
+TEST_CASE("dropIfUnchanged pops a no-op push and keeps a genuine change", "[history]") {
+    IntHistory h;
+    h.push(10);
+    h.dropIfUnchanged(10);
+    CHECK_FALSE(h.canUndo());
+
+    h.push(10);
+    h.dropIfUnchanged(20);
+    CHECK(h.canUndo());
+    REQUIRE(h.undo(20) == 10);
+}

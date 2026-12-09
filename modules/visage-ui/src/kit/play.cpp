@@ -55,6 +55,15 @@ void AuditionPads::tick() {
             shown_[i] = want;
             moving = true;
         }
+        if (name_) {
+            if (shownName_.size() != pads_.size())
+                shownName_.resize(pads_.size());
+            std::string n = name_(static_cast<int>(i));
+            if (n != shownName_[i]) {
+                shownName_[i] = std::move(n);
+                moving = true;
+            }
+        }
         if (detail_) {
             if (shownDetail_.size() != pads_.size())
                 shownDetail_.resize(pads_.size());
@@ -110,8 +119,10 @@ void AuditionPads::draw(visage::Canvas& canvas) {
         canvas.setColor(static_cast<int>(i) == held_ ? ctx.theme.accent : ctx.theme.inkA(0.22f));
         canvas.roundedRectangleBorder(x, 0.0f, w, h, r, std::max(1.0f, ctx.px(1.0f)));
         // The name low on the pad, its key under it: the top is where the loud strikes land.
-        text(canvas, ctx, pads_[i].name, x + ctx.px(10.0f), h - ctx.px(38.0f), w - ctx.px(20.0f), ctx.px(18.0f), 12.5f,
-             0.92f, Weight::medium);
+        const std::string& name =
+            name_ && i < shownName_.size() && !shownName_[i].empty() ? shownName_[i] : pads_[i].name;
+        text(canvas, ctx, name, x + ctx.px(10.0f), h - ctx.px(38.0f), w - ctx.px(20.0f), ctx.px(18.0f), 12.5f, 0.92f,
+             Weight::medium);
         const std::string& detail = detail_ && i < shownDetail_.size() ? shownDetail_[i] : pads_[i].detail;
         if (!detail.empty())
             caps(canvas, ctx, detail, x + ctx.px(10.0f), h - ctx.px(20.0f), ctx.px(12.0f), 0.45f);
@@ -311,13 +322,11 @@ void DragOut::mouseUp(const visage::MouseEvent& e) {
 }
 
 void DragOut::mouseEnter(const visage::MouseEvent&) {
-    hovered_ = true;
     hover_.target = 1.0f;
     setCursorStyle(visage::MouseCursor::Pointing);
 }
 
 void DragOut::mouseExit(const visage::MouseEvent&) {
-    hovered_ = false;
     hover_.target = 0.0f;
     setCursorStyle(visage::MouseCursor::Arrow);
 }

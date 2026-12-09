@@ -58,8 +58,6 @@ void Engine::Impl::playRepeat(const Block& b) noexcept CL_NONBLOCKING {
                 pushNoteHit(b, n.note, n.voice, at / b.rate, std::max(0.025, dur / b.rate), n.velocity);
             }
         }
-        pos.repeatStartStep = static_cast<int>(std::lround(from * 4.0));
-        pos.repeatBeats = window;
         return;
     }
     const double barStart = static_cast<double>(repeatBar) * 4.0;
@@ -87,10 +85,6 @@ void Engine::Impl::playRepeat(const Block& b) noexcept CL_NONBLOCKING {
             pushDrumHit(b, pat, h.lane, at / b.rate, std::max(0.025, dur / b.rate), h.velocity);
         });
     }
-
-    pos.repeatStartStep =
-        floorMod(repeatBar, bars) * kStepsPerBar + static_cast<int>(std::lround((start - barStart) * 4.0));
-    pos.repeatBeats = window;
 }
 
 // Roll: one lane's note on a grid, rising from velocity 72 to 120 across each bar. X is the rate, Y the lane (kick,

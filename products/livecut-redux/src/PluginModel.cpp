@@ -37,6 +37,7 @@ PluginModel::PluginModel(LivecutAudioProcessor& processor) : processor_(processo
         jassert(params_[i] != nullptr);
     }
     readMatrix();
+    syncSeedHistory();
     *visuals_ = processor_.telemetry.read();
 }
 
@@ -104,6 +105,8 @@ void PluginModel::end(lc::ParamId id) {
             nudgeRun_.reset(); // back where the burst began: its step goes, and the next nudge starts a new one
         dropIfUnchanged();
     }
+    if (id == lc::ParamId::seed && gestureDepth_ == 0)
+        syncSeedHistory();
 }
 
 void PluginModel::setInGesture(lc::ParamId id, float real) {
@@ -123,6 +126,8 @@ void PluginModel::readMatrix() {
 void PluginModel::refreshVisuals() {
     if (processor_.modulation.revision() != routesRevision_)
         readMatrix();
+    if (gestureDepth_ == 0)
+        syncSeedHistory();
     *visuals_ = processor_.telemetry.read();
 }
 

@@ -79,7 +79,6 @@ class Gesture {
     // Opt-in: how many equal steps across a cycle a point snaps to (kSnapDivisions, sixteenths, unless set;
     // 0 or less: free). A two-bar shape snaps to its 32 sixteenths.
     void setSnapDivisions(int divisions) { snapDivisions_ = divisions; }
-    int snapDivisions() const { return snapDivisions_; }
     float snapValue(float value, bool free) const;
     float snapCycle(float cycle, bool free) const;
 

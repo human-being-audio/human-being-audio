@@ -18,7 +18,7 @@ namespace hba::dsp::response {
 // Where the prototype must be read so it equals a bilinear filter at `cutoff`: both frequencies pre-warped by tan.
 // Unlike probe::bilinearRatio, it keeps the cutoff under Nyquist and the rate at 8 kHz or more, as the engines do.
 inline double bilinearRatio(double hz, double cutoff, double sampleRate) noexcept HBA_NONBLOCKING {
-    const double sr = std::max(sampleRate, 8000.0);
+    const double sr = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
     const double nyq = 0.499999 * sr;
     const double fc = std::clamp(cutoff, 1.0e-3, 0.49 * sr);
     return std::tan(kPi * std::min(hz, nyq) / sr) / std::tan(kPi * fc / sr);

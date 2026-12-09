@@ -43,7 +43,6 @@ struct Pictures {
     Curve driveTransfer{};
 
     FdnGeometry geometry = FdnGeometry::chamber;
-    MidiDoor midiDoor = MidiDoor::off;
     double bpm = 172.0;
     double gDvn = 0.707;
     double gFdn = 0.707;
@@ -57,13 +56,11 @@ struct Pictures {
     double density = 0.65;
     double diffusion = 0.78;
     double shimmer = 0.0;
-    double shimmerSpread = 0.35;
     double drive = 0.12;
     double lowCutHz = 120.0;
     double highCutHz = 9500.0;
     double tiltDb = 0.0;
     bool dvnSync = false;
-    bool preDelaySync = false;
     bool subLock = true;
     bool freeze = false;
     bool choke = false;

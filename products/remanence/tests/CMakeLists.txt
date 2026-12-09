@@ -7,8 +7,7 @@ catch_discover_tests(rm-core-tests DISCOVERY_MODE PRE_TEST)
 
 add_executable(rm-engine-tests
     engine/EngineTests.cpp
-    engine/TruthTests.cpp
-    "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/WdfTests.cpp")
+    engine/TruthTests.cpp)
 hba_build_for_host_only(rm-engine-tests)
 target_include_directories(rm-engine-tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/studio-ui")
 target_link_libraries(rm-engine-tests PRIVATE rm_engine_internal Catch2::Catch2WithMain rm_warnings)

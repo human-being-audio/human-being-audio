@@ -9,6 +9,7 @@
 #include "sb/modal_models.h"
 #include "sb/performance.h"
 
+#include <hba/core/value_text.h>
 #include <hba/kit/deck.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/mapping.h>
@@ -306,8 +307,8 @@ std::unique_ptr<Page> shellPage(Context& ctx) {
                 canvas.rectangle(x - line, ey, 2.0f * line, g.toY(0.0f) - ey);
             }
         }
-        hba::kit::drawCaption(canvas, g,
-                              "Modes  \xc2\xb7  root " + ctx.model.format(ParamId::bodyHz, static_cast<float>(root)));
+        hba::kit::drawCaption(
+            canvas, g, "Modes  \xc2\xb7  root " + hba::core::formatValueText(root, spec(ParamId::bodyHz).style()));
     };
     // The shell's tuning against the body: drag the root along the spectrum.
     auto tune = handleX(ctx.model, "Tune", ParamId::shellTune);
@@ -744,8 +745,6 @@ class Deck final : public hba::kit::DeckPages<Panel> {
             return static_cast<std::size_t>(context_.focus);
         }
     }
-
-    // The incoming page rises a few pixels as it fades in.
 };
 
 } // namespace

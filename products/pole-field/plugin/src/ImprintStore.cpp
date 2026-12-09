@@ -27,31 +27,6 @@ ImprintStore::ImprintStore(juce::AudioProcessorValueTreeState& state) : state_(s
 
 ImprintData ImprintStore::get() const { return mailbox_.get(); }
 
-std::string ImprintStore::label() const {
-    const auto enabled = mailbox_.read([](const ImprintData& imp) {
-        std::array<bool, kNumImprintSlots> slots{};
-        for (int i = 0; i < kNumImprintSlots; ++i)
-            slots[static_cast<std::size_t>(i)] = imp.slotEnabled(i);
-        return slots;
-    });
-    const juce::SpinLock::ScopedLockType scoped(labelLock_);
-    int activeCount = 0;
-    std::string first;
-    for (int i = 0; i < kNumImprintSlots; ++i) {
-        if (enabled[static_cast<std::size_t>(i)]) {
-            ++activeCount;
-            if (first.empty())
-                first = slotLabels_[static_cast<std::size_t>(i)].empty() ? defaultSlotName(i)
-                                                                         : slotLabels_[static_cast<std::size_t>(i)];
-        }
-    }
-    if (activeCount == 0)
-        return "Imprint WAV";
-    if (activeCount == 1)
-        return first;
-    return first + " (+" + std::to_string(activeCount - 1) + ")";
-}
-
 std::string ImprintStore::slotLabel(int slot) const {
     if (slot < 0 || slot >= kNumImprintSlots)
         return {};

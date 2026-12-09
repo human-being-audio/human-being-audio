@@ -44,11 +44,6 @@ void hashCurves(Key& k, const ModCurves& curves) {
         }
     }
 }
-void hashMods(Key& k, const ModConfigs& mods) {
-    for (const auto& m : mods)
-        k(m.on ? 1.0 : 0.0)(m.rateIndex)(m.phaseDeg)(m.depth)(m.shape)(static_cast<double>(m.mode))(m.hz)(m.sustain)(
-            m.loop ? 1.0 : 0.0)(m.feel)(m.speed)(m.swing);
-}
 
 // The sources the forecast reads as they stand: every one, as the engine reported it (the modulators, Phrase and
 // Random are read again at each block's own start by the forecast itself); stopped, the macros where they are.
@@ -72,7 +67,6 @@ ForecastInput inputNow(const Context& ctx) {
     in.live = standing(t, in.params);
     in.sampleRate = std::max(8000.0, t.sampleRate);
     if (t.cutting && t.phrase.bars > 0) {
-        in.mods = t.mods;
         in.bar = t.phrase.bar;
         in.startPpq = t.phrase.startPpq;
         in.bpm = t.phrase.bpm;
@@ -85,7 +79,6 @@ ForecastInput inputNow(const Context& ctx) {
     } else {
         // Stopped: the phrase that starts when the host plays from here, on the next unit of the grid (as the
         // Cutter starts one).
-        in.mods = liveModConfigs(in.params, in.routes, in.live);
         in.beatsPerBar = std::max(0.5, t.beatsPerBar);
         const double ppq = std::max(0.0, t.hostPpq);
         in.bar = static_cast<std::int64_t>(std::floor(ppq / in.beatsPerBar + 1.0e-9));
@@ -129,7 +122,6 @@ std::uint64_t Forecaster::key(const Context& ctx) {
             static_cast<double>(t.phrase.tapeSpinUp))(static_cast<double>(t.phrase.loopHeard));
         for (const auto s : {ModSource::wheel, ModSource::pressure, ModSource::slide})
             k(static_cast<double>(t.sources[static_cast<std::size_t>(s)]));
-        hashMods(k, t.mods);
     } else {
         k(t.hostPpq)(t.bpm)(t.beatsPerBar);
     }

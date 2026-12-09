@@ -4,8 +4,10 @@ add_library(pf_core STATIC
     include/pf/modulation.h
     include/pf/modulators.h
     include/pf/nonblocking.h
+    include/pf/param_help.h
     include/pf/params.h
     include/pf/preset.h
+    include/pf/renamed.h
     include/pf/response.h
     include/pf/telemetry.h
     src/factory_cubes_data.cpp

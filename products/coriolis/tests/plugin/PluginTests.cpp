@@ -130,3 +130,77 @@ TEST_CASE("Coriolis HostPrograms exposes every factory program cleanly", "[plugi
     CHECK(proc->getCurrentProgram() == 0);
     CHECK_FALSE(proc->getProgramName(0).isEmpty());
 }
+
+TEST_CASE("Coriolis processBlockBypassed, reset, Mix Lock, full state round-trip, and gesture balance hold",
+          "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+
+    // Full state round-trip preserves custom ModCurves, ModRoutes (with via + MapCurve), and MacroNames.
+    hba::dsp::MapCurve mapCurve;
+    mapCurve.count = 3;
+    mapCurve.points[0] = {0.0f, 0.0f};
+    mapCurve.points[1] = {0.5f, 0.8f};
+    mapCurve.points[2] = {1.0f, 1.0f};
+    auto routes = proc->routes();
+    routes[20] = co::makeRoute(co::ModSource::mod1, co::ParamId::filterCutoff, -0.45f, mapCurve, co::ModSource::wheel);
+    proc->setRoutes(routes);
+    auto names = proc->macroNames();
+    names[0] = "Flux";
+    proc->setMacroNames(names);
+    const auto customCurve = hba::dsp::curves::rampUp();
+    proc->curves.set(0, customCurve);
+
+    auto restored = saveAndRestore(*proc);
+    CHECK(restored->routes()[20] == routes[20]);
+    CHECK(restored->macroNames()[0] == "Flux");
+    CHECK(restored->curves.get(0) == customCurve);
+
+    // Mix Lock preserves mix across preset loads, and no-op load/step/drag leave no undo step.
+    co::PluginModel model(*proc);
+    model.begin(co::ParamId::mix);
+    model.set(co::ParamId::mix, 0.27f);
+    model.end(co::ParamId::mix);
+    model.begin(co::ParamId::mixLock);
+    model.set(co::ParamId::mixLock, 1.0f);
+    model.end(co::ParamId::mixLock);
+    model.loadPreset(1);
+    CHECK(model.get(co::ParamId::mix) == Catch::Approx(0.27f).margin(1e-3f));
+
+    proc->history = {};
+    model.loadPreset(-1);
+    model.stepPreset(0);
+    model.begin(co::ParamId::morph);
+    model.end(co::ParamId::morph);
+    CHECK_FALSE(model.canUndo());
+
+    // processBlockBypassed passes dry audio with latency compensation, and reset() silences wet tails.
+    proc->reset();
+    const int lat = proc->getLatencySamples();
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midi;
+    audio.clear();
+    audio.setSample(0, 0, 0.5f);
+    audio.setSample(1, 0, -0.5f);
+    proc->processBlockBypassed(audio, midi);
+    REQUIRE(lat < 512);
+    CHECK(audio.getSample(0, lat) == Catch::Approx(0.5f).margin(1e-5f));
+    CHECK(audio.getSample(1, lat) == Catch::Approx(-0.5f).margin(1e-5f));
+
+    // Excite wet tail then reset() -> next silent block must be silent.
+    audio.clear();
+    for (int i = 0; i < 512; ++i) {
+        audio.setSample(0, i, 0.6f);
+        audio.setSample(1, i, 0.6f);
+    }
+    proc->processBlock(audio, midi);
+    proc->reset();
+    audio.clear();
+    proc->processBlock(audio, midi);
+    float peak = 0.0f;
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < 512; ++i)
+            peak = std::max(peak, std::abs(audio.getSample(c, i)));
+    CHECK(peak < 1.0e-5f);
+}

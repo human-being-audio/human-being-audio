@@ -230,10 +230,12 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     for (int k = 0; k < kMacroCount; ++k)
         ep.macros[static_cast<std::size_t>(k)] = params[macroParam(k)];
 
-    const int numChannels = buffer.getNumChannels();
-    const bool pureMidiHost = numChannels < 1 || wrapperType == wrapperType_AudioUnit;
+    const bool hasOutBus = getBusCount(false) > 0 && getBus(false, 0) != nullptr && getBus(false, 0)->isEnabled();
+    const int outCh = hasOutBus ? std::min(getChannelCountOfBus(false, 0), buffer.getNumChannels()) : 0;
+    const bool pureMidiHost = outCh < 1 || wrapperType == wrapperType_AudioUnit;
     // Optional Sidechain Kick-Groove onset listener: inspect input bus before writing synth output.
-    if (!pureMidiHost && getBusCount(true) > 0 && getBus(true, 0) != nullptr && getBus(true, 0)->isEnabled()) {
+    if (getBusCount(true) > 0 && getBus(true, 0) != nullptr && getBus(true, 0)->isEnabled() &&
+        getChannelCountOfBus(true, 0) <= buffer.getNumChannels()) {
         const auto sc = getBusBuffer(buffer, true, 0);
         const double beatStart = transport.playing ? transport.ppq : engine_.telemetry().beat;
         const double bpmNow = transport.playing ? transport.bpm : lastBpm_.load(std::memory_order_relaxed);
@@ -245,7 +247,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (pureMidiHost)
         buffer.clear();
     float* left = pureMidiHost ? nullptr : buffer.getWritePointer(0);
-    float* right = pureMidiHost ? nullptr : (numChannels > 1 ? buffer.getWritePointer(1) : buffer.getWritePointer(0));
+    float* right = pureMidiHost ? nullptr : buffer.getWritePointer(outCh > 1 ? 1 : 0);
     engine_.process(ep, transport, out_, left, right, numSamples);
     if (left != nullptr && left == right) // mono: both sides were added into the one channel, so halve it to (L+R)/2
         buffer.applyGain(0, 0, numSamples, 0.5f);
@@ -317,8 +319,19 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
         const auto& ev = out_.events[static_cast<std::size_t>(i)];
         if (ev.size > 0 && ev.size <= 3)
             midi.addEvent(ev.data.data(), ev.size, 0);
+        const auto scope = captureFifo_.write(1);
+        if (scope.blockSize1 > 0)
+            captured_[static_cast<std::size_t>(scope.startIndex1)] = {captureBeat_, ev.data[0], ev.data[1], ev.data[2],
+                                                                      false};
     }
     midi.addEvents(bypassMidi_, 0, -1, 0);
+    wasPlaying_ = false;
+    EngineTelemetry stopped = engine_.telemetry();
+    stopped.playing = false;
+    stopped.peak = 0.0f;
+    for (auto& s : stopped.sounding)
+        s = {0, 0};
+    telemetry_.publish(stopped);
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
@@ -694,6 +707,18 @@ void PluginProcessor::serviceMessageThread() {
                 state.state.setProperty(kSongProp, juce::String::fromUTF8(json->c_str()), nullptr);
             }
     } else {
+        if (sidechainActive() && document_.song().kickMode != KickMode::off) {
+            const std::uint16_t mask = detectedKickMask();
+            if (mask != 0u && mask != lastAppliedSidechainMask_) {
+                lastAppliedSidechainMask_ = mask;
+                if (mask != document_.song().kickMask) {
+                    document_.setKickMask(mask, false);
+                    songChanged();
+                }
+            }
+        } else {
+            lastAppliedSidechainMask_ = 0u;
+        }
         hub.releaseSatellite(group, instanceId_);
         if (hub.isLeader(group, instanceId_)) {
             hub.leaderHeartbeat(group, instanceId_);
@@ -760,6 +785,7 @@ void PluginProcessor::applyRestore(std::optional<Song> song) {
     const int group = linkGroup();
     if (group != lastLinkGroup_) {
         LinkHub::instance().releaseLeader(lastLinkGroup_, instanceId_);
+        LinkHub::instance().releaseSatellite(lastLinkGroup_, instanceId_);
         lastLinkGroup_ = group;
     }
     if (outputRole() >= 0) {

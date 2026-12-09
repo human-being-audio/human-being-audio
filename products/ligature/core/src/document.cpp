@@ -349,9 +349,9 @@ void Document::resizeChordBoundary(int section, int leftIndex, float newLeftBeat
         return;
     const auto li = static_cast<std::size_t>(leftIndex);
     const float pairTotal = sec.chords[li].beats + sec.chords[li + 1].beats;
-    if (pairTotal < 2.0f)
+    if (pairTotal < 0.5f)
         return;
-    const float snapped = std::clamp(std::round(newLeftBeats), 1.0f, pairTotal - 1.0f);
+    const float snapped = std::clamp(std::round(newLeftBeats * 4.0f) * 0.25f, 0.25f, pairTotal - 0.25f);
     if (std::abs(snapped - sec.chords[li].beats) < 0.01f)
         return;
     if (stepFor(kChordEdgeTag))
@@ -1004,8 +1004,15 @@ void Document::setKickMode(KickMode mode) {
     change([&](Song& s) { s.kickMode = mode; });
 }
 
-void Document::setKickMask(std::uint16_t mask) {
-    change([&](Song& s) { s.kickMask = mask; });
+void Document::setKickMask(std::uint16_t mask, bool recordUndo) {
+    if (song_.kickMask == mask)
+        return;
+    if (recordUndo) {
+        change([&](Song& s) { s.kickMask = mask; });
+        return;
+    }
+    song_.kickMask = mask;
+    changed();
 }
 
 void Document::importMelodyRiffAndHarmonize(int section, const std::vector<Pin>& riffNotes) {

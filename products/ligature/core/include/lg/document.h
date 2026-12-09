@@ -103,7 +103,7 @@ class Document {
     void toggleHocketArp();
     void toggleContraryMotion();
     void setKickMode(KickMode mode);
-    void setKickMask(std::uint16_t mask);
+    void setKickMask(std::uint16_t mask, bool recordUndo = true);
     void importMelodyRiffAndHarmonize(int section, const std::vector<Pin>& riffNotes);
 
     // Groove & Expression lane: none -> Accent -> Rest -> Fill -> Roll 1/32 -> none

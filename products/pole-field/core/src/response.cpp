@@ -6,6 +6,7 @@
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/svf.h>
+#include <hba/dsp/svf_response.h>
 
 #include <algorithm>
 #include <cmath>
@@ -22,35 +23,6 @@ constexpr double kDcCutoffHz = 10.0;
 // The pole frequencies of the rotator's two branches (hba::dsp::PhaseRotator).
 constexpr std::array<double, 4> kRotatorI{5.329948, 36.696142, 125.916857, 483.671421};
 constexpr std::array<double, 4> kRotatorQ{17.863367, 68.616706, 235.447093, 1621.028894};
-
-hba::dsp::ShaperModel shaperModel(FoldType type) noexcept {
-    using M = hba::dsp::ShaperModel;
-    switch (type) {
-    case FoldType::tube:
-        return M::tube;
-    case FoldType::clip:
-        return M::clip;
-    case FoldType::fold:
-        return M::fold;
-    case FoldType::buchla:
-        return M::buchla;
-    case FoldType::sine:
-        return M::sine;
-    case FoldType::parabolic:
-        return M::parabolic;
-    case FoldType::asymSoft:
-        return M::asymSoft;
-    case FoldType::asymTube:
-        return M::asymTube;
-    case FoldType::wrap:
-        return M::wrap;
-    case FoldType::rectifier:
-        return M::rectifier;
-    case FoldType::bounce:
-        return M::bounce;
-    }
-    return M::tube;
-}
 
 // e^{-j w} at `hz` and `rate`: one sample's delay.
 Complex zInv(double hz, double rate) noexcept { return std::polar(1.0, -2.0 * kPi * hz / rate); }
@@ -143,7 +115,7 @@ double driveTransfer(FoldType type, double drive01, double asym01, double x) noe
     if (drive01 <= 1.0e-5)
         return x;
     const auto s = driveStage(drive01, asym01);
-    const auto model = shaperModel(type);
+    const auto model = toShaperModel(type);
     const double wet = hba::dsp::evalShaper(model, s.gain * x + s.offset) - hba::dsp::evalShaper(model, s.offset);
     return (1.0 - s.blend) * x + s.blend * s.comp * wet;
 }
@@ -155,17 +127,15 @@ Complex driveResponse(FoldType type, double drive01, double asym01, double hz, d
     const auto s = driveStage(drive01, asym01);
     // ADAA2 of a straight line u is the mean of the last three u: (1 + z^-1 + z^-2) / 3.
     const Complex mean3 = (1.0 + z1 + z1 * z1) / 3.0;
-    const double slope = slopeAt(shaperModel(type), s.offset) * s.gain;
+    const double slope = slopeAt(toShaperModel(type), s.offset) * s.gain;
     return (1.0 - s.blend) * z1 + s.blend * s.comp * slope * mean3 * dcBlocker(hz, kDcCutoffHz, osRate);
 }
 
-Complex latticeResponse(const ResolvedLattice& lattice, const LatticeSetting& setting, double hz,
-                        double osRate) noexcept {
+namespace {
+Complex latticeResponseWithCoefs(const std::array<SectionCoefs, kNumStages>& coefs, double makeupLinear,
+                                 const LatticeSetting& setting, double hz, double osRate) noexcept {
     const int n = std::clamp(setting.stages, 1, kNumStages);
-    const double makeup = std::max(static_cast<double>(lattice.makeupLinear), 1.0e-5);
-    std::array<SectionCoefs, kNumStages> coefs{};
-    for (int i = 0; i < n; ++i)
-        coefs[static_cast<std::size_t>(i)] = sectionCoefs(lattice.stages[static_cast<std::size_t>(i)], osRate);
+    const double makeup = std::max(makeupLinear, 1.0e-5);
 
     const double shaper = shaperDrive(setting.drive, setting.topology, setting.drivePos);
     const Complex sat = driveResponse(setting.foldType, shaper, setting.asym, hz, osRate);
@@ -183,13 +153,15 @@ Complex latticeResponse(const ResolvedLattice& lattice, const LatticeSetting& se
         int evens = 0, odds = 0;
         for (int i = 0; i < n; ++i)
             ((i & 1) == 0 ? evens : odds) += 1;
+        const double evenScale = std::pow(makeup, 1.0 / static_cast<double>(std::max(evens, 1)));
+        const double oddScale = std::pow(makeup, 1.0 / static_cast<double>(std::max(odds, 1)));
         Complex a = 1.0, b = 1.0;
         for (int i = 0; i < n; ++i) {
             const Complex h = sectionResponse(coefs[static_cast<std::size_t>(i)], hz, osRate);
             if ((i & 1) == 0)
-                a *= std::pow(makeup, 1.0 / static_cast<double>(std::max(evens, 1))) * h;
+                a *= evenScale * h;
             else
-                b *= std::pow(makeup, 1.0 / static_cast<double>(std::max(odds, 1))) * h;
+                b *= oddScale * h;
         }
         // A branch with no sections passes its input at the makeup's share of nothing: the engine's empty odd
         // branch is the input itself (scaled by makeup^(1/1) of an empty product, never reached with 2+ stages).
@@ -216,22 +188,23 @@ Complex latticeResponse(const ResolvedLattice& lattice, const LatticeSetting& se
         aligned = sat * z1;
     return out * aligned * dcBlocker(hz, kDcCutoffHz, osRate);
 }
+} // namespace
 
-Complex lr4Low(double hz, double split, double rate) noexcept {
-    const auto c = hba::dsp::butterworth(split, rate);
-    const auto o = svfAt(c.g, c.k, hz, rate);
-    return o.low * o.low;
+Complex latticeResponse(const ResolvedLattice& lattice, const LatticeSetting& setting, double hz,
+                        double osRate) noexcept {
+    const int n = std::clamp(setting.stages, 1, kNumStages);
+    std::array<SectionCoefs, kNumStages> coefs{};
+    for (int i = 0; i < n; ++i)
+        coefs[static_cast<std::size_t>(i)] = sectionCoefs(lattice.stages[static_cast<std::size_t>(i)], osRate);
+    return latticeResponseWithCoefs(coefs, static_cast<double>(lattice.makeupLinear), setting, hz, osRate);
 }
 
-Complex lr4High(double hz, double split, double rate) noexcept {
-    const auto c = hba::dsp::butterworth(split, rate);
-    const auto o = svfAt(c.g, c.k, hz, rate);
-    return o.high * o.high;
-}
+Complex lr4Low(double hz, double split, double rate) noexcept { return hba::dsp::response::lr4Lp(hz, split, rate); }
+
+Complex lr4High(double hz, double split, double rate) noexcept { return hba::dsp::response::lr4Hp(hz, split, rate); }
 
 Complex lr4Allpass(double hz, double split, double rate) noexcept {
-    const auto c = hba::dsp::butterworth(split, rate);
-    return svfAt(c.g, c.k, hz, rate).all;
+    return hba::dsp::response::svfAllpass(hz, split, hba::dsp::kButterworthQ, rate);
 }
 
 Complex rotatorReference(double hz, double rate) noexcept {
@@ -353,27 +326,36 @@ EffectResponse::EffectResponse(const Params& played, const ImprintData* imprint,
     split_ = std::clamp(static_cast<double>(played[ParamId::subSplit]), 40.0, 250.0);
     fit_ = static_cast<double>(played[ParamId::fit]);
     subLock_ = played.on(ParamId::subLock);
+    for (int i = 0; i < setting_.stages; ++i) {
+        const auto idx = static_cast<std::size_t>(i);
+        coefsL_[idx] = sectionCoefs(left_.stages[idx], osRate_);
+        coefsR_[idx] = sectionCoefs(right_.stages[idx], osRate_);
+    }
 }
 
 Stereo EffectResponse::latticeAt(double hz) const noexcept {
     const Complex os = oversampler_ != nullptr ? oversampler_->at(hz) : Complex{1.0};
-    return {os * latticeResponse(left_, setting_, hz, osRate_), os * latticeResponse(right_, setting_, hz, osRate_)};
+    return {os * latticeResponseWithCoefs(coefsL_, static_cast<double>(left_.makeupLinear), setting_, hz, osRate_),
+            os * latticeResponseWithCoefs(coefsR_, static_cast<double>(right_.makeupLinear), setting_, hz, osRate_)};
 }
 
 Stereo EffectResponse::at(double hz) const noexcept {
     return atWith(hz, oversampler_ != nullptr ? oversampler_->at(hz) : Complex{1.0});
 }
 
-Stereo EffectResponse::atWith(double hz, Complex os) const noexcept {
+Stereo EffectResponse::atWith(double hz, Complex os, Complex* latticeLeftOut) const noexcept {
     const Complex align = delay(hz, 2.0, osRate_); // the dry and the sub wait the lattice's two samples
     // The lattice in each channel for a mono input (Mid: both channels share the left lattice on the mid; Side: the
     // side of a mono input is silent and the mid passes, delayed).
     Complex wetL{}, wetR{};
-    const Complex latL = latticeResponse(left_, setting_, hz, osRate_);
+    const Complex latL =
+        latticeResponseWithCoefs(coefsL_, static_cast<double>(left_.makeupLinear), setting_, hz, osRate_);
+    if (latticeLeftOut != nullptr)
+        *latticeLeftOut = os * latL;
     switch (routing_) {
     case StereoMode::stereo:
         wetL = latL;
-        wetR = latticeResponse(right_, setting_, hz, osRate_);
+        wetR = latticeResponseWithCoefs(coefsR_, static_cast<double>(right_.makeupLinear), setting_, hz, osRate_);
         break;
     case StereoMode::mid:
         wetL = wetR = latL;

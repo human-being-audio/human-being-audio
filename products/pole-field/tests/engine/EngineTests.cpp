@@ -203,7 +203,7 @@ TEST_CASE("Modulating Drive with maximum Asym on silence emits no CV thump", "[e
     }
 }
 
-TEST_CASE("Live Shaper switching across all 5 ADAA2 models is click-free", "[engine]") {
+TEST_CASE("Live Shaper switching across all 11 ADAA2 models is click-free", "[engine]") {
     constexpr double fs = 48000.0;
     constexpr int block = 256;
 

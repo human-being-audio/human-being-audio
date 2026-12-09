@@ -18,7 +18,7 @@ const manual: ProductManual = {
   layout: [
     "Coriolis follows the studio layout: top bar, stage, deck of seven stations and the macro bar. The stage pairs the live Orbital Morph Arena on the left with the quick-access Topology, Mutate, Spring, Sync, Freeze, Morph, Swirl, Spiral, Env to Morph and Mix rail on the right.",
     "Inside the Orbital Morph Arena, Nodes A, B, C and D illuminate with their live audio level and orbiting phase markers, linked by glowing violet and cyan feedback filaments showing real-time cross-feedback energy along B to A, D to C and Spiral paths. When Env to Morph is active, a live tether pulls the orb dynamically from its rest anchor.",
-    "Seven live stations run beneath the arena: Node A, Node B, Node C, Node D, Routing, Tone and Output. The source strip at top right holds M1 to M4, Morph, Swirl, Env, Key, Bnd, Whl, Sld, AT and Matrix: modulator chips open their Motion pages and the others open the 32-slot matrix. Coriolis opens at 1280 × 800 (or scaled to fit smaller screens), with a 70%–200% size menu remembered per session.",
+    "Seven live stations run beneath the arena: Node A, Node B, Node C, Node D, Routing, Tone and Output. The source strip at top right holds M1 to M4, Morph, Swirl, Env, Key, Bnd, Whl, Sld, AT and Matrix: modulator chips open their Motion pages, Morph and Swirl open Routing, Env opens Output, and the others open the 32-slot matrix. Coriolis opens at 1280 × 800 (or scaled to fit smaller screens), with a 70%–200% size menu remembered per session.",
   ],
   pages: [
     {
@@ -33,7 +33,7 @@ const manual: ProductManual = {
     {
       title: "Nodes A, B, C & D",
       body: [
-        "Each of the four identical slots can load any of eight engines: Phaser-DDL (4/6/8/12-stage asymmetric ZDF allpass cascade with re-entrant 3:2 stereo feedback delay), Doppler (velocity-bounded 3D binaural orbit up to 32 m radius with counter-rotating Horn+Rotor on positive feedback and Sample-and-Hold 3D coordinate stepping on negative feedback), Van der Pol (envelope-tracked bounded relaxation oscillator-filter entrained to incoming audio), Cavity (three-band resonant enclosure tuned to 264 / 736 / 6332 Hz ratios with 3-wall stereo reflections and transient bend), Octa-Chorus (eight velocity-capped staggered voices spanning jet-flange to lush symphonic chorus), Vortex (six-tap echo-to-resonator morphing constellation with tape-style Doppler glide above 55% Morph and Hann-windowed reverse slices on negative feedback), Micro-Pitch (dual-window stereo pitch shifter spanning fine micro-detune through +12/+7 fifth+octave shimmer and −12/−5 sub spirals) and Non-Lin Halo (steep reverse-suction to gated-slam early reflections feeding cascaded stereo Schroeder diffusers and a four-line Kronecker halo).",
+        "Each of the four identical slots can load any of eight engines: Phaser-DDL (4/6/8/12-stage asymmetric ZDF allpass cascade with re-entrant 3:2 stereo feedback delay), Doppler (velocity-bounded 3D binaural orbit up to 32 m max distance with counter-rotating Horn+Rotor on positive feedback and Sample-and-Hold 3D coordinate stepping on negative feedback), Van der Pol (envelope-tracked bounded relaxation oscillator-filter entrained to incoming audio), Cavity (three-band resonant enclosure tuned to 264 / 736 / 6332 Hz ratios with 3-wall stereo reflections and transient bend), Octa-Chorus (eight velocity-capped staggered voices spanning jet-flange to lush symphonic chorus), Vortex (six-tap echo-to-resonator morphing constellation with tape-style Doppler glide above 55% Morph and Hann-windowed reverse slices on negative feedback), Micro-Pitch (dual-window stereo pitch shifter spanning fine micro-detune through +12/+7 fifth+octave shimmer and −12/−5 sub spirals) and Non-Lin Halo (steep reverse-suction to gated-slam early reflections feeding cascaded stereo Schroeder diffusers and a four-line Kronecker halo).",
         "Every Node page draws an interactive picture tailored to its active engine (notch spectrum for Phaser-DDL, 3D ear-orbit map for Doppler, live limit-cycle phase portrait for Van der Pol, 3-band cavity magnitude curve for Cavity, tap constellation for Vortex, voice trajectories for Octa-Chorus, pitch shift intervals for Micro-Pitch, and pulse contour for Non-Lin Halo). Drag the handle directly on the graph to sweep the engine’s two primary axes while Rate, Depth, Spread, Feedback and Level sit beside it.",
       ],
       sections: ["Node A", "Node B", "Node C", "Node D"],
@@ -42,7 +42,7 @@ const manual: ProductManual = {
       title: "Tone & Space",
       body: [
         "After the four-node feedback graph and ESP Bus Drive, the wet signal passes through a 23-model Post Filter (`hba::dsp::Filter`: state-variable LP/HP/BP, Notch, Peak, Allpass, Morph, saturating ladders, Sallen-Key, variable-slope shapes, Vowel, Stagger 5, tuned Combs, Frequency Shifter and Thru) followed by a 1 kHz bilinear Tilt shelf and Mid/Side stereo Width.",
-        "When Sub Shield is enabled, an LR4 crossover splits the input at Mono Below (30 to 300 Hz): sub-bass sums cleanly to mono, bypasses modulation and cross-feedback, and recombines phase-coherently before the equal-power wet/dry Mix.",
+        "When Sub Shield is enabled, an LR4 crossover splits the input at Mono Below (20 to 300 Hz): sub-bass sums cleanly to mono, bypasses modulation and cross-feedback, and recombines phase-coherently before the equal-power wet/dry Mix.",
         "Drag the filter handle on the Tone graph for Cutoff and Resonance, or drag the vertical cyan Sub Shield marker sideways to set Mono Below while watching both the composite filter+tilt curve and the LR4 crossover slopes update live.",
       ],
       sections: ["Tone & Space"],
@@ -137,7 +137,7 @@ const manual: ProductManual = {
     subLock:
       "Engages the LR4 Mono Sub Shield so sub-bass below Mono Below stays strictly mono and bypasses modulation and cross-feedback.",
     subShieldHz:
-      "Crossover frequency of the LR4 Mono Sub Shield, from 30.0 Hz to 300 Hz.",
+      "Crossover frequency of the LR4 Mono Sub Shield, from 20.0 Hz to 300 Hz.",
     filterModel:
       "Selects any of the studio’s 23 filter models (or Thru) applied to the wet high band after the four-node graph.",
     filterCutoff:
@@ -164,8 +164,9 @@ const manual: ProductManual = {
       "Gain trim feeding the input or sidechain envelope follower, from −24.0 to +24.0 dB.",
     envSource:
       "Selects whether the Env follower listens to the main Input or the external Sidechain bus.",
-    envAttack: "Attack time of the envelope follower, from 1.00 to 120 ms.",
-    envRelease: "Release time of the envelope follower, from 15.0 to 800 ms.",
+    envAttack: "Attack time of the envelope follower, from 1.00 to 250 ms.",
+    envRelease:
+      "Release time of the envelope follower, from 10.0 ms to 2.00 s.",
     glide:
       "Portamento smoothing time for the MIDI Key modulation source, from 0.00 ms to 2.00 s.",
     motion:

@@ -242,8 +242,11 @@ class Patience:
                     return result
             self.sleep(self.pause)
 
+    def once(self, method, url, headers, body):
+        return self.urlopen(method, url, headers, body, self.timeout())
+
     def __call__(self, method, url, headers, body):
-        return self.again(lambda: self.urlopen(method, url, headers, body, self.timeout()),
+        return self.again(lambda: self.once(method, url, headers, body),
                           lambda answer: answer[0] >= 500)
 
 
@@ -319,7 +322,15 @@ def watch(env, patience, today):
         mapping = {}
     url = release.STUDIO["website"].rstrip("/") + STATUS_PATH
     try:
-        site = patience.again(lambda: read_site(url, patience), polar_blip)
+        # One retry loop covers network errors, 5xx site responses and Polar blips without nesting tries.
+        def fetch_site():
+            status, _, data = patience.once("GET", url, {"Accept": "application/json", "User-Agent": store.USER_AGENT}, None)
+            return (status, json.loads(data)) if status == 200 else (status, None)
+
+        status, site = patience.again(fetch_site,
+                                      lambda answer: answer[0] >= 500 or (answer[0] == 200 and polar_blip(answer[1])))
+        if status != 200:
+            raise Answered(status)
         problems += site_problems(site, mapping, server)
     except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
         problems.append(f"The site's store status at {url} can't be read ({plainly(error)}).")
@@ -340,7 +351,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--issue", action="store_true", help="open, update or close the store-watch issue")
     args = parser.parse_args(argv)
-    today = datetime.datetime.now(datetime.UTC).date()
+    today = datetime.datetime.now(datetime.timezone.utc).date()
     problems, notes = watch(os.environ, Patience(), today)
     text = report(problems) if problems else "Every store check passes.\n"
     text += "".join(f"\n{note}\n" for note in notes)

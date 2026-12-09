@@ -164,9 +164,10 @@ class Field final : public visage::Frame, public Live {
         now_ = n;
         const double lo = shown_.lo, span = std::max(1.0, shown_.hi - shown_.lo);
         // What the crossover, the filter and Sub-Anchor do at each row's pitch.
+        const auto pathCoefs = PathCoefs::make(n);
         for (int r = 0; r < kRows; ++r)
             rows_[static_cast<std::size_t>(r)] =
-                pathAt(n, midiToHz(lo + (static_cast<double>(r) + 0.5) / kRows * span));
+                pathCoefs.at(midiToHz(lo + (static_cast<double>(r) + 0.5) / kRows * span));
         std::fill(power_.begin(), power_.end(), 0.0f);
         const double gateNow = ctx_.model.sounding() ? static_cast<double>(ctx_.model.visuals().gateLevel) : 1.0;
         // FreqShift moves the body's every line up on the left and down on the right by the same Hz.

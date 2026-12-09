@@ -10,14 +10,15 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SHARED = {"studio.json", ".github/workflows/native.yml", "factory/release/standalone-linux.py"}
+SHARED = {"studio.json", ".github/workflows/native.yml"}
 # Tool settings that one job alone reads: clang-format's by the format job, and clang-tidy's by the Ubuntu job's
 # studio-lint, which then checks every translation unit of every product.
 FORMAT_SETTINGS = {".clang-format", ".clang-format-ignore"}
 TIDY_SETTINGS = {".clang-tidy"}
-# Files no CI build reads: clangd's settings reach only editors, and the CI health report and the repo rules are run
-# by hand, by the weekly task or by the plan job's unit tests on every change.
+# Files no CI build reads: clangd's settings reach only editors, and the CI health report, CI summary tests and repo
+# rules are run by hand, by the weekly task or by the plan job's unit tests on every change.
 NO_BUILD_INPUTS = {".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py",
+                   "factory/quality/test_ci_summary.py",
                    "factory/quality/repo_rules.py", "factory/quality/test_repo_rules.py"}
 VENDOR = {"third_party", "libs", "build", "_deps", ".cpm-cache"}
 TRANSLATIONS = {".c", ".cc", ".cpp", ".cxx", ".m", ".mm"}
@@ -28,8 +29,11 @@ FORMATTED = ("products/", "modules/", "research/", "factory/showcase/")
 # holds them), so a change rebuilds only the products whose CMake names it, plus the modules job if modules/CMakeLists.txt
 # lists it. Other files there (helper headers) count for any CMake reference into their module's tests/ tree.
 SHARED_TESTS = re.compile(r"modules/[^/]+/tests/")
-# Linux-only CI inputs: the Ubuntu job's packages and its headless window manager.
-LINUX_TOOLCHAIN = {"cmake/ubuntu-26.04-packages.txt", "cmake/with-window-manager.sh"}
+# Linux-only CI inputs: the Ubuntu job's packages, headless window manager and Linux plug-in checks.
+LINUX_TOOLCHAIN = {"cmake/ubuntu-26.04-packages.txt", "cmake/with-window-manager.sh",
+                   "factory/release/standalone-linux.py", "factory/release/linux_runtime.py",
+                   "factory/release/linux-distros.sh"}
+LINUX_APT = "cmake/apt-install.sh"
 # macOS-only CI inputs: the cached ccache copy and the Visage patch StudioDependencies.cmake applies only on Apple.
 MACOS_TOOLCHAIN = ("cmake/macos-build-tools.sh", "cmake/patches/macos/")
 # What a change must touch for macOS to build before it merges, besides any Objective-C++ source: what only macOS
@@ -111,7 +115,12 @@ PLATFORM_JOBS = ("realtime", "windows", "macos", "livecut")
 # plug-in's manual is built from its parameter reference (web/lib/manuals.ts).
 WEBSITE_INPUTS = re.compile(
     r"products/[^/]+/presets/|products/cutline/(patterns|fills)/|products/pole-field/(core|engine)/src/|"
-    r"products/[^/]+/docs/parameters\.json$|modules/dsp/include/hba/dsp/adaa\.h$|factory/release/release\.py$")
+    r"products/[^/]+/docs/parameters\.json$|products/[^/]+/ui/src/theme\.h$|products/[^/]+/LICENSE$|"
+    r"products/[^/]+/(?:plugin/)?src/(?:PluginProcessor\.(?:h|cpp)|Presets\.cpp)$|"
+    r"products/[^/]+/core/.*params\.(?:h|cpp)$|products/ligature/core/include/lg/document\.h$|"
+    r"modules/dsp/include/hba/dsp/adaa\.h$|modules/core/include/hba/core/mutate\.h$|"
+    r"modules/studio-ui/(?:StudioHistory\.h|Product\.h\.in)$|"
+    r"factory/release/(?:release\.py|store\.py|linux\.sh|linux-bundle\.sh|fixtures/store/)")
 
 
 @functools.lru_cache(maxsize=None)
@@ -166,8 +175,11 @@ def affected(products, changes, root=ROOT):
         if SHARED_TESTS.match(p):
             return (names_shared_test(studio, p, "modules/")
                     or names_shared_test(cmake_text(root / "products" / name), p, "modules/"))
+        if name == "livecut-redux" and p in ("factory/showcase/showcase_sources.cpp", "factory/showcase/showcase_common.h"):
+            return True
         if p.startswith(f"products/{name}/"):
-            return not p.endswith(".md") and not p.startswith(f"products/{name}/press/")
+            return (not p.endswith(".md") and not p.startswith(f"products/{name}/press/")
+                    and p != f"products/{name}/LICENSE")
         return any(p.startswith(f"products/{dep}/{part}") for dep in BUILDS_FROM.get(name, ()) for part in BORROWED_PARTS)
 
     return [name for name in products if any(touches(name, p) for p in changes)]
@@ -199,12 +211,13 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
     windows_toolchain = {p for p in paths if p.startswith("cmake/patches/windows/") or p == "cmake/windows-release.ps1"}
     windows_editor_tests = {p for p in paths if p.startswith("modules/plugin-host/tests/windows/")}
     linux_toolchain = paths.intersection(LINUX_TOOLCHAIN)
+    linux_apt = LINUX_APT in paths
     macos_toolchain = {p for p in paths if p.startswith(MACOS_TOOLCHAIN)}
     macos_before_merge = changes is None or any(p.startswith(MACOS_BEFORE_MERGE) or p.endswith(".mm") for p in paths)
     format_settings = paths.intersection(FORMAT_SETTINGS)
     tidy_settings = paths.intersection(TIDY_SETTINGS)
     cross_platform = paths.difference(version_only, windows_toolchain, windows_editor_tests, linux_toolchain,
-                                      macos_toolchain, format_settings, tidy_settings)
+                                      {LINUX_APT}, macos_toolchain, format_settings, tidy_settings)
     native = affected(products, None if changes is None else cross_platform, root)
     macos = [p for p in native if p != "livecut-redux"]
     if ".github/workflows/macos-product.yml" in paths or macos_toolchain:
@@ -227,15 +240,15 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
     if windows_editor_only:
         windows = [p for p in products if p in windows or p == "torus-glide"]
     # The Ubuntu job alone installs the Linux package list, runs under the headless window manager and runs clang-tidy.
-    ubuntu = products if linux_toolchain or tidy_settings else native
+    ubuntu = products if linux_toolchain or linux_apt or tidy_settings else native
     jobs = ["ubuntu"] if ubuntu else []
-    if native or windows_editor_tests or format_settings or any(
+    if native or windows_editor_tests or format_settings or linux_apt or any(
             p.startswith(FORMATTED) and Path(p).suffix in TRANSLATIONS | HEADERS for p in paths):
         jobs.append("format")
-    if native:
+    if native or linux_apt:
         jobs.append("realtime")
     shared_tests = {p for p in cross_platform if SHARED_TESTS.match(p)}
-    if full or any(modules_job_source(p) for p in cross_platform - shared_tests) or any(
+    if full or linux_apt or any(modules_job_source(p) for p in cross_platform - shared_tests) or any(
             names_shared_test(cmake_text(root / "modules" / "CMakeLists.txt"), p, "") for p in shared_tests):
         jobs.append("modules")
     if windows:
@@ -264,12 +277,13 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
             for p in paths):
         jobs.append("website")
     research_gain = full or any(p.startswith(RESEARCH_GAIN_SOURCES) for p in cross_platform)
-    if full or research_gain or "studio.json" in paths or any(
+    if full or research_gain or linux_apt or "studio.json" in paths or any(
             p.startswith(("factory/", "design/studio/")) or "/docs/releases/" in p or
-            (p.startswith("products/") and len(Path(p).parts) == 3 and p.endswith("/CMakeLists.txt")) or
+            (p.startswith("products/") and len(Path(p).parts) == 3 and (p.endswith("/CMakeLists.txt") or p.endswith("/LICENSE"))) or
             p in {".github/workflows/factory.yml", ".github/workflows/release.yml", ".github/workflows/bundle.yml",
                   ".github/workflows/publish.yml", ".github/workflows/edition.yml",
-                  ".github/workflows/note.yml"} for p in paths) or any(
+                  ".github/workflows/note.yml", ".github/workflows/archive-backfill.yml",
+                  ".github/workflows/store-watch.yml"} for p in paths) or any(
             p.startswith(SHOWCASE_SOURCES) for p in cross_platform - shared_tests):
         jobs.append("factory")
     if event == "pull_request" and changes is not None and not any(p.startswith(PLATFORM_CI_INPUTS) for p in paths):

@@ -118,7 +118,6 @@ namespace colour {
 // A key's quiet tint (its hue from the circle of fifths), and the same at the studio's accent strength.
 unsigned key(Key k, float alpha = 1.0f);
 unsigned keyBright(Key k, float alpha = 1.0f);
-unsigned mix(unsigned a, unsigned b, float t);
 // Hue between two keys' hues, the short way round the circle.
 float hueBetween(float from, float to, float t);
 } // namespace colour

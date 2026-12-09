@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 
+#include "cn/preset.h"
+
+#include <hba/core/hash.h>
 #include <hba/host/external_file_drag.h>
 #include <hba/ui/controls.h>
 
@@ -119,7 +122,6 @@ void PluginModel::refreshVisuals() {
         visuals_.rms = lastTel_.rms;
         visuals_.gainReductionDb = grDb;
         visuals_.sounding = lastTel_.sounding;
-        visuals_.bpm = lastTel_.bpm;
         visuals_.sampleRate = lastTel_.sampleRate;
         visuals_.fftSize = lastTel_.fftSize;
         visuals_.latencySamples = lastTel_.latencySamples;
@@ -142,6 +144,8 @@ void PluginModel::refreshVisuals() {
         visuals_.phraseMs = lastTel_.phraseMs;
         visuals_.subCorr = lastTel_.subCorr;
         visuals_.modPhases = lastTel_.modPhases;
+        visuals_.modTimes = lastTel_.modTimes;
+        visuals_.modClocks = lastTel_.modClocks;
         visuals_.sourceValues = lastTel_.sourceValues;
         visuals_.playedDests = lastTel_.playedDests;
 
@@ -158,7 +162,6 @@ void PluginModel::refreshVisuals() {
         }
     } else {
         visuals_.sampleRate = processor_.currentSampleRate();
-        visuals_.bpm = processor_.currentBpm();
         visuals_.fftSize = fftSizeFor(processor_.currentParams());
         visuals_.latencySamples = processor_.getLatencySamples();
         visuals_.sounding = false;
@@ -172,7 +175,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     if (p == nullptr)
         return false;
     Preset copy = *p;
-    key = static_cast<std::uint64_t>(std::hash<std::string>{}(copy.name + "|" + copy.category));
+    key = hba::core::Fnv1a{}(std::string_view{serialisePreset(copy)}).value();
     job = [copy = std::move(copy)]() -> std::array<float, 24> {
         std::array<float, 24> print{};
         std::vector<float> outL, outR;
@@ -209,21 +212,26 @@ std::string PluginModel::macroName(int k) const {
 }
 
 void PluginModel::setMacroName(int k, const std::string& name) {
-    recordUndo();
+    const auto idx = static_cast<std::size_t>(std::clamp(k, 0, kMacroCount - 1));
     auto names = processor_.matrix.macroNames();
-    names[static_cast<std::size_t>(std::clamp(k, 0, kMacroCount - 1))] = name;
+    if (names[idx] == name)
+        return;
+    recordUndo();
+    names[idx] = name;
     processor_.matrix.setMacroNames(names);
 }
 
 void PluginModel::loadPreset(int index) {
     recordUndo();
     processor_.presets.load(index);
+    processor_.history.dropIfUnchanged(captureSnapshot());
     processor_.exporter.invalidate();
 }
 
 void PluginModel::stepPreset(int delta) {
     recordUndo();
     processor_.presets.step(delta);
+    processor_.history.dropIfUnchanged(captureSnapshot());
     processor_.exporter.invalidate();
 }
 

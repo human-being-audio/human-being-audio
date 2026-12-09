@@ -111,17 +111,6 @@ unsigned keyBright(Key k, float alpha) {
     return hba::ui::colour::withAlpha(hba::kit::oklchArgb(keyHue(k), 0.78f, 0.12f), alpha);
 }
 
-unsigned mix(unsigned a, unsigned b, float t) {
-    t = std::clamp(t, 0.0f, 1.0f);
-    const auto lerpByte = [t](unsigned x, unsigned y) {
-        return static_cast<unsigned>(
-            std::lround(static_cast<float>(x) + (static_cast<float>(y) - static_cast<float>(x)) * t));
-    };
-    return (lerpByte((a >> 24) & 0xffu, (b >> 24) & 0xffu) << 24) |
-           (lerpByte((a >> 16) & 0xffu, (b >> 16) & 0xffu) << 16) |
-           (lerpByte((a >> 8) & 0xffu, (b >> 8) & 0xffu) << 8) | lerpByte(a & 0xffu, b & 0xffu);
-}
-
 float hueBetween(float from, float to, float t) {
     const float delta = std::fmod(to - from + 540.0f, 360.0f) - 180.0f;
     return from + delta * t;

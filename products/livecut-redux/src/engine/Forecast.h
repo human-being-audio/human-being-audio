@@ -20,7 +20,6 @@ struct ForecastInput {
     lc::Params params = lc::Params::defaults(); // as stored
     lc::ModRoutes routes = lc::defaultRoutes();
     lc::ModCurves curves = lc::defaultModCurves();
-    lc::ModConfigs mods{};      // the modulators as they play now (Telemetry::mods, ModulationRuntime::mods())
     lc::ModSourceValues live{}; // every source as it stands (Telemetry::sources): the macros and the performer's
                                 // ones reach each block; the block-timed accent reads them all
     std::int64_t bar = 0;       // the host bar the phrase starts on

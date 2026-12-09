@@ -20,10 +20,18 @@ struct SmfNote {
     int velocity = 0;
 };
 
+struct SmfControl {
+    std::uint32_t tick = 0;
+    std::uint8_t status = 0;
+    std::uint8_t a = 0;
+    std::uint8_t b = 0;
+};
+
 struct Smf {
     int ppq = 0;
     std::uint32_t endTick = 0;
     std::vector<SmfNote> noteOns;
+    std::vector<SmfControl> controls;
     int noteOffs = 0;
     int pitchBends = 0;
 };
@@ -65,8 +73,11 @@ Smf parse(const std::vector<std::uint8_t>& bytes) {
             out.noteOns.push_back({tick, bytes[pos + 1], bytes[pos + 2]});
         else if (hi == 0x80u || hi == 0x90u)
             ++out.noteOffs;
-        else if (hi == 0xE0u)
-            ++out.pitchBends;
+        else if (hi == 0xB0u || hi == 0xD0u || hi == 0xE0u) {
+            out.controls.push_back({tick, hi, bytes[pos + 1], hi == 0xD0u ? std::uint8_t{0} : bytes[pos + 2]});
+            if (hi == 0xE0u)
+                ++out.pitchBends;
+        }
         pos += (hi == 0xC0u || hi == 0xD0u) ? 2u : 3u;
     }
     return out;
@@ -279,4 +290,32 @@ TEST_CASE("The MIDI drag-out holds exactly the notes the engine plays, macros an
         // Within one sample at 48 kHz (0.04 ticks at 960 PPQ and 120 BPM): the same tick, or the next.
         CHECK(std::abs(static_cast<int>(file[i].tick) - static_cast<int>(played[i].tick)) <= 1);
     }
+}
+
+TEST_CASE("Export writes continuous CC, pressure and pitch-bend without stale or duplicate tick-0 events", "[smf]") {
+    const GrooveBank bank;
+    Params p;
+    p[ParamId::motion1Send] = static_cast<float>(MotionSend::cc74);
+    p[ParamId::motion2Send] = static_cast<float>(MotionSend::pitchBend);
+    p[ParamId::motion1Length] = 1.0f; // 1 bar ramp
+    p[ParamId::motion2Length] = 1.0f;
+    p[ParamId::motion1Shape] = 1.0f; // ramp/saw so values change continuously across the loop boundary
+    p[ParamId::motion2Shape] = 1.0f;
+    p[ParamId::ccThinMs] = 0.0f;
+
+    const Smf smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 120.0, 0, bank));
+    CHECK(smf.pitchBends > 0);
+    int cc74AtZero = 0;
+    int bendAtZero = 0;
+    for (const auto& c : smf.controls) {
+        CHECK(c.tick < smf.endTick);
+        if (c.tick == 0) {
+            if (c.status == 0xB0u && c.a == 74u)
+                ++cc74AtZero;
+            if (c.status == 0xE0u)
+                ++bendAtZero;
+        }
+    }
+    CHECK(cc74AtZero <= 1);
+    CHECK(bendAtZero <= 1);
 }

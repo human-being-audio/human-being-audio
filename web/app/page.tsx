@@ -309,7 +309,6 @@ const Page = async () => {
               you a code that works once.{" "}
               <Link href={FAQ_CREDIT_PATH}>How the credit works</Link>.
             </p>
-            {}
             <ul
               aria-label={`${nameOf(BUNDLE)} included plug-ins`}
               className="bundle__list"

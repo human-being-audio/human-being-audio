@@ -43,14 +43,12 @@ void Analysis::update(ui::Visuals& visuals, float seconds) {
     }
 
     visuals.scope = t.scope;
-    visuals.subScope = t.subScope;
     visuals.voicePhases = t.voicePhases;
     visuals.rms = t.rms;
     visuals.subPeak = t.subPeak;
     visuals.gainReductionDb = t.gainReductionDb;
     visuals.note = t.sounding ? t.activeNote : -1;
     visuals.hz = t.currentHz;
-    visuals.activeVoices = t.activeVoices;
     visuals.gate = t.sounding;
     visuals.padActive = t.padActive;
     visuals.bpm = t.bpm;

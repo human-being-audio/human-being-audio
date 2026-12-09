@@ -52,7 +52,7 @@ TEST_CASE("Datum's reported tail covers its longest hit", "[plugin]") {
     CHECK(proc.getTailLengthSeconds() >= longestSec + kZeroCrossSnapSec);
 }
 
-TEST_CASE("Datum plugin loads all 32 presets and recalls full state including splines & pattern", "[plugin]") {
+TEST_CASE("Datum plugin loads all 36 presets and recalls full state including splines & pattern", "[plugin]") {
     dt::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
@@ -388,9 +388,45 @@ TEST_CASE("Automation never cancels the WAV export; a change that holds, a new c
         model.refreshVisuals();
         juce::Thread::sleep(static_cast<int>(dt::PluginModel::kExportSettleMs) + 50);
         CHECK(exportReaches(model, ExportKind::loop, ExportState::idle));
+
+        // Host program change and setStateInformation invalidate a ready export immediately.
+        model.startExport(ExportKind::hit);
+        REQUIRE(exportReaches(model, ExportKind::hit, ExportState::ready));
+        processor.setCurrentProgram(processor.getCurrentProgram() == 0 ? 1 : 0);
+        CHECK(model.exportState(ExportKind::hit) == ExportState::idle);
+
+        model.startExport(ExportKind::hit);
+        REQUIRE(exportReaches(model, ExportKind::hit, ExportState::ready));
+        juce::MemoryBlock stateBlob;
+        processor.getStateInformation(stateBlob);
+        processor.setStateInformation(stateBlob.getData(), static_cast<int>(stateBlob.getSize()));
+        CHECK(model.exportState(ExportKind::hit) == ExportState::idle);
+
         processor.setPlayHead(nullptr);
     }
     folder.deleteRecursively();
+}
+
+TEST_CASE("Datum PluginModel::end on non-history parameters does not drop prior undo steps", "[plugin][history]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor proc;
+    dt::PluginModel model(proc);
+    const float initialTune = model.get(dt::ParamId::tuneHz);
+    const float nextTune = initialTune + 5.0f;
+
+    // Make a real change, then move back to initialTune via a non-model write so current state equals undo.back().
+    model.begin(dt::ParamId::tuneHz);
+    model.set(dt::ParamId::tuneHz, nextTune);
+    model.end(dt::ParamId::tuneHz);
+    REQUIRE(model.canUndo());
+    model.set(dt::ParamId::tuneHz, initialTune);
+
+    // Gesturing a non-history setup parameter must not pop the prior undo entry.
+    for (const dt::ParamId id : {dt::ParamId::quality, dt::ParamId::seqRun, dt::ParamId::refBassMode}) {
+        model.begin(id);
+        model.end(id);
+        CHECK(model.canUndo());
+    }
 }
 
 TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {

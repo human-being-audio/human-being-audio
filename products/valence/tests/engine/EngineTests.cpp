@@ -499,13 +499,12 @@ TEST_CASE("Valence renders finite bounded stereo audio across all osc, filter, r
             p[vl::ParamId::filt2Type] = static_cast<float>((osc + sat + 2) % 11);
             p[vl::ParamId::filterRouting] = static_cast<float>(sat % 4);
             p[vl::ParamId::satType] = static_cast<float>(sat);
-            p[vl::ParamId::vintageAir] = static_cast<float>(sat % 5);
+            p[vl::ParamId::vintageAir] = static_cast<float>(sat % 8);
             p[vl::ParamId::lfo1Shape] = static_cast<float>((osc + sat) % 9);
             p[vl::ParamId::lfo1Mode] = static_cast<float>((osc + sat) % 5);
             p[vl::ParamId::drive] = 0.75f;
             p[vl::ParamId::res1] = 0.65f;
             p[vl::ParamId::phaserMix] = 0.35f;
-            p[vl::ParamId::vintageAir] = (sat % 2 == 0) ? 1.0f : 0.0f;
 
             eng.reset();
             eng.noteOn(48, 0.9f);

@@ -54,9 +54,9 @@ try {
         & "$env:ProgramFiles\Git\bin\bash.exe" factory/release/pluginval.sh "$plugin"
         if ($LASTEXITCODE) { throw "pluginval returned $LASTEXITCODE for $plugin" }
     }
-    foreach ($clap in $claps) {
-        & "$env:ProgramFiles\Git\bin\bash.exe" factory/release/clap-validator.sh "$clap"
-        if ($LASTEXITCODE) { throw "clap-validator returned $LASTEXITCODE for $clap" }
+    if ($claps) {
+        & "$env:ProgramFiles\Git\bin\bash.exe" factory/release/clap-validator.sh @claps
+        if ($LASTEXITCODE) { throw "clap-validator returned $LASTEXITCODE for $($claps -join ', ')" }
     }
     # A host may return zero even when Windows recorded an exception while unloading a plug-in.
     $filter = @{ LogName = 'Application'; ProviderName = 'Application Error'; Id = 1000; StartTime = $validationStarted }

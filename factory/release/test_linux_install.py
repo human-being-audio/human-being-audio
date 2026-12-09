@@ -141,6 +141,34 @@ class LinuxInstallTests(unittest.TestCase):
         self.assertFalse((self.home / ".clap/Tract Form.clap").exists())
         self.assertEqual(list(self.home.rglob("*.installing")), [])
 
+    def test_a_failed_upgrade_does_not_delete_the_working_installation_first(self):
+        self.run_script(self.product)
+        broken = archive(self.work / "broken", [(".", "Tract Form", "1.3.0")])
+        stage_plugin(broken, "Tract Form", ["Tract Form"])
+        # Make the source VST3 unreadable so the very first copy fails before anything is moved into place.
+        bad = broken / "VST3/Tract Form.vst3/Contents/x86_64-linux/Tract Form.so"
+        bad.chmod(0o000)
+        try:
+            failed = self.run_script(broken, ok=False)
+            self.assertEqual(failed.returncode, 1)
+            self.assertEqual((self.home / ".vst3/Tract Form.vst3/Contents/x86_64-linux/Tract Form.so").read_text(), "Tract Form")
+            self.assertTrue((self.home / ".clap/Tract Form.clap").is_file())
+            self.assertTrue((self.home / ".local/bin/tract-form").is_file())
+        finally:
+            bad.chmod(0o644)
+
+    def test_an_upgrade_removes_obsolete_files_after_placing_the_new_ones(self):
+        with_old = archive(self.work / "with-old", [(".", "Tract Form", "1.1.0")])
+        stage_plugin(with_old, "Tract Form", ["Tract Form", "Old Companion"])
+        self.run_script(with_old)
+        self.assertTrue((self.home / ".vst3/Old Companion.vst3").is_dir())
+        out = self.run_script(self.product).stdout
+        self.assertNotIn("which install.sh did not install", out)
+        self.assertFalse((self.home / ".vst3/Old Companion.vst3").exists())
+        self.assertTrue((self.home / ".vst3/Tract Form.vst3").is_dir())
+        receipt = self.home / ".local/share/Human Being Audio/installed/Tract Form.txt"
+        self.assertNotIn("Old Companion", receipt.read_text())
+
     def test_a_release_is_newer_than_its_pre_release(self):
         beta = archive(self.work / "beta", [(".", "Tract Form", "1.2.0-beta")])
         stage_plugin(beta, "Tract Form", ["Tract Form"])

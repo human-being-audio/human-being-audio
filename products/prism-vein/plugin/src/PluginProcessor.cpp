@@ -45,6 +45,12 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     prepareEngine();
 }
 
+void PluginProcessor::reset() {
+    engine_.reset();
+    for (auto& delay : dryDelay_)
+        delay.clear();
+}
+
 void PluginProcessor::prepareEngine() {
     const Params params = values_.snapshot();
     engine_.setParams(params);
@@ -185,7 +191,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.setChords(audioChords_);
 
     const Transport transportStart = readTransport(numSamples);
-    const double beatsPerSample = (transportStart.bpm / 60.0) / sampleRate_;
+    const double clampedBpm = std::clamp(transportStart.bpm, 20.0, 999.0);
+    const double beatsPerSample = (clampedBpm / 60.0) / sampleRate_;
 
     // The meters gather across the engine's slices (MIDI events split the block).
     float inPeakL = 0.0f, inPeakR = 0.0f, peakL = 0.0f, peakR = 0.0f, gr = 0.0f;

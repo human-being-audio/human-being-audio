@@ -148,14 +148,13 @@ std::shared_ptr<Anatomy> renderAnatomy(const Params& params, const ModRoutes& ro
 
     auto powerOwned = std::make_unique<std::array<std::array<float, kColumns * kRows>, Anatomy::layerCount>>();
     auto& power = *powerOwned;
-    std::array<float, kColumns> bodyHz{};
     std::array<std::thread, Anatomy::layerCount> measures;
     const JoinAll<Anatomy::layerCount> joinMeasures{measures};
     for (int layer = 0; layer < Anatomy::layerCount; ++layer)
         measures[static_cast<std::size_t>(layer)] = std::thread([&, layer] {
             const auto i = static_cast<std::size_t>(layer);
             measureAnatomyGrid(renders.left[i], renders.right[i], renders.sampleRate, renders.seconds, power[i],
-                               layer == Anatomy::body ? &bodyHz : nullptr);
+                               nullptr);
         });
     for (auto& t : measures)
         if (t.joinable())
@@ -166,17 +165,6 @@ std::shared_ptr<Anatomy> renderAnatomy(const Params& params, const ModRoutes& ro
         static_cast<double>(*std::max_element(power[Anatomy::sum].begin(), power[Anatomy::sum].end()));
     for (std::size_t layer = 0; layer < power.size(); ++layer)
         hba::dsp::hit::toDb(power[layer], loudest, a->db[layer]);
-
-    // The body's pitch where it sounds (within 60 dB of its loudest column).
-    std::array<double, kColumns> bodyColumn{};
-    double bodyPeak = 0.0;
-    for (int c = 0; c < kColumns; ++c) {
-        for (int r = 0; r < kRows; ++r)
-            bodyColumn[static_cast<std::size_t>(c)] += power[Anatomy::body][static_cast<std::size_t>(c * kRows + r)];
-        bodyPeak = std::max(bodyPeak, bodyColumn[static_cast<std::size_t>(c)]);
-    }
-    for (std::size_t c = 0; c < bodyColumn.size(); ++c)
-        a->bodyHz[c] = bodyColumn[c] > bodyPeak * 1.0e-6 ? bodyHz[c] : 0.0f;
 
     // The first milliseconds as they play: the layers' mid, re the sum's peak there.
     const double sr = renders.sampleRate;

@@ -150,12 +150,6 @@ struct Engine::Impl {
             telemetry.played[static_cast<std::size_t>(i)] = kParams[static_cast<std::size_t>(i)].def;
     }
 
-    void resetLoudness() noexcept CR_NONBLOCKING {
-        inLoudness.reset();
-        wetLoudness.reset();
-        outLoudness.reset();
-    }
-
     void syncLatencyMode(const Params& params) noexcept CR_NONBLOCKING {
         const int target = Engine::latencySamplesFor(params);
         if (target != latencySamples) {
@@ -214,7 +208,7 @@ struct Engine::Impl {
         float blockInPeakR = 0.0f;
         float blockOutPeakL = 0.0f;
         float blockOutPeakR = 0.0f;
-        float blockMaxGrDb = 0.0f;
+        limit.beginBlock();
 
         ModSourceValues sources{};
         Matrix::Sends sends{};
@@ -225,6 +219,9 @@ struct Engine::Impl {
         double modInGainLin = 1.0;
         double modOutGainLin = 1.0;
         double modMix = 1.0;
+        double autoCompTarget = 1.0;
+        const bool autoGainOn = params.on(ParamId::autoGain);
+        const bool deltaOn = params.on(ParamId::delta);
         if (!envSensPrimed) {
             lastEnvSensLin = hba::dsp::dbToGain(std::clamp(static_cast<double>(params[ParamId::envSens]), -24.0, 24.0));
             envSensPrimed = true;
@@ -256,8 +253,9 @@ struct Engine::Impl {
                 const auto dest = modDestFor(id);
                 double v = static_cast<double>(params[id]);
                 if (dest) {
+                    const auto& info = modDestInfo(*dest);
                     const double m = sums[static_cast<std::size_t>(*dest)];
-                    v = hba::core::applyModulation(modDestInfo(*dest), v, m);
+                    v = hba::core::displayValue(info, hba::core::applyModulation(info, v, m));
                 }
                 const float clamped = clampValue(s, static_cast<float>(v));
                 played[id] = clamped;
@@ -265,7 +263,8 @@ struct Engine::Impl {
             };
             played[ParamId::motion] = static_cast<float>(motionScale);
             for (int m = 0; m < kModCount; ++m) {
-                (void)evalParam(modParam(m, ModField::speed));
+                const auto sp = modParam(m, ModField::speed);
+                played[sp] = static_cast<float>(hba::dsp::laneSpeedStep(evalParam(sp)));
                 (void)evalParam(modParam(m, ModField::phase));
                 (void)evalParam(modParam(m, ModField::depth));
                 (void)evalParam(modParam(m, ModField::hz));
@@ -331,10 +330,15 @@ struct Engine::Impl {
             limCfg.link01 = evalParam(ParamId::limLink);
             limCfg.autoRelease = params.on(ParamId::limAutoRel);
             limit.updateConfig(limCfg);
-        };
 
-        const bool autoGainOn = params.on(ParamId::autoGain);
-        const bool deltaOn = params.on(ParamId::delta);
+            autoCompTarget = 1.0;
+            if (autoGainOn) {
+                const double inM = inLoudness.momentaryLufs();
+                const double wetM = wetLoudness.momentaryLufs();
+                if (inM > -60.0 && wetM > -60.0)
+                    autoCompTarget = hba::dsp::dbToGain(std::clamp(inM - wetM, -18.0, 18.0));
+            }
+        };
 
         for (int i = 0; i < numSamples; ++i) {
             if ((i % kControlInterval) == 0)
@@ -393,20 +397,10 @@ struct Engine::Impl {
 
             // Stage 4: 4x Inter-Sample Peak Safety Limiter.
             limit.process(xL, xR);
-            blockMaxGrDb = std::max(blockMaxGrDb, static_cast<float>(limit.gainReductionDb()));
 
             // Feedforward Auto-Gain (LUFS-matched A/B compensation on pre-compensation wet signal):
             // strictly non-oscillating, respects Output trim, and stays stable when Delta is toggled.
             wetLoudness.processSample(xL, xR);
-            double autoCompTarget = 1.0;
-            if (autoGainOn) {
-                const double inM = inLoudness.momentaryLufs();
-                const double wetM = wetLoudness.momentaryLufs();
-                if (inM > -60.0 && wetM > -60.0) {
-                    const double diffDb = std::clamp(inM - wetM, -18.0, 18.0);
-                    autoCompTarget = hba::dsp::dbToGain(diffDb);
-                }
-            }
             const double autoComp = autoGainSmooth.step(autoCompTarget, ctrlSmoothCoef);
 
             // Wet/Dry blend (exact phase-aligned dry) + Delta audition mode.
@@ -482,8 +476,6 @@ struct Engine::Impl {
             (std::max(blockInPeakL, blockInPeakR) > 1.0e-5f || std::max(blockOutPeakL, blockOutPeakR) > 1.0e-5f);
         telemetry.envLevel = static_cast<float>(std::clamp(envFollower * modEnvSensLin, 0.0, 1.0));
 
-        telemetry.chirpInPeak = static_cast<float>(chirpInPeakSmooth);
-        telemetry.chirpOutPeak = static_cast<float>(chirpOutPeakSmooth);
         if (chirpInPeakSmooth > 1.0e-4 && chirpOutPeakSmooth > 1.0e-4 && params.on(ParamId::chirpOn) &&
             played[ParamId::dispersion] > 1.0e-4f) {
             telemetry.chirpCrestReductionDb =
@@ -492,6 +484,7 @@ struct Engine::Impl {
             telemetry.chirpCrestReductionDb = 0.0f;
         }
 
+        ott.refreshBandDb();
         for (std::size_t b = 0; b < 3; ++b) {
             telemetry.ottBandDb[b] = static_cast<float>(ott.bandDb()[b]);
             telemetry.ottGainDb[b] = static_cast<float>(ott.gainDb()[b]);
@@ -506,13 +499,12 @@ struct Engine::Impl {
             telemetry.barkHeadroomDb[b] = clip.barkHeadroomDb()[b];
         }
 
-        telemetry.gainReductionDb = blockMaxGrDb;
+        telemetry.gainReductionDb = static_cast<float>(limit.blockGainReductionDb());
         telemetry.autoGainDb = static_cast<float>(hba::dsp::gainToDb(autoGainSmooth.value()));
         telemetry.momentaryLufs = static_cast<float>(outLoudness.momentaryLufs());
         telemetry.shortTermLufs = static_cast<float>(outLoudness.shortTermLufs());
         telemetry.integratedLufs = static_cast<float>(outLoudness.integratedLufs());
         telemetry.plrDb = static_cast<float>(outLoudness.plrDb());
-        telemetry.crestDb = static_cast<float>(outLoudness.crestDb());
 
         telemetry.played = played.values;
         for (std::size_t s = 0; s < kModSourceCount; ++s)
@@ -586,6 +578,8 @@ void Engine::setAftertouch(float norm01) noexcept CR_NONBLOCKING {
     impl_->heldMidi[static_cast<std::size_t>(ModSource::pressure)] = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
 void Engine::allNotesOff() noexcept CR_NONBLOCKING {
+    if (impl_->noteHeld)
+        impl_->releaseNotePpq = impl_->noteAgeQuarters;
     impl_->noteHeld = false;
     impl_->activeNote = -1;
 }
@@ -599,7 +593,6 @@ void Engine::advanceDryDelay(float* left, float* right, int numSamples) noexcept
     impl_->advanceDryDelay(left, right, numSamples);
 }
 
-void Engine::resetLoudness() noexcept CR_NONBLOCKING { impl_->resetLoudness(); }
 int Engine::latencySamples() const noexcept CR_NONBLOCKING { return impl_->latencySamples; }
 double Engine::sampleRate() const noexcept CR_NONBLOCKING { return impl_->sampleRate; }
 

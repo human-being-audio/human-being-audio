@@ -26,11 +26,13 @@ expect monitorTrigger 0.0 0.01
 # Sweep Sub Phase & Master views cleanly
 focus 2 0
 tick 10
-set subLock 1.0
+param subLock 1.0
 tick 10
+expect subLock 1.0 0.01
 focus 5 0
 tick 10
-set filterHz 2400.0
+param filterHz 2400.0
 tick 10
+expect filterHz 2400.0 10.0
 note off
 tick 20

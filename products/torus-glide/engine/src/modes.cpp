@@ -112,7 +112,7 @@ void Engine::renderCopedentSample(const ModeRenderArgs& a, double& sumBodyL, dou
 void Engine::renderMobiusSample(const ModeRenderArgs& a, double& sumBodyL, double& sumBodyR,
                                 double& sumSub) noexcept HBA_NONBLOCKING {
     const double floorMidi = manifold::mobiusFloorMidi(a.rootMidi);
-    const double bellCenterU = manifold::mobiusBellCentre(a.curBellCenter, floorMidi);
+    const double bellCenterU = manifold::mobiusBellCentreLog2(a.bellLog2, floorMidi);
     const double maxHz = manifold::kMaxHzOfRate * a.sr;
     constexpr double kCopies = static_cast<double>(manifold::kMobiusCopies);
 
@@ -155,7 +155,8 @@ void Engine::renderMobiusSample(const ModeRenderArgs& a, double& sumBodyL, doubl
             }
             if (v == 0) {
                 // The sub's guard at the wrap keeps an octave wrap from thumping.
-                const double subW = manifold::subAnchorWeight(hz) * manifold::subBoundaryGuard(uOct, kCopies);
+                const double subW =
+                    manifold::subAnchorWeightAtMidi(midi, hz) * manifold::subBoundaryGuard(uOct, kCopies);
                 ps.phaseSub = hba::dsp::frac(ps.phaseSub + hz * a.invSr);
                 if (subW > 1e-5)
                     sumSub += subW * std::sin(hba::dsp::kTwoPi * ps.phaseSub) * manifold::kMobiusSubLevel;

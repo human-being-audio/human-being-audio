@@ -188,9 +188,7 @@
     "mod_4_sustain": 1.0,
     "mod_4_loop": 0.0,
     "mod_4_feel": 0.0,
-    "mod_4_swing": 0.0,
-    "bypass": 0.0,
-    "program": 0.0
+    "mod_4_swing": 0.0
   },
   "coriolis": {
     "morph": 0.6800000071525574,

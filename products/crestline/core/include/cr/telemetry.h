@@ -30,8 +30,6 @@ struct TelemetrySnapshot {
     float envLevel = 0.0f;
 
     // Stage 1: Dispersive Chirp crest factor reduction (dB, >= 0 means peaks reduced).
-    float chirpInPeak = 0.0f;
-    float chirpOutPeak = 0.0f;
     float chirpCrestReductionDb = 0.0f;
 
     // Stage 2: 3-Band OTT per-band input levels (dBFS) and dynamic gain changes (dB, signed).
@@ -52,7 +50,6 @@ struct TelemetrySnapshot {
     float shortTermLufs = -120.0f;
     float integratedLufs = -120.0f;
     float plrDb = 0.0f;
-    float crestDb = 0.0f;
 
     // Rolling Waveform Horizon ring (latest sample peaks at `horizonHead`, 0..kHorizonHistory-1).
     std::uint32_t horizonSeq = 0;

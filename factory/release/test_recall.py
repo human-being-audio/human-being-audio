@@ -3,6 +3,7 @@ Audio Unit must open the same sessions."""
 from contextlib import redirect_stdout
 import io
 import json
+import re
 import struct
 import unittest
 from pathlib import Path
@@ -42,6 +43,28 @@ class RecallFixtures(unittest.TestCase):
                     for value in expected.values():
                         self.assertGreaterEqual(value, 0)
                         self.assertLessEqual(value, 1)
+
+    def test_fixture_parameter_keys_exist_in_product_parameter_references(self):
+        # VST3 synthesizes Bypass and Program parameters that Audio Units do not expose by name;
+        # checking fixture keys against each product's own parameter reference catches those before a Mac release.
+        root = Path(__file__).parents[2]
+        fixtures = Path(__file__).with_name("fixtures")
+        norm = lambda name: re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+        tables = [("parameters.json", json.loads((fixtures / "parameters.json").read_text())),
+                  ("earlier.json", {key: expected for key, versions in json.loads((fixtures / "earlier.json").read_text()).items()
+                                    for expected in versions.values()})]
+        for source, entries in tables:
+            for key, expected in entries.items():
+                reference = root / f"products/{key}/docs/parameters.json"
+                if not reference.is_file():
+                    continue
+                known = {}
+                for item in json.loads(reference.read_text(encoding="utf-8"))["parameters"]:
+                    known.setdefault(norm(item["name"]), []).append(item["name"])
+                    known.setdefault(item["id"], []).append(item["name"])
+                with self.subTest(source=source, plugin=key):
+                    unknown = [name for name in expected if name not in known]
+                    self.assertEqual(unknown, [], f"{source} for {key} names parameters absent from {reference.name}")
 
 
 NAMES = {"morph_x": "Morph X", "drive": "Drive", "mix": "Mix", "resonance": "Resonance"}

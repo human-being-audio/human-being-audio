@@ -89,6 +89,16 @@ macro(hba_enable_catch2_tests)
     include(Catch)
 endmacro()
 
+function(hba_add_sealed_plugin_tests)
+    get_property(_hba_sealed DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_SEALED_PLUGINS)
+    foreach(_hba_bundle IN LISTS _hba_sealed)
+        add_test(NAME "${_hba_bundle} is sealed" COMMAND sh -c "codesign --verify --deep --strict \"$1\" || { echo \
+\"$1 does not verify, so Live will not list it. Build the plug-in again: hba_seal_plugins in cmake/StudioProduct.cmake \
+signs it ad hoc after JUCE's last POST_BUILD step. If it still fails, a step added after that one changed the bundle.\" \
+>&2; exit 1; }" sh "$<TARGET_BUNDLE_DIR:${_hba_bundle}>")
+    endforeach()
+endfunction()
+
 macro(hba_product_tests ns)
     if(${ns}_BUILD_TESTS)
         hba_enable_catch2_tests()
@@ -104,14 +114,6 @@ macro(hba_product_tests ns)
             catch_discover_tests(hba_program_tests DISCOVERY_MODE PRE_TEST)
         endif()
         unset(_hba_plugin)
-        get_property(_hba_sealed DIRECTORY PROPERTY HBA_SEALED_PLUGINS)
-        foreach(_hba_bundle IN LISTS _hba_sealed)
-            add_test(NAME "${_hba_bundle} is sealed" COMMAND sh -c "codesign --verify --deep --strict \"$1\" || { echo \
-\"$1 does not verify, so Live will not list it. Build the plug-in again: hba_seal_plugins in cmake/StudioProduct.cmake \
-signs it ad hoc after JUCE's last POST_BUILD step. If it still fails, a step added after that one changed the bundle.\" \
->&2; exit 1; }" sh "$<TARGET_BUNDLE_DIR:${_hba_bundle}>")
-        endforeach()
-        unset(_hba_bundle)
-        unset(_hba_sealed)
+        hba_add_sealed_plugin_tests()
     endif()
 endmacro()

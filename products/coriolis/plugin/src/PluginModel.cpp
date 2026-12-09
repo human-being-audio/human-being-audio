@@ -173,15 +173,21 @@ std::vector<ui::PresetInfo> PluginModel::presets() const {
 }
 
 void PluginModel::loadPreset(int index) {
+    if (index < 0 || index >= static_cast<int>(processor_.presets.all().size()))
+        return;
     recordUndoBoundary();
     processor_.presets.load(index);
     readMatrix();
+    dropIfUnchanged();
 }
 
 void PluginModel::stepPreset(int delta) {
+    if (delta == 0 || processor_.presets.all().empty())
+        return;
     recordUndoBoundary();
     processor_.presets.step(delta);
     readMatrix();
+    dropIfUnchanged();
 }
 
 void PluginModel::savePreset() {

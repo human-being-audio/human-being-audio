@@ -35,7 +35,8 @@ double deterministicHash(std::uint32_t x) {
 }
 
 void computeSpectrogramHeatmap(const float* left, const float* right, int length, double sampleRate,
-                               std::array<std::uint8_t, kSculptHeatCols * kSculptHeatRows>& out) {
+                               std::array<std::uint8_t, kSculptHeatCols * kSculptHeatRows>& out,
+                               const std::function<bool()>& cancelled = {}) {
     out.fill(0);
     if (length < 256)
         return;
@@ -52,6 +53,8 @@ void computeSpectrogramHeatmap(const float* left, const float* right, int length
     const double maxLog = std::log2(std::min(16000.0, 0.45 * sr));
 
     for (int col = 0; col < kSculptHeatCols; ++col) {
+        if (cancelled && cancelled())
+            return;
         const double center = (static_cast<double>(col) + 0.5) / static_cast<double>(kSculptHeatCols) * length;
         const int start = static_cast<int>(std::floor(center)) - kWin / 2;
         for (int i = 0; i < kWin; ++i) {
@@ -87,15 +90,17 @@ void computeSpectrogramHeatmap(const float* left, const float* right, int length
 
 // Converts a real time-domain impulse response to its minimum-phase equivalent via real cepstrum.
 // Eliminates comb-filter cancellations when bilinearly morphing adjacent grains in the 6x6 corpus!
-void toMinimumPhase(std::vector<double>& ir) {
+void toMinimumPhase(std::vector<double>& ir, const std::function<bool()>& cancelled = {}) {
     const int n = static_cast<int>(ir.size());
-    if (n < 16)
+    if (n < 16 || (cancelled && cancelled()))
         return;
     const int fftN = nextPow2(n * 2);
     std::vector<std::complex<double>> spec(static_cast<std::size_t>(fftN), {0.0, 0.0});
     for (int i = 0; i < n; ++i)
         spec[static_cast<std::size_t>(i)] = {ir[static_cast<std::size_t>(i)], 0.0};
-    complexFft(spec, false);
+    complexFft(spec, false, cancelled);
+    if (cancelled && cancelled())
+        return;
 
     // Log-magnitude spectrum with clean noise floor AND soft spectral-peak ceiling (+7.5 dB over RMS)
     // so narrow resonant modes ring musically without causing +20 dB volume spikes when sweeping the 2D Corpus Map!
@@ -114,7 +119,9 @@ void toMinimumPhase(std::vector<double>& ir) {
     }
 
     // Real cepstrum -> causal Hilbert liftering
-    complexFft(spec, true);
+    complexFft(spec, true, cancelled);
+    if (cancelled && cancelled())
+        return;
     spec[0] *= 1.0;
     for (int i = 1; i < fftN / 2; ++i)
         spec[static_cast<std::size_t>(i)] *= 2.0;
@@ -123,10 +130,14 @@ void toMinimumPhase(std::vector<double>& ir) {
         spec[static_cast<std::size_t>(i)] = {0.0, 0.0};
 
     // Back to complex log-spectrum -> exponentiate -> minimum-phase time impulse
-    complexFft(spec, false);
+    complexFft(spec, false, cancelled);
+    if (cancelled && cancelled())
+        return;
     for (auto& c : spec)
         c = std::exp(c);
-    complexFft(spec, true);
+    complexFft(spec, true, cancelled);
+    if (cancelled && cancelled())
+        return;
 
     double energy = 0.0;
     for (int i = 0; i < n; ++i) {
@@ -148,7 +159,10 @@ void toMinimumPhase(std::vector<double>& ir) {
 
 // Measures normalized (brightness [0..1], roughness [0..1]) and builds a partitioned CorpusGrain.
 CorpusGrain buildPartitionedGrain(const std::vector<double>& irLIn, const std::vector<double>& irRIn, int fftSize,
-                                  double sampleRate, float gridXHint, float gridYHint) {
+                                  double sampleRate, float gridXHint, float gridYHint,
+                                  const std::function<bool()>& cancelled = {}) {
+    if (cancelled && cancelled())
+        return {};
     const int partLen = fftSize / 2;
     const int totalIrLen = std::min(static_cast<int>(irLIn.size()), kCorpusPartitions * partLen);
     const int bins = fftSize / 2 + 1;
@@ -169,7 +183,9 @@ CorpusGrain buildPartitionedGrain(const std::vector<double>& irLIn, const std::v
         mono[static_cast<std::size_t>(i)] = 0.5 * (irL[static_cast<std::size_t>(i)] + irR[static_cast<std::size_t>(i)]);
         side[static_cast<std::size_t>(i)] = 0.5 * (irL[static_cast<std::size_t>(i)] - irR[static_cast<std::size_t>(i)]);
     }
-    toMinimumPhase(mono);
+    toMinimumPhase(mono, cancelled);
+    if (cancelled && cancelled())
+        return {};
 
     const int measN = nextPow2(std::min(totalIrLen, 4096));
     std::vector<std::complex<double>> measBuf(static_cast<std::size_t>(measN), {0.0, 0.0});
@@ -253,6 +269,8 @@ CorpusGrain buildPartitionedGrain(const std::vector<double>& irLIn, const std::v
     std::vector<std::complex<double>> pBufL(static_cast<std::size_t>(fftSize));
     std::vector<std::complex<double>> pBufR(static_cast<std::size_t>(fftSize));
     for (int p = 0; p < grain.activePartitions; ++p) {
+        if (cancelled && cancelled())
+            return {};
         std::fill(pBufL.begin(), pBufL.end(), std::complex<double>{0.0, 0.0});
         std::fill(pBufR.begin(), pBufR.end(), std::complex<double>{0.0, 0.0});
         const int base = p * partLen;
@@ -261,8 +279,10 @@ CorpusGrain buildPartitionedGrain(const std::vector<double>& irLIn, const std::v
             pBufL[static_cast<std::size_t>(i)] = {irL[static_cast<std::size_t>(base + i)], 0.0};
             pBufR[static_cast<std::size_t>(i)] = {irR[static_cast<std::size_t>(base + i)], 0.0};
         }
-        complexFft(pBufL, false);
-        complexFft(pBufR, false);
+        complexFft(pBufL, false, cancelled);
+        complexFft(pBufR, false, cancelled);
+        if (cancelled && cancelled())
+            return {};
         const std::size_t offset = static_cast<std::size_t>(p * bins);
         for (int b = 0; b < bins; ++b) {
             grain.realL[offset + static_cast<std::size_t>(b)] =
@@ -330,7 +350,7 @@ const double* stageTwiddles() {
 
 } // namespace
 
-void complexFft(std::vector<std::complex<double>>& data, bool inverse) {
+void complexFft(std::vector<std::complex<double>>& data, bool inverse, const std::function<bool()>& cancelled) {
     const std::size_t n = data.size();
     if (n <= 1)
         return;
@@ -352,6 +372,8 @@ void complexFft(std::vector<std::complex<double>>& data, bool inverse) {
     const double* const table = stageTwiddles();
     const double imagSign = inverse ? -1.0 : 1.0;
     for (std::size_t len = 2; len <= n; len <<= 1) {
+        if (cancelled && cancelled())
+            return;
         const std::size_t half = len >> 1;
         if (len <= kTwiddleMaxLen) {
             const double* const tw = table + 2 * half;
@@ -437,9 +459,9 @@ std::pair<float, float> measureCandidateFeatures(const std::vector<double>& l, c
 } // namespace
 
 SculptSource analyzeSculptSource(const float* left, const float* right, int numSamples, double sampleRate, double bpm,
-                                 int bars, std::string label) {
+                                 int bars, std::string label, const std::function<bool()>& cancelled) {
     SculptSource src;
-    if (left == nullptr || numSamples < 512)
+    if (left == nullptr || numSamples < 512 || (cancelled && cancelled()))
         return src;
     const int capped = std::min(numSamples, kMaxGiantFftSize);
     const int fftN = nextPow2(capped);
@@ -472,8 +494,12 @@ SculptSource analyzeSculptSource(const float* left, const float* right, int numS
         bufR[static_cast<std::size_t>(i)] = {static_cast<double>(src.origR[static_cast<std::size_t>(i)]) * w, 0.0};
     }
 
-    complexFft(bufL, false);
-    complexFft(bufR, false);
+    complexFft(bufL, false, cancelled);
+    if (cancelled && cancelled())
+        return {};
+    complexFft(bufR, false, cancelled);
+    if (cancelled && cancelled())
+        return {};
 
     const std::size_t bins = static_cast<std::size_t>(fftN / 2 + 1);
     src.specL.resize(bins);
@@ -483,7 +509,9 @@ SculptSource analyzeSculptSource(const float* left, const float* right, int numS
         src.specR[k] = {static_cast<float>(bufR[k].real()), static_cast<float>(bufR[k].imag())};
     }
 
-    computeSpectrogramHeatmap(src.origL.data(), src.origR.data(), capped, src.sampleRate, src.origHeatmap);
+    computeSpectrogramHeatmap(src.origL.data(), src.origR.data(), capped, src.sampleRate, src.origHeatmap, cancelled);
+    if (cancelled && cancelled())
+        return {};
     return src;
 }
 
@@ -680,8 +708,12 @@ SculptBuffer renderSculptFromSource(const SculptSource& source, SculptMode mode,
     if (cancelled && cancelled())
         return {};
 
-    complexFft(outL, true);
-    complexFft(outR, true);
+    complexFft(outL, true, cancelled);
+    if (cancelled && cancelled())
+        return {};
+    complexFft(outR, true, cancelled);
+    if (cancelled && cancelled())
+        return {};
 
     // Exact split-half circular wraparound into the bar-locked phrase:
     //  - [0 .. phraseLen-1]           -> direct phrase
@@ -756,7 +788,9 @@ SculptBuffer renderSculptFromSource(const SculptSource& source, SculptMode mode,
     out.mode = mode;
     out.label = source.label;
     out.origHeatmap = source.origHeatmap;
-    computeSpectrogramHeatmap(out.left.data(), out.right.data(), phraseLen, sr, out.sculptHeatmap);
+    computeSpectrogramHeatmap(out.left.data(), out.right.data(), phraseLen, sr, out.sculptHeatmap, cancelled);
+    if (cancelled && cancelled())
+        return {};
 
     out.shiftCount = 0;
     for (int i = 0; i < 16; ++i) {
@@ -773,7 +807,7 @@ SculptBuffer renderSculptFromSource(const SculptSource& source, SculptMode mode,
 SculptBuffer sculptStereoPhrase(const float* left, const float* right, int numSamples, double sampleRate, double bpm,
                                 int bars, SculptMode mode, double delayWarp, double echoRate, double sculptSpread,
                                 double sculptAmpWeight, std::string label, const std::function<bool()>& cancelled) {
-    const auto src = analyzeSculptSource(left, right, numSamples, sampleRate, bpm, bars, std::move(label));
+    const auto src = analyzeSculptSource(left, right, numSamples, sampleRate, bpm, bars, std::move(label), cancelled);
     if (cancelled && cancelled())
         return {};
     return renderSculptFromSource(src, mode, delayWarp, echoRate, sculptSpread, sculptAmpWeight, cancelled);
@@ -886,7 +920,10 @@ CorpusBank buildBuiltinCorpus(CorpusWorld world, int fftSize, double sampleRate)
 }
 
 CorpusBank buildUserCorpusFromPcm(const float* left, const float* right, int numSamples, double srcSampleRate,
-                                  int fftSize, double targetSampleRate, std::string label) {
+                                  int fftSize, double targetSampleRate, std::string label,
+                                  const std::function<bool()>& cancelled) {
+    if (cancelled && cancelled())
+        return {};
     if (left == nullptr || numSamples < 256)
         return buildBuiltinCorpus(CorpusWorld::metals, fftSize, targetSampleRate);
 
@@ -919,6 +956,8 @@ CorpusBank buildUserCorpusFromPcm(const float* left, const float* right, int num
     const int stride = std::max(1, (resampledLen - std::min(grainLen, resampledLen)) / std::max(1, numSlices - 1));
 
     for (int s = 0; s < numSlices; ++s) {
+        if (cancelled && cancelled())
+            return {};
         const int start = std::min(s * stride, std::max(0, resampledLen - 1));
         Candidate c;
         c.l.assign(static_cast<std::size_t>(grainLen), 0.0);
@@ -968,6 +1007,8 @@ CorpusBank buildUserCorpusFromPcm(const float* left, const float* right, int num
     for (int gy = 0; gy < kCorpusGridSize; ++gy) {
         const float ty = static_cast<float>(gy) / static_cast<float>(kCorpusGridSize - 1);
         for (int gx = 0; gx < kCorpusGridSize; ++gx) {
+            if (cancelled && cancelled())
+                return {};
             const float tx = static_cast<float>(gx) / static_cast<float>(kCorpusGridSize - 1);
             std::size_t bestIdx = 0;
             float bestDist = 1.0e9f;
@@ -982,21 +1023,23 @@ CorpusBank buildUserCorpusFromPcm(const float* left, const float* right, int num
             }
             const int cellIdx = gy * kCorpusGridSize + gx;
             bank.cells[static_cast<std::size_t>(cellIdx)] =
-                buildPartitionedGrain(candidates[bestIdx].l, candidates[bestIdx].r, fftSize, dstSr, tx, ty);
+                buildPartitionedGrain(candidates[bestIdx].l, candidates[bestIdx].r, fftSize, dstSr, tx, ty, cancelled);
+            if (cancelled && cancelled())
+                return {};
         }
     }
     return bank;
 }
 
 CaptureBSpectrum buildCaptureBFromPcm(const float* left, const float* right, int numSamples, int fftSize,
-                                      std::string label) {
+                                      std::string label, const std::function<bool()>& cancelled) {
     CaptureBSpectrum out;
     out.fftSize = std::clamp(fftSize, 512, kMaxFftSize);
     out.bins = out.fftSize / 2 + 1;
     out.label = std::move(label);
     out.mag.fill(0.0f);
     out.ipd.fill(0.0f);
-    if (left == nullptr || numSamples < 64)
+    if (left == nullptr || numSamples < 64 || (cancelled && cancelled()))
         return out;
 
     const int hop = std::max(128, out.fftSize / 4);
@@ -1008,6 +1051,8 @@ CaptureBSpectrum buildCaptureBFromPcm(const float* left, const float* right, int
     int frames = 0;
 
     for (int start = 0; start < numSamples && frames < 64; start += hop) {
+        if (cancelled && cancelled())
+            return {};
         for (int i = 0; i < out.fftSize; ++i) {
             const double w = 0.5 - 0.5 * std::cos(kTwoPi * static_cast<double>(i) / out.fftSize);
             const int idx = start + i;
@@ -1016,8 +1061,10 @@ CaptureBSpectrum buildCaptureBFromPcm(const float* left, const float* right, int
             bufL[static_cast<std::size_t>(i)] = {vl, 0.0};
             bufR[static_cast<std::size_t>(i)] = {vr, 0.0};
         }
-        complexFft(bufL, false);
-        complexFft(bufR, false);
+        complexFft(bufL, false, cancelled);
+        complexFft(bufR, false, cancelled);
+        if (cancelled && cancelled())
+            return {};
         for (int b = 0; b < out.bins; ++b) {
             const double m =
                 0.5 * (std::abs(bufL[static_cast<std::size_t>(b)]) + std::abs(bufR[static_cast<std::size_t>(b)]));

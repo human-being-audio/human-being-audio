@@ -5,6 +5,7 @@ if(NOT TARGET hba_visage_ui)
     add_library(hba_visage_ui STATIC
         include/hba/ui/accessible_controls.h
         include/hba/ui/controls.h
+        include/hba/ui/editor_size.h
         include/hba/ui/editor_window.h
         include/hba/ui/movement_edit.h
         include/hba/ui/preset_menu.h
@@ -32,6 +33,8 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/anim.h
         include/hba/kit/context.h
         include/hba/kit/controls.h
+        include/hba/kit/deck.h
+        include/hba/kit/editor.h
         include/hba/kit/field.h
         include/hba/kit/graph.h
         include/hba/kit/hit.h

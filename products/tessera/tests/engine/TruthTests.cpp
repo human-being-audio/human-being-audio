@@ -323,6 +323,29 @@ TEST_CASE("Sample-rate invariance (44.1 / 48 / 96 kHz) and tailSeconds -90 dBFS 
     const double endDb = 20.0 * std::log10(std::max(1.0e-7f, endPeak));
     INFO("Tail residual at tailSeconds=" << tailSec << "s: " << endDb << " dBFS");
     REQUIRE(endDb < -75.0);
+
+    // Dry amp-release tail check (Halo off): tailSeconds must cover ampRelease down below -80 dBFS.
+    ts::Params dry = p;
+    dry[ts::ParamId::haloMix] = 0.0f;
+    dry[ts::ParamId::ampRelease] = 350.0f;
+    ts::Engine dryEng;
+    dryEng.prepare(48000.0, 256);
+    std::vector<float> dL, dR;
+    renderHold(dryEng, dry, 60, 9600, dL, dR, 48000.0);
+    dryEng.allNotesOff();
+    const double dryTail = dryEng.tailSeconds(dry, {});
+    REQUIRE(dryTail > 1.5);
+    const int dryFrames = static_cast<int>(std::llround(dryTail * 48000.0));
+    std::vector<float> dtL(static_cast<std::size_t>(dryFrames)), dtR(static_cast<std::size_t>(dryFrames));
+    for (int pos = 0; pos < dryFrames; pos += 64)
+        dryEng.process(dry, {120.0, 0.0, false}, {}, dtL.data() + pos, dtR.data() + pos, std::min(64, dryFrames - pos));
+    float dryPeak = 0.0f;
+    for (int i = dryFrames - 256; i < dryFrames; ++i)
+        dryPeak =
+            std::max({dryPeak, std::abs(dtL[static_cast<std::size_t>(i)]), std::abs(dtR[static_cast<std::size_t>(i)])});
+    const double dryEndDb = 20.0 * std::log10(std::max(1.0e-7f, dryPeak));
+    INFO("Dry tail residual at tailSeconds=" << dryTail << "s: " << dryEndDb << " dBFS");
+    REQUIRE(dryEndDb < -80.0);
 }
 
 TEST_CASE("Always portamento glides smoothly across non-overlapping notes", "[engine][truth]") {

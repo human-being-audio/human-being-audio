@@ -68,8 +68,7 @@ PluginModel::~PluginModel() = default; // the hit picture's thread: at most one 
 std::shared_ptr<const HitPicture> PluginModel::hitPicture() const { return hits_.latest(); }
 
 // Asks for the picture of what is set now, if that is not what was last asked for.
-void PluginModel::requestHitPicture(const Params& params, const Patch& patch, double rate, std::uint64_t clickVersion) {
-    const std::uint64_t key = hitKey(params, patch, rate, clickVersion);
+void PluginModel::requestHitPicture(const Params& params, const Patch& patch, double rate, std::uint64_t key) {
     if (key == hitAsked_)
         return;
     hitAsked_ = key;
@@ -114,7 +113,7 @@ void PluginModel::end(ParamId id) {
         p->endChangeGesture();
     // A gesture that ended where it began (a click that moved nothing, a Sub-Link match already matched) leaves
     // no undo step behind.
-    if (!applyingSnapshot_)
+    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::seqRun && id != ParamId::refBassMode)
         processor_.history.dropIfUnchanged(captureSnapshot());
 }
 
@@ -145,9 +144,9 @@ void PluginModel::refreshVisuals() {
     const Params params = processor_.currentParams();
     const Patch patch = processor_.stateStore.all();
     const double rate = processor_.engineSampleRate();
-    const std::uint64_t click = processor_.clickStore.version();
-    requestHitPicture(params, patch, rate, click);
-    keepExportCurrent(hitKey(params, patch, rate, click), patch.pattern);
+    const std::uint64_t key = hitKey(params, patch, rate, processor_.clickStore.version());
+    requestHitPicture(params, patch, rate, key);
+    keepExportCurrent(key, patch.pattern);
 }
 
 void PluginModel::keepExportCurrent(std::uint64_t stateKey, const ComposePattern& pattern) {

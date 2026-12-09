@@ -55,22 +55,24 @@ void LinkPluginModel::dragMidi(ui::DragScope scope, ItemRef item) {
         name += " - Full Song";
     } else {
         bytes = itemMidiFile(doc, item, r, bpm, &macros);
-        name += " - " +
-                (item.isBridge()
-                     ? std::string(routeOrFirst(doc.song()
-                                                    .sections[static_cast<std::size_t>(
-                                                        doc.song().bridges[static_cast<std::size_t>(item.index)].from)]
-                                                    .key,
-                                                doc.song()
-                                                    .sections[static_cast<std::size_t>(
-                                                        doc.song().bridges[static_cast<std::size_t>(item.index)].to)]
-                                                    .key,
-                                                doc.song().bridges[static_cast<std::size_t>(item.index)].route)
-                                       .name)
-                     : doc.song()
-                           .sections[static_cast<std::size_t>(
-                               std::clamp(item.index, 0, static_cast<int>(doc.song().sections.size()) - 1))]
-                           .name);
+        const auto& s = doc.song();
+        std::string lbl;
+        if (item.isBridge()) {
+            if (item.index >= 0 && item.index < static_cast<int>(s.bridges.size())) {
+                const auto& br = s.bridges[static_cast<std::size_t>(item.index)];
+                if (br.from >= 0 && br.from < static_cast<int>(s.sections.size()) && br.to >= 0 &&
+                    br.to < static_cast<int>(s.sections.size()))
+                    lbl = std::string(routeOrFirst(s.sections[static_cast<std::size_t>(br.from)].key,
+                                                   s.sections[static_cast<std::size_t>(br.to)].key, br.route)
+                                          .name);
+            }
+        } else if (!s.sections.empty()) {
+            lbl =
+                s.sections[static_cast<std::size_t>(std::clamp(item.index, 0, static_cast<int>(s.sections.size()) - 1))]
+                    .name;
+        }
+        if (!lbl.empty())
+            name += " - " + lbl;
     }
     name += " - " + std::string(roleName(r));
     const auto file =

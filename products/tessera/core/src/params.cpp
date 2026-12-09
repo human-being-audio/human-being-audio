@@ -3,6 +3,7 @@
 #include "ts/params.h"
 
 #include <hba/core/value_text.h>
+#include <hba/dsp/lane_math.h>
 
 #include <algorithm>
 #include <cctype>
@@ -25,6 +26,10 @@ std::string lowerTrim(std::string_view s) {
     return out;
 }
 
+bool isModSpeed(ParamId id) {
+    return id == ParamId::mod1Speed || id == ParamId::mod2Speed || id == ParamId::mod3Speed || id == ParamId::mod4Speed;
+}
+
 } // namespace
 
 std::string formatValue(const ParamSpec& spec, float real) {
@@ -36,14 +41,17 @@ std::string formatValue(const ParamSpec& spec, float real) {
             std::clamp<int>(static_cast<int>(std::lround(v)), 0, static_cast<int>(spec.choices.size()) - 1));
         return std::string(spec.choices[idx]);
     }
+    if (isModSpeed(spec.id))
+        return std::string(hba::dsp::laneSpeedLabel(hba::dsp::laneSpeedStep(v)));
     if (spec.id == ParamId::octave) {
         const int oct = static_cast<int>(std::lround(v));
         char buf[32];
         std::snprintf(buf, sizeof(buf), "%+d oct", oct);
         return oct == 0 ? "0 oct" : std::string(buf);
     }
+    const bool showSign = spec.min < 0.0f && spec.max > 0.0f;
     return hba::core::formatValueText(hba::core::withoutRoundTripNoise(v, spec.min, spec.max),
-                                      {spec.unit, spec.min < 0.0f, false});
+                                      {spec.unit, showSign, false});
 }
 
 std::optional<float> parseValue(const ParamSpec& spec, std::string_view text) {
@@ -64,6 +72,11 @@ std::optional<float> parseValue(const ParamSpec& spec, std::string_view text) {
         }
         return std::nullopt;
     }
+    if (isModSpeed(spec.id)) {
+        if (const auto spd = hba::dsp::parseLaneSpeed(text))
+            return clampValue(spec, static_cast<float>(*spd));
+        return std::nullopt;
+    }
     if (spec.id == ParamId::octave) {
         char* end = nullptr;
         const long oct = std::strtol(clean.c_str(), &end, 10);
@@ -71,7 +84,8 @@ std::optional<float> parseValue(const ParamSpec& spec, std::string_view text) {
             return clampValue(spec, static_cast<float>(oct));
         return std::nullopt;
     }
-    auto parsed = hba::core::parseValueText(text, {spec.unit, spec.min < 0.0f, false});
+    const bool showSign = spec.min < 0.0f && spec.max > 0.0f;
+    auto parsed = hba::core::parseValueText(text, {spec.unit, showSign, false});
     if (!parsed)
         return std::nullopt;
     return clampValue(spec, static_cast<float>(*parsed));

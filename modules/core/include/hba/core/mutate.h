@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <vector>
@@ -42,6 +43,8 @@ struct Level {
 };
 
 inline float powerDb(double meanSquare) {
+    if (!std::isfinite(meanSquare))
+        return std::numeric_limits<float>::quiet_NaN();
     return meanSquare > 1.0e-20 ? static_cast<float>(10.0 * std::log10(meanSquare)) : -200.0f;
 }
 
@@ -55,6 +58,10 @@ inline Level measureLevel(std::span<const float> left, std::span<const float> ri
     double total = 0.0;
     float peak = 0.0f;
     for (std::size_t i = 0; i < frames; ++i) {
+        if (!std::isfinite(left[i]) || !std::isfinite(right[i])) {
+            const float nan = std::numeric_limits<float>::quiet_NaN();
+            return {nan, nan, nan};
+        }
         const double l = left[i], r = right[i];
         power[i] = 0.5 * (l * l + r * r);
         total += power[i];

@@ -1,6 +1,7 @@
 // Tract Form's manual: its pages and every parameter, as products/tract-form's code makes them
 // (core/include/tf, engine/src, ui/src, plugin/src).
 import type { ProductManual } from "../manuals.ts";
+import { ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
@@ -23,7 +24,7 @@ const manual: ProductManual = {
     {
       title: "Play",
       body: [
-        "The voicing column: VOICE is Mono, which retriggers every note, or Legato, which ties overlapping notes. PORTAMENTO is Legato, gliding only between tied notes, or Always, gliding from the last note every time. BEND sets the pitch wheel’s range, and an RPN 0 message from your controller can set it too. OCTAVE shifts the instrument from −2 to +1 octaves, and QUALITY oversamples the voices 2×, 4× or 8×. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step. Glide curve shapes the glide from an exponential snap (negative) through linear (0 %) to an S-curve (positive). Sustain (CC64) holds notes.",
+        `The voicing column: VOICE is Mono, which retriggers every note, or Legato, which ties overlapping notes. PORTAMENTO is Legato, gliding only between tied notes, or Always, gliding from the last note every time. BEND sets the pitch wheel’s range, and an RPN 0 message from your controller can set it too. OCTAVE shifts the instrument from −2 to +1 octaves, and QUALITY oversamples the voices 2×, 4× or 8×. ${ON_RENDER} Glide curve shapes the glide from an exponential snap (negative) through linear (0 %) to an S-curve (positive). Sustain (CC64) holds notes.`,
         "AMP is the playable amplitude ADSR envelope, with Amp vel setting velocity sensitivity. ENV 2 is the dedicated Filter and Tract ADSR envelope, with Env → Cut, Env → Tract and Env 2 vel; it is also a modulation source in the matrix. PITCH PUNCH starts each note up to 24 semitones sharp and falls to pitch within Punch ms. Beat scales the voices’ detune; with Beat lock on, Beat picks a musical division from 8 bars to 1/32 so the voices beat once per division at any note.",
       ],
       sections: ["Play"],

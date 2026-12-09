@@ -295,22 +295,6 @@ TEST_CASE("The five archetypes and parameter mutation stay strictly in bounds", 
             REQUIRE(v <= s.max);
         }
     }
-
-    const auto snare = sb::makeArchetypeRecipe(sb::Archetype::snare);
-    std::mt19937 rngA(12345u);
-    std::mt19937 rngB(12345u);
-    const sb::Params mutA = sb::mutateParams(snare.params, rngA);
-    const sb::Params mutB = sb::mutateParams(snare.params, rngB);
-    bool anyChanged = false;
-    for (const auto& s : sb::paramSpecs()) {
-        const float va = mutA.real(s.id);
-        REQUIRE(va == mutB.real(s.id)); // deterministic for identical RNG seed
-        REQUIRE(va >= s.min);
-        REQUIRE(va <= s.max);
-        if (std::abs(va - snare.params.real(s.id)) > 1e-5f)
-            anyChanged = true;
-    }
-    REQUIRE(anyChanged);
 }
 
 TEST_CASE("Force and Ghost below: what they are, and the default route that drives Force", "[core][modulation]") {

@@ -165,12 +165,35 @@ class AuditionSynth {
             v.inc = stabIncrement(v.note);
     }
 
+    void silenceVoices() noexcept CL_NONBLOCKING {
+        for (auto& v : voices_)
+            v.reset();
+        kit_.reset();
+    }
+
+    bool isSilent() const noexcept CL_NONBLOCKING {
+        if (gainSmooth_.value() >= 1.0e-5 || kit_.active())
+            return false;
+        for (const auto& v : voices_)
+            if (v.gate || v.env > kSilentEnv)
+                return false;
+        return true;
+    }
+
     void renderSampleLinear(double targetGain, float& outL, float& outR) noexcept CL_NONBLOCKING {
         const double g = gainSmooth_.step(targetGain, gainCoef_);
 
         bool anyVoice = kit_.active();
         for (const auto& v : voices_)
             anyVoice = anyVoice || v.gate || v.env > kSilentEnv;
+
+        if (targetGain == 0.0 && g < 1.0e-5) {
+            if (anyVoice)
+                silenceVoices();
+            outL = 0.0f;
+            outR = 0.0f;
+            return;
+        }
 
         if (g < 1.0e-5 && !anyVoice) {
             outL = 0.0f;

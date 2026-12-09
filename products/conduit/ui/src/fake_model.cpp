@@ -240,7 +240,7 @@ void FakeModel::redo() {
 void FakeModel::compute() {
     visuals_.sounding = sounding_;
     visuals_.keyActive = sounding_;
-    visuals_.bpm = 136.0;
+    constexpr double kBpm = 136.0;
     visuals_.sampleRate = 48000.0;
     const int fft = stftSizeFor(params_);
     const int os = oversampleFactorFor(params_);
@@ -248,7 +248,7 @@ void FakeModel::compute() {
     const int osLat = os == 4 ? 5 : (os == 2 ? 4 : 1);
     visuals_.latencySamples = fft + osLat + 99;
 
-    const double beats = time_ * (visuals_.bpm / 60.0);
+    const double beats = time_ * (kBpm / 60.0);
     LaneClock clk{};
     clk.hostPpq = beats;
     clk.notePpq = beats;
@@ -383,13 +383,9 @@ void FakeModel::compute() {
 
     visuals_.rawPhaseErrDeg = static_cast<float>(rawErrDeg);
     visuals_.lockedPhaseErrDeg = static_cast<float>(lockedErrDeg);
-    visuals_.appliedPhaseDeg = static_cast<float>(wrapDeg(-lock * rawErrDeg + manPhase + polFlipDeg));
     visuals_.subCoherence = static_cast<float>(coh);
-    visuals_.subDuckDb = sounding_ ? static_cast<float>(params_[ParamId::subDuck] * 9.5f) : 0.0f;
-    visuals_.keyEnv = static_cast<float>(kEnv);
+    const double subDuckDb = sounding_ ? static_cast<double>(params_[ParamId::subDuck]) * 9.5 : 0.0;
     visuals_.collisionPeak = static_cast<float>(collPk);
-    visuals_.centroidFollow = static_cast<float>(src[ModSource::centroid]);
-    visuals_.fluxFollow = static_cast<float>(src[ModSource::flux]);
 
     visuals_.peerActive = {sounding_, sounding_, false, false};
     visuals_.peerRole = {static_cast<int>(PeerRole::kick), static_cast<int>(PeerRole::vocal),
@@ -398,9 +394,7 @@ void FakeModel::compute() {
 
     visuals_.peakDbLeft = sounding_ ? -6.2f : -100.0f;
     visuals_.peakDbRight = sounding_ ? -6.6f : -100.0f;
-    visuals_.rms = sounding_ ? 0.38f : 0.0f;
-    visuals_.gainReductionDb =
-        sounding_ ? static_cast<float>(std::max(maxGr, static_cast<double>(visuals_.subDuckDb))) : 0.0f;
+    visuals_.gainReductionDb = sounding_ ? static_cast<float>(std::max(maxGr, subDuckDb)) : 0.0f;
 }
 
 } // namespace cd::ui

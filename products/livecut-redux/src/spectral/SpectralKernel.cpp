@@ -28,11 +28,8 @@ Configuration Configuration::prepare (double rate, int reference)
     c.order = static_cast<int> (std::bit_width (static_cast<unsigned> (c.size)) - 1);
     return c;
 }
-Wola::Wola (double rate, int reference)
-    : config (Configuration::prepare (rate, reference)), fft (makeJuceFft (config.order)), sampleRate (rate)
-{
-    if (!std::isfinite (rate) || rate < 8000 || rate > 384000)
-        throw std::invalid_argument ("Unsupported prototype rate");
+Wola::Wola(double rate, int reference)
+    : config(Configuration::prepare(rate, reference)), fft(makeJuceFft(config.order)), sampleRate(rate) {
     window.resize (static_cast<std::size_t> (config.size));
     outputTags.resize (static_cast<std::size_t> (2 * config.size));
     for (auto &c : channels)

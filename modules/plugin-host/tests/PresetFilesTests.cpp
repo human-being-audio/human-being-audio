@@ -308,6 +308,18 @@ TEST_CASE("An import is written under its name, and a clash asks first", "[prese
     CHECK(readText(folder / "Glass.json") == text);
 
     REQUIRE(importUserPreset(folder, preset("Glass", 1), "Glass 2", false, bin.trash(), ours).ok());
+
+    // Empty and symbol-only names fail with emptyName/unusableName before calling reads().
+    int readsCalls = 0;
+    const auto strictReader = [&](std::string_view) {
+        ++readsCalls;
+        return false;
+    };
+    CHECK(importUserPreset(folder, text, "   ", false, bin.trash(), strictReader).status ==
+          PresetSaveStatus::emptyName);
+    CHECK(importUserPreset(folder, text, "///", false, bin.trash(), strictReader).status ==
+          PresetSaveStatus::unusableName);
+    CHECK(readsCalls == 0);
     CHECK(presetNameIn(readText(folder / "Glass 2.json"), {}) == "Glass 2");
 
     bin.refuse = true;

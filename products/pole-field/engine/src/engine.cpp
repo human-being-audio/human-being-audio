@@ -126,7 +126,9 @@ struct Engine::Impl {
     ModConfigs liveMods{};
     hba::dsp::LaneClock tickClock{};
     double envAtkCoef = 0.01, envRelCoef = 0.001;
-    double fitRadians = 0.0;
+    double targetInGain = 1.0, targetEnvSensGain = 1.0;
+    double targetOutGain = 1.0, targetCeilingGain = 1.0;
+    double targetFitCos = 1.0, targetFitSin = 0.0;
 
     // Persistent lattice coefficient state for exact block-size invariance
     std::uint64_t sampleIndex = 0;
@@ -330,7 +332,13 @@ struct Engine::Impl {
         const double releaseSec = static_cast<double>(played[ParamId::envRelease]) * 0.001 / kFollowerTimeConstants;
         envAtkCoef = hba::dsp::onePoleCoef(std::max(1.0e-4, attackSec), 1.0 / sampleRate);
         envRelCoef = hba::dsp::onePoleCoef(std::max(1.0e-3, releaseSec), 1.0 / sampleRate);
-        fitRadians = hba::dsp::frac(static_cast<double>(played[ParamId::fit]) / 360.0) * hba::dsp::kTwoPi;
+        const double fitRadians = hba::dsp::frac(static_cast<double>(played[ParamId::fit]) / 360.0) * hba::dsp::kTwoPi;
+        targetFitCos = std::cos(fitRadians);
+        targetFitSin = std::sin(fitRadians);
+        targetInGain = hba::dsp::dbToGain(static_cast<double>(played[ParamId::inputGain]));
+        targetEnvSensGain = hba::dsp::dbToGain(static_cast<double>(played[ParamId::envSens]));
+        targetOutGain = hba::dsp::dbToGain(static_cast<double>(played[ParamId::outputGain]));
+        targetCeilingGain = hba::dsp::dbToGain(static_cast<double>(played[ParamId::ceiling]));
     }
 
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
@@ -382,7 +390,7 @@ struct Engine::Impl {
         const double targetSubLock = params.on(ParamId::subLock) ? 1.0 : 0.0;
         const double glideTarget = activeNote >= 0 ? static_cast<double>(activeNote) - kKeyRootMidi : 0.0;
 
-        double maxGrDb = 0.0;
+        double minLimGain = 1.0;
         double inPeakL = 0.0, inPeakR = 0.0, outPeakL = 0.0, outPeakR = 0.0;
         const auto holdSamples = static_cast<std::uint64_t>(kActiveHoldSec * sampleRate);
 
@@ -411,10 +419,8 @@ struct Engine::Impl {
             const double scL = (scLeft != nullptr) ? static_cast<double>(scLeft[n]) : rawInL;
             const double scR = (scRight != nullptr) ? static_cast<double>(scRight[n]) : rawInR;
 
-            const double sInGain =
-                inputGain.step(hba::dsp::dbToGain(static_cast<double>(played[ParamId::inputGain])), controlCoef);
-            const double sEnvSens =
-                envSensGain.step(hba::dsp::dbToGain(static_cast<double>(played[ParamId::envSens])), controlCoef);
+            const double sInGain = inputGain.step(targetInGain, controlCoef);
+            const double sEnvSens = envSensGain.step(targetEnvSensGain, controlCoef);
 
             const double detL = (envSource == EnvSource::sidechain && scLeft != nullptr) ? scL : (rawInL * sInGain);
             const double detR = (envSource == EnvSource::sidechain && scRight != nullptr) ? scR : (rawInR * sInGain);
@@ -423,8 +429,8 @@ struct Engine::Impl {
             const double envTarget = std::clamp(detSat, 0.0, 1.0);
             envState += (envTarget > envState ? envAtkCoef : envRelCoef) * (envTarget - envState);
 
-            const double scFit = fitCos.step(std::cos(fitRadians), controlCoef);
-            const double ssFit = fitSin.step(std::sin(fitRadians), controlCoef);
+            const double scFit = fitCos.step(targetFitCos, controlCoef);
+            const double ssFit = fitSin.step(targetFitSin, controlCoef);
             const double fitNorm = std::hypot(scFit, ssFit);
             const double cFit = fitNorm > 1.0e-5 ? (scFit / fitNorm) : 1.0;
             const double sFit = fitNorm > 1.0e-5 ? (ssFit / fitNorm) : 0.0;
@@ -442,9 +448,9 @@ struct Engine::Impl {
             const double sMix = mix.step(target(ParamId::mix), controlCoef);
             const double sSubLock = subLock.step(targetSubLock, controlCoef);
             const double sSubHz = subSplitHz.step(target(ParamId::subSplit), controlCoef);
-            const double sOutGain = outputGain.step(hba::dsp::dbToGain(target(ParamId::outputGain)), controlCoef);
+            const double sOutGain = outputGain.step(targetOutGain, controlCoef);
             const double sLimit = limitAmt.step(targetLimit, controlCoef);
-            const double sCeiling = ceiling.step(hba::dsp::dbToGain(target(ParamId::ceiling)), controlCoef);
+            const double sCeiling = ceiling.step(targetCeilingGain, controlCoef);
             const double sFm = fmAmount.step(target(ParamId::fmAmount), controlCoef);
 
             // Smooth per-stage enable masks for click-free 4P/8P/12P/14P switching.
@@ -465,9 +471,11 @@ struct Engine::Impl {
                                    static_cast<float>(sFreq), static_cast<float>(sRes), static_cast<float>(sXform),
                                    -stereoSt, &imprint, activeStages, topoIdx);
                 const auto latR =
-                    resolveLattice(cubeIdx, static_cast<float>(sX), static_cast<float>(sY), static_cast<float>(sZ),
-                                   static_cast<float>(sFreq), static_cast<float>(sRes), static_cast<float>(sXform),
-                                   +stereoSt, &imprint, activeStages, topoIdx);
+                    (stereoSt == 0.0f)
+                        ? latL
+                        : resolveLattice(cubeIdx, static_cast<float>(sX), static_cast<float>(sY),
+                                         static_cast<float>(sZ), static_cast<float>(sFreq), static_cast<float>(sRes),
+                                         static_cast<float>(sXform), +stereoSt, &imprint, activeStages, topoIdx);
 
                 if (snapNewMakeup) {
                     smMakeupL.reset();
@@ -530,8 +538,9 @@ struct Engine::Impl {
                 fmOs.up(static_cast<float>(fmBase), bufFm.data());
 
             const double fmOctDepth = sFm * 2.2;
-            const double fmOscHz = std::clamp(kRootHz * std::exp2(sFreq / 12.0), 20.0, 0.35 * osRate);
-            const double fmOscInc = fmOscHz / osRate;
+            const double fmOscInc = (sFm > 1.0e-4 && fmSource == FmSource::pitchSine)
+                                        ? std::clamp(kRootHz * std::exp2(sFreq / 12.0), 20.0, 0.35 * osRate) / osRate
+                                        : 0.0;
 
             for (int k = 0; k < osFactor; ++k) {
                 const auto idx = static_cast<std::size_t>(k);
@@ -597,7 +606,7 @@ struct Engine::Impl {
             double outR = ((wetR + alignedSub) * sOutGain) * sMix + dryR * (1.0 - sMix);
 
             limiter.process(outL, outR, sCeiling, sLimit);
-            maxGrDb = std::max(maxGrDb, -hba::dsp::gainToDb(limiter.gain()));
+            minLimGain = std::min(minLimGain, limiter.gain());
 
             // Decoupled safety clipper: respects Ceiling when Limit = ON, provides transparent
             // +6 dBFS linear headroom (hard cap +12 dBFS) when Limit = OFF.
@@ -613,12 +622,12 @@ struct Engine::Impl {
             if (n == numSamples - 1)
                 report(sX, sY, sZ, sFreq, sRes, sXform, sDrive, sAsym, sSpread, sMix, sSubHz);
         }
-        telemetry.gainReductionDb = static_cast<float>(maxGrDb);
+        telemetry.gainReductionDb =
+            static_cast<float>(std::max(0.0, -hba::dsp::gainToDb(std::max(minLimGain, 1.0e-6))));
         telemetry.inPeakL = static_cast<float>(inPeakL);
         telemetry.inPeakR = static_cast<float>(inPeakR);
         telemetry.outPeakL = static_cast<float>(outPeakL);
         telemetry.outPeakR = static_cast<float>(outPeakR);
-        telemetry.bpm = static_cast<float>(bpm);
     }
 
     // What the block played, at its last sample: the targets of the last control tick, with the smoothed value

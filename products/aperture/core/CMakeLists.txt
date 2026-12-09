@@ -2,8 +2,10 @@ add_library(ap_core STATIC
     include/ap/modulation.h
     include/ap/modulators.h
     include/ap/nonblocking.h
+    include/ap/param_help.h
     include/ap/params.h
     include/ap/preset.h
+    include/ap/renamed.h
     include/ap/space.h
     include/ap/telemetry.h
     src/modulation.cpp

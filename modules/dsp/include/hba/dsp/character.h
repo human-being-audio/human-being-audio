@@ -41,7 +41,7 @@ enum class CharacterMode : std::uint8_t {
 class CharacterStage {
   public:
     void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
-        const double sr = std::max(sampleRate, 8000.0);
+        const double sr = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         airCoefs_ = BiquadCoefs::highShelf(std::min(16500.0, 0.38 * sr), 0.707, 1.65, sr);
         boostLowCoefs_ = BiquadCoefs::lowShelf(std::min(68.0, 0.25 * sr), 0.85, 3.8, sr);
         boostDipCoefs_ = BiquadCoefs::peak(std::min(285.0, 0.35 * sr), 1.15, -1.5, sr);

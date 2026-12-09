@@ -468,14 +468,16 @@ jobs:
             python3 factory/release/verify_product.py "$slug" "$HOME/.vst3/$name.vst3" --version "$version"
             if [[ ,$formats, == *,CLAP,* ]]; then test -f "$HOME/.clap/$name.clap"; fi
           done < "$RUNNER_TEMP/plugins"
-          # The first product's own plug-in, as release.yml validates each product. standalone-linux.py knows the app's
-          # window by its file's name, which ~/.local/bin spells in lower case, so it opens the extracted one.
+          # Validate the first product's installed standalone, VST3 and CLAP, as release.yml does for each product.
           IFS=$'\t' read -r slug product version key name formats < "$RUNNER_TEMP/plugins"
+          app="$HOME/.local/bin/$(printf '%s' "$name" | tr '[:upper:] ' '[:lower:]-')"
           clap=""
           if [[ ,$formats, == *,CLAP,* ]]; then clap="$HOME/.clap/$name.clap"; fi
-          bash factory/release/validate-installed.sh "$name" "$HOME/.vst3/$name.vst3" "$RUNNER_TEMP/installed/$folder/$product/Standalone/$name" "$clap"
+          bash factory/release/validate-installed.sh "$name" "$HOME/.vst3/$name.vst3" "$app" "$clap"
           "$RUNNER_TEMP/installed/$folder/install.sh" --uninstall
           test ! -e "$HOME/.vst3/$name.vst3"
+          test ! -e "$app"
+          if [[ -n $clap ]]; then test ! -e "$clap"; fi
       - name: Stage the tested archive in the private draft
         run: gh release upload "$STAGING" "dist/$LINUX_FILE" --repo "$GITHUB_REPOSITORY" --clobber
 

@@ -981,7 +981,7 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     p.valueAt(ParamId::output, "OUTPUT", 1, 0);
     p.valueAt(ParamId::subAnchor, "SUB ANCHOR", 0, 1);
     const auto studio = [&ctx] { return choiceOf(ctx, ParamId::mode) == 1; };
-    p.valueAt(ParamId::reverse, "REVERSE", 1, 1).setRelevant(studio);
+    p.valueAt(ParamId::reverse, "REVERSE", 1, 1);
     p.valueAt(ParamId::attackThreshold, "ATTACK THRESHOLD", 0, 2).setRelevant([&ctx, studio] {
         return studio() && flagOf(ctx, ParamId::attackAlign);
     });

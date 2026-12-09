@@ -166,6 +166,10 @@ inline double fromModDomain(const ModDestInfo& info, double domain, double sum) 
 
 inline double applyMod(ModDest dest, double base, double sum) noexcept HBA_NONBLOCKING {
     const auto& info = modDestInfo(dest);
+    if (sum == 0.0) {
+        const auto& s = spec(info.param);
+        return std::clamp(base, static_cast<double>(s.min), static_cast<double>(s.max));
+    }
     return fromModDomain(info, modDomain(info, base), sum);
 }
 
@@ -205,7 +209,7 @@ struct ModSums {
 inline void sumModRoutes(const ModRoutes& routes, const ModValues& sources, ModSums& out) noexcept HBA_NONBLOCKING {
     out.clear();
     for (const auto& route : routes) {
-        if (!route.active())
+        if (!route.active() || static_cast<std::size_t>(route.dest) >= kModDestCount)
             continue;
         const double raw = sources[route.source];
         const bool bipolar = modSourceInfo(route.source).bipolar;

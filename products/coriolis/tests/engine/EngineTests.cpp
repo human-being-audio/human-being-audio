@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -518,4 +519,125 @@ TEST_CASE("Doppler radial velocity and Micro-Pitch detune zone remain musically 
     CHECK(shimmer[0] == Catch::Approx(12.0).margin(0.3));
     CHECK(shimmer[1] > 6.5);
     CHECK(shimmer[1] < 9.0);
+}
+
+TEST_CASE("Freeze tailSeconds is infinite, muted nodes decay and bypass cleanly, and NaN/Inf inputs stay finite",
+          "[engine]") {
+    co::Engine engine;
+    engine.prepare(48000.0, 256);
+
+    auto freezeParams = co::Params::defaults();
+    freezeParams.set(co::ParamId::freeze, 1.0f);
+    CHECK(std::isinf(engine.tailSeconds(freezeParams, co::defaultRoutes())));
+
+    // Active node plays, then muting decays its wet meter to zero cleanly.
+    auto p = co::Params::defaults();
+    p.set(co::ParamId::nodeALevel, 1.0f);
+    p.set(co::ParamId::nodeBLevel, 0.0f);
+    p.set(co::ParamId::nodeCLevel, 0.0f);
+    p.set(co::ParamId::nodeDLevel, 0.0f);
+    std::vector<float> l(4096), r(4096);
+    for (std::size_t i = 0; i < l.size(); ++i) {
+        const float s =
+            static_cast<float>(0.45 * std::sin(hba::dsp::kTwoPi * 440.0 * static_cast<double>(i) / 48000.0));
+        l[i] = r[i] = s;
+    }
+    processBlocks(engine, p, l, r, 48000.0);
+    CHECK(engine.telemetry().nodeLevel[0] > 0.05f);
+
+    p.set(co::ParamId::nodeALevel, 0.0f);
+    std::vector<float> l2(32768), r2(32768);
+    for (std::size_t i = 0; i < l2.size(); ++i) {
+        const float s =
+            static_cast<float>(0.45 * std::sin(hba::dsp::kTwoPi * 440.0 * static_cast<double>(i) / 48000.0));
+        l2[i] = r2[i] = s;
+    }
+    processBlocks(engine, p, l2, r2, 48000.0);
+    CHECK(engine.telemetry().nodeLevel[0] < 1.0e-3f);
+
+    // Non-finite audio, sidechain, and transport values never poison output.
+    auto scParams = co::Params::defaults();
+    scParams.set(co::ParamId::envSource, static_cast<float>(co::EnvSource::sidechain));
+    scParams.set(co::ParamId::duck, 0.7f);
+    scParams.set(co::ParamId::envToMorph, 0.5f);
+    std::vector<float> badL(256, std::numeric_limits<float>::quiet_NaN());
+    std::vector<float> badR(256, std::numeric_limits<float>::infinity());
+    std::vector<float> badSc(256, -std::numeric_limits<float>::infinity());
+    engine.process(
+        scParams,
+        co::Transport{std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(), true},
+        badL.data(), badR.data(), 256, badSc.data(), badSc.data());
+    for (int i = 0; i < 256; ++i) {
+        REQUIRE(std::isfinite(badL[static_cast<std::size_t>(i)]));
+        REQUIRE(std::isfinite(badR[static_cast<std::size_t>(i)]));
+    }
+}
+
+TEST_CASE("MIDI NoteStack uses last-note priority, Glide isolates Key from Morph, and reset clears held state",
+          "[engine][midi]") {
+    co::Engine engine;
+    engine.prepare(48000.0, 128);
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::glide, 200.0f);
+    engine.setRoutes({});
+
+    std::vector<float> l(128, 0.0f), r(128, 0.0f);
+    engine.noteOn(48);
+    engine.noteOn(72);
+    engine.setModWheel(0.75f);
+    engine.pitchBend(1.5f);
+    engine.setAftertouch(0.5f);
+    engine.setTimbre(0.9f);
+    for (int b = 0; b < 8; ++b)
+        engine.process(params, {120.0, b * 0.005, true}, l.data(), r.data(), 128);
+    CHECK(engine.telemetry().note == 72);
+    CHECK(engine.telemetry().noteHeld);
+
+    // Releasing top note returns to previously held note 48 rather than releasing the voice.
+    engine.noteOff(72);
+    engine.process(params, {120.0, 0.1, true}, l.data(), r.data(), 128);
+    CHECK(engine.telemetry().note == 48);
+    CHECK(engine.telemetry().noteHeld);
+
+    engine.reset();
+    engine.process(params, {120.0, 0.2, true}, l.data(), r.data(), 128);
+    CHECK(engine.telemetry().note == -1);
+    CHECK_FALSE(engine.telemetry().noteHeld);
+    CHECK(engine.telemetry().source[static_cast<std::size_t>(co::ModSource::wheel)] == Catch::Approx(0.0f));
+    CHECK(engine.telemetry().source[static_cast<std::size_t>(co::ModSource::bend)] == Catch::Approx(0.0f));
+}
+
+TEST_CASE("All 8 node engines remain finite and balanced across 44.1, 48, and 96 kHz sample rates", "[engine]") {
+    for (const double sr : {44100.0, 48000.0, 96000.0}) {
+        co::Engine engine;
+        engine.prepare(sr, 256);
+        auto params = co::Params::defaults();
+        params.set(co::ParamId::mix, 1.0f);
+        params.set(co::ParamId::nodeAEngine, static_cast<float>(co::NodeEngine::vortex));
+        params.set(co::ParamId::nodeAFeedback, -0.75f);
+        params.set(co::ParamId::nodeALevel, 1.0f);
+        params.set(co::ParamId::nodeBEngine, static_cast<float>(co::NodeEngine::nonLinHalo));
+        params.set(co::ParamId::nodeBLevel, 0.8f);
+        params.set(co::ParamId::nodeCLevel, 0.0f);
+        params.set(co::ParamId::nodeDLevel, 0.0f);
+
+        const std::size_t n = static_cast<std::size_t>(sr * 0.25);
+        std::vector<float> l(n), r(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / sr;
+            l[i] = static_cast<float>(0.4 * std::sin(hba::dsp::kTwoPi * 220.0 * t));
+            r[i] = static_cast<float>(0.4 * std::sin(hba::dsp::kTwoPi * 330.0 * t));
+        }
+        processBlocks(engine, params, l, r, sr, 130.0);
+        double rms = 0.0;
+        for (std::size_t i = n / 4; i < n; ++i) {
+            REQUIRE(std::isfinite(l[i]));
+            REQUIRE(std::isfinite(r[i]));
+            rms += static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i];
+        }
+        rms = std::sqrt(rms / static_cast<double>((n - n / 4) * 2u));
+        INFO("Sample rate " << sr << " RMS = " << rms);
+        CHECK(rms > 0.02);
+        CHECK(rms < 1.5);
+    }
 }

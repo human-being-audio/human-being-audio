@@ -19,7 +19,6 @@ void Analysis::update(ui::Visuals& visuals, float seconds) {
     in_.drainQueue(0, 1, inL, inR);
     out_.drainQueue(0, 1, outL, outR);
     in_.computeSpectrum(0, 1, sampleRate, seconds, visuals.inputSpectrumDb);
-    out_.computeSpectrum(0, 1, sampleRate, seconds, visuals.spectrumDb);
     in_.updatePeakMeters(inL, inR, seconds, visuals.inPeakDbLeft, visuals.inPeakDbRight);
     out_.updatePeakMeters(outL, outR, seconds, visuals.peakDbLeft, visuals.peakDbRight);
     visuals.engine = telemetry_.read();

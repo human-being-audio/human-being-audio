@@ -94,7 +94,9 @@ class PhrasePicture final : public Picture {
         const auto& t = ctx_.theme;
         const auto& v = ctx_.model.visuals();
         const int every = fillEveryBars(ctx_);
-        const bool now = ctx_.model.get(ParamId::fillNow) >= 0.5f;
+        const Params played = ctx_.model.playedParams();
+        const bool fillPad = v.padEngaged && played.choice(ParamId::padProgram) == static_cast<int>(PadProgram::fill);
+        const bool now = played.on(ParamId::fillNow) || fillPad;
         const int length = every == 16 ? 16 : 8;
         const std::int64_t start = v.playing ? (v.position.absBar / length) * length : 0;
         const Pattern& pattern = ctx_.pattern();
@@ -102,7 +104,7 @@ class PhrasePicture final : public Picture {
         const auto& map = groove.maps[static_cast<std::size_t>(ctx_.scene())];
         const Playing p = playingValues(ctx_);
         const int bars = patternBars(pattern);
-        const int columns = length == 16 ? 8 : 8;
+        constexpr int columns = 8;
         const int rows = length / columns;
         const float gap = px(10.0f);
         const float cw = (width() - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
@@ -115,8 +117,8 @@ class PhrasePicture final : public Picture {
             const int col = i % columns, row = i / columns;
             const float x = (cw + gap) * static_cast<float>(col);
             const float y = (ch + labelH + gap) * static_cast<float>(row);
-            const bool fills = fillScheduled(absBar, every) || now;
             const bool playing = v.playing && absBar == v.position.absBar;
+            const bool fills = fillScheduled(absBar, every) || now || (playing && v.position.fillLive);
             const bool hovered = hover_ == i;
             canvas.setColor(t.inkA(playing ? 0.08f : (hovered ? 0.06f : 0.03f)));
             canvas.roundedRectangle(x, y, cw, ch, px(4.0f));
@@ -162,7 +164,8 @@ class PhrasePicture final : public Picture {
             const std::int64_t absBar = start + hover_;
             std::string said = "Bar " + std::to_string(absBar + 1) + " · pattern bar " +
                                std::to_string(static_cast<int>(absBar % bars) + 1);
-            if (fillScheduled(absBar, every) || now)
+            if (fillScheduled(absBar, every) || now ||
+                (v.playing && absBar == v.position.absBar && v.position.fillLive))
                 said += " · fills its last " + std::to_string(pattern.fill.beats) +
                         (pattern.fill.beats == 1 ? " beat" : " beats");
             const int n = static_cast<int>(absBar % length) + 1;
@@ -216,7 +219,8 @@ class PhrasePicture final : public Picture {
     float key() const override {
         const auto& v = ctx_.model.visuals();
         return grooveKey(ctx_) + ctx_.model.get(ParamId::fillEvery) * 29.0f + ctx_.model.get(ParamId::fillNow) * 31.0f +
-               static_cast<float>(hover_) * 37.0f + (v.playing ? static_cast<float>(v.position.absBar) * 41.0f : 0.0f);
+               static_cast<float>(hover_) * 37.0f + (v.playing ? static_cast<float>(v.position.absBar) * 41.0f : 0.0f) +
+               (v.position.fillLive ? 43.0f : 0.0f) + (v.padEngaged ? 47.0f : 0.0f);
     }
     bool animating() const override { return ctx_.model.visuals().playing; }
 

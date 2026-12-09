@@ -464,7 +464,6 @@ TEST_CASE("The engine reports where it is in the pattern", "[engine]") {
     CHECK(pos.barInPattern == 1);
     CHECK(pos.stepInBar == 5);
     CHECK(pos.fillLive);
-    CHECK(pos.repeatStartStep == -1);
 
     eng.process(p, {120.0, 8.0, true}, midi, l.data(), r.data(), kBlock); // bar 2 is bar 0 of the pattern
     pos = eng.position();
@@ -1343,7 +1342,6 @@ TEST_CASE("Pre-roll: the engine reports bar 0, step 0 and no fill", "[engine]") 
     CHECK(pos.barInPattern == 0);
     CHECK(pos.stepInBar == 0);
     CHECK_FALSE(pos.fillLive);
-    CHECK(pos.repeatStartStep == -1);
 }
 
 TEST_CASE("Pre-roll with Shift: the silence ends where the shifted pattern's bar 0 starts", "[engine]") {

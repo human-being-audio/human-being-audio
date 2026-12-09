@@ -338,7 +338,7 @@ const Lab1UnitCircle = ({
       {showEngineer && (
         <CodeExcerpt
           file="products/pole-field/core/src/response.cpp"
-          lines="83-98"
+          lines="55-70"
           code={CPP_DIPOLE}
         />
       )}

@@ -11,6 +11,8 @@ cmake-build-*/
 /.tools/
 /.vst3validator/
 /.pluginval/
+/.clap-validator/
+.ruff_cache/
 __pycache__/
 
 # Offline renders and UI snapshots written into the working tree

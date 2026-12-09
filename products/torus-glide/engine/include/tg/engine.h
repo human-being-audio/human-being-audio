@@ -112,6 +112,8 @@ class Engine {
     // Main zero-allocation real-time audio + optional MPE MIDI output block.
     void process(const Params& params, const Transport& transport, float* outL, float* outR, int numSamples,
                  OutMidiBuffer* mpeOut = nullptr) noexcept HBA_NONBLOCKING;
+    // Clears meter/sounding telemetry and emits MPE all-notes-off if any MPE voice is still active.
+    void flushBypass(OutMidiBuffer* mpeOut = nullptr) noexcept HBA_NONBLOCKING;
 
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING { return telemetry_; }
 

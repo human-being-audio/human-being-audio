@@ -91,7 +91,7 @@ void PluginProcessor::servicePendingTasks() {
         exporter.invalidate();
     }
     if (pendingStateRestore_.exchange(false, std::memory_order_acq_rel)) {
-        history.clearHistory();
+        history = {}; // undo and A/B belong to the session that was replaced
         exporter.invalidate();
     }
 }

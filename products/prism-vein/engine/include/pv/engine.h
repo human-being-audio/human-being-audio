@@ -157,12 +157,17 @@ class Engine {
         std::array<float, kModCount> modPhase{};
         ModConfigs mods{};
         hba::dsp::LaneClock clock{};
+        double targetInGain = 1.0;
+        double targetOutGain = 1.0;
+        double targetSubGain = 1.0;
+        double targetCeilingGain = 1.0;
         double targetColor = 0.7;
         double targetGrit = 0.1;
         double targetTalk = 0.0;
         double matchTarget = 1.0;
         bool frozen = false;
         bool midiWaiting = false;
+        std::array<PanGains, kMaxVoices> carrierPan{};
         hba::dsp::BiquadCoefs air{};
         hba::dsp::BiquadCoefs combTame{};
         std::array<hba::dsp::SvfCoefs, 3> formant{};
@@ -171,6 +176,18 @@ class Engine {
     };
     Control control_{};
     int controlCountdown_ = 0;
+
+    // Rate-only smoothing coefficients computed once in prepare().
+    double smCoef_ = 0.0;
+    double weightCoef_ = 0.0;
+    double gateCoef_ = 0.0;
+    double matchCoef_ = 0.0;
+    double powCoef_ = 0.0;
+    double fastCoef_ = 0.0;
+    double rmsAttack_ = 0.0;
+    double rmsRelease_ = 0.0;
+    double grRelease_ = 0.0;
+    double frozenCoef_ = 0.0;
 
     // The chord as played: the voices' frequencies gliding (log2), the slot, the notes.
     Voices voices_{};
@@ -220,7 +237,6 @@ class Engine {
     double dryPow_ = 0.0;
     double dryFast_ = 0.0; // the dry's power over ~15 ms: has the input stopped?
     double wetPow_ = 0.0;
-    double matchGain_ = 1.0;
     bool holdMatch_ = false;
     double prevTransient_ = 0.0;
 

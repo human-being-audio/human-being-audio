@@ -37,6 +37,8 @@ class ChirpStage {
             kSmooth_[ui].snap(law::kButterworthDamping);
             targetLogHz_[ui] = nyquistLogHz_;
             targetK_[ui] = law::kButterworthDamping;
+            cachedLogHz_[ui] = -1.0;
+            cachedK_[ui] = -1.0;
             active_[ui] = false;
         }
         activeCount_ = 0;
@@ -92,10 +94,14 @@ class ChirpStage {
             const double k = kSmooth_[ui].step(targetK_[ui], smoothCoef_);
             if (!active_[ui] && std::abs(logHz - nyquistLogHz_) < 1.0e-3)
                 continue;
-            const double g = hba::dsp::SvfCoefs::prewarp(std::exp(logHz), sampleRate_);
-            const auto coefs = hba::dsp::SvfCoefs::fromGK(g, k);
-            l = left_[ui].allpass(coefs, l);
-            r = right_[ui].allpass(coefs, r);
+            if (std::abs(logHz - cachedLogHz_[ui]) > 1.0e-7 || std::abs(k - cachedK_[ui]) > 1.0e-7) {
+                cachedLogHz_[ui] = logHz;
+                cachedK_[ui] = k;
+                const double g = hba::dsp::SvfCoefs::prewarp(std::exp(logHz), sampleRate_);
+                cachedCoefs_[ui] = hba::dsp::SvfCoefs::fromGK(g, k);
+            }
+            l = left_[ui].allpass(cachedCoefs_[ui], l);
+            r = right_[ui].allpass(cachedCoefs_[ui], r);
         }
         left = l;
         right = r;
@@ -116,6 +122,9 @@ class ChirpStage {
     std::array<hba::dsp::Smoother, law::kMaxChirpSections> kSmooth_{};
     std::array<double, law::kMaxChirpSections> targetLogHz_{};
     std::array<double, law::kMaxChirpSections> targetK_{};
+    std::array<double, law::kMaxChirpSections> cachedLogHz_{};
+    std::array<double, law::kMaxChirpSections> cachedK_{};
+    std::array<hba::dsp::SvfCoefs, law::kMaxChirpSections> cachedCoefs_{};
     std::array<bool, law::kMaxChirpSections> active_{};
 };
 

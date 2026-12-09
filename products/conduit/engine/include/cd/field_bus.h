@@ -20,7 +20,6 @@ struct PeerSnapshot {
     bool active = false;
     int role = 0;
     float rms = 0.0f;
-    std::array<float, kBarkCount> bark{};
 };
 
 class FieldBusSlot {
@@ -36,8 +35,6 @@ class FieldBusSlot {
             ringL_[i].store(0.0f, std::memory_order_relaxed);
             ringR_[i].store(0.0f, std::memory_order_relaxed);
         }
-        for (std::size_t b = 0; b < kBarkCount; ++b)
-            bark_[b].store(0.0f, std::memory_order_relaxed);
         rms_.store(0.0f, std::memory_order_relaxed);
         role_.store(0, std::memory_order_relaxed);
         claimPos_.store(0, std::memory_order_release);
@@ -46,8 +43,8 @@ class FieldBusSlot {
     }
 
     // Lock-free atomic reservation prevents multi-sender index collisions on the same Peer bus.
-    void publishAudio(const float* inL, const float* inR, int numSamples, int role, float rms,
-                      const std::array<float, kBarkCount>& bark) noexcept HBA_NONBLOCKING {
+    void publishAudio(const float* inL, const float* inR, int numSamples, int role,
+                      float rms) noexcept HBA_NONBLOCKING {
         if (numSamples <= 0)
             return;
         const std::uint64_t n = static_cast<std::uint64_t>(numSamples);
@@ -59,8 +56,6 @@ class FieldBusSlot {
             ringL_[idx].store(l, std::memory_order_relaxed);
             ringR_[idx].store(r, std::memory_order_relaxed);
         }
-        for (std::size_t b = 0; b < kBarkCount; ++b)
-            bark_[b].store(bark[b], std::memory_order_relaxed);
         rms_.store(rms, std::memory_order_relaxed);
         role_.store(role, std::memory_order_relaxed);
 
@@ -125,15 +120,12 @@ class FieldBusSlot {
         s.active = (hb > 0 && idleSamples <= maxIdleSamples);
         s.role = role_.load(std::memory_order_relaxed);
         s.rms = s.active ? rms_.load(std::memory_order_relaxed) : 0.0f;
-        for (std::size_t b = 0; b < kBarkCount; ++b)
-            s.bark[b] = s.active ? bark_[b].load(std::memory_order_relaxed) : 0.0f;
         return s;
     }
 
   private:
     std::array<std::atomic<float>, kRingSize> ringL_{};
     std::array<std::atomic<float>, kRingSize> ringR_{};
-    std::array<std::atomic<float>, kBarkCount> bark_{};
     std::atomic<float> rms_{0.0f};
     std::atomic<int> role_{0};
     std::atomic<std::uint64_t> claimPos_{0};

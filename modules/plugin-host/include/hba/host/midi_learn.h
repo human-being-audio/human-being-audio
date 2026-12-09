@@ -97,7 +97,9 @@ class MidiLearn : private juce::Timer {
                 continue;
             auto* parameter = parameters_[i];
             parameter->beginChangeGesture();
-            parameter->setValueNotifyingHost(parameter->getValue());
+            // Notify listeners without writing back through setValue(), which would clobber a newer CC value
+            // written concurrently on the audio thread.
+            parameter->sendValueChangedMessageToListeners(parameter->getValue());
             parameter->endChangeGesture();
         }
     }

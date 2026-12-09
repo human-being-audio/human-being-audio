@@ -406,8 +406,9 @@ class Stage final : public Panel {
         const auto& picture = f.now(context_);
         const auto& v = context_.model.visuals();
 
+        const auto barView = activeBarView();
         drawModeStrip(canvas);
-        drawPillStrip(canvas, picture);
+        drawPillStrip(canvas, picture, barView);
 
         PhraseLayout L;
         L.x = px(kMarginX);
@@ -429,7 +430,7 @@ class Stage final : public Panel {
         if (heldMode())
             drawHold(canvas, L);
 
-        drawBarStrip(canvas);
+        drawBarStrip(canvas, barView);
         drawQuickExport(canvas);
         drawStations(canvas);
 
@@ -459,10 +460,10 @@ class Stage final : public Panel {
             barStripFrozen_ = false;
         }
 
-        const auto tiles = computeTiles();
         int tileHit = -1;
         bool pinHit = false;
         if (overBarTrack) {
+            const auto tiles = computeTiles();
             for (int i = 0; i < static_cast<int>(tiles.size()); ++i) {
                 if (tiles[static_cast<std::size_t>(i)].rect.contains(x, y)) {
                     tileHit = i;
@@ -1138,8 +1139,9 @@ class Stage final : public Panel {
         return view;
     }
 
-    std::vector<DisplayTile> computeTiles() const {
-        const auto view = activeBarView();
+    std::vector<DisplayTile> computeTiles() const { return computeTiles(activeBarView()); }
+
+    std::vector<DisplayTile> computeTiles(const BarHistoryView& view) const {
         std::vector<DisplayTile> out;
         out.reserve(kVisibleBarTiles);
         const int pinCount = std::min<int>(static_cast<int>(view.pinned.size()), kMaxPinnedBars);
@@ -1226,7 +1228,7 @@ class Stage final : public Panel {
         }
     }
 
-    void drawPillStrip(visage::Canvas& canvas, const PhrasePicture& picture) {
+    void drawPillStrip(visage::Canvas& canvas, const PhrasePicture& picture, const BarHistoryView& bv) {
         const auto& t = context_.theme;
         const auto& m = context_.model;
         const float r = px(3.0f);
@@ -1288,7 +1290,6 @@ class Stage final : public Panel {
 
         // Right-aligned live status message.
         const auto& v = m.visuals();
-        const auto bv = activeBarView();
         std::string status;
         bool accentStatus = false;
         if (bv.auditionId != 0) {
@@ -1340,11 +1341,10 @@ class Stage final : public Panel {
              visage::Font::kRight, px(436.0f), accentStatus ? t.accent : hba::kit::kInk);
     }
 
-    void drawBarStrip(visage::Canvas& canvas) {
+    void drawBarStrip(visage::Canvas& canvas, const BarHistoryView& view) {
         const auto& t = context_.theme;
         const float one = std::max(1.0f, px(1.0f));
-        const auto view = activeBarView();
-        const auto tiles = computeTiles();
+        const auto tiles = computeTiles(view);
 
         // Header line.
         std::string head = "RECENT BARS";
@@ -1511,7 +1511,7 @@ class Stage final : public Panel {
         canvas.rectangle(L.x, L.inY + L.inH + px(3.0f), L.w, one);
         caps(canvas, context_,
              held_ || v.engaged ? (flagOf(context_, ParamId::latch) ? "LATCHED" : "HELD") : "HOLD PHRASE TO CUT",
-             L.x + L.w - px(200.0f), L.inY + L.inH + px(5.0f), px(12.0f), held_ || v.engaged ? 0.9f : 0.4f, 8.0f,
+             L.x + L.w - px(206.0f), L.y + px(4.0f), px(12.0f), held_ || v.engaged ? 0.9f : 0.45f, 8.0f,
              visage::Font::kRight, px(200.0f), held_ || v.engaged ? context_.theme.accent : hba::kit::kInk);
     }
 

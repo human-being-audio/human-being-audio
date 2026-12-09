@@ -88,7 +88,7 @@ bool SampleStore::importFile(const juce::File& file) {
 }
 
 bool SampleStore::loadRawPcm(std::string name, double sampleRate, const std::vector<float>& left,
-                             const std::vector<float>& right, bool switchSource) {
+                             const std::vector<float>& right, bool switchSource, bool writeState) {
     const std::size_t n = std::min({left.size(), right.size(), kMaxStoredFrames});
     if (n < kMinImportFrames || !std::isfinite(sampleRate) || sampleRate < kMinImportRate)
         return false;
@@ -102,25 +102,31 @@ bool SampleStore::loadRawPcm(std::string name, double sampleRate, const std::vec
     analyzed.right.assign(right.begin(), right.begin() + static_cast<std::ptrdiff_t>(n));
 
     // Gentle peak-safe normalization so quiet field recordings and loud mastered loops play consistently.
-    float peak = 0.0f;
-    for (std::size_t i = 0u; i < n; ++i)
-        peak = std::max({peak, std::abs(analyzed.left[i]), std::abs(analyzed.right[i])});
-    if (peak > 1.0e-4f) {
-        const float g = 0.88f / peak;
-        for (std::size_t i = 0u; i < n; ++i) {
-            analyzed.left[i] *= g;
-            analyzed.right[i] *= g;
+    if (writeState) {
+        float peak = 0.0f;
+        for (std::size_t i = 0u; i < n; ++i)
+            peak = std::max({peak, std::abs(analyzed.left[i]), std::abs(analyzed.right[i])});
+        if (peak > 1.0e-4f) {
+            const float g = 0.88f / peak;
+            for (std::size_t i = 0u; i < n; ++i) {
+                analyzed.left[i] *= g;
+                analyzed.right[i] *= g;
+            }
         }
     }
 
     const std::uint64_t nextGen = generation_.load(std::memory_order_relaxed) + 1u;
     analyzeTerrain(analyzed, nextGen);
+    if (writeState)
+        writeToState(analyzed);
     publishTerrain(std::move(analyzed));
-    writeToState();
 
     if (switchSource) {
-        if (auto* p = state_.getParameter(std::string(specOf(ParamId::source).key)))
+        if (auto* p = state_.getParameter(std::string(specOf(ParamId::source).key))) {
+            p->beginChangeGesture();
             p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(SourceKind::userSample)));
+            p->endChangeGesture();
+        }
     }
     return true;
 }
@@ -134,44 +140,71 @@ void SampleStore::clear() {
     state_.state.removeProperty(kSampleRateProp, nullptr);
 }
 
+bool SampleStore::hasSample() const {
+    const auto snap = uiTerrainSnapshot();
+    return snap && snap->valid() && snap->isUserSample;
+}
+
+std::string SampleStore::name() const {
+    const auto snap = uiTerrainSnapshot();
+    return snap ? snap->name : std::string{};
+}
+
+std::shared_ptr<const Terrain> SampleStore::uiTerrainSnapshot() const {
+    std::lock_guard<std::mutex> lock(uiMutex_);
+    return uiTerrain_;
+}
+
 void SampleStore::publishTerrain(Terrain&& analyzed) {
-    uiTerrain_ = analyzed;
+    const std::uint64_t gen = analyzed.generation;
+    auto shared = std::make_shared<Terrain>(analyzed);
+    {
+        std::lock_guard<std::mutex> lock(uiMutex_);
+        uiTerrain_ = std::move(shared);
+    }
     auto& dst = engine_.writableUserTerrain();
     dst = std::move(analyzed);
     engine_.publishUserTerrain();
-    generation_.store(uiTerrain_.generation, std::memory_order_release);
+    generation_.store(gen, std::memory_order_release);
 }
 
-void SampleStore::writeToState() {
-    if (!uiTerrain_.valid() || !uiTerrain_.isUserSample)
+void SampleStore::writeToState(const Terrain& terrain) {
+    if (!terrain.valid() || !terrain.isUserSample)
         return;
-    const std::size_t n = std::min(uiTerrain_.frameCount(), kMaxStoredFrames);
+    const std::size_t n = std::min(terrain.frameCount(), kMaxStoredFrames);
     juce::MemoryBlock raw(n * 2u * sizeof(std::int16_t));
     auto* dst = static_cast<std::int16_t*>(raw.getData());
     for (std::size_t i = 0u; i < n; ++i) {
-        const float l = std::clamp(uiTerrain_.left[i], -1.0f, 1.0f);
-        const float r = std::clamp(uiTerrain_.right[i], -1.0f, 1.0f);
+        const float l = std::clamp(terrain.left[i], -1.0f, 1.0f);
+        const float r = std::clamp(terrain.right[i], -1.0f, 1.0f);
         dst[2u * i] = static_cast<std::int16_t>(std::lround(l * 32767.0f));
         dst[2u * i + 1u] = static_cast<std::int16_t>(std::lround(r * 32767.0f));
     }
     state_.state.setProperty(kSamplePcmProp, raw.toBase64Encoding(), nullptr);
-    state_.state.setProperty(kSampleNameProp, juce::String(uiTerrain_.name), nullptr);
-    state_.state.setProperty(kSampleRateProp, uiTerrain_.sampleRate, nullptr);
+    state_.state.setProperty(kSampleNameProp, juce::String(terrain.name), nullptr);
+    state_.state.setProperty(kSampleRateProp, terrain.sampleRate, nullptr);
 }
 
 void SampleStore::reloadFromState() {
-    if (!state_.state.hasProperty(kSamplePcmProp)) {
+    auto clearLoaded = [this] {
         Terrain empty{};
         empty.generation = generation_.load(std::memory_order_relaxed) + 1u;
         publishTerrain(std::move(empty));
+    };
+    if (!state_.state.hasProperty(kSamplePcmProp)) {
+        clearLoaded();
         return;
     }
     juce::MemoryBlock decoded;
-    if (!decodeSafeBase64(state_.state.getProperty(kSamplePcmProp).toString(), decoded))
+    if (!decodeSafeBase64(state_.state.getProperty(kSamplePcmProp).toString(), decoded)) {
+        clearLoaded();
         return;
+    }
     const std::size_t n = decoded.getSize() / (2u * sizeof(std::int16_t));
-    if (n < kMinImportFrames || n > kMaxStoredFrames)
+    if (n < kMinImportFrames || n > kMaxStoredFrames) {
+        clearLoaded();
         return;
+    }
     const auto* src = static_cast<const std::int16_t*>(decoded.getData());
     std::vector<float> left(n), right(n);
     constexpr float kInv = 1.0f / 32767.0f;
@@ -182,7 +215,8 @@ void SampleStore::reloadFromState() {
     const double sr = std::clamp(static_cast<double>(state_.state.getProperty(kSampleRateProp, 48000.0)),
                                  kMinImportRate, kMaxImportRate);
     const std::string sampleName = state_.state.getProperty(kSampleNameProp, "User Sample").toString().toStdString();
-    loadRawPcm(sampleName, sr, left, right, false);
+    if (!loadRawPcm(sampleName, sr, left, right, false, false))
+        clearLoaded();
 }
 
 } // namespace ts

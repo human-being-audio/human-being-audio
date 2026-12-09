@@ -15,6 +15,7 @@ APVTS XML + JUCE's private data. Live's ParameterId for a JUCE parameter is Stri
 import copy
 import gzip
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -26,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 PROFILES = json.loads((HERE / "profiles.json").read_text())
 REPO = Path(subprocess.run(["git", "-C", str(HERE), "rev-parse", "--show-toplevel"], capture_output=True, text=True,
                            check=True).stdout.strip())
-BIN = Path.home() / ".cache/hba-media/bin"
+BIN = Path(os.environ.get("HBA_MEDIA_HOME", Path.home() / ".cache/hba-media")).expanduser() / "bin"
 
 
 def load_als(path):

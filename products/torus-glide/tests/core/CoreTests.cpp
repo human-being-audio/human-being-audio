@@ -254,7 +254,6 @@ TEST_CASE("Preset JSON codec preserves params, routes, curves, macro names and c
     // Session state round-trips every slot.
     CHECK(tg::parseRoutes(tg::serialiseRoutes(p.routes)) == p.routes);
     CHECK(tg::parseMacroNames(tg::serialiseMacroNames(p.macroNames)) == p.macroNames);
-    CHECK(tg::parseModCurves(tg::serialiseModCurves(p.curves)) == p.curves);
 }
 
 TEST_CASE("Every factory preset loads, names eight macros, rests them at 0 and leaves four slots free",

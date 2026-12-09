@@ -88,6 +88,20 @@ class KroneckerHalo {
         diffR_[1].prepare(8.87, sr_);
         shimHpCoef_ = 1.0 - std::exp(-hba::dsp::kTwoPi * 260.0 / sr_);
         shimLpCoef_ = 1.0 - std::exp(-hba::dsp::kTwoPi * std::min(10500.0, 0.42 * sr_) / sr_);
+        dcPole_ = std::exp(-hba::dsp::kTwoPi * 10.0 / sr_);
+        modDepth_ = 0.00055 * sr_; // ±0.55 ms subtle liquid motion
+        const double lfoStep = hba::dsp::kTwoPi * 0.28 / sr_;
+        lfoStepCos_ = std::cos(lfoStep);
+        lfoStepSin_ = std::sin(lfoStep);
+        for (std::size_t i = 0u; i < kLines; ++i) {
+            const double off = static_cast<double>(i) * (hba::dsp::kTwoPi / static_cast<double>(kLines));
+            phaseOffCos_[i] = std::cos(off);
+            phaseOffSin_[i] = std::sin(off);
+        }
+        winSamples_ = std::clamp(0.055 * sr_, 512.0, 2048.0);
+        shimStep_ = 1.0 / winSamples_;
+        shimStepCos_ = std::cos(hba::dsp::kTwoPi * shimStep_);
+        shimStepSin_ = std::sin(hba::dsp::kTwoPi * shimStep_);
         scattering_ = hba::dsp::KroneckerScattering8::make(0.92);
         tank_.prepare(sr_);
         reset();
@@ -112,45 +126,72 @@ class KroneckerHalo {
         shimLpR_ = 0.0;
         shimWrite_ = 0u;
         shimPhase_ = 0.0;
-        lfoPhase_ = 0.0;
+        shimCos_ = 1.0;
+        shimSin_ = 0.0;
+        lfoCos_ = 1.0;
+        lfoSin_ = 0.0;
+        lfoRenorm_ = 0;
+        lastDecayMs_ = -1.0;
+        lastDampHz_ = -1.0;
+        energy_ = 0.0;
         tank_.reset();
     }
 
-    void process(double inL, double inR, double decayMs, double dampHz, double shimmerAmt, double& wetL,
-                 double& wetR) noexcept TS_NONBLOCKING {
-        const double decaySec = std::clamp(decayMs * 0.001, 0.10, 10.0);
-        const double dampCoef = 1.0 - std::exp(-hba::dsp::kTwoPi * std::clamp(dampHz, 500.0, 0.44 * sr_) / sr_);
+    void updateBlock(double decayMs, double dampHz) noexcept TS_NONBLOCKING {
+        const double clampedDecay = std::clamp(decayMs, 100.0, 10000.0);
+        if (clampedDecay != lastDecayMs_) {
+            lastDecayMs_ = clampedDecay;
+            const double decaySec = clampedDecay * 0.001;
+            for (std::size_t i = 0u; i < kLines; ++i) {
+                const double lineSec = baseDelay_[i] / sr_;
+                fb_[i] = std::pow(10.0, -3.0 * lineSec / decaySec);
+            }
+        }
+        const double clampedDamp = std::clamp(dampHz, 500.0, 0.44 * sr_);
+        if (clampedDamp != lastDampHz_) {
+            lastDampHz_ = clampedDamp;
+            dampCoef_ = 1.0 - std::exp(-hba::dsp::kTwoPi * clampedDamp / sr_);
+        }
+    }
+
+    bool isQuiet() const noexcept TS_NONBLOCKING { return energy_ < 1.0e-12; }
+
+    void process(double inL, double inR, double shimmerAmt, double& wetL, double& wetR) noexcept TS_NONBLOCKING {
         const double shim = std::clamp(shimmerAmt, 0.0, 1.0);
 
         // 2-stage unity-magnitude stereo allpass input pre-diffusion removes early-echo slap on plucks.
         const double difInL = diffL_[1].process(diffL_[0].process(inL, 0.54), 0.48);
         const double difInR = diffR_[1].process(diffR_[0].process(inR, 0.54), 0.48);
 
-        // Gentle chorus LFO (0.28 Hz) prevents static comb ringing without audible pitch wobble.
-        lfoPhase_ += hba::dsp::kTwoPi * 0.28 / sr_;
-        if (lfoPhase_ >= hba::dsp::kTwoPi)
-            lfoPhase_ -= hba::dsp::kTwoPi;
-        const double modDepth = 0.00055 * sr_; // ±0.55 ms subtle liquid motion
+        // Gentle chorus LFO (0.28 Hz) via incremental phasor (zero sin() per sample).
+        const double nextCos = lfoCos_ * lfoStepCos_ - lfoSin_ * lfoStepSin_;
+        const double nextSin = lfoSin_ * lfoStepCos_ + lfoCos_ * lfoStepSin_;
+        lfoCos_ = nextCos;
+        lfoSin_ = nextSin;
+        if ((++lfoRenorm_ & 255) == 0) {
+            const double inv = 1.0 / std::hypot(lfoCos_, lfoSin_);
+            lfoCos_ *= inv;
+            lfoSin_ *= inv;
+        }
 
         std::array<double, kLines> tap{};
+        double tapEnergy = 0.0;
         for (std::size_t i = 0u; i < kLines; ++i) {
-            const double ang = lfoPhase_ + static_cast<double>(i) * (hba::dsp::kTwoPi / static_cast<double>(kLines));
+            const double sinAng = lfoSin_ * phaseOffCos_[i] + lfoCos_ * phaseOffSin_[i];
             const double delay =
-                std::clamp(baseDelay_[i] + modDepth * std::sin(ang), 32.0, static_cast<double>(kLineCap - 16u));
+                std::clamp(baseDelay_[i] + modDepth_ * sinAng, 32.0, static_cast<double>(kLineCap - 16u));
             const double readIdx = static_cast<double>(writePos_[i]) - delay + static_cast<double>(kLineCap);
             // 4-point Catmull-Rom delay read keeps high-frequency shimmer crisp at every LFO phase.
             const double raw = readCircularCatmullRom(lines_[i].data(), kLineMask, readIdx);
 
-            // High-frequency air damping + gentle DC blocker inside each tank line.
-            dampState_[i] += dampCoef * (raw - dampState_[i]);
-            const double dcOut = dampState_[i] - dcX_[i] + 0.9992 * dcY_[i];
+            // High-frequency air damping + sample-rate-invariant DC blocker inside each tank line.
+            dampState_[i] += dampCoef_ * (raw - dampState_[i]);
+            const double dcOut = dampState_[i] - dcX_[i] + dcPole_ * dcY_[i];
             dcX_[i] = dampState_[i];
             dcY_[i] = dcOut;
 
-            // Exact RT60 feedback per line length: g_i = 10^(-3 * delaySec / rt60).
-            const double lineSec = baseDelay_[i] / sr_;
-            const double fb = std::pow(10.0, -3.0 * lineSec / decaySec);
-            tap[i] = dcOut * fb;
+            tap[i] = dcOut * fb_[i];
+            tapEnergy += tap[i] * tap[i];
         }
 
         // Exact 8x8 orthogonal Kronecker scattering (||Mx||_2 == ||x||_2).
@@ -176,20 +217,30 @@ class KroneckerHalo {
             shimBufL_[shimWrite_] = static_cast<float>(outL - shimHpL_);
             shimBufR_[shimWrite_] = static_cast<float>(outR - shimHpR_);
 
-            const double winSamples = std::clamp(0.055 * sr_, 512.0, 2048.0);
-            shimPhase_ += 1.0 / winSamples;
-            if (shimPhase_ >= 1.0)
+            shimPhase_ += shimStep_;
+            if (shimPhase_ >= 1.0) {
                 shimPhase_ -= 1.0;
-
-            const auto readShim = [&](double ph, const std::array<float, kShimCap>& buf) noexcept TS_NONBLOCKING {
-                const double delay = (1.0 - ph) * winSamples;
-                const double rPos = static_cast<double>(shimWrite_) - delay + static_cast<double>(kShimCap);
-                const double w = 0.5 * (1.0 - std::cos(hba::dsp::kTwoPi * ph));
-                return readCircularCatmullRom(buf.data(), kShimMask, rPos) * w;
-            };
+                shimCos_ = std::cos(hba::dsp::kTwoPi * shimPhase_);
+                shimSin_ = std::sin(hba::dsp::kTwoPi * shimPhase_);
+            } else {
+                const double nc = shimCos_ * shimStepCos_ - shimSin_ * shimStepSin_;
+                const double ns = shimSin_ * shimStepCos_ + shimCos_ * shimStepSin_;
+                shimCos_ = nc;
+                shimSin_ = ns;
+            }
+            // Opposite-phase Hann windows: wA = 0.5 * (1 - cos(2*pi*ph)), wB = 0.5 * (1 + cos(2*pi*ph)).
+            const double wA = 0.5 * (1.0 - shimCos_);
+            const double wB = 0.5 * (1.0 + shimCos_);
             const double phB = shimPhase_ + 0.5 >= 1.0 ? shimPhase_ - 0.5 : shimPhase_ + 0.5;
-            const double rawShimL = readShim(shimPhase_, shimBufL_) + readShim(phB, shimBufL_);
-            const double rawShimR = readShim(shimPhase_, shimBufR_) + readShim(phB, shimBufR_);
+            const double rPosA =
+                static_cast<double>(shimWrite_) - (1.0 - shimPhase_) * winSamples_ + static_cast<double>(kShimCap);
+            const double rPosB =
+                static_cast<double>(shimWrite_) - (1.0 - phB) * winSamples_ + static_cast<double>(kShimCap);
+
+            const double rawShimL = readCircularCatmullRom(shimBufL_.data(), kShimMask, rPosA) * wA +
+                                    readCircularCatmullRom(shimBufL_.data(), kShimMask, rPosB) * wB;
+            const double rawShimR = readCircularCatmullRom(shimBufR_.data(), kShimMask, rPosA) * wA +
+                                    readCircularCatmullRom(shimBufR_.data(), kShimMask, rPosB) * wB;
             // Gentle 10.5 kHz crystalline smoothing keeps repeated octave feedback silky.
             shimLpL_ += shimLpCoef_ * (rawShimL - shimLpL_);
             shimLpR_ += shimLpCoef_ * (rawShimR - shimLpR_);
@@ -212,6 +263,11 @@ class KroneckerHalo {
             writePos_[i] = (writePos_[i] + 1u) & kLineMask;
         }
 
+        const double inEnergy = inL * inL + inR * inR;
+        energy_ = energy_ * 0.999 + 0.001 * (tapEnergy + inEnergy);
+        if (inEnergy > energy_)
+            energy_ = inEnergy;
+
         wetL = outL + 0.45 * shim * shimL;
         wetR = outR + 0.45 * shim * shimR;
     }
@@ -219,6 +275,9 @@ class KroneckerHalo {
   private:
     double sr_ = 48000.0;
     std::array<double, kLines> baseDelay_{};
+    std::array<double, kLines> fb_{};
+    std::array<double, kLines> phaseOffCos_{};
+    std::array<double, kLines> phaseOffSin_{};
     std::array<std::array<float, kLineCap>, kLines> lines_{};
     std::array<HaloAllpass, 2> diffL_{};
     std::array<HaloAllpass, 2> diffR_{};
@@ -231,13 +290,29 @@ class KroneckerHalo {
     std::array<float, kShimCap> shimBufR_{};
     double shimHpCoef_ = 0.03;
     double shimLpCoef_ = 0.75;
+    double dcPole_ = 0.9987;
+    double dampCoef_ = 0.5;
+    double lastDecayMs_ = -1.0;
+    double lastDampHz_ = -1.0;
+    double modDepth_ = 26.4;
+    double lfoStepCos_ = 1.0;
+    double lfoStepSin_ = 0.0;
+    double lfoCos_ = 1.0;
+    double lfoSin_ = 0.0;
+    int lfoRenorm_ = 0;
+    double winSamples_ = 2048.0;
+    double shimStep_ = 1.0 / 2048.0;
+    double shimStepCos_ = 1.0;
+    double shimStepSin_ = 0.0;
+    double shimCos_ = 1.0;
+    double shimSin_ = 0.0;
     double shimHpL_ = 0.0;
     double shimHpR_ = 0.0;
     double shimLpL_ = 0.0;
     double shimLpR_ = 0.0;
     std::size_t shimWrite_ = 0u;
     double shimPhase_ = 0.0;
-    double lfoPhase_ = 0.0;
+    double energy_ = 0.0;
 
     hba::dsp::KroneckerScattering8 scattering_{};
     hba::dsp::PassiveEnergyTank tank_{};

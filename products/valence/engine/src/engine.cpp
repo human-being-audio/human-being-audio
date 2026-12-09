@@ -349,28 +349,45 @@ class VoiceOscillator {
         case OscMode::hyperPulse: {
             const bool isPulseSwarm = (mode == OscMode::hyperPulse);
             const double dens = std::clamp(density, 1.0, 9.0);
-            const double span = hba::dsp::hyperSpreadSpan(dens);
-            const double detCurve = hba::dsp::hyperDetuneCurve(detune01);
-            constexpr double kMaxSemi = 0.56;
             const double spread = std::clamp(spread01, 0.0, 1.0);
             const double pwMix = std::clamp((shape01 - 0.5) * 2.0, -1.0, 1.0);
 
-            const int nFull = static_cast<int>(std::floor(dens));
-            const double frac = dens - static_cast<double>(nFull);
-            const int active = std::min(kMaxHyperSaws, frac > 1.0e-4 ? (nFull + 1) : nFull);
+            if (dens != hyperDens_ || detune01 != hyperDetune_ || spread != hyperSpread_) {
+                hyperDens_ = dens;
+                hyperDetune_ = detune01;
+                hyperSpread_ = spread;
+                const double span = hba::dsp::hyperSpreadSpan(dens);
+                const double detCurve = hba::dsp::hyperDetuneCurve(detune01);
+                constexpr double kMaxSemi = 0.56;
+                const int nFull = static_cast<int>(std::floor(dens));
+                const double frac = dens - static_cast<double>(nFull);
+                hyperActive_ = std::min(kMaxHyperSaws, frac > 1.0e-4 ? (nFull + 1) : nFull);
+                constexpr std::array<double, kMaxHyperSaws> kRingSign{0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0};
+                const double denom = std::max(1.0, (dens - 1.0) * 0.5);
+                for (int i = 0; i < hyperActive_; ++i) {
+                    const auto idx = static_cast<std::size_t>(i);
+                    const double wVoice = (i == nFull && frac > 1.0e-4) ? frac : 1.0;
+                    const double normPos = (hyperActive_ > 1) ? (kRingSign[idx] / denom) : 0.0;
+                    const double semi = normPos * 0.5 * span * detCurve * kMaxSemi;
+                    hyperNormPos_[idx] = normPos;
+                    hyperDetuneRatio_[idx] = std::exp2(semi / 12.0);
+                    const double pan = (i == 0) ? 0.0 : (std::clamp(normPos, -1.0, 1.0) * spread);
+                    const double angle = (pan + 1.0) * (0.25 * hba::dsp::kPi);
+                    hyperGainL_[idx] = wVoice * std::cos(angle) * 1.41421356;
+                    hyperGainR_[idx] = wVoice * std::sin(angle) * 1.41421356;
+                }
+                hyperNormGain_ = 0.72 * hba::dsp::hyperRmsGain(dens);
+            }
 
-            constexpr std::array<double, kMaxHyperSaws> kRingSign{0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0};
-            const double denom = std::max(1.0, (dens - 1.0) * 0.5);
             double sumL = 0.0;
             double sumR = 0.0;
 
-            for (int i = 0; i < active; ++i) {
-                const double wVoice = (i == nFull && frac > 1.0e-4) ? frac : 1.0;
-                const double normPos = (active > 1) ? (kRingSign[static_cast<std::size_t>(i)] / denom) : 0.0;
-                const double semi = normPos * 0.5 * span * detCurve * kMaxSemi;
-                const double vDt = std::clamp(dt * std::exp2(semi / 12.0), 1.0e-6, 0.45);
+            for (int i = 0; i < hyperActive_; ++i) {
+                const auto idx = static_cast<std::size_t>(i);
+                const double normPos = hyperNormPos_[idx];
+                const double vDt = std::clamp(dt * hyperDetuneRatio_[idx], 1.0e-6, 0.45);
 
-                double& p = hyperPhase_[static_cast<std::size_t>(i)];
+                double& p = hyperPhase_[idx];
                 double syncCorr = 0.0;
                 if (syncTrigger) {
                     // Exact sub-sample PolyBLEP hard sync across all active saws/pulses!
@@ -409,18 +426,12 @@ class VoiceOscillator {
                     saw = saw * (1.0 - blend * 0.75) + pulse * (blend * 0.75);
                 }
 
-                const double pan = (i == 0) ? 0.0 : (std::clamp(normPos, -1.0, 1.0) * spread);
-                const double angle = (pan + 1.0) * (0.25 * hba::dsp::kPi);
-                const double gL = std::cos(angle) * 1.41421356;
-                const double gR = std::sin(angle) * 1.41421356;
-
-                sumL += saw * wVoice * gL;
-                sumR += saw * wVoice * gR;
+                sumL += saw * hyperGainL_[idx];
+                sumR += saw * hyperGainR_[idx];
             }
 
-            const double normGain = 0.72 * hba::dsp::hyperRmsGain(dens);
-            outL = sumL * normGain;
-            outR = sumR * normGain;
+            outL = sumL * hyperNormGain_;
+            outR = sumR * hyperNormGain_;
             return wrapped;
         }
 
@@ -580,6 +591,15 @@ class VoiceOscillator {
     double tzPhaseR_ = 0.25;
     double tzModPhase_ = 0.0;
     std::array<double, kMaxHyperSaws> hyperPhase_{};
+    double hyperDens_ = -1.0;
+    double hyperDetune_ = -1.0;
+    double hyperSpread_ = -1.0;
+    int hyperActive_ = 1;
+    double hyperNormGain_ = 0.72;
+    std::array<double, kMaxHyperSaws> hyperNormPos_{};
+    std::array<double, kMaxHyperSaws> hyperDetuneRatio_{};
+    std::array<double, kMaxHyperSaws> hyperGainL_{};
+    std::array<double, kMaxHyperSaws> hyperGainR_{};
     hba::dsp::XorShift32 rng_{0x13579BDFu};
 };
 
@@ -646,6 +666,10 @@ struct Voice {
     hba::dsp::FilterCoefs filt2Coefs{};
     hba::dsp::SvfState ser6L{};
     hba::dsp::SvfState ser6R{};
+    hba::dsp::SvfCoefs ser6Coefs{};
+    double ser6Hz = -1.0;
+    double ser6Q = -1.0;
+    double ser6Rate = -1.0;
     detail::ChannelSaturator satL{};
     detail::ChannelSaturator satR{};
     detail::AdsrEnvelope ampEnv{};
@@ -802,6 +826,9 @@ struct Engine::Impl {
     detail::ModFdnReverb4 reverb{};
     hba::dsp::Lr4Split monoSplitL{};
     hba::dsp::Lr4Split monoSplitR{};
+    hba::dsp::SvfCoefs monoSplitCoefs{};
+    double monoSplitHz = -1.0;
+    double monoSplitRate = -1.0;
     hba::dsp::Limiter limiter{};
 
     Smoother smCutoff1{}, smCutoff2{}, smRes1{}, smRes2{}, smDrive{}, smFilterBal{};
@@ -812,8 +839,6 @@ struct Engine::Impl {
 
     TelemetrySnapshot snap{};
     StageScope stageScope{};
-    std::size_t scopeWrite = 0;
-    int scopeDecim = 0;
     float meterPeakL = 0.0f;
     float meterPeakR = 0.0f;
 
@@ -1084,14 +1109,28 @@ struct Engine::Impl {
         ++noteCounter;
 
         if (isMonoPlayMode(playMode)) {
-            bool found = false;
+            int foundAt = -1;
             for (int i = 0; i < monoHeldCount; ++i) {
                 if (monoStack[static_cast<std::size_t>(i)] == note && monoChannel[static_cast<std::size_t>(i)] == ch) {
-                    found = true;
+                    foundAt = i;
                     break;
                 }
             }
-            if (!found && monoHeldCount < static_cast<int>(monoStack.size())) {
+            if (foundAt >= 0) {
+                for (int j = foundAt; j + 1 < monoHeldCount; ++j) {
+                    monoStack[static_cast<std::size_t>(j)] = monoStack[static_cast<std::size_t>(j + 1)];
+                    monoChannel[static_cast<std::size_t>(j)] = monoChannel[static_cast<std::size_t>(j + 1)];
+                }
+                monoStack[static_cast<std::size_t>(monoHeldCount - 1)] = note;
+                monoChannel[static_cast<std::size_t>(monoHeldCount - 1)] = ch;
+            } else {
+                if (monoHeldCount == static_cast<int>(monoStack.size())) {
+                    for (int j = 0; j + 1 < monoHeldCount; ++j) {
+                        monoStack[static_cast<std::size_t>(j)] = monoStack[static_cast<std::size_t>(j + 1)];
+                        monoChannel[static_cast<std::size_t>(j)] = monoChannel[static_cast<std::size_t>(j + 1)];
+                    }
+                    --monoHeldCount;
+                }
                 monoStack[static_cast<std::size_t>(monoHeldCount)] = note;
                 monoChannel[static_cast<std::size_t>(monoHeldCount++)] = ch;
             }
@@ -1194,8 +1233,10 @@ struct Engine::Impl {
         const int ch = memberChannel(channel);
 
         if (isMonoPlayMode(playMode)) {
+            bool wasTop = false;
             for (int i = 0; i < monoHeldCount; ++i) {
                 if (monoStack[static_cast<std::size_t>(i)] == note && monoChannel[static_cast<std::size_t>(i)] == ch) {
+                    wasTop = (i == monoHeldCount - 1);
                     for (int j = i; j + 1 < monoHeldCount; ++j) {
                         monoStack[static_cast<std::size_t>(j)] = monoStack[static_cast<std::size_t>(j + 1)];
                         monoChannel[static_cast<std::size_t>(j)] = monoChannel[static_cast<std::size_t>(j + 1)];
@@ -1205,6 +1246,9 @@ struct Engine::Impl {
                 }
             }
             Voice& v = voices[0];
+            const bool wasSounding = wasTop || (v.active && v.gate && v.note == note && v.channel == ch);
+            if (!wasSounding)
+                return;
             if (monoHeldCount > 0) {
                 returnToHeld(playMode);
                 return;
@@ -2394,10 +2438,16 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                         f1R = v.satR.process(f1R, satType, vDrive, freq1);
                         tapSat = 0.5 * (f1L + f1R);
                     }
+                    const double ser6Hz = std::min(fc1 * 1.08, 19000.0);
                     const double qSer6 = 0.78 + 4.8 * vRes1 * vRes1;
-                    const auto extraC = hba::dsp::SvfCoefs::make(std::min(fc1 * 1.08, 19000.0), qSer6, d.osRate);
-                    f1L = hba::dsp::softS1Limit(v.ser6L.lowpass(extraC, f1L), 1.45);
-                    f1R = hba::dsp::softS1Limit(v.ser6R.lowpass(extraC, f1R), 1.45);
+                    if (ser6Hz != v.ser6Hz || qSer6 != v.ser6Q || d.osRate != v.ser6Rate) {
+                        v.ser6Hz = ser6Hz;
+                        v.ser6Q = qSer6;
+                        v.ser6Rate = d.osRate;
+                        v.ser6Coefs = hba::dsp::SvfCoefs::make(ser6Hz, qSer6, d.osRate);
+                    }
+                    f1L = hba::dsp::softS1Limit(v.ser6L.lowpass(v.ser6Coefs, f1L), 1.45);
+                    f1R = hba::dsp::softS1Limit(v.ser6R.lowpass(v.ser6Coefs, f1R), 1.45);
                     double f2L = v.filt2L.process(v.filt2Coefs, f1L, -1.0);
                     double f2R = v.filt2R.process(v.filt2Coefs, f1R, 1.0);
                     tapF2 = 0.5 * (f2L + f2R);
@@ -2504,8 +2554,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 }
             }
 
-            for (std::size_t t = 0; t < stageOs.size(); ++t)
-                stageOs[t][static_cast<std::size_t>(s)] = static_cast<float>(stageAcc[t]);
+            if (d.tapsOn) {
+                for (std::size_t t = 0; t < stageOs.size(); ++t)
+                    stageOs[t][static_cast<std::size_t>(s)] = static_cast<float>(stageAcc[t]);
+            }
             osBufL[static_cast<std::size_t>(s)] = static_cast<float>(busL);
             osBufR[static_cast<std::size_t>(s)] = static_cast<float>(busR);
             osDirectSub[static_cast<std::size_t>(s)] = static_cast<float>(busDirectSub);
@@ -2539,10 +2591,14 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         // LR4 Linkwitz-Riley Mono Sub Crossover
         const double crossHz = gMonoSub != 0.0 ? std::clamp(monoSubHz * std::exp2(gMonoSub), 20.0, 180.0) : monoSubHz;
         if (crossHz > 22.0) {
-            const auto xCoefs = hba::dsp::butterworth(crossHz, d.sampleRate);
+            if (crossHz != d.monoSplitHz || d.sampleRate != d.monoSplitRate) {
+                d.monoSplitHz = crossHz;
+                d.monoSplitRate = d.sampleRate;
+                d.monoSplitCoefs = hba::dsp::butterworth(crossHz, d.sampleRate);
+            }
             double lowL = 0.0, hiL = 0.0, lowR = 0.0, hiR = 0.0;
-            d.monoSplitL.process(xCoefs, outL, lowL, hiL);
-            d.monoSplitR.process(xCoefs, outR, lowR, hiR);
+            d.monoSplitL.process(d.monoSplitCoefs, outL, lowL, hiL);
+            d.monoSplitR.process(d.monoSplitCoefs, outR, lowR, hiR);
             const double lowMono = 0.5 * (lowL + lowR);
             outL = lowMono + hiL;
             outR = lowMono + hiR;
@@ -2571,12 +2627,6 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             }
             stageFrame[static_cast<std::size_t>(StageTap::output)] = 0.5f * (fL + fR);
             d.stageScope.push(stageFrame);
-        }
-
-        if (++d.scopeDecim >= 3) {
-            d.scopeDecim = 0;
-            d.snap.scope[d.scopeWrite] = 0.5f * (fL + fR);
-            d.scopeWrite = (d.scopeWrite + 1u) % TelemetrySnapshot::kScopePoints;
         }
 
         if (!liveSeen) {

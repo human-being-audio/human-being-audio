@@ -71,7 +71,7 @@ inline YinEstimate estimateYinPitch(const float* mono, std::size_t count, double
         return out;
 
     const std::size_t window = std::min<std::size_t>(halfCount, 1024u);
-    if (window < 32u || window + maxLag >= count)
+    if (window < 32u || window + maxLag > count)
         return out;
 
     // Guard against silence or near-silent noise floors.
@@ -221,7 +221,8 @@ inline double bestWsolaAlignedStart(const float* mono, std::size_t count, double
     if (outCorrelation)
         *outCorrelation = 0.0;
     if (!mono || count < 64u || !std::isfinite(refPos) || !std::isfinite(targetPos))
-        return std::clamp(targetPos, 0.0, count > 1u ? static_cast<double>(count - 1u) : 0.0);
+        return std::isfinite(targetPos) ? std::clamp(targetPos, 0.0, count > 1u ? static_cast<double>(count - 1u) : 0.0)
+                                        : 0.0;
 
     const double rRef = std::clamp(std::isfinite(refRate) ? refRate : 1.0, 0.0625, 8.0);
     const double rCand = std::clamp(std::isfinite(candRate) ? candRate : 1.0, 0.0625, 8.0);

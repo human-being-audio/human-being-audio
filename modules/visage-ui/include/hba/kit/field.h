@@ -16,14 +16,13 @@ class EditField final : public visage::TextEditor {
     explicit EditField(Context& context, std::string name = "Text");
 
     // Shows the field over `anchor` (frame-local pixels) with `text` selected. Enter or a click away
-    // commits; Escape cancels.
+    // commits; Escape cancels. Set `commitUnchanged` when `text` is a fresh suggestion (e.g. saving a shape).
     void open(visage::Frame& anchor, float x, float y, float w, float h, const std::string& text, float designSize,
-              std::function<void(const std::string&)> commit);
+              std::function<void(const std::string&)> commit, bool commitUnchanged = false);
     // For a field that stays put (a search box): every keystroke reports the text.
     void keepOpen(float designSize, std::string placeholder, std::function<void(const std::string&)> changed);
 
     bool isOpen() const { return open_; }
-    bool persistent() const { return persistent_; }
     void restyle(float designSize) { style(designSize); }
     // As if `text` were typed and Return pressed (tests and the harness).
     void enter(const std::string& text);
@@ -36,8 +35,8 @@ class EditField final : public visage::TextEditor {
     Context& context_;
     visage::Palette palette_;
     std::function<void(const std::string&)> commit_;
-    std::string opened_; // the text it opened with: closing it unchanged changes nothing
-    bool open_ = false, persistent_ = false;
+    std::string opened_; // the text it opened with: closing it unchanged changes nothing unless commitUnchanged_
+    bool open_ = false, persistent_ = false, commitUnchanged_ = false;
 };
 
 } // namespace hba::kit

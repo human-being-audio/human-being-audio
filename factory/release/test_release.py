@@ -468,7 +468,7 @@ class InstallerPluginTests(unittest.TestCase):
             for use in uses:
                 with self.subTest(file=name, use=use):
                     self.assertIn(use, text, f"{name} must take the product's plug-ins from release.py (plugins, "
-                                             "mac-packages, stage, sign-list or nsis) or the bundle manifest, so its "
+                                             "mac-distribution, stage, sign-list or nsis) or the bundle manifest, so its "
                                              "installers hold every plug-in the product builds")
         workflow = (release.ROOT / ".github/workflows/release.yml").read_text()
         self.assertEqual(workflow.count('done 3< <(python3 factory/release/release.py plugins "$PRODUCT")'), 2,

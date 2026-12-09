@@ -52,28 +52,20 @@ Pictures Pictured::compute(const Params& p, double sr, double bpm) {
     Pictures out{};
     out.formulation = static_cast<TapeFormulation>(p.choice(ParamId::formulation));
     out.speed = static_cast<TapeSpeed>(p.choice(ParamId::speed));
-    out.pattern = static_cast<HeadPattern>(p.choice(ParamId::headPattern));
-    out.routing = static_cast<DubRouting>(p.choice(ParamId::routing));
 
     out.drive = static_cast<double>(p[ParamId::drive]);
     out.bias = static_cast<double>(p[ParamId::bias]);
     out.headBump = static_cast<double>(p[ParamId::headBump]);
     out.gapLoss = static_cast<double>(p[ParamId::gapLoss]);
-    out.wow = static_cast<double>(p[ParamId::wow]);
-    out.flutter = static_cast<double>(p[ParamId::flutter]);
     out.feedback = static_cast<double>(p[ParamId::feedback]);
-    out.crossFeed = static_cast<double>(p[ParamId::crossFeed]);
     out.dubCutoffHz = static_cast<double>(p[ParamId::dubCutoff]);
     out.dubRes = static_cast<double>(p[ParamId::dubRes]);
     out.dubHpfHz = static_cast<double>(p[ParamId::dubHpf]);
     out.subAnchorHz = static_cast<double>(p[ParamId::subAnchor]);
     out.tiltDb = static_cast<double>(p[ParamId::tilt]);
-    out.width = static_cast<double>(p[ParamId::width]);
     out.wear = static_cast<double>(p[ParamId::wear]);
     out.subLock = p.flag(ParamId::subLock);
     out.freeze = p.flag(ParamId::freeze);
-    out.sendThrow = p.flag(ParamId::sendThrow);
-    out.tapeInDry = p.flag(ParamId::tapeInDry);
 
     out.headMs = headDelayTimesMs(p, bpm);
     for (std::size_t h = 0; h < kHeadCount; ++h)

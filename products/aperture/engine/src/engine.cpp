@@ -7,6 +7,7 @@
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/note_stack.h>
 #include <hba/dsp/scattering.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/transient_split.h>
@@ -22,34 +23,6 @@ namespace ap {
 namespace {
 constexpr double kActiveThreshold = 1.0e-4; // -80 dBFS
 constexpr double kActiveHoldSeconds = 0.35;
-
-struct NoteStack {
-    static constexpr std::size_t kCap = 16;
-    std::array<int, kCap> notes{};
-    std::size_t count = 0;
-
-    void reset() noexcept AP_NONBLOCKING { count = 0; }
-    void push(int note) noexcept AP_NONBLOCKING {
-        erase(note);
-        if (count == kCap) {
-            for (std::size_t i = 1; i < kCap; ++i)
-                notes[i - 1] = notes[i];
-            --count;
-        }
-        notes[count++] = note;
-    }
-    void erase(int note) noexcept AP_NONBLOCKING {
-        for (std::size_t i = 0; i < count; ++i) {
-            if (notes[i] == note) {
-                for (std::size_t j = i + 1; j < count; ++j)
-                    notes[j - 1] = notes[j];
-                --count;
-                return;
-            }
-        }
-    }
-    int top() const noexcept AP_NONBLOCKING { return count > 0 ? notes[count - 1] : -1; }
-};
 
 // Precomputed active DVN pulse sorted by delay offset for streaming L2 cache locality.
 struct ActivePulse {
@@ -75,7 +48,7 @@ struct Engine::Impl {
     Matrix::Sends sends{};
 
     // MIDI state
-    NoteStack notes{};
+    hba::dsp::NoteStack notes{};
     int lastNote = -1;
     double targetNote = kKeyRootMidi;
     double glidedNote = kKeyRootMidi;
@@ -161,7 +134,14 @@ struct Engine::Impl {
     double smChokeGate = 1.0; // 1 = open, 0 = shut
     bool smoothReady = false;
 
-    // Cached control-rate coefficients (updated every kControlInterval = 32 samples)
+    // Cached sample-rate constants (computed in prepare)
+    double smoothFast = 0.0017;
+    double smoothSlow = 0.0006;
+    double rmsCoef = 0.0008;
+    double dcCoef = 0.9976;
+    double geomCoef = 0.0047;
+
+    // Cached control-rate coefficients (updated every kControlInterval = 8 samples when inputs change)
     hba::dsp::SvfCoefs subCoefs{};
     hba::dsp::KroneckerScattering8 scatter{};
     double envAtkCoef = 0.01;
@@ -181,6 +161,27 @@ struct Engine::Impl {
     double shimRatioL = 2.0;
     double shimRatioR = 2.0;
 
+    // Dirty-check state for control-rate coefficient builders
+    bool dvnValid = false;
+    double lastDvnShape = 0.0, lastDvnDensity = 0.0, lastDvnLen = 0.0, lastDvnDarkness = 0.0;
+    bool subCoefsValid = false;
+    double lastSubLowCut = 0.0;
+    bool toneValid = false;
+    double lastToneLowCut = 0.0, lastToneHighCut = 0.0, lastToneTilt = 0.0;
+    bool scatterValid = false;
+    double lastScatterDiff = 0.0;
+    bool ctrlCoefsValid = false;
+    double lastEnvAtk = 0.0, lastEnvRel = 0.0, lastEnvSens = 0.0, lastDoppler = 0.0, lastModRate = 0.0;
+    bool shimValid = false;
+    ShimmerShift lastShiftMode = ShimmerShift::octUp;
+    double lastShimSpread = 0.0;
+    bool fdnCoefsValid = false;
+    bool lastFreeze = false;
+    double lastFdnSize = 0.0, lastFdnDecay = 0.0, lastFdnDecayTilt = 0.0;
+    bool fdnChokeValid = false;
+    bool lastChokeNow = false;
+    double lastChokeSize = 0.0, lastChokeDoorSec = 0.0;
+
     // Activity & RMS monitors (mean-square tracked per sample, sqrt once per block)
     double activeHold = 0.0;
     double dvnMeanSq = 0.0;
@@ -199,6 +200,11 @@ struct Engine::Impl {
     void prepare(double sampleRate) {
         sr = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         dt = 1.0 / sr;
+        smoothFast = hba::dsp::onePoleCoef(0.012, dt);
+        smoothSlow = hba::dsp::onePoleCoef(0.035, dt);
+        rmsCoef = hba::dsp::onePoleCoef(0.025, dt);
+        dcCoef = std::exp(-hba::dsp::kTwoPi * 18.0 * dt);
+        geomCoef = hba::dsp::onePoleCoef(0.035, dt * static_cast<double>(kControlInterval));
         transientSplit.prepare(sr);
         // Pre-delay up to 260 ms
         for (auto& d : preDelay)
@@ -230,7 +236,7 @@ struct Engine::Impl {
 
     void reset() noexcept AP_NONBLOCKING {
         controlCountdown = 0;
-        notes.reset();
+        notes.clear();
         lastNote = -1;
         targetNote = kKeyRootMidi;
         glidedNote = kKeyRootMidi;
@@ -283,6 +289,14 @@ struct Engine::Impl {
         limiter.reset();
 
         smoothReady = false;
+        dvnValid = false;
+        subCoefsValid = false;
+        toneValid = false;
+        scatterValid = false;
+        ctrlCoefsValid = false;
+        shimValid = false;
+        fdnCoefsValid = false;
+        fdnChokeValid = false;
         activePulseCount = 0;
         dvnSweeping = false;
         activeHold = 0.0;
@@ -344,7 +358,7 @@ struct Engine::Impl {
             activePulses[activePulseCount++] = ap;
         }
 
-        // Insertion sort ascending by d0 (<= 128 elements once per 32 samples -> sequential ring reads).
+        // Insertion sort ascending by d0 (<= 128 elements on parameter change -> sequential ring reads).
         for (std::size_t i = 1; i < activePulseCount; ++i) {
             const ActivePulse key = activePulses[i];
             std::size_t j = i;
@@ -449,55 +463,135 @@ struct Engine::Impl {
         }
 
         // Smooth geometry delay table transitions at control rate (click-free morph with Doppler feel).
-        const double tickDt = dt * static_cast<double>(kControlInterval);
-        const double geomCoef = hba::dsp::onePoleCoef(0.035, tickDt);
-        for (std::size_t line = 0; line < kFdnLines; ++line)
-            smLineBaseMs[line] += geomCoef * (targetGeomMs[line] - smLineBaseMs[line]);
+        bool geomMoved = false;
+        for (std::size_t line = 0; line < kFdnLines; ++line) {
+            const double diff = targetGeomMs[line] - smLineBaseMs[line];
+            if (std::abs(diff) > 1.0e-5) {
+                smLineBaseMs[line] += geomCoef * diff;
+                geomMoved = true;
+            } else {
+                smLineBaseMs[line] = targetGeomMs[line];
+            }
+        }
 
         // Detect active DVN length/darkness motion so settled presets take the 1-tap streaming fast path.
         dvnSweeping = std::abs(smDvnLength - targetDvnLenMs) > 0.08 ||
                       std::abs(smDarkness - static_cast<double>(played[ParamId::darkness])) > 0.002;
-        rebuildActiveDvnPulses(smShape, static_cast<double>(played[ParamId::dvnDensity]), smDvnLength, smDarkness);
+        const double dvnDensity = static_cast<double>(played[ParamId::dvnDensity]);
+        if (!dvnValid || std::abs(smShape - lastDvnShape) > 1.0e-5 || std::abs(dvnDensity - lastDvnDensity) > 1.0e-5 ||
+            std::abs(smDvnLength - lastDvnLen) > 1.0e-4 || std::abs(smDarkness - lastDvnDarkness) > 1.0e-5) {
+            rebuildActiveDvnPulses(smShape, dvnDensity, smDvnLength, smDarkness);
+            lastDvnShape = smShape;
+            lastDvnDensity = dvnDensity;
+            lastDvnLen = smDvnLength;
+            lastDvnDarkness = smDarkness;
+            dvnValid = true;
+        }
 
-        // Precompute slow-varying transcendentals once per 32-sample control tick (~1.5 kHz).
-        subCoefs = hba::dsp::butterworth(std::clamp(smLowCut, 20.0, 0.45 * sr), sr);
-        scatter = hba::dsp::KroneckerScattering8::make(smDiffusion);
-        const double atkSec = std::max(0.001, static_cast<double>(played[ParamId::envAttack]) * 0.001);
-        const double relSec = std::max(0.010, static_cast<double>(played[ParamId::envRelease]) * 0.001);
-        envAtkCoef = hba::dsp::onePoleCoef(atkSec / kFollowerTimeConstants, dt);
-        envRelCoef = hba::dsp::onePoleCoef(relSec / kFollowerTimeConstants, dt);
-        sensGain = hba::dsp::dbToGain(static_cast<double>(played[ParamId::envSens]));
+        // Precompute slow-varying transcendentals at control rate (kControlInterval = 8 samples) only when inputs move.
+        if (!subCoefsValid || std::abs(smLowCut - lastSubLowCut) > 1.0e-4) {
+            subCoefs = hba::dsp::butterworth(std::clamp(smLowCut, 20.0, 0.45 * sr), sr);
+            lastSubLowCut = smLowCut;
+            subCoefsValid = true;
+        }
+        if (!toneValid || std::abs(smLowCut - lastToneLowCut) > 1.0e-4 ||
+            std::abs(smHighCut - lastToneHighCut) > 1.0e-3 || std::abs(smTilt - lastToneTilt) > 1.0e-4) {
+            tone.update(smLowCut, smHighCut, smTilt);
+            lastToneLowCut = smLowCut;
+            lastToneHighCut = smHighCut;
+            lastToneTilt = smTilt;
+            toneValid = true;
+        }
+        if (!scatterValid || std::abs(smDiffusion - lastScatterDiff) > 1.0e-5) {
+            scatter = hba::dsp::KroneckerScattering8::make(smDiffusion);
+            lastScatterDiff = smDiffusion;
+            scatterValid = true;
+        }
+
+        const double envAtk = static_cast<double>(played[ParamId::envAttack]);
+        const double envRel = static_cast<double>(played[ParamId::envRelease]);
+        const double envSens = static_cast<double>(played[ParamId::envSens]);
         const double dopp = std::clamp(static_cast<double>(played[ParamId::doppler]), 0.0, 1.0);
-        const double sizeTau = 0.022 + 0.420 * dopp * dopp;
-        sizeCoef = hba::dsp::onePoleCoef(sizeTau, dt);
+        const double modRate = static_cast<double>(played[ParamId::modRate]);
+        if (!ctrlCoefsValid || envAtk != lastEnvAtk) {
+            const double atkSec = std::max(0.001, envAtk * 0.001);
+            envAtkCoef = hba::dsp::onePoleCoef(atkSec / kFollowerTimeConstants, dt);
+            lastEnvAtk = envAtk;
+        }
+        if (!ctrlCoefsValid || envRel != lastEnvRel) {
+            const double relSec = std::max(0.010, envRel * 0.001);
+            envRelCoef = hba::dsp::onePoleCoef(relSec / kFollowerTimeConstants, dt);
+            lastEnvRel = envRel;
+        }
+        if (!ctrlCoefsValid || envSens != lastEnvSens) {
+            sensGain = hba::dsp::dbToGain(envSens);
+            lastEnvSens = envSens;
+        }
+        if (!ctrlCoefsValid || dopp != lastDoppler) {
+            const double sizeTau = 0.022 + 0.420 * dopp * dopp;
+            sizeCoef = hba::dsp::onePoleCoef(sizeTau, dt);
+            lastDoppler = dopp;
+        }
+        if (!ctrlCoefsValid || modRate != lastModRate) {
+            const double modAngle = hba::dsp::kTwoPi * modRate * dt;
+            lfoStepCos = std::cos(modAngle);
+            lfoStepSin = std::sin(modAngle);
+            lastModRate = modRate;
+        }
+        ctrlCoefsValid = true;
+
         const double doorSec = std::max(0.002, static_cast<double>(played[ParamId::chokeTime]) * 0.001);
         doorStep = dt / doorSec;
 
-        // Quadrature chorus LFO step + gentle periodic renormalization (zero per-sample trig).
-        const double modAngle = hba::dsp::kTwoPi * static_cast<double>(played[ParamId::modRate]) * dt;
-        lfoStepCos = std::cos(modAngle);
-        lfoStepSin = std::sin(modAngle);
+        // First-order Newton renormalization keeps quadrature chorus oscillators unit-length without sqrt.
         for (std::size_t line = 0; line < kFdnLines; ++line) {
-            const double norm = std::hypot(lfoCos[line], lfoSin[line]);
-            if (norm > 1.0e-6) {
-                lfoCos[line] /= norm;
-                lfoSin[line] /= norm;
-            }
+            const double inv = 1.5 - 0.5 * (lfoCos[line] * lfoCos[line] + lfoSin[line] * lfoSin[line]);
+            lfoCos[line] *= inv;
+            lfoSin[line] *= inv;
         }
 
         // Decorrelated stereo shimmer pitch ratios.
         const auto shiftMode = static_cast<ShimmerShift>(played.choice(ParamId::shimmerShift));
-        const auto [rL, rR] = shimmerRatios(shiftMode, smShimmerSpread);
-        shimRatioL = rL;
-        shimRatioR = rR;
+        if (!shimValid || shiftMode != lastShiftMode || std::abs(smShimmerSpread - lastShimSpread) > 1.0e-5) {
+            const auto [rL, rR] = shimmerRatios(shiftMode, smShimmerSpread);
+            shimRatioL = rL;
+            shimRatioR = rR;
+            lastShiftMode = shiftMode;
+            lastShimSpread = smShimmerSpread;
+            shimValid = true;
+        }
 
         // Exact 1st-order Jot multiband absorption shelf + Choke drain per FDN line.
         const bool freezeNow = played.flag(ParamId::freeze);
+        if (!fdnCoefsValid || geomMoved || freezeNow != lastFreeze || std::abs(smSize - lastFdnSize) > 1.0e-5 ||
+            std::abs(smDecay - lastFdnDecay) > 1.0e-3 || std::abs(smDecayTilt - lastFdnDecayTilt) > 1.0e-5) {
+            for (std::size_t line = 0; line < kFdnLines; ++line) {
+                const double delaySec = std::max(0.0025, smLineBaseMs[line] * smSize * 0.001);
+                fdnShelfCoefs[line] = JotShelfCoefs::make(delaySec, smDecay * 0.001, smDecayTilt, freezeNow, sr);
+            }
+            lastFreeze = freezeNow;
+            lastFdnSize = smSize;
+            lastFdnDecay = smDecay;
+            lastFdnDecayTilt = smDecayTilt;
+            fdnCoefsValid = true;
+        }
         const bool chokeNow = effectiveChokeNow(played);
-        for (std::size_t line = 0; line < kFdnLines; ++line) {
-            const double delaySec = std::max(0.0025, smLineBaseMs[line] * smSize * 0.001);
-            fdnShelfCoefs[line] = JotShelfCoefs::make(delaySec, smDecay * 0.001, smDecayTilt, freezeNow, sr);
-            fdnChokeDrain[line] = chokeNow ? std::pow(0.0005, delaySec / std::max(0.015, doorSec * 2.0)) : 1.0;
+        if (!fdnChokeValid || chokeNow != lastChokeNow ||
+            (chokeNow && (geomMoved || std::abs(smSize - lastChokeSize) > 1.0e-5 ||
+                          std::abs(doorSec - lastChokeDoorSec) > 1.0e-5))) {
+            if (!chokeNow) {
+                fdnChokeDrain.fill(1.0);
+            } else {
+                const double denom = std::max(0.015, doorSec * 2.0);
+                for (std::size_t line = 0; line < kFdnLines; ++line) {
+                    const double delaySec = std::max(0.0025, smLineBaseMs[line] * smSize * 0.001);
+                    fdnChokeDrain[line] = std::pow(0.0005, delaySec / denom);
+                }
+            }
+            lastChokeNow = chokeNow;
+            lastChokeSize = smSize;
+            lastChokeDoorSec = doorSec;
+            fdnChokeValid = true;
         }
     }
 };
@@ -525,8 +619,8 @@ void Engine::noteOn(int midiNote) noexcept AP_NONBLOCKING {
 }
 
 void Engine::noteOff(int midiNote) noexcept AP_NONBLOCKING {
-    impl_->notes.erase(std::clamp(midiNote, 0, 127));
-    if (impl_->notes.count > 0) {
+    impl_->notes.remove(std::clamp(midiNote, 0, 127));
+    if (!impl_->notes.empty()) {
         impl_->lastNote = impl_->notes.top();
         impl_->targetNote = static_cast<double>(impl_->lastNote);
     } else if (impl_->noteGate) {
@@ -548,8 +642,11 @@ void Engine::setAftertouch(float norm01) noexcept AP_NONBLOCKING {
     impl_->aftertouch = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
 }
 void Engine::allNotesOff() noexcept AP_NONBLOCKING {
-    impl_->notes.reset();
-    impl_->noteGate = false;
+    impl_->notes.clear();
+    if (impl_->noteGate) {
+        impl_->noteGate = false;
+        impl_->releaseNotePpq = impl_->noteAgeQuarters;
+    }
 }
 
 int Engine::latencySamples() const noexcept AP_NONBLOCKING { return impl_->limiter.latency(); }
@@ -613,10 +710,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
     auto& d = *impl_;
     const double dt = d.dt;
-    const double smoothFast = hba::dsp::onePoleCoef(0.012, dt);
-    const double smoothSlow = hba::dsp::onePoleCoef(0.035, dt);
-    const double rmsCoef = hba::dsp::onePoleCoef(0.025, dt);
-    const double dcCoef = std::exp(-hba::dsp::kTwoPi * 18.0 * dt);
+    const double smoothFast = d.smoothFast;
+    const double smoothSlow = d.smoothSlow;
+    const double rmsCoef = d.rmsCoef;
+    const double dcCoef = d.dcCoef;
 
     double inPeakL = 0.0, inPeakR = 0.0;
     double outPeakL = 0.0, outPeakR = 0.0;
@@ -857,8 +954,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         wetL = evalBusDrive(wetL, d.smDrive);
         wetR = evalBusDrive(wetR, d.smDrive);
 
-        // Wet Tone stage (exact bilinear LR4 HP + SVF LP + 1 kHz Tilt).
-        d.tone.update(d.smLowCut, d.smHighCut, d.smTilt);
+        // Wet Tone stage (exact bilinear LR4 HP + SVF LP + 1 kHz Tilt; coefficients updated at control rate).
         wetL = d.tone.processChannel(0, wetL);
         wetR = d.tone.processChannel(1, wetR);
 

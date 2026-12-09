@@ -15,7 +15,14 @@ PluginProcessor::PluginProcessor()
       state(*this, nullptr, "Tessera", makeParameterLayout()), values_(state),
       curves(state, defaultModCurves(), "TesseraCurves", false), modulation(state), samples(state, engine_),
       presets(state, curves, modulation) {
-    renderQuality.onChange = [this] { bouncer.invalidate(); };
+    renderQuality.onChange = [this] {
+        bouncer.invalidate();
+        if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+            mm == nullptr || mm->isThisTheMessageThread())
+            syncQualityLatency();
+        else
+            triggerAsyncUpdate();
+    };
     state.addParameterListener("quality", this);
 }
 
@@ -33,7 +40,7 @@ void PluginProcessor::syncQualityLatency() {
 
 void PluginProcessor::parameterChanged(const juce::String&, float) {
     if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
-        mm != nullptr && mm->isThisTheMessageThread())
+        mm == nullptr || mm->isThisTheMessageThread())
         handleAsyncUpdate();
     else
         triggerAsyncUpdate();
@@ -97,13 +104,17 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
         void onNoteOff(int note) noexcept { engine.noteOff(note, member > 0 ? member : 1); }
         void onPitchBend(float semitones) noexcept {
             if (member > 0) {
+                engine.setMemberBendRange(memberBendDiv);
                 engine.setChannelPitchBend(member, std::clamp(semitones / memberBendDiv, -1.0f, 1.0f));
             } else {
                 expr.pitchBend = std::clamp(semitones / bendDiv, -1.0f, 1.0f);
                 engine.setChannelPitchBend(1, expr.pitchBend);
             }
         }
-        void onPitchBendRange(float) noexcept {}
+        void onPitchBendRange(float semitones) noexcept {
+            if (member > 0)
+                engine.setMemberBendRange(semitones);
+        }
         void onModWheel(float norm01) noexcept { expr.modWheel = std::clamp(norm01, 0.0f, 1.0f); }
         void onSustain(bool down) noexcept { expr.sustain = down; }
         void onTimbre(float norm01) noexcept {
@@ -120,7 +131,9 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
             else
                 expr.pressure = p;
         }
-        void onPolyAftertouch(int, float norm01) noexcept { onChannelPressure(norm01); }
+        void onPolyAftertouch(int note, float norm01) noexcept {
+            engine.setNotePressure(note, std::clamp(norm01, 0.0f, 1.0f));
+        }
         void onResetControllers() noexcept {
             if (member > 0) {
                 engine.setChannelPitchBend(member, 0.0f);
@@ -221,13 +234,28 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     auto tree = juce::ValueTree::fromXml(*xml);
     if (!tree.isValid())
         return;
+    for (const auto& s : kParams) {
+        const juce::String key(s.key.data(), s.key.size());
+        if (!tree.getChildWithProperty("id", key).isValid()) {
+            juce::ValueTree child("PARAM");
+            child.setProperty("id", key, nullptr);
+            child.setProperty("value", s.def, nullptr);
+            tree.appendChild(child, nullptr);
+        }
+    }
     state.replaceState(tree);
     learn_.restore(state.state);
     curves.reloadFromState();
     modulation.reloadFromState();
     samples.reloadFromState();
     presets.reloadFromState();
+    history = {};
     bouncer.invalidate();
+    if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+        mm == nullptr || mm->isThisTheMessageThread())
+        syncQualityLatency();
+    else
+        triggerAsyncUpdate();
 }
 
 } // namespace ts

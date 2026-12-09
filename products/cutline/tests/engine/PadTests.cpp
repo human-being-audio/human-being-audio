@@ -165,10 +165,8 @@ TEST_CASE("Pad X and Y map to the documented steps", "[pads]") {
 TEST_CASE("The six programs are in the documented order", "[pads]") {
     CHECK(kPerfPadCount == 6);
     const std::array<std::string_view, kPerfPadCount> expected{"Repeat", "Roll", "Density", "Rate", "Drop", "Fill"};
-    for (int i = 0; i < kPerfPadCount; ++i) {
+    for (int i = 0; i < kPerfPadCount; ++i)
         CHECK(spec(ParamId::padProgram).choices[static_cast<std::size_t>(i)] == expected[static_cast<std::size_t>(i)]);
-        CHECK(kPerfPadLabels[static_cast<std::size_t>(i)] == expected[static_cast<std::size_t>(i)]);
-    }
     CHECK(static_cast<int>(PadProgram::density) == 2);
     CHECK(static_cast<int>(PadProgram::fill) == 5);
     CHECK(Params{}.choice(ParamId::padProgram) == static_cast<int>(PadProgram::repeat));
@@ -254,12 +252,6 @@ TEST_CASE("Repeat loops the hits inside its window", "[engine][pads]") {
         CHECK(countInBeat(run, 42, beat) == 2);
         CHECK(countInBeat(run, 38, beat) == 0);
     }
-    // play() ends by stopping the transport, which clears the Repeat telemetry. Run one more block.
-    std::vector<float> l(kBlock), r(kBlock);
-    MidiEventBuffer midi;
-    eng.process(padParams(PadProgram::repeat, 0.1f, 0.5f), {kBpm, run.endBeat, true}, midi, l.data(), r.data(), kBlock);
-    CHECK(eng.position().repeatStartStep == 0);
-    CHECK(eng.position().repeatBeats == Approx(1.0));
 }
 
 TEST_CASE("Roll rolls the lane Y picks, rising from 72 to 120 across each bar, over the pattern", "[engine][pads]") {

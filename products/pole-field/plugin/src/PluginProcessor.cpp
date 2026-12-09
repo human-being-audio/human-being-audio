@@ -200,7 +200,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.setImprint(audioImprint_);
 
     const Transport blockStart = readTransport();
-    const double quartersPerSample = blockStart.bpm / 60.0 / sampleRate_;
+    const double clampedBpm = std::clamp(blockStart.bpm, 20.0, 400.0);
+    const double quartersPerSample = clampedBpm / 60.0 / sampleRate_;
     const int maxChunk = static_cast<int>(std::min({monoScratchR_.size(), inScratchL_.size(), inScratchR_.size()}));
     if (maxChunk <= 0) {
         buffer.clear();

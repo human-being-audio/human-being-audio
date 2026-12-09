@@ -2,6 +2,7 @@
 #include "pv/resonator.h"
 
 #include <hba/dsp/biquad.h>
+#include <hba/dsp/svf_response.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -73,29 +74,40 @@ void buildModes(const Voices& voices, const LatticeShape& shape, double sampleRa
     const int count = std::clamp(voices.count, 0, kMaxVoices);
     out.count = count * kMaxPartials;
     const double weight = count > 0 ? 1.0 / std::sqrt(static_cast<double>(count)) : 0.0;
+    std::array<double, kMaxPartials> ratios{};
+    std::array<double, kMaxPartials> fades{};
+    std::array<double, kMaxPartials> pGains{};
+    for (int n = 1; n <= kMaxPartials; ++n) {
+        const auto idx = static_cast<std::size_t>(n - 1);
+        const double r = partialRatio(shape.series, n, shape.stretch);
+        const double f = partialFade(n, shape.partials);
+        ratios[idx] = r;
+        fades[idx] = f;
+        pGains[idx] = f > 0.0 ? (kExcite * weight * partialGain(r, shape.tiltDb) * f) : 0.0;
+    }
+    const double maxHz = kModeTopRatio * fs;
+    const double invFs = 1.0 / fs;
     for (int v = 0; v < count; ++v) {
         const Voice& voice = voices.voice[static_cast<std::size_t>(v)];
         for (int n = 1; n <= kMaxPartials; ++n) {
+            const auto pIdx = static_cast<std::size_t>(n - 1);
             const int slot = v * kMaxPartials + (n - 1);
             Mode& m = out.mode[static_cast<std::size_t>(slot)];
-            const double ratio = partialRatio(shape.series, n, shape.stretch);
             m.voice = v;
             m.partial = n;
-            m.hz = voice.hz * ratio;
-            const double fade = partialFade(n, shape.partials);
-            if (m.hz >= kModeTopRatio * fs || m.hz < 20.0 || fade <= 0.0) {
-                m.hz = std::clamp(m.hz, 20.0, kModeTopRatio * fs);
-                m.g = std::tan(kPi * m.hz / fs);
+            m.hz = voice.hz * ratios[pIdx];
+            if (m.hz >= maxHz || m.hz < 20.0 || fades[pIdx] <= 0.0) {
+                m.hz = std::clamp(m.hz, 20.0, maxHz);
+                m.g = 0.1;
                 m.k = m.kOut = 1.0;
                 m.gainL = m.gainR = 0.0;
                 continue;
             }
             const double ring = modeT60Seconds(m.hz, shape.decayMs, shape.damp);
-            const double t60 = shape.frozen ? kFreezeT60Seconds : ring;
-            m.g = std::tan(kPi * m.hz / fs);
-            m.k = svfKForT60(m.hz, t60, fs);
-            m.kOut = svfKForT60(m.hz, ring, fs);
-            const double gain = kExcite * weight * modeLoudness(ring) * partialGain(ratio, shape.tiltDb) * fade;
+            m.g = std::tan(kPi * m.hz * invFs);
+            m.kOut = svfKForT60WithG(m.g, ring, fs);
+            m.k = shape.frozen ? svfKForT60WithG(m.g, kFreezeT60Seconds, fs) : m.kOut;
+            const double gain = pGains[pIdx] * modeLoudness(ring);
             const double side = partialSide(voice, v, n, shape.width);
             const PanGains pan = panGains(spunPan(side, slot, shape.spin, shape.spinCycles));
             m.gainL = gain * pan.left;
@@ -389,25 +401,12 @@ std::string vowelName(double vowel) {
     return buf;
 }
 
-namespace {
-std::complex<double> butterworthS(double hz, double cutoff, double sampleRate) {
-    const double fs = std::max(sampleRate, 8000.0);
-    const double ratio =
-        std::tan(kPi * std::min(hz, 0.4999999 * fs) / fs) / std::tan(kPi * std::clamp(cutoff, 1.0, 0.49 * fs) / fs);
-    return {0.0, ratio};
-}
-} // namespace
-
 std::complex<double> crossoverLow(double hz, double cutoff, double sampleRate) noexcept {
-    const auto s = butterworthS(hz, cutoff, sampleRate);
-    const auto b = 1.0 / (s * s + std::numbers::sqrt2 * s + 1.0);
-    return b * b;
+    return hba::dsp::response::lr4Lp(hz, cutoff, sampleRate);
 }
 
 std::complex<double> crossoverHigh(double hz, double cutoff, double sampleRate) noexcept {
-    const auto s = butterworthS(hz, cutoff, sampleRate);
-    const auto b = s * s / (s * s + std::numbers::sqrt2 * s + 1.0);
-    return b * b;
+    return hba::dsp::response::lr4Hp(hz, cutoff, sampleRate);
 }
 
 int barkBandOf(double hz) noexcept PV_NONBLOCKING {
@@ -428,13 +427,16 @@ std::complex<double> combTameResponse(double focusHz, double select, double cutD
 
 namespace pv {
 
-double combTameGain(double focusHz, double select, double cutDb, double hz, double sampleRate) noexcept PV_NONBLOCKING {
-    const auto c = hba::dsp::BiquadCoefs::peak(focusHz, combTameQ(select), -cutDb, sampleRate);
+double combTameGain(const hba::dsp::BiquadCoefs& c, double hz, double sampleRate) noexcept PV_NONBLOCKING {
     const double w = 2.0 * std::numbers::pi * hz / std::max(sampleRate, 8000.0);
     const double c1 = std::cos(w), c2 = std::cos(2.0 * w), s1 = std::sin(w), s2 = std::sin(2.0 * w);
     const double nr = c.b0 + c.b1 * c1 + c.b2 * c2, ni = -(c.b1 * s1 + c.b2 * s2);
     const double dr = 1.0 + c.a1 * c1 + c.a2 * c2, di = -(c.a1 * s1 + c.a2 * s2);
     return std::sqrt((nr * nr + ni * ni) / std::max(dr * dr + di * di, 1.0e-30));
+}
+
+double combTameGain(double focusHz, double select, double cutDb, double hz, double sampleRate) noexcept PV_NONBLOCKING {
+    return combTameGain(hba::dsp::BiquadCoefs::peak(focusHz, combTameQ(select), -cutDb, sampleRate), hz, sampleRate);
 }
 
 } // namespace pv

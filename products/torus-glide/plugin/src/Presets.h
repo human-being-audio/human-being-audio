@@ -10,6 +10,7 @@
 #include <hba/host/preset_save.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <atomic>
 #include <memory>
 #include <optional>
 #include <string>
@@ -42,6 +43,10 @@ class Presets {
     // imports one only then (HostPrograms::readerOf).
     static std::optional<PresetData> parseUser(std::string_view json);
     void scanPresets();
+    void setPackGuard(std::atomic<bool>* suppressPack, std::atomic<int>* pendingPack) noexcept {
+        suppressPack_ = suppressPack;
+        pendingPack_ = pendingPack;
+    }
 
   private:
     void applyPreset(const PresetData& data, int index);
@@ -51,6 +56,8 @@ class Presets {
     CurveStore& curves_;
     MatrixStore& matrix_;
     RouteStore& routes_;
+    std::atomic<bool>* suppressPack_ = nullptr;
+    std::atomic<int>* pendingPack_ = nullptr;
     std::vector<PresetData> presets_;
     int currentIndex_ = 0;
     std::string currentName_;

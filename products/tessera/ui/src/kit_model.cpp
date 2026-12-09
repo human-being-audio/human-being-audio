@@ -45,6 +45,7 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
             p.skew = s.skew;
             p.unit = hba::core::unitSymbol(s.unit);
             p.choices = s.choices;
+            p.mutate = s.mutate;
             p.description = hba::core::describe(kParamHelp, s.key);
         }
         const auto engrave = [&t](ParamId id, float major, float minor, float pxPerUnit = 0.0f) {
@@ -58,30 +59,6 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
         engrave(ParamId::grainPitch, 12.0f, 2.0f);
         for (int m = 0; m < kModCount; ++m)
             engrave(modParam(m, ModField::phase), 90.0f, 15.0f, 1.2f);
-
-        // Musical Mutate reaches (never moves Output, Sub level, Voicing, Quality, Source, Macros, Freeze, Touch, or
-        // Mod depths).
-        const auto mut = [&t](ParamId id, float share) { t[static_cast<std::size_t>(id)].mutate = share; };
-        mut(ParamId::cursorX, 0.42f);
-        mut(ParamId::cursorY, 0.42f);
-        mut(ParamId::radius, 0.35f);
-        mut(ParamId::orbitRate, 0.32f);
-        mut(ParamId::orbitDepth, 0.36f);
-        mut(ParamId::grainSizeMs, 0.35f);
-        mut(ParamId::density, 0.32f);
-        mut(ParamId::smoothness, 0.32f);
-        mut(ParamId::shimmer, 0.30f);
-        mut(ParamId::stereoSpread, 0.35f);
-        mut(ParamId::attackSnap, 0.30f);
-        mut(ParamId::jitter, 0.28f);
-        mut(ParamId::filterCutoff, 0.34f);
-        mut(ParamId::filterRes, 0.28f);
-        mut(ParamId::filterShape, 0.35f);
-        mut(ParamId::filterEnvAmt, 0.32f);
-        mut(ParamId::warmth, 0.28f);
-        mut(ParamId::haloDecay, 0.34f);
-        mut(ParamId::haloDamp, 0.32f);
-        mut(ParamId::haloShimmer, 0.32f);
         return t;
     }();
     return table;
@@ -279,7 +256,7 @@ std::optional<float> Model::moved(int param, float base, float sum) const {
 std::string_view Model::destGroup(int param) const { return groupOf(static_cast<ParamId>(param)); }
 
 std::vector<std::string> Model::destGroupOrder() const {
-    return {"Terrain", "Grain", "Filter", "Sub", "Envelopes", "Halo", "Output", "Motion"};
+    return {"Terrain", "Grain", "Filter", "Envelopes", "Halo", "Voicing", "Output", "Motion"};
 }
 
 hba::kit::Route Model::route(int slot) const {

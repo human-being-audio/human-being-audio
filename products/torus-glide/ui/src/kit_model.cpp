@@ -21,29 +21,6 @@ namespace tg::ui {
 
 namespace {
 
-// Quality names the factor it runs, as every kit product's does; Möbius has its umlaut on screen.
-constexpr std::array<std::string_view, 3> kQualityLabels{"2\xc3\x97", "4\xc3\x97", "8\xc3\x97"};
-constexpr std::array<std::string_view, 3> kModeLabels{"Spiral", "Copedent",
-                                                      "M\xc3\xb6"
-                                                      "bius"};
-constexpr std::array<std::string_view, kPadProgramCount> kWorldLabels{"Spiral",
-                                                                      "M\xc3\xb6"
-                                                                      "bius",
-                                                                      "Copedent",
-                                                                      "Abyss",
-                                                                      "Risset",
-                                                                      "Void"};
-constexpr std::array<std::string_view, 8> kPackLabels{"Phrygian Tension",
-                                                      "Unison Bloom",
-                                                      "Neo-Riemann PLR",
-                                                      "Neuro Cluster",
-                                                      "Slide Steel Dark",
-                                                      "Quartal Drift",
-                                                      "M\xc3\xb6"
-                                                      "bius Dim7",
-                                                      "M\xc3\xb6"
-                                                      "bius Whole-Tone"};
-
 hba::kit::Kind kindOf(ParamKind k) {
     switch (k) {
     case ParamKind::toggle:
@@ -83,10 +60,6 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
         engrave(ParamId::outputDb, 6.0f, 1.0f);
         for (int m = 0; m < kModCount; ++m)
             engrave(modParam(m, ModField::phase), 90.0f, 15.0f, 1.2f);
-        t[static_cast<std::size_t>(ParamId::quality)].choices = kQualityLabels;
-        t[static_cast<std::size_t>(ParamId::mode)].choices = kModeLabels;
-        t[static_cast<std::size_t>(ParamId::padProgram)].choices = kWorldLabels;
-        t[static_cast<std::size_t>(ParamId::voicingPack)].choices = kPackLabels;
         return t;
     }();
     return table;
@@ -301,8 +274,8 @@ std::string Model::format(int id, float real) const {
 std::optional<float> Model::parse(int id, std::string_view text) const {
     const auto pid = static_cast<ParamId>(std::clamp(id, 0, static_cast<int>(kParamCount) - 1));
     if (pid == ParamId::quality) {
-        for (std::size_t i = 0; i < kQualityLabels.size(); ++i)
-            if (text == kQualityLabels[i] || (!text.empty() && text[0] == "248"[i]))
+        for (std::size_t i = 0; i < choices::quality.size(); ++i)
+            if (text == choices::quality[i] || (!text.empty() && text[0] == "248"[i]))
                 return static_cast<float>(i);
     }
     return parseValueText(spec(pid), text);

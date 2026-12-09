@@ -717,7 +717,6 @@ std::unique_ptr<Page> makeGroove(Context& ctx) {
 
 std::unique_ptr<Page> makeMotion(Context& ctx, int m) {
     const auto field = [m](MotionField f) { return motionParam(m, f); };
-    const std::string name = "Motion " + std::to_string(m + 1);
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  " + std::string(m == 0 ? "1" : "2"), [&ctx, field] {
         return hba::kit::choiceName(ctx, static_cast<int>(field(MotionField::shape)));
     });

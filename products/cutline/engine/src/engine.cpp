@@ -143,6 +143,7 @@ bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, 
     for (auto& slot : active) {
         if (slot.active && slot.channel == ch && slot.note == noteNum) {
             outMidi.pushCritical(MidiEvent::noteOff(offset, ch, slot.note));
+            audition.noteOff(slot.note);
             slot.active = false;
         }
     }
@@ -162,6 +163,7 @@ bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, 
         }
         auto& victim = active[static_cast<std::size_t>(chosen)];
         outMidi.pushCritical(MidiEvent::noteOff(offset, victim.channel, victim.note));
+        audition.noteOff(victim.note);
         victim.active = false;
     }
 
@@ -181,10 +183,12 @@ bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, 
         const float f = static_cast<float>(clampedVel) / 127.0f;
         laneFlashes[static_cast<std::size_t>(laneHint)] = std::max(laneFlashes[static_cast<std::size_t>(laneHint)], f);
     }
-    if (isDrum)
-        audition.triggerDrumLane(laneHint >= 0 ? laneHint : 0, clampedVel);
-    else
-        audition.noteOn(noteNum, clampedVel);
+    if (auditionEnabled) {
+        if (isDrum)
+            audition.triggerDrumLane(laneHint >= 0 ? laneHint : 0, clampedVel);
+        else
+            audition.noteOn(noteNum, clampedVel);
+    }
     return true;
 }
 
@@ -726,6 +730,7 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
     readModulation(input, routes, curves, transport.ppq, lastMotion, mod);
     lastMotion = mod.motion;
     const Params& params = mod.played;
+    auditionEnabled = params.on(ParamId::audition) && left != nullptr;
     playStrikes(params, outMidi);
 
     const float flashDecay = static_cast<float>(std::exp(-static_cast<double>(numSamples) / (0.115 * sampleRate)));
@@ -879,8 +884,6 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
         pos.barInPattern = floorMod(absBar, patternBars(pattern()));
         pos.stepInBar = std::clamp(static_cast<int>(std::floor(inBar * 4.0)), 0, kStepsPerBar - 1);
         pos.fillLive = fillLive;
-        pos.repeatStartStep = -1;
-        pos.repeatBeats = 0.0;
         pos.density = part.density;
         pos.dynamics = part.dynamics;
         pos.velocity = part.velocity;
@@ -949,26 +952,33 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
     }
 
     const Block b = makeBlock(engaged, activeProg, windowStart, windowEnd);
-    // The fill latches are keyed by bar in rate-scaled time, so a bar decided at one rate says nothing about the bar
-    // with the same number at another.
-    if (b.rate != lastBlockRate) {
-        fillLatch = {};
-        lastBlockRate = b.rate;
-    }
-    {
-        const auto absBar = static_cast<std::int64_t>(std::floor(windowStart * b.rate / 4.0));
-        updatePosition(b, isDrum && windowStart >= kTimelineStart &&
-                              fillActiveFor(pattern(), absBar, b.fillNow, everyBars, windowEnd * b.rate, b.beatsPerMs));
-    }
+    const auto syncRate = [&](double rate) noexcept CL_NONBLOCKING {
+        // The fill latches are keyed by bar in rate-scaled time, so a bar decided at one rate says nothing about the
+        // bar with the same number at another.
+        if (rate != lastBlockRate) {
+            fillLatch = {};
+            lastBlockRate = rate;
+        }
+    };
 
     // This block's notes, then every note-off in time order. When a pad commits inside the block, what played
     // before it (the pattern, or the previous program) keeps the part of the block before the switch point.
     blockHitCount = 0;
     if (padCommitted && padAt > windowStart) {
-        playBlock(makeBlock(engagedBefore, progBefore, windowStart, padAt));
-        playBlock(makeBlock(true, activeProg, padAt, windowEnd));
+        const Block pre = makeBlock(engagedBefore, progBefore, windowStart, padAt);
+        syncRate(pre.rate);
+        playBlock(pre);
+        const Block post = makeBlock(true, activeProg, padAt, windowEnd);
+        syncRate(post.rate);
+        playBlock(post);
     } else {
+        syncRate(b.rate);
         playBlock(b);
+    }
+    {
+        const auto absBar = static_cast<std::int64_t>(std::floor(windowStart * b.rate / 4.0));
+        updatePosition(b, isDrum && windowStart >= kTimelineStart &&
+                              fillActiveFor(pattern(), absBar, b.fillNow, everyBars, windowEnd * b.rate, b.beatsPerMs));
     }
     emitBlockHits(b, silenceAt, outMidi);
 
@@ -1026,7 +1036,8 @@ void Engine::Impl::playStrikes(const Params& params, MidiEventBuffer& outMidi) n
         strike.note = note;
         if (outMidi.push(MidiEvent::noteOn(0, 1, strike.note, velocity))) {
             strike.samplesLeft = static_cast<int>(std::lround(0.12 * sampleRate));
-            audition.triggerDrumLane(lane, velocity);
+            if (auditionEnabled)
+                audition.triggerDrumLane(lane, velocity);
             laneFlashes[static_cast<std::size_t>(lane)] = static_cast<float>(velocity) / 127.0f;
         }
     }
@@ -1074,6 +1085,14 @@ void Engine::Impl::renderAuditionAudio(const Params& params, float* left, float*
     if (left == nullptr || numSamples <= 0)
         return;
     const bool enabled = params.on(ParamId::audition);
+    if (!enabled && audition.isSilent()) {
+        for (int i = 0; i < numSamples; ++i)
+            left[i] = 0.0f;
+        if (right != nullptr)
+            for (int i = 0; i < numSamples; ++i)
+                right[i] = 0.0f;
+        return;
+    }
     const double targetGain = enabled ? hba::dsp::dbToGain(static_cast<double>(params[ParamId::auditionGain])) : 0.0;
     for (int i = 0; i < numSamples; ++i) {
         float l = 0.0f, r = 0.0f;

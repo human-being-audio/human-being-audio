@@ -36,11 +36,6 @@ struct Motion {
 
 using ModConfigs = hba::core::ModConfigs<Motion>;
 
-// The modulators as shared lanes, from the parameters (as set, or as the routes move them).
-inline ModConfigs modConfigs(const Params& params) noexcept PF_NONBLOCKING {
-    return hba::core::modConfigs<Motion>(params);
-}
-
 // A modulator's time as played (what the editor draws its grid, timeline and playhead from).
 inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept PF_NONBLOCKING {
     return hba::core::modTime<Motion>(params, mod);

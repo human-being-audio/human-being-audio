@@ -28,7 +28,7 @@ lc::PhraseReport forecastPhrase(const ForecastInput& in, PhraseCarry* next) {
     origin.bpm = in.bpm;
     origin.freeSec = in.freeSec;
     origin.seed = base.seed;
-    const BlockSources sources{in.params, in.routes, in.curves, in.mods, in.live};
+    const BlockSources sources{in.params, in.routes, in.curves, in.live};
 
     struct Scratch {
         PhrasePlanner planner;

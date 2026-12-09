@@ -22,8 +22,10 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
     hba::kit::MacroBarStatus status;
     status.key = [&context] {
         const auto& v = context.model.visuals();
-        return static_cast<float>(v.chord.mask) * 0.37f + static_cast<float>(v.chord.root) * 7.0f +
-               static_cast<float>(v.slot) * 13.0f + (v.midiChord ? 0.5f : 0.0f) +
+        const int slot = choiceOf(context, ParamId::chord);
+        const Chord shown = v.voiceCount > 0 ? v.chord : context.model.chords()[static_cast<std::size_t>(slot)];
+        return static_cast<float>(shown.mask) * 0.37f + static_cast<float>(shown.root) * 7.0f +
+               static_cast<float>(v.slot) * 13.0f + static_cast<float>(slot) * 23.0f + (v.midiChord ? 0.5f : 0.0f) +
                context.model.get(ParamId::quality) * 3.0f + context.model.get(ParamId::glideMs) * 0.11f +
                context.model.get(ParamId::octave) * 17.0f;
     };

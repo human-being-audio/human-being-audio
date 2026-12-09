@@ -4,8 +4,10 @@ add_library(ln_core STATIC
     include/ln/modulation.h
     include/ln/modulators.h
     include/ln/nonblocking.h
+    include/ln/param_help.h
     include/ln/params.h
     include/ln/preset.h
+    include/ln/renamed.h
     src/modulation.cpp
     src/params.cpp
     src/preset.cpp)

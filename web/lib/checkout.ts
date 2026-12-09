@@ -316,6 +316,7 @@ export const storeUnavailable = (item: StoreItem): Response =>
     ].join("\n")}\n`,
     {
       headers: {
+        "Cache-Control": "no-store",
         "Content-Type": "text/plain; charset=utf-8",
         "Retry-After": "300",
       },

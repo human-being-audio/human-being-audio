@@ -9,6 +9,7 @@
 #include "cd/engine.h"
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/note_stack.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/effect_buses.h>
@@ -34,6 +35,7 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
+    void reset() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
@@ -116,7 +118,7 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     hba::host::MidiExpressionParser midiParser_{2.0f};
     MidiState midiState_{};
-    int heldNotes_ = 0;
+    hba::dsp::NoteStack notes_{};
     int blockSize_ = 512;
     double standalonePpq_ = 0.0;
     ModCurves audioCurves_ = defaultModCurves();

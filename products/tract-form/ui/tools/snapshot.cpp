@@ -33,6 +33,10 @@ int main(int argc, char** argv) {
         shell.openOffscreen(tf::ui::kDefaultWidth, tf::ui::kDefaultHeight);
         shell.advance(30);
         std::ifstream in(argv[2]);
+        if (!in) {
+            std::fprintf(stderr, "cannot open script: %s\n", argv[2]);
+            return 2;
+        }
         hba::kit::ScriptHooks hooks;
         hooks.focus = [&editor](int page, int tab) { editor.setFocus(page, tab); };
         hooks.note = [&model](bool on) { model.note(on); };

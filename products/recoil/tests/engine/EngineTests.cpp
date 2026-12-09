@@ -217,6 +217,45 @@ TEST_CASE("Engine: reported tailSeconds covers measured -90 dBFS decay at longes
     const double measured = static_cast<double>(lastAbove) / kSr;
     INFO("measured tail = " << measured << " s, reported = " << reportedTail << " s");
     CHECK(reportedTail >= measured);
+
+    // Dry ReleaseMode::ring tail check (spaceMix = 0): tailSeconds must cover ringEnv decay to -90 dBFS.
+    rc::Engine ringEng;
+    ringEng.prepare(kSr, 128);
+    rc::Params rp = rc::Params::defaults();
+    rp[rc::ParamId::trigger] = static_cast<float>(rc::TriggerMode::perform);
+    rp[rc::ParamId::source] = static_cast<float>(rc::SourceMode::internal);
+    rp[rc::ParamId::releaseMode] = static_cast<float>(rc::ReleaseMode::ring);
+    rp[rc::ParamId::span] = 1.0f; // 1/2 beat (~0.214 s at 140 BPM)
+    rp[rc::ParamId::spaceMix] = 0.0f;
+    rp[rc::ParamId::mix] = 1.0f;
+    rp[rc::ParamId::fire] = 1.0f;
+    const double ringTail = ringEng.tailSeconds(rp, routes);
+    CHECK(ringTail >= 1.05);
+    // Run long enough to finish the 1/2-beat phrase and trigger Beat-1 Ring, then release fire.
+    constexpr int kRingExcite = 10500;
+    std::vector<float> rl(kRingExcite, 0.0f), rr(kRingExcite, 0.0f);
+    for (int pos = 0; pos < kRingExcite; pos += 128) {
+        const int n = std::min(128, kRingExcite - pos);
+        ringEng.process(rp, {140.0, static_cast<double>(pos) * 140.0 / 60.0 / kSr, true}, rl.data() + pos,
+                        rr.data() + pos, n);
+    }
+    rp[rc::ParamId::fire] = 0.0f;
+    const int rTailFrames = static_cast<int>(kSr * 2.0);
+    std::vector<float> rtl(static_cast<std::size_t>(rTailFrames), 0.0f);
+    std::vector<float> rtr(static_cast<std::size_t>(rTailFrames), 0.0f);
+    for (int pos = 0; pos < rTailFrames; pos += 128) {
+        const int n = std::min(128, rTailFrames - pos);
+        ringEng.process(rp, {140.0, 0.0, false}, rtl.data() + pos, rtr.data() + pos, n);
+    }
+    int rLastAbove = 0;
+    for (int i = 0; i < rTailFrames; ++i) {
+        if (std::abs(rtl[static_cast<std::size_t>(i)]) > kNeg90Db ||
+            std::abs(rtr[static_cast<std::size_t>(i)]) > kNeg90Db)
+            rLastAbove = i;
+    }
+    const double ringMeasured = static_cast<double>(rLastAbove) / kSr;
+    INFO("ring measured tail = " << ringMeasured << " s, reported = " << ringTail << " s");
+    CHECK(ringTail >= ringMeasured);
 }
 
 TEST_CASE("Engine: live audio capture ring latches incoming breakbeat and respects Freeze", "[engine]") {

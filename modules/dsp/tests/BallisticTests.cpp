@@ -171,3 +171,32 @@ TEST_CASE("BallisticSolver: sample-rate invariance and preview monotonicity", "[
     CHECK(fusionAmountForHz(30.0) < 0.75);
     CHECK(fusionAmountForHz(80.0) == Catch::Approx(1.0));
 }
+
+TEST_CASE("BallisticSolver: switching into reverse gravity mid-flight latches anti-gravity deceleration",
+          "[dsp][ballistic]") {
+    BallisticSolver solver;
+    solver.prepare(48000.0);
+    BallisticParams p{};
+    p.shape = BallisticShape::accel;
+    p.startHz = 8.0;
+    p.targetHz = 110.0;
+    p.curve = -0.65;
+    p.apex = 0.70;
+    solver.launch(48000, p);
+    for (int i = 0; i < 4800; ++i)
+        (void)solver.step(p);
+
+    // Switch accel -> stutter -> gravity with negative curve: must latch reverse gravity (hold near f1 early, slow
+    // late).
+    p.shape = BallisticShape::stutter;
+    for (int i = 0; i < 2400; ++i)
+        (void)solver.step(p);
+
+    p.shape = BallisticShape::gravity;
+    BallisticStep early{};
+    for (int i = 0; i < 2400; ++i)
+        early = solver.step(p);
+    // At u = 0.20 < hold = 0.30, reverse gravity holds near targetHz (110 Hz); forward gravity would still be ramping
+    // well below 30 Hz.
+    CHECK(early.instHz > 90.0);
+}

@@ -34,8 +34,10 @@ inline hba::kit::Voicing voicing() {
     return v;
 }
 
-std::unique_ptr<Panel> makeStage(Context& context);
-std::unique_ptr<Panel> makeDeck(Context& context);
+class Pictured;
+
+std::unique_ptr<Panel> makeStage(Context& context, std::shared_ptr<Pictured> pictured);
+std::unique_ptr<Panel> makeDeck(Context& context, std::shared_ptr<Pictured> pictured);
 std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context);
 std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context);
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout);

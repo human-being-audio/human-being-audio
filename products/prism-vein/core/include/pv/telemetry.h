@@ -19,9 +19,6 @@ namespace pv {
 struct TelemetrySnapshot {
     float sampleRate = 48000.0f;
     int latencySamples = 0;
-    int oversampling = 2;
-    double bpm = 172.0;
-    double ppq = 0.0;
 
     // The spectrum before and after (pv/resonator.h: 108 twelfth-octave columns, dBFS), measured on the input as it
     // enters (after Input gain) and on the output as it leaves (before the ceiling), a new frame every 512 samples.
@@ -50,23 +47,18 @@ struct TelemetrySnapshot {
 
     // The meters over the block: the input's and the output's sample peaks (the output after the ceiling, the last
     // thing before the host), the ceiling's lowest gain as a reduction in dB (>= 0), the colour's level matcher
-    // (dB), the shield's transient share (0..1) and the detector's crest ratio, the sidechain's level and whether one
-    // is connected and heard.
+    // (dB), the detector's crest ratio, and whether a sidechain is connected and heard.
     float inPeakL = 0.0f, inPeakR = 0.0f;
     float peakL = 0.0f, peakR = 0.0f;
     float gainReductionDb = 0.0f;
     float matchDb = 0.0f;
-    float transient = 0.0f;
     float crest = 0.0f;
     float shieldMask = 0.0f; // the share of the sound the shield passes dry at the block's end (mask x Shield)
-    float sidechainLevel = 0.0f;
     bool sidechainConnected = false;
     bool sidechainHeard = false;
     bool frozen = false;
     // Something is heard (input above -70 dBFS, the demo, or the colour still ringing): the routes play.
     bool sounding = false;
-    // Seconds since the last hit (a MIDI note or a transient), -1 before any.
-    float sinceHit = -1.0f;
 
     // Every parameter as played at the block's last control tick: the routes applied; wrapping destinations wrapped.
     std::array<float, kParamCount> played{};
@@ -78,8 +70,6 @@ struct TelemetrySnapshot {
     std::array<float, kModCount> modValue{};
     std::array<hba::dsp::LaneTime, kModCount> modTime{};
     std::array<double, kModCount> modClock{};
-    // The note time (quarter notes) at which the last hit ended (-1 while a MIDI chord is held).
-    double noteReleasePpq = -1.0;
 };
 static_assert(std::is_trivially_copyable_v<TelemetrySnapshot>, "TelemetrySnapshot crosses a TelemetryChannel by copy");
 

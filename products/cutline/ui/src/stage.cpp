@@ -270,7 +270,8 @@ float Grid::key() const {
     }
     mix(bank.slicerLength);
     for (const auto& s : bank.slicerSteps)
-        mix(static_cast<std::uint32_t>(s.velocity) | (static_cast<std::uint32_t>(s.ratchet) << 8u));
+        mix(static_cast<std::uint32_t>(s.velocity) | (static_cast<std::uint32_t>(s.ratchet) << 8u) |
+            (static_cast<std::uint32_t>(s.nudge + 64) << 11u) | (s.flam ? 1u << 19u : 0u));
     k += static_cast<float>(h % 100003u) * 0.017f;
     k += static_cast<float>(ctx_.scene()) * 101.0f + (ctx_.fillView ? 211.0f : 0.0f) +
          static_cast<float>(ctx_.brush) * 307.0f + static_cast<float>(ctx_.mode()) * 401.0f +
@@ -278,7 +279,8 @@ float Grid::key() const {
     k +=
         static_cast<float>(hoverLane_) * 0.37f + static_cast<float>(hoverStep_) * 0.011f + (hoverLength_ ? 0.5f : 0.0f);
     k += static_cast<float>(v.slicerPlanRevision % 997u) * 0.0031f + static_cast<float>(v.heldNotes.count) * 0.71f;
-    k += static_cast<float>(ctx_.model.get(ParamId::fillEvery)) * 17.0f + ctx_.model.get(ParamId::fillNow) * 19.0f;
+    k += static_cast<float>(ctx_.model.get(ParamId::fillEvery)) * 17.0f + ctx_.model.get(ParamId::fillNow) * 19.0f +
+         (v.position.fillLive ? 23.0f : 0.0f) + (v.padEngaged ? 29.0f : 0.0f);
     k += static_cast<float>(v.bpm) * 0.0013f;
     return k;
 }
@@ -305,7 +307,6 @@ void Grid::draw(visage::Canvas& canvas) {
 void Grid::drawRuler(visage::Canvas& canvas) {
     const int cols = columns();
     const float sw = stepW();
-    const auto& t = ctx_.theme;
     if (!drum()) {
         caps(canvas, ctx_, "Gate", 0.0f, 0.0f, px(kRulerH), 0.42f, 9.0f);
         for (int c = 0; c < cols; c += 4) {
@@ -325,7 +326,6 @@ void Grid::drawRuler(visage::Canvas& canvas) {
                           beat == 1 ? 10.0f : 9.0f, beat == 1 ? 0.75f : 0.32f,
                           beat == 1 ? Weight::medium : Weight::regular);
     }
-    (void)t;
 }
 
 void Grid::drawLaneNames(visage::Canvas& canvas) {
@@ -377,7 +377,6 @@ void Grid::drawBlock(visage::Canvas& canvas, const grid::Cell& cell, const grid:
     int mains = 0;
     for (int i = 0; i < ticks.count; ++i)
         mains += ticks.ticks[static_cast<std::size_t>(i)].grace ? 0 : 1;
-    int drawn = 0;
     // A hit a little outside its cell (a pocket of a millisecond or two) moves into the gap by exactly that much; one
     // pushed further is drawn at the cell's edge with a notch on that side.
     const float slack = std::max(1.0f, (stepW() - w) * 0.5f);
@@ -416,9 +415,7 @@ void Grid::drawBlock(visage::Canvas& canvas, const grid::Cell& cell, const grid:
             canvas.setColor(hba::ui::colour::withAlpha(colour, alpha));
             canvas.rectangle(nx, by + bh * 0.5f - px(3.0f), px(4.0f), px(6.0f));
         }
-        ++drawn;
     }
-    (void)drawn;
 }
 
 void Grid::drawDrumSteps(visage::Canvas& canvas) {
@@ -578,9 +575,12 @@ void Grid::drawGlows(visage::Canvas& canvas) {
         const auto absBar =
             static_cast<std::int64_t>(std::llround((scaled - static_cast<double>(g.note.beatInBar)) / 4.0));
         const int bar = static_cast<int>(((absBar % bars) + bars) % bars);
-        // Its time on the pattern's clock, and Shift, as the blocks under it are drawn.
-        const float shift = static_cast<float>(grid::shiftBeatsOf(p.shiftMs, timing));
-        const float x = cellsX() + (static_cast<float>(bar) * 4.0f + g.note.beatInBar + shift) * 4.0f * sw;
+        // Its time on the pattern's clock, and Shift, wrapped into the pattern span as drawPlayhead does.
+        const double span = static_cast<double>(bars) * 4.0;
+        const double shift = grid::shiftBeatsOf(p.shiftMs, timing);
+        const double at = static_cast<double>(bar) * 4.0 + static_cast<double>(g.note.beatInBar) + shift;
+        const auto beat = static_cast<float>(at - std::floor(at / span) * span);
+        const float x = cellsX() + beat * 4.0f * sw;
         const float vel = static_cast<float>(g.note.velocity) / 127.0f;
         const float h = (rowH() - px(6.0f)) * (0.18f + 0.82f * vel);
         const float y = rowY(lane) + rowH() - px(3.0f) - h;
@@ -588,7 +588,7 @@ void Grid::drawGlows(visage::Canvas& canvas) {
         canvas.setColor(t.accentA(0.55f * light));
         canvas.roundedRectangle(x - px(2.0f), y - px(2.0f), w + px(4.0f), h + px(4.0f), px(3.0f));
         canvas.setColor(hba::ui::colour::withAlpha(0xffffffffu, light));
-        canvas.rectangle(x, y, std::max(px(1.5f), px(2.0f)), h);
+        canvas.rectangle(x, y, px(2.0f), h);
     }
 }
 
@@ -606,7 +606,9 @@ void Grid::drawPhrase(visage::Canvas& canvas) {
             : ctx_.pattern());
     in.fillEvery = kFillEveryBars[static_cast<std::size_t>(
         std::clamp(static_cast<int>(ctx_.model.get(ParamId::fillEvery) + 0.5f), 0, 4))];
-    in.fillNow = ctx_.model.get(ParamId::fillNow) >= 0.5f;
+    const Params played = ctx_.model.playedParams();
+    const bool fillPad = v.padEngaged && played.choice(ParamId::padProgram) == static_cast<int>(PadProgram::fill);
+    in.fillNow = played.on(ParamId::fillNow) || fillPad;
     in.pendingScene = v.pendingScene;
     in.pendingOnBar =
         static_cast<int>(ctx_.model.get(ParamId::sceneQuantize) + 0.5f) == static_cast<int>(Quantize::oneBar);
@@ -617,9 +619,10 @@ void Grid::drawPhrase(visage::Canvas& canvas) {
     const float cell = cellsW() / static_cast<float>(phrase.length);
     for (int i = 0; i < phrase.length; ++i) {
         const auto& b = phrase.bars[static_cast<std::size_t>(i)];
+        const bool fills = b.fill || (b.playing && v.position.fillLive);
         const float x = cellsX() + cell * static_cast<float>(i) + px(1.0f);
         const float w = cell - px(2.0f);
-        canvas.setColor(b.fill ? t.accentA(b.playing ? 0.75f : 0.32f) : t.inkA(b.playing ? 0.22f : 0.06f));
+        canvas.setColor(fills ? t.accentA(b.playing ? 0.75f : 0.32f) : t.inkA(b.playing ? 0.22f : 0.06f));
         canvas.roundedRectangle(x, y + px(2.0f), w, h - px(4.0f), px(2.0f));
         if (b.playing) {
             const float progress = std::clamp(v.position.beatInBar / 4.0f, 0.0f, 1.0f);
@@ -1274,6 +1277,16 @@ class Stage final : public Panel {
         for (ParamId id : {ParamId::density, ParamId::swing, ParamId::fillEvery, ParamId::fillNow, ParamId::padProgram,
                            ParamId::slicerStyle, ParamId::engineMode, ParamId::noteMap})
             key += played[id] * (static_cast<float>(id) + 1.0f);
+        const GrooveBank& bank = context_.model.groove().bank;
+        int emptyMask = 0;
+        for (int s = 0; s < kSceneCount; ++s)
+            if (bank.scenes[static_cast<std::size_t>(s)] == Pattern{})
+                emptyMask |= 1 << s;
+        key += static_cast<float>(emptyMask) * 31.0f;
+        const Pattern& pat = bank.scenes[static_cast<std::size_t>(context_.scene())];
+        for (int l = 0; l < kDrumLaneCount; ++l)
+            key +=
+                static_cast<float>(pat.lanes[static_cast<std::size_t>(l)].midiNote) * static_cast<float>(l + 1) * 0.13f;
         // A pending switch pulses.
         if (v.pendingScene >= 0)
             key += std::floor(static_cast<float>(context_.now) * 4.0f) * 0.001f;

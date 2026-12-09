@@ -7,6 +7,7 @@
 #include "tf/sculpt_law.h"
 #include "tf/sub_law.h"
 #include "tf/vocal_tract_law.h"
+#include "tf/voice_law.h"
 
 #include <hba/ui/controls.h>
 
@@ -18,9 +19,6 @@
 namespace tf::ui {
 
 namespace {
-using hba::ui::kUiPi;
-constexpr float kTwoPi = 2.0f * kUiPi;
-
 // Position i of n across a log axis from lo to hi.
 double logAcross(double lo, double hi, std::size_t i, std::size_t n) {
     return lo * std::pow(hi / lo, static_cast<double>(i) / static_cast<double>(n - 1));
@@ -68,74 +66,41 @@ EngineRate engineRate(float hz, double sampleRate, int factor) {
     return r;
 }
 
-// The engine's models (engine/src/voice_core.h), without their DC offsets so
-// every model fills the same -1..1 band.
+// The engine's models (tf/voice_law.h), evaluated directly so the preview matches playback.
 GraphCurve<kSparkPoints> voicePeriod(VoiceModel model, float ratio, float phaseDegrees, float pmIndex, float shape) {
-    constexpr float kWarp = 0.85f;
     GraphCurve<kSparkPoints> values{};
-    const float phase = phaseDegrees * kUiPi / 180.0f;
-    const float shp = std::clamp(shape, 0.0f, 1.0f);
-    const float width = 0.5f - 0.45f * shp;
-    const float pdK = std::exp2(4.0f * shp);
+    const double phase = static_cast<double>(phaseDegrees) * hba::dsp::kPi / 180.0;
+    const double shp = std::clamp(static_cast<double>(shape), 0.0, 1.0);
+    const ModelShape ms = modelShape(shp);
+    const double hyperSideGain = ms.hyperSide / 2.6;
+    const double hyperNorm = 1.0 / std::sqrt(1.0 + 6.0 * hyperSideGain * hyperSideGain);
+    const double hyperSpread = 1.6 * (0.2 + 3.0 * ms.hyperDetune);
+    float peak = 0.0f;
     for (std::size_t i = 0; i < values.size(); ++i) {
-        const float x = static_cast<float>(i) / static_cast<float>(values.size() - 1);
-        const float rad = kTwoPi * x * ratio + phase + pmIndex * std::sin(kTwoPi * x);
-        const float cycles = rad / kTwoPi;
-        const float t = cycles - std::floor(cycles);
-        switch (model) {
-        case VoiceModel::sine: {
-            const float s1 = std::sin(rad);
-            values[i] = (1.0f - shp) * s1 + shp * std::sin(rad + kWarp * shp * s1);
-            break;
-        }
-        case VoiceModel::saw:
-            values[i] = 2.0f * (t + kWarp * shp / kTwoPi * std::sin(kTwoPi * t)) - 1.0f;
-            break;
-        case VoiceModel::glottal: {
-            const float oq = 0.78f - 0.56f * shp;
-            const float dc = oq / kUiPi;
-            const float raw = t < oq ? std::sin(kUiPi * t / oq) : 0.0f;
-            values[i] = std::clamp((raw - dc) * 1.45f, -1.15f, 1.15f);
-            break;
-        }
-        case VoiceModel::tri: {
-            const float tri = 1.0f - 4.0f * std::abs(t - 0.5f);
-            const float drive = 1.0f + 2.8f * shp;
-            values[i] = std::clamp(std::sin(1.15f * drive * tri) / std::sin(1.15f) * 0.85f + (1.0f - shp) * 0.25f * tri,
-                                   -1.15f, 1.15f);
-            break;
-        }
-        case VoiceModel::pulse:
-            values[i] = t < width ? 1.0f : -1.0f;
-            break;
-        case VoiceModel::pd:
-            values[i] = (1.0f - t) * (1.0f - std::cos(kTwoPi * pdK * t)) - 1.0f;
-            break;
-        case VoiceModel::hyper: {
-            const float s0 = 2.0f * t - 1.0f;
-            const float sideMix = 0.42f + 0.46f * shp;
-            const float spread = 0.08f + 0.35f * shp;
-            float sum = s0;
-            constexpr std::array<float, 4> kOff{-0.37f, -0.17f, 0.19f, 0.41f};
-            for (const float o : kOff) {
-                const float tk = (t + o * spread) - std::floor(t + o * spread);
-                sum += 0.32f * sideMix * (2.0f * tk - 1.0f);
+        const double x = static_cast<double>(i) / static_cast<double>(values.size() - 1);
+        const double rad = hba::dsp::kTwoPi * x * static_cast<double>(ratio) + phase +
+                           static_cast<double>(pmIndex) * std::sin(hba::dsp::kTwoPi * x);
+        const double t = hba::dsp::frac(rad / hba::dsp::kTwoPi);
+        double y = 0.0;
+        if (model == VoiceModel::sine) {
+            y = warpedSine(shp, rad, 0.0, 0.0, 0.0, false);
+        } else if (model == VoiceModel::hyper) {
+            double sides = 0.0;
+            for (const double det : kHyperDetune) {
+                const double tk = hba::dsp::frac(t + det * hyperSpread);
+                sides += 2.0 * tk - 1.0;
             }
-            values[i] = std::clamp(sum / (1.0f + 0.75f * sideMix), -1.1f, 1.1f);
-            break;
+            y = ((2.0 * t - 1.0) + hyperSideGain * sides) * hyperNorm;
+        } else {
+            y = modelSample(model, ms, t, 0.0);
         }
-        case VoiceModel::formant: {
-            const float ang = kTwoPi * t;
-            const float c = std::cos(ang);
-            const float skirt = 0.65f + 2.6f * shp;
-            const float k = 1.5f * std::exp2(3.0f * shp);
-            const float env = 0.5f * (1.0f - c) * std::exp(-skirt * (1.0f + c));
-            const float norm = 1.35f * std::sqrt(1.0f + 0.52f * skirt);
-            const float raw = 0.42f * std::sin(ang) + 0.72f * norm * env * std::sin(kTwoPi * k * (t - 0.5f));
-            values[i] = std::clamp(raw / (1.0f + 0.55f * shp), -1.15f, 1.15f);
-            break;
-        }
-        }
+        values[i] = static_cast<float>(y);
+        peak = std::max(peak, std::abs(values[i]));
+    }
+    if (peak > 1.15f) {
+        const float scale = 1.15f / peak;
+        for (float& v : values)
+            v *= scale;
     }
     return values;
 }

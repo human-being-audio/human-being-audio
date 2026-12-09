@@ -159,7 +159,7 @@ const Params& Model::restParams() const {
     hba::core::Fnv1a h;
     for (float v : rest_.values)
         h.add(v);
-    restKey_ = static_cast<float>(h.value() % 1000003ull);
+    restHash_ = h.value();
     restValid_ = true;
     return rest_;
 }
@@ -225,7 +225,15 @@ Voices Model::playedVoices() const {
 
 float Model::wiredKey() const {
     (void)restParams();
-    return restKey_;
+    hba::core::Fnv1a h;
+    h.add(restHash_);
+    for (const auto& ch : chords())
+        h.add(ch.mask).add(ch.root);
+    const auto& v = visuals();
+    h.add(v.slot).add(v.voiceCount);
+    for (int i = 0; i < std::clamp(v.voiceCount, 0, kMaxVoices); ++i)
+        h.add(v.voiceHz[static_cast<std::size_t>(i)]);
+    return static_cast<float>(h.value() % 1000003ull);
 }
 
 const hba::kit::ParamInfo& Model::param(int id) const {

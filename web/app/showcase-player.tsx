@@ -11,11 +11,10 @@ import {
 } from "react";
 
 import type { ProductSlug } from "../lib/catalog.ts";
-import manifest from "./audioManifest.json" with { type: "json" };
 import type { ShowcaseTrack } from "./showcase/draw-spectrum.ts";
 import { drawShowcaseFrame } from "./showcase/draw-spectrum.ts";
 
-interface AudioTrack extends ShowcaseTrack {
+export interface AudioTrack extends ShowcaseTrack {
   id: string;
   title: string;
   tag: string;
@@ -32,11 +31,8 @@ interface AudioContextWindow {
   webkitAudioContext?: typeof AudioContext;
 }
 
-const MANIFEST: Partial<Record<ProductSlug, readonly AudioTrack[]>> = manifest;
-
 // Whoever starts playing announces it and every other player (ProductMedia's videos too) pauses.
 export const PLAY_EVENT = "hba:showcase-play";
-const NO_TRACKS: readonly AudioTrack[] = [];
 const MEDIA_ACTIONS: readonly MediaSessionAction[] = [
   "play",
   "pause",
@@ -123,10 +119,15 @@ export interface ShowcasePlayerProps {
   slug: ProductSlug;
   productName: string;
   hue: number;
+  tracks: readonly AudioTrack[];
 }
 
-const ShowcasePlayer = ({ slug, productName, hue }: ShowcasePlayerProps) => {
-  const tracks = MANIFEST[slug] ?? NO_TRACKS;
+const ShowcasePlayer = ({
+  slug,
+  productName,
+  hue,
+  tracks,
+}: ShowcasePlayerProps) => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);

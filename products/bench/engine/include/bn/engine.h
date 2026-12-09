@@ -49,26 +49,19 @@ struct MidiState {
 };
 
 struct EngineTelemetry {
-    float inPeakL = 0.0f;
-    float inPeakR = 0.0f;
     float outPeakL = 0.0f;
     float outPeakR = 0.0f;
     float rms = 0.0f;
     float gainReductionDb = 0.0f; // Positive dB of attenuation (>= 0.0)
     bool sounding = false;
-    double bpm = 128.0;
     double sampleRate = 48000.0;
     int osFactor = 2;
     int latencySamples = 2151;
     std::array<float, kLaneCount> laneLevel{};
-    std::array<float, kLaneCount> laneEnv{};
     std::array<float, kSpectrumBins> specA{};
     std::array<float, kSpectrumBins> specB{};
     std::array<float, kSpectrumBins> specC{};
     float lutProbeIn = 0.0f;
-    float lutProbeOut = 0.0f;
-    float centroid = 0.0f;
-    float flux = 0.0f;
     std::array<float, kModCount> modOutputs{};
     std::array<float, kModCount> modPhases{};
     std::array<hba::dsp::LaneTime, kModCount> modTimes{};

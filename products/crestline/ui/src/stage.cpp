@@ -179,8 +179,11 @@ class HorizonPicture {
     void paint(visage::Canvas& canvas, Graph& g) {
         const auto& t = ctx_.theme;
         const Axis timeAxis{0.0f, 1.0f};
-        const std::vector<hba::kit::GridLine> xLines{
-            {0.0f, "-3s", true}, {0.333f, "-2s", false}, {0.667f, "-1s", false}, {1.0f, "NOW", true}};
+        const std::vector<hba::kit::GridLine> xLines{{0.0f, "-2s", true},
+                                                     {0.25f, "-1.5s", false},
+                                                     {0.5f, "-1s", false},
+                                                     {0.75f, "-0.5s", false},
+                                                     {1.0f, "NOW", true}};
         hba::kit::drawGrid(canvas, g, timeAxis, xLines, kHorizonAxis, horizonDbLines());
         hba::kit::drawCaption(
             canvas, g,
@@ -442,7 +445,8 @@ class BarkMeter final : public visage::Frame, public Live {
 
 class Stage final : public Panel {
   public:
-    explicit Stage(Context& ctx) : Panel(ctx), pictured_(std::make_shared<Pictured>(ctx)), horizonPic_(ctx, pictured_) {
+    Stage(Context& ctx, std::shared_ptr<Pictured> pictured)
+        : Panel(ctx), pictured_(std::move(pictured)), horizonPic_(ctx, pictured_) {
         setName("Stage");
         horizonGraph_ = &add<Graph>(ctx);
         horizonPic_.attach(*horizonGraph_);
@@ -754,6 +758,8 @@ class Stage final : public Panel {
 
 } // namespace
 
-std::unique_ptr<Panel> makeStage(Context& context) { return std::make_unique<Stage>(context); }
+std::unique_ptr<Panel> makeStage(Context& context, std::shared_ptr<Pictured> pictured) {
+    return std::make_unique<Stage>(context, std::move(pictured));
+}
 
 } // namespace cr::ui

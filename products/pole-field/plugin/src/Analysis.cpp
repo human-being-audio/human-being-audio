@@ -2,15 +2,34 @@
 #include "Analysis.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace pf {
+
+namespace {
+void atomicMax(std::atomic<float>& slot, float v) noexcept {
+    float cur = slot.load(std::memory_order_relaxed);
+    while (v > cur && !slot.compare_exchange_weak(cur, v, std::memory_order_relaxed)) {
+    }
+}
+} // namespace
 
 Analysis::Analysis() = default;
 
 void Analysis::push(const float* inLeft, const float* inRight, const float* outLeft, const float* outRight,
                     int numSamples) noexcept {
     in_.pushChannels({inLeft, inRight}, numSamples);
-    out_.pushChannels({outLeft, outRight}, numSamples);
+    float pL = 0.0f, pR = 0.0f;
+    if (outLeft != nullptr)
+        for (int i = 0; i < numSamples; ++i)
+            pL = std::max(pL, std::abs(outLeft[i]));
+    if (outRight != nullptr)
+        for (int i = 0; i < numSamples; ++i)
+            pR = std::max(pR, std::abs(outRight[i]));
+    if (pL > 0.0f)
+        atomicMax(outPeakL_, pL);
+    if (pR > 0.0f)
+        atomicMax(outPeakR_, pR);
 }
 
 void Analysis::snapshotInput(std::vector<float>& destination, double& outSampleRate) {
@@ -25,14 +44,18 @@ void Analysis::snapshotInput(std::vector<float>& destination, double& outSampleR
 
 void Analysis::update(ui::Visuals& visuals, float seconds) {
     const double sampleRate = sampleRate_.load(std::memory_order_relaxed);
-    float inL = heldInPeakL_, inR = heldInPeakR_, outL = 0.0f, outR = 0.0f;
+    float inL = heldInPeakL_, inR = heldInPeakR_;
     heldInPeakL_ = heldInPeakR_ = 0.0f;
     in_.drainQueue(0, 1, inL, inR);
-    out_.drainQueue(0, 1, outL, outR);
     in_.computeSpectrum(0, 1, sampleRate, seconds, visuals.inputSpectrumDb);
-    out_.computeSpectrum(0, 1, sampleRate, seconds, visuals.spectrumDb);
     in_.updatePeakMeters(inL, inR, seconds, visuals.inPeakDbLeft, visuals.inPeakDbRight);
-    out_.updatePeakMeters(outL, outR, seconds, visuals.peakDbLeft, visuals.peakDbRight);
+    const float outL = outPeakL_.exchange(0.0f, std::memory_order_relaxed);
+    const float outR = outPeakR_.exchange(0.0f, std::memory_order_relaxed);
+    const float fall = Analyzer::kMeterFallDbPerSecond * seconds;
+    outPeakDbL_ = std::max(Analyzer::linearToDb(outL), outPeakDbL_ - fall);
+    outPeakDbR_ = std::max(Analyzer::linearToDb(outR), outPeakDbR_ - fall);
+    visuals.peakDbLeft = outPeakDbL_;
+    visuals.peakDbRight = outPeakDbR_;
     visuals.engine = telemetry_.read();
     visuals.gainReductionDb = visuals.engine.gainReductionDb;
     visuals.latencySamples = latency_.load(std::memory_order_relaxed);

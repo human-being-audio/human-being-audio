@@ -106,6 +106,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     std::vector<float> inScratchL_, inScratchR_;
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();
+    bool wasBypassed_ = false;
 
     // After `state`, whose parameters it moves.
     hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSlideCc}};

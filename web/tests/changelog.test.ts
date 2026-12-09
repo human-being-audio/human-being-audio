@@ -97,7 +97,7 @@ void test("a What's new link's fragment is compared with the newest published re
   }
 });
 
-void test("analytics events never carry a URL fragment", () => {
+void test("analytics events never carry a URL fragment or sensitive query parameters", () => {
   const url = "https://humanbeingaudio.com/plugins/datum/changelog";
   assert.deepEqual(withoutFragment({ type: "pageview", url: `${url}#1.1.0` }), {
     type: "pageview",
@@ -106,6 +106,20 @@ void test("analytics events never carry a URL fragment", () => {
   assert.deepEqual(
     withoutFragment({ type: "event", url: `${url}?a=1#1.1.0` }),
     { type: "event", url: `${url}?a=1` }
+  );
+  assert.deepEqual(
+    withoutFragment({
+      type: "pageview",
+      url: "https://humanbeingaudio.com/email/confirm?token=abc.123.sig",
+    }),
+    { type: "pageview", url: "https://humanbeingaudio.com/email/confirm" }
+  );
+  assert.deepEqual(
+    withoutFragment({
+      type: "event",
+      url: "https://humanbeingaudio.com/thanks?checkout_id=chk_123&item=datum#top",
+    }),
+    { type: "event", url: "https://humanbeingaudio.com/thanks?item=datum" }
   );
 });
 

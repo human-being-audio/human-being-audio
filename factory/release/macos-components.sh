@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# One product's component packages, as release.py mac-packages lists them: each of its plug-ins' (release.py
+# One product's component packages, matching release.mac_packages(): each of its plug-ins' (release.py
 # plugins) PACKAGES/<key>-vst3.pkg, -au.pkg, -clap.pkg for one with a CLAP and -app.pkg for one with an app,
 # identified <bundle id>.vst3 and so on, then PACKAGES/$PRODUCT-notices.pkg; each bundle is signed first unless
 # --unsigned. macos.sh joins them into the product's own installer and macos-bundle.sh joins every paid product's

@@ -143,6 +143,11 @@ class SubPhaseServo {
   public:
     void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
         sr_ = std::max(sampleRate, 8000.0);
+        const double dt = 1.0 / sr_;
+        blendAlpha_ = hba::dsp::onePoleCoef(0.004, dt);
+        psiAlpha_ = hba::dsp::onePoleCoef(0.012, dt);
+        slewAlpha_ = hba::dsp::onePoleCoef(0.014, dt);
+        dAtk_ = hba::dsp::onePoleCoef(0.0025, dt);
         mApIL_.prepare(law::kHilbertPolesI, sr_);
         mApQL_.prepare(law::kHilbertPolesQ, sr_);
         mApIR_.prepare(law::kHilbertPolesI, sr_);
@@ -193,22 +198,18 @@ class SubPhaseServo {
         smShield_ = initSubShield ? 1.0 : 0.0;
         subDuckEnv_ = 0.0;
 
+        signalsPresent_ = false;
         rawErrDeg_ = 0.0f;
         lockedErrDeg_ = 0.0f;
-        appliedDeg_ = 0.0f;
         coherence_ = 0.0f;
         duckDb_ = 0.0f;
     }
 
     void processSample(double& subL, double& subR, double keyRawMono, double keySubMono, double subLock01,
-                       double manualPhaseDeg, bool invertPolarity, double phaseSpeedMs, double phaseConf01,
-                       double subDuck01, double subDuckRelMs, bool subShieldOn,
-                       double subGainLin) noexcept HBA_NONBLOCKING {
-        const double dt = 1.0 / sr_;
-        const double blendAlpha = hba::dsp::onePoleCoef(0.004, dt);
-
+                       double manualPhaseDeg, bool invertPolarity, double corrAlpha, double phaseConf01,
+                       double subDuck01, double dRel, bool subShieldOn, double subGainLin) noexcept HBA_NONBLOCKING {
         // Smooth 4 ms Mono Sub Shield crossfade (zero mid-audio click or filter reset!).
-        smShield_ += blendAlpha * ((subShieldOn ? 1.0 : 0.0) - smShield_);
+        smShield_ += blendAlpha_ * ((subShieldOn ? 1.0 : 0.0) - smShield_);
         if (smShield_ > 1.0e-5) {
             const double mono = 0.5 * (subL + subR);
             subL += smShield_ * (mono - subL);
@@ -244,13 +245,10 @@ class SubPhaseServo {
         const double pInstIm = 0.5 * ((m2IL * mQL - m2QL * mIL) + (m2IR * mQR - m2QR * mIR));
         const double pPow = 0.5 * ((mIL * mIL + mQL * mQL) + (mIR * mIR + mQR * mQR));
 
-        const double corrAlpha = hba::dsp::onePoleCoef(std::clamp(phaseSpeedMs, 10.0, 250.0) * 0.001, dt);
-        const double psiAlpha = hba::dsp::onePoleCoef(0.012, dt);
-
         if (pPow > 1.0e-9) {
             const double invP = 1.0 / (pPow + 1.0e-12);
-            pRe_ += psiAlpha * (pInstRe * invP - pRe_);
-            pIm_ += psiAlpha * (pInstIm * invP - pIm_);
+            pRe_ += psiAlpha_ * (pInstRe * invP - pRe_);
+            pIm_ += psiAlpha_ * (pInstIm * invP - pIm_);
         }
 
         // Cross-correlate Main Sub against RAW PDC-aligned Key!
@@ -263,7 +261,7 @@ class SubPhaseServo {
         const double denom = std::sqrt(std::max(eM_, 0.0) * std::max(eK_, 0.0)) + 1.0e-10;
         const double coh = std::clamp(rMag / denom, 0.0, 1.0);
         const bool signalsPresent = (eM_ > 1.0e-8 && eK_ > 1.0e-8);
-        const double rawErrRad = signalsPresent ? std::atan2(rIm_, rRe_) : 0.0;
+        signalsPresent_ = signalsPresent;
 
         // Smooth coherence gate: update held lock unit phasor with antipodal symmetry breaking;
         // hold stably between kick hits so sub phase never drifts during gaps.
@@ -287,15 +285,14 @@ class SubPhaseServo {
         const double targetLagRad = lockAmt * heldErrRad - manualRad;
         const double tgtRe = std::cos(targetLagRad);
         const double tgtIm = std::sin(targetLagRad);
-        const double slewAlpha = hba::dsp::onePoleCoef(0.014, dt);
-        stepUnitPhasor(appRotRe_, appRotIm_, tgtRe, tgtIm, slewAlpha);
+        stepUnitPhasor(appRotRe_, appRotIm_, tgtRe, tgtIm, slewAlpha_);
 
         const bool wantRot = (lockAmt > 1.0e-4 || std::abs(manualPhaseDeg) > 1.0e-3 || std::abs(appRotIm_) > 1.0e-3 ||
                               appRotRe_ < 0.999);
-        smRotBlend_ += blendAlpha * ((wantRot ? 1.0 : 0.0) - smRotBlend_);
+        smRotBlend_ += blendAlpha_ * ((wantRot ? 1.0 : 0.0) - smRotBlend_);
 
         const double targetPol = invertPolarity ? -1.0 : 1.0;
-        smPolarity_ += blendAlpha * (targetPol - smPolarity_);
+        smPolarity_ += blendAlpha_ * (targetPol - smPolarity_);
 
         // Combine exact H_I self-phase phasor (pUnit) with smoothed applied rotation (appRot)
         // via complex multiply: exp(j*(psi + appLag)) = (pRe + j*pIm) * (appRe + j*appIm) — zero atan2/cos/sin!
@@ -321,36 +318,39 @@ class SubPhaseServo {
         const double yQ = yApQ_.process(yMono);
         fbRe_ += corrAlpha * ((yI * kRawI + yQ * kRawQ) - fbRe_);
         fbIm_ += corrAlpha * ((yI * kRawQ - yQ * kRawI) - fbIm_);
-        const double lockedErrRad = signalsPresent ? std::atan2(fbIm_, fbRe_) : 0.0;
 
         // Time-domain Sub Ducking triggered strictly by band-limited Key Sub envelope.
         const double kSubAbs = std::abs(keySubMono);
-        const double dAtk = hba::dsp::onePoleCoef(0.0025, dt);
-        const double dRel = hba::dsp::onePoleCoef(std::clamp(subDuckRelMs, 15.0, 400.0) * 0.001, dt);
-        subDuckEnv_ += (kSubAbs > subDuckEnv_ ? dAtk : dRel) * (kSubAbs - subDuckEnv_);
+        subDuckEnv_ += (kSubAbs > subDuckEnv_ ? dAtk_ : dRel) * (kSubAbs - subDuckEnv_);
         const double dNorm = std::clamp(subDuckEnv_ * 4.2, 0.0, 1.0);
         const double duckDb = 24.0 * std::clamp(subDuck01, 0.0, 1.0) * dNorm;
-        const double totalSubGain = subGainLin * hba::dsp::dbToGain(-duckDb);
+        const double totalSubGain = duckDb > 1.0e-5 ? subGainLin * hba::dsp::dbToGain(-duckDb) : subGainLin;
 
         subL *= totalSubGain;
         subR *= totalSubGain;
 
-        const double appLagRad = std::atan2(appRotIm_, appRotRe_);
-        rawErrDeg_ = static_cast<float>(wrapPi(rawErrRad) * (180.0 / kPi));
-        lockedErrDeg_ = static_cast<float>(wrapPi(lockedErrRad) * (180.0 / kPi));
-        appliedDeg_ = static_cast<float>(wrapPi(-appLagRad + (invertPolarity ? kPi : 0.0)) * (180.0 / kPi));
         coherence_ = static_cast<float>(signalsPresent ? coh : 0.0);
         duckDb_ = static_cast<float>(duckDb);
     }
 
+    void finalizeBlock() noexcept HBA_NONBLOCKING {
+        const double rawErrRad = signalsPresent_ ? std::atan2(rIm_, rRe_) : 0.0;
+        const double lockedErrRad = signalsPresent_ ? std::atan2(fbIm_, fbRe_) : 0.0;
+        rawErrDeg_ = static_cast<float>(wrapPi(rawErrRad) * (180.0 / kPi));
+        lockedErrDeg_ = static_cast<float>(wrapPi(lockedErrRad) * (180.0 / kPi));
+    }
+
     float rawErrDeg() const noexcept HBA_NONBLOCKING { return rawErrDeg_; }
     float lockedErrDeg() const noexcept HBA_NONBLOCKING { return lockedErrDeg_; }
-    float appliedDeg() const noexcept HBA_NONBLOCKING { return appliedDeg_; }
     float coherence() const noexcept HBA_NONBLOCKING { return coherence_; }
     float duckDb() const noexcept HBA_NONBLOCKING { return duckDb_; }
 
   private:
     double sr_ = 48000.0;
+    double blendAlpha_ = 0.005;
+    double psiAlpha_ = 0.0017;
+    double slewAlpha_ = 0.0015;
+    double dAtk_ = 0.008;
     HilbertAp4 mApIL_{}, mApQL_{}, mApIR_{}, mApQR_{};
     HilbertAp4 kRawApI_{}, kRawApQ_{};
     HilbertAp4 kSubApI_{}, kSubApQ_{};
@@ -368,9 +368,9 @@ class SubPhaseServo {
     double smShield_ = 1.0;
     double subDuckEnv_ = 0.0;
 
+    bool signalsPresent_ = false;
     float rawErrDeg_ = 0.0f;
     float lockedErrDeg_ = 0.0f;
-    float appliedDeg_ = 0.0f;
     float coherence_ = 0.0f;
     float duckDb_ = 0.0f;
 };
@@ -1288,8 +1288,24 @@ struct Engine::Impl {
     double smTiltDb = 0.0;
     double smWidth = 1.0;
     double smOutGain = 1.0;
-    double smPerfX = 0.0;
-    double smPerfY = 0.0;
+
+    double smoothAlpha = 0.0026;
+    double glueAtk = 0.0017;
+    double glueRel = 0.00025;
+    double autoAlpha = 0.000095;
+
+    // Cached per-sample filter / shaper coefficients to avoid trig/pow once smoothers settle.
+    double cachedSubFreq = -1.0;
+    hba::dsp::SvfCoefs cachedSubCoefs{};
+    double cachedFilterHz = -1.0, cachedFilterRes = -1.0;
+    hba::dsp::SvfCoefs cachedFilterCoefs{};
+    double cachedTiltDb = 1.0e9;
+    law::TiltCoefs cachedTiltCoefs{};
+    double cachedTransPunch = 1.0e9;
+    double cachedTransGain = 1.0;
+    double cachedDrive = -1.0, cachedDriveTone = -1.0;
+    law::TiltCoefs cachedDrivePre{}, cachedDrivePost{};
+    double cachedDriveGain = 1.0, cachedDriveInvTanh = 1.0;
 
     std::array<double, kModCount> prevModSend{};
     double freeSec = 0.0;
@@ -1315,6 +1331,11 @@ struct Engine::Impl {
 
     void prepare(double sampleRate) {
         sr = std::isfinite(sampleRate) ? std::clamp(sampleRate, 8000.0, 384000.0) : 48000.0;
+        const double dt = 1.0 / sr;
+        smoothAlpha = hba::dsp::onePoleCoef(0.008, dt);
+        glueAtk = hba::dsp::onePoleCoef(0.012, dt);
+        glueRel = hba::dsp::onePoleCoef(0.085, dt);
+        autoAlpha = hba::dsp::onePoleCoef(0.220, dt);
         stftSize = stftSizeFor(params);
         osFactor = oversampleFactorFor(params);
 
@@ -1410,8 +1431,13 @@ struct Engine::Impl {
         smTiltDb = static_cast<double>(params[ParamId::toneTilt]);
         smWidth = static_cast<double>(params[ParamId::width]);
         smOutGain = hba::dsp::dbToGain(static_cast<double>(params[ParamId::outputGain]));
-        smPerfX = static_cast<double>(params[ParamId::perfX]);
-        smPerfY = static_cast<double>(params[ParamId::perfY]);
+        cachedSubFreq = -1.0;
+        cachedFilterHz = -1.0;
+        cachedFilterRes = -1.0;
+        cachedTiltDb = 1.0e9;
+        cachedTransPunch = 1.0e9;
+        cachedDrive = -1.0;
+        cachedDriveTone = -1.0;
 
         prevModSend.fill(0.0);
         freeSec = 0.0;
@@ -1443,9 +1469,10 @@ struct Engine::Impl {
 
     // Exact 1-sample delay-aligned ADAA2 saturation (matches Adaa2's 1.0-sample group delay at osRate -> zero HF
     // comb!).
-    double runDriveSample(double x, double& prevX, double driveAmt, double driveTone01, double osRate,
-                          hba::dsp::Adaa2<hba::dsp::TanhShaper>& shaper, law::TiltState& preTilt,
-                          law::TiltState& postTilt) noexcept HBA_NONBLOCKING {
+    static double runDriveSample(double x, double& prevX, double driveAmt, const law::TiltCoefs& cPre,
+                                 const law::TiltCoefs& cPost, double gain, double invTanhGain,
+                                 hba::dsp::Adaa2<hba::dsp::TanhShaper>& shaper, law::TiltState& preTilt,
+                                 law::TiltState& postTilt) noexcept HBA_NONBLOCKING {
         const double xDel = prevX;
         prevX = x;
         if (driveAmt <= 1.0e-5) {
@@ -1454,12 +1481,8 @@ struct Engine::Impl {
             postTilt.reset();
             return xDel;
         }
-        const double tiltDb = (driveTone01 - 0.5) * 10.0;
-        const auto cPre = law::TiltCoefs::make(tiltDb, osRate);
-        const auto cPost = law::TiltCoefs::make(-0.65 * tiltDb, osRate);
         const double pre = preTilt.process(cPre, x);
-        const double gain = 1.0 + 4.5 * driveAmt * driveAmt;
-        const double shaped = shaper.process(pre * gain) / std::tanh(gain);
+        const double shaped = shaper.process(pre * gain) * invTanhGain;
         const double out = postTilt.process(cPost, shaped);
         return xDel + driveAmt * (out - xDel);
     }
@@ -1504,7 +1527,7 @@ struct Engine::Impl {
             auto& cfg = cfgs[static_cast<std::size_t>(i)];
             cfg.speed = preSums.read(modParam(i, ModField::speed), cfg.speed);
             cfg.swing = preSums.read(modParam(i, ModField::swing), cfg.swing);
-            cfg.phaseDeg = preSums.read(modParam(i, ModField::phase), cfg.phaseDeg);
+            cfg.phaseDeg = hba::dsp::frac(preSums.read(modParam(i, ModField::phase), cfg.phaseDeg) / 360.0) * 360.0;
             cfg.depth = preSums.read(modParam(i, ModField::depth), cfg.depth);
             cfg.hz = preSums.read(modParam(i, ModField::hz), cfg.hz);
         }
@@ -1524,13 +1547,15 @@ struct Engine::Impl {
             const double val = hba::dsp::evaluateLaneSend(cfgs, modCurves, i, clock, motionPlayed);
             const double ph = hba::dsp::resolveLanePhase(cfgs, i, clock);
             const auto lt = hba::dsp::resolveLaneTime(cfgs, i);
-            const bool usesFree = hba::dsp::resolveLaneUsesFreeClock(cfgs, i);
             srcOut[modulatorSource(i)] = val;
             prevModSend[iu] = val;
             telemetry.modOutputs[iu] = static_cast<float>(val);
             telemetry.modPhases[iu] = static_cast<float>(ph);
             telemetry.modTimes[iu] = lt;
-            telemetry.modClocks[iu] = usesFree ? freeSec : ppqNow;
+            telemetry.modClocks[iu] = lt.mode == ModMode::freeRun      ? freeSec
+                                      : lt.mode == ModMode::freeRetrig ? noteAgeSec
+                                      : lt.mode == ModMode::sync       ? ppqNow
+                                                                       : noteAgeBeats;
         }
 
         // Pass 2: sum all routes with fresh modulator outputs.
@@ -1753,13 +1778,38 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         impl_->telemetry.playedDests[d] = static_cast<float>(val);
     }
 
-    const double smoothAlpha = hba::dsp::onePoleCoef(0.008, dt);
-    const double glueAtk = hba::dsp::onePoleCoef(0.012, dt);
-    const double glueRel = hba::dsp::onePoleCoef(0.085, dt);
-    const double autoAlpha = hba::dsp::onePoleCoef(0.220, dt);
+    const double smoothAlpha = impl_->smoothAlpha;
+    const double glueAtk = impl_->glueAtk;
+    const double glueRel = impl_->glueRel;
+    const double autoAlpha = impl_->autoAlpha;
+    const double servoCorrAlpha = hba::dsp::onePoleCoef(std::clamp(tgtPhaseSpeed, 10.0, 250.0) * 0.001, dt);
+    const double servoDuckRel = hba::dsp::onePoleCoef(std::clamp(tgtSubDuckRel, 15.0, 400.0) * 0.001, dt);
     const double osRate = sr * static_cast<double>(impl_->osFactor);
     const int delayMask = impl_->stftSize - 1;
     const int maxPeerStale = std::max(4096, static_cast<int>(std::llround(0.5 * sr)));
+
+    ForceFieldFrameParams fp{};
+    fp.attackMs = tgtAtkMs;
+    fp.releaseMs = tgtRelMs;
+    fp.spread = tgtSpread;
+    fp.focusLowHz = tgtFocusLo;
+    fp.focusHighHz = tgtFocusHi;
+    fp.keyTiltDb = tgtKeyTilt;
+    fp.partMode = partMode;
+    fp.partFreqHz = tgtPartFreq;
+    fp.partSlope = tgtPartSlope;
+    fp.magnetHarm = tgtMagHarm;
+    fp.magnetGlue = tgtMagGlue;
+    fp.duckFloorDb = tgtDuckFloor;
+    fp.attractCeilDb = tgtAttractCeil;
+    fp.stereoLink = tgtStereoLink;
+    fp.stnFocus = tgtStnFocus;
+    fp.sineWeight = tgtSineW;
+    fp.transWeight = tgtTransW;
+    fp.noiseWeight = tgtNoiseW;
+    fp.sineGainLin = tgtSineGain;
+    fp.transGainLin = tgtTransGain;
+    fp.noiseGainLin = tgtNoiseGain;
 
     // Use host PPQ only when DAW transport is actively playing & finite; otherwise advance cleanly on internalBeat!
     const bool useHostPpq = transport.hasPpq && transport.playing && std::isfinite(transport.ppq);
@@ -1771,7 +1821,8 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     float keyPeakL = 0.0f, keyPeakR = 0.0f;
     float outPeakL = 0.0f, outPeakR = 0.0f;
     double outRmsAcc = 0.0;
-    double maxGrDb = 0.0;
+    double minCompGain = 1.0;
+    double minLimGain = 1.0;
 
     int offset = 0;
     while (offset < numSamples) {
@@ -1799,14 +1850,12 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             const float busRms = static_cast<float>(std::sqrt(busSq / static_cast<double>(chunk)));
             FieldBusRegistry::instance()
                 .bus(sendBusChoice - 1)
-                .publishAudio(inL + offset, srcR + offset, chunk, peerRoleChoice, busRms, impl_->stft.barkMain());
+                .publishAudio(inL + offset, srcR + offset, chunk, peerRoleChoice, busRms);
         }
 
         for (int i = 0; i < chunk; ++i) {
             const int idx = offset + i;
 
-            impl_->smPerfX += smoothAlpha * (tgtPerfX - impl_->smPerfX);
-            impl_->smPerfY += smoothAlpha * (tgtPerfY - impl_->smPerfY);
             impl_->smForce += smoothAlpha * (tgtForce - impl_->smForce);
             impl_->smParting += smoothAlpha * (tgtParting - impl_->smParting);
             impl_->smPartWidth += smoothAlpha * (tgtPartWidth - impl_->smPartWidth);
@@ -1878,38 +1927,20 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             impl_->delayPos = (impl_->delayPos + 1) & delayMask;
 
             // Stage 1: 24-Band Bark Acoustic Force-Field + Stereo-Azimuth Spectral Parting STFT.
-            ForceFieldFrameParams fp{};
             fp.force = impl_->smForce;
             fp.parting = impl_->smParting;
             fp.partWidth = impl_->smPartWidth;
             fp.sensitivityDb = impl_->smSensDb;
-            fp.attackMs = tgtAtkMs;
-            fp.releaseMs = tgtRelMs;
-            fp.spread = tgtSpread;
-            fp.focusLowHz = tgtFocusLo;
-            fp.focusHighHz = tgtFocusHi;
-            fp.keyTiltDb = tgtKeyTilt;
-            fp.partMode = partMode;
-            fp.partFreqHz = tgtPartFreq;
-            fp.partSlope = tgtPartSlope;
-            fp.magnetHarm = tgtMagHarm;
-            fp.magnetGlue = tgtMagGlue;
-            fp.duckFloorDb = tgtDuckFloor;
-            fp.attractCeilDb = tgtAttractCeil;
-            fp.stereoLink = tgtStereoLink;
-            fp.stnFocus = tgtStnFocus;
-            fp.sineWeight = tgtSineW;
-            fp.transWeight = tgtTransW;
-            fp.noiseWeight = tgtNoiseW;
-            fp.sineGainLin = tgtSineGain;
-            fp.transGainLin = tgtTransGain;
-            fp.noiseGainLin = tgtNoiseGain;
 
             float fieldLf = 0.0f, fieldRf = 0.0f;
             impl_->stft.processSample(mL, mR, kL, kR, fp, fieldLf, fieldRf);
 
             // Stage 2: Exact Bilinear LR4 Sub Crossover at subFreq (with matched Lr4Allpass on Dry!).
-            const auto cSub = hba::dsp::butterworth(impl_->smSubFreq, sr);
+            if (std::abs(impl_->smSubFreq - impl_->cachedSubFreq) > 1.0e-5) {
+                impl_->cachedSubFreq = impl_->smSubFreq;
+                impl_->cachedSubCoefs = hba::dsp::butterworth(impl_->smSubFreq, sr);
+            }
+            const auto& cSub = impl_->cachedSubCoefs;
             double mainSubL = 0.0, mainHighL = 0.0;
             double mainSubR = 0.0, mainHighR = 0.0;
             double keySubMono = 0.0, keyHighMono = 0.0;
@@ -1923,8 +1954,8 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
 
             // Stage 3: 0-Degree Adaptive Kick-Sub Phase-Lock Servo locking directly against RAW PDC-aligned Key!
             impl_->subServo.processSample(mainSubL, mainSubR, keyRawMono, keySubMono, impl_->smSubLock,
-                                          impl_->smSubPhaseDeg, subInvert, tgtPhaseSpeed, tgtPhaseConf,
-                                          impl_->smSubDuck, tgtSubDuckRel, subShieldOn, impl_->smSubGain);
+                                          impl_->smSubPhaseDeg, subInvert, servoCorrAlpha, tgtPhaseConf,
+                                          impl_->smSubDuck, servoDuckRel, subShieldOn, impl_->smSubGain);
 
             double wetL = mainSubL + mainHighL;
             double wetR = mainSubR + mainHighR;
@@ -1933,24 +1964,27 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             if (std::abs(impl_->smTransPunch) > 1.0e-4 || impl_->smBodyGlue > 1.0e-4) {
                 double tL = 0.0, tR = 0.0, bL = 0.0, bR = 0.0;
                 impl_->transSplit.process(wetL, wetR, 1.0, 0.55, tL, tR, bL, bR);
-                const double tGain = hba::dsp::dbToGain(impl_->smTransPunch * 9.0);
-                tL *= tGain;
-                tR *= tGain;
+                if (std::abs(impl_->smTransPunch - impl_->cachedTransPunch) > 1.0e-6) {
+                    impl_->cachedTransPunch = impl_->smTransPunch;
+                    impl_->cachedTransGain = hba::dsp::dbToGain(impl_->smTransPunch * 9.0);
+                }
+                tL *= impl_->cachedTransGain;
+                tR *= impl_->cachedTransGain;
 
                 if (impl_->smBodyGlue > 1.0e-4) {
                     const double bPow = 0.5 * (bL * bL + bR * bR);
                     impl_->glueRmsSq += (bPow > impl_->glueRmsSq ? glueAtk : glueRel) * (bPow - impl_->glueRmsSq);
                     const double bRms = std::sqrt(std::max(impl_->glueRmsSq, 0.0));
                     const double thresh = 0.22 - 0.12 * impl_->smBodyGlue;
-                    const double over = std::max(1.0, bRms / std::max(thresh, 1.0e-4));
-                    const double comp = std::pow(over, -0.45 * impl_->smBodyGlue);
-                    // Continuous makeup: 1.0 at comp==1.0, smoothly restoring ~half the GR as comp drops!
-                    const double makeup = std::pow(comp, -0.45);
-                    const double g = comp * makeup;
-                    bL *= g;
-                    bR *= g;
-                    if (comp < 0.9999)
-                        maxGrDb = std::max(maxGrDb, -20.0 * std::log10(std::max(comp, 1.0e-4)));
+                    const double over = bRms / std::max(thresh, 1.0e-4);
+                    if (over > 1.00001) {
+                        const double comp = std::pow(over, -0.45 * impl_->smBodyGlue);
+                        // Continuous makeup: 1.0 at comp==1.0, smoothly restoring ~half the GR as comp drops!
+                        const double g = std::pow(comp, 0.55);
+                        bL *= g;
+                        bR *= g;
+                        minCompGain = std::min(minCompGain, comp);
+                    }
                 }
                 wetL = tL + bL;
                 wetR = tR + bR;
@@ -1961,15 +1995,27 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
 
             // Stage 5: Matched HIIR 1x/2x/4x Oversampled ADAA2 Saturation with exact 1-sample osRate delay parity
             // across Wet, Dry, AND Monitor Key!
+            if (impl_->smDrive > 1.0e-5 && (std::abs(impl_->smDrive - impl_->cachedDrive) > 1.0e-6 ||
+                                            std::abs(impl_->smDriveTone - impl_->cachedDriveTone) > 1.0e-6)) {
+                impl_->cachedDrive = impl_->smDrive;
+                impl_->cachedDriveTone = impl_->smDriveTone;
+                const double tiltDb = (impl_->smDriveTone - 0.5) * 10.0;
+                impl_->cachedDrivePre = law::TiltCoefs::make(tiltDb, osRate);
+                impl_->cachedDrivePost = law::TiltCoefs::make(-0.65 * tiltDb, osRate);
+                impl_->cachedDriveGain = 1.0 + 4.5 * impl_->smDrive * impl_->smDrive;
+                impl_->cachedDriveInvTanh = 1.0 / std::tanh(impl_->cachedDriveGain);
+            }
             double dryAlignedL = dryApL;
             double dryAlignedR = dryApR;
             double keyAlignedL = delKeyL;
             double keyAlignedR = delKeyR;
             if (impl_->osFactor == 1) {
-                wetL = impl_->runDriveSample(wetL, impl_->wetSatPrevL, impl_->smDrive, impl_->smDriveTone, osRate,
-                                             impl_->satL, impl_->drivePreL, impl_->drivePostL);
-                wetR = impl_->runDriveSample(wetR, impl_->wetSatPrevR, impl_->smDrive, impl_->smDriveTone, osRate,
-                                             impl_->satR, impl_->drivePreR, impl_->drivePostR);
+                wetL = Impl::runDriveSample(wetL, impl_->wetSatPrevL, impl_->smDrive, impl_->cachedDrivePre,
+                                            impl_->cachedDrivePost, impl_->cachedDriveGain, impl_->cachedDriveInvTanh,
+                                            impl_->satL, impl_->drivePreL, impl_->drivePostL);
+                wetR = Impl::runDriveSample(wetR, impl_->wetSatPrevR, impl_->smDrive, impl_->cachedDrivePre,
+                                            impl_->cachedDrivePost, impl_->cachedDriveGain, impl_->cachedDriveInvTanh,
+                                            impl_->satR, impl_->drivePreR, impl_->drivePostR);
                 dryAlignedL = impl_->drySatPrevL;
                 impl_->drySatPrevL = dryApL;
                 dryAlignedR = impl_->drySatPrevR;
@@ -1988,12 +2034,14 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
                 impl_->keyOs2R.up(static_cast<float>(delKeyR), kBufR.data());
                 for (int k = 0; k < 2; ++k) {
                     const auto ku = static_cast<std::size_t>(k);
-                    wBufL[ku] = static_cast<float>(impl_->runDriveSample(
-                        static_cast<double>(wBufL[ku]), impl_->wetSatPrevL, impl_->smDrive, impl_->smDriveTone, osRate,
-                        impl_->satL, impl_->drivePreL, impl_->drivePostL));
-                    wBufR[ku] = static_cast<float>(impl_->runDriveSample(
-                        static_cast<double>(wBufR[ku]), impl_->wetSatPrevR, impl_->smDrive, impl_->smDriveTone, osRate,
-                        impl_->satR, impl_->drivePreR, impl_->drivePostR));
+                    wBufL[ku] = static_cast<float>(Impl::runDriveSample(
+                        static_cast<double>(wBufL[ku]), impl_->wetSatPrevL, impl_->smDrive, impl_->cachedDrivePre,
+                        impl_->cachedDrivePost, impl_->cachedDriveGain, impl_->cachedDriveInvTanh, impl_->satL,
+                        impl_->drivePreL, impl_->drivePostL));
+                    wBufR[ku] = static_cast<float>(Impl::runDriveSample(
+                        static_cast<double>(wBufR[ku]), impl_->wetSatPrevR, impl_->smDrive, impl_->cachedDrivePre,
+                        impl_->cachedDrivePost, impl_->cachedDriveGain, impl_->cachedDriveInvTanh, impl_->satR,
+                        impl_->drivePreR, impl_->drivePostR));
                     const double dL = static_cast<double>(dBufL[ku]);
                     dBufL[ku] = static_cast<float>(impl_->drySatPrevL);
                     impl_->drySatPrevL = dL;
@@ -2023,12 +2071,14 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
                 impl_->keyOs4R.up(static_cast<float>(delKeyR), kBufR.data());
                 for (int k = 0; k < 4; ++k) {
                     const auto ku = static_cast<std::size_t>(k);
-                    wBufL[ku] = static_cast<float>(impl_->runDriveSample(
-                        static_cast<double>(wBufL[ku]), impl_->wetSatPrevL, impl_->smDrive, impl_->smDriveTone, osRate,
-                        impl_->satL, impl_->drivePreL, impl_->drivePostL));
-                    wBufR[ku] = static_cast<float>(impl_->runDriveSample(
-                        static_cast<double>(wBufR[ku]), impl_->wetSatPrevR, impl_->smDrive, impl_->smDriveTone, osRate,
-                        impl_->satR, impl_->drivePreR, impl_->drivePostR));
+                    wBufL[ku] = static_cast<float>(Impl::runDriveSample(
+                        static_cast<double>(wBufL[ku]), impl_->wetSatPrevL, impl_->smDrive, impl_->cachedDrivePre,
+                        impl_->cachedDrivePost, impl_->cachedDriveGain, impl_->cachedDriveInvTanh, impl_->satL,
+                        impl_->drivePreL, impl_->drivePostL));
+                    wBufR[ku] = static_cast<float>(Impl::runDriveSample(
+                        static_cast<double>(wBufR[ku]), impl_->wetSatPrevR, impl_->smDrive, impl_->cachedDrivePre,
+                        impl_->cachedDrivePost, impl_->cachedDriveGain, impl_->cachedDriveInvTanh, impl_->satR,
+                        impl_->drivePreR, impl_->drivePostR));
                     const double dL = static_cast<double>(dBufL[ku]);
                     dBufL[ku] = static_cast<float>(impl_->drySatPrevL);
                     impl_->drySatPrevL = dL;
@@ -2073,8 +2123,14 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             double sigR = mixedR + impl_->smDelta * (pureDeltaR - mixedR);
 
             // Stage 8: Master Post-Chain (exact Bilinear SVF always active -> zero 19.5 kHz bypass click!).
-            const double q = law::filterQFromRes(impl_->smFilterRes);
-            const auto cF = hba::dsp::SvfCoefs::make(impl_->smFilterHz, q, sr);
+            if (std::abs(impl_->smFilterHz - impl_->cachedFilterHz) > 1.0e-4 ||
+                std::abs(impl_->smFilterRes - impl_->cachedFilterRes) > 1.0e-6) {
+                impl_->cachedFilterHz = impl_->smFilterHz;
+                impl_->cachedFilterRes = impl_->smFilterRes;
+                const double q = law::filterQFromRes(impl_->smFilterRes);
+                impl_->cachedFilterCoefs = hba::dsp::SvfCoefs::make(impl_->smFilterHz, q, sr);
+            }
+            const auto& cF = impl_->cachedFilterCoefs;
             switch (filterMode) {
             case FilterMode::lowpass:
                 sigL = impl_->postSvfL.lowpass(cF, sigL);
@@ -2095,9 +2151,12 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             }
 
             if (std::abs(impl_->smTiltDb) > 1.0e-4) {
-                const auto cTilt = law::TiltCoefs::make(impl_->smTiltDb, sr);
-                sigL = impl_->tiltL.process(cTilt, sigL);
-                sigR = impl_->tiltR.process(cTilt, sigR);
+                if (std::abs(impl_->smTiltDb - impl_->cachedTiltDb) > 1.0e-5) {
+                    impl_->cachedTiltDb = impl_->smTiltDb;
+                    impl_->cachedTiltCoefs = law::TiltCoefs::make(impl_->smTiltDb, sr);
+                }
+                sigL = impl_->tiltL.process(impl_->cachedTiltCoefs, sigL);
+                sigR = impl_->tiltR.process(impl_->cachedTiltCoefs, sigR);
             } else {
                 impl_->tiltL.reset();
                 impl_->tiltR.reset();
@@ -2121,10 +2180,8 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
 
             // Stage 9: 4x True-Peak Lookahead Limiter.
             impl_->limiter.process(sigL, sigR, ceilingLin, limitOn ? 1.0 : 0.0);
-            const double limGain = impl_->limiter.gain();
-            if (limitOn && limGain < 0.9999) {
-                maxGrDb = std::max(maxGrDb, -20.0 * std::log10(std::max(limGain, 1.0e-5)));
-            }
+            if (limitOn)
+                minLimGain = std::min(minLimGain, impl_->limiter.gain());
 
             const float fL = std::isfinite(sigL) ? static_cast<float>(sigL) : 0.0f;
             const float fR = std::isfinite(sigR) ? static_cast<float>(sigR) : 0.0f;
@@ -2143,14 +2200,18 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         offset += chunk;
     }
 
+    impl_->subServo.finalizeBlock();
+
     auto& tel = impl_->telemetry;
-    tel.inPeakL = inPeakL;
-    tel.inPeakR = inPeakR;
-    tel.keyPeakL = keyPeakL;
-    tel.keyPeakR = keyPeakR;
     tel.outPeakL = outPeakL;
     tel.outPeakR = outPeakR;
     tel.rms = static_cast<float>(std::sqrt(outRmsAcc / static_cast<double>(numSamples)));
+
+    double maxGrDb = 0.0;
+    if (minCompGain < 0.9999)
+        maxGrDb = std::max(maxGrDb, -20.0 * std::log10(std::max(minCompGain, 1.0e-4)));
+    if (minLimGain < 0.9999)
+        maxGrDb = std::max(maxGrDb, -20.0 * std::log10(std::max(minLimGain, 1.0e-5)));
 
     double fieldGrDb = 0.0;
     for (int b = 0; b < kBarkCount; ++b) {
@@ -2168,7 +2229,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
 
     tel.sounding = (outPeakL > 1.0e-4f || outPeakR > 1.0e-4f || inPeakL > 1.0e-4f || inPeakR > 1.0e-4f);
     tel.keyActive = (impl_->keyIdleSamples < maxKeyIdle);
-    tel.bpm = bpm;
     tel.sampleRate = sr;
     tel.osFactor = impl_->osFactor;
     tel.latencySamples = impl_->latency();
@@ -2181,13 +2241,8 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
 
     tel.rawPhaseErrDeg = impl_->subServo.rawErrDeg();
     tel.lockedPhaseErrDeg = impl_->subServo.lockedErrDeg();
-    tel.appliedPhaseDeg = impl_->subServo.appliedDeg();
     tel.subCoherence = impl_->subServo.coherence();
-    tel.subDuckDb = impl_->subServo.duckDb();
-    tel.keyEnv = impl_->stft.keyEnv();
     tel.collisionPeak = impl_->stft.collisionPeak();
-    tel.centroid = impl_->stft.centroid();
-    tel.flux = impl_->stft.flux();
 
     // Sample-based live multi-track Peer Field Bus badges (immune to large host buffer flicker).
     for (int p = 0; p < kPeerBusCount; ++p) {

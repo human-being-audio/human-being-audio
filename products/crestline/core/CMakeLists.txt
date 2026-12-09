@@ -3,6 +3,7 @@ add_library(cr_core STATIC
     include/cr/modulation.h
     include/cr/modulators.h
     include/cr/nonblocking.h
+    include/cr/param_help.h
     include/cr/params.h
     include/cr/preset.h
     include/cr/telemetry.h

@@ -38,9 +38,6 @@ Cell cellOf(const ResolvedStep& step) noexcept;
 // is clearly adding a fill step, not editing a lit one.
 Cell fillCellOf(const ResolvedStep& step) noexcept;
 
-// Bar height as a fraction of the row: Core 1.0, Groove 0.72, Detail 0.44.
-float heightFraction(Layer layer) noexcept;
-
 struct View {
     int bars = 1;
     std::array<ResolvedBar, kMaxPatternBars> bar{};
@@ -82,13 +79,9 @@ int brushVelocity(Layer layer) noexcept;
 inline constexpr int kFillStepVelocity = 96;
 
 // Each edit returns true when it changed something.
-bool toggleStep(Pattern& pattern, bool fillView, int lane, int step,
-                Layer brush = Layer::groove) noexcept; // off -> the brush; on -> off
 bool paintStep(Pattern& pattern, bool fillView, int lane, int step, Layer brush) noexcept; // empty steps only
-bool eraseStep(Pattern& pattern, bool fillView, int lane, int step) noexcept;              // lit steps only
 bool setStepVelocity(Step& step, int velocity) noexcept;            // lit steps only, clamped to 1..127
 bool cycleRatchet(Step& step) noexcept;                             // lit steps only: 1, 2, 3, 4, 1
-bool setStepLayer(Step& step, Layer layer) noexcept;                // lit steps only
 bool setStepNudge(Step& step, int nudge) noexcept;                  // lit steps only, clamped to -24..+24
 bool toggleFlam(Step& step) noexcept;                               // lit steps only
 bool setFillBeats(Pattern& pattern, int beats) noexcept;            // 1, 2 or 4
@@ -153,8 +146,7 @@ struct CellTicks {
 
 using BarTicks = std::array<std::array<CellTicks, kStepsPerBar>, kDrumLaneCount>;
 
-// The timing forEachHit plays with, from the Swing parameter, the BPM and the Rate choice (0.5x, 1x, 2x).
-HitTiming tickTiming(float swing, double bpm, int rateIdx) noexcept;
+// The timing forEachHit plays with, from the Swing parameter, the BPM and the effective Rate.
 HitTiming tickTimingAtRate(float swing, double bpm, double rate) noexcept; // rate: pattern beats per host beat
 
 // A hit `beatsFromCellStart` after the start of its 16th-note cell (0.25 beats wide).
@@ -213,8 +205,5 @@ struct Phrase {
 };
 
 Phrase phraseOf(const PhraseInput& in) noexcept;
-
-// The engine's bar count at a host position: floor(ppq * rate / 4).
-std::int64_t phraseBarAt(double ppq, double rate) noexcept;
 
 } // namespace cl::ui::grid

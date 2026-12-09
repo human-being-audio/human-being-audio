@@ -199,6 +199,19 @@ void test("the Ubuntu install note is the install.sh both Linux archives pack", 
   );
 });
 
+void test("testedHosts names the same pluginval strictness level as pluginval.sh", () => {
+  const script = readFileSync(
+    path.join(web, "../factory/release/pluginval.sh"),
+    "utf-8"
+  );
+  const level = /--strictness-level\s+(?<n>\d+)/u.exec(script)?.groups?.n;
+  assert.ok(level !== undefined, "pluginval.sh lost --strictness-level");
+  assert.match(
+    testedHosts(PRODUCTS_BY_SLUG["pole-field"]).join(" "),
+    new RegExp(`pluginval at strictness ${level}\\b`, "u")
+  );
+});
+
 void test("an unreadable issue list is unknown, not empty", async (t) => {
   t.mock.method(console, "error", noop);
   assert.equal(

@@ -2,7 +2,7 @@
 
 Open-source plugins, made with AI assistance by professional engineers with audio experience, and with love, care and support. All of the source is here under the GPL or AGPL. Livecut Redux, Pole Field and Datum are free to download; the signed macOS, Windows and Linux installers of the others, with updates and support, are sold at [humanbeingaudio.com](https://humanbeingaudio.com). The names are covered by the [trademark policy](TRADEMARKS.md).
 
-The studio makes fifteen plugins. [Datum](products/datum) designs kicks, [Strike Body](products/strike-body) synthesizes percussion, [Cutline](products/cutline) sequences drums and slices MIDI, and [Ligature](products/ligature) composes chords, bass, arps, melodies and transition bridges. [Livecut Redux](products/livecut-redux) slices live audio, [Pole Field](products/pole-field) morphs Z-plane filterbanks, [Diptych](products/diptych) wires any two of the studio's filters together under a modulation matrix, and [Prism Vein](products/prism-vein) resonates audio into chordal color bass. [Continuum](products/continuum) sculpts audio with optimal-transport spectral geodesics and giant-FFT time sculpture, [Bench](products/bench) splits a signal into phase-coherent lanes for multiband modular effects, and [Conduit](products/conduit) parts colliding mixes with 24-band acoustic force fields, 0° sub phase lock and a lock-free cross-track Peer Bus. [Tract Form](products/tract-form), [Lineage](products/lineage) and [Torus Glide](products/torus-glide) cover sub-locked bass, layered Reese synthesis and pitch glides, and [Valence](products/valence) is a dual-filter polyphonic synth. Each product owns its sound, presets, stable plugin IDs, license and release version. The [studio website](https://humanbeingaudio.com) lives in the same checkout.
+The studio makes twenty-two plugins. [Datum](products/datum) designs kicks, [Strike Body](products/strike-body) synthesizes percussion, [Cutline](products/cutline) sequences drums and slices MIDI, and [Ligature](products/ligature) composes chords, bass, arps, melodies and transition bridges. [Livecut Redux](products/livecut-redux) slices live audio, [Pole Field](products/pole-field) morphs Z-plane filterbanks, [Diptych](products/diptych) wires any two of the studio's filters together under a modulation matrix, [Prism Vein](products/prism-vein) resonates audio into chordal color bass, [Aperture](products/aperture) pairs a Dark Velvet Noise chamber with an eight-line Kronecker FDN reverb, [Remanence](products/remanence) models Jiles–Atherton tape hysteresis over a four-head dub delay, [Crestline](products/crestline) shapes loudness with dispersion, 3-band OTT, Bark masking clipping and a 4× limiter, and [Coriolis](products/coriolis) cross-couples four modulation and nonlinear-resonance nodes in an Orbital Morph Arena. [Continuum](products/continuum) sculpts audio with optimal-transport spectral geodesics and giant-FFT time sculpture, [Bench](products/bench) splits a signal into phase-coherent lanes for multiband modular effects, [Conduit](products/conduit) parts colliding mixes with 24-band acoustic force fields, 0° sub phase lock and a lock-free cross-track Peer Bus, and [Recoil](products/recoil) bridges rhythm and pitch through a ballistic continuum instrument and break-to-tone FX. [Tract Form](products/tract-form), [Lineage](products/lineage), [Torus Glide](products/torus-glide), [Valence](products/valence), [Tessera](products/tessera) and [Halide](products/halide) cover sub-locked neuro bass, layered Reese synthesis, pitch-manifold glides, dual-filter polyphonic wavetable synthesis, 2D Voronoi granular timbre terrain, and thru-zero linear FM with dual nonlinear filters. Each product owns its sound, presets, stable plugin IDs, license and release version. The [studio website](https://humanbeingaudio.com) lives in the same checkout.
 
 ## First build
 
@@ -38,9 +38,9 @@ cmake --build --preset engine
 ctest --preset engine
 ```
 
-Release targets produce a VST3 bundle and standalone application on all three platforms and an Audio Unit on macOS. Find Livecut outputs in `build/release/Livecut_artefacts/Release/` and other products' outputs under `build/release/plugin/*_artefacts/Release/`. These are developer builds. To produce signed installers and a public release, follow the [studio release guide](factory/release/README.md). The build presets leave installed plugins alone.
+Release targets produce VST3 and CLAP bundles and a standalone application on all three platforms and an Audio Unit on macOS (website and store claims follow `studio.json`'s `formatsNotOffered` until releases ship a format). Find Livecut outputs in `build/release/Livecut_artefacts/Release/` and other products' outputs under `build/release/plugin/*_artefacts/Release/`. These are developer builds. To produce signed installers and a public release, follow the [studio release guide](factory/release/README.md). The build presets leave installed plugins alone.
 
-When switching JUCE versions, start the affected product preset in a fresh build directory. For example, move an existing `build/dev` to an unused sibling name before running `cmake --preset dev`. JUCE’s juceaide and VST3 manifest helper each keep a nested CMake cache tied to the SDK source path. The shared CPM source cache can be reused.
+When switching JUCE versions, `cmake/JuceHelperBuilds.cmake` automatically drops stale `juceaide` and VST3 manifest helper sub-builds made from another JUCE source path so existing build directories keep configuring, while reusing the shared CPM source cache.
 
 CTest covers the product engines and host integrations. Tract Form also runs its Apple libmalloc instrumentation on macOS. See each product's tests for host state, presets and DSP behavior.
 
@@ -91,13 +91,17 @@ PR runs the workflow planner and the required check. Pull requests and the merge
 the website and factory jobs when selected, and the Ubuntu build and tests of every selected plug-in, with no macOS,
 Windows, Livecut or RealtimeSanitizer job. Build and test on your own machine before pushing. A pull request that
 changes what those jobs read (`PLATFORM_CI_INPUTS` in `factory/quality/native.py`: `native.yml`, `macos-product.yml`,
-`livecut.yml`, the macOS and Windows toolchains and patches, `pluginval.sh`, plugin-host's macOS- and Windows-only
+`livecut.yml`, the macOS and Windows toolchains and patches, `pluginval.sh`, `clap-validator.sh`, plugin-host's macOS- and Windows-only
 tests) runs them too, as the merge queue does, with macOS tests for the sample only. The merge queue builds and tests
-every selected plug-in on Linux, RealtimeSanitizer included; on macOS and Windows it builds and tests only the
-plug-ins whose own files the change touches, plus a sample of three when a shared change selects more
-(`BEFORE_MERGE_SAMPLE`: Ligature, Valence and Pole Field). Windows there also builds Torus Glide's shared editor target,
+every selected plug-in on Linux, RealtimeSanitizer included; on Windows it builds and tests only the
+plug-ins whose own files the change touches (or when a shared change or a change to more than `BEFORE_MERGE_MOST`
+plug-ins selects more, the sample of three `BEFORE_MERGE_SAMPLE`: Ligature, Valence and Pole Field). On macOS, the
+merge queue builds that same selection only when the change touches `MACOS_BEFORE_MERGE` (`macos-product.yml`,
+`cmake/macos-build-tools.sh`, `cmake/patches/macos/`, `cmake/StudioDependencies.cmake`, `cmake/patches/juce/`) or an
+Objective-C++ (`.mm`) source; every other change waits for `main`'s build on macOS. Windows there also builds Torus Glide's shared editor target,
 which holds plugin-host's Windows editor tests, when the sample leaves Torus Glide out, and every plug-in when the change
-touches the Windows toolchain (`cmake/windows-release.ps1`, `cmake/patches/windows/`). `main` builds everything merged
+touches the Windows toolchain (`cmake/windows-release.ps1`, `cmake/patches/windows/`). `main` runs on a two-hour schedule
+(or manual dispatch, never per merge) and builds everything merged
 since its last green build, one build at a time: every selected plug-in on every platform with its tests, Livecut
 Redux's included, and every job whose cache the change made stale (dependencies, toolchains, compiler flags, the website lockfile or a workflow's cache keys)
 and saves fresh caches. A failure that only a plug-in outside the sample shows therefore reaches `main` and fails

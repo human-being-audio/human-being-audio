@@ -44,10 +44,6 @@ inline double filterCutoffHz(double cutoffHz, double keytrack, double f0, double
     const double ratio = std::pow(std::max(f0, 16.0) / 65.40639132514966, std::clamp(keytrack, 0.0, 1.0));
     return std::clamp(cutoffHz * ratio, 20.0, kMaxFilterRatio * osRate);
 }
-// Compatibility 3-arg overload (fixed Hz cutoff without keytrack).
-inline double filterCutoffHz(double cutoffHz, double /*f0*/, double osRate) noexcept HBA_NONBLOCKING {
-    return std::clamp(cutoffHz, 20.0, kMaxFilterRatio * osRate);
-}
 // In the Pre position, a gentle bounding low-pass sits four times above Filter 1's cutoff.
 inline double topCutoffHz(double cutoffHz, double keytrack, double f0, double osRate) noexcept HBA_NONBLOCKING {
     return std::min(kTopHarmonicRatio * filterCutoffHz(cutoffHz, keytrack, f0, osRate), kMaxFilterRatio * osRate);

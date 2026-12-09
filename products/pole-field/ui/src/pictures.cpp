@@ -60,12 +60,12 @@ Responses computeResponses(const Params& params, const ImprintData& imprint, dou
     for (int i = 0; i < kCurvePoints; ++i) {
         const auto idx = static_cast<std::size_t>(i);
         const double hz = static_cast<double>(gridHz(i));
-        const auto h = effect.atWith(hz, os[idx]);
+        Complex latLeft{};
+        const auto h = effect.atWith(hz, os[idx], &latLeft);
         out.left[idx] = static_cast<float>(toDb(h.left));
         out.right[idx] = static_cast<float>(toDb(h.right));
-        const auto lattice = effect.latticeAt(hz);
-        out.phaseLeft[idx] = static_cast<float>(std::arg(lattice.left) * 180.0 / std::numbers::pi);
-        out.latticeLeft[idx] = static_cast<float>(toDb(lattice.left));
+        out.phaseLeft[idx] = static_cast<float>(std::arg(latLeft) * 180.0 / std::numbers::pi);
+        out.latticeLeft[idx] = static_cast<float>(toDb(latLeft));
         for (int s = 0; s < out.stages; ++s) {
             const auto& c = coefs[static_cast<std::size_t>(s)];
             const Complex sec = topology == Topology::parallel ? response::sectionBandResponse(c, hz, out.osRate)
@@ -124,10 +124,17 @@ float responsesKey(const Params& params, const ImprintData& imprint, double samp
                           ParamId::outputGain})
         k(static_cast<double>(params[id]));
     k(sampleRate)(static_cast<double>(oversampling));
-    for (int s = 0; s < kNumImprintSlots; ++s)
-        if (imprint.slotEnabled(s))
-            for (const auto& st : imprint.slotCorner(s).stages)
-                k(static_cast<double>(st.poleHz))(static_cast<double>(st.poleQ))(static_cast<double>(st.zeroHz));
+    for (int s = 0; s < kNumImprintSlots; ++s) {
+        const bool on = imprint.slotEnabled(s);
+        k(static_cast<double>(s))(static_cast<double>(on ? 1 : 0));
+        if (on) {
+            const auto& c = imprint.slotCorner(s);
+            k(static_cast<double>(c.makeupDb));
+            for (const auto& st : c.stages)
+                k(static_cast<double>(st.poleHz))(static_cast<double>(st.poleQ))(static_cast<double>(st.zeroHz))(
+                    static_cast<double>(st.zeroQ));
+        }
+    }
     return k.asFloat();
 }
 

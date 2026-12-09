@@ -3,7 +3,6 @@
 // 0-degree Kick-Sub Phase Servo readouts, live Peer Field Bus badges, and offline WAV export.
 #pragma once
 
-#include "cd/engine.h"
 #include "cd/modulation.h"
 #include "cd/modulators.h"
 #include "cd/params.h"
@@ -23,12 +22,10 @@ namespace cd::ui {
 struct Visuals {
     float peakDbLeft = -100.0f;
     float peakDbRight = -100.0f;
-    float rms = 0.0f;
     float gainReductionDb = 0.0f; // Positive dB of attenuation (>= 0)
     bool sounding = false;
     bool keyActive = false;
 
-    double bpm = 128.0;
     double sampleRate = 48000.0;
     int osFactor = 2;
     int latencySamples = 2151;
@@ -41,13 +38,8 @@ struct Visuals {
 
     float rawPhaseErrDeg = 0.0f;
     float lockedPhaseErrDeg = 0.0f;
-    float appliedPhaseDeg = 0.0f;
     float subCoherence = 0.0f;
-    float subDuckDb = 0.0f;
-    float keyEnv = 0.0f;
     float collisionPeak = 0.0f;
-    float centroidFollow = 0.5f;
-    float fluxFollow = 0.0f;
 
     std::array<bool, kPeerBusCount> peerActive{};
     std::array<int, kPeerBusCount> peerRole{};

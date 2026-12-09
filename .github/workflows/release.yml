@@ -249,17 +249,27 @@ jobs:
           mkdir -p "$RUNNER_TEMP/installed"
           tar -xzf "dist/$LINUX_FILE" -C "$RUNNER_TEMP/installed"
           "$RUNNER_TEMP/installed/$NAME/install.sh"
+          installed_apps=()
+          installed_claps=()
           while IFS=$'\t' read -r -u 3 key name identifier formats; do
-            # standalone-linux.py knows the app's window by its file's name, which ~/.local/bin spells in lower case.
             app=""
-            if [[ ,$formats, == *,Standalone,* ]]; then app="$RUNNER_TEMP/installed/$NAME/Standalone/$name"; fi
+            if [[ ,$formats, == *,Standalone,* ]]; then
+              app="$HOME/.local/bin/$(printf '%s' "$name" | tr '[:upper:] ' '[:lower:]-')"
+              installed_apps+=("$app")
+            fi
             clap=""
-            if [[ ,$formats, == *,CLAP,* ]]; then clap="$HOME/.clap/$name.clap"; fi
+            if [[ ,$formats, == *,CLAP,* ]]; then
+              clap="$HOME/.clap/$name.clap"
+              installed_claps+=("$clap")
+            fi
             python3 factory/release/verify_product.py "$PRODUCT" "$HOME/.vst3/$name.vst3"
             bash factory/release/validate-installed.sh "$name" "$HOME/.vst3/$name.vst3" "$app" "$clap"
           done 3< <(python3 factory/release/release.py plugins "$PRODUCT")
           "$RUNNER_TEMP/installed/$NAME/install.sh" --uninstall
           test ! -e "$HOME/.vst3/$NAME.vst3"
+          for path in "${installed_claps[@]}" "${installed_apps[@]}"; do
+            test ! -e "$path"
+          done
       - name: Hold the Linux plug-ins to the requirements the website prints
         if: runner.os == 'Linux'
         run: |

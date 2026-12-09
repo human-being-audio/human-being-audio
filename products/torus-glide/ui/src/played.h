@@ -110,6 +110,15 @@ inline Halo haloOf(double space, double shimmer, double sampleRate) {
 
 // Sub Warmth on the sub as the engine runs it (after the crossover's low side and Sub-Anchor), read small-signal, as
 // the floor is drawn: the saturated copy's slope is 1 + gain x drive x warmth.
+inline std::complex<double> subWarmthResponse(const hba::dsp::SvfCoefs& c, double warmth, double blend, double hz,
+                                              double sr) {
+    if (blend <= 0.0)
+        return {1.0, 0.0};
+    const double w = std::tan(std::numbers::pi * std::clamp(hz / sr, 0.0, 0.4999999));
+    const std::complex<double> s{0.0, w / std::max(c.g, 1.0e-12)};
+    const std::complex<double> lp = 1.0 / (s * s + c.k * s + 1.0);
+    return (1.0 - blend) + blend * (1.0 + manifold::kSubWarmthGain * manifold::kSubWarmthDrive * warmth) * lp;
+}
 inline std::complex<double> subWarmthResponse(const Params& played, double hz, double sampleRate) {
     const double warmth = std::clamp(static_cast<double>(played[ParamId::subWarmth]), 0.0, 1.0);
     const double blend = std::min(1.0, warmth * manifold::kSubWarmthFadeIn);
@@ -118,10 +127,7 @@ inline std::complex<double> subWarmthResponse(const Params& played, double hz, d
     const double sr = sampleRate > 1000.0 ? sampleRate : 48000.0;
     const auto c =
         hba::dsp::butterworth(manifold::subWarmthCutoffHz(static_cast<double>(played[ParamId::subCutoff])), sr);
-    const double w = std::tan(std::numbers::pi * std::clamp(hz / sr, 0.0, 0.4999999));
-    const std::complex<double> s{0.0, w / std::max(c.g, 1.0e-12)};
-    const std::complex<double> lp = 1.0 / (s * s + c.k * s + 1.0);
-    return (1.0 - blend) + blend * (1.0 + manifold::kSubWarmthGain * manifold::kSubWarmthDrive * warmth) * lp;
+    return subWarmthResponse(c, warmth, blend, hz, sr);
 }
 
 // The share of Width the pair's difference plays at in each mode.
@@ -142,12 +148,36 @@ inline double sideShare(Mode mode) {
 struct Path {
     double body = 1.0, sub = 0.0;
 };
-inline Path pathAt(const Now& n, double hz) {
-    const auto x = manifold::crossoverResponse(n.played, hz, n.sampleRate);
-    return {std::abs(x.high) * std::abs(manifold::filterResponse(n.played, hz, n.sampleRate)),
-            std::abs(x.low) * static_cast<double>(n.played[ParamId::subAnchor]) *
-                std::abs(subWarmthResponse(n.played, hz, n.sampleRate))};
-}
+struct PathCoefs {
+    double sr = 48000.0;
+    hba::dsp::SvfCoefs split{};
+    hba::dsp::SvfCoefs warmth{};
+    manifold::FilterCoefs filter{};
+    double subAnchor = 0.0;
+    double warmthAmt = 0.0;
+    double warmthBlend = 0.0;
+
+    static PathCoefs make(const Now& n) {
+        PathCoefs c;
+        c.sr = n.sampleRate > 1000.0 ? n.sampleRate : 48000.0;
+        const double subHz = static_cast<double>(n.played[ParamId::subCutoff]);
+        c.split = hba::dsp::butterworth(subHz, c.sr);
+        c.filter = manifold::filterCoefs(n.played, c.sr);
+        c.subAnchor = static_cast<double>(n.played[ParamId::subAnchor]);
+        c.warmthAmt = std::clamp(static_cast<double>(n.played[ParamId::subWarmth]), 0.0, 1.0);
+        c.warmthBlend = std::min(1.0, c.warmthAmt * manifold::kSubWarmthFadeIn);
+        if (c.warmthBlend > 0.0)
+            c.warmth = hba::dsp::butterworth(manifold::subWarmthCutoffHz(subHz), c.sr);
+        return c;
+    }
+
+    Path at(double hz) const {
+        const auto x = manifold::crossoverResponse(split, hz, sr);
+        return {std::abs(x.high) * std::abs(manifold::filterResponse(filter, hz, sr)),
+                std::abs(x.low) * subAnchor * std::abs(subWarmthResponse(warmth, warmthAmt, warmthBlend, hz, sr))};
+    }
+};
+inline Path pathAt(const Now& n, double hz) { return PathCoefs::make(n).at(hz); }
 
 // The sub's floor at `hz`, 0..1 before Sub-Anchor and the crossover: the Sub-Anchor's bell about 52 Hz on the Spiral
 // and the Möbius; on the Copedent the root voice's own sine at full level, whatever its pitch.

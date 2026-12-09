@@ -519,10 +519,13 @@ void LivecutAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffe
         buffer.clear();
         return;
     }
-    if (stream->mode == livecut::ProcessingMode::studio || stream->spectralEnabled)
+    if (stream->mode == livecut::ProcessingMode::studio || stream->spectralEnabled) {
         process(buffer, true);
-    else if (buffer.getNumSamples() > 0)
+    } else if (buffer.getNumSamples() > 0) {
+        if (getTotalNumInputChannels() == 1 && buffer.getNumChannels() >= 2)
+            buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
         observeTransport();
+    }
 }
 
 void LivecutAudioProcessor::failStream() {
@@ -748,10 +751,12 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypas
             packet.output = {processingBeatsPerSample,
                              renderSettings.wet,
                              renderSettings.outputTrimDb,
+                             renderSettings.subAnchorHz,
                              context.running,
                              context.bypass,
                              renderSettings.hold,
-                             firstContextSample && context.resetHold};
+                             firstContextSample && context.resetHold,
+                             renderSettings.limiter};
         }
         left = raw->left;
         right = raw->right;
@@ -927,7 +932,7 @@ void LivecutAudioProcessor::dispatchEvent(const livecut::spectral::Event& event)
         wetHold.completePhrase();
         break;
     case Event::phraseStarted:
-        capture.rolling().startPhrase(event.fullStart);
+        capture.rolling().startPhrase(event.fullStart, false);
         capture.bars().updateLiveMeta(event.procedure, event.seed);
         wetHold.startPhrase(event.fullStart, event.phraseQuarterNotes);
         break;
@@ -1015,7 +1020,7 @@ void LivecutAudioProcessor::renderSpectralOutput(const livecut::spectral::Result
     if (context.resetHold)
         wetHold.interrupt();
     wetHold.request(context.hold);
-    mixer.setTargets(context.globalMix, context.trimDb, renderSettings.subAnchorHz, renderSettings.limiter);
+    mixer.setTargets(context.globalMix, context.trimDb, context.subAnchorHz, context.limiter);
     for (std::size_t i = 0; i < packet.before.count; ++i)
         dispatchEvent(packet.before.items[i]);
     const auto wet = result.localWet();

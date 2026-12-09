@@ -366,7 +366,6 @@ class MappingEditor final : public Panel {
             }
             drag_ = Drag::depth;
             button_ = e.button_id;
-            held_ = route;
             written_ = route;
             lastX_ = e.position.x;
             return;
@@ -398,7 +397,6 @@ class MappingEditor final : public Panel {
             m.beginMatrixEdit();
             drag_ = Drag::plot;
             button_ = e.button_id;
-            held_ = route;
             written_ = route;
             if (changed) {
                 if (!second && edit_.count > before_.count)
@@ -647,7 +645,7 @@ class MappingEditor final : public Panel {
             scroll_ = 0;
             redraw();
         };
-        menu.show(this, {px(kListX + 60.0f), px(kSourceY + 24.0f)});
+        context_.showMenu(menu, *this, {px(kListX + 60.0f), px(kSourceY + 24.0f)});
     }
 
     void addDestination() {
@@ -661,7 +659,7 @@ class MappingEditor final : public Panel {
             room = m.route(i).source == kNoSource;
         if (!room) {
             menu.addOption(-1, "Every matrix slot is in use").enable(false);
-            menu.show(this, {px(kListX), px(kRowsY)});
+            context_.showMenu(menu, *this, {px(kListX), px(kRowsY)});
             return;
         }
         const auto dests = m.destinations();
@@ -683,7 +681,7 @@ class MappingEditor final : public Panel {
             redraw();
         };
         const int row = std::min(static_cast<int>(routesOf(source).size()) - scroll_, visibleRows() - 1);
-        menu.show(this, {px(kListX), px(kRowsY + kRowH * static_cast<float>(row + 1))});
+        context_.showMenu(menu, *this, {px(kListX), px(kRowsY + kRowH * static_cast<float>(row + 1))});
     }
 
     // A point's segment (how it reaches the next point), or the point gone; on empty plot, the route's menu.
@@ -731,7 +729,7 @@ class MappingEditor final : public Panel {
             model.endMatrixEdit();
             redraw();
         };
-        menu.show(this, at);
+        context_.showMenu(menu, *this, at);
     }
 
     void routeMenu(int slot) {
@@ -770,12 +768,12 @@ class MappingEditor final : public Panel {
             model.endMatrixEdit();
             redraw();
         };
-        menu.show(this);
+        context_.showMenu(menu, *this);
     }
 
     edit::Gesture gesture_{};
     hba::dsp::Curve edit_{}, before_{};
-    Route held_{}, written_{};
+    Route written_{};
     int addedPoint_ = -1; // the point the last single click added (a double-click keeps it)
     int shownSource_ = kNoSource, shownSlot_ = -1;
     Drag drag_ = Drag::none;

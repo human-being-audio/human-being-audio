@@ -138,22 +138,17 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
 
     // Dual-filter coefficients and smoothly blended routing weights.
     const double stereoSgn = os[width].value;
-    const FilterControls fc = filterControls(os[reachHzO].value, os[reachG].value, os[filterResO].value,
-                                             os[filterDriveG].value, filterFrom, filterTo, filterRate);
+    updateFilterControls(f1c, os[reachHzO].value, os[reachG].value, os[filterResO].value, os[filterDriveG].value,
+                         filterFrom, filterTo, filterRate);
+    const FilterControls& fc = f1c;
     const bool hasF2 = filter2To != Filter2Type::off || filter2From != Filter2Type::off;
-    hba::dsp::FilterCoefs f2cFrom{}, f2cTo{};
     if (hasF2) {
         if (filter2To != Filter2Type::off)
             f2cTo.set({filter2TypeToSharedModel(filter2To), os[filter2HzO].value, os[filter2ResO].value, 0.5, true},
                       filterRate);
-        if (filter2From != Filter2Type::off) {
-            if (filter2From == filter2To)
-                f2cFrom = f2cTo;
-            else
-                f2cFrom.set(
-                    {filter2TypeToSharedModel(filter2From), os[filter2HzO].value, os[filter2ResO].value, 0.5, true},
-                    filterRate);
-        }
+        if (filter2From != filter2To && filter2From != Filter2Type::off)
+            f2cFrom.set({filter2TypeToSharedModel(filter2From), os[filter2HzO].value, os[filter2ResO].value, 0.5, true},
+                        filterRate);
     }
     const double f2Mix = os[filterMixO].value;
     const double splitG = os[splitGainO].value;

@@ -105,16 +105,22 @@ class ResponsePicture {
             const Pictures& p = pictured_->now();
             const auto i = static_cast<std::size_t>(std::clamp(
                 static_cast<int>(std::lround(unit.x * static_cast<float>(kCurvePoints - 1))), 0, kCurvePoints - 1));
-            char buf[64];
-            if (!p.drawable[0] && !p.drawable[1])
-                return hzText(static_cast<double>(gridHz(static_cast<int>(i))));
-            if (p.parts)
-                std::snprintf(buf, sizeof buf, "  %s %+.1f dB  %s %+.1f dB", channelName(p.routing, 0),
-                              static_cast<double>(p.total[0][i]), channelName(p.routing, 1),
-                              static_cast<double>(p.total[1][i]));
-            else
+            std::string out = hzText(static_cast<double>(gridHz(static_cast<int>(i))));
+            char buf[48];
+            if (p.parts) {
+                for (int c = 0; c < 2; ++c) {
+                    const auto cu = static_cast<std::size_t>(c);
+                    if (!p.drawable[cu])
+                        continue;
+                    std::snprintf(buf, sizeof buf, "  %s %+.1f dB", channelName(p.routing, c),
+                                  static_cast<double>(p.total[cu][i]));
+                    out += buf;
+                }
+            } else if (p.drawable[0]) {
                 std::snprintf(buf, sizeof buf, "  %+.1f dB", static_cast<double>(p.total[0][i]));
-            return hzText(static_cast<double>(gridHz(static_cast<int>(i)))) + buf;
+                out += buf;
+            }
+            return out;
         };
     }
 
@@ -406,7 +412,8 @@ class CircuitPicture final : public visage::Frame, public Live {
 
 class Stage final : public Panel {
   public:
-    explicit Stage(Context& ctx) : Panel(ctx), pictured_(std::make_shared<Pictured>(ctx)), response_(ctx, pictured_) {
+    Stage(Context& ctx, std::shared_ptr<Pictured> pictured)
+        : Panel(ctx), pictured_(std::move(pictured)), response_(ctx, pictured_) {
         setName("Stage");
         responseGraph_ = &add<Graph>(ctx);
         response_.attach(*responseGraph_);
@@ -648,6 +655,8 @@ class Stage final : public Panel {
 
 } // namespace
 
-std::unique_ptr<Panel> makeStage(Context& context) { return std::make_unique<Stage>(context); }
+std::unique_ptr<Panel> makeStage(Context& context, std::shared_ptr<Pictured> pictured) {
+    return std::make_unique<Stage>(context, std::move(pictured));
+}
 
 } // namespace dp::ui

@@ -136,7 +136,7 @@ effects, notes inside the harmony the effect is given, and `build_showcase.py --
 ## Reference files
 
 - `references/live-control.md` — driving Live in the background, capture tools, and every failure seen so far
-  (including the open one: plug-in windows not appearing after a reboot).
+  (including the solved post-reboot display/window issue).
 - `references/live-sets.md` — the set spec, what make_live_set.py does, lane offsets, state quirks.
 - `references/products.md` — per-product notes: presets that worked, views, gating, quirks, window sizes.
 - `references/site-and-release.md` — media.ts, tests, budgets, PR stacking, merging, deploy check.

@@ -42,6 +42,7 @@ import {
   pluginPath,
   productJsonLd,
 } from "../../../lib/structured-data.ts";
+import manifest from "../../audioManifest.json" with { type: "json" };
 import FaqLink from "../../faq-link.tsx";
 import FormGlyph from "../../form-glyph.tsx";
 import InstallNotes from "../../install-notes.tsx";
@@ -498,6 +499,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
             hue={product.hue}
             productName={product.name}
             slug={slug}
+            tracks={manifest[slug]}
           />
         </section>
 

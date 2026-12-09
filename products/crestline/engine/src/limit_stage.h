@@ -69,9 +69,12 @@ class LimitStage {
             directPrev3_[c] = 0.0;
         }
         sustainedGr_ = 0.0;
-        gainReductionDb_ = 0.0;
+        lastMinGain_ = 1.0;
+        blockMinGain_ = 1.0;
         wasBypassed_ = false;
     }
+
+    void beginBlock() noexcept CR_NONBLOCKING { blockMinGain_ = 1.0; }
 
     void updateConfig(const LimitConfig& cfg) noexcept CR_NONBLOCKING {
         cfg_ = cfg;
@@ -87,8 +90,8 @@ class LimitStage {
         const double inR = std::isfinite(right) ? right : 0.0;
 
         if (cfg_.precisionMode) {
-            const double pkL = detL_.process(inL, inL);
-            const double pkR = detR_.process(inR, inR);
+            const double pkL = detL_.processMono(inL);
+            const double pkR = detR_.processMono(inR);
             const double dL = delayL_.process(inL);
             const double dR = delayR_.process(inR);
 
@@ -97,7 +100,7 @@ class LimitStage {
                     resetGainState();
                     wasBypassed_ = true;
                 }
-                gainReductionDb_ = 0.0;
+                lastMinGain_ = 1.0;
                 left = dL;
                 right = dR;
                 return;
@@ -125,8 +128,8 @@ class LimitStage {
 
             left = dL * gL;
             right = dR * gR;
-            const double gMin = std::min(gL, gR);
-            gainReductionDb_ = gMin < 1.0 ? -hba::dsp::gainToDb(std::max(gMin, 1.0e-6)) : 0.0;
+            lastMinGain_ = std::min(gL, gR);
+            blockMinGain_ = std::min(blockMinGain_, lastMinGain_);
             return;
         }
 
@@ -137,7 +140,7 @@ class LimitStage {
                 resetGainState();
                 wasBypassed_ = true;
             }
-            gainReductionDb_ = 0.0;
+            lastMinGain_ = 1.0;
             directPrev3_[0] = directPrev2_[0];
             directPrev2_[0] = directPrev1_[0];
             directPrev1_[0] = inL;
@@ -186,11 +189,16 @@ class LimitStage {
         directPrev1_[1] = outR;
         left = outL;
         right = outR;
-        const double gMin = std::min(directRel_[0], directRel_[1]);
-        gainReductionDb_ = gMin < 1.0 ? -hba::dsp::gainToDb(std::max(gMin, 1.0e-6)) : 0.0;
+        lastMinGain_ = std::min(directRel_[0], directRel_[1]);
+        blockMinGain_ = std::min(blockMinGain_, lastMinGain_);
     }
 
-    double gainReductionDb() const noexcept CR_NONBLOCKING { return gainReductionDb_; }
+    double gainReductionDb() const noexcept CR_NONBLOCKING {
+        return lastMinGain_ < 1.0 ? -hba::dsp::gainToDb(std::max(lastMinGain_, 1.0e-6)) : 0.0;
+    }
+    double blockGainReductionDb() const noexcept CR_NONBLOCKING {
+        return blockMinGain_ < 1.0 ? -hba::dsp::gainToDb(std::max(blockMinGain_, 1.0e-6)) : 0.0;
+    }
 
   private:
     double advanceChannel(std::size_t ch, double required, double relCoef) noexcept CR_NONBLOCKING {
@@ -255,7 +263,8 @@ class LimitStage {
     double autoSlowAtt_ = 0.0005;
     double autoSlowRel_ = 0.00006;
     double sustainedGr_ = 0.0;
-    double gainReductionDb_ = 0.0;
+    double lastMinGain_ = 1.0;
+    double blockMinGain_ = 1.0;
     bool wasBypassed_ = false;
 };
 

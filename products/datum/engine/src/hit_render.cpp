@@ -31,10 +31,10 @@ Patch withoutRoutesTo(const Patch& patch, std::initializer_list<ParamId> ids) {
     return out;
 }
 
-// One hit through a fresh engine for `seconds` (at least the first block, which reports the hit's length through
-// `lengthSeconds` when asked), latency removed.
+// One hit through a fresh engine for `seconds` (when positive; else min(2.0 s, hit length + 60 ms), reported
+// through `spanSeconds` when asked), latency removed.
 void render(const Params& p, const Patch& patch, const ClickSample* click, double sr, double seconds,
-            std::vector<float>& l, std::vector<float>& r, double* lengthSeconds = nullptr) {
+            std::vector<float>& l, std::vector<float>& r, double* spanSeconds = nullptr) {
     auto engine = std::make_unique<Engine>(); // large: off the (worker's) stack
     engine->prepare(sr, kBlock, qualityFactor(p));
     engine->setPatch(patch);
@@ -45,9 +45,11 @@ void render(const Params& p, const Patch& patch, const ClickSample* click, doubl
     const Transport transport{};
     std::vector<float> first(kBlock), firstR(kBlock);
     engine->process(p, transport, first.data(), firstR.data(), kBlock);
-    if (lengthSeconds != nullptr)
-        *lengthSeconds = static_cast<double>(engine->telemetry().hit.lengthMs) * 0.001;
-    const int frames = std::max(kBlock, static_cast<int>(std::lround(seconds * sr)) + latency);
+    const double dur =
+        seconds > 0.0 ? seconds : std::min(2.0, static_cast<double>(engine->telemetry().hit.lengthMs) * 0.001 + 0.06);
+    if (spanSeconds != nullptr)
+        *spanSeconds = dur;
+    const int frames = std::max(kBlock, static_cast<int>(std::lround(dur * sr)) + latency);
     l.assign(static_cast<std::size_t>(frames), 0.0f);
     r.assign(static_cast<std::size_t>(frames), 0.0f);
     std::copy(first.begin(), first.end(), l.begin());
@@ -161,15 +163,10 @@ HitRenders renderHitLayers(const Params& params, const Patch& patch, const Click
 
     // The sum first, long enough for the hit and the tails after it: where it falls 60 dB under its peak ends the
     // grid.
-    double length = 0.0;
-    {
-        std::vector<float> probeL, probeR;
-        render(p, patch, click, sr, 0.0, probeL, probeR, &length);
-    }
     auto& sumL = out.left[HitPicture::sum];
     auto& sumR = out.right[HitPicture::sum];
-    const double span = std::min(2.0, length + 0.06);
-    render(p, patch, click, sr, span, sumL, sumR);
+    double span = 0.0;
+    render(p, patch, click, sr, 0.0, sumL, sumR, &span);
     float peak = 0.0f;
     for (std::size_t i = 0; i < sumL.size(); ++i)
         peak = std::max({peak, std::abs(sumL[i]), std::abs(sumR[i])});

@@ -419,7 +419,7 @@ def main() -> int:
         data["macroNames"] = ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8"]
         data["modMatrix"] = extra_routes
         out_path = PRESETS_DIR / f"{slug}.json"
-        out_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        out_path.write_text(json.dumps(data, indent=4) + "\n", encoding="utf-8")
 
     print(f"Wrote {len(PRESETS)} base presets to {PRESETS_DIR}")
     assign_script = Path(__file__).resolve().parent / "assign_macros.py"

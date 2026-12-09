@@ -47,9 +47,24 @@ std::vector<SmfNoteOn> smfNoteOns(const std::vector<std::uint8_t>& smf) {
     return out;
 }
 
+float measureCrestDb(const dt::Params& params) {
+    std::vector<float> left, right;
+    dt::Engine::renderOffline(dt::Engine::previewParameters(params), dt::Patch{}, nullptr, 48000.0, 172.0, false, 0,
+                              left, right, {}, 0.16);
+    double peak = 0.0;
+    double sumSq = 0.0;
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        const double s = 0.5 * (static_cast<double>(left[i]) + static_cast<double>(right[i]));
+        peak = std::max(peak, std::abs(s));
+        sumSq += s * s;
+    }
+    const double rms = std::sqrt(sumSq / static_cast<double>(std::max<std::size_t>(1, left.size())));
+    return (peak > 1.0e-4 && rms > 1.0e-4) ? static_cast<float>(20.0 * std::log10(peak / rms)) : 0.0f;
+}
+
 } // namespace
 
-TEST_CASE("All 4 core topologies x 10 ADAA2 shapers render finite, punchy, bounded stereo kicks", "[engine]") {
+TEST_CASE("All 4 core topologies x 12 ADAA2 shapers render finite, punchy, bounded stereo kicks", "[engine]") {
     constexpr double fs = 48000.0;
     constexpr int total = 9600; // 200 ms
 
@@ -131,13 +146,13 @@ TEST_CASE("Peak-Min Schroeder phase optimization reduces crest factor at matched
     p[dt::ParamId::pitchDepth] = 0.0f;
 
     p[dt::ParamId::headroomMode] = static_cast<float>(dt::HeadroomMode::zero);
-    const auto zeroSnap = dt::Engine::renderPreview(p, dt::Patch{});
+    const float zeroCrestDb = measureCrestDb(p);
 
     p[dt::ParamId::headroomMode] = static_cast<float>(dt::HeadroomMode::peakMin);
-    const auto optSnap = dt::Engine::renderPreview(p, dt::Patch{});
+    const float optCrestDb = measureCrestDb(p);
 
-    INFO("Zero-phase crest=" << zeroSnap.crestDb << " dB, Peak-Min crest=" << optSnap.crestDb << " dB");
-    CHECK(optSnap.crestDb < zeroSnap.crestDb - 0.8f);
+    INFO("Zero-phase crest=" << zeroCrestDb << " dB, Peak-Min crest=" << optCrestDb << " dB");
+    CHECK(optCrestDb < zeroCrestDb - 0.8f);
 }
 
 TEST_CASE("Datum is bit-exact across arbitrary host block sizes when Humanize is 0", "[engine]") {
@@ -656,10 +671,117 @@ TEST_CASE("Schroeder headroom never peaks above zero phase on the harmonic core"
         p[dt::ParamId::outputDb] = -6.0f;
         p[dt::ParamId::pitchDepth] = 0.0f;
         p[dt::ParamId::headroomMode] = static_cast<float>(dt::HeadroomMode::zero);
-        const auto zero = dt::Engine::renderPreview(p, dt::Patch{});
+        const float zeroCrestDb = measureCrestDb(p);
         p[dt::ParamId::headroomMode] = static_cast<float>(dt::HeadroomMode::schroeder);
-        const auto schr = dt::Engine::renderPreview(p, dt::Patch{});
-        INFO("tilt=" << tilt << " zero crest=" << zero.crestDb << " schroeder crest=" << schr.crestDb);
-        CHECK(schr.crestDb <= zero.crestDb + 0.05f);
+        const float schrCrestDb = measureCrestDb(p);
+        INFO("tilt=" << tilt << " zero crest=" << zeroCrestDb << " schroeder crest=" << schrCrestDb);
+        CHECK(schrCrestDb <= zeroCrestDb + 0.05f);
     }
+}
+
+TEST_CASE("Modulated PhaseRotator snaps on reset without ducking the kick attack", "[engine]") {
+    constexpr double fs = 48000.0;
+    constexpr int kSamples = 512; // ~10.7 ms attack window
+    auto base = dt::Params::defaults();
+    base[dt::ParamId::clickAmt] = 0.0f;
+    base[dt::ParamId::drive] = 0.0f;
+    base[dt::ParamId::disperseAmt] = 0.0f;
+    base[dt::ParamId::limitOn] = 0.0f;
+    base[dt::ParamId::humanize] = 0.0f;
+
+    // Reference: static 180 deg rotation.
+    auto direct = base;
+    direct[dt::ParamId::phaseRotate] = 180.0f;
+    std::vector<float> directL(kSamples, 0.0f), directR(kSamples, 0.0f);
+    {
+        dt::Engine eng;
+        eng.prepare(fs, kSamples, 4);
+        eng.triggerSlot(0, 1.0f);
+        eng.process(direct, {172.0, 0.0, false}, directL.data(), directR.data(), kSamples);
+    }
+
+    // Modulated: 0 deg base + Macro 1 at 100% routed +1.0 (reach = 180 deg) to Phase rotate.
+    auto modP = base;
+    modP[dt::ParamId::phaseRotate] = 0.0f;
+    modP[dt::ParamId::macro1] = 1.0f;
+    dt::Patch patch;
+    patch.routes[0] = {dt::ModSource::macro1, *dt::modDestFor(dt::ParamId::phaseRotate), 1.0f};
+    std::vector<float> modL(kSamples, 0.0f), modR(kSamples, 0.0f);
+    {
+        dt::Engine eng;
+        eng.prepare(fs, kSamples, 4);
+        eng.setPatch(patch);
+        eng.triggerSlot(0, 1.0f);
+        eng.process(modP, {172.0, 0.0, false}, modL.data(), modR.data(), kSamples);
+    }
+
+    for (int i = 0; i < kSamples; ++i)
+        CHECK(modL[static_cast<std::size_t>(i)] == Catch::Approx(directL[static_cast<std::size_t>(i)]).margin(1.0e-4f));
+}
+
+TEST_CASE("Bus modulation returns Env 1 to its curve end once voices finish", "[engine]") {
+    constexpr double fs = 48000.0;
+    auto p = dt::Params::defaults();
+    p[dt::ParamId::lengthMs] = 40.0f; // short kick ends before Env 1 (800 ms)
+    p[dt::ParamId::zeroCross] = 0.0f;
+    p[dt::ParamId::tight] = 0.0f;
+    p[dt::ParamId::humanize] = 0.0f;
+    p[dt::ParamId::env1Time] = 800.0f;
+    p[dt::ParamId::env1Depth] = 1.0f;
+    p[dt::ParamId::disperseAmt] = 0.6f; // leaves a ringing tail after the voice stops
+    p[dt::ParamId::outputDb] = 0.0f;
+    p[dt::ParamId::limitOn] = 0.0f;
+
+    // Modulate outputDb down by -18 dB from Env 1 (default curve: 1 at t=0, 0 at t=1).
+    dt::Patch patch;
+    patch.routes[0] = {dt::ModSource::env1, *dt::modDestFor(dt::ParamId::outputDb), -0.75f};
+
+    dt::Engine eng;
+    eng.prepare(fs, 256, 4);
+    eng.setPatch(patch);
+    eng.triggerSlot(0, 1.0f);
+
+    std::vector<float> l(256, 0.0f), r(256, 0.0f);
+    // Run until voice finishes (~40 ms -> ~2000 samples).
+    for (int b = 0; b < 12; ++b)
+        eng.process(p, {172.0, 0.0, false}, l.data(), r.data(), 256);
+    REQUIRE_FALSE(eng.telemetry().sounding);
+    // report() rests Env 1 at its end (0.0 -> outputDb 0.0 dB).
+    CHECK(eng.telemetry().source[static_cast<std::size_t>(dt::ModSource::env1)] == Catch::Approx(0.0f).margin(1.0e-5f));
+    CHECK(eng.telemetry().played[static_cast<std::size_t>(dt::ParamId::outputDb)] ==
+          Catch::Approx(0.0f).margin(1.0e-4f));
+
+    // Also verify audio output after voice ends matches unmodulated gain (not stuck at mid-envelope -15 dB):
+    // trigger a second engine with Env 1 depth = 0 only after the voice ends by checking PhaseRotator cos/sin via
+    // a disperser tail vs direct output level check: test with env1 routed to outputDb on a 2nd reference where
+    // env1Depth is zeroed once the voice ends; they must match closely after voice completion.
+    dt::Engine ref;
+    ref.prepare(fs, 256, 4);
+    ref.setPatch(patch);
+    ref.triggerSlot(0, 1.0f);
+    std::vector<float> lA(256), rA(256), lB(256), rB(256);
+    dt::Engine dut;
+    dut.prepare(fs, 256, 4);
+    dut.setPatch(patch);
+    dut.triggerSlot(0, 1.0f);
+    auto pZeroEnv = p;
+    pZeroEnv[dt::ParamId::env1Depth] = 0.0f;
+    // Process 10 blocks while voice runs (~53 ms -> voice ends around sample 1920, inside block 8).
+    for (int b = 0; b < 8; ++b) {
+        dut.process(p, {172.0, 0.0, false}, lA.data(), rA.data(), 256);
+        ref.process(p, {172.0, 0.0, false}, lB.data(), rB.data(), 256);
+    }
+    REQUIRE_FALSE(dut.telemetry().sounding);
+    // Next block: dut still has env1Depth=1 (envelope rests at end = 0), ref has env1Depth=0.
+    dut.process(p, {172.0, 0.0, false}, lA.data(), rA.data(), 256);
+    ref.process(pZeroEnv, {172.0, 0.0, false}, lB.data(), rB.data(), 256);
+    double diff = 0.0;
+    double tailEnergy = 0.0;
+    for (int i = 0; i < 256; ++i) {
+        const auto ii = static_cast<std::size_t>(i);
+        diff = std::max(diff, std::abs(static_cast<double>(lA[ii]) - static_cast<double>(lB[ii])));
+        tailEnergy += static_cast<double>(lB[ii]) * static_cast<double>(lB[ii]);
+    }
+    REQUIRE(tailEnergy > 1.0e-8); // disperser tail is still ringing
+    CHECK(diff < 1.0e-5);
 }

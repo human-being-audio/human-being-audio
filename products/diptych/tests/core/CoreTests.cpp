@@ -361,7 +361,6 @@ TEST_CASE("Preset JSON round-trips parameters, routes with maps and vias, macro 
             .has_value());
     CHECK(dp::parseRoutes(dp::serialiseRoutes(p.routes)) == p.routes);
     CHECK(dp::parseMacroNames(dp::serialiseMacroNames(p.macroNames)) == p.macroNames);
-    CHECK(dp::parseModCurves(dp::serialiseModCurves(p.curves)) == p.curves);
 }
 
 TEST_CASE("Every factory preset loads with eight named macros, its expression routes and free slots", "[core]") {

@@ -63,6 +63,10 @@ ParamFrame::ParamFrame(Context& context, int id) : context_(context), id_(id), i
 }
 
 ParamFrame::~ParamFrame() {
+    if (dragging_) {
+        dragging_ = false;
+        context_.model.end(id_);
+    }
     context_.leaveTip(*this);
     std::erase(context_.live, static_cast<Live*>(this));
 }
@@ -139,6 +143,8 @@ void ParamFrame::mouseExit(const visage::MouseEvent&) {
 }
 
 void ParamFrame::mouseDown(const visage::MouseEvent& e) {
+    if (dragging_)
+        return; // a second button mid-drag must not open the gesture twice
     if (e.shouldTriggerPopup())
         return showControlMenu(context_, *this, id_, e.position);
     if (e.repeatClickCount() >= 2)
@@ -148,6 +154,7 @@ void ParamFrame::mouseDown(const visage::MouseEvent& e) {
     if (info_.kind == Kind::choice)
         return showMenu();
     dragging_ = true;
+    button_ = e.button_id;
     dragPosition_ = normalised();
     lastY_ = e.position.y;
     context_.model.begin(id_);
@@ -164,10 +171,11 @@ void ParamFrame::mouseDrag(const visage::MouseEvent& e) {
     redraw();
 }
 
-void ParamFrame::mouseUp(const visage::MouseEvent&) {
-    if (!dragging_)
+void ParamFrame::mouseUp(const visage::MouseEvent& e) {
+    if (!dragging_ || (e.button_id != button_ && !e.isCancelled()))
         return;
     dragging_ = false;
+    button_ = visage::kMouseButtonNone;
     context_.model.end(id_);
     redraw();
 }
@@ -202,7 +210,7 @@ void ParamFrame::showMenu() {
     for (std::size_t i = 0; i < info_.choices.size(); ++i)
         menu.addOption(static_cast<int>(i), std::string(info_.choices[i]));
     menu.onSelection() = [this](int index) { commit(static_cast<float>(index)); };
-    menu.show(this);
+    context_.showMenu(menu, *this);
 }
 
 void TokenStrip::layout(const Context& context, float width) {
@@ -337,6 +345,10 @@ Tape::Tape(Context& context, int id, std::string label) : ParamFrame(context, id
 }
 
 Tape::~Tape() {
+    if (depthDrag_) {
+        depthDrag_ = false;
+        context_.model.endMatrixEdit();
+    }
     endGesture();
     std::erase(context_.settlers, static_cast<Context::Settler*>(this));
     context_.eraseModTargets(this);
@@ -473,7 +485,7 @@ bool Tape::chooseStep() {
         context_.model.end(id());
         redraw();
     };
-    menu.show(this);
+    context_.showMenu(menu, *this);
     return true;
 }
 
@@ -658,6 +670,7 @@ void Tape::mouseDown(const visage::MouseEvent& e) {
             m.setRoute(depthSlot_, Route{context_.selectedSource, id(), 0.0f});
         depthRoute_ = m.route(depthSlot_);
         depthDrag_ = true;
+        button_ = e.button_id;
         lastX_ = e.position.x;
         lastY_ = e.position.y;
         redraw();
@@ -677,6 +690,7 @@ void Tape::mouseDown(const visage::MouseEvent& e) {
         return;
     }
     dragging_ = true;
+    button_ = e.button_id;
     velocity_ = 0.0f;
     pulled_ = 0.0f;
     dragTape_ = toTape(value());
@@ -705,6 +719,8 @@ void Tape::mouseDrag(const visage::MouseEvent& e) {
         Route slot = context_.model.route(depthSlot_);
         if (slot.source != depthRoute_.source || slot.dest != depthRoute_.dest) {
             depthDrag_ = false; // the matrix was replaced underneath (a preset, an undo): let go
+            button_ = visage::kMouseButtonNone;
+            context_.model.endMatrixEdit();
             redraw();
             return;
         }
@@ -746,9 +762,12 @@ void Tape::mouseDrag(const visage::MouseEvent& e) {
 }
 
 void Tape::mouseUp(const visage::MouseEvent& e) {
+    if ((depthDrag_ || dragging_) && e.button_id != button_ && !e.isCancelled())
+        return;
     coastFree_ = e.isShiftDown();
     if (depthDrag_) {
         depthDrag_ = false;
+        button_ = visage::kMouseButtonNone;
         // A depth dragged back to nothing leaves no route behind.
         const Route slot = context_.model.route(depthSlot_);
         if (slot.source == depthRoute_.source && slot.dest == depthRoute_.dest && std::abs(slot.amount) < 0.005f)
@@ -760,6 +779,7 @@ void Tape::mouseUp(const visage::MouseEvent& e) {
     if (!dragging_)
         return;
     dragging_ = false;
+    button_ = visage::kMouseButtonNone;
     const bool onRail = railDrag_;
     railDrag_ = false;
     const bool typed = readoutPress_ && std::hypot(lastX_ - pressX_, lastY_ - pressY_) < context_.px(3.0f);

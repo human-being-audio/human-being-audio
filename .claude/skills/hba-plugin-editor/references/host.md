@@ -100,8 +100,10 @@ reports milliseconds per ticked-and-drawn frame, sounding and idle (Valence: ~1.
 
 ## State that keeps its meaning
 
-**From the first release.** Until then the studio is greenfield (the founder's call; ask before the first
-release): reorder, rename and change freely, and fix the factory presets in the same change.
+**Applies to every product with a shipped release tag** (enforced by `factory/release/test_released_names.py`,
+`factory/release/fixtures/*.vststate`, and the append-only `presets/programs.txt` rule in
+`factory/quality/test_repo_rules.py`). Only an unreleased product (no release tag or released-names fixture) is
+greenfield and may freely reorder, rename and change parameters, presets and saved state.
 
 - Append to enums and parameter lists; never reorder or renumber. Plugin state may store indices; presets store
   names — both must keep loading. Clamp indices on load; start from defaults so shorter old data leaves the rest

@@ -349,6 +349,25 @@ class PatienceTests(unittest.TestCase):
         self.assertLessEqual(clock.now, store_watch.BUDGET_SECONDS)
         self.assertIn("didn't check its benefit or any after it", problems[-1])
 
+    def test_watch_does_not_nest_site_retries(self):
+        for kind, fail in (("OSError", OSError("reset")), ("502", (502, {}, b"bad gateway"))):
+            with self.subTest(kind=kind):
+                clock = Clock()
+                site_calls = []
+
+                def answer(method, url, headers, body, timeout):
+                    if url == SITE_URL:
+                        site_calls.append(timeout)
+                        if isinstance(fail, Exception):
+                            raise fail
+                        return fail
+                    return 404, {}, b""
+
+                p = patient(answer, clock)
+                store_watch.watch({}, p, TODAY)
+                self.assertEqual(len(site_calls), p.tries)
+                self.assertEqual(len(clock.slept), p.tries - 1)
+
     def test_the_job_has_time_to_file_the_issue_after_the_checks(self):
         text = (release.ROOT / ".github/workflows/store-watch.yml").read_text()
         minutes = int(text.split("timeout-minutes: ", 1)[1].split("\n", 1)[0])

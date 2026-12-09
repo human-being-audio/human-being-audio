@@ -31,7 +31,7 @@ PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
     refreshVisuals();
 }
 
-PluginModel::~PluginModel() = default;
+PluginModel::~PluginModel() { *alive_ = false; }
 
 float PluginModel::get(ParamId id) const {
     const auto* p = params_[static_cast<std::size_t>(id)];
@@ -207,7 +207,11 @@ bool PluginModel::loadSampleFile(const juce::File& file) {
 }
 
 void PluginModel::browseUserSample() {
-    processor_.samples.browseLoadAsync([this](const juce::File& file) { loadSampleFile(file); });
+    const auto alive = alive_;
+    processor_.samples.browseLoadAsync([this, alive](const juce::File& file) {
+        if (*alive)
+            loadSampleFile(file);
+    });
 }
 
 void PluginModel::clearUserSample() {
@@ -240,6 +244,16 @@ std::uint64_t PluginModel::currentBounceKey() const {
         h.add(p.values[i]);
     }
     h.add(static_cast<float>(processor_.modulation.revision()));
+    for (const auto& c : processor_.curves.all()) {
+        h.add(static_cast<float>(c.count));
+        for (int i = 0; i < c.count; ++i) {
+            const auto& pt = c.points[static_cast<std::size_t>(i)];
+            h.add(pt.x);
+            h.add(pt.y);
+            h.add(pt.tension);
+            h.add(static_cast<float>(pt.segment));
+        }
+    }
     h.add(static_cast<float>(processor_.samples.version()));
     h.add(static_cast<float>(std::round(processor_.currentBpm() * 10.0)));
     h.add(static_cast<float>(processor_.getSampleRate()));
@@ -329,8 +343,12 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     applyingSnapshot_ = true;
+    const bool mixLocked = get(ParamId::mixLock) >= 0.5f;
     for (std::size_t i = 0; i < kParams.size(); ++i) {
-        if (!inHistory(static_cast<ParamId>(i)) || params_[i] == nullptr)
+        const auto id = static_cast<ParamId>(i);
+        if (!inHistory(id) || params_[i] == nullptr)
+            continue;
+        if (mixLocked && id == ParamId::mix)
             continue;
         const float next = params_[i]->convertTo0to1(snapshot.params[i]);
         if (std::abs(params_[i]->getValue() - next) > 1.0e-6f)

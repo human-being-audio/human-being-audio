@@ -1,6 +1,6 @@
 """Add the studio welcome panel to an installer's distribution.xml.
 
-    macos-welcome.py DIRECTORY PRODUCT            a product's synthesized distribution (macos.sh)
+    macos-welcome.py DIRECTORY PRODUCT            a product's distribution (macos.sh)
     macos-welcome.py DIRECTORY --bundle MANIFEST  the All Plugins distribution (macos-bundle.sh)
 """
 from html import escape

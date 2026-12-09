@@ -1058,9 +1058,8 @@ class ScoreView final : public visage::Frame, public Live {
             }
         }
         // The groove's cells on their sixteenths: accents point up, rests are gaps, fills are dots, rolls ticks.
-        const bool affects = true;
         for (const auto& [step, cell] : pattern.cells) {
-            if (step < 0 || step >= total_ || !affects)
+            if (step < 0 || step >= total_)
                 continue;
             const float x0 = px(stepX(static_cast<float>(step))), w = px(plotW() / static_cast<float>(total_));
             const float cy = px(kRulerH * 0.5f + 1.0f);

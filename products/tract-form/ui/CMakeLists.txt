@@ -9,6 +9,7 @@ add_library(tf_ui STATIC
     src/deck.cpp
     src/editor.cpp
     src/graph_curves.cpp
+    src/graph_curves.h
     src/kit_model.cpp
     src/pages.cpp
     src/panels.h

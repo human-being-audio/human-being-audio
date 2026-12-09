@@ -197,7 +197,8 @@ if(LC_BUILD_TESTS)
             tests/TimingTests.cpp
             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/ProgramListTests.cpp"
             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/AboutTests.cpp"
-            "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/MidiLearnTests.cpp")
+            "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/MidiLearnTests.cpp"
+            "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/HostFormatTests.cpp")
         hba_build_for_host_only(LivecutTests)
         target_include_directories(LivecutTests PRIVATE tests)
         target_compile_definitions(LivecutTests PRIVATE LC_LEGACY_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/2.0.4")
@@ -209,6 +210,7 @@ if(LC_BUILD_TESTS)
                 juce::juce_recommended_config_flags)
 
         catch_discover_tests(LivecutTests DISCOVERY_MODE PRE_TEST)
+        cmake_language(DEFER CALL hba_add_sealed_plugin_tests)
     endif()
 
     add_executable(LivecutEngineTests

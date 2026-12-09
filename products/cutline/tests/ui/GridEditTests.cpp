@@ -83,16 +83,12 @@ TEST_CASE("A live fill shows its steps in the fill look, in its own bar only", "
     CHECK(grid::fillCellOf(fillBar.lanes[4][5]).look == grid::CellLook::empty);
 }
 
-TEST_CASE("A muted lane's steps are outlines, and the three layers have three heights", "[grid]") {
+TEST_CASE("A muted lane's steps are outlines", "[grid]") {
     GrooveBank bank;
     bank.scenes[0].lanes[4].muted = true;
     const grid::View view = grid::resolveView(GrooveState(bank), 0, 0.5f, 0.5f, -1);
     CHECK(grid::cellOf(view.bar[0].lanes[4][0]).look == grid::CellLook::outline);
     CHECK(grid::cellOf(view.bar[0].lanes[0][0]).look == grid::CellLook::core);
-
-    CHECK(grid::heightFraction(Layer::core) == Approx(1.0f));
-    CHECK(grid::heightFraction(Layer::groove) < grid::heightFraction(Layer::core));
-    CHECK(grid::heightFraction(Layer::detail) < grid::heightFraction(Layer::groove));
 }
 
 TEST_CASE("A point maps to its lane and step at 16, 32 and 64 columns", "[grid]") {
@@ -117,33 +113,29 @@ TEST_CASE("A point maps to its lane and step at 16, 32 and 64 columns", "[grid]"
     }
 }
 
-TEST_CASE("Toggling a step writes a Groove step at velocity 96, or clears it", "[grid]") {
+TEST_CASE("Painting an empty step writes the brush layer and velocity; out-of-range cells are ignored", "[grid]") {
     Pattern p = defaultBeat();
-    CHECK(grid::toggleStep(p, false, 2, 5));
+    CHECK(grid::paintStep(p, false, 2, 5, Layer::groove));
     CHECK(p.lanes[2].steps[5].velocity == 96);
     CHECK(p.lanes[2].steps[5].layer == Layer::groove);
-    CHECK(grid::toggleStep(p, false, 2, 5));
-    CHECK(p.lanes[2].steps[5] == Step{});
-    CHECK(grid::toggleStep(p, false, 0, 0)); // a Core step toggles off like any other
-    CHECK_FALSE(p.lanes[0].steps[0].on());
-
-    CHECK_FALSE(grid::toggleStep(p, false, 0, 16)); // beyond a one-bar pattern
-    CHECK_FALSE(grid::toggleStep(p, false, 8, 0));
+    CHECK_FALSE(grid::paintStep(p, false, 2, 5, Layer::core));    // already lit
+    CHECK_FALSE(grid::paintStep(p, false, 0, 16, Layer::groove)); // beyond a one-bar pattern
+    CHECK_FALSE(grid::paintStep(p, false, 8, 0, Layer::groove));
     CHECK(grid::stepAt(p, false, 0, 16) == nullptr);
 }
 
 TEST_CASE("The fill view edits only the fill window", "[grid]") {
     Pattern p = defaultBeat();
     p.fill.beats = 2;
-    CHECK_FALSE(grid::toggleStep(p, true, 1, 4)); // before the window
+    CHECK_FALSE(grid::paintStep(p, true, 1, 4, Layer::groove)); // before the window
     CHECK(grid::stepAt(p, true, 1, 4) == nullptr);
-    CHECK(grid::toggleStep(p, true, 1, 12));
+    CHECK(grid::paintStep(p, true, 1, 12, Layer::groove));
     CHECK(p.fill.steps[1][12].velocity == 96);
     CHECK(p.lanes[1].steps[12].on()); // the main pattern is untouched
 
     CHECK(grid::setFillBeats(p, 1));
     CHECK(p.fill.beats == 1);
-    CHECK(grid::toggleStep(p, true, 1, 9) == false); // now outside the one-beat window
+    CHECK_FALSE(grid::paintStep(p, true, 1, 9, Layer::groove)); // now outside the one-beat window
     p.fill.steps[1][13].velocity = 96;
     CHECK(grid::setFillBeats(p, 4));
     CHECK(p.fill.steps[1][13].on());
@@ -151,11 +143,10 @@ TEST_CASE("The fill view edits only the fill window", "[grid]") {
     CHECK_FALSE(grid::setFillBeats(p, 3)); // only 1, 2 or 4
 }
 
-TEST_CASE("Velocity, ratchet and layer edits apply to lit steps only", "[grid]") {
+TEST_CASE("Velocity and ratchet edits apply to lit steps only", "[grid]") {
     Step off;
     CHECK_FALSE(grid::setStepVelocity(off, 100));
     CHECK_FALSE(grid::cycleRatchet(off));
-    CHECK_FALSE(grid::setStepLayer(off, Layer::core));
     CHECK(off == Step{});
 
     Step s = hit(96, Layer::groove);
@@ -172,10 +163,6 @@ TEST_CASE("Velocity, ratchet and layer edits apply to lit steps only", "[grid]")
     CHECK(s.ratchet == 4);
     grid::cycleRatchet(s);
     CHECK(s.ratchet == 1);
-
-    CHECK(grid::setStepLayer(s, Layer::core));
-    CHECK(s.layer == Layer::core);
-    CHECK_FALSE(grid::setStepLayer(s, Layer::core));
 }
 
 TEST_CASE("A lane length equal to the pattern means follow the pattern", "[grid]") {
@@ -199,7 +186,7 @@ TEST_CASE("On a looped lane every repeat of a step edits the one stored step it 
     const Pattern& constPattern = p;
     CHECK(grid::stepAt(constPattern, false, 6, 23) == &p.lanes[6].steps[2]);
 
-    CHECK(grid::toggleStep(p, false, 6, 23)); // column 23 repeats stored step 2
+    CHECK(grid::paintStep(p, false, 6, 23, Layer::groove)); // column 23 repeats stored step 2
     CHECK(p.lanes[6].steps[2].velocity == 96);
     CHECK_FALSE(p.lanes[6].steps[23].on());
 
@@ -279,7 +266,7 @@ TEST_CASE("A new step takes the brush's layer and velocity; the fill view ignore
         CHECK_FALSE(grid::paintStep(p, false, lane, 3, Layer::core)); // a lit step is left alone
         CHECK(s.layer == brush);
     }
-    CHECK(grid::toggleStep(p, false, 5, 0, Layer::detail));
+    CHECK(grid::paintStep(p, false, 5, 0, Layer::detail));
     CHECK(p.lanes[5].steps[0].velocity == 64);
 
     p.fill.beats = 2;
@@ -287,25 +274,6 @@ TEST_CASE("A new step takes the brush's layer and velocity; the fill view ignore
     CHECK(p.fill.steps[1][12].velocity == grid::kFillStepVelocity);
     CHECK(p.fill.steps[1][12].layer == Layer::groove);        // fill steps have no layer: canonical Groove
     CHECK_FALSE(grid::paintStep(p, true, 1, 4, Layer::core)); // before the fill window
-}
-
-TEST_CASE("An erase drag turns off only lit steps on its lane and never lights one", "[grid]") {
-    Pattern p = defaultBeat(); // hats on every even step
-    const Pattern before = p;
-    // The drag from step 2 to step 9 on the hat lane, as the grid runs it: erase each step it passes.
-    int erased = 0;
-    for (int step = 2; step <= 9; ++step)
-        erased += grid::eraseStep(p, false, 4, step) ? 1 : 0;
-    CHECK(erased == 4); // steps 2, 4, 6 and 8
-    for (int step = 0; step < kStepsPerBar; ++step) {
-        INFO("step " << step);
-        const bool wasLit = before.lanes[4].steps[static_cast<std::size_t>(step)].on();
-        CHECK(p.lanes[4].steps[static_cast<std::size_t>(step)].on() == (wasLit && (step < 2 || step > 9)));
-    }
-    for (int lane = 0; lane < kDrumLaneCount; ++lane)
-        if (lane != 4)
-            CHECK(p.lanes[static_cast<std::size_t>(lane)] == before.lanes[static_cast<std::size_t>(lane)]);
-    CHECK_FALSE(grid::eraseStep(p, false, 4, 3)); // already off
 }
 
 TEST_CASE("Option-drag nudges 3 px per unit, clamped; Option-click flams lit steps only", "[grid]") {
@@ -365,10 +333,10 @@ TEST_CASE("Ticks sit where forEachHit puts each note-on, relative to the cell st
     const GrooveState groove(bank);
     const grid::View view = grid::resolveView(groove, 0, 0.5f, 0.5f, -1);
 
-    const HitTiming timing = grid::tickTiming(0.6f, 172.0, 1);
+    const HitTiming timing = grid::tickTimingAtRate(0.6f, 172.0, 1.0);
     CHECK(timing.swing == Approx(0.6));
     CHECK(timing.beatsPerMs == Approx(172.0 / 60000.0));
-    CHECK(grid::tickTiming(0.6f, 172.0, 2).beatsPerMs == Approx(2.0 * 172.0 / 60000.0));
+    CHECK(grid::tickTimingAtRate(0.6f, 172.0, 2.0).beatsPerMs == Approx(2.0 * 172.0 / 60000.0));
 
     grid::BarTicks ticks;
     grid::barTicks(groove.bank.scenes[0], view.bar[0], timing, ticks);
@@ -421,14 +389,14 @@ TEST_CASE("Outlines and silent steps have no ticks; slicer steps tick like drum 
     const GrooveState groove(bank);
     const grid::View view = grid::resolveView(groove, 0, 0.5f, 0.5f, -1);
     grid::BarTicks ticks;
-    grid::barTicks(groove.bank.scenes[0], view.bar[0], grid::tickTiming(0.0f, 120.0, 1), ticks);
+    grid::barTicks(groove.bank.scenes[0], view.bar[0], grid::tickTimingAtRate(0.0f, 120.0, 1.0), ticks);
     CHECK(ticks[4][0].count == 0);
     CHECK(ticks[0][0].count == 1);
 
     Step gate = hit(96, Layer::groove);
     gate.ratchet = 2;
     gate.flam = true; // a chord strum, not a grace hit
-    const HitTiming timing = grid::tickTiming(0.5f, 120.0, 1);
+    const HitTiming timing = grid::tickTimingAtRate(0.5f, 120.0, 1.0);
     const grid::CellTicks odd = grid::slicerTicks(gate, 17, timing);
     REQUIRE(odd.count == 2);
     CHECK_FALSE(odd.ticks[0].grace);
@@ -452,13 +420,10 @@ TEST_CASE("The phrase strip shows the phrase that holds the playing bar", "[grid
         CHECK_FALSE(bar.playing);
 
     // The same host position at each Rate: the pattern clock runs at half, the same, or twice the host's bars.
-    const double ppq = 4.0 * 10.5; // the middle of host bar 11
-    for (const auto& [rate, playing] :
-         std::array<std::pair<double, std::int64_t>, 3>{{{0.5, 5}, {1.0, 10}, {2.0, 21}}}) {
-        INFO("rate " << rate);
+    for (const std::int64_t playing : {std::int64_t{5}, std::int64_t{10}, std::int64_t{21}}) {
+        INFO("playing bar " << playing);
         in.playing = true;
-        in.absBar = grid::phraseBarAt(ppq, rate);
-        CHECK(in.absBar == playing);
+        in.absBar = playing;
         const grid::Phrase phrase = grid::phraseOf(in);
         CHECK(phrase.start == (playing / 8) * 8);
         for (int i = 0; i < phrase.length; ++i) {

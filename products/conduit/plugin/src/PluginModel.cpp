@@ -10,18 +10,35 @@
 
 namespace cd {
 
+namespace {
+// Session/monitoring settings stay out of Undo and A/B so restoring sound never forces a Quality re-prepare.
+bool inHistory(ParamId id) noexcept {
+    return id != ParamId::quality && id != ParamId::auditionScene && id != ParamId::monitorTrigger;
+}
+} // namespace
+
 PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
     for (std::size_t i = 0; i < kParamCount; ++i)
         params_[i] = processor_.state.getParameter(std::string(kParams[i].key));
+    readMatrix();
     refreshVisuals();
 }
 
 PluginModel::~PluginModel() = default;
 
+void PluginModel::readMatrix() {
+    routesRevision_ = processor_.matrix.revision();
+    routes_ = processor_.matrix.routes();
+    names_ = processor_.matrix.macroNames();
+}
+
 PluginProcessor::HistorySnapshot PluginModel::captureSnapshot() const {
     PluginProcessor::HistorySnapshot s{};
-    for (std::size_t i = 0; i < kParamCount; ++i)
-        s.params[i] = get(static_cast<ParamId>(i));
+    for (std::size_t i = 0; i < kParamCount; ++i) {
+        const auto id = static_cast<ParamId>(i);
+        if (inHistory(id))
+            s.params[i] = get(id);
+    }
     s.curves = processor_.curves.all();
     s.routes = processor_.matrix.routes();
     s.macroNames = processor_.matrix.macroNames();
@@ -30,22 +47,34 @@ PluginProcessor::HistorySnapshot PluginModel::captureSnapshot() const {
 }
 
 void PluginModel::applySnapshot(const PluginProcessor::HistorySnapshot& snap) {
+    applyingSnapshot_ = true;
     for (std::size_t i = 0; i < kParamCount; ++i) {
-        if (auto* p = params_[i])
-            p->setValueNotifyingHost(p->convertTo0to1(snap.params[i]));
+        if (!inHistory(static_cast<ParamId>(i)) || params_[i] == nullptr)
+            continue;
+        const float next = params_[i]->convertTo0to1(snap.params[i]);
+        if (std::abs(params_[i]->getValue() - next) > 1.0e-6f)
+            params_[i]->setValueNotifyingHost(next);
     }
-    processor_.curves.setAll(snap.curves);
-    processor_.matrix.setRoutes(snap.routes);
-    processor_.matrix.setMacroNames(snap.macroNames);
-    processor_.presets.setCurrentName(snap.presetName);
+    if (processor_.curves.all() != snap.curves)
+        processor_.curves.setAll(snap.curves);
+    if (processor_.matrix.routes() != snap.routes)
+        processor_.matrix.setRoutes(snap.routes);
+    if (processor_.matrix.macroNames() != snap.macroNames)
+        processor_.matrix.setMacroNames(snap.macroNames);
+    if (!snap.presetName.empty() && processor_.presets.currentName() != snap.presetName)
+        processor_.presets.setCurrentName(snap.presetName);
+    readMatrix();
+    applyingSnapshot_ = false;
 }
 
 void PluginModel::recordUndo(std::uint64_t tag) {
+    if (applyingSnapshot_)
+        return;
     if (tag == 0)
         processor_.history.push(captureSnapshot());
     else
         processor_.history.pushCoalesced(captureSnapshot(), tag,
-                                         static_cast<std::int64_t>(juce::Time::getMillisecondCounter()));
+                                         static_cast<std::int64_t>(juce::Time::currentTimeMillis()));
 }
 
 float PluginModel::get(ParamId id) const {
@@ -56,18 +85,27 @@ float PluginModel::get(ParamId id) const {
 }
 
 void PluginModel::begin(ParamId id) {
-    recordUndo();
+    if (!applyingSnapshot_ && inHistory(id)) {
+        recordUndo();
+        gesturePushedHistory_ = true;
+    }
+    ++gestureDepth_;
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->beginChangeGesture();
 }
 
 void PluginModel::beginNudge(ParamId id) {
-    recordUndo(hba::studio::parameterTag(static_cast<int>(id)));
+    if (!applyingSnapshot_ && inHistory(id)) {
+        recordUndo(hba::studio::parameterTag(static_cast<int>(id)));
+        gesturePushedHistory_ = true;
+    }
+    ++gestureDepth_;
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->beginChangeGesture();
 }
 
 void PluginModel::beginJoined(ParamId id) {
+    ++gestureDepth_;
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->beginChangeGesture();
 }
@@ -81,20 +119,27 @@ void PluginModel::set(ParamId id, float real) {
 void PluginModel::end(ParamId id) {
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->endChangeGesture();
-    processor_.history.dropIfUnchanged(captureSnapshot());
+    if (gestureDepth_ > 0)
+        --gestureDepth_;
+    if (gestureDepth_ == 0 && gesturePushedHistory_) {
+        gesturePushedHistory_ = false;
+        processor_.history.dropIfUnchanged(captureSnapshot());
+    }
 }
 
 ModRoute PluginModel::modRoute(int slot) const {
-    const auto all = processor_.matrix.routes();
-    return (slot >= 0 && slot < kModSlotCount) ? all[static_cast<std::size_t>(slot)] : ModRoute{};
+    return (slot >= 0 && slot < kModSlotCount) ? routes_[static_cast<std::size_t>(slot)] : ModRoute{};
 }
 
 void PluginModel::setModRoute(int slot, const ModRoute& route) {
     if (slot < 0 || slot >= kModSlotCount)
         return;
-    auto all = processor_.matrix.routes();
-    all[static_cast<std::size_t>(slot)] = route;
-    processor_.matrix.setRoutes(all);
+    routes_ = processor_.matrix.routes();
+    if (routes_[static_cast<std::size_t>(slot)] == route)
+        return;
+    routes_[static_cast<std::size_t>(slot)] = route;
+    processor_.matrix.setRoutes(routes_);
+    routesRevision_ = processor_.matrix.revision();
     processor_.exporter.invalidate();
 }
 
@@ -108,6 +153,8 @@ void PluginModel::setModCurve(int mod, const Curve& curve) {
 }
 
 void PluginModel::refreshVisuals() {
+    if (processor_.matrix.revision() != routesRevision_)
+        readMatrix();
     if (processor_.hasLiveTelemetry()) {
         lastTel_ = processor_.readTelemetry();
         float pL = lastTel_.outPeakL;
@@ -116,11 +163,9 @@ void PluginModel::refreshVisuals() {
         processor_.consumeMeterPeaks(pL, pR, grDb);
         visuals_.peakDbLeft = hba::ui::linearToDb(pL);
         visuals_.peakDbRight = hba::ui::linearToDb(pR);
-        visuals_.rms = lastTel_.rms;
         visuals_.gainReductionDb = grDb;
         visuals_.sounding = lastTel_.sounding;
         visuals_.keyActive = lastTel_.keyActive;
-        visuals_.bpm = lastTel_.bpm;
         visuals_.sampleRate = lastTel_.sampleRate;
         visuals_.osFactor = lastTel_.osFactor;
         visuals_.latencySamples = lastTel_.latencySamples;
@@ -133,13 +178,8 @@ void PluginModel::refreshVisuals() {
 
         visuals_.rawPhaseErrDeg = lastTel_.rawPhaseErrDeg;
         visuals_.lockedPhaseErrDeg = lastTel_.lockedPhaseErrDeg;
-        visuals_.appliedPhaseDeg = lastTel_.appliedPhaseDeg;
         visuals_.subCoherence = lastTel_.subCoherence;
-        visuals_.subDuckDb = lastTel_.subDuckDb;
-        visuals_.keyEnv = lastTel_.keyEnv;
         visuals_.collisionPeak = lastTel_.collisionPeak;
-        visuals_.centroidFollow = lastTel_.centroid;
-        visuals_.fluxFollow = lastTel_.flux;
 
         visuals_.peerActive = lastTel_.peerActive;
         visuals_.peerRole = lastTel_.peerRole;
@@ -151,9 +191,8 @@ void PluginModel::refreshVisuals() {
         visuals_.sourceValues = lastTel_.sourceValues;
         visuals_.playedDests = lastTel_.playedDests;
 
-        const auto routes = processor_.matrix.routes();
         for (int s = 0; s < kModSlotCount; ++s) {
-            const auto& r = routes[static_cast<std::size_t>(s)];
+            const auto& r = routes_[static_cast<std::size_t>(s)];
             if (r.active()) {
                 const double raw = static_cast<double>(lastTel_.sourceValues[static_cast<std::size_t>(r.source)]);
                 visuals_.routeLevels[static_cast<std::size_t>(s)] =
@@ -165,7 +204,6 @@ void PluginModel::refreshVisuals() {
     } else {
         visuals_.sampleRate = processor_.currentSampleRate();
         visuals_.osFactor = oversampleFactorFor(processor_.currentParams());
-        visuals_.bpm = processor_.currentBpm();
         visuals_.latencySamples = processor_.getLatencySamples();
         visuals_.sounding = false;
         visuals_.keyActive = false;
@@ -179,7 +217,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     if (!opt)
         return false;
     Preset copy = std::move(*opt);
-    key = static_cast<std::uint64_t>(std::hash<std::string>{}(copy.name + "|" + copy.category));
+    key = static_cast<std::uint64_t>(std::hash<std::string>{}(serialisePreset(copy)));
     job = [copy = std::move(copy)]() -> std::array<float, 24> {
         std::array<float, 24> print{};
         AuditionScene scene = AuditionScene::kickSub;
@@ -215,8 +253,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
 }
 
 std::string PluginModel::macroName(int k) const {
-    const auto names = processor_.matrix.macroNames();
-    return names[static_cast<std::size_t>(std::clamp(k, 0, kMacroCount - 1))];
+    return names_[static_cast<std::size_t>(std::clamp(k, 0, kMacroCount - 1))];
 }
 
 void PluginModel::setMacroName(int k, const std::string& name) {
@@ -227,11 +264,14 @@ void PluginModel::setMacroName(int k, const std::string& name) {
     recordUndo();
     names[idx] = name;
     processor_.matrix.setMacroNames(names);
+    names_ = std::move(names);
+    routesRevision_ = processor_.matrix.revision();
 }
 
 void PluginModel::loadPreset(int index) {
     recordUndo();
     processor_.presets.load(index);
+    readMatrix();
     processor_.history.dropIfUnchanged(captureSnapshot());
     processor_.exporter.invalidate();
 }
@@ -239,6 +279,7 @@ void PluginModel::loadPreset(int index) {
 void PluginModel::stepPreset(int delta) {
     recordUndo();
     processor_.presets.step(delta);
+    readMatrix();
     processor_.history.dropIfUnchanged(captureSnapshot());
     processor_.exporter.invalidate();
 }

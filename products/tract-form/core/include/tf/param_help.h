@@ -78,7 +78,7 @@ inline constexpr std::array<hba::core::ParamHelp, 110> kParamHelp{{
     {"unvoiced", "Blends subtle formant-tracked stereo glottal breath into the vocal tract; 0% keeps the tone pure."},
     {"foldType",
      "Selects the saturation curve used by Warp and Drive: warm Tube, Sine, Fold, West Fold, Clip or waveshapers."},
-    {"drive", "Pushes up to 24 dB into the warm analog Color stage for harmonic weight and smooth peak compression."},
+    {"drive", "Pushes up to 30 dB into the warm analog Color stage for harmonic weight and smooth peak compression."},
     {"asym", "Adds even-harmonic asymmetry to the Color stage for rich triode warmth."},
     {"weight", "Tilts upper harmonics smoothly downward above the lower register to keep loud basses dark and deep."},
     {"filterType",

@@ -407,14 +407,38 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
             return 0.0f;
         const auto colon = t.find(':');
         if (colon != std::string::npos) {
-            const std::string head = t.substr(0, colon);
-            const double share = std::strtod(t.c_str() + colon + 1, nullptr) / 100.0;
+            const auto parseTrailingPct = [](const char* start, double& out) {
+                char* end = nullptr;
+                out = std::strtod(start, &end);
+                if (end == start || !std::isfinite(out))
+                    return false;
+                bool sawPct = false;
+                for (const char* c = end; *c != '\0'; ++c) {
+                    if (*c == ' ')
+                        continue;
+                    if (*c == '%' && !sawPct) {
+                        sawPct = true;
+                        continue;
+                    }
+                    return false;
+                }
+                return true;
+            };
+            std::string head = t.substr(0, colon);
+            while (!head.empty() && head.back() == ' ')
+                head.pop_back();
+            double rightVal = 0.0;
+            if (!parseTrailingPct(t.c_str() + colon + 1, rightVal))
+                return std::nullopt;
             if (head == "o1")
-                return clampToRange(s, static_cast<float>(1.0 - 2.0 * share));
+                return clampToRange(s, static_cast<float>(1.0 - 2.0 * (rightVal / 100.0)));
             if (head == "o2")
-                return clampToRange(s, static_cast<float>(2.0 * share - 1.0));
-            const double a = std::strtod(head.c_str(), nullptr), b = share * 100.0;
-            if (a + b > 0.0)
+                return clampToRange(s, static_cast<float>(2.0 * (rightVal / 100.0) - 1.0));
+            double a = 0.0;
+            if (!parseTrailingPct(head.c_str(), a))
+                return std::nullopt;
+            const double b = rightVal;
+            if (a >= 0.0 && b >= 0.0 && a + b > 0.0)
                 return clampToRange(s, static_cast<float>(2.0 * b / (a + b) - 1.0));
             return std::nullopt;
         }

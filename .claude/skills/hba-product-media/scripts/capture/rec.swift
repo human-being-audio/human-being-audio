@@ -63,9 +63,11 @@ Task {
         cfg.queueDepth = 8
         cfg.pixelFormat = kCVPixelFormatType_32BGRA
         cfg.backgroundColor = blackBG
+        let audioQ = DispatchQueue(label: "hba.rec.audio")
+        let screenQ = DispatchQueue(label: "hba.rec.screen")
         let stream = SCStream(filter: filter, configuration: cfg, delegate: d)
-        try stream.addStreamOutput(d, type: .audio, sampleHandlerQueue: .global())
-        try stream.addStreamOutput(d, type: .screen, sampleHandlerQueue: .global())
+        try stream.addStreamOutput(d, type: .audio, sampleHandlerQueue: audioQ)
+        try stream.addStreamOutput(d, type: .screen, sampleHandlerQueue: screenQ)
         let rc = SCRecordingOutputConfiguration()
         rc.outputURL = out
         rc.outputFileType = .mov
@@ -77,7 +79,7 @@ Task {
         try await Task.sleep(nanoseconds: UInt64(seconds * 1e9))
         try await stream.stopCapture()
         try await Task.sleep(nanoseconds: 1_000_000_000)
-        d.wav = nil
+        audioQ.sync { d.wav = nil }
         FileHandle.standardError.write("REC_CLOSED\n".data(using: .utf8)!)  // wav finalised: the take is complete
         exit(0)
     } catch { print("error: \(error)"); exit(1) }

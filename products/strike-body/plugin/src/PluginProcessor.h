@@ -89,7 +89,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     hba::host::CurveStore<kModCurveCount> curves;
     Matrix matrix;
     Presets presets;
-    hba::host::HostPrograms programs{*this, presets};
+    hba::host::HostPrograms programs{*this, state.state, programBank(), hba::product::programs};
     Bouncer bouncer;
     TelemetryChannel telemetry;
     hba::studio::History<HistorySnapshot> history;
@@ -98,6 +98,14 @@ class PluginProcessor final : public juce::AudioProcessor,
     double engineSampleRate() const { return sampleRate_.load(std::memory_order_relaxed); }
 
   private:
+    hba::host::HostPrograms::Bank programBank() {
+        auto bank = hba::host::HostPrograms::bankOf(presets);
+        bank.load = [this](int index) {
+            presets.load(index);
+            bouncer.invalidate();
+        };
+        return bank;
+    }
     static constexpr std::size_t kAuditionQueueSize = 16;
     static constexpr std::size_t kAuditionQueueMask = kAuditionQueueSize - 1;
 

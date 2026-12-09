@@ -25,39 +25,19 @@ int modOfCurveKey(const std::string& key) {
 }
 
 std::optional<ModRoute> readRoute(const Json& entry, bool strictMap = true) {
-    if (!entry.is_object() || !entry.contains("source") || !entry["source"].is_string() || !entry.contains("dest") ||
-        !entry["dest"].is_string() || !entry.contains("amount") || !entry["amount"].is_number())
-        return std::nullopt;
-    const auto source = findModSource(entry["source"].get<std::string>());
-    const auto param = findParam(entry["dest"].get<std::string>());
-    const auto dest = param ? modDestFor(*param) : std::nullopt;
-    const auto amount = entry["amount"].get<double>();
-    if (!source || !dest || !std::isfinite(amount))
-        return std::nullopt;
-    MapCurve map{};
-    if (entry.contains("map") && !(entry["map"].is_array() && entry["map"].empty())) {
-        const auto read = hba::core::readMapJson(entry["map"]);
-        if (!read && strictMap)
-            return std::nullopt;
-        if (read)
-            map = *read;
-    }
-    return ModRoute{*source, *dest, static_cast<float>(std::clamp(amount, -1.0, 1.0)), map};
+    return hba::core::readRouteJson<ModRoute>(
+        entry, findModSource,
+        [](std::string_view key) -> std::optional<ModDest> {
+            const auto param = findParam(key);
+            return param ? modDestFor(*param) : std::nullopt;
+        },
+        strictMap);
 }
 
 Json writeRoutes(const ModRoutes& routes, bool everySlot) {
-    Json list = Json::array();
-    for (const auto& route : routes) {
-        if (!everySlot && !route.active())
-            continue;
-        Json entry{{"source", std::string(modSourceInfo(route.source).name)},
-                   {"dest", std::string(spec(modDestInfo(route.dest).param).key)},
-                   {"amount", route.amount}};
-        if (!route.map.empty())
-            entry["map"] = hba::core::writeMapJson(route.map);
-        list.push_back(std::move(entry));
-    }
-    return list;
+    return hba::core::writeRoutesJson(
+        routes, everySlot, [](ModSource s) { return modSourceInfo(s).name; },
+        [](ModDest d) { return spec(modDestInfo(d).param).key; });
 }
 } // namespace
 
@@ -151,7 +131,7 @@ std::string serialisePreset(const Preset& preset) {
         names.push_back(name);
     root["macroNames"] = std::move(names);
     root["modMatrix"] = writeRoutes(preset.routes, false);
-    return root.dump(2) + "\n";
+    return root.dump(4) + "\n";
 }
 
 ModRoutes parseRoutes(std::string_view json) {

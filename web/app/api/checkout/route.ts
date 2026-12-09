@@ -61,6 +61,7 @@ export const GET = async (request: Request): Promise<Response> => {
   }
   return new Response(null, {
     headers: {
+      "Cache-Control": "no-store",
       Location: checkout.url,
       "Set-Cookie": buyerCookie(nonce, url.protocol === "https:"),
     },

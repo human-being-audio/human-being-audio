@@ -193,6 +193,7 @@ struct Engine::Impl {
     double lastLanePpq = 0.0;
     std::array<float, kDrumLaneCount> laneFlashes{};
     bool playingState = false;
+    bool auditionEnabled = false;
 
     AuditionSynth audition{};
 

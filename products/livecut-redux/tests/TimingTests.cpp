@@ -40,16 +40,16 @@ float code(std::int64_t frame) {
     const auto n = static_cast<double>(((frame % kPeriod) + kPeriod) % kPeriod);
     return static_cast<float>((n + 0.5) / static_cast<double>(kPeriod) * 1.6 - 0.8);
 }
-// The input frame an output sample plays, the one nearest `near`; nothing for a silent sample.
-std::optional<std::int64_t> decode(float left, float right, std::int64_t near) {
+// The input frame an output sample plays, the one nearest `around`; nothing for a silent sample.
+std::optional<std::int64_t> decode(float left, float right, std::int64_t around) {
     if (std::abs(left) < 1.0e-4f)
         return std::nullopt;
     const auto value = static_cast<double>(right) / static_cast<double>(left) * kLevel;
     const auto n = static_cast<std::int64_t>(std::llround((value + 0.8) / 1.6 * static_cast<double>(kPeriod) - 0.5));
-    const auto base = near - (((near % kPeriod) + kPeriod) % kPeriod);
+    const auto base = around - (((around % kPeriod) + kPeriod) % kPeriod);
     auto best = base + n;
     for (const auto candidate : {base + n - kPeriod, base + n + kPeriod})
-        if (std::abs(candidate - near) < std::abs(best - near))
+        if (std::abs(candidate - around) < std::abs(best - around))
             best = candidate;
     return best;
 }

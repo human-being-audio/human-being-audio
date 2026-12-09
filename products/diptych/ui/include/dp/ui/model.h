@@ -31,7 +31,6 @@ struct Visuals {
     static constexpr int kEnvHistoryPoints = 96;
 
     TelemetrySnapshot engine{};
-    std::array<float, kSpectrumBands> spectrumDb{};      // the output
     std::array<float, kSpectrumBands> inputSpectrumDb{}; // the input, before the filters
     std::array<float, kEnvHistoryPoints> envHistory{};   // the follower, newest last, one point a frame
     float peakDbLeft = -100.0f;

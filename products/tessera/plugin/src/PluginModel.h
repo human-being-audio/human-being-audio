@@ -61,6 +61,7 @@ class PluginModel final : public ui::Model {
     void setDraggingFileOver(bool over) { draggingFileOver_ = over; }
 
     ui::BounceState bounceState() const override { return processor_.bouncer.state(); }
+    void prepareWavBounce(bool force = false) override;
     void startWavDrag() override;
     void setDragSource(juce::Component* source) { dragSource_ = source; }
 
@@ -96,9 +97,10 @@ class PluginModel final : public ui::Model {
     PluginProcessor& processor_;
     std::array<juce::RangedAudioParameter*, kParamCount> params_{};
     TelemetrySnapshot visuals_{};
+    mutable std::shared_ptr<const Terrain> cachedUserTerrain_;
     bool applyingSnapshot_ = false;
     bool draggingFileOver_ = false;
-    bool pendingDragLaunch_ = false;
+    int gestureDepth_ = 0;
     juce::Component* dragSource_ = nullptr;
     hba::host::PresetSaveDialog saveDialog_;
     std::unique_ptr<juce::FileChooser> fileChooser_;

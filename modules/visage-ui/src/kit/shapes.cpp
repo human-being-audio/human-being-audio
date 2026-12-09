@@ -100,7 +100,10 @@ class ShapeState {
     int userBank() const { return factoryCount() + 1; }
     int bankCount() const { return factoryCount() + 2; }
 
-    void refresh() { library_ = ctx_.model.shapeLibrary(); }
+    void refresh() {
+        library_ = ctx_.model.shapeLibrary();
+        rebuildFavourites();
+    }
     const ShapeLibrary& library() const { return library_; }
 
     std::string bankName(int b) const {
@@ -114,7 +117,7 @@ class ShapeState {
             return static_cast<int>(factoryBanks()[static_cast<std::size_t>(b)].shapes.size());
         if (b == userBank())
             return static_cast<int>(library_.shapes.size());
-        return static_cast<int>(favourites().size());
+        return static_cast<int>(favouritesCache_.size());
     }
 
     // The shape at `i` of bank `b`, with its key; empty if there is none (a favourite since deleted).
@@ -137,15 +140,14 @@ class ShapeState {
             const auto& s = library_.shapes[static_cast<std::size_t>(i)];
             return {&s, shapeKey(kUserBank, s.name), true};
         }
-        const auto favs = favourites();
-        if (i < 0 || i >= static_cast<int>(favs.size()))
+        if (i < 0 || i >= static_cast<int>(favouritesCache_.size()))
             return {};
-        return favs[static_cast<std::size_t>(i)];
+        return favouritesCache_[static_cast<std::size_t>(i)];
     }
 
-    // The favourites that still name a shape, in the order they were starred.
-    std::vector<Entry> favourites() const {
-        std::vector<Entry> out;
+    // Rebuilds the cached favourites list whenever `library_` changes, so `Entry::shape` pointers stay valid.
+    void rebuildFavourites() {
+        favouritesCache_.clear();
         for (const auto& key : library_.favourites) {
             const auto slash = key.find('/');
             if (slash == std::string::npos)
@@ -155,7 +157,7 @@ class ShapeState {
             if (bankName == kUserBank) {
                 for (const auto& s : library_.shapes) {
                     if (s.name == name) {
-                        out.push_back({&s, key, true});
+                        favouritesCache_.push_back({&s, key, true});
                         break;
                     }
                 }
@@ -166,13 +168,12 @@ class ShapeState {
                     continue;
                 for (const auto& s : bk.shapes) {
                     if (s.name == name) {
-                        out.push_back({&s, key, false});
+                        favouritesCache_.push_back({&s, key, false});
                         break;
                     }
                 }
             }
         }
-        return out;
     }
 
     bool isFavourite(const std::string& key) const {
@@ -197,6 +198,7 @@ class ShapeState {
             return false;
         }
         library_ = std::move(lib);
+        rebuildFavourites();
         return true;
     }
 
@@ -212,7 +214,8 @@ class ShapeState {
             return std::nullopt;
         const Curve current = m.curve(lane_);
         const auto search = [&](int b) -> std::optional<Found> {
-            for (int i = 0; i < bankSize(b); ++i) {
+            const int n = bankSize(b);
+            for (int i = 0; i < n; ++i) {
                 const Entry e = at(b, i);
                 if (e.shape && e.shape->curve == current)
                     return Found{b, i};
@@ -406,6 +409,7 @@ class ShapeState {
     Context& ctx_;
     int lane_;
     ShapeLibrary library_;
+    std::vector<Entry> favouritesCache_;
     std::string note_;
     double noteUntil_ = 0.0;
 };
@@ -702,7 +706,8 @@ class ShapeBrowser final : public Panel {
             return;
         }
         const auto r = buttonRect(0);
-        context_.editText(*this, r.x - px(120.0f), r.y - px(2.0f), px(200.0f), px(24.0f), suggestion, 12.0f, commit);
+        context_.editText(*this, r.x - px(120.0f), r.y - px(2.0f), px(200.0f), px(24.0f), suggestion, 12.0f, commit,
+                          true);
     }
 
     void showMenu(int i, visage::Point at) {
@@ -740,7 +745,7 @@ class ShapeBrowser final : public Panel {
             }
             redraw();
         };
-        menu.show(this, at);
+        context_.showMenu(menu, *this, at);
     }
 
     std::shared_ptr<ShapeState> state_;
@@ -861,7 +866,8 @@ class ShapeStrip final : public Panel {
                 redraw();
             };
             if (context_.editText)
-                context_.editText(*this, zone(kName).x, px(16.0f), zone(kName).w, px(26.0f), suggestion, 13.0f, commit);
+                context_.editText(*this, zone(kName).x, px(16.0f), zone(kName).w, px(26.0f), suggestion, 13.0f, commit,
+                                  true);
             else
                 commit(suggestion);
         }

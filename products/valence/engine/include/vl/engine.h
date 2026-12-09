@@ -25,7 +25,6 @@ struct Transport {
 };
 
 struct TelemetrySnapshot {
-    static constexpr std::size_t kScopePoints = 128;
     static constexpr std::size_t kOscWavePoints = 64;
 
     float peakDbLeft = -96.0f;
@@ -64,7 +63,6 @@ struct TelemetrySnapshot {
     int activeNote = -1;
     bool sounding = false;
 
-    std::array<float, kScopePoints> scope{};
     std::array<float, kOscWavePoints> oscWave{};
 };
 static_assert(std::is_trivially_copyable_v<TelemetrySnapshot>, "the editor reads telemetry through a lock-free copy");

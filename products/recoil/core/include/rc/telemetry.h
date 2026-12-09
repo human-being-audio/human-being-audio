@@ -24,7 +24,6 @@ struct TelemetrySnapshot {
     float instHz = 11.6f;         // instantaneous trigger / fusion frequency
     float fusion = 0.0f;          // [0..1] temporal fusion intensity (0 = discrete, 1 = fused)
     float targetHz = 87.307f;     // live target fundamental frequency
-    int targetHits = 0;           // solved integer boundary count N
     float landingErrMs = 0.0f;    // measured landing residual on last completed phrase
     bool capturedLive = false;    // true when rolling ring holds live transient audio
     bool hasUserSample = false;   // true when a dropped/loaded user sample is active in SampleExchange
@@ -40,9 +39,6 @@ struct TelemetrySnapshot {
     std::array<float, kWaveBins> hitWave{}; // downsampled active transient envelope/waveform
 
     float envLevel = 0.0f;
-    float duckGain = 1.0f;
-    float inPeakL = 0.0f;
-    float inPeakR = 0.0f;
     float outPeakL = 0.0f;
     float outPeakR = 0.0f;
     float gainReductionDb = 0.0f;

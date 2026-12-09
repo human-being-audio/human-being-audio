@@ -44,8 +44,6 @@ struct ModMatrix {
     using Route = ModRoute<Source, Dest>;
 
     static constexpr int kDestCount = countModDests(kParamTable);
-    static constexpr int kSourceCount = static_cast<int>(Source::count);
-    static constexpr int kSlotCount = static_cast<int>(kSlots);
     static constexpr auto kDests = [] {
         auto dests = makeModDests<kDestCount, ParamId>(kParamTable);
         Adjust{}(dests);

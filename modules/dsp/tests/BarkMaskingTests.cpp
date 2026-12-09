@@ -179,3 +179,26 @@ TEST_CASE("LoudnessMeter relative gate rejects quiet passages per ITU-R BS.1770-
     CHECK(integrated == Catch::Approx(-14.34).margin(0.12));
     CHECK(integrated > -15.0);
 }
+
+TEST_CASE("BarkMaskingAnalyzer and measureAudibleDistortion handle non-finite samples safely", "[dsp][bark]") {
+    constexpr double sr = 48000.0;
+    const auto ref = makeSine(1000.0, 0.25, 4096, sr);
+    auto proc = ref;
+    proc[512] = std::numeric_limits<float>::quiet_NaN();
+    const auto rep = measureAudibleDistortion(ref.data(), ref.data(), proc.data(), proc.data(), 4096, sr);
+    CHECK_FALSE(std::isfinite(rep.totalDistortionDb));
+    CHECK_FALSE(std::isfinite(rep.audibleDistortionDb));
+    CHECK(rep.maskedFraction == 0.0);
+
+    BarkMaskingAnalyzer ana;
+    ana.prepare(sr);
+    std::vector<float> left(static_cast<std::size_t>(ana.fftSize()), 0.5f);
+    std::vector<float> rightNan(static_cast<std::size_t>(ana.fftSize()), std::numeric_limits<float>::quiet_NaN());
+    std::vector<float> rightZero(static_cast<std::size_t>(ana.fftSize()), 0.0f);
+    ana.analyzeFrame(left.data(), rightNan.data());
+    const auto pNan = ana.bandPower();
+    ana.analyzeFrame(left.data(), rightZero.data());
+    const auto pZero = ana.bandPower();
+    for (std::size_t b = 0; b < kBarkCount; ++b)
+        CHECK(pNan[b] == Catch::Approx(pZero[b]));
+}

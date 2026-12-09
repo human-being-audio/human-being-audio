@@ -137,6 +137,12 @@ TEST_CASE("The product's own controllers and the reserved ones are refused, with
     CHECK(learn.whyNot(121) == "is a channel-mode message");
     for (const int cc : {2, 7, 11, 20, 74, 102, 119})
         CHECK(learn.learnable(cc));
+
+    // A reserved CC whose reason is omitted still refuses on both message and audio threads.
+    MidiLearn blankReason({"cutoff"}, {MidiLearn::Reserved{7, ""}});
+    CHECK_FALSE(blankReason.learnable(7));
+    CHECK_FALSE(blankReason.whyNot(7).empty());
+    CHECK_FALSE(blankReason.assign(7, 0));
 }
 
 TEST_CASE("A parameter no controller may move is never armed or assigned", "[midi-learn]") {

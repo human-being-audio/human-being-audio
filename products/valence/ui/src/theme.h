@@ -32,7 +32,6 @@ using hba::kit::Smooth;
 using hba::kit::smoothstep;
 using hba::kit::Spring;
 using hba::kit::tabular;
-using hba::kit::tabularWidth;
 using hba::kit::text;
 using hba::kit::textWidth;
 using hba::kit::vline;

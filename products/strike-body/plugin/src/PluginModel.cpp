@@ -99,6 +99,8 @@ void PluginModel::set(ParamId id, float real) {
 void PluginModel::end(ParamId id) {
     if (auto* p = params_[static_cast<std::size_t>(id)])
         p->endChangeGesture();
+    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::bypass)
+        processor_.history.dropIfUnchanged(captureSnapshot());
 }
 
 void PluginModel::readMatrix() {

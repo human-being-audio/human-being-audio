@@ -17,7 +17,6 @@ export interface EmailListConfig {
   readonly postalAddress: string;
   readonly signingSecret: string;
   readonly cronSecret: string;
-  readonly polarToken: string;
 }
 
 // The slug of the unticked checkbox the owner adds to every product's checkout in Polar.
@@ -67,7 +66,6 @@ export const emailList = (
     apiKey,
     cronSecret,
     from,
-    polarToken,
     postalAddress,
     segmentId,
     signingSecret,

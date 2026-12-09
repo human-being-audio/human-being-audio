@@ -45,7 +45,7 @@ struct CombTuning {
 
     static CombTuning make(double sampleRateHz) noexcept HBA_NONBLOCKING {
         CombTuning t;
-        t.sampleRate = std::max(sampleRateHz, 8000.0);
+        t.sampleRate = std::isfinite(sampleRateHz) ? std::max(sampleRateHz, 8000.0) : 48000.0;
         // A one-pole low-pass y += a (x - y) is -3 dB at w when its pole p = 1 - a solves
         // p^2 - (4 - 2 cos w) p + 1 = 0.
         const double w = kTwoPi * std::min(kDampHz, 0.45 * t.sampleRate) / t.sampleRate;

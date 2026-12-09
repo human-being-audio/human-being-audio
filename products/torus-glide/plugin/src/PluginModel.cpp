@@ -338,9 +338,10 @@ void PluginModel::dragExportedMidi() {
     if (dragSource_ == nullptr)
         return;
     const auto perf = processor_.lastPerformance();
+    const double sr = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
     const auto file = MidiExporter::writeTempFile(processor_.currentParams(), processor_.routes(),
                                                   processor_.curves.all(), processor_.matrix.get(), perf.note, perf.bpm,
-                                                  juce::String(processor_.presets.currentName()));
+                                                  sr, juce::String(processor_.presets.currentName()));
     if (!file.existsAsFile()) {
         juce::AlertWindow::showMessageBoxAsync(
             juce::MessageBoxIconType::WarningIcon, "MIDI export failed",
@@ -382,7 +383,7 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
         processor_.setMacroNames(snapshot.macroNames);
     if (!(processor_.matrix.get() == snapshot.matrix))
         processor_.matrix.set(snapshot.matrix);
-    if (!snapshot.presetName.empty() && processor_.presets.currentName() != snapshot.presetName)
+    if (processor_.presets.currentName() != snapshot.presetName)
         processor_.presets.setCurrentName(snapshot.presetName);
     processor_.resampler.invalidate();
     readMatrix();
