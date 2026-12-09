@@ -1215,3 +1215,40 @@ TEST_CASE("Tract Form bounces at its on-render Quality and plays live as before"
     CHECK(session.restored == 2);
     CHECK(session.oldSession == hba::core::kRenderAsLive);
 }
+
+TEST_CASE("A Tract Form 2.1.4 session remaps VoiceModel indices and Morph into 3.0.0", "[plugin][state]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<tf::PluginProcessor>();
+    // 2.1.4 VoiceModel indices: 0=Sine, 1=Saw, 2=Pulse, 3=PD.
+    const std::array<std::pair<int, tf::VoiceModel>, 4> expected{{
+        {0, tf::VoiceModel::sine},
+        {1, tf::VoiceModel::saw},
+        {2, tf::VoiceModel::pulse},
+        {3, tf::VoiceModel::pd},
+    }};
+    for (const auto& [oldA, wantA] : expected) {
+        const int oldB = (oldA + 1) % 4;
+        const auto wantB = expected[static_cast<std::size_t>(oldB)].second;
+        juce::ValueTree tree(proc->state.state.getType());
+        const auto addParam = [&](const char* id, float val) {
+            juce::ValueTree p("PARAM");
+            p.setProperty("id", id, nullptr);
+            p.setProperty("value", val, nullptr);
+            tree.addChild(p, -1, nullptr);
+        };
+        addParam("reach", 14.0f);
+        addParam("morph", 0.65f);
+        addParam("aModel", static_cast<float>(oldA));
+        addParam("bModel", static_cast<float>(oldB));
+        juce::MemoryBlock blob;
+        const auto xml = tree.createXml();
+        REQUIRE(xml != nullptr);
+        juce::AudioProcessor::copyXmlToBinary(*xml, blob);
+
+        proc->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+        const auto params = proc->currentParams();
+        CHECK(params.choice(tf::ParamId::aModel) == static_cast<int>(wantA));
+        CHECK(params.choice(tf::ParamId::bModel) == static_cast<int>(wantB));
+        CHECK(params[tf::ParamId::morphX] == Approx(0.65f).margin(0.01f));
+    }
+}

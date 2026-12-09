@@ -24,24 +24,35 @@ int modOfCurveKey(const std::string& key) {
     return -1;
 }
 
+enum class RouteRead : std::uint8_t { ok, retired, invalid };
+
 // `strictMap`: a preset with an unreadable response is rejected; a session keeps the route, straight, so a
 // newer build's response never costs an older one the whole route.
-std::optional<ModRoute> readRoute(const Json& entry, bool strictMap = true) {
+RouteRead readRoute(const Json& entry, ModRoute& out, bool strictMap = true) {
     if (!entry.is_object() || !entry.contains("source") || !entry["source"].is_string() || !entry.contains("dest") ||
         !entry["dest"].is_string() || !entry.contains("amount") || !entry["amount"].is_number())
-        return std::nullopt;
+        return RouteRead::invalid;
     const auto source = findModSource(entry["source"].get<std::string>());
-    const auto param = findParam(entry["dest"].get<std::string>());
-    const auto dest = param ? modDestFor(*param) : std::nullopt;
+    const auto rawDest = entry["dest"].get<std::string>();
     const auto amount = entry["amount"].get<double>();
-    if (!source || !dest || !std::isfinite(amount))
-        return std::nullopt;
+    if (!source || !std::isfinite(amount))
+        return RouteRead::invalid;
+    // Tract Form 2.1.4 retired Reach and replaced Morph with the 2D Vocal Field's Morph X.
+    if (rawDest == "reach") {
+        out = {};
+        return RouteRead::retired;
+    }
+    const std::string_view destKey = (rawDest == "morph") ? std::string_view{"morphX"} : std::string_view{rawDest};
+    const auto param = findParam(destKey);
+    const auto dest = param ? modDestFor(*param) : std::nullopt;
+    if (!dest)
+        return RouteRead::invalid;
     // A route without a map (every route before maps) reads its source straight; so does an empty list.
     MapCurve map{};
     if (entry.contains("map") && !(entry["map"].is_array() && entry["map"].empty())) {
         const auto read = hba::core::readMapJson(entry["map"]);
         if (!read && strictMap)
-            return std::nullopt;
+            return RouteRead::invalid;
         if (read)
             map = *read;
     }
@@ -49,14 +60,15 @@ std::optional<ModRoute> readRoute(const Json& entry, bool strictMap = true) {
     if (entry.contains("via")) {
         if (!entry["via"].is_string()) {
             if (strictMap)
-                return std::nullopt;
+                return RouteRead::invalid;
         } else if (const auto v = findModSource(entry["via"].get<std::string>())) {
             via = *v;
         } else if (strictMap) {
-            return std::nullopt;
+            return RouteRead::invalid;
         }
     }
-    return ModRoute{*source, *dest, static_cast<float>(std::clamp(amount, -1.0, 1.0)), map, via};
+    out = ModRoute{*source, *dest, static_cast<float>(std::clamp(amount, -1.0, 1.0)), map, via};
+    return RouteRead::ok;
 }
 
 // The routes in slot order: every slot (the session keeps each route where the player put it), or only
@@ -126,15 +138,37 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
                 return std::nullopt;
             }
             preset.routes = {};
+            std::size_t outSlot = 0;
             for (std::size_t slot = 0; slot < value.size(); ++slot) {
-                const auto route = readRoute(value[slot]);
-                if (!route) {
+                ModRoute route{};
+                const auto status = readRoute(value[slot], route);
+                if (status == RouteRead::invalid) {
                     fail(error, "bad route " + std::to_string(slot + 1) + " in \"modMatrix\"");
                     return std::nullopt;
                 }
-                preset.routes[slot] = *route;
+                if (status == RouteRead::ok)
+                    preset.routes[outSlot++] = route;
             }
             hasRoutes = true;
+            continue;
+        }
+        // Retired 2.1.4 keys: Reach was replaced by the Hz filter, Morph moved to Morph X.
+        if (key == "reach") {
+            if (!value.is_number()) {
+                fail(error, "bad value for \"reach\"");
+                return std::nullopt;
+            }
+            continue;
+        }
+        if (key == "morph") {
+            if (!root.contains("morphX")) {
+                const auto real = hba::core::readParamJson(spec(ParamId::morphX), value, clampToRange, kRenamedLabels);
+                if (!real) {
+                    fail(error, "bad value for \"morph\"");
+                    return std::nullopt;
+                }
+                preset.params[ParamId::morphX] = *real;
+            }
             continue;
         }
         const auto id = findParam(key);
@@ -178,8 +212,11 @@ ModRoutes parseRoutes(std::string_view json) {
     const Json list = Json::parse(json, nullptr, false);
     if (!list.is_array())
         return routes;
-    for (std::size_t slot = 0; slot < std::min(list.size(), routes.size()); ++slot)
-        routes[slot] = readRoute(list[slot], false).value_or(ModRoute{});
+    for (std::size_t slot = 0; slot < std::min(list.size(), routes.size()); ++slot) {
+        ModRoute route{};
+        if (readRoute(list[slot], route, false) == RouteRead::ok)
+            routes[slot] = route;
+    }
     return routes;
 }
 

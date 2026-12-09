@@ -300,6 +300,42 @@ template <int MaxN = 2048> class StereoStft {
         }
     }
 
+    // Analysis-only hop: windows the input and runs the forward stereo FFT without inverse FFT or OLA synthesis.
+    template <typename FrameFn>
+    void analyzeSample(float inL, float inR, FrameFn&& analyzeFrame) noexcept HBA_NONBLOCKING {
+        const auto p = static_cast<std::size_t>(pos_);
+        inL_[p] = std::isfinite(inL) ? inL : 0.0f;
+        inR_[p] = std::isfinite(inR) ? inR : 0.0f;
+
+        pos_ = (pos_ + 1) & mask_;
+        ++hopCounter_;
+
+        if (hopCounter_ >= hop_) {
+            hopCounter_ = 0;
+            for (int i = 0; i < size_; ++i) {
+                const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
+                const float w = anaWin_[static_cast<std::size_t>(i)];
+                timeL_[static_cast<std::size_t>(i)] = inL_[idx] * w;
+                timeR_[static_cast<std::size_t>(i)] = inR_[idx] * w;
+            }
+
+            fft_.forwardStereo(timeL_.data(), timeR_.data(), reL_.data(), imL_.data(), reR_.data(), imR_.data(),
+                               scratchRe_.data(), scratchIm_.data());
+
+            FrameBuffers fb;
+            fb.reL = reL_.data();
+            fb.imL = imL_.data();
+            fb.reR = reR_.data();
+            fb.imR = imR_.data();
+            fb.numBins = fft_.numBins();
+            fb.fftSize = size_;
+            fb.hopSize = hop_;
+            fb.hasSidechain = false;
+
+            analyzeFrame(fb);
+        }
+    }
+
   private:
     RealFft<MaxN> fft_{};
     int size_ = kDefaultSize;

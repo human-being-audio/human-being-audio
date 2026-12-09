@@ -303,7 +303,7 @@ constexpr ParamSpec makeToggle(ParamId id, std::string_view key, std::string_vie
         makeChoice(ParamId::PFX##Shape, #PFX "Shape", NAME " Shape", Section::motion, choices::modShape, 0, false),    \
         makeChoice(ParamId::PFX##Follow, #PFX "Follow", NAME " Follow", Section::motion, choices::modFollow, 0,        \
                    false),                                                                                             \
-        makeChoice(ParamId::PFX##Ratio, #PFX "Ratio", NAME " Ratio", Section::motion, choices::modRatio, 4, false),    \
+        makeChoice(ParamId::PFX##Ratio, #PFX "Ratio", NAME " Ratio", Section::motion, choices::modRatio, 3, false),    \
         makeChoice(ParamId::PFX##Mode, #PFX "Mode", NAME " Mode", Section::motion, choices::modMode, 0, false),        \
         makeCont(ParamId::PFX##Hz, #PFX "Hz", NAME " Hz", Section::motion, 0.05f, 20.0f, 1.0f, Unit::hz, 0.0f, false,  \
                  ModScale::none),                                                                                      \
@@ -311,8 +311,9 @@ constexpr ParamSpec makeToggle(ParamId id, std::string_view key, std::string_vie
                  Unit::percent, 1.0f, false, ModScale::none),                                                          \
         makeToggle(ParamId::PFX##Loop, #PFX "Loop", NAME " Loop", Section::motion, false, false),                      \
         makeChoice(ParamId::PFX##Feel, #PFX "Feel", NAME " Feel", Section::motion, choices::modFeel, 0, false),        \
-        makeCont(ParamId::PFX##Swing, #PFX "Swing", NAME " Swing", Section::motion, 0.0f, 1.0f, 0.0f, Unit::percent,   \
-                 1.0f, false, ModScale::none)
+        makeCont(ParamId::PFX##Swing, #PFX "Swing", NAME " Swing", Section::motion,                                    \
+                 static_cast<float>(hba::dsp::kLaneSwingMin), static_cast<float>(hba::dsp::kLaneSwingMax),             \
+                 static_cast<float>(hba::dsp::kLaneSwingMin), Unit::percent, 1.0f, false, ModScale::none)
 
 inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     // Bank 0 (0..7): Macros

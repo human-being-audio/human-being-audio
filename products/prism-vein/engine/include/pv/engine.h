@@ -249,7 +249,6 @@ class Engine {
     hba::dsp::MultiShaperAdaa2 shaperL_{}, shaperR_{};
     hba::dsp::BiquadState airL_{}, airR_{};
     hba::dsp::DcBlocker dcL_{}, dcR_{};
-    hba::dsp::SoftClipAdaa1 clipL_{}, clipR_{};
     double grEnv_ = 1.0;
 
     hba::dsp::Smoother smInput_{}, smOutput_{}, smSub_{}, smColor_{}, smShield_{}, smGrit_{}, smSplit_{}, smTalk_{};

@@ -455,7 +455,7 @@ constexpr ParamSpec speedSpec(ParamId id, std::string_view key, std::string_view
                   "Mod " L " Rate",                                                                                    \
                   ParamKind::continuous,                                                                               \
                   0.05f,                                                                                               \
-                  40.0f,                                                                                               \
+                  static_cast<float>(hba::dsp::kLaneMaxHz),                                                            \
                   1.0f,                                                                                                \
                   Unit::hz,                                                                                            \
                   0.0f,                                                                                                \
@@ -511,8 +511,10 @@ constexpr ParamSpec speedSpec(ParamId id, std::string_view key, std::string_view
                   ModTiming::block,                                                                                    \
                   Section::motion},                                                                                    \
         ParamSpec {                                                                                                    \
-        ParamId::mod##N##Swing, "mod" K "Swing", "Mod " L " Swing", ParamKind::continuous, 0.0f, 1.0f, 0.0f,           \
-            Unit::percent, 1.0f, {}, false, ModScale::linear, 1.0f, ModTiming::block, Section::motion                  \
+        ParamId::mod##N##Swing, "mod" K "Swing", "Mod " L " Swing", ParamKind::continuous,                             \
+            static_cast<float>(hba::dsp::kLaneSwingMin), static_cast<float>(hba::dsp::kLaneSwingMax),                  \
+            static_cast<float>(hba::dsp::kLaneSwingMin), Unit::percent, 1.0f, {}, false, ModScale::linear, 0.25f,      \
+            ModTiming::block, Section::motion                                                                          \
     }
 
 inline constexpr std::array<ParamSpec, kParamCount> kParams{{

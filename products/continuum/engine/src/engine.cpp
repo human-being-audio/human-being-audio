@@ -996,6 +996,79 @@ struct Engine::Impl {
             freqB[static_cast<std::size_t>(b)] = static_cast<float>(b);
     }
 
+    // Shared spectral follower update (centroid, spectral flatness/roughness, onset flux) so Transport, Cascade,
+    // Corpus, and Sculpt modes drive Auto-Track and Centroid/Flux modulation identically.
+    void updateSpectralFollowers(double sumMagA, double weightedLogHz, double sumLogMag, double fluxAcc,
+                                 int validStatBins, double hopSec) noexcept HBA_NONBLOCKING {
+        const double centCoef = hba::dsp::onePoleCoef(0.054, hopSec);
+        const double roughCoef = hba::dsp::onePoleCoef(0.066, hopSec);
+        const double fluxAtkCoef = hba::dsp::onePoleCoef(0.018, hopSec);
+        const double fluxRelCoef = hba::dsp::onePoleCoef(0.100, hopSec);
+        if (validStatBins > 0 && sumMagA > 1.0e-5) {
+            const double centLog = weightedLogHz / sumMagA;
+            const double centNorm =
+                std::clamp((centLog - std::log2(140.0)) / (std::log2(9000.0) - std::log2(140.0)), 0.0, 1.0);
+            const double geo = std::exp(sumLogMag / static_cast<double>(validStatBins));
+            const double arith = sumMagA / static_cast<double>(validStatBins);
+            const double flat = std::clamp(geo / std::max(arith, 1.0e-9), 0.0, 1.0);
+            const double fluxNorm = std::clamp(fluxAcc / std::max(sumMagA, 1.0e-5) * 1.8, 0.0, 1.0);
+            centroidFollower += centCoef * (centNorm - centroidFollower);
+            roughnessFollower += roughCoef * (flat - roughnessFollower);
+            fluxFollower += (fluxNorm > fluxFollower ? fluxAtkCoef : fluxRelCoef) * (fluxNorm - fluxFollower);
+        } else {
+            fluxFollower *= std::exp(-hopSec / 0.083);
+        }
+    }
+
+    // Lightweight analysis-only frame for Corpus & Sculpt modes: keeps Auto-Track, Centroid/Flux modulation sources,
+    // Capture B snapshots, and the input spectrum live without running OT synthesis or inverse FFTs.
+    void analyzeInputFrame(const hba::dsp::StereoStft<kMaxFftSize>::FrameBuffers& fb, double subSplitHz,
+                           bool subShieldOn) noexcept HBA_NONBLOCKING {
+        const int bins = fb.numBins;
+        const double binHz = sampleRate / static_cast<double>(fb.fftSize);
+        const double hopSec = static_cast<double>(fb.hopSize) / std::max(sampleRate, 8000.0);
+
+        double sumMagA = 0.0;
+        double weightedLogHz = 0.0;
+        double sumLogMag = 0.0;
+        double fluxAcc = 0.0;
+        int validStatBins = 0;
+
+        for (int k = 0; k < bins; ++k) {
+            const auto uk = static_cast<std::size_t>(k);
+            const float reL = fb.reL[k];
+            const float imL = fb.imL[k];
+            const float reR = fb.reR[k];
+            const float imR = fb.imR[k];
+            const float mL = std::hypot(reL, imL);
+            const float mR = std::hypot(reR, imR);
+            const float mMid = std::sqrt(0.5f * (mL * mL + mR * mR));
+            const float ipd = princArg(std::atan2(imR, reR) - std::atan2(imL, reL));
+
+            const double hz = static_cast<double>(k) * binHz;
+            if (k >= 1 && hz >= 50.0 && hz <= 15000.0) {
+                sumMagA += static_cast<double>(mMid);
+                weightedLogHz += static_cast<double>(mMid) * log2BinHz[uk];
+                sumLogMag += std::log(std::max(static_cast<double>(mMid), 1.0e-6));
+                fluxAcc += std::max(0.0, static_cast<double>(mMid - prevMagA[uk]));
+                ++validStatBins;
+            }
+            prevMagA[uk] = mMid;
+            const bool monoSubBin = subShieldOn && hz < subSplitHz;
+            magA[uk] = mMid;
+            ipdA[uk] = monoSubBin ? 0.0f : ipd;
+        }
+
+        if (captureBRequest.exchange(false, std::memory_order_acq_rel)) {
+            inlineCapBMag = magA;
+            inlineCapBIpd = ipdA;
+            hasInlineCapB = true;
+        }
+
+        updateSpectralFollowers(sumMagA, weightedLogHz, sumLogMag, fluxAcc, validStatBins, hopSec);
+        updateSpectrumTelemetry(magA, telemetry.specIn, hopSec);
+    }
+
     // Core Engine A: Exact O(N) Log-Frequency Reassigned 1D Wasserstein-1 Optimal Transport!
     void processOptimalTransportFrame(hba::dsp::StereoStft<kMaxFftSize>::FrameBuffers& fb, double morph01,
                                       double shiftSt, double coherence01, double sharpness01, double ampLock01,
@@ -1105,24 +1178,7 @@ struct Engine::Impl {
             hasInlineCapB = true;
         }
 
-        const double centCoef = hba::dsp::onePoleCoef(0.054, hopSec);
-        const double roughCoef = hba::dsp::onePoleCoef(0.066, hopSec);
-        const double fluxAtkCoef = hba::dsp::onePoleCoef(0.018, hopSec);
-        const double fluxRelCoef = hba::dsp::onePoleCoef(0.100, hopSec);
-        if (validStatBins > 0 && sumMagA > 1.0e-5) {
-            const double centLog = weightedLogHz / sumMagA;
-            const double centNorm =
-                std::clamp((centLog - std::log2(140.0)) / (std::log2(9000.0) - std::log2(140.0)), 0.0, 1.0);
-            const double geo = std::exp(sumLogMag / static_cast<double>(validStatBins));
-            const double arith = sumMagA / static_cast<double>(validStatBins);
-            const double flat = std::clamp(geo / std::max(arith, 1.0e-9), 0.0, 1.0);
-            const double fluxNorm = std::clamp(fluxAcc / std::max(sumMagA, 1.0e-5) * 1.8, 0.0, 1.0);
-            centroidFollower += centCoef * (centNorm - centroidFollower);
-            roughnessFollower += roughCoef * (flat - roughnessFollower);
-            fluxFollower += (fluxNorm > fluxFollower ? fluxAtkCoef : fluxRelCoef) * (fluxNorm - fluxFollower);
-        } else {
-            fluxFollower *= std::exp(-hopSec / 0.083);
-        }
+        updateSpectralFollowers(sumMagA, weightedLogHz, sumLogMag, fluxAcc, validStatBins, hopSec);
 
         // 2. Prepare Target B spectrum (Internal Bank | Live Sidechain | Capture B | Sculpt!)
         double energyB = 0.0;
@@ -1885,31 +1941,40 @@ struct Engine::Impl {
                     wetL = otDelayedL * (1.0 - corpAmt) + static_cast<double>(convL) * corpAmt;
                     wetR = otDelayedR * (1.0 - corpAmt) + static_cast<double>(convR) * corpAmt;
                 }
-            } else if (runUpols) {
-                // Pure Concatenation-Driven Live Convolution mode (UPOLS = fftSize/2, padded by fftSize -> exact
-                // 3/2*fftSize!)
-                float convL = 0.0f, convR = 0.0f;
-                upols.processSample(static_cast<float>(coreInL), static_cast<float>(coreInR), activeCorpus, effCorpusX,
-                                    effCorpusY, static_cast<float>(kernelLenMs), static_cast<float>(corpusDamp01),
-                                    static_cast<float>(stereoDecor01), sampleRate, convL, convR, telemetry.cellWeights);
-                const double delayedConvL = corpusPadDelayL.process(static_cast<double>(convL));
-                const double delayedConvR = corpusPadDelayR.process(static_cast<double>(convR));
-                wetL = bodyDelayedL * (1.0 - smMorph) + delayedConvL * smMorph;
-                wetR = bodyDelayedR * (1.0 - smMorph) + delayedConvR * smMorph;
             } else {
-                // Sculpt mode: latency-aligned and sub-shield matched, so switching modes doesn't click
-                if (sculptAudible) {
-                    double scLowL = 0.0, scHighL = 0.0;
-                    double scLowR = 0.0, scHighR = 0.0;
-                    sculptSubSplitL.process(smSubCoefs, scDelayedL, scLowL, scHighL);
-                    sculptSubSplitR.process(smSubCoefs, scDelayedR, scLowR, scHighR);
-                    const double scBandL = scDelayedL + ss * (scHighL - scDelayedL);
-                    const double scBandR = scDelayedR + ss * (scHighR - scDelayedR);
-                    wetL = bodyDelayedL * (1.0 - smMorph) + scBandL * smMorph;
-                    wetR = bodyDelayedR * (1.0 - smMorph) + scBandR * smMorph;
+                stft.analyzeSample(
+                    static_cast<float>(coreInL), static_cast<float>(coreInR),
+                    [&](const hba::dsp::StereoStft<kMaxFftSize>::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
+                        analyzeInputFrame(fb, subSplitHz, subShieldOn);
+                    });
+
+                if (runUpols) {
+                    // Pure Concatenation-Driven Live Convolution mode (UPOLS = fftSize/2, padded by fftSize -> exact
+                    // 3/2*fftSize!)
+                    float convL = 0.0f, convR = 0.0f;
+                    upols.processSample(static_cast<float>(coreInL), static_cast<float>(coreInR), activeCorpus,
+                                        effCorpusX, effCorpusY, static_cast<float>(kernelLenMs),
+                                        static_cast<float>(corpusDamp01), static_cast<float>(stereoDecor01), sampleRate,
+                                        convL, convR, telemetry.cellWeights);
+                    const double delayedConvL = corpusPadDelayL.process(static_cast<double>(convL));
+                    const double delayedConvR = corpusPadDelayR.process(static_cast<double>(convR));
+                    wetL = bodyDelayedL * (1.0 - smMorph) + delayedConvL * smMorph;
+                    wetR = bodyDelayedR * (1.0 - smMorph) + delayedConvR * smMorph;
                 } else {
-                    wetL = bodyDelayedL;
-                    wetR = bodyDelayedR;
+                    // Sculpt mode: latency-aligned and sub-shield matched, so switching modes doesn't click
+                    if (sculptAudible) {
+                        double scLowL = 0.0, scHighL = 0.0;
+                        double scLowR = 0.0, scHighR = 0.0;
+                        sculptSubSplitL.process(smSubCoefs, scDelayedL, scLowL, scHighL);
+                        sculptSubSplitR.process(smSubCoefs, scDelayedR, scLowR, scHighR);
+                        const double scBandL = scDelayedL + ss * (scHighL - scDelayedL);
+                        const double scBandR = scDelayedR + ss * (scHighR - scDelayedR);
+                        wetL = bodyDelayedL * (1.0 - smMorph) + scBandL * smMorph;
+                        wetR = bodyDelayedR * (1.0 - smMorph) + scBandR * smMorph;
+                    } else {
+                        wetL = bodyDelayedL;
+                        wetR = bodyDelayedR;
+                    }
                 }
             }
 
