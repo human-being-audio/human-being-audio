@@ -1,6 +1,8 @@
 // Lineage: stacked obsidian slabs, one per printed generation, shearing against each other on the
 // bar with resonance veins rippling across them.
 
+import type { Node } from "three/webgpu";
+
 import type { FormBuilder } from "./index.ts";
 
 const strata: FormBuilder = ({
@@ -23,23 +25,21 @@ const strata: FormBuilder = ({
     cos,
     abs,
     instanceIndex,
-    positionLocal,
     positionGeometry,
     TWO_PI,
   } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
+  const { displace, printIn, filmThickness, glassMaterial, wireMaterial } =
     helpers;
   const emerald = vec3(0.08, 0.92, 0.68);
   const amber = vec3(0.98, 0.68, 0.22);
   const layers = 7;
   const idx = instanceIndex.toFloat();
   const normIdx = idx.div(float(layers - 1)).sub(0.5);
-  const wave = Fn(() => {
+  // g is a point in its slab's own coordinates.
+  const waveAt = Fn(([g]: [Node<"vec3">]) => {
     const k = mix(float(2.4), float(7), U.formant);
-    const ridge = sin(
-      positionGeometry.x.mul(k).add(U.time.mul(1.1)).add(idx.mul(0.85))
-    )
-      .mul(cos(positionGeometry.z.mul(k.mul(0.75)).sub(U.time.mul(0.65))))
+    const ridge = sin(g.x.mul(k).add(U.time.mul(1.1)).add(idx.mul(0.85)))
+      .mul(cos(g.z.mul(k.mul(0.75)).sub(U.time.mul(0.65))))
       .mul(mix(float(0.03), float(0.13), U.open));
     const shear = sin(U.bars.mul(TWO_PI.div(4)).add(idx.mul(0.9)))
       .mul(normIdx)
@@ -50,14 +50,27 @@ const strata: FormBuilder = ({
       ridge.add(pulse),
       cos(U.time.mul(0.7).add(idx)).mul(U.chaos).mul(0.18)
     );
-  })();
-  const pos = deform(positionLocal.add(wave));
+  });
+  // The inverse of each slab's matrix (set below): a point of the stack in its slab's coordinates.
+  const slabScale = float(1).sub(abs(normIdx).mul(0.34));
+  const slabTurn = normIdx.mul(0.36);
+  const toSlab = (p: Node<"vec3">): Node<"vec3"> => {
+    const y = p.y.sub(normIdx.mul(1.5));
+    const c = cos(slabTurn);
+    const sn = sin(slabTurn);
+    return vec3(
+      c.mul(p.x).sub(sn.mul(p.z)).div(slabScale),
+      y,
+      sn.mul(p.x).add(c.mul(p.z)).div(slabScale)
+    );
+  };
+  const wave = waveAt(positionGeometry);
+  const { position, shaded } = displace((p) => waveAt(toSlab(p)));
   const mat = glassMaterial({
     color: 0xd6_e8_e2,
-    flatShading: true,
     roughness: 0.15,
   });
-  mat.positionNode = pos;
+  mat.positionNode = shaded;
   mat.iridescenceThicknessNode = filmThickness(240, 880);
   const seam = printIn(mat, solid);
   const veinMix = smoothstep(float(-0.4), float(0.4), normIdx);
@@ -66,7 +79,7 @@ const strata: FormBuilder = ({
     .add(accent.mul(seam.mul(1.6)))
     .add(emerald.mul(U.hit.mul(0.5)));
   const slabs = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1.95, 0.11, 1.4, 120, 1, 84),
+    new THREE.BoxGeometry(1.95, 0.11, 1.4, 64, 1, 46),
     mat,
     layers
   );
@@ -75,7 +88,7 @@ const strata: FormBuilder = ({
     wireMaterial(emerald, wireOpacity),
     layers
   );
-  wire.material.positionNode = pos;
+  wire.material.positionNode = position;
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const s = new THREE.Vector3();
