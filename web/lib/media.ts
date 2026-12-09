@@ -1721,7 +1721,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1440,
         label: "In Live · Cathedral",
-        alt: "Valence in Ableton Live 12 on the Saw Stack Cathedral track: a 16-bar clip of F minor chords, with the automation lanes for its Swarm and Motion macros drawn across it",
+        alt: "Valence in Ableton Live 12 on the Saw Stack Cathedral track: its clip of F minor chords, one per bar, with the automation lanes for its Swarm and Motion macros drawn across it, and the plug-in window on its Filter 1 page",
       },
       {
         src: "/media/valence/gallery/02-bench-saw-stack-cathedral.webp",
