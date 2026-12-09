@@ -1186,6 +1186,60 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
     }
 }
 
+TEST_CASE("A session saved before programs were kept, on a preset since renamed, opens on its new name's program "
+          "without telling the host of an edit",
+          "[plugin][presets][programs]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    struct HostEars final : juce::AudioProcessorListener {
+        int edits = 0, gestures = 0, programReports = 0;
+        void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override { ++edits; }
+        void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails& details) override {
+            if (details.programChanged)
+                ++programReports;
+        }
+        void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int) override { ++gestures; }
+        void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int) override { ++gestures; }
+    };
+    int checked = 0;
+    for (const auto& renamed : tf::kRenamedPresets) {
+        const auto restored = std::make_unique<tf::PluginProcessor>();
+        const int program = restored->programs.programOf(renamed.is);
+        if (program < 0 || program == restored->getCurrentProgram())
+            continue;
+        INFO(renamed.was << " -> " << renamed.is);
+        juce::MemoryBlock older;
+        {
+            const auto saving = std::make_unique<tf::PluginProcessor>();
+            saving->presets.setCurrentName(std::string(renamed.was));
+            juce::MemoryBlock saved;
+            saving->getStateInformation(saved);
+            const auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
+            REQUIRE(xml != nullptr);
+            xml->removeAttribute(hba::host::kHostProgramProperty.toString());
+            juce::AudioProcessor::copyXmlToBinary(*xml, older);
+        }
+        HostEars host;
+        restored->addListener(&host);
+        restored->setStateInformation(older.getData(), static_cast<int>(older.getSize()));
+        const int reportsWhileLoading = host.programReports;
+        host.edits = host.gestures = 0;
+        const int readBack = restored->getCurrentProgram();
+        runMessageLoop();
+        restored->removeListener(&host);
+        INFO("Loading a session must never report a program change or an edit to the host (Live overrides its "
+             "automation): resolve the renamed preset's program before the host reads getCurrentProgram() "
+             "(HostPrograms in hba/host/host_programs.h).");
+        CHECK(readBack == program);
+        CHECK(restored->getCurrentProgram() == program);
+        CHECK(reportsWhileLoading == 0);
+        CHECK(host.programReports == 0);
+        CHECK(host.edits == 0);
+        CHECK(host.gestures == 0);
+        ++checked;
+    }
+    CHECK(checked > 0);
+}
+
 TEST_CASE("Tract Form bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     // Both voices on the note with nothing moving them and the tract out, driven hard: what is off the note's
