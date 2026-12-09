@@ -217,8 +217,11 @@ def product_plugins(manifest, slug):
 
 
 def env(manifest):
+    has_clap = any("CLAP" in plugin["formats"] for p in manifest["products"] for plugin in p["plugins"])
+    folders = "system VST3 and CLAP folders" if has_clap else "system VST3 folder"
     return dict(BUNDLE_NAME=manifest["name"], BUNDLE_VERSION=manifest["version"],
-                BUNDLE_EDITION=str(manifest["edition"]), PUBLISHER=manifest["publisher"], WEBSITE=manifest["website"],
+                BUNDLE_EDITION=str(manifest["edition"]), BUNDLE_PLUGIN_FOLDERS=folders,
+                PUBLISHER=manifest["publisher"], WEBSITE=manifest["website"],
                 **{platform.upper() + "_FILE": name for platform, name in manifest["files"].items()})
 
 

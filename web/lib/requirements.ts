@@ -13,9 +13,15 @@ const list = (items: readonly string[]): string =>
 
 const FORMAT_NAMES: Record<string, string> = {
   AU: "Audio Unit",
+  CLAP: "CLAP",
   Standalone: "standalone app",
   VST3: "VST3",
 };
+
+// Every format offered on at least one platform, in studio.json's order.
+export const ALL_FORMATS: readonly string[] = [
+  ...new Set(Object.values(platforms).flatMap((p) => p.formats)),
+];
 
 const ARCHITECTURE_NAMES: Record<string, string> = {
   arm64: "Apple Silicon",

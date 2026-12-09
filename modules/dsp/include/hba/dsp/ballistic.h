@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Closed-loop Gauss-Legendre boundary-value ballistic phase integrator.
 // Solves integral_0^T f(t) dt = N in Z in real time (zero-allocation, [[clang::nonblocking]])
 // so accelerating/decelerating rhythmic trains cross the ~30 Hz temporal-fusion threshold

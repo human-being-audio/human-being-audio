@@ -394,7 +394,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
   },
   valence: {
     kind: "Virtual-analog & wavetable synth",
-    hue: 16,
+    hue: 12,
     bpm: 128,
     form: "wavetable",
     tagline:

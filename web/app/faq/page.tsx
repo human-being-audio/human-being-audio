@@ -14,6 +14,7 @@ import {
   TRADEMARKS,
 } from "../../lib/legal.ts";
 import { pageMeta } from "../../lib/metadata.ts";
+import { ALL_FORMATS, formatNames } from "../../lib/requirements.ts";
 import {
   BUNDLE,
   CREDIT_DAYS,
@@ -36,6 +37,10 @@ export const metadata: Metadata = {
 const free = new Intl.ListFormat("en").format(
   PRODUCTS.filter((p) => p.tier === "free").map((p) => p.name)
 );
+
+const pluginFormats = formatNames(
+  ALL_FORMATS.filter((f) => f !== "Standalone")
+).replace("Audio Unit", "Audio Units on macOS");
 
 interface QuestionProps {
   id: string;
@@ -96,9 +101,9 @@ const FaqPage = () => {
           <Question id="pro-tools" question="Does it work in Pro Tools?">
             <p>
               No. There is no AAX version, the format Pro Tools loads. The
-              plugins load in any host that takes VST3, or Audio Units on macOS,
-              and each plugin also comes as a standalone app. If you need AAX,
-              tell us at {email}.
+              plugins load in any host that takes {pluginFormats}, and each
+              plugin also comes as a standalone app. If you need AAX, tell us at{" "}
+              {email}.
             </p>
           </Question>
 

@@ -26,7 +26,11 @@ import { FACTORY_PRESETS } from "../../../lib/presets.ts";
 import { PRODUCT_IMAGES } from "../../../lib/product-images.ts";
 import type { ProductRelease } from "../../../lib/releases.ts";
 import { readReleasesForPage } from "../../../lib/releases.ts";
-import { formatNames, SYSTEM_NAMES } from "../../../lib/requirements.ts";
+import {
+  ALL_FORMATS,
+  formatNames,
+  SYSTEM_NAMES,
+} from "../../../lib/requirements.ts";
 import {
   BUNDLE,
   EDITION,
@@ -89,7 +93,7 @@ export const generateMetadata = async ({
   const product = PRODUCTS_BY_SLUG[slug];
   return {
     ...pageMeta(pluginPath(product.slug), pluginCard(product)),
-    description: `${product.tagline} ${priceTag(product)}, open source: VST3, CLAP, Audio Unit and standalone for macOS, Windows and Ubuntu.`,
+    description: `${product.tagline} ${priceTag(product)}, open source: ${formatNames(ALL_FORMATS)} for ${SYSTEM_NAMES.slice(0, -1).join(", ")} and ${SYSTEM_NAMES.at(-1) ?? ""}.`,
     title: `${product.name} · ${product.kind}`,
   };
 };
@@ -101,7 +105,7 @@ interface ProductHeroProps {
   knownIssues: KnownIssue[] | null;
 }
 
-const FORMATS = formatNames(["VST3", "AU", "CLAP", "Standalone"]).replace(
+const FORMATS = formatNames(ALL_FORMATS).replace(
   "Audio Unit",
   "Audio Unit (macOS)"
 );

@@ -12,6 +12,7 @@ on:
         default: true
 
 permissions:
+  actions: write
   contents: read
 
 env:
@@ -50,6 +51,15 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
+
+      # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
+      - name: Stop if the merge queue has dropped this build
+        if: github.event_name == 'merge_group'
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash cmake/queue-guard.sh
 
       # Homebrew's ccache, copied by cmake/macos-build-tools.sh: only a job that finds no copy installs it.
       - uses: actions/cache/restore@v6

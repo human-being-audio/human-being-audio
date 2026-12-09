@@ -13,14 +13,16 @@ void test("each plug-in's editor light is its catalogue hue", () => {
       `../../products/${product.slug}/ui/src/theme.h`,
       import.meta.url
     );
-    if (!existsSync(theme)) {
-      continue;
-    }
+    assert.ok(
+      existsSync(theme),
+      `${product.slug}: missing products/${product.slug}/ui/src/theme.h`
+    );
     const match = HUE_PATTERN.exec(readFileSync(theme, "utf-8"));
     const hueValue = match?.groups?.hue;
-    if (hueValue === undefined) {
-      continue;
-    }
+    assert.ok(
+      hueValue !== undefined,
+      `${product.slug}: ui/src/theme.h must declare kHue matching web/lib/catalog.ts`
+    );
     assert.equal(
       Number(hueValue),
       product.hue,
@@ -28,8 +30,5 @@ void test("each plug-in's editor light is its catalogue hue", () => {
     );
     checked.push(product.slug);
   }
-  assert.ok(
-    checked.includes("livecut-redux"),
-    `no editor hue was read for livecut-redux (read: ${checked.join(", ")})`
-  );
+  assert.equal(checked.length, PRODUCTS.length);
 });

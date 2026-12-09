@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 
 import { PRODUCTS } from "../lib/catalog.ts";
 import { spell } from "../lib/install-notes.ts";
+import { ALL_FORMATS } from "../lib/requirements.ts";
 import {
   BUNDLE,
   bundleSummary,
@@ -96,7 +97,7 @@ const Hero = () => {
             <b>{formatPrice(priceOf(PAID_SLUGS[0]))}</b> each, or all for{" "}
             <b>{formatPrice(priceOf(BUNDLE))}</b>
           </li>
-          <li>VST3 · AU · Standalone</li>
+          <li>{ALL_FORMATS.join(" · ")}</li>
           <li>macOS · Windows · Ubuntu</li>
         </ul>
       </div>

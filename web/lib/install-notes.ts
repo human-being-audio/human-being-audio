@@ -68,6 +68,8 @@ const macosUninstall = (product: InstallProduct | undefined): Paragraph => {
       ", ",
       { code: "/Library/Audio/Plug-Ins/VST3" },
       ", ",
+      { code: "/Library/Audio/Plug-Ins/CLAP" },
+      ", ",
       { code: "/Applications" },
       " and ",
       { code: SUPPORT },
@@ -83,6 +85,10 @@ const macosUninstall = (product: InstallProduct | undefined): Paragraph => {
     ]),
     ...bundles.flatMap((name): Inline[] => [
       { code: `/Library/Audio/Plug-Ins/VST3/${name}.vst3` },
+      ", ",
+    ]),
+    ...bundles.flatMap((name): Inline[] => [
+      { code: `/Library/Audio/Plug-Ins/CLAP/${name}.clap` },
       ", ",
     ]),
     { code: `/Applications/${product.name}.app` },
@@ -103,7 +109,7 @@ const macosNotes = (product: InstallProduct | undefined): Paragraph[] => {
       : `${product.name} requires ${MACOS} and contains`;
   const notes: Paragraph[] = [
     [
-      `Close your host and open the signed, notarized PKG. It installs the ${auType} and the VST3 in the system Audio Plug-Ins folder and the standalone in Applications — click Customize on the Installation Type screen to pick formats. ${requires} universal Apple Silicon and Intel binaries.`,
+      `Close your host and open the signed, notarized PKG. It installs the ${auType}, the VST3 and the CLAP in the system Audio Plug-Ins folder and the standalone in Applications — click Customize on the Installation Type screen to pick formats. ${requires} universal Apple Silicon and Intel binaries.`,
     ],
     macosUninstall(product),
   ];
@@ -134,7 +140,7 @@ export const installNotes = (product?: InstallProduct): InstallNote[] => [
     id: "windows",
     paragraphs: [
       [
-        `Close your host and run the signed x64 installer. It puts the VST3 in the system VST3 folder and adds the standalone to the ${STUDIO.publisher} Start menu folder. Use Installed apps to uninstall.`,
+        `Close your host and run the signed x64 installer. It puts the VST3 and CLAP plug-ins in the system VST3 and CLAP folders and adds the standalone to the ${STUDIO.publisher} Start menu folder. Use Installed apps to uninstall.`,
       ],
     ],
     title: "Windows",
@@ -148,6 +154,8 @@ export const installNotes = (product?: InstallProduct): InstallNote[] => [
         { code: "./install.sh" },
         " in the extracted folder. Without sudo, it puts the VST3 in ",
         { code: "~/.vst3" },
+        ", the CLAP in ",
+        { code: "~/.clap" },
         " and the standalone in ",
         { code: "~/.local/bin" },
         ", and says what it replaced. Rescan in your host. ",

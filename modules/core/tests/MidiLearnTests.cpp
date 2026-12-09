@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/core/midi_learn.h>
 
 #include <catch2/catch_approx.hpp>

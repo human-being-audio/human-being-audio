@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/dsp/nonlinear_mod.h>
 #include <hba/dsp/probe.h>
 

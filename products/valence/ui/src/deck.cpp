@@ -272,13 +272,13 @@ class ResponseView {
             return;
         // Where the control sits (accent index, as on the scales) and where modulation has it now.
         const float cx = plot.at(control_);
-        vline(canvas, cx, plot.y, plot.h, std::max(1.0f, ctx_.px(1.1f)), colour::accentA(0.9f));
+        vline(canvas, cx, plot.y, plot.h, std::max(1.0f, ctx_.px(1.1f)), ctx_.theme.accentA(0.9f));
         visage::Path flag;
         flag.moveTo(cx - ctx_.px(3.5f), plot.y);
         flag.lineTo(cx + ctx_.px(3.5f), plot.y);
         flag.lineTo(cx, plot.y + ctx_.px(5.0f));
         flag.close();
-        canvas.setColor(colour::accent);
+        canvas.setColor(ctx_.theme.accent);
         canvas.fill(flag, 0.0f, 0.0f, frame.width(), frame.height());
         if (std::abs(std::log2(live_ / std::max(control_, 1.0f))) > 0.03f) {
             const float lx = plot.at(live_);
@@ -634,7 +634,7 @@ class OscView {
                 canvas.setColor(colour::inkA((centre ? 1.0f : 0.62f - 0.3f * away) * v.weight));
                 canvas.stroke(line, 0.0f, 0.0f, frame.width(), frame.height(), ctx_.px(centre ? 1.5f : 1.0f));
                 const float r = ctx_.px(centre ? 2.2f : 1.4f);
-                canvas.setColor(centre ? colour::accent : colour::inkA(0.4f * v.weight));
+                canvas.setColor(centre ? ctx_.theme.accent : colour::inkA(0.4f * v.weight));
                 canvas.circle(x - r, cy - r, 2.0f * r);
             }
             return;
@@ -676,11 +676,11 @@ class OscView {
         const auto [bx, by] = axisAt(std::clamp(base_, 0.0f, 1.0f));
         const auto [lx, ly] = axisAt(liveT);
         if (std::abs(base_ - liveT) > 0.004f) {
-            canvas.setColor(colour::accentA(0.55f));
+            canvas.setColor(ctx_.theme.accentA(0.55f));
             canvas.segment(bx, by, lx, ly, ctx_.px(1.6f), true);
         }
         const float r = ctx_.px(2.4f);
-        canvas.setColor(colour::accent);
+        canvas.setColor(ctx_.theme.accent);
         canvas.circle(bx - r, by - r, 2.0f * r);
         canvas.setColor(colour::ink);
         canvas.circle(lx - r * 0.75f, ly - r * 0.75f, 1.5f * r);
