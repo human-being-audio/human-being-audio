@@ -3,7 +3,12 @@ import { expect, test } from "@playwright/test";
 import { PRODUCTS, STUDIO } from "../../lib/catalog.ts";
 import { readReleasesForPage } from "../../lib/releases.ts";
 import type { ProductRelease } from "../../lib/releases.ts";
-import { allowPerPage, noSideScroll, runSequentially } from "./helpers.ts";
+import {
+  allowPerPage,
+  noSideScroll,
+  onceThePageHasTheRelease,
+  runSequentially,
+} from "./helpers.ts";
 
 // What the pages should show, read from GitHub the way the pages read it.
 const readCatalogue = async (): Promise<{
@@ -104,14 +109,18 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
   );
   await noSideScroll(page);
 
-  const { releases, unavailable } = await readCatalogue();
-  await runSequentially(unavailable, async (slug) => {
-    await expect(page.locator(`#${slug}`)).toContainText("Status unavailable");
-  });
-  await runSequentially(releases, async (release) => {
-    await expect(page.locator(`#${release.product}`)).toContainText(
-      `v${release.version}`
-    );
+  await onceThePageHasTheRelease(page, async () => {
+    const { releases, unavailable } = await readCatalogue();
+    await runSequentially(unavailable, async (slug) => {
+      await expect(page.locator(`#${slug}`)).toContainText(
+        "Status unavailable"
+      );
+    });
+    await runSequentially(releases, async (release) => {
+      await expect(page.locator(`#${release.product}`)).toContainText(
+        `v${release.version}`
+      );
+    });
   });
   expect(errors).toEqual([]);
 });
@@ -124,8 +133,10 @@ test("every plug-in page states its facts, offer, files, structured data and ins
   page.on("pageerror", (error) => {
     errors.push(error.message);
   });
-  const { releases, unavailable, failed } = await readCatalogue();
-  expect(failed, "GitHub's release list could not be read").toBe(false);
+  let catalogue = await readCatalogue();
+  expect(catalogue.failed, "GitHub's release list could not be read").toBe(
+    false
+  );
 
   await runSequentially(PRODUCTS, async ({ slug, name, kind, tagline }) => {
     await page.goto(`/plugins/${slug}`);
@@ -176,20 +187,27 @@ test("every plug-in page states its facts, offer, files, structured data and ins
     );
 
     const offer = page.locator("#offer");
-    if (unavailable.includes(slug)) {
-      await expect(offer).toContainText(
-        "Download status is temporarily unavailable."
+    await onceThePageHasTheRelease(page, async (again) => {
+      if (again) {
+        catalogue = await readCatalogue();
+      }
+      if (catalogue.unavailable.includes(slug)) {
+        await expect(offer).toContainText(
+          "Download status is temporarily unavailable."
+        );
+      }
+      const release = catalogue.releases.find(
+        (entry) => entry.product === slug
       );
-    }
-    const release = releases.find((entry) => entry.product === slug);
-    await runSequentially(release?.downloads ?? [], async (asset) => {
-      const link = offer.locator(
-        `a[data-track="download"][data-os="${asset.os}"]`
-      );
-      // A paid release's installers can live only in the store: no url, so no link.
-      await (asset.url !== undefined && asset.url.length > 0
-        ? expect(link).toHaveAttribute("href", asset.url)
-        : expect(link).toHaveCount(0));
+      await runSequentially(release?.downloads ?? [], async (asset) => {
+        const link = offer.locator(
+          `a[data-track="download"][data-os="${asset.os}"]`
+        );
+        // A paid release's installers can live only in the store: no url, so no link.
+        await (asset.url !== undefined && asset.url.length > 0
+          ? expect(link).toHaveAttribute("href", asset.url)
+          : expect(link).toHaveCount(0));
+      });
     });
   });
 
