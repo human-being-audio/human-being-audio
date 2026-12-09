@@ -13,6 +13,13 @@ case "${RUNNER_OS:-}" in
 esac
 [[ $# -gt 0 ]] || { echo "Usage: clap-validator.sh PLUGIN..." >&2; exit 64; }
 
+# A Windows runner may carry no unzip (main's build of 2026-12-09 found none); Windows' own tar reads a zip.
+unpack() {
+  if command -v unzip >/dev/null; then unzip -q -o "$1" -d "$2"; return; fi
+  mkdir -p "$2"
+  "${SYSTEMROOT:?no Windows tar and no unzip}/System32/tar.exe" -xf "$1" -C "$2"
+}
+
 if [[ -n ${CLAP_VALIDATOR_CACHE:-} ]]; then
   dir=$CLAP_VALIDATOR_CACHE
 else
@@ -32,7 +39,7 @@ if [[ ${actual%% *} != "$digest" ]]; then
   exit 1
 fi
 rm -rf "${dir:?}/$version"
-unzip -q -o "$zip" -d "$dir/$version"
+unpack "$zip" "$dir/$version"
 # The macOS and Linux archives hold a tarball of the binary: under binaries/ on macOS, at its root on Linux.
 if [[ $RUNNER_OS != Windows ]]; then
   tar -xzf "$dir/$version"/*.tar.gz -C "$dir/$version"

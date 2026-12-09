@@ -1595,6 +1595,34 @@ class PluginvalTests(unittest.TestCase):
                 'c.ps1:1: & $pluginval --strictness-level "$level" --validate $plugin'])
 
 
+class UnzipTests(unittest.TestCase):
+    def test_no_runner_script_calls_unzip_unasked(self):
+        hits = repo_rules.bare_unzip_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("A Windows runner may carry no unzip: main's build of 2026-12-09 failed at 'unzip: command not "
+                      "found' in factory/release/pluginval.sh, which every release's Windows test also runs. Unpack "
+                      "through that script's unpack(), which falls back to Windows' own tar, or guard the call with "
+                      "'command -v unzip' on the same line:\n" + "\n".join(hits))
+
+    def test_bare_unzip_hits_name_each_call(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "factory/release/a.sh": 'unzip -q "$zip" -d "$dir"\n'
+                                        '# unzip is missing on Windows\n'
+                                        'if command -v unzip >/dev/null; then unzip -q "$1"; return; fi\n'
+                                        'curl -o x.zip "$url" && unzip x.zip\n'
+                                        'echo gunzip funzip\n',
+                ".github/workflows/b.yml": "        run: unzip tools.zip\n",
+                "cmake/c.ps1": "unzip tools.zip\n",
+                "web/d.sh": "unzip tools.zip\n",
+            })
+            self.assertEqual(repo_rules.bare_unzip_hits(files, root), [
+                ".github/workflows/b.yml:1: run: unzip tools.zip",
+                'factory/release/a.sh:1: unzip -q "$zip" -d "$dir"',
+                'factory/release/a.sh:4: curl -o x.zip "$url" && unzip x.zip'])
+
+
 class TestParallelismTests(unittest.TestCase):
     def test_workflows_leave_test_parallelism_to_the_presets(self):
         hits = repo_rules.ctest_parallel_hits(repo_rules.tracked_files())

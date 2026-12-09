@@ -11,6 +11,13 @@ case "${RUNNER_OS:-}" in
   *) echo "pluginval.sh: set RUNNER_OS to macOS, Windows or Linux" >&2; exit 2 ;;
 esac
 
+# A Windows runner may carry no unzip (main's build of 2026-12-09 found none); Windows' own tar reads a zip.
+unpack() {
+  if command -v unzip >/dev/null; then unzip -q -o "$1" -d "$2"; return; fi
+  mkdir -p "$2"
+  "${SYSTEMROOT:?no Windows tar and no unzip}/System32/tar.exe" -xf "$1" -C "$2"
+}
+
 fetch() {
   local dir=$1 zip=$1/pluginval_${RUNNER_OS}-${version}.zip actual
   mkdir -p "$dir"
@@ -24,7 +31,7 @@ fetch() {
     echo "pluginval.sh: ${zip##*/} does not match the pinned SHA-256" >&2
     exit 1
   fi
-  unzip -q -o "$zip" -d "$dir/$version" >&2
+  unpack "$zip" "$dir/$version" >&2
   printf '%s\n' "$dir/$version/$bin"
 }
 
