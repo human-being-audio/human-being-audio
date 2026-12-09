@@ -7,8 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace livecut
-{
+namespace livecut {
 juce::Result CaptureService::prepareDragWav(const juce::String& label, const juce::File& dir, juce::File& output) {
     output = juce::File{};
     CapturedPhrase phrase;

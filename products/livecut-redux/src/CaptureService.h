@@ -18,7 +18,7 @@ namespace livecut
 // Synchronous WAV drag-out and pinned-bar management over the lock-free rolling recorders.
 class CaptureService
 {
-public:
+  public:
     PhraseCapture& rolling() { return recorder; }
     const PhraseCapture& rolling() const { return recorder; }
     RollingBarCapture& bars() { return barRecorder; }

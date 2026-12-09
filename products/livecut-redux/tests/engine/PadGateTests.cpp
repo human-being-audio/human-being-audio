@@ -103,11 +103,11 @@ TEST_CASE ("A beat line exactly midway between two samples is caught once, on th
     d.input.touch = false;
     checkStep(d.gate.process(d.input, 4 - 3 * h, beatsPerSample), 1.f, false);
     const auto earlier = d.gate.process(d.input, -h, beatsPerSample);
-    checkStep (earlier, 1.f, false);
+    checkStep(earlier, 1.f, false);
     const auto later = d.gate.process(d.input, h, beatsPerSample);
-    checkStep (later, 1.f - 1.f / 240.f, false);
+    checkStep(later, 1.f - 1.f / 240.f, false);
     const auto following = d.gate.process(d.input, 3 * h, beatsPerSample);
-    checkStep (following, 1.f - 2.f / 240.f, false);
+    checkStep(following, 1.f - 2.f / 240.f, false);
 }
 
 TEST_CASE ("A beat line a quarter sample before a sample is caught on that sample, and only once", "[padgate][padgate-boundary]")
@@ -118,11 +118,11 @@ TEST_CASE ("A beat line a quarter sample before a sample is caught on that sampl
     checkStep(d.gate.process(d.input, 1 - 1.75 * b, b), 1.f, false);
     d.input.touch = false;
     const auto earlier = d.gate.process(d.input, 1 - .75 * b, b);
-    checkStep (earlier, 1.f, false);
+    checkStep(earlier, 1.f, false);
     const auto boundary = d.gate.process(d.input, 1 + .25 * b, b);
-    checkStep (boundary, 1.f - 1.f / 240.f, false);
+    checkStep(boundary, 1.f - 1.f / 240.f, false);
     const auto following = d.gate.process(d.input, 1 + 1.25 * b, b);
-    checkStep (following, 1.f - 2.f / 240.f, false);
+    checkStep(following, 1.f - 2.f / 240.f, false);
 }
 
 TEST_CASE ("A bar line reached through the normalised wrap is caught", "[padgate][padgate-boundary]")
@@ -134,11 +134,11 @@ TEST_CASE ("A bar line reached through the normalised wrap is caught", "[padgate
     checkStep(d.gate.process(d.input, 4 - 2.25 * b, b), 1.f, false);
     d.input.touch = false;
     const auto earlier = d.gate.process(d.input, 4 - 1.25 * b, b);
-    checkStep (earlier, 1.f, false);
+    checkStep(earlier, 1.f, false);
     const auto boundary = d.gate.process(d.input, -.25 * b, b);
-    checkStep (boundary, 1.f - 1.f / 240.f, false);
+    checkStep(boundary, 1.f - 1.f / 240.f, false);
     const auto following = d.gate.process(d.input, .75 * b, b);
-    checkStep (following, 1.f - 2.f / 240.f, false);
+    checkStep(following, 1.f - 2.f / 240.f, false);
 }
 
 TEST_CASE ("Pressing again during the fade restores full gain without going idle", "[padgate]")
@@ -225,17 +225,17 @@ TEST_CASE("Release includes the current boundary sample", "[padgate]") {
     Driver d;
     d.input.quantize = GENERATE (PadQuantize::beat, PadQuantize::bar);
     d.input.touch = true;
-    d.until (4 * beat);
+    d.until(4 * beat);
     d.input.touch = false;
     const auto step = d.next();
-    checkStep (step, 1.f - 1.f / 240.f, false);
+    checkStep(step, 1.f - 1.f / 240.f, false);
 }
 
 TEST_CASE("Reset clears latch and release", "[padgate]") {
     Driver d;
     d.input.touch = true;
     d.input.hold = true;
-    d.until (2400);
+    d.until(2400);
     d.input.touch = false;
     d.next();
     SECTION("Latched") {}
@@ -250,7 +250,7 @@ TEST_CASE("Reset clears latch and release", "[padgate]") {
         d.until (beat + 120);
     }
     d.gate.reset();
-    CHECK_FALSE (d.gate.engaged());
+    CHECK_FALSE(d.gate.engaged());
     d.input.hold = true;
     checkStep (d.next(), 0.f, true);
     d.input.touch = true;
@@ -268,9 +268,9 @@ TEST_CASE ("Resync keeps a latched Hold and reopens on the next sample", "[padga
 
     SECTION("Latched: the gate reopens at once") {
         d.gate.resync();
-        CHECK_FALSE (d.gate.engaged());
+        CHECK_FALSE(d.gate.engaged());
         const auto reopened = d.next();
-        checkStep (reopened, 1.f, false);
+        checkStep(reopened, 1.f, false);
         CHECK (d.gate.engaged());
         d.until (2 * beat + fade);
         checkStep (d.next(), 1.f, false);
@@ -339,7 +339,7 @@ TEST_CASE ("Pad gate lifecycle and processing allocate nothing", "[padgate]")
         testing::AllocationCounter counter;
         Driver d;
         d.input.touch = true;
-        d.until (2400);
+        d.until(2400);
         d.until (beat + 1);
         d.input.touch = false;
         d.until (2 * beat + 120);

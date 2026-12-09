@@ -695,7 +695,7 @@ TEST_CASE ("Audio Hold uses pre-mix wet audio and current live dry then releases
     set("hold", 1.0f);
     head.info.setIsPlaying (false);
     render (32800, 800, 0.75f);
-    CHECK (processor.getDisplayState().hold.load() == livecut::engine::WetHold::State::waiting);
+    CHECK(processor.getDisplayState().hold.load() == livecut::engine::WetHold::State::waiting);
 }
 
 TEST_CASE("Restoring a Hold request waits for fresh PCM and a session without Perform controls resets them",

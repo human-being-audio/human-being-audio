@@ -983,7 +983,8 @@ TEST_CASE ("Studio transforms feed one delayed mixer and final-output capture wi
         CHECK(juce::exactlyEqual(heard[static_cast<std::size_t>(channel)][4017], (dry + .5f * (wet - dry)) * gain));
     }
     CHECK (processor.getDisplayState().attackApplied.load() >= 1);
-    CHECK (processor.getDisplayState().reverseApplied.load() == (reverse ? processor.getDisplayState().attackApplied.load() : 0));
+    CHECK(processor.getDisplayState().reverseApplied.load() ==
+          (reverse ? processor.getDisplayState().attackApplied.load() : 0));
     auto captured = processor.getCaptureService().rolling().acquireLatest();
     REQUIRE (captured);
     REQUIRE (captured.channel (0).size() == 16000);
