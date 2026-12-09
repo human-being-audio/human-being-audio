@@ -800,7 +800,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         },
       ],
       caption:
-        "Recorded live in Ableton Live 12 at 172 BPM through Cutline’s built-in audition kit and stab synth: the Build macro opens an eight-bar Motion ramp onto Density in Rollers, automation plays the PLAY pad on Jungle Break (a snare roll, double time, a hat roll in triplets), and held Fm(add9) and D♭maj7 chords run through the MIDI Slicer as Stab Chop, Strum / Flam and Break Arp in Slicer: UKG Chord Stabs.",
+        "Recorded live in Ableton Live 12 at 172 BPM through Cutline’s built-in audition kit and stab synth: the Build macro opens an eight-bar Motion ramp onto Density in Rollers, automation plays the PLAY pad on Jungle Break (a snare roll from 1/16 to 1/32, a fill, double time without the kick, a hat roll in triplets), and held Fm(add9) and D♭maj7 chords run through the MIDI Slicer as Stab Chop, Strum / Flam and Break Arp in Slicer: UKG Chord Stabs.",
     },
     gallery: [
       {
@@ -808,7 +808,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1440,
         label: "In Live · Rollers",
-        alt: "Cutline in Ableton Live 12 on a MIDI track, its Macro 3 (Build) lane ramping up to bar 9 and its Scene lane stepping to B there, over the Rollers grid playing at Density 85% with the bar-8 fill lit",
+        alt: "Cutline in Ableton Live 12 on a MIDI track, its Macro 3 (Build) lane ramping up to bar 9 and its Scene lane stepping to B there, over the Rollers grid playing at Density 86% with Build at 77 and the bar-8 fill lit",
       },
       {
         src: "/media/cutline/gallery/02-grid-rollers.webp",
@@ -837,7 +837,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 1920,
         height: 1080,
         label: "Grid up close",
-        alt: "The grid up close: the wordmark and preset, scenes A to D, the brush, lane names with their notes and pockets, mute and solo, and the first bar’s hits drawn at their real times",
+        alt: "The grid up close on Rollers: the wordmark and preset, scenes A to D, the Core, Groove and Detail brush, lane names with their notes and pockets, mute and solo, two bars of hits drawn at their real times, and the stations below",
       },
       {
         src: "/media/cutline/gallery/06-play-pads.webp",
@@ -845,7 +845,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 1920,
         height: 1080,
         label: "PLAY pad",
-        alt: "The PLAY pad up close on Roll, its zones named (1/8 to 1/32 across, kick, snare and hat up) over the notes it sent, beside the audition pads, under the grid’s last lanes and the stations",
+        alt: "The PLAY pad up close, playing Roll on the snare in Jungle Break, its zones named (1/8 to 1/32 across, kick, snare and hat up) over the notes it sent, beside the audition pads, under the grid’s last lanes and the stations",
       },
       {
         src: "/media/cutline/gallery/07-motion-build.webp",
