@@ -1,6 +1,6 @@
 # Datum
 
-Phase-locked neurofunk kick drum synthesizer for macOS, Windows, and Linux (VST3, AU, Standalone).
+Phase-locked neurofunk kick drum synthesizer for macOS, Windows, and Linux (VST3, AU, CLAP, Standalone).
 
 ## Architecture
 - **Four Pure-DSP Cores (`CORE`):** Analytical `Sine`, discrete nonlinear `Twin-T` bridged-T analog drum resonator, `Harmonic` 6-partial additive bank with Schroeder / Peak-Min crest-factor phase solver, and `Membrane` (Berger tension-modulated stiff circular Bessel modes + Helmholtz drum cavity).

@@ -3,7 +3,7 @@
 #include "engine/Cutter.h"
 #include "engine/AllocationCounter.h"
 #include "engine/PortableSignal.h"
-#include "engine/PadPrograms.h"
+#include "TestPrograms.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -535,9 +535,13 @@ std::uint64_t pinnedEventHash (int which)
     }
     else if (which < 9 || which == 13 || which == 16)
     {
-        const PadProgram programs[] { PadProgram::cut, PadProgram::bounce, PadProgram::glitch, PadProgram::suction, PadProgram::filter,
-                                      PadProgram::tape };
-        const auto m = mapPad (which == 13 ? PadProgram::rush : which == 16 ? PadProgram::loops : programs[which - 3], .3f, .75f, {});
+        using testing::TestProgram;
+        const TestProgram programs[]{TestProgram::cut,     TestProgram::bounce, TestProgram::glitch,
+                                     TestProgram::suction, TestProgram::filter, TestProgram::tape};
+        const auto m = testing::testProgram(which == 13   ? TestProgram::rush
+                                            : which == 16 ? TestProgram::loops
+                                                          : programs[which - 3],
+                                            .3f, .75f);
         cutter.setProcedure (m.procedure);
         cutter.setUnitsPerBar (m.unitsPerBar);
         cutter.setSeed (m.seed);

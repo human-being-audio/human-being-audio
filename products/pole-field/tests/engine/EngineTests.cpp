@@ -385,6 +385,50 @@ TEST_CASE("Limit OFF decouples headroom from Ceiling while preserving +12 dBFS s
     }
 }
 
+TEST_CASE("Limit ON with low Ceiling (-12 dB) safety-clips fast overshoots near Ceiling", "[engine]") {
+    constexpr double fs = 48000.0;
+    constexpr int block = 256;
+    pf::Engine eng;
+    eng.prepare(fs, block, 4);
+
+    auto params = pf::Params::defaults();
+    params[pf::ParamId::limit] = 1.0f;
+    params[pf::ParamId::ceiling] = -12.0f;
+    params[pf::ParamId::inputGain] = 24.0f;
+    params[pf::ParamId::outputGain] = 24.0f;
+    params[pf::ParamId::mix] = 0.0f;
+
+    // Settle smoothers on silence, then hit with a sudden full-scale step/impulse burst.
+    std::array<float, block> l{}, r{};
+    for (int b = 0; b < 8; ++b) {
+        l.fill(0.0f);
+        r.fill(0.0f);
+        eng.process(params, {172.0, 0.0, false}, l.data(), r.data(), block);
+    }
+
+    const double ceilLin = std::pow(10.0, -12.0 / 20.0);
+    float peak = 0.0f;
+    for (int b = 0; b < 4; ++b) {
+        for (int i = 0; i < block; ++i) {
+            const float s =
+                (b == 0 && i == 0)
+                    ? 1.0f
+                    : static_cast<float>(std::sin(kTwoPi * 440.0 * static_cast<double>(b * block + i) / fs));
+            l[static_cast<std::size_t>(i)] = s;
+            r[static_cast<std::size_t>(i)] = s;
+        }
+        eng.process(params, {172.0, 0.0, false}, l.data(), r.data(), block);
+        for (int i = 0; i < block; ++i) {
+            REQUIRE(std::isfinite(l[static_cast<std::size_t>(i)]));
+            REQUIRE(std::isfinite(r[static_cast<std::size_t>(i)]));
+            peak = std::max(
+                peak, std::max(std::abs(l[static_cast<std::size_t>(i)]), std::abs(r[static_cast<std::size_t>(i)])));
+        }
+    }
+    CHECK(peak > static_cast<float>(ceilLin * 0.8));
+    CHECK(peak <= static_cast<float>(ceilLin * 1.025));
+}
+
 TEST_CASE("Fit 355->5 deg wrap and live Cube/Topology/Stages/DrivePos/Routing switches are click-free", "[engine]") {
     constexpr double fs = 48000.0;
     constexpr int block = 256;

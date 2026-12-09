@@ -286,14 +286,6 @@ void Model::setRoute(int slot, const hba::kit::Route& route) {
     });
 }
 
-bool Model::routeLevel(int slot, float& value) const {
-    if (slot < 0 || slot >= kModSlotCount)
-        return false;
-    const auto& t = telemetry();
-    value = t.route[static_cast<std::size_t>(slot)];
-    return t.playing;
-}
-
 // While the song plays, what the last note took; silent, what is set.
 float Model::played(int id) {
     const ParamId p = pid(id);

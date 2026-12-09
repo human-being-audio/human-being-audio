@@ -13,7 +13,7 @@ Behind the magnetic head sits a four-head fractional Catmull-Rom Hermite tape tr
 - **4-Head Fractional Hermite Echo Matrix**: Six rhythmic head patterns (**1/4**, **Dotted**, **Triplet**, **Golden**, **Cascade**, **Wide**), tempo-synced or free ms, with smooth capstan pitch glide and per-head level/pan distribution.
 - **Kronecker 4×4 Dub Feedback & Passive Energy Tank**: Push feedback past 100% (up to 115%) or engage **Sound-on-Sound Freeze** without runaway clipping.
 - **Sub-Safe Mixing Guardrails**: Linkwitz-Riley 4th-order **Mono Sub Anchor** keeps low frequencies out of the echo feedback loop, pure-wet **Transient Shield** tucks sharp drum attacks out of the delay send, and **Sidechain Ducking** + **Mix Lock (Send mode)** integrate cleanly on both inserts and aux returns.
-- **32-Slot Modulation Matrix & Playable MIDI Door**: Four Motion modulators, per-route response curves with `via` scaling, 8 performance macros, and MIDI-triggered **Send Throw**, **Freeze**, or **Choke**.
+- **32-Slot Modulation Matrix & Playable MIDI Door**: Four Motion modulators, per-route response curves with `via` scaling, 8 performance macros, and MIDI-triggered **Send Throw**, **Freeze**, **Choke**, or **Brake**.
 
 ## Building
 

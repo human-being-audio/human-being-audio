@@ -984,7 +984,6 @@ TEST_CASE ("Studio transforms feed one delayed mixer and final-output capture wi
     }
     CHECK (processor.getDisplayState().attackApplied.load() >= 1);
     CHECK (processor.getDisplayState().reverseApplied.load() == (reverse ? processor.getDisplayState().attackApplied.load() : 0));
-    CHECK (processor.transformStatusText().contains ("Attack aligned"));
     auto captured = processor.getCaptureService().rolling().acquireLatest();
     REQUIRE (captured);
     REQUIRE (captured.channel (0).size() == 16000);
@@ -1184,7 +1183,6 @@ TEST_CASE("Syncopated Reverse aligns and reverses cuts in Studio in a playing ho
     const auto& display = processor.getDisplayState();
     INFO("engine eligible " << engine.eligible << " aligned " << engine.attackAligned << " reversed " << engine.reversed
                             << " ineligible " << engine.ineligible);
-    INFO(processor.transformStatusText());
     CHECK(engine.attackAligned > 0);
     CHECK(engine.reversed > 0);
     CHECK(display.attackApplied.load() == engine.attackAligned);

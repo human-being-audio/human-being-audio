@@ -10,8 +10,8 @@ hba::host::StudioAboutConfig makeAboutConfig() {
     auto cfg = hba::host::kitAboutConfig(kLogotypeWidth / kLogotypeHeight);
     cfg.wordmarkData = ui::brand::conduit_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::conduit_logotype_on_dark_svg.size);
-    cfg.monogramData = ui::brand::conduit_mark_on_dark_svg.data;
-    cfg.monogramSize = static_cast<std::size_t>(ui::brand::conduit_mark_on_dark_svg.size);
+    cfg.monogramData = ui::brand::conduit_tile_svg.data;
+    cfg.monogramSize = static_cast<std::size_t>(ui::brand::conduit_tile_svg.size);
     cfg.accessibilitySuffix =
         ". Cross-Track Acoustic Force-Field: 24-band Bark stereo-azimuth spectral parting, 0-degree adaptive kick-sub "
         "phase lock, and sympathetic harmonic magnet.";

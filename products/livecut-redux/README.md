@@ -132,8 +132,8 @@ cd human-being-audio/products/livecut-redux
 cmake --workflow --preset check
 ```
 
-The plugins end up in `build/dev/Livecut_artefacts/RelWithDebInfo/{VST3,AU,Standalone}`,
-as `Livecut Redux.vst3`, `Livecut Redux.component` and `Livecut Redux.app`.
+The plugins end up in `build/dev/Livecut_artefacts/RelWithDebInfo/{VST3,AU,CLAP,Standalone}`,
+as `Livecut Redux.vst3`, `Livecut Redux.component`, `Livecut Redux.clap` and `Livecut Redux.app`.
 
 Useful options:
 

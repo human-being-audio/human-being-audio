@@ -319,13 +319,6 @@ void FakeModel::compute() {
             val = std::clamp(val + 0.45 * static_cast<double>(params_[ParamId::perfY]), 0.0, 1.0);
         visuals_.playedDests[i] = static_cast<float>(val);
     }
-    for (std::size_t s = 0; s < kModSlotCount; ++s) {
-        const auto& r = routes_[s];
-        visuals_.routeLevels[s] =
-            r.active() ? static_cast<float>(hba::dsp::mapSource(r.map, src[r.source], modSourceInfo(r.source).bipolar) *
-                                            static_cast<double>(r.amount))
-                       : 0.0f;
-    }
 
     const double effForce = std::clamp(
         static_cast<double>(params_[ParamId::force]) + 0.45 * static_cast<double>(params_[ParamId::perfX]), -1.0, 1.0);

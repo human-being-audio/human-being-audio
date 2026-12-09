@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include <hba/host/editor_scale.h>
 #include <hba/host/effect_bus_probe.h>
+#include <hba/host/mutate_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -203,4 +204,32 @@ TEST_CASE("Coriolis processBlockBypassed, reset, Mix Lock, full state round-trip
         for (int i = 0; i < 512; ++i)
             peak = std::max(peak, std::abs(audio.getSample(c, i)));
     CHECK(peak < 1.0e-5f);
+}
+
+TEST_CASE(
+    "Coriolis Mutate stays within level limits, respects marked parameters, persists amount, and undoes in one step",
+    "[plugin][mutate]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    co::PluginModel model(*proc);
+    REQUIRE(model.mutates());
+
+    model.setMutateAmount(0.75f);
+    CHECK(model.mutateAmount() == Catch::Approx(0.75f).margin(1e-5f));
+    auto restored = saveAndRestore(*proc);
+    co::PluginModel restoredModel(*restored);
+    CHECK(restoredModel.mutateAmount() == Catch::Approx(0.75f).margin(1e-5f));
+
+    const auto levelNow = [&] {
+        const auto vals = hba::host::modelValues(model);
+        return model.mutateLevel(vals).value_or(hba::core::Level{});
+    };
+    const auto take = hba::host::probeMutate(model, 8, 1.0f, levelNow);
+    CHECK(take.made >= 4);
+    CHECK(take.overLimit == 0);
+    CHECK(take.silent == 0);
+    CHECK(take.unmarkedMoved == 0);
+    CHECK(take.notOneStep == 0);
+    CHECK(take.continuousMoved > 0);
 }

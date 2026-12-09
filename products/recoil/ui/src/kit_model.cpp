@@ -289,13 +289,6 @@ void Model::setRoute(int slot, const hba::kit::Route& route) {
                                scaled ? static_cast<ModSource>(route.via) : ModSource::off});
 }
 
-bool Model::routeLevel(int slot, float& value) const {
-    if (slot < 0 || slot >= kModSlotCount)
-        return false;
-    value = visuals().engine.route[static_cast<std::size_t>(slot)];
-    return visuals().engine.active;
-}
-
 hba::dsp::Curve Model::curve(int index) const { return modCurve(shapeOwner(*this, index)); }
 void Model::setCurve(int index, const hba::dsp::Curve& c) { setModCurve(shapeOwner(*this, index), c); }
 

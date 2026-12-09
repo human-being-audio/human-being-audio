@@ -1915,3 +1915,120 @@ TEST_CASE("Pad X and Pad Y act as loop-free matrix sources", "[engine][lanes]") 
     const double expectedCut = s.params[ParamId::cutoff] * std::exp2(4.0 * 0.5 * 0.60);
     CHECK(m.effective[static_cast<std::size_t>(ParamId::cutoff)] == Catch::Approx(expectedCut).epsilon(1e-3));
 }
+
+TEST_CASE("Sub -1 oct uses subHz for LR4 phase compensation and growl-limiter headroom", "[engine]") {
+    const int note = 41; // F2 (87.31 Hz) -> -1 oct sub at 43.65 Hz
+    const double fs = 48000.0;
+    const double f0 = noteHz(note);
+    const double subHz = 0.5 * f0;
+
+    // 1. Phase alignment: at Fit = 0, master tap leads sub output by lr4LowpassLagCycles(subHz, splitHz, fs).
+    {
+        Setup s;
+        s.sampleRate = fs;
+        s.params = staticPatch();
+        s.params[ParamId::phaseReset] = 1.0f;
+        s.params[ParamId::subFuse] = 1.0f;
+        s.params[ParamId::subOctave] = static_cast<float>(SubOctave::downOct);
+        s.params[ParamId::subSplit] = 1.5f;
+        s.params[ParamId::subLevel] = 0.7f;
+        s.params[ParamId::subWarmth] = 0.0f;
+        s.params[ParamId::fit] = 0.0f;
+        s.params[ParamId::growlLevel] = 0.0f;
+        s.params[ParamId::limit] = 0.0f;
+        const auto out = render(s, held(note), frames(1.0, fs));
+        const double w = 2.0 * hba::dsp::kPi * subHz / fs;
+        const auto from = static_cast<std::size_t>(0.5 * fs);
+        const double periods = std::floor(static_cast<double>(out.left.size() - from) * w / (2.0 * hba::dsp::kPi));
+        const auto to = from + static_cast<std::size_t>(std::floor(periods * 2.0 * hba::dsp::kPi / w));
+        const auto phaseOf = [&](const Signal& x) {
+            std::complex<double> acc{0.0, 0.0};
+            for (std::size_t n = from; n < to; ++n)
+                acc += x[n] * std::polar(1.0, -w * static_cast<double>(n));
+            return std::arg(acc) + hba::dsp::kPi / 2.0;
+        };
+        const double lead =
+            std::remainder(phaseOf(out.master) - phaseOf(out.left), 2.0 * hba::dsp::kPi) / (2.0 * hba::dsp::kPi);
+        const double expectedLag = tf::lr4LowpassLagCycles(subHz, splitHz(s.params, note), fs);
+        CAPTURE(lead, expectedLag);
+        CHECK(lead == Catch::Approx(expectedLag).margin(0.5 / 360.0));
+    }
+
+    // 2. Growl-limiter headroom: -1 oct sub passes through LR4 near unity, so growl limiter must leave room for it.
+    {
+        Setup s;
+        s.sampleRate = fs;
+        s.params = staticPatch();
+        s.params[ParamId::subFuse] = 1.0f;
+        s.params[ParamId::subOctave] = static_cast<float>(SubOctave::downOct);
+        s.params[ParamId::subSplit] = 1.2f; // low split where f0 is attenuated far more than 0.5*f0
+        s.params[ParamId::subLevel] = 0.7f;
+        s.params[ParamId::growlLevel] = 1.0f;
+        s.params[ParamId::limit] = 1.0f;
+        s.params[ParamId::ceiling] = 0.0f;
+        const auto out = render(s, held(note), frames(1.0, fs));
+        const auto from = static_cast<std::size_t>(0.4 * fs);
+        const double subPeak = 0.7 * tf::lr4LowpassMagnitude(subHz, splitHz(s.params, note), fs);
+        const double expectedRoom = staging::growlThreshold(subPeak, 1.0);
+        const double measuredGrowl = maxAbs(slice(out.growl, from, out.growl.size()));
+        const double measuredOut = maxAbs(slice(out.left, from, out.left.size()));
+        CAPTURE(subPeak, expectedRoom, measuredGrowl, measuredOut);
+        CHECK(measuredGrowl <= expectedRoom + 0.03);
+        CHECK(measuredOut <= 1.001);
+    }
+}
+
+TEST_CASE("Feedback loop bypasses cleanly at 0 and null master tap matches audio output bit-for-bit", "[engine]") {
+    Setup s;
+    s.params = staticPatch();
+    s.params[ParamId::subFuse] = 0.0f;
+    s.params[ParamId::fbAmount] = 0.0f;
+    const auto withTaps = render(s, held(29), frames(0.5, s.sampleRate));
+
+    Engine e;
+    e.prepare(s.sampleRate, s.block, s.oversampling);
+    e.setRoutes(s.routes);
+    e.noteOn(29, 1.0f);
+    const auto total = static_cast<int>(frames(0.5, s.sampleRate));
+    std::vector<float> rawL(static_cast<std::size_t>(total)), rawR(static_cast<std::size_t>(total));
+    Transport tr{};
+    for (int off = 0; off < total; off += s.block) {
+        const int n = std::min(s.block, total - off);
+        e.process(s.params, tr, rawL.data() + off, rawR.data() + off, n, Taps{});
+        tr.ppq += (tr.bpm / 60.0) * (static_cast<double>(n) / s.sampleRate);
+    }
+    Signal noTapL(rawL.begin(), rawL.end()), noTapR(rawR.begin(), rawR.end());
+    CHECK(maxAbsDiff(withTaps.left, noTapL) == 0.0);
+    CHECK(maxAbsDiff(withTaps.right, noTapR) == 0.0);
+
+    // Automating fbAmount from >0 down to 0 and back stays finite and click-free.
+    Engine fbEng;
+    fbEng.prepare(s.sampleRate, s.block, s.oversampling);
+    Params p = staticPatch();
+    p[ParamId::fbAmount] = 0.8f;
+    fbEng.noteOn(29, 1.0f);
+    std::vector<float> l(static_cast<std::size_t>(s.block)), r(static_cast<std::size_t>(s.block));
+    double maxStep = 0.0;
+    float prev = 0.0f;
+    bool havePrev = false;
+    for (int blk = 0; blk < 60; ++blk) {
+        if (blk == 20)
+            p[ParamId::fbAmount] = 0.0f;
+        if (blk == 40)
+            p[ParamId::fbAmount] = 0.8f;
+        fbEng.process(p, tr, l.data(), r.data(), s.block, Taps{});
+        for (int i = 0; i < s.block; ++i) {
+            REQUIRE(std::isfinite(l[static_cast<std::size_t>(i)]));
+            REQUIRE(std::isfinite(r[static_cast<std::size_t>(i)]));
+        }
+        if (blk >= 19) {
+            for (int i = 0; i < s.block; ++i) {
+                if (havePrev)
+                    maxStep = std::max(maxStep, std::abs(static_cast<double>(l[static_cast<std::size_t>(i)] - prev)));
+                prev = l[static_cast<std::size_t>(i)];
+                havePrev = true;
+            }
+        }
+    }
+    CHECK(maxStep < 0.35);
+}

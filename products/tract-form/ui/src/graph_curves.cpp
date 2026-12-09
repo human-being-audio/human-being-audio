@@ -391,12 +391,20 @@ float splitHarmonic(float split, float f0) {
     return f0 > 0.0f ? static_cast<float>(subSplitHz(static_cast<double>(split), static_cast<double>(f0))) / f0 : split;
 }
 
-GraphCurve<kShapePoints> subAtOutputCycle(float warmth, float fitDegrees, float subSplit, const EngineRate& rate) {
-    const auto sub = subAtOutput(static_cast<double>(warmth), static_cast<double>(fitDegrees), rate.f0,
-                                 subSplitHz(static_cast<double>(subSplit), rate.f0), rate.sampleRate);
+GraphCurve<kShapePoints> subAtOutputCycle(float warmth, float fitDegrees, float subSplit, const EngineRate& rate,
+                                          float subFuse, bool downOct) {
+    const double subHz = downOct ? 0.5 * rate.f0 : rate.f0;
+    const double fuse = std::clamp(static_cast<double>(subFuse), 0.0, 1.0);
+    const double fitCyc = static_cast<double>(fitDegrees) / 360.0;
+    const auto splitSub = subAtOutput(static_cast<double>(warmth), static_cast<double>(fitDegrees), subHz,
+                                      subSplitHz(static_cast<double>(subSplit), rate.f0), rate.sampleRate);
     GraphCurve<kShapePoints> values{};
-    for (std::size_t i = 0; i < values.size(); ++i)
-        values[i] = static_cast<float>(sub.at(static_cast<double>(i) / static_cast<double>(values.size() - 1)));
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        const double cyc = (downOct ? 0.5 : 1.0) * static_cast<double>(i) / static_cast<double>(values.size() - 1);
+        const double fusedVal = subWave(hba::dsp::kTwoPi * (cyc + fitCyc), static_cast<double>(warmth));
+        const double splitVal = splitSub.at(cyc);
+        values[i] = static_cast<float>((1.0 - fuse) * fusedVal + fuse * splitVal);
+    }
     return values;
 }
 

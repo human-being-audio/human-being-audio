@@ -317,13 +317,6 @@ void FakeModel::compute() {
         const ParamId pid = modDestInfo(d).param;
         visuals_.playedDests[i] = static_cast<float>(applyMod(d, static_cast<double>(params_[pid]), sums.values[i]));
     }
-    for (std::size_t s = 0; s < kModSlotCount; ++s) {
-        const auto& r = routes_[s];
-        visuals_.routeLevels[s] =
-            r.active() ? static_cast<float>(hba::dsp::mapSource(r.map, src[r.source], modSourceInfo(r.source).bipolar) *
-                                            static_cast<double>(r.amount))
-                       : 0.0f;
-    }
 
     visuals_.laneLevel = {
         static_cast<float>(envA * hba::dsp::dbToGain(static_cast<double>(params_[ParamId::laneAGain])) *

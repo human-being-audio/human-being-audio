@@ -553,11 +553,11 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   after a few seconds: read its real rect from each take log (it stayed at (1240, 540) in this round).
 - Don't claim "16-grain": only the commit title says it. The Freeze plays the print as overlapping grains (Overlap tape).
 
-## Datum (PR #109; re-shot on the studio kit 2026-12-02) — examples/datum (the old pre-kit set shapes)
+## Datum (PR #109; re-shot on the studio kit 2026-12-02) — examples/datum
 - The kicks come from a MIDI clip, not from the sequencer. Since the kit port `seqRun` is a setup parameter
   (`automatable = false`), so Live has no lane for it: a gate automation on it never reaches the plug-in (the Neuro take
   recorded digital silence). Setting `seqRun` 1 in the state is no fix either: with the transport stopped the sequencer
-  runs on its own clock, so kicks sound before Play. Keep `seqRun` "0" (state) and false (bundle).
+  runs on its own clock, so kicks sound before Play. Keep `seqRun` "0" and `refBassMode` "0" in `state` (neither lives in `DatumStateJson` / `bundle`).
 - Kit mode (`keyTrack` Kit, the factory default): note 36 + n strikes slot n (A..D), played at the preset's Tune plus
   the slot's own offset (`engine.cpp`, pending triggers), velocity from the note; noteOff does nothing. So the clip uses
   notes 36 (A Main) and 37 (B Ghost), never a pitch of its own. `gen_sets.py` (`dt_notes`) writes the clip from the

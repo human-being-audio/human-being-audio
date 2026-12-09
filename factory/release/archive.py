@@ -13,9 +13,11 @@ release already holds under the same name and SHA-256 (an earlier run that stopp
 not uploaded again; a different file under that name is refused, never replaced. Reads
 INSTALLER_ARCHIVE_TOKEN: a token with Contents read and write on that repository alone.
 
-`fetch` downloads every installer that the benefits in POLAR_BENEFITS list, through a customer
-session of the Polar customer ID: Polar's API gives an organization no download link for its own
-files, only a customer their downloads. Each file must match Polar's SHA-256 and lands in
+`fetch` downloads every active installer that the benefits in POLAR_BENEFITS list, through a
+customer session of the Polar customer ID: Polar's API gives an organization no download link for
+its own files, only a customer their downloads, and Polar omits files marked archived from the
+customer portal (so files archived in every benefit listing them are skipped when absent from the
+customer's downloads). Each file must match Polar's SHA-256 and lands in
 DIR/<tag>/<name>, with a SHA256SUMS once every installer of the tag is there. It prints one
 `<tag>\\t<folder>` line per tag, reports each installer it could not copy (flagged by Polar's
 malware scan, not among the customer's downloads, a failed download or a second file of one name)
@@ -200,14 +202,21 @@ def offered(customer):
 
 def fetch(customer_id, directory, polar, mapping):
     """Download every installer the benefits in `mapping` list into directory/<tag>/<name>, as the
-    customer `customer_id` can. Returns the folders by tag and a line for each installer missed."""
-    listed = []
+    customer `customer_id` can. Files marked archived in every benefit listing them are omitted by
+    Polar from the customer portal and skipped when absent from the customer's downloads. Returns
+    the folders by tag and a line for each installer missed."""
+    listed, active = [], set()
     for benefit_id in dict.fromkeys(mapping.values()):
-        listed += [file_id for file_id in polar.downloadables(benefit_id).get("files") or []
-                   if file_id not in listed]
+        properties = polar.downloadables(benefit_id)
+        archived = store.archived_ids(properties)
+        for file_id in properties.get("files") or []:
+            if file_id not in listed:
+                listed.append(file_id)
+            if file_id not in archived:
+                active.add(file_id)
     records = polar.files(listed) if listed else {}
     problems = [f"Polar has no record of file {file_id}, which a benefit lists"
-                for file_id in listed if file_id not in records]
+                for file_id in listed if file_id in active and file_id not in records]
     wanted = sorted(((record.get("name") or "", record.get("created_at") or "", file_id)
                      for file_id, record in records.items() if tag(record.get("name") or "")))
     session = polar.call("POST", "/customer-sessions/", {"customer_id": customer_id})
@@ -215,9 +224,14 @@ def fetch(customer_id, directory, polar, mapping):
     customer.token = session["token"]
     links = offered(customer)
     folders, digests = {}, {}
+    skipped_archived = 0
     for name, _, file_id in wanted:
         record, label = records[file_id], f"{name} (Polar file {file_id})"
         folder = Path(directory) / tag(name)
+        if file_id not in active and file_id not in links:
+            skipped_archived += 1
+            print(f"{label}: archived in Polar (omitted from customer portal); skipped", file=sys.stderr)
+            continue
         if record.get("flagged_malicious_at"):
             problems.append(f"{label} is flagged by Polar's malware scan: no one can download it")
             continue
@@ -242,6 +256,8 @@ def fetch(customer_id, directory, polar, mapping):
             continue
         folders[tag(name)] = folder
         digests[name] = digest.hex()
+    if skipped_archived:
+        print(f"Skipped {skipped_archived} archived Polar file(s) omitted from customer portal", file=sys.stderr)
     for name, folder in folders.items():
         # Written only when every installer came back, so a later run that completes a release
         # never meets an archived SHA256SUMS listing fewer files.

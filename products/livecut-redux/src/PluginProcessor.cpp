@@ -770,9 +770,8 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypas
                 } else {
                     const auto position = cutter.renderPosition();
                     const auto touch = renderSettings.held || context.inputs.cutHeld;
-                    const auto step = gate.process(
-                        {false, touch, renderSettings.latch, livecut::engine::PadProgram::cut, renderSettings.quantize},
-                        position.beatsIntoBar, processingBeatsPerSample);
+                    const auto step = gate.process({false, touch, renderSettings.latch, renderSettings.quantize},
+                                                   position.beatsIntoBar, processingBeatsPerSample);
                     cutter.setIdle(step.idle);
                     gateGain = step.gain;
                 }
@@ -1251,66 +1250,4 @@ void LivecutAudioProcessor::setStateInformation(const void* data, int sizeInByte
     applyPending.store(true, std::memory_order_release);
 }
 
-juce::String LivecutAudioProcessor::holdStatusText() const {
-    using State = livecut::engine::WetHold::State;
-    switch (display.hold.load(std::memory_order_relaxed)) {
-    case State::live:
-        return "Live input";
-    case State::waiting:
-        return "Hold waiting for a fresh complete wet phrase";
-    case State::pendingEntry:
-        return "Hold enters on the next bar - varispeed";
-    case State::held:
-        return "Audio held - varispeed follows tempo (pitch changes)";
-    case State::pendingRelease:
-        return "Hold releases on the next bar";
-    case State::oversize:
-        return "Hold unavailable: wet phrase exceeds prepared capacity";
-    }
-    return {};
-}
-
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new LivecutAudioProcessor(); }
-
-juce::String LivecutAudioProcessor::transformStatusText() const {
-    using Reason = livecut::DisplayState::TransformReason;
-    juce::String reason;
-    switch (display.transformReason.load(std::memory_order_relaxed)) {
-    case Reason::off:
-        reason = "Attack Align and Reverse are off";
-        break;
-    case Reason::awaitingCut:
-        reason = "Waiting for the next cut";
-        break;
-    case Reason::searchPending:
-        reason = "Attack search is still analysing; this cut keeps its planned source";
-        break;
-    case Reason::noAttack:
-        reason = "No qualifying attack; this cut keeps its planned source";
-        break;
-    case Reason::sourceIncomplete:
-        reason = "Complete source audio has not arrived for this cut";
-        break;
-    case Reason::tooLong:
-        reason = "This cut needs more source audio than the available budget";
-        break;
-    case Reason::sourceLost:
-        reason = "Selected source was lost; wet audio is gated";
-        break;
-    case Reason::applied:
-        reason = "Selected complete source is fixed for this cut";
-        break;
-    case Reason::eligibleForward:
-        reason = "Source eligible; reverse draw chose forward playback";
-        break;
-    case Reason::silentCut:
-        reason = "Silent cut has no source to transform";
-        break;
-    case Reason::analysisError:
-        reason = "Attack/source metadata unavailable for this cut";
-        break;
-    }
-    return reason + "\nEligible " + juce::String(display.transformEligible.load()) + " | Attack aligned " +
-           juce::String(display.attackApplied.load()) + " | Reversed " + juce::String(display.reverseApplied.load()) +
-           " | Ineligible " + juce::String(display.transformIneligible.load());
-}

@@ -133,14 +133,6 @@ void Model::setRoute(int slot, const hba::kit::Route& route) {
     setModRoute(slot, ModRoute{static_cast<ModSource>(route.source), *dest, route.amount, route.map});
 }
 
-bool Model::routeLevel(int slot, float& value) const {
-    if (slot < 0 || slot >= kModSlotCount)
-        return false;
-    const auto& v = visuals();
-    value = v.route[static_cast<std::size_t>(slot)];
-    return v.active;
-}
-
 std::string Model::curveName(int index) const {
     return std::string(kModCurveNames[static_cast<std::size_t>(std::clamp(index, 0, kModCurveCount - 1))]);
 }

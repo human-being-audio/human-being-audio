@@ -77,9 +77,11 @@ EngineRate rateOf(Context& ctx) {
 float subPeakPerLevel(Context& ctx, bool played) {
     const auto& v = ctx.model.visuals();
     const double f0 = v.hz > 0.0f ? static_cast<double>(v.hz) : 43.65;
+    const bool downOct = choiceIndex(ctx, ParamId::subOctave) == static_cast<int>(SubOctave::downOct);
+    const double subHz = downOct ? 0.5 * f0 : f0;
     const double split = subSplitHz(static_cast<double>(playedOr(ctx, ParamId::subSplit, played)), f0);
     const auto s = subAtOutput(static_cast<double>(playedOr(ctx, ParamId::subWarmth, played)),
-                               static_cast<double>(playedOr(ctx, ParamId::fit, played)), f0, split, v.sampleRate);
+                               static_cast<double>(playedOr(ctx, ParamId::fit, played)), subHz, split, v.sampleRate);
     double peak = 0.0;
     for (int i = 0; i < 128; ++i)
         peak = std::max(peak, std::abs(s.at(static_cast<double>(i) / 128.0)));
@@ -538,13 +540,19 @@ std::unique_ptr<Page> tractPage(Context& ctx) {
         canvas.stroke(topW, 0.0f, 0.0f, graph.width(), graph.height(), graph.px(1.0f));
         canvas.stroke(botW, 0.0f, 0.0f, graph.width(), graph.height(), graph.px(1.0f));
 
-        // Four corner vowel cues.
-        caps(canvas, ctx, "OH", px0 + graph.px(2.0f), py0 + graph.px(2.0f), graph.px(11.0f), 0.52f, 8.5f);
-        caps(canvas, ctx, "AH", px0 + pw - graph.px(26.0f), py0 + graph.px(2.0f), graph.px(11.0f), 0.52f, 8.5f,
-             visage::Font::kRight, graph.px(24.0f));
-        caps(canvas, ctx, "OO", px0 + graph.px(2.0f), py0 + ph - graph.px(12.0f), graph.px(11.0f), 0.52f, 8.5f);
-        caps(canvas, ctx, "EH", px0 + pw - graph.px(26.0f), py0 + ph - graph.px(12.0f), graph.px(11.0f), 0.52f, 8.5f,
-             visage::Font::kRight, graph.px(24.0f));
+        // Four corner vowel cues matching vocal_tract_law (X: Vowel A -> Vowel B, Y: Closed -> Open).
+        constexpr std::array<const char*, 6> kVowelTags{"AH", "AE", "EH", "EE", "OH", "OO"};
+        const std::string tagA = kVowelTags[static_cast<std::size_t>(va)];
+        const std::string tagB = kVowelTags[static_cast<std::size_t>(vb)];
+        const float cueW = graph.px(84.0f), cueH = graph.px(11.0f);
+        caps(canvas, ctx, tagA + " \xc2\xb7 OPEN", px0 + graph.px(2.0f), py0 + graph.px(2.0f), cueH, 0.52f, 8.5f,
+             visage::Font::kLeft, cueW);
+        caps(canvas, ctx, tagB + " \xc2\xb7 OPEN", px0 + pw - cueW - graph.px(2.0f), py0 + graph.px(2.0f), cueH, 0.52f,
+             8.5f, visage::Font::kRight, cueW);
+        caps(canvas, ctx, tagA + " \xc2\xb7 CLOSED", px0 + graph.px(2.0f), py0 + ph - graph.px(12.0f), cueH, 0.52f,
+             8.5f, visage::Font::kLeft, cueW);
+        caps(canvas, ctx, tagB + " \xc2\xb7 CLOSED", px0 + pw - cueW - graph.px(2.0f), py0 + ph - graph.px(12.0f), cueH,
+             0.52f, 8.5f, visage::Font::kRight, cueW);
     };
     field.watch = [&ctx] {
         return ctx.model.get(ParamId::tractMode) * 2.3f + ctx.model.get(ParamId::vowelA) * 1.7f +
@@ -1073,30 +1081,48 @@ std::unique_ptr<Page> subPage(Context& ctx) {
                ctx.model.get(ParamId::subOctave) * 17.0f + ctx.model.get(ParamId::fit) * 0.011f + rateKey(ctx);
     };
     g.animate = [&ctx] { return ctx.model.visuals().gate; };
-    // Split sits on the sub's curve where it hands over (6 dB down).
+    // Split sits on the sub's curve where it hands over (hidden in cohesive mode where Split is inactive).
     auto split = handleX(ctx.model, "Split", ParamId::subSplit);
+    split.shown = [&ctx] { return ctx.model.get(ParamId::subFuse) > 0.02f; };
     split.place = [&ctx, harmonic, gain](bool played) {
         const bool now = played && ctx.model.sounding();
+        const float fuse = std::clamp(playedOr(ctx, ParamId::subFuse, now), 0.0f, 1.0f);
+        const bool downOct = choiceIndex(ctx, ParamId::subOctave) == static_cast<int>(SubOctave::downOct);
         const float at = splitHarmonic(playedOr(ctx, ParamId::subSplit, now), ctx.model.visuals().hz);
         const float out = std::pow(10.0f, ctx.model.get(ParamId::ceiling) / 20.0f);
-        return visage::Point{harmonic.unit(at), gain.unit(0.5f * out * playedOr(ctx, ParamId::subLevel, now))};
+        const float sub = playedOr(ctx, ParamId::subLevel, now);
+        const float y = out * sub * lerp(subGainAt(downOct ? at * 2.0f : at, 1.8f), 0.5f, fuse);
+        return visage::Point{harmonic.unit(at), gain.unit(y)};
     };
     split.pick = [&ctx, harmonic](visage::Point u) {
         const auto& r = spec(ParamId::subSplit);
         ctx.model.set(ParamId::subSplit, std::clamp(harmonic.value(u.x), r.min, r.max));
     };
     g.addHandle(std::move(split));
-    // Sub and Growl sit on their curves: the sub's at the note, the growl's on its plateau (where Limit is
-    // making room for the sub, the plateau stops at that room however high Growl is set).
+    // Sub and Growl sit on their curves: the sub's at its fundamental (f0 or 0.5*f0 at -1 oct), the growl's
+    // on its plateau (where Limit is making room for the sub, the plateau stops at that room however high Growl is
+    // set).
     const auto outGain = [&ctx] { return std::pow(10.0f, ctx.model.get(ParamId::ceiling) / 20.0f); };
-    const auto subAtNote = [&ctx] {
-        return subGainAt(1.0f, splitHarmonic(ctx.model.get(ParamId::subSplit), ctx.model.visuals().hz));
+    const auto subHarmonic = [&ctx] {
+        return choiceIndex(ctx, ParamId::subOctave) == static_cast<int>(SubOctave::downOct) ? 0.5f : 1.0f;
+    };
+    const auto subAtNote = [&ctx, subHarmonic](bool played) {
+        const float fuse = std::clamp(playedOr(ctx, ParamId::subFuse, played), 0.0f, 1.0f);
+        const float h = subHarmonic();
+        const bool downOct = h < 0.75f;
+        const float splitAt = splitHarmonic(playedOr(ctx, ParamId::subSplit, played), ctx.model.visuals().hz);
+        return lerp(subGainAt(downOct ? h * 2.0f : h, 1.8f), subGainAt(h, splitAt), fuse);
     };
     auto subLevel = handleY(ctx.model, "Sub", ParamId::subLevel);
-    subLevel.fixedX = harmonic.unit(1.0f);
-    subLevel.yUnit = [gain, outGain, subAtNote](float v) { return gain.unit(outGain() * subAtNote() * v); };
-    subLevel.yValue = [gain, outGain, subAtNote](float u) {
-        return gain.value(u) / std::max(outGain() * subAtNote(), 1.0e-6f);
+    subLevel.place = [&ctx, harmonic, gain, outGain, subHarmonic, subAtNote](bool played) {
+        const bool now = played && ctx.model.sounding();
+        return visage::Point{harmonic.unit(subHarmonic()),
+                             gain.unit(outGain() * subAtNote(now) * playedOr(ctx, ParamId::subLevel, now))};
+    };
+    subLevel.pick = [&ctx, gain, outGain, subAtNote](visage::Point u) {
+        const auto& r = spec(ParamId::subLevel);
+        const float v = gain.value(u.y) / std::max(outGain() * subAtNote(false), 1.0e-6f);
+        ctx.model.set(ParamId::subLevel, std::clamp(v, r.min, r.max));
     };
     g.addHandle(std::move(subLevel));
     auto growlLevel = handleY(ctx.model, "Growl", ParamId::growlLevel);
@@ -1148,12 +1174,17 @@ std::unique_ptr<Page> subPage(Context& ctx) {
             master[i] = std::sin(kTwoPi * static_cast<float>(i) / static_cast<float>(master.size() - 1));
         (*waves)[0].set(master, -1.3f, 1.3f);
         (*waves)[0].draw(canvas, graph, Look::ghost);
+        const bool downOct = choiceIndex(ctx, ParamId::subOctave) == static_cast<int>(SubOctave::downOct);
         (*waves)[1].set(subAtOutputCycle(playedOr(ctx, ParamId::subWarmth, played), playedOr(ctx, ParamId::fit, played),
-                                         playedOr(ctx, ParamId::subSplit, played), rateOf(ctx)),
+                                         playedOr(ctx, ParamId::subSplit, played), rateOf(ctx),
+                                         playedOr(ctx, ParamId::subFuse, played), downOct),
                         -1.3f, 1.3f);
         (*waves)[1].draw(canvas, graph, Look::light, 0.5f);
     };
-    fit.watch = [&ctx] { return ctx.model.get(ParamId::subSplit) * 3.0f + rateKey(ctx); };
+    fit.watch = [&ctx] {
+        return ctx.model.get(ParamId::subSplit) * 3.0f + ctx.model.get(ParamId::subFuse) * 13.0f +
+               ctx.model.get(ParamId::subOctave) * 17.0f + rateKey(ctx);
+    };
     fit.animate = [&ctx] { return ctx.model.visuals().gate; };
     auto h = handle(ctx.model, "Fit  \xc2\xb7  Warmth", ParamId::fit, ParamId::subWarmth);
     h.name = "Fit";

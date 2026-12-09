@@ -3,6 +3,7 @@
 
 #include "../../tools/test_signal.h"
 
+#include <hba/host/mutate_amount.h>
 #include <hba/kit/library.h>
 
 #include <algorithm>
@@ -253,5 +254,34 @@ void PluginModel::redo() {
 void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
 
 void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
+
+float PluginModel::mutateAmount() const { return hba::host::sessionMutateAmount(processor_.state.state); }
+
+void PluginModel::setMutateAmount(float amount) { hba::host::setSessionMutateAmount(processor_.state.state, amount); }
+
+std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
+    constexpr double kRate = 48000.0;
+    constexpr int kBlock = 256, kBlocks = 48;
+    Params params = processor_.currentParams();
+    for (int i = 0; i < kParamCount && static_cast<std::size_t>(i) < values.size(); ++i)
+        params.set(static_cast<ParamId>(i), values[static_cast<std::size_t>(i)]);
+    auto engine = std::make_unique<Engine>();
+    engine->prepare(kRate, kBlock);
+    engine->setRoutes(processor_.routes());
+    engine->setModCurves(processor_.curves.all());
+    const auto audio = tools::testSignal(tools::Source::mix, kBlock * kBlocks, kRate, 172.0);
+    std::vector<float> left(static_cast<std::size_t>(kBlock * kBlocks)), right(left.size());
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        left[i] = audio[i * 2];
+        right[i] = audio[i * 2 + 1];
+    }
+    double ppq = 0.0;
+    for (int b = 0; b < kBlocks; ++b) {
+        const auto at = static_cast<std::size_t>(b * kBlock);
+        engine->process(params, Transport{172.0, ppq, true}, left.data() + at, right.data() + at, kBlock);
+        ppq += 172.0 / 60.0 * kBlock / kRate;
+    }
+    return hba::core::measureLevel(left, right, kRate);
+}
 
 } // namespace co

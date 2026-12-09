@@ -34,6 +34,14 @@ class MatrixEditor final : public Panel {
     }
 
     void tick() override {
+        if (!isDrawing()) {
+            if (dragSlot_ >= 0) {
+                dragSlot_ = -1;
+                context_.model.endMatrixEdit();
+            }
+            primed_ = false;
+            return;
+        }
         bool moving = !primed_, anyLive = false;
         for (int i = 0; i < slots_; ++i) {
             const auto idx = static_cast<std::size_t>(i);

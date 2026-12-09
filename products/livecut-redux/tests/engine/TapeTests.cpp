@@ -4,7 +4,7 @@
 #include "engine/Cutter.h"
 #include "engine/Fracture.h"
 #include "engine/LivePlayer.h"
-#include "engine/PadPrograms.h"
+#include "TestPrograms.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -745,7 +745,7 @@ double rms (const std::vector<float>& left, const std::vector<float>& right)
 // Cut at its middle, as the Filter's level test compares against.
 double cutRms (const DrumLoop& loop, int frames = 8 * 96000)
 {
-    const auto mapping = mapPad (PadProgram::cut, .5f, 0.f, {});
+    const auto mapping = testing::testProgram(testing::TestProgram::cut, .5f, 0.f);
     Cutter cutter;
     cutter.prepare (48000.0);
     cutter.setProcedure (mapping.procedure);

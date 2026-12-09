@@ -4,7 +4,7 @@
 #include "EngineTestHelpers.h"
 #include "engine/CutProcedures.h"
 #include "engine/Cutter.h"
-#include "engine/PadPrograms.h"
+#include "TestPrograms.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -980,7 +980,7 @@ double busiestCut (StereoFrame (*source) (std::int64_t))
     for (const auto x : { 0.f, .5f, 1.f })
         for (const auto y : { 0.f, .5f, 1.f })
         {
-            const auto m = mapPad (PadProgram::cut, x, y, {});
+            const auto m = testing::testProgram(testing::TestProgram::cut, x, y);
             LoopsHost host (m.cut, 48000.0, 120.0);
             host.cutter.setProcedure (m.procedure);
             host.cutter.setUnitsPerBar (m.unitsPerBar);
@@ -1591,7 +1591,7 @@ TEST_CASE ("A seek within 2 ms after a Rush join keeps the join's fade", "[loops
 {
     // Rush shares the join: a whole-bar even roll joins every 16th, and bar 3's
     // sixth repeat starts at 222000.
-    const auto roll = mapPad (PadProgram::rush, .5f, .9f, {}).cut;
+    const auto roll = testing::testProgram(testing::TestProgram::rush, .5f, .9f).cut;
     for (const auto after : { 1, 8, 40, 90 })
     {
         CAPTURE (after);
@@ -2092,7 +2092,7 @@ TEST_CASE("At Live's loop end, a Tape or Grain cut placed on it doesn't start an
     const auto procedure = GENERATE(Procedure::cutProc11, Procedure::rush, Procedure::loops);
     const auto family = GENERATE(FractureProcedure::tapeCut, FractureProcedure::grainCut);
     CAPTURE(static_cast<int>(procedure), static_cast<int>(family));
-    auto params = procedure == Procedure::rush    ? mapPad(PadProgram::rush, .5f, .9f, {}).cut
+    auto params = procedure == Procedure::rush    ? testing::testProgram(testing::TestProgram::rush, .5f, .9f).cut
                   : procedure == Procedure::loops ? loops(.25, 3)
                                                   : CutParameters{};
     params.minPan = params.maxPan = 0;

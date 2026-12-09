@@ -253,13 +253,6 @@ void Model::setRoute(int slot, const hba::kit::Route& route) {
     setModRoute(slot, ModRoute{static_cast<ModSource>(route.source), *dest, route.amount, route.map});
 }
 
-bool Model::routeLevel(int slot, float& value) const {
-    if (slot < 0 || slot >= kModSlotCount)
-        return false;
-    value = visuals().sends[static_cast<std::size_t>(slot)];
-    return visuals().cutting;
-}
-
 bool Model::curvePlayed(int index) const { return shapeOf(*this, index) == ModShape::custom; }
 
 void Model::playCurve(int index) {

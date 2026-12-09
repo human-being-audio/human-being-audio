@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DrumLoop.h"
 #include "engine/Cutter.h"
-#include "engine/PadPrograms.h"
 #include "tf/engine.h"
 
 #include <algorithm>
@@ -21,11 +20,18 @@ static void render(const fs::path& output, int rate, int block)
     const testing::DrumLoop drum(55.0, testing::DrumLoop::Bass::sine);
     Cutter cutter;
     cutter.prepare(rate);
-    const auto pad = mapPad(PadProgram::rush, 0.65f, 0.8f, {});
-    cutter.setProcedure(pad.procedure);
-    cutter.setUnitsPerBar(pad.unitsPerBar);
-    cutter.setSeed(pad.seed);
-    cutter.setParameters(pad.cut);
+    // Rush settings matching the original gain study (push 0.65, 4-beat roll).
+    CutParameters rush{};
+    rush.minPhraseBars = 1;
+    rush.maxPhraseBars = 2;
+    const double curve = 2.0 * static_cast<double>(0.65f) - 1.0;
+    rush.rollBeats = 4.0;
+    rush.rollCurve = curve;
+    rush.rollCents = 500.0 * curve;
+    cutter.setProcedure(Procedure::rush);
+    cutter.setUnitsPerBar(16);
+    cutter.setSeed(808);
+    cutter.setParameters(rush);
     tf::Engine synth;
     synth.prepare(rate, block, 4);
     synth.noteOn(29);

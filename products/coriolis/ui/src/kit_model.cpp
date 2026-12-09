@@ -43,6 +43,7 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
             p.unit = hba::core::unitSymbol(s.unit);
             p.choices = s.choices;
             p.description = hba::core::describe(co::kParamHelp, s.key);
+            p.mutate = s.mutate;
         }
         const auto engrave = [&t](ParamId id, float major, float minor, float pxPerUnit = 0.0f) {
             auto& p = t[static_cast<std::size_t>(id)];
@@ -290,13 +291,6 @@ void Model::setRoute(int slot, const hba::kit::Route& route) {
     const bool scaled = route.via > hba::kit::kNoSource && route.via < kModSourceCount;
     setModRoute(slot, ModRoute{static_cast<ModSource>(route.source), *dest, route.amount, route.map,
                                scaled ? static_cast<ModSource>(route.via) : ModSource::off});
-}
-
-bool Model::routeLevel(int slot, float& value) const {
-    if (slot < 0 || slot >= kModSlotCount)
-        return false;
-    value = visuals().engine.route[static_cast<std::size_t>(slot)];
-    return visuals().engine.active;
 }
 
 hba::dsp::Curve Model::curve(int index) const { return modCurve(shapeOwner(*this, index)); }

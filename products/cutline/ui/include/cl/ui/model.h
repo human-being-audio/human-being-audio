@@ -169,7 +169,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     int routeSlots() const final { return kModSlotCount; }
     hba::kit::Route route(int slot) const final;
     void setRoute(int slot, const hba::kit::Route& route) final;
-    bool routeLevel(int slot, float& value) const final;
     // "Sounding" for a sequencer: the transport is running, so the routes and the modulators are playing.
     bool sounding() const final { return visuals().playing; }
     bool reportsPlayed(int id) const final { return isDestination(static_cast<ParamId>(id)); }

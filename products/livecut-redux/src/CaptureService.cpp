@@ -9,109 +9,10 @@
 
 namespace livecut
 {
-CaptureService::~CaptureService() { worker.removeAllJobs (true, -1); }
-
-void CaptureService::finish (Operation next, const juce::String& error)
-{
-    {
-        const std::lock_guard lock (snapshotMutex);
-        errorMessage = error;
-    }
-    operation.store (next, std::memory_order_release);
-    working.store (false, std::memory_order_release);
-}
-
-bool CaptureService::requestCapture()
-{
-    if (working.exchange (true, std::memory_order_acq_rel))
-        return false;
-    auto lease = std::make_shared<PhraseCapture::Lease> (recorder.acquireLatest());
-    if (! *lease)
-    {
-        finish (recorder.hasLatest() ? Operation::busy : Operation::empty);
-        return false;
-    }
-    operation.store (Operation::capturing, std::memory_order_release);
-    worker.addJob ([this, lease]
-    {
-        try
-        {
-            auto phrase = std::make_shared<CapturedPhrase>();
-            phrase->sampleRate = lease->sampleRate();
-            phrase->spectralWarmup = lease->spectralWarmup();
-            for (std::size_t channel = 0; channel < 2; ++channel)
-            {
-                const auto samples = lease->channel (channel);
-                phrase->channels[channel].assign (samples.begin(), samples.end());
-            }
-            {
-                const std::lock_guard lock (snapshotMutex);
-                snapshot = std::move (phrase);
-            }
-            *lease = {};
-            finish (Operation::captured);
-        }
-        catch (const std::exception& error)
-        {
-            *lease = {};
-            finish (Operation::error, "Capture failed: " + juce::String (error.what()));
-        }
-    });
-    return true;
-}
-
-std::shared_ptr<const CapturedPhrase> CaptureService::captured() const
-{
-    const std::lock_guard lock (snapshotMutex);
-    return snapshot;
-}
-
-bool CaptureService::requestSave (const juce::File& target)
-{
-    if (working.exchange (true, std::memory_order_acq_rel))
-        return false;
-    auto phrase = captured();
-    if (phrase != nullptr) {
-        operation.store(Operation::saving, std::memory_order_release);
-        worker.addJob([this, phrase, target] {
-            const auto result = writeWav(*phrase, target);
-            finish(result.wasOk() ? Operation::saved : Operation::error, result.getErrorMessage());
-        });
-        return true;
-    }
-    auto lease = std::make_shared<PhraseCapture::Lease>(recorder.acquireLatest());
-    if (!*lease) {
-        finish(recorder.hasLatest() ? Operation::busy : Operation::empty);
-        return false;
-    }
-    operation.store (Operation::saving, std::memory_order_release);
-    worker.addJob([this, lease, target] {
-        try {
-            CapturedPhrase latest;
-            latest.sampleRate = lease->sampleRate();
-            latest.spectralWarmup = lease->spectralWarmup();
-            for (std::size_t ch = 0; ch < 2; ++ch) {
-                const auto samples = lease->channel(ch);
-                latest.channels[ch].assign(samples.begin(), samples.end());
-            }
-            *lease = {};
-            const auto result = writeWav(latest, target);
-            finish(result.wasOk() ? Operation::saved : Operation::error, result.getErrorMessage());
-        } catch (const std::exception& error) {
-            *lease = {};
-            finish(Operation::error, "Save failed: " + juce::String(error.what()));
-        }
-    });
-    return true;
-}
-
 juce::Result CaptureService::prepareDragWav(const juce::String& label, const juce::File& dir, juce::File& output) {
     output = juce::File{};
     CapturedPhrase phrase;
-    // Like Save, Drag exports the phrase Capture froze; only without one does it take the latest.
-    if (const auto snap = captured(); snap != nullptr) {
-        phrase = *snap;
-    } else if (auto lease = recorder.acquireLatest()) {
+    if (auto lease = recorder.acquireLatest()) {
         phrase.sampleRate = lease.sampleRate();
         phrase.spectralWarmup = lease.spectralWarmup();
         for (std::size_t ch = 0; ch < 2; ++ch) {
@@ -348,42 +249,5 @@ juce::Result CaptureService::writeWav(const CapturedPhrase& phrase, const juce::
     if (! temporary.overwriteTargetFileWithTemporary())
         return juce::Result::fail ("Cannot replace the selected WAV file");
     return juce::Result::ok();
-}
-
-juce::String CaptureService::statusText() const
-{
-    juce::String operationText;
-    switch (operation.load (std::memory_order_acquire))
-    {
-        case Operation::capturing: return "Capturing completed phrase...";
-        case Operation::captured: operationText = "Captured phrase ready to save; "; break;
-        case Operation::saving: return "Writing stereo float WAV...";
-        case Operation::saved: operationText = "WAV saved; "; break;
-        case Operation::empty:
-            if (! recorder.hasLatest())
-                operationText = "No completed phrase available to capture; ";
-            break;
-        case Operation::busy: operationText = "Capture busy; try again; "; break;
-        case Operation::error:
-        {
-            const std::lock_guard lock (snapshotMutex);
-            operationText = errorMessage + "; ";
-            break;
-        }
-        case Operation::idle: break;
-    }
-    if (const auto currentSnapshot = captured(); currentSnapshot != nullptr && currentSnapshot->spectralWarmup)
-        operationText += "Captured while spectral path was warming; ";
-    const auto previous = recorder.hasLatest() ? " (last full phrase available)" : "";
-    switch (recorder.status())
-    {
-        case PhraseCapture::Status::empty: return operationText + "Play a complete phrase to enable Capture";
-        case PhraseCapture::Status::recording: return operationText + "Recording a complete phrase..." + previous;
-        case PhraseCapture::Status::ready: return operationText + "Last completed phrase ready to capture";
-        case PhraseCapture::Status::interrupted: return operationText + "Waiting for a full phrase" + juce::String (previous);
-        case PhraseCapture::Status::busy: return operationText + "Capture busy: new phrase skipped" + juce::String (previous);
-        case PhraseCapture::Status::oversize: return operationText + "Phrase exceeds " + juce::String (recorder.capacitySeconds(), 1) + "s capacity" + previous;
-    }
-    return {};
 }
 } // namespace livecut

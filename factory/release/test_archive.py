@@ -259,9 +259,9 @@ class FetchTests(unittest.TestCase):
                                       "created_at": f"2026-12-05T0{len(self.records) % 10}:00:00Z",
                                       "flagged_malicious_at": None}, **fields)
 
-    def fetch(self, offered=None):
+    def fetch(self, offered=None, archived=None):
         fake = FakeStore(offered=self.records if offered is None else offered, content=self.content,
-                         benefit_files=self.benefits, files=self.records)
+                         benefit_files=self.benefits, archived=archived, files=self.records)
         with mock.patch.object(archive, "open_url", fake.open_url):
             return archive.fetch("cus-1", self.directory, store.Polar("polar_oat_test", "production", send=fake),
                                  self.mapping)
@@ -314,6 +314,50 @@ class FetchTests(unittest.TestCase):
         self.assertIn("SHA256SUMS", [path.name for path in folders[TAG].iterdir()])
         self.assertEqual(sorted(path.name for path in folders[f"all-plugins-{YEAR}/v2026.12.6"].iterdir()),
                          sorted([BUNDLE[0], BUNDLE[2]]))
+
+    def test_skips_files_archived_in_every_benefit_when_omitted_from_portal(self):
+        older = list(release.assets(f"{NAME}-1.0.0").values())
+        older_ids = []
+        for index, name in enumerate(older):
+            file_id = f"old-{index}"
+            self.add(file_id, name, f"{name} bytes".encode())
+            self.benefits["benefit-product"].append(file_id)
+            self.benefits["benefit-edition"].append(file_id)
+            older_ids.append(file_id)
+        archived = {
+            "benefit-product": dict.fromkeys(older_ids, True),
+            "benefit-edition": dict.fromkeys(older_ids, True),
+        }
+        active_offered = [file_id for file_id in self.records if file_id not in older_ids]
+        err = io.StringIO()
+        with redirect_stderr(err):
+            folders, problems = self.fetch(offered=active_offered, archived=archived)
+        self.assertEqual(problems, [])
+        self.assertEqual(sorted(folders), sorted([TAG, f"all-plugins-{YEAR}/v2026.12.6"]))
+        self.assertFalse((self.directory / f"{PAID}/v1.0.0").exists())
+        self.assertIn("archived in Polar", err.getvalue())
+        self.assertIn(f"Skipped {len(older_ids)} archived Polar file(s)", err.getvalue())
+
+    def test_file_archived_in_one_benefit_but_active_in_another_still_requires_download(self):
+        # f0 is archived in benefit-product, but still active in benefit-edition: customer must see it.
+        archived = {"benefit-product": {"f0": True}, "benefit-edition": {}}
+        folders, problems = self.fetch(
+            offered=[file_id for file_id in self.records if file_id != "f0"],
+            archived=archived,
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("f0", problems[0])
+        self.assertIn("grant them the benefit", problems[0])
+        self.assertEqual(sorted(path.name for path in folders[TAG].iterdir()), sorted(INSTALLERS[1:]))
+
+    def test_archived_missing_file_record_is_ignored_while_active_missing_record_is_reported(self):
+        self.benefits["benefit-product"].extend(["ghost-archived", "ghost-active"])
+        archived = {"benefit-product": {"ghost-archived": True}}
+        folders, problems = self.fetch(archived=archived)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("ghost-active", problems[0])
+        self.assertNotIn("ghost-archived", problems[0])
+        self.assertIn(TAG, folders)
 
 
 def jobs(workflow):

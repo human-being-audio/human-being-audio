@@ -77,7 +77,7 @@ class PluginProcessor final : public juce::AudioProcessor,
         bool operator==(const HistorySnapshot&) const = default;
     };
 
-    // The session format: 2 since the studio kit (Prism Vein 1 wrote none).
+    // The session format: 2 since the studio kit (Prism Vein 1.0 wrote none).
     static constexpr int kStateVersion = 2;
     static inline const juce::Identifier kStateVersionId{"PrismVeinState"};
 

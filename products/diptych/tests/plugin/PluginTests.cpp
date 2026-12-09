@@ -786,6 +786,10 @@ TEST_CASE("The meters and the report reach the editor's model", "[plugin]") {
     in[100] = 0.9f;
     out[30] = -0.5f;
     analysis.push(in.data(), in.data(), out.data(), out.data(), 256);
+    dp::TelemetrySnapshot snap{};
+    snap.inPeakL = 0.9f;
+    snap.inPeakR = 0.9f;
+    analysis.setTelemetry(snap);
     dp::ui::Visuals visuals;
     analysis.update(visuals, 0.016f);
     CHECK(visuals.inPeakDbLeft == Catch::Approx(20.0f * std::log10(0.9f)).margin(0.01f));
@@ -794,6 +798,9 @@ TEST_CASE("The meters and the report reach the editor's model", "[plugin]") {
 
     auto proc = makeProcessor();
     for (float q : {0.0f, 1.0f}) {
+        auto* inGainParam = proc->state.getParameter("inputGain");
+        REQUIRE(inGainParam != nullptr);
+        inGainParam->setValueNotifyingHost(inGainParam->convertTo0to1(-6.0f));
         proc->state.getParameter("quality")->setValueNotifyingHost(q);
         proc->prepareToPlay(96000.0, 256);
         juce::AudioBuffer<float> buf(2, 256);
@@ -809,6 +816,10 @@ TEST_CASE("The meters and the report reach the editor's model", "[plugin]") {
         }
         dp::PluginModel model(*proc);
         model.refreshVisuals();
+        // The IN meter reports the post-inputGain peak, matching telemetry.inPeakL/R and FakeModel.
+        const float expectedInDb = 20.0f * std::log10(0.4f) - 6.0f;
+        CHECK(model.visuals().inPeakDbLeft == Catch::Approx(expectedInDb).margin(0.25f));
+        CHECK(model.visuals().inPeakDbRight == Catch::Approx(expectedInDb).margin(0.25f));
         // The rate the pictures draw the filters at is the rate they play at.
         CHECK(model.sampleRate() == 96000.0);
         CHECK(model.oversampling() == dp::kQualityFactors[q < 0.5f ? 0u : 2u]);

@@ -190,17 +190,6 @@ void PluginModel::refreshVisuals() {
         visuals_.modClocks = lastTel_.modClocks;
         visuals_.sourceValues = lastTel_.sourceValues;
         visuals_.playedDests = lastTel_.playedDests;
-
-        for (int s = 0; s < kModSlotCount; ++s) {
-            const auto& r = routes_[static_cast<std::size_t>(s)];
-            if (r.active()) {
-                const double raw = static_cast<double>(lastTel_.sourceValues[static_cast<std::size_t>(r.source)]);
-                visuals_.routeLevels[static_cast<std::size_t>(s)] =
-                    static_cast<float>(hba::dsp::mapSource(r.map, raw, modSourceInfo(r.source).bipolar) * r.amount);
-            } else {
-                visuals_.routeLevels[static_cast<std::size_t>(s)] = 0.0f;
-            }
-        }
     } else {
         visuals_.sampleRate = processor_.currentSampleRate();
         visuals_.osFactor = oversampleFactorFor(processor_.currentParams());

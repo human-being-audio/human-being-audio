@@ -275,7 +275,7 @@ TEST_CASE("A session starts from the defaults: what it does not carry reads as a
     CHECK(proc->routes() == defaultRoutes());
     CHECK(proc->macroNames() == defaultMacroNames());
 
-    // A Prism Vein 1 session (no version) loads as the defaults whole: its Color meant something else.
+    // A Prism Vein 1.0 session (no version) loads as the defaults whole: its Color meant something else.
     juce::ValueTree old(proc->state.state.getType());
     old.appendChild(color.createCopy(), nullptr);
     juce::ValueTree decay("PARAM");

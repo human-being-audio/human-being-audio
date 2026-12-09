@@ -50,7 +50,6 @@ struct Visuals {
     std::array<double, kModCount> modClocks{};
     std::array<float, kModSourceCount> sourceValues{};
     std::array<float, kModDestCount> playedDests{};
-    std::array<float, kModSlotCount> routeLevels{};
 };
 
 enum class ExportState { idle, rendering, ready, failed };
@@ -123,7 +122,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     int routeSlots() const final { return kModSlotCount; }
     hba::kit::Route route(int slot) const final;
     void setRoute(int slot, const hba::kit::Route& route) final;
-    bool routeLevel(int slot, float& value) const final;
     bool sounding() const final;
     int macroCount() const final { return kMacroCount; }
     int macroParam(int k) const final { return static_cast<int>(cd::macroParam(k)); }

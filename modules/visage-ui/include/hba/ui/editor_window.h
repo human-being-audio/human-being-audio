@@ -101,8 +101,11 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
         // and verify each control is still registered before invoking tick().
         // The copy reuses its capacity, so a steady UI doesn't allocate every frame.
         tickList_.assign(context_.live.begin(), context_.live.end());
-        for (auto* frame : tickList_) {
-            if (std::find(context_.live.begin(), context_.live.end(), frame) != context_.live.end())
+        for (std::size_t i = 0; i < tickList_.size(); ++i) {
+            auto* frame = tickList_[i];
+            const bool alive = (i < context_.live.size() && context_.live[i] == frame) ||
+                               std::find(context_.live.begin(), context_.live.end(), frame) != context_.live.end();
+            if (alive)
                 frame->tick();
         }
     }

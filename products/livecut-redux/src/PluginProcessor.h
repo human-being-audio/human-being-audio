@@ -75,7 +75,6 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     livecut::ProcessingMode activeMode() const { return publishedMode.load(std::memory_order_acquire); }
     ModeState modeState() const { return publishedModeState.load(std::memory_order_acquire); }
     int reportedLatencySamples() const { return publishedLatency.load(std::memory_order_acquire); }
-    juce::String transformStatusText() const;
     bool activeSpectral() const { return publishedSpectral.load(std::memory_order_acquire); }
     int spectralAddedLatencySamples() const { return display.spectralDelay.load(std::memory_order_acquire); }
 
@@ -134,8 +133,6 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     hba::host::HostPrograms programs{*this, parameters.state, programBank(), hba::product::programs};
     hba::studio::History<livecut::HistorySnapshot> history;
     hba::host::CpuLoad cpuLoad;
-
-    juce::String holdStatusText() const;
 
   private:
     hba::host::HostPrograms::Bank programBank();

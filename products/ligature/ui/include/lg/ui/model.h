@@ -113,7 +113,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     void beginMatrixEdit() final;
     void endMatrixEdit() final;
     void setRoute(int slot, const hba::kit::Route& route) final;
-    bool routeLevel(int slot, float& value) const final;
     bool sounding() const final { return telemetry().playing; }
     bool reportsPlayed(int id) const final { return isDestination(static_cast<ParamId>(id)); }
     float played(int id) final;

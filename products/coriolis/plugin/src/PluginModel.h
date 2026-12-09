@@ -11,6 +11,8 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <string>
 
 namespace co {
@@ -63,6 +65,10 @@ class PluginModel final : public ui::Model {
     void toggleAB() override;
     void copyAB() override;
     hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
+
+    float mutateAmount() const override;
+    void setMutateAmount(float amount) override;
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
 
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;

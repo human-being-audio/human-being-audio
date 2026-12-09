@@ -1282,6 +1282,8 @@ struct Engine::Impl {
     double smDriveTone = 0.50;
     double smAutoGain = 0.40;
     double smDelta = 0.0;
+    double smMonitorKey = 0.0;
+    bool keyOsActive = false;
     double smMix = 1.0;
     double smFilterHz = 18000.0;
     double smFilterRes = 0.08;
@@ -1441,6 +1443,8 @@ struct Engine::Impl {
         smDriveTone = static_cast<double>(params[ParamId::driveTone]);
         smAutoGain = static_cast<double>(params[ParamId::autoGain]);
         smDelta = params.on(ParamId::deltaListen) ? 1.0 : 0.0;
+        smMonitorKey = params.on(ParamId::monitorTrigger) ? 1.0 : 0.0;
+        keyOsActive = params.on(ParamId::monitorTrigger);
         smMix = static_cast<double>(params[ParamId::mix]);
         smFilterHz = law::clampFilterHz(static_cast<double>(params[ParamId::filterHz]), sr);
         smFilterRes = static_cast<double>(params[ParamId::filterRes]);
@@ -1517,8 +1521,7 @@ struct Engine::Impl {
         prevGate = midi.gate;
 
         const bool validHostPpq = transport.hasPpq && std::isfinite(transport.ppq);
-        const double ppqNow =
-            (validHostPpq && transport.playing) ? transport.ppq : (validHostPpq ? transport.ppq : internalBeat);
+        const double ppqNow = (validHostPpq && transport.playing) ? transport.ppq : internalBeat;
 
         srcOut[ModSource::off] = 0.0;
         srcOut[ModSource::keyEnv] = static_cast<double>(stft.keyEnv());
@@ -1893,6 +1896,7 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             impl_->smDriveTone += smoothAlpha * (tgtDriveTone - impl_->smDriveTone);
             impl_->smAutoGain += smoothAlpha * (tgtAutoGain - impl_->smAutoGain);
             impl_->smDelta += smoothAlpha * ((deltaOn ? 1.0 : 0.0) - impl_->smDelta);
+            impl_->smMonitorKey += smoothAlpha * ((monitorKey ? 1.0 : 0.0) - impl_->smMonitorKey);
             impl_->smMix += smoothAlpha * (tgtMix - impl_->smMix);
             impl_->smFilterHz += smoothAlpha * (tgtFilterHz - impl_->smFilterHz);
             impl_->smFilterRes += smoothAlpha * (tgtFilterRes - impl_->smFilterRes);
@@ -2027,10 +2031,22 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
                 impl_->cachedDriveGain = 1.0 + 4.5 * impl_->smDrive * impl_->smDrive;
                 impl_->cachedDriveInvTanh = 1.0 / std::tanh(impl_->cachedDriveGain);
             }
+            const bool runKeyOs = monitorKey || impl_->smMonitorKey > 1.0e-5;
+            if (!runKeyOs && impl_->keyOsActive) {
+                impl_->keyOs2L.reset();
+                impl_->keyOs2R.reset();
+                impl_->keyOs4L.reset();
+                impl_->keyOs4R.reset();
+                impl_->keySatPrevL = impl_->keySatPrevR = 0.0;
+                impl_->smMonitorKey = 0.0;
+                impl_->keyOsActive = false;
+            } else if (runKeyOs) {
+                impl_->keyOsActive = true;
+            }
             double dryAlignedL = dryApL;
             double dryAlignedR = dryApR;
-            double keyAlignedL = delKeyL;
-            double keyAlignedR = delKeyR;
+            double keyAlignedL = 0.0;
+            double keyAlignedR = 0.0;
             if (impl_->osFactor == 1) {
                 wetL = Impl::runDriveSample(wetL, impl_->wetSatPrevL, impl_->smDrive, impl_->cachedDrivePre,
                                             impl_->cachedDrivePost, impl_->cachedDriveGain, impl_->cachedDriveInvTanh,
@@ -2042,18 +2058,18 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
                 impl_->drySatPrevL = dryApL;
                 dryAlignedR = impl_->drySatPrevR;
                 impl_->drySatPrevR = dryApR;
-                keyAlignedL = impl_->keySatPrevL;
-                impl_->keySatPrevL = delKeyL;
-                keyAlignedR = impl_->keySatPrevR;
-                impl_->keySatPrevR = delKeyR;
+                if (runKeyOs) {
+                    keyAlignedL = impl_->keySatPrevL;
+                    impl_->keySatPrevL = delKeyL;
+                    keyAlignedR = impl_->keySatPrevR;
+                    impl_->keySatPrevR = delKeyR;
+                }
             } else if (impl_->osFactor == 2) {
-                std::array<float, 2> wBufL{}, wBufR{}, dBufL{}, dBufR{}, kBufL{}, kBufR{};
+                std::array<float, 2> wBufL{}, wBufR{}, dBufL{}, dBufR{};
                 impl_->wetOs2L.up(static_cast<float>(wetL), wBufL.data());
                 impl_->wetOs2R.up(static_cast<float>(wetR), wBufR.data());
                 impl_->dryOs2L.up(static_cast<float>(dryApL), dBufL.data());
                 impl_->dryOs2R.up(static_cast<float>(dryApR), dBufR.data());
-                impl_->keyOs2L.up(static_cast<float>(delKeyL), kBufL.data());
-                impl_->keyOs2R.up(static_cast<float>(delKeyR), kBufR.data());
                 for (int k = 0; k < 2; ++k) {
                     const auto ku = static_cast<std::size_t>(k);
                     wBufL[ku] = static_cast<float>(Impl::runDriveSample(
@@ -2070,27 +2086,33 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
                     const double dR = static_cast<double>(dBufR[ku]);
                     dBufR[ku] = static_cast<float>(impl_->drySatPrevR);
                     impl_->drySatPrevR = dR;
-                    const double kL_os = static_cast<double>(kBufL[ku]);
-                    kBufL[ku] = static_cast<float>(impl_->keySatPrevL);
-                    impl_->keySatPrevL = kL_os;
-                    const double kR_os = static_cast<double>(kBufR[ku]);
-                    kBufR[ku] = static_cast<float>(impl_->keySatPrevR);
-                    impl_->keySatPrevR = kR_os;
                 }
                 wetL = static_cast<double>(impl_->wetOs2L.down(wBufL.data()));
                 wetR = static_cast<double>(impl_->wetOs2R.down(wBufR.data()));
                 dryAlignedL = static_cast<double>(impl_->dryOs2L.down(dBufL.data()));
                 dryAlignedR = static_cast<double>(impl_->dryOs2R.down(dBufR.data()));
-                keyAlignedL = static_cast<double>(impl_->keyOs2L.down(kBufL.data()));
-                keyAlignedR = static_cast<double>(impl_->keyOs2R.down(kBufR.data()));
+                if (runKeyOs) {
+                    std::array<float, 2> kBufL{}, kBufR{};
+                    impl_->keyOs2L.up(static_cast<float>(delKeyL), kBufL.data());
+                    impl_->keyOs2R.up(static_cast<float>(delKeyR), kBufR.data());
+                    for (int k = 0; k < 2; ++k) {
+                        const auto ku = static_cast<std::size_t>(k);
+                        const double kL_os = static_cast<double>(kBufL[ku]);
+                        kBufL[ku] = static_cast<float>(impl_->keySatPrevL);
+                        impl_->keySatPrevL = kL_os;
+                        const double kR_os = static_cast<double>(kBufR[ku]);
+                        kBufR[ku] = static_cast<float>(impl_->keySatPrevR);
+                        impl_->keySatPrevR = kR_os;
+                    }
+                    keyAlignedL = static_cast<double>(impl_->keyOs2L.down(kBufL.data()));
+                    keyAlignedR = static_cast<double>(impl_->keyOs2R.down(kBufR.data()));
+                }
             } else {
-                std::array<float, 4> wBufL{}, wBufR{}, dBufL{}, dBufR{}, kBufL{}, kBufR{};
+                std::array<float, 4> wBufL{}, wBufR{}, dBufL{}, dBufR{};
                 impl_->wetOs4L.up(static_cast<float>(wetL), wBufL.data());
                 impl_->wetOs4R.up(static_cast<float>(wetR), wBufR.data());
                 impl_->dryOs4L.up(static_cast<float>(dryApL), dBufL.data());
                 impl_->dryOs4R.up(static_cast<float>(dryApR), dBufR.data());
-                impl_->keyOs4L.up(static_cast<float>(delKeyL), kBufL.data());
-                impl_->keyOs4R.up(static_cast<float>(delKeyR), kBufR.data());
                 for (int k = 0; k < 4; ++k) {
                     const auto ku = static_cast<std::size_t>(k);
                     wBufL[ku] = static_cast<float>(Impl::runDriveSample(
@@ -2107,19 +2129,27 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
                     const double dR = static_cast<double>(dBufR[ku]);
                     dBufR[ku] = static_cast<float>(impl_->drySatPrevR);
                     impl_->drySatPrevR = dR;
-                    const double kL_os = static_cast<double>(kBufL[ku]);
-                    kBufL[ku] = static_cast<float>(impl_->keySatPrevL);
-                    impl_->keySatPrevL = kL_os;
-                    const double kR_os = static_cast<double>(kBufR[ku]);
-                    kBufR[ku] = static_cast<float>(impl_->keySatPrevR);
-                    impl_->keySatPrevR = kR_os;
                 }
                 wetL = static_cast<double>(impl_->wetOs4L.down(wBufL.data()));
                 wetR = static_cast<double>(impl_->wetOs4R.down(wBufR.data()));
                 dryAlignedL = static_cast<double>(impl_->dryOs4L.down(dBufL.data()));
                 dryAlignedR = static_cast<double>(impl_->dryOs4R.down(dBufR.data()));
-                keyAlignedL = static_cast<double>(impl_->keyOs4L.down(kBufL.data()));
-                keyAlignedR = static_cast<double>(impl_->keyOs4R.down(kBufR.data()));
+                if (runKeyOs) {
+                    std::array<float, 4> kBufL{}, kBufR{};
+                    impl_->keyOs4L.up(static_cast<float>(delKeyL), kBufL.data());
+                    impl_->keyOs4R.up(static_cast<float>(delKeyR), kBufR.data());
+                    for (int k = 0; k < 4; ++k) {
+                        const auto ku = static_cast<std::size_t>(k);
+                        const double kL_os = static_cast<double>(kBufL[ku]);
+                        kBufL[ku] = static_cast<float>(impl_->keySatPrevL);
+                        impl_->keySatPrevL = kL_os;
+                        const double kR_os = static_cast<double>(kBufR[ku]);
+                        kBufR[ku] = static_cast<float>(impl_->keySatPrevR);
+                        impl_->keySatPrevR = kR_os;
+                    }
+                    keyAlignedL = static_cast<double>(impl_->keyOs4L.down(kBufL.data()));
+                    keyAlignedR = static_cast<double>(impl_->keyOs4R.down(kBufR.data()));
+                }
             }
 
             // Stage 6: C^inf Noise-Floored Auto Makeup Gain (zero hard gate step, excluded from pure Delta!).
@@ -2195,9 +2225,9 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             sigR *= impl_->smOutGain;
 
             // Sample- & HIIR-aligned Key Monitor mix (sums exact PDC-aligned Kick + phase-locked Sub!).
-            if (monitorKey) {
-                sigL += 0.65 * keyAlignedL;
-                sigR += 0.65 * keyAlignedR;
+            if (runKeyOs) {
+                sigL += 0.65 * impl_->smMonitorKey * keyAlignedL;
+                sigR += 0.65 * impl_->smMonitorKey * keyAlignedR;
             }
 
             // Stage 9: 4x True-Peak Lookahead Limiter.

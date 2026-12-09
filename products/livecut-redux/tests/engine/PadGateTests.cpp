@@ -53,8 +53,6 @@ void checkStep (const PadGate::Step& step, float gain, bool idle)
 TEST_CASE ("Touch opens immediately", "[padgate]")
 {
     Driver d;
-    CHECK (d.gate.activeProgram() == PadProgram::cut);
-    CHECK_FALSE (d.gate.pendingProgram().has_value());
     CHECK_FALSE (d.gate.engaged());
     checkStep (d.next(), 0.f, true);
     d.until (2400);
@@ -104,19 +102,12 @@ TEST_CASE ("A beat line exactly midway between two samples is caught once, on th
     checkStep(d.gate.process(d.input, 4 - 5 * h, beatsPerSample), 1.f, false);
     d.input.touch = false;
     checkStep(d.gate.process(d.input, 4 - 3 * h, beatsPerSample), 1.f, false);
-    d.input.program = PadProgram::bounce;
     const auto earlier = d.gate.process(d.input, -h, beatsPerSample);
     checkStep (earlier, 1.f, false);
-    CHECK_FALSE (earlier.programChanged);
     const auto later = d.gate.process(d.input, h, beatsPerSample);
     checkStep (later, 1.f - 1.f / 240.f, false);
-    CHECK (later.programChanged);
-    CHECK (d.gate.activeProgram() == PadProgram::bounce);
-    d.input.program = PadProgram::glitch;
     const auto following = d.gate.process(d.input, 3 * h, beatsPerSample);
     checkStep (following, 1.f - 2.f / 240.f, false);
-    CHECK_FALSE (following.programChanged);
-    CHECK (d.gate.pendingProgram() == PadProgram::glitch);
 }
 
 TEST_CASE ("A beat line a quarter sample before a sample is caught on that sample, and only once", "[padgate][padgate-boundary]")
@@ -126,19 +117,12 @@ TEST_CASE ("A beat line a quarter sample before a sample is caught on that sampl
     d.input.touch = true;
     checkStep(d.gate.process(d.input, 1 - 1.75 * b, b), 1.f, false);
     d.input.touch = false;
-    d.input.program = PadProgram::bounce;
     const auto earlier = d.gate.process(d.input, 1 - .75 * b, b);
     checkStep (earlier, 1.f, false);
-    CHECK_FALSE (earlier.programChanged);
     const auto boundary = d.gate.process(d.input, 1 + .25 * b, b);
     checkStep (boundary, 1.f - 1.f / 240.f, false);
-    CHECK (boundary.programChanged);
-    CHECK (d.gate.activeProgram() == PadProgram::bounce);
-    d.input.program = PadProgram::glitch;
     const auto following = d.gate.process(d.input, 1 + 1.25 * b, b);
     checkStep (following, 1.f - 2.f / 240.f, false);
-    CHECK_FALSE (following.programChanged);
-    CHECK (d.gate.pendingProgram() == PadProgram::glitch);
 }
 
 TEST_CASE ("A bar line reached through the normalised wrap is caught", "[padgate][padgate-boundary]")
@@ -149,19 +133,12 @@ TEST_CASE ("A bar line reached through the normalised wrap is caught", "[padgate
     d.input.touch = true;
     checkStep(d.gate.process(d.input, 4 - 2.25 * b, b), 1.f, false);
     d.input.touch = false;
-    d.input.program = PadProgram::bounce;
     const auto earlier = d.gate.process(d.input, 4 - 1.25 * b, b);
     checkStep (earlier, 1.f, false);
-    CHECK_FALSE (earlier.programChanged);
     const auto boundary = d.gate.process(d.input, -.25 * b, b);
     checkStep (boundary, 1.f - 1.f / 240.f, false);
-    CHECK (boundary.programChanged);
-    CHECK (d.gate.activeProgram() == PadProgram::bounce);
-    d.input.program = PadProgram::glitch;
     const auto following = d.gate.process(d.input, .75 * b, b);
     checkStep (following, 1.f - 2.f / 240.f, false);
-    CHECK_FALSE (following.programChanged);
-    CHECK (d.gate.pendingProgram() == PadProgram::glitch);
 }
 
 TEST_CASE ("Pressing again during the fade restores full gain without going idle", "[padgate]")
@@ -220,35 +197,6 @@ TEST_CASE ("Hold keeps the gate open after release, and turning Hold off release
         checkStep (d.next(), 1.f - static_cast<float> (i + 1) / 240.f, i == fade - 1);
 }
 
-TEST_CASE ("A program switch lands on the next beat while engaged, and immediately while closed", "[padgate]")
-{
-    Driver d;
-    d.input.program = PadProgram::bounce;
-    const auto closed = d.next();
-    checkStep (closed, 0.f, true);
-    CHECK (closed.programChanged);
-    CHECK (d.gate.activeProgram() == PadProgram::bounce);
-    CHECK_FALSE (d.next().programChanged);
-    d.input.touch = true;
-    d.input.program = PadProgram::cut;
-    const auto opened = d.next();
-    checkStep (opened, 1.f, false);
-    CHECK (opened.programChanged);
-    d.input.program = PadProgram::glitch;
-    while (d.sample < beat)
-    {
-        CHECK_FALSE (d.next().programChanged);
-        CHECK (d.gate.activeProgram() == PadProgram::cut);
-        CHECK (d.gate.pendingProgram() == PadProgram::glitch);
-    }
-    const auto switched = d.next();
-    checkStep (switched, 1.f, false);
-    CHECK (switched.programChanged);
-    CHECK (d.gate.activeProgram() == PadProgram::glitch);
-    CHECK_FALSE (d.gate.pendingProgram().has_value());
-    CHECK_FALSE (d.next().programChanged);
-}
-
 TEST_CASE ("Always engaged is open at every sample", "[padgate]")
 {
     Driver d;
@@ -273,56 +221,24 @@ TEST_CASE ("A returning touch cancels an armed release including on the boundary
         checkStep (d.next(), 1.f, false);
 }
 
-TEST_CASE ("Release and program switching include the current boundary sample", "[padgate]")
-{
+TEST_CASE("Release includes the current boundary sample", "[padgate]") {
     Driver d;
     d.input.quantize = GENERATE (PadQuantize::beat, PadQuantize::bar);
     d.input.touch = true;
     d.until (4 * beat);
-    d.input.program = PadProgram::bounce;
     d.input.touch = false;
     const auto step = d.next();
     checkStep (step, 1.f - 1.f / 240.f, false);
-    CHECK (step.programChanged);
-    CHECK (d.gate.activeProgram() == PadProgram::bounce);
 }
 
-TEST_CASE ("Pending programs follow the current selection and bar quantize", "[padgate]")
-{
-    Driver d;
-    d.input.touch = true;
-    d.input.quantize = PadQuantize::bar;
-    d.until (2400);
-    d.input.program = PadProgram::bounce;
-    d.next();
-    CHECK (d.gate.pendingProgram() == PadProgram::bounce);
-    d.input.program = PadProgram::cut;
-    d.next();
-    CHECK_FALSE (d.gate.pendingProgram().has_value());
-    d.input.program = PadProgram::bounce;
-    d.next();
-    d.input.program = PadProgram::glitch;
-    while (d.sample < 4 * beat)
-    {
-        CHECK_FALSE (d.next().programChanged);
-        CHECK (d.gate.activeProgram() == PadProgram::cut);
-        CHECK (d.gate.pendingProgram() == PadProgram::glitch);
-    }
-    CHECK (d.next().programChanged);
-    CHECK (d.gate.activeProgram() == PadProgram::glitch);
-}
-
-TEST_CASE ("Reset clears latch, release and pending switch while preserving the active program", "[padgate]")
-{
+TEST_CASE("Reset clears latch and release", "[padgate]") {
     Driver d;
     d.input.touch = true;
     d.input.hold = true;
-    d.input.program = PadProgram::bounce;
     d.until (2400);
-    d.input.program = PadProgram::glitch;
     d.input.touch = false;
     d.next();
-    SECTION ("Latched with a pending program") {}
+    SECTION("Latched") {}
     SECTION ("Armed")
     {
         d.input.hold = false;
@@ -333,12 +249,8 @@ TEST_CASE ("Reset clears latch, release and pending switch while preserving the 
         d.input.hold = false;
         d.until (beat + 120);
     }
-    const auto active = d.gate.activeProgram();
     d.gate.reset();
-    CHECK (d.gate.activeProgram() == active);
     CHECK_FALSE (d.gate.engaged());
-    CHECK_FALSE (d.gate.pendingProgram().has_value());
-    d.input.program = active;
     d.input.hold = true;
     checkStep (d.next(), 0.f, true);
     d.input.touch = true;
@@ -350,23 +262,15 @@ TEST_CASE ("Resync keeps a latched Hold and reopens on the next sample", "[padga
     Driver d;
     d.input.hold = true;
     d.input.touch = true;
-    d.input.program = PadProgram::bounce;
     d.until (2400);
     d.input.touch = false;
-    d.input.program = PadProgram::glitch;
     d.next();
-    REQUIRE (d.gate.pendingProgram() == PadProgram::glitch);
-    d.input.program = PadProgram::bounce;
 
-    SECTION ("Latched: the gate reopens at once, the pending switch is dropped")
-    {
+    SECTION("Latched: the gate reopens at once") {
         d.gate.resync();
         CHECK_FALSE (d.gate.engaged());
-        CHECK_FALSE (d.gate.pendingProgram().has_value());
-        CHECK (d.gate.activeProgram() == PadProgram::bounce);
         const auto reopened = d.next();
         checkStep (reopened, 1.f, false);
-        CHECK_FALSE (reopened.programChanged);
         CHECK (d.gate.engaged());
         d.until (2 * beat + fade);
         checkStep (d.next(), 1.f, false);
@@ -436,7 +340,6 @@ TEST_CASE ("Pad gate lifecycle and processing allocate nothing", "[padgate]")
         Driver d;
         d.input.touch = true;
         d.until (2400);
-        d.input.program = PadProgram::bounce;
         d.until (beat + 1);
         d.input.touch = false;
         d.until (2 * beat + 120);

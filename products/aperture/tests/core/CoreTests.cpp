@@ -60,3 +60,13 @@ TEST_CASE("Equal-power chamber balance preserves sum of squared gains", "[core]"
         CHECK(gDvn * gDvn + gFdn * gFdn == Catch::Approx(1.0).margin(1.0e-12));
     }
 }
+
+TEST_CASE("Pitch bend source normalizes full +-2 semitone travel to +-1.0", "[core]") {
+    CHECK(ap::bendSourceValue(0.0) == Catch::Approx(0.0));
+    CHECK(ap::bendSourceValue(1.0) == Catch::Approx(0.5));
+    CHECK(ap::bendSourceValue(-1.0) == Catch::Approx(-0.5));
+    CHECK(ap::bendSourceValue(2.0) == Catch::Approx(1.0));
+    CHECK(ap::bendSourceValue(-2.0) == Catch::Approx(-1.0));
+    CHECK(ap::bendSourceValue(4.0) == Catch::Approx(1.0));
+    CHECK(ap::bendSourceValue(-4.0) == Catch::Approx(-1.0));
+}
