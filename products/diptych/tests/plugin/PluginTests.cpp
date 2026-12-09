@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/render_quality_probe.h>
+#include <hba/host/session_parameters.h>
 
 #include <algorithm>
 #include <array>
@@ -229,6 +230,23 @@ TEST_CASE("A session restores from the defaults: what it does not carry takes it
     CHECK(proc->routes() == dp::defaultRoutes());
     CHECK(proc->macroNames() == dp::defaultMacroNames());
     CHECK(proc->curves.all() == dp::defaultModCurves());
+}
+
+TEST_CASE("Completing a sparse session twice preserves its saved sound and other data", "[plugin][state]") {
+    juce::ValueTree session("Diptych", {{"editorScale", 1.25}},
+                            {{"PARAM", {{"id", "balance"}, {"value", 0.71f}}, {}}, juce::ValueTree("Routes")});
+    hba::host::fillMissingParameters(session, dp::kParams);
+    REQUIRE(session.getNumChildren() == static_cast<int>(dp::kParamCount) + 1);
+    for (const auto& spec : dp::kParams) {
+        const auto param = session.getChildWithProperty("id", hba::host::toJuce(spec.key));
+        REQUIRE(param.hasType("PARAM"));
+        CHECK(static_cast<float>(param["value"]) == (spec.key == "balance" ? 0.71f : spec.def));
+    }
+    CHECK(static_cast<double>(session["editorScale"]) == 1.25);
+    REQUIRE(session.getChildWithName("Routes").isValid());
+    const auto completed = session.createCopy();
+    hba::host::fillMissingParameters(session, dp::kParams);
+    CHECK(session.isEquivalentTo(completed));
 }
 
 TEST_CASE("A new instance plays the preset it shows, and a host restore replaces it", "[plugin]") {

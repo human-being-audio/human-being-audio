@@ -4,6 +4,7 @@
 #include "PluginEditor.h"
 
 #include <hba/host/render_midi_block.h>
+#include <hba/host/session_parameters.h>
 
 #include <algorithm>
 
@@ -240,15 +241,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
     // a curve) reads as its default, not as this instance last held it (nor as the preset a new instance opens on).
     auto session = juce::ValueTree::fromXml(*xml);
-    for (const auto& s : kParams) {
-        const juce::String id(std::string(s.key));
-        if (!session.getChildWithProperty("id", id).isValid()) {
-            juce::ValueTree param("PARAM");
-            param.setProperty("id", id, nullptr);
-            param.setProperty("value", s.def, nullptr);
-            session.appendChild(param, nullptr);
-        }
-    }
+    hba::host::fillMissingParameters(session, kParams);
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();
