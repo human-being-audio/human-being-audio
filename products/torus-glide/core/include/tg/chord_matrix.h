@@ -66,7 +66,6 @@ double applyGravity(double midi, int rootPc, int scaleIndex, GravityMode mode, d
 // applying Pedal-Steel per-voice stagger, Voice-1 sub drone anchor, and Harmonic Gravity Wells.
 struct MorphEval {
     std::array<double, kVoiceCount> pitches{};
-    int activeScene = 0;
 };
 
 MorphEval evaluateMorphPitches(const SceneMatrix& matrix, double rootMidi, int rootPc, int scaleIndex, double morph01,

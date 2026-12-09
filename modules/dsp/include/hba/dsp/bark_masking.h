@@ -11,6 +11,7 @@
 #pragma once
 
 #include <hba/dsp/bark_bands.h>
+#include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/nonblocking.h>
@@ -21,6 +22,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace hba::dsp {
 
@@ -223,7 +225,7 @@ class BarkMaskingAnalyzer {
             const auto ui = static_cast<std::size_t>(i);
             const float w = window_[ui];
             const float l = (left != nullptr && std::isfinite(left[i])) ? left[i] : 0.0f;
-            const float r = (right != nullptr && std::isfinite(right[i])) ? right[i] : l;
+            const float r = right == nullptr ? l : (std::isfinite(right[i]) ? right[i] : 0.0f);
             timeL_[ui] = l * w;
             timeR_[ui] = r * w;
         }
@@ -369,6 +371,16 @@ inline BarkDistortionReport measureAudibleDistortion(const float* refL, const fl
     double dot = 0.0;
     double refSq = 0.0;
     for (int i = 0; i < numSamples; ++i) {
+        if (!std::isfinite(refL[i]) || !std::isfinite(rR[i]) || !std::isfinite(procL[i]) || !std::isfinite(pR[i])) {
+            const double nan = std::numeric_limits<double>::quiet_NaN();
+            report.totalDistortionDb = nan;
+            report.audibleDistortionDb = nan;
+            report.meanNmrDb = nan;
+            report.maxNmrDb = nan;
+            report.maskedFraction = 0.0;
+            report.bandNmrDb.fill(nan);
+            return report;
+        }
         const double rl = static_cast<double>(refL[i]);
         const double rr = static_cast<double>(rR[i]);
         const double pl = static_cast<double>(procL[i]);
@@ -543,8 +555,8 @@ class LoudnessMeter {
         const double l = std::isfinite(left) ? left : 0.0;
         const double r = std::isfinite(right) ? right : 0.0;
 
-        const double kl = biquadStep(s2_, kState2_[0], biquadStep(s1_, kState1_[0], l));
-        const double kr = biquadStep(s2_, kState2_[1], biquadStep(s1_, kState1_[1], r));
+        const double kl = kState2_[0].process(s2_, kState1_[0].process(s1_, l));
+        const double kr = kState2_[1].process(s2_, kState1_[1].process(s1_, r));
 
         accumEnergy_ += kl * kl + kr * kr;
         accumRawEnergy_ += 0.5 * (l * l + r * r);
@@ -580,20 +592,6 @@ class LoudnessMeter {
     }
 
   private:
-    struct BiquadCoefs {
-        double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0;
-    };
-    struct BiquadState {
-        double z1 = 0.0, z2 = 0.0;
-    };
-
-    static double biquadStep(const BiquadCoefs& c, BiquadState& st, double x) noexcept HBA_NONBLOCKING {
-        const double y = c.b0 * x + st.z1;
-        st.z1 = c.b1 * x - c.a1 * y + st.z2;
-        st.z2 = c.b2 * x - c.a2 * y;
-        return y;
-    }
-
     static double energyToLufs(double meanStereoPower) noexcept HBA_NONBLOCKING {
         if (meanStereoPower <= 1.0e-12)
             return kMinLufs;

@@ -76,7 +76,7 @@ public:
     // Host lifecycle only; never concurrent with process/push/startPhrase.
     // Existing leases retain old storage across prepare and destruction.
     void prepare (double sampleRate, std::size_t capacityFrames = 0);
-    void startPhrase(bool completeStart) noexcept HBA_NONBLOCKING;
+    void startPhrase(bool completeStart, bool completePrevious = true) noexcept HBA_NONBLOCKING;
     void push(float left, float right, bool spectralWarmup = false) noexcept HBA_NONBLOCKING;
     void completePhrase() noexcept HBA_NONBLOCKING;
     void interrupt() noexcept HBA_NONBLOCKING;

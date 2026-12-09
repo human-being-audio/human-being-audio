@@ -5,6 +5,7 @@
 
 #include <hba/host/render_quality_probe.h>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -247,4 +248,79 @@ TEST_CASE("Halide handles prime/odd block sizes, mono bus downmix, bypass, and o
     pumpMessageThread();
     REQUIRE(p.renderQuality.step() == 2);
     REQUIRE(p.getLatencySamples() == hl::Engine::latencyForOversampling(4));
+}
+
+TEST_CASE("Halide HostPrograms, Undo/Redo, A/B, and state-load reset/defaults work end to end", "[plugin][programs]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    REQUIRE(p.getNumPrograms() == static_cast<int>(hba::product::programs.size()));
+    REQUIRE(p.getNumPrograms() >= 50);
+    CHECK(p.getProgramName(-1).isEmpty());
+    CHECK(p.getProgramName(p.getNumPrograms()).isEmpty());
+
+    hl::Preset p5;
+    REQUIRE(p.presets.presetAt(5, p5));
+    CHECK(p.getProgramName(5).toStdString() == p5.name);
+    p.setCurrentProgram(5);
+    CHECK(p.getCurrentProgram() == 5);
+    CHECK(p.presets.currentName() == p5.name);
+    CHECK(p.currentParams()[hl::ParamId::filt1Cutoff] ==
+          Catch::Approx(p5.params[hl::ParamId::filt1Cutoff]).epsilon(1e-2f));
+
+    // Undo/Redo and A/B history
+    hl::PluginModel m(p);
+    const float before = m.get(hl::ParamId::filt1Cutoff);
+    m.begin(hl::ParamId::filt1Cutoff);
+    m.set(hl::ParamId::filt1Cutoff, 620.0f);
+    m.end(hl::ParamId::filt1Cutoff);
+    REQUIRE(m.canUndo());
+    CHECK(m.get(hl::ParamId::filt1Cutoff) == Catch::Approx(620.0f).margin(2.0f));
+    m.undo();
+    CHECK(m.get(hl::ParamId::filt1Cutoff) == Catch::Approx(before).margin(2.0f));
+    REQUIRE(m.canRedo());
+    m.redo();
+    CHECK(m.get(hl::ParamId::filt1Cutoff) == Catch::Approx(620.0f).margin(2.0f));
+
+    m.toggleAB();
+    CHECK(m.isSlotB());
+    m.begin(hl::ParamId::filt1Cutoff);
+    m.set(hl::ParamId::filt1Cutoff, 3100.0f);
+    m.end(hl::ParamId::filt1Cutoff);
+    m.toggleAB();
+    CHECK_FALSE(m.isSlotB());
+    CHECK(m.get(hl::ParamId::filt1Cutoff) == Catch::Approx(620.0f).margin(2.0f));
+
+    // Every modulation destination appears in destGroupOrder() and no group is empty
+    const auto groups = m.destGroupOrder();
+    const auto dests = m.destinations();
+    for (int d : dests) {
+        const auto g = std::string(m.destGroup(d));
+        CHECK(std::find(groups.begin(), groups.end(), g) != groups.end());
+    }
+    for (const auto& g : groups) {
+        bool hasAny = false;
+        for (int d : dests)
+            if (m.destGroup(d) == g)
+                hasAny = true;
+        INFO("group=" << g);
+        CHECK(hasAny);
+    }
+
+    // setStateInformation resets Undo/Redo & A/B and fills missing parameters with defaults
+    juce::ValueTree partial("Halide");
+    juce::ValueTree onlyOne("PARAM");
+    onlyOne.setProperty("id", "oscBFmAmt", nullptr);
+    onlyOne.setProperty("value", 0.77f, nullptr);
+    partial.appendChild(onlyOne, nullptr);
+    juce::MemoryBlock bytes;
+    if (const auto xml = partial.createXml())
+        juce::AudioProcessor::copyXmlToBinary(*xml, bytes);
+    p.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
+
+    CHECK_FALSE(m.canUndo());
+    CHECK_FALSE(m.canRedo());
+    CHECK_FALSE(m.isSlotB());
+    CHECK(p.currentParams()[hl::ParamId::oscBFmAmt] == Catch::Approx(0.77f).margin(0.01f));
+    CHECK(p.currentParams()[hl::ParamId::filt1Cutoff] ==
+          Catch::Approx(hl::specOf(hl::ParamId::filt1Cutoff).def).margin(2.0f));
 }

@@ -14,6 +14,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace lg {
@@ -36,7 +37,7 @@ class LinkProcessor final : public juce::AudioProcessor, private juce::Timer {
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return wrapperType == wrapperType_AudioUnit; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override;
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -72,6 +73,8 @@ class LinkProcessor final : public juce::AudioProcessor, private juce::Timer {
     static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout();
     void timerCallback() override { serviceMessageThread(); }
     void publishSong();
+    void applyRestore(std::optional<Song> song);
+    void applyPendingRestore();
     void setParam(const char* id, float val);
     float getParam(const char* id, float fallback) const;
 
@@ -81,7 +84,15 @@ class LinkProcessor final : public juce::AudioProcessor, private juce::Timer {
     hba::host::TelemetryChannel<EngineTelemetry> telemetry_;
     std::uint64_t instanceId_ = 0;
     std::uint64_t seenSongGeneration_ = 0;
+    std::uint64_t publishedPatterns_ = ~0ull;
+    struct PendingRestore {
+        std::optional<Song> song;
+    };
+    juce::CriticalSection restoreLock_;
+    std::optional<PendingRestore> pendingRestore_;
     int lastLinkGroup_ = 0;
+    int lastMidiCh_ = 1; // audio thread only
+    std::atomic<double> fallbackBpm_{120.0};
     double sampleRate_ = 48000.0;
 
     std::atomic<float>* roleParam_ = nullptr;

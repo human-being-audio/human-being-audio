@@ -123,12 +123,6 @@ class Engine {
         return p;
     }
 
-    // One hit (kit slot `slotIndex`, kFullVelocity) through the live chain at `sampleRate` and the Quality the
-    // parameters set, with its routes, for the stage's picture: 256-point peak-signed waves of the sub, the body
-    // after the shaper, the impact layer and the sum.
-    static PreviewSnapshot renderPreview(const Params& params, const Patch& patch, const ClickSample* click = nullptr,
-                                         int slotIndex = 0, double sampleRate = 48000.0);
-
     // Sub-Link: the Start phase (0..360 deg) that lines the kick up with the bass captured on the sidechain. `hit`
     // is the hit the scope was captured after (TelemetrySnapshot::scopeHit): the solver strikes the same slot on the
     // same note at the same velocity, so a soft hit or a Chromatic note is matched as it was played.

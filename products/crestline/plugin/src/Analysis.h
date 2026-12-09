@@ -27,7 +27,7 @@ class Analysis {
     static constexpr int kQueueSize = 1 << 15;
     static constexpr int kHistorySize = 1 << 15;
     static constexpr int kFftOrder = 12;
-    using Analyzer = hba::host::StereoAnalyzerBase<2, kQueueSize, kHistorySize, kFftOrder, ui::Visuals::kSpectrumBands>;
+    using Analyzer = hba::host::StereoAnalyzerBase<2, kQueueSize, kHistorySize, kFftOrder, 16>;
 
     Analyzer in_, out_;
     hba::host::TelemetryChannel<TelemetrySnapshot> telemetry_;

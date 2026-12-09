@@ -42,17 +42,12 @@ struct MidiState {
 };
 
 struct EngineTelemetry {
-    float inPeakL = 0.0f;
-    float inPeakR = 0.0f;
-    float keyPeakL = 0.0f;
-    float keyPeakR = 0.0f;
     float outPeakL = 0.0f;
     float outPeakR = 0.0f;
     float rms = 0.0f;
     float gainReductionDb = 0.0f; // Positive dB of attenuation (>= 0.0)
     bool sounding = false;
     bool keyActive = false;
-    double bpm = 128.0;
     double sampleRate = 48000.0;
     int osFactor = 2;
     int latencySamples = 2151;
@@ -65,13 +60,8 @@ struct EngineTelemetry {
 
     float rawPhaseErrDeg = 0.0f;    // Incoming Main vs Key sub phase offset (-180..+180 deg)
     float lockedPhaseErrDeg = 0.0f; // Post-servo residual phase offset converging toward 0 deg
-    float appliedPhaseDeg = 0.0f;   // Actual phase rotation applied by servo + manual trim
     float subCoherence = 0.0f;      // Normalized cross-correlation 0..1
-    float subDuckDb = 0.0f;         // Positive dB of sub ducking applied
-    float keyEnv = 0.0f;
     float collisionPeak = 0.0f;
-    float centroid = 0.0f;
-    float flux = 0.0f;
 
     std::array<bool, kPeerBusCount> peerActive{};
     std::array<int, kPeerBusCount> peerRole{};

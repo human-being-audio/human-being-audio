@@ -35,28 +35,20 @@ float spectrumAt(const std::array<float, Visuals::kSpectrumBands>& bands, float 
 struct Pictures {
     TapeFormulation formulation = TapeFormulation::ferric;
     TapeSpeed speed = TapeSpeed::ips15;
-    HeadPattern pattern = HeadPattern::dotted;
-    DubRouting routing = DubRouting::pingPong;
 
     double drive = 0.38;
     double bias = 0.0;
     double headBump = 0.32;
     double gapLoss = 0.24;
-    double wow = 0.18;
-    double flutter = 0.12;
     double feedback = 0.48;
-    double crossFeed = 0.35;
     double dubCutoffHz = 4200.0;
     double dubRes = 0.18;
     double dubHpfHz = 140.0;
     double subAnchorHz = 110.0;
     double tiltDb = 0.0;
-    double width = 1.15;
     double wear = 0.15;
     bool subLock = true;
     bool freeze = false;
-    bool sendThrow = false;
-    bool tapeInDry = false;
 
     std::array<double, kHeadCount> headMs{250.0, 375.0, 500.0, 750.0};
     std::array<double, kHeadCount> headLvl{0.85, 0.65, 0.45, 0.30};

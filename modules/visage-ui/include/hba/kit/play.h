@@ -36,7 +36,8 @@ class AuditionPads final : public visage::Frame, public Live {
     bool keyRelease(const visage::KeyEvent& key) override;
     void focusChanged(bool focused, bool clicked) override;
 
-    // A pad's detail from the product, read as it draws (replaces the fixed one): "C2", or nothing.
+    // A pad's name or detail from the product, read as it draws (replaces the fixed one).
+    void setPadName(std::function<std::string(int)> name) { name_ = std::move(name); }
     void setDetail(std::function<std::string(int)> detail) { detail_ = std::move(detail); }
 
     // The velocity a press at `y` (0 at the pad's top) strikes with: 1 at the top, 0.25 at the bottom.
@@ -51,7 +52,9 @@ class AuditionPads final : public visage::Frame, public Live {
     std::function<void(int, float)> strike_;
     std::function<void(int)> release_;
     std::function<float(int)> level_;
+    std::function<std::string(int)> name_;
     std::function<std::string(int)> detail_;
+    std::vector<std::string> shownName_;
     std::vector<std::string> shownDetail_;
     std::vector<float> shown_;  // each pad's light as drawn
     std::vector<float> flash_;  // each pad's press flash, decaying
@@ -97,7 +100,7 @@ class DragOut final : public visage::Frame, public Live {
     Status shown_;
     visage::Point pressAt_{};
     visage::MouseButton button_ = visage::kMouseButtonNone;
-    bool pressed_ = false, dragged_ = false, hovered_ = false;
+    bool pressed_ = false, dragged_ = false;
     Smooth hover_;
     hba::ui::FocusVisibility focusCue_;
 };

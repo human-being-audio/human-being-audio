@@ -726,9 +726,11 @@ struct Engine::Impl {
             }
             if (perf.item.index == target) { // launching the playing section cancels a queued launch
                 perf.planActive = false;
+                perf.hold = false;
                 touch();
                 return;
             }
+            perf.hold = false;
             const int bridge = c.kind == CommandKind::launch ? song->bridgeIndex(perf.item.index, target) : -1;
             plan(bridge, target, params.landBars, beat);
             return;
@@ -750,6 +752,7 @@ struct Engine::Impl {
                 return;
             plan(bridge, song->bridges[static_cast<std::size_t>(bridge)].to, hold ? 1 : params.landBars, beat);
             perf.hold = hold;
+            touch();
             return;
         }
         default:
@@ -846,6 +849,7 @@ struct Engine::Impl {
     VoiceRenderer* voices = nullptr; // set per block when the studio voices are selected
     double renderBpm = 120.0;
     bool renderPlaying = false;
+    bool auditionWasOn = true;
 
     void releaseSound() noexcept LG_NONBLOCKING {
         if (voices != nullptr)
@@ -853,18 +857,30 @@ struct Engine::Impl {
         synth.releaseAll();
     }
 
+    void resetSound() noexcept LG_NONBLOCKING {
+        if (voices != nullptr)
+            voices->reset();
+        synth.reset();
+    }
+
     void render(float* left, float* right, int n) noexcept LG_NONBLOCKING {
         if (left == nullptr || right == nullptr) {
             synthCount = 0;
+            tele.peak = 0.0f;
             return;
         }
         std::fill(left, left + n, 0.0f);
         std::fill(right, right + n, 0.0f);
-        if (!params.audition) { // the sound is off: whichever source was playing lets go of its notes
+        if (!params.audition) { // the sound is off: reset synths so stale tails never burst back
             synthCount = 0;
-            releaseSound();
+            tele.peak = 0.0f;
+            if (auditionWasOn) {
+                resetSound();
+                auditionWasOn = false;
+            }
             return;
         }
+        auditionWasOn = true;
         int at = 0;
         const float gain = std::clamp(params.auditionGain, 0.0f, 2.0f);
         for (int i = 0; i <= synthCount; ++i) {
@@ -955,7 +971,7 @@ void Engine::reset() noexcept LG_NONBLOCKING {
     m.lastFollowed = 0;
     m.synth.reset();
     if (m.voices != nullptr)
-        m.voices->releaseAll();
+        m.voices->reset();
 }
 
 void Engine::command(const Command& c) noexcept LG_NONBLOCKING {
@@ -1054,7 +1070,6 @@ void Engine::process(const EngineParams& params, const Transport& host, MidiOutB
 
     const bool playing = (hostPlaying || m.previewPlaying) && m.hasSong();
     const double bpm = std::clamp(hostPlaying ? host.bpm : static_cast<double>(m.song->bpm), 20.0, 400.0);
-    m.synth.setTempo(bpm);
     m.renderBpm = bpm;
     m.renderPlaying = playing;
     m.bpm = bpm;

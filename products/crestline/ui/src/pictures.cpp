@@ -43,15 +43,6 @@ std::vector<hba::kit::GridLine> horizonDbLines() {
             {-12.0f, "-12", false}, {-6.0f, "-6", false},   {0.0f, "0", true}};
 }
 
-float spectrumAt(const std::array<float, Visuals::kSpectrumBands>& spectrum, float hz) {
-    const float u = kFreqAxis.unit(hz);
-    const float pos = std::clamp(u, 0.0f, 1.0f) * static_cast<float>(Visuals::kSpectrumBands - 1);
-    const auto i = static_cast<std::size_t>(std::floor(pos));
-    const auto j = std::min(i + 1, spectrum.size() - 1);
-    const float f = pos - static_cast<float>(i);
-    return spectrum[i] + (spectrum[j] - spectrum[i]) * f;
-}
-
 namespace {
 
 std::uint64_t hashParams(const Params& p, double sampleRate) {
@@ -123,15 +114,15 @@ void fillPictures(Pictures& out, const Params& p, double sampleRate) {
     for (int i = 0; i < kCurvePoints; ++i) {
         const auto idx = static_cast<std::size_t>(i);
         const double hz = static_cast<double>(gridHz(i));
+        double mLo = 0.0, mHi = 0.0;
+        if (out.precisionMode) {
+            mLo = law::firLowpassMagnitude<law::kFirOttHalf>(firLow, hz, sr);
+            mHi = law::firLowpassMagnitude<law::kFirOttHalf>(firHigh, hz, sr);
+        }
         for (int b = 0; b < 3; ++b) {
-            double mag = 0.0;
-            if (out.precisionMode) {
-                const double mLo = law::firLowpassMagnitude<law::kFirOttHalf>(firLow, hz, sr);
-                const double mHi = law::firLowpassMagnitude<law::kFirOttHalf>(firHigh, hz, sr);
-                mag = (b == 0) ? std::abs(mLo) : (b == 1 ? std::abs(mHi - mLo) : std::abs(1.0 - mHi));
-            } else {
-                mag = law::lr4ThreeBandMag(hz, loHz, hiHz, b, sr);
-            }
+            const double mag = out.precisionMode
+                                   ? ((b == 0) ? std::abs(mLo) : (b == 1 ? std::abs(mHi - mLo) : std::abs(1.0 - mHi)))
+                                   : law::lr4ThreeBandMag(hz, loHz, hiHz, b, sr);
             const double tiltShift = (b == 0) ? -0.5 * out.ottTilt : (b == 2 ? 0.5 * out.ottTilt : 0.0);
             const double gainDb = out.bandGainDb[static_cast<std::size_t>(b)] + tiltShift;
             const double db = 20.0 * std::log10(std::max(mag, 1.0e-4)) + gainDb;

@@ -483,8 +483,6 @@ const GLYPHS: Record<SculptureFormId, ReactNode> = {
   ),
 };
 
-export const GLYPH_FORMS = Object.keys(GLYPHS);
-
 interface FormGlyphProps {
   readonly form: SculptureFormId;
   readonly className?: string;

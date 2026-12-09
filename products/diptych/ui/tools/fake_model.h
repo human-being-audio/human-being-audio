@@ -98,7 +98,7 @@ class FakeModel final : public Model {
     std::vector<Preset> bank_;
     std::string name_ = "Init";
     Visuals visuals_{};
-    std::vector<float> material_, left_, right_, recent_;
+    std::vector<float> material_, left_, right_;
     std::size_t cursor_ = 0;
     double ppq_ = 0.0;
     bool playing_ = false;

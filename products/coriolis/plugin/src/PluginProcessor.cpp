@@ -29,9 +29,6 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     cpuLoad.prepare(sampleRate_);
     const auto scratchSize = static_cast<std::size_t>(std::max(4096, blockSize_));
     monoScratchR_.assign(scratchSize, 0.0f);
-    inScratchL_.assign(scratchSize, 0.0f);
-    inScratchR_.assign(scratchSize, 0.0f);
-    analysis.setSampleRate(sampleRate_);
     prepareEngine();
 }
 
@@ -42,7 +39,6 @@ void PluginProcessor::prepareEngine() {
     for (auto& delay : dryDelay_)
         delay.prepare(engine_.latencySamples());
     setLatencySamples(engine_.latencySamples());
-    analysis.setLatency(engine_.latencySamples());
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
@@ -138,44 +134,43 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const Transport blockStart = readTransport();
     const double quartersPerSample = blockStart.bpm / 60.0 / sampleRate_;
-    const int maxChunk =
-        static_cast<int>(std::min(monoScratchR_.size(), std::min(inScratchL_.size(), inScratchR_.size())));
+    const int maxChunk = static_cast<int>(monoScratchR_.size());
     if (maxChunk <= 0) {
         buffer.clear();
         midi.clear();
         return;
     }
 
-    float grDb = 0.0f, inL = 0.0f, inR = 0.0f, outL = 0.0f, outR = 0.0f;
+    float grDb = 0.0f, outL = 0.0f, outR = 0.0f;
     hba::host::renderMidiBlock(
         mainBus, midi, monoScratchR_, maxChunk,
         [&](int offset, int count, float* left, float* right) {
             if (isMono)
                 std::copy_n(left, count, right);
-            std::copy_n(left, count, inScratchL_.data());
-            std::copy_n(right, count, inScratchR_.data());
             Transport transport = blockStart;
             transport.ppq += quartersPerSample * offset;
             engine_.process(params, transport, left, right, count, hasSidechain ? scLeft + offset : nullptr,
                             hasSidechain ? scRight + offset : nullptr);
             const TelemetrySnapshot& sliceMeters = engine_.telemetry();
             grDb = std::max(grDb, sliceMeters.gainReductionDb);
-            inL = std::max(inL, sliceMeters.inPeakL);
-            inR = std::max(inR, sliceMeters.inPeakR);
-            outL = std::max(outL, sliceMeters.outPeakL);
-            outR = std::max(outR, sliceMeters.outPeakR);
             if (isMono) {
-                for (int i = 0; i < count; ++i)
-                    left[i] = right[i] = 0.5f * (left[i] + right[i]);
+                float monoPeak = 0.0f;
+                for (int i = 0; i < count; ++i) {
+                    const float m = 0.5f * (left[i] + right[i]);
+                    left[i] = right[i] = m;
+                    monoPeak = std::max(monoPeak, std::abs(m));
+                }
+                outL = std::max(outL, monoPeak);
+                outR = std::max(outR, monoPeak);
+            } else {
+                outL = std::max(outL, sliceMeters.outPeakL);
+                outR = std::max(outR, sliceMeters.outPeakR);
             }
-            analysis.push(inScratchL_.data(), inScratchR_.data(), left, right, count);
         },
         [&](const juce::MidiMessage& message) { handleMidi(message); });
     midi.clear();
     TelemetrySnapshot snapshot = engine_.telemetry();
     snapshot.gainReductionDb = grDb;
-    snapshot.inPeakL = inL;
-    snapshot.inPeakR = inR;
     snapshot.outPeakL = outL;
     snapshot.outPeakR = outR;
     analysis.setTelemetry(snapshot);

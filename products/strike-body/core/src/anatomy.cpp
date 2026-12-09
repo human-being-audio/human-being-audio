@@ -130,11 +130,13 @@ std::pair<double, double> wireBandHz(const Params& p, double sampleRate, Articul
 }
 
 double wireLevelDb(const Params& p, double seconds, Articulation art) {
-    // Its peak: where the duck's recovery meets the decay (searched; the function has one maximum).
-    double peak = 0.0;
+    // Closed-form maximum of e^(-t/tauW) * (1 - duck * e^(-t/duckTau)) for t >= 0.
+    const double duck = std::clamp(at(p, ParamId::wireDuck), 0.0, 1.0);
+    const double duckTau = perf::t60TauSeconds(at(p, ParamId::wireDuckMs));
     const double tauW = wireTau(p, art);
-    for (int i = 0; i <= 400; ++i)
-        peak = std::max(peak, wireGainAt(p, tauW * 5.0 * static_cast<double>(i) / 400.0, art));
+    const double factor = duck * (1.0 + tauW / duckTau);
+    const double tPeak = factor > 1.0 ? duckTau * std::log(factor) : 0.0;
+    const double peak = wireGainAt(p, tPeak, art);
     return dbOf(wireGainAt(p, seconds, art)) - dbOf(peak);
 }
 

@@ -147,6 +147,13 @@ ResolvedLattice resolveLattice(int cubeIndex, float morphX, float morphY, float 
         linTrilerp(corner(0).makeupDb, corner(1).makeupDb, corner(2).makeupDb, corner(3).makeupDb, corner(4).makeupDb,
                    corner(5).makeupDb, corner(6).makeupDb, corner(7).makeupDb, x, y, z);
 
+    const double xformExp = 1.0 + 0.85 * xform;
+    const double xformPow = std::exp2(0.35 * xform);
+    const double freqMulEven =
+        std::exp2((static_cast<double>(freqSemitones) + static_cast<double>(stereoOffsetSt)) / 12.0);
+    const double freqMulOdd =
+        std::exp2((static_cast<double>(freqSemitones) - static_cast<double>(stereoOffsetSt)) / 12.0);
+
     for (std::size_t s = 0; s < kNumStages; ++s) {
         const auto pf = logTrilerp(corner(0).stages[s].poleHz, corner(1).stages[s].poleHz, corner(2).stages[s].poleHz,
                                    corner(3).stages[s].poleHz, corner(4).stages[s].poleHz, corner(5).stages[s].poleHz,
@@ -163,12 +170,10 @@ ResolvedLattice resolveLattice(int cubeIndex, float morphX, float morphY, float 
 
         // Alternating binaural spread: even stages shift +stereoOffsetSt, odd stages -stereoOffsetSt,
         // creating balanced L/R spectral energy and wide 3D Z-plane immersion.
-        const double stageStereoSt =
-            ((s & 1u) == 0u) ? static_cast<double>(stereoOffsetSt) : -static_cast<double>(stereoOffsetSt);
-        const double freqMul = std::pow(2.0, (static_cast<double>(freqSemitones) + stageStereoSt) / 12.0);
+        const double freqMul = ((s & 1u) == 0u) ? freqMulEven : freqMulOdd;
 
         const double ratio = zf / std::max(pf, 20.0);
-        const double warpedRatio = std::pow(ratio, 1.0 + 0.85 * xform) * std::pow(2.0, 0.35 * xform);
+        const double warpedRatio = std::pow(ratio, xformExp) * xformPow;
 
         const double finalPoleHz = std::clamp(pf * freqMul, 30.0, 18500.0);
         const double finalZeroHz = std::clamp(finalPoleHz * warpedRatio, 30.0, 19500.0);

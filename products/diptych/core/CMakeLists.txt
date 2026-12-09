@@ -3,8 +3,10 @@ add_library(dp_core STATIC
     include/dp/modulation.h
     include/dp/modulators.h
     include/dp/nonblocking.h
+    include/dp/param_help.h
     include/dp/params.h
     include/dp/preset.h
+    include/dp/renamed.h
     include/dp/telemetry.h
     src/modulation.cpp
     src/params.cpp

@@ -59,15 +59,6 @@ void FakeModel::refreshVisuals() {
     visuals_.inPeakDbRight = toDb(e.inPeakR);
     visuals_.gainReductionDb = e.gainReductionDb;
     visuals_.latencySamples = engine_->latencySamples();
-    std::rotate(visuals_.envHistory.begin(), visuals_.envHistory.begin() + 1, visuals_.envHistory.end());
-    visuals_.envHistory.back() = e.envLevel;
-    const float level = std::max(e.inPeakL, e.inPeakR);
-    const float outLevel = std::max(e.outPeakL, e.outPeakR);
-    for (int b = 0; b < Visuals::kSpectrumBands; ++b) {
-        const float t = static_cast<float>(b) / static_cast<float>(Visuals::kSpectrumBands - 1);
-        visuals_.inputSpectrumDb[static_cast<std::size_t>(b)] = toDb(level) - 12.0f - 28.0f * t;
-        visuals_.spectrumDb[static_cast<std::size_t>(b)] = toDb(outLevel) - 12.0f - 28.0f * t;
-    }
     invalidateRest();
 }
 

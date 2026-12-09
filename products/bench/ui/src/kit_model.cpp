@@ -21,16 +21,12 @@ std::string_view unitText(Unit unit) {
     switch (unit) {
     case Unit::percent:
         return "%";
-    case Unit::ms:
-        return "ms";
     case Unit::degrees:
         return "\xc2\xb0";
     case Unit::dB:
         return "dB";
     case Unit::hz:
         return "Hz";
-    case Unit::semitones:
-        return "st";
     default:
         return {};
     }

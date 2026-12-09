@@ -28,11 +28,20 @@ struct SymphonicEnsemble {
     int bufSize = 0;
     int mask = 0;
     int writePos = 0;
-    double lfoPhase = 0.0;
+    double lfoCos = 1.0;
+    double lfoSin = 0.0;
+    double lfoCosInc = 1.0;
+    double lfoSinInc = 0.0;
+    double lastRateHz = -1.0;
+    double lastRateSr = -1.0;
+    int renormCounter = 0;
     double dampL = 0.0;
     double dampR = 0.0;
     double dampAlpha = 0.288;
     double cachedSr = 48000.0;
+    double lastMix = -1.0;
+    double cachedDryG = 1.0;
+    double cachedWetG = 0.0;
 
     void prepare(double sampleRate) {
         const double fs = std::clamp(std::isfinite(sampleRate) ? sampleRate : 48000.0, 8000.0, 768000.0);
@@ -55,9 +64,16 @@ struct SymphonicEnsemble {
             r[i] = 0.0f;
         }
         writePos = 0;
-        lfoPhase = 0.0;
+        lfoCos = 1.0;
+        lfoSin = 0.0;
+        lastRateHz = -1.0;
+        lastRateSr = -1.0;
+        renormCounter = 0;
         dampL = 0.0;
         dampR = 0.0;
+        lastMix = -1.0;
+        cachedDryG = 1.0;
+        cachedWetG = 0.0;
     }
 
     double readFrac(const std::vector<float>& buf, int wp, double delaySamples) const noexcept HL_NONBLOCKING {
@@ -77,11 +93,26 @@ struct SymphonicEnsemble {
         bufL[static_cast<std::size_t>(writePos)] = static_cast<float>(ioL);
         bufR[static_cast<std::size_t>(writePos)] = static_cast<float>(ioR);
 
+        constexpr double kTwoPiD = 6.28318530717958647692;
         const double fs = std::max(8000.0, sampleRate);
-        const double inc = std::clamp(rateHz, 0.05, 5.0) / fs;
-        lfoPhase += inc;
-        if (lfoPhase >= 1.0)
-            lfoPhase -= 1.0;
+        const double rHz = std::clamp(rateHz, 0.05, 5.0);
+        if (rHz != lastRateHz || fs != lastRateSr) {
+            lastRateHz = rHz;
+            lastRateSr = fs;
+            const double w = kTwoPiD * rHz / fs;
+            lfoCosInc = std::cos(w);
+            lfoSinInc = std::sin(w);
+        }
+        const double nextCos = lfoCos * lfoCosInc - lfoSin * lfoSinInc;
+        const double nextSin = lfoSin * lfoCosInc + lfoCos * lfoSinInc;
+        lfoCos = nextCos;
+        lfoSin = nextSin;
+        if (++renormCounter >= 256) {
+            renormCounter = 0;
+            const double invR = 1.5 - 0.5 * (lfoCos * lfoCos + lfoSin * lfoSin);
+            lfoCos *= invR;
+            lfoSin *= invR;
+        }
 
         if (mix <= 1.0e-5) {
             dampL = 0.0;
@@ -90,13 +121,11 @@ struct SymphonicEnsemble {
             return;
         }
 
-        // Three-phase 120-degree staggered taps: lush wide shimmer without cyclical pitch wobble.
-        constexpr double kTwoPiD = 6.28318530717958647692;
-        constexpr double kShift120 = 2.09439510239319549231;
-        const double th = kTwoPiD * lfoPhase;
-        const double m0 = std::sin(th);
-        const double m1 = std::sin(th + kShift120);
-        const double m2 = std::sin(th + 2.0 * kShift120);
+        // Three-phase 120-degree staggered taps derived algebraically from the unit phasor.
+        constexpr double kSqrt3Over2 = 0.86602540378443864676;
+        const double m0 = lfoSin;
+        const double m1 = -0.5 * lfoSin + kSqrt3Over2 * lfoCos;
+        const double m2 = -0.5 * lfoSin - kSqrt3Over2 * lfoCos;
 
         const double ms = fs * 0.001;
         const double swing = (0.8 + 4.4 * std::clamp(depth, 0.0, 1.0)) * ms;
@@ -112,7 +141,6 @@ struct SymphonicEnsemble {
         const double wetL = (0.42 * l0 + 0.34 * l1 + 0.34 * l2);
         const double wetR = (0.42 * r0 + 0.34 * r1 + 0.34 * r2);
 
-        // Gentle warmth lowpass on chorus wet taps (~9.5 kHz, cached per sample rate).
         if (fs != cachedSr) {
             cachedSr = fs;
             dampAlpha = std::exp(-kTwoPiD * 9500.0 / fs);
@@ -121,21 +149,31 @@ struct SymphonicEnsemble {
         dampR = (1.0 - dampAlpha) * wetR + dampAlpha * dampR;
 
         const double m = std::clamp(mix, 0.0, 1.0);
-        const double dryG = std::cos(0.5 * 3.14159265358979323846 * m * 0.72);
-        const double wetG = std::sin(0.5 * 3.14159265358979323846 * m);
-        ioL = ioL * dryG + dampL * wetG;
-        ioR = ioR * dryG + dampR * wetG;
+        if (std::abs(m - lastMix) > 1.0e-4) {
+            lastMix = m;
+            cachedDryG = std::cos(0.5 * 3.14159265358979323846 * m * 0.72);
+            cachedWetG = std::sin(0.5 * 3.14159265358979323846 * m);
+        }
+        ioL = ioL * cachedDryG + dampL * cachedWetG;
+        ioR = ioR * cachedDryG + dampR * cachedWetG;
 
         writePos = (writePos + 1) & mask;
     }
 };
 
 struct StereoPhaser6 {
+    static constexpr int kCtrlStride = 8;
+
     std::array<double, 6> stL{};
     std::array<double, 6> stR{};
     double fbL = 0.0;
     double fbR = 0.0;
     double lfoPhase = 0.0;
+    double curAL = 0.85;
+    double curAR = 0.85;
+    double stepAL = 0.0;
+    double stepAR = 0.0;
+    int ctrlCountdown = 0;
     bool wasActive = false;
 
     void reset() noexcept HL_NONBLOCKING {
@@ -144,6 +182,11 @@ struct StereoPhaser6 {
         fbL = 0.0;
         fbR = 0.0;
         lfoPhase = 0.0;
+        curAL = 0.85;
+        curAR = 0.85;
+        stepAL = 0.0;
+        stepAR = 0.0;
+        ctrlCountdown = 0;
         wasActive = false;
     }
 
@@ -157,10 +200,23 @@ struct StereoPhaser6 {
         return v;
     }
 
+    void computeTargets(double fs, double phase, double& outAL, double& outAR) const noexcept HL_NONBLOCKING {
+        constexpr double kTwoPiD = 6.28318530717958647692;
+        const double lfoL = 0.5 + 0.5 * std::sin(kTwoPiD * phase);
+        const double lfoR = 0.5 + 0.5 * std::cos(kTwoPiD * phase);
+        const double fL = 180.0 * std::exp2(4.6 * lfoL);
+        const double fR = 180.0 * std::exp2(4.6 * lfoR);
+        const double tL = std::tan(3.14159265358979323846 * std::min(fL, 0.42 * fs) / fs);
+        const double tR = std::tan(3.14159265358979323846 * std::min(fR, 0.42 * fs) / fs);
+        outAL = (1.0 - tL) / (1.0 + tL);
+        outAR = (1.0 - tR) / (1.0 + tR);
+    }
+
     void process(double sampleRate, double mix, double rateHz, double feedback, double& ioL,
                  double& ioR) noexcept HL_NONBLOCKING {
         const double fs = std::max(8000.0, sampleRate);
-        lfoPhase += std::clamp(rateHz, 0.02, 8.0) / fs;
+        const double inc = std::clamp(rateHz, 0.02, 8.0) / fs;
+        lfoPhase += inc;
         if (lfoPhase >= 1.0)
             lfoPhase -= 1.0;
 
@@ -170,27 +226,41 @@ struct StereoPhaser6 {
                 stR.fill(0.0);
                 fbL = 0.0;
                 fbR = 0.0;
+                ctrlCountdown = 0;
                 wasActive = false;
             }
             return;
         }
-        wasActive = true;
 
-        constexpr double kTwoPiD = 6.28318530717958647692;
-        // Quadrature L/R stereo sweep across 180 Hz .. 4.2 kHz
-        const double lfoL = 0.5 + 0.5 * std::sin(kTwoPiD * lfoPhase);
-        const double lfoR = 0.5 + 0.5 * std::cos(kTwoPiD * lfoPhase);
-        const double fL = 180.0 * std::exp2(4.6 * lfoL);
-        const double fR = 180.0 * std::exp2(4.6 * lfoR);
-
-        const double tL = std::tan(3.14159265358979323846 * std::min(fL, 0.42 * fs) / fs);
-        const double tR = std::tan(3.14159265358979323846 * std::min(fR, 0.42 * fs) / fs);
-        const double aL = (1.0 - tL) / (1.0 + tL);
-        const double aR = (1.0 - tR) / (1.0 + tR);
+        if (!wasActive) {
+            wasActive = true;
+            computeTargets(fs, lfoPhase, curAL, curAR);
+            double nextAL = curAL, nextAR = curAR;
+            double futurePhase = lfoPhase + inc * static_cast<double>(kCtrlStride);
+            if (futurePhase >= 1.0)
+                futurePhase -= 1.0;
+            computeTargets(fs, futurePhase, nextAL, nextAR);
+            stepAL = (nextAL - curAL) * (1.0 / static_cast<double>(kCtrlStride));
+            stepAR = (nextAR - curAR) * (1.0 / static_cast<double>(kCtrlStride));
+            ctrlCountdown = kCtrlStride;
+        } else if (ctrlCountdown <= 0) {
+            double nextAL = curAL, nextAR = curAR;
+            double futurePhase = lfoPhase + inc * static_cast<double>(kCtrlStride);
+            if (futurePhase >= 1.0)
+                futurePhase -= 1.0;
+            computeTargets(fs, futurePhase, nextAL, nextAR);
+            stepAL = (nextAL - curAL) * (1.0 / static_cast<double>(kCtrlStride));
+            stepAR = (nextAR - curAR) * (1.0 / static_cast<double>(kCtrlStride));
+            ctrlCountdown = kCtrlStride;
+        } else {
+            curAL += stepAL;
+            curAR += stepAR;
+        }
+        --ctrlCountdown;
 
         const double fb = std::clamp(feedback, -0.82, 0.82);
-        const double wetL = run6(stL, aL, ioL + fb * fbL);
-        const double wetR = run6(stR, aR, ioR + fb * fbR);
+        const double wetL = run6(stL, curAL, ioL + fb * fbL);
+        const double wetR = run6(stR, curAR, ioR + fb * fbR);
         fbL = std::tanh(wetL);
         fbR = std::tanh(wetR);
 

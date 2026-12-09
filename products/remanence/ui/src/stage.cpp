@@ -144,6 +144,13 @@ class PillToggle final : public Panel {
     PillToggle(Context& ctx, ParamId id, const char* label, unsigned activeCol, bool momentaryHold = false)
         : Panel(ctx), id_(id), label_(label), activeCol_(activeCol), momentaryHold_(momentaryHold) {}
 
+    ~PillToggle() override {
+        if (gestureOpen_) {
+            context_.model.end(id_);
+            gestureOpen_ = false;
+        }
+    }
+
     void tick() override {
         if (!isDrawing())
             return;
@@ -180,6 +187,8 @@ class PillToggle final : public Panel {
             hba::kit::showControlMenu(context_, *this, static_cast<int>(id_), e.position);
             return;
         }
+        if (!e.isLeftButton())
+            return;
         wasOnBeforePress_ = flagOf(context_, id_);
         held_ = true;
         pressTime_ = std::chrono::steady_clock::now();
@@ -194,8 +203,8 @@ class PillToggle final : public Panel {
         }
         redraw();
     }
-    void mouseUp(const visage::MouseEvent&) override {
-        if (!held_)
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (!held_ || !e.isLeftButton())
             return;
         held_ = false;
         if (gestureOpen_) {
@@ -265,20 +274,27 @@ class ChoicePill final : public Panel {
             hba::kit::showControlMenu(context_, *this, static_cast<int>(id_), e.position);
             return;
         }
+        if (!e.isLeftButton())
+            return;
         context_.setFocus(openFocus_);
         const int dir = e.isShiftDown() ? -1 : 1;
-        stepChoice(dir);
+        stepChoice(dir, false);
     }
     bool mouseWheel(const visage::MouseEvent& e) override {
-        stepChoice(e.wheel_delta_y > 0.0f ? 1 : -1);
+        if (e.wheel_delta_y == 0.0f)
+            return false;
+        stepChoice(e.wheel_delta_y > 0.0f ? 1 : -1, true);
         return true;
     }
 
   private:
-    void stepChoice(int delta) {
+    void stepChoice(int delta, bool nudge) {
         const int cur = choiceOf(context_, id_);
         const int next = (cur + delta + count_) % count_;
-        context_.model.begin(id_);
+        if (nudge)
+            context_.model.beginNudge(id_);
+        else
+            context_.model.begin(id_);
         context_.model.set(id_, static_cast<float>(next));
         context_.model.end(id_);
         redraw();
@@ -297,6 +313,13 @@ class ChoicePill final : public Panel {
 class TimingPill final : public Panel {
   public:
     explicit TimingPill(Context& ctx) : Panel(ctx) {}
+
+    ~TimingPill() override {
+        if (dragging_) {
+            context_.model.end(dragParam_);
+            dragging_ = false;
+        }
+    }
 
     void tick() override {
         if (!isDrawing())
@@ -340,6 +363,8 @@ class TimingPill final : public Panel {
             hba::kit::showControlMenu(context_, *this, static_cast<int>(pid), e.position);
             return;
         }
+        if (!e.isLeftButton())
+            return;
         context_.setFocus(Focus::heads);
         dragParam_ = pid;
         dragging_ = true;
@@ -371,7 +396,7 @@ class TimingPill final : public Panel {
         redraw();
     }
     void mouseUp(const visage::MouseEvent& e) override {
-        if (!dragging_)
+        if (!dragging_ || !e.isLeftButton())
             return;
         dragging_ = false;
         if (!moved_) {
@@ -390,6 +415,8 @@ class TimingPill final : public Panel {
         redraw();
     }
     bool mouseWheel(const visage::MouseEvent& e) override {
+        if (e.wheel_delta_y == 0.0f)
+            return false;
         const int dir = e.wheel_delta_y > 0.0f ? 1 : -1;
         if (flagOf(context_, ParamId::headSync)) {
             const int cur = choiceOf(context_, ParamId::headBeats);
@@ -432,6 +459,13 @@ class BhHysteresisView final : public Panel {
           speedPill_(ctx, ParamId::speed, static_cast<int>(choices::speed.size()), oxideColour(), Focus::tape) {
         addChild(&formPill_);
         addChild(&speedPill_);
+    }
+
+    ~BhHysteresisView() override {
+        if (dragging_) {
+            context_.model.endPair(ParamId::drive, ParamId::bias);
+            dragging_ = false;
+        }
     }
 
     void resized() override {
@@ -592,6 +626,8 @@ class BhHysteresisView final : public Panel {
             hba::kit::showControlMenu(context_, *this, static_cast<int>(ParamId::drive), e.position);
             return;
         }
+        if (!e.isLeftButton())
+            return;
         context_.setFocus(Focus::tape);
         if (e.repeatClickCount() >= 2) {
             context_.model.beginPair(ParamId::drive, ParamId::bias);
@@ -609,14 +645,16 @@ class BhHysteresisView final : public Panel {
         if (dragging_)
             pickAt(e.position);
     }
-    void mouseUp(const visage::MouseEvent&) override {
-        if (!dragging_)
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (!dragging_ || !e.isLeftButton())
             return;
         dragging_ = false;
         context_.model.endPair(ParamId::drive, ParamId::bias);
         redraw();
     }
     bool mouseWheel(const visage::MouseEvent& e) override {
+        if (e.wheel_delta_y == 0.0f)
+            return false;
         const float step = (e.wheel_delta_y > 0.0f ? 1.0f : -1.0f) * (e.isShiftDown() ? 0.01f : 0.04f);
         context_.model.beginNudge(static_cast<int>(ParamId::drive));
         const float next = std::clamp(context_.model.get(ParamId::drive) + step, 0.0f, 1.0f);
@@ -673,6 +711,21 @@ class TapeTransportView final : public Panel {
         addChild(&timePill_);
         addChild(&patternPill_);
         addChild(&routingPill_);
+    }
+
+    ~TapeTransportView() override {
+        if (thumbBraking_) {
+            context_.model.end(ParamId::brake);
+            thumbBraking_ = false;
+        }
+        if (dragHead_ >= 0) {
+            context_.model.endPair(dragTimeParam_, headLevelParam(dragHead_));
+            dragHead_ = -1;
+        }
+        if (draggingTimeFb_) {
+            context_.model.endPair(dragTimeParam_, ParamId::feedback);
+            draggingTimeFb_ = false;
+        }
     }
 
     void resized() override {
@@ -866,9 +919,10 @@ class TapeTransportView final : public Panel {
         } else if (hoverReel_) {
             std::snprintf(buf, sizeof buf, "REEL THUMB-BRAKE  \xc2\xb7  PRESS & HOLD TO SLOW CAPSTAN");
         } else if (activeHd >= 0 && activeHd < static_cast<int>(kHeadCount)) {
-            const std::string tLabel = flagOf(context_, ParamId::headSync)
-                                           ? choiceText(context_, ParamId::headBeats)
-                                           : msText(now.headMs[static_cast<std::size_t>(activeHd)]);
+            const std::string tLabel =
+                (flagOf(context_, ParamId::headSync) && activeHd == 0)
+                    ? (choiceText(context_, ParamId::headBeats) + " (" + msText(now.headMs[0]) + ")")
+                    : msText(now.headMs[static_cast<std::size_t>(activeHd)]);
             std::snprintf(buf, sizeof buf,
                           "HEAD %d  \xc2\xb7  %s  \xc2\xb7  LEVEL %d%%  \xc2\xb7  DRAG X TIME / Y MIX / CLICK MUTE",
                           activeHd + 1, tLabel.c_str(),
@@ -925,12 +979,13 @@ class TapeTransportView final : public Panel {
             hba::kit::showControlMenu(context_, *this, static_cast<int>(target), e.position);
             return;
         }
+        if (!e.isLeftButton())
+            return;
         context_.setFocus(Focus::heads);
         dragTimeParam_ = flagOf(context_, ParamId::headSync) ? ParamId::headBeats : ParamId::head1Time;
         dragStartX_ = e.position.x;
         dragStartY_ = e.position.y;
         dragStartBaseMs_ = currentBaseMs(context_);
-        dragStartFeedback_ = static_cast<double>(context_.model.get(ParamId::feedback));
         dragLockedMaxMs_ = maxTimelineMs(pictured_->now());
         dragMoved_ = false;
 
@@ -958,7 +1013,9 @@ class TapeTransportView final : public Panel {
         else if (draggingTimeFb_)
             pickTimeFeedback(e.position, e.isShiftDown());
     }
-    void mouseUp(const visage::MouseEvent&) override {
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (!e.isLeftButton())
+            return;
         if (thumbBraking_) {
             thumbBraking_ = false;
             context_.model.set(ParamId::brake, 0.0f);
@@ -994,6 +1051,8 @@ class TapeTransportView final : public Panel {
         }
     }
     bool mouseWheel(const visage::MouseEvent& e) override {
+        if (e.wheel_delta_y == 0.0f)
+            return false;
         const int hitHead = headAt(e.position);
         const ParamId pid = hitHead >= 0 ? headLevelParam(hitHead) : ParamId::feedback;
         const auto& info = context_.model.param(static_cast<int>(pid));
@@ -1010,7 +1069,7 @@ class TapeTransportView final : public Panel {
   private:
     static float maxTimelineMs(const Pictures& now) {
         const double maxHeadMs = std::max({now.headMs[0], now.headMs[1], now.headMs[2], now.headMs[3], 400.0});
-        return static_cast<float>(std::min(2200.0, maxHeadMs * 1.25));
+        return static_cast<float>(std::min(4400.0, maxHeadMs * 1.25));
     }
 
     bool onReel(visage::Point pt) const {
@@ -1090,14 +1149,14 @@ class TapeTransportView final : public Panel {
     bool hovered_ = false, hoverReel_ = false, thumbBraking_ = false, draggingTimeFb_ = false, dragMoved_ = false;
     ParamId dragTimeParam_ = ParamId::headBeats;
     float dragStartX_ = 0.0f, dragStartY_ = 0.0f, dragLockedMaxMs_ = 1200.0f;
-    double dragStartBaseMs_ = 250.0, dragStartHeadLvl_ = 0.8, dragStartFeedback_ = 0.48;
+    double dragStartBaseMs_ = 250.0, dragStartHeadLvl_ = 0.8;
     float drawnKey_ = -1.0f;
 };
 
 class Stage final : public Panel {
   public:
-    explicit Stage(Context& ctx)
-        : Panel(ctx), pictured_(std::make_shared<Pictured>(ctx)),
+    Stage(Context& ctx, std::shared_ptr<Pictured> pictured)
+        : Panel(ctx), pictured_(std::move(pictured)),
           sourceStrip_(std::make_unique<hba::kit::SourceStrip>(
               ctx, std::vector<int>{static_cast<int>(ModSource::mod1), static_cast<int>(ModSource::mod2),
                                     static_cast<int>(ModSource::mod3), static_cast<int>(ModSource::mod4),
@@ -1277,7 +1336,7 @@ class Stage final : public Panel {
             case Focus::heads: {
                 // Miniature 4-head tap bars
                 const double maxHeadMs = std::max({p.headMs[0], p.headMs[1], p.headMs[2], p.headMs[3], 400.0});
-                const float maxMs = static_cast<float>(std::min(2200.0, maxHeadMs * 1.25));
+                const float maxMs = static_cast<float>(std::min(4400.0, maxHeadMs * 1.25));
                 hline(canvas, x, y + h - px(2.0f), w, 1.0f, t.inkA(0.14f * bright));
                 for (std::size_t hd = 0; hd < kHeadCount; ++hd) {
                     const float bx = x + std::clamp(static_cast<float>(p.headMs[hd]) / maxMs, 0.04f, 0.96f) * w;
@@ -1357,6 +1416,8 @@ class Stage final : public Panel {
 
 } // namespace
 
-std::unique_ptr<Panel> makeStage(Context& context) { return std::make_unique<Stage>(context); }
+std::unique_ptr<Panel> makeStage(Context& context, std::shared_ptr<Pictured> pictured) {
+    return std::make_unique<Stage>(context, std::move(pictured));
+}
 
 } // namespace rm::ui

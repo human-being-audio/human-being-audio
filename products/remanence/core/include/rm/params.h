@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Single source of truth for Remanence's parameters, choices, ranges, and value formatting.
-// Host parameters 0..7 are always Macro 1..8; automatable parameters come first in banks of 8 (48 <= 64).
+// Host parameters 0..7 are always Macro 1..8; automatable parameters come first (49 <= 64).
 #pragma once
 
 #include "rm/nonblocking.h"
@@ -32,7 +32,6 @@ using hba::core::ModTiming;
 using hba::core::Unit;
 using ModMode = hba::dsp::LaneMode;
 using ModShape = hba::dsp::LaneWaveform;
-using ModFeel = hba::dsp::LaneFeel;
 
 inline constexpr double kFollowerTimeConstants = 2.302585092994046; // ln(10) -> 90% settling
 
@@ -239,10 +238,6 @@ constexpr ParamId modParam(int mod, ModField field) noexcept {
     return static_cast<ParamId>(static_cast<int>(ParamId::mod1On) + m * kModParamStride + idx);
 }
 
-constexpr ParamId modSpeedParam(int mod) noexcept {
-    return static_cast<ParamId>(static_cast<int>(ParamId::mod1Speed) + std::clamp(mod, 0, kModCount - 1));
-}
-
 constexpr bool isModSpeed(ParamId id) noexcept {
     const int i = static_cast<int>(id);
     return i >= static_cast<int>(ParamId::mod1Speed) && i < static_cast<int>(ParamId::mod1Speed) + kModCount;
@@ -381,10 +376,18 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     // Bank 5 (40..47): Motion, Playable MIDI & Tape Bus
     makeCont(ParamId::motion, "motion", "Motion", Section::motion, 0.0f, 1.0f, 1.0f, Unit::percent),
     makeCont(ParamId::envSens, "envSens", "Env Sensitivity", Section::output, -24.0f, 24.0f, 0.0f, Unit::dB),
-    makeCont(ParamId::mod1Speed, "mod1Speed", "Mod 1 Speed", Section::motion, 0.25f, 4.0f, 1.0f, Unit::none, 0.0f),
-    makeCont(ParamId::mod2Speed, "mod2Speed", "Mod 2 Speed", Section::motion, 0.25f, 4.0f, 1.0f, Unit::none, 0.0f),
-    makeCont(ParamId::mod3Speed, "mod3Speed", "Mod 3 Speed", Section::motion, 0.25f, 4.0f, 1.0f, Unit::none, 0.0f),
-    makeCont(ParamId::mod4Speed, "mod4Speed", "Mod 4 Speed", Section::motion, 0.25f, 4.0f, 1.0f, Unit::none, 0.0f),
+    makeCont(ParamId::mod1Speed, "mod1Speed", "Mod 1 Speed", Section::motion,
+             static_cast<float>(hba::dsp::kLaneSpeedMin), static_cast<float>(hba::dsp::kLaneSpeedMax), 1.0f,
+             Unit::ratio, 0.0f),
+    makeCont(ParamId::mod2Speed, "mod2Speed", "Mod 2 Speed", Section::motion,
+             static_cast<float>(hba::dsp::kLaneSpeedMin), static_cast<float>(hba::dsp::kLaneSpeedMax), 1.0f,
+             Unit::ratio, 0.0f),
+    makeCont(ParamId::mod3Speed, "mod3Speed", "Mod 3 Speed", Section::motion,
+             static_cast<float>(hba::dsp::kLaneSpeedMin), static_cast<float>(hba::dsp::kLaneSpeedMax), 1.0f,
+             Unit::ratio, 0.0f),
+    makeCont(ParamId::mod4Speed, "mod4Speed", "Mod 4 Speed", Section::motion,
+             static_cast<float>(hba::dsp::kLaneSpeedMin), static_cast<float>(hba::dsp::kLaneSpeedMax), 1.0f,
+             Unit::ratio, 0.0f),
     makeChoice(ParamId::midiMode, "midiMode", "MIDI Door", Section::dub, choices::midiMode, 0),
     makeToggle(ParamId::tapeInDry, "tapeInDry", "Tape Bus", Section::tape, false),
     makeToggle(ParamId::brake, "brake", "Tape Brake", Section::dub, false),

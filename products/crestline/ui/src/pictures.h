@@ -86,7 +86,6 @@ std::string dbText(double db, bool plusSign = false);
 std::vector<hba::kit::GridLine> xoverDbLines();
 std::vector<hba::kit::GridLine> ottDbLines();
 std::vector<hba::kit::GridLine> horizonDbLines();
-float spectrumAt(const std::array<float, Visuals::kSpectrumBands>& spectrum, float hz);
 
 void fillPictures(Pictures& out, const Params& params, double sampleRate);
 

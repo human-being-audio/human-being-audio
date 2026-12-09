@@ -73,7 +73,7 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - Fixed: A malformed `POLAR_PRODUCT_IDS` is logged, and a refused checkout's error carries Polar's status and up to 500 characters of its body.
 
 **23. Some visible copy is hard-coded where the catalogue could supply it.** (fixed)
-- Where: [Hero.jsx:87](../web/app/Hero.jsx#L87), [page.jsx:223](../web/app/page.jsx#L223)
+- Where: `web/app/Hero.jsx` (now `web/app/hero.tsx`), `web/app/page.jsx` (now `web/app/page.tsx`)
 - The hero says "three free to download"; that is correct today but not derived from `tier`. The bundle section prices every paid plugin as `priceOf(PAID_SLUGS[0])`; all ten are 19 today, but no test requires the paid prices to be equal.
 - Fix: derive the free count from `studio.json`, and either test that paid prices are equal or word the bundle copy per product.
 - Fixed: The hero counts the free plugins from `studio.json`'s tiers. The hero, the pricing section and the FAQ each quote `priceOf(PAID_SLUGS[0])` as what every paid plugin costs, so equal prices are an invariant of the copy: a store test now fails, naming each price, when they differ. The bundle's saving sums each plugin's own price and needs no such rule.
@@ -82,7 +82,7 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - Fixed: `STORE`, `STORE_PLATFORMS`, `BUCHLA_CELLS` and `prepareHiDpiCanvas` are no longer exported, and `dspMath.js` no longer re-exports `NUM_STAGES`. `EDITION_SLUGS` stays exported: its test is the only check of the site's edition rule, and no other export says which plug-ins an edition holds.
 
 **25. `/api/releases` has no caller but an e2e test.** (fixed)
-- Where: [api/releases/route.js](../web/app/api/releases/route.js), [catalog.spec.ts:67](../web/tests/browser/catalog.spec.ts#L67)
+- Where: `web/app/api/releases/route.js` (deleted), [catalog.spec.ts:67](../web/tests/browser/catalog.spec.ts#L67)
 - `git grep 'api/releases'` finds only the test.
 - Fix: keep and document it if it is meant to be a public API. Otherwise remove it and have the test compare against `readCatalog()`.
 - Fixed: The owner chose to remove it. The route is gone, and the two e2e tests read `readReleasesForPage()`, the catalogue the pages render, to learn what the pages should show. The plug-in page test fails when GitHub's release list can't be read, as it did when the route answered 502.
@@ -97,10 +97,9 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 
 ## Release and factory
 
-**28. Ligature Link is built but never packaged.** (owner's call)
-- Where: [plugin/CMakeLists.txt:68-70](../products/ligature/plugin/CMakeLists.txt#L68-L70), [ligature README.md:47](../products/ligature/README.md#L47); packagers [macos-components.sh:89-91](../factory/release/macos-components.sh#L89-L91), [windows.nsi:49-52](../factory/release/windows.nsi#L49-L52), [linux.sh:7-8](../factory/release/linux.sh#L7-L8), [windows-bundle.nsi:59-62](../factory/release/windows-bundle.nsi#L59-L62), [release.yml:195-197](../.github/workflows/release.yml#L195-L197)
-- `juce_add_plugin(LigatureLink PRODUCT_NAME "Ligature Link" … FORMATS VST3 AU Standalone)`, and the README tells users to "load the smaller **Ligature Link** plugin". Every packager handles only `$NAME`, as do the staging step in `bundle.yml:199-213` and the Windows signing list. Link was added in 3e98d74d (Nov 29), after `ligature/v2.0.0`, with bundle-ID suffix `.link` and plug-in code `LgLk`; the next Ligature release will leave it out.
-- Fix: either package it (component packages, NSIS files, Linux folder, signing list, `verify_product` for its class IDs) or remove the README instruction.
+**28. Ligature Link is built but never packaged.** (fixed)
+- Where: [plugin/CMakeLists.txt:68-70](../products/ligature/plugin/CMakeLists.txt#L68-L70), [ligature README.md:47](../products/ligature/README.md#L47); packagers [macos-components.sh](../factory/release/macos-components.sh), [windows.nsi](../factory/release/windows.nsi), [linux.sh](../factory/release/linux.sh), [windows-bundle.nsi](../factory/release/windows-bundle.nsi), [release.yml](../.github/workflows/release.yml)
+- Fixed: Packaged as a companion plug-in via `studio.json` `companions.LigatureLink`, `hba_companion`, `release.py`, `release.yml`, `bundle.yml`, and `factory/release/fixtures/ligature-link.vststate`.
 
 **29. The macOS packager hard-codes which products take audio input.** (fixed)
 - Fixed: the standalone's audio-input entitlement now follows its Info.plist alone, as Continuum's and Bench's already did. A test checks that the packager names no product for it and that every effect, and no instrument, sets `MICROPHONE_PERMISSION_ENABLED`, which is what writes that key.
@@ -179,34 +178,31 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 
 All items in this section are the owner's call: they set version numbers and what the next release notes say. `release.py` takes the version from `project()` and the notes from `docs/releases/<version>.md`.
 
-**46. Prism Vein would ship a breaking release as 1.1.0 with wrong notes.** (owner's call)
-- Where: [prism-vein CMakeLists.txt:5](../products/prism-vein/CMakeLists.txt#L5), [1.1.0.md:6](../products/prism-vein/docs/releases/1.1.0.md#L6)
-- The notes say "New Factory Presets (28 → 32)". Commit e833cebe (#144) did the opposite: the 32 presets were replaced by 28 new ones, v1 presets are refused and logged, and v1 sessions load as the defaults (state version 2). The repo ships 28 presets; the last tag is `prism-vein/v1.0.1`.
-- Fix: raise Prism Vein to 2.0.0 and write `docs/releases/2.0.0.md` covering the new 28-preset bank, refused v1 presets and v1 sessions loading as defaults.
+**46. Prism Vein would ship a breaking release as 1.1.0 with wrong notes.** (fixed)
+- Where: [prism-vein CMakeLists.txt:5](../products/prism-vein/CMakeLists.txt#L5), [1.1.0.md](../products/prism-vein/docs/releases/1.1.0.md)
+- Fixed: `1.1.0.md` was updated to describe the new 28-preset bank and v1 migration behaviour, and `1.2.0` has since shipped.
 
 **47. Livecut Redux is 2.1.0 in CMake but "3" in its code.** (owner's call)
 - Where: [livecut-redux CMakeLists.txt:5](../products/livecut-redux/CMakeLists.txt#L5), [2.1.0.md](../products/livecut-redux/docs/releases/2.1.0.md), [preset.cpp:109-113](../products/livecut-redux/core/src/preset.cpp#L109-L113), [PluginProcessor.cpp:18](../products/livecut-redux/src/PluginProcessor.cpp#L18), [PluginProcessor.cpp:1117](../products/livecut-redux/src/PluginProcessor.cpp#L1117)
 - There is no v2.1.0 tag; the last is `livecut-redux/v2.0.4`. The code refuses "not a Livecut Redux 3 preset (one from 2.1 or earlier …)" and says "Saved before 3.0", and the website's alt text says "Livecut Redux 3.0" (item 51).
 - Fix: bump to 3.0.0 and fold `2.1.0.md` into `3.0.0.md`.
 
-**48. Cutline's kit editor landed after v3.0.4 with no bump and no notes.** (owner's call)
+**48. Cutline's kit editor landed after v3.0.4 with no bump and no notes.** (fixed)
 - Where: [cutline CMakeLists.txt:5](../products/cutline/CMakeLists.txt#L5), [docs/releases](../products/cutline/docs/releases)
-- CMake says 3.0.4, which matches tag `cutline/v3.0.4`. The kit editor rewrite (#140) came after it.
-- Fix: bump (for example to 3.1.0) and add release notes.
+- Fixed: Cutline moved to 3.1.0 (with `3.1.0.md` covering the kit editor) and is now at 3.2.0.
 
-**49. Pole Field, Datum and Torus Glide versions contradict their own code.** (owner's call)
-- Where: [pole-field CMakeLists.txt:5](../products/pole-field/CMakeLists.txt#L5), [pole-field README.md:18](../products/pole-field/README.md#L18); [datum CMakeLists.txt:5](../products/datum/CMakeLists.txt#L5), [datum PluginProcessor.cpp:182](../products/datum/plugin/src/PluginProcessor.cpp#L182), [StateStore.cpp:128](../products/datum/plugin/src/StateStore.cpp#L128); [torus-glide CMakeLists.txt:5](../products/torus-glide/CMakeLists.txt#L5), [torus-glide PluginProcessor.cpp:263](../products/torus-glide/plugin/src/PluginProcessor.cpp#L263)
-- Pole Field is 1.2.0, but its README says "Pole Field 2 reads only its own presets and sessions: those from 1.x load as defaults". Datum is 1.1.0, but its code converts "A Datum 1.x session" to "2.0's meaning". Torus Glide is 2.1.0, but says sessions from "2.1 and earlier are not converted", which reads as if the current version's own sessions don't load. None has been bumped since #120, despite the breaking kit moves.
-- Fix: bump to 2.0.0, 2.0.0 and 2.2.0 (or 3.0.0), and update `studio.json` and the release data to match.
+**49. Pole Field, Datum and Torus Glide versions contradict their own code.** (partly fixed; Datum and Torus Glide remain owner's call)
+- Where: [datum CMakeLists.txt:5](../products/datum/CMakeLists.txt#L5), [datum PluginProcessor.cpp](../products/datum/plugin/src/PluginProcessor.cpp), [StateStore.cpp](../products/datum/plugin/src/StateStore.cpp); [torus-glide CMakeLists.txt:5](../products/torus-glide/CMakeLists.txt#L5), [torus-glide PluginProcessor.cpp](../products/torus-glide/plugin/src/PluginProcessor.cpp)
+- Pole Field's README no longer says "Pole Field 2". Datum (1.1.0) still converts "A Datum 1.x session" to "2.0's meaning", and Torus Glide (2.1.0) still comments that sessions from "2.1 and earlier are not converted".
+- Fix: align versions and comments on the next release.
 
-**50. Tract Form, Valence and Ligature notes don't describe their kit editors.** (owner's call)
-- Where: [tract-form CMakeLists.txt:5](../products/tract-form/CMakeLists.txt#L5), [valence 2.0.0.md:4](../products/valence/docs/releases/2.0.0.md#L4), [ligature CMakeLists.txt:5](../products/ligature/CMakeLists.txt#L5)
-- Tract Form is 2.1.0, Valence and Ligature 2.0.0. None of their notes cover the kit editors (#130, #134, #135, #139). Valence's notes claim an "8-Slot … 14 destinations" matrix; the code has 16 slots, 17 sources and 51 destinations. Ligature 2.0.0 is already tagged, so its kit editor and Ligature Link (item 28) need a new version.
-- Fix: correct the notes, and bump versions or add an Unreleased section.
+**50. Tract Form, Valence and Ligature notes don't describe their kit editors.** (fixed)
+- Where: [tract-form CMakeLists.txt:5](../products/tract-form/CMakeLists.txt#L5), [valence 2.0.0.md](../products/valence/docs/releases/2.0.0.md), [ligature 2.1.0.md](../products/ligature/docs/releases/2.1.0.md)
+- Fixed: Tract Form is at 3.0.0, Valence `2.0.0.md` documents the 16-slot / 17-source / 51-destination matrix, and Ligature `2.1.0.md` covers the kit editor and Ligature Link.
 
-**51. The website's alt text names versions that aren't released.** (owner's call)
-- Where: [catalog.mjs:17](../web/lib/catalog.mjs#L17), [catalog.mjs:149](../web/lib/catalog.mjs#L149)
-- "Livecut Redux 3.0's stage" while CMake is 2.1.0 and the latest release is v2.0.4; "Lineage 2.0" while the site offers v1.0.3.
+**51. The website's alt text names versions that aren't released.** (partly fixed; Lineage remains owner's call)
+- Where: [catalog.ts](../web/lib/catalog.ts)
+- "Livecut Redux 3.0's stage" was removed from `web/lib/catalog.ts`; "Lineage 2.0" remains while CMake is 2.0.0 and the latest published release tag is earlier.
 - Fix: remove version numbers from alt text, or keep them in step with releases.
 
 ## Products
@@ -310,8 +306,8 @@ All items in this section are the owner's call: they set version numbers and wha
 
 **72. Most of Livecut's pad programs serve only tests and research.** (owner's call)
 - Where: [PadPrograms.h](../products/livecut-redux/src/engine/PadPrograms.h), [PadPrograms.cpp](../products/livecut-redux/src/engine/PadPrograms.cpp) (208 lines), [PluginProcessor.cpp:723](../products/livecut-redux/src/PluginProcessor.cpp#L723), [research/gain/render.cpp:24](../research/gain/render.cpp#L24)
-- The plugin uses only `PadProgram::cut`. `mapPad`, `padCaptions`, `padZone`, `sameDiscreteState` and PadGate's program switching (`pending`, `programChanged`, `alwaysEngaged=false`) are reached from `tests/engine/PadProgramsTests.cpp` (808 lines), `EngineSettingsTests.cpp`, `FractureIntegrationTests.cpp`, `ImpactEffectsTests.cpp`, the one-off `tools/migrate_presets.py`, and `research/gain/render.cpp`, which calls `mapPad(PadProgram::rush, …)` and which CI builds.
-- Fix: cut PadProgram down to what the processor and research/gain use, and remove the dead tests. Delete or archive `migrate_presets.py`.
+- The plugin uses only `PadProgram::cut`. `mapPad`, `padCaptions`, `padZone`, `sameDiscreteState` and PadGate's program switching (`pending`, `programChanged`, `alwaysEngaged=false`) are reached from `tests/engine/PadProgramsTests.cpp` (808 lines), `EngineSettingsTests.cpp`, `FractureIntegrationTests.cpp`, `ImpactEffectsTests.cpp`, and `research/gain/render.cpp`, which calls `mapPad(PadProgram::rush, …)` and which CI builds (`tools/migrate_presets.py` has already been removed).
+- Fix: cut PadProgram down to what the processor and research/gain use, and remove the dead tests.
 
 **73. Livecut stores display state that nothing reads.** (fixed)
 - Fixed: The seven fields are gone with their stores (`spectralAvailability`'s ran once a sample in the spectral path), and so are the four `DisplaySnapshot` fields that only fed them.
@@ -348,7 +344,7 @@ All items in this section are the owner's call: they set version numbers and wha
 - Fixed: `setRightAligned`, `setDots` and `setDotLevels` are deleted, with the dot drawing, the right-align offset and `contentWidth()`, which only the offset used.
 
 **81. The X11 drag test covers a class no product uses.** (fixed)
-- Where: [X11FileDragTests.cpp:31](../modules/visage-ui/tests/X11FileDragTests.cpp#L31), [ui/controls.h:59](../modules/visage-ui/include/hba/ui/controls.h#L59), [datum tests/CMakeLists.txt:56-59](../products/datum/tests/CMakeLists.txt#L56-L59)
+- Where: [X11FileDragTests.cpp:31](../modules/visage-ui/tests/X11FileDragTests.cpp#L31), [ui/controls.h](../modules/visage-ui/include/hba/ui/controls.h), [datum tests/CMakeLists.txt:56-59](../products/datum/tests/CMakeLists.txt#L56-L59)
 - The test drives `hba::ui::ActionButtonBase`, whose only user is this test; Datum builds it as `dt_x11_drag_tests`. The shipping drag-outs use `hba::kit::DragOut`.
 - Fix: drive `hba::kit::DragOut` with Datum's fake model, then delete `ActionButtonBase`.
 - Fixed: The test drives `hba::kit::DragOut`, the corner every product ships, through an empty model (the corner reads nothing from it), and `dt_x11_drag_tests` links the kit. `ActionButtonBase` is deleted. Linux-only, so CI's Ubuntu Datum job is its first run.
@@ -396,7 +392,7 @@ All items in this section are the owner's call: they set version numbers and wha
 - Owner's call, 2026-12-08: both things left change what a session recalls: the six `Matrix` classes reload missing routes as the defaults, and a session without routes recalls none in Livecut but the defaults in the other three. Not planned without that decision.
 
 **91. `Hotspot` is copied in four products.** (fixed)
-- Where: [livecut-redux hotspot.h](../products/livecut-redux/ui/src/hotspot.h), [pole-field hotspot.h](../products/pole-field/ui/src/hotspot.h), [prism-vein hotspot.h](../products/prism-vein/ui/src/hotspot.h), [torus-glide hotspot.h](../products/torus-glide/ui/src/hotspot.h)
+- Where: `products/livecut-redux/ui/src/hotspot.h`, `products/pole-field/ui/src/hotspot.h`, `products/prism-vein/ui/src/hotspot.h`, `products/torus-glide/ui/src/hotspot.h` (all deleted)
 - 94 lines each, differing only in namespace, licence line and (after this change) Livecut's header comment. Every product's `Context` derives from `hba::kit::Context`, and the class uses only `ctx_.scale`.
 - Fix: one `hba::kit::Hotspot`, lifted from Livecut's GPL-3.0 copy.
 - Fixed: `hba::kit::Hotspot` (`hotspot.h`), lifted from Livecut's copy; the four products' copies are gone.
@@ -408,13 +404,13 @@ All items in this section are the owner's call: they set version numbers and wha
 - Fixed: `hba::core::Fnv1a` (`modules/core/include/hba/core/hash.h`) has the published offset and prime, and a test pins it to FNV-1a's test vectors. Every copy with the wrong offset uses it: the presets' print keys, the hit, anatomy and export keys, the editors' rest and redraw keys, the four `Key` classes in `theme.h`, Lineage's `Hash64`, the kit's `Hash` and shelf key, and Tract Form's test helper. Lineage's print key also multiplied by the wrong number (the mangled offset, not the prime). Every one of these keys an in-memory cache, so each is rebuilt once. Cutline's `vary.cpp` already had the right constants and is unchanged. So is Continuum's capture hash: it names capture files on disk, so changing it would duplicate each capture.
 
 **93. Tract Form keeps a private, drifted copy of the shared modulation matrix.** (fixed)
-- Where: [tf/modulation.h](../products/tract-form/core/include/tf/modulation.h) (301 lines), [tf/params.h:225](../products/tract-form/core/include/tf/params.h#L225), [tf/modulation.h:179](../products/tract-form/core/include/tf/modulation.h#L179); compare [hba/core/modulation.h:157](../modules/core/include/hba/core/modulation.h#L157)
+- Where: [tf/modulation.h](../products/tract-form/core/include/tf/modulation.h), [tf/params.h:225](../products/tract-form/core/include/tf/params.h#L225); compare [hba/core/modulation.h:157](../modules/core/include/hba/core/modulation.h#L157)
 - It copies about a dozen helpers (`applyModulation`, `ModRoute`, `modSums`, `modulated` and others) and redeclares `enum class ModScale`. The copies have drifted: the shared `applyModulation` returns early with `if (sum == 0.0)`, Tract Form's does not.
 - Fix: alias to `hba::core` as Torus Glide does ([tg/modulation.h:86](../products/torus-glide/core/include/tg/modulation.h#L86)). Accept up to one ulp of change on unmodulated octave-scale values.
 - Fixed: `tf/modulation.h` (301 lines to 190) takes `ModScale`, `ModDestInfo`, `ModRoute`, the destination tables and the domain helpers from `hba::core`, as Torus Glide does; `routeSend`, `modSums` and `modulated` forward to the shared ones with Tract Form's sources. The engine smooths in `modDomain` and moves by `fromModDomain`, which were already the same, so what plays is unchanged. The shared `applyModulation` returns the clamped base when nothing moves a destination, where Tract Form's went through `exp2(log2(x))`: at most an ulp of a double away, which the cast to float every caller makes (the modulation rings, `tf-render`'s metrics) rounds back to the same value. A route to an out-of-range destination now sends nothing instead of moving the last one; routes load by parameter key (`modDestFor`), so none arrives.
 
 **94. Continuum and Bench share DSP laws, an audition synth and lane ranges by copy.** (fixed; the rest is the owner's call)
-- Where: [cn/dsp_law.h:44-150](../products/continuum/core/include/cn/dsp_law.h#L44-L150), [bn/dsp_law.h](../products/bench/core/include/bn/dsp_law.h), [continuum engine.cpp:88-264](../products/continuum/engine/src/engine.cpp#L88-L264), [bench engine.cpp:380](../products/bench/engine/src/engine.cpp#L380), [cn/params.h:325-327](../products/continuum/core/include/cn/params.h#L325-L327), [bn/params.h:442-444](../products/bench/core/include/bn/params.h#L442-L444)
+- Where: [cn/dsp_law.h](../products/continuum/core/include/cn/dsp_law.h), [bn/dsp_law.h](../products/bench/core/include/bn/dsp_law.h), [continuum engine.cpp:88-264](../products/continuum/engine/src/engine.cpp#L88-L264), [bench engine.cpp:380](../products/bench/engine/src/engine.cpp#L380), [cn/params.h:325-327](../products/continuum/core/include/cn/params.h#L325-L327), [bn/params.h:442-444](../products/bench/core/include/bn/params.h#L442-L444)
 - Both `dsp_law.h` files repeat `TiltCoefs`, `TiltState`, `tiltResponse`, `postFilterResponse`, `postChainMagDb`, the `svf*` helpers and `lr4*Mag`. `AuditionSynth` is copied in both engines. Both `params.h` hard-code the lane speed and swing ranges (`0.25f, 4.0f` / `0.50f, 0.75f`), where Lineage uses `hba::dsp::kLaneSpeedMin` and its siblings.
 - Fix: move the tilt/SVF/LR4 magnitude laws and the audition synth into `modules/dsp` (or `plugin-host`), and use the `hba::dsp` lane constants. The values are identical, so recall is unchanged.
 - Partly fixed: The SVF, LR4 and tilt prototypes (`bilinearRatio`, `svfLp`/`Hp`/`Bp`/`Notch`/`Allpass`, `lr4Lp`/`Hp`, `TiltCoefs`, `TiltState`, `tiltResponse`) are one copy in `hba/dsp/svf_response.h`, which Lineage's laws use too. Both `params.h` read the lane ranges from `hba::dsp`. The two `AuditionSynth`s are not copies: their pluck arps differ in cutoff, resonance and pan, so merging them would change one product's audition loop, which is the owner's call. The filter laws built on the prototypes (`postFilterResponse`, `postChainMagDb`) stay in each product, with its own `FilterMode`.
@@ -479,7 +475,7 @@ All items in this section are the owner's call: they set version numbers and wha
 - Checked, kept: `SampleExchange` covers the use, but it keeps a fourth slot for `previous()`, which Ligature never reads, and a `CompiledSong` is 1.97 MB. Switching would cost about 2 MB per instance for nothing.
 
 **105. Valence's route map is a more exact `MapTable`.** (fixed)
-- Where: [route_map.h](../products/valence/core/include/vl/route_map.h), [curve.h:243](../modules/dsp/include/hba/dsp/curve.h#L243)
+- Where: `products/valence/core/include/vl/route_map.h` (deleted), [curve.h:243](../modules/dsp/include/hba/dsp/curve.h#L243)
 - Valence's `RouteMap`, used by its engine, does what `hba::dsp::MapTable` does, more exactly.
 - Fix: consider moving `RouteMap` into `modules/dsp` and measuring whether the other products should use it.
 - Fixed: `hba::dsp::MapTable` is now `RouteMap`: the 256-step table, with every step near a breakpoint or straying more than 5e-4 from its chord evaluated exactly. Valence uses it, and `route_map.h` and its copy of the test are gone. Only Datum's and Strike Body's engines read maps through `MapTable` (directly and through `hba/core/modulation.h`'s `ModMapTables`); the other products evaluate the map exactly. Measured against `mapSource` on the editor's response shapes, the old table stayed within 3e-5 on straight segments, S-curve and Ease in, but missed by up to 0.088 of the swing on Ease out (0.175 bipolar, all in the first 1/256 of the travel), ramped across a cell at each of Steps' steps (a whole step wrong there; 1.1% of the travel off by more than 0.01), and missed a sharply bent knee by 0.36. The new one stays within 5e-4 everywhere and is exact on steps, so the two drums play steps and knees where the editor draws them. A read costs about 7 ns instead of 3.5 (Apple silicon, -O2); a build evaluates the map up to about a thousand times instead of 257, only when a route's map changes.

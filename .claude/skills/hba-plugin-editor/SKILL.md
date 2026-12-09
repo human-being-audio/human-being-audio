@@ -1,6 +1,6 @@
 ---
 name: hba-plugin-editor
-description: Build, redesign, port or review the editor (UI/UX) of a Human Being Audio plug-in so it holds up next to Serum, Massive X and Omnisphere and matches the studio's design system — the frame and page grammar, displays that are controls (filter responses, shaper transfers, waveforms, stereo fields drawn from the engine's formulas), every control's behaviour, modulation (matrix, per-route response curves, macros, drag-to-assign, depth shown on controls), the standard voicing section, typed values and snapping, preset browser, LFO shapes, the meter, precision (every picture, meter, value and label measured true against the DSP, with truth tests), and how it behaves inside a DAW (keys, focus, gestures, undo, state, Live's parameter limit). Covers the Visage + JUCE editors of every studio product (Tract Form, Valence, Strike Body, Datum, Cutline, Ligature, Pole Field, Torus Glide, Livecut Redux, Lineage, Prism Vein, Continuum, Bench or a new one), including bringing a product onto the studio kit. Use it whenever the work touches a plug-in's editor, controls, pages, visuals, modulation UI, About page or keyboard/mouse behaviour, or when reviewing such a change or checking that what an editor draws matches the sound — even for "just one control" or "make it look better", and even if the user doesn't say "UI". For designing the macros of factory presets, use the hba-preset-macros skill.
+description: Build, redesign, port or review the editor (UI/UX) of a Human Being Audio plug-in so it holds up next to Serum, Massive X and Omnisphere and matches the studio's design system — the frame and page grammar, displays that are controls (filter responses, shaper transfers, waveforms, stereo fields drawn from the engine's formulas), every control's behaviour, modulation (matrix, per-route response curves, macros, drag-to-assign, depth shown on controls), the standard voicing section, typed values and snapping, preset browser, LFO shapes, the meter, precision (every picture, meter, value and label measured true against the DSP, with truth tests), and how it behaves inside a DAW (keys, focus, gestures, undo, state, Live's parameter limit). Covers the Visage + JUCE editors of every studio product (Tract Form, Valence, Strike Body, Datum, Cutline, Ligature, Pole Field, Torus Glide, Livecut Redux, Lineage, Prism Vein, Continuum, Bench, Conduit, Diptych, Aperture, Remanence, Crestline, Recoil, Tessera, Halide, Coriolis or a new one), including bringing a product onto the studio kit. Use it whenever the work touches a plug-in's editor, controls, pages, visuals, modulation UI, About page or keyboard/mouse behaviour, or when reviewing such a change or checking that what an editor draws matches the sound — even for "just one control" or "make it look better", and even if the user doesn't say "UI". For designing the macros of factory presets, use the hba-preset-macros skill.
 ---
 
 # HBA plug-in editors
@@ -12,17 +12,19 @@ Everything below was learned redesigning Valence (PR #130); its editor is the wo
 Most of it is now the **studio kit** (`modules/visage-ui`, `hba_studio_kit`, `include/hba/kit/`): implement
 `hba::kit::Model` for the product (by forwarding from its typed model, as `products/valence/ui/src/kit_model.cpp`
 does), build the editor on `kit::Shell`, and the controls, menus, macros, matrix, shapes, library, top bar and
-harness come with it. Build a product's own stage and deck pages (`kit::PageOf<Context>`) on top. Tract Form is the
-second product on it, and `references/porting.md` is the path it took — follow it for the next product. Start
-every editor task with `references/design-system.md`: where each standard feature lives and what it is called,
+harness come with it. Build a product's own stage and deck pages (`kit::PageOf<Context>`) on top. Every studio
+product is now on the kit; `references/porting.md` records the path Tract Form took and the checklist to follow
+for new products. Start every editor task with `references/design-system.md`: where each standard feature lives and what it is called,
 so a player who knows one HBA instrument finds everything in the next. And hold everything to
 `references/precision.md`: what the editor draws, prints and claims is measured true against the DSP — the
 founder expects a review as exacting as Dan Worrall's.
 
-**Greenfield until the first release** (founder, 2026-11-30, repeated 2026-12-01: "we are greenfield with no
-users so this is the time to refine everything"). Parameters, presets and saved state may change, reorder or be
-renamed freely and nothing needs migrating; get them right rather than compatible. The state rules in
-`references/host.md` apply from the first release on — ask the founder before it.
+**Greenfield applies ONLY to unreleased products** (those with no release tag and no entry in
+`factory/release/fixtures/released-names/`). For every product that has shipped a release tag, the compatibility
+rules in `references/host.md` are live and CI-enforced: `factory/release/test_released_names.py` forbids renaming
+or dropping shipped parameter, choice or preset names without migration, `factory/release/fixtures/*.vststate`
+pins host session recall, and `factory/quality/test_repo_rules.py` requires `presets/programs.txt` to stay
+append-only. Only an unreleased product may freely change, reorder or rename parameters, presets and saved state.
 
 ## The look
 

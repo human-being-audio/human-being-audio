@@ -63,7 +63,12 @@ def main():
         if a1 * SR > len(tk["audio"]):
             sys.exit(f"{name} bars {b0}-{b1} run past the end of the take ({len(tk['audio']) / SR:.1f} s)")
         lead = xf if k else 0
-        pieces.append(tk["audio"][int(round(a0 * SR)) - lead:int(round(a1 * SR))] * 10 ** (gains.get(name, 0) / 20))
+        start = int(round(a0 * SR)) - lead
+        end = int(round(a1 * SR))
+        chunk = tk["audio"][max(0, start):end]
+        if start < 0:
+            chunk = np.pad(chunk, ((-start, 0), (0, 0)))
+        pieces.append(chunk * 10 ** (gains.get(name, 0) / 20))
         t0, t1 = t_out, t_out + (b1 - b0) * bar
         f0, f1 = round(t0 * FPS), round(t1 * FPS)
         dur = (f1 - f0) / FPS
@@ -71,7 +76,7 @@ def main():
         shots.append([f0 / FPS, f1 / FPS, name, b0, b1, kind, cap])
         cmd += ["-ss", f"{max(src - 1.0, 0):.4f}", "-t", f"{dur + 2.0:.4f}", "-i", str(work / "takes" / f"{name}.mov")]
         vin, inputs = inputs, inputs + 1
-        pre = min(1.0, src)
+        pre = max(0.0, min(1.0, src))
         chain = (f"[{vin}:v]fps={FPS},trim=start={pre:.4f}:duration={dur:.6f},setpts=PTS-STARTPTS,"
                  f"{framing(name, kind)},format=rgba")
         if cap:

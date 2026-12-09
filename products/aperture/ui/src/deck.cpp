@@ -117,6 +117,7 @@ std::unique_ptr<Page> envelopePage(Context& ctx, std::shared_ptr<Pictured> pictu
 
     const auto traces = std::make_shared<std::array<Trace, 2>>();
     g.watch = [&ctx, pictured] { return ctx.model.wiredKey() + pictured->key(); };
+    g.animate = [&ctx] { return ctx.model.sounding(); };
     g.onPaint = [pictured, traces](visage::Canvas& canvas, Graph& graph) {
         const Pictures& now = pictured->now();
         const Axis uAxis{0.0f, 1.0f};
@@ -253,6 +254,7 @@ std::unique_ptr<Page> spacePage(Context& ctx, std::shared_ptr<Pictured> pictured
 
     const auto traces = std::make_shared<std::array<Trace, 2>>();
     g.watch = [&ctx, pictured] { return ctx.model.wiredKey() + pictured->key(); };
+    g.animate = [&ctx] { return ctx.model.sounding(); };
     g.onPaint = [&ctx, pictured, traces](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const Pictures& now = pictured->now();
@@ -374,6 +376,7 @@ std::unique_ptr<Page> shimmerPage(Context& ctx, std::shared_ptr<Pictured> pictur
     g.watch = [&ctx, pictured] {
         return ctx.model.wiredKey() + pictured->key() + ctx.model.get(ParamId::shimmerShift) * 5.0f;
     };
+    g.animate = [&ctx] { return ctx.model.sounding(); };
     g.onPaint = [&ctx, pictured, trace](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const Pictures& now = pictured->now();
@@ -432,9 +435,9 @@ std::unique_ptr<Page> tonePage(Context& ctx, std::shared_ptr<Pictured> pictured)
     auto& g = p.display();
     g.setInsets(36.0f, 24.0f, 12.0f, 20.0f);
 
-    // Handle 1: Low Cut (Mono Below) x Transient Shield
+    // Handle 1: Low Cut (Mono Below)
     {
-        auto h = hba::kit::handle(ctx.model, "Low Cut", ParamId::lowCut, ParamId::shield);
+        auto h = hba::kit::handleX(ctx.model, "Low Cut", ParamId::lowCut);
         h.follow = true;
         h.place = [&ctx, pictured](bool played) {
             const Pictures& now = played ? pictured->now() : pictured->rest();
@@ -452,15 +455,14 @@ std::unique_ptr<Page> tonePage(Context& ctx, std::shared_ptr<Pictured> pictured)
     {
         auto h = hba::kit::handle(ctx.model, "High Damp", ParamId::highCut, ParamId::tilt);
         h.follow = true;
-        h.place = [&ctx, pictured](bool played) {
+        h.place = [pictured](bool played) {
             const Pictures& now = played ? pictured->now() : pictured->rest();
-            const float db = static_cast<float>(wetToneDb(
-                now.highCutHz, played ? ctx.model.playedParams() : ctx.model.restParams(), ctx.model.sampleRate()));
-            return visage::Point{kFreqAxis.unit(static_cast<float>(now.highCutHz)), dbUnit(db)};
+            return visage::Point{kFreqAxis.unit(static_cast<float>(now.highCutHz)),
+                                 dbUnit(static_cast<float>(now.tiltDb))};
         };
         h.pick = [&ctx](visage::Point u) {
             const double hz = std::clamp(static_cast<double>(kFreqAxis.value(u.x)), 800.0, 20000.0);
-            const double tilt = std::clamp((static_cast<double>(u.y) - 0.5) * 24.0, -12.0, 12.0);
+            const double tilt = std::clamp(static_cast<double>(Axis{kFloorDb, kCeilingDb}.value(u.y)), -12.0, 12.0);
             ctx.model.set(ParamId::highCut, ctx.model.throughRoutes(ParamId::highCut, hz));
             ctx.model.set(ParamId::tilt, ctx.model.throughRoutes(ParamId::tilt, tilt));
         };
@@ -469,6 +471,7 @@ std::unique_ptr<Page> tonePage(Context& ctx, std::shared_ptr<Pictured> pictured)
 
     const auto traces = std::make_shared<std::array<Trace, 3>>();
     g.watch = [&ctx, pictured] { return ctx.model.wiredKey() + pictured->key(); };
+    g.animate = [&ctx] { return ctx.model.sounding(); };
     g.onPaint = [&ctx, pictured, traces](visage::Canvas& canvas, Graph& graph) {
         const Pictures& now = pictured->now();
         hba::kit::drawGrid(canvas, graph, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz),
@@ -593,8 +596,7 @@ class LevelPicture final : public visage::Frame, public Live {
                       static_cast<double>(gr), v.latencySamples, 1000.0 * v.latencySamples / rate, rate / 1000.0);
         caps(canvas, ctx_, buf, 0.0f, ctx_.px(210.0f), ctx_.px(12.0f), 0.55f, 8.5f);
         caps(canvas, ctx_,
-             limiting ? "LIMITER ON: LOOK-AHEAD PEAK LIMITER AT THE CEILING"
-                      : "LIMITER OFF: SOFT CLIP SAFETY FROM +6 DBFS",
+             limiting ? "LIMITER ON: LOOK-AHEAD PEAK LIMITER AT THE CEILING" : "LIMITER OFF: DIRECT OUTPUT HEADROOM",
              0.0f, ctx_.px(230.0f), ctx_.px(12.0f), 0.4f, 8.5f);
     }
 
@@ -671,8 +673,7 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
 
 class Deck final : public hba::kit::DeckPages<Panel> {
   public:
-    explicit Deck(Context& ctx) : DeckPages(ctx) {
-        auto pictured = std::make_shared<Pictured>(ctx);
+    Deck(Context& ctx, std::shared_ptr<Pictured> pictured) : DeckPages(ctx) {
         addPage(envelopePage(ctx, pictured));
         addPage(spacePage(ctx, pictured));
         addPage(shimmerPage(ctx, pictured));
@@ -707,6 +708,8 @@ class Deck final : public hba::kit::DeckPages<Panel> {
 
 } // namespace
 
-std::unique_ptr<Panel> makeDeck(Context& context) { return std::make_unique<Deck>(context); }
+std::unique_ptr<Panel> makeDeck(Context& context, std::shared_ptr<Pictured> pictured) {
+    return std::make_unique<Deck>(context, std::move(pictured));
+}
 
 } // namespace ap::ui

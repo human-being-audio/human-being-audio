@@ -18,22 +18,6 @@
 namespace {
 std::unique_ptr<pf::PluginProcessor> makeProcessor() { return std::make_unique<pf::PluginProcessor>(); }
 
-void feed(pf::PluginProcessor& proc, int blocks, float level = 0.35f) {
-    juce::AudioBuffer<float> audio(2, 256);
-    juce::MidiBuffer midi;
-    static int at = 0;
-    for (int b = 0; b < blocks; ++b) {
-        for (int i = 0; i < 256; ++i) {
-            const float t = static_cast<float>(at++) / 48000.0f;
-            const float v = level * std::sin(2.0f * 3.14159265f * 110.0f * t) +
-                            0.6f * level * std::sin(2.0f * 3.14159265f * 880.0f * t);
-            audio.setSample(0, i, v);
-            audio.setSample(1, i, v);
-        }
-        proc.processBlock(audio, midi);
-    }
-}
-
 float playedNow(pf::PluginProcessor& proc, pf::ParamId id) {
     pf::ui::Visuals visuals;
     proc.analysis.update(visuals, 0.016f);
@@ -427,7 +411,6 @@ TEST_CASE("The plugin's latency is the engine's: an impulse through the dry path
     if (auto* lock = proc->state.getParameter("subLock"))
         lock->setValueNotifyingHost(0.0f);
     proc->prepareToPlay(48000.0, 512);
-    feed(*proc, 0);
     juce::AudioBuffer<float> buf(2, 512);
     juce::MidiBuffer midi;
     for (int b = 0; b < 4; ++b) { // let the mix settle at dry
@@ -490,7 +473,7 @@ TEST_CASE("A session Pole Field 1.1.3 saved plays its lanes as routes", "[plugin
         }
         CHECK(p.macroNames() == preset->macroNames);
         CHECK(p.curves.all() == preset->curves);
-        CHECK(p.imprint.label() == "Old Sample");
+        CHECK(p.imprint.slotLabel(0) == "Old Sample");
         CHECK(p.imprint.get() == preset->imprint);
         CHECK(p.presets.currentName() == "Old Lanes");
     };

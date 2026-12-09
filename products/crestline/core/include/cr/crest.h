@@ -18,6 +18,7 @@
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/svf.h>
+#include <hba/dsp/svf_response.h>
 
 #include <algorithm>
 #include <array>
@@ -285,15 +286,11 @@ inline double lr4ThreeBandMag(double hz, double lowXover, double highXover, int 
     return std::abs(hpLo * hpHi);
 }
 
-// Exact static clipper transfer curve shared between Stage 3 and the Clip Transfer Graph.
-// `x` is linear input amplitude; returns clipped linear amplitude.
-inline double evalClipTransfer(double x, ClipMode mode, double driveDb, double threshDb,
-                               double knee01) noexcept CR_NONBLOCKING {
-    const double drive = hba::dsp::dbToGain(std::clamp(std::isfinite(driveDb) ? driveDb : 0.0, 0.0, 24.0));
-    const double thresh =
-        std::max(hba::dsp::dbToGain(std::clamp(std::isfinite(threshDb) ? threshDb : -1.0, -18.0, 0.0)), 0.05);
+// Exact static clipper transfer curve using precomputed linear drive/threshold (zero per-sample pow).
+inline double evalClipTransferLinear(double x, ClipMode mode, double driveLin, double threshLin, double invThresh,
+                                     double knee01) noexcept CR_NONBLOCKING {
     const double knee = std::clamp(std::isfinite(knee01) ? knee01 : 0.35, 0.0, 1.0);
-    const double u = (x * drive) / thresh;
+    const double u = (x * driveLin) * invThresh;
 
     double yNorm = u;
     switch (mode) {
@@ -322,7 +319,17 @@ inline double evalClipTransfer(double x, ClipMode mode, double driveDb, double t
         break;
     }
     }
-    return yNorm * thresh;
+    return yNorm * threshLin;
+}
+
+// Exact static clipper transfer curve shared between Stage 3 and the Clip Transfer Graph.
+// `x` is linear input amplitude; returns clipped linear amplitude.
+inline double evalClipTransfer(double x, ClipMode mode, double driveDb, double threshDb,
+                               double knee01) noexcept CR_NONBLOCKING {
+    const double drive = hba::dsp::dbToGain(std::clamp(std::isfinite(driveDb) ? driveDb : 0.0, 0.0, 24.0));
+    const double thresh =
+        std::max(hba::dsp::dbToGain(std::clamp(std::isfinite(threshDb) ? threshDb : -1.0, -18.0, 0.0)), 0.05);
+    return evalClipTransferLinear(x, mode, drive, thresh, 1.0 / thresh, knee01);
 }
 
 // Exact static limiter transfer curve (output dBFS for steady-state input `inDb`).
@@ -331,32 +338,7 @@ inline double limiterTransferDb(double inDb, double ceilingDb) noexcept CR_NONBL
     return std::min(inDb, ceil);
 }
 
-// Exact TPT bilinear 1st-order tilt EQ pivoted at 1 kHz (0.000 dB at 1 kHz, +/-0.5*tiltDb at extremes).
-struct TiltCoefs {
-    double g = 0.0;
-    double lowGain = 1.0;
-    double highGain = 1.0;
-
-    static TiltCoefs make(double tiltDb, double sampleRate) noexcept CR_NONBLOCKING {
-        const double sr = std::max(sampleRate, 8000.0);
-        const double db = std::clamp(std::isfinite(tiltDb) ? tiltDb : 0.0, -6.0, 6.0);
-        const double a = hba::dsp::dbToGain(0.5 * db);
-        const double gPivot = std::tan(hba::dsp::kPi * std::min(1000.0, 0.45 * sr) / sr);
-        const double gEff = gPivot * std::max(a, 1.0e-6);
-        return {gEff / (1.0 + gEff), 1.0 / std::max(a, 1.0e-6), a};
-    }
-};
-
-struct TiltState {
-    double s = 0.0;
-    void reset() noexcept CR_NONBLOCKING { s = 0.0; }
-    double process(const TiltCoefs& c, double x) noexcept CR_NONBLOCKING {
-        const double v = (x - s) * c.g;
-        const double lp = v + s;
-        s = lp + v;
-        const double hp = x - lp;
-        return c.lowGain * lp + c.highGain * hp;
-    }
-};
+using TiltCoefs = hba::dsp::response::TiltCoefs;
+using TiltState = hba::dsp::response::TiltState;
 
 } // namespace cr::law

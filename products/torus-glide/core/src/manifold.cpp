@@ -264,12 +264,16 @@ std::complex<double> filterResponse(const Params& played, double hz, double samp
     return filterResponse(filterCoefs(played, sampleRate > 1000.0 ? sampleRate : 48000.0), hz, sampleRate);
 }
 
-Crossover crossoverResponse(const Params& played, double hz, double sampleRate) noexcept {
+Crossover crossoverResponse(const hba::dsp::SvfCoefs& c, double hz, double sampleRate) noexcept {
     const double sr = sampleRate > 1000.0 ? sampleRate : 48000.0;
-    const auto c = hba::dsp::butterworth(static_cast<double>(played[ParamId::subCutoff]), sr);
     const Complex lo = svfLow(c, hz, sr);
     const Complex hi = svfHigh(c, hz, sr);
     return {lo * lo, hi * hi};
+}
+
+Crossover crossoverResponse(const Params& played, double hz, double sampleRate) noexcept {
+    const double sr = sampleRate > 1000.0 ? sampleRate : 48000.0;
+    return crossoverResponse(hba::dsp::butterworth(static_cast<double>(played[ParamId::subCutoff]), sr), hz, sr);
 }
 
 } // namespace tg::manifold

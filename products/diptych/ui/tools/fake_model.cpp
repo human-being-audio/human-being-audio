@@ -45,12 +45,8 @@ void FakeModel::refreshVisuals() {
         left_[static_cast<std::size_t>(i)] = playing_ ? material_[at * 2] : 0.0f;
         right_[static_cast<std::size_t>(i)] = playing_ ? material_[at * 2 + 1] : 0.0f;
     }
-    if (playing_) {
+    if (playing_)
         cursor_ = (cursor_ + kFrame) % frames;
-        recent_.insert(recent_.end(), left_.begin(), left_.end());
-        if (recent_.size() > 32768)
-            recent_.erase(recent_.begin(), recent_.end() - 32768);
-    }
     const Transport transport{kBpm, ppq_, true};
     engine_->process(params_, transport, left_.data(), right_.data(), kFrame);
     ppq_ += kBpm / 60.0 * kFrame / kRate;
@@ -69,7 +65,6 @@ void FakeModel::refreshVisuals() {
     for (int b = 0; b < Visuals::kSpectrumBands; ++b) {
         const float t = static_cast<float>(b) / static_cast<float>(Visuals::kSpectrumBands - 1);
         visuals_.inputSpectrumDb[static_cast<std::size_t>(b)] = toDb(level) - 12.0f - 30.0f * t;
-        visuals_.spectrumDb[static_cast<std::size_t>(b)] = toDb(std::max(e.outPeakL, e.outPeakR)) - 12.0f - 30.0f * t;
     }
     invalidateRest();
 }

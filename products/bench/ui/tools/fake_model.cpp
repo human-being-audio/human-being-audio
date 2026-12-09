@@ -257,7 +257,6 @@ void FakeModel::redo() {
 
 void FakeModel::compute() {
     visuals_.sounding = sounding_;
-    visuals_.bpm = 128.0;
     visuals_.sampleRate = 48000.0;
     const int fft = stftSizeFor(params_);
     const int os = oversampleFactorFor(params_);
@@ -265,7 +264,7 @@ void FakeModel::compute() {
     const int osLat = os == 4 ? 5 : (os == 2 ? 4 : 0);
     visuals_.latencySamples = fft + osLat + 99;
 
-    const double beats = time_ * (visuals_.bpm / 60.0);
+    const double beats = time_ * (128.0 / 60.0);
     LaneClock clk{};
     clk.hostPpq = beats;
     clk.notePpq = beats;
@@ -326,7 +325,6 @@ void FakeModel::compute() {
                        : 0.0f;
     }
 
-    visuals_.laneEnv = {static_cast<float>(envA), static_cast<float>(envB), static_cast<float>(envC)};
     visuals_.laneLevel = {
         static_cast<float>(envA * hba::dsp::dbToGain(static_cast<double>(params_[ParamId::laneAGain])) *
                            (params_.on(ParamId::laneAMute) ? 0.0 : 1.0)),
@@ -386,13 +384,8 @@ void FakeModel::compute() {
         }
     }
 
-    LutAdaa2Table table;
-    table.build(lutCurve_);
     const double probeIn = sounding_ ? (0.62 * std::sin(time_ * 3.7)) : 0.0;
     visuals_.lutProbeIn = static_cast<float>(probeIn);
-    visuals_.lutProbeOut = static_cast<float>(table.eval(probeIn));
-    visuals_.centroidFollow = static_cast<float>(src[ModSource::centroid]);
-    visuals_.fluxFollow = static_cast<float>(src[ModSource::flux]);
     visuals_.peakDbLeft = sounding_ ? -6.4f : -100.0f;
     visuals_.peakDbRight = sounding_ ? -6.8f : -100.0f;
     visuals_.rms = sounding_ ? 0.36f : 0.0f;

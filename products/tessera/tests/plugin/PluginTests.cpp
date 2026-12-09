@@ -87,7 +87,9 @@ TEST_CASE("Tessera state recalls parameters, routes, curves, MPE, renderQuality,
     REQUIRE(p2->renderQuality.step() == 2);
     REQUIRE(p2->samples.hasSample());
     REQUIRE(p2->samples.name() == "TestTone");
-    REQUIRE(p2->samples.uiTerrain().cellCount >= 16);
+    const auto snap = p2->samples.uiTerrainSnapshot();
+    REQUIRE(snap != nullptr);
+    REQUIRE(snap->cellCount >= 16);
 }
 
 TEST_CASE("Tessera MIDI Learn refuses CC1, CC64, CC74 and learns musical controls cleanly", "[plugin]") {
@@ -163,4 +165,84 @@ TEST_CASE("Tessera PluginEditor constructs and destroys cleanly", "[plugin]") {
     REQUIRE(ed != nullptr);
     REQUIRE(ed->getWidth() > 400);
     REQUIRE(ed->getHeight() > 300);
+}
+
+TEST_CASE("Tessera HostPrograms, Undo/Redo, A/B and MPE member bend work end-to-end", "[plugin]") {
+    GuiSession s;
+    auto& proc = *s.proc;
+    ts::PluginModel model(proc);
+
+    // HostPrograms expose factory bank and switch cleanly.
+    REQUIRE(proc.getNumPrograms() >= 1);
+    REQUIRE_FALSE(proc.getProgramName(0).isEmpty());
+    if (proc.getNumPrograms() > 1) {
+        proc.setCurrentProgram(1);
+        REQUIRE(proc.getCurrentProgram() == 1);
+    }
+
+    // No-op gesture drops cleanly; real gesture pushes Undo/Redo; A/B swaps independent slots.
+    const float startCut = model.get(ts::ParamId::filterCutoff);
+    const bool hadUndo = model.canUndo();
+    model.begin(ts::ParamId::filterCutoff);
+    model.end(ts::ParamId::filterCutoff);
+    REQUIRE(model.canUndo() == hadUndo);
+
+    model.begin(ts::ParamId::filterCutoff);
+    model.set(ts::ParamId::filterCutoff, 620.0f);
+    model.end(ts::ParamId::filterCutoff);
+    REQUIRE(model.canUndo());
+    model.undo();
+    REQUIRE(std::abs(model.get(ts::ParamId::filterCutoff) - startCut) < 2.0f);
+    model.redo();
+    REQUIRE(std::abs(model.get(ts::ParamId::filterCutoff) - 620.0f) < 2.0f);
+
+    model.toggleAB();
+    REQUIRE(model.isSlotB());
+    model.begin(ts::ParamId::filterCutoff);
+    model.set(ts::ParamId::filterCutoff, 3400.0f);
+    model.end(ts::ParamId::filterCutoff);
+    model.toggleAB();
+    REQUIRE_FALSE(model.isSlotB());
+    REQUIRE(std::abs(model.get(ts::ParamId::filterCutoff) - 620.0f) < 2.0f);
+
+    // MPE member-channel bend uses ±48 st member range instead of ±2 st master bendRange.
+    proc.mpe.set(true);
+    auto setP = [&](ts::ParamId id, float val) {
+        model.begin(id);
+        model.set(id, val);
+        model.end(id);
+    };
+    setP(ts::ParamId::bendRange, 0.0f); // ±2 st master
+    setP(ts::ParamId::filterCutoff, 20.0f);
+    setP(ts::ParamId::filterEnvAmt, 0.0f);
+    setP(ts::ParamId::haloMix, 0.0f);
+    setP(ts::ParamId::subLevel, 1.0f);
+    setP(ts::ParamId::subOctave, static_cast<float>(ts::SubOctave::down)); // note 48 -> 65.4 Hz; +12 st -> 130.8 Hz
+    setP(ts::ParamId::ampAttack, 1.0f);
+
+    juce::AudioBuffer<float> buf(2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(2, 48, 0.9f), 0);
+    midi.addEvent(juce::MidiMessage::pitchWheel(2, 10240), 0); // +0.25 full wheel = +12 st in 48-st MPE
+    proc.processBlock(buf, midi);
+    for (int b = 0; b < 12; ++b) {
+        midi.clear();
+        proc.processBlock(buf, midi);
+    }
+    int crossings = 0;
+    float prev = 0.0f;
+    for (int b = 0; b < 24; ++b) {
+        midi.clear();
+        proc.processBlock(buf, midi);
+        const float* l = buf.getReadPointer(0);
+        for (int i = 0; i < 256; ++i) {
+            if (prev <= 0.0f && l[i] > 0.0f)
+                ++crossings;
+            prev = l[i];
+        }
+    }
+    const double estHz = static_cast<double>(crossings) * 48000.0 / (24.0 * 256.0);
+    INFO("Measured MPE +12 st bent sub frequency: " << estHz << " Hz (expected ~130.8 Hz, vs ~67 Hz if ±2 st)");
+    REQUIRE(estHz > 110.0);
+    REQUIRE(estHz < 155.0);
 }

@@ -403,6 +403,7 @@ void normalise(Song& song) {
         p.rate = rate < 0.75f ? 0.5f : (rate > 1.5f ? 2.0f : 1.0f);
         p.midiChannel = std::clamp(p.midiChannel, 0, 16);
     }
+    // Deserialised songs allow a wider range than the UI/host tempo parameter (60..200 BPM).
     song.bpm = std::clamp(std::isfinite(song.bpm) ? song.bpm : 122.0, 40.0, 220.0);
     song.grooveMask &= 0x0Fu;
     song.humanize = std::clamp(std::isfinite(song.humanize) ? song.humanize : 0.0f, 0.0f, 1.0f);

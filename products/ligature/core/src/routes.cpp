@@ -506,7 +506,7 @@ std::vector<Chord> eightBarChords(RouteId id, Key from, Key to) {
             styledChord(T + 8, Quality::maj7, 4.0f, -1, kOpen),
             styledChord(T + 5, Quality::m7, 4.0f, -1, kD2),
             styledChord(T + (maj ? 5 : 8), Quality::maj7, 4.0f, -1, kD2),
-            styledChord(T + (maj ? 2 : 2), maj ? Quality::m7 : Quality::hdim, 4.0f, -1, kD2),
+            styledChord(T + 2, maj ? Quality::m7 : Quality::hdim, 4.0f, -1, kD2),
             styledChord(T + 7, Quality::sus4, 4.0f, -1, kOpen),
             styledChord(T + 7, maj ? Quality::d13 : Quality::d7b9, 4.0f, -1, kD2),
         };
@@ -534,7 +534,7 @@ std::vector<Chord> eightBarChords(RouteId id, Key from, Key to) {
             styledChord(T + (maj ? 2 : 5), Quality::m7, 4.0f, T + 7, kOpen),
             styledChord(T + (maj ? 5 : 8), Quality::maj7, 4.0f, T + 7, kD2),
             styledChord(T + 7, Quality::sus4, 4.0f, T + 7, kD2),
-            styledChord(T + (maj ? 5 : 5), maj ? Quality::maj7 : Quality::m7, 4.0f, T + 7, kD2),
+            styledChord(T + 5, maj ? Quality::maj7 : Quality::m7, 4.0f, T + 7, kD2),
             styledChord(T + (maj ? 2 : 8), maj ? Quality::m7 : Quality::maj7, 4.0f, T + 7, kD2),
             styledChord(T + 7, Quality::sus4, 4.0f, T + 7, kOpen),
             styledChord(T + 7, maj ? Quality::d13 : Quality::d7, 4.0f, T + 7, kD2),

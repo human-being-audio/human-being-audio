@@ -45,7 +45,8 @@ int main(int argc, char** argv) {
 
     try {
         if (onlyProduct.empty()) {
-            std::cout << "Rendering Human Being Audio Studio Showcase (48 clips)...\n";
+            std::cout << "Rendering Human Being Audio Studio Showcase (" << (std::size(kProducts) * 6)
+                      << " clips)...\n";
             for (const auto& product : kProducts)
                 product.render(repoRoot, outDir);
         } else {

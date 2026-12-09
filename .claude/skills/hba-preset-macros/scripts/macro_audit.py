@@ -202,7 +202,6 @@ def audit_preset(path: pathlib.Path, args, pool) -> dict:
     phrase = phrase_for(preset.get("category", ""), args.phrase)
     names = list(preset.get("macroNames", []))
     keys = [args.key.format(k=k) for k in range(1, args.macros + 1)]
-    work = tempfile.mkdtemp(prefix="macro-audit-")
 
     def values_of(p: dict) -> dict:
         if not args.params_key:
@@ -220,7 +219,7 @@ def audit_preset(path: pathlib.Path, args, pool) -> dict:
         return v
 
     rest_values = {k: 0.0 for k in keys}
-    jobs = {"rest": variant(rest_values), "as-is": preset}
+    jobs = {"rest": variant(rest_values)}
     for i, k in enumerate(keys):
         for travel in (0.5, 1.0):
             jobs[(i, travel)] = variant({**rest_values, k: travel})
@@ -228,9 +227,11 @@ def audit_preset(path: pathlib.Path, args, pool) -> dict:
         old = pathlib.Path(args.baseline) / path.name
         if old.exists():
             jobs["baseline"] = json.loads(old.read_text())
-    futures = {key: pool.submit(render, (args.baseline_render or args.render) if key == "baseline" else args.render,
-                                p, phrase, work) for key, p in jobs.items()}
-    renders = {key: f.result() for key, f in futures.items()}
+            jobs["as-is"] = preset
+    with tempfile.TemporaryDirectory(prefix="macro-audit-") as work:
+        futures = {key: pool.submit(render, (args.baseline_render or args.render) if key == "baseline" else args.render,
+                                    p, phrase, work) for key, p in jobs.items()}
+        renders = {key: f.result() for key, f in futures.items()}
     rest = renders["rest"]
 
     report = {"preset": path.name, "phrase": phrase, "problems": [], "macros": [],
@@ -282,10 +283,6 @@ def audit_preset(path: pathlib.Path, args, pool) -> dict:
             fails.append(f"drops the level {full['rms']:.1f} dB")
         report["macros"].append({"slot": i + 1, "name": name, "half": half, "full": full, "late": late,
                                  "fails": fails})
-    try:
-        os.rmdir(work)
-    except OSError:
-        pass
     return report
 
 

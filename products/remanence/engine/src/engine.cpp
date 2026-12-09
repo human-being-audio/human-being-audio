@@ -7,6 +7,7 @@
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/note_stack.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/random.h>
 #include <hba/dsp/scattering.h>
@@ -27,37 +28,6 @@ namespace {
 constexpr double kActiveThreshold = 1.0e-4; // -80 dBFS
 constexpr double kActiveHoldSeconds = 0.35;
 
-struct NoteStack {
-    std::array<int, 16> notes{};
-    int count = 0;
-
-    void reset() noexcept RM_NONBLOCKING { count = 0; }
-
-    void push(int note) noexcept RM_NONBLOCKING {
-        erase(note);
-        if (count < static_cast<int>(notes.size())) {
-            notes[static_cast<std::size_t>(count++)] = note;
-        } else {
-            for (int i = 1; i < count; ++i)
-                notes[static_cast<std::size_t>(i - 1)] = notes[static_cast<std::size_t>(i)];
-            notes[static_cast<std::size_t>(count - 1)] = note;
-        }
-    }
-
-    void erase(int note) noexcept RM_NONBLOCKING {
-        for (int i = 0; i < count; ++i) {
-            if (notes[static_cast<std::size_t>(i)] == note) {
-                for (int j = i + 1; j < count; ++j)
-                    notes[static_cast<std::size_t>(j - 1)] = notes[static_cast<std::size_t>(j)];
-                --count;
-                return;
-            }
-        }
-    }
-
-    int top() const noexcept RM_NONBLOCKING { return count > 0 ? notes[static_cast<std::size_t>(count - 1)] : 60; }
-};
-
 } // namespace
 
 struct Engine::Impl {
@@ -71,7 +41,7 @@ struct Engine::Impl {
     hba::dsp::LaneClock tickClock{};
 
     // MIDI expression & playable MIDI Door
-    NoteStack notes{};
+    hba::dsp::NoteStack notes{};
     int lastNote = 60;
     bool noteGate = false;
     double targetNote = 60.0;
@@ -118,8 +88,7 @@ struct Engine::Impl {
     hba::dsp::Lr4Split loopSubSplitL{}, loopSubSplitR{};
     hba::dsp::PassiveEnergyTank energyTank{};
     hba::dsp::KroneckerScattering4 scatter4{};
-    double dcInL = 0.0, dcOutL = 0.0, dcInR = 0.0, dcOutR = 0.0;
-    double dcCoef = 0.999;
+    hba::dsp::DcBlocker dcL{}, dcR{};
 
     // Guardrails: Mono Sub Anchor, pure-wet Transient Shield, Envelope Follower, Look-Ahead Limiter
     hba::dsp::Lr4Split drySubSplitL{}, drySubSplitR{};
@@ -147,6 +116,12 @@ struct Engine::Impl {
     double smDuck = 0.20;
     double smShield = 0.25;
     std::array<double, kHeadCount> smHeadLvl{0.85, 0.65, 0.45, 0.30};
+    std::array<double, kHeadCount> smPanL{0.7071, 0.7071, 0.7071, 0.7071};
+    std::array<double, kHeadCount> smPanR{0.7071, 0.7071, 0.7071, 0.7071};
+    std::array<double, kHeadCount> targetPanL{0.7071, 0.7071, 0.7071, 0.7071};
+    std::array<double, kHeadCount> targetPanR{0.7071, 0.7071, 0.7071, 0.7071};
+    double smInvNorm = 1.0, targetInvNorm = 1.0;
+    double smoothFastCoef = 0.002, rmsCoef = 0.0005;
     double smDryG = 0.84, smWetG = 0.54;
     double targetDryG = 0.84, targetWetG = 0.54;
     double smInGain = 1.0, smOutGain = 1.0, smCeiling = 0.944;
@@ -187,7 +162,10 @@ struct Engine::Impl {
     void prepare(double sampleRate) {
         sr = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         dt = 1.0 / sr;
-        dcCoef = std::exp(-hba::dsp::kTwoPi * 8.0 * dt);
+        dcL.prepare(8.0, sr);
+        dcR.prepare(8.0, sr);
+        smoothFastCoef = hba::dsp::onePoleCoef(0.012, dt);
+        rmsCoef = hba::dsp::onePoleCoef(0.040, dt);
         doorStep = 1.0 / std::max(1.0, 0.008 * sr);
         capstanCoef = hba::dsp::onePoleCoef(0.045, dt);
         brakeAtkCoef = hba::dsp::onePoleCoef(0.38, dt);
@@ -232,9 +210,21 @@ struct Engine::Impl {
     }
 
     void reset() noexcept RM_NONBLOCKING {
-        notes.reset();
+        notes.clear();
+        lastNote = 60;
         noteGate = false;
-        glidedNote = targetNote;
+        targetNote = 60.0;
+        glidedNote = 60.0;
+        bendSemitones = 0.0;
+        wheel = 0.0;
+        slide = 0.0;
+        aftertouch = 0.0;
+        freeSeconds = 0.0;
+        freePpq = 0.0;
+        noteAgeSeconds = 0.0;
+        noteAgeQuarters = 0.0;
+        releaseNotePpq = -1.0;
+        noteSeed = 1u;
         busTapeL.reset();
         busTapeR.reset();
         loopTapeL.reset();
@@ -246,6 +236,9 @@ struct Engine::Impl {
         busDryDelayL.clear();
         busDryDelayR.clear();
         busSubDelay.clear();
+        lastFluxH = 0.0;
+        lastFluxM = 0.0;
+        lastCapstanDrift = 0.0;
         tapeSatEnv = 0.0;
         motorSpeed = 1.0;
         brakeDelayMs = 0.0;
@@ -277,14 +270,19 @@ struct Engine::Impl {
         energyTank.reset();
         transientSplit.reset();
         limiter.reset();
-        dcInL = dcOutL = dcInR = dcOutR = 0.0;
+        dcL.reset();
+        dcR.reset();
         envFollower = 0.0;
         smSendGate = 1.0;
         smChokeGate = 1.0;
         activeHold = 0.0;
         controlCountdown = 0;
+        sources.fill(0.0);
+        sends.fill(0.0);
         for (double& h : headRms)
             h = 0.0;
+        telemetry = TelemetrySnapshot{};
+        telemetry.sampleRate = static_cast<float>(sr);
     }
 
     void updateControl(const Params& baseParams) noexcept RM_NONBLOCKING {
@@ -320,6 +318,10 @@ struct Engine::Impl {
 
         const ModSums sums = modSums(routes, sources, sends);
         played = playedParams(baseParams, sums);
+        for (int m = 0; m < kModCount; ++m) {
+            const ParamId speedId = modParam(m, ModField::speed);
+            played[speedId] = static_cast<float>(hba::dsp::laneSpeedStep(static_cast<double>(played[speedId])));
+        }
 
         // Update formulations & filter coefficients at control rate
         const auto form = wdfFormulation(static_cast<TapeFormulation>(played.choice(ParamId::formulation)));
@@ -333,10 +335,20 @@ struct Engine::Impl {
         const double gap = static_cast<double>(played[ParamId::gapLoss]);
         const double wear = static_cast<double>(played[ParamId::wear]);
         const double tiltDb = static_cast<double>(played[ParamId::tilt]);
-        busTone.setParams(spd, bump, gap, wear, tiltDb);
         wetTone.setParams(spd, bump, gap, wear, tiltDb);
+        busTone.copyCoefsFrom(wetTone);
 
         targetHeadMs = headDelayTimesMs(played, lastBpm);
+        const double widthScale = std::min(static_cast<double>(played[ParamId::width]), 1.5);
+        double levelNorm = 0.0;
+        for (std::size_t h = 0; h < kHeadCount; ++h) {
+            const double pan = std::clamp(kHeadBasePans[h] * widthScale, -1.0, 1.0);
+            targetPanL[h] = std::sqrt(0.5 * (1.0 - pan));
+            targetPanR[h] = std::sqrt(0.5 * (1.0 + pan));
+            const double lvl = static_cast<double>(played[headLevelParam(static_cast<int>(h))]);
+            levelNorm += lvl * lvl;
+        }
+        targetInvNorm = levelNorm > 0.25 ? (1.0 / std::sqrt(levelNorm)) : 1.0;
 
         const double dubCut = std::clamp(static_cast<double>(played[ParamId::dubCutoff]), 120.0, 0.45 * sr);
         const double dubRes = std::clamp(static_cast<double>(played[ParamId::dubRes]), 0.0, 0.90);
@@ -349,7 +361,8 @@ struct Engine::Impl {
         const double subHz = std::clamp(static_cast<double>(played[ParamId::subAnchor]), 40.0, 320.0);
         subCoefs = hba::dsp::butterworth(subHz, sr);
 
-        scatter4 = hba::dsp::KroneckerScattering4::make(static_cast<double>(played[ParamId::crossFeed]));
+        if (static_cast<DubRouting>(played.choice(ParamId::routing)) == DubRouting::kronecker)
+            scatter4 = hba::dsp::KroneckerScattering4::make(static_cast<double>(played[ParamId::crossFeed]));
 
         const auto [dg, wg] = mixGains(static_cast<double>(played[ParamId::mix]));
         targetDryG = dg;
@@ -386,8 +399,8 @@ void Engine::noteOn(int midiNote) noexcept RM_NONBLOCKING {
 }
 
 void Engine::noteOff(int midiNote) noexcept RM_NONBLOCKING {
-    impl_->notes.erase(std::clamp(midiNote, 0, 127));
-    if (impl_->notes.count > 0) {
+    impl_->notes.remove(std::clamp(midiNote, 0, 127));
+    if (!impl_->notes.empty()) {
         impl_->lastNote = impl_->notes.top();
         impl_->targetNote = static_cast<double>(impl_->lastNote);
     } else if (impl_->noteGate) {
@@ -409,8 +422,11 @@ void Engine::setAftertouch(float norm01) noexcept RM_NONBLOCKING {
     impl_->aftertouch = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
 }
 void Engine::allNotesOff() noexcept RM_NONBLOCKING {
-    impl_->notes.reset();
-    impl_->noteGate = false;
+    impl_->notes.clear();
+    if (impl_->noteGate) {
+        impl_->noteGate = false;
+        impl_->releaseNotePpq = impl_->noteAgeQuarters;
+    }
 }
 
 int Engine::latencySamples() const noexcept RM_NONBLOCKING {
@@ -478,43 +494,49 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
     auto& d = *impl_;
     const double dt = d.dt;
-    const double smoothFast = hba::dsp::onePoleCoef(0.012, dt);
-    const double rmsCoef = hba::dsp::onePoleCoef(0.040, dt);
+    const double smoothFast = d.smoothFastCoef;
+    const double rmsCoef = d.rmsCoef;
 
     d.lastBpm = std::isfinite(transport.bpm) ? std::clamp(transport.bpm, 20.0, 400.0) : 172.0;
+    const double qStep = d.lastBpm / 60.0 * dt;
+
+    const bool subLock = params.flag(ParamId::subLock);
+    const bool tapeInDry = params.flag(ParamId::tapeInDry);
+    const bool limitOn = params.flag(ParamId::limit);
+    const auto routing = static_cast<DubRouting>(params.choice(ParamId::routing));
+    const auto midiMode = static_cast<MidiMode>(params.choice(ParamId::midiMode));
+    const bool freezeParam = params.flag(ParamId::freeze);
+    const bool brakeParam = params.flag(ParamId::brake);
+    const bool sendThrowParam = params.flag(ParamId::sendThrow);
+    const bool useSc =
+        (static_cast<EnvSource>(params.choice(ParamId::envSource)) == EnvSource::sidechain) && scLeft != nullptr;
+    const float* const scR = scRight != nullptr ? scRight : scLeft;
 
     double inPeakL = 0.0, inPeakR = 0.0, outPeakL = 0.0, outPeakR = 0.0;
     double minLimGain = 1.0;
     double lastDuckGain = 1.0;
 
     for (int i = 0; i < numSamples; ++i) {
+        if (transport.playing)
+            d.freePpq = transport.ppq + qStep * static_cast<double>(i);
+
         if (d.controlCountdown <= 0) {
             d.updateControl(params);
             d.controlCountdown = kControlInterval;
         }
         --d.controlCountdown;
 
-        const double qStep = d.lastBpm / 60.0 * dt;
         d.freeSeconds += dt;
         if (!transport.playing)
             d.freePpq += qStep;
-        else
-            d.freePpq = transport.ppq + qStep * static_cast<double>(i);
         d.noteAgeSeconds += dt;
         d.noteAgeQuarters += qStep;
 
         const Params& p = d.played;
-        const bool subLock = p.flag(ParamId::subLock);
-        const bool tapeInDry = p.flag(ParamId::tapeInDry);
-        const bool limitOn = p.flag(ParamId::limit);
-        const auto routing = static_cast<DubRouting>(p.choice(ParamId::routing));
-        const auto midiMode = static_cast<MidiMode>(p.choice(ParamId::midiMode));
-
-        const bool freezeNow = p.flag(ParamId::freeze) || (midiMode == MidiMode::freeze && d.noteGate);
+        const bool freezeNow = freezeParam || (midiMode == MidiMode::freeze && d.noteGate);
         const bool chokeNow = (midiMode == MidiMode::choke && d.noteGate);
-        const bool brakeNow = p.flag(ParamId::brake) || (midiMode == MidiMode::brake && d.noteGate);
-        const bool sendGateOn =
-            (midiMode == MidiMode::sendThrow) ? d.noteGate : (!p.flag(ParamId::sendThrow) || d.noteGate);
+        const bool brakeNow = brakeParam || (midiMode == MidiMode::brake && d.noteGate);
+        const bool sendGateOn = (midiMode == MidiMode::sendThrow) ? d.noteGate : (!sendThrowParam || d.noteGate);
 
         // Inertial capstan motor brake: spins down smoothly to 0 RPM while held, and immediately
         // begins relaxing brakeDelayMs back to 0 on release without hanging or overshooting.
@@ -546,7 +568,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             for (std::size_t h = 0; h < kHeadCount; ++h) {
                 d.smHeadLvl[h] = static_cast<double>(p[headLevelParam(static_cast<int>(h))]);
                 d.smHeadMs[h] = d.targetHeadMs[h];
+                d.smPanL[h] = d.targetPanL[h];
+                d.smPanR[h] = d.targetPanR[h];
             }
+            d.smInvNorm = d.targetInvNorm;
             d.smDryG = d.targetDryG;
             d.smWetG = d.targetWetG;
             d.smInGain = d.targetInGain;
@@ -569,7 +594,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             d.smHeadLvl[h] +=
                 smoothFast * (static_cast<double>(p[headLevelParam(static_cast<int>(h))]) - d.smHeadLvl[h]);
             d.smHeadMs[h] += d.capstanCoef * (d.targetHeadMs[h] - d.smHeadMs[h]);
+            d.smPanL[h] += smoothFast * (d.targetPanL[h] - d.smPanL[h]);
+            d.smPanR[h] += smoothFast * (d.targetPanR[h] - d.smPanR[h]);
         }
+        d.smInvNorm += smoothFast * (d.targetInvNorm - d.smInvNorm);
         d.smDryG += smoothFast * (d.targetDryG - d.smDryG);
         d.smWetG += smoothFast * (d.targetWetG - d.smWetG);
         d.smInGain += smoothFast * (d.targetInGain - d.smInGain);
@@ -598,10 +626,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         inPeakR = std::max(inPeakR, std::abs(inR));
 
         // Envelope follower (Input or Sidechain)
-        const bool useSc = (static_cast<EnvSource>(p.choice(ParamId::envSource)) == EnvSource::sidechain) &&
-                           scLeft != nullptr && scRight != nullptr;
         const double keyL = useSc ? (std::isfinite(scLeft[i]) ? static_cast<double>(scLeft[i]) : 0.0) : inL;
-        const double keyR = useSc ? (std::isfinite(scRight[i]) ? static_cast<double>(scRight[i]) : 0.0) : inR;
+        const double keyR = useSc ? (std::isfinite(scR[i]) ? static_cast<double>(scR[i]) : 0.0) : inR;
         const double keyEnv = std::max(std::abs(keyL), std::abs(keyR)) * d.envSensGain;
         const double envCoef = keyEnv > d.envFollower ? d.envAttackCoef : d.envReleaseCoef;
         d.envFollower += envCoef * (std::min(keyEnv, 2.0) - d.envFollower);
@@ -644,7 +670,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         double sendR = alignedDryR;
         if (d.smShield > 1.0e-4) {
             double transL = 0.0, transR = 0.0, bodyL = 0.0, bodyR = 0.0;
-            d.transientSplit.process(inL, inR, d.smShield, 0.55, transL, transR, bodyL, bodyR);
+            d.transientSplit.process(alignedDryL, alignedDryR, d.smShield, 0.55, transL, transR, bodyL, bodyR);
             const double keep = 1.0 - 0.85 * d.smShield;
             sendL = bodyL + transL * keep;
             sendR = bodyR + transR * keep;
@@ -682,7 +708,6 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         // Read all 4 fractional Hermite playback heads (compensating loopOsLat for exact 0-drift repeats)
         std::array<double, kHeadCount> hL{}, hR{};
         double tapSumL = 0.0, tapSumR = 0.0;
-        double levelNorm = 0.0;
         for (std::size_t h = 0; h < kHeadCount; ++h) {
             const double dSampL =
                 std::max(2.0, (d.smHeadMs[h] + d.brakeDelayMs + driftMsL) * 0.001 * d.sr - d.loopOsLat);
@@ -691,18 +716,13 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             hL[h] = d.ringL.read(dSampL) * d.dropoutEnv * motorGain;
             hR[h] = d.ringR.read(dSampR) * d.dropoutEnv * motorGain;
             const double lvl = d.smHeadLvl[h];
-            const double pan = std::clamp(kHeadBasePans[h] * std::min(d.smWidth, 1.5), -1.0, 1.0);
-            const double gL = lvl * std::sqrt(0.5 * (1.0 - pan));
-            const double gR = lvl * std::sqrt(0.5 * (1.0 + pan));
-            tapSumL += hL[h] * gL;
-            tapSumR += hR[h] * gR;
-            levelNorm += lvl * lvl;
+            tapSumL += hL[h] * (lvl * d.smPanL[h]);
+            tapSumR += hR[h] * (lvl * d.smPanR[h]);
             const double hMag = std::max(std::abs(hL[h]), std::abs(hR[h])) * lvl;
             d.headRms[h] += rmsCoef * (hMag - d.headRms[h]);
         }
-        const double invNorm = levelNorm > 0.25 ? (1.0 / std::sqrt(levelNorm)) : 1.0;
-        double wetL = tapSumL * invNorm * 1.15;
-        double wetR = tapSumR * invNorm * 1.15;
+        double wetL = tapSumL * d.smInvNorm * 1.15;
+        double wetR = tapSumR * d.smInvNorm * 1.15;
 
         // Dub feedback matrix across the 4 topologies
         double fbInL = 0.0, fbInR = 0.0;
@@ -773,12 +793,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         d.tapeSatEnv += (satAbs > d.tapeSatEnv ? rmsCoef * 2.0 : rmsCoef * 0.35) * (satAbs - d.tapeSatEnv);
 
         // 8 Hz DC blocker inside loop
-        const double cleanL = magL - d.dcInL + d.dcCoef * d.dcOutL;
-        d.dcInL = magL;
-        d.dcOutL = cleanL;
-        const double cleanR = magR - d.dcInR + d.dcCoef * d.dcOutR;
-        d.dcInR = magR;
-        d.dcOutR = cleanR;
+        const double cleanL = d.dcL.process(magL);
+        const double cleanR = d.dcR.process(magR);
 
         d.ringL.push(cleanL * chokeDoor);
         d.ringR.push(cleanR * chokeDoor);
@@ -833,7 +849,6 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     t.noteHeld = d.noteGate;
     t.envLevel = static_cast<float>(d.envFollower);
     t.duckGain = static_cast<float>(lastDuckGain);
-    t.sendGate = static_cast<float>(d.smSendGate);
     t.tapeFluxH = static_cast<float>(d.lastFluxH);
     t.tapeFluxM = static_cast<float>(d.lastFluxM);
     t.tapeSatLevel = static_cast<float>(std::clamp(d.tapeSatEnv, 0.0, 1.0));

@@ -225,10 +225,14 @@ class SnapshotModel final : public vl::ui::Model {
 
 // Script mode: vl-ui-snapshot --script <file> [preset.json]. The language is the kit's (hba/kit/script.h).
 int runScript(const std::string& scriptPath, SnapshotModel& model, bool saveShots) {
+    std::ifstream in(scriptPath);
+    if (!in) {
+        std::cerr << "vl-ui-snapshot: failed to open script '" << scriptPath << "'\n";
+        return 2;
+    }
     vl::ui::Editor editor(model, [] {});
     editor.shell().openOffscreen(vl::ui::kDefaultWidth, vl::ui::kDefaultHeight);
     editor.shell().advance(30);
-    std::ifstream in(scriptPath);
     hba::kit::ScriptHooks hooks;
     hooks.focus = [&editor](int page, int tab) { editor.setFocus(page, tab); };
     hooks.note = [&model](bool on) { model.note(on); };

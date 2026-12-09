@@ -28,6 +28,11 @@ class MatrixEditor final : public Panel {
           glow_(static_cast<std::size_t>(slots_)), drawn_(static_cast<std::size_t>(slots_)),
           via_(ctx.model.routesVia()) {}
 
+    ~MatrixEditor() override {
+        if (dragSlot_ >= 0)
+            context_.model.endMatrixEdit();
+    }
+
     void tick() override {
         bool moving = !primed_, anyLive = false;
         for (int i = 0; i < slots_; ++i) {
@@ -159,6 +164,8 @@ class MatrixEditor final : public Panel {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        if (dragSlot_ >= 0)
+            return; // a second button mid-drag must not nest or overwrite an open matrix edit
         if (pages() > 1 && e.position.y < px(kPager)) {
             float x = width();
             for (int pg = pages() - 1; pg >= 0; --pg) {
@@ -224,6 +231,7 @@ class MatrixEditor final : public Panel {
             context_.model.endMatrixEdit();
         } else {
             dragSlot_ = h.slot;
+            button_ = e.button_id;
             lastX_ = e.position.x;
             if (s.source == kNoSource) {
                 s.source = 1; // a bar dragged on an empty slot gives it the first source
@@ -241,6 +249,7 @@ class MatrixEditor final : public Panel {
         Route s = context_.model.route(dragSlot_);
         if (s.source != dragRoute_.source || s.dest != dragRoute_.dest) {
             dragSlot_ = -1; // the matrix was replaced underneath (a preset, an undo): let go
+            button_ = visage::kMouseButtonNone;
             context_.model.endMatrixEdit();
             return;
         }
@@ -252,10 +261,12 @@ class MatrixEditor final : public Panel {
         redraw();
     }
 
-    void mouseUp(const visage::MouseEvent&) override {
-        if (dragSlot_ >= 0)
-            context_.model.endMatrixEdit(); // a bar clicked but not moved leaves no undo step
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (dragSlot_ < 0 || (e.button_id != button_ && !e.isCancelled()))
+            return;
         dragSlot_ = -1;
+        button_ = visage::kMouseButtonNone;
+        context_.model.endMatrixEdit(); // a bar clicked but not moved leaves no undo step
     }
 
   private:
@@ -311,7 +322,7 @@ class MatrixEditor final : public Panel {
             redraw();
         };
         const Row r = row(slot);
-        menu.show(this, {r.x + (source ? r.srcX : r.dstX) - px(10.0f), r.y + r.h});
+        context_.showMenu(menu, *this, {r.x + (source ? r.srcX : r.dstX) - px(10.0f), r.y + r.h});
     }
 
     // What scales a route: none, or any source but the route's own.
@@ -336,7 +347,7 @@ class MatrixEditor final : public Panel {
             redraw();
         };
         const Row r = row(slot);
-        menu.show(this, {r.x + r.viaX - px(10.0f), r.y + r.h});
+        context_.showMenu(menu, *this, {r.x + r.viaX - px(10.0f), r.y + r.h});
     }
 
     // Where a via source stands: a macro where it is set, any other source as the engine reports it (at rest,
@@ -419,6 +430,7 @@ class MatrixEditor final : public Panel {
     std::vector<Route> drawn_;
     Hit hover_{};
     int dragSlot_ = -1;
+    visage::MouseButton button_ = visage::kMouseButtonNone;
     Route dragRoute_{}; // the route being dragged, to notice if the matrix changes underneath
     int page_ = 0;
     float lastX_ = 0.0f;

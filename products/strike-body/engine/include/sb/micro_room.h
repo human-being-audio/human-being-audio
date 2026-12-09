@@ -37,10 +37,6 @@ struct DelayBuf {
         const int i1 = (i0 - 1) & kMask;
         return buf[static_cast<std::size_t>(i0)] * (1.0 - frac) + buf[static_cast<std::size_t>(i1)] * frac;
     }
-    double readInt(int delaySamples) const noexcept HBA_NONBLOCKING {
-        const int d = std::clamp(delaySamples, 0, kSize - 2);
-        return buf[static_cast<std::size_t>((wp - 1 - d) & kMask)];
-    }
 };
 
 // A biquad with its state, for the Scoop (sb/formulas.h).

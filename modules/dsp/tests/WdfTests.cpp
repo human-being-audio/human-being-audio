@@ -43,6 +43,24 @@ TEST_CASE("WDF Series and Parallel RC circuits match exact bilinear low-pass tra
     CHECK(measure(40.0) == Catch::Approx(1.0).margin(0.01));
     CHECK(measure(kFc) == Catch::Approx(1.0 / std::sqrt(2.0)).margin(0.01));
     CHECK(measure(4.0 * kFc) < 0.30);
+    // Bilinear transform places an exact zero at Nyquist (fs/2) across the capacitor voltage.
+    CHECK(measure(0.5 * kSr) < 1.0e-12);
+
+    // Verify Capacitor current and Inductor voltage/current are non-degenerate after incident().
+    Capacitor cap;
+    cap.prepare(kC, kSr);
+    cap.incident(1.0);
+    CHECK(cap.voltage() == Catch::Approx(0.5));
+    CHECK(cap.current() == Catch::Approx(0.5 / cap.portResistance()));
+
+    Inductor ind;
+    ind.prepare(0.01, kSr);
+    ind.incident(1.0);
+    CHECK(ind.voltage() == Catch::Approx(0.5));
+    CHECK(ind.current() == Catch::Approx(0.5 / ind.portResistance()));
+    ind.incident(1.0); // steady DC incident wave -> b = -1, a = +1 -> v = 0, i = 1/R
+    CHECK(ind.voltage() == Catch::Approx(0.0).margin(1.0e-12));
+    CHECK(ind.current() == Catch::Approx(1.0 / ind.portResistance()));
 }
 
 TEST_CASE("JilesAthertonCore produces genuine ferromagnetic hysteresis remanence and stays passive", "[dsp][wdf]") {

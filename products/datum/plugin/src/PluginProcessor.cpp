@@ -14,7 +14,6 @@ namespace dt {
 
 namespace {
 const juce::String kQualityId{"quality"};
-constexpr std::array<int, 3> kOsFactors{4, 8, 16};
 } // namespace
 
 PluginProcessor::PluginProcessor()
@@ -23,13 +22,11 @@ PluginProcessor::PluginProcessor()
       clickStore([this](const ClickSample& s) { engine_.publishClickSample(s); },
                  [this] { engine_.clearClickSample(); }),
       presets(state, stateStore) {
-    for (const auto& s : kParamSpecs)
-        state.addParameterListener(std::string(s.key), this);
+    state.addParameterListener(kQualityId, this);
 }
 
 PluginProcessor::~PluginProcessor() {
-    for (const auto& s : kParamSpecs)
-        state.removeParameterListener(std::string(s.key), this);
+    state.removeParameterListener(kQualityId, this);
     cancelPendingUpdate();
 }
 
@@ -44,7 +41,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 void PluginProcessor::prepareEngine() {
     const auto qIdx =
         static_cast<std::size_t>(renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime()));
-    engine_.prepare(engineSampleRate(), blockSize_, kOsFactors[qIdx]);
+    engine_.prepare(engineSampleRate(), blockSize_, kQualityFactors[qIdx]);
     audioBundle_ = stateStore.all();
     engine_.setPatch(audioBundle_);
     setLatencySamples(engine_.latencySamples());
@@ -213,6 +210,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     clickStore.replace(std::move(sample));
     stateStore.reloadFromState();
     presets.reloadFromState();
+    resampler.invalidate();
     history = {};
 }
 

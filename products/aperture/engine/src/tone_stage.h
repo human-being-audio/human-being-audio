@@ -88,11 +88,12 @@ struct JotShelfState {
     }
 };
 
-// Zero-drift 32-bit modular fixed-point prefix-sum buffer (50% cache footprint vs uint64, >120 dB dynamic range).
-// Exact modular wraparound for boxcar widths W <= 120 samples across input range [-16, +16].
+// Zero-drift 32-bit modular fixed-point prefix-sum buffer (50% cache footprint vs uint64, >108 dB dynamic range).
+// Exact modular wraparound for boxcar widths W <= 511 samples across input range [-16, +16] (covers 192 kHz full
+// Darkness).
 class BoxcarDelayBuffer {
   public:
-    static constexpr double kScale = static_cast<double>(1U << 20);
+    static constexpr double kScale = static_cast<double>(1U << 18);
     static constexpr double kInvScale = 1.0 / kScale;
 
     void prepare(std::size_t minSamples) {

@@ -10,7 +10,7 @@ Each product card also has six short audio clips, rendered offline from the prod
   `add_subdirectory` (which leaves its plugin and tests off) and its engine library linked).
 - `python3 factory/showcase/build_showcase.py --product <slug> --keep-wav <dir>` renders, encodes
   and rewrites only that product's clips and manifest entries. A new product also goes into `SHOWCASE_PRODUCTS`
-  in `build_showcase.py` and `factory/quality/native.py` (`test_native.py` checks they match `CMakeLists.txt`). Delete MP3s whose ids changed.
+  in `factory/quality/native.py` (`build_showcase.py` imports it from there, and `test_native.py` checks it matches `CMakeLists.txt`). Delete MP3s whose ids changed.
 - Check the WAVs before committing: no level dropouts (RMS per 250 ms), sensible width, and the source audible.
   You can't listen from the desktop app, so the founder's ears are the final check; say so.
 

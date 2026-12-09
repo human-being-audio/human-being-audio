@@ -25,8 +25,17 @@ while IFS=$'\t' read -r -u 3 expect image name; do
         -e EXPECT="$expect" -e NAME="$name" -v "$repo:/repo:ro" -v "$dir:/plugins:ro" "$image" bash -c '
         set -euo pipefail
         apt-get -o Acquire::Retries=3 update -qq
-        apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends python3 > /dev/null
+        plain=(python3)
+        alternatives=()
         for choice in $PACKAGES; do
+            if [[ $choice == *"|"* ]]; then
+                alternatives+=("$choice")
+            else
+                plain+=("$choice")
+            fi
+        done
+        apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends "${plain[@]}" > /dev/null
+        for choice in "${alternatives[@]+"${alternatives[@]}"}"; do
             for package in ${choice//|/ }; do
                 if apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends "$package" > /dev/null 2>&1; then
                     continue 2

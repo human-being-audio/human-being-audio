@@ -62,8 +62,7 @@ class Engine {
     void clearNotePressures() noexcept HL_NONBLOCKING;
 
     // Low-friction mouse audition directly from the Hero Optical Prism.
-    void setTouchPlayState(bool active, float xNorm, float yNorm, int midiNote,
-                           int chordMode = 0) noexcept HL_NONBLOCKING;
+    void setTouchPlayState(bool active, int midiNote, int chordMode = 0) noexcept HL_NONBLOCKING;
 
     void process(const Params& params, const Transport& transport, const Expression& expression, float* outL,
                  float* outR, int numSamples) noexcept HL_NONBLOCKING;

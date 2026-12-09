@@ -47,7 +47,7 @@ class AdsrEnvelope {
             return 0.0;
 
         case Stage::attack: {
-            const double coef = 1.0 - std::exp(-dt / envTimeConstant(EnvStage::attack, attackSec));
+            const double coef = stageCoef(EnvStage::attack, dt, attackSec, attackSec_, attackCoef_, attackValid_);
             level_ += coef * (kEnvAttackAim - level_);
             if (level_ >= 1.0) {
                 level_ = 1.0;
@@ -57,7 +57,7 @@ class AdsrEnvelope {
         }
 
         case Stage::decay: {
-            const double coef = 1.0 - std::exp(-dt / envTimeConstant(EnvStage::decay, decaySec));
+            const double coef = stageCoef(EnvStage::decay, dt, decaySec, decaySec_, decayCoef_, decayValid_);
             level_ += coef * (sus - level_);
             if (std::abs(level_ - sus) < 1.0e-4) // -80 dB from it: the sustain stage closes the rest smoothly
                 stage_ = Stage::sustain;
@@ -66,13 +66,13 @@ class AdsrEnvelope {
 
         case Stage::sustain: {
             // Follows a moving sustain level smoothly.
-            const double coef = 1.0 - std::exp(-dt / 0.015);
-            level_ += coef * (sus - level_);
+            syncDt(dt);
+            level_ += sustainCoef_ * (sus - level_);
             return level_;
         }
 
         case Stage::release: {
-            const double coef = 1.0 - std::exp(-dt / envTimeConstant(EnvStage::release, releaseSec));
+            const double coef = stageCoef(EnvStage::release, dt, releaseSec, releaseSec_, releaseCoef_, releaseValid_);
             level_ += coef * (0.0 - level_);
             if (level_ < kVoiceFreeLevel) {
                 level_ = 0.0;
@@ -85,8 +85,37 @@ class AdsrEnvelope {
     }
 
   private:
+    void syncDt(double dt) noexcept VL_NONBLOCKING {
+        if (dt != cachedDt_) {
+            cachedDt_ = dt;
+            attackValid_ = false;
+            decayValid_ = false;
+            releaseValid_ = false;
+            sustainCoef_ = 1.0 - std::exp(-dt / 0.015);
+        }
+    }
+
+    double stageCoef(EnvStage stage, double dt, double sec, double& cachedSec, double& cachedCoef,
+                     bool& valid) noexcept VL_NONBLOCKING {
+        syncDt(dt);
+        if (!valid || sec != cachedSec) {
+            cachedSec = sec;
+            cachedCoef = 1.0 - std::exp(-dt / envTimeConstant(stage, sec));
+            valid = true;
+        }
+        return cachedCoef;
+    }
+
     Stage stage_ = Stage::idle;
     double level_ = 0.0;
+    double cachedDt_ = 0.0;
+    double sustainCoef_ = 0.0;
+    double attackSec_ = 0.0, attackCoef_ = 0.0;
+    double decaySec_ = 0.0, decayCoef_ = 0.0;
+    double releaseSec_ = 0.0, releaseCoef_ = 0.0;
+    bool attackValid_ = false;
+    bool decayValid_ = false;
+    bool releaseValid_ = false;
 };
 
 } // namespace vl::detail

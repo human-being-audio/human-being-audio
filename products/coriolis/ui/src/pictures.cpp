@@ -2,7 +2,6 @@
 #include "pictures.h"
 
 #include <hba/core/hash.h>
-#include <hba/dsp/nonlinear_mod.h>
 #include <hba/dsp/svf_response.h>
 
 #include <algorithm>
@@ -33,11 +32,9 @@ std::vector<hba::kit::GridLine> toneDbLines() {
 }
 
 namespace {
-std::uint64_t hashParams(const Params& p, double sr, double effMorph, double effSwirl) {
+std::uint64_t hashParams(const Params& p, double sr) {
     hba::core::Fnv1a h;
     h(static_cast<float>(sr));
-    h(static_cast<float>(effMorph));
-    h(static_cast<float>(effSwirl));
     h(p[ParamId::subShieldHz]);
     h(p[ParamId::subLock]);
     h(p[ParamId::filterModel]);
@@ -50,11 +47,9 @@ std::uint64_t hashParams(const Params& p, double sr, double effMorph, double eff
 }
 } // namespace
 
-Pictures Pictured::compute(const Params& p, double effMorph, double effSwirl) const {
+Pictures Pictured::compute(const Params& p) const {
     Pictures out{};
     out.sr = ctx_.model.sampleRate();
-    out.morph = effMorph;
-    out.swirl = effSwirl;
     out.subShieldHz = static_cast<double>(p[ParamId::subShieldHz]);
     out.subLock = p.on(ParamId::subLock);
     out.filterModel = static_cast<hba::dsp::FilterModel>(p.choice(ParamId::filterModel));
@@ -74,10 +69,7 @@ Pictures Pictured::compute(const Params& p, double effMorph, double effSwirl) co
                                                               out.filterShape, out.tiltDb, out.sr),
                                           static_cast<double>(kFloorDb), static_cast<double>(kCeilingDb)));
 
-        const double hpMag = std::abs(hba::dsp::response::lr4Hp(hz, out.subShieldHz, out.sr));
         const double lpMag = std::abs(hba::dsp::response::lr4Lp(hz, out.subShieldHz, out.sr));
-        out.subShieldHpDb[ui] = static_cast<float>(
-            std::clamp(20.0 * std::log10(std::max(hpMag, 1.0e-5)), static_cast<double>(kFloorDb), 6.0));
         out.subShieldLpDb[ui] = static_cast<float>(
             std::clamp(20.0 * std::log10(std::max(lpMag, 1.0e-5)), static_cast<double>(kFloorDb), 6.0));
 
@@ -89,14 +81,9 @@ Pictures Pictured::compute(const Params& p, double effMorph, double effSwirl) co
 
 const Pictures& Pictured::now() {
     const Params p = ctx_.model.playedParams();
-    const auto& eng = ctx_.model.visuals().engine;
-    const double effMorph =
-        ctx_.model.sounding() ? static_cast<double>(eng.effectiveMorph) : static_cast<double>(p[ParamId::morph]);
-    const double effSwirl =
-        ctx_.model.sounding() ? static_cast<double>(eng.effectiveSwirl) : static_cast<double>(p[ParamId::swirl]);
-    const std::uint64_t h = hashParams(p, ctx_.model.sampleRate(), effMorph, effSwirl);
+    const std::uint64_t h = hashParams(p, ctx_.model.sampleRate());
     if (!nowValid_ || h != nowHash_) {
-        now_ = compute(p, effMorph, effSwirl);
+        now_ = compute(p);
         nowHash_ = h;
         nowValid_ = true;
     }
@@ -105,10 +92,9 @@ const Pictures& Pictured::now() {
 
 const Pictures& Pictured::rest() {
     const Params& p = ctx_.model.restParams();
-    const std::uint64_t h = hashParams(p, ctx_.model.sampleRate(), static_cast<double>(p[ParamId::morph]),
-                                       static_cast<double>(p[ParamId::swirl]));
+    const std::uint64_t h = hashParams(p, ctx_.model.sampleRate());
     if (!restValid_ || h != restHash_) {
-        rest_ = compute(p, static_cast<double>(p[ParamId::morph]), static_cast<double>(p[ParamId::swirl]));
+        rest_ = compute(p);
         restHash_ = h;
         restValid_ = true;
     }

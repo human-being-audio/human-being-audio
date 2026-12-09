@@ -97,7 +97,6 @@ def node_info(p: dict, key: str) -> dict:
 
 def build_macros(preset: dict, non_macro_count: int) -> tuple[list[str], list[dict]]:
     p = preset["params"]
-    topo = str(p.get("topology", "Dual"))
     morph = float(p.get("morph", 0.25))
     swirl = float(p.get("swirl", 0.30))
     fb_b2a = float(p.get("fbBtoA", 0.0))
@@ -109,7 +108,6 @@ def build_macros(preset: dict, non_macro_count: int) -> tuple[list[str], list[di
     drive = float(p.get("drive", 0.0))
     duck = float(p.get("duck", 0.0))
     mix = float(p.get("mix", 0.50))
-    sub_hz = float(p.get("subShieldHz", 110.0))
 
     nodes = [node_info(p, k) for k in NODE_KEYS]
     active = [n for n in nodes if n["level"] > 0.05]
@@ -118,7 +116,6 @@ def build_macros(preset: dict, non_macro_count: int) -> tuple[list[str], list[di
     hero1 = active[0]
     hero2 = active[1] if len(active) > 1 else nodes[1]
     hero2_is_live = len(active) > 1
-    space_node = next((n for n in reversed(active) if n["engine"] in ("Non-Lin Halo", "Vortex", "Micro-Pitch")), active[-1])
 
     budget = (MAX_SLOTS - MIN_FREE_SLOTS) - non_macro_count
     used: set[str] = set()
@@ -300,7 +297,6 @@ def build_macros(preset: dict, non_macro_count: int) -> tuple[list[str], list[di
     add_group(g7)
 
     # Macro 8: Space & Wet/Dry Blend (loudness-balanced across active space layer)
-    ks = space_node["key"]
     if mix >= 0.55:
         names.append(pick("Dry", used, ["Front", "Close", "Tight"]))
         g8 = [

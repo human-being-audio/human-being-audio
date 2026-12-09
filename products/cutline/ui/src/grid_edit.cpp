@@ -36,10 +36,6 @@ Cell fillCellOf(const ResolvedStep& step) noexcept {
     return cell;
 }
 
-float heightFraction(Layer layer) noexcept {
-    return layer == Layer::core ? 1.0f : (layer == Layer::detail ? 0.44f : 0.72f);
-}
-
 View resolveView(const GrooveState& groove, int scene, float density, float dynamics, int liveFillBar,
                  float velocity) noexcept {
     const auto idx = static_cast<std::size_t>(std::clamp(scene, 0, kSceneCount - 1));
@@ -93,13 +89,6 @@ Step* stepAt(Pattern& pattern, bool fillView, int lane, int step) noexcept {
 
 int brushVelocity(Layer layer) noexcept { return layer == Layer::core ? 112 : (layer == Layer::detail ? 64 : 96); }
 
-bool toggleStep(Pattern& pattern, bool fillView, int lane, int step, Layer brush) noexcept {
-    const Step* s = stepAt(pattern, fillView, lane, step);
-    if (s == nullptr)
-        return false;
-    return s->on() ? eraseStep(pattern, fillView, lane, step) : paintStep(pattern, fillView, lane, step, brush);
-}
-
 bool paintStep(Pattern& pattern, bool fillView, int lane, int step, Layer brush) noexcept {
     Step* s = stepAt(pattern, fillView, lane, step);
     if (s == nullptr || s->on())
@@ -107,14 +96,6 @@ bool paintStep(Pattern& pattern, bool fillView, int lane, int step, Layer brush)
     *s = {};
     s->velocity = static_cast<std::uint8_t>(fillView ? kFillStepVelocity : brushVelocity(brush));
     s->layer = fillView ? Layer::groove : brush; // a fill step has no layer: sanitise keeps it Groove
-    return true;
-}
-
-bool eraseStep(Pattern& pattern, bool fillView, int lane, int step) noexcept {
-    Step* s = stepAt(pattern, fillView, lane, step);
-    if (s == nullptr || !s->on())
-        return false;
-    *s = {};
     return true;
 }
 
@@ -132,13 +113,6 @@ bool cycleRatchet(Step& step) noexcept {
     if (!step.on())
         return false;
     step.ratchet = static_cast<std::uint8_t>(step.ratchet >= 4 ? 1 : step.ratchet + 1);
-    return true;
-}
-
-bool setStepLayer(Step& step, Layer layer) noexcept {
-    if (!step.on() || step.layer == layer)
-        return false;
-    step.layer = layer;
     return true;
 }
 
@@ -180,10 +154,6 @@ std::string pocketLabel(int ms) {
     if (ms == 0)
         return {};
     return (ms > 0 ? "+" : "") + std::to_string(ms) + "ms";
-}
-
-HitTiming tickTiming(float swing, double bpm, int rateIdx) noexcept {
-    return tickTimingAtRate(swing, bpm, kSeqRateMultipliers[static_cast<std::size_t>(std::clamp(rateIdx, 0, 2))]);
 }
 
 HitTiming tickTimingAtRate(float swing, double bpm, double rate) noexcept {
@@ -263,10 +233,6 @@ Phrase phraseOf(const PhraseInput& in) noexcept {
             cell.pendingScene = in.pendingScene;
     }
     return phrase;
-}
-
-std::int64_t phraseBarAt(double ppq, double rate) noexcept {
-    return static_cast<std::int64_t>(std::floor(ppq * rate / 4.0));
 }
 
 bool setFillBeats(Pattern& pattern, int beats) noexcept {

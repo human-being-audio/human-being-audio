@@ -45,7 +45,6 @@ struct LutAdaaModule {
     double dry1R = 0.0;
     std::uint64_t seenVersion = 0;
     double lastIn = 0.0;
-    double lastOut = 0.0;
 
     void prepare(double osRate) noexcept HBA_NONBLOCKING {
         dcL.prepare(16.0, osRate);
@@ -59,7 +58,7 @@ struct LutAdaaModule {
         dcL.reset();
         dcR.reset();
         dry1L = dry1R = 0.0;
-        lastIn = lastOut = 0.0;
+        lastIn = 0.0;
     }
 
     void process(double& l, double& r, double amt, double tone, double ch,
@@ -76,7 +75,6 @@ struct LutAdaaModule {
             dry1L = l;
             dry1R = r;
             lastIn = std::clamp(0.5 * (l + r), -1.0, 1.0);
-            lastOut = lastIn;
             return;
         }
         const double drive = law::lutDriveGain(amt, ctx.curveDrive);
@@ -95,7 +93,6 @@ struct LutAdaaModule {
         const double wR = dcR.process((procR.process(*ctx.lutTable, uR) - dcStatic) * makeup);
 
         lastIn = std::clamp(0.5 * (uL + uR), -1.0, 1.0);
-        lastOut = std::clamp(0.5 * (wL + wR), -1.0, 1.0);
 
         l = inL + mix * (wL - inL);
         r = inR + mix * (wR - inR);
@@ -213,10 +210,28 @@ struct SchumannPllModule {
     hba::dsp::SvfState postR{};
     hba::dsp::DcBlocker dcL{};
     hba::dsp::DcBlocker dcR{};
+    double cachedSr = 0.0;
+    double envAtkCoef = 0.0;
+    double envRelCoef = 0.0;
+    double refLpCoef = 0.0;
+    double lastCh = -1.0;
+    double cachedLoopAlpha = 0.0;
+    double cachedVcoAlpha = 0.0;
+    hba::dsp::SvfCoefs cachedPostCoefs{};
+
+    void updateRateCoefs(double sr) noexcept HBA_NONBLOCKING {
+        cachedSr = std::max(sr, 8000.0);
+        const double dt = 1.0 / cachedSr;
+        envAtkCoef = hba::dsp::onePoleCoef(0.002, dt);
+        envRelCoef = hba::dsp::onePoleCoef(0.045, dt);
+        refLpCoef = hba::dsp::onePoleCoef(0.00025, dt);
+        lastCh = -1.0;
+    }
 
     void prepare(double osRate) noexcept HBA_NONBLOCKING {
         dcL.prepare(24.0, osRate);
         dcR.prepare(24.0, osRate);
+        updateRateCoefs(osRate);
         reset();
     }
 
@@ -236,12 +251,14 @@ struct SchumannPllModule {
     void process(double& l, double& r, double amt, double tone, double ch,
                  const SlotContext& ctx) noexcept HBA_NONBLOCKING {
         const double sr = std::max(ctx.osRate, 8000.0);
+        if (sr != cachedSr)
+            updateRateCoefs(sr);
         const double dt = 1.0 / sr;
         const double mono = 0.5 * (l + r);
 
         // Fast input envelope gates VCO strictly to zero during silence (always tracked so mix=0 never freezes env).
         const double mag = std::abs(mono);
-        const double envCoef = mag > env ? hba::dsp::onePoleCoef(0.002, dt) : hba::dsp::onePoleCoef(0.045, dt);
+        const double envCoef = mag > env ? envAtkCoef : envRelCoef;
         env += envCoef * (mag - env);
 
         const double mix = std::clamp(amt, 0.0, 1.0);
@@ -250,7 +267,7 @@ struct SchumannPllModule {
 
         // Input conditioning soft comparator + rate-invariant 1-pole high-pass edge detector.
         const double ref = std::tanh(mono * 10.0);
-        refLp += hba::dsp::onePoleCoef(0.00025, dt) * (ref - refLp);
+        refLp += refLpCoef * (ref - refLp);
         const double refDiff = ref - refLp;
 
         // Harmonic divider / multiplier ratio from Tone: 0.5 (sub), 1.0 (unison), 1.5 (fifth), 2.0 (oct), 3.0 (12th).
@@ -261,17 +278,24 @@ struct SchumannPllModule {
         const double ratio =
             kRatios[static_cast<std::size_t>(idx)] * (1.0 - frac) + kRatios[static_cast<std::size_t>(idx + 1)] * frac;
 
+        if (std::abs(ch - lastCh) > 1.0e-6) {
+            const double loopCutHz = 14.0 + 180.0 * ch * ch;
+            cachedLoopAlpha = 1.0 - std::exp(-hba::dsp::kTwoPi * std::min(loopCutHz, 0.2 * sr) / sr);
+            cachedVcoAlpha = 1.0 - std::exp(-hba::dsp::kTwoPi * (25.0 + 160.0 * ch) * dt);
+            const double lpCut = std::clamp(650.0 + 5200.0 * (0.3 + 0.7 * ch), 120.0, 0.38 * sr);
+            cachedPostCoefs = hba::dsp::SvfCoefs::make(lpCut, 0.9 + 1.8 * ch, sr);
+            lastCh = ch;
+        }
+
         // Phase comparator + leaky loop filter.
         const double vcoCos = std::cos(vcoPhase);
         const double phaseErr = ref * vcoCos + 0.35 * ch * refDiff * std::sin(vcoPhase);
-        const double loopCutHz = 14.0 + 180.0 * ch * ch;
-        const double loopAlpha = 1.0 - std::exp(-hba::dsp::kTwoPi * std::min(loopCutHz, 0.2 * sr) / sr);
-        loopState += loopAlpha * (phaseErr - loopState);
+        loopState += cachedLoopAlpha * (phaseErr - loopState);
 
         // Center frequency tracks MIDI if active, else 130 Hz anchor pulled strongly by loop filter.
         const double anchorHz = ctx.midiActive ? std::clamp(ctx.midiHz, 35.0, 2000.0) : 130.0;
         const double pullHz = anchorHz * (1.0 + (1.6 + 3.2 * ch) * loopState);
-        vcoHz += (1.0 - std::exp(-hba::dsp::kTwoPi * (25.0 + 160.0 * ch) * dt)) * (pullHz - vcoHz);
+        vcoHz += cachedVcoAlpha * (pullHz - vcoHz);
         vcoHz = std::clamp(vcoHz, 28.0, 0.24 * sr);
 
         vcoPhase += hba::dsp::kTwoPi * vcoHz * dt;
@@ -287,11 +311,9 @@ struct SchumannPllModule {
         const double synthL = std::tanh(2.4 * std::sin(outPhase) + 0.65 * std::sin(2.0 * outPhase));
         const double synthR = std::tanh(2.4 * std::sin(outPhase + 0.35 * ch) + 0.65 * std::sin(2.0 * outPhase + 0.5));
 
-        const double lpCut = std::clamp(650.0 + 5200.0 * (0.3 + 0.7 * ch), 120.0, 0.38 * sr);
-        const auto c = hba::dsp::SvfCoefs::make(lpCut, 0.9 + 1.8 * ch, sr);
         const double gate = std::clamp(env * 2.2, 0.0, 1.15);
-        const double wetL = dcL.process(postL.lowpass(c, synthL * gate));
-        const double wetR = dcR.process(postR.lowpass(c, synthR * gate));
+        const double wetL = dcL.process(postL.lowpass(cachedPostCoefs, synthL * gate));
+        const double wetR = dcR.process(postR.lowpass(cachedPostCoefs, synthR * gate));
 
         l = l + mix * (wetL - l);
         r = r + mix * (wetR - r);
@@ -457,8 +479,27 @@ struct PostP1Module {
     std::array<hba::dsp::SvfState, 5> stagL{};
     std::array<hba::dsp::SvfState, 5> stagR{};
     double activeEnv = 0.0;
+    double cachedSr = 0.0;
+    double envRelCoef = 0.0;
+    double lastTone = -1.0;
+    double cachedCutoff = 1000.0;
+    double cachedG = 0.0;
+    double lastStagTone = -1.0;
+    double lastStagAmt = -1.0;
+    std::array<hba::dsp::SvfCoefs, 5> cachedStagCoefs{};
 
-    void prepare(double) noexcept HBA_NONBLOCKING { reset(); }
+    void updateRateCoefs(double sr) noexcept HBA_NONBLOCKING {
+        cachedSr = std::max(sr, 8000.0);
+        envRelCoef = hba::dsp::onePoleCoef(0.080, 1.0 / cachedSr);
+        lastTone = -1.0;
+        lastStagTone = -1.0;
+        lastStagAmt = -1.0;
+    }
+
+    void prepare(double osRate) noexcept HBA_NONBLOCKING {
+        updateRateCoefs(osRate);
+        reset();
+    }
 
     void reset() noexcept HBA_NONBLOCKING {
         ladderL.reset(0x13572468u);
@@ -473,8 +514,10 @@ struct PostP1Module {
     void process(double& l, double& r, double amt, double tone, double ch,
                  const SlotContext& ctx) noexcept HBA_NONBLOCKING {
         const double sr = std::max(ctx.osRate, 8000.0);
+        if (sr != cachedSr)
+            updateRateCoefs(sr);
         const double inPeak = std::max(std::abs(l), std::abs(r));
-        const double envCoef = inPeak > activeEnv ? 1.0 : hba::dsp::onePoleCoef(0.080, 1.0 / sr);
+        const double envCoef = inPeak > activeEnv ? 1.0 : envRelCoef;
         activeEnv += envCoef * (inPeak - activeEnv);
         // Prevent TptPostPole1Ladder's -84 dBFS thermal noise floor from leaking on digital silence.
         if (activeEnv < 1.0e-7) {
@@ -484,8 +527,13 @@ struct PostP1Module {
         }
         const double gate = std::clamp((activeEnv - 1.0e-7) / 1.0e-5, 0.0, 1.0);
 
-        const double cutoff = std::clamp(55.0 * std::exp2(std::clamp(tone, 0.0, 1.0) * 8.1), 45.0, 0.42 * sr);
-        const double g = hba::dsp::SvfCoefs::prewarp(cutoff, sr);
+        if (std::abs(tone - lastTone) > 1.0e-6) {
+            cachedCutoff = std::clamp(55.0 * std::exp2(std::clamp(tone, 0.0, 1.0) * 8.1), 45.0, 0.42 * sr);
+            cachedG = hba::dsp::SvfCoefs::prewarp(cachedCutoff, sr);
+            lastTone = tone;
+        }
+        const double cutoff = cachedCutoff;
+        const double g = cachedG;
         const double drive = 1.0 + 2.8 * std::clamp(amt, 0.0, 1.0);
         const double res = std::clamp(0.12 + 0.76 * amt, 0.0, 0.88);
 
@@ -504,14 +552,21 @@ struct PostP1Module {
         // Five staggered parallel resonant bandpass formants (lush talking vowel bank with zero passband collapse).
         constexpr std::array<double, 5> kSpread{0.58, 0.80, 1.0, 1.32, 1.72};
         constexpr std::array<double, 5> kWeight{0.42, 0.36, 0.44, 0.32, 0.26};
+        if (std::abs(tone - lastStagTone) > 1.0e-6 || std::abs(amt - lastStagAmt) > 1.0e-6) {
+            const double q = 1.6 + 4.8 * amt;
+            for (int i = 0; i < 5; ++i) {
+                const double f = std::clamp(cutoff * kSpread[static_cast<std::size_t>(i)], 45.0, 0.42 * sr);
+                cachedStagCoefs[static_cast<std::size_t>(i)] = hba::dsp::SvfCoefs::make(f, q, sr);
+            }
+            lastStagTone = tone;
+            lastStagAmt = amt;
+        }
         const double inL = l * (0.95 + 1.35 * amt);
         const double inR = r * (0.95 + 1.35 * amt);
-        const double q = 1.6 + 4.8 * amt;
         double bL = 0.0;
         double bR = 0.0;
         for (int i = 0; i < 5; ++i) {
-            const double f = std::clamp(cutoff * kSpread[static_cast<std::size_t>(i)], 45.0, 0.42 * sr);
-            const auto c = hba::dsp::SvfCoefs::make(f, q, sr);
+            const auto& c = cachedStagCoefs[static_cast<std::size_t>(i)];
             const double w = kWeight[static_cast<std::size_t>(i)];
             bL += w * stagL[static_cast<std::size_t>(i)].bandpass(c, inL);
             bR += w * stagR[static_cast<std::size_t>(i)].bandpass(c, inR);
@@ -603,9 +658,15 @@ struct TransientChirpModule {
     hba::dsp::TransientSplit split{};
     std::array<hba::dsp::AllpassPair, kMaxPairs> apL{};
     std::array<hba::dsp::AllpassPair, kMaxPairs> apR{};
+    double cachedSr = 0.0;
+    double lastTone = -1.0;
+    double cachedCTargetL = -0.992;
+    double cachedCTargetR = -0.992;
 
     void prepare(double osRate) noexcept HBA_NONBLOCKING {
         split.prepare(osRate);
+        cachedSr = std::max(osRate, 8000.0);
+        lastTone = -1.0;
         reset();
     }
 
@@ -632,7 +693,6 @@ struct TransientChirpModule {
 
         // Cascaded exact-unity allpass dispersion chirp: interpolate pole coefficient c (NEVER dry/wet mix!)
         // so |H(e^jw)| == 1.000000 identically across all frequencies even at fractional Dispersion values!
-        const double chirpFreq = std::clamp(110.0 * std::exp2(std::clamp(tone, 0.0, 1.0) * 5.4), 80.0, 0.42 * sr);
         const double activePairs = std::clamp(ch, 0.0, 1.0) * static_cast<double>(kMaxPairs);
         if (activePairs <= 1.0e-5) {
             l = xL;
@@ -640,11 +700,18 @@ struct TransientChirpModule {
             return;
         }
 
-        const double tL = std::tan(hba::dsp::kPi * chirpFreq / sr);
-        const double cTargetL = std::clamp((1.0 - tL) / (1.0 + tL), -0.985, 0.995);
-        const double fR = std::clamp(chirpFreq * 1.015, 80.0, 0.44 * sr);
-        const double tR = std::tan(hba::dsp::kPi * fR / sr);
-        const double cTargetR = std::clamp((1.0 - tR) / (1.0 + tR), -0.985, 0.995);
+        if (std::abs(tone - lastTone) > 1.0e-6 || sr != cachedSr) {
+            const double chirpFreq = std::clamp(110.0 * std::exp2(std::clamp(tone, 0.0, 1.0) * 5.4), 80.0, 0.42 * sr);
+            const double tL = std::tan(hba::dsp::kPi * chirpFreq / sr);
+            cachedCTargetL = std::clamp((1.0 - tL) / (1.0 + tL), -0.985, 0.995);
+            const double fR = std::clamp(chirpFreq * 1.015, 80.0, 0.44 * sr);
+            const double tR = std::tan(hba::dsp::kPi * fR / sr);
+            cachedCTargetR = std::clamp((1.0 - tR) / (1.0 + tR), -0.985, 0.995);
+            lastTone = tone;
+            cachedSr = sr;
+        }
+        const double cTargetL = cachedCTargetL;
+        const double cTargetR = cachedCTargetR;
         constexpr double cIdentity = -0.992; // Near-zero phase shift across audio band, exact |H| == 1.000
 
         double yL = xL;
@@ -695,23 +762,20 @@ struct RateFollowModule {
 
         void reset() noexcept HBA_NONBLOCKING { phase = held = prevHeld = smooth = 0.0; }
 
-        double process(double x, double clockHz, double sr, double mix, double bits) noexcept HBA_NONBLOCKING {
+        double process(double x, double clockHz, double sr, double mix, double quantLevels,
+                       double alpha) noexcept HBA_NONBLOCKING {
             const double clk = std::clamp(clockHz, 80.0, sr);
             phase += clk / sr;
             if (phase >= 1.0) {
                 phase -= std::floor(phase);
                 prevHeld = held;
                 double q = x;
-                if (bits > 1.0) {
-                    const double levels = std::pow(2.0, std::clamp(bits, 2.0, 16.0));
-                    q = std::round(x * levels) / levels;
-                }
+                if (quantLevels > 0.0)
+                    q = std::round(x * quantLevels) / quantLevels;
                 held = q;
             }
             // Rate-invariant stair-edge reconstruction smoother (consistent tone across 1x/2x/4x & 44.1..192 kHz).
             const double wet = 0.86 * held + 0.14 * prevHeld;
-            const double lpHz = std::min(12500.0, 0.42 * sr);
-            const double alpha = 1.0 - std::exp(-hba::dsp::kTwoPi * lpHz / sr);
             smooth += alpha * (wet - smooth);
             return x + mix * (smooth - x);
         }
@@ -719,8 +783,27 @@ struct RateFollowModule {
 
     Channel crushL{};
     Channel crushR{};
+    double cachedSr = 0.0;
+    double lpAlpha = 1.0;
+    double lastTone = -1.0;
+    double lastMidiHz = -1.0;
+    bool lastMidiActive = false;
+    double cachedClockHz = 320.0;
+    double lastBits = -1.0;
+    double cachedLevels = 0.0;
 
-    void prepare(double) noexcept HBA_NONBLOCKING { reset(); }
+    void updateRateCoefs(double sr) noexcept HBA_NONBLOCKING {
+        cachedSr = std::max(sr, 8000.0);
+        const double lpHz = std::min(12500.0, 0.42 * cachedSr);
+        lpAlpha = 1.0 - std::exp(-hba::dsp::kTwoPi * lpHz / cachedSr);
+        lastTone = -1.0;
+        lastBits = -1.0;
+    }
+
+    void prepare(double osRate) noexcept HBA_NONBLOCKING {
+        updateRateCoefs(osRate);
+        reset();
+    }
 
     void reset() noexcept HBA_NONBLOCKING {
         crushL.reset();
@@ -733,12 +816,23 @@ struct RateFollowModule {
         if (mix <= 1.0e-5)
             return;
         const double sr = std::max(ctx.osRate, 8000.0);
-        const double clockHz = ctx.midiActive
-                                   ? std::clamp(ctx.midiHz * (2.0 + 30.0 * tone * tone), 120.0, sr)
-                                   : std::clamp(320.0 * std::exp2(std::clamp(tone, 0.0, 1.0) * 6.4), 120.0, sr);
+        if (sr != cachedSr)
+            updateRateCoefs(sr);
+        if (std::abs(tone - lastTone) > 1.0e-6 || ctx.midiActive != lastMidiActive ||
+            (ctx.midiActive && std::abs(ctx.midiHz - lastMidiHz) > 1.0e-6)) {
+            cachedClockHz = ctx.midiActive ? std::clamp(ctx.midiHz * (2.0 + 30.0 * tone * tone), 120.0, sr)
+                                           : std::clamp(320.0 * std::exp2(std::clamp(tone, 0.0, 1.0) * 6.4), 120.0, sr);
+            lastTone = tone;
+            lastMidiActive = ctx.midiActive;
+            lastMidiHz = ctx.midiHz;
+        }
         const double bits = ch > 0.04 ? (14.0 - 10.5 * std::clamp(ch, 0.0, 1.0)) : 0.0;
-        l = crushL.process(l, clockHz, sr, mix, bits);
-        r = crushR.process(r, clockHz * 1.008, sr, mix, bits);
+        if (std::abs(bits - lastBits) > 1.0e-6) {
+            cachedLevels = bits > 1.0 ? std::exp2(std::clamp(bits, 2.0, 16.0)) : 0.0;
+            lastBits = bits;
+        }
+        l = crushL.process(l, cachedClockHz, sr, mix, cachedLevels, lpAlpha);
+        r = crushR.process(r, cachedClockHz * 1.008, sr, mix, cachedLevels, lpAlpha);
     }
 };
 
@@ -751,10 +845,16 @@ struct Phaser12Module {
     double fbR = 0.0;
     hba::dsp::DcBlocker dcL{};
     hba::dsp::DcBlocker dcR{};
+    double cachedSr = 0.0;
+    double lastTone = -1.0;
+    double cachedCL = 0.0;
+    double cachedCR = 0.0;
 
     void prepare(double osRate) noexcept HBA_NONBLOCKING {
         dcL.prepare(20.0, osRate);
         dcR.prepare(20.0, osRate);
+        cachedSr = std::max(osRate, 8000.0);
+        lastTone = -1.0;
         reset();
     }
 
@@ -772,14 +872,19 @@ struct Phaser12Module {
         if (depth <= 1.0e-5)
             return;
         const double sr = std::max(ctx.osRate, 8000.0);
-        const double centerHz = std::clamp(120.0 * std::exp2(std::clamp(tone, 0.0, 1.0) * 5.8), 40.0, 0.42 * sr);
+        if (std::abs(tone - lastTone) > 1.0e-6 || sr != cachedSr) {
+            const double centerHz = std::clamp(120.0 * std::exp2(std::clamp(tone, 0.0, 1.0) * 5.8), 40.0, 0.42 * sr);
+            const double tL = std::tan(hba::dsp::kPi * centerHz / sr);
+            cachedCL = std::clamp((1.0 - tL) / (1.0 + tL), -0.985, 0.995);
+            const double centerR = std::clamp(centerHz * 1.18, 40.0, 0.42 * sr);
+            const double tR = std::tan(hba::dsp::kPi * centerR / sr);
+            cachedCR = std::clamp((1.0 - tR) / (1.0 + tR), -0.985, 0.995);
+            lastTone = tone;
+            cachedSr = sr;
+        }
         const double fb = (std::clamp(ch, 0.0, 1.0) - 0.5) * 1.56; // -0.78 .. +0.78
-
-        const double tL = std::tan(hba::dsp::kPi * centerHz / sr);
-        const double cL = std::clamp((1.0 - tL) / (1.0 + tL), -0.985, 0.995);
-        const double centerR = std::clamp(centerHz * 1.18, 40.0, 0.42 * sr);
-        const double tR = std::tan(hba::dsp::kPi * centerR / sr);
-        const double cR = std::clamp((1.0 - tR) / (1.0 + tR), -0.985, 0.995);
+        const double cL = cachedCL;
+        const double cR = cachedCR;
 
         double xL = hba::dsp::softS1Limit(l + fb * fbL, 2.0);
         double xR = hba::dsp::softS1Limit(r + fb * fbR, 2.0);
@@ -841,6 +946,12 @@ class ModuleSlot {
         fade_ = 1.0;
     }
 
+    void resetTo(ModuleKind kind) noexcept HBA_NONBLOCKING {
+        reset();
+        activeKind_ = kind;
+        outgoingKind_ = kind;
+    }
+
     void process(ModuleKind kind, double& l, double& r, double amt, double tone, double ch,
                  const SlotContext& ctx) noexcept HBA_NONBLOCKING {
         // A change waits for a fade in progress to finish, so at most two modules ever run.
@@ -867,7 +978,6 @@ class ModuleSlot {
 
     bool activeIsLut() const noexcept HBA_NONBLOCKING { return activeKind_ == ModuleKind::lutAdaa; }
     double lastLutIn() const noexcept HBA_NONBLOCKING { return lut_.lastIn; }
-    double lastLutOut() const noexcept HBA_NONBLOCKING { return lut_.lastOut; }
 
   private:
     void runKind(ModuleKind kind, double& l, double& r, double amt, double tone, double ch,

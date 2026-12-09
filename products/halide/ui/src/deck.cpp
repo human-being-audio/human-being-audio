@@ -417,13 +417,19 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
                                   upper(choiceText(ctx, ParamId::driveMode)) + " SHAPER");
 
         if (snap.active) {
-            const float bw = graph.plotW() / static_cast<float>(kTelemetrySpecBins);
+            constexpr float kSpecLoHz = 24.0f;
+            constexpr float kSpecHiHz = 18000.0f;
+            constexpr float kHalfStep = 0.5f / static_cast<float>(kTelemetrySpecBins - 1);
             for (int b = 0; b < kTelemetrySpecBins; ++b) {
                 const float lvl = std::clamp(snap.spectrum[static_cast<std::size_t>(b)], 0.0f, 1.0f);
                 const float bh = lvl * graph.plotH() * 0.85f;
+                const float tBin = static_cast<float>(b) / static_cast<float>(kTelemetrySpecBins - 1);
+                const float loHz = kSpecLoHz * std::pow(kSpecHiHz / kSpecLoHz, tBin - kHalfStep);
+                const float hiHz = kSpecLoHz * std::pow(kSpecHiHz / kSpecLoHz, tBin + kHalfStep);
+                const float x0 = graph.plotX() + kFreqAxis.unit(loHz) * graph.plotW();
+                const float x1 = graph.plotX() + kFreqAxis.unit(hiHz) * graph.plotW();
                 canvas.setColor(hba::ui::colour::withAlpha(t.accent, 0.14f + 0.14f * lvl));
-                canvas.rectangle(graph.plotX() + static_cast<float>(b) * bw, graph.plotY() + graph.plotH() - bh,
-                                 std::max(1.0f, bw - 1.2f), bh);
+                canvas.rectangle(x0, graph.plotY() + graph.plotH() - bh, std::max(1.0f, x1 - x0 - 1.2f), bh);
             }
         }
 

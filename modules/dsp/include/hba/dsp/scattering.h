@@ -71,10 +71,6 @@ struct KroneckerScattering8 {
         return {std::cos(a0), std::sin(a0), std::cos(a1), std::sin(a1), std::cos(a2), std::sin(a2)};
     }
 
-    static KroneckerScattering8 fromAngles(double a0, double a1, double a2) noexcept HBA_NONBLOCKING {
-        return {std::cos(a0), std::sin(a0), std::cos(a1), std::sin(a1), std::cos(a2), std::sin(a2)};
-    }
-
     void apply(std::array<double, 8>& v) const noexcept HBA_NONBLOCKING {
         // Stage 0: stride 1 (pairs 0-1, 2-3, 4-5, 6-7)
         for (std::size_t i = 0; i < 8; i += 2) {
@@ -135,12 +131,12 @@ class PassiveEnergyTank {
 
         const double ceilE = std::max(ceilingEnergy, 1.0e-6);
         const double ratio = energy_ / ceilE;
-        // Exact unity below 0.5 * ceiling; smooth inverse-square-root asymptote above.
+        // Exact unity below 0.5 * ceiling; smooth 1 / (1 + excess) asymptote above.
         if (ratio <= 0.5) {
             gain_ = 1.0;
         } else {
             const double excess = ratio - 0.5;
-            gain_ = 1.0 / std::sqrt(1.0 + 2.0 * excess + excess * excess);
+            gain_ = 1.0 / (1.0 + excess);
         }
         return gain_;
     }
@@ -189,7 +185,7 @@ inline double nonExponentialContour(double u, double shape) noexcept HBA_NONBLOC
 // Analytical magnitude response (linear gain, 0..1) of a Dark Velvet Noise boxcar pulse of width W
 // samples at `hz` and `sampleRate`. Matches the boxcar running-sum filter |sin(pi*W*f/fs)/(W*sin(pi*f/fs))|.
 inline double dvnPulseMagnitude(double hz, double pulseWidthSamples, double sampleRate) noexcept HBA_NONBLOCKING {
-    const double sr = std::max(sampleRate, 8000.0);
+    const double sr = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
     const double w = std::max(1.0, pulseWidthSamples);
     const double f = std::clamp(hz, 0.0, 0.499999 * sr);
     const double theta = kPi * f / sr;

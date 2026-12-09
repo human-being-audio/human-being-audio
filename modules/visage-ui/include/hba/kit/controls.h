@@ -69,6 +69,7 @@ class ParamFrame : public visage::Frame, public Live, public hba::ui::ParameterC
     std::uint64_t learnDrawn_ = 0; // learnKey() when its MIDI learn mark was last drawn
     float dragPosition_ = 0.0f;
     float lastY_ = 0.0f;
+    visage::MouseButton button_ = visage::kMouseButtonNone;
     bool hovered_ = false;
     bool dragging_ = false;
     hba::ui::FocusVisibility focusCue_;
@@ -219,6 +220,7 @@ class Tape final : public ParamFrame, public Context::Settler {
     bool coasting_ = false;
     bool railDrag_ = false;  // dragging the rail: the value follows the pointer absolutely
     bool depthDrag_ = false; // Alt-drag: setting how far the selected source moves this control
+    visage::MouseButton button_ = visage::kMouseButtonNone;
     int depthSlot_ = -1;
     Route depthRoute_{};      // the route being set, to notice if the matrix changes underneath
     bool railJumped_ = false; // the last press was a plain click on the rail

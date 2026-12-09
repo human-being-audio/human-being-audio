@@ -13,7 +13,7 @@ namespace tg {
 class MidiExporter {
   public:
     static juce::File writeTempFile(const Params& params, const ModRoutes& routes, const ModCurves& curves,
-                                    const SceneMatrix& matrix, int rootNote, double bpm,
+                                    const SceneMatrix& matrix, int rootNote, double bpm, double sampleRate,
                                     const juce::String& presetName);
 };
 

@@ -90,24 +90,32 @@ void PluginModel::dragMidi(ui::DragScope scope, ItemRef item, std::optional<Role
     const double bpm = telemetry_.playing ? telemetry_.bpm : doc.song().bpm;
     std::vector<std::uint8_t> bytes;
     std::string name = doc.song().name;
-    // The notes as they play now: the host's macros, as the engine has them.
+    // The notes as they play now: the leader's macros when following, else this processor's host macros.
     MacroValues macros{};
-    for (int k = 0; k < kMacroCount; ++k)
-        macros[static_cast<std::size_t>(k)] = processor_.paramValue(lg::macroParam(k));
+    if (processor_.outputRole() >= 0) {
+        macros = telemetry_.performance.macros;
+    } else {
+        for (int k = 0; k < kMacroCount; ++k)
+            macros[static_cast<std::size_t>(k)] = processor_.paramValue(lg::macroParam(k));
+    }
     switch (scope) {
     case ui::DragScope::item: {
         bytes = itemMidiFile(doc, item, role, bpm, &macros);
         const auto& s = doc.song();
-        std::string lbl = itemKey(s, item);
-        if (!item.isBridge() && item.index >= 0 && item.index < static_cast<int>(s.sections.size()))
+        std::string lbl;
+        if (!item.isBridge() && item.index >= 0 && item.index < static_cast<int>(s.sections.size())) {
             lbl = sectionLetter(item.index) + " " + s.sections[static_cast<std::size_t>(item.index)].name;
-        else if (item.isBridge() && item.index >= 0 && item.index < static_cast<int>(s.bridges.size())) {
+        } else if (item.isBridge() && item.index >= 0 && item.index < static_cast<int>(s.bridges.size())) {
             const auto& br = s.bridges[static_cast<std::size_t>(item.index)];
-            lbl = std::string(routeOrFirst(s.sections[static_cast<std::size_t>(br.from)].key,
-                                           s.sections[static_cast<std::size_t>(br.to)].key, br.route)
-                                  .name);
+            if (br.from >= 0 && br.from < static_cast<int>(s.sections.size()) && br.to >= 0 &&
+                br.to < static_cast<int>(s.sections.size())) {
+                lbl = std::string(routeOrFirst(s.sections[static_cast<std::size_t>(br.from)].key,
+                                               s.sections[static_cast<std::size_t>(br.to)].key, br.route)
+                                      .name);
+            }
         }
-        name += " - " + lbl;
+        if (!lbl.empty())
+            name += " - " + lbl;
         break;
     }
     case ui::DragScope::song:

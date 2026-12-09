@@ -168,6 +168,7 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     std::array<float, 16> scStepHeat_{};
     std::atomic<bool> sidechainActive_{false};
     std::atomic<std::uint16_t> sidechainKickMask_{0x1111u};
+    std::uint16_t lastAppliedSidechainMask_ = 0u;
 
     // Live MIDI riff capture (one section long, up to 64 notes) -> lock Melody & reharmonize. The audio thread
     // writes riffFifo_; the message thread drains it.

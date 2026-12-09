@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What the editor reads of the audio and the engine: the input and output (sample peaks with the shared meter
-// ballistics, Hann-windowed 4096-point spectra), the engine's report (pf/telemetry.h) and the follower's recent
-// levels. The audio thread pushes; the editor's thread updates its Visuals once a frame.
+// What the editor reads of the audio and the engine: the input (sample peaks with the shared meter ballistics and
+// a Hann-windowed 4096-point spectrum), the output sample peaks, the engine's report (pf/telemetry.h) and the
+// follower's recent levels. The audio thread pushes; the editor's thread updates its Visuals once a frame.
 #pragma once
 
 #include "pf/telemetry.h"
@@ -38,8 +38,10 @@ class Analysis {
     static constexpr int kFftOrder = 12;
     using Analyzer = hba::host::StereoAnalyzerBase<2, kQueueSize, kHistorySize, kFftOrder, ui::Visuals::kSpectrumBands>;
 
-    Analyzer in_, out_;
+    Analyzer in_;
     float heldInPeakL_ = 0.0f, heldInPeakR_ = 0.0f; // editor thread: input peaks snapshotInput drained
+    std::atomic<float> outPeakL_{0.0f}, outPeakR_{0.0f};
+    float outPeakDbL_ = Analyzer::kFloorDb, outPeakDbR_ = Analyzer::kFloorDb;
     hba::host::TelemetryChannel<TelemetrySnapshot> telemetry_;
     std::atomic<double> sampleRate_{48000.0};
     std::atomic<int> latency_{0};

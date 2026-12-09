@@ -229,6 +229,15 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     auto tree = juce::ValueTree::fromXml(*xml);
     if (!tree.isValid())
         return;
+    for (const auto& s : kParams) {
+        const juce::String id(std::string(s.key));
+        if (!tree.getChildWithProperty("id", id).isValid()) {
+            juce::ValueTree param("PARAM");
+            param.setProperty("id", id, nullptr);
+            param.setProperty("value", s.def, nullptr);
+            tree.appendChild(param, nullptr);
+        }
+    }
     state.replaceState(tree);
     learn_.restore(state.state);
     curves.reloadFromState();
@@ -240,6 +249,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     else
         triggerAsyncUpdate();
     bouncer.invalidate();
+    history = {};
 }
 
 } // namespace hl

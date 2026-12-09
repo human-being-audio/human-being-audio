@@ -72,7 +72,7 @@ struct Engine::Buffers {
     std::array<float, kNumBins> mask{}, inMag{}, preTame{}, tameSmooth{}, retention{};
     std::array<int, kNumBins> bandLo{};
     std::array<float, kNumBins> bandFrac{};
-    std::array<double, kMaxVocoderBands> envMain{}, envCarr{}, bandGain{}, bandWeight{};
+    std::array<double, kMaxVocoderBands> envMain{}, envCarr{}, bandGain{};
     std::array<float, kBarkBands> stftTameDb{};
     // The Vocoder's carrier in the last frame (its phase advance turns the tail, so a ring keeps the carrier's
     // pitch), and the Freeze engine's partials' running phases (each partial and its octave).
@@ -129,6 +129,17 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
     demoKickDecay_ = std::exp(-invSr_ / 0.055);
     demoSnareDecay_ = std::exp(-invSr_ / 0.068);
     demoHatDecay_ = std::exp(-invSr_ / 0.018);
+
+    smCoef_ = hba::dsp::onePoleCoef(0.008, invSr_);
+    weightCoef_ = hba::dsp::onePoleCoef(0.012, invSr_);
+    gateCoef_ = hba::dsp::onePoleCoef(0.020, invSr_);
+    matchCoef_ = hba::dsp::onePoleCoef(0.05, invSr_);
+    powCoef_ = hba::dsp::onePoleCoef(kMatchSeconds, invSr_);
+    fastCoef_ = hba::dsp::onePoleCoef(kMatchFastSeconds, invSr_);
+    rmsAttack_ = hba::dsp::onePoleCoef(0.005, invSr_);
+    rmsRelease_ = hba::dsp::onePoleCoef(0.12, invSr_);
+    grRelease_ = hba::dsp::onePoleCoef(0.065, invSr_);
+    frozenCoef_ = hba::dsp::onePoleCoef(0.02, invSr_);
 
     reset();
 }
@@ -187,7 +198,6 @@ void Engine::reset() noexcept PV_NONBLOCKING {
 
     inputRms_ = sidechainRms_ = 0.0;
     dryPow_ = wetPow_ = dryFast_ = 0.0;
-    matchGain_ = 1.0;
     prevTransient_ = 0.0;
 
     for (auto* os : {&osL_, &osR_, &alignOsL_, &alignOsR_})
@@ -254,7 +264,6 @@ void Engine::reset() noexcept PV_NONBLOCKING {
     telemetry_ = {};
     telemetry_.sampleRate = static_cast<float>(sampleRate_);
     telemetry_.latencySamples = latencySamples();
-    telemetry_.oversampling = preparedOsFactor_;
     telemetry_.inSpectrum.fill(kSpectrumFloorDb);
     telemetry_.outSpectrum.fill(kSpectrumFloorDb);
     telemetry_.played = params_.values;
@@ -617,16 +626,25 @@ void Engine::updateControl(bool hasSidechain) noexcept PV_NONBLOCKING {
         shape.width = sm.width;
         shape.spin = sm.spin;
     }
-    buildModes(voices_, shape, sampleRate_, b.modes);
-    updateLatticeTame(p);
     // A time-domain engine not playing (nor fading out) is left alone: it was cleared when it went quiet, and takes
     // its modes or loops afresh, from silence, when it is chosen again.
     const EngineMode active = activeEngine();
-    if (active == EngineMode::lattice || engineWeight_[0] > kEngineAudible)
+    const bool needLattice = active == EngineMode::lattice || engineWeight_[0] > kEngineAudible;
+    const bool needModes = needLattice || active != EngineMode::comb || engineWeight_[2] > kEngineAudible ||
+                           engineWeight_[3] > kEngineAudible;
+    if (needModes)
+        buildModes(voices_, shape, sampleRate_, b.modes);
+    if (needLattice) {
+        updateLatticeTame(p);
         b.lattice.setModes(b.modes, b.modeTame, kControlStride);
+    }
     if (active == EngineMode::comb || engineWeight_[1] > kEngineAudible) {
         buildCombs(voices_, shape, sampleRate_, b.combTable);
         b.combs.set(b.combTable, combDriveGain(static_cast<double>(p[ParamId::drive])), kControlStride);
+    }
+    for (int v = 0; v < voices_.count; ++v) {
+        const auto u = static_cast<std::size_t>(v);
+        c.carrierPan[u] = panGains(0.6 * static_cast<double>(voices_.voice[u].side));
     }
 
     const Formants f =
@@ -640,6 +658,10 @@ void Engine::updateControl(bool hasSidechain) noexcept PV_NONBLOCKING {
                                              combTameQ(static_cast<double>(p[ParamId::tameSelect])), -c.combTameCutDb,
                                              sampleRate_);
     c.air = hba::dsp::BiquadCoefs::highShelf(7600.0, 0.72, static_cast<double>(p[ParamId::airDb]), sampleRate_);
+    c.targetInGain = hba::dsp::dbToGain(static_cast<double>(p[ParamId::inputDb]));
+    c.targetOutGain = hba::dsp::dbToGain(static_cast<double>(p[ParamId::outputDb]));
+    c.targetSubGain = hba::dsp::dbToGain(static_cast<double>(p[ParamId::subLevelDb]));
+    c.targetCeilingGain = hba::dsp::dbToGain(static_cast<double>(p[ParamId::ceilingDb]));
     c.targetColor = static_cast<double>(p[ParamId::color]);
     c.targetGrit = static_cast<double>(p[ParamId::grit]);
     c.targetTalk = static_cast<double>(p[ParamId::talk]);
@@ -676,10 +698,14 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
     const double damp = static_cast<double>(p[ParamId::damp]);
 
     // Each bin's retention per hop for its T60 (Decay, shortened by Damp above 200 Hz; a minute when frozen).
-    for (int k = 0; k < bins; ++k) {
-        const double t60 = freezeToggle ? kFreezeT60Seconds
-                                        : modeT60Seconds(std::max(binHz * static_cast<double>(k), 1.0), decayMs, damp);
-        b.retention[static_cast<std::size_t>(k)] = static_cast<float>(std::pow(10.0, -3.0 * hopSeconds / t60));
+    if (freezeToggle) {
+        const float frozenRet = static_cast<float>(std::pow(10.0, -3.0 * hopSeconds / kFreezeT60Seconds));
+        std::fill_n(b.retention.begin(), static_cast<std::size_t>(bins), frozenRet);
+    } else {
+        for (int k = 0; k < bins; ++k) {
+            const double t60 = modeT60Seconds(std::max(binHz * static_cast<double>(k), 1.0), decayMs, damp);
+            b.retention[static_cast<std::size_t>(k)] = static_cast<float>(std::pow(10.0, -3.0 * hopSeconds / t60));
+        }
     }
 
     // The chord's partials as a mask: a narrow bell at every Lattice mode, as loud as the mode.
@@ -768,7 +794,6 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
         const bool tuneNoise = carrier == Carrier::noise;
         std::fill(b.envMain.begin(), b.envMain.end(), 0.0);
         std::fill(b.envCarr.begin(), b.envCarr.end(), 0.0);
-        std::fill(b.bandWeight.begin(), b.bandWeight.end(), 0.0);
         for (int k = 1; k < bins - 1; ++k) {
             const auto u = static_cast<std::size_t>(k);
             const double m2 = static_cast<double>(b.inMag[u]) * static_cast<double>(b.inMag[u]);
@@ -779,11 +804,9 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
             const double frac = static_cast<double>(b.bandFrac[u]);
             b.envMain[lo] += (1.0 - frac) * m2;
             b.envCarr[lo] += (1.0 - frac) * cm * cm;
-            b.bandWeight[lo] += 1.0 - frac;
             if (frac > 0.0 && lo + 1 < static_cast<std::size_t>(bands)) {
                 b.envMain[lo + 1] += frac * m2;
                 b.envCarr[lo + 1] += frac * cm * cm;
-                b.bandWeight[lo + 1] += frac;
             }
         }
         const double maxGain = std::pow(10.0, kVocoderMaxGainDb / 20.0);
@@ -794,6 +817,7 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
         }
         const double morph = static_cast<double>(p[ParamId::morph]);
         const double tiltDb = static_cast<double>(p[ParamId::carrierTilt]);
+        const bool hasTilt = std::abs(tiltDb) > 1.0e-6;
         for (int k = 1; k < bins - 1; ++k) {
             const auto u = static_cast<std::size_t>(k);
             const auto lo = static_cast<std::size_t>(b.bandLo[u]);
@@ -801,7 +825,7 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
             const double g = (1.0 - frac) * b.bandGain[lo] +
                              (frac > 0.0 && lo + 1 < static_cast<std::size_t>(bands) ? frac * b.bandGain[lo + 1] : 0.0);
             const double hz = std::max(binHz * static_cast<double>(k), 1.0);
-            const double tilt = std::pow(10.0, tiltDb * std::log2(hz / 1000.0) / 20.0);
+            const double tilt = hasTilt ? std::pow(10.0, tiltDb * std::log2(hz / 1000.0) / 20.0) : 1.0;
             const float noiseMask = tuneNoise ? b.mask[u] : 1.0f;
             const double cReL = fb.scReL[k] * noiseMask, cImL = fb.scImL[k] * noiseMask;
             const double cReR = fb.scReR[k] * noiseMask, cImR = fb.scImR[k] * noiseMask;
@@ -1009,7 +1033,7 @@ double Engine::carrierSample(double& right) noexcept PV_NONBLOCKING {
             x += octave * (carrier == Carrier::pulse ? hba::dsp::polyBlepPulse(ph2, 2.0 * inc, 0.5)
                                                      : hba::dsp::polyBlepSaw(ph2, 2.0 * inc));
         }
-        const PanGains pan = panGains(0.6 * static_cast<double>(voices_.voice[u].side));
+        const PanGains& pan = control_.carrierPan[u];
         l += x * weight * pan.left;
         r += x * weight * pan.right;
     }
@@ -1138,19 +1162,19 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
     if (transport_.playing)
         hostPpq_ = transport_.ppq;
 
-    const double smCoef = hba::dsp::onePoleCoef(0.008, invSr_);
-    const double weightCoef = hba::dsp::onePoleCoef(0.012, invSr_);
-    const double gateCoef = hba::dsp::onePoleCoef(0.020, invSr_);
-    const double matchCoef = hba::dsp::onePoleCoef(0.05, invSr_);
-    const double powCoef = hba::dsp::onePoleCoef(kMatchSeconds, invSr_);
-    const double fastCoef = hba::dsp::onePoleCoef(kMatchFastSeconds, invSr_);
-    const double rmsAttack = hba::dsp::onePoleCoef(0.005, invSr_);
-    const double rmsRelease = hba::dsp::onePoleCoef(0.12, invSr_);
-    const double grRelease = hba::dsp::onePoleCoef(0.065, invSr_);
-    const double frozenCoef = hba::dsp::onePoleCoef(0.02, invSr_);
+    const double smCoef = smCoef_;
+    const double weightCoef = weightCoef_;
+    const double gateCoef = gateCoef_;
+    const double matchCoef = matchCoef_;
+    const double powCoef = powCoef_;
+    const double fastCoef = fastCoef_;
+    const double rmsAttack = rmsAttack_;
+    const double rmsRelease = rmsRelease_;
+    const double grRelease = grRelease_;
+    const double frozenCoef = frozenCoef_;
     const double hitHoldSamples = 0.08 * sampleRate_;
 
-    float inPeakL = 0.0f, inPeakR = 0.0f, peakL = 0.0f, peakR = 0.0f, maxTrans = 0.0f;
+    float inPeakL = 0.0f, inPeakR = 0.0f, peakL = 0.0f, peakR = 0.0f;
     double minGr = 1.0;
     bool heard = false;
 
@@ -1171,9 +1195,9 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
         noteSec_ += invSr_;
         ++samples_;
 
-        const double inGain = smInput_.step(hba::dsp::dbToGain(static_cast<double>(p[ParamId::inputDb])), smCoef);
-        const double outGain = smOutput_.step(hba::dsp::dbToGain(static_cast<double>(p[ParamId::outputDb])), smCoef);
-        const double subGain = smSub_.step(hba::dsp::dbToGain(static_cast<double>(p[ParamId::subLevelDb])), smCoef);
+        const double inGain = smInput_.step(ctl.targetInGain, smCoef);
+        const double outGain = smOutput_.step(ctl.targetOutGain, smCoef);
+        const double subGain = smSub_.step(ctl.targetSubGain, smCoef);
         const double midiGate = smMidiGate_.step(ctl.midiWaiting ? 0.0 : 1.0, gateCoef);
         const double color = smColor_.step(ctl.targetColor, smCoef) * midiGate;
         const double shieldAmt = smShield_.step(static_cast<double>(p[ParamId::shield]), smCoef);
@@ -1229,9 +1253,8 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
 
         // 2. The shield: hits pass, the body is coloured (trans + body == high, exactly).
         double transL = 0.0, transR = 0.0, bodyL = 0.0, bodyR = 0.0;
-        const double transMask = shield_.process(highL, highR, shieldAmt, static_cast<double>(p[ParamId::shieldSens]),
-                                                 transL, transR, bodyL, bodyR);
-        maxTrans = std::max(maxTrans, static_cast<float>(transMask));
+        (void)shield_.process(highL, highR, shieldAmt, static_cast<double>(p[ParamId::shieldSens]), transL, transR,
+                              bodyL, bodyR);
         const double raw = shield_.mask();
         if (raw > 0.5 && prevTransient_ <= 0.5 && heldCount_ + sustainedCount_ == 0 &&
             (lastHitSample_ < 0 || static_cast<double>(samples_ - lastHitSample_) > hitHoldSamples)) {
@@ -1378,7 +1401,7 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
         double yL = dcL_.process((bypassL + midL) * outGain);
         double yR = dcR_.process((bypassR + midR) * outGain);
         if (limitOn) {
-            const double ceiling = hba::dsp::dbToGain(static_cast<double>(p[ParamId::ceilingDb]));
+            const double ceiling = ctl.targetCeilingGain;
             const double rawPeak = std::max(std::abs(yL), std::abs(yR));
             yL = clipL_.process(yL, 0.78, ceiling);
             yR = clipR_.process(yR, 0.78, ceiling);
@@ -1406,19 +1429,13 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
     auto& t = telemetry_;
     t.sampleRate = static_cast<float>(sampleRate_);
     t.latencySamples = latencySamples();
-    t.oversampling = preparedOsFactor_;
-    t.bpm = bpm;
-    t.ppq = hostPpq_;
     t.tameDb = active == EngineMode::lattice
                    ? b.latticeTameDb
                    : (active == EngineMode::comb ? std::array<float, kBarkBands>{} : b.stftTameDb);
     if (active == EngineMode::comb)
         for (int band = 0; band < kBarkBands; ++band)
             t.tameDb[static_cast<std::size_t>(band)] = static_cast<float>(
-                -20.0 * std::log10(std::max(combTameGain(static_cast<double>(c.played[ParamId::tameFocusHz]),
-                                                         static_cast<double>(c.played[ParamId::tameSelect]),
-                                                         c.combTameCutDb, barkCentreHz(band), sampleRate_),
-                                            1.0e-6)));
+                -20.0 * std::log10(std::max(combTameGain(c.combTame, barkCentreHz(band), sampleRate_), 1.0e-6)));
     for (int v = 0; v < kMaxVoices; ++v)
         t.voiceHz[static_cast<std::size_t>(v)] =
             v < voices_.count ? static_cast<float>(voices_.voice[static_cast<std::size_t>(v)].hz) : 0.0f;
@@ -1438,17 +1455,13 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
     t.peakR = peakR;
     t.gainReductionDb = static_cast<float>(std::max(0.0, -hba::dsp::gainToDb(std::clamp(minGr, 1.0e-3, 1.0))));
     t.matchDb = static_cast<float>(hba::dsp::gainToDb(std::max(smMatch_.value(), 1.0e-6)));
-    t.transient = 0.65f * t.transient + 0.35f * maxTrans;
     t.crest = static_cast<float>(shield_.ratio());
     t.shieldMask = static_cast<float>(shield_.mask() * std::clamp(smShield_.value(), 0.0, 1.0));
-    t.sidechainLevel = static_cast<float>(levelSource(sidechainRms_));
     t.sidechainConnected = hasSc;
     t.sidechainHeard = hasSc && sidechainRms_ > 1.0e-4;
     if (active == EngineMode::lattice || active == EngineMode::comb)
         t.frozen = c.frozen;
     t.sounding = heard || demoOn;
-    t.sinceHit =
-        lastHitSample_ >= 0 ? static_cast<float>(static_cast<double>(samples_ - lastHitSample_) * invSr_) : -1.0f;
     for (std::size_t i = 0; i < kParamCount; ++i) {
         const auto id = static_cast<ParamId>(i);
         float v = c.played.values[i];
@@ -1470,7 +1483,6 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
                          : time.mode == ModMode::sync       ? c.clock.hostPpq
                                                             : c.clock.notePpq;
     }
-    t.noteReleasePpq = releasePpq_;
 }
 
 } // namespace pv

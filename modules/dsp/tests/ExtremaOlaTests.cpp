@@ -29,6 +29,22 @@ TEST_CASE("YIN CMNDF estimates fundamental pitch within 1.5 cents across 4 octav
         REQUIRE(est.confidence > 0.95);
         REQUIRE(std::abs(cents) < 1.5);
     }
+
+    // Exact boundary window + maxLag == count (count = 2048 at 48/96/192 kHz, minHz = 50 Hz) must succeed.
+    for (double sr : {48000.0, 96000.0, 192000.0}) {
+        std::vector<float> buf(2048u);
+        constexpr double f0 = 220.0;
+        for (std::size_t i = 0u; i < buf.size(); ++i)
+            buf[i] = static_cast<float>(0.8 * std::sin(hba::dsp::kTwoPi * f0 * static_cast<double>(i) / sr));
+        const auto est = hba::dsp::estimateYinPitch(buf.data(), buf.size(), sr, 50.0, 1200.0);
+        REQUIRE(est.confidence > 0.95);
+        REQUIRE(std::abs(1200.0 * std::log2(est.hz / f0)) < 2.0);
+    }
+
+    // Non-finite targetPos must return finite 0.0 without passing NaN to std::clamp.
+    std::vector<float> dummy(128u, 0.0f);
+    const double nanPos = std::numeric_limits<double>::quiet_NaN();
+    CHECK(hba::dsp::bestWsolaAlignedStart(dummy.data(), dummy.size(), 0.0, 1.0, nanPos, 1.0, 16.0) == 0.0);
 }
 
 TEST_CASE("Rate-aware WSOLA aligns phase across differing native fundamentals with zero comb cancellation",

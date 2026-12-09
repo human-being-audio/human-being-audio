@@ -621,7 +621,7 @@ TEST_CASE("Every parameter is reported as played: a hit-timed one as the last bl
         const auto& last = report.blocks[report.blockCount - 1u];
         const auto& origin = rig.runtime->phrase();
         const BlockSources sources{rig.runtime->params(), rig.runtime->routes(), rig.runtime->curves(),
-                                   rig.runtime->mods(), rig.runtime->sources()};
+                                   rig.runtime->sources()};
         const auto expected = blockParamsAt(sources, blockPoint(origin, static_cast<double>(last.start)));
         CHECK(played[P::stutter] == expected[P::stutter]);
         ++checkedBlocks;

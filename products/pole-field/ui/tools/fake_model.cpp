@@ -74,7 +74,6 @@ void FakeModel::refreshVisuals() {
     for (int b = 0; b < Visuals::kSpectrumBands; ++b) {
         const float t = static_cast<float>(b) / static_cast<float>(Visuals::kSpectrumBands - 1);
         visuals_.inputSpectrumDb[static_cast<std::size_t>(b)] = toDb(level) - 12.0f - 30.0f * t;
-        visuals_.spectrumDb[static_cast<std::size_t>(b)] = toDb(std::max(e.outPeakL, e.outPeakR)) - 12.0f - 30.0f * t;
     }
     invalidateRest();
 }

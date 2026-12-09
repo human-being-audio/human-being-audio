@@ -368,15 +368,6 @@ def _reference_parameters(slug: str, root: Path) -> list[dict]:
     return list(data.get("parameters") or [])
 
 
-def description_counts(slugs: Iterable[str], root: Path = ROOT) -> dict[str, tuple[int, int]]:
-    """Per product, how many of its parameters have a sentence, and how many it has."""
-    counts: dict[str, tuple[int, int]] = {}
-    for slug in slugs:
-        parameters = _reference_parameters(slug, root)
-        counts[slug] = (sum(1 for p in parameters if p.get("description")), len(parameters))
-    return counts
-
-
 def description_gaps(slugs: Iterable[str], described: Collection[str], to_do: Collection[str],
                      root: Path = ROOT) -> list[str]:
     """A described product's parameters with no sentence, a product on neither list or on both, a to-do product
@@ -520,7 +511,7 @@ def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: P
     return gaps
 
 
-SHARED_PROCESSOR_TESTS = ("ProgramListTests.cpp", "AboutTests.cpp", "MidiLearnTests.cpp")
+SHARED_PROCESSOR_TESTS = ("ProgramListTests.cpp", "AboutTests.cpp", "MidiLearnTests.cpp", "HostFormatTests.cpp")
 STUDIO_PROJECT_CMAKE = "cmake/StudioProject.cmake"
 _PRODUCT_TESTS_MACRO = re.compile(r"\bmacro\s*\(\s*hba_product_tests\b(.*?)\bendmacro\s*\(", re.S)
 
@@ -1078,7 +1069,9 @@ def windows_crt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
 
 # <windows.h>, which JUCE includes, defines `near` and `far` as empty macros.
 _WINDOWS_MACRO_NAME = re.compile(r"\b(?:near|far)\b")
-_JUCE_SIDE = re.compile(r"^(?:modules/plugin-host/|products/[^/]+/plugin/|products/[^/]+/tests/plugin/)")
+_JUCE_SIDE = re.compile(
+    r"^(?:modules/plugin-host/|products/[^/]+/plugin/|products/[^/]+/tests/plugin/"
+    r"|products/livecut-redux/src/(?!engine/)|products/livecut-redux/tests/(?!engine/|core/))")
 
 
 def windows_macro_name_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
@@ -1739,8 +1732,6 @@ def pluginval_strictness_hits(files: Iterable[str], root: Path = ROOT) -> list[s
     return hits
 
 
-# Workflows that may still set CTEST_PARALLEL_LEVEL. bundle.yml builds each paid product from the commit its newest
-# release tag records, whose presets can predate execution.jobs.
 QUEUE_GUARD_WORKFLOW = ".github/workflows/native.yml"
 # Every merge-queue build starts with plan, and these three are most of its jobs, so one of them is the next to start.
 QUEUE_GUARD_JOBS = ("plan", "ubuntu", "realtime", "windows")
@@ -1787,6 +1778,8 @@ def cache_save_gaps(root: Path = ROOT, workflows: Iterable[str] = BEFORE_MERGE_W
     return gaps
 
 
+# Workflows that may still set CTEST_PARALLEL_LEVEL. bundle.yml builds each paid product from the commit its newest
+# release tag records, whose presets can predate execution.jobs.
 CTEST_PARALLEL_ALLOWED = {".github/workflows/release.yml", ".github/workflows/bundle.yml"}
 _CTEST_PARALLEL = re.compile(r"\bCTEST_PARALLEL_LEVEL\b")
 

@@ -228,7 +228,7 @@ const Lab2MorphStability = ({
       {showEngineer && (
         <CodeExcerpt
           file="products/pole-field/core/src/lattice_eval.cpp"
-          lines="150-184"
+          lines="157-185"
           code={CPP_POLAR}
         />
       )}

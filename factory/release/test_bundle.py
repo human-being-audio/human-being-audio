@@ -357,7 +357,7 @@ class WindowsInstallerTests(Planned):
                       "windows-bundle-test.ps1 checks that a rerun leaves a plug-in registered as newer alone")
 
     def test_strings_are_escaped_for_nsis(self):
-        self.assertEqual(bundle._nsis('A "$" B'), '"A $\\"$$$\\" B"')
+        self.assertEqual(release.nsis_string('A "$" B'), '"A $\\"$$$\\" B"')
 
     def test_nsi_includes_the_generated_sections_and_defines_their_macros(self):
         nsi = (HERE / "windows-bundle.nsi").read_text(encoding="utf-8-sig")

@@ -372,7 +372,7 @@ def main() -> None:
         doc["macroNames"] = m_names
         doc["modMatrix"] = extra_routes + m_routes
         out = PRESETS_DIR / f"{stem}.json"
-        out.write_text(json.dumps(doc, indent=2) + "\n")
+        out.write_text(json.dumps(doc, indent=4) + "\n")
     print(f"Wrote {len(PRESETS)} factory presets to {PRESETS_DIR}")
     assign_script = Path(__file__).resolve().parent / "assign_macros.py"
     subprocess.run([sys.executable, str(assign_script), "--rewrite"], check=True)

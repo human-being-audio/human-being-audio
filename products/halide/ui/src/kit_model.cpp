@@ -271,7 +271,7 @@ std::optional<float> Model::moved(int param, float base, float sum) const {
 std::string_view Model::destGroup(int param) const { return groupOf(static_cast<ParamId>(param)); }
 
 std::vector<std::string> Model::destGroupOrder() const {
-    return {"Osc", "Filter", "Envelopes", "Space", "Output", "Motion"};
+    return {"Osc", "Filter", "Envelopes", "Space", "Voicing", "Motion"};
 }
 
 hba::kit::Route Model::route(int slot) const {

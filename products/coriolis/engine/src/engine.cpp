@@ -9,13 +9,16 @@
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/nonlinear_mod.h>
+#include <hba/dsp/note_stack.h>
 #include <hba/dsp/scattering.h>
 #include <hba/dsp/svf_response.h>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 
 namespace co {
 
@@ -146,11 +149,11 @@ class NodeProcessor {
             ddlR_.clear();
             satL_.reset();
             satR_.reset();
-            ddlFbL_ = ddlFbR_ = 0.0;
             ddlHpL_ = ddlHpR_ = 0.0;
             ddlLpL_ = ddlLpR_ = 0.0;
             ddlMsSmoothL_.reset();
             ddlMsSmoothR_.reset();
+            phaserCoefTick_ = 0;
             break;
         case NodeEngine::doppler:
             doppler_.reset();
@@ -174,6 +177,7 @@ class NodeProcessor {
             cabL_.clear();
             cabR_.clear();
             cabLpL_ = cabLpR_ = 0.0;
+            cavCoefTick_ = 0;
             break;
         case NodeEngine::octaChorus:
             chorusL_.clear();
@@ -189,13 +193,13 @@ class NodeProcessor {
             vortexDampL_ = vortexDampR_ = 0.0;
             vortexBaseSmooth_.reset();
             vortexRevPhase_ = 0.0;
+            vortexCachedMorph_ = -1.0;
             break;
         case NodeEngine::microPitch:
             pitchL_.clear();
             pitchR_.clear();
             pitchPhaseL_ = 0.0;
             pitchPhaseR_ = 0.5;
-            pitchFbL_ = pitchFbR_ = 0.0;
             pitchHpL_ = pitchHpR_ = 0.0;
             pitchDampL_ = pitchDampR_ = 0.0;
             break;
@@ -211,6 +215,9 @@ class NodeProcessor {
             haloHp_.fill(0.0);
             haloDamp_.fill(0.0);
             haloWinMsSmooth_.reset();
+            haloCachedActiveTaps_ = -1;
+            haloCachedContour_ = -2.0;
+            haloCachedSpread_ = -1.0;
             break;
         case NodeEngine::count:
             break;
@@ -266,8 +273,10 @@ class NodeProcessor {
         ctrl.level = lvlSmooth_.step(std::clamp(rawCtrl.level, 0.0, 1.0), ctrlCoef_);
 
         const double lvl = ctrl.level;
-        if (lvl <= 1.0e-4 && rmsSq_ < 1.0e-12) {
-            rmsSq_ = 0.0;
+        if (lvl <= 1.0e-4) {
+            rmsSq_ *= (1.0 - meterCoef_);
+            if (rmsSq_ < 1.0e-12)
+                rmsSq_ = 0.0;
             lastLvl_ = 0.0;
             return in;
         }
@@ -304,8 +313,10 @@ class NodeProcessor {
         }
 
         const double mix = lastLvl_;
+        const double wl = mix * wet.l;
+        const double wr = mix * wet.r;
         const StereoPair out{in.l + mix * (wet.l - in.l), in.r + mix * (wet.r - in.r)};
-        const double instSq = 0.5 * (out.l * out.l + out.r * out.r);
+        const double instSq = 0.5 * (wl * wl + wr * wr);
         rmsSq_ += meterCoef_ * (instSq - rmsSq_);
         return out;
     }
@@ -316,8 +327,14 @@ class NodeProcessor {
         return static_cast<float>(std::min(1.0, std::sqrt(std::max(0.0, rmsSq_))));
     }
     float phase01() const noexcept CO_NONBLOCKING { return static_cast<float>(hba::dsp::frac(lfoPhase_)); }
-    float stateX() const noexcept CO_NONBLOCKING { return static_cast<float>(std::clamp(stateX_, -1.0, 1.0)); }
-    float stateY() const noexcept CO_NONBLOCKING { return static_cast<float>(std::clamp(stateY_, -1.0, 1.0)); }
+    float stateX() const noexcept CO_NONBLOCKING {
+        const double x = activeEngine_ == NodeEngine::vanDerPol ? std::tanh(0.5 * vdpL_.stateX()) : stateX_;
+        return static_cast<float>(std::clamp(x, -1.0, 1.0));
+    }
+    float stateY() const noexcept CO_NONBLOCKING {
+        const double y = activeEngine_ == NodeEngine::vanDerPol ? std::tanh(0.5 * vdpL_.stateY()) : stateY_;
+        return static_cast<float>(std::clamp(y, -1.0, 1.0));
+    }
 
   private:
     StereoPair processPhaserDdl(StereoPair in, const NodeControl& c, double morph01, double swirl01, double freeze01,
@@ -342,17 +359,19 @@ class NodeProcessor {
         const double tapL = ddlLpL_;
         const double tapR = ddlLpR_;
 
-        const auto coefsL = law.phaserCoefs(lfoL, sr_);
-        const auto coefsR = law.phaserCoefs(lfoR, sr_);
+        if ((phaserCoefTick_++ & 15) == 0) {
+            phaserCoefsL_ = law.phaserCoefs(lfoL, sr_);
+            phaserCoefsR_ = law.phaserCoefs(lfoR, sr_);
+            phaserPeak_ =
+                (law.feedback > 0.0) ? std::max(1.0, phaserCoefsL_.normGain / std::max(0.08, 1.0 - law.feedback)) : 1.0;
+        }
         // Normalize re-injection against positive-feedback phaser peak gain so loop stays strictly passive (< 0.86).
-        const double phPeak =
-            (law.feedback > 0.0) ? std::max(1.0, coefsL.normGain / std::max(0.08, 1.0 - law.feedback)) : 1.0;
-        const double safeReinject = (law.reinject * 0.42) / phPeak;
+        const double safeReinject = (law.reinject * 0.42) / phaserPeak_;
         const double phInL = in.l + safeReinject * (0.75 * tapR + 0.25 * tapL);
         const double phInR = in.r + safeReinject * (0.75 * tapL + 0.25 * tapR);
 
-        const double phL = phaserL_.process(phInL, coefsL);
-        const double phR = phaserR_.process(phInR, coefsR);
+        const double phL = phaserL_.process(phInL, phaserCoefsL_);
+        const double phR = phaserR_.process(phInR, phaserCoefsR_);
 
         const double fbBase = std::clamp(std::abs(c.feedback) * 0.58, 0.0, 0.58);
         const double fb = fbBase + freeze01 * (0.96 - fbBase);
@@ -451,19 +470,21 @@ class NodeProcessor {
         vdpLpL_ += lp8k5Coef_ * (yL - vdpLpL_);
         vdpLpR_ += lp8k5Coef_ * (yR - vdpLpR_);
 
-        stateX_ = std::tanh(0.5 * vdpL_.stateX());
-        stateY_ = std::tanh(0.5 * vdpL_.stateY());
         return {0.28 * in.l + 0.88 * vdpLpL_, 0.28 * in.r + 0.88 * vdpLpR_};
     }
 
     StereoPair processCavity(StereoPair in, const NodeControl& c, double morph01, double swirl01,
                              double envLevel) noexcept CO_NONBLOCKING {
         auto law = CavityLaw::make(c.rate, c.depth, c.spread, c.feedback, morph01, swirl01);
-        const double envBend = std::exp2(law.envBend * std::clamp(envLevel, 0.0, 1.0) * 0.45);
-        law.scaleL = std::clamp(law.scaleL * envBend, 0.25, 3.0);
-        law.scaleR = std::clamp(law.scaleR * envBend, 0.25, 3.0);
-        const auto cL = law.coefsL(sr_);
-        const auto cR = law.coefsR(sr_);
+        if ((cavCoefTick_++ & 15) == 0) {
+            const double envBend = std::exp2(law.envBend * std::clamp(envLevel, 0.0, 1.0) * 0.45);
+            law.scaleL = std::clamp(law.scaleL * envBend, 0.25, 3.0);
+            law.scaleR = std::clamp(law.scaleR * envBend, 0.25, 3.0);
+            cavCoefsL_ = law.coefsL(sr_);
+            cavCoefsR_ = law.coefsR(sr_);
+            cavMaxGain_ = std::max(1.0, std::max(cavCoefsL_.midPeakGain * cavCoefsL_.trimGain,
+                                                 cavCoefsR_.midPeakGain * cavCoefsR_.trimGain));
+        }
 
         // 3-wall mutually prime metallic/dub enclosure reflections (1.0 : 1.37 : 1.79) with stereo cross-bounce.
         const double baseSamp = law.reflectMs * 0.001 * sr_;
@@ -480,19 +501,15 @@ class NodeProcessor {
         const double tapR = cabLpR_;
 
         // Normalize reflection feedback against peak cavity gain so internal comb loop stays strictly < 1.
-        const double maxCavityGain =
-            std::max(1.0, std::max(cL.midPeakGain * cL.trimGain, cR.midPeakGain * cR.trimGain));
-        const double safeReflFb = (law.reflectFb * 0.44) / maxCavityGain;
+        const double safeReflFb = (law.reflectFb * 0.44) / cavMaxGain_;
         const double inL = in.l + safeReflFb * tapL;
         const double inR = in.r + safeReflFb * tapR;
-        const double yL = cavityL_.process(inL, cL);
-        const double yR = cavityR_.process(inR, cR);
+        const double yL = cavityL_.process(inL, cavCoefsL_);
+        const double yR = cavityR_.process(inR, cavCoefsR_);
 
         cabL_.write(hba::dsp::EspBusSaturator::transfer(yL, 2.8, 0.0));
         cabR_.write(hba::dsp::EspBusSaturator::transfer(yR, 2.8, 0.0));
 
-        stateX_ = (law.scaleL - 1.0) * 0.5;
-        stateY_ = law.resonance * 2.0 - 1.0;
         const double boxWet = 0.28 * std::abs(law.reflectFb);
         const double outNorm = 1.0 / (1.0 + 0.35 * std::abs(law.reflectFb));
         return {(yL + boxWet * tapL) * outNorm, (yR + boxWet * tapR) * outNorm};
@@ -525,11 +542,25 @@ class NodeProcessor {
         const double maxDepthMs = 1000.0 * 0.017 / std::max(hba::dsp::kTwoPi * rateHz, 0.8);
         const double depthMs = std::min(rawDepthMs, maxDepthMs);
 
+        // Derive all 8 staggered 45-degree voices from two trig pairs via exact angle-addition rotation.
+        constexpr double kSin45 = 0.7071067811865475244;
+        const double baseTheta = hba::dsp::kTwoPi * lfoPhase_;
+        const double s0 = std::sin(baseTheta);
+        const double c0 = std::cos(baseTheta);
+        const double s45 = kSin45 * (s0 + c0);
+        const double c45 = kSin45 * (c0 - s0);
+        const double fmRad = hba::dsp::kTwoPi * 0.025 * fm;
+        const double sFm = std::sin(fmRad);
+        const double cFm = std::cos(fmRad);
+        const std::array<double, 8> voiceSin{
+            s0 * cFm - c0 * sFm,  s45 * cFm + c45 * sFm,  c0 * cFm + s0 * sFm,  c45 * cFm - s45 * sFm,
+            -s0 * cFm + c0 * sFm, -s45 * cFm - c45 * sFm, -c0 * cFm - s0 * sFm, -c45 * cFm + s45 * sFm,
+        };
+
         double sumL = 0.0;
         double sumR = 0.0;
         for (int v = 0; v < 8; ++v) {
-            const double phase = lfoPhase_ + static_cast<double>(v) * 0.125 + 0.025 * fm * ((v & 1) ? 1.0 : -1.0);
-            const double mod = std::sin(hba::dsp::kTwoPi * phase);
+            const double mod = voiceSin[static_cast<std::size_t>(v)];
             const double delayMs = std::max(1.2, kVoiceMs[static_cast<std::size_t>(v)] * spreadScale + depthMs * mod);
             const double dSamp = std::clamp(delayMs * 0.001 * sr_, 1.2, chorusL_.maxDelaySamples());
             if (v < 4) {
@@ -543,8 +574,6 @@ class NodeProcessor {
         chorusFbL_ = 0.25 * sumL;
         chorusFbR_ = 0.25 * sumR;
 
-        stateX_ = std::sin(hba::dsp::kTwoPi * lfoPhase_);
-        stateY_ = std::cos(hba::dsp::kTwoPi * lfoPhase_);
         return {outL, outR};
     }
 
@@ -566,7 +595,7 @@ class NodeProcessor {
         // Negative Feedback crossfades alternating OUTPUT taps into clean Hann-windowed -1x reverse slices
         // (forward taps circulate cleanly in feedback so reverse tails stay crystalline instead of granular noise).
         const double revMix = std::clamp((-c.feedback - 0.15) / 0.45, 0.0, 1.0);
-        const double grainSamp = std::clamp(baseMs * 0.0005 * sr_, 512.0, 0.24 * sr_);
+        const double grainSamp = std::clamp(baseMs * 0.0005 * sr_, 0.010 * sr_, 0.24 * sr_);
         vortexRevPhase_ = hba::dsp::frac(vortexRevPhase_ + 1.0 / grainSamp);
 
         const auto readRevTap = [&](const hba::dsp::CubicDelayLine& line, double dBase,
@@ -574,19 +603,29 @@ class NodeProcessor {
             const double ph1 = hba::dsp::frac(vortexRevPhase_ + phaseOff);
             const double ph2 = hba::dsp::frac(ph1 + 0.5);
             const double w1 = 0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * ph1);
-            const double w2 = 0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * ph2);
+            const double w2 = 1.0 - w1;
             const double maxD = line.maxDelaySamples();
             const double s1 = line.read(std::clamp(dBase + 2.0 * ph1 * grainSamp, 2.0, maxD));
             const double s2 = line.read(std::clamp(dBase + 2.0 * ph2 * grainSamp, 2.0, maxD));
             return w1 * s1 + w2 * s2;
         };
 
+        // 60-degree rotation across the 6 staggered taps from a single sin/cos pair.
+        constexpr double kCos60 = 0.5;
+        constexpr double kSin60 = 0.8660254037844386468;
+        const double vTheta = hba::dsp::kTwoPi * lfoPhase_;
+        double tapSin = std::sin(vTheta);
+        double tapCos = std::cos(vTheta);
+
         std::array<double, 4> scat{};
         double tapSumL = 0.0;
         double tapSumR = 0.0;
         for (std::size_t i = 0; i < 6u; ++i) {
-            const double ph = lfoPhase_ + static_cast<double>(i) * 0.1666667;
-            const double dMs = std::max(1.5, baseMs * ratios[i] + modMs * std::sin(hba::dsp::kTwoPi * ph));
+            const double dMs = std::max(1.5, baseMs * ratios[i] + modMs * tapSin);
+            const double nextSin = tapSin * kCos60 + tapCos * kSin60;
+            const double nextCos = tapCos * kCos60 - tapSin * kSin60;
+            tapSin = nextSin;
+            tapCos = nextCos;
             const double dSamp = std::clamp(dMs * 0.001 * sr_, 2.0, vortexL_.maxDelaySamples());
             const double dSampR =
                 std::clamp(dSamp * (0.94 + 0.12 * static_cast<double>(i % 2u)), 2.0, vortexR_.maxDelaySamples());
@@ -613,7 +652,12 @@ class NodeProcessor {
                 scat[i] = 0.5 * (fwdL + ((i & 1u) ? -fwdR : fwdR));
         }
 
-        hba::dsp::KroneckerScattering4::make(0.35 + 0.65 * morph01).apply(scat);
+        if (vortexCachedMorph_ < 0.0 || std::abs(morph01 - vortexCachedMorph_) > 1.0e-4) {
+            vortexScat_ = hba::dsp::KroneckerScattering4::make(0.35 + 0.65 * morph01);
+            vortexDampCoef_ = hba::dsp::onePoleCoef(0.000022 + 0.000048 * (1.0 - morph01), dt_);
+            vortexCachedMorph_ = morph01;
+        }
+        vortexScat_.apply(scat);
         const double fbRaw = std::clamp(std::abs(c.feedback) * 0.74, 0.0, 0.74);
         const double fb = freeze01 > 0.01 ? (fbRaw * (1.0 - freeze01) + 0.95 * freeze01) : fbRaw;
 
@@ -621,17 +665,14 @@ class NodeProcessor {
         const double rawFbR = 0.5 * (scat[1] + scat[3]);
         vortexHpL_ += hp140Coef_ * (rawFbL - vortexHpL_);
         vortexHpR_ += hp140Coef_ * (rawFbR - vortexHpR_);
-        const double dampCoef = hba::dsp::onePoleCoef(0.000022 + 0.000048 * (1.0 - morph01), dt_);
-        vortexDampL_ += dampCoef * ((rawFbL - vortexHpL_) - vortexDampL_);
-        vortexDampR_ += dampCoef * ((rawFbR - vortexHpR_) - vortexDampR_);
+        vortexDampL_ += vortexDampCoef_ * ((rawFbL - vortexHpL_) - vortexDampL_);
+        vortexDampR_ += vortexDampCoef_ * ((rawFbR - vortexHpR_) - vortexDampR_);
 
         const double ceil = 3.2 - 1.9 * drive01;
         const double asym = 0.20 * drive01;
         vortexL_.write(hba::dsp::EspBusSaturator::transfer((1.0 - freeze01) * in.l + fb * vortexDampL_, ceil, asym));
         vortexR_.write(hba::dsp::EspBusSaturator::transfer((1.0 - freeze01) * in.r + fb * vortexDampR_, ceil, asym));
 
-        stateX_ = std::sin(hba::dsp::kTwoPi * lfoPhase_);
-        stateY_ = std::cos(hba::dsp::kTwoPi * lfoPhase_ * 1.5);
         return {1.12 * tapSumL, 1.12 * tapSumR};
     }
 
@@ -653,7 +694,7 @@ class NodeProcessor {
         const auto readShifted = [windowSamp](const hba::dsp::CubicDelayLine& line, double ph) noexcept CO_NONBLOCKING {
             const double ph2 = hba::dsp::frac(ph + 0.5);
             const double w1 = 0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * ph);
-            const double w2 = 0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * ph2);
+            const double w2 = 1.0 - w1;
             const double s1 = line.read(2.0 + ph * windowSamp);
             const double s2 = line.read(2.0 + ph2 * windowSamp);
             return w1 * s1 + w2 * s2;
@@ -675,10 +716,6 @@ class NodeProcessor {
         pitchL_.write(hba::dsp::EspBusSaturator::transfer((1.0 - freeze01) * in.l + fb * pitchDampR_, ceil, asym));
         pitchR_.write(hba::dsp::EspBusSaturator::transfer((1.0 - freeze01) * in.r + fb * pitchDampL_, ceil, asym));
 
-        pitchFbL_ = shL;
-        pitchFbR_ = shR;
-        stateX_ = std::clamp(semisLR[0] / 12.0, -1.0, 1.0);
-        stateY_ = std::sin(hba::dsp::kTwoPi * pitchPhaseL_);
         const double wetAmt = 0.45 + 0.55 * c.depth;
         return {(1.0 - 0.85 * wetAmt) * in.l + (0.96 * wetAmt) * shL,
                 (1.0 - 0.85 * wetAmt) * in.r + (0.96 * wetAmt) * shR};
@@ -695,24 +732,38 @@ class NodeProcessor {
         const double contour = std::clamp(c.feedback * 0.85 + (morph01 - 0.35) * 0.75, -1.0, 1.0);
         const int activeTaps = std::clamp(8 + static_cast<int>(std::lround(16.0 * c.spread)), 8, 24);
 
+        if (activeTaps != haloCachedActiveTaps_ || std::abs(contour - haloCachedContour_) > 1.0e-4) {
+            double sumEnvSq = 0.0;
+            for (int i = 0; i < activeTaps; ++i) {
+                const auto ui = static_cast<std::size_t>(i);
+                const auto& p = kHaloPulses[ui];
+                const double env = haloContourEnvelope(p.normTime, contour);
+                const double tap = static_cast<double>(p.sign) * env;
+                const double pan = static_cast<double>(p.pan);
+                haloTapGainL_[ui] = tap * (0.707 - 0.293 * pan);
+                haloTapGainR_[ui] = tap * (0.707 + 0.293 * pan);
+                sumEnvSq += env * env;
+            }
+            const double norm = 1.05 / std::sqrt(std::max(sumEnvSq, 0.12));
+            for (int i = 0; i < activeTaps; ++i) {
+                const auto ui = static_cast<std::size_t>(i);
+                haloTapGainL_[ui] *= norm;
+                haloTapGainR_[ui] *= norm;
+            }
+            haloCachedActiveTaps_ = activeTaps;
+            haloCachedContour_ = contour;
+        }
+
         double earlyL = 0.0;
         double earlyR = 0.0;
-        double sumEnvSq = 0.0;
+        const double winSamp = winMs * 0.001 * sr_;
+        const double haloMaxD = haloInL_.maxDelaySamples();
         for (int i = 0; i < activeTaps; ++i) {
-            const auto& p = kHaloPulses[static_cast<std::size_t>(i)];
-            const double env = haloContourEnvelope(p.normTime, contour);
-            const double dSamp = std::clamp(p.normTime * winMs * 0.001 * sr_, 2.0, haloInL_.maxDelaySamples());
-            const double tap = static_cast<double>(p.sign) * env;
-            const double pan = static_cast<double>(p.pan);
-            const double wL = 0.707 - 0.293 * pan;
-            const double wR = 0.707 + 0.293 * pan;
-            earlyL += tap * wL * haloInL_.read(dSamp);
-            earlyR += tap * wR * haloInR_.read(dSamp);
-            sumEnvSq += env * env;
+            const auto ui = static_cast<std::size_t>(i);
+            const double dSamp = std::clamp(kHaloPulses[ui].normTime * winSamp, 2.0, haloMaxD);
+            earlyL += haloTapGainL_[ui] * haloInL_.read(dSamp);
+            earlyR += haloTapGainR_[ui] * haloInR_.read(dSamp);
         }
-        const double earlyNorm = 1.05 / std::sqrt(std::max(sumEnvSq, 0.12));
-        earlyL *= earlyNorm;
-        earlyR *= earlyNorm;
 
         // Two cascaded stereo Schroeder allpass diffusers melt sparse impulses into lush velvet density.
         const double diffG = 0.35 + 0.28 * c.spread;
@@ -721,27 +772,34 @@ class NodeProcessor {
 
         // 4-line Kronecker halo diffuser with slow velvety spin and 140 Hz HPF + silky HF damping.
         lfoPhase_ = hba::dsp::frac(lfoPhase_ + (0.20 + 0.55 * swirl01) * dt_);
+        const double hTheta = hba::dsp::kTwoPi * lfoPhase_;
+        const double hSin = std::sin(hTheta);
+        const double hCos = std::cos(hTheta);
+        const std::array<double, 4> quadMod{hSin, hCos, -hSin, -hCos};
+        const double modScale = 0.42 * (0.35 + 0.65 * swirl01);
         std::array<double, 4> fdnOut{};
         const double sizeScale = 0.55 + 1.55 * c.rate;
         for (std::size_t i = 0; i < 4u; ++i) {
-            const double modMs = 0.42 * (0.35 + 0.65 * swirl01) *
-                                 std::sin(hba::dsp::kTwoPi * (lfoPhase_ + 0.25 * static_cast<double>(i)));
-            const double dSamp =
-                std::clamp((haloBaseMs_[i] * sizeScale + modMs) * 0.001 * sr_, 4.0, haloFdn_[i].maxDelaySamples());
+            const double dSamp = std::clamp((haloBaseMs_[i] * sizeScale + modScale * quadMod[i]) * 0.001 * sr_, 4.0,
+                                            haloFdn_[i].maxDelaySamples());
             fdnOut[i] = haloFdn_[i].read(dSamp);
         }
+        if (haloCachedSpread_ < 0.0 || std::abs(c.spread - haloCachedSpread_) > 1.0e-4) {
+            haloScat_ = hba::dsp::KroneckerScattering4::make(0.55 + 0.45 * c.spread);
+            haloDampCoef_ = hba::dsp::onePoleCoef(0.000018 + 0.000040 * (1.0 - c.spread), dt_);
+            haloCachedSpread_ = c.spread;
+        }
         auto scattered = fdnOut;
-        hba::dsp::KroneckerScattering4::make(0.55 + 0.45 * c.spread).apply(scattered);
+        haloScat_.apply(scattered);
 
         const double decayFb = std::clamp(0.22 + 0.69 * c.depth, 0.18, 0.91);
         const double fb = decayFb + freeze01 * (0.985 - decayFb);
-        const double dampCoef = hba::dsp::onePoleCoef(0.000018 + 0.000040 * (1.0 - c.spread), dt_);
         const double ceil = 3.2 - 1.9 * drive01;
         const double asym = 0.20 * drive01;
 
         for (std::size_t i = 0; i < 4u; ++i) {
             haloHp_[i] += hp140Coef_ * (scattered[i] - haloHp_[i]);
-            haloDamp_[i] += dampCoef * ((scattered[i] - haloHp_[i]) - haloDamp_[i]);
+            haloDamp_[i] += haloDampCoef_ * ((scattered[i] - haloHp_[i]) - haloDamp_[i]);
             const double inject = (i & 1u) == 0u ? diffL : diffR;
             haloFdn_[i].write(
                 hba::dsp::EspBusSaturator::transfer((1.0 - freeze01) * inject * 0.56 + fb * haloDamp_[i], ceil, asym));
@@ -751,8 +809,6 @@ class NodeProcessor {
         const double lateR = 0.55 * (fdnOut[1] + fdnOut[3]);
         // At strong reverse suction (contour > 0.3), keep the dramatic rising reverse envelope front-and-center.
         const double lateScale = 1.0 - 0.24 * std::clamp((contour - 0.25) / 0.75, 0.0, 1.0) * (1.0 - 0.65 * c.depth);
-        stateX_ = contour;
-        stateY_ = std::clamp(c.depth * 2.0 - 1.0, -1.0, 1.0);
         return {0.58 * diffL + 0.78 * lateScale * lateL, 0.58 * diffR + 0.78 * lateScale * lateR};
     }
 
@@ -766,8 +822,10 @@ class NodeProcessor {
     hba::dsp::CubicDelayLine ddlR_;
     hba::dsp::EspBusSaturator satL_;
     hba::dsp::EspBusSaturator satR_;
-    double ddlFbL_ = 0.0;
-    double ddlFbR_ = 0.0;
+    hba::dsp::PhaserBank12::Coefs phaserCoefsL_{};
+    hba::dsp::PhaserBank12::Coefs phaserCoefsR_{};
+    double phaserPeak_ = 1.0;
+    int phaserCoefTick_ = 0;
     double ddlHpL_ = 0.0;
     double ddlHpR_ = 0.0;
     double ddlLpL_ = 0.0;
@@ -797,6 +855,10 @@ class NodeProcessor {
 
     hba::dsp::TunableCavity3Band cavityL_;
     hba::dsp::TunableCavity3Band cavityR_;
+    hba::dsp::TunableCavity3Band::Coefs cavCoefsL_{};
+    hba::dsp::TunableCavity3Band::Coefs cavCoefsR_{};
+    double cavMaxGain_ = 1.0;
+    int cavCoefTick_ = 0;
     hba::dsp::CubicDelayLine cabL_;
     hba::dsp::CubicDelayLine cabR_;
     double cabLpL_ = 0.0;
@@ -820,13 +882,14 @@ class NodeProcessor {
     hba::dsp::Smoother vortexBaseSmooth_;
     double vortexSlewCoef_ = 0.0005;
     double vortexRevPhase_ = 0.0;
+    hba::dsp::KroneckerScattering4 vortexScat_{};
+    double vortexDampCoef_ = 0.5;
+    double vortexCachedMorph_ = -1.0;
 
     hba::dsp::CubicDelayLine pitchL_;
     hba::dsp::CubicDelayLine pitchR_;
     double pitchPhaseL_ = 0.0;
     double pitchPhaseR_ = 0.5;
-    double pitchFbL_ = 0.0;
-    double pitchFbR_ = 0.0;
     double pitchHpL_ = 0.0;
     double pitchHpR_ = 0.0;
     double pitchDampL_ = 0.0;
@@ -842,6 +905,13 @@ class NodeProcessor {
     std::array<double, 4> haloBaseMs_{31.7, 43.1, 57.3, 73.9};
     std::array<double, 4> haloHp_{};
     std::array<double, 4> haloDamp_{};
+    std::array<double, 24> haloTapGainL_{};
+    std::array<double, 24> haloTapGainR_{};
+    int haloCachedActiveTaps_ = -1;
+    double haloCachedContour_ = -2.0;
+    hba::dsp::KroneckerScattering4 haloScat_{};
+    double haloDampCoef_ = 0.5;
+    double haloCachedSpread_ = -1.0;
     hba::dsp::Smoother haloWinMsSmooth_;
 
     double hp140Coef_ = 0.018;
@@ -878,10 +948,14 @@ struct Engine::Impl {
     ModCurves curves = defaultModCurves();
     ModSourceValues heldSources{};
     std::array<double, kModCount> prevModOut{};
+    hba::dsp::NoteStack noteStack;
     int activeNote = -1;
     bool noteHeld = false;
     double targetKeyValue = 0.0;
     hba::dsp::Smoother keySmooth;
+    bool subSplitActive = false;
+    bool crossFbActive = false;
+    std::atomic<double> lastBpm{120.0};
 
     std::array<NodeProcessor, kNodeCount> nodes;
     std::array<StereoPair, kNodeCount> prevNode{};
@@ -975,6 +1049,13 @@ struct Engine::Impl {
         limiter.reset();
 
         keySmooth.reset();
+        noteStack.clear();
+        heldSources.fill(0.0);
+        activeNote = -1;
+        noteHeld = false;
+        targetKeyValue = 0.0;
+        subSplitActive = false;
+        crossFbActive = false;
         morphSmooth.reset();
         swirlSmooth.reset();
         freezeSmooth.reset();
@@ -1022,16 +1103,25 @@ void Engine::setRoutes(const ModRoutes& routes) noexcept CO_NONBLOCKING { impl_-
 void Engine::setModCurves(const ModCurves& curves) noexcept CO_NONBLOCKING { impl_->curves = curves; }
 
 void Engine::noteOn(int midiNote) noexcept CO_NONBLOCKING {
-    impl_->activeNote = std::clamp(midiNote, 0, 127);
+    const int clamped = std::clamp(midiNote, 0, 127);
+    impl_->noteStack.push(clamped);
+    impl_->activeNote = clamped;
     impl_->noteHeld = true;
-    impl_->targetKeyValue = keySourceValue(static_cast<double>(impl_->activeNote));
+    impl_->targetKeyValue = keySourceValue(static_cast<double>(clamped));
     impl_->notePpq = 0.0;
     impl_->noteSec = 0.0;
     impl_->releasePpq = -1.0;
     ++impl_->noteSeed;
 }
 void Engine::noteOff(int midiNote) noexcept CO_NONBLOCKING {
-    if (impl_->activeNote == midiNote && impl_->noteHeld) {
+    if (!impl_->noteStack.remove(midiNote))
+        return;
+    if (!impl_->noteStack.empty()) {
+        impl_->activeNote = impl_->noteStack.top();
+        impl_->targetKeyValue = keySourceValue(static_cast<double>(impl_->activeNote));
+        return;
+    }
+    if (impl_->noteHeld) {
         impl_->noteHeld = false;
         if (impl_->releasePpq < 0.0)
             impl_->releasePpq = impl_->notePpq;
@@ -1052,6 +1142,7 @@ void Engine::setAftertouch(float norm01) noexcept CO_NONBLOCKING {
         std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
 void Engine::allNotesOff() noexcept CO_NONBLOCKING {
+    impl_->noteStack.clear();
     if (impl_->noteHeld && impl_->releasePpq < 0.0)
         impl_->releasePpq = impl_->notePpq;
     impl_->noteHeld = false;
@@ -1064,7 +1155,7 @@ const TelemetrySnapshot& Engine::telemetry() const noexcept CO_NONBLOCKING { ret
 
 double Engine::tailSeconds(const Params& baseParams, const ModRoutes& routes) const noexcept {
     if (baseParams.on(ParamId::freeze))
-        return 16.0;
+        return std::numeric_limits<double>::infinity();
 
     // Evaluate resting Macro/MIDI modulation (including Morph/Swirl feedback pass) so tails match played state.
     auto src = restingSources(baseParams);
@@ -1077,8 +1168,8 @@ double Engine::tailSeconds(const Params& baseParams, const ModRoutes& routes) co
     const double morph = std::clamp(static_cast<double>(params[ParamId::morph]), 0.0, 1.0);
     const double swirl = std::clamp(static_cast<double>(params[ParamId::swirl]), 0.0, 1.0);
     const bool syncOn = params.on(ParamId::tempoSync);
-    const double refBpm =
-        (impl_->telemetry.bpm > 20.0f) ? std::clamp(static_cast<double>(impl_->telemetry.bpm), 60.0, 200.0) : 120.0;
+    const double obsBpm = impl_->lastBpm.load(std::memory_order_relaxed);
+    const double refBpm = (obsBpm > 20.0) ? std::clamp(obsBpm, 60.0, 200.0) : 120.0;
     for (int n = 0; n < kNodeCount; ++n) {
         const double lvl = static_cast<double>(params[nodeParam(n, NodeField::level)]);
         if (lvl <= 1.0e-3)
@@ -1170,18 +1261,18 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
     const double bpm =
         std::clamp(std::isfinite(transport.bpm) && transport.bpm > 10.0 ? transport.bpm : 120.0, 20.0, 400.0);
+    d.lastBpm.store(bpm, std::memory_order_relaxed);
     const double quartersPerSample = (bpm / 60.0) * d.dt;
     if (transport.playing && std::isfinite(transport.ppq)) {
         d.freePhaseQuarters = transport.ppq;
     }
 
-    const double glideSec = std::max(0.004, static_cast<double>(params[ParamId::glide]) * 0.001);
-    const double smoothCoef = hba::dsp::onePoleCoef(glideSec, d.dt);
+    const double smoothCoef = hba::dsp::onePoleCoef(0.006, d.dt);
     const double fastCoef = hba::dsp::onePoleCoef(0.008, d.dt);
     const double ctrlSmoothCoef = hba::dsp::onePoleCoef(0.006, static_cast<double>(kControlInterval) * d.dt);
-    const double keyGlideCoef =
-        hba::dsp::onePoleCoef(std::max(0.0005, static_cast<double>(params[ParamId::glide]) * 0.001),
-                              static_cast<double>(kControlInterval) * d.dt);
+    const double keyGlideCoef = hba::dsp::onePoleCoef(
+        std::max(0.0005, static_cast<double>(params[ParamId::glide]) * 0.001) / kFollowerTimeConstants,
+        static_cast<double>(kControlInterval) * d.dt);
     const double fbHpCoef = hba::dsp::onePoleCoef(1.0 / (hba::dsp::kTwoPi * 140.0), d.dt);
     const double fbLpCoef = hba::dsp::onePoleCoef(1.0 / (hba::dsp::kTwoPi * 9000.0), d.dt); // 140 Hz - 9 kHz bus window
     const double energyMeterCoef = hba::dsp::onePoleCoef(0.045, d.dt);
@@ -1218,7 +1309,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         std::max(0.005, static_cast<double>(params[ParamId::envRelease]) * 0.001) / kFollowerTimeConstants, d.dt);
     double targetDrive01 = static_cast<double>(params[ParamId::drive]);
     double targetDuckAmt = static_cast<double>(params[ParamId::duck]);
-    double targetCeilingDb = static_cast<double>(params[ParamId::ceiling]);
+    double targetInGain = hba::dsp::dbToGain(static_cast<double>(params[ParamId::inputGain]));
+    double targetOutGain = hba::dsp::dbToGain(static_cast<double>(params[ParamId::outputGain]));
+    double targetCeilingLin = hba::dsp::dbToGain(static_cast<double>(params[ParamId::ceiling]));
     double envToMorph = static_cast<double>(params[ParamId::envToMorph]);
 
     hba::dsp::SvfCoefs subCoefs = hba::dsp::butterworth(static_cast<double>(params[ParamId::subShieldHz]), d.sr);
@@ -1309,7 +1402,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double tiltDb = d.tiltSmooth.step(static_cast<double>(playedParams[ParamId::tilt]), ctrlSmoothCoef);
         targetDrive01 = static_cast<double>(playedParams[ParamId::drive]);
         targetDuckAmt = static_cast<double>(playedParams[ParamId::duck]);
-        targetCeilingDb = static_cast<double>(playedParams[ParamId::ceiling]);
+        targetInGain = hba::dsp::dbToGain(static_cast<double>(playedParams[ParamId::inputGain]));
+        targetOutGain = hba::dsp::dbToGain(static_cast<double>(playedParams[ParamId::outputGain]));
+        targetCeilingLin = hba::dsp::dbToGain(static_cast<double>(playedParams[ParamId::ceiling]));
 
         subCoefs = hba::dsp::butterworth(subSplitHz, d.sr);
         d.postFilterCoefs.set({filterModel, postCutoffHz, postRes, postShape}, d.filterRate);
@@ -1320,8 +1415,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         if ((i % kControlInterval) == 0)
             updateControl(i);
 
-        const double inGain =
-            d.inGainSmooth.step(hba::dsp::dbToGain(static_cast<double>(playedParams[ParamId::inputGain])), fastCoef);
+        const double inGain = d.inGainSmooth.step(targetInGain, fastCoef);
         const double rawL = clampFinite(static_cast<double>(left[i]), -16.0, 16.0) * inGain;
         const double rawR = clampFinite(static_cast<double>(right[i]), -16.0, 16.0) * inGain;
         blockInPeakL = std::max(blockInPeakL, std::abs(rawL));
@@ -1329,12 +1423,15 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         const double drive01 = d.driveSmooth.step(targetDrive01, fastCoef);
         const double duckAmt = d.duckSmooth.step(targetDuckAmt, fastCoef);
-        const double ceilingLin = hba::dsp::dbToGain(d.ceilingSmooth.step(targetCeilingDb, fastCoef));
+        const double ceilingLin = d.ceilingSmooth.step(targetCeilingLin, fastCoef);
         const double subLockMix = d.subLockSmooth.step(targetSubLock, fastCoef);
 
         // Stereo envelope follower (main input or external sidechain).
-        const double detL = useSidechain ? (scLeft != nullptr ? static_cast<double>(scLeft[i]) : 0.0) : rawL;
-        const double detR = useSidechain ? (scRight != nullptr ? static_cast<double>(scRight[i]) : detL) : rawR;
+        const double detL =
+            useSidechain ? (scLeft != nullptr ? clampFinite(static_cast<double>(scLeft[i]), -16.0, 16.0) : 0.0) : rawL;
+        const double detR =
+            useSidechain ? (scRight != nullptr ? clampFinite(static_cast<double>(scRight[i]), -16.0, 16.0) : detL)
+                         : rawR;
         const double detPeak = std::min(4.0, std::max(std::abs(detL), std::abs(detR)) * envSensGain);
         const double envCoef = detPeak > d.envLevel ? envAtkCoef : envRelCoef;
         d.envLevel += envCoef * (detPeak - d.envLevel);
@@ -1351,8 +1448,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             d.fbSpiralSmooth.step(static_cast<double>(playedParams[ParamId::fbSpiral]) * 0.82, smoothCoef);
         const double mixNow = d.mixSmooth.step(static_cast<double>(playedParams[ParamId::mix]), fastCoef);
         const double widthNow = d.widthSmooth.step(static_cast<double>(playedParams[ParamId::width]), fastCoef);
-        const double outGain =
-            d.outGainSmooth.step(hba::dsp::dbToGain(static_cast<double>(playedParams[ParamId::outputGain])), fastCoef);
+        const double outGain = d.outGainSmooth.step(targetOutGain, fastCoef);
         const double limitAmt = d.limitSmooth.step(targetLimit, fastCoef);
 
         // LR4 Mono Sub Shield: splits below subShieldHz into phase-coherent mono that bypasses stereo smearing.
@@ -1361,6 +1457,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         if (subLockMix > 1.0e-4) {
             d.subSplitL.process(subCoefs, rawL, subL, hiL);
             d.subSplitR.process(subCoefs, rawR, subR, hiR);
+            d.subSplitActive = true;
+        } else if (d.subSplitActive) {
+            d.subSplitL.reset();
+            d.subSplitR.reset();
+            d.subSplitActive = false;
         }
         const double feedL = rawL + subLockMix * (hiL - rawL);
         const double feedR = rawR + subLockMix * (hiR - rawR);
@@ -1368,22 +1469,36 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         // Saturating, passively regulated cross-feedback state buses (DP/4 ESP architecture).
         std::array<double, 8> fbState{};
-        const double busCeil = 3.2 - 1.9 * drive01;
-        const double busAsym = 0.20 * drive01;
-        for (int n = 0; n < kNodeCount; ++n) {
-            const auto un = static_cast<std::size_t>(n);
-            const std::size_t iL = un * 2u;
-            const std::size_t iR = iL + 1u;
-            d.fbHp[iL] += fbHpCoef * (d.prevNode[un].l - d.fbHp[iL]);
-            d.fbHp[iR] += fbHpCoef * (d.prevNode[un].r - d.fbHp[iR]);
-            d.fbLp[iL] += fbLpCoef * ((d.prevNode[un].l - d.fbHp[iL]) - d.fbLp[iL]);
-            d.fbLp[iR] += fbLpCoef * ((d.prevNode[un].r - d.fbHp[iR]) - d.fbLp[iR]);
-            fbState[iL] = d.fbSat[iL].process(d.fbLp[iL], busCeil, busAsym);
-            fbState[iR] = d.fbSat[iR].process(d.fbLp[iR], busCeil, busAsym);
+        const bool anyCrossFb = std::abs(fbBtoA) > 1.0e-6 || std::abs(fbDtoC) > 1.0e-6 || std::abs(fbSpiral) > 1.0e-6;
+        if (anyCrossFb) {
+            const double busCeil = 3.2 - 1.9 * drive01;
+            const double busAsym = 0.20 * drive01;
+            for (int n = 0; n < kNodeCount; ++n) {
+                const auto un = static_cast<std::size_t>(n);
+                const std::size_t iL = un * 2u;
+                const std::size_t iR = iL + 1u;
+                d.fbHp[iL] += fbHpCoef * (d.prevNode[un].l - d.fbHp[iL]);
+                d.fbHp[iR] += fbHpCoef * (d.prevNode[un].r - d.fbHp[iR]);
+                d.fbLp[iL] += fbLpCoef * ((d.prevNode[un].l - d.fbHp[iL]) - d.fbLp[iL]);
+                d.fbLp[iR] += fbLpCoef * ((d.prevNode[un].r - d.fbHp[iR]) - d.fbLp[iR]);
+                fbState[iL] = d.fbSat[iL].process(d.fbLp[iL], busCeil, busAsym);
+                fbState[iR] = d.fbSat[iR].process(d.fbLp[iR], busCeil, busAsym);
+            }
+            lastTankGain = d.energyTank.regulate(fbState, 0.95);
+            for (double& s : fbState)
+                s *= lastTankGain;
+            d.crossFbActive = true;
+        } else {
+            if (d.crossFbActive) {
+                for (auto& s : d.fbSat)
+                    s.reset();
+                d.fbHp.fill(0.0);
+                d.fbLp.fill(0.0);
+                d.energyTank.reset();
+                d.crossFbActive = false;
+            }
+            lastTankGain = 1.0;
         }
-        lastTankGain = d.energyTank.regulate(fbState, 0.95);
-        for (double& s : fbState)
-            s *= lastTankGain;
 
         const StereoPair fbA{fbState[0], fbState[1]};
         const StereoPair fbB{fbState[2], fbState[3]};
@@ -1548,7 +1663,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         d.noteSec += static_cast<double>(rem) * d.dt;
         d.notePpq += static_cast<double>(rem) * quartersPerSample;
     }
-    if (!transport.playing)
+    if (!transport.playing || !std::isfinite(transport.ppq))
         d.freePhaseQuarters += static_cast<double>(numSamples) * quartersPerSample;
     else
         d.freePhaseQuarters = transport.ppq + static_cast<double>(numSamples) * quartersPerSample;
@@ -1578,8 +1693,6 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     tel.fbEnergyDtoC = static_cast<float>(std::clamp(d.fbEnergyDtoC, 0.0, 1.0));
     tel.fbEnergySpiral = static_cast<float>(std::clamp(d.fbEnergySpiral, 0.0, 1.0));
 
-    tel.inPeakL = static_cast<float>(blockInPeakL);
-    tel.inPeakR = static_cast<float>(blockInPeakR);
     tel.outPeakL = static_cast<float>(blockOutPeakL);
     tel.outPeakR = static_cast<float>(blockOutPeakR);
     tel.gainReductionDb =

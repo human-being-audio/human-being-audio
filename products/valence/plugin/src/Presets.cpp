@@ -69,6 +69,7 @@ std::vector<ui::PresetInfo> Presets::entries() const {
 }
 
 void Presets::syncIndexFromName() {
+    currentIndex_ = -1;
     for (std::size_t i = 0; i < presets_.size(); ++i) {
         if (presets_[i].name == currentName_) {
             currentIndex_ = static_cast<int>(i);
@@ -96,7 +97,8 @@ void Presets::applyPreset(const Preset& data, int index) {
         setMatrix_(data.modMatrix);
     writeMacroNames(state_.state, data.macroNames);
     currentIndex_ = index;
-    setCurrentName(data.name);
+    currentName_ = data.name;
+    state_.state.setProperty(kPresetProp, juce::String(currentName_), nullptr);
 }
 
 void Presets::load(int index) {
@@ -129,7 +131,17 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
     if (!result)
         return result;
     scanPresets();
-    setCurrentName(data.name);
+    currentName_ = data.name;
+    currentIndex_ = -1;
+    for (std::size_t i = 0; i < presets_.size(); ++i) {
+        if (presets_[i].category == "User" && presets_[i].name == currentName_) {
+            currentIndex_ = static_cast<int>(i);
+            break;
+        }
+    }
+    if (currentIndex_ < 0)
+        syncIndexFromName();
+    state_.state.setProperty(kPresetProp, juce::String(currentName_), nullptr);
     return result;
 }
 

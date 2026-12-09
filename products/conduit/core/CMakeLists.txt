@@ -4,6 +4,7 @@ add_library(cd_core STATIC
     include/cd/modulation.h
     include/cd/modulators.h
     include/cd/nonblocking.h
+    include/cd/param_help.h
     include/cd/params.h
     include/cd/preset.h
     src/modulation.cpp

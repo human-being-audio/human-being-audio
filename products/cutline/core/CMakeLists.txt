@@ -4,9 +4,11 @@ add_library(cl_core STATIC
     include/cl/groove_json.h
     include/cl/modulation.h
     include/cl/nonblocking.h
+    include/cl/param_help.h
     include/cl/params.h
     include/cl/pattern.h
     include/cl/preset.h
+    include/cl/renamed.h
     include/cl/vary.h
     src/params.cpp
     src/groove_json.cpp

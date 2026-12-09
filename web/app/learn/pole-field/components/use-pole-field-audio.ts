@@ -126,6 +126,8 @@ export const usePoleFieldAudio = (): PoleFieldAudioController => {
   const audioInitPromiseRef = useRef<Promise<AudioWorkletNode | null> | null>(
     null
   );
+  const requestIdRef = useRef(0);
+  const pendingLabRef = useRef<AudioLabId | null>(null);
   const unmountedRef = useRef(false);
 
   const initAudioEngine =
@@ -146,15 +148,20 @@ export const usePoleFieldAudio = (): PoleFieldAudioController => {
         closeContextQuietly(ctx);
         return null;
       }
-      const node = new AudioWorkletNode(ctx, "pole-field-bench", {
-        numberOfInputs: 0,
-        numberOfOutputs: 1,
-        outputChannelCount: [2],
-      });
-      node.connect(ctx.destination);
-      audioCtxRef.current = ctx;
-      workletRef.current = node;
-      return node;
+      try {
+        const node = new AudioWorkletNode(ctx, "pole-field-bench", {
+          numberOfInputs: 0,
+          numberOfOutputs: 1,
+          outputChannelCount: [2],
+        });
+        node.connect(ctx.destination);
+        audioCtxRef.current = ctx;
+        workletRef.current = node;
+        return node;
+      } catch (error: unknown) {
+        closeContextQuietly(ctx);
+        throw error;
+      }
     }, []);
 
   const ensureAudioEngine =
@@ -184,6 +191,8 @@ export const usePoleFieldAudio = (): PoleFieldAudioController => {
     }, [initAudioEngine]);
 
   const stopAllAudio = useCallback(() => {
+    requestIdRef.current += 1;
+    pendingLabRef.current = null;
     setActiveAudioLab(null);
     setAudioStatus("Idle");
     if (workletRef.current !== null) {
@@ -199,15 +208,31 @@ export const usePoleFieldAudio = (): PoleFieldAudioController => {
 
   const startLabAudio = useCallback(
     async (labId: AudioLabId): Promise<void> => {
+      const reqId = requestIdRef.current + 1;
+      requestIdRef.current = reqId;
+      pendingLabRef.current = labId;
       try {
         const node = await ensureAudioEngine();
+        if (unmountedRef.current || requestIdRef.current !== reqId) {
+          if (node !== null && pendingLabRef.current === null) {
+            node.port.postMessage({ type: "state", playing: false }, []);
+            if (audioCtxRef.current?.state === "running") {
+              void audioCtxRef.current.suspend().catch(() => null);
+            }
+          }
+          return;
+        }
+        pendingLabRef.current = null;
         if (node === null) {
           return;
         }
         setActiveAudioLab(labId);
         setAudioStatus(LAB_STATUS_LABELS[labId]);
       } catch {
-        setAudioStatus("Audio blocked");
+        if (requestIdRef.current === reqId) {
+          pendingLabRef.current = null;
+          setAudioStatus("Audio blocked");
+        }
       }
     },
     [ensureAudioEngine]
@@ -215,7 +240,7 @@ export const usePoleFieldAudio = (): PoleFieldAudioController => {
 
   const toggleLabAudio = useCallback(
     (labId: AudioLabId) => {
-      if (activeAudioLab === labId) {
+      if (activeAudioLab === labId || pendingLabRef.current === labId) {
         stopAllAudio();
         return;
       }

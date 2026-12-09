@@ -246,7 +246,6 @@ void LushMpeSynth::noteOn(int ch, int note, double vel) {
         v.channel = ch;
         v.note = note;
         v.vel = vel;
-        v.bendSt = 0.0;
         v.cc74 = 0.5;
         v.pan = ((slot & 1) ? 0.34 : -0.34) * (0.4 + 0.6 * ((slot % 5) / 4.0));
         v.lpL.reset();
@@ -257,12 +256,6 @@ void LushMpeSynth::noteOff(int ch, int note) {
         for (auto& v : voices) {
             if (v.active && v.gate && v.note == note && (ch <= 1 || v.channel == ch))
                 v.gate = false;
-        }
-    }
-
-void LushMpeSynth::pitchBend(int ch, double semitones) {
-        for (auto& v : voices) {
-            if (v.active && (ch <= 1 || v.channel == ch)) v.bendSt = semitones;
         }
     }
 
@@ -284,7 +277,7 @@ void LushMpeSynth::tick(float& outL, float& outR, float roomWet) {
                 v.env *= relRate;
                 if (v.env < 1e-4) { v.active = false; continue; }
             }
-            const double f = midiToHz(static_cast<double>(v.note) + v.bendSt);
+            const double f = midiToHz(static_cast<double>(v.note));
             v.phA += (f * 0.9965) / kSr;
             v.phB += (f * 1.0035) / kSr;
             v.phSub += (f * 0.5) / kSr;

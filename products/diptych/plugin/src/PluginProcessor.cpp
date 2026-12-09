@@ -80,8 +80,10 @@ Transport PluginProcessor::readTransport() const {
     Transport transport;
     if (const auto* playHead = getPlayHead()) {
         if (const auto position = playHead->getPosition()) {
-            transport.bpm = position->getBpm().orFallback(transport.bpm);
-            transport.ppq = position->getPpqPosition().orFallback(0.0);
+            const double bpm = position->getBpm().orFallback(transport.bpm);
+            const double ppq = position->getPpqPosition().orFallback(0.0);
+            transport.bpm = std::isfinite(bpm) ? std::clamp(bpm, 20.0, 400.0) : transport.bpm;
+            transport.ppq = std::isfinite(ppq) ? ppq : 0.0;
             transport.playing = position->getIsPlaying();
         }
     }
@@ -115,6 +117,7 @@ void PluginProcessor::reset() {
     engine_.reset();
     for (auto& delay : dryDelay_)
         delay.clear();
+    wasBypassed_ = false;
 }
 
 void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed) {
@@ -130,6 +133,7 @@ void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int chan
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    wasBypassed_ = true;
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
     advanceDryDelay(buffer, widener_.widen(*this, buffer), true);
@@ -137,11 +141,19 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
     midi.clear();
+    TelemetrySnapshot idle{};
+    idle.sampleRate = static_cast<float>(sampleRate_);
+    idle.oversampling = engine_.oversamplingFactor();
+    analysis.setTelemetry(idle);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
+    if (wasBypassed_) {
+        engine_.reset();
+        wasBypassed_ = false;
+    }
     learn_.process(midi);
 
     const int numSamples = buffer.getNumSamples();

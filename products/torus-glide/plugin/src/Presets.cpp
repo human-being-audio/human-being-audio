@@ -66,6 +66,7 @@ std::vector<ui::PresetEntry> Presets::entries() const {
 }
 
 void Presets::syncIndexFromName() {
+    currentIndex_ = -1;
     for (std::size_t i = 0; i < presets_.size(); ++i) {
         if (presets_[i].name == currentName_) {
             currentIndex_ = static_cast<int>(i);
@@ -81,18 +82,25 @@ void Presets::setCurrentName(std::string name) {
 }
 
 void Presets::applyPreset(const PresetData& data, int index) {
+    const bool prevSuppress =
+        suppressPack_ != nullptr ? suppressPack_->exchange(true, std::memory_order_relaxed) : false;
     for (const auto& spec : kParamSpecs) {
         if (!presetCarries(spec.id))
             continue;
         if (auto* p = state_.getParameter(std::string(spec.key)))
             p->setValueNotifyingHost(p->convertTo0to1(data.params.real(spec.id)));
     }
+    if (pendingPack_ != nullptr)
+        pendingPack_->store(-1, std::memory_order_release);
+    if (suppressPack_ != nullptr)
+        suppressPack_->store(prevSuppress, std::memory_order_relaxed);
     curves_.setAll(data.curves);
     matrix_.set(data.matrix);
     routes_.setRoutes(data.routes);
     routes_.setMacroNames(data.macroNames);
     currentIndex_ = index;
-    setCurrentName(data.name);
+    currentName_ = data.name;
+    state_.state.setProperty(kPresetProp, juce::String(currentName_), nullptr);
 }
 
 void Presets::load(int index) {
@@ -124,7 +132,17 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
     if (!result)
         return result;
     scanPresets();
-    setCurrentName(data.name);
+    currentName_ = data.name;
+    currentIndex_ = -1;
+    for (std::size_t i = 0; i < presets_.size(); ++i) {
+        if (presets_[i].name == currentName_ && presets_[i].category == "User") {
+            currentIndex_ = static_cast<int>(i);
+            break;
+        }
+    }
+    if (currentIndex_ < 0)
+        syncIndexFromName();
+    state_.state.setProperty(kPresetProp, juce::String(currentName_), nullptr);
     return result;
 }
 

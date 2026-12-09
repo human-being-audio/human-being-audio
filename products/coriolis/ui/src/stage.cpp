@@ -13,6 +13,7 @@
 
 #include <hba/kit/controls.h>
 #include <hba/kit/hotspot.h>
+#include <hba/kit/learn.h>
 #include <hba/kit/mod.h>
 
 #include <algorithm>
@@ -167,6 +168,12 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
             },
             [this] { ctx_.setFocus(Focus::routing); });
         addChild(orbSpot_.get());
+        for (auto& spot : nodeSpots_) {
+            spot->setRow(&spotRow_);
+            spotRow_.push_back(spot.get());
+        }
+        orbSpot_->setRow(&spotRow_);
+        spotRow_.push_back(orbSpot_.get());
     }
 
     ~OrbitalArena() override {
@@ -206,7 +213,8 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
                 dirty = true;
         }
 
-        // Exact closed-form underdamped Spring return (unconditionally stable at all dt and springTime).
+        // Exact closed-form critically damped Spring return (zeta = 1, unconditionally stable at all dt and
+        // springTime).
         if (springing_) {
             const float curM = ctx_.model.get(ParamId::morph);
             const float curS = ctx_.model.get(ParamId::swirl);
@@ -221,16 +229,13 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
                 const float dt = std::clamp(ctx_.dt, 1.0e-4f, 0.05f);
                 const float springSec = std::clamp(ctx_.model.get(ParamId::springTime) * 0.001f, 0.06f, 1.2f);
                 const float omega = 6.2f / springSec;
-                constexpr float zeta = 0.88f;
-                const float wd = omega * std::sqrt(1.0f - zeta * zeta);
-                const float decay = std::exp(-zeta * omega * dt);
-                const float cs = std::cos(wd * dt);
-                const float sn = std::sin(wd * dt);
+                const float decay = std::exp(-omega * dt);
                 const auto stepAxis = [&](float x, float anchor, float& v) noexcept {
                     const float x0 = x - anchor;
                     const float v0 = v;
-                    const float xNext = anchor + decay * (x0 * cs + ((v0 + zeta * omega * x0) / wd) * sn);
-                    v = decay * (v0 * cs - ((zeta * omega * v0 + omega * omega * x0) / wd) * sn);
+                    const float c2 = v0 + omega * x0;
+                    const float xNext = anchor + decay * (x0 + c2 * dt);
+                    v = decay * (v0 - omega * c2 * dt);
                     return std::clamp(xNext, 0.0f, 1.0f);
                 };
 
@@ -244,13 +249,21 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
                     velM_ = velS_ = 0.0f;
                     springing_ = false;
                     trailCount_ = 0;
-                } else {
-                    pushTrail(nextM, nextS);
                 }
                 ctx_.model.set(ParamId::morph, nextM);
                 ctx_.model.set(ParamId::swirl, nextS);
                 lastSpringM_ = nextM;
                 lastSpringS_ = nextS;
+                if (!settled) {
+                    const auto& eng = ctx_.model.visuals().engine;
+                    const float liveM = ctx_.model.sounding()
+                                            ? std::clamp(eng.effectiveMorph, 0.0f, 1.0f)
+                                            : std::clamp(ctx_.model.restParams()[ParamId::morph], 0.0f, 1.0f);
+                    const float liveS = ctx_.model.sounding()
+                                            ? std::clamp(eng.effectiveSwirl, 0.0f, 1.0f)
+                                            : std::clamp(ctx_.model.restParams()[ParamId::swirl], 0.0f, 1.0f);
+                    pushTrail(liveM, liveS);
+                }
                 if (!springing_)
                     finishGesture();
             }
@@ -497,15 +510,21 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
         canvas.setColor(t.ink);
         canvas.circle(orbX - coreR, orbY - coreR, coreR * 2.0f);
 
-        // Live coordinate badge right below the Morph Orb (backed by subtle obsidian pill for filament legibility).
+        // Live coordinate badge near the Morph Orb (clamped horizontally and flipped above near bottom margin).
         char coordBuf[32];
         std::snprintf(coordBuf, sizeof coordBuf, "%d%%  \xc2\xb7  %d%%", static_cast<int>(std::lround(liveM * 100.0f)),
                       static_cast<int>(std::lround(liveS * 100.0f)));
+        const float pillW = ctx_.px(68.0f);
+        const float pillH = ctx_.px(13.0f);
+        const float pillMargin = ctx_.px(10.0f);
+        const float pillX =
+            std::clamp(orbX - pillW * 0.5f, pillMargin, std::max(pillMargin, width() - pillW - pillMargin));
+        const bool flipAbove = orbY + ctx_.px(30.0f) > height() - ctx_.px(18.0f);
+        const float pillY = flipAbove ? (orbY - ctx_.px(29.0f)) : (orbY + ctx_.px(15.0f));
         canvas.setColor(hba::ui::colour::withAlpha(t.bg, 0.72f));
-        canvas.roundedRectangle(orbX - ctx_.px(34.0f), orbY + ctx_.px(15.0f), ctx_.px(68.0f), ctx_.px(13.0f),
-                                ctx_.px(3.0f));
-        text(canvas, ctx_, coordBuf, orbX - ctx_.px(42.0f), orbY + ctx_.px(16.0f), ctx_.px(84.0f), ctx_.px(12.0f), 8.5f,
-             dragging_ || hoverOrb_ ? 0.94f : 0.68f, Weight::medium, visage::Font::kCenter);
+        canvas.roundedRectangle(pillX, pillY, pillW, pillH, ctx_.px(3.0f));
+        text(canvas, ctx_, coordBuf, pillX - ctx_.px(8.0f), pillY + ctx_.px(1.0f), pillW + ctx_.px(16.0f),
+             ctx_.px(12.0f), 8.5f, dragging_ || hoverOrb_ ? 0.94f : 0.68f, Weight::medium, visage::Font::kCenter);
     }
 
     void mouseMove(const visage::MouseEvent& e) override { updateHover(e.position); }
@@ -518,7 +537,7 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        if (e.isRightButton()) {
+        if (e.shouldTriggerPopup()) {
             const int hitNode = nodeAt(e.position);
             if (hitNode >= 0) {
                 showNodeMenu(hitNode, e.position);
@@ -638,7 +657,7 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
                 redraw();
             }
         };
-        menu.show(this, at);
+        ctx_.showMenu(menu, *this, at);
     }
 
     void finishGesture() {
@@ -744,6 +763,7 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
     std::array<Smooth, kNodeCount> nodeY_{};
     std::array<std::unique_ptr<Hotspot>, kNodeCount> nodeSpots_{};
     std::unique_ptr<Hotspot> orbSpot_;
+    std::vector<Hotspot*> spotRow_;
 
     std::array<visage::Point, 12> trail_{};
     int trailCount_ = 0;
@@ -774,6 +794,8 @@ class StationTab final : public visage::Frame, public Live {
         addChild(spot_.get());
     }
     ~StationTab() override { std::erase(ctx_.live, static_cast<Live*>(this)); }
+
+    Hotspot* hotspot() const { return spot_.get(); }
 
     void resized() override { spot_->setBounds(0.0f, 0.0f, width(), height()); }
 
@@ -835,42 +857,90 @@ class StationTab final : public visage::Frame, public Live {
     float drawnKey_ = -1.0f;
 };
 
+// Stage toggle pad bound to a real toggle parameter so hover tips, right-click menus, MIDI Learn,
+// keyboard toggles, and ParameterControl accessibility work uniformly with every other studio control.
+class ParamPad final : public hba::kit::ParamFrame {
+  public:
+    ParamPad(Context& ctx, ParamId id, std::function<std::string(bool)> labelFn, unsigned activeCol)
+        : ParamFrame(ctx, static_cast<int>(id)), labelFn_(std::move(labelFn)), activeCol_(activeCol) {
+        setCursorStyle(visage::MouseCursor::Pointing);
+    }
+
+    void mouseDown(const visage::MouseEvent& e) override {
+        if (e.shouldTriggerPopup()) {
+            hba::kit::showControlMenu(context_, *this, id(), e.position);
+            return;
+        }
+        if (e.isLeftButton())
+            commit(value() >= 0.5f ? 0.0f : 1.0f);
+    }
+
+    bool keyPress(const visage::KeyEvent& key) override {
+        if (!key.isMainModifier() && (key.keyCode() == visage::KeyCode::Space ||
+                                      (key.keyCode() == visage::KeyCode::Return && !key.isShiftDown()))) {
+            if (!key.isRepeat()) {
+                keyboardUsed();
+                commit(value() >= 0.5f ? 0.0f : 1.0f);
+            }
+            return true;
+        }
+        return ParamFrame::keyPress(key);
+    }
+
+  protected:
+    void paint(visage::Canvas& canvas) override {
+        const bool on = value() >= 0.5f;
+        const bool hov = active();
+        const float r = context_.px(4.0f);
+        canvas.setColor(on ? hba::ui::colour::withAlpha(activeCol_, hov ? 0.22f : 0.16f)
+                           : context_.theme.inkA(hov ? 0.055f : 0.025f));
+        canvas.roundedRectangle(0.0f, 0.0f, width(), height(), r);
+        canvas.setColor(on ? hba::ui::colour::withAlpha(activeCol_, 0.72f) : context_.theme.inkA(hov ? 0.20f : 0.09f));
+        canvas.roundedRectangleBorder(0.0f, 0.0f, width(), height(), r, 1.0f);
+        const std::string lbl = labelFn_ ? labelFn_(on) : std::string(info().name);
+        const float mw = hba::kit::learnMarkWidth(context_, id());
+        if (mw > 0.0f) {
+            hba::kit::text(canvas, context_, lbl, context_.px(4.0f), 0.0f,
+                           std::max(1.0f, width() - mw - context_.px(8.0f)), height(), 9.2f,
+                           on ? 0.96f : (hov ? 0.80f : 0.56f), Weight::medium, visage::Font::kLeft,
+                           on ? activeCol_ : hba::kit::kInk);
+            hba::kit::drawLearnMark(canvas, context_, id(), width() - mw - context_.px(4.0f), 0.0f, height(),
+                                    visage::Font::kRight, mw);
+        } else {
+            hba::kit::text(canvas, context_, lbl, 0.0f, 0.0f, width(), height(), 9.6f,
+                           on ? 0.96f : (hov ? 0.80f : 0.56f), Weight::medium, visage::Font::kCenter,
+                           on ? activeCol_ : hba::kit::kInk);
+        }
+    }
+
+  private:
+    std::function<std::string(bool)> labelFn_;
+    unsigned activeCol_;
+};
+
 class Stage final : public Panel {
   public:
     explicit Stage(Context& ctx)
-        : Panel(ctx), arena_(ctx), topology_(ctx, ParamId::topology, 10.5f, 10.0f),
+        : Panel(ctx), sources_(ctx, {static_cast<int>(ModSource::mod1), static_cast<int>(ModSource::mod2),
+                                     static_cast<int>(ModSource::mod3), static_cast<int>(ModSource::mod4),
+                                     static_cast<int>(ModSource::morph), static_cast<int>(ModSource::swirl),
+                                     static_cast<int>(ModSource::env), static_cast<int>(ModSource::key),
+                                     static_cast<int>(ModSource::bend), static_cast<int>(ModSource::wheel),
+                                     static_cast<int>(ModSource::slide), static_cast<int>(ModSource::pressure),
+                                     hba::kit::kNoSource}),
+          arena_(ctx), topology_(ctx, ParamId::topology, 10.5f, 10.0f),
           mutateBtn_(
               ctx, "MUTATE", [this] { mutateField(); }, 8.6f),
           springBtn_(
-              ctx, "LATCH",
-              [this] {
-                  const bool next = !flagOf(context_, ParamId::springMode);
-                  context_.model.begin(ParamId::springMode);
-                  context_.model.set(ParamId::springMode, next ? 1.0f : 0.0f);
-                  context_.model.end(ParamId::springMode);
-              },
-              9.6f),
+              ctx, ParamId::springMode, [](bool on) { return std::string(on ? "SPRING" : "LATCH"); }, morphColour()),
           syncBtn_(
-              ctx, "SYNC",
-              [this] {
-                  const bool next = !flagOf(context_, ParamId::tempoSync);
-                  context_.model.begin(ParamId::tempoSync);
-                  context_.model.set(ParamId::tempoSync, next ? 1.0f : 0.0f);
-                  context_.model.end(ParamId::tempoSync);
-              },
-              9.6f),
+              ctx, ParamId::tempoSync, [](bool) { return std::string("SYNC"); }, spiralColour()),
           freezeBtn_(
-              ctx, "FREEZE",
-              [this] {
-                  const bool next = !flagOf(context_, ParamId::freeze);
-                  context_.model.begin(ParamId::freeze);
-                  context_.model.set(ParamId::freeze, next ? 1.0f : 0.0f);
-                  context_.model.end(ParamId::freeze);
-              },
-              9.6f),
+              ctx, ParamId::freeze, [](bool) { return std::string("FREEZE"); }, orbitColour()),
           morphTape_(ctx, ParamId::morph, "MORPH"), swirlTape_(ctx, ParamId::swirl, "SWIRL"),
           spiralTape_(ctx, ParamId::fbSpiral, "SPIRAL"), envMorphTape_(ctx, ParamId::envToMorph, "ENV -> MORPH"),
           mixTape_(ctx, ParamId::mix, "MIX") {
+        addChild(&sources_);
         addChild(&arena_);
         addChild(&topology_);
         addChild(&mutateBtn_);
@@ -890,20 +960,19 @@ class Stage final : public Panel {
                 pair.first->setLive([&model = ctx.model, pid] { return model.played(pid); });
             addChild(pair.first);
         }
+        stationSpots_.reserve(kStationCount);
         for (int i = 0; i < kStationCount; ++i) {
             stations_[static_cast<std::size_t>(i)] =
                 std::make_unique<StationTab>(ctx, kStations[static_cast<std::size_t>(i)]);
+            auto* spot = stations_[static_cast<std::size_t>(i)]->hotspot();
+            spot->setRow(&stationSpots_);
+            stationSpots_.push_back(spot);
             addChild(stations_[static_cast<std::size_t>(i)].get());
         }
-        syncButtons();
     }
 
     void tick() override {
-        syncButtons();
-        const float subKey = context_.model.get(ParamId::subLock) * 1000.0f + context_.model.get(ParamId::subShieldHz) +
-                             context_.model.get(ParamId::springMode) * 7.0f +
-                             context_.model.get(ParamId::tempoSync) * 13.0f +
-                             context_.model.get(ParamId::freeze) * 19.0f;
+        const float subKey = context_.model.get(ParamId::subLock) * 1000.0f + context_.model.get(ParamId::subShieldHz);
         if (subKey != drawnSubKey_) {
             drawnSubKey_ = subKey;
             redraw();
@@ -911,6 +980,7 @@ class Stage final : public Panel {
     }
 
     void resized() override {
+        sources_.setBounds(px(460.0f), px(10.0f), px(760.0f), px(26.0f));
         arena_.setBounds(px(kArenaX), px(kHeroY), px(kArenaW), px(kHeroH));
 
         const float cx = px(kConsoleX + 14.0f);
@@ -943,38 +1013,25 @@ class Stage final : public Panel {
         canvas.setColor(context_.theme.bg);
         canvas.rectangle(0.0f, 0.0f, width(), height());
 
-        // Right-hand performance console backdrop + TOPOLOGY/MUTATE header + SPRING / SYNC / FREEZE pads.
+        // Right-hand performance console backdrop + TOPOLOGY/MUTATE header.
         panelBackground(canvas, context_, px(kConsoleX), px(kHeroY), px(kConsoleW), px(kHeroH));
         caps(canvas, context_, "TOPOLOGY", px(kConsoleX + 14.0f), px(kHeroY + 10.0f), px(10.0f), 0.45f, 8.2f,
              visage::Font::kLeft, px(140.0f));
 
         const float cx = px(kConsoleX + 14.0f);
         const float cw = px(kConsoleW - 28.0f);
-        const float padGap = px(6.0f);
-        const float padW = (cw - padGap * 2.0f) / 3.0f;
-        const bool springOn = flagOf(context_, ParamId::springMode);
-        const bool syncOn = flagOf(context_, ParamId::tempoSync);
-        const bool freezeOn = flagOf(context_, ParamId::freeze);
-        const auto drawPadFrame = [&](float x, float y, float w, float h, bool active, unsigned col) {
-            canvas.setColor(active ? hba::ui::colour::withAlpha(col, 0.16f) : context_.theme.inkA(0.025f));
-            canvas.roundedRectangle(x, y, w, h, px(4.0f));
-            canvas.setColor(active ? hba::ui::colour::withAlpha(col, 0.72f) : context_.theme.inkA(0.09f));
-            canvas.roundedRectangleBorder(x, y, w, h, px(4.0f), 1.0f);
-        };
-        drawPadFrame(cx + cw - px(64.0f), px(kHeroY + 6.0f), px(64.0f), px(17.0f), false, spiralColour());
-        drawPadFrame(cx, px(kHeroY + 58.0f), padW, px(26.0f), springOn, morphColour());
-        drawPadFrame(cx + padW + padGap, px(kHeroY + 58.0f), padW, px(26.0f), syncOn, spiralColour());
-        drawPadFrame(cx + (padW + padGap) * 2.0f, px(kHeroY + 58.0f), padW, px(26.0f), freezeOn, orbitColour());
+        canvas.setColor(context_.theme.inkA(0.025f));
+        canvas.roundedRectangle(cx + cw - px(64.0f), px(kHeroY + 6.0f), px(64.0f), px(17.0f), px(4.0f));
+        canvas.setColor(context_.theme.inkA(0.09f));
+        canvas.roundedRectangleBorder(cx + cw - px(64.0f), px(kHeroY + 6.0f), px(64.0f), px(17.0f), px(4.0f), 1.0f);
 
-        // Top subtle eyebrow line above the stage.
-        caps(canvas, context_, "4-NODE CROSS-FEEDBACK MORPH ENGINE", px(kMarginX), px(16.0f), px(12.0f), 0.42f, 9.0f,
-             visage::Font::kLeft, px(420.0f));
+        // Top subtle eyebrow line: live Sub Shield status on the left, SourceStrip on the right.
         const bool subOn = flagOf(context_, ParamId::subLock);
         caps(canvas, context_,
              subOn ? ("SUB SHIELD  \xc2\xb7  MONO < " + hzText(context_.model.get(ParamId::subShieldHz)))
                    : std::string("SUB SHIELD  \xc2\xb7  OFF"),
-             px(kMarginX + kStageW - 260.0f), px(16.0f), px(12.0f), subOn ? 0.72f : 0.34f, 8.8f, visage::Font::kRight,
-             px(260.0f), subOn ? orbitColour() : hba::kit::kInk);
+             px(kMarginX), px(16.0f), px(12.0f), subOn ? 0.72f : 0.34f, 8.8f, visage::Font::kLeft, px(360.0f),
+             subOn ? orbitColour() : hba::kit::kInk);
     }
 
   private:
@@ -1057,24 +1114,16 @@ class Stage final : public Panel {
         redraw();
     }
 
-    void syncButtons() {
-        const bool springOn = flagOf(context_, ParamId::springMode);
-        const bool syncOn = flagOf(context_, ParamId::tempoSync);
-        const bool freezeOn = flagOf(context_, ParamId::freeze);
-        springBtn_.setLabel(springOn ? "SPRING" : "LATCH");
-        springBtn_.setActive(springOn);
-        syncBtn_.setActive(syncOn);
-        freezeBtn_.setActive(freezeOn);
-    }
-
+    hba::kit::SourceStrip sources_;
     OrbitalArena arena_;
     TokenRow topology_;
     TextButton mutateBtn_;
-    TextButton springBtn_;
-    TextButton syncBtn_;
-    TextButton freezeBtn_;
+    ParamPad springBtn_;
+    ParamPad syncBtn_;
+    ParamPad freezeBtn_;
     Tape morphTape_, swirlTape_, spiralTape_, envMorphTape_, mixTape_;
     std::array<std::unique_ptr<StationTab>, kStationCount> stations_;
+    std::vector<Hotspot*> stationSpots_;
     std::uint32_t mutateSeed_ = 0xC0510115u;
     float drawnSubKey_ = -1.0f;
 };

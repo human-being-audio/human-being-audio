@@ -102,7 +102,7 @@ export const testedHosts = (product: Pick<Product, "slug">): string[] => {
     Object.values(platforms).map((p) => RUNNER_NAMES[p.runner] ?? p.runner)
   );
   const hosts = [
-    `pluginval at strictness 5 on every VST3, auval on the Audio Unit and a launch of the app, on ${runners}, before each release`,
+    `pluginval at strictness 10 on every VST3 and macOS Audio Unit, auval on the Audio Unit and a launch of the app, on ${runners}, before each release`,
   ];
   const title = PRODUCT_MEDIA[product.slug]?.video?.title;
   const live = title === undefined ? null : / in (?<host>.+)$/u.exec(title);

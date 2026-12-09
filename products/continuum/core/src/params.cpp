@@ -70,6 +70,8 @@ std::string formatValue(const ParamSpec& s, float real) {
     case Unit::degrees:
         return print("%.0f\xc2\xb0", real);
     case Unit::dB: {
+        if (std::abs(real) < 0.005f)
+            return "0.0 dB";
         // Never round a small negative ceiling/trim (e.g. -0.04 dB) up to 0.0 dB.
         if (real < 0.0f && real > -0.05f)
             return print("%.2f dB", real);

@@ -107,8 +107,8 @@ class EspBusSaturator {
     static double transfer(double x, double ceiling = 1.6, double asymmetry = 0.14) noexcept HBA_NONBLOCKING {
         if (!std::isfinite(x))
             return 0.0;
-        const double c = std::max(ceiling, 0.1);
-        const double a = std::clamp(asymmetry, -0.35, 0.35);
+        const double c = std::isfinite(ceiling) ? std::max(ceiling, 0.1) : 1.6;
+        const double a = std::isfinite(asymmetry) ? std::clamp(asymmetry, -0.35, 0.35) : 0.14;
         const double invC = 1.0 / c;
         const double xNorm = x * invC;
         const double biased = xNorm + a * (xNorm * xNorm) / (1.0 + xNorm * xNorm);
@@ -221,7 +221,7 @@ class PhaserBank12 {
     }
 
     static std::complex<double> complexResponse(double hz, const Coefs& coefs, double sampleRate) noexcept {
-        const double sr = std::max(sampleRate, 8000.0);
+        const double sr = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         const double f = std::clamp(hz, 1.0e-3, 0.499999 * sr);
         const double tanW = std::tan(kPi * f / sr);
         std::complex<double> a{1.0, 0.0};
@@ -359,11 +359,11 @@ class VanDerPolOscFilter {
         const double beta = std::clamp(std::isfinite(p.beta) ? p.beta : 1.5, 0.25, 16.0);
         const double drive = std::clamp(std::isfinite(p.inputDrive) ? p.inputDrive : 1.0, 0.0, 6.0);
 
-        constexpr int kSubsteps = 2;
-        const double h = std::min(kTwoPi * freq / (static_cast<double>(kSubsteps) * sampleRate_), 0.42);
+        const int substeps = std::clamp(static_cast<int>(std::ceil(kTwoPi * freq / (0.35 * sampleRate_))), 2, 8);
+        const double h = kTwoPi * freq / (static_cast<double>(substeps) * sampleRate_);
         const double force = drive * in;
 
-        for (int s = 0; s < kSubsteps; ++s) {
+        for (int s = 0; s < substeps; ++s) {
             const double damp = std::max(gamma - mu * (1.0 - beta * x_ * x_), -2.4);
             double yNext = 0.0;
             if (damp >= 0.0) {
@@ -434,22 +434,24 @@ class DopplerOrbit3D {
     // Analytical instantaneous Doppler ratio f_obs / f_0 for a radial velocity radialVelMps
     // (positive radial velocity = moving away -> lower pitch).
     static double analyticalPitchRatio(double radialVelMps) noexcept HBA_NONBLOCKING {
-        const double v = std::clamp(radialVelMps, -0.5 * kSpeedOfSound, 0.9 * kSpeedOfSound);
+        const double v =
+            std::isfinite(radialVelMps) ? std::clamp(radialVelMps, -0.5 * kSpeedOfSound, 0.9 * kSpeedOfSound) : 0.0;
         return kSpeedOfSound / (kSpeedOfSound + v);
     }
 
     // Evaluates ear distances (m) and normalized orbital point at angle `thetaRad`.
     static void orbitGeometry(double thetaRad, double minDistM, double maxDistM, double stereoWidth01, double& distL,
                               double& distR, double& normX, double& normY) noexcept HBA_NONBLOCKING {
-        const double dMin = std::clamp(minDistM, 0.35, 6.0);
-        const double dMax = std::clamp(maxDistM, dMin + 0.15, kMaxOrbitMeters);
-        const double w = std::clamp(stereoWidth01, 0.0, 1.0);
+        const double th = std::isfinite(thetaRad) ? thetaRad : 0.0;
+        const double dMin = std::isfinite(minDistM) ? std::clamp(minDistM, 0.35, 6.0) : 0.35;
+        const double dMax = std::isfinite(maxDistM) ? std::clamp(maxDistM, dMin + 0.15, kMaxOrbitMeters) : dMin + 0.15;
+        const double w = std::isfinite(stereoWidth01) ? std::clamp(stereoWidth01, 0.0, 1.0) : 0.0;
         const double rx = 0.5 * (dMax - dMin) * (0.25 + 0.75 * w);
         const double ry = 0.5 * (dMax - dMin);
         const double yCenter = 0.5 * (dMin + dMax);
 
-        const double x = rx * std::sin(thetaRad);
-        const double y = yCenter - ry * std::cos(thetaRad);
+        const double x = rx * std::sin(th);
+        const double y = yCenter - ry * std::cos(th);
         const double halfEar = 0.5 * kEarSpacingMeters * (0.25 + 0.75 * w);
         constexpr double zHeight = 0.25;
 
@@ -469,14 +471,18 @@ class DopplerOrbit3D {
         delayL_.write(xL);
         delayR_.write(xR);
 
+        const double th = std::isfinite(thetaRad) ? thetaRad : 0.0;
+        const double dMin = std::isfinite(minDistM) ? std::clamp(minDistM, 0.35, 6.0) : 0.35;
+        const double dMax = std::isfinite(maxDistM) ? std::clamp(maxDistM, dMin + 0.15, kMaxOrbitMeters) : dMin + 0.15;
+        const double w = std::isfinite(stereoWidth01) ? std::clamp(stereoWidth01, 0.0, 1.0) : 0.0;
+        const double damp = std::isfinite(airDamp01) ? std::clamp(airDamp01, 0.0, 1.0) : 0.0;
+
         double distL = 1.0;
         double distR = 1.0;
         double normX = 0.0;
         double normY = 0.0;
-        orbitGeometry(thetaRad, minDistM, maxDistM, stereoWidth01, distL, distR, normX, normY);
+        orbitGeometry(th, dMin, dMax, w, distL, distR, normX, normY);
 
-        const double dMin = std::clamp(minDistM, 0.35, 6.0);
-        const double dMax = std::clamp(maxDistM, dMin + 0.15, kMaxOrbitMeters);
         const double delaySamplesL = std::max(1.0, (distL / kSpeedOfSound) * sampleRate_);
         const double delaySamplesR = std::max(1.0, (distR / kSpeedOfSound) * sampleRate_);
 
@@ -488,7 +494,6 @@ class DopplerOrbit3D {
         const double attenR = 1.0 / (1.0 + 0.22 * std::log1p(std::max(0.0, distR - dMin) / std::max(dMin, 0.35)));
 
         // Distance-proportional air HF damping.
-        const double damp = std::clamp(airDamp01, 0.0, 1.0);
         const double distFracL = std::clamp((distL - dMin) / std::max(dMax - dMin, 0.25), 0.0, 1.0);
         const double distFracR = std::clamp((distR - dMin) / std::max(dMax - dMin, 0.25), 0.0, 1.0);
         const double fcL = std::clamp(18000.0 * std::exp(-2.8 * damp * distFracL), 850.0, 0.45 * sampleRate_);
@@ -499,7 +504,7 @@ class DopplerOrbit3D {
         airR_ += gR * (rawR - airR_);
 
         // Expressive binaural ear-shadow azimuth panning as the source whips across the stereo field.
-        const double pan = std::clamp(normX * 0.62 * stereoWidth01, -0.62, 0.62);
+        const double pan = std::clamp(normX * 0.62 * w, -0.62, 0.62);
         const double gainL = attenL * (1.0 - pan);
         const double gainR = attenR * (1.0 + pan);
 

@@ -504,12 +504,6 @@ TEST_CASE("MIDI files carry the right header and tracks", "[midi]") {
     CHECK(song.size() > bytes.size());
 }
 
-#include <filesystem>
-#include <fstream>
-#include <sstream>
-#include <string>
-#include <vector>
-
 TEST_CASE("Every factory preset parses, round-trips and plays", "[presets]") {
     namespace fs = std::filesystem;
     const fs::path dir{LG_PRESET_DIR};
@@ -536,7 +530,7 @@ TEST_CASE("Every factory preset parses, round-trips and plays", "[presets]") {
             CHECK(!p.notes.empty());
         }
     }
-    CHECK(count >= 0);
+    CHECK(count > 0);
 }
 
 TEST_CASE("Played notes are named as chords", "[palette]") {
@@ -798,6 +792,10 @@ TEST_CASE("Block editing, Groove modes, Swing and Humanize round-trip cleanly", 
     doc.resizeChordBoundary(0, 0, 3.0f, true);
     CHECK(doc.song().sections[0].chords[0].beats == 3.0f);
     CHECK(doc.song().sections[0].chords[1].beats == 3.0f);
+    doc.resizeChordBoundary(0, 0, 2.75f, true);
+    CHECK(doc.song().sections[0].chords[0].beats == 2.75f);
+    CHECK(doc.song().sections[0].chords[1].beats == 3.25f);
+    doc.resizeChordBoundary(0, 0, 3.0f, true);
     REQUIRE(doc.mergeChordWithNext(0, 1));
     CHECK(doc.song().sections[0].chords.size() == 4);
 

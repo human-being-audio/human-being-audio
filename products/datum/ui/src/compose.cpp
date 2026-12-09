@@ -320,10 +320,8 @@ class SlotTable final : public visage::Frame, public Live {
         const int s = slotAt(e.position.x), r = rowAt(e.position.y);
         if (s < 0 || r < 0 || e.wheel_delta_y == 0.0f || dragRow_ >= 0)
             return dragRow_ >= 0;
-        const auto& f = kFields[static_cast<std::size_t>(r)];
         const float step = r == 0 ? 1.0f : 0.05f;
         nudge(s, r, (e.wheel_delta_y > 0.0f ? step : -step) * (e.isShiftDown() ? 0.1f : 1.0f));
-        (void)f;
         return true;
     }
 

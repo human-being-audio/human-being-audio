@@ -24,6 +24,7 @@
 #include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/page.h>
+#include <hba/ui/controls.h>
 
 #include <algorithm>
 #include <array>
@@ -358,6 +359,11 @@ class ExportPill final : public Panel {
         const float dy = e.position.y - pressAt_.y;
         if (dx * dx + dy * dy >= px(4.0f) * px(4.0f)) {
             dragged_ = true;
+            pressed_ = false;
+            redraw();
+#if defined(__linux__)
+            hba::ui::releasePointerForFileDrag(*this, e);
+#endif
             if (dragFn_)
                 dragFn_();
         }

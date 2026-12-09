@@ -1407,9 +1407,13 @@ void Cutter::renderSource(std::int64_t frame, float& left, float& right,
             classicLastSounding = ageBefore < sounding && !cut.transformed && releaseFrames == 0;
             classicCut = livePlayer.currentCut();
             classicCutNextAge = ageBefore + 1;
-            // If this cut became transformed after a silent splice fade-in was armed, LivePlayer fades it in itself.
-            if (cut.transformed && spliceTail && spliceTail->ll == 0.0f && spliceTail->rr == 0.0f)
-                spliceTail.reset();
+            // If this cut became transformed after a splice tail was armed, LivePlayer already fades it in itself.
+            if (cut.transformed && spliceTail) {
+                if (spliceTail->ll == 0.0f && spliceTail->rr == 0.0f)
+                    spliceTail.reset();
+                else
+                    spliceTailAdditive = true;
+            }
         }
         livePlayer.renderFrame(left,right,advanceBySamples);
         return;

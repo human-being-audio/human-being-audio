@@ -16,7 +16,6 @@ public:
     explicit ImprintStore(juce::AudioProcessorValueTreeState& state);
 
     ImprintData get() const;
-    std::string label() const;
     std::string slotLabel(int slot) const;
     std::array<std::string, kNumImprintSlots> slotLabels() const;
     void set(const ImprintData& imprint, std::string sourceName);

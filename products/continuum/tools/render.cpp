@@ -64,6 +64,7 @@ int main(int argc, char** argv) {
     std::string sidechainPath;
     std::string auditionName = "bass";
     double sampleRate = 48000.0;
+    bool srSpecified = false;
     double bpm = 172.0;
     int bars = 2;
     bool dryOnly = false;
@@ -89,8 +90,10 @@ int main(int argc, char** argv) {
             next(auditionName);
         else if (arg == "--sr") {
             std::string v;
-            if (next(v))
+            if (next(v)) {
                 sampleRate = std::strtod(v.c_str(), nullptr);
+                srSpecified = true;
+            }
         } else if (arg == "--bpm") {
             std::string v;
             if (next(v))
@@ -132,14 +135,24 @@ int main(int argc, char** argv) {
     }
 
     std::vector<float> inL, inR, scL, scR;
-    double wavSr = sampleRate;
-    if (!inPath.empty() && !readWavFile(inPath, inL, inR, wavSr)) {
-        std::cerr << "Failed to read input WAV: " << inPath << "\n";
-        return 1;
+    double inWavSr = sampleRate;
+    if (!inPath.empty()) {
+        if (!readWavFile(inPath, inL, inR, inWavSr)) {
+            std::cerr << "Failed to read input WAV: " << inPath << "\n";
+            return 1;
+        }
+        if (!srSpecified && inWavSr > 0.0)
+            sampleRate = inWavSr;
     }
-    if (!sidechainPath.empty() && !readWavFile(sidechainPath, scL, scR, wavSr)) {
-        std::cerr << "Failed to read sidechain WAV: " << sidechainPath << "\n";
-        return 1;
+    if (!sidechainPath.empty()) {
+        double scWavSr = sampleRate;
+        if (!readWavFile(sidechainPath, scL, scR, scWavSr)) {
+            std::cerr << "Failed to read sidechain WAV: " << sidechainPath << "\n";
+            return 1;
+        }
+        if (scWavSr > 0.0 && std::abs(scWavSr - sampleRate) > 1.0)
+            std::cerr << "Warning: sidechain WAV sample rate (" << scWavSr << " Hz) differs from render rate ("
+                      << sampleRate << " Hz)\n";
     }
 
     const auto audition = parseAudition(auditionName);

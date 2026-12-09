@@ -5,13 +5,10 @@
 #include "pictures.h"
 
 #include <hba/dsp/nonlinear_mod.h>
-#include <hba/dsp/scattering.h>
-#include <hba/kit/field.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
-#include <hba/kit/voicing.h>
 
 #include <algorithm>
 #include <array>
@@ -41,7 +38,7 @@ std::string choiceText(const Context& ctx, ParamId id) { return hba::kit::choice
 // Parameterised Node A..D editor page: draws the exact mathematical picture of the selected hardware-derived
 // engine and dynamically renames its 4 primary tapes to match the active engine's controls.
 std::unique_ptr<Page> nodePage(Context& ctx, int node) {
-    static constexpr std::array<const char*, kNodeCount> kTitles{"NODE A", "NODE B", "NODE C", "NODE D"};
+    static constexpr std::array<const char*, kNodeCount> kTitles{"A", "B", "C", "D"};
     const auto pEng = nodeParam(node, NodeField::engine);
     const auto pRate = nodeParam(node, NodeField::rate);
     const auto pDepth = nodeParam(node, NodeField::depth);
@@ -99,6 +96,8 @@ std::unique_ptr<Page> nodePage(Context& ctx, int node) {
         k(ctx.model.wiredKey())(ctx.model.get(pEng))(ctx.model.get(pRate))(ctx.model.get(pDepth))(
             ctx.model.get(pSpread))(ctx.model.get(pFb))(ctx.model.get(pLevel))(ctx.model.get(ParamId::morph))(
             ctx.model.get(ParamId::swirl))(ctx.model.get(ParamId::tempoSync));
+        if (flagOf(ctx, ParamId::tempoSync))
+            k(std::round(e.bpm * 10.0f));
         if (ctx.model.sounding())
             k(std::round(e.nodePhase[un] * 60.0f))(std::round(e.nodeStateX[un] * 60.0f))(
                 std::round(e.nodeStateY[un] * 60.0f));
@@ -420,9 +419,13 @@ std::unique_ptr<Page> tonePage(Context& ctx, std::shared_ptr<Pictured> pictured)
 
     auto& g = p.display();
     g.setInsets(36.0f, 24.0f, 12.0f, 20.0f);
+    const auto filterOn = [&ctx] {
+        return static_cast<hba::dsp::FilterModel>(choiceOf(ctx, ParamId::filterModel)) != hba::dsp::FilterModel::thru;
+    };
     {
         auto hSub = hba::kit::handle(ctx.model, "Mono Below", static_cast<int>(ParamId::subShieldHz), -1);
         hSub.follow = true;
+        hSub.shown = [&ctx] { return flagOf(ctx, ParamId::subLock); };
         hSub.place = [pictured](bool played) {
             const Pictures& now = played ? pictured->now() : pictured->rest();
             return visage::Point{kFreqAxis.unit(static_cast<float>(now.subShieldHz)), dbUnit(-6.0f)};
@@ -435,6 +438,7 @@ std::unique_ptr<Page> tonePage(Context& ctx, std::shared_ptr<Pictured> pictured)
 
         auto hFlt = hba::kit::handle(ctx.model, "Post Filter", ParamId::filterCutoff, ParamId::filterRes);
         hFlt.follow = true;
+        hFlt.shown = filterOn;
         hFlt.place = [pictured](bool played) {
             const Pictures& now = played ? pictured->now() : pictured->rest();
             return visage::Point{kFreqAxis.unit(static_cast<float>(now.filterCutoff)),
@@ -466,9 +470,9 @@ std::unique_ptr<Page> tonePage(Context& ctx, std::shared_ptr<Pictured> pictured)
         (*traces)[1].draw(canvas, graph, Look::light, dbUnit(0.0f), 0.95f);
     };
 
-    p.valueAt(ParamId::subShieldHz, "MONO BELOW", 0, 0);
-    p.valueAt(ParamId::filterCutoff, "CUTOFF", 1, 0);
-    p.valueAt(ParamId::filterRes, "RESONANCE", 0, 1);
+    p.valueAt(ParamId::subShieldHz, "MONO BELOW", 0, 0).setRelevant([&ctx] { return flagOf(ctx, ParamId::subLock); });
+    p.valueAt(ParamId::filterCutoff, "CUTOFF", 1, 0).setRelevant(filterOn);
+    p.valueAt(ParamId::filterRes, "RESONANCE", 0, 1).setRelevant(filterOn);
     auto& shapeTape = p.valueAt(ParamId::filterShape, "SHAPE", 1, 1);
     shapeTape.setRelevant([&ctx] {
         const auto m = static_cast<hba::dsp::FilterModel>(choiceOf(ctx, ParamId::filterModel));

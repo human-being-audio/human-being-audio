@@ -92,12 +92,6 @@ using ModSums = Matrix::Sums;
 
 inline constexpr double kKeyRootMidi = 60.0;
 inline constexpr double kKeySpanSemitones = 48.0;
-constexpr double keySourceValue(double note) noexcept {
-    return std::clamp((note - kKeyRootMidi) / kKeySpanSemitones, -1.0, 1.0);
-}
-constexpr double bendSourceValue(double semitones) noexcept {
-    return std::clamp(semitones / kKeySpanSemitones, -1.0, 1.0);
-}
 
 ModRoute makeRoute(ModSource source, ParamId param, float amount, hba::dsp::MapCurve map = {},
                    ModSource via = ModSource::off) noexcept;

@@ -1120,7 +1120,7 @@ export const startStage = async ({
     await done;
   };
 
-  // ---- Compile: the form on show first, so it appears without waiting for the other twelve, which
+  // ---- Compile: the form on show first, so it appears without waiting for the rest, which
   // then compile in the background against the same MSAA MRT target the pass renders to.
   try {
     resize();

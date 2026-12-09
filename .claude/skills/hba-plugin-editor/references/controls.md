@@ -2,8 +2,8 @@
 
 What each table-stakes behaviour means in practice, the edge cases that bit, and where it lives. Most of it is
 the **studio kit** (`modules/visage-ui/include/hba/kit/`, sources in `src/kit/`): a product implements
-`hba::kit::Model` once and gets these controls and gestures. Product paths are Valence's (`products/valence/`);
-Tract Form is the second product on the kit.
+`hba::kit::Model` once and gets these controls and gestures. Product paths below use Valence (`products/valence/`)
+as the worked reference; all 22 studio products now run on the kit.
 
 ## Modulation, end to end
 
@@ -57,9 +57,9 @@ clear; a live dot shows each route's current contribution while sounding.
   While the press might still be a click, apply no value — a 1–2 px jitter must not snap the value.
 - **Parse** (`core/src/params.cpp` `parseValueText`): read exactly what `formatValue` writes — round-trip test it
   for every unit and special form (Valence's "O1:65%", "50/50", "F1 70", "Center"). Bare numbers on time scales
-  above the range in seconds are milliseconds. Pass the same parser to JUCE so a host's typed entry works. Each
-  product has its own today; when two products share units (Strike Body and Datum), lift the shared forms into
-  `modules/core` and keep only product special forms local.
+  above the range in seconds are milliseconds. Pass the same parser to JUCE so a host's typed entry works. Use the
+  shared unit formatting/parsing helpers in `modules/core/include/hba/core/value_text.h` and keep only product
+  special forms local.
 - **Snap** (`Tape::snapPoints/snap`): every drawn tick is a snap point and every snap point is drawn. Linear
   scales snap to minor ticks on round numbers (20 → 5s, 10 → 2s); log scales to a per-decade ladder
   (1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8); named grids (`setGrid`) for note values. Shift is free; a flick with

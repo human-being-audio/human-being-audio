@@ -250,16 +250,18 @@ void test("the kit's sections say what the shared code does", () => {
   assert.equal(constant("kMutateDrawsPerPress"), MUTATE.tries);
   const marked = execFileSync(
     "git",
-    ["grep", "-l", "-F", "mutates(", "--", "products"],
+    ["grep", "-l", "-F", "mutateLevel(", "--", "products"],
     { cwd: repo, encoding: "utf-8" }
   )
     .split("\n")
-    .filter((path) => /^products\/[^/]+\/core\//u.test(path))
+    .filter((path) =>
+      /^products\/[^/]+\/(?:plugin\/)?src\/PluginModel\.cpp$/u.test(path)
+    )
     .map((path) => path.split("/")[1]);
   assert.deepEqual(
     [...new Set(marked)].toSorted(),
     [...MUTATES].toSorted(),
-    "the products whose core marks parameters for Mutate (`mutates(`) and MUTATES in web/lib/manuals/kit.ts disagree: make them agree"
+    "the products whose PluginModel implements Mutate (`mutateLevel(`) and MUTATES in web/lib/manuals/kit.ts disagree: make them agree"
   );
   // The top bar's CPU figure is every processor's, and ON RENDER is in the manual of each product that keeps one.
   for (const { slug } of PRODUCTS) {

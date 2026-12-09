@@ -4,8 +4,10 @@ add_library(tg_core STATIC
     include/tg/modulation.h
     include/tg/modulators.h
     include/tg/pad.h
+    include/tg/param_help.h
     include/tg/params.h
     include/tg/preset.h
+    include/tg/renamed.h
     include/tg/telemetry.h
     src/chord_matrix.cpp
     src/manifold.cpp

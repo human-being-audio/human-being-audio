@@ -86,7 +86,6 @@
     --line: color-mix(in oklab, var(--ink) 13%, transparent);
     --line-strong: color-mix(in oklab, var(--ink) 30%, transparent);
     --surface: color-mix(in oklab, var(--paper) 90%, transparent);
-    --surface-2: color-mix(in oklab, var(--paper-2) 94%, transparent);
     --focus: light-dark(oklch(0.46 0.21 285), oklch(0.84 0.12 285));
     --on-accent: oklch(0.16 0.02 275);
 
@@ -135,15 +134,6 @@
     }
     --hit: 1.75rem; /* ≥ 24px targets (WCAG 2.5.8) */
     --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-    --ease-spring: linear(
-      0,
-      0.36 9%,
-      0.83 22%,
-      1.04 33%,
-      1.06 41%,
-      1.01 58%,
-      1
-    );
   }
   @media (pointer: coarse) {
     :root {
@@ -151,7 +141,7 @@
     }
   } /* 44px on touch */
 
-  /* Per-plugin colour, derived from one number: the product's `hue` in lib/catalog.mjs.
+  /* Per-plugin colour, derived from one number: the product's `hue` in lib/catalog.ts.
      Tints come from color-mix in oklab — never by nudging oklch lightness. */
   [style*="--hue"] {
     --accent: oklch(0.75 0.16 var(--hue));
@@ -279,7 +269,6 @@
     background: color-mix(in oklab, var(--paper) 78%, transparent);
     backdrop-filter: blur(14px) saturate(1.4);
     border-block-end: 1px solid var(--line);
-    timeline-scope: --catalog;
   }
   .site-header__bar {
     display: flex;
@@ -1808,29 +1797,6 @@
   }
 }
 @layer components {
-  .studio-product {
-    display: block;
-    min-inline-size: 0;
-  }
-  .studio-product__body {
-    padding: clamp(18px, 3vw, 36px);
-  }
-  .studio-product h3 {
-    font-size: clamp(2rem, 4vw, 3.7rem);
-    line-height: 1.04;
-    letter-spacing: -0.045em;
-    margin: 0.35rem 0 1rem;
-  }
-  .studio-product h4 {
-    margin: 1.25rem 0 0.6rem;
-  }
-  .studio-product details {
-    margin: 1rem 0;
-  }
-  .studio-product dd {
-    margin: 0 0 0.5rem;
-    overflow-wrap: anywhere;
-  }
   .studio-interface {
     width: 100%;
     height: auto;

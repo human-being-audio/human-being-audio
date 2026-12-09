@@ -14,7 +14,6 @@
 namespace tg {
 
 struct TelemetrySnapshot {
-    int mode = 0;
     // Where the engine is (tg/manifold.h Position): the root as played (the key with glide and bend), the loop's
     // phase 0..1 (Spiral's, with the pad's offset: the Risset gate's), Spiral's position in ratio steps (unwrapped),
     // the scenes' morph position 0..1 (Copedent: smoothed, a key switch's glide included; Mobius: round the torus)
@@ -24,15 +23,10 @@ struct TelemetrySnapshot {
     float spiralPos = 0.0f;
     float morphPos = 0.0f;
     int mobiusCycle = 0;
-    int activeScene = 0;
-    int barNumber = 1;
-    int beatNumber = 1;
     float bpm = 172.0f;
     float sampleRate = 48000.0f;
-    int oversampling = 4;
-    // The Risset gate's gain now (1 when open), the envelope's level (with the velocity) and whether it sounds.
+    // The Risset gate's gain now (1 when open) and whether the engine sounds.
     float gateLevel = 1.0f;
-    float envLevel = 0.0f;
     bool sounding = false;
     // Seconds from the note that last opened the gate to the end of the block, counted in samples (-1 before any).
     float sinceNote = -1.0f;
@@ -45,19 +39,17 @@ struct TelemetrySnapshot {
     std::array<float, kOctaveCount> spiralPartialGain{};
     // The bell centre Spiral's bank plays (Bell Center moved with the root's octave, 65..4800 Hz).
     float effectiveBellHz = 320.0f;
-    // The pad: the cycle's speed (1 bar-locked), its engagement 0..1, and whether it is touched or held.
+    // The pad: the cycle's speed (1 bar-locked) and its engagement 0..1.
     float spiralVel = 1.0f;
     float padAmount = 0.0f;
-    bool padActive = false;
     int keySwitchScene = -1;
     int heldNoteCount = 0;
     std::array<int, kVoiceCount> heldNotes{};
 
-    // The meter, over the block: sample peaks at the output (after the limiter, the last thing before the host), the
-    // sub's peak, the RMS, and the limiter's lowest gain (1 when not reducing) and that reduction in dB (>= 0).
+    // The meter, over the block: sample peaks at the output (after the limiter, the last thing before the host),
+    // the RMS, and the limiter's lowest gain (1 when not reducing) and that reduction in dB (>= 0).
     float peakL = 0.0f;
     float peakR = 0.0f;
-    float subPeak = 0.0f;
     float rmsLevel = 0.0f;
     float limiterGain = 1.0f;
     float gainReductionDb = 0.0f;

@@ -150,7 +150,7 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
     }
     processor_.curves.setAll(snapshot.curves);
     processor_.setModMatrix(snapshot.modMatrix);
-    if (!snapshot.presetName.empty())
+    if (processor_.presets.currentName() != snapshot.presetName)
         processor_.presets.setCurrentName(snapshot.presetName);
     processor_.setMacroNames(snapshot.macroNames);
     applyingSnapshot_ = false;

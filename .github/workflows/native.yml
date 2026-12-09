@@ -263,9 +263,15 @@ jobs:
         env:
           PRODUCT: ${{ matrix.product }}
         run: |
-          artefacts="build/ci/$(python3 -c 'import json, sys; print(json.load(open("../../studio.json"))["products"][sys.argv[1]]["artifacts"])' "$PRODUCT")"
-          python3 ../../factory/release/linux_runtime.py check "$artefacts"
-          bash ../../factory/release/linux-distros.sh "$artefacts"
+          stage="$RUNNER_TEMP/linux-plugins"
+          python3 - "$PRODUCT" "$stage" <<'PY'
+          import pathlib, sys
+          sys.path.insert(0, "../../factory/release")
+          import release
+          release.stage(release.product(sys.argv[1]), "linux", pathlib.Path("build/ci"), pathlib.Path(sys.argv[2]))
+          PY
+          python3 ../../factory/release/linux_runtime.py check "$stage"
+          bash ../../factory/release/linux-distros.sh "$stage"
       - name: Check studio C++ with clang-tidy
         env:
           HBA_QUALITY_BASE: ${{ needs.plan.outputs.base }}

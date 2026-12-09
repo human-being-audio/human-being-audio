@@ -3,6 +3,8 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/render_midi_block.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -49,9 +51,18 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     standalonePpq_ = 0.0;
     midiParser_.reset(2.0f);
     midiState_ = {};
-    heldNotes_ = 0;
+    notes_.clear();
     cpuLoad.prepare(sr);
     prepareEngine();
+}
+
+void PluginProcessor::reset() {
+    engine_.reset();
+    for (auto& d : dryDelay_)
+        d.clear();
+    notes_.clear();
+    midiState_ = {};
+    wasBypassed_ = false;
 }
 
 void PluginProcessor::prepareEngine() {
@@ -90,7 +101,7 @@ void PluginProcessor::servicePendingTasks() {
         exporter.invalidate();
     }
     if (pendingStateRestore_.exchange(false, std::memory_order_acq_rel)) {
-        history.clearHistory();
+        history = {};
         exporter.invalidate();
     }
 }
@@ -129,16 +140,19 @@ TransportState PluginProcessor::readTransport(int numSamples) {
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     struct Sink {
         MidiState& state;
-        int& held;
+        hba::dsp::NoteStack& notes;
         void onNoteOn(int note, float) noexcept {
-            state.lastNote = std::clamp(note, 0, 127);
+            const int n = std::clamp(note, 0, 127);
+            notes.push(n);
+            state.lastNote = n;
             state.gate = true;
             state.noteOn = true;
-            ++held;
         }
-        void onNoteOff(int) noexcept {
-            held = std::max(0, held - 1);
-            if (held == 0)
+        void onNoteOff(int note) noexcept {
+            notes.remove(std::clamp(note, 0, 127));
+            if (!notes.empty())
+                state.lastNote = notes.top();
+            else
                 state.gate = false;
         }
         void onPitchBend(float) noexcept {}
@@ -152,14 +166,14 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
             state.wheel = 0.0f;
             state.pressure = 0.0f;
             state.gate = false;
-            held = 0;
+            notes.clear();
         }
         void onAllNotesOff() noexcept {
             state.gate = false;
-            held = 0;
+            notes.clear();
         }
     };
-    midiParser_.process(message, Sink{midiState_, heldNotes_});
+    midiParser_.process(message, Sink{midiState_, notes_});
 }
 
 void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed) {
@@ -191,7 +205,6 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     meterGrDb_.store(0.0f, std::memory_order_relaxed);
     EngineTelemetry idle{};
     idle.sampleRate = sampleRate_.load(std::memory_order_relaxed);
-    idle.bpm = lastBpm_.load(std::memory_order_relaxed);
     idle.osFactor = engine_.telemetry().osFactor;
     idle.latencySamples = engine_.latencySamples();
     telemetry_.publish(idle);
@@ -210,12 +223,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.reset();
         wasBypassed_ = false;
     }
-
-    midiState_.noteOn = false;
-    for (const auto event : midi)
-        if (event.numBytes <= 3)
-            handleMidi(event.getMessage());
-    midi.clear();
 
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
@@ -238,51 +245,50 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const double sr = sampleRate_.load(std::memory_order_relaxed);
     const double beatsPerSample = (std::clamp(baseTr.bpm, 20.0, 320.0) / 60.0) / std::max(sr, 8000.0);
 
-    float* baseL = buffer.getWritePointer(0);
-    float* baseR = mainCh > 1 ? buffer.getWritePointer(1) : nullptr;
+    juce::AudioBuffer<float> mainBus(buffer.getArrayOfWritePointers(), mainCh, numSamples);
+    const bool isMono = mainCh == 1;
 
     float hostPeakL = 0.0f;
     float hostPeakR = 0.0f;
     float hostMaxGrDb = 0.0f;
     double hostRmsSq = 0.0;
+    bool hostSounding = false;
 
-    for (int offset = 0; offset < numSamples; offset += kMaxSubBlock) {
-        const int chunk = std::min(kMaxSubBlock, numSamples - offset);
-        TransportState tr = baseTr;
-        if (tr.playing)
-            tr.ppq = baseTr.ppq + static_cast<double>(offset) * beatsPerSample;
+    hba::host::renderMidiBlock(
+        mainBus, midi, monoScratchR_, kMaxSubBlock,
+        [&](int offset, int count, float* leftPtr, float* rightPtr) {
+            if (isMono)
+                std::memcpy(rightPtr, leftPtr, static_cast<std::size_t>(count) * sizeof(float));
 
-        MidiState chunkMidi = midiState_;
-        chunkMidi.noteOn = (offset == 0) && midiState_.noteOn;
+            TransportState tr = baseTr;
+            if (tr.playing)
+                tr.ppq = baseTr.ppq + static_cast<double>(offset) * beatsPerSample;
 
-        float* leftPtr = baseL + offset;
-        float* rightPtr = baseR != nullptr ? (baseR + offset) : monoScratchR_.data();
-        if (baseR == nullptr)
-            std::memcpy(monoScratchR_.data(), leftPtr, static_cast<std::size_t>(chunk) * sizeof(float));
+            MidiState chunkMidi = midiState_;
+            midiState_.noteOn = false;
 
-        const float* scL = hasSc ? (scBaseL + offset) : nullptr;
-        const float* scR = hasSc ? (scBaseR + offset) : nullptr;
+            const float* scL = hasSc ? (scBaseL + offset) : nullptr;
+            const float* scR = hasSc ? (scBaseR + offset) : nullptr;
 
-        engine_.process(leftPtr, rightPtr, leftPtr, rightPtr, chunk, tr, chunkMidi, scL, scR);
+            engine_.process(leftPtr, rightPtr, leftPtr, rightPtr, count, tr, chunkMidi, scL, scR);
 
-        const auto& chunkTel = engine_.telemetry();
-        hostPeakL = std::max(hostPeakL, chunkTel.outPeakL);
-        hostPeakR = std::max(hostPeakR, chunkTel.outPeakR);
-        hostMaxGrDb = std::max(hostMaxGrDb, chunkTel.gainReductionDb);
-        hostRmsSq += static_cast<double>(chunkTel.rms) * static_cast<double>(chunkTel.rms) * static_cast<double>(chunk);
-
-        if (baseR == nullptr) {
-            for (int i = 0; i < chunk; ++i)
-                leftPtr[i] = 0.5f * (leftPtr[i] + rightPtr[i]);
-        }
-    }
+            const auto& chunkTel = engine_.telemetry();
+            hostPeakL = std::max(hostPeakL, chunkTel.outPeakL);
+            hostPeakR = std::max(hostPeakR, chunkTel.outPeakR);
+            hostMaxGrDb = std::max(hostMaxGrDb, chunkTel.gainReductionDb);
+            hostRmsSq +=
+                static_cast<double>(chunkTel.rms) * static_cast<double>(chunkTel.rms) * static_cast<double>(count);
+            hostSounding = hostSounding || chunkTel.sounding;
+        },
+        [&](const juce::MidiMessage& message) { handleMidi(message); });
+    midi.clear();
 
     auto snap = engine_.telemetry();
     snap.outPeakL = hostPeakL;
     snap.outPeakR = hostPeakR;
     snap.gainReductionDb = hostMaxGrDb;
     snap.rms = static_cast<float>(std::sqrt(hostRmsSq / std::max(1.0, static_cast<double>(numSamples))));
-    snap.sounding = snap.rms > 1.0e-4f || params.choice(ParamId::auditionScene) != 0;
+    snap.sounding = hostSounding || snap.rms > 1.0e-4f || params.choice(ParamId::auditionScene) != 0;
     atomicMax(meterPeakL_, hostPeakL);
     atomicMax(meterPeakR_, hostPeakR);
     atomicMax(meterGrDb_, hostMaxGrDb);
@@ -303,8 +309,17 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (auto xml = getXmlFromBinary(data, size)) {
         if (xml->hasTagName(state.state.getType())) {
             auto tree = juce::ValueTree::fromXml(*xml);
-            const std::string restoredPreset = tree.hasProperty("ConduitPresetName")
-                                                   ? tree.getProperty("ConduitPresetName").toString().toStdString()
+            for (const auto& s : kParams) {
+                const juce::String id(std::string(s.key));
+                if (!tree.getChildWithProperty("id", id).isValid()) {
+                    juce::ValueTree param("PARAM");
+                    param.setProperty("id", id, nullptr);
+                    param.setProperty("value", s.def, nullptr);
+                    tree.appendChild(param, nullptr);
+                }
+            }
+            const std::string restoredPreset = tree.hasProperty(Presets::kPresetProp)
+                                                   ? tree.getProperty(Presets::kPresetProp).toString().toStdString()
                                                    : std::string{};
 
             suppressParamPrepare_.store(true, std::memory_order_release);
@@ -314,8 +329,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
 
             curves.reloadFromState();
             matrix.reloadFromState();
-            if (!restoredPreset.empty())
-                presets.setCurrentName(restoredPreset, false);
+            presets.setCurrentName(restoredPreset, false);
 
             pendingPrepare_.store(true, std::memory_order_release);
             pendingStateRestore_.store(true, std::memory_order_release);

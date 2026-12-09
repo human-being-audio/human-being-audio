@@ -6,6 +6,7 @@
 
 #include <hba/core/modulation.h>
 #include <hba/core/value_text.h>
+#include <hba/dsp/lane_math.h>
 
 #include <array>
 #include <cstddef>
@@ -256,12 +257,12 @@ constexpr ParamSpec logarithmic(ParamSpec s) {
 } // namespace detail
 
 #define CL_MOTION(n, group)                                                                                            \
-    detail::logarithmic(detail::ranged("motion" #n "Speed", "Motion " #n " speed", 0.25f, 4.0f, 1.0f, Unit::ratio,     \
-                                       group, ModScale::octaves, 2.0f)),                                               \
+    detail::logarithmic(detail::ranged("motion" #n "Speed", "Motion " #n " speed", hba::dsp::kLaneSpeedMin,            \
+                                       hba::dsp::kLaneSpeedMax, 1.0f, Unit::ratio, group, ModScale::octaves, 2.0f)),   \
         detail::ranged("motion" #n "Phase", "Motion " #n " phase", 0.0f, 360.0f, 0.0f, Unit::degrees, group,           \
                        ModScale::wrap, 180.0f),                                                                        \
-        detail::ranged("motion" #n "Swing", "Motion " #n " swing", 0.5f, 0.75f, 0.5f, Unit::percent, group,            \
-                       ModScale::linear, 0.25f),                                                                       \
+        detail::ranged("motion" #n "Swing", "Motion " #n " swing", hba::dsp::kLaneSwingMin, hba::dsp::kLaneSwingMax,   \
+                       0.5f, Unit::percent, group, ModScale::linear, 0.25f),                                           \
         detail::ranged("motion" #n "Depth", "Motion " #n " depth", -1.0f, 1.0f, 1.0f, Unit::percent, group,            \
                        ModScale::linear, 1.0f),                                                                        \
         detail::choice("motion" #n "Shape", "Motion " #n " shape", choices::motionShape, 0, group, false),             \
@@ -394,7 +395,6 @@ struct Params {
 
     constexpr bool on(ParamId id) const noexcept { return (*this)[id] >= 0.5f; }
     constexpr int choice(ParamId id) const noexcept { return static_cast<int>((*this)[id] + 0.5f); }
-    constexpr int integer(ParamId id) const noexcept { return static_cast<int>((*this)[id] + 0.5f); }
 };
 
 std::optional<ParamId> findParam(std::string_view key);

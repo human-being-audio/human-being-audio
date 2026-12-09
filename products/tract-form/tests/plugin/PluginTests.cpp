@@ -589,7 +589,7 @@ TEST_CASE("PluginProcessor chunks oversized host blocks cleanly and filters Poly
     big.clear();
     juce::MidiBuffer midi;
     midi.addEvent(juce::MidiMessage::noteOn(1, 29, 1.0f), 0);
-    // Poly AT for a DIFFERENT note (40 != 29) should not push coupling above default.
+    // Poly AT for a DIFFERENT note (40 != 29) must not move Pressure or its live destination (tractQ).
     midi.addEvent(juce::MidiMessage::aftertouchChange(1, 40, 127), 100);
     host.processor.processBlock(big, midi);
     CHECK(big.getMagnitude(0, 5000) > 0.1f);
@@ -597,8 +597,18 @@ TEST_CASE("PluginProcessor chunks oversized host blocks cleanly and filters Poly
     PluginModel model(host.processor);
     model.refreshVisuals();
     CHECK(model.visuals().gate);
-    CHECK(model.effective(ParamId::coupling) ==
-          Approx(host.processor.currentParams()[ParamId::coupling]).margin(0.05f));
+    CHECK(model.visuals().mod.source[static_cast<std::size_t>(ModSource::pressure)] == Approx(0.0f).margin(1e-3f));
+    const float tractQInactive = model.effective(ParamId::tractQ);
+
+    // Poly AT for the ACTIVE note (29) must raise Pressure and push its routed destination (tractQ).
+    midi.clear();
+    midi.addEvent(juce::MidiMessage::aftertouchChange(1, 29, 127), 0);
+    juce::AudioBuffer<float> follow(2, 2048);
+    follow.clear();
+    host.processor.processBlock(follow, midi);
+    model.refreshVisuals();
+    CHECK(model.visuals().mod.source[static_cast<std::size_t>(ModSource::pressure)] > 0.9f);
+    CHECK(model.effective(ParamId::tractQ) > tractQInactive + 0.15f);
 }
 
 TEST_CASE("PluginModel audition pill triggers lock-free F1 note and bank exposes all 58 factory presets") {
@@ -686,9 +696,11 @@ TEST_CASE("a burst of nudges on one control is one undo step") {
     const float before = model.get(ParamId::coupling);
     for (int i = 1; i <= 4; ++i) {
         model.beginNudge(ParamId::coupling);
-        model.set(ParamId::coupling, before - 0.05f * static_cast<float>(i));
+        model.set(ParamId::coupling, before + 0.05f * static_cast<float>(i));
         model.end(ParamId::coupling);
     }
+    REQUIRE(model.get(ParamId::coupling) == Approx(before + 0.20f).margin(1e-3f));
+    CHECK(model.canUndo());
     model.undo();
     CHECK(model.get(ParamId::coupling) == Approx(before).margin(1e-3f));
     CHECK_FALSE(model.canUndo());

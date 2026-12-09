@@ -13,7 +13,6 @@
 
 #include <cmath>
 #include <cstdlib>
-#include <memory>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -276,11 +275,7 @@ TEST_CASE("All embedded factory presets load cleanly into PluginProcessor", "[pl
         if (entry.path().extension() == ".json")
             ++files;
     REQUIRE(files == 36);
-    int factory = 0;
-    for (int i = 0; i < proc.presets.count(); ++i)
-        if (proc.presets.at(i)->category != "User")
-            ++factory;
-    CHECK(factory == files);
+    CHECK(proc.programs.factoryCount() == files);
 
     for (int i = 0; i < proc.presets.count(); ++i) {
         proc.presets.load(i);

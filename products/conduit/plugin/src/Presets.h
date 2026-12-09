@@ -21,14 +21,12 @@ using CurveStore = hba::host::CurveStore<kModCount>;
 
 class Presets {
   public:
+    static const juce::Identifier kPresetProp;
+
     Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, Matrix& matrix);
 
     void scanPresets();
     std::vector<ui::PresetInfo> entries() const;
-    int count() const noexcept {
-        const juce::ScopedLock sl(nameLock_);
-        return static_cast<int>(presets_.size());
-    }
     int currentIndex() const noexcept {
         const juce::ScopedLock sl(nameLock_);
         return currentIndex_;
@@ -42,9 +40,7 @@ class Presets {
     void setCurrentName(std::string name, bool updateTree = true);
     void load(int index);
     void step(int delta);
-    void loadInit();
     hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
-    bool removeUserPreset(int index);
 
     static juce::File userDirectory();
     // How the player's presets are read: the scan lists a file only when this reads it, and the library

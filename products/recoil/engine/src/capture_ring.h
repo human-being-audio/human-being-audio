@@ -244,16 +244,24 @@ class CaptureRing {
         latchFromRing(start);
     }
 
-    // Restores a frozen live hit cleanly off the audio thread (e.g. session recall).
-    void restoreFrozenSample(const UserSample& sample) {
+    // Restores a frozen live hit on the audio thread from a pre-resampled UserSample (zero allocation).
+    void restoreFrozenSample(const UserSample& sample) noexcept RC_NONBLOCKING {
         if (!sample.valid() || hitLen_ < 64)
             return;
         auto& dst = slots_[0];
         const int n = std::min(hitLen_, sample.frames());
-        std::fill(dst.left.begin(), dst.left.end(), 0.0f);
-        std::fill(dst.right.begin(), dst.right.end(), 0.0f);
-        std::copy_n(sample.left.data(), n, dst.left.data());
-        std::copy_n(sample.right.data(), n, dst.right.data());
+        for (int i = 0; i < n; ++i) {
+            const auto idx = static_cast<std::size_t>(i);
+            dst.left[idx] = sample.left[idx];
+            dst.right[idx] = sample.right[idx];
+        }
+        for (int i = n; i < hitLen_; ++i) {
+            const auto idx = static_cast<std::size_t>(i);
+            dst.left[idx] = 0.0f;
+            dst.right[idx] = 0.0f;
+        }
+        captureActive_ = false;
+        captureWriteIdx_ = 0;
         dst.valid = true;
         newestSlot_ = 0;
         nextRoundRobin_ = 1;
@@ -345,8 +353,14 @@ class CaptureRing {
     }
 
     void beginStreamingCapture(int startWritePos) noexcept RC_NONBLOCKING {
+        if (captureActive_ && captureWriteIdx_ >= 64) {
+            captureActive_ = false;
+            finaliseSlotMetadata(captureSlot_);
+        }
         const int slotIdx = allocateNextSlot();
         auto& dst = slots_[static_cast<std::size_t>(slotIdx)];
+        dst.peak = 0.0f;
+        dst.wave.fill(0.0f);
         const int pre = std::clamp(writePos_ - startWritePos, 0, hitLen_);
         for (int i = 0; i < pre; ++i) {
             const int idx = (startWritePos + i) & ringMask_;

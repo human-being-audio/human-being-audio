@@ -166,7 +166,7 @@ int shapeOwner(const Model& model, int index) {
             return source;
         source = follow;
     }
-    return source;
+    return index;
 }
 
 Params readParams(const Model& model) {
@@ -236,7 +236,8 @@ std::vector<std::string> Model::destGroupOrder() const {
 
 hba::kit::Route Model::route(int slot) const {
     const ModRoute r = modRoute(slot);
-    return {static_cast<int>(r.source), static_cast<int>(modDestInfo(r.dest).param), r.amount, r.map};
+    return {static_cast<int>(r.source), r.source == ModSource::off ? -1 : static_cast<int>(modDestInfo(r.dest).param),
+            r.amount, r.map};
 }
 
 void Model::setRoute(int slot, const hba::kit::Route& route) {

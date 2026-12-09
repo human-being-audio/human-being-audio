@@ -66,9 +66,6 @@ class SatBtn final : public visage::Frame {
     bool hovered() const { return hovered_; }
     bool pressed() const { return pressed_; }
 
-    void setTooltip(std::string tip) { tip_ = std::move(tip); }
-    const std::string& tooltip() const { return tip_; }
-
     void draw(visage::Canvas& canvas) override {
         if (!painter)
             return;
@@ -129,7 +126,6 @@ class SatBtn final : public visage::Frame {
     bool pressed_ = false;
     bool draggedOut_ = false;
     visage::Point downPos_{};
-    std::string tip_;
 };
 
 // The studio's look: ink on near-black, Ligature's light for what is selected or sounding, and no cards.
@@ -196,7 +192,13 @@ class MiniRoll final : public visage::Frame {
                 fit = std::clamp(t.performance.fit, 1, std::min(bars, kMaxBridgeSqueezeBars));
         }
         const auto& pat = doc.pattern(active, fit);
-        compilePattern(pat, *compiled_);
+        const std::uint64_t patRev = doc.patternRevision();
+        if (compiledRev_ != patRev || compiledItem_ != active || compiledFit_ != fit) {
+            compilePattern(pat, *compiled_);
+            compiledRev_ = patRev;
+            compiledItem_ = active;
+            compiledFit_ = fit;
+        }
         PlayContext pc;
         pc.bpm = t.playing ? t.bpm : song.bpm;
         pc.macros = t.performance.macros;
@@ -212,14 +214,22 @@ class MiniRoll final : public visage::Frame {
             int pitch;
         };
         std::vector<Shown> notes;
-        for (int i = 0; i < compiled_->count; ++i) {
-            if (compiled_->notes[static_cast<std::size_t>(i)].role != static_cast<std::uint8_t>(role))
-                continue;
-            const PlayedNote played = playNote(song.play, writtenNote(*compiled_, i, pc.passStart), pc);
+        const auto addPlayed = [&](const PlayedNote& played) {
             if (played.velocity <= 0)
-                continue;
+                return;
             notes.push_back({static_cast<float>((played.on - pc.passStart) * 4.0),
                              static_cast<float>((played.off - played.on) * 4.0), played.pitch});
+        };
+        for (int i = 0; i < compiled_->count; ++i) {
+            const auto& n = compiled_->notes[static_cast<std::size_t>(i)];
+            if (n.role != static_cast<std::uint8_t>(role))
+                continue;
+            const bool doubled = heldDouble(n, pc.holdPass);
+            const WrittenNote first =
+                doubled ? heldFirst(*compiled_, i, pc.passStart) : writtenNote(*compiled_, i, pc.passStart);
+            addPlayed(playNote(song.play, first, pc));
+            if (doubled)
+                addPlayed(playNote(song.play, heldSecond(*compiled_, i, pc.passStart), pc));
         }
         const float total = static_cast<float>(std::max(1, pat.totalSteps()));
         const float rollTop = 17.0f;
@@ -314,6 +324,9 @@ class MiniRoll final : public visage::Frame {
     LinkHostContext& host_;
     LinkModel& model_;
     std::unique_ptr<CompiledPattern> compiled_ = std::make_unique<CompiledPattern>();
+    std::uint64_t compiledRev_ = ~0ull;
+    ItemRef compiledItem_{};
+    int compiledFit_ = -1;
     bool hovered_ = false;
     bool pressed_ = false;
     bool draggedOut_ = false;
@@ -443,6 +456,8 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
         k = k * 31u + static_cast<std::uint64_t>(model_.midiOutChannel());
         k = k * 31u + (model_.audition() ? 1u : 0u) + (model_.leaderFound() ? 2u : 0u) + (t.playing ? 4u : 0u);
         k = k * 31u + static_cast<std::uint64_t>(model_.linkedSatelliteCount());
+        for (float mv : t.performance.macros)
+            k = k * 31u + static_cast<std::uint64_t>(std::lround(mv * 1000.0f));
         if (t.playing) {
             k = k * 31u + static_cast<std::uint64_t>(std::max(0.0f, t.stepInItem * 4.0f));
             k = k * 31u +
@@ -473,12 +488,10 @@ class LinkRootPanel final : public visage::Frame, public hba::ui::Live {
         const float w = width() / p.s;
         const float h = height() / p.s;
         const Role r = activeRole();
-        const unsigned col = colour::role(r);
 
         p.rect(kBg, 0.0f, 0.0f, w, h);
         p.line(ink(0.07f), 0.0f, 38.0f, w, 38.0f, 1.0f);
         p.spaced("LINK", 8.5f, Weight::semibold, light(), 102.0f, 23.0f, 0.12f);
-        (void)col;
 
         const float stX = 246.0f;
         const float stW = 210.0f;

@@ -168,6 +168,7 @@ for i in "${chosen[@]}"; do
     ((${#sources[@]})) || fail "the folder for $name holds no plug-in. Extract the whole archive again."
 
     receipt="$receipts/$name.txt"
+    old_paths=()
     if [[ -f $receipt ]]; then
         installed=$(head -n 1 "$receipt")
         installed=${installed#version }
@@ -178,17 +179,53 @@ for i in "${chosen[@]}"; do
         else
             echo "Replacing $name $installed with $version."
         fi
-        remove_receipt_paths "$receipt"
+        first=1
+        while IFS= read -r path; do
+            if ((first)); then
+                first=0
+            elif [[ -n $path ]] && ours "$path"; then
+                old_paths+=("$path")
+            fi
+        done < "$receipt"
     fi
     for target in "${targets[@]}"; do
         if [[ -e $target ]]; then
-            echo "Replacing $target, which install.sh did not install."
+            was_ours=0
+            for ((m = 0; m < ${#old_paths[@]}; m++)); do
+                if [[ ${old_paths[m]} == "$target" ]]; then
+                    was_ours=1
+                    break
+                fi
+            done
+            if ((!was_ours)); then
+                echo "Replacing $target, which install.sh did not install."
+            fi
         fi
     done
 
-    # The receipt names each file before it is placed, so an install that stops partway can still be uninstalled.
+    # Record every new target (plus any old path not yet retired) before placing, so an interrupted copy leaves
+    # previously working files intact until replaced and --uninstall can still remove everything installed.
     mkdir -p "$receipts" || fail "could not create $receipts."
-    echo "version $version" > "$receipt" || fail "could not write $receipt."
+    stale_paths=()
+    for ((m = 0; m < ${#old_paths[@]}; m++)); do
+        old=${old_paths[m]}
+        kept=0
+        for target in "${targets[@]}"; do
+            if [[ $old == "$target" ]]; then
+                kept=1
+                break
+            fi
+        done
+        if ((!kept)); then
+            stale_paths+=("$old")
+        fi
+    done
+    {
+        echo "version $version"
+        for ((m = 0; m < ${#stale_paths[@]}; m++)); do
+            echo "${stale_paths[m]}"
+        done
+    } > "$receipt" || fail "could not write $receipt."
     for j in "${!sources[@]}"; do
         echo "${targets[j]}" >> "$receipt" || fail "could not write $receipt."
         place "${sources[j]}" "${targets[j]}"
@@ -197,6 +234,16 @@ for i in "${chosen[@]}"; do
         app_command=${apps[k]}
         chmod 755 "$HOME/.local/bin/$app_command" || fail "could not make $HOME/.local/bin/$app_command runnable."
     done
+    if ((${#stale_paths[@]})); then
+        for ((m = 0; m < ${#stale_paths[@]}; m++)); do
+            old=${stale_paths[m]}
+            rm -rf -- "$old" "$old.installing" || fail "could not remove $old."
+        done
+        {
+            echo "version $version"
+            printf '%s\n' "${targets[@]}"
+        } > "$receipt" || fail "could not write $receipt."
+    fi
     echo "Installed $name $version:"
     printf '  %s\n' "${targets[@]}"
 done

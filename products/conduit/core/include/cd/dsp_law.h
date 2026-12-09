@@ -8,6 +8,7 @@
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/svf.h>
+#include <hba/dsp/svf_response.h>
 
 #include <algorithm>
 #include <array>
@@ -50,52 +51,16 @@ inline double filterQFromRes(double res01) noexcept HBA_NONBLOCKING {
     return 0.7071067811865475 + 9.0 * r * r;
 }
 
-inline double bilinearRatio(double hz, double cutoff, double sampleRate) noexcept {
-    const double sr = std::max(sampleRate, 8000.0);
-    const double fc = std::clamp(cutoff, 5.0, 0.48 * sr);
-    const double f = std::clamp(hz, 1.0, 0.49999 * sr);
-    const double g = std::tan(kPi * fc / sr);
-    const double tw = std::tan(kPi * f / sr);
-    return tw / std::max(g, 1.0e-12);
-}
-
-inline std::complex<double> svfLp(double hz, double cutoff, double q, double sr) noexcept {
-    const double r = bilinearRatio(hz, cutoff, sr);
-    const std::complex<double> s(0.0, r);
-    const double k = 1.0 / std::max(q, 1.0e-6);
-    return 1.0 / (s * s + k * s + 1.0);
-}
-
-inline std::complex<double> svfHp(double hz, double cutoff, double q, double sr) noexcept {
-    const double r = bilinearRatio(hz, cutoff, sr);
-    const std::complex<double> s(0.0, r);
-    const double k = 1.0 / std::max(q, 1.0e-6);
-    return (s * s) / (s * s + k * s + 1.0);
-}
-
-inline std::complex<double> svfBp(double hz, double cutoff, double q, double sr) noexcept {
-    const double r = bilinearRatio(hz, cutoff, sr);
-    const std::complex<double> s(0.0, r);
-    const double k = 1.0 / std::max(q, 1.0e-6);
-    return (k * s) / (s * s + k * s + 1.0);
-}
-
-inline std::complex<double> svfNotch(double hz, double cutoff, double q, double sr) noexcept {
-    const double r = bilinearRatio(hz, cutoff, sr);
-    const std::complex<double> s(0.0, r);
-    const double k = 1.0 / std::max(q, 1.0e-6);
-    return (s * s + 1.0) / (s * s + k * s + 1.0);
-}
-
-inline std::complex<double> lr4Lp(double hz, double splitHz, double sr) noexcept {
-    const auto h = svfLp(hz, splitHz, hba::dsp::kButterworthQ, sr);
-    return h * h;
-}
-
-inline std::complex<double> lr4Hp(double hz, double splitHz, double sr) noexcept {
-    const auto h = svfHp(hz, splitHz, hba::dsp::kButterworthQ, sr);
-    return h * h;
-}
+using hba::dsp::response::bilinearRatio;
+using hba::dsp::response::lr4Hp;
+using hba::dsp::response::lr4Lp;
+using hba::dsp::response::svfBp;
+using hba::dsp::response::svfHp;
+using hba::dsp::response::svfLp;
+using hba::dsp::response::svfNotch;
+using hba::dsp::response::TiltCoefs;
+using hba::dsp::response::tiltResponse;
+using hba::dsp::response::TiltState;
 
 inline double lr4LowpassMag(double hz, double splitHz, double sr) noexcept {
     return std::abs(lr4Lp(hz, clampSubFreqHz(splitHz, sr), sr));
@@ -168,48 +133,6 @@ inline double hilbertQuadratureErrorDeg(double hz, double sampleRate) noexcept {
     while (diff < -180.0)
         diff += 360.0;
     return diff - 90.0;
-}
-
-// Exact TPT bilinear 1st-order tilt EQ pivoted at 1 kHz (0.000 dB at 1 kHz, +/-0.5*tiltDb at extremes).
-struct TiltCoefs {
-    double g = 0.0;
-    double lowGain = 1.0;
-    double highGain = 1.0;
-
-    static TiltCoefs make(double tiltDb, double sampleRate) noexcept HBA_NONBLOCKING {
-        const double sr = std::max(sampleRate, 8000.0);
-        const double db = std::clamp(tiltDb, -12.0, 12.0);
-        const double a = hba::dsp::dbToGain(0.5 * db);
-        const double gPivot = std::tan(kPi * std::min(kTiltPivotHz, 0.45 * sr) / sr);
-        const double gEff = gPivot * std::max(a, 1.0e-6);
-        TiltCoefs out{};
-        out.g = gEff / (1.0 + gEff);
-        out.lowGain = 1.0 / std::max(a, 1.0e-6);
-        out.highGain = a;
-        return out;
-    }
-};
-
-struct TiltState {
-    double s = 0.0;
-
-    void reset() noexcept HBA_NONBLOCKING { s = 0.0; }
-
-    double process(const TiltCoefs& c, double x) noexcept HBA_NONBLOCKING {
-        const double v = (x - s) * c.g;
-        const double lp = v + s;
-        s = lp + v;
-        const double hp = x - lp;
-        return c.lowGain * lp + c.highGain * hp;
-    }
-};
-
-inline std::complex<double> tiltResponse(double hz, double tiltDb, double sr) noexcept {
-    const double db = std::clamp(tiltDb, -12.0, 12.0);
-    const double a = hba::dsp::dbToGain(0.5 * db);
-    const double r = bilinearRatio(hz, std::min(kTiltPivotHz, 0.45 * std::max(sr, 8000.0)), sr);
-    const std::complex<double> s(0.0, r);
-    return (1.0 + a * s) / (a + s);
 }
 
 inline std::complex<double> postFilterResponse(double hz, FilterMode mode, double cutoffHz, double res01,

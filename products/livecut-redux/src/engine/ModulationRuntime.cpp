@@ -87,7 +87,7 @@ Cutter::CutSideSettings ModulationRuntime::at(const Cutter::BlockPlanPoint& poin
         havePhrase = true;
     }
     origin.bars = point.phraseBars; // 0 while its length is being drawn
-    const BlockSources in{patch, matrix, shapes, liveMods, now};
+    const BlockSources in{patch, matrix, shapes, now};
     lastHit = blockParamsAt(in, blockPoint(origin, point.startUnits));
     return cutSide(settingsFrom(lastHit));
 }
@@ -106,7 +106,6 @@ ForecastInput ModulationRuntime::forecastInput(const lc::PhraseReport& report,
     in.params = patch;
     in.routes = matrix;
     in.curves = shapes;
-    in.mods = liveMods;
     in.live = now;
     in.bar = report.bar;
     const auto same = havePhrase && report.bar == origin.bar;

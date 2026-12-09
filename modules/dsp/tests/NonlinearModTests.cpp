@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <limits>
 #include <vector>
 
 TEST_CASE("EspBusSaturator preserves small-signal unity slope and bounds peaks", "[dsp][nonlinear_mod]") {
@@ -182,4 +183,56 @@ TEST_CASE("DopplerOrbit3D produces physical Doppler pitch shift matching c / (c 
     CHECK(fApproach > f0 + 80.0);
     CHECK(fRecede == Catch::Approx(predRecede).margin(25.0));
     CHECK(fApproach == Catch::Approx(predApproach).margin(30.0));
+}
+
+TEST_CASE("VanDerPolOscFilter tracks high frequencies without stalling at 48 kHz", "[dsp][nonlinear_mod]") {
+    constexpr double sr = 48000.0;
+    const auto measurePitch = [&](double freqHz) {
+        hba::dsp::VanDerPolOscFilter vdp;
+        vdp.prepare(sr);
+        hba::dsp::VanDerPolOscFilter::Params p{};
+        p.freqHz = freqHz;
+        p.mu = 0.85;
+        p.gamma = 0.25;
+        p.beta = 1.5;
+        p.inputDrive = 1.0;
+        double prev = 0.0;
+        int crossings = 0;
+        constexpr int kWarmup = 4000;
+        constexpr int kWindow = 8000;
+        for (int i = 0; i < kWarmup + kWindow; ++i) {
+            const double y = vdp.processRaw(i == 0 ? 0.05 : 0.0, p);
+            REQUIRE(std::isfinite(y));
+            if (i >= kWarmup && prev <= 0.0 && y > 0.0)
+                ++crossings;
+            prev = y;
+        }
+        return static_cast<double>(crossings) * sr / static_cast<double>(kWindow);
+    };
+    const double f6k = measurePitch(6000.0);
+    const double f10k = measurePitch(10000.0);
+    CHECK(f10k > f6k + 2500.0);
+    CHECK(f10k == Catch::Approx(10000.0).epsilon(0.12));
+}
+
+TEST_CASE("nonlinear_mod primitives stay finite under non-finite parameters and inputs", "[dsp][nonlinear_mod]") {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+
+    CHECK(std::isfinite(hba::dsp::EspBusSaturator::transfer(0.5, nan, nan)));
+    CHECK(std::isfinite(hba::dsp::EspBusSaturator::transfer(0.5, inf, -inf)));
+    CHECK(hba::dsp::EspBusSaturator::transfer(nan, 1.6, 0.14) == 0.0);
+
+    hba::dsp::DopplerOrbit3D doppler;
+    doppler.prepare(48000.0);
+    const auto bad = doppler.process(0.5, -0.5, nan, nan, inf, inf, nan);
+    CHECK(std::isfinite(bad.left));
+    CHECK(std::isfinite(bad.right));
+    CHECK(std::isfinite(bad.posX));
+    CHECK(std::isfinite(bad.posY));
+    CHECK(std::isfinite(bad.distNorm));
+    // Subsequent valid audio must remain clean (air filter state was not poisoned).
+    const auto ok = doppler.process(0.25, 0.25, 0.5, 1.0, 5.0, 0.8, 0.3);
+    CHECK(std::isfinite(ok.left));
+    CHECK(std::isfinite(ok.right));
 }

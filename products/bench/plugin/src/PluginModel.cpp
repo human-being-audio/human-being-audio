@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 
+#include "bn/preset.h"
+
+#include <hba/core/hash.h>
 #include <hba/host/external_file_drag.h>
 #include <hba/ui/controls.h>
 
@@ -126,19 +129,14 @@ void PluginModel::refreshVisuals() {
         visuals_.rms = lastTel_.rms;
         visuals_.gainReductionDb = grDb;
         visuals_.sounding = lastTel_.sounding;
-        visuals_.bpm = lastTel_.bpm;
         visuals_.sampleRate = lastTel_.sampleRate;
         visuals_.osFactor = lastTel_.osFactor;
         visuals_.latencySamples = lastTel_.latencySamples;
         visuals_.laneLevel = lastTel_.laneLevel;
-        visuals_.laneEnv = lastTel_.laneEnv;
         visuals_.specA = lastTel_.specA;
         visuals_.specB = lastTel_.specB;
         visuals_.specC = lastTel_.specC;
         visuals_.lutProbeIn = lastTel_.lutProbeIn;
-        visuals_.lutProbeOut = lastTel_.lutProbeOut;
-        visuals_.centroidFollow = lastTel_.centroid;
-        visuals_.fluxFollow = lastTel_.flux;
         visuals_.modPhases = lastTel_.modPhases;
         visuals_.modTimes = lastTel_.modTimes;
         visuals_.modClocks = lastTel_.modClocks;
@@ -159,7 +157,6 @@ void PluginModel::refreshVisuals() {
     } else {
         visuals_.sampleRate = processor_.currentSampleRate();
         visuals_.osFactor = oversampleFactorFor(processor_.currentParams());
-        visuals_.bpm = processor_.currentBpm();
         visuals_.latencySamples = processor_.getLatencySamples();
         visuals_.sounding = false;
         visuals_.peakDbLeft = -100.0f;
@@ -172,7 +169,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     if (p == nullptr)
         return false;
     Preset copy = *p;
-    key = static_cast<std::uint64_t>(std::hash<std::string>{}(copy.name + "|" + copy.category));
+    key = hba::core::Fnv1a{}(std::string_view{serialisePreset(copy)}).value();
     job = [copy = std::move(copy)]() -> std::array<float, 24> {
         std::array<float, 24> print{};
         const auto stem = (copy.category == "Neuro Bass" || copy.category == "LUT Shaper Lab")

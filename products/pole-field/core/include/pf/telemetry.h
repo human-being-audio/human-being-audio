@@ -16,7 +16,6 @@ namespace pf {
 struct TelemetrySnapshot {
     float sampleRate = 48000.0f;
     int oversampling = 4;
-    float bpm = 172.0f;
     // Whether something plays through it: input above -80 dBFS within the last 300 ms, or a MIDI note held. While
     // it does the pictures follow the modulation; at rest they show the values as set.
     bool active = false;
@@ -35,7 +34,7 @@ struct TelemetrySnapshot {
 
     // Every parameter as played at the block's last control tick: the routes applied, held to their ranges (a
     // wrapping one wrapped); the smoothed value where the engine smooths one (the morph, the filter, the drive,
-    // spread, mix, the gains, the sub split and Fit).
+    // spread, mix, the gains and the sub split).
     std::array<float, kParamCount> played{};
     // Every source's level and every route's send (its source through its map, times its amount) at that tick.
     std::array<float, kModSourceCount> source{};

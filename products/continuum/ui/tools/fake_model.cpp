@@ -52,16 +52,9 @@ void FakeModel::synthSculptVisuals() {
 void FakeModel::compute() {
     const float t = static_cast<float>(time_);
     const double quarters = time_ * 172.0 / 60.0;
-    const auto cfgs = modConfigs(params_);
+    const LaneClock clk{quarters, quarters, time_, time_};
 
     ModValues srcVals{};
-    for (int m = 0; m < kModCount; ++m) {
-        LaneClock clk{quarters, quarters, time_, time_};
-        const double send =
-            hba::dsp::evaluateLaneSend(cfgs, curves_, m, clk, static_cast<double>(params_[ParamId::motion]));
-        srcVals[modulatorSource(m)] = send;
-        visuals_.modPhases[static_cast<std::size_t>(m)] = static_cast<float>(hba::dsp::resolveLanePhase(cfgs, m, clk));
-    }
     srcVals[ModSource::env] = sounding_ ? 0.68 : 0.0;
     srcVals[ModSource::centroid] = sounding_ ? 0.54 : 0.0;
     srcVals[ModSource::flux] = sounding_ ? 0.42 : 0.0;
@@ -70,6 +63,30 @@ void FakeModel::compute() {
     srcVals[ModSource::note] = 0.0;
     for (int k = 0; k < kMacroCount; ++k)
         srcVals[cn::macroSource(k)] = static_cast<double>(params_[cn::macroParam(k)]);
+
+    ModSums preSums{};
+    sumModRoutes(routes_, srcVals, preSums);
+    ModConfigs cfgs = modConfigs(params_);
+    for (int m = 0; m < kModCount; ++m) {
+        auto& cfg = cfgs[static_cast<std::size_t>(m)];
+        cfg.speed = preSums.read(modParam(m, ModField::speed), cfg.speed);
+        cfg.swing = preSums.read(modParam(m, ModField::swing), cfg.swing);
+        cfg.phaseDeg = preSums.read(modParam(m, ModField::phase), cfg.phaseDeg);
+        cfg.depth = preSums.read(modParam(m, ModField::depth), cfg.depth);
+        cfg.hz = preSums.read(modParam(m, ModField::hz), cfg.hz);
+    }
+    const double playedMotion =
+        std::clamp(preSums.read(ParamId::motion, static_cast<double>(params_[ParamId::motion])), 0.0, 1.0);
+    for (int m = 0; m < kModCount; ++m) {
+        const auto mu = static_cast<std::size_t>(m);
+        const auto lt = hba::dsp::resolveLaneTime(cfgs, m);
+        const double send = hba::dsp::evaluateLaneSend(cfgs, curves_, m, clk, playedMotion);
+        const double ph = hba::dsp::resolveLanePhase(cfgs, m, clk);
+        srcVals[modulatorSource(m)] = send;
+        visuals_.modPhases[mu] = static_cast<float>(ph - std::floor(ph));
+        visuals_.modTimes[mu] = lt;
+        visuals_.modClocks[mu] = hba::dsp::laneModeIsFree(lt.mode) ? time_ : quarters;
+    }
 
     ModSums sums{};
     sumModRoutes(routes_, srcVals, sums);
@@ -158,7 +175,6 @@ void FakeModel::compute() {
     visuals_.fftSize = fftSizeFor(params_);
     visuals_.latencySamples = visuals_.fftSize + visuals_.fftSize / 2 + 99;
     visuals_.sampleRate = 48000.0;
-    visuals_.bpm = 172.0;
     visuals_.hasSculpt = (sculptState_ == SculptState::ready);
     visuals_.playheadNorm = std::fmod(t * 0.36f, 1.0f);
     visuals_.phraseMs = static_cast<float>(captureBarsCount(params_) * 4.0 * (60.0 / 172.0) * 1000.0);

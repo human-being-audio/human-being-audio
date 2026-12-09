@@ -1043,3 +1043,130 @@ TEST_CASE("Ligature Link's About shows its version at Link's own sizes", "[plugi
         }
     }
 }
+
+TEST_CASE("Ligature Link evaluates Leader macro modulation and releases notes on channel change and bypass",
+          "[plugin][link]") {
+    Init init;
+    LinkHub::instance().resetForTests();
+
+    Host leader;
+    // Route Macro 1 -> Chords octave so macro modulation shifts pitches cleanly.
+    leader.processor->document().setModRoute(0, {ModSource::macro1, ParamId::chordsOctave, 1.0f, {}});
+    leader.processor->serviceMessageThread();
+    leader.processor->songChanged();
+
+    auto sat = std::make_unique<LinkProcessor>();
+    sat->setRole(static_cast<int>(Role::chords));
+    sat->setMidiOutChannel(5);
+    sat->serviceMessageThread();
+    PlayHead satHead;
+    sat->setPlayHead(&satHead);
+    sat->setRateAndBufferSizeDetails(48000.0, 512);
+    sat->prepareToPlay(48000.0, 512);
+
+    const auto collectFirstPitch = [&](float macro1Val) {
+        leader.processor->setParamValue(ParamId::macro1, macro1Val);
+        leader.head.playing = true;
+        leader.head.ppq = 0.0;
+        satHead.playing = true;
+        satHead.ppq = 0.0;
+        const double bps = leader.head.bpm / 60.0 / 48000.0;
+        juce::AudioBuffer<float> satBuf{2, 512};
+        for (int blk = 0; blk < 200; ++blk) {
+            leader.block();
+            satBuf.clear();
+            juce::MidiBuffer satMidi;
+            sat->processBlock(satBuf, satMidi);
+            satHead.ppq += 512.0 * bps;
+            for (const auto meta : satMidi) {
+                const auto msg = meta.getMessage();
+                if (msg.isNoteOn())
+                    return std::pair{msg.getChannel(), msg.getNoteNumber()};
+            }
+        }
+        return std::pair{0, -1};
+    };
+
+    const auto [ch0, pitch0] = collectFirstPitch(0.0f);
+    REQUIRE(pitch0 >= 0);
+    CHECK(ch0 == 5);
+
+    // Bypass while notes are sounding must emit note-offs on channel 5 (not channel 1) and publish stopped telemetry.
+    juce::AudioBuffer<float> satBuf{2, 512};
+    juce::MidiBuffer bypassMidi;
+    sat->processBlockBypassed(satBuf, bypassMidi);
+    int offOnCh5 = 0;
+    for (const auto meta : bypassMidi) {
+        const auto msg = meta.getMessage();
+        if (msg.isNoteOff()) {
+            CHECK(msg.getChannel() == 5);
+            ++offOnCh5;
+        }
+    }
+    CHECK(offOnCh5 > 0);
+    CHECK_FALSE(sat->telemetry().playing);
+
+    const auto [ch1, pitch1] = collectFirstPitch(1.0f);
+    REQUIRE(pitch1 >= 0);
+    CHECK(ch1 == 5);
+    CHECK(pitch1 > pitch0);
+
+    // Changing MIDI channel mid-play must send note-offs on the old channel (5) before new notes on channel 9.
+    sat->setMidiOutChannel(9);
+    satBuf.clear();
+    juce::MidiBuffer switchMidi;
+    sat->processBlock(satBuf, switchMidi);
+    int releasedOldCh = 0;
+    for (const auto meta : switchMidi) {
+        const auto msg = meta.getMessage();
+        if (msg.isNoteOff() && msg.getChannel() == 5)
+            ++releasedOldCh;
+    }
+    CHECK(releasedOldCh > 0);
+}
+
+TEST_CASE("Sidechain kicks update song.kickMask without pushing undo when KickMode is active", "[plugin][sidechain]") {
+    Init init;
+    Host host;
+    host.processor->document().setKickMode(KickMode::lock);
+    host.processor->songChanged();
+    const bool couldUndoBefore = host.processor->document().canUndo();
+
+    auto layout = host.processor->getBusesLayout();
+    REQUIRE(!layout.inputBuses.isEmpty());
+    layout.inputBuses.getReference(0) = juce::AudioChannelSet::stereo();
+    REQUIRE(host.processor->setBusesLayout(layout));
+    host.processor->prepareToPlay(48000.0, 512);
+
+    // Pump synthetic off-beat kicks on step 2 (beat 0.5) and step 10 (beat 2.5) of each bar.
+    juce::AudioBuffer<float> io{2, 512};
+    host.head.playing = true;
+    host.head.ppq = 0.0;
+    const double bps = host.head.bpm / 60.0 / 48000.0;
+    for (int blk = 0; blk < 200; ++blk) {
+        io.clear();
+        for (int s = 0; s < 512; ++s) {
+            const double beat = host.head.ppq + static_cast<double>(s) * bps;
+            const double inBar = std::fmod(beat, 4.0);
+            float kick = 0.0f;
+            for (const double hitAt : {0.5, 2.5}) {
+                const double d = inBar - hitAt;
+                if (d >= 0.0 && d < 0.08)
+                    kick += static_cast<float>(std::sin(2.0 * 3.14159265 * 60.0 * d / 2.0) * std::exp(-d * 32.0));
+            }
+            io.setSample(0, s, kick);
+            io.setSample(1, s, kick);
+        }
+        juce::MidiBuffer empty;
+        host.processor->processBlock(io, empty);
+        host.head.ppq += 512.0 * bps;
+    }
+    REQUIRE(host.processor->sidechainActive());
+    const std::uint16_t detected = host.processor->detectedKickMask();
+    REQUIRE(detected != 0u);
+    REQUIRE(detected != 0x1111u);
+
+    host.processor->serviceMessageThread();
+    CHECK(host.processor->document().song().kickMask == detected);
+    CHECK(host.processor->document().canUndo() == couldUndoBefore);
+}

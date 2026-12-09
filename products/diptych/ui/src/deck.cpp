@@ -259,15 +259,29 @@ std::unique_ptr<Page> circuitPage(Context& ctx, std::shared_ptr<Pictured> pictur
         const Pictures& now = pictured->now();
         const auto i = static_cast<std::size_t>(std::clamp(
             static_cast<int>(std::lround(unit.x * static_cast<float>(kCurvePoints - 1))), 0, kCurvePoints - 1));
-        const std::string hz = hzText(static_cast<double>(gridHz(static_cast<int>(i))));
-        if (!now.drawable[0])
-            return hz;
+        std::string out = hzText(static_cast<double>(gridHz(static_cast<int>(i))));
         char buf[48];
-        if (*view == 0)
-            std::snprintf(buf, sizeof buf, "  %+.1f dB", static_cast<double>(now.total[0][i]));
-        else
-            std::snprintf(buf, sizeof buf, "  %+.0f\xc2\xb0", static_cast<double>(now.phase[0][i]));
-        return hz + buf;
+        if (now.parts) {
+            for (int c = 0; c < 2; ++c) {
+                const auto cu = static_cast<std::size_t>(c);
+                if (!now.drawable[cu])
+                    continue;
+                if (*view == 0)
+                    std::snprintf(buf, sizeof buf, "  %s %+.1f dB", channelName(now.routing, c),
+                                  static_cast<double>(now.total[cu][i]));
+                else
+                    std::snprintf(buf, sizeof buf, "  %s %+.0f\xc2\xb0", channelName(now.routing, c),
+                                  static_cast<double>(now.phase[cu][i]));
+                out += buf;
+            }
+        } else if (now.drawable[0]) {
+            if (*view == 0)
+                std::snprintf(buf, sizeof buf, "  %+.1f dB", static_cast<double>(now.total[0][i]));
+            else
+                std::snprintf(buf, sizeof buf, "  %+.0f\xc2\xb0", static_cast<double>(now.phase[0][i]));
+            out += buf;
+        }
+        return out;
     };
     p.valueAt(ParamId::balance, "BALANCE", 0, 0);
     p.valueAt(ParamId::mix, "MIX", 1, 0);
@@ -300,9 +314,10 @@ std::unique_ptr<Page> followPage(Context& ctx) {
         [time](float u) { return std::clamp(time.value(std::max(0.0f, u - 0.5f) * 2.0f) * 1000.0f, 10.0f, 2000.0f); },
         0.1f / 1.05f);
     g.addHandle(std::move(release));
-    const auto traces = std::make_shared<std::array<Trace, 2>>();
+    const auto trace = std::make_shared<Trace>();
     g.watch = [&ctx] { return ctx.model.wiredKey(); };
-    g.onPaint = [&ctx, traces, time, level](visage::Canvas& canvas, Graph& graph) {
+    g.animate = [&ctx] { return ctx.model.sounding(); };
+    g.onPaint = [&ctx, trace, time, level](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         hba::kit::drawCaption(canvas, graph, "RISE  \xc2\xb7  FALL  \xc2\xb7  90% OF THE WAY");
         const float line = std::max(1.0f, graph.px(0.8f));
@@ -320,8 +335,8 @@ std::unique_ptr<Page> followPage(Context& ctx) {
                 curve[i] = static_cast<float>(std::exp(-s * kFollowerTimeConstants / std::max(r, 1e-3)));
             }
         }
-        (*traces)[0].set(curve, level.min, level.max);
-        (*traces)[0].draw(canvas, graph, Look::light, 0.0f);
+        trace->set(curve, level.min, level.max);
+        trace->draw(canvas, graph, Look::light, 0.0f);
         // Where the follower is now: the Env source's level.
         if (ctx.model.sounding()) {
             const float lv = std::clamp(ctx.model.visuals().engine.envLevel, 0.0f, 1.0f);
@@ -477,8 +492,7 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
 
 class Deck final : public hba::kit::DeckPages<Panel> {
   public:
-    explicit Deck(Context& ctx) : DeckPages(ctx) {
-        auto pictured = std::make_shared<Pictured>(ctx);
+    Deck(Context& ctx, std::shared_ptr<Pictured> pictured) : DeckPages(ctx) {
         addPage(filterPage(ctx, 0, pictured));
         addPage(filterPage(ctx, 1, pictured));
         addPage(circuitPage(ctx, pictured));
@@ -513,6 +527,8 @@ class Deck final : public hba::kit::DeckPages<Panel> {
 
 } // namespace
 
-std::unique_ptr<Panel> makeDeck(Context& context) { return std::make_unique<Deck>(context); }
+std::unique_ptr<Panel> makeDeck(Context& context, std::shared_ptr<Pictured> pictured) {
+    return std::make_unique<Deck>(context, std::move(pictured));
+}
 
 } // namespace dp::ui

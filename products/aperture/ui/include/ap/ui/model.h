@@ -25,12 +25,9 @@ using PresetInfo = hba::kit::PresetInfo;
 
 struct Visuals {
     static constexpr int kSpectrumBands = 160;
-    static constexpr int kEnvHistoryPoints = 96;
 
     TelemetrySnapshot engine{};
     std::array<float, kSpectrumBands> spectrumDb{};
-    std::array<float, kSpectrumBands> inputSpectrumDb{};
-    std::array<float, kEnvHistoryPoints> envHistory{};
     float peakDbLeft = -100.0f;
     float peakDbRight = -100.0f;
     float inPeakDbLeft = -100.0f;

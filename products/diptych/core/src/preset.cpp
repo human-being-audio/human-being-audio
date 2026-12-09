@@ -215,26 +215,4 @@ std::optional<MacroNames> parseMacroNames(std::string_view json) {
 
 std::string serialiseMacroNames(const MacroNames& names) { return writeMacroNames(names).dump(); }
 
-std::optional<ModCurves> parseModCurves(std::string_view json) {
-    const Json value = Json::parse(json, nullptr, false);
-    if (!value.is_object())
-        return std::nullopt;
-    ModCurves curves = defaultModCurves();
-    for (int m = 0; m < kModCount; ++m) {
-        const auto it = value.find(modCurveKey(m));
-        if (it == value.end())
-            continue;
-        if (const auto curve = hba::core::readCurveJson(*it))
-            curves[static_cast<std::size_t>(m)] = *curve;
-    }
-    return curves;
-}
-
-std::string serialiseModCurves(const ModCurves& curves) {
-    Json j = Json::object();
-    for (int m = 0; m < kModCount; ++m)
-        j[modCurveKey(m)] = hba::core::writeCurveJson(curves[static_cast<std::size_t>(m)]);
-    return j.dump();
-}
-
 } // namespace dp

@@ -221,12 +221,14 @@ void PluginModel::loadPreset(int index) {
     recordUndoBoundary();
     processor_.presets.load(index);
     readStores();
+    dropIfUnchanged();
 }
 
 void PluginModel::stepPreset(int delta) {
     recordUndoBoundary();
     processor_.presets.step(delta);
     readStores();
+    dropIfUnchanged();
 }
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {

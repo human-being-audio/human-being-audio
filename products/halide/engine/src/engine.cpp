@@ -123,6 +123,43 @@ struct AdsrEnv {
     }
 };
 
+struct StrikeCoefs {
+    double tone = 0.5;
+    double envDecay = 0.999;
+    double airLpA = 0.9;
+    double pluckLpA = 0.9;
+    double breathAttack = 0.002;
+    double breathF = 0.2;
+    double bowAttack = 0.001;
+    double bowF = 0.2;
+};
+
+StrikeCoefs makeStrikeCoefs(StrikeMode mode, double sr, double tone01, double decayMs) noexcept HL_NONBLOCKING {
+    const double fs = std::max(8000.0, sr);
+    StrikeCoefs c{};
+    c.tone = std::clamp(tone01, 0.0, 1.0);
+    if (mode == StrikeMode::lfsrAir) {
+        const double fc = 350.0 * std::exp2(5.5 * c.tone);
+        c.airLpA = std::exp(-kTwoPi * std::min(fc, 0.42 * fs) / fs);
+        return c;
+    }
+    const double decSec = std::max(0.004, decayMs * 0.001);
+    c.envDecay = std::exp(-5.5 / (decSec * fs));
+    if (mode == StrikeMode::pluck) {
+        const double fc = 900.0 * std::exp2(4.2 * c.tone);
+        c.pluckLpA = std::exp(-kTwoPi * std::min(fc, 0.42 * fs) / fs);
+    } else if (mode == StrikeMode::breath) {
+        c.breathAttack = 1.0 - std::exp(-1.0 / (0.008 * fs));
+        const double fc = 800.0 * std::exp2(3.6 * c.tone);
+        c.breathF = std::min(0.65, 2.0 * std::sin(kPi * std::min(fc, 0.40 * fs) / fs));
+    } else if (mode == StrikeMode::bow) {
+        c.bowAttack = 1.0 - std::exp(-1.0 / (0.025 * fs));
+        const double fc = 1200.0 * std::exp2(3.0 * c.tone);
+        c.bowF = std::min(0.65, 2.0 * std::sin(kPi * std::min(fc, 0.40 * fs) / fs));
+    }
+    return c;
+}
+
 // Micro-transient Strike Exciter + Galois LFSR (poly 0x840000) colored air generator.
 struct StrikeExciter {
     std::uint32_t lfsr = 0x5A3C91u;
@@ -162,35 +199,30 @@ struct StrikeExciter {
         return static_cast<double>(signedVal) * (1.0 / 8388608.0);
     }
 
-    double tick(StrikeMode mode, double sr, double pitchHz, double tone01, double decayMs,
+    double tick(StrikeMode mode, double sr, double pitchHz, const StrikeCoefs& c,
                 double velocity) noexcept HL_NONBLOCKING {
         const double fs = std::max(8000.0, sr);
-        const double noise = nextLfsr();
-        const double tone = std::clamp(tone01, 0.0, 1.0);
         const double velScale = 0.35 + 0.65 * std::clamp(velocity, 0.0, 1.0);
 
         if (mode == StrikeMode::lfsrAir) {
-            // Continuous colored air noise: 1-pole tilt from warm pink-like lowpass to crisp crystal air.
-            const double fc = 350.0 * std::exp2(5.5 * tone);
-            const double a = std::exp(-kTwoPi * std::min(fc, 0.42 * fs) / fs);
-            lpState = (1.0 - a) * noise + a * lpState;
+            const double noise = nextLfsr();
+            lpState = (1.0 - c.airLpA) * noise + c.airLpA * lpState;
             const double hp = noise - lpState;
-            return (lpState * (1.0 - tone) + hp * (0.65 + 0.35 * tone)) * 0.42 * velScale;
+            return (lpState * (1.0 - c.tone) + hp * (0.65 + 0.35 * c.tone)) * 0.42 * velScale;
         }
 
         if (env <= 1.0e-5)
             return 0.0;
 
-        const double decSec = std::max(0.004, decayMs * 0.001);
-        env *= std::exp(-5.5 / (decSec * fs));
+        const double noise = nextLfsr();
+        env *= c.envDecay;
         if (env < 1.0e-5)
             env = 0.0;
 
         switch (mode) {
         case StrikeMode::mallet: {
-            // Resonant wood/glass bar modes (2.756x and 5.404x) + fast impact click.
-            const double f1 = std::min(pitchHz * (2.2 + 1.2 * tone), 0.42 * fs);
-            const double f2 = std::min(pitchHz * (4.8 + 1.8 * tone), 0.42 * fs);
+            const double f1 = std::min(pitchHz * (2.2 + 1.2 * c.tone), 0.42 * fs);
+            const double f2 = std::min(pitchHz * (4.8 + 1.8 * c.tone), 0.42 * fs);
             phase1 = wrapPhase01(phase1 + f1 / fs);
             phase2 = wrapPhase01(phase2 + f2 / fs);
             const double bar = 0.65 * std::sin(kTwoPi * phase1) + 0.35 * std::sin(kTwoPi * phase2);
@@ -198,39 +230,29 @@ struct StrikeExciter {
             return (bar * env + knock) * 0.85 * velScale;
         }
         case StrikeMode::tine: {
-            // Electric piano metallic bell tine: crisp 7th & 11th partials decaying faster than body.
-            const double f1 = std::min(pitchHz * (5.0 + 4.0 * tone), 0.42 * fs);
-            const double f2 = std::min(pitchHz * (9.0 + 5.0 * tone), 0.42 * fs);
+            const double f1 = std::min(pitchHz * (5.0 + 4.0 * c.tone), 0.42 * fs);
+            const double f2 = std::min(pitchHz * (9.0 + 5.0 * c.tone), 0.42 * fs);
             phase1 = wrapPhase01(phase1 + f1 / fs);
             phase2 = wrapPhase01(phase2 + f2 / fs);
             const double bell = 0.62 * std::sin(kTwoPi * phase1) + 0.38 * std::sin(kTwoPi * phase2);
             return bell * env * 0.78 * velScale;
         }
         case StrikeMode::pluck: {
-            // Crisp plectrum transient shaped by tone lowpass.
-            const double fc = 900.0 * std::exp2(4.2 * tone);
-            const double a = std::exp(-kTwoPi * std::min(fc, 0.42 * fs) / fs);
-            lpState = (1.0 - a) * noise + a * lpState;
+            lpState = (1.0 - c.pluckLpA) * noise + c.pluckLpA * lpState;
             return lpState * env * 1.15 * velScale;
         }
         case StrikeMode::breath: {
-            // Soft chiff onset through resonant 2-pole breath formant.
-            attackEnv += (1.0 - attackEnv) * (1.0 - std::exp(-1.0 / (0.008 * fs)));
-            const double fc = 800.0 * std::exp2(3.6 * tone);
-            const double f = std::min(0.65, 2.0 * std::sin(kPi * std::min(fc, 0.40 * fs) / fs));
-            lpState += f * bpState;
+            attackEnv += (1.0 - attackEnv) * c.breathAttack;
+            lpState += c.breathF * bpState;
             const double hp = noise - lpState - 0.35 * bpState;
-            bpState += f * hp;
+            bpState += c.breathF * hp;
             return bpState * env * attackEnv * 0.95 * velScale;
         }
         case StrikeMode::bow: {
-            // Smooth rosin scrape swell for organic bowed glass/strings.
-            attackEnv += (1.0 - attackEnv) * (1.0 - std::exp(-1.0 / (0.025 * fs)));
-            const double fc = 1200.0 * std::exp2(3.0 * tone);
-            const double f = std::min(0.65, 2.0 * std::sin(kPi * std::min(fc, 0.40 * fs) / fs));
-            lpState += f * bpState;
+            attackEnv += (1.0 - attackEnv) * c.bowAttack;
+            lpState += c.bowF * bpState;
             const double hp = noise - lpState - 0.55 * bpState;
-            bpState += f * hp;
+            bpState += c.bowF * hp;
             return bpState * env * attackEnv * 0.75 * velScale;
         }
         case StrikeMode::lfsrAir:
@@ -335,6 +357,9 @@ struct LogSpectrum {
     std::array<float, kSpecFftSize> hann{};
     int writePos = 0;
     int sinceUpdate = 0;
+    float curHopPeak = 0.0f;
+    float prevHopPeak = 0.0f;
+    bool settled = true;
 
     void prepare(double sr) noexcept HL_NONBLOCKING {
         const double fs = std::max(8000.0, sr);
@@ -357,15 +382,35 @@ struct LogSpectrum {
         smoothed.fill(0.0f);
         writePos = 0;
         sinceUpdate = 0;
+        curHopPeak = 0.0f;
+        prevHopPeak = 0.0f;
+        settled = true;
     }
 
     void push(float mono) noexcept HL_NONBLOCKING {
         ring[static_cast<std::size_t>(writePos)] = mono;
         writePos = (writePos + 1) & (kSpecFftSize - 1);
+        curHopPeak = std::max(curHopPeak, std::abs(mono));
         ++sinceUpdate;
         if (sinceUpdate >= 128) {
             sinceUpdate = 0;
-            compute();
+            const float windowPeak = std::max(prevHopPeak, curHopPeak);
+            prevHopPeak = curHopPeak;
+            curHopPeak = 0.0f;
+            if (windowPeak > 1.0e-5f) {
+                settled = false;
+                compute();
+            } else if (!settled) {
+                float maxBin = 0.0f;
+                for (float& cur : smoothed) {
+                    cur *= 0.84f;
+                    maxBin = std::max(maxBin, cur);
+                }
+                if (maxBin < 1.0e-4f) {
+                    smoothed.fill(0.0f);
+                    settled = true;
+                }
+            }
         }
     }
 
@@ -415,7 +460,7 @@ constexpr std::array<std::array<double, kMaxUnison>, 4> kUnisonPanTable{{
 struct Engine::Impl {
     const WavetableBank* bank = nullptr;
     double sampleRate = 48000.0;
-    double lastBpm = 120.0;
+    std::atomic<double> lastBpm{120.0};
     std::atomic<int> osOverride{0};
     int activeOs = 2;
 
@@ -436,18 +481,15 @@ struct Engine::Impl {
     std::array<float, 17> chPress{};
     std::array<float, 17> chSlide{};
 
-    // Lock-free bit-packed touch-play payload: [active:1 | chord:2 | midi:7 | x16:16 | y16:16]
-    static std::uint64_t packTouch(bool active, float xNorm, float yNorm, int midiNote,
-                                   int chordMode) noexcept HL_NONBLOCKING {
+    // Lock-free bit-packed touch-play payload: [active:1 | chord:2 | midi:7]
+    static std::uint64_t packTouch(bool active, int midiNote, int chordMode) noexcept HL_NONBLOCKING {
         const auto a = static_cast<std::uint64_t>(active ? 1u : 0u);
         const auto c = static_cast<std::uint64_t>(std::clamp(chordMode, 0, 3));
         const auto n = static_cast<std::uint64_t>(std::clamp(midiNote, 24, 96));
-        const auto xq = static_cast<std::uint64_t>(std::lround(std::clamp(xNorm, 0.0f, 1.0f) * 65535.0f));
-        const auto yq = static_cast<std::uint64_t>(std::lround(std::clamp(yNorm, 0.0f, 1.0f) * 65535.0f));
-        return a | (c << 1) | (n << 3) | (xq << 10) | (yq << 26);
+        return a | (c << 1) | (n << 3);
     }
 
-    std::atomic<std::uint64_t> touchPacked{packTouch(false, 0.5f, 0.5f, 60, 0)};
+    std::atomic<std::uint64_t> touchPacked{packTouch(false, 60, 0)};
     bool touchWasActive = false;
     int lastTouchChordMode = -1;
     std::array<int, 4> touchNotes{-1, -1, -1, -1};
@@ -520,7 +562,7 @@ struct Engine::Impl {
         chBendSt.fill(0.0f);
         chPress.fill(0.0f);
         chSlide.fill(0.0f);
-        touchPacked.store(packTouch(false, 0.5f, 0.5f, 60, 0), std::memory_order_release);
+        touchPacked.store(packTouch(false, 60, 0), std::memory_order_release);
         touchWasActive = false;
         lastTouchChordMode = -1;
         touchNoteCount = 0;
@@ -676,7 +718,8 @@ struct Engine::Impl {
                 voices[0].ampEnv.release();
                 voices[0].fltEnv.release();
                 voices[0].modEnv.release();
-                laneClock.releasePpq = laneClock.notePpq;
+                if (laneClock.releasePpq < 0.0)
+                    laneClock.releasePpq = laneClock.notePpq;
             }
             return;
         }
@@ -693,10 +736,10 @@ struct Engine::Impl {
                     v.modEnv.release();
                 }
             }
-            if (v.active && v.held)
+            if (v.active && (v.held || v.sustained))
                 anyHeld = true;
         }
-        if (!anyHeld)
+        if (!anyHeld && laneClock.releasePpq < 0.0)
             laneClock.releasePpq = laneClock.notePpq;
     }
 
@@ -809,6 +852,8 @@ struct Engine::Impl {
         // Sustain pedal release handling
         if (sustainDown && !expression.sustain) {
             sustainDown = false;
+            bool releasedAny = false;
+            bool anyHeld = false;
             for (auto& v : voices) {
                 if (v.active && v.sustained) {
                     v.sustained = false;
@@ -816,9 +861,14 @@ struct Engine::Impl {
                         v.ampEnv.release();
                         v.fltEnv.release();
                         v.modEnv.release();
+                        releasedAny = true;
                     }
                 }
+                if (v.active && (v.held || v.sustained))
+                    anyHeld = true;
             }
+            if (releasedAny && !anyHeld && laneClock.releasePpq < 0.0)
+                laneClock.releasePpq = laneClock.notePpq;
         } else {
             sustainDown = expression.sustain;
         }
@@ -856,7 +906,7 @@ struct Engine::Impl {
         const double osSr = sampleRate * static_cast<double>(os);
         const double bpm =
             (transport.bpm > 20.0 && transport.bpm < 400.0 && std::isfinite(transport.bpm)) ? transport.bpm : 120.0;
-        lastBpm = bpm;
+        lastBpm.store(bpm, std::memory_order_relaxed);
         const double beatsPerSample = bpm / (60.0 * sampleRate);
 
         // Pre-populate block-constant modulation sources (macros, wheel, global bend/pressure/slide)
@@ -945,8 +995,7 @@ struct Engine::Impl {
             double oscBLevel = 0.0;
             double oscBFb = 0.0;
             double strikeLevel = 0.0;
-            double strikeTone = 0.5;
-            double strikeDecay = 38.0;
+            StrikeCoefs strikeCoefs{};
             double f1CutoffBase = 3800.0;
             double logF1Cut = 11.89;
             double f1Res = 0.24;
@@ -983,8 +1032,9 @@ struct Engine::Impl {
             vp.oscBLevel = std::clamp(vm(ParamId::oscBLevel), 0.0, 1.0);
             vp.oscBFb = std::clamp(vm(ParamId::oscBFeedback), 0.0, 1.0);
             vp.strikeLevel = std::clamp(vm(ParamId::strikeLevel), 0.0, 1.0);
-            vp.strikeTone = std::clamp(vm(ParamId::strikeTone), 0.0, 1.0);
-            vp.strikeDecay = std::clamp(vm(ParamId::strikeDecay), 5.0, 500.0);
+            const double strikeTone = std::clamp(vm(ParamId::strikeTone), 0.0, 1.0);
+            const double strikeDecay = std::clamp(vm(ParamId::strikeDecay), 5.0, 500.0);
+            vp.strikeCoefs = makeStrikeCoefs(strikeMode, sampleRate, strikeTone, strikeDecay);
             vp.f1CutoffBase = std::clamp(vm(ParamId::filt1Cutoff), 20.0, 20000.0);
             vp.logF1Cut = std::log2(vp.f1CutoffBase);
             vp.f1Res = std::clamp(vm(ParamId::filt1Res), 0.0, 1.0);
@@ -1153,9 +1203,7 @@ struct Engine::Impl {
                 telemetry.effectiveWarp = static_cast<float>(leadChunk.oscAWarp);
                 telemetry.effectiveFm = static_cast<float>(leadChunk.oscBFmAmt);
                 telemetry.effectiveF1Hz = static_cast<float>(leadChunk.f1CutoffBase);
-                telemetry.effectiveF1Res = static_cast<float>(leadChunk.f1Res);
                 telemetry.effectiveF2Hz = static_cast<float>(leadChunk.f2CutoffBase);
-                telemetry.effectiveF2Res = static_cast<float>(leadChunk.f2Res);
             }
 
             // Process chunk samples
@@ -1263,8 +1311,7 @@ struct Engine::Impl {
 
                     if (v.sm.strikeLevel > 1.0e-4) {
                         const double st =
-                            v.strike.tick(strikeMode, sampleRate, hz, vp.strikeTone, vp.strikeDecay, v.velocity) *
-                            v.sm.strikeLevel;
+                            v.strike.tick(strikeMode, sampleRate, hz, vp.strikeCoefs, v.velocity) * v.sm.strikeLevel;
                         vStrike[static_cast<std::size_t>(vi)] = st;
                         strikePeak = std::max(strikePeak, std::abs(st));
                     }
@@ -1449,13 +1496,10 @@ struct Engine::Impl {
         // Update TelemetrySnapshot (lock-free, no allocation)
         telemetry.peakL = blockPeakL;
         telemetry.peakR = blockPeakR;
-        const double meanSq = 0.5 * (sumSqL + sumSqR) / static_cast<double>(numSamples);
-        telemetry.rmsDb = static_cast<float>(10.0 * std::log10(std::max(1.0e-10, meanSq)));
         telemetry.limiterGrDb = static_cast<float>(20.0 * std::log10(std::max(1.0e-4, worstGr)));
         const double denomCorr = std::sqrt(sumSqL * sumSqR);
         telemetry.stereoCorr =
             (denomCorr > 1.0e-10) ? static_cast<float>(std::clamp(sumProdLR / denomCorr, -1.0, 1.0)) : 1.0f;
-        telemetry.stereoWidth = static_cast<float>(std::clamp(0.5 * (1.0 - telemetry.stereoCorr), 0.0, 1.0));
 
         telemetry.ampEnvPeak = static_cast<float>(peakAmpEnv);
         telemetry.fltEnvPeak = static_cast<float>(peakFltEnv);
@@ -1470,13 +1514,10 @@ struct Engine::Impl {
             tv.midiNote = v.midiNote;
             tv.ampEnv = static_cast<float>(v.ampEnv.value);
             tv.fltEnv = static_cast<float>(v.fltEnv.value);
-            tv.modEnv = static_cast<float>(v.modEnv.value);
-            tv.pan = v.voiceRnd * 0.5f;
             if (v.active)
                 ++activeCount;
         }
         telemetry.activeVoices = activeCount;
-        telemetry.lastMidiNote = lastMidiNote;
         telemetry.active = (activeCount > 0) || (blockPeakL > 1.0e-4f) || (blockPeakR > 1.0e-4f);
         telemetry.sampleRate = static_cast<float>(sampleRate);
         telemetry.oversampling = activeOs;
@@ -1495,31 +1536,37 @@ struct Engine::Impl {
             telemetry.source[static_cast<std::size_t>(s)] = static_cast<float>(modSources[static_cast<std::size_t>(s)]);
         for (int m = 0; m < kModCount; ++m) {
             const auto mi = static_cast<std::size_t>(m);
-            telemetry.modTime[mi] = hba::dsp::resolveLaneTime(lastLiveMods, m);
+            const auto time = hba::dsp::resolveLaneTime(lastLiveMods, m);
+            telemetry.modTime[mi] = time;
             const double ph = hba::dsp::resolveLanePhase(lastLiveMods, m, laneClock);
             telemetry.modPhases[mi] = static_cast<float>(ph);
-            telemetry.modClock[mi] = laneClock.hostPpq;
+            telemetry.modClock[mi] = time.mode == hba::dsp::LaneMode::freeRun      ? laneClock.freeSec
+                                     : time.mode == hba::dsp::LaneMode::freeRetrig ? laneClock.noteSec
+                                     : time.mode == hba::dsp::LaneMode::sync       ? laneClock.hostPpq
+                                                                                   : laneClock.notePpq;
             telemetry.modValues[mi] = static_cast<float>(modSources[static_cast<std::size_t>(modulatorSource(m))]);
         }
 
-        // Sample live modulated Osc A + Thru-Zero FM display waveform for the Hero Optical Prism
-        const double bRatio =
-            oscBFreqMultiplier(modParams[ParamId::oscBPitch], modParams[ParamId::oscBFine], ratioMode);
-        const double wPos = std::clamp(static_cast<double>(modParams[ParamId::oscAPos]), 0.0, 1.0);
-        const double wWarp = std::clamp(static_cast<double>(modParams[ParamId::oscAWarp]), -1.0, 1.0);
-        const double wFm = std::clamp(static_cast<double>(modParams[ParamId::oscBFmAmt]), 0.0, 1.0);
-        const double wRing = std::clamp(static_cast<double>(modParams[ParamId::oscBRingAmt]), 0.0, 1.0);
-        for (int i = 0; i < kTelemetryWavePts; ++i) {
-            const double p = static_cast<double>(i) / static_cast<double>(kTelemetryWavePts);
-            const double bVal =
-                evalOscBShape(oscBShape, p * std::clamp(bRatio, 0.25, 8.0), modParams[ParamId::oscBFeedback]);
-            const double fmP = wrapPhase01(p + 0.36 * wFm * bVal);
-            const double modP = applyOscPhaseMod(oscAMod, fmP, wWarp);
-            double aVal = readWavetable(*bank, oscATable, wPos, modP, 1);
-            aVal = applyOscAmpMod(oscAMod, aVal, modP, wWarp);
-            if (wRing > 1.0e-4)
-                aVal = aVal * (1.0 - wRing) + (aVal * bVal) * wRing;
-            telemetry.oscWave[static_cast<std::size_t>(i)] = static_cast<float>(std::clamp(aVal, -1.15, 1.15));
+        // Sample live modulated Osc A + Thru-Zero FM display waveform only while sounding.
+        if (telemetry.active) {
+            const double bRatio =
+                oscBFreqMultiplier(modParams[ParamId::oscBPitch], modParams[ParamId::oscBFine], ratioMode);
+            const double wPos = std::clamp(static_cast<double>(modParams[ParamId::oscAPos]), 0.0, 1.0);
+            const double wWarp = std::clamp(static_cast<double>(modParams[ParamId::oscAWarp]), -1.0, 1.0);
+            const double wFm = std::clamp(static_cast<double>(modParams[ParamId::oscBFmAmt]), 0.0, 1.0);
+            const double wRing = std::clamp(static_cast<double>(modParams[ParamId::oscBRingAmt]), 0.0, 1.0);
+            for (int i = 0; i < kTelemetryWavePts; ++i) {
+                const double p = static_cast<double>(i) / static_cast<double>(kTelemetryWavePts);
+                const double bVal =
+                    evalOscBShape(oscBShape, p * std::clamp(bRatio, 0.25, 8.0), modParams[ParamId::oscBFeedback]);
+                const double fmP = wrapPhase01(p + 0.36 * wFm * bVal);
+                const double modP = applyOscPhaseMod(oscAMod, fmP, wWarp);
+                double aVal = readWavetable(*bank, oscATable, wPos, modP, 1);
+                aVal = applyOscAmpMod(oscAMod, aVal, modP, wWarp);
+                if (wRing > 1.0e-4)
+                    aVal = aVal * (1.0 - wRing) + (aVal * bVal) * wRing;
+                telemetry.oscWave[static_cast<std::size_t>(i)] = static_cast<float>(std::clamp(aVal, -1.15, 1.15));
+            }
         }
     }
 };
@@ -1602,9 +1649,8 @@ void Engine::clearNotePressures() noexcept HL_NONBLOCKING {
         v.notePressure = 0.0f;
 }
 
-void Engine::setTouchPlayState(bool active, float xNorm, float yNorm, int midiNote,
-                               int chordMode) noexcept HL_NONBLOCKING {
-    impl_->touchPacked.store(Impl::packTouch(active, xNorm, yNorm, midiNote, chordMode), std::memory_order_release);
+void Engine::setTouchPlayState(bool active, int midiNote, int chordMode) noexcept HL_NONBLOCKING {
+    impl_->touchPacked.store(Impl::packTouch(active, midiNote, chordMode), std::memory_order_release);
 }
 
 void Engine::process(const Params& params, const Transport& transport, const Expression& expression, float* outL,
@@ -1618,7 +1664,8 @@ double Engine::tailSeconds(const Params& params, const ModRoutes&) const noexcep
     double echoTail = 0.0;
     if (echoMix > 0.01) {
         const double fb = std::clamp(static_cast<double>(params[ParamId::echoFeedback]), 0.0, 0.92);
-        const double bpm = (impl_->lastBpm > 20.0 && impl_->lastBpm < 400.0) ? impl_->lastBpm : 120.0;
+        const double rawBpm = impl_->lastBpm.load(std::memory_order_relaxed);
+        const double bpm = (rawBpm > 20.0 && rawBpm < 400.0) ? rawBpm : 120.0;
         const int echoDiv = params.choice(ParamId::echoDiv);
         const double delaySec =
             params.on(ParamId::echoSync)

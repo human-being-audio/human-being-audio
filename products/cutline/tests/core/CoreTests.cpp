@@ -162,8 +162,8 @@ TEST_CASE("The Cutline 2 generator parameters are gone", "[core]") {
         CHECK_FALSE(findParam(key).has_value());
     CHECK(kPerfPadCount == 6);
     CHECK(spec(ParamId::padProgram).choices.size() == 6);
-    CHECK(kPerfPadLabels[0] == "Repeat");
-    CHECK(kPerfPadLabels[5] == "Fill");
+    CHECK(spec(ParamId::padProgram).choices[0] == "Repeat");
+    CHECK(spec(ParamId::padProgram).choices[5] == "Fill");
     CHECK(kPerfPadHints[5] == "F4");
     // The key hints name Pad MIDI's notes 60..65 the way every other note label does (C4 = 60).
     for (int i = 0; i < kPerfPadCount; ++i)

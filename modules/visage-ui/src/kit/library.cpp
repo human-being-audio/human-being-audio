@@ -510,7 +510,7 @@ class Library final : public Panel {
             else if (option == 5)
                 run(f.showFolder);
         };
-        menu.show(&grid_, at);
+        context_.showMenu(menu, grid_, at);
     }
 
     bool known(const std::string& name) const {

@@ -51,6 +51,14 @@ class TapeToneStage {
         tiltActive_ = std::abs(tiltDb) > 1.0e-4;
     }
 
+    void copyCoefsFrom(const TapeToneStage& other) noexcept RM_NONBLOCKING {
+        bumpActive_ = other.bumpActive_;
+        tiltActive_ = other.tiltActive_;
+        bumpCoefs_ = other.bumpCoefs_;
+        gapCoefs_ = other.gapCoefs_;
+        tiltCoefs_ = other.tiltCoefs_;
+    }
+
     void process(double& l, double& r) noexcept RM_NONBLOCKING {
         if (bumpActive_) {
             l = bumpL_.process(bumpCoefs_, l);

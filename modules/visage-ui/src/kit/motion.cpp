@@ -461,7 +461,7 @@ class CurveEditor final : public Panel {
             redraw();
         };
         const auto b = items()[kGrid];
-        menu.show(this, {b.x, px(kBarH)});
+        context_.showMenu(menu, *this, {b.x, px(kBarH)});
     }
 
     void runEdit(int item) {
@@ -535,7 +535,7 @@ class CurveEditor final : public Panel {
             commit(c);
             redraw();
         };
-        menu.show(this, at);
+        context_.showMenu(menu, *this, at);
     }
 
     // The pencil: every grid cell the pointer crosses holds the height it crossed at.

@@ -23,11 +23,9 @@ namespace co::ui {
 
 using hba::kit::caps;
 using hba::kit::hline;
-using hba::kit::lerp;
 using hba::kit::Live;
 using hba::kit::Smooth;
 using hba::kit::smoothstep;
-using hba::kit::tabular;
 using hba::kit::text;
 using hba::kit::vline;
 using hba::kit::Weight;

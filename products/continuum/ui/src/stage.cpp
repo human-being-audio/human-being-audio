@@ -8,6 +8,7 @@
 
 #include "cn/dsp_law.h"
 
+#include <hba/core/hash.h>
 #include <hba/kit/controls.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/pads.h>
@@ -18,6 +19,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -67,23 +69,38 @@ class HeroCanvas final : public Panel {
             lastPadView_ = view;
             layoutPad();
         }
-        // Cheap repaint key so an idle, silent editor NEVER repaints every tick,
-        // while every mode/selector/parameter edit refreshes immediately!
-        const float key =
-            static_cast<float>(view) * 31.0f + context_.model.get(ParamId::morph) * 17.0f +
-            context_.model.get(ParamId::transportShift) * 0.7f + context_.model.get(ParamId::targetSource) * 43.0f +
-            context_.model.get(ParamId::targetBank) * 53.0f + context_.model.get(ParamId::corpusWorld) * 59.0f +
-            context_.model.get(ParamId::corpusX) * 13.0f + context_.model.get(ParamId::corpusY) * 19.0f +
-            context_.model.get(ParamId::corpusFollow) * 61.0f + context_.model.get(ParamId::kernelLen) * 0.11f +
-            context_.model.get(ParamId::sculptMode) * 67.0f + context_.model.get(ParamId::captureBars) * 71.0f +
-            context_.model.get(ParamId::delayWarp) * 11.0f + context_.model.get(ParamId::sculptSpread) * 7.0f +
-            context_.model.get(ParamId::subSplit) * 0.03f + context_.model.get(ParamId::subShield) * 5.0f +
-            (context_.model.hasUserCorpus() ? 73.0f : 0.0f) +
-            static_cast<float>(context_.model.sculptRevision()) * 3.0f +
-            (v.sounding ? (v.playheadNorm * 23.0f + v.rms * 41.0f + v.corpusEffX * 29.0f) : 0.0f);
-        if (std::abs(key - lastKey_) > 1.0e-4f || v.sounding != lastSounding_) {
+        auto q = [](float x) { return static_cast<int>(std::lround(x * 1000.0f)); };
+        hba::core::Fnv1a h;
+        h(view)(q(context_.model.effective(ParamId::morph)))(q(context_.model.effective(ParamId::transportShift)))(
+            choiceInt(context_.model, ParamId::targetSource))(choiceInt(context_.model, ParamId::targetBank))(
+            choiceInt(context_.model, ParamId::corpusWorld))(q(context_.model.effective(ParamId::corpusX)))(
+            q(context_.model.effective(ParamId::corpusY)))(q(context_.model.effective(ParamId::corpusFollow)))(
+            q(context_.model.effective(ParamId::kernelLen)))(choiceInt(context_.model, ParamId::sculptMode))(
+            choiceInt(context_.model, ParamId::captureBars))(q(context_.model.effective(ParamId::delayWarp)))(
+            q(context_.model.effective(ParamId::sculptSpread)))(q(context_.model.effective(ParamId::subSplit)))(
+            context_.model.get(ParamId::subShield) >= 0.5f)(context_.model.hasUserCorpus())(
+            context_.model.sculptRevision())(v.hasSculpt)(v.sounding)(q(static_cast<float>(v.sampleRate)));
+        if (view == 1) {
+            h(q(v.corpusManualX))(q(v.corpusManualY))(q(v.corpusEffX))(q(v.corpusEffY));
+            if (v.sounding) {
+                h(q(v.corpusTrackedX))(q(v.corpusTrackedY));
+                for (float w : v.cellWeights)
+                    h(q(w));
+            }
+        } else if (view == 2) {
+            if (v.hasSculpt)
+                h(q(v.playheadNorm));
+        } else if (v.sounding) {
+            h(q(v.rms))(v.arcCount);
+            for (int i = 0; i < TelemetrySnapshot::kSpecBins; ++i) {
+                const auto idx = static_cast<std::size_t>(i);
+                h(q(v.specIn[idx]))(q(v.specTarget[idx]))(q(v.specOut[idx]));
+            }
+        }
+        const std::uint64_t key = h.value();
+        if (!hasKey_ || key != lastKey_) {
+            hasKey_ = true;
             lastKey_ = key;
-            lastSounding_ = v.sounding;
             redraw();
         }
     }
@@ -458,8 +475,8 @@ class HeroCanvas final : public Panel {
     }
 
     hba::kit::DragPad pad_;
-    float lastKey_ = -1.0f;
-    bool lastSounding_ = false;
+    bool hasKey_ = false;
+    std::uint64_t lastKey_ = 0;
     int lastPadView_ = -1;
 };
 

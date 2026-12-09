@@ -36,12 +36,10 @@ void fillPictures(Pictures& out, const Params& p, double sampleRate, double bpm)
     const double safeBpm = std::isfinite(bpm) ? std::clamp(bpm, 20.0, 400.0) : 172.0;
     const auto [gDvn, gFdn] = chamberGains(static_cast<double>(p[ParamId::balance]));
     out.geometry = static_cast<FdnGeometry>(p.choice(ParamId::geometry));
-    out.midiDoor = static_cast<MidiDoor>(p.choice(ParamId::midiDoor));
     out.bpm = safeBpm;
     out.gDvn = gDvn;
     out.gFdn = gFdn;
     out.dvnSync = p.flag(ParamId::dvnSync);
-    out.preDelaySync = p.flag(ParamId::preDelaySync);
     out.dvnLengthSec = effectiveDvnLengthMs(p, safeBpm) * 0.001;
     out.preDelaySec = effectivePreDelayMs(p, safeBpm) * 0.001;
     out.decaySec = static_cast<double>(p[ParamId::decay]) * 0.001;
@@ -52,7 +50,6 @@ void fillPictures(Pictures& out, const Params& p, double sampleRate, double bpm)
     out.density = static_cast<double>(p[ParamId::dvnDensity]);
     out.diffusion = static_cast<double>(p[ParamId::diffusion]);
     out.shimmer = static_cast<double>(p[ParamId::shimmer]);
-    out.shimmerSpread = static_cast<double>(p[ParamId::shimmerSpread]);
     out.drive = static_cast<double>(p[ParamId::drive]);
     out.lowCutHz = static_cast<double>(p[ParamId::lowCut]);
     out.highCutHz = static_cast<double>(p[ParamId::highCut]);
@@ -62,6 +59,8 @@ void fillPictures(Pictures& out, const Params& p, double sampleRate, double bpm)
     out.choke = p.flag(ParamId::choke);
 
     const double pulseW = dvnPulseWidthSamples(out.darkness, sr);
+    constexpr double kRt60RefDelay = 0.05;
+    const auto rt60Shelf = JotShelfCoefs::make(kRt60RefDelay, out.decaySec, out.decayTilt, out.freeze, sr);
 
     for (int i = 0; i < kCurvePoints; ++i) {
         const auto idx = static_cast<std::size_t>(i);
@@ -83,7 +82,12 @@ void fillPictures(Pictures& out, const Params& p, double sampleRate, double bpm)
         out.toneDb[idx] = static_cast<float>(wetToneDb(hz, p, sr));
         const double dvnMag = hba::dsp::dvnPulseMagnitude(hz, pulseW, sr);
         out.dvnSpecDb[idx] = static_cast<float>(20.0 * std::log10(std::max(dvnMag, 1.0e-5)));
-        out.rt60Hz[idx] = static_cast<float>(fdnRt60AtHz(hz, out.decaySec, out.decayTilt, out.freeze, sr));
+        if (out.freeze) {
+            out.rt60Hz[idx] = 24.0f;
+        } else {
+            const double mag = std::clamp(rt60Shelf.magnitudeAt(hz, sr), 1.0e-5, 0.99999);
+            out.rt60Hz[idx] = static_cast<float>(std::clamp(-3.0 * kRt60RefDelay / std::log10(mag), 0.04, 30.0));
+        }
 
         const double x = -1.0 + 2.0 * static_cast<double>(u);
         out.driveTransfer[idx] = static_cast<float>(evalBusDrive(x, out.drive));

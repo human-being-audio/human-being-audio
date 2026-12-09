@@ -31,8 +31,6 @@ FakeModel::FakeModel() : engine_(std::make_unique<Engine>()) {
     engine_->setModCurves(curves_);
     visuals_.engine = engine_->telemetry();
     visuals_.spectrumDb.fill(-96.0f);
-    visuals_.inputSpectrumDb.fill(-96.0f);
-    visuals_.envHistory.fill(0.0f);
 
     // 2 seconds of crisp breakbeat stimulus for live UI preview shots.
     constexpr int kLen = static_cast<int>(kSr * 2.0);
@@ -70,8 +68,6 @@ void FakeModel::refreshVisuals() {
     visuals_.engine = engine_->telemetry();
     visuals_.peakDbLeft = static_cast<float>(hba::dsp::gainToDb(std::max<double>(visuals_.engine.outPeakL, 1.0e-5)));
     visuals_.peakDbRight = static_cast<float>(hba::dsp::gainToDb(std::max<double>(visuals_.engine.outPeakR, 1.0e-5)));
-    visuals_.inPeakDbLeft = static_cast<float>(hba::dsp::gainToDb(std::max<double>(visuals_.engine.inPeakL, 1.0e-5)));
-    visuals_.inPeakDbRight = static_cast<float>(hba::dsp::gainToDb(std::max<double>(visuals_.engine.inPeakR, 1.0e-5)));
     visuals_.gainReductionDb = visuals_.engine.gainReductionDb;
 }
 

@@ -300,7 +300,6 @@ MorphEval evaluateMorphPitches(const SceneMatrix& matrix, double rootMidi, int r
     const double scaled = clampedMorph * static_cast<double>(segTotal);
     const int segIdx = std::min(static_cast<int>(std::floor(scaled)), segTotal - 1);
     const double localT = scaled - static_cast<double>(segIdx);
-    result.activeScene = segIdx % kSceneCount;
 
     const auto& fromOffsets = matrix.offsets[static_cast<std::size_t>(segIdx % kSceneCount)];
     const int nextIdx = (segIdx + 1) % kSceneCount;

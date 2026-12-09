@@ -362,22 +362,31 @@ LinkHub::LinkHub() {
     }
 
     // One-time atomic initialization of the shared segment if fresh or version-mismatched.
+    const auto doInit = [&] {
+        for (auto& g : mem_->groups)
+            initGroup(g);
+        mem_->magic.store(kShmMagic, std::memory_order_release);
+        mem_->version.store(kShmVersion, std::memory_order_release);
+        mem_->initState.store(2u, std::memory_order_release);
+    };
     const bool valid = mem_->magic.load(std::memory_order_acquire) == kShmMagic &&
                        mem_->version.load(std::memory_order_acquire) == kShmVersion &&
                        mem_->initState.load(std::memory_order_acquire) == 2u;
     if (!valid) {
         std::uint32_t expected = 0u;
-        if (mem_->initState.compare_exchange_strong(expected, 1u, std::memory_order_acq_rel) ||
-            mem_->version.load(std::memory_order_acquire) != kShmVersion) {
-            mem_->initState.store(1u, std::memory_order_release);
-            for (auto& g : mem_->groups)
-                initGroup(g);
-            mem_->magic.store(kShmMagic, std::memory_order_release);
-            mem_->version.store(kShmVersion, std::memory_order_release);
-            mem_->initState.store(2u, std::memory_order_release);
+        if (mem_->initState.compare_exchange_strong(expected, 1u, std::memory_order_acq_rel)) {
+            doInit();
         } else {
-            // Wait briefly for concurrent creator to finish zeroing.
-            for (int spin = 0; spin < 1000 && mem_->initState.load(std::memory_order_acquire) != 2u; ++spin) {
+            for (int spin = 0; spin < 1000 && mem_->initState.load(std::memory_order_acquire) == 1u; ++spin) {
+            }
+            std::uint32_t ready = 2u;
+            if ((mem_->magic.load(std::memory_order_acquire) != kShmMagic ||
+                 mem_->version.load(std::memory_order_acquire) != kShmVersion) &&
+                mem_->initState.compare_exchange_strong(ready, 1u, std::memory_order_acq_rel)) {
+                doInit();
+            } else {
+                for (int spin = 0; spin < 1000 && mem_->initState.load(std::memory_order_acquire) != 2u; ++spin) {
+                }
             }
         }
     }
@@ -507,7 +516,7 @@ void LinkHub::publishSong(int group, std::uint64_t instanceId, const std::string
 
     const auto seq = g.songSeq.load(std::memory_order_relaxed);
     g.songSeq.store(seq + 1u, std::memory_order_release);
-    std::atomic_thread_fence(std::memory_order_release);
+    std::atomic_thread_fence(std::memory_order_seq_cst);
 
     g.songLen = static_cast<std::uint32_t>(json.size());
     std::memcpy(g.songJson, json.data(), json.size());
@@ -515,10 +524,11 @@ void LinkHub::publishSong(int group, std::uint64_t instanceId, const std::string
     const std::size_t nLen = std::min(songName.size(), kMaxNameBytes - 1u);
     std::memcpy(g.songName, songName.data(), nLen);
     g.songName[nLen] = '\0';
+    const auto nextGen = g.songGen.load(std::memory_order_relaxed) + 1u;
+    g.songGen.store(nextGen, std::memory_order_relaxed);
 
     std::atomic_thread_fence(std::memory_order_release);
     g.songSeq.store(seq + 2u, std::memory_order_release);
-    g.songGen.fetch_add(1u, std::memory_order_release);
 }
 
 std::optional<std::string> LinkHub::songIfNewer(int group, std::uint64_t& seenGeneration) const {
@@ -533,6 +543,7 @@ std::optional<std::string> LinkHub::songIfNewer(int group, std::uint64_t& seenGe
         const auto s1 = g.songSeq.load(std::memory_order_acquire);
         if ((s1 & 1u) != 0u)
             continue;
+        const auto copiedGen = g.songGen.load(std::memory_order_relaxed);
         const std::uint32_t len = g.songLen;
         if (len == 0 || len >= kMaxSongBytes)
             return std::nullopt;
@@ -541,7 +552,9 @@ std::optional<std::string> LinkHub::songIfNewer(int group, std::uint64_t& seenGe
         std::atomic_thread_fence(std::memory_order_acquire);
         const auto s2 = g.songSeq.load(std::memory_order_acquire);
         if (s1 == s2) {
-            seenGeneration = g.songGen.load(std::memory_order_acquire);
+            if (copiedGen == 0 || copiedGen == seenGeneration)
+                return std::nullopt;
+            seenGeneration = copiedGen;
             return copy;
         }
     }

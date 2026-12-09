@@ -5,6 +5,7 @@
 
 #include "bn/dsp_law.h"
 
+#include <hba/core/hash.h>
 #include <hba/kit/controls.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/pads.h>
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -103,15 +105,18 @@ class LaneBusRow final : public Panel {
         const bool anySolo = context_.model.get(ParamId::laneASolo) >= 0.5f ||
                              context_.model.get(ParamId::laneBSolo) >= 0.5f ||
                              context_.model.get(ParamId::laneCSolo) >= 0.5f;
-        const float key =
-            static_cast<float>(sel ? 1 : 0) * 19.0f + context_.model.get(ParamId::splitMode) * 23.0f +
-            context_.model.get(laneModParam(lane_, 0)) * 3.0f + context_.model.get(laneModParam(lane_, 1)) * 5.0f +
-            context_.model.get(laneAmtParam(lane_, 0)) * 7.0f + context_.model.get(laneAmtParam(lane_, 1)) * 11.0f +
-            context_.model.get(laneGainParam(lane_)) * 0.3f + context_.model.get(laneWidthParam(lane_)) * 13.0f +
-            context_.model.get(laneMuteParam(lane_)) * 37.0f + context_.model.get(laneSoloParam(lane_)) * 41.0f +
-            static_cast<float>(anySolo ? 1 : 0) * 47.0f +
-            (v.sounding ? v.laneLevel[static_cast<std::size_t>(lane_)] * 53.0f : 0.0f);
-        if (std::abs(key - lastKey_) > 1.0e-3f) {
+        auto q = [](float x) { return static_cast<int>(std::lround(x * 1000.0f)); };
+        hba::core::Fnv1a h;
+        h(sel)(choiceInt(context_.model, ParamId::splitMode))(choiceInt(context_.model, laneModParam(lane_, 0)))(
+            choiceInt(context_.model, laneModParam(lane_, 1)))(q(context_.model.effective(laneAmtParam(lane_, 0))))(
+            q(context_.model.effective(laneAmtParam(lane_, 1))))(q(context_.model.get(laneGainParam(lane_))))(
+            q(context_.model.get(laneWidthParam(lane_))))(context_.model.get(laneMuteParam(lane_)) >= 0.5f)(
+            context_.model.get(laneSoloParam(lane_)) >= 0.5f)(anySolo)(v.sounding);
+        if (v.sounding)
+            h(q(v.laneLevel[static_cast<std::size_t>(lane_)]));
+        const std::uint64_t key = h.value();
+        if (!hasKey_ || key != lastKey_) {
+            hasKey_ = true;
             lastKey_ = key;
             redraw();
         }
@@ -241,7 +246,8 @@ class LaneBusRow final : public Panel {
   private:
     int lane_;
     bool hovered_ = false;
-    float lastKey_ = -1.0f;
+    bool hasKey_ = false;
+    std::uint64_t lastKey_ = 0;
 };
 
 class WorkbenchHero final : public Panel {
@@ -277,16 +283,24 @@ class WorkbenchHero final : public Panel {
 
     void tick() override {
         const auto& v = context_.model.visuals();
-        const float key =
-            context_.model.get(ParamId::splitMode) * 31.0f + context_.model.get(ParamId::splitLowHz) * 0.07f +
-            context_.model.get(ParamId::splitHighHz) * 0.01f + context_.model.get(ParamId::splitFocus) * 13.0f +
-            context_.model.get(ParamId::perfX) * 17.0f + context_.model.get(ParamId::perfY) * 23.0f +
-            context_.model.get(ParamId::subShield) * 5.0f + context_.model.get(ParamId::subSplit) * 0.11f +
-            context_.model.get(ParamId::busFeedback) * 29.0f +
-            (v.sounding ? (v.rms * 41.0f + v.laneLevel[0] * 19.0f + v.laneLevel[1] * 11.0f) : 0.0f);
-        if (std::abs(key - lastKey_) > 1.0e-4f || v.sounding != lastSounding_) {
+        auto q = [](float x) { return static_cast<int>(std::lround(x * 1000.0f)); };
+        hba::core::Fnv1a h;
+        h(choiceInt(context_.model, ParamId::splitMode))(q(context_.model.effective(ParamId::splitLowHz)))(
+            q(context_.model.effective(ParamId::splitHighHz)))(q(context_.model.get(ParamId::splitFocus)))(
+            q(context_.model.effective(ParamId::perfX)))(q(context_.model.effective(ParamId::perfY)))(
+            context_.model.get(ParamId::subShield) >= 0.5f)(q(context_.model.effective(ParamId::subSplit)))(
+            q(context_.model.effective(ParamId::busFeedback)))(q(static_cast<float>(v.sampleRate)))(v.sounding);
+        if (v.sounding) {
+            h(q(v.rms))(q(v.laneLevel[0]))(q(v.laneLevel[1]))(q(v.laneLevel[2]));
+            for (int i = 0; i < kSpectrumBins; ++i) {
+                const auto idx = static_cast<std::size_t>(i);
+                h(q(v.specA[idx]))(q(v.specB[idx]))(q(v.specC[idx]));
+            }
+        }
+        const std::uint64_t key = h.value();
+        if (!hasKey_ || key != lastKey_) {
+            hasKey_ = true;
             lastKey_ = key;
-            lastSounding_ = v.sounding;
             redraw();
         }
     }
@@ -418,8 +432,8 @@ class WorkbenchHero final : public Panel {
   private:
     hba::kit::DragPad pad_;
     std::array<std::unique_ptr<LaneBusRow>, kLaneCount> rows_{};
-    float lastKey_ = -1.0f;
-    bool lastSounding_ = false;
+    bool hasKey_ = false;
+    std::uint64_t lastKey_ = 0;
 };
 
 class StationPlate final : public Panel {

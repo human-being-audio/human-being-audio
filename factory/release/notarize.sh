@@ -39,7 +39,14 @@ else
 fi
 printf '%s' "$NOTARY_API_KEY" | base64 -D > "$work/notary.p8"
 xcrun notarytool submit "$pkg" --key "$work/notary.p8" --key-id "$NOTARY_API_KEY_ID" --issuer "$NOTARY_API_ISSUER_ID" --wait --output-format json > "$work/result.json"
-jq -e '.status == "Accepted"' "$work/result.json"
+cat "$work/result.json"
+if ! jq -e '.status == "Accepted"' "$work/result.json" >/dev/null; then
+  submission_id=$(jq -r '.id // empty' "$work/result.json")
+  if [[ -n $submission_id ]]; then
+    xcrun notarytool log "$submission_id" --key "$work/notary.p8" --key-id "$NOTARY_API_KEY_ID" --issuer "$NOTARY_API_ISSUER_ID" || true
+  fi
+  exit 1
+fi
 xcrun stapler staple "$pkg"
 xcrun stapler validate "$pkg"
 pkgutil --check-signature "$pkg"

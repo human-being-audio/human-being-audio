@@ -74,7 +74,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     prepareEngine();
 }
 
-void PluginProcessor::prepareEngine() {
+void PluginProcessor::prepareEngine(bool rebuildUserAudio) {
     const Params params = values_.snapshot();
     const double sr = sampleRate_.load(std::memory_order_relaxed);
     const int wantFft = fftSizeFor(params);
@@ -86,7 +86,8 @@ void PluginProcessor::prepareEngine() {
     for (auto& d : dryDelay_)
         d.prepare(engine_.latencySamples());
     setLatencySamples(engine_.latencySamples());
-    sculptStore.rebuildUserAudioForFft(engine_.fftSize(), sr);
+    if (rebuildUserAudio)
+        sculptStore.rebuildUserAudioForFft(engine_.fftSize(), sr);
 }
 
 void PluginProcessor::parameterChanged(const juce::String& id, float) {
@@ -101,9 +102,10 @@ void PluginProcessor::parameterChanged(const juce::String& id, float) {
 void PluginProcessor::timerCallback() { servicePendingTasks(); }
 
 void PluginProcessor::servicePendingTasks() {
+    const bool restorePending = pendingStateRestore_.load(std::memory_order_acquire);
     if (pendingPrepare_.exchange(false, std::memory_order_acq_rel)) {
         suspendProcessing(true);
-        prepareEngine();
+        prepareEngine(!restorePending);
         suspendProcessing(false);
         exporter.invalidate();
     }
@@ -120,15 +122,17 @@ void PluginProcessor::servicePendingTasks() {
             pendingCapture_ = {};
             pendingClearUserAudio_ = false;
         }
-        history.clearHistory();
+        history = {}; // undo and A/B belong to the session that was replaced
         exporter.invalidate();
         if (clearAudio) {
             sculptStore.clearUserCorpus();
             sculptStore.clearSculpt();
         } else if (audioPath.isNotEmpty()) {
             const juce::File f(audioPath);
-            if (f.existsAsFile())
-                loadAudioFile(f);
+            if (!f.existsAsFile() || !loadAudioFile(f)) {
+                sculptStore.clearUserCorpus();
+                sculptStore.clearSculpt();
+            }
         }
         // A sculpture captured from the input comes back from the WAV written at capture; one captured from a
         // built-in stem comes back by rendering the stem again.
@@ -184,7 +188,12 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
         void onTimbre(float) noexcept {}
         void onChannelPressure(float norm01) noexcept { engine.setAftertouch(norm01); }
         void onPolyAftertouch(int, float norm01) noexcept { engine.setAftertouch(norm01); }
-        void onResetControllers() noexcept { engine.allNotesOff(); }
+        void onResetControllers() noexcept {
+            engine.setPitchBend(0.0f);
+            engine.setModWheel(0.0f);
+            engine.setAftertouch(0.0f);
+            engine.allNotesOff();
+        }
         void onAllNotesOff() noexcept { engine.allNotesOff(); }
     };
     midiParser_.process(message, Sink{engine_});

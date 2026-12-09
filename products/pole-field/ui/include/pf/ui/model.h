@@ -23,15 +23,14 @@ namespace pf::ui {
 
 using PresetInfo = hba::kit::PresetInfo;
 
-// What the editor reads once a frame: the engine's report, and the meter and spectra the plugin measures from the
-// audio it passed (sample peaks with the shared ballistics; the spectra Hann-windowed 4096-point FFTs in dBFS, a
-// full-scale sine reading 0 dB).
+// What the editor reads once a frame: the engine's report, and the meters and input spectrum the plugin measures from
+// the audio it passed (sample peaks with the shared ballistics; a Hann-windowed 4096-point FFT in dBFS, a full-scale
+// sine reading 0 dB).
 struct Visuals {
     static constexpr int kSpectrumBands = 160;
     static constexpr int kEnvHistoryPoints = 96;
 
     TelemetrySnapshot engine{};
-    std::array<float, kSpectrumBands> spectrumDb{};      // the output
     std::array<float, kSpectrumBands> inputSpectrumDb{}; // the input, before the filterbank
     std::array<float, kEnvHistoryPoints> envHistory{};   // the follower, newest last, one point a frame
     float peakDbLeft = -100.0f;
@@ -165,7 +164,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     float wiredKey() const final;
     // Changes whenever an Imprint corner is imprinted, replaced or cleared (each enabled corner's sections).
     std::uint64_t imprintKey() const;
-    float effective(ParamId id) { return played(static_cast<int>(id)); }
 
   protected:
     // A new frame: what the routes play at rest is worked out again when next asked.

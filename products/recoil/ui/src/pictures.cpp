@@ -53,16 +53,6 @@ std::string msText(double ms) {
     return buf;
 }
 
-float spectrumAt(const std::array<float, Visuals::kSpectrumBands>& bands, float hz) {
-    const float u = kFreqAxis.unit(hz);
-    const float f = std::clamp(u * static_cast<float>(Visuals::kSpectrumBands - 1), 0.0f,
-                               static_cast<float>(Visuals::kSpectrumBands - 1));
-    const int i0 = static_cast<int>(f);
-    const int i1 = std::min(Visuals::kSpectrumBands - 1, i0 + 1);
-    const float t = f - static_cast<float>(i0);
-    return lerp(bands[static_cast<std::size_t>(i0)], bands[static_cast<std::size_t>(i1)], t);
-}
-
 Pictures Pictured::compute(const Params& p, double sr, double bpm, const std::array<float, 8>& imprint) {
     Pictures out{};
     out.shape = static_cast<Shape>(p.choice(ParamId::shape));

@@ -229,8 +229,12 @@ inline double mobiusFloorMidi(double rootMidi) noexcept HBA_NONBLOCKING {
     return std::clamp(rootMidi - 12.0, 20.0, 48.0);
 }
 // Bell Center in octaves above that floor, held to 0.7..3.3.
+inline double mobiusBellCentreLog2(double bellLog2, double floorMidi) noexcept HBA_NONBLOCKING {
+    const double floorLog2 = (floorMidi - 69.0) / 12.0 + kLog2A4Hz;
+    return std::clamp(bellLog2 - floorLog2, 0.7, 3.3);
+}
 inline double mobiusBellCentre(double bellHz, double floorMidi) noexcept HBA_NONBLOCKING {
-    return std::clamp(std::log2(bellHz / std::max(16.0, hba::dsp::midiToHz(floorMidi))), 0.7, 3.3);
+    return mobiusBellCentreLog2(std::log2(bellHz), floorMidi);
 }
 
 inline constexpr double kCopedentLevel = 0.30;
@@ -502,15 +506,32 @@ inline FilterCoefs filterCoefs(int modeChoice, double hz, double res, double dri
     c.hz = hz;
     c.res = res;
     c.q = filterQ(res);
-    c.g = std::tan(hba::dsp::kPi * std::clamp(hz / sampleRate, 1.0e-4, 0.45));
-    c.c1 = hba::dsp::SvfCoefs::make(hz, c.q, sampleRate);
-    c.c2 = hba::dsp::SvfCoefs::make(std::clamp(hz * 1.85, 160.0, 18000.0), std::max(0.707, c.q * 0.85), sampleRate);
-    c.stagger = hba::dsp::StaggeredFilter5::Coefs::make(hz, res, sampleRate);
-    c.slope = std::clamp(0.18 + 0.82 * res, 0.0, 1.0);
-    c.vari = hba::dsp::VariSlopeFilter::Coefs::make(hz, res, sampleRate, 0);
-    c.ladderDrive = 1.0 + 0.85 * drive;
-    c.shiftHz = filterShiftHz(hz);
-    c.feedback = res * 0.65;
+    switch (c.mode) {
+    case FilterMode::lp12:
+    case FilterMode::lp24:
+    case FilterMode::bandpass:
+        c.c1 = hba::dsp::SvfCoefs::make(hz, c.q, sampleRate);
+        break;
+    case FilterMode::neuroNotch:
+        c.c1 = hba::dsp::SvfCoefs::make(hz, c.q, sampleRate);
+        c.c2 = hba::dsp::SvfCoefs::make(std::clamp(hz * 1.85, 160.0, 18000.0), std::max(0.707, c.q * 0.85), sampleRate);
+        break;
+    case FilterMode::postPole1:
+        c.g = std::tan(hba::dsp::kPi * std::clamp(hz / sampleRate, 1.0e-4, 0.45));
+        c.ladderDrive = 1.0 + 0.85 * drive;
+        break;
+    case FilterMode::stagger5:
+        c.stagger = hba::dsp::StaggeredFilter5::Coefs::make(hz, res, sampleRate);
+        break;
+    case FilterMode::variSlope:
+        c.slope = std::clamp(0.18 + 0.82 * res, 0.0, 1.0);
+        c.vari = hba::dsp::VariSlopeFilter::Coefs::make(hz, res, sampleRate, 0);
+        break;
+    case FilterMode::freqShift:
+        c.shiftHz = filterShiftHz(hz);
+        c.feedback = res * 0.65;
+        break;
+    }
     return c;
 }
 inline FilterCoefs filterCoefs(const Params& played, double sampleRate) noexcept HBA_NONBLOCKING {
@@ -538,6 +559,7 @@ struct Crossover {
     std::complex<double> low{1.0, 0.0};
     std::complex<double> high{0.0, 0.0};
 };
+Crossover crossoverResponse(const hba::dsp::SvfCoefs& c, double hz, double sampleRate) noexcept;
 Crossover crossoverResponse(const Params& played, double hz, double sampleRate) noexcept;
 
 } // namespace tg::manifold

@@ -104,8 +104,8 @@ class FakeModel final : public Model {
 
     const TelemetrySnapshot& visuals() const override { return visuals_; }
 
-    void setTouchPlay(bool active, float x, float y, int midiNote, int chordMode = 0) override {
-        engine_.setTouchPlayState(active, x, y, midiNote, chordMode);
+    void setTouchPlay(bool active, int midiNote, int chordMode = 0) override {
+        engine_.setTouchPlayState(active, midiNote, chordMode);
     }
 
     std::string presetName() const override { return presetName_; }

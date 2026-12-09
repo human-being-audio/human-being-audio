@@ -150,7 +150,7 @@ struct Engine::Impl {
     double filterCoef = 0.02;
     double onCoef = 0.01;
     double switchStep = 0.002;
-    hba::dsp::FilterRate filterRate{};
+    hba::dsp::FilterRate filterRate = hba::dsp::FilterRate::make(osRate);
 
     // Matched HIIR up- and downsamplers for the circuit and for the dry signal, which takes the same trip so the
     // two stay in phase at any Mix.
@@ -206,6 +206,7 @@ struct Engine::Impl {
     ModConfigs liveMods{};
     hba::dsp::LaneClock tickClock{};
     double envAtkCoef = 0.01, envRelCoef = 0.001;
+    double targetEnvSensGain = 1.0, targetCeilingGain = 1.0;
 
     std::uint64_t sampleIndex = 0;
     std::uint64_t activeHold = 0;
@@ -330,6 +331,8 @@ struct Engine::Impl {
         const double releaseSec = static_cast<double>(played[ParamId::envRelease]) * 0.001 / kFollowerTimeConstants;
         envAtkCoef = hba::dsp::onePoleCoef(std::max(1.0e-4, attackSec), 1.0 / sampleRate);
         envRelCoef = hba::dsp::onePoleCoef(std::max(1.0e-3, releaseSec), 1.0 / sampleRate);
+        targetEnvSensGain = hba::dsp::dbToGain(static_cast<double>(played[ParamId::envSens]));
+        targetCeilingGain = hba::dsp::dbToGain(static_cast<double>(played[ParamId::ceiling]));
     }
 
     // A new model or routing: the path that was fading out (silent by now) starts from rest as the new one, and
@@ -355,7 +358,8 @@ struct Engine::Impl {
         if (numSamples <= 0 || left == nullptr || right == nullptr)
             return;
 
-        const double bpm = std::clamp(transport.bpm, 20.0, 400.0);
+        const double bpm = std::isfinite(transport.bpm) ? std::clamp(transport.bpm, 20.0, 400.0) : 172.0;
+        const double transportPpq = std::isfinite(transport.ppq) ? transport.ppq : freePpq;
         quartersPerSample = bpm / (60.0 * sampleRate);
 
         const auto envSource = static_cast<EnvSource>(params.choice(ParamId::envSource));
@@ -364,14 +368,14 @@ struct Engine::Impl {
         const double targetLimit = params.on(ParamId::limit) ? 1.0 : 0.0;
         const double glideTarget = activeNote >= 0 ? static_cast<double>(activeNote) - kKeyRootMidi : 0.0;
 
-        double maxGrDb = 0.0;
+        double minLimGain = 1.0;
         double inPeakL = 0.0, inPeakR = 0.0, outPeakL = 0.0, outPeakR = 0.0;
         const auto holdSamples = static_cast<std::uint64_t>(kActiveHoldSec * sampleRate);
         Frame k{};
         double sMix = 1.0;
 
         for (int n = 0; n < numSamples; ++n) {
-            const double ppq = transport.playing ? transport.ppq + quartersPerSample * n : freePpq;
+            const double ppq = transport.playing ? transportPpq + quartersPerSample * n : freePpq;
             if (!transport.playing)
                 freePpq += quartersPerSample;
             else
@@ -397,14 +401,14 @@ struct Engine::Impl {
             const double rawInL = finite(left[n]);
             const double rawInR = finite(right[n]);
             const double scL = (scLeft != nullptr) ? finite(scLeft[n]) : rawInL;
-            const double scR = (scRight != nullptr) ? finite(scRight[n]) : rawInR;
+            const double scR = (scRight != nullptr) ? finite(scRight[n]) : scL;
 
             const double sInGain = inputGain.step(target.inputGain, gainCoef);
-            const double sEnvSens =
-                envSensGain.step(hba::dsp::dbToGain(static_cast<double>(played[ParamId::envSens])), gainCoef);
+            const double sEnvSens = envSensGain.step(targetEnvSensGain, gainCoef);
 
-            const double detL = (envSource == EnvSource::sidechain && scLeft != nullptr) ? scL : (rawInL * sInGain);
-            const double detR = (envSource == EnvSource::sidechain && scRight != nullptr) ? scR : (rawInR * sInGain);
+            const bool useSc = envSource == EnvSource::sidechain && scLeft != nullptr;
+            const double detL = useSc ? scL : (rawInL * sInGain);
+            const double detR = useSc ? scR : (rawInR * sInGain);
             const double detMag = std::max(std::abs(detL), std::abs(detR)) * sEnvSens;
             const double detSat = detMag / (1.0 + detMag * 0.65); // soft knee into [0..1.5]
             const double envTarget = std::clamp(detSat, 0.0, 1.0);
@@ -428,8 +432,7 @@ struct Engine::Impl {
             sMix = mix.step(target.mix, gainCoef);
             const double sOutGain = outputGain.step(target.outputGain, gainCoef);
             const double sLimit = limitAmt.step(targetLimit, gainCoef);
-            const double sCeiling =
-                ceiling.step(hba::dsp::dbToGain(static_cast<double>(played[ParamId::ceiling])), gainCoef);
+            const double sCeiling = ceiling.step(targetCeilingGain, gainCoef);
 
             const bool switching = switchMix < 1.0;
             Path& now = path[live];
@@ -486,7 +489,7 @@ struct Engine::Impl {
             double outR = sOutGain * (wetR * sMix + dryR * (1.0 - sMix));
 
             limiter.process(outL, outR, sCeiling, sLimit);
-            maxGrDb = std::max(maxGrDb, -hba::dsp::gainToDb(limiter.gain()));
+            minLimGain = std::min(minLimGain, limiter.gain());
 
             // The safety clipper: holds the ceiling when Limit is on, and leaves +6 dBFS of straight headroom (a
             // hard cap at +12 dBFS) when it is off.
@@ -500,12 +503,11 @@ struct Engine::Impl {
             outPeakR = std::max(outPeakR, std::abs(outR));
         }
         report(k, sMix);
-        telemetry.gainReductionDb = static_cast<float>(maxGrDb);
+        telemetry.gainReductionDb = minLimGain < 0.9999 ? static_cast<float>(-hba::dsp::gainToDb(minLimGain)) : 0.0f;
         telemetry.inPeakL = static_cast<float>(inPeakL);
         telemetry.inPeakR = static_cast<float>(inPeakR);
         telemetry.outPeakL = static_cast<float>(outPeakL);
         telemetry.outPeakR = static_cast<float>(outPeakR);
-        telemetry.bpm = static_cast<float>(bpm);
     }
 
     // What the block played, at its last sample: the targets of the last control tick, with the smoothed value

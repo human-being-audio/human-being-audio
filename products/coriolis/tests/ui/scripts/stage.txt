@@ -40,12 +40,18 @@ expect tempoSync 1 0.01
 down 1174 114
 up 1174 114
 tick 6
-# Visit Routing, Tone, Output, Matrix, and Library cleanly
+# Visit Routing, Tone, Output, SourceStrip (Mod 1 & Matrix), and Library cleanly
 focus 4
 tick 10
 focus 5
 tick 10
 focus 6
+tick 10
+# Click Matrix chip at the right edge of SourceStrip (y=56+23=79, x=1200)
+down 1200 79
+up 1200 79
+tick 10
+focus 7 0
 tick 10
 focus 7 4
 tick 10

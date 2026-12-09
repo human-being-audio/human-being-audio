@@ -580,8 +580,7 @@ inline float fromNormalised(const ParamSpec& s, float norm) noexcept PV_NONBLOCK
     return hba::core::fromNormalisedLogSkew(norm, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
 }
 
-// How a parameter's value reads as text (hba/core/value_text.h): a bipolar range carries a sign; the focus and
-// the crossover show their note.
+// How a parameter's value reads as text (hba/core/value_text.h): a bipolar range carries a sign.
 constexpr hba::core::ValueStyle valueStyle(const ParamSpec& s) noexcept { return {s.unit, s.min < 0.0f, false}; }
 
 // A Motion modulator's Speed: it plays in kLaneSpeeds' steps, so its text names the step.

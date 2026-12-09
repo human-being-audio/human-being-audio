@@ -36,7 +36,6 @@ class Shell {
     hba::ui::StudioEditorWindow<Context>& host() { return host_; }
     const Context& context() const { return context_; }
     visage::Frame& rootFrame() { return host_.window(); }
-    EditField& field() { return field_; }
 
     enum class Pointer { move, down, drag, up, doubleClick, wheel };
     void openOffscreen(int width, int height);

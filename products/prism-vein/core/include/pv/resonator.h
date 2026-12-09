@@ -50,11 +50,14 @@ inline double modeT60Seconds(double hz, double decayMs, double damp) noexcept PV
     return std::max(1.0e-3, decayMs * 0.001 * std::exp2(-damp * octaves));
 }
 // The TPT state-variable filter's damping k (= 1/Q) that makes its digital poles decay 60 dB in `t60` seconds at
-// `hz` (g = tan(pi hz / fs)): the pole radius r = sqrt((1 + g^2 - g k) / (1 + g^2 + g k)) with r^(fs t60) = 1e-3.
-inline double svfKForT60(double hz, double t60, double sampleRate) noexcept PV_NONBLOCKING {
-    const double g = std::tan(hba::dsp::kPi * std::clamp(hz, 1.0, 0.49 * sampleRate) / sampleRate);
+// pre-warped `g = tan(pi hz / fs)`: pole radius r = sqrt((1 + g^2 - g k) / (1 + g^2 + g k)) with r^(fs t60) = 1e-3.
+inline double svfKForT60WithG(double g, double t60, double sampleRate) noexcept PV_NONBLOCKING {
     const double rho = std::pow(10.0, -6.0 / (sampleRate * std::max(t60, 1.0e-4)));
     return std::clamp((1.0 + g * g) * (1.0 - rho) / (g * (1.0 + rho)), 1.0e-7, 2.0);
+}
+inline double svfKForT60(double hz, double t60, double sampleRate) noexcept PV_NONBLOCKING {
+    const double g = std::tan(hba::dsp::kPi * std::clamp(hz, 1.0, 0.49 * sampleRate) / sampleRate);
+    return svfKForT60WithG(g, t60, sampleRate);
 }
 // A mode's -3 dB bandwidth for its T60 (Hz): a ring that lasts longer is narrower, ln(1000) / (pi T60).
 inline double modeBandwidthHz(double t60) noexcept PV_NONBLOCKING {
@@ -282,6 +285,7 @@ inline double combTameQ(double select) noexcept PV_NONBLOCKING { return 1.2 + 2.
 std::complex<double> combTameResponse(double focusHz, double select, double cutDb, double hz,
                                       double sampleRate) noexcept;
 // Its magnitude (real arithmetic, for the audio thread's report).
+double combTameGain(const hba::dsp::BiquadCoefs& c, double hz, double sampleRate) noexcept PV_NONBLOCKING;
 double combTameGain(double focusHz, double select, double cutDb, double hz, double sampleRate) noexcept PV_NONBLOCKING;
 
 // 108 columns a twelfth of an octave wide, centred from 31.25 Hz to 15.1 kHz, each the loudest FFT bin in it (or the

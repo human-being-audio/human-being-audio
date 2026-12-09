@@ -435,7 +435,7 @@ def main() -> int:
     dirty = 0
     for path in files:
         updated = process_preset(path)
-        rendered = json.dumps(updated, indent=2) + "\n"
+        rendered = json.dumps(updated, indent=4) + "\n"
         current = path.read_text(encoding="utf-8")
         if args.rewrite:
             path.write_text(rendered, encoding="utf-8")

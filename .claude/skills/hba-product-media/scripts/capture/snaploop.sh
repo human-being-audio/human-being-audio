@@ -4,7 +4,7 @@
 # Usage: snaploop.sh <out-dir> <seconds> <plug-in window title prefix, e.g. "Datum/"> [bundle-id]
 set -u
 out=$1; secs=$2; title=$3; bundle=${4:-com.ableton.live}
-bin=${HBA_MEDIA_BIN:-$HOME/.cache/hba-media/bin}
+bin=${HBA_MEDIA_BIN:-${HBA_MEDIA_HOME:-$HOME/.cache/hba-media}/bin}
 mkdir -p "$out"
 end=$(( $(date +%s) + secs )); i=0
 while [ $(date +%s) -lt $end ]; do

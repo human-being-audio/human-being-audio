@@ -11,6 +11,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <string>
 
 namespace rc {
@@ -108,6 +109,7 @@ class PluginModel final : public ui::Model {
     std::uint64_t bounceSeenKey_ = 0;
     double bounceSeenAtMs_ = 0.0;
     hba::host::PresetSaveDialog saveDialog_;
+    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 
 } // namespace rc

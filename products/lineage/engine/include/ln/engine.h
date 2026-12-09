@@ -66,12 +66,6 @@ struct Transport {
     bool playing = false;
 };
 
-struct AudioTaps {
-    float* sub = nullptr;
-    float* gen1 = nullptr;
-    float* gen2 = nullptr;
-};
-
 struct TelemetrySnapshot {
     static constexpr int kScopePoints = 128;
     static constexpr int kMaxVisualGrains = 8;
@@ -83,11 +77,8 @@ struct TelemetrySnapshot {
         float dir = 1.0f;
     };
 
-    float peakL = 0.0f;
-    float peakR = 0.0f;
     float rms = 0.0f;
     float subPeak = 0.0f;
-    float limiterGain = 1.0f;
     float gainReductionDb = 0.0f;
 
     int activeNote = 29;
@@ -111,7 +102,6 @@ struct TelemetrySnapshot {
 
     ModulationState mod{};
     std::array<float, kScopePoints> scope{};
-    std::array<float, kScopePoints> subScope{};
     std::array<float, 7> voicePhases{};
 };
 
@@ -147,8 +137,8 @@ class Engine {
     void publishPrint(const PrintBuffer& buffer);
     void publishPrint(PrintHandle buffer);
 
-    void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                 AudioTaps taps = {}) noexcept LN_NONBLOCKING;
+    void process(const Params& params, const Transport& transport, float* left, float* right,
+                 int numSamples) noexcept LN_NONBLOCKING;
 
     int latencySamples() const noexcept LN_NONBLOCKING;
     // Seconds from the last note-off until the output is silent, at these parameters and with Release as far as

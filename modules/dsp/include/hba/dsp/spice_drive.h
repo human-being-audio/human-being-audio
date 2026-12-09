@@ -29,7 +29,7 @@ enum class SpiceModel : std::uint8_t {
 class SpiceOverdrive {
   public:
     void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
-        sr_ = std::max(sampleRate, 8000.0);
+        sr_ = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         mintPre_ = BiquadCoefs::peak(std::min(1800.0, 0.35 * sr_), 0.85, 2.5, sr_);
         mintPost_ = BiquadCoefs::highShelf(std::min(6200.0, 0.36 * sr_), 0.707, 1.8, sr_);
 

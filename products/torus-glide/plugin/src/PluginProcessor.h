@@ -75,7 +75,6 @@ class PluginProcessor final : public juce::AudioProcessor,
     void setMacroNames(const MacroNames& names) { modulation.setMacroNames(names); }
 
     void setAudition(bool active) noexcept { auditionWanted_.store(active, std::memory_order_relaxed); }
-    bool isAuditioning() const noexcept { return auditionWanted_.load(std::memory_order_relaxed); }
     void clearKeySwitch() noexcept { clearKeySwitchRequested_.store(true, std::memory_order_release); }
 
     // Everything the user can change that a preset carries: one undo step restores it all.
@@ -116,6 +115,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     }
     void parameterChanged(const juce::String& id, float value) override;
     void handleAsyncUpdate() override;
+    void scheduleAsync();
     void prepareEngine();
     Transport readTransport(int numSamples);
     void handleMidi(const juce::MidiMessage& message, bool allowKeySwitch) noexcept;

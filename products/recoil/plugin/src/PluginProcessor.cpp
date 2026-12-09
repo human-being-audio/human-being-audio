@@ -30,8 +30,6 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     blockSize_ = std::max(1, samplesPerBlock);
     const auto scratchSize = static_cast<std::size_t>(std::max(4096, blockSize_));
     monoScratchR_.assign(scratchSize, 0.0f);
-    inScratchL_.assign(scratchSize, 0.0f);
-    inScratchR_.assign(scratchSize, 0.0f);
     analysis.setSampleRate(sampleRate_);
     cpuLoad.prepare(sampleRate_);
     prepareEngine();
@@ -48,7 +46,6 @@ void PluginProcessor::prepareEngine() {
             engine_.restoreFrozenLiveSample(pendingFrozenLive_);
     }
     setLatencySamples(engine_.latencySamples());
-    analysis.setLatency(engine_.latencySamples());
 }
 
 bool PluginProcessor::pinLiveCapture() {
@@ -140,44 +137,37 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     else
         lastBpm_.store(static_cast<double>(params[ParamId::internalBpm]), std::memory_order_relaxed);
     const double quartersPerSample = blockStart.bpm / 60.0 / sampleRate_;
-    const int maxChunk =
-        static_cast<int>(std::min(monoScratchR_.size(), std::min(inScratchL_.size(), inScratchR_.size())));
+    const int maxChunk = static_cast<int>(monoScratchR_.size());
     if (maxChunk <= 0) {
         buffer.clear();
         midi.clear();
         return;
     }
 
-    float grDb = 0.0f, inL = 0.0f, inR = 0.0f, outL = 0.0f, outR = 0.0f;
+    float grDb = 0.0f, outL = 0.0f, outR = 0.0f;
     hba::host::renderMidiBlock(
         mainBus, midi, monoScratchR_, maxChunk,
         [&](int offset, int count, float* left, float* right) {
             if (isMono)
                 std::copy_n(left, count, right);
-            std::copy_n(left, count, inScratchL_.data());
-            std::copy_n(right, count, inScratchR_.data());
             Transport transport = blockStart;
             transport.ppq += quartersPerSample * offset;
             engine_.process(params, transport, left, right, count, hasSidechain ? scLeft + offset : nullptr,
                             hasSidechain ? scRight + offset : nullptr);
             const TelemetrySnapshot& sliceMeters = engine_.telemetry();
             grDb = std::max(grDb, sliceMeters.gainReductionDb);
-            inL = std::max(inL, sliceMeters.inPeakL);
-            inR = std::max(inR, sliceMeters.inPeakR);
             outL = std::max(outL, sliceMeters.outPeakL);
             outR = std::max(outR, sliceMeters.outPeakR);
             if (isMono) {
                 for (int i = 0; i < count; ++i)
                     left[i] = right[i] = 0.5f * (left[i] + right[i]);
             }
-            analysis.push(inScratchL_.data(), inScratchR_.data(), left, right, count);
+            analysis.push(left, right, count);
         },
         [&](const juce::MidiMessage& message) { handleMidi(message); });
     midi.clear();
     TelemetrySnapshot snapshot = engine_.telemetry();
     snapshot.gainReductionDb = grDb;
-    snapshot.inPeakL = inL;
-    snapshot.inPeakR = inR;
     snapshot.outPeakL = outL;
     snapshot.outPeakR = outR;
     analysis.setTelemetry(snapshot);

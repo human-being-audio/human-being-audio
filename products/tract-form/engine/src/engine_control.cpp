@@ -143,6 +143,9 @@ void Engine::Impl::resetDsp() noexcept TF_NONBLOCKING {
     filter2PreB.reset(0x89ab4567u);
     filter2PostA.reset(0x56789abcu);
     filter2PostB.reset(0x9abc5678u);
+    f1c = {};
+    f2cFrom = {};
+    f2cTo = {};
     stage2TubeA.reset();
     stage2TubeB.reset();
     topA.reset();
@@ -153,6 +156,7 @@ void Engine::Impl::resetDsp() noexcept TF_NONBLOCKING {
     splitPostStateA = splitPostStateB = 0.0;
     preActive = topActive = false;
     tractPreActive = tractPostActive = false;
+    tractPreSnap = tractPostSnap = true;
     prevVoiceA = prevVoiceB = 0.0;
     unvRngA = 0x12345678u;
     unvRngB = 0x87654321u;
@@ -820,14 +824,44 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
         for (auto* tr : {&tractPreA, &tractPreB, &tractPostA, &tractPostB})
             tr->resetMode(tMode);
     }
-    const int vA = std::clamp(p.choice(ParamId::vowelA), 0, 5);
-    const int vB = std::clamp(p.choice(ParamId::vowelB), 0, 5);
-    const double stereoSt = 0.28 * t[width];
-    const int tractSteps = snap ? 0 : controlOs;
-    tractPreA.update(tractFrom, tractTo, effTractX, effTractY, sizeSt + stereoSt, focus, tractSteps, snap, vA, vB);
-    tractPreB.update(tractFrom, tractTo, effTractX, effTractY, sizeSt - stereoSt, focus, tractSteps, snap, vA, vB);
-    tractPostA.update(tractFrom, tractTo, effTractX, effTractY, sizeSt + stereoSt, focus, tractSteps, snap, vA, vB);
-    tractPostB.update(tractFrom, tractTo, effTractX, effTractY, sizeSt - stereoSt, focus, tractSteps, snap, vA, vB);
+    const bool tractUsed = os[tractAmt].value > 1.0e-5 || t[tractAmt] > 1.0e-5;
+    const bool preUsed = tractUsed && (os[tractPost_].value < 1.0 - 1.0e-5 || t[tractPost_] < 1.0 - 1.0e-5);
+    const bool postUsed = tractUsed && (os[tractPost_].value > 1.0e-5 || t[tractPost_] > 1.0e-5);
+    if (!preUsed)
+        tractPreSnap = true;
+    if (!postUsed)
+        tractPostSnap = true;
+    if (preUsed || postUsed) {
+        const int vA = std::clamp(p.choice(ParamId::vowelA), 0, 5);
+        const int vB = std::clamp(p.choice(ParamId::vowelB), 0, 5);
+        const double stereoSt = 0.28 * t[width];
+        const bool snapPre = snap || tractPreSnap;
+        const bool snapPost = snap || tractPostSnap;
+        const int preSteps = snapPre ? 0 : controlOs;
+        const int postSteps = snapPost ? 0 : controlOs;
+        const auto applyMode = [&](VocalTractMode mode) noexcept TF_NONBLOCKING {
+            const auto targetsA =
+                VocalTractTargets::compute(mode, effTractX, effTractY, sizeSt + stereoSt, focus, fo, vA, vB);
+            const auto targetsB = stereoSt == 0.0 ? targetsA
+                                                  : VocalTractTargets::compute(mode, effTractX, effTractY,
+                                                                               sizeSt - stereoSt, focus, fo, vA, vB);
+            if (preUsed) {
+                tractPreA.applyTargets(mode, targetsA, preSteps, snapPre);
+                tractPreB.applyTargets(mode, targetsB, preSteps, snapPre);
+            }
+            if (postUsed) {
+                tractPostA.applyTargets(mode, targetsA, postSteps, snapPost);
+                tractPostB.applyTargets(mode, targetsB, postSteps, snapPost);
+            }
+        };
+        applyMode(tractTo);
+        if (tractFrom != tractTo)
+            applyMode(tractFrom);
+        if (preUsed)
+            tractPreSnap = false;
+        if (postUsed)
+            tractPostSnap = false;
+    }
 
     // Fold type: crossfade on change.
     const auto type = static_cast<FoldType>(
@@ -882,11 +916,13 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
         filterTo = ftype;
         filterXfade = 1.0 - filterXfade;
     } else if (ftype != filterTo) {
+        const FilterType prevTo = filterTo;
         const bool advanceFrom = filterXfade >= 0.5;
-        filterFrom = advanceFrom ? filterTo : filterFrom;
+        filterFrom = advanceFrom ? prevTo : filterFrom;
         filterTo = ftype;
         filterXfade = 0.0;
-        const bool flipShared = advanceFrom || !isSharedFilter(filterFrom);
+        // Switching back into a shared filter while a shared filterFrom is live in sharedSlot_ must flip slots.
+        const bool flipShared = advanceFrom || !isSharedFilter(prevTo);
         for (auto* filter : {&filterPreA, &filterPreB, &filterPostA, &filterPostB})
             filter->resetType(ftype, flipShared);
     }

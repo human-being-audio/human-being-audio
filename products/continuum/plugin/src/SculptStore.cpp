@@ -88,7 +88,7 @@ SculptStore::~SculptStore() {
     corpusTicketCounter_.fetch_add(1, std::memory_order_acq_rel);
     signalThreadShouldExit();
     wakeEvent_.signal();
-    stopThread(4000);
+    stopThread(-1);
 }
 
 std::string SculptStore::label() const {
@@ -343,21 +343,26 @@ void SculptStore::run() {
 
         if (doCorpus && cJob.ticket == corpusTicketCounter_.load(std::memory_order_acquire) && !threadShouldExit()) {
             const int n = static_cast<int>(cJob.rawL.size());
+            auto corpusCancelled = [this, t = cJob.ticket] {
+                return threadShouldExit() || corpusTicketCounter_.load(std::memory_order_acquire) != t;
+            };
             if (n >= 64) {
-                auto corpus = std::make_shared<CorpusBank>(buildUserCorpusFromPcm(cJob.rawL.data(), cJob.rawR.data(), n,
-                                                                                  cJob.srcSampleRate, cJob.fftSize,
-                                                                                  cJob.targetSampleRate, cJob.label));
-                auto capB = std::make_shared<CaptureBSpectrum>(
-                    buildCaptureBFromPcm(cJob.rawL.data(), cJob.rawR.data(), n, cJob.fftSize, cJob.label));
-                const juce::ScopedLock sl(lock_);
-                if (cJob.ticket == corpusTicketCounter_.load(std::memory_order_acquire) && !threadShouldExit()) {
-                    currentCorpus_ = corpus;
-                    hasUserCorpus_.store(true, std::memory_order_release);
-                    revision_.fetch_add(1, std::memory_order_release);
-                    if (onCorpus_)
-                        onCorpus_(corpus);
-                    if (onCapB_)
-                        onCapB_(capB);
+                auto corpus = std::make_shared<CorpusBank>(
+                    buildUserCorpusFromPcm(cJob.rawL.data(), cJob.rawR.data(), n, cJob.srcSampleRate, cJob.fftSize,
+                                           cJob.targetSampleRate, cJob.label, corpusCancelled));
+                if (!corpusCancelled() && corpus->valid()) {
+                    auto capB = std::make_shared<CaptureBSpectrum>(buildCaptureBFromPcm(
+                        cJob.rawL.data(), cJob.rawR.data(), n, cJob.fftSize, cJob.label, corpusCancelled));
+                    const juce::ScopedLock sl(lock_);
+                    if (!corpusCancelled()) {
+                        currentCorpus_ = corpus;
+                        hasUserCorpus_.store(true, std::memory_order_release);
+                        revision_.fetch_add(1, std::memory_order_release);
+                        if (onCorpus_)
+                            onCorpus_(corpus);
+                        if (onCapB_)
+                            onCapB_(capB);
+                    }
                 }
             }
         }
@@ -371,7 +376,7 @@ void SculptStore::run() {
         if (job.hasNewPcm) {
             auto analyzed = std::make_shared<SculptSource>(
                 analyzeSculptSource(job.left.data(), job.right.data(), static_cast<int>(job.left.size()),
-                                    job.sampleRate, job.bpm, job.bars, job.label));
+                                    job.sampleRate, job.bpm, job.bars, job.label, cancelled));
             if (cancelled())
                 continue;
             {

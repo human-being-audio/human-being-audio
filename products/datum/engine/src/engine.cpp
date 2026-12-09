@@ -716,11 +716,12 @@ struct Engine::Impl {
     // (publishClickSample, clearClickSample and prepare, none of them on the audio thread).
     std::mutex clickLock;
     ClickSample clickSource;
+    double clickFs = 48000.0;
 
     // The kept click, resampled to the engine's rate, into the exchange (or an empty slot). Under clickLock.
     void publishClickLocked() {
         auto& slot = clicks.writable();
-        const std::vector<float> played = resampleClick(clickSource, fs);
+        const std::vector<float> played = resampleClick(clickSource, clickFs);
         const auto n = std::min(played.size(), slot.mono.size());
         std::copy_n(played.begin(), n, slot.mono.begin());
         slot.length = static_cast<int>(n);
@@ -730,13 +731,6 @@ struct Engine::Impl {
 
     // Up to 16x HIIR Oversampled ADAA2 Body Shaper (mono — body + sub are strictly mono)
     BodyShaper shaper;
-    // The preview's taps: the sub and the impact through their own matched paths.
-    hba::dsp::Oversampler subTapPath;
-    hba::dsp::Oversampler clickTapPath;
-    float* tapSub = nullptr;
-    float* tapBody = nullptr;
-    float* tapClick = nullptr;
-    float* tapSum = nullptr;
 
     // Master PhaseRotator (0..360 deg) + 8-stage Allpass Disperser
     hba::dsp::PhaseRotator rotL, rotR;
@@ -784,15 +778,11 @@ struct Engine::Impl {
     int scopeWindowSamples = 8640; // ~180 ms @ 48 kHz
     std::array<float, kScopePoints> capKick{};
     std::array<float, kScopePoints> capSc{};
-    std::array<float, kScopePoints> capSum{};
     double capPeakKick = 0.0;
     double capPeakSum = 0.0;
-    double capSumSq = 0.0;
-    double capDcAcc = 0.0;
     double capDot = 0.0;
     double capKickSq = 0.0;
     double capScSq = 0.0;
-    int capCount = 0;
 
     // Smoothed controls (snapped to their targets on the first block after a reset)
     double phaseCos = 1.0;
@@ -813,8 +803,6 @@ struct Engine::Impl {
         scDecimation = std::max(1, static_cast<int>(std::lround(fs / kScRingRate)));
         scopeWindowSamples = std::max(kScopePoints, static_cast<int>(std::round(fs * kScopeWindowSec)));
         shaper.prepare(osFactor, fs);
-        subTapPath.prepare(osFactor);
-        clickTapPath.prepare(osFactor);
         rotL.prepare(fs);
         rotR.prepare(fs);
         for (auto& v : voices)
@@ -827,8 +815,6 @@ struct Engine::Impl {
         for (auto& v : voices)
             v.reset(fs);
         shaper.reset();
-        subTapPath.reset();
-        clickTapPath.reset();
         rotL.reset();
         rotR.reset();
         for (auto& ap : dispL)
@@ -926,18 +912,12 @@ struct Engine::Impl {
         scopeSampleIdx = -shaper.latencySamples();
         capKick.fill(0.0f);
         capSc.fill(0.0f);
-        capSum.fill(0.0f);
         capPeakKick = 0.0;
         capPeakSum = 0.0;
-        capSumSq = 0.0;
-        capDcAcc = 0.0;
         capDot = 0.0;
         capKickSq = 0.0;
         capScSq = 0.0;
-        capCount = 0;
         refBassDuck = 0.0;
-        tel.lastSlot = slotIndex;
-        tel.lastMidiNote = midiNote;
 
         auto& hit = tel.hit;
         hit.baseHz = static_cast<float>(voice.baseHz);
@@ -1073,8 +1053,6 @@ struct Engine::Impl {
         }
         tel.sinceHit = triggerCounter > 0 ? static_cast<float>(static_cast<double>(samplesSinceHit) / fs) : -1.0f;
         tel.modPhase = {static_cast<float>(env1Phase), static_cast<float>(env2Phase), static_cast<float>(lfoPhaseNow)};
-        tel.modValue = {static_cast<float>(src[static_cast<std::size_t>(ModSource::env1)]),
-                        static_cast<float>(src[static_cast<std::size_t>(ModSource::env2)]), static_cast<float>(lfoNow)};
     }
 
     void process(const Params& p, const Transport& tr, float* left, float* right, int numSamples, const float* scL,
@@ -1123,10 +1101,7 @@ struct Engine::Impl {
         double targetCos = std::cos(rotRad);
         double targetSin = std::sin(rotRad);
         bool useRot = kick::rotatorActive(static_cast<double>(p[ParamId::phaseRotate]));
-        if (snapControls) {
-            phaseCos = targetCos;
-            phaseSin = targetSin;
-        }
+        bool snapRotate = snapControls;
         const int scAlignLatency = std::min(static_cast<int>(scAlignDelay.size()) - 1, shaper.latencySamples());
 
         if (!mod.routesDisperserTune && static_cast<double>(p[ParamId::disperseAmt]) > 1.0e-4)
@@ -1144,7 +1119,8 @@ struct Engine::Impl {
         const double refDuckCoef = hba::dsp::onePoleCoef(0.045, 1.0 / fs);
         const bool perSample = mod.sample.routeCount > 0;
         const bool perBus = mod.bus.routeCount > 0;
-        snapControls = false;
+        if (numSamples > 0)
+            snapControls = false;
 
         float blockPeakL = 0.0f;
         float blockPeakR = 0.0f;
@@ -1242,6 +1218,10 @@ struct Engine::Impl {
                     }
                     busSrc = v.src;
                 } else {
+                    if (mod.usesEnv1)
+                        busSrc[static_cast<std::size_t>(ModSource::env1)] = envSend(p, modCurves, 0, 1.0e9);
+                    if (mod.usesEnv2)
+                        busSrc[static_cast<std::size_t>(ModSource::env2)] = envSend(p, modCurves, 1, 1.0e9);
                     busSrc[static_cast<std::size_t>(ModSource::lfo)] = lfoNow;
                     for (int k = 0; k < kMacroCount; ++k)
                         busSrc[static_cast<std::size_t>(macroSource(k))] = macros[static_cast<std::size_t>(k)];
@@ -1273,8 +1253,14 @@ struct Engine::Impl {
             double outL = BodyShaper::passThrough(shaper.dryL, subRest + sumClickL * clickLvl) + shaped;
             double outR = BodyShaper::passThrough(shaper.dryR, subRest + sumClickR * clickLvl) + shaped;
 
-            phaseCos += (targetCos - phaseCos) * rotateCoef;
-            phaseSin += (targetSin - phaseSin) * rotateCoef;
+            if (snapRotate) {
+                phaseCos = targetCos;
+                phaseSin = targetSin;
+                snapRotate = false;
+            } else {
+                phaseCos += (targetCos - phaseCos) * rotateCoef;
+                phaseSin += (targetSin - phaseSin) * rotateCoef;
+            }
             if (useRot) {
                 outL = rotL.processCosSin(outL, phaseCos, phaseSin);
                 outR = rotR.processCosSin(outR, phaseCos, phaseSin);
@@ -1354,14 +1340,6 @@ struct Engine::Impl {
             blockPeakL = std::max(blockPeakL, std::abs(left[i]));
             blockPeakR = std::max(blockPeakR, std::abs(right[i]));
 
-            if (tapSum != nullptr) {
-                tapSub[i] = static_cast<float>(BodyShaper::passThrough(subTapPath, subDry) * outGain);
-                tapBody[i] = static_cast<float>(shaped * outGain);
-                tapClick[i] = static_cast<float>(
-                    BodyShaper::passThrough(clickTapPath, 0.5 * (sumClickL + sumClickR) * clickLvl) * outGain);
-                tapSum[i] = static_cast<float>(0.5 * (outL + outR));
-            }
-
             ++samplesSinceHit;
             ++freeSamples;
         }
@@ -1413,31 +1391,19 @@ struct Engine::Impl {
             capKick[static_cast<std::size_t>(bin)] = static_cast<float>(kickMono);
         if (std::abs(scSample) >= std::abs(capSc[static_cast<std::size_t>(bin)]))
             capSc[static_cast<std::size_t>(bin)] = static_cast<float>(scSample);
-        if (std::abs(sumMono) >= std::abs(capSum[static_cast<std::size_t>(bin)]))
-            capSum[static_cast<std::size_t>(bin)] = static_cast<float>(sumMono);
 
         capPeakKick = std::max(capPeakKick, std::abs(kickMono));
         capPeakSum = std::max(capPeakSum, std::abs(sumMono));
-        capSumSq += kickMono * kickMono;
-        capDcAcc += kickMono;
         capDot += kickMono * scSample;
         capKickSq += kickMono * kickMono;
         capScSq += scSample * scSample;
-        ++capCount;
         ++scopeSampleIdx;
 
         if (scopeSampleIdx >= scopeWindowSamples) {
             scopeCapturing = false;
             tel.kickScope = capKick;
             tel.scScope = capSc;
-            tel.sumScope = capSum;
             tel.scopeHit = captureHit;
-            const double rms = std::sqrt(capSumSq / std::max(1, capCount));
-            tel.rmsDb = static_cast<float>(hba::dsp::gainToDb(std::max(1.0e-4, rms)));
-            tel.crestDb = (capPeakKick > 1.0e-4 && rms > 1.0e-4)
-                              ? static_cast<float>(hba::dsp::gainToDb(capPeakKick / rms))
-                              : 0.0f;
-            tel.dcPercent = static_cast<float>(std::abs(capDcAcc / std::max(1, capCount)) * 100.0);
             if (capKickSq > 1.0e-6 && capScSq > 1.0e-6) {
                 tel.scCorrelation = static_cast<float>(std::clamp(capDot / std::sqrt(capKickSq * capScSq), -1.0, 1.0));
                 tel.scPeakDeltaDb = static_cast<float>(
@@ -1451,10 +1417,12 @@ Engine::Engine() : impl_(std::make_unique<Impl>()) { impl_->prepare(48000.0, 512
 Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor) {
-    const double before = impl_->fs;
     impl_->prepare(sampleRate, maxBlockSize, oversamplingFactor);
+    const double newRate = impl_->fs;
     const std::lock_guard<std::mutex> lock(impl_->clickLock);
-    if (impl_->clickSource.valid() && impl_->fs != before) // the click again, at the new rate
+    const double before = impl_->clickFs;
+    impl_->clickFs = newRate;
+    if (impl_->clickSource.valid() && newRate != before) // the click again, at the new rate
         impl_->publishClickLocked();
 }
 
@@ -1651,92 +1619,6 @@ std::vector<float> resampleClick(const ClickSample& sample, double rate) {
     return out;
 }
 
-namespace {
-int qualityFactor(const Params& p) {
-    return kQualityFactors[static_cast<std::size_t>(
-        std::clamp(p.choice(ParamId::quality), 0, static_cast<int>(kQualityFactors.size()) - 1))];
-}
-} // namespace
-
-PreviewSnapshot Engine::renderPreview(const Params& params, const Patch& patch, const ClickSample* click, int slotIndex,
-                                      double sampleRate) {
-    PreviewSnapshot snap{};
-    const double fs = std::max(22050.0, sampleRate);
-    const Params p = previewParameters(params);
-
-    Engine eng;
-    eng.prepare(fs, 256, qualityFactor(p));
-    eng.setPatch(patch);
-    if (click != nullptr && click->valid())
-        eng.publishClickSample(*click);
-    auto& impl = *eng.impl_;
-    const int latency = eng.latencySamples();
-
-    // The hit starts in the first block; its length decides how much to render.
-    std::vector<float> l(256), r(256), sub(256), body(256), clk(256), sum(256);
-    impl.tapSub = sub.data();
-    impl.tapBody = body.data();
-    impl.tapClick = clk.data();
-    impl.tapSum = sum.data();
-    eng.triggerSlot(slotIndex, kFullVelocity);
-    const Transport still{172.0, 0.0, false};
-    std::vector<float> subAll, bodyAll, clkAll, sumAll;
-    int totalSamples = 0;
-    int rendered = 0;
-    do {
-        const int n = 256;
-        eng.process(p, still, l.data(), r.data(), n);
-        if (totalSamples == 0) {
-            const double lengthSec = static_cast<double>(eng.telemetry().hit.lengthMs) * 0.001;
-            totalSamples = std::max(kScopePoints, static_cast<int>(std::ceil(lengthSec * fs)) + 64);
-            snap.effectiveLengthMs = eng.telemetry().hit.lengthMs;
-        }
-        subAll.insert(subAll.end(), sub.begin(), sub.end());
-        bodyAll.insert(bodyAll.end(), body.begin(), body.end());
-        clkAll.insert(clkAll.end(), clk.begin(), clk.end());
-        sumAll.insert(sumAll.end(), sum.begin(), sum.end());
-        rendered += n;
-    } while (rendered < totalSamples + latency);
-    impl.tapSub = impl.tapBody = impl.tapClick = impl.tapSum = nullptr;
-    snap.zeroCrossNorm = p.flag(ParamId::zeroCross) ? 1.0f : 0.0f;
-
-    hba::dsp::TruePeakDetector tpDet;
-    double peak = 0.0;
-    double truePk = 0.0;
-    double sumSq = 0.0;
-    double dcSum = 0.0;
-    const auto keep = [](float value, float& slot) {
-        if (std::abs(value) >= std::abs(slot))
-            slot = value;
-    };
-    for (int i = 0; i < totalSamples; ++i) {
-        const auto n = static_cast<std::size_t>(i + latency);
-        const double s = static_cast<double>(sumAll[n]);
-        truePk = std::max(truePk, tpDet.process(s, s));
-        peak = std::max(peak, std::abs(s));
-        sumSq += s * s;
-        dcSum += s;
-        const auto bin = static_cast<std::size_t>(std::min(kScopePoints - 1, (i * kScopePoints) / totalSamples));
-        keep(subAll[n], snap.subWave[bin]);
-        keep(bodyAll[n], snap.bodyWave[bin]);
-        keep(clkAll[n], snap.clickWave[bin]);
-        keep(sumAll[n], snap.sumWave[bin]);
-    }
-
-    const hba::dsp::PreparedEnvelope pitchEnv{patch.pitchCurve};
-    for (int k = 0; k < kScopePoints; ++k) {
-        const double u = static_cast<double>(k) / static_cast<double>(kScopePoints - 1);
-        snap.pitchNorm[static_cast<std::size_t>(k)] = static_cast<float>(pitchEnv.evaluate(u));
-    }
-
-    const double rms = std::sqrt(sumSq / std::max(1, totalSamples));
-    snap.truePeakDb = static_cast<float>(hba::dsp::gainToDb(std::max(1.0e-4, truePk)));
-    snap.rmsDb = static_cast<float>(hba::dsp::gainToDb(std::max(1.0e-4, rms)));
-    snap.crestDb = (peak > 1.0e-4 && rms > 1.0e-4) ? static_cast<float>(hba::dsp::gainToDb(peak / rms)) : 0.0f;
-    snap.dcPercent = static_cast<float>(std::abs(dcSum / std::max(1, totalSamples)) * 100.0);
-    return snap;
-}
-
 float Engine::solveSubLinkPhase(const Params& params, const Patch& patch,
                                 const std::array<float, kScopePoints>& sidechainScope, const HitReport& hit,
                                 float* outBestCorr) {
@@ -1920,6 +1802,8 @@ void Engine::renderOffline(const Params& params, const Patch& patch, const Click
 
     const int latency = eng.latencySamples();
     int totalFrames = 0;
+    std::array<float, 256> firstL{}, firstR{};
+    int startPos = 0;
     if (renderPatternLoop) {
         p[ParamId::seqRun] = 1.0f;
         const int steps = p.choice(ParamId::seqSteps) == 1 ? 32 : 16;
@@ -1934,15 +1818,16 @@ void Engine::renderOffline(const Params& params, const Patch& patch, const Click
         if (fixedSeconds > 0.0) {
             totalFrames = std::max(1, static_cast<int>(std::round(fixedSeconds * fs)));
         } else {
-            // The hit's own length (as its routes play it) plus a 45 ms tail.
-            float probeL = 0.0f, probeR = 0.0f;
-            Engine probe;
-            probe.prepare(fs, 1, 4);
-            probe.setPatch(patch);
-            probe.triggerSlot(slotIndex, velocity);
-            probe.process(p, {bpm, 0.0, false}, &probeL, &probeR, 1);
-            const double tailSec = static_cast<double>(probe.telemetry().hit.lengthMs) * 0.001 + 0.045;
+            if (cancelled && cancelled()) {
+                outLeft.clear();
+                outRight.clear();
+                return;
+            }
+            // Render the first block on this engine to learn the hit's own length (as its routes play it) + 45 ms tail.
+            eng.process(p, {bpm, 0.0, false}, firstL.data(), firstR.data(), 256);
+            const double tailSec = static_cast<double>(eng.telemetry().hit.lengthMs) * 0.001 + 0.045;
             totalFrames = std::max(2048, static_cast<int>(std::ceil(tailSec * fs)));
+            startPos = 256;
         }
     }
 
@@ -1950,9 +1835,13 @@ void Engine::renderOffline(const Params& params, const Patch& patch, const Click
     const int rendered = totalFrames + latency;
     outLeft.assign(static_cast<std::size_t>(rendered), 0.0f);
     outRight.assign(static_cast<std::size_t>(rendered), 0.0f);
+    if (startPos > 0) {
+        std::copy(firstL.begin(), firstL.end(), outLeft.begin());
+        std::copy(firstR.begin(), firstR.end(), outRight.begin());
+    }
     const double ppqPerSample = (std::clamp(bpm, 40.0, 260.0) / 60.0) / fs;
 
-    for (int pos = 0; pos < rendered; pos += 256) {
+    for (int pos = startPos; pos < rendered; pos += 256) {
         if (cancelled && cancelled()) {
             outLeft.clear();
             outRight.clear();

@@ -1,6 +1,7 @@
 add_library(lg_engine STATIC
     include/lg/engine.h
     include/lg/triple_buffer.h
+    include/lg/voice_renderer.h
     src/engine.cpp
     src/sketch_synth.h)
 

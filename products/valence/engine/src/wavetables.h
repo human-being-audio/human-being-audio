@@ -32,9 +32,11 @@ class WavetableBank {
     // 4-point Cubic Hermite + morph-frame + mipmap trilinear lookup, strictly nonblocking.
     double sample(std::size_t bank, double phase, double morph01, double phaseInc) const noexcept VL_NONBLOCKING {
         const std::size_t b = bank < kBanks ? bank : 0u;
-        const double p = phase - std::floor(phase);
+        double p = phase - std::floor(phase);
+        if (!std::isfinite(p) || p < 0.0 || p >= 1.0)
+            p = 0.0;
         const double pos = p * static_cast<double>(kSize);
-        const auto i0 = static_cast<std::size_t>(pos);
+        const std::size_t i0 = std::min(static_cast<std::size_t>(pos), kSize - 1u);
         const double t = pos - static_cast<double>(i0);
 
         const double mClamped = std::clamp(morph01, 0.0, 1.0) * static_cast<double>(kFrames - 1u);
@@ -547,9 +549,11 @@ struct UserWavetable {
     }
 
     double sample(double phase, double morph01, double phaseInc) const noexcept VL_NONBLOCKING {
-        const double p = phase - std::floor(phase);
+        double p = phase - std::floor(phase);
+        if (!std::isfinite(p) || p < 0.0 || p >= 1.0)
+            p = 0.0;
         const double pos = p * static_cast<double>(kSize);
-        const auto i0 = static_cast<std::size_t>(pos);
+        const std::size_t i0 = std::min(static_cast<std::size_t>(pos), kSize - 1u);
         const double t = pos - static_cast<double>(i0);
 
         const double mClamped = std::clamp(morph01, 0.0, 1.0) * static_cast<double>(kFrames - 1u);

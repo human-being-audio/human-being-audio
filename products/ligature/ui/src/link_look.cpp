@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "link_look.h"
+#include "theme.h"
 
 #include <embedded/hba_fonts.h>
+#include <hba/kit/context.h>
 
 #include <algorithm>
 #include <cmath>
@@ -10,34 +12,9 @@ namespace lg::ui::look {
 
 namespace colour {
 
-namespace {
-float toSrgb(float linear) {
-    const float v = std::clamp(linear, 0.0f, 1.0f);
-    return v <= 0.0031308f ? 12.92f * v : 1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f;
-}
-
-unsigned channel(float v) { return static_cast<unsigned>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f)); }
-} // namespace
-
-unsigned oklch(float lightness, float chroma, float hueDegrees, float alpha) {
-    const float h = hueDegrees * 3.14159265f / 180.0f;
-    const float a = chroma * std::cos(h);
-    const float b = chroma * std::sin(h);
-    const float l_ = lightness + 0.3963377774f * a + 0.2158037573f * b;
-    const float m_ = lightness - 0.1055613458f * a - 0.0638541728f * b;
-    const float s_ = lightness - 0.0894841775f * a - 1.2914855480f * b;
-    const float l = l_ * l_ * l_;
-    const float m = m_ * m_ * m_;
-    const float s = s_ * s_ * s_;
-    const float r = 4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s;
-    const float g = -1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s;
-    const float bl = -0.0041960863f * l - 0.7034186147f * m + 1.7076086168f * s;
-    return (channel(alpha) << 24) | (channel(toSrgb(r)) << 16) | (channel(toSrgb(g)) << 8) | channel(toSrgb(bl));
-}
-
 // The Link editor follows the studio's look: one light, Ligature's own (OKLCH 295), for every part.
 unsigned role(Role) {
-    static const unsigned light = oklch(0.72f, 0.17f, 295.0f);
+    static const unsigned light = hba::kit::oklchArgb(lg::ui::kHue);
     return light;
 }
 
@@ -134,15 +111,6 @@ void Paint::line(unsigned argb, float x1, float y1, float x2, float y2, float th
     canvas.segment(px(x1), px(y1), px(x2), px(y2), std::max(1.0f, px(thickness)), true);
 }
 
-void Paint::stroke(const visage::Path& designPath, unsigned argb, float thickness, std::vector<float> dash) const {
-    visage::Path scaled = designPath.scaled(s);
-    for (float& d : dash)
-        d *= s;
-    canvas.setColor(argb);
-    canvas.stroke(scaled, 0.0f, 0.0f, canvas.width(), canvas.height(), std::max(0.75f, px(thickness)),
-                  visage::Path::Join::Round, visage::Path::EndCap::Butt, std::move(dash));
-}
-
 void Paint::text(std::string_view str, float size, Weight weight, unsigned argb, float x, float y, float w, float h,
                  visage::Font::Justification justification) const {
     if (str.empty())
@@ -192,23 +160,6 @@ void Paint::dragGripIcon(unsigned argb, float cx, float cy, float size) const {
         circle(argb, cx - dx, cy + static_cast<float>(row) * dy, r);
         circle(argb, cx + dx, cy + static_cast<float>(row) * dy, r);
     }
-}
-
-std::string itemName(const Song& song, ItemRef item) {
-    if (item.isBridge()) {
-        if (item.index < 0 || item.index >= static_cast<int>(song.bridges.size()))
-            return {};
-        return std::string(bridgeRoute(song, item.index).name);
-    }
-    if (item.index < 0 || item.index >= static_cast<int>(song.sections.size()))
-        return {};
-    return song.sections[static_cast<std::size_t>(item.index)].name;
-}
-
-Route bridgeRoute(const Song& song, int bridge) {
-    const auto& b = song.bridges[static_cast<std::size_t>(bridge)];
-    return routeOrFirst(song.sections[static_cast<std::size_t>(b.from)].key,
-                        song.sections[static_cast<std::size_t>(b.to)].key, b.route);
 }
 
 } // namespace lg::ui::look

@@ -41,7 +41,6 @@ struct BlockSources {
     const lc::Params& params; // as stored
     const lc::ModRoutes& routes;
     const lc::ModCurves& curves;
-    const lc::ModConfigs& mods;      // the modulators as they play now (lc::liveModConfigs)
     const lc::ModSourceValues& live; // the macros and the performer's sources as they stand
 };
 

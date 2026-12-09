@@ -21,18 +21,13 @@ struct VoiceTelemetry {
     int midiNote = 60;
     float ampEnv = 0.0f;
     float fltEnv = 0.0f;
-    float modEnv = 0.0f;
-    float pan = 0.0f;
 };
 
 struct TelemetrySnapshot {
     float peakL = 0.0f;
     float peakR = 0.0f;
-    float rmsDb = -100.0f;
     float limiterGrDb = 0.0f;
     float stereoCorr = 1.0f;
-    float stereoWidth = 0.0f;
-    float cpuLoad = 0.0f;
 
     float ampEnvPeak = 0.0f;
     float fltEnvPeak = 0.0f;
@@ -43,12 +38,9 @@ struct TelemetrySnapshot {
     float effectiveWarp = 0.16f;
     float effectiveFm = 0.18f;
     float effectiveF1Hz = 3800.0f;
-    float effectiveF1Res = 0.24f;
     float effectiveF2Hz = 7600.0f;
-    float effectiveF2Res = 0.16f;
 
     int activeVoices = 0;
-    int lastMidiNote = 60;
     bool active = false;
     float sampleRate = 48000.0f;
     int oversampling = 2;

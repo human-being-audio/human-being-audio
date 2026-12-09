@@ -82,8 +82,8 @@ Graph& densityGraph(Page& p, Context& ctx) {
         return cache->ladder;
     };
     g.watch = [ladder, cache] {
-        (void)ladder(); // rebuilt when what it reads has changed
-        return cache->key + ladder().most * 0.29f;
+        const Ladder& l = ladder(); // rebuilt when what it reads has changed
+        return cache->key + l.most * 0.29f;
     };
     g.onPaint = [&ctx, ladder, x](visage::Canvas& canvas, Graph& gr) {
         const auto& t = ctx.theme;
@@ -489,22 +489,25 @@ std::unique_ptr<Page> playPage(Context& ctx) {
     p.chooser(ParamId::padCcMode, "XY TO CC");
     auto* pad = p.adopt(makePlayPad(ctx));
     p.place(*pad, kCentreX, 18.0f, 300.0f, 250.0f);
-    std::vector<hba::kit::AuditionPads::Pad> lanes;
     // Short names: a pad is a finger wide.
-    for (int lane = 0; lane < kDrumLaneCount; ++lane) {
+    const auto padName = [&ctx](int lane) {
         std::string name = laneName(ctx, lane);
         if (name == "Closed hat")
-            name = "Hat";
-        else if (name == "Open hat")
-            name = "Open";
-        else if (name.size() > 6 && name.find(' ') != std::string::npos)
-            name = name.substr(0, name.find(' '));
-        lanes.push_back({name, {}});
-    }
+            return std::string("Hat");
+        if (name == "Open hat")
+            return std::string("Open");
+        if (name.size() > 6 && name.find(' ') != std::string::npos)
+            return name.substr(0, name.find(' '));
+        return name;
+    };
+    std::vector<hba::kit::AuditionPads::Pad> lanes;
+    for (int lane = 0; lane < kDrumLaneCount; ++lane)
+        lanes.push_back({padName(lane), {}});
     auto& pads = p.own<hba::kit::AuditionPads>(
         ctx, std::move(lanes), [&ctx](int lane, float velocity) { ctx.model.strikeLane(lane, velocity); },
         [](int) {}, // a drum plays itself out
         [&ctx](int lane) { return ctx.model.visuals().laneFlash[static_cast<std::size_t>(lane)]; });
+    pads.setPadName(padName);
     pads.setDetail([&ctx](int lane) {
         const int own = ctx.pattern().lanes[static_cast<std::size_t>(lane)].midiNote;
         return midiNoteLabel(effectiveLaneMidiNote(ctx.noteMap(), lane, own));

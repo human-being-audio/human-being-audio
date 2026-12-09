@@ -75,6 +75,20 @@ tick 3
 expect noiseDecayMs 62.5 0.6
 expect noiseHz 2843.6 12
 shot hit-handles.png
+# Long kick (600 ms -> 1.0 s axis): dragging the end handle keeps the 1.0 s scale instead of snapping to 0.25 s.
+# Wait out the 0.25 s post-drag axis hold (20 ticks at 60 Hz) before placing and dragging the 600 ms handle
+# (0.77460 across, x 699.54; 52 Hz, y 360.68) to 0.85 across (722.5 ms, x 757.9).
+param lengthMs 600
+param tuneHz 52
+tick 20
+move 699.54 360.68
+down 699.54 360.68
+drag 730 360.68
+drag 757.9 360.68
+up 757.9 360.68
+tick 3
+expect lengthMs 722.5 5
+expect tuneHz 52 0.4
 # Back to the preset's kick, which the Sub-Link expectations below are for.
 param zeroCross 1
 param tight 0.44

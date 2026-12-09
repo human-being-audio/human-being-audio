@@ -49,11 +49,19 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.affected(products, ["products/lineage/ui/src/editor.cpp"]), ["lineage"])
 
     def test_editor_probe_and_research_formats_trigger_their_consumers(self):
-        self.assertEqual(native.affected(self.products, ["factory/release/standalone-linux.py"]), self.products)
+        probe = native.plan_checks(self.products, ["factory/release/standalone-linux.py"])
+        self.assertEqual(probe["jobs"], ["ubuntu", "factory"])
+        self.assertEqual(probe["products"], self.products)
+        self.assertEqual((probe["macos"], probe["windows"]), ([], []))
         self.assertEqual(native.plan_checks(self.products, ["research/idea.cpp"])["jobs"], ["format"])
         self.assertEqual(native.plan_checks(self.products, ["factory/showcase/clips_cutline.cpp"])["jobs"],
                          ["format", "factory"])
         self.assertEqual(native.plan_checks(self.products, ["factory/showcase/build_showcase.py"])["jobs"], ["factory"])
+        for path in ("factory/showcase/showcase_sources.cpp", "factory/showcase/showcase_common.h"):
+            plan = native.plan_checks(self.products, [path])
+            self.assertEqual(plan["products"], ["livecut-redux"])
+            self.assertIn("factory", plan["jobs"])
+            self.assertIn("livecut", plan["jobs"])
 
     def test_gain_study_compiles_when_it_or_the_engine_apis_it_calls_change(self):
         for path in ("research/gain/render.cpp", "research/gain/CMakeLists.txt",
@@ -114,9 +122,12 @@ class NativeQualityTests(unittest.TestCase):
         for path in sorted(native.LINUX_TOOLCHAIN):
             with self.subTest(path=path):
                 plan = native.plan_checks(self.products, [path])
-                self.assertEqual(plan["jobs"], ["ubuntu"])
+                self.assertEqual(plan["jobs"], ["ubuntu", "factory"] if path.startswith("factory/") else ["ubuntu"])
                 self.assertEqual(plan["products"], self.products)
                 self.assertEqual((plan["macos"], plan["windows"]), ([], []))
+        apt = native.plan_checks(self.products, ["cmake/apt-install.sh"])
+        self.assertEqual(apt["jobs"], ["ubuntu", "format", "realtime", "modules", "factory"])
+        self.assertEqual((apt["macos"], apt["windows"]), ([], []))
 
     def test_header_checks_consumers_and_source_change_only_checks_its_translation_unit(self):
         sources = {"products/p/src/a.cpp", "products/p/src/b.cpp", "modules/dsp/tests/Gain.cpp"}
@@ -131,8 +142,16 @@ class NativeQualityTests(unittest.TestCase):
         # The website's tests read these files from outside web/.
         for path in ("products/cutline/presets/99 New.json", "products/cutline/fills/new.json",
                      "products/pole-field/core/src/factory_cubes_data.cpp",
-                     "products/pole-field/engine/src/pole_zero.h", "modules/dsp/include/hba/dsp/adaa.h"):
+                     "products/pole-field/engine/src/pole_zero.h", "modules/dsp/include/hba/dsp/adaa.h",
+                     "products/datum/ui/src/theme.h", "products/datum/LICENSE", "factory/release/store.py",
+                     "factory/release/linux.sh", "factory/release/linux-bundle.sh",
+                     "factory/release/fixtures/store/answer.json", "modules/studio-ui/StudioHistory.h",
+                     "modules/studio-ui/Product.h.in", "products/ligature/core/include/lg/document.h",
+                     "modules/core/include/hba/core/mutate.h", "products/datum/plugin/src/PluginProcessor.h",
+                     "products/datum/plugin/src/Presets.cpp", "products/datum/core/include/dt/params.h"):
             self.assertIn("website", native.plan_checks(self.products, [path])["jobs"], path)
+        self.assertEqual(native.plan_checks(self.products, ["products/datum/LICENSE"])["jobs"],
+                         ["website", "factory"])
         self.assertEqual(native.plan_checks(self.products, ["factory/release/release.py"])["jobs"],
                          ["website", "factory"])
         self.assertEqual(native.plan_checks(self.products, ["products/pole-field/docs/releases/2.md"])["jobs"], ["factory"])
@@ -630,7 +649,7 @@ class NativeQualityTests(unittest.TestCase):
                 with self.subTest(product=product, path=path):
                     self.assertIn(product, native.affected(CATALOGUE, [path]))
         self.assertGreater(found, 0)
-        for shared in ("ProgramListTests.cpp", "AboutTests.cpp", "MidiLearnTests.cpp"):
+        for shared in ("ProgramListTests.cpp", "AboutTests.cpp", "MidiLearnTests.cpp", "HostFormatTests.cpp"):
             self.assertEqual(native.affected(CATALOGUE, [f"modules/plugin-host/tests/{shared}"]), CATALOGUE)
 
     def test_main_reruns_only_the_jobs_whose_caches_went_stale(self):
@@ -684,12 +703,14 @@ class NativeQualityTests(unittest.TestCase):
             self.assertTrue(native.changes_cache_key(line), line)
 
     def test_store_workflows_run_the_release_tests_that_read_them(self):
-        for workflow in (".github/workflows/publish.yml", ".github/workflows/edition.yml", ".github/workflows/note.yml"):
+        for workflow in (".github/workflows/publish.yml", ".github/workflows/edition.yml", ".github/workflows/note.yml",
+                         ".github/workflows/archive-backfill.yml", ".github/workflows/store-watch.yml"):
             with self.subTest(workflow=workflow):
                 self.assertEqual(native.plan_checks(self.products, [workflow])["jobs"], ["factory"])
 
     def test_files_no_build_reads_select_no_jobs(self):
         for path in (".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py",
+                     "factory/quality/test_ci_summary.py",
                      "factory/quality/repo_rules.py", "factory/quality/test_repo_rules.py"):
             with self.subTest(path=path):
                 self.assertEqual(native.plan_checks(self.products, [path])["jobs"], [])

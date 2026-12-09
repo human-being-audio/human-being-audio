@@ -5,8 +5,10 @@ add_library(lg_core STATIC
     include/lg/midi_file.h
     include/lg/nonblocking.h
     include/lg/palette.h
+    include/lg/param_help.h
     include/lg/params.h
     include/lg/perform.h
+    include/lg/renamed.h
     include/lg/routes.h
     include/lg/song.h
     include/lg/theory.h

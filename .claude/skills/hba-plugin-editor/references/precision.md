@@ -95,8 +95,9 @@ engine for each.
 ## Modulation
 
 - A route's response map is exact where routes are read per block (`hba::dsp::mapSource`). Engines that read
-  routes every sample play `hba::dsp::MapTable` (256 steps: average error below 0.002; a step's edge spread
-  over 1/256 of the travel) — the editor draws the exact map, and the difference is that small.
+  routes every sample play `hba::dsp::MapTable` (`modules/dsp/include/hba/dsp/curve.h`: 256 steps, evaluating
+  every step within half a step of a breakpoint or straying more than `kTolerance = 5.0e-4` from its chord
+  exactly, so hold steps and sharp knees match the drawn curve).
 - A modulator's time is drawn from the functions the engine plays (`hba/dsp/lane_math.h`: `resolveLaneTime`,
   `laneTimePhase`, `laneSwingWarp`); its grid, timeline and playhead read what the engine reports it played, and
   a truth test runs the engine over a played timeline against them (`motion.md`). Musical lengths are exact

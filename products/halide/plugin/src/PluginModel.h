@@ -48,8 +48,9 @@ class PluginModel final : public ui::Model {
     void refreshVisuals() override;
     const TelemetrySnapshot& visuals() const override { return visuals_; }
 
-    void setTouchPlay(bool active, float x, float y, int midiNote, int chordMode = 0) override;
+    void setTouchPlay(bool active, int midiNote, int chordMode = 0) override;
     ui::BounceState bounceState() const override { return processor_.bouncer.state(); }
+    void prepareWavBounce(bool force = false) override;
     void startWavDrag() override;
     void setDragSource(juce::Component* source) { dragSource_ = source; }
 
@@ -86,7 +87,6 @@ class PluginModel final : public ui::Model {
     std::array<juce::RangedAudioParameter*, kParamCount> params_{};
     TelemetrySnapshot visuals_{};
     bool applyingSnapshot_ = false;
-    bool pendingDragLaunch_ = false;
     juce::Component* dragSource_ = nullptr;
     hba::host::PresetSaveDialog saveDialog_;
 };

@@ -226,6 +226,16 @@ public:
     double fastEnvelope = 0.0, slowEnvelope = 0.0;
     double transientAttack = 0.0, transientRelease = 0.0;
     double transientSlowAttack = 0.0, transientSlowRelease = 0.0;
+    hba::dsp::SvfCoefs sweepLowCoefs{};
+    double cachedFilterCutoff = -1.0, cachedFilterQ = -1.0;
+    hba::dsp::SvfCoefs cachedFilterCoefs{};
+    double cachedBandLowHz = -1.0, cachedBandLowQ = -1.0;
+    hba::dsp::SvfCoefs cachedBandLowCoefs{};
+    double cachedBandHighHz = -1.0, cachedBandHighQ = -1.0;
+    hba::dsp::SvfCoefs cachedBandHighCoefs{};
+    double cachedMakeupLow = -1.0, cachedMakeupHigh = -1.0, cachedMakeupQ = -1.0, cachedMakeupHold = 1.0;
+    bool cachedMakeupSweep = false;
+    double cachedDriveDb = -1.0, cachedDriveGain = 1.0;
 };
 
 } // namespace livecut::engine

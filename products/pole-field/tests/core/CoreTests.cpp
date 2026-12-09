@@ -194,7 +194,6 @@ TEST_CASE("Preset JSON round-trips parameters, routes with maps, macro names, cu
     // Session strings keep every slot in place.
     CHECK(pf::parseRoutes(pf::serialiseRoutes(p.routes)) == p.routes);
     CHECK(pf::parseMacroNames(pf::serialiseMacroNames(p.macroNames)) == p.macroNames);
-    CHECK(pf::parseModCurves(pf::serialiseModCurves(p.curves)) == p.curves);
 }
 
 TEST_CASE("Every factory preset loads with eight named macros, its expression routes and free slots", "[core]") {

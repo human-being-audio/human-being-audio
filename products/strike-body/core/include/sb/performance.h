@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What the performance parameters (Punch, Tight, Metal, Smack) do, and how the time parameters become the
 // engine's time constants. The engine plays these functions and reports every parameter as played through
-// them, and the editor draws their moves (kPerformanceMoves), so nothing they do is hidden.
+// them, so nothing they do is hidden.
 #pragma once
 
 #include "sb/params.h"
@@ -127,45 +127,6 @@ inline double dropPlayedSeconds(double dropTimeMs) noexcept HBA_NONBLOCKING {
 }
 
 } // namespace perf
-
-// What each performance parameter moves at 100% (Tight at -100%), in the moved parameter's own units, or
-// as a factor (`factor`) for the times and levels it scales: what the editor shows as their wired routes.
-// The functions in sb::perf are the exact rule (clamps included); this table names the moves.
-struct PerformanceMove {
-    ParamId from;
-    ParamId to;
-    double move;
-    bool factor = false;
-};
-inline constexpr std::array<PerformanceMove, 27> kPerformanceMoves{{
-    {ParamId::punch, ParamId::pitchDrop, 6.0},
-    {ParamId::punch, ParamId::pitchCurve, 0.25},
-    {ParamId::punch, ParamId::pitchTime, 0.65, true},
-    {ParamId::punch, ParamId::bodyFm, 0.14},
-    {ParamId::punch, ParamId::bodyLevel, 1.12, true},
-    {ParamId::punch, ParamId::shellTension, 0.14},
-    {ParamId::punch, ParamId::clickAmt, 0.32},
-    {ParamId::punch, ParamId::wireDuck, 0.22},
-    {ParamId::punch, ParamId::scoopAmt, 0.12},
-    {ParamId::punch, ParamId::drive, 0.18},
-    {ParamId::tight, ParamId::bodyDecay, 2.45, true}, // at -100%; x0.41 at +100%
-    {ParamId::tight, ParamId::shellDecay, 2.45, true},
-    {ParamId::tight, ParamId::wireDecay, 2.45, true},
-    {ParamId::metal, ParamId::bodyFm, 0.12},
-    {ParamId::metal, ParamId::bodyLevel, 0.75, true},
-    {ParamId::metal, ParamId::shellTune, 3.5},
-    {ParamId::metal, ParamId::shellTension, 0.38},
-    {ParamId::metal, ParamId::strikePos, 0.34},
-    {ParamId::metal, ParamId::shellStretch, 0.28},
-    {ParamId::metal, ParamId::shellDecay, 1.35, true},
-    {ParamId::metal, ParamId::shellDamp, -0.28},
-    {ParamId::metal, ParamId::shellSpread, 0.18},
-    {ParamId::metal, ParamId::shellLevel, 1.38, true},
-    {ParamId::smack, ParamId::disperserAmt, 0.55},
-    {ParamId::smack, ParamId::scoopAmt, 0.25},
-    {ParamId::smack, ParamId::drive, 0.42},
-    {ParamId::tight, ParamId::roomAmt, 0.0}, // the room's feedback (not its amount): x0.45..x1.25 of it
-}};
 
 // Every parameter as played, from the values the routes leave (`routed`, the parameters' units) and the
 // performance parameters as played: what the engine reports to the editor for its live dots. Times are

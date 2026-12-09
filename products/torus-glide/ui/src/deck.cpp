@@ -788,9 +788,11 @@ std::unique_ptr<Page> shapePage(Context& ctx) {
                            {{-24.0f, "-24"}, {-12.0f, "-12"}, {0.0f, "0 dB", true}, {12.0f, "+12"}});
         std::array<float, 240> c{};
         const auto fill = [&](const Params& at) {
+            const double sr = n.sampleRate > 1000.0 ? n.sampleRate : 48000.0;
+            const auto coefs = manifold::filterCoefs(at, sr);
             for (std::size_t i = 0; i < c.size(); ++i)
                 c[i] = toDb(std::abs(manifold::filterResponse(
-                    at, freq.value(static_cast<float>(i) / static_cast<float>(c.size() - 1)), n.sampleRate)));
+                    coefs, freq.value(static_cast<float>(i) / static_cast<float>(c.size() - 1)), sr)));
         };
         if (moved(ctx, ParamId::filterHz) || moved(ctx, ParamId::filterRes) || moved(ctx, ParamId::drive)) {
             fill(ctx.model.restParams()); // where the next note starts, while modulation moves this one

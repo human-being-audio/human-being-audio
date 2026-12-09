@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Shared real-time Wave Digital Filter (WDF) and physical ferromagnetic hysteresis primitives:
 //   - Compile-time WDF one-ports (Resistor, Capacitor, Inductor, ResistiveVoltageSource) and
-//     scattering adaptors (PolarityInverter, SeriesAdaptor, ParallelAdaptor, RTypeAdaptor<N>).
+//     scattering adaptors (SeriesAdaptor, ParallelAdaptor).
 //   - JilesAthertonCore: solves the Jiles-Atherton (1986) / Chowdhury (DAFx-19) ferromagnetic
 //     hysteresis differential equation with exact Langevin Taylor continuation, delta_M passivity
 //     guard, and adaptive midpoint RK2 integration.
@@ -59,20 +59,23 @@ class Capacitor {
     constexpr double portConductance() const noexcept HBA_NONBLOCKING { return 1.0 / r_; }
 
     void incident(double a) noexcept HBA_NONBLOCKING {
+        b_ = z_;
         a_ = a;
         z_ = a;
     }
     constexpr double reflected() const noexcept HBA_NONBLOCKING { return z_; }
-    constexpr double voltage() const noexcept HBA_NONBLOCKING { return 0.5 * (a_ + z_); }
-    constexpr double current() const noexcept HBA_NONBLOCKING { return 0.5 * (a_ - z_) / r_; }
+    constexpr double voltage() const noexcept HBA_NONBLOCKING { return 0.5 * (a_ + b_); }
+    constexpr double current() const noexcept HBA_NONBLOCKING { return 0.5 * (a_ - b_) / r_; }
     void reset() noexcept HBA_NONBLOCKING {
         a_ = 0.0;
+        b_ = 0.0;
         z_ = 0.0;
     }
 
   private:
     double r_ = 1.0;
     double a_ = 0.0;
+    double b_ = 0.0;
     double z_ = 0.0;
 };
 
@@ -89,20 +92,23 @@ class Inductor {
     constexpr double portConductance() const noexcept HBA_NONBLOCKING { return 1.0 / r_; }
 
     void incident(double a) noexcept HBA_NONBLOCKING {
+        b_ = -z_;
         a_ = a;
         z_ = a;
     }
     constexpr double reflected() const noexcept HBA_NONBLOCKING { return -z_; }
-    constexpr double voltage() const noexcept HBA_NONBLOCKING { return 0.5 * (a_ - z_); }
-    constexpr double current() const noexcept HBA_NONBLOCKING { return 0.5 * (a_ + z_) / r_; }
+    constexpr double voltage() const noexcept HBA_NONBLOCKING { return 0.5 * (a_ + b_); }
+    constexpr double current() const noexcept HBA_NONBLOCKING { return 0.5 * (a_ - b_) / r_; }
     void reset() noexcept HBA_NONBLOCKING {
         a_ = 0.0;
+        b_ = 0.0;
         z_ = 0.0;
     }
 
   private:
     double r_ = 1.0;
     double a_ = 0.0;
+    double b_ = 0.0;
     double z_ = 0.0;
 };
 
@@ -131,19 +137,6 @@ class ResistiveVoltageSource {
     double r_ = 1.0;
     double vs_ = 0.0;
     double a_ = 0.0;
-};
-
-template <class Child> class PolarityInverter {
-  public:
-    explicit PolarityInverter(Child& child) noexcept : child_(&child) {}
-
-    double portResistance() const noexcept HBA_NONBLOCKING { return child_->portResistance(); }
-    double portConductance() const noexcept HBA_NONBLOCKING { return child_->portConductance(); }
-    double reflected() noexcept HBA_NONBLOCKING { return -child_->reflected(); }
-    void incident(double a) noexcept HBA_NONBLOCKING { child_->incident(-a); }
-
-  private:
-    Child* child_;
 };
 
 template <class Port1, class Port2> class SeriesAdaptor {
@@ -219,24 +212,6 @@ template <class Port1, class Port2> class ParallelAdaptor {
     double b1_ = 0.0;
     double b2_ = 0.0;
     double bp_ = 0.0;
-};
-
-// General N-port R-Type scattering adaptor (Werner et al.): b = S * a for arbitrary non-series-parallel
-// topologies (e.g., bridged-T, head-gap RLC networks, or skin-impedance turret bridges).
-template <std::size_t N> struct RTypeAdaptor {
-    std::array<std::array<double, N>, N> S{};
-    std::array<double, N> portR{};
-
-    std::array<double, N> scatter(const std::array<double, N>& a) const noexcept HBA_NONBLOCKING {
-        std::array<double, N> b{};
-        for (std::size_t i = 0; i < N; ++i) {
-            double acc = 0.0;
-            for (std::size_t j = 0; j < N; ++j)
-                acc += S[i][j] * a[j];
-            b[i] = acc;
-        }
-        return b;
-    }
 };
 
 // -----------------------------------------------------------------------------
@@ -375,6 +350,14 @@ class TapeHeadWdf {
         loadR_.setResistance(4700.0);
         headL_.prepare(0.0045, sr_);
         gapC_.prepare(1.4e-9, sr_);
+        const double rSrc = src_.portResistance();
+        const double rHead = rSrc + headL_.portResistance();
+        gammaHead_ = rSrc / rHead;
+        const double gCap = gapC_.portConductance();
+        const double gLoad = gCap + loadR_.portConductance();
+        const double rLoad = 1.0 / gLoad;
+        gammaLoad_ = gCap / gLoad;
+        gammaNode_ = rHead / (rHead + rLoad);
         dcCoef_ = onePoleCoef(0.018, 1.0 / sr_);
         reset();
     }
@@ -418,16 +401,19 @@ class TapeHeadWdf {
 
         // Solve passive WDF record-head circuit: src -> Series(headR, headL) -> Parallel(gapC, loadR)
         src_.setVoltage(in);
-        SeriesAdaptor<ResistiveVoltageSource, Inductor> headSeries(src_, headL_);
-        ParallelAdaptor<Capacitor, Resistor> gapLoad(gapC_, loadR_);
-        const double bHead = headSeries.reflected();
-        const double bLoad = gapLoad.reflected();
-        const double rHead = headSeries.portResistance();
-        const double rLoad = gapLoad.portResistance();
-        const double gamma = rHead / (rHead + rLoad);
-        const double vNode = gamma * bLoad + (1.0 - gamma) * bHead;
-        headSeries.incident(2.0 * vNode - bHead);
-        gapLoad.incident(2.0 * vNode - bLoad);
+        const double bSrc = src_.reflected();
+        const double bInd = headL_.reflected();
+        const double bHead = -(bSrc + bInd);
+        const double bCap = gapC_.reflected();
+        const double bRes = loadR_.reflected();
+        const double bLoad = gammaLoad_ * bCap + (1.0 - gammaLoad_) * bRes;
+        const double vNode = gammaNode_ * bLoad + (1.0 - gammaNode_) * bHead;
+        const double headSum = (2.0 * vNode - bHead) + bSrc + bInd;
+        src_.incident(bSrc - gammaHead_ * headSum);
+        headL_.incident(bInd - (1.0 - gammaHead_) * headSum);
+        const double vLoad = 2.0 * vNode;
+        gapC_.incident(vLoad - bCap);
+        loadR_.incident(vLoad - bRes);
 
         const double headV = -loadR_.voltage();
         const double H = headV * drv * 1.8 + dcBias;
@@ -454,6 +440,9 @@ class TapeHeadWdf {
     Inductor headL_;
     Capacitor gapC_;
     JilesAthertonCore core_;
+    double gammaHead_ = 0.5;
+    double gammaLoad_ = 0.5;
+    double gammaNode_ = 0.5;
     double dcCoef_ = 0.001;
     double dcState_ = 0.0;
     double formTrim_ = 1.0;

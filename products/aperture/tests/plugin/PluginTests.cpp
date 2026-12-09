@@ -72,7 +72,84 @@ struct GestureCounter final : juce::AudioProcessorListener {
         return n;
     }
 };
+
+struct ProgramCounter final : juce::AudioProcessorListener {
+    int changed = 0;
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails& details) override {
+        changed += details.programChanged ? 1 : 0;
+    }
+};
 } // namespace
+
+TEST_CASE("Aperture's factory presets are the host's programs, picked as the library picks them",
+          "[plugin][programs]") {
+    static const juce::ScopedJuceInitialiser_GUI gui; // the host's picks are applied on the message thread
+    const auto decay = ap::ParamId::decay;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    const auto& all = proc->presets.all();
+    const int count = static_cast<int>(hba::product::programs.size());
+    REQUIRE(count == 36);
+    REQUIRE(proc->getNumPrograms() == count);
+    REQUIRE(static_cast<int>(all.size()) >= count);
+    for (int i = 0; i < count; ++i) {
+        INFO("program " << i);
+        CHECK(proc->getProgramName(i).toStdString() == hba::product::programs[static_cast<std::size_t>(i)]);
+    }
+    CHECK(proc->getProgramName(-1).isEmpty());
+    CHECK(proc->getProgramName(count).isEmpty());
+
+    const auto factory = [&all](int index) {
+        const auto name = hba::product::programs[static_cast<std::size_t>(index)];
+        const auto it = std::find_if(all.begin(), all.end(), [&](const auto& p) { return p.name == name; });
+        REQUIRE(it != all.end());
+        return it->params[decay];
+    };
+    proc->setCurrentProgram(5);
+    CHECK(proc->getCurrentProgram() == 5);
+    CHECK(proc->presets.currentName() == hba::product::programs[5]);
+    CHECK(proc->currentParams()[decay] == Catch::Approx(factory(5)).epsilon(1e-3f));
+
+    ProgramCounter counter;
+    proc->addListener(&counter);
+    proc->presets.load(9);
+    CHECK(proc->getCurrentProgram() == 9);
+    CHECK(counter.changed == 1);
+    proc->presets.setCurrentName("Mine");
+    CHECK(proc->getCurrentProgram() == 9);
+    CHECK(counter.changed == 1);
+    proc->removeListener(&counter);
+
+    // A session saved on a program and edited after: the host setting that program again keeps the edit.
+    proc->setCurrentProgram(12);
+    {
+        ap::PluginModel model(*proc);
+        model.begin(decay);
+        model.set(decay, 1234.0f);
+        model.end(decay);
+    }
+    juce::MemoryBlock blob;
+    proc->getStateInformation(blob);
+    auto restored = makeProcessor();
+    restored->prepareToPlay(48000.0, 256);
+    restored->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(restored->getCurrentProgram() == 12);
+    restored->setCurrentProgram(12);
+    CHECK(restored->currentParams()[decay] == Catch::Approx(1234.0f).epsilon(1e-2f));
+
+    // With the editor open a pick is one undo step, and Undo takes the program back too.
+    auto edited = makeProcessor();
+    edited->prepareToPlay(48000.0, 256);
+    ap::PluginModel model(*edited);
+    const hba::host::ProgramRoute route(edited->programs, [&model](int index) { model.loadPreset(index); });
+    edited->setCurrentProgram(3);
+    edited->setCurrentProgram(20);
+    CHECK(edited->currentParams()[decay] == Catch::Approx(factory(20)).epsilon(1e-3f));
+    model.undo();
+    CHECK(edited->getCurrentProgram() == 3);
+    CHECK(edited->currentParams()[decay] == Catch::Approx(factory(3)).epsilon(1e-3f));
+}
 
 TEST_CASE("Aperture loads and processes every factory preset", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;

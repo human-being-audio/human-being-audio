@@ -157,9 +157,11 @@ const octahedron: FormBuilder = ({
   group.add(core, coreWire, slices, ring1, ring2);
 
   return (dt, moving) => {
-    const spin = moving ? 0.48 : 0.18;
-    ring1.rotation.z += dt * spin;
-    ring2.rotation.z -= dt * spin * 0.78;
+    if (!moving) {
+      return;
+    }
+    ring1.rotation.z += dt * 0.48;
+    ring2.rotation.z -= dt * 0.48 * 0.78;
   };
 };
 

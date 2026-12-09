@@ -61,8 +61,6 @@ class PresetSaveDialog {
         return true;
     }
 
-    [[nodiscard]] bool isOpen() const noexcept { return flow_ && flow_->step() != PresetSaveFlow::Step::idle; }
-
   private:
     bool begin(PresetSaveFlow::Write write, juce::Component* over, Words words, std::function<void()> finished) {
         if (flow_ && flow_->step() != PresetSaveFlow::Step::idle) {

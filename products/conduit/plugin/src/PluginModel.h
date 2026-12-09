@@ -74,9 +74,16 @@ class PluginModel final : public ui::Model {
     PluginProcessor::HistorySnapshot captureSnapshot() const;
     void applySnapshot(const PluginProcessor::HistorySnapshot& snap);
     void recordUndo(std::uint64_t tag = 0);
+    void readMatrix();
 
     PluginProcessor& processor_;
     std::array<juce::RangedAudioParameter*, kParamCount> params_{};
+    ModRoutes routes_ = defaultRoutes();
+    MacroNames names_ = defaultMacroNames();
+    std::uint64_t routesRevision_ = 0;
+    int gestureDepth_ = 0;
+    bool gesturePushedHistory_ = false;
+    bool applyingSnapshot_ = false;
     juce::Component* dragSource_ = nullptr;
     ui::Visuals visuals_{};
     EngineTelemetry lastTel_{};

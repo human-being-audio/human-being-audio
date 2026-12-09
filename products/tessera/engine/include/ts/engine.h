@@ -66,6 +66,8 @@ class Engine {
     void setChannelPitchBend(int channel, float normBend) noexcept TS_NONBLOCKING;
     void setChannelSlide(int channel, float normSlide) noexcept TS_NONBLOCKING;
     void setChannelPressure(int channel, float pressure) noexcept TS_NONBLOCKING;
+    void setNotePressure(int midiNote, float pressure) noexcept TS_NONBLOCKING;
+    void setMemberBendRange(float semitones) noexcept TS_NONBLOCKING;
     void setMpeEnabled(bool enabled) noexcept TS_NONBLOCKING;
 
     // Mouse-playable direct Voronoi Touch & Hold Chord audition (lock-free atomic from UI -> audio thread).

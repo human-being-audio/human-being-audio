@@ -114,12 +114,12 @@ inline std::optional<WavData> readWav(std::string_view utf8Path) {
     for (std::size_t at = 12; at + 8 <= bytes.size();) {
         const std::size_t size = u32(at + 4);
         const std::size_t body = at + 8;
-        if (std::memcmp(bytes.data() + at, "fmt ", 4) == 0 && body + 16 <= bytes.size()) {
+        if (std::memcmp(bytes.data() + at, "fmt ", 4) == 0 && size >= 16u && body + 16u <= bytes.size()) {
             format = u16(body);
             wav.channels = static_cast<int>(u16(body + 2));
             wav.sampleRate = static_cast<int>(u32(body + 4));
             bits = u16(body + 14);
-            if (format == 0xFFFEu && body + 26 <= bytes.size())
+            if (format == 0xFFFEu && size >= 26u && body + 26u <= bytes.size())
                 format = u16(body + 24); // the sub-format's first two bytes are its format code
         } else if (std::memcmp(bytes.data() + at, "data", 4) == 0) {
             const bool readable = (format == 1u && (bits == 16u || bits == 24u)) || (format == 3u && bits == 32u);

@@ -9,6 +9,7 @@
 #include <hba/dsp/control.h>
 #include <hba/dsp/envelope_curve.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/svf_response.h>
 
 #include <algorithm>
 #include <array>
@@ -215,24 +216,16 @@ constexpr double cavityQ(double cavity) noexcept { return 1.4 + 7.5 * cavity; }
 constexpr double cavityMix(double cavity) noexcept { return 0.42 * cavity; }
 constexpr double cavityFeedback(double cavity) noexcept { return 0.25 * cavity; }
 
-// A TPT SVF's response at `hz` for a filter at `fc` (Q `q`) running at `fs`: its analogue prototype read at the
-// bilinear ratio tan(pi f / fs) / tan(pi fc / fs).
-inline std::complex<double> svfS(double hz, double fc, double fs) noexcept {
-    const double fcClamped = std::clamp(fc, 1.0e-3, 0.49 * fs);
-    return {0.0, std::tan(kPi * std::min(hz, 0.4999 * fs) / fs) / std::tan(kPi * fcClamped / fs)};
-}
+// A TPT SVF's response at `hz` for a filter at `fc` (Q `q`) running at `fs`.
 inline std::complex<double> svfLowpass(double hz, double fc, double q, double fs) noexcept {
-    const auto s = svfS(hz, fc, fs);
-    return 1.0 / (s * s + s / q + 1.0);
+    return hba::dsp::response::svfLp(hz, fc, q, fs);
 }
 // Band-pass at unity gain at the centre (the engine's bandpass(): k x the band output).
 inline std::complex<double> svfBandpass(double hz, double fc, double q, double fs) noexcept {
-    const auto s = svfS(hz, fc, fs);
-    return (s / q) / (s * s + s / q + 1.0);
+    return hba::dsp::response::svfBp(hz, fc, q, fs);
 }
 inline std::complex<double> svfHighpass(double hz, double fc, double q, double fs) noexcept {
-    const auto s = svfS(hz, fc, fs);
-    return (s * s) / (s * s + s / q + 1.0);
+    return hba::dsp::response::svfHp(hz, fc, q, fs);
 }
 inline double gainDb(std::complex<double> h) noexcept { return 20.0 * std::log10(std::max(1.0e-12, std::abs(h))); }
 

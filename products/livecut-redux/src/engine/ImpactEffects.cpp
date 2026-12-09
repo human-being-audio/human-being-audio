@@ -182,6 +182,7 @@ void ImpactEffects::prepare (double newSampleRate)
     rampSamples = static_cast<std::uint32_t>(std::ceil(0.002 * sampleRate));
     smoothingPole = std::exp (-1.0 / (0.020 * sampleRate));
     tailRecoveryPole = std::exp (-1.0 / (0.040 * sampleRate));
+    sweepLowCoefs = hba::dsp::SvfCoefs::make(detail::sweepLowHz, detail::sweepLowQ, sampleRate);
     bandPowerTable = &pinkPowerTable(); // Builds and caches the makeup tables off the audio thread.
     sweepPowerTableData = &sweepPowerTable();
     reset();
@@ -197,6 +198,11 @@ void ImpactEffects::reset() noexcept HBA_NONBLOCKING {
     resetBand();
     fastEnvelope = slowEnvelope = adEnvelope = 0.0;
     attackPosition = 0;
+    cachedFilterCutoff = cachedFilterQ = -1.0;
+    cachedBandLowHz = cachedBandLowQ = -1.0;
+    cachedBandHighHz = cachedBandHighQ = -1.0;
+    cachedMakeupLow = cachedMakeupHigh = cachedMakeupQ = -1.0;
+    cachedDriveDb = -1.0;
 }
 
 // Clears everything the band runs on, including the high-pass stage it shares
@@ -409,8 +415,14 @@ void ImpactEffects::processFilter(double& left, double& right, double envelope,
     // Octave modulation operates in log Hz; the physical coefficient is bounded
     // before tan() so extreme sweeps remain below Nyquist at every supported rate.
     const auto octaves = p.envelopeOctaves * envelope + p.repeatOctaves * repeatProgress;
-    const auto cutoff = std::clamp (p.cutoffHz * std::exp2 (octaves), 30.0, 0.45 * sampleRate);
-    const auto coefs = hba::dsp::SvfCoefs::make(cutoff, p.q, sampleRate);
+    const auto cutoff = std::clamp(octaves == 0.0 ? static_cast<double>(p.cutoffHz) : p.cutoffHz * std::exp2(octaves),
+                                   30.0, 0.45 * sampleRate);
+    if (cutoff != cachedFilterCutoff || static_cast<double>(p.q) != cachedFilterQ) {
+        cachedFilterCutoff = cutoff;
+        cachedFilterQ = p.q;
+        cachedFilterCoefs = hba::dsp::SvfCoefs::make(cutoff, p.q, sampleRate);
+    }
+    const auto& coefs = cachedFilterCoefs;
     const auto channel = [&](double input, FilterState& s) noexcept HBA_NONBLOCKING {
         double v1 = 0.0, v2 = 0.0;
         s.tick(coefs, input, v1, v2);
@@ -468,8 +480,18 @@ void ImpactEffects::processBand(double& left, double& right, double envelope, do
     state.bandHighHz = high;
 
     const auto lowQ = sweep ? sweepLowQ : bandQ;
-    const auto highPass = hba::dsp::SvfCoefs::make(low, lowQ, sampleRate);
-    const auto lowPass = hba::dsp::SvfCoefs::make(high, bandQ, sampleRate);
+    if (!sweep && (low != cachedBandLowHz || lowQ != cachedBandLowQ)) {
+        cachedBandLowHz = low;
+        cachedBandLowQ = lowQ;
+        cachedBandLowCoefs = hba::dsp::SvfCoefs::make(low, lowQ, sampleRate);
+    }
+    if (high != cachedBandHighHz || bandQ != cachedBandHighQ) {
+        cachedBandHighHz = high;
+        cachedBandHighQ = bandQ;
+        cachedBandHighCoefs = hba::dsp::SvfCoefs::make(high, bandQ, sampleRate);
+    }
+    const auto& highPass = sweep ? sweepLowCoefs : cachedBandLowCoefs;
+    const auto& lowPass = cachedBandHighCoefs;
     const auto tick = [](const hba::dsp::SvfCoefs& c, double input, FilterState& s) noexcept HBA_NONBLOCKING {
         double v1 = 0.0, v2 = 0.0;
         s.tick(c, input, v1, v2);
@@ -496,11 +518,18 @@ void ImpactEffects::processBand(double& left, double& right, double envelope, do
     // what its resonance adds: never above 1, and never letting a tone on the
     // resonant peak gain more than 6 dB. So a dark sweep is quieter than the
     // open filter on broadband material, as any low-pass is.
-    const auto* table = sweep ? sweepPowerTableData : bandPowerTable;
-    const auto width = std::log2 (std::min (high, makeupHighestHz) / low);
-    const auto pink = table != nullptr ? std::exp(0.5 * (table->logOpen - table->interpolate(width, bandQ))) : 1.0;
-    const auto hold = sweep ? std::min(sweepMakeupCeiling, std::min(pink, sweepPeakCeiling / lowPassPeak(bandQ)))
-                            : std::min(makeupCeiling, pink);
+    if (low != cachedMakeupLow || high != cachedMakeupHigh || bandQ != cachedMakeupQ || sweep != cachedMakeupSweep) {
+        cachedMakeupLow = low;
+        cachedMakeupHigh = high;
+        cachedMakeupQ = bandQ;
+        cachedMakeupSweep = sweep;
+        const auto* table = sweep ? sweepPowerTableData : bandPowerTable;
+        const auto width = std::log2(std::min(high, makeupHighestHz) / low);
+        const auto pink = table != nullptr ? std::exp(0.5 * (table->logOpen - table->interpolate(width, bandQ))) : 1.0;
+        cachedMakeupHold = sweep ? std::min(sweepMakeupCeiling, std::min(pink, sweepPeakCeiling / lowPassPeak(bandQ)))
+                                 : std::min(makeupCeiling, pink);
+    }
+    const auto hold = cachedMakeupHold;
     state.levelHoldGain = hold;
     if (sweep)
     {
@@ -603,7 +632,11 @@ void ImpactEffects::processDrive(double& left, double& right, double envelope) n
     }
     const auto& p = parameters.drive;
     const auto db = std::clamp (p.driveDb + p.envelopeDb * envelope + p.repeatDb * state.repeatProgress, 0.0, 30.0);
-    const auto inputGain = gain (db);
+    if (db != cachedDriveDb) {
+        cachedDriveDb = db;
+        cachedDriveGain = gain(db);
+    }
+    const auto inputGain = cachedDriveGain;
     const auto channel = [&] (double input, DriveState& s)
     {
         const auto x = input * inputGain;

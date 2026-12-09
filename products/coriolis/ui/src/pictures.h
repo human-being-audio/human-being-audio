@@ -31,8 +31,6 @@ std::vector<hba::kit::GridLine> toneDbLines();
 
 struct Pictures {
     double sr = 48000.0;
-    double morph = 0.25;
-    double swirl = 0.35;
     double subShieldHz = 110.0;
     bool subLock = true;
     hba::dsp::FilterModel filterModel = hba::dsp::FilterModel::thru;
@@ -43,7 +41,6 @@ struct Pictures {
     double drive = 0.18;
 
     CurvePts postToneDb{};
-    CurvePts subShieldHpDb{};
     CurvePts subShieldLpDb{};
     CurvePts satTransfer{};
 };
@@ -57,7 +54,7 @@ class Pictured {
     float key();
 
   private:
-    Pictures compute(const Params& p, double effMorph, double effSwirl) const;
+    Pictures compute(const Params& p) const;
 
     Context& ctx_;
     Pictures now_{};

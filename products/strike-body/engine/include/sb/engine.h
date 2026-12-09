@@ -141,6 +141,7 @@ class Engine {
 
     struct Voice {
         bool active = false;
+        std::uint32_t triggerId = 0;
         int midiNote = -1;
         Articulation art = Articulation::main;
         double velocity = 1.0;
@@ -227,7 +228,6 @@ class Engine {
     double sampleRate_ = 48000.0;
     int oversamplingFactor_ = 4;
     std::uint32_t triggerSeq_ = 0;
-    int newest_ = -1;
 
     // [0, kMaxVoices) take new hits; the rest are release slots for stolen voices.
     std::array<Voice, kMaxVoices + kReleaseVoices> voices_{};

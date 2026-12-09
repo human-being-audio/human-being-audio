@@ -151,21 +151,18 @@ class Polar:
             raise PolarError(f"Polar {method} {path} returned {status}: {data[:500]!r}", status)
         return json.loads(data or b"null")
 
-    def upload(self, path):
+    def upload(self, path, *, prepared=None):
         """Upload a file in Polar's parts, holding one part in memory at a time. Polar wants every
-        part's SHA-256 before it hands out the parts' URLs, so the file is read twice: once to hash
-        each part (and the whole file), then once to send the parts."""
-        size = path.stat().st_size
-        whole, checksums = hashlib.sha256(), {}  # (number, start, end) -> that part's SHA-256
-        with path.open("rb") as stream:
-            for number, start, end in parts(size):
-                chunk = read_part(stream, start, end)
-                whole.update(chunk)
-                checksums[number, start, end] = b64sha256(chunk)
+        part's SHA-256 before it hands out the parts' URLs, so the file is read once to hash each
+        part and the whole file (reusing `prepared` when already hashed), then once to send the parts."""
+        if prepared is None:
+            size, whole_digest, checksums = hash_for_upload(path)
+        else:
+            size, whole_digest, checksums = prepared
         mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         created = self.call("POST", "/files/", {
             "service": "downloadable", "name": path.name, "mime_type": mime, "size": size,
-            "checksum_sha256_base64": base64.b64encode(whole.digest()).decode(),
+            "checksum_sha256_base64": base64.b64encode(whole_digest).decode(),
             "upload": {"parts": [{"number": n, "chunk_start": start, "chunk_end": end,
                                   "checksum_sha256_base64": checksum}
                                  for (n, start, end), checksum in checksums.items()]},
@@ -314,7 +311,19 @@ def benefits_for(slug, mapping):
     return require(mapping, [slug, *editions_for(slug, mapping)])
 
 
-def upload_once(files, polar, targets):
+def hash_for_upload(path):
+    """Read `path` once to compute its byte size, whole-file SHA-256 digest and Polar per-part SHA-256s."""
+    size = path.stat().st_size
+    whole, checksums = hashlib.sha256(), {}
+    with path.open("rb") as stream:
+        for number, start, end in parts(size):
+            chunk = read_part(stream, start, end)
+            whole.update(chunk)
+            checksums[number, start, end] = b64sha256(chunk)
+    return size, whole.digest(), checksums
+
+
+def upload_once(files, polar, targets, prepared_by_path=None):
     """Each file's Polar id: one a target benefit already lists, uploaded and not archived there,
     with the same name and SHA-256, or a new upload. A rerun after a delivery that stopped part way
     (the product's benefit updated, an edition's not) then lists each installer once."""
@@ -327,7 +336,8 @@ def upload_once(files, polar, targets):
     records = polar.files(listed) if listed else {}
     file_ids = []
     for path in map(Path, files):
-        digest = sha256_file(path)
+        prepared = prepared_by_path[path] if prepared_by_path and path in prepared_by_path else hash_for_upload(path)
+        digest = prepared[1]
         digests = {digest.hex(), base64.b64encode(digest).decode()}
         reused = next((file_id for file_id in listed
                        if (record := records.get(file_id)) and record.get("name") == path.name
@@ -336,7 +346,7 @@ def upload_once(files, polar, targets):
                       None)
         if reused:
             print(f"{path.name}: already in the store as Polar file {reused}", file=sys.stderr)
-        file_ids.append(reused or polar.upload(path))
+        file_ids.append(reused or polar.upload(path, prepared=prepared))
     return file_ids
 
 
@@ -373,15 +383,18 @@ def deliver_bundle(files, polar, mapping, edition=release.EDITION):
         raise ValueError(f"Not {bundle.title(edition)} installers: " + ", ".join(strays))
     target, = require(mapping, [release.edition_key(edition)])
     records = listed_files(target, polar).values()
+    prepared_by_path = {}
     for path in map(Path, files):
-        digest = sha256_file(path)
+        prepared = hash_for_upload(path)
+        prepared_by_path[path] = prepared
+        digest = prepared[1]
         digests = {digest.hex(), base64.b64encode(digest).decode()}
         if any(record.get("name") == path.name
                and not {record.get("checksum_sha256_hex"), record.get("checksum_sha256_base64")} & digests
                for record in records):
             raise ValueError(f"{bundle.title(edition)}'s benefit already lists a different {path.name}: "
                              "give the rebuilt bundle a version of its own (bundle.yml -f version=...)")
-    file_ids = upload_once(files, polar, [target])
+    file_ids = upload_once(files, polar, [target], prepared_by_path=prepared_by_path)
     polar.attach(target, file_ids)
     return file_ids
 

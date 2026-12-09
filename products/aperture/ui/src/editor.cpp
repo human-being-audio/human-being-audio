@@ -2,6 +2,7 @@
 #include "ap/ui/editor.h"
 
 #include "panels.h"
+#include "pictures.h"
 
 #include <hba/kit/shell.h>
 
@@ -24,9 +25,10 @@ int sourcePage(int source) {
 
 struct Editor::Impl final {
     Impl(Model& model, std::function<void()> showAbout)
-        : context(model), shell(context, kW, static_cast<float>(kDefaultHeight)),
-          topBar(context, topBarConfig(context, std::move(showAbout))), stage(makeStage(context)),
-          deck(makeDeck(context)), macroBar(makeMacroBar(context)) {
+        : context(model), pictured(std::make_shared<Pictured>(context)),
+          shell(context, kW, static_cast<float>(kDefaultHeight)),
+          topBar(context, topBarConfig(context, std::move(showAbout))), stage(makeStage(context, pictured)),
+          deck(makeDeck(context, pictured)), macroBar(makeMacroBar(context)) {
         shell.place(&topBar, kTopBar);
         shell.place(stage.get(), kStage);
         shell.place(deck.get(), kDeck);
@@ -67,6 +69,7 @@ struct Editor::Impl final {
     }
 
     Context context;
+    std::shared_ptr<Pictured> pictured;
     hba::kit::Shell shell;
     hba::kit::TopBar topBar;
     std::unique_ptr<Panel> stage, deck;

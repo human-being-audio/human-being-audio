@@ -303,6 +303,8 @@ class ClipStage {
             directEnv_[ur] = 1.0;
         }
         regionMask_.fill(1.0e-6);
+        regionMaskPow_.fill(1.0);
+        cachedMaskExpo_ = -1.0;
         barkHeadroomDb_.fill(24.0f);
         shaveDb_ = 0.0;
         shaveInEnv_ = 0.0;
@@ -315,6 +317,11 @@ class ClipStage {
         threshLin_ = std::max(hba::dsp::dbToGain(std::clamp(cfg.threshDb, -18.0, 0.0)), 0.05);
         invThresh_ = 1.0 / threshLin_;
         tiltCoefs_ = law::TiltCoefs::make(cfg.postTiltDb, sampleRate_);
+        const double expo = 0.75 * std::clamp(cfg.masking01, 0.0, 1.0);
+        if (std::abs(expo - cachedMaskExpo_) > 1.0e-6) {
+            cachedMaskExpo_ = expo;
+            refreshRegionMaskPow();
+        }
     }
 
     void process(double& left, double& right) noexcept CR_NONBLOCKING {
@@ -332,6 +339,7 @@ class ClipStage {
         if (bypassed) {
             if (!wasBypassed_) {
                 resetShaperState();
+                barkHeadroomDb_.fill(36.0f);
                 wasBypassed_ = true;
             }
             // Keep alignment lines synchronized when toggled off.
@@ -340,7 +348,8 @@ class ClipStage {
                 (void)nonPercAlignR_.process(rawR);
                 pushFirRing(rawL, rawR);
             }
-            barkErr_.processSample(0.0f, 0.0f);
+            if (barkErr_.processSample(0.0f, 0.0f))
+                barkHeadroomDb_.fill(36.0f);
             shaveInEnv_ *= (1.0 - shaveEnvRelCoef_);
             shaveOutEnv_ *= (1.0 - shaveEnvRelCoef_);
             shaveDb_ *= (1.0 - shaveRelCoef_);
@@ -375,8 +384,8 @@ class ClipStage {
             if (cfg_.mode == ClipMode::perceptual) {
                 processPerceptualDirect(rawL, rawR, wetL, wetR);
             } else {
-                wetL = law::evalClipTransfer(rawL, cfg_.mode, cfg_.driveDb, cfg_.threshDb, cfg_.knee01);
-                wetR = law::evalClipTransfer(rawR, cfg_.mode, cfg_.driveDb, cfg_.threshDb, cfg_.knee01);
+                wetL = law::evalClipTransferLinear(rawL, cfg_.mode, driveLin_, threshLin_, invThresh_, cfg_.knee01);
+                wetR = law::evalClipTransferLinear(rawR, cfg_.mode, driveLin_, threshLin_, invThresh_, cfg_.knee01);
                 if (cfg_.mode == ClipMode::warm) {
                     wetL = dcL_.process(wetL);
                     wetR = dcR_.process(wetR);
@@ -447,6 +456,13 @@ class ClipStage {
         regionMask_[1] = std::max(r1, 1.0e-14);
         regionMask_[2] = std::max(r2, 1.0e-14);
         regionMask_[3] = std::max(r3, 1.0e-14);
+        refreshRegionMaskPow();
+    }
+
+    void refreshRegionMaskPow() noexcept CR_NONBLOCKING {
+        const double expo = std::max(0.0, cachedMaskExpo_);
+        for (std::size_t r = 0; r < 4; ++r)
+            regionMaskPow_[r] = std::pow(regionMask_[r], expo) + 1.0e-12;
     }
 
     void refreshBarkHeadroom() noexcept CR_NONBLOCKING {
@@ -506,7 +522,6 @@ class ClipStage {
         const double sumL = regL[0] + regL[1] + regL[2] + regL[3];
         const double sumR = regR[0] + regR[1] + regR[2] + regR[3];
         const double maskAmt = std::clamp(cfg_.masking01, 0.0, 1.0);
-        const double expo = 0.75 * maskAmt;
         const double targetCeil = threshLin_;
 
         std::array<double, 4> req{1.0, 1.0, 1.0, 1.0};
@@ -520,8 +535,7 @@ class ClipStage {
             double wSum = 0.0;
             for (std::size_t r = 0; r < 4; ++r) {
                 const double contrib = std::max(0.0, sgn * reg[r]);
-                const double maskW = std::pow(regionMask_[r], expo) + 1.0e-12;
-                weights[r] = contrib * maskW;
+                weights[r] = contrib * regionMaskPow_[r];
                 wSum += weights[r];
             }
             if (wSum <= 1.0e-15)
@@ -590,7 +604,6 @@ class ClipStage {
         const double sumL = regL[0] + regL[1] + regL[2] + regL[3];
         const double sumR = regR[0] + regR[1] + regR[2] + regR[3];
         const double maskAmt = std::clamp(cfg_.masking01, 0.0, 1.0);
-        const double expo = 0.75 * maskAmt;
         std::array<double, 4> req{1.0, 1.0, 1.0, 1.0};
 
         const auto alloc = [&](double sum, const std::array<double, 4>& reg) noexcept CR_NONBLOCKING {
@@ -603,7 +616,7 @@ class ClipStage {
             double wSum = 0.0;
             for (std::size_t r = 0; r < 4; ++r) {
                 const double c = std::max(0.0, sgn * reg[r]);
-                w[r] = c * (std::pow(regionMask_[r], expo) + 1.0e-12);
+                w[r] = c * regionMaskPow_[r];
                 wSum += w[r];
             }
             if (wSum <= 1.0e-15)
@@ -797,6 +810,8 @@ class ClipStage {
     double shaveEnvRelCoef_ = 0.0025;
     double shaveInEnv_ = 0.0;
     double shaveOutEnv_ = 0.0;
+    std::array<double, 4> regionMaskPow_{1.0, 1.0, 1.0, 1.0};
+    double cachedMaskExpo_ = -1.0;
 };
 
 } // namespace cr

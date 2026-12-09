@@ -14,6 +14,7 @@
 #include "sb/anatomy.h"
 
 #include <hba/core/note_name.h>
+#include <hba/core/value_text.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/hit.h>
 #include <hba/kit/mod.h>
@@ -512,11 +513,11 @@ class Stage final : public Panel {
 
         // The click: a flash at the start, at its tone.
         auto click = hba::kit::handleY(ctx.model, "Click", ParamId::clickTone);
-        click.place = [&ctx, time, hz, values](bool played) {
+        click.place = [this, &ctx, time, hz, values](bool played) {
             const Params p = paramsOf(values(played));
             const Articulation art = artOf(ctx, played);
-            return visage::Point{time().unit(static_cast<float>(anatomy::clickSeconds(p, art))),
-                                 hz.unit(static_cast<float>(anatomy::clickHz(p, art)))};
+            const auto [sec, freq] = cachedClick(p, art);
+            return visage::Point{time().unit(static_cast<float>(sec)), hz.unit(static_cast<float>(freq))};
         };
         // The handle sits at the click's energy centre (above Click Tone: the burst's spectrum tilts it), so the tone
         // stored is the one whose centre is under the pointer: clickHz rises with the tone, solved by bisection.
@@ -551,18 +552,19 @@ class Stage final : public Panel {
         };
         const auto& m = context_.model;
 
-        const double clickEnd = anatomy::clickSeconds(p, art);
-        if (s <= clickEnd * 1.5 && near(anatomy::clickHz(p, art), 0.4))
-            return "Click  " + hzText(anatomy::clickHz(p, art)) + "  the stick's first " + timeText(clickEnd);
+        const auto [clickEnd, clickFreq] = cachedClick(p, art);
+        if (s <= clickEnd * 1.5 && near(clickFreq, 0.4))
+            return "Click  " + hzText(clickFreq) + "  the stick's first " + timeText(clickEnd);
 
         const double pitch = anatomy::bodyPitchHz(p, s, art), bodyDb = anatomy::bodyLevelDb(p, s, art);
         if (bodyDb > kFloorDb && near(pitch, 0.12)) {
             const double dropEnd = valueOf(values, ParamId::pitchTime) * 0.001;
+            const std::string pitchLabel = hba::core::formatValueText(pitch, spec(ParamId::bodyHz).style());
             if (s < dropEnd)
-                return "Body  " + m.format(ParamId::bodyHz, static_cast<float>(pitch)) + "  falling from " +
-                       hzText(anatomy::bodyPitchHz(p, 0.0, art)) + " to its note by " + timeText(dropEnd);
-            return "Body  " + m.format(ParamId::bodyHz, static_cast<float>(pitch)) + "  " + dbText(bodyDb) +
-                   "  rings out by " + timeText(valueOf(values, ParamId::bodyDecay) * 0.001);
+                return "Body  " + pitchLabel + "  falling from " + hzText(anatomy::bodyPitchHz(p, 0.0, art)) +
+                       " to its note by " + timeText(dropEnd);
+            return "Body  " + pitchLabel + "  " + dbText(bodyDb) + "  rings out by " +
+                   timeText(valueOf(values, ParamId::bodyDecay) * 0.001);
         }
 
         const auto modes = anatomy::shellModes(p, m.sampleRate(), art);
@@ -574,7 +576,7 @@ class Stage final : public Panel {
                        " from the strike  rings " + timeText(end);
         }
 
-        const auto [lo, hi] = anatomy::wireBandHz(p, m.sampleRate(), art);
+        const auto [lo, hi] = cachedWireBand(p, m.sampleRate(), art);
         const double wireDb = anatomy::wireLevelDb(p, s, art);
         if (f >= lo && f <= hi && wireDb > kFloorDb) {
             const double duck = valueOf(values, ParamId::wireDuckMs) * 0.001;
@@ -603,8 +605,8 @@ class Stage final : public Panel {
     // cells (one textured quad, not twelve thousand rectangles), the layer in focus in the light; then the
     // grid and its labels over it, so they read over the loudest part of the hit.
     void paintGround(visage::Canvas& canvas, Graph& g) {
-        seconds_ = axisNow();
-        const Axis time{0.0f, seconds_, false, true};
+        const float seconds = axisNow();
+        const Axis time{0.0f, seconds, false, true};
         const Axis hz{Anatomy::kLowHz, Anatomy::kHighHz, true};
 
         const auto anatomy = context_.model.anatomy();
@@ -621,7 +623,7 @@ class Stage final : public Panel {
                 hba::kit::hit::paintHeat(canvas, g, time, layer(focus), a.seconds, ramp_);
             }
         }
-        hba::kit::drawGrid(canvas, g, time, timeLines(seconds_), hz, hba::kit::frequencyLines(30.0f, 20000.0f));
+        hba::kit::drawGrid(canvas, g, time, timeLines(seconds), hz, hba::kit::frequencyLines(30.0f, 20000.0f));
         const char* caption = focus == Anatomy::body    ? "The hit  \xc2\xb7  body"
                               : focus == Anatomy::shell ? "The hit  \xc2\xb7  shell"
                               : focus == Anatomy::wire  ? "The hit  \xc2\xb7  wire and click"
@@ -637,7 +639,9 @@ class Stage final : public Panel {
         const Params p = paramsOf(values);
         const Articulation art = artOf(context_, played);
         const double sr = context_.model.sampleRate();
-        const Axis time{0.0f, axisNow(), false, true};
+        if (!played && !anatomy_.held())
+            frozenAxis_ = axisSeconds(values);
+        const Axis time{0.0f, played ? axisNow() : frozenAxis_, false, true};
         const Axis hz{Anatomy::kLowHz, Anatomy::kHighHz, true};
         const Anatomy::Layer focus = focusLayer();
 
@@ -692,7 +696,7 @@ class Stage final : public Panel {
         }
         // The wire's band: its two edges, fading as it decays (the duck cuts into its start).
         {
-            const auto [lo, hi] = anatomy::wireBandHz(p, sr, art);
+            const auto [lo, hi] = cachedWireBand(p, sr, art);
             constexpr int kSteps = 48;
             for (int i = 0; i < kSteps; ++i) {
                 const float u0 = static_cast<float>(i) / kSteps, u1 = static_cast<float>(i + 1) / kSteps;
@@ -707,12 +711,37 @@ class Stage final : public Panel {
         }
         // The click: a short flash at its tone.
         {
+            const auto [clickSec, clickFreq] = cachedClick(p, art);
             const float x0 = g.toX(0.0f);
-            const float x1 = g.toX(time.unit(static_cast<float>(anatomy::clickSeconds(p, art))));
-            const float y = g.toY(hz.unit(static_cast<float>(anatomy::clickHz(p, art))));
+            const float x1 = g.toX(time.unit(static_cast<float>(clickSec)));
+            const float y = g.toY(hz.unit(static_cast<float>(clickFreq)));
             canvas.setColor(ink(Anatomy::wire, 1.0f));
             canvas.rectangle(x0, y - line, std::max(line, x1 - x0), 2.0f * line);
         }
+    }
+
+    std::pair<double, double> cachedWireBand(const Params& p, double sr, Articulation art) const {
+        const int color = p.choice(ParamId::wireColor);
+        const float tone = p[ParamId::wireTone];
+        if (!wireBandValid_ || color != wireBandColor_ || tone != wireBandTone_ || sr != wireBandSr_) {
+            wireBandCache_ = anatomy::wireBandHz(p, sr, art);
+            wireBandColor_ = color;
+            wireBandTone_ = tone;
+            wireBandSr_ = sr;
+            wireBandValid_ = true;
+        }
+        return wireBandCache_;
+    }
+
+    std::pair<double, double> cachedClick(const Params& p, Articulation art) const {
+        const float tone = p[ParamId::clickTone];
+        if (!clickValid_ || tone != clickToneCache_) {
+            clickSecCache_ = anatomy::clickSeconds(p, art);
+            clickHzCache_ = anatomy::clickHz(p, art);
+            clickToneCache_ = tone;
+            clickValid_ = true;
+        }
+        return {clickSecCache_, clickHzCache_};
     }
 
     // The stage's time axis: long enough for the next hit's longest layer, in steps; while a handle is held it keeps
@@ -730,8 +759,9 @@ class Stage final : public Panel {
         static constexpr std::array<const char*, 4> kArt{"Main", "Ghost", "Rim", "Roll"};
         char vel[16];
         std::snprintf(vel, sizeof vel, "%d", static_cast<int>(std::lround(v.lastVelocity * 127.0f)));
-        const std::string line = std::string(kArt[static_cast<std::size_t>(std::clamp(v.lastArticulation, 0, 3))]) +
-                                 " " + vel + "   " + context_.model.format(ParamId::bodyHz, v.lastFundamentalHz);
+        const std::string line =
+            std::string(kArt[static_cast<std::size_t>(std::clamp(v.lastArticulation, 0, 3))]) + " " + vel + "   " +
+            hba::core::formatValueText(static_cast<double>(v.lastFundamentalHz), spec(ParamId::bodyHz).style());
         hba::kit::text(canvas, context_, line, px(kAnatX + 72.0f), px(14.0f), px(360.0f), px(26.0f), 12.0f, 0.6f);
     }
 
@@ -780,9 +810,17 @@ class Stage final : public Panel {
     hba::kit::TextButton& autoAlign_;
     hba::kit::DragOut& out_;
     std::array<Smooth, kStationCount> stations_{};
-    float seconds_ = 1.0f;
     int hover_ = -1;
     float key_ = -1.0f;
+    mutable bool wireBandValid_ = false;
+    mutable int wireBandColor_ = -1;
+    mutable float wireBandTone_ = -1.0f;
+    mutable double wireBandSr_ = 0.0;
+    mutable std::pair<double, double> wireBandCache_{};
+    mutable bool clickValid_ = false;
+    mutable float clickToneCache_ = -1.0f;
+    mutable double clickSecCache_ = 0.0;
+    mutable double clickHzCache_ = 0.0;
 };
 
 } // namespace

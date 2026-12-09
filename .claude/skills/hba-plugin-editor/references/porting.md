@@ -16,8 +16,8 @@ Every product begun after the tiers were set was built on the kit from its first
 
 **Hue**: each product has one, an OKLCH hue (`kit::oklchArgb(h)` in the product's `ui/src/theme.h`, from
 `web/lib/catalog.ts` until it moves into `studio.json`). The kit's alert red sits at hue 28°: a product hue within
-about 20° of it (Strike Body's 24°) makes a real over and the product's selection look alike — raise it with the
-founder (the proposed hues on the family plan move Strike Body to 350°) rather than restyling the alert.
+about 20° of it makes a real over and the product's selection look alike (Strike Body moved from 24° to 350°) —
+raise any collision with the founder rather than restyling the alert.
 
 **Paired products** (Strike Body with Datum): design them together. Same parameter conventions, the same value
 parser in `modules/core`, the same words (voice modes, key modes, quality labels, export), shared pictures built
@@ -33,8 +33,8 @@ four built-in "macros" become ordinary performance parameters that preset macros
   `static_assert` both in core.
 - **Parameter conventions the kit reads** (get them right in the product's table, not in the adapter):
   - `ParamInfo::skew`: real = min + span·norm^skew, and 0 means logarithmic (`hba::core::param_math`). JUCE's
-    `NormalisableRange` skew is the inverse (norm = lin^skew). Strike Body, Datum, Torus Glide and Prism Vein use
-    JUCE's — converting them is part of the port; copying their skew into `ParamInfo` mis-scales every tape.
+    `NormalisableRange` skew is the inverse (norm = lin^skew): never copy a JUCE skew factor directly into
+    `ParamInfo::skew` or every tape will be mis-scaled.
   - `"%"` is a 0..1 value shown ×100 (as are unit-less −1..1 balances). A product storing 0..100 converts.
   - Log for frequencies and times that span decades (skew 0); linear in semitones for tuning; degrees for
     phase, wrapping.
@@ -59,8 +59,8 @@ four built-in "macros" become ordinary performance parameters that preset macros
   hit.
 - **Modulators fit the instrument.** Sustained instruments: LFOs and drawn curves, envelopes. Drums: one-shot
   drawn envelopes per hit, velocity, note, random per hit, macros — an LFO only where it plays a role (rolls).
-  The modulator engine is still product-local (`<ns>/modulators.h` in nine products, and Continuum's, Bench's
-  and Lineage's are identical apart from the namespace); lift it into `hba_dsp` rather than copying it again.
+  Use the shared Motion engine in `modules/core/include/hba/core/motion.h` and `hba::dsp::laneConfigs` rather
+  than copying per-product modulator glue.
 - **An offline renderer** (`tools/<p>-render --preset P --out W [--phrase …]`) that reads presets (including
   macro values) and renders a fixed length: the preset audit, library fingerprints and engine tests all use
   it. Library prints of a one-shot read its start (`kit::measurePrint(…, PrintFrom::start)`): the last 4096
@@ -161,7 +161,7 @@ that is not a `Graph` explains itself with `kit::drawDescription`.
 - The kit is shared: after a kit change, run every kit product's ctest (`ctest --preset dev` in each; the
   `ui.*` cases are their scripts) and look at a shot of each page that changed.
 - A product's engine and presets have other readers: `factory/showcase/clips_<product>.cpp` (CI builds it
-  against the eight `SHOWCASE_PRODUCTS` engines) and the website's `npm test` in `web/` (preset counts, quoted code).
+  against the nine `SHOWCASE_PRODUCTS` engines) and the website's `npm test` in `web/` (preset counts, quoted code).
 - Root-owned copies in `/Library/Audio/Plug-Ins` shadow a user install of the same plug-in; `auval -a` shows
   which one is registered (see `verify.md`).
 - `hba::host::makeParameterLayout` hands each format and parse lambda its own *copy* of the spec: find the parameter

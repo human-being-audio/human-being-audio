@@ -130,7 +130,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     void parameterChanged(const juce::String& id, float value) override;
     void timerCallback() override;
     SculptBake currentBake() const { return sculptBakeAtMacros(values_.snapshot(), matrix.routes()); }
-    void prepareEngine();
+    void prepareEngine(bool rebuildUserAudio = true);
     Transport readTransport(int numSamples);
     void handleMidi(const juce::MidiMessage& message) noexcept;
     void advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed);

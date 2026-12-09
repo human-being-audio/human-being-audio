@@ -28,7 +28,6 @@ struct Visuals {
     float gainReductionDb = 0.0f;
     bool sounding = false;
 
-    double bpm = 172.0;
     double sampleRate = 48000.0;
     int fftSize = 2048;
     int latencySamples = 3072;
@@ -57,6 +56,8 @@ struct Visuals {
     float subCorr = 1.0f;
 
     std::array<float, kModCount> modPhases{};
+    std::array<hba::dsp::LaneTime, kModCount> modTimes{};
+    std::array<double, kModCount> modClocks{};
     std::array<float, kModSourceCount> sourceValues{};
     std::array<float, kModDestCount> playedDests{};
     std::array<float, kModSlotCount> routeLevels{};

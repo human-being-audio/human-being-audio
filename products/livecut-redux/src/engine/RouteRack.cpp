@@ -40,12 +40,14 @@ void RouteRack::reset() noexcept HBA_NONBLOCKING {
 }
 
 void RouteRack::setParameters(const RouteParameters& p) noexcept HBA_NONBLOCKING {
-    for (auto& lane : lanes)
-    {
-        lane.impact.setParameters (p.impact);
-        lane.frequency.setParameters (p.frequency);
-        lane.resonator.setParameters (p.resonator);
-    }
+    auto apply = [&](Lane& lane) noexcept HBA_NONBLOCKING {
+        lane.impact.setParameters(p.impact);
+        lane.frequency.setParameters(p.frequency);
+        lane.resonator.setParameters(p.resonator);
+    };
+    apply(lanes[active]);
+    if (fading)
+        apply(lanes[1 - active]);
 }
 
 void RouteRack::requestRoute(EffectRoute route) noexcept HBA_NONBLOCKING {

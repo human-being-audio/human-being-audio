@@ -3,10 +3,7 @@
 
 #include "sb/performance.h"
 
-#include <hba/core/mutate.h>
-
 #include <cmath>
-#include <vector>
 
 namespace sb {
 
@@ -190,26 +187,6 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
     }
 
     return {name, p};
-}
-
-Params mutateParams(const Params& base, std::mt19937& rng) {
-    std::vector<ParamId> marked;
-    std::vector<hba::core::MutateSlot> slots;
-    for (const ParamSpec& s : kParams) {
-        if (s.mutate <= 0.0f)
-            continue;
-        const bool continuous = s.kind == ParamKind::continuous;
-        marked.push_back(s.id);
-        slots.push_back({toNormalised(s, base.real(s.id)), s.mutate,
-                         continuous ? 0 : static_cast<int>(std::lround(s.max - s.min)) + 1});
-    }
-    const auto drawn =
-        hba::core::drawMutation(slots, hba::core::kMutateDefaultAmount, static_cast<std::uint32_t>(rng()));
-    Params p = base;
-    for (std::size_t k = 0; k < marked.size(); ++k)
-        if (drawn[k] != slots[k].position)
-            p.set(marked[k], fromNormalised(spec(marked[k]), drawn[k]));
-    return p;
 }
 
 } // namespace sb

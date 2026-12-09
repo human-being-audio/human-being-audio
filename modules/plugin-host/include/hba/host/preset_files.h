@@ -284,6 +284,9 @@ inline PresetSaveResult importUserPreset(const std::filesystem::path& folder, st
     namespace fs = std::filesystem;
     PresetSaveResult result;
     result.name = trimPresetName(name);
+    const auto stem = presetFileStem(result.name);
+    if (result.name.empty() || stem.empty())
+        return writeUserPreset(folder, result.name, {}, false); // the same refusal a save gives
     const auto named = withPresetName(text, result.name);
     if (detail::parseObject(text).is_null() || !reads || !reads(named)) {
         result.status = PresetSaveStatus::writeFailed;
@@ -291,8 +294,7 @@ inline PresetSaveResult importUserPreset(const std::filesystem::path& folder, st
         result.reason = "What was read is not a preset this plug-in can open.";
         return result;
     }
-    const auto stem = presetFileStem(result.name);
-    if (replace && !stem.empty()) {
+    if (replace) {
         const auto target = folder / utf8Path(stem + ".json");
         std::error_code ec;
         if (fs::exists(fs::symlink_status(target, ec)) && !detail::trashForReplace(target, trash, result))

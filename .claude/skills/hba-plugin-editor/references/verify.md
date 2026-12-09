@@ -36,11 +36,14 @@ line, coordinates in design pixels (1280×800):
 | command | does |
 |---|---|
 | `focus F [TAB]` | show a deck page. Valence: 0 source, 1 filter 1, 2 saturate, 3 filter 2, 4 space, 5 output, 6 motion (tab 0–5: env A, env F, LFO 1, LFO 2, matrix, responses), 7 library. Tract Form: 0–7 the stations, 8 motion (tab 0–5 modulators, 6 matrix, 7 responses), 9 library. Ligature: 0 perform, 1 section, 2 bridge, 3 harmony, 4–7 chords/bass/melody/arp, 8 groove, 9 motion (tab 0–1 modulators, 2 matrix, 3 responses), 10 library |
-| `move/down/drag/up X Y`, `dbl X Y`, `wheel X Y D` | pointer events |
+| `move/down/drag/up X Y`, `dbl X Y`, `wheel X Y D`, `hover X Y [MS]` | pointer events and timed hover (tooltips) |
 | `shift 0/1`, `alt 0/1`, `right 0/1` | modifiers / right button for the events that follow |
+| `key NAME` | key press (`F2`, `Delete`, `Backspace`, `Return`, `Escape`, `Tab`, `Space`, `Left`/`Right`/`Up`/`Down`) |
+| `choose OPTION`, `offers OPTION`, `greyed OPTION`, `lacks OPTION`, `dismiss` | inspect, pick from, or dismiss the open popup menu |
 | `type TEXT` | types into the open text field (or the first visible one) and presses Return |
+| `cc CC VALUE` | deliver a MIDI CC message (MIDI learn testing) |
 | `param KEY VALUE`, `print KEY` | set / print a parameter |
-| `expect KEY VALUE [TOL]` | fail the script unless KEY holds VALUE: a parameter's key, or a route's `route.N.amount`, `.source`, `.dest`, `.points` (its response's breakpoints), `.at.X` (its response at X across); a drawn curve's `curve.N.points`, `.played`, `.at.X`; the player's `shapes.user`, `shapes.favourites` — N counts from 1. A product adds keys of its own through `ScriptHooks::value` (Ligature: `section.1.tonic`, `chord.1.2.beats`, `groove.1.6`, `part.2.mute`, `pins`, `undo`) |
+| `expect KEY VALUE [TOL]` | fail the script unless KEY holds VALUE: a parameter's key, or a route's `route.N.amount`, `.source`, `.dest`, `.points` (its response's breakpoints), `.at.X` (its response at X across); a drawn curve's `curve.N.points`, `.played`, `.at.X`; `shapes.user`, `shapes.favourites`; `presets.*`, `tip.*`, `learn.*`, `render`, `mpe` — N counts from 1. A product adds keys of its own through `ScriptHooks::value` (Ligature: `section.1.tonic`, `chord.1.2.beats`, `groove.1.6`, `part.2.mute`, `pins`, `undo`) |
 | `note on/off`, `tick N`, `wait MS`, `time N`, `still N` | sound, advance frames, wait for workers, measure ms per frame, fail if any of N idle frames redraws (naming what did) |
 | `size PERCENT` | show the editor at that size, as the size menu does (`size 80`: what a 1366×768 screen opens); coordinates stay in design pixels |
 | `shot FILE` | capture a 2560×1600 PNG (at 100 %) |
@@ -48,8 +51,7 @@ line, coordinates in design pixels (1280×800):
 It prints `gestures open at end: N` and exits non-zero if N > 0. The language is the kit's (`hba/kit/script.h`,
 run by `hba::kit::runScript` over the kit `Shell`), so every kit product's harness speaks it. Keep the scripts in
 `tests/ui/scripts/`: each is registered as a ctest case run with `--no-shots` (it still draws every `shot`, but
-encoding PNGs is the slow part), so the gestures you built stay tested. Run one with shots to look at it. The harness cannot deliver
-native key events or open popup menus for picking — test menu actions in Live, and say so.
+encoding PNGs is the slow part), so the gestures you built stay tested. Run one with shots to look at it. The harness exercises kit keys and popup menus off-screen; OS/DAW-level native key pass-through and host window interactions still need a check in Live.
 
 Working out coordinates for a script: the deck starts at y = 467 (the stage above it at 56, the macro bar at
 748); a deck page's own coordinates are design pixels from there. A `Graph`'s plot is its bounds less its
@@ -103,7 +105,7 @@ python3 $LLVM/git-clang-format --binary $LLVM/clang-format --diff HEAD -- produc
 
 Other products' tests exercise the shared modules — run a search for their tests of anything shared you touched
 (`grep -rn <symbol> products/*/tests`). A product's engine and presets are also read by
-`factory/showcase/clips_<product>.cpp` (CI builds it against the eight `SHOWCASE_PRODUCTS` engines: `cmake -S factory/showcase -B
+`factory/showcase/clips_<product>.cpp` (CI builds it against the nine `SHOWCASE_PRODUCTS` engines: `cmake -S factory/showcase -B
 factory/showcase/build -G Ninja -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"`) and by the website's `npm test` in `web/`.
 Transient CI failures (a dependency download returning HTTP 618) are not code problems; the next push re-runs them.
 

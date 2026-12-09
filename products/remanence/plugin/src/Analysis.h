@@ -27,9 +27,11 @@ class Analysis {
     static constexpr int kQueueSize = 1 << 15;
     static constexpr int kHistorySize = 1 << 15;
     static constexpr int kFftOrder = 12;
+    using PeakAnalyzer = hba::host::StereoAnalyzerBase<2, kQueueSize, 4, 2, 1>;
     using Analyzer = hba::host::StereoAnalyzerBase<2, kQueueSize, kHistorySize, kFftOrder, ui::Visuals::kSpectrumBands>;
 
-    Analyzer in_, out_;
+    PeakAnalyzer in_;
+    Analyzer out_;
     hba::host::TelemetryChannel<TelemetrySnapshot> telemetry_;
     std::atomic<double> sampleRate_{48000.0};
     std::atomic<int> latency_{0};

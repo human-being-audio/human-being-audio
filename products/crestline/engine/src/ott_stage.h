@@ -44,7 +44,9 @@ class OttStage {
         sampleRate_ = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         lastLoHz_ = -1.0;
         lastHiHz_ = -1.0;
-        updateFilters(160.0, 2600.0);
+        lastFirLoHz_ = -1.0;
+        lastFirHiHz_ = -1.0;
+        updateFilters(160.0, 2600.0, true);
         reset();
     }
 
@@ -59,13 +61,12 @@ class OttStage {
         staticGainDb_.fill(0.0);
         gainDb_.fill(0.0);
         bandDb_.fill(-90.0);
-        gainSmooth_.fill(1.0);
     }
 
     void updateConfig(const OttConfig& cfg) noexcept CR_NONBLOCKING {
         cfg_ = cfg;
         const auto [lo, hi] = law::clampCrossovers(cfg.lowXoverHz, cfg.highXoverHz, sampleRate_);
-        updateFilters(lo, hi);
+        updateFilters(lo, hi, cfg.linearPhase);
 
         const double dt = 1.0 / sampleRate_;
         staticSmoothCoef_ = hba::dsp::onePoleCoef(0.008, dt);
@@ -111,11 +112,9 @@ class OttStage {
                 const double lvl = 0.5 * (centerL * centerL + centerR * centerR);
                 for (std::size_t b = 0; b < 3; ++b) {
                     envSq_[b] += rmsCoef_[b] * (lvl * 0.333333333333 - envSq_[b]);
-                    bandDb_[b] = envSq_[b] > 1.0e-12 ? std::max(10.0 * std::log10(2.0 * envSq_[b]), -90.0) : -90.0;
                     dynGainDb_[b] = 0.0;
                     staticGainDb_[b] = 0.0;
                     gainDb_[b] = 0.0;
-                    gainSmooth_[b] = 1.0;
                 }
                 left = centerL;
                 right = centerR;
@@ -164,11 +163,9 @@ class OttStage {
                 for (std::size_t b = 0; b < 3; ++b) {
                     const double p = 0.5 * (bandL[b] * bandL[b] + bandR[b] * bandR[b]);
                     envSq_[b] += rmsCoef_[b] * (p - envSq_[b]);
-                    bandDb_[b] = envSq_[b] > 1.0e-12 ? std::max(10.0 * std::log10(2.0 * envSq_[b]), -90.0) : -90.0;
                     dynGainDb_[b] = 0.0;
                     staticGainDb_[b] = 0.0;
                     gainDb_[b] = 0.0;
-                    gainSmooth_[b] = 1.0;
                 }
                 // Exact dry bypass at resting 0% Depth & 0 dB gains so Direct mode also nulls to < -140 dB.
                 return;
@@ -199,7 +196,6 @@ class OttStage {
             staticGainDb_[ub] += staticSmoothCoef_ * (staticTargetDb - staticGainDb_[ub]);
             gainDb_[ub] = dynGainDb_[ub] + staticGainDb_[ub];
             const double gLin = hba::dsp::dbToGain(gainDb_[ub]);
-            gainSmooth_[ub] = gLin;
 
             outL += bandL[ub] * gLin;
             outR += bandR[ub] * gLin;
@@ -209,26 +205,36 @@ class OttStage {
         right = outR;
     }
 
+    void refreshBandDb() noexcept CR_NONBLOCKING {
+        for (std::size_t b = 0; b < 3; ++b)
+            bandDb_[b] = envSq_[b] > 1.0e-12 ? std::max(10.0 * std::log10(2.0 * envSq_[b]), -90.0) : -90.0;
+    }
     const std::array<double, 3>& bandDb() const noexcept CR_NONBLOCKING { return bandDb_; }
     const std::array<double, 3>& gainDb() const noexcept CR_NONBLOCKING { return gainDb_; }
     const std::array<double, law::kFirOttTaps>& firLoKernel() const noexcept CR_NONBLOCKING { return firLo_; }
     const std::array<double, law::kFirOttTaps>& firHiKernel() const noexcept CR_NONBLOCKING { return firHi_; }
 
   private:
-    void updateFilters(double loHz, double hiHz) noexcept CR_NONBLOCKING {
-        if (std::abs(loHz - lastLoHz_) < 0.05 && std::abs(hiHz - lastHiHz_) < 0.05)
-            return;
-        lastLoHz_ = loHz;
-        lastHiHz_ = hiHz;
-        cLo_ = hba::dsp::butterworth(loHz, sampleRate_);
-        cHi_ = hba::dsp::butterworth(hiHz, sampleRate_);
-        law::designBlackmanHarrisLowpass<law::kFirOttHalf>(firLo_, loHz, sampleRate_);
-        law::designBlackmanHarrisLowpass<law::kFirOttHalf>(firHi_, hiHz, sampleRate_);
+    void updateFilters(double loHz, double hiHz, bool linearPhase) noexcept CR_NONBLOCKING {
+        if (std::abs(loHz - lastLoHz_) >= 0.05 || std::abs(hiHz - lastHiHz_) >= 0.05) {
+            lastLoHz_ = loHz;
+            lastHiHz_ = hiHz;
+            cLo_ = hba::dsp::butterworth(loHz, sampleRate_);
+            cHi_ = hba::dsp::butterworth(hiHz, sampleRate_);
+        }
+        if (linearPhase && (std::abs(loHz - lastFirLoHz_) >= 0.05 || std::abs(hiHz - lastFirHiHz_) >= 0.05)) {
+            lastFirLoHz_ = loHz;
+            lastFirHiHz_ = hiHz;
+            law::designBlackmanHarrisLowpass<law::kFirOttHalf>(firLo_, loHz, sampleRate_);
+            law::designBlackmanHarrisLowpass<law::kFirOttHalf>(firHi_, hiHz, sampleRate_);
+        }
     }
 
     double sampleRate_ = 48000.0;
     double lastLoHz_ = -1.0;
     double lastHiHz_ = -1.0;
+    double lastFirLoHz_ = -1.0;
+    double lastFirHiHz_ = -1.0;
     OttConfig cfg_{};
 
     hba::dsp::SvfCoefs cLo_{};
@@ -252,7 +258,6 @@ class OttStage {
     std::array<double, 3> dynGainDb_{0.0, 0.0, 0.0};
     std::array<double, 3> staticGainDb_{0.0, 0.0, 0.0};
     std::array<double, 3> gainDb_{0.0, 0.0, 0.0};
-    std::array<double, 3> gainSmooth_{1.0, 1.0, 1.0};
 };
 
 } // namespace cr

@@ -292,16 +292,6 @@ class ResponseView {
         }
     }
 
-    // The measured response at `hz` in the plot's units (0 at the bottom, 1 at the top), for a handle
-    // that sits on the curve.
-    float unitAt(float hz) const {
-        const float at = std::clamp(hzToSpec(hz), 0.0f, 1.0f) * static_cast<float>(kColumns - 1);
-        const auto i = static_cast<std::size_t>(std::min(static_cast<int>(at), kColumns - 2));
-        const float f = at - static_cast<float>(i);
-        const float db = db_[i] * (1.0f - f) + db_[i + 1] * f;
-        return std::clamp((db - kBottomDb) / (kTopDb - kBottomDb), 0.0f, 1.0f);
-    }
-
     // The response as set (cutoff and resonance as the controls hold them, not as modulation plays them) at
     // the cutoff, in plot units: one bin of the same eased impulse response the curve is measured from, so
     // the handle sits on the curve wherever nothing moves the filter, and stays put while something does.

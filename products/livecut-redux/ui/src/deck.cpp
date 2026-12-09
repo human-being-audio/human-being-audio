@@ -316,7 +316,7 @@ std::unique_ptr<Page> cutPage(Context& ctx, Procedure procedure) {
             const Rows rows = rowsOf(ctx, Procedure::rush, 2);
             const auto& r = *rows.reports[0];
             const float upBeat = static_cast<float>(r.unitsPerBar) / std::max(0.5f, r.beatsPerBar);
-            const float intoBar = std::fmod(u.x * rows.units, static_cast<float>(r.unitsPerBar));
+            const float intoBar = std::clamp(u.x * rows.units, 0.0f, static_cast<float>(r.unitsPerBar));
             ctx.model.set(ParamId::rollBeats,
                           std::clamp(std::round((static_cast<float>(r.unitsPerBar) - intoBar) / upBeat), 1.0f, 4.0f));
         };

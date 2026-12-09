@@ -236,7 +236,10 @@ inline bool drawLine(Curve& c, float x0, float y0, float x1, float y1) noexcept 
         if (gov >= 0 && std::abs(out.points[detail::at(gov)].x - (x1 + 1.0e-4f)) < 1.0e-5f) {
             end.segment = out.points[detail::at(gov)].segment;
             end.tension = out.points[detail::at(gov)].tension;
-            removePoint(out, gov);
+            if (out.count == 1)
+                out.count = 0; // removePoint keeps a sole point, while we are about to add x0 and end
+            else
+                removePoint(out, gov);
         }
     }
     addPoint(out, {x0, std::clamp(y0, -1.0f, 1.0f), 0.0f, Segment::line});

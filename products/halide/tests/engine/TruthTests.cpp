@@ -688,3 +688,69 @@ TEST_CASE("Adversarial deterministic DSP fuzz across all filters, routings, shap
         }
     }
 }
+
+TEST_CASE("Sustain pedal holds Envelope Motion lanes at sustain and releases them when lifted", "[engine]") {
+    hl::Engine eng;
+    eng.prepare(48000.0, 256);
+    eng.setOversamplingOverride(1);
+
+    hl::Params p;
+    p[hl::ParamId::mod1On] = 1.0f;
+    p[hl::ParamId::mod1Mode] = static_cast<float>(hl::ModMode::oneShot);
+    p[hl::ParamId::mod1Shape] = static_cast<float>(hl::ModShape::adsr);
+    p[hl::ParamId::mod1Rate] = 7.0f; // 1/4 beat = 1.0 quarter note in kLaneLengthQuarters
+    p[hl::ParamId::mod1Sustain] = 0.5f;
+    p[hl::ParamId::mod1Depth] = 1.0f;
+    p[hl::ParamId::ampRelease] = 2000.0f;
+
+    std::array<float, 256> l{}, r{};
+    hl::Expression expr{};
+    expr.sustain = true;
+    eng.noteOn(60, 0.85f, 1);
+
+    // Advance past the sustain point (0.5 quarters at 120 BPM = 0.25 s = 12000 samples) while key is held
+    for (int b = 0; b < 60; ++b)
+        eng.process(p, {120.0, static_cast<double>(b) * (256.0 / 24000.0), true}, expr, l.data(), r.data(), 256);
+
+    // Lift the key while CC64 sustain is still down: Envelope Motion lane must stay at sustain (not release yet)
+    eng.noteOff(60, 1);
+    for (int b = 0; b < 60; ++b)
+        eng.process(p, {120.0, 0.64 + static_cast<double>(b) * (256.0 / 24000.0), true}, expr, l.data(), r.data(), 256);
+    const float phaseWhileSustained = eng.telemetry().modPhases[0];
+    CHECK(phaseWhileSustained == Catch::Approx(0.5f).margin(0.05f));
+
+    // Lift CC64 sustain: Envelope Motion lane must now advance past sustain to the end of the cycle
+    expr.sustain = false;
+    for (int b = 0; b < 80; ++b)
+        eng.process(p, {120.0, 1.28 + static_cast<double>(b) * (256.0 / 24000.0), true}, expr, l.data(), r.data(), 256);
+    CHECK(eng.telemetry().modPhases[0] > 0.85f);
+}
+
+TEST_CASE("Motion telemetry modClock publishes the clock matching each lane's clock mode", "[engine]") {
+    hl::Engine eng;
+    eng.prepare(48000.0, 256);
+    eng.setOversamplingOverride(1);
+
+    hl::Params p;
+    p[hl::ParamId::mod1On] = 1.0f;
+    p[hl::ParamId::mod1Mode] = static_cast<float>(hl::ModMode::sync);
+    p[hl::ParamId::mod2On] = 1.0f;
+    p[hl::ParamId::mod2Mode] = static_cast<float>(hl::ModMode::freeRun);
+    p[hl::ParamId::mod3On] = 1.0f;
+    p[hl::ParamId::mod3Mode] = static_cast<float>(hl::ModMode::freeRetrig);
+    p[hl::ParamId::mod4On] = 1.0f;
+    p[hl::ParamId::mod4Mode] = static_cast<float>(hl::ModMode::retrig);
+
+    std::array<float, 256> l{}, r{};
+    // Let free clock advance for 0.5 s before triggering a note, with host transport at ppq = 4.0
+    for (int b = 0; b < 94; ++b)
+        eng.process(p, {120.0, 4.0, false}, {}, l.data(), r.data(), 256);
+
+    eng.noteOn(60, 0.85f, 1);
+    eng.process(p, {120.0, 10.0, true}, {}, l.data(), r.data(), 256);
+    const auto& tel = eng.telemetry();
+    CHECK(tel.modClock[0] == Catch::Approx(10.0).margin(0.02));
+    CHECK(tel.modClock[1] > 0.45);
+    CHECK(tel.modClock[2] < 0.05);
+    CHECK(tel.modClock[3] < 0.05);
+}

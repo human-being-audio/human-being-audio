@@ -422,3 +422,12 @@ TEST_CASE("laneConfigs reads every lane field from a product's parameters", "[ds
         CHECK(lane.rates.size() == kRates.size());
     }
 }
+
+TEST_CASE("drawLine spanning all existing points leaves no stray carry point past x1", "[dsp][motion]") {
+    Curve c = curves::square();
+    REQUIRE(curve_ops::drawLine(c, 0.0f, -0.5f, 0.8f, 0.5f));
+    CHECK(c.count == 2);
+    CHECK(evaluate(c, 0.0f) == Approx(-0.5f).margin(1e-5f));
+    CHECK(evaluate(c, 0.8f) == Approx(0.5f).margin(1e-5f));
+    CHECK(evaluate(c, 0.8002f) == Approx(0.5f).margin(0.01f));
+}

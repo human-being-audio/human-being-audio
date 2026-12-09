@@ -157,6 +157,16 @@ TEST_CASE("Processor state round-trips parameters, modulation via routes, macro 
 TEST_CASE("Mix Lock preserves Send/Return mix across preset loads, Undo, and A/B", "[plugin]") {
     auto proc = makeProcessor();
     rc::PluginModel model(*proc);
+    model.set(rc::ParamId::mix, 0.25f);
+    // Record an Undo snapshot holding mix = 0.25 and seed Slot B with mix = 0.25.
+    model.toggleAB(); // Slot B initialized to mix = 0.25
+    model.toggleAB(); // Back to Slot A
+    model.begin(rc::ParamId::curve);
+    model.set(rc::ParamId::curve, 0.9f);
+    model.end(rc::ParamId::curve);
+
+    // Now move mix to 0.55 and lock it: preset load, Undo (snapshot has 0.25), and A/B (Slot B has 0.25) must keep
+    // 0.55.
     model.set(rc::ParamId::mix, 0.55f);
     model.set(rc::ParamId::mixLock, 1.0f);
 
@@ -164,9 +174,6 @@ TEST_CASE("Mix Lock preserves Send/Return mix across preset loads, Undo, and A/B
     CHECK(model.get(rc::ParamId::mix) == Catch::Approx(0.55f));
     CHECK(model.get(rc::ParamId::mixLock) == Catch::Approx(1.0f));
 
-    model.begin(rc::ParamId::curve);
-    model.set(rc::ParamId::curve, 0.9f);
-    model.end(rc::ParamId::curve);
     model.undo();
     CHECK(model.get(rc::ParamId::mix) == Catch::Approx(0.55f));
 

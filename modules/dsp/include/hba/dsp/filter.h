@@ -226,8 +226,9 @@ struct FilterRate {
 
     static FilterRate make(double sampleRateHz) noexcept HBA_NONBLOCKING {
         FilterRate rate;
-        rate.sampleRate = sampleRateHz;
-        rate.hilbert = HilbertCoefs::make(sampleRateHz);
+        const double sr = std::isfinite(sampleRateHz) ? std::max(sampleRateHz, 8000.0) : 48000.0;
+        rate.sampleRate = sr;
+        rate.hilbert = HilbertCoefs::make(sr);
         return rate;
     }
 };

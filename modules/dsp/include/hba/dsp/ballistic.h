@@ -154,11 +154,94 @@ inline double integrateSegmentGl8(double uA, double uB, double durSec,
                                   const BallisticParams& p) noexcept HBA_NONBLOCKING {
     if (uB <= uA || durSec <= 0.0)
         return 0.0;
+    const double f0 = detail::clampHz(p.startHz);
+    const double f1 = detail::clampHz(p.targetHz);
+    const double ap = std::clamp(p.apex, 0.15, 0.85);
     const double span = uB - uA;
     double sum = 0.0;
-    for (std::size_t i = 0; i < detail::kGlNodes.size(); ++i)
-        sum += detail::kGlWeights[i] * ballisticDesiredRate(uA + span * detail::kGlNodes[i], p);
-    return sum * span * durSec;
+    switch (p.shape) {
+    case BallisticShape::accel: {
+        const double alpha = detail::warpExponent(p.curve);
+        const double ratio = f1 / f0;
+        const double invAp = 1.0 / ap;
+        for (std::size_t i = 0; i < detail::kGlNodes.size(); ++i) {
+            const double un = std::clamp(uA + span * detail::kGlNodes[i], 0.0, 1.0);
+            const double r = un >= ap ? f1 : f0 * std::pow(ratio, std::pow(std::clamp(un * invAp, 0.0, 1.0), alpha));
+            sum += detail::kGlWeights[i] * r;
+        }
+        return sum * span * durSec;
+    }
+    case BallisticShape::rebound: {
+        const double hold = std::clamp(1.0 - ap, 0.15, 0.85);
+        const double alpha = detail::warpExponent(p.curve);
+        const double ratio = f0 / f1;
+        const double invSpan = 1.0 / std::max(1.0 - hold, 1.0e-6);
+        for (std::size_t i = 0; i < detail::kGlNodes.size(); ++i) {
+            const double un = std::clamp(uA + span * detail::kGlNodes[i], 0.0, 1.0);
+            const double r =
+                un <= hold ? f1 : f1 * std::pow(ratio, std::pow(std::clamp((un - hold) * invSpan, 0.0, 1.0), alpha));
+            sum += detail::kGlWeights[i] * r;
+        }
+        return sum * span * durSec;
+    }
+    case BallisticShape::arc: {
+        double uRiseEnd = 0.39;
+        double uFallStart = 0.61;
+        arcCrestBounds(ap, uRiseEnd, uFallStart);
+        const double alpha = detail::warpExponent(p.curve);
+        const double riseRatio = f1 / f0;
+        const double fallRatio = f0 / f1;
+        const double invRise = 1.0 / uRiseEnd;
+        const double invFall = 1.0 / std::max(1.0 - uFallStart, 1.0e-6);
+        for (std::size_t i = 0; i < detail::kGlNodes.size(); ++i) {
+            const double un = std::clamp(uA + span * detail::kGlNodes[i], 0.0, 1.0);
+            double r = f1;
+            if (un < uRiseEnd)
+                r = f0 * std::pow(riseRatio, std::pow(std::clamp(un * invRise, 0.0, 1.0), alpha));
+            else if (un > uFallStart)
+                r = f1 * std::pow(fallRatio, std::pow(std::clamp((un - uFallStart) * invFall, 0.0, 1.0), alpha));
+            sum += detail::kGlWeights[i] * r;
+        }
+        return sum * span * durSec;
+    }
+    case BallisticShape::gravity: {
+        const bool reverse = (p.curve < -0.02);
+        const double gamma = 0.55 + 1.35 * std::abs(std::clamp(p.curve, -1.0, 1.0));
+        const double oneMinusRatio = 1.0 - f0 / f1;
+        if (!reverse) {
+            const double invAp = 1.0 / ap;
+            for (std::size_t i = 0; i < detail::kGlNodes.size(); ++i) {
+                const double un = std::clamp(uA + span * detail::kGlNodes[i], 0.0, 1.0);
+                double r = f1;
+                if (un < ap) {
+                    const double s = std::clamp(un * invAp, 0.0, 1.0);
+                    const double denom = 1.0 - oneMinusRatio * std::pow(s, gamma);
+                    r = detail::clampHz(f0 / std::max(denom, 1.0e-6));
+                }
+                sum += detail::kGlWeights[i] * r;
+            }
+        } else {
+            const double hold = std::clamp(1.0 - ap, 0.15, 0.85);
+            const double invSpan = 1.0 / std::max(1.0 - hold, 1.0e-6);
+            for (std::size_t i = 0; i < detail::kGlNodes.size(); ++i) {
+                const double un = std::clamp(uA + span * detail::kGlNodes[i], 0.0, 1.0);
+                double r = f1;
+                if (un > hold) {
+                    const double s = std::clamp(1.0 - (un - hold) * invSpan, 0.0, 1.0);
+                    const double denom = 1.0 - oneMinusRatio * std::pow(s, gamma);
+                    r = detail::clampHz(f0 / std::max(denom, 1.0e-6));
+                }
+                sum += detail::kGlWeights[i] * r;
+            }
+        }
+        return sum * span * durSec;
+    }
+    case BallisticShape::stutter: {
+        const double r = ballisticDesiredRate(uA, p);
+        return r * span * durSec;
+    }
+    }
+    return f1 * span * durSec;
 }
 
 // Piecewise-exact 8-point Gauss-Legendre integral of ballisticDesiredRate over [uA, uB],
@@ -195,7 +278,8 @@ inline double integrateBallisticRate(double uA, double uB, double durSec,
 class BallisticSolver {
   public:
     void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
-        sampleRate_ = std::max(sampleRate, 8000.0);
+        sampleRate_ = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
+        alphaSmooth_ = 1.0 - std::exp(-1.0 / (0.012 * sampleRate_));
         reset();
     }
 
@@ -252,18 +336,22 @@ class BallisticSolver {
         if (!active_)
             return out;
 
-        const double alphaSmooth = 1.0 - std::exp(-1.0 / (0.012 * sampleRate_));
         const double targetCurve = std::clamp(liveParams.curve, -1.0, 1.0);
         const double targetApex = std::clamp(liveParams.apex, 0.15, 0.85);
         const double targetStart = detail::clampHz(liveParams.startHz);
         const double targetPitch = detail::clampHz(liveParams.targetHz);
 
-        curveSmooth_ += (targetCurve - curveSmooth_) * alphaSmooth;
-        apexSmooth_ += (targetApex - apexSmooth_) * alphaSmooth;
-        startHzSmooth_ += (targetStart - startHzSmooth_) * alphaSmooth;
-        targetHzSmooth_ += (targetPitch - targetHzSmooth_) * alphaSmooth;
+        curveSmooth_ += (targetCurve - curveSmooth_) * alphaSmooth_;
+        apexSmooth_ += (targetApex - apexSmooth_) * alphaSmooth_;
+        startHzSmooth_ += (targetStart - startHzSmooth_) * alphaSmooth_;
+        targetHzSmooth_ += (targetPitch - targetHzSmooth_) * alphaSmooth_;
 
         BallisticParams eff = liveParams;
+        const bool shapeChanged = (eff.shape != lastShape_);
+        if (shapeChanged) {
+            lastShape_ = eff.shape;
+            reverseGravity_ = (eff.shape == BallisticShape::gravity && curveSmooth_ < -0.02);
+        }
         eff.curve = curveSmooth_;
         // Keep gravity launch direction latched for the duration of a phrase so a live bend
         // never flips acceleration into deceleration mid-flight.
@@ -281,18 +369,13 @@ class BallisticSolver {
 
         if (eff.shape == BallisticShape::stutter) {
             const double desired = ballisticDesiredRate(u, eff);
-            stutterHzSmooth_ += (desired - stutterHzSmooth_) * alphaSmooth;
+            stutterHzSmooth_ += (desired - stutterHzSmooth_) * alphaSmooth_;
             instHz = stutterHzSmooth_;
             targetHits_ = static_cast<int>(std::max<long long>(1, std::llround(instHz * durSec)));
         } else {
-            const bool shapeChanged = (eff.shape != lastShape_);
             const bool bendMoved =
                 std::abs(targetCurve - lastTargetCurve_) > 0.025 || std::abs(targetApex - lastTargetApex_) > 0.02 ||
                 std::abs(targetPitch - lastTargetHz_) > 0.15 || std::abs(targetStart - lastStartHz_) > 0.15;
-            if (shapeChanged) {
-                lastShape_ = eff.shape;
-                reverseGravity_ = (eff.shape == BallisticShape::gravity && eff.curve < -0.02);
-            }
             if (shapeChanged || bendMoved) {
                 solveTargets(eff, false);
                 lastTargetCurve_ = targetCurve;
@@ -484,6 +567,7 @@ class BallisticSolver {
     }
 
     double sampleRate_ = 48000.0;
+    double alphaSmooth_ = 1.0 - std::exp(-1.0 / (0.012 * 48000.0));
     bool active_ = false;
     std::int64_t frame_ = 0;
     std::int64_t totalFrames_ = 1;
@@ -527,7 +611,7 @@ inline BallisticPreview computeBallisticPreview(const BallisticParams& p, double
 
     for (int i = 0; i < BallisticPreview::kPoints; ++i) {
         const double u = static_cast<double>(i) / static_cast<double>(BallisticPreview::kPoints - 1);
-        const double rate = ballisticDesiredRate(u, p) * ((p.shape == BallisticShape::stutter) ? 1.0 : 1.0);
+        const double rate = ballisticDesiredRate(u, p);
         out.hz[static_cast<std::size_t>(i)] = static_cast<float>(rate);
         if (out.fusionCrossU < 0.0f && i > 0) {
             const float prev = out.hz[static_cast<std::size_t>(i - 1)];

@@ -32,8 +32,6 @@ struct PlayPosition {
     int barInPattern = 0;     // absBar mod the pattern's bars
     int stepInBar = 0;        // 0..15
     bool fillLive = false;    // this bar plays its fill
-    int repeatStartStep = -1; // step in the pattern where the Repeat window starts; -1 when Repeat is not engaged
-    double repeatBeats = 0.0; // length of the Repeat window in beats
     // The Density and Dynamics the drums resolve with: the parameters, or the Density pad's X and Y while it is held.
     // The grid and ribbon resolve with these, so they show what plays.
     float density = 0.5f;

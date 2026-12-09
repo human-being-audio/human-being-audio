@@ -63,11 +63,6 @@ float textWidth(const Context& context, std::string_view s, float designSize, We
     return font(context, designSize, weight).stringWidth(visage::String::convertToUtf32(std::string(s)));
 }
 
-float tabularWidth(const Context& context, std::string_view s, float designSize, Weight weight) {
-    const auto text32 = visage::String::convertToUtf32(std::string(s));
-    return eachTabular(font(context, designSize, weight), text32, [](char32_t, float, float) {});
-}
-
 float tabular(visage::Canvas& canvas, const Context& context, std::string_view s, float x, float y, float h,
               float designSize, float alpha, Weight weight, visage::Font::Justification just, float w, unsigned argb) {
     const auto text32 = visage::String::convertToUtf32(std::string(s));

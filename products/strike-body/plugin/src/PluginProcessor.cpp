@@ -57,13 +57,11 @@ PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       state(*this, nullptr, "StrikeBody", makeParameterLayout()), curves(state, defaultModCurves()), matrix(state),
       presets(state, curves, matrix), values_(state) {
-    for (const auto& s : paramSpecs())
-        state.addParameterListener(std::string(s.key), this);
+    state.addParameterListener(kQualityId, this);
 }
 
 PluginProcessor::~PluginProcessor() {
-    for (const auto& s : paramSpecs())
-        state.removeParameterListener(std::string(s.key), this);
+    state.removeParameterListener(kQualityId, this);
     cancelPendingUpdate();
 }
 
@@ -85,8 +83,8 @@ void PluginProcessor::prepareEngine() {
 // here: PluginModel makes it stale once what is set has moved on and held still.
 void PluginProcessor::parameterChanged(const juce::String& id, float) {
     if (id == kQualityId) {
-        if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
-            mm != nullptr && mm->isThisTheMessageThread())
+        const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+        if (mm == nullptr || mm->isThisTheMessageThread())
             handleAsyncUpdate();
         else
             triggerAsyncUpdate();
@@ -239,6 +237,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     curves.reloadFromState();
     matrix.reloadFromState();
     presets.reloadFromState();
+    bouncer.invalidate();
     history = {};
 }
 

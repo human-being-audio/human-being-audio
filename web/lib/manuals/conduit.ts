@@ -1,6 +1,7 @@
 // Conduit's manual: its pages and every parameter, as products/conduit's code makes them
 // (core/include/cd, engine/src/engine.cpp, engine/include/cd/field_bus.h, ui/src, plugin/src).
 import type { ProductManual } from "../manuals.ts";
+import { ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
@@ -65,7 +66,7 @@ const manual: ProductManual = {
       title: "Master",
       body: [
         "Auto Makeup matches the processed sound’s level to the dry sound’s, smoothly, by up to about 6 dB either way. Mix then blends it with the dry sound. The post chain follows: POST FILTER (Lowpass, Bandpass, Highpass or Notch), the Tilt EQ pivoting at 1 kHz, Width and Output.",
-        "Monitor Key adds the Key to the output, after Output. Then the 4× True-Peak Limiter holds the peaks, between samples too, at Ceiling; the latency is the same with it on or off. QUALITY oversamples the drive 1×, 2× or 4×; at 1× Fast the spectral analysis is also shorter, which lowers the latency. ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step. Drag WAV renders at it too.",
+        `Monitor Key adds the Key to the output, after Output. Then the 4× True-Peak Limiter holds the peaks, between samples too, at Ceiling; the latency is the same with it on or off. QUALITY oversamples the drive 1×, 2× or 4×; at 1× Fast the spectral analysis is also shorter, which lowers the latency. ${ON_RENDER} Drag WAV renders at it too.`,
       ],
       sections: ["Master"],
     },

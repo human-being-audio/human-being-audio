@@ -13,8 +13,10 @@
 #include <hba/dsp/filter.h>
 #include <hba/kit/controls.h>
 #include <hba/kit/graph.h>
+#include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
 #include <hba/ui/accessible_controls.h>
+#include <hba/ui/controls.h>
 
 #include <algorithm>
 #include <array>
@@ -53,13 +55,26 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         setAcceptsKeystrokes(true);
         ctx_.live.push_back(this);
         syncTargetPolys(true);
+        addChipHotspots();
     }
 
     ~VoronoiCanvas() override {
+        if (dragging_) {
+            dragging_ = false;
+            ctx_.model.endPair(ParamId::cursorX, ParamId::cursorY);
+        }
         if (touching_ || heldTouch_)
             ctx_.model.setTouchPlay(false, 0.5f, 0.5f, 48, 0);
         ctx_.leaveTip(*this);
         std::erase(ctx_.live, static_cast<Live*>(this));
+    }
+
+    void resized() override {
+        layoutChips();
+        for (std::size_t i = 0; i < chipHotspots_.size(); ++i) {
+            const auto& c = chips_[i];
+            chipHotspots_[i]->setBounds(c.x, c.y, c.w, c.h);
+        }
     }
 
     void tick() override {
@@ -128,8 +143,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             hadGlow_ = (maxGlow > 0.0f);
         }
 
-        if (hoverAnim_.step(ctx_.dt, 0.06f))
-            dirty = true;
+        for (auto* hs : chipHotspotRow_)
+            hs->sync();
 
         Key k;
         k.add(ctx_.model.wiredKey());
@@ -545,6 +560,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
 
     void mouseMove(const visage::MouseEvent& e) override {
         hoverChip_ = chipAt(e.position.x, e.position.y);
+        if (hoverChip_ == 7)
+            ctx_.model.prepareWavBounce(false);
         if (hoverChip_ >= 0) {
             hoveredCell_ = -1;
             const char* tips[] = {
@@ -571,7 +588,6 @@ class VoronoiCanvas final : public visage::Frame, public Live {
     void mouseExit(const visage::MouseEvent&) override {
         hoverChip_ = -1;
         hoveredCell_ = -1;
-        hoverAnim_.target = 0.0f;
         ctx_.leaveTip(*this);
     }
 
@@ -580,6 +596,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         const int ci = chipAt(e.position.x, e.position.y);
         if (ci >= 0) {
             if (ci < 3) {
+                if (!e.isLeftButton())
+                    return;
                 ctx_.model.begin(ParamId::mapMode);
                 ctx_.model.set(ParamId::mapMode, static_cast<float>(ci));
                 ctx_.model.end(ParamId::mapMode);
@@ -588,7 +606,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                     touchChord_ = (touchChord_ + 1) % 4;
                     if (heldTouch_)
                         pushTouchState(true);
-                } else {
+                } else if (e.isLeftButton()) {
                     ctx_.model.begin(ParamId::touchPlay);
                     ctx_.model.set(ParamId::touchPlay, flagOf(ctx_, ParamId::touchPlay) ? 0.0f : 1.0f);
                     ctx_.model.end(ParamId::touchPlay);
@@ -598,18 +616,27 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                     touchChord_ = (touchChord_ + 1) % 4;
                     if (heldTouch_)
                         pushTouchState(true);
-                } else {
+                } else if (e.isLeftButton()) {
                     heldTouch_ = !heldTouch_;
                     pushTouchState(heldTouch_);
                 }
             } else if (ci == 5) {
+                if (!e.isLeftButton())
+                    return;
                 ctx_.model.begin(ParamId::freeze);
                 ctx_.model.set(ParamId::freeze, flagOf(ctx_, ParamId::freeze) ? 0.0f : 1.0f);
                 ctx_.model.end(ParamId::freeze);
             } else if (ci == 6) {
+                if (!e.isLeftButton())
+                    return;
                 ctx_.model.openSampleBrowser();
             } else if (ci == 7) {
-                ctx_.model.startWavDrag();
+                if (!e.isLeftButton())
+                    return;
+                wavPressed_ = true;
+                wavDragged_ = false;
+                wavPressPos_ = e.position;
+                ctx_.model.prepareWavBounce(false);
             }
             redraw();
             return;
@@ -629,6 +656,9 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             return;
         }
 
+        if (!e.isLeftButton() || dragging_)
+            return;
+
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(ParamId::cursorX, ParamId::cursorY);
             ctx_.model.set(ParamId::cursorX, specOf(ParamId::cursorX).def);
@@ -645,12 +675,34 @@ class VoronoiCanvas final : public visage::Frame, public Live {
     }
 
     void mouseDrag(const visage::MouseEvent& e) override {
+        if (wavPressed_ && !wavDragged_) {
+            if (ctx_.model.bounceState() == BounceState::ready &&
+                std::hypot(e.position.x - wavPressPos_.x, e.position.y - wavPressPos_.y) >= ctx_.px(5.0f)) {
+                wavDragged_ = true;
+                wavPressed_ = false;
+                redraw();
+#if defined(__linux__)
+                hba::ui::releasePointerForFileDrag(*this, e);
+#endif
+                ctx_.model.startWavDrag();
+            }
+            return;
+        }
         if (!dragging_)
             return;
         applyDragAt(e.position.x, e.position.y);
     }
 
-    void mouseUp(const visage::MouseEvent&) override {
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (wavPressed_) {
+            const bool click = !wavDragged_ && !e.isCancelled() && chipAt(e.position.x, e.position.y) == 7;
+            wavPressed_ = false;
+            wavDragged_ = false;
+            if (click)
+                ctx_.model.prepareWavBounce(true);
+            redraw();
+            return;
+        }
         if (!dragging_)
             return;
         dragging_ = false;
@@ -794,23 +846,76 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         redraw();
     }
 
+    void addChipHotspots() {
+        static constexpr std::array<const char*, 3> kMapNames{"Timbre map", "Pitch map", "Time map"};
+        chipHotspotRow_.reserve(8);
+        for (int i = 0; i < 8; ++i) {
+            auto nameFn = [this, i]() -> std::string {
+                if (i < 3)
+                    return std::string(kMapNames[static_cast<std::size_t>(i)]) +
+                           (choiceOf(ctx_, ParamId::mapMode) == i ? ", active" : "");
+                if (i == 3)
+                    return std::string("Touch play, ") + (flagOf(ctx_, ParamId::touchPlay) ? "on" : "off");
+                if (i == 4)
+                    return std::string("Hold latch, ") + (heldTouch_ ? "on" : "off");
+                if (i == 5)
+                    return std::string("Freeze cell, ") + (flagOf(ctx_, ParamId::freeze) ? "on" : "off");
+                if (i == 6)
+                    return "Load audio sample";
+                return ctx_.model.bounceState() == BounceState::ready ? "WAV stem, ready" : "Render WAV stem";
+            };
+            auto pressFn = [this, i] {
+                if (i < 3) {
+                    ctx_.model.begin(ParamId::mapMode);
+                    ctx_.model.set(ParamId::mapMode, static_cast<float>(i));
+                    ctx_.model.end(ParamId::mapMode);
+                } else if (i == 3) {
+                    ctx_.model.begin(ParamId::touchPlay);
+                    ctx_.model.set(ParamId::touchPlay, flagOf(ctx_, ParamId::touchPlay) ? 0.0f : 1.0f);
+                    ctx_.model.end(ParamId::touchPlay);
+                } else if (i == 4) {
+                    heldTouch_ = !heldTouch_;
+                    pushTouchState(heldTouch_);
+                } else if (i == 5) {
+                    ctx_.model.begin(ParamId::freeze);
+                    ctx_.model.set(ParamId::freeze, flagOf(ctx_, ParamId::freeze) ? 0.0f : 1.0f);
+                    ctx_.model.end(ParamId::freeze);
+                } else if (i == 6) {
+                    ctx_.model.openSampleBrowser();
+                } else {
+                    ctx_.model.prepareWavBounce(true);
+                }
+                redraw();
+            };
+            auto hs = std::make_unique<hba::kit::Hotspot>(ctx_, std::move(nameFn), std::move(pressFn));
+            hs->setRow(&chipHotspotRow_);
+            chipHotspotRow_.push_back(hs.get());
+            addChild(hs.get());
+            chipHotspots_[static_cast<std::size_t>(i)] = std::move(hs);
+        }
+    }
+
     Context& ctx_;
     std::array<PolyState, kMaxCells> curPolys_{};
     std::array<PolyState, kMaxCells> tgtPolys_{};
     std::array<float, kMaxCells> cellGlow_{};
     std::array<Chip, 8> chips_{};
+    std::array<std::unique_ptr<hba::kit::Hotspot>, 8> chipHotspots_{};
+    std::vector<hba::kit::Hotspot*> chipHotspotRow_;
     int cellCount_ = 0;
     std::uint64_t lastGen_ = 0u;
     int lastMapIdx_ = -1;
     bool morphActive_ = false;
     bool hadGlow_ = false;
     bool dragging_ = false;
+    bool wavPressed_ = false;
+    bool wavDragged_ = false;
+    visage::Point wavPressPos_{};
     bool touching_ = false;
     bool heldTouch_ = false;
     int touchChord_ = 0;
     int hoveredCell_ = -1;
     int hoverChip_ = -1;
-    Smooth hoverAnim_;
     float drawnKey_ = -1.0f;
 };
 
@@ -819,13 +924,52 @@ class VoronoiCanvas final : public visage::Frame, public Live {
 // ============================================================================
 class GrainPrismCard final : public visage::Frame, public Live {
   public:
-    explicit GrainPrismCard(Context& ctx) : ctx_(ctx) { ctx_.live.push_back(this); }
+    explicit GrainPrismCard(Context& ctx) : ctx_(ctx) {
+        ctx_.live.push_back(this);
+        static constexpr std::array<const char*, 3> kNames{"Silk grain mode", "Cloud grain mode", "Prism grain mode"};
+        modeHotspotRow_.reserve(3);
+        for (int i = 0; i < 3; ++i) {
+            auto hs = std::make_unique<hba::kit::Hotspot>(
+                ctx_,
+                [this, i]() -> std::string {
+                    return std::string(kNames[static_cast<std::size_t>(i)]) +
+                           (choiceOf(ctx_, ParamId::grainMode) == i ? ", active" : "");
+                },
+                [this, i] {
+                    ctx_.model.begin(ParamId::grainMode);
+                    ctx_.model.set(ParamId::grainMode, static_cast<float>(i));
+                    ctx_.model.end(ParamId::grainMode);
+                    redraw();
+                });
+            hs->setRow(&modeHotspotRow_);
+            modeHotspotRow_.push_back(hs.get());
+            addChild(hs.get());
+            modeHotspots_[static_cast<std::size_t>(i)] = std::move(hs);
+        }
+    }
     ~GrainPrismCard() override {
+        if (dragging_) {
+            dragging_ = false;
+            ctx_.model.endPair(ParamId::grainSizeMs, ParamId::smoothness);
+        }
         ctx_.leaveTip(*this);
         std::erase(ctx_.live, static_cast<Live*>(this));
     }
 
+    void resized() override {
+        const float pillW = ctx_.px(50.0f);
+        const float pillH = ctx_.px(18.0f);
+        const float gap = ctx_.px(4.0f);
+        const float rx = width() - ctx_.px(10.0f) - 3.0f * pillW - 2.0f * gap;
+        const float py = ctx_.px(7.0f);
+        for (int i = 0; i < 3; ++i)
+            modeHotspots_[static_cast<std::size_t>(i)]->setBounds(rx + static_cast<float>(i) * (pillW + gap), py, pillW,
+                                                                  pillH);
+    }
+
     void tick() override {
+        for (auto* hs : modeHotspotRow_)
+            hs->sync();
         const auto& snap = ctx_.model.visuals();
         Key k;
         k.add(ctx_.model.wiredKey());
@@ -982,6 +1126,8 @@ class GrainPrismCard final : public visage::Frame, public Live {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        if (!e.isLeftButton() || dragging_)
+            return;
         ctx_.hideTip();
         const int m = modeAt(e.position.x, e.position.y);
         if (m >= 0) {
@@ -1060,6 +1206,8 @@ class GrainPrismCard final : public visage::Frame, public Live {
     }
 
     Context& ctx_;
+    std::array<std::unique_ptr<hba::kit::Hotspot>, 3> modeHotspots_{};
+    std::vector<hba::kit::Hotspot*> modeHotspotRow_;
     int hoverMode_ = -1;
     bool dragging_ = false;
     float drawnKey_ = -1.0f;
@@ -1072,6 +1220,11 @@ class SculptPadCard final : public visage::Frame, public Live {
   public:
     explicit SculptPadCard(Context& ctx) : ctx_(ctx) { ctx_.live.push_back(this); }
     ~SculptPadCard() override {
+        if (dragging_) {
+            dragging_ = false;
+            const ParamId yParam = shiftDrag_ ? ParamId::filterRes : ParamId::warmth;
+            ctx_.model.endPair(ParamId::filterCutoff, yParam);
+        }
         ctx_.leaveTip(*this);
         std::erase(ctx_.live, static_cast<Live*>(this));
     }
@@ -1196,6 +1349,8 @@ class SculptPadCard final : public visage::Frame, public Live {
     void mouseExit(const visage::MouseEvent&) override { ctx_.leaveTip(*this); }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        if (!e.isLeftButton() || dragging_)
+            return;
         ctx_.hideTip();
         ctx_.setFocus(Focus::filter);
         dragging_ = true;
@@ -1254,13 +1409,44 @@ class SculptPadCard final : public visage::Frame, public Live {
 // ============================================================================
 class StationStrip final : public visage::Frame, public Live {
   public:
-    explicit StationStrip(Context& ctx) : ctx_(ctx) { ctx_.live.push_back(this); }
+    explicit StationStrip(Context& ctx) : ctx_(ctx) {
+        ctx_.live.push_back(this);
+        static constexpr std::array<const char*, 5> kNames{"Terrain station", "Grain station", "Filter station",
+                                                           "Envelopes station", "Halo station"};
+        tabHotspotRow_.reserve(5);
+        for (int i = 0; i < 5; ++i) {
+            auto hs = std::make_unique<hba::kit::Hotspot>(
+                ctx_,
+                [this, i]() -> std::string {
+                    return std::string(kNames[static_cast<std::size_t>(i)]) +
+                           (static_cast<int>(ctx_.focus) == i ? ", active" : "");
+                },
+                [this, i] {
+                    ctx_.setFocus(static_cast<Focus>(i));
+                    redraw();
+                });
+            hs->setRow(&tabHotspotRow_);
+            tabHotspotRow_.push_back(hs.get());
+            addChild(hs.get());
+            tabHotspots_[static_cast<std::size_t>(i)] = std::move(hs);
+        }
+    }
     ~StationStrip() override {
         ctx_.leaveTip(*this);
         std::erase(ctx_.live, static_cast<Live*>(this));
     }
 
+    void resized() override {
+        layoutTabs();
+        const float h = height();
+        for (int i = 0; i < 5; ++i)
+            tabHotspots_[static_cast<std::size_t>(i)]->setBounds(tabs_[static_cast<std::size_t>(i)].x, 0.0f,
+                                                                 tabs_[static_cast<std::size_t>(i)].w, h);
+    }
+
     void tick() override {
+        for (auto* hs : tabHotspotRow_)
+            hs->sync();
         Key k;
         k.add(static_cast<float>(ctx_.focus));
         k.add(static_cast<float>(hovered_));
@@ -1314,6 +1500,8 @@ class StationStrip final : public visage::Frame, public Live {
         ctx_.leaveTip(*this);
     }
     void mouseDown(const visage::MouseEvent& e) override {
+        if (!e.isLeftButton())
+            return;
         ctx_.hideTip();
         const int idx = tabAt(e.position.x);
         if (idx >= 0 && idx < 5) {
@@ -1367,6 +1555,8 @@ class StationStrip final : public visage::Frame, public Live {
 
     Context& ctx_;
     std::array<Tab, 5> tabs_{};
+    std::array<std::unique_ptr<hba::kit::Hotspot>, 5> tabHotspots_{};
+    std::vector<hba::kit::Hotspot*> tabHotspotRow_;
     int hovered_ = -1;
     float drawnKey_ = -1.0f;
 };

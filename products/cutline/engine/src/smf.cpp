@@ -162,19 +162,26 @@ std::vector<std::uint8_t> exportSmf(const Params& params, const ModRoutes& route
 
     // What the Motion modulators and the pad sent besides notes (CC, pressure, pitch bend), where it was sent: the
     // value each held when the kept loop began opens the clip, then every change inside it.
-    std::array<int, 512> last{}; // the latest value before the loop, per status low byte and number
+    std::array<int, 512> last{}; // the latest value before beat 0 of the clip, per status and number
     last.fill(-1);
     const auto slot = [](const Control& c) {
         const int hi = c.status & 0xF0;
-        return hi == 0xB0 ? c.a : (hi == 0xD0 ? 256 : 257);
+        return hi == 0xB0 ? (c.a & 0x7F) : (hi == 0xD0 ? 256 : 257);
     };
     for (const auto& c : controls) {
-        if (c.at >= from)
+        if (c.at >= loopBeats)
             break;
         last[static_cast<std::size_t>(slot(c))] = static_cast<int>(c.a) | (static_cast<int>(c.b) << 8);
     }
+    std::array<bool, 512> hasTick0{};
+    for (const auto& c : controls) {
+        if (c.at < from || c.at >= to)
+            continue;
+        if (tickOf(c.at) == 0)
+            hasTick0[static_cast<std::size_t>(slot(c))] = true;
+    }
     for (std::size_t i = 0; i < last.size(); ++i) {
-        if (last[i] < 0)
+        if (last[i] < 0 || hasTick0[i])
             continue;
         const auto a = static_cast<std::uint8_t>(last[i] & 0xFF), b = static_cast<std::uint8_t>((last[i] >> 8) & 0xFF);
         if (i < 128)

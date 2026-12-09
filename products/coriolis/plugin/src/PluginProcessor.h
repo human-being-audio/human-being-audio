@@ -92,7 +92,6 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     double sampleRate_ = 48000.0;
     int blockSize_ = 512;
     std::vector<float> monoScratchR_;
-    std::vector<float> inScratchL_, inScratchR_;
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();
     hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSlideCc}};

@@ -102,7 +102,6 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     juce::CriticalSection frozenLock_;
     UserSample pendingFrozenLive_{};
     std::vector<float> monoScratchR_;
-    std::vector<float> inScratchL_, inScratchR_;
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();
 

@@ -59,7 +59,7 @@ class MidiLearn {
             if (r.cc < 0 || r.cc >= kControllers)
                 continue;
             owned_[static_cast<std::size_t>(r.cc)] = true;
-            own_[static_cast<std::size_t>(r.cc)] = std::move(r.why);
+            own_[static_cast<std::size_t>(r.cc)] = r.why.empty() ? std::string("is reserved") : std::move(r.why);
         }
     }
 

@@ -204,6 +204,19 @@ void Engine::primeControl(const Params& params) noexcept HBA_NONBLOCKING {
     controlPrimed_ = true;
 }
 
+void Engine::flushBypass(OutMidiBuffer* mpeOut) noexcept HBA_NONBLOCKING {
+    if (mpeOut != nullptr) {
+        mpeOut->clear();
+        emitMpeAllNotesOff(*mpeOut, 0);
+    }
+    telemetry_.peakL = 0.0f;
+    telemetry_.peakR = 0.0f;
+    telemetry_.rmsLevel = 0.0f;
+    telemetry_.limiterGain = 1.0f;
+    telemetry_.gainReductionDb = 0.0f;
+    telemetry_.sounding = false;
+}
+
 void Engine::process(const Params& params, const Transport& transport, float* outL, float* outR, int numSamples,
                      OutMidiBuffer* mpeOut) noexcept HBA_NONBLOCKING {
     hba::dsp::ScopedFlushDenormals flushDenormals;
@@ -218,8 +231,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             outL[i] = 0.0f;
             outR[i] = 0.0f;
         }
-        if (mpeOut != nullptr)
-            emitMpeAllNotesOff(*mpeOut, 0);
+        flushBypass(mpeOut);
         return;
     }
     if (!controlPrimed_)
@@ -280,7 +292,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     for (const auto& route : routes_)
         activeRoutes += route.active() ? 1 : 0;
 
-    // Control values cached per tick.
+    // Control values refreshed on sample 0 and every kControlInterval samples.
     double curSpiralPos = 0.0;
     double curBarPhase = 0.0;
     double curMorph = static_cast<double>(params[ParamId::morph]);
@@ -288,18 +300,17 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     double curDrive = static_cast<double>(params[ParamId::drive]);
     double curSpace = static_cast<double>(params[ParamId::space]);
     double curFilterHz = static_cast<double>(params[ParamId::filterHz]);
-    double curFormantRatio = manifold::formantRatio(curFilterHz);
-    double curRevMix = manifold::haloMix(curSpace, 0.0);
+    double curFormantRatio = 2.0;
+    double curRevMix = 0.0;
     double curBellCenter = static_cast<double>(params[ParamId::bellCenter]);
-    double curBellLog2 = std::log2(curBellCenter);
+    double curBellLog2 = 8.32;
     double curRissetGate = static_cast<double>(params[ParamId::rissetGate]);
     double voidShimmerAmt = 0.0;
     double cachedDetuneCt = -1.0e9;
     double cachedDetuneRatio = 1.0;
-    int curActiveScene = 0;
     std::array<double, kVoiceCount> targetVoicePitches{};
-    manifold::FilterCoefs filterCoefs = manifold::filterCoefs(params, sr);
-    manifold::DriveStage driveStage = manifold::driveStage(driveModel, curDrive);
+    manifold::FilterCoefs filterCoefs{};
+    manifold::DriveStage driveStage{};
 
     Params reportPlayed = params;
     ModSourceValues reportSources{};
@@ -311,7 +322,6 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
 
     float blockPeakL = 0.0f;
     float blockPeakR = 0.0f;
-    float blockSubPeak = 0.0f;
     double blockRmsSum = 0.0;
     double blockLimiterGain = 1.0;
     double lastGateEnv = 1.0;
@@ -497,11 +507,9 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             }
 
             if (mode == Mode::spiral) {
-                curActiveScene = 0;
                 targetVoicePitches = manifold::spiralVoicePitches(played, rootMidi, curSpiralPos);
             } else {
                 const MorphEval eval = manifold::chordPitches(played, matrix_, rootMidi, curMorph);
-                curActiveScene = eval.activeScene;
                 targetVoicePitches = eval.pitches;
                 const double cycleShift = mode == Mode::mobius ? static_cast<double>(mobiusCycleOffset_) * 12.0 : 0.0;
                 for (int v = 0; v < kVoiceCount; ++v) {
@@ -767,25 +775,17 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
 
         blockPeakL = std::max(blockPeakL, std::abs(outL[i]));
         blockPeakR = std::max(blockPeakR, std::abs(outR[i]));
-        blockSubPeak = std::max(blockSubPeak, static_cast<float>(std::abs(subOut * outGain)));
         blockRmsSum += 0.5 * (finalL * finalL + finalR * finalR);
     }
 
-    telemetry_.mode = static_cast<int>(mode);
     telemetry_.rootMidi = static_cast<float>(lastRootMidi);
     telemetry_.barPhase = static_cast<float>(curBarPhase);
     telemetry_.spiralPos = static_cast<float>(curSpiralPos);
     telemetry_.morphPos = static_cast<float>(curMorph);
     telemetry_.mobiusCycle = mobiusCycleOffset_;
-    telemetry_.activeScene = curActiveScene;
-    const double curBeatTotal = curBarPhase * loopBeats;
-    telemetry_.barNumber = static_cast<int>(std::floor(curBeatTotal / 4.0)) + 1;
-    telemetry_.beatNumber = static_cast<int>(std::floor(std::fmod(curBeatTotal, 4.0))) + 1;
     telemetry_.bpm = static_cast<float>(bpm);
     telemetry_.sampleRate = static_cast<float>(sr);
-    telemetry_.oversampling = oversamplingFactor_;
     telemetry_.gateLevel = static_cast<float>(lastGateEnv);
-    telemetry_.envLevel = static_cast<float>(envLevel_);
     telemetry_.sounding = envLevel_ > 1e-3;
     telemetry_.sinceNote = noteCounter_ > 0 ? static_cast<float>(static_cast<double>(noteSamples_) * invSr) : -1.0f;
     for (int v = 0; v < kVoiceCount; ++v) {
@@ -795,7 +795,6 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     }
     telemetry_.peakL = blockPeakL;
     telemetry_.peakR = blockPeakR;
-    telemetry_.subPeak = blockSubPeak;
     telemetry_.rmsLevel = static_cast<float>(std::sqrt(blockRmsSum / static_cast<double>(numSamples)));
     telemetry_.limiterGain = static_cast<float>(blockLimiterGain);
     telemetry_.gainReductionDb =
@@ -803,7 +802,6 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     telemetry_.effectiveBellHz = static_cast<float>(std::exp2(lastEffectiveBellLog2));
     telemetry_.spiralVel = static_cast<float>(lastSpiralVel);
     telemetry_.padAmount = static_cast<float>(lastPadAmt);
-    telemetry_.padActive = padEngaged;
     telemetry_.keySwitchScene = useKeySwitch ? keySwitchScene_ : -1;
 
     telemetry_.played = reportPlayed.values;

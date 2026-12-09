@@ -32,17 +32,30 @@ public:
       for (auto& s : wetSplit)
           s.reset();
       cachedSubHz = -1.0f;
+      cachedWet = -1.0f;
+      cachedTrimDb = -999.0f;
+      cachedAnchorOn = false;
+      targetsInitialized = false;
       setTargets(wet, trimDb, subAnchorHz, limiterOn);
       subMix.setCurrentAndTargetValue(subAnchorHz >= 40.0f ? 1.0f : 0.0f);
       resetGainReductionMeter();
   }
 
-  void setTargets(float wet, float trimDb, float subAnchorHz = 0.0f, bool limiterOn = false) {
-      mix.setTargetValue(wet);
-      gain.setTargetValue(juce::Decibels::decibelsToGain(trimDb));
+  void setTargets(float wet, float trimDb, float subAnchorHz = 0.0f, bool limiterOn = false) noexcept HBA_NONBLOCKING {
       limiterEnabled = limiterOn;
+      if (!targetsInitialized || wet != cachedWet) {
+          cachedWet = wet;
+          mix.setTargetValue(wet);
+      }
+      if (!targetsInitialized || trimDb != cachedTrimDb) {
+          cachedTrimDb = trimDb;
+          gain.setTargetValue(juce::Decibels::decibelsToGain(trimDb));
+      }
       const bool anchorOn = static_cast<double>(subAnchorHz) >= engine::kSubAnchorOnHz;
-      subMix.setTargetValue(anchorOn ? 1.0f : 0.0f);
+      if (!targetsInitialized || anchorOn != cachedAnchorOn) {
+          cachedAnchorOn = anchorOn;
+          subMix.setTargetValue(anchorOn ? 1.0f : 0.0f);
+      }
       if (anchorOn) {
           const float clamped = std::clamp(subAnchorHz, static_cast<float>(engine::kSubAnchorOnHz),
                                            static_cast<float>(engine::kSubAnchorMaxHz));
@@ -51,6 +64,7 @@ public:
               subCoefs = hba::dsp::butterworth(static_cast<double>(clamped), sampleRate);
           }
       }
+      targetsInitialized = true;
   }
 
   void process(float dryLeft, float dryRight, float& left, float& right) noexcept HBA_NONBLOCKING {
@@ -113,8 +127,12 @@ public:
 private:
   double sampleRate = 48000.0;
   float cachedSubHz = -1.0f;
+  float cachedWet = -1.0f;
+  float cachedTrimDb = -999.0f;
   double minLimiterGain = 1.0;
   bool limiterEnabled = true;
+  bool cachedAnchorOn = false;
+  bool targetsInitialized = false;
   bool anchorWasActive = false;
   hba::dsp::SvfCoefs subCoefs{};
   hba::dsp::Lr4Split drySplit[2]{};

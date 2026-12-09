@@ -26,7 +26,6 @@ float textWidth(const Context& context, std::string_view s, float designSize, We
 float tabular(visage::Canvas& canvas, const Context& context, std::string_view s, float x, float y, float h,
               float designSize, float alpha = 1.0f, Weight weight = Weight::regular,
               visage::Font::Justification just = visage::Font::kLeft, float w = 0.0f, unsigned argb = kInk);
-float tabularWidth(const Context& context, std::string_view s, float designSize, Weight weight = Weight::regular);
 
 // What the small capitals draw: every letter raised except a unit's, which keep the case they are written in
 // ("0.68 ms AT 48.0 kHz", "PEAK, dBFS"): "MS" and "DBFS" read as other words.

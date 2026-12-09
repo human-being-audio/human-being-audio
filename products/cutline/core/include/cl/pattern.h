@@ -15,12 +15,6 @@ namespace cl {
 
 inline constexpr int kDrumLaneCount = 8;
 
-inline constexpr std::array<std::string_view, kDrumLaneCount> kDrumLaneNames{"KICK",   "SNARE",  "GHOST",  "CLAP",
-                                                                             "CL HAT", "OP HAT", "PERC A", "PERC B"};
-
-// The PLAY programs, in padProgram order. Their X and Y zones are drawn from cl/pad_programs.h.
-inline constexpr std::array<std::string_view, kPerfPadCount> kPerfPadLabels{"Repeat", "Roll", "Density",
-                                                                            "Rate",   "Drop", "Fill"};
 // Pad MIDI: MIDI notes 60 to 65 (C4 to F4, with C4 = 60 like every note name Cutline shows) engage the programs in
 // this order.
 inline constexpr std::array<std::string_view, kPerfPadCount> kPerfPadHints{"C4", "C#4", "D4", "D#4", "E4", "F4"};

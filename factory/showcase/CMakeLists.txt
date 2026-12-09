@@ -10,6 +10,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(STUDIO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+include("${STUDIO_ROOT}/cmake/StudioHelpers.cmake")
+hba_enable_ccache()
 
 # Engine-only: a product included with add_subdirectory builds no plugin and no tests (cmake/StudioProject.cmake).
 add_subdirectory("${STUDIO_ROOT}/products/livecut-redux" livecut EXCLUDE_FROM_ALL)

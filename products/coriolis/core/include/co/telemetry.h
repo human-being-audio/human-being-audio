@@ -34,8 +34,6 @@ struct TelemetrySnapshot {
     float fbEnergyDtoC = 0.0f;
     float fbEnergySpiral = 0.0f;
 
-    float inPeakL = 0.0f;
-    float inPeakR = 0.0f;
     float outPeakL = 0.0f;
     float outPeakR = 0.0f;
     float gainReductionDb = 0.0f;

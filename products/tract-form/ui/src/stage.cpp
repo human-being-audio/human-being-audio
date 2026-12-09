@@ -176,18 +176,21 @@ class Stage final : public Panel {
     }
 
     void mouseMove(const visage::MouseEvent& e) override {
-        if (onReadout(e.position.x, e.position.y))
-            setCursorStyle(visage::MouseCursor::Pointing);
+        const bool readout = onReadout(e.position.x, e.position.y);
         const int at = stationAt(e.position.x, e.position.y);
+        const bool pointing = readout || at >= 0;
+        if (pointing != (overReadout_ || hover_ >= 0))
+            setCursorStyle(pointing ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
+        overReadout_ = readout;
         if (at != hover_) {
             hover_ = at;
-            setCursorStyle(at >= 0 ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
             redraw();
         }
     }
 
     void mouseExit(const visage::MouseEvent&) override {
         hover_ = -1;
+        overReadout_ = false;
         setCursorStyle(visage::MouseCursor::Arrow);
         redraw();
     }
@@ -503,6 +506,8 @@ class Stage final : public Panel {
                 TractSettings tract;
                 tract.mode = static_cast<VocalTractMode>(
                     std::clamp(pick(ParamId::tractMode), 0, static_cast<int>(choices::tractMode.size()) - 1));
+                tract.vowelA = std::clamp(pick(ParamId::vowelA), 0, 5);
+                tract.vowelB = std::clamp(pick(ParamId::vowelB), 0, 5);
                 tract.x = at(ParamId::morphX);
                 tract.y = at(ParamId::morphY);
                 tract.shift = at(ParamId::tractShift);
@@ -633,7 +638,7 @@ class Stage final : public Panel {
     std::array<visage::GraphData, kStationCount> minis_{}, ghosts_{};
     int hover_ = -1;
     float key_ = -1.0f;
-    bool wasSounding_ = false, auditioning_ = false;
+    bool wasSounding_ = false, auditioning_ = false, overReadout_ = false;
 };
 
 } // namespace

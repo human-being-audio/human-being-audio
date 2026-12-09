@@ -60,8 +60,9 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     virtual const TelemetrySnapshot& visuals() const = 0;
 
     // Mouse-playable chord audition and stereo WAV drag-out.
-    virtual void setTouchPlay(bool /*active*/, float /*x*/, float /*y*/, int /*midiNote*/, int /*chordMode*/ = 0) {}
+    virtual void setTouchPlay(bool /*active*/, int /*midiNote*/, int /*chordMode*/ = 0) {}
     virtual BounceState bounceState() const { return BounceState::idle; }
+    virtual void prepareWavBounce(bool /*force*/ = false) {}
     virtual void startWavDrag() {}
 
     // Exact analytical filter frequency responses matching hl/filter_law.h.

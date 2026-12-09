@@ -21,11 +21,11 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
         const auto& v = context.model.visuals();
         return context.model.get(ParamId::quality) * 19.0f + context.model.get(ParamId::subSplit) * 0.13f +
                context.model.get(ParamId::subShield) * 7.0f + context.model.get(ParamId::engineMode) * 31.0f +
-               static_cast<float>(v.latencySamples) * 0.001f;
+               static_cast<float>(v.fftSize) * 0.01f + static_cast<float>(v.latencySamples) * 0.001f;
     };
     status.text = [&context] {
         const auto& v = context.model.visuals();
-        const int fft = context.model.get(ParamId::quality) < 0.5f ? 1024 : 2048;
+        const int fft = v.fftSize > 0 ? v.fftSize : (context.model.get(ParamId::quality) < 0.5f ? 1024 : 2048);
         const double latMs = static_cast<double>(v.latencySamples) * 1000.0 / std::max(v.sampleRate, 8000.0);
         const bool subOn = context.model.get(ParamId::subShield) >= 0.5f;
         const int subHz = static_cast<int>(std::lround(context.model.get(ParamId::subSplit)));

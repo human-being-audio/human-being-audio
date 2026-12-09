@@ -25,7 +25,6 @@ struct Visuals {
     static constexpr int kSpectrumBands = 160;
 
     std::array<float, kScopePoints> scope{};
-    std::array<float, kScopePoints> subScope{};
     std::array<float, kGonioPoints> gonioLeft{};
     std::array<float, kGonioPoints> gonioRight{};
     std::array<float, kSpectrumBands> spectrumDb{};
@@ -40,7 +39,6 @@ struct Visuals {
 
     int note = -1;
     float hz = 43.6535f;
-    int activeVoices = 0;
     bool gate = false;
     bool padActive = false;
 

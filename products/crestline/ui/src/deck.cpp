@@ -95,6 +95,7 @@ std::unique_ptr<Page> chirpPage(Context& ctx, std::shared_ptr<Pictured> pictured
     }
 
     const auto traces = std::make_shared<std::array<Trace, 2>>();
+    g.animate = [&ctx] { return ctx.model.sounding(); };
     g.watch = [&ctx, pictured] { return ctx.model.wiredKey() + pictured->key(); };
     g.onPaint = [&ctx, pictured, traces](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
@@ -204,6 +205,7 @@ std::unique_ptr<Page> multibandPage(Context& ctx, std::shared_ptr<Pictured> pict
         };
         gXover.addHandle(std::move(h));
     }
+    gXover.animate = [&ctx] { return ctx.model.sounding(); };
     gXover.watch = [&ctx, pictured] { return ctx.model.wiredKey() + pictured->key(); };
     gXover.onPaint = [&ctx, pictured, traces](visage::Canvas& canvas, Graph& graph) {
         const Pictures& now = pictured->now();
@@ -219,7 +221,9 @@ std::unique_ptr<Page> multibandPage(Context& ctx, std::shared_ptr<Pictured> pict
             const auto ub = static_cast<std::size_t>(b);
             Curve liveCurve = now.xoverDb[ub];
             if (sounding) {
-                const float dynDelta = eng.ottGainDb[ub] - static_cast<float>(now.bandGainDb[ub]);
+                const float tiltShift = b == 0 ? -0.5f * static_cast<float>(now.ottTilt)
+                                               : (b == 2 ? 0.5f * static_cast<float>(now.ottTilt) : 0.0f);
+                const float dynDelta = eng.ottGainDb[ub] - (static_cast<float>(now.bandGainDb[ub]) + tiltShift);
                 for (float& v : liveCurve)
                     v = std::clamp(v + dynDelta, kXoverFloorDb - 6.0f, kXoverCeilDb);
             }
@@ -467,14 +471,22 @@ std::unique_ptr<Page> clipPage(Context& ctx, std::shared_ptr<Pictured> pictured)
         g.addHandle(std::move(h));
     }
 
-    g.watch = [&ctx, pictured] { return ctx.model.wiredKey() + pictured->key(); };
+    g.animate = [&ctx] { return ctx.model.sounding(); };
+    g.watch = [&ctx, pictured] { return ctx.model.wiredKey() + pictured->key() + ctx.model.get(ParamId::oversample); };
     g.onPaint = [&ctx, pictured, trace](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const Pictures& now = pictured->now();
         const Axis bi{-1.0f, 1.0f};
         const std::vector<hba::kit::GridLine> lines{{-1.0f, "-1", false}, {0.0f, "0", true}, {1.0f, "+1", false}};
         hba::kit::drawGrid(canvas, graph, bi, lines, bi, lines);
-        hba::kit::drawCaption(canvas, graph, "WAVESHAPER TRANSFER  \xc2\xb7  8\xc3\x97 HIIR ADAA2");
+        const char* clipTag = !now.precisionMode
+                                  ? "WAVESHAPER TRANSFER  \xc2\xb7  DIRECT 0-LATENCY"
+                                  : (choiceOf(ctx, ParamId::oversample) == static_cast<int>(OversampleChoice::x8)
+                                         ? "WAVESHAPER TRANSFER  \xc2\xb7  8\xc3\x97 HIIR ADAA2"
+                                         : (choiceOf(ctx, ParamId::oversample) == static_cast<int>(OversampleChoice::x4)
+                                                ? "WAVESHAPER TRANSFER  \xc2\xb7  4\xc3\x97 HIIR ADAA2"
+                                                : "WAVESHAPER TRANSFER  \xc2\xb7  1\xc3\x97 ADAA2"));
+        hba::kit::drawCaption(canvas, graph, clipTag);
 
         // Unity 1:1 diagonal
         canvas.setColor(t.inkA(0.14f));
@@ -629,7 +641,9 @@ std::unique_ptr<Page> limitPage(Context& ctx, std::shared_ptr<Pictured> pictured
     auto page = std::make_unique<Page>(ctx, "STAGE 4  \xc2\xb7  SAFETY LIMITER", [&ctx] {
         if (!flagOf(ctx, ParamId::limitOn))
             return std::string("Bypassed");
-        return flagOf(ctx, ParamId::limAutoRel) ? std::string("Adaptive 4\xc3\x97") : std::string("Manual 4\xc3\x97");
+        const bool prec = choiceOf(ctx, ParamId::latencyMode) == static_cast<int>(LatencyMode::precision);
+        const std::string mode = prec ? "4\xc3\x97" : "Direct";
+        return (flagOf(ctx, ParamId::limAutoRel) ? "Adaptive " : "Manual ") + mode;
     });
     Page& p = *page;
     p.setRole("4x oversampled lookahead ceiling limiter with adaptive dual-stage release.");
@@ -658,6 +672,7 @@ std::unique_ptr<Page> limitPage(Context& ctx, std::shared_ptr<Pictured> pictured
     }
 
     const auto trace = std::make_shared<Trace>();
+    g.animate = [&ctx] { return ctx.model.sounding(); };
     g.watch = [&ctx, pictured] { return ctx.model.wiredKey() + pictured->key(); };
     g.onPaint = [&ctx, pictured, trace](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
@@ -667,7 +682,9 @@ std::unique_ptr<Page> limitPage(Context& ctx, std::shared_ptr<Pictured> pictured
         const std::vector<hba::kit::GridLine> yLines{
             {-36.0f, "", false}, {-24.0f, "-24", false}, {-12.0f, "-12", false}, {0.0f, "0", true}};
         hba::kit::drawGrid(canvas, graph, kLimAxis, xLines, kLimAxis, yLines);
-        hba::kit::drawCaption(canvas, graph, "LIMITER TRANSFER  \xc2\xb7  4\xc3\x97 OVERSAMPLED CEILING");
+        hba::kit::drawCaption(canvas, graph,
+                              now.precisionMode ? "LIMITER TRANSFER  \xc2\xb7  4\xc3\x97 OVERSAMPLED CEILING"
+                                                : "LIMITER TRANSFER  \xc2\xb7  DIRECT 0-LATENCY CEILING");
 
         // Unity diagonal
         canvas.setColor(t.inkA(0.14f));
@@ -890,8 +907,7 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
 
 class Deck final : public hba::kit::DeckPages<Panel> {
   public:
-    explicit Deck(Context& ctx) : DeckPages(ctx) {
-        auto pictured = std::make_shared<Pictured>(ctx);
+    Deck(Context& ctx, std::shared_ptr<Pictured> pictured) : DeckPages(ctx) {
         addPage(chirpPage(ctx, pictured));
         addPage(multibandPage(ctx, pictured));
         addPage(clipPage(ctx, pictured));
@@ -926,6 +942,8 @@ class Deck final : public hba::kit::DeckPages<Panel> {
 
 } // namespace
 
-std::unique_ptr<Panel> makeDeck(Context& context) { return std::make_unique<Deck>(context); }
+std::unique_ptr<Panel> makeDeck(Context& context, std::shared_ptr<Pictured> pictured) {
+    return std::make_unique<Deck>(context, std::move(pictured));
+}
 
 } // namespace cr::ui

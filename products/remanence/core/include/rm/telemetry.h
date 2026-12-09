@@ -18,7 +18,6 @@ struct TelemetrySnapshot {
 
     float envLevel = 0.0f;
     float duckGain = 1.0f;
-    float sendGate = 1.0f;
     float tapeFluxH = 0.0f;    // live magnetic field H (normalized)
     float tapeFluxM = 0.0f;    // live magnetization M / Ms
     float tapeSatLevel = 0.0f; // VU-smoothed saturation knee readout [0..1]

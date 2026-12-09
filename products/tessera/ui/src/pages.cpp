@@ -5,7 +5,6 @@
 
 #include <visage/widgets.h>
 
-#include <hba/core/note_name.h>
 #include <hba/kit/library.h>
 #include <hba/kit/macros.h>
 #include <hba/ui/controls.h>

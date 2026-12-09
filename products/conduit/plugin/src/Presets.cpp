@@ -11,9 +11,9 @@
 
 namespace cd {
 
-namespace {
-const juce::Identifier kPresetProp{"ConduitPresetName"};
+const juce::Identifier Presets::kPresetProp{"ConduitPresetName"};
 
+namespace {
 int categoryOrder(const std::string& cat) {
     static constexpr std::array<std::string_view, 7> kOrder{"Stereo Parting",
                                                             "Kick-Sub Phase Lock",
@@ -136,11 +136,6 @@ void Presets::step(int delta) {
     applyPreset(chosen, next);
 }
 
-void Presets::loadInit() {
-    Preset init;
-    applyPreset(init, -1);
-}
-
 hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace) {
     Preset data;
     data.name = hba::host::trimPresetName(name);
@@ -159,25 +154,6 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
     scanPresets();
     setCurrentName(data.name);
     return result;
-}
-
-bool Presets::removeUserPreset(int index) {
-    std::string targetName;
-    {
-        const juce::ScopedLock sl(nameLock_);
-        if (index < 0 || index >= static_cast<int>(presets_.size()))
-            return false;
-        const auto& entry = presets_[static_cast<std::size_t>(index)];
-        if (entry.category != "User")
-            return false;
-        targetName = entry.name;
-    }
-    const auto legal = juce::File::createLegalFileName(targetName).trim();
-    const auto file = userDirectory().getChildFile(legal + ".json");
-    if (file.existsAsFile())
-        file.deleteFile();
-    scanPresets();
-    return true;
 }
 
 } // namespace cd

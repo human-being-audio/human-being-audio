@@ -69,6 +69,7 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     virtual void clearUserSample() {}
     virtual bool isDraggingFileOver() const { return false; }
     virtual BounceState bounceState() const { return BounceState::idle; }
+    virtual void prepareWavBounce(bool /*force*/ = false) {}
     virtual void startWavDrag() {}
 
     // Filter frequency response probe directly matching hba::dsp::Filter.

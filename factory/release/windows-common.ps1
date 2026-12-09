@@ -12,11 +12,14 @@ function Test-Signature($path) {
 # Throws when a binary imports the Visual C++ runtime, which hba_product_setup (cmake/StudioProject.cmake) links
 # statically so that nothing needs the Visual C++ Redistributable. Reads the imports with Visual Studio's dumpbin.
 function Test-StaticRuntime($path) {
-    $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-    $tools = (Get-Content -LiteralPath "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt").Trim()
-    $dumpbin = "$vs\VC\Tools\MSVC\$tools\bin\HostX64\x64\dumpbin.exe"
-    if (!(Test-Path -LiteralPath $dumpbin)) { throw "Visual Studio has no $dumpbin to read the imports with" }
-    $listed = & $dumpbin /nologo /dependents $path
+    if (!$script:DumpbinPath) {
+        $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        $tools = (Get-Content -LiteralPath "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt").Trim()
+        $candidate = "$vs\VC\Tools\MSVC\$tools\bin\HostX64\x64\dumpbin.exe"
+        if (!(Test-Path -LiteralPath $candidate)) { throw "Visual Studio has no $candidate to read the imports with" }
+        $script:DumpbinPath = $candidate
+    }
+    $listed = & $script:DumpbinPath /nologo /dependents $path
     if ($LASTEXITCODE) { throw "dumpbin /dependents returned $LASTEXITCODE for $path" }
     $imports = @($listed | ForEach-Object { if ($_ -match '^\s+(\S+\.dll)\s*$') { $Matches[1] } })
     if (!$imports) { throw "dumpbin listed no imports for $path" }

@@ -23,9 +23,9 @@ cycle. The modes are the shared lane modes: Sync (the host's position), Retrig (
   it sent, and the kit model forwards them (`curveTime`, `curveClock`, `curveSend`, `curveDepth`).
 - Free modes may integrate their phase (Valence does, so a rate route never jumps); the editor then draws from
   the reported phase forward, not from a formula.
-- Defaults (`feel` 0, `speed` 1, `swing` 0.5) leave every lane bit-identical to before, so products that do not
-  use them (Lineage, Pole Field, Prism Vein, Cutline) are untouched. `modules/dsp/tests/MotionTests.cpp` holds
-  that, the steps, the swing and `laneTimePhase == resolveLanePhase` to the bit.
+- Defaults (`feel` 0, `speed` 1, `swing` 0.5) leave any lane without explicit feel/speed/swing modulation
+  bit-identical to a straight cycle. `modules/dsp/tests/MotionTests.cpp` holds that, the steps, the swing and
+  `laneTimePhase == resolveLanePhase` to the bit.
 - Live's 64-automatable limit: Speed is host-automatable where the budget allows (Valence), and a modulation
   destination everywhere, so a macro (host parameters 0–7) performs it. Phase and swing are destinations.
 

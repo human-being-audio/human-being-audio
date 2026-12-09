@@ -14,9 +14,43 @@
 #include "pf/nonblocking.h"
 #include "pf/params.h"
 
+#include <hba/dsp/adaa.h>
+
 #include <array>
 #include <complex>
 #include <vector>
+
+namespace pf {
+
+inline hba::dsp::ShaperModel toShaperModel(FoldType type) noexcept PF_NONBLOCKING {
+    switch (type) {
+    case FoldType::tube:
+        return hba::dsp::ShaperModel::tube;
+    case FoldType::clip:
+        return hba::dsp::ShaperModel::clip;
+    case FoldType::fold:
+        return hba::dsp::ShaperModel::fold;
+    case FoldType::buchla:
+        return hba::dsp::ShaperModel::buchla;
+    case FoldType::sine:
+        return hba::dsp::ShaperModel::sine;
+    case FoldType::parabolic:
+        return hba::dsp::ShaperModel::parabolic;
+    case FoldType::asymSoft:
+        return hba::dsp::ShaperModel::asymSoft;
+    case FoldType::asymTube:
+        return hba::dsp::ShaperModel::asymTube;
+    case FoldType::wrap:
+        return hba::dsp::ShaperModel::wrap;
+    case FoldType::rectifier:
+        return hba::dsp::ShaperModel::rectifier;
+    case FoldType::bounce:
+        return hba::dsp::ShaperModel::bounce;
+    }
+    return hba::dsp::ShaperModel::tube;
+}
+
+} // namespace pf
 
 namespace pf::response {
 
@@ -123,7 +157,9 @@ class EffectResponse {
                    const OversamplerResponse* oversampler = nullptr);
     Stereo at(double hz) const noexcept;
     // The same with the oversampler's round trip at `hz` already worked out (a picture reads it once per grid).
-    Stereo atWith(double hz, Complex oversampler) const noexcept;
+    // When `latticeLeftOut` is non-null, stores the oversampled left-channel lattice response there to avoid a second
+    // pass.
+    Stereo atWith(double hz, Complex oversampler, Complex* latticeLeftOut = nullptr) const noexcept;
     // The filterbank alone in each channel (the lattice, oversampled, no sub lock or mix): what the poles do.
     Stereo latticeAt(double hz) const noexcept;
     const ResolvedLattice& left() const noexcept { return left_; }
@@ -133,6 +169,7 @@ class EffectResponse {
 
   private:
     ResolvedLattice left_{}, right_{};
+    std::array<SectionCoefs, kNumStages> coefsL_{}, coefsR_{};
     LatticeSetting setting_{};
     StereoMode routing_ = StereoMode::stereo;
     const OversamplerResponse* oversampler_ = nullptr;

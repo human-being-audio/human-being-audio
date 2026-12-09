@@ -71,7 +71,6 @@ void FakeModel::runEngine(int samples) {
             im.engine.command(im.commands.front());
             im.commands.pop_front();
         }
-        const auto before = im.engine.telemetry();
         im.engine.process(params, host, im.out, im.left.data(), im.right.data(), n);
         // Where each note-on fell: the block's clock plus its sample offset.
         const auto after = im.engine.telemetry();
@@ -82,7 +81,6 @@ void FakeModel::runEngine(int samples) {
                 sent_.push_back({after.beat + static_cast<double>(ev.sampleOffset) * beatsPerSample, ev.data[1],
                                  ev.data[2], ev.data[0] & 0x0f});
         }
-        (void)before;
         samples -= n;
     }
     telemetry_ = im.engine.telemetry();

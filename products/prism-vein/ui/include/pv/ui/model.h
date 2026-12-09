@@ -149,7 +149,7 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     mutable Params rest_ = Params::defaults();
     mutable Params restSet_ = Params::defaults();
     mutable ModRoutes restRoutes_{};
-    mutable float restKey_ = 0.0f;
+    mutable std::uint64_t restHash_ = 0;
     mutable bool restValid_ = false;
 };
 

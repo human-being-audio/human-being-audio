@@ -32,7 +32,6 @@ FakeModel::FakeModel() : engine_(std::make_unique<Engine>()) {
     engine_->setRoutes(routes_);
     engine_->setModCurves(curves_);
     visuals_.spectrumDb.fill(-96.0f);
-    visuals_.inputSpectrumDb.fill(-96.0f);
     visuals_.latencySamples = engine_->latencySamples();
 
     // Synthesize a 2-second dub stab + drum loop for live UI preview

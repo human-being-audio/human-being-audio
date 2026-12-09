@@ -29,3 +29,9 @@ if(TARGET hl_ui)
             COMMAND hl-ui-snapshot --script "${script}" --no-shots "${PROJECT_SOURCE_DIR}/presets/00-init.json")
     endforeach()
 endif()
+
+if(HL_BUILD_PLUGIN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_test(NAME halide-editor-renders
+        COMMAND /usr/bin/python3 "${PROJECT_SOURCE_DIR}/../../factory/release/standalone-linux.py"
+                "$<TARGET_FILE:Halide_Standalone>")
+endif()
