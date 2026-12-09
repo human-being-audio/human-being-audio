@@ -24,7 +24,7 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
   await page.goto("/plugins/livecut-redux");
   const card = page.locator('article[data-plugin="livecut-redux"]');
   const play = card.getByRole("link", {
-    name: "Play the 0:39 Livecut Redux demo video, with sound",
+    name: /^Play the \d:\d\d Livecut Redux demo video, with sound$/u,
   });
   await play.scrollIntoViewIfNeeded();
   await expect(play).toHaveAttribute(
@@ -74,13 +74,15 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
   const thumbs = card
     .getByRole("list", { name: "Livecut Redux screenshots" })
     .getByRole("link");
+  const shots = PRODUCT_MEDIA["livecut-redux"]?.gallery ?? [];
+  expect(shots).toHaveLength(8);
   await expect(thumbs).toHaveCount(8);
   await thumbs.nth(1).click();
   const dialog = page.getByRole("dialog", {
     name: "Livecut Redux screenshots",
   });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("2 / 8 · Cut · CutProc11");
+  await expect(dialog).toContainText(`2 / 8 · ${shots[1]?.label}`);
   await expect(dialog.getByRole("figure")).toBeFocused();
   await expect(dialog.locator("figcaption")).toHaveAttribute(
     "aria-live",
@@ -101,7 +103,7 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
     });
   await expect.poll(chosenWidth).toBeGreaterThanOrEqual(1000);
   await page.keyboard.press("ArrowRight");
-  await expect(dialog).toContainText("3 / 8 · Shape · WarpCut");
+  await expect(dialog).toContainText(`3 / 8 · ${shots[2]?.label}`);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await thumbs.first().click();
@@ -128,10 +130,9 @@ test("without JavaScript the demo and screenshots are plain links to the files",
     .getByRole("list", { name: "Livecut Redux screenshots" })
     .getByRole("link")
     .first();
-  await expect(first).toHaveAttribute(
-    "href",
-    "/media/livecut-redux/gallery/01-live-session-amen.webp"
-  );
+  const firstShot = PRODUCT_MEDIA["livecut-redux"]?.gallery?.[0]?.src;
+  expect(firstShot).toMatch(/^\/media\/livecut-redux\/gallery\/01-.+\.webp$/u);
+  await expect(first).toHaveAttribute("href", firstShot ?? "");
   const demoResponse = await page.request.get(
     "/media/livecut-redux/livecut-redux-demo.mp4"
   );

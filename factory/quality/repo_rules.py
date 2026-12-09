@@ -1338,7 +1338,6 @@ ALLOWED_NAMES: tuple[tuple[str, str], ...] = (
     ("MS-20", "modules/dsp/include/hba/dsp/filter.h"),  # a model's former name, by which saved filters still load
     # A published clip's or picture's file name: its URL, kept so links to it hold.
     ("Amen", "web/public/audio/*/*amen*.mp3"),
-    ("Amen", "web/public/media/livecut-redux/gallery/*amen*.webp"),
 )
 
 _SHIPPED = re.compile(
