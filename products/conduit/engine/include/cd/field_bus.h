@@ -47,7 +47,7 @@ class FieldBusSlot {
         if (senderId == 0)
             return;
         std::uint64_t expected = senderId;
-        ownerId_.compare_exchange_strong(expected, 0, std::memory_order_acq_rel, std::memory_order_relaxed);
+        ownerId_.compare_exchange_strong(expected, 0, std::memory_order_acq_rel);
     }
 
     // Single-owner wait-free lease + publish guard: prevents concurrent multi-sender uncommitted-read races
@@ -61,8 +61,7 @@ class FieldBusSlot {
             if (owner != senderId) {
                 if (owner != 0)
                     return;
-                if (!ownerId_.compare_exchange_strong(owner, senderId, std::memory_order_acq_rel,
-                                                      std::memory_order_acquire))
+                if (!ownerId_.compare_exchange_strong(owner, senderId, std::memory_order_acq_rel))
                     return;
             }
         }
@@ -103,7 +102,7 @@ class FieldBusSlot {
             if (staleSamples > maxStaleSamples) {
                 std::uint64_t owner = ownerId_.load(std::memory_order_acquire);
                 if (owner != 0 && heartbeat_.load(std::memory_order_acquire) == hb)
-                    ownerId_.compare_exchange_strong(owner, 0, std::memory_order_acq_rel, std::memory_order_relaxed);
+                    ownerId_.compare_exchange_strong(owner, 0, std::memory_order_acq_rel);
             }
             readCursor = 0;
             for (int i = 0; i < numSamples; ++i) {
@@ -149,7 +148,7 @@ class FieldBusSlot {
         if (!s.active && idleSamples > maxIdleSamples) {
             std::uint64_t owner = ownerId_.load(std::memory_order_acquire);
             if (owner != 0 && heartbeat_.load(std::memory_order_acquire) == hb)
-                ownerId_.compare_exchange_strong(owner, 0, std::memory_order_acq_rel, std::memory_order_relaxed);
+                ownerId_.compare_exchange_strong(owner, 0, std::memory_order_acq_rel);
         }
         s.role = role_.load(std::memory_order_relaxed);
         s.rms = s.active ? rms_.load(std::memory_order_relaxed) : 0.0f;
