@@ -342,17 +342,25 @@ class NativeQualityTests(unittest.TestCase):
             self.assertIn("livecut", fetch["jobs"])
             self.assertFalse(fetch["livecut_windows_only"], "livecut.yml's macOS leg is what such a change tests")
 
-    def test_a_pull_request_that_changes_many_products_builds_the_sample_alone(self):
+    def test_a_change_to_many_products_builds_the_sample_alone_on_macos_and_all_of_them_on_windows(self):
         # None of these is in the sample, so it is drawn from them, longest first.
         own = ["continuum", "bench", "tract-form", "cutline", "prism-vein"]
         longest = native.longest_first(own)[:3]
-        self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], longest, longest)
+        self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], longest, longest, windows=own)
         mixed = ["valence", "pole-field", "cutline", "bench", "prism-vein"]
         topped_up = ["valence", "pole-field", native.longest_first(["cutline", "bench", "prism-vein"])[0]]
-        self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in mixed], topped_up, topped_up)
+        self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in mixed], topped_up, topped_up, windows=mixed)
+        plugins = [p for p in CATALOGUE if p != "livecut-redux"]
         _, rename = self.assert_pull_request_plan([f"products/{p}/plugin/src/PluginEditor.cpp" for p in CATALOGUE],
-                                                  native.BEFORE_MERGE_SAMPLE, native.BEFORE_MERGE_SAMPLE)
+                                                  native.BEFORE_MERGE_SAMPLE, native.BEFORE_MERGE_SAMPLE, windows=plugins)
         self.assertTrue(rename["livecut_windows_only"])
+        # A shared header and five products' engines: Windows builds the five beside the sample that stands in for
+        # the rest. On 2026-12-09 such a change merged with only the sample built there, and Conduit did not compile.
+        engines = ["conduit", "continuum", "aperture", "remanence", "crestline"]
+        self.assertGreater(len(engines), native.BEFORE_MERGE_MOST)
+        self.assert_pull_request_plan(["modules/dsp/include/hba/dsp/svf.h", *(f"products/{p}/engine/a.h" for p in engines)],
+                                      native.BEFORE_MERGE_SAMPLE, native.BEFORE_MERGE_SAMPLE,
+                                      windows=[*native.BEFORE_MERGE_SAMPLE, *engines, "torus-glide"])
 
     def test_the_macos_pull_request_sample_covers_an_instrument_a_sidechain_effect_and_the_macos_only_tests(self):
         sample = native.BEFORE_MERGE_SAMPLE
@@ -399,7 +407,7 @@ class NativeQualityTests(unittest.TestCase):
         own = ["continuum", "bench", "tract-form", "cutline", "prism-vein"]
         longest = native.longest_first(own)[:3]
         _, many = self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], longest, longest,
-                                                windows=longest)
+                                                windows=own)
         self.assertFalse(many["windows_editor_only"], "Torus Glide's editor target runs only where the sample stands "
                                                       "in for a Torus Glide build the merge queue would run")
         # Topped up longest first from what a shared change selects, this sample already builds Torus Glide whole.
@@ -415,8 +423,9 @@ class NativeQualityTests(unittest.TestCase):
                                              (["products/datum/plugin/src/PluginEditor.cpp"], ["datum"], ["datum"]),
                                              (["products/datum/engine/src/engine.cpp"], ["datum", "ligature"],
                                               ["datum", "ligature"]),
+                                             # Each product's own file: Windows builds them all before merge.
                                              ([f"products/{p}/plugin/src/PluginEditor.cpp" for p in CATALOGUE],
-                                              plugins, sample),
+                                              plugins, plugins),
                                              (None, plugins, sample)):
             with self.subTest(changes=changes):
                 whole = native.main_checks(CATALOGUE, changes)
