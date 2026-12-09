@@ -18,11 +18,11 @@ namespace rc {
 namespace {
 bool inHistory(ParamId id) { return id != ParamId::mixLock && id != ParamId::fire && id != ParamId::touchPlay; }
 
-std::int64_t nowMs() { return static_cast<std::int64_t>(juce::Time::currentTimeMillis()); }
 constexpr double kExportSettleMs = 180.0;
 } // namespace
 
-PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
+PluginModel::PluginModel(PluginProcessor& processor)
+    : ParameterGestureModel(processor.history, inHistory), processor_(processor) {
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         params_[i] = processor_.state.getParameter(toJuce(kParams[i].key));
         jassert(params_[i] != nullptr);
@@ -36,48 +36,6 @@ PluginModel::~PluginModel() { *alive_ = false; }
 float PluginModel::get(ParamId id) const {
     const auto* p = params_[static_cast<std::size_t>(id)];
     return p != nullptr ? p->convertFrom0to1(p->getValue()) : spec(id).def;
-}
-
-void PluginModel::begin(ParamId id) {
-    if (!applyingSnapshot_ && inHistory(id)) {
-        processor_.history.push(captureSnapshot());
-        gesturePushedHistory_ = true;
-    }
-    ++gestureDepth_;
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginNudge(ParamId id) {
-    if (!applyingSnapshot_ && inHistory(id)) {
-        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id), nowMs());
-        gesturePushedHistory_ = true;
-    }
-    ++gestureDepth_;
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginJoined(ParamId id) {
-    ++gestureDepth_;
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::set(ParamId id, float real) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->setValueNotifyingHost(p->convertTo0to1(clampValue(spec(id), real)));
-}
-
-void PluginModel::end(ParamId id) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->endChangeGesture();
-    if (gestureDepth_ > 0)
-        --gestureDepth_;
-    if (gestureDepth_ == 0 && gesturePushedHistory_) {
-        gesturePushedHistory_ = false;
-        dropIfUnchanged();
-    }
 }
 
 void PluginModel::readMatrix() {
@@ -370,11 +328,6 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
 void PluginModel::recordUndoBoundary() {
     if (!applyingSnapshot_)
         processor_.history.push(captureSnapshot());
-}
-
-void PluginModel::dropIfUnchanged() {
-    if (!applyingSnapshot_)
-        processor_.history.dropIfUnchanged(captureSnapshot());
 }
 
 void PluginModel::undo() {

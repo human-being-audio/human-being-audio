@@ -5,10 +5,10 @@
 #pragma once
 
 #include "PluginProcessor.h"
-#include "StudioHistory.h"
 #include "pf/renamed.h"
 #include "pf/ui/model.h"
 
+#include <hba/host/parameter_gestures.h>
 #include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -20,18 +20,13 @@
 
 namespace pf {
 
-class PluginModel final : public ui::Model {
+class PluginModel final
+    : public hba::host::ParameterGestureModel<ui::Model, ParamId, PluginProcessor::HistorySnapshot, kParamCount> {
   public:
     explicit PluginModel(PluginProcessor& processor);
     ~PluginModel() override;
 
     float get(ParamId id) const override;
-    void begin(ParamId id) override;
-    void beginNudge(ParamId id) override;
-    // A second parameter's gesture inside an edit already begun: no undo step of its own.
-    void beginJoined(ParamId id) override;
-    void set(ParamId id, float real) override;
-    void end(ParamId id) override;
 
     ModRoute modRoute(int slot) const override;
     void setModRoute(int slot, const ModRoute& route) override;
@@ -80,23 +75,18 @@ class PluginModel final : public ui::Model {
 
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;
-    Snapshot captureSnapshot() const;
+    Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot);
     void recordUndoBoundary();
-    void dropIfUnchanged();
     void readMatrix();
     void switchToImprintCube();
 
     PluginProcessor& processor_;
-    std::array<juce::RangedAudioParameter*, kParamCount> params_{};
     ui::Visuals visuals_{};
     ModRoutes routes_ = defaultRoutes();
     MacroNames names_ = defaultMacroNames();
     std::uint64_t routesRevision_ = 0;
     hba::host::UserLibrary library_{"Pole Field"};
-    bool applyingSnapshot_ = false;
-    int gestureDepth_ = 0;
-    bool gesturePushedHistory_ = false;
     juce::int64 lastUpdateTicks_ = 0;
     hba::host::PresetSaveDialog saveDialog_;
     std::unique_ptr<juce::FileChooser> fileChooser_;
