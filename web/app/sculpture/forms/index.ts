@@ -6,7 +6,9 @@
 //            console's macros, 0–1), twist, squash (drag springs), hit, swell, seed
 //   solid    0 → 1 while the form prints in; wire is its blueprint, shown first
 //   accent   the plug-in's colour, linear sRGB
-//   helpers  deform(p) (twist and squash), printIn(material, solid) → seam glow, glassMaterial(),
+//   helpers  deform(p) (twist and squash), displace(field) → a displaced surface's position and
+//            its position with its true normal (for smooth shading without flatShading),
+//            printIn(material, solid) → seam glow, glassMaterial(),
 //            wireMaterial(glow, opacity), filmThickness(lo, hi), spectrum(t), fresnel(), seedInt
 //   addons   three's example geometries the forms use (RoundedBoxGeometry)
 // Forms import nothing at runtime (three arrives in the kit), so Node tests can load this registry.
@@ -86,6 +88,9 @@ export interface StageHelpers {
   readonly fresnel: () => Node<"float">;
   readonly seedInt: Node<"float">;
   readonly deform: (p: Node<"vec3">) => Node<"vec3">;
+  readonly displace: (
+    field: (p: Node<"vec3">, n: Node<"vec3">) => Node<"vec3">
+  ) => { readonly position: Node<"vec3">; readonly shaded: Node<"vec3"> };
   readonly printIn: (
     material: NodeMaterial,
     presence: Node<"float">

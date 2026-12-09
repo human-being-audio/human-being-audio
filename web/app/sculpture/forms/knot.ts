@@ -1,6 +1,8 @@
 // Ligature: a voice-led trefoil carrying key A to key B, with a bright bridge travelling the strand,
 // ringed by its four section orbits.
 
+import type { Node } from "three/webgpu";
+
 import type { FormBuilder } from "./index.ts";
 
 const knot: FormBuilder = ({
@@ -27,32 +29,40 @@ const knot: FormBuilder = ({
     instanceIndex,
     positionLocal,
     positionGeometry,
-    normalLocal,
     PI,
     TWO_PI,
   } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+  const {
+    deform,
+    displace,
+    printIn,
+    filmThickness,
+    glassMaterial,
+    wireMaterial,
+  } = helpers;
   const violet = vec3(0.66, 0.52, 1);
   const cyan = vec3(0.22, 0.91, 1);
   const amber = vec3(0.96, 0.65, 0.22);
   // Angle around the knot's centre; whole-number multiples keep the wave seamless where atan wraps.
   const along = atan(positionGeometry.y, positionGeometry.x);
-  const weave = Fn(() => {
+  const weaveAt = Fn(([p]: [Node<"vec3">]) => {
+    const around = atan(p.y, p.x);
     const lobes = floor(mix(float(3), float(9.99), U.formant));
-    const swell = sin(along.mul(lobes).sub(U.bars.mul(TWO_PI)))
+    const swell = sin(around.mul(lobes).sub(U.bars.mul(TWO_PI)))
       .mul(0.016)
       .mul(U.open.add(0.35));
     const ripple = sin(
-      along
+      around
         .mul(floor(mix(float(12), float(36.99), U.slice)))
         .add(U.time.mul(2.2))
     ).mul(0.004);
-    return normalLocal.mul(swell.add(ripple).add(U.hit.mul(0.08)));
-  })();
-  const knotPos = deform(positionLocal.add(weave));
+    return swell.add(ripple).add(U.hit.mul(0.08));
+  });
+  // The weave is a few hundredths of the tube's radius, so the vertex's normal stands for its
+  // neighbours' along the finite differences.
+  const { position: knotPos, shaded } = displace((p, n) => n.mul(weaveAt(p)));
   const knotMat = glassMaterial({ color: 0xe6_e0_f6, roughness: 0.1 });
-  knotMat.positionNode = knotPos;
+  knotMat.positionNode = shaded;
   knotMat.iridescenceThicknessNode = filmThickness(220, 900);
   const seam = printIn(knotMat, solid);
   const keyCol = mix(
@@ -70,7 +80,7 @@ const knot: FormBuilder = ({
     .mul(float(0.08).add(band.mul(0.4)).add(U.hit.mul(0.7)))
     .add(accent.mul(seam.mul(1.6)));
   const trefoil = new THREE.Mesh(
-    new THREE.TorusKnotGeometry(0.64, 0.12, 720, 48, 2, 3),
+    new THREE.TorusKnotGeometry(0.64, 0.12, 512, 32, 2, 3),
     knotMat
   );
   const trefoilWire = new THREE.Mesh(
@@ -101,7 +111,7 @@ const knot: FormBuilder = ({
     .mul(float(0.6).add(U.hit.mul(0.8)))
     .add(accent.mul(ringSeam));
   const orbitRings = new THREE.InstancedMesh(
-    new THREE.TorusGeometry(1, 0.02, 20, 360),
+    new THREE.TorusGeometry(1, 0.02, 12, 256),
     ringMat,
     ringCount
   );

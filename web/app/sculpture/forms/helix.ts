@@ -11,23 +11,24 @@ const helix: FormBuilder = ({
   accent,
   helpers,
 }) => {
-  const { vec3, positionLocal } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
+  const { vec3 } = TSL;
+  const { displace, printIn, filmThickness, glassMaterial, wireMaterial } =
     helpers;
   const cyan = vec3(0.28, 0.78, 0.96);
-  const pos = deform(positionLocal);
+  // Nothing displaced: the helper still turns the normals with the drag's twist.
+  const { position: pos, shaded } = displace(() => vec3(0));
   const mat = glassMaterial({
     color: 0xe6_f2_f8,
     metalness: 0.76,
     roughness: 0.12,
   });
-  mat.positionNode = pos;
+  mat.positionNode = shaded;
   mat.iridescenceThicknessNode = filmThickness(260, 880);
   mat.emissiveNode = cyan
     .mul(0.1)
     .add(accent.mul(printIn(mat, solid).mul(1.6)));
   const knotMesh = new THREE.Mesh(
-    new THREE.TorusKnotGeometry(0.76, 0.17, 640, 56, 2, 3),
+    new THREE.TorusKnotGeometry(0.76, 0.17, 400, 32, 2, 3),
     mat
   );
   const knotWire = new THREE.Mesh(
@@ -44,7 +45,7 @@ const helix: FormBuilder = ({
     .mul(0.9)
     .add(accent.mul(printIn(anchorMat, solid)));
   const anchor = new THREE.Mesh(
-    new THREE.TorusGeometry(0.46, 0.03, 24, 240),
+    new THREE.TorusGeometry(0.46, 0.03, 12, 192),
     anchorMat
   );
   anchor.rotation.x = Math.PI * 0.5;

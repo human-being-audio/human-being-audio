@@ -2,6 +2,8 @@
 // Formant sets the radial wavenumber, Slice the nodal diameters, Open the depth; a hit sends a
 // shock ring across the head.
 
+import type { Node } from "three/webgpu";
+
 import type { FormBuilder } from "./index.ts";
 
 const membrane: FormBuilder = ({
@@ -28,14 +30,20 @@ const membrane: FormBuilder = ({
     positionLocal,
     positionGeometry,
   } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+  const {
+    deform,
+    displace,
+    printIn,
+    filmThickness,
+    glassMaterial,
+    wireMaterial,
+  } = helpers;
   const amber = vec3(1, 0.42, 0.16);
   const cyan = vec3(0.11, 0.91, 1);
   const R = 1.2;
-  const chladni = Fn(() => {
-    const r = TSL.length(positionGeometry.xz);
-    const a = atan(positionGeometry.z, positionGeometry.x);
+  const chladniAt = Fn(([p]: [Node<"vec3">]) => {
+    const r = TSL.length(p.xz);
+    const a = atan(p.z, p.x);
     const kr = mix(float(5.5), float(13.5), U.formant);
     const m = floor(mix(float(2), float(6), U.slice));
     const wave = cos(r.mul(kr).sub(U.time.mul(1.8))).mul(
@@ -51,16 +59,16 @@ const membrane: FormBuilder = ({
       .mul(mix(float(0.05), float(0.17), U.open))
       .add(shock)
       .mul(rimFade);
-  })();
+  });
+  const chladni = chladniAt(positionGeometry);
   // A disc subdivided in rings as well as spokes, so the standing waves have vertices to move.
-  const headGeo = new THREE.RingGeometry(0, R, 256, 96).rotateX(-Math.PI / 2);
-  const pos = deform(positionLocal.add(vec3(0, chladni, 0)));
+  const headGeo = new THREE.RingGeometry(0, R, 128, 40).rotateX(-Math.PI / 2);
+  const { position, shaded } = displace((p) => vec3(0, chladniAt(p), 0));
   const headMat = glassMaterial({
-    flatShading: true,
     roughness: 0.16,
     side: THREE.DoubleSide,
   });
-  headMat.positionNode = pos;
+  headMat.positionNode = shaded;
   headMat.iridescenceThicknessNode = filmThickness(220, 840);
   const seam = printIn(headMat, solid);
   headMat.emissiveNode = amber
@@ -72,7 +80,7 @@ const membrane: FormBuilder = ({
     new THREE.RingGeometry(0, R, 48, 12).rotateX(-Math.PI / 2),
     wireMaterial(amber, wireOpacity)
   );
-  headWire.material.positionNode = pos;
+  headWire.material.positionNode = position;
 
   const shellMat = glassMaterial({
     color: 0xc8_cb_e0,
@@ -102,7 +110,7 @@ const membrane: FormBuilder = ({
     mat.emissiveNode = col
       .mul(float(0.6).add(U.hit.mul(0.8)))
       .add(accent.mul(printIn(mat, solid)));
-    const hoop = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 20, 256), mat);
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 12, 256), mat);
     hoop.rotation.x = Math.PI * 0.5;
     hoop.position.y = y;
     return hoop;

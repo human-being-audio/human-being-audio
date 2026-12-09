@@ -1,6 +1,8 @@
 // Datum: a phase-locked drive piston, stroking on the beat, ringed by damped zero-crossing shock
 // rings that lift with each stroke.
 
+import type { Node } from "three/webgpu";
+
 import type { FormBuilder } from "./index.ts";
 
 const piston: FormBuilder = ({
@@ -13,25 +15,23 @@ const piston: FormBuilder = ({
   accent,
   helpers,
 }) => {
+  const { Fn, float, vec3, mix, sin, instanceIndex, positionLocal, TWO_PI } =
+    TSL;
   const {
-    Fn,
-    float,
-    vec3,
-    mix,
-    sin,
-    instanceIndex,
-    positionLocal,
-    positionGeometry,
-    normalLocal,
-    TWO_PI,
-  } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+    deform,
+    displace,
+    printIn,
+    filmThickness,
+    glassMaterial,
+    wireMaterial,
+  } = helpers;
   const emerald = vec3(0.24, 0.9, 0.63);
   const cyan = vec3(0.22, 0.91, 1);
   const amber = vec3(0.96, 0.65, 0.22);
-  const stroke = Fn(() => {
-    const yNorm = positionGeometry.y.mul(1.5);
+  // The stroke is a few hundredths of the body's radius, so the vertex's normal stands for its
+  // neighbours' along the finite differences.
+  const strokeAt = Fn(([p, n]: [Node<"vec3">, Node<"vec3">]) => {
+    const yNorm = p.y.mul(1.5);
     const pulse = sin(U.bars.mul(TWO_PI).sub(yNorm.mul(2.2)))
       .mul(0.06)
       .mul(U.open.add(0.35));
@@ -41,21 +41,17 @@ const piston: FormBuilder = ({
     )
       .mul(0.035)
       .mul(U.slice.add(0.25));
-    return vec3(
-      normalLocal.x.mul(radial),
-      pulse.add(slam),
-      normalLocal.z.mul(radial)
-    );
-  })();
-  const corePos = deform(positionLocal.add(stroke));
+    return vec3(n.x.mul(radial), pulse.add(slam), n.z.mul(radial));
+  });
+  const { position: corePos, shaded } = displace((p, n) => strokeAt(p, n));
   const coreMat = glassMaterial({ roughness: 0.12 });
-  coreMat.positionNode = corePos;
+  coreMat.positionNode = shaded;
   coreMat.iridescenceThicknessNode = filmThickness(200, 860);
   coreMat.emissiveNode = emerald
     .mul(float(0.08).add(U.hit.mul(0.8)))
     .add(accent.mul(printIn(coreMat, solid).mul(1.6)));
   const core = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.48, 0.54, 1.38, 160, 64),
+    new THREE.CylinderGeometry(0.48, 0.54, 1.38, 96, 48),
     coreMat
   );
   const coreWire = new THREE.Mesh(
@@ -84,7 +80,7 @@ const piston: FormBuilder = ({
     .mul(float(0.6).add(U.hit.mul(0.8)))
     .add(accent.mul(ringSeam));
   const shockRings = new THREE.InstancedMesh(
-    new THREE.TorusGeometry(1, 0.026, 24, 320),
+    new THREE.TorusGeometry(1, 0.026, 12, 256),
     ringMat,
     ringCount
   );

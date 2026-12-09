@@ -109,7 +109,7 @@ const vortex: FormBuilder = ({
   ringMat.emissiveNode = mix(cyan, violet, float(0.5)).mul(
     float(0.24).add(U.hit.mul(0.5))
   );
-  const ringGeo = new THREE.TorusGeometry(0.22, 0.026, 12, 32);
+  const ringGeo = new THREE.TorusGeometry(0.22, 0.026, 10, 64);
   const nodeOffsets: readonly (readonly [number, number, number])[] = [
     [-0.68, 0.34, 0.24],
     [0.68, -0.34, 0.24],

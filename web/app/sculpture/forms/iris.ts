@@ -104,7 +104,7 @@ const iris: FormBuilder = ({
     float(0.65).add(U.hit.mul(0.8)).add(printIn(ringMat, solid))
   );
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.98, 0.028, 16, 64),
+    new THREE.TorusGeometry(0.98, 0.028, 12, 192),
     ringMat
   );
   group.add(blades, wire, ring);
