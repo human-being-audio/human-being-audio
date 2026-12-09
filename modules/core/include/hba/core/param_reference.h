@@ -12,7 +12,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
-#include <initializer_list>
 #include <iterator>
 #include <optional>
 #include <stdexcept>
@@ -92,34 +91,6 @@ template <typename UnitT> std::optional<std::string> unitName(const UnitT& unit)
         }
         return std::nullopt;
     }
-}
-
-// Where each parameter of a table ordered by section sits: each section starts at its first parameter's key
-// and runs to the next section's. For a product whose table names no sections.
-struct SectionStart {
-    std::string_view key;
-    std::string_view section;
-};
-
-template <typename Specs>
-std::vector<std::string> sectionRuns(const Specs& specs, std::initializer_list<SectionStart> starts) {
-    std::vector<std::string> sections;
-    const auto* start = starts.begin();
-    std::string current;
-    for (const auto& spec : specs) {
-        if (start != starts.end() && spec.key == start->key) {
-            current = std::string(start->section);
-            ++start;
-        } else if (current.empty()) {
-            throw std::logic_error("the first section must start at the table's first parameter, \"" +
-                                   std::string(spec.key) + "\"");
-        }
-        sections.push_back(current);
-    }
-    if (start != starts.end())
-        throw std::logic_error("section \"" + std::string(start->section) + "\" starts at \"" +
-                               std::string(start->key) + "\", which is not in the table after the sections before it");
-    return sections;
 }
 
 namespace reference_detail {

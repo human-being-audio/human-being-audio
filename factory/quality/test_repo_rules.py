@@ -762,7 +762,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             files = _write_tree(root, {
                 "studio.json": json.dumps(studio),
                 "products/a/CMakeLists.txt": 'set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")',
-                "products/a/plugin/CMakeLists.txt": "juce_add_plugin(A\n    FORMATS VST3 CLAP LV2\n)",
+                "products/a/plugin/CMakeLists.txt": "juce_add_plugin(A\n    FORMATS VST3 LV2\n)\nhba_product(a A)",
+                "cmake/StudioProduct.cmake": "function(hba_clap_plugins manual support)\nendfunction()\n",
                 "cmake/native-presets.json": json.dumps({"configurePresets": [
                     {"name": "release", "cacheVariables": {"CMAKE_OSX_ARCHITECTURES": "arm64"}}]}),
                 ".github/workflows/release.yml": "    matrix:\n        os: [macos-26, ubuntu-26.04]\n",
@@ -1489,18 +1490,27 @@ class QueueGuardTests(unittest.TestCase):
             root = Path(tmp)
             guarded = ("    permissions:\n      actions: write\n      contents: read\n    steps:\n"
                        "      - run: bash cmake/queue-guard.sh\n")
-            _write_tree(root, {repo_rules.QUEUE_GUARD_WORKFLOW: (
-                "name: Studio checks\njobs:\n"
-                "  plan:\n" + guarded +
-                "  ubuntu:\n    steps:\n      - run: bash cmake/queue-guard.sh\n"
-                "  realtime:\n    permissions:\n      contents: read\n    steps:\n      - run: cmake --build .\n"
-                "  windows:\n" + guarded +
-                "  required:\n    steps:\n      - run: jq -e .\n"
-            )})
+            _write_tree(root, {
+                repo_rules.QUEUE_GUARD_WORKFLOW: (
+                    "name: Studio checks\njobs:\n"
+                    "  plan:\n" + guarded +
+                    "  ubuntu:\n    steps:\n      - run: bash cmake/queue-guard.sh\n"
+                    "  realtime:\n    permissions:\n      contents: read\n    steps:\n      - run: cmake --build .\n"
+                    "  windows:\n" + guarded +
+                    "  macos:\n    uses: ./.github/workflows/macos-product.yml\n"
+                    "  required:\n    steps:\n      - run: jq -e .\n"
+                ),
+                ".github/workflows/macos-product.yml": (
+                    "name: macOS\npermissions:\n  contents: read\njobs:\n  plugin:\n    steps:\n      - run: echo ok\n"
+                ),
+            })
             self.assertEqual(repo_rules.queue_guard_gaps(root), [
                 ".github/workflows/native.yml: job `ubuntu` runs the queue guard without `actions: write`, which "
                 "cancelling its own run needs",
                 ".github/workflows/native.yml: job `realtime` does not run cmake/queue-guard.sh",
+                ".github/workflows/native.yml: job `macos` calls .github/workflows/macos-product.yml without "
+                "`actions: write`, which cancelling its own run needs",
+                ".github/workflows/macos-product.yml: job `plugin` does not run cmake/queue-guard.sh",
             ])
 
 
@@ -1730,6 +1740,14 @@ class CacheKeyTests(unittest.TestCase):
             })
             self.assertEqual(repo_rules.cache_key_drift(files, root), [
                 ".github/workflows/c.yml:5: `cpm-v3` is not spelled as at .github/workflows/a.yml:5"])
+
+
+class ModuleLicenseTests(unittest.TestCase):
+    def test_every_shared_module_source_carries_gpl_3_spdx(self):
+        gaps = repo_rules.module_spdx_gaps(repo_rules.tracked_files())
+        if gaps:
+            self.fail("Every shared source under modules/ must carry `// SPDX-License-Identifier: GPL-3.0-or-later` "
+                      "on its first line so GPL-3.0 products can link it cleanly:\n" + "\n".join(gaps))
 
 
 if __name__ == "__main__":

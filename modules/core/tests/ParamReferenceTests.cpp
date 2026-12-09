@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/core/param_help.h>
 #include <hba/core/param_math.h>
 #include <hba/core/param_reference.h>
@@ -132,18 +133,6 @@ TEST_CASE("A toggle whose table lists no choices shows the text of its two state
     constexpr std::array<Spec, 1> empty{{{.key = "mode", .name = "Mode", .kind = Kind::choice}}};
     CHECK_THROWS_WITH(hba::core::parameterReferenceJson("example", empty, offOn, sectionOf),
                       Catch::Matchers::ContainsSubstring("\"mode\": a choice with no choices"));
-}
-
-TEST_CASE("Section runs place every parameter in the section that starts at or before it", "[reference]") {
-    const auto sections = hba::core::sectionRuns(kTable, {{"drive", "Tone"}, {"shape", "Pick"}});
-    CHECK(sections == std::vector<std::string>{"Tone", "Tone", "Pick"});
-
-    CHECK_THROWS_WITH(hba::core::sectionRuns(kTable, {{"limit", "Late"}}),
-                      Catch::Matchers::ContainsSubstring("first parameter, \"drive\""));
-    CHECK_THROWS_WITH(hba::core::sectionRuns(kTable, {{"drive", "Tone"}, {"missing", "Gone"}}),
-                      Catch::Matchers::ContainsSubstring("\"missing\""));
-    CHECK_THROWS_WITH(hba::core::sectionRuns(kTable, {{"drive", "Tone"}, {"shape", "Pick"}, {"limit", "Back"}}),
-                      Catch::Matchers::ContainsSubstring("\"limit\""));
 }
 
 TEST_CASE("A host's float round trip leaves each parameter's text as it was", "[reference]") {

@@ -36,6 +36,8 @@ using hba::kit::text;
 using hba::kit::textWidth;
 using hba::kit::vline;
 
+inline constexpr float kHue = 12.0f;
+
 // What the lower deck is showing. The bench selects it; the deck follows.
 enum class Focus { source, filter1, saturate, filter2, space, output, motion, library };
 enum class MotionTab { ampEnv, filtEnv, lfo1, lfo2, matrix, responses };
@@ -46,6 +48,7 @@ class StageSpectra;
 // deck's focus. `model` is Valence's own model, the same object the kit sees through its interface.
 struct Context : hba::kit::Context {
     explicit Context(Model& m) : hba::kit::Context(m), model(m) {
+        theme.accent = hba::kit::oklchArgb(kHue);
         selectedSource = static_cast<int>(ModSource::lfo1); // what Alt-drag sets until another is picked
     }
 
@@ -98,12 +101,10 @@ inline constexpr unsigned bg = 0xff09090bu;     // deck and chrome
 inline constexpr unsigned bgDeep = 0xff040405u; // bench edges
 inline constexpr unsigned bgLift = 0xff101013u; // bench centre
 inline constexpr unsigned ink = 0xfff3f1ecu;    // all type and line work
-inline constexpr unsigned accent = 0xffff5a2au; // index lines, playheads, the selected thing
 inline constexpr unsigned alert = 0xffff453au;  // limiter / clip only
 inline constexpr unsigned glassDark = 0xff000000u;
 
 inline unsigned inkA(float alpha) { return withAlpha(ink, alpha); }
-inline unsigned accentA(float alpha) { return withAlpha(accent, alpha); }
 } // namespace colour
 
 // The spectral palette: 0 = lowest audible, 1 = highest. Only the signal is ever drawn with it.

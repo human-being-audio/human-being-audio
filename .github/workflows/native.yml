@@ -150,22 +150,31 @@ jobs:
           restore-keys: ccache-modules-
       - name: Install toolchain
         timeout-minutes: 20
-        run: bash cmake/apt-install.sh build-essential ca-certificates ccache clang-22 cmake git ninja-build
+        run: bash cmake/apt-install.sh build-essential ca-certificates ccache clang-22 cmake git libclang-rt-22-dev ninja-build
       - run: cmake -S modules -B modules/build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build modules/build
+      - id: tests
+        run: ctest --test-dir modules/build --output-on-failure --output-junit junit.xml
+      - name: Configure and build with ASan + UBSan
+        env:
+          CXXFLAGS: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
+        run: |
+          cmake -S modules -B modules/build-san -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build modules/build-san
       - name: Report the ccache hit rate
         if: ${{ !cancelled() }}
         run: python3 factory/quality/ci_summary.py ccache
-      - id: tests
-        run: ctest --test-dir modules/build --output-on-failure --output-junit junit.xml
+      - id: san_tests
+        name: Test with ASan + UBSan
+        run: ctest --test-dir modules/build-san --output-on-failure --no-tests=error --output-junit junit-san.xml
       - name: Name the failed tests
-        if: failure() && steps.tests.outcome == 'failure'
-        run: python3 factory/quality/ci_summary.py junit modules/build/junit.xml
-      - if: failure() && steps.tests.outcome == 'failure'
+        if: failure() && (steps.tests.outcome == 'failure' || steps.san_tests.outcome == 'failure')
+        run: python3 factory/quality/ci_summary.py junit "modules/build*/junit*.xml"
+      - if: failure() && (steps.tests.outcome == 'failure' || steps.san_tests.outcome == 'failure')
         uses: actions/upload-artifact@v7
         with:
           name: junit-modules
-          path: modules/build/junit.xml
+          path: modules/build*/junit*.xml
           if-no-files-found: ignore
           overwrite: true
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
@@ -490,6 +499,9 @@ jobs:
   macos:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'macos')
+    permissions:
+      actions: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -502,6 +514,9 @@ jobs:
   livecut:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'livecut')
+    permissions:
+      actions: write
+      contents: read
     uses: ./.github/workflows/livecut.yml
     with:
       windows_only: ${{ fromJSON(needs.plan.outputs.livecut_windows_only) }}

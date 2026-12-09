@@ -73,12 +73,12 @@ RESEARCH_GAIN_SOURCES = (
     "products/tract-form/engine/",
     ".github/workflows/factory.yml",
 )
-# macOS plugin jobs, longest first (median minutes over 7 days of CI to 7 December 2026; ci_health.py reports drift).
+# macOS plugin jobs, longest first (median minutes over recent main CI builds to 9 December 2026; ci_health.py reports drift).
 # GitHub starts at most five macOS jobs at a time, so the rest queue: starting the slowest first ends the lane sooner. A
 # product missing here starts first, its cost unknown.
-MACOS_LONGEST_FIRST = ("continuum", "tract-form", "ligature", "lineage", "valence", "pole-field", "remanence", "aperture",
-                       "strike-body", "crestline", "diptych", "cutline", "torus-glide", "prism-vein", "conduit", "datum",
-                       "bench")
+MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-field", "bench", "diptych", "crestline",
+                       "strike-body", "ligature", "torus-glide", "cutline", "prism-vein", "aperture", "halide",
+                       "coriolis", "remanence", "valence", "recoil", "conduit", "datum")
 # Every job of every run shares twenty hosted runners, five of them macOS, and the merge queue runs each entry on its
 # own, so in the merge queue Windows builds only the products whose own files a change touches, plus this sample in
 # place of the rest when a shared change selects more; macOS does the same, for a change to MACOS_BEFORE_MERGE or an

@@ -168,6 +168,7 @@ void test("macOS install notes explain format customization and how to uninstall
     assert.match(text, /Customize/u);
     assert.match(text, /\/Library\/Audio\/Plug-Ins\/Components/u);
     assert.match(text, /\/Library\/Audio\/Plug-Ins\/VST3/u);
+    assert.match(text, /\/Library\/Audio\/Plug-Ins\/CLAP/u);
     assert.match(text, /\/Applications/u);
     assert.match(text, /\/Library\/Application Support\/Human Being Audio/u);
     assert.match(text, /uninstall/iu);
@@ -192,6 +193,7 @@ void test("the Ubuntu install note is the install.sh both Linux archives pack", 
   const text = linux.paragraphs.map(plainText).join("\n");
   assert.match(text, /\.\/install\.sh /u);
   assert.match(text, /\.\/install\.sh --uninstall/u);
+  assert.match(text, /~\/\.clap/u);
   assert.doesNotMatch(
     text,
     /\bcopy\b/iu,

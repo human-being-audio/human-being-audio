@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 
 import { oklchToHex } from "../lib/color.ts";
 import { SHARE_SIZE } from "../lib/metadata.ts";
+import { ALL_FORMATS } from "../lib/requirements.ts";
 
 // The 1200×630 card a link to the site unfurls into: the studio's dark screen, a glow in the
 // plug-in's own colour, its name, what it is and its price. Drawn by next/og at build time.
@@ -108,7 +109,7 @@ export const shareImage = ({
           {tag}
         </div>
         <div style={{ display: "flex", padding: "6px 0" }}>
-          Open source · VST3 · AU · Standalone
+          Open source · {ALL_FORMATS.join(" · ")}
         </div>
       </div>
     </div>,

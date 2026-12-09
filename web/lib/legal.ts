@@ -12,7 +12,7 @@ export const PRICE_PROMISE =
 export const NEXT_EDITION_PROMISE =
   "Owners of All Plugins 2027 get All Plugins 2028 for at least 50% off.";
 
-export const UPDATED = { privacy: "2026-12-06", terms: "2026-12-06" } as const;
+export const UPDATED = { privacy: "2026-12-09", terms: "2026-12-06" } as const;
 
 export const POLAR_BUYER_TERMS = "https://polar.sh/legal/checkout-buyer-terms";
 export const POLAR_PRIVACY = "https://polar.sh/legal/privacy-policy";

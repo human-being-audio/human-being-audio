@@ -157,7 +157,16 @@ class PlanTests(Planned):
         env = bundle.env(self.manifest)
         self.assertEqual(env["WINDOWS_FILE"], self.manifest["files"]["windows"])
         self.assertEqual(env["BUNDLE_EDITION"], str(release.EDITION))
+        self.assertEqual(env["BUNDLE_PLUGIN_FOLDERS"], "system VST3 and CLAP folders")
         self.assertEqual((env["PUBLISHER"], env["WEBSITE"]), (release.STUDIO["publisher"], release.STUDIO["website"]))
+        no_clap = {
+            **self.manifest,
+            "products": [{
+                **item,
+                "plugins": [{**pl, "formats": [f for f in pl["formats"] if f != "CLAP"]} for pl in item["plugins"]],
+            } for item in self.manifest["products"]],
+        }
+        self.assertEqual(bundle.env(no_clap)["BUNDLE_PLUGIN_FOLDERS"], "system VST3 folder")
 
 
 class MacInstallerTests(Planned):
@@ -371,6 +380,10 @@ class WindowsInstallerTests(Planned):
         install_clap = nsi[nsi.index("!macro InstallClap _SLUG _NAME"):]
         self.assertIn(r'File "$%PAYLOADS%\${_SLUG}\CLAP\${_NAME}.clap"', install_clap[:install_clap.index("!macroend")])
         self.assertIn("!insertmacro MUI_PAGE_COMPONENTS", nsi)
+        self.assertIn('UninstallCaption "$UninstProduct · ${PUBLISHER}"', nsi)
+        self.assertIn('${un.GetFileName} "$INSTDIR" $UninstProduct', nsi)
+        self.assertIn('$%BUNDLE_PLUGIN_FOLDERS%', nsi)
+        self.assertIn('MUI_UNCONFIRMPAGE_TEXT_TOP "Remove $UninstProduct', nsi)
         # The same install places and uninstall entry as each product's own installer.
         product = (HERE / "windows.nsi").read_text(encoding="utf-8-sig")
         self.assertIn(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\HumanBeingAudio-$%PRODUCT%", product)

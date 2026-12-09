@@ -18,6 +18,8 @@ ${StrLoc}
 !define PUBLISHER "$%PUBLISHER%"
 !define UNINSTALL_ROOT "Software\Microsoft\Windows\CurrentVersion\Uninstall"
 
+Var UninstProduct
+
 Name "${PUBLISHER} ${BUNDLE}"
 OutFile "$%GITHUB_WORKSPACE%\dist\$%WINDOWS_FILE%"
 InstallDir "$PROGRAMFILES64\${PUBLISHER}"
@@ -37,8 +39,9 @@ VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "$%GITHUB_WORKSPACE%\design\studio\welcome.bmp"
 BrandingText "${PUBLISHER}"
 Caption "${BUNDLE} · ${PUBLISHER}"
+UninstallCaption "$UninstProduct · ${PUBLISHER}"
 !define MUI_WELCOMEPAGE_TITLE "${BUNDLE}"
-!define MUI_WELCOMEPAGE_TEXT "${PUBLISHER}  /  ${VERSION}$\r$\n$\r$\nChoose the plug-ins to install on the next page. Each one installs its plug-ins and standalone app. Close your audio host before installing.$\r$\n$\r$\nThe plug-ins go into the system VST3 and CLAP folders. The apps are available in the ${PUBLISHER} Start menu folder, and each plug-in can be removed on its own from Installed apps."
+!define MUI_WELCOMEPAGE_TEXT "${PUBLISHER}  /  ${VERSION}$\r$\n$\r$\nChoose the plug-ins to install on the next page. Each one installs its plug-ins and standalone app. Close your audio host before installing.$\r$\n$\r$\nThe plug-ins go into the $%BUNDLE_PLUGIN_FOLDERS%. The apps are available in the ${PUBLISHER} Start menu folder, and each plug-in can be removed on its own from Installed apps."
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_FINISHPAGE_LINK "${PUBLISHER}"
 !define MUI_FINISHPAGE_LINK_LOCATION "$%WEBSITE%"
@@ -49,6 +52,7 @@ Caption "${BUNDLE} · ${PUBLISHER}"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "Remove $UninstProduct and its plug-ins from this computer. Close your audio host before uninstalling."
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
@@ -157,6 +161,13 @@ Function ComponentsLeave
   ${If} $R9 == 0
     MessageBox MB_OK|MB_ICONEXCLAMATION "Choose at least one plug-in to install."
     Abort
+  ${EndIf}
+FunctionEnd
+
+Function un.onInit
+  ${un.GetFileName} "$INSTDIR" $UninstProduct
+  ${If} $UninstProduct == ""
+    StrCpy $UninstProduct "${BUNDLE}"
   ${EndIf}
 FunctionEnd
 

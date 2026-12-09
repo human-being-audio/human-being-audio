@@ -306,16 +306,23 @@ def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list
     offered = {f for p in platforms.values() for f in p["formats"]}
     if any("AU" in p["formats"] for key, p in platforms.items() if key != "macos"):
         gaps.append("studio.json: only platforms.macos can list AU; JUCE builds Audio Units only on macOS")
+    studio_product_cmake = root / "cmake/StudioProduct.cmake"
+    wraps_clap = (studio_product_cmake.is_file()
+                  and "hba_clap_plugins" in studio_product_cmake.read_text(encoding="utf-8"))
     for name in sorted(f for f in files if f.startswith("products/") and f.endswith("/CMakeLists.txt")
                        and (root / f).is_file()):
-        for match in _FORMATS.finditer((root / name).read_text(encoding="utf-8")):
-            built = set(match.group(1).split())
-            if built - offered:
-                gaps.append(f"{name}: builds {', '.join(sorted(built - offered))}, which no platform in "
-                            "studio.json's platforms lists in its formats")
-            if built & set(studio["formatsNotOffered"]):
-                gaps.append(f"{name}: builds {', '.join(sorted(built & set(studio['formatsNotOffered'])))}, which "
-                            "studio.json's formatsNotOffered says isn't offered")
+        text = (root / name).read_text(encoding="utf-8")
+        built: set[str] = set()
+        for match in _FORMATS.finditer(text):
+            built.update(match.group(1).split())
+        if wraps_clap and re.search(r"\bhba_(?:product|clap_plugins)\s*\(", text):
+            built.add("CLAP")
+        if built - offered:
+            gaps.append(f"{name}: builds {', '.join(sorted(built - offered))}, which no platform in "
+                        "studio.json's platforms lists in its formats")
+        if built & set(studio["formatsNotOffered"]):
+            gaps.append(f"{name}: builds {', '.join(sorted(built & set(studio['formatsNotOffered'])))}, which "
+                        "studio.json's formatsNotOffered says isn't offered")
     return gaps
 
 
@@ -1788,22 +1795,49 @@ def pluginval_strictness_hits(files: Iterable[str], root: Path = ROOT) -> list[s
 
 
 QUEUE_GUARD_WORKFLOW = ".github/workflows/native.yml"
-# Every merge-queue build starts with plan, and these three are most of its jobs, so one of them is the next to start.
+# Every merge-queue build starts with plan, and these jobs cover Linux, Windows, macOS and Livecut so no lane keeps
+# runners once the merge queue has dropped the build.
 QUEUE_GUARD_JOBS = ("plan", "ubuntu", "realtime", "windows")
+QUEUE_GUARD_REUSABLE = (
+    ("macos", ".github/workflows/macos-product.yml", "plugin"),
+    ("livecut", ".github/workflows/livecut.yml", "build"),
+)
+
+
+def _workflow_jobs(text: str) -> dict[str, str]:
+    jobs = text.split("\njobs:\n", 1)[-1]
+    return {block.split(":", 1)[0].strip(): block for block in re.split(r"(?m)^(?=  [A-Za-z][\w-]*:\n)", jobs)}
+
+
+def _has_actions_write(text: str, indent: str) -> bool:
+    return re.search(rf"(?m)^{indent}permissions:\n(?:{indent}  .*\n)*?{indent}  actions: write\n", text) is not None
 
 
 def queue_guard_gaps(root: Path = ROOT) -> list[str]:
     """Jobs of the merge queue's build that would not end a build the queue has dropped."""
     text = (root / QUEUE_GUARD_WORKFLOW).read_text(encoding="utf-8")
-    jobs = text.split("\njobs:\n", 1)[-1]
-    blocks = {block.split(":", 1)[0].strip(): block for block in re.split(r"(?m)^(?=  [A-Za-z][\w-]*:\n)", jobs)}
+    blocks = _workflow_jobs(text)
     gaps: list[str] = []
     for job in QUEUE_GUARD_JOBS:
         block = blocks.get(job, "")
         if "bash cmake/queue-guard.sh" not in block:
             gaps.append(f"{QUEUE_GUARD_WORKFLOW}: job `{job}` does not run cmake/queue-guard.sh")
-        elif not re.search(r"(?m)^    permissions:\n(?:      .*\n)*?      actions: write\n", block):
+        elif not _has_actions_write(block, "    "):
             gaps.append(f"{QUEUE_GUARD_WORKFLOW}: job `{job}` runs the queue guard without `actions: write`, which "
+                        "cancelling its own run needs")
+    for caller, workflow, job in QUEUE_GUARD_REUSABLE:
+        if caller in blocks and not _has_actions_write(blocks[caller], "    "):
+            gaps.append(f"{QUEUE_GUARD_WORKFLOW}: job `{caller}` calls {workflow} without `actions: write`, which "
+                        "cancelling its own run needs")
+        wf_path = root / workflow
+        if not wf_path.is_file():
+            continue
+        wf_text = wf_path.read_text(encoding="utf-8")
+        wf_block = _workflow_jobs(wf_text).get(job, "")
+        if "bash cmake/queue-guard.sh" not in wf_block:
+            gaps.append(f"{workflow}: job `{job}` does not run cmake/queue-guard.sh")
+        elif not (_has_actions_write(wf_text, "") or _has_actions_write(wf_block, "    ")):
+            gaps.append(f"{workflow}: job `{job}` runs the queue guard without `actions: write`, which "
                         "cancelling its own run needs")
     return gaps
 
@@ -2025,3 +2059,16 @@ def cache_key_drift(files: Iterable[str], root: Path = ROOT) -> list[str]:
             hits += [f"{place}: `{name}` is not spelled as at {usual[0]}"
                      for spelled in places.values() if spelled is not usual for place in spelled]
     return hits
+
+
+def module_spdx_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Shared C/C++/ObjC sources under modules/ (excluding third_party/) whose first line is not GPL-3.0-or-later."""
+    gaps: list[str] = []
+    for path in _c_files(sorted(files), ("modules/",)):
+        if "third_party" in Path(path).parts or not (root / path).is_file():
+            continue
+        first = (root / path).read_text(encoding="utf-8", errors="replace").splitlines()[:1]
+        header = first[0] if first else ""
+        if "SPDX-License-Identifier: GPL-3.0-or-later" not in header:
+            gaps.append(f"{path}: first line is {header!r}, expected `// SPDX-License-Identifier: GPL-3.0-or-later`")
+    return gaps
