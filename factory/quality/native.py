@@ -93,7 +93,9 @@ MACOS_LONGEST_FIRST = ("continuum", "tract-form", "ligature", "lineage", "valenc
 # carries plugin-host's Windows editor suite too. Livecut Redux is never in it: before merge livecut.yml's macOS leg
 # runs for Livecut's own files, livecut.yml, pluginval.sh or clap-validator.sh only.
 BEFORE_MERGE_SAMPLE = ("ligature", "valence", "pole-field")
-# A change to more products' own files than this (a catalogue-wide rename) builds the sample alone before merge.
+# A change to more products' own files than this (a catalogue-wide rename) builds the sample alone on macOS before
+# merge. Windows has no such limit: its product jobs took three to five minutes in the merge queue on 2026-12-09, and
+# that day a change to eight products' engines merged with Conduit's unbuilt there, which failed its release.
 BEFORE_MERGE_MOST = 4
 # What native.yml plans for: the two events that run before a change merges, and main's own build after it (on a
 # timer or by hand, never per merge: it would take the runners the next pull request is waiting for).
@@ -222,18 +224,17 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
     macos = [p for p in native if p != "livecut-redux"]
     if ".github/workflows/macos-product.yml" in paths or macos_toolchain:
         macos = [p for p in products if p != "livecut-redux"]
-    own = []
+    own = own_on_windows = []
     if before_merge and changes is not None:
-        own = affected(products, [p for p in cross_platform if p.startswith("products/")], root)
-        if len(own) > BEFORE_MERGE_MOST:
-            own = []
+        own_on_windows = affected(products, [p for p in cross_platform if p.startswith("products/")], root)
+        own = own_on_windows if len(own_on_windows) <= BEFORE_MERGE_MOST else []
     windows_products = set(products if windows_toolchain else native)
     windows = [p for p in products if p in windows_products and p != "livecut-redux"]
     left_out = []
     # Only the Windows jobs prove a change to the Windows toolchain, so it builds every product there before merge.
     if before_merge and not windows_toolchain:
         selected = windows
-        windows, _ = before_merge_products(windows, own)
+        windows, _ = before_merge_products(windows, own_on_windows)
         left_out = [p for p in selected if p not in windows]
     # A full Torus Glide build already includes the shared target.
     windows_editor_only = bool(windows_editor_tests or "torus-glide" in left_out) and "torus-glide" not in windows
