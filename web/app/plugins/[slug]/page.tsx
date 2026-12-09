@@ -89,7 +89,7 @@ export const generateMetadata = async ({
   const product = PRODUCTS_BY_SLUG[slug];
   return {
     ...pageMeta(pluginPath(product.slug), pluginCard(product)),
-    description: `${product.tagline} ${priceTag(product)}, open source: VST3, Audio Unit and standalone for macOS, Windows and Ubuntu.`,
+    description: `${product.tagline} ${priceTag(product)}, open source: VST3, CLAP, Audio Unit and standalone for macOS, Windows and Ubuntu.`,
     title: `${product.name} · ${product.kind}`,
   };
 };
@@ -101,7 +101,7 @@ interface ProductHeroProps {
   knownIssues: KnownIssue[] | null;
 }
 
-const FORMATS = formatNames(["VST3", "AU", "Standalone"]).replace(
+const FORMATS = formatNames(["VST3", "AU", "CLAP", "Standalone"]).replace(
   "Audio Unit",
   "Audio Unit (macOS)"
 );

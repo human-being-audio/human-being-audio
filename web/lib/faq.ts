@@ -10,9 +10,9 @@ export const FAQ_CREDIT_PATH = `${FAQ_PATH}#credit`;
 // What each platform's installer holds of a plug-in: factory/release/release.py's
 // PLATFORM_FORMATS, which tests/faq.test.ts keeps this equal to.
 export const INSTALLER_FORMATS: Record<Platform, readonly string[]> = {
-  linux: ["VST3", "Standalone"],
-  macos: ["VST3", "AU", "Standalone"],
-  windows: ["VST3", "Standalone"],
+  linux: ["VST3", "CLAP", "Standalone"],
+  macos: ["VST3", "AU", "CLAP", "Standalone"],
+  windows: ["VST3", "CLAP", "Standalone"],
 };
 
 const FORMAT_NAMES: Record<string, string> = {
