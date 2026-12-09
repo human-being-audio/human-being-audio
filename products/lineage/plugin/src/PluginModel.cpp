@@ -13,66 +13,29 @@
 namespace ln {
 
 namespace {
-std::int64_t nowMs() { return static_cast<std::int64_t>(juce::Time::currentTimeMillis()); }
+// Quality and the pad's touch are session settings the history leaves out.
+bool inHistory(ParamId id) { return id != ParamId::quality && id != ParamId::padTouch; }
 } // namespace
 
-PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
+PluginModel::PluginModel(PluginProcessor& processor)
+    : ParameterGestureModel(processor.history, inHistory), processor_(processor) {
     readMatrix();
     for (std::size_t i = 0; i < kParams.size(); ++i) {
-        parameters_[i] = processor_.state.getParameter(std::string(kParams[i].key));
-        jassert(parameters_[i] != nullptr);
+        params_[i] = processor_.state.getParameter(std::string(kParams[i].key));
+        jassert(params_[i] != nullptr);
     }
 }
 
 PluginModel::~PluginModel() { *alive_ = false; }
 
 float PluginModel::get(ParamId id) const {
-    const auto* p = parameters_[static_cast<std::size_t>(id)];
+    const auto* p = params_[static_cast<std::size_t>(id)];
     return p->convertFrom0to1(p->getValue());
-}
-
-void PluginModel::begin(ParamId id) {
-    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::padTouch) {
-        processor_.history.push(captureSnapshot());
-        gesturePushedHistory_ = true;
-    }
-    ++gestureDepth_;
-    parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
-}
-
-void PluginModel::beginNudge(ParamId id) {
-    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::padTouch) {
-        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id), nowMs());
-        gesturePushedHistory_ = true;
-    }
-    ++gestureDepth_;
-    parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
-}
-
-void PluginModel::beginJoined(ParamId id) {
-    ++gestureDepth_;
-    parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
 }
 
 void PluginModel::recordUndoBoundary() {
     if (!applyingSnapshot_)
         processor_.history.push(captureSnapshot());
-}
-
-void PluginModel::set(ParamId id, float real) {
-    auto* p = parameters_[static_cast<std::size_t>(id)];
-    p->setValueNotifyingHost(p->convertTo0to1(clampToRange(spec(id), real)));
-}
-
-void PluginModel::end(ParamId id) {
-    parameters_[static_cast<std::size_t>(id)]->endChangeGesture();
-    if (gestureDepth_ > 0)
-        --gestureDepth_;
-    if (gestureDepth_ == 0 && gesturePushedHistory_) {
-        gesturePushedHistory_ = false;
-        if (!applyingSnapshot_)
-            processor_.history.dropIfUnchanged(captureSnapshot());
-    }
 }
 
 void PluginModel::readMatrix() {
@@ -110,7 +73,7 @@ void PluginModel::refreshVisuals() {
     }
     if (!processor_.analysis.hasLiveTelemetry()) {
         for (std::size_t i = 0; i < kParams.size(); ++i)
-            visuals_.mod.effective[i] = parameters_[i]->convertFrom0to1(parameters_[i]->getValue());
+            visuals_.mod.effective[i] = params_[i]->convertFrom0to1(params_[i]->getValue());
         visuals_.sampleRate = processor_.currentSampleRate();
         const int qIdx = std::clamp(static_cast<int>(std::lround(get(ParamId::quality))), 0,
                                     static_cast<int>(kQualityFactors.size()) - 1);
@@ -220,16 +183,14 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
 }
 
 void PluginModel::loadPreset(int index) {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
+    recordUndoBoundary();
     processor_.presets.load(index);
     processor_.resampler.invalidate();
     readMatrix();
 }
 
 void PluginModel::stepPreset(int delta) {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
+    recordUndoBoundary();
     processor_.presets.step(delta);
     processor_.resampler.invalidate();
     readMatrix();
@@ -279,7 +240,7 @@ bool PluginModel::loadAudioFile(const juce::File& file) {
     if (!applyingSnapshot_)
         processor_.history.push(before);
     if (get(ParamId::genMix) < 0.05f) {
-        auto* p = parameters_[static_cast<std::size_t>(ParamId::genMix)];
+        auto* p = params_[static_cast<std::size_t>(ParamId::genMix)];
         p->beginChangeGesture();
         p->setValueNotifyingHost(p->convertTo0to1(0.85f));
         p->endChangeGesture();
@@ -312,12 +273,7 @@ void PluginModel::dragResampledFile() {
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     Snapshot s;
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        const auto id = static_cast<ParamId>(i);
-        if (id == ParamId::quality || id == ParamId::padTouch)
-            continue;
-        s.params[i] = parameters_[i]->convertFrom0to1(parameters_[i]->getValue());
-    }
+    captureParams(s.params);
     s.curves = processor_.curves.all();
     s.routes = processor_.routes();
     s.macroNames = processor_.macroNames();
@@ -328,14 +284,7 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     applyingSnapshot_ = true;
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        const auto id = static_cast<ParamId>(i);
-        if (id == ParamId::quality || id == ParamId::padTouch)
-            continue;
-        const float nextNorm = parameters_[i]->convertTo0to1(snapshot.params[i]);
-        if (std::abs(parameters_[i]->getValue() - nextNorm) > 1e-6f)
-            parameters_[i]->setValueNotifyingHost(nextNorm);
-    }
+    restoreParams(snapshot.params);
     if (processor_.curves.all() != snapshot.curves)
         processor_.curves.setAll(snapshot.curves);
     if (processor_.routes() != snapshot.routes)

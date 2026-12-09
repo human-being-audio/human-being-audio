@@ -74,7 +74,7 @@ bool applySet(tf::Params& params, const std::string& assignment) {
         }
     }
     try {
-        params[*id] = tf::clampToRange(spec, std::stof(value));
+        params[*id] = tf::clampValue(spec, std::stof(value));
     } catch (const std::exception&) {
         return false;
     }

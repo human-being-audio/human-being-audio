@@ -27,10 +27,13 @@ double bounceRate(const PluginProcessor& processor) {
 std::uint64_t bounceKey(const Params& params, const ModRoutes& routes, const ModCurves& curves, double rate) {
     return anatomyKey(params, routes, curves, rate);
 }
+
+// Quality and Bypass are session settings, not part of the sound: presets, Undo and A/B leave them alone.
+bool inHistory(ParamId id) { return id != ParamId::quality && id != ParamId::bypass; }
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor)
-    : processor_(processor),
+    : ParameterGestureModel(processor.history, inHistory), processor_(processor),
       // Rest at least as long as a render took (and 30 ms) before the next: a drag or a host automating a parameter
       // asks for a new picture every frame, and the render's threads must not take the machine from the host's
       // audio for as long as that lasts.
@@ -71,38 +74,6 @@ float PluginModel::get(ParamId id) const {
     return params_[idx]->convertFrom0to1(params_[idx]->getValue());
 }
 
-void PluginModel::begin(ParamId id) {
-    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::bypass)
-        recordUndoBoundary();
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginNudge(ParamId id) {
-    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::bypass)
-        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
-                                         juce::Time::currentTimeMillis());
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginJoined(ParamId id) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::set(ParamId id, float real) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->setValueNotifyingHost(p->convertTo0to1(clampValue(specOf(id), real)));
-}
-
-void PluginModel::end(ParamId id) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->endChangeGesture();
-    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::bypass)
-        processor_.history.dropIfUnchanged(captureSnapshot());
-}
-
 void PluginModel::readMatrix() {
     routes_ = processor_.routes();
     names_ = processor_.macroNames();
@@ -141,9 +112,9 @@ void PluginModel::applyParamsBatch(const Params& next, const std::string& label,
     std::array<bool, kParamCount> open{};
     for (std::size_t i = 0; i < kParamCount; ++i) {
         const auto id = static_cast<ParamId>(i);
-        if (id == ParamId::quality || id == ParamId::bypass || params_[i] == nullptr)
+        if (!inHistory(id) || params_[i] == nullptr)
             continue;
-        const float target = params_[i]->convertTo0to1(clampValue(specOf(id), next.real(id)));
+        const float target = params_[i]->convertTo0to1(clampValue(spec(id), next.real(id)));
         if (target == params_[i]->getValue())
             continue;
         params_[i]->beginChangeGesture();
@@ -178,7 +149,7 @@ void PluginModel::runAutoAlign() {
     next.set(ParamId::wireOffsetMs, res.wireOffsetMs);
     next.set(ParamId::wireInvert, res.wireInvert ? 1.0f : 0.0f);
     applyParamsBatch(next, {}, false);
-    processor_.history.dropIfUnchanged(captureSnapshot()); // already aligned: no empty undo step
+    dropIfUnchanged(); // already aligned: no empty undo step
 }
 
 void PluginModel::loadArchetype(ui::Archetype kind) {
@@ -325,12 +296,7 @@ void PluginModel::dragBouncedWav() {
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     Snapshot s;
-    for (std::size_t i = 0; i < kParamCount; ++i) {
-        // Quality and Bypass are session settings, not part of the sound: presets, Undo and A/B leave them alone.
-        if (static_cast<ParamId>(i) == ParamId::quality || static_cast<ParamId>(i) == ParamId::bypass)
-            continue;
-        s.params[i] = params_[i] != nullptr ? params_[i]->convertFrom0to1(params_[i]->getValue()) : kParams[i].def;
-    }
+    captureParams(s.params);
     s.routes = processor_.routes();
     s.macroNames = processor_.macroNames();
     s.curves = processor_.modCurves();
@@ -340,12 +306,7 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     applyingSnapshot_ = true;
-    for (std::size_t i = 0; i < kParamCount; ++i) {
-        const auto id = static_cast<ParamId>(i);
-        if (id == ParamId::quality || id == ParamId::bypass || params_[i] == nullptr)
-            continue;
-        params_[i]->setValueNotifyingHost(params_[i]->convertTo0to1(snapshot.params[i]));
-    }
+    restoreParams(snapshot.params);
     processor_.setRoutes(snapshot.routes);
     processor_.setMacroNames(snapshot.macroNames);
     processor_.setModCurves(snapshot.curves);

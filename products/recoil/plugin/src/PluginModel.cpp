@@ -287,11 +287,7 @@ void PluginModel::dragPhraseMidi() {
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     Snapshot s;
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        if (!inHistory(static_cast<ParamId>(i)))
-            continue;
-        s.params[i] = params_[i] != nullptr ? params_[i]->convertFrom0to1(params_[i]->getValue()) : kParams[i].def;
-    }
+    captureParams(s.params);
     s.curves = processor_.curves.all();
     s.routes = processor_.routes();
     s.macroNames = processor_.macroNames();
@@ -301,17 +297,10 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     applyingSnapshot_ = true;
-    const bool mixLocked = get(ParamId::mixLock) >= 0.5f;
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        const auto id = static_cast<ParamId>(i);
-        if (!inHistory(id) || params_[i] == nullptr)
-            continue;
-        if (mixLocked && id == ParamId::mix)
-            continue;
-        const float next = params_[i]->convertTo0to1(snapshot.params[i]);
-        if (std::abs(params_[i]->getValue() - next) > 1.0e-6f)
-            params_[i]->setValueNotifyingHost(next);
-    }
+    auto params = snapshot.params;
+    if (get(ParamId::mixLock) >= 0.5f) // Mix Lock holds the mix where it is
+        params[static_cast<std::size_t>(ParamId::mix)] = get(ParamId::mix);
+    restoreParams(params);
     if (processor_.curves.all() != snapshot.curves)
         processor_.curves.setAll(snapshot.curves);
     if (processor_.routes() != snapshot.routes)

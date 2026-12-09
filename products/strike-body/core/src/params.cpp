@@ -12,7 +12,7 @@ namespace sb {
 
 const std::array<ParamSpec, kParamCount>& paramSpecs() { return kParams; }
 
-const ParamSpec& specOf(ParamId id) { return kParams[static_cast<std::size_t>(id)]; }
+const ParamSpec& spec(ParamId id) { return kParams[static_cast<std::size_t>(id)]; }
 
 const ParamSpec* findParam(std::string_view key) {
     for (const auto& s : kParams)

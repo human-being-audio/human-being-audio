@@ -130,16 +130,16 @@ TEST_CASE("AdaaShaper handles live DriveMode switches at tiny du and non-finite 
 }
 
 TEST_CASE("Choice parser accepts ergonomic ASCII fallbacks for Unicode symbols", "[core]") {
-    const auto q2 = hl::parseValue(hl::specOf(hl::ParamId::quality), "2x");
-    const auto q4 = hl::parseValue(hl::specOf(hl::ParamId::quality), "4X");
+    const auto q2 = hl::parseValue(hl::spec(hl::ParamId::quality), "2x");
+    const auto q4 = hl::parseValue(hl::spec(hl::ParamId::quality), "4X");
     REQUIRE(q2.has_value());
     REQUIRE(q4.has_value());
     CHECK(*q2 == Catch::Approx(1.0f));
     CHECK(*q4 == Catch::Approx(2.0f));
 
-    const auto b12 = hl::parseValue(hl::specOf(hl::ParamId::bendRange), "12");
-    const auto b12st = hl::parseValue(hl::specOf(hl::ParamId::bendRange), "+-12 st");
-    const auto b48 = hl::parseValue(hl::specOf(hl::ParamId::bendRange), "48 st");
+    const auto b12 = hl::parseValue(hl::spec(hl::ParamId::bendRange), "12");
+    const auto b12st = hl::parseValue(hl::spec(hl::ParamId::bendRange), "+-12 st");
+    const auto b48 = hl::parseValue(hl::spec(hl::ParamId::bendRange), "48 st");
     REQUIRE(b12.has_value());
     REQUIRE(b12st.has_value());
     REQUIRE(b48.has_value());
@@ -147,8 +147,8 @@ TEST_CASE("Choice parser accepts ergonomic ASCII fallbacks for Unicode symbols",
     CHECK(*b12st == Catch::Approx(2.0f));
     CHECK(*b48 == Catch::Approx(4.0f));
 
-    const auto rHalf = hl::parseValue(hl::specOf(hl::ParamId::mod1Ratio), "/2");
-    const auto r2x = hl::parseValue(hl::specOf(hl::ParamId::mod1Ratio), "2x");
+    const auto rHalf = hl::parseValue(hl::spec(hl::ParamId::mod1Ratio), "/2");
+    const auto r2x = hl::parseValue(hl::spec(hl::ParamId::mod1Ratio), "2x");
     REQUIRE(rHalf.has_value());
     REQUIRE(r2x.has_value());
     CHECK(*rHalf == Catch::Approx(2.0f));

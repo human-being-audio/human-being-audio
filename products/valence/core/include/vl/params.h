@@ -612,7 +612,7 @@ inline const ParamSpec& spec(ParamId id) noexcept VL_NONBLOCKING { return kParam
 
 std::optional<ParamId> findParam(std::string_view key) noexcept;
 
-float clampToRange(const ParamSpec& s, float real) noexcept VL_NONBLOCKING;
+float clampValue(const ParamSpec& s, float real) noexcept VL_NONBLOCKING;
 float toNormalised(const ParamSpec& s, float real) noexcept VL_NONBLOCKING;
 float fromNormalised(const ParamSpec& s, float norm) noexcept VL_NONBLOCKING;
 std::string formatValue(const ParamSpec& s, float real);

@@ -71,7 +71,7 @@ class SnapshotModel final : public vl::ui::Model {
     }
 
     void setParam(vl::ParamId id, float real) {
-        params_[id] = vl::clampToRange(vl::spec(id), real);
+        params_[id] = vl::clampValue(vl::spec(id), real);
         render();
     }
 
@@ -91,13 +91,13 @@ class SnapshotModel final : public vl::ui::Model {
 
     float get(vl::ParamId id) const override { return params_[id]; }
     void begin(vl::ParamId) override { ++open_; }
-    void set(vl::ParamId id, float real) override { params_[id] = vl::clampToRange(vl::spec(id), real); }
+    void set(vl::ParamId id, float real) override { params_[id] = vl::clampValue(vl::spec(id), real); }
     void end(vl::ParamId) override { --open_; }
     // Matrix edits count too: a response or matrix gesture left open fails a script like a parameter's.
     void beginMatrixEdit() override { ++matrixEdits_; }
     void endMatrixEdit() override { --matrixEdits_; }
     int openGestures() const { return open_ + matrixEdits_; }
-    void setParamLive(vl::ParamId id, float real) { params_[id] = vl::clampToRange(vl::spec(id), real); }
+    void setParamLive(vl::ParamId id, float real) { params_[id] = vl::clampValue(vl::spec(id), real); }
     void note(bool on) {
         if (!engine_)
             return;

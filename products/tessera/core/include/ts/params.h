@@ -610,7 +610,7 @@ static_assert(
     }(),
     "kParams order and kAutomatableCount must match");
 
-constexpr const ParamSpec& specOf(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
+constexpr const ParamSpec& spec(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
 
 inline float toNormalized(const ParamSpec& spec, float real) noexcept TS_NONBLOCKING {
     return hba::core::toNormalisedLogSkew(real, spec.min, spec.max, spec.def, spec.skew,
@@ -641,7 +641,7 @@ struct Params {
     float operator[](ParamId id) const noexcept TS_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
     bool on(ParamId id) const noexcept TS_NONBLOCKING { return (*this)[id] >= 0.5f; }
     int choice(ParamId id) const noexcept TS_NONBLOCKING {
-        const auto& s = specOf(id);
+        const auto& s = spec(id);
         return std::clamp(static_cast<int>(std::lround((*this)[id])), 0,
                           std::max(0, static_cast<int>(s.choices.size()) - 1));
     }

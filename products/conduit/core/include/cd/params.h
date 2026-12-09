@@ -476,7 +476,7 @@ constexpr int oversampleFactorFor(const Params& p) noexcept {
 }
 
 std::optional<ParamId> findParam(std::string_view key);
-float clampToRange(const ParamSpec& s, float real);
+float clampValue(const ParamSpec& s, float real);
 float toNormalised(const ParamSpec& s, float real);
 float fromNormalised(const ParamSpec& s, float normalised);
 std::string formatValue(const ParamSpec& s, float real);

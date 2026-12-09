@@ -725,6 +725,14 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("Every product engine must call `hba_require_nonblocking(<engine-target>)` in CMake and mark "
                       "`process(...)` with `HBA_NONBLOCKING` or `<NS>_NONBLOCKING`:\n" + "\n".join(gaps))
 
+    def test_no_wrapping_millisecond_counter(self):
+        hits = repo_rules.wrapping_millisecond_counter_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Use `juce::Time::currentTimeMillis()` (64-bit) or `getMillisecondCounterHiRes()`, not "
+                      "`juce::Time::getMillisecondCounter()`: its 32-bit count wraps after 49.7 days of uptime, and "
+                      "a time taken across the wrap reads as far in the past (an undo burst never coalesces, a "
+                      "deadline never comes):\n" + "\n".join(hits))
+
     def test_engine_compare_exchange_names_one_memory_order(self):
         hits = repo_rules.two_order_compare_exchange_hits(repo_rules.tracked_files())
         if hits:
@@ -978,7 +986,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     "    add_executable(hba_program_tests \"${R}/modules/plugin-host/tests/ProgramListTests.cpp\"\n"
                     "        # \"${R}/modules/plugin-host/tests/AboutTests.cpp\"\n"
                     "        \"${R}/modules/plugin-host/tests/MidiLearnTests.cpp\"\n"
-                    "        \"${R}/modules/plugin-host/tests/HostFormatTests.cpp\")\n"
+                    "        \"${R}/modules/plugin-host/tests/HostFormatTests.cpp\"\n"
+                    "        \"${R}/modules/plugin-host/tests/UndoTests.cpp\")\n"
                     "endmacro()\n"
                     "# modules/plugin-host/tests/AboutTests.cpp\n",
                 "products/a/CMakeLists.txt": "hba_product_plugin(A)\nhba_product_tests(A)\n",
@@ -993,7 +1002,29 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             "b: no test target builds modules/plugin-host/tests/ProgramListTests.cpp",
             "b: no test target builds modules/plugin-host/tests/AboutTests.cpp",
             "b: no test target builds modules/plugin-host/tests/HostFormatTests.cpp",
+            "b: no test target builds modules/plugin-host/tests/UndoTests.cpp",
         ])
+
+    def test_modules_that_list_their_headers_list_every_one(self):
+        gaps = repo_rules.unlisted_module_headers(set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("A module whose CMakeLists.txt names its headers in target_sources names every header it ships "
+                      "under include/, so an IDE's project shows it. Add each one:\n" + "\n".join(gaps))
+
+    def test_unlisted_module_headers_skip_modules_that_list_none(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "modules/a/CMakeLists.txt": "target_sources(a INTERFACE \"${D}/include/hba/a/one.h\")\n"
+                                            "# include/hba/a/two.h\n",
+                "modules/a/include/hba/a/one.h": "",
+                "modules/a/include/hba/a/two.h": "",
+                "modules/a/include/hba/a/third_party/x.h": "",
+                "modules/b/CMakeLists.txt": "add_library(b INTERFACE)\n",
+                "modules/b/include/hba/b/one.h": "",
+            })
+            gaps = repo_rules.unlisted_module_headers(set(files), root)
+        self.assertEqual(gaps, ["modules/a/include/hba/a/two.h: not in modules/a/CMakeLists.txt"])
 
     def test_editors_do_not_own_history(self):
         hits = repo_rules.editor_history_hits(repo_rules.tracked_files())
@@ -1238,6 +1269,19 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             })
             self.assertEqual(len(repo_rules.visage_on_resize_hits(files, root)), 1)
             self.assertEqual(len(repo_rules.focus_in_mouse_down_hits(files, root)), 1)
+
+    def test_wrapping_millisecond_counter_hits_spare_the_wide_clocks_and_comments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/src/PluginModel.cpp": "auto t = juce::Time::getMillisecondCounter();\n",
+                "products/a/plugin/src/Clock.cpp": ("// getMillisecondCounter() wraps\n"
+                                                    "auto a = juce::Time::getMillisecondCounterHiRes();\n"
+                                                    "auto b = juce::Time::currentTimeMillis();\n"),
+                "modules/m/tests/Wait.cpp": "\nwhile (juce::Time::getMillisecondCounter () < end) {}\n",
+            })
+            hits = repo_rules.wrapping_millisecond_counter_hits(files, root)
+            self.assertEqual(hits, ["modules/m/tests/Wait.cpp:2", "products/a/plugin/src/PluginModel.cpp:1"])
 
     def test_editor_history_ignores_visual_ring_buffer_and_catches_studio_history(self):
         with tempfile.TemporaryDirectory() as tmp:

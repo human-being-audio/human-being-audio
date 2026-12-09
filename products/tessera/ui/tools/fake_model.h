@@ -32,13 +32,13 @@ class FakeModel final : public Model {
     void begin(ParamId) override { ++openGestures_; }
     void beginJoined(ParamId) override { ++openGestures_; }
     void set(ParamId id, float real) override {
-        params_[id] = clampValue(specOf(id), real);
+        params_[id] = clampValue(spec(id), real);
         invalidateRest();
     }
     void end(ParamId) override { openGestures_ = std::max(0, openGestures_ - 1); }
 
     void setParamLive(ParamId id, float real) {
-        params_[id] = clampValue(specOf(id), real);
+        params_[id] = clampValue(spec(id), real);
         invalidateRest();
     }
 

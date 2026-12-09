@@ -490,7 +490,7 @@ struct Params {
 
 // The table as a list (in ParamId order), a parameter's spec, and a parameter by key.
 const std::array<ParamSpec, kParamCount>& paramSpecs();
-const ParamSpec& specOf(ParamId id);
+const ParamSpec& spec(ParamId id);
 const ParamSpec* findParam(std::string_view key);
 
 float clampValue(const ParamSpec& spec, float real) noexcept HBA_NONBLOCKING;

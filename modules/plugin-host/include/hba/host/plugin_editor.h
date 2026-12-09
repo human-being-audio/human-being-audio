@@ -7,6 +7,7 @@
 #include <hba/host/editor_scale.h>
 #include <hba/host/preset_library.h>
 #include <hba/host/visage_surface.h>
+#include <hba/kit/model.h>
 #include <hba/ui/editor_size.h>
 #include <hba/ui/preset_menu.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -15,6 +16,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <type_traits>
 
 namespace hba::host {
 
@@ -113,6 +115,16 @@ class StudioAboutPage : public hba::StudioAbout {
     std::unique_ptr<juce::Drawable> monogram_;
 };
 
+// The kit model an open editor draws, or null for an editor drawn from another model. The tests every product runs
+// (modules/plugin-host/tests) reach it through this and edit as a player does.
+class KitModelHost {
+  public:
+    virtual hba::kit::Model* kitModel() = 0;
+
+  protected:
+    ~KitModelHost() = default;
+};
+
 // Message thread only. ModelT is built from the processor and supplies openHostPresetMenu, presets(),
 // isSlotB(), savePreset(), copyAB() and loadPreset(index); a kit model also takes the size hooks (editorScale,
 // openEditorSizeMenu) its top bar offers. ViewT, the product's ui::Editor, is built from (model, showAbout
@@ -125,7 +137,7 @@ class StudioAboutPage : public hba::StudioAbout {
 // whichever it is, never larger than that screen holds. A size the player picks from the menu goes into the session
 // and becomes the product's size for new instances; one they drag the corner to goes into the session.
 template <typename ProcessorT, typename ModelT, typename ViewT, typename AboutPageT = StudioAboutPage>
-class StudioPluginEditor : public juce::AudioProcessorEditor {
+class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHost {
   public:
     template <typename... AboutArgs>
     StudioPluginEditor(ProcessorT& owner, hba::ui::EditorDesign design, std::uint32_t backgroundArgb,
@@ -193,6 +205,13 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
         presetLibrary_.reset();
         programRoute_.reset();
         detachView();
+    }
+
+    hba::kit::Model* kitModel() override {
+        if constexpr (std::is_base_of_v<hba::kit::Model, ModelT>)
+            return &model_;
+        else
+            return nullptr;
     }
 
     void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(backgroundArgb_)); }

@@ -25,8 +25,8 @@ void pumpMessageThread() {
 #if JUCE_MAC
     CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
 #else
-    const auto end = juce::Time::getMillisecondCounter() + 50;
-    while (juce::Time::getMillisecondCounter() < end)
+    const auto end = juce::Time::getMillisecondCounterHiRes() + 50;
+    while (juce::Time::getMillisecondCounterHiRes() < end)
         juce::detail::dispatchNextMessageOnSystemQueue(true);
 #endif
 }
@@ -322,5 +322,5 @@ TEST_CASE("Halide HostPrograms, Undo/Redo, A/B, and state-load reset/defaults wo
     CHECK_FALSE(m.isSlotB());
     CHECK(p.currentParams()[hl::ParamId::oscBFmAmt] == Catch::Approx(0.77f).margin(0.01f));
     CHECK(p.currentParams()[hl::ParamId::filt1Cutoff] ==
-          Catch::Approx(hl::specOf(hl::ParamId::filt1Cutoff).def).margin(2.0f));
+          Catch::Approx(hl::spec(hl::ParamId::filt1Cutoff).def).margin(2.0f));
 }

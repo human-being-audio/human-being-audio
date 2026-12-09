@@ -110,7 +110,7 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
             preset.params[*id] = value.get<bool>() ? 1.0f : 0.0f;
             continue;
         }
-        const auto real = hba::core::readParamJson(spec(*id), value, clampToRange, kRenamedLabels);
+        const auto real = hba::core::readParamJson(spec(*id), value, clampValue, kRenamedLabels);
         if (!real) {
             fail(error, "bad value for \"" + key + "\"");
             return std::nullopt;
@@ -125,8 +125,7 @@ std::string serialisePreset(const Preset& preset) {
     root["name"] = preset.name;
     root["category"] = preset.category;
     for (std::size_t i = 0; i < kParams.size(); ++i)
-        root[std::string(kParams[i].key)] =
-            hba::core::writeParamJson(kParams[i], preset.params.values[i], clampToRange);
+        root[std::string(kParams[i].key)] = hba::core::writeParamJson(kParams[i], preset.params.values[i], clampValue);
     const auto defaults = defaultLfoCurves();
     for (int lane = 0; lane < kLfoLaneCount; ++lane) {
         const auto idx = static_cast<std::size_t>(lane);

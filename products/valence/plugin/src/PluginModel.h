@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "vl/ui/model.h"
 
+#include <hba/host/parameter_gestures.h>
 #include <hba/host/preset_save_dialog.h>
 
 #include <array>
@@ -11,19 +12,13 @@
 
 namespace vl {
 
-class PluginModel final : public ui::Model {
+class PluginModel final
+    : public hba::host::ParameterGestureModel<ui::Model, ParamId, PluginProcessor::HistorySnapshot, kParamCount> {
   public:
     explicit PluginModel(PluginProcessor& processor);
     ~PluginModel() override;
 
     float get(ParamId id) const override;
-    void begin(ParamId id) override;
-    void beginNudge(ParamId id) override;
-    void beginPair(ParamId a, ParamId b) override;
-    void beginJoined(ParamId id) override;
-    void set(ParamId id, float real) override;
-    void end(ParamId id) override;
-    void endPair(ParamId a, ParamId b) override;
 
     hba::dsp::Curve customLfoCurve(int lane) const override { return processor_.curves.get(lane); }
     void beginCurveEdit() override { recordUndoBoundary(); }
@@ -46,7 +41,7 @@ class PluginModel final : public ui::Model {
         return (index >= 0 && index < kModSlotCount) ? m[static_cast<std::size_t>(index)] : ModSlot{};
     }
     void beginMatrixEdit() override { recordUndoBoundary(); }
-    void endMatrixEdit() override { processor_.history.dropIfUnchanged(captureSnapshot()); }
+    void endMatrixEdit() override { dropIfUnchanged(); }
     void setModSlot(int index, const ModSlot& slot) override { processor_.setModSlot(index, slot); }
     std::string userWavName() const override { return processor_.userWavName(); }
     // A dropped WAV, as one undo step.
@@ -85,14 +80,12 @@ class PluginModel final : public ui::Model {
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;
 
-    Snapshot captureSnapshot() const;
+    Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot);
     void recordUndoBoundary();
 
     PluginProcessor& processor_;
-    std::array<juce::RangedAudioParameter*, kParamCount> params_{};
     TelemetrySnapshot visuals_{};
-    bool applyingSnapshot_ = false;
     hba::host::PresetSaveDialog saveDialog_;
 };
 

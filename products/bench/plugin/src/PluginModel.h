@@ -5,6 +5,7 @@
 #include "bn/renamed.h"
 #include "bn/ui/model.h"
 
+#include <hba/host/parameter_gestures.h>
 #include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -16,7 +17,8 @@
 
 namespace bn {
 
-class PluginModel final : public ui::Model {
+class PluginModel final
+    : public hba::host::ParameterGestureModel<ui::Model, ParamId, PluginProcessor::HistorySnapshot, kParamCount> {
   public:
     explicit PluginModel(PluginProcessor& processor);
     ~PluginModel() override;
@@ -24,11 +26,7 @@ class PluginModel final : public ui::Model {
     void setDragSource(juce::Component* source) { dragSource_ = source; }
 
     float get(ParamId id) const override;
-    void begin(ParamId id) override;
-    void beginNudge(ParamId id) override;
-    void beginJoined(ParamId id) override;
     void set(ParamId id, float real) override;
-    void end(ParamId id) override;
 
     void refreshVisuals() override;
     hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
@@ -37,15 +35,15 @@ class PluginModel final : public ui::Model {
     ModRoute modRoute(int slot) const override;
     void setModRoute(int slot, const ModRoute& route) override;
     void beginMatrixEdit() override;
-    void endMatrixEdit() override { processor_.history.dropIfUnchanged(captureSnapshot()); }
+    void endMatrixEdit() override { dropIfUnchanged(); }
     Curve modCurve(int mod) const override;
     void setModCurve(int mod, const Curve& curve) override;
-    void beginCurveEdit() override { recordUndo(); }
+    void beginCurveEdit() override { recordUndoBoundary(); }
 
     MapCurve lutCurve() const override { return processor_.matrix.lutCurve(); }
     void setLutCurve(const MapCurve& curve) override;
-    void beginLutEdit() override { recordUndo(); }
-    void endLutEdit() override { processor_.history.dropIfUnchanged(captureSnapshot()); }
+    void beginLutEdit() override { recordUndoBoundary(); }
+    void endLutEdit() override { dropIfUnchanged(); }
     std::uint64_t lutRevision() const override { return processor_.matrix.lutRevision(); }
 
     std::string macroName(int k) const override;
@@ -78,12 +76,11 @@ class PluginModel final : public ui::Model {
     void dragExportedFile() override;
 
   private:
-    PluginProcessor::HistorySnapshot captureSnapshot() const;
+    PluginProcessor::HistorySnapshot captureSnapshot() const override;
     void applySnapshot(const PluginProcessor::HistorySnapshot& snap);
-    void recordUndo(std::uint64_t tag = 0);
+    void recordUndoBoundary();
 
     PluginProcessor& processor_;
-    std::array<juce::RangedAudioParameter*, kParamCount> params_{};
     juce::Component* dragSource_ = nullptr;
     ui::Visuals visuals_{};
     EngineTelemetry lastTel_{};

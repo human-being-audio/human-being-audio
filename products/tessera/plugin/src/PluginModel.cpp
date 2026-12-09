@@ -20,7 +20,8 @@ const hba::host::UserLibrary& library() {
 }
 } // namespace
 
-PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
+PluginModel::PluginModel(PluginProcessor& processor)
+    : ParameterGestureModel(processor.history, presetCarries), processor_(processor) {
     for (std::size_t i = 0; i < kParamCount; ++i)
         params_[i] = processor_.state.getParameter(std::string(kParams[i].key));
 }
@@ -34,57 +35,10 @@ float PluginModel::get(ParamId id) const {
     return params_[idx]->convertFrom0to1(params_[idx]->getValue());
 }
 
-void PluginModel::begin(ParamId id) {
-    if (!applyingSnapshot_ && gestureDepth_ == 0 && presetCarries(id))
-        recordUndoBoundary();
-    ++gestureDepth_;
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginNudge(ParamId id) {
-    if (!applyingSnapshot_ && gestureDepth_ == 0 && presetCarries(id)) {
-        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
-                                         static_cast<std::int64_t>(juce::Time::currentTimeMillis()));
-    }
-    ++gestureDepth_;
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginJoined(ParamId id) {
-    ++gestureDepth_;
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginPair(ParamId a, ParamId b) {
-    if (!applyingSnapshot_ && gestureDepth_ == 0)
-        recordUndoBoundary();
-    gestureDepth_ += 2;
-    if (auto* pa = params_[static_cast<std::size_t>(a)])
-        pa->beginChangeGesture();
-    if (auto* pb = params_[static_cast<std::size_t>(b)])
-        pb->beginChangeGesture();
-}
-
 void PluginModel::set(ParamId id, float real) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->setValueNotifyingHost(p->convertTo0to1(clampValue(specOf(id), real)));
+    ParameterGestureModel::set(id, real);
     processor_.bouncer.invalidate();
     invalidateRest();
-}
-
-void PluginModel::end(ParamId id) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->endChangeGesture();
-    if (gestureDepth_ > 0 && --gestureDepth_ == 0 && !applyingSnapshot_)
-        processor_.history.dropIfUnchanged(captureSnapshot());
-}
-
-void PluginModel::endPair(ParamId a, ParamId b) {
-    end(a);
-    end(b);
 }
 
 ModRoute PluginModel::modRoute(int slot) const {
@@ -326,12 +280,7 @@ void PluginModel::savePreset() {
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     Snapshot s;
-    for (std::size_t i = 0; i < kParamCount; ++i) {
-        const auto id = static_cast<ParamId>(i);
-        if (!presetCarries(id))
-            continue;
-        s.params[i] = params_[i] != nullptr ? params_[i]->convertFrom0to1(params_[i]->getValue()) : kParams[i].def;
-    }
+    captureParams(s.params);
     s.curves = processor_.curves.all();
     s.routes = processor_.modulation.routes();
     s.macroNames = processor_.modulation.macroNames();
@@ -341,12 +290,7 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     applyingSnapshot_ = true;
-    for (std::size_t i = 0; i < kParamCount; ++i) {
-        const auto id = static_cast<ParamId>(i);
-        if (!presetCarries(id) || params_[i] == nullptr)
-            continue;
-        params_[i]->setValueNotifyingHost(params_[i]->convertTo0to1(snapshot.params[i]));
-    }
+    restoreParams(snapshot.params);
     processor_.curves.setAll(snapshot.curves);
     processor_.modulation.setRoutes(snapshot.routes);
     processor_.modulation.setMacroNames(snapshot.macroNames);

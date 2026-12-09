@@ -17,10 +17,10 @@ namespace {
 using Json = hba::core::Json;
 
 std::optional<float> readValue(const ParamSpec& spec, const Json& value) {
-    return hba::core::readParamJson(spec, value, clampToRange);
+    return hba::core::readParamJson(spec, value, clampValue);
 }
 
-Json writeValue(const ParamSpec& spec, float real) { return hba::core::writeParamJson(spec, real, clampToRange); }
+Json writeValue(const ParamSpec& spec, float real) { return hba::core::writeParamJson(spec, real, clampValue); }
 
 int motionOfCurveKey(const std::string& key) {
     for (int m = 0; m < kMotionCount; ++m)

@@ -255,3 +255,23 @@ TEST_CASE("dropIfUnchanged pops a no-op push and keeps a genuine change", "[hist
     CHECK(h.canUndo());
     REQUIRE(h.undo(20) == 10);
 }
+
+TEST_CASE("A nudge burst that comes back where it began, then goes on, is still one step", "[history]") {
+    // The model's contract for a burst of nudges on one control: each nudge opens with pushCoalesced and closes with
+    // dropIfUnchanged.
+    IntHistory h;
+    int value = 5;
+    std::int64_t nowMs = 1000;
+    const auto nudge = [&](int by) {
+        h.pushCoalesced(value, 7u, nowMs);
+        value += by;
+        h.dropIfUnchanged(value);
+        nowMs += 40;
+    };
+    nudge(+1);
+    nudge(-1); // back at 5: the burst's step goes
+    CHECK_FALSE(h.canUndo());
+    nudge(+1); // still inside the window, so a burst that has no step would leave this one without one
+    REQUIRE(h.canUndo());
+    CHECK(h.undo(value) == 5);
+}

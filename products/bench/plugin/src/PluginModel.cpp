@@ -13,7 +13,13 @@
 
 namespace bn {
 
-PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
+namespace {
+// Bench's history records every parameter, Quality with them.
+bool inHistory(ParamId) { return true; }
+} // namespace
+
+PluginModel::PluginModel(PluginProcessor& processor)
+    : ParameterGestureModel(processor.history, inHistory), processor_(processor) {
     for (std::size_t i = 0; i < kParamCount; ++i)
         params_[i] = processor_.state.getParameter(std::string(kParams[i].key));
     refreshVisuals();
@@ -23,8 +29,7 @@ PluginModel::~PluginModel() = default;
 
 PluginProcessor::HistorySnapshot PluginModel::captureSnapshot() const {
     PluginProcessor::HistorySnapshot s{};
-    for (std::size_t i = 0; i < kParamCount; ++i)
-        s.params[i] = get(static_cast<ParamId>(i));
+    captureParams(s.params);
     s.curves = processor_.curves.all();
     s.routes = processor_.matrix.routes();
     s.lutCurve = processor_.matrix.lutCurve();
@@ -34,23 +39,19 @@ PluginProcessor::HistorySnapshot PluginModel::captureSnapshot() const {
 }
 
 void PluginModel::applySnapshot(const PluginProcessor::HistorySnapshot& snap) {
-    for (std::size_t i = 0; i < kParamCount; ++i) {
-        if (auto* p = params_[i])
-            p->setValueNotifyingHost(p->convertTo0to1(snap.params[i]));
-    }
+    applyingSnapshot_ = true;
+    restoreParams(snap.params);
     processor_.curves.setAll(snap.curves);
     processor_.matrix.setRoutes(snap.routes);
     processor_.matrix.setLutCurve(snap.lutCurve);
     processor_.matrix.setMacroNames(snap.macroNames);
     processor_.presets.setCurrentName(snap.presetName);
+    applyingSnapshot_ = false;
 }
 
-void PluginModel::recordUndo(std::uint64_t tag) {
-    if (tag == 0)
+void PluginModel::recordUndoBoundary() {
+    if (!applyingSnapshot_)
         processor_.history.push(captureSnapshot());
-    else
-        processor_.history.pushCoalesced(captureSnapshot(), tag,
-                                         static_cast<std::int64_t>(juce::Time::getMillisecondCounter()));
 }
 
 float PluginModel::get(ParamId id) const {
@@ -60,33 +61,9 @@ float PluginModel::get(ParamId id) const {
     return params_[idx]->convertFrom0to1(params_[idx]->getValue());
 }
 
-void PluginModel::begin(ParamId id) {
-    recordUndo();
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginNudge(ParamId id) {
-    recordUndo(hba::studio::parameterTag(static_cast<int>(id)));
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginJoined(ParamId id) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
 void PluginModel::set(ParamId id, float real) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->setValueNotifyingHost(p->convertTo0to1(clampToRange(spec(id), real)));
+    ParameterGestureModel::set(id, real);
     processor_.exporter.invalidate();
-}
-
-void PluginModel::end(ParamId id) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->endChangeGesture();
-    processor_.history.dropIfUnchanged(captureSnapshot());
 }
 
 ModRoute PluginModel::modRoute(int slot) const {
@@ -103,7 +80,7 @@ void PluginModel::setModRoute(int slot, const ModRoute& route) {
     processor_.exporter.invalidate();
 }
 
-void PluginModel::beginMatrixEdit() { recordUndo(); }
+void PluginModel::beginMatrixEdit() { recordUndoBoundary(); }
 
 Curve PluginModel::modCurve(int mod) const { return processor_.curves.get(std::clamp(mod, 0, kModCount - 1)); }
 
@@ -199,22 +176,22 @@ void PluginModel::setMacroName(int k, const std::string& name) {
     auto names = processor_.matrix.macroNames();
     if (names[idx] == name)
         return;
-    recordUndo();
+    recordUndoBoundary();
     names[idx] = name;
     processor_.matrix.setMacroNames(names);
 }
 
 void PluginModel::loadPreset(int index) {
-    recordUndo();
+    recordUndoBoundary();
     processor_.presets.load(index);
-    processor_.history.dropIfUnchanged(captureSnapshot());
+    dropIfUnchanged();
     processor_.exporter.invalidate();
 }
 
 void PluginModel::stepPreset(int delta) {
-    recordUndo();
+    recordUndoBoundary();
     processor_.presets.step(delta);
-    processor_.history.dropIfUnchanged(captureSnapshot());
+    dropIfUnchanged();
     processor_.exporter.invalidate();
 }
 

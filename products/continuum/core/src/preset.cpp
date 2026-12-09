@@ -132,7 +132,7 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
             fail(error, "unknown parameter \"" + key + "\"");
             return std::nullopt;
         }
-        const auto real = hba::core::readParamJson(spec(*id), value, clampToRange);
+        const auto real = hba::core::readParamJson(spec(*id), value, clampValue);
         if (!real) {
             fail(error, "bad value for \"" + key + "\"");
             return std::nullopt;
@@ -154,8 +154,7 @@ std::string serialisePreset(const Preset& preset) {
     if (preset.autoCapture)
         root["autoCapture"] = true;
     for (std::size_t i = 0; i < kParams.size(); ++i)
-        root[std::string(kParams[i].key)] =
-            hba::core::writeParamJson(kParams[i], preset.params.values[i], clampToRange);
+        root[std::string(kParams[i].key)] = hba::core::writeParamJson(kParams[i], preset.params.values[i], clampValue);
     for (int mod = 0; mod < kModCount; ++mod)
         if (preset.params.choice(modParam(mod, ModField::shape)) == static_cast<int>(ModShape::custom))
             root[modCurveKey(mod)] = hba::core::writeCurveJson(preset.curves[static_cast<std::size_t>(mod)]);
