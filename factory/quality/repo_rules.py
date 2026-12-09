@@ -879,6 +879,25 @@ def nonblocking_gaps(slugs: Iterable[str], files: Collection[str], root: Path = 
     return gaps
 
 
+_COMPARE_EXCHANGE = re.compile(r"\bcompare_exchange_(?:strong|weak)\s*\(")
+
+
+def two_order_compare_exchange_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not ("/engine/" in path or path.startswith("modules/")) or not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        for match in _COMPARE_EXCHANGE.finditer(code):
+            depth, end = 1, match.end()
+            while end < len(code) and depth:
+                depth += {"(": 1, ")": -1}.get(code[end], 0)
+                end += 1
+            if code[match.end():end].count("memory_order") > 1:
+                hits.append(f"{path}:{code.count(chr(10), 0, match.start()) + 1}")
+    return hits
+
+
 def editor_history_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     hits: list[str] = []
     for path in _c_files(sorted(files), ("products/",)):

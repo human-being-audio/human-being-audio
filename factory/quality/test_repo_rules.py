@@ -701,6 +701,14 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("Every product engine must call `hba_require_nonblocking(<engine-target>)` in CMake and mark "
                       "`process(...)` with `HBA_NONBLOCKING` or `<NS>_NONBLOCKING`:\n" + "\n".join(gaps))
 
+    def test_engine_compare_exchange_names_one_memory_order(self):
+        hits = repo_rules.two_order_compare_exchange_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Give `compare_exchange_strong` / `compare_exchange_weak` one memory order in engine and "
+                      "module code (the failure order follows from it). Microsoft's two-order overload calls a "
+                      "helper with a static table, which `-Werror=function-effects` rejects in non-blocking code, "
+                      "so the Windows build fails while macOS and Linux pass:\n" + "\n".join(hits))
+
     def test_every_reported_tail_is_measured(self):
         gaps = repo_rules.tail_test_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if gaps:
