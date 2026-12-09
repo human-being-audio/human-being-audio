@@ -30,6 +30,7 @@
       "formats": [
         "VST3",
         "AU",
+        "CLAP",
         "Standalone"
       ],
       "graphics": "Metal",
@@ -43,6 +44,7 @@
       ],
       "formats": [
         "VST3",
+        "CLAP",
         "Standalone"
       ],
       "graphics": "Direct3D 11",
@@ -55,6 +57,7 @@
       ],
       "formats": [
         "VST3",
+        "CLAP",
         "Standalone"
       ],
       "graphics": "Vulkan",
@@ -106,7 +109,6 @@
   },
   "formatsNotOffered": [
     "AAX",
-    "CLAP",
     "LV2"
   ],
   "products": {
