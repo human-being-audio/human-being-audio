@@ -588,3 +588,24 @@ jobs:
     steps:
       - name: Wait for Studio PR checks' result to settle
         run: sleep 15
+
+  # GitHub starts no workflow for an event its own token caused, and Queue watch starts main's build with that
+  # token: on 2026-12-09 it ran after neither build it had started, and the second ended red at 18:58 UTC with no
+  # alarm. So main's build starts the watch itself, naming this run for the watch to wait out. It needs every other
+  # job, so that it is the build's last: the watch waits three minutes for the run to end and reads past one that
+  # hasn't.
+  watch:
+    name: Tell Queue watch
+    if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+    needs: [required, cache-sweep, settle]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Start Queue watch for this build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: gh workflow run queue-watch.yml --ref main -f after_run="$RUN"
