@@ -1185,6 +1185,43 @@ def quality_label_hits(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+_MOD_SWING_ID = re.compile(r"^mod\d+Swing$")
+_MOD_HZ_ID = re.compile(r"^mod\d+Hz$")
+_LEADING_NUMBER = re.compile(r"^\s*([+-]?\d+(?:\.\d+)?)")
+
+
+def _parse_leading_float(text: object) -> float | None:
+    m = _LEADING_NUMBER.match(str(text))
+    return float(m.group(1)) if m else None
+
+
+def motion_parameter_range_gaps(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
+    gaps: list[str] = []
+    for slug in slugs:
+        ref = root / f"products/{slug}/docs/parameters.json"
+        if not ref.is_file():
+            continue
+        data = json.loads(ref.read_text(encoding="utf-8"))
+        for param in data.get("parameters", []):
+            pid = str(param.get("id", ""))
+            if _MOD_SWING_ID.match(pid):
+                lo = _parse_leading_float(param.get("min", ""))
+                hi = _parse_leading_float(param.get("max", ""))
+                if lo != 50.0 or hi != 75.0:
+                    gaps.append(
+                        f"products/{slug}/docs/parameters.json: {pid} range is {param.get('min')!r}..{param.get('max')!r} "
+                        "(expected 50%..75% to match hba::dsp::kLaneSwingMin..kLaneSwingMax)"
+                    )
+            elif _MOD_HZ_ID.match(pid):
+                hi = _parse_leading_float(param.get("max", ""))
+                if hi is None or hi > 20.0 + 1e-6:
+                    gaps.append(
+                        f"products/{slug}/docs/parameters.json: {pid} max is {param.get('max')!r} "
+                        "(expected <= 20 Hz to match hba::dsp::kLaneMaxHz)"
+                    )
+    return gaps
+
+
 _CLAIM_WORDS = re.compile(r"\b(?:analog|zero[- ]latency|true[- ]peak|linear[- ]phase|bit[- ]perfect)\b", re.I)
 
 # Measured claims and established model names allowed in product README, UI and About text. Every entry must

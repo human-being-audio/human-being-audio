@@ -270,3 +270,40 @@ TEST_CASE("A preset that names a renamed choice by its old label loads as by its
         CHECK(choices > 0);
     }
 }
+
+TEST_CASE("A Tract Form 2.1.4 preset with retired reach/morph keys and renamed labels opens cleanly",
+          "[core][preset]") {
+    const std::string legacy = R"({
+        "name": "Acid Snap 2.1.4",
+        "category": "Pluck & Stab",
+        "reach": 17.029,
+        "morph": 0.4,
+        "aModel": "PD",
+        "bModel": "Sine",
+        "foldType": "Buchla",
+        "filterType": "MS-20",
+        "modMatrix": [
+            {"source": "Mod 1", "dest": "reach", "amount": 1.0},
+            {"source": "Macro 3", "dest": "morph", "amount": 0.75},
+            {"source": "Wheel", "dest": "drive", "amount": 0.5}
+        ]
+    })";
+    std::string error;
+    const auto parsed = tf::parsePreset(legacy, &error);
+    INFO("error: " << error);
+    REQUIRE(parsed.has_value());
+    CHECK(parsed->params.choice(tf::ParamId::aModel) == static_cast<int>(tf::VoiceModel::pd));
+    CHECK(parsed->params.choice(tf::ParamId::bModel) == static_cast<int>(tf::VoiceModel::sine));
+    CHECK(parsed->params.choice(tf::ParamId::foldType) == static_cast<int>(tf::FoldType::buchla));
+    CHECK(parsed->params.choice(tf::ParamId::filterType) == static_cast<int>(tf::FilterType::ms20));
+    CHECK(parsed->params[tf::ParamId::morphX] == Approx(0.4f));
+    // Retired `reach` route dropped cleanly; `morph` route migrated to `morphX`; `drive` preserved.
+    REQUIRE(parsed->routes[0].active());
+    CHECK(parsed->routes[0].source == tf::ModSource::macro3);
+    CHECK(tf::modDestInfo(parsed->routes[0].dest).param == tf::ParamId::morphX);
+    CHECK(parsed->routes[0].amount == Approx(0.75f));
+    REQUIRE(parsed->routes[1].active());
+    CHECK(parsed->routes[1].source == tf::ModSource::wheel);
+    CHECK(tf::modDestInfo(parsed->routes[1].dest).param == tf::ParamId::drive);
+    CHECK_FALSE(parsed->routes[2].active());
+}

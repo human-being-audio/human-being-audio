@@ -209,8 +209,6 @@ void Engine::reset() noexcept PV_NONBLOCKING {
     airR_.reset();
     dcL_.reset();
     dcR_.reset();
-    clipL_.reset();
-    clipR_.reset();
     grEnv_ = 1.0;
     for (auto* s : {&smInput_, &smOutput_, &smSub_, &smColor_, &smShield_, &smGrit_, &smSplit_, &smTalk_, &smMidiGate_,
                     &smMatch_})
@@ -691,7 +689,10 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
     const double hopSeconds = static_cast<double>(fb.hopSize) * invSr_;
     const auto mode = static_cast<EngineMode>(params_.choice(ParamId::engine));
     const bool freezeToggle = control_.frozen;
-    const bool cloudEngine = mode == EngineMode::freeze;
+    // While fading Freeze out into Lattice/Comb, engineWeight_[3] >= engineWeight_[2] keeps the spectral
+    // path in Freeze mode rather than transiently injecting Vocoder audio.
+    const bool cloudEngine =
+        (mode == EngineMode::freeze) || (mode != EngineMode::vocoder && engineWeight_[3] >= engineWeight_[2]);
     const bool wantFrozen = freezeToggle || cloudEngine;
     const float shimmer = static_cast<float>(p[ParamId::shimmer]);
     const double decayMs = static_cast<double>(p[ParamId::decay]);
@@ -1316,6 +1317,7 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
                 b.tailImR.fill(0.0f);
                 if (!ctl.frozen)
                     freezeCaptured_ = false;
+                freezeFade_ = (active == EngineMode::freeze || ctl.frozen) ? 1.0f : 0.0f;
             }
             stftRunning_ = runStft;
             if (runStft) {
@@ -1402,12 +1404,7 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
         double yR = dcR_.process((bypassR + midR) * outGain);
         if (limitOn) {
             const double ceiling = ctl.targetCeilingGain;
-            const double rawPeak = std::max(std::abs(yL), std::abs(yR));
-            yL = clipL_.process(yL, 0.78, ceiling);
-            yR = clipR_.process(yR, 0.78, ceiling);
-            const double knee = ceiling * 0.78;
-            const double inst =
-                rawPeak > knee ? std::min(1.0, hba::dsp::softClip(rawPeak, knee, ceiling) / rawPeak) : 1.0;
+            const double inst = hba::dsp::softClipLinked(yL, yR, ceiling * 0.78, ceiling);
             grEnv_ = inst < grEnv_ ? inst : grEnv_ + grRelease * (inst - grEnv_);
             minGr = std::min(minGr, grEnv_);
         } else {

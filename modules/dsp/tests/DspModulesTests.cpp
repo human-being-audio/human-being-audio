@@ -643,6 +643,21 @@ TEST_CASE("hba::dsp edge guards, 16x Oversampler, and curve invariants", "[dsp][
         smallStft.processSample(1.0f, -1.0f, 0.0f, 0.0f, false, yL, yR, [](StereoStft<128>::FrameBuffers&) noexcept {});
         CHECK(std::isfinite(yL));
         CHECK(std::isfinite(yR));
+
+        // analyzeSample runs forward FFT on hop boundaries without touching synthesis output.
+        smallStft.reset();
+        int hops = 0;
+        float peakMag = 0.0f;
+        for (int i = 0; i < 128; ++i) {
+            const float s = static_cast<float>(std::sin(kTwoPi * 8.0 * static_cast<double>(i) / 128.0));
+            smallStft.analyzeSample(s, s, [&](const StereoStft<128>::FrameBuffers& fb) noexcept {
+                ++hops;
+                for (int k = 0; k < fb.numBins; ++k)
+                    peakMag = std::max(peakMag, std::hypot(fb.reL[k], fb.imL[k]));
+            });
+        }
+        CHECK(hops == 4);
+        CHECK(peakMag > 10.0f);
     }
 
     // 4. Curve::movePoint and EnvelopeCurve::moveEnvelopeNode preserve sorted order on tight spacing.

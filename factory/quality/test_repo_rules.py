@@ -1409,6 +1409,32 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertEqual(len(repo_rules.alert_hue_hits(["a"], set(files), root)), 1)
             self.assertEqual(len(repo_rules.quality_label_hits(["a"], root)), 2)
 
+    def test_motion_swing_and_hz_ranges_match_lane_math(self):
+        gaps = repo_rules.motion_parameter_range_gaps(repo_rules.studio_products())
+        if gaps:
+            self.fail(
+                "hba::dsp::laneSwingWarp clamps Swing to [50%, 75%] (kLaneSwingMin..kLaneSwingMax) and clamps "
+                "Free-mode Hz to 20 Hz (kLaneMaxHz). Ranges outside those bounds leave dead knob travel:\n"
+                + "\n".join(gaps)
+            )
+
+    def test_motion_parameter_range_rule_catches_dead_travel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {
+                "products/a/docs/parameters.json": (
+                    '{"parameters":['
+                    '{"id":"mod1Swing","min":"0%","max":"100%"},'
+                    '{"id":"mod1Hz","min":"0.05 Hz","max":"40 Hz"},'
+                    '{"id":"mod2Swing","min":"50 %","max":"75 %"},'
+                    '{"id":"mod2Hz","min":"0.05 Hz","max":"20 Hz"}]}'
+                ),
+            })
+            gaps = repo_rules.motion_parameter_range_gaps(["a"], root)
+            self.assertEqual(len(gaps), 2)
+            self.assertIn("mod1Swing", gaps[0])
+            self.assertIn("mod1Hz", gaps[1])
+
 
 class CacheSaveTests(unittest.TestCase):
     def test_only_main_saves_caches_in_the_workflows_that_run_before_merge(self):

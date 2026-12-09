@@ -642,3 +642,103 @@ TEST_CASE("Freeze and the Vocoder's tail sing at the chord's partials, not at th
             }
     }
 }
+
+TEST_CASE("With Limit on below the knee, dry pass-through stays flat with zero extra latency up to 16 kHz",
+          "[engine][truth]") {
+    for (int quality : {0, 1, 2}) {
+        Params p = Params::defaults();
+        p.set(ParamId::color, 0.0f);
+        p.set(ParamId::grit, 0.0f);
+        p.set(ParamId::airDb, 0.0f);
+        p.set(ParamId::tame, 0.0f);
+        p.set(ParamId::shield, 0.0f);
+        p.set(ParamId::limitOn, 1.0f);
+        p.set(ParamId::quality, static_cast<float>(quality));
+        auto engine = std::make_unique<Engine>();
+        const double fs = 48000.0;
+        engine->setParams(p);
+        engine->prepare(fs, 64, qualityFactor(p));
+        engine->setRoutes({});
+        const int latency = engine->latencySamples();
+        const double dcPole = std::exp(-2.0 * std::numbers::pi * 12.0 / fs);
+        for (double hz : {40.0, 400.0, 2500.0, 12000.0, 16000.0}) {
+            engine->reset();
+            const auto measured = probe::responseAt(
+                [&](double x) {
+                    const float in = static_cast<float>(0.1 * x);
+                    float l = 0.0f, r = 0.0f;
+                    engine->process(&in, &in, nullptr, nullptr, &l, &r, 1);
+                    return 10.0 * static_cast<double>(l);
+                },
+                hz, fs, 0.5, 64);
+            const auto zi = std::polar(1.0, -2.0 * std::numbers::pi * hz / fs);
+            const auto dc = (1.0 - zi) / (1.0 - dcPole * zi);
+            const auto drawn = (crossoverLow(hz, 110.0, fs) + crossoverHigh(hz, 110.0, fs)) * dc *
+                               std::pow(zi, static_cast<double>(latency));
+            INFO("limitOn=1 quality " << quality << " hz " << hz);
+            CHECK(db(measured) == Approx(db(drawn)).margin(hz > 10000.0 && quality > 0 ? 0.25 : 0.05));
+            if (quality == 0)
+                CHECK(phaseDiff(measured, drawn) == Approx(0.0).margin(1.0));
+        }
+    }
+}
+
+TEST_CASE("Switching between Freeze and Lattice never injects Vocoder sidechain carrier audio", "[engine][truth]") {
+    constexpr double fs = 48000.0;
+    constexpr int blk = 256;
+    Params p = Params::defaults();
+    p.set(ParamId::engine, static_cast<float>(EngineMode::freeze));
+    p.set(ParamId::carrier, static_cast<float>(Carrier::sidechain));
+    p.set(ParamId::color, 1.0f);
+    p.set(ParamId::grit, 0.0f);
+    p.set(ParamId::tame, 0.0f);
+    p.set(ParamId::shield, 0.0f);
+    p.set(ParamId::shimmer, 0.0f);
+    p.set(ParamId::freeze, 0.0f);
+    p.set(ParamId::quality, 0.0f);
+
+    auto engine = std::make_unique<Engine>();
+    engine->setParams(p);
+    engine->prepare(fs, blk, 1);
+    engine->setRoutes({});
+
+    // Main input at 440 Hz; loud distinct sidechain carrier at 7000 Hz.
+    std::vector<float> in(blk), sc(blk), l(blk), r(blk);
+    double phIn = 0.0, phSc = 0.0;
+    const auto runCapture = [&](int blocks, std::vector<float>& out) {
+        for (int b = 0; b < blocks; ++b) {
+            for (int i = 0; i < blk; ++i) {
+                in[static_cast<std::size_t>(i)] = static_cast<float>(0.25 * std::sin(2.0 * std::numbers::pi * phIn));
+                sc[static_cast<std::size_t>(i)] = static_cast<float>(0.70 * std::sin(2.0 * std::numbers::pi * phSc));
+                phIn += 440.0 / fs;
+                phIn -= std::floor(phIn);
+                phSc += 7000.0 / fs;
+                phSc -= std::floor(phSc);
+            }
+            engine->process(in.data(), in.data(), sc.data(), sc.data(), l.data(), r.data(), blk);
+            out.insert(out.end(), l.begin(), l.end());
+        }
+    };
+    const auto toneLevel = [&](const std::vector<float>& buf, double hz) {
+        std::complex<double> acc{};
+        const double w = 2.0 * std::numbers::pi * hz / fs;
+        for (std::size_t n = 0; n < buf.size(); ++n)
+            acc += static_cast<double>(buf[n]) * std::polar(1.0, -w * static_cast<double>(n));
+        return std::abs(acc) / std::max<double>(1.0, static_cast<double>(buf.size()));
+    };
+
+    std::vector<float> warmup, frzToLat, latToFrz;
+    runCapture(30, warmup);
+    // Switch Freeze -> Lattice: capture the ~150 ms crossfade window.
+    p.set(ParamId::engine, static_cast<float>(EngineMode::lattice));
+    engine->setParams(p);
+    runCapture(30, frzToLat);
+    // Switch Lattice -> Freeze: capture the ~150 ms crossfade window.
+    p.set(ParamId::engine, static_cast<float>(EngineMode::freeze));
+    engine->setParams(p);
+    runCapture(30, latToFrz);
+
+    // Neither transition should leak the 7 kHz Vocoder sidechain carrier.
+    CHECK(toneLevel(frzToLat, 7000.0) < 1.0e-3);
+    CHECK(toneLevel(latToFrz, 7000.0) < 1.0e-3);
+}

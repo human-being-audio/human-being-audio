@@ -270,10 +270,43 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
         copyXmlToBinary(*xml, destination);
 }
 
+namespace {
+// Tract Form 2.1.4 sessions carry `reach` (retired in 3.0) and lack `cutoff`, and saved VoiceModel in
+// {Sine, Saw, Pulse, PD} order rather than 3.0's {Saw, Glottal, Tri, Pulse, Hyper, Sine, Soft PD, Formant}.
+void migrateLegacy214Session(juce::ValueTree& session) {
+    const auto findParamNode = [&](const char* id) { return session.getChildWithProperty("id", id); };
+    if (!findParamNode("reach").isValid() || findParamNode("cutoff").isValid())
+        return;
+
+    static constexpr std::array<int, 4> kModel214To300{
+        static_cast<int>(VoiceModel::sine),
+        static_cast<int>(VoiceModel::saw),
+        static_cast<int>(VoiceModel::pulse),
+        static_cast<int>(VoiceModel::pd),
+    };
+    for (const char* key : {"aModel", "bModel"}) {
+        if (auto node = findParamNode(key); node.isValid() && node.hasProperty("value")) {
+            const int oldIdx = static_cast<int>(std::lround(static_cast<double>(node.getProperty("value"))));
+            if (oldIdx >= 0 && oldIdx < static_cast<int>(kModel214To300.size()))
+                node.setProperty("value", static_cast<float>(kModel214To300[static_cast<std::size_t>(oldIdx)]),
+                                 nullptr);
+        }
+    }
+    if (auto morph = findParamNode("morph");
+        morph.isValid() && morph.hasProperty("value") && !findParamNode("morphX").isValid()) {
+        juce::ValueTree morphX("PARAM");
+        morphX.setProperty("id", "morphX", nullptr);
+        morphX.setProperty("value", morph.getProperty("value"), nullptr);
+        session.addChild(morphX, -1, nullptr);
+    }
+}
+} // namespace
+
 void PluginProcessor::setStateInformation(const void* data, int size) {
     if (const auto xml = getXmlFromBinary(data, size))
         if (xml->hasTagName(state.state.getType())) {
-            const auto session = juce::ValueTree::fromXml(*xml);
+            auto session = juce::ValueTree::fromXml(*xml);
+            migrateLegacy214Session(session);
             state.replaceState(session);
             learn_.restore(session);
             curves.reloadFromState();

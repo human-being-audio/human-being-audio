@@ -1043,3 +1043,62 @@ TEST_CASE("Continuum reports an infinite tail where it sounds on its own, and Bl
     INFO("Bloom at its default no longer sustains after the input stops: Engine::tailSeconds can report it finite");
     CHECK(impulseTailSeconds(eng, blooming, kSr, 6.0) > 5.5);
 }
+
+TEST_CASE("Auto-Track, Centroid/Flux modulation sources, and Capture B stay live in Corpus and Sculpt modes",
+          "[engine][analysis]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kBlk = 256;
+    const Transport tr{};
+
+    for (const EngineMode mode : {EngineMode::corpus, EngineMode::sculpt}) {
+        Engine eng;
+        eng.prepare(kSr, kBlk, 1024);
+        Params p = Params::defaults();
+        p[ParamId::engineMode] = static_cast<float>(mode);
+        p[ParamId::corpusFollow] = 1.0f;
+        p[ParamId::subShield] = 0.0f;
+
+        auto feedTone = [&](double hz, int blocks) {
+            std::vector<float> bufL(kBlk), bufR(kBlk);
+            double phase = 0.0;
+            const double inc = kTwoPi * hz / kSr;
+            for (int b = 0; b < blocks; ++b) {
+                for (int i = 0; i < kBlk; ++i) {
+                    const float s = static_cast<float>(0.45 * std::sin(phase));
+                    bufL[static_cast<std::size_t>(i)] = s;
+                    bufR[static_cast<std::size_t>(i)] = s;
+                    phase += inc;
+                }
+                eng.process(p, tr, bufL.data(), bufR.data(), kBlk);
+            }
+        };
+
+        // Low tone -> low centroid; jump to bright tone -> high centroid + non-zero onset flux.
+        feedTone(220.0, 40);
+        const float lowCentroid = eng.telemetry().corpusTrackedX;
+        feedTone(4400.0, 4);
+        const float jumpFlux = eng.telemetry().sourceValues[static_cast<std::size_t>(ModSource::flux)];
+        feedTone(4400.0, 36);
+        const float highCentroid = eng.telemetry().corpusTrackedX;
+
+        INFO("mode=" << static_cast<int>(mode) << " low=" << lowCentroid << " high=" << highCentroid
+                     << " flux=" << jumpFlux);
+        CHECK(lowCentroid < 0.25f);
+        CHECK(highCentroid > 0.70f);
+        CHECK(jumpFlux > 0.05f);
+
+        // Capture B triggered while in Corpus/Sculpt must be serviced immediately (not wait for Transport).
+        eng.triggerCaptureB();
+        feedTone(4400.0, 8);
+        // Switching to Transport with TargetSource::captureB on silence should retain the captured 4.4 kHz target.
+        p[ParamId::engineMode] = static_cast<float>(EngineMode::transport);
+        p[ParamId::targetSource] = static_cast<float>(TargetSource::captureB);
+        std::vector<float> zeroL(kBlk, 0.0f), zeroR(kBlk, 0.0f);
+        for (int b = 0; b < 8; ++b)
+            eng.process(p, tr, zeroL.data(), zeroR.data(), kBlk);
+        const auto& specTarget = eng.telemetry().specTarget;
+        const float hiBand = *std::max_element(specTarget.begin() + 20, specTarget.end());
+        const float loBand = *std::max_element(specTarget.begin(), specTarget.begin() + 8);
+        CHECK(hiBand > loBand + 0.15f);
+    }
+}
