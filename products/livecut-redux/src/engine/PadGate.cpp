@@ -25,18 +25,15 @@ void PadGate::reset() noexcept HBA_NONBLOCKING {
 void PadGate::resync() noexcept HBA_NONBLOCKING {
     state = State::closed;
     fadePosition = 0;
-    pending.reset();
 }
 
 void PadGate::arm() noexcept HBA_NONBLOCKING {
     state = State::armed;
     fadePosition = 0;
-    pending.reset();
 }
 
 PadGate::Step PadGate::process(const Input& input, double beatsIntoBar,
                                double beatsPerSample) noexcept HBA_NONBLOCKING {
-    LC_ASSERT(static_cast<std::size_t>(input.program) < padProgramCount);
     Step step;
     latch = input.hold && (latch || input.touch);
     const bool want = input.alwaysEngaged || input.touch || latch;
@@ -44,18 +41,6 @@ PadGate::Step PadGate::process(const Input& input, double beatsIntoBar,
     const bool boundary = input.quantize == PadQuantize::beat
         ? std::ceil (beatsIntoBar - h) < beatsIntoBar + h
         : beatsIntoBar < h;
-
-    // Only the current selection may be pending; reselection cancels an older request.
-    pending.reset();
-    if (input.program != active) {
-        if (state == State::closed || boundary)
-        {
-            active = input.program;
-            step.programChanged = true;
-        }
-        else
-            pending = input.program;
-    }
 
     if (state == State::closed)
     {
@@ -87,7 +72,6 @@ PadGate::Step PadGate::process(const Input& input, double beatsIntoBar,
             if (fadePosition == fadeSamples)
             {
                 state = State::closed;
-                pending.reset();
                 return step;
             }
         }

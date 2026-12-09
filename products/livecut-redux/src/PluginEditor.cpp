@@ -14,9 +14,10 @@ hba::host::StudioAboutConfig aboutConfig() {
     cfg.monogramSize = static_cast<std::size_t>(lc::ui::brand::livecut_redux_tile_svg.size);
     cfg.accessibilitySuffix = ". Live breakbeat slicer.";
     cfg.headline = "Live breakbeat slicer";
-    cfg.body = "Livecut Redux cuts the audio coming in as you play: phrases of blocks of cuts from six procedures, "
-               "drawn on the stage as they play. Shape every cut with its effects, move it with two Motion "
-               "modulators, eight macros and a sixteen-route matrix, and drag the last phrase out as a WAV.";
+    cfg.body =
+        "Livecut Redux cuts the audio coming in as you play: phrases of blocks of cuts across eight modes, "
+        "drawn on the stage as they play. Shape every cut with its effects, move it with two Motion "
+        "modulators, eight macros and a sixteen-route matrix, and audition, pin or drag any recent bar out as a WAV.";
     return cfg;
 }
 

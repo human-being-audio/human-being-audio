@@ -316,14 +316,17 @@ class Stage final : public Panel {
             const float d = std::hypot(mx - cx, my - cy);
             return 0.22f + 0.36f * std::clamp(1.0f - d * 1.15f, 0.0f, 1.0f);
         };
-        const float padIn = px(12.0f), labelW = px(92.0f), labelH = px(12.0f);
-        caps(canvas, context_, "OH \xc2\xb7 WARM", x0 + padIn, y0 + px(8.0f), labelH, cornerAlpha(0.0f, 1.0f), 8.5f,
-             visage::Font::kLeft, labelW);
-        caps(canvas, context_, "AH \xc2\xb7 OPEN", x0 + w - padIn - labelW, y0 + px(8.0f), labelH,
-             cornerAlpha(1.0f, 1.0f), 8.5f, visage::Font::kRight, labelW);
-        caps(canvas, context_, "OO \xc2\xb7 DEEP", x0 + padIn, y0 + h - px(18.0f), labelH, cornerAlpha(0.0f, 0.0f),
+        constexpr std::array<const char*, 6> kVowelTags{"AH", "AE", "EH", "EE", "OH", "OO"};
+        const std::string tagA = kVowelTags[static_cast<std::size_t>(va)];
+        const std::string tagB = kVowelTags[static_cast<std::size_t>(vb)];
+        const float padIn = px(12.0f), labelW = px(108.0f), labelH = px(12.0f);
+        caps(canvas, context_, tagA + " \xc2\xb7 OPEN", x0 + padIn, y0 + px(8.0f), labelH, cornerAlpha(0.0f, 1.0f),
              8.5f, visage::Font::kLeft, labelW);
-        caps(canvas, context_, "EH \xc2\xb7 VOICE", x0 + w - padIn - labelW, y0 + h - px(18.0f), labelH,
+        caps(canvas, context_, tagB + " \xc2\xb7 OPEN", x0 + w - padIn - labelW, y0 + px(8.0f), labelH,
+             cornerAlpha(1.0f, 1.0f), 8.5f, visage::Font::kRight, labelW);
+        caps(canvas, context_, tagA + " \xc2\xb7 CLOSED", x0 + padIn, y0 + h - px(18.0f), labelH,
+             cornerAlpha(0.0f, 0.0f), 8.5f, visage::Font::kLeft, labelW);
+        caps(canvas, context_, tagB + " \xc2\xb7 CLOSED", x0 + w - padIn - labelW, y0 + h - px(18.0f), labelH,
              cornerAlpha(1.0f, 0.0f), 8.5f, visage::Font::kRight, labelW);
     }
 

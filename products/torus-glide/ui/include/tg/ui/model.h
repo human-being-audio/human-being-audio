@@ -151,7 +151,6 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     int routeSlots() const final { return kModSlotCount; }
     hba::kit::Route route(int slot) const final;
     void setRoute(int slot, const hba::kit::Route& route) final;
-    bool routeLevel(int slot, float& value) const final;
     bool sounding() const final { return visuals().sounding; }
     int macroCount() const final { return kMacroCount; }
     int macroParam(int k) const final { return static_cast<int>(tg::macroParam(k)); }

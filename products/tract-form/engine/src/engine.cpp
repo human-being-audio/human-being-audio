@@ -5,7 +5,7 @@ namespace tf {
 
 using namespace detail;
 
-void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
+void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONBLOCKING {
     for (auto& r : os)
         r.next();
     sculptCoefsA.advance();
@@ -64,12 +64,14 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     const double master = std::sin(kTwoPi * phaseMaster);
     const double subBasePhase = subDownOct ? phaseSubHalf : phaseMaster;
     const double subWarmthVal = os[subWarmth_].value;
-    const double subFused = subWave(kTwoPi * frac(subBasePhase + os[subFitRot].value), subWarmthVal);
-    const auto subSine = static_cast<float>(subWave(kTwoPi * frac(subBasePhase + os[subRot].value), subWarmthVal));
 
-    const double fbTap2 = std::min(os[fbDelay].value + os[fbPeriod].value, feedback.maxDelay());
-    const double fbRaw = 0.5 * (feedback.read(os[fbDelay].value) + feedback.read(fbTap2));
-    const double fb = os[fbGain].value * std::tanh(feedbackDc.process(fbRaw));
+    const double fbAmt = os[fbGain].value;
+    double fb = 0.0;
+    if (fbAmt > 1.0e-5) {
+        const double fbTap2 = std::min(os[fbDelay].value + os[fbPeriod].value, feedback.maxDelay());
+        const double fbRaw = 0.5 * (feedback.read(os[fbDelay].value) + feedback.read(fbTap2));
+        fb = fbAmt * std::tanh(feedbackDc.process(fbRaw));
+    }
 
     const double phiA = kTwoPi * frac(phaseA + os[offA].value);
     const double phiB = kTwoPi * frac(phaseB + os[offB].value);
@@ -83,10 +85,17 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     double rawB = renderVoice(stackB, os[shapeB].value, phiB, phiLockB, modB, os[incB].value, os[offB].value);
     prevVoiceA += crossFmCoef * (rawA - prevVoiceA);
     prevVoiceB += crossFmCoef * (rawB - prevVoiceB);
-    const double lockA = std::sin(phiLockA + os[pmA].value * master + fb);
-    const double lockB = std::sin(phiLockB + os[pmB].value * master + fb);
-
-    feedback.write(static_cast<float>(feedbackLp.process(reachCoefs(os[loopG].value), 0.5 * (lockA + lockB))));
+    if (fbAmt > 1.0e-5) {
+        const double lockA = std::sin(phiLockA + os[pmA].value * master + fb);
+        const double lockB = std::sin(phiLockB + os[pmB].value * master + fb);
+        feedback.write(static_cast<float>(feedbackLp.process(reachCoefs(os[loopG].value), 0.5 * (lockA + lockB))));
+        fbActive = true;
+    } else if (fbActive) {
+        feedback.clear();
+        feedbackDc.reset();
+        feedbackLp.reset();
+        fbActive = false;
+    }
 
     // Negative Cross-FM blends Ring Modulation (A * B) before the shaper.
     if (xfm < -1.0e-5) {
@@ -112,6 +121,7 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
     }
     const double sfG = os[subFusedGain].value;
     if (sfG > 1.0e-5) {
+        const double subFused = subWave(kTwoPi * frac(subBasePhase + os[subFitRot].value), subWarmthVal);
         const double subScale = 1.0 / (1.0 + 0.55 * sfG);
         a = (a + sfG * subFused) * subScale;
         b = (b + sfG * subFused) * subScale;
@@ -248,13 +258,22 @@ void Engine::Impl::oversampledSample(int j) noexcept TF_NONBLOCKING {
         tractPostActive = false;
     }
 
-    localSub.up(subSine, buf);
-    for (int k = 0; k < local; ++k) {
-        const float prev = subFoldDelay;
-        subFoldDelay = buf[k];
-        buf[k] = prev;
+    float sub = 0.0f;
+    if (needMasterTap || os[subBypassGain].value > 1.0e-5) {
+        const auto subSine = static_cast<float>(subWave(kTwoPi * frac(subBasePhase + os[subRot].value), subWarmthVal));
+        localSub.up(subSine, buf);
+        for (int k = 0; k < local; ++k) {
+            const float prev = subFoldDelay;
+            subFoldDelay = buf[k];
+            buf[k] = prev;
+        }
+        sub = localSub.down(buf);
+        bypassSubActive = true;
+    } else if (bypassSubActive) {
+        localSub.reset();
+        subFoldDelay = 0.0f;
+        bypassSubActive = false;
     }
-    const float sub = localSub.down(buf);
 
     // Post-Fold Dual Filter, Weight, and Stereo Sculpt (click-free across all routing & model switches).
     const WeightMix mix{os[weightG].value, os[weightDry].value, os[weightOne].value, os[weightTwo].value};
@@ -534,8 +553,9 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
             filterEnv.step();
             const double env = gateDelay.process(gate.value());
 
+            const bool needMasterTap = taps.master != nullptr;
             for (int j = 0; j < factor; ++j)
-                oversampledSample(j);
+                oversampledSample(j, needMasterTap);
             const double sub = decSub.process(bufSub.data());
             const double l = decL.process(bufL.data());
             const double r = decR.process(bufR.data());
@@ -578,20 +598,31 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
 
             // Sub lock: the 4x trip + matched 0.5-sample linear midpoint keeps exact latency parity
             // between cohesive mode, split-bypass mode, subOut, and masterTap.
-            std::array<float, ClipTrip::kFactor> upSub{}, upMaster{};
+            std::array<float, ClipTrip::kFactor> upSub{};
             const double bypassSubGain = base[subLevel].value * fuse;
             clip2xSub.up(static_cast<float>(subLp.process(cSub, sub) * bypassSubGain), upSub.data());
-            clip2xMaster.up(static_cast<float>(sub), upMaster.data());
             for (std::size_t k = 0; k < ClipTrip::kFactor; ++k) {
                 const double vs = upSub[k];
                 upSub[k] = static_cast<float>(0.5 * (vs + subClipHalfDelay));
                 subClipHalfDelay = vs;
-                const double vm = upMaster[k];
-                upMaster[k] = static_cast<float>(0.5 * (vm + masterClipHalfDelay));
-                masterClipHalfDelay = vm;
             }
             const double subOut = clip2xSub.down(upSub.data());
-            const double masterTap = clip2xMaster.down(upMaster.data());
+            double masterTap = 0.0;
+            if (needMasterTap) {
+                std::array<float, ClipTrip::kFactor> upMaster{};
+                clip2xMaster.up(static_cast<float>(sub), upMaster.data());
+                for (std::size_t k = 0; k < ClipTrip::kFactor; ++k) {
+                    const double vm = upMaster[k];
+                    upMaster[k] = static_cast<float>(0.5 * (vm + masterClipHalfDelay));
+                    masterClipHalfDelay = vm;
+                }
+                masterTap = clip2xMaster.down(upMaster.data());
+                masterTapActive = true;
+            } else if (masterTapActive) {
+                clip2xMaster.reset();
+                masterClipHalfDelay = 0.0;
+                masterTapActive = false;
+            }
 
             const double held = -subPeakHold.process(-std::abs(subOut));
             subEnvelope = held > subEnvelope ? held : subEnvelope + subEnvelopeRelease * (held - subEnvelope);

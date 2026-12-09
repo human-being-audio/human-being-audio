@@ -575,3 +575,69 @@ TEST_CASE("A low Comb note's harmonics ring out within its Decay, so its tail is
     CHECK(later <= start);
     CHECK(after <= 1.0e-3 * start);
 }
+
+TEST_CASE("Sidechain decay and Comb tame envelope are sample-rate invariant across 48 kHz and 96 kHz", "[engine]") {
+    const auto measureScDecay = [](double sr) {
+        Params p = Params::defaults();
+        p.set(ParamId::latencyMode, static_cast<float>(LatencyMode::zero));
+        auto e = std::make_unique<Engine>();
+        e->setParams(p);
+        e->setRoutes(ModRoutes{});
+        e->prepare(sr, 512, 1);
+
+        // Charge sidechainRms_ for 100 ms, then disconnect sidechain for 30 ms.
+        // Both durations are exact multiples of kControlStride (32) at 48 kHz and 96 kHz.
+        const int chargeN = static_cast<int>(std::lround(0.100 * sr));
+        const int decayN = static_cast<int>(std::lround(0.030 * sr));
+        std::vector<float> zero(static_cast<std::size_t>(std::max(chargeN, decayN)), 0.0f);
+        std::vector<float> sc(static_cast<std::size_t>(chargeN), 0.5f);
+        std::vector<float> outL(zero.size(), 0.0f), outR(zero.size(), 0.0f);
+
+        e->process(zero.data(), zero.data(), sc.data(), sc.data(), outL.data(), outR.data(), chargeN);
+        e->process(zero.data(), zero.data(), nullptr, nullptr, outL.data(), outR.data(), decayN);
+
+        // One sample with a connected silent sidechain triggers updateControl() at i == 0 before
+        // sidechainRms_ is stepped, publishing the decayed sidechain source level.
+        float z = 0.0f, oL = 0.0f, oR = 0.0f;
+        e->process(&z, &z, &z, &z, &oL, &oR, 1);
+        return e->telemetry().source[static_cast<std::size_t>(ModSource::sidechain)];
+    };
+
+    const float sc48 = measureScDecay(48000.0);
+    const float sc96 = measureScDecay(96000.0);
+    REQUIRE(sc48 > 0.2f);
+    REQUIRE(sc48 < 0.9f);
+    CHECK(sc96 == Approx(sc48).margin(0.02f));
+
+    const auto measureCombTame = [](double sr) {
+        Params p = Params::defaults();
+        p.set(ParamId::engine, static_cast<float>(EngineMode::comb));
+        p.set(ParamId::latencyMode, static_cast<float>(LatencyMode::zero));
+        p.set(ParamId::color, 1.0f);
+        p.set(ParamId::tame, 1.0f);
+        p.set(ParamId::decay, 1000.0f);
+        auto e = std::make_unique<Engine>();
+        e->setParams(p);
+        e->setRoutes(ModRoutes{});
+        e->prepare(sr, 512, 1);
+
+        // Excite Comb for 10 ms (~1 combEnv_ time constant) with a deterministic 440 Hz tone.
+        const int n = static_cast<int>(std::lround(0.010 * sr));
+        std::vector<float> in(static_cast<std::size_t>(n)), outL(in.size()), outR(in.size());
+        for (int i = 0; i < n; ++i)
+            in[static_cast<std::size_t>(i)] =
+                static_cast<float>(0.6 * std::sin(2.0 * std::numbers::pi * 440.0 * static_cast<double>(i) / sr));
+        e->process(in.data(), in.data(), nullptr, nullptr, outL.data(), outR.data(), n);
+        float z = 0.0f, oL = 0.0f, oR = 0.0f;
+        e->process(&z, &z, nullptr, nullptr, &oL, &oR, 1);
+        float peakCut = 0.0f;
+        for (const float db : e->telemetry().tameDb)
+            peakCut = std::max(peakCut, db);
+        return peakCut;
+    };
+
+    const float tame48 = measureCombTame(48000.0);
+    const float tame96 = measureCombTame(96000.0);
+    REQUIRE(tame48 > 0.2f);
+    CHECK(tame96 == Approx(tame48).margin(0.5f));
+}

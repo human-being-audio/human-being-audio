@@ -156,8 +156,6 @@ class Model {
     virtual void beginMatrixEdit() {}
     virtual void endMatrixEdit() {}
     virtual void setRoute(int /*slot*/, const Route& /*route*/) {}
-    // A route's current contribution, -1..1, while sounding.
-    virtual bool routeLevel(int /*slot*/, float& /*value*/) const { return false; }
     // Routes wired in on their source's own page (not matrix slots).
     virtual void wiredRoutes(int /*param*/, std::vector<RouteView>& /*out*/) const {}
     virtual int wiredRouteCount(int /*source*/) const { return 0; }

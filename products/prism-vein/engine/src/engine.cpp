@@ -140,6 +140,8 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
     rmsRelease_ = hba::dsp::onePoleCoef(0.12, invSr_);
     grRelease_ = hba::dsp::onePoleCoef(0.065, invSr_);
     frozenCoef_ = hba::dsp::onePoleCoef(0.02, invSr_);
+    scDecayCoef_ = hba::dsp::onePoleCoef(0.0208, invSr_);
+    combEnvCoef_ = hba::dsp::onePoleCoef(0.0104, invSr_);
 
     reset();
 }
@@ -1173,6 +1175,8 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
     const double rmsRelease = rmsRelease_;
     const double grRelease = grRelease_;
     const double frozenCoef = frozenCoef_;
+    const double scDecay = 1.0 - scDecayCoef_;
+    const double combEnvCoef = combEnvCoef_;
     const double hitHoldSamples = 0.08 * sampleRate_;
 
     float inPeakL = 0.0f, inPeakR = 0.0f, peakL = 0.0f, peakR = 0.0f;
@@ -1234,7 +1238,7 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
             const double rms = std::sqrt(0.5 * (scL * scL + scR * scR));
             sidechainRms_ += (rms > sidechainRms_ ? rmsAttack : rmsRelease) * (rms - sidechainRms_);
         } else {
-            sidechainRms_ *= 0.999;
+            sidechainRms_ *= scDecay;
         }
 
         // 1. The sub crossover (LR4).
@@ -1289,7 +1293,7 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
             b.combs.process(feed, l, r);
             l = hba::dsp::softClip(l, 0.95, 1.85);
             r = hba::dsp::softClip(r, 0.95, 1.85);
-            combEnv_ += 0.002 * (std::max(std::abs(l), std::abs(r)) - combEnv_);
+            combEnv_ += combEnvCoef * (std::max(std::abs(l), std::abs(r)) - combEnv_);
             l = combTame_[0].process(ctl.combTame, l);
             r = combTame_[1].process(ctl.combTame, r);
             tdL += wComb * l;

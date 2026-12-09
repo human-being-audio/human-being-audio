@@ -1,5 +1,5 @@
 add_embedded_resources(cd_ui_brand "cd_brand.h" "cd::ui::brand"
-    "${PROJECT_SOURCE_DIR}/brand/logo/conduit-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/logo/conduit-mark-on-dark.svg")
+    "${PROJECT_SOURCE_DIR}/brand/logo/conduit-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/logo/conduit-mark-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/conduit-tile.svg")
 
 add_library(cd_ui STATIC
     include/cd/ui/editor.h

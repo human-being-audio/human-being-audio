@@ -28,6 +28,10 @@ class Chooser final : public ParamFrame {
     void setRelevant(std::function<bool()> provider) { relevant_ = std::move(provider); }
 
     void tick() override {
+        if (!isDrawing()) {
+            primed_ = false;
+            return;
+        }
         hover_.target = active() ? 1.0f : 0.0f;
         if (hover_.step(context_.dt, 0.05f))
             redraw();
@@ -97,6 +101,8 @@ class SessionChooser final : public visage::Frame, public Live, public hba::ui::
     }
 
     void tick() override {
+        if (!isDrawing())
+            return;
         hover_.target = hovered_ ? 1.0f : 0.0f;
         if (hover_.step(context_.dt, 0.05f))
             redraw();

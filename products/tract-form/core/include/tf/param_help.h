@@ -74,7 +74,7 @@ inline constexpr std::array<hba::core::ParamHelp, 110> kParamHelp{{
      "Scales the physical vocal tract length by ±12 semitones: down for a giant sub cavern, up for a bright throat."},
     {"tractQ",
      "Controls vocal wall resonance and formant focus, from warm woody body at 0% to singing vowels at 100%."},
-    {"tractPos", "Places the acoustic vocal tract before the main filter (Pre) or after the main filter (Post)."},
+    {"tractPos", "Places the acoustic vocal tract before Fold (Pre) or after Fold (Post)."},
     {"unvoiced", "Blends subtle formant-tracked stereo glottal breath into the vocal tract; 0% keeps the tone pure."},
     {"foldType",
      "Selects the saturation curve used by Warp and Drive: warm Tube, Sine, Fold, West Fold, Clip or waveshapers."},

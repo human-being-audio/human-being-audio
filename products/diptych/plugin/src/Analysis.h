@@ -22,7 +22,7 @@ class Analysis {
     // Audio thread: the block as it came in and as it went out.
     void push(const float* inLeft, const float* inRight, const float* outLeft, const float* outRight,
               int numSamples) noexcept;
-    void setTelemetry(const TelemetrySnapshot& snapshot) noexcept { telemetry_.publish(snapshot); }
+    void setTelemetry(const TelemetrySnapshot& snapshot) noexcept;
     void setSampleRate(double sampleRate) noexcept { sampleRate_.store(sampleRate, std::memory_order_relaxed); }
     void setLatency(int samples) noexcept { latency_.store(samples, std::memory_order_relaxed); }
 
@@ -39,6 +39,8 @@ class Analysis {
     Analyzer in_;
     PeakAnalyzer out_;
     hba::host::TelemetryChannel<TelemetrySnapshot> telemetry_;
+    std::atomic<float> inPeakL_{0.0f};
+    std::atomic<float> inPeakR_{0.0f};
     std::atomic<double> sampleRate_{48000.0};
     std::atomic<int> latency_{0};
 };

@@ -488,6 +488,61 @@ TEST_CASE("Compiled notes know their chord and the note after them", "[compiled]
     }
 }
 
+TEST_CASE("Humanize keeps simultaneous chord voices grouped across chords 2..N", "[compiled][humanize]") {
+    Song dry = defaultSong();
+    dry.humanize = 0.0f;
+    Song hum = defaultSong();
+    hum.humanize = 0.65f;
+
+    auto compiledDry = std::make_unique<CompiledSong>();
+    auto compiledHum = std::make_unique<CompiledSong>();
+    compileSong(dry, *compiledDry, 1);
+    compileSong(hum, *compiledHum, 1);
+
+    const auto& pd = compiledDry->pattern(ItemRef::section(0));
+    const auto& ph = compiledHum->pattern(ItemRef::section(0));
+    REQUIRE(ph.spanCount >= 4);
+
+    bool anyShiftedChord = false;
+    bool anyVelocityDiff = false;
+    for (int span = 1; span < ph.spanCount; ++span) {
+        int dryVoices = 0, humVoices = 0;
+        float dryFirst = -1.0f, humFirst = -1.0f;
+        for (int i = 0; i < pd.count; ++i) {
+            const auto& n = pd.notes[static_cast<std::size_t>(i)];
+            if (n.span == span && n.role == static_cast<std::uint8_t>(Role::chords)) {
+                if (dryFirst < 0.0f)
+                    dryFirst = n.start;
+                if (std::abs(n.start - dryFirst) < 1e-4f)
+                    ++dryVoices;
+            }
+        }
+        std::vector<int> velocities;
+        for (int i = 0; i < ph.count; ++i) {
+            const auto& n = ph.notes[static_cast<std::size_t>(i)];
+            if (n.span == span && n.role == static_cast<std::uint8_t>(Role::chords)) {
+                if (humFirst < 0.0f)
+                    humFirst = n.start;
+                if (std::abs(n.start - humFirst) < 1e-4f) {
+                    ++humVoices;
+                    CHECK(n.chordVoices == dryVoices);
+                    CHECK(n.chordVoices > 1);
+                    velocities.push_back(n.velocity);
+                }
+            }
+        }
+        CAPTURE(span, dryVoices, humVoices, dryFirst, humFirst);
+        CHECK(humVoices == dryVoices);
+        if (dryFirst >= 0.0f && humFirst >= 0.0f && std::abs(humFirst - dryFirst) > 1e-4f)
+            anyShiftedChord = true;
+        if (velocities.size() >= 2 &&
+            std::any_of(velocities.begin(), velocities.end(), [&](int v) { return v != velocities.front(); }))
+            anyVelocityDiff = true;
+    }
+    CHECK(anyShiftedChord);
+    CHECK(anyVelocityDiff);
+}
+
 TEST_CASE("Play, routes with their maps, macro names and macros survive JSON; old swing converts", "[song]") {
     Song song = defaultSong();
     song.play.velocity = {1.25f, 0.5f, 1.0f, 0.0f};

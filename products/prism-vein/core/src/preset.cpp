@@ -112,7 +112,7 @@ std::optional<PresetData> parsePresetJson(std::string_view json, std::string* er
     }
     if (!root.contains("version") || !root["version"].is_number_integer() ||
         root["version"].get<int>() < kPresetVersion) {
-        fail(error, "made by Prism Vein 1: its engines and parameters are not this one's");
+        fail(error, "made by Prism Vein 1.0: its engines and parameters are not this one's");
         return std::nullopt;
     }
     PresetData data;

@@ -10,7 +10,6 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <atomic>
-#include <chrono>
 #include <cmath>
 #include <future>
 #include <thread>
@@ -25,13 +24,6 @@ void phrase (PhraseCapture& capture, float value, int samples = 8)
     for (int i = 0; i < samples; ++i)
         capture.push (value, -value);
     capture.startPhrase (true);
-}
-bool awaitWorker (livecut::CaptureService& service)
-{
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds (5);
-    while (service.isBusy() && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::sleep_for (std::chrono::milliseconds (1));
-    return ! service.isBusy();
 }
 } // namespace
 
@@ -158,31 +150,23 @@ TEST_CASE ("Concurrent capture leases survive publication and preparation", "[ca
     CHECK_FALSE (capture.acquireLatest());
 }
 
-TEST_CASE ("Captured snapshots are independent and export exact stereo float WAV", "[capture][wav]")
-{
+TEST_CASE("Captured phrase exports exact stereo float WAV at full sample rate", "[capture][wav]") {
     livecut::CaptureService service;
     auto& capture = service.rolling();
     capture.prepare (96000.0, 64);
-    CHECK_FALSE (service.requestCapture());
-    CHECK (service.statusText().contains ("No completed"));
+    CHECK_FALSE(service.hasPhraseReady());
     capture.startPhrase (true);
     for (int i = 0; i < 64; ++i)
         capture.push (static_cast<float> (i) / 8.0f, -static_cast<float> (i) / 16.0f);
     capture.startPhrase (true);
-    REQUIRE (service.requestCapture());
-    REQUIRE (awaitWorker (service));
-    const auto snapshot = service.captured();
-    REQUIRE (snapshot != nullptr);
-    capture.interrupt();
-    capture.prepare (48000.0, 8);
-    CHECK (snapshot->sampleRate == 96000.0);
-    CHECK (snapshot->size() == 64);
-    juce::TemporaryFile file (".wav");
-    REQUIRE (service.requestSave (file.getFile()));
-    REQUIRE (awaitWorker (service));
-    CHECK (service.statusText().startsWith ("WAV saved"));
+    CHECK(service.hasPhraseReady());
+
+    juce::TemporaryFile folder;
+    juce::File exported;
+    REQUIRE(service.prepareDragWav("Take", folder.getFile(), exported).wasOk());
     juce::WavAudioFormat format;
-    std::unique_ptr<juce::AudioFormatReader> reader (format.createReaderFor (file.getFile().createInputStream().release(), true));
+    std::unique_ptr<juce::AudioFormatReader> reader(
+        format.createReaderFor(exported.createInputStream().release(), true));
     REQUIRE (reader != nullptr);
     CHECK (reader->usesFloatingPointData);
     CHECK (reader->bitsPerSample == 32);
@@ -193,12 +177,17 @@ TEST_CASE ("Captured snapshots are independent and export exact stereo float WAV
     REQUIRE (reader->read (&restored, 0, 64, 0, true, true));
     for (int i = 0; i < 64; ++i)
     {
-        CHECK(juce::exactlyEqual(restored.getSample(0, i), snapshot->channels[0][static_cast<std::size_t>(i)]));
-        CHECK(juce::exactlyEqual(restored.getSample(1, i), snapshot->channels[1][static_cast<std::size_t>(i)]));
+        CHECK(juce::exactlyEqual(restored.getSample(0, i), static_cast<float>(i) / 8.0f));
+        CHECK(juce::exactlyEqual(restored.getSample(1, i), -static_cast<float>(i) / 16.0f));
     }
-    REQUIRE (service.requestSave (file.getFile().getChildFile ("not-a-directory.wav")));
-    REQUIRE (awaitWorker (service));
-    CHECK (service.statusText().contains ("Cannot create"));
+
+    livecut::CapturedPhrase raw;
+    raw.sampleRate = 96000.0;
+    raw.channels[0] = {0.25f};
+    raw.channels[1] = {-0.25f};
+    const auto bad = livecut::CaptureService::writeWav(raw, exported.getChildFile("not-a-directory.wav"));
+    CHECK(bad.failed());
+    CHECK(bad.getErrorMessage().contains("Cannot create"));
 }
 
 TEST_CASE ("Linear mixing has exact endpoints and smooths stereo automation", "[capture][mixer]")
@@ -225,25 +214,6 @@ TEST_CASE ("Linear mixing has exact endpoints and smooths stereo automation", "[
     mixer.process (1.0f, 0.0f, left, right);
     CHECK_THAT (left, WithinAbs (0.25, 1.0e-6));
     CHECK_THAT (right, WithinAbs (0.25, 1.0e-6));
-}
-
-TEST_CASE ("Capture status follows new readiness and exposes capacity after saving", "[capture][status]")
-{
-    livecut::CaptureService service;
-    auto& capture = service.rolling();
-    capture.prepare (48000.0, 8);
-    CHECK_FALSE (service.requestCapture());
-    capture.startPhrase (true);
-    phrase (capture, 0.5f);
-    CHECK (service.statusText().contains ("ready to capture"));
-    REQUIRE (service.requestCapture());
-    REQUIRE (awaitWorker (service));
-    juce::TemporaryFile file (".wav");
-    REQUIRE (service.requestSave (file.getFile()));
-    REQUIRE (awaitWorker (service));
-    phrase (capture, 0.75f, 9);
-    CHECK (service.statusText().contains ("exceeds"));
-    CHECK (service.statusText().contains ("last full phrase available"));
 }
 
 TEST_CASE ("Saving preserves the exact selected filename", "[capture][wav]")
@@ -290,22 +260,6 @@ TEST_CASE ("Capture warmup annotation belongs to the immutable phrase", "[captur
     CHECK(juce::exactlyEqual(clean.channel(0)[0], .7f));
 }
 
-TEST_CASE ("Capture service preserves and describes spectral warmup", "[capture][resonance]")
-{
-    livecut::CaptureService service;
-    service.rolling().prepare (48000.0, 16);
-    service.rolling().startPhrase (true);
-    service.rolling().push (.5f, -.5f, true);
-    service.rolling().completePhrase();
-    REQUIRE (service.requestCapture());
-    REQUIRE (awaitWorker (service));
-    const auto snapshot = service.captured();
-    REQUIRE (snapshot != nullptr);
-    CHECK (snapshot->spectralWarmup);
-    CHECK (snapshot->channels[0][0] == .5f);
-    CHECK (service.statusText().contains ("Captured while spectral path was warming"));
-}
-
 TEST_CASE("Repeated drags retain every exported phrase and explain write failures", "[capture][drag-export]") {
     livecut::CaptureService service;
     auto& capture = service.rolling();
@@ -344,32 +298,6 @@ TEST_CASE("Repeated drags retain every exported phrase and explain write failure
     REQUIRE(obstruction.getFile().deleteFile());
     REQUIRE(service.prepareDragWav("Break", obstruction.getFile(), output).wasOk());
     CHECK(output.existsAsFile());
-}
-
-TEST_CASE("Dragging after Capture exports the captured phrase, not a newer one", "[capture][drag-export]") {
-    livecut::CaptureService service;
-    auto& capture = service.rolling();
-    capture.prepare(48000.0, 16);
-    capture.startPhrase(true);
-    phrase(capture, 0.25f);
-    REQUIRE(service.requestCapture());
-    REQUIRE(awaitWorker(service));
-    phrase(capture, 0.5f);
-    REQUIRE(capture.acquireLatest().channel(0)[0] == 0.5f);
-
-    juce::TemporaryFile folder;
-    juce::File output;
-    REQUIRE(service.prepareDragWav("Break", folder.getFile(), output).wasOk());
-    juce::WavAudioFormat format;
-    std::unique_ptr<juce::AudioFormatReader> reader(format.createReaderFor(output.createInputStream().release(), true));
-    REQUIRE(reader != nullptr);
-    REQUIRE(reader->lengthInSamples == 8);
-    juce::AudioBuffer<float> exported(2, 8);
-    REQUIRE(reader->read(&exported, 0, 8, 0, true, true));
-    for (int i = 0; i < 8; ++i) {
-        CHECK(juce::exactlyEqual(exported.getSample(0, i), 0.25f));
-        CHECK(juce::exactlyEqual(exported.getSample(1, i), -0.25f));
-    }
 }
 
 TEST_CASE("RollingBarCapture retains 16 recent bars across stop, wrap, and zero audio-thread allocations",

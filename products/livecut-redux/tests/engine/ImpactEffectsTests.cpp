@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "TestPrograms.h"
 #include "engine/ImpactEffects.h"
-#include "engine/PadPrograms.h"
 #include "AllocationCounter.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -167,11 +167,10 @@ ImpactParameters bandParameters (float lowHz, float highHz, float q = 0.707f)
 
 double decibels (double ratio) { return 20.0 * std::log10 (ratio); }
 
-// Suction's band from the pad's own mapping, breathing as the pad plays it,
-// so a retuned curve retunes these tests too. y 1 is its tightest band.
+// Suction's band closing in on centre X with squeeze Y (y = 1 is tightest).
 ImpactParameters suction (double x, double y = 1.0)
 {
-    return mapPad (PadProgram::suction, static_cast<float> (x), static_cast<float> (y), {}).impact;
+    return testing::testProgram(testing::TestProgram::suction, static_cast<float>(x), static_cast<float>(y)).impact;
 }
 
 ImpactParameters sweepParameters (float cutoffHz, float q = 0.707f)
@@ -184,11 +183,10 @@ ImpactParameters sweepParameters (float cutoffHz, float q = 0.707f)
     return p;
 }
 
-// Filter's sweep from the pad's own mapping, so a retuned curve retunes these
-// tests too. y 1 is its most resonant, with its loudest, longest tail.
+// Resonant low-pass sweep curve (y = 1 is most resonant, with loudest, longest tail).
 ImpactParameters filterProgram (double x, double y = 1.0)
 {
-    return mapPad (PadProgram::filter, static_cast<float> (x), static_cast<float> (y), {}).impact;
+    return testing::testProgram(testing::TestProgram::filter, static_cast<float>(x), static_cast<float>(y)).impact;
 }
 
 // Pink noise through `first`, then `second` from 500 ms, against the open

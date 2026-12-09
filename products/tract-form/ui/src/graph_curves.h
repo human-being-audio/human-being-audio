@@ -129,6 +129,7 @@ float subGainAt(float h, float split);
 float splitHarmonic(float split, float f0);
 // One cycle of the sub as the output plays it against the master's cycle (x from 0 to 1): Warmth's 2nd and
 // 3rd harmonics through the sub's LR4 low-pass at the split, run ahead by Fit. The oscillator at unit level.
-GraphCurve<kShapePoints> subAtOutputCycle(float warmth, float fitDegrees, float subSplit, const EngineRate& rate);
+GraphCurve<kShapePoints> subAtOutputCycle(float warmth, float fitDegrees, float subSplit, const EngineRate& rate,
+                                          float subFuse = 1.0f, bool downOct = false);
 
 } // namespace tf::ui

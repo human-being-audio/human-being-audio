@@ -1575,8 +1575,15 @@ void applyFeel(std::vector<Note>& notes, float humanize, std::uint32_t seed, int
         if (humAmt > 1e-4f) {
             Rng r{seed ^ static_cast<std::uint32_t>(i * 2654435761u + static_cast<std::uint32_t>(n.pitch) * 7919u +
                                                     static_cast<std::uint32_t>(n.role) * 97u)};
-            const float tJit = static_cast<float>((r() - 0.5) * 0.14) * humAmt;
+            float tJit = static_cast<float>((r() - 0.5) * 0.14) * humAmt;
             const float vJit = static_cast<float>((r() - 0.5) * 0.22) * humAmt;
+            if (n.role == Role::chords) {
+                // Keep all voices of a chord onset simultaneous so Strum, Chord Audition, Harmony
+                // keyboard, and voice-leading continue to group the full chord.
+                const auto onsetKey = static_cast<std::uint32_t>(std::lround(n.start * 1000.0f));
+                Rng cr{seed ^ (onsetKey * 2654435761u + static_cast<std::uint32_t>(n.role) * 97u)};
+                tJit = static_cast<float>((cr() - 0.5) * 0.14) * humAmt;
+            }
             // Keep bar-1 downbeat crisp so loops never drag past the wrap point.
             if (n.start > 0.1f)
                 delta += tJit;

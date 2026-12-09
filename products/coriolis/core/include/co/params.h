@@ -265,6 +265,8 @@ struct ParamSpec {
     float modReach = 0.0f;
     ModTiming timing = ModTiming::block;
     Section section = Section::field;
+    // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
+    float mutate = 0.0f;
 };
 
 namespace choices {
@@ -378,16 +380,25 @@ constexpr ParamSpec speedSpec(ParamId id, std::string_view key, std::string_view
             .modReach = 2.0f,
             .section = Section::motion};
 }
+constexpr ParamSpec mutates(float share, ParamSpec s) {
+    s.mutate = share;
+    return s;
+}
 } // namespace detail
 
 #define CO_NODE_PARAMS(L, K, SEC, ENG, RATE, DEPTH, SPREAD, FB, LVL)                                                   \
-    detail::choiceSpec(ParamId::node##L##Engine, "node" K "Engine", "Node " K " Engine", ENG, choices::nodeEngine,     \
-                       SEC),                                                                                           \
-        detail::amount(ParamId::node##L##Rate, "node" K "Rate", "Node " K " Rate", RATE, SEC, 1.0f),                   \
-        detail::amount(ParamId::node##L##Depth, "node" K "Depth", "Node " K " Depth", DEPTH, SEC, 1.0f),               \
-        detail::amount(ParamId::node##L##Spread, "node" K "Spread", "Node " K " Spread", SPREAD, SEC, 1.0f),           \
-        detail::bipolar(ParamId::node##L##Feedback, "node" K "Feedback", "Node " K " Feedback", FB, SEC, 2.0f),        \
-        detail::amount(ParamId::node##L##Level, "node" K "Level", "Node " K " Level", LVL, SEC, 1.0f)
+    detail::mutates(0.28f, detail::choiceSpec(ParamId::node##L##Engine, "node" K "Engine", "Node " K " Engine", ENG,   \
+                                              choices::nodeEngine, SEC)),                                              \
+        detail::mutates(0.38f,                                                                                         \
+                        detail::amount(ParamId::node##L##Rate, "node" K "Rate", "Node " K " Rate", RATE, SEC, 1.0f)),  \
+        detail::mutates(                                                                                               \
+            0.34f, detail::amount(ParamId::node##L##Depth, "node" K "Depth", "Node " K " Depth", DEPTH, SEC, 1.0f)),   \
+        detail::mutates(0.36f, detail::amount(ParamId::node##L##Spread, "node" K "Spread", "Node " K " Spread",        \
+                                              SPREAD, SEC, 1.0f)),                                                     \
+        detail::mutates(0.30f, detail::bipolar(ParamId::node##L##Feedback, "node" K "Feedback", "Node " K " Feedback", \
+                                               FB, SEC, 2.0f)),                                                        \
+        detail::mutates(0.24f,                                                                                         \
+                        detail::amount(ParamId::node##L##Level, "node" K "Level", "Node " K " Level", LVL, SEC, 1.0f))
 
 #define CO_MOD_PARAMS(N, K, L)                                                                                         \
     ParamSpec{ParamId::mod##N##On,                                                                                     \
@@ -588,13 +599,15 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::macroSpec(ParamId::macro8, "macro8", "Macro 8"),
 
     // Bank 2: Morph Field & Cross-Feedback Topology
-    detail::amount(ParamId::morph, "morph", "Morph", 0.25f, Section::field, 1.0f),
-    detail::amount(ParamId::swirl, "swirl", "Swirl", 0.30f, Section::field, 1.0f),
-    detail::choiceSpec(ParamId::topology, "topology", "Topology", 1, choices::topology, Section::field),
-    detail::bipolar(ParamId::fbBtoA, "fbBtoA", "B to A", 0.0f, Section::field, 2.0f),
-    detail::bipolar(ParamId::fbDtoC, "fbDtoC", "D to C", 0.0f, Section::field, 2.0f),
-    detail::bipolar(ParamId::fbSpiral, "fbSpiral", "Spiral", 0.0f, Section::field, 2.0f),
-    detail::bipolar(ParamId::envToMorph, "envToMorph", "Env to Morph", 0.0f, Section::field, 2.0f),
+    detail::mutates(0.38f, detail::amount(ParamId::morph, "morph", "Morph", 0.25f, Section::field, 1.0f)),
+    detail::mutates(0.40f, detail::amount(ParamId::swirl, "swirl", "Swirl", 0.30f, Section::field, 1.0f)),
+    detail::mutates(
+        0.35f, detail::choiceSpec(ParamId::topology, "topology", "Topology", 1, choices::topology, Section::field)),
+    detail::mutates(0.28f, detail::bipolar(ParamId::fbBtoA, "fbBtoA", "B to A", 0.0f, Section::field, 2.0f)),
+    detail::mutates(0.28f, detail::bipolar(ParamId::fbDtoC, "fbDtoC", "D to C", 0.0f, Section::field, 2.0f)),
+    detail::mutates(0.28f, detail::bipolar(ParamId::fbSpiral, "fbSpiral", "Spiral", 0.0f, Section::field, 2.0f)),
+    detail::mutates(0.24f,
+                    detail::bipolar(ParamId::envToMorph, "envToMorph", "Env to Morph", 0.0f, Section::field, 2.0f)),
     detail::toggleSpec(ParamId::freeze, "freeze", "Freeze", false, Section::field),
 
     // Banks 3..5: Nodes A, B, C, D (Clean parallel Dual rack: Octa-Chorus || Non-Lin Halo; B & C muted until needed)
@@ -608,12 +621,14 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
                    Section::tone, 3.0f),
     detail::choiceSpec(ParamId::filterModel, "filterModel", "Filter", static_cast<int>(hba::dsp::FilterModel::thru),
                        choices::filterModel, Section::tone),
-    detail::ranged(ParamId::filterCutoff, "filterCutoff", "Cutoff", 20.0f, 20000.0f, 12000.0f, Unit::hz, 0.0f,
-                   Section::tone, 4.0f),
-    detail::amount(ParamId::filterRes, "filterRes", "Resonance", 0.15f, Section::tone, 1.0f),
-    detail::ranged(ParamId::tilt, "tilt", "Tilt", -12.0f, 12.0f, 0.0f, Unit::dB, 1.0f, Section::tone, 12.0f),
-    detail::ranged(ParamId::width, "width", "Width", 0.0f, 2.0f, 1.15f, Unit::percent, 1.0f, Section::tone, 1.0f),
-    detail::amount(ParamId::drive, "drive", "Bus Drive", 0.0f, Section::tone, 1.0f),
+    detail::mutates(0.26f, detail::ranged(ParamId::filterCutoff, "filterCutoff", "Cutoff", 20.0f, 20000.0f, 12000.0f,
+                                          Unit::hz, 0.0f, Section::tone, 4.0f)),
+    detail::mutates(0.22f, detail::amount(ParamId::filterRes, "filterRes", "Resonance", 0.15f, Section::tone, 1.0f)),
+    detail::mutates(0.20f, detail::ranged(ParamId::tilt, "tilt", "Tilt", -12.0f, 12.0f, 0.0f, Unit::dB, 1.0f,
+                                          Section::tone, 12.0f)),
+    detail::mutates(0.20f, detail::ranged(ParamId::width, "width", "Width", 0.0f, 2.0f, 1.15f, Unit::percent, 1.0f,
+                                          Section::tone, 1.0f)),
+    detail::mutates(0.24f, detail::amount(ParamId::drive, "drive", "Bus Drive", 0.0f, Section::tone, 1.0f)),
     detail::amount(ParamId::duck, "duck", "Duck", 0.0f, Section::output, 1.0f),
 
     // Bank 7: Output, Follower & Motion Speeds

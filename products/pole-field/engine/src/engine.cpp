@@ -611,7 +611,8 @@ struct Engine::Impl {
             // Decoupled safety clipper: respects Ceiling when Limit = ON, provides transparent
             // +6 dBFS linear headroom (hard cap +12 dBFS) when Limit = OFF.
             const double clipKnee = sLimit * std::min(sCeiling, 0.98) + (1.0 - sLimit) * 2.0;
-            const double clipCeil = sLimit * std::min(std::max(sCeiling * 1.02, 0.99), 1.0) + (1.0 - sLimit) * 4.0;
+            const double clipCeil =
+                sLimit * std::min(std::max(sCeiling * 1.02, clipKnee + 1.0e-3), 1.0) + (1.0 - sLimit) * 4.0;
             hba::dsp::softClipLinked(outL, outR, clipKnee, clipCeil);
 
             left[n] = static_cast<float>(outL);

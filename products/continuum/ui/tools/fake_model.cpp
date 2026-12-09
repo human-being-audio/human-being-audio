@@ -93,16 +93,6 @@ void FakeModel::compute() {
 
     for (int s = 0; s < kModSourceCount; ++s)
         visuals_.sourceValues[static_cast<std::size_t>(s)] = static_cast<float>(srcVals[static_cast<ModSource>(s)]);
-    for (int slot = 0; slot < kModSlotCount; ++slot) {
-        const auto& r = routes_[static_cast<std::size_t>(slot)];
-        if (r.active()) {
-            const double raw = srcVals[r.source];
-            visuals_.routeLevels[static_cast<std::size_t>(slot)] =
-                static_cast<float>(hba::dsp::mapSource(r.map, raw, modSourceInfo(r.source).bipolar) * r.amount);
-        } else {
-            visuals_.routeLevels[static_cast<std::size_t>(slot)] = 0.0f;
-        }
-    }
     for (int d = 0; d < kModDestCount; ++d) {
         const auto dest = static_cast<ModDest>(d);
         const auto pid = modDestInfo(dest).param;

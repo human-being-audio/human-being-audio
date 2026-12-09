@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "engine/EngineSettings.h"
-#include "engine/PadPrograms.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -170,10 +169,9 @@ TEST_CASE("Bounce's and Straight's settings arrive, Straight starts off and Clim
     CHECK(settingsFrom(p).cut.bounceChance == 1.0);
 }
 
-TEST_CASE("Suction closes both band edges on the cutoff as the pad's did; Sweep strikes a tuned tail", "[settings]") {
+TEST_CASE("Suction closes both band edges on the cutoff; Sweep strikes a tuned tail", "[settings]") {
     for (const float x : {0.0f, 0.3f, 0.71f, 1.0f})
         for (const float y : {0.0f, 0.5f, 1.0f}) {
-            const auto pad = mapPad(PadProgram::suction, x, y, {});
             auto p = lc::Params::defaults();
             p.set(P::filterOn, 1.0f);
             p.set(P::filterType, static_cast<float>(lc::FilterType::suction));
@@ -182,10 +180,6 @@ TEST_CASE("Suction closes both band edges on the cutoff as the pad's did; Sweep 
             p.set(P::squeeze, 0.85f * y);
             const auto filter = settingsFrom(p).impact.filter;
             CHECK(filter.type == ImpactParameters::Filter::Type::band);
-            // The table holds the cutoff and squeeze as floats: the edges agree with the pad's to a float's grain.
-            CHECK(std::abs(filter.bandLowHz / pad.impact.filter.bandLowHz - 1.0f) < 1.0e-5f);
-            CHECK(std::abs(filter.bandHighHz / pad.impact.filter.bandHighHz - 1.0f) < 1.0e-5f);
-            // And exactly the formula from the values as stored.
             const auto c = static_cast<double>(p[P::filterCutoff]);
             const auto s = static_cast<double>(p[P::squeeze]);
             CHECK(filter.bandLowHz == static_cast<float>(std::pow(30.0, 1.0 - s) * std::pow(c, s)));

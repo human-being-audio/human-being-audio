@@ -324,3 +324,114 @@ TEST_CASE("Conduit's tail follows the routes and is infinite where Conduit sound
     monitoringPeer[cd::ParamId::triggerSource] = static_cast<float>(cd::TriggerSource::sidechain);
     CHECK(std::isfinite(eng.tailSeconds(monitoringPeer, noRoutes)));
 }
+
+TEST_CASE("Sync modulators advance on internalBeat when host PPQ is valid but transport is stopped", "[engine]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kBlock = 512;
+    cd::Engine eng;
+    auto p = cd::Params::defaults();
+    p[cd::ParamId::motion] = 1.0f;
+    p[cd::modParam(0, cd::ModField::mode)] = static_cast<float>(cd::ModMode::sync);
+    p[cd::modParam(0, cd::ModField::depth)] = 1.0f;
+    p[cd::modParam(0, cd::ModField::rate)] = 2.0f; // 1 bar
+    eng.setParams(p);
+    eng.prepare(kSr, kBlock);
+
+    std::array<float, kBlock> zeros{}, outL{}, outR{};
+    cd::TransportState stopped{};
+    stopped.bpm = 120.0;
+    stopped.ppq = 4.0;
+    stopped.hasPpq = true;
+    stopped.playing = false;
+
+    eng.process(zeros.data(), zeros.data(), outL.data(), outR.data(), kBlock, stopped, {});
+    const double clock0 = eng.telemetry().modClocks[0];
+    const float phase0 = eng.telemetry().modPhases[0];
+
+    for (int b = 0; b < 16; ++b)
+        eng.process(zeros.data(), zeros.data(), outL.data(), outR.data(), kBlock, stopped, {});
+
+    const double clock1 = eng.telemetry().modClocks[0];
+    const float phase1 = eng.telemetry().modPhases[0];
+    CHECK(clock1 > clock0 + 0.3);
+    CHECK(phase1 != Catch::Approx(phase0).margin(0.01f));
+}
+
+TEST_CASE("Toggling Monitor Key off -> on -> off gates HIIR key path cleanly without clicks", "[engine]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kBlock = 256;
+    cd::Engine eng;
+    auto p = cd::Params::defaults();
+    p[cd::ParamId::quality] = 2.0f; // 4x oversampling
+    p[cd::ParamId::triggerSource] = static_cast<float>(cd::TriggerSource::sidechain);
+    p[cd::ParamId::monitorTrigger] = 0.0f;
+    p[cd::ParamId::limit] = 0.0f;
+    p[cd::ParamId::outputGain] = 0.0f;
+    p[cd::ParamId::filterHz] = 20000.0f;
+    eng.setParams(p);
+    eng.prepare(kSr, kBlock);
+
+    std::array<float, kBlock> zeros{}, scL{}, scR{}, outL{}, outR{};
+    const auto fillKey = [&](int startSample) {
+        for (int i = 0; i < kBlock; ++i) {
+            const float s = static_cast<float>(
+                0.5 * std::sin(2.0 * 3.14159265358979323846 * 200.0 * static_cast<double>(startSample + i) / kSr));
+            scL[static_cast<std::size_t>(i)] = s;
+            scR[static_cast<std::size_t>(i)] = s;
+        }
+    };
+
+    // Prime STFT/delay lines with Monitor Key OFF: output must stay silent.
+    int samplePos = 0;
+    float offPeak = 0.0f;
+    for (int b = 0; b < 20; ++b) {
+        fillKey(samplePos);
+        eng.process(zeros.data(), zeros.data(), outL.data(), outR.data(), kBlock, {}, {}, scL.data(), scR.data());
+        samplePos += kBlock;
+        for (float v : outL)
+            offPeak = std::max(offPeak, std::abs(v));
+    }
+    CHECK(offPeak < 1.0e-5f);
+
+    // Toggle Monitor Key ON: output must fade in without a step discontinuity and reach ~0.65 * 0.5.
+    p[cd::ParamId::monitorTrigger] = 1.0f;
+    eng.setParams(p);
+    float prev = 0.0f;
+    float maxDeltaOn = 0.0f;
+    float onPeak = 0.0f;
+    for (int b = 0; b < 16; ++b) {
+        fillKey(samplePos);
+        eng.process(zeros.data(), zeros.data(), outL.data(), outR.data(), kBlock, {}, {}, scL.data(), scR.data());
+        samplePos += kBlock;
+        for (float v : outL) {
+            REQUIRE(std::isfinite(v));
+            maxDeltaOn = std::max(maxDeltaOn, std::abs(v - prev));
+            prev = v;
+            if (b >= 12)
+                onPeak = std::max(onPeak, std::abs(v));
+        }
+    }
+    // A 200 Hz sine at amplitude 0.325 has max sample delta ~0.0085; an unsmoothed jump would be ~0.325.
+    CHECK(maxDeltaOn < 0.05f);
+    CHECK(onPeak == Catch::Approx(0.65f * 0.5f).margin(0.05f));
+
+    // Toggle Monitor Key back OFF: fades smoothly back to silence.
+    p[cd::ParamId::monitorTrigger] = 0.0f;
+    eng.setParams(p);
+    float maxDeltaOff = 0.0f;
+    float settledOffPeak = 0.0f;
+    for (int b = 0; b < 32; ++b) {
+        fillKey(samplePos);
+        eng.process(zeros.data(), zeros.data(), outL.data(), outR.data(), kBlock, {}, {}, scL.data(), scR.data());
+        samplePos += kBlock;
+        for (float v : outL) {
+            REQUIRE(std::isfinite(v));
+            maxDeltaOff = std::max(maxDeltaOff, std::abs(v - prev));
+            prev = v;
+            if (b >= 28)
+                settledOffPeak = std::max(settledOffPeak, std::abs(v));
+        }
+    }
+    CHECK(maxDeltaOff < 0.05f);
+    CHECK(settledOffPeak < 1.0e-5f);
+}

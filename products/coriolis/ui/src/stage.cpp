@@ -928,9 +928,15 @@ class Stage final : public Panel {
                                      static_cast<int>(ModSource::bend), static_cast<int>(ModSource::wheel),
                                      static_cast<int>(ModSource::slide), static_cast<int>(ModSource::pressure),
                                      hba::kit::kNoSource}),
-          arena_(ctx), topology_(ctx, ParamId::topology, 10.5f, 10.0f),
-          mutateBtn_(
-              ctx, "MUTATE", [this] { mutateField(); }, 8.6f),
+          arena_(ctx), topology_(ctx, ParamId::topology, 10.5f, 10.0f), mutateBtn_(
+                                                                            ctx, "MUTATE",
+                                                                            [this] {
+                                                                                context_.settle(ParamId::morph);
+                                                                                context_.settle(ParamId::swirl);
+                                                                                if (context_.model.mutate())
+                                                                                    redraw();
+                                                                            },
+                                                                            8.6f),
           springBtn_(
               ctx, ParamId::springMode, [](bool on) { return std::string(on ? "SPRING" : "LATCH"); }, morphColour()),
           syncBtn_(
@@ -1035,85 +1041,6 @@ class Stage final : public Panel {
     }
 
   private:
-    void mutateField() {
-        // Curated musical FX mutation wrapped in ONE single Undo step; preserves user's Mix, Output & Sub Shield.
-        auto nextU32 = [this]() {
-            mutateSeed_ ^= mutateSeed_ << 13u;
-            mutateSeed_ ^= mutateSeed_ >> 17u;
-            mutateSeed_ ^= mutateSeed_ << 5u;
-            return mutateSeed_;
-        };
-        auto unit = [&]() { return static_cast<float>(nextU32() & 0xFFFFu) / 65535.0f; };
-        auto range = [&](float lo, float hi) { return lo + unit() * (hi - lo); };
-
-        // Mix current state once so pressing MUTATE on different presets explores distinct trajectories.
-        mutateSeed_ ^=
-            static_cast<std::uint32_t>(std::lround(context_.model.get(ParamId::morph) * 1000.0f)) * 2654435761u;
-        if (mutateSeed_ == 0u)
-            mutateSeed_ = 0x5EED1234u;
-
-        std::array<int, kNodeEngineCount> pool{0, 1, 2, 3, 4, 5, 6, 7};
-        for (int i = kNodeEngineCount - 1; i > 0; --i) {
-            const int j = static_cast<int>(nextU32() % static_cast<std::uint32_t>(i + 1));
-            std::swap(pool[static_cast<std::size_t>(i)], pool[static_cast<std::size_t>(j)]);
-        }
-
-        std::vector<std::pair<ParamId, float>> changes;
-        changes.reserve(32);
-        const int topo = static_cast<int>(nextU32() % static_cast<std::uint32_t>(kTopologyCount));
-        changes.push_back({ParamId::topology, static_cast<float>(topo)});
-        changes.push_back({ParamId::morph, range(0.16f, 0.52f)});
-        changes.push_back({ParamId::swirl, range(0.18f, 0.62f)});
-        const bool cleanFb = unit() < 0.58f;
-        changes.push_back({ParamId::fbBtoA, cleanFb ? 0.0f : range(-0.36f, 0.36f)});
-        changes.push_back({ParamId::fbDtoC, cleanFb ? 0.0f : range(-0.34f, 0.34f)});
-        changes.push_back({ParamId::fbSpiral, (unit() < 0.45f) ? 0.0f : range(-0.34f, 0.36f)});
-        changes.push_back({ParamId::envToMorph, (unit() < 0.55f) ? 0.0f : range(-0.25f, 0.42f)});
-        changes.push_back({ParamId::drive, (unit() < 0.55f) ? 0.0f : range(0.08f, 0.34f)});
-
-        // Keep Mutate focused and clear: 2 active hero nodes (75%) or 3 layered nodes (25%).
-        const int activeCount = (unit() < 0.75f) ? 2 : 3;
-        std::array<int, kNodeCount> slots{0, 1, 2, 3};
-        for (int i = kNodeCount - 1; i > 0; --i) {
-            const int j = static_cast<int>(nextU32() % static_cast<std::uint32_t>(i + 1));
-            std::swap(slots[static_cast<std::size_t>(i)], slots[static_cast<std::size_t>(j)]);
-        }
-        std::array<bool, kNodeCount> active{};
-        for (int i = 0; i < activeCount; ++i)
-            active[static_cast<std::size_t>(slots[static_cast<std::size_t>(i)])] = true;
-
-        for (int n = 0; n < kNodeCount; ++n) {
-            const int eng = pool[static_cast<std::size_t>(n)];
-            changes.push_back({nodeParam(n, NodeField::engine), static_cast<float>(eng)});
-            // Keep Micro-Pitch in consonant micro-detune or +5th/+octave shimmer zones.
-            const float r = (eng == static_cast<int>(NodeEngine::microPitch))
-                                ? ((unit() < 0.55f) ? range(0.14f, 0.28f) : range(0.66f, 0.96f))
-                                : range(0.18f, 0.78f);
-            changes.push_back({nodeParam(n, NodeField::rate), r});
-            changes.push_back({nodeParam(n, NodeField::depth), range(0.42f, 0.82f)});
-            changes.push_back({nodeParam(n, NodeField::spread), range(0.30f, 0.92f)});
-            changes.push_back({nodeParam(n, NodeField::feedback), (eng == static_cast<int>(NodeEngine::octaChorus))
-                                                                      ? range(-0.30f, 0.30f)
-                                                                      : range(-0.68f, 0.68f)});
-            changes.push_back(
-                {nodeParam(n, NodeField::level), active[static_cast<std::size_t>(n)] ? range(0.58f, 0.96f) : 0.0f});
-        }
-
-        context_.settle(ParamId::morph);
-        context_.settle(ParamId::swirl);
-        for (std::size_t i = 0; i < changes.size(); ++i) {
-            if (i == 0u)
-                context_.model.begin(changes[i].first);
-            else
-                context_.model.beginJoined(changes[i].first);
-        }
-        for (const auto& [id, val] : changes)
-            context_.model.set(id, val);
-        for (const auto& [id, val] : changes)
-            context_.model.end(id);
-        redraw();
-    }
-
     hba::kit::SourceStrip sources_;
     OrbitalArena arena_;
     TokenRow topology_;
@@ -1124,7 +1051,6 @@ class Stage final : public Panel {
     Tape morphTape_, swirlTape_, spiralTape_, envMorphTape_, mixTape_;
     std::array<std::unique_ptr<StationTab>, kStationCount> stations_;
     std::vector<Hotspot*> stationSpots_;
-    std::uint32_t mutateSeed_ = 0xC0510115u;
     float drawnSubKey_ = -1.0f;
 };
 

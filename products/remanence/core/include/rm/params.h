@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Single source of truth for Remanence's parameters, choices, ranges, and value formatting.
-// Host parameters 0..7 are always Macro 1..8; automatable parameters come first (49 <= 64).
+// Host parameters 0..7 are always Macro 1..8; automatable parameters come first (48 <= 64, six banks of eight).
 #pragma once
 
 #include "rm/nonblocking.h"
@@ -25,7 +25,7 @@ namespace rm {
 inline constexpr int kMacroCount = 8;
 inline constexpr int kModCount = 4;
 inline constexpr int kHeadCount = 4;
-inline constexpr int kAutomatableCount = 49; // 49 <= 64 host-automatable parameters
+inline constexpr int kAutomatableCount = 48; // 6x8 host-automatable parameters
 
 using hba::core::ModScale;
 using hba::core::ModTiming;
@@ -120,18 +120,18 @@ enum class ParamId : std::uint8_t {
     mix,
     outputGain,
 
-    // Bank 5 (40..47): Motion, Playable MIDI & Tape Bus
+    // Bank 5 (40..47): Motion, Tape Bus & Brake
     motion,
     envSens,
     mod1Speed,
     mod2Speed,
     mod3Speed,
     mod4Speed,
-    midiMode,
     tapeInDry,
     brake,
 
-    // Setup parameters (non-automatable, >= 49)
+    // Setup parameters (non-automatable, >= 48)
+    midiMode,
     subLock,
     envSource,
     envAttack,
@@ -223,7 +223,7 @@ inline constexpr int kModParamStride = 13;
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7);
 static_assert(static_cast<int>(ParamId::formulation) == 8 && static_cast<int>(ParamId::head1Time) == 16);
 static_assert(static_cast<int>(ParamId::routing) == 24 && static_cast<int>(ParamId::subAnchor) == 32);
-static_assert(static_cast<int>(ParamId::motion) == 40 && static_cast<int>(ParamId::subLock) == kAutomatableCount);
+static_assert(static_cast<int>(ParamId::motion) == 40 && static_cast<int>(ParamId::midiMode) == kAutomatableCount);
 static_assert(static_cast<int>(ParamId::mod4Swing) - static_cast<int>(ParamId::mod1On) + 1 ==
               kModCount * kModParamStride);
 
@@ -374,7 +374,7 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     makeCont(ParamId::mix, "mix", "Mix", Section::output, 0.0f, 1.0f, 0.36f, Unit::percent),
     makeCont(ParamId::outputGain, "outputGain", "Output", Section::output, -18.0f, 12.0f, 0.0f, Unit::dB),
 
-    // Bank 5 (40..47): Motion, Playable MIDI & Tape Bus
+    // Bank 5 (40..47): Motion, Tape Bus & Brake
     makeCont(ParamId::motion, "motion", "Motion", Section::motion, 0.0f, 1.0f, 1.0f, Unit::percent),
     makeCont(ParamId::envSens, "envSens", "Env Sensitivity", Section::output, -24.0f, 24.0f, 0.0f, Unit::dB),
     makeCont(ParamId::mod1Speed, "mod1Speed", "Mod 1 Speed", Section::motion,
@@ -389,11 +389,11 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     makeCont(ParamId::mod4Speed, "mod4Speed", "Mod 4 Speed", Section::motion,
              static_cast<float>(hba::dsp::kLaneSpeedMin), static_cast<float>(hba::dsp::kLaneSpeedMax), 1.0f,
              Unit::ratio, 0.0f),
-    makeChoice(ParamId::midiMode, "midiMode", "MIDI Door", Section::dub, choices::midiMode, 0),
     makeToggle(ParamId::tapeInDry, "tapeInDry", "Tape Bus", Section::tape, false),
     makeToggle(ParamId::brake, "brake", "Tape Brake", Section::dub, false),
 
     // Setup parameters (non-automatable)
+    makeChoice(ParamId::midiMode, "midiMode", "MIDI Door", Section::dub, choices::midiMode, 0, false),
     makeToggle(ParamId::subLock, "subLock", "Sub Anchor Lock", Section::tone, true, false),
     makeChoice(ParamId::envSource, "envSource", "Env Source", Section::output, choices::envSource, 0, false),
     makeCont(ParamId::envAttack, "envAttack", "Env Attack", Section::output, 1.0f, 120.0f, 6.0f, Unit::ms, 0.0f, false,
@@ -429,6 +429,7 @@ consteval bool tableIsValid() {
 }
 static_assert(tableIsValid(), "kParams order must match ParamId and put automatable params first");
 static_assert(kAutomatableCount <= 64, "Ableton Live shows up to 64 automatable parameters");
+static_assert(kAutomatableCount % 8 == 0, "automatable parameters fill whole banks of eight");
 
 constexpr const ParamSpec& spec(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
 

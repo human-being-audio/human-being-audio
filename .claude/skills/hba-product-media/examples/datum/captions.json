@@ -13,35 +13,35 @@
    "type": "lower",
    "kicker": "Neuro Core 52 · Ableton Live 12",
    "title": "Kicks on a groove",
-   "desc": "Datum's own context sequencer plays the kick while Live automates Punch, Drive and Tight."
+   "desc": "A MIDI clip triggers the kick pattern in Kit mode while Live automates Punch, Drive and Tight."
   },
   "neuro": {
    "type": "lower",
    "color": "#5fe0a8",
-   "kicker": "SCULPT · Harmonic core",
+   "kicker": "Core page · Harmonic core",
    "title": "Neuro Core 52",
-   "desc": "Pitch and amp splines over phase-separated Sub, Body and Click, with six macro dials."
+   "desc": "Pitch sweep over phase-separated Sub, Body and Click, with eight assignable macros."
   },
   "twint": {
    "type": "lower",
    "color": "#e8a23c",
-   "kicker": "ANATOMY · Twin-T core",
+   "kicker": "Shape page · Twin-T core",
    "title": "Twin-T 909 Club",
-   "desc": "A nonlinear bridged-T core with every Core, Impact, Shape and Master rail in reach."
+   "desc": "A nonlinear bridged-T core with Core, Impact, Shape and Master pages under the hit picture."
   },
   "membrane": {
    "type": "lower",
    "color": "#9b8cff",
-   "kicker": "Membrane core · Helmholtz cavity",
+   "kicker": "Core page · Membrane core",
    "title": "Birch 22 Studio",
-   "desc": "A tensioned membrane and its cavity, with Tension and Cavity Hz swept by Live automation."
+   "desc": "A tensioned membrane and Helmholtz cavity, with Tension and Cavity tune swept by Live automation."
   },
   "compose": {
    "type": "lower",
    "color": "#5fcfe8",
-   "kicker": "COMPOSE · Kit Composer",
+   "kicker": "Compose page · Four kit slots",
    "title": "Four kit slots",
-   "desc": "Main, Ghost, Double and Sub variations on a 16-step velocity sequencer."
+   "desc": "A Main, B Ghost, C Double and D Sub variations on a 16-step velocity sequencer."
   },
   "end": {
    "type": "end",

@@ -1,6 +1,6 @@
 # Strike Body
 
-**Phase-locked neuro snare, clap, rim, tom, metal and modal percussion synthesizer** — built by **Human Being Audio** with JUCE 9 and Visage 1.0 (VST3, AU, Standalone). Kicks are its pair Datum's.
+**Phase-locked neuro snare, clap, rim, tom, metal and modal percussion synthesizer** — built by **Human Being Audio** with JUCE 9 and Visage 1.0 (VST3, AU, CLAP, Standalone). Kicks are its pair Datum's.
 
 ## Highlights
 
@@ -42,7 +42,7 @@ cmake --preset engine -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build --preset engine
 ctest --preset engine --output-on-failure
 
-# Full plugin build (VST3, AU, Standalone, UI snapshot, CLI renderer & all tests):
+# Full plugin build (VST3, AU, CLAP, Standalone, UI snapshot, CLI renderer & all tests):
 cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build --preset dev
 ctest --preset dev --output-on-failure

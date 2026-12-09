@@ -71,17 +71,12 @@ struct LutAdaaModule {
             seenVersion = ctx.lutVersion;
         }
         const double mix = std::clamp(ch, 0.0, 1.0);
-        if (mix <= 1.0e-5) {
-            dry1L = l;
-            dry1R = r;
-            lastIn = std::clamp(0.5 * (l + r), -1.0, 1.0);
-            return;
-        }
         const double drive = law::lutDriveGain(amt, ctx.curveDrive);
         const double bias = law::lutBiasOffset(tone);
         const double dcStatic = ctx.lutTable->eval(bias);
         const double makeup = 1.0 / (1.0 + 0.25 * std::max(0.0, drive - 1.0));
 
+        // Always keep 1-sample ADAA2 dry alignment and shaper/DC state primed so automating mix across 0 never clicks.
         const double inL = dry1L;
         const double inR = dry1R;
         dry1L = l;
@@ -616,12 +611,11 @@ struct SpiceAdaaModule {
         histPos = (histPos + 1) & 3;
 
         const double drive = std::clamp(amt, 0.0, 1.0);
-        if (drive <= 1.0e-5)
-            return;
         const int modelIdx = std::clamp(static_cast<int>(std::floor(std::clamp(tone, 0.0, 0.9999) * 6.0)), 0, 5);
         const auto model = static_cast<hba::dsp::SpiceModel>(modelIdx);
-        double yL = spiceL.process(l, drive, model);
-        double yR = spiceR.process(r, drive, model);
+        // Always advance Spice + ADAA2 folder and align dry to totalDelay so sweeping drive/fold across 0 never jumps.
+        const double yL = spiceL.process(l, drive, model);
+        const double yR = spiceR.process(r, drive, model);
 
         // Align yPrev (1-sample) with foldL/R's 1-sample ADAA2 latency so foldAmt crossfading never comb-notches!
         const double yAlignL = prevYL;
@@ -630,15 +624,11 @@ struct SpiceAdaaModule {
         prevYR = yR;
 
         const double foldAmt = std::clamp(ch, 0.0, 1.0);
-        double shapedL = yAlignL;
-        double shapedR = yAlignR;
-        if (foldAmt > 1.0e-4) {
-            const double foldDrive = 1.0 + 5.5 * foldAmt * (0.35 + 0.65 * drive);
-            const double fL = foldL.process(yL * foldDrive);
-            const double fR = foldR.process(yR * foldDrive);
-            shapedL = yAlignL + foldAmt * (fL - yAlignL);
-            shapedR = yAlignR + foldAmt * (fR - yAlignR);
-        }
+        const double foldDrive = 1.0 + 5.5 * foldAmt * (0.35 + 0.65 * drive);
+        const double fL = foldL.process(yL * foldDrive);
+        const double fR = foldR.process(yR * foldDrive);
+        const double shapedL = yAlignL + foldAmt * (fL - yAlignL);
+        const double shapedR = yAlignR + foldAmt * (fR - yAlignR);
 
         // Exact ADAA2 group-delay dry alignment: SpiceOverdrive (1 sample, 2 for chili) + 1 sample fold alignment.
         const int totalDelay = (model == hba::dsp::SpiceModel::chili) ? 3 : 2;

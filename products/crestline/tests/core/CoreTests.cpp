@@ -76,3 +76,13 @@ TEST_CASE("Presets round-trip through JSON with routes, via scaling, curves, and
     CHECK(parsed->routes[0].via == cr::ModSource::macro1);
     CHECK(parsed->macroNames == p.macroNames);
 }
+
+TEST_CASE("Pitch bend source normalizes full +-2 semitone travel to +-1.0", "[core]") {
+    CHECK(cr::bendSourceValue(0.0) == Catch::Approx(0.0));
+    CHECK(cr::bendSourceValue(1.0) == Catch::Approx(0.5));
+    CHECK(cr::bendSourceValue(-1.0) == Catch::Approx(-0.5));
+    CHECK(cr::bendSourceValue(2.0) == Catch::Approx(1.0));
+    CHECK(cr::bendSourceValue(-2.0) == Catch::Approx(-1.0));
+    CHECK(cr::bendSourceValue(4.0) == Catch::Approx(1.0));
+    CHECK(cr::bendSourceValue(-4.0) == Catch::Approx(-1.0));
+}

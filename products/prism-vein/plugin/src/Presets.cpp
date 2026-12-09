@@ -42,7 +42,7 @@ std::optional<PresetData> Presets::parseUser(std::string_view json) {
     if (!preset) {
         const auto root = hba::core::Json::parse(json, nullptr, false);
         const auto name = root.is_object() ? hba::core::jsonStringOr(root, "name", "(unnamed)") : "(unreadable)";
-        // A user preset saved by Prism Vein 1 has other engines and parameters and is not converted.
+        // A user preset saved by Prism Vein 1.0 has other engines and parameters and is not converted.
         juce::Logger::writeToLog("Prism Vein skipped the user preset \"" + juce::String(name) +
                                  "\": " + juce::String(error));
     }

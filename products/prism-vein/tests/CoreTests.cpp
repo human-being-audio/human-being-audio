@@ -210,7 +210,7 @@ TEST_CASE("Presets round-trip their parameters, chords, routes, names and drawn 
     CHECK(back->routes == p.routes);
     CHECK(back->macroNames == p.macroNames);
     CHECK(back->curves[1] == p.curves[1]);
-    // A Prism Vein 1 preset (no version) or an unknown key is refused, not half-read.
+    // A Prism Vein 1.0 preset (no version) or an unknown key is refused, not half-read.
     CHECK_FALSE(parsePresetJson("{\"name\": \"Old\", \"color\": 0.5}").has_value());
     CHECK_FALSE(parsePresetJson("{\"version\": 2, \"params\": {\"nope\": 1}}").has_value());
 }

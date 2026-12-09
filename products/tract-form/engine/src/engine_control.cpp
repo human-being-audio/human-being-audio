@@ -157,6 +157,7 @@ void Engine::Impl::resetDsp() noexcept TF_NONBLOCKING {
     preActive = topActive = false;
     tractPreActive = tractPostActive = false;
     tractPreSnap = tractPostSnap = true;
+    fbActive = bypassSubActive = masterTapActive = false;
     prevVoiceA = prevVoiceB = 0.0;
     unvRngA = 0x12345678u;
     unvRngB = 0x87654321u;
@@ -519,7 +520,10 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
 
     const double velCur =
         snap ? (sourceSmooth[velSm].snap(noteVelocity), noteVelocity) : sourceSmooth[velSm].step(noteVelocity, c);
-    const double fEnvVelScale = 1.0 - std::clamp(static_cast<double>(p[ParamId::fEnvVel]), 0.0, 1.0) * (1.0 - velCur);
+    const int dFEnvVel = kModDestIndex[static_cast<std::size_t>(ParamId::fEnvVel)];
+    const double fEnvVelBase =
+        dFEnvVel >= 0 ? baseDest[static_cast<std::size_t>(dFEnvVel)] : static_cast<double>(p[ParamId::fEnvVel]);
+    const double fEnvVelScale = 1.0 - std::clamp(fEnvVelBase, 0.0, 1.0) * (1.0 - velCur);
     src[static_cast<std::size_t>(ModSource::velocity)] = velCur;
     src[static_cast<std::size_t>(ModSource::note)] = noteSourceValue(glide.current() + static_cast<double>(octaveSt));
     src[static_cast<std::size_t>(ModSource::wheel)] = sourceSmooth[wheelSm].step(wheelTarget, c);
@@ -765,10 +769,11 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     }
     t[tractPost_] = std::clamp(sm(tractPosSm), 0.0, 1.0);
 
-    // Fit: bypass sub runs ahead of master by the LR4 lag plus Fit; fused sub uses Fit alone.
+    // Fit: bypass sub runs ahead of its oscillator phase by the LR4 lag at subHz plus Fit; fused sub uses Fit alone.
     const double splitHz = subSplitHz(e(ParamId::subSplit), f0);
     const double fitCyc = e(ParamId::fit) / 360.0;
-    const double rotation = lr4LowpassLagCycles(f0, splitHz, fs) + fitCyc;
+    const double subHz = subDownOct ? 0.5 * f0 : f0;
+    const double rotation = lr4LowpassLagCycles(subHz, splitHz, fs) + fitCyc;
     t[subRot] = snap ? rotation : os[subRot].value + wrapHalf(rotation - os[subRot].value);
     t[subFitRot] = snap ? fitCyc : os[subFitRot].value + wrapHalf(fitCyc - os[subFitRot].value);
 
@@ -967,7 +972,7 @@ void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
     b[limitAmt] = std::clamp(sm(limitOn), 0.0, 1.0);
     b[ampVel] = std::clamp(1.0 - e(ParamId::ampVelocity) * (1.0 - sourceSmooth[velSm].value()), 0.0, 1.0);
     // The split-mode growl limiter's static threshold: room for the bypassed sub's steady-state peak.
-    const double subPeak = b[subLevel] * b[subFuseAmt] * lr4LowpassMagnitude(f0, splitHz, fs);
+    const double subPeak = b[subLevel] * b[subFuseAmt] * lr4LowpassMagnitude(subHz, splitHz, fs);
     b[growlCeiling] = staging::growlThreshold(subPeak, b[growlLevel]);
     for (std::size_t i = 0; i < baseCount; ++i) {
         if (snap)

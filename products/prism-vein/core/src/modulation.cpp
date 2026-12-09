@@ -15,12 +15,7 @@ std::optional<ModSource> findModSource(std::string_view name) {
 }
 
 ModRoute makeRoute(ModSource source, ParamId param, float amount, hba::dsp::MapCurve map) noexcept {
-    ModRoute route;
-    route.source = source;
-    route.dest = modDestFor(param).value_or(ModDest{});
-    route.amount = amount;
-    route.map = map;
-    return route;
+    return Matrix::route(source, param, amount, map);
 }
 
 hba::dsp::MapCurve unipolarMap() noexcept {

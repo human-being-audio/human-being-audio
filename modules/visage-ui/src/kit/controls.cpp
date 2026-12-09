@@ -805,6 +805,12 @@ void Tape::mouseUp(const visage::MouseEvent& e) {
 }
 
 void Tape::tick() {
+    if (!isDrawing()) {
+        if (dragging_ || coasting_)
+            endGesture();
+        primed_ = false;
+        return;
+    }
     bool moving = false;
     const bool firstTick = !primed_;
     if (dragging_) {
@@ -977,12 +983,14 @@ void Tape::paint(visage::Canvas& canvas) {
             }
         }
         if (live_) {
-            drawnLive_ = toTape(live_()); // a compact tape draws the live value only here
+            const float lv = live_();
+            drawnLive_ = toTape(lv); // a compact tape draws the live value only here
+            const float lx = rw * railNorm(lv);
             const float d = ctx.px(4.0f);
             canvas.setColor(ctx.theme.bg);
-            canvas.circle(rw * railNorm(live_()) - d * 0.8f, ry + rh * 0.5f - d * 0.8f, d * 1.6f);
+            canvas.circle(lx - d * 0.8f, ry + rh * 0.5f - d * 0.8f, d * 1.6f);
             canvas.setColor(ctx.theme.ink);
-            canvas.circle(rw * railNorm(live_()) - d * 0.5f, ry + rh * 0.5f - d * 0.5f, d);
+            canvas.circle(lx - d * 0.5f, ry + rh * 0.5f - d * 0.5f, d);
         }
         canvas.setColor(ctx.theme.accent);
         canvas.rectangle(rw * pos - ctx.px(0.8f), ry - ctx.px(2.5f), ctx.px(1.6f), rh + ctx.px(4.0f));
@@ -1105,6 +1113,8 @@ float TokenRow::preferredHeight(float width) {
 void TokenRow::resized() { strip_.layout(context_, width()); }
 
 void TokenRow::tick() {
+    if (!isDrawing())
+        return;
     strip_.layout(context_, width());
     const bool relevant = !relevant_ || relevant_();
     if (strip_.step(context_, static_cast<int>(std::lround(value()))) || relevant != drawnRelevant_)
@@ -1247,6 +1257,10 @@ void ChoiceRow::mouseExit(const visage::MouseEvent&) {
 Toggle::Toggle(Context& context, int id, std::string label) : ParamFrame(context, id), label_(std::move(label)) {}
 
 void Toggle::tick() {
+    if (!isDrawing()) {
+        primed_ = false;
+        return;
+    }
     knob_.target = value() >= 0.5f ? 1.0f : 0.0f;
     if (!primed_) {
         knob_.snap(knob_.target);
@@ -1295,6 +1309,8 @@ TabRow::TabRow(Context& context, std::vector<std::string> items, std::function<i
 TabRow::~TabRow() { std::erase(context_.live, static_cast<Live*>(this)); }
 
 void TabRow::tick() {
+    if (!isDrawing())
+        return;
     strip_.layout(context_, 4096.0f);
     const int sel = selected_ ? selected_() : -1;
     if (strip_.step(context_, sel) || sel != drawn_)
@@ -1503,6 +1519,8 @@ int EnvGraph::nodeAt(float x, float y) const {
 }
 
 void EnvGraph::tick() {
+    if (!isDrawing())
+        return;
     bool moving = false;
     for (std::size_t i = 0; i < nodeGlow_.size(); ++i) {
         const int idx = static_cast<int>(i);

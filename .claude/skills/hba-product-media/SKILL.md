@@ -57,7 +57,7 @@ exists, ask the user to `sudo mv` it aside (never run sudo yourself).
 ### 1. Plan the takes
 
 Three takes of 16 bars at 172 BPM, each a different preset showing a different view, engine or core, plus any
-extra view you want (Datum added a COMPOSE take). Pick presets that sound good — listen to the factory clips or
+extra view you want (Datum added a Compose take). Pick presets that sound good — listen to the factory clips or
 ask. Plan the 26-bar cut now (≈ 36 s): title + context on the session (wide), then a close and a 1:1 detail per
 take, and the end card. The Datum and Prism Vein `video.json` EDLs are good templates.
 

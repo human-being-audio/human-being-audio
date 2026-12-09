@@ -1,6 +1,6 @@
 # Prism Vein
 
-**Chord resonator and spectral colour effect** for Human Being Audio (`VST3`, `AU`, `Standalone`).
+**Chord resonator and spectral colour effect** for Human Being Audio (`VST3`, `AU`, `CLAP`, `Standalone`).
 
 Prism Vein rings whatever comes in (drums, reeses, growls, pads) in a chord: the one its four slots step through with
 the bars, or the one you hold on MIDI. What it colours is mixed back over the dry sound by Color, above a sub that

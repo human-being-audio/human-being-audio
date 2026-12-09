@@ -358,6 +358,24 @@ TEST_CASE("Auditioning a chord while stopped sounds it, then lets go", "[engine]
     CHECK(offs == ons);
 }
 
+TEST_CASE("Auditioning chords 2..N with humanize > 0 still plays all chord voices", "[engine][humanize]") {
+    Rig rig;
+    rig.song.humanize = 0.75f;
+    rig.publish();
+    const int chordsCh = rig.song.channelFor(Role::chords) - 1;
+    for (int span = 1; span < 4; ++span) {
+        rig.events.clear();
+        rig.engine.command({CommandKind::audition, 0, static_cast<std::int16_t>(span)});
+        rig.block(false);
+        int chordOns = 0;
+        for (const auto& e : rig.events)
+            if (e.status == 0x90 && e.channel == chordsCh)
+                ++chordOns;
+        CAPTURE(span, chordOns);
+        CHECK(chordOns >= 3);
+    }
+}
+
 TEST_CASE("Pressing Play during an audition ends the auditioned chord at once", "[engine]") {
     Rig rig;
     rig.engine.command({CommandKind::audition, 1, 2});

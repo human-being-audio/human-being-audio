@@ -11,6 +11,7 @@
 
 #include "pv/params.h"
 
+#include <hba/core/matrix.h>
 #include <hba/core/modulation.h>
 #include <hba/dsp/curve.h>
 
@@ -77,25 +78,19 @@ constexpr const ModSourceInfo& modSourceInfo(ModSource source) noexcept {
 }
 std::optional<ModSource> findModSource(std::string_view name);
 
-// The destinations: every continuous parameter the table does not keep out of reach, in table order.
-enum class ModDest : std::uint8_t {};
-using ModDestInfo = hba::core::ModDestInfo<ParamId>;
-inline constexpr int kModDestCount = hba::core::countModDests(kParamSpecs);
-inline constexpr auto kModDests = hba::core::makeModDests<kModDestCount, ParamId>(kParamSpecs);
-inline constexpr auto kModDestIndex = hba::core::makeModDestIndex(kParamSpecs);
+// The matrix (hba/core/matrix.h): the destinations are every continuous parameter the table does not keep out of
+// reach, in table order. Thirty-two slots: a factory preset's own routes and its macros take up to 28, leaving the
+// player at least 4.
+inline constexpr int kModSlotCount = 32;
+using Matrix = hba::core::ModMatrix<ParamId, ModSource, kParamSpecs, kModSources, kModSlotCount>;
+using ModDest = Matrix::Dest;
+using ModDestInfo = Matrix::DestInfo;
+inline constexpr int kModDestCount = Matrix::kDestCount;
+inline constexpr auto& kModDests = Matrix::kDests;
 static_assert(kModDestCount < 256, "ModDest is a byte");
 
-constexpr const ModDestInfo& modDestInfo(ModDest dest) noexcept {
-    return kModDests[std::min(static_cast<std::size_t>(dest), kModDests.size() - 1)];
-}
-constexpr std::optional<ModDest> modDestFor(ParamId id) noexcept {
-    if (id >= ParamId::count)
-        return std::nullopt;
-    const int index = kModDestIndex[static_cast<std::size_t>(id)];
-    if (index < 0)
-        return std::nullopt;
-    return static_cast<ModDest>(index);
-}
+constexpr const ModDestInfo& modDestInfo(ModDest dest) noexcept { return Matrix::destInfo(dest); }
+constexpr std::optional<ModDest> modDestFor(ParamId id) noexcept { return Matrix::destFor(id); }
 
 static_assert(!modDestFor(ParamId::macro1) && !modDestFor(ParamId::engine) && !modDestFor(ParamId::bands) &&
                   !modDestFor(ParamId::freeze) && !modDestFor(ParamId::quality) && !modDestFor(ParamId::mod1Rate),
@@ -107,13 +102,11 @@ static_assert(modDestInfo(*modDestFor(ParamId::shift)).scale == ModScale::linear
 static_assert(modDestInfo(*modDestFor(ParamId::mod1Phase)).scale == ModScale::wrap &&
               modDestInfo(*modDestFor(ParamId::mod1Speed)).scale == ModScale::octaves);
 
-using ModRoute = hba::core::ModRoute<ModSource, ModDest>;
-// Thirty-two slots: a factory preset's own routes and its macros take up to 28, leaving the player at least 4.
-inline constexpr int kModSlotCount = 32;
-using ModRoutes = std::array<ModRoute, kModSlotCount>;
+using ModRoute = Matrix::Route;
+using ModRoutes = Matrix::Routes;
 using MacroNames = std::array<std::string, kMacroCount>;
 // The current value of every source, -1..1 or 0..1 (see kModSources).
-using ModSourceValues = std::array<double, kModSourceCount>;
+using ModSourceValues = Matrix::SourceValues;
 
 // The Key source for the chord's root (MIDI note): 0 at C3, -1 at C1, 1 at C5.
 constexpr double keySourceValue(double note) noexcept { return std::clamp((note - 48.0) / 24.0, -1.0, 1.0); }
@@ -133,29 +126,22 @@ inline double routeSend(const ModRoute& route, const ModSourceValues& sources) n
     return hba::core::routeSend(route, sources, kModSources);
 }
 // Every destination's route sum for `sources`, each route's send in `sends`.
-inline std::array<double, kModDestCount> modSums(const ModRoutes& routes, const ModSourceValues& sources,
-                                                 std::array<float, kModSlotCount>& sends) noexcept PV_NONBLOCKING {
-    return hba::core::modSums<kModDestCount>(routes, sources, kModSources, sends);
+inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources,
+                            Matrix::Sends& sends) noexcept PV_NONBLOCKING {
+    return Matrix::sums(routes, sources, sends);
 }
-inline std::array<double, kModDestCount> modSums(const ModRoutes& routes,
-                                                 const ModSourceValues& sources) noexcept PV_NONBLOCKING {
-    return hba::core::modSums<kModDestCount>(routes, sources, kModSources);
+inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources) noexcept PV_NONBLOCKING {
+    return Matrix::sums(routes, sources);
 }
 // `params` with every destination moved by `sums`, as the engine plays it (kept in range; a wrapping one left
 // unwrapped).
-inline Params applySums(const Params& params, const std::array<double, kModDestCount>& sums) noexcept PV_NONBLOCKING {
-    Params out = params;
-    for (std::size_t d = 0; d < kModDests.size(); ++d) {
-        const auto& info = kModDests[d];
-        out[info.param] =
-            static_cast<float>(hba::core::applyModulation(info, static_cast<double>(params[info.param]), sums[d]));
-    }
-    return out;
+inline Params applySums(const Params& params, const Matrix::Sums& sums) noexcept PV_NONBLOCKING {
+    return Matrix::apply(params, sums);
 }
 // The parameters as the routes move them for `sources`, wrapping destinations shown wrapped: what a control's
 // modulation ring shows.
 inline Params modulated(const Params& params, const ModRoutes& routes, const ModSourceValues& sources) noexcept {
-    return hba::core::modulatedParams(params, kModDests, modSums(routes, sources));
+    return Matrix::shown(params, Matrix::sums(routes, sources));
 }
 
 // Sources at rest: nothing heard, no MIDI, the modulators and Random at 0, the macros where they are set, Key at

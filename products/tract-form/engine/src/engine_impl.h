@@ -253,6 +253,7 @@ struct Engine::Impl {
     bool tractPreActive = false, tractPostActive = false;
     bool tractPreSnap = true, tractPostSnap = true;
     bool unvActive = false, airActive = false, stage2Active = false;
+    bool fbActive = false, bypassSubActive = false, masterTapActive = false;
     double crossFmCoef = 0.65;
     double unvRateScale = 1.0;
     double prevVoiceA = 0.0, prevVoiceB = 0.0;
@@ -421,7 +422,7 @@ struct Engine::Impl {
     double renderVoice(VoiceStack& v, double shape, double phi, double phiLock, double mod, double inc,
                        double offset) noexcept TF_NONBLOCKING;
     void resetStacks() noexcept TF_NONBLOCKING;
-    void oversampledSample(int j) noexcept TF_NONBLOCKING;
+    void oversampledSample(int j, bool needMasterTap) noexcept TF_NONBLOCKING;
     void goIdle() noexcept TF_NONBLOCKING;
     void updateClock(const Transport& t) noexcept TF_NONBLOCKING;
     void process(const Params& p, const Transport& transport, float* left, float* right, int numSamples,

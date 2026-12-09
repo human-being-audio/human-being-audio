@@ -188,6 +188,8 @@ class Engine {
     double rmsRelease_ = 0.0;
     double grRelease_ = 0.0;
     double frozenCoef_ = 0.0;
+    double scDecayCoef_ = 0.0;
+    double combEnvCoef_ = 0.0;
 
     // The chord as played: the voices' frequencies gliding (log2), the slot, the notes.
     Voices voices_{};

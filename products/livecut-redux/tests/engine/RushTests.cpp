@@ -4,7 +4,7 @@
 #include "EngineTestHelpers.h"
 #include "engine/CutProcedures.h"
 #include "engine/Cutter.h"
-#include "engine/PadPrograms.h"
+#include "TestPrograms.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -788,7 +788,7 @@ TEST_CASE ("On drums and bass, Rush stays near the track's level and never peaks
     for (const auto x : { 0.f, .5f, 1.f })
         for (const auto y : { 0.f, .5f, 1.f })
         {
-            const auto mapping = mapPad (PadProgram::cut, x, y, {});
+            const auto mapping = testing::testProgram(testing::TestProgram::cut, x, y);
             busiest = std::max (busiest, runLoop (loop, mapping.procedure, mapping.unitsPerBar, mapping.seed, mapping.cut, [] (const Cutter&) {}).rms);
         }
     for (const auto x : { 0.0, .25, .5, .75, 1.0 })
@@ -976,10 +976,9 @@ StereoFrame held (Held kind, std::int64_t frame, const DrumLoop& drums)
     return { v, v };
 }
 
-// A pad program's whole mapping on a Cutter, as the processor applies it.
-void apply (Cutter& cutter, PadProgram program, float x, float y)
-{
-    const auto m = mapPad (program, x, y, {});
+// A fixture program's whole mapping on a Cutter, as the processor applies it.
+void apply(Cutter& cutter, testing::TestProgram program, float x, float y) {
+    const auto m = testing::testProgram(program, x, y);
     cutter.setProcedure (m.procedure);
     cutter.setUnitsPerBar (m.unitsPerBar);
     cutter.setSeed (m.seed);
@@ -1001,7 +1000,7 @@ struct Bounds final : Cutter::SourceContext
 // A pad program at a spot.
 struct Spot
 {
-    PadProgram program;
+    testing::TestProgram program;
     float x, y;
 };
 
@@ -1060,12 +1059,12 @@ Switched switchOnBeats (Held kind, double bpm)
     const auto beat = 48000.0 * 60.0 / bpm;
     constexpr int fade = 240, window = 2400; // the 5 ms fade; the processor's switch-click window
     Switched result;
-    for (const auto to : { PadProgram::cut, PadProgram::tape, PadProgram::filter })
+    for (const auto to : {testing::TestProgram::cut, testing::TestProgram::tape, testing::TestProgram::filter})
         for (const auto y : { .1f, .35f, .6f, .85f })
         {
             const auto end = static_cast<std::int64_t> (std::ceil (8.0 * beat)) + window;
             // Rush at X 0.8 and each Y; the program it switches to at the pad's centre.
-            const Spot rushSpot { PadProgram::rush, .8f, y }, otherSpot { to, .5f, .5f };
+            const Spot rushSpot{testing::TestProgram::rush, .8f, y}, otherSpot{to, .5f, .5f};
             const auto rush = playSwitch (kind, bpm, rushSpot, rushSpot, -1, end);
             const auto other = playSwitch (kind, bpm, otherSpot, otherSpot, -1, end);
             for (int b = 4; b < 8; ++b)
@@ -1132,8 +1131,8 @@ TEST_CASE ("A roll's joins crossfade, so a held bass or a pad chord never clicks
             {
                 Cutter cutter;
                 cutter.prepare (48000.0);
-                apply (cutter, PadProgram::rush, x, y);
-                auto params = mapPad (PadProgram::rush, x, y, {}).cut;
+                apply(cutter, testing::TestProgram::rush, x, y);
+                auto params = testing::testProgram(testing::TestProgram::rush, x, y).cut;
                 params.straight = straight;
                 cutter.setParameters (params);
                 float previous = 0.f;
@@ -1188,11 +1187,11 @@ struct IntoRush {
     float worstStep = 0.f, worstRatio = 0.f, worstSplice = 0.f;
 };
 
-IntoRush switchIntoRush(Held kind, std::initializer_list<PadProgram> programs) {
+IntoRush switchIntoRush(Held kind, std::initializer_list<testing::TestProgram> programs) {
     static const DrumLoop drums (0.0, DrumLoop::Bass::sine);
     constexpr double bpm = 120.0, beat = 24000.0;
     constexpr int window = 2400;
-    const Spot rush { PadProgram::rush, .8f, .6f };
+    const Spot rush{testing::TestProgram::rush, .8f, .6f};
     const auto end = static_cast<std::int64_t> (8.0 * beat) + window;
     const auto rushThroughout = playSwitch (kind, bpm, rush, rush, -1, end);
     std::vector<float> input;
@@ -1233,7 +1232,7 @@ TEST_CASE("A switch into Rush from Filter or Suction on the beat fades out what 
     const auto [kind, name] =
         GENERATE(table<Held, const char*>({{Held::bass, "held bass"}, {Held::chord, "pad chord"}}));
     CAPTURE(name);
-    const auto switched = switchIntoRush(kind, {PadProgram::filter, PadProgram::suction});
+    const auto switched = switchIntoRush(kind, {testing::TestProgram::filter, testing::TestProgram::suction});
     // Measured 0.012 (1.8 times the references in the processor's +-2400-sample
     // window) on the bass and 0.015 (1.0 times) on the chord: on the bass, the held
     // filter's 2 ms ramp out and the 5 ms crossfade, both smooth, are a little
@@ -1244,11 +1243,11 @@ TEST_CASE("A switch into Rush from Filter or Suction on the beat fades out what 
 
 TEST_CASE("A switch into Rush from Cut, Bounce, Glitch or Tape on the beat fades out the cut they were playing",
           "[rush][cutter][switch]") {
-    const auto [program, name] = GENERATE(table<PadProgram, const char*>({
-        {PadProgram::cut, "Cut"},
-        {PadProgram::bounce, "Bounce"},
-        {PadProgram::glitch, "Glitch"},
-        {PadProgram::tape, "Tape"},
+    const auto [program, name] = GENERATE(table<testing::TestProgram, const char*>({
+        {testing::TestProgram::cut, "Cut"},
+        {testing::TestProgram::bounce, "Bounce"},
+        {testing::TestProgram::glitch, "Glitch"},
+        {testing::TestProgram::tape, "Tape"},
     }));
     CAPTURE(name);
     IntoRush worst;
@@ -1289,7 +1288,7 @@ TEST_CASE ("A switch into Rush from a silent cut fades Rush in from silence", "[
         {
             if (frame == boundary - 3)
             {
-                apply (cutter, PadProgram::rush, .5f, .1f);
+                apply(cutter, testing::TestProgram::rush, .5f, .1f);
                 cutter.restartAtNextUnit();
             }
             const auto in = held (Held::bass, frame, drums);

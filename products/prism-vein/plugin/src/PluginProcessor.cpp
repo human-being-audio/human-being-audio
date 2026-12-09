@@ -266,7 +266,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         return;
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names, a
     // curve, the chords) reads as a new instance has it, not as this instance last held it. A session from Prism Vein
-    // 1 (no version) loads as the defaults whole: its engines are not these, and a parameter that kept its name
+    // 1.0 (no version) loads as the defaults whole: its engines are not these, and a parameter that kept its name
     // (Decay, Tilt, Grit's shaper) no longer means what it meant.
     auto session = juce::ValueTree::fromXml(*xml);
     if (static_cast<int>(session.getProperty(kStateVersionId, 0)) < kStateVersion)

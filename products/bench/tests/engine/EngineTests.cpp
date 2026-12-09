@@ -583,3 +583,92 @@ TEST_CASE("Bench reports an infinite tail where it can sound on its own, and fol
     lowering[0] = bn::ModMatrix::route(bn::ModSource::macro7, bn::ParamId::filterHz, -1.0f);
     CHECK(eng.tailSeconds(p, lowering) > finite);
 }
+
+TEST_CASE("Sweeping LUT mix and Spice drive across 1e-5 produces no latency jump or stale-state click", "[engine]") {
+    constexpr double sr = 48000.0;
+    constexpr int blockSize = 64;
+    constexpr int numBlocks = 96;
+    constexpr int total = blockSize * numBlocks;
+    // Use a 3 kHz sine so even a 1-sample latency jump creates a large step (~0.20) on a 0.5-amp wave.
+    constexpr double freqHz = 3000.0;
+    const double naturalMaxStep = 0.5 * 2.0 * hba::dsp::kPi * freqHz / sr; // ~0.196 -> 1-sample jump doubles it
+    std::vector<float> sine(static_cast<std::size_t>(total), 0.0f);
+    for (int i = 0; i < total; ++i)
+        sine[static_cast<std::size_t>(i)] =
+            static_cast<float>(0.5 * std::sin(2.0 * hba::dsp::kPi * freqHz * static_cast<double>(i) / sr));
+
+    // Helper: sweeps a target parameter from 0.0 across 1e-5 up to 0.02 and back to 0.0 on a steady sine,
+    // returning the worst sample-to-sample second-difference spike after warmup (latency + settle).
+    const auto measureSweepMaxSecondDiff = [&](bn::ModuleKind kind, bn::ParamId sweptParam, float baseAmt,
+                                               float baseTone, float baseChar) {
+        bn::Params p = bypassAllSlots(bn::SplitMode::parallel, bn::QualityMode::fast1x);
+        p[bn::ParamId::laneAMod1] = static_cast<float>(kind);
+        p[bn::ParamId::laneAAmt1] = baseAmt;
+        p[bn::ParamId::laneATone1] = baseTone;
+        p[bn::ParamId::laneAChar1] = baseChar;
+        p[bn::ParamId::laneASolo] = 1.0f;
+        p[bn::ParamId::laneAGain] = static_cast<float>(20.0 * std::log10(3.0)); // compensate 1/3 parallel bus
+        p[sweptParam] = 0.0f;
+
+        bn::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(bn::ModRoutes{});
+        eng.prepare(sr, blockSize);
+
+        std::vector<float> outL(static_cast<std::size_t>(total), 0.0f), outR(static_cast<std::size_t>(total), 0.0f);
+        for (int b = 0; b < numBlocks; ++b) {
+            float val = 0.0f;
+            if (b >= 32 && b < 48) {
+                // Ramp smoothly across 0 -> 1e-5 -> 0.02
+                const float t = static_cast<float>(b - 31) / 16.0f;
+                val = t * t * 0.02f;
+            } else if (b >= 48 && b < 64) {
+                // Ramp smoothly back 0.02 -> 1e-5 -> 0
+                const float t = static_cast<float>(64 - b) / 16.0f;
+                val = t * t * 0.02f;
+            } else if (b >= 68 && b < 76) {
+                // Deliberate tiny step right across 1e-5 threshold: 0 -> 2e-5 -> 0
+                val = (b % 2 == 0) ? 2.0e-5f : 0.0f;
+            }
+            p[sweptParam] = val;
+            eng.setParams(p);
+            const int pos = b * blockSize;
+            const bn::TransportState tr{128.0, 0.0, false, true};
+            eng.process(sine.data() + pos, sine.data() + pos, outL.data() + pos, outR.data() + pos, blockSize, tr, {});
+        }
+
+        const int start = eng.latencySamples() + 16 * blockSize;
+        double maxD2 = 0.0;
+        for (int i = start; i < total - 1; ++i) {
+            const auto idx = static_cast<std::size_t>(i);
+            const double d2 = std::abs(static_cast<double>(outL[idx + 1]) - 2.0 * static_cast<double>(outL[idx]) +
+                                       static_cast<double>(outL[idx - 1]));
+            maxD2 = std::max(maxD2, d2);
+        }
+        return maxD2;
+    };
+
+    // Pure 3 kHz 0.5-amp sine has theoretical max |x[n+1] - 2x[n] + x[n-1]| = 0.5 * (2*pi*3000/48000)^2 ~= 0.077.
+    // A 1-sample latency jump causes a discontinuity spike > 0.25; a 2-3 sample jump > 0.45.
+    const double lutD2 = measureSweepMaxSecondDiff(bn::ModuleKind::lutAdaa, bn::ParamId::laneAChar1, 0.75f, 0.5f, 0.0f);
+    INFO("LutAdaaModule mix sweep across 1e-5 max |d2| = " << lutD2 << " (naturalMaxStep=" << naturalMaxStep << ")");
+    REQUIRE(lutD2 < 0.14);
+
+    // Spice Mint (2-sample total ADAA2 delay)
+    const double spiceMintD2 =
+        measureSweepMaxSecondDiff(bn::ModuleKind::spiceAdaa, bn::ParamId::laneAAmt1, 0.0f, 0.05f, 0.4f);
+    INFO("SpiceAdaaModule (Mint) drive sweep across 1e-5 max |d2| = " << spiceMintD2);
+    REQUIRE(spiceMintD2 < 0.14);
+
+    // Spice Chili (3-sample total ADAA2 delay)
+    const double spiceChiliD2 =
+        measureSweepMaxSecondDiff(bn::ModuleKind::spiceAdaa, bn::ParamId::laneAAmt1, 0.0f, 0.95f, 0.4f);
+    INFO("SpiceAdaaModule (Chili) drive sweep across 1e-5 max |d2| = " << spiceChiliD2);
+    REQUIRE(spiceChiliD2 < 0.14);
+
+    // Spice foldAmt (Char) sweep across 1e-4 at moderate drive
+    const double spiceFoldD2 =
+        measureSweepMaxSecondDiff(bn::ModuleKind::spiceAdaa, bn::ParamId::laneAChar1, 0.35f, 0.05f, 0.0f);
+    INFO("SpiceAdaaModule foldAmt sweep across 1e-4 max |d2| = " << spiceFoldD2);
+    REQUIRE(spiceFoldD2 < 0.18);
+}

@@ -33,7 +33,6 @@ add_library(LivecutEngine STATIC
     src/engine/ModulationRuntime.cpp
     src/engine/Loops.cpp
     src/engine/PadGate.cpp
-    src/engine/PadPrograms.cpp
     src/engine/PhraseSeed.cpp
     src/engine/PhrasePlanner.cpp
     src/engine/Random.cpp
@@ -45,12 +44,12 @@ target_compile_features(LivecutEngine PUBLIC cxx_std_20)
 target_link_libraries(LivecutEngine PUBLIC hba_dsp lc_core PRIVATE lc_warnings)
 hba_require_nonblocking(LivecutEngine)
 
+hba_product_plugin(LC ui)
+
 if(LC_BUILD_PLUGIN)
-    hba_add_plugin_modules()
     # The About page's logotype and mark (brand/build.py).
     add_embedded_resources(lc_ui_brand "lc_brand.h" "lc::ui::brand"
         "${PROJECT_SOURCE_DIR}/brand/logo/livecut-redux-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/livecut-redux-tile.svg")
-    add_subdirectory(ui)
 
     # The FFT adapter and worker are shared by plugin and processor tests.
     add_library(LivecutSpectral STATIC
@@ -176,131 +175,14 @@ if(LC_BUILD_PLUGIN)
     hba_build_for_host_only(lc-ui-snapshot)
     target_include_directories(lc-ui-snapshot PRIVATE ui/tools "${PROJECT_SOURCE_DIR}/../../factory/showcase")
     target_link_libraries(lc-ui-snapshot PRIVATE Livecut lc_ui lc_warnings juce::juce_recommended_config_flags)
+
+    # Livecut stays at top level so build/dev/Livecut_artefacts matches studio.json and CI; expose HBA_PLUGIN now so
+    # hba_product_tests builds the shared hba_program_tests suite against it.
+    set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_PLUGIN Livecut)
 endif()
 
-if(LC_BUILD_TESTS)
-    hba_enable_catch2_tests()
-
-    if(LC_BUILD_PLUGIN)
-        add_executable(LivecutTests
-            tests/engine/AllocationCounter.cpp
-            tests/plugin/PluginTests.cpp
-            tests/CaptureTests.cpp
-            tests/FractureProcessorTests.cpp
-            tests/HostSyncTests.cpp
-            tests/ImpactProcessorTests.cpp
-            tests/Livecut2Tests.cpp
-            tests/PluginProcessorTests.cpp
-            tests/RecutProcessorTests.cpp
-            tests/ResonanceProcessorTests.cpp
-            tests/SpectralTests.cpp
-            tests/TimingTests.cpp
-            "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/ProgramListTests.cpp"
-            "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/AboutTests.cpp"
-            "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/MidiLearnTests.cpp"
-            "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/HostFormatTests.cpp")
-        hba_build_for_host_only(LivecutTests)
-        target_include_directories(LivecutTests PRIVATE tests)
-        target_compile_definitions(LivecutTests PRIVATE LC_LEGACY_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/2.0.4")
-        target_link_libraries(LivecutTests
-            PRIVATE
-                Livecut
-                lc_warnings
-                Catch2::Catch2WithMain
-                juce::juce_recommended_config_flags)
-
-        catch_discover_tests(LivecutTests DISCOVERY_MODE PRE_TEST)
-        cmake_language(DEFER CALL hba_add_sealed_plugin_tests)
-    endif()
-
-    add_executable(LivecutEngineTests
-        tests/engine/AttackCandidatesTests.cpp
-        tests/engine/TransformPlaybackTests.cpp
-        tests/engine/RecutSelectionTests.cpp
-        tests/engine/BlockSizeInvarianceTests.cpp
-        tests/engine/PerformTests.cpp
-        tests/engine/StudioTests.cpp
-        tests/engine/TransformSpanTests.cpp
-        tests/engine/AllocationCounter.cpp
-        tests/engine/AudioHistoryTests.cpp
-        tests/engine/SwingGridTests.cpp
-        tests/engine/DelayTimelineTests.cpp
-        tests/engine/OnsetDetectorTests.cpp
-        tests/engine/BounceTests.cpp
-        tests/engine/PadProgramsTests.cpp
-        tests/engine/PadGateTests.cpp
-        tests/engine/CutProc11Tests.cpp
-        tests/engine/CutterTests.cpp
-        tests/engine/EffectsTests.cpp
-        tests/engine/ImpactEffectsTests.cpp
-        tests/engine/FrequencyEffectsTests.cpp
-        tests/engine/ImpactIntegrationTests.cpp
-        tests/engine/FractureIntegrationTests.cpp
-        tests/engine/ResonatorTests.cpp
-        tests/engine/RouteRackTests.cpp
-        tests/engine/ResonanceIntegrationTests.cpp
-        tests/engine/FractureTests.cpp
-        tests/engine/LivePlayerTests.cpp
-        tests/engine/LoopsTests.cpp
-        tests/engine/PhraseSeedTests.cpp
-        tests/engine/RandomTests.cpp
-        tests/engine/SQPusherTests.cpp
-        tests/engine/StraightTests.cpp
-        tests/engine/RushTests.cpp
-        tests/engine/TapeTests.cpp
-        tests/engine/WarpCutTests.cpp
-        tests/engine/EngineSettingsTests.cpp
-        tests/engine/ImpactPictureTests.cpp
-        tests/engine/TruthTests.cpp
-        tests/core/PresetTests.cpp
-        tests/core/LegacyTests.cpp
-        tests/core/FactoryMacroTests.cpp
-        tests/core/ParameterReferenceTests.cpp)
-    target_include_directories(LivecutEngineTests PRIVATE tests)
-    # The website's manual lists the reference; the test generates it from the table and compares.
-    target_compile_definitions(LivecutEngineTests PRIVATE LC_FACTORY_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
-        LC_LEGACY_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/2.0.4"
-        LC_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
-    hba_build_for_host_only(LivecutEngineTests)
-    target_link_libraries(LivecutEngineTests
-        PRIVATE
-            LivecutEngine
-            lc_warnings
-            Catch2::Catch2WithMain)
-
-    if(HBA_RTSAN)
-        # Every engine test but the preset and factory-bank checks (tests/core), so a new tag can't be left out; a
-        # clock means nothing under its instrumentation.
-        hba_realtime_suite(LivecutEngineTests "~[core]~[presets]~[timing]")
-    else()
-        catch_discover_tests(LivecutEngineTests DISCOVERY_MODE PRE_TEST)
-    endif()
-
-    # The editor's truth: what the stage draws ahead is what the plug-in then cuts (the harness, the real plug-in).
-    if(LC_BUILD_PLUGIN)
-        add_executable(LivecutUiTests tests/ui/UiTruthTests.cpp ui/tools/harness.cpp
-            "${PROJECT_SOURCE_DIR}/../../factory/showcase/showcase_sources.cpp")
-        hba_build_for_host_only(LivecutUiTests)
-        target_include_directories(LivecutUiTests PRIVATE ui/src ui/tools "${PROJECT_SOURCE_DIR}/../../factory/showcase")
-        target_compile_definitions(LivecutUiTests PRIVATE LC_FACTORY_PRESETS="${CMAKE_CURRENT_SOURCE_DIR}/presets")
-        target_link_libraries(LivecutUiTests PRIVATE Livecut lc_ui lc_warnings Catch2::Catch2WithMain
-            juce::juce_recommended_config_flags)
-        catch_discover_tests(LivecutUiTests DISCOVERY_MODE PRE_TEST)
-    endif()
-
-    # The editor's scripted sessions (tests/ui/scripts), run on the Break 172 Chopper preset with the real plug-in.
-    if(LC_BUILD_PLUGIN)
-        file(GLOB LC_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/scripts/*.txt")
-        foreach(script IN LISTS LC_UI_SCRIPTS)
-            get_filename_component(name "${script}" NAME_WE)
-            add_test(NAME "ui.script.${name}" COMMAND lc-ui-snapshot --script "${script}" --no-shots
-                "${CMAKE_CURRENT_SOURCE_DIR}/presets/jungle-break-chopper.json")
-        endforeach()
-    endif()
-
-    if(LC_BUILD_PLUGIN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        add_test(NAME livecut-editor-renders
-            COMMAND /usr/bin/python3 "${PROJECT_SOURCE_DIR}/../../factory/release/standalone-linux.py"
-                    "$<TARGET_FILE:Livecut_Standalone>")
-    endif()
+hba_product_tests(LC)
+if(LC_BUILD_PLUGIN AND LC_BUILD_TESTS)
+    # hba_seal_plugins is deferred by hba_product to the end of this directory, so register sealed-bundle tests after it.
+    cmake_language(DEFER CALL hba_add_sealed_plugin_tests)
 endif()

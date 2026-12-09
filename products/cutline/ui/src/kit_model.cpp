@@ -140,14 +140,6 @@ void Model::setRoute(int slot, const hba::kit::Route& route) {
                                route.amount, route.map});
 }
 
-bool Model::routeLevel(int slot, float& value) const {
-    if (slot < 0 || slot >= kModSlotCount)
-        return false;
-    const auto& v = visuals();
-    value = v.route[static_cast<std::size_t>(slot)];
-    return v.playing;
-}
-
 float Model::played(int id) {
     const auto& v = visuals();
     if (v.playing)

@@ -238,9 +238,8 @@ std::vector<float> renderLivecutClip(const fs::path& repoRoot, const LivecutClip
             if (held) {
                 // Cut held (the stage, a MIDI note or the host parameter): cuts from the next unit, and a release
                 // lets the cuts run on to the next beat or bar, then fades to the input.
-                const auto step =
-                    gate.process({false, settings.held, settings.latch, PadProgram::cut, settings.quantize},
-                                 cutter->renderPosition().beatsIntoBar, beatsPerFrame);
+                const auto step = gate.process({false, settings.held, settings.latch, settings.quantize},
+                                               cutter->renderPosition().beatsIntoBar, beatsPerFrame);
                 cutter->setIdle(step.idle);
                 gateGain = step.gain;
             }

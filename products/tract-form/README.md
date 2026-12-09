@@ -5,29 +5,24 @@
   </picture>
 </p>
 
-A monophonic bass synthesizer for neurofunk drum & bass, by Human Being Audio. [Downloads and installation instructions](https://humanbeingaudio.com/plugins/tract-form).
+A monophonic rolling bass and vocal-tract synthesizer for drum & bass, by Human Being Audio. [Downloads and installation instructions](https://humanbeingaudio.com/plugins/tract-form).
 
 ![Tract Form's interface](press/screenshots/tract-form-interface.png)
 
-One master sine drives everything. It phase-modulates two detuned reese voices,
-and it also becomes a clean, mono, phase-locked sub that bypasses all processing.
-The growl can be as violent as you like and the sub never moves.
+Two full-range bass voices, a zero-hollowing physical vocal tract with an expressive 2D X/Y field, keytracked dual filters and a stereo Dimension chorus sit over a phase-locked mono sub. Blend seamlessly from a cohesive fused bass body to a split sub that bypasses all processing so the growl can be as violent as you like while the low end stays put.
 
-VST3 and standalone on macOS, Windows x64 and Ubuntu 26.04 x86_64. Audio Unit on macOS.
+VST3, CLAP and standalone on macOS, Windows x64 and Ubuntu 26.04 x86_64. Audio Unit on macOS.
 
 On Ubuntu, the editor uses Vulkan through the desktop graphics driver. The studio’s Ubuntu test environment uses Mesa’s Vulkan driver.
 
 ## What it does
 
-- **Master sine** sets the pitch, phase-modulates both reese voices and becomes the sub.
-- **Reese A and B** each play eight models — Sine, Saw, Pulse, phase distortion (PD), seven-saw Hyper, or formant-shaping FM (`FS All`, `FS Odd`, `FS Res`) — stacked up to seven deep, with pre-shaper Reese Cross-Mix, Cross-FM / Ring-Mod, detune, ratio, phase offset and a pitch-tracked feedback loop.
-- **Tract** morphs a five-formant filter between two vowels or scrubs seven articulatory formant-sequence (FSeq) trajectories, plus formant-tracked unvoiced breath (switchable Pre or Post fold).
-- **Dual Filter** follows the note across sixteen models (Clean, Ladder, Sallen-Key, Low-pass, Notch, Post-P1, LP 24, HP 12, BP 12, BP 24, Peak, Allpass, Vowel, Stagger 5, Comb+, Comb−, plus FreqShift on Filter 2) wired in Serial, Parallel, Inter-Fold or Split.
-- **Sculpt & Air** pairs six pitch-tracked bands (`Bell`, `Phaser`, `Comb`, or 12-stage all-pass `Disperse`) with an oversampled high-shelf `Air` presence band.
-- **Fold & 4× ADAA1 Growl Stage** pairs an oversampled ADAA2 wavefolder with a 4× HIIR ADAA1 growl clipper for clean, alias-free rolling harmonics.
-- **Mid/side** keeps everything below the crossover mono.
-- **Modulation & MIDI expression**: six modulators (`Sync`, `Retrig`, `Envelope`, BPM-independent `Free` and note-retriggered `Free R`; nine shapes, a curve you draw among them, with about ninety factory shapes in banks and your own; lengths from 32 bars to 1/32, straight, dotted or triplet, a `Speed` that steps from `÷4` to `×4` and stays in sync, swing and phase; any can `Follow` another at `÷4..×4`), velocity, note, `CC1`, aftertouch, `CC74`, a per-note random and eight macros route across a 48-slot matrix, each route with its own response curve and `Via` scaling. Every control draws the reach of the routes that move it, and `CC121` and RPN `00 00` pitch-bend range are honoured.
-- **Resample & A/B workflow** renders four bars offline at 16× and hands you the WAV to drag into your session, alongside 64-step Undo/Redo (`⌘Z` / `⌘⇧Z`) and A/B Compare.
+- **Playable bass voices**: two oscillators — each playing eight models (`Saw`, `Glottal`, `Tri`, `Pulse`, seven-saw `Hyper`, `Sine`, `Soft PD` and `Formant`), stacked up to seven deep — with detune, ratio, phase offset, pitch drift, pre-shaper Reese Cross-Mix, Cross-FM / Ring-Mod and an optional pitch-tracked feedback loop, shaped by playable **Amp ADSR** and **Env 2 Filter/Tract ADSR** envelopes plus curved **Legato / Portamento**.
+- **Physical vocal tract & 2D X/Y field**: three zero-hollowing acoustic modes — 10-section physical Kelly-Lochbaum `Tube`, 4-stage cascaded all-pole `Formant` and 6-pole polar-morphed `Cavity` — driven by customizable `Vowel A` / `Vowel B` anchors, an interactive 2D `Morph X` / `Morph Y` Vocal Field (also exposed as loop-free `Pad X` and `Pad Y` modulation sources) and formant-tracked unvoiced breath, switchable Pre or Post Fold.
+- **Color, Dual Filter & Sculpt**: eleven anti-aliased wave shapers (`Tube`, `Fold`, `Sine`, `West Fold`, `Clip`, `Parabolic`, `Asym 7:1`, `Asym 4:1`, `Digital Wrap`, `Rectifier`, `Soft Bounce`), two sixteen-model keytracked Hz filters (`28 Hz–18 kHz`, plus `FreqShift` on Filter 2) wired in `Serial`, `Parallel`, `Inter-Fold` or `Split`, six pitch-tracked Sculpt bands (`Bell`, `Phaser`, `Comb` or 12-stage all-pass `Disperse`), an oversampled high-shelf `Air` band and a four-phase `Dimension` stereo chorus strictly above the Mono Below crossover.
+- **Fused or split phase-locked sub**: blend continuously from a cohesive fused sub (`Sub bypass 0%`) to an isolated phase-locked sub bus (`100%`) with `-1 oct` Sub Octave, Warmth harmonics, phase `Fit` and a 4× HIIR ADAA1 growl stage with headroom reserved under the sub.
+- **Modulation & MIDI expression**: six Motion modulators (`Sync`, `Retrig`, `Envelope`, BPM-independent `Free` and note-retriggered `Free R`; nine shapes, a curve you draw among them, with factory shapes in banks and your own; lengths from 32 bars to 1/32, straight, dotted or triplet, `Speed` from `÷4` to `×4`, swing, phase and `Follow` at `÷4..×4`), Env 2, `Pad X`, `Pad Y`, velocity, note, `CC1`, aftertouch, `CC74`, a per-note random and eight macros route to 101 destinations across a 48-slot matrix, each route with its own response curve and `Via` scaling. Every control draws the reach of the routes that move it, MIDI CC Learn binds external controllers to any automatable parameter, and `CC121` and RPN `00 00` pitch-bend range are honoured.
+- **Resample, Mutate & A/B workflow**: 58 factory presets, one-click `Mutate` variations with level-matched undo, `ON RENDER` offline oversampling quality, 16× four-bar WAV bounce to drag straight into your session, 64-step Undo/Redo (`⌘Z` / `⌘⇧Z`) and A/B Compare.
 
 ## Install and release
 

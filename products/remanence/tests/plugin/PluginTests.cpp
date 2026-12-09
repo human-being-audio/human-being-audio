@@ -119,6 +119,7 @@ TEST_CASE("Host automatable parameters fit within 64 and start with Macro 1..8",
             CHECK(params[i]->getName(64).startsWith("Macro "));
     }
     CHECK(automatable == rm::kAutomatableCount);
+    CHECK(automatable % 8 == 0);
     CHECK(automatable <= 64);
 
     auto* cutoff = proc->state.getParameter("dubCutoff");
