@@ -106,6 +106,9 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   sub close 5-9, detail 9-11; matrix close 5-9, close 11-13, detail 13-15; tract wide 13-15 (end). Over those bars
   tract -21.4 LUFS, sub -23.7, matrix -22.9: `gainDb` sub +2.3, matrix +1.5.
 - The caption font draws "×" tiny: write "2.5 times the note", not "×2.5".
+- Close-shot captions (tract, sub, matrix): `width` 520, alpha 0.97; at 480 a letter or two of the deck's
+  description line showed past the box. The Matrix caption's title is "48 route slots": "Forty-eight route slots"
+  wrapped to four lines and made the box tall enough to cut the Voices station label.
 - State: root `TractForm` has no version attribute, but without `modMatrix` the plug-in loads default routes: root
   attributes `presetName`, `modMatrix`, `macroNames` (one per line) and `lane1Curve..lane6Curve` (Mod 1..6, on the root).
   preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane6Curve`.
@@ -232,22 +235,30 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   (padProgram 0.2 played Repeat, not Roll; scene 1/3 happened to work). Mid-band values: padProgram Repeat 0,
   Roll .22, Density .42, Rate .62, Drop .81, Fill 1; slicerStyle Stab Chop 0, Strum / Flam .3, Break Arp .55.
 - The Play page's Repeat program draws its "1/8" and "SHORT" labels on top of each other: keep Repeat off screen.
-- Live's browser was closed, so the video `wide` and gallery `session` crops are both the whole screen, [0, 0, 5120,
-  2880]: the plug-in window spans x 2480..5040, so no narrower 16:9 crop keeps it whole. The composite stills leave a
-  black band at the bottom (Live's window is 2670 px tall). No left-column cover was needed on the wide shots.
+- Live's browser was closed. Live's window is y 62..2731 in the .mov frames (0..2669 in the f- composites), 2670 rows;
+  the plug-in window spans x 2480..5040. Crops as Valence's: video `wide` [372, 62, 4748, 2670], gallery `session`
+  [372, 0, 4748, 2670] (no black at any edge, the plug-in window whole). No left-column cover was needed on the wide
+  shots.
+- That crop needs two more masks, per take in `video.json` and per session item in `gallery.json`: Live's rounded
+  right corners, video [5080, 62, 40, 32] and [5080, 2700, 40, 32] "0x252525", gallery [5080, 0, 40, 24] and [5080,
+  2646, 40, 24] "0x2a2a2a"; and the Info View text cut at the crop's left edge ("ice View"), video [372, 2282, 107, 34,
+  "0x3e3e3e"] + [372, 2316, 107, 90, "0x303030"], gallery [372, 2220, 107, 34, "0x464646"] + [372, 2254, 107, 90,
+  "0x363636"].
 - Two capture badges (Live's title bar and the plug-in's), masked per take: video [[22, 66, 110, 46, "0x252525"],
   [2492, 1080, 116, 38, TB]] with TB rollers 0x2a2829, jungle and slicer 0x363334; gallery (composites, 62 px higher)
   [[22, 6, 138, 44, "0x2a2a2a"], [2492, 1018, 140, 38, TB], [2492, 1056, 140, 2, "0x000000"]] with TB rollers
-  0x302e2d, slicer 0x3d3b3b. In p- stills the badge runs 2 rows into the content: cover [0, 0, 170, 3, "0x09090b"] on
-  any detail at y 0.
+  0x302e2d, slicer 0x3d3b3b. Live's title-bar badge falls outside the crop; its mask is harmless. In p- stills the
+  plug-in's badge runs 2 rows into the content: cover [0, 0, 170, 3, "0x09090b"] on any detail at y 0.
 - Details at (560, 520) keep both the Build macro and the right-hand tapes and lane pads whole. Covers (content px),
   all 0x09090b: [560, 520, 34, 250] (cut grid column), [560, 860, 70, 50] (the Fill station's "bars"), [560, 940,
   175, 540] (the deck's left text column), [560, 1500, 22, 80] (Strip's value). Grid rows at y 520 start at 522, so
   they are whole. The grid detail (gallery 05) at (0, 0): cover the deck below y 930 and the cut right column
   ([1860, 0, 60, 110] CPU, [1864, 220, 56, 560] last cells, [1846, 826, 74, 80] MIDI button).
-- Close-shot captions: `width` 520-560 (jungle's pad starts at x 600 in the close frame, the graphs at 640), bottom 78,
-  alpha 0.94, a one-line title and a three-line description, so the box sits between the deck heading and its
-  description without cutting either.
+- Close-shot captions: `width` 560 (rollers, slicer) and 520 (jungle, whose pad starts at x 600 in the close frame;
+  the graphs start at 640), `bottom` 78, `alpha` 1 (opaque, so no deck text ghosts through), a one-line title and a
+  three-line description, so the box sits between the deck heading and its description without cutting either.
+- Cut: rollers wide 1-3 (title), wide 3-5 (context), close 5-9, detail 9-11; jungle close 3-5, 7-9, 9-11, detail
+  11-13; slicer close 3-7, detail 9-11, close 13-15; rollers wide 15-17 (end).
 - Levels (LUFS of the used bars): rollers -27.9, jungle -26.0, slicer -31.5: `gainDb` jungle -2.0, slicer +3.5.
 - Jungle pad timeline (bars): Roll on the snare 1/16 -> 1/32 at 3.5-5, Density 6.5-7, Fill 8-9, Rate (2x, NO KICK)
   9.25-10, Roll on the hat at 1/16T 11.5-12.75, Drop 13-13.5, Roll 15.5-17. Cut 3-5, 7-9, 9-11, 11-13 (detail).

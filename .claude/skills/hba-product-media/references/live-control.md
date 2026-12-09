@@ -130,7 +130,12 @@ Where a caption box sits over the editor, nothing may show cut off beside it. Ei
 editor (browser closed, full-width crop), or give the take a `mask` in `video.json` that paints the deck's whole left
 column in the video's background colour. A take's `mask` replaces the global one, so repeat the capture-badge masks
 in it. The .mov's colours differ from the stills' (editor background 0x0c0b0e or 0x0b0b0d in the video, 0x09090b in
-the PNGs): sample each. The masks used on 2026-12-08 are in `products.md` (Tract Form, Livecut Redux, Strike Body,
+the PNGs): sample each.
+
+A caption box's height matters as much as its width: a long title wraps, and the box grows up into the station
+labels (Tract Form's "Forty-eight route slots" cut the Voices label; "48 route slots" fits). Check each captioned
+frame at full resolution for a label or line cut at the box's top and right edges, and shorten the title or widen
+the box (Tract Form and Valence 520, Cutline 520-560, Livecut Redux 540) until none is. The masks used on 2026-12-08 are in `products.md` (Tract Form, Livecut Redux, Strike Body,
 Lineage).
 
 ## Capture tools (scripts/capture, built by setup.sh into ~/.cache/hba-media/bin)
