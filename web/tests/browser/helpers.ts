@@ -28,6 +28,26 @@ export const allowPerPage = (pages: number): void => {
   test.setTimeout(Math.max(30_000, pages * 4000));
 };
 
+// The pages read GitHub's releases again within a minute, so a release published while this run was
+// building is on GitHub before it is on the page. A check against the live list is made again on a
+// fresh load until the page has caught up; `again` tells the check to read the list again too.
+export const onceThePageHasTheRelease = async (
+  page: Page,
+  check: (again: boolean) => Promise<void>
+): Promise<void> => {
+  let again = false;
+  await expect(async () => {
+    const retry = again;
+    again = true;
+    if (retry) {
+      // Waiting for the page costs more than the test's own limit allows.
+      test.setTimeout(test.info().timeout + 60_000);
+      await page.reload();
+    }
+    await check(retry);
+  }).toPass({ intervals: [20_000], timeout: 200_000 });
+};
+
 export const requireViewport = (
   page: Page
 ): { width: number; height: number } => {
