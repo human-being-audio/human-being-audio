@@ -53,6 +53,7 @@ add_executable(hba_modules_tests
     plugin-host/tests/PresetFilesTests.cpp
     # And the CPU figure every product measures (hba/host/cpu_load.h).
     plugin-host/tests/CpuLoadTests.cpp
+    plugin-host/tests/PeakMeterTests.cpp
     # The shared curve gestures (hba::ui::edit) need only hba_dsp, so they build here without Visage.
     visage-ui/src/movement_edit.cpp
     visage-ui/tests/CurveEditTests.cpp

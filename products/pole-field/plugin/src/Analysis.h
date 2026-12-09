@@ -7,6 +7,7 @@
 #include "pf/telemetry.h"
 #include "pf/ui/model.h"
 
+#include <hba/host/peak_meter.h>
 #include <hba/host/stereo_analysis.h>
 #include <hba/host/telemetry_channel.h>
 
@@ -40,7 +41,7 @@ class Analysis {
 
     Analyzer in_;
     float heldInPeakL_ = 0.0f, heldInPeakR_ = 0.0f; // editor thread: input peaks snapshotInput drained
-    std::atomic<float> outPeakL_{0.0f}, outPeakR_{0.0f};
+    hba::host::PeakSinceLastRead outPeakL_, outPeakR_;
     float outPeakDbL_ = Analyzer::kFloorDb, outPeakDbR_ = Analyzer::kFloorDb;
     hba::host::TelemetryChannel<TelemetrySnapshot> telemetry_;
     std::atomic<double> sampleRate_{48000.0};
