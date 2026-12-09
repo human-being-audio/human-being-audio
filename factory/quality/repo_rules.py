@@ -819,6 +819,21 @@ def main_build_report_gaps(native: str, watch: str) -> list[str]:
         if not re.search(r"^      actions: write\b", body, re.M):
             gaps.append(f"{QUEUE_GUARD_WORKFLOW}: without `permissions: actions: write` the watch job's token can't "
                         "start Queue watch")
+        jobs = native[native.index("\njobs:\n"):] if "\njobs:\n" in native else ""
+        needs = {name: set(re.findall(r"[\w-]+", wanted.group(1)) if (wanted := re.search(
+                     r"^    needs:[ \t]*(.+)$", text, re.M)) else ())
+                 for name, text in re.findall(r"^  ([\w-]+):\n((?:    .*\n|\n)+)", jobs + "\n", re.M)}
+        before, reach = set(), ["watch"]
+        while reach:
+            for job in needs.get(reach.pop(), ()):
+                if job not in before:
+                    before.add(job)
+                    reach.append(job)
+        after = sorted(set(needs) - before - {"watch"})
+        if after:
+            gaps.append(f"{QUEUE_GUARD_WORKFLOW}: the watch job can start before {', '.join(after)} ends. Queue watch "
+                        "waits three minutes for the build to finish and reads past one still running, so a red "
+                        "build would again raise no alarm. Add every such job to the watch job's `needs`")
     if not re.search(r"^\s+after_run:", watch, re.M) or not re.search(r"gh run watch\b", watch):
         gaps.append(f"{QUEUE_WATCH}: no `after_run` input waited out with `gh run watch`. Main's build starts the "
                     "watch from its last job, a moment before the build counts as finished, so the watch would read "

@@ -616,6 +616,10 @@ class QueueWatchTests(unittest.TestCase):
                                                                                          "actions: read"),
                                             watch, "actions: write"),
             "a watch that doesn't wait": (native, watch.replace("gh run watch", "gh run view"), "gh run watch"),
+            "a job that outlasts it": (native.replace("needs: [required, cache-sweep, settle]", "needs: required"),
+                                       watch, "can start before cache-sweep, settle ends"),
+            "a new job it doesn't wait for": (native.replace("\n  watch:\n", "\n  later:\n    runs-on: ubuntu-26.04\n"
+                                                             "\n  watch:\n"), watch, "can start before later ends"),
         }
         for name, (native_text, watch_text, says) in cases.items():
             with self.subTest(name):
