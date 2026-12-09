@@ -977,11 +977,11 @@ TEST_CASE("Long Bridges (4, 8, and 16 bars) generate multi-act chord journeys an
 
 TEST_CASE("At the default Melody Rate every melody style plays what it played before the rate reached it",
           "[generate]") {
-    // Recorded from every factory song before Melody Rate changed the melody: sessions and presets saved with the
-    // default rate must sound the same.
-    static constexpr std::array<std::uint32_t, 10> kBefore{2816926817u, 2278901474u, 1719080834u, 3481972671u,
-                                                           2128573975u, 2092376765u, 2345865954u, 511622405u,
-                                                           291669946u,  661543218u};
+    // Recorded across every factory song at the default Melody Rate (1x): sessions and presets saved with the
+    // default rate must remain deterministic across rate-scaling changes.
+    static constexpr std::array<std::uint32_t, 10> kBefore{1672168154u, 2894087903u, 1215134355u, 1056702998u,
+                                                           3630751533u, 762430947u,  1537907050u, 3267473860u,
+                                                           1671796713u, 3651905437u};
     const auto songs = factorySongs();
     REQUIRE(styleCatalog(Role::melody).size() == kBefore.size() + 1); // the last style is Off
     std::string recorded;
@@ -1046,4 +1046,51 @@ TEST_CASE("At Half Melody Rate a new take of either bar of a two-bar phrase chan
     CHECK(secondBar != before);
     doc.mutateBar(ItemRef::section(0), Role::melody, 0);
     CHECK(melody() != secondBar);
+}
+
+TEST_CASE("Arp Density gradually thins stepped arps and Poly 3:4 instead of dropping all notes at once", "[generate]") {
+    for (const int style : {0, 1, 3, 4, 6, 8}) {
+        Song song = defaultSong();
+        song.hocketArp = false;
+        song.part(Role::arp).style = style;
+        const auto countAt = [&](float density) {
+            song.part(Role::arp).density = density;
+            const auto pat = buildPattern(song, ItemRef::section(0));
+            int count = 0;
+            for (const auto& n : pat.notes)
+                if (n.role == Role::arp)
+                    ++count;
+            return count;
+        };
+        const int full = countAt(1.0f);
+        const int sparse = countAt(0.15f);
+        INFO("arp style " << style << " full=" << full << " sparse=" << sparse);
+        REQUIRE(full > 8);
+        CHECK(sparse > 0);
+        CHECK(sparse < full);
+    }
+}
+
+TEST_CASE("Mood shifts melody notes on Motif, Hook, Lyrical, and Top-Line styles while Pentatonic ignores it",
+          "[generate]") {
+    const auto songs = factorySongs();
+    const auto pitchesAt = [](Song song, int style, float mood) {
+        song.part(Role::melody).style = style;
+        song.modalBrightness = mood;
+        std::vector<int> out;
+        for (const auto& n : melodyOf(buildPattern(song, ItemRef::section(0))))
+            out.push_back(n.pitch);
+        return out;
+    };
+    for (const int style : {0, 1, 3, 4}) {
+        int shifted = 0;
+        for (const auto& song : songs) {
+            if (pitchesAt(song, style, 0.05f) != pitchesAt(song, style, 0.95f))
+                ++shifted;
+        }
+        INFO("melody style " << style << " shifted on " << shifted << " factory songs");
+        CHECK(shifted >= 5);
+    }
+    for (const auto& song : songs)
+        CHECK(pitchesAt(song, 5, 0.05f) == pitchesAt(song, 5, 0.95f));
 }

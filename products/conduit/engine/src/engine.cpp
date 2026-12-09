@@ -1325,6 +1325,22 @@ struct Engine::Impl {
     std::array<std::uint64_t, kPeerBusCount> peerSeenHb{};
     std::array<int, kPeerBusCount> peerIdleSamples{};
     int keyIdleSamples = 72000;
+    std::uint64_t peerSenderId = nextPeerSenderId();
+    int activeSendBus = -1;
+
+    static std::uint64_t nextPeerSenderId() noexcept {
+        static std::atomic<std::uint64_t> counter{1};
+        return counter.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    void releaseSendBus() noexcept HBA_NONBLOCKING {
+        if (activeSendBus >= 0) {
+            FieldBusRegistry::instance().bus(activeSendBus).releaseOwner(peerSenderId);
+            activeSendBus = -1;
+        }
+    }
+
+    ~Impl() noexcept { releaseSendBus(); }
 
     PairedAuditionSynth audition{};
     EngineTelemetry telemetry{};
@@ -1454,6 +1470,7 @@ struct Engine::Impl {
         peerStaleSamples.fill(initStale);
         peerSeenHb.fill(0);
         peerIdleSamples.fill(initStale);
+        releaseSendBus();
         keyIdleSamples = std::max(4096, static_cast<int>(std::llround(1.5 * sr)));
         telemetry = {};
     }
@@ -1839,7 +1856,11 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         }
 
         // Publish raw Main audio to Field Bus if peerSendBus != Off.
-        if (sendBusChoice > 0 && scene == AuditionScene::off && inL != nullptr) {
+        const int wantSendBus =
+            (sendBusChoice > 0 && scene == AuditionScene::off && inL != nullptr) ? (sendBusChoice - 1) : -1;
+        if (impl_->activeSendBus >= 0 && impl_->activeSendBus != wantSendBus)
+            impl_->releaseSendBus();
+        if (wantSendBus >= 0) {
             const float* srcR = (inR != nullptr) ? inR : inL;
             double busSq = 0.0;
             for (int i = 0; i < chunk; ++i) {
@@ -1848,9 +1869,10 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
                 busSq += 0.5 * (static_cast<double>(l) * l + static_cast<double>(r) * r);
             }
             const float busRms = static_cast<float>(std::sqrt(busSq / static_cast<double>(chunk)));
+            impl_->activeSendBus = wantSendBus;
             FieldBusRegistry::instance()
-                .bus(sendBusChoice - 1)
-                .publishAudio(inL + offset, srcR + offset, chunk, peerRoleChoice, busRms);
+                .bus(wantSendBus)
+                .publishAudio(inL + offset, srcR + offset, chunk, peerRoleChoice, busRms, impl_->peerSenderId);
         }
 
         for (int i = 0; i < chunk; ++i) {

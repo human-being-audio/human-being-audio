@@ -37,18 +37,39 @@ class FieldBusSlot {
         }
         rms_.store(0.0f, std::memory_order_relaxed);
         role_.store(0, std::memory_order_relaxed);
-        claimPos_.store(0, std::memory_order_release);
+        ownerId_.store(0, std::memory_order_release);
+        publishing_.store(false, std::memory_order_release);
         writePos_.store(0, std::memory_order_release);
         heartbeat_.store(0, std::memory_order_release);
     }
 
-    // Lock-free atomic reservation prevents multi-sender index collisions on the same Peer bus.
-    void publishAudio(const float* inL, const float* inR, int numSamples, int role,
-                      float rms) noexcept HBA_NONBLOCKING {
+    void releaseOwner(std::uint64_t senderId) noexcept HBA_NONBLOCKING {
+        if (senderId == 0)
+            return;
+        std::uint64_t expected = senderId;
+        ownerId_.compare_exchange_strong(expected, 0, std::memory_order_acq_rel, std::memory_order_relaxed);
+    }
+
+    // Single-owner wait-free lease + publish guard: prevents concurrent multi-sender uncommitted-read races
+    // and 2x sequential concatenation on the same Peer bus.
+    void publishAudio(const float* inL, const float* inR, int numSamples, int role, float rms,
+                      std::uint64_t senderId = 0) noexcept HBA_NONBLOCKING {
         if (numSamples <= 0)
             return;
+        if (senderId != 0) {
+            std::uint64_t owner = ownerId_.load(std::memory_order_acquire);
+            if (owner != senderId) {
+                if (owner != 0)
+                    return;
+                if (!ownerId_.compare_exchange_strong(owner, senderId, std::memory_order_acq_rel,
+                                                      std::memory_order_acquire))
+                    return;
+            }
+        }
+        if (publishing_.exchange(true, std::memory_order_acquire))
+            return;
         const std::uint64_t n = static_cast<std::uint64_t>(numSamples);
-        const std::uint64_t start = claimPos_.fetch_add(n, std::memory_order_acq_rel);
+        const std::uint64_t start = writePos_.load(std::memory_order_relaxed);
         for (int i = 0; i < numSamples; ++i) {
             const std::size_t idx = static_cast<std::size_t>(start + static_cast<std::uint64_t>(i)) & kRingMask;
             const float l = (inL != nullptr) ? inL[i] : 0.0f;
@@ -59,9 +80,10 @@ class FieldBusSlot {
         rms_.store(rms, std::memory_order_relaxed);
         role_.store(role, std::memory_order_relaxed);
 
-        // Advance committed writePos_ monotonically (wait-free, MSVC-STL nonblocking safe).
-        writePos_.fetch_add(n, std::memory_order_release);
+        // Publish writePos_ ONLY after every sample in [start, start + n) is written.
+        writePos_.store(start + n, std::memory_order_release);
         heartbeat_.fetch_add(1, std::memory_order_release);
+        publishing_.store(false, std::memory_order_release);
     }
 
     // Reads `numSamples` stereo frames without ever rewinding/replaying audio on parallel track threads.
@@ -78,6 +100,12 @@ class FieldBusSlot {
             staleSamples = std::min(staleSamples + numSamples, maxStaleSamples + 1);
         }
         if (hb == 0 || staleSamples > maxStaleSamples) {
+            if (staleSamples > maxStaleSamples) {
+                std::uint64_t owner = ownerId_.load(std::memory_order_acquire);
+                if (owner != 0 && heartbeat_.load(std::memory_order_acquire) == hb)
+                    ownerId_.compare_exchange_strong(owner, 0, std::memory_order_acq_rel, std::memory_order_relaxed);
+            }
+            readCursor = 0;
             for (int i = 0; i < numSamples; ++i) {
                 outL[i] = 0.0f;
                 outR[i] = 0.0f;
@@ -88,8 +116,8 @@ class FieldBusSlot {
         const std::uint64_t wp = writePos_.load(std::memory_order_acquire);
         const std::uint64_t n = static_cast<std::uint64_t>(numSamples);
 
-        // Only jump forward if uninitialized or fallen more than half a ring behind writer; never rewind backward!
-        if (readCursor == 0 || (wp > readCursor && (wp - readCursor) > kRingSize / 2)) {
+        // Resync if uninitialized, after a bus reset (wp < readCursor), or fallen > half a ring behind writer.
+        if (readCursor == 0 || wp < readCursor || (wp - readCursor) > kRingSize / 2) {
             readCursor = wp > n ? wp - n : 0;
         }
 
@@ -118,17 +146,25 @@ class FieldBusSlot {
             idleSamples = std::min(idleSamples + std::max(1, stepSamples), maxIdleSamples + 1);
         }
         s.active = (hb > 0 && idleSamples <= maxIdleSamples);
+        if (!s.active && idleSamples > maxIdleSamples) {
+            std::uint64_t owner = ownerId_.load(std::memory_order_acquire);
+            if (owner != 0 && heartbeat_.load(std::memory_order_acquire) == hb)
+                ownerId_.compare_exchange_strong(owner, 0, std::memory_order_acq_rel, std::memory_order_relaxed);
+        }
         s.role = role_.load(std::memory_order_relaxed);
         s.rms = s.active ? rms_.load(std::memory_order_relaxed) : 0.0f;
         return s;
     }
 
   private:
+    static_assert(std::atomic<std::uint64_t>::is_always_lock_free, "FieldBusSlot requires lock-free 64-bit atomics");
+    static_assert(std::atomic<bool>::is_always_lock_free, "FieldBusSlot requires lock-free bool atomics");
     std::array<std::atomic<float>, kRingSize> ringL_{};
     std::array<std::atomic<float>, kRingSize> ringR_{};
     std::atomic<float> rms_{0.0f};
     std::atomic<int> role_{0};
-    std::atomic<std::uint64_t> claimPos_{0};
+    mutable std::atomic<std::uint64_t> ownerId_{0};
+    std::atomic<bool> publishing_{false};
     std::atomic<std::uint64_t> writePos_{0};
     std::atomic<std::uint64_t> heartbeat_{0};
 };

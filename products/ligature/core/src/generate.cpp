@@ -225,6 +225,41 @@ struct Ctx {
         return bar >= 0 && static_cast<std::size_t>(bar) < barSeedOverride.size() &&
                barSeedOverride[static_cast<std::size_t>(bar)] != 0u;
     }
+
+    // Per-bar RNG state so successive steps inside loops advance RNG state without losing bar-override isolation.
+    std::vector<Rng> barRngsR{};
+    std::vector<Rng> barRngsP{};
+    std::vector<bool> barInitR{};
+    std::vector<bool> barInitP{};
+
+    Rng& rngR(int bar) {
+        if (!hasBarOverride(bar))
+            return rr;
+        const auto idx = static_cast<std::size_t>(bar);
+        if (barRngsR.size() <= idx) {
+            barRngsR.resize(idx + 1, Rng{0u});
+            barInitR.resize(idx + 1, false);
+        }
+        if (!barInitR[idx]) {
+            barRngsR[idx] = barRngR(bar);
+            barInitR[idx] = true;
+        }
+        return barRngsR[idx];
+    }
+    Rng& rngP(int bar) {
+        if (!hasBarOverride(bar))
+            return rp;
+        const auto idx = static_cast<std::size_t>(bar);
+        if (barRngsP.size() <= idx) {
+            barRngsP.resize(idx + 1, Rng{0u});
+            barInitP.resize(idx + 1, false);
+        }
+        if (!barInitP[idx]) {
+            barRngsP[idx] = barRngP(bar);
+            barInitP[idx] = true;
+        }
+        return barRngsP[idx];
+    }
 };
 
 // Euclidean rhythm E(pulses, steps) via Bjorklund/Bresenham distribution, rotated by `rot`.
@@ -295,7 +330,7 @@ void genChords(Ctx& x) {
         int lastSpan = -1;
         for (float t = 0.0f; t < static_cast<float>(total) - 1e-4f; t += stepLen) {
             const int bar = static_cast<int>(t) / kStepsPerBar;
-            Rng localR = x.hasBarOverride(bar) ? x.barRngR(bar) : x.rr;
+            Rng& localR = x.rngR(bar);
             const int si = spanIndexAt(x.spans, t + 0.01f);
             if (si != lastSpan) {
                 idx = 0;
@@ -356,7 +391,7 @@ void genChords(Ctx& x) {
         const float glen = 16.0f / ps.rate;
         for (float g = 0.0f; g < static_cast<float>(total); g += glen) {
             const int bar = static_cast<int>(g) / kStepsPerBar;
-            Rng localR = x.hasBarOverride(bar) ? x.barRngR(bar) : x.rr;
+            Rng& localR = x.rngR(bar);
             for (const auto& p : pat) {
                 const float t = g + p.s / ps.rate;
                 if (t >= static_cast<float>(total))
@@ -408,8 +443,8 @@ void genChords(Ctx& x) {
         if (sp.voicing.empty())
             continue;
         const int bar = static_cast<int>(h.s) / kStepsPerBar;
-        Rng localP = x.hasBarOverride(bar) ? x.barRngP(bar) : x.rp;
-        Rng localR = x.hasBarOverride(bar) ? x.barRngR(bar) : x.rr;
+        Rng& localP = x.rngP(bar);
+        Rng& localR = x.rngR(bar);
         const float melBusy = x.activity.barDensity(Role::melody, bar);
         const bool lift = !x.it.bridge && h.mode == 0 && melBusy < 0.30f && localP() < 0.14 &&
                           sp.voicing.back() + 12 + 12 * ps.reg <= 76;
@@ -522,7 +557,7 @@ void genBass(Ctx& x) {
         const auto& nx = x.spans[static_cast<std::size_t>((i + 1) % n)];
         const int root = sp.bass + 12 * ps.reg;
         const int bar = static_cast<int>(s) / kStepsPerBar;
-        Rng localP = x.hasBarOverride(bar) ? x.barRngP(bar) : x.rp;
+        Rng& localP = x.rngP(bar);
 
         int p = root;
         if (kind == 'o') {
@@ -545,8 +580,8 @@ void genBass(Ctx& x) {
     if (ps.style == 0) { // Anchor
         for (const auto& sp : x.spans) {
             const int bar = static_cast<int>(sp.start) / kStepsPerBar;
-            Rng localR = x.hasBarOverride(bar) ? x.barRngR(bar) : x.rr;
-            Rng localP = x.hasBarOverride(bar) ? x.barRngP(bar) : x.rp;
+            Rng& localR = x.rngR(bar);
+            Rng& localP = x.rngP(bar);
             static constexpr std::array<float, 4> kAt{10, 12, 14, 6};
             const float at = kAt[static_cast<std::size_t>(std::floor(localR() * 4.0))];
             const bool hasLift = sp.dur >= 16.0f && ps.density > 0.55f;
@@ -560,7 +595,7 @@ void genBass(Ctx& x) {
     if (ps.style == 5) { // Halftime: spacious, heavy sub drop with dramatic breath + late approach
         for (const auto& sp : x.spans) {
             const int bar = static_cast<int>(sp.start) / kStepsPerBar;
-            Rng localR = x.hasBarOverride(bar) ? x.barRngR(bar) : x.rr;
+            Rng& localR = x.rngR(bar);
             const float firstDur = sp.dur >= 16.0f ? 8.5f : sp.dur - 0.4f;
             hit(sp.start, firstDur, 'r', 0.96f);
             if (sp.dur >= 14.0f && ps.density > 0.35f) {
@@ -583,7 +618,7 @@ void genBass(Ctx& x) {
             const bool isSpanStart = std::abs(t - sp.start) < 0.1f;
             const bool isLastBeat = (sp.start + sp.dur - t) <= beatLen * 1.15f;
             const int bar = static_cast<int>(t) / kStepsPerBar;
-            Rng localP = x.hasBarOverride(bar) ? x.barRngP(bar) : x.rp;
+            Rng& localP = x.rngP(bar);
 
             int p = root;
             if (isSpanStart) {
@@ -650,7 +685,7 @@ void genBass(Ctx& x) {
     const float glen = 16.0f / ps.rate;
     for (float g = 0.0f; g < static_cast<float>(total); g += glen) {
         const int bar = static_cast<int>(g) / kStepsPerBar;
-        Rng localR = x.hasBarOverride(bar) ? x.barRngR(bar) : x.rr;
+        Rng& localR = x.rngR(bar);
         for (const auto& p : pat) {
             const float t = g + p.s / ps.rate;
             if (t >= static_cast<float>(total))
@@ -864,15 +899,17 @@ void genMelody(Ctx& x) {
         const int lastBar = std::min(bars - 1, static_cast<int>(unitStart + unitLen - 0.01f) / kStepsPerBar);
         // A phrase longer than a bar takes a new take of any bar it covers, so every bar's take changes it.
         bool barOv = false;
-        Rng localR = x.rr;
-        Rng localP = x.rp;
+        Rng ovR{0u};
+        Rng ovP{0u};
         for (int k = bar; k <= lastBar; ++k) {
             if (!x.hasBarOverride(k))
                 continue;
-            localR.a = (barOv ? localR.a : 0u) ^ x.barRngR(k).a;
-            localP.a = (barOv ? localP.a : 0u) ^ x.barRngP(k).a;
+            ovR.a = (barOv ? ovR.a : 0u) ^ x.barRngR(k).a;
+            ovP.a = (barOv ? ovP.a : 0u) ^ x.barRngP(k).a;
             barOv = true;
         }
+        Rng& localR = barOv ? ovR : x.rr;
+        Rng& localP = barOv ? ovP : x.rp;
 
         char form = 'A';
         if (units == 1)
@@ -988,11 +1025,14 @@ void genMelody(Ctx& x) {
             const bool secondHalf = x.it.bridge && t >= static_cast<float>(total) / 2.0f;
             const auto& baseKeyScale = secondHalf ? toScale : fromScale;
             const auto& basePenta = secondHalf ? toPenta : fromPenta;
-            // Pentatonic + Chord-tone singing scale keeps melodies immediately catchy and free of weak meandering!
+            // Pentatonic + Chord-tone singing scale keeps neutral melodies catchy; shifting Mood opens the modal scale
+            // for every non-Pentatonic style (matching param_help).
+            const bool moodShifted = moodModeIndex((secondHalf ? x.it.toKey : x.it.key).mode, x.modalBrightness) >= 0;
             const auto singScale = chordScale(basePenta, ct);
-            const auto scale = (ps.style == 5 || ps.style == 0 || ps.style == 1 || ps.style == 3 || ps.style == 4)
-                                   ? singScale
-                                   : chordScale(baseKeyScale, ct);
+            const auto scale =
+                (ps.style == 5 || (!moodShifted && (ps.style == 0 || ps.style == 1 || ps.style == 3 || ps.style == 4)))
+                    ? singScale
+                    : chordScale(baseKeyScale, ct);
 
             // Check if a pinned melody note sits nearby ahead so we steer smoothly into it!
             const Pin* upcomingPin = nullptr;
@@ -1060,7 +1100,7 @@ void genMelody(Ctx& x) {
                     }
                 }
                 p = best;
-            } else if (isStrongBeat || ps.style == 4 || !contains(scale, p)) {
+            } else if (isStrongBeat || (ps.style == 4 && !moodShifted) || !contains(scale, p)) {
                 p = nearestPc(p, ct);
             }
 
@@ -1135,8 +1175,8 @@ void genArp(Ctx& x) {
                 return best;
             };
             const int bar = static_cast<int>(sp.start) / kStepsPerBar;
-            Rng localR = x.hasBarOverride(bar) ? x.barRngR(bar) : x.rr;
-            Rng localP = x.hasBarOverride(bar) ? x.barRngP(bar) : x.rp;
+            Rng& localR = x.rngR(bar);
+            Rng& localP = x.rngP(bar);
             const int ref = prev >= 0 ? prev : 67 + 12 * ps.reg;
             const int a = pick(localP() < 0.5 ? g[0] : g[1], ref);
             const int b2 = pick(mod12(a) == g[0] ? g[1] : g[0], a);
@@ -1177,7 +1217,7 @@ void genArp(Ctx& x) {
             if (pool.empty())
                 continue;
             const int bar = static_cast<int>(sp.start) / kStepsPerBar;
-            Rng localR = x.hasBarOverride(bar) ? x.barRngR(bar) : x.rr;
+            Rng& localR = x.rngR(bar);
             for (std::size_t k = 0; k < pool.size(); ++k) {
                 const float t = sp.start + static_cast<float>(k) * stepLen;
                 if (t >= sp.start + sp.dur - 0.2f || t >= static_cast<float>(total))
@@ -1236,7 +1276,7 @@ void genArp(Ctx& x) {
         int idx = 0;
         for (float t = 0.0f; t < static_cast<float>(total) - 1e-4f; t += stepLen) {
             const int bar = static_cast<int>(t) / kStepsPerBar;
-            Rng localR = x.hasBarOverride(bar) ? x.barRngR(bar) : x.rr;
+            Rng& localR = x.rngR(bar);
             if (idx > 0 && localR() > static_cast<double>(ps.density) + 0.35) {
                 ++idx;
                 continue;
@@ -1260,7 +1300,7 @@ void genArp(Ctx& x) {
         const float glen = 16.0f / ps.rate;
         for (float g = 0.0f; g < static_cast<float>(total); g += glen) {
             const int bar = static_cast<int>(g) / kStepsPerBar;
-            Rng localR = x.hasBarOverride(bar) ? x.barRngR(bar) : x.rr;
+            Rng& localR = x.rngR(bar);
             for (std::size_t k = 0; k < kGateSteps.size(); ++k) {
                 const float t = g + kGateSteps[k] / ps.rate;
                 if (t >= static_cast<float>(total))
@@ -1323,7 +1363,7 @@ void genArp(Ctx& x) {
         }
         const int n = static_cast<int>(pool.size());
         const int bar = static_cast<int>(t) / kStepsPerBar;
-        Rng localR = x.hasBarOverride(bar) ? x.barRngR(bar) : x.rr;
+        Rng& localR = x.rngR(bar);
         int p = pool[0];
         float v = 0.62f;
         if (ps.style == 1) { // Pluck 8ths

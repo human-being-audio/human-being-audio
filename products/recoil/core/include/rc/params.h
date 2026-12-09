@@ -353,8 +353,9 @@ constexpr ParamSpec makeToggle(ParamId id, std::string_view key, std::string_vie
                  Unit::percent, 1.0f, false, ModScale::none),                                                          \
         makeToggle(ParamId::PFX##Loop, #PFX "Loop", NAME " Loop", Section::motion, false, false),                      \
         makeChoice(ParamId::PFX##Feel, #PFX "Feel", NAME " Feel", Section::motion, choices::modFeel, 0, false),        \
-        makeCont(ParamId::PFX##Swing, #PFX "Swing", NAME " Swing", Section::motion, 0.0f, 1.0f, 0.0f, Unit::percent,   \
-                 1.0f, false, ModScale::none)
+        makeCont(ParamId::PFX##Swing, #PFX "Swing", NAME " Swing", Section::motion,                                    \
+                 static_cast<float>(hba::dsp::kLaneSwingMin), static_cast<float>(hba::dsp::kLaneSwingMax),             \
+                 static_cast<float>(hba::dsp::kLaneSwingMin), Unit::percent, 1.0f, false, ModScale::none)
 
 inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     // Bank 0 (0..7): Macros

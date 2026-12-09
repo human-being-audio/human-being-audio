@@ -573,4 +573,40 @@ TEST_CASE(
         REQUIRE(receiver.telemetry().peerActive[1]);
         cd::FieldBusRegistry::instance().resetAll();
     }
+
+    // FieldBusSlot recovers immediately after bus reset (wp < readCursor) and enforces single-owner lease.
+    {
+        cd::FieldBusSlot slot;
+        constexpr int n = 128;
+        std::array<float, n> aL{}, aR{}, bL{}, bR{}, outL{}, outR{};
+        aL.fill(0.75f);
+        aR.fill(-0.75f);
+        bL.fill(0.25f);
+        bR.fill(-0.25f);
+
+        std::uint64_t cursor = 0, hb = 0;
+        int stale = 0;
+        for (int i = 0; i < 10; ++i)
+            slot.publishAudio(aL.data(), aR.data(), n, 1, 0.75f, 101);
+        REQUIRE(slot.readAudio(outL.data(), outR.data(), n, cursor, hb, stale, 24000));
+        REQUIRE(cursor > static_cast<std::uint64_t>(n));
+        REQUIRE(outL[0] == Catch::Approx(0.75f));
+
+        // Second sender cannot overwrite or double-speed the ring while sender 101 holds the lease.
+        slot.publishAudio(bL.data(), bR.data(), n, 2, 0.25f, 202);
+        REQUIRE_FALSE(slot.readAudio(outL.data(), outR.data(), n, cursor, hb, stale, 24000));
+
+        // Bus reset drops writePos_ back to 0 below the reader's old cursor; reader must resync immediately.
+        slot.reset();
+        slot.publishAudio(bL.data(), bR.data(), n, 2, 0.25f, 202);
+        REQUIRE(slot.readAudio(outL.data(), outR.data(), n, cursor, hb, stale, 24000));
+        CHECK(outL[0] == Catch::Approx(0.25f));
+        CHECK(outR[0] == Catch::Approx(-0.25f));
+
+        // Explicit owner release allows another sender to take over cleanly.
+        slot.releaseOwner(202);
+        slot.publishAudio(aL.data(), aR.data(), n, 1, 0.75f, 101);
+        REQUIRE(slot.readAudio(outL.data(), outR.data(), n, cursor, hb, stale, 24000));
+        CHECK(outL[0] == Catch::Approx(0.75f));
+    }
 }
