@@ -4,11 +4,10 @@
 # stopped. The install itself is never cut off: a limit on the whole command killed dpkg part-way when a mirror at
 # 220 kB/s outlasted it, and nothing would install after that. The step's own timeout bounds the rest.
 #
-# On 2026-12-09 `apt-get update` also came back in a second with no error and no package lists, so every package was
-# "unable to locate", three times in a fifth of a second, and six jobs failed that day. So a failed attempt starts
-# again from empty lists after a pause, the last adds archive.ubuntu.com beside the runner's own mirror, and the update
-# says what it fetched. Failing the update on any index it could not fetch would fail every job while one of the
-# image's other repositories is down.
+# A runner's `apt-get update` can succeed with no package lists, and trying again at once only reads the same empty
+# lists, so a failed attempt waits, deletes them and fetches again, and the last adds archive.ubuntu.com beside the
+# runner's own mirror. The update is not made to fail on an index it could not fetch: one unrelated repository of the
+# image being down would then fail every job.
 set -u
 get=(env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
 fetched=
