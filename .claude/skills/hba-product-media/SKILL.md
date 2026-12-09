@@ -81,19 +81,20 @@ Write one `set-<take>.json` per take (see examples). Key ideas, explained in `re
 
 The wrench click makes Live the active app, and the plug-in window hides for good (until a relaunch) the moment
 another app takes focus. Before the first take, tell the user that each take needs about 45 s with Live in front
-and no clicks or typing in other apps. Ask them to quit Screen Sharing, or run the takes while they're away.
+and no clicks or typing in other apps. Ask them to quit Screen Sharing, or run the takes while they're away, and
+tell subagents not to run pluginval or anything else that opens a window while takes run.
 
-Per take: quit Live (Don't Save), `open -g <set.als>`, View ▸ Zoom to Time Selection, View ▸ Device View,
-AX-click the device wrench (`app_ax_find` title "plug", an AXCheckBox ≈ (29, 659)), then confirm the plug-in
-window exists with `~/.cache/hba-media/bin/snap com.ableton.live <png> "<Product>/"` (it must be
-2560 wide, not the 5120 composite) and that `lsappinfo info -only name "$(lsappinfo front)"` names Live.
-Switch the editor's view if the take needs it (one `app_screenshot` of the plug-in window, then one AX click).
-Then:
+Close Live's browser once before the takes (View ▸ Browser) so the wide shots can use the whole frame. Per take,
+following live-control.md's "Per-take routine": quit Live (Don't Save), `open -g <set.als>`, View ▸ Zoom to Time
+Selection (not Device View: the sets open with it shown), then one `app_batch` on the main window that clicks
+Re-Enable Automation and the device wrench by coordinate. `open -a "Ableton Live 12 Suite"`, confirm with `snap`
+(2560 wide) and `lsappinfo front` that the plug-in window is up and Live is in front, and click the editor page if
+the take needs one. Then:
 ```bash
 scripts/capture/take.sh <work> <take> 27 "<Product>/"   # records 27 s + stills in the background
 ```
-and immediately `app_batch` Stop, Stop, Play on Live's main window (AX "Stop"/"Play"; [19]/[19]/[18] in
-Live 12.4). Wait for `REC_CLOSED` in the log and `stills/<take>/DONE` with an until-loop, then:
+and immediately `app_click` Play on Live's main window (a fresh load sits at 1.1.1; no Stop). Wait for
+`REC_CLOSED` in the log and `stills/<take>/DONE` with an until-loop, then:
 ```bash
 ~/.cache/hba-media/venv/bin/python scripts/check_takes.py <work> "<Product>/" [--grid]
 ```
