@@ -1794,6 +1794,23 @@ def pluginval_strictness_hits(files: Iterable[str], root: Path = ROOT) -> list[s
     return hits
 
 
+_UNZIP_CALL = re.compile(r"(?<![\w.-])unzip\s")
+
+
+def bare_unzip_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Lines in the scripts and workflows a runner executes that call unzip without asking whether it is there."""
+    hits: list[str] = []
+    for path in sorted(files):
+        if not (path.startswith((".github/workflows/", "cmake/", "factory/")) and
+                path.endswith((".yml", ".yaml", ".sh"))) or not (root / path).is_file():
+            continue
+        for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
+            code = _TRAILING_COMMENT.sub("", line)
+            if _UNZIP_CALL.search(code + " ") and "command -v unzip" not in code:
+                hits.append(f"{path}:{number}: {line.strip()}")
+    return hits
+
+
 QUEUE_GUARD_WORKFLOW = ".github/workflows/native.yml"
 # Every merge-queue build starts with plan, and these jobs cover Linux, Windows, macOS and Livecut so no lane keeps
 # runners once the merge queue has dropped the build.
