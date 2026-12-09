@@ -24,7 +24,17 @@ while IFS=$'\t' read -r -u 3 expect image name; do
     docker run --rm --platform linux/amd64 -e DEBIAN_FRONTEND=noninteractive -e PACKAGES="$packages" \
         -e EXPECT="$expect" -e NAME="$name" -v "$repo:/repo:ro" -v "$dir:/plugins:ro" "$image" bash -c '
         set -euo pipefail
-        apt-get -o Acquire::Retries=3 update -qq
+        # A mirror fails a whole apt run now and then, past its own retries: exit 100 failed a merge-queue
+        # build on 2026-12-09 with nothing wrong in the commit. Both commands are safe to run again.
+        thrice() {
+            local attempt
+            for attempt in 1 2 3; do
+                "$@" && return 0
+                [[ $attempt == 3 ]] || sleep $((attempt * 10))
+            done
+            return 1
+        }
+        thrice apt-get -o Acquire::Retries=3 update -qq
         plain=(python3)
         alternatives=()
         for choice in $PACKAGES; do
@@ -34,7 +44,7 @@ while IFS=$'\t' read -r -u 3 expect image name; do
                 plain+=("$choice")
             fi
         done
-        apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends "${plain[@]}" > /dev/null
+        thrice apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends "${plain[@]}" > /dev/null
         for choice in "${alternatives[@]+"${alternatives[@]}"}"; do
             for package in ${choice//|/ }; do
                 if apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends "$package" > /dev/null 2>&1; then
