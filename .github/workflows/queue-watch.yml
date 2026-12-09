@@ -17,6 +17,10 @@ on:
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
+    inputs:
+      after_run:
+        description: A Studio checks run to wait for before reading; main's build passes its own
+        required: false
 
 permissions:
   # Write, to start main's build (gh workflow run).
@@ -34,6 +38,14 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
+      # Main's build starts this from its last job, a moment before the build itself counts as finished.
+      - name: Wait for the build that asked
+        if: inputs.after_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.after_run }}
+        run: timeout 180 gh run watch "$RUN" --interval 5 > /dev/null || true
       - uses: actions/checkout@v7
         with:
           persist-credentials: false

@@ -802,6 +802,30 @@ def queue_watch_gaps(text: str) -> list[str]:
     return gaps
 
 
+def main_build_report_gaps(native: str, watch: str) -> list[str]:
+    """What keeps a build of main from sounding the alarm itself when it ends."""
+    gaps = []
+    job = re.search(r"^  watch:\n((?:    .*\n|\n)+)", native + "\n", re.M)
+    body = job.group(1) if job else ""
+    if not re.search(r"gh workflow run queue-watch\.yml\b.*-f after_run=", body):
+        gaps.append(f"{QUEUE_GUARD_WORKFLOW}: no `watch` job that runs `gh workflow run queue-watch.yml --ref main -f "
+                    "after_run=<this run>`. GitHub starts no workflow for an event its own token caused, so Queue "
+                    "watch never runs after a build of main it started itself: on 2026-12-09 one ended red and no "
+                    "alarm followed")
+    else:
+        if not re.search(r"^    if: always\(\).*refs/heads/main", body, re.M):
+            gaps.append(f"{QUEUE_GUARD_WORKFLOW}: the watch job must run `if: always() && github.ref == "
+                        "'refs/heads/main' ...`, so a failed build of main still starts Queue watch")
+        if not re.search(r"^      actions: write\b", body, re.M):
+            gaps.append(f"{QUEUE_GUARD_WORKFLOW}: without `permissions: actions: write` the watch job's token can't "
+                        "start Queue watch")
+    if not re.search(r"^\s+after_run:", watch, re.M) or not re.search(r"gh run watch\b", watch):
+        gaps.append(f"{QUEUE_WATCH}: no `after_run` input waited out with `gh run watch`. Main's build starts the "
+                    "watch from its last job, a moment before the build counts as finished, so the watch would read "
+                    "the build before it")
+    return gaps
+
+
 def strip_c(text: str, keep_strings: bool = False) -> str:
     """Replace C/C++ comments (and literals when keep_strings is False) with spaces, preserving line numbers."""
     def blank(match: re.Match[str]) -> str:

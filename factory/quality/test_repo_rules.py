@@ -603,6 +603,26 @@ class QueueWatchTests(unittest.TestCase):
         if gaps:
             self.fail("\n".join(gaps))
 
+    def test_a_build_of_main_starts_queue_watch_when_it_ends(self):
+        native = (repo_rules.ROOT / repo_rules.QUEUE_GUARD_WORKFLOW).read_text(encoding="utf-8")
+        watch = (repo_rules.ROOT / repo_rules.QUEUE_WATCH).read_text(encoding="utf-8")
+        self.assertEqual(repo_rules.main_build_report_gaps(native, watch), [])
+        cases = {
+            "no watch job": (native.replace("  watch:\n", "  told:\n"), watch, "no `watch` job"),
+            "only when green": (native.replace("if: always() && github.ref == 'refs/heads/main'",
+                                               "if: github.ref == 'refs/heads/main'"), watch, "if: always()"),
+            "a token that can't start it": (native[:native.index("  watch:\n")] +
+                                            native[native.index("  watch:\n"):].replace("actions: write",
+                                                                                         "actions: read"),
+                                            watch, "actions: write"),
+            "a watch that doesn't wait": (native, watch.replace("gh run watch", "gh run view"), "gh run watch"),
+        }
+        for name, (native_text, watch_text, says) in cases.items():
+            with self.subTest(name):
+                self.assertNotEqual((native_text, watch_text), (native, watch))
+                gaps = repo_rules.main_build_report_gaps(native_text, watch_text)
+                self.assertTrue(any(says in gap for gap in gaps), gaps)
+
     def test_queue_watch_gaps_name_each_problem(self):
         self.assertEqual(repo_rules.queue_watch_gaps(WATCH), [])
         self.assertEqual(repo_rules.queue_watch_gaps(WATCH.replace("concurrency:\n  group: studio-queue-watch",
