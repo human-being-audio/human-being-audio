@@ -10,6 +10,10 @@
 // - The current program is the factory preset last loaded, by any route (the host, the library, the top bar's
 //   arrows). Loading one of the player's presets, or editing, leaves it where it was, so the host's list never jumps.
 //   It is kept in the session, so a reloaded session reports what it reported when it was saved.
+// - Loading a session never tells the host of a program change: a VST3 host reads the program straight after loading
+//   (JUCE's setComponentState) and keeps it, and a change reported after that is an edit to the program parameter,
+//   which Live takes as the player's own and so overrides every automated parameter. A session saved before programs
+//   were kept is on the program its preset's name says by the time the host reads it.
 // - Picking the program that is already current does nothing: a host that sets it again after reloading a session
 //   (an Audio Unit host may) never loads the factory preset over the player's edits. To go back to the preset as
 //   shipped, pick it in the library.
@@ -91,7 +95,13 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
 
     // AudioProcessor's program calls, any thread.
     int count() const noexcept { return std::max(1, factoryCount()); }
-    int current() const noexcept { return current_.load(); }
+    int current() {
+        // On the message thread a session reloaded just before is read first: the host keeps what this returns.
+        if (auto* const messages = juce::MessageManager::getInstanceWithoutCreating();
+            messages != nullptr && messages->isThisTheMessageThread())
+            handleUpdateNowIfNeeded();
+        return current_.load();
+    }
     juce::String name(int program) const {
         if (program < 0 || program >= factoryCount())
             return {};
@@ -253,8 +263,10 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
     }
 
     // A preset was loaded (the preset's name in the session changed): a factory one becomes the current program.
+    // While a reloaded session is still being read (a product writing a renamed preset's new name back) the reload
+    // decides the program, and tells the host nothing.
     void valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier& property) override {
-        if (property == kHostProgramProperty || tree.hasType("PARAM"))
+        if (property == kHostProgramProperty || tree.hasType("PARAM") || isUpdatePending())
             return;
         auto now = bank_.currentName();
         const int program = programOf(now);
@@ -268,7 +280,8 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
     }
 
     // A session was reloaded: the program it was saved on is current at once, so a host that sets that program again
-    // loads nothing. The product reads the preset's name back after this; it is taken once that is done.
+    // loads nothing. The product reads the preset's name back after this (several keep it outside the tree), so it is
+    // taken once that is done: when the host first asks for the program, or when the message thread next runs.
     void valueTreeRedirected(juce::ValueTree&) override {
         const int saved = session_.getProperty(kHostProgramProperty, -1);
         if (saved >= 0 && saved < factoryCount())
@@ -282,11 +295,10 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
         auto now = bank_.currentName();
         const int program = programOf(now);
         setLastName(std::move(now));
-        if (session_.hasProperty(kHostProgramProperty) || program < 0 || program == current_.load())
+        if (session_.hasProperty(kHostProgramProperty) || program < 0)
             return;
         current_.store(program);
         remember(program);
-        processor_.updateHostDisplay(juce::AudioProcessor::ChangeDetails{}.withProgramChanged(true));
     }
 
     juce::AudioProcessor& processor_;

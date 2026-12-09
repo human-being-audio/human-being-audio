@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The host's program list (hba/host/host_programs.h), built by hba_product_tests against each product's plug-in.
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/host_programs.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <studio/Product.h>
 
 #include <algorithm>
 #include <memory>
 #include <string>
+
+#if JUCE_MAC
+#include <CoreFoundation/CoreFoundation.h>
+#else
+// JUCE's own dispatch step (juce_Messaging_linux.cpp / juce_Messaging_windows.cpp); the products build with
+// JUCE_MODAL_LOOPS_PERMITTED=0, so runDispatchLoopUntil is not there.
+namespace juce::detail {
+bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages);
+}
+#endif
 
 namespace {
 std::unique_ptr<juce::AudioProcessor> plugin() {
@@ -15,6 +26,30 @@ std::unique_ptr<juce::AudioProcessor> plugin() {
     processor->prepareToPlay(48000.0, 512);
     return processor;
 }
+
+// The message thread's turn, as a host gives it after loading a session.
+void runMessageThread() {
+#if JUCE_MAC
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, false);
+#else
+    const auto end = juce::Time::getMillisecondCounter() + 250;
+    while (juce::Time::getMillisecondCounter() < end)
+        juce::detail::dispatchNextMessageOnSystemQueue(true);
+#endif
+}
+
+// What a VST3 host hears from the plug-in. A program change or a parameter edit reported after a session is loaded is
+// taken by Live as the player's own edit, which overrides the track's automation.
+struct HostEars final : juce::AudioProcessorListener {
+    int edits = 0, gestures = 0, programReports = 0;
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override { ++edits; }
+    void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails& details) override {
+        if (details.programChanged)
+            ++programReports;
+    }
+    void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int) override { ++gestures; }
+    void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int) override { ++gestures; }
+};
 } // namespace
 
 TEST_CASE("The host's programs are the factory presets in programs.txt's order, and every one it picks loads",
@@ -43,4 +78,49 @@ TEST_CASE("The host's programs are the factory presets in programs.txt's order, 
     const auto restored = plugin();
     restored->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
     CHECK(restored->getCurrentProgram() == last);
+}
+
+TEST_CASE("A session saved before programs were kept opens on its preset's program without telling the host of an edit",
+          "[programs]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const int count = static_cast<int>(hba::product::programs.size());
+    if (count < 2)
+        SKIP("the product has fewer than two factory presets");
+    const auto saver = plugin();
+    const int fresh = saver->getCurrentProgram();
+    const int program = fresh == count - 1 ? 0 : count - 1;
+    saver->setCurrentProgram(program);
+    REQUIRE(saver->getCurrentProgram() == program);
+    juce::MemoryBlock saved;
+    saver->getStateInformation(saved);
+
+    // An older session: everything but the program it was on.
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
+    REQUIRE(xml != nullptr);
+    REQUIRE(xml->hasAttribute(hba::host::kHostProgramProperty.toString()));
+    xml->removeAttribute(hba::host::kHostProgramProperty.toString());
+    juce::MemoryBlock older;
+    juce::AudioProcessor::copyXmlToBinary(*xml, older);
+
+    const auto restored = plugin();
+    HostEars host;
+    restored->addListener(&host);
+    restored->setStateInformation(older.getData(), static_cast<int>(older.getSize()));
+    const int reportsWhileLoading = host.programReports;
+    host.edits = host.gestures = 0;
+    // A VST3 host reads the program straight after the session is loaded (JUCE's setComponentState) and keeps it.
+    const int readBack = restored->getCurrentProgram();
+    runMessageThread();
+    restored->removeListener(&host);
+
+    INFO("Loading a session must never report a program change or an edit to the host: Live takes one as the player's "
+         "own and overrides every automated parameter. Resolve a session without a hostProgram to its preset's program "
+         "before the host reads getCurrentProgram() (HostPrograms in hba/host/host_programs.h), and do not call "
+         "updateHostDisplay(withProgramChanged) on the way.");
+    CHECK(readBack == program);
+    CHECK(restored->getCurrentProgram() == program);
+    CHECK(reportsWhileLoading == 0);
+    CHECK(host.programReports == 0);
+    CHECK(host.edits == 0);
+    CHECK(host.gestures == 0);
 }
