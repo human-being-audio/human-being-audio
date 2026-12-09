@@ -3,8 +3,8 @@
 What was captured, what worked, and what to watch for. Window sizes are the plug-in window including its 19-pt
 title bar; positions are where the sets put it (right half of a 2560x1440 display).
 
-## Livecut Redux (PR #100, re-cut #103; re-shot on the studio kit 2026-12-02)
-- Effect on an audio track playing the license-clean break (`stem-break.wav`, a jungle break from the showcase
+## Livecut Redux (PR #100, re-cut #103; re-shot 2026-12-08 on main cebd13f9, HBA-208, version 2.2.0)
+- Effect on an audio track "Break" playing the license-clean break (`stem-break.wav`, a jungle break from the showcase
   StudioDrumKit). It cuts only while the transport plays, so no gate. No sidechain bus: lane offset 1. The Pad and
   Classic surfaces are gone (PR #146); the editor is the kit's stage over deck pages.
 - preset2state exists (`scripts/preset2state/livecut-redux.cpp`): `@name`, `@modMatrix`, `@macroNames`,
@@ -12,18 +12,48 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   `livecutState="3"` (profiles.json sets it; without it the plug-in loads defaults) plus `presetName`, `modMatrix`,
   `macroNames` and a `LivecutModCurves` child; `dropUnknownParams` strips the QA set's old PARAMs.
 - Macros are host parameters 0-7 (`macro1`..`macro8`) and rest at 0 in every preset, so the set automates them.
-  Takes: Break 172 Chopper (Chop, Repeat) on the Cut page; WarpCut Drill (Slices, Warp) on the Shape page; Rush Drop,
-  a Perform preset (Push, Grit), on the Matrix page. The Cut page's tab follows the preset's procedure.
+- Takes (172 BPM, 16 bars): `modes` Break 172 Chopper on the Cut station's Mode tab, `procedure` stepped through the
+  eight modes two bars each (0, 1/7 ... 1 at beats 7.92, 15.92 ...); `slice` WarpCut Drill on the Slice station's
+  Envelope tab, `sliceAttack` 0 -> 0.5253 (20.0 ms) beats 8-16 and `repeatDecay` 0 -> 0.8 beats 20-28; `rush` Rush
+  Drop on its Rush page, Push `macro1` 0 -> 1 beats 12-20, Grit `macro4` 0 -> 0.8 beats 18-26. `gainDb` slice +1,
+  rush +0.5 evens the takes after mastering.
+- Cut: modes wide 1-3 (title), wide 3-5 (context), close 5-11, detail 11-13, close 13-17; slice close 3-9, detail
+  10-12; rush close 4-8, wide 13-15 (end).
+- What each mode's page draws (Cut station, Mode tab): CutProc11, WarpCut, SQPusher, Bounce, Rush and Loops draw "The
+  next two phrases, as it will cut"; Grain draws "Where grains may fall · time across, pitch up"; Tape draws "Speed
+  across a cycle" (or "A stop's speed, then its spin-up" in Stops). Don't write that every mode draws its next phrases.
+- The Recent Bars tiles' names lag the mode strip by up to a bar when the mode changes on a bar line: in the take B13
+  read CUT11 (Grain cut it) and B15 GRAIN (Tape cut it), while B3-B11 were right. Likely a product bug (the tile takes
+  the mode at capture start); never claim each tile names the mode that cut it.
 - Kit editor 1280x800 (window 1280x819) at (1240, 540), title "Livecut Redux/Break"; background 0x09090b, accent
-  #f97b43. The deck stations (Phrase, Cut, Shape, Glitch, Impact, Texture, Resonance, Output) are AX buttons; the
-  Motion tabs are not: Matrix is at (1197, 97) in the window frame (title bar included).
-- Levels differ by take: amen needed gainDb +2, warpcut -0.5 in the cut. Live's browser was left open, so the wide
-  shots show it; the macOS 27 capture badge is masked as for Pole Field (video mask y 1078, gallery y 1012 h 42,
-  and `trim: 4` rows off the full views).
-- Details at offset (640, 520) cut a stray fragment of the left text column at their left edge (2560 - 1920 is the
-  largest offset).
-- Close-shot captions (width 480) cover the editor's left text column; make_gallery/captions accept `trim` and
-  `width`.
+  #f97b43. The deck stations are AX buttons; the Motion tabs are not: Matrix is at (1197, 97) in the window frame
+  (title bar included).
+- Live's browser was open on its Plug-ins list (other makers' names), so the wide and session crops start right of
+  it, as Diptych's: video `wide` [1136, 481, 3984, 2241], gallery `session` [1136, 419, 3984, 2241]. Closing Live's
+  browser before the takes avoids this crop (Valence and Cutline were shot that way).
+- The wide shots' captions then sit over the deck's left column, whose cut-off text showed beside the box. Both wide
+  takes (modes, rush) used the global `mask`, which paints that column out in the video's background colour:
+  `[[2492, 1081, 116, 37, "0x2a2829"], [2480, 2068, 760, 550, "0x0b0b0d"], [2480, 1918, 420, 150, "0x0b0b0d"]]`
+  (the first box is the capture badge).
+- Capture badge (the macOS screen-sharing pill): in the .mov frames it is grey at x 2492-2602, y 1081-1116 on a
+  0x2a2829 title bar (all three takes), masked as above. In the snap composites it is purple at x 2496-2627,
+  y 1018-1057, over the window's rounded corner and the black rows under the title bar (title 0x302e2d): per-item
+  masks [2496, 1018, 132, 38, "0x302e2d"], [2496, 1056, 132, 1, "0x000000"], [2496, 1057, 132, 1, "0x070708"], plus
+  Live's colour behind the corner ([2496, 1016, 12, 4], [2496, 1020, 6, 2], [2496, 1022, 2, 2]; 0x323232 on the
+  empty arrangement, 0x4e3641 over the slice clip). In p- stills the pill reaches content rows 0-1, so a detail at
+  y offset 0 needs a cover [0, 0, 1920, 2]. Full views are clean with `trim: 4`.
+- The editor background is 0x09090b in the PNG stills but decodes as 0x0b0b0d in the .mov (stage headers 0x111113
+  vs 0x131215): use the .mov colours in `video.json` covers or the boxes show.
+- Close-shot captions: `width` 540, alpha 0.97, bottom 69, so the box's top sits at y 692 and hides the deck's left
+  column (mode name, description) whole; at width 480 the title showed above the box and the description past its edge.
+- Details (content px): modes (0, 0) bars 11-13 (Loops; every tile named right) with covers [0, 920, 1920, 160] (the
+  deck page, cut mid-title otherwise), [1880, 128, 40, 44] (M2), [1890, 612, 30, 146] (eighth tile), [1858, 280, 62,
+  30, "0x111113"] (stage label); slice (640, 520) with [640, 520, 1920, 60], [640, 610, 240, 160], [640, 780, 240, 10],
+  [640, 830, 110, 40], [640, 1515, 180, 65] (input-lane edge, cut tile, underline, "R 0.00 ms", "SOFT 0"); rush
+  (640, 0) with [640, 135, 44, 40] ("nce" of Bounce), [640, 188, 168, 54] (Bars chip), [640, 612, 236, 142] (tile),
+  [640, 840, 165, 40], [640, 930, 1920, 150] (the deck page).
+- Gallery picks: 02 Bounce `at` 0.43 (at 0.40 the page title is mid-fade), 04/07 `at` 0.59 (Push 100, Grit 80, roll 8
+  of 12), 05 `at` 0.67 (bar 11.8).
 
 ## Diptych (2026-12-07) — effect on dry stems; no QA set, the device is cloned from Pole Field
 - Takes (172 BPM, 16 bars, one Diptych on an audio track, two macros automated; `cfg/gen_sets.py` in the work dir):
@@ -43,7 +73,8 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   Circuit (choir), Motion Matrix (halo).
 - On load Live shows the set's automation as overridden (grey envelopes, Re-Enable Automation lit): AX-press
   "Re-Enable Automation" (element [25] of Live's main window in Live 12.4.16) before the take and confirm the
-  envelopes are red. Cause not found; the Prism Vein and Continuum sets do not do this.
+  envelopes are red. The cause is a device state with no `hostProgram` (HBA-209); see live-control.md's
+  "Re-Enable Automation".
 - In Live a Filter Level of 0 dB reads "+0.0000007 dB" on the Filter 1/2 pages (the offline snapshot shows 0.0), a
   product display bug, so Hot Ladder was recorded on the Motion page instead.
 - Live's browser was open and wide (its Name column lists third-party vendors), so the wide and session crops start
@@ -59,21 +90,45 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   at the bottom), halo (576, 520) (the full sixteen-route list and the macro bar from Dark; the stage cut at the top).
 - Halo Sides is wide by design: L/R correlation -0.5 and the side 5 dB over the mid in the take, so it thins in mono.
 
-## Tract Form (PR #101; re-shot on the studio kit 2026-12-02)
-- Bass alone, no drums (the founder wants the instrument audible): a MIDI clip of the showcase lines
-  (`factory/showcase/clips_tract_form.cpp`: roller, talker, vowel line) tiled over 16 bars. The talker line has a
-  Gb (F Phrygian), so captions say "a bass line in F", never "F minor". Lane offset 1.
-- Takes (`~/.cache/hba-media/work/p1/gen_sets.py` writes the sets): `roller` Dark Techstep Roller (the Voices page; Open
-  `macro1` and Roll `macro4`), `talker` Throat Wobble (Motion Mod 2; Vowel `macro3`, Gargle `macro4`), `slap` Vowel Slap
-  (Motion Matrix; Vowel `macro3`, Slap `macro4`). Presets route and name all eight macros (rest 0), so the sets
-  automate macros. The slap take is quiet (rms -31.7 dB vs -22.7): `gainDb` +5 in the cut.
+## Tract Form (PR #101; re-shot 2026-12-08 on main cebd13f9, HBA-208, version 3.0.0)
+- Bass alone, no drums (the founder wants the instrument audible): one Tract Form on a MIDI track per take, playing
+  the showcase roller line (`factory/showcase/clips_tract_form.cpp`, without its pitch bends) or a line of long notes
+  (F, Ab, F, C, Bb) tiled over 16 bars. The showcase talker line has a Gb (F Phrygian), so captions say "a bass line
+  in F", never "F minor". Lane offset 1.
+- Takes (`~/.cache/hba-media/work/tract-form/v2/cfg/gen_sets.py` writes the sets): `tract` Throat Formant on the Tract
+  page, long notes, Morph X 0.1 -> 0.9 bars 5-9, held to 11, 0.15 at 14, Morph Y 0.2 -> 0.85 by bar 4, held to 11
+  (Morph X/Y are host parameters; Live drags the X/Y puck itself); `sub` Soft Bounce Reese on the Sub page, roller,
+  Bounce `macro2` 0 -> 0.9 by bar 9, Motion `macro5` 0 -> 0.8 by bar 7, 0.3 at 13; `matrix` Dark Techstep Roller on
+  the Motion Matrix, roller, Notch `macro2` 0 -> 0.85 bars 3-8, Open `macro1` 0.1 -> 0.85 bars 9-13. Presets route
+  and name all eight macros (rest 0). The Tract tapes read Morph X 90 / Y 85 at bars 9-11; the stage header's X/Y
+  includes Mod 1's sway (X 100), so quote the tapes.
+- Cut (26 bars, 36.3 s): tract wide 1-3 (title), wide 3-5 (context), close 5-9, detail 11-13 (both morphs moving);
+  sub close 5-9, detail 9-11; matrix close 5-9, close 11-13, detail 13-15; tract wide 13-15 (end). Over those bars
+  tract -21.4 LUFS, sub -23.7, matrix -22.9: `gainDb` sub +2.3, matrix +1.5.
+- The caption font draws "×" tiny: write "2.5 times the note", not "×2.5".
 - State: root `TractForm` has no version attribute, but without `modMatrix` the plug-in loads default routes: root
   attributes `presetName`, `modMatrix`, `macroNames` (one per line) and `lane1Curve..lane6Curve` (Mod 1..6, on the root).
   preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane6Curve`.
 - Editor 1280x800 (window 1280x819) at (1240, 540), title `Tract Form/<track>`; accent OKLCH hue 194 (#07c4c3 in
   captions, computed). It opens on the Play station; the Motion tabs (Mod 1.. Matrix) are at y 99 in the window frame:
   Mod 1 x 611, Mod 2 x 662, Matrix x 1218. The stations (Play, Voices, Tract, Fold, Filter, Sculpt, Sub, Output) are at
-  y about 449, x 211, 333, 456, 579, 701, 824, 946, 1069. Same macOS 27 badge masks as Livecut; details at (640, 520).
+  y about 449, x 211, 333, 456, 579, 701, 824, 946, 1069.
+- Live's browser was open on its Plug-ins list (other makers' names): the wide and session crops start right of it,
+  as Crestline's: video `wide` [1146, 528, 3894, 2190], gallery `session` [1146, 466, 3894, 2190]. Closing Live's
+  browser before the takes avoids this crop (Valence and Cutline were shot that way).
+- The wide shots' captions then sat over the deck's left column, cut off beside the box. The `tract` take (both wide
+  shots) has its own `mask`, which repeats the badge boxes and paints the column out in the video's background:
+  `[[2496, 1080, 108, 2, "0x474546"], [2496, 1082, 108, 36, "0x363334"], [2482, 2054, 750, 560, "0x0c0b0e"]]`.
+- Capture badge: in the .mov frames the title bar is rows 1080-1081 0x474546 and 1082-1117 0x363334, badge x
+  2496-2600: global mask [[2496, 1080, 108, 2, "0x474546"], [2496, 1082, 108, 36, "0x363334"]]. Stills (f-*.png) sit
+  62 px higher, title bar 0x3d3b3b, purple pill x 2496-2627 y 1018-1057: mask [[2496, 1018, 134, 38, "0x3d3b3b"],
+  [2496, 1056, 134, 1, "0x000000"], [2496, 1057, 134, 1, "0x070708"]]. In p-*.png the pill reaches two rows into
+  the content: `"trim": 2`.
+- Details at (640, 520), the only offset (the content is exactly 2560x1600), cut the Voices station, the deck
+  description's first line and macro slot 3, and take in the window's rounded bottom-right corner. Covers (content
+  px): [640, 685, 135, 118, stage], [640, 803, 135, 2, axis line], [640, 805, 135, 85, bg], [640, 1090, 60, 60, bg],
+  [640, 1505, 175, 65, bg], [2500, 1560, 60, 40, bg]. Video colours: stage 0x0c0e10, axis 0x252628, bg 0x0c0b0e;
+  gallery: stage 0x0a0c0e, axis 0x2a2b2c, bg 0x09090b.
 
 ## Bench (2026-12-08) — effect on dry stems; no QA set, the device is cloned from Livecut Redux
 - STN / 3-Band / M/S + Sub / Parallel split into three lanes of two module slots, then master and limiter. Editor
@@ -162,7 +217,7 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   deck's left title and text are cut at the left edge (no 1920-wide crop of a 2560-wide deck avoids that).
 - The takes came in at -34.8 LUFS raw; finish_video.sh's +19.3 dB brought them to -15.5 with peaks at -2.9 dBFS.
 
-## Cutline (PR #105; re-shot on the studio kit 2026-12-01) — examples/cutline
+## Cutline (PR #105; re-shot 2026-12-08 on main cebd13f9, HBA-208) — examples/cutline
 - MIDI track; its audition kit (drums) and 8-voice stab synth (MIDI Slicer) make the sound. Takes: Rollers on the
   Groove page with Build (Macro 3, which opens Motion 1's eight-bar ramp onto Density) and Scene automated; Jungle Break on
   the Play page with padTouch/padProgram/padX/padY; Slicer: UKG Chord Stabs on the Slicer page over a clip of held
@@ -177,6 +232,31 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   (padProgram 0.2 played Repeat, not Roll; scene 1/3 happened to work). Mid-band values: padProgram Repeat 0,
   Roll .22, Density .42, Rate .62, Drop .81, Fill 1; slicerStyle Stab Chop 0, Strum / Flam .3, Break Arp .55.
 - The Play page's Repeat program draws its "1/8" and "SHORT" labels on top of each other: keep Repeat off screen.
+- Live's browser was closed, so the video `wide` and gallery `session` crops are both the whole screen, [0, 0, 5120,
+  2880]: the plug-in window spans x 2480..5040, so no narrower 16:9 crop keeps it whole. The composite stills leave a
+  black band at the bottom (Live's window is 2670 px tall). No left-column cover was needed on the wide shots.
+- Two capture badges (Live's title bar and the plug-in's), masked per take: video [[22, 66, 110, 46, "0x252525"],
+  [2492, 1080, 116, 38, TB]] with TB rollers 0x2a2829, jungle and slicer 0x363334; gallery (composites, 62 px higher)
+  [[22, 6, 138, 44, "0x2a2a2a"], [2492, 1018, 140, 38, TB], [2492, 1056, 140, 2, "0x000000"]] with TB rollers
+  0x302e2d, slicer 0x3d3b3b. In p- stills the badge runs 2 rows into the content: cover [0, 0, 170, 3, "0x09090b"] on
+  any detail at y 0.
+- Details at (560, 520) keep both the Build macro and the right-hand tapes and lane pads whole. Covers (content px),
+  all 0x09090b: [560, 520, 34, 250] (cut grid column), [560, 860, 70, 50] (the Fill station's "bars"), [560, 940,
+  175, 540] (the deck's left text column), [560, 1500, 22, 80] (Strip's value). Grid rows at y 520 start at 522, so
+  they are whole. The grid detail (gallery 05) at (0, 0): cover the deck below y 930 and the cut right column
+  ([1860, 0, 60, 110] CPU, [1864, 220, 56, 560] last cells, [1846, 826, 74, 80] MIDI button).
+- Close-shot captions: `width` 520-560 (jungle's pad starts at x 600 in the close frame, the graphs at 640), bottom 78,
+  alpha 0.94, a one-line title and a three-line description, so the box sits between the deck heading and its
+  description without cutting either.
+- Levels (LUFS of the used bars): rollers -27.9, jungle -26.0, slicer -31.5: `gainDb` jungle -2.0, slicer +3.5.
+- Jungle pad timeline (bars): Roll on the snare 1/16 -> 1/32 at 3.5-5, Density 6.5-7, Fill 8-9, Rate (2x, NO KICK)
+  9.25-10, Roll on the hat at 1/16T 11.5-12.75, Drop 13-13.5, Roll 15.5-17. Cut 3-5, 7-9, 9-11, 11-13 (detail).
+- Slicer: the detail is on Strum / Flam (bars 9-11, the strum picture is live); Break Arp greys the strum picture,
+  so its bars go to a close shot.
+- Rollers: Build 89 and "24 AT 97%" at bar 8.3, "8 AT 0%" and Scene B at bar 9.2 (Motion 1 restarts).
+- No take shows the Motion page, so gallery 07 (motion-build) has no new source: the shipped crop was patched with
+  covers [0, 0, 16, 250], [0, 560, 22, 100], [0, 985, 175, 95] over its cut fragments. A future take on the Motion
+  page would replace it.
 
 ## Conduit (2026-12-08) — a cross-track effect keyed by a second track; no QA set, the device is cloned from Pole Field
 - Every take is two audio tracks: Conduit on track 1 and the key on track 2, routed by the set's `"sidechain"`
@@ -374,18 +454,25 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   Mobius tab, so start below the tab row), (640, 520) the Motion and Matrix pages.
 - The catalog said "Five timbres"; it has seven (flagged, not fixed).
 
-## Strike Body (PR #107; re-shot on the studio kit 2026-12-02)
+## Strike Body (PR #107; re-shot 2026-12-08 on main cebd13f9, HBA-208, version 1.2.0)
 - Strike Body is snares, claps, rims, toms and metals now; kicks are Datum's, so no take has a kick. The sets use no
   kick at all (the Anvil take puts the Kirchhoff Anvil Hit on the downbeat where a kick would sit).
 - One instance per drum voice: each take is three MIDI tracks, each with its own preset (spec `tracks` list), the
   featured one FIRST so its device is the one Live shows. Kit mode keys by pitch class: 36 Main, 37 Ghost, 38 Rim,
-  39 Roll. Takes (172 BPM, 16 bars; `~/.cache/hba-media/work/strike-body/cfg/gen_sets.py` writes the sets):
-  `snare` Neuro Crack 185Hz (Body page, the editor's default; Metal and Smack automated, with Layered Neuro Clap
-  and Razor Neuro Hat behind), `punch` Steel Snap (Punch page; Punch and Tight), `metal` Kirchhoff Anvil
-  Hit (Shell page; Metal and Smack, with Rectifier Neuro Snare and the hat). Hat `outputDb` -9, clap -4.5.
-- Factory macros are unrouted ("Macro 1" to "Macro 8", all 0), so the sets automate the performance parameters
-  Punch, Tight, Metal and Smack (host parameters 8-11, normalised; Tight is -1..1, so 0.5 is rest). Do not caption
-  macros and keep the macro bar out of details.
+  39 Roll. Hat `outputDb` -9, clap -4.5.
+- Factory macros are named and routed per preset (rest 0), so the takes automate the featured preset's macros
+  (172 BPM, 16 bars; `~/.cache/hba-media/work/strike-body/v2/cfg/gen_sets.py` writes the sets): `snare` Neuro Crack
+  185Hz on the Body page, Punch `macro4` (0 -> 1 bars 4-10, held to 13, 0.3 at 16) and Tail `macro7` (0 -> 0.8 bars
+  7-11), with Layered Neuro Clap and Razor Neuro Hat behind; `punch` Steel Snap on the Punch page, Smack `macro6` and
+  Snap `macro3` (0 -> 0.9 bars 6-9.5), with Warehouse Rim Clap and the hat; `metal` Kirchhoff Anvil Hit on the Shell
+  page, Metal `macro5` and Ring `macro3`, with Rectifier Neuro Snare and the hat. Live's lane headers read "Strike
+  Body Macro N" (host names), not the macro names.
+- Routes: Punch -> punch + pitchDrop; Tail -> tight -0.4; Smack -> smack (Disperser, Scoop, Drive); Snap -> tight
+  +0.4; Metal -> metal; Ring -> shellDecay. The Mn tags on the deck readouts are the macro numbers.
+- The Modes "root" readout moves with the Metal macro (294-304 Hz in the take): quote it only from the still used.
+- Cut (26 bars, 36.3 s): snare wide 1-3 (title), wide 3-5 (context), close 7-11, detail 11-13; punch close 5-9 (both
+  macros move here; in bars 1-5 only Smack does), detail 9-11, close 11-13; metal close 5-9, detail 13-15; snare wide
+  13-15 (end). Over the used bars snare -18.2, punch -19.4, metal -18.9 LUFS: `gainDb` punch +1.2, metal +0.7.
 - State (no version attribute; `setStateInformation` needs only the root tag `StrikeBody`): root attributes
   `StrikeBodyPresetName`, `modMatrix` (every route), `macroNames` (one name per line, `metaLinesAttrs`) and
   `lane1Curve..lane3Curve` (Env 1, Env 2, LFO, on the root, no child), plus the PARAMs. preset2state prints
@@ -394,20 +481,58 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   (#f072b3). Stations along the stage's foot are not AX buttons: raw clicks in the window frame at y 452-457: Play
   124, Body 253, Shell 380, Wire 510, Punch 622-638, Drive 767, Output 895. Motion tabs (E1, E2, LFO, ... Matrix)
   at y 99, Matrix about x 1218.
-- Details used: (640, 0) the "Line them up" lanes, (640, 520) the Punch and Shell pages (a few pixels of the page
-  description show at the left edge). Same macOS 27 badge masks as Livecut (video 2492,1078,140,40; gallery
-  2480,1012,160,42, `trim: 4`). Live's browser was left open in the session shots; the plug-in window covers the
-  second automation lane there.
+- Live's browser was open on its Plug-ins list (other makers' names): crops as Tract Form's, video `wide` [1146, 528,
+  3894, 2190], gallery `session` [1146, 466, 3894, 2190]. Closing Live's browser before the takes avoids this crop
+  (Valence and Cutline were shot that way).
+- The wide shots' captions then sat over the deck's left column, cut off beside the box. The `snare` take (both wide
+  shots) has its own `mask`, which repeats the badge boxes and paints the column out in the video's background:
+  `[[2496, 1080, 108, 2, "0x393738"], [2496, 1082, 108, 36, "0x2a2829"], [2480, 2058, 800, 560, "0x0c0b0e"], [2480,
+  1968, 380, 82, "0x0c0b0e"]]`.
+- Capture badge: in the video at x 2496-2604, y 1080-1117; its colours depend on whether the plug-in window was key:
+  snare (inactive) top rows 0x393738, body 0x2a2829; punch and metal 0x474546 / 0x363334. Stills: y 1018-1057,
+  snare 0x302e2d, the others 0x3d3b3b (row 1056 0x000000, 1057 0x070708); per-item `mask` on session items. In
+  p-*.png the pill reaches two rows into the content: `trim: 2` (full shots 2560x1598).
+- Video content background is 0x0c0b0e (stills 0x09090b): use 0x0c0b0e for the video's `bg` and covers, 0x09090b
+  for gallery covers.
+- Details: snare (640, 0) (top bar, the hit picture's right, "Line them up", stations Shell..Output) with a cover
+  [640, 936, 1920, 144] below the stations' divider (content y 934-935). Punch and Shell pages at (640, 520) with
+  covers [640, 1040, 60, 60] ("p" of "Disperse · scoop"; Shell: [640, 1112, 60, 30], "here" of the description),
+  [640, 1515, 175, 70] (macro slot 3, x 594-799 px, would read "NAP"/"ING"), [2500, 1560, 60, 40] (the window's corner).
+- Lower-third captions over the close shots sit on the page title, and translucent cards ghost it: `alpha: 1`. The
+  Shell kicker "Shell page · Kirchhoff Anvil Hit" needs `width: 540`.
 - Vercel skipped the production deploy after the PR #107 merge; redeploying main fixed it.
 
-## Lineage (PR #108; re-shot on the studio kit 2026-12-02)
-- Takes: `reese` Bristol Chest Roller (14; the Core page, Open `macro1` and Chest `macro7`) and `neuro` Formant Crawler (20;
-  Motion Mod 1, Vowel `macro1` and Talk `macro5`) play the showcase roller and talker lines (a Gb in the talker: say "in
-  F"); `strata` Glass Freeze (04) plays held notes (F, Ab, Bb, C, G) with Stretch `macro2` and Cloud `macro6`. Lane offset 1.
-  The editor opens on the Strata station with an empty buffer for non-Strata presets: switch to Core before the take.
+## Lineage (PR #108; re-shot 2026-12-08 on main cebd13f9, HBA-208)
+- Takes: `reese` Bristol Chest Roller (14) on the Core page, Open `macro1` and Detune `macro6`; `fang` West Fold Iron
+  Fang (24) on the Drive page, Fang `macro3` and Grit `macro6` (Mod 5 is an ADSR envelope routed to drive, so the
+  transfer curve moves on every note); `strata` Glass Freeze (04) on the Strata page's Grain tab, Freeze mode, held
+  notes (F, Ab, Bb, C, G), Vowel `macro1` and Cloud `macro4`. Lane offset 1. The macro bars name the macros; Live's
+  lanes read "Lineage Macro 1/6" and "Macro 1/4". The reese and fang cards read "Click PRINT to capture Gen 2" (true:
+  those presets print nothing).
+  The editor opens on the Strata station with an empty buffer for non-Strata presets: switch page before the take.
+- Cut (36.27 s): reese wide 1-3 (title), wide 3-5 (context), close 5-9, detail 9-11; fang close 5-9, detail 9-11;
+  strata close 5-9, detail 11-13, close 13-15; reese wide 13-15 (end). Takes within 0.3 dB RMS, no `gainDb`; raw
+  -22.3 LUFS, mastered -15.5 LUFS, peak -4.9 dBFS.
+- Live's browser was open on its Plug-ins list (other makers' names): crops as Crestline's, video `wide` [1146, 528,
+  3894, 2190], gallery `session` [1146, 466, 3894, 2190]. Closing Live's browser before the takes avoids this crop
+  (Valence and Cutline were shot that way).
+- With that crop the title and context captions overlap the plug-in window's left edge by about 80 px, and "alog
+  Reese" peeked out beside the box. The `reese` take (both wide shots) has its own `mask`, which repeats the badge
+  box and paints the deck's left column out: `[[2490, 1082, 145, 36, "0x363334"], [2484, 2080, 746, 480,
+  "0x0c0b0e"]]`.
+- Capture badge: the .mov's plug-in title bar is 0x363334 (reese, fang; strata 0x2a2829), pill at x 2495-2600,
+  y 1082-1117: video mask [2490, 1082, 145, 36, "0x363334"]. Composite f- stills: pill x 2496-2627, y 1019-1057, its
+  last two rows on the editor's black edge: gallery mask [2486, 1018, 154, 38, "0x3d3b3b"] (strata "0x302e2d"),
+  plus [2486, 1056, 154, 1, "0x000000"] and [2486, 1057, 154, 1, "0x070708"]. p- stills: `trim: 4` is enough.
+- Editor background: 0x0c0b0e in the .mov frames (video `bg` and covers), 0x09090b in the p- stills (gallery).
+- Details at (580, 520): x 580 keeps macro 3's label whole and the right-hand values in frame. Covers (content px)
+  paint out the page's description and token fragments and the Core station fragment at the left edge:
+  [580, 722, 100, 190] and [580, 962, 140, 520] (background colour as above); the same boxes work on the Core, Drive
+  and Strata Grain pages.
 - Strata's print loads from the state itself: the root attributes `LineagePrintGen="2"`, `LineagePrintRoot` (the preset's
   printRoot, 31 for Glass Freeze) and `LineagePrintBpm="172"` make `setStateInformation` render the Gen 2 print (the
-  spec's track-level `attrs`). The card then reads "GEN 2 · G1 · 2b" with no preset click, so Live's automation stays on.
+  spec's track-level `attrs`). The card then reads "GEN 2 · G1 · 2b" (Gen Mix 55 %, routing Re-Sculpt) with no preset
+  click, so Live's automation stays on.
   Only Gen 2 works this way; a preset with `printStacks` > 0 (08 Strata Neuro Stack) would still need the Next-preset click.
 - State: root `Lineage` with `LineagePresetName`, `modMatrix`, `macroNames` and a `LineageCurves` child with
   `lane1Curve..lane6Curve` (six Motion modulators); `dropUnknownParams` removes the QA set's 1.x PARAMs. preset2state prints
@@ -504,12 +629,12 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Capture: plug-in window (1240, 540, 1280, 819); Aperture's video `wide`, gallery `session` and badge and Post masks
   fit these frames unchanged.
 
-## Valence (2026-12-02) — no QA set; the device is cloned from Tract Form
+## Valence (re-shot 2026-12-08 on main cebd13f9, HBA-208) — no QA set; the device is cloned from Tract Form
 - Chords, a pad and a lead, all polyphonic: `cathedral` 43 Saw Stack Cathedral (the bench on Serial 4, its Filter 1 page; Swarm
   `macro2`, Motion `macro4`) and `choir` 47 Formant Choir Drift (Motion LFO 1; Vowel `macro1`, Drift `macro4`) play Fm9,
   Dbmaj7, Ebadd9 and Cm7, one chord per bar; `horizon` 45 Split Horizon Lead (Motion Matrix; Split `macro2`, Motion
   `macro4`) plays an F minor line. All presets route and name the macros (rest 0). The horizon take is quiet (-36 dB rms):
-  `gainDb` +5. Valence's six site clips come from `vl-render`, not factory/showcase; its demo chord phrase is C minor, so the lines are the set's own.
+  `gainDb` +5 lands it within about 1 dB of the others (per-shot RMS -18.8 to -20.2 dB after mastering). Valence's six site clips come from `vl-render`, not factory/showcase; its demo chord phrase is C minor, so the lines are the set's own.
 - profiles.json: `cloneFrom` Tract Form (an instrument), `cid` `ABCDEF01-9182FAEB-48626D75-566C6E63` (the Audio Module
   Class in `moduleinfo.json`), root `Valence`, `nameAttr` `ValencePresetName`, lane offset 1 (no sidechain bus).
 - State: root attributes `ValencePresetName`, `ValenceMatrix` ("source,dest,amount;" for 16 slots), `ValenceMatrixMaps`
@@ -518,7 +643,18 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   `@lane2Curve`. There is no version attribute.
 - Editor 1280x800 (window 1280x819) at (1240, 540), title `Valence/<track>`; accent #ff5a2a. It opens on the bench with the
   Source page; the Motion tabs are at y 107 in the window frame: LFO 1 x 1114, LFO 2 x 1165, Matrix x 1218. The route
-  (Serial 4 / Serial 6 / Parallel / Split) is chosen by the preset. Details at (640, 520); same badge masks as Livecut.
+  (Serial 4 / Serial 6 / Parallel / Split) is chosen by the preset.
+- Live's browser was closed, so the wide and session shots use the whole arrangement: video `wide` [372, 62, 4748,
+  2670] (Live fills video rows 62..2731, black below), gallery `session` [372, 0, 4748, 2670] (the stills sit 62 px
+  higher than the video: Live rows 0..2671). No left-column cover was needed.
+- Capture badge: video wide mask [2494, 1082, 112, 35] in the title-bar colour (0x2a2829 cathedral, 0x363334
+  choir/horizon); in the stills it is purple at x 2496..2627, y 1018..1057: mask [2494, 1018, 136, 38] (0x302e2d
+  cathedral, 0x3c3b3b horizon) plus [2494, 1056, 136, 2, "0x000000"]. Full shots: `trim` 4.
+- Details at (640, 520) need covers (content px): [640, 835, 30, 55, "0x0a0a0b"] the MIX value, [640, 1090, 60, 120,
+  "0x09090b"] left-column text tails, [640, 1520, 172, 60, "0x09090b"] the macro 3 cell, [2410, 524, 62, 20,
+  "0x060608"] the PEAK label whose value sits above the crop.
+- Close-shot lower captions: `width` 520 (ends at x 584, clear of the deck pictures that start near x 598; at 480,
+  "Ladder 12" and the Matrix description peeked out beside the box).
 
 ## Continuum (2026-12-02) — effect on dry stems; no QA set, the device is cloned from Pole Field
 - Optimal-transport (Transport), corpus (Corpus) and giant-FFT (Sculpt) FX, 1280x800 kit editor (window 1280x819), accent
