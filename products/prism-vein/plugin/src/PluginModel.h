@@ -6,6 +6,7 @@
 #include "PluginProcessor.h"
 #include "pv/ui/model.h"
 
+#include <hba/host/parameter_gestures.h>
 #include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -15,16 +16,12 @@
 
 namespace pv {
 
-class PluginModel final : public ui::Model {
+class PluginModel final
+    : public hba::host::ParameterGestureModel<ui::Model, ParamId, PluginProcessor::HistorySnapshot, kParamCount> {
   public:
     explicit PluginModel(PluginProcessor& processor);
 
     float get(ParamId id) const override;
-    void begin(ParamId id) override;
-    void beginNudge(ParamId id) override;
-    void beginJoined(ParamId id) override;
-    void set(ParamId id, float real) override;
-    void end(ParamId id) override;
 
     ModRoute modRoute(int slot) const override;
     void setModRoute(int slot, const ModRoute& route) override;
@@ -74,14 +71,12 @@ class PluginModel final : public ui::Model {
 
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;
-    Snapshot captureSnapshot() const;
+    Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot);
     void recordUndoBoundary();
-    void dropIfUnchanged();
     void readStores();
 
     PluginProcessor& processor_;
-    std::array<juce::RangedAudioParameter*, kParamCount> params_{};
     TelemetrySnapshot visuals_{};
     // The matrix, the names and the chords as the processor last had them, read once a frame.
     ModRoutes routes_ = defaultRoutes();
@@ -91,9 +86,6 @@ class PluginModel final : public ui::Model {
     std::uint64_t chordsRevision_ = 0;
     hba::host::UserLibrary library_{"Prism Vein"};
     hba::host::PresetSaveDialog saveDialog_;
-    bool applyingSnapshot_ = false;
-    int gestureDepth_ = 0;
-    bool gesturePushedHistory_ = false;
 };
 
 } // namespace pv

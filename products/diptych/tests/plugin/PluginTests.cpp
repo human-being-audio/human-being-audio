@@ -63,7 +63,10 @@ juce::AudioProcessor::BusesLayout layoutOf(const juce::AudioChannelSet& in, cons
 struct GestureCounter final : juce::AudioProcessorListener {
     std::array<int, dp::kParamCount> open{};
     int begun = 0, faults = 0;
-    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
+    std::array<float, dp::kParamCount> lastValue{};
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int index, float value) override {
+        lastValue[static_cast<std::size_t>(index)] = value;
+    }
     void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
     void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int index) override {
         auto& n = open[static_cast<std::size_t>(index)];
@@ -321,6 +324,8 @@ TEST_CASE("Gestures balance: every begin a host sees is closed by one end", "[pl
     {
         dp::PluginModel model(*proc);
         model.begin(dp::ParamId::f1Cutoff);
+        model.set(dp::ParamId::f1Cutoff, 1000000.0f);
+        CHECK(counter.lastValue[static_cast<std::size_t>(dp::ParamId::f1Cutoff)] == 1.0f);
         model.set(dp::ParamId::f1Cutoff, 800.0f);
         model.set(dp::ParamId::f1Cutoff, 400.0f);
         CHECK(counter.open[static_cast<std::size_t>(dp::ParamId::f1Cutoff)] == 1);
@@ -550,6 +555,12 @@ TEST_CASE("Nudges coalesce into one undo step, a curve edit is one, and loading 
     proc->prepareToPlay(48000.0, 256);
     dp::PluginModel model(*proc);
     const float start = model.get(dp::ParamId::f1Res);
+    model.begin(dp::ParamId::f1Res);
+    model.set(dp::ParamId::f1Res, start + 0.1f);
+    model.set(dp::ParamId::f1Res, start);
+    model.end(dp::ParamId::f1Res);
+    CHECK_FALSE(model.canUndo());
+
     for (int i = 0; i < 5; ++i) {
         model.beginNudge(dp::ParamId::f1Res);
         model.set(dp::ParamId::f1Res, model.get(dp::ParamId::f1Res) + 0.01f);
