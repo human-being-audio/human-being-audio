@@ -26,18 +26,17 @@ const tube: FormBuilder = ({
     sin,
     atan,
     mx_noise_float,
-    positionLocal,
     positionGeometry,
-    normalLocal,
   } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
+  const { displace, printIn, filmThickness, glassMaterial, wireMaterial } =
     helpers;
   const amber = vec3(0.96, 0.62, 0.2);
   const FRONT = [1.1, 9.2, 12, 14, 18] as const;
   const BACK = [1.3, 3.2, 9.4, 13, 18] as const;
   const AMP = [0.075, 0.055, 0.04, 0.03, 0.022] as const;
-  const ripple = Fn(() => {
-    const u = atan(positionGeometry.y, positionGeometry.x);
+  const MAJOR = 1.02;
+  const rippleAt = Fn(([p]: [Node<"vec3">]) => {
+    const u = atan(p.y, p.x);
     let r: Node<"float"> = float(0);
     for (let j = 0; j < 5; j += 1) {
       const kf = mix(float(FRONT[j]), float(BACK[j]), U.formant);
@@ -58,32 +57,38 @@ const tube: FormBuilder = ({
     );
     r = r.add(
       mx_noise_float(
-        positionGeometry.mul(2.2).add(vec3(U.seed.mul(9), 0, U.time.mul(0.5)))
+        p.mul(2.2).add(vec3(U.seed.mul(9), 0, U.time.mul(0.5)))
       ).mul(U.chaos.mul(0.17))
     );
     return r.mul(float(1).add(U.hit.mul(0.9)));
-  })();
-  const pos = deform(positionLocal.add(normalLocal.mul(ripple)));
+  });
+  const ripple = rippleAt(positionGeometry);
+  // The ripple pushes along the torus's own normal, away from the ring through its tube.
+  const { position, shaded } = displace((p) =>
+    TSL.normalize(p.sub(vec3(TSL.normalize(p.xy).mul(MAJOR), 0))).mul(
+      rippleAt(p)
+    )
+  );
   const mat = glassMaterial({
     color: 0xf3_e9_dc,
     metalness: 0.72,
     roughness: 0.15,
   });
-  mat.positionNode = pos;
+  mat.positionNode = shaded;
   mat.iridescenceThicknessNode = filmThickness(300, 860);
   const seam = printIn(mat, solid);
   mat.emissiveNode = amber
     .mul(smoothstep(0.07, 0.18, ripple).mul(0.55))
     .add(accent.mul(seam.mul(1.6)));
   const body = new THREE.Mesh(
-    new THREE.TorusGeometry(1.02, 0.24, 72, 420),
+    new THREE.TorusGeometry(MAJOR, 0.24, 40, 320),
     mat
   );
   const bodyWire = new THREE.Mesh(
-    new THREE.TorusGeometry(1.02, 0.24, 12, 96),
+    new THREE.TorusGeometry(MAJOR, 0.24, 12, 96),
     wireMaterial(amber, wireOpacity)
   );
-  bodyWire.material.positionNode = pos;
+  bodyWire.material.positionNode = position;
 
   const subMat = new THREE.MeshStandardNodeMaterial({
     color: 0x0a_0d_12,
@@ -93,7 +98,7 @@ const tube: FormBuilder = ({
   const subSeam = printIn(subMat, solid);
   subMat.emissiveNode = accent.mul(float(0.9).add(subSeam));
   const sub = new THREE.Mesh(
-    new THREE.TorusGeometry(0.5, 0.032, 24, 240),
+    new THREE.TorusGeometry(0.5, 0.032, 12, 192),
     subMat
   );
   group.add(body, bodyWire, sub);

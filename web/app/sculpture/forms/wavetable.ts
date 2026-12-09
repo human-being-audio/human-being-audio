@@ -3,6 +3,8 @@
 // limit lets through, Formant shifts the morph, Open the amplitude; a playhead scans the frames on
 // the bar.
 
+import type { Node } from "three/webgpu";
+
 import type { FormBuilder } from "./index.ts";
 
 const wavetable: FormBuilder = ({
@@ -29,23 +31,22 @@ const wavetable: FormBuilder = ({
     abs,
     exp,
     pow,
-    positionLocal,
     positionGeometry,
     PI,
     TWO_PI,
   } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
+  const { displace, printIn, filmThickness, glassMaterial, wireMaterial } =
     helpers;
   const W = 2.6;
   const D = 1.9;
   const HARMONICS = 14;
   const violet = vec3(0.6, 0.36, 1);
   const cyan = vec3(0.22, 0.91, 1);
-  const phase = positionGeometry.x.div(W).add(0.5);
   const frame = positionGeometry.z.div(D).add(0.5);
 
-  const height = Fn(() => {
-    const ph = phase.add(U.time.mul(0.06)).mul(TWO_PI);
+  // The table's height at a point of the plane: across is the wave's phase, deep is its frame.
+  const heightAt = Fn(([p]: [Node<"vec3">]) => {
+    const ph = p.x.div(W).add(0.5).add(U.time.mul(0.06)).mul(TWO_PI);
     const saw = float(0).toVar();
     const square = float(0).toVar();
     const limit = mix(float(3), float(HARMONICS), U.slice);
@@ -59,28 +60,27 @@ const wavetable: FormBuilder = ({
       saw.addAssign(s);
       square.addAssign(s.mul(fract(k.mul(0.5)).mul(2)));
     });
-    const m = clamp(frame.add(U.formant.sub(0.5).mul(0.7)), 0, 1);
+    const m = clamp(p.z.div(D).add(0.5).add(U.formant.sub(0.5).mul(0.7)), 0, 1);
     const sine = sin(ph);
     const w = mix(
       mix(sine, saw.mul(2 / Math.PI), smoothstep(0, 0.5, m)),
       square.mul(4 / Math.PI),
       smoothstep(0.5, 1, m)
     );
-    const r = TSL.length(positionGeometry.xz);
+    const r = TSL.length(p.xz);
     const ring = sin(r.mul(11).sub(U.hit.mul(12)))
       .mul(U.hit)
       .mul(0.09);
     return w.mul(mix(float(0.1), float(0.32), U.open)).add(ring);
-  })();
-  const pos = deform(positionLocal.add(vec3(0, height, 0)));
+  });
+  const { position, shaded } = displace((p) => vec3(0, heightAt(p), 0));
 
   const mat = glassMaterial({
     color: 0x9a_9c_c0,
-    flatShading: true,
     roughness: 0.24,
     side: THREE.DoubleSide,
   });
-  mat.positionNode = pos;
+  mat.positionNode = shaded;
   mat.iridescenceThicknessNode = filmThickness(200, 900);
   const seam = printIn(mat, solid);
   const playhead = fract(U.bars.mul(0.25));
@@ -91,14 +91,14 @@ const wavetable: FormBuilder = ({
     .add(accent.mul(seam.mul(1.6)))
     .add(cyan.mul(U.hit.mul(0.4)));
   const surface = new THREE.Mesh(
-    new THREE.PlaneGeometry(W, D, 320, 64).rotateX(-Math.PI / 2),
+    new THREE.PlaneGeometry(W, D, 192, 48).rotateX(-Math.PI / 2),
     mat
   );
   const wire = new THREE.Mesh(
     new THREE.PlaneGeometry(W, D, 64, 16).rotateX(-Math.PI / 2),
     wireMaterial(violet, wireOpacity)
   );
-  wire.material.positionNode = pos;
+  wire.material.positionNode = position;
   surface.frustumCulled = false;
   wire.frustumCulled = false;
   group.add(surface, wire);

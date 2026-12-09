@@ -108,7 +108,7 @@ const voronoi: FormBuilder = ({
     float(0.65).add(U.hit.mul(0.8)).add(printIn(ringMat, solid))
   );
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(1.06, 0.018, 12, 72),
+    new THREE.TorusGeometry(1.06, 0.018, 10, 192),
     ringMat
   );
   ring.rotation.x = Math.PI * 0.5;

@@ -53,7 +53,7 @@ const rings: FormBuilder = ({
     hoopMat.positionNode = deform(positionLocal);
     hoopMat.emissiveNode = accent.mul(printIn(hoopMat, solid).mul(1.6));
     const hoop = new THREE.Mesh(
-      new THREE.TorusGeometry(r, 0.03, 24, 320),
+      new THREE.TorusGeometry(r, 0.03, 12, 256),
       hoopMat
     );
     const wire = new THREE.Mesh(

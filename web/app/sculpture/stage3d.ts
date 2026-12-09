@@ -49,8 +49,28 @@ interface FormEntry {
   readonly wire: UniformNode<"float">;
   readonly accent: UniformNode<"color">;
   readonly update: FormUpdate | undefined;
+  // Measured the first time the form is shown.
+  size: FormSize | null;
   s: number;
   w: number;
+}
+
+// How much a form is scaled up (fit) and how far it then reaches from the stage's centre, with
+// room for what its shaders add (world units): the canvas is fitted to the reach.
+interface FormSize {
+  readonly fit: number;
+  readonly reach: number;
+}
+
+// The canvas's size and where it sits relative to the sculpture's centre on screen (CSS px), and
+// whether it fills the viewport on an axis, where it then stays put.
+interface CanvasBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  pinX: boolean;
+  pinY: boolean;
 }
 
 interface ShotRecord {
@@ -71,6 +91,8 @@ interface ShotTarget {
 }
 
 interface DragSpring {
+  // A pointer is holding the sculpture: it draws every display frame, under the hand.
+  held: boolean;
   twist: number;
   tv: number;
   squash: number;
@@ -80,10 +102,32 @@ interface DragSpring {
 }
 
 const SOFTWARE_GPU_RE = /swiftshader|llvmpipe|software/iu;
-// Every form fits a sphere this wide (world units); the camera frames it to the shot's size.
-const SCULPT = 3.1;
+// The camera frames a sphere this wide (world units) to the shot's size, and every form is scaled
+// up to fill it (FIT_RADIUS) by at most MAX_GROW, so a small form stands as tall as a large one.
+const SCULPT = 2.95;
+const FIT_RADIUS = 1.55;
+const MAX_GROW = 1.3;
 const MAX_PIXEL_RATIO = 2;
 const MACRO_KEYS: readonly MacroName[] = ["slice", "formant", "open", "chaos"];
+// The floor's grid and contact shadow fade out before this radius.
+const FLOOR_Y = -1.6;
+const FLOOR_REACH = 2.3;
+// The finite-difference step for displaced normals (world units): far below any ripple's
+// wavelength, far above float precision at the stage's scale.
+const DISPLACE_STEP = 1e-3;
+// A form's vertices miss what its shaders and macros add (ripples, Open spreading it).
+const REACH_MARGIN = 1.15;
+// Vertices sampled per geometry when measuring a form.
+const MEASURE_SAMPLES = 2048;
+// The canvas covers only the sculpture, with room for its bloom to fade, and its size moves in
+// steps of CANVAS_STEP CSS pixels: the render targets are rebuilt when a shot changes size, never
+// while the page scrolls, which only moves the canvas.
+const GLOW_ROOM = 0.2;
+const GLOW_FEATHER = 24;
+const CANVAS_STEP = 64;
+// Ambient motion draws at most every AMBIENT_FRAME_MS: every frame at 60 Hz, every other frame on
+// a 120 Hz or faster display. A held sculpture draws every display frame.
+const AMBIENT_FRAME_MS = 10;
 
 export const hasHardwareGraphics = async (): Promise<boolean> => {
   try {
@@ -111,6 +155,10 @@ export const hasHardwareGraphics = async (): Promise<boolean> => {
   probe.getExtension("WEBGL_lose_context")?.loseContext();
   return !SOFTWARE_GPU_RE.test(name);
 };
+
+// A canvas side for a needed size: whole steps with this much room to spare, at most the viewport.
+const stepTo = (need: number, viewport: number, headroom: number): number =>
+  Math.min(viewport, Math.ceil((need + headroom) / CANVAS_STEP) * CANVAS_STEP);
 
 const damp = (cur: number, to: number, rate: number, dt: number): number =>
   cur + (to - cur) * (1 - Math.exp(-rate * dt));
@@ -176,6 +224,11 @@ const createStageHelpers = (
     floor,
     mx_noise_float,
     rotate,
+    select,
+    cross,
+    normalize,
+    positionLocal,
+    normalLocal,
     positionWorld,
     normalView,
     positionViewDirection,
@@ -201,6 +254,35 @@ const createStageHelpers = (
       )
     );
   });
+
+  // A displaced surface, p + field(p, n) bent by the drag, with its true normal: its tangents go
+  // through the same map by finite differences (as three's webgpu_tsl_raging_sea does for its
+  // waves) and the result is written to normalLocal in the vertex stage, the way three's own
+  // instancing does. It shades smooth at any tessellation where flat shading would facet it, and
+  // the light stays on the surface through a twist. `position` is the same surface without the
+  // normal, for wireframes.
+  const displace: StageHelpers["displace"] = (field) => {
+    const surface = (p: Node<"vec3">, n: Node<"vec3">): Node<"vec3"> =>
+      deform(p.add(field(p, n)));
+    const position = surface(positionLocal, normalLocal);
+    const shaded = Fn(() => {
+      const p = positionLocal.toVar();
+      const n = normalLocal.toVar();
+      const t = normalize(
+        cross(
+          n,
+          select(abs(n.y).greaterThan(0.9), vec3(1, 0, 0), vec3(0, 1, 0))
+        )
+      ).toVar();
+      const b = cross(n, t).toVar();
+      const at = surface(p, n).toVar();
+      const du = surface(p.add(t.mul(DISPLACE_STEP)), n).sub(at);
+      const dv = surface(p.add(b.mul(DISPLACE_STEP)), n).sub(at);
+      normalLocal.assign(normalize(cross(du, dv)));
+      return at;
+    })();
+    return { position, shaded };
+  };
 
   // A form prints in from the floor up as `presence` goes 0 → 1, and out from the top down, with a
   // thin bright seam where it is being made. Alpha to coverage turns the cut into MSAA-smoothed
@@ -257,6 +339,7 @@ const createStageHelpers = (
 
   return {
     deform,
+    displace,
     filmThickness,
     fresnel,
     glassMaterial,
@@ -289,6 +372,63 @@ const createLightsAndEnv = (
   fill.position.set(-2.2, -3, 4);
   scene.add(key, rim, crown, fill);
   return { crown, envTarget, rim };
+};
+
+// A form's size from its vertices at full scale: how far its solid meshes reach from the stage's
+// centre decides how much it is scaled up; how far everything reaches (rays and wireframes too)
+// decides the canvas.
+const measureForm = (THREE: ThreeWebGpuModule, group: Group): FormSize => {
+  const scale = group.scale.x;
+  const { y } = group.position;
+  group.scale.setScalar(1);
+  group.position.y = 0;
+  group.updateMatrixWorld(true);
+  const point = new THREE.Vector3();
+  const matrix = new THREE.Matrix4();
+  let body = 0;
+  let all = 0;
+  group.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh || obj instanceof THREE.Line)) {
+      return;
+    }
+    const geometry: unknown = obj.geometry;
+    if (!(geometry instanceof THREE.BufferGeometry)) {
+      return;
+    }
+    const position: unknown = geometry.getAttribute("position");
+    if (!(position instanceof THREE.BufferAttribute)) {
+      return;
+    }
+    const stride = Math.max(1, Math.floor(position.count / MEASURE_SAMPLES));
+    const count = obj instanceof THREE.InstancedMesh ? obj.count : 1;
+    let reach = 0;
+    for (let i = 0; i < count; i += 1) {
+      if (obj instanceof THREE.InstancedMesh) {
+        obj.getMatrixAt(i, matrix);
+        matrix.premultiply(obj.matrixWorld);
+      } else {
+        matrix.copy(obj.matrixWorld);
+      }
+      for (let k = 0; k < position.count; k += stride) {
+        point.fromBufferAttribute(position, k).applyMatrix4(matrix);
+        reach = Math.max(reach, point.length());
+      }
+    }
+    all = Math.max(all, reach);
+    const material: unknown = obj.material;
+    if (!(material instanceof THREE.Material && material.transparent)) {
+      body = Math.max(body, reach);
+    }
+  });
+  group.scale.setScalar(scale);
+  group.position.y = y;
+  group.updateMatrixWorld(true);
+  const fit = THREE.MathUtils.clamp(
+    FIT_RADIUS / (body || FIT_RADIUS),
+    1,
+    MAX_GROW
+  );
+  return { fit, reach: all * fit * REACH_MARGIN };
 };
 
 const buildForms = (
@@ -324,7 +464,16 @@ const buildForms = (
     });
     group.visible = false;
     scene.add(group);
-    forms[name] = { accent, group, s: 0, solid, update, w: 0, wire };
+    forms[name] = {
+      accent,
+      group,
+      s: 0,
+      size: null,
+      solid,
+      update,
+      w: 0,
+      wire,
+    };
   }
   return forms;
 };
@@ -338,7 +487,7 @@ const createFloor = (
 ): Group => {
   const { float, pow, smoothstep, positionGeometry } = TSL;
   const floorGroup = new THREE.Group();
-  floorGroup.position.y = -1.6;
+  floorGroup.position.y = FLOOR_Y;
   const pts: number[] = [];
   for (let r = 1; r <= 5; r += 1) {
     for (let i = 0; i < 192; i += 1) {
@@ -403,18 +552,46 @@ const createPostPipeline = (
   scene: Scene,
   camera: PerspectiveCamera
 ) => {
-  const { Fn, vec4, max, clamp, pass, mrt, output, emissive } = TSL;
+  const {
+    Fn,
+    vec4,
+    max,
+    min,
+    clamp,
+    smoothstep,
+    pass,
+    mrt,
+    output,
+    emissive,
+    screenCoordinate,
+    screenSize,
+    screenDPR,
+  } = TSL;
   const scenePass = pass(scene, camera);
   const mrtNode = mrt({ emissive: vec4(emissive, output.a), output });
   mrtNode.setBlendMode("emissive", new THREE.BlendMode(THREE.NormalBlending));
   scenePass.setMRT(mrtNode);
   scenePass.getTexture("emissive").type = THREE.UnsignedByteType;
+  // Only the resolved colours are read after the pass, and nothing in the scene copies the
+  // framebuffer mid-pass, so the 4x samples and depth never leave the GPU's tile memory
+  // (transient attachments): most of a full-resolution frame's memory traffic.
+  scenePass.renderTarget.storeMultisampledColorBuffer = false;
+  scenePass.renderTarget.storeMultisampledDepthBuffer = false;
+  scenePass.renderTarget.resolveDepthBuffer = false;
   const colorTex = scenePass.getTextureNode("output");
   const glow = bloom(scenePass.getTextureNode("emissive"), 0.8, 0.5, 0);
   const pipeline = new THREE.RenderPipeline(renderer);
   pipeline.outputNode = Fn(() => {
-    const a = max(colorTex.a, clamp(max(glow.r, max(glow.g, glow.b)), 0, 1));
-    return vec4(colorTex.rgb.add(glow.rgb), a);
+    // The canvas ends a little past the sculpture (fitCanvas): the glow fades out before its edge.
+    const edge = min(screenCoordinate.xy, screenSize.sub(screenCoordinate.xy));
+    const fade = smoothstep(
+      0,
+      screenDPR.mul(GLOW_FEATHER),
+      min(edge.x, edge.y)
+    );
+    const light = glow.rgb.mul(fade);
+    const a = max(colorTex.a, clamp(max(light.r, max(light.g, light.b)), 0, 1));
+    return vec4(colorTex.rgb.add(light), a);
   })();
   return { glow, pipeline, scenePass };
 };
@@ -507,6 +684,7 @@ const bindGrabZones = (
           x: e.clientX,
           y: e.clientY,
         };
+        spring.held = true;
         stage.wake();
       },
       { signal: zoneSignal }
@@ -542,6 +720,7 @@ const bindGrabZones = (
         stage.hit = 1;
       }
       start = null;
+      spring.held = false;
       spring.tTarget = 0;
       spring.sTarget = 0;
       stage.wake();
@@ -637,6 +816,7 @@ const stepUniformsAndSprings = (
 };
 
 const stepForms = (
+  THREE: ThreeWebGpuModule,
   forms: Record<string, FormEntry>,
   stageForm: string | null,
   still: boolean,
@@ -658,11 +838,12 @@ const stepForms = (
     entry.wire.value = entry.w;
     entry.solid.value = entry.s;
     entry.group.visible = entry.w > 0.003 || entry.s > 0.003;
-    entry.group.scale.setScalar(0.88 + 0.12 * entry.s);
-    entry.group.position.y = (1 - entry.s) * -0.14;
     if (entry.group.visible) {
       entry.update?.(dt, moving);
+      entry.size ??= measureForm(THREE, entry.group);
+      entry.group.scale.setScalar((0.88 + 0.12 * entry.s) * entry.size.fit);
     }
+    entry.group.position.y = (1 - entry.s) * -0.14;
     formsSettled &&=
       Math.abs(entry.w - goal) < 0.002 && Math.abs(entry.s - goal) < 0.002;
   }
@@ -694,19 +875,25 @@ export const startStage = async ({
     return null;
   }
 
-  const forceWebGL = new URLSearchParams(globalThis.location.search).has(
-    "webgl"
-  );
+  // ?webgl forces the WebGL 2 backend, ?inspector opens three's Inspector, and ?bench turns on
+  // GPU timestamp queries and hands the stage to scripts/bench-sculpture.ts.
+  const params = new URLSearchParams(globalThis.location.search);
+  const bench = params.has("bench");
   const renderer = new THREE.WebGPURenderer({
     alpha: true,
     antialias: true,
     canvas,
-    forceWebGL,
+    forceWebGL: params.has("webgl"),
+    trackTimestamp: bench,
   });
   await renderer.init();
   if (signal.aborted) {
     await renderer.dispose();
     return null;
+  }
+  if (params.has("inspector")) {
+    const { Inspector } = await import("three/addons/inspector/Inspector.js");
+    renderer.inspector = new Inspector();
   }
   let pixelRatio = Math.min(globalThis.devicePixelRatio, MAX_PIXEL_RATIO);
   renderer.setPixelRatio(pixelRatio);
@@ -766,14 +953,17 @@ export const startStage = async ({
   };
   dark.addEventListener("change", applyTheme, { signal });
 
-  // ---- Size: the canvas is the viewport.
+  // ---- Size: the viewport is the frame the camera composes; the canvas is only the part of it
+  // the sculpture covers (fitCanvas), carried with the page by a CSS translate (placeCanvas).
   let width = 1;
   let height = 1;
   let glideUntil = 0;
+  // A new viewport refits the canvas even when the camera has not moved.
+  let refit = true;
   const resize = (): void => {
     width = Math.max(1, host.clientWidth);
     height = Math.max(1, host.clientHeight);
-    renderer.setSize(width, height, false);
+    refit = true;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     glideUntil = performance.now() + 300;
@@ -825,6 +1015,7 @@ export const startStage = async ({
     { passive: true, signal }
   );
   const spring: DragSpring = {
+    held: false,
     sTarget: 0,
     squash: 0,
     sv: 0,
@@ -839,35 +1030,61 @@ export const startStage = async ({
     bindGrabZones(zones, zoneSignal, spring, stage);
   };
 
-  // ---- The frame loop. It sleeps whenever nothing moves: frozen, settled and not scrolling.
+  // ---- The frame loop. Every display frame follows the shot; a frame draws only when the picture
+  // changes, at most every AMBIENT_FRAME_MS unless a drag is on. It sleeps whenever nothing moves:
+  // frozen, settled and not scrolling.
   const accentColor = new THREE.Color();
   const crownColor = new THREE.Color();
   const cam = { az: 0, dist: 8, elv: 0.14, x: 0, y: 0 };
+  const drawn = {
+    az: Number.NaN,
+    dist: Number.NaN,
+    elv: Number.NaN,
+    x: 0,
+    y: 0,
+  };
+  const box: CanvasBox = {
+    height: 0,
+    left: 0,
+    pinX: false,
+    pinY: false,
+    top: 0,
+    width: 0,
+  };
+  const placed = { x: Number.NaN, y: Number.NaN };
+  const floorRim = Array.from({ length: 24 }, (_, i) => {
+    const a = (i / 24) * Math.PI * 2;
+    return new THREE.Vector3(
+      Math.cos(a) * FLOOR_REACH,
+      FLOOR_Y,
+      Math.sin(a) * FLOOR_REACH
+    );
+  });
+  const rimPoint = new THREE.Vector3();
+  // The bench measures how fast frames can draw, so it turns the pacing off unless asked (?pace).
+  const pace = !bench || params.has("pace");
   let running = false;
-  let last = performance.now();
+  let lastFrame = performance.now();
+  let lastDraw = lastFrame;
   let simTime = 0;
   let idleAz = 0;
   let transitionPulse = 0;
   let lastForm: string | null = null;
   let awakeUntil = 0;
   let slowFrames = 0;
+  let shrinkHeld = 0;
   let canvasHidden = false;
+  let settled = false;
   const lightPos = { x: "", y: "" };
+  const cpuMs: number[] = [];
 
-  const renderShot = (
+  // Every display frame: follow the shot, exactly while scrolling and gliding between pages.
+  const trackShot = (
     t: ShotTarget,
-    moving: boolean,
     still: boolean,
     now: number,
     dt: number
-  ): { camSettled: boolean; offscreen: boolean } => {
-    const motionOk = moving && !still;
-    pointer.sx = damp(pointer.sx, motionOk ? pointer.x : 0, 4, dt);
-    pointer.sy = damp(pointer.sy, motionOk ? pointer.y : 0, 4, dt);
-    if (motionOk) {
-      idleAz += dt * (stage.autoShowcase ? 0.22 : 0.13);
-    }
-    // Between pages the camera glides to the new shot; while scrolling it tracks the page exactly.
+  ): boolean => {
     const k =
       still || firstFrame || now > glideUntil ? 1 : 1 - Math.exp(-4.5 * dt);
     cam.dist += (t.dist - cam.dist) * k;
@@ -875,24 +1092,6 @@ export const startStage = async ({
     cam.elv += (t.elv - cam.elv) * k;
     cam.x += (t.x - cam.x) * k;
     cam.y += (t.y - cam.y) * k;
-    const swayAz = motionOk ? Math.sin(simTime * 0.24) * 0.08 : 0;
-    const swayElv = motionOk ? Math.sin(simTime * 0.42) * 0.055 : 0;
-    const az = cam.az + idleAz + swayAz + pointer.sx * 0.22;
-    const elv = cam.elv + swayElv + pointer.sy * 0.09;
-    camera.position.set(
-      Math.sin(az) * Math.cos(elv) * cam.dist,
-      Math.sin(elv) * cam.dist,
-      Math.cos(az) * Math.cos(elv) * cam.dist
-    );
-    camera.lookAt(0, 0, 0);
-    camera.setViewOffset(
-      width,
-      height,
-      width / 2 - cam.x,
-      height / 2 - cam.y,
-      width,
-      height
-    );
     const lx = `${((cam.x / width) * 100).toFixed(1)}%`;
     const ly = `${((cam.y / height) * 100).toFixed(1)}%`;
     if (lx !== lightPos.x) {
@@ -903,29 +1102,126 @@ export const startStage = async ({
       lightPos.y = ly;
       host.style.setProperty("--stage-y", ly);
     }
-    const camSettled =
+    return (
       Math.abs(t.x - cam.x) < 0.5 &&
       Math.abs(t.y - cam.y) < 0.5 &&
-      Math.abs(t.dist - cam.dist) < 0.01;
-    // Off screen: nothing to draw until the page scrolls it back.
-    const offscreen = cam.y + t.size < 0 || cam.y - t.size > height;
-    if (!offscreen) {
-      // A background precompile (compileTheRest) holds the pass's target and MRT between its
-      // awaits, because three builds each shader against them; the frame borrows the renderer
-      // and hands them back.
-      const heldTarget = renderer.getRenderTarget();
-      const heldMrt = renderer.getMRT();
-      renderer.setRenderTarget(null);
-      renderer.setMRT(null);
-      pipeline.render();
-      renderer.setRenderTarget(heldTarget);
-      renderer.setMRT(heldMrt);
+      Math.abs(t.dist - cam.dist) < 0.01
+    );
+  };
+
+  const poseCamera = (motionOk: boolean, dt: number): void => {
+    pointer.sx = damp(pointer.sx, motionOk ? pointer.x : 0, 4, dt);
+    pointer.sy = damp(pointer.sy, motionOk ? pointer.y : 0, 4, dt);
+    if (motionOk) {
+      idleAz += dt * (stage.autoShowcase ? 0.22 : 0.13);
     }
+    const swayAz = motionOk ? Math.sin(simTime * 0.24) * 0.08 : 0;
+    const swayElv = motionOk ? Math.sin(simTime * 0.42) * 0.055 : 0;
+    const az = cam.az + idleAz + swayAz + pointer.sx * 0.22;
+    const elv = cam.elv + swayElv + pointer.sy * 0.09;
+    camera.position.set(
+      Math.sin(az) * Math.cos(elv) * cam.dist,
+      Math.sin(elv) * cam.dist,
+      Math.cos(az) * Math.cos(elv) * cam.dist
+    );
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+  };
+
+  // The sculpture's rectangle on screen around its centre: the floor's rim and a sphere of the
+  // shown forms' reach as the camera projects them, plus room for the glow to fade. The canvas
+  // grows at once and shrinks only after a smaller size has held for half a second, so sway,
+  // parallax and the drag's squash never rebuild the render targets frame after frame.
+  const fitCanvas = (reach: number): void => {
+    const focal =
+      height / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const d = camera.position.length();
+    // A sphere centred on the view axis projects to a circle.
+    const r =
+      (focal * reach) / Math.sqrt(Math.max(1e-3, d * d - reach * reach));
+    let x0 = -r * (1 + 0.45 * Math.max(0, -spring.squash));
+    let x1 = -x0;
+    let y0 = -r * (1 + Math.max(0, spring.squash));
+    let y1 = -y0;
+    for (const p of floorRim) {
+      rimPoint.copy(p).applyMatrix4(camera.matrixWorldInverse);
+      const depth = Math.max(1e-3, -rimPoint.z);
+      const px = (focal * rimPoint.x) / depth;
+      const py = (-focal * rimPoint.y) / depth;
+      x0 = Math.min(x0, px);
+      x1 = Math.max(x1, px);
+      y0 = Math.min(y0, py);
+      y1 = Math.max(y1, py);
+    }
+    const room = r * GLOW_ROOM + GLOW_FEATHER;
+    const needW = x1 - x0 + room * 2;
+    const needH = y1 - y0 + room * 2;
+    const w = stepTo(needW, width, CANVAS_STEP / 2);
+    const h = stepTo(needH, height, CANVAS_STEP / 2);
+    const grow = w > box.width || h > box.height;
+    const slack =
+      stepTo(needW, width, CANVAS_STEP * 1.5) < box.width ||
+      stepTo(needH, height, CANVAS_STEP * 1.5) < box.height;
+    shrinkHeld = slack ? shrinkHeld + 1 : 0;
+    if (grow || shrinkHeld > 30) {
+      box.width = grow ? Math.max(w, box.width) : w;
+      box.height = grow ? Math.max(h, box.height) : h;
+      box.pinX = box.width >= width;
+      box.pinY = box.height >= height;
+      box.width = Math.min(box.width, width);
+      box.height = Math.min(box.height, height);
+      shrinkHeld = 0;
+      renderer.setSize(box.width, box.height, true);
+    }
+    box.left = (x0 + x1 - box.width) / 2;
+    box.top = (y0 + y1 - box.height) / 2;
+  };
+
+  // Every display frame: carry the canvas with the sculpture's centre, snapped to device pixels so
+  // it is never resampled. An axis on which the canvas fills the viewport stays put, and the
+  // picture moves inside it instead (see draw).
+  const placeCanvas = (): void => {
+    const dpr = globalThis.devicePixelRatio;
+    const x = box.pinX ? 0 : Math.round((cam.x + box.left) * dpr) / dpr;
+    const y = box.pinY ? 0 : Math.round((cam.y + box.top) * dpr) / dpr;
+    if (x !== placed.x || y !== placed.y) {
+      placed.x = x;
+      placed.y = y;
+      canvas.style.translate = `${x}px ${y}px`;
+    }
+  };
+
+  const draw = (): void => {
+    // The canvas is the window (placed, box) onto the viewport-sized frame the camera composes
+    // with the sculpture's centre at (cam.x, cam.y), so the picture is the same as a
+    // full-viewport render, cropped.
+    camera.setViewOffset(
+      width,
+      height,
+      width / 2 + placed.x - cam.x,
+      height / 2 + placed.y - cam.y,
+      box.width,
+      box.height
+    );
+    drawn.az = cam.az;
+    drawn.dist = cam.dist;
+    drawn.elv = cam.elv;
+    drawn.x = cam.x;
+    drawn.y = cam.y;
+    // A background precompile (compileTheRest) holds the pass's target and MRT between its
+    // awaits, because three builds each shader against them; the frame borrows the renderer
+    // and hands them back.
+    const heldTarget = renderer.getRenderTarget();
+    const heldMrt = renderer.getMRT();
+    renderer.setRenderTarget(null);
+    renderer.setMRT(null);
+    pipeline.render();
+    renderer.setRenderTarget(heldTarget);
+    renderer.setMRT(heldMrt);
     if (firstFrame) {
       firstFrame = false;
       root.dataset.stage = "live";
     }
-    return { camSettled, offscreen };
   };
 
   let stopLoop: (() => void) | null = null;
@@ -963,19 +1259,59 @@ export const startStage = async ({
     );
   };
 
-  const frame = (): void => {
-    const now = performance.now();
-    const rawDt = (now - last) / 1000;
+  // The picture changes while the form moves or settles, while the camera glides or its pointer
+  // parallax eases, when the viewport changes, and when the page moves a canvas that is pinned to
+  // the viewport.
+  const needsDraw = (moving: boolean): boolean =>
+    firstFrame ||
+    refit ||
+    moving ||
+    !settled ||
+    Math.abs(pointer.sx) + Math.abs(pointer.sy) > 1e-3 ||
+    cam.dist !== drawn.dist ||
+    cam.az !== drawn.az ||
+    cam.elv !== drawn.elv ||
+    (box.pinX && cam.x !== drawn.x) ||
+    (box.pinY && cam.y !== drawn.y);
+
+  const shownReach = (): number => {
+    let reach = 0;
+    for (const entry of Object.values(forms)) {
+      if (entry.group.visible && entry.size !== null) {
+        reach = Math.max(reach, entry.size.reach);
+      }
+    }
+    return reach;
+  };
+
+  // Too slow at this resolution (sustained > 24 ms frames): step the pixel ratio down once.
+  const adaptPixelRatio = (rawDt: number): void => {
+    slowFrames =
+      rawDt > 0.024 && rawDt < 0.2
+        ? slowFrames + 1
+        : Math.max(0, slowFrames - 1);
+    if (slowFrames > 45 && pixelRatio > 1) {
+      pixelRatio = Math.max(1, pixelRatio * 0.75);
+      renderer.setPixelRatio(pixelRatio);
+      slowFrames = 0;
+    }
+  };
+
+  // A drawing frame: step the simulation by the time since the last one, then pose the camera and
+  // fit the canvas to what it will draw.
+  const advance = (
+    now: number,
+    moving: boolean,
+    still: boolean,
+    tracking: boolean
+  ): void => {
+    const rawDt = (now - lastDraw) / 1000;
     const dt = Math.min(0.05, rawDt);
-    last = now;
-    const moving = !stage.frozen;
-    const still = reducedMotion.matches;
+    lastDraw = now;
     if (moving) {
       simTime += dt;
     }
-
     stepTransitionAndLights(still, dt);
-
     const springSettled = stepUniformsAndSprings(
       U,
       stage,
@@ -985,6 +1321,7 @@ export const startStage = async ({
       dt
     );
     const formsSettled = stepForms(
+      THREE,
       forms,
       stage.form,
       still,
@@ -992,41 +1329,62 @@ export const startStage = async ({
       moving,
       dt
     );
-    const settled = springSettled && formsSettled && transitionPulse < 0.01;
+    settled = springSettled && formsSettled && transitionPulse < 0.01;
+    if (tracking) {
+      poseCamera(moving && !still, dt);
+      fitCanvas(shownReach());
+      refit = false;
+    }
+    adaptPixelRatio(rawDt);
+  };
+
+  const isOffscreen = (tracking: boolean): boolean =>
+    !tracking ||
+    placed.x + box.width < 0 ||
+    placed.x > width ||
+    placed.y + box.height < 0 ||
+    placed.y > height;
+
+  const frame = (): void => {
+    const now = performance.now();
+    const frameDt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+    const moving = !stage.frozen;
+    const still = reducedMotion.matches;
 
     const t = computeShotTarget(THREE, shots, camera, height, target);
-    const shotResult =
-      t === null
-        ? { camSettled: true, offscreen: true }
-        : renderShot(t, moving, still, now, dt);
+    const camSettled = t === null || trackShot(t, still, now, frameDt);
+    const due =
+      needsDraw(moving) &&
+      (!pace || spring.held || now - lastDraw >= AMBIENT_FRAME_MS);
+    if (due) {
+      advance(now, moving, still, t !== null);
+    }
+    placeCanvas();
+    // Off screen: nothing to draw until the page scrolls it back.
+    const offscreen = isOffscreen(t !== null);
+    if (due && !offscreen) {
+      draw();
+    }
 
     // The canvas keeps the last frame it was given, so a shot that leaves the screen in one frame
     // (End, a hash link) would stand behind the page while the loop sleeps: hide the canvas instead.
-    if (shotResult.offscreen !== canvasHidden) {
-      canvasHidden = shotResult.offscreen;
-      canvas.style.visibility = shotResult.offscreen ? "hidden" : "";
+    if (offscreen !== canvasHidden) {
+      canvasHidden = offscreen;
+      canvas.style.visibility = offscreen ? "hidden" : "";
     }
 
-    // Too slow at this resolution (sustained > 24 ms frames): step the pixel ratio down once.
-    slowFrames =
-      rawDt > 0.024 && rawDt < 0.2
-        ? slowFrames + 1
-        : Math.max(0, slowFrames - 1);
-    if (slowFrames > 45 && pixelRatio > 1) {
-      pixelRatio = Math.max(1, pixelRatio * 0.75);
-      renderer.setPixelRatio(pixelRatio);
-      renderer.setSize(width, height, false);
-      slowFrames = 0;
-    }
-
-    // Sleep when there is nothing to show, or when it is frozen and settled; scroll, input and the
-    // console wake it again.
+    // Sleep when there is nothing to show, or when it is frozen and settled and drawn; scroll,
+    // input and the console wake it again.
     if (
       now > awakeUntil &&
-      shotResult.camSettled &&
-      (shotResult.offscreen || (!moving && settled))
+      camSettled &&
+      (offscreen || (!moving && settled && !needsDraw(moving)))
     ) {
       stopLoop?.();
+    }
+    if (bench && due && cpuMs.length < 8192) {
+      cpuMs.push(performance.now() - now);
     }
   };
 
@@ -1037,7 +1395,8 @@ export const startStage = async ({
     }
     running = next;
     if (next) {
-      last = performance.now();
+      lastFrame = performance.now();
+      lastDraw = lastFrame - AMBIENT_FRAME_MS;
     }
     renderer.setAnimationLoop(next ? frame : null).catch(logStageError);
   };
@@ -1137,6 +1496,22 @@ export const startStage = async ({
     scheduleIdle(() => {
       compileTheRest().catch(logPrecompileError);
     });
+    if (bench) {
+      Reflect.set(globalThis, "stageBench", {
+        box,
+        cpuMs,
+        sizes: Object.fromEntries(
+          Object.entries(forms).map(([name, entry]) => [
+            name,
+            entry.size ?? measureForm(THREE, entry.group),
+          ])
+        ),
+        forms: Object.keys(forms),
+        renderer,
+        scene,
+        stage,
+      });
+    }
     return api;
   } catch (error) {
     api.dispose();

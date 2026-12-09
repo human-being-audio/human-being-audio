@@ -135,7 +135,7 @@ const octahedron: FormBuilder = ({
     float(0.65).add(U.hit.mul(0.75)).add(printIn(ring1Mat, solid))
   );
   const ring1 = new THREE.Mesh(
-    new THREE.TorusGeometry(1.12, 0.016, 12, 72),
+    new THREE.TorusGeometry(1.12, 0.016, 10, 192),
     ring1Mat
   );
   ring1.rotation.set(Math.PI * 0.42, 0.22, 0);
@@ -149,7 +149,7 @@ const octahedron: FormBuilder = ({
     float(0.6).add(U.open.mul(0.55)).add(printIn(ring2Mat, solid))
   );
   const ring2 = new THREE.Mesh(
-    new THREE.TorusGeometry(1.04, 0.014, 12, 72),
+    new THREE.TorusGeometry(1.04, 0.014, 10, 192),
     ring2Mat
   );
   ring2.rotation.set(Math.PI * 0.58, -0.26, 0.18);

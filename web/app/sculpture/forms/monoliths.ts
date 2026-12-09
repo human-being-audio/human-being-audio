@@ -49,7 +49,7 @@ const monoliths: FormBuilder = ({
   const cols = inner + outer;
   const count = cols * SL;
   // Scaled flat per slab, the unit box's rounding reads as a fine chamfer that catches the light.
-  const geo = new addons.RoundedBoxGeometry(1, 1, 1, 4, 0.16);
+  const geo = new addons.RoundedBoxGeometry(1, 1, 1, 2, 0.16);
   const wireGeo = new THREE.BoxGeometry(1, 1, 1);
 
   const cutAt = (

@@ -33,33 +33,38 @@ const triad: FormBuilder = ({
     mx_noise_float,
     mx_noise_vec3,
   } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+  const {
+    deform,
+    displace,
+    printIn,
+    filmThickness,
+    glassMaterial,
+    wireMaterial,
+  } = helpers;
   const cyan = vec3(0.22, 0.91, 1);
   const magenta = vec3(1, 0.36, 0.74);
   const amber = vec3(1, 0.7, 0.24);
 
   // Sines: a smooth body rippling with a single standing wave.
   const sineMat = glassMaterial({ roughness: 0.1 });
-  const ripple = sin(
-    positionGeometry.y
-      .mul(mix(float(10), float(26), U.formant))
-      .sub(U.time.mul(2.4))
-  ).mul(mix(float(0.012), float(0.032), U.open));
-  sineMat.positionNode = deform(positionLocal.add(normalLocal.mul(ripple)));
+  const sine = displace((p) =>
+    TSL.normalize(p).mul(
+      sin(
+        p.y.mul(mix(float(10), float(26), U.formant)).sub(U.time.mul(2.4))
+      ).mul(mix(float(0.012), float(0.032), U.open))
+    )
+  );
+  sineMat.positionNode = sine.shaded;
   sineMat.iridescenceThicknessNode = filmThickness(220, 760);
   sineMat.emissiveNode = cyan
     .mul(float(0.08).add(U.hit.mul(0.6)))
     .add(accent.mul(printIn(sineMat, solid).mul(1.6)));
-  const sines = new THREE.Mesh(
-    new THREE.SphereGeometry(0.34, 128, 96),
-    sineMat
-  );
+  const sines = new THREE.Mesh(new THREE.SphereGeometry(0.34, 96, 64), sineMat);
   const sinesWire = new THREE.Mesh(
     new THREE.SphereGeometry(0.34, 20, 12),
     wireMaterial(cyan, wireOpacity)
   );
-  sinesWire.material.positionNode = sineMat.positionNode;
+  sinesWire.material.positionNode = sine.position;
   sines.add(sinesWire);
 
   // Transients: spikes that punch out on every beat.
