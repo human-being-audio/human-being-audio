@@ -714,9 +714,10 @@ TEST_CASE("Env and Duck follow the sound as it is heard, the latency after it co
     addSine(s, 300.0, 0.5, onset);
     int rose = -1;
     for (int at = 0; at < total && rose < 0; at += block) {
-        e.process(p, tr, s.l.data() + at, s.r.data() + at, block);
+        const int n = std::min(block, total - at);
+        e.process(p, tr, s.l.data() + at, s.r.data() + at, n);
         if (e.telemetry().source[static_cast<std::size_t>(ModSource::env)] > 0.1f)
-            rose = at + block;
+            rose = at + n;
     }
     const int latency = e.telemetry().latency;
     INFO("Env rose by sample " << rose << "; the sound is heard from " << onset + latency);
@@ -742,7 +743,7 @@ TEST_CASE("A voice that changes places in a new voicing keeps sounding: Strum co
     addSine(s, kA4, 0.25);
     for (int at = 0; at < total; at += block) {
         p[ParamId::voicing] = at < change ? 1.0f : 0.0f;
-        e.process(p, tr, s.l.data() + at, s.r.data() + at, block);
+        e.process(p, tr, s.l.data() + at, s.r.data() + at, std::min(block, total - at));
     }
     const int heard = change + e.telemetry().latency;
     const double before = amplitudeAt(s.l, heard - frames(0.3), frames(0.2), kE5);
@@ -870,7 +871,7 @@ TEST_CASE("Tilt moves off 0 dB without a step: its filter was running, and its c
     addSine(s, 200.0, 0.5);
     for (int at = 0; at < total; at += block) {
         p[ParamId::tilt] = at < change ? 0.0f : 12.0f;
-        e.process(p, tr, s.l.data() + at, s.r.data() + at, block);
+        e.process(p, tr, s.l.data() + at, s.r.data() + at, std::min(block, total - at));
     }
     // A click is a jump in the slope: the second difference of a 200 Hz sine is tiny beside one.
     const auto bend = [&](int from, int to) {
