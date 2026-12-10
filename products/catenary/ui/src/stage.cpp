@@ -131,7 +131,8 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
                 [this, ci]() -> std::string {
                     static constexpr const char* kChords[6] = {"Note", "Min 7", "Min 9", "Sus 2", "Fifth", "Triad"};
                     if (ci == 0)
-                        return std::string("Audition chord, ") + kChords[std::clamp(touchChord_, 0, 5)];
+                        return std::string("Touch Play, ") + (flagOf(ctx_, ParamId::touchPlay) ? "on, " : "off, ") +
+                               kChords[std::clamp(touchChord_, 0, 5)];
                     if (ci == 1)
                         return heldTouch_ ? "Hold audition chord, on" : "Hold audition chord, off";
                     if (ci == 2)
@@ -169,11 +170,6 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
     }
 
     void tick() override {
-        if (heldTouch_ && !flagOf(ctx_, ParamId::touchPlay)) {
-            heldTouch_ = false;
-            ctx_.model.setTouchPlay(false, 48, touchChord_);
-            redraw();
-        }
         const auto& snap = ctx_.model.visuals();
         Key k;
         k.add(ctx_.model.wiredKey());
@@ -525,7 +521,7 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
             std::string lbl = c.label;
             if (i == 0) {
                 active = flagOf(ctx_, ParamId::touchPlay);
-                lbl = std::string("PLAY · ") + kChords[std::clamp(touchChord_, 0, 5)];
+                lbl = active ? (std::string("PLAY · ") + kChords[std::clamp(touchChord_, 0, 5)]) : "TOUCH OFF";
             } else if (i == 1) {
                 active = heldTouch_;
             } else if (i == 2) {
@@ -580,32 +576,39 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
     }
 
     void mouseMove(const visage::MouseEvent& e) override {
+        const int prevChip = hoverChip_;
+        const bool prevMorph = hoverMorph_;
         hoverChip_ = chipAt(e.position.x, e.position.y);
+        hoverMorph_ = (hoverChip_ < 0) && isInMorphRail(e.position.y);
+        if (hoverChip_ != prevChip || hoverMorph_ != prevMorph)
+            ctx_.leaveTip(*this);
         if (hoverChip_ == 0) {
             ctx_.hoverTip(
                 *this, static_cast<int>(ParamId::touchPlay),
-                "Enable Stage Touch Play and cycle audition chord voicing (Note, Min7, Min9, Sus2, 5th, Triad).");
+                "Toggle Touch Play: when on, dragging XY auditions notes. Wheel or Shift+click cycles chord.");
         } else if (hoverChip_ == 1) {
-            ctx_.hoverTip(*this, static_cast<int>(ParamId::touchPlay),
-                          "Hold the current audition chord so you can sculpt the chamber with both hands free.");
+            ctx_.hoverTip(
+                *this, -1,
+                "Latch audition chord hands-free while sculpting the XY chamber (independent of Touch Play).");
         } else if (hoverChip_ == 2) {
             ctx_.hoverTip(*this, static_cast<int>(ParamId::freeEgMode),
-                          "Arm live Free EG recording: drag across the Chamber to capture a looping 4-lane gesture.");
+                          "Arm live Free EG recording: drag across the Chamber to capture Lanes 1-2 (Pos & Force).");
         } else if (hoverChip_ == 3) {
             ctx_.hoverTip(*this, -1, "Click to bounce a stereo WAV stem, then drag WAV directly into your DAW.");
-        } else if (isInMorphRail(e.position.y)) {
+        } else if (hoverMorph_) {
             ctx_.hoverTip(
                 *this, static_cast<int>(ParamId::morph),
                 "1-gesture physical Morph sweeping dispersion, body material, VPM bite, and formant geometry.");
         } else {
-            ctx_.hoverTip(
-                *this, static_cast<int>(ParamId::excPos),
-                "Drag Chamber: X = Strike Position, Y = Force, Shift+X = Dispersion. Wheel cycles Waveguide model.");
+            ctx_.hoverTip(*this, static_cast<int>(ParamId::excPos),
+                          "XY Performance Pad: drag X = Strike Pos, Y = Force, Shift+X = Dispersion. Enable TOUCH to "
+                          "play notes.");
         }
     }
 
     void mouseExit(const visage::MouseEvent&) override {
         hoverChip_ = -1;
+        hoverMorph_ = false;
         ctx_.leaveTip(*this);
     }
 
@@ -616,7 +619,7 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
 
         const int chip = chipAt(e.position.x, e.position.y);
         if (chip >= 0) {
-            if (e.shouldTriggerPopup() && (chip == 0 || chip == 1)) {
+            if (e.shouldTriggerPopup() && chip == 0) {
                 hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::touchPlay), e.position);
                 return;
             }
@@ -626,6 +629,13 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
                 wavPressed_ = true;
                 wavDragged_ = false;
                 wavPressAt_ = e.position;
+                return;
+            }
+            if ((chip == 0 || chip == 1) && e.isShiftDown()) {
+                touchChord_ = (touchChord_ + 1) % 6;
+                if (heldTouch_)
+                    ctx_.model.setTouchPlay(true, 48, touchChord_);
+                redraw();
                 return;
             }
             activateChip(chip);
@@ -748,9 +758,10 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
             redraw();
             return;
         }
-        if (touching_ && !heldTouch_) {
+        if (touching_) {
             touching_ = false;
-            ctx_.model.setTouchPlay(false, 48, touchChord_);
+            if (!heldTouch_)
+                ctx_.model.setTouchPlay(false, 48, touchChord_);
         }
         if (draggingMorph_) {
             prevMorphChanged_ = std::abs(ctx_.model.get(ParamId::morph) - morphStartVal_) > 1.0e-5f;
@@ -780,7 +791,17 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
         if (std::abs(e.wheel_delta_y) < 1.0e-5f)
             return false;
         const float fine = e.isShiftDown() ? 0.25f : 1.0f;
-        if (isInMorphRail(e.position.y)) {
+        const int chip = chipAt(e.position.x, e.position.y);
+        if (chip == 0 || chip == 1) {
+            wheelAccum_ += e.wheel_delta_y;
+            const int steps = static_cast<int>(std::trunc(wheelAccum_));
+            if (steps != 0) {
+                wheelAccum_ -= static_cast<float>(steps);
+                touchChord_ = (touchChord_ + (steps % 6) + 6) % 6;
+                if (heldTouch_)
+                    ctx_.model.setTouchPlay(true, 48, touchChord_);
+            }
+        } else if (isInMorphRail(e.position.y)) {
             const float cur = ctx_.model.get(ParamId::morph);
             ctx_.model.beginNudge(ParamId::morph);
             ctx_.model.set(ParamId::morph, std::clamp(cur + e.wheel_delta_y * 0.04f * fine, 0.0f, 1.0f));
@@ -861,22 +882,16 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
 
     void activateChip(int chip) {
         if (chip == 0) {
-            if (!flagOf(ctx_, ParamId::touchPlay)) {
-                ctx_.model.begin(ParamId::touchPlay);
-                ctx_.model.set(ParamId::touchPlay, 1.0f);
-                ctx_.model.end(ParamId::touchPlay);
-            } else {
-                touchChord_ = (touchChord_ + 1) % 6;
+            const bool next = !flagOf(ctx_, ParamId::touchPlay);
+            ctx_.model.begin(ParamId::touchPlay);
+            ctx_.model.set(ParamId::touchPlay, next ? 1.0f : 0.0f);
+            ctx_.model.end(ParamId::touchPlay);
+            if (!next && touching_ && !heldTouch_) {
+                touching_ = false;
+                ctx_.model.setTouchPlay(false, 48, touchChord_);
             }
-            if (heldTouch_)
-                ctx_.model.setTouchPlay(true, 48, touchChord_);
             redraw();
         } else if (chip == 1) {
-            if (!heldTouch_ && !flagOf(ctx_, ParamId::touchPlay)) {
-                ctx_.model.begin(ParamId::touchPlay);
-                ctx_.model.set(ParamId::touchPlay, 1.0f);
-                ctx_.model.end(ParamId::touchPlay);
-            }
             heldTouch_ = !heldTouch_;
             ctx_.model.setTouchPlay(heldTouch_, 48, touchChord_);
             redraw();
@@ -960,6 +975,7 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
     std::array<std::unique_ptr<hba::kit::Hotspot>, 4> chipSpots_{};
     std::vector<hba::kit::Hotspot*> chipRow_{};
     int hoverChip_ = -1;
+    bool hoverMorph_ = false;
     int touchChord_ = 1; // Min7 default for instant lush playability!
     bool heldTouch_ = false;
     bool touching_ = false;

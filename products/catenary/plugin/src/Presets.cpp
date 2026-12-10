@@ -16,8 +16,8 @@ namespace {
 const juce::Identifier kPresetProp{"CatenaryPresetName"};
 
 int categoryOrder(const std::string& cat) {
-    static constexpr std::array<std::string_view, 7> kOrder{
-        "Init", "Techno", "Bass", "Keys", "Percussion", "Pads", "Leads",
+    static constexpr std::array<std::string_view, 8> kOrder{
+        "Init", "Techno", "Sequences", "Bass", "Keys", "Percussion", "Pads", "Leads",
     };
     return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), cat) - kOrder.begin());
 }

@@ -1783,6 +1783,27 @@
         ]
       },
       {
+        "category": "Sequences",
+        "presets": [
+          "Acid 1-Bar Squelch",
+          "Berlin 1-Bar Pulse",
+          "Berlin 4-Bar Morph Seq",
+          "Broken 2-Bar IDM Scatter",
+          "Catenary 2-Bar Shimmer Arp",
+          "Cathedral 4-Bar Choir Pulse",
+          "Chladni 4-Bar Bell Canon",
+          "Chrome 2-Bar Polyrhythm",
+          "Dub 2-Bar Chord Skank",
+          "Electro 2-Bar Reed Line",
+          "Euclidean 1-Bar Latex",
+          "Glass 2-Bar Marimba Run",
+          "Hypnotic 4-Bar Tunnel",
+          "Koto 1-Bar Arp",
+          "Neuro 2-Bar Talk Step",
+          "Neuro 4-Bar Reese Phrase"
+        ]
+      },
+      {
         "category": "Techno",
         "presets": [
           "Acid Lip Sequence",
@@ -1799,6 +1820,6 @@
       }
     ],
     "kind": "presets",
-    "total": 58
+    "total": 74
   }
 }

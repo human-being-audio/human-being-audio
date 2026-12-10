@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Single source of truth for Catenary's 58 factory preset macros and expressive matrix routes.
+"""Single source of truth for Catenary's 74 factory preset macros and expressive matrix routes.
 
 Every preset receives 8 uniquely tailored, single-word macro names (<= 9 letters, alpha-only)
 with level-compensated routes engineered so every macro moves the sound audibly across
@@ -34,6 +34,16 @@ SLOT_WORD_POOLS: dict[str, list[list[str]]] = {
         ["Vowel", "Throat", "Formant", "Talk", "Hollow", "Skirt"],
         ["Decay", "Tail", "Release", "Sustain", "Ring"],
         ["Dub", "Chamber", "Hall", "Tank", "Halo", "Space"],
+    ],
+    "Sequences": [
+        ["Filter", "Cutoff", "Tone", "Open", "Edge", "Focus"],
+        ["Morph", "Mutate", "Shift", "Warp", "Evolve", "Drive"],
+        ["Bite", "Vpm", "Fold", "Clang", "Snarl", "Grit"],
+        ["Stiff", "Wire", "Metal", "Tension", "Steel", "Spire"],
+        ["Body", "Melody", "Plate", "Wood", "Latex", "Bell"],
+        ["Vowel", "Throat", "Formant", "Talk", "Skirt", "Air"],
+        ["Groove", "Pulse", "Tight", "Snap", "Motion", "Gate"],
+        ["Dub", "Chamber", "Halo", "Space", "Hall", "Throw"],
     ],
     "Bass": [
         ["Open", "Filter", "Growl", "Squelch", "Tone", "Cutoff"],
@@ -105,6 +115,7 @@ PER_PRESET_TWEAKS: dict[str, dict[int, list[tuple[str, float]]]] = {
     },
     "12-bow-snarl-growl.json": {
         4: [("wgDispersion", 0.86), ("vpmFeedback", -0.58), ("outputGain", -0.08)],
+        5: [("wgLevel", -0.76), ("bodyLevel", 0.58), ("bodyTune", 0.48)],
     },
     "13-talking-formant-bass.json": {
         5: [("bodyTune", 0.42), ("bodyInharm", 0.82), ("bodyLevel", 0.56)],
@@ -175,6 +186,55 @@ PER_PRESET_TWEAKS: dict[str, dict[int, list[tuple[str, float]]]] = {
         7: [("ampSustain", -0.66), ("wgDecay", -0.58), ("wgDamp", 0.42)],
         8: [("tankMix", 0.56), ("tankGlide", -0.58), ("outputGain", -0.10)],
     },
+    "59-acid-1bar-squelch.json": {
+        4: [("wgDispersion", 0.84), ("vpmFeedback", 0.68), ("filtDrive", 0.54)],
+    },
+    "62-dub-2bar-chord-skank.json": {
+        1: [("filtCutoff", 0.58), ("wgDamp", -0.46), ("outputGain", -0.26)],
+        5: [("wgLevel", -0.66), ("bodyInharm", 0.78), ("bodyTilt", 0.72)],
+        7: [("motion", -0.78), ("wgDamp", 0.48), ("outputGain", -0.40)],
+    },
+    "63-neuro-2bar-talk-step.json": {
+        7: [("motion", -0.76), ("wgDamp", 0.48), ("outputGain", -0.06)],
+    },
+    "64-chrome-2bar-polyrhythm.json": {
+        4: [("wgDispersion", -0.76), ("filtRes", 0.52), ("outputGain", -0.22)],
+    },
+    "65-glass-2bar-marimba-run.json": {
+        3: [("vpmIndex", 0.70), ("vpmShape", 0.56), ("vpmDirect", 0.38)],
+        5: [("bodyTune", 0.34), ("bodyInharm", 0.74), ("outputGain", -0.14)],
+        7: [("motion", -0.76), ("wgDamp", 0.52), ("outputGain", -0.12)],
+    },
+    "66-electro-2bar-reed-line.json": {
+        7: [("motion", -0.78), ("wgDamp", 0.50), ("outputGain", -0.46)],
+    },
+    "67-broken-2bar-idm-scatter.json": {
+        2: [("morph", 0.68), ("excPos", 0.24), ("outputGain", -0.42)],
+        3: [("vpmRatio", -0.62), ("vpmShape", -0.54), ("outputGain", -0.24)],
+        4: [("wgDispersion", -0.76), ("wgDamp", 0.62), ("outputGain", -0.18)],
+        7: [("motion", -0.78), ("wgDamp", 0.50), ("outputGain", -0.16)],
+    },
+    "68-catenary-2bar-shimmer-arp.json": {
+        4: [("wgDispersion", 0.86), ("wgDamp", 0.70), ("vpmDirect", 0.48)],
+        7: [("motion", -0.76), ("wgDamp", 0.52), ("outputGain", -0.14)],
+    },
+    "70-berlin-4bar-morph-seq.json": {
+        4: [("wgDispersion", 0.82), ("vpmFeedback", 0.68), ("outputGain", -0.22)],
+        7: [("motion", -0.78), ("wgDamp", 0.48), ("outputGain", -0.46)],
+    },
+    "71-neuro-4bar-reese-phrase.json": {
+        5: [("bodyTune", 0.42), ("bodyInharm", 0.80), ("bodyLevel", 0.54)],
+        7: [("motion", -0.76), ("wgDamp", 0.48), ("outputGain", -0.06)],
+    },
+    "72-chladni-4bar-bell-canon.json": {
+        2: [("morph", 0.78), ("excPos", 0.26), ("outputGain", 0.14)],
+        4: [("wgDispersion", 0.86), ("wgDamp", 0.72), ("vpmDirect", 0.52)],
+        7: [("motion", -0.76), ("wgDamp", 0.48), ("outputGain", -0.12)],
+    },
+    "73-cathedral-4bar-choir-pulse.json": {
+        6: [("formantVowel", 0.82), ("formantShift", -0.48), ("outputGain", -0.28)],
+        7: [("motion", -0.76), ("wgDamp", 0.48), ("outputGain", -0.10)],
+    },
 }
 
 
@@ -197,7 +257,10 @@ def pick_macro_names(preset: dict) -> list[str]:
         if slot == 0 and filt_cut > 4200.0 and filt_model not in ("HP 24", "BP 24", "Notch", "Morph 12", "Bypass"):
             pool = DARKEN_WORDS
         elif slot == 6:
-            pool = SHORTEN_WORDS if (cat in ("Pads", "Leads", "Init") or amp_sus >= 0.50) else LENGTH_WORDS
+            if cat == "Sequences":
+                pool = list(pools[slot])
+            else:
+                pool = SHORTEN_WORDS if (cat in ("Pads", "Leads", "Init") or amp_sus >= 0.50) else LENGTH_WORDS
         elif slot == 7 and tank_mix > 0.42:
             pool = DRY_SPACE_WORDS
 
@@ -383,8 +446,14 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
             ("formantMix", 0.68),
         ]
 
-    # Macro 7: Acoustic Ring Decay / Envelope Shape
-    if cat in ("Pads", "Leads", "Init") or amp_sus >= 0.50:
+    # Macro 7: Acoustic Ring Decay / Envelope Shape (or Groove/Motion depth on Sequences, gain-matched for rest fill!)
+    if cat == "Sequences":
+        slot_routes[7] = [
+            ("motion", -0.78),
+            ("wgDamp", 0.48 if wg_damp < 0.45 else -0.44),
+            ("outputGain", -0.32),
+        ]
+    elif cat in ("Pads", "Leads", "Init") or amp_sus >= 0.50:
         slot_routes[7] = [
             ("ampSustain", -0.76),
             ("wgDecay", -0.68),

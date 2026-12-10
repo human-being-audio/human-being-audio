@@ -725,11 +725,11 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
       ],
       [
         "Playable Chladni stage, 4-lane Free EG & Glide Chamber",
-        "Drag directly across the 3D Catenary Waveguide and Chladni Plate, audition live chords with PLAY / HOLD / WAV stem drag-out, record and loop four Free EG gesture lanes alongside 1-gesture MORPH, and bloom through a 6-tap Early Room and ±12 st Hadamard Glide Tank.",
+        "Drag directly across the 3D Catenary Waveguide and Chladni Plate as an XY modulation pad (with optional TOUCH audition, HOLD chord latch and WAV stem drag-out), record and loop four Free EG gesture lanes alongside 1-gesture MORPH, and bloom through a 6-tap Early Room and ±12 st Hadamard Glide Tank.",
       ],
     ],
     credits:
-      "Includes 58 factory presets with eight level-compensated macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+      "Includes 74 factory presets with eight level-compensated macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
 };
 

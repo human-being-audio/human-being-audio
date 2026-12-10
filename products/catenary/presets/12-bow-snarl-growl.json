@@ -248,13 +248,13 @@
             "source": "Macro 5"
         },
         {
-            "amount": 0.56,
+            "amount": 0.58,
             "dest": "bodyLevel",
             "source": "Macro 5"
         },
         {
-            "amount": 0.78,
-            "dest": "bodyInharm",
+            "amount": 0.48,
+            "dest": "bodyTune",
             "source": "Macro 5"
         },
         {

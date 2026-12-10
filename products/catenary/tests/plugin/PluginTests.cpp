@@ -270,7 +270,7 @@ TEST_CASE("Catenary HostPrograms, Undo/Redo, A/B, dest groups, and partial state
     GuiSession s;
     auto& p = *s.proc;
     REQUIRE(p.getNumPrograms() == static_cast<int>(hba::product::programs.size()));
-    REQUIRE(p.getNumPrograms() >= 56);
+    REQUIRE(p.getNumPrograms() >= 74);
     CHECK(p.getProgramName(-1).isEmpty());
     CHECK(p.getProgramName(p.getNumPrograms()).isEmpty());
 

@@ -71,6 +71,10 @@ std::vector<NoteEvent> buildPhrase(const std::string& phrase, double sr, double 
             const float vel = (i % 3 == 0) ? 0.95f : ((i % 2 == 0) ? 0.78f : 0.60f);
             addNote(beats[i], 0.34, notes[i], vel);
         }
+    } else if (phrase == "seq" || phrase == "sequence") {
+        // Held 2-bar / 4-bar root notes so tempo-synced 1-, 2-, and 4-bar internal sequences groove in full!
+        addNote(0.0, 7.85, 48, 0.90f);
+        addNote(8.0, 7.85, 43, 0.88f);
     } else if (phrase == "lead") {
         // Expressive melodic solo line with overlapping legato glides and dynamic velocity.
         addNote(0.0, 1.15, 65, 0.88f);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Catenary's 58 curated factory presets and programs.txt, then apply assign_macros.py.
+"""Generate Catenary's 74 curated factory presets and programs.txt, then apply assign_macros.py.
 
 Every preset showcases Catenary's physical-modeling, VPM, and formant-exciter architecture:
 tri-layer Exciter A + VPM Exciter B + Clean Sub Anchor, 6 phase-compensated Dispersive Waveguide models,
@@ -144,6 +144,64 @@ SWELL_FREE = {
 }
 
 
+def pluck_seq(steps: list[float], tension: float = -0.62, floor: float = -0.95) -> list[list]:
+    """Build a <=64-point periodic rhythmic pluck envelope from step accents (0.0=rest, 0.2..1.0=hit)."""
+    n = len(steps)
+    pts: list[list] = []
+    in_rest = False
+    for i, acc in enumerate(steps):
+        x0 = round(i / n, 5)
+        if acc <= 0.0:
+            if not in_rest or i == 0:
+                pts.append([x0, round(floor, 3), 0.0, "hold"])
+                in_rest = True
+        else:
+            peak = round(max(-1.0, min(1.0, floor + (1.0 - floor) * acc)), 3)
+            x1 = round(min(0.999, (i + 0.86) / n), 5)
+            pts.append([x0, peak, round(tension, 3), "line"])
+            if x1 > x0 + 1e-4:
+                pts.append([x1, round(floor, 3), 0.0, "hold"])
+            in_rest = True
+    if not pts:
+        return [[0.0, floor, 0.0, "hold"]]
+    return pts[:64]
+
+
+def pitch_seq(semitones: list[float], max_semi: float = 12.0) -> list[list]:
+    """Build an exact quantized hold-step melodic sequence (y = st / max_semi)."""
+    n = len(semitones)
+    pts: list[list] = []
+    for i, st in enumerate(semitones):
+        x = round(i / n, 5)
+        y = round(max(-1.0, min(1.0, st / max_semi)), 4)
+        pts.append([x, y, 0.0, "hold"])
+    return pts[:64]
+
+
+def smooth_arc(vals: list[float], seg: str = "smooth") -> list[list]:
+    """Build a multi-bar evolving timbre/vowel/morph/dub-throw curve."""
+    n = len(vals)
+    return [[round(i / n, 5), round(max(-1.0, min(1.0, v)), 4), 0.0, seg] for i, v in enumerate(vals)][:64]
+
+
+def make_curves(l1=None, l2=None, l3=None, l4=None) -> dict:
+    return {
+        "lane1Curve": l1 if l1 is not None else DEFAULT_CURVES["lane1Curve"],
+        "lane2Curve": l2 if l2 is not None else DEFAULT_CURVES["lane2Curve"],
+        "lane3Curve": l3 if l3 is not None else DEFAULT_CURVES["lane3Curve"],
+        "lane4Curve": l4 if l4 is not None else DEFAULT_CURVES["lane4Curve"],
+    }
+
+
+def make_free(f1=None, f2=None, f3=None, f4=None) -> dict:
+    return {
+        "free1": f1 if f1 is not None else DEFAULT_FREE["free1"],
+        "free2": f2 if f2 is not None else DEFAULT_FREE["free2"],
+        "free3": f3 if f3 is not None else DEFAULT_FREE["free3"],
+        "free4": f4 if f4 is not None else DEFAULT_FREE["free4"],
+    }
+
+
 def r(src: str, dst: str, amt: float, via: str | None = None) -> dict:
     item = {"source": src, "dest": dst, "amount": round(amt, 4)}
     if via:
@@ -152,7 +210,7 @@ def r(src: str, dst: str, amt: float, via: str | None = None) -> dict:
 
 
 def p(filename: str, name: str, category: str, overrides: dict, extra_routes: list[dict] | None = None,
-      free_curves: dict | None = None) -> dict:
+      free_curves: dict | None = None, curves: dict | None = None) -> dict:
     params = dict(BASE)
     params.update(overrides)
     return {
@@ -163,7 +221,7 @@ def p(filename: str, name: str, category: str, overrides: dict, extra_routes: li
         "category": category,
         "params": params,
         "extra_routes": extra_routes or [],
-        "curves": DEFAULT_CURVES,
+        "curves": curves or DEFAULT_CURVES,
         "freeCurves": free_curves or DEFAULT_FREE,
     }
 
@@ -1209,6 +1267,410 @@ PRESETS = [
         r("Pressure", "wgDispersion", 0.38),
         r("Mod 1", "excPos", 0.22, via="Wheel"),
     ]),
+
+    # ---- 58..73: 1-Bar, 2-Bar & 4-Bar Tempo-Synced Physical Sequencer Grooves ----
+    p("58-berlin-1bar-pulse.json", "Berlin 1-Bar Pulse", "Sequences", {
+        "excModel": "Breath", "excForce": 0.84, "excPos": 0.26, "excHardness": 0.64, "excNoiseAmt": 0.28,
+        "excNoiseFreq": 2600.0, "excNoiseSkirt": 0.62, "vpmMode": "VPM Fold", "vpmRatio": 12.0, "vpmIndex": 0.36,
+        "vpmShape": 0.32, "vpmToRes": 0.74, "vpmDirect": 0.30, "subLevel": 0.28, "wgModel": "Open Bore",
+        "wgDecay": 1400.0, "wgDamp": 0.38, "wgDispersion": 0.26, "wgNonlin": 0.36, "resRouting": "Coupled",
+        "wgCoupling": 0.44, "bodyMaterial": "Hollow Wood", "bodyMorph": 0.28, "bodyDecay": 720.0, "bodyLevel": 0.74,
+        "formantMix": 0.42, "formantVowel": 0.46, "formantSkirt": 0.60, "filtModel": "Warm LP 24",
+        "filtCutoff": 1100.0, "filtRes": 0.38, "filtDrive": 0.30, "filtEnvAmt": 0.18,
+        "ampAttack": 3.0, "ampDecay": 600.0, "ampSustain": 0.94, "ampRelease": 320.0,
+        "roomMix": 0.24, "tankMix": 0.26, "tankSize": 0.62, "tankDecay": 0.68, "stereoWidth": 1.38,
+        "mod1On": True, "mod1Rate": "1 bar", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "1 bar", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+        "mod3On": True, "mod3Rate": "2 bars", "mod3Shape": "Sine", "mod3Mode": "Retrig",
+        "mod4On": True, "mod4Rate": "1 bar", "mod4Shape": "Custom", "mod4Mode": "Retrig",
+    }, [
+        r("Mod 1", "filtCutoff", 0.56),
+        r("Mod 1", "outputGain", 0.34),
+        r("Mod 2", "bodyTune", 0.50),
+        r("Mod 3", "formantVowel", 0.34),
+        r("Mod 4", "tankMix", 0.48),
+    ], make_free(), make_curves(
+        l1=pluck_seq([1.0, 0.0, 0.55, 0.85, 0.0, 0.70, 0.95, 0.40, 0.90, 0.0, 0.60, 0.80, 0.45, 0.95, 0.0, 0.65], -0.66),
+        l2=pitch_seq([0, 0, 7, 3, 0, 12, 7, 5, 0, 3, 7, 10, 7, 5, 3, 0], 12.0),
+        l4=smooth_arc([-0.9, -0.9, -0.9, -0.9, -0.9, -0.9, 0.95, 0.45], "smooth"),
+    )),
+
+    p("59-acid-1bar-squelch.json", "Acid 1-Bar Squelch", "Sequences", {
+        "excModel": "Breath", "excForce": 0.86, "excPos": 0.22, "excHardness": 0.72, "excNoiseAmt": 0.16,
+        "vpmMode": "Feedback Osc", "vpmRatio": 12.0, "vpmIndex": 0.48, "vpmFeedback": 0.42, "vpmShape": 0.48,
+        "vpmToRes": 0.78, "vpmDirect": 0.40, "subLevel": 0.46, "wgModel": "Brass Lip", "wgDecay": 1600.0,
+        "wgDamp": 0.34, "wgDispersion": 0.24, "wgNonlin": 0.58, "resRouting": "Parallel",
+        "bodyMaterial": "Stretched Latex", "bodyMorph": 0.34, "bodyDecay": 480.0, "bodyLevel": 0.54,
+        "formantMix": 0.26, "formantVowel": 0.24, "formantSkirt": 0.62, "filtModel": "Scream LP 18",
+        "filtCutoff": 620.0, "filtRes": 0.58, "filtDrive": 0.44, "filtEnvAmt": 0.20,
+        "ampAttack": 2.0, "ampDecay": 500.0, "ampSustain": 0.94, "ampRelease": 220.0,
+        "voiceMode": "Legato", "glideMs": 28.0, "roomMix": 0.16, "tankMix": 0.16, "tankDecay": 0.52,
+        "mod1On": True, "mod1Rate": "1 bar", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "1 bar", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+        "freeEgMode": "Loop", "freeEgLength": "1 Bar",
+    }, [
+        r("Mod 1", "filtCutoff", 0.64),
+        r("Mod 1", "outputGain", 0.30),
+        r("Mod 2", "bodyTune", 0.50),
+        r("Mod 2", "vpmRatio", 0.25),
+        r("Free 1", "filtRes", 0.24),
+    ], make_free(
+        f1=smooth_arc([-0.5, 0.4, -0.3, 0.85, -0.4, 0.5, 0.9, -0.2], "line"),
+    ), make_curves(
+        l1=pluck_seq([1.0, 0.45, 0.0, 0.92, 0.50, 0.0, 1.0, 0.60, 0.0, 0.88, 0.40, 0.96, 0.0, 0.72, 0.55, 0.85], -0.72),
+        l2=pitch_seq([0, 0, 12, 0, 3, 7, 12, 10, 0, 0, 7, 5, 3, 0, 10, 7], 12.0),
+    )),
+
+    p("60-euclidean-1bar-latex.json", "Euclidean 1-Bar Latex", "Sequences", {
+        "excModel": "Scrape", "excForce": 0.88, "excPos": 0.34, "excHardness": 0.74, "excNoiseAmt": 0.36,
+        "excNoiseFreq": 3800.0, "excNoiseSkirt": 0.72, "vpmMode": "VPM Fold", "vpmRatio": 14.0, "vpmIndex": 0.44,
+        "vpmShape": 0.52, "vpmToRes": 0.76, "vpmDirect": 0.30, "wgModel": "Open Bore", "wgDecay": 780.0,
+        "wgDamp": 0.34, "wgDispersion": 0.42, "wgNonlin": 0.48, "resRouting": "Coupled", "wgCoupling": 0.56,
+        "bodyMaterial": "Stretched Latex", "bodyMorph": 0.24, "bodyInharm": 0.26, "bodyDecay": 560.0, "bodyLevel": 0.84,
+        "formantMix": 0.44, "formantVowel": 0.36, "formantSkirt": 0.68, "filtModel": "Warm LP 24",
+        "filtCutoff": 1800.0, "filtRes": 0.36, "filtDrive": 0.30, "ampAttack": 2.0, "ampDecay": 500.0,
+        "ampSustain": 0.92, "ampRelease": 260.0, "roomMix": 0.24, "tankMix": 0.22, "tankSize": 0.44,
+        "tankDecay": 0.54, "stereoWidth": 1.42,
+        "mod1On": True, "mod1Rate": "1 bar", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "1 bar", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+        "freeEgMode": "Ping-Pong", "freeEgLength": "3/2 Bar",
+    }, [
+        r("Mod 1", "filtCutoff", 0.54),
+        r("Mod 1", "outputGain", 0.36),
+        r("Mod 2", "bodyInharm", 0.52),
+        r("Mod 2", "bodyTune", 0.50),
+        r("Free 1", "excPos", 0.48),
+    ], RHYTHMIC_FREE, make_curves(
+        # 5-over-16 + ghost Euclidean club pulse
+        l1=pluck_seq([1.0, 0.0, 0.0, 0.90, 0.0, 0.45, 0.95, 0.0, 0.0, 0.88, 0.0, 0.50, 0.96, 0.0, 0.68, 0.0], -0.74),
+        l2=pitch_seq([0, 0, 0, 7, 7, 5, 12, 12, 12, 3, 3, 5, 10, 10, 7, 0], 12.0),
+    )),
+
+    p("61-koto-1bar-arp.json", "Koto 1-Bar Arp", "Sequences", {
+        "excModel": "Bow", "excForce": 0.78, "excPos": 0.16, "excHardness": 0.76, "excNoiseAmt": 0.22,
+        "excNoiseFreq": 5200.0, "vpmMode": "Cross Phase", "vpmRatio": 12.0, "vpmIndex": 0.32, "vpmShape": 0.26,
+        "vpmToRes": 0.70, "vpmDirect": 0.32, "wgModel": "Pluck String", "wgDecay": 2200.0, "wgDamp": 0.28,
+        "wgDispersion": 0.48, "wgNonlin": 0.24, "resRouting": "Coupled", "wgCoupling": 0.38,
+        "bodyMaterial": "Quartz Rod", "bodyMorph": 0.26, "bodyInharm": 0.08, "bodyDecay": 1400.0, "bodyTilt": 0.22,
+        "bodyLevel": 0.80, "formantMix": 0.24, "formantVowel": 0.22, "formantSkirt": 0.48,
+        "filtModel": "Clean LP 24", "filtCutoff": 3200.0, "filtRes": 0.24, "filtDrive": 0.14,
+        "ampAttack": 2.0, "ampDecay": 700.0, "ampSustain": 0.92, "ampRelease": 460.0,
+        "roomMix": 0.28, "tankMix": 0.32, "tankSize": 0.60, "tankDecay": 0.64, "tankGlide": 12.0,
+        "stereoWidth": 1.44,
+        "mod1On": True, "mod1Rate": "1 bar", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "1 bar", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+    }, [
+        r("Mod 1", "filtCutoff", 0.48),
+        r("Mod 1", "outputGain", 0.32),
+        r("Mod 2", "bodyTune", 0.50),
+        r("Velocity", "wgDispersion", 0.28),
+    ], make_free(), make_curves(
+        l1=pluck_seq([1.0, 0.72, 0.90, 0.64, 0.96, 0.70, 0.86, 0.76], -0.60),
+        l2=pitch_seq([0, 2, 5, 7, 10, 12, 7, 5], 12.0),
+    )),
+
+    p("62-dub-2bar-chord-skank.json", "Dub 2-Bar Chord Skank", "Sequences", {
+        "excModel": "Breath", "excForce": 0.78, "excPos": 0.34, "excHardness": 0.54, "excNoiseAmt": 0.32,
+        "excNoiseFreq": 2000.0, "excNoiseSkirt": 0.56, "vpmMode": "VPM Fold", "vpmRatio": 12.0, "vpmIndex": 0.30,
+        "vpmShape": 0.24, "vpmToRes": 0.66, "vpmDirect": 0.28, "wgModel": "Open Bore", "wgDecay": 1800.0,
+        "wgDamp": 0.44, "wgDispersion": 0.22, "wgNonlin": 0.32, "resRouting": "Coupled", "wgCoupling": 0.46,
+        "bodyMaterial": "Hollow Wood", "bodyMorph": 0.38, "bodyDecay": 1150.0, "bodyLevel": 0.74,
+        "formantMix": 0.46, "formantVowel": 0.60, "formantShift": -3.0, "formantSkirt": 0.56,
+        "filtModel": "Warm LP 24", "filtCutoff": 980.0, "filtRes": 0.36, "filtDrive": 0.26,
+        "ampAttack": 4.0, "ampDecay": 700.0, "ampSustain": 0.94, "ampRelease": 640.0,
+        "roomMix": 0.30, "tankMix": 0.34, "tankSize": 0.78, "tankDecay": 0.78, "tankGlide": 7.0,
+        "tankDamp": 0.50, "stereoWidth": 1.48,
+        "mod1On": True, "mod1Rate": "2 bars", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "2 bars", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+        "mod3On": True, "mod3Rate": "4 bars", "mod3Shape": "Sine", "mod3Mode": "Retrig",
+    }, [
+        r("Mod 1", "filtCutoff", 0.58),
+        r("Mod 1", "outputGain", 0.36),
+        r("Mod 2", "tankMix", 0.56),
+        r("Mod 3", "formantVowel", 0.42),
+    ], make_free(), make_curves(
+        # 2-bar dub offbeat chord stabs (16 eighth-note slots across 2 bars)
+        l1=pluck_seq([0.0, 0.95, 0.0, 0.65, 0.0, 0.92, 0.55, 0.0, 0.0, 0.98, 0.0, 0.72, 0.0, 0.90, 0.0, 0.82], -0.68),
+        l2=smooth_arc([-0.8, -0.8, -0.6, -0.8, -0.8, -0.5, 0.2, -0.7, -0.8, -0.7, -0.6, -0.8, -0.5, 0.95, 0.85, 0.2], "smooth"),
+    )),
+
+    p("63-neuro-2bar-talk-step.json", "Neuro 2-Bar Talk Step", "Sequences", {
+        "excModel": "Bow", "excForce": 0.86, "excPos": 0.24, "excHardness": 0.68, "excNoiseAmt": 0.22,
+        "vpmMode": "VPM Fold", "vpmRatio": 0.0, "vpmIndex": 0.50, "vpmFeedback": 0.38, "vpmShape": 0.50,
+        "vpmToRes": 0.76, "vpmDirect": 0.48, "subLevel": 0.62, "subOctave": "-1 Oct", "subWarmth": 0.30,
+        "wgModel": "Bowed String", "wgDecay": 2800.0, "wgDamp": 0.30, "wgDispersion": 0.34, "wgNonlin": 0.62,
+        "resRouting": "Coupled", "wgCoupling": 0.44, "bodyMaterial": "Steel Sheet", "bodyMorph": 0.30,
+        "bodyDecay": 820.0, "bodyLevel": 0.58, "formantMix": 0.78, "formantVowel": 0.16, "formantShift": -3.0,
+        "formantSkirt": 0.78, "filtModel": "Warm LP 24", "filtCutoff": 1450.0, "filtRes": 0.36, "filtDrive": 0.44,
+        "ampAttack": 4.0, "ampDecay": 700.0, "ampSustain": 0.95, "ampRelease": 260.0, "voiceMode": "Legato",
+        "glideMs": 34.0, "unisonVoices": "3", "unisonDetune": 0.28, "roomMix": 0.14, "tankMix": 0.10,
+        "stereoWidth": 1.38,
+        "mod1On": True, "mod1Rate": "2 bars", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "2 bars", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+        "mod3On": True, "mod3Rate": "2 bars", "mod3Shape": "Custom", "mod3Mode": "Retrig",
+    }, [
+        r("Mod 1", "filtCutoff", 0.54),
+        r("Mod 1", "vpmIndex", 0.40),
+        r("Mod 2", "formantVowel", 0.68),
+        r("Mod 3", "formantShift", 0.42),
+    ], make_free(), make_curves(
+        l1=pluck_seq([1.0, 0.0, 0.75, 0.90, 0.0, 0.85, 0.55, 0.95, 0.80, 0.0, 0.95, 0.60, 0.92, 0.78, 0.0, 1.0], -0.50),
+        l2=smooth_arc([-0.8, 0.6, -0.3, 0.9, 0.2, -0.7, 0.8, -0.4, 0.5, -0.8, 0.95, 0.1, -0.6, 0.7, -0.2, 0.85], "smooth"),
+        l3=smooth_arc([-0.4, 0.3, 0.6, -0.2, -0.6, 0.5, 0.8, -0.3], "line"),
+    )),
+
+    p("64-chrome-2bar-polyrhythm.json", "Chrome 2-Bar Polyrhythm", "Sequences", {
+        "excModel": "Scrape", "excForce": 0.86, "excPos": 0.22, "excHardness": 0.80, "excNoiseAmt": 0.34,
+        "excNoiseFreq": 5200.0, "excNoiseSkirt": 0.74, "vpmMode": "Ring Sync", "vpmRatio": 14.0, "vpmIndex": 0.48,
+        "vpmShape": 0.44, "vpmToRes": 0.76, "vpmDirect": 0.36, "wgModel": "Metal Tube", "wgDecay": 1500.0,
+        "wgDamp": 0.26, "wgDispersion": 0.52, "wgNonlin": 0.42, "resRouting": "Coupled", "wgCoupling": -0.50,
+        "bodyMaterial": "Chladni Plate", "bodyMorph": 0.38, "bodyInharm": 0.22, "bodyDecay": 980.0, "bodyLevel": 0.78,
+        "formantMix": 0.44, "formantVowel": 0.64, "formantSkirt": 0.68, "filtModel": "Morph 12",
+        "filtCutoff": 1900.0, "filtRes": 0.36, "filtDrive": 0.18, "ampAttack": 2.0, "ampDecay": 600.0,
+        "ampSustain": 0.92, "ampRelease": 320.0, "roomMix": 0.24, "tankMix": 0.28, "tankSize": 0.58,
+        "tankDecay": 0.62, "stereoWidth": 1.46,
+        "mod1On": True, "mod1Rate": "2 bars", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "2 bars", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+        "freeEgMode": "Ping-Pong", "freeEgLength": "3/2 Bar",
+    }, [
+        r("Mod 1", "filtCutoff", 0.52),
+        r("Mod 1", "outputGain", 0.34),
+        r("Mod 2", "vpmRatio", 0.42),
+        r("Free 1", "excPos", 0.46),
+        r("Free 3", "morph", 0.54),
+    ], RHYTHMIC_FREE, make_curves(
+        l1=pluck_seq([1.0, 0.0, 0.65, 0.92, 0.0, 0.78, 0.0, 0.96, 0.55, 0.0, 0.88, 0.0, 0.94, 0.60, 0.85, 0.0], -0.68),
+        l2=pitch_seq([0, 7, 12, 5, 0, 12, 7, 10, 3, 7, 12, 14, 7, 5, 3, 0], 14.0),
+    )),
+
+    p("65-glass-2bar-marimba-run.json", "Glass 2-Bar Marimba Run", "Sequences", {
+        "excModel": "Bow", "excForce": 0.78, "excPos": 0.32, "excHardness": 0.64, "excNoiseAmt": 0.18,
+        "vpmMode": "Cross Phase", "vpmRatio": 12.0, "vpmIndex": 0.26, "vpmShape": 0.18, "vpmToRes": 0.64,
+        "vpmDirect": 0.26, "wgModel": "Pluck String", "wgDecay": 1800.0, "wgDamp": 0.34, "wgDispersion": 0.22,
+        "wgNonlin": 0.18, "resRouting": "Parallel", "bodyMaterial": "Marimba Bar", "bodyMorph": 0.34,
+        "bodyInharm": 0.04, "bodyDecay": 1450.0, "bodyTilt": 0.18, "bodyLevel": 0.88, "formantMix": 0.24,
+        "formantVowel": 0.26, "formantSkirt": 0.44, "filtModel": "Clean LP 24", "filtCutoff": 3400.0,
+        "filtRes": 0.18, "filtDrive": 0.12, "ampAttack": 2.0, "ampDecay": 700.0, "ampSustain": 0.92,
+        "ampRelease": 460.0, "roomMix": 0.28, "tankMix": 0.28, "tankSize": 0.56, "tankDecay": 0.60,
+        "stereoWidth": 1.38,
+        "mod1On": True, "mod1Rate": "2 bars", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "2 bars", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+    }, [
+        r("Mod 1", "filtCutoff", 0.46),
+        r("Mod 1", "outputGain", 0.30),
+        r("Mod 2", "bodyTune", 0.5833),
+        r("Wheel", "morph", 0.68),
+    ], make_free(), make_curves(
+        # 2-bar luminous minor-9th marimba & glass run (16 eighth-note melodic steps)
+        l1=pluck_seq([1.0, 0.76, 0.88, 0.72, 0.96, 0.78, 0.86, 0.70, 0.98, 0.74, 0.90, 0.80, 0.94, 0.72, 0.84, 0.68], -0.58),
+        l2=pitch_seq([0, 3, 7, 10, 14, 10, 7, 3, 0, 5, 7, 12, 10, 7, 5, 3], 14.0),
+    )),
+
+    p("66-electro-2bar-reed-line.json", "Electro 2-Bar Reed Line", "Sequences", {
+        "excModel": "Breath", "excForce": 0.86, "excPos": 0.24, "excHardness": 0.70, "excNoiseAmt": 0.22,
+        "vpmMode": "Ring Sync", "vpmRatio": 12.0, "vpmIndex": 0.50, "vpmFeedback": 0.34, "vpmShape": 0.48,
+        "vpmToRes": 0.74, "vpmDirect": 0.40, "subLevel": 0.44, "wgModel": "Single Reed", "wgDecay": 1600.0,
+        "wgDamp": 0.34, "wgDispersion": 0.26, "wgNonlin": 0.54, "resRouting": "Series",
+        "bodyMaterial": "Hollow Wood", "bodyMorph": 0.28, "bodyDecay": 680.0, "bodyLevel": 0.66,
+        "formantMix": 0.40, "formantVowel": 0.30, "formantSkirt": 0.66, "filtModel": "Scream LP 18",
+        "filtCutoff": 1050.0, "filtRes": 0.48, "filtDrive": 0.38, "ampAttack": 2.0, "ampDecay": 500.0,
+        "ampSustain": 0.94, "ampRelease": 240.0, "voiceMode": "Legato", "glideMs": 24.0,
+        "roomMix": 0.18, "tankMix": 0.18, "tankDecay": 0.50, "stereoWidth": 1.32,
+        "mod1On": True, "mod1Rate": "2 bars", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "2 bars", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+        "mod3On": True, "mod3Rate": "2 bars", "mod3Shape": "Triangle", "mod3Mode": "Retrig",
+    }, [
+        r("Mod 1", "filtCutoff", 0.58),
+        r("Mod 1", "outputGain", 0.32),
+        r("Mod 2", "bodyTune", 0.50),
+        r("Mod 3", "formantShift", 0.34),
+    ], make_free(), make_curves(
+        l1=pluck_seq([1.0, 0.0, 0.85, 0.50, 0.0, 0.92, 0.78, 0.0, 0.96, 0.0, 0.80, 0.0, 0.90, 0.60, 0.88, 0.45], -0.66),
+        l2=pitch_seq([0, 0, 0, 3, 3, 7, 10, 10, 0, 0, 5, 5, 7, 12, 10, 7], 12.0),
+    )),
+
+    p("67-broken-2bar-idm-scatter.json", "Broken 2-Bar IDM Scatter", "Sequences", {
+        "excModel": "Scrape", "excForce": 0.90, "excPos": 0.18, "excHardness": 0.84, "excNoiseAmt": 0.42,
+        "excNoiseFreq": 6200.0, "excNoiseSkirt": 0.78, "vpmMode": "Ring Sync", "vpmRatio": 19.0, "vpmIndex": 0.54,
+        "vpmShape": 0.54, "vpmToRes": 0.78, "vpmDirect": 0.34, "wgModel": "Metal Tube", "wgDecay": 1100.0,
+        "wgDamp": 0.22, "wgDispersion": 0.64, "wgNonlin": 0.50, "resRouting": "Coupled", "wgCoupling": 0.66,
+        "bodyMaterial": "Steel Sheet", "bodyMorph": 0.36, "bodyInharm": 0.38, "bodyDecay": 840.0, "bodyTilt": 0.34,
+        "bodyLevel": 0.86, "formantMix": 0.48, "formantVowel": 0.80, "formantSkirt": 0.72,
+        "filtModel": "Clean LP 24", "filtCutoff": 3200.0, "filtRes": 0.36, "filtDrive": 0.28,
+        "ampAttack": 1.5, "ampDecay": 500.0, "ampSustain": 0.92, "ampRelease": 320.0,
+        "roomMix": 0.26, "tankMix": 0.26, "tankSize": 0.50, "tankDecay": 0.58, "stereoWidth": 1.48,
+        "mod1On": True, "mod1Rate": "2 bars", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "2 bars", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+        "freeEgMode": "Loop", "freeEgLength": "2 Bars",
+    }, [
+        r("Mod 1", "filtCutoff", 0.56),
+        r("Mod 1", "outputGain", 0.38),
+        r("Mod 2", "bodyTune", 0.50),
+        r("Free 1", "wgDispersion", 0.44),
+        r("Free 4", "formantVowel", 0.52),
+    ], RHYTHMIC_FREE, make_curves(
+        # 2-bar broken IDM stutter & ratchet pattern (24-step syncopation <= 48 pts)
+        l1=pluck_seq([1.0, 0.70, 0.0, 0.92, 0.0, 0.0, 0.85, 0.96, 0.60, 0.0, 0.88, 0.0,
+                      0.95, 0.0, 0.75, 0.92, 0.84, 0.0, 0.0, 0.98, 0.68, 0.86, 0.0, 0.55], -0.76),
+        l2=pitch_seq([0, 12, 0, 7, 7, 3, 10, 12, 5, 0, 7, 0, 12, 5, 3, 10, 7, 0, 0, 12, 7, 5, 3, 0], 12.0),
+    )),
+
+    p("68-catenary-2bar-shimmer-arp.json", "Catenary 2-Bar Shimmer Arp", "Sequences", {
+        "excModel": "Bow", "excForce": 0.78, "excPos": 0.26, "excHardness": 0.64, "excNoiseAmt": 0.20,
+        "excNoiseFreq": 4400.0, "vpmMode": "Cross Phase", "vpmRatio": 12.0, "vpmIndex": 0.32, "vpmShape": 0.26,
+        "vpmToRes": 0.68, "vpmDirect": 0.30, "wgModel": "Pluck String", "wgDecay": 2800.0, "wgDamp": 0.28,
+        "wgDispersion": 0.32, "wgNonlin": 0.22, "resRouting": "Coupled", "wgCoupling": 0.42,
+        "bodyMaterial": "Glass Plate", "bodyMorph": 0.30, "bodyInharm": 0.06, "bodyDecay": 2100.0, "bodyTilt": 0.22,
+        "bodyLevel": 0.78, "formantMix": 0.34, "formantVowel": 0.30, "formantSkirt": 0.52,
+        "filtModel": "Warm LP 24", "filtCutoff": 3600.0, "filtRes": 0.24, "filtDrive": 0.16,
+        "ampAttack": 3.0, "ampDecay": 800.0, "ampSustain": 0.94, "ampRelease": 720.0,
+        "unisonVoices": "2", "unisonDetune": 0.16, "roomMix": 0.26, "tankMix": 0.36, "tankSize": 0.68,
+        "tankDecay": 0.72, "tankGlide": 12.0, "stereoWidth": 1.46,
+        "mod1On": True, "mod1Rate": "2 bars", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "2 bars", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+        "mod3On": True, "mod3Rate": "2 bars", "mod3Shape": "Sine", "mod3Mode": "Retrig",
+    }, [
+        r("Mod 1", "filtCutoff", 0.48),
+        r("Mod 1", "outputGain", 0.28),
+        r("Mod 2", "bodyTune", 0.50),
+        r("Mod 3", "tankGlide", 0.45),
+    ], make_free(), make_curves(
+        l1=pluck_seq([1.0, 0.70, 0.90, 0.62, 0.95, 0.75, 0.85, 0.66, 0.98, 0.72, 0.88, 0.68, 0.94, 0.80, 0.74, 0.60], -0.56),
+        l2=pitch_seq([0, 7, 10, 12, 7, 3, 10, 7, 0, 5, 7, 12, 10, 7, 3, 5], 12.0),
+    )),
+
+    p("69-hypnotic-4bar-tunnel.json", "Hypnotic 4-Bar Tunnel", "Sequences", {
+        "excModel": "Breath", "excForce": 0.84, "excPos": 0.28, "excHardness": 0.62, "excNoiseAmt": 0.30,
+        "excNoiseFreq": 2800.0, "excNoiseSkirt": 0.64, "vpmMode": "VPM Fold", "vpmRatio": 7.0, "vpmIndex": 0.38,
+        "vpmShape": 0.36, "vpmToRes": 0.74, "vpmDirect": 0.30, "subLevel": 0.32, "wgModel": "Open Bore",
+        "wgDecay": 1600.0, "wgDamp": 0.36, "wgDispersion": 0.30, "wgNonlin": 0.40, "resRouting": "Coupled",
+        "wgCoupling": 0.48, "bodyMaterial": "Chladni Plate", "bodyMorph": 0.30, "bodyDecay": 920.0, "bodyLevel": 0.74,
+        "formantMix": 0.42, "formantVowel": 0.44, "formantSkirt": 0.60, "filtModel": "Warm LP 24",
+        "filtCutoff": 1050.0, "filtRes": 0.40, "filtDrive": 0.30, "ampAttack": 3.0, "ampDecay": 600.0,
+        "ampSustain": 0.95, "ampRelease": 480.0, "roomMix": 0.26, "tankMix": 0.24, "tankSize": 0.72,
+        "tankDecay": 0.74, "tankGlide": 5.0, "stereoWidth": 1.44,
+        "mod1On": True, "mod1Rate": "1 bar", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "4 bars", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+        "mod3On": True, "mod3Rate": "4 bars", "mod3Shape": "Custom", "mod3Mode": "Retrig",
+        "freeEgMode": "Loop", "freeEgLength": "4 Bars",
+    }, [
+        r("Mod 1", "filtCutoff", 0.54),
+        r("Mod 1", "outputGain", 0.32),
+        r("Mod 2", "morph", 0.72),
+        r("Mod 3", "tankMix", 0.52),
+        r("Free 1", "bodyTune", 0.50),
+    ], make_free(
+        f1=pitch_seq([0, 0, 7, 7, 3, 3, 5, 5, 0, 0, 10, 10, 7, 5, 3, 12], 12.0),
+    ), make_curves(
+        l1=pluck_seq([1.0, 0.50, 0.85, 0.0, 0.92, 0.45, 0.80, 0.60, 0.96, 0.0, 0.78, 0.52, 0.90, 0.68, 0.0, 0.75], -0.68),
+        # 4-bar rising tension arc: builds across bars 1..3, peaks & releases bar 4!
+        l2=smooth_arc([-0.9, -0.6, -0.3, 0.0, 0.25, 0.55, 0.92, 0.35], "smooth"),
+        l3=smooth_arc([-0.9, -0.9, -0.8, -0.7, -0.5, -0.2, 0.95, 0.65], "smooth"),
+    )),
+
+    p("70-berlin-4bar-morph-seq.json", "Berlin 4-Bar Morph Seq", "Sequences", {
+        "excModel": "Scrape", "excForce": 0.84, "excPos": 0.30, "excHardness": 0.70, "excNoiseAmt": 0.38,
+        "excNoiseFreq": 3400.0, "excNoiseSkirt": 0.70, "vpmMode": "Ring Sync", "vpmRatio": 12.0, "vpmIndex": 0.44,
+        "vpmShape": 0.42, "vpmToRes": 0.72, "vpmDirect": 0.34, "wgModel": "Metal Tube", "wgDecay": 1700.0,
+        "wgDamp": 0.34, "wgDispersion": 0.40, "wgNonlin": 0.44, "resRouting": "Coupled", "wgCoupling": -0.44,
+        "bodyMaterial": "Hollow Wood", "bodyMorph": 0.36, "bodyDecay": 950.0, "bodyLevel": 0.76,
+        "formantMix": 0.46, "formantVowel": 0.52, "formantSkirt": 0.64, "filtModel": "Morph 12",
+        "filtCutoff": 1750.0, "filtRes": 0.38, "filtDrive": 0.16, "ampAttack": 2.0, "ampDecay": 600.0,
+        "ampSustain": 0.94, "ampRelease": 380.0, "roomMix": 0.26, "tankMix": 0.28, "tankSize": 0.66,
+        "tankDecay": 0.68, "stereoWidth": 1.44,
+        "mod1On": True, "mod1Rate": "2 bars", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "4 bars", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+        "mod3On": True, "mod3Rate": "4 bars", "mod3Shape": "Custom", "mod3Mode": "Retrig",
+    }, [
+        r("Mod 1", "filtCutoff", 0.50),
+        r("Mod 1", "outputGain", 0.34),
+        r("Mod 2", "morph", 0.74),
+        r("Mod 3", "bodyTune", 0.50),
+        r("Mod 3", "formantVowel", 0.44),
+    ], make_free(), make_curves(
+        l1=pluck_seq([1.0, 0.0, 0.80, 0.55, 0.92, 0.0, 0.72, 0.88, 0.0, 0.95, 0.60, 0.82, 0.0, 0.90, 0.74, 0.50], -0.66),
+        # 4 distinct timbral sections across 4 bars
+        l2=smooth_arc([-0.85, -0.5, 0.1, 0.45, 0.85, 0.95, 0.35, -0.4], "smooth"),
+        l3=pitch_seq([0, 0, 7, 7, 3, 3, 10, 10, 0, 5, 7, 12, 10, 7, 5, 3], 12.0),
+    )),
+
+    p("71-neuro-4bar-reese-phrase.json", "Neuro 4-Bar Reese Phrase", "Sequences", {
+        "excModel": "Bow", "excForce": 0.88, "excPos": 0.22, "excHardness": 0.72, "excNoiseAmt": 0.24,
+        "vpmMode": "Feedback Osc", "vpmRatio": 0.0, "vpmIndex": 0.52, "vpmFeedback": 0.46, "vpmShape": 0.52,
+        "vpmToRes": 0.78, "vpmDirect": 0.48, "subLevel": 0.64, "subOctave": "-1 Oct", "subWarmth": 0.32,
+        "wgModel": "Bowed String", "wgDecay": 3000.0, "wgDamp": 0.28, "wgDispersion": 0.38, "wgNonlin": 0.66,
+        "resRouting": "Coupled", "wgCoupling": 0.46, "bodyMaterial": "Steel Sheet", "bodyMorph": 0.34,
+        "bodyDecay": 880.0, "bodyLevel": 0.56, "formantMix": 0.76, "formantVowel": 0.20, "formantShift": -4.0,
+        "formantSkirt": 0.78, "filtModel": "Scream LP 18", "filtCutoff": 1250.0, "filtRes": 0.40, "filtDrive": 0.46,
+        "ampAttack": 4.0, "ampDecay": 800.0, "ampSustain": 0.96, "ampRelease": 280.0, "voiceMode": "Legato",
+        "glideMs": 38.0, "unisonVoices": "3", "unisonDetune": 0.30, "roomMix": 0.14, "tankMix": 0.10,
+        "stereoWidth": 1.40,
+        "mod1On": True, "mod1Rate": "4 bars", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "4 bars", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+        "mod3On": True, "mod3Rate": "2 bars", "mod3Shape": "Custom", "mod3Mode": "Retrig",
+    }, [
+        r("Mod 1", "filtCutoff", 0.56),
+        r("Mod 1", "vpmIndex", 0.42),
+        r("Mod 2", "formantVowel", 0.72),
+        r("Mod 2", "formantShift", 0.40),
+        r("Mod 3", "wgNonlin", 0.38),
+    ], make_free(), make_curves(
+        # Full 4-bar DnB/Neuro phrase with call, response, half-bar breather & bar-4 rip!
+        l1=pluck_seq([1.0, 0.70, 0.90, 0.0, 0.85, 0.95, 0.65, 0.0, 0.92, 0.75, 0.0, 0.98, 0.80, 0.94, 1.0, 0.85], -0.45),
+        l2=smooth_arc([-0.8, 0.5, -0.4, 0.9, 0.2, -0.7, 0.8, 0.3, -0.9, 0.6, 0.95, -0.3, 0.7, -0.6, 0.95, 0.1], "smooth"),
+        l3=smooth_arc([-0.4, 0.5, -0.2, 0.9, -0.5, 0.4, 0.85, 0.95], "line"),
+    )),
+
+    p("72-chladni-4bar-bell-canon.json", "Chladni 4-Bar Bell Canon", "Sequences", {
+        "excModel": "Bow", "excForce": 0.74, "excPos": 0.24, "excHardness": 0.62, "excNoiseAmt": 0.24,
+        "excNoiseFreq": 5000.0, "vpmMode": "Cross Phase", "vpmRatio": 19.0, "vpmIndex": 0.34, "vpmShape": 0.26,
+        "vpmToRes": 0.66, "vpmDirect": 0.26, "wgModel": "Bowed String", "wgDecay": 4800.0, "wgDamp": 0.26,
+        "wgDispersion": 0.38, "wgNonlin": 0.24, "resRouting": "Coupled", "wgCoupling": 0.48,
+        "bodyMaterial": "Bowed Bell", "bodyMorph": 0.28, "bodyInharm": 0.10, "bodyDecay": 3400.0, "bodyTilt": 0.24,
+        "bodyLevel": 0.84, "formantMix": 0.34, "formantVowel": 0.30, "formantSkirt": 0.54,
+        "filtModel": "Clean LP 24", "filtCutoff": 4200.0, "filtRes": 0.22, "filtDrive": 0.14,
+        "ampAttack": 18.0, "ampDecay": 1200.0, "ampSustain": 0.94, "ampRelease": 1400.0,
+        "unisonVoices": "3", "unisonDetune": 0.18, "roomMix": 0.30, "tankMix": 0.48, "tankSize": 0.82,
+        "tankDecay": 0.80, "tankGlide": 12.0, "tankSpin": 0.48, "stereoWidth": 1.54,
+        "mod1On": True, "mod1Rate": "4 bars", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "4 bars", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+        "freeEgMode": "Ping-Pong", "freeEgLength": "4 Bars",
+    }, [
+        r("Mod 1", "filtCutoff", 0.48),
+        r("Mod 1", "outputGain", 0.28),
+        r("Mod 2", "bodyTune", 0.5833),
+        r("Free 1", "bodyMorph", 0.48),
+        r("Free 4", "formantVowel", 0.44),
+    ], SWELL_FREE, make_curves(
+        # 4-bar sparse polyrhythmic glass-bell canon (16 quarter-note / dotted accents across 4 bars)
+        l1=pluck_seq([1.0, 0.0, 0.82, 0.68, 0.0, 0.94, 0.72, 0.0, 0.90, 0.65, 0.86, 0.0, 0.98, 0.78, 0.64, 0.88], -0.48),
+        l2=pitch_seq([0, 0, 7, 12, 12, 3, 10, 10, 14, 7, 5, 5, 12, 10, 7, 3], 14.0),
+    )),
+
+    p("73-cathedral-4bar-choir-pulse.json", "Cathedral 4-Bar Choir Pulse", "Sequences", {
+        "excModel": "Breath", "excForce": 0.78, "excPos": 0.32, "excHardness": 0.48, "excNoiseAmt": 0.38,
+        "excNoiseFreq": 2800.0, "excNoiseSkirt": 0.64, "vpmMode": "VPM Fold", "vpmRatio": 12.0, "vpmIndex": 0.28,
+        "vpmShape": 0.24, "vpmToRes": 0.66, "vpmDirect": 0.26, "wgModel": "Bowed String", "wgDecay": 4600.0,
+        "wgDamp": 0.30, "wgDispersion": 0.24, "wgNonlin": 0.26, "resRouting": "Coupled", "wgCoupling": 0.42,
+        "bodyMaterial": "Glass Plate", "bodyMorph": 0.32, "bodyDecay": 2800.0, "bodyTilt": 0.18, "bodyLevel": 0.74,
+        "formantMix": 0.76, "formantVowel": 0.14, "formantSkirt": 0.70, "filtModel": "Warm LP 24",
+        "filtCutoff": 2600.0, "filtRes": 0.24, "filtDrive": 0.16, "ampAttack": 40.0, "ampDecay": 1400.0,
+        "ampSustain": 0.94, "ampRelease": 1400.0, "unisonVoices": "3", "unisonDetune": 0.22,
+        "roomMix": 0.30, "tankMix": 0.46, "tankSize": 0.82, "tankDecay": 0.80, "tankGlide": 12.0,
+        "tankSpin": 0.48, "stereoWidth": 1.54,
+        "mod1On": True, "mod1Rate": "4 bars", "mod1Shape": "Custom", "mod1Mode": "Retrig",
+        "mod2On": True, "mod2Rate": "4 bars", "mod2Shape": "Custom", "mod2Mode": "Retrig",
+        "freeEgMode": "Loop", "freeEgLength": "4 Bars",
+    }, [
+        r("Mod 1", "filtCutoff", 0.50),
+        r("Mod 1", "outputGain", 0.28),
+        r("Mod 2", "formantVowel", 0.78),
+        r("Free 1", "tankMix", 0.36),
+    ], SWELL_FREE, make_curves(
+        # 4-bar pulsing vocal-glass chord swell + full A->E->I->O->U->Chrome choir progression
+        l1=pluck_seq([0.92, 0.65, 0.85, 0.60, 0.96, 0.70, 0.88, 0.62, 1.0, 0.72, 0.90, 0.68, 0.98, 0.76, 0.84, 0.58], -0.35),
+        l2=smooth_arc([-0.9, -0.5, -0.1, 0.3, 0.7, 0.95, 0.4, -0.4], "smooth"),
+    )),
 ]
 
 
@@ -1271,6 +1733,22 @@ OUTPUT_GAIN_TRIM: dict[str, float] = {
     "55-metallic-bow-siren.json": -3.0,
     "56-formant-talk-lead.json": -6.0,
     "57-catenary-anthem-lead.json": -4.5,
+    "58-berlin-1bar-pulse.json": 2.5,
+    "59-acid-1bar-squelch.json": 9.0,
+    "60-euclidean-1bar-latex.json": 2.5,
+    "61-koto-1bar-arp.json": 2.5,
+    "62-dub-2bar-chord-skank.json": -0.5,
+    "63-neuro-2bar-talk-step.json": 1.5,
+    "64-chrome-2bar-polyrhythm.json": 7.0,
+    "65-glass-2bar-marimba-run.json": 9.5,
+    "66-electro-2bar-reed-line.json": 7.0,
+    "67-broken-2bar-idm-scatter.json": 6.5,
+    "68-catenary-2bar-shimmer-arp.json": 1.0,
+    "69-hypnotic-4bar-tunnel.json": 2.0,
+    "70-berlin-4bar-morph-seq.json": 8.5,
+    "71-neuro-4bar-reese-phrase.json": 3.0,
+    "72-chladni-4bar-bell-canon.json": 2.5,
+    "73-cathedral-4bar-choir-pulse.json": 1.5,
 }
 
 

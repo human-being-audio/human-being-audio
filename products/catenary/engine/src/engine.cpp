@@ -403,6 +403,9 @@ struct VoiceSmooth {
     double wgLevel = 0.82;
     double bodyLevel = 0.58;
     double formantMix = 0.28;
+    double formantVowel = 0.35;
+    double formantShiftSt = 0.0;
+    double formantSkirt = 0.48;
     double logFiltCut = 13.05;
     double filtRes = 0.20;
     double filtDrive = 0.16;
@@ -1331,6 +1334,8 @@ struct Engine::Impl {
             std::array<double, kMaxVoices> voiceBendOffset{};
             std::array<bool, kMaxVoices> voiceGliding{};
 
+            const double chunkFormAlpha = 1.0 - std::exp(-static_cast<double>(chunk) / (0.002 * sampleRate));
+
             for (int vi = 0; vi < kMaxVoices; ++vi) {
                 const auto vu = static_cast<std::size_t>(vi);
                 auto& v = voices[vu];
@@ -1358,8 +1363,17 @@ struct Engine::Impl {
                                    vp.bodyTuneSt, hz,           vp.excPos};
                 voiceModalBank[vu] = resolveModalBank(ms, osSr);
 
+                if (!v.sm.init) {
+                    v.sm.formantVowel = vp.formantVowel;
+                    v.sm.formantShiftSt = vp.formantShiftSt;
+                    v.sm.formantSkirt = vp.formantSkirt;
+                } else {
+                    v.sm.formantVowel += (vp.formantVowel - v.sm.formantVowel) * chunkFormAlpha;
+                    v.sm.formantShiftSt += (vp.formantShiftSt - v.sm.formantShiftSt) * chunkFormAlpha;
+                    v.sm.formantSkirt += (vp.formantSkirt - v.sm.formantSkirt) * chunkFormAlpha;
+                }
                 const double effFormMix = v.sm.init ? v.sm.formantMix : vp.formantMix;
-                const FormantSpec fs{effFormMix, vp.formantVowel, vp.formantShiftSt, vp.formantSkirt};
+                const FormantSpec fs{effFormMix, v.sm.formantVowel, v.sm.formantShiftSt, v.sm.formantSkirt};
                 voiceFormants[vu] = resolveFormants(fs, osSr);
             }
 
@@ -1469,8 +1483,8 @@ struct Engine::Impl {
                     // Apply per-sample smoothed formant mix cleanly so fast automation never zippers!
                     ResolvedFormants rf = voiceFormants[vu];
                     const double smMix = std::clamp(v.sm.formantMix, 0.0, 1.0);
-                    rf.dryGain = 1.0 - smMix * (0.66 + 0.30 * vp.formantSkirt);
-                    rf.wetGain = smMix * (0.82 + 0.28 * vp.formantSkirt);
+                    rf.dryGain = 1.0 - smMix * (0.66 + 0.30 * v.sm.formantSkirt);
+                    rf.wetGain = smMix * (0.82 + 0.28 * v.sm.formantSkirt);
 
                     // Subtle per-voice stereo voice-spread pan
                     const double voicePan = static_cast<double>(v.voiceRnd) * 0.14 * std::min(1.0, vp.stereoWidth);
