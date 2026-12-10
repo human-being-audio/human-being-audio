@@ -5,9 +5,9 @@
 #include "Parameters.h"
 #include "Presets.h"
 #include "Resampler.h"
-#include "StudioHistory.h"
 #include "tf/engine.h"
 
+#include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
@@ -100,7 +100,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     Analysis analysis;
     Resampler resampler;
     // Owned here rather than by the editor, so undo and A/B survive closing and reopening it.
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
   private:
     void parameterChanged(const juce::String& id, float value) override;

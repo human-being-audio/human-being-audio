@@ -6,9 +6,9 @@
 #include "Parameters.h"
 #include "Presets.h"
 #include "SculptStore.h"
-#include "StudioHistory.h"
 #include "cn/engine.h"
 
+#include <hba/core/history.h>
 #include <hba/dsp/control.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/midi_learn.h>
@@ -104,7 +104,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     Presets presets;
     hba::host::HostPrograms programs{*this, presets, [this] { exporter.invalidate(); }};
     Exporter exporter;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
     // The message-thread work the 30 Hz timer does: re-prepare, finish a state restore, re-render the sculpture
     // when its bake settings move. Hosts without a message loop (and tests) call it directly.

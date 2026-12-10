@@ -6,10 +6,10 @@
 #include "Presets.h"
 #include "Resampler.h"
 #include "RouteStore.h"
-#include "StudioHistory.h"
 #include "Telemetry.h"
 #include "tg/engine.h"
 
+#include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
@@ -100,7 +100,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     hba::host::HostPrograms programs{*this, state.state, programBank(), hba::product::programs};
     Resampler resampler;
     TelemetryChannel telemetry;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
   private:
     // A program the host picks with the editor closed lets go of a held key switch, as a pick in the library does.

@@ -14,7 +14,6 @@ add_executable(co-engine-tests
     engine/TruthTests.cpp
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/NonlinearModTests.cpp")
 hba_build_for_host_only(co-engine-tests)
-target_include_directories(co-engine-tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/studio-ui")
 target_link_libraries(co-engine-tests PRIVATE co_engine_internal Catch2::Catch2WithMain co_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(co-engine-tests "[engine]~[timing]")

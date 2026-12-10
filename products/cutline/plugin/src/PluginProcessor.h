@@ -6,10 +6,10 @@
 #include "Parameters.h"
 #include "PatternStore.h"
 #include "Presets.h"
-#include "StudioHistory.h"
 #include "Telemetry.h"
 #include "cl/engine.h"
 
+#include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
@@ -84,7 +84,7 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     hba::host::HostPrograms programs{*this, presets};
     Telemetry telemetry;
     MidiExporter exporter;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
     hba::host::CpuLoad cpuLoad;
 
   private:

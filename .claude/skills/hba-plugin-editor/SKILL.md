@@ -100,8 +100,8 @@ Most of the bugs the reviews caught were here. Read `references/host.md` before 
 - **Canonical over bespoke.** Before writing a widget or a workaround, check the vendor's own API in the CPM cache
   (`~/.cache/CPM/visage/<hash>/`, `~/.cache/CPM/juce/<hash>/`): Visage's `TextEditor`, `PopupMenu`, palette;
   JUCE parameter attributes. Fix a vendor bug with a patch in `cmake/patches/<os>/`, not a fork.
-- **Shared modules change for everyone.** `modules/visage-ui`, `modules/plugin-host` and `modules/studio-ui` are
-  used by every product. Make behaviour changes there opt-in (Valence turns on curve height snapping with
+- **Shared modules change for everyone.** `modules/visage-ui`, `modules/plugin-host` and `modules/core` are used
+  by every product. Make behaviour changes there opt-in (Valence turns on curve height snapping with
   `Gesture::setValueDivisions`), and say which products a shared fix touches.
 - Real-time rules still apply to anything on the audio path (`[[clang::nonblocking]]`, no allocation).
 - **Draw what the engine does, not what you assume — and prove it.** Read the DSP before drawing a curve: the

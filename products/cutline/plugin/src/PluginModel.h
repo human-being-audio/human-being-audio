@@ -2,11 +2,11 @@
 #pragma once
 
 #include "PluginProcessor.h"
-#include "StudioHistory.h"
 #include "cl/phrase.h"
 #include "cl/renamed.h"
 #include "cl/ui/model.h"
 
+#include <hba/core/history.h>
 #include <hba/host/parameter_gestures.h>
 #include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>

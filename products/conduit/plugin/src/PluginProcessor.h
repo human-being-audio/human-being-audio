@@ -5,9 +5,9 @@
 #include "Matrix.h"
 #include "Parameters.h"
 #include "Presets.h"
-#include "StudioHistory.h"
 #include "cd/engine.h"
 
+#include <hba/core/history.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/note_stack.h>
 #include <hba/host/cpu_load.h>
@@ -102,7 +102,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     Presets presets;
     hba::host::HostPrograms programs{*this, presets, [this] { exporter.invalidate(); }};
     Exporter exporter;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
     void servicePendingTasks();
 

@@ -9,7 +9,6 @@ add_executable(rm-engine-tests
     engine/EngineTests.cpp
     engine/TruthTests.cpp)
 hba_build_for_host_only(rm-engine-tests)
-target_include_directories(rm-engine-tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/studio-ui")
 target_link_libraries(rm-engine-tests PRIVATE rm_engine_internal Catch2::Catch2WithMain rm_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(rm-engine-tests "[engine]~[timing]")

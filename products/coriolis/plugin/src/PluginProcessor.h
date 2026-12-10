@@ -5,9 +5,9 @@
 #include "Parameters.h"
 #include "Presets.h"
 #include "RouteStore.h"
-#include "StudioHistory.h"
 #include "co/engine.h"
 
+#include <hba/core/history.h>
 #include <hba/dsp/control.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/effect_buses.h>
@@ -76,7 +76,7 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     Presets presets;
     hba::host::HostPrograms programs{*this, presets};
     Analysis analysis;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
   private:
     void prepareEngine();

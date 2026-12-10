@@ -189,7 +189,7 @@ void test("every plug-in's manual has a quick start and the kit's shared section
 void test("the kit's sections say what the shared code does", () => {
   // Undo depth: the shared history's default, and Ligature's own.
   assert.match(
-    read("modules/studio-ui/StudioHistory.h"),
+    read("modules/core/include/hba/core/history.h"),
     new RegExp(`std::size_t kMaxDepth = ${HISTORY_DEPTH.default}>`, "u")
   );
   assert.match(
@@ -312,7 +312,7 @@ void test("the kit's sections say what the shared code does", () => {
 const ABOUT_MANUAL_PATTERN = /manual = "@HBA_website@(?<manualPath>\/[^"]*)"/u;
 
 void test("the editors' About pages, the plug-in pages and the sitemap reach each manual", () => {
-  const template = read("modules/studio-ui/Product.h.in");
+  const template = read("cmake/Product.h.in");
   const about = ABOUT_MANUAL_PATTERN.exec(template)?.groups?.manualPath;
   assert.ok(about !== undefined, "Product.h.in no longer names the manual");
   for (const { slug } of PRODUCTS) {

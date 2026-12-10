@@ -10,7 +10,6 @@ add_executable(rc-engine-tests
     engine/TruthTests.cpp
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/BallisticTests.cpp")
 hba_build_for_host_only(rc-engine-tests)
-target_include_directories(rc-engine-tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/studio-ui")
 target_link_libraries(rc-engine-tests PRIVATE rc_engine_internal Catch2::Catch2WithMain rc_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(rc-engine-tests "[engine]~[timing]")

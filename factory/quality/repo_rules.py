@@ -987,7 +987,7 @@ def editor_history_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
             continue
         text = strip_c(raw, keep_strings=True)
         for line_no, line in enumerate(text.split("\n"), 1):
-            if re.search(r"StudioHistory\.h|\bstudio::History\b", line):
+            if re.search(r"hba/core/history\.h|\bcore::History\b", line):
                 hits.append(f"{path}:{line_no}: {line.strip()}")
     return hits
 
@@ -1439,8 +1439,8 @@ ALLOWED_NAMES: tuple[tuple[str, str], ...] = (
 _SHIPPED = re.compile(
     r"^(?:products/[^/]+/(?:presets|docs|press|brand|patterns|fills|voices|packaging)/"
     r"|products/[^/]+/(?:README\.md|CMakeLists\.txt)$|design/|cmake/"
-    r"|products/[^/]+/(?:core|engine|ui|plugin|src)/|modules/[^/]+/(?:include|src)/"
-    r"|modules/studio-ui/(?:StudioAbout\.h|Product\.h\.in)$|factory/(?:release|showcase)/"
+    r"|products/[^/]+/(?:core|engine|ui|plugin|src)/|modules/[^/]+/(?:core/)?(?:include|src)/"
+    r"|factory/(?:release|showcase)/"
     r"|web/(?:app|lib|content|public)/|README\.md$|studio\.json$)")
 _NOT_SHIPPED = re.compile(
     r"(?:^|/)(?:tests?|fixtures)/|(?:^|/)test_[^/]*$|(?:^|/)(?:LICEN[CS]E|NOTICE|COPYING)[^/]*$")

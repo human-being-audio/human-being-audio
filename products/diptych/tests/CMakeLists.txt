@@ -17,7 +17,6 @@ add_executable(dp-engine-tests
     engine/TruthTests.cpp
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/FilterTests.cpp")
 hba_build_for_host_only(dp-engine-tests)
-target_include_directories(dp-engine-tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/studio-ui")
 target_link_libraries(dp-engine-tests PRIVATE dp_engine_internal Catch2::Catch2WithMain dp_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(dp-engine-tests "[engine]~[timing]")

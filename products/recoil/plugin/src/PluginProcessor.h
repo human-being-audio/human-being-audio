@@ -7,9 +7,9 @@
 #include "Presets.h"
 #include "RouteStore.h"
 #include "SampleStore.h"
-#include "StudioHistory.h"
 #include "rc/engine.h"
 
+#include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
@@ -85,7 +85,7 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     Analysis analysis;
     SampleStore samples;
     Bouncer bouncer;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
   private:
     void prepareEngine();

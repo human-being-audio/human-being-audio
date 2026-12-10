@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "StudioHistory.h"
+#include <hba/core/history.h>
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -28,7 +28,7 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
 
     void beginNudge(Id id) override {
         if (opens(id))
-            history_.pushCoalesced(captureSnapshot(), studio::parameterTag(id), juce::Time::currentTimeMillis());
+            history_.pushCoalesced(captureSnapshot(), core::parameterTag(id), juce::Time::currentTimeMillis());
         beginJoined(id);
     }
 
@@ -50,7 +50,7 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
     }
 
   protected:
-    ParameterGestureModel(studio::History<Snapshot>& history, bool (*inHistory)(Id))
+    ParameterGestureModel(core::History<Snapshot>& history, bool (*inHistory)(Id))
         : history_(history), inHistory_(inHistory) {}
 
     // An edit that is no parameter's (the matrix, a curve) opens and closes its step as a gesture does, so a parameter
@@ -120,7 +120,7 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
 
     juce::RangedAudioParameter* hostParameter(Id id) const { return params_[static_cast<std::size_t>(id)]; }
 
-    studio::History<Snapshot>& history_;
+    core::History<Snapshot>& history_;
     bool (*inHistory_)(Id);
     int depth_ = 0;
     bool pushed_ = false;

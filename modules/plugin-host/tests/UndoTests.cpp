@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Undo, Redo and A/B on each product's open editor (hba/host/parameter_gestures.h, StudioHistory.h), built by
+// Undo, Redo and A/B on each product's open editor (hba/host/parameter_gestures.h, hba/core/history.h), built by
 // hba_product_tests against its plug-in and driven as a player edits. One edit is one step; two axes moved together
 // are one step; a burst of nudges is one step, even one that passes back through where it began; an edit the history
 // leaves out records no step and removes none. Undo, Redo and A/B tell the host of the parameters they move, each

@@ -13,7 +13,6 @@ add_executable(ap-engine-tests
     engine/EngineTests.cpp
     engine/TruthTests.cpp)
 hba_build_for_host_only(ap-engine-tests)
-target_include_directories(ap-engine-tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/studio-ui")
 target_link_libraries(ap-engine-tests PRIVATE ap_engine_internal Catch2::Catch2WithMain ap_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(ap-engine-tests "[engine]~[timing]")
