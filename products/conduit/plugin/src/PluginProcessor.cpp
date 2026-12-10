@@ -13,12 +13,6 @@ namespace cd {
 
 namespace {
 const juce::String kQualityId{"quality"};
-
-inline void atomicMax(std::atomic<float>& dst, float value) noexcept {
-    float cur = dst.load(std::memory_order_relaxed);
-    while (value > cur && !dst.compare_exchange_weak(cur, value, std::memory_order_relaxed, std::memory_order_relaxed))
-        ;
-}
 } // namespace
 
 PluginProcessor::PluginProcessor()
@@ -200,9 +194,9 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     midi.clear();
 
     // Clear live meters and publish an idle telemetry snapshot so bypassed UI displays don't freeze on stale peaks.
-    meterPeakL_.store(0.0f, std::memory_order_relaxed);
-    meterPeakR_.store(0.0f, std::memory_order_relaxed);
-    meterGrDb_.store(0.0f, std::memory_order_relaxed);
+    meterPeakL_.takePeak();
+    meterPeakR_.takePeak();
+    meterGrDb_.takePeak();
     EngineTelemetry idle{};
     idle.sampleRate = sampleRate_.load(std::memory_order_relaxed);
     idle.osFactor = engine_.telemetry().osFactor;
@@ -289,9 +283,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     snap.gainReductionDb = hostMaxGrDb;
     snap.rms = static_cast<float>(std::sqrt(hostRmsSq / std::max(1.0, static_cast<double>(numSamples))));
     snap.sounding = hostSounding || snap.rms > 1.0e-4f || params.choice(ParamId::auditionScene) != 0;
-    atomicMax(meterPeakL_, hostPeakL);
-    atomicMax(meterPeakR_, hostPeakR);
-    atomicMax(meterGrDb_, hostMaxGrDb);
+    meterPeakL_.publishPeak(hostPeakL);
+    meterPeakR_.publishPeak(hostPeakR);
+    meterGrDb_.publishPeak(hostMaxGrDb);
     telemetry_.publish(snap);
     liveTelemetry_.store(true, std::memory_order_release);
 }
@@ -309,15 +303,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (auto xml = getXmlFromBinary(data, size)) {
         if (xml->hasTagName(state.state.getType())) {
             auto tree = juce::ValueTree::fromXml(*xml);
-            for (const auto& s : kParams) {
-                const juce::String id(std::string(s.key));
-                if (!tree.getChildWithProperty("id", id).isValid()) {
-                    juce::ValueTree param("PARAM");
-                    param.setProperty("id", id, nullptr);
-                    param.setProperty("value", s.def, nullptr);
-                    tree.appendChild(param, nullptr);
-                }
-            }
             const std::string restoredPreset = tree.hasProperty(Presets::kPresetProp)
                                                    ? tree.getProperty(Presets::kPresetProp).toString().toStdString()
                                                    : std::string{};

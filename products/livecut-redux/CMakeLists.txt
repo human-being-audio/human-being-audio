@@ -89,7 +89,8 @@ if(LC_BUILD_PLUGIN)
         PUBLIC
             JUCE_WEB_BROWSER=0
             JUCE_USE_CURL=0
-            JUCE_VST3_CAN_REPLACE_VST2=0)
+            JUCE_VST3_CAN_REPLACE_VST2=0
+            JUCE_MODAL_LOOPS_PERMITTED=0)
 
     file(GLOB LIVECUT_PRESET_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/presets/*.json")
     juce_add_binary_data(LivecutPresets

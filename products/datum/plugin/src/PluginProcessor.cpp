@@ -190,18 +190,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     // A Datum 1.x session carries its parameters to 2.0's meaning first, and every parameter the session
     // does not have starts from its default (not from what this instance had).
     StateStore::migrateLegacySession(session);
-    for (const auto& s : kParamSpecs) {
-        const juce::String key(std::string(s.key));
-        bool found = false;
-        for (int i = 0; i < session.getNumChildren() && !found; ++i)
-            found = session.getChild(i).hasType("PARAM") && session.getChild(i).getProperty("id").toString() == key;
-        if (!found) {
-            juce::ValueTree node("PARAM");
-            node.setProperty("id", key, nullptr);
-            node.setProperty("value", s.def, nullptr);
-            session.appendChild(node, nullptr);
-        }
-    }
     ClickSample sample;
     // A malformed click child only loses the click: the parameters, curves and pattern still restore.
     ClickStore::decodeState(session, sample);

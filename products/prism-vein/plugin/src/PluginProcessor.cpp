@@ -272,15 +272,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (static_cast<int>(session.getProperty(kStateVersionId, 0)) < kStateVersion)
         session = juce::ValueTree(state.state.getType());
     session.setProperty(kStateVersionId, kStateVersion, nullptr);
-    for (const auto& spec : kParamSpecs) {
-        const juce::String id(std::string(spec.key));
-        if (!session.getChildWithProperty("id", id).isValid()) {
-            juce::ValueTree param("PARAM");
-            param.setProperty("id", id, nullptr);
-            param.setProperty("value", spec.def, nullptr);
-            session.appendChild(param, nullptr);
-        }
-    }
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();
