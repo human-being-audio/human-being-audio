@@ -5,7 +5,6 @@
 #pragma once
 
 #include <hba/kit/model.h>
-#include <hba/ui/accessible_controls.h>
 
 #include "ap/modulation.h"
 #include "ap/modulators.h"
@@ -36,7 +35,7 @@ struct Visuals {
     int latencySamples = 0;
 };
 
-class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
+class Model : public hba::kit::Model {
   public:
     ~Model() override = default;
     using hba::kit::Model::begin;

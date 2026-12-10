@@ -4,7 +4,6 @@
 #pragma once
 
 #include <hba/kit/model.h>
-#include <hba/ui/accessible_controls.h>
 
 #include "co/field_law.h"
 #include "co/modulation.h"
@@ -32,7 +31,7 @@ struct Visuals {
     float gainReductionDb = 0.0f;
 };
 
-class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
+class Model : public hba::kit::Model {
   public:
     ~Model() override = default;
     using hba::kit::Model::begin;

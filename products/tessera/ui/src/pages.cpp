@@ -8,7 +8,6 @@
 #include <hba/kit/library.h>
 #include <hba/kit/macros.h>
 #include <hba/ui/controls.h>
-#include <hba/ui/top_bar.h>
 
 #include <cmath>
 #include <cstdint>
@@ -54,7 +53,6 @@ hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> show
     config.showAbout = std::move(showAbout);
     config.toggleLibrary = [&context] { context.toggleLibrary(); };
     config.libraryOpen = [&context] { return context.focus == Focus::library; };
-    config.presetMenu = [&context](visage::Frame& anchor) { hba::ui::showStudioPresetMenu(context.model, &anchor); };
     config.meter = [&context] {
         const auto& v = context.model.visuals();
         return hba::kit::TopBarConfig::Meter{hba::ui::linearToDb(v.peakL), hba::ui::linearToDb(v.peakR), v.limiterGrDb};

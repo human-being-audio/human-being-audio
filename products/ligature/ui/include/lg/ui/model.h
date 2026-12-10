@@ -8,7 +8,6 @@
 #pragma once
 
 #include <hba/kit/model.h>
-#include <hba/ui/accessible_controls.h>
 
 #include "lg/document.h"
 #include "lg/engine.h"
@@ -30,7 +29,7 @@ enum class DragScope : std::uint8_t {
     performance // everything played since Play, bridges included
 };
 
-class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
+class Model : public hba::kit::Model {
   public:
     ~Model() override = default;
     using hba::kit::Model::begin;

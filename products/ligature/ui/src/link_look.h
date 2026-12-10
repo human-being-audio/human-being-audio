@@ -21,7 +21,6 @@ using hba::ui::Live;
 using hba::ui::Weight;
 
 namespace colour {
-using hba::ui::colour::text;
 using hba::ui::colour::textFaint;
 using hba::ui::colour::withAlpha;
 

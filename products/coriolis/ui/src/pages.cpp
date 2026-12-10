@@ -10,7 +10,6 @@
 #include <hba/core/note_name.h>
 #include <hba/kit/library.h>
 #include <hba/kit/macros.h>
-#include <hba/ui/top_bar.h>
 
 #include <cstdint>
 
@@ -48,7 +47,6 @@ hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> show
     config.showAbout = std::move(showAbout);
     config.toggleLibrary = [&context] { context.toggleLibrary(); };
     config.libraryOpen = [&context] { return context.focus == Focus::library; };
-    config.presetMenu = [&context](visage::Frame& anchor) { hba::ui::showStudioPresetMenu(context.model, &anchor); };
     config.meter = [&context] {
         const auto& v = context.model.visuals();
         return hba::kit::TopBarConfig::Meter{v.peakDbLeft, v.peakDbRight, v.gainReductionDb};

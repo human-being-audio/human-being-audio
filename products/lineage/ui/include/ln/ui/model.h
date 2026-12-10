@@ -8,7 +8,6 @@
 #include "ln/params.h"
 
 #include <hba/kit/model.h>
-#include <hba/ui/accessible_controls.h>
 
 #include <array>
 #include <cstdint>
@@ -63,7 +62,7 @@ enum class ResampleState { idle, rendering, ready, failed };
 
 using PresetInfo = hba::kit::PresetInfo;
 
-class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
+class Model : public hba::kit::Model {
   public:
     ~Model() override = default;
     using hba::kit::Model::begin;
