@@ -16,9 +16,12 @@
 #include <hba/dsp/random.h>
 #include <hba/dsp/svf.h>
 
+#include <hba/dsp/filter_response.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <complex>
 #include <cstdint>
 
 namespace cl {
@@ -418,6 +421,33 @@ constexpr hba::dsp::FilterModel busFilterModel(kit::BusFilter f) noexcept {
     return hba::dsp::FilterModel::ladder24;
 }
 
+// A quiet sine's gain through the bus at `hz`, Drive and Pump at rest and under Glue's threshold: the filter when
+// `filtered` (a voice with Filter on), Glue's make-up, then the two shelves; from the coefficients the bus runs. The
+// Bus page draws it.
+inline double busGainDb(const BusSettings& bus, double hz, double sampleRate, bool filtered) {
+    std::complex<double> h{1.0, 0.0};
+    if (filtered) {
+        hba::dsp::FilterSpec spec;
+        spec.model = busFilterModel(bus.filter);
+        spec.res = std::clamp(bus.resonance, 0.0, 1.0);
+        spec.cutoffHz = std::clamp(bus.cutoffHz, 20.0, 20000.0);
+        hba::dsp::FilterCoefs coefs;
+        coefs.set(spec, hba::dsp::FilterRate::make(sampleRate));
+        h *= hba::dsp::filterResponse(coefs, hz);
+    }
+    const std::complex<double> z1 = std::polar(1.0, -2.0 * 3.141592653589793 * hz / sampleRate), z2 = z1 * z1;
+    const auto biquad = [z1, z2](const hba::dsp::BiquadCoefs& c) {
+        return (c.b0 + c.b1 * z1 + c.b2 * z2) / (1.0 + c.a1 * z1 + c.a2 * z2);
+    };
+    if (bus.lowDb != 0.0)
+        h *= biquad(hba::dsp::BiquadCoefs::lowShelf(bus.lowHz, 0.9, bus.lowDb, sampleRate));
+    if (bus.highDb != 0.0)
+        h *= biquad(hba::dsp::BiquadCoefs::highShelf(std::min(bus.highHz, 0.45 * sampleRate), 0.9, bus.highDb,
+                                                     sampleRate));
+    const double makeup = bus.glue > 0.0 ? kit::glueMakeupDb(bus.glue) : 0.0;
+    return 20.0 * std::log10(std::max(std::abs(h), 1.0e-12)) + makeup;
+}
+
 // The eight lanes' voices and the bus. Each lane has two voice slots, so a retrigger fades the ringing hit under the
 // new one instead of cutting it.
 class DrumKit {
@@ -501,7 +531,7 @@ class DrumKit {
         const double driveNorm = 1.0 / driveG;
         const double threshold = std::pow(10.0, kit::glueThresholdDb(bus.glue) / 20.0);
         const double ratio = kit::glueRatio(bus.glue);
-        const double makeup = std::pow(10.0, -0.5 * kit::glueThresholdDb(bus.glue) * (1.0 - 1.0 / ratio) / 20.0);
+        const double makeup = std::pow(10.0, kit::glueMakeupDb(bus.glue) / 20.0);
         const double step = 1.0 / fs_;
         if (!active() && quiet_ <= 0)
             return;

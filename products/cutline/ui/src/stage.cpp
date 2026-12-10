@@ -12,6 +12,7 @@
 // - Along its foot, the phrase (which bar is playing, which bars fill), the stations that open each page, and the
 //   corner that hands the clip to the host as MIDI or as WAV.
 #include "grid_edit.h"
+#include "kit_pages.h"
 #include "panels.h"
 #include "played.h"
 
@@ -43,7 +44,7 @@ namespace {
 constexpr float kX = 60.0f, kRight = 1220.0f;
 constexpr float kHeaderY = 12.0f, kHeaderH = 28.0f;
 constexpr float kGridY = 52.0f, kGridH = 296.0f;
-constexpr float kStationY = 356.0f, kStationH = 48.0f, kStationW = 840.0f;
+constexpr float kStationY = 356.0f, kStationH = 48.0f, kStationW = 872.0f;
 // Inside the grid frame (its own design pixels).
 constexpr float kCellsX = 140.0f;  // where the steps begin; the lane names sit to their left
 constexpr float kRulerH = 14.0f;   // bar and beat numbers
@@ -338,7 +339,8 @@ void Grid::drawLaneNames(visage::Canvas& canvas) {
         const auto li = static_cast<std::size_t>(lane);
         const DrumLane& l = pattern.lanes[li];
         const float y = rowY(lane);
-        const bool selected = ctx_.focus == Focus::lanes && ctx_.lane == lane;
+        const bool selected =
+            (ctx_.focus == Focus::lanes || (ctx_.focus == Focus::kit && !ctx_.kitBus)) && ctx_.lane == lane;
         const bool audible = !l.muted && (!anySolo || l.solo);
         if (selected) {
             canvas.setColor(t.accent);
@@ -902,8 +904,10 @@ void Grid::mouseDown(const visage::MouseEvent& e) {
             });
             return;
         }
+        // A lane's name opens its drum, or keeps the Lanes page on it if that is showing.
         ctx_.selectLane(rowLane);
-        ctx_.setFocus(Focus::lanes);
+        ctx_.kitBus = false;
+        ctx_.setFocus(ctx_.focus == Focus::lanes ? Focus::lanes : Focus::kit);
         return;
     }
 
@@ -1169,6 +1173,7 @@ struct Station {
 constexpr std::array<Station, kStationCount> kStations{{{"Groove", Focus::groove},
                                                         {"Fill", Focus::fill},
                                                         {"Lanes", Focus::lanes},
+                                                        {"Kit", Focus::kit},
                                                         {"Play", Focus::play},
                                                         {"Slicer", Focus::slicer},
                                                         {"Output", Focus::output}}};
@@ -1179,7 +1184,7 @@ std::string stationValue(const Context& ctx, Focus f) {
     char out[64];
     switch (f) {
     case Focus::groove:
-        std::snprintf(out, sizeof out, "Density %d%%  ·  Swing %d%%",
+        std::snprintf(out, sizeof out, "%d%%  ·  Swing %d%%",
                       static_cast<int>(std::lround(played[ParamId::density] * 100.0f)),
                       static_cast<int>(std::lround(played[ParamId::swing] * 100.0f)));
         return out;
@@ -1193,6 +1198,8 @@ std::string stationValue(const Context& ctx, Focus f) {
         return laneName(ctx, ctx.lane) + "  ·  " +
                midiNoteLabel(effectiveLaneMidiNote(ctx.noteMap(), ctx.lane,
                                                    ctx.pattern().lanes[static_cast<std::size_t>(ctx.lane)].midiNote));
+    case Focus::kit:
+        return kitStationValue(ctx);
     case Focus::play:
         return choiceOf(ctx, ParamId::padProgram);
     case Focus::slicer:
@@ -1252,8 +1259,8 @@ class Stage final : public Panel {
         layoutHeader();
         grid_.setBounds(px(kX), px(kGridY), px(kRight - kX), px(kGridH));
         sources_.setBounds(px(1056.0f), px(kHeaderY), px(184.0f), px(kHeaderH - 2.0f));
-        midi_.setBounds(px(924.0f), px(kStationY + 8.0f), px(140.0f), px(32.0f));
-        wav_.setBounds(px(1080.0f), px(kStationY + 8.0f), px(140.0f), px(32.0f));
+        midi_.setBounds(px(948.0f), px(kStationY + 8.0f), px(128.0f), px(32.0f));
+        wav_.setBounds(px(1092.0f), px(kStationY + 8.0f), px(128.0f), px(32.0f));
     }
 
     void tick() override {
@@ -1272,7 +1279,10 @@ class Stage final : public Panel {
         }
         float key = static_cast<float>(context_.focus) * 7.0f + static_cast<float>(v.activeScene) * 3.0f +
                     static_cast<float>(v.pendingScene) * 5.0f + static_cast<float>(context_.scene()) * 11.0f +
-                    (v.playing ? 0.5f : 0.0f) + static_cast<float>(context_.lane) * 13.0f;
+                    (v.playing ? 0.5f : 0.0f) + static_cast<float>(context_.lane) * 13.0f +
+                    (context_.kitBus ? 0.25f : 0.0f) +
+                    context_.model.get(voiceParam(context_.lane, kit::Field::engine)) * 17.0f +
+                    context_.model.get(ParamId::busFilter) * 19.0f;
         const Params played = context_.model.playedParams();
         for (ParamId id : {ParamId::density, ParamId::swing, ParamId::fillEvery, ParamId::fillNow, ParamId::padProgram,
                            ParamId::slicerStyle, ParamId::engineMode, ParamId::noteMap})

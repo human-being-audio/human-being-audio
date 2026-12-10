@@ -1,0 +1,35 @@
+# The Kit station: each lane's drum, its hit drawn as it sounds, and the bus.
+# The kick's hit plot: x 412..854 (1 s on a square-root axis), y 503..719 (30 Hz to 20 kHz, log). The pitch line ends
+# where it has fallen 60 dB: its end (450 ms, 50 Hz) sits at (708, 702). Dragged to 250 ms (633) and up to 70 Hz
+# (691), it sets Decay and Pitch in one undo step.
+focus 3 0
+tick 15
+expect voice1Decay 450
+expect undo 1
+down 708 702
+drag 680 698
+drag 633 691
+up 633 691
+expect voice1Decay 250 4
+expect voice1Pitch 70 2
+expect undo 2
+shot build/shots/script-kit.png
+# New kit (the left column's last button) draws every lane's voice again: one more undo step.
+down 80 710
+up 80 710
+expect undo 3
+tick 15
+shot build/shots/script-kit-new.png
+# The Bus tab (the last over the picture) shows the bus; its picture's cutoff handle sits on the filtered curve at
+# 20 kHz (850, 625). Dragged left, the cutoff falls; one more undo step.
+down 707 479
+up 707 479
+tick 15
+expect busCutoff 20000 1
+down 850 625
+drag 800 625
+drag 700 625
+up 700 625
+expect undo 4
+print busCutoff
+shot build/shots/script-bus.png

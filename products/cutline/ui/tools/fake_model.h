@@ -47,6 +47,8 @@ class FakeModel final : public Model {
     const std::vector<LibraryFill>& fillLibrary() const override { return fills_; }
 
     void strikeLane(int lane, float velocity) override;
+    // The harness draws its kits from a fixed sequence, so its screenshots repeat.
+    std::uint32_t nextKitSeed() override { return ++kitSeeds_; }
     ExportState exportState(ExportKind kind) const override;
     void renderExport(ExportKind kind) override;
     void dragExport(ExportKind /*kind*/) override {}
@@ -118,6 +120,7 @@ class FakeModel final : public Model {
     std::uint32_t seq_ = 0;
     Visuals visuals_;
     std::array<int, kDrumLaneCount> strikes_{};
+    std::uint32_t kitSeeds_ = 0;
     std::array<ExportState, 2> exports_{ExportState::idle, ExportState::idle};
 
     std::vector<Snapshot> history_;

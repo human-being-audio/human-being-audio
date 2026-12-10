@@ -29,7 +29,7 @@ up 555 600
 expect loop.0 12
 shot build/shots/script-lanes.png
 # Output: the kick's row on the keyboard (row y 494); C2 (36) is at x 598, E2 (40) at x 642.
-focus 5 0
+focus 6 0
 tick 15
 expect note.0 0
 down 598 494

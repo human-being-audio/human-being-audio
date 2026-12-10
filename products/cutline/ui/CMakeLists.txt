@@ -9,6 +9,8 @@ add_library(cl_ui STATIC
     src/grid_edit.cpp
     src/grid_edit.h
     src/kit_model.cpp
+    src/kit_pages.cpp
+    src/kit_pages.h
     src/pages.cpp
     src/panels.h
     src/pictures.cpp
@@ -18,7 +20,7 @@ add_library(cl_ui STATIC
     src/theme.h)
 target_include_directories(cl_ui PUBLIC include)
 target_compile_features(cl_ui PUBLIC cxx_std_20)
-target_link_libraries(cl_ui PUBLIC cl_core cl_engine hba_studio_kit PRIVATE visage cl_ui_brand cl_warnings)
+target_link_libraries(cl_ui PUBLIC cl_core cl_engine hba_studio_kit PRIVATE visage hba_host_core cl_ui_brand cl_warnings)
 
 # The off-screen harness: the real engine behind a model, reading the factory library from the source tree, for the
 # snapshot tool and the UI tests. The plugin links cl_ui only, so neither the harness nor those paths ship.

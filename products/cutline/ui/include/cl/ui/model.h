@@ -5,10 +5,12 @@
 // real engine playing. It is the studio kit's model over Cutline's tables (hba/kit/typed_model.h).
 #pragma once
 
+#include <hba/dsp/hit_grid.h>
 #include <hba/kit/typed_model.h>
 
 #include "cl/curve.h"
 #include "cl/engine.h"
+#include "cl/kit.h"
 #include "cl/groove_state.h"
 #include "cl/modulation.h"
 #include "cl/param_help.h"
@@ -19,11 +21,20 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace cl::ui {
+
+// A voice's hit at full velocity as the engine renders it (cl/kit_render.h), measured cell by cell
+// (hba/dsp/hit_grid.h): the Kit page's heat map.
+struct HitPicture {
+    std::uint64_t key = 0;
+    float seconds = 0.0f;      // the time it is measured over, from the strike
+    hba::dsp::hit::Cells db{}; // each cell's level re the loudest
+};
 
 // A factory pattern or fill the grid's menus can load into the edited scene.
 struct LibraryPattern {
@@ -165,6 +176,18 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     hba::dsp::Curve stockCurve(int index) const final;
     bool setCurveQuarters(int index, double quarters) final;
 
+    // A whole new kit, every lane's voice drawn for its lane and levelled (cl/kit_render.h), or one lane's: one undo
+    // step, with a host gesture for each value it moves. The same seed draws the same kit.
+    void newKit(std::uint32_t seed);
+    void newVoice(int lane, std::uint32_t seed);
+    // A seed no press has used yet in this editor.
+    virtual std::uint32_t nextKitSeed();
+
+    // `voice`'s hit over `seconds`, rendered and measured off the message thread: the newest finished, which is an
+    // earlier setting's until this one is done (its key says which), or null before the first.
+    std::shared_ptr<const HitPicture> hitPicture(const kit::Voice& voice, float seconds) const;
+    static std::uint64_t hitKey(const kit::Voice& voice, float seconds);
+
     float reportedSource(int s) const { return visuals().source[static_cast<std::size_t>(s)]; }
     float reportedPlayed(ParamId id) const { return visuals().played[static_cast<std::size_t>(id)]; }
 
@@ -179,6 +202,9 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual MotionCurves motionCurves() const;
 
   protected:
+    // The harness renders each picture as it is asked for, so its screenshots repeat.
+    bool renderHitsInline = false;
+
     // Called at the top of refreshVisuals: the stopped played values are worked out again from here.
     void nextFrame() { ++frame_; }
 
@@ -189,8 +215,15 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
         Params set{};
         Params played{};
     };
+    // Sets every voice value that differs from `target` as one undo step.
+    void writeKit(const Params& target);
+
     std::uint64_t frame_ = 0;
+    std::uint32_t kitSeed_ = 0;
     mutable PlayedCache played_{};
+    struct HitRenderer;
+    mutable std::shared_ptr<HitRenderer> hits_;
+    mutable std::shared_ptr<const HitPicture> inlineHit_;
 };
 
 } // namespace cl::ui

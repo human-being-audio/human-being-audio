@@ -6,6 +6,7 @@
 #include "cl/kit_render.h"
 #include "cl/modulation.h"
 
+#include <hba/dsp/probe.h>
 #include <hba/dsp/svf.h>
 
 #include <catch2/catch_approx.hpp>
@@ -366,6 +367,59 @@ TEST_CASE("The bus filter closes on the voices sent to it, and only on them", "[
     CHECK(render(300.0, 4) < render(20000.0, 4) - 20.0);
     INFO("the kick is not sent to the filter");
     CHECK(render(300.0, 0) == Catch::Approx(render(20000.0, 0)).margin(0.01));
+}
+
+TEST_CASE("The bus plays a quiet sine as the Bus page draws it", "[kit][bus][truth]") {
+    // A sine voice (Analog, no wave, FM, click or sweep) through the bus as set, against the same voice through a flat
+    // bus with the filter not taken: the gain at its pitch is what busGainDb (the picture) says, within 0.5 dB where
+    // the picture shows it above -30 dB.
+    const auto sine = [](double hz, bool filtered) {
+        kit::Voice v;
+        v.engine = kit::Engine::analog;
+        v.pitchHz = hz;
+        v.decayMs = 4000.0;
+        v.levelDb = -24.0;
+        v.character = v.toneA = v.toneB = 0.0;
+        v.sweepSt = 0.0;
+        v.filter = filtered;
+        return v;
+    };
+    const auto played = [](const BusSettings& bus, const kit::Voice& v) {
+        DrumKit kit;
+        kit.prepare(kSr);
+        std::vector<float> l(36000), r(36000);
+        kit.trigger(6, v, 1.0);
+        kit.render(bus, 1.0, l.data(), r.data(), static_cast<int>(l.size()));
+        const std::size_t from = 12000, count = 24000;
+        return std::abs(hba::dsp::probe::spectrumAt(l.data() + from, count, v.pitchHz, kSr));
+    };
+    BusSettings flat;
+    flat.glue = 0.0;
+    std::vector<BusSettings> cases;
+    for (int f = 0; f < kit::kBusFilterCount; ++f) {
+        BusSettings b = flat;
+        b.filter = static_cast<kit::BusFilter>(f);
+        b.cutoffHz = 900.0;
+        b.resonance = 0.35;
+        cases.push_back(b);
+    }
+    BusSettings shelves = flat;
+    shelves.cutoffHz = 20000.0;
+    shelves.lowHz = 120.0;
+    shelves.lowDb = 6.0;
+    shelves.highHz = 5000.0;
+    shelves.highDb = -8.0;
+    cases.push_back(shelves);
+    for (const BusSettings& bus : cases)
+        for (const double hz : {60.0, 150.0, 400.0, 900.0, 2200.0, 6000.0}) {
+            const double drawn = busGainDb(bus, hz, kSr, true);
+            if (drawn < -30.0)
+                continue;
+            const double heard = db(played(bus, sine(hz, true)) / played(flat, sine(hz, false)));
+            INFO("filter " << static_cast<int>(bus.filter) << " at " << hz << " Hz: drawn " << drawn << " dB, heard "
+                           << heard << " dB");
+            CHECK(heard == Catch::Approx(drawn).margin(0.5));
+        }
 }
 
 TEST_CASE("A route from Velocity, Random or the mod wheel moves the hit it plays", "[kit][modulation]") {

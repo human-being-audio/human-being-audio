@@ -3,6 +3,7 @@
 // down the left, a picture of what that part does in the centre (drawn from the engine's own functions, with what the
 // drums play with: resolveBar and buildDensityMap, swingBeat, applyDynamics), and its values compact on the right.
 #include "grid_edit.h"
+#include "kit_pages.h"
 #include "panels.h"
 #include "pictures.h"
 #include "played.h"
@@ -686,6 +687,9 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         addPage(groovePage(ctx));
         addPage(fillPage(ctx));
         addPage(lanesPage(ctx));
+        for (int lane = 0; lane < kDrumLaneCount; ++lane)
+            addPage(makeVoicePage(ctx, lane));
+        addPage(makeBusPage(ctx));
         addPage(playPage(ctx));
         addPage(slicerPage(ctx));
         addPage(outputPage(ctx));
@@ -704,14 +708,20 @@ class Deck final : public hba::kit::DeckPages<Panel> {
     }
 
   private:
+    // The Kit station's pages (a voice's for each lane, then the bus's) stand where one page would.
+    static constexpr std::size_t kKitPages = kDrumLaneCount + 1;
     std::size_t wanted() const override {
+        const auto at = static_cast<std::size_t>(context_.focus);
         switch (context_.focus) {
+        case Focus::kit:
+            return at + static_cast<std::size_t>(context_.kitBus ? kDrumLaneCount : context_.lane);
         case Focus::motion:
-            return static_cast<std::size_t>(kStationCount + std::clamp(context_.motionTab, 0, kResponsesTab));
+            return static_cast<std::size_t>(kStationCount + std::clamp(context_.motionTab, 0, kResponsesTab)) +
+                   kKitPages - 1;
         case Focus::library:
             return pageCount() - 1;
         default:
-            return static_cast<std::size_t>(context_.focus);
+            return at + (context_.focus > Focus::kit ? kKitPages - 1 : 0);
         }
     }
 

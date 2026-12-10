@@ -288,6 +288,9 @@ inline double pumpGain(double pump, double sinceKick, double kickVelocity) noexc
 // half its gain reduction at full scale made up.
 constexpr double glueThresholdDb(double glue) noexcept { return -6.0 - 18.0 * std::clamp(glue, 0.0, 1.0); }
 constexpr double glueRatio(double glue) noexcept { return 1.5 + 2.5 * std::clamp(glue, 0.0, 1.0); }
+constexpr double glueMakeupDb(double glue) noexcept {
+    return -0.5 * glueThresholdDb(glue) * (1.0 - 1.0 / glueRatio(glue));
+}
 
 // Drive: tanh with a gain of 1 to 16, its level at small signals made up.
 constexpr double driveGain(double drive) noexcept {
