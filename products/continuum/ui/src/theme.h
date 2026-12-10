@@ -6,6 +6,7 @@
 #include "cn/ui/model.h"
 
 #include <hba/kit/anim.h>
+#include <hba/kit/studio_context.h>
 #include <hba/kit/text.h>
 #include <hba/ui/theme.h>
 
@@ -33,32 +34,13 @@ inline constexpr int kStationCount = 5;
 static_assert(static_cast<int>(Focus::motion) == kStationCount, "The stations are the Focus values before motion");
 inline constexpr int kResponsesTab = kModCount + 1;
 
-struct Context : hba::kit::Context {
-    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
-        theme.accent = hba::kit::oklchArgb(kHue);
+struct Context : hba::kit::StudioContext<Model, Focus> {
+    explicit Context(Model& m)
+        : StudioContext(m, kHue, {.home = Focus::transport, .matrixTab = kModCount, .voicing = Focus::guard}) {
         selectedSource = static_cast<int>(ModSource::mod1);
     }
 
-    Model& model;
-    Focus focus = Focus::transport;
-    Focus beforeLibrary = Focus::transport;
-    int motionTab = 0; // 0..5 = Mod 1..6, 6 = Matrix, 7 = Responses
-
-    void setFocus(Focus f) { focus = f; }
-
-    void toggleLibrary() {
-        if (focus == Focus::library) {
-            setFocus(beforeLibrary);
-        } else {
-            beforeLibrary = focus;
-            setFocus(Focus::library);
-        }
-    }
-
-    void setMotion(int tab) {
-        motionTab = tab;
-        focus = Focus::motion;
-    }
+    int sourcePage(int source) const override;
 };
 
 } // namespace cn::ui
