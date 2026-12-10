@@ -7,9 +7,10 @@
 // it and adds what is its own: what its editor draws, its own stores, its renders.
 //
 // The processor has `state` (the APVTS), `history` (hba::core::History<HistorySnapshot>) and `presets`, and
-// `curves`, `routes()` and `macroNames()` where it keeps them. A HistorySnapshot holds `params` (each parameter's real
-// value, by index) and `presetName`, with `curves`, `routes` and `macroNames` where the processor keeps them; a product
-// whose snapshot holds more wraps captureSnapshot and applySnapshot.
+// `curves`, and the routes and names (its own `routes()` and `macroNames()`, or a `modulation` or `matrix` store's),
+// where it keeps them. A HistorySnapshot holds `params` (each parameter's real value, by index) and `presetName`, with
+// `curves`, `routes` and `macroNames` where the processor keeps them; a product whose snapshot holds more wraps
+// captureSnapshot and applySnapshot.
 //
 // The product's namespace names spec(id), whose key is the parameter's ID, as its parameter table does.
 #pragma once
@@ -39,6 +40,54 @@ namespace hba::host {
 namespace detail {
 
 template <class Processor> using SnapshotOf = typename Processor::HistorySnapshot;
+
+// Where the processor keeps the matrix's routes and the macros' names: behind its own routes() and macroNames() (whose
+// setters tell its renders of a change), else in its `modulation` (a RouteStore) or its `matrix`.
+template <class P>
+concept HasRouteStore = requires(P& p) { p.modulation.routes(); } || requires(P& p) { p.matrix.routes(); };
+
+template <HasRouteStore P> auto& routeStore(P& p) {
+    if constexpr (requires { p.modulation.routes(); })
+        return p.modulation;
+    else
+        return p.matrix;
+}
+
+template <class P>
+concept KeepsRoutes =
+    requires(P& p) { p.setRoutes(p.routes()); } || requires(P& p) { routeStore(p).setRoutes(routeStore(p).routes()); };
+
+template <class P>
+concept KeepsMacroNames = requires(P& p) { p.setMacroNames(p.macroNames()); } ||
+                          requires(P& p) { routeStore(p).setMacroNames(routeStore(p).macroNames()); };
+
+template <KeepsRoutes P> auto routesOf(P& p) {
+    if constexpr (requires { p.routes(); })
+        return p.routes();
+    else
+        return routeStore(p).routes();
+}
+
+template <KeepsRoutes P, class Routes> void setRoutesOf(P& p, const Routes& routes) {
+    if constexpr (requires { p.setRoutes(routes); })
+        p.setRoutes(routes);
+    else
+        routeStore(p).setRoutes(routes);
+}
+
+template <KeepsMacroNames P> auto macroNamesOf(P& p) {
+    if constexpr (requires { p.macroNames(); })
+        return p.macroNames();
+    else
+        return routeStore(p).macroNames();
+}
+
+template <KeepsMacroNames P, class Names> void setMacroNamesOf(P& p, const Names& names) {
+    if constexpr (requires { p.setMacroNames(names); })
+        p.setMacroNames(names);
+    else
+        routeStore(p).setMacroNames(names);
+}
 
 template <class Model, class Processor, class Id>
 using GestureModelOf =
@@ -133,16 +182,20 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
     float mutateAmount() const override { return sessionMutateAmount(processor_.state.state); }
     void setMutateAmount(float amount) override { setSessionMutateAmount(processor_.state.state, amount); }
 
+    // The editor's component, which the product's file drags start from (hba/host/external_file_drag.h) and the save
+    // conversation's dialogs are centred on.
+    void setDragSource(juce::Component* source) noexcept { dragSource_ = source; }
+
   protected:
     Snapshot captureSnapshot() const override {
         Snapshot s;
         this->captureParams(s.params);
         if constexpr (requires { s.curves = processor_.curves.all(); })
             s.curves = processor_.curves.all();
-        if constexpr (requires { s.routes = processor_.routes(); })
-            s.routes = processor_.routes();
-        if constexpr (requires { s.macroNames = processor_.macroNames(); })
-            s.macroNames = processor_.macroNames();
+        if constexpr (requires { s.routes = routesOf(processor_); })
+            s.routes = routesOf(processor_);
+        if constexpr (requires { s.macroNames = macroNamesOf(processor_); })
+            s.macroNames = macroNamesOf(processor_);
         s.presetName = processor_.presets.currentName();
         return s;
     }
@@ -155,13 +208,13 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
             if (processor_.curves.all() != snapshot.curves)
                 processor_.curves.setAll(snapshot.curves);
         }
-        if constexpr (requires { processor_.setRoutes(snapshot.routes); }) {
-            if (processor_.routes() != snapshot.routes)
-                processor_.setRoutes(snapshot.routes);
+        if constexpr (requires { setRoutesOf(processor_, snapshot.routes); }) {
+            if (routesOf(processor_) != snapshot.routes)
+                setRoutesOf(processor_, snapshot.routes);
         }
-        if constexpr (requires { processor_.setMacroNames(snapshot.macroNames); }) {
-            if (processor_.macroNames() != snapshot.macroNames)
-                processor_.setMacroNames(snapshot.macroNames);
+        if constexpr (requires { setMacroNamesOf(processor_, snapshot.macroNames); }) {
+            if (macroNamesOf(processor_) != snapshot.macroNames)
+                setMacroNamesOf(processor_, snapshot.macroNames);
         }
         if (!snapshot.presetName.empty() && processor_.presets.currentName() != snapshot.presetName)
             processor_.presets.setCurrentName(snapshot.presetName);
@@ -180,12 +233,14 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
     // Asks for a name, starting from the preset the session shows, or `untitled` while it shows none.
     void savePresetAs(const std::string& untitled) {
         const auto current = processor_.presets.currentName();
-        saveDialog_.open(current.empty() ? untitled : current, [this](const std::string& name, bool replace) {
-            return processor_.presets.save(name, replace);
-        });
+        saveDialog_.open(
+            current.empty() ? untitled : current,
+            [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); },
+            dragSource_);
     }
 
     Processor& processor_;
+    juce::Component* dragSource_ = nullptr;
 
   private:
     void restore(const Snapshot& snapshot) {
@@ -200,12 +255,11 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
 
 // The matrix's routes and the macros' names, for a product whose model draws routes and whose processor keeps them.
 template <class Base, class Processor>
-concept KeepsMatrix = requires(const Base& model, Processor& processor) {
-    model.modRoute(0);
-    processor.modulation.revision();
-    processor.setRoutes(processor.routes());
-    processor.setMacroNames(processor.macroNames());
-};
+concept KeepsMatrix =
+    KeepsRoutes<Processor> && KeepsMacroNames<Processor> && requires(const Base& model, Processor& processor) {
+        model.modRoute(0);
+        routeStore(processor).revision();
+    };
 
 template <class Base, class Processor> class WithMatrix : public Base {
   protected:
@@ -215,8 +269,8 @@ template <class Base, class Processor> class WithMatrix : public Base {
 template <class Base, class Processor>
     requires KeepsMatrix<Base, Processor>
 class WithMatrix<Base, Processor> : public Base {
-    using Routes = std::remove_cvref_t<decltype(std::declval<Processor&>().routes())>;
-    using Names = std::remove_cvref_t<decltype(std::declval<Processor&>().macroNames())>;
+    using Routes = std::remove_cvref_t<decltype(routesOf(std::declval<Processor&>()))>;
+    using Names = std::remove_cvref_t<decltype(macroNamesOf(std::declval<Processor&>()))>;
     using Route = std::remove_cvref_t<decltype(std::declval<Routes&>()[0])>;
 
   public:
@@ -226,11 +280,11 @@ class WithMatrix<Base, Processor> : public Base {
     }
 
     void setModRoute(int slot, const Route& route) override {
-        auto routes = this->processor_.routes();
+        auto routes = routesOf(this->processor_);
         if (slot < 0 || slot >= std::ssize(routes) || routes[static_cast<std::size_t>(slot)] == route)
             return;
         routes[static_cast<std::size_t>(slot)] = route;
-        this->processor_.setRoutes(routes);
+        setRoutesOf(this->processor_, routes);
     }
 
     std::string macroName(int k) const override {
@@ -240,12 +294,12 @@ class WithMatrix<Base, Processor> : public Base {
 
     // Renaming is a step of its own.
     void setMacroName(int k, const std::string& name) override {
-        auto names = this->processor_.macroNames();
+        auto names = macroNamesOf(this->processor_);
         if (k < 0 || k >= std::ssize(names) || names[static_cast<std::size_t>(k)] == name)
             return;
         this->recordUndoBoundary();
         names[static_cast<std::size_t>(k)] = name;
-        this->processor_.setMacroNames(names);
+        setMacroNamesOf(this->processor_, names);
     }
 
   protected:
@@ -262,10 +316,10 @@ class WithMatrix<Base, Processor> : public Base {
     // revision first: the store writes, then bumps it, so a write landing between these reads leaves the new routes
     // under the old revision (read again next time), never old routes under the new one.
     const Matrix& matrix() const {
-        if (const auto revision = this->processor_.modulation.revision(); revision != matrix_.revision) {
+        if (const auto revision = routeStore(this->processor_).revision(); revision != matrix_.revision) {
             matrix_.revision = revision;
-            matrix_.routes = this->processor_.routes();
-            matrix_.names = this->processor_.macroNames();
+            matrix_.routes = routesOf(this->processor_);
+            matrix_.names = macroNamesOf(this->processor_);
         }
         return matrix_;
     }

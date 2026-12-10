@@ -38,7 +38,6 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void dragPhraseWav() override;
     void dragPhraseMidi() override;
 
-    void setDragSource(juce::Component* source) noexcept { dragSource_ = source; }
     void setFileDragActive(bool active) noexcept { fileDragActive_ = active; }
     bool loadSampleFile(const juce::File& file);
 
@@ -52,7 +51,6 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     ui::Visuals visuals_{};
     bool fileDragActive_ = false;
     juce::int64 lastUpdateTicks_ = 0;
-    juce::Component* dragSource_ = nullptr;
     std::uint64_t bounceSeenKey_ = 0;
     double bounceSeenAtMs_ = 0.0;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);

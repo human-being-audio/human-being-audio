@@ -229,7 +229,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     learn_.restore(state.state);
     curves.reloadFromState();
     modulation.reloadFromState();
-    presets.reloadFromState();
     if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
         mm != nullptr && mm->isThisTheMessageThread())
         syncQualityLatency();

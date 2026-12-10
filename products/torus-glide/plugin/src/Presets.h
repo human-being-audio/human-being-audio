@@ -4,63 +4,50 @@
 #include "MatrixStore.h"
 #include "RouteStore.h"
 #include "tg/preset.h"
-#include "tg/ui/model.h"
 
 #include <hba/host/curve_store.h>
-#include <hba/host/preset_save.h>
-#include <juce_audio_processors/juce_audio_processors.h>
+#include <hba/host/studio_preset_bank.h>
 
 #include <atomic>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace tg {
 
 // The Motion modulators' drawn curves.
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-class Presets {
-  public:
-    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, MatrixStore& matrix, RouteStore& routes);
+struct PresetTraits {
+    using Preset = PresetData;
+    struct Stores {
+        Stores(juce::AudioProcessorValueTreeState& s, CurveStore& c, MatrixStore& m, RouteStore& r)
+            : state(s), curves(c), matrix(m), routes(r) {}
 
-    std::vector<ui::PresetEntry> entries() const;
-    // Every preset, factory and user, in the order entries() lists them.
-    const std::vector<PresetData>& all() const { return presets_; }
-    std::string currentName() const { return currentName_; }
-    void setCurrentName(std::string name);
-    int currentIndex() const { return currentIndex_; }
+        juce::AudioProcessorValueTreeState& state;
+        CurveStore& curves;
+        MatrixStore& matrix;
+        RouteStore& routes;
+        // The processor's guard on the Voicing Pack, set once it exists: a preset's own pack does not load its
+        // chord scenes over the preset's.
+        std::atomic<bool>* suppressPack = nullptr;
+        std::atomic<int>* pendingPack = nullptr;
+    };
+    static constexpr const char* nameProperty = "TorusGlidePresetName";
+    static constexpr std::string_view opening = "";
+    static constexpr auto order = hba::host::PresetOrder::byFile;
 
-    void load(int index);
-    void step(int delta);
-    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
-    void reloadFromState();
-
-    static juce::File userDirectory();
-    // How the player's presets are read: the scan lists a file only when this reads it, and the library
-    // imports one only then (HostPrograms::readerOf).
-    static std::optional<PresetData> parseUser(std::string_view json);
-    void scanPresets();
-    void setPackGuard(std::atomic<bool>* suppressPack, std::atomic<int>* pendingPack) noexcept {
-        suppressPack_ = suppressPack;
-        pendingPack_ = pendingPack;
+    static hba::host::FactoryPresets factory();
+    static int categoryRank(const std::string& category);
+    static std::optional<Preset> parse(std::string_view json, std::string* error) {
+        return parsePresetJson(json, error);
     }
-
-  private:
-    void applyPreset(const PresetData& data, int index);
-    void syncIndexFromName();
-
-    juce::AudioProcessorValueTreeState& state_;
-    CurveStore& curves_;
-    MatrixStore& matrix_;
-    RouteStore& routes_;
-    std::atomic<bool>* suppressPack_ = nullptr;
-    std::atomic<int>* pendingPack_ = nullptr;
-    std::vector<PresetData> presets_;
-    int currentIndex_ = 0;
-    std::string currentName_;
+    static std::string serialise(const Preset& preset) { return serialisePresetJson(preset); }
+    // Its parameters (not the performance or Quality), curves, chord scenes, routes and macro names.
+    static void apply(Stores& stores, const Preset& preset);
+    static Preset capture(const Stores& stores);
 };
+
+using Presets = hba::host::StudioPresetBank<PresetTraits>;
 
 } // namespace tg

@@ -20,10 +20,14 @@
 //       static void apply(Stores& stores, const Preset& preset);   // sets what a preset carries
 //       static Preset capture(const Stores& stores);               // what is set now, as a preset
 //       // Where the product has them: a release's renames, read as the new names (hba::core::Renamed); the folder
-//       // an earlier release kept the player's presets in, read too (earlierUserPresetDirectory); and, for a test,
-//       // the player's folder somewhere else.
+//       // an earlier release kept the player's presets in, read too (earlierUserPresetDirectory); the player's own
+//       // in another order than the factory's; false where the parameters' defaults already are the opening preset,
+//       // or the processor loads it itself once its other members exist (the bank then neither loads it nor moves
+//       // it to the front); and, for a test, the player's folder somewhere else.
 //       static constexpr auto& renamed = kRenamedPresets;
 //       static constexpr bool earlierFolder = true;
+//       static constexpr auto userOrder = hba::host::PresetOrder::byName;
+//       static constexpr bool loadsOpening = false;
 //       static juce::File userDirectory();
 //   };
 //   using Presets = hba::host::StudioPresetBank<PresetTraits>;
@@ -69,9 +73,11 @@ template <class Traits> class StudioPresetBank {
     // A new instance plays the preset it shows, not the bare defaults. Loading calls setValueNotifyingHost, which is
     // safe here: no host is attached yet, and a host's restore replaces it.
     template <class... Rest>
-    explicit StudioPresetBank(juce::AudioProcessorValueTreeState& state, Rest&... rest) : stores_{state, rest...} {
+    explicit StudioPresetBank(juce::AudioProcessorValueTreeState& state, Rest&&... rest)
+        : stores_{state, std::forward<Rest>(rest)...} {
         scan();
-        load(Traits::opening.empty() ? 0 : currentIndex());
+        if constexpr (loadsOpening())
+            load(Traits::opening.empty() ? 0 : currentIndex());
     }
 
     StudioPresetBank(const StudioPresetBank&) = delete;
@@ -83,7 +89,7 @@ template <class Traits> class StudioPresetBank {
         const auto factory = Traits::factory();
         presets_ = scanFactoryPresets<Preset>(factory.names, factory.originalFilenames, factory.count, factory.resource,
                                               parseFactory, Traits::categoryRank, Traits::order == PresetOrder::byFile);
-        if (!Traits::opening.empty()) {
+        if (loadsOpening() && !Traits::opening.empty()) {
             const auto opening = std::find_if(presets_.begin(), presets_.end(),
                                               [](const Preset& p) { return p.name == Traits::opening; });
             if (opening != presets_.end())
@@ -94,11 +100,14 @@ template <class Traits> class StudioPresetBank {
                               kUserPresetCategory.data());
         else
             appendUserPresets(presets_, userDirectory(), parseUser, kUserPresetCategory.data(),
-                              Traits::order == PresetOrder::byName);
+                              userOrder() == PresetOrder::byName);
     }
 
     // Every preset, the factory's first, in the library's order.
     const std::vector<Preset>& all() const noexcept { return presets_; }
+
+    // What loading sets, for a processor that wires more into it once its other members exist.
+    Stores& stores() noexcept { return stores_; }
 
     // The preset the session shows, as the bank names it now; the opening preset while the session names none.
     std::string currentName() const {
@@ -110,6 +119,9 @@ template <class Traits> class StudioPresetBank {
     }
 
     void setCurrentName(const std::string& name) { session().setProperty(nameId(), toJuce(name), nullptr); }
+
+    // The session names no preset, and so shows the opening one.
+    void clearCurrentName() { session().removeProperty(nameId(), nullptr); }
 
     // Where the session's preset is in all(); -1 when it is none of them (stepping then starts from the first).
     int currentIndex() const {
@@ -179,6 +191,20 @@ template <class Traits> class StudioPresetBank {
     }
 
   private:
+    static constexpr bool loadsOpening() {
+        if constexpr (requires { Traits::loadsOpening; })
+            return Traits::loadsOpening;
+        else
+            return true;
+    }
+
+    static constexpr PresetOrder userOrder() {
+        if constexpr (requires { Traits::userOrder; })
+            return Traits::userOrder;
+        else
+            return Traits::order;
+    }
+
     static std::optional<Preset> parseFactory(std::string_view json) { return Traits::parse(json, nullptr); }
 
     static const juce::Identifier& nameId() {

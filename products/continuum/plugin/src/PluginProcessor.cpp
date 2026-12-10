@@ -413,9 +413,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
             const juce::String audioPath = tree.hasProperty("ContinuumUserAudioPath")
                                                ? tree.getProperty("ContinuumUserAudioPath").toString()
                                                : juce::String{};
-            const std::string restoredPreset = tree.hasProperty("ContinuumPresetName")
-                                                   ? tree.getProperty("ContinuumPresetName").toString().toStdString()
-                                                   : std::string{};
             const CaptureRef capture = captureRefIn(tree);
 
             suppressParamPrepare_.store(true, std::memory_order_release);
@@ -425,8 +422,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
 
             curves.reloadFromState();
             matrix.reloadFromState();
-            if (!restoredPreset.empty())
-                presets.setCurrentName(restoredPreset, false);
 
             {
                 const juce::ScopedLock sl(restoreLock_);

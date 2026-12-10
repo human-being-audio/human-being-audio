@@ -4,48 +4,46 @@
 #include "Matrix.h"
 #include "PatternStore.h"
 #include "cl/preset.h"
+#include "cl/renamed.h"
 
 #include <hba/host/curve_store.h>
-#include <hba/host/preset_save.h>
-#include <juce_audio_processors/juce_audio_processors.h>
+#include <hba/host/studio_preset_bank.h>
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace cl {
 
 // The two Motion modulators' drawn curves, in the plugin state and mailed to the audio thread.
 using CurveStore = hba::host::CurveStore<kMotionCount>;
 
-class Presets {
-  public:
-    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, PatternStore& patterns, Matrix& matrix);
+struct PresetTraits {
+    using Preset = cl::Preset;
+    struct Stores {
+        juce::AudioProcessorValueTreeState& state;
+        CurveStore& curves;
+        PatternStore& patterns;
+        Matrix& matrix;
+    };
+    static constexpr const char* nameProperty = "presetName";
+    // The parameters' defaults with an empty grid, which the session shows by this name.
+    static constexpr std::string_view opening = "Default Beat";
+    static constexpr bool loadsOpening = false;
+    static constexpr auto order = hba::host::PresetOrder::byName;
+    static constexpr auto& renamed = kRenamedPresets;
 
-    const std::vector<Preset>& all() const { return presets_; }
-    std::string currentName() const;
-    int currentIndex() const;
-
-    void load(int index);
-    void step(int delta);
-    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
-    void setCurrentName(const std::string& name);
-    void clearCurrentName();
-    // A restored session's preset name as the bank names it now (kRenamedPresets).
-    void reloadFromState();
-    void scan();
-    static juce::File userDirectory();
-    // How the player's presets are read: the scan lists a file only when this reads it, and the library
-    // imports one only then (HostPrograms::readerOf).
-    static std::optional<Preset> parseUser(std::string_view json);
-
-  private:
-    juce::AudioProcessorValueTreeState& state_;
-    CurveStore& curves_;
-    PatternStore& patterns_;
-    Matrix& matrix_;
-    std::vector<Preset> presets_;
+    static hba::host::FactoryPresets factory();
+    static std::ptrdiff_t categoryRank(const std::string& category);
+    static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
+    static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
+    // Its parameters (a load neither engages nor releases Hold, nor moves the pad), curves, routes, macro names and
+    // patterns.
+    static void apply(Stores& stores, const Preset& preset);
+    static Preset capture(const Stores& stores);
 };
+
+using Presets = hba::host::StudioPresetBank<PresetTraits>;
 
 } // namespace cl

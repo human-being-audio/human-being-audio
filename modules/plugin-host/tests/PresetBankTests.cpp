@@ -110,6 +110,11 @@ struct ByFile : Traits {
     static constexpr auto order = hba::host::PresetOrder::byFile;
 };
 
+struct DefaultsOpen : ByFile {
+    static constexpr auto userOrder = hba::host::PresetOrder::byName;
+    static constexpr bool loadsOpening = false;
+};
+
 struct Processor final : juce::AudioProcessor {
     Processor() : juce::AudioProcessor(BusesProperties()) {}
     const juce::String getName() const override { return "Bank"; }
@@ -199,6 +204,24 @@ TEST_CASE("A bank with no opening preset opens on its first, and an unnamed sess
     CHECK(bank.currentIndex() == -1);
     bank.step(1);
     CHECK(bank.currentName() == "Init");
+}
+
+TEST_CASE("A bank whose opening preset is the defaults loads nothing, keeps its order and can forget the name",
+          "[preset-bank]") {
+    Session session;
+    session.write("a.json", R"({"name": "Zed", "level": 0.3})");
+    session.write("b.json", R"({"name": "Abe", "level": 0.3})");
+    hba::host::StudioPresetBank<DefaultsOpen> bank(session.processor.state);
+    CHECK(names(bank) == std::vector<std::string>{"Init/Init", "Leads/Zeta", "Bass/Beta", "Leads/New Name",
+                                                  "Bass/Alpha", "User/Abe", "User/Zed"});
+    CHECK(level(session.processor) == 0.0f);
+    CHECK_FALSE(session.processor.state.state.hasProperty("patchName"));
+    CHECK(bank.currentName() == "Beta");
+    bank.load(1);
+    CHECK(bank.currentName() == "Zeta");
+    bank.clearCurrentName();
+    CHECK_FALSE(session.processor.state.state.hasProperty("patchName"));
+    CHECK(bank.currentName() == "Beta");
 }
 
 TEST_CASE("Loading names the preset in the session; an index the bank lacks loads nothing; stepping wraps",

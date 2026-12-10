@@ -2,9 +2,7 @@
 #include "PluginModel.h"
 
 #include <hba/core/hash.h>
-#include <hba/host/editor_scale.h>
 #include <hba/host/external_file_drag.h>
-#include <hba/host/mutate_amount.h>
 #include <hba/host/offline_export.h>
 #include <hba/kit/library.h>
 
@@ -59,11 +57,9 @@ bool inHistory(ParamId id) { return id != ParamId::quality && id != ParamId::seq
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor)
-    : ParameterGestureModel(processor.history, inHistory), processor_(processor), hits_([](const HitRequest& r) {
+    : StudioPluginModel(processor, inHistory), hits_([](const HitRequest& r) {
           return renderHit(r.params, r.patch, r.click.valid() ? &r.click : nullptr, r.sampleRate, r.key);
       }) {
-    for (std::size_t i = 0; i < kParamCount; ++i)
-        params_[i] = processor_.state.getParameter(std::string(kParamSpecs[i].key));
     refreshVisuals();
 }
 
@@ -77,13 +73,6 @@ void PluginModel::requestHitPicture(const Params& params, const Patch& patch, do
         return;
     hitAsked_ = key;
     hits_.request(HitRequest{params, patch, processor_.clickStore.copySample(), rate, key});
-}
-
-float PluginModel::get(ParamId id) const {
-    const auto idx = static_cast<std::size_t>(id);
-    if (params_[idx] == nullptr)
-        return kParamSpecs[idx].def;
-    return params_[idx]->convertFrom0to1(params_[idx]->getValue());
 }
 
 void PluginModel::beginPatternEdit() {
@@ -268,12 +257,6 @@ void PluginModel::applyArchetype(int archetypeIndex) {
     applyingSnapshot_ = false;
 }
 
-float PluginModel::mutateAmount() const { return hba::host::sessionMutateAmount(hba::host::sessionTree(processor_)); }
-
-void PluginModel::setMutateAmount(float amount) {
-    hba::host::setSessionMutateAmount(hba::host::sessionTree(processor_), amount);
-}
-
 hba::core::Level PluginModel::hitLevel(const Params& params) const {
     // Long enough for the longest hit at its default rate; the same span before and after, so a longer tail
     // reads as more energy rather than a lower average.
@@ -384,39 +367,6 @@ void PluginModel::dragPatternMidi() {
     hba::host::dragExternalFile(file, dragSource_);
 }
 
-void PluginModel::loadPreset(int index) {
-    recordUndoBoundary();
-    processor_.presets.load(index);
-    processor_.resampler.invalidate();
-}
-
-void PluginModel::stepPreset(int delta) {
-    recordUndoBoundary();
-    processor_.presets.step(delta);
-    processor_.resampler.invalidate();
-}
-
-PluginModel::Snapshot PluginModel::captureSnapshot() const {
-    Snapshot s;
-    captureParams(s.params);
-    s.bundle = processor_.stateStore.all();
-    s.macroNames = processor_.stateStore.macroNames();
-    s.presetName = processor_.presets.currentName();
-    return s;
-}
-
-void PluginModel::applySnapshot(const Snapshot& snapshot) {
-    applyingSnapshot_ = true;
-    restoreParams(snapshot.params);
-    processor_.stateStore.setAll(snapshot.bundle);
-    processor_.stateStore.setMacroNames(snapshot.macroNames);
-    processor_.resampler.invalidate();
-    if (!snapshot.presetName.empty())
-        processor_.presets.setCurrentName(snapshot.presetName);
-    applyingSnapshot_ = false;
-    lastEditChanged_ = false;
-}
-
 ModRoute PluginModel::modRoute(int slot) const {
     return slot >= 0 && slot < kModSlotCount ? processor_.stateStore.routes()[static_cast<std::size_t>(slot)]
                                              : ModRoute{};
@@ -467,24 +417,31 @@ void PluginModel::setMacroName(int k, const std::string& name) {
 }
 
 void PluginModel::recordUndoBoundary() {
-    lastEditChanged_ = false; // a new step: a later double-click has nothing of this to join
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
+    lastEditChanged_ = false;
+    StudioPluginModel::recordUndoBoundary();
 }
 
-void PluginModel::undo() {
-    if (const auto target = processor_.history.undo(captureSnapshot()))
-        applySnapshot(*target);
+PluginModel::Snapshot PluginModel::captureSnapshot() const {
+    auto s = StudioPluginModel::captureSnapshot();
+    s.bundle = processor_.stateStore.all();
+    s.macroNames = processor_.stateStore.macroNames();
+    return s;
 }
 
-void PluginModel::redo() {
-    if (const auto target = processor_.history.redo(captureSnapshot()))
-        applySnapshot(*target);
+void PluginModel::applySnapshot(const Snapshot& snapshot) {
+    StudioPluginModel::applySnapshot(snapshot);
+    if (!(processor_.stateStore.all() == snapshot.bundle))
+        processor_.stateStore.setAll(snapshot.bundle);
+    if (processor_.stateStore.macroNames() != snapshot.macroNames)
+        processor_.stateStore.setMacroNames(snapshot.macroNames);
 }
 
-void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
-
-void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
+// After a preset or a restored snapshot: the export no longer plays what is set, and the next pattern edit is a step
+// of its own.
+void PluginModel::restored() {
+    processor_.resampler.invalidate();
+    lastEditChanged_ = false;
+}
 
 // A library fingerprint: the preset's hit rendered from its onset through the bounce's chain and measured from
 // its start (a one-shot's end is its tail). The key covers everything a preset carries.

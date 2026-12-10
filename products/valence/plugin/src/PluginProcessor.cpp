@@ -437,7 +437,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     curves.reloadFromState();
     reloadMatrixFromState();
     reloadUserWavFromState();
-    presets.reloadFromState();
     history = {};
 }
 

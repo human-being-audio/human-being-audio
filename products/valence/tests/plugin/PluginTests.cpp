@@ -141,7 +141,7 @@ TEST_CASE("Valence processor loads all 72 factory presets with finite bounded st
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
-    const auto entries = proc.presets.entries();
+    const auto& entries = proc.presets.all();
     REQUIRE(entries.size() >= 72);
 
     juce::AudioBuffer<float> audio(2, 256);
@@ -380,10 +380,10 @@ TEST_CASE("Valence saves no preset under an empty name and keeps the current one
     ensureJuce();
     vl::PluginProcessor proc;
     const auto name = proc.presets.currentName();
-    const auto count = proc.presets.entries().size();
+    const auto count = proc.presets.all().size();
     CHECK(proc.presets.save("   ").status == hba::host::PresetSaveStatus::emptyName);
     CHECK(proc.presets.currentName() == name);
-    CHECK(proc.presets.entries().size() == count);
+    CHECK(proc.presets.all().size() == count);
 }
 
 TEST_CASE("Valence rejects WAV headers with absurd sample rates", "[plugin][import]") {
@@ -879,7 +879,7 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
     ensureJuce();
     const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
     vl::PluginProcessor shipping;
-    const auto shipped = shipping.presets.entries();
+    const auto& shipped = shipping.presets.all();
     for (const auto& renamed : vl::kRenamedFavourites) {
         INFO(renamed.was);
         CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));
@@ -941,14 +941,14 @@ TEST_CASE("Valence's factory presets are the host's programs, picked as the libr
     ensureJuce();
     const auto cutoff = vl::ParamId::cutoff1;
     const auto factoryCutoff = [](const vl::PluginProcessor& p, int index) {
-        vl::Params params;
-        REQUIRE(p.presets.params(index, params));
+        REQUIRE(index < static_cast<int>(p.presets.all().size()));
+        const auto& params = p.presets.all()[static_cast<std::size_t>(index)].params;
         return params[vl::ParamId::cutoff1];
     };
 
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
-    const auto entries = proc.presets.entries();
+    const auto& entries = proc.presets.all();
     const int count = static_cast<int>(hba::product::programs.size());
     REQUIRE(count == 72);
     REQUIRE(proc.getNumPrograms() == count);

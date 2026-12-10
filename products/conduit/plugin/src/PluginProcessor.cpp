@@ -290,9 +290,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (auto xml = getXmlFromBinary(data, size)) {
         if (xml->hasTagName(state.state.getType())) {
             auto tree = juce::ValueTree::fromXml(*xml);
-            const std::string restoredPreset = tree.hasProperty(Presets::kPresetProp)
-                                                   ? tree.getProperty(Presets::kPresetProp).toString().toStdString()
-                                                   : std::string{};
 
             suppressParamPrepare_.store(true, std::memory_order_release);
             state.replaceState(tree);
@@ -301,7 +298,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
 
             curves.reloadFromState();
             matrix.reloadFromState();
-            presets.setCurrentName(restoredPreset, false);
 
             pendingPrepare_.store(true, std::memory_order_release);
             pendingStateRestore_.store(true, std::memory_order_release);
