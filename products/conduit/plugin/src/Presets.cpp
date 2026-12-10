@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <string_view>
+#include <utility>
 
 namespace cd {
 
@@ -22,7 +23,7 @@ int PresetTraits::categoryRank(const std::string& category) {
 }
 
 void PresetTraits::apply(Stores& stores, const Preset& preset) {
-    const bool keepRouting = stores.state.state.hasProperty(nameProperty);
+    const bool keepRouting = std::exchange(stores.loaded, true);
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         const auto id = static_cast<ParamId>(i);
         if (id == ParamId::quality || id == ParamId::auditionScene || id == ParamId::monitorTrigger)

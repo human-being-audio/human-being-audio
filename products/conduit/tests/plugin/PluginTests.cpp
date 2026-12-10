@@ -13,9 +13,11 @@
 #include <embedded/cd_brand.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <string>
+#include <utility>
 
 using Catch::Approx;
 
@@ -196,6 +198,56 @@ TEST_CASE("Conduit host parameter text parsing, quality latency switching, and 3
             Approx(static_cast<float>(cd::TriggerSource::peer1)).margin(0.01f));
     REQUIRE(model.get(cd::ParamId::peerSendBus) == Approx(static_cast<float>(cd::PeerSendBus::peer2)).margin(0.01f));
     REQUIRE(model.get(cd::ParamId::peerRole) == Approx(static_cast<float>(cd::PeerRole::pad)).margin(0.01f));
+}
+
+TEST_CASE("A restored session that names no preset keeps the track's routing through every preset it loads",
+          "[plugin][state]") {
+    const std::array<std::pair<cd::ParamId, float>, 3> wired{{
+        {cd::ParamId::triggerSource, static_cast<float>(cd::TriggerSource::peer3)},
+        {cd::ParamId::peerSendBus, static_cast<float>(cd::PeerSendBus::peer4)},
+        {cd::ParamId::peerRole, static_cast<float>(cd::PeerRole::kick)},
+    }};
+    const auto param = [](cd::PluginProcessor& p, cd::ParamId id) {
+        return p.state.getParameter(std::string(cd::kParams[static_cast<std::size_t>(id)].key));
+    };
+    const auto value = [&param](cd::PluginProcessor& p, cd::ParamId id) {
+        const auto* parameter = param(p, id);
+        return parameter->convertFrom0to1(parameter->getValue());
+    };
+
+    // A session from a release that kept no preset name.
+    juce::MemoryBlock saved;
+    {
+        cd::PluginProcessor writer;
+        for (const auto& [id, v] : wired)
+            param(writer, id)->setValueNotifyingHost(param(writer, id)->convertTo0to1(v));
+        writer.state.state.removeProperty("ConduitPresetName", nullptr);
+        writer.getStateInformation(saved);
+    }
+
+    cd::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    proc.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    proc.servicePendingTasks();
+    REQUIRE_FALSE(proc.state.state.hasProperty("ConduitPresetName"));
+    for (const auto& [id, v] : wired)
+        REQUIRE(value(proc, id) == Approx(v).margin(0.01f));
+
+    const auto& presets = proc.presets.all();
+    REQUIRE(presets.size() > 7u);
+    for (const std::size_t index : {std::size_t{0}, std::size_t{7}})
+        for (const auto& [id, v] : wired)
+            REQUIRE(presets[index].params[id] != Approx(v).margin(0.01f));
+
+    proc.presets.step(1);
+    REQUIRE(proc.presets.currentName() == presets[0].name);
+    for (const auto& [id, v] : wired)
+        REQUIRE(value(proc, id) == Approx(v).margin(0.01f));
+
+    proc.presets.load(7);
+    REQUIRE(proc.presets.currentName() == presets[7].name);
+    for (const auto& [id, v] : wired)
+        REQUIRE(value(proc, id) == Approx(v).margin(0.01f));
 }
 
 TEST_CASE("Conduit's About logotype keeps the aspect of the embedded SVG", "[plugin]") {

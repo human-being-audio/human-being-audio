@@ -18,9 +18,14 @@ using CurveStore = hba::host::CurveStore<kModCount>;
 struct PresetTraits {
     using Preset = cd::Preset;
     struct Stores {
+        Stores(juce::AudioProcessorValueTreeState& s, CurveStore& c, Matrix& m) : state(s), curves(c), matrix(m) {}
+
         juce::AudioProcessorValueTreeState& state;
         CurveStore& curves;
         Matrix& matrix;
+        // This instance has loaded a preset, and so set the routing. Not the session's: a host's restore keeps the
+        // track's wiring through every later load, whatever the session names.
+        bool loaded = false;
     };
     static constexpr const char* nameProperty = "ConduitPresetName";
     static constexpr std::string_view opening = "";
