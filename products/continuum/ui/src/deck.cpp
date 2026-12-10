@@ -510,7 +510,8 @@ std::unique_ptr<Page> stackPage(Context& ctx, std::shared_ptr<Pictured> pictured
         h.place = [pictured](bool played) {
             const Pictures& now = played ? pictured->now() : pictured->rest();
             const StackVoice* v = now.voiceCount > 1 ? &now.voices[1] : nullptr;
-            const double at = (v != nullptr ? v->entersSec : 0.0) + now.bloomSec;
+            const double at =
+                std::min((v != nullptr ? v->entersSec : 0.0) + now.bloomSec, static_cast<double>(kStackTime.max));
             const double up = v != nullptr ? stackPitchAt(now, *v, at) : 0.0;
             return visage::Point{kStackTime.unit(static_cast<float>(at)),
                                  stackPitchAxis(pictured->now()).unit(static_cast<float>(up))};

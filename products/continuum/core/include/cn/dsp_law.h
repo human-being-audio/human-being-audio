@@ -90,6 +90,7 @@ struct Tone {
 inline constexpr int kMaxTones = 640;
 inline constexpr float kLowestToneHz = 25.0f;
 
+// Ascending by frequency: the mover and Stack search them.
 struct Tones {
     std::array<Tone, kMaxTones> tone{};
     int count = 0;
@@ -257,15 +258,30 @@ inline constexpr std::array<Voicing, 6> kVoicings{{
 // A voice is sung only where the target has a tone this close to its interval, and never on the partial's own.
 inline constexpr double kVoiceSnap = 1.5;
 inline constexpr double kVoiceApart = 0.5;
-// Each voice comes in over this long once Strum lets it.
+// Each voice fades in over this long from when Strum lets it in.
 inline constexpr double kStrumFadeSec = 0.04;
 
 // The tone a voice `want` semitones from `baseHz` is sung at: the target's nearest within kVoiceSnap (the heavier,
-// then the lower, where two are as near), or 0 where none is.
+// then the lower, where two are as near), or 0 where none is, or where `want` asks for the partial's own pitch (an
+// octave voicing moved an octave by Register). Tones are ascending, so only those within the snap are looked at.
 inline double voiceHz(double baseHz, double want, const Tones& tones) noexcept HBA_NONBLOCKING {
+    if (std::abs(want) < kVoiceApart || !(baseHz > 0.0))
+        return 0.0;
+    const double lowest = baseHz * std::exp2((want - kVoiceSnap - 1.0e-6) / 12.0);
+    const double highest = baseHz * std::exp2((want + kVoiceSnap + 1.0e-6) / 12.0);
+    int i = 0;
+    for (int hi = tones.count; i < hi;) {
+        const int mid = (i + hi) / 2;
+        if (static_cast<double>(tones.tone[static_cast<std::size_t>(mid)].hz) < lowest)
+            i = mid + 1;
+        else
+            hi = mid;
+    }
     double best = 0.0, bestMiss = kVoiceSnap, bestWeight = 0.0;
-    for (int i = 0; i < tones.count; ++i) {
+    for (; i < tones.count; ++i) {
         const auto& t = tones.tone[static_cast<std::size_t>(i)];
+        if (static_cast<double>(t.hz) > highest)
+            break;
         const double d = semitonesBetween(baseHz, static_cast<double>(t.hz));
         if (std::abs(d) < kVoiceApart)
             continue;
@@ -434,9 +450,10 @@ inline double guardSplitHz(double guardHz, double sampleRate) noexcept HBA_NONBL
     return (guardSplitBin(guardHz, sampleRate) - 0.5) * binHz;
 }
 
-// How much of a partial at `hz` is still heard once moved to `playedHz` with the guard on: the engine moves its
-// lobe (the peak's bin and kGuardLobe either side, a Hann window's) whole bins at a time and drops what lands under
-// the split, so the part of the lobe's energy that lands at or above it.
+// How much of a partial at `hz` is heard at `playedHz` with the guard on. The engine moves its lobe (the peak's bin
+// and kGuardLobe either side, a Hann window's) whole bins at a time, from the split up: what lands under the split
+// is dropped, and the lobe's bins under it are never taken, so they stay where they are, heard with the partial only
+// when it does not move.
 inline constexpr int kGuardLobe = 2;
 inline double hannLobe(double offsetBins) noexcept HBA_NONBLOCKING {
     const double d = std::abs(offsetBins);
@@ -457,7 +474,7 @@ inline double guardKeeps(double hz, double playedHz, double guardHz, double samp
     for (int k = std::max(1, peak - kGuardLobe); k <= peak + kGuardLobe; ++k) {
         const double w = hannLobe(k - at);
         all += w * w;
-        if (k + shift >= split)
+        if (k < split ? shift == 0 : k + shift >= split)
             kept += w * w;
     }
     return all > 0.0 ? kept / all : 0.0;

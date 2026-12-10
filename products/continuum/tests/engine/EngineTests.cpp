@@ -725,6 +725,54 @@ TEST_CASE("Env and Duck follow the sound as it is heard, the latency after it co
     CHECK(rose <= onset + latency + frames(0.03));
 }
 
+TEST_CASE("A voice that changes places in a new voicing keeps sounding: Strum counts from when its partial started",
+          "[engine]") {
+    // Open sings A's fifth and octave (E5 first, A5 second); Triad its third and fifth (C#5 first, E5 second).
+    // Switched mid-note, E5 goes on as the second voice: Strum, which lets the second voice in 300 ms after its
+    // partial starts, has long passed, so there is no gap.
+    Params p = stacked(1.0f);
+    p[ParamId::voicing] = 1.0f; // Open
+    p[ParamId::strum] = 300.0f;
+    Engine e;
+    constexpr int block = 256;
+    e.prepare(kSr, block);
+    Transport tr{kBpm, 0.0, true};
+    const int total = frames(3.0), change = frames(1.5);
+    Stereo s = silence(total);
+    addSine(s, kA4, 0.25);
+    for (int at = 0; at < total; at += block) {
+        p[ParamId::voicing] = at < change ? 1.0f : 0.0f;
+        e.process(p, tr, s.l.data() + at, s.r.data() + at, block);
+    }
+    const int heard = change + e.telemetry().latency;
+    const double before = amplitudeAt(s.l, heard - frames(0.3), frames(0.2), kE5);
+    const double after = amplitudeAt(s.l, heard + frames(0.05), frames(0.2), kE5);
+    INFO("E5 before the switch " << db(before) << " dB, after it " << db(after) << " dB");
+    CHECK(db(before) > -20.0);
+    CHECK(db(after) > db(before) - 4.0);
+}
+
+TEST_CASE("Env routed to Morph moves a note from its attack: the main frame reads Env as the sound comes in",
+          "[engine]") {
+    // A# against an A major chord, Morph 0.5 with Env sending it to 1 (a route reaches half the range): from the
+    // first frame that holds the note it lands on A. Read with Env as it is heard, the attack would sit halfway.
+    Params p = toward(neutral(), kMajor, kA);
+    p[ParamId::morph] = 0.5f;
+    p[ParamId::reach] = 3.0f;
+    ModRoutes routes{};
+    routes[0] = makeRoute(ModSource::env, ParamId::morph, 1.0f);
+    const int onset = frames(0.5);
+    Stereo in = silence(frames(1.2));
+    addSine(in, 466.16, 0.5, onset);
+    Stereo out;
+    renderOffline(p, routes, defaultModCurves(), kSr, kBpm, in.l, in.r, nullptr, nullptr, {}, 0, out.l, out.r);
+    const int start = onset + frames(0.015), len = frames(0.05);
+    const double moved = amplitudeAt(out.l, start, len, 440.0);
+    const double stayed = amplitudeAt(out.l, start, len, 466.16);
+    INFO("the attack's first 65 ms: " << db(moved) << " dB on A, " << db(stayed) << " dB on A#");
+    CHECK(db(moved) > db(stayed) + 6.0);
+}
+
 TEST_CASE("Tilt moves off 0 dB without a step: its filter was running, and its coefficients glide", "[engine]") {
     Params p = neutral();
     Engine e;

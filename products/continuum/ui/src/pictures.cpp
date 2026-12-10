@@ -206,10 +206,11 @@ Pictures Pictured::compute(const Params& p, law::Held held, double bendSt, doubl
     double r = send * (1.0 - p1);
     const double slope = -std::abs(out.echoTilt);
     const auto toDb = [](double g) { return hba::dsp::gainToDb(std::max(std::abs(g), 1.0e-12)); };
-    // Where the root's partial is heard on each repeat: every pass resolves it toward its target by Resolve
-    // (its largest share, as the echo's mover moves it) and then climbs by Climb (engine.cpp, echoFrame).
+    // Where the root's partial is heard on each repeat. The echo is fed the main path's move of it (Morph toward
+    // its largest share, then Shift and Stretch); every pass then resolves it toward its target by Resolve and climbs
+    // by Climb (engine.cpp, echoFrame).
     const double resolve = std::clamp(static_cast<double>(p[ParamId::resolve]), 0.0, 1.0);
-    const auto nextRepeatHz = [&](double hz) {
+    const auto moved = [&](double hz, double morph, double shiftSt, double stretch) {
         const auto shares = law::sharesOf(hz, out.tones, out.reach);
         double toward = 0.0, largest = -1.0;
         for (int s = 0; s < shares.count; ++s)
@@ -217,9 +218,10 @@ Pictures Pictured::compute(const Params& p, law::Held held, double bendSt, doubl
                 largest = sh.share;
                 toward = law::semitonesBetween(hz, static_cast<double>(sh.hz));
             }
-        return hz * law::playedRatio(hz, toward, resolve, out.climb, 0.0, out.pivotHz);
+        return hz * law::playedRatio(hz, toward, morph, shiftSt, stretch, out.pivotHz);
     };
-    double repeatHz = nextRepeatHz(out.stackBaseHz);
+    out.echoInHz = moved(out.stackBaseHz, out.morph, out.shift, out.stretch);
+    double repeatHz = moved(out.echoInHz, resolve, out.climb, 0.0);
     out.repeatCount = 0;
     for (int k = 1; k <= kMaxRepeats; ++k) {
         Repeat rep;
@@ -228,12 +230,12 @@ Pictures Pictured::compute(const Params& p, law::Held held, double bendSt, doubl
         rep.rightDb = toDb(r);
         rep.louderDb = std::max(rep.leftDb, rep.rightDb);
         rep.quieterDb = rep.louderDb + slope * k;
-        rep.pitchSt = law::semitonesBetween(out.stackBaseHz, repeatHz);
+        rep.pitchSt = law::semitonesBetween(out.echoInHz, repeatHz);
         rep.side = rep.leftDb > rep.rightDb + 1.0 ? 1 : rep.rightDb > rep.leftDb + 1.0 ? 2 : 0;
         if (rep.louderDb < static_cast<double>(kRepeatFloorDb))
             break;
         out.repeats[static_cast<std::size_t>(out.repeatCount++)] = rep;
-        repeatHz = nextRepeatHz(repeatHz);
+        repeatHz = moved(repeatHz, resolve, out.climb, 0.0);
         const double nl = out.feedback * ((1.0 - p1) * l + p1 * r);
         const double nr = out.feedback * ((1.0 - p1) * r + p1 * l);
         l = nl;

@@ -96,6 +96,10 @@ struct Engine::Impl {
     ModSourceValues sources{};
     Matrix::Sends sends{};
     Params played = Params::defaults();
+    // The same matrix with Env as the sound comes in: the main frame moves what comes in, a window before it is
+    // heard, so its destinations follow an attack from the frame that holds it. Everything after it (the echo, the
+    // mix, the output) hears Env as the sound is heard.
+    Params frame = Params::defaults();
     int controlCountdown = 0;
     double freeSeconds = 0.0;
     double freePpq = 0.0;
@@ -119,6 +123,7 @@ struct Engine::Impl {
     double smMix = 1.0, smOut = 1.0, smWidth = 1.0, smSend = 0.0, smFeedback = 0.0, smPing = 0.0, smCeiling = 1.0;
     double smDuck = 1.0;
     double env = 0.0;
+    double envIn = 0.0;
     double smoothCoef = 1.0;
     double echoGlideCoef = 1.0;
     double attackCoef = 1.0;
@@ -187,6 +192,7 @@ struct Engine::Impl {
         scTones.count = 0;
         primed = false;
         env = 0.0;
+        envIn = 0.0;
         controlCountdown = 0;
         freeSeconds = 0.0;
         freePpq = 0.0;
@@ -217,9 +223,9 @@ struct Engine::Impl {
     // The target's tones for this frame.
     void buildTones(const Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
         const double top = std::min(0.46 * sr, 20000.0);
-        if (static_cast<Target>(played.choice(ParamId::target)) == Target::sidechain) {
+        if (static_cast<Target>(frame.choice(ParamId::target)) == Target::sidechain) {
             if (fb.hasSidechain)
-                listener.listen(fb.scReL, fb.scImL, fb.scReR, fb.scImR, played[ParamId::focus], scTones);
+                listener.listen(fb.scReL, fb.scImL, fb.scReR, fb.scImR, frame[ParamId::focus], scTones);
             else
                 scTones.count = 0;
             const auto bendRatio = static_cast<float>(std::exp2(bend / 12.0));
@@ -228,16 +234,16 @@ struct Engine::Impl {
                 tones.add(scTones.tone[static_cast<std::size_t>(i)].hz * bendRatio,
                           scTones.tone[static_cast<std::size_t>(i)].weight);
         } else {
-            law::targetTones(played, heldTarget(), bend, top, tones);
+            law::targetTones(frame, heldTarget(), bend, top, tones);
         }
-        if (played.flag(ParamId::guard))
-            law::keepAboveGuard(tones, static_cast<double>(played[ParamId::guardHz]), sr);
+        if (frame.flag(ParamId::guard))
+            law::keepAboveGuard(tones, static_cast<double>(frame[ParamId::guardHz]), sr);
     }
 
-    int guardBin() const noexcept HBA_NONBLOCKING {
-        if (!played.flag(ParamId::guard))
+    int guardBin(const Params& q) const noexcept HBA_NONBLOCKING {
+        if (!q.flag(ParamId::guard))
             return 0;
-        return law::guardSplitBin(static_cast<double>(played[ParamId::guardHz]), sr);
+        return law::guardSplitBin(static_cast<double>(q[ParamId::guardHz]), sr);
     }
 
     void spectrum(const Stft::FrameBuffers& fb, std::array<float, kSpectrumBins>& out) const noexcept HBA_NONBLOCKING {
@@ -278,26 +284,26 @@ struct Engine::Impl {
         buildTones(fb);
         detail::MoveSettings s;
         s.tones = &tones;
-        s.morph = played[ParamId::morph];
-        s.glideSec = static_cast<double>(played[ParamId::glide]) * 0.001;
-        s.reach = played[ParamId::reach];
-        s.focus = played[ParamId::focus];
-        s.shiftSt = played[ParamId::shift];
-        s.stretch = played[ParamId::stretch];
-        s.pivotHz = law::pivotHz(played, heldTarget());
-        s.formant = played[ParamId::formant];
-        s.detuneCents = played[ParamId::detune];
-        s.texture = played[ParamId::texture];
-        s.stack = played[ParamId::stack];
-        s.voicing = played.choice(ParamId::voicing);
-        s.stackOctaves = played.choice(ParamId::stackRegister) - 1;
-        s.spread = played[ParamId::spread];
-        s.bloomSec = static_cast<double>(played[ParamId::bloom]) * 0.001;
-        s.strumSec = static_cast<double>(played[ParamId::strum]) * 0.001;
-        s.driftCents = played[ParamId::drift];
-        s.shadeDb = played[ParamId::shade];
-        s.hold = played.flag(ParamId::hold);
-        s.guardBin = guardBin();
+        s.morph = frame[ParamId::morph];
+        s.glideSec = static_cast<double>(frame[ParamId::glide]) * 0.001;
+        s.reach = frame[ParamId::reach];
+        s.focus = frame[ParamId::focus];
+        s.shiftSt = frame[ParamId::shift];
+        s.stretch = frame[ParamId::stretch];
+        s.pivotHz = law::pivotHz(frame, heldTarget());
+        s.formant = frame[ParamId::formant];
+        s.detuneCents = frame[ParamId::detune];
+        s.texture = frame[ParamId::texture];
+        s.stack = frame[ParamId::stack];
+        s.voicing = frame.choice(ParamId::voicing);
+        s.stackOctaves = frame.choice(ParamId::stackRegister) - 1;
+        s.spread = frame[ParamId::spread];
+        s.bloomSec = static_cast<double>(frame[ParamId::bloom]) * 0.001;
+        s.strumSec = static_cast<double>(frame[ParamId::strum]) * 0.001;
+        s.driftCents = frame[ParamId::drift];
+        s.shadeDb = frame[ParamId::shade];
+        s.hold = frame.flag(ParamId::hold);
+        s.guardBin = guardBin(frame);
         s.belowGuard = 1.0f;
         mover.process(fb.reL, fb.imL, fb.reR, fb.imR, s);
         spectrum(fb, telemetry.spectrumOut);
@@ -315,7 +321,7 @@ struct Engine::Impl {
         s.pivotHz = law::pivotHz(played, heldTarget());
         // As the repeats resolve, what is not a partial falls away faster than the partials.
         s.texture = 1.0 - 0.8 * resolve;
-        s.guardBin = guardBin();
+        s.guardBin = guardBin(played);
         s.belowGuard = 0.0f;
         // The table touches every bin, so it is rebuilt where it is read: once an echo frame, at most.
         if (echoTiltWanted != echoTiltDb) {
@@ -347,6 +353,9 @@ struct Engine::Impl {
         double motion = 1.0;
         modCfg = runModulators(base, routes, curves, tickClock, sources, motion);
         played = playedParams(base, modSums(routes, sources, sends));
+        ModSourceValues comingIn = sources;
+        comingIn[static_cast<std::size_t>(ModSource::env)] = std::clamp(2.0 * envIn, 0.0, 1.0);
+        frame = playedParams(base, modSums(routes, comingIn));
         for (int m = 0; m < kModCount; ++m) {
             const ParamId speed = modParam(m, ModField::speed);
             played[speed] = static_cast<float>(hba::dsp::laneSpeedStep(static_cast<double>(played[speed])));
@@ -578,7 +587,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             xR = 0.0f;
         inPeakL = std::max(inPeakL, static_cast<double>(std::abs(xL)));
         inPeakR = std::max(inPeakR, static_cast<double>(std::abs(xR)));
-        // The dry as it is heard (the latency later): Duck and the Env source follow the sound, not 85 ms ahead.
+        const double levelIn = std::max(std::abs(static_cast<double>(xL)), std::abs(static_cast<double>(xR)));
+        d.envIn += (levelIn > d.envIn ? d.attackCoef : d.releaseCoef) * (levelIn - d.envIn);
+        // The dry as it is heard (the latency later): Duck, and Env everywhere after the main frame, follow the
+        // sound, not 85 ms ahead.
         const auto dp = static_cast<std::size_t>(d.dryPos);
         const double dryL = d.dryL[dp];
         const double dryR = d.dryR[dp];

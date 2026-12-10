@@ -294,6 +294,7 @@ class PartialMover {
         entries_.assign(static_cast<std::size_t>(kMaxEntries), Entry{});
         copies_.assign(static_cast<std::size_t>(kMaxCopies), Copy{});
         prev_.assign(static_cast<std::size_t>(kMaxCopies), Copy{});
+        followed_.assign(static_cast<std::size_t>(kMaxCopies), nullptr);
         reset();
     }
 
@@ -632,24 +633,37 @@ class PartialMover {
             int highest = 0;
             double shares = 0.0;
             double weighted = 0.0;
+            // How long the partial has sounded: its longest-lived copy (at full Stack it has only its voices).
+            double partialAge = 0.0;
             for (int k = c; k < end; ++k) {
                 Copy& cp = copies_[static_cast<std::size_t>(k)];
                 const Copy* before = follow(cp);
+                followed_[static_cast<std::size_t>(k)] = before;
+                cp.age = before != nullptr ? before->age + hopSec : 0.0;
+                partialAge = std::max(partialAge, cp.age);
+            }
+            for (int k = c; k < end; ++k) {
+                Copy& cp = copies_[static_cast<std::size_t>(k)];
+                const Copy* before = followed_[static_cast<std::size_t>(k)];
                 const double from = before != nullptr ? before->travelled : 0.0;
-                cp.age = before != nullptr && before->voice == cp.voice ? before->age + hopSec : 0.0;
                 double driftL = 1.0, driftR = 1.0;
                 if (cp.voice == 0) {
                     const double toward = law::semitonesBetween(hz, cp.towardHz) * morph;
                     cp.travelled = from + glide * (toward - from);
                     cp.heard = cp.share;
                 } else {
-                    // A voice keeps its partial's way (Morph of it) and adds its interval; it waits for Strum, then
-                    // rises with Bloom.
+                    // A voice keeps its partial's way (Morph of it) and adds its interval. Strum counts from when the
+                    // partial started; from then, or from when the voice itself appeared if later, it fades in and
+                    // rises with Bloom (law::bloomRisen at every hop).
                     const double toward =
                         law::semitonesBetween(hz, cp.baseHz) * morph + law::semitonesBetween(cp.baseHz, cp.towardHz);
-                    const double in = cp.age - law::strumAt(cp.voice, s.strumSec);
-                    cp.travelled = in >= 0.0 ? from + bloom * (toward - from) : from;
-                    cp.heard = cp.share * std::clamp(in / law::kStrumFadeSec + 1.0, 0.0, 1.0);
+                    const double in = std::min(partialAge - law::strumAt(cp.voice, s.strumSec), cp.age);
+                    const double rise = in >= hopSec          ? bloom
+                                        : in <= 0.0           ? 0.0
+                                        : s.bloomSec > 1.0e-4 ? 1.0 - std::exp(-in / s.bloomSec)
+                                                              : 1.0;
+                    cp.travelled = from + rise * (toward - from);
+                    cp.heard = cp.share * std::clamp(in / law::kStrumFadeSec, 0.0, 1.0);
                     driftL = std::exp2(law::driftCents(cp.voice, 0, now, s.driftCents) / 1200.0);
                     driftR = std::exp2(law::driftCents(cp.voice, 1, now, s.driftCents) / 1200.0);
                 }
@@ -681,25 +695,33 @@ class PartialMover {
             lowest = std::max(lowest, 1);
             highest = std::min(highest, bins_ - 2);
             if (lowest <= highest) {
-                for (int k = lowest; k <= highest; ++k) {
-                    const auto i = static_cast<std::size_t>(k);
-                    scrReL_[i] = scrImL_[i] = scrReR_[i] = scrImR_[i] = 0.0f;
-                }
+                // Only the bins the copies write: a voice a tenth up leaves hundreds of empty bins between.
+                const int spans = spansOf(source, c, end, lowest, highest);
+                for (int n = 0; n < spans; ++n)
+                    for (int k = spans_[static_cast<std::size_t>(n)].lo; k <= spans_[static_cast<std::size_t>(n)].hi;
+                         ++k) {
+                        const auto i = static_cast<std::size_t>(k);
+                        scrReL_[i] = scrImL_[i] = scrReR_[i] = scrImR_[i] = 0.0f;
+                    }
                 for (int k = c; k < end; ++k)
                     deposit(source, copies_[static_cast<std::size_t>(k)]);
                 double out = 0.0;
-                for (int k = lowest; k <= highest; ++k) {
-                    const auto i = static_cast<std::size_t>(k);
-                    out += static_cast<double>(scrReL_[i] * scrReL_[i] + scrImL_[i] * scrImL_[i] +
-                                               scrReR_[i] * scrReR_[i] + scrImR_[i] * scrImR_[i]);
-                }
+                for (int n = 0; n < spans; ++n)
+                    for (int k = spans_[static_cast<std::size_t>(n)].lo; k <= spans_[static_cast<std::size_t>(n)].hi;
+                         ++k) {
+                        const auto i = static_cast<std::size_t>(k);
+                        out += static_cast<double>(scrReL_[i] * scrReL_[i] + scrImL_[i] * scrImL_[i] +
+                                                   scrReR_[i] * scrReR_[i] + scrImR_[i] * scrImR_[i]);
+                    }
                 // The partial leaves with the energy it came with (times what Formant asks of each copy): shares
                 // that land apart add as powers, shares on the same bins as amplitudes, and either way it is kept.
                 const double want = static_cast<double>(source.energy) * weighted / std::max(shares, 1.0e-30);
                 const double g = out > 1.0e-30 ? std::min(std::sqrt(want / out), 4.0) : 0.0;
                 // Nothing is moved into the guard: what Shift, Stretch or Climb would take below it is dropped.
-                for (int k = std::max(lowest, s.guardBin); k <= highest; ++k)
-                    add(k, static_cast<float>(g));
+                for (int n = 0; n < spans; ++n)
+                    for (int k = std::max(spans_[static_cast<std::size_t>(n)].lo, s.guardBin);
+                         k <= spans_[static_cast<std::size_t>(n)].hi; ++k)
+                        add(k, static_cast<float>(g));
                 tonalEnergy += static_cast<double>(source.energy);
             }
             // Each copy is heard at its gain over the partial's amplitude spread across the shares (law::energyShare).
@@ -714,6 +736,37 @@ class PartialMover {
         std::copy(copies_.begin(), copies_.begin() + copies, prev_.begin());
         prevCount_ = copies;
         tonalEnergy_ = tonalEnergy;
+    }
+
+    // The bins copies [first, end) of one source write, as ascending spans that do not overlap; past kMaxSpans
+    // copies, the one span [lowest, highest].
+    int spansOf(const Source& source, int first, int end, int lowest, int highest) noexcept HBA_NONBLOCKING {
+        if (end - first > kMaxSpans) {
+            spans_[0] = {lowest, highest};
+            return 1;
+        }
+        int count = 0;
+        for (int k = first; k < end; ++k) {
+            const Copy& cp = copies_[static_cast<std::size_t>(k)];
+            const Span span{std::max(source.part.lo + std::min(cp.shiftL, cp.shiftR), 1),
+                            std::min(source.part.hi + std::max(cp.shiftL, cp.shiftR), bins_ - 2)};
+            if (span.lo > span.hi)
+                continue;
+            int at = count++;
+            for (; at > 0 && spans_[static_cast<std::size_t>(at - 1)].lo > span.lo; --at)
+                spans_[static_cast<std::size_t>(at)] = spans_[static_cast<std::size_t>(at - 1)];
+            spans_[static_cast<std::size_t>(at)] = span;
+        }
+        int merged = 0;
+        for (int n = 0; n < count; ++n) {
+            const Span span = spans_[static_cast<std::size_t>(n)];
+            if (merged > 0 && span.lo <= spans_[static_cast<std::size_t>(merged - 1)].hi + 1)
+                spans_[static_cast<std::size_t>(merged - 1)].hi =
+                    std::max(spans_[static_cast<std::size_t>(merged - 1)].hi, span.hi);
+            else
+                spans_[static_cast<std::size_t>(merged++)] = span;
+        }
+        return merged;
     }
 
     // The part of a source's lobe (left side) still heard once moved `shift` bins: nothing lands under the guard.
@@ -900,6 +953,7 @@ class PartialMover {
     std::vector<double> selfMass_, toneMass_;
     std::vector<Entry> entries_;
     std::vector<Copy> copies_, prev_;
+    std::vector<const Copy*> followed_; // each copy's a frame ago (follow), while place() runs
     int sourceCount_ = 0;
     int heldCount_ = 0;
     int prevCount_ = 0;
@@ -908,6 +962,13 @@ class PartialMover {
     double tonalEnergy_ = 0.0;
     float tonalShare_ = 0.0f;
     std::array<Arc, kMaxArcs> arcs_{};
+    struct Span {
+        int lo = 0;
+        int hi = -1;
+    };
+    // A partial's shares (each at least law::kMinShare) and its voices.
+    static constexpr int kMaxSpans = 64;
+    std::array<Span, kMaxSpans> spans_{};
     long long frames_ = 0; // hops since reset: Drift's clock
     int arcCount_ = 0;
 };

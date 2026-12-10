@@ -125,7 +125,10 @@ int main(int argc, char** argv) {
             dryOnly = true;
         } else if (arg == "--metrics") {
             printMetrics = true;
-        } else if (outPath.empty()) {
+        } else if (arg.starts_with("-") || !outPath.empty()) {
+            outPath.clear();
+            break;
+        } else {
             outPath = arg;
         }
     }

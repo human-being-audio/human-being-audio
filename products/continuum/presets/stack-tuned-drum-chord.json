@@ -113,7 +113,7 @@
         "Chord",
         "Loosen",
         "Strum",
-        "Shade",
+        "Air",
         "Bloom",
         "Detune",
         "Echo",
@@ -168,7 +168,7 @@
         {
             "source": "Macro 3",
             "dest": "strum",
-            "amount": 0.88,
+            "amount": 1.0,
             "map": [
                 [
                     0.0,
@@ -178,7 +178,7 @@
                 ],
                 [
                     0.5,
-                    0.2,
+                    0.62,
                     0.0,
                     "smooth"
                 ],
@@ -192,8 +192,13 @@
         },
         {
             "source": "Macro 4",
-            "dest": "shade",
-            "amount": -0.889
+            "dest": "tilt",
+            "amount": 0.417
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.04
         },
         {
             "source": "Macro 5",

@@ -87,7 +87,7 @@ DESIGN: dict[str, list[str]] = {
     "stack-slow-bloom": ["stack", "bloom", "morph", "drift", "shade", "echo", "climb", "pan"],
     "stack-power-stack": ["stack", "morph", "shade", "bloom", "strum", "detune", "echo", "pan"],
     "stack-sus-halo": ["stack", "bloom", "morph", "shade", "repeats", "climb", "duck", "pan"],
-    "stack-tuned-drum-chord": ["stack", "morph", "strum", "shade", "bloom", "detune", "echo", "pan"],
+    "stack-tuned-drum-chord": ["stack", "morph", "strum", "tone", "bloom", "detune", "echo", "pan"],
     "stack-ensemble-drift": ["stack", "drift", "bloom", "detune", "strum", "morph", "echo", "pan"],
     "stack-overtone-choir": ["stack", "morph", "hollow", "bloom", "drift", "shade", "echo", "pan"],
 }
@@ -212,7 +212,7 @@ def move(key: str, p: dict) -> tuple[str, list[tuple]]:
     if key == "strum":
         if float(p["strum"]) >= 100.0:
             return "Together", [("strum", room(p, "strum", -float(p["strum"])))]
-        return "Strum", [("strum", room(p, "strum", 220.0), LATE)]
+        return "Strum", [("strum", room(p, "strum", 400.0), EVEN)]
     if key == "drift":
         if float(p["drift"]) >= 25.0:
             return "Steady", [("drift", room(p, "drift", -float(p["drift"])))]

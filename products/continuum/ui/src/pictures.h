@@ -77,7 +77,7 @@ struct Repeat {
     double rightDb = 0.0;
     double louderDb = 0.0;  // the louder side
     double quieterDb = 0.0; // the louder side at the end Echo Tilt darkens or brightens
-    double pitchSt = 0.0;   // how far Climb has taken it
+    double pitchSt = 0.0;   // how far Resolve and Climb have taken it from what the echo is fed
     int side = 0;           // 0 both sides, 1 left, 2 right: the side 1 dB or more louder
 };
 
@@ -106,6 +106,7 @@ struct Pictures {
     int repeatCount = 0;
 
     double stackBaseHz = 523.25;
+    double echoInHz = 523.25; // the root's partial as the main path moves it: what the echo is fed
     std::array<StackVoice, law::kMaxVoices + 1> voices{};
     int voiceCount = 0;
     double bloomSec = 0.0, strumSec = 0.0, driftCents = 0.0;

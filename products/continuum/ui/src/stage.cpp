@@ -332,7 +332,7 @@ class Stage final : public Panel {
             g.addHandle(std::move(h));
         }
         g.watch = [this] { return drawKey(); };
-        g.animate = [this] { return context_.model.sounding(); };
+        g.animate = [this] { return context_.model.sounding() || loomLive_ > 0; };
         g.onPaint = [this](visage::Canvas& canvas, Graph& graph) { paintField(canvas, graph); };
         g.describe = [this](visage::Point u) {
             const double hz = static_cast<double>(kFreqAxis.value(u.x));
@@ -412,14 +412,14 @@ class Stage final : public Panel {
         if (pk.asFloat() != pullKey_) {
             pullKey_ = pk.asFloat();
             pull_.setDimensions(kPullColumns, 1);
+            double heaviest = 1.0e-9;
+            for (int i = 0; i < now.tones.count; ++i)
+                heaviest = std::max(heaviest, static_cast<double>(now.tones.tone[static_cast<std::size_t>(i)].weight));
             for (int c = 0; c < kPullColumns; ++c) {
                 const double hz = static_cast<double>(
                     kFreqAxis.value((static_cast<float>(c) + 0.5f) / static_cast<float>(kPullColumns)));
                 const bool moves = !now.guard || law::aboveGuard(hz, now.guardHz, sampleRate());
-                double glow = 0.0, heaviest = 1.0e-9;
-                for (int i = 0; i < now.tones.count; ++i)
-                    heaviest =
-                        std::max(heaviest, static_cast<double>(now.tones.tone[static_cast<std::size_t>(i)].weight));
+                double glow = 0.0;
                 for (int i = 0; moves && i < now.tones.count; ++i) {
                     const auto& tone = now.tones.tone[static_cast<std::size_t>(i)];
                     glow =
