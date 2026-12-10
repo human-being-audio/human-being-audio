@@ -70,10 +70,10 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams = [] {
     std::array<ParamSpec, kParamCount> t{};
     t[0] = {"macro1", "Macro 1", ParamKind::continuous, 0.0f, 1.0f, 0.0f};
     t[1] = {"gain", "Gain", ParamKind::continuous, -24.0f, 24.0f, 0.0f, 1.0f, Unit::dB, {}, ModScale::linear, 12.0f};
-    t[2] = {"cutoff", "Cutoff", ParamKind::continuous, 20.0f, 20000.0f, 1000.0f, 0.0f, Unit::hz, {},
-            ModScale::octaves, 3.0f};
-    t[3] = {"angle", "Angle", ParamKind::continuous, 0.0f, 360.0f, 0.0f, 1.0f, Unit::degrees, {}, ModScale::wrap,
-            90.0f};
+    t[2] = {"cutoff", "Cutoff", ParamKind::continuous, 20.0f, 20000.0f, 1000.0f, 0.0f,
+            Unit::hz, {},       ModScale::octaves,     3.0f};
+    t[3] = {"angle",       "Angle", ParamKind::continuous, 0.0f, 360.0f, 0.0f, 1.0f,
+            Unit::degrees, {},      ModScale::wrap,        90.0f};
     t[4] = {"flag", "Flag", ParamKind::toggle, 0.0f, 1.0f, 0.0f};
     t[5] = {"motion", "Motion", ParamKind::continuous, 0.0f, 1.0f, 1.0f};
     for (int lane = 0; lane < kLanes; ++lane) {
@@ -303,8 +303,7 @@ TEST_CASE("TypedModel forwards the kit's int calls to the product's typed ones")
     CHECK(back.dest == r.dest);
     CHECK(back.amount == 0.5f);
     CHECK(back.via == r.via);
-    CHECK(kit.reach(static_cast<int>(ParamId::cutoff)) ==
-          Catch::Approx(3.0 / std::log2(1000.0)).epsilon(1.0e-5));
+    CHECK(kit.reach(static_cast<int>(ParamId::cutoff)) == Catch::Approx(3.0 / std::log2(1000.0)).epsilon(1.0e-5));
     CHECK(kit.reach(static_cast<int>(ParamId::flag)) == 0.0f);
 }
 

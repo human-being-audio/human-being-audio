@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What the studio kit reads of Remanence beyond its tables: the scales with ticks of their own, the matrix's groups, what
-// plays at rest and the engine's telemetry.
+// What the studio kit reads of Remanence beyond its tables: the scales with ticks of their own, the matrix's groups,
+// what plays at rest and the engine's telemetry.
 #include "rm/ui/model.h"
 
 #include <cstddef>

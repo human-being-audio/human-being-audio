@@ -232,8 +232,8 @@ template <typename Self, typename Product> class TypedModel : public Model {
         const auto dest = Matrix::destFor(idOf(p));
         if (!dest)
             return std::nullopt;
-        return static_cast<float>(hba::core::applyModulation(Matrix::destInfo(*dest), static_cast<double>(base),
-                                                             static_cast<double>(sum)));
+        return static_cast<float>(
+            hba::core::applyModulation(Matrix::destInfo(*dest), static_cast<double>(base), static_cast<double>(sum)));
     }
 
     int routeSlots() const final { return static_cast<int>(ModRoutes{}.size()); }
@@ -283,7 +283,9 @@ template <typename Self, typename Product> class TypedModel : public Model {
     float effective(ParamId id) { return played(static_cast<int>(id)); }
 
     int macroCount() const final { return Product::macros; }
-    int macroParam(int k) const final { return static_cast<int>(ParamId::macro1) + std::clamp(k, 0, Product::macros - 1); }
+    int macroParam(int k) const final {
+        return static_cast<int>(ParamId::macro1) + std::clamp(k, 0, Product::macros - 1);
+    }
     int macroSource(int k) const final {
         return static_cast<int>(ModSource::macro1) + std::clamp(k, 0, Product::macros - 1);
     }
@@ -349,7 +351,11 @@ template <typename Self, typename Product> class TypedModel : public Model {
                 return std::nullopt;
             if (sounding())
                 return self().reportedLane(index).time;
-            return hba::core::modTime<typename Product::Motion>(restOrSet(), index);
+            // A product that reads its modulators from its parameters itself (its own modConfigs) is read through it.
+            if constexpr (requires(const Params& p) { modConfigs(p); })
+                return hba::dsp::resolveLaneTime(modConfigs(restOrSet()), index);
+            else
+                return hba::core::modTime<typename Product::Motion>(restOrSet(), index);
         } else {
             return Model::curveTime(index);
         }
@@ -395,9 +401,10 @@ template <typename Self, typename Product> class TypedModel : public Model {
     std::string stockName(int index) const override {
         if constexpr (detail::HasMotion<Product>) {
             const auto names = param(static_cast<int>(modParam(laneOwner(index), LaneField::shape))).choices;
-            return names.empty() ? std::string{} : std::string(names[static_cast<std::size_t>(std::clamp(
-                                                       static_cast<int>(laneShape(laneOwner(index))), 0,
-                                                       static_cast<int>(names.size()) - 1))]);
+            return names.empty()
+                       ? std::string{}
+                       : std::string(names[static_cast<std::size_t>(std::clamp(
+                             static_cast<int>(laneShape(laneOwner(index))), 0, static_cast<int>(names.size()) - 1))]);
         } else {
             return Model::stockName(index);
         }
@@ -522,8 +529,7 @@ template <typename Self, typename Product> class TypedModel : public Model {
             return static_cast<double>(Product::rest(set, routes, sources)[id]);
         };
         // A wrapping value turns by what the routes add, around the circle: store the target less that turn.
-        if (const auto dest = Matrix::destFor(id);
-            dest && Matrix::destInfo(*dest).scale == hba::core::ModScale::wrap) {
+        if (const auto dest = Matrix::destFor(id); dest && Matrix::destInfo(*dest).scale == hba::core::ModScale::wrap) {
             const double span = static_cast<double>(p.max - p.min);
             const double turn = at(static_cast<double>(p.min)) - static_cast<double>(p.min);
             const double stored = std::fmod(std::fmod(target - turn - static_cast<double>(p.min), span) + span, span);
@@ -586,7 +592,7 @@ template <typename Self, typename Product> class TypedModel : public Model {
                 auto& p = t[i];
                 p.key = s.key;
                 p.name = s.name;
-                p.kind = s.kind == SpecKind::toggle ? Kind::toggle
+                p.kind = s.kind == SpecKind::toggle   ? Kind::toggle
                          : s.kind == SpecKind::choice ? Kind::choice
                                                       : Kind::continuous;
                 p.min = s.min;
@@ -626,8 +632,9 @@ template <typename Self, typename Product> class TypedModel : public Model {
         }
     }
     hba::dsp::LaneWaveform laneShape(int lane) const {
-        return static_cast<hba::dsp::LaneWaveform>(std::clamp(static_cast<int>(std::lround(get(modParam(lane, LaneField::shape)))),
-                                                              0, static_cast<int>(hba::dsp::LaneWaveform::adsr)));
+        return static_cast<hba::dsp::LaneWaveform>(
+            std::clamp(static_cast<int>(std::lround(get(modParam(lane, LaneField::shape)))), 0,
+                       static_cast<int>(hba::dsp::LaneWaveform::adsr)));
     }
 
     static Params blankParams() {
