@@ -3,9 +3,8 @@ on:
   pull_request:
   merge_group:
   # A pull request runs on Linux only unless it changes what the other platforms' jobs read (native.py
-  # PLATFORM_CI_INPUTS). The merge queue builds on Windows only what a change touches plus a tested sample (native.py
-  # BEFORE_MERGE_SAMPLE), and on macOS the same for a change only macOS can prove (MACOS_BEFORE_MERGE), since a macOS
-  # job that finds no runner is cancelled and takes its entry out of the queue. Main's build is on a timer, not on
+  # PLATFORM_CI_INPUTS). The merge queue builds on Windows and macOS what a change touches plus a tested sample
+  # (native.py BEFORE_MERGE_SAMPLE), so nothing merges unbuilt on a platform. Main's build is on a timer, not on
   # every merge: it builds everything merged since main's last green build, on every platform, and reruns the jobs
   # whose saved caches that made stale. Only main saves caches: one saved from a merge-queue branch can be read by no
   # later run, and on 2026-12-07 such copies held 4.6 GB of the repository's 10 GB while main's were evicted. Measured
