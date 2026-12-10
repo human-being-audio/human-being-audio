@@ -1,6 +1,7 @@
 """Comment scanners and prose matchers behind the repo's rules-as-tests."""
 from __future__ import annotations
 
+import ast
 import fnmatch
 import io
 import json
@@ -758,6 +759,42 @@ def broadcast_send_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
             if _BROADCAST_SEND.search(line):
                 hits.append(f"{path}:{line_no}: {line.strip()}")
     return hits
+
+
+def tracked_text(path: str, root: Path = ROOT) -> str | None:
+    """A tracked file's text, read from git's index where the checkout left it off the disk: the plan job's sparse
+    checkout holds none of web/, and git fetches the one blob on demand."""
+    if (root / path).is_file():
+        return (root / path).read_text(encoding="utf-8")
+    shown = subprocess.run(["git", "show", f":{path}"], cwd=root, capture_output=True, text=True)
+    return shown.stdout if shown.returncode == 0 else None
+
+
+STORE_PROMISE = ("factory/release/store.py", "NEXT_EDITION_PROMISE")
+SITE_PROMISE = ("web/lib/legal.ts", "NEXT_EDITION_PROMISE")
+
+
+def promise_gaps(root: Path = ROOT) -> list[str]:
+    """Where the promise `store.py loyalty` holds its codes to is not, byte for byte, the one string literal the site
+    states it as."""
+    (store, store_name), (site, site_name) = STORE_PROMISE, SITE_PROMISE
+    store_text, site_text = tracked_text(store, root), tracked_text(site, root)
+    if store_text is None or site_text is None:
+        return [f"{store if store_text is None else site}: cannot be read"]
+    promised = next((node.value.value for node in ast.parse(store_text).body
+                     if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant)
+                     and isinstance(node.value.value, str)
+                     and any(isinstance(target, ast.Name) and target.id == store_name for target in node.targets)),
+                    None)
+    if promised is None:
+        return [f"{store}: {store_name} is not one string"]
+    stated = re.search(rf'\bexport const {site_name}\s*=\s*("(?:[^"\\\n]|\\.)*")\s*;', site_text)
+    if stated is None:
+        return [f"{site}: {site_name} is not one string literal"]
+    if stated.group(1) != json.dumps(promised, ensure_ascii=False):
+        return [f"{site}: {site_name} is {stated.group(1)}, and {store} {store_name} is "
+                f"{json.dumps(promised, ensure_ascii=False)}"]
+    return []
 
 
 STUDIO_DEPENDENCIES = "cmake/StudioDependencies.cmake"

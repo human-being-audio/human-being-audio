@@ -21,9 +21,11 @@ export const INTRO_PRICE_NOTE = "an introductory price that will go up later";
 export const INTRO_PRICE = `${nameOf(BUNDLE)} is ${bundlePrice}, ${INTRO_PRICE_NOTE}.`;
 export const PRICE_PROMISE = `Single plugins stay at ${formatPrice(priceOf(PAID_SLUGS[0]))} all year: there are no seasonal sales. ${INTRO_PRICE}`;
 // Binding on every sale of the 2027 edition, so it names its years rather than following the
-// edition on sale.
+// edition on sale. factory/release/store.py quotes the promise word for word and a repo rule
+// compares the two as written, so the promise stays one string literal.
 const NEXT_EDITION_OFFER = "All Plugins 2028 for at least 50% off";
-export const NEXT_EDITION_PROMISE = `Owners of All Plugins 2027 get ${NEXT_EDITION_OFFER}.`;
+export const NEXT_EDITION_PROMISE =
+  "Owners of All Plugins 2027 get All Plugins 2028 for at least 50% off.";
 export const INTRO_PRICE_KEEPS = `Buying at ${bundlePrice} keeps everything already promised: every paid plugin so far and every one released in ${EDITION}, updates to all of them for good, ${NEXT_EDITION_OFFER}, and the ${REFUND_DAYS}-day refund.`;
 
 export const UPDATED = { privacy: "2026-12-09", terms: "2026-12-10" } as const;
