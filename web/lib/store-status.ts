@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
-import { STUDIO } from "./catalog.ts";
 import type { FetchLike } from "./checkout.ts";
+import { polarHeaders } from "./checkout.ts";
 import type { StoreEnv } from "./store.ts";
 import {
   BUNDLE,
@@ -167,11 +167,7 @@ export const storeStatus = async (
     ]);
     try {
       const response = await send(`${polarApi(env)}/products/?${query}`, {
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${token}`,
-          "Polar-Version": STUDIO.store.polarVersion,
-        },
+        headers: polarHeaders(env),
         signal: AbortSignal.timeout(8000),
       });
       status.polar = response.status;
