@@ -182,10 +182,14 @@ struct Engine::Impl {
         echoMover.reset();
         listener.reset();
         audition.reset();
-        std::fill(loopL.begin(), loopL.end(), 0.0f);
-        std::fill(loopR.begin(), loopR.end(), 0.0f);
-        std::fill(dryL.begin(), dryL.end(), 0.0f);
-        std::fill(dryR.begin(), dryR.end(), 0.0f);
+        for (auto& x : loopL)
+            x = 0.0f;
+        for (auto& x : loopR)
+            x = 0.0f;
+        for (auto& x : dryL)
+            x = 0.0f;
+        for (auto& x : dryR)
+            x = 0.0f;
         loopWrite = 0;
         dryPos = 0;
         quietSamples = std::numeric_limits<int>::max() / 2;
@@ -209,14 +213,17 @@ struct Engine::Impl {
         releaseNotePpq = -1.0;
         noteSeed = 1u;
         auditionBeat = 0.0;
-        held.fill(false);
+        for (auto& x : held)
+            x = false;
         heldCount = 0;
         latchClasses = 0;
         latchLowest = -1;
         releaseWait = -1.0;
         noteGate = false;
-        sends.fill(0.0);
-        sources.fill(0.0);
+        for (auto& x : sends)
+            x = 0.0;
+        for (auto& x : sources)
+            x = 0.0;
         telemetry = TelemetrySnapshot{};
         telemetry.sampleRate = static_cast<float>(sr);
         telemetry.fftSize = n;
@@ -505,7 +512,8 @@ void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
 }
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     auto& d = *impl_;
-    d.held.fill(false);
+    for (auto& x : d.held)
+        x = false;
     d.heldCount = 0;
     d.releaseWait = -1.0;
     if (d.noteGate) {
