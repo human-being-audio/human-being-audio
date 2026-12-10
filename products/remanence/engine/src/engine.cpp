@@ -118,10 +118,10 @@ struct Engine::Impl {
     hba::dsp::Lr4Split loopSubSplitL{}, loopSubSplitR{};
     hba::dsp::PassiveEnergyTank energyTank{};
     hba::dsp::KroneckerScattering4 scatter4{};
-    // 1 / the gain of the Kronecker loop's strongest mode (rm/tape.h's loopMode), for the Cross-Feed and Pattern it
-    // was found at: the strongest mode then returns at exactly Feedback.
-    double kronNorm = 1.0, kronCrossFeed = -1.0;
-    int kronPattern = -1;
+    // 1 / the gain of the Kronecker loop's strongest mode (rm/tape.h), so the strongest mode returns at exactly
+    // Feedback: read from the table for heads at their pattern's spacing, bounded for heads pressed off it.
+    const KroneckerGains* kronGains = &kroneckerGains();
+    double kronNorm = 1.0, smKronNorm = 1.0;
     hba::dsp::DcBlocker dcL{}, dcR{};
 
     // Guardrails: Mono Sub Anchor, pure-wet Transient Shield, Envelope Follower, Look-Ahead Limiter
@@ -433,11 +433,9 @@ struct Engine::Impl {
             const double cf = static_cast<double>(played[ParamId::crossFeed]);
             const int pattern = played.choice(ParamId::headPattern);
             scatter4 = hba::dsp::KroneckerScattering4::make(cf);
-            if (std::abs(cf - kronCrossFeed) > 1.0e-4 || pattern != kronPattern) {
-                kronCrossFeed = cf;
-                kronPattern = pattern;
-                kronNorm = 1.0 / loopMode(DubRouting::kronecker, cf, static_cast<HeadPattern>(pattern)).gain;
-            }
+            const auto pat = static_cast<HeadPattern>(pattern);
+            kronNorm = 1.0 / (loopPressed(DubRouting::kronecker, pat, targetHeadMs) ? kroneckerBoundMode(cf).gain
+                                                                                    : kronGains->at(cf, pat));
         }
 
         const auto [dg, wg] = mixGains(static_cast<double>(played[ParamId::mix]));
@@ -669,6 +667,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             d.smWidth = static_cast<double>(p[ParamId::width]);
             d.smDuck = static_cast<double>(p[ParamId::duck]);
             d.smShield = static_cast<double>(p[ParamId::shield]);
+            d.smKronNorm = d.kronNorm;
             d.smSmear = static_cast<double>(p[ParamId::smear]);
             d.smearL.settle(d.smSmear);
             d.smearR.settle(d.smSmear);
@@ -715,6 +714,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         d.smShiftBlend +=
             smoothFast * (std::min(std::abs(loopShiftSemitones(p[ParamId::shift])) / 0.25, 1.0) - d.smShiftBlend);
         d.smSmear += smoothFast * (static_cast<double>(p[ParamId::smear]) - d.smSmear);
+        d.smKronNorm += smoothFast * (d.kronNorm - d.smKronNorm);
         d.smSpring += smoothFast * (static_cast<double>(p[ParamId::spring]) - d.smSpring);
         d.smThrow += smoothFast * ((throwParam && !sendGated ? 1.0 : 0.0) - d.smThrow);
         d.reverseRamp =
@@ -891,7 +891,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             std::array<double, 4> vecR = fR;
             d.scatter4.apply(vecL);
             d.scatter4.apply(vecR);
-            const double g = 0.5 * d.kronNorm;
+            const double g = 0.5 * d.smKronNorm;
             fbInL = g * (vecL[0] + vecL[2] + vecR[1] - vecR[3]);
             fbInR = g * (vecR[0] + vecR[2] + vecL[1] - vecL[3]);
             break;

@@ -77,3 +77,38 @@ TEST_CASE("The B-H picture keeps its axes: more Drive draws a wider loop on the 
     }
     CHECK(lastReach == Catch::Approx(1.0).margin(1.0e-3));
 }
+
+TEST_CASE("The Kronecker gain table reads the scan at any Cross-Feed, and heads off their spacing take the bound",
+          "[core]") {
+    const auto& table = rm::kroneckerGains();
+    for (int pat = 0; pat < 6; ++pat) {
+        const auto pattern = static_cast<rm::HeadPattern>(pat);
+        double under = 0.0, over = 0.0;
+        for (int k = 0; k < 1000; ++k) {
+            const double cf = (k + 0.37) / 1000.0; // between the table's points
+            const double err = table.at(cf, pattern) / rm::loopMode(rm::DubRouting::kronecker, cf, pattern).gain - 1.0;
+            under = std::max(under, -err);
+            over = std::max(over, err);
+        }
+        // Under would let the strongest mode return above Feedback; over only makes it a little quieter.
+        INFO("pattern " << pat << ": up to " << under * 100.0 << "% under the scan, " << over * 100.0 << "% over");
+        CHECK(under < 1.0e-4);
+        CHECK(over < 2.0e-3);
+    }
+
+    // Quarter at 2 s on tape slowed an octave: three heads pressed together at the tape's end.
+    rm::Params p = rm::Params::defaults();
+    p[rm::ParamId::headSync] = 0.0f;
+    p[rm::ParamId::head1Time] = 2000.0f;
+    p[rm::ParamId::varispeed] = -12.0f;
+    p[rm::ParamId::headPattern] = static_cast<float>(rm::HeadPattern::quarter);
+    const auto pressed = rm::headDelayTimesMs(p, 120.0);
+    CHECK_FALSE(rm::headsKeepPattern(pressed, rm::HeadPattern::quarter));
+    CHECK(rm::loopModeAt(rm::DubRouting::kronecker, 1.0, rm::HeadPattern::quarter, pressed).gain ==
+          Catch::Approx(rm::kroneckerBoundMode(1.0).gain));
+    p[rm::ParamId::head1Time] = 500.0f;
+    const auto free = rm::headDelayTimesMs(p, 120.0);
+    CHECK(rm::headsKeepPattern(free, rm::HeadPattern::quarter));
+    CHECK(rm::loopModeAt(rm::DubRouting::kronecker, 1.0, rm::HeadPattern::quarter, free).gain ==
+          Catch::Approx(rm::loopMode(rm::DubRouting::kronecker, 1.0, rm::HeadPattern::quarter).gain));
+}

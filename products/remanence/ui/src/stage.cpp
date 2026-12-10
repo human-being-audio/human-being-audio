@@ -123,12 +123,27 @@ std::array<double, kHeadCount> loopTimesAt(const Context& ctx, double setMs) {
     return out;
 }
 
-std::array<double, kHeadCount> taps(const Context& ctx) {
-    return loopMode(static_cast<DubRouting>(choiceOf(ctx, ParamId::routing)),
-                    static_cast<double>(ctx.model.played(static_cast<int>(ParamId::crossFeed))),
-                    static_cast<HeadPattern>(choiceOf(ctx, ParamId::headPattern)))
-        .taps;
-}
+// Each head's part in the loop's strongest mode, as the engine normalises it (rm/tape.h's loopModeAt): the
+// pattern's scan and the bound worked out once for a picture, and at each echo time the one that holds.
+class LoopTaps {
+  public:
+    explicit LoopTaps(const Context& ctx)
+        : routing_(static_cast<DubRouting>(choiceOf(ctx, ParamId::routing))),
+          pattern_(static_cast<HeadPattern>(choiceOf(ctx, ParamId::headPattern))) {
+        const double cf = static_cast<double>(ctx.model.played(static_cast<int>(ParamId::crossFeed)));
+        spaced_ = loopMode(routing_, cf, pattern_).taps;
+        pressed_ = kroneckerBoundMode(cf).taps;
+    }
+
+    const std::array<double, kHeadCount>& at(const Context& ctx, double setMs) const {
+        return loopPressed(routing_, pattern_, headTimesAt(ctx, setMs)) ? pressed_ : spaced_;
+    }
+
+  private:
+    DubRouting routing_;
+    HeadPattern pattern_;
+    std::array<double, kHeadCount> spaced_{}, pressed_{};
+};
 
 std::string ringsText(double seconds) {
     if (!std::isfinite(seconds))
@@ -616,7 +631,7 @@ class TapeLoop final : public Panel {
         text(canvas, context_, big, cx - radius, cy - px(24.0f), radius * 2.0f, px(26.0f), 21.0f, 0.95f,
              Weight::semibold, visage::Font::kCenter);
         const float fb = context_.model.played(static_cast<int>(ParamId::feedback));
-        const double rings = loopT60Seconds(loopTimesAt(context_, echoMs), taps(context_), fb);
+        const double rings = loopT60Seconds(loopTimesAt(context_, echoMs), LoopTaps(context_).at(context_, echoMs), fb);
         text(canvas, context_, pct(fb) + "  \xc2\xb7  " + (frozen ? std::string("held") : ringsText(rings)),
              cx - radius, cy + px(4.0f), radius * 2.0f, px(14.0f), 10.5f, 0.66f, Weight::regular,
              visage::Font::kCenter);
@@ -878,7 +893,7 @@ class Stage final : public Panel {
         g.describe = [this](visage::Point u) {
             const double ms = kTimeAxis.value(u.x);
             const double fb = static_cast<double>(u.y) * kFeedbackMax;
-            const double rings = loopT60Seconds(loopTimesAt(context_, ms), taps(context_), fb);
+            const double rings = loopT60Seconds(loopTimesAt(context_, ms), LoopTaps(context_).at(context_, ms), fb);
             char buf[24];
             std::snprintf(buf, sizeof buf, "%d%%", static_cast<int>(std::lround(fb * 100.0)));
             return timeText(context_, ms) + "  \xc2\xb7  " + buf + "  \xc2\xb7  " + ringsText(rings);
@@ -922,7 +937,7 @@ class Stage final : public Panel {
         hba::kit::drawCaption(canvas, graph, "ECHO FIELD  \xc2\xb7  TIME \xc3\x97 FEEDBACK");
 
         // How long a quiet repeat rings, for this pattern and routing: the field's contours.
-        const auto tapsNow = taps(context_);
+        const LoopTaps loopTaps(context_);
         constexpr int kSteps = 96;
         const float thin = std::max(1.0f, px(1.0f));
         for (const double seconds : {0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0}) {
@@ -930,7 +945,8 @@ class Stage final : public Panel {
             visage::Point prev{};
             for (int i = 0; i <= kSteps; ++i) {
                 const float u = static_cast<float>(i) / kSteps;
-                const double fb = loopFeedbackForT60(loopTimesAt(context_, kTimeAxis.value(u)), tapsNow, seconds);
+                const double ms = kTimeAxis.value(u);
+                const double fb = loopFeedbackForT60(loopTimesAt(context_, ms), loopTaps.at(context_, ms), seconds);
                 const float uy = static_cast<float>(fb) / kFeedbackMax;
                 const visage::Point p{graph.toX(u), graph.toY(std::clamp(uy, 0.0f, 1.0f))};
                 if (i > 0 && uy > 0.0f) {

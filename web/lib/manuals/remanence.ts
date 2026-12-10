@@ -41,7 +41,7 @@ const manual: ProductManual = {
       title: "Dub Loop",
       body: [
         "Dub Loop governs regeneration, feedback topology, in-loop filtering and MIDI playability. ROUTING chooses Single, Ping-Pong, Multi-Tap or Kronecker (an orthogonal 4×4 Givens scattering matrix across all four playback heads).",
-        "FEEDBACK is the level a quiet repeat returns at, measured through the tape head, up to 115%. In every routing it is the gain of the loop's strongest mode, so 100% is the edge wherever the heads sit: above 100% the loop blooms while the passive energy tank shown at the bottom right of the filter plot keeps it bounded. Shape every repeat with the resonant DUB CUTOFF / RESONANCE low-pass and LOOP HPF.",
+        "FEEDBACK is the level a quiet repeat returns at, measured through the tape head, up to 115%. In every routing it is the gain of the loop's strongest mode (its most, where heads pressed against the tape's end leave their pattern's spacing), so nothing grows below 100% wherever the heads sit: above 100% the loop blooms while the passive energy tank shown at the bottom right of the filter plot keeps it bounded. Shape every repeat with the resonant DUB CUTOFF / RESONANCE low-pass and LOOP HPF.",
         "Turn on Gated send so only Throw opens the echo’s input, Sound-on-Sound Freeze to hold the tape loop indefinitely, or Tape Brake to spin the motor down. MIDI DOOR plays Send Throw, Freeze, Choke, Brake, Spring Kick or Reverse from notes.",
       ],
       sections: ["Dub Loop"],
@@ -99,14 +99,17 @@ const manual: ProductManual = {
     sendThrow: "The input opens and closes over 8 ms, so the tails ring on.",
     freeze: "While it is on, Remanence tells your host its tail never ends.",
     brake: "The echoes fall up to 750 ms behind as the tape slows.",
-    dubThrow: "With Gated send on it opens the gate; off, it pushes the echo’s input up.",
-    shift: "The first repeat plays as recorded; each one after moves by the interval again.",
+    dubThrow:
+      "With Gated send on it opens the gate; off, it pushes the echo’s input up.",
+    shift:
+      "The first repeat plays as recorded; each one after moves by the interval again.",
     varispeed: "On the tape loop, the mouse wheel moves it a semitone a step.",
     subAnchor: "A 24 dB/oct crossover.",
     tilt: "From −12 dB (darker) to +12 dB (brighter).",
     wear: "It also delays the right side very slightly.",
     mix: "With Tape Bus on, 0% plays the dry through the tape.",
-    midiMode: "Spring Kick knocks the spring on each note; every other mode acts only while a note is held.",
+    midiMode:
+      "Spring Kick knocks the spring on each note; every other mode acts only while a note is held.",
     envSource:
       "While the host’s sidechain input is off, Sidechain hears the input.",
     limit:

@@ -174,6 +174,23 @@ inline std::array<std::array<double, kHeadCount>, 2> kroneckerTaps(double crossF
     return taps;
 }
 
+// The Kronecker loop's strongest mode whatever the head times: every head adding in phase, which some frequency
+// comes close to whenever the heads' spacing never repeats (Golden's, or heads pressed against the tape's ends).
+inline LoopMode kroneckerBoundMode(double crossFeed) noexcept RM_NONBLOCKING {
+    LoopMode best{{}, 0.0};
+    for (const auto& t : kroneckerTaps(std::isfinite(crossFeed) ? std::clamp(crossFeed, 0.0, 1.0) : 0.35)) {
+        double sum = 0.0;
+        for (double v : t)
+            sum += std::abs(v);
+        if (sum > best.gain) {
+            best.gain = sum;
+            for (std::size_t i = 0; i < kHeadCount; ++i)
+                best.taps[i] = std::abs(t[i]) / sum;
+        }
+    }
+    return best.gain > 0.0 ? best : LoopMode{};
+}
+
 inline LoopMode loopMode(DubRouting routing, double crossFeed, HeadPattern pattern) noexcept RM_NONBLOCKING {
     switch (routing) {
     case DubRouting::single:
@@ -184,22 +201,11 @@ inline LoopMode loopMode(DubRouting routing, double crossFeed, HeadPattern patte
     case DubRouting::kronecker:
         break;
     }
-    const auto modes = kroneckerTaps(std::isfinite(crossFeed) ? std::clamp(crossFeed, 0.0, 1.0) : 0.35);
     const auto& steps = kHeadPatternSteps[static_cast<std::size_t>(std::clamp(static_cast<int>(pattern), 0, 5))];
+    if (steps[0] == 0)
+        return kroneckerBoundMode(crossFeed);
     LoopMode best{{}, 0.0};
-    for (const auto& t : modes) {
-        if (steps[0] == 0) {
-            // Heads that never repeat their spacing line up somewhere: the bound is reached.
-            double sum = 0.0;
-            for (double v : t)
-                sum += std::abs(v);
-            if (sum > best.gain) {
-                best.gain = sum;
-                for (std::size_t i = 0; i < kHeadCount; ++i)
-                    best.taps[i] = std::abs(t[i]) / sum;
-            }
-            continue;
-        }
+    for (const auto& t : kroneckerTaps(std::isfinite(crossFeed) ? std::clamp(crossFeed, 0.0, 1.0) : 0.35)) {
         // One period of the response, each head's phase turned by its own step (rotated, not recomputed).
         constexpr int kScan = 4096;
         const double dphi = hba::dsp::kTwoPi / kScan;
@@ -232,6 +238,72 @@ inline LoopMode loopMode(DubRouting routing, double crossFeed, HeadPattern patte
     if (!(best.gain > 0.0))
         return {};
     return best;
+}
+
+// Whether the heads still sit at their pattern's spacing. Clamped against the tape's ends they do not, and loopMode's
+// scan no longer describes the loop.
+inline bool headsKeepPattern(const std::array<double, kHeadCount>& headMs,
+                             HeadPattern pattern) noexcept RM_NONBLOCKING {
+    const auto& r = headRatios(pattern);
+    for (std::size_t i = 1; i < kHeadCount; ++i)
+        if (!(std::abs(headMs[i] * r[0] - headMs[0] * r[i]) <= 1.0e-3 * headMs[0] * r[i]))
+            return false;
+    return true;
+}
+
+// Whether the loop is held by kroneckerBoundMode rather than its pattern's scan: Kronecker heads off their spacing.
+// The engine normalises by the same choice, the scan read from KroneckerGains.
+inline bool loopPressed(DubRouting routing, HeadPattern pattern,
+                        const std::array<double, kHeadCount>& headMs) noexcept RM_NONBLOCKING {
+    return routing == DubRouting::kronecker && !headsKeepPattern(headMs, pattern);
+}
+
+// The loop's strongest mode with the heads where they are.
+inline LoopMode loopModeAt(DubRouting routing, double crossFeed, HeadPattern pattern,
+                           const std::array<double, kHeadCount>& headMs) noexcept RM_NONBLOCKING {
+    return loopPressed(routing, pattern, headMs) ? kroneckerBoundMode(crossFeed)
+                                                 : loopMode(routing, crossFeed, pattern);
+}
+
+// loopMode's Kronecker gain over Cross-Feed for every Pattern, worked out once: its scan is too much for the audio
+// thread, where a modulated Cross-Feed would want it every block. Between its points it reads a straight line, never
+// more than 0.01% under the scan, and over it by up to 0.2% only where the strongest mode turns from mid to side
+// (the core tests): over is a loop a little quieter, never one that blooms.
+class KroneckerGains {
+  public:
+    static constexpr int kPoints = 129;
+
+    KroneckerGains() {
+        for (std::size_t p = 0; p < gains_.size(); ++p) {
+            std::size_t same = p;
+            for (std::size_t q = 0; q < p && same == p; ++q)
+                if (kHeadPatternSteps[q] == kHeadPatternSteps[p])
+                    same = q;
+            for (int k = 0; k < kPoints; ++k)
+                gains_[p][static_cast<std::size_t>(k)] =
+                    same != p ? gains_[same][static_cast<std::size_t>(k)]
+                              : loopMode(DubRouting::kronecker, static_cast<double>(k) / (kPoints - 1),
+                                         static_cast<HeadPattern>(p))
+                                    .gain;
+        }
+    }
+
+    double at(double crossFeed, HeadPattern pattern) const noexcept RM_NONBLOCKING {
+        const double cf = std::isfinite(crossFeed) ? std::clamp(crossFeed, 0.0, 1.0) : 0.35;
+        const double x = cf * (kPoints - 1);
+        const auto i = static_cast<std::size_t>(std::min(x, kPoints - 2.0));
+        const auto& row = gains_[static_cast<std::size_t>(std::clamp(static_cast<int>(pattern), 0, 5))];
+        return row[i] + (x - static_cast<double>(i)) * (row[i + 1] - row[i]);
+    }
+
+  private:
+    std::array<std::array<double, kPoints>, 6> gains_{};
+};
+
+// The one table, built the first time it is asked for: when an engine is made, off the audio thread.
+inline const KroneckerGains& kroneckerGains() {
+    static const KroneckerGains table;
+    return table;
 }
 
 // The feedback at which a loop with these taps at these head times rings for t60 seconds: its slowest mode, the

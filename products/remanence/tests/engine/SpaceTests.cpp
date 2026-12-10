@@ -583,6 +583,36 @@ TEST_CASE("The loop rings as long as the Echo Field draws, in every routing, and
     }
 }
 
+TEST_CASE("Heads pressed against the tape's end still fall below 100% Feedback", "[engine][space]") {
+    // Quarter at 2 s on tape slowed an octave: the heads sit at 4000, 4140, 4140 and 4140 ms, off the pattern's
+    // spacing, where the three that coincide add in a way the pattern's scan never sees.
+    rm::Engine eng;
+    eng.prepare(kSr, 256);
+    rm::Params p = cleanEcho(2000.0);
+    p[rm::ParamId::varispeed] = -12.0f;
+    p[rm::ParamId::routing] = static_cast<float>(rm::DubRouting::kronecker);
+    p[rm::ParamId::crossFeed] = 1.0f;
+    p[rm::ParamId::feedback] = 0.85f;
+    const int n = static_cast<int>(40.0 * kSr);
+    std::vector<float> l(static_cast<std::size_t>(n)), r(static_cast<std::size_t>(n));
+    hba::dsp::XorShift32 noiseL{5u}, noiseR{9u};
+    for (int i = 0; i < static_cast<int>(0.05 * kSr); ++i) {
+        l[static_cast<std::size_t>(i)] = static_cast<float>(0.05 * noiseL.nextBipolar());
+        r[static_cast<std::size_t>(i)] = static_cast<float>(0.05 * noiseR.nextBipolar());
+    }
+    const rm::Transport tr{120.0, 0.0, false};
+    for (int pos = 0; pos < n; pos += 256)
+        eng.process(p, tr, l.data() + pos, r.data() + pos, std::min(256, n - pos));
+    for (std::size_t i = 0; i < l.size(); ++i)
+        l[i] = std::sqrt(0.5f * (l[i] * l[i] + r[i] * r[i]));
+    const auto level = [&](double fromS, double toS) {
+        return 20.0 * std::log10(rms(l, static_cast<int>(fromS * kSr), static_cast<int>(toS * kSr)) + 1.0e-12);
+    };
+    // Seven passes apart: at most 85% each, at least 9.9 dB down.
+    INFO("6-10 s at " << level(6.0, 10.0) << " dB, 34-38 s at " << level(34.0, 38.0) << " dB");
+    CHECK(level(34.0, 38.0) < level(6.0, 10.0) - 6.0);
+}
+
 TEST_CASE("The B-H picture's field scale is the head circuit's own", "[engine][space]") {
     for (const double sr : {44100.0, 48000.0, 96000.0}) {
         rm::detail::BiasedTapeHead head;
