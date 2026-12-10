@@ -565,7 +565,7 @@ def unlisted_module_headers(files: Collection[str], root: Path = ROOT) -> list[s
 
 def shipped_probe_hits(files: Iterable[str]) -> list[str]:
     """Test probes on a module's shipped include path, where a plug-in's own code could include them."""
-    return sorted(p for p in files if re.fullmatch(r"modules/[^/]+/include/.*_probe\.h", p))
+    return sorted(p for p in files if re.fullmatch(r"modules/[^/]+/(?:core/)?include/.*_probe\.h", p))
 
 
 # A shared target and one that already brings it in, named in the same link: the second says it all.

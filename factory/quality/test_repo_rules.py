@@ -1035,9 +1035,11 @@ class StudioEngineeringRuleTests(unittest.TestCase):
     def test_shipped_probe_hits_find_probes_under_include(self):
         self.assertEqual(repo_rules.shipped_probe_hits([
             "modules/plugin-host/include/hba/host/mutate_probe.h",
+            "modules/plugin-host/core/include/hba/host/latency_probe.h",
             "modules/plugin-host/testing/include/hba/host/mutate_probe.h",
             "modules/dsp/include/hba/dsp/probe.h",
-        ]), ["modules/plugin-host/include/hba/host/mutate_probe.h"])
+        ]), ["modules/plugin-host/core/include/hba/host/latency_probe.h",
+             "modules/plugin-host/include/hba/host/mutate_probe.h"])
 
     def test_products_link_no_shared_target_twice(self):
         hits = repo_rules.redundant_link_hits(repo_rules.tracked_files())
