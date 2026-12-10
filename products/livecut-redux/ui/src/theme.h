@@ -7,7 +7,7 @@
 
 #include <hba/core/hash.h>
 #include <hba/kit/anim.h>
-#include <hba/kit/context.h>
+#include <hba/kit/studio_context.h>
 #include <hba/kit/text.h>
 #include <hba/ui/theme.h>
 
@@ -48,16 +48,16 @@ inline constexpr int kStationCount = 6;
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
 
-struct Context : hba::kit::Context {
-    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
-        theme.accent = hba::kit::oklchArgb(kHue);
+struct Context : hba::kit::StudioContext<Model, Focus> {
+    explicit Context(Model& m) : StudioContext(m, kHue, {.home = Focus::cut, .matrixTab = kMatrixTab}) {
         selectedSource = static_cast<int>(ModSource::mod1);
+        // The voicing sits on the Cut station's Phrase tab.
+        openVoicing = [this] {
+            cutTab = 1;
+            setFocus(Focus::cut);
+        };
     }
 
-    Model& model;
-    Focus focus = Focus::cut;
-    Focus beforeLibrary = Focus::cut;
-    int motionTab = 0;
     int cutTab = 0;       // 0: active mode, 1: Phrase
     int sliceTab = 0;     // 0: Envelope, 1: Scatter
     int impactTab = 0;    // 0: Filter, 1: Drive, 2: Transient
@@ -66,27 +66,8 @@ struct Context : hba::kit::Context {
     // The forecasts this editor draws (phrase.h forecaster()), made on first use and gone with the editor.
     mutable std::shared_ptr<Forecaster> forecast;
 
-    void setFocus(Focus f) { focus = f; }
-    void toggleLibrary() {
-        if (focus == Focus::library) {
-            setFocus(beforeLibrary);
-        } else {
-            beforeLibrary = focus;
-            setFocus(Focus::library);
-        }
-    }
-    void setMotion(int tab) {
-        motionTab = tab;
-        focus = Focus::motion;
-    }
+    int sourcePage(int source) const override;
 };
-
-inline int choiceOf(const Context& ctx, ParamId id) {
-    const auto& p = ctx.model.param(id);
-    return std::clamp(static_cast<int>(std::lround(ctx.model.get(id))), 0,
-                      std::max(0, static_cast<int>(p.choices.size()) - 1));
-}
-inline bool flagOf(const Context& ctx, ParamId id) { return ctx.model.get(id) >= 0.5f; }
 inline Procedure procedureOf(const Context& ctx) { return static_cast<Procedure>(choiceOf(ctx, ParamId::procedure)); }
 
 // A colour of the product's light at a given strength (0..1), mixed toward the ink as it fades: a cut's repeats.

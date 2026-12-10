@@ -34,6 +34,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/context.h
         include/hba/kit/controls.h
         include/hba/kit/deck.h
+        include/hba/kit/deck_editor.h
         include/hba/kit/editor.h
         include/hba/kit/field.h
         include/hba/kit/graph.h
@@ -51,6 +52,8 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/play.h
         include/hba/kit/script.h
         include/hba/kit/shell.h
+        include/hba/kit/snapshot_main.h
+        include/hba/kit/studio_context.h
         include/hba/kit/text.h
         include/hba/kit/tip.h
         include/hba/kit/top_bar.h

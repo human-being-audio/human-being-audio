@@ -4,7 +4,6 @@
 
 #include <visage/widgets.h>
 
-#include <hba/kit/library.h>
 #include <hba/kit/macros.h>
 #include <hba/kit/page.h>
 
@@ -42,21 +41,13 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
 }
 
 std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context) {
-    hba::kit::LibraryPrints prints;
-    prints.prepare = [&context](int index, std::uint64_t& key, std::function<hba::kit::Print()>& job) {
-        return context.model.presetPrint(index, key, job);
-    };
     // Datum's light, from its deepest to its brightest as the bands rise.
-    prints.colour = [](float t) { return hba::kit::oklchArgb(kHue - 12.0f + 24.0f * t, 0.55f + 0.3f * t, 0.15f); };
-    return hba::kit::makeLibrary(context, std::move(prints));
+    return context.library(
+        [](float t) { return hba::kit::oklchArgb(kHue - 12.0f + 24.0f * t, 0.55f + 0.3f * t, 0.15f); });
 }
 
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout) {
-    hba::kit::TopBarConfig config;
-    config.wordmark = "datum";
-    config.showAbout = std::move(showAbout);
-    config.toggleLibrary = [&context] { context.toggleLibrary(); };
-    config.libraryOpen = [&context] { return context.focus == Focus::library; };
+    auto config = context.topBar("datum", std::move(showAbout));
     // The output after the ceiling (sample peaks), and the ceiling's own gain reduction.
     config.meter = [&context] {
         const auto& v = context.model.visuals();

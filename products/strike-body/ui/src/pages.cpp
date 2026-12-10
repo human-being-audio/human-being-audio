@@ -6,7 +6,6 @@
 #include <visage/widgets.h>
 
 #include <hba/core/note_name.h>
-#include <hba/kit/library.h>
 #include <hba/kit/macros.h>
 #include <hba/kit/page.h>
 
@@ -46,21 +45,13 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
 }
 
 std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context) {
-    hba::kit::LibraryPrints prints;
-    prints.prepare = [&context](int index, std::uint64_t& key, std::function<hba::kit::Print()>& job) {
-        return context.model.presetPrint(index, key, job);
-    };
     // Strike Body's light, from its deepest to its brightest as the bands rise.
-    prints.colour = [](float t) { return hba::kit::oklchArgb(kHue - 10.0f + 20.0f * t, 0.55f + 0.3f * t, 0.15f); };
-    return hba::kit::makeLibrary(context, std::move(prints));
+    return context.library(
+        [](float t) { return hba::kit::oklchArgb(kHue - 10.0f + 20.0f * t, 0.55f + 0.3f * t, 0.15f); });
 }
 
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout) {
-    hba::kit::TopBarConfig config;
-    config.wordmark = "strike body";
-    config.showAbout = std::move(showAbout);
-    config.toggleLibrary = [&context] { context.toggleLibrary(); };
-    config.libraryOpen = [&context] { return context.focus == Focus::library; };
+    auto config = context.topBar("strike body", std::move(showAbout));
     config.meter = [&context] {
         const auto& v = context.model.visuals();
         const auto db = [](float peak) { return peak > 1.0e-6f ? 20.0f * std::log10(peak) : -100.0f; };

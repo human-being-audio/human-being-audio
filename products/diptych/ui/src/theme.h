@@ -6,9 +6,8 @@
 
 #include "dp/ui/model.h"
 
-#include <hba/core/hash.h>
 #include <hba/kit/anim.h>
-#include <hba/kit/context.h>
+#include <hba/kit/studio_context.h>
 #include <hba/kit/text.h>
 #include <hba/ui/theme.h>
 
@@ -22,6 +21,7 @@ namespace dp::ui {
 
 using hba::kit::caps;
 using hba::kit::hline;
+using hba::kit::Key;
 using hba::kit::lerp;
 using hba::kit::Live;
 using hba::kit::Smooth;
@@ -41,11 +41,6 @@ inline unsigned filterColour(int filter) {
 
 // What a picture shows, as one number: any change in what goes in changes it (FNV-1a over each value's bits), so a
 // frame redraws when one of them moved and not otherwise.
-class Key : public hba::core::Fnv1a {
-  public:
-    float asFloat() const { return static_cast<float>(value() % 16777213ull); }
-};
-
 // What the deck shows: a station, a Motion page, or the library.
 enum class Focus { filter1, filter2, circuit, follow, output, motion, library };
 inline constexpr int kStationCount = 5;
@@ -54,37 +49,14 @@ static_assert(static_cast<int>(Focus::motion) == kStationCount, "the stations ar
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
 
-struct Context : hba::kit::Context {
-    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
-        theme.accent = hba::kit::oklchArgb(kHue);
+struct Context : hba::kit::StudioContext<Model, Focus> {
+    explicit Context(Model& m)
+        : StudioContext(m, kHue, {.home = Focus::filter1, .matrixTab = kMatrixTab, .voicing = Focus::output}) {
         selectedSource = static_cast<int>(ModSource::mod1);
     }
 
-    Model& model;
-    Focus focus = Focus::filter1;
-    Focus beforeLibrary = Focus::filter1;
-    int motionTab = 0;
-
-    void setFocus(Focus f) { focus = f; }
-    void toggleLibrary() {
-        if (focus == Focus::library) {
-            setFocus(beforeLibrary);
-        } else {
-            beforeLibrary = focus;
-            setFocus(Focus::library);
-        }
-    }
-    void setMotion(int tab) {
-        motionTab = tab;
-        focus = Focus::motion;
-    }
+    int sourcePage(int source) const override;
+    std::optional<Focus> sourceStation(int source) const override;
 };
-
-inline int choiceOf(const Context& ctx, ParamId id) {
-    const auto& p = ctx.model.param(id);
-    return std::clamp(static_cast<int>(std::lround(ctx.model.get(id))), 0,
-                      std::max(0, static_cast<int>(p.choices.size()) - 1));
-}
-inline bool flagOf(const Context& ctx, ParamId id) { return ctx.model.get(id) >= 0.5f; }
 
 } // namespace dp::ui
