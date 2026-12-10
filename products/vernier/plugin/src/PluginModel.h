@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+
+#include "PluginProcessor.h"
+#include "vn/ui/model.h"
+
+#include <hba/host/studio_plugin_model.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <array>
+#include <memory>
+#include <string>
+
+namespace vn {
+
+class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginProcessor, ParamId> {
+  public:
+    explicit PluginModel(PluginProcessor& processor);
+    ~PluginModel() override;
+
+    void set(ParamId id, float real) override;
+    void setModRoute(int slot, const ModRoute& route) override;
+    void setModCurve(int mod, const hba::dsp::Curve& curve) override;
+
+    void refreshVisuals() override;
+    const TelemetrySnapshot& visuals() const override { return visuals_; }
+
+    void setTouchPlay(bool active, int midiNote, int chordMode = 0) override;
+    ui::BounceState bounceState() const override { return processor_.bouncer.state(); }
+    void prepareWavBounce(bool force = false) override;
+    void startWavDrag() override;
+
+    const SampleData* userSample() const override { return sample_.get(); }
+    void chooseSample() override { processor_.samples.choose(); }
+    bool loadSampleFile(const std::string& path) override;
+    std::string sampleNote() const override { return processor_.samples.note(); }
+    bool sampleDropHover() const override { return dropHover_; }
+    void setSampleDropHover(bool over) { dropHover_ = over; }
+
+    bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
+    void savePreset() override { savePresetAs("Custom Vernier"); }
+
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
+    hba::core::Level noteLevel(const Params& params) const;
+
+  private:
+    // A finished bounce and the drawings no longer show what is set.
+    void restored() override {
+        processor_.bouncer.invalidate();
+        invalidateRest();
+    }
+
+    TelemetrySnapshot visuals_{};
+    // Held between ticks, so the pointer the editor reads stays alive while it draws.
+    std::shared_ptr<const SampleData> sample_;
+    std::uint32_t seenLoads_ = 0;
+    bool dropHover_ = false;
+};
+
+} // namespace vn

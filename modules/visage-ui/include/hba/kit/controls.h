@@ -299,6 +299,8 @@ class Toggle final : public ParamFrame {
     Toggle(Context& context, int id, std::string label);
     template <ParamEnum E>
     Toggle(Context& context, E id, std::string label) : Toggle(context, static_cast<int>(id), std::move(label)) {}
+    // A switch the rest of the patch makes moot draws dimmed, as a TokenRow does.
+    void setRelevant(std::function<bool()> relevant) { relevant_ = std::move(relevant); }
     void tick() override;
 
   private:
@@ -307,6 +309,8 @@ class Toggle final : public ParamFrame {
     Spring knob_;
     Smooth hover_;
     bool primed_ = false;
+    std::function<bool()> relevant_;
+    bool drawnRelevant_ = true;
 };
 
 // Tabs that are not parameters (deck pages, modulator pages).
