@@ -80,9 +80,11 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 void PluginProcessor::reset() {
     engine_.reset();
     dryDelay_.reset();
+    wasBypassed_ = false;
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    wasBypassed_ = true;
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
     const int channels = widener_.widen(*this, buffer);
@@ -96,6 +98,10 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
+    if (wasBypassed_) {
+        engine_.clearAudio();
+        wasBypassed_ = false;
+    }
     learn_.process(midi);
 
     const int numSamples = buffer.getNumSamples();

@@ -752,6 +752,41 @@ TEST_CASE("A voice that changes places in a new voicing keeps sounding: Strum co
     CHECK(db(after) > db(before) - 4.0);
 }
 
+TEST_CASE("A chord let go a few milliseconds apart stays whole; a note let go under a held one leaves", "[engine]") {
+    Params p = toward(neutral(), kMinor, kA);
+    p[ParamId::follow] = 1.0f;
+    Engine e;
+    constexpr int block = 64;
+    e.prepare(kSr, block);
+    Transport tr{kBpm, 0.0, true};
+    std::vector<float> l(block, 0.0f), r(block, 0.0f);
+    const auto run = [&](double seconds) {
+        for (int at = 0; at < frames(seconds); at += block)
+            e.process(p, tr, l.data(), r.data(), block);
+        return e.telemetry().heldClasses;
+    };
+    constexpr unsigned kCs = 1u << 1, kF = 1u << 5, kGs = 1u << 8, kE = 1u << 4, kG = 1u << 7;
+    for (const int n : {61, 65, 68})
+        e.noteOn(n);
+    CHECK(run(0.2) == (kCs | kF | kGs));
+    for (const int n : {61, 65, 68}) {
+        e.noteOff(n);
+        run(0.03);
+    }
+    CHECK(run(0.5) == (kCs | kF | kGs));
+    // Legato: C and E, then C let go and G played 50 ms later; the target is E and G.
+    e.noteOn(60);
+    e.noteOn(64);
+    run(0.2);
+    e.noteOff(60);
+    run(0.05);
+    e.noteOn(67);
+    CHECK(run(0.2) == (kE | kG));
+    // E let go while G stays down: the target is G once the moment for a chord's release has passed.
+    e.noteOff(64);
+    CHECK(run(0.2) == kG);
+}
+
 TEST_CASE("Env routed to Morph moves a note from its attack: the main frame reads Env as the sound comes in",
           "[engine]") {
     // A# against an A major chord, Morph 0.5 with Env sending it to 1 (a route reaches half the range): from the

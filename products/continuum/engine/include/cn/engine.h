@@ -39,11 +39,15 @@ class Engine {
     // Sizes the STFT for the sample rate and allocates everything the audio path uses. Off the audio thread.
     void prepare(double sampleRate, int maxBlockSize);
     void reset() noexcept HBA_NONBLOCKING;
+    // Empties what is buffered (the analysis, the echo, the delayed dry, the limiter) and keeps the notes held: a
+    // host's bypass ends with nothing from before it.
+    void clearAudio() noexcept HBA_NONBLOCKING;
 
     void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
 
-    // Held notes set the target (with MIDI Notes on) and drive Key; the last chord stays once they are let go.
+    // Held notes set the target (with MIDI Notes on) and drive Key. A note let go while others stay down leaves it;
+    // a chord let go together stays.
     void noteOn(int midiNote) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
     void pitchBend(float semitones) noexcept HBA_NONBLOCKING;

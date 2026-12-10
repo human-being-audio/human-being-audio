@@ -31,6 +31,8 @@ constexpr double kSmoothSeconds = 0.02;
 constexpr double kEchoGlideSeconds = 0.08;
 constexpr double kEnvAttackSeconds = 0.005;
 constexpr double kEnvReleaseSeconds = 0.25;
+// Notes let go within this long of each other are one chord let go: it stays the target whole.
+constexpr double kChordReleaseSeconds = 0.1;
 // The echo loop is quiet below this, and its STFT can rest.
 constexpr float kQuiet = 1.0e-7f;
 
@@ -113,6 +115,7 @@ struct Engine::Impl {
     int heldCount = 0;
     std::uint16_t latchClasses = 0;
     int latchLowest = -1;
+    double releaseWait = -1.0; // seconds since a note was let go while others stay down; -1 while none is
     int lastNote = 60;
     bool noteGate = false;
     double bend = 0.0;
@@ -171,7 +174,8 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept HBA_NONBLOCKING {
+    // What is buffered: the analysis, the echo, the delayed dry and the limiter. The notes held stay held.
+    void clearAudio() noexcept HBA_NONBLOCKING {
         main.reset();
         echo.reset();
         mover.reset();
@@ -193,6 +197,10 @@ struct Engine::Impl {
         primed = false;
         env = 0.0;
         envIn = 0.0;
+    }
+
+    void reset() noexcept HBA_NONBLOCKING {
+        clearAudio();
         controlCountdown = 0;
         freeSeconds = 0.0;
         freePpq = 0.0;
@@ -205,6 +213,7 @@ struct Engine::Impl {
         heldCount = 0;
         latchClasses = 0;
         latchLowest = -1;
+        releaseWait = -1.0;
         noteGate = false;
         sends.fill(0.0);
         sources.fill(0.0);
@@ -214,6 +223,18 @@ struct Engine::Impl {
     }
 
     int latency() const noexcept HBA_NONBLOCKING { return n + limiter.latency(); }
+
+    // The target is the notes still held.
+    void latchHeld() noexcept HBA_NONBLOCKING {
+        latchClasses = 0;
+        latchLowest = 128;
+        for (int k = 0; k < 128; ++k)
+            if (held[static_cast<std::size_t>(k)]) {
+                latchClasses = static_cast<std::uint16_t>(latchClasses | (1u << static_cast<unsigned>(k % 12)));
+                latchLowest = std::min(latchLowest, k);
+            }
+        releaseWait = -1.0;
+    }
 
     bool followsNotes() const noexcept HBA_NONBLOCKING { return played.flag(ParamId::follow) && latchLowest >= 0; }
     law::Held heldTarget() const noexcept HBA_NONBLOCKING {
@@ -430,6 +451,7 @@ Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/) { impl_->prepare(sampleRate); }
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 
@@ -439,6 +461,9 @@ void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
     if (d.heldCount == 0) {
         d.latchClasses = 0;
         d.latchLowest = note;
+        d.releaseWait = -1.0;
+    } else if (d.releaseWait >= 0.0) {
+        d.latchHeld(); // legato: what was let go leaves before the new note joins
     }
     if (!d.held[static_cast<std::size_t>(note)]) {
         d.held[static_cast<std::size_t>(note)] = true;
@@ -459,6 +484,9 @@ void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
     if (d.held[static_cast<std::size_t>(note)]) {
         d.held[static_cast<std::size_t>(note)] = false;
         --d.heldCount;
+        // While others stay down the target becomes what they hold, once kChordReleaseSeconds shows this is not
+        // a chord being let go; a chord let go stays.
+        d.releaseWait = d.heldCount > 0 ? 0.0 : -1.0;
     }
     if (d.heldCount == 0 && d.noteGate) {
         d.noteGate = false;
@@ -479,6 +507,7 @@ void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     auto& d = *impl_;
     d.held.fill(false);
     d.heldCount = 0;
+    d.releaseWait = -1.0;
     if (d.noteGate) {
         d.noteGate = false;
         d.releaseNotePpq = d.noteAgeQuarters;
@@ -545,6 +574,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             d.freePpq += qStep;
         d.noteAgeSeconds += d.dt;
         d.noteAgeQuarters += qStep;
+        if (d.releaseWait >= 0.0 && (d.releaseWait += d.dt) >= kChordReleaseSeconds)
+            d.latchHeld();
 
         const Params& p = d.played;
         const double mix = std::clamp(finiteOr(p[ParamId::mix], 1.0), 0.0, 1.0);

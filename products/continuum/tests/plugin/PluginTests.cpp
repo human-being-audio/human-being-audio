@@ -189,6 +189,47 @@ TEST_CASE("Played notes set a Notes target and the wheel moves its route, as the
     CHECK(now.heldClasses == ((1u << 2) | (1u << 9)));
     CHECK(now.lowestHeld == 62);
     CHECK(now.played[static_cast<std::size_t>(ParamId::climb)] == Catch::Approx(6.0f).margin(0.05f)); // half of 12
+
+    // Let go of D while A stays down and only A sets the target; let go of A too and A stays.
+    for (const int note : {62, 69}) {
+        midi.addEvent(juce::MidiMessage::noteOff(1, note), 0);
+        for (int b = 0; b < 30; ++b) {
+            proc->processBlock(audio, midi);
+            midi.clear();
+        }
+        const auto after = report(*proc);
+        CHECK(after.heldClasses == (1u << 9));
+        CHECK(after.lowestHeld == 69);
+    }
+}
+
+TEST_CASE("Back from the host's bypass, nothing from before it plays", "[plugin]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = prepared();
+    set(*proc, "echo", 1.0f);
+    set(*proc, "feedback", 0.9f);
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    for (int b = 0; b < 30; ++b) {
+        for (int n = 0; n < 256; ++n) {
+            const float v = chordSample(b * 256 + n);
+            audio.setSample(0, n, v);
+            audio.setSample(1, n, v);
+        }
+        proc->processBlock(audio, midi);
+    }
+    // Bypassed with nothing coming in for longer than the analysis window, then back on, still with nothing.
+    for (int b = 0; b < 40; ++b) {
+        audio.clear();
+        proc->processBlockBypassed(audio, midi);
+    }
+    float loudest = 0.0f;
+    for (int b = 0; b < 200; ++b) {
+        audio.clear();
+        proc->processBlock(audio, midi);
+        loudest = std::max({loudest, audio.getMagnitude(0, 0, 256), audio.getMagnitude(1, 0, 256)});
+    }
+    CHECK(loudest < 1.0e-6f);
 }
 
 TEST_CASE("The host is told the echo's real tail, and an endless one while Hold or an audition plays",
