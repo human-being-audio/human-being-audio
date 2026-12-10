@@ -55,7 +55,6 @@ target_link_libraries(Halide
         juce::juce_audio_formats
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         hl_core
         hl_engine

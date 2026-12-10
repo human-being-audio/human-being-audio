@@ -14,7 +14,7 @@ add_library(cn_ui STATIC
 
 target_include_directories(cn_ui PUBLIC include)
 target_compile_features(cn_ui PUBLIC cxx_std_20)
-target_link_libraries(cn_ui PUBLIC cn_core cn_engine hba_visage_ui hba_studio_kit PRIVATE visage cn_warnings)
+target_link_libraries(cn_ui PUBLIC cn_core cn_engine hba_studio_kit PRIVATE visage cn_warnings)
 
 # The off-screen harness's fake model is the snapshot tool's alone, never the plugin's.
 add_executable(cn-ui-snapshot tools/snapshot.cpp tools/fake_model.cpp tools/fake_model.h)

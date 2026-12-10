@@ -21,7 +21,7 @@ if(CD_BUILD_PLUGIN)
     if(APPLE)
         target_sources(cd_plugin_tests PRIVATE plugin/MacAboutTests.mm)
     endif()
-    target_link_libraries(cd_plugin_tests PRIVATE Conduit cd_ui_brand Catch2::Catch2WithMain cd_warnings)
+    target_link_libraries(cd_plugin_tests PRIVATE Conduit hba_plugin_host_testing cd_ui_brand Catch2::Catch2WithMain cd_warnings)
     catch_discover_tests(cd_plugin_tests DISCOVERY_MODE PRE_TEST)
 
     file(GLOB CD_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/*.txt")

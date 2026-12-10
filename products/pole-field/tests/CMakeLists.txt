@@ -31,7 +31,7 @@ if(PF_BUILD_PLUGIN)
         target_sources(pf-plugin-tests PRIVATE plugin/MacAboutTests.mm
             "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/MacFileDropTests.mm")
     endif()
-    target_link_libraries(pf-plugin-tests PRIVATE PoleField Catch2::Catch2WithMain pf_warnings)
+    target_link_libraries(pf-plugin-tests PRIVATE PoleField hba_plugin_host_testing Catch2::Catch2WithMain pf_warnings)
     target_compile_definitions(pf-plugin-tests PRIVATE PF_LEGACY_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/1.1.3")
     catch_discover_tests(pf-plugin-tests DISCOVERY_MODE PRE_TEST)
 endif()

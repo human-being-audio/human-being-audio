@@ -563,6 +563,28 @@ def unlisted_module_headers(files: Collection[str], root: Path = ROOT) -> list[s
     return gaps
 
 
+def shipped_probe_hits(files: Iterable[str]) -> list[str]:
+    """Test probes on a module's shipped include path, where a plug-in's own code could include them."""
+    return sorted(p for p in files if re.fullmatch(r"modules/[^/]+/include/.*_probe\.h", p))
+
+
+# A shared target and one that already brings it in, named in the same link: the second says it all.
+REDUNDANT_LINKS = (("hba_studio_kit", "hba_visage_ui"), ("hba_plugin_host_headers", "hba_studio_ui"))
+
+
+def redundant_link_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in sorted(p for p in files if re.fullmatch(r"products/.+/CMakeLists\.txt", p)):
+        if not (root / path).is_file():
+            continue
+        text = _strip_cmake_comments((root / path).read_text(encoding="utf-8"))
+        for link in re.finditer(r"\btarget_link_libraries\s*\(\s*([\w-]+)([^)]*)\)", text):
+            names = set(link.group(2).split())
+            hits += [f"{path}: {link.group(1)} links {inner} beside {outer}, which brings it in"
+                     for outer, inner in REDUNDANT_LINKS if outer in names and inner in names]
+    return hits
+
+
 # What a product offers from the host or the kit that no shared test can hold it to, as each needs the product's own
 # sound: a bounce must play something its Quality changes, and a Mutate is measured by the product's own render. The
 # product's tests call the feature's probes instead.

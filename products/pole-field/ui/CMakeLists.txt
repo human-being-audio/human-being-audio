@@ -18,7 +18,7 @@ add_library(pf_ui STATIC
     src/theme.h)
 target_include_directories(pf_ui PUBLIC include PRIVATE src)
 target_compile_features(pf_ui PUBLIC cxx_std_20)
-target_link_libraries(pf_ui PUBLIC pf_core hba_visage_ui hba_studio_kit PRIVATE hba_dsp visage pf_warnings)
+target_link_libraries(pf_ui PUBLIC pf_core hba_studio_kit PRIVATE hba_dsp visage pf_warnings)
 
 # The off-screen harness: the real engine behind a model, shots and scripted sessions.
 add_executable(pf-ui-snapshot tools/snapshot.cpp tools/fake_model.cpp tools/fake_model.h)

@@ -21,7 +21,7 @@ add_library(dt_ui STATIC
     src/widgets.h)
 target_include_directories(dt_ui PUBLIC include)
 target_compile_features(dt_ui PUBLIC cxx_std_20)
-target_link_libraries(dt_ui PUBLIC dt_core hba_visage_ui hba_studio_kit PRIVATE hba_dsp visage dt_warnings)
+target_link_libraries(dt_ui PUBLIC dt_core hba_studio_kit PRIVATE hba_dsp visage dt_warnings)
 
 # The off-screen harness: the real engine behind a model, shots and scripted sessions.
 add_executable(dt-ui-snapshot tools/snapshot.cpp tools/fake_model.cpp tools/fake_model.h)

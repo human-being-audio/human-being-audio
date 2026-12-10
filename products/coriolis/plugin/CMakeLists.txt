@@ -54,7 +54,6 @@ target_link_libraries(Coriolis
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         co_core
         co_engine

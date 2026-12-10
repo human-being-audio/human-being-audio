@@ -17,7 +17,7 @@ add_library(tf_ui STATIC
     src/theme.h)
 target_include_directories(tf_ui PUBLIC include)
 target_compile_features(tf_ui PUBLIC cxx_std_20)
-target_link_libraries(tf_ui PUBLIC tf_core hba_visage_ui hba_studio_kit PRIVATE hba_dsp visage tf_warnings)
+target_link_libraries(tf_ui PUBLIC tf_core hba_studio_kit PRIVATE hba_dsp visage tf_warnings)
 
 # The off-screen harness: a model with canned visuals and real parameters, routes and curves, for the snapshot tool
 # and the UI tests. The plugin links tf_ui only, so the harness never ships.

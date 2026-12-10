@@ -17,7 +17,7 @@ add_library(rc_ui STATIC
     src/theme.h)
 target_include_directories(rc_ui PUBLIC include PRIVATE src)
 target_compile_features(rc_ui PUBLIC cxx_std_20)
-target_link_libraries(rc_ui PUBLIC rc_core hba_visage_ui hba_studio_kit PRIVATE hba_dsp visage rc_warnings)
+target_link_libraries(rc_ui PUBLIC rc_core hba_studio_kit PRIVATE hba_dsp visage rc_warnings)
 
 # The off-screen harness: the real engine behind a model, shots and scripted sessions.
 add_executable(rc-ui-snapshot tools/snapshot.cpp tools/fake_model.cpp tools/fake_model.h)

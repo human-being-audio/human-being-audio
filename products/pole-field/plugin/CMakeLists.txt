@@ -59,7 +59,6 @@ target_link_libraries(PoleField
         juce::juce_audio_utils
         juce::juce_dsp # hba::host::StereoAnalyzerBase (Analysis) uses juce::dsp::FFT
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         pf_core
         pf_engine

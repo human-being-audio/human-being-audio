@@ -1026,6 +1026,44 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             gaps = repo_rules.unlisted_module_headers(set(files), root)
         self.assertEqual(gaps, ["modules/a/include/hba/a/two.h: not in modules/a/CMakeLists.txt"])
 
+    def test_test_probes_stay_off_the_shipped_include_path(self):
+        hits = repo_rules.shipped_probe_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("A test probe belongs in modules/plugin-host/testing/include/hba/host/, which only tests reach "
+                      "(they link hba_plugin_host_testing), not on a module's shipped include path:\n" + "\n".join(hits))
+
+    def test_shipped_probe_hits_find_probes_under_include(self):
+        self.assertEqual(repo_rules.shipped_probe_hits([
+            "modules/plugin-host/include/hba/host/mutate_probe.h",
+            "modules/plugin-host/testing/include/hba/host/mutate_probe.h",
+            "modules/dsp/include/hba/dsp/probe.h",
+        ]), ["modules/plugin-host/include/hba/host/mutate_probe.h"])
+
+    def test_products_link_no_shared_target_twice(self):
+        hits = repo_rules.redundant_link_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Drop the second name: hba_studio_kit links hba_visage_ui, and hba_plugin_host_headers links "
+                      "hba_studio_ui (products/cutline/ui/CMakeLists.txt links the kit alone):\n" + "\n".join(hits))
+
+    def test_redundant_link_hits_read_one_link_at_a_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/ui/CMakeLists.txt": "target_link_libraries(a_ui PUBLIC a_core hba_visage_ui\n"
+                                                "    hba_studio_kit PRIVATE visage)\n",
+                "products/a/plugin/CMakeLists.txt": "target_link_libraries(A PRIVATE hba_plugin_host PUBLIC\n"
+                                                    "    hba_studio_ui hba_plugin_host_headers)\n"
+                                                    "target_link_libraries(B PUBLIC hba_studio_ui)\n"
+                                                    "# target_link_libraries(C hba_studio_kit hba_visage_ui)\n",
+                "products/b/ui/CMakeLists.txt": "target_link_libraries(b_ui PUBLIC hba_studio_kit)\n"
+                                                "target_link_libraries(b_x PUBLIC hba_visage_ui)\n",
+            })
+            hits = repo_rules.redundant_link_hits(files, root)
+        self.assertEqual(hits, [
+            "products/a/plugin/CMakeLists.txt: A links hba_studio_ui beside hba_plugin_host_headers, which brings it in",
+            "products/a/ui/CMakeLists.txt: a_ui links hba_visage_ui beside hba_studio_kit, which brings it in",
+        ])
+
     def test_editors_do_not_own_history(self):
         hits = repo_rules.editor_history_hits(repo_rules.tracked_files())
         if hits:

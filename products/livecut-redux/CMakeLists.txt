@@ -140,7 +140,6 @@ if(LC_BUILD_PLUGIN)
             juce::juce_audio_utils
         PUBLIC
             hba_core
-            hba_studio_ui
             hba_plugin_host_headers
             lc_core
             lc_ui

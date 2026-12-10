@@ -54,7 +54,6 @@ target_link_libraries(Crestline
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         cr_core
         cr_engine
