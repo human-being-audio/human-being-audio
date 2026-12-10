@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -390,6 +391,25 @@ TEST_CASE("Lineage migrates legacy host print metadata", "[plugin][recall][legac
             CHECK_FALSE(savedTree().hasProperty("LineagePrintFile"));
         }
     }
+}
+
+TEST_CASE("Lineage imports a float file whose NaN reads as silence, at the host's rate", "[plugin][import]") {
+    ensureJuce();
+    ln::PluginProcessor proc;
+    REQUIRE(proc.printStore.waitForIdle(10000));
+    juce::TemporaryFile wav(".wav");
+    std::vector<float> samples(2u * 4410u);
+    for (std::size_t i = 0; i < samples.size() / 2u; ++i)
+        samples[2u * i] = samples[2u * i + 1u] = 0.4f * std::sin(0.05f * static_cast<float>(i));
+    samples[2u * 1000u] = std::numeric_limits<float>::quiet_NaN();
+    REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 2, 44100));
+    REQUIRE(proc.printStore.loadAudioFile(wav.getFile(), 48000));
+    const auto print = proc.printStore.copyBuffer();
+    CHECK(print.sampleRate == 48000.0);
+    CHECK(print.length == 4800);
+    for (int i = 0; i < print.length; ++i)
+        REQUIRE((std::isfinite(print.left[static_cast<std::size_t>(i)]) &&
+                 std::isfinite(print.right[static_cast<std::size_t>(i)])));
 }
 
 TEST_CASE("Lineage recalls imported stereo audio without the file and prints four full bars", "[plugin][recall]") {

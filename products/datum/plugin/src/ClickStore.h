@@ -3,7 +3,6 @@
 
 #include "dt/engine.h"
 
-#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <atomic>
@@ -39,7 +38,6 @@ class ClickStore {
   private:
     PublishFn onPublish_;
     ClearFn onClear_;
-    juce::AudioFormatManager formats_;
     mutable juce::CriticalSection lock_;
     ClickSample sample_;
     std::atomic<bool> hasSample_{false};

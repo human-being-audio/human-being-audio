@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include <hba/core/wav.h>
 #include <hba/host/editor_scale.h>
 
 #include <catch2/catch_approx.hpp>
@@ -10,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <set>
 #include <string>
@@ -330,6 +332,46 @@ TEST_CASE("A preset with no imprint clears a stale one, and a capture imprints a
     model.undo();
     CHECK_FALSE(model.imprint().slotEnabled(1));
     CHECK(std::lround(model.get(pf::ParamId::cube)) != pf::kNumCubes - 1);
+}
+
+TEST_CASE("A dropped file imprints from the mean of its channels, its NaN silent, as one undo step", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    pf::PluginModel model(*proc);
+
+    // Three channels of tones and one NaN: what imprints is the folded mono with the NaN as silence.
+    constexpr int kFrames = 9600;
+    std::vector<float> interleaved(3u * kFrames), expected(kFrames);
+    for (int i = 0; i < kFrames; ++i) {
+        const double t = i / 48000.0;
+        for (int ch = 0; ch < 3; ++ch)
+            interleaved[static_cast<std::size_t>(3 * i + ch)] =
+                static_cast<float>(0.3 * std::sin(2.0 * 3.141592653589793 * (500.0 + 900.0 * ch) * t));
+    }
+    interleaved[3u * 4000u + 1u] = std::numeric_limits<float>::quiet_NaN();
+    for (int i = 0; i < kFrames; ++i) {
+        float sum = 0.0f;
+        for (int ch = 0; ch < 3; ++ch) {
+            const float v = interleaved[static_cast<std::size_t>(3 * i + ch)];
+            sum += std::isfinite(v) ? v : 0.0f;
+        }
+        expected[static_cast<std::size_t>(i)] = sum * (1.0f / 3.0f);
+    }
+    juce::TemporaryFile wav(".wav");
+    const auto file = wav.getFile().getSiblingFile("Three Tones.wav");
+    REQUIRE(hba::core::writeWavFloat(file.getFullPathName().toStdString(), interleaved, 3, 48000));
+
+    REQUIRE(model.imprintFileToSlot(file, 0));
+    CHECK(model.imprint().slotEnabled(0));
+    CHECK(model.imprintSlotLabel(0) == "Three Tones");
+    CHECK(model.imprint().slotCorner(0) == pf::imprintFromAudio(expected, 48000.0));
+    model.undo();
+    CHECK_FALSE(model.imprint().slotEnabled(0));
+
+    CHECK_FALSE(model.imprintFileToSlot(file.getSiblingFile("Not There.wav"), 0));
+    CHECK_FALSE(model.imprintFileToSlot(file, pf::kNumImprintSlots));
+    file.deleteFile();
 }
 
 TEST_CASE("A mono track with a stereo sidechain renders only the main bus", "[plugin]") {
