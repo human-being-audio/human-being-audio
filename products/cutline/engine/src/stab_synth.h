@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The MIDI Slicer's own sound: an 8-voice, strictly in-tune warm stab synth that plays the slicer's notes when Cutline's
-// kit is on (the drums are cl/drum_kit.h). Pure C++20, zero heap allocations, [[clang::nonblocking]].
+// The MIDI Slicer's own sound: an 8-voice, strictly in-tune warm stab synth that plays the slicer's notes when
+// Cutline's kit is on (the drums are cl/drum_kit.h). Pure C++20, zero heap allocations, [[clang::nonblocking]].
 #pragma once
 
 #include "cl/params.h"

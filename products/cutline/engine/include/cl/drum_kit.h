@@ -205,7 +205,8 @@ class DrumVoice {
             ++modeCount_;
         }
         retuneModes();
-        pulseLength_ = std::max(1, static_cast<int>(std::lround(kit::malletSeconds(voice_.toneB, voice_.pitchHz) * fs_)));
+        pulseLength_ =
+            std::max(1, static_cast<int>(std::lround(kit::malletSeconds(voice_.toneB, voice_.pitchHz) * fs_)));
         pulseNorm_ = 2.0 / static_cast<double>(pulseLength_);
     }
     void retuneModes() noexcept HBA_NONBLOCKING {
@@ -249,8 +250,8 @@ class DrumVoice {
         bodyEnv_ = 1.0;
         bodyCoef_ = std::exp(-1.0 / (kit::decayTau(voice_.decayMs) * kit::kNoiseBodyDecayShare * fs_));
         snapEnv_ = 1.0;
-        snapCoef_ = std::exp(
-            -1.0 / (std::max(kit::decayTau(voice_.decayMs) * kit::kSnapDecayShare, kit::kSnapMinTau) * fs_));
+        snapCoef_ =
+            std::exp(-1.0 / (std::max(kit::decayTau(voice_.decayMs) * kit::kSnapDecayShare, kit::kSnapMinTau) * fs_));
         snapCoefs_ = hba::dsp::SvfCoefs::make(std::min(kit::kSnapHighpassHz, 0.45 * fs_), 0.7071, fs_);
         svfA_.reset();
         svfB_.reset();
@@ -454,8 +455,8 @@ inline double busGainDb(const BusSettings& bus, double hz, double sampleRate, bo
     if (bus.lowDb != 0.0)
         h *= biquad(hba::dsp::BiquadCoefs::lowShelf(bus.lowHz, 0.9, bus.lowDb, sampleRate));
     if (bus.highDb != 0.0)
-        h *= biquad(hba::dsp::BiquadCoefs::highShelf(std::min(bus.highHz, 0.45 * sampleRate), 0.9, bus.highDb,
-                                                     sampleRate));
+        h *= biquad(
+            hba::dsp::BiquadCoefs::highShelf(std::min(bus.highHz, 0.45 * sampleRate), 0.9, bus.highDb, sampleRate));
     if (bus.drive > 0.0) // the drive's first-order antialiasing, which where tanh is straight averages each sample
                          // with the one before
         h *= 0.5 * (1.0 + z1);
@@ -536,8 +537,8 @@ class DrumKit {
 
     // Adds `numSamples` of the kit through the bus into `left` and `right`, its gain gliding to `gain` (10 ms). A kit
     // turned down to nothing stops every voice.
-    void render(const BusSettings& bus, double gain, float* left, float* right, int numSamples) noexcept
-        HBA_NONBLOCKING {
+    void render(const BusSettings& bus, double gain, float* left, float* right,
+                int numSamples) noexcept HBA_NONBLOCKING {
         if (gain <= 0.0 && gain_ < 1.0e-5) {
             if (active())
                 reset();

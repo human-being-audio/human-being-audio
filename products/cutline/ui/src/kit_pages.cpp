@@ -193,8 +193,7 @@ class HitView final : public Panel {
         knee.pick = [this, freq](visage::Point u) {
             hold();
             const kit::Voice v = voice();
-            const double ms =
-                std::clamp(timeAxis().value(u.x) * 1000.0, kit::kSweepTimeMinMs, kit::kSweepTimeMaxMs);
+            const double ms = std::clamp(timeAxis().value(u.x) * 1000.0, kit::kSweepTimeMinMs, kit::kSweepTimeMaxMs);
             const double st = 12.0 * kE * std::log2(static_cast<double>(freq.value(u.y)) / v.pitchHz);
             context_.model.set(vp(lane_, kit::Field::sweepTime), static_cast<float>(ms));
             context_.model.set(vp(lane_, kit::Field::sweep),
@@ -272,8 +271,7 @@ class HitView final : public Panel {
             const double tau = kit::decayTau(v.decayMs);
             trace(
                 canvas, g, std::min(end, tau * kit::kNoiseBodyDecayShare * kit::kLn1000), pitch,
-                [&](double s) { return std::exp(-s / (tau * kit::kNoiseBodyDecayShare)); }, ink, 0.7f,
-                line * 1.15f);
+                [&](double s) { return std::exp(-s / (tau * kit::kNoiseBodyDecayShare)); }, ink, 0.7f, line * 1.15f);
             const double colour = kit::noiseColorHz(v.character);
             trace(
                 canvas, g, end,
@@ -285,7 +283,9 @@ class HitView final : public Panel {
             // The six squares' band: what is heard of them (their fundamentals sit under it, filtered away).
             trace(
                 canvas, g, end,
-                [&](double s) { return std::clamp(kit::pitchAt(v, s) * kit::metalColorRatio(v.character), 200.0, 21600.0); },
+                [&](double s) {
+                    return std::clamp(kit::pitchAt(v, s) * kit::metalColorRatio(v.character), 200.0, 21600.0);
+                },
                 env, accent, 0.8f, line * 2.4f);
             break;
         case kit::Engine::clap: {
@@ -317,9 +317,8 @@ class HitView final : public Panel {
         if (s <= tailEnd(v)) {
             const double f0 = kit::pitchAt(v, s);
             if (std::abs(std::log2(f / f0)) < 0.12) {
-                std::snprintf(buf, sizeof buf, "Pitch at %s  %s %s  \xc2\xb7  %s under its start",
-                              timeText(s).c_str(), hzText(f0).c_str(), noteOf(f0).c_str(),
-                              dbText(toDb(lineEnvelope(v, s))).c_str());
+                std::snprintf(buf, sizeof buf, "Pitch at %s  %s %s  \xc2\xb7  %s under its start", timeText(s).c_str(),
+                              hzText(f0).c_str(), noteOf(f0).c_str(), dbText(toDb(lineEnvelope(v, s))).c_str());
                 return buf;
             }
         }
@@ -329,15 +328,15 @@ class HitView final : public Panel {
         namespace hg = hba::dsp::hit;
         const int column = std::clamp(
             static_cast<int>(std::sqrt(s / static_cast<double>(drawn->seconds)) * hg::kColumns), 0, hg::kColumns - 1);
-        const int row = std::clamp(static_cast<int>(std::log(f / static_cast<double>(hg::kLowHz)) /
-                                                    std::log(static_cast<double>(hg::kHighHz / hg::kLowHz)) *
-                                                    hg::kRows),
-                                   0, hg::kRows - 1);
+        const int row =
+            std::clamp(static_cast<int>(std::log(f / static_cast<double>(hg::kLowHz)) /
+                                        std::log(static_cast<double>(hg::kHighHz / hg::kLowHz)) * hg::kRows),
+                       0, hg::kRows - 1);
         const float db = drawn->db[static_cast<std::size_t>(column * hg::kRows + row)];
         if (db <= hg::kFloorDb + 1.0f)
             return {};
-        std::snprintf(buf, sizeof buf, "%s at %s, %s  \xc2\xb7  re the loudest", dbText(static_cast<double>(db)).c_str(),
-                      hzText(f).c_str(), timeText(s).c_str());
+        std::snprintf(buf, sizeof buf, "%s at %s, %s  \xc2\xb7  re the loudest",
+                      dbText(static_cast<double>(db)).c_str(), hzText(f).c_str(), timeText(s).c_str());
         return buf;
     }
 
@@ -369,9 +368,7 @@ std::vector<hba::kit::GridLine> busDbLines() {
     return ys;
 }
 
-float busUnit(double db) {
-    return std::clamp(kBusDb.unit(static_cast<float>(db)), -0.02f, 1.02f);
-}
+float busUnit(double db) { return std::clamp(kBusDb.unit(static_cast<float>(db)), -0.02f, 1.02f); }
 
 Graph& busGraph(Page& p, Context& ctx) {
     Graph& g = p.display(kCentreX, 30.0f, kCentreW, kPlotH - 16.0f);
@@ -394,8 +391,7 @@ Graph& busGraph(Page& p, Context& ctx) {
         const auto& t = ctx.theme;
         const BusSettings b = bus();
         const double busRate = rate();
-        hba::kit::drawGrid(canvas, gr, kBusFreq, hba::kit::frequencyLines(kBusLowHz, kBusHighHz), kBusDb,
-                           busDbLines());
+        hba::kit::drawGrid(canvas, gr, kBusFreq, hba::kit::frequencyLines(kBusLowHz, kBusHighHz), kBusDb, busDbLines());
         const float line = std::max(1.0f, gr.px(1.6f));
         for (const bool filtered : {false, true}) {
             float x0 = 0.0f, y0 = 0.0f;
@@ -414,8 +410,9 @@ Graph& busGraph(Page& p, Context& ctx) {
         for (int lane = 0; lane < kDrumLaneCount; ++lane)
             sent += ctx.model.get(voiceParam(lane, kit::Field::filter)) >= 0.5f ? 1 : 0;
         char caption[96];
-        std::snprintf(caption, sizeof caption, "A quiet sine through the bus  \xc2\xb7  %d of %d voices through the filter",
-                      sent, kDrumLaneCount);
+        std::snprintf(caption, sizeof caption,
+                      "A quiet sine through the bus  \xc2\xb7  %d of %d voices through the filter", sent,
+                      kDrumLaneCount);
         hba::kit::drawCaption(canvas, gr, caption);
     };
     // The cutoff on the filtered curve: across, Cutoff; a drag up or down, Resonance.
@@ -503,8 +500,8 @@ std::unique_ptr<hba::kit::PageOf<Context>> makeVoicePage(Context& ctx, int lane)
     at(kit::Field::pan, "PAN", col1, 3);
     // The three engine controls are named by what they do on the engine in use; the button by the lane's name.
     p.onTick = [&ctx, lane, &character, &toneA, &toneB, &again, was = -1, name = std::string()]() mutable {
-        const int engine = std::clamp(static_cast<int>(ctx.model.get(vp(lane, kit::Field::engine)) + 0.5f), 0,
-                                      kit::kEngineCount - 1);
+        const int engine =
+            std::clamp(static_cast<int>(ctx.model.get(vp(lane, kit::Field::engine)) + 0.5f), 0, kit::kEngineCount - 1);
         const std::string now = laneName(ctx, lane);
         if (engine == was && now == name)
             return false;

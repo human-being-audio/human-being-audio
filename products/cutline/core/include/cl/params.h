@@ -220,8 +220,7 @@ constexpr int voiceOf(ParamId id) noexcept {
     return i >= 0 && i < kit::kVoiceCount * kit::kFieldCount ? i / kit::kFieldCount : -1;
 }
 constexpr kit::Field fieldOf(ParamId id) noexcept {
-    return static_cast<kit::Field>((static_cast<int>(id) - static_cast<int>(ParamId::voice1Engine)) %
-                                   kit::kFieldCount);
+    return static_cast<kit::Field>((static_cast<int>(id) - static_cast<int>(ParamId::voice1Engine)) % kit::kFieldCount);
 }
 
 // Where a Motion modulator sends its value besides its routes: nowhere, a MIDI CC, channel pressure or pitch bend.
@@ -274,8 +273,8 @@ enum class ParamGroup : std::uint8_t {
     bus,
 };
 inline constexpr std::array<std::string_view, 16> kParamGroupNames{
-    "Macros", "Groove", "MIDI Slicer", "PLAY",   "Sound",  "Motion 1",   "Motion 2", "Kick",
-    "Snare",  "Ghost",  "Clap",        "Closed hat", "Open hat", "Perc A", "Perc B", "Bus"};
+    "Macros", "Groove", "MIDI Slicer", "PLAY",       "Sound",    "Motion 1", "Motion 2", "Kick",
+    "Snare",  "Ghost",  "Clap",        "Closed hat", "Open hat", "Perc A",   "Perc B",   "Bus"};
 constexpr ParamGroup voiceGroup(int lane) noexcept {
     return static_cast<ParamGroup>(static_cast<int>(ParamGroup::voice1) + std::clamp(lane, 0, kit::kVoiceCount - 1));
 }
@@ -783,8 +782,8 @@ struct Params {
 constexpr kit::Voice readVoice(const Params& p, int lane) noexcept {
     const auto at = [&p, lane](kit::Field f) { return static_cast<double>(p[voiceParam(lane, f)]); };
     kit::Voice v;
-    v.engine = static_cast<kit::Engine>(
-        std::clamp(p.choice(voiceParam(lane, kit::Field::engine)), 0, kit::kEngineCount - 1));
+    v.engine =
+        static_cast<kit::Engine>(std::clamp(p.choice(voiceParam(lane, kit::Field::engine)), 0, kit::kEngineCount - 1));
     v.pitchHz = at(kit::Field::pitch);
     v.decayMs = at(kit::Field::decay);
     v.levelDb = at(kit::Field::level);

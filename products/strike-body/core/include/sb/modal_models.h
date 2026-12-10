@@ -14,8 +14,8 @@ static_assert(static_cast<int>(ShellModel::glassBell) + 1 == hba::dsp::kModalBod
               static_cast<int>(ShellModel::hollowPipe) == static_cast<int>(hba::dsp::ModalBody::pipe));
 
 using hba::dsp::ModalGeometry;
-using hba::dsp::strikeModeWeight;
 using hba::dsp::stretchedRatio;
+using hba::dsp::strikeModeWeight;
 
 inline const ModalGeometry& modalGeometry(ShellModel model) noexcept HBA_NONBLOCKING {
     return hba::dsp::modalGeometry(static_cast<hba::dsp::ModalBody>(model));

@@ -89,7 +89,8 @@ inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
     {"voice{n}Sweep", "Starts the pitch up to 48 semitones above (or 24 below) Pitch at the hit and glides it back."},
     {"voice{n}SweepTime", "Sets how fast the Sweep falls back to Pitch: the time constant of its glide, 1 to 400 ms."},
     {"voice{n}Pan", "Places the drum from left to right, at constant power."},
-    {"voice{n}Filter", "Sends the drum through the bus's filter; off, it skips the filter but still plays through Drive, Glue and the EQ."},
+    {"voice{n}Filter", "Sends the drum through the bus's filter; off, it skips the filter but still plays through "
+                       "Drive, Glue and the EQ."},
     {"busFilter", "Picks the kit filter's type: low-pass 24 or 12 dB, high-pass 24 or 12, band-pass, comb or vowel."},
     {"busCutoff", "Sets the kit filter's cutoff, from 20 Hz to 20 kHz, for the drums whose Filter is on."},
     {"busResonance", "Raises the kit filter's resonance at its cutoff, up to self-oscillation in the ladder types."},

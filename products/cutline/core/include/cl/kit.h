@@ -169,7 +169,7 @@ inline constexpr std::array<hba::dsp::ModalBody, 6> kMaterialOrder{
 
 struct Mode {
     double ratio = 1.0;
-    double weight = 0.0; // excitation, normalised over the modes
+    double weight = 0.0;   // excitation, normalised over the modes
     double tauScale = 1.0; // the mode's time constant as a share of the envelope's
 };
 using Modes = std::array<Mode, hba::dsp::kModalModes>;

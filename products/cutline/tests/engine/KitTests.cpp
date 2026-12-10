@@ -55,8 +55,8 @@ struct Picture {
 Picture bandFrames(const HitRender& h) {
     std::vector<std::size_t> edges{0};
     while (edges.back() < h.left.size())
-        edges.push_back(edges.back() +
-                        static_cast<std::size_t>((static_cast<double>(edges.back()) < 0.05 * kSr ? 0.005 : 0.02) * kSr));
+        edges.push_back(edges.back() + static_cast<std::size_t>(
+                                           (static_cast<double>(edges.back()) < 0.05 * kSr ? 0.005 : 0.02) * kSr));
     edges.back() = h.left.size();
     Picture out;
     out.frames = edges.size() - 1;
@@ -226,8 +226,8 @@ TEST_CASE("Every control of every engine moves the sound", "[kit]") {
             }
             const Distance d = distance(hitStereo(a), hitStereo(b));
             INFO(std::string(kit::kEngineNames[static_cast<std::size_t>(e)])
-                 << ", field " << static_cast<int>(m.field) << ": the hits differ by " << d.mean
-                 << " dB on average, " << d.frame << " dB in the frame that changes most");
+                 << ", field " << static_cast<int>(m.field) << ": the hits differ by " << d.mean << " dB on average, "
+                 << d.frame << " dB in the frame that changes most");
             CHECK((d.mean > 1.5 || d.frame > 6.0));
         }
     }

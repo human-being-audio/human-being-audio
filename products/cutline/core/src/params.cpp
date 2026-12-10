@@ -62,10 +62,10 @@ std::string formatValue(const ParamSpec& spec, float real) {
     // A Motion speed plays the nearest musical step, and reads as it.
     if (speedOf(spec))
         return std::string(hba::dsp::laneSpeedLabel(static_cast<double>(v)));
-    return hba::core::formatValueText(
-        hba::core::withoutRoundTripNoise(static_cast<double>(v), static_cast<double>(spec.min),
-                                         static_cast<double>(spec.max)),
-        spec.style());
+    return hba::core::formatValueText(hba::core::withoutRoundTripNoise(static_cast<double>(v),
+                                                                       static_cast<double>(spec.min),
+                                                                       static_cast<double>(spec.max)),
+                                      spec.style());
 }
 
 std::optional<float> parseValue(const ParamSpec& spec, std::string_view text) {
