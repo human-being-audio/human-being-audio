@@ -284,15 +284,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     // a curve, the scenes) reads as a new instance has it, not as this instance last held it. Sessions from Torus
     // Glide 2.1 and earlier are not converted: their values are in other units.
     auto session = juce::ValueTree::fromXml(*xml);
-    for (const auto& spec : kParamSpecs) {
-        const juce::String id(std::string(spec.key));
-        if (!session.getChildWithProperty("id", id).isValid()) {
-            juce::ValueTree param("PARAM");
-            param.setProperty("id", id, nullptr);
-            param.setProperty("value", spec.def, nullptr);
-            session.appendChild(param, nullptr);
-        }
-    }
     restoringState_.store(true, std::memory_order_relaxed);
     pendingPack_.store(-1, std::memory_order_release);
     state.replaceState(session);

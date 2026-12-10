@@ -223,15 +223,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     // a curve) reads as a new instance has it, not as this instance last held it. A 1.x session is converted first.
     auto session = juce::ValueTree::fromXml(*xml);
     migrateLegacySession(session);
-    for (const auto& s : kParams) {
-        const juce::String id(std::string(s.key));
-        if (!session.getChildWithProperty("id", id).isValid()) {
-            juce::ValueTree param("PARAM");
-            param.setProperty("id", id, nullptr);
-            param.setProperty("value", s.def, nullptr);
-            session.appendChild(param, nullptr);
-        }
-    }
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();

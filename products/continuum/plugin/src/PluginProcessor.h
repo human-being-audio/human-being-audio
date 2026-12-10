@@ -15,6 +15,7 @@
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
+#include <hba/host/peak_meter.h>
 #include <hba/host/telemetry_channel.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -66,9 +67,9 @@ class PluginProcessor final : public juce::AudioProcessor,
     void clearUserAudio();
     TelemetrySnapshot readTelemetry() const { return telemetry_.read(); }
     void consumeMeterPeaks(float& peakL, float& peakR, float& grDb) noexcept {
-        peakL = std::max(peakL, meterPeakL_.exchange(0.0f, std::memory_order_acq_rel));
-        peakR = std::max(peakR, meterPeakR_.exchange(0.0f, std::memory_order_acq_rel));
-        grDb = std::max(grDb, meterGrDb_.exchange(0.0f, std::memory_order_acq_rel));
+        peakL = std::max(peakL, meterPeakL_.takePeak());
+        peakR = std::max(peakR, meterPeakR_.takePeak());
+        grDb = std::max(grDb, meterGrDb_.takePeak());
     }
     bool hasLiveTelemetry() const noexcept { return liveTelemetry_.load(std::memory_order_acquire); }
 
@@ -92,9 +93,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     std::atomic<double> sampleRate_{48000.0};
     std::atomic<double> lastBpm_{172.0};
     std::atomic<bool> liveTelemetry_{false};
-    std::atomic<float> meterPeakL_{0.0f};
-    std::atomic<float> meterPeakR_{0.0f};
-    std::atomic<float> meterGrDb_{0.0f};
+    hba::host::PeakSinceLastRead meterPeakL_, meterPeakR_, meterGrDb_;
     hba::host::TelemetryChannel<TelemetrySnapshot> telemetry_;
 
   public:
