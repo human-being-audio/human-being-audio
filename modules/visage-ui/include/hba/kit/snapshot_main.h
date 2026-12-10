@@ -22,16 +22,18 @@
 
 namespace hba::kit {
 
+// Every field but the name has an initializer, so a product names only the hooks it has: clang warns of a field a
+// designated initializer leaves out otherwise (-Wmissing-designated-field-initializers).
 struct SnapshotTool {
-    std::string name;                  // the tool's own, for its messages
-    std::function<void(bool on)> note; // a script's `note on|off`, and --play
+    std::string name;                       // the tool's own, for its messages
+    std::function<void(bool on)> note = {}; // a script's `note on|off`, and --play
     // The product's own keys for `print` and `expect`, read before the parameters as the routes play them at rest
     // (rest.KEY) and whether the engine sounds (sounding).
-    std::function<std::optional<float>(const std::string& key)> value;
+    std::function<std::optional<float>(const std::string& key)> value = {};
     // After a preset and its bank load.
-    std::function<void(const std::string& preset)> loaded;
+    std::function<void(const std::string& preset)> loaded = {};
     // A shot with options of the product's own: given the whole command line in place of the standard shot.
-    std::function<int(int argc, char** argv)> shot;
+    std::function<int(int argc, char** argv)> shot = {};
     // How long a held note plays before a shot: longer where a meter or a history must fill first.
     int playFrames = 45;
 };

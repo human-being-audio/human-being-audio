@@ -34,7 +34,8 @@ template <DeckFocus F> struct DeckPlan {
     F home;        // the station the editor opens on
     int matrixTab; // Motion's matrix tab: the modulators' pages come before it, the responses after it
     // The station that holds the voicing; without one the macro bar's voicing summary is not a button.
-    std::optional<F> voicing;
+    // Initialized, so a plan without one can leave it out (-Wmissing-designated-field-initializers).
+    std::optional<F> voicing = {};
 };
 
 template <class ModelT, DeckFocus F> struct StudioContext : Context {
