@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -294,16 +294,31 @@ void test("the kit's sections say what the shared code does", () => {
         : `${slug} offers no ON RENDER, but its manual says it does`
     );
   }
-  // Presets live in Music/Human Being Audio/<the product's name>/Presets.
-  for (const { slug, name } of PRODUCTS) {
-    const needle = `studioUserDirectory("${name}", "Presets")`;
-    const found = execFileSync(
+  // Presets live in Music/Human Being Audio/<the product's name>/Presets: the product names that folder itself, or
+  // keeps the shared bank's, whose name studio/Product.h takes from studio.json.
+  const bankFolder = 'studioUserDirectory(hba::product::name, "Presets")';
+  assert.ok(
+    read("modules/plugin-host/include/hba/host/studio_preset_bank.h").includes(
+      bankFolder
+    ),
+    `StudioPresetBank keeps presets somewhere other than ${bankFolder}`
+  );
+  const mentions = (needle: string, slug: string): boolean => {
+    const grep = spawnSync(
       "git",
-      ["grep", "-l", "-F", needle, "--", `products/${slug}`],
+      ["grep", "-q", "-F", needle, "--", `products/${slug}`],
       { cwd: repo, encoding: "utf-8" }
     );
+    assert.ok(grep.status === 0 || grep.status === 1, grep.stderr);
+    return grep.status === 0;
+  };
+  for (const { slug, name } of PRODUCTS) {
+    const needle = `studioUserDirectory("${name}", "Presets")`;
+    const onBank =
+      mentions("StudioPresetBank<", slug) &&
+      !mentions("File userDirectory(", slug);
     assert.ok(
-      found.trim().length > 0,
+      mentions(needle, slug) || onBank,
       `${slug} keeps its presets somewhere other than ${needle}`
     );
   }
