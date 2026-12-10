@@ -8,10 +8,10 @@
 #pragma once
 
 #include "vn/biquad.h"
-#include "vn/nonblocking.h"
 #include "vn/params.h"
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -183,24 +183,24 @@ inline constexpr double kMinHz = 8.0;
 inline constexpr double kMaxNyquistFraction = 0.46;
 inline constexpr double kMinBwHz = 1.5;
 
-inline int sectionCount(bool twelve) noexcept VN_NONBLOCKING { return twelve ? 6 : 3; }
+inline int sectionCount(bool twelve) noexcept HBA_NONBLOCKING { return twelve ? 6 : 3; }
 
 // Transform's bandwidth factor: 50% leaves the poles as designed, 100% narrows them 2.4 times (sharper and
 // higher peaks), 0% widens them as much.
-inline double transformFactor(double transform) noexcept VN_NONBLOCKING {
+inline double transformFactor(double transform) noexcept HBA_NONBLOCKING {
     return std::exp2(2.5 * (0.5 - std::clamp(transform, 0.0, 1.0)));
 }
 
 // Frequency's ratio: the model at 50% is as designed; 0% and 100% move it half its span down and up.
-inline double frequencyRatio(const ModelSpec& m, double freq) noexcept VN_NONBLOCKING {
+inline double frequencyRatio(const ModelSpec& m, double freq) noexcept HBA_NONBLOCKING {
     return std::exp2(static_cast<double>(m.spanOct) * (std::clamp(freq, 0.0, 1.0) - 0.5));
 }
 
-inline const ModelSpec& model(int index) noexcept VN_NONBLOCKING {
+inline const ModelSpec& model(int index) noexcept HBA_NONBLOCKING {
     return kModels[static_cast<std::size_t>(std::clamp(index, 0, kZModelCount - 1))];
 }
 
-inline Geometry geometry(const SectionSpec& s, const Setting& set, double fs) noexcept VN_NONBLOCKING {
+inline Geometry geometry(const SectionSpec& s, const Setting& set, double fs) noexcept HBA_NONBLOCKING {
     const auto lerpLog = [](double a, double b, double t) noexcept {
         return std::exp(std::log(a) + (std::log(b) - std::log(a)) * t);
     };
@@ -228,13 +228,13 @@ inline Geometry geometry(const SectionSpec& s, const Setting& set, double fs) no
     return g;
 }
 
-inline double poleRadius(double bwHz, double fs) noexcept VN_NONBLOCKING {
+inline double poleRadius(double bwHz, double fs) noexcept HBA_NONBLOCKING {
     return std::exp(-hba::dsp::kPi * bwHz / std::max(fs, 1000.0));
 }
 
-inline double sectionMagnitude(const Biquad& q, double w) noexcept VN_NONBLOCKING { return biquadMagnitude(q, w); }
+inline double sectionMagnitude(const Biquad& q, double w) noexcept HBA_NONBLOCKING { return biquadMagnitude(q, w); }
 
-inline Biquad sectionBiquad(const Geometry& g, double fs) noexcept VN_NONBLOCKING {
+inline Biquad sectionBiquad(const Geometry& g, double fs) noexcept HBA_NONBLOCKING {
     const double sr = std::max(fs, 1000.0);
     const double rp = poleRadius(g.bw, sr);
     const double wp = hba::dsp::kTwoPi * g.f / sr;
@@ -283,7 +283,7 @@ inline Biquad sectionBiquad(const Geometry& g, double fs) noexcept VN_NONBLOCKIN
     return q;
 }
 
-inline Design design(const Setting& set, double fs) noexcept VN_NONBLOCKING {
+inline Design design(const Setting& set, double fs) noexcept HBA_NONBLOCKING {
     const auto& m = model(set.model);
     Design d;
     d.count = sectionCount(set.twelve);
@@ -298,7 +298,7 @@ inline Design design(const Setting& set, double fs) noexcept VN_NONBLOCKING {
 }
 
 // What the model plays at `hz`, as a gain (small signals: the drive and the sections' soft guard stay linear).
-inline double magnitude(const Design& d, double hz, double fs) noexcept VN_NONBLOCKING {
+inline double magnitude(const Design& d, double hz, double fs) noexcept HBA_NONBLOCKING {
     const double w = hba::dsp::kTwoPi * std::clamp(hz, 0.0, 0.5 * fs) / std::max(fs, 1000.0);
     double g = 1.0;
     for (int i = 0; i < d.count; ++i)
@@ -306,12 +306,12 @@ inline double magnitude(const Design& d, double hz, double fs) noexcept VN_NONBL
     return g;
 }
 
-inline double magnitudeDb(const Design& d, double hz, double fs) noexcept VN_NONBLOCKING {
+inline double magnitudeDb(const Design& d, double hz, double fs) noexcept HBA_NONBLOCKING {
     return 20.0 * std::log10(std::max(magnitude(d, hz, fs), 1.0e-9));
 }
 
 // The largest pole radius in a design: below 1 means stable.
-inline double maxPoleRadius(const Design& d) noexcept VN_NONBLOCKING {
+inline double maxPoleRadius(const Design& d) noexcept HBA_NONBLOCKING {
     double r = 0.0;
     for (int i = 0; i < d.count; ++i)
         r = std::max(r, std::sqrt(std::max(0.0, d.sections[static_cast<std::size_t>(i)].a2)));
@@ -323,6 +323,6 @@ inline constexpr double kStageCeiling = 6.0;
 
 // The pre-drive: a gain into a tanh before the sections, with the small-signal gain taken back out after them,
 // so turning it up adds bite, not level.
-inline double driveGain(double drive) noexcept VN_NONBLOCKING { return std::exp2(4.0 * std::clamp(drive, 0.0, 1.0)); }
+inline double driveGain(double drive) noexcept HBA_NONBLOCKING { return std::exp2(4.0 * std::clamp(drive, 0.0, 1.0)); }
 
 } // namespace vn::zplane

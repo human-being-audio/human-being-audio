@@ -16,7 +16,7 @@ PRESETS_DIR = ROOT / "presets"
 
 MOTION_FIELDS = ("On", "Rate", "Phase", "Depth", "Shape", "Follow", "Ratio", "Mode", "Hz", "Sustain", "Loop", "Feel",
                  "Swing")
-# Each modulator's defaults, as params.h's VN_MOD_SPECS gives them: on, length, shape, mode, sustain, loop.
+# Each modulator's defaults, as params.h's detail::lane calls give them: on, length, shape, mode, sustain, loop.
 MOTION_DEFAULTS = {
     1: (True, "1 bar", "Sine", "Sync", 1.0, False),
     2: (False, "1/4", "Triangle", "Sync", 1.0, False),

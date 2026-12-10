@@ -8,8 +8,9 @@
 // grain moved onto the waveform the one before is playing (WSOLA, hba/dsp/extrema_ola.h).
 #pragma once
 
-#include "vn/nonblocking.h"
 #include "vn/params.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <cmath>
@@ -28,18 +29,18 @@ inline constexpr double kCutSeconds = 0.003;
 inline constexpr double kSearchSeconds = 0.012;
 
 // The fraction of a grain each fade takes: 11% at Smooth 0 (the cyclic splice), half (Hann) at 100%.
-inline double fadeShare(double smooth) noexcept VN_NONBLOCKING { return 0.11 + 0.39 * std::clamp(smooth, 0.0, 1.0); }
+inline double fadeShare(double smooth) noexcept HBA_NONBLOCKING { return 0.11 + 0.39 * std::clamp(smooth, 0.0, 1.0); }
 
 // Beats plays its tails with Hann grains, aligned: there Smooth sets how much of the gap after a hit they fill.
 inline constexpr double kBeatsFadeShare = 0.5;
 
 // The raised-cosine fade, 0 at x = 0 to 1 at x = 1.
-inline double rise(double x) noexcept VN_NONBLOCKING {
+inline double rise(double x) noexcept HBA_NONBLOCKING {
     return 0.5 - 0.5 * std::cos(std::numbers::pi * std::clamp(x, 0.0, 1.0));
 }
 
 // A grain's gain `t` ticks into its `len`, fading in over `in` ticks and out over `out` (in + out <= len).
-inline double window(double t, double len, double in, double out) noexcept VN_NONBLOCKING {
+inline double window(double t, double len, double in, double out) noexcept HBA_NONBLOCKING {
     if (!(t >= 0.0) || t >= len)
         return 0.0;
     double g = 1.0;
@@ -53,13 +54,13 @@ inline double window(double t, double len, double in, double out) noexcept VN_NO
 
 // How far either side of where the head asks the next grain may move to meet the waveform playing, in source
 // samples: none at Smooth 0 (the cyclic splice), kSearchSeconds at 100%.
-inline double searchRadius(double smooth, double sourceRate) noexcept VN_NONBLOCKING {
+inline double searchRadius(double smooth, double sourceRate) noexcept HBA_NONBLOCKING {
     const double s = std::clamp(smooth, 0.0, 1.0);
     return s * s * kSearchSeconds * sourceRate;
 }
 
 // Fit: the speed at which the whole source lasts `fit`'s beats at `bpm` (1 when Fit is Off).
-inline double fitSpeed(double sourceSeconds, int fit, double bpm) noexcept VN_NONBLOCKING {
+inline double fitSpeed(double sourceSeconds, int fit, double bpm) noexcept HBA_NONBLOCKING {
     const double beats =
         kTimeFitBeats[static_cast<std::size_t>(std::clamp(fit, 0, static_cast<int>(kTimeFitBeats.size()) - 1))];
     if (beats <= 0.0 || !(sourceSeconds > 0.0) || !(bpm > 0.0))
@@ -71,29 +72,29 @@ inline double fitSpeed(double sourceSeconds, int fit, double bpm) noexcept VN_NO
 // then come at least 3.75 ms apart: a hit, its tail and the grains it cuts (kCutSeconds) fit in kGrainSlots.
 inline constexpr double kMaxSpeed = 16.0;
 
-inline double playSpeed(double speed, double fit) noexcept VN_NONBLOCKING {
+inline double playSpeed(double speed, double fit) noexcept HBA_NONBLOCKING {
     return std::clamp(speed * fit, 0.0, kMaxSpeed);
 }
 
 // Does Time act in this play mode? Wavescan and Loop Synth are oscillators: their time is the note's pitch.
-inline bool timeActs(PlayMode mode) noexcept VN_NONBLOCKING {
+inline bool timeActs(PlayMode mode) noexcept HBA_NONBLOCKING {
     return mode == PlayMode::chromatic || mode == PlayMode::slice;
 }
 
 // The time a voice plays: the one set where Time acts, Varispeed elsewhere.
-inline TimeMode timeOf(PlayMode mode, TimeMode set) noexcept VN_NONBLOCKING {
+inline TimeMode timeOf(PlayMode mode, TimeMode set) noexcept HBA_NONBLOCKING {
     return timeActs(mode) ? set : TimeMode::varispeed;
 }
 
 // Freeze shrinks the window to a grain only under Varispeed; Stretch and Beats freeze by holding the time head.
-inline bool freezeShrinks(const Params& p) noexcept VN_NONBLOCKING {
+inline bool freezeShrinks(const Params& p) noexcept HBA_NONBLOCKING {
     return p.on(ParamId::freeze) && timeOf(static_cast<PlayMode>(p.choice(ParamId::playMode)),
                                            static_cast<TimeMode>(p.choice(ParamId::timeMode))) == TimeMode::varispeed;
 }
 
 // Beats: how loud the tail fills the gap after a hit, from how far the head is through the hit's segment (0..1):
 // none at Smooth 0 (gated chops), held to the next hit at 100%, and between, faded out by Smooth's share of it.
-inline double tailLevel(double through, double smooth) noexcept VN_NONBLOCKING {
+inline double tailLevel(double through, double smooth) noexcept HBA_NONBLOCKING {
     return rise((1.25 * std::clamp(smooth, 0.0, 1.0) - std::clamp(through, 0.0, 1.0)) / 0.25);
 }
 
@@ -102,7 +103,7 @@ inline constexpr double kHitFadeSeconds = 0.0005;
 
 // Beats: how long each tail grain is, from the Grain length and the hit's segment (each in the same unit): at most
 // half the segment, so the tail loops the segment's end and never reaches back into its attack.
-inline double tailLength(double grain, double segment, double shortest) noexcept VN_NONBLOCKING {
+inline double tailLength(double grain, double segment, double shortest) noexcept HBA_NONBLOCKING {
     return std::max(shortest, std::min(grain, 0.5 * segment));
 }
 
@@ -122,7 +123,7 @@ struct PlannedGrain {
 // each of `onsets` (seconds from the window's start, sorted), then tails looping the end of its segment until the
 // head reaches the next. Varispeed has no grains. Returns how many were written.
 inline int plan(TimeMode mode, double seconds, double window, double speed, double grainSeconds, double smooth,
-                bool once, std::span<const double> onsets, std::span<PlannedGrain> out) noexcept VN_NONBLOCKING {
+                bool once, std::span<const double> onsets, std::span<PlannedGrain> out) noexcept HBA_NONBLOCKING {
     if (mode == TimeMode::varispeed || out.empty() || !(seconds > 0.0) || !(window > 0.0))
         return 0;
     constexpr double kShortest = 0.001;

@@ -3,9 +3,10 @@
 // Zero Lock moves its ends, and where the seam crossfades.
 #pragma once
 
-#include "vn/nonblocking.h"
 #include "vn/params.h"
 #include "vn/sample.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <cmath>
@@ -23,7 +24,7 @@ struct Window {
 };
 
 // The part of the source a key reads: the whole source, or in Slice mode the slice it plays.
-inline Window region(const SampleData& s, PlayMode mode, int slice) noexcept VN_NONBLOCKING {
+inline Window region(const SampleData& s, PlayMode mode, int slice) noexcept HBA_NONBLOCKING {
     const double len = static_cast<double>(std::max(s.length, kMinLoopSamples + 1));
     if (mode != PlayMode::slice || s.sliceCount <= 0)
         return {0.0, len};
@@ -32,7 +33,7 @@ inline Window region(const SampleData& s, PlayMode mode, int slice) noexcept VN_
 }
 
 // How wide Loop Length (and Freeze) make the window in `r`, in samples.
-inline double width(const SampleData& s, Window r, double loopLength, bool freeze) noexcept VN_NONBLOCKING {
+inline double width(const SampleData& s, Window r, double loopLength, bool freeze) noexcept HBA_NONBLOCKING {
     double w = std::max(kMinLoop, std::clamp(loopLength, 0.0, 1.0) * std::max(r.b - r.a, kMinLoop));
     if (freeze)
         w = std::clamp(kFreezeGrainSeconds * s.rate, kMinLoop, w);
@@ -40,20 +41,20 @@ inline double width(const SampleData& s, Window r, double loopLength, bool freez
 }
 
 // Where Start puts the window's beginning in `r`: it travels the region less the shortest loop.
-inline double startOf(Window r, double start) noexcept VN_NONBLOCKING {
+inline double startOf(Window r, double start) noexcept HBA_NONBLOCKING {
     return r.a + std::clamp(start, 0.0, 1.0) * std::max(0.0, std::max(r.b - r.a, kMinLoop) - kMinLoop);
 }
 
 // The window Start and Loop Length set in `r`, before Step walks it and Zero Lock moves its ends.
 inline Window window(const SampleData& s, Window r, double start, double loopLength,
-                     bool freeze) noexcept VN_NONBLOCKING {
+                     bool freeze) noexcept HBA_NONBLOCKING {
     const double a = startOf(r, start);
     const double b = std::min(r.b, a + width(s, r, loopLength, freeze));
     return {b - a < kMinLoop ? std::max(r.a, b - kMinLoop) : a, b};
 }
 
 // The nearest rising zero crossing to `c` within `radius` samples, or `c` when there is none.
-inline double nearestRisingZero(const std::vector<float>& d, double c, int radius) noexcept VN_NONBLOCKING {
+inline double nearestRisingZero(const std::vector<float>& d, double c, int radius) noexcept HBA_NONBLOCKING {
     const int n = static_cast<int>(d.size());
     const int ci = std::clamp(static_cast<int>(std::lround(c)), 1, std::max(1, n - 1));
     for (int r = 0; r <= radius; ++r) {
@@ -75,7 +76,7 @@ inline double nearestRisingZero(const std::vector<float>& d, double c, int radiu
 // The window's ends moved onto rising zeros (Zero Lock), as far as an eighth of the window each, never out of
 // `region` (in Slice mode a key's slice, so a locked end never reaches into the next slice's hit). An end on the
 // region's own edge stays: that is where the sound or its slice starts, and moving it would cut into the attack.
-inline Window zeroLocked(const SampleData& s, Window w, Window region) noexcept VN_NONBLOCKING {
+inline Window zeroLocked(const SampleData& s, Window w, Window region) noexcept HBA_NONBLOCKING {
     if (w.b - w.a <= kZeroLockMinWindow || s.mips[0].empty())
         return w;
     const int radius = std::clamp(static_cast<int>((w.b - w.a) * 0.125), 4, 256);
@@ -86,12 +87,12 @@ inline Window zeroLocked(const SampleData& s, Window w, Window region) noexcept 
 
 // How many samples before the window's end it fades into its start: half the window at full Crossfade, for the
 // directions that jump back (Ping-Pong turns and One Shot ends, so they never do).
-inline double crossfade(Window w, Direction dir, double amount) noexcept VN_NONBLOCKING {
+inline double crossfade(Window w, Direction dir, double amount) noexcept HBA_NONBLOCKING {
     const bool jumps = dir == Direction::forward || dir == Direction::reverse || dir == Direction::step;
     return jumps ? std::clamp(amount, 0.0, 1.0) * 0.5 * (w.b - w.a) : 0.0;
 }
 
-inline double smoothstep(double t) noexcept VN_NONBLOCKING {
+inline double smoothstep(double t) noexcept HBA_NONBLOCKING {
     const double x = std::clamp(t, 0.0, 1.0);
     return x * x * (3.0 - 2.0 * x);
 }

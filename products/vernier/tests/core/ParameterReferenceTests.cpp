@@ -2,9 +2,7 @@
 #include "vn/param_help.h"
 #include "vn/params.h"
 
-#include <hba/core/param_reference.h>
-
-#include <catch2/catch_test_macros.hpp>
+#include <hba/core/test/parameter_reference.h>
 
 #include <string>
 
@@ -39,27 +37,18 @@ std::string sectionOf(const vn::ParamSpec& spec, std::size_t index) {
     return "Source";
 }
 
+const hba::core::test::ParameterTable<vn::ParamSpec> kTable{
+    .slug = "vernier",
+    .reference = VN_PARAMETER_REFERENCE,
+    .specs = vn::kParams,
+    .help = vn::kParamHelp,
+    .format = vn::formatValue,
+    .parse = vn::parseValue,
+    .toNormalised = vn::toNormalized,
+    .fromNormalised = vn::fromNormalized,
+    .section = sectionOf,
+};
+
 } // namespace
 
-TEST_CASE("The parameter reference matches the table", "[reference]") {
-    const std::string json = hba::core::parameterReferenceJson(
-        "vernier", vn::kParams, [](const vn::ParamSpec& spec, float value) { return vn::formatValue(spec, value); },
-        sectionOf, [](const vn::ParamSpec& spec) { return hba::core::describe(vn::kParamHelp, spec.key); });
-    const std::string problem = hba::core::checkParameterReference(VN_PARAMETER_REFERENCE, "vernier", json);
-    INFO(problem);
-    CHECK(problem.empty());
-}
-
-TEST_CASE("A host's float round trip leaves every parameter's text as it was", "[reference]") {
-    for (const auto& problem : hba::core::roundTripTextProblems(
-             vn::kParams, [](const vn::ParamSpec& s, float v) { return vn::toNormalized(s, v); },
-             [](const vn::ParamSpec& s, float n) { return vn::fromNormalized(s, n); },
-             [](const vn::ParamSpec& s, float v) { return vn::formatValue(s, v); },
-             [](const vn::ParamSpec& s, const std::string& text) { return vn::parseValue(s, text); }))
-        FAIL_CHECK(problem);
-}
-
-TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
-    for (const auto& problem : hba::core::helpProblems(vn::kParams, vn::kParamHelp))
-        FAIL_CHECK("vn/param_help.h: " << problem);
-}
+HBA_PARAMETER_REFERENCE_TESTS(kTable)

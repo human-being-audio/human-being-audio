@@ -6,11 +6,12 @@
 
 #include "vn/dac_law.h"
 #include "vn/modulation.h"
-#include "vn/nonblocking.h"
 #include "vn/params.h"
 #include "vn/sample.h"
 #include "vn/telemetry.h"
 #include "vn/zplane_law.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <cstdint>
 #include <memory>
@@ -42,45 +43,45 @@ class Engine {
     Engine& operator=(const Engine&) = delete;
 
     void prepare(double sampleRate, int maxBlockSize);
-    void reset() noexcept VN_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
 
-    void setOversamplingOverride(int factor) noexcept VN_NONBLOCKING;
-    static int latencyForOversampling(int factor) noexcept VN_NONBLOCKING;
+    void setOversamplingOverride(int factor) noexcept HBA_NONBLOCKING;
+    static int latencyForOversampling(int factor) noexcept HBA_NONBLOCKING;
 
-    void setRoutes(const ModRoutes& routes) noexcept VN_NONBLOCKING;
-    void setModCurves(const ModCurves& curves) noexcept VN_NONBLOCKING;
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
     // What a note reads when it starts or ends: the voice and glide modes, Play Mode, Slice Keys and Choke. process()
     // takes them from its own params, so call this before a block's MIDI for a note at its first sample to play them.
-    void setNoteParams(const Params& params) noexcept VN_NONBLOCKING;
+    void setNoteParams(const Params& params) noexcept HBA_NONBLOCKING;
 
     // The player's own sample: played from the next block. `data` must stay alive until userSampleAck() reaches
     // `generation` or beyond for the sample that replaces it.
-    void setUserSample(const SampleData* data, std::uint32_t generation) noexcept VN_NONBLOCKING;
-    std::uint32_t userSampleAck() const noexcept VN_NONBLOCKING;
+    void setUserSample(const SampleData* data, std::uint32_t generation) noexcept HBA_NONBLOCKING;
+    std::uint32_t userSampleAck() const noexcept HBA_NONBLOCKING;
 
-    void noteOn(int midiNote, float velocity, int memberChannel = 1) noexcept VN_NONBLOCKING;
-    void noteOff(int midiNote, int memberChannel = 1) noexcept VN_NONBLOCKING;
-    void allNotesOff() noexcept VN_NONBLOCKING;
+    void noteOn(int midiNote, float velocity, int memberChannel = 1) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int memberChannel = 1) noexcept HBA_NONBLOCKING;
+    void allNotesOff() noexcept HBA_NONBLOCKING;
     // The sustain pedal, applied at once so a note-off at the pedal's own timestamp sees it.
-    void setSustain(bool down) noexcept VN_NONBLOCKING;
+    void setSustain(bool down) noexcept HBA_NONBLOCKING;
 
     // Per MPE member channel: bend in semitones, pressure 0..1, slide -1..1; and polyphonic aftertouch per note.
-    void setMemberBendRange(float semitones) noexcept VN_NONBLOCKING;
-    void setChannelPitchBend(int channel, float semitones) noexcept VN_NONBLOCKING;
-    void setChannelPressure(int channel, float norm01) noexcept VN_NONBLOCKING;
-    void setChannelSlide(int channel, float normMinus1To1) noexcept VN_NONBLOCKING;
-    void setNotePressure(int midiNote, float norm01) noexcept VN_NONBLOCKING;
-    void clearNotePressures() noexcept VN_NONBLOCKING;
+    void setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING;
+    void setChannelPitchBend(int channel, float semitones) noexcept HBA_NONBLOCKING;
+    void setChannelPressure(int channel, float norm01) noexcept HBA_NONBLOCKING;
+    void setChannelSlide(int channel, float normMinus1To1) noexcept HBA_NONBLOCKING;
+    void setNotePressure(int midiNote, float norm01) noexcept HBA_NONBLOCKING;
+    void clearNotePressures() noexcept HBA_NONBLOCKING;
 
     // A note (or chord) played by clicking the stage.
-    void setTouchPlayState(bool active, int midiNote, int chordMode = 0) noexcept VN_NONBLOCKING;
+    void setTouchPlayState(bool active, int midiNote, int chordMode = 0) noexcept HBA_NONBLOCKING;
 
     void process(const Params& params, const Transport& transport, const Expression& expression, float* outL,
-                 float* outR, int numSamples) noexcept VN_NONBLOCKING;
+                 float* outR, int numSamples) noexcept HBA_NONBLOCKING;
 
-    double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept VN_NONBLOCKING;
+    double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept HBA_NONBLOCKING;
 
-    const TelemetrySnapshot& telemetry() const noexcept VN_NONBLOCKING;
+    const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 
     // The engine's own filter stages, run offline for the truth tests that hold the editor's pictures to the sound.
     static double measureZPlaneBlock(const zplane::Setting& setting, double sampleRate, const double* in, double* out,

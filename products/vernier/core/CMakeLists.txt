@@ -2,7 +2,6 @@ add_library(vn_core STATIC
     include/vn/biquad.h
     include/vn/dac_law.h
     include/vn/modulation.h
-    include/vn/nonblocking.h
     include/vn/param_help.h
     include/vn/params.h
     include/vn/preset.h

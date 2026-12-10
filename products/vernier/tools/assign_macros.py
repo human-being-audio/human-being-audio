@@ -641,25 +641,34 @@ TABLE = {
 }
 
 
-def with_modulators(text: str) -> str:
-    """params.h with each VN_MOD_SPECS(...) line written out, as the preprocessor does, so the modulators' own
-    parameters are read like the rest."""
-    head, body = re.search(r"#define VN_MOD_SPECS\(([^)]*)\)((?:.*\\\n)*.*\n)", text).groups()
-    body = body.replace("\\\n", "\n")
-    names = [n.strip() for n in head.split(",")]
-    out = [text]
-    for m in re.finditer(r"^\s*VN_MOD_SPECS\((.*)\),?$", text, re.MULTILINE):
-        args = dict(zip(names, (a.strip() for a in m.group(1).split(","))))
-        n = args.pop("N")
-        spec = body.replace('"mod" #N "', f'"mod{n}').replace("mod##N##", f"mod{n}")
-        out.append(re.sub(r"\b(" + "|".join(args) + r")\b", lambda w, args=args: args[w.group(1)], spec))
-    return "\n".join(out)
+def lane_destinations(text: str, value) -> dict:
+    """The Motion lanes' continuous rows: ranges from hba/core/lane_params.h, scales and reaches from params.h's
+    laneSpec, and each lane's defaults from its detail::lane(...) call over the shared LaneDefaults."""
+    out = {}
+    for m in re.finditer(r"detail::lane\(\s*(\d+),\s*\{([^}]*)\}\s*\)", text):
+        given = {}
+        for field in filter(str.strip, m.group(2).split(",")):
+            name, val = (part.strip() for part in field.split("="))
+            given[name.lstrip(".")] = value(val)
+        swing = (value("kLaneSwingMin"), value("kLaneSwingMax"))
+        rows = {  # (min, max, default, scale, reach)
+            "Phase": (0.0, 360.0, given.get("phase", 0.0), "wrap", 180.0),
+            "Depth": (0.0, 1.0, given.get("depth", 1.0), "linear", 1.0),
+            "Hz": (value("kLaneMinHz"), value("kLaneMaxHz"), given.get("hz", value("kLaneDefaultHz")), "octaves", 2.0),
+            "Sustain": (0.0, 1.0, given.get("sustain", 1.0), "linear", 0.5),
+            "Swing": (*swing, given.get("swing", swing[0]), "linear", swing[1] - swing[0]),
+        }
+        out.update({f"mod{int(m.group(1)) + 1}{field}": row for field, row in rows.items()})
+    lanes = int(re.search(r"inline constexpr int kModCount = (\d+);", text).group(1))
+    if len(out) != 5 * lanes:
+        sys.exit(f"assign_macros.py: read {len(out) // 5} of params.h's {lanes} Motion lanes; "
+                 "write each as detail::lane(N, {...}) or teach lane_destinations its new form")
+    return out
 
 
-@functools.cache
 def destinations() -> dict:
     """Every parameter a route can move, from params.h's table: (min, max, default, scale, reach)."""
-    text = with_modulators(PARAMS_H.read_text(encoding="utf-8"))
+    text = PARAMS_H.read_text(encoding="utf-8")
     lanes = (ROOT.parents[1] / "modules" / "dsp" / "include" / "hba" / "dsp" / "lane_math.h").read_text(
         encoding="utf-8"
     )
@@ -688,6 +697,7 @@ def destinations() -> dict:
             scale = "octaves" if skew == 0.0 else "wrap" if args[6] == "Unit::degrees" else "linear"
             reach = value(args[10]) if len(args) > 10 else 0.0
             out[key] = (lo, hi, value(args[5]), scale, reach or (2.0 if scale == "octaves" else (hi - lo) / 2))
+    out.update(lane_destinations(text, value))
     return out
 
 

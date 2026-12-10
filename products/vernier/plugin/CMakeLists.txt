@@ -25,8 +25,6 @@ juce_add_binary_data(VernierPresets HEADER_NAME VernierPresetsData.h NAMESPACE V
 target_sources(Vernier PRIVATE
     src/Bouncer.cpp
     src/Bouncer.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp

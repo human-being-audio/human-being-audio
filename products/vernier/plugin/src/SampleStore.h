@@ -4,7 +4,6 @@
 #include "vn/engine.h"
 #include "vn/sample.h"
 
-#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <atomic>
@@ -52,7 +51,8 @@ class SampleStore {
     // token: the load request this sample answers, or 0 for a recalled session, which always wins.
     void publish(std::shared_ptr<const SampleData> sample, Source source, std::string note, bool loaded,
                  std::uint32_t token = 0);
-    static bool decode(juce::AudioFormatManager& formats, const juce::File& file, Source& out, std::string& why);
+    // Reads `file` into `out`, or says in a sentence why it did not load.
+    static std::string decode(const juce::File& file, Source& out);
     static std::string describe(const Source& source, const ImportReport& report);
 
     Engine& engine_;

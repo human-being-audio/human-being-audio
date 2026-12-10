@@ -3,7 +3,9 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/core/wav.h>
 #include <hba/host/render_quality_probe.h>
+#include <juce_audio_formats/juce_audio_formats.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -12,6 +14,7 @@
 #include <chrono>
 #include <cmath>
 #include <iterator>
+#include <limits>
 #include <numbers>
 #include <string>
 #include <thread>
@@ -497,4 +500,50 @@ TEST_CASE("Vernier loads a dropped sample, moves the source to it in one undo st
     CHECK(out.getMagnitude(0, 0, out.getNumSamples()) > 0.05f);
     p.bouncer.file().deleteFile();
     loop.deleteFile();
+}
+
+TEST_CASE("Vernier reads a damaged float file with its bad samples silent, and refuses a silent file and a rate it "
+          "cannot play, saying why",
+          "[plugin][sample]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    vn::PluginModel m(p);
+    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                         .getChildFile("vernier-sample-" + juce::Uuid().toString());
+    REQUIRE(dir.createDirectory());
+    const auto write = [&dir](const char* name, const std::vector<float>& mono, int rate) {
+        const auto file = dir.getChildFile(name);
+        REQUIRE(hba::core::writeWavFloat(file.getFullPathName().toStdString(), mono, 1, rate));
+        return file;
+    };
+    const auto noteSays = [&m](const char* words) {
+        for (int tries = 0; tries < 200 && m.sampleNote().find(words) == std::string::npos; ++tries)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return m.sampleNote().find(words) != std::string::npos;
+    };
+
+    // A second of 220 Hz with an infinite sample and a NaN in it.
+    std::vector<float> tone(48000);
+    for (std::size_t i = 0; i < tone.size(); ++i)
+        tone[i] = static_cast<float>(0.5 * std::sin(2.0 * std::numbers::pi * 220.0 * static_cast<double>(i) / 48000.0));
+    tone[1001] = std::numeric_limits<float>::infinity();
+    tone[2002] = std::numeric_limits<float>::quiet_NaN();
+    REQUIRE(m.loadSampleFile(write("Damaged Tone.wav", tone, 48000).getFullPathName().toStdString()));
+    REQUIRE(waitForLoads(p.samples, 1));
+    const auto loaded = p.samples.current();
+    REQUIRE(loaded != nullptr);
+    CHECK(loaded->name == "Damaged Tone");
+    CHECK(loaded->rate == 48000.0);
+    REQUIRE(!loaded->mips[0].empty());
+    CHECK(std::ranges::all_of(loaded->mips[0], [](float v) { return std::isfinite(v); }));
+    CHECK(std::abs(loaded->rootHz - 220.0) < 3.0);
+
+    REQUIRE(
+        m.loadSampleFile(write("Silence.wav", std::vector<float>(4096, 0.0f), 48000).getFullPathName().toStdString()));
+    CHECK(noteSays("Silence.wav is silent"));
+    REQUIRE(m.loadSampleFile(write("Too Fast.wav", tone, 768000).getFullPathName().toStdString()));
+    CHECK(noteSays("above 384 kHz"));
+    CHECK(p.samples.current() == loaded);
+    CHECK(p.samples.loads() == 1);
+    dir.deleteRecursively();
 }

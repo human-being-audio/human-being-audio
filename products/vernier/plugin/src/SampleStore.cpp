@@ -3,6 +3,9 @@
 
 #include "vn/ui/model.h"
 
+#include <hba/host/audio_file_loader.h>
+#include <juce_audio_formats/juce_audio_formats.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -44,14 +47,11 @@ bool SampleStore::load(const juce::File& file) {
         note_ = "Reading " + file.getFileName().toStdString();
     }
     loader_.addJob([this, file, token] {
-        juce::AudioFormatManager formats;
-        formats.registerBasicFormats();
         Source source;
-        std::string why;
-        if (!decode(formats, file, source, why)) {
+        if (std::string why = decode(file, source); !why.empty()) {
             if (request_.load(std::memory_order_acquire) == token) {
                 const std::lock_guard<std::mutex> guard(lock_);
-                note_ = file.getFileName().toStdString() + "  \xc2\xb7  " + why;
+                note_ = std::move(why);
             }
             return;
         }
@@ -89,55 +89,27 @@ std::string SampleStore::note() const {
     return note_;
 }
 
-bool SampleStore::decode(juce::AudioFormatManager& formats, const juce::File& file, Source& out, std::string& why) {
-    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
-    if (reader == nullptr) {
-        why = "not an audio file Vernier reads";
-        return false;
-    }
-    const double rate = reader->sampleRate;
-    if (reader->lengthInSamples <= 0 || reader->numChannels == 0) {
-        why = "empty";
-        return false;
-    }
-    if (!(rate >= kMinRate && rate <= kMaxRate)) {
-        why = "its sample rate is outside 8 to 384 kHz";
-        return false;
-    }
-    const auto cap = static_cast<juce::int64>(std::ceil(kMaxImportSeconds * rate));
-    const int frames = static_cast<int>(std::min(reader->lengthInSamples, cap));
-    juce::AudioBuffer<float> buffer(static_cast<int>(reader->numChannels), frames);
-    if (!reader->read(&buffer, 0, frames, 0, true, true)) {
-        why = "could not be read";
-        return false;
-    }
-    std::vector<float> mono(static_cast<std::size_t>(frames));
-    const float inv = 1.0f / static_cast<float>(buffer.getNumChannels());
+std::string SampleStore::decode(const juce::File& file, Source& out) {
+    auto loaded = hba::host::loadAudioFile(file, {.maxSeconds = kMaxImportSeconds, .mono = true});
+    if (!loaded.ok())
+        return loaded.error;
+    const std::string name = file.getFileName().toStdString();
+    if (loaded.audio.sampleRate > kMaxRate)
+        return name + " has a sample rate above 384 kHz; Vernier plays files from 8 kHz to 384 kHz.";
+    std::vector<float>& mono = loaded.audio.channels.front();
     float peak = 0.0f;
-    for (int i = 0; i < frames; ++i) {
-        float sum = 0.0f;
-        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
-            sum += buffer.getSample(ch, i);
-        const float v = sum * inv;
-        if (!std::isfinite(v)) {
-            why = "holds values that are not numbers";
-            return false;
-        }
-        mono[static_cast<std::size_t>(i)] = v;
+    for (const float v : mono)
         peak = std::max(peak, std::abs(v));
-    }
-    if (peak < 1.0e-6f) {
-        why = "silent";
-        return false;
-    }
+    if (peak < 1.0e-6f)
+        return name + " is silent.";
     // Full scale, then the 24-bit grid the session keeps (buildUserSample sets the level it plays at).
     const float gain = 1.0f / peak;
     for (float& v : mono)
         v = static_cast<float>(toCode(v * gain)) / kFullScale;
     out.mono = std::move(mono);
-    out.rate = rate;
-    out.name = file.getFileNameWithoutExtension().toStdString();
-    return true;
+    out.rate = loaded.audio.sampleRate;
+    out.name = std::move(loaded.audio.name);
+    return {};
 }
 
 std::string SampleStore::describe(const Source& source, const ImportReport& report) {

@@ -4,8 +4,9 @@
 // audio thread, read-only after that.
 #pragma once
 
-#include "vn/nonblocking.h"
 #include "vn/params.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -46,19 +47,19 @@ struct SampleData {
     std::array<float, kOverviewPoints> overviewMax{};
     bool user = false;
 
-    bool scan() const noexcept VN_NONBLOCKING { return frames > 0; }
-    int frameLength(int mip) const noexcept VN_NONBLOCKING { return kScanFrameLength >> mip; }
-    int mipLength(int mip) const noexcept VN_NONBLOCKING { return length >> mip; }
-    double seconds() const noexcept VN_NONBLOCKING { return rate > 0.0 ? static_cast<double>(length) / rate : 0.0; }
+    bool scan() const noexcept HBA_NONBLOCKING { return frames > 0; }
+    int frameLength(int mip) const noexcept HBA_NONBLOCKING { return kScanFrameLength >> mip; }
+    int mipLength(int mip) const noexcept HBA_NONBLOCKING { return length >> mip; }
+    double seconds() const noexcept HBA_NONBLOCKING { return rate > 0.0 ? static_cast<double>(length) / rate : 0.0; }
     // Where slice `i` starts and ends, at mip 0.
-    int sliceStart(int i) const noexcept VN_NONBLOCKING {
+    int sliceStart(int i) const noexcept HBA_NONBLOCKING {
         return sliceCount <= 0 ? 0 : slices[static_cast<std::size_t>(std::clamp(i, 0, sliceCount - 1))];
     }
-    int sliceEnd(int i) const noexcept VN_NONBLOCKING {
+    int sliceEnd(int i) const noexcept HBA_NONBLOCKING {
         return sliceCount <= 0 ? length : slices[static_cast<std::size_t>(std::clamp(i, 0, sliceCount - 1) + 1)];
     }
     // The index of the first transient after `pos` (onsetCount when there is none).
-    int onsetAfter(double pos) const noexcept VN_NONBLOCKING {
+    int onsetAfter(double pos) const noexcept HBA_NONBLOCKING {
         const auto* first = onsets.data();
         const auto* last = first + std::clamp(onsetCount, 0, kMaxOnsets);
         return static_cast<int>(

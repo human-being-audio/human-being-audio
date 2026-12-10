@@ -4,10 +4,10 @@
 // Buffers are sized in prepare(); processing allocates nothing.
 #pragma once
 
-#include "vn/nonblocking.h"
 #include "vn/space_law.h"
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/nonlinear_mod.h>
 #include <hba/dsp/svf.h>
 
@@ -60,7 +60,7 @@ struct SymphonicEnsemble {
         reset();
     }
 
-    void reset() noexcept VN_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         float* l = bufL.data();
         float* r = bufR.data();
         for (int i = 0; i < bufSize; ++i) {
@@ -80,7 +80,7 @@ struct SymphonicEnsemble {
         cachedWetG = 0.0;
     }
 
-    double readFrac(const std::vector<float>& buf, int wp, double delaySamples) const noexcept VN_NONBLOCKING {
+    double readFrac(const std::vector<float>& buf, int wp, double delaySamples) const noexcept HBA_NONBLOCKING {
         const double d = std::clamp(delaySamples, 2.0, static_cast<double>(bufSize - 4));
         const int di = static_cast<int>(std::floor(d));
         const double f = d - static_cast<double>(di);
@@ -91,7 +91,7 @@ struct SymphonicEnsemble {
     }
 
     void process(double sampleRate, double mix, double depth, double rateHz, double& ioL,
-                 double& ioR) noexcept VN_NONBLOCKING {
+                 double& ioR) noexcept HBA_NONBLOCKING {
         if (bufSize < 64)
             return;
         bufL[static_cast<std::size_t>(writePos)] = static_cast<float>(ioL);
@@ -193,7 +193,7 @@ struct DubDelay {
         reset();
     }
 
-    void reset() noexcept VN_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         float* l = bufL.data();
         float* r = bufR.data();
         for (int i = 0; i < size; ++i) {
@@ -211,7 +211,7 @@ struct DubDelay {
 
     static constexpr double kMaxSeconds = 4.2;
 
-    double read(const std::vector<float>& buf, double d) const noexcept VN_NONBLOCKING {
+    double read(const std::vector<float>& buf, double d) const noexcept HBA_NONBLOCKING {
         const double dd = std::clamp(d, 1.0, static_cast<double>(size - 4));
         const int di = static_cast<int>(dd);
         const double f = dd - static_cast<double>(di);
@@ -223,7 +223,7 @@ struct DubDelay {
 
     // mix 0..1 (added to the dry signal), seconds of delay, feedback 0..0.95, tone 0 (dark) .. 1 (bright).
     void process(double mix, double seconds, double feedback, double tone, bool pingPong, double& ioL,
-                 double& ioR) noexcept VN_NONBLOCKING {
+                 double& ioR) noexcept HBA_NONBLOCKING {
         if (size == 0)
             return;
         const double target = std::clamp(seconds, 0.01, kMaxSeconds - 0.05) * sr;
@@ -320,7 +320,7 @@ struct ShimmerRoom {
         reset();
     }
 
-    void reset() noexcept VN_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (auto& v : lineMem)
             v = 0.0f;
         for (auto& v : diffMem)
@@ -342,9 +342,9 @@ struct ShimmerRoom {
     }
 
     // How long the room rings at `size` (0..1), seconds to fall 60 dB.
-    static double decaySeconds(double size) noexcept VN_NONBLOCKING { return space::roomDecaySeconds(size); }
+    static double decaySeconds(double size) noexcept HBA_NONBLOCKING { return space::roomDecaySeconds(size); }
 
-    double tap(int line, double delay) const noexcept VN_NONBLOCKING {
+    double tap(int line, double delay) const noexcept HBA_NONBLOCKING {
         const double d = std::clamp(delay, 1.0, static_cast<double>(lineSize - 4));
         const int di = static_cast<int>(d);
         const double f = d - static_cast<double>(di);
@@ -354,7 +354,7 @@ struct ShimmerRoom {
         return a + (c - a) * f;
     }
 
-    double shiftRead(double delay) const noexcept VN_NONBLOCKING {
+    double shiftRead(double delay) const noexcept HBA_NONBLOCKING {
         const double d = std::clamp(delay, 1.0, static_cast<double>(shiftSize - 4));
         const int di = static_cast<int>(d);
         const double f = d - static_cast<double>(di);
@@ -368,7 +368,7 @@ struct ShimmerRoom {
     }
 
     void process(double mix, double size, double shimmer, double dampAmt, double& ioL,
-                 double& ioR) noexcept VN_NONBLOCKING {
+                 double& ioR) noexcept HBA_NONBLOCKING {
         if (lineSize == 0)
             return;
         if (size != lastSize || dampAmt != lastDamp) {
