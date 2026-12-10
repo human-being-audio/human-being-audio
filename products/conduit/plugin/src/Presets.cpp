@@ -15,7 +15,7 @@ hba::host::FactoryPresets PresetTraits::factory() {
 }
 
 int PresetTraits::categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 6> kOrder{"Stereo Parting",     "Kick-Sub Phase Lock",
+    static constexpr std::array<std::string_view, 6> kOrder{"Stereo Parting",      "Kick-Sub Phase Lock",
                                                             "Vocal & Lead Pocket", "Sympathetic Magnet",
                                                             "STN & Drum Glue",     "Master Bus Field"};
     return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin());

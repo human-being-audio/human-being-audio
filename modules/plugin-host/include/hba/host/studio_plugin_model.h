@@ -8,9 +8,9 @@
 //
 // The processor has `state` (the APVTS), `history` (hba::core::History<HistorySnapshot>) and `presets`, and
 // `curves`, and the routes and names (its own `routes()` and `macroNames()`, or a `modulation` or `matrix` store's),
-// where it keeps them. A HistorySnapshot holds `params` (each parameter's real
-// value, by index) and `presetName`, with `curves`, `routes` and `macroNames` where the processor keeps them; a product
-// whose snapshot holds more wraps captureSnapshot and applySnapshot.
+// where it keeps them. A HistorySnapshot holds `params` (each parameter's real value, by index) and `presetName`, with
+// `curves`, `routes` and `macroNames` where the processor keeps them; a product whose snapshot holds more wraps
+// captureSnapshot and applySnapshot.
 //
 // The product's namespace names spec(id), whose key is the parameter's ID, as its parameter table does.
 #pragma once
@@ -54,8 +54,8 @@ template <HasRouteStore P> auto& routeStore(P& p) {
 }
 
 template <class P>
-concept KeepsRoutes = requires(P& p) { p.setRoutes(p.routes()); } ||
-                      requires(P& p) { routeStore(p).setRoutes(routeStore(p).routes()); };
+concept KeepsRoutes =
+    requires(P& p) { p.setRoutes(p.routes()); } || requires(P& p) { routeStore(p).setRoutes(routeStore(p).routes()); };
 
 template <class P>
 concept KeepsMacroNames = requires(P& p) { p.setMacroNames(p.macroNames()); } ||
@@ -255,11 +255,11 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
 
 // The matrix's routes and the macros' names, for a product whose model draws routes and whose processor keeps them.
 template <class Base, class Processor>
-concept KeepsMatrix = KeepsRoutes<Processor> && KeepsMacroNames<Processor> &&
-                      requires(const Base& model, Processor& processor) {
-                          model.modRoute(0);
-                          routeStore(processor).revision();
-                      };
+concept KeepsMatrix =
+    KeepsRoutes<Processor> && KeepsMacroNames<Processor> && requires(const Base& model, Processor& processor) {
+        model.modRoute(0);
+        routeStore(processor).revision();
+    };
 
 template <class Base, class Processor> class WithMatrix : public Base {
   protected:

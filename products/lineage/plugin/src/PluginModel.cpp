@@ -17,8 +17,7 @@ namespace {
 bool inHistory(ParamId id) { return id != ParamId::quality && id != ParamId::padTouch; }
 } // namespace
 
-PluginModel::PluginModel(PluginProcessor& processor)
-    : StudioPluginModel(processor, inHistory, kRenamedFavourites) {}
+PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory, kRenamedFavourites) {}
 
 PluginModel::~PluginModel() { *alive_ = false; }
 

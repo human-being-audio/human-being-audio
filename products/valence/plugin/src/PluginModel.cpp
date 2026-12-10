@@ -24,8 +24,7 @@ namespace {
 bool inHistory(ParamId id) { return id != ParamId::quality; }
 } // namespace
 
-PluginModel::PluginModel(PluginProcessor& processor)
-    : StudioPluginModel(processor, inHistory, kRenamedFavourites) {}
+PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory, kRenamedFavourites) {}
 
 PluginModel::~PluginModel() = default;
 
