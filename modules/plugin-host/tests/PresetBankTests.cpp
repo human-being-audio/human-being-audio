@@ -284,6 +284,32 @@ TEST_CASE("Saving writes the player's preset, lists it and shows it; a name in u
     CHECK(again.existing == "Keeper");
 }
 
+TEST_CASE("A player's preset saved under a factory preset's name is the one the arrows step from", "[preset-bank]") {
+    Session session;
+    hba::host::StudioPresetBank<Traits> bank(session.processor.state);
+    bank.load(1);
+    REQUIRE(bank.currentName() == "Init");
+    REQUIRE(bank.save("Init"));
+    const int count = static_cast<int>(bank.all().size());
+    REQUIRE(names(bank).back() == "User/Init");
+    CHECK(bank.currentIndex() == count - 1);
+    bank.step(1);
+    CHECK(bank.currentIndex() == 0);
+    bank.step(-1);
+    CHECK(bank.currentIndex() == count - 1);
+    bank.load(1);
+    CHECK(bank.currentIndex() == 1);
+
+    bank.load(count - 1);
+    session.write("Abe.json", R"({"name": "Abe", "level": 0.3})");
+    bank.scan();
+    CHECK(names(bank)[static_cast<std::size_t>(bank.currentIndex())] == "User/Init");
+    bank.setCurrentName("Init");
+    CHECK(names(bank)[static_cast<std::size_t>(bank.currentIndex())] == "User/Init");
+    bank.setCurrentName("Zeta");
+    CHECK(bank.currentIndex() == 4);
+}
+
 TEST_CASE("The host's program list and the library read the bank as they read every product's", "[preset-bank]") {
     Session session;
     hba::host::StudioPresetBank<Traits> bank(session.processor.state);

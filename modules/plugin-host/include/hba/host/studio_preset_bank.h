@@ -86,6 +86,11 @@ template <class Traits> class StudioPresetBank {
     // Reads the factory bank and the player's folder again. The preset a new instance opens on leads the list (and its
     // category, the first), so the arrows beside its name walk on from it and come back to it.
     void scan() {
+        std::optional<std::pair<std::string, std::string>> selected;
+        if (selected_ >= 0 && selected_ < std::ssize(presets_)) {
+            const auto& preset = presets_[static_cast<std::size_t>(selected_)];
+            selected.emplace(preset.name, preset.category);
+        }
         const auto factory = Traits::factory();
         presets_ = scanFactoryPresets<Preset>(factory.names, factory.originalFilenames, factory.count, factory.resource,
                                               parseFactory, Traits::categoryRank, Traits::order == PresetOrder::byFile);
@@ -101,6 +106,7 @@ template <class Traits> class StudioPresetBank {
         else
             appendUserPresets(presets_, userDirectory(), parseUser, kUserPresetCategory.data(),
                               userOrder() == PresetOrder::byName);
+        selected_ = selected ? indexOf(selected->first, selected->second) : -1;
     }
 
     // Every preset, the factory's first, in the library's order.
@@ -123,9 +129,14 @@ template <class Traits> class StudioPresetBank {
     // The session names no preset, and so shows the opening one.
     void clearCurrentName() { session().removeProperty(nameId(), nullptr); }
 
-    // Where the session's preset is in all(); -1 when it is none of them (stepping then starts from the first).
+    // Where the session's preset is in all(); -1 when it is none of them (stepping then starts from the first). Two
+    // entries can share a name, as when the player saves under a factory preset's name, and the session keeps only
+    // the name: the entry loaded or saved last is the one meant while the session still names it.
     int currentIndex() const {
         const auto name = currentName();
+        if (selected_ >= 0 && selected_ < std::ssize(presets_) &&
+            presets_[static_cast<std::size_t>(selected_)].name == name)
+            return selected_;
         const auto found =
             std::find_if(presets_.begin(), presets_.end(), [&](const Preset& p) { return p.name == name; });
         return found == presets_.end() ? -1 : static_cast<int>(found - presets_.begin());
@@ -138,6 +149,7 @@ template <class Traits> class StudioPresetBank {
         const auto& preset = presets_[static_cast<std::size_t>(index)];
         Traits::apply(stores_, preset);
         setCurrentName(preset.name);
+        selected_ = index;
     }
 
     void step(int delta) {
@@ -155,6 +167,7 @@ template <class Traits> class StudioPresetBank {
             return result;
         scan();
         setCurrentName(preset.name);
+        selected_ = indexOf(preset.name, preset.category);
         return result;
     }
 
@@ -214,8 +227,16 @@ template <class Traits> class StudioPresetBank {
 
     juce::ValueTree& session() const { return stores_.state.state; }
 
+    int indexOf(const std::string& name, const std::string& category) const {
+        const auto found = std::find_if(presets_.begin(), presets_.end(), [&](const Preset& p) {
+            return p.name == name && p.category == category;
+        });
+        return found == presets_.end() ? -1 : static_cast<int>(found - presets_.begin());
+    }
+
     Stores stores_;
     std::vector<Preset> presets_;
+    int selected_ = -1;
 };
 
 } // namespace hba::host
