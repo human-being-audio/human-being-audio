@@ -1,18 +1,32 @@
 import { STUDIO } from "./catalog.ts";
+import {
+  BUNDLE,
+  EDITION,
+  formatPrice,
+  nameOf,
+  PAID_SLUGS,
+  priceOf,
+} from "./store.ts";
+
+const bundlePrice = formatPrice(priceOf(BUNDLE));
 
 // The owner's promises to buyers, which the terms, each paid plug-in's offer, the bundle, thanks
 // and support all quote. Changing one changes the terms: move UPDATED.terms with it.
 export const REFUND_DAYS = 30;
 export const SUPPORT_REPLY_DAYS = 3;
 export const REFUND_PROMISE = `Full refund within ${REFUND_DAYS} days, no questions asked.`;
-export const PRICE_PROMISE =
-  "Prices are the same all year: there are no seasonal sales.";
+// The owner has set neither when the bundle's price goes up nor to what, so the site says only that
+// it will.
+export const INTRO_PRICE_NOTE = "an introductory price that will go up later";
+export const INTRO_PRICE = `${nameOf(BUNDLE)} is ${bundlePrice}, ${INTRO_PRICE_NOTE}.`;
+export const PRICE_PROMISE = `Single plugins stay at ${formatPrice(priceOf(PAID_SLUGS[0]))} all year: there are no seasonal sales. ${INTRO_PRICE}`;
 // Binding on every sale of the 2027 edition, so it names its years rather than following the
 // edition on sale.
-export const NEXT_EDITION_PROMISE =
-  "Owners of All Plugins 2027 get All Plugins 2028 for at least 50% off.";
+const NEXT_EDITION_OFFER = "All Plugins 2028 for at least 50% off";
+export const NEXT_EDITION_PROMISE = `Owners of All Plugins 2027 get ${NEXT_EDITION_OFFER}.`;
+export const INTRO_PRICE_KEEPS = `Buying at ${bundlePrice} keeps everything already promised: every paid plugin so far and every one released in ${EDITION}, updates to all of them for good, ${NEXT_EDITION_OFFER}, and the ${REFUND_DAYS}-day refund.`;
 
-export const UPDATED = { privacy: "2026-12-09", terms: "2026-12-06" } as const;
+export const UPDATED = { privacy: "2026-12-09", terms: "2026-12-10" } as const;
 
 export const POLAR_BUYER_TERMS = "https://polar.sh/legal/checkout-buyer-terms";
 export const POLAR_PRIVACY = "https://polar.sh/legal/privacy-policy";
