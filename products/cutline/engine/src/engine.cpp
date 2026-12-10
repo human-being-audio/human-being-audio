@@ -1240,9 +1240,24 @@ void Engine::Impl::playKeys(const Params& params, const Transport& transport, in
         return voiceAtHit(asSet, routes, mod.sources, lane, v, random);
     };
 
+    // Each Roll key's hits due before `until`, a sample of this block: a key event plays after the hits before it,
+    // so a release mid-block keeps them whatever the host's buffer size.
+    const auto rollUntil = [&](double until) noexcept HBA_NONBLOCKING {
+        for (auto& r : rollKeys) {
+            if (r.note < 0)
+                continue;
+            const double step = keys::rollBeats(r.note) / beatsPerSample;
+            for (int guard = 0; guard < 256 && r.next < until; ++guard) {
+                strikeVoice(lane, laneVoice(r.velocity), r.velocity, static_cast<int>(std::max(0.0, r.next)));
+                r.next += step;
+            }
+        }
+    };
+
     for (int i = 0; i < keyEventCount; ++i) {
         const KeyEvent& e = keyEvents[static_cast<std::size_t>(i)];
         const int offset = std::clamp(e.offset, 0, std::max(0, numSamples - 1));
+        rollUntil(static_cast<double>(offset));
         if (playing == KeysMode::off || (padNotes && e.note >= 60 && e.note < 60 + kPerfPadCount))
             continue;
         if (e.velocity <= 0) {
@@ -1299,16 +1314,10 @@ void Engine::Impl::playKeys(const Params& params, const Transport& transport, in
     }
     keyEventCount = 0;
 
-    for (auto& r : rollKeys) {
-        if (r.note < 0)
-            continue;
-        const double step = keys::rollBeats(r.note) / beatsPerSample;
-        for (int guard = 0; guard < 256 && r.next < static_cast<double>(numSamples); ++guard) {
-            strikeVoice(lane, laneVoice(r.velocity), r.velocity, static_cast<int>(std::max(0.0, r.next)));
-            r.next += step;
-        }
-        r.next -= static_cast<double>(numSamples);
-    }
+    rollUntil(static_cast<double>(numSamples));
+    for (auto& r : rollKeys)
+        if (r.note >= 0)
+            r.next -= static_cast<double>(numSamples);
 }
 
 Engine::Engine() : impl_(std::make_unique<Impl>()) { impl_->prepare(48000.0); }

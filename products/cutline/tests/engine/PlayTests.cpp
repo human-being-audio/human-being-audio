@@ -327,6 +327,43 @@ TEST_CASE("A Roll key's note-off ends its roll even when the block's notes overf
     CHECK(hits.back() < 62 * kBlock);
 }
 
+// A Roll key released partway through a block keeps the hits due before its release: the rhythm is the same whatever
+// the host's buffer size. B rolls in 1/128T, a hit every 469 samples at 128 BPM.
+TEST_CASE("A Roll key released mid-block keeps the hits due before its release", "[engine][keys]") {
+    const auto render = [](int block, int releaseAt) {
+        Engine eng;
+        eng.prepare(kSr, block);
+        Params p;
+        p[ParamId::audition] = 1.0f;
+        p[ParamId::keysMode] = static_cast<float>(KeysMode::roll);
+        p[ParamId::keysLane] = 4.0f;
+        GrooveBank silent;
+        silent.scenes[0] = Pattern{};
+        eng.setGroove(GrooveState(silent));
+        MidiEventBuffer midi;
+        std::vector<float> out, l(static_cast<std::size_t>(block)), r(static_cast<std::size_t>(block));
+        for (int at = 0; at < 16 * 1024; at += block) {
+            if (at == 0)
+                eng.inputNoteOn(71, 100, 0.0, 0);
+            if (releaseAt >= at && releaseAt < at + block)
+                eng.inputNoteOff(71, 0.0, releaseAt - at);
+            eng.process(p, {kBpm, 0.0, false}, midi, l.data(), r.data(), block);
+            for (int i = 0; i < block; ++i)
+                out.push_back(l[static_cast<std::size_t>(i)] + r[static_cast<std::size_t>(i)]);
+        }
+        return out;
+    };
+    const auto late = onsets(render(1024, 4 * 1024 + 1000));
+    const auto early = onsets(render(1024, 4 * 1024));
+    const auto small = onsets(render(64, 4 * 1024 + 1000));
+    INFO("released at the block's start: " << early.size() << " hits; 1000 samples in: " << late.size()
+                                           << "; the same release in 64-sample blocks: " << small.size());
+    CHECK(late.size() == early.size() + 2); // the hits at 4219 and 4688 come before a release at 5096
+    REQUIRE(small.size() == late.size());
+    for (std::size_t i = 0; i < late.size(); ++i)
+        CHECK(std::abs(small[i] - late[i]) <= 48);
+}
+
 TEST_CASE("Notes played in while bypassed do not sound when Cutline comes back", "[engine][keys]") {
     Engine eng;
     eng.prepare(kSr, kBlock);
