@@ -4,9 +4,7 @@
 #include "PluginProcessor.h"
 
 #include <hba/host/latest_render.h>
-#include <hba/host/parameter_gestures.h>
-#include <hba/host/preset_save_dialog.h>
-#include <hba/host/user_library.h>
+#include <hba/host/studio_plugin_model.h>
 #include "dt/ui/model.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -17,20 +15,14 @@
 
 namespace dt {
 
-class PluginModel final
-    : public hba::host::ParameterGestureModel<ui::Model, ParamId, PluginProcessor::HistorySnapshot, kParamCount> {
+class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginProcessor, ParamId> {
   public:
     explicit PluginModel(PluginProcessor& processor);
     ~PluginModel() override;
     PluginModel(const PluginModel&) = delete;
     PluginModel& operator=(const PluginModel&) = delete;
 
-    void setDragSource(juce::Component* source) { dragSource_ = source; }
-
-    float get(ParamId id) const override;
-
     void refreshVisuals() override;
-    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
     const TelemetrySnapshot& visuals() const override { return visuals_; }
     double sampleRate() const override { return processor_.engineSampleRate(); }
     // The next hit as set, rendered and measured on the model's own thread whenever what it depends on changes.
@@ -70,25 +62,7 @@ class PluginModel final
     void dragExport(ui::ExportKind kind) override;
     void dragPatternMidi() override;
 
-    std::string presetName() const override { return processor_.presets.currentName(); }
-    std::vector<ui::PresetInfo> presets() const override { return processor_.presets.entries(); }
-    void loadPreset(int index) override;
-    void stepPreset(int delta) override;
-    void savePreset() override {
-        const auto current = processor_.presets.currentName();
-        saveDialog_.open(
-            current.empty() ? std::string("Custom Datum") : current,
-            [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); },
-            dragSource_);
-    }
-
-    bool canUndo() const override { return processor_.history.canUndo(); }
-    bool canRedo() const override { return processor_.history.canRedo(); }
-    void undo() override;
-    void redo() override;
-    bool isSlotB() const override { return processor_.history.isSlotB(); }
-    void toggleAB() override;
-    void copyAB() override;
+    void savePreset() override { savePresetAs("Custom Datum"); }
 
     // The matrix, the modulators' curves and the macros' names (session state, not host parameters). A matrix
     // or curve edit is one undo step: begin, set as the hand moves, end (which drops the step when nothing
@@ -105,12 +79,7 @@ class PluginModel final
     std::string macroName(int k) const override;
     void setMacroName(int k, const std::string& name) override;
 
-    // The player's favourites and saved shapes, kept in their user library across sessions; the library's
-    // prints (each preset's hit rendered and measured from its start).
-    std::vector<std::string> favourites() const override { return library_.favourites(); }
-    bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
-    std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
-    bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
+    // The library's prints (each preset's hit rendered and measured from its start).
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 
     // Preset-level actions, from the preset menu: each one undo step. The starting points applyArchetype builds, in
@@ -119,10 +88,7 @@ class PluginModel final
         "Neuro Core 52", "Twin-T 808", "Analog 909", "Tech Membrane", "Halftime 41", "Pure Sub 46", "Scalpel Snap"};
     void applyArchetype(int archetypeIndex);
 
-    // Mutate's amount lives in the session (hba/host/mutate_amount.h); a variation is measured as the hit Strike plays
-    // and auditioned once made.
-    float mutateAmount() const override;
-    void setMutateAmount(float amount) override;
+    // A variation is measured as the hit Strike plays and auditioned once made.
     std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
     void mutated() override;
     // The preview hit at `params` with the patch, click and rate as they are: what mutateLevel measures.
@@ -133,19 +99,17 @@ class PluginModel final
     static constexpr double kExportSettleMs = 150.0;
 
   private:
-    using Snapshot = PluginProcessor::HistorySnapshot;
     void requestHitPicture(const Params& params, const Patch& patch, double rate, std::uint64_t key);
     // Invalidates the export once what is set has moved away from what it rendered and held still (above).
     void keepExportCurrent(std::uint64_t stateKey, const ComposePattern& pattern);
+    // The patch and the macros' names are part of the sound Undo and A/B take back.
     Snapshot captureSnapshot() const override;
-    void applySnapshot(const Snapshot& snapshot);
+    void applySnapshot(const Snapshot& snapshot) override;
+    void restored() override;
+    // A new step: a later double-click has nothing of the last pattern edit to join.
     void recordUndoBoundary();
 
-    PluginProcessor& processor_;
-    juce::Component* dragSource_ = nullptr;
     TelemetrySnapshot visuals_{};
-    hba::host::UserLibrary library_{"Datum"};
-    hba::host::PresetSaveDialog saveDialog_;
     int editing_ = 0;              // pattern or curve edits open
     Snapshot editStart_{};         // the state a pattern or curve edit began on
     bool lastEditChanged_ = false; // the last pattern or curve edit changed something (a double-click joins it)

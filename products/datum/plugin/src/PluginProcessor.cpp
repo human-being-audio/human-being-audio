@@ -197,7 +197,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     learn_.restore(session);
     clickStore.replace(std::move(sample));
     stateStore.reloadFromState();
-    presets.reloadFromState();
     resampler.invalidate();
     history = {};
 }
