@@ -49,9 +49,17 @@
         "mod2Speed": 1.0,
         "mod3Speed": 1.0,
         "mod4Speed": 1.0,
-        "midiMode": "Off",
         "tapeInDry": true,
         "brake": false,
+        "varispeed": 0.0,
+        "shift": 0.0,
+        "reverse": false,
+        "smear": 0.0,
+        "spring": 0.0,
+        "springDecay": 2200.0,
+        "kick": false,
+        "dubThrow": false,
+        "midiMode": "Off",
         "subLock": true,
         "envSource": "Input",
         "envAttack": 6.0,
@@ -60,6 +68,7 @@
         "limit": true,
         "ceiling": -0.5,
         "glide": 20.0,
+        "inertia": 220.0,
         "mod1On": true,
         "mod1Rate": "8 bars",
         "mod1Phase": 0.0,
@@ -117,8 +126,8 @@
         "Oxide",
         "Dub",
         "Darken",
-        "Drift",
-        "Wear",
+        "Stretch",
+        "Spring",
         "Bump",
         "Duck",
         "Echo"
@@ -167,37 +176,37 @@
         {
             "source": "Macro 3",
             "dest": "outputGain",
-            "amount": -0.12
+            "amount": -0.04
         },
         {
             "source": "Macro 4",
-            "dest": "wow",
-            "amount": 0.96
-        },
-        {
-            "source": "Macro 4",
-            "dest": "tilt",
-            "amount": -0.85
+            "dest": "head1Time",
+            "amount": 1.0
         },
         {
             "source": "Macro 4",
             "dest": "outputGain",
-            "amount": -0.15
+            "amount": -0.04
         },
         {
             "source": "Macro 5",
-            "dest": "wear",
-            "amount": 0.92
+            "dest": "spring",
+            "amount": 1.0
         },
         {
             "source": "Macro 5",
-            "dest": "tilt",
-            "amount": -0.82
+            "dest": "springDecay",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 5",
+            "dest": "mix",
+            "amount": 0.12
         },
         {
             "source": "Macro 5",
             "dest": "outputGain",
-            "amount": -0.14
+            "amount": -0.06
         },
         {
             "source": "Macro 6",

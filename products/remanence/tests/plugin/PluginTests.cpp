@@ -40,27 +40,38 @@ TEST_CASE("Remanence's factory presets are the host's programs, picked as the li
     auto proc = makeProcessor();
     const auto& all = proc->presets.all();
     const int count = static_cast<int>(hba::product::programs.size());
-    REQUIRE(count == 36);
+    REQUIRE(count == 48);
     REQUIRE(proc->getNumPrograms() == count);
     REQUIRE(static_cast<int>(all.size()) >= count);
     for (int i = 0; i < count; ++i) {
         INFO("program " << i);
-        CHECK(proc->getProgramName(i).toStdString() == all[static_cast<std::size_t>(i)].name);
+        CHECK(proc->getProgramName(i).toStdString() == hba::product::programs[static_cast<std::size_t>(i)]);
     }
     CHECK(proc->getProgramName(-1).isEmpty());
     CHECK(proc->getProgramName(count).isEmpty());
 
-    const auto factory = [&all](int index) {
-        return all[static_cast<std::size_t>(index)].params[rm::ParamId::dubCutoff];
+    // programs.txt only grows at its end, so a preset added later sits elsewhere in the library's order.
+    const auto libraryIndex = [&all](int program) {
+        const auto name = hba::product::programs[static_cast<std::size_t>(program)];
+        const auto it = std::find_if(all.begin(), all.end(), [&](const auto& p) { return p.name == name; });
+        REQUIRE(it != all.end());
+        return static_cast<int>(it - all.begin());
     };
+    const auto factory = [&all, &libraryIndex](int program) {
+        return all[static_cast<std::size_t>(libraryIndex(program))].params[rm::ParamId::dubCutoff];
+    };
+    CHECK(libraryIndex(40) != 40);
     proc->setCurrentProgram(5);
     CHECK(proc->getCurrentProgram() == 5);
-    CHECK(proc->presets.currentName() == all[5].name);
+    CHECK(proc->presets.currentName() == hba::product::programs[5]);
     CHECK(proc->currentParams()[cutoff] == Catch::Approx(factory(5)).epsilon(1e-3f));
+    proc->setCurrentProgram(40);
+    CHECK(proc->presets.currentName() == hba::product::programs[40]);
+    CHECK(proc->currentParams()[cutoff] == Catch::Approx(factory(40)).epsilon(1e-3f));
 
     ProgramCounter counter;
     proc->addListener(&counter);
-    proc->presets.load(9);
+    proc->presets.load(libraryIndex(9));
     CHECK(proc->getCurrentProgram() == 9);
     CHECK(counter.changed == 1);
     proc->presets.setCurrentName("Mine");
@@ -99,7 +110,7 @@ TEST_CASE("Remanence's factory presets are the host's programs, picked as the li
 TEST_CASE("Factory presets load cleanly and cover every JSON file in presets/", "[plugin]") {
     auto proc = makeProcessor();
     const auto& all = proc->presets.all();
-    REQUIRE(all.size() >= 36);
+    REQUIRE(all.size() >= 48);
     CHECK(all.front().name == "Init");
     for (int i = 0; i < static_cast<int>(all.size()); ++i) {
         proc->presets.load(i);
@@ -187,6 +198,8 @@ TEST_CASE("Effect bus layouts support Stereo, Mono, Mono->Stereo, and Sidechain"
 
 TEST_CASE("Processor getTailLengthSeconds delegates to Engine::tailSeconds and covers -90 dBFS", "[plugin][tail]") {
     auto proc = makeProcessor();
+    // Init's macros, all at full with the wheel, reach the bloom zone, whose tail is honestly infinite.
+    proc->setRoutes(rm::ModRoutes{});
     rm::PluginModel model(*proc);
     model.set(rm::ParamId::headSync, 0.0f);
     model.set(rm::ParamId::head1Time, 120.0f);

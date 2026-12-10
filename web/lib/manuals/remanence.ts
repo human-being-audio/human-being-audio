@@ -4,29 +4,28 @@ import type { ProductManual } from "../manuals.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Remanence is a physical magnetic tape machine and four-head nonlinear dub echo. It couples a zero-allocation Wave Digital Filter (WDF) head inductance and gap capacitance network directly to a Jiles–Atherton ferromagnetic hysteresis core across four oxide formulations (Ferric, Chrome, Metal and Worn) and four tape speeds (3.75 to 30 IPS).",
-    "Behind the magnetic head sits a four-head fractional Catmull-Rom Hermite tape transport with capstan Doppler pitch glide, quadrature wow, flutter and scrape-flutter, in-loop resonant dub filtering, and Single, Ping-Pong, Multi-Tap or orthogonal Kronecker 4×4 feedback bounded by a passive energy tank. Turn on Tape Bus to run the WDF head directly on dry tracks, or keep low end strictly mono with LR4 Mono Sub Anchor.",
+    "Remanence is a tape echo you play. A Jiles–Atherton hysteresis tape head, biased so a quiet echo returns at exactly the Feedback you set, records onto a four-head tape loop with wow, flutter, an in-loop dub filter and Single, Ping-Pong, Multi-Tap or Kronecker 4×4 feedback, held in bounds up to 115% by a passive energy tank.",
+    "Around the loop sit a dispersive spring tank, Smear that blurs each repeat toward reverb, Loop Shift that pitches every repeat up or down, Varispeed that bends the whole tape through an inertial motor, and reversed heads. Turn on Tape Bus to run the head on dry tracks, or keep the low end mono with the LR4 Sub Anchor.",
   ],
   quickStart: [
     "Insert Remanence on a track or Send bus. It plays stereo to stereo, mono to mono, or a mono track onto a stereo output, with an optional stereo sidechain input. On a Send track, set Mix to 100% and switch on Lock Mix on the Output page so changing presets keeps the return purely wet.",
-    "A new instance opens on Init: Ferric 15 IPS tape paired with a Dotted 1/8. four-head Ping-Pong dub matrix at 36% Mix, Mono Sub Anchor active below 110 Hz, and eight performance macros ready.",
-    "Drag the B–H Hysteresis plane on the right of the stage vertically for Tape Drive and horizontally for DC Bias asymmetry, watching the live magnetic flux dot trace the loop as audio plays.",
-    "Drag the 4-Head Tape Transport on the left to adjust Feedback and free Tap Time, or toggle Send Throw, Freeze and Tape Bus directly from the transport header.",
-    "Open the library from the preset name to explore all 36 factory presets across Tape Bus, Dub Echo, Slap & Room, Multi-Tap, Lo-Fi & Drift and Experimental.",
-    "To play Remanence rhythmically from MIDI clips, set MIDI Door on the Dub Loop page to Send Throw, Freeze or Choke.",
+    "A new instance opens on Init: Ferric 15 IPS tape and a Dotted 1/8. Ping-Pong echo at 48% Feedback and 36% Mix, Sub Anchor below 110 Hz, and eight macros: Oxide, Dub, Darken, Shimmer, Drift, Spring, Haze and Echo.",
+    "Drag the handle in the Echo Field: left and right is the echo time, up and down is Feedback, both in one move. With Sync on it lands on note values; turn Sync off to place it anywhere. The curves behind it show how long the echoes ring, and above 100% is the bloom, where the loop grows on its own.",
+    "Play the pads beside the tape loop: tap Throw, Reverse, Freeze or Brake to latch it, hold it to play it only while held, and hit Kick to crash the spring. Hold the tape loop itself to brake the tape under your thumb, and turn the mouse wheel over it to bend Varispeed a semitone at a time.",
+    "Open the library from the preset name to explore all 48 factory presets across Dub Echo, Experimental, Slap & Room, Tape Bus, Multi-Tap and Lo-Fi & Drift.",
+    "To play Remanence from MIDI clips, set MIDI Door on the Dub Loop page to Send Throw, Freeze, Choke, Brake, Spring Kick or Reverse: Spring Kick knocks the spring on every note, and the others act while a note is held.",
   ],
   layout: [
-    "The window follows the studio layout: the top bar, the stage, the deck of pages and the macro bar. On the left of the stage sits the 4-Head Tape Transport showing twin counter-rotating reels, four playback heads (H1–H4) spaced at their exact millisecond delay times, live head glow, regeneration echoes and tactile Send Throw, Freeze and Tape Bus toggles.",
-    "On the right sits the Jiles–Atherton B–H Hysteresis scope drawn directly from the ferromagnetic core equation, with a live magnetic flux operating dot when audio plays and a draggable Drive × Bias reticle.",
-    "Along the foot of the stage sit five live stations: Tape, Heads, Dub Loop, Tone and Output. Click any station to open its page in the deck. The source strip at the top right holds M1 to M4, Env, Key, Bnd, Whl, Sld, AT and the matrix. Remanence opens at 1280 × 800, or scaled to fit smaller screens; the size readout at the top right opens a menu from 70% to 200%, remembered per session.",
+    "The window follows the studio layout: the top bar, the stage, the deck of pages and the macro bar. The stage is played live. On its left is the Echo Field, echo time across and Feedback up, with the heads' times marked along its floor and Sync, Pattern and Routing in its header: click one to change it.",
+    "In the middle the tape loop turns: the tape carries what has been recorded, the record head writes at the top and the four playback heads sit at their echo times around it, with the time, Feedback and how long the echoes ring at its centre. On the right are the five perform pads: Throw, Kick, Reverse, Freeze and Brake.",
+    "Along the foot of the stage sit six stations: Tape, Heads, Dub Loop, Space, Tone and Output. Click any station to open its page in the deck. The source strip at the top right holds M1 to M4, Env, Key, Bnd, Whl, Sld, AT and the matrix. Remanence opens at 1280 × 800, or scaled to fit smaller screens; the size readout at the top right opens a menu from 70% to 200%, remembered per session.",
   ],
   pages: [
     {
       title: "Tape",
       body: [
-        "Tape controls the physical Jiles–Atherton ferromagnetic WDF head stage and capstan motion. FORMULATION selects between Ferric, Chrome, Metal and Worn oxide hysteresis curves; TAPE SPEED chooses 3.75, 7.5, 15 or 30 IPS, shifting both the Head Bump centre frequency and the Gap Loss rolloff.",
-        "DRIVE excites the magnetic field H deeper into ferromagnetic saturation and remanence; BIAS adds controlled DC-bias asymmetry for rich even harmonics. Switch on Tape Bus (dry saturation) to pass the dry signal through the WDF head and speed-coupled Head Bump / Gap Loss / Tilt stage.",
-        "Switch the centre display between B–H Loop and Tape EQ to inspect either the ferromagnetic hysteresis loop or the speed-coupled frequency response.",
+        "Tape sets the head and the motion of the tape. FORMULATION selects Ferric, Chrome, Metal or Worn oxide; TAPE SPEED chooses 3.75, 7.5, 15 or 30 IPS, which moves both the Head Bump and the Gap Loss.",
+        "The centre draws the B–H loop the head records, on fixed axes: more DRIVE draws a wider loop that reaches further into saturation, and BIAS tilts it for even harmonics. Drag the loop's tip for Drive and its centre for Bias; a dot follows the signal while audio plays. Switch the display to Tape EQ for the speed-coupled frequency response. Switch on Tape Bus to pass the dry signal through the head and its tone as well.",
       ],
       sections: ["Tape"],
     },
@@ -42,9 +41,19 @@ const manual: ProductManual = {
       title: "Dub Loop",
       body: [
         "Dub Loop governs regeneration, feedback topology, in-loop filtering and MIDI playability. ROUTING chooses Single, Ping-Pong, Multi-Tap or Kronecker (an orthogonal 4×4 Givens scattering matrix across all four playback heads).",
-        "FEEDBACK runs up to 115% (supercritical self-oscillation) while the passive energy tank shown at the bottom right of the filter plot keeps loop energy strictly bounded. Shape every repeat with the resonant SVF DUB CUTOFF / RESONANCE low-pass and LOOP HPF. Use Send Throw to gate the echo feed, Sound-on-Sound Freeze to lock the tape loop indefinitely, or assign MIDI DOOR to trigger Send Throw, Freeze or Choke from MIDI notes.",
+        "FEEDBACK is the level a quiet repeat returns at, measured through the tape head, up to 115%. In every routing it is the gain of the loop's strongest mode, so 100% is the edge wherever the heads sit: above 100% the loop blooms while the passive energy tank shown at the bottom right of the filter plot keeps it bounded. Shape every repeat with the resonant DUB CUTOFF / RESONANCE low-pass and LOOP HPF.",
+        "Turn on Gated send so only Throw opens the echo’s input, Sound-on-Sound Freeze to hold the tape loop indefinitely, or Tape Brake to spin the motor down. MIDI DOOR plays Send Throw, Freeze, Choke, Brake, Spring Kick or Reverse from notes.",
       ],
       sections: ["Dub Loop"],
+    },
+    {
+      title: "Space",
+      body: [
+        "Space is what surrounds the loop. SPRING sends the echoes through a dispersive spring tank and mixes its return in beside them, outside the tape loop as on a Space Echo, so the spring never builds up in the repeats. The centre draws its ring in the mids falling 60 dB over SPRING DECAY, with what it returns now; drag the handle for the decay. The Kick pad on the stage knocks the tank for a crash.",
+        "SMEAR runs the feedback through allpass diffusers that lengthen as you turn it up, so each repeat blurs further from echo toward reverb without coming back any louder. LOOP SHIFT pitches what returns into the loop, so each repeat climbs or falls by its interval: an octave up for shimmer, a fifth for a ladder, a semitone down for a spiral.",
+        "VARISPEED runs the whole tape up to an octave faster or slower, and MOTOR sets how long the motor takes to reach a new speed or time, so every change bends the echoes’ pitch like a hand on the reel. REVERSE plays each head backwards.",
+      ],
+      sections: ["Space"],
     },
     {
       title: "Tone",
@@ -90,11 +99,14 @@ const manual: ProductManual = {
     sendThrow: "The input opens and closes over 8 ms, so the tails ring on.",
     freeze: "While it is on, Remanence tells your host its tail never ends.",
     brake: "The echoes fall up to 750 ms behind as the tape slows.",
+    dubThrow: "With Gated send on it opens the gate; off, it pushes the echo’s input up.",
+    shift: "The first repeat plays as recorded; each one after moves by the interval again.",
+    varispeed: "On the tape loop, the mouse wheel moves it a semitone a step.",
     subAnchor: "A 24 dB/oct crossover.",
     tilt: "From −12 dB (darker) to +12 dB (brighter).",
     wear: "It also delays the right side very slightly.",
     mix: "With Tape Bus on, 0% plays the dry through the tape.",
-    midiMode: "Each mode acts only while a note is held.",
+    midiMode: "Spring Kick knocks the spring on each note; every other mode acts only while a note is held.",
     envSource:
       "While the host’s sidechain input is off, Sidechain hears the input.",
     limit:

@@ -1,6 +1,6 @@
 # The library's file actions on the player's own presets (a scratch folder: one at the top, two in a "Sirens"
 # sub-folder, which reads as a category). The harness answers the dialogs: a rename adds " Renamed".
-focus 6
+focus 7
 tick 30
 expect presets.in.Sirens 2
 expect presets.in.User 1
@@ -18,7 +18,7 @@ up 363 728
 tick 5
 expect files.exported 0
 expect files.trashed 0
-expect presets.count 39
+expect presets.count 51
 
 # The Sirens tab, its first preset picked: the actions are on
 down 905 497
@@ -51,7 +51,7 @@ key Delete
 tick 10
 expect files.trashed 1
 expect presets.in.Sirens 1
-expect presets.count 38
+expect presets.count 50
 
 # Export the one left, import a file, show the folder
 down 148 537
