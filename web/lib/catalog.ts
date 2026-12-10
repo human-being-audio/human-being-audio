@@ -24,7 +24,8 @@ export type SculptureFormId =
   | "pendulum"
   | "voronoi"
   | "octahedron"
-  | "vortex";
+  | "vortex"
+  | "chladni";
 
 export type ProductSlug = keyof typeof studio.products;
 
@@ -704,6 +705,32 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     credits:
       "Includes 36 factory presets with eight loudness-compensated macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
+  catenary: {
+    kind: "Physical-modeling, VPM & formant-exciter synthesizer",
+    hue: 334,
+    bpm: 128,
+    form: "chladni",
+    tagline:
+      "Dispersive waveguides, 16-mode Chladni bodies, VPM carriers and 3-band formant cavities.",
+    alt: "Catenary physical-modeling, VPM and formant-exciter synthesizer showing its 3D catenary waveguide over a Chladni nodal plate, 3-band formant and filter spectrum, 16-mode modal body bars, Chamber Bloom vectorscope and deck controls",
+    body: "Twelve polyphonic and MPE voices pair six physical exciters and four pitch-stable VPM carriers with six phase-delay-compensated dispersive waveguides and eight 16-mode 2D modal bodies in Series, Parallel, Coupled or Split routing. Shape through an exact-response 3-band formant skirt cavity, eight nonlinear sculpt filters with ADAA2 stage warmth, a clean pitch-locked sub anchor, a 4-lane tempo-synced Free EG Gesture Looper and a 4-line Hadamard Glide Diffusion Chamber.",
+    features: [
+      [
+        "Six dispersive waveguides & eight 16-mode modal bodies",
+        "Play Pluck String, Bowed String, Open Bore, Brass Lip, Single Reed and Metal Tube waveguides tracking within 1 cent across C1–C6, coupled to Glass Plate, Steel Sheet, Hollow Wood, Marimba Bar, Stretched Latex, Quartz Rod, Bowed Bell and Chladni Plate 2D eigenmodes.",
+      ],
+      [
+        "Hybrid physical exciter, VPM carrier & 3-band formant skirt",
+        "Combine Mallet, Pick, Bow, Breath, Scrape and Click exciters with keytracked formant noise, four pitch-stable VPM modes with equal-power unison, a 3-band parallel formant skirt cavity, eight exact-response post-filters with ADAA2 saturation and a clean sub anchor.",
+      ],
+      [
+        "Playable Chladni stage, 4-lane Free EG & Glide Chamber",
+        "Drag directly across the 3D Catenary Waveguide and Chladni Plate, audition live chords with PLAY / HOLD / WAV stem drag-out, record and loop four Free EG gesture lanes alongside 1-gesture MORPH, and bloom through a 6-tap Early Room and ±12 st Hadamard Glide Tank.",
+      ],
+    ],
+    credits:
+      "Includes 58 factory presets with eight level-compensated macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+  },
 };
 
 export const isProductSlug = (value: string): value is ProductSlug =>
@@ -767,6 +794,7 @@ const buildProduct = (slug: ProductSlug): Product => {
 export const PRODUCTS_BY_SLUG: Record<ProductSlug, Product> = {
   aperture: buildProduct("aperture"),
   bench: buildProduct("bench"),
+  catenary: buildProduct("catenary"),
   conduit: buildProduct("conduit"),
   continuum: buildProduct("continuum"),
   coriolis: buildProduct("coriolis"),
@@ -818,6 +846,7 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   voronoi: "Voronoi",
   octahedron: "Octahedron",
   vortex: "Vortex",
+  chladni: "Chladni",
 };
 
 export const SCULPTURE_FORMS: SculptureForm[] = PRODUCTS.map(
@@ -1235,6 +1264,25 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
       "Physical 3D Binaural Doppler Orbits",
       "Passive-Tank Cross-Feedback Routing",
       "Critically Damped Orbital Spring Morphing",
+    ],
+  },
+  {
+    num: "Chapter 23",
+    slug: "catenary",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.catenary.hue,
+    title:
+      "Coupled Acoustic Physics: Phase-Compensated Dispersive Waveguides, 16-Mode Chladni Plates & Formant Skirts",
+    summary:
+      "Compensate Thiran fractional delay, cascaded dispersion allpasses, loop damping and DC blocking to hold waveguide tuning within 1 cent across five octaves, couple waveguides bidirectionally to 16-mode complex-phasor 2D plates, shape unvoiced and voiced formants with exact bilinear skirt cavities, and loop 4-lane Free EG gestures.",
+    topics: [
+      "Phase-Delay-Compensated Dispersive Waveguides",
+      "Strictly Passive Loop Nonlinearity & Stick-Slip Valves",
+      "16-Mode Complex-Phasor 2D Chladni Plates",
+      "3-Band Bilinear Formant Skirt Cavities & ADAA2 Saturation",
+      "4-Line Hadamard Glide Diffusion Chamber",
     ],
   },
   {

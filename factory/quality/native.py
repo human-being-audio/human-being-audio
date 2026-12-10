@@ -78,7 +78,7 @@ RESEARCH_GAIN_SOURCES = (
 # product missing here starts first, its cost unknown.
 MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-field", "bench", "diptych", "crestline",
                        "strike-body", "ligature", "torus-glide", "cutline", "prism-vein", "aperture", "halide",
-                       "coriolis", "remanence", "valence", "recoil", "conduit", "datum")
+                       "catenary", "coriolis", "remanence", "valence", "recoil", "conduit", "datum")
 # Every job of every run shares twenty hosted runners, five of them macOS, and the merge queue runs each entry on its
 # own, so in the merge queue Windows builds only the products whose own files a change touches, plus this sample in
 # place of the rest when a shared change selects more; macOS does the same, for a change to MACOS_BEFORE_MERGE or an

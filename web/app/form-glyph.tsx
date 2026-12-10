@@ -396,6 +396,28 @@ const GLYPHS: Record<SculptureFormId, ReactNode> = {
       <circle cx="8" cy="8" r="1.65" />
     </>
   ),
+  chladni: (
+    <>
+      <path
+        d="M2 4.2 C4.8 11.6 11.2 11.6 14 4.2"
+        fill="none"
+        strokeLinecap="round"
+        strokeWidth="1.5"
+      />
+      <line
+        opacity="0.65"
+        strokeLinecap="round"
+        strokeWidth="1.2"
+        x1="2.2"
+        x2="13.8"
+        y1="12.4"
+        y2="12.4"
+      />
+      <circle cx="5.2" cy="12.4" r="1.1" />
+      <circle cx="8" cy="9.2" r="1.3" />
+      <circle cx="10.8" cy="12.4" r="1.1" />
+    </>
+  ),
   wavetable: (
     <>
       <path

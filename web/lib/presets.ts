@@ -23,6 +23,10 @@ export const FACTORY_PRESETS: Record<ProductSlug, ProductPresetBank> = {
     ...rawPresets.bench,
     kind: "presets",
   },
+  catenary: {
+    ...rawPresets.catenary,
+    kind: "presets",
+  },
   conduit: {
     ...rawPresets.conduit,
     kind: "presets",

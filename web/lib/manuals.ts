@@ -1,5 +1,6 @@
 import aperture from "../../products/aperture/docs/parameters.json" with { type: "json" };
 import bench from "../../products/bench/docs/parameters.json" with { type: "json" };
+import catenary from "../../products/catenary/docs/parameters.json" with { type: "json" };
 import conduit from "../../products/conduit/docs/parameters.json" with { type: "json" };
 import continuum from "../../products/continuum/docs/parameters.json" with { type: "json" };
 import coriolis from "../../products/coriolis/docs/parameters.json" with { type: "json" };
@@ -24,6 +25,7 @@ import type { ProductSlug } from "./catalog.ts";
 import type { Paragraph } from "./inline.ts";
 import apertureManual from "./manuals/aperture.ts";
 import benchManual from "./manuals/bench.ts";
+import catenaryManual from "./manuals/catenary.ts";
 import conduitManual from "./manuals/conduit.ts";
 import continuumManual from "./manuals/continuum.ts";
 import coriolisManual from "./manuals/coriolis.ts";
@@ -160,6 +162,7 @@ const normalizeReference = (
 export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   aperture: normalizeReference(aperture),
   bench: normalizeReference(bench),
+  catenary: normalizeReference(catenary),
   conduit: normalizeReference(conduit),
   continuum: normalizeReference(continuum),
   coriolis: normalizeReference(coriolis),
@@ -186,6 +189,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
 export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   aperture: apertureManual,
   bench: benchManual,
+  catenary: catenaryManual,
   conduit: conduitManual,
   continuum: continuumManual,
   coriolis: coriolisManual,
