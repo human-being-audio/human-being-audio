@@ -6,7 +6,7 @@
 #include "dt/ui/model.h"
 
 #include <hba/kit/anim.h>
-#include <hba/kit/context.h>
+#include <hba/kit/studio_context.h>
 #include <hba/kit/text.h>
 
 #include <algorithm>
@@ -39,30 +39,17 @@ inline constexpr std::array<int, kStationCount> kStationTabs{1, 3, 2, 3, 2, 1};
 inline constexpr int kMatrixTab = kModulatorCount;
 inline constexpr int kResponsesTab = kModulatorCount + 1;
 
-struct Context : hba::kit::Context {
-    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
-        theme.accent = hba::kit::oklchArgb(kHue);
+struct Context : hba::kit::StudioContext<Model, Focus> {
+    explicit Context(Model& m)
+        : StudioContext(m, kHue, {.home = Focus::core, .matrixTab = kMatrixTab, .voicing = Focus::play}) {
         selectedSource = static_cast<int>(ModSource::env1); // what Alt-drag sets until another is picked
     }
 
-    Model& model;
-    Focus focus = Focus::core;
-    Focus beforeLibrary = Focus::core;
     std::array<int, kStationCount> tabs{};
-    int motionTab = 0;
-    std::function<void()> onFocusChanged;
 
     int tab(Focus f) const {
         const auto i = static_cast<std::size_t>(f);
         return i < tabs.size() ? tabs[i] : 0;
-    }
-
-    void setFocus(Focus f) {
-        if (f == focus)
-            return;
-        focus = f;
-        if (onFocusChanged)
-            onFocusChanged();
     }
 
     void setTab(Focus f, int t) {
@@ -78,24 +65,7 @@ struct Context : hba::kit::Context {
             onFocusChanged();
     }
 
-    // The preset library takes over the deck; asking again returns to what was there.
-    void toggleLibrary() {
-        if (focus == Focus::library) {
-            setFocus(beforeLibrary);
-        } else {
-            beforeLibrary = focus;
-            setFocus(Focus::library);
-        }
-    }
-
-    void setMotion(int t) {
-        if (focus == Focus::motion && t == motionTab)
-            return;
-        motionTab = t;
-        focus = Focus::motion;
-        if (onFocusChanged)
-            onFocusChanged();
-    }
+    int sourcePage(int source) const override;
 };
 
 } // namespace dt::ui
