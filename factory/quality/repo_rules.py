@@ -1053,20 +1053,21 @@ def host_parameter_gaps(slugs: Iterable[str], files: Collection[str], root: Path
                 gaps.append(f"{slug}: first 8 parameters are {first8}, expected {expected_macros}")
             elif not all(p.get("automatable") is True for p in params[:8]):
                 gaps.append(f"{slug}: macros 1-8 must all be automatable")
-        param_cpps = [path for path in sorted(files) if path.startswith(prefix) and Path(path).name == "Parameters.cpp"
-                      and (root / path).is_file()]
-        if not param_cpps:
-            gaps.append(f"{slug}: no Parameters.cpp found")
-        else:
-            for path in param_cpps:
-                code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
-                match = re.search(r"\bhba::host::makeParameterLayout\s*\(", code)
-                if not match:
-                    gaps.append(f"{path}: does not call hba::host::makeParameterLayout")
-                    continue
-                args = _call_arguments(code, match.end() - 1)
-                if len(args) < 4 or args[3] == "nullptr" or re.fullmatch(r"\d+", args[3]):
-                    gaps.append(f"{path}: makeParameterLayout must pass a parseValue function for host-typed values")
+        sources = [path for path in sorted(files) if path.startswith(prefix) and path.endswith(".cpp")
+                   and "/tests/" not in path and (root / path).is_file()]
+        calls: list[tuple[str, list[str]]] = []
+        for path in sources:
+            code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+            for match in re.finditer(r"\bhba::host::makeParameterLayout\s*\(", code):
+                calls.append((path, _call_arguments(code, match.end() - 1)))
+        if not calls:
+            gaps.append(f"{slug}: no plug-in source calls hba::host::makeParameterLayout")
+        for path, args in calls:
+            # The table's own form, makeParameterLayout(specs), reads typed values through the table's parseValueText.
+            if len(args) == 1:
+                continue
+            if len(args) < 4 or args[3] == "nullptr" or re.fullmatch(r"\d+", args[3]):
+                gaps.append(f"{path}: makeParameterLayout must pass a parseValue function for host-typed values")
         tests = [path for path in sorted(files) if path.startswith(f"{prefix}tests/") and path.endswith(".cpp")
                  and (root / path).is_file()]
         joined = "\n".join(strip_c((root / path).read_text(encoding="utf-8", errors="replace")) for path in tests)

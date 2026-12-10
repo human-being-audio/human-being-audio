@@ -11,13 +11,13 @@
 namespace co {
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-                         .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "Coriolis", makeParameterLayout()),
+    : StudioProcessor(BusesProperties()
+                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
+      state(*this, nullptr, "Coriolis", hba::host::makeParameterLayout(kParams)),
       curves(state, defaultModCurves(), juce::Identifier("CoriolisModCurves"), true), modulation(state),
-      presets(state, curves, modulation), values_(state) {}
+      presets(state, curves, modulation), values_(state, kParams) {}
 
 PluginProcessor::~PluginProcessor() = default;
 
@@ -161,17 +161,13 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto session = state.copyState();
-    learn_.save(session);
-    if (const auto xml = session.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
+    auto session = readSession(data, size);
+    if (!session.isValid())
         return;
-    auto session = juce::ValueTree::fromXml(*xml);
     state.replaceState(session);
     learn_.restore(state.state);
     curves.reloadFromState();

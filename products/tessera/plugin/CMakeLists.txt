@@ -25,8 +25,6 @@ juce_add_binary_data(TesseraPresets HEADER_NAME TesseraPresetsData.h NAMESPACE T
 target_sources(Tessera PRIVATE
     src/Bouncer.cpp
     src/Bouncer.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp

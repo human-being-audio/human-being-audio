@@ -11,15 +11,15 @@
 namespace rc {
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-                         .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "Recoil", makeParameterLayout()),
+    : StudioProcessor(BusesProperties()
+                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
+      state(*this, nullptr, "Recoil", hba::host::makeParameterLayout(kParams)),
       curves(state, defaultModCurves(), juce::Identifier("RecoilModCurves"), true), modulation(state),
       presets(state, curves, modulation),
       samples([this](const UserSample& s) { engine_.setUserSample(s); }, [this] { engine_.clearUserSample(); }),
-      values_(state) {}
+      values_(state, kParams) {}
 
 PluginProcessor::~PluginProcessor() = default;
 
@@ -172,7 +172,6 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginE
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     auto tree = state.copyState();
-    learn_.save(tree);
     samples.appendState(tree);
     if (currentParams().flag(ParamId::freeze)) {
         UserSample frozen;
@@ -184,15 +183,13 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
                 SampleStore::appendSampleNode(tree, "RecoilFrozenLive", pendingFrozenLive_);
         }
     }
-    if (const auto xml = tree.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(std::move(tree), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
+    auto session = readSession(data, size);
+    if (!session.isValid())
         return;
-    auto session = juce::ValueTree::fromXml(*xml);
     UserSample restoredSample;
     const bool sampleOk = SampleStore::decodeState(session, restoredSample);
     UserSample restoredFrozen;

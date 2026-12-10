@@ -8,8 +8,11 @@
 
 #include <array>
 #include <atomic>
+#include <concepts>
 #include <cstddef>
 #include <memory>
+#include <optional>
+#include <ranges>
 #include <string_view>
 
 namespace hba::host {
@@ -92,6 +95,31 @@ makeParameterLayout(const SpecRangeT& specs, MakeRangeFn&& makeRange, FormatFn&&
                     int parameterVersion = 1) {
     return makeParameterLayout(specs, std::forward<MakeRangeFn>(makeRange), std::forward<FormatFn>(formatValue),
                                nullptr, parameterVersion);
+}
+
+// A product's parameter table as the host's parameters, through the table's own functions, found beside its
+// ParamSpec: fromNormalised and toNormalised its 0..1, formatValue its text and parseValueText typed values. A host
+// shows and reads what the editor does ("2.4k", "-3 dB").
+template <typename SpecRangeT>
+inline juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout(const SpecRangeT& specs) {
+    using Spec = std::ranges::range_value_t<SpecRangeT>;
+    static_assert(
+        requires(const Spec& spec, float value, std::string_view text) {
+            { fromNormalised(spec, value) } -> std::convertible_to<float>;
+            { toNormalised(spec, value) } -> std::convertible_to<float>;
+            formatValue(spec, value);
+            { parseValueText(spec, text) } -> std::convertible_to<std::optional<float>>;
+        }, "Give the product's ParamSpec fromNormalised, toNormalised, formatValue and parseValueText in its own "
+           "namespace, or pass the table's functions to the makeParameterLayout overload that takes them.");
+    return makeParameterLayout(
+        specs,
+        [](const Spec& spec) {
+            return juce::NormalisableRange<float>(
+                spec.min, spec.max, [spec](float, float, float norm) { return fromNormalised(spec, norm); },
+                [spec](float, float, float real) { return toNormalised(spec, real); });
+        },
+        [](const Spec& spec, float real) { return formatValue(spec, real); },
+        [](const Spec& spec, std::string_view text) { return parseValueText(spec, text); });
 }
 
 // One parameter's value as the engine reads it, in its own units (a choice's index, a toggle's 0 or 1): the

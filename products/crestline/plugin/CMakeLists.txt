@@ -24,8 +24,6 @@ file(GLOB CR_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.jso
 juce_add_binary_data(CrestlinePresets HEADER_NAME CrestlinePresetsData.h NAMESPACE CrestlinePresetsData SOURCES ${CR_PRESET_FILES})
 
 target_sources(Crestline PRIVATE
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp

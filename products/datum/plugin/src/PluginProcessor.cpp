@@ -18,10 +18,10 @@ const juce::String kQualityId{"quality"};
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(hba::host::withSynthAndSidechainBuses(BusesProperties())),
-      state(*this, nullptr, "Datum", makeParameterLayout()), values_(state), stateStore(state),
-      clickStore([this](const ClickSample& s) { engine_.publishClickSample(s); },
-                 [this] { engine_.clearClickSample(); }),
+    : StudioProcessor(hba::host::withSynthAndSidechainBuses(BusesProperties())),
+      state(*this, nullptr, "Datum", hba::host::makeParameterLayout(kParamSpecs)), values_(state, kParamSpecs),
+      stateStore(state), clickStore([this](const ClickSample& s) { engine_.publishClickSample(s); },
+                                    [this] { engine_.clearClickSample(); }),
       presets(state, stateStore) {
     state.addParameterListener(kQualityId, this);
 }
@@ -172,16 +172,13 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginE
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     auto session = state.copyState();
     clickStore.appendState(session);
-    learn_.save(session);
-    if (const auto xml = session.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(std::move(session), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
+    auto session = readSession(data, size);
+    if (!session.isValid())
         return;
-    auto session = juce::ValueTree::fromXml(*xml);
     // A Datum 1.x session carries its parameters to 2.0's meaning first, and every parameter the session
     // does not have starts from its default (not from what this instance had).
     StateStore::migrateLegacySession(session);

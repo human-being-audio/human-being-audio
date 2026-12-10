@@ -14,11 +14,11 @@ const juce::String kQualityId{"quality"};
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Bench", makeParameterLayout()), values_(state), curves(state, defaultModCurves()),
-      matrix(state), presets(state, curves, matrix) {
+    : StudioProcessor(BusesProperties()
+                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      state(*this, nullptr, "Bench", hba::host::makeParameterLayout(kParams)), values_(state, kParams),
+      curves(state, defaultModCurves()), matrix(state), presets(state, curves, matrix) {
     state.addParameterListener(kQualityId, this);
     renderQuality.onChange = [this] { exporter.invalidate(); };
     if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
@@ -258,33 +258,28 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto copy = state.copyState();
-    learn_.save(copy);
-    if (auto xml = copy.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    if (auto xml = getXmlFromBinary(data, size)) {
-        if (xml->hasTagName(state.state.getType())) {
-            auto tree = juce::ValueTree::fromXml(*xml);
+    auto tree = readSession(data, size);
+    if (!tree.isValid())
+        return;
 
-            suppressParamPrepare_.store(true, std::memory_order_release);
-            state.replaceState(tree);
-            learn_.restore(tree);
-            suppressParamPrepare_.store(false, std::memory_order_release);
+    suppressParamPrepare_.store(true, std::memory_order_release);
+    state.replaceState(tree);
+    learn_.restore(tree);
+    suppressParamPrepare_.store(false, std::memory_order_release);
 
-            curves.reloadFromState();
-            matrix.reloadFromState();
+    curves.reloadFromState();
+    matrix.reloadFromState();
 
-            pendingPrepare_.store(true, std::memory_order_release);
-            pendingStateRestore_.store(true, std::memory_order_release);
+    pendingPrepare_.store(true, std::memory_order_release);
+    pendingStateRestore_.store(true, std::memory_order_release);
 
-            auto* mm = juce::MessageManager::getInstanceWithoutCreating();
-            if (mm == nullptr || mm->isThisTheMessageThread())
-                servicePendingTasks();
-        }
-    }
+    auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+    if (mm == nullptr || mm->isThisTheMessageThread())
+        servicePendingTasks();
 }
 
 } // namespace bn

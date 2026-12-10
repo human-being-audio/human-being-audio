@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Presets.h"
 
-#include "Parameters.h"
+#include <hba/host/parameters.h>
 
 #include <CutlinePresetsData.h>
 
@@ -26,7 +26,7 @@ void PresetTraits::apply(Stores& stores, const Preset& preset) {
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         if (isPerformanceParam(static_cast<ParamId>(i)))
             continue;
-        if (auto* parameter = stores.state.getParameter(toJuce(kParams[i].key)))
+        if (auto* parameter = stores.state.getParameter(hba::host::toJuce(kParams[i].key)))
             parameter->setValueNotifyingHost(parameter->convertTo0to1(preset.params.values[i]));
     }
     stores.curves.setAll(preset.curves);
@@ -40,7 +40,7 @@ Preset PresetTraits::capture(const Stores& stores) {
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         if (isPerformanceParam(static_cast<ParamId>(i)))
             continue; // played, not saved: see isPerformanceParam
-        if (auto* parameter = stores.state.getParameter(toJuce(kParams[i].key)))
+        if (auto* parameter = stores.state.getParameter(hba::host::toJuce(kParams[i].key)))
             preset.params.values[i] = parameter->convertFrom0to1(parameter->getValue());
     }
     preset.curves = stores.curves.all();

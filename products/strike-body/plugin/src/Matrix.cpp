@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Matrix.h"
 
-#include "Parameters.h"
+#include <hba/host/parameters.h>
 #include "sb/preset.h"
 
 namespace sb {
@@ -15,7 +15,7 @@ Matrix::Matrix(juce::AudioProcessorValueTreeState& state) : state_(state) {}
 
 void Matrix::setRoutes(const ModRoutes& routes) {
     mailbox_.set(routes);
-    state_.state.setProperty(kRoutesProp, toJuce(serialiseRoutes(routes)), nullptr);
+    state_.state.setProperty(kRoutesProp, hba::host::toJuce(serialiseRoutes(routes)), nullptr);
 }
 
 MacroNames Matrix::macroNames() const {
@@ -31,7 +31,7 @@ MacroNames Matrix::macroNames() const {
 void Matrix::setMacroNames(const MacroNames& names) {
     juce::StringArray lines;
     for (const auto& name : names)
-        lines.add(toJuce(name).removeCharacters("\r\n"));
+        lines.add(hba::host::toJuce(name).removeCharacters("\r\n"));
     state_.state.setProperty(kMacroNamesProp, lines.joinIntoString("\n"), nullptr);
 }
 
