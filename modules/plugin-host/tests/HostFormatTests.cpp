@@ -143,10 +143,6 @@ TEST_CASE("The host sees the eight macros first and at most 64 automatable param
          "non-automatable (ParamSpec::automatable)");
     CHECK(automatable <= 64);
 
-    const bool hasMacros = std::any_of(parameters.begin(), parameters.end(),
-                                       [](auto* parameter) { return parameterId(parameter) == "macro1"; });
-    if (!hasMacros)
-        return;
     REQUIRE(parameters.size() >= 8);
     for (int k = 0; k < 8; ++k) {
         INFO("macro" << k + 1 << " is the host's parameter " << k + 1
