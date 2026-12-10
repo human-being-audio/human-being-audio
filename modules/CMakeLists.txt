@@ -47,6 +47,7 @@ add_executable(hba_modules_tests
     core/tests/RenderQualityTests.cpp
     core/tests/ValueTextTests.cpp
     plugin-host/tests/CpuLoadTests.cpp
+    plugin-host/tests/DryDelayTests.cpp
     plugin-host/tests/LatestRenderTests.cpp
     plugin-host/tests/PeakMeterTests.cpp
     plugin-host/tests/PresetFilesTests.cpp

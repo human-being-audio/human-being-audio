@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/host/stereo_analysis.h>
+#include <hba/host/stereo_analysis_channel.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <numbers>
@@ -35,6 +37,48 @@ float loudestBandDb(double amplitudeLeft, double amplitudeRight, double bin, dou
     std::array<float, kBands> bands{};
     analyzer->computeSpectrum(0, 1, sampleRate, 0.0f, bands);
     return *std::ranges::max_element(bands);
+}
+
+struct Report {
+    float inPeakL = 0.0f, inPeakR = 0.0f, outPeakL = 0.0f, outPeakR = 0.0f;
+    float gainReductionDb = 0.0f;
+    float envLevel = 0.0f;
+};
+
+// The fields an effect's Visuals carries, each struct one product's set.
+struct SpectrumVisuals {
+    static constexpr int kSpectrumBands = kBands;
+    Report engine{};
+    std::array<float, kBands> spectrumDb{};
+    float peakDbLeft = -100.0f, peakDbRight = -100.0f, inPeakDbLeft = -100.0f, inPeakDbRight = -100.0f;
+    float gainReductionDb = 0.0f;
+    int latencySamples = 0;
+};
+
+struct InputSpectrumVisuals {
+    static constexpr int kSpectrumBands = kBands;
+    Report engine{};
+    std::array<float, kBands> inputSpectrumDb{};
+    std::array<float, 4> envHistory{};
+    float peakDbLeft = -100.0f, peakDbRight = -100.0f, inPeakDbLeft = -100.0f, inPeakDbRight = -100.0f;
+    float gainReductionDb = 0.0f;
+};
+
+struct MeterVisuals {
+    Report engine{};
+    float peakDbLeft = -100.0f, peakDbRight = -100.0f;
+    float gainReductionDb = 0.0f;
+};
+
+float db(float linear) { return 20.0f * std::log10(linear); }
+
+Report peaks(float inLeft, float inRight, float outLeft, float outRight) {
+    Report report;
+    report.inPeakL = inLeft;
+    report.inPeakR = inRight;
+    report.outPeakL = outLeft;
+    report.outPeakR = outRight;
+    return report;
 }
 
 } // namespace
@@ -76,4 +120,87 @@ TEST_CASE("An analyzer too small to draw a spectrum still meters", "[analysis]")
     meterOnly.updatePeakMeters(peakLeft, peakRight, 0.0f, leftDb, rightDb);
     CHECK(leftDb == Catch::Approx(-6.0206).margin(0.001));
     CHECK(rightDb == Catch::Approx(-12.0412).margin(0.001));
+}
+
+TEST_CASE("The channel meters both sides, draws the output and passes the engine's report on", "[analysis]") {
+    using Channel = hba::host::StereoAnalysisChannel<SpectrumVisuals, hba::host::SpectrumOf::output>;
+    auto channel = std::make_unique<Channel>();
+    std::vector<float> in(4096), out(4096);
+    for (std::size_t i = 0; i < in.size(); ++i) {
+        const double phase = 2.0 * std::numbers::pi * 1000.0 * static_cast<double>(i) / 48000.0;
+        in[i] = static_cast<float>(0.5 * std::sin(phase));
+        out[i] = static_cast<float>(0.25 * std::sin(phase));
+    }
+    channel->setSampleRate(48000.0);
+    channel->setLatency(64);
+    channel->push(in.data(), in.data(), out.data(), out.data(), 4096);
+    Report report;
+    report.gainReductionDb = 3.0f;
+    channel->setTelemetry(report);
+
+    SpectrumVisuals visuals;
+    channel->update(visuals, 0.016f);
+    CHECK(visuals.inPeakDbLeft == Catch::Approx(db(0.5f)).margin(0.01));
+    CHECK(visuals.inPeakDbRight == Catch::Approx(db(0.5f)).margin(0.01));
+    CHECK(visuals.peakDbLeft == Catch::Approx(db(0.25f)).margin(0.01));
+    CHECK(*std::ranges::max_element(visuals.spectrumDb) == Catch::Approx(db(0.25f)).margin(1.5));
+    CHECK(visuals.gainReductionDb == 3.0f);
+    CHECK(visuals.engine.gainReductionDb == 3.0f);
+    CHECK(visuals.latencySamples == 64);
+
+    channel->update(visuals, 0.5f);
+    CHECK(visuals.peakDbLeft == Catch::Approx(db(0.25f) - 15.0f).margin(0.01));
+}
+
+TEST_CASE("A meter read from the report holds the largest peak since the last frame", "[analysis]") {
+    using Channel = hba::host::StereoAnalysisChannel<MeterVisuals, hba::host::SpectrumOf::none,
+                                                     hba::host::MeterSource::none, hba::host::MeterSource::telemetry>;
+    Channel channel;
+    channel.setTelemetry(peaks(0.0f, 0.0f, 0.8f, 0.5f));
+    channel.setTelemetry(peaks(0.0f, 0.0f, 0.1f, 0.1f));
+    MeterVisuals visuals;
+    channel.update(visuals, 0.0f);
+    CHECK(visuals.peakDbLeft == Catch::Approx(db(0.8f)).margin(0.001));
+    CHECK(visuals.peakDbRight == Catch::Approx(db(0.5f)).margin(0.001));
+    CHECK(visuals.engine.outPeakL == 0.1f);
+}
+
+TEST_CASE("An input metered from the report ignores the samples, which draw its spectrum", "[analysis]") {
+    using Channel = hba::host::StereoAnalysisChannel<InputSpectrumVisuals, hba::host::SpectrumOf::input,
+                                                     hba::host::MeterSource::telemetry>;
+    auto channel = std::make_unique<Channel>();
+    const std::vector<float> loud(256, 0.9f), quiet(256, 0.1f);
+    channel->push(loud.data(), loud.data(), quiet.data(), quiet.data(), 256);
+    Report report = peaks(0.5f, 0.25f, 0.0f, 0.0f);
+    report.envLevel = 0.7f;
+    channel->setTelemetry(report);
+    InputSpectrumVisuals visuals;
+    channel->update(visuals, 0.0f);
+    CHECK(visuals.inPeakDbLeft == Catch::Approx(db(0.5f)).margin(0.001));
+    CHECK(visuals.inPeakDbRight == Catch::Approx(db(0.25f)).margin(0.001));
+    CHECK(visuals.peakDbLeft == Catch::Approx(db(0.1f)).margin(0.001));
+    CHECK(*std::ranges::max_element(visuals.inputSpectrumDb) > -100.0f);
+    CHECK(visuals.envHistory == std::array<float, 4>{0.0f, 0.0f, 0.0f, 0.7f});
+}
+
+TEST_CASE("A capture of the input leaves its peaks to the meter", "[analysis]") {
+    using Channel = hba::host::StereoAnalysisChannel<InputSpectrumVisuals, hba::host::SpectrumOf::input>;
+    auto channel = std::make_unique<Channel>();
+    std::vector<float> left(8, 0.0f), right(8, 0.0f);
+    left[3] = 0.5f;
+    right[5] = -0.25f;
+    channel->setSampleRate(44100.0);
+    channel->push(left.data(), right.data(), left.data(), right.data(), 8);
+    std::vector<float> captured;
+    double sampleRate = 0.0;
+    channel->snapshotInput(captured, sampleRate);
+    CHECK(sampleRate == 44100.0);
+    REQUIRE(captured.size() == 1u << 15);
+    CHECK(captured[captured.size() - 5] == 0.25f);
+    CHECK(captured[captured.size() - 3] == -0.125f);
+
+    InputSpectrumVisuals visuals;
+    channel->update(visuals, 0.0f);
+    CHECK(visuals.inPeakDbLeft == Catch::Approx(db(0.5f)).margin(0.001));
+    CHECK(visuals.inPeakDbRight == Catch::Approx(db(0.25f)).margin(0.001));
 }

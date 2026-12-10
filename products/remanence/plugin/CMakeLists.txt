@@ -24,8 +24,6 @@ file(GLOB RM_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.jso
 juce_add_binary_data(RemanencePresets HEADER_NAME RemanencePresetsData.h NAMESPACE RemanencePresetsData SOURCES ${RM_PRESET_FILES})
 
 target_sources(Remanence PRIVATE
-    src/Analysis.cpp
-    src/Analysis.h
     src/Parameters.cpp
     src/Parameters.h
     src/PluginEditor.cpp
