@@ -3,55 +3,38 @@
 
 #include "RouteStore.h"
 #include "ts/preset.h"
-#include "ts/ui/model.h"
 
 #include <hba/host/curve_store.h>
-#include <hba/host/preset_save.h>
-#include <juce_audio_processors/juce_audio_processors.h>
-#include <juce_gui_basics/juce_gui_basics.h>
+#include <hba/host/studio_preset_bank.h>
 
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace ts {
 
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-class Presets {
-  public:
-    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, RouteStore& modulation);
+struct PresetTraits {
+    using Preset = ts::Preset;
+    struct Stores {
+        juce::AudioProcessorValueTreeState& state;
+        CurveStore& curves;
+        RouteStore& routes;
+    };
+    static constexpr const char* nameProperty = "TesseraPresetName";
+    static constexpr std::string_view opening = "";
+    static constexpr auto order = hba::host::PresetOrder::byFile;
 
-    static juce::File userDirectory();
-    static std::optional<Preset> parseUser(std::string_view json);
-
-    std::vector<ui::PresetInfo> entries() const;
-    std::string currentName() const { return currentName_; }
-    bool presetAt(int index, Preset& out) const {
-        if (index < 0 || index >= static_cast<int>(presets_.size()))
-            return false;
-        out = presets_[static_cast<std::size_t>(index)];
-        return true;
-    }
-    void setCurrentName(std::string name);
-
-    void load(int index);
-    void step(int delta);
-    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
-    void reloadFromState();
-    void scanPresets();
-
-  private:
-    void syncIndexFromName();
-    void applyPreset(const Preset& data, int index);
-
-    juce::AudioProcessorValueTreeState& state_;
-    CurveStore& curves_;
-    RouteStore& modulation_;
-    std::vector<Preset> presets_;
-    std::string currentName_;
-    int currentIndex_ = 0;
+    static hba::host::FactoryPresets factory();
+    static int categoryRank(const std::string& category);
+    static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
+    static std::string serialise(const Preset& preset) { return serializePreset(preset); }
+    // Its parameters (not Quality or the touch pad), curves, routes and macro names.
+    static void apply(Stores& stores, const Preset& preset);
+    static Preset capture(const Stores& stores);
 };
+
+using Presets = hba::host::StudioPresetBank<PresetTraits>;
 
 } // namespace ts

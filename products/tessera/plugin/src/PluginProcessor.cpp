@@ -239,7 +239,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     curves.reloadFromState();
     modulation.reloadFromState();
     samples.reloadFromState();
-    presets.reloadFromState();
     history = {};
     bouncer.invalidate();
     if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
