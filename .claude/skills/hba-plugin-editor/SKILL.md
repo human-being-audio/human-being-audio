@@ -107,7 +107,7 @@ Most of the bugs the reviews caught were here. Read `references/host.md` before 
 - **Draw what the engine does, not what you assume — and prove it.** Read the DSP before drawing a curve: the
   first Tract Form pictures had a crossover with one high-pass where the engine runs two, and a phase backwards.
   Move the formula into core and call it from both sides, draw a bilinear (TPT) filter at
-  `hba::dsp::probe::bilinearRatio` so the picture is the digital response up to Nyquist, and add a truth test
+  `hba::dsp::response::bilinearRatio` so the picture is the digital response up to Nyquist, and add a truth test
   that measures the engine's own filter or shaper with `hba::dsp::probe` against what is drawn.
 - **A picture follows everything it draws.** If it draws a modulated parameter it has no handle for, it must
   redraw while a note sounds — otherwise it freezes under modulation, which no still screenshot shows.

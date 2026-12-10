@@ -22,22 +22,6 @@ namespace edit = hba::ui::edit;
 using hba::dsp::MapCurve;
 using hba::dsp::Segment;
 
-hba::dsp::Curve toCurve(const MapCurve& map) {
-    hba::dsp::Curve curve;
-    curve.count = std::clamp(map.count, 0, hba::dsp::kMaxMapPoints);
-    for (int i = 0; i < curve.count; ++i)
-        curve.points[static_cast<std::size_t>(i)] = map.points[static_cast<std::size_t>(i)];
-    return curve;
-}
-
-MapCurve toMap(const hba::dsp::Curve& curve) {
-    MapCurve map;
-    map.count = std::clamp(curve.count, 0, hba::dsp::kMaxMapPoints);
-    for (int i = 0; i < map.count; ++i)
-        map.points[static_cast<std::size_t>(i)] = curve.points[static_cast<std::size_t>(i)];
-    return map;
-}
-
 // A response drawn back to a straight line is no response: store it empty, so it leaves no trace in the
 // preset and no undo step.
 MapCurve tidy(const MapCurve& map, bool bipolar) {
@@ -86,10 +70,7 @@ constexpr float kCellW = 64.0f, kCellH = 54.0f, kCellGap = 6.0f;
 
 class MappingEditor final : public Panel {
   public:
-    explicit MappingEditor(Context& ctx) : Panel(ctx) {
-        gesture_.setValueDivisions(8);
-        gesture_.setPeriodic(false); // a response holds its ends; nothing wraps round
-    }
+    explicit MappingEditor(Context& ctx) : Panel(ctx) { gesture_.setValueDivisions(8); }
 
     void tick() override {
         if (!isDrawing())
@@ -371,7 +352,7 @@ class MappingEditor final : public Panel {
             return;
         }
         if (h == kHoverPlot) {
-            edit_ = toCurve(route.map.empty() ? hba::dsp::straightMap(bipolar) : route.map);
+            edit_ = route.map.empty() ? hba::dsp::straightMap(bipolar) : route.map;
             before_ = edit_;
             // The second click of a double-click on empty space would remove the point its first click
             // just added: keep it.
@@ -389,7 +370,7 @@ class MappingEditor final : public Panel {
                                                 e.isShiftDown(), reach);
             if (!changed && !gesture_.active())
                 return;
-            if (!fits(edit_)) { // full, or down to its last two points
+            if (!fits(edit_)) { // a response keeps two points at least
                 edit_ = before_;
                 gesture_.release(edit_, innerArea(), true);
                 return;
@@ -541,24 +522,22 @@ class MappingEditor final : public Panel {
 
     MapCurve activeMap(const Route& route, bool bipolar) const {
         if (drag_ == Drag::plot)
-            return toMap(edit_);
+            return edit_;
         return route.map.empty() ? hba::dsp::straightMap(bipolar) : route.map;
     }
 
-    static bool fits(const hba::dsp::Curve& curve) {
-        return curve.count >= 2 && curve.count <= hba::dsp::kMaxMapPoints;
-    }
+    static bool fits(const MapCurve& map) { return map.count >= 2; }
 
     void apply(int slot) {
         Route next = context_.model.route(slot);
-        next.map = tidy(toMap(edit_), bipolarSource(context_.model, next.source));
+        next.map = tidy(edit_, bipolarSource(context_.model, next.source));
         context_.model.setRoute(slot, next);
         written_ = context_.model.route(slot);
     }
 
     void finish() {
         if (gesture_.active()) {
-            hba::dsp::Curve scratch = edit_; // let go without adding the point a clicked line would add
+            MapCurve scratch = edit_; // let go without adding the point a clicked line would add
             gesture_.release(scratch, innerArea(), true);
         }
         if (drag_ == Drag::none)
@@ -688,7 +667,7 @@ class MappingEditor final : public Panel {
     void pointMenu(int slot, visage::Point at) {
         const Route held = context_.model.route(slot);
         const bool bipolar = bipolarSource(context_.model, held.source);
-        const hba::dsp::Curve curve = toCurve(held.map.empty() ? hba::dsp::straightMap(bipolar) : held.map);
+        const MapCurve curve = held.map.empty() ? hba::dsp::straightMap(bipolar) : held.map;
         const int point = edit::pickPoint(curve, innerArea(), {at.x, at.y}, px(9.0f));
         if (point < 0) {
             routeMenu(slot);
@@ -772,7 +751,7 @@ class MappingEditor final : public Panel {
     }
 
     edit::Gesture gesture_{};
-    hba::dsp::Curve edit_{}, before_{};
+    MapCurve edit_{}, before_{};
     Route written_{};
     int addedPoint_ = -1; // the point the last single click added (a double-click keeps it)
     int shownSource_ = kNoSource, shownSlot_ = -1;

@@ -7,7 +7,6 @@
 #include <hba/kit/library.h>
 #include <hba/kit/macros.h>
 #include <hba/kit/page.h>
-#include <hba/ui/top_bar.h>
 
 #include <array>
 #include <cmath>
@@ -58,7 +57,6 @@ hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> show
     config.showAbout = std::move(showAbout);
     config.toggleLibrary = [&context] { context.toggleLibrary(); };
     config.libraryOpen = [&context] { return context.focus == Focus::library; };
-    config.presetMenu = [&context](visage::Frame& anchor) { hba::ui::showStudioPresetMenu(context.model, &anchor); };
     // The output after the ceiling (sample peaks), and the ceiling's own gain reduction.
     config.meter = [&context] {
         const auto& v = context.model.visuals();

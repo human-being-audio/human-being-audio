@@ -58,7 +58,6 @@ target_link_libraries(Lineage
         LineagePresets
         juce::juce_audio_formats
         juce::juce_audio_utils
-        juce::juce_dsp
     PUBLIC
         hba_plugin_host_headers
         ln_core

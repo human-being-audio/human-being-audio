@@ -7,7 +7,6 @@
 #pragma once
 
 #include <hba/kit/model.h>
-#include <hba/ui/accessible_controls.h>
 
 #include "cl/curve.h"
 #include "cl/engine.h"
@@ -79,7 +78,7 @@ struct Visuals : VisualsState {
 enum class ExportKind : std::uint8_t { midi, wav };
 enum class ExportState : std::uint8_t { idle, ready, failed };
 
-class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
+class Model : public hba::kit::Model {
   public:
     ~Model() override = default;
     using hba::kit::Model::begin;

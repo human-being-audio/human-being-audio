@@ -5,7 +5,6 @@
 #pragma once
 
 #include <hba/kit/model.h>
-#include <hba/ui/accessible_controls.h>
 
 #include "lc/bar_history.h"
 #include "lc/modulation.h"
@@ -23,7 +22,7 @@ namespace lc::ui {
 
 using PresetEntry = hba::kit::PresetInfo;
 
-class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
+class Model : public hba::kit::Model {
   public:
     ~Model() override = default;
     using hba::kit::Model::begin;

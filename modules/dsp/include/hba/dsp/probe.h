@@ -8,17 +8,19 @@
 // For tests and offline tools: it runs the process for (settle + measure) samples per call.
 #pragma once
 
+#include <hba/dsp/control.h>
+#include <hba/dsp/nonblocking.h>
+#include <hba/dsp/stft.h>
+
 #include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstddef>
 #include <limits>
-#include <utility>
+#include <memory>
 #include <vector>
 
 namespace hba::dsp::probe {
-
-inline constexpr double kPi = 3.14159265358979323846;
 
 // The complex response (gain and phase) of `process` at `hz`. `process` takes one sample and returns
 // one; it must be linear and time-invariant while measured (a filter, a delay, a crossover band).
@@ -72,46 +74,31 @@ std::complex<double> spectrumAt(const Sample* samples, std::size_t count, double
 }
 
 // How much of a steady tone's power lies off the harmonics of `f0`, in dB against the power on them: the aliases a
-// saturating stage folds back below Nyquist (and any noise). The record's first power-of-two samples are windowed
-// (4-term Blackman-Harris, sidelobes 92 dB down) and transformed; the bins within `halfWidth` of each harmonic count
-// as harmonic, and only the band from 20 Hz to `topHz` counts at all: above 20 kHz lies the decimators' own
-// transition band, which every oversampling factor leaves the same. Lower is cleaner. Pick an `f0` the sample rate
-// is not a small multiple of, so the folded partials fall between the harmonics. NaN, which fails any comparison,
-// for a record too short to measure or one with nothing on the harmonics: a silent take is not a clean one.
+// saturating stage folds back below Nyquist (and any noise). The record's first power-of-two samples, at most 65536,
+// are windowed (4-term Blackman-Harris, sidelobes 92 dB down) and transformed; the bins within `halfWidth` of each
+// harmonic count as harmonic, and only the band from 20 Hz to `topHz` counts at all: above 20 kHz lies the
+// decimators' own transition band, which every oversampling factor leaves the same. Lower is cleaner. Pick an `f0`
+// the sample rate is not a small multiple of, so the folded partials fall between the harmonics. NaN, which fails any
+// comparison, for a record too short to measure or one with nothing on the harmonics: a silent take is not a clean
+// one.
 template <class Sample>
 double inharmonicDb(const Sample* samples, std::size_t count, double f0, double sampleRate, int halfWidth = 8,
                     double topHz = 20000.0) {
+    using Fft = RealFft<65536>;
     std::size_t n = 1;
-    while (n * 2 <= count)
+    while (n * 2 <= std::min(count, static_cast<std::size_t>(Fft::kMaxSize)))
         n *= 2;
     if (n < 1024 || f0 <= 0.0)
         return std::numeric_limits<double>::quiet_NaN();
-    std::vector<std::complex<double>> x(n);
+    const auto fft = std::make_unique<Fft>();
+    fft->prepare(static_cast<int>(n));
+    std::vector<float> re(n), im(n, 0.0f);
     for (std::size_t i = 0; i < n; ++i) {
         const double t = 2.0 * kPi * static_cast<double>(i) / static_cast<double>(n);
         const double w = 0.35875 - 0.48829 * std::cos(t) + 0.14128 * std::cos(2.0 * t) - 0.01168 * std::cos(3.0 * t);
-        x[i] = static_cast<double>(samples[i]) * w;
+        re[i] = static_cast<float>(static_cast<double>(samples[i]) * w);
     }
-    for (std::size_t i = 1, j = 0; i < n; ++i) { // bit reversal
-        std::size_t bit = n >> 1;
-        for (; (j & bit) != 0; bit >>= 1)
-            j ^= bit;
-        j ^= bit;
-        if (i < j)
-            std::swap(x[i], x[j]);
-    }
-    for (std::size_t len = 2; len <= n; len <<= 1) {
-        const std::complex<double> step = std::polar(1.0, -2.0 * kPi / static_cast<double>(len));
-        for (std::size_t start = 0; start < n; start += len) {
-            std::complex<double> w{1.0, 0.0};
-            for (std::size_t k = 0; k < len / 2; ++k) {
-                const auto a = x[start + k], b = x[start + k + len / 2] * w;
-                x[start + k] = a + b;
-                x[start + k + len / 2] = a - b;
-                w *= step;
-            }
-        }
-    }
+    fft->transformComplex(re.data(), im.data(), false);
     const double binHz = sampleRate / static_cast<double>(n);
     std::vector<bool> harmonic(n / 2 + 1, false);
     for (double h = f0; h < 0.5 * sampleRate; h += f0) {
@@ -122,20 +109,14 @@ double inharmonicDb(const Sample* samples, std::size_t count, double f0, double 
     }
     double on = 0.0, off = 0.0;
     const auto top = std::min(n / 2, static_cast<std::size_t>(std::max(0.0, std::floor(topHz / binHz))));
-    for (std::size_t b = static_cast<std::size_t>(std::ceil(20.0 / binHz)); b <= top; ++b)
-        (harmonic[b] ? on : off) += std::norm(x[b]);
+    for (std::size_t b = static_cast<std::size_t>(std::ceil(20.0 / binHz)); b <= top; ++b) {
+        const double power = static_cast<double>(re[b]) * re[b] + static_cast<double>(im[b]) * im[b];
+        (harmonic[b] ? on : off) += power;
+    }
     // About a tone at -150 dBFS: one at -120 dBFS sums to a thousand times this.
     if (!(on > 1.0e-12 * static_cast<double>(n)))
         return std::numeric_limits<double>::quiet_NaN();
     return 10.0 * std::log10(std::max(off, 1.0e-30) / on);
-}
-
-// Where an analogue prototype must be read so it equals a bilinear (TPT) filter exactly: the digital
-// filter at `hz` is the prototype at this ratio to its cutoff (both pre-warped by tan). A picture that
-// draws prototype(bilinearRatio(...)) draws what the filter plays, Nyquist included.
-inline double bilinearRatio(double hz, double cutoff, double sampleRate) {
-    const double nyquistGuard = 0.4999999 * sampleRate;
-    return std::tan(kPi * std::min(hz, nyquistGuard) / sampleRate) / std::tan(kPi * cutoff / sampleRate);
 }
 
 } // namespace hba::dsp::probe

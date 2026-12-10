@@ -12,7 +12,7 @@
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/svf.h>
-#include <hba/dsp/svf_response.h>
+#include <hba/dsp/tilt.h>
 
 #include <algorithm>
 #include <cmath>
@@ -47,7 +47,7 @@ class TapeToneStage {
             bumpCoefs_ = hba::dsp::BiquadCoefs::peak(headBumpHz(speed), 1.35, bumpDb, sr_);
         const double gapHz = effectiveGapCutoffHz(speed, gapLoss01, wear01);
         gapCoefs_ = hba::dsp::SvfCoefs::make(gapHz, 0.7071067811865475, sr_);
-        tiltCoefs_ = hba::dsp::response::TiltCoefs::make(std::clamp(tiltDb, -12.0, 12.0), sr_);
+        tiltCoefs_ = hba::dsp::TiltCoefs::make(std::clamp(tiltDb, -12.0, 12.0), sr_);
         tiltActive_ = std::abs(tiltDb) > 1.0e-4;
     }
 
@@ -80,8 +80,8 @@ class TapeToneStage {
     hba::dsp::BiquadState bumpL_{}, bumpR_{};
     hba::dsp::SvfCoefs gapCoefs_{};
     hba::dsp::SvfState gapL_{}, gapR_{};
-    hba::dsp::response::TiltCoefs tiltCoefs_{};
-    hba::dsp::response::TiltState tiltL_{}, tiltR_{};
+    hba::dsp::TiltCoefs tiltCoefs_{};
+    hba::dsp::TiltState tiltL_{}, tiltR_{};
 };
 
 // Power-of-two circular delay buffer with 4-point Catmull-Rom cubic Hermite interpolation.

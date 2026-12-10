@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The curve editor's editing logic (the shared hba::ui::edit gestures the kit's curve editor uses),
-// without a window: picking, snapping, bending and the press-drag-release gestures on a curve. It needs
-// only hba_dsp, so the modules build compiles it without Visage.
+// without a window: picking, snapping, bending and the press-drag-release gestures on a curve and on a route's
+// response. It needs only hba_dsp, so the modules build compiles it without Visage.
 #include <hba/dsp/curve.h>
 #include <hba/ui/movement_edit.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+using hba::dsp::addMapPoint;
 using hba::dsp::addPoint;
 using hba::dsp::Curve;
 using hba::dsp::CurvePoint;
 using hba::dsp::evaluate;
+using hba::dsp::evaluateMap;
 using hba::dsp::kMaxCurvePoints;
+using hba::dsp::kMaxMapPoints;
+using hba::dsp::MapCurve;
 using hba::dsp::Segment;
 namespace curves = hba::dsp::curves;
 namespace edit = hba::ui::edit;
@@ -161,5 +165,63 @@ TEST_CASE("A full curve takes no more points") {
     edit::Gesture gesture;
     CHECK_FALSE(gesture.press(curve, kArea, at(0.51f, -0.9f), 1, true, kReach));
     CHECK(curve.count == kMaxCurvePoints);
+    CHECK_FALSE(gesture.active());
+}
+
+TEST_CASE("A response's last point drags all the way to 1, where a repeating curve's stops short") {
+    MapCurve map = hba::dsp::maps::make({{0.0f, -1.0f}, {0.75f, 1.0f}});
+    edit::Gesture gesture;
+    CHECK_FALSE(gesture.press(map, kArea, at(0.75f, 1.0f), 1, false, kReach));
+    REQUIRE(gesture.movingPoint() == 1);
+    CHECK(gesture.drag(map, kArea, at(1.0f, 0.5f), false));
+    CHECK(map.points[1].x == 1.0f);
+    CHECK(map.points[1].y == Approx(0.5f));
+    gesture.release(map, kArea, false);
+
+    Curve curve = curves::make({{0.0f, -1.0f}, {0.75f, 1.0f}});
+    gesture.press(curve, kArea, at(0.75f, 1.0f), 1, false, kReach);
+    gesture.drag(curve, kArea, at(1.0f, 0.5f), false);
+    CHECK(curve.points[1].x == Approx(0.9999f));
+}
+
+TEST_CASE("A point snapped onto a response's end is not added") {
+    MapCurve map = hba::dsp::straightMap(false);
+    edit::Gesture gesture;
+    // Beyond the end's handle, but snapping to the sixteenth the end sits on.
+    CHECK_FALSE(gesture.press(map, kArea, at(0.98f, -0.6f), 1, false, kReach));
+    CHECK(map.count == 2);
+    CHECK_FALSE(gesture.active());
+    // Free, it lands beside the end.
+    CHECK(gesture.press(map, kArea, at(0.98f, -0.6f), 1, true, kReach));
+    CHECK(map.count == 3);
+}
+
+TEST_CASE("A response bends only between its points") {
+    MapCurve map = hba::dsp::maps::make({{0.25f, -1.0f}, {0.75f, 1.0f}});
+    const float middle = evaluateMap(map, 0.5f);
+    // Before the first point and after the last the response holds flat: there is no line to bend there.
+    CHECK(edit::pickSegment(map, kArea, at(0.1f, -1.0f), kReach.line) == -1);
+    CHECK(edit::pickSegment(map, kArea, at(0.9f, 1.0f), kReach.line) == -1);
+    CHECK(edit::pickSegment(map, kArea, at(0.5f, middle), kReach.line) == 0);
+    edit::Gesture gesture;
+    MapCurve after = map;
+    CHECK(gesture.press(after, kArea, at(0.9f, 1.0f), 1, false, kReach));
+    CHECK(after.count == 3);
+    gesture.release(after, kArea, false);
+
+    CHECK_FALSE(gesture.press(map, kArea, at(0.5f, middle), 1, false, kReach));
+    CHECK(gesture.drag(map, kArea, at(0.5f, middle - 0.5f), false));
+    CHECK(map.points[0].tension > 0.0f);
+    CHECK(map.points[1].tension == 0.0f);
+}
+
+TEST_CASE("A full response takes no more points") {
+    MapCurve map;
+    for (int i = 0; i < kMaxMapPoints; ++i)
+        addMapPoint(map, {static_cast<float>(i) / (kMaxMapPoints - 1), 0.9f});
+    REQUIRE(map.count == kMaxMapPoints);
+    edit::Gesture gesture;
+    CHECK_FALSE(gesture.press(map, kArea, at(0.51f, -0.9f), 1, true, kReach));
+    CHECK(map.count == kMaxMapPoints);
     CHECK_FALSE(gesture.active());
 }

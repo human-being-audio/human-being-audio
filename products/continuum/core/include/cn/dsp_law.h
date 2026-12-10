@@ -19,16 +19,15 @@ namespace cn::law {
 inline constexpr double kPi = hba::dsp::kPi;
 inline constexpr double kTwoPi = hba::dsp::kTwoPi;
 
-// The SVF and tilt prototypes its filters play (hba/dsp/svf_response.h).
+// The SVFs and tilt its filters play, and their prototypes (hba/dsp/svf_response.h, hba/dsp/tilt.h).
+using hba::dsp::TiltCoefs;
+using hba::dsp::TiltState;
 using hba::dsp::response::bilinearRatio;
-using hba::dsp::response::kTiltPivotHz;
 using hba::dsp::response::svfBp;
 using hba::dsp::response::svfHp;
 using hba::dsp::response::svfLp;
 using hba::dsp::response::svfNotch;
-using hba::dsp::response::TiltCoefs;
 using hba::dsp::response::tiltResponse;
-using hba::dsp::response::TiltState;
 
 inline double clampSubSplitHz(double hz, double sampleRate) noexcept HBA_NONBLOCKING {
     const double sr = std::max(sampleRate, 8000.0);

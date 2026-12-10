@@ -56,7 +56,6 @@ target_link_libraries(Recoil
         rc_warnings
         RecoilPresets
         juce::juce_audio_utils
-        juce::juce_dsp
     PUBLIC
         hba_plugin_host_headers
         rc_core

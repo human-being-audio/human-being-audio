@@ -54,7 +54,6 @@ target_link_libraries(Diptych
         dp_warnings
         DiptychPresets
         juce::juce_audio_utils
-        juce::juce_dsp # hba::host::StereoAnalyzerBase (Analysis) uses juce::dsp::FFT
     PUBLIC
         hba_plugin_host_headers
         dp_core

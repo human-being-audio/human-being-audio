@@ -30,7 +30,7 @@ struct Worst {
         if (std::abs(want) < 1.0e-3) // below -60 dB a ratio is noise: the absolute error holds it
             return;
         db = std::max(db, std::abs(dbOf(measured) - dbOf(want)));
-        deg = std::max(deg, std::abs(std::arg(measured / want)) * 180.0 / hba::dsp::probe::kPi);
+        deg = std::max(deg, std::abs(std::arg(measured / want)) * 180.0 / hba::dsp::kPi);
     }
 };
 

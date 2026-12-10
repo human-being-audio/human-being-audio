@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Shared preset-menu structure for the Visage top-bar menu (hba/ui/top_bar.h) and the JUCE host
-// menu (hba/host/plugin_editor.h): one submenu per category run, then Save and Copy A/B entries.
-// Dependency-free so both menu toolkits can use it; each keeps its own item-id scheme.
+// The host preset menu's structure (hba/host/plugin_editor.h): one submenu per category run, then Save and Copy A/B
+// entries.
 #pragma once
 
 #include <cstddef>

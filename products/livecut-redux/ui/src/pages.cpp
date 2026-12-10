@@ -6,7 +6,6 @@
 
 #include <hba/kit/library.h>
 #include <hba/kit/macros.h>
-#include <hba/ui/top_bar.h>
 
 #include <visage/graphics.h>
 
@@ -59,7 +58,6 @@ hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> show
     config.showAbout = std::move(showAbout);
     config.toggleLibrary = [&context] { context.toggleLibrary(); };
     config.libraryOpen = [&context] { return context.focus == Focus::library; };
-    config.presetMenu = [&context](visage::Frame& anchor) { hba::ui::showStudioPresetMenu(context.model, &anchor); };
     config.meter = [&context] {
         const auto& v = context.model.visuals();
         const auto db = [](float peak) { return peak > 1.0e-6f ? 20.0f * std::log10(peak) : -96.0f; };

@@ -266,12 +266,12 @@ class KitModelHost {
     ~KitModelHost() = default;
 };
 
-// Message thread only. ModelT is built from the processor and supplies openHostPresetMenu, presets(),
-// isSlotB(), savePreset(), copyAB() and loadPreset(index); a kit model also takes the size hooks (editorScale,
-// openEditorSizeMenu) its top bar offers. ViewT, the product's ui::Editor, is built from (model, showAbout
-// callback) and supplies rootFrame(), attach(nativeHandle, width, height), detach() and setSize(width, height),
-// plus eventFd() and dispatchEvents() on Linux; it forwards them to the hba::ui::StudioEditorWindow it hosts (a
-// kit editor's Shell::host()), which implements every one.
+// Message thread only. ModelT is built from the processor, supplies presets(), isSlotB(), savePreset(), copyAB()
+// and loadPreset(index), and takes the host's preset menu (openHostPresetMenu); a kit model also takes the size
+// hooks (editorScale, openEditorSizeMenu) its top bar offers. ViewT, the product's ui::Editor, is built from (model,
+// showAbout callback) and supplies rootFrame(), attach(nativeHandle, width, height), detach() and setSize(width,
+// height), plus eventFd() and dispatchEvents() on Linux; it forwards them to the hba::ui::StudioEditorWindow it hosts
+// (a kit editor's Shell::host()), which implements every one.
 //
 // The editor is drawn at `design` and shown at a scale (hba/ui/editor_size.h). It opens at the scale the session
 // saved, else at the product's size for new instances, else at the largest step up to 100 % that fits the screen;

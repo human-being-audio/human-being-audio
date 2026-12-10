@@ -11,7 +11,7 @@
 #include <hba/dsp/nonlinear_mod.h>
 #include <hba/dsp/note_stack.h>
 #include <hba/dsp/scattering.h>
-#include <hba/dsp/svf_response.h>
+#include <hba/dsp/tilt.h>
 
 #include <algorithm>
 #include <array>
@@ -971,8 +971,8 @@ struct Engine::Impl {
     hba::dsp::Filter postFilterL;
     hba::dsp::Filter postFilterR;
     hba::dsp::FilterCoefs postFilterCoefs;
-    hba::dsp::response::TiltState tiltL;
-    hba::dsp::response::TiltState tiltR;
+    hba::dsp::TiltState tiltL;
+    hba::dsp::TiltState tiltR;
     hba::dsp::Limiter limiter;
 
     hba::dsp::Smoother morphSmooth;
@@ -1315,8 +1315,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     double envToMorph = static_cast<double>(params[ParamId::envToMorph]);
 
     hba::dsp::SvfCoefs subCoefs = hba::dsp::butterworth(static_cast<double>(params[ParamId::subShieldHz]), d.sr);
-    hba::dsp::response::TiltCoefs tiltCoefs =
-        hba::dsp::response::TiltCoefs::make(static_cast<double>(params[ParamId::tilt]), d.sr);
+    hba::dsp::TiltCoefs tiltCoefs = hba::dsp::TiltCoefs::make(static_cast<double>(params[ParamId::tilt]), d.sr);
 
     hba::dsp::LaneClock lastClock{};
     int lastControlSample = 0;
@@ -1408,7 +1407,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         subCoefs = hba::dsp::butterworth(subSplitHz, d.sr);
         d.postFilterCoefs.set({filterModel, postCutoffHz, postRes, postShape}, d.filterRate);
-        tiltCoefs = hba::dsp::response::TiltCoefs::make(tiltDb, d.sr);
+        tiltCoefs = hba::dsp::TiltCoefs::make(tiltDb, d.sr);
     };
 
     for (int i = 0; i < numSamples; ++i) {

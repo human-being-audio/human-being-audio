@@ -2,7 +2,6 @@
 #pragma once
 
 #include <hba/kit/model.h>
-#include <hba/ui/accessible_controls.h>
 
 #include "vl/engine.h"
 #include "vl/params.h"
@@ -17,7 +16,7 @@ using PresetInfo = hba::kit::PresetInfo;
 
 // Valence's model: its own typed interface (the plugin and the harness implement this), and the
 // studio kit's interface on top, implemented once here by forwarding (ui/src/kit_model.cpp).
-class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
+class Model : public hba::kit::Model {
   public:
     ~Model() override = default;
     using hba::kit::Model::begin;

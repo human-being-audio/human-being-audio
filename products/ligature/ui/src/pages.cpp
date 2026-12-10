@@ -8,7 +8,6 @@
 
 #include <hba/kit/library.h>
 #include <hba/kit/macros.h>
-#include <hba/ui/top_bar.h>
 
 #include "lg/generate.h"
 
@@ -94,7 +93,6 @@ hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> show
     config.showAbout = std::move(showAbout);
     config.toggleLibrary = [&context] { context.toggleLibrary(); };
     config.libraryOpen = [&context] { return context.focus == Focus::library; };
-    config.presetMenu = [&context](visage::Frame& anchor) { hba::ui::showStudioPresetMenu(context.model, &anchor); };
     // The built-in sound's sample peak, as it leaves Ligature (its MIDI is not metered).
     config.meter = [&context] {
         const float peak = context.model.telemetry().peak;

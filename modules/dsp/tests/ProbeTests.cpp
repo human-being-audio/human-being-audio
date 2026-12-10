@@ -3,6 +3,7 @@
 // analogue prototypes read at the bilinear ratio — the rule a picture of them must follow.
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/probe.h>
+#include <hba/dsp/svf_response.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -13,11 +14,11 @@
 
 namespace {
 
-using hba::dsp::probe::bilinearRatio;
 using hba::dsp::probe::gainDbAt;
 using hba::dsp::probe::phaseDegAt;
 using hba::dsp::probe::responseAt;
 using hba::dsp::probe::toDb;
+using hba::dsp::response::bilinearRatio;
 
 } // namespace
 
