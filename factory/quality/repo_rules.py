@@ -563,6 +563,28 @@ def unlisted_module_headers(files: Collection[str], root: Path = ROOT) -> list[s
     return gaps
 
 
+def shipped_probe_hits(files: Iterable[str]) -> list[str]:
+    """Test probes on a module's shipped include path, where a plug-in's own code could include them."""
+    return sorted(p for p in files if re.fullmatch(r"modules/[^/]+/(?:core/)?include/.*_probe\.h", p))
+
+
+# A shared target and one that already brings it in, named in the same link: the second says it all.
+REDUNDANT_LINKS = (("hba_studio_kit", "hba_visage_ui"), ("hba_plugin_host_headers", "hba_studio_ui"))
+
+
+def redundant_link_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in sorted(p for p in files if re.fullmatch(r"products/.+/CMakeLists\.txt", p)):
+        if not (root / path).is_file():
+            continue
+        text = _strip_cmake_comments((root / path).read_text(encoding="utf-8"))
+        for link in re.finditer(r"\btarget_link_libraries\s*\(\s*([\w-]+)([^)]*)\)", text):
+            names = set(link.group(2).split())
+            hits += [f"{path}: {link.group(1)} links {inner} beside {outer}, which brings it in"
+                     for outer, inner in REDUNDANT_LINKS if outer in names and inner in names]
+    return hits
+
+
 # What a product offers from the host or the kit that no shared test can hold it to, as each needs the product's own
 # sound: a bounce must play something its Quality changes, and a Mutate is measured by the product's own render. The
 # product's tests call the feature's probes instead.
@@ -987,7 +1009,7 @@ def editor_history_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
             continue
         text = strip_c(raw, keep_strings=True)
         for line_no, line in enumerate(text.split("\n"), 1):
-            if re.search(r"StudioHistory\.h|\bstudio::History\b", line):
+            if re.search(r"hba/core/history\.h|\bcore::History\b", line):
                 hits.append(f"{path}:{line_no}: {line.strip()}")
     return hits
 
@@ -1439,8 +1461,8 @@ ALLOWED_NAMES: tuple[tuple[str, str], ...] = (
 _SHIPPED = re.compile(
     r"^(?:products/[^/]+/(?:presets|docs|press|brand|patterns|fills|voices|packaging)/"
     r"|products/[^/]+/(?:README\.md|CMakeLists\.txt)$|design/|cmake/"
-    r"|products/[^/]+/(?:core|engine|ui|plugin|src)/|modules/[^/]+/(?:include|src)/"
-    r"|modules/studio-ui/(?:StudioAbout\.h|Product\.h\.in)$|factory/(?:release|showcase)/"
+    r"|products/[^/]+/(?:core|engine|ui|plugin|src)/|modules/[^/]+/(?:core/)?(?:include|src)/"
+    r"|factory/(?:release|showcase)/"
     r"|web/(?:app|lib|content|public)/|README\.md$|studio\.json$)")
 _NOT_SHIPPED = re.compile(
     r"(?:^|/)(?:tests?|fixtures)/|(?:^|/)test_[^/]*$|(?:^|/)(?:LICEN[CS]E|NOTICE|COPYING)[^/]*$")
@@ -1544,8 +1566,9 @@ MIN_ALERT_HUE_GAP = 15.0
 
 
 def preset_save_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
-    """Where a product saves a preset other than through the shared path: its Presets.cpp must write with
-    hba::host::writeUserPreset and nothing else, and its PluginModel.h must ask through hba::host::PresetSaveDialog."""
+    """Where a product saves a preset other than through the shared path: its bank is an hba::host::StudioPresetBank
+    (Presets.h) or its Presets.cpp writes with hba::host::writeUserPreset, neither writing nor picking a file itself;
+    its PluginModel.h derives from hba::host::StudioPluginModel or asks through hba::host::PresetSaveDialog."""
     gaps: list[str] = []
     for slug in slugs:
         prefix = f"products/{slug}/"
@@ -1561,15 +1584,20 @@ def preset_save_gaps(slugs: Iterable[str], files: Collection[str], root: Path = 
             if not (root / path).is_file():
                 continue
             code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
-            if "writeUserPreset(" not in code:
-                gaps.append(f"{path}: does not save through hba::host::writeUserPreset")
+            header = (root / path).with_suffix(".h")
+            shared_bank = header.is_file() and re.search(
+                r"\bStudioPresetBank\s*<", strip_c(header.read_text(encoding="utf-8", errors="replace")))
+            if not shared_bank and "writeUserPreset(" not in code:
+                gaps.append(f"{path}: does not save through hba::host::StudioPresetBank or writeUserPreset")
             for line_no, line in enumerate(code.split("\n"), 1):
                 if re.search(r"\breplaceWithText\s*\(|\bFileChooser\b", line):
                     gaps.append(f"{path}:{line_no}: writes or picks a preset file itself")
         for path in models:
-            if (root / path).is_file() and "PresetSaveDialog" not in strip_c(
-                    (root / path).read_text(encoding="utf-8", errors="replace")):
-                gaps.append(f"{path}: does not ask through hba::host::PresetSaveDialog")
+            if not (root / path).is_file():
+                continue
+            code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+            if not re.search(r"\bStudioPluginModel\s*<", code) and "PresetSaveDialog" not in code:
+                gaps.append(f"{path}: does not ask through hba::host::StudioPluginModel or PresetSaveDialog")
     return gaps
 
 

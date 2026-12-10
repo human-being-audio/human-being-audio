@@ -5,6 +5,7 @@
 
 #include <hba/core/note_name.h>
 #include <hba/dsp/adaa.h>
+#include <hba/dsp/adsr.h>
 #include <hba/dsp/allpass.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
@@ -20,6 +21,7 @@
 #include <hba/dsp/svf.h>
 #include <hba/dsp/unison.h>
 #include <hba/dsp/va_filter.h>
+#include <hba/dsp/voice_allocator.h>
 
 #include <algorithm>
 #include <array>
@@ -462,46 +464,9 @@ constexpr double kPolyTailHoldSeconds = 0.5;
 constexpr double kPolyTailFadeSeconds = 0.08;
 constexpr double kTailGateFloor = 1.0e-5;
 
-struct AmpEnv {
-    enum class Stage : std::uint8_t { idle, attack, decay, release };
-    Stage stage = Stage::idle;
-    double value = 0.0;
-
-    void reset() noexcept LN_NONBLOCKING {
-        stage = Stage::idle;
-        value = 0.0;
-    }
-    void trigger() noexcept LN_NONBLOCKING { stage = Stage::attack; }
-    void release() noexcept LN_NONBLOCKING {
-        if (stage != Stage::idle)
-            stage = Stage::release;
-    }
-    double step(double atkCoef, double decCoef, double susLvl, double relCoef) noexcept LN_NONBLOCKING {
-        switch (stage) {
-        case Stage::idle:
-            value = 0.0;
-            break;
-        case Stage::attack:
-            value += atkCoef * (1.05 - value);
-            if (value >= 1.0) {
-                value = 1.0;
-                stage = Stage::decay;
-            }
-            break;
-        case Stage::decay:
-            value += decCoef * (susLvl - value);
-            break;
-        case Stage::release:
-            value += relCoef * (0.0 - value);
-            if (value < kAmpEnvFreeLevel) {
-                value = 0.0;
-                stage = Stage::idle;
-            }
-            break;
-        }
-        return value;
-    }
-};
+// The attack aims at 1.05; the decay glides on toward the sustain level at its own rate however long the note is held.
+inline constexpr hba::dsp::AdsrShape kAmpEnvShape{
+    .attackAim = 1.05, .snapToSustain = false, .freeLevel = kAmpEnvFreeLevel};
 
 } // namespace
 
@@ -642,7 +607,7 @@ struct Engine::Impl {
         bool gate = false;
         bool sustained = false;
         double vel = 0.9;
-        AmpEnv ampEnv{};
+        hba::dsp::Adsr ampEnv{kAmpEnvShape};
         std::uint64_t age = 0;
         hba::dsp::Smoother smNote{};
         std::array<double, kNumVoices> voicePhase = kInitPhases;
@@ -689,7 +654,7 @@ struct Engine::Impl {
     bool gate = false;
     bool sustainDown = false;
     double rawVelocity = 0.95;
-    AmpEnv ampEnv{};
+    hba::dsp::Adsr ampEnv{kAmpEnvShape};
     double pitchBendSt = 0.0;
     double modWheel = 0.0;
     double timbreCtrl = 0.5;
@@ -1032,7 +997,7 @@ struct Engine::Impl {
     void triggerNote(int note, float vel, bool resetClock, bool overlapping = false) noexcept LN_NONBLOCKING {
         activeNote = std::clamp(note, 12, 96);
         rawVelocity = std::clamp(static_cast<double>(vel), 0.0, 1.0);
-        const bool wasSilent = (!gate && ampEnv.value < 0.02);
+        const bool wasSilent = (!gate && ampEnv.level() < 0.02);
         const bool isLegatoHold = (currentPlayMode == PlayMode::legato && overlapping && !wasSilent);
         const bool snapPitch = wasSilent || (currentGlideMode == GlideMode::legato && !overlapping);
         gate = true;
@@ -1075,36 +1040,14 @@ struct Engine::Impl {
         const int clamped = std::clamp(note, 12, 96);
         const double vNorm = std::clamp(static_cast<double>(vel), 0.0, 1.0);
 
-        int chosen = -1;
-        for (int i = 0; i < kMaxPolyVoices; ++i) {
-            const auto& pv = polyVoices[static_cast<std::size_t>(i)];
-            if (pv.midiNote == clamped && (pv.gate || pv.ampEnv.value > 1.0e-4)) {
-                chosen = i;
-                break;
-            }
-        }
-        if (chosen < 0) {
-            for (int i = 0; i < kMaxPolyVoices; ++i) {
-                const auto& pv = polyVoices[static_cast<std::size_t>(i)];
-                if (!pv.gate && pv.ampEnv.value < 1.0e-4) {
-                    chosen = i;
-                    break;
-                }
-            }
-        }
-        if (chosen < 0) {
-            double bestScore = 1.0e18;
-            for (int i = 0; i < kMaxPolyVoices; ++i) {
-                const auto& pv = polyVoices[static_cast<std::size_t>(i)];
-                const double score = (pv.gate ? 1.0e9 : 0.0) + static_cast<double>(pv.age);
-                if (score < bestScore) {
-                    bestScore = score;
-                    chosen = i;
-                }
-            }
-        }
-        auto& pv = polyVoices[static_cast<std::size_t>(std::max(0, chosen))];
-        const bool wasQuiet = pv.ampEnv.value < 0.02;
+        const std::size_t chosen = hba::dsp::chooseVoice(
+            polyVoices,
+            [&](const PolyVoice& pv) { return pv.midiNote == clamped && (pv.gate || pv.ampEnv.level() > 1.0e-4); },
+            [](const PolyVoice& pv) { return !pv.gate && pv.ampEnv.level() < 1.0e-4; },
+            // Released voices before held ones, the oldest first.
+            [](const PolyVoice& pv) { return (pv.gate ? 1.0e9 : 0.0) + static_cast<double>(pv.age); });
+        auto& pv = polyVoices[chosen];
+        const bool wasQuiet = pv.ampEnv.level() < 0.02;
         pv.midiNote = clamped;
         pv.vel = vNorm;
         pv.gate = true;
@@ -1846,7 +1789,7 @@ struct Engine::Impl {
                 pv.sustained = false;
                 pv.ampEnv.trigger();
                 pv.age = ++voiceAgeCounter;
-                if (pv.ampEnv.value < 0.02)
+                if (pv.ampEnv.level() < 0.02)
                     pv.smNote.reset();
             }
         } else if (isPoly4 && !wantPadNote && noteCount == 0 && !sustainDown) {
@@ -1889,11 +1832,10 @@ struct Engine::Impl {
         for (const auto& cfg : baseModCfgs)
             anyModOn = anyModOn || cfg.on;
 
-        bool fastSleep =
-            inSilentSleep && !hasModFeedback && !gate && ampEnv.stage == AmpEnv::Stage::idle && ampEnv.value <= 1.0e-6;
+        bool fastSleep = inSilentSleep && !hasModFeedback && !gate && !ampEnv.active() && ampEnv.level() <= 1.0e-6;
         if (fastSleep && isPoly4) {
             for (const auto& pv : polyVoices) {
-                if (pv.gate || pv.ampEnv.stage != AmpEnv::Stage::idle || pv.ampEnv.value > 1.0e-6) {
+                if (pv.gate || pv.ampEnv.active() || pv.ampEnv.level() > 1.0e-6) {
                     fastSleep = false;
                     break;
                 }
@@ -1922,7 +1864,7 @@ struct Engine::Impl {
             const double freeSec = static_cast<double>(freeSamples) / sampleRate;
             const double noteSec = static_cast<double>(noteSamples) / sampleRate;
             const double notePpq = static_cast<double>(noteSamples) * quartersPerSample;
-            if (!gate && releasePpq < 0.0 && ampEnv.stage == AmpEnv::Stage::release)
+            if (!gate && releasePpq < 0.0 && ampEnv.releasing())
                 releasePpq = notePpq;
             ++freeSamples;
             ++noteSamples;
@@ -2025,7 +1967,9 @@ struct Engine::Impl {
             const double velAmt = std::clamp(eff(ParamId::ampVelocity), 0.0, 1.0);
             const double velocityGain = (1.0 - velAmt) + velAmt * rawVelocity;
 
-            const double monoEnvVal = ampEnv.step(atkCoef, decCoef, susLvl, relCoef);
+            // The decay's rate carries on through the sustain stage.
+            const hba::dsp::AdsrRates ampRates{atkCoef, decCoef, decCoef, relCoef};
+            const double monoEnvVal = ampEnv.tick(ampRates, susLvl);
 
             double polyMaxEnv = 0.0;
             double polyEnvSqSum = 0.0;
@@ -2039,7 +1983,7 @@ struct Engine::Impl {
                 double lowestAnyMidi = 1.0e9, lowestAnyVel = velocityGain;
                 for (int pi = 0; pi < kMaxPolyVoices; ++pi) {
                     auto& pv = polyVoices[static_cast<std::size_t>(pi)];
-                    const double pvEnv = pv.ampEnv.step(atkCoef, decCoef, susLvl, relCoef);
+                    const double pvEnv = pv.ampEnv.tick(ampRates, susLvl);
                     if (pvEnv > 1.0e-6) {
                         const double pMidi = pv.smNote.step(static_cast<double>(pv.midiNote + octSt), glideCoef);
                         polyMaxEnv = std::max(polyMaxEnv, pvEnv);
@@ -2433,9 +2377,9 @@ struct Engine::Impl {
                 } else {
                     for (int pi = 0; pi < kMaxPolyVoices; ++pi) {
                         auto& pv = polyVoices[static_cast<std::size_t>(pi)];
-                        if (pv.ampEnv.value <= 1.0e-6)
+                        if (pv.ampEnv.level() <= 1.0e-6)
                             continue;
-                        const double vGain = pv.ampEnv.value * ((1.0 - velAmt) + velAmt * pv.vel) * polyNorm;
+                        const double vGain = pv.ampEnv.level() * ((1.0 - velAmt) + velAmt * pv.vel) * polyNorm;
                         readVoiceStrata(pv.strataHead, pv.prevStrataHead, pv.dirFadeHead, pv.smNote.value() + sBend,
                                         vGain);
                     }
@@ -2567,7 +2511,7 @@ struct Engine::Impl {
                 } else {
                     for (int pi = 0; pi < kMaxPolyVoices; ++pi) {
                         const auto& pv = polyVoices[static_cast<std::size_t>(pi)];
-                        if (pv.ampEnv.value <= 1.0e-6)
+                        if (pv.ampEnv.level() <= 1.0e-6)
                             continue;
                         const double vScale =
                             std::clamp(hba::dsp::midiToHz(pv.smNote.value() + sBend), 18.0, 4200.0) * invOsRate;
@@ -2776,12 +2720,12 @@ struct Engine::Impl {
                     } else {
                         for (int pi = 0; pi < kMaxPolyVoices; ++pi) {
                             auto& pv = polyVoices[static_cast<std::size_t>(pi)];
-                            if (pv.ampEnv.value <= 1.0e-6)
+                            if (pv.ampEnv.level() <= 1.0e-6)
                                 continue;
                             const double pvVel = (1.0 - velAmt) + velAmt * pv.vel;
                             evalOscBank(pv.voicePhase, pv.slavePhase, pv.fmModPhase, pv.fmPrev,
-                                        polyInc[static_cast<std::size_t>(pi)], pv.ampEnv.value * pvVel * polyNorm, sumL,
-                                        sumR);
+                                        polyInc[static_cast<std::size_t>(pi)], pv.ampEnv.level() * pvVel * polyNorm,
+                                        sumL, sumR);
                         }
                     }
                 }
@@ -3210,8 +3154,8 @@ struct Engine::Impl {
         if (currentPlayMode == PlayMode::poly4) {
             double loudest = 1.0e-6;
             for (const auto& pv : polyVoices) {
-                if (pv.ampEnv.value > loudest) {
-                    loudest = pv.ampEnv.value;
+                if (pv.ampEnv.level() > loudest) {
+                    loudest = pv.ampEnv.level();
                     phases = &pv.voicePhase;
                     dispHead = &pv.strataHead;
                 }

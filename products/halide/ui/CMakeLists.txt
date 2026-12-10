@@ -15,7 +15,7 @@ add_library(hl_ui STATIC
 
 target_include_directories(hl_ui PUBLIC include)
 target_compile_features(hl_ui PUBLIC cxx_std_20)
-target_link_libraries(hl_ui PUBLIC hl_core hl_engine hba_visage_ui hba_studio_kit PRIVATE visage hl_ui_brand hl_warnings)
+target_link_libraries(hl_ui PUBLIC hl_core hl_engine hba_studio_kit PRIVATE visage hl_ui_brand hl_warnings)
 
 add_executable(hl-ui-snapshot tools/snapshot.cpp tools/fake_model.h)
 hba_build_for_host_only(hl-ui-snapshot)

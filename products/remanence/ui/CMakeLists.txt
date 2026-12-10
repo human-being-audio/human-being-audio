@@ -17,11 +17,10 @@ add_library(rm_ui STATIC
     src/theme.h)
 target_include_directories(rm_ui PUBLIC include PRIVATE src)
 target_compile_features(rm_ui PUBLIC cxx_std_20)
-target_link_libraries(rm_ui PUBLIC rm_core hba_visage_ui hba_studio_kit PRIVATE hba_dsp visage rm_warnings)
+target_link_libraries(rm_ui PUBLIC rm_core hba_studio_kit PRIVATE hba_dsp visage rm_warnings)
 
 # The off-screen harness: the real engine behind a model, shots and scripted sessions.
 add_executable(rm-ui-snapshot tools/snapshot.cpp tools/fake_model.cpp tools/fake_model.h)
 hba_build_for_host_only(rm-ui-snapshot)
-target_link_libraries(rm-ui-snapshot PRIVATE rm_ui rm_engine rm_warnings)
-# The library's file actions act on a scratch folder through the plug-in's own preset_files.h (no JUCE in it).
-target_include_directories(rm-ui-snapshot PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/include")
+# The library's file actions act on a scratch folder through the plug-in's own preset_files.h.
+target_link_libraries(rm-ui-snapshot PRIVATE rm_ui rm_engine hba_host_core rm_warnings)

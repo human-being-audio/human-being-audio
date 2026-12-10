@@ -9,7 +9,7 @@ namespace {
 using Complex = std::complex<double>;
 
 // The bilinear (TPT) stages' frequency variable: s = j tan(pi f / fs) / g, which reads an analogue prototype
-// exactly as the digital filter plays (hba::dsp::probe::bilinearRatio).
+// exactly as the digital filter plays (hba::dsp::response::bilinearRatio).
 Complex sAt(double hz, double g, double sampleRate) {
     const double w = std::tan(hba::dsp::kPi * std::clamp(hz / sampleRate, 0.0, 0.4999999));
     return {0.0, w / std::max(g, 1.0e-12)};

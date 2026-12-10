@@ -2,109 +2,38 @@
 #include "Presets.h"
 
 #include "Parameters.h"
-#include "ap/renamed.h"
 #include <AperturePresetsData.h>
-#include <hba/core/preset_json.h>
-#include <hba/host/preset_bank.h>
-
-#include <algorithm>
-#include <string>
-#include <string_view>
-#include <utility>
 
 namespace ap {
 
-namespace {
-const juce::Identifier kPresetName{"presetName"};
-constexpr const char* kUserCategory = "User";
-constexpr const char* kDefaultPreset = "Init";
-
-std::pair<int, std::string> categoryRank(const std::string& category) { return {category == "Init" ? 0 : 1, category}; }
-
-std::optional<Preset> parseFactory(std::string_view json) { return parsePreset(json); }
-} // namespace
-
-juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Aperture", "Presets"); }
-
-Presets::Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, RouteStore& routes)
-    : state_(state), curves_(curves), routes_(routes) {
-    scan();
-    load(currentIndex());
+hba::host::FactoryPresets PresetTraits::factory() {
+    return {AperturePresetsData::namedResourceList, AperturePresetsData::originalFilenames,
+            AperturePresetsData::namedResourceListSize, AperturePresetsData::getNamedResource};
 }
 
-std::optional<Preset> Presets::parseUser(std::string_view json) {
-    std::string error;
-    auto preset = parsePreset(json, &error);
-    if (!preset) {
-        const auto root = hba::core::Json::parse(json, nullptr, false);
-        const auto name = root.is_object() ? hba::core::jsonStringOr(root, "name", "(unnamed)") : "(unreadable)";
-        juce::Logger::writeToLog("Aperture skipped the user preset \"" + juce::String(name) +
-                                 "\": " + juce::String(error));
-    }
-    return preset;
-}
-
-void Presets::scan() {
-    presets_ = hba::host::scanFactoryPresets<Preset>(
-        AperturePresetsData::namedResourceList, nullptr, AperturePresetsData::namedResourceListSize,
-        AperturePresetsData::getNamedResource, parseFactory, categoryRank, false);
-    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, kUserCategory, true);
-}
-
-std::string Presets::currentName() const {
-    return hba::host::presetNameNow(
-        presets_, state_.state.getProperty(kPresetName, kDefaultPreset).toString().toStdString(), kRenamedPresets);
-}
-
-void Presets::setCurrentName(const std::string& name) { state_.state.setProperty(kPresetName, toJuce(name), nullptr); }
-
-int Presets::currentIndex() const {
-    const auto name = currentName();
-    const auto found = std::find_if(presets_.begin(), presets_.end(), [&](const Preset& p) { return p.name == name; });
-    return found == presets_.end() ? -1 : static_cast<int>(found - presets_.begin());
-}
-
-void Presets::load(int index) {
-    if (index < 0 || index >= static_cast<int>(presets_.size()))
-        return;
-    const auto& preset = presets_[static_cast<std::size_t>(index)];
-    const auto* lockParam = state_.getParameter("mixLock");
+void PresetTraits::apply(Stores& stores, const Preset& preset) {
+    const auto* lockParam = stores.state.getParameter("mixLock");
     const bool keepMix = lockParam != nullptr && lockParam->getValue() >= 0.5f;
     for (const auto& s : kParams) {
         if (!presetCarries(s.id) || (keepMix && s.id == ParamId::mix))
             continue;
-        if (auto* parameter = state_.getParameter(toJuce(s.key)))
+        if (auto* parameter = stores.state.getParameter(toJuce(s.key)))
             parameter->setValueNotifyingHost(parameter->convertTo0to1(preset.params[s.id]));
     }
-    curves_.setAll(preset.curves);
-    routes_.setRoutes(preset.routes);
-    routes_.setMacroNames(preset.macroNames);
-    setCurrentName(preset.name);
+    stores.curves.setAll(preset.curves);
+    stores.routes.setRoutes(preset.routes);
+    stores.routes.setMacroNames(preset.macroNames);
 }
 
-void Presets::step(int delta) {
-    const int next = hba::host::wrappedStepIndex(currentIndex(), delta, static_cast<int>(presets_.size()));
-    if (next >= 0)
-        load(next);
-}
-
-hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace) {
+Preset PresetTraits::capture(const Stores& stores) {
     Preset preset;
-    preset.name = hba::host::trimPresetName(name);
-    preset.category = kUserCategory;
     for (const auto& s : kParams)
-        if (auto* parameter = state_.getParameter(toJuce(s.key)))
+        if (auto* parameter = stores.state.getParameter(toJuce(s.key)))
             preset.params[s.id] = parameter->convertFrom0to1(parameter->getValue());
-    preset.curves = curves_.all();
-    preset.routes = routes_.routes();
-    preset.macroNames = routes_.macroNames();
-
-    auto result = hba::host::writeUserPreset(userDirectory(), preset.name, serialisePreset(preset), replace);
-    if (!result)
-        return result;
-    scan();
-    setCurrentName(preset.name);
-    return result;
+    preset.curves = stores.curves.all();
+    preset.routes = stores.routes.routes();
+    preset.macroNames = stores.routes.macroNames();
+    return preset;
 }
 
 } // namespace ap

@@ -18,79 +18,28 @@ bool inHistory(ParamId id) { return id != ParamId::quality && id != ParamId::lat
 
 } // namespace
 
-PluginModel::PluginModel(PluginProcessor& processor)
-    : ParameterGestureModel(processor.history, inHistory), processor_(processor) {
-    for (std::size_t i = 0; i < kParamCount; ++i) {
-        params_[i] = processor_.state.getParameter(std::string(kParamSpecs[i].key));
-        jassert(params_[i] != nullptr);
-    }
-    readStores();
+PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory) {
     visuals_ = processor_.telemetry.read();
-}
-
-float PluginModel::get(ParamId id) const {
-    const auto* p = params_[static_cast<std::size_t>(id)];
-    return p != nullptr ? p->convertFrom0to1(p->getValue()) : spec(id).def;
-}
-
-void PluginModel::readStores() {
-    // The revisions first: a store writes, then bumps its revision, so a write landing between these reads leaves the
-    // new value under the old revision (read again next frame), never an old value under the new one.
-    routesRevision_ = processor_.modulation.revision();
-    chordsRevision_ = processor_.chords.revision();
-    routes_ = processor_.routes();
-    names_ = processor_.macroNames();
-    chords_ = processor_.chords.get();
 }
 
 void PluginModel::refreshVisuals() {
-    if (processor_.modulation.revision() != routesRevision_ || processor_.chords.revision() != chordsRevision_)
-        readStores();
     visuals_ = processor_.telemetry.read();
     invalidateRest();
 }
 
-ModRoute PluginModel::modRoute(int slot) const {
-    return slot >= 0 && slot < kModSlotCount ? routes_[static_cast<std::size_t>(slot)] : ModRoute{};
-}
-
 void PluginModel::setModRoute(int slot, const ModRoute& route) {
-    if (slot < 0 || slot >= kModSlotCount)
-        return;
-    routes_ = processor_.routes();
-    if (routes_[static_cast<std::size_t>(slot)] == route)
-        return;
-    routes_[static_cast<std::size_t>(slot)] = route;
-    processor_.setRoutes(routes_);
-    routesRevision_ = processor_.modulation.revision();
+    StudioPluginModel::setModRoute(slot, route);
     invalidateRest();
 }
 
-std::string PluginModel::macroName(int k) const {
-    return k >= 0 && k < kMacroCount ? names_[static_cast<std::size_t>(k)] : std::string{};
-}
-
-void PluginModel::setMacroName(int k, const std::string& name) {
-    if (k < 0 || k >= kMacroCount)
-        return;
-    auto names = processor_.macroNames();
-    if (names[static_cast<std::size_t>(k)] == name)
-        return;
-    recordUndoBoundary();
-    names[static_cast<std::size_t>(k)] = name;
-    processor_.setMacroNames(names);
-    names_ = names;
-    routesRevision_ = processor_.modulation.revision();
-}
-
-hba::dsp::Curve PluginModel::modCurve(int mod) const {
-    return processor_.curves.get(std::clamp(mod, 0, kModCount - 1));
-}
-
-void PluginModel::setModCurve(int mod, const hba::dsp::Curve& curve) {
-    if (mod < 0 || mod >= kModCount)
-        return;
-    processor_.curves.set(mod, curve);
+Chords PluginModel::chords() const {
+    // The revision first: the store writes, then bumps it, so a write landing between these reads leaves the new
+    // chords under the old revision (read again next time), never old chords under the new one.
+    if (const auto revision = processor_.chords.revision(); revision != chordsRevision_) {
+        chordsRevision_ = revision;
+        chords_ = processor_.chords.get();
+    }
+    return chords_;
 }
 
 void PluginModel::setChord(int slot, const Chord& chord) {
@@ -103,7 +52,6 @@ void PluginModel::setChord(int slot, const Chord& chord) {
     recordUndoBoundary();
     next[static_cast<std::size_t>(slot)] = clean;
     processor_.chords.set(next);
-    readStores();
 }
 
 bool PluginModel::captureHeldChord(int slot) {
@@ -175,65 +123,16 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     return true;
 }
 
-void PluginModel::loadPreset(int index) {
-    recordUndoBoundary();
-    processor_.presets.load(index);
-    readStores();
-    dropIfUnchanged();
-}
-
-void PluginModel::stepPreset(int delta) {
-    recordUndoBoundary();
-    processor_.presets.step(delta);
-    readStores();
-    dropIfUnchanged();
-}
-
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
-    Snapshot s;
-    captureParams(s.params);
-    s.curves = processor_.curves.all();
-    s.routes = processor_.routes();
-    s.macroNames = processor_.macroNames();
+    auto s = StudioPluginModel::captureSnapshot();
     s.chords = processor_.chords.get();
-    s.presetName = processor_.presets.currentName();
     return s;
 }
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
-    applyingSnapshot_ = true;
-    restoreParams(snapshot.params);
-    if (processor_.curves.all() != snapshot.curves)
-        processor_.curves.setAll(snapshot.curves);
-    if (processor_.routes() != snapshot.routes)
-        processor_.setRoutes(snapshot.routes);
-    if (processor_.macroNames() != snapshot.macroNames)
-        processor_.setMacroNames(snapshot.macroNames);
+    StudioPluginModel::applySnapshot(snapshot);
     if (processor_.chords.get() != snapshot.chords)
         processor_.chords.set(snapshot.chords);
-    if (!snapshot.presetName.empty() && processor_.presets.currentName() != snapshot.presetName)
-        processor_.presets.setCurrentName(snapshot.presetName);
-    readStores();
-    applyingSnapshot_ = false;
 }
-
-void PluginModel::recordUndoBoundary() {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
-}
-
-void PluginModel::undo() {
-    if (const auto target = processor_.history.undo(captureSnapshot()))
-        applySnapshot(*target);
-}
-
-void PluginModel::redo() {
-    if (const auto target = processor_.history.redo(captureSnapshot()))
-        applySnapshot(*target);
-}
-
-void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
-
-void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
 
 } // namespace pv

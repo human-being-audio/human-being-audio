@@ -6,8 +6,6 @@
 
 #include <hba/kit/library.h>
 #include <hba/kit/macros.h>
-#include <hba/ui/preset_menu.h>
-#include <hba/ui/top_bar.h>
 
 #include <array>
 #include <cctype>
@@ -106,12 +104,7 @@ std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context) {
 }
 
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout) {
-    hba::kit::TopBarConfig config;
-    config.wordmark = "cutline";
-    config.showAbout = std::move(showAbout);
-    config.toggleLibrary = [&context] { context.toggleLibrary(); };
-    config.libraryOpen = [&context] { return context.focus == Focus::library; };
-    config.presetMenu = [&context](visage::Frame& anchor) { hba::ui::showStudioPresetMenu(context.model, &anchor); };
+    auto config = context.topBar("cutline", std::move(showAbout));
     // The audition kit's output: what this editor sounds, when Audition is on.
     config.meter = [&context] {
         const auto& v = context.model.visuals();

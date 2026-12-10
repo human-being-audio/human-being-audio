@@ -4,8 +4,8 @@
 
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/gain.h>
-#include <hba/dsp/probe.h>
 #include <hba/dsp/svf.h>
+#include <hba/dsp/svf_response.h>
 
 #include <algorithm>
 #include <bit>
@@ -578,7 +578,7 @@ RestingBand restingBand(const ImpactParameters::Filter& requested, double sample
 double restingFilterGain(const ImpactParameters::Filter& f, double hz, double sampleRate) noexcept {
     using Cplx = std::complex<double>;
     const auto svf = [hz, sampleRate](double fc, double q, int out) {
-        const auto w = hba::dsp::probe::bilinearRatio(hz, fc, sampleRate);
+        const auto w = hba::dsp::response::bilinearRatio(hz, fc, sampleRate);
         const Cplx s(0.0, w), den = 1.0 + s / q + s * s;
         return out == 0 ? 1.0 / den : out == 1 ? (s / q) / den : (s * s) / den;
     };

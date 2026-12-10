@@ -56,9 +56,7 @@ target_link_libraries(TractForm
         tf_warnings
         TractFormPresets
         juce::juce_audio_utils
-        juce::juce_dsp # hba::host::StereoAnalyzerBase's FFT, for Analysis
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         tf_analysis
         tf_core

@@ -29,7 +29,7 @@ if(TG_BUILD_PLUGIN)
                          "${CMAKE_CURRENT_BINARY_DIR}/windows-editor")
     endif()
     hba_build_for_host_only(tg_plugin_tests)
-    target_link_libraries(tg_plugin_tests PRIVATE TorusGlide Catch2::Catch2WithMain tg_warnings)
+    target_link_libraries(tg_plugin_tests PRIVATE TorusGlide hba_plugin_host_testing Catch2::Catch2WithMain tg_warnings)
     target_compile_definitions(tg_plugin_tests PRIVATE
         TG_RECALL_FIXTURE="${PROJECT_SOURCE_DIR}/../../factory/release/fixtures/torus-glide.vststate")
     catch_discover_tests(tg_plugin_tests DISCOVERY_MODE PRE_TEST)

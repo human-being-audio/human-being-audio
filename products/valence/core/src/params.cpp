@@ -2,6 +2,7 @@
 #include "vl/params.h"
 
 #include <hba/core/param_math.h>
+#include <hba/core/value_text.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -259,6 +260,81 @@ float fromNormalised(const ParamSpec& s, float norm) noexcept VL_NONBLOCKING {
     return hba::core::fromNormalisedLogSkew(norm, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
 }
 
+namespace {
+// How a value with `s`'s unit reads, in the studio's units ("s" values are shown and typed in milliseconds and
+// seconds, as the studio stores them, in ms). A unitless -1..1 value reads as a percentage.
+hba::core::ValueStyle valueStyle(const ParamSpec& s) noexcept {
+    using hba::core::Unit;
+    Unit unit = Unit::none;
+    if (s.unit == "%" || (s.unit.empty() && s.min == -1.0f && s.max == 1.0f))
+        unit = Unit::percent;
+    else if (s.unit == "Hz")
+        unit = Unit::hz;
+    else if (s.unit == "s")
+        unit = Unit::ms;
+    else if (s.unit == "dB")
+        unit = Unit::dB;
+    else if (s.unit == "\xc2\xb0")
+        unit = Unit::degrees;
+    else if (s.unit == "st")
+        unit = Unit::semitones;
+    else if (s.unit == "ct")
+        unit = Unit::cents;
+    return {unit, s.min < 0.0f};
+}
+
+constexpr std::array<std::string_view, 1> kOff{"Off"};
+constexpr std::array<std::string_view, 1> kCenter{"Center"};
+constexpr std::array<std::string_view, 2> kEven{"50/50", "50:50"};
+
+std::string percentText(const char* prefix, long percent) {
+    return std::string(prefix) + std::to_string(percent) + "%";
+}
+
+std::string lowerTrimmed(std::string_view text) {
+    std::string t(text);
+    std::ranges::transform(t, t.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const auto first = t.find_first_not_of(" \t");
+    if (first == std::string::npos)
+        return {};
+    return t.substr(first, t.find_last_not_of(" \t") - first + 1);
+}
+
+// The balances' own forms: Osc Balance's "50/50", "O1:65%", "O2:65%" and the editor's "70:30"; Filter Bal's
+// "Center" and "F1 75%". Nothing when `text` is not one of them.
+std::optional<double> parseBalance(const ParamSpec& s, std::string_view text) {
+    const auto percent = [](std::string_view part) {
+        return hba::core::parseValueText(part, {hba::core::Unit::percent});
+    };
+    const std::string t = lowerTrimmed(text);
+    if (s.id == ParamId::filterBalance) {
+        if (hba::core::parseChoiceText(t, kCenter))
+            return 0.0;
+        if (t.size() > 2 && (t.starts_with("f1") || t.starts_with("f2")))
+            if (const auto share = percent(std::string_view(t).substr(2)))
+                return t[1] == '1' ? 1.0 - 2.0 * *share : 2.0 * *share - 1.0;
+        return std::nullopt;
+    }
+    if (hba::core::parseChoiceText(t, kEven))
+        return 0.0;
+    const auto colon = t.find(':');
+    if (colon == std::string::npos)
+        return std::nullopt;
+    const std::string head = lowerTrimmed(std::string_view(t).substr(0, colon));
+    const auto right = percent(std::string_view(t).substr(colon + 1));
+    if (!right)
+        return std::nullopt;
+    if (head == "o1")
+        return 1.0 - 2.0 * *right;
+    if (head == "o2")
+        return 2.0 * *right - 1.0;
+    const auto left = percent(head);
+    if (left && *left >= 0.0 && *right >= 0.0 && *left + *right > 0.0)
+        return 2.0 * *right / (*left + *right) - 1.0;
+    return std::nullopt;
+}
+} // namespace
+
 std::string formatValue(const ParamSpec& s, float real) {
     const float v = clampValue(s, real);
     if (s.kind == ParamKind::toggle)
@@ -267,86 +343,17 @@ std::string formatValue(const ParamSpec& s, float real) {
         const int idx = std::clamp(static_cast<int>(std::lround(v)), 0, static_cast<int>(s.choices.size()) - 1);
         return std::string(s.choices[static_cast<std::size_t>(idx)]);
     }
-
-    char buf[48];
     if (s.id == ParamId::lfo1Speed || s.id == ParamId::lfo2Speed)
         return std::string(hba::dsp::laneSpeedLabel(static_cast<double>(v))); // the step it plays
     if (s.id == ParamId::monoSubHz && v <= 22.0f)
         return "Off";
-    if (s.unit == "Hz") {
-        // At least two significant figures (0.050 Hz, 0.85 Hz, 2.4 Hz). Each form holds the values it shows
-        // below the next form's start, so a value that rounds up to the next form is written in that one
-        // (0.0996 is "0.10 Hz", 99.96 is "100 Hz") and its text reads back to the same text.
-        struct Form {
-            double below, scale;
-            int decimals;
-            const char* format;
-        };
-        static constexpr std::array<Form, 6> kForms{{{0.1, 1.0, 3, "%.3f Hz"},
-                                                     {1.0, 1.0, 2, "%.2f Hz"},
-                                                     {100.0, 1.0, 1, "%.1f Hz"},
-                                                     {1000.0, 1.0, 0, "%.0f Hz"},
-                                                     {10000.0, 0.001, 2, "%.2fk Hz"},
-                                                     {1.0e30, 0.001, 1, "%.1fk Hz"}}};
-        const auto hz = static_cast<double>(v);
-        for (const auto& form : kForms) {
-            const double unit = std::pow(10.0, form.decimals);
-            const double shown = std::round(hz * form.scale * unit) / unit / form.scale;
-            if (shown < form.below) {
-                std::snprintf(buf, sizeof buf, form.format, hz * form.scale);
-                return buf;
-            }
-        }
-    }
-    if (s.unit == "s") {
-        if (v < 0.0005f)
-            return "Off";
-        // A tenth of a millisecond below 10 ms (a 0.75 ms attack is not "1 ms"), whole ones up to a second.
-        const double ms = static_cast<double>(v) * 1000.0;
-        if (std::round(ms * 10.0) < 100.0)
-            std::snprintf(buf, sizeof buf, "%.1f ms", ms);
-        else if (std::round(ms) < 1000.0)
-            std::snprintf(buf, sizeof buf, "%.0f ms", ms);
-        else
-            std::snprintf(buf, sizeof buf, "%.2f s", static_cast<double>(v));
-        return buf;
-    }
-    if (s.unit == "%") {
-        if (s.min < 0.0f)
-            std::snprintf(buf, sizeof buf, "%+.0f%%", static_cast<double>(v * 100.0f));
-        else
-            std::snprintf(buf, sizeof buf, "%.0f%%", static_cast<double>(v * 100.0f));
-        return buf;
-    }
-    if (s.unit == "dB") {
-        std::snprintf(buf, sizeof buf, "%+.1f dB", static_cast<double>(v));
-        return buf;
-    }
-    if (s.unit == "°") {
-        std::snprintf(buf, sizeof buf, "%.0f°", static_cast<double>(v));
-        return buf;
-    }
-    if (s.unit == "saws") {
-        std::snprintf(buf, sizeof buf, "%.1f", static_cast<double>(v));
-        return buf;
-    }
-    if (s.unit == "st") {
-        std::snprintf(buf, sizeof buf, "%+.0f st", static_cast<double>(std::round(v)));
-        return buf;
-    }
-    if (s.unit == "ct") {
-        std::snprintf(buf, sizeof buf, "%+.1f ct", static_cast<double>(v));
-        return buf;
-    }
+    if (s.unit == "s" && v < 0.0005f)
+        return "Off";
     if (s.id == ParamId::oscBalance) {
         if (std::abs(v) < 0.03f)
             return "50/50";
-        if (v < 0.0f)
-            std::snprintf(buf, sizeof buf, "O1:%d%%",
-                          static_cast<int>(std::lround((1.0f - (v + 1.0f) * 0.5f) * 100.0f)));
-        else
-            std::snprintf(buf, sizeof buf, "O2:%d%%", static_cast<int>(std::lround(((v + 1.0f) * 0.5f) * 100.0f)));
-        return buf;
+        return v < 0.0f ? percentText("O1:", std::lround((1.0f - (v + 1.0f) * 0.5f) * 100.0f))
+                        : percentText("O2:", std::lround(((v + 1.0f) * 0.5f) * 100.0f));
     }
     if (s.id == ParamId::filterBalance) {
         // The louder filter's share of the output (filterBalanceShare): "F1 75%" is three quarters Filter 1.
@@ -355,139 +362,52 @@ std::string formatValue(const ParamSpec& s, float real) {
         const long percent = std::lround(100.0 * std::max(f2, 1.0 - f2));
         if (percent == 50)
             return "Center";
-        std::snprintf(buf, sizeof buf, "%s %ld%%", f2 < 0.5 ? "F1" : "F2", percent);
-        return buf;
+        return percentText(f2 < 0.5 ? "F1 " : "F2 ", percent);
     }
-    std::snprintf(buf, sizeof buf, "%.2f", static_cast<double>(v));
-    return buf;
+    double shown = hba::core::withoutRoundTripNoise(v, s.min, s.max);
+    if (s.unit == "s")
+        shown *= 1000.0;
+    else if (s.id == ParamId::osc2Semi)
+        shown = std::round(shown); // the engine plays whole semitones
+    return hba::core::formatValueText(shown, valueStyle(s));
 }
 
 std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
+    if (s.kind != ParamKind::continuous) {
+        const auto index = hba::core::parseChoiceText(text, s.choices, s.kind == ParamKind::toggle);
+        return index ? std::optional<float>(static_cast<float>(*index)) : std::nullopt;
+    }
     if (s.id == ParamId::lfo1Speed || s.id == ParamId::lfo2Speed) {
         const auto speed = hba::dsp::parseLaneSpeed(text);
         if (!speed)
             return std::nullopt;
         return clampValue(s, static_cast<float>(*speed));
     }
-    std::string t;
-    for (char c : text)
-        t.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
-    const auto first = t.find_first_not_of(" \t");
-    if (first == std::string::npos)
-        return std::nullopt;
-    t = t.substr(first, t.find_last_not_of(" \t") - first + 1);
-    const auto lower = [](std::string_view v) {
-        std::string out;
-        for (char c : v)
-            out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
-        return out;
-    };
-
-    if (s.kind == ParamKind::toggle) {
-        if (t == "on" || t == "1" || t == "true" || t == "yes")
-            return 1.0f;
-        if (t == "off" || t == "0" || t == "false" || t == "no")
-            return 0.0f;
-        return std::nullopt;
-    }
-    if (s.kind == ParamKind::choice) {
-        for (std::size_t i = 0; i < s.choices.size(); ++i) {
-            if (lower(s.choices[i]) == t)
-                return static_cast<float>(i);
-        }
-        return std::nullopt;
-    }
-    if (t == "off" && (s.id == ParamId::monoSubHz || s.min <= 0.0f))
+    if ((s.id == ParamId::monoSubHz || s.min <= 0.0f) && hba::core::parseChoiceText(text, kOff))
         return s.min;
-    if (s.id == ParamId::filterBalance && t == "center")
-        return 0.0f;
-    if (s.id == ParamId::oscBalance) {
-        // The forms the instrument writes: "50/50", "O1:65%", "O2:65%", and the editor's "70:30".
-        if (t == "50/50" || t == "50:50")
-            return 0.0f;
-        const auto colon = t.find(':');
-        if (colon != std::string::npos) {
-            const auto parseTrailingPct = [](const char* start, double& out) {
-                char* end = nullptr;
-                out = std::strtod(start, &end);
-                if (end == start || !std::isfinite(out))
-                    return false;
-                bool sawPct = false;
-                for (const char* c = end; *c != '\0'; ++c) {
-                    if (*c == ' ')
-                        continue;
-                    if (*c == '%' && !sawPct) {
-                        sawPct = true;
-                        continue;
-                    }
-                    return false;
-                }
-                return true;
-            };
-            std::string head = t.substr(0, colon);
-            while (!head.empty() && head.back() == ' ')
-                head.pop_back();
-            double rightVal = 0.0;
-            if (!parseTrailingPct(t.c_str() + colon + 1, rightVal))
-                return std::nullopt;
-            if (head == "o1")
-                return clampValue(s, static_cast<float>(1.0 - 2.0 * (rightVal / 100.0)));
-            if (head == "o2")
-                return clampValue(s, static_cast<float>(2.0 * (rightVal / 100.0) - 1.0));
-            double a = 0.0;
-            if (!parseTrailingPct(head.c_str(), a))
-                return std::nullopt;
-            const double b = rightVal;
-            if (a >= 0.0 && b >= 0.0 && a + b > 0.0)
-                return clampValue(s, static_cast<float>(2.0 * b / (a + b) - 1.0));
-            return std::nullopt;
-        }
+    if (s.id == ParamId::oscBalance || s.id == ParamId::filterBalance)
+        if (const auto balance = parseBalance(s, text))
+            return clampValue(s, static_cast<float>(*balance));
+    std::optional<double> value;
+    if (s.unit == "s") {
+        // A bare number is seconds, unless it is longer than the range: "350" for a decay means ms.
+        value = hba::core::parseValueText(text, {});
+        if (value && *value > static_cast<double>(s.max))
+            *value *= 0.001;
+        else if (!value)
+            if ((value = hba::core::parseValueText(text, valueStyle(s))))
+                *value *= 0.001;
+    } else if (s.unit == "saws") {
+        std::string t = lowerTrimmed(text);
+        if (t.ends_with("saws"))
+            t.resize(t.size() - 4);
+        value = hba::core::parseValueText(t, {});
+    } else {
+        value = hba::core::parseValueText(text, valueStyle(s));
     }
-    if (s.id == ParamId::filterBalance && (t.rfind("f1", 0) == 0 || t.rfind("f2", 0) == 0)) {
-        // "F1 75%": Filter 1's share of the output, as formatValue writes it.
-        char* shareEnd = nullptr;
-        const double share = std::strtod(t.c_str() + 2, &shareEnd) / 100.0;
-        if (shareEnd == t.c_str() + 2 || !std::isfinite(share))
-            return std::nullopt;
-        return clampValue(s, static_cast<float>(t[1] == '1' ? 1.0 - 2.0 * share : 2.0 * share - 1.0));
-    }
-
-    char* end = nullptr;
-    const double number = std::strtod(t.c_str(), &end);
-    if (end == t.c_str() || !std::isfinite(number))
+    if (!value)
         return std::nullopt;
-    std::string suffix;
-    for (const char* c = end; *c != '\0'; ++c) {
-        if (*c != ' ')
-            suffix.push_back(*c);
-    }
-
-    double v = number;
-    const bool percent = s.unit == "%" || (s.unit.empty() && s.min == -1.0f && s.max == 1.0f);
-    if (s.unit == "Hz") {
-        if (suffix == "k" || suffix == "khz")
-            v *= 1000.0;
-        else if (!suffix.empty() && suffix != "hz")
-            return std::nullopt;
-    } else if (s.unit == "s") {
-        if (suffix == "ms")
-            v *= 0.001;
-        else if (suffix.empty() && v > static_cast<double>(s.max)) // "350" for a decay means ms
-            v *= 0.001;
-        else if (!suffix.empty() && suffix != "s" && suffix != "sec")
-            return std::nullopt;
-    } else if (s.unit == "°") {
-        if (!suffix.empty() && suffix != "°" && suffix != "deg" && suffix != "degrees")
-            return std::nullopt;
-    } else if (percent) {
-        if (!suffix.empty() && suffix != "%")
-            return std::nullopt;
-        v *= 0.01;
-    } else if (!suffix.empty() && lower(s.unit) != suffix && !(s.unit == "st" && suffix == "semi") &&
-               !(s.unit == "ct" && suffix == "cents")) {
-        return std::nullopt;
-    }
-    return clampValue(s, static_cast<float>(v));
+    return clampValue(s, static_cast<float>(*value));
 }
 
 hba::dsp::LaneTime lfoTime(const Params& params, int lane) noexcept VL_NONBLOCKING {

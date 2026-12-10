@@ -17,7 +17,6 @@ add_executable(dp-engine-tests
     engine/TruthTests.cpp
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/FilterTests.cpp")
 hba_build_for_host_only(dp-engine-tests)
-target_include_directories(dp-engine-tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/studio-ui")
 target_link_libraries(dp-engine-tests PRIVATE dp_engine_internal Catch2::Catch2WithMain dp_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(dp-engine-tests "[engine]~[timing]")
@@ -31,7 +30,7 @@ if(DP_BUILD_PLUGIN)
     if(APPLE)
         target_sources(dp-plugin-tests PRIVATE plugin/MacAboutTests.mm) # no file drop: Diptych imports no audio
     endif()
-    target_link_libraries(dp-plugin-tests PRIVATE Diptych Catch2::Catch2WithMain dp_warnings)
+    target_link_libraries(dp-plugin-tests PRIVATE Diptych hba_plugin_host_testing Catch2::Catch2WithMain dp_warnings)
     target_compile_definitions(dp-plugin-tests PRIVATE DP_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
     catch_discover_tests(dp-plugin-tests DISCOVERY_MODE PRE_TEST)
 endif()

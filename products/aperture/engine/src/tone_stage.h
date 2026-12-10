@@ -14,7 +14,7 @@
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/svf.h>
-#include <hba/dsp/svf_response.h>
+#include <hba/dsp/tilt.h>
 
 #include <algorithm>
 #include <array>
@@ -50,7 +50,7 @@ class ToneStage {
             return;
         loC_ = hba::dsp::butterworth(lo, sr_);
         hiC_ = hba::dsp::butterworth(hi, sr_);
-        tiltC_ = hba::dsp::response::TiltCoefs::make(ti, sr_);
+        tiltC_ = hba::dsp::TiltCoefs::make(ti, sr_);
         lastLo_ = lo;
         lastHi_ = hi;
         lastTilt_ = ti;
@@ -69,10 +69,10 @@ class ToneStage {
     double lastLo_ = 0.0, lastHi_ = 0.0, lastTilt_ = 0.0;
     hba::dsp::SvfCoefs loC_{};
     hba::dsp::SvfCoefs hiC_{};
-    hba::dsp::response::TiltCoefs tiltC_{};
+    hba::dsp::TiltCoefs tiltC_{};
     std::array<hba::dsp::Lr4Highpass, 2> lo_{};
     std::array<hba::dsp::SvfState, 2> hi_{};
-    std::array<hba::dsp::response::TiltState, 2> tilt_{};
+    std::array<hba::dsp::TiltState, 2> tilt_{};
 };
 
 // Direct-Form II transposed 1st-order Jot absorption shelf: exact match to ap::JotShelfCoefs::magnitudeAt.

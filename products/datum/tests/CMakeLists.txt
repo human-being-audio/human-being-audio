@@ -29,7 +29,7 @@ if(DT_BUILD_PLUGIN)
     elseif(WIN32)
         target_sources(dt_plugin_tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/WindowsEditorSizeTests.cpp")
     endif()
-    target_link_libraries(dt_plugin_tests PRIVATE Datum Catch2::Catch2WithMain dt_warnings)
+    target_link_libraries(dt_plugin_tests PRIVATE Datum hba_plugin_host_testing Catch2::Catch2WithMain dt_warnings)
     catch_discover_tests(dt_plugin_tests DISCOVERY_MODE PRE_TEST)
 endif()
 

@@ -3,6 +3,7 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -20,7 +21,8 @@ PluginProcessor::PluginProcessor()
       state(*this, nullptr, "TorusGlide", makeParameterLayout()),
       curves(state, defaultModCurves(), juce::Identifier("TorusGlideModCurves"), true), matrix(state),
       modulation(state), presets(state, curves, matrix, modulation), values_(state) {
-    presets.setPackGuard(&restoringState_, &pendingPack_);
+    presets.stores().suppressPack = &restoringState_;
+    presets.stores().pendingPack = &pendingPack_;
     state.addParameterListener(kQualityId, this);
     state.addParameterListener(kVoicingPackId, this);
 }
@@ -110,14 +112,8 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 
 Transport PluginProcessor::readTransport(int numSamples) {
     Transport transport;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto position = playHead->getPosition()) {
-            transport.bpm = position->getBpm().orFallback(transport.bpm);
-            transport.ppq = position->getPpqPosition().orFallback(0.0);
-            transport.playing = position->getIsPlaying();
-            return transport;
-        }
-    }
+    if (hba::host::readHostTransport(getPlayHead(), transport))
+        return transport;
     if (wrapperType == wrapperType_Standalone) {
         transport.bpm = 172.0;
         transport.ppq = standalonePpq_;
@@ -291,7 +287,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     curves.reloadFromState();
     matrix.reloadFromState();
     modulation.reloadFromState();
-    presets.reloadFromState();
     resampler.invalidate();
     history = {}; // undo and A/B belong to the session that was replaced
     restoringState_.store(false, std::memory_order_relaxed);

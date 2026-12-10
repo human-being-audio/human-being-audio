@@ -9,7 +9,7 @@ export interface KitSection {
   body: readonly string[];
 }
 
-// Undo depth: modules/studio-ui/StudioHistory.h's default, which Ligature raises for its songs.
+// Undo depth: modules/core/include/hba/core/history.h's default, which Ligature raises for its songs.
 export const HISTORY_DEPTH: { default: number } & Partial<
   Record<ProductSlug, number>
 > = {

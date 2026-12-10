@@ -17,7 +17,7 @@ endif()
 if(BN_BUILD_PLUGIN)
     add_executable(bn_plugin_tests plugin/PluginTests.cpp)
     hba_build_for_host_only(bn_plugin_tests)
-    target_link_libraries(bn_plugin_tests PRIVATE Bench Catch2::Catch2WithMain bn_warnings)
+    target_link_libraries(bn_plugin_tests PRIVATE Bench hba_plugin_host_testing Catch2::Catch2WithMain bn_warnings)
     catch_discover_tests(bn_plugin_tests DISCOVERY_MODE PRE_TEST)
 
     file(GLOB BN_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/*.txt")

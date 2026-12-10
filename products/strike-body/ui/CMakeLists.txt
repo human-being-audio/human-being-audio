@@ -16,7 +16,7 @@ add_library(sb_ui STATIC
     src/theme.h)
 target_include_directories(sb_ui PUBLIC include)
 target_compile_features(sb_ui PUBLIC cxx_std_20)
-target_link_libraries(sb_ui PUBLIC sb_core hba_visage_ui hba_studio_kit PRIVATE hba_dsp visage sb_warnings)
+target_link_libraries(sb_ui PUBLIC sb_core hba_studio_kit PRIVATE hba_dsp visage sb_warnings)
 
 # The off-screen harness: the real engine behind a model, shots and scripted sessions.
 add_executable(sb-ui-snapshot tools/snapshot.cpp tools/fake_model.cpp tools/fake_model.h)

@@ -18,7 +18,7 @@
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/svf.h>
-#include <hba/dsp/svf_response.h>
+#include <hba/dsp/tilt.h>
 
 #include <algorithm>
 #include <array>
@@ -338,7 +338,7 @@ inline double limiterTransferDb(double inDb, double ceilingDb) noexcept CR_NONBL
     return std::min(inDb, ceil);
 }
 
-using TiltCoefs = hba::dsp::response::TiltCoefs;
-using TiltState = hba::dsp::response::TiltState;
+using hba::dsp::TiltCoefs;
+using hba::dsp::TiltState;
 
 } // namespace cr::law

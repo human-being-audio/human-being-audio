@@ -8,7 +8,7 @@
 #include "lg/ui/model.h"
 
 #include <hba/kit/anim.h>
-#include <hba/kit/context.h>
+#include <hba/kit/studio_context.h>
 #include <hba/kit/text.h>
 
 #include <functional>
@@ -45,17 +45,12 @@ constexpr Focus partFocus(Role r) { return static_cast<Focus>(static_cast<int>(F
 constexpr bool isPartFocus(Focus f) { return f >= Focus::chords && f <= Focus::arp; }
 constexpr Role focusRole(Focus f) { return static_cast<Role>(static_cast<int>(f) - static_cast<int>(Focus::chords)); }
 
-struct Context : hba::kit::Context {
-    explicit Context(Model& m) : hba::kit::Context(m), model(m), loadsSeen(m.document().loadCount()) {
-        theme.accent = hba::kit::oklchArgb(kHue);
+struct Context : hba::kit::StudioContext<Model, Focus> {
+    explicit Context(Model& m)
+        : StudioContext(m, kHue, {.home = Focus::harmony, .matrixTab = kMatrixTab, .voicing = Focus::perform}),
+          loadsSeen(m.document().loadCount()) {
         selectedSource = static_cast<int>(ModSource::macro1); // what Alt-drag sets until another is picked
     }
-
-    Model& model;
-    Focus focus = Focus::harmony;
-    Focus beforeLibrary = Focus::harmony;
-    int motionTab = 0;
-    std::function<void()> onFocusChanged;
 
     ItemRef item = ItemRef::section(0); // the section or bridge the stage shows
     int chord = 1;                      // the selected chord (span) of `item`
@@ -71,34 +66,6 @@ struct Context : hba::kit::Context {
     const Song& song() const { return model.document().song(); }
     void changed() { ++revision; }
 
-    void setFocus(Focus f) {
-        if (f == focus)
-            return;
-        focus = f;
-        if (isPartFocus(f))
-            part = focusRole(f);
-        changed();
-        if (onFocusChanged)
-            onFocusChanged();
-    }
-    void toggleLibrary() {
-        if (focus == Focus::library) {
-            setFocus(beforeLibrary);
-        } else {
-            beforeLibrary = focus;
-            setFocus(Focus::library);
-        }
-    }
-    void setMotion(int tab) {
-        if (focus == Focus::motion && tab == motionTab)
-            return;
-        motionTab = tab;
-        focus = Focus::motion;
-        changed();
-        if (onFocusChanged)
-            onFocusChanged();
-    }
-
     // A manual choice of item: Follow turns off, and its page shows.
     void focusOn(ItemRef target);
     void selectChord(ItemRef target, int span);
@@ -112,6 +79,15 @@ struct Context : hba::kit::Context {
     void songLoaded();
     // Follow: the stage moves to the playing item.
     void followTo(ItemRef playing);
+
+    int sourcePage(int source) const override;
+
+  protected:
+    void focusChanged() override {
+        if (isPartFocus(focus))
+            part = focusRole(focus);
+        changed();
+    }
 };
 
 namespace colour {

@@ -6,9 +6,7 @@
 #include <visage/widgets.h>
 
 #include <hba/core/note_name.h>
-#include <hba/kit/library.h>
 #include <hba/kit/macros.h>
-#include <hba/ui/top_bar.h>
 
 #include <cmath>
 #include <cstdint>
@@ -31,21 +29,11 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
 }
 
 std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context) {
-    hba::kit::LibraryPrints prints;
-    prints.prepare = [&context](int index, std::uint64_t& key, std::function<hba::kit::Print()>& job) {
-        return context.model.presetPrint(index, key, job);
-    };
-    prints.colour = [](float t) { return hba::kit::oklchArgb(kHue + 36.0f * t, 0.58f + 0.24f * t, 0.14f); };
-    return hba::kit::makeLibrary(context, std::move(prints));
+    return context.library([](float t) { return hba::kit::oklchArgb(kHue + 36.0f * t, 0.58f + 0.24f * t, 0.14f); });
 }
 
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout) {
-    hba::kit::TopBarConfig config;
-    config.wordmark = "recoil";
-    config.showAbout = std::move(showAbout);
-    config.toggleLibrary = [&context] { context.toggleLibrary(); };
-    config.libraryOpen = [&context] { return context.focus == Focus::library; };
-    config.presetMenu = [&context](visage::Frame& anchor) { hba::ui::showStudioPresetMenu(context.model, &anchor); };
+    auto config = context.topBar("recoil", std::move(showAbout));
     config.meter = [&context] {
         const auto& v = context.model.visuals();
         return hba::kit::TopBarConfig::Meter{v.peakDbLeft, v.peakDbRight, v.gainReductionDb};

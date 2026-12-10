@@ -19,7 +19,7 @@ endif()
 if(VL_BUILD_PLUGIN)
     add_executable(vl_plugin_tests plugin/PluginTests.cpp plugin/MutateTests.cpp)
     hba_build_for_host_only(vl_plugin_tests)
-    target_link_libraries(vl_plugin_tests PRIVATE Valence Catch2::Catch2WithMain vl_warnings)
+    target_link_libraries(vl_plugin_tests PRIVATE Valence hba_plugin_host_testing Catch2::Catch2WithMain vl_warnings)
     catch_discover_tests(vl_plugin_tests DISCOVERY_MODE PRE_TEST)
 
     # Scripted editor sessions (clicks, drags, typing, Alt- and right-clicks, sound): each must hold its

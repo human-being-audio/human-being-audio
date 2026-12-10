@@ -20,7 +20,7 @@ if(CN_BUILD_PLUGIN)
     if(APPLE)
         target_sources(cn_plugin_tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/MacFileDropTests.mm")
     endif()
-    target_link_libraries(cn_plugin_tests PRIVATE Continuum Catch2::Catch2WithMain cn_warnings)
+    target_link_libraries(cn_plugin_tests PRIVATE Continuum hba_plugin_host_testing Catch2::Catch2WithMain cn_warnings)
     target_compile_definitions(cn_plugin_tests PRIVATE CN_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets"
                                                         CN_BRAND_DIR="${PROJECT_SOURCE_DIR}/brand")
     catch_discover_tests(cn_plugin_tests DISCOVERY_MODE PRE_TEST)

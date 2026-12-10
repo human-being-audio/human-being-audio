@@ -55,7 +55,6 @@ target_link_libraries(Conduit
         ConduitPresets
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         cd_core
         cd_engine

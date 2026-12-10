@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "Analysis.h"
 #include "ImprintStore.h"
 #include "Parameters.h"
 #include "Presets.h"
 #include "RouteStore.h"
-#include "StudioHistory.h"
 #include "pf/engine.h"
+#include "pf/ui/model.h"
 
+#include <hba/core/history.h>
 #include <hba/dsp/control.h>
 #include <hba/host/cpu_load.h>
+#include <hba/host/dry_delay.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
 #include <hba/host/render_quality.h>
+#include <hba/host/stereo_analysis_channel.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -24,6 +26,8 @@
 #include <vector>
 
 namespace pf {
+
+using Analysis = hba::host::StereoAnalysisChannel<ui::Visuals, hba::host::SpectrumOf::input>;
 
 class PluginProcessor final : public juce::AudioProcessor,
                               public hba::host::MidiLearnHost,
@@ -89,19 +93,18 @@ class PluginProcessor final : public juce::AudioProcessor,
     Presets presets;
     hba::host::HostPrograms programs{*this, presets};
     Analysis analysis;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
   private:
     void parameterChanged(const juce::String& id, float value) override;
     void handleAsyncUpdate() override;
     void prepareEngine();
-    void advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed);
     Transport readTransport() const;
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
     ParameterValues values_;
     Engine engine_;
-    std::array<hba::dsp::DelayLine<float>, 2> dryDelay_;
+    hba::host::StereoDryDelay dryDelay_;
     hba::host::MonoInputWidener widener_;
     hba::host::MidiExpressionParser midiParser_{2.0f};
     double sampleRate_ = 48000.0;

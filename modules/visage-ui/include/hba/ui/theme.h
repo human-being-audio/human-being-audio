@@ -17,13 +17,7 @@ struct Live {
 
 namespace colour {
 inline constexpr unsigned window = 0xff0a0d12;
-inline constexpr unsigned panel = 0xff10151c;
-inline constexpr unsigned raised = 0xff161d26;
-inline constexpr unsigned edge = 0xff1e2732;
-inline constexpr unsigned track = 0xff26313e;
-
 inline constexpr unsigned text = 0xffe6ebf0;
-inline constexpr unsigned textDim = 0xff8a95a3;
 inline constexpr unsigned textFaint = 0xff566170;
 
 constexpr unsigned withAlpha(unsigned argb, float alpha) {

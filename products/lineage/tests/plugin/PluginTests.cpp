@@ -98,7 +98,7 @@ TEST_CASE("Lineage processor loads all 40 factory presets cleanly with finite bo
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
-    const auto entries = proc.presets.entries();
+    const auto& entries = proc.presets.all();
     REQUIRE(entries.size() == 40);
 
     // Preset #1 (Obsidian Crown) auto-bakes a Gen 2 Strata showcase on load!
@@ -791,7 +791,7 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
     ensureJuce();
     const auto proc = std::make_unique<ln::PluginProcessor>();
     const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
-    const auto shipped = proc->presets.entries();
+    const auto& shipped = proc->presets.all();
     for (const auto& renamed : ln::kRenamedFavourites) {
         INFO(renamed.was);
         CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));

@@ -56,7 +56,6 @@ target_link_libraries(Bench
         BenchPresets
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         bn_core
         bn_engine

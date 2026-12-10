@@ -120,6 +120,8 @@ TEST_CASE("Valence reads typed values the way it writes them", "[core]") {
     CHECK(read(ParamId::oscBalance, "70:30") == Catch::Approx(-0.4f));
     CHECK(read(ParamId::oscBalance, "O1:65%") == Catch::Approx(-0.3f));
     CHECK(read(ParamId::oscBalance, "O2:65%") == Catch::Approx(0.3f));
+    CHECK(read(ParamId::oscBalance, "O1 : 65%") == Catch::Approx(-0.3f));
+    CHECK(read(ParamId::oscBalance, "70 : 30") == Catch::Approx(-0.4f));
     CHECK(read(ParamId::oscBalance, "50/50") == Catch::Approx(0.0f));
     // Whatever the instrument writes, it reads back.
     for (const auto id : {ParamId::oscBalance, ParamId::filterBalance, ParamId::cutoff1, ParamId::ampDecay,
@@ -307,7 +309,7 @@ TEST_CASE("Rates read back as written: two figures below 1 Hz", "[core][text]") 
     const auto& rate = vl::spec(ParamId::lfo1Rate);
     CHECK(vl::formatValue(rate, 0.05f) == "0.050 Hz");
     CHECK(vl::formatValue(rate, 0.85f) == "0.85 Hz");
-    CHECK(vl::formatValue(rate, 2.4f) == "2.4 Hz");
+    CHECK(vl::formatValue(rate, 2.4f) == "2.40 Hz");
     CHECK(vl::formatValue(vl::spec(ParamId::cutoff1), 99.97f) == "100 Hz"); // the form of the value it shows
     CHECK(vl::formatValue(vl::spec(ParamId::ampDecay), 0.9996f) == "1.00 s");
 
@@ -319,7 +321,7 @@ TEST_CASE("Rates read back as written: two figures below 1 Hz", "[core][text]") 
         for (auto i = dot == std::string::npos ? text.size() : dot + 1;
              i < text.size() && std::isdigit(static_cast<unsigned char>(text[i])) != 0; ++i)
             ++decimals;
-        const double scale = text.find("k Hz") != std::string::npos  ? 1000.0
+        const double scale = text.find(" kHz") != std::string::npos  ? 1000.0
                              : text.find(" ms") != std::string::npos ? 0.001
                                                                      : 1.0;
         return std::pow(10.0, -decimals) * scale;

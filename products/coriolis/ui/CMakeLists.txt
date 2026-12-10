@@ -17,7 +17,7 @@ add_library(co_ui STATIC
     src/theme.h)
 target_include_directories(co_ui PUBLIC include PRIVATE src)
 target_compile_features(co_ui PUBLIC cxx_std_20)
-target_link_libraries(co_ui PUBLIC co_core hba_visage_ui hba_studio_kit PRIVATE hba_dsp visage co_warnings)
+target_link_libraries(co_ui PUBLIC co_core hba_studio_kit PRIVATE hba_dsp visage co_warnings)
 
 # The off-screen harness: the real engine behind a model, shots and scripted sessions.
 add_executable(co-ui-snapshot tools/snapshot.cpp tools/fake_model.cpp tools/fake_model.h)

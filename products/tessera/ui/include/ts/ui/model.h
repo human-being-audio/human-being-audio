@@ -8,7 +8,6 @@
 #include "ts/terrain.h"
 
 #include <hba/kit/model.h>
-#include <hba/ui/accessible_controls.h>
 
 #include <array>
 #include <cstdint>
@@ -22,7 +21,7 @@ using PresetInfo = hba::kit::PresetInfo;
 
 enum class BounceState : std::uint8_t { idle, rendering, ready, failed };
 
-class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
+class Model : public hba::kit::Model {
   public:
     ~Model() override = default;
     using hba::kit::Model::begin;

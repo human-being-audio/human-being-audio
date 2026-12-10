@@ -30,7 +30,7 @@ target_compile_features(lg_ui PUBLIC cxx_std_20)
 # The editor reads the engine's telemetry types, so it takes the engine's headers rather than its library: the plugin
 # links lg_engine itself.
 target_include_directories(lg_ui PUBLIC "${PROJECT_SOURCE_DIR}/engine/include")
-target_link_libraries(lg_ui PUBLIC lg_core hba_visage_ui hba_studio_kit PRIVATE hba_dsp visage lg_ui_brand lg_warnings)
+target_link_libraries(lg_ui PUBLIC lg_core hba_studio_kit PRIVATE hba_dsp visage lg_ui_brand lg_warnings)
 
 # The off-screen harness: the real engine behind a model, shots and scripted sessions; the UI tests use it too.
 add_library(lg_ui_harness STATIC tools/fake_model.cpp tools/fake_model.h)

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Shared studio Undo/Redo + A/B compare state manager for Visage plugin models.
-// Header-only, dependency-free C++20.
+// Undo/Redo with A/B compare, which each product's processor owns.
 #pragma once
 
 #include <array>
@@ -11,7 +10,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace hba::studio {
+namespace hba::core {
 
 // Coalescing window used by History::pushCoalesced when the caller passes none.
 inline constexpr std::int64_t kCoalesceWindowMs = 450;
@@ -171,4 +170,4 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
     std::size_t activeSlot_ = 0;
 };
 
-} // namespace hba::studio
+} // namespace hba::core

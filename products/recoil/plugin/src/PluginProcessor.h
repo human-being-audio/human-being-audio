@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "Analysis.h"
 #include "Bouncer.h"
 #include "Parameters.h"
 #include "Presets.h"
 #include "RouteStore.h"
 #include "SampleStore.h"
-#include "StudioHistory.h"
 #include "rc/engine.h"
+#include "rc/ui/model.h"
 
+#include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
 #include <hba/host/midi_learn.h>
+#include <hba/host/stereo_analysis_channel.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -22,6 +23,9 @@
 #include <vector>
 
 namespace rc {
+
+using Analysis =
+    hba::host::StereoAnalysisChannel<ui::Visuals, hba::host::SpectrumOf::output, hba::host::MeterSource::none>;
 
 class PluginProcessor final : public juce::AudioProcessor, public hba::host::MidiLearnHost {
   public:
@@ -85,7 +89,7 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     Analysis analysis;
     SampleStore samples;
     Bouncer bouncer;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
   private:
     void prepareEngine();

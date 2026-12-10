@@ -4,58 +4,42 @@
 #include "ChordStore.h"
 #include "RouteStore.h"
 #include "pv/preset.h"
-#include "pv/ui/model.h"
 
 #include <hba/host/curve_store.h>
-#include <hba/host/preset_save.h>
-#include <juce_audio_processors/juce_audio_processors.h>
-#include <juce_gui_basics/juce_gui_basics.h>
+#include <hba/host/studio_preset_bank.h>
 
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace pv {
 
 // The Motion modulators' drawn curves.
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-class Presets {
-  public:
-    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, ChordStore& chords, RouteStore& routes);
+struct PresetTraits {
+    using Preset = PresetData;
+    struct Stores {
+        juce::AudioProcessorValueTreeState& state;
+        CurveStore& curves;
+        ChordStore& chords;
+        RouteStore& routes;
+    };
+    static constexpr const char* nameProperty = "PrismVeinPresetName";
+    static constexpr std::string_view opening = "";
+    static constexpr auto order = hba::host::PresetOrder::byFile;
 
-    std::vector<ui::PresetEntry> entries() const;
-    // Every preset, factory and user, in the order entries() lists them.
-    const std::vector<PresetData>& all() const { return presets_; }
-    int count() const noexcept { return static_cast<int>(presets_.size()); }
-    std::string currentName() const { return currentName_; }
-    void setCurrentName(std::string name);
-    int currentIndex() const { return currentIndex_; }
-
-    void load(int index);
-    void step(int delta);
-    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
-    void reloadFromState();
-
-    static juce::File userDirectory();
-    // How the player's presets are read: the scan lists a file only when this reads it, and the library
-    // imports one only then (HostPrograms::readerOf).
-    static std::optional<PresetData> parseUser(std::string_view json);
-    void scanPresets();
-
-  private:
-    void applyPreset(const PresetData& data, int index);
-    void syncIndexFromName();
-
-    juce::AudioProcessorValueTreeState& state_;
-    CurveStore& curves_;
-    ChordStore& chords_;
-    RouteStore& routes_;
-    std::vector<PresetData> presets_;
-    int currentIndex_ = 0;
-    std::string currentName_;
+    static hba::host::FactoryPresets factory();
+    static int categoryRank(const std::string& category);
+    // A user preset saved by Prism Vein 1.0 has other engines and parameters and is not read.
+    static std::optional<PresetData> parse(std::string_view json, std::string* error) {
+        return parsePresetJson(json, error);
+    }
+    static std::string serialise(const PresetData& preset) { return serialisePresetJson(preset); }
+    static void apply(Stores& stores, const PresetData& preset);
+    static PresetData capture(const Stores& stores);
 };
+
+using Presets = hba::host::StudioPresetBank<PresetTraits>;
 
 } // namespace pv

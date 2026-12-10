@@ -3,6 +3,7 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -70,14 +71,9 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 
 Transport PluginProcessor::readTransport(int numSamples) {
     Transport tr{};
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto pos = playHead->getPosition()) {
-            tr.bpm = pos->getBpm().orFallback(120.0);
-            tr.ppq = pos->getPpqPosition().orFallback(0.0);
-            tr.playing = pos->getIsPlaying();
-            lastBpm_.store(tr.bpm, std::memory_order_relaxed);
-            return tr;
-        }
+    if (hba::host::readHostTransport(getPlayHead(), tr)) {
+        lastBpm_.store(tr.bpm, std::memory_order_relaxed);
+        return tr;
     }
     if (wrapperType == wrapperType_Standalone) {
         tr.bpm = 120.0;
@@ -239,7 +235,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     curves.reloadFromState();
     modulation.reloadFromState();
     samples.reloadFromState();
-    presets.reloadFromState();
     history = {};
     bouncer.invalidate();
     if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();

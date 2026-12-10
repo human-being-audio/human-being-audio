@@ -21,7 +21,7 @@ add_library(vl_ui STATIC
 
 target_include_directories(vl_ui PUBLIC include)
 target_compile_features(vl_ui PUBLIC cxx_std_20)
-target_link_libraries(vl_ui PUBLIC vl_core vl_engine hba_visage_ui hba_studio_kit PRIVATE visage vl_ui_brand vl_warnings)
+target_link_libraries(vl_ui PUBLIC vl_core vl_engine hba_studio_kit PRIVATE visage vl_ui_brand vl_warnings)
 
 add_executable(vl-ui-snapshot tools/snapshot.cpp)
 hba_build_for_host_only(vl-ui-snapshot)

@@ -3,6 +3,8 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/host_transport.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -47,8 +49,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 
 void PluginProcessor::reset() {
     engine_.reset();
-    for (auto& delay : dryDelay_)
-        delay.clear();
+    dryDelay_.reset();
 }
 
 void PluginProcessor::prepareEngine() {
@@ -63,8 +64,7 @@ void PluginProcessor::prepareEngine() {
     engine_.setCurves(audioCurves_);
     engine_.setRoutes(audioRoutes_);
     engine_.setChords(audioChords_);
-    for (auto& delay : dryDelay_)
-        delay.prepare(engine_.latencySamples());
+    dryDelay_.prepare(engine_.latencySamples());
     setLatencySamples(engine_.latencySamples());
 }
 
@@ -99,14 +99,8 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 
 Transport PluginProcessor::readTransport(int numSamples) {
     Transport transport;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto position = playHead->getPosition()) {
-            transport.bpm = position->getBpm().orFallback(transport.bpm);
-            transport.ppq = position->getPpqPosition().orFallback(0.0);
-            transport.playing = position->getIsPlaying();
-            return transport;
-        }
-    }
+    if (hba::host::readHostTransport(getPlayHead(), transport))
+        return transport;
     if (wrapperType == wrapperType_Standalone) {
         transport.bpm = 172.0;
         transport.ppq = standalonePpq_;
@@ -134,23 +128,11 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_});
 }
 
-// Keeps a latency-aligned dry copy so the host's bypass stays in time with the processed path.
-void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed) {
-    for (int ch = 0; ch < std::min(channels, static_cast<int>(dryDelay_.size())); ++ch) {
-        auto& delay = dryDelay_[static_cast<std::size_t>(ch)];
-        auto* data = buffer.getWritePointer(ch);
-        for (int i = 0; i < buffer.getNumSamples(); ++i) {
-            const float dry = delay.process(data[i]);
-            if (bypassed)
-                data[i] = dry;
-        }
-    }
-}
-
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
-    advanceDryDelay(buffer, widener_.widen(*this, buffer), true);
+    const int channels = widener_.widen(*this, buffer);
+    dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     bypassed_ = true;
     for (const auto event : midi)
         if (event.numBytes <= 3)
@@ -174,7 +156,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const float* scBusR = nullptr;
     const int mainCh = std::clamp(widener_.widen(*this, buffer, scBusL, scBusR), 1, 2);
     const bool hasSc = scBusL != nullptr;
-    advanceDryDelay(buffer, mainCh, false);
+    dryDelay_.advance(buffer.getArrayOfWritePointers(), mainCh, numSamples);
     if (bypassed_) { // back from bypass: what the engine held (rings, delays, the STFT) is from before it
         engine_.reset();
         bypassed_ = false;

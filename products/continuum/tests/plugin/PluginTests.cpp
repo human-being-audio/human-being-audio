@@ -108,8 +108,8 @@ TEST_CASE("A macro on a Sculpt bake parameter re-renders the sculpture in the pl
     PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
     int cloud = -1;
-    for (int i = 0; i < proc.presets.count(); ++i)
-        if (proc.presets.at(i)->name == "Endless Phase Cloud")
+    for (int i = 0; i < static_cast<int>(proc.presets.all().size()); ++i)
+        if (proc.presets.all()[static_cast<std::size_t>(i)].name == "Endless Phase Cloud")
             cloud = i;
     REQUIRE(cloud >= 0);
     proc.presets.load(cloud); // auto-captures: with no audio yet, the built-in stem
@@ -234,8 +234,8 @@ TEST_CASE("A sculpture of the built-in stem comes back rendered again, with no f
     PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
     int cloud = -1;
-    for (int i = 0; i < proc.presets.count(); ++i)
-        if (proc.presets.at(i)->name == "Endless Phase Cloud")
+    for (int i = 0; i < static_cast<int>(proc.presets.all().size()); ++i)
+        if (proc.presets.all()[static_cast<std::size_t>(i)].name == "Endless Phase Cloud")
             cloud = i;
     REQUIRE(cloud >= 0);
     proc.presets.load(cloud);
@@ -277,7 +277,7 @@ TEST_CASE("All embedded factory presets load cleanly into PluginProcessor", "[pl
     REQUIRE(files == 36);
     CHECK(proc.programs.factoryCount() == files);
 
-    for (int i = 0; i < proc.presets.count(); ++i) {
+    for (int i = 0; i < static_cast<int>(proc.presets.all().size()); ++i) {
         proc.presets.load(i);
         CHECK(!proc.presets.currentName().empty());
     }

@@ -6,6 +6,7 @@
 #include "ln/ui/model.h"
 
 #include <hba/kit/anim.h>
+#include <hba/kit/studio_context.h>
 #include <hba/kit/text.h>
 #include <hba/ui/theme.h>
 
@@ -50,32 +51,13 @@ static_assert(static_cast<int>(Focus::space) == kStationCount - 1 && static_cast
               "Focus lists the stations first, then Motion, then the Library: Editor::setFocus numbers them so");
 inline constexpr int kResponsesTab = kModCount + 1;
 
-struct Context : hba::kit::Context {
-    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
-        theme.accent = hba::kit::oklchArgb(kHue);
+struct Context : hba::kit::StudioContext<Model, Focus> {
+    explicit Context(Model& m)
+        : StudioContext(m, kHue, {.home = Focus::strata, .matrixTab = kModCount, .voicing = Focus::play}) {
         selectedSource = static_cast<int>(ModSource::mod1);
     }
 
-    Model& model;
-    Focus focus = Focus::strata;
-    Focus beforeLibrary = Focus::strata;
-    int motionTab = 0; // 0..kModCount-1 = the modulators' pages, kModCount = Matrix, kResponsesTab = Responses
-
-    void setFocus(Focus f) { focus = f; }
-
-    void toggleLibrary() {
-        if (focus == Focus::library) {
-            setFocus(beforeLibrary);
-        } else {
-            beforeLibrary = focus;
-            setFocus(Focus::library);
-        }
-    }
-
-    void setMotion(int tab) {
-        motionTab = tab;
-        focus = Focus::motion;
-    }
+    int sourcePage(int source) const override;
 };
 
 } // namespace ln::ui

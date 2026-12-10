@@ -4,7 +4,6 @@
 #include <visage/widgets.h>
 
 #include <hba/core/mutate.h>
-#include <hba/ui/top_bar.h>
 
 #include <algorithm>
 #include <cmath>
@@ -82,13 +81,18 @@ TopBar::TopBar(Context& ctx, TopBarConfig config)
     name_.setName("Preset");
     name_.setActive(true);
     name_.setOnRightClick([this] {
-        if (config_.presetMenu)
-            config_.presetMenu(name_);
+        if (context_.model.openHostPresetMenu)
+            context_.model.openHostPresetMenu(name_);
     });
     const auto copyMenu = [this] {
-        hba::ui::showCopyABMenu(
-            context_.model.isSlotB(), context_.model.isSlotB() ? &slotB_ : &slotA_, [this] { context_.model.copyAB(); },
-            false);
+        const bool slotB = context_.model.isSlotB();
+        visage::PopupMenu menu;
+        menu.addOption(1, slotB ? "Copy B -> A" : "Copy A -> B");
+        menu.onSelection() = [this](int option) {
+            if (option == 1)
+                context_.model.copyAB();
+        };
+        context_.showMenu(menu, slotB ? slotB_ : slotA_);
     };
     slotA_.setOnRightClick(copyMenu);
     slotB_.setOnRightClick(copyMenu);

@@ -15,6 +15,7 @@
 #pragma once
 
 #include <hba/dsp/filter.h>
+#include <hba/dsp/svf_response.h>
 
 #include <algorithm>
 #include <cmath>
@@ -32,21 +33,13 @@ inline constexpr double kUnder = 1.0 - 1.0e-6; // how close to self-oscillation 
 // The prototype's s for a stage whose pre-warped cutoff is g.
 inline Complex sFor(double g, double tanHalf) noexcept { return {0.0, tanHalf / g}; }
 
-struct Svf {
-    Complex s, den;
-    Svf(const SvfCoefs& c, double tanHalf) noexcept : s(sFor(c.g, tanHalf)), den(s * s + c.k * s + 1.0) {}
-    Complex low() const noexcept { return 1.0 / den; }
-    Complex high() const noexcept { return s * s / den; }
-};
+inline response::SvfPrototype svf(const SvfCoefs& c, double tanHalf) noexcept { return {sFor(c.g, tanHalf), c.k}; }
 
-inline Complex low(const SvfCoefs& c, double tanHalf) noexcept { return Svf(c, tanHalf).low(); }
-inline Complex high(const SvfCoefs& c, double tanHalf) noexcept { return Svf(c, tanHalf).high(); }
-inline Complex band(const SvfCoefs& c, double tanHalf) noexcept {
-    const Svf f(c, tanHalf);
-    return c.k * f.s / f.den;
-}
+inline Complex low(const SvfCoefs& c, double tanHalf) noexcept { return svf(c, tanHalf).low(); }
+inline Complex high(const SvfCoefs& c, double tanHalf) noexcept { return svf(c, tanHalf).high(); }
+inline Complex band(const SvfCoefs& c, double tanHalf) noexcept { return svf(c, tanHalf).band(); }
 inline Complex mixed(const SvfCoefs& c, const SvfMix& m, double tanHalf) noexcept {
-    const Svf f(c, tanHalf);
+    const auto f = svf(c, tanHalf);
     return (m.m0 * f.s * f.s + (m.m0 * c.k + m.m1) * f.s + (m.m0 + m.m2)) / f.den;
 }
 

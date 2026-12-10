@@ -14,7 +14,7 @@ to survive that, and the way to make sure is to measure it in a test, not to rea
 - **The same clamps.** If the engine holds a value inside a range (Tract Form keeps the sub split within
   30–400 Hz), the picture draws the clamped value, and the control's text says so.
 - **Bilinear (TPT) filters, exactly.** A TPT/bilinear filter at frequency f is its analogue prototype read at
-  `hba::dsp::probe::bilinearRatio(f, cutoff, fs)` = tan(πf/fs) / tan(πfc/fs), at the rate it runs. Draw
+  `hba::dsp::response::bilinearRatio(f, cutoff, fs)` = tan(πf/fs) / tan(πfc/fs), at the rate it runs. Draw
   that and the picture is the digital response up to Nyquist. An analogue prototype read at f/fc is wrong near
   Nyquist by the warping — small at a 4× rate, not at 1×.
 - **Nonlinear stages.** Draw the static transfer from the function the engine calls (the same `evalShaper`, the

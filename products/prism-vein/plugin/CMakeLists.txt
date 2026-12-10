@@ -55,7 +55,6 @@ target_link_libraries(PrismVein
         PrismVeinPresets
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         pv_core
         pv_engine

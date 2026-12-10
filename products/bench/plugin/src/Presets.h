@@ -3,63 +3,41 @@
 
 #include "Matrix.h"
 #include "bn/preset.h"
-#include "bn/ui/model.h"
+#include "bn/renamed.h"
 
 #include <hba/host/curve_store.h>
-#include <hba/host/preset_save.h>
-#include <juce_audio_processors/juce_audio_processors.h>
+#include <hba/host/studio_preset_bank.h>
 
-#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace bn {
 
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-class Presets {
-  public:
-    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, Matrix& matrix);
+struct PresetTraits {
+    using Preset = bn::Preset;
+    struct Stores {
+        juce::AudioProcessorValueTreeState& state;
+        CurveStore& curves;
+        Matrix& matrix;
+    };
+    static constexpr const char* nameProperty = "BenchPresetName";
+    static constexpr std::string_view opening = "STN Surgical Sculpt";
+    static constexpr auto order = hba::host::PresetOrder::byFile;
+    static constexpr auto userOrder = hba::host::PresetOrder::byName;
+    static constexpr auto& renamed = kRenamedPresets;
 
-    void scanPresets();
-    std::vector<ui::PresetInfo> entries() const;
-    int count() const noexcept { return static_cast<int>(presets_.size()); }
-    int currentIndex() const noexcept {
-        const juce::ScopedLock sl(nameLock_);
-        return currentIndex_;
-    }
-    std::string currentName() const {
-        const juce::ScopedLock sl(nameLock_);
-        return currentName_;
-    }
-    const Preset* at(int index) const;
-    // The preset a session names, as the bank names it now (bn/renamed.h).
-    std::string nameNow(std::string name) const;
-
-    void setCurrentName(std::string name, bool updateTree = true);
-    void load(int index);
-    void step(int delta);
-    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
-
-    static juce::File userDirectory();
-    // How the player's presets are read: the scan lists a file only when this reads it, and the library
-    // imports one only then (HostPrograms::readerOf).
-    static std::optional<Preset> parseUser(std::string_view json);
-
-  private:
-    void applyPreset(const Preset& data, int index);
-    void syncIndexFromName();
-
-    juce::AudioProcessorValueTreeState& state_;
-    CurveStore& curves_;
-    Matrix& matrix_;
-    std::array<juce::RangedAudioParameter*, kParamCount> params_{};
-    std::vector<Preset> presets_;
-    mutable juce::CriticalSection nameLock_;
-    int currentIndex_ = -1;
-    std::string currentName_{"STN Surgical Sculpt"};
+    static hba::host::FactoryPresets factory();
+    static int categoryRank(const std::string& category);
+    static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
+    static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
+    // Its parameters (not Quality or the audition loop), curves, routes, macro names and drawn LUT.
+    static void apply(Stores& stores, const Preset& preset);
+    static Preset capture(const Stores& stores);
 };
+
+using Presets = hba::host::StudioPresetBank<PresetTraits>;
 
 } // namespace bn

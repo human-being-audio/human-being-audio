@@ -35,6 +35,7 @@
 #include <hba/dsp/svf.h>
 #include <hba/dsp/unison.h>
 #include <hba/dsp/va_filter.h>
+#include <hba/dsp/voice_allocator.h>
 
 #include <algorithm>
 #include <array>
@@ -42,6 +43,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <tuple>
 
 namespace vl {
 
@@ -971,30 +973,17 @@ struct Engine::Impl {
     }
 
     Voice& allocatePolyVoice(int midiNote, int uSlot, int channel) noexcept VL_NONBLOCKING {
-        for (auto& v : voices) {
-            if (v.active && v.note == midiNote && v.unisonSlot == uSlot && v.channel == channel)
-                return v;
-        }
-        for (auto& v : voices) {
-            if (!v.active)
-                return v;
-        }
-        Voice* best = nullptr;
-        double lowest = 1.0e9;
-        for (auto& v : voices) {
-            if (v.ampEnv.releasing() && v.ampEnv.level() < lowest) {
-                lowest = v.ampEnv.level();
-                best = &v;
-            }
-        }
-        if (best != nullptr)
-            return *best;
-        Voice* oldest = &voices[0];
-        for (auto& v : voices) {
-            if (v.age < oldest->age)
-                oldest = &v;
-        }
-        return *oldest;
+        return voices[hba::dsp::chooseVoice(
+            voices,
+            [&](const Voice& v) {
+                return v.active && v.note == midiNote && v.unisonSlot == uSlot && v.channel == channel;
+            },
+            [](const Voice& v) { return !v.active; },
+            // Releasing voices first, the quietest of them; else the oldest.
+            [](const Voice& v) {
+                const bool releasing = v.ampEnv.releasing();
+                return std::tuple{!releasing, releasing ? v.ampEnv.level() : 0.0, releasing ? std::uint64_t{0} : v.age};
+            })];
     }
 
     static bool isMonoPlayMode(PlayMode m) noexcept VL_NONBLOCKING {

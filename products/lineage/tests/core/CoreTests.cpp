@@ -39,9 +39,9 @@ TEST_CASE("Lineage 2.0 parameter table maps, clamps, formats, and parses cleanly
     CHECK(ln::parseValueText(ln::spec(ln::ParamId::filt1Hz), "2.4k").value() == Catch::Approx(2400.0f));
     CHECK(ln::parseValueText(ln::spec(ln::ParamId::attack), "0.25 s").value() == Catch::Approx(250.0f));
     CHECK(ln::parseValueText(ln::spec(ln::ParamId::mod1Speed), "x2").value() == Catch::Approx(2.0f));
-    CHECK(ln::formatValue(ln::spec(ln::ParamId::grainOverlap), 2.0f) == "2.0\xc3\x97");
+    CHECK(ln::formatValue(ln::spec(ln::ParamId::grainOverlap), 2.0f) == "2.00\xc3\x97");
     CHECK(ln::formatValue(ln::spec(ln::ParamId::grainOverlap), 0.25f) == "0.25\xc3\x97");
-    CHECK(ln::formatValue(ln::spec(ln::ParamId::grainStretch), 0.0f) == "0.00\xc3\x97");
+    CHECK(ln::formatValue(ln::spec(ln::ParamId::grainStretch), 0.0f) == "+0.00\xc3\x97");
     CHECK(ln::formatValue(ln::spec(ln::ParamId::grainStretch), -0.5f) == "-0.50\xc3\x97");
     CHECK(ln::parseValueText(ln::spec(ln::ParamId::grainStretch), "freeze").value() == Catch::Approx(0.0f));
     CHECK(ln::parseValueText(ln::spec(ln::ParamId::grainStretch), "+1.25x").value() == Catch::Approx(1.25f));
@@ -165,15 +165,15 @@ TEST_CASE("Granular Freeze multiplier formatting avoids signed zero and parses U
     const auto& overlap = ln::spec(ln::ParamId::grainOverlap);
     const auto& len = ln::spec(ln::ParamId::grainLen);
 
-    for (float nearZero : {-0.005f, -0.0049f, -0.0f, 0.0f, 0.0049f, 0.005f}) {
-        const std::string txt = ln::formatValue(stretch, nearZero);
-        CAPTURE(nearZero, txt);
-        CHECK(txt == "0.00\xc3\x97");
-    }
+    // Freeze reads "+0.00×", never "-0.00×"; a stretch just off it shows its first digit rather than a zero.
+    for (float zero : {-0.0f, 0.0f})
+        CHECK(ln::formatValue(stretch, zero) == "+0.00\xc3\x97");
+    CHECK(ln::formatValue(stretch, -0.005f) == "-0.005\xc3\x97");
+    CHECK(ln::formatValue(stretch, 0.0049f) == "+0.005\xc3\x97");
     CHECK(ln::formatValue(stretch, 1.25f) == "+1.25\xc3\x97");
     CHECK(ln::formatValue(stretch, -0.50f) == "-0.50\xc3\x97");
     CHECK(ln::formatValue(overlap, 0.25f) == "0.25\xc3\x97");
-    CHECK(ln::formatValue(overlap, 2.0f) == "2.0\xc3\x97");
+    CHECK(ln::formatValue(overlap, 2.0f) == "2.00\xc3\x97");
 
     for (float v : {-2.0f, -0.5f, 0.0f, 0.75f, 2.0f}) {
         const auto parsed = ln::parseValueText(stretch, ln::formatValue(stretch, v));
