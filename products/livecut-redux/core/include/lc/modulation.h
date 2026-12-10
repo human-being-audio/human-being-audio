@@ -11,6 +11,7 @@
 
 #include "lc/params.h"
 
+#include <hba/core/matrix.h>
 #include <hba/core/modulation.h>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
@@ -83,25 +84,22 @@ constexpr const ModSourceInfo& modSourceInfo(ModSource source) noexcept {
 }
 std::optional<ModSource> findModSource(std::string_view name);
 
-// The destinations: every continuous parameter the table does not keep out of reach, in table order.
-enum class ModDest : std::uint8_t {};
-using ModDestInfo = hba::core::ModDestInfo<ParamId>;
-inline constexpr int kModDestCount = hba::core::countModDests(kParamSpecs);
-inline constexpr auto kModDests = hba::core::makeModDests<kModDestCount, ParamId>(kParamSpecs);
-inline constexpr auto kModDestIndex = hba::core::makeModDestIndex(kParamSpecs);
+// Sixteen slots: a factory preset's macros take at most thirteen, leaving the player at least three.
+inline constexpr int kModSlotCount = 16;
+inline constexpr int kFreeSlotsInFactoryPresets = 3;
+
+// The matrix (hba/core/matrix.h): the destinations are every continuous parameter the table does not keep out of
+// reach, in table order.
+using Matrix = hba::core::ModMatrix<ParamId, ModSource, kParamSpecs, kModSources, kModSlotCount>;
+using ModDest = Matrix::Dest;
+using ModDestInfo = Matrix::DestInfo;
+inline constexpr int kModDestCount = Matrix::kDestCount;
+inline constexpr auto& kModDests = Matrix::kDests;
+inline constexpr auto& kModDestIndex = Matrix::kDestIndex;
 static_assert(kModDestCount < 256, "ModDest is a byte");
 
-constexpr const ModDestInfo& modDestInfo(ModDest dest) noexcept {
-    return kModDests[std::min(static_cast<std::size_t>(dest), kModDests.size() - 1)];
-}
-constexpr std::optional<ModDest> modDestFor(ParamId id) noexcept {
-    if (id >= ParamId::count)
-        return std::nullopt;
-    const int index = kModDestIndex[static_cast<std::size_t>(id)];
-    if (index < 0)
-        return std::nullopt;
-    return static_cast<ModDest>(index);
-}
+constexpr const ModDestInfo& modDestInfo(ModDest dest) noexcept { return Matrix::destInfo(dest); }
+constexpr std::optional<ModDest> modDestFor(ParamId id) noexcept { return Matrix::destFor(id); }
 
 static_assert(!modDestFor(ParamId::macro1) && !modDestFor(ParamId::procedure) && !modDestFor(ParamId::seed) &&
                   !modDestFor(ParamId::held) && !modDestFor(ParamId::mod1Rate),
@@ -111,14 +109,11 @@ static_assert(modDestInfo(*modDestFor(ParamId::filterCutoff)).scale == ModScale:
 static_assert(modDestInfo(*modDestFor(ParamId::stutter)).timing == ModTiming::hit &&
               modDestInfo(*modDestFor(ParamId::mix)).timing == ModTiming::block);
 
-using ModRoute = hba::core::ModRoute<ModSource, ModDest>;
-// Sixteen slots: a factory preset's macros take at most thirteen, leaving the player at least three.
-inline constexpr int kModSlotCount = 16;
-inline constexpr int kFreeSlotsInFactoryPresets = 3;
-using ModRoutes = std::array<ModRoute, kModSlotCount>;
+using ModRoute = Matrix::Route;
+using ModRoutes = Matrix::Routes;
 using MacroNames = std::array<std::string, kMacroCount>;
 // The current value of every source, -1..1 or 0..1 (see kModSources).
-using ModSourceValues = std::array<double, kModSourceCount>;
+using ModSourceValues = Matrix::SourceValues;
 
 // A route from `source` to `param` (which must be a destination).
 ModRoute makeRoute(ModSource source, ParamId param, float amount, hba::dsp::MapCurve map = {}) noexcept;
@@ -128,18 +123,16 @@ inline double routeSend(const ModRoute& route, const ModSourceValues& sources) n
     return hba::core::routeSend(route, sources, kModSources);
 }
 // Every destination's route sum for `sources`, each route's send in `sends`.
-inline std::array<double, kModDestCount> modSums(const ModRoutes& routes, const ModSourceValues& sources,
-                                                 std::array<float, kModSlotCount>& sends) noexcept HBA_NONBLOCKING {
-    return hba::core::modSums<kModDestCount>(routes, sources, kModSources, sends);
+inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources,
+                            Matrix::Sends& sends) noexcept HBA_NONBLOCKING {
+    return Matrix::sums(routes, sources, sends);
 }
-inline std::array<double, kModDestCount> modSums(const ModRoutes& routes,
-                                                 const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
-    return hba::core::modSums<kModDestCount>(routes, sources, kModSources);
+inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
+    return Matrix::sums(routes, sources);
 }
 // `params` with every destination of timing `timing` moved by `sums`, as the engine plays it (kept in range).
 // The others are left as they are.
-inline Params applySums(const Params& params, const std::array<double, kModDestCount>& sums,
-                        ModTiming timing) noexcept HBA_NONBLOCKING {
+inline Params applySums(const Params& params, const Matrix::Sums& sums, ModTiming timing) noexcept HBA_NONBLOCKING {
     Params out = params;
     for (std::size_t d = 0; d < kModDests.size(); ++d) {
         const auto& info = kModDests[d];
@@ -150,14 +143,14 @@ inline Params applySums(const Params& params, const std::array<double, kModDestC
     }
     return out;
 }
-inline Params applySums(const Params& params, const std::array<double, kModDestCount>& sums) noexcept HBA_NONBLOCKING {
+inline Params applySums(const Params& params, const Matrix::Sums& sums) noexcept HBA_NONBLOCKING {
     return applySums(applySums(params, sums, ModTiming::hit), sums, ModTiming::block);
 }
 
 // The parameters as the routes move them for `sources`, wrapping destinations shown wrapped: what a control's
 // modulation ring shows.
 inline Params modulated(const Params& params, const ModRoutes& routes, const ModSourceValues& sources) noexcept {
-    return hba::core::modulatedParams(params, kModDests, modSums(routes, sources));
+    return Matrix::shown(params, modSums(routes, sources));
 }
 
 // The Random source's level for the phrase that starts on `bar` with seed `seed`: a hash of both, so a looped

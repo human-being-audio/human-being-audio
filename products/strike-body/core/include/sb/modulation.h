@@ -6,6 +6,7 @@
 
 #include "sb/params.h"
 
+#include <hba/core/matrix.h>
 #include <hba/core/modulation.h>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
@@ -72,26 +73,24 @@ constexpr const ModSourceInfo& modSourceInfo(ModSource source) {
 }
 std::optional<ModSource> findModSource(std::string_view name);
 
-// Destinations: every continuous parameter that routes can reach, in table order.
-enum class ModDest : std::uint8_t {};
-inline constexpr int kModDestCount = hba::core::countModDests(kParams);
-using ModDestInfo = hba::core::ModDestInfo<ParamId>;
-inline constexpr auto kModDests = hba::core::makeModDests<kModDestCount, ParamId>(kParams);
-inline constexpr auto kModDestIndex = hba::core::makeModDestIndex(kParams);
+// Sixteen slots: every factory preset's macros route here, with room left for the player.
+inline constexpr int kModSlotCount = 16;
+// What every factory preset leaves free for the player (its macros' routes are written by tools/assign_macros.py).
+inline constexpr int kFreeSlotsInFactoryPresets = 3;
+
+// The matrix (hba/core/matrix.h): the destinations are every continuous parameter that routes can reach, in table
+// order. (`Matrix` is the plug-in's route store, so this one is ModMatrix.)
+using ModMatrix = hba::core::ModMatrix<ParamId, ModSource, kParams, kModSources, kModSlotCount>;
+using ModDest = ModMatrix::Dest;
+using ModDestInfo = ModMatrix::DestInfo;
+inline constexpr int kModDestCount = ModMatrix::kDestCount;
+inline constexpr auto& kModDests = ModMatrix::kDests;
+inline constexpr auto& kModDestIndex = ModMatrix::kDestIndex;
 static_assert(kModDestCount < 256, "ModDest is a byte");
 
-constexpr const ModDestInfo& modDestInfo(ModDest dest) {
-    return kModDests[std::min(static_cast<std::size_t>(dest), kModDests.size() - 1)];
-}
+constexpr const ModDestInfo& modDestInfo(ModDest dest) { return ModMatrix::destInfo(dest); }
 // The destination that moves a parameter, if routes can reach it.
-constexpr std::optional<ModDest> modDestFor(ParamId id) {
-    if (id >= ParamId::count)
-        return std::nullopt;
-    const int index = kModDestIndex[static_cast<std::size_t>(id)];
-    if (index < 0)
-        return std::nullopt;
-    return static_cast<ModDest>(index);
-}
+constexpr std::optional<ModDest> modDestFor(ParamId id) { return ModMatrix::destFor(id); }
 constexpr ModDest destOf(ParamId id) { return *modDestFor(id); }
 // The group a destination's parameter sits in, for grouped menus.
 constexpr std::string_view destGroupName(ParamId id) {
@@ -108,13 +107,8 @@ static_assert(modDestInfo(destOf(ParamId::bodyPhase)).scale == ModScale::wrap &&
 static_assert(modDestInfo(destOf(ParamId::drive)).timing == ModTiming::block &&
               modDestInfo(destOf(ParamId::drive)).reach == 0.5);
 
-using ModRoute = hba::core::ModRoute<ModSource, ModDest>;
-
-// Sixteen slots: every factory preset's macros route here, with room left for the player.
-inline constexpr int kModSlotCount = 16;
-// What every factory preset leaves free for the player (its macros' routes are written by tools/assign_macros.py).
-inline constexpr int kFreeSlotsInFactoryPresets = 3;
-using ModRoutes = std::array<ModRoute, kModSlotCount>;
+using ModRoute = ModMatrix::Route;
+using ModRoutes = ModMatrix::Routes;
 
 // The route every patch starts with (slot 0): Velocity to Force at full depth through the map "full velocity
 // sends 0" [(0, -1), (1, 0)], so a hit's Force (1 at rest) is exactly its velocity. Visible and editable like any
@@ -136,7 +130,7 @@ using MacroNames = std::array<std::string, kMacroCount>;
 MacroNames defaultMacroNames();
 
 // The current value of every source, -1..1 or 0..1 (see ModSourceInfo).
-using ModSourceValues = std::array<double, kModSourceCount>;
+using ModSourceValues = ModMatrix::SourceValues;
 
 // The drawn curves: Env 1, Env 2 (one-shots, played once from the hit and held at their last point) and
 // the LFO's (played when its shape is Custom).
@@ -199,19 +193,18 @@ inline hba::dsp::LaneConfig lfoConfig(const Params& p) noexcept HBA_NONBLOCKING 
 }
 
 // Every destination's route sum for `values`, and each route's send in `sends`.
-inline std::array<double, kModDestCount> modSums(const ModRoutes& routes, const ModSourceValues& values,
-                                                 std::array<float, kModSlotCount>& sends) noexcept HBA_NONBLOCKING {
-    return hba::core::modSums<kModDestCount>(routes, values, kModSources, sends);
+inline ModMatrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& values,
+                               ModMatrix::Sends& sends) noexcept HBA_NONBLOCKING {
+    return ModMatrix::sums(routes, values, sends);
 }
-inline std::array<double, kModDestCount> modSums(const ModRoutes& routes,
-                                                 const ModSourceValues& values) noexcept HBA_NONBLOCKING {
-    return hba::core::modSums<kModDestCount>(routes, values, kModSources);
+inline ModMatrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& values) noexcept HBA_NONBLOCKING {
+    return ModMatrix::sums(routes, values);
 }
 
 // The parameters as the routes move them for `values` (wrapping ones shown wrapped), before the
 // performance parameters' own moves (sb/performance.h).
 inline Params modulated(const Params& params, const ModRoutes& routes, const ModSourceValues& values) noexcept {
-    return hba::core::modulatedParams(params, kModDests, modSums(routes, values));
+    return ModMatrix::shown(params, modSums(routes, values));
 }
 
 // Sources as they sit before anything plays: no hit (envelopes, velocity, note, LFO and Random at 0), the
