@@ -106,6 +106,9 @@ template <class Traits> class StudioPresetBank {
     // Every preset, the factory's first, in the library's order.
     const std::vector<Preset>& all() const noexcept { return presets_; }
 
+    // What loading sets, for a processor that wires more into it once its other members exist.
+    Stores& stores() noexcept { return stores_; }
+
     // The preset the session shows, as the bank names it now; the opening preset while the session names none.
     std::string currentName() const {
         auto name = session().getProperty(nameId(), toJuce(Traits::opening)).toString().toStdString();

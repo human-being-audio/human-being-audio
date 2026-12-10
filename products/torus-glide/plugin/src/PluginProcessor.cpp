@@ -20,7 +20,8 @@ PluginProcessor::PluginProcessor()
       state(*this, nullptr, "TorusGlide", makeParameterLayout()),
       curves(state, defaultModCurves(), juce::Identifier("TorusGlideModCurves"), true), matrix(state),
       modulation(state), presets(state, curves, matrix, modulation), values_(state) {
-    presets.setPackGuard(&restoringState_, &pendingPack_);
+    presets.stores().suppressPack = &restoringState_;
+    presets.stores().pendingPack = &pendingPack_;
     state.addParameterListener(kQualityId, this);
     state.addParameterListener(kVoicingPackId, this);
 }
@@ -291,7 +292,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     curves.reloadFromState();
     matrix.reloadFromState();
     modulation.reloadFromState();
-    presets.reloadFromState();
     resampler.invalidate();
     history = {}; // undo and A/B belong to the session that was replaced
     restoringState_.store(false, std::memory_order_relaxed);
