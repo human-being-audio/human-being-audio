@@ -275,7 +275,7 @@ enum class ParamGroup : std::uint8_t {
 };
 inline constexpr std::array<std::string_view, 16> kParamGroupNames{
     "Macros", "Groove", "MIDI Slicer", "PLAY",   "Sound",  "Motion 1",   "Motion 2", "Kick",
-    "Snare",  "Ghost",  "Clap",        "Closed hat", "Open hat", "Perc A", "Perc B", "Mix"};
+    "Snare",  "Ghost",  "Clap",        "Closed hat", "Open hat", "Perc A", "Perc B", "Bus"};
 constexpr ParamGroup voiceGroup(int lane) noexcept {
     return static_cast<ParamGroup>(static_cast<int>(ParamGroup::voice1) + std::clamp(lane, 0, kit::kVoiceCount - 1));
 }

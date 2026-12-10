@@ -67,7 +67,7 @@ TEST_CASE("The factory presets load: drum, Strike Body and slicer presets in eig
         CHECK(proc.presets.currentName() == all[i].name);
         CHECK(proc.patterns.bank() == GrooveState(all[i].bank).bank);
     }
-    CHECK(factory == 50);
+    CHECK(factory == 56);
     CHECK(categories == std::set<std::string>{"Drum & Bass", "Halftime", "Jungle", "Breaks", "Club", "Bass Music",
                                               "Strike Body", "MIDI Slicer"});
 }

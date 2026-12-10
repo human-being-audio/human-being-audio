@@ -542,7 +542,6 @@ class PlayPad final : public Picture {
             showPadMenu(e.position);
             return;
         }
-        requestKeyboardFocus();
         if (e.repeatClickCount() >= 2) {
             const bool next = ctx_.model.get(ParamId::padHold) < 0.5f;
             ctx_.model.begin(ParamId::padHold);

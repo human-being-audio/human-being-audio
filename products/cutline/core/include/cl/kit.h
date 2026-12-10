@@ -4,7 +4,7 @@
 // once: the engine plays them (engine/src/drum_kit.h) and the editor's hit picture draws them.
 //
 // Every voice has the same eleven controls; three of them (Character, Tone A and Tone B) mean what its engine says:
-//   Analog     an oscillator swept down in pitch: Wave (sine to driven square), FM (a 2:1 modulator), Click.
+//   Oscillator an oscillator swept down in pitch: Wave (sine to driven square), FM (a 2:1 modulator), Click.
 //   Resonator  24 modes of a struck body: Material (drumhead, shell, pipe, plate, bar, bell, morphed), Strike (centre
 //              to rim), Mallet (soft felt to hard stick).
 //   Noise      a band of noise over a tuned body: Color (the band, 400 Hz to 14 kHz), Body (tone against noise),
@@ -31,9 +31,9 @@ namespace cl::kit {
 
 inline constexpr int kVoiceCount = 8;
 
-enum class Engine : std::uint8_t { analog = 0, resonator = 1, noise = 2, metal = 3, clap = 4 };
+enum class Engine : std::uint8_t { oscillator = 0, resonator = 1, noise = 2, metal = 3, clap = 4 };
 inline constexpr int kEngineCount = 5;
-inline constexpr std::array<std::string_view, kEngineCount> kEngineNames{"Analog", "Resonator", "Noise", "Metal",
+inline constexpr std::array<std::string_view, kEngineCount> kEngineNames{"Oscillator", "Resonator", "Noise", "Metal",
                                                                          "Clap"};
 
 // What Character, Tone A and Tone B are called on each engine.
@@ -71,7 +71,7 @@ inline constexpr int kFieldCount = 11;
 
 // One voice's controls as they play (real values: Hz, ms, dB, 0..1, semitones, ms, -1..1).
 struct Voice {
-    Engine engine = Engine::analog;
+    Engine engine = Engine::oscillator;
     double pitchHz = 55.0;
     double decayMs = 400.0;
     double levelDb = 0.0;
@@ -86,7 +86,7 @@ struct Voice {
 
 // A new instance's kit, lane by lane: a sub kick, a snare, a ghost, a clap, closed and open hats, a tom and a ride.
 inline constexpr std::array<Voice, kVoiceCount> kDefaultKit{{
-    {Engine::analog, 50.0, 450.0, 0.0, 0.2, 0.08, 0.35, 32.0, 12.0, 0.0, false},
+    {Engine::oscillator, 50.0, 450.0, 0.0, 0.2, 0.08, 0.35, 32.0, 12.0, 0.0, false},
     {Engine::noise, 185.0, 240.0, -2.0, 0.62, 0.45, 0.5, 9.0, 10.0, 0.0, true},
     {Engine::noise, 215.0, 120.0, -10.0, 0.66, 0.3, 0.65, 5.0, 6.0, -0.15, true},
     {Engine::clap, 1250.0, 300.0, -3.0, 0.4, 0.6, 0.5, 0.0, 10.0, 0.05, true},
@@ -149,13 +149,13 @@ inline void panGains(double pan, double& left, double& right) noexcept HBA_NONBL
     right = std::sin(a) * 1.41421356237309504880;
 }
 
-// ---- Analog ----------------------------------------------------------------------------------------------------
+// ---- Oscillator ---------------------------------------------------------------------------------------------------
 
 // Wave: the sine driven through tanh, from pure (0) toward a square (1).
-constexpr double analogDrive(double wave) noexcept { return 1.0 + 11.0 * wave * wave; }
+constexpr double oscillatorDrive(double wave) noexcept { return 1.0 + 11.0 * wave * wave; }
 // FM: the 2:1 modulator's index at the hit, falling three times faster than the envelope.
-constexpr double analogFmIndex(double fm) noexcept { return 5.0 * fm * fm; }
-inline constexpr double kAnalogFmRatio = 2.0;
+constexpr double oscillatorFmIndex(double fm) noexcept { return 5.0 * fm * fm; }
+inline constexpr double kOscillatorFmRatio = 2.0;
 // Click: a burst of high-passed noise falling with a 1.5 ms time constant (26 dB down at 4.5 ms).
 inline constexpr double kClickTau = 0.0015;
 inline constexpr double kClickHighpassHz = 2200.0;

@@ -53,8 +53,8 @@ class DrumVoice {
         noise_.seed(seed | 1u);
         noise2_.seed((seed * 2654435761u) | 1u);
         switch (v.engine) {
-        case kit::Engine::analog:
-            startAnalog();
+        case kit::Engine::oscillator:
+            startOscillator();
             break;
         case kit::Engine::resonator:
             startResonator();
@@ -91,8 +91,8 @@ class DrumVoice {
         const double rise = std::min(1.0, t / kit::kAttackSeconds);
         double left = 0.0, right = 0.0;
         switch (voice_.engine) {
-        case kit::Engine::analog:
-            left = right = renderAnalog();
+        case kit::Engine::oscillator:
+            left = right = renderOscillator();
             break;
         case kit::Engine::resonator:
             left = right = renderResonator();
@@ -122,7 +122,7 @@ class DrumVoice {
     // -1 dBFS alone.
     static constexpr double engineGain(kit::Engine e) noexcept {
         switch (e) {
-        case kit::Engine::analog:
+        case kit::Engine::oscillator:
             return 0.71;
         case kit::Engine::resonator:
             return 0.65;
@@ -144,13 +144,13 @@ class DrumVoice {
         return std::clamp(hz, 1.0, 0.45 * fs_);
     }
 
-    // ---- Analog
-    void startAnalog() noexcept HBA_NONBLOCKING {
+    // ---- Oscillator
+    void startOscillator() noexcept HBA_NONBLOCKING {
         phase_ = 0.0;
         fmPhase_ = 0.0;
-        drive_ = kit::analogDrive(voice_.character);
+        drive_ = kit::oscillatorDrive(voice_.character);
         driveNorm_ = 1.0 / std::tanh(drive_);
-        fmIndex_ = kit::analogFmIndex(voice_.toneA);
+        fmIndex_ = kit::oscillatorFmIndex(voice_.toneA);
         fmEnv_ = 1.0;
         fmCoef_ = std::exp(-3.0 / (kit::decayTau(voice_.decayMs) * fs_));
         click_ = voice_.toneB;
@@ -160,7 +160,7 @@ class DrumVoice {
         svfA_.reset();
         shaper_.reset();
     }
-    double renderAnalog() noexcept HBA_NONBLOCKING {
+    double renderOscillator() noexcept HBA_NONBLOCKING {
         const double hz = pitchNow();
         const double mod = fmIndex_ * fmEnv_ * std::sin(kTwoPi * fmPhase_);
         const double s = std::sin(kTwoPi * phase_ + mod);
@@ -169,7 +169,7 @@ class DrumVoice {
             y = shaper_.process(drive_ * s) * driveNorm_;
         phase_ += hz / fs_;
         phase_ -= std::floor(phase_);
-        fmPhase_ += kit::kAnalogFmRatio * hz / fs_;
+        fmPhase_ += kit::kOscillatorFmRatio * hz / fs_;
         fmPhase_ -= std::floor(fmPhase_);
         fmEnv_ *= fmCoef_;
         double out = y * env_;
@@ -357,7 +357,7 @@ class DrumVoice {
     hba::dsp::SvfState svfA_{}, svfB_{};
     hba::dsp::SvfCoefs bandCoefs_{}, highCoefs_{};
 
-    // Analog
+    // Oscillator
     double phase_ = 0.0, fmPhase_ = 0.0, drive_ = 1.0, driveNorm_ = 1.0, fmIndex_ = 0.0, fmEnv_ = 0.0, fmCoef_ = 0.0;
     double click_ = 0.0, clickEnv_ = 0.0, clickCoef_ = 0.0;
     hba::dsp::SvfCoefs clickCoefs_{}, snapCoefs_{};

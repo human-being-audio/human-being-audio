@@ -240,7 +240,7 @@ class HitView final : public Panel {
         const auto env = [&v](double s) { return lineEnvelope(v, s); };
         const auto pitch = [&v](double s) { return kit::pitchAt(v, s); };
         switch (v.engine) {
-        case kit::Engine::analog:
+        case kit::Engine::oscillator:
             trace(canvas, g, end, pitch, env, ink, 0.7f, line * 1.15f);
             break;
         case kit::Engine::resonator: {

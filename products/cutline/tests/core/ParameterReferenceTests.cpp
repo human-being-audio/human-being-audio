@@ -41,7 +41,7 @@ std::string sectionOf(const cl::ParamSpec& spec, std::size_t) {
     case ParamGroup::voice8:
         return "Kit";
     case ParamGroup::bus:
-        return "Mix";
+        return "Bus";
     }
     return {};
 }

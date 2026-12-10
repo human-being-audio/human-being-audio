@@ -2,6 +2,15 @@
 # The kick's hit plot: x 412..854 (1 s on a square-root axis), y 503..719 (30 Hz to 20 kHz, log). The pitch line ends
 # where it has fallen 60 dB: its end (450 ms, 50 Hz) sits at (708, 702). Dragged to 250 ms (633) and up to 70 Hz
 # (691), it sets Decay and Pitch in one undo step.
+# The preset plays the Jungle kit; the kick is put back as it is by default, so the plot's coordinates are its.
+param voice1Pitch 50
+param voice1Decay 450
+param voice1Level 0
+param voice1Character 0.2
+param voice1ToneA 0.08
+param voice1ToneB 0.35
+param voice1Sweep 32
+param voice1SweepTime 12
 focus 3 0
 tick 15
 expect voice1Decay 450

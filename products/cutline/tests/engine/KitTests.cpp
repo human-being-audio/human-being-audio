@@ -5,6 +5,8 @@
 #include "cl/engine.h"
 #include "cl/kit_render.h"
 #include "cl/modulation.h"
+#include "cl/preset.h"
+#include "cl/render.h"
 
 #include <hba/dsp/probe.h>
 #include <hba/dsp/svf.h>
@@ -15,7 +17,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -143,9 +147,9 @@ double crossingHz(const std::vector<float>& x, double from, double span) {
     return count > 0 ? static_cast<double>(count) * kSr / (last - first) : 0.0;
 }
 
-kit::Voice pureAnalog(double hz) {
+kit::Voice pureOscillator(double hz) {
     kit::Voice v;
-    v.engine = kit::Engine::analog;
+    v.engine = kit::Engine::oscillator;
     v.pitchHz = hz;
     v.decayMs = 500.0;
     v.character = 0.0;
@@ -230,13 +234,13 @@ TEST_CASE("Every control of every engine moves the sound", "[kit]") {
 }
 
 TEST_CASE("A hit plays the pitch kit.h draws, falling as the sweep says", "[kit][truth]") {
-    // Steady: a pure analog voice at 80 Hz.
-    const auto steady = hit(pureAnalog(80.0));
+    // Steady: a pure oscillator voice at 80 Hz.
+    const auto steady = hit(pureOscillator(80.0));
     CHECK(crossingHz(steady, 0.05, 0.2) == Catch::Approx(80.0).epsilon(0.005));
 
     // Swept: two octaves falling with a 40 ms time constant, each window's crossings against the pitch drawn
     // averaged over the same window (the phase it advances).
-    kit::Voice swept = pureAnalog(60.0);
+    kit::Voice swept = pureOscillator(60.0);
     swept.sweepSt = 24.0;
     swept.sweepMs = 40.0;
     const auto x = hit(swept);
@@ -255,7 +259,7 @@ TEST_CASE("A hit plays the pitch kit.h draws, falling as the sweep says", "[kit]
 
 TEST_CASE("A hit falls 60 dB over its Decay, as kit.h draws it", "[kit][truth]") {
     for (double decayMs : {120.0, 450.0, 1500.0}) {
-        kit::Voice v = pureAnalog(200.0);
+        kit::Voice v = pureOscillator(200.0);
         v.decayMs = decayMs;
         const auto x = hit(v, decayMs * 0.0013 + 0.05);
         const double window = 2.0 / 200.0; // two periods
@@ -370,12 +374,12 @@ TEST_CASE("The bus filter closes on the voices sent to it, and only on them", "[
 }
 
 TEST_CASE("The bus plays a quiet sine as the Bus page draws it", "[kit][bus][truth]") {
-    // A sine voice (Analog, no wave, FM, click or sweep) through the bus as set, against the same voice through a flat
-    // bus with the filter not taken: the gain at its pitch is what busGainDb (the picture) says, within 0.5 dB where
-    // the picture shows it above -30 dB.
+    // A sine voice (Oscillator, no wave, FM, click or sweep) through the bus as set, against the same voice through a
+    // flat bus with the filter not taken: the gain at its pitch is what busGainDb (the picture) says, within 0.5 dB
+    // where the picture shows it above -30 dB.
     const auto sine = [](double hz, bool filtered) {
         kit::Voice v;
-        v.engine = kit::Engine::analog;
+        v.engine = kit::Engine::oscillator;
         v.pitchHz = hz;
         v.decayMs = 4000.0;
         v.levelDb = -24.0;
@@ -462,38 +466,64 @@ TEST_CASE("A route from Velocity, Random or the mod wheel moves the hit it plays
     CHECK(distanceDb(strike(0), strike(127)) > 1.0);
 }
 
-TEST_CASE("kit diagnostics", "[.diag]") {
-    const auto bands = [](const kit::Voice& v) {
-        const auto x = hit(v, 0.6);
-        static constexpr std::array<double, 10> kC{40, 80, 160, 320, 640, 1280, 2560, 5120, 10240, 16000};
-        std::string s;
-        for (double hz : kC) {
-            const auto c = hba::dsp::SvfCoefs::make(hz, 1.4, kSr);
-            hba::dsp::SvfState st{};
-            double e = 0.0;
-            for (float f : x) {
-                const double y = st.bandpass(c, f);
-                e += y * y;
-            }
-            char buf[16];
-            std::snprintf(buf, sizeof buf, "%6.1f", db(std::sqrt(e / static_cast<double>(x.size()))));
-            s += buf;
-        }
-        const auto L = hitLevel(v);
-        char buf[64];
-        std::snprintf(buf, sizeof buf, " | pk %5.1f loud %5.1f", L.peakDb, L.loudestDb);
-        return s + buf;
+// The genre bank: every drum preset plays a kit of its own (tools/build_presets.py), each trimmed so the bank plays at
+// one loudness. Rendered at rest for eight bars at 172 BPM, every one's loudest 100 ms is within 1.25 dB of the bank's
+// median, and its peaks leave 3 dB of headroom.
+TEST_CASE("Every factory kit plays at the bank's loudness, with headroom", "[kit][presets]") {
+    struct Heard {
+        std::string name;
+        double loudestDb = 0.0;
+        double peakDb = 0.0;
     };
-    for (int lane = 0; lane < 8; ++lane)
-        std::printf("lane %d          %s\n", lane, bands(kit::kDefaultKit[static_cast<std::size_t>(lane)]).c_str());
-    const std::array<std::size_t, 5> laneOf{0, 6, 1, 4, 3};
-    for (std::size_t e = 0; e < 5; ++e) {
-        const auto base = kit::kDefaultKit[laneOf[e]];
-        for (int f = 4; f <= 6; ++f)
-            for (double val : {0.0, 0.5, 1.0}) {
-                auto v = base;
-                (f == 4 ? v.character : f == 5 ? v.toneA : v.toneB) = val;
-                std::printf("%-9s f%d=%.1f  %s\n", std::string(kit::kEngineNames[e]).c_str(), f, val, bands(v).c_str());
+    std::vector<Heard> heard;
+    for (const auto& entry : std::filesystem::directory_iterator(CL_PRESETS_DIR)) {
+        if (entry.path().extension() != ".json")
+            continue;
+        std::ifstream in(entry.path());
+        std::stringstream text;
+        text << in.rdbuf();
+        const auto preset = parsePreset(text.str());
+        REQUIRE(preset.has_value());
+        if (preset->category == "MIDI Slicer" || preset->category == "Strike Body")
+            continue; // the slicer plays its own synth; Strike Body's presets drive Strike Body, on the default kit
+        INFO(preset->name);
+        bool ownKit = false;
+        for (int lane = 0; lane < kit::kVoiceCount; ++lane)
+            ownKit = ownKit || preset->params[voiceParam(lane, kit::Field::pitch)] !=
+                                   spec(voiceParam(lane, kit::Field::pitch)).def;
+        CHECK(ownKit);
+        RenderRequest request;
+        request.params = preset->params;
+        request.routes = preset->routes;
+        request.curves = preset->curves;
+        request.bank = preset->bank;
+        const std::vector<float> audio = renderAudio(request, 32.0);
+        constexpr std::size_t kWindow = 4800; // 100 ms
+        double loudest = 0.0, peak = 0.0;
+        const std::size_t frames = audio.size() / 2;
+        for (std::size_t at = 0; at + kWindow <= frames; at += kWindow / 2) {
+            double sum = 0.0;
+            for (std::size_t i = at; i < at + kWindow; ++i) {
+                const double mono = 0.5 * (static_cast<double>(audio[2 * i]) + static_cast<double>(audio[2 * i + 1]));
+                sum += mono * mono;
             }
+            loudest = std::max(loudest, std::sqrt(sum / static_cast<double>(kWindow)));
+        }
+        for (const float x : audio)
+            peak = std::max(peak, static_cast<double>(std::abs(x)));
+        heard.push_back(
+            {preset->name, 20.0 * std::log10(std::max(loudest, 1.0e-9)), 20.0 * std::log10(std::max(peak, 1.0e-9))});
+    }
+    REQUIRE(heard.size() >= 40);
+    std::vector<double> levels;
+    for (const Heard& h : heard)
+        levels.push_back(h.loudestDb);
+    std::nth_element(levels.begin(), levels.begin() + static_cast<std::ptrdiff_t>(levels.size() / 2), levels.end());
+    const double median = levels[levels.size() / 2];
+    for (const Heard& h : heard) {
+        INFO(h.name << ": loudest 100 ms " << h.loudestDb << " dB against the median " << median << ", peak "
+                    << h.peakDb << " dB");
+        CHECK(std::abs(h.loudestDb - median) <= 1.25);
+        CHECK(h.peakDb <= -3.0);
     }
 }

@@ -72,32 +72,28 @@ inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
     {"motion{n}Feel", "Plays the length straight, dotted (half as long again) or as a triplet (two thirds as long)."},
     {"motion{n}Send", "Sends the modulator straight out as MIDI CC74, CC1, CC11, CC71, channel pressure or pitch bend, "
                       "besides its routes."},
-    {"voice{n}Engine",
-     "Picks how the lane's drum is made: a swept oscillator, a struck body's 24 modes, tuned noise, six "
-     "metallic squares, or clap bursts."},
-    {"voice{n}Pitch",
-     "Sets the drum's fundamental: the oscillator, the body's lowest mode, the noise's tone, the metal "
-     "cluster's lowest square or the clap's band."},
+    {"voice{n}Engine", "Picks how the drum is made: a swept oscillator, a struck body's 24 modes, tuned noise, six "
+                       "metal squares or clap bursts."},
+    {"voice{n}Pitch", "Sets the fundamental: the oscillator, the body's lowest mode, the noise's tone, metal's lowest "
+                      "square, the clap's band."},
     {"voice{n}Decay", "Sets how long the drum takes to fall 60 dB after it is struck, from 10 ms to 4 s."},
     {"voice{n}Level",
      "Sets how loud the drum plays at full velocity, from -48 to +6 dB; lower velocities play quieter."},
-    {"voice{n}Character",
-     "The engine's main colour: Analog's wave from sine to square, Resonator's material, Noise and "
-     "Metal's band, Clap's burst spacing."},
-    {"voice{n}ToneA", "Analog's FM, Resonator's strike from centre to rim, Noise's body against noise, Metal's ring, "
-                      "Clap's number of bursts."},
+    {"voice{n}Character", "Main colour: the oscillator's wave from sine to square, the body's material, the noise or "
+                          "metal band, clap spacing."},
+    {"voice{n}ToneA", "The oscillator's FM, the body's strike from centre to rim, noise's body, metal's ring, or the "
+                      "clap's number of bursts."},
     {"voice{n}ToneB",
-     "Analog's click, Resonator's mallet from soft to hard, Noise's snap, Metal's noise, Clap's stereo "
+     "Oscillator's click, Resonator's mallet from soft to hard, Noise's snap, Metal's noise, Clap's stereo "
      "width."},
     {"voice{n}Sweep", "Starts the pitch up to 48 semitones above (or 24 below) Pitch at the hit and glides it back."},
     {"voice{n}SweepTime", "Sets how fast the Sweep falls back to Pitch: the time constant of its glide, 1 to 400 ms."},
     {"voice{n}Pan", "Places the drum from left to right, at constant power."},
-    {"voice{n}Filter", "Sends the drum through the Mix page's filter; when off it bypasses the filter but still plays "
-                       "through Drive, Glue and the EQ."},
+    {"voice{n}Filter", "Sends the drum through the bus's filter; off, it skips the filter but still plays through Drive, Glue and the EQ."},
     {"busFilter", "Picks the kit filter's type: low-pass 24 or 12 dB, high-pass 24 or 12, band-pass, comb or vowel."},
     {"busCutoff", "Sets the kit filter's cutoff, from 20 Hz to 20 kHz, for the drums whose Filter is on."},
     {"busResonance", "Raises the kit filter's resonance at its cutoff, up to self-oscillation in the ladder types."},
-    {"busDrive", "Drives the whole kit into a tanh saturator, with up to 24 dB of gain and its small-signal level made "
+    {"busDrive", "Pushes the whole kit into a tanh saturator, with up to 24 dB of gain and its small-signal level made "
                  "up."},
     {"busGlue", "Compresses the whole kit: the threshold falls from -6 to -24 dB and the ratio rises from 1.5 to 4."},
     {"busPump", "Ducks every drum but the kick whenever the kick plays, by up to 100%, recovering over 40 to 240 ms."},
@@ -105,9 +101,8 @@ inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
     {"eqLowDb", "Lifts or cuts everything below the low shelf's corner, by up to 12 dB."},
     {"eqHighHz", "Sets the high shelf's corner, 2 to 16 kHz."},
     {"eqHighDb", "Lifts or cuts everything above the high shelf's corner, by up to 12 dB."},
-    {"keysMode", "What notes played in do to the kit: Lanes strikes the lane on that note; Pitch plays the Keys lane a "
-                 "semitone a key from C4; RND gives every key its own variation of it; Roll repeats it while held, "
-                 "1/4 on C up to 1/128T on B; Flam plays a grace hit before it, 50 ms on C closing to 6 ms on B."},
+    {"keysMode", "What notes played in do: strike their own lane, or play the Keys lane pitched, varied, rolled or "
+                 "flammed by the key."},
     {"keysLane", "The drum Pitch, RND, Roll and Flam play."},
 }};
 

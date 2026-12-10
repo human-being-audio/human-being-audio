@@ -39,7 +39,7 @@ kit::Voice drawKick(Draw& d) {
     kit::Voice v;
     v.filter = false;
     if (d.chance(0.8)) {
-        v.engine = kit::Engine::analog;
+        v.engine = kit::Engine::oscillator;
         v.pitchHz = d.logRange(38.0, 66.0);
         v.decayMs = d.logRange(220.0, 950.0);
         v.character = d.chance(0.5) ? d.range(0.0, 0.25) : d.range(0.25, 0.7);
@@ -137,8 +137,8 @@ kit::Voice drawPercA(Draw& d) {
         v.toneB = d.range(0.2, 0.85);
         v.sweepSt = d.chance(0.6) ? d.range(1.0, 8.0) : 0.0;
         v.sweepMs = d.logRange(10.0, 60.0);
-    } else if (pick < 0.85) { // an analogue tom
-        v.engine = kit::Engine::analog;
+    } else if (pick < 0.85) { // an oscillator tom
+        v.engine = kit::Engine::oscillator;
         v.pitchHz = d.logRange(80.0, 240.0);
         v.decayMs = d.logRange(160.0, 600.0);
         v.character = d.range(0.0, 0.3);

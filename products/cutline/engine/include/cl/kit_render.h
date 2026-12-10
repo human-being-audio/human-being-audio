@@ -34,8 +34,8 @@ const std::array<float, kit::kVoiceCount>& laneLoudestDb();
 // peaks above -1 dBFS alone).
 void levelVoice(int lane, kit::Voice& voice);
 
-// A new voice for `lane`, drawn from what that lane's drum can be (a kick: an analog or a resonant body with a pitch
-// sweep; a hat: metal or noise, short; ...), levelled. The same seed draws the same voice.
+// A new voice for `lane`, drawn from what that lane's drum can be (a kick: an oscillator or a resonant body with a
+// pitch sweep; a hat: metal or noise, short; ...), levelled. The same seed draws the same voice.
 kit::Voice randomVoice(int lane, std::uint32_t seed);
 
 // A whole new kit: every lane drawn, the open hat drawn as the closed hat let ring (most of the time), levelled.
