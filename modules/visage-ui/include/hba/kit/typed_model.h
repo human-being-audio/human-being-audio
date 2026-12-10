@@ -173,7 +173,7 @@ template <typename Self, typename Product> class TypedModel : public Model {
     virtual void setModRoute(int slot, const ModRoute& route) = 0;
 
     int paramCount() const final { return kParamTotal; }
-    const ParamInfo& param(int id) const final { return paramTable()[static_cast<std::size_t>(idOf(id))]; }
+    const ParamInfo& param(int id) const final { return paramTable()[static_cast<std::size_t>(tableId(id))]; }
     float get(int id) const final { return get(static_cast<ParamId>(id)); }
     void begin(int id) final { begin(static_cast<ParamId>(id)); }
     void beginNudge(int id) final { beginNudge(static_cast<ParamId>(id)); }
@@ -183,9 +183,9 @@ template <typename Self, typename Product> class TypedModel : public Model {
     void end(int id) final { end(static_cast<ParamId>(id)); }
     void endPair(int a, int b) final { endPair(static_cast<ParamId>(a), static_cast<ParamId>(b)); }
 
-    std::string format(int id, float real) const override { return formatValue(specOf(id), real); }
+    std::string format(int id, float real) const override { return formatValue(tableSpec(id), real); }
     std::optional<float> parse(int id, std::string_view text) const override {
-        const auto& s = specOf(id);
+        const auto& s = tableSpec(id);
         if constexpr (requires { parseValueText(s, text); })
             return parseValueText(s, text);
         else
@@ -215,7 +215,7 @@ template <typename Self, typename Product> class TypedModel : public Model {
     }
 
     float reach(int p) const override {
-        const auto dest = Matrix::destFor(idOf(p));
+        const auto dest = Matrix::destFor(tableId(p));
         if (!dest)
             return 0.0f;
         const auto& info = Matrix::destInfo(*dest);
@@ -229,7 +229,7 @@ template <typename Self, typename Product> class TypedModel : public Model {
     // octaves is not a share of the rail. Unwrapped (a phase pushed past 360 degrees stays past it), so the rail
     // clamps the bar at its end.
     std::optional<float> moved(int p, float base, float sum) const override {
-        const auto dest = Matrix::destFor(idOf(p));
+        const auto dest = Matrix::destFor(tableId(p));
         if (!dest)
             return std::nullopt;
         return static_cast<float>(
@@ -247,7 +247,7 @@ template <typename Self, typename Product> class TypedModel : public Model {
                 kCarriesVia && r.scaled() ? static_cast<int>(r.via) : kNoSource};
     }
     void setRoute(int slot, const Route& route) override {
-        const auto dest = route.dest >= 0 ? Matrix::destFor(idOf(route.dest)) : std::nullopt;
+        const auto dest = route.dest >= 0 ? Matrix::destFor(tableId(route.dest)) : std::nullopt;
         if (route.source == kNoSource && !dest) {
             setModRoute(slot, ModRoute{});
             return;
@@ -260,12 +260,12 @@ template <typename Self, typename Product> class TypedModel : public Model {
         setModRoute(slot, r);
     }
 
-    bool reportsPlayed(int id) const override { return Matrix::destFor(idOf(id)).has_value(); }
+    bool reportsPlayed(int id) const override { return Matrix::destFor(tableId(id)).has_value(); }
     // While something sounds, what the engine reports; at rest, what the routes play with nothing coming in, or with
     // no rest, the value as set. A rest steps the modulators' speeds itself; without one they are stepped here, so a
     // speed's dot sits on the step heard.
     float played(int id) override {
-        const ParamId pid = idOf(id);
+        const ParamId pid = tableId(id);
         if constexpr (kRests) {
             if (!Matrix::destFor(pid))
                 return get(pid);
@@ -580,8 +580,8 @@ template <typename Self, typename Product> class TypedModel : public Model {
     }
     static constexpr bool kCarriesVia = carriesVia();
 
-    static ParamId idOf(int id) noexcept { return static_cast<ParamId>(std::clamp(id, 0, kParamTotal - 1)); }
-    static const auto& specOf(int id) noexcept { return ProductTables::params[static_cast<std::size_t>(idOf(id))]; }
+    static ParamId tableId(int id) noexcept { return static_cast<ParamId>(std::clamp(id, 0, kParamTotal - 1)); }
+    static const auto& tableSpec(int id) noexcept { return ProductTables::params[static_cast<std::size_t>(tableId(id))]; }
 
     static const std::array<ParamInfo, static_cast<std::size_t>(kParamTotal)>& paramTable() {
         static const auto table = [] {
