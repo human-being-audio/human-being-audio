@@ -6,7 +6,7 @@
 // the macros' names (RouteStore) and the Motion modulators' curves (CurveStore). The product's PluginModel derives from
 // it and adds what is its own: what its editor draws, its own stores, its renders.
 //
-// The processor has `state` (the APVTS), `history` (hba::studio::History<HistorySnapshot>) and `presets`, and
+// The processor has `state` (the APVTS), `history` (hba::core::History<HistorySnapshot>) and `presets`, and
 // `curves`, `routes()` and `macroNames()` where it keeps them. A HistorySnapshot holds `params` (each parameter's real
 // value, by index) and `presetName`, with `curves`, `routes` and `macroNames` where the processor keeps them; a product
 // whose snapshot holds more wraps captureSnapshot and applySnapshot.
