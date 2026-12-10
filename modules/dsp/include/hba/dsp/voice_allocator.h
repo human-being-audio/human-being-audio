@@ -8,11 +8,28 @@
 
 #include <cstddef>
 #include <iterator>
+#include <tuple>
 
 namespace hba::dsp {
 
-// The first free voice, else the one with the lowest steal cost, the first of equals (costs compare with <, so a
-// tuple ranks by its first element, then its second...). `voices` is an indexable range and not empty.
+template <typename T> constexpr bool costBelow(const T& a, const T& b) noexcept HBA_NONBLOCKING { return a < b; }
+
+// Element by element: MSVC's tuple < goes through <=>, which calls a function the nonblocking check cannot see.
+template <std::size_t I = 0, typename... T>
+constexpr bool costBelow(const std::tuple<T...>& a, const std::tuple<T...>& b) noexcept HBA_NONBLOCKING {
+    if constexpr (I == sizeof...(T)) {
+        return false;
+    } else {
+        if (std::get<I>(a) < std::get<I>(b))
+            return true;
+        if (std::get<I>(b) < std::get<I>(a))
+            return false;
+        return costBelow<I + 1>(a, b);
+    }
+}
+
+// The first free voice, else the one with the lowest steal cost, the first of equals (a tuple ranks by its first
+// element, then its second...). `voices` is an indexable range and not empty.
 template <typename Voices, typename Free, typename Cost>
 std::size_t chooseVoice(const Voices& voices, Free&& isFree, Cost&& stealCost) noexcept HBA_NONBLOCKING {
     const std::size_t count = std::size(voices);
@@ -24,7 +41,7 @@ std::size_t chooseVoice(const Voices& voices, Free&& isFree, Cost&& stealCost) n
     auto bestCost = stealCost(voices[0]);
     for (std::size_t i = 1; i < count; ++i) {
         auto cost = stealCost(voices[i]);
-        if (cost < bestCost) {
+        if (costBelow(cost, bestCost)) {
             best = i;
             bestCost = cost;
         }
