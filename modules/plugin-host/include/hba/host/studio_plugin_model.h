@@ -289,7 +289,7 @@ template <class Base, class Processor>
     requires KeepsCurves<Base, Processor>
 class WithCurves<Base, Processor> : public Base {
     static constexpr int kLanes =
-        static_cast<int>(std::tuple_size_v<decltype(std::declval<Processor&>().curves.all())>);
+        static_cast<int>(std::tuple_size_v<std::remove_cvref_t<decltype(std::declval<Processor&>().curves.all())>>);
 
   public:
     hba::dsp::Curve modCurve(int mod) const override {
