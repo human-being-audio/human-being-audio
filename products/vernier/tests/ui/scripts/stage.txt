@@ -1,0 +1,92 @@
+# The caliper's jaws and body, its wheel, Slice and Wavescan, then every deck page and the seam's trims.
+note on
+tick 30
+shot vn-stage-chromatic.png
+# The right jaw from the source's end to about half way: Loop Length.
+down 729 220
+drag 600 221
+drag 400 222
+up 400 222
+tick 8
+expect loopLength 0.525 0.02
+# The body across: Start.
+down 200 230
+drag 250 231
+drag 300 232
+up 300 232
+tick 8
+expect start 0.1445 0.01
+# The body up: the converter's Clock rises an octave for 90 pixels.
+param dacClock 16000
+down 300 300
+drag 301 292
+drag 301 210
+up 301 210
+tick 8
+expect dacClock 32000 1500
+# The wheel shortens the window.
+wheel 500 250 1
+tick 8
+shot vn-stage-window.png
+# Slice mode on the break: slices from C3.
+param source 14
+param playMode 2
+param start 0
+param loopLength 1
+tick 20
+shot vn-stage-slice.png
+# Wavescan on a scan table: the frames in depth.
+param source 3
+param playMode 1
+param start 0.4
+tick 20
+shot vn-stage-wavescan.png
+# Back to a sample for the deck.
+param source 12
+param playMode 0
+param loopLength 0.5
+param loopXfade 0.4
+tick 10
+focus 0
+tick 12
+shot vn-deck-source.png
+# The seam: trim the end later, then the start.
+down 500 760
+drag 520 760
+drag 560 760
+up 560 760
+tick 6
+down 900 760
+drag 880 760
+up 880 760
+tick 6
+focus 1
+tick 12
+shot vn-deck-converter.png
+focus 2
+tick 12
+shot vn-deck-filter.png
+focus 3
+tick 12
+shot vn-deck-envelopes.png
+focus 4
+tick 12
+shot vn-deck-space.png
+focus 5
+tick 12
+shot vn-deck-voicing.png
+focus 6 0
+tick 12
+shot vn-deck-lfo1.png
+focus 6 4
+tick 12
+focus 6 6
+tick 12
+shot vn-deck-matrix.png
+focus 6 7
+tick 12
+focus 7
+tick 12
+shot vn-deck-library.png
+note off
+tick 30

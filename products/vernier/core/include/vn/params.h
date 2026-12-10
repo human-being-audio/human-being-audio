@@ -1,0 +1,684 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Vernier's parameters: one table the engine, the editor, the host and the presets all read.
+#pragma once
+
+#include "vn/nonblocking.h"
+
+#include <hba/core/modulation.h>
+#include <hba/core/param_math.h>
+#include <hba/core/value_text.h>
+#include <hba/dsp/control.h>
+#include <hba/dsp/lane_math.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace vn {
+
+inline constexpr int kMacroCount = 8;
+// Four LFOs (lanes 0..3, global) and two function generators (lanes 4 and 5, run per voice).
+inline constexpr int kModCount = 6;
+inline constexpr int kLfoCount = 4;
+inline constexpr int kFuncCount = 2;
+inline constexpr int kMaxVoices = 12;
+
+using hba::core::ModScale;
+using hba::core::ModTiming;
+using hba::core::Unit;
+
+enum class ParamKind : std::uint8_t { continuous, toggle, choice };
+
+enum class Section : std::uint8_t { macro, source, dac, filter, envelopes, space, voicing, motion, setup };
+
+enum class ParamId : std::uint8_t {
+    // Bank 0 (0..7): macros
+    macro1,
+    macro2,
+    macro3,
+    macro4,
+    macro5,
+    macro6,
+    macro7,
+    macro8,
+
+    // Bank 1 (8..15): source and loop window
+    source,
+    playMode,
+    start,
+    loopLength,
+    loopXfade,
+    direction,
+    freeze,
+    tune,
+
+    // Bank 2 (16..23): the converter
+    dacClock,
+    interp,
+    bits,
+    muLaw,
+    recon,
+    preamp,
+    fine,
+    subLevel,
+
+    // Bank 3 (24..31): the z-plane filter
+    zModel,
+    zMorph,
+    zFreq,
+    zTransform,
+    zDrive,
+    zKeytrack,
+    zPoles,
+    zEnvAmt,
+
+    // Bank 4 (32..39): amp and filter envelopes
+    ampAttack,
+    ampDecay,
+    ampSustain,
+    ampRelease,
+    fltAttack,
+    fltDecay,
+    fltSustain,
+    fltRelease,
+
+    // Bank 5 (40..47): bus drive, ensemble and dub delay
+    busDrive,
+    chorusMix,
+    chorusDepth,
+    chorusRate,
+    delayMix,
+    delayDiv,
+    delayFeedback,
+    delayTone,
+
+    // Bank 6 (48..55): shimmer room, voice spread and output
+    roomMix,
+    roomSize,
+    roomShimmer,
+    roomDamp,
+    spread,
+    drift,
+    velToAmp,
+    outputGain,
+
+    // Bank 7 (56..63): motion and performance
+    motion,
+    mod1Speed,
+    mod2Speed,
+    mod5Speed,
+    mod6Speed,
+    startRnd,
+    velToFilt,
+    velToStart,
+
+    // The studio voicing section (hba::kit::Voicing)
+    voiceMode,
+    glideMode,
+    glideMs,
+    bendRange,
+    octave,
+    quality,
+
+    // Setup
+    subOctave,
+    zeroLock,
+    scanMode,
+    delayPingPong,
+    limit,
+    ceiling,
+    touchPlay,
+    mod3Speed,
+    mod4Speed,
+
+    // Six modulators, 13 fields each (their speeds live above)
+    mod1On,
+    mod1Rate,
+    mod1Phase,
+    mod1Depth,
+    mod1Shape,
+    mod1Follow,
+    mod1Ratio,
+    mod1Mode,
+    mod1Hz,
+    mod1Sustain,
+    mod1Loop,
+    mod1Feel,
+    mod1Swing,
+
+    mod2On,
+    mod2Rate,
+    mod2Phase,
+    mod2Depth,
+    mod2Shape,
+    mod2Follow,
+    mod2Ratio,
+    mod2Mode,
+    mod2Hz,
+    mod2Sustain,
+    mod2Loop,
+    mod2Feel,
+    mod2Swing,
+
+    mod3On,
+    mod3Rate,
+    mod3Phase,
+    mod3Depth,
+    mod3Shape,
+    mod3Follow,
+    mod3Ratio,
+    mod3Mode,
+    mod3Hz,
+    mod3Sustain,
+    mod3Loop,
+    mod3Feel,
+    mod3Swing,
+
+    mod4On,
+    mod4Rate,
+    mod4Phase,
+    mod4Depth,
+    mod4Shape,
+    mod4Follow,
+    mod4Ratio,
+    mod4Mode,
+    mod4Hz,
+    mod4Sustain,
+    mod4Loop,
+    mod4Feel,
+    mod4Swing,
+
+    mod5On,
+    mod5Rate,
+    mod5Phase,
+    mod5Depth,
+    mod5Shape,
+    mod5Follow,
+    mod5Ratio,
+    mod5Mode,
+    mod5Hz,
+    mod5Sustain,
+    mod5Loop,
+    mod5Feel,
+    mod5Swing,
+
+    mod6On,
+    mod6Rate,
+    mod6Phase,
+    mod6Depth,
+    mod6Shape,
+    mod6Follow,
+    mod6Ratio,
+    mod6Mode,
+    mod6Hz,
+    mod6Sustain,
+    mod6Loop,
+    mod6Feel,
+    mod6Swing,
+
+    count
+};
+
+inline constexpr std::size_t kParamCount = static_cast<std::size_t>(ParamId::count);
+inline constexpr int kAutomatableCount = 64;
+static_assert(kAutomatableCount <= 64, "Live and Push expose at most 64 automatable host parameters");
+static_assert(kAutomatableCount % 8 == 0, "keep whole banks of eight for Push");
+
+enum class ModField : std::uint8_t {
+    on,
+    rate,
+    phase,
+    depth,
+    shape,
+    follow,
+    ratio,
+    mode,
+    hz,
+    sustain,
+    loop,
+    feel,
+    speed,
+    swing
+};
+inline constexpr int kModFieldCount = 14;
+inline constexpr int kModParamStride = 13;
+
+constexpr ParamId modParam(int mod, ModField field) noexcept {
+    const int m = std::clamp(mod, 0, kModCount - 1);
+    if (field == ModField::speed) {
+        constexpr std::array<ParamId, kModCount> kSpeeds{ParamId::mod1Speed, ParamId::mod2Speed, ParamId::mod3Speed,
+                                                         ParamId::mod4Speed, ParamId::mod5Speed, ParamId::mod6Speed};
+        return kSpeeds[static_cast<std::size_t>(m)];
+    }
+    const int f = static_cast<int>(field);
+    const int index = f < static_cast<int>(ModField::speed) ? f : f - 1;
+    return static_cast<ParamId>(static_cast<int>(ParamId::mod1On) + m * kModParamStride + index);
+}
+
+constexpr ParamId macroParam(int macro) noexcept {
+    return static_cast<ParamId>(static_cast<int>(ParamId::macro1) + std::clamp(macro, 0, kMacroCount - 1));
+}
+
+constexpr bool isFuncLane(int mod) noexcept { return mod >= kLfoCount && mod < kModCount; }
+
+// How a voice reads its source.
+enum class PlayMode : std::uint8_t {
+    chromatic = 0, // from Start, looping the window, pitched from the source's root
+    wavescan = 1,  // a scan table read one frame at a time, Start choosing the frame
+    slice = 2,     // each key from C4 (MIDI 60) up plays the next slice once
+    loopSynth = 3, // the window repeats at the note's frequency: the window is the waveform
+    count = 4
+};
+
+enum class Direction : std::uint8_t { forward = 0, reverse = 1, pingPong = 2, step = 3, oneShot = 4, count = 5 };
+
+// How the converter reads between the source's samples.
+enum class Interp : std::uint8_t { hold = 0, linear = 1, cubic = 2, sinc = 3, count = 4 };
+
+// The converter's output filter.
+enum class Recon : std::uint8_t { butterworth = 0, warm = 1, raw = 2, count = 3 };
+
+enum class VoiceMode : std::uint8_t { poly = 0, mono = 1, legato = 2 };
+enum class GlideMode : std::uint8_t { always = 0, legato = 1 };
+
+inline constexpr int kScanTableCount = 12;
+inline constexpr int kVaultSampleCount = 12;
+inline constexpr int kVaultCount = kScanTableCount + kVaultSampleCount;
+// The last source: the player's own sample.
+inline constexpr int kUserSource = kVaultCount;
+inline constexpr int kSourceCount = kVaultCount + 1;
+inline constexpr int kZModelCount = 16;
+// Slice mode: C4 (MIDI 60) plays the first slice.
+inline constexpr int kSliceBaseNote = 60;
+inline constexpr int kMaxSlices = 16;
+
+struct ParamSpec {
+    ParamId id{};
+    std::string_view key;
+    std::string_view name;
+    ParamKind kind = ParamKind::continuous;
+    float min = 0.0f;
+    float max = 1.0f;
+    float def = 0.0f;
+    Unit unit = Unit::none;
+    float skew = 1.0f; // 0 = logarithmic
+    std::span<const std::string_view> choices{};
+    bool automatable = true;
+    ModScale mod = ModScale::automatic;
+    float modReach = 0.0f;
+    ModTiming timing = ModTiming::block;
+    float mutate = 0.0f;
+    Section section = Section::source;
+};
+
+namespace choices {
+inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
+inline constexpr std::array<std::string_view, kSourceCount> source{
+    "Formant Choir",   "Spectral Metal", "Brass Sweep", "Bell Glass",  "Hollow Reed",  "Dark Reese",   "Acid Harmonic",
+    "Digital Organ",   "Bowed Formant",  "Crystal Pad", "Sub Fold",    "Synth String", "Minor 9 Stab", "Tine Dub Chord",
+    "Jungle Break",    "Dusty Pad",      "Reese Sub",   "Vocal Chop",  "FM Metal Hit", "Rave Whirl",   "Garage Organ",
+    "Industrial Loop", "Glass Bells",    "Tape Choir",  "User Sample",
+};
+inline constexpr std::array<std::string_view, 4> playMode{"Chromatic", "Wavescan", "Slice", "Loop Synth"};
+inline constexpr std::array<std::string_view, 5> direction{"Forward", "Reverse", "Ping-Pong", "Step", "One Shot"};
+inline constexpr std::array<std::string_view, 4> interp{"Hold", "Linear", "Cubic", "Sinc"};
+inline constexpr std::array<std::string_view, 3> recon{"Butterworth", "Warm 12 dB", "Raw"};
+inline constexpr std::array<std::string_view, kZModelCount> zModel{
+    "Peak Morph", "Vocal Ah-Ee",    "Phase Shift",  "Wing Phaser",  "Swept Formant", "Acid 24-Notch",
+    "Sub Scoop",  "Dual Resonator", "Flange Comb",  "Liquid LP-HP", "Metal Cavity",  "Hollow Tube",
+    "Talkbox",    "Neuro Snarl",    "Warm Tape LP", "Allpass Warp",
+};
+inline constexpr std::array<std::string_view, 2> zPoles{"6-Pole", "12-Pole"};
+inline constexpr std::array<std::string_view, 9> delayDiv{
+    "1/16", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1/1",
+};
+inline constexpr std::array<std::string_view, 2> subOctave{"0 oct", "-1 oct"};
+inline constexpr std::array<std::string_view, 2> scanMode{"Smooth", "Stepped"};
+inline constexpr std::array<std::string_view, 3> voiceMode{"Poly", "Mono", "Legato"};
+inline constexpr std::array<std::string_view, 2> glideMode{"Always", "Legato"};
+inline constexpr std::array<std::string_view, 5> bendRange{
+    "\xc2\xb1"
+    "2 st",
+    "\xc2\xb1"
+    "7 st",
+    "\xc2\xb1"
+    "12 st",
+    "\xc2\xb1"
+    "24 st",
+    "\xc2\xb1"
+    "48 st",
+};
+inline constexpr std::array<std::string_view, 3> quality{"1\xc3\x97", "2\xc3\x97", "4\xc3\x97"};
+
+inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;
+inline constexpr auto& modFeel = hba::dsp::kLaneFeelLabels;
+inline constexpr std::array<std::string_view, 9> modShape{
+    "Sine", "Triangle", "Ramp Up", "Ramp Down", "Square", "Steps", "Custom", "Drift", "ADSR",
+};
+inline constexpr std::array<std::string_view, kModCount + 1> modFollow{"Own",   "LFO 1",  "LFO 2", "LFO 3",
+                                                                       "LFO 4", "Func 1", "Func 2"};
+inline constexpr auto& modRatio = hba::dsp::kLaneRatioLabels;
+inline constexpr std::array<std::string_view, 5> modMode{"Sync", "Retrig", "Envelope", "Free", "Free R"};
+} // namespace choices
+
+inline constexpr std::array<int, 3> kQualityFactors{1, 2, 4};
+inline constexpr std::array<float, 5> kBendSemitones{2.0f, 7.0f, 12.0f, 24.0f, 48.0f};
+inline constexpr std::array<double, 9> kDelayDivQuarters{0.25, 1.0 / 3.0, 0.5, 0.75, 2.0 / 3.0, 1.0, 1.5, 2.0, 4.0};
+inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
+
+// The loop window's shortest length, in source samples, whatever Loop Length says.
+inline constexpr int kMinLoopSamples = 16;
+inline constexpr float kMinLoopFraction = 0.0002f;
+
+using ModMode = hba::dsp::LaneMode;
+using ModShape = hba::dsp::LaneWaveform;
+
+namespace detail {
+
+constexpr ParamSpec mutates(float share, ParamSpec s) {
+    s.mutate = share;
+    return s;
+}
+
+constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view name) {
+    return {.id = id,
+            .key = key,
+            .name = name,
+            .unit = Unit::percent,
+            .automatable = true,
+            .mod = ModScale::none,
+            .section = Section::macro};
+}
+
+constexpr ParamSpec pct(ParamId id, std::string_view key, std::string_view name, float def, Section sec,
+                        float mut = 0.0f, float reach = 0.0f, bool autoFlag = true) {
+    return {.id = id,
+            .key = key,
+            .name = name,
+            .def = def,
+            .unit = Unit::percent,
+            .automatable = autoFlag,
+            .modReach = reach,
+            .mutate = mut,
+            .section = sec};
+}
+
+constexpr ParamSpec bip(ParamId id, std::string_view key, std::string_view name, float def, Section sec,
+                        float mut = 0.0f, float reach = 0.0f, bool autoFlag = true) {
+    return {.id = id,
+            .key = key,
+            .name = name,
+            .min = -1.0f,
+            .max = 1.0f,
+            .def = def,
+            .unit = Unit::percent,
+            .automatable = autoFlag,
+            .modReach = reach,
+            .mutate = mut,
+            .section = sec};
+}
+
+constexpr ParamSpec rng(ParamId id, std::string_view key, std::string_view name, float min, float max, float def,
+                        Unit unit, float skew, Section sec, float mut = 0.0f, float reach = 0.0f, bool autoFlag = true,
+                        ModScale mod = ModScale::automatic) {
+    return {.id = id,
+            .key = key,
+            .name = name,
+            .min = min,
+            .max = max,
+            .def = def,
+            .unit = unit,
+            .skew = skew,
+            .automatable = autoFlag,
+            .mod = mod,
+            .modReach = reach,
+            .mutate = mut,
+            .section = sec};
+}
+
+constexpr ParamSpec ch(ParamId id, std::string_view key, std::string_view name, std::span<const std::string_view> list,
+                       int defIdx, Section sec, float mut = 0.0f, bool autoFlag = true) {
+    return {.id = id,
+            .key = key,
+            .name = name,
+            .kind = ParamKind::choice,
+            .min = 0.0f,
+            .max = static_cast<float>(list.size() - 1u),
+            .def = static_cast<float>(defIdx),
+            .choices = list,
+            .automatable = autoFlag,
+            .mod = ModScale::none,
+            .mutate = mut,
+            .section = sec};
+}
+
+constexpr ParamSpec tog(ParamId id, std::string_view key, std::string_view name, bool defOn, Section sec,
+                        bool autoFlag = true) {
+    return {.id = id,
+            .key = key,
+            .name = name,
+            .kind = ParamKind::toggle,
+            .min = 0.0f,
+            .max = 1.0f,
+            .def = defOn ? 1.0f : 0.0f,
+            .choices = choices::offOn,
+            .automatable = autoFlag,
+            .mod = ModScale::none,
+            .section = sec};
+}
+
+constexpr ParamSpec speed(ParamId id, std::string_view key, std::string_view name, bool autoFlag) {
+    return rng(id, key, name, 0.25f, 4.0f, 1.0f, Unit::ratio, 0.0f, Section::motion, 0.0f, 2.0f, autoFlag);
+}
+
+} // namespace detail
+
+#define VN_MOD_SPECS(N, LABEL, ON_DEF, RATE_DEF, SHAPE_DEF, MODE_DEF, SUSTAIN_DEF, LOOP_DEF)                           \
+    detail::tog(ParamId::mod##N##On, "mod" #N "On", LABEL " On", ON_DEF, Section::motion, false),                      \
+        detail::ch(ParamId::mod##N##Rate, "mod" #N "Rate", LABEL " Length", choices::modRate, RATE_DEF,                \
+                   Section::motion, 0.0f, false),                                                                      \
+        detail::rng(ParamId::mod##N##Phase, "mod" #N "Phase", LABEL " Phase", 0.0f, 360.0f, 0.0f, Unit::degrees, 1.0f, \
+                    Section::motion, 0.0f, 180.0f, false),                                                             \
+        detail::pct(ParamId::mod##N##Depth, "mod" #N "Depth", LABEL " Depth", 1.0f, Section::motion, 0.0f, 1.0f,       \
+                    false),                                                                                            \
+        detail::ch(ParamId::mod##N##Shape, "mod" #N "Shape", LABEL " Shape", choices::modShape, SHAPE_DEF,             \
+                   Section::motion, 0.0f, false),                                                                      \
+        detail::ch(ParamId::mod##N##Follow, "mod" #N "Follow", LABEL " Follow", choices::modFollow, 0,                 \
+                   Section::motion, 0.0f, false),                                                                      \
+        detail::ch(ParamId::mod##N##Ratio, "mod" #N "Ratio", LABEL " Ratio", choices::modRatio, 3, Section::motion,    \
+                   0.0f, false),                                                                                       \
+        detail::ch(ParamId::mod##N##Mode, "mod" #N "Mode", LABEL " Mode", choices::modMode, MODE_DEF, Section::motion, \
+                   0.0f, false),                                                                                       \
+        detail::rng(ParamId::mod##N##Hz, "mod" #N "Hz", LABEL " Rate", hba::dsp::kLaneMinHz, hba::dsp::kLaneMaxHz,     \
+                    hba::dsp::kLaneDefaultHz, Unit::hz, 0.0f, Section::motion, 0.0f, 2.0f, false),                     \
+        detail::pct(ParamId::mod##N##Sustain, "mod" #N "Sustain", LABEL " Sustain", SUSTAIN_DEF, Section::motion,      \
+                    0.0f, 0.5f, false),                                                                                \
+        detail::tog(ParamId::mod##N##Loop, "mod" #N "Loop", LABEL " Loop", LOOP_DEF, Section::motion, false),          \
+        detail::ch(ParamId::mod##N##Feel, "mod" #N "Feel", LABEL " Feel", choices::modFeel, 0, Section::motion, 0.0f,  \
+                   false),                                                                                             \
+        detail::rng(ParamId::mod##N##Swing, "mod" #N "Swing", LABEL " Swing", hba::dsp::kLaneSwingMin,                 \
+                    hba::dsp::kLaneSwingMax, 0.5f, Unit::percent, 1.0f, Section::motion, 0.0f, 0.25f, false)
+
+inline constexpr std::array<ParamSpec, kParamCount> kParams{{
+    detail::macro(ParamId::macro1, "macro1", "Macro 1"),
+    detail::macro(ParamId::macro2, "macro2", "Macro 2"),
+    detail::macro(ParamId::macro3, "macro3", "Macro 3"),
+    detail::macro(ParamId::macro4, "macro4", "Macro 4"),
+    detail::macro(ParamId::macro5, "macro5", "Macro 5"),
+    detail::macro(ParamId::macro6, "macro6", "Macro 6"),
+    detail::macro(ParamId::macro7, "macro7", "Macro 7"),
+    detail::macro(ParamId::macro8, "macro8", "Macro 8"),
+
+    detail::ch(ParamId::source, "source", "Source", choices::source, 12, Section::source),
+    detail::ch(ParamId::playMode, "playMode", "Play Mode", choices::playMode, 0, Section::source),
+    detail::mutates(0.30f, detail::pct(ParamId::start, "start", "Start", 0.0f, Section::source, 0.0f, 1.0f)),
+    detail::mutates(0.25f, detail::rng(ParamId::loopLength, "loopLength", "Loop Length", kMinLoopFraction, 1.0f, 1.0f,
+                                       Unit::percent, 0.0f, Section::source, 0.0f, 6.0f)),
+    detail::mutates(0.20f,
+                    detail::pct(ParamId::loopXfade, "loopXfade", "Crossfade", 0.10f, Section::source, 0.0f, 1.0f)),
+    detail::ch(ParamId::direction, "direction", "Direction", choices::direction, 0, Section::source),
+    detail::tog(ParamId::freeze, "freeze", "Freeze", false, Section::source),
+    detail::rng(ParamId::tune, "tune", "Tune", -24.0f, 24.0f, 0.0f, Unit::semitones, 1.0f, Section::source, 0.0f,
+                24.0f),
+
+    detail::mutates(0.30f, detail::rng(ParamId::dacClock, "dacClock", "Clock", 4000.0f, 48000.0f, 32000.0f, Unit::hz,
+                                       0.0f, Section::dac, 0.0f, 3.5f)),
+    detail::ch(ParamId::interp, "interp", "Interpolation", choices::interp, 2, Section::dac),
+    detail::mutates(0.30f, detail::rng(ParamId::bits, "bits", "Bits", 6.0f, 24.0f, 16.0f, Unit::none, 1.0f,
+                                       Section::dac, 0.0f, 18.0f)),
+    detail::tog(ParamId::muLaw, "muLaw", "\xc2\xb5-Law", false, Section::dac),
+    detail::ch(ParamId::recon, "recon", "Output Filter", choices::recon, 0, Section::dac),
+    detail::mutates(0.25f, detail::pct(ParamId::preamp, "preamp", "Preamp", 0.12f, Section::dac, 0.0f, 1.0f)),
+    detail::rng(ParamId::fine, "fine", "Fine", -100.0f, 100.0f, 0.0f, Unit::cents, 1.0f, Section::dac, 0.0f, 100.0f),
+    detail::pct(ParamId::subLevel, "subLevel", "Sub", 0.0f, Section::dac, 0.0f, 1.0f),
+
+    detail::ch(ParamId::zModel, "zModel", "Filter Model", choices::zModel, 14, Section::filter),
+    detail::mutates(0.40f, detail::pct(ParamId::zMorph, "zMorph", "Morph", 0.0f, Section::filter, 0.0f, 1.0f)),
+    detail::mutates(0.35f, detail::pct(ParamId::zFreq, "zFreq", "Frequency", 0.75f, Section::filter, 0.0f, 1.0f)),
+    detail::mutates(0.30f,
+                    detail::pct(ParamId::zTransform, "zTransform", "Transform", 0.5f, Section::filter, 0.0f, 1.0f)),
+    detail::mutates(0.20f, detail::pct(ParamId::zDrive, "zDrive", "Filter Drive", 0.0f, Section::filter, 0.0f, 1.0f)),
+    detail::pct(ParamId::zKeytrack, "zKeytrack", "Keytrack", 0.5f, Section::filter, 0.0f, 1.0f),
+    detail::ch(ParamId::zPoles, "zPoles", "Poles", choices::zPoles, 0, Section::filter),
+    detail::mutates(0.25f, detail::bip(ParamId::zEnvAmt, "zEnvAmt", "Filter Env", 0.0f, Section::filter, 0.0f, 1.0f)),
+
+    detail::rng(ParamId::ampAttack, "ampAttack", "Amp Attack", 0.5f, 6000.0f, 1.5f, Unit::ms, 0.0f, Section::envelopes,
+                0.0f, 3.0f),
+    detail::rng(ParamId::ampDecay, "ampDecay", "Amp Decay", 10.0f, 8000.0f, 600.0f, Unit::ms, 0.0f, Section::envelopes,
+                0.0f, 2.5f),
+    detail::pct(ParamId::ampSustain, "ampSustain", "Amp Sustain", 1.0f, Section::envelopes, 0.0f, 1.0f),
+    detail::rng(ParamId::ampRelease, "ampRelease", "Amp Release", 10.0f, 10000.0f, 220.0f, Unit::ms, 0.0f,
+                Section::envelopes, 0.0f, 3.0f),
+    detail::rng(ParamId::fltAttack, "fltAttack", "Filter Attack", 0.5f, 6000.0f, 1.0f, Unit::ms, 0.0f,
+                Section::envelopes, 0.0f, 3.0f),
+    detail::rng(ParamId::fltDecay, "fltDecay", "Filter Decay", 10.0f, 8000.0f, 480.0f, Unit::ms, 0.0f,
+                Section::envelopes, 0.0f, 2.5f),
+    detail::pct(ParamId::fltSustain, "fltSustain", "Filter Sustain", 0.0f, Section::envelopes, 0.0f, 1.0f),
+    detail::rng(ParamId::fltRelease, "fltRelease", "Filter Release", 10.0f, 10000.0f, 300.0f, Unit::ms, 0.0f,
+                Section::envelopes, 0.0f, 3.0f),
+
+    detail::pct(ParamId::busDrive, "busDrive", "Bus Drive", 0.10f, Section::space, 0.0f, 1.0f),
+    detail::pct(ParamId::chorusMix, "chorusMix", "Ensemble", 0.0f, Section::space, 0.0f, 1.0f),
+    detail::mutates(
+        0.20f, detail::pct(ParamId::chorusDepth, "chorusDepth", "Ensemble Depth", 0.4f, Section::space, 0.0f, 1.0f)),
+    detail::rng(ParamId::chorusRate, "chorusRate", "Ensemble Rate", 0.08f, 3.5f, 0.5f, Unit::hz, 0.0f, Section::space,
+                0.0f, 2.0f),
+    detail::pct(ParamId::delayMix, "delayMix", "Dub Delay", 0.0f, Section::space, 0.0f, 1.0f),
+    detail::ch(ParamId::delayDiv, "delayDiv", "Delay Time", choices::delayDiv, 3, Section::space),
+    detail::rng(ParamId::delayFeedback, "delayFeedback", "Delay Feedback", 0.0f, 0.95f, 0.40f, Unit::percent, 1.0f,
+                Section::space, 0.0f, 0.8f),
+    detail::mutates(0.20f,
+                    detail::pct(ParamId::delayTone, "delayTone", "Delay Tone", 0.45f, Section::space, 0.0f, 1.0f)),
+
+    detail::pct(ParamId::roomMix, "roomMix", "Room", 0.0f, Section::space, 0.0f, 1.0f),
+    detail::mutates(0.20f, detail::pct(ParamId::roomSize, "roomSize", "Room Size", 0.55f, Section::space, 0.0f, 1.0f)),
+    detail::pct(ParamId::roomShimmer, "roomShimmer", "Shimmer", 0.0f, Section::space, 0.0f, 1.0f),
+    detail::mutates(0.20f, detail::pct(ParamId::roomDamp, "roomDamp", "Room Damp", 0.40f, Section::space, 0.0f, 1.0f)),
+    detail::pct(ParamId::spread, "spread", "Spread", 0.30f, Section::space, 0.0f, 1.0f),
+    detail::mutates(0.20f, detail::pct(ParamId::drift, "drift", "Drift", 0.10f, Section::source, 0.0f, 1.0f)),
+    detail::pct(ParamId::velToAmp, "velToAmp", "Velocity", 0.60f, Section::envelopes, 0.0f, 1.0f),
+    detail::rng(ParamId::outputGain, "outputGain", "Output", -24.0f, 12.0f, 0.0f, Unit::dB, 1.0f, Section::space, 0.0f,
+                18.0f),
+
+    detail::pct(ParamId::motion, "motion", "Motion", 1.0f, Section::motion, 0.0f, 1.0f),
+    detail::speed(ParamId::mod1Speed, "mod1Speed", "LFO 1 Speed", true),
+    detail::speed(ParamId::mod2Speed, "mod2Speed", "LFO 2 Speed", true),
+    detail::speed(ParamId::mod5Speed, "mod5Speed", "Func 1 Speed", true),
+    detail::speed(ParamId::mod6Speed, "mod6Speed", "Func 2 Speed", true),
+    detail::pct(ParamId::startRnd, "startRnd", "Start Random", 0.0f, Section::source, 0.0f, 1.0f),
+    detail::pct(ParamId::velToFilt, "velToFilt", "Vel to Filter", 0.25f, Section::envelopes, 0.0f, 1.0f),
+    detail::pct(ParamId::velToStart, "velToStart", "Vel to Start", 0.0f, Section::source, 0.0f, 1.0f),
+
+    detail::ch(ParamId::voiceMode, "voiceMode", "Voice", choices::voiceMode, 0, Section::voicing, 0.0f, false),
+    detail::ch(ParamId::glideMode, "glideMode", "Portamento", choices::glideMode, 1, Section::voicing, 0.0f, false),
+    detail::rng(ParamId::glideMs, "glideMs", "Glide", 0.0f, 500.0f, 15.0f, Unit::ms, 2.5f, Section::voicing, 0.0f,
+                250.0f, false),
+    detail::ch(ParamId::bendRange, "bendRange", "Bend", choices::bendRange, 0, Section::voicing, 0.0f, false),
+    detail::rng(ParamId::octave, "octave", "Octave", -2.0f, 2.0f, 0.0f, Unit::none, 1.0f, Section::voicing, 0.0f, 0.0f,
+                false, ModScale::none),
+    detail::ch(ParamId::quality, "quality", "Quality", choices::quality, 1, Section::voicing, 0.0f, false),
+
+    detail::ch(ParamId::subOctave, "subOctave", "Sub Octave", choices::subOctave, 1, Section::dac, 0.0f, false),
+    detail::tog(ParamId::zeroLock, "zeroLock", "Zero Lock", true, Section::source, false),
+    detail::ch(ParamId::scanMode, "scanMode", "Scan", choices::scanMode, 0, Section::source, 0.0f, false),
+    detail::tog(ParamId::delayPingPong, "delayPingPong", "Ping-Pong", true, Section::space, false),
+    detail::tog(ParamId::limit, "limit", "Limiter", true, Section::space, false),
+    detail::rng(ParamId::ceiling, "ceiling", "Ceiling", -12.0f, 0.0f, -0.5f, Unit::dB, 1.0f, Section::space, 0.0f, 0.0f,
+                false, ModScale::none),
+    detail::tog(ParamId::touchPlay, "touchPlay", "Touch Play", true, Section::setup, false),
+    detail::speed(ParamId::mod3Speed, "mod3Speed", "LFO 3 Speed", false),
+    detail::speed(ParamId::mod4Speed, "mod4Speed", "LFO 4 Speed", false),
+
+    VN_MOD_SPECS(1, "LFO 1", true, 5, 0, 0, 1.0f, false),
+    VN_MOD_SPECS(2, "LFO 2", false, 7, 1, 0, 1.0f, false),
+    VN_MOD_SPECS(3, "LFO 3", false, 6, 7, 3, 1.0f, false),
+    VN_MOD_SPECS(4, "LFO 4", false, 8, 5, 0, 1.0f, false),
+    VN_MOD_SPECS(5, "Func 1", true, 6, 6, 2, 0.55f, true),
+    VN_MOD_SPECS(6, "Func 2", false, 7, 6, 2, 1.0f, false),
+}};
+
+#undef VN_MOD_SPECS
+
+static_assert(
+    [] {
+        int n = 0;
+        for (std::size_t i = 0; i < kParamCount; ++i) {
+            if (static_cast<std::size_t>(kParams[i].id) != i)
+                return false;
+            if (kParams[i].automatable)
+                ++n;
+        }
+        return n == kAutomatableCount;
+    }(),
+    "kParams order and kAutomatableCount must match");
+
+constexpr const ParamSpec& spec(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
+
+inline bool isIntegerParam(const ParamSpec& spec) noexcept VN_NONBLOCKING {
+    return spec.kind != ParamKind::continuous || spec.id == ParamId::octave;
+}
+
+inline float toNormalized(const ParamSpec& spec, float real) noexcept VN_NONBLOCKING {
+    return hba::core::toNormalisedLogSkew(real, spec.min, spec.max, spec.def, spec.skew, !isIntegerParam(spec));
+}
+inline float fromNormalized(const ParamSpec& spec, float norm) noexcept VN_NONBLOCKING {
+    return hba::core::fromNormalisedLogSkew(norm, spec.min, spec.max, spec.def, spec.skew, !isIntegerParam(spec));
+}
+inline float clampValue(const ParamSpec& spec, float real) noexcept VN_NONBLOCKING {
+    if (!std::isfinite(real))
+        return spec.def;
+    const float clamped = std::clamp(real, spec.min, spec.max);
+    if (isIntegerParam(spec))
+        return std::round(clamped);
+    return clamped;
+}
+
+struct Params {
+    std::array<float, kParamCount> values{};
+
+    Params() noexcept {
+        for (std::size_t i = 0; i < kParamCount; ++i)
+            values[i] = kParams[i].def;
+    }
+
+    float& operator[](ParamId id) noexcept VN_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
+    float operator[](ParamId id) const noexcept VN_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
+    bool on(ParamId id) const noexcept VN_NONBLOCKING { return (*this)[id] >= 0.5f; }
+    int choice(ParamId id) const noexcept VN_NONBLOCKING {
+        const auto& s = spec(id);
+        return std::clamp(static_cast<int>(std::lround((*this)[id])), 0,
+                          std::max(0, static_cast<int>(s.choices.size()) - 1));
+    }
+};
+
+std::string formatValue(const ParamSpec& spec, float real);
+std::optional<float> parseValue(const ParamSpec& spec, std::string_view text);
+std::optional<ParamId> findParam(std::string_view key);
+
+} // namespace vn

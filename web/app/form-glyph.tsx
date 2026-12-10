@@ -5,6 +5,45 @@ import type { SculptureFormId } from "../lib/catalog.ts";
 // A 16×16 line drawing of each plug-in's sculpture, for the hero's picker and the catalogue.
 // Shapes take the text colour; strokes are set per shape so a glyph reads at 14 px.
 const GLYPHS: Record<SculptureFormId, ReactNode> = {
+  caliper: (
+    <>
+      <path
+        d="M1.6 3.2 H14.4 M2.6 3.2 V13.6 M10.4 6.7 V13.6"
+        fill="none"
+        strokeLinecap="round"
+        strokeWidth="1.4"
+      />
+      <rect
+        fill="none"
+        height="2.6"
+        rx="0.5"
+        strokeWidth="1.1"
+        width="4.8"
+        x="9.8"
+        y="4.1"
+      />
+      <path
+        d="M4.6 3.2 V4.6 M6.6 3.2 V4.6 M8.6 3.2 V5"
+        fill="none"
+        opacity="0.55"
+        strokeLinecap="round"
+        strokeWidth="0.9"
+      />
+      <path
+        d="M3.8 10.4 H5.2 V8 H6.6 V11.4 H8 V9.6 H9.2"
+        fill="none"
+        opacity="0.4"
+        strokeLinejoin="round"
+        strokeWidth="0.8"
+      />
+      <path
+        d="M3.8 9.6 C4.6 6.8 5.6 6.8 6.4 9.6 S8.4 12.4 9.2 9.6"
+        fill="none"
+        strokeLinecap="round"
+        strokeWidth="1.25"
+      />
+    </>
+  ),
   dipole: (
     <>
       <path

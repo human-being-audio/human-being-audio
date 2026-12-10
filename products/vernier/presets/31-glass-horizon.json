@@ -1,0 +1,371 @@
+{
+    "schemaVersion": 1,
+    "product": "vernier",
+    "name": "Glass Horizon",
+    "category": "Pads",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "source": "Bell Glass",
+        "playMode": "Wavescan",
+        "start": 0.3,
+        "loopLength": 1.0,
+        "loopXfade": 0.1,
+        "direction": "Forward",
+        "freeze": false,
+        "tune": 0.0,
+        "dacClock": 32000.0,
+        "interp": "Cubic",
+        "bits": 16.0,
+        "muLaw": false,
+        "recon": "Butterworth",
+        "preamp": 0.12,
+        "fine": 0.0,
+        "subLevel": 0.0,
+        "zModel": "Swept Formant",
+        "zMorph": 0.0,
+        "zFreq": 0.55,
+        "zTransform": 0.5,
+        "zDrive": 0.0,
+        "zKeytrack": 0.5,
+        "zPoles": "6-Pole",
+        "zEnvAmt": 0.0,
+        "ampAttack": 600.0,
+        "ampDecay": 2000.0,
+        "ampSustain": 0.85,
+        "ampRelease": 1600.0,
+        "fltAttack": 1.0,
+        "fltDecay": 480.0,
+        "fltSustain": 0.0,
+        "fltRelease": 300.0,
+        "busDrive": 0.0,
+        "chorusMix": 0.3,
+        "chorusDepth": 0.4,
+        "chorusRate": 0.5,
+        "delayMix": 0.1,
+        "delayDiv": "1/4D",
+        "delayFeedback": 0.4,
+        "delayTone": 0.45,
+        "roomMix": 0.3,
+        "roomSize": 0.7,
+        "roomShimmer": 0.2,
+        "roomDamp": 0.4,
+        "spread": 0.6,
+        "drift": 0.25,
+        "velToAmp": 0.3,
+        "outputGain": -3.9,
+        "motion": 1.0,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "mod5Speed": 1.0,
+        "mod6Speed": 1.0,
+        "startRnd": 0.0,
+        "velToFilt": 0.25,
+        "velToStart": 0.0,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 15.0,
+        "bendRange": "±2 st",
+        "octave": 0.0,
+        "subOctave": "-1 oct",
+        "zeroLock": true,
+        "scanMode": "Smooth",
+        "delayPingPong": true,
+        "limit": true,
+        "ceiling": -0.5,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0,
+        "mod1On": true,
+        "mod1Rate": "2 bars",
+        "mod1Phase": 0.0,
+        "mod1Depth": 1.0,
+        "mod1Shape": "Sine",
+        "mod1Follow": "Own",
+        "mod1Ratio": "×1",
+        "mod1Mode": "Sync",
+        "mod1Hz": 0.5,
+        "mod1Sustain": 1.0,
+        "mod1Loop": false,
+        "mod1Feel": "Straight",
+        "mod1Swing": 0.5,
+        "mod2On": false,
+        "mod2Rate": "1/4",
+        "mod2Phase": 0.0,
+        "mod2Depth": 1.0,
+        "mod2Shape": "Triangle",
+        "mod2Follow": "Own",
+        "mod2Ratio": "×1",
+        "mod2Mode": "Sync",
+        "mod2Hz": 0.5,
+        "mod2Sustain": 1.0,
+        "mod2Loop": false,
+        "mod2Feel": "Straight",
+        "mod2Swing": 0.5,
+        "mod3On": false,
+        "mod3Rate": "1/2",
+        "mod3Phase": 0.0,
+        "mod3Depth": 1.0,
+        "mod3Shape": "Drift",
+        "mod3Follow": "Own",
+        "mod3Ratio": "×1",
+        "mod3Mode": "Free",
+        "mod3Hz": 0.5,
+        "mod3Sustain": 1.0,
+        "mod3Loop": false,
+        "mod3Feel": "Straight",
+        "mod3Swing": 0.5,
+        "mod4On": false,
+        "mod4Rate": "1/8",
+        "mod4Phase": 0.0,
+        "mod4Depth": 1.0,
+        "mod4Shape": "Steps",
+        "mod4Follow": "Own",
+        "mod4Ratio": "×1",
+        "mod4Mode": "Sync",
+        "mod4Hz": 0.5,
+        "mod4Sustain": 1.0,
+        "mod4Loop": false,
+        "mod4Feel": "Straight",
+        "mod4Swing": 0.5,
+        "mod5On": true,
+        "mod5Rate": "1/2",
+        "mod5Phase": 0.0,
+        "mod5Depth": 1.0,
+        "mod5Shape": "Custom",
+        "mod5Follow": "Own",
+        "mod5Ratio": "×1",
+        "mod5Mode": "Envelope",
+        "mod5Hz": 0.5,
+        "mod5Sustain": 0.55,
+        "mod5Loop": true,
+        "mod5Feel": "Straight",
+        "mod5Swing": 0.5,
+        "mod6On": false,
+        "mod6Rate": "1/4",
+        "mod6Phase": 0.0,
+        "mod6Depth": 1.0,
+        "mod6Shape": "Custom",
+        "mod6Follow": "Own",
+        "mod6Ratio": "×1",
+        "mod6Mode": "Envelope",
+        "mod6Hz": 0.5,
+        "mod6Sustain": 1.0,
+        "mod6Loop": false,
+        "mod6Feel": "Straight",
+        "mod6Swing": 0.5
+    },
+    "macroNames": [
+        "Tone",
+        "Scan",
+        "Drift",
+        "Crush",
+        "Grit",
+        "Swell",
+        "Width",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "LFO 1",
+            "dest": "zFreq",
+            "amount": 0.15
+        },
+        {
+            "source": "Macro 1",
+            "dest": "zFreq",
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.05
+        },
+        {
+            "source": "Macro 2",
+            "dest": "start",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 3",
+            "dest": "mod1Speed",
+            "amount": 0.8
+        },
+        {
+            "source": "Macro 4",
+            "dest": "bits",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "dacClock",
+            "amount": -0.6
+        },
+        {
+            "source": "Macro 5",
+            "dest": "preamp",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 5",
+            "dest": "zDrive",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.06
+        },
+        {
+            "source": "Macro 6",
+            "dest": "ampAttack",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 7",
+            "dest": "chorusMix",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 7",
+            "dest": "spread",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 8",
+            "dest": "roomMix",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 8",
+            "dest": "roomSize",
+            "amount": 0.2
+        },
+        {
+            "source": "Macro 8",
+            "dest": "outputGain",
+            "amount": -0.06
+        }
+    ],
+    "curves": {
+        "lane1Curve": [
+            [
+                0.0,
+                1.0,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.5,
+                -1.0,
+                0.0,
+                "smooth"
+            ]
+        ],
+        "lane2Curve": [
+            [
+                0.0,
+                1.0,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.5,
+                -1.0,
+                0.0,
+                "smooth"
+            ]
+        ],
+        "lane3Curve": [
+            [
+                0.0,
+                1.0,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.5,
+                -1.0,
+                0.0,
+                "smooth"
+            ]
+        ],
+        "lane4Curve": [
+            [
+                0.0,
+                1.0,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.5,
+                -1.0,
+                0.0,
+                "smooth"
+            ]
+        ],
+        "lane5Curve": [
+            [
+                0.0,
+                -1.0,
+                0.0,
+                "line"
+            ],
+            [
+                0.06,
+                1.0,
+                -0.4,
+                "line"
+            ],
+            [
+                0.22,
+                -0.2,
+                0.3,
+                "line"
+            ],
+            [
+                0.55,
+                0.5,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.8,
+                -1.0,
+                0.0,
+                "line"
+            ]
+        ],
+        "lane6Curve": [
+            [
+                0.0,
+                1.0,
+                0.0,
+                "hold"
+            ],
+            [
+                0.25,
+                -0.4,
+                0.0,
+                "hold"
+            ],
+            [
+                0.5,
+                0.6,
+                0.0,
+                "hold"
+            ],
+            [
+                0.75,
+                -1.0,
+                0.0,
+                "hold"
+            ]
+        ]
+    }
+}

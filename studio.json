@@ -354,6 +354,17 @@
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
+    },
+    "vernier": {
+      "name": "Vernier",
+      "artifacts": "plugin/Vernier_artefacts/Release",
+      "bundle": "com.humanbeingmusic.vernier",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Vrnr",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19,
+      "firstEdition": 2027
     }
   }
 }

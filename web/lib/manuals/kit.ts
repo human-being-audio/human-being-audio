@@ -42,6 +42,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   "torus-glide": [1, 64, 74],
   "tract-form": [1, 64, 74],
   valence: [1, 64, 74],
+  vernier: [1, 64, 74],
 };
 
 // The products whose parameter table marks what Mutate may vary, so the top bar shows it.
@@ -56,6 +57,7 @@ export const MUTATES: readonly ProductSlug[] = [
   "torus-glide",
   "tract-form",
   "valence",
+  "vernier",
 ];
 
 // Mutate's amounts, the one it starts at, its level limits and its tries per press: hba/core/mutate.h.

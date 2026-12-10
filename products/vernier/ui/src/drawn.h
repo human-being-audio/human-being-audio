@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// What the stage and the deck both draw, from the engine's own rules: the loop window, the converter's steps at
+// rest, the converter readout and the filter's anchor pole.
+#pragma once
+
+#include "theme.h"
+
+#include "vn/biquad.h"
+#include "vn/dac_law.h"
+#include "vn/loop_law.h"
+#include "vn/zplane_law.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <string>
+
+namespace vn::ui {
+
+// A stretch of the source, as fractions of its length.
+struct Span {
+    float a = 0.0f, b = 1.0f;
+};
+
+inline double sourceLength(const SampleData& s) { return static_cast<double>(std::max(s.length, kMinLoopSamples + 1)); }
+
+// The part of the source a key reads (the whole source, or in Slice mode its slice), as fractions of the source.
+inline Span regionOf(const SampleData* s, PlayMode mode, int slice) {
+    if (s == nullptr)
+        return {};
+    const loop::Window r = loop::region(*s, mode, slice);
+    const double len = sourceLength(*s);
+    return {static_cast<float>(r.a / len), static_cast<float>(r.b / len)};
+}
+
+// The window a key plays as set, Zero Lock included, in samples (before modulation and Step's walk).
+inline loop::Window windowSamples(const SampleData& s, const Params& p, int slice) {
+    const auto mode = static_cast<PlayMode>(p.choice(ParamId::playMode));
+    const loop::Window w = loop::window(s, loop::region(s, mode, slice), static_cast<double>(p[ParamId::start]),
+                                        static_cast<double>(p[ParamId::loopLength]), p.on(ParamId::freeze));
+    return p.on(ParamId::zeroLock) ? loop::zeroLocked(s, w) : w;
+}
+
+// The same window as fractions of the source.
+inline Span windowOf(const SampleData* s, const Params& p, int slice) {
+    if (s == nullptr)
+        return {};
+    const loop::Window w = windowSamples(*s, p, slice);
+    const double len = sourceLength(*s);
+    return {static_cast<float>(w.a / len), static_cast<float>(w.b / len)};
+}
+
+// Whether a voice plays the source's frames (Wavescan on a scan table) rather than a window of it.
+inline bool scansFrames(const SampleData* s, const Params& p) {
+    return s != nullptr && s->scan() && static_cast<PlayMode>(p.choice(ParamId::playMode)) == PlayMode::wavescan;
+}
+
+// "32.0 kHz  ·  12-bit µ-law  ·  Cubic"
+inline std::string converterReadout(const Params& p) {
+    char buf[96];
+    const double clock = static_cast<double>(p[ParamId::dacClock]);
+    const int bits = static_cast<int>(std::lround(p[ParamId::bits]));
+    std::snprintf(buf, sizeof buf, "%.1f kHz  \xc2\xb7  %d-bit%s  \xc2\xb7  %s", clock / 1000.0, bits,
+                  p.on(ParamId::muLaw) ? " \xc2\xb5-law" : "",
+                  std::string(choices::interp[static_cast<std::size_t>(p.choice(ParamId::interp))]).c_str());
+    return buf;
+}
+
+// The converter at rest: a sine held at the clock and quantised (the stairs), then through the output filter (the
+// line), kTelemetryDacPts samples at the voices' rate `fs`, as the engine's telemetry shows a sounding voice.
+inline void converterPreview(const Params& p, double fs, std::array<float, kTelemetryDacPts>& steps,
+                             std::array<float, kTelemetryDacPts>& smooth) {
+    const double clock = std::clamp(static_cast<double>(p[ParamId::dacClock]), dac::kMinClockHz, dac::kMaxClockHz);
+    const double bits = static_cast<double>(p[ParamId::bits]);
+    const bool mu = p.on(ParamId::muLaw);
+    const auto recon = dac::reconDesign(static_cast<Recon>(p.choice(ParamId::recon)), clock, fs);
+    const double hz = 1.35 * fs / static_cast<double>(kTelemetryDacPts);
+    std::array<double, 2> z1{}, z2{};
+    double tick = 1.0, held = 0.0;
+    constexpr int kWarm = 3 * kTelemetryDacPts;
+    for (int n = -kWarm; n < kTelemetryDacPts; ++n) {
+        tick += clock / fs;
+        if (tick >= 1.0) {
+            tick -= std::floor(tick);
+            const double t = static_cast<double>(n) / fs;
+            held = dac::quantize(0.82 * std::sin(6.283185307179586 * hz * t), bits, mu);
+        }
+        double y = held;
+        for (int i = 0; i < recon.count; ++i) {
+            const Biquad& q = recon.sections[i];
+            const double out = q.b0 * y + z1[static_cast<std::size_t>(i)];
+            z1[static_cast<std::size_t>(i)] = q.b1 * y - q.a1 * out + z2[static_cast<std::size_t>(i)];
+            z2[static_cast<std::size_t>(i)] = q.b2 * y - q.a2 * out;
+            y = out;
+        }
+        if (n >= 0) {
+            steps[static_cast<std::size_t>(n)] = static_cast<float>(held);
+            smooth[static_cast<std::size_t>(n)] = static_cast<float>(y);
+        }
+    }
+}
+
+// The filter's anchor: its first section's pole frequency as set (the model's main resonance), which the deck's
+// handle sits on, and back from a frequency to the Frequency that puts the anchor there.
+inline double zAnchorHz(const zplane::Setting& set, double fs) {
+    return zplane::geometry(zplane::model(set.model).sections[0], set, fs).f;
+}
+inline double zFreqForAnchor(const zplane::Setting& set, double hz, double fs) {
+    zplane::Setting mid = set;
+    mid.freq = 0.5;
+    const double at = zAnchorHz(mid, fs);
+    const double span = static_cast<double>(zplane::model(set.model).spanOct);
+    if (!(at > 0.0) || !(span > 0.0))
+        return set.freq;
+    return std::clamp(0.5 + std::log2(std::max(hz, 1.0) / at) / span, 0.0, 1.0);
+}
+
+} // namespace vn::ui

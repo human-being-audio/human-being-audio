@@ -1,0 +1,665 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// What the editor draws, measured against what the engine plays (hba::dsp::probe, 0.05 dB), the voices' pitch
+// in every mode, the real-time [engine] suite RTSan runs, and a throughput floor.
+#include "vn/engine.h"
+#include "vn/preset.h"
+#include "vn/sample.h"
+
+#include <hba/dsp/probe.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <numbers>
+#include <utility>
+#include <vector>
+
+namespace {
+
+constexpr int kStab = vn::kScanTableCount + 0;
+constexpr int kJungleBreak = vn::kScanTableCount + 2;
+constexpr int kDustyPad = vn::kScanTableCount + 3;
+constexpr int kBlock = 256;
+
+// A run with nothing after the voices: no effects, no drift, no spread, no sub.
+vn::Params dryParams() {
+    vn::Params p;
+    p[vn::ParamId::chorusMix] = 0.0f;
+    p[vn::ParamId::delayMix] = 0.0f;
+    p[vn::ParamId::roomMix] = 0.0f;
+    p[vn::ParamId::busDrive] = 0.0f;
+    p[vn::ParamId::drift] = 0.0f;
+    p[vn::ParamId::spread] = 0.0f;
+    p[vn::ParamId::subLevel] = 0.0f;
+    p[vn::ParamId::startRnd] = 0.0f;
+    p[vn::ParamId::velToStart] = 0.0f;
+    p[vn::ParamId::ampSustain] = 1.0f;
+    p[vn::ParamId::quality] = 0.0f;
+    return p;
+}
+
+struct Rendered {
+    std::vector<float> left, right;
+};
+
+Rendered render(vn::Engine& engine, const vn::Params& p, int blocks, vn::Transport tr = {120.0, 0.0, false},
+                vn::Expression expr = {}) {
+    Rendered r;
+    std::array<float, kBlock> l{}, rr{};
+    for (int b = 0; b < blocks; ++b) {
+        engine.process(p, tr, expr, l.data(), rr.data(), kBlock);
+        r.left.insert(r.left.end(), l.begin(), l.end());
+        r.right.insert(r.right.end(), rr.begin(), rr.end());
+    }
+    return r;
+}
+
+double pitchOf(const std::vector<float>& x, std::size_t from, double rate) {
+    const std::span<const float> tail(x.data() + from, x.size() - from);
+    return vn::detectPitch(tail, rate);
+}
+
+// The gain in dB of a block-measured process at `hz`: the block is run once over the probe's own sine.
+template <class Block> double probeDb(Block&& block, double hz, double fs) {
+    constexpr double kAmp = 1.0e-3;
+    constexpr double kSettle = 2.0; // the narrowest band (1.5 Hz) decays 80 dB in this time
+    const double period = fs / hz;
+    const auto total = static_cast<std::size_t>(std::ceil(std::max(kSettle * fs, 40.0 * period) + 64.0 * period)) + 16;
+    std::vector<double> in(total), out(total);
+    const double w = 2.0 * std::numbers::pi * hz / fs;
+    for (std::size_t i = 0; i < total; ++i)
+        in[i] = kAmp * std::sin(w * static_cast<double>(i));
+    block(in.data(), out.data(), static_cast<int>(total));
+    std::size_t idx = 0;
+    const auto replay = [&](double) { return out[idx++] / kAmp; };
+    return hba::dsp::probe::toDb(std::abs(hba::dsp::probe::responseAt(replay, hz, fs, kSettle)));
+}
+
+std::vector<double> probeFrequencies(double fs, int count) {
+    std::vector<double> f;
+    for (int k = 0; k < count; ++k)
+        f.push_back(40.0 * std::pow(0.42 * fs / 40.0, static_cast<double>(k) / static_cast<double>(count - 1)));
+    return f;
+}
+
+} // namespace
+
+TEST_CASE("Every z-plane model plays the response the editor draws, within 0.05 dB", "[truth]") {
+    struct Case {
+        double morph, freq, transform;
+    };
+    const std::array<Case, 3> cases{{{0.0, 0.25, 0.3}, {0.5, 0.55, 0.5}, {1.0, 0.8, 0.75}}};
+    double worst = 0.0;
+    for (double fs : {48000.0, 192000.0}) {
+        for (int m = 0; m < vn::kZModelCount; ++m) {
+            if (fs > 100000.0 && m % 4 != 0)
+                continue;
+            for (const auto& c : cases) {
+                vn::zplane::Setting s;
+                s.model = m;
+                s.morph = c.morph;
+                s.freq = c.freq;
+                s.transform = c.transform;
+                s.twelve = true;
+                const auto design = vn::zplane::design(s, fs);
+                for (double hz : probeFrequencies(fs, 12)) {
+                    const double drawn = vn::zplane::magnitudeDb(design, hz, fs);
+                    if (drawn < -50.0)
+                        continue;
+                    const double played = probeDb([&](const double* in, double* out,
+                                                      int n) { vn::Engine::measureZPlaneBlock(s, fs, in, out, n); },
+                                                  hz, fs);
+                    INFO(vn::zplane::model(m).name << " fs " << fs << " morph " << c.morph << " at " << hz << " Hz");
+                    CHECK(played == Catch::Approx(drawn).margin(0.05));
+                    worst = std::max(worst, std::abs(played - drawn));
+                }
+            }
+        }
+    }
+    INFO("worst z-plane error " << worst << " dB");
+    CHECK(worst < 0.05);
+}
+
+TEST_CASE("The converter's output filter plays the response the editor draws, within 0.05 dB", "[truth]") {
+    for (double fs : {48000.0, 96000.0}) {
+        for (auto recon : {vn::Recon::butterworth, vn::Recon::warm}) {
+            for (double clock : {8000.0, 32000.0}) {
+                const auto d = vn::dac::reconDesign(recon, clock, fs);
+                for (double hz : probeFrequencies(fs, 10)) {
+                    const double drawn = 20.0 * std::log10(vn::dac::reconMagnitude(d, hz, fs));
+                    if (drawn < -50.0)
+                        continue;
+                    const double played =
+                        probeDb([&](const double* in, double* out,
+                                    int n) { vn::Engine::measureReconBlock(recon, clock, fs, in, out, n); },
+                                hz, fs);
+                    INFO("clock " << clock << " at " << hz << " Hz");
+                    CHECK(played == Catch::Approx(drawn).margin(0.05));
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("The preamp plays the transfer the editor draws", "[truth]") {
+    for (double amount : {0.0, 0.4, 1.0}) {
+        constexpr int kHold = 32;
+        std::vector<double> in, out;
+        for (int i = -24; i <= 24; ++i)
+            for (int k = 0; k < kHold; ++k)
+                in.push_back(0.05 * static_cast<double>(i));
+        out.resize(in.size());
+        vn::Engine::measurePreampBlock(amount, in.data(), out.data(), static_cast<int>(in.size()));
+        for (std::size_t h = 0; h < in.size() / kHold; ++h) {
+            const std::size_t last = (h + 1) * kHold - 1;
+            INFO("amount " << amount << " in " << in[last]);
+            CHECK(out[last] == Catch::Approx(vn::dac::preampTransfer(in[last], amount)).margin(1e-6));
+        }
+    }
+}
+
+TEST_CASE("Wavescan, Loop Synth and Chromatic each play the note's own pitch", "[engine]") {
+    constexpr double fs = 48000.0;
+    SECTION("Wavescan reads a scan table at the note") {
+        vn::Engine engine;
+        engine.prepare(fs, kBlock);
+        auto p = dryParams();
+        p[vn::ParamId::source] = 4.0f;
+        p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::wavescan);
+        p[vn::ParamId::start] = 0.3f;
+        p[vn::ParamId::dacClock] = 48000.0f;
+        engine.noteOn(57, 0.9f, 1);
+        const auto r = render(engine, p, 160);
+        CHECK(pitchOf(r.left, 9600, fs) == Catch::Approx(220.0).epsilon(0.004));
+    }
+    SECTION("Loop Synth repeats the window at the note") {
+        vn::Engine engine;
+        engine.prepare(fs, kBlock);
+        auto p = dryParams();
+        p[vn::ParamId::source] = static_cast<float>(kDustyPad);
+        p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::loopSynth);
+        p[vn::ParamId::start] = 0.4f;
+        p[vn::ParamId::loopLength] = 0.004f;
+        p[vn::ParamId::loopXfade] = 0.0f;
+        p[vn::ParamId::dacClock] = 48000.0f;
+        engine.noteOn(57, 0.9f, 1);
+        const auto r = render(engine, p, 160);
+        CHECK(pitchOf(r.left, 9600, fs) == Catch::Approx(220.0).epsilon(0.004));
+    }
+    SECTION("Chromatic plays a player's sample from its detected root") {
+        std::vector<float> tone(44100);
+        for (std::size_t i = 0; i < tone.size(); ++i)
+            tone[i] =
+                static_cast<float>(0.6 * std::sin(2.0 * std::numbers::pi * 330.0 * static_cast<double>(i) / 44100.0));
+        const auto user = vn::buildUserSample(tone, 44100.0, "tone", nullptr);
+        REQUIRE(user != nullptr);
+        vn::Engine engine;
+        engine.prepare(fs, kBlock);
+        engine.setUserSample(user.get(), 1);
+        auto p = dryParams();
+        p[vn::ParamId::source] = static_cast<float>(vn::kUserSource);
+        p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::chromatic);
+        p[vn::ParamId::start] = 0.0f;
+        p[vn::ParamId::loopLength] = 1.0f;
+        p[vn::ParamId::dacClock] = 48000.0f;
+        (void)render(engine, p, 1);
+        CHECK(engine.userSampleAck() == 1u);
+        CHECK(engine.telemetry().userGeneration == 1u);
+        // Root 330 Hz is near E4 (64); a fifth below is A3, 220 Hz.
+        const double rootNote = 69.0 + 12.0 * std::log2(user->rootHz / 440.0);
+        engine.noteOn(static_cast<int>(std::lround(rootNote)) - 7, 0.9f, 1);
+        const auto r = render(engine, p, 120);
+        const double expected = user->rootHz * std::exp2((std::round(rootNote) - 7.0 - rootNote) / 12.0);
+        CHECK(pitchOf(r.left, 4800, fs) == Catch::Approx(expected).epsilon(0.004));
+    }
+}
+
+TEST_CASE("The converter takes every tick at a low host rate, so the pitch holds", "[engine]") {
+    for (const double fs : {8000.0, 11025.0}) {
+        vn::Engine engine;
+        engine.prepare(fs, kBlock);
+        auto p = dryParams();
+        p[vn::ParamId::source] = 4.0f;
+        p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::wavescan);
+        p[vn::ParamId::start] = 0.3f;
+        p[vn::ParamId::dacClock] = 48000.0f;
+        engine.noteOn(57, 0.9f, 1);
+        const auto r = render(engine, p, static_cast<int>(fs * 1.5 / kBlock));
+        INFO("host at " << fs << " Hz");
+        CHECK(pitchOf(r.left, static_cast<std::size_t>(0.4 * fs), fs) == Catch::Approx(220.0).epsilon(0.004));
+    }
+}
+
+TEST_CASE("Changing voice mode with keys held leaves no note sounding once they are let go", "[engine]") {
+    const auto sounding = [](const vn::Engine& e) { return e.telemetry().activeVoices; };
+    auto p = dryParams();
+    p[vn::ParamId::source] = 4.0f;
+    p[vn::ParamId::ampRelease] = 20.0f;
+    SECTION("poly to mono") {
+        vn::Engine engine;
+        engine.prepare(48000.0, kBlock);
+        p[vn::ParamId::voiceMode] = static_cast<float>(vn::VoiceMode::poly);
+        engine.setVoicing(vn::VoiceMode::poly, vn::GlideMode::legato);
+        for (int n : {48, 55, 60})
+            engine.noteOn(n, 0.9f, 1);
+        (void)render(engine, p, 20);
+        REQUIRE(sounding(engine) == 3);
+        p[vn::ParamId::voiceMode] = static_cast<float>(vn::VoiceMode::mono);
+        (void)render(engine, p, 4);
+        for (int n : {48, 55, 60})
+            engine.noteOff(n, 1);
+        (void)render(engine, p, 120);
+        CHECK(sounding(engine) == 0);
+    }
+    SECTION("mono to poly and back") {
+        vn::Engine engine;
+        engine.prepare(48000.0, kBlock);
+        p[vn::ParamId::voiceMode] = static_cast<float>(vn::VoiceMode::mono);
+        engine.setVoicing(vn::VoiceMode::mono, vn::GlideMode::legato);
+        engine.noteOn(48, 0.9f, 1);
+        engine.noteOn(55, 0.9f, 1);
+        (void)render(engine, p, 10);
+        p[vn::ParamId::voiceMode] = static_cast<float>(vn::VoiceMode::poly);
+        (void)render(engine, p, 4);
+        p[vn::ParamId::voiceMode] = static_cast<float>(vn::VoiceMode::mono);
+        (void)render(engine, p, 4);
+        engine.noteOn(60, 0.9f, 1);
+        (void)render(engine, p, 4);
+        for (int n : {48, 55, 60})
+            engine.noteOff(n, 1);
+        (void)render(engine, p, 120);
+        CHECK(sounding(engine) == 0);
+    }
+}
+
+TEST_CASE("Mono: letting go of a held key that is not sounding leaves the sounding note alone", "[engine]") {
+    vn::Engine engine;
+    engine.prepare(48000.0, kBlock);
+    auto p = dryParams();
+    p[vn::ParamId::source] = 4.0f;
+    p[vn::ParamId::voiceMode] = static_cast<float>(vn::VoiceMode::mono);
+    engine.setVoicing(vn::VoiceMode::mono, vn::GlideMode::legato);
+    engine.noteOn(48, 0.9f, 1);
+    (void)render(engine, p, 4);
+    engine.noteOn(52, 0.9f, 1);
+    (void)render(engine, p, 40);
+    const float before = engine.telemetry().voices[0].ampEnv;
+    REQUIRE(before > 0.9f);
+    engine.noteOff(48, 1);
+    // Watched every 32 samples: a restart would fade the note and climb back through its attack.
+    float lowest = 1.0f;
+    std::array<float, 32> l{}, r{};
+    for (int b = 0; b < 40; ++b) {
+        engine.process(p, {120.0, 0.0, false}, {}, l.data(), r.data(), 32);
+        lowest = std::min(lowest, engine.telemetry().voices[0].ampEnv);
+    }
+    CHECK(engine.telemetry().voices[0].midiNote == 52);
+    CHECK(lowest > 0.9f);
+}
+
+TEST_CASE("The sustain pedal holds a note released at the pedal's own timestamp", "[engine]") {
+    vn::Engine engine;
+    engine.prepare(48000.0, kBlock);
+    auto p = dryParams();
+    p[vn::ParamId::source] = 4.0f;
+    p[vn::ParamId::ampRelease] = 20.0f;
+    engine.noteOn(60, 0.9f, 1);
+    (void)render(engine, p, 10);
+    // The pedal goes down and the key comes up at the same sample, pedal first, before the block renders.
+    engine.setSustain(true);
+    engine.noteOff(60, 1);
+    vn::Expression held{};
+    held.sustain = true;
+    (void)render(engine, p, 90, {120.0, 0.0, false}, held);
+    CHECK(engine.telemetry().activeVoices == 1);
+    engine.setSustain(false);
+    (void)render(engine, p, 90);
+    CHECK(engine.telemetry().activeVoices == 0);
+}
+
+TEST_CASE("A held audition follows a new note", "[engine]") {
+    vn::Engine engine;
+    engine.prepare(48000.0, kBlock);
+    auto p = dryParams();
+    p[vn::ParamId::source] = 4.0f;
+    engine.setTouchPlayState(true, 60, 0);
+    (void)render(engine, p, 8);
+    REQUIRE(engine.telemetry().voices[0].active);
+    engine.setTouchPlayState(true, 64, 0);
+    (void)render(engine, p, 8);
+    bool found = false;
+    for (const auto& v : engine.telemetry().voices)
+        found = found || (v.active && v.midiNote == 64 && v.ampEnv > 0.5f);
+    CHECK(found);
+}
+
+TEST_CASE("Slice mode gives each key its own slice and a one-shot ends its voice", "[engine]") {
+    vn::Engine engine;
+    engine.prepare(48000.0, kBlock);
+    auto p = dryParams();
+    p[vn::ParamId::source] = static_cast<float>(kJungleBreak);
+    p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::slice);
+    p[vn::ParamId::direction] = static_cast<float>(vn::Direction::oneShot);
+    p[vn::ParamId::loopLength] = 1.0f;
+    engine.noteOn(vn::kSliceBaseNote + 3, 0.9f, 1);
+    (void)render(engine, p, 4);
+    const auto& tel = engine.telemetry();
+    const auto& bank = vn::vault();
+    const auto& src = *bank[static_cast<std::size_t>(kJungleBreak)];
+    REQUIRE(tel.voices[0].active);
+    CHECK(tel.voices[0].slice == 3);
+    const double a = static_cast<double>(src.sliceStart(3)) / static_cast<double>(src.length);
+    const double b = static_cast<double>(src.sliceEnd(3)) / static_cast<double>(src.length);
+    CHECK(tel.voices[0].playhead >= a - 1e-4);
+    CHECK(tel.voices[0].playhead <= b + 1e-4);
+    // The slice is about 0.18 s: held well past it, the voice still ends.
+    (void)render(engine, p, 120);
+    CHECK(engine.telemetry().activeVoices == 0);
+}
+
+TEST_CASE("Every mode, direction, interpolation and output filter renders finite and bounded", "[engine]") {
+    vn::Engine engine;
+    engine.prepare(48000.0, kBlock);
+    std::array<float, kBlock> l{}, r{};
+    vn::Transport tr{128.0, 0.0, true};
+    vn::Expression expr{};
+    for (int mode = 0; mode < static_cast<int>(vn::PlayMode::count); ++mode) {
+        for (int dir = 0; dir < static_cast<int>(vn::Direction::count); ++dir) {
+            for (int interp = 0; interp < static_cast<int>(vn::Interp::count); ++interp) {
+                vn::Params p;
+                p[vn::ParamId::source] = static_cast<float>((mode * 7 + dir * 3 + interp) % vn::kVaultCount);
+                p[vn::ParamId::playMode] = static_cast<float>(mode);
+                p[vn::ParamId::direction] = static_cast<float>(dir);
+                p[vn::ParamId::interp] = static_cast<float>(interp);
+                p[vn::ParamId::recon] = static_cast<float>(interp % 3);
+                p[vn::ParamId::muLaw] = static_cast<float>(dir % 2);
+                p[vn::ParamId::bits] = 8.0f;
+                p[vn::ParamId::dacClock] = 11025.0f;
+                p[vn::ParamId::loopLength] = 0.05f;
+                p[vn::ParamId::loopXfade] = 0.4f;
+                p[vn::ParamId::zeroLock] = 1.0f;
+                p[vn::ParamId::zModel] = static_cast<float>((mode * 5 + dir) % vn::kZModelCount);
+                p[vn::ParamId::zDrive] = 0.6f;
+                p[vn::ParamId::chorusMix] = 0.3f;
+                p[vn::ParamId::delayMix] = 0.3f;
+                p[vn::ParamId::roomMix] = 0.3f;
+                p[vn::ParamId::roomShimmer] = 0.5f;
+                for (int n : {48, 55, 60, 67})
+                    engine.noteOn(n, 0.9f, 1);
+                for (int b = 0; b < 12; ++b) {
+                    engine.process(p, tr, expr, l.data(), r.data(), kBlock);
+                    for (int i = 0; i < kBlock; ++i) {
+                        REQUIRE(std::isfinite(l[static_cast<std::size_t>(i)]));
+                        REQUIRE(std::abs(l[static_cast<std::size_t>(i)]) <= 1.0f);
+                        REQUIRE(std::abs(r[static_cast<std::size_t>(i)]) <= 1.0f);
+                    }
+                }
+                engine.allNotesOff();
+            }
+        }
+    }
+}
+
+TEST_CASE("Adversarial fuzz across sample rates, oversampling, voice stealing and every parameter", "[engine]") {
+    std::uint32_t rng = 0xC0FFEEu;
+    const auto next01 = [&rng]() {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        return static_cast<float>(rng) / 4294967295.0f;
+    };
+    std::array<float, kBlock> l{}, r{};
+    for (double fs : {44100.0, 48000.0, 96000.0, 192000.0}) {
+        vn::Engine engine;
+        engine.prepare(fs, kBlock);
+        for (int round = 0; round < 6; ++round) {
+            vn::Params p;
+            for (std::size_t i = 0; i < vn::kParamCount; ++i) {
+                const auto& s = vn::kParams[i];
+                p.values[i] = s.min + next01() * (s.max - s.min);
+                if (s.kind != vn::ParamKind::continuous)
+                    p.values[i] = std::round(p.values[i]);
+            }
+            p[vn::ParamId::limit] = 1.0f;
+            p[vn::ParamId::ceiling] = 0.0f;
+            p[vn::ParamId::voiceMode] = 0.0f;
+            for (int k = 0; k < 16; ++k)
+                engine.noteOn(36 + static_cast<int>(next01() * 48.0f), next01(), 1);
+            for (int b = 0; b < 10; ++b) {
+                if (b == 5)
+                    engine.noteOff(36 + static_cast<int>(next01() * 48.0f), 1);
+                engine.process(p, {140.0, 0.0, true}, {}, l.data(), r.data(), kBlock);
+                for (int i = 0; i < kBlock; ++i) {
+                    INFO("fs " << fs << " round " << round);
+                    REQUIRE(std::isfinite(l[static_cast<std::size_t>(i)]));
+                    REQUIRE(std::abs(l[static_cast<std::size_t>(i)]) <= 1.0f);
+                    REQUIRE(std::abs(r[static_cast<std::size_t>(i)]) <= 1.0f);
+                }
+            }
+            engine.allNotesOff();
+        }
+    }
+}
+
+TEST_CASE("Muting the dub delay flushes its feedback, so it returns silent", "[engine]") {
+    vn::Engine engine;
+    engine.prepare(48000.0, kBlock);
+    auto p = dryParams();
+    p[vn::ParamId::source] = static_cast<float>(kStab);
+    p[vn::ParamId::delayMix] = 0.6f;
+    p[vn::ParamId::delayFeedback] = 0.9f;
+    p[vn::ParamId::ampRelease] = 20.0f;
+    engine.noteOn(60, 1.0f, 1);
+    (void)render(engine, p, 40);
+    engine.noteOff(60, 1);
+    p[vn::ParamId::delayMix] = 0.0f;
+    (void)render(engine, p, 40);
+    p[vn::ParamId::delayMix] = 0.6f;
+    const auto back = render(engine, p, 40);
+    float peak = 0.0f;
+    for (std::size_t i = back.left.size() / 2; i < back.left.size(); ++i)
+        peak = std::max(peak, std::abs(back.left[i]));
+    CHECK(peak < 1.0e-4f);
+}
+
+TEST_CASE("The room dies away at every size and shimmer, the octave-up voice included", "[engine]") {
+    for (const auto& [size, shimmer] : {std::pair{1.0f, 1.0f}, std::pair{0.9f, 0.6f}, std::pair{0.5f, 1.0f}}) {
+        CAPTURE(size, shimmer);
+        vn::Engine engine;
+        engine.prepare(48000.0, kBlock);
+        auto p = dryParams();
+        p[vn::ParamId::source] = static_cast<float>(kStab);
+        p[vn::ParamId::roomMix] = 0.6f;
+        p[vn::ParamId::roomSize] = size;
+        p[vn::ParamId::roomShimmer] = shimmer;
+        p[vn::ParamId::roomDamp] = 0.0f;
+        p[vn::ParamId::ampRelease] = 20.0f;
+        for (int n : {48, 55, 60, 63})
+            engine.noteOn(n, 1.0f, 1);
+        (void)render(engine, p, 190);
+        for (int n : {48, 55, 60, 63})
+            engine.noteOff(n, 1);
+        const auto tail = render(engine, p, 48000 * 24 / kBlock);
+        double sum = 0.0;
+        const std::size_t last = tail.left.size() - 48000;
+        for (std::size_t i = last; i < tail.left.size(); ++i)
+            sum += static_cast<double>(tail.left[i]) * static_cast<double>(tail.left[i]);
+        CHECK(std::sqrt(sum / 48000.0) < 1.0e-5);
+    }
+}
+
+TEST_CASE("Bus drive leaves no DC offset on the output", "[engine]") {
+    vn::Engine engine;
+    engine.prepare(48000.0, kBlock);
+    auto p = dryParams();
+    p[vn::ParamId::source] = 0.0f;
+    p[vn::ParamId::busDrive] = 1.0f;
+    for (int n : {48, 55, 60, 63})
+        engine.noteOn(n, 1.0f, 1);
+    (void)render(engine, p, 375);
+    const auto held = render(engine, p, 375);
+    double mean = 0.0, sq = 0.0;
+    for (float s : held.left) {
+        mean += static_cast<double>(s);
+        sq += static_cast<double>(s) * static_cast<double>(s);
+    }
+    mean /= static_cast<double>(held.left.size());
+    REQUIRE(std::sqrt(sq / static_cast<double>(held.left.size())) > 0.01);
+    CHECK(std::abs(mean) < 1.0e-3);
+}
+
+TEST_CASE("A filter swept every control tick stays as smooth as the filter held still", "[engine]") {
+    constexpr double fs = 48000.0;
+    auto p = dryParams();
+    p[vn::ParamId::source] = 2.0f;
+    p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::wavescan);
+    p[vn::ParamId::zModel] = 0.0f;
+    const auto steepest = [&](bool sweep) {
+        vn::Engine engine;
+        engine.prepare(fs, 32);
+        engine.noteOn(45, 0.9f, 1);
+        std::array<float, 32> l{}, r{};
+        float prev = 0.0f, worst = 0.0f;
+        for (int b = 0; b < 1500; ++b) {
+            p[vn::ParamId::zFreq] = sweep ? ((b / 4) % 2 == 0 ? 0.15f : 0.85f) : 0.85f;
+            engine.process(p, {120.0, 0.0, false}, {}, l.data(), r.data(), 32);
+            for (float x : l) {
+                if (b > 200)
+                    worst = std::max(worst, std::abs(x - prev));
+                prev = x;
+            }
+        }
+        return worst;
+    };
+    const float held = steepest(false);
+    const float swept = steepest(true);
+    INFO("held " << held << " swept " << swept);
+    CHECK(swept < 2.5f * held + 1.0e-3f);
+}
+
+TEST_CASE("Retriggering a sounding note fades it out before starting again", "[engine]") {
+    vn::Engine engine;
+    engine.prepare(48000.0, 32);
+    auto p = dryParams();
+    p[vn::ParamId::source] = 0.0f;
+    p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::wavescan);
+    p[vn::ParamId::ampAttack] = 1.0f;
+    std::array<float, 32> l{}, r{};
+    engine.noteOn(52, 1.0f, 1);
+    float prev = 0.0f, steady = 0.0f, retrig = 0.0f;
+    for (int b = 0; b < 1200; ++b) {
+        if (b > 300 && b % 100 == 0)
+            engine.noteOn(52, 1.0f, 1);
+        engine.process(p, {120.0, 0.0, false}, {}, l.data(), r.data(), 32);
+        for (float x : l) {
+            const float d = std::abs(x - prev);
+            if (b > 100 && b <= 300)
+                steady = std::max(steady, d);
+            else if (b > 300)
+                retrig = std::max(retrig, d);
+            prev = x;
+        }
+    }
+    INFO("steady " << steady << " retrigger " << retrig);
+    CHECK(retrig < 2.0f * steady + 1.0e-3f);
+}
+
+TEST_CASE("Sustain pedal holds Envelope Motion lanes at sustain and releases them when lifted", "[engine]") {
+    vn::Engine eng;
+    eng.prepare(48000.0, 256);
+    eng.setOversamplingOverride(1);
+
+    vn::Params p;
+    p[vn::ParamId::mod1On] = 1.0f;
+    p[vn::ParamId::mod1Mode] = static_cast<float>(vn::ModMode::oneShot);
+    p[vn::ParamId::mod1Shape] = static_cast<float>(vn::ModShape::adsr);
+    p[vn::ParamId::mod1Rate] = 7.0f;
+    p[vn::ParamId::mod1Sustain] = 0.5f;
+    p[vn::ParamId::mod1Depth] = 1.0f;
+    p[vn::ParamId::ampRelease] = 2000.0f;
+
+    std::array<float, 256> l{}, r{};
+    vn::Expression expr{};
+    expr.sustain = true;
+    eng.noteOn(60, 0.85f, 1);
+    for (int b = 0; b < 60; ++b)
+        eng.process(p, {120.0, static_cast<double>(b) * (256.0 / 24000.0), true}, expr, l.data(), r.data(), 256);
+
+    eng.noteOff(60, 1);
+    for (int b = 0; b < 60; ++b)
+        eng.process(p, {120.0, 0.64 + static_cast<double>(b) * (256.0 / 24000.0), true}, expr, l.data(), r.data(), 256);
+    CHECK(eng.telemetry().modPhases[0] == Catch::Approx(0.5f).margin(0.05f));
+
+    expr.sustain = false;
+    for (int b = 0; b < 80; ++b)
+        eng.process(p, {120.0, 1.28 + static_cast<double>(b) * (256.0 / 24000.0), true}, expr, l.data(), r.data(), 256);
+    CHECK(eng.telemetry().modPhases[0] > 0.85f);
+}
+
+TEST_CASE("Motion telemetry modClock publishes the clock matching each lane's clock mode", "[engine]") {
+    vn::Engine eng;
+    eng.prepare(48000.0, 256);
+    eng.setOversamplingOverride(1);
+
+    vn::Params p;
+    p[vn::ParamId::mod1On] = 1.0f;
+    p[vn::ParamId::mod1Mode] = static_cast<float>(vn::ModMode::sync);
+    p[vn::ParamId::mod2On] = 1.0f;
+    p[vn::ParamId::mod2Mode] = static_cast<float>(vn::ModMode::freeRun);
+    p[vn::ParamId::mod3On] = 1.0f;
+    p[vn::ParamId::mod3Mode] = static_cast<float>(vn::ModMode::freeRetrig);
+    p[vn::ParamId::mod4On] = 1.0f;
+    p[vn::ParamId::mod4Mode] = static_cast<float>(vn::ModMode::retrig);
+
+    std::array<float, 256> l{}, r{};
+    for (int b = 0; b < 94; ++b)
+        eng.process(p, {120.0, 4.0, false}, {}, l.data(), r.data(), 256);
+
+    eng.noteOn(60, 0.85f, 1);
+    eng.process(p, {120.0, 10.0, true}, {}, l.data(), r.data(), 256);
+    const auto& tel = eng.telemetry();
+    CHECK(tel.modClock[0] == Catch::Approx(10.0).margin(0.02));
+    CHECK(tel.modClock[1] > 0.45);
+    CHECK(tel.modClock[2] < 0.05);
+    CHECK(tel.modClock[3] < 0.05);
+}
+
+TEST_CASE("A held chord's tail covers its release, delay and room", "[engine]") {
+    vn::Engine engine;
+    engine.prepare(48000.0, kBlock);
+    vn::Params p;
+    p[vn::ParamId::delayMix] = 0.0f;
+    p[vn::ParamId::roomMix] = 0.0f;
+    const double dry = engine.tailSeconds(p, vn::defaultRoutes());
+    p[vn::ParamId::roomMix] = 0.4f;
+    p[vn::ParamId::roomSize] = 0.9f;
+    CHECK(engine.tailSeconds(p, vn::defaultRoutes()) > dry + 2.0);
+}
+
+TEST_CASE("benchmark: 4-voice chord at default 2x quality runs well faster than real time", "[benchmark]") {
+    vn::Engine engine;
+    engine.prepare(48000.0, 256);
+    vn::Params params;
+    params[vn::ParamId::zPoles] = 1.0f;
+    params[vn::ParamId::interp] = static_cast<float>(vn::Interp::sinc);
+    for (int n : {53, 56, 60, 67})
+        engine.noteOn(n, 0.85f, 1);
+    std::array<float, 256> outL{}, outR{};
+    vn::Transport tr{128.0, 0.0, true};
+    vn::Expression expr{};
+    constexpr int kBlocks = 375;
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int b = 0; b < kBlocks; ++b)
+        engine.process(params, tr, expr, outL.data(), outR.data(), 256);
+    const auto t1 = std::chrono::steady_clock::now();
+    const double elapsed = std::chrono::duration<double>(t1 - t0).count();
+    const double audioSec = static_cast<double>(kBlocks * 256) / 48000.0;
+    const double xRealtime = audioSec / std::max(1.0e-6, elapsed);
+    INFO("4-voice chord @ 2x OS, 12 poles, sinc: " << xRealtime << "x real time");
+    CHECK(xRealtime > 1.5);
+}
