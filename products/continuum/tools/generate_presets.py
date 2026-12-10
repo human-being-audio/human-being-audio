@@ -33,7 +33,8 @@ def lane(mod: int, **fields) -> dict:
 
 # (file stem, name, category, settings, own routes). Categories: Tune puts a track in key and keeps its hits; Glide
 # slides it between chords; Echo repeats it into the harmony; Harmonics gathers it on one note's overtones; Sidechain
-# moves it toward another track; Colour reshapes its partials alone; Bus works under a whole mix.
+# moves it toward another track; Colour reshapes its partials alone; Stack sings every partial as a chord; Bus works
+# under a whole mix.
 BANK: list[tuple[str, str, str, dict, list[dict]]] = [
     # Tune: everything tonal lands in key, while the noise and the hits of drums play on untouched.
     ("tune-key-lock", "Key Lock", "Tune",
@@ -172,6 +173,46 @@ BANK: list[tuple[str, str, str, dict, list[dict]]] = [
      {"morph": 0.0, "glide": 250.0, "shift": 12.0, "mix": 0.8,
       **lane(1, rate="4 bars", shape="Ramp Up", depth=1.0)},
      [route("Mod 1", "shift", 0.5)]),
+    # Stack: each partial is sung again at the chord's other tones, so one line becomes a voiced chord.
+    ("stack-choir-of-one", "Choir of One", "Stack",
+     {"root": "A", "notes": "Minor", "morph": 0.85, "reach": 1.2, "glide": 60.0, "focus": 0.4,
+      "stack": 0.7, "voicing": "Triad", "spread": 0.7, "bloom": 250.0, "drift": 8.0, "shade": -2.0},
+     []),
+    ("stack-strummed-glass", "Strummed Glass", "Stack",
+     {"root": "E", "notes": "Min7", "morph": 0.9, "reach": 1.0, "glide": 20.0, "focus": 0.45,
+      "stack": 0.6, "voicing": "Seventh", "stackRegister": "+1 Oct", "spread": 0.85, "bloom": 40.0, "strum": 90.0,
+      "shade": -3.0, "echo": 0.25, "echoTime": "1/8.", "feedback": 0.35, "resolve": 0.8, "pingPong": 0.7},
+     []),
+    ("stack-slow-bloom", "Slow Bloom", "Stack",
+     {"root": "D", "notes": "Maj9", "morph": 0.8, "reach": 1.6, "glide": 400.0, "focus": 0.35,
+      "stack": 0.8, "voicing": "Open", "spread": 0.6, "bloom": 1800.0, "drift": 12.0, "shade": -1.5,
+      "echo": 0.3, "echoTime": "1/4.", "feedback": 0.5, "resolve": 0.9, "echoTilt": -4.0, "width": 1.2},
+     []),
+    ("stack-power-stack", "Power Stack", "Stack",
+     {"root": "E", "notes": "Fifths", "morph": 0.9, "reach": 0.8, "glide": 15.0, "focus": 0.5,
+      "stack": 0.5, "voicing": "Octaves", "spread": 0.3, "bloom": 0.0, "shade": 2.0, "guardHz": 120.0},
+     []),
+    ("stack-sus-halo", "Sus Halo", "Stack",
+     {"root": "F", "notes": "Sus4", "morph": 0.7, "reach": 1.5, "glide": 300.0, "focus": 0.35,
+      "stack": 0.45, "voicing": "Sus", "stackRegister": "+1 Oct", "spread": 1.0, "bloom": 600.0, "drift": 20.0,
+      "shade": -4.0, "echo": 0.4, "echoTime": "1/4", "feedback": 0.55, "resolve": 0.8, "climb": 12.0,
+      "echoTilt": 1.0, "pingPong": 0.6},
+     []),
+    ("stack-tuned-drum-chord", "Tuned Drum Chord", "Stack",
+     {"root": "C", "notes": "Min7", "morph": 0.9, "reach": 1.0, "glide": 0.0, "focus": 0.55,
+      "stack": 0.5, "voicing": "Triad", "spread": 0.5, "bloom": 0.0, "strum": 30.0, "shade": -2.0,
+      "guardHz": 100.0},
+     []),
+    ("stack-ensemble-drift", "Ensemble Drift", "Stack",
+     {"root": "G", "notes": "Major", "morph": 0.75, "reach": 1.4, "glide": 120.0, "focus": 0.4,
+      "stack": 0.55, "voicing": "Wide", "spread": 1.0, "bloom": 120.0, "drift": 35.0, "shade": -1.0,
+      "width": 1.15},
+     []),
+    ("stack-overtone-choir", "Overtone Choir", "Stack",
+     {"target": "Harmonics", "root": "A", "octave": "2", "morph": 0.8, "reach": 1.0, "glide": 80.0,
+      "focus": 0.4, "stack": 0.6, "voicing": "Open", "spread": 0.8, "bloom": 350.0, "drift": 6.0, "shade": -3.0,
+      **lane(2, rate="4 bars", shape="Sine", depth=0.5)},
+     [route("Mod 2", "stack", 0.3)]),
 ]
 
 

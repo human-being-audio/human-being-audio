@@ -1026,6 +1026,19 @@
         ]
       },
       {
+        "category": "Stack",
+        "presets": [
+          "Choir of One",
+          "Ensemble Drift",
+          "Overtone Choir",
+          "Power Stack",
+          "Slow Bloom",
+          "Strummed Glass",
+          "Sus Halo",
+          "Tuned Drum Chord"
+        ]
+      },
+      {
         "category": "Tune",
         "presets": [
           "Chord Snap",
@@ -1039,7 +1052,7 @@
       }
     ],
     "kind": "presets",
-    "total": 37
+    "total": 45
   },
   "bench": {
     "categories": [

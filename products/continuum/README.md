@@ -13,10 +13,11 @@ Continuum is a real-time stereo audio effect (VST3, AU, CLAP, Standalone; JUCE 9
 - **Transport** (`core/include/cn/dsp_law.h`): each partial's amplitude is shared out among the target's tones within its Reach by the monotone 1-D optimal-transport coupling (Henderson & Solomon, DAFx 2019), energy kept, the larger share favoured so a moved chord stays clean.
 - **Moving**: each partial's main lobe moves whole by whole bins with a phase rotation that carries the exact shift from frame to frame (Laroche & Dolson, WASPAA 1999), so each partial keeps its shape and a hit is not smeared ahead of itself. At rest a frame comes out exactly as it went in.
 - **Targets**: 22 note sets on any root, a harmonic series (with Odd), the chord MIDI holds, or the sidechain's partials.
+- **Stack**: each partial is also sung at the target's tones nearest a voicing's intervals from where it lands (`law::voiceHz`), the partial and its voices sharing its energy; Spread pans the voices (constant power), Bloom glides each up from the partial, Strum brings them in one after another, Drift wanders each a few cents, and Shade tilts them by their interval.
 - **Echo**: a loop whose repeats go back through the mover, each moving further (Resolve), climbing (Climb) and darkening or thinning (Echo Tilt, never above 0 dB a pass), with Ping-Pong and Duck; the host is told the tail.
 - **Output**: Low Guard (nothing below it moves or echoes), a 1 kHz tilt, width, a sample-aligned dry mix and a 4× true-peak limiter.
 - **Modulation**: four Motion modulators, Env, Key, Bend, Wheel, Pressure and eight macros, through a 32-slot matrix with per-route response curves and Via scaling.
-- **37 factory presets** (`tools/generate_presets.py`), each with eight macros written for it (`tools/assign_macros.py`) and audited with the `hba-preset-macros` skill.
+- **45 factory presets** (`tools/generate_presets.py`), each with eight macros written for it (`tools/assign_macros.py`) and audited with the `hba-preset-macros` skill.
 
 Every picture in the editor reads the same laws the engine plays (`cn/dsp_law.h`), and the truth tests in `tests/` measure the engine against them.
 

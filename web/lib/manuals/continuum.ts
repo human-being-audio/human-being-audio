@@ -5,18 +5,19 @@ import type { ProductManual } from "../manuals.ts";
 const manual: ProductManual = {
   intro: [
     "Continuum moves the pitches inside a sound without smearing it. It finds every partial in what comes in, the peaks that make a note, a chord or a voice, and glides each one, as a single piece with its own phase, to the nearest tone of a target: a chord or scale you choose or play, the harmonic series of one note, or the partials of another track through the sidechain. What is not a partial, breath, noise and the hits of drums, stays where it was, so a mix keeps its air and its punch while its harmony changes.",
-    "An echo goes round the same mover, so each repeat moves further into the harmony, climbs by an interval, or darkens as it fades. Below the Low Guard nothing moves at all, so a kick and a bassline keep their weight, and the result finishes through a tilt, width, mix and a true-peak limiter.",
+    "Stack sings each partial again at the chord's other tones, so one line becomes a voiced chord that blooms, strums and drifts. An echo goes round the same mover, so each repeat moves further into the harmony, climbs by an interval, or darkens as it fades. Below the Low Guard nothing moves at all, so a kick and a bassline keep their weight, and the result finishes through a tilt, width, mix and a true-peak limiter.",
   ],
   quickStart: [
     "Insert Continuum on an audio track, a bus or a full mix and play audio through it. No audio to hand? Pick a loop in AUDITION on the Output page (Bass, Break, Pad or Arp): it plays in place of the input at the host's tempo.",
     "Click the Target station and choose the NOTES and ROOT the sound should move toward, or play a chord into Continuum from a MIDI track: with MIDI notes set the target on, the chord you hold becomes the target.",
     "Open the Glide station and raise Morph: at 0 nothing moves, at 100% every partial lands on a tone. Glide sets how quickly they slide there.",
+    "Open the Stack station and drag the Stack rail up to hear each partial sung as a chord; VOICING picks which chord.",
     "Open the Echo station and drag the echo handle up to send the moved sound into the echo; Resolve and Climb make each repeat move further or climb.",
     "Open the library from the preset name and move the eight macros along the bottom to hear each preset's main moves.",
   ],
   layout: [
-    "The window is the studio's: the top bar, the stage, the deck of pages and the macro bar. The stage's top line reads the target, the Morph and the echo, beside the source strip: Mod 1 to Mod 4, Env, Key, Bend, Wheel, Pressure and the matrix. Below it the Field draws the spectrum coming in (shaded) and going out (light) on one frequency axis, the target's tones as blue lines, and every partial being moved as an arc from where it is in the input to where it plays now, with a ring at the tone it is heading for. Its left edge is the Low Guard's handle: below it nothing moves. Under the Field a keyboard on the same axis lights the target's notes and marks the ones MIDI holds; clicking a key sets the root.",
-    "Along the bottom are the stations, Glide, Target, Echo and Output, each drawing its part of the sound small with a summary under it; click one to open its page in the deck. Continuum opens at 1280 × 800, or smaller where the screen needs it (80% on a 1366 × 768 laptop); the size at the top bar's right end opens a menu from 70% to 200%, and the session keeps the size.",
+    "The window is the studio's: the top bar, the stage, the deck of pages and the macro bar. The stage's top line reads the target and the Morph, beside the source strip: Mod 1 to Mod 4, Env, Key, Bend, Wheel, Pressure and the matrix. Below it the Field is a loom on one frequency axis: every partial the engine moves is a thread, drawn from now at the bottom up through the last three seconds, so a glide is a thread bending into a lane. The target's tones are its lanes, and the lanes glow as far as they reach, brightest where they pull hardest. Its handles are the picture's own: ROOT on the root's lane (drag it along the octave), REACH beside it (drag to widen or narrow the pull), MORPH on the rail at the right (or drag up and down anywhere on the Field away from the other handles) and Guard Below along the floor, under which nothing moves. Hovering reads the frequency, the note, how hard the target pulls there and how long ago a thread played. Under the Field a keyboard on the same axis lights the target's notes and marks the ones MIDI holds; clicking a key sets the root.",
+    "Along the bottom are the stations, Glide, Target, Stack, Echo and Output, each drawing its part of the sound small with a summary under it; click one to open its page in the deck. Continuum opens at 1280 × 800, or smaller where the screen needs it (80% on a 1366 × 768 laptop); the size at the top bar's right end opens a menu from 70% to 200%, and the session keeps the size.",
     "Continuum takes MIDI and a stereo sidechain as well as audio. Held notes set a Notes target when MIDI notes set the target is on (for Harmonics, the lowest sets the fundamental), restart the Retrig and Envelope modulators and feed the Key source; pitch bend, the mod wheel and aftertouch feed Bend, Wheel and Pressure. The sidechain is the Sidechain target. Its latency is one analysis window plus the limiter's look-ahead, about 87 ms at 48 kHz, which the host compensates.",
   ],
   pages: [
@@ -35,6 +36,14 @@ const manual: ProductManual = {
         "Texture sets how much of what is not a partial is kept: at 100% the breath, the noise and the drums pass as they came, and lower leaves only the tuned part of the sound.",
       ],
       sections: ["Target"],
+    },
+    {
+      title: "Stack",
+      body: [
+        "Stack sings each partial again at the target's tones that VOICING names: Triad a third and a fifth up, Open a fifth and an octave, Seventh a third, a fifth and a seventh, Octaves one down and one up, Sus a fourth and a fifth, Wide an octave down, a fifth up and a tenth. Each voice is the target tone nearest its interval from where the partial lands, so a voicing is always in key and in the target's own chord; REGISTER moves the voices an octave down or up. Stack sets how much of the partial is its voices: at 50% the partial and its voices sound together, at 100% only the voices. The partial and its voices share its energy, so the level stays where it was.",
+        "Spread pans the voices apart, the first left, the second right and the third in the centre, at constant power. Bloom glides each voice up out of the partial's own pitch into its place, Strum brings each in that much after the one before, Drift lets each wander a few cents on its own slow cycle, left against right, and Shade tilts the voices by how far they are from the partial, in dB per octave: below 0 the upper voices are darker and a voice below the partial is stronger. The picture draws one partial on the root and its voices rising from it over time, each labelled with its note, its level and its side, with handles for Bloom on the first voice, Strum on the second and Stack on the rail.",
+      ],
+      sections: ["Stack"],
     },
     {
       title: "Echo",

@@ -31,6 +31,8 @@ REACH = {
     "feedback": (0.45, 0.0, 0.9), "resolve": (0.5, 0.0, 1.0), "climb": (12.0, -12.0, 12.0),
     "echoTilt": (12.0, -12.0, 12.0), "pingPong": (0.5, 0.0, 1.0), "duck": (0.5, 0.0, 1.0),
     "tilt": (12.0, -12.0, 12.0), "width": (1.0, 0.0, 2.0), "mix": (0.5, 0.0, 1.0), "outputGain": (18.0, -24.0, 12.0),
+    "stack": (0.5, 0.0, 1.0), "spread": (0.5, 0.0, 1.0), "bloom": (2000.0, 0.0, 4000.0), "strum": (250.0, 0.0, 500.0),
+    "drift": (25.0, 0.0, 50.0), "shade": (9.0, -12.0, 6.0),
 }
 DESTS = set(REACH) | {"reach", "guardHz"}
 
@@ -80,6 +82,14 @@ DESIGN: dict[str, list[str]] = {
     "colour-tonal-skeleton": ["morph", "slide", "spread", "wide", "detune", "echo", "bells", "rise"],
     "harmonics-odd-pulse": ["morph", "slide", "spread", "bells", "detune", "echo", "rise", "wide"],
     "colour-tidal-rise": ["vowel", "blend", "bells", "squeeze", "detune", "echo", "guard", "wide"],
+    "stack-choir-of-one": ["stack", "morph", "bloom", "drift", "shade", "strum", "echo", "pan"],
+    "stack-strummed-glass": ["stack", "strum", "bloom", "shade", "morph", "echo", "climb", "pan"],
+    "stack-slow-bloom": ["stack", "bloom", "morph", "drift", "shade", "echo", "climb", "pan"],
+    "stack-power-stack": ["stack", "morph", "shade", "bloom", "strum", "detune", "echo", "pan"],
+    "stack-sus-halo": ["stack", "bloom", "morph", "shade", "repeats", "climb", "duck", "pan"],
+    "stack-tuned-drum-chord": ["stack", "morph", "strum", "shade", "bloom", "detune", "echo", "pan"],
+    "stack-ensemble-drift": ["stack", "drift", "bloom", "detune", "strum", "morph", "echo", "pan"],
+    "stack-overtone-choir": ["stack", "morph", "hollow", "bloom", "drift", "shade", "echo", "pan"],
 }
 
 
@@ -190,6 +200,34 @@ def move(key: str, p: dict) -> tuple[str, list[tuple]]:
     if key == "bounce":
         return ("Bounce" if float(p["pingPong"]) < 0.5 else "Centre"), [
             ("pingPong", toward(p, "pingPong", 0.9))]
+    if key == "stack":
+        # The voices against the partial: how much of the sound is the chord.
+        if float(p["stack"]) >= 0.65:
+            return "Thin", [("stack", room(p, "stack", -0.6), EVEN)]
+        return "Chord", [("stack", room(p, "stack", 1.0 - float(p["stack"])), EVEN)]
+    if key == "bloom":
+        if float(p["bloom"]) >= 800.0:
+            return "Sudden", [("bloom", room(p, "bloom", -float(p["bloom"])), EARLY)]
+        return "Bloom", [("bloom", room(p, "bloom", 1500.0), LATE)]
+    if key == "strum":
+        if float(p["strum"]) >= 100.0:
+            return "Together", [("strum", room(p, "strum", -float(p["strum"])))]
+        return "Strum", [("strum", room(p, "strum", 220.0), LATE)]
+    if key == "drift":
+        if float(p["drift"]) >= 25.0:
+            return "Steady", [("drift", room(p, "drift", -float(p["drift"])))]
+        return "Drift", [("drift", room(p, "drift", 25.0), EVEN)]
+    if key == "shade":
+        # Darker upper voices: raising them instead would raise the level with them.
+        if float(p["shade"]) > -6.0:
+            return "Shade", [("shade", room(p, "shade", -8.0))]
+        return "Lift", [("shade", room(p, "shade", 4.0)), ("outputGain", -0.06)]
+    if key == "pan":
+        if float(p["spread"]) >= 0.7:
+            return "Close", [("spread", room(p, "spread", -float(p["spread"]))),
+                             ("width", room(p, "width", -0.7 * float(p["width"])))]
+        return "Stereo", [("spread", room(p, "spread", 1.0 - float(p["spread"]))), ("width", room(p, "width", 0.6)),
+                          ("detune", room(p, "detune", 8.0)), ("outputGain", -0.06)]
     if key == "duck":
         return "Duck", [("duck", toward(p, "duck", 0.9), EARLY), ("echo", room(p, "echo", 0.5)),
                         ("feedback", room(p, "feedback", 0.25))]

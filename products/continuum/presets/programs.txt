@@ -35,3 +35,11 @@ colour-partial-chorus.json
 colour-tonal-skeleton.json
 harmonics-odd-pulse.json
 colour-tidal-rise.json
+stack-choir-of-one.json
+stack-strummed-glass.json
+stack-slow-bloom.json
+stack-power-stack.json
+stack-sus-halo.json
+stack-tuned-drum-chord.json
+stack-ensemble-drift.json
+stack-overtone-choir.json

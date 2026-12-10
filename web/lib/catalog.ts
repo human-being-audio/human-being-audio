@@ -437,12 +437,16 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
         "Twenty-two note sets, from fifths and triads to modes and scales, on any root, the harmonic series of one note with an Odd control for hollow reeds, the chord your MIDI track holds, or the partials of another track through the sidechain. Texture sets how much of the untuned sound passes; a Low Guard keeps the kick and bass unmoved.",
       ],
       [
+        "Stack: one line becomes a chord",
+        "Every partial is sung again at the target’s tones a voicing names, a triad, an open fifth, a seventh, octaves, a sus or a wide spread, the partial and its voices sharing its energy so the level holds. Spread pans the voices apart, Bloom glides each one up out of the partial, Strum brings them in one after another, Drift lets each wander a few cents and Shade darkens them by their interval.",
+      ],
+      [
         "An echo that resolves, and 32-slot modulation",
         "Every repeat goes back through the mover: Resolve pulls it further into the harmony, Climb steps it by an interval, Echo Tilt darkens or thins it without a pass ever getting louder, with Ping-Pong and Duck. Four Motion modulators, Env, Key, Bend, Wheel, Pressure and eight macros patch any continuous value through a 32-slot matrix with a response curve and a Via source on every route.",
       ],
     ],
     credits:
-      "Includes 37 factory presets, eight bespoke macros per preset, four built-in audition loops, Undo/Redo and A/B compare.",
+      "Includes 45 factory presets, eight bespoke macros per preset, four built-in audition loops, Undo/Redo and A/B compare.",
   },
   bench: {
     kind: "3-way STN & multiband modular FX workstation",
