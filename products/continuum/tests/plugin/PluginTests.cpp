@@ -201,6 +201,15 @@ TEST_CASE("Played notes set a Notes target and the wheel moves its route, as the
         CHECK(after.heldClasses == (1u << 9));
         CHECK(after.lowestHeld == 69);
     }
+
+    // The editor's hand on the target lets go of it, though nothing it sets has changed: the scale plays again.
+    PluginModel model(*proc);
+    model.letGoOfHeld();
+    for (int b = 0; b < 2; ++b) {
+        proc->processBlock(audio, midi);
+        midi.clear();
+    }
+    CHECK(report(*proc).lowestHeld == -1);
 }
 
 TEST_CASE("Back from the host's bypass, nothing from before it plays", "[plugin]") {

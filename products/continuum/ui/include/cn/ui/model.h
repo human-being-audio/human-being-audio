@@ -55,6 +55,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual void setModCurve(int mod, const hba::dsp::Curve& curve) = 0;
 
     virtual const Visuals& visuals() const = 0;
+    // The player set the target by hand: the engine lets go of the chord MIDI Notes kept (Engine::letGoOfHeld).
+    virtual void letGoOfHeld() {}
     double sampleRate() const { return static_cast<double>(std::max(8000.0f, visuals().engine.sampleRate)); }
 
     virtual bool presetPrint(int /*index*/, std::uint64_t& /*key*/,

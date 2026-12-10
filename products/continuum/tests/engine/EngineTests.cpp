@@ -887,3 +887,36 @@ TEST_CASE("Tilt moves off 0 dB without a step: its filter was running, and its c
     CHECK(moving < 1.5 * steady);
     CHECK(db(amplitudeAt(s.l, frames(1.5), frames(0.4), 200.0) / 0.5) < -3.0); // and it did tilt
 }
+
+TEST_CASE("A hand on the target lets go of the chord MIDI Notes kept, even onto the settings it already has",
+          "[engine]") {
+    // C major is set; C E G B is played and let go together, so it stays. The player takes B out: the hand's C major
+    // is what is already set, so only Engine::letGoOfHeld says so.
+    Params p = toward(neutral(), kMajor, 0);
+    p[ParamId::follow] = 1.0f;
+    Engine e;
+    constexpr int block = 64;
+    e.prepare(kSr, block);
+    Transport tr{kBpm, 0.0, true};
+    std::vector<float> l(block, 0.0f), r(block, 0.0f);
+    const auto run = [&](double seconds) {
+        for (int at = 0; at < frames(seconds); at += block)
+            e.process(p, tr, l.data(), r.data(), block);
+        return e.telemetry();
+    };
+    for (const int n : {60, 64, 67, 71})
+        e.noteOn(n);
+    run(0.1);
+    for (const int n : {60, 64, 67, 71})
+        e.noteOff(n);
+    CHECK(run(0.2).classes == ((1u << 0) | (1u << 4) | (1u << 7) | (1u << 11))); // the chord stays
+    e.letGoOfHeld();
+    const auto set = run(0.1);
+    CHECK(set.lowestHeld == -1);
+    CHECK(set.classes == law::noteClasses(kMajor, 0));
+    // A key still down keeps its note.
+    e.noteOn(64);
+    run(0.1);
+    e.letGoOfHeld();
+    CHECK(run(0.1).classes == (1u << 4));
+}

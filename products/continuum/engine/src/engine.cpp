@@ -233,6 +233,15 @@ struct Engine::Impl {
 
     int latency() const noexcept HBA_NONBLOCKING { return n + limiter.latency(); }
 
+    // The chord MIDI Notes kept is let go, unless a key is still down.
+    void letGo() noexcept HBA_NONBLOCKING {
+        if (heldCount > 0)
+            return;
+        latchClasses = 0;
+        latchLowest = -1;
+        releaseWait = -1.0;
+    }
+
     // The target is the notes still held.
     void latchHeld() noexcept HBA_NONBLOCKING {
         latchClasses = 0;
@@ -377,11 +386,8 @@ struct Engine::Impl {
         // Setting the target by hand (on the Field, its keys, a chooser, the host) lets go of the chord MIDI Notes
         // kept: what the player sets is what plays, until the next note. Keys still down keep theirs.
         if (const std::uint32_t set = targetSetOf(base); set != targetSet) {
-            if (targetSet != 0 && heldCount == 0) {
-                latchClasses = 0;
-                latchLowest = -1;
-                releaseWait = -1.0;
-            }
+            if (targetSet != 0)
+                letGo();
             targetSet = set;
         }
         tickClock.freeSec = freeSeconds;
@@ -532,6 +538,8 @@ void Engine::setModWheel(float norm01) noexcept HBA_NONBLOCKING {
 void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
     impl_->aftertouch = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
 }
+void Engine::letGoOfHeld() noexcept HBA_NONBLOCKING { impl_->letGo(); }
+
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     auto& d = *impl_;
     for (auto& x : d.held)

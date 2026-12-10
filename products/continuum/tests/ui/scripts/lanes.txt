@@ -16,7 +16,8 @@ expect notes 3
 drag 624 250
 up 624 250
 expect notes 3
-expect customNotes 137
+# A named set leaves the player's own Custom set where it was.
+expect customNotes 145
 
 # The root's lane moves every note: up two semitones to D Minor.
 down 594 230
@@ -33,10 +34,11 @@ expect notes 22
 expect customNotes 169
 expect root 2
 
-# And a click on it again takes it out: D Minor once more.
+# And a click on it again takes it out: D Minor once more, the Custom set kept for when it is chosen again.
 down 664 332
 up 664 332
 expect notes 3
+expect customNotes 169
 
 # The root's key leaves the root where it is.
 down 614 332
@@ -44,15 +46,16 @@ up 614 332
 expect notes 3
 expect root 2
 
-# A lane dragged onto another merges with it, and comes apart again as the drag goes on: F over G to G sharp.
+# A lane dragged onto another merges with it, and comes apart again as the drag goes on: F onto A leaves D Fifths,
+# and on to A sharp, D A A#.
 down 644 250
-drag 654 250
 drag 664 250
-expect customNotes 161
-drag 674 250
-up 674 250
-expect customNotes 193
+drag 684 250
+expect notes 1
+drag 694 250
+up 694 250
 expect notes 22
+expect customNotes 385
 
 # Between the lanes, a drag still moves Morph.
 down 470 200

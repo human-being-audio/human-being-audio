@@ -298,10 +298,12 @@ class Stage final : public Panel {
         return best;
     }
     // The part a lane drawn at `hz` belongs to.
+    // Without the bend, which moves every tone together: a lane is the note it is set to.
     static int partOf(const Pictures& now, float hz) {
+        const double bent = static_cast<double>(hz) / std::exp2(now.bendSt / 12.0);
         if (now.target == Target::harmonics)
-            return kSeriesPart + std::max(1, static_cast<int>(std::lround(static_cast<double>(hz) / now.pivotHz)));
-        return ((static_cast<int>(std::lround(hba::dsp::hzToMidi(static_cast<double>(hz)))) % 12) + 12) % 12;
+            return kSeriesPart + std::max(1, static_cast<int>(std::lround(bent / now.pivotHz)));
+        return ((static_cast<int>(std::lround(hba::dsp::hzToMidi(bent))) % 12) + 12) % 12;
     }
 
     // The lanes in the hand, where the drag has taken them: the moved note's, the root's, or the series.

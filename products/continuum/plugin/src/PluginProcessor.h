@@ -21,6 +21,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -51,6 +52,8 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     ModRoutes routes() const { return modulation.routes(); }
     void setRoutes(const ModRoutes& routes) { modulation.setRoutes(routes); }
     MacroNames macroNames() const { return modulation.macroNames(); }
+    // From the editor: the target was set by hand (Engine::letGoOfHeld), heard from the next block.
+    void letGoOfHeld() noexcept { letGoOfHeld_.store(true, std::memory_order_relaxed); }
     void setMacroNames(const MacroNames& names) { modulation.setMacroNames(names); }
 
     struct HistorySnapshot {
@@ -81,6 +84,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     Engine engine_;
     hba::host::StereoDryDelay dryDelay_;
     bool wasBypassed_ = false;
+    std::atomic<bool> letGoOfHeld_{false};
     hba::host::MonoInputWidener widener_;
     hba::host::MidiExpressionParser midiParser_{2.0f};
     double sampleRate_ = 48000.0;

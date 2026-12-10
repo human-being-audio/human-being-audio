@@ -54,6 +54,9 @@ class Engine {
     void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
     void setAftertouch(float norm01) noexcept HBA_NONBLOCKING;
     void allNotesOff() noexcept HBA_NONBLOCKING;
+    // The player set the target by hand, maybe to the settings it already has: the chord MIDI Notes kept is let go
+    // (a change to the target's own settings lets go of it too). Keys still down keep theirs.
+    void letGoOfHeld() noexcept HBA_NONBLOCKING;
 
     // Processes stereo audio in place; the sidechain, when there is one, is a Sidechain target's tones.
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,

@@ -102,6 +102,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.clearAudio();
         wasBypassed_ = false;
     }
+    if (letGoOfHeld_.exchange(false, std::memory_order_relaxed))
+        engine_.letGoOfHeld();
     learn_.process(midi);
 
     const int numSamples = buffer.getNumSamples();

@@ -18,6 +18,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     explicit PluginModel(PluginProcessor& processor);
 
     const ui::Visuals& visuals() const override { return visuals_; }
+    void letGoOfHeld() override { processor_.letGoOfHeld(); }
     void refreshVisuals() override;
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;

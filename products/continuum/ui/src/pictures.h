@@ -97,6 +97,7 @@ struct Pictures {
     std::uint16_t classes = 0;
     int rootClass = 0;
     double pivotHz = 130.8;
+    double bendSt = 0.0; // the pitch wheel, which moves every tone (law::targetTones)
     double sampleRate = 48000.0;
     law::Tones tones{};
 

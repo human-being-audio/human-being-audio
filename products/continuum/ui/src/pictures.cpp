@@ -109,6 +109,7 @@ Pictures Pictured::compute(const Params& p, law::Held held, double bendSt, doubl
     out.classes = law::targetClasses(p, held);
     out.rootClass = law::targetRootClass(p, held);
     out.pivotHz = law::pivotHz(p, held);
+    out.bendSt = bendSt;
     const double top = std::min(0.46 * sr, 20000.0);
     if (out.target == Target::sidechain) {
         out.tones.count = 0;
@@ -319,12 +320,17 @@ void TargetHand::write(ParamId id, float value) {
 
 void TargetHand::notes(int root, std::uint16_t set) {
     set = static_cast<std::uint16_t>((set & 0x0fffu) | 1u);
+    ctx_.model.letGoOfHeld();
     write(ParamId::root, static_cast<float>(((root % 12) + 12) % 12));
-    write(ParamId::customNotes, static_cast<float>(set));
-    write(ParamId::notes, static_cast<float>(law::notesChoiceOf(set)));
+    // A named set leaves Custom Notes as it was: choosing Custom again brings back the player's own.
+    const int choice = law::notesChoiceOf(set);
+    if (choice == choices::kCustomNotes)
+        write(ParamId::customNotes, static_cast<float>(set));
+    write(ParamId::notes, static_cast<float>(choice));
 }
 
 void TargetHand::fundamental(int midi) {
+    ctx_.model.letGoOfHeld();
     const int note = std::clamp(midi, 24, 83);
     write(ParamId::root, static_cast<float>(note % 12));
     write(ParamId::octave, static_cast<float>(note / 12 - 2));
