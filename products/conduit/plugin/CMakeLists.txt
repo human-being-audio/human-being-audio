@@ -28,8 +28,6 @@ target_sources(Conduit PRIVATE
     src/Exporter.h
     src/Matrix.cpp
     src/Matrix.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp

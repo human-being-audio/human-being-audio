@@ -26,8 +26,6 @@ juce_add_binary_data(DiptychPresets HEADER_NAME DiptychPresetsData.h NAMESPACE D
 # Compile plugin sources once into Diptych (JUCE's SharedCode static archive)
 # so tests link directly instead of recompiling plugin & JUCE.
 target_sources(Diptych PRIVATE
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp

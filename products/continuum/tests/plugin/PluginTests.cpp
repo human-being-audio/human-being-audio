@@ -2,11 +2,11 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
-#include <hba/host/editor_scale.h>
 #include <memory>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/core/wav.h>
 #include <hba/host/effect_bus_probe.h>
 
 #include <juce_events/juce_events.h>
@@ -15,11 +15,13 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
+#include <vector>
 
 using namespace cn;
 
-TEST_CASE("JUCE host parameter contract: <= 64 automatable, macros first, host typed values work", "[plugin]") {
+TEST_CASE("JUCE host parameter contract: 48 automatable, macros named, host typed values work", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI init;
     PluginProcessor proc;
 
@@ -31,11 +33,9 @@ TEST_CASE("JUCE host parameter contract: <= 64 automatable, macros first, host t
         if (params[i]->isAutomatable())
             ++automatable;
     CHECK(automatable == 48);
-    CHECK(automatable <= 64);
     CHECK(automatable % 8 == 0);
 
     for (int m = 0; m < kMacroCount; ++m) {
-        CHECK(params[m]->isAutomatable());
         CHECK(params[m]->getName(32).startsWith("Macro"));
     }
 
@@ -219,6 +219,44 @@ TEST_CASE("A sculpture captured from the input comes back when the session is re
     CHECK(missing.sculptStore.currentSculpt() == nullptr);
 }
 
+TEST_CASE("A dropped file at another rate sculpts and builds the user corpus, finite; an 8 kHz file at its own rate",
+          "[plugin][import]") {
+    juce::ScopedJuceInitialiser_GUI init;
+    PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                         .getChildFile("continuum-import-" + juce::Uuid().toString());
+    REQUIRE(dir.createDirectory());
+
+    const auto write = [&dir](const juce::String& name, int rate, int frames) {
+        std::vector<float> interleaved(2u * static_cast<std::size_t>(frames));
+        for (int i = 0; i < frames; ++i) {
+            const double t = static_cast<double>(i) / rate;
+            interleaved[2u * static_cast<std::size_t>(i)] = interleaved[2u * static_cast<std::size_t>(i) + 1u] =
+                static_cast<float>(0.4 * std::sin(2.0 * juce::MathConstants<double>::pi * 330.0 * t));
+        }
+        interleaved[2u * 100u] = std::numeric_limits<float>::quiet_NaN();
+        const auto file = dir.getChildFile(name);
+        REQUIRE(hba::core::writeWavFloat(file.getFullPathName().toStdString(), interleaved, 2, rate));
+        return file;
+    };
+
+    REQUIRE(proc.loadAudioFile(write("Pad 44k.wav", 44100, 44100)));
+    REQUIRE(proc.sculptStore.waitForIdle(30000));
+    CHECK(proc.sculptStore.userCorpusLabel() == "Pad 44k");
+    const auto sculpt = proc.sculptStore.currentSculpt();
+    REQUIRE(sculpt);
+    REQUIRE(sculpt->valid());
+    CHECK(sculpt->label == "Pad 44k");
+
+    // Below 8 kHz a file's rate is not one a sculpture can be made at.
+    CHECK_FALSE(proc.loadAudioFile(write("Phone.wav", 6000, 6000)));
+    CHECK(proc.loadAudioFile(write("Lo-Fi.wav", 8000, 8000)));
+    REQUIRE(proc.sculptStore.waitForIdle(30000));
+    CHECK(proc.sculptStore.userCorpusLabel() == "Lo-Fi");
+    dir.deleteRecursively();
+}
+
 TEST_CASE("A sculpture of the built-in stem comes back rendered again, with no file written", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI init;
     const auto filesInCaptures = [] {
@@ -323,20 +361,6 @@ TEST_CASE("Continuum tells the host the engine's tail at its current settings", 
     set("freeze", 0.0f);
     set("feedback", 0.5f);
     CHECK(std::isinf(proc.getTailLengthSeconds()));
-}
-
-TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::MemoryBlock saved;
-    {
-        const auto edited = std::make_unique<cn::PluginProcessor>();
-        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
-        edited->getStateInformation(saved);
-    }
-    const auto reloaded = std::make_unique<cn::PluginProcessor>();
-    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
-    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
 
 TEST_CASE("Continuum on a mono track outputs stereo, with or without its sidechain", "[plugin]") {

@@ -5,11 +5,11 @@
 // analytically per hit level, oversampled without ADAA (its antiderivative has no closed form).
 #pragma once
 
-#include "dt/nonblocking.h"
 #include "dt/params.h"
 
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/harmonic_phase.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -30,7 +30,7 @@ struct Staging {
     double makeup = 1.0;
     double asym = 0.0;
 };
-inline Staging staging(double drive) noexcept DT_NONBLOCKING {
+inline Staging staging(double drive) noexcept HBA_NONBLOCKING {
     const double d = std::clamp(drive, 0.0, 1.0);
     const double fade = std::min(1.0, d / kDriveFadeIn);
     return {1.0 + d * 6.5, fade * fade * (3.0 - 2.0 * fade), 1.0 / (1.0 + d * 1.45), 0.38 * d};
@@ -61,18 +61,18 @@ inline constexpr std::array<Stage, 12> kStages{{
 }};
 static_assert(kStages.size() == choices::shaperType.size());
 
-inline const Stage& stage(ShaperType type) noexcept DT_NONBLOCKING {
+inline const Stage& stage(ShaperType type) noexcept HBA_NONBLOCKING {
     return kStages[std::min(static_cast<std::size_t>(type), kStages.size() - 1)];
 }
 
 // Asym's DC, removed analytically for a hit at level `envAmp` x the drive gain (held at most 1.5).
-inline double asymDc(double asym, double envAmp, double gain) noexcept DT_NONBLOCKING {
+inline double asymDc(double asym, double envAmp, double gain) noexcept HBA_NONBLOCKING {
     return hba::dsp::analyticAsymDcOffset(asym, std::min(1.5, envAmp * gain));
 }
 
 // The curve at one oversampled sample `u` (already x the drive gain), static: the ADAA the engine runs
 // smooths it, and the DC blockers after Asym 7:1, Asym 4:1 and Rectifier take its offset out over time.
-inline double curve(ShaperType type, double u, double asym, double dc) noexcept DT_NONBLOCKING {
+inline double curve(ShaperType type, double u, double asym, double dc) noexcept HBA_NONBLOCKING {
     const auto& s = stage(type);
     if (s.asym)
         return hba::dsp::analyticAsymShapeWithDc(u, asym, dc);
@@ -81,7 +81,7 @@ inline double curve(ShaperType type, double u, double asym, double dc) noexcept 
 
 // The static transfer the picture draws: the body sample `x` into the shaper at Drive `drive` for a hit at
 // level `envAmp`, out after the mix and the makeup (before the DC blocker).
-inline double transfer(ShaperType type, double x, double drive, double envAmp) noexcept DT_NONBLOCKING {
+inline double transfer(ShaperType type, double x, double drive, double envAmp) noexcept HBA_NONBLOCKING {
     const auto st = staging(drive);
     const double u = x * st.gain;
     const double dc = type == ShaperType::asym ? asymDc(st.asym, envAmp, st.gain) : 0.0;

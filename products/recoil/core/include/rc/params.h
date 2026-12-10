@@ -3,14 +3,14 @@
 // Host parameters 0..7 are always Macro 1..8; automatable parameters come first in banks of 8 (54 <= 64).
 #pragma once
 
-#include "rc/nonblocking.h"
-
+#include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
 #include <hba/core/param_math.h>
 #include <hba/core/value_text.h>
 #include <hba/dsp/ballistic.h>
 #include <hba/dsp/filter.h>
 #include <hba/dsp/lane_math.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/pitch.h>
 
 #include <algorithm>
@@ -335,29 +335,83 @@ constexpr ParamSpec makeToggle(ParamId id, std::string_view key, std::string_vie
             1.0f, Unit::none, choices::offOn, automatable, ModScale::none};
 }
 
-#define RC_MOD_SPECS(N, PFX, NAME)                                                                                     \
-    makeToggle(ParamId::PFX##On, #PFX "On", NAME " On", Section::motion, true, false),                                 \
-        makeChoice(ParamId::PFX##Rate, #PFX "Rate", NAME " Rate", Section::motion, choices::modRate, 5, false),        \
-        makeCont(ParamId::PFX##Phase, #PFX "Phase", NAME " Phase", Section::motion, 0.0f, 360.0f, 0.0f, Unit::degrees, \
-                 1.0f, false, ModScale::wrap),                                                                         \
-        makeCont(ParamId::PFX##Depth, #PFX "Depth", NAME " Depth", Section::motion, 0.0f, 1.0f, 1.0f, Unit::percent,   \
-                 1.0f, false),                                                                                         \
-        makeChoice(ParamId::PFX##Shape, #PFX "Shape", NAME " Shape", Section::motion, choices::modShape, 0, false),    \
-        makeChoice(ParamId::PFX##Follow, #PFX "Follow", NAME " Follow", Section::motion, choices::modFollow, 0,        \
-                   false),                                                                                             \
-        makeChoice(ParamId::PFX##Ratio, #PFX "Ratio", NAME " Ratio", Section::motion, choices::modRatio, 3, false),    \
-        makeChoice(ParamId::PFX##Mode, #PFX "Mode", NAME " Mode", Section::motion, choices::modMode, 0, false),        \
-        makeCont(ParamId::PFX##Hz, #PFX "Hz", NAME " Hz", Section::motion, 0.05f, 20.0f, 1.0f, Unit::hz, 0.0f, false,  \
-                 ModScale::none),                                                                                      \
-        makeCont(ParamId::PFX##Sustain, #PFX "Sustain", NAME " Sustain", Section::motion, 0.0f, 1.0f, 1.0f,            \
-                 Unit::percent, 1.0f, false, ModScale::none),                                                          \
-        makeToggle(ParamId::PFX##Loop, #PFX "Loop", NAME " Loop", Section::motion, false, false),                      \
-        makeChoice(ParamId::PFX##Feel, #PFX "Feel", NAME " Feel", Section::motion, choices::modFeel, 0, false),        \
-        makeCont(ParamId::PFX##Swing, #PFX "Swing", NAME " Swing", Section::motion,                                    \
-                 static_cast<float>(hba::dsp::kLaneSwingMin), static_cast<float>(hba::dsp::kLaneSwingMax),             \
-                 static_cast<float>(hba::dsp::kLaneSwingMin), Unit::percent, 1.0f, false, ModScale::none)
+namespace detail {
+inline constexpr hba::core::LaneDesign kLaneDesign{.words = hba::core::kLaneKeySuffixes};
+inline constexpr auto kLaneText = hba::core::laneTexts<kModCount>(kLaneDesign);
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams{{
+constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
+    using F = hba::core::LaneField;
+    ParamSpec s{.id = modParam(row.lane, hba::core::laneField<ModField>(row.field)),
+                .key = row.key,
+                .name = row.name,
+                .section = Section::motion,
+                .min = row.min,
+                .max = row.max,
+                .def = row.def,
+                .automatable = false,
+                .mod = ModScale::none};
+    const auto discrete = [&s](ParamKind kind, std::span<const std::string_view> labels) {
+        s.kind = kind;
+        s.max = static_cast<float>(labels.size() - 1);
+        s.choices = labels;
+        s.mod = ModScale::none;
+    };
+    switch (row.field) {
+    case F::on:
+    case F::loop:
+        discrete(ParamKind::toggle, choices::offOn);
+        break;
+    case F::rate:
+        discrete(ParamKind::choice, choices::modRate);
+        break;
+    case F::shape:
+        discrete(ParamKind::choice, choices::modShape);
+        break;
+    case F::follow:
+        discrete(ParamKind::choice, choices::modFollow);
+        break;
+    case F::ratio:
+        discrete(ParamKind::choice, choices::modRatio);
+        break;
+    case F::mode:
+        discrete(ParamKind::choice, choices::modMode);
+        break;
+    case F::feel:
+        discrete(ParamKind::choice, choices::modFeel);
+        break;
+    case F::phase:
+        s.unit = Unit::degrees;
+        s.mod = ModScale::wrap;
+        break;
+    case F::depth:
+        s.unit = Unit::percent;
+        s.mod = ModScale::automatic;
+        break;
+    case F::hz:
+        s.unit = Unit::hz;
+        s.skew = 0.0f;
+        break;
+    case F::sustain:
+        s.unit = Unit::percent;
+        break;
+    case F::swing:
+        s.unit = Unit::percent;
+        break;
+    default:
+        break;
+    }
+    return s;
+}
+
+constexpr auto lane(int m, const hba::core::LaneDefaults& defaults) {
+    return hba::core::writeLane<ParamSpec>(
+        hba::core::laneRows(kLaneText[static_cast<std::size_t>(m)], m, hba::core::kLaneOrder, defaults, kLaneDesign),
+        laneSpec);
+}
+} // namespace detail
+
+namespace detail {
+inline constexpr ParamSpec kFixedRows[]{
     // Bank 0 (0..7): Macros
     makeCont(ParamId::macro1, "macro1", "Macro 1", Section::macros, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, true,
              ModScale::none),
@@ -463,15 +517,14 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     makeCont(ParamId::internalBpm, "internalBpm", "Internal BPM", Section::trajectory, 60.0f, 220.0f, 140.0f,
              Unit::none, 1.0f, false, ModScale::none),
     makeToggle(ParamId::touchPlay, "touchPlay", "Touch Play", Section::trajectory, false, false),
+};
+} // namespace detail
 
+inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRows(
+    std::to_array(detail::kFixedRows),
     // Motion modulators (4 x 13 fields)
-    RC_MOD_SPECS(1, mod1, "Mod 1"),
-    RC_MOD_SPECS(2, mod2, "Mod 2"),
-    RC_MOD_SPECS(3, mod3, "Mod 3"),
-    RC_MOD_SPECS(4, mod4, "Mod 4"),
-}};
-
-#undef RC_MOD_SPECS
+    detail::lane(0, {.on = 1.0f, .rate = 5, .hz = 1.0f}), detail::lane(1, {.on = 1.0f, .rate = 5, .hz = 1.0f}),
+    detail::lane(2, {.on = 1.0f, .rate = 5, .hz = 1.0f}), detail::lane(3, {.on = 1.0f, .rate = 5, .hz = 1.0f}));
 
 consteval bool tableIsValid() {
     for (std::size_t i = 0; i < kParams.size(); ++i) {
@@ -487,14 +540,14 @@ static_assert(kAutomatableCount <= 64, "Ableton Live shows up to 64 automatable 
 
 constexpr const ParamSpec& spec(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
 
-inline float clampParam(const ParamSpec& s, float value) noexcept RC_NONBLOCKING {
+inline float clampParam(const ParamSpec& s, float value) noexcept HBA_NONBLOCKING {
     return hba::core::clampParam(value, s.min, s.max, s.def, s.kind == ParamKind::continuous);
 }
-inline float clampValue(const ParamSpec& s, float value) noexcept RC_NONBLOCKING { return clampParam(s, value); }
-inline float toNormalised(const ParamSpec& s, float value) noexcept RC_NONBLOCKING {
+inline float clampValue(const ParamSpec& s, float value) noexcept HBA_NONBLOCKING { return clampParam(s, value); }
+inline float toNormalised(const ParamSpec& s, float value) noexcept HBA_NONBLOCKING {
     return hba::core::toNormalisedLogSkew(value, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
 }
-inline float fromNormalised(const ParamSpec& s, float norm) noexcept RC_NONBLOCKING {
+inline float fromNormalised(const ParamSpec& s, float norm) noexcept HBA_NONBLOCKING {
     return hba::core::fromNormalisedLogSkew(norm, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
 }
 
@@ -505,7 +558,7 @@ constexpr hba::core::ValueStyle valueStyle(const ParamSpec& s) noexcept {
 }
 
 // Shared core helper: converts startRate/startHz/bpm into exact starting pulse frequency in Hz.
-inline double resolvedStartHz(int startRateChoice, double startHzFree, double bpm) noexcept RC_NONBLOCKING {
+inline double resolvedStartHz(int startRateChoice, double startHzFree, double bpm) noexcept HBA_NONBLOCKING {
     const int idx = std::clamp(startRateChoice, 0, static_cast<int>(choices::startRate.size()) - 1);
     if (idx >= static_cast<int>(choices::startRatePerBeat.size()))
         return std::clamp(startHzFree, 2.0, 28.0);
@@ -514,25 +567,25 @@ inline double resolvedStartHz(int startRateChoice, double startHzFree, double bp
 }
 
 // Shared core helper: converts targetNote + fineTune into exact Hz.
-inline double resolvedTargetHz(double targetNote, double fineTuneCents) noexcept RC_NONBLOCKING {
+inline double resolvedTargetHz(double targetNote, double fineTuneCents) noexcept HBA_NONBLOCKING {
     const double midi = std::clamp(targetNote, 24.0, 84.0) + std::clamp(fineTuneCents, -100.0, 100.0) / 100.0;
     return hba::dsp::midiToHz(midi);
 }
 
 // Shared core helper: phrase span duration in beats and seconds.
-inline double resolvedSpanBeats(int spanChoice) noexcept RC_NONBLOCKING {
+inline double resolvedSpanBeats(int spanChoice) noexcept HBA_NONBLOCKING {
     const int idx = std::clamp(spanChoice, 0, static_cast<int>(choices::spanBeats.size()) - 1);
     return choices::spanBeats[static_cast<std::size_t>(idx)];
 }
 
-inline double resolvedCycleBeats(int cycleChoice) noexcept RC_NONBLOCKING {
+inline double resolvedCycleBeats(int cycleChoice) noexcept HBA_NONBLOCKING {
     const int idx = std::clamp(cycleChoice, 0, static_cast<int>(choices::cycleBeats.size()) - 1);
     return choices::cycleBeats[static_cast<std::size_t>(idx)];
 }
 
 // Shared ballistic dynamics gain contour across phrase progress u in [0..1]:
 // negative values emulate exponential bouncing-ball energy decay; positive values build a crescendo into Beat 1.
-inline double ballisticDynamicsGain(double u, double dynamics) noexcept RC_NONBLOCKING {
+inline double ballisticDynamicsGain(double u, double dynamics) noexcept HBA_NONBLOCKING {
     const double t = std::clamp(u, 0.0, 1.0);
     const double d = std::clamp(dynamics, -1.0, 1.0);
     if (std::abs(d) < 1.0e-4)
@@ -562,19 +615,19 @@ struct Params {
         return p;
     }
 
-    constexpr float& operator[](ParamId id) noexcept RC_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
-    constexpr float operator[](ParamId id) const noexcept RC_NONBLOCKING {
+    constexpr float& operator[](ParamId id) noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
+    constexpr float operator[](ParamId id) const noexcept HBA_NONBLOCKING {
         return values[static_cast<std::size_t>(id)];
     }
-    constexpr bool flag(ParamId id) const noexcept RC_NONBLOCKING { return (*this)[id] >= 0.5f; }
-    constexpr bool on(ParamId id) const noexcept RC_NONBLOCKING { return flag(id); }
-    int choice(ParamId id) const noexcept RC_NONBLOCKING {
+    constexpr bool flag(ParamId id) const noexcept HBA_NONBLOCKING { return (*this)[id] >= 0.5f; }
+    constexpr bool on(ParamId id) const noexcept HBA_NONBLOCKING { return flag(id); }
+    int choice(ParamId id) const noexcept HBA_NONBLOCKING {
         const auto& s = spec(id);
         return std::clamp(static_cast<int>(std::lround((*this)[id])), static_cast<int>(s.min), static_cast<int>(s.max));
     }
 
     hba::dsp::BallisticParams ballisticParams(double bpm,
-                                              double targetNoteOverride = -1.0) const noexcept RC_NONBLOCKING {
+                                              double targetNoteOverride = -1.0) const noexcept HBA_NONBLOCKING {
         hba::dsp::BallisticParams bp{};
         bp.shape = static_cast<Shape>(choice(ParamId::shape));
         bp.startHz = resolvedStartHz(choice(ParamId::startRate), static_cast<double>((*this)[ParamId::startHz]), bpm);

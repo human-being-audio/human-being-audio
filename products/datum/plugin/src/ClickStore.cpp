@@ -1,53 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "ClickStore.h"
 
+#include <hba/host/audio_file_loader.h>
+
 #include <algorithm>
 #include <cmath>
 
 namespace dt {
 
 ClickStore::ClickStore(PublishFn onPublish, ClearFn onClear)
-    : onPublish_(std::move(onPublish)), onClear_(std::move(onClear)) {
-    formats_.registerBasicFormats();
-}
+    : onPublish_(std::move(onPublish)), onClear_(std::move(onClear)) {}
 
 ClickStore::~ClickStore() { *alive_ = false; }
 
 bool ClickStore::loadAudioFile(const juce::File& file, const Params& params, const Patch& patch) {
-    if (!file.existsAsFile())
-        return false;
-    std::unique_ptr<juce::AudioFormatReader> reader(formats_.createReaderFor(file));
-    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->numChannels == 0)
-        return false;
-
-    if (!ClickSample::supportedRate(reader->sampleRate))
-        return false;
     // Only the first ClickSample::kPlayableSeconds can ever play, so read no more than that.
-    const double rate = reader->sampleRate;
-    const auto playable = static_cast<juce::int64>(std::ceil(rate * ClickSample::kPlayableSeconds));
-    const int maxRead = static_cast<int>(
-        std::min<juce::int64>({reader->lengthInSamples, playable, static_cast<juce::int64>(ClickSample::kMaxSamples)}));
-    juce::AudioBuffer<float> tmp(static_cast<int>(reader->numChannels), maxRead);
-    if (!reader->read(&tmp, 0, maxRead, 0, true, true))
+    auto loaded = hba::host::loadAudioFile(
+        file, {.maxSeconds = ClickSample::kPlayableSeconds, .maxFrames = ClickSample::kMaxSamples, .mono = true});
+    if (!loaded.ok() || !ClickSample::supportedRate(loaded.audio.sampleRate))
         return false;
 
     ClickSample s;
-    s.sampleRate = rate;
-    s.name = file.getFileNameWithoutExtension().toStdString();
-    s.mono.resize(static_cast<std::size_t>(maxRead));
-
+    s.sampleRate = loaded.audio.sampleRate;
+    s.name = std::move(loaded.audio.name);
+    s.mono = std::move(loaded.audio.channels[0]);
     float peak = 0.0f;
-    const float invCh = 1.0f / static_cast<float>(tmp.getNumChannels());
-    for (int i = 0; i < maxRead; ++i) {
-        float sum = 0.0f;
-        for (int ch = 0; ch < tmp.getNumChannels(); ++ch)
-            sum += tmp.getSample(ch, i);
-        const float v = sum * invCh;
-        if (!std::isfinite(v))
-            return false;
-        s.mono[static_cast<std::size_t>(i)] = v;
+    for (const float v : s.mono)
         peak = std::max(peak, std::abs(v));
-    }
     if (peak > 1.0e-5f) {
         const float norm = 0.95f / peak;
         for (float& x : s.mono)

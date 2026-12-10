@@ -10,10 +10,27 @@
 
 namespace cl {
 
+namespace {
+
+// The table's own 0..1, text and typed values, as the editor has them, under the names the table gives them.
+juce::AudioProcessorValueTreeState::ParameterLayout parameterLayout() {
+    return hba::host::makeParameterLayout(
+        kParams,
+        [](const ParamSpec& spec) {
+            return juce::NormalisableRange<float>(
+                spec.min, spec.max, [spec](float, float, float norm) { return fromNormalised(spec, norm); },
+                [spec](float, float, float real) { return toNormalised(spec, real); });
+        },
+        [](const ParamSpec& spec, float real) { return formatValue(spec, real); },
+        [](const ParamSpec& spec, std::string_view text) { return parseValue(spec, text); });
+}
+
+} // namespace
+
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Cutline", makeParameterLayout()), curves(state, defaultMotionCurves()), patterns(state),
-      matrix(state), presets(state, curves, patterns, matrix), values_(state) {}
+    : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      state(*this, nullptr, "Cutline", parameterLayout()), curves(state, defaultMotionCurves()), patterns(state),
+      matrix(state), presets(state, curves, patterns, matrix), values_(state, kParams) {}
 
 void PluginProcessor::strikeLane(int lane, int velocity) noexcept {
     if (lane >= 0 && lane < kDrumLaneCount)
@@ -216,12 +233,10 @@ const juce::Identifier kFormatProp{"format"};
 // guarantee for a call off the message thread: copyState() takes the value tree's lock, but the stores' setProperty
 // calls on the message thread do not, so a save that races an edit can read the tree mid-change.
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    juce::ValueTree copy = state.copyState();
+    auto copy = state.copyState();
     copy.setProperty(kFormatProp, kGrooveFormat, nullptr);
-    copy.setProperty(kGrooveBankProp, toJuce(serialiseGrooveBank(patterns.bank())), nullptr);
-    learn_.save(copy);
-    if (const auto xml = copy.createXml())
-        copyXmlToBinary(*xml, destination);
+    copy.setProperty(kGrooveBankProp, hba::host::toJuce(serialiseGrooveBank(patterns.bank())), nullptr);
+    writeSession(std::move(copy), destination);
 }
 
 // Cutline 3 state carries format="3" (a higher number is accepted too). Anything else (a Cutline 2 session, bytes
@@ -247,7 +262,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
 
 void PluginProcessor::loadDefaultState() {
     for (const auto& spec : kParams) {
-        if (auto* parameter = state.getParameter(toJuce(spec.key)))
+        if (auto* parameter = state.getParameter(hba::host::toJuce(spec.key)))
             parameter->setValueNotifyingHost(parameter->getDefaultValue());
     }
     curves.setAll(defaultMotionCurves());

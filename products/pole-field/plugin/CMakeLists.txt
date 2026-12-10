@@ -28,8 +28,6 @@ juce_add_binary_data(PoleFieldPresets HEADER_NAME PoleFieldPresetsData.h NAMESPA
 target_sources(PoleField PRIVATE
     src/ImprintStore.cpp
     src/ImprintStore.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp

@@ -8,7 +8,6 @@
 //   - Stage 4: Safety peak limiter static transfer curve.
 #pragma once
 
-#include "cr/nonblocking.h"
 #include "cr/params.h"
 
 #include <hba/dsp/adaa.h>
@@ -17,6 +16,7 @@
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/tilt.h>
 
@@ -40,7 +40,7 @@ inline constexpr int kLimiterLookaheadSamples = 37;       // 36 + 28 (TruePeakDe
 
 inline constexpr std::array<double, 3> kBarkClipSplitsHz{220.0, 1200.0, 4500.0};
 
-constexpr int chirpOrderCount(int orderChoice) noexcept CR_NONBLOCKING {
+constexpr int chirpOrderCount(int orderChoice) noexcept HBA_NONBLOCKING {
     switch (std::clamp(orderChoice, 0, 3)) {
     case 0:
         return 4;
@@ -69,7 +69,7 @@ struct ChirpPlan {
 //   - Dispersion > 0% -> sections smoothly enter from Nyquist (where H(z) -> +1) down to their
 //     log-spaced target frequencies above `subAnchorHz`, maintaining exact |H(e^jw)| == 1.000000.
 inline ChirpPlan makeChirpPlan(bool enabled, double dispersion01, double focusHz, double spread01, double subAnchorHz,
-                               int orderChoice, int polarityChoice, double sampleRate) noexcept CR_NONBLOCKING {
+                               int orderChoice, int polarityChoice, double sampleRate) noexcept HBA_NONBLOCKING {
     ChirpPlan plan{};
     const double sr = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
     const double disp = (enabled && std::isfinite(dispersion01)) ? std::clamp(dispersion01, 0.0, 1.0) : 0.0;
@@ -127,7 +127,7 @@ inline std::complex<double> svfAllpassResponse(double hz, double cutoffHz, doubl
 }
 
 // Exact closed-form group delay (ms) of a single 2nd-order TPT bilinear SVF allpass section.
-inline double svfAllpassGroupDelayMs(double hz, double cutoffHz, double q, double sampleRate) noexcept CR_NONBLOCKING {
+inline double svfAllpassGroupDelayMs(double hz, double cutoffHz, double q, double sampleRate) noexcept HBA_NONBLOCKING {
     const double sr = std::max(sampleRate, 8000.0);
     const double f = std::clamp(hz, 0.0, 0.4999 * sr);
     const double g = hba::dsp::SvfCoefs::prewarp(cutoffHz, sr);
@@ -150,7 +150,7 @@ inline std::complex<double> chirpResponse(double hz, const ChirpPlan& plan, doub
     return h;
 }
 
-inline double chirpGroupDelayMs(double hz, const ChirpPlan& plan, double sampleRate) noexcept CR_NONBLOCKING {
+inline double chirpGroupDelayMs(double hz, const ChirpPlan& plan, double sampleRate) noexcept HBA_NONBLOCKING {
     double totalMs = 0.0;
     for (int i = 0; i < plan.count; ++i) {
         const auto& sec = plan.sections[static_cast<std::size_t>(i)];
@@ -163,7 +163,7 @@ inline double chirpGroupDelayMs(double hz, const ChirpPlan& plan, double sampleR
 // Exact Blackman-Harris windowed-sinc linear-phase FIR lowpass kernel (length 2*Half + 1).
 template <int Half>
 inline void designBlackmanHarrisLowpass(std::array<double, 2 * Half + 1>& out, double cutoffHz,
-                                        double sampleRate) noexcept CR_NONBLOCKING {
+                                        double sampleRate) noexcept HBA_NONBLOCKING {
     constexpr int kTaps = 2 * Half + 1;
     const double sr = std::max(sampleRate, 8000.0);
     const double fc = std::clamp(cutoffHz, 20.0, 0.46 * sr);
@@ -189,7 +189,7 @@ inline void designBlackmanHarrisLowpass(std::array<double, 2 * Half + 1>& out, d
 // Evaluates the exact zero-phase real frequency response of a symmetric odd-length FIR lowpass at `hz`.
 template <int Half>
 inline double firLowpassMagnitude(const std::array<double, 2 * Half + 1>& h, double hz,
-                                  double sampleRate) noexcept CR_NONBLOCKING {
+                                  double sampleRate) noexcept HBA_NONBLOCKING {
     const double sr = std::max(sampleRate, 8000.0);
     const double w = hba::dsp::kTwoPi * std::clamp(hz, 0.0, 0.5 * sr) / sr;
     double acc = h[static_cast<std::size_t>(Half)];
@@ -199,7 +199,7 @@ inline double firLowpassMagnitude(const std::array<double, 2 * Half + 1>& h, dou
 }
 
 inline std::pair<double, double> clampCrossovers(double lowHz, double highHz,
-                                                 double sampleRate) noexcept CR_NONBLOCKING {
+                                                 double sampleRate) noexcept HBA_NONBLOCKING {
     const double sr = std::max(sampleRate, 8000.0);
     const double lo = std::clamp(std::isfinite(lowHz) ? lowHz : 160.0, 60.0, std::min(500.0, 0.20 * sr));
     const double hi =
@@ -208,7 +208,7 @@ inline std::pair<double, double> clampCrossovers(double lowHz, double highHz,
 }
 
 // Soft-knee exceedance: C^1 quadratic knee of width `kneeDb`, 0 below -knee/2, linear above +knee/2.
-inline double softExceedDb(double x, double kneeDb = 4.0) noexcept CR_NONBLOCKING {
+inline double softExceedDb(double x, double kneeDb = 4.0) noexcept HBA_NONBLOCKING {
     const double half = 0.5 * kneeDb;
     if (x <= -half)
         return 0.0;
@@ -219,7 +219,7 @@ inline double softExceedDb(double x, double kneeDb = 4.0) noexcept CR_NONBLOCKIN
 }
 
 // Smooth upward noise-floor fade so silence (< -78 dBFS) is never boosted into hiss.
-inline double upwardNoiseFloorFade(double levelDb) noexcept CR_NONBLOCKING {
+inline double upwardNoiseFloorFade(double levelDb) noexcept HBA_NONBLOCKING {
     constexpr double kSilenceDb = -78.0;
     constexpr double kFullDb = -64.0;
     if (levelDb <= kSilenceDb)
@@ -233,7 +233,7 @@ inline double upwardNoiseFloorFade(double levelDb) noexcept CR_NONBLOCKING {
 // Shared OTT upward-downward gain change (dB) for one band at detector level `levelDb`.
 // Used identically by Stage 2 in the Engine and by the Multiband Transfer Graph in the UI.
 inline double ottBandGainDb(double levelDb, double downThreshDb, double downRatio, double upThreshDb, double upRatio,
-                            double depth01, double bandGainDb, double tiltDb, int bandIndex) noexcept CR_NONBLOCKING {
+                            double depth01, double bandGainDb, double tiltDb, int bandIndex) noexcept HBA_NONBLOCKING {
     const double d = std::clamp(std::isfinite(depth01) ? depth01 : 0.0, 0.0, 1.0);
     const double rDown = std::clamp(std::isfinite(downRatio) ? downRatio : 4.0, 1.0, 20.0);
     const double rUp = std::clamp(std::isfinite(upRatio) ? upRatio : 3.0, 1.0, 8.0);
@@ -288,7 +288,7 @@ inline double lr4ThreeBandMag(double hz, double lowXover, double highXover, int 
 
 // Exact static clipper transfer curve using precomputed linear drive/threshold (zero per-sample pow).
 inline double evalClipTransferLinear(double x, ClipMode mode, double driveLin, double threshLin, double invThresh,
-                                     double knee01) noexcept CR_NONBLOCKING {
+                                     double knee01) noexcept HBA_NONBLOCKING {
     const double knee = std::clamp(std::isfinite(knee01) ? knee01 : 0.35, 0.0, 1.0);
     const double u = (x * driveLin) * invThresh;
 
@@ -325,7 +325,7 @@ inline double evalClipTransferLinear(double x, ClipMode mode, double driveLin, d
 // Exact static clipper transfer curve shared between Stage 3 and the Clip Transfer Graph.
 // `x` is linear input amplitude; returns clipped linear amplitude.
 inline double evalClipTransfer(double x, ClipMode mode, double driveDb, double threshDb,
-                               double knee01) noexcept CR_NONBLOCKING {
+                               double knee01) noexcept HBA_NONBLOCKING {
     const double drive = hba::dsp::dbToGain(std::clamp(std::isfinite(driveDb) ? driveDb : 0.0, 0.0, 24.0));
     const double thresh =
         std::max(hba::dsp::dbToGain(std::clamp(std::isfinite(threshDb) ? threshDb : -1.0, -18.0, 0.0)), 0.05);
@@ -333,7 +333,7 @@ inline double evalClipTransfer(double x, ClipMode mode, double driveDb, double t
 }
 
 // Exact static limiter transfer curve (output dBFS for steady-state input `inDb`).
-inline double limiterTransferDb(double inDb, double ceilingDb) noexcept CR_NONBLOCKING {
+inline double limiterTransferDb(double inDb, double ceilingDb) noexcept HBA_NONBLOCKING {
     const double ceil = std::clamp(std::isfinite(ceilingDb) ? ceilingDb : -0.3, -12.0, 0.0);
     return std::min(inDb, ceil);
 }

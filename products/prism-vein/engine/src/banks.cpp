@@ -9,12 +9,12 @@
 
 namespace pv {
 
-void ModalBank::prepare(double sampleRate) noexcept PV_NONBLOCKING {
+void ModalBank::prepare(double sampleRate) noexcept HBA_NONBLOCKING {
     powerCoef_ = hba::dsp::onePoleCoef(0.02, 1.0 / std::max(sampleRate, 8000.0));
     reset();
 }
 
-void ModalBank::reset() noexcept PV_NONBLOCKING {
+void ModalBank::reset() noexcept HBA_NONBLOCKING {
     ic1_.fill(0.0);
     ic2_.fill(0.0);
     gainL_.fill(0.0);
@@ -26,14 +26,14 @@ void ModalBank::reset() noexcept PV_NONBLOCKING {
     ramp_ = 0;
 }
 
-void ModalBank::setModes(const ModeTable& table, int rampSamples) noexcept PV_NONBLOCKING {
+void ModalBank::setModes(const ModeTable& table, int rampSamples) noexcept HBA_NONBLOCKING {
     std::array<double, kMaxModes> unity{};
     unity.fill(1.0);
     setModes(table, unity, rampSamples);
 }
 
 void ModalBank::setModes(const ModeTable& table, const std::array<double, kMaxModes>& tame,
-                         int rampSamples) noexcept PV_NONBLOCKING {
+                         int rampSamples) noexcept HBA_NONBLOCKING {
     const int next = std::clamp(table.count, 0, kMaxModes);
     // Modes the new table no longer holds ring down to silence over the ramp.
     const int span = std::max(count_, next);
@@ -67,7 +67,7 @@ void ModalBank::setModes(const ModeTable& table, const std::array<double, kMaxMo
     ramp_ = ramp;
 }
 
-void ModalBank::process(double x, double& left, double& right) noexcept PV_NONBLOCKING {
+void ModalBank::process(double x, double& left, double& right) noexcept HBA_NONBLOCKING {
     double l = 0.0, r = 0.0;
     const bool ramping = ramp_ > 0;
     for (int i = 0; i < count_; ++i) {
@@ -109,12 +109,12 @@ void ModalBank::process(double x, double& left, double& right) noexcept PV_NONBL
 
 CombBank::CombBank() : voices_(std::make_unique<std::array<Voice, kMaxVoices>>()) {}
 
-void CombBank::prepare(double sampleRate) noexcept PV_NONBLOCKING {
+void CombBank::prepare(double sampleRate) noexcept HBA_NONBLOCKING {
     sampleRate_ = std::max(sampleRate, 8000.0);
     reset();
 }
 
-void CombBank::reset() noexcept PV_NONBLOCKING {
+void CombBank::reset() noexcept HBA_NONBLOCKING {
     for (auto& v : *voices_) {
         v.buf.fill(0.0f);
         v.clean = true;
@@ -129,7 +129,7 @@ void CombBank::reset() noexcept PV_NONBLOCKING {
     ramp_ = 0;
 }
 
-void CombBank::set(const CombTable& table, double driveGain, int rampSamples) noexcept PV_NONBLOCKING {
+void CombBank::set(const CombTable& table, double driveGain, int rampSamples) noexcept HBA_NONBLOCKING {
     const int next = std::clamp(table.count, 0, kMaxVoices);
     const int span = std::max(count_, next);
     const int ramp = std::max(1, rampSamples);
@@ -173,7 +173,7 @@ void CombBank::set(const CombTable& table, double driveGain, int rampSamples) no
     drive_ = std::max(1.0, driveGain);
 }
 
-void CombBank::process(double x, double& left, double& right) noexcept PV_NONBLOCKING {
+void CombBank::process(double x, double& left, double& right) noexcept HBA_NONBLOCKING {
     double l = 0.0, r = 0.0;
     const bool ramping = ramp_ > 0;
     const double g = drive_;

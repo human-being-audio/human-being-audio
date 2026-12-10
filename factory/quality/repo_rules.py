@@ -329,7 +329,7 @@ def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list
 def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """What keeps each product's web manual from listing a parameter reference its tests generate from its
     parameter table: products/<slug>/docs/parameters.json, and a built test that calls
-    hba::core::checkParameterReference."""
+    hba::core::checkParameterReference, as HBA_PARAMETER_REFERENCE_TESTS (hba/core/test/parameter_reference.h) does."""
     gaps: list[str] = []
     for slug in slugs:
         prefix = f"products/{slug}/"
@@ -345,7 +345,8 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
                 if data.get("product") != slug or not data.get("parameters"):
                     gaps.append(f"{slug}: {reference} names another product or lists no parameters")
         tests = [path for path in sorted(files) if path.startswith(f"{prefix}tests/") and path.endswith(".cpp")
-                 and "checkParameterReference" in (root / path).read_text(encoding="utf-8", errors="replace")]
+                 and re.search(r"\b(checkParameterReference|HBA_PARAMETER_REFERENCE_TESTS)\b",
+                               strip_c((root / path).read_text(encoding="utf-8", errors="replace")))]
         if not tests:
             gaps.append(f"{slug}: no test under {prefix}tests compares {reference} with the table")
         builds = "\n".join((root / path).read_text(encoding="utf-8", errors="replace") for path in sorted(files)
@@ -1039,8 +1040,19 @@ def _call_arguments(code: str, open_paren: int) -> list[str]:
     return args
 
 
+def shared_plugin_test_sources(root: Path = ROOT) -> list[str]:
+    """The suite hba_product_tests (cmake/StudioProject.cmake) builds against every product's plug-in."""
+    project = root / "cmake/StudioProject.cmake"
+    if not project.is_file():
+        return []
+    match = re.search(r"add_executable\(hba_program_tests([^)]*)\)", project.read_text(encoding="utf-8"))
+    return re.findall(r"modules/plugin-host/tests/\w+\.cpp", match.group(1)) if match else []
+
+
 def host_parameter_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     gaps: list[str] = []
+    shared = "\n".join(strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+                       for path in shared_plugin_test_sources(root) if (root / path).is_file())
     expected_macros = [f"macro{i}" for i in range(1, 9)]
     for slug in slugs:
         prefix = f"products/{slug}/"
@@ -1053,23 +1065,28 @@ def host_parameter_gaps(slugs: Iterable[str], files: Collection[str], root: Path
                 gaps.append(f"{slug}: first 8 parameters are {first8}, expected {expected_macros}")
             elif not all(p.get("automatable") is True for p in params[:8]):
                 gaps.append(f"{slug}: macros 1-8 must all be automatable")
-        param_cpps = [path for path in sorted(files) if path.startswith(prefix) and Path(path).name == "Parameters.cpp"
-                      and (root / path).is_file()]
-        if not param_cpps:
-            gaps.append(f"{slug}: no Parameters.cpp found")
-        else:
-            for path in param_cpps:
-                code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
-                match = re.search(r"\bhba::host::makeParameterLayout\s*\(", code)
-                if not match:
-                    gaps.append(f"{path}: does not call hba::host::makeParameterLayout")
-                    continue
-                args = _call_arguments(code, match.end() - 1)
-                if len(args) < 4 or args[3] == "nullptr" or re.fullmatch(r"\d+", args[3]):
-                    gaps.append(f"{path}: makeParameterLayout must pass a parseValue function for host-typed values")
+        sources = [path for path in sorted(files) if path.startswith(prefix) and path.endswith(".cpp")
+                   and "/tests/" not in path and (root / path).is_file()]
+        calls: list[tuple[str, list[str]]] = []
+        for path in sources:
+            code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+            for match in re.finditer(r"\bhba::host::makeParameterLayout\s*\(", code):
+                calls.append((path, _call_arguments(code, match.end() - 1)))
+        if not calls:
+            gaps.append(f"{slug}: no plug-in source calls hba::host::makeParameterLayout")
+        for path, args in calls:
+            # The table's own form, makeParameterLayout(specs), reads typed values through the table's parseValueText.
+            if len(args) == 1:
+                continue
+            if len(args) < 4 or args[3] == "nullptr" or re.fullmatch(r"\d+", args[3]):
+                gaps.append(f"{path}: makeParameterLayout must pass a parseValue function for host-typed values")
         tests = [path for path in sorted(files) if path.startswith(f"{prefix}tests/") and path.endswith(".cpp")
                  and (root / path).is_file()]
         joined = "\n".join(strip_c((root / path).read_text(encoding="utf-8", errors="replace")) for path in tests)
+        product = root / f"{prefix}CMakeLists.txt"
+        if product.is_file() and re.search(r"^[ \t]*hba_product_tests\s*\(", product.read_text(encoding="utf-8"),
+                                           re.MULTILINE):
+            joined += "\n" + shared
         if "isAutomatable" not in joined:
             gaps.append(f"{slug}: no plugin test checks isAutomatable() (Live's 64-parameter limit)")
         if "getValueForText" not in joined:

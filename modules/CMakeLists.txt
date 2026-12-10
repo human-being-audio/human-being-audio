@@ -39,10 +39,12 @@ add_executable(hba_modules_tests
     dsp/tests/WdfTests.cpp
     core/tests/CorePrimitivesTests.cpp
     core/tests/HistoryTests.cpp
+    core/tests/LaneParamsTests.cpp
     core/tests/MidiLearnTests.cpp
     core/tests/ModulationTests.cpp
     core/tests/MutateTests.cpp
     core/tests/ParamReferenceTests.cpp
+    core/tests/PresetCodecTests.cpp
     core/tests/PresetJsonTests.cpp
     core/tests/RenderQualityTests.cpp
     core/tests/ValueTextTests.cpp
@@ -57,7 +59,9 @@ add_executable(hba_modules_tests
     visage-ui/tests/CurveEditTests.cpp
     # So does the kit's Mutate (hba::kit::Model::mutate), which needs only the model, not a frame.
     visage-ui/src/kit/model.cpp
-    visage-ui/tests/KitMutateTests.cpp)
+    visage-ui/tests/KitMutateTests.cpp
+    # And the typed model every product's editor model derives from (hba::kit::TypedModel).
+    visage-ui/tests/TypedModelTests.cpp)
 hba_build_for_host_only(hba_modules_tests)
 target_include_directories(hba_modules_tests PRIVATE "${PROJECT_SOURCE_DIR}/visage-ui/include")
 find_package(Threads REQUIRED) # LatestRenderTests

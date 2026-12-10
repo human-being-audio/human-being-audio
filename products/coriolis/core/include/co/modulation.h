@@ -108,22 +108,22 @@ ModRoutes defaultRoutes() noexcept;
 MacroNames defaultMacroNames();
 
 inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources,
-                            Matrix::Sends& sends) noexcept CO_NONBLOCKING {
+                            Matrix::Sends& sends) noexcept HBA_NONBLOCKING {
     return Matrix::sums(routes, sources, sends);
 }
-inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources) noexcept CO_NONBLOCKING {
+inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
     return Matrix::sums(routes, sources);
 }
 
-inline Params playedParams(const Params& base, const Matrix::Sums& sums) noexcept CO_NONBLOCKING {
+inline Params playedParams(const Params& base, const Matrix::Sums& sums) noexcept HBA_NONBLOCKING {
     Params out = base;
     for (const auto& info : kModDests)
         out[info.param] = static_cast<float>(Matrix::moved(base, sums, info.param));
     return out;
 }
 
-ModSourceValues restingSources(const Params& params) noexcept CO_NONBLOCKING;
-ModSourceValues restingSources(const Params& params, const ModSourceValues& held) noexcept CO_NONBLOCKING;
+ModSourceValues restingSources(const Params& params) noexcept HBA_NONBLOCKING;
+ModSourceValues restingSources(const Params& params, const ModSourceValues& held) noexcept HBA_NONBLOCKING;
 inline constexpr std::array<ModSource, 5> kHeldMidiSources{ModSource::key, ModSource::bend, ModSource::wheel,
                                                            ModSource::slide, ModSource::pressure};
 

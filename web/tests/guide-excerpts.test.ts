@@ -137,6 +137,43 @@ for (const quote of quotes) {
   });
 }
 
+// A range quoted inside an excerpt, "(engine/src/pole_zero.h:87-89):", names the lines that follow it, by a path in
+// the excerpt's own product. Each of them must still be the source line it names.
+const INLINE_RANGE_PATTERN =
+  /\((?<file>[\w./-]+\.(?:h|cpp)):(?<first>\d+)-(?<last>\d+)\):?$/u;
+const HEADER_FILE_PATTERN = /^\/\/ (?<file>\S+)/u;
+
+void test("a line range quoted inside an excerpt is the source at those lines", () => {
+  let checked = 0;
+  for (const [name, lines] of excerpts) {
+    const headerFile = HEADER_FILE_PATTERN.exec(lines[0] ?? "")?.groups?.file;
+    if (headerFile === undefined) {
+      continue;
+    }
+    const product = headerFile.split("/").slice(0, 2).join("/");
+    for (const [at, line] of lines.entries()) {
+      const range = INLINE_RANGE_PATTERN.exec(line.trim())?.groups;
+      if (range?.file === undefined) {
+        continue;
+      }
+      const source = read(new URL(`${product}/${range.file}`, repo)).split(
+        "\n"
+      );
+      const first = Number(range.first);
+      const last = Number(range.last);
+      for (let n = first; n <= last; n += 1) {
+        assert.equal(
+          normalise(lines[at + 1 + n - first] ?? ""),
+          normalise(source[n - 1] ?? ""),
+          `${name} quotes ${product}/${range.file}:${n}, which moved`
+        );
+      }
+      checked += 1;
+    }
+  }
+  assert.ok(checked >= 1, "no line range quoted inside an excerpt was found");
+});
+
 const jsxFiles = (dir: URL): URL[] => {
   const out: URL[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

@@ -5,6 +5,7 @@
 
 #include "tf/vocal_tract_law.h"
 
+#include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
 #include <hba/dsp/lane_math.h>
 
@@ -433,33 +434,68 @@ constexpr ParamSpec mutates(float share, ParamSpec s) {
 }
 } // namespace detail
 
-#define TF_MOD(n, onDef, rate, phase, depth, shape, mode, sustain)                                                     \
-    detail::toggle("mod" #n "On", "Mod " #n, onDef, false),                                                            \
-        detail::choice("mod" #n "Rate", "Mod " #n " rate", choices::modRate, rate, false),                             \
-        detail::ranged("mod" #n "Phase", "Mod " #n " phase", 0.0f, 360.0f, phase, Unit::degrees, 1.0f, false),         \
-        detail::bipolar("mod" #n "Depth", "Mod " #n " depth", depth),                                                  \
-        detail::choice("mod" #n "Shape", "Mod " #n " shape", choices::modShape, static_cast<int>(shape), false),       \
-        detail::choice("mod" #n "Follow", "Mod " #n " follow", choices::modFollow, 0, false),                          \
-        detail::choice("mod" #n "Ratio", "Mod " #n " ratio", choices::modRatio, 3, false),                             \
-        detail::choice("mod" #n "Mode", "Mod " #n " mode", choices::modMode, static_cast<int>(mode), false),           \
-        detail::moved(detail::ranged("mod" #n "Hz", "Mod " #n " Hz", hba::dsp::kLaneFloorHz, hba::dsp::kLaneMaxHz,     \
-                                     hba::dsp::kLaneDefaultHz, Unit::hz, 0.0f, false),                                 \
-                      ModScale::none),                                                                                 \
-        detail::amount("mod" #n "Sustain", "Mod " #n " sustain", sustain, false),                                      \
-        detail::toggle("mod" #n "Loop", "Mod " #n " loop", false, false),                                              \
-        detail::choice("mod" #n "Feel", "Mod " #n " feel", choices::modFeel, 0, false),                                \
-        detail::moved(detail::ranged("mod" #n "Speed", "Mod " #n " speed", hba::dsp::kLaneSpeedMin,                    \
-                                     hba::dsp::kLaneSpeedMax, 1.0f, Unit::speed, 0.0f, false),                         \
-                      ModScale::octaves, 2.0f),                                                                        \
-        detail::ranged("mod" #n "Swing", "Mod " #n " swing", hba::dsp::kLaneSwingMin, hba::dsp::kLaneSwingMax,         \
-                       hba::dsp::kLaneSwingMin, Unit::percent, 1.0f, false)
+namespace detail {
+inline constexpr hba::core::LaneDesign kLaneDesign{.words = {"", "rate", "phase", "depth", "shape", "follow", "ratio",
+                                                             "mode", "Hz", "sustain", "loop", "feel", "speed", "swing"},
+                                                   .hzFloor = hba::dsp::kLaneFloorHz,
+                                                   .depthMin = -1.0f};
+inline constexpr auto kLaneText = hba::core::laneTexts<kModCount>(kLaneDesign);
+inline constexpr std::array<hba::core::LaneField, 14> kLaneOrder{
+    hba::core::LaneField::on,      hba::core::LaneField::rate,  hba::core::LaneField::phase,
+    hba::core::LaneField::depth,   hba::core::LaneField::shape, hba::core::LaneField::follow,
+    hba::core::LaneField::ratio,   hba::core::LaneField::mode,  hba::core::LaneField::hz,
+    hba::core::LaneField::sustain, hba::core::LaneField::loop,  hba::core::LaneField::feel,
+    hba::core::LaneField::speed,   hba::core::LaneField::swing};
+
+constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
+    using F = hba::core::LaneField;
+    const auto choice = static_cast<int>(row.def);
+    switch (row.field) {
+    case F::on:
+    case F::loop:
+        return toggle(row.key, row.name, row.def != 0.0f, false);
+    case F::rate:
+        return detail::choice(row.key, row.name, choices::modRate, choice, false);
+    case F::shape:
+        return detail::choice(row.key, row.name, choices::modShape, choice, false);
+    case F::follow:
+        return detail::choice(row.key, row.name, choices::modFollow, choice, false);
+    case F::ratio:
+        return detail::choice(row.key, row.name, choices::modRatio, choice, false);
+    case F::mode:
+        return detail::choice(row.key, row.name, choices::modMode, choice, false);
+    case F::feel:
+        return detail::choice(row.key, row.name, choices::modFeel, choice, false);
+    case F::phase:
+        return ranged(row.key, row.name, row.min, row.max, row.def, Unit::degrees, 1.0f, false);
+    case F::depth:
+        return bipolar(row.key, row.name, row.def);
+    case F::hz:
+        return moved(ranged(row.key, row.name, row.min, row.max, row.def, Unit::hz, 0.0f, false), ModScale::none);
+    case F::sustain:
+        return amount(row.key, row.name, row.def, false);
+    case F::speed:
+        return moved(ranged(row.key, row.name, row.min, row.max, row.def, Unit::speed, 0.0f, false), ModScale::octaves,
+                     2.0f);
+    case F::swing:
+        return ranged(row.key, row.name, row.min, row.max, row.def, Unit::percent, 1.0f, false);
+    }
+    return {};
+}
+
+constexpr auto lane(int m, const hba::core::LaneDefaults& defaults) {
+    return hba::core::writeLane<ParamSpec>(
+        hba::core::laneRows(kLaneText[static_cast<std::size_t>(m)], m, kLaneOrder, defaults, kLaneDesign), laneSpec);
+}
+} // namespace detail
 
 #define TF_MACRO(n) detail::moved(detail::amount("macro" #n, "Macro " #n, 0.0f), ModScale::none)
 
 // Default Init patch ("Velvet Roller"): cohesive Saw + Glottal + phase-locked Sub fused through the
 // physical Kelly-Lochbaum vocal tube, creamy 24 dB Ladder LP with snappy Filter/Tract ADSR (Env 2),
 // warm Tube touch, and silky Stereo Dimension above 110 Hz — zero forced FM or harshness.
-inline constexpr std::array<ParamSpec, kParamCount> kParams{{
+namespace detail {
+inline constexpr ParamSpec kFixedRows[]{
     TF_MACRO(1),
     TF_MACRO(2),
     TF_MACRO(3),
@@ -582,21 +618,49 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::toggle("limit", "Limit", true, false),
     detail::ranged("ceiling", "Ceiling", -12.0f, 0.0f, -0.5f, Unit::dB),
     detail::choice("quality", "Quality", choices::quality, 1, false),
-    // Mod 1 breathes gently over 2 bars; Mods 2..6 ready on tap without turning Init into an LFO storm.
-    TF_MOD(1, true, 4, 0.0f, 0.30f, ModShape::sine, ModMode::sync, 1.0f),
-    TF_MOD(2, false, 6, 90.0f, 0.35f, ModShape::triangle, ModMode::sync, 1.0f),
-    TF_MOD(3, false, 7, 180.0f, 0.30f, ModShape::sine, ModMode::sync, 1.0f),
-    TF_MOD(4, false, 8, 270.0f, 0.25f, ModShape::sine, ModMode::sync, 1.0f),
-    TF_MOD(5, false, 6, 0.0f, 1.0f, ModShape::adsr, ModMode::oneShot, 0.5f),
-    TF_MOD(6, true, 3, 0.0f, 0.22f, ModShape::drift, ModMode::sync, 1.0f),
-    detail::choice("playMode", "Play mode", choices::playMode, static_cast<int>(PlayMode::legato), false),
-    detail::choice("glideMode", "Portamento", choices::glideMode, static_cast<int>(GlideMode::legato), false),
-    detail::choice("bendRange", "Bend range", choices::bendRange, 2, false),
-    detail::choice("octave", "Octave", choices::octave, 2, false),
-    detail::bipolar("glideCurve", "Glide curve", 0.20f, false),
-}};
+};
+} // namespace detail
 
-#undef TF_MOD
+inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRows(
+    std::to_array(detail::kFixedRows),
+    // Mod 1 breathes gently over 2 bars; Mods 2..6 ready on tap without turning Init into an LFO storm.
+    detail::lane(0, {.on = 1.0f,
+                     .rate = 4,
+                     .depth = 0.30f,
+                     .shape = static_cast<float>(ModShape::sine),
+                     .mode = static_cast<float>(ModMode::sync)}),
+    detail::lane(1, {.rate = 6,
+                     .phase = 90.0f,
+                     .depth = 0.35f,
+                     .shape = static_cast<float>(ModShape::triangle),
+                     .mode = static_cast<float>(ModMode::sync)}),
+    detail::lane(2, {.rate = 7,
+                     .phase = 180.0f,
+                     .depth = 0.30f,
+                     .shape = static_cast<float>(ModShape::sine),
+                     .mode = static_cast<float>(ModMode::sync)}),
+    detail::lane(3, {.rate = 8,
+                     .phase = 270.0f,
+                     .depth = 0.25f,
+                     .shape = static_cast<float>(ModShape::sine),
+                     .mode = static_cast<float>(ModMode::sync)}),
+    detail::lane(4, {.rate = 6,
+                     .shape = static_cast<float>(ModShape::adsr),
+                     .mode = static_cast<float>(ModMode::oneShot),
+                     .sustain = 0.5f}),
+    detail::lane(5, {.on = 1.0f,
+                     .rate = 3,
+                     .depth = 0.22f,
+                     .shape = static_cast<float>(ModShape::drift),
+                     .mode = static_cast<float>(ModMode::sync)}),
+    std::to_array<ParamSpec>({
+        detail::choice("playMode", "Play mode", choices::playMode, static_cast<int>(PlayMode::legato), false),
+        detail::choice("glideMode", "Portamento", choices::glideMode, static_cast<int>(GlideMode::legato), false),
+        detail::choice("bendRange", "Bend range", choices::bendRange, 2, false),
+        detail::choice("octave", "Octave", choices::octave, 2, false),
+        detail::bipolar("glideCurve", "Glide curve", 0.20f, false),
+    }));
+
 #undef TF_MACRO
 
 constexpr const ParamSpec& spec(ParamId id) { return kParams[static_cast<std::size_t>(id)]; }

@@ -56,6 +56,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/studio_context.h
         include/hba/kit/text.h
         include/hba/kit/tip.h
+        include/hba/kit/typed_model.h
         include/hba/kit/top_bar.h
         include/hba/kit/voicing.h
         src/kit/controls.cpp

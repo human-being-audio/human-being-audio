@@ -4,8 +4,9 @@
 // the engine plays it and the editor draws it.
 #pragma once
 
-#include "pv/nonblocking.h"
 #include "pv/params.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <cstdint>
@@ -31,11 +32,11 @@ struct Chord {
 using Chords = std::array<Chord, kChordSlots>;
 
 // What a new Prism Vein starts with: F m9, Db maj7, Ab, Eb sus2 (a progression a producer would loop).
-Chords defaultChords() noexcept PV_NONBLOCKING;
+Chords defaultChords() noexcept HBA_NONBLOCKING;
 // A chord from its root and its intervals above the root (semitones).
-Chord makeChord(int rootPc, std::initializer_list<int> intervals) noexcept PV_NONBLOCKING;
+Chord makeChord(int rootPc, std::initializer_list<int> intervals) noexcept HBA_NONBLOCKING;
 // A chord's root forced into its mask and the mask kept to twelve bits.
-Chord sanitised(Chord chord) noexcept PV_NONBLOCKING;
+Chord sanitised(Chord chord) noexcept HBA_NONBLOCKING;
 
 // "F m9", "Db maj7", "Ab", "Eb sus2"; a chord it does not know: its root and the rest ("F (Gb Ab C)").
 std::string chordName(const Chord& chord);
@@ -43,7 +44,7 @@ std::string_view pitchClassName(int pc) noexcept;
 
 // The notes a chord plays, root first, ascending: the root between A2 and G#3 (MIDI 45..56), every other pitch
 // class above it within the octave, all moved by `octave` octaves. Returns how many (at most kMaxVoices).
-int chordNotes(const Chord& chord, int octave, std::array<int, kMaxVoices>& notes) noexcept PV_NONBLOCKING;
+int chordNotes(const Chord& chord, int octave, std::array<int, kMaxVoices>& notes) noexcept HBA_NONBLOCKING;
 
 // Where a progression is: the slot playing, the next one, and how far through the playing chord (0..1).
 struct ProgressionPlace {
@@ -55,7 +56,7 @@ struct ProgressionPlace {
 // Hold plays `chordParam`; a progression steps through the slots that are not empty, starting from `chordParam`
 // at bar 1, one chord every kProgressionQuarters[progression] quarter notes of the host's position `ppq`.
 ProgressionPlace progressionAt(const Chords& chords, int progression, int chordParam,
-                               double ppq) noexcept PV_NONBLOCKING;
+                               double ppq) noexcept HBA_NONBLOCKING;
 
 // One chord note as the colour plays it.
 struct Voice {
@@ -72,7 +73,7 @@ struct Voices {
 // bend), in the tuning (Just: the root's ratios; Neuro: a stretched 2.0045 octave), each voice above the root
 // pulled `detuneCt` apart (alternately up and down by half of it), held to 24 Hz .. 0.42 of `sampleRate`.
 Voices chordVoices(const std::array<int, kMaxVoices>& notes, int count, double shiftSt, Tuning tuning, double detuneCt,
-                   double sampleRate) noexcept PV_NONBLOCKING;
+                   double sampleRate) noexcept HBA_NONBLOCKING;
 
 // Preset and session text: [["F", "Ab", "C", "Eb", "G"], ...] (root first; an empty list is an empty slot).
 std::optional<Chords> parseChordsJson(std::string_view json);

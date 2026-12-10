@@ -7,11 +7,11 @@
 #pragma once
 
 #include "cr/crest.h"
-#include "cr/nonblocking.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -40,7 +40,7 @@ class OttStage {
   public:
     static constexpr int kPrecisionDelay = law::kFirOttHalf; // 128 samples
 
-    void prepare(double sampleRate) noexcept CR_NONBLOCKING {
+    void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
         sampleRate_ = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         lastLoHz_ = -1.0;
         lastHiHz_ = -1.0;
@@ -50,7 +50,7 @@ class OttStage {
         reset();
     }
 
-    void reset() noexcept CR_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         lr4L_.reset();
         lr4R_.reset();
         ringL_.fill(0.0);
@@ -63,7 +63,7 @@ class OttStage {
         bandDb_.fill(-90.0);
     }
 
-    void updateConfig(const OttConfig& cfg) noexcept CR_NONBLOCKING {
+    void updateConfig(const OttConfig& cfg) noexcept HBA_NONBLOCKING {
         cfg_ = cfg;
         const auto [lo, hi] = law::clampCrossovers(cfg.lowXoverHz, cfg.highXoverHz, sampleRate_);
         updateFilters(lo, hi, cfg.linearPhase);
@@ -86,7 +86,7 @@ class OttStage {
         }
     }
 
-    void process(double& left, double& right) noexcept CR_NONBLOCKING {
+    void process(double& left, double& right) noexcept HBA_NONBLOCKING {
         const bool cfgUnity = cfg_.depth <= 1.0e-6 && std::abs(cfg_.tiltDb) <= 1.0e-6 &&
                               std::abs(cfg_.bandGainDb[0]) <= 1.0e-6 && std::abs(cfg_.bandGainDb[1]) <= 1.0e-6 &&
                               std::abs(cfg_.bandGainDb[2]) <= 1.0e-6;
@@ -205,17 +205,17 @@ class OttStage {
         right = outR;
     }
 
-    void refreshBandDb() noexcept CR_NONBLOCKING {
+    void refreshBandDb() noexcept HBA_NONBLOCKING {
         for (std::size_t b = 0; b < 3; ++b)
             bandDb_[b] = envSq_[b] > 1.0e-12 ? std::max(10.0 * std::log10(2.0 * envSq_[b]), -90.0) : -90.0;
     }
-    const std::array<double, 3>& bandDb() const noexcept CR_NONBLOCKING { return bandDb_; }
-    const std::array<double, 3>& gainDb() const noexcept CR_NONBLOCKING { return gainDb_; }
-    const std::array<double, law::kFirOttTaps>& firLoKernel() const noexcept CR_NONBLOCKING { return firLo_; }
-    const std::array<double, law::kFirOttTaps>& firHiKernel() const noexcept CR_NONBLOCKING { return firHi_; }
+    const std::array<double, 3>& bandDb() const noexcept HBA_NONBLOCKING { return bandDb_; }
+    const std::array<double, 3>& gainDb() const noexcept HBA_NONBLOCKING { return gainDb_; }
+    const std::array<double, law::kFirOttTaps>& firLoKernel() const noexcept HBA_NONBLOCKING { return firLo_; }
+    const std::array<double, law::kFirOttTaps>& firHiKernel() const noexcept HBA_NONBLOCKING { return firHi_; }
 
   private:
-    void updateFilters(double loHz, double hiHz, bool linearPhase) noexcept CR_NONBLOCKING {
+    void updateFilters(double loHz, double hiHz, bool linearPhase) noexcept HBA_NONBLOCKING {
         if (std::abs(loHz - lastLoHz_) >= 0.05 || std::abs(hiHz - lastHiHz_) >= 0.05) {
             lastLoHz_ = loHz;
             lastHiHz_ = hiHz;

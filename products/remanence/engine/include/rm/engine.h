@@ -8,10 +8,11 @@
 
 #include "rm/modulation.h"
 #include "rm/modulators.h"
-#include "rm/nonblocking.h"
 #include "rm/params.h"
 #include "rm/tape.h"
 #include "rm/telemetry.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <memory>
 
@@ -34,28 +35,28 @@ class Engine {
 
     // Allocates all delay rings and limiter buffers. Call outside the audio thread.
     void prepare(double sampleRate, int maxBlockSize);
-    void reset() noexcept RM_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
 
-    void setRoutes(const ModRoutes& routes) noexcept RM_NONBLOCKING;
-    void setModCurves(const ModCurves& curves) noexcept RM_NONBLOCKING;
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
 
     // MIDI expression (audio thread): Key, Bend, Wheel, Slide (CC74), Pressure, plus MIDI Door.
-    void noteOn(int midiNote) noexcept RM_NONBLOCKING;
-    void noteOff(int midiNote) noexcept RM_NONBLOCKING;
-    void pitchBend(float semitones) noexcept RM_NONBLOCKING;
-    void setModWheel(float norm01) noexcept RM_NONBLOCKING;
-    void setTimbre(float norm01) noexcept RM_NONBLOCKING;
-    void setAftertouch(float norm01) noexcept RM_NONBLOCKING;
-    void allNotesOff() noexcept RM_NONBLOCKING;
+    void noteOn(int midiNote) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
+    void pitchBend(float semitones) noexcept HBA_NONBLOCKING;
+    void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
+    void setTimbre(float norm01) noexcept HBA_NONBLOCKING;
+    void setAftertouch(float norm01) noexcept HBA_NONBLOCKING;
+    void allNotesOff() noexcept HBA_NONBLOCKING;
 
     // Processes stereo audio in place with optional stereo sidechain for follower/ducking.
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                 const float* scLeft = nullptr, const float* scRight = nullptr) noexcept RM_NONBLOCKING;
+                 const float* scLeft = nullptr, const float* scRight = nullptr) noexcept HBA_NONBLOCKING;
 
-    int latencySamples() const noexcept RM_NONBLOCKING;
-    double sampleRate() const noexcept RM_NONBLOCKING;
+    int latencySamples() const noexcept HBA_NONBLOCKING;
+    double sampleRate() const noexcept HBA_NONBLOCKING;
     double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
-    const TelemetrySnapshot& telemetry() const noexcept RM_NONBLOCKING;
+    const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 
   private:
     struct Impl;

@@ -3,12 +3,12 @@
 // equal-power mix law, and analytical tone/B-H curves shared by the engine, GPU UI, and truth tests.
 #pragma once
 
-#include "rm/nonblocking.h"
 #include "rm/params.h"
 
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/scattering.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/svf_response.h>
@@ -30,12 +30,12 @@ inline constexpr double kHeadMaxMs = kMaxDelayMs - 60.0;
 // A reverse head reads up to twice its time back, so its window stays inside the ring.
 inline constexpr double kReverseMaxWindowMs = 0.5 * (kMaxDelayMs - 100.0);
 
-inline constexpr hba::dsp::wdf::TapeFormulation wdfFormulation(TapeFormulation f) noexcept RM_NONBLOCKING {
+inline constexpr hba::dsp::wdf::TapeFormulation wdfFormulation(TapeFormulation f) noexcept HBA_NONBLOCKING {
     return static_cast<hba::dsp::wdf::TapeFormulation>(static_cast<int>(f));
 }
 
 // Physical head-bump peak frequency (Hz) and gap-loss baseline cutoff (Hz) by tape transport speed.
-inline constexpr double headBumpHz(TapeSpeed speed) noexcept RM_NONBLOCKING {
+inline constexpr double headBumpHz(TapeSpeed speed) noexcept HBA_NONBLOCKING {
     switch (speed) {
     case TapeSpeed::ips375:
         return 55.0;
@@ -49,7 +49,7 @@ inline constexpr double headBumpHz(TapeSpeed speed) noexcept RM_NONBLOCKING {
     return 108.0;
 }
 
-inline constexpr double gapLossMinHz(TapeSpeed speed) noexcept RM_NONBLOCKING {
+inline constexpr double gapLossMinHz(TapeSpeed speed) noexcept HBA_NONBLOCKING {
     switch (speed) {
     case TapeSpeed::ips375:
         return 1800.0;
@@ -64,7 +64,7 @@ inline constexpr double gapLossMinHz(TapeSpeed speed) noexcept RM_NONBLOCKING {
 }
 
 // Effective gap-loss lowpass cutoff (Hz) from speed, gapLoss [0..1], and wear [0..1].
-inline double effectiveGapCutoffHz(TapeSpeed speed, double gapLoss01, double wear01) noexcept RM_NONBLOCKING {
+inline double effectiveGapCutoffHz(TapeSpeed speed, double gapLoss01, double wear01) noexcept HBA_NONBLOCKING {
     const double g = std::clamp(std::isfinite(gapLoss01) ? gapLoss01 : 0.0, 0.0, 1.0);
     const double w = std::clamp(std::isfinite(wear01) ? wear01 : 0.0, 0.0, 1.0);
     const double eff = std::clamp(g + 0.35 * w, 0.0, 1.0);
@@ -74,7 +74,7 @@ inline double effectiveGapCutoffHz(TapeSpeed speed, double gapLoss01, double wea
 }
 
 // Head-bump peaking bell gain (dB) from headBump [0..1].
-inline double headBumpGainDb(double headBump01) noexcept RM_NONBLOCKING {
+inline double headBumpGainDb(double headBump01) noexcept HBA_NONBLOCKING {
     const double b = std::clamp(std::isfinite(headBump01) ? headBump01 : 0.0, 0.0, 1.0);
     return 7.5 * b;
 }
@@ -103,13 +103,13 @@ inline constexpr std::array<std::array<int, kHeadCount>, 6> kHeadPatternSteps{{
 // Stereo pan offsets [-1..+1] for the 4 playback heads (scaled by `width`).
 inline constexpr std::array<double, kHeadCount> kHeadBasePans{-0.75, 0.65, -0.45, 0.85};
 
-inline const std::array<double, kHeadCount>& headRatios(HeadPattern pat) noexcept RM_NONBLOCKING {
+inline const std::array<double, kHeadCount>& headRatios(HeadPattern pat) noexcept HBA_NONBLOCKING {
     const auto idx = static_cast<std::size_t>(std::clamp(static_cast<int>(pat), 0, 5));
     return kHeadPatternRatios[idx];
 }
 
 // Effective base tap time (ms), honoring Tempo Sync (`headSync`/`headBeats`) and clamping to [20, 2000] ms.
-inline double effectiveBaseTapMs(const Params& p, double bpm) noexcept RM_NONBLOCKING {
+inline double effectiveBaseTapMs(const Params& p, double bpm) noexcept HBA_NONBLOCKING {
     if (!p.flag(ParamId::headSync))
         return std::clamp(static_cast<double>(p[ParamId::head1Time]), 20.0, 2000.0);
     const double safeBpm = std::isfinite(bpm) ? std::clamp(bpm, 20.0, 400.0) : 120.0;
@@ -119,13 +119,13 @@ inline double effectiveBaseTapMs(const Params& p, double bpm) noexcept RM_NONBLO
 }
 
 // The tape's speed against the speed it was recorded at: 2^(varispeed / 12). Faster tape shortens every echo.
-inline double tapeSpeedRatio(const Params& p) noexcept RM_NONBLOCKING {
+inline double tapeSpeedRatio(const Params& p) noexcept HBA_NONBLOCKING {
     const double st = static_cast<double>(p[ParamId::varispeed]);
     return std::exp2(std::clamp(std::isfinite(st) ? st : 0.0, -12.0, 12.0) / 12.0);
 }
 
 // Exact 4 head delay times (ms) at the tape's speed, clamped cleanly inside the ring buffer.
-inline std::array<double, kHeadCount> headDelayTimesMs(const Params& p, double bpm) noexcept RM_NONBLOCKING {
+inline std::array<double, kHeadCount> headDelayTimesMs(const Params& p, double bpm) noexcept HBA_NONBLOCKING {
     const double baseMs = effectiveBaseTapMs(p, bpm) / tapeSpeedRatio(p);
     const auto& ratios = headRatios(static_cast<HeadPattern>(p.choice(ParamId::headPattern)));
     std::array<double, kHeadCount> out{};
@@ -135,7 +135,7 @@ inline std::array<double, kHeadCount> headDelayTimesMs(const Params& p, double b
 }
 
 // Seconds for a repeat every loopMs at loop gain `feedback` to fall 60 dB; infinite at and above unity.
-inline double echoT60Seconds(double loopMs, double feedback) noexcept RM_NONBLOCKING {
+inline double echoT60Seconds(double loopMs, double feedback) noexcept HBA_NONBLOCKING {
     const double fb = std::isfinite(feedback) ? feedback : 0.0;
     if (fb >= 1.0)
         return std::numeric_limits<double>::infinity();
@@ -145,7 +145,7 @@ inline double echoT60Seconds(double loopMs, double feedback) noexcept RM_NONBLOC
 }
 
 // The feedback at which a repeat every loopMs rings for t60 seconds: the inverse of echoT60Seconds.
-inline double feedbackForT60(double loopMs, double t60Seconds) noexcept RM_NONBLOCKING {
+inline double feedbackForT60(double loopMs, double t60Seconds) noexcept HBA_NONBLOCKING {
     if (!(t60Seconds > 0.0))
         return 0.0;
     return std::pow(10.0, -3.0 * std::max(loopMs, 0.0) * 0.001 / t60Seconds);
@@ -161,7 +161,7 @@ struct LoopMode {
 };
 
 // Kronecker's stereo projection, as the engine mixes it: what head i adds for a centred sound and for a side one.
-inline std::array<std::array<double, kHeadCount>, 2> kroneckerTaps(double crossFeed) noexcept RM_NONBLOCKING {
+inline std::array<std::array<double, kHeadCount>, 2> kroneckerTaps(double crossFeed) noexcept HBA_NONBLOCKING {
     const auto scatter = hba::dsp::KroneckerScattering4::make(crossFeed);
     std::array<std::array<double, kHeadCount>, 2> taps{};
     for (std::size_t i = 0; i < kHeadCount; ++i) {
@@ -176,7 +176,7 @@ inline std::array<std::array<double, kHeadCount>, 2> kroneckerTaps(double crossF
 
 // The Kronecker loop's strongest mode whatever the head times: every head adding in phase, which some frequency
 // comes close to whenever the heads' spacing never repeats (Golden's, or heads pressed against the tape's ends).
-inline LoopMode kroneckerBoundMode(double crossFeed) noexcept RM_NONBLOCKING {
+inline LoopMode kroneckerBoundMode(double crossFeed) noexcept HBA_NONBLOCKING {
     LoopMode best{{}, 0.0};
     for (const auto& t : kroneckerTaps(std::isfinite(crossFeed) ? std::clamp(crossFeed, 0.0, 1.0) : 0.35)) {
         double sum = 0.0;
@@ -191,7 +191,7 @@ inline LoopMode kroneckerBoundMode(double crossFeed) noexcept RM_NONBLOCKING {
     return best.gain > 0.0 ? best : LoopMode{};
 }
 
-inline LoopMode loopMode(DubRouting routing, double crossFeed, HeadPattern pattern) noexcept RM_NONBLOCKING {
+inline LoopMode loopMode(DubRouting routing, double crossFeed, HeadPattern pattern) noexcept HBA_NONBLOCKING {
     switch (routing) {
     case DubRouting::single:
     case DubRouting::pingPong:
@@ -243,7 +243,7 @@ inline LoopMode loopMode(DubRouting routing, double crossFeed, HeadPattern patte
 // Whether the heads still sit at their pattern's spacing. Clamped against the tape's ends they do not, and loopMode's
 // scan no longer describes the loop.
 inline bool headsKeepPattern(const std::array<double, kHeadCount>& headMs,
-                             HeadPattern pattern) noexcept RM_NONBLOCKING {
+                             HeadPattern pattern) noexcept HBA_NONBLOCKING {
     const auto& r = headRatios(pattern);
     for (std::size_t i = 1; i < kHeadCount; ++i)
         if (!(std::abs(headMs[i] * r[0] - headMs[0] * r[i]) <= 1.0e-3 * headMs[0] * r[i]))
@@ -254,13 +254,13 @@ inline bool headsKeepPattern(const std::array<double, kHeadCount>& headMs,
 // Whether the loop is held by kroneckerBoundMode rather than its pattern's scan: Kronecker heads off their spacing.
 // The engine normalises by the same choice, the scan read from KroneckerGains.
 inline bool loopPressed(DubRouting routing, HeadPattern pattern,
-                        const std::array<double, kHeadCount>& headMs) noexcept RM_NONBLOCKING {
+                        const std::array<double, kHeadCount>& headMs) noexcept HBA_NONBLOCKING {
     return routing == DubRouting::kronecker && !headsKeepPattern(headMs, pattern);
 }
 
 // The loop's strongest mode with the heads where they are.
 inline LoopMode loopModeAt(DubRouting routing, double crossFeed, HeadPattern pattern,
-                           const std::array<double, kHeadCount>& headMs) noexcept RM_NONBLOCKING {
+                           const std::array<double, kHeadCount>& headMs) noexcept HBA_NONBLOCKING {
     return loopPressed(routing, pattern, headMs) ? kroneckerBoundMode(crossFeed)
                                                  : loopMode(routing, crossFeed, pattern);
 }
@@ -288,7 +288,7 @@ class KroneckerGains {
         }
     }
 
-    double at(double crossFeed, HeadPattern pattern) const noexcept RM_NONBLOCKING {
+    double at(double crossFeed, HeadPattern pattern) const noexcept HBA_NONBLOCKING {
         const double cf = std::isfinite(crossFeed) ? std::clamp(crossFeed, 0.0, 1.0) : 0.35;
         const double x = cf * (kPoints - 1);
         const auto i = static_cast<std::size_t>(std::min(x, kPoints - 2.0));
@@ -310,7 +310,7 @@ inline const KroneckerGains& kroneckerGains() {
 // real root r of feedback * sum(tap_i * r^-delay_i) = 1, falls 60 dB in t60.
 inline double loopFeedbackForT60(const std::array<double, kHeadCount>& headMs,
                                  const std::array<double, kHeadCount>& taps,
-                                 double t60Seconds) noexcept RM_NONBLOCKING {
+                                 double t60Seconds) noexcept HBA_NONBLOCKING {
     if (!(t60Seconds > 0.0))
         return 0.0;
     double sum = 0.0;
@@ -321,7 +321,7 @@ inline double loopFeedbackForT60(const std::array<double, kHeadCount>& headMs,
 
 // Seconds a quiet repeat in that loop takes to fall 60 dB at `feedback`; infinite where it never falls.
 inline double loopT60Seconds(const std::array<double, kHeadCount>& headMs, const std::array<double, kHeadCount>& taps,
-                             double feedback) noexcept RM_NONBLOCKING {
+                             double feedback) noexcept HBA_NONBLOCKING {
     const double fb = std::isfinite(feedback) ? std::max(feedback, 0.0) : 0.0;
     double reach = 0.0;
     for (double t : taps)
@@ -342,13 +342,13 @@ inline double loopT60Seconds(const std::array<double, kHeadCount>& headMs, const
 inline constexpr std::array<double, 6> kSmearStageMsL{3.3, 5.9, 8.7, 12.9, 18.1, 26.3};
 inline constexpr std::array<double, 6> kSmearStageMsR{3.7, 6.3, 9.4, 13.7, 19.3, 27.9};
 inline constexpr double kSmearMaxCoef = 0.65;
-inline double smearCoef(double amount) noexcept RM_NONBLOCKING {
+inline double smearCoef(double amount) noexcept HBA_NONBLOCKING {
     const double a = std::isfinite(amount) ? std::clamp(amount, 0.0, 1.0) : 0.0;
     return kSmearMaxCoef * std::min(1.0, a * 4.0);
 }
 // The time a smeared repeat takes to pass the diffuser, at the median of the allpasses' group delay (an allpass
 // with coefficient k delays M(1 - k^2) / (1 + k^2) samples there): what lengthens each pass of the loop.
-inline double smearDelayMs(double amount) noexcept RM_NONBLOCKING {
+inline double smearDelayMs(double amount) noexcept HBA_NONBLOCKING {
     const double a = std::isfinite(amount) ? std::clamp(amount, 0.0, 1.0) : 0.0;
     const double k = smearCoef(a);
     double total = 0.0;
@@ -357,7 +357,7 @@ inline double smearDelayMs(double amount) noexcept RM_NONBLOCKING {
     return a * total * (1.0 - k * k) / (1.0 + k * k);
 }
 // The slowest band's delay through the diffuser, M(1 + k) / (1 - k) a stage: the longest a repeat can take.
-inline double smearSlowestDelayMs(double amount) noexcept RM_NONBLOCKING {
+inline double smearSlowestDelayMs(double amount) noexcept HBA_NONBLOCKING {
     const double a = std::isfinite(amount) ? std::clamp(amount, 0.0, 1.0) : 0.0;
     const double k = smearCoef(a);
     double total = 0.0;
@@ -367,14 +367,14 @@ inline double smearSlowestDelayMs(double amount) noexcept RM_NONBLOCKING {
 }
 
 // Equal-power dry/wet mix law: exact 1/0 at mix=0, exact 0/1 at mix=1, zero mid-mix dip.
-inline std::pair<double, double> mixGains(double mix) noexcept RM_NONBLOCKING {
+inline std::pair<double, double> mixGains(double mix) noexcept HBA_NONBLOCKING {
     const double m = std::isfinite(mix) ? std::clamp(mix, 0.0, 1.0) : 0.36;
     const double angle = 0.5 * hba::dsp::kPi * m;
     return {std::cos(angle), std::sin(angle)};
 }
 
 // Map normalized Drive [0..1] to WDF tape excitation drive [0.35..3.8].
-inline double tapeExcitationDrive(double drive01) noexcept RM_NONBLOCKING {
+inline double tapeExcitationDrive(double drive01) noexcept HBA_NONBLOCKING {
     const double d = std::isfinite(drive01) ? std::clamp(drive01, 0.0, 1.0) : 0.38;
     return 0.35 + 3.45 * d * (0.65 + 0.35 * d);
 }
@@ -384,7 +384,7 @@ inline double tapeExcitationDrive(double drive01) noexcept RM_NONBLOCKING {
 inline constexpr double kHeadFieldPerInput = 1.484;
 
 // The Drive at which a full-scale sine reaches field `hAmp` on the B-H picture: the inverse of its loop's reach.
-inline double driveForFieldReach(double hAmp) noexcept RM_NONBLOCKING {
+inline double driveForFieldReach(double hAmp) noexcept HBA_NONBLOCKING {
     const double exc = (std::isfinite(hAmp) ? hAmp : 0.0) / kHeadFieldPerInput;
     const double a = 3.45 * 0.35, b = 3.45 * 0.65, c = 0.35 - exc;
     if (c >= 0.0)
@@ -417,7 +417,7 @@ inline double tapeToneMagnitude(double hz, TapeSpeed speed, double headBump01, d
 
 // The share of the anhysteretic, ideally AC-biased curve in what each formulation records; the rest is the raw
 // hysteresis. Worn tape is badly biased.
-inline constexpr double biasShare(TapeFormulation f) noexcept RM_NONBLOCKING {
+inline constexpr double biasShare(TapeFormulation f) noexcept HBA_NONBLOCKING {
     switch (f) {
     case TapeFormulation::ferric:
         return 0.80;
@@ -434,12 +434,12 @@ inline constexpr double biasShare(TapeFormulation f) noexcept RM_NONBLOCKING {
 // The DC offset of the field from Tape Bias, and the field a full-scale sine reaches at full Drive and Bias: the
 // B-H picture's fixed H axis, so the loop grows and leans on a grid that never moves.
 inline constexpr double kBiasFieldMax = 0.45;
-inline double biasField(double bias01) noexcept RM_NONBLOCKING {
+inline double biasField(double bias01) noexcept HBA_NONBLOCKING {
     return std::clamp(std::isfinite(bias01) ? bias01 : 0.0, -1.0, 1.0) * kBiasFieldMax;
 }
 inline constexpr double kBhFieldMax = kHeadFieldPerInput * 3.8 + kBiasFieldMax;
 // How far a full-scale 1 kHz sine drives the field at Drive: the B-H loop's reach either side of its bias.
-inline double fieldReach(double drive01) noexcept RM_NONBLOCKING {
+inline double fieldReach(double drive01) noexcept HBA_NONBLOCKING {
     return tapeExcitationDrive(drive01) * kHeadFieldPerInput;
 }
 

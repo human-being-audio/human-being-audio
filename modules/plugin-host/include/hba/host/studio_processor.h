@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What every studio plug-in's processor answers alike, so the product's own processor holds only what is its own:
+// its audio, buses, latency, tail and what its session holds. A product's processor derives from
+// StudioProcessor<itself>, keeps `programs` (hba::host::HostPrograms) public, and answers midiLearn() with the
+// hba::host::MidiLearn it owns.
+//
+// - The plug-in is named as studio.json names the product (JUCE's PRODUCT_NAME is the same), has an editor, and takes
+//   MIDI and sends none: a product that sends MIDI answers producesMidi() itself.
+// - The host's program list is the factory presets (hba/host/host_programs.h), which a host cannot rename.
+// - The session is the state tree with the MIDI learn table, as XML: writeSession() stores one; readSession() reads
+//   back one this product wrote, as a tree, and an invalid tree for anything else.
+//
+// Nothing here runs on the audio thread, and none of it adds a call to the audio path.
+#pragma once
+
+#include <hba/host/host_programs.h>
+#include <hba/host/midi_learn.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <studio/Product.h>
+
+namespace hba::host {
+
+template <typename Product> class StudioProcessor : public juce::AudioProcessor, public MidiLearnHost {
+  public:
+    const juce::String getName() const override { return juce::String::fromUTF8(hba::product::name); }
+    bool hasEditor() const override { return true; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    void releaseResources() override {}
+
+    int getNumPrograms() override { return product().programs.count(); }
+    int getCurrentProgram() override { return product().programs.current(); }
+    void setCurrentProgram(int index) override { product().programs.select(index); }
+    const juce::String getProgramName(int index) override { return product().programs.name(index); }
+    void changeProgramName(int, const juce::String&) override {}
+
+  protected:
+    using juce::AudioProcessor::AudioProcessor;
+
+    void writeSession(juce::ValueTree session, juce::MemoryBlock& destination) {
+        midiLearn().save(session);
+        if (const auto xml = session.createXml())
+            copyXmlToBinary(*xml, destination);
+    }
+
+    juce::ValueTree readSession(const void* data, int size) const {
+        if (data == nullptr || size <= 0)
+            return {};
+        const auto xml = getXmlFromBinary(data, size);
+        if (xml == nullptr || !xml->hasTagName(static_cast<const Product&>(*this).state.state.getType()))
+            return {};
+        return juce::ValueTree::fromXml(*xml);
+    }
+
+  private:
+    Product& product() noexcept { return static_cast<Product&>(*this); }
+};
+
+} // namespace hba::host

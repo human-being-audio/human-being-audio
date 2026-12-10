@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Everything the interface knows about the outside world. The plugin implements it over JUCE; the off-screen
-// harness implements it with the real engine playing. On top of Datum's own typed interface it is the studio
-// kit's model (hba/kit/model.h), implemented once here by forwarding (ui/src/kit_model.cpp).
+// harness implements it with the real engine playing. It is the studio kit's model over Datum's tables
+// (hba/kit/typed_model.h).
 #pragma once
 
-#include <hba/kit/model.h>
+#include <hba/kit/typed_model.h>
 
 #include "dt/hit.h"
 #include "dt/modulation.h"
 #include "dt/modulators.h"
+#include "dt/param_help.h"
 #include "dt/params.h"
 #include "dt/pattern.h"
 #include "dt/telemetry.h"
@@ -16,10 +17,12 @@
 #include <hba/dsp/envelope_curve.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace dt::ui {
@@ -30,39 +33,23 @@ enum class ExportState : std::uint8_t { idle, rendering, ready, failed };
 // What the drag-out corners hand the host: one hit (the stage's corner) or the pattern's loop (Compose's).
 enum class ExportKind : std::uint8_t { hit, loop };
 
-class Model : public hba::kit::Model {
+// What the studio kit reads of Datum beyond its tables (hba/kit/typed_model.h).
+struct Kit {
+    using Matrix = dt::Matrix;
+    using Params = dt::Params;
+    static constexpr auto& help = kParamHelp;
+    static constexpr int macros = kMacroCount;
+    // The tags drawn after a control's label and on the source strip.
+    static constexpr std::array<std::string_view, kModSourceCount> tags{
+        "", "Env 1", "Env 2", "LFO", "Vel", "Note", "Rnd", "M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8",
+    };
+    static void engrave(const hba::kit::Engrave<ParamId>& engrave);
+};
+
+class Model : public hba::kit::TypedModel<Model, Kit> {
   public:
     ~Model() override = default;
-    using hba::kit::Model::begin;
-    using hba::kit::Model::beginJoined;
-    using hba::kit::Model::beginNudge;
-    using hba::kit::Model::beginPair;
-    using hba::kit::Model::end;
-    using hba::kit::Model::endPair;
-    using hba::kit::Model::format;
-    using hba::kit::Model::get;
-    using hba::kit::Model::param;
-    using hba::kit::Model::set;
 
-    virtual float get(ParamId id) const = 0;
-    virtual void begin(ParamId id) = 0;
-    // A discrete step (wheel notch, arrow key): a burst on one control is one undo step.
-    virtual void beginNudge(ParamId id) { begin(id); }
-    // A second parameter's gesture inside an edit already begun: no undo step of its own.
-    virtual void beginJoined(ParamId id) { begin(id); }
-    virtual void beginPair(ParamId a, ParamId b) {
-        begin(a);
-        beginJoined(b);
-    }
-    virtual void set(ParamId id, float real) = 0;
-    virtual void end(ParamId id) = 0;
-    virtual void endPair(ParamId a, ParamId b) {
-        end(a);
-        end(b);
-    }
-
-    virtual ModRoute modRoute(int slot) const = 0;
-    virtual void setModRoute(int slot, const ModRoute& route) = 0;
     virtual hba::dsp::Curve modCurve(int modulator) const = 0;
     virtual void setModCurve(int modulator, const hba::dsp::Curve& curve) = 0;
 
@@ -128,31 +115,10 @@ class Model : public hba::kit::Model {
     // gesture. Call it before beginning that parameter's gesture.
     std::function<void(ParamId)> settle;
 
-    int paramCount() const final { return static_cast<int>(kParamCount); }
-    const hba::kit::ParamInfo& param(int id) const final;
-    float get(int id) const final { return get(static_cast<ParamId>(id)); }
-    void begin(int id) final { begin(static_cast<ParamId>(id)); }
-    void beginNudge(int id) final { beginNudge(static_cast<ParamId>(id)); }
-    void beginJoined(int id) final { beginJoined(static_cast<ParamId>(id)); }
-    void beginPair(int a, int b) final { beginPair(static_cast<ParamId>(a), static_cast<ParamId>(b)); }
-    void set(int id, float real) final { set(static_cast<ParamId>(id), real); }
-    void end(int id) final { end(static_cast<ParamId>(id)); }
-    void endPair(int a, int b) final { endPair(static_cast<ParamId>(a), static_cast<ParamId>(b)); }
-    std::string format(int id, float real) const final;
-    std::optional<float> parse(int id, std::string_view text) const final;
-    int sourceCount() const final { return kModSourceCount; }
-    hba::kit::SourceInfo source(int s) const final;
-    bool sourceLevel(int s, float& value) const final;
-    float reach(int param) const final;
     std::string_view destGroup(int param) const final;
     std::vector<std::string> destGroupOrder() const final;
-    int routeSlots() const final { return kModSlotCount; }
-    hba::kit::Route route(int slot) const final;
-    void setRoute(int slot, const hba::kit::Route& route) final;
     bool sounding() const final { return visuals().sounding; }
-    int macroCount() const final { return kMacroCount; }
-    int macroParam(int k) const final { return static_cast<int>(dt::macroParam(k)); }
-    int macroSource(int k) const final { return static_cast<int>(dt::macroSource(k)); }
+    // The envelopes and the LFO, each a drawn curve.
     int curveCount() const final { return kModulatorCount; }
     std::string curveName(int index) const final;
     hba::dsp::Curve curve(int index) const final { return modCurve(index); }
@@ -161,10 +127,8 @@ class Model : public hba::kit::Model {
     void playCurve(int index) final;
     float curvePhase(int index) const final;
 
-    bool reportsPlayed(int id) const final { return modDestFor(static_cast<ParamId>(id)).has_value(); }
-    float played(int id) final;
-    // Where a parameter is being played now (its routes applied), for live marks.
-    float effective(ParamId id) { return played(static_cast<int>(id)); }
+    float reportedSource(int s) const { return visuals().source[static_cast<std::size_t>(s)]; }
+    float reportedPlayed(ParamId id) const { return visuals().played[static_cast<std::size_t>(id)]; }
 };
 
 } // namespace dt::ui

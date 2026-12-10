@@ -156,7 +156,7 @@ void PluginModel::resample() {
     request.note = performance.note;
     request.bpm = performance.bpm;
     request.sampleRate = processor_.getSampleRate() > 0.0 ? processor_.getSampleRate() : 48000.0;
-    processor_.resampler.start(request, toJuce(processor_.presets.currentName()));
+    processor_.resampler.start(request, hba::host::toJuce(processor_.presets.currentName()));
 }
 
 // A real file URL on the pasteboard, which is what hosts accept as a sample.

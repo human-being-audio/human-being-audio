@@ -157,16 +157,16 @@ ModRoutes defaultRoutes(float velToPunch = kDefaultVelToPunch) noexcept;
 MacroNames defaultMacroNames();
 
 // What a route sends its destination for `sources`: its source through its map, times its amount.
-inline double routeSend(const ModRoute& route, const ModSourceValues& sources) noexcept DT_NONBLOCKING {
+inline double routeSend(const ModRoute& route, const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
     return hba::core::routeSend(route, sources, kModSources);
 }
 
 // Every destination's route sum for `sources`, each route's send in `sends`.
 inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources,
-                            Matrix::Sends& sends) noexcept DT_NONBLOCKING {
+                            Matrix::Sends& sends) noexcept HBA_NONBLOCKING {
     return Matrix::sums(routes, sources, sends);
 }
-inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources) noexcept DT_NONBLOCKING {
+inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
     return Matrix::sums(routes, sources);
 }
 

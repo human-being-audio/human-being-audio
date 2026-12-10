@@ -4,8 +4,9 @@
 #pragma once
 
 #include "hl/filter_law.h"
-#include "hl/nonblocking.h"
 #include "hl/shaper_law.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -14,7 +15,7 @@
 namespace hl {
 
 // Smooth unit-slope saturator: tanh(a * x) / a -> exact slope 1.0 at x = 0, gentle limiting at large signals.
-inline double unitTanh(double x, double a) noexcept HL_NONBLOCKING {
+inline double unitTanh(double x, double a) noexcept HBA_NONBLOCKING {
     if (a <= 1.0e-5)
         return x;
     return std::tanh(a * x) / a;
@@ -22,7 +23,7 @@ inline double unitTanh(double x, double a) noexcept HL_NONBLOCKING {
 
 // Smooth unit-slope sine-in-feedback nonlinearity: sin(b * clamp(x)) / b.
 // Exact slope 1.0 at x = 0; at musical signal levels produces singing vocal/liquid harmonic overtones.
-inline double unitSineFb(double x, double b) noexcept HL_NONBLOCKING {
+inline double unitSineFb(double x, double b) noexcept HBA_NONBLOCKING {
     if (b <= 1.0e-5)
         return x;
     const double limit = 2.2 / b; // Allows gentle fold past peak without blowing up.
@@ -51,7 +52,7 @@ struct HalideFilter {
     double lastCombSr = -1.0;
     double cachedCombDamp = 0.0;
 
-    void bindCombBuffer(float* buf, int size) noexcept HL_NONBLOCKING {
+    void bindCombBuffer(float* buf, int size) noexcept HBA_NONBLOCKING {
         combBuf = buf;
         combSize = size;
         combMask = (size > 0) ? (size - 1) : 0;
@@ -60,7 +61,7 @@ struct HalideFilter {
         combDirty = false;
     }
 
-    void reset() noexcept HL_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         s.fill(0.0);
         // Only zero the comb buffer when a Comb model actually wrote to it; non-comb noteOn clears just 48 bytes.
         if (combDirty && combBuf != nullptr && combSize > 0) {
@@ -72,14 +73,14 @@ struct HalideFilter {
         combLp = 0.0;
     }
 
-    void softResetIfModelChanged(FilterModel m) noexcept HL_NONBLOCKING {
+    void softResetIfModelChanged(FilterModel m) noexcept HBA_NONBLOCKING {
         if (m != lastModel) {
             reset();
             lastModel = m;
         }
     }
 
-    double gFor(double cutoffHz, double sampleRate) noexcept HL_NONBLOCKING {
+    double gFor(double cutoffHz, double sampleRate) noexcept HBA_NONBLOCKING {
         if (cutoffHz != lastCutoff || sampleRate != lastSr) {
             lastCutoff = cutoffHz;
             lastSr = sampleRate;
@@ -88,7 +89,7 @@ struct HalideFilter {
         return cachedG;
     }
 
-    double combDampFor(double shape, double sampleRate) noexcept HL_NONBLOCKING {
+    double combDampFor(double shape, double sampleRate) noexcept HBA_NONBLOCKING {
         if (shape != lastCombShape || sampleRate != lastCombSr) {
             lastCombShape = shape;
             lastCombSr = sampleRate;
@@ -97,7 +98,7 @@ struct HalideFilter {
         return cachedCombDamp;
     }
 
-    double process(const FilterSpec& spec, double sampleRate, double x) noexcept HL_NONBLOCKING {
+    double process(const FilterSpec& spec, double sampleRate, double x) noexcept HBA_NONBLOCKING {
         softResetIfModelChanged(spec.model);
         if (spec.model == FilterModel::bypass)
             return x;
@@ -290,12 +291,12 @@ struct DualFilterChannel {
     AdaaShaper shaper;
     double crossState = 0.0;
 
-    void bindCombBuffers(float* buf1, float* buf2, int size) noexcept HL_NONBLOCKING {
+    void bindCombBuffers(float* buf1, float* buf2, int size) noexcept HBA_NONBLOCKING {
         f1.bindCombBuffer(buf1, size);
         f2.bindCombBuffer(buf2, size);
     }
 
-    void reset() noexcept HL_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         f1.reset();
         f2.reset();
         shaper.reset();
@@ -304,7 +305,7 @@ struct DualFilterChannel {
 
     double process(const FilterSpec& spec1, const FilterSpec& spec2, FilterRouting routing, double balance,
                    DriveMode driveMode, double driveAmt, double sampleRate, double inA,
-                   double inB) noexcept HL_NONBLOCKING {
+                   double inB) noexcept HBA_NONBLOCKING {
         const double sumIn = inA + inB;
         if (spec2.model == FilterModel::bypass) {
             f2.softResetIfModelChanged(FilterModel::bypass);

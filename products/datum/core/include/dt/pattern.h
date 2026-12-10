@@ -2,8 +2,9 @@
 // Datum 4-slot Kick Kit variations (A/B/C/D) & 16/32-step Context Sequencer data types.
 #pragma once
 
-#include "dt/nonblocking.h"
 #include "dt/params.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -36,7 +37,7 @@ struct ComposePattern {
     friend bool operator==(const ComposePattern&, const ComposePattern&) = default;
 };
 
-inline std::array<KitSlot, kKitSlots> defaultKitSlots() noexcept DT_NONBLOCKING {
+inline std::array<KitSlot, kKitSlots> defaultKitSlots() noexcept HBA_NONBLOCKING {
     return {{
         {0.0f, 1.00f, 1.00f, 1.00f, 1.00f},  // A · Main
         {1.0f, 0.72f, 0.68f, 0.80f, 0.74f},  // B · Ghost
@@ -46,7 +47,7 @@ inline std::array<KitSlot, kKitSlots> defaultKitSlots() noexcept DT_NONBLOCKING 
 }
 
 // Canonical 172 BPM Neurofunk two-step kick groove (16-step & 32-step phrasing)
-inline ComposePattern defaultComposePattern() noexcept DT_NONBLOCKING {
+inline ComposePattern defaultComposePattern() noexcept HBA_NONBLOCKING {
     ComposePattern p;
     p.slots = defaultKitSlots();
     // Bar 1: classic DnB stepper (1, 11) + tight ghost on 9
@@ -61,7 +62,7 @@ inline ComposePattern defaultComposePattern() noexcept DT_NONBLOCKING {
     return p;
 }
 
-inline void sanitizePattern(ComposePattern& p) noexcept DT_NONBLOCKING {
+inline void sanitizePattern(ComposePattern& p) noexcept HBA_NONBLOCKING {
     for (auto& sl : p.slots) {
         sl.tuneOffsetSt = std::clamp(sl.tuneOffsetSt, -12.0f, 12.0f);
         sl.lengthScale = std::clamp(sl.lengthScale, 0.35f, 2.0f);

@@ -4,9 +4,8 @@
 // 16 banks x 32 morph frames x 8 mipmaps x 512 samples (shared immutable singleton: < 2 ms per instance).
 #pragma once
 
-#include "vl/nonblocking.h"
-
 #include <hba/dsp/control.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/stft.h>
 
 #include <algorithm>
@@ -30,7 +29,7 @@ class WavetableBank {
     WavetableBank() { buildAll(); }
 
     // 4-point Cubic Hermite + morph-frame + mipmap trilinear lookup, strictly nonblocking.
-    double sample(std::size_t bank, double phase, double morph01, double phaseInc) const noexcept VL_NONBLOCKING {
+    double sample(std::size_t bank, double phase, double morph01, double phaseInc) const noexcept HBA_NONBLOCKING {
         const std::size_t b = bank < kBanks ? bank : 0u;
         double p = phase - std::floor(phase);
         if (!std::isfinite(p) || p < 0.0 || p >= 1.0)
@@ -54,7 +53,7 @@ class WavetableBank {
         const std::size_t m1 = std::min(m0 + 1u, kMips - 1u);
         const double mf = mipF - static_cast<double>(m0);
 
-        const auto readHermite = [&](std::size_t mip, std::size_t frame) noexcept VL_NONBLOCKING {
+        const auto readHermite = [&](std::size_t mip, std::size_t frame) noexcept HBA_NONBLOCKING {
             const float* tbl = framePtr(b, mip, frame);
             // Offset by +1 because tbl[0] holds sample kSize-1 and tbl[1..kSize] hold samples 0..kSize-1
             const double ym1 = static_cast<double>(tbl[i0]);
@@ -81,7 +80,7 @@ class WavetableBank {
     }
 
   private:
-    const float* framePtr(std::size_t b, std::size_t m, std::size_t f) const noexcept VL_NONBLOCKING {
+    const float* framePtr(std::size_t b, std::size_t m, std::size_t f) const noexcept HBA_NONBLOCKING {
         return data_.data() + (((b * kMips + m) * kFrames + f) * kStride);
     }
 
@@ -548,7 +547,7 @@ struct UserWavetable {
         valid = true;
     }
 
-    double sample(double phase, double morph01, double phaseInc) const noexcept VL_NONBLOCKING {
+    double sample(double phase, double morph01, double phaseInc) const noexcept HBA_NONBLOCKING {
         double p = phase - std::floor(phase);
         if (!std::isfinite(p) || p < 0.0 || p >= 1.0)
             p = 0.0;
@@ -571,7 +570,7 @@ struct UserWavetable {
         const std::size_t m1 = std::min(m0 + 1u, kMips - 1u);
         const double mf = mipF - static_cast<double>(m0);
 
-        const auto readHermite = [&](std::size_t mip, std::size_t frame) noexcept VL_NONBLOCKING {
+        const auto readHermite = [&](std::size_t mip, std::size_t frame) noexcept HBA_NONBLOCKING {
             const float* tbl = data.data() + ((mip * kFrames + frame) * kStride);
             const double ym1 = static_cast<double>(tbl[i0]);
             const double y0 = static_cast<double>(tbl[i0 + 1u]);

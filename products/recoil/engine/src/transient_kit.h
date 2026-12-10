@@ -3,11 +3,11 @@
 // Spans neuro/jungle, tech-house/dub, IDM, hip-hop, Memphis phonk, and synthwave/dreamwave.
 #pragma once
 
-#include "rc/nonblocking.h"
 #include "rc/params.h"
 #include "rc/sample.h"
 
 #include <hba/dsp/biquad.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/random.h>
 
 #include <algorithm>
@@ -34,25 +34,25 @@ class TransientKit {
         }
     }
 
-    int length() const noexcept RC_NONBLOCKING { return length_; }
+    int length() const noexcept HBA_NONBLOCKING { return length_; }
 
-    double refRms(int hitIndex) const noexcept RC_NONBLOCKING {
+    double refRms(int hitIndex) const noexcept HBA_NONBLOCKING {
         const auto idx = static_cast<std::size_t>(std::clamp(hitIndex, 0, kHitCount - 1));
         return refRms_[idx];
     }
 
-    const std::array<float, TelemetrySnapshot::kWaveBins>& wavePreview(int hitIndex) const noexcept RC_NONBLOCKING {
+    const std::array<float, TelemetrySnapshot::kWaveBins>& wavePreview(int hitIndex) const noexcept HBA_NONBLOCKING {
         const auto idx = static_cast<std::size_t>(std::clamp(hitIndex, 0, kHitCount - 1));
         return wave_[idx];
     }
 
-    const std::array<float, 8>& imprint(int hitIndex) const noexcept RC_NONBLOCKING {
+    const std::array<float, 8>& imprint(int hitIndex) const noexcept HBA_NONBLOCKING {
         const auto idx = static_cast<std::size_t>(std::clamp(hitIndex, 0, kHitCount - 1));
         return imprint_[idx];
     }
 
     // Sub-sample Catmull-Rom cubic Hermite lookup (zero-allocation, [[clang::nonblocking]]).
-    void readHermite(int hitIndex, double pos, double& outL, double& outR) const noexcept RC_NONBLOCKING {
+    void readHermite(int hitIndex, double pos, double& outL, double& outR) const noexcept HBA_NONBLOCKING {
         const auto idx = static_cast<std::size_t>(std::clamp(hitIndex, 0, kHitCount - 1));
         const auto& buf = hits_[idx];
         if (length_ < 4 || pos < 0.0 || pos >= static_cast<double>(length_ - 1)) {
@@ -66,7 +66,7 @@ class TransientKit {
         const int i2 = std::min(length_ - 1, i1 + 1);
         const int i3 = std::min(length_ - 1, i1 + 2);
 
-        const auto hermite = [t](double y0, double y1, double y2, double y3) noexcept RC_NONBLOCKING {
+        const auto hermite = [t](double y0, double y1, double y2, double y3) noexcept HBA_NONBLOCKING {
             const double c0 = y1;
             const double c1 = 0.5 * (y2 - y0);
             const double c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;

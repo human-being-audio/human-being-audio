@@ -29,8 +29,6 @@ target_sources(TractForm PRIVATE
     src/Analysis.h
     src/Matrix.cpp
     src/Matrix.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp

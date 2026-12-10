@@ -2,6 +2,7 @@
 #include "SculptStore.h"
 
 #include <hba/core/wav.h>
+#include <hba/host/audio_file_loader.h>
 #include <hba/host/preset_bank.h>
 
 #include <algorithm>
@@ -16,30 +17,18 @@ namespace {
 // to the host rate for the Giant-FFT Sculpt (res).
 bool readForSculpt(const juce::File& file, double targetSampleRate, std::vector<float>& rawL, std::vector<float>& rawR,
                    double& srcSr, std::vector<float>& resL, std::vector<float>& resR) {
-    if (!file.existsAsFile())
-        return false;
-    juce::AudioFormatManager fm;
-    fm.registerBasicFormats();
-    std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(file));
-    if (!reader || reader->lengthInSamples < 256)
+    const auto loaded = hba::host::loadAudioFile(file, {.maxFrames = kMaxGiantFftSize});
+    if (!loaded.ok() || loaded.audio.frames() < 256u)
         return false;
 
-    const int readSamples = static_cast<int>(std::min<juce::int64>(reader->lengthInSamples, kMaxGiantFftSize));
-    juce::AudioBuffer<float> raw(static_cast<int>(std::max<unsigned int>(1u, reader->numChannels)), readSamples);
-    if (!reader->read(&raw, 0, readSamples, 0, true, reader->numChannels > 1))
-        return false;
-
-    const float* rL = raw.getReadPointer(0);
-    const float* rR = raw.getNumChannels() > 1 ? raw.getReadPointer(1) : rL;
-    srcSr = reader->sampleRate > 8000.0 ? reader->sampleRate : 48000.0;
+    const int readSamples = static_cast<int>(loaded.audio.frames());
+    srcSr = loaded.audio.sampleRate;
     const double dstSr = std::max(targetSampleRate, 8000.0);
-
-    rawL.assign(static_cast<std::size_t>(readSamples), 0.0f);
-    rawR.assign(static_cast<std::size_t>(readSamples), 0.0f);
-    for (int i = 0; i < readSamples; ++i) {
-        rawL[static_cast<std::size_t>(i)] = std::isfinite(rL[i]) ? std::clamp(rL[i], -100.0f, 100.0f) : 0.0f;
-        rawR[static_cast<std::size_t>(i)] = std::isfinite(rR[i]) ? std::clamp(rR[i], -100.0f, 100.0f) : 0.0f;
-    }
+    const auto bounded = [](float x) { return std::clamp(x, -100.0f, 100.0f); };
+    rawL.resize(loaded.audio.frames());
+    rawR.resize(loaded.audio.frames());
+    std::ranges::transform(loaded.audio.channels[0], rawL.begin(), bounded);
+    std::ranges::transform(loaded.audio.channels[1], rawR.begin(), bounded);
 
     const int outLen = std::clamp(static_cast<int>(std::lround(static_cast<double>(readSamples) * dstSr / srcSr)), 512,
                                   kMaxGiantFftSize);

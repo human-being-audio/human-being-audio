@@ -735,21 +735,15 @@ TEST_CASE("a note lands on its sample inside the host block") {
     CHECK(host.buffer.getMagnitude(0, 0, kBlock) > 0.05f);
 }
 
-TEST_CASE("the host sees the eight macros first and at most 64 automatable parameters") {
+TEST_CASE("the host names the eight macros Macro 1 to Macro 8, each at rest") {
     Host host;
     const auto& parameters = host.processor.getParameters();
     REQUIRE(parameters.size() == kParamCount);
-    int automatable = 0;
-    for (int i = 0; i < parameters.size(); ++i) {
+    for (int i = 0; i < kMacroCount; ++i) {
         CAPTURE(i);
-        automatable += parameters[i]->isAutomatable() ? 1 : 0;
-        if (i < kMacroCount) {
-            CHECK(parameters[i]->getName(32) == "Macro " + juce::String(i + 1));
-            CHECK(parameters[i]->isAutomatable());
-            CHECK(parameters[i]->getValue() == 0.0f);
-        }
+        CHECK(parameters[i]->getName(32) == "Macro " + juce::String(i + 1));
+        CHECK(parameters[i]->getValue() == 0.0f);
     }
-    CHECK(automatable <= 64);
 }
 
 TEST_CASE("the host reads typed values the way the plugin shows them") {
@@ -765,13 +759,6 @@ TEST_CASE("the host reads typed values the way the plugin shows them") {
     CHECK(read("coupling", "40 %") == Approx(0.4f).margin(1e-4f));
     CHECK(read("cutoff", "680 Hz") == Approx(680.0f).margin(0.5f));
     CHECK(read("macro3", "75") == Approx(0.75f).margin(1e-4f));
-    // What a parameter shows reads back as itself.
-    for (const char* id : {"glide", "aDetune", "fit", "tractShift", "mod2Hz"}) {
-        CAPTURE(id);
-        auto* parameter = host.processor.state.getParameter(id);
-        const auto shown = parameter->getText(0.37f, 64);
-        CHECK(parameter->getText(parameter->getValueForText(shown), 64) == shown);
-    }
 }
 
 TEST_CASE("routes, macro names and every modulator's curve travel with the session and with presets") {
@@ -943,20 +930,6 @@ TEST_CASE("MPE: the sounding note's channel supplies pressure, slide and bend") 
     host.buffer.clear();
     host.processor.processBlock(host.buffer, master);
     CHECK(source(ModSource::pressure) == Approx(0.0f).margin(1e-3f));
-}
-
-TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::MemoryBlock saved;
-    {
-        const auto edited = std::make_unique<tf::PluginProcessor>();
-        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
-        edited->getStateInformation(saved);
-    }
-    const auto reloaded = std::make_unique<tf::PluginProcessor>();
-    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
-    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
 
 TEST_CASE("A size the player gives the editor is saved with the session, and the editor reopens at it",

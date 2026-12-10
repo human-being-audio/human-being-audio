@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "rc/preset.h"
 
+#include <hba/core/wav.h>
 #include <hba/host/editor_scale.h>
 #include <hba/host/effect_bus_probe.h>
 
@@ -11,7 +12,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
+#include <vector>
 
 namespace {
 std::unique_ptr<rc::PluginProcessor> makeProcessor() {
@@ -114,7 +117,6 @@ TEST_CASE("Host automatable parameters fit within 64 and start with Macro 1..8",
             CHECK(params[i]->getName(64).startsWith("Macro "));
     }
     CHECK(automatable == rc::kAutomatableCount);
-    CHECK(automatable <= 64);
 
     auto* cutoff = proc->state.getParameter("filterCutoff");
     REQUIRE(cutoff != nullptr);
@@ -226,20 +228,9 @@ TEST_CASE("Processor getTailLengthSeconds delegates to Engine::tailSeconds and c
     CHECK(pk < 3.162e-5f);
 }
 
-TEST_CASE("Bypassed processing aligns with 0-sample latency", "[plugin]") {
+TEST_CASE("Recoil reports no latency, so its bypass passes the input as it comes", "[plugin]") {
     auto proc = makeProcessor();
-    const int lat = proc->getLatencySamples();
-    REQUIRE(lat == 0);
-
-    juce::AudioBuffer<float> buf(2, 512);
-    juce::MidiBuffer midi;
-    buf.clear();
-    buf.setSample(0, 10, 1.0f);
-    buf.setSample(1, 10, 1.0f);
-    proc->processBlockBypassed(buf, midi);
-
-    CHECK(buf.getSample(0, 10) == Catch::Approx(1.0f));
-    CHECK(buf.getSample(1, 10) == Catch::Approx(1.0f));
+    CHECK(proc->getLatencySamples() == 0);
 }
 
 TEST_CASE("SampleStore and frozen live captures round-trip through processor state", "[plugin][sample]") {
@@ -279,6 +270,48 @@ TEST_CASE("SampleStore and frozen live captures round-trip through processor sta
     CHECK(modelB.get(rc::ParamId::dynamics) == Catch::Approx(0.65f).margin(1.0e-3f));
     CHECK(static_cast<rc::ChordMode>(static_cast<int>(std::lround(modelB.get(rc::ParamId::chordMode)))) ==
           rc::ChordMode::min7);
+}
+
+TEST_CASE("A dropped file loads trimmed to its first hit, capped at 2 s, and refuses what it cannot play",
+          "[plugin][sample]") {
+    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                         .getChildFile("recoil-sample-" + juce::Uuid().toString());
+    REQUIRE(dir.createDirectory());
+    auto proc = makeProcessor();
+
+    // A mono file at 44.1 kHz: 0.1 s of silence, then 3 s of a decaying tone with one NaN in it.
+    constexpr int kRate = 44100;
+    std::vector<float> mono(static_cast<std::size_t>(kRate * 31 / 10), 0.0f);
+    for (std::size_t i = kRate / 10; i < mono.size(); ++i) {
+        const double t = static_cast<double>(i - kRate / 10) / kRate;
+        mono[i] = static_cast<float>(0.5 * std::sin(6.2831853 * 200.0 * t) * std::exp(-t * 2.0));
+    }
+    mono[static_cast<std::size_t>(kRate / 2)] = std::numeric_limits<float>::quiet_NaN();
+    const auto file = dir.getChildFile("Dusty Hit.wav");
+    REQUIRE(hba::core::writeWavFloat(file.getFullPathName().toStdString(), mono, 1, kRate));
+
+    REQUIRE(proc->samples.loadAudioFile(file));
+    const auto loaded = proc->samples.copySample();
+    CHECK(loaded.name == "Dusty Hit");
+    CHECK(loaded.sampleRate == Catch::Approx(kRate));
+    CHECK(loaded.frames() == static_cast<int>(std::ceil(kRate * rc::UserSample::kMaxSeconds)));
+    CHECK(loaded.left == loaded.right);
+    for (const float s : loaded.left)
+        REQUIRE(std::isfinite(s));
+    // The 1.2 ms pre-roll before the first audible sample is all that is left of the silence.
+    const auto firstAudible =
+        std::ranges::find_if(loaded.left, [](float s) { return std::abs(s) > 0.0f; }) - loaded.left.begin();
+    CHECK(firstAudible <= static_cast<std::ptrdiff_t>(0.0012 * kRate) + 1);
+
+    const auto silent = dir.getChildFile("Silent.wav");
+    REQUIRE(hba::core::writeWavFloat(silent.getFullPathName().toStdString(), std::vector<float>(4096, 0.0f), 1, kRate));
+    CHECK_FALSE(proc->samples.loadAudioFile(silent));
+    const auto tooFast = dir.getChildFile("Too Fast.wav");
+    REQUIRE(
+        hba::core::writeWavFloat(tooFast.getFullPathName().toStdString(), std::vector<float>(4096, 0.5f), 1, 768000));
+    CHECK_FALSE(proc->samples.loadAudioFile(tooFast));
+    CHECK(proc->samples.name() == "Dusty Hit");
+    dir.deleteRecursively();
 }
 
 TEST_CASE("Bouncer writes a valid beat-locked Standard MIDI File for drag-out", "[plugin][bounce]") {

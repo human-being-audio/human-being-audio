@@ -11,13 +11,13 @@
 namespace cr {
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-                         .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "Crestline", makeParameterLayout()),
+    : StudioProcessor(BusesProperties()
+                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
+      state(*this, nullptr, "Crestline", hba::host::makeParameterLayout(kParams)),
       curves(state, defaultModCurves(), juce::Identifier("CrestlineModCurves"), true), modulation(state),
-      presets(state, curves, modulation), values_(state) {
+      presets(state, curves, modulation), values_(state, kParams) {
     syncReportedLatency();
     if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
         startTimerHz(30);
@@ -201,17 +201,13 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto tree = state.copyState();
-    learn_.save(tree);
-    if (const auto xml = tree.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
+    auto session = readSession(data, size);
+    if (!session.isValid())
         return;
-    auto session = juce::ValueTree::fromXml(*xml);
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();

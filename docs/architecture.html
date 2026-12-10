@@ -17,13 +17,21 @@
     Human Being Audio — Code-System Architecture Infodiagram
     ========================================================
     Self-contained offline documentation artifact (zero external requests, zero CDN dependencies).
-    Snapshot baseline: 2026-12-09 (22 products, 335,002 product C++ LOC, 43,058 shared-module LOC).
+    Measured 2026-12-10 at commit adf286cd (22 products, 314,158 product C++ LOC, 48,447 shared-module LOC).
 
     MAINTAINABILITY GUIDE:
     - Dynamic tables, charts, inspector details, overlap cards, abstraction roadmap, glossary, and the
       22-product adoption matrix all render from the single structured `ARCHITECTURE` object inside the
-      bottom <script>.
-    - When a new product ships or a shared primitive reaches 22/22 adoption, update `ARCHITECTURE` once.
+      bottom <script>. The hero figures and the SVG diagrams carry their own copies of the counts.
+    - When a new product ships or a shared primitive reaches 22/22 adoption, update `ARCHITECTURE` and those copies.
+    - How the figures are measured:
+      product LOC = `wc -l` of *.h, *.cpp, *.hpp, *.c, *.mm under products/ (third_party and libs excluded);
+      shared-module LOC = `wc -l` of every file under modules/ except the .ttf fonts;
+      module LOC = `wc -l` of a target's headers and sources; parameters = rows of products/*/docs/parameters.json;
+      duplication = per file group, lines normalised (whitespace collapsed, product namespaces such as ap:: made
+      one token), blank, comment and lone-brace lines dropped; "dup" counts lines that occur in 3 or more products,
+      "%" is dup over the remaining lines, "peak pair" the highest difflib ratio between two products' files;
+      adoption = products whose sources or CMakeLists name the primitive.
     - All color tokens follow Human Being Audio's cool graphite-violet neutral axis (hue 275) with
       semantic layer hues and light-dark() support.
   -->
@@ -1302,9 +1310,9 @@
         <h1>How the Human Being Audio plugin system works</h1>
         <p>
           A code-level map of the monorepo for engineers of any language background: how 22 cross-platform
-          audio instruments and effects share 5 core libraries, isolate hard real-time audio from GPU graphics
-          and DAW hosts, where duplicated code and split seams live today, and which new shared primitives yield
-          the highest leverage.
+          audio instruments and effects share 4 shared module directories, isolate hard real-time audio from GPU
+          graphics and DAW hosts, where duplicated code and split seams remain, and which shared primitives carry
+          the most leverage.
         </p>
       </div>
 
@@ -1312,8 +1320,8 @@
         <div class="schematic-bar">
           <div class="schematic-specs">
             <span><strong>22</strong> plugins (+1 companion)</span>
-            <span><strong>335,002</strong> product C++ LOC</span>
-            <span><strong>43,058</strong> shared module LOC</span>
+            <span><strong>314,158</strong> product C++ LOC</span>
+            <span><strong>48,447</strong> shared module LOC</span>
             <span><strong>2,556</strong> parameters</span>
             <span><strong>3</strong> OS / <strong>4</strong> formats</span>
           </div>
@@ -1332,7 +1340,7 @@
         <div class="svg-stage">
           <svg id="system-svg" viewBox="0 0 1120 510" role="img" aria-labelledby="sys-svg-title sys-svg-desc">
             <title id="sys-svg-title">Human Being Audio full system architecture schematic</title>
-            <desc id="sys-svg-desc">Interactive schematic connecting the DAW Host formats, a plugin's 4-layer stack (core, engine, plugin host adapter, GPU UI), the 5 shared C++ modules, third-party dependencies, and the studio.json build, verification, and website factory. Click any block to inspect its role and files.</desc>
+            <desc id="sys-svg-desc">Interactive schematic connecting the DAW Host formats, a plugin's 4-layer stack (core, engine, plugin host adapter, GPU UI), the shared C++ modules, third-party dependencies, and the studio.json build, verification, and website factory. Click any block to inspect its role and files.</desc>
             <defs>
               <marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="#6b7494"/>
@@ -1390,9 +1398,9 @@
             <!-- Tier headers on top of wires with clean CAD halo -->
             <g fill="#8b92ae" font-size="11" font-family="ui-monospace,monospace" font-weight="600" stroke="#141724" stroke-width="5" paint-order="stroke" stroke-linejoin="round">
               <text x="28" y="34">TIER 1 · DAW HOST &amp; OS RUNTIME (macOS Metal · Windows D3D11 · Linux Vulkan)</text>
-              <text x="28" y="132">TIER 2 · INSIDE EACH OF THE 22 PRODUCTS (products/&lt;slug&gt;/ · 335,002 C++ LOC)</text>
+              <text x="28" y="132">TIER 2 · INSIDE EACH OF THE 22 PRODUCTS (products/&lt;slug&gt;/ · 314,158 C++ LOC)</text>
               <text x="734" y="132">SOFTWARE FACTORY &amp; CATALOGUE</text>
-              <text x="28" y="300">TIER 3 · FIVE SHARED STUDIO MODULES (modules/ · GPL-3.0+ · 43,058 LOC)</text>
+              <text x="28" y="300">TIER 3 · SHARED STUDIO MODULES (modules/ · GPL-3.0+ · 48,447 LOC)</text>
               <text x="28" y="418">TIER 4 · PINNED THIRD-PARTY SUBSTRATE (SHA-256 tarballs via CPM — zero git clones)</text>
             </g>
 
@@ -1409,7 +1417,7 @@
               <rect class="node-box" x="28" y="146" width="248" height="86" rx="6" fill="#1e1930" stroke="#c084fc" stroke-width="1.3"/>
               <text x="42" y="167" fill="#f0f2f8" font-size="12.5" font-weight="700">plugin/ · Host Bridge</text>
               <text x="42" y="185" fill="#c7b5e3" font-size="10.5" font-family="ui-monospace,monospace">PluginProcessor · PluginModel</text>
-              <text x="42" y="201" fill="#c7b5e3" font-size="10.5" font-family="ui-monospace,monospace">PluginEditor · Presets · Analysis</text>
+              <text x="42" y="201" fill="#c7b5e3" font-size="10.5" font-family="ui-monospace,monospace">on Studio* bases · Presets</text>
               <text x="42" y="220" fill="#9da4be" font-size="10">Owns APVTS, Undo/A-B History, MIDI Learn</text>
             </g>
 
@@ -1425,7 +1433,7 @@
               <rect class="node-box" x="478" y="146" width="212" height="86" rx="6" fill="#142038" stroke="#60a5fa" stroke-width="1.3"/>
               <text x="490" y="167" fill="#f0f2f8" font-size="12.5" font-weight="700">ui/ · GPU Interface</text>
               <text x="490" y="185" fill="#9bc5fb" font-size="10.5" font-family="ui-monospace,monospace">Zero JUCE · Visage SDF</text>
-              <text x="490" y="201" fill="#9bc5fb" font-size="10.5" font-family="ui-monospace,monospace">ui::Model → kit::Model</text>
+              <text x="490" y="201" fill="#9bc5fb" font-size="10.5" font-family="ui-monospace,monospace">ui::Model on kit::TypedModel</text>
               <text x="490" y="220" fill="#9da4be" font-size="10">Runs in DAW or off-screen test</text>
             </g>
 
@@ -1438,36 +1446,36 @@
             <g class="svg-node" data-node="mod-dsp" tabindex="0" role="button" aria-label="Inspect hba_dsp shared module">
               <rect class="node-box" x="28" y="312" width="114" height="56" rx="6" fill="#102528" stroke="#2dd4bf" stroke-width="1.3"/>
               <text x="37" y="333" fill="#f0f2f8" font-size="12" font-weight="700">hba_dsp</text>
-              <text x="37" y="349" fill="#89e5d7" font-size="9.2" font-family="ui-monospace,monospace">41 hdrs · 10.4k L</text>
+              <text x="37" y="349" fill="#89e5d7" font-size="9.2" font-family="ui-monospace,monospace">44 hdrs · 10.5k L</text>
               <text x="37" y="362" fill="#9da4be" font-size="9.5">Header-only DSP</text>
             </g>
 
             <g class="svg-node" data-node="mod-core" tabindex="0" role="button" aria-label="Inspect hba_core shared module">
               <rect class="node-box" x="154" y="312" width="116" height="56" rx="6" fill="#292112" stroke="#fbbf24" stroke-width="1.3"/>
               <text x="163" y="333" fill="#f0f2f8" font-size="12" font-weight="700">hba_core</text>
-              <text x="163" y="349" fill="#fbd36b" font-size="9.2" font-family="ui-monospace,monospace">17 hdrs · 2.7k L</text>
-              <text x="163" y="362" fill="#9da4be" font-size="9.5">Models &amp; codecs</text>
+              <text x="163" y="349" fill="#fbd36b" font-size="9.2" font-family="ui-monospace,monospace">21 hdrs · 3.7k L</text>
+              <text x="163" y="362" fill="#9da4be" font-size="9.5">Models, codecs, History</text>
             </g>
 
             <g class="svg-node" data-node="mod-ui" tabindex="0" role="button" aria-label="Inspect hba_visage_ui and hba_studio_kit modules">
               <rect class="node-box" x="282" y="312" width="144" height="56" rx="6" fill="#142038" stroke="#60a5fa" stroke-width="1.3"/>
               <text x="292" y="333" fill="#f0f2f8" font-size="12" font-weight="700">visage-ui + kit</text>
-              <text x="292" y="349" fill="#9bc5fb" font-size="9.2" font-family="ui-monospace,monospace">33 hdrs · 14.5k L</text>
+              <text x="292" y="349" fill="#9bc5fb" font-size="9.2" font-family="ui-monospace,monospace">37 hdrs · 15.4k L</text>
               <text x="292" y="362" fill="#9da4be" font-size="9.5">Controls, graphs, shell</text>
             </g>
 
             <g class="svg-node" data-node="mod-host" tabindex="0" role="button" aria-label="Inspect hba_plugin_host shared module">
               <rect class="node-box" x="438" y="312" width="136" height="56" rx="6" fill="#1e1930" stroke="#c084fc" stroke-width="1.3"/>
               <text x="448" y="333" fill="#f0f2f8" font-size="12" font-weight="700">plugin-host</text>
-              <text x="448" y="349" fill="#d8b4fe" font-size="9.2" font-family="ui-monospace,monospace">36 hdrs · 5.0k L</text>
+              <text x="448" y="349" fill="#d8b4fe" font-size="9.2" font-family="ui-monospace,monospace">42 hdrs · 6.3k L</text>
               <text x="448" y="362" fill="#9da4be" font-size="9.5">Threads, presets, host</text>
             </g>
 
-            <g class="svg-node" data-node="mod-studio" tabindex="0" role="button" aria-label="Inspect hba_studio_ui module">
+            <g class="svg-node" data-node="mod-studio" tabindex="0" role="button" aria-label="Inspect the generated hba_studio_ui target">
               <rect class="node-box" x="586" y="312" width="104" height="56" rx="6" fill="#1e1930" stroke="#c084fc" stroke-width="1.3" stroke-dasharray="4 3"/>
-              <text x="594" y="333" fill="#f0f2f8" font-size="11.5" font-weight="700">studio-ui</text>
-              <text x="594" y="349" fill="#d8b4fe" font-size="9.2" font-family="ui-monospace,monospace">3 files · 329 L</text>
-              <text x="594" y="362" fill="#9da4be" font-size="9.5">History &amp; About</text>
+              <text x="594" y="333" fill="#f0f2f8" font-size="11.5" font-weight="700">studio_ui</text>
+              <text x="594" y="349" fill="#d8b4fe" font-size="9.2" font-family="ui-monospace,monospace">generated</text>
+              <text x="594" y="362" fill="#9da4be" font-size="9.5">Product.h &amp; mark</text>
             </g>
 
             <!-- FACTORY COLUMN (right) -->
@@ -1563,7 +1571,7 @@
         <p>
           All shared code lives under <code>modules/</code> under <code>GPL-3.0-or-later</code> (so both free
           GPL products like Livecut Redux and paid AGPL products can link it cleanly). Toggle
-          <strong>Highlight layering quirks</strong> to surface real dependency anomalies found in the build graph.
+          <strong>Highlight layering quirks</strong> to surface the dependency anomaly left in the build graph.
         </p>
       </div>
 
@@ -1571,7 +1579,7 @@
         <div class="schematic-bar">
           <div class="legend-row">
             <span class="legend-item"><span class="swatch" style="background:#6b7494"></span>Declared link edge</span>
-            <span class="legend-item"><span class="swatch" style="background:var(--alert-screen)"></span>Undeclared / forward / stranded quirk</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--alert-screen)"></span>Forward-reference quirk</span>
           </div>
           <div class="seg-group" role="group" aria-label="Dependency graph mode">
             <button type="button" class="seg-btn" data-dag-mode="clean" aria-pressed="true">Standard DAG</button>
@@ -1582,7 +1590,7 @@
         <div class="svg-stage">
           <svg id="dag-svg" viewBox="0 0 1100 375" role="img" aria-labelledby="dag-title dag-desc">
             <title id="dag-title">CMake target dependency DAG across shared studio modules</title>
-            <desc id="dag-desc">Directed acyclic graph showing how HIIR, nlohmann_json, Visage, and JUCE feed hba_dsp, hba_core, hba_visage_ui, hba_studio_kit, hba_studio_ui, and hba_plugin_host into each product's SharedCode library, including highlighted undeclared or forward-referenced edges.</desc>
+            <desc id="dag-desc">Directed acyclic graph showing how HIIR, nlohmann_json, Visage, and JUCE feed hba_dsp, hba_core, hba_host_core, hba_visage_ui, hba_studio_kit, the generated hba_studio_ui, and hba_plugin_host into each product's SharedCode library, with the test-only targets beside them and the one forward-referenced edge highlighted.</desc>
             <defs>
               <marker id="dag-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
                 <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="#7d86a8"/>
@@ -1601,12 +1609,13 @@
               <path d="M 140 202 L 210 202"/>
               <path d="M 358 202 L 424 202"/>
               <path d="M 578 190 L 642 190"/>
-              <path d="M 526 94 L 526 142 L 690 142 L 690 160"/>
+              <path d="M 526 94 L 526 152 L 690 152 L 690 160"/>
               <path d="M 140 295 L 210 295"/>
               <path d="M 358 295 L 424 295"/>
               <path d="M 578 295 L 642 295"/>
-              <path d="M 578 72 L 615 72 L 615 276 L 642 276"/>
-              <path d="M 578 214 L 604 214 L 604 285 L 642 285"/>
+              <path d="M 578 72 L 615 72 L 615 121 L 642 121"/>
+              <path d="M 642 136 L 628 136 L 628 274 L 642 274"/>
+              <path d="M 718 222 L 718 262"/>
               <path d="M 796 295 L 866 295"/>
               <path d="M 796 190 L 832 190 L 832 256 L 866 256"/>
               <path d="M 796 62 L 832 62 L 832 240 L 866 240"/>
@@ -1615,12 +1624,8 @@
 
             <!-- Quirk Edges (emphasized in quirks mode) -->
             <g id="dag-quirk-edges" fill="none" stroke="#f87171" stroke-width="1.8" stroke-dasharray="5 4" opacity="0.32" marker-end="url(#dag-arr-alert)">
-              <!-- Undeclared: plugin_host_headers -> hba_studio_kit -->
-              <path d="M 718 262 L 718 224"/>
               <!-- Forward ref: plugin-host links studio_ui before hba_product() creates it -->
               <path d="M 578 308 L 642 308"/>
-              <!-- Redundant: 21/22 products link visage_ui directly beside studio_kit -->
-              <path d="M 550 160 L 550 148 L 848 148 L 848 270 L 866 270"/>
             </g>
 
             <!-- Column 1: External Deps -->
@@ -1647,7 +1652,7 @@
               <rect x="210" y="32" width="148" height="62" rx="6" fill="#102528" stroke="#2dd4bf" stroke-width="1.4"/>
               <text x="222" y="53" fill="#f0f2f8" font-size="12" font-weight="700">hba_dsp</text>
               <text x="222" y="69" fill="#89e5d7" font-size="10" font-family="ui-monospace,monospace">INTERFACE · C++20</text>
-              <text x="222" y="84" fill="#9da4be" font-size="9.5">41 headers · 10,351 L</text>
+              <text x="222" y="84" fill="#9da4be" font-size="9.5">44 headers · 10,524 L</text>
 
               <rect x="210" y="178" width="148" height="48" rx="6" fill="#142038" stroke="#60a5fa"/>
               <text x="222" y="199" fill="#f0f2f8" font-size="11.5" font-weight="700">hba_inter_fonts</text>
@@ -1662,8 +1667,8 @@
             <g>
               <rect x="424" y="32" width="154" height="62" rx="6" fill="#292112" stroke="#fbbf24" stroke-width="1.4"/>
               <text x="436" y="53" fill="#f0f2f8" font-size="12" font-weight="700">hba_core</text>
-              <text x="436" y="69" fill="#fbd36b" font-size="10" font-family="ui-monospace,monospace">INTERFACE · 17 hdrs</text>
-              <text x="436" y="84" fill="#9da4be" font-size="9.5">ModMatrix, JSON, WAV</text>
+              <text x="436" y="69" fill="#fbd36b" font-size="10" font-family="ui-monospace,monospace">INTERFACE · 21 hdrs</text>
+              <text x="436" y="84" fill="#9da4be" font-size="9.5">ModMatrix, codec, History</text>
 
               <rect x="424" y="160" width="154" height="62" rx="6" fill="#142038" stroke="#60a5fa" stroke-width="1.4"/>
               <text x="436" y="181" fill="#f0f2f8" font-size="12" font-weight="700">hba_visage_ui</text>
@@ -1672,25 +1677,29 @@
 
               <rect class="dag-quirk-box" x="424" y="264" width="154" height="62" rx="6" fill="#1e1930" stroke="#c084fc" stroke-width="1.4"/>
               <text x="436" y="285" fill="#f0f2f8" font-size="12" font-weight="700">hba_studio_ui</text>
-              <text x="436" y="301" fill="#d8b4fe" font-size="10" font-family="ui-monospace,monospace">INTERFACE (deferred)</text>
-              <text x="436" y="316" fill="#9da4be" font-size="9.5">Product.h, History, About</text>
+              <text x="436" y="301" fill="#d8b4fe" font-size="10" font-family="ui-monospace,monospace">INTERFACE (generated)</text>
+              <text x="436" y="316" fill="#9da4be" font-size="9.5">Product.h + studio mark</text>
             </g>
 
             <!-- Column 4: High-level shared targets -->
             <g>
               <rect x="642" y="38" width="154" height="48" rx="6" fill="#292112" stroke="#fbbf24" stroke-dasharray="4 3"/>
-              <text x="654" y="59" fill="#f0f2f8" font-size="11.5" font-weight="700">hba_core_testing</text>
-              <text x="654" y="75" fill="#fbd36b" font-size="9.5" font-family="ui-monospace,monospace">Tests only (renamed.h)</text>
+              <text x="654" y="59" fill="#f0f2f8" font-size="11.5" font-weight="700">hba_*_testing</text>
+              <text x="654" y="75" fill="#fbd36b" font-size="9.5" font-family="ui-monospace,monospace">tests only · 2 + 3 hdrs</text>
+
+              <rect x="642" y="98" width="154" height="46" rx="6" fill="#1e1930" stroke="#c084fc" stroke-width="1.4"/>
+              <text x="654" y="118" fill="#f0f2f8" font-size="11.5" font-weight="700">hba_host_core</text>
+              <text x="654" y="134" fill="#d8b4fe" font-size="9.5" font-family="ui-monospace,monospace">6 hdrs · JUCE-free</text>
 
               <rect x="642" y="160" width="154" height="62" rx="6" fill="#142038" stroke="#60a5fa" stroke-width="1.5"/>
               <text x="652" y="181" fill="#f0f2f8" font-size="12" font-weight="700">hba_studio_kit</text>
-              <text x="652" y="197" fill="#9bc5fb" font-size="9.2" font-family="ui-monospace,monospace">STATIC · 25 hdrs, 23 cpp</text>
+              <text x="652" y="197" fill="#9bc5fb" font-size="9.2" font-family="ui-monospace,monospace">STATIC · 29 hdrs, 23 cpp</text>
               <text x="652" y="212" fill="#9da4be" font-size="9.5">Used by 22/22 products</text>
 
               <rect class="dag-quirk-box" x="642" y="262" width="154" height="66" rx="6" fill="#1e1930" stroke="#c084fc" stroke-width="1.5"/>
               <text x="652" y="283" fill="#f0f2f8" font-size="12" font-weight="700">hba_plugin_host</text>
               <text x="652" y="299" fill="#d8b4fe" font-size="9.2" font-family="ui-monospace,monospace">INTERFACE + 3 .cpp/.mm</text>
-              <text x="652" y="314" fill="#9da4be" font-size="9.5">36 hdrs · compiles PRIVATE</text>
+              <text x="652" y="314" fill="#9da4be" font-size="9.5">33 hdrs · compiles PRIVATE</text>
             </g>
 
             <!-- Column 5: Product Target -->
@@ -1705,18 +1714,8 @@
 
             <!-- Quirk annotations (hidden until quirks mode toggled) -->
             <g id="dag-quirk-labels" opacity="0" style="transition: opacity 180ms ease;">
-              <rect x="612" y="227" width="216" height="28" rx="4" fill="#3b141a" stroke="#f87171"/>
-              <text x="620" y="245" fill="#fecaca" font-size="9.2" font-family="ui-monospace,monospace">1. Undeclared include: kit/model.h</text>
-
               <rect x="418" y="334" width="214" height="28" rx="4" fill="#3b141a" stroke="#f87171"/>
-              <text x="426" y="352" fill="#fecaca" font-size="9.2" font-family="ui-monospace,monospace">2. Forward ref + History in UI dir</text>
-
-              <rect x="646" y="334" width="234" height="28" rx="4" fill="#3b141a" stroke="#f87171"/>
-              <text x="654" y="352" fill="#fecaca" font-size="9.2" font-family="ui-monospace,monospace">3. 5 JUCE-free hdrs + 3 test probes</text>
-
-              <rect x="866" y="160" width="214" height="44" rx="4" fill="#3b141a" stroke="#f87171"/>
-              <text x="875" y="178" fill="#fecaca" font-size="9.5" font-family="ui-monospace,monospace">4. 21/22 redundantly link</text>
-              <text x="875" y="194" fill="#fecaca" font-size="9.5" font-family="ui-monospace,monospace">hba_visage_ui beside kit</text>
+              <text x="426" y="352" fill="#fecaca" font-size="9.2" font-family="ui-monospace,monospace">Forward ref: hba_studio_ui</text>
             </g>
           </svg>
         </div>
@@ -1734,9 +1733,10 @@
           <div>
             <dt>Zero-JUCE fast compilation loop</dt>
             <dd>
-              Notice how <code>hba_dsp</code> and <code>hba_core</code> sit entirely above the JUCE and Visage lines.
-              Running <code>cmake --preset engine</code> builds and tests a plugin's DSP and parameter tables without
-              ever downloading or compiling JUCE or Visage.
+              Notice how <code>hba_dsp</code>, <code>hba_core</code> and <code>hba_host_core</code> sit entirely above
+              the JUCE and Visage lines. Running <code>cmake --preset engine</code> builds and tests a plugin's DSP and
+              parameter tables without ever downloading or compiling JUCE or Visage, and the modules suite tests the
+              JUCE-free host headers the same way.
             </dd>
           </div>
         </div>
@@ -1745,12 +1745,12 @@
       <!-- Interactive Module Cluster Explorer -->
       <div class="module-panel" aria-label="Shared module breakdown">
         <div class="module-tabs" role="tablist" aria-label="Choose a shared module to inspect">
-          <button type="button" class="module-tab" role="tab" id="tab-dsp" aria-selected="true" aria-controls="module-detail" data-mod="dsp">hba_dsp (10,351 L)</button>
-          <button type="button" class="module-tab" role="tab" id="tab-core" aria-selected="false" aria-controls="module-detail" data-mod="core">hba_core (2,653 L)</button>
-          <button type="button" class="module-tab" role="tab" id="tab-visage" aria-selected="false" aria-controls="module-detail" data-mod="visage">hba_visage_ui (916 L)</button>
-          <button type="button" class="module-tab" role="tab" id="tab-kit" aria-selected="false" aria-controls="module-detail" data-mod="kit">hba_studio_kit (13,548 L)</button>
-          <button type="button" class="module-tab" role="tab" id="tab-host" aria-selected="false" aria-controls="module-detail" data-mod="host">hba_plugin_host (4,993 L)</button>
-          <button type="button" class="module-tab" role="tab" id="tab-studio" aria-selected="false" aria-controls="module-detail" data-mod="studio">hba_studio_ui (329 L)</button>
+          <button type="button" class="module-tab" role="tab" id="tab-dsp" aria-selected="true" aria-controls="module-detail" data-mod="dsp">hba_dsp (10,524 L)</button>
+          <button type="button" class="module-tab" role="tab" id="tab-core" aria-selected="false" aria-controls="module-detail" data-mod="core">hba_core (3,661 L)</button>
+          <button type="button" class="module-tab" role="tab" id="tab-visage" aria-selected="false" aria-controls="module-detail" data-mod="visage">hba_visage_ui (830 L)</button>
+          <button type="button" class="module-tab" role="tab" id="tab-kit" aria-selected="false" aria-controls="module-detail" data-mod="kit">hba_studio_kit (14,553 L)</button>
+          <button type="button" class="module-tab" role="tab" id="tab-host" aria-selected="false" aria-controls="module-detail" data-mod="host">hba_plugin_host (4,810 L)</button>
+          <button type="button" class="module-tab" role="tab" id="tab-studio" aria-selected="false" aria-controls="module-detail" data-mod="studio">hba_studio_ui (20 L)</button>
         </div>
         <div class="module-detail" id="module-detail" role="tabpanel" aria-labelledby="tab-dsp">
           <!-- Rendered from ARCHITECTURE.modules -->
@@ -1786,7 +1786,7 @@
         <div class="svg-stage">
           <svg id="anatomy-svg" viewBox="0 0 1100 320" role="img" aria-labelledby="anat-title anat-desc">
             <title id="anat-title">Internal layer wiring of a Human Being Audio plugin</title>
-            <desc id="anat-desc">Left-to-right wiring from DAW host through PluginProcessor, lock-free thread bridges, and pure DSP Engine on top, and through PluginModel (or FakeModel in headless tests), typed ui::Model, hba::kit::Model, and Visage GPU Shell on the bottom.</desc>
+            <desc id="anat-desc">Left-to-right wiring from DAW host through PluginProcessor, lock-free thread bridges, and pure DSP Engine on top, and through PluginModel (or FakeModel in headless tests), the typed ui::Model built on hba::kit::TypedModel, and the Visage GPU Shell on the bottom.</desc>
             <defs>
               <marker id="an-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
                 <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="#8b94b4"/>
@@ -1823,7 +1823,7 @@
             <g id="an-proc">
               <rect x="206" y="54" width="178" height="86" rx="6" fill="#1e1930" stroke="#c084fc" stroke-width="1.4"/>
               <text x="218" y="76" fill="#f0f2f8" font-size="12" font-weight="700">PluginProcessor</text>
-              <text x="218" y="94" fill="#d8b4fe" font-size="10" font-family="ui-monospace,monospace">JUCE AudioProcessor</text>
+              <text x="218" y="94" fill="#d8b4fe" font-size="10" font-family="ui-monospace,monospace">on StudioProcessor</text>
               <text x="218" y="110" fill="#9da4be" font-size="10">APVTS, History, MidiLearn,</text>
               <text x="218" y="124" fill="#9da4be" font-size="10">HostPrograms, Mailboxes</text>
             </g>
@@ -1848,7 +1848,7 @@
             <g id="an-pmodel">
               <rect x="206" y="186" width="178" height="86" rx="6" fill="#1e1930" stroke="#c084fc" stroke-width="1.3"/>
               <text x="218" y="208" fill="#f0f2f8" font-size="12" font-weight="700">PluginModel</text>
-              <text x="218" y="226" fill="#d8b4fe" font-size="10" font-family="ui-monospace,monospace">Production Adapter</text>
+              <text x="218" y="226" fill="#d8b4fe" font-size="10" font-family="ui-monospace,monospace">on StudioPluginModel</text>
               <text x="218" y="242" fill="#9da4be" font-size="10">Gestures, Undo snapshots,</text>
               <text x="218" y="256" fill="#9da4be" font-size="10">UserLibrary, SaveDialog</text>
             </g>
@@ -1864,9 +1864,9 @@
             <g id="an-uimodel">
               <rect x="608" y="186" width="184" height="86" rx="6" fill="#142038" stroke="#60a5fa" stroke-width="1.5"/>
               <text x="620" y="208" fill="#f0f2f8" font-size="12" font-weight="700">ui::Model → kit::Model</text>
-              <text x="620" y="226" fill="#9bc5fb" font-size="10" font-family="ui-monospace,monospace">Double-Adapter Seam</text>
-              <text x="620" y="242" fill="#9da4be" font-size="10">Typed ParamId API mapped</text>
-              <text x="620" y="256" fill="#9da4be" font-size="10">to index-based kit::Model</text>
+              <text x="620" y="226" fill="#9bc5fb" font-size="10" font-family="ui-monospace,monospace">kit::TypedModel&lt;M, Kit&gt;</text>
+              <text x="620" y="242" fill="#9da4be" font-size="10">Typed ParamId API written</text>
+              <text x="620" y="256" fill="#9da4be" font-size="10">once over product tables</text>
             </g>
 
             <g id="an-kit">
@@ -2045,9 +2045,9 @@
       <div class="band-head">
         <h2>Overlaps, cross-product duplication, and half-migrations</h2>
         <p>
-          Measuring all <strong>335,002 C++ lines</strong> across 22 products (after normalizing 2-letter
-          product namespaces like <code>ap::</code> / <code>dp::</code>) reveals where boilerplate repeats verbatim
-          and where recent abstractions stopped halfway across the fleet.
+          Measuring all <strong>314,158 C++ lines</strong> across 22 products (after normalising 2-letter
+          product namespaces like <code>ap::</code> / <code>dp::</code>) reveals where boilerplate still repeats
+          verbatim and where shared abstractions stop short of the whole fleet.
         </p>
       </div>
 
@@ -2077,7 +2077,7 @@
           <div class="stacked-seg" style="inline-size:50.7%;background:var(--dsp)" title="1,296 Product-unique DSP params (50.7%)"></div>
         </div>
         <div class="legend-row" style="color:var(--ink-2)">
-          <span class="legend-item"><span class="swatch" style="background:var(--core)"></span><strong>1,084 (42.4%)</strong> Modulator params (17 products copy-paste 80–106 L spec macros)</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--core)"></span><strong>1,084 (42.4%)</strong> Modulator params (18 products write their lane rows with <code>hba::core::laneRows</code>)</span>
           <span class="legend-item"><span class="swatch" style="background:var(--host)"></span><strong>176 (6.9%)</strong> <code>macro1..8</code> (22/22)</span>
           <span class="legend-item"><span class="swatch" style="background:var(--dsp)"></span><strong>1,296 (50.7%)</strong> Product-specific DSP controls</span>
         </div>
@@ -2107,8 +2107,9 @@
         <p>
           A <strong>deep module</strong> hides substantial behavior behind a small, testable interface so fixes
           happen in one place (<em>locality</em>) and pay back across all 22 plugins (<em>leverage</em>).
-          Finishing existing migrations plus introducing five deep adapter primitives recovers an estimated
-          <strong>25,000–35,000 C++ LOC</strong> and <strong>~6,000 Python LOC</strong>.
+          Five deep adapter primitives in <code>modules/</code> carry the processor, editor model, presets and editor
+          shell that 18 to 22 products build on; the layers each product still writes for itself are measured beside
+          them, and every roadmap item below is marked landed or still per-product.
         </p>
       </div>
 
@@ -2116,12 +2117,12 @@
       <figure class="schematic-frame">
         <div class="schematic-bar">
           <span>How Tier 2 primitives collapse shallow per-product pass-through layers into deep studio modules</span>
-          <span class="mono" style="color:var(--dsp-screen)">Est. recovery: 25k–35k C++ LOC across 22 products</span>
+          <span class="mono" style="color:var(--dsp-screen)">Products: 314,158 C++ LOC · modules/: 48,447 LOC</span>
         </div>
         <div class="svg-stage">
           <svg viewBox="0 0 1100 285" role="img" aria-labelledby="deep-title deep-desc">
             <title id="deep-title">Before and after deep-module seam transformation</title>
-            <desc id="deep-desc">Left side shows five shallow duplicated adapter files copied across all 22 products totaling over 46,000 lines; right side shows narrow product traits structs plugging into five deep shared primitives in modules/.</desc>
+            <desc id="deep-desc">Left side shows the five per-product layers each of the 22 products still writes, 31,589 lines in all, with the share of their lines found in three or more products; right side shows narrow product traits plugging into five deep shared primitives in modules/ and how many products build on each.</desc>
             <defs>
               <marker id="dm-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
                 <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="#2dd4bf"/>
@@ -2130,63 +2131,63 @@
 
             <!-- BEFORE -->
             <rect x="18" y="16" width="470" height="252" rx="7" fill="#1b141a" stroke="#f87171" stroke-width="1.2"/>
-            <text x="34" y="38" fill="#fca5a5" font-size="11.5" font-family="ui-monospace,monospace" font-weight="700">TODAY · SHALLOW ADAPTERS REPEATED × 22 PRODUCTS</text>
+            <text x="34" y="38" fill="#fca5a5" font-size="11.5" font-family="ui-monospace,monospace" font-weight="700">PER PRODUCT · WHAT EACH STILL WRITES (× 22)</text>
 
             <rect x="34" y="52" width="438" height="34" rx="4" fill="#291a20" stroke="#f87171" stroke-opacity="0.5"/>
             <text x="46" y="73" fill="#f0f2f8" font-size="11" font-family="ui-monospace,monospace">ui/model.h + kit_model.cpp (×22)</text>
-            <text x="460" y="73" text-anchor="end" fill="#fca5a5" font-size="10.5" font-family="ui-monospace,monospace">11,798 L · 78% dup</text>
+            <text x="460" y="73" text-anchor="end" fill="#fca5a5" font-size="10.5" font-family="ui-monospace,monospace">5,392 L · 48% dup</text>
 
             <rect x="34" y="94" width="438" height="34" rx="4" fill="#291a20" stroke="#f87171" stroke-opacity="0.5"/>
             <text x="46" y="115" fill="#f0f2f8" font-size="11" font-family="ui-monospace,monospace">PluginModel + Presets (×22)</text>
-            <text x="460" y="115" text-anchor="end" fill="#fca5a5" font-size="10.5" font-family="ui-monospace,monospace">13,309 L · 75% dup</text>
+            <text x="460" y="115" text-anchor="end" fill="#fca5a5" font-size="10.5" font-family="ui-monospace,monospace">7,802 L · 54% dup</text>
 
             <rect x="34" y="136" width="438" height="34" rx="4" fill="#291a20" stroke="#f87171" stroke-opacity="0.5"/>
-            <text x="46" y="157" fill="#f0f2f8" font-size="11" font-family="ui-monospace,monospace">core/preset.cpp + *_MOD_SPECS (×21)</text>
-            <text x="460" y="157" text-anchor="end" fill="#fca5a5" font-size="10.5" font-family="ui-monospace,monospace">7,164 L · 80% dup</text>
+            <text x="46" y="157" fill="#f0f2f8" font-size="11" font-family="ui-monospace,monospace">core/preset.{h,cpp} (×21)</text>
+            <text x="460" y="157" text-anchor="end" fill="#fca5a5" font-size="10.5" font-family="ui-monospace,monospace">3,385 L · 58% dup</text>
 
             <rect x="34" y="178" width="438" height="34" rx="4" fill="#291a20" stroke="#f87171" stroke-opacity="0.5"/>
             <text x="46" y="199" fill="#f0f2f8" font-size="11" font-family="ui-monospace,monospace">ui/editor + snapshot + theme (×22)</text>
-            <text x="460" y="199" text-anchor="end" fill="#fca5a5" font-size="10.5" font-family="ui-monospace,monospace">9,163 L · 77% dup</text>
+            <text x="460" y="199" text-anchor="end" fill="#fca5a5" font-size="10.5" font-family="ui-monospace,monospace">4,446 L · 63% dup</text>
 
             <rect x="34" y="220" width="438" height="34" rx="4" fill="#291a20" stroke="#f87171" stroke-opacity="0.5"/>
             <text x="46" y="241" fill="#f0f2f8" font-size="11" font-family="ui-monospace,monospace">Processor glue + Analysis + Params (×22)</text>
-            <text x="460" y="241" text-anchor="end" fill="#fca5a5" font-size="10.5" font-family="ui-monospace,monospace">~5,500 L · 65%+ dup</text>
+            <text x="460" y="241" text-anchor="end" fill="#fca5a5" font-size="10.5" font-family="ui-monospace,monospace">10,564 L · 54% dup</text>
 
             <!-- Arrow -->
             <path d="M 498 142 L 584 142" stroke="#2dd4bf" stroke-width="2.4" marker-end="url(#dm-arr)"/>
             <text x="541" y="128" text-anchor="middle" fill="#89e5d7" font-size="10.5" font-family="ui-monospace,monospace" font-weight="700">Deepen</text>
-            <text x="541" y="160" text-anchor="middle" fill="#9da4be" font-size="9.5" font-family="ui-monospace,monospace">−25k–35k L</text>
+            <text x="541" y="160" text-anchor="middle" fill="#9da4be" font-size="9.5" font-family="ui-monospace,monospace">derive</text>
 
             <!-- AFTER -->
             <rect x="598" y="16" width="484" height="252" rx="7" fill="#0f1e22" stroke="#2dd4bf" stroke-width="1.3"/>
-            <text x="614" y="38" fill="#89e5d7" font-size="11.5" font-family="ui-monospace,monospace" font-weight="700">PROPOSED · NARROW PRODUCT TRAITS → 5 DEEP SHARED MODULES</text>
+            <text x="614" y="38" fill="#89e5d7" font-size="11.5" font-family="ui-monospace,monospace" font-weight="700">LANDED · NARROW PRODUCT TRAITS → 5 DEEP SHARED MODULES</text>
 
             <!-- Narrow top interface bar -->
             <rect x="614" y="52" width="452" height="38" rx="5" fill="#172d32" stroke="#2dd4bf"/>
-            <text x="626" y="69" fill="#f0f2f8" font-size="11" font-weight="700">Thin Product Spec (~150 L per product)</text>
-            <text x="626" y="83" fill="#89e5d7" font-size="9.5" font-family="ui-monospace,monospace">Param table · DSP engine · unique Stage/Deck pages · bespoke overrides only</text>
+            <text x="626" y="69" fill="#f0f2f8" font-size="11" font-weight="700">Product spec: tables, traits and what is its own</text>
+            <text x="626" y="83" fill="#89e5d7" font-size="9.5" font-family="ui-monospace,monospace">Param table · DSP engine · unique Stage/Deck pages · own stores &amp; overrides</text>
 
             <!-- Five Deep Modules -->
             <g font-family="ui-monospace,monospace">
               <rect x="614" y="104" width="218" height="46" rx="5" fill="#142038" stroke="#60a5fa"/>
               <text x="624" y="123" fill="#f0f2f8" font-size="11" font-weight="700">kit::TypedModel&lt;T&gt;</text>
-              <text x="624" y="139" fill="#9bc5fb" font-size="9.5">−7.5k–8.5k L · bisection once</text>
+              <text x="624" y="139" fill="#9bc5fb" font-size="9.5">20/22 · 666 L · bisection once</text>
 
               <rect x="844" y="104" width="222" height="46" rx="5" fill="#1e1930" stroke="#c084fc"/>
               <text x="854" y="123" fill="#f0f2f8" font-size="11" font-weight="700">host::StudioPluginModel</text>
-              <text x="854" y="139" fill="#d8b4fe" font-size="9.5">−6k–8k L · diff-safe Undo</text>
+              <text x="854" y="139" fill="#d8b4fe" font-size="9.5">20/22 · + PresetBank · diff-safe</text>
 
               <rect x="614" y="158" width="218" height="46" rx="5" fill="#292112" stroke="#fbbf24"/>
               <text x="624" y="177" fill="#f0f2f8" font-size="11" font-weight="700">core::PresetCodec</text>
-              <text x="624" y="193" fill="#fbd36b" font-size="9.5">−5k–6k L · 1 JSON dialect</text>
+              <text x="624" y="193" fill="#fbd36b" font-size="9.5">18/22 · + laneRows · traits</text>
 
               <rect x="844" y="158" width="222" height="46" rx="5" fill="#142038" stroke="#60a5fa"/>
               <text x="854" y="177" fill="#f0f2f8" font-size="11" font-weight="700">kit::DeckEditor + Snap</text>
-              <text x="854" y="193" fill="#9bc5fb" font-size="9.5">−4k–5k L · 1 harness main()</text>
+              <text x="854" y="193" fill="#9bc5fb" font-size="9.5">21/22 · 1 harness main()</text>
 
               <rect x="614" y="212" width="452" height="42" rx="5" fill="#1e1930" stroke="#c084fc"/>
-              <text x="624" y="230" fill="#f0f2f8" font-size="11" font-weight="700">host::EffectHostHelpers + StereoAnalysisChannel</text>
-              <text x="624" y="245" fill="#d8b4fe" font-size="9" font-family="ui-monospace,monospace">−3k–4k L · dry-delay bypass, HostPrograms, transport &amp; RealFft analyzer</text>
+              <text x="624" y="230" fill="#f0f2f8" font-size="11" font-weight="700">host::StudioProcessor + StereoDryDelay + StereoAnalysisChannel</text>
+              <text x="624" y="245" fill="#d8b4fe" font-size="9" font-family="ui-monospace,monospace">22/22 · dry-delay bypass (10), host transport (16) &amp; RealFft analyser (7)</text>
             </g>
           </svg>
         </div>
@@ -2225,8 +2226,8 @@
           <button type="button" class="filter-btn" data-prod-filter="Effect" aria-pressed="false">Effects (12)</button>
           <button type="button" class="filter-btn" data-prod-filter="Instrument" aria-pressed="false">Instruments (8)</button>
           <button type="button" class="filter-btn" data-prod-filter="MIDI" aria-pressed="false">MIDI (2)</button>
-          <button type="button" class="filter-btn" data-prod-filter="needs-gesture" aria-pressed="false">Needs GestureModel (14)</button>
-          <button type="button" class="filter-btn" data-prod-filter="needs-vt" aria-pressed="false">Needs value_text (6)</button>
+          <button type="button" class="filter-btn" data-prod-filter="needs-gesture" aria-pressed="false">Needs GestureModel (1)</button>
+          <button type="button" class="filter-btn" data-prod-filter="needs-motion" aria-pressed="false">Needs motion.h (8)</button>
         </div>
         <search class="search-box">
           <label for="prod-search">Find product:</label>
@@ -2261,8 +2262,11 @@
       </div>
       <p class="mt-1" style="font-size:var(--text-xs);color:var(--ink-2)">
         Key: <span class="flag flag-yes">✓</span> uses shared primitive · <span class="flag flag-no">—</span> hand-rolled or N/A ·
+        <strong>Gesture</strong> = ParameterGestureModel, directly or through StudioPluginModel ·
+        <strong>FillMiss</strong> = a parameter a session leaves out opens at its default (JUCE's <code>replaceState</code>, checked by the shared <code>HostFormatTests</code>) ·
         <strong>Extra</strong> badges: <code>RQ</code> = RenderQuality (14/22), <code>Mut</code> = Mutate (10/22),
-        <code>MPE</code> = MpeSwitch (3/22), <code>Anl</code> = StereoAnalyzerBase (8/22), <code>Pk</code> = PeakSinceLastRead (2/22).
+        <code>MPE</code> = MpeSwitch (3/22), <code>Anl</code> = StereoAnalyzerBase, directly or through StereoAnalysisChannel (9/22),
+        <code>Pk</code> = PeakSinceLastRead, directly or through StereoAnalysisChannel (10/22).
         <code>Ligature</code> also ships companion <code>LigatureLink</code> (VST3/AU/CLAP).
       </p>
 
@@ -2303,7 +2307,7 @@
               <span class="pyramid-layer">Layer 4</span>
               <div>
                 <strong>Unit, truth, host &amp; headless UI suites</strong>
-                <p>Sine-probe DSP truth tests, <code>hba_program_tests</code> (4 shared host tests per product), and off-screen UI scripts verifying zero idle repaints (<code>idle.txt</code>).</p>
+                <p>Sine-probe DSP truth tests, <code>hba_program_tests</code> (6 shared host test files per product, <code>HostFormatTests</code> among them), and off-screen UI scripts verifying zero idle repaints (<code>idle.txt</code>).</p>
               </div>
             </li>
             <li class="pyramid-step">
@@ -2394,7 +2398,7 @@
 
   <footer class="site-footer">
     <span>Human Being Audio · Code-System Architecture Reference (<code>docs/architecture.html</code>)</span>
-    <span>Measured against monorepo snapshot 2026-12-09 · Self-contained offline document</span>
+    <span>Measured 2026-12-10 at commit adf286cd · Self-contained offline document</span>
   </footer>
 
   <!-- Plain-English Systems Glossary Modal -->
@@ -2434,17 +2438,17 @@
         },
         "prod-plugin": {
           title: "products/<slug>/plugin/ — Host Bridge Layer",
-          badge: "31,054 LOC across 22 products",
+          badge: "23,460 LOC across 21 products",
           pillClass: "pill-host",
-          summary: "The thin(ish) JUCE integration shell for one plugin. Owns the AudioProcessor, parameter tree (APVTS), Undo/Redo & A/B History (so history survives closing the editor window), MIDI Learn, host program bank, preset scanning, and session save/restore.",
+          summary: "The thin JUCE integration shell for one plugin. Owns the AudioProcessor, parameter tree (APVTS), Undo/Redo & A/B History (so history survives closing the editor window), MIDI Learn, host program bank, presets, and session save/restore; the processor derives from StudioProcessor and the editor model from StudioPluginModel.",
           thread: "Bridges Audio RT thread (processBlock) ↔ Message thread (editor, host state)",
-          files: "PluginProcessor.{h,cpp}, PluginModel.{h,cpp}, PluginEditor.{h,cpp}, Parameters.{h,cpp}, Presets.{h,cpp}, RouteStore.h",
+          files: "PluginProcessor.{h,cpp}, PluginModel.{h,cpp}, PluginEditor.{h,cpp}, Presets.{h,cpp}, RouteStore.h (livecut-redux: src/)",
           connects: ["daw", "prod-engine", "prod-ui", "mod-host", "factory-ssot"],
-          note: "Biggest source of cross-product boilerplate (~64%–86% identical lines across PluginModel, Presets, Parameters, and Analysis). Prime target for Tier 2 StudioPluginModel & EffectHostHelpers."
+          note: "Every PluginProcessor derives from StudioProcessor; 20 PluginModels derive from StudioPluginModel and 20 Presets supply traits to StudioPresetBank; host parameters come from makeParameterLayout over the product's table, so Parameters.{h,cpp} remains only in Ligature and Livecut Redux. PluginProcessor is the largest repeated layer left (55.8% of its lines in 3 or more products)."
         },
         "prod-engine": {
           title: "products/<slug>/engine/ — Hard Real-Time DSP Engine",
-          badge: "51,390 LOC across 22 products",
+          badge: "51,154 LOC across 21 products",
           pillClass: "pill-dsp",
           summary: "The sound generator or audio processor itself. Compiles with zero JUCE and zero Visage headers, so it can also run directly inside CLI renderers (<ns>-render), showcase demo builders, and sub-second unit/truth tests.",
           thread: "Strict real-time audio thread (zero allocation, zero locks, zero syscalls)",
@@ -2454,19 +2458,19 @@
         },
         "prod-core": {
           title: "products/<slug>/core/ — Pure Parameter, Modulation & Preset Spec",
-          badge: "56,497 LOC across 22 products",
+          badge: "53,637 LOC across 22 products",
           pillClass: "pill-core",
           summary: "Zero-dependency data model shared by the DSP engine, the JUCE host, the Visage UI, and the website manual generator. Declares the canonical parameter table, modulation destinations, preset JSON codec, and 1-sentence help text.",
           thread: "Audio-safe math/routing + message/offline JSON codecs",
           files: "params.h/cpp, param_help.h, modulation.h, modulators.h, preset.h/cpp, telemetry.h",
           connects: ["prod-engine", "mod-core"],
-          note: "preset.cpp is up to 99.6% identical across newer products, yet split across 3 JSON dialect conventions (serialisePreset vs serializePreset vs serialisePresetJson) and 17× copy-pasted modulator spec macros."
+          note: "18 products read and write presets through hba::core::PresetCodec, each file layout declared in its traits, and 18 write their Motion lane rows with hba::core::laneRows; Halide, Tessera and Valence write presets on preset_json.h directly, and Ligature keeps song documents."
         },
         "prod-ui": {
           title: "products/<slug>/ui/ — GPU User Interface",
-          badge: "84,501 LOC across 22 products",
+          badge: "75,034 LOC across 22 products",
           pillClass: "pill-ui",
-          summary: "Hardware-accelerated signed-distance-field (SDF) vector interface built on Visage and hba_studio_kit. Never includes JUCE headers — talks strictly through a product ui::Model adapter that maps onto hba::kit::Model.",
+          summary: "Hardware-accelerated signed-distance-field (SDF) vector interface built on Visage and hba_studio_kit. Never includes JUCE headers — talks strictly through the product's ui::Model, which 20 products build on hba::kit::TypedModel over their own tables, and 21 place in the shell with kit::DeckEditor.",
           thread: "Message / UI thread (60 fps EventTimer + GPU paint)",
           files: "include/<ns>/ui/{editor,model}.h, src/{editor,kit_model,stage,deck,pages,theme}, tools/{fake_model,snapshot}.cpp",
           connects: ["daw", "prod-plugin", "mod-ui"],
@@ -2474,53 +2478,53 @@
         },
         "mod-dsp": {
           title: "modules/dsp (hba_dsp) — Shared Real-Time DSP Primitives",
-          badge: "41 headers · 10,351 LOC",
+          badge: "44 headers · 10,524 LOC",
           pillClass: "pill-dsp",
-          summary: "Header-only C++20 DSP library covering filters (23-model unified Filter, SVF, VA ladders, biquad, comb), anti-aliased waveshapers (ADAA1/2), HIIR oversampling wrappers, lookahead limiting, STFT, Bark psychoacoustics, Wave Digital Filters, and modulation curves.",
+          summary: "Header-only C++20 DSP library covering filters (23-model unified Filter, SVF, VA ladders, biquad, comb, tilt), anti-aliased waveshapers (ADAA1/2), HIIR oversampling wrappers, lookahead limiting, STFT, Bark psychoacoustics, Wave Digital Filters, modulation curves, the synths' ADSR and voice choice.",
           thread: "process()/step() strictly nonblocking; prepare()/probe/hit_grid off audio thread",
           files: "modules/dsp/include/hba/dsp/*.h + vendored third_party/hiir/",
           connects: ["prod-engine", "dep-hiir"],
-          note: "8 single-product headers (ballistic, bark_masking, wdf, nonlinear_mod, extrema_ola, etc.) make up 32.7% (3,389 L) of hba_dsp. Meanwhile 5 synths still hand-roll separate ADSR envelopes."
+          note: "8 single-product headers (ballistic, bark_masking, wdf, nonlinear_mod, extrema_ola, etc.) make up 32.2% (3,389 L) of hba_dsp. Halide, Lineage, Tessera and Valence play adsr.h; Tract Form's Gate keeps its own envelope."
         },
         "mod-core": {
           title: "modules/core (hba_core) — Shared Models, Modulation & Codecs",
-          badge: "17 headers · 2,653 LOC",
+          badge: "21 headers · 3,661 LOC",
           pillClass: "pill-core",
-          summary: "Header-only non-DSP domain core: compile-time ModMatrix, Motion lane runner, atomic MidiLearn table, Mutate level-guarded variation generator, value text formatting/parsing, preset JSON primitives, WAV/MIDI binary I/O, and parameter manual verification.",
+          summary: "Header-only non-DSP domain core: compile-time ModMatrix, Motion lane runner and lane parameter rows, Undo/Redo + A/B History, atomic MidiLearn table, Mutate level-guarded variation generator, value text formatting/parsing, preset JSON primitives and the PresetCodec built on them, WAV/MIDI binary I/O, shared test signals, and parameter manual verification.",
           thread: "Audio-thread routing/MidiLearn + message/offline JSON & media I/O",
-          files: "modules/core/include/hba/core/*.h + testing/include/hba/core/test/renamed.h",
+          files: "modules/core/include/hba/core/*.h + testing/include/hba/core/test/{renamed,parameter_reference}.h",
           connects: ["prod-core", "dep-json"],
           note: "Cleanest layering in the repo — even isolates test-only code into hba_core_testing so no shipping binary compiles test helpers."
         },
         "mod-ui": {
           title: "modules/visage-ui (hba_visage_ui + hba_studio_kit)",
-          badge: "33 headers + 25 .cpp · 14,464 LOC",
+          badge: "37 headers + 25 .cpp · 15,383 LOC",
           pillClass: "pill-ui",
-          summary: "Two static libraries in one directory: hba_visage_ui (fonts, windowing, size constraints, accessibility contracts, curve gesture math) and hba_studio_kit (the full instrument UI toolkit: Tape, Graph, Mod carry-drop, Matrix, Motion editor, Library, Voicing, TopBar, Shell, and UI Script runner).",
+          summary: "Two static libraries in one directory: hba_visage_ui (fonts, windowing, size constraints, accessibility contracts, curve gesture math) and hba_studio_kit (the full instrument UI toolkit: TypedModel, Tape, Graph, Mod carry-drop, Matrix, Motion editor, Library, Voicing, TopBar, DeckEditor, StudioContext, Shell, the UI Script runner and runSnapshotMain).",
           thread: "Message/UI thread + 1 background worker thread inside kit::Library for 4096-pt FFT preset fingerprints",
           files: "modules/visage-ui/include/hba/{ui,kit}/*.h, src/kit/*.cpp",
           connects: ["prod-ui", "dep-visage"],
-          note: "22/22 flagship products now run on hba_studio_kit; only companion LigatureLink uses hba_visage_ui directly. Dead legacy tokens remain in ui/theme.h, and 21/22 products redundantly link both targets."
+          note: "22/22 flagship products run on hba_studio_kit and link it alone; only companion LigatureLink calls hba/ui's wordmark helpers directly. Every hba/ui colour token has a caller."
         },
         "mod-host": {
           title: "modules/plugin-host (hba_plugin_host) — JUCE Host & Thread Bridges",
-          badge: "36 headers + 3 .cpp/.mm · 4,993 LOC",
+          badge: "42 headers + 3 .cpp/.mm · 6,269 LOC",
           pillClass: "pill-host",
-          summary: "Bridges pure engines and Visage editors to JUCE DAW hosts: lock-free StateMailbox & TelemetryChannel, ParameterReadout/Snapshotter, MidiLearn host timer, HostPrograms, PresetLibrary & SaveDialog, VisageSurface (NSView/HWND/XEmbed), OfflineWavWorker, and 4 shared processor test suites.",
+          summary: "Bridges pure engines and Visage editors to JUCE DAW hosts: StudioProcessor, StudioPluginModel and StudioPresetBank, lock-free StateMailbox & TelemetryChannel, ParameterReadout/Snapshotter, MidiLearn host timer, HostPrograms, PresetLibrary & SaveDialog, StereoAnalysisChannel, the shared audio file loader, VisageSurface (NSView/HWND/XEmbed), OfflineWavWorker, and 6 shared processor test files.",
           thread: "Spans Audio RT, Message/UI, and Background Workers",
-          files: "modules/plugin-host/include/hba/host/*.h, src/{MacSurface.mm,midi_expression.cpp,system_trash.cpp}",
+          files: "modules/plugin-host/{include,core/include,testing/include}/hba/host/*.h, src/{MacSurface.mm,midi_expression.cpp,system_trash.cpp}",
           connects: ["prod-plugin", "dep-juce"],
-          note: "Quirks: includes <hba/kit/model.h> without declaring hba_studio_kit in CMake, carries 5 JUCE-free headers (forcing raw include paths in modules/CMakeLists.txt), and ships 3 test probes in its main include dir."
+          note: "Three targets: hba_plugin_host (33 headers, compiled into each plugin), hba_host_core (6 JUCE-free headers the modules suite tests without JUCE) and hba_plugin_host_testing (3 probes only tests link). It declares hba_studio_kit, and names hba_studio_ui before hba_product() creates it."
         },
         "mod-studio": {
-          title: "modules/studio-ui (hba_studio_ui) — Identity, About & History",
-          badge: "3 files · 329 LOC",
+          title: "hba_studio_ui — Generated Product Identity",
+          badge: "1 template · 20 LOC",
           pillClass: "pill-host",
-          summary: "Tiny virtual module instantiated dynamically by cmake/StudioProduct.cmake per product. Generates studio/Product.h from studio.json, provides the JUCE StudioAbout masthead, and holds the completely dependency-free Undo/Redo + A/B History template.",
-          thread: "Message thread (History owned by Processor so it outlives the Editor)",
-          files: "modules/studio-ui/{Product.h.in, StudioAbout.h, StudioHistory.h}",
+          summary: "Per-product INTERFACE target that hba_product() in cmake/StudioProduct.cmake defines: studio/Product.h, generated from cmake/Product.h.in with the product's identity from studio.json and its programs from presets/programs.txt, plus the studio mark (HbaStudioArt) the About page draws.",
+          thread: "Configure time; read on the message thread",
+          files: "cmake/Product.h.in, cmake/StudioProduct.cmake (hba_product), design/studio/mark.png",
           connects: ["dep-juce"],
-          note: "Split-brain anomaly: StudioHistory.h has zero UI or JUCE dependencies yet lives in a JUCE-backed UI module; StudioAbout.h has literally one subclass in the entire repo (StudioAboutPage in plugin-host)."
+          note: "History is hba::core::History (modules/core history.h) and the About page is StudioAboutPage in plugin_editor.h, so this target holds only the generated identity. plugin-host names it before hba_product() creates it; CMake resolves the name when it generates."
         },
         "factory-ssot": {
           title: "studio.json — Canonical Studio Catalogue (SSOT)",
@@ -2534,11 +2538,11 @@
         },
         "factory-cmake": {
           title: "cmake/ — Unified Build, Patching & Format Wrapping",
-          badge: "22 files · 1,153 LOC",
+          badge: "23 files · 1,192 LOC",
           pillClass: "pill-build",
           summary: "Standardizes C++20 builds across macOS (universal arm64+x86_64), Windows (LLVM Clang + static MSVC CRT), and Ubuntu 26.04. Uses deferred CMake hooks to wrap every JUCE plugin into CLAP, seal macOS signatures, configure JACK/ASIO, and auto-compile shared processor tests.",
           thread: "Configure & Build time",
-          files: "cmake/Studio{Project,Product,Dependencies,Helpers,Quality}.cmake, native-presets.json, patches/",
+          files: "cmake/Studio{Project,Product,Dependencies,Helpers,Quality}.cmake, Product.h.in, native-presets.json, patches/",
           connects: ["factory-ssot", "dep-clap", "factory-qa"],
           note: "Zero git clones during configure: even Visage's internal FreeType, glslang, and SPIRV-Cross dependencies are pre-downloaded as SHA-256 verified tarballs."
         },
@@ -2620,7 +2624,7 @@
           thread: "Test execution (CTest with JUnit XML)",
           files: "cmake/StudioProject.cmake, modules/CMakeLists.txt",
           connects: ["factory-qa"],
-          note: "Every product automatically compiles and runs 4 shared host-contract test files against its real plugin target."
+          note: "Every product's hba_product_tests call compiles and runs 6 shared host-contract test files (ProgramList, About, MidiLearn, HostFormat, StereoAnalysis, Undo) against its real plugin target."
         }
       },
 
@@ -2628,90 +2632,89 @@
         dsp: {
           name: "hba_dsp",
           kind: "INTERFACE (header-only C++20)",
-          loc: "41 headers · 10,351 LOC + 1,705 L vendored HIIR",
+          loc: "44 headers · 10,524 LOC + 1,705 L vendored HIIR",
           pill: "pill-dsp",
           summary: "Zero-allocation audio math and DSP building blocks. Audio-path functions carry [[clang::nonblocking]]; offline analysis/probe headers sit beside them.",
           clusters: [
             { name: "Foundations & RT Safety", desc: "Math constants, denormal flush, smoothers, DC blocker, integer DelayLine, PRNGs, and wait-free 4-slot SampleExchange.", files: "nonblocking.h, denormals.h, control.h, gain.h, pitch.h, random.h, sample_exchange.h" },
-            { name: "Filters & Transfer Responses", desc: "Unified 23-model Filter primitive, TPT SVF, VA ladders, RBJ biquads, tuned combs, LR4 crossovers, Hilbert shifter, and exact closed-form response curves.", files: "filter.h, filter_response.h, svf.h, svf_response.h, va_filter.h, biquad.h, comb.h, allpass.h, crossover.h, freq_shift.h" },
+            { name: "Filters & Transfer Responses", desc: "Unified 23-model Filter primitive, TPT SVF, VA ladders, RBJ biquads, tuned combs, LR4 crossovers, first-order tilt, Hilbert shifter, and exact closed-form response curves.", files: "filter.h, filter_response.h, svf.h, svf_response.h, tilt.h, va_filter.h, biquad.h, comb.h, allpass.h, crossover.h, freq_shift.h" },
             { name: "Nonlinearities, Limiting & Oversampling", desc: "Closed-form ADAA1/ADAA2 shapers, lookahead true-peak Limiter, pedal drives, WDF Jiles–Atherton tape physics, and HIIR 2×–16× wrappers.", files: "adaa.h, limiter.h, character.h, spice_drive.h, oversampling.h, wdf.h" },
-            { name: "Curves, Lanes & Voices", desc: "Breakpoint splines (Curve, MapCurve, MapTable, EnvelopeCurve), whole-curve edits, musical-time modulation lanes, oscillators, unison, and note stack.", files: "curve.h, curve_ops.h, envelope_curve.h, lane_math.h, oscillator.h, unison.h, note_stack.h" },
+            { name: "Curves, Lanes & Voices", desc: "Breakpoint splines (Curve, MapCurve, MapTable, EnvelopeCurve), whole-curve edits, musical-time modulation lanes, oscillators, unison, note stack, the synths' one-pole ADSR, and chooseVoice.", files: "curve.h, curve_ops.h, envelope_curve.h, lane_math.h, oscillator.h, unison.h, note_stack.h, adsr.h, voice_allocator.h" },
             { name: "Spectral, Spatial & Specialized", desc: "RealFft/StereoStft, 24-band Zwicker Bark masking, loudness meter, Kronecker FDN scattering, ballistic solver, extrema OLA, and 3D Doppler/phaser.", files: "stft.h, bark_bands.h, bark_masking.h, transient_split.h, scattering.h, nonlinear_mod.h, ballistic.h, extrema_ola.h, harmonic_phase.h" },
-            { name: "Offline Probes & Hit Grids", desc: "Sine-sweep truth measurement (verifying UI graphs against real DSP output) and reassigned STFT hit heatmaps.", files: "probe.h, hit_grid.h" }
+            { name: "Offline Probes & Hit Grids", desc: "Sine-sweep truth measurement (verifying UI graphs against real DSP output) and reassigned STFT hit heatmaps, both on RealFft.", files: "probe.h, hit_grid.h" }
           ]
         },
         core: {
           name: "hba_core",
           kind: "INTERFACE (header-only C++20)",
-          loc: "17 headers · 2,653 LOC (+ hba_core_testing: 32 L)",
+          loc: "21 headers · 3,661 LOC (+ hba_core_testing: 2 headers · 97 L)",
           pill: "pill-core",
           summary: "Non-audio domain models shared across engines, hosts, editors, and doc exporters. Zero JUCE and zero Visage.",
           clusters: [
-            { name: "Modulation Matrix & Motion", desc: "Compile-time ModMatrix with per-route MapCurve and 'via' secondary source scaling, plus shared Motion modulator runner.", files: "modulation.h, matrix.h, motion.h" },
+            { name: "Modulation Matrix & Motion", desc: "Compile-time ModMatrix with per-route MapCurve and 'via' secondary source scaling, the shared Motion modulator runner, and laneRows, which writes a Motion lane's parameter rows for every product's table.", files: "modulation.h, matrix.h, motion.h, lane_params.h" },
             { name: "Parameters, Units & Manuals", desc: "Double-precision log-skew math, unit formatting/parsing with round-trip noise removal, 1-sentence help validation, and docs/parameters.json checker.", files: "param_math.h, note_name.h, value_text.h, param_help.h, param_reference.h" },
-            { name: "Presets, Mutation & User Library", desc: "Ordered JSON codecs, legacy label migration (Renamed), CLI preset canonicalizer, loudness-bounded Mutate, FNV-1a hasher, and favourites/shapes JSON.", files: "preset_json.h, preset_canon.h, mutate.h, user_library.h, hash.h" },
+            { name: "Presets, History, Mutation & User Library", desc: "Ordered JSON codecs, PresetCodec<Traits> (presets and session state, each product's file layout in its traits), legacy label migration (Renamed), CLI preset canonicalizer, Undo/Redo + A/B History with per-slot stacks and parameter-tag coalescing, loudness-bounded Mutate, FNV-1a hasher, and favourites/shapes JSON.", files: "preset_json.h, preset_codec.h, preset_canon.h, history.h, mutate.h, user_library.h, hash.h" },
             { name: "Atomic MIDI Learn & Quality", desc: "Lock-free 128-CC atomic learn table with 64-bit packed event reports, plus on-render oversampling quality index math.", files: "midi_learn.h, render_quality.h" },
-            { name: "Binary Media I/O", desc: "32-bit float/PCM WAV reader & writer and Type 0/1 Standard MIDI File (.mid) exporter.", files: "wav.h, smf.h" }
+            { name: "Binary Media I/O & Test Signals", desc: "32-bit float/PCM WAV reader & writer, Type 0/1 Standard MIDI File (.mid) exporter, and the bass-and-drums material renderers and print tests play; hba_core_testing adds the three parameter-table tests every product runs.", files: "wav.h, smf.h, test_signals.h, testing/include/hba/core/test/{renamed,parameter_reference}.h" }
           ]
         },
         visage: {
           name: "hba_visage_ui",
           kind: "STATIC library",
-          loc: "8 headers · 2 .cpp · 916 LOC + embedded Inter fonts",
+          loc: "8 headers · 2 .cpp · 830 LOC + embedded Inter fonts",
           pill: "pill-ui",
           summary: "Low-level Visage foundation: embedded Inter fonts, OS window timer host, 1366×768 compile-time fit check, accessibility contracts, and curve gesture geometry.",
           clusters: [
             { name: "Windowing & Responsive Sizing", desc: "StudioEditorWindow (60 fps tick, Tab focus cycling, Undo/Redo keys, PNG capture) and consteval EditorDesign fit verification.", files: "editor_window.h, editor_size.h" },
             { name: "Accessibility & Focus Seam", desc: "Visage/JUCE-free abstract interfaces (ParameterControl, DescribedGroup, ActionControl, PresetMenuHost) plus focus ring and X11 drag release.", files: "accessible_controls.h, controls.h, src/x11_file_drag.cpp" },
-            { name: "Curve Editing Geometry", desc: "Visage-free point/segment hit testing, grid snapping, and tension bending (unit-tested standalone without a GPU).", files: "movement_edit.h, src/movement_edit.cpp" },
-            { name: "Theme, Fonts & Legacy Menus", desc: "Embedded Inter TTFs, ARGB blend math (withAlpha/lerpArgb), Live interface, and legacy wordmark/preset menu helpers (mostly superseded by studio_kit).", files: "theme.h, preset_menu.h, top_bar.h" }
+            { name: "Curve Editing Geometry", desc: "Visage-free point/segment hit testing, grid snapping, and tension bending for Curve and MapCurve alike (unit-tested standalone without a GPU).", files: "movement_edit.h, src/movement_edit.cpp" },
+            { name: "Theme, Fonts & Menus", desc: "Embedded Inter TTFs, ARGB blend math (withAlpha/lerpArgb/scaleRgb), Live interface, the host preset menu's grouping, and the wordmark helpers companion LigatureLink draws with.", files: "theme.h, preset_menu.h, top_bar.h" }
           ]
         },
         kit: {
           name: "hba_studio_kit",
           kind: "STATIC library",
-          loc: "25 headers · 23 .cpp · 13,548 LOC",
+          loc: "29 headers · 23 .cpp · 14,553 LOC",
           pill: "pill-ui",
-          summary: "The unified instrument UI grammar used by 22/22 flagship products. Products implement kit::Model and receive controls, modulation carry-drop, graphs, voicing, preset library, and off-screen scripted testing.",
+          summary: "The unified instrument UI grammar used by 22/22 flagship products. Products implement kit::Model (20 through TypedModel over their own tables) and receive controls, modulation carry-drop, graphs, voicing, preset library, the deck editor, and off-screen scripted testing.",
           clusters: [
-            { name: "Runtime Model, Context & Motion", desc: "Index-based kit::Model interface, shared Theme (ink/bg/accent via oklchArgb), Context (hover/carry/learn/tip state), springs, tooltips, and shared text field.", files: "model.{h,cpp}, context.h, anim.h, text.{h,cpp}, tip.{h,cpp}, field.{h,cpp}" },
+            { name: "Runtime Model, Context & Motion", desc: "Index-based kit::Model interface, TypedModel<Model, Kit> writing it once over a product's matrix and parameter tables, shared Theme (ink/bg/accent via oklchArgb), Context (hover/carry/learn/tip state), springs, tooltips, and shared text field.", files: "model.{h,cpp}, typed_model.h, context.h, anim.h, text.{h,cpp}, tip.{h,cpp}, field.{h,cpp}" },
             { name: "Controls & Interactive Displays", desc: "Engraved Tape controls, TokenRow, Toggle, TabRow, Chooser, DragPad, GPU Graph/Trace displays, keyboard Hotspots, Hit heatmaps, and Play audition pads.", files: "controls.{h,cpp}, pads.h, graph.{h,cpp}, hotspot.h, hit.{h,cpp}, play.{h,cpp}" },
             { name: "Modulation, Matrix, Motion & Macros", desc: "Right-click modulation menus, carry-drop source assignment, per-route MapCurve response editor, drawable Motion curves + shape shelf, and 8-macro bar.", files: "mod.{h,cpp}, mapping.{h,cpp}, motion.h, motion.cpp, motion_page.cpp, matrix.cpp, shapes.cpp, shape_banks.cpp, macros.{h,cpp}" },
             { name: "Chrome, Voicing, Learn & Library", desc: "TopBar (wordmark, preset, Mutate, Undo/A-B, CPU), Deck/Page grammar, shared Voicing column, MIDI learn overlay, and Library with background FFT prints.", files: "top_bar.{h,cpp}, deck.h, page.h, voicing.{h,cpp}, learn.{h,cpp}, library.{h,cpp}" },
-            { name: "Host Contract & Scripted Testing", desc: "Visage-header-free EditorBase, Shell (window + off-screen driver), and Script language testing gestures, menus, learn, and zero idle repaints.", files: "editor.{h,cpp}, shell.{h,cpp}, script.{h,cpp}" }
+            { name: "Host Contract, Deck Editor & Scripted Testing", desc: "Visage-header-free EditorBase, DeckEditor and StudioContext (a product's top bar, stage, deck and macro bar in the shell), Shell (window + off-screen driver), runSnapshotMain (the whole harness command line), and Script language testing gestures, menus, learn, and zero idle repaints.", files: "editor.{h,cpp}, deck_editor.h, studio_context.h, shell.{h,cpp}, snapshot_main.h, script.{h,cpp}" }
           ]
         },
         host: {
           name: "hba_plugin_host",
           kind: "INTERFACE + 3 .cpp/.mm (compiled PRIVATE per plugin)",
-          loc: "36 headers · 3 .cpp/.mm · 4,993 LOC (+ 15 shared tests)",
+          loc: "33 headers · 3 .cpp/.mm · 4,810 LOC (+ hba_host_core: 6 headers · 1,060 L, hba_plugin_host_testing: 3 headers · 399 L, 20 shared test files)",
           pill: "pill-host",
-          summary: "Everything connecting a pure DSP engine + Visage editor to JUCE DAW hosts, OS file systems, and background worker threads.",
+          summary: "Everything connecting a pure DSP engine + Visage editor to JUCE DAW hosts, OS file systems, and background worker threads. Its JUCE-free headers (cpu_load, dry_delay, latest_render, peak_meter, preset_files, preset_save) build as hba_host_core.",
           clusters: [
-            { name: "Audio ↔ Message Thread Bridges", desc: "ParameterReadout/Snapshotter, StateMailbox, TelemetryChannel, PeakSinceLastRead, CpuLoad, CurveStore, RouteStore, and StereoAnalyzerBase.", files: "parameters.h, state_mailbox.h, telemetry_channel.h, peak_meter.h, cpu_load.h, curve_store.h, route_store.h, stereo_analysis.h" },
-            { name: "MIDI, MPE, Sidechain & Buses", desc: "MPE/expression parser, host MidiLearn 30 Hz timer, sample-accurate MIDI block slicing, aux sidechain helper, and MonoInputWidener for effects.", files: "midi_expression.{h,cpp}, midi_learn.h, mpe.h, render_midi_block.h, sidechain.h, effect_buses.h" },
-            { name: "Editor Shell, Surface & Accessibility", desc: "StudioPluginEditor template, VisageSurface (NSView/HWND/XEmbed), JUCE AccessibilityHandler proxies, editor scale persistence, and OS file drag-out.", files: "plugin_editor.h, visage_surface.h, MacSurface.mm, accessible_controls.h, editor_scale.h, external_file_drag.h" },
-            { name: "Presets, Programs & Sessions", desc: "Atomic non-overwriting preset save/dialog flow, category folder management, OS Trash, HostPrograms (append-only factory bank), RenderQuality, MutateAmount and ParameterGestureModel.", files: "preset_{bank,files,library,save,save_dialog}.h, host_programs.h, user_library.h, system_trash.{h,cpp}, render_quality.h, mutate_amount.h, parameter_gestures.h" },
-            { name: "Workers & Shared Test Probes", desc: "Coalescing LatestRender, cancellable OfflineWavWorker, plus shared host tests (ProgramList, About, MidiLearn, HostFormat) and 3 probe headers.", files: "latest_render.h, offline_export.h, effect_bus_probe.h, mutate_probe.h, render_quality_probe.h, tests/*.cpp" }
+            { name: "Audio ↔ Message Thread Bridges", desc: "ParameterReadout/Snapshotter, StateMailbox, TelemetryChannel, PeakSinceLastRead, CpuLoad, CurveStore, RouteStore, StereoAnalyzerBase, and StereoAnalysisChannel (an effect's meters, spectrum, engine report and latency).", files: "parameters.h, state_mailbox.h, telemetry_channel.h, peak_meter.h, cpu_load.h, curve_store.h, route_store.h, stereo_analysis.h, stereo_analysis_channel.h" },
+            { name: "MIDI, MPE, Transport, Sidechain & Buses", desc: "MPE/expression parser, host MidiLearn 30 Hz timer, sample-accurate MIDI block slicing, readHostTransport, aux sidechain helper, MonoInputWidener, and StereoDryDelay (a bypassed effect's input held at its latency).", files: "midi_expression.{h,cpp}, midi_learn.h, mpe.h, render_midi_block.h, host_transport.h, sidechain.h, effect_buses.h, dry_delay.h" },
+            { name: "Editor Shell, Surface & Accessibility", desc: "StudioPluginEditor template and StudioAboutPage, VisageSurface (NSView/HWND/XEmbed), JUCE AccessibilityHandler proxies, editor scale persistence, and OS file drag-out.", files: "plugin_editor.h, visage_surface.h, MacSurface.mm, accessible_controls.h, editor_scale.h, external_file_drag.h" },
+            { name: "Processor, Model, Presets & Sessions", desc: "StudioProcessor (name, editor, MIDI in, factory presets as host programs, session XML), StudioPluginModel on ParameterGestureModel (diff-safe Undo/Redo and A/B), StudioPresetBank (factory and player banks, load, step, save), atomic non-overwriting preset save/dialog flow, category folder management, OS Trash, HostPrograms, RenderQuality, and MutateAmount.", files: "studio_{processor,plugin_model,preset_bank}.h, parameter_gestures.h, preset_{bank,files,library,save,save_dialog}.h, host_programs.h, user_library.h, system_trash.{h,cpp}, render_quality.h, mutate_amount.h" },
+            { name: "Workers, File Loading & Shared Tests", desc: "Coalescing LatestRender, cancellable OfflineWavWorker, loadAudioFile (a dropped or imported file decoded one way), shared host tests (ProgramList, About, MidiLearn, HostFormat, StereoAnalysis, Undo), and 3 probe headers in hba_plugin_host_testing.", files: "latest_render.h, offline_export.h, audio_file_loader.h, testing/include/hba/host/{effect_bus,mutate,render_quality}_probe.h, tests/*.cpp" }
           ]
         },
         studio: {
           name: "hba_studio_ui",
-          kind: "INTERFACE (generated per product by StudioProduct.cmake)",
-          loc: "3 files · 329 LOC (+ HistoryTests.cpp)",
+          kind: "INTERFACE (generated per product by hba_product() in cmake/StudioProduct.cmake)",
+          loc: "1 template · 20 LOC (cmake/Product.h.in)",
           pill: "pill-host",
-          summary: "Generated per-product identity header plus shared About masthead and Undo/Redo + A/B history manager.",
+          summary: "Generated per-product identity header plus the studio mark the About page draws. History lives in hba_core (history.h) and the About page in plugin-host (StudioAboutPage).",
           clusters: [
-            { name: "Generated Product Identity", desc: "Populates hba::product::{name, version, license, urls, programs} from studio.json and presets/programs.txt at configure time.", files: "Product.h.in → build/studio/Product.h" },
-            { name: "Undo/Redo & A/B History", desc: "100% dependency-free C++20 History<Snapshot, 64> with per-A/B-slot stacks and 450 ms parameter nudge coalescing. Owned by Processor.", files: "StudioHistory.h (candidate to move into hba_core)" },
-            { name: "Studio About Masthead", desc: "JUCE Component painting studio mark, publisher, version, license, and Manual/Changelog/Source links. Subclassed only by StudioAboutPage.", files: "StudioAbout.h (candidate to merge into plugin_editor.h)" }
+            { name: "Generated Product Identity", desc: "Populates hba::product::{name, version, license, urls, programs} from studio.json and presets/programs.txt at configure time.", files: "cmake/Product.h.in → build/studio/Product.h" },
+            { name: "Studio Mark", desc: "juce_add_binary_data target hba_studio_art (HbaStudioArt.h) holding the studio mark the About masthead paints.", files: "design/studio/mark.png → HbaStudioArt.h" }
           ]
         }
       },
 
       runModes: {
         daw: [
-          { label: "Active Seam Adapter", text: "PluginModel (production) bridges JUCE AudioProcessorValueTreeState, StudioHistory, MidiLearn, and PresetSaveDialog onto ui::Model." },
+          { label: "Active Seam Adapter", text: "PluginModel (production, on StudioPluginModel) bridges JUCE AudioProcessorValueTreeState, hba::core::History, MidiLearn, and PresetSaveDialog onto ui::Model." },
           { label: "Window & Audio Hosting", text: "DAW invokes processBlock() on the RT audio thread and embeds VisageSurface inside StudioPluginEditor (VST3, AU, CLAP, or Standalone)." },
           { label: "Trade-off", text: "Full platform build requires JUCE + Visage + OS SDKs, so inner-loop DSP and UI tests avoid this path whenever possible." }
         ],
@@ -2733,8 +2736,8 @@
         { name: "CurveStore<N> / RouteStore<Codec>", dir: "Msg ↔ APVTS → Audio", mech: "Wraps StateMailbox<T> with ValueTree JSON serialization and an atomic revision counter for the UI.", rt: "Try-lock copy on audio thread; UI polls revision counter.", adopt: "20 / 12" },
         { name: "SampleExchange<T>", dir: "Msg/Worker → Audio", mech: "Wait-free 4-slot atomic swap (writer, middle, current, previous) using acq_rel exchange.", rt: "Strictly wait-free HBA_NONBLOCKING; keeps previous slot so audio crossfades clicklessly.", adopt: "5/22" },
         { name: "TelemetryChannel<T>", dir: "Audio → UI", mech: "Trivially-copyable snapshot struct guarded by SpinLock.", rt: "Try-lock publish; drops frame if UI is mid-read (never stalls audio).", adopt: "21/22" },
-        { name: "PeakSinceLastRead", dir: "Audio → UI", mech: "Lock-free atomic CAS-max loop on publish; atomic exchange(0) on UI read (relaxed).", rt: "Wait-free HBA_NONBLOCKING; never misses short drum transients between 60 fps ticks.", adopt: "2/22" },
-        { name: "StereoAnalyzerBase", dir: "Audio → UI", mech: "Single-producer single-consumer lock-free ring buffer (AbstractFifo) feeding UI-thread 4096-pt FFT.", rt: "Lock-free sample push; drops overflow if UI stalls.", adopt: "8/22" },
+        { name: "PeakSinceLastRead", dir: "Audio → UI", mech: "Lock-free atomic CAS-max loop on publish; atomic exchange(0) on UI read (relaxed).", rt: "Wait-free HBA_NONBLOCKING; never misses short drum transients between 60 fps ticks.", adopt: "10/22" },
+        { name: "StereoAnalyzerBase", dir: "Audio → UI", mech: "Single-producer single-consumer lock-free ring buffer (AbstractFifo) feeding a UI-thread 4096-pt RealFft; StereoAnalysisChannel adds the meters, engine report and latency of an effect.", rt: "Lock-free sample push; drops overflow if UI stalls.", adopt: "9/22" },
         { name: "CpuLoad", dir: "Audio → UI", mech: "RAII steady_clock timer + one-pole smoother writing relaxed atomic float.", rt: "HBA_NONBLOCKING scope in processBlock & processBlockBypassed.", adopt: "22/22" },
         { name: "MidiLearn (Core + Host)", dir: "Audio ↔ Msg → Host", mech: "128 atomic CC slots + per-param untold_[] flags drained by a 30 Hz message-thread timer.", rt: "Audio snaps & writes param directly; 30 Hz timer sends 1 host gesture per burst.", adopt: "22/22" },
         { name: "RenderQuality / MpeSwitch", dir: "APVTS → Audio", mech: "ValueTree listener mirrors session property into acquire/release atomic.", rt: "Lock-free atomic read during prepareToPlay & processBlock.", adopt: "14 / 3" },
@@ -2744,138 +2747,138 @@
       ],
 
       duplication: [
-        { file: "core/params.h + params.cpp", note: "22/22 · 17× copy-pasted mod macros", total: 16855, dup3: 7363, pct: 54.3, peak: "98.5%" },
-        { file: "ui/src/kit_model.cpp", note: "22/22 · int↔enum forwarders + 11× bisection", total: 8268, dup3: 4782, pct: 76.6, peak: "97.7%" },
-        { file: "plugin/PluginProcessor.{h,cpp}", note: "22/22 · HostPrograms, state XML, 10× dryDelay", total: 10792, dup3: 4839, pct: 58.9, peak: "96.5%" },
-        { file: "plugin/PluginModel.{h,cpp}", note: "22/22 · Undo/A-B, UserLibrary, gestures", total: 9354, dup3: 4769, pct: 68.5, peak: "96.8%" },
-        { file: "core/preset.{h,cpp}", note: "21/22 · 3 JSON dialects, 11× cleanFloat()", total: 5751, dup3: 3170, pct: 76.5, peak: "99.6%" },
-        { file: "ui/tools/fake_model.{h,cpp}", note: "19/22 · engine pump + preset scan", total: 6130, dup3: 2611, pct: 55.0, peak: "96.2%" },
-        { file: "plugin/Presets.{h,cpp}", note: "22/22 · factory/user scan, step, parseUser", total: 3955, dup3: 2322, pct: 83.0, peak: "95.2%" },
-        { file: "ui/include/*/ui/model.h", note: "22/22 · typed-to-kit virtual forwarders", total: 3530, dup3: 2236, pct: 83.3, peak: "93%+" },
-        { file: "ui/src/editor.{h,cpp}", note: "22/22 · 1280px layout + 5 Shell callbacks", total: 2811, dup3: 1812, pct: 93.0, peak: "99.0%" },
-        { file: "ui/tools/snapshot.cpp", note: "22/22 · CLI flags + off-screen script runner", total: 2415, dup3: 1295, pct: 67.7, peak: "100.0%" },
-        { file: "tests/ParameterReferenceTests", note: "22/22 · identical 3 Catch2 test cases", total: 1575, dup3: 1020, pct: 85.0, peak: "87.7%" },
-        { file: "plugin/Parameters.{h,cpp}", note: "22/22 · thin layout + snapshotter wrapper", total: 1127, dup3: 572, pct: 85.6, peak: "92%+" },
-        { file: "plugin/RouteStore + Matrix", note: "19/22 · 12× RouteStore + 7× legacy Matrix", total: 917, dup3: 561, pct: 94.1, peak: "97.5%" },
-        { file: "plugin/Analysis.{h,cpp}", note: "9/22 · aperture vs remanence 100% copy", total: 755, dup3: 323, pct: 61.6, peak: "100.0%" }
+        { file: "core/params.h + params.cpp", note: "22/22 · 18 write lane rows with laneRows", total: 16545, dup3: 7290, pct: 55.7, peak: "84.6%" },
+        { file: "ui/src/kit_model.cpp", note: "22/22 · 20 keep only their own methods over TypedModel", total: 3044, dup3: 800, pct: 36.5, peak: "83.7%" },
+        { file: "plugin/PluginProcessor.{h,cpp}", note: "22/22 · on StudioProcessor; buses, bypass & engine wiring", total: 10124, dup3: 4157, pct: 55.8, peak: "98.8%" },
+        { file: "plugin/PluginModel.{h,cpp}", note: "22/22 · 20 on StudioPluginModel", total: 5612, dup3: 1801, pct: 46.2, peak: "87.8%" },
+        { file: "core/preset.{h,cpp}", note: "21/22 · 18 traits for PresetCodec", total: 3385, dup3: 1360, pct: 57.6, peak: "98.5%" },
+        { file: "ui/tools/fake_model.{h,cpp}", note: "19/22 · engine pump + preset scan", total: 6132, dup3: 2598, pct: 56.3, peak: "97.2%" },
+        { file: "plugin/Presets.{h,cpp}", note: "22/22 · 20 traits for StudioPresetBank", total: 2190, dup3: 1058, pct: 71.6, peak: "94.7%" },
+        { file: "ui/include/*/ui/model.h", note: "22/22 · 20 on TypedModel", total: 2348, dup3: 956, pct: 63.8, peak: "98.0%" },
+        { file: "ui/src/editor.{h,cpp}", note: "22/22 · 21 on DeckEditor", total: 1871, dup3: 912, pct: 87.2, peak: "100.0%" },
+        { file: "ui/tools/snapshot.cpp", note: "22/22 · 21 call runSnapshotMain", total: 1053, dup3: 234, pct: 30.7, peak: "100.0%" },
+        { file: "tests/ParameterReferenceTests", note: "22/22 · 20 name HBA_PARAMETER_REFERENCE_TESTS", total: 1352, dup3: 623, pct: 59.9, peak: "77.6%" },
+        { file: "plugin/Parameters.{h,cpp}", note: "2/22 · ligature & livecut-redux; 22 use makeParameterLayout", total: 187, dup3: 0, pct: 0.0, peak: "9.8%" },
+        { file: "plugin/RouteStore + Matrix", note: "19/22 · 12× RouteStore + 7× legacy Matrix", total: 917, dup3: 521, pct: 93.7, peak: "100.0%" },
+        { file: "plugin/Analysis.{h,cpp}", note: "2/22 · lineage & tract-form; 7 on StereoAnalysisChannel", total: 253, dup3: 0, pct: 0.0, peak: "26.7%" }
       ],
 
       overlaps: [
         {
           cat: "half",
-          pill: "Half-Migrated",
-          pillClass: "pill-alert",
-          title: "ParameterGestureModel adopted by 8/22 — real timer & guard drift in 13 others",
-          body: "Just extracted (HBA-211), deleting 498 lines across 8 plugins. In the 14 non-migrated products, 5 still use 32-bit juce::Time::getMillisecondCounter() instead of currentTimeMillis(), and 9 omit nested gesture depth_/pushed_ guards.",
-          files: "modules/plugin-host/include/hba/host/parameter_gestures.h (missing from CMake target_sources)",
-          count: 8, total: 22, color: "var(--alert)"
+          pill: "Landed",
+          pillClass: "pill-ok",
+          title: "ParameterGestureModel carries the gestures of 21/22 products",
+          body: "20 PluginModels derive from StudioPluginModel, which builds on ParameterGestureModel, and Livecut Redux uses ParameterGestureModel directly: one wall-clock coalescing timer (juce::Time::currentTimeMillis) and one nested gesture guard for all of them. Ligature's song model keeps its own parameters.",
+          files: "modules/plugin-host/include/hba/host/{parameter_gestures.h, studio_plugin_model.h}",
+          count: 21, total: 22, color: "var(--ok)"
+        },
+        {
+          cat: "half",
+          pill: "Landed",
+          pillClass: "pill-ok",
+          title: "Missing parameters open at their defaults in 22/22 — no restore loop in any product",
+          body: "JUCE's replaceState already resets a parameter a session leaves out to its default, so no product writes a fill-missing loop; the shared HostFormatTests every product runs check it.",
+          files: "modules/plugin-host/tests/HostFormatTests.cpp",
+          count: 22, total: 22, color: "var(--ok)"
+        },
+        {
+          cat: "half",
+          pill: "Landed",
+          pillClass: "pill-ok",
+          title: "value_text.h formats and parses the values of 22/22 products",
+          body: "bench, conduit, continuum, lineage, tract-form and valence read and type their values through hba::core::value_text like the other 16; no product keeps its own unit formatter or parser.",
+          files: "modules/core/include/hba/core/value_text.h",
+          count: 22, total: 22, color: "var(--ok)"
         },
         {
           cat: "half",
           pill: "Half-Migrated",
           pillClass: "pill-core",
-          title: "fillMissingParameters adopted by 3/22 — 11 products hand-roll the exact loop",
-          body: "HBA-212 extracted missing-default session restoration into session_parameters.h, yet 11 other products repeat the identical getChildWithProperty(\"id\", ...) loop inline.",
-          files: "modules/plugin-host/include/hba/host/session_parameters.h",
-          count: 3, total: 22, color: "var(--core)"
-        },
-        {
-          cat: "half",
-          pill: "Half-Migrated",
-          pillClass: "pill-core",
-          title: "value_text.h adopted by 16/22 — 6 products keep ~1,100 L of custom parsers",
-          body: "bench, conduit, continuum, lineage, tract-form, and valence still hand-roll 168–200 LOC unit formatters/parsers (bench vs conduit are 93.3% identical).",
-          files: "modules/core/include/hba/core/value_text.h vs 6× core/src/params.cpp",
-          count: 16, total: 22, color: "var(--core)"
-        },
-        {
-          cat: "half",
-          pill: "Half-Migrated",
-          pillClass: "pill-core",
-          title: "ModMatrix (13/22) and motion.h (9/22) leave older modulation glue behind",
-          body: "9 products manually declare kModDests/modSums wrappers instead of hba::core::ModMatrix; 5 six-modulator products (bench, conduit, continuum, lineage, tract-form) call evaluateLaneSend manually instead of motion.h.",
+          title: "ModMatrix (20/22) and motion.h (14/22) leave older modulation glue in a few products",
+          body: "Valence keeps its own vl::ModMatrix slot array and Ligature has no matrix; cutline, datum, ligature, livecut-redux, prism-vein, strike-body, torus-glide and valence run their Motion lanes without motion.h.",
           files: "modules/core/include/hba/core/{matrix.h, motion.h}",
-          count: 13, total: 22, color: "var(--core)"
+          count: 20, total: 22, color: "var(--core)"
         },
         {
           cat: "half",
           pill: "Half-Migrated",
           pillClass: "pill-ui",
-          title: "PeakSinceLastRead adopted by only 2/22 (diptych, pole-field)",
-          body: "HBA-213 extracted the wait-free CAS-max peak meter handoff, while other products still hand-roll atomic peak fields or rely on lossy TelemetryChannel snapshots.",
-          files: "modules/plugin-host/include/hba/host/peak_meter.h",
-          count: 2, total: 22, color: "var(--ui)"
+          title: "PeakSinceLastRead feeds the meters of 10/22",
+          body: "bench, conduit and continuum publish peaks with PeakSinceLastRead directly, and the 7 effects on StereoAnalysisChannel (aperture, coriolis, crestline, diptych, pole-field, recoil, remanence) read their input and output meters through it; the other products' meters read TelemetryChannel snapshots.",
+          files: "modules/plugin-host/core/include/hba/host/peak_meter.h, modules/plugin-host/include/hba/host/stereo_analysis_channel.h",
+          count: 10, total: 22, color: "var(--ui)"
         },
         {
           cat: "dsp",
-          pill: "Behavioral Drift",
-          pillClass: "pill-alert",
-          title: "applySnapshot() notifies hosts on unchanged parameters in 9/21 products",
-          body: "12 products diff each parameter (> 1e-6f) before calling setValueNotifyingHost on Undo/Redo/A-B; 9 products (bench, continuum, cutline, datum, halide, strike-body, tessera, tract-form, valence) notify the DAW host for every single parameter even when unchanged.",
-          files: "9× products/*/plugin/src/PluginModel.cpp",
-          count: 12, total: 21, color: "var(--alert)"
+          pill: "Landed",
+          pillClass: "pill-ok",
+          title: "applySnapshot() sets only what differs in 21/21 products with a session model",
+          body: "ParameterGestureModel::restoreParams skips any parameter within 1e-6 of its target and wraps each change in its own gesture, so Undo, Redo and A/B never notify the host about an unchanged parameter.",
+          files: "modules/plugin-host/include/hba/host/{parameter_gestures.h, studio_plugin_model.h}",
+          count: 21, total: 21, color: "var(--ok)"
         },
         {
           cat: "module",
-          pill: "Cross-Module Split",
-          pillClass: "pill-host",
-          title: "3 separate FFT implementations — forcing 8 plugins to link juce::juce_dsp",
-          body: "RealFft lives in hba_dsp (used by engines and kit::Library), probe.h hand-rolls a radix-2 Cooley-Tukey FFT, and StereoAnalyzerBase uses juce::dsp::FFT — pulling juce_dsp into 8 plugins solely for UI spectrum metering.",
-          files: "dsp/stft.h · dsp/probe.h:89 · host/stereo_analysis.h:198",
-          count: null, total: null, color: "var(--host)"
+          pill: "Landed",
+          pillClass: "pill-ok",
+          title: "One FFT for analysis: RealFft — juce_dsp linked only by Livecut Redux",
+          body: "StereoAnalyzerBase, probe.h and kit::Library all run hba::dsp::RealFft, so no plug-in links juce::juce_dsp for metering; Livecut Redux links it for the JuceFft its spectral engine plays.",
+          files: "dsp/stft.h · dsp/probe.h · host/stereo_analysis.h",
+          count: null, total: null, color: "var(--ok)"
         },
         {
           cat: "module",
-          pill: "Cross-Module Split",
-          pillClass: "pill-host",
-          title: "5 JUCE-free headers stranded in plugin-host + StudioHistory stranded in studio-ui",
-          body: "StudioHistory.h (zero UI/JUCE deps) lives inside JUCE-backed studio-ui; preset_save.h, preset_files.h, latest_render.h, cpu_load.h, and peak_meter.h have zero JUCE deps yet live in plugin-host — forcing raw PRIVATE include hacks in modules/CMakeLists.txt.",
-          files: "modules/CMakeLists.txt:49-65, modules/studio-ui/StudioHistory.h",
-          count: null, total: null, color: "var(--host)"
+          pill: "Landed",
+          pillClass: "pill-ok",
+          title: "JUCE-free host headers build as hba_host_core; History lives in hba_core",
+          body: "cpu_load.h, dry_delay.h, latest_render.h, peak_meter.h, preset_files.h and preset_save.h form hba_host_core, a target of their own that the modules suite tests without JUCE; Undo/Redo + A/B History is hba::core::History.",
+          files: "modules/plugin-host/core/include/hba/host/*.h, modules/core/include/hba/core/history.h",
+          count: null, total: null, color: "var(--ok)"
         },
         {
           cat: "module",
-          pill: "Cross-Module Split",
-          pillClass: "pill-ui",
-          title: "Legacy hba/ui vs hba/kit remnants & divergent preset menu",
-          body: "5 colour tokens in ui/theme.h have 0 callers; setupWordmarkButton/drawBrandWordmark are used only by companion LigatureLink; showStudioPresetMenu's Visage fallback omits Mutate and addPresetActions shown by the live JUCE menu.",
-          files: "modules/visage-ui/include/hba/ui/{theme.h, top_bar.h} vs host/plugin_editor.h",
-          count: null, total: null, color: "var(--ui)"
+          pill: "Landed",
+          pillClass: "pill-ok",
+          title: "hba/ui and hba/kit hold separate layers",
+          body: "Every colour token in ui/theme.h has a caller and the host preset menu is the one JUCE menu; setupWordmarkButton and drawBrandWordmark stay in hba/ui for companion LigatureLink, the one editor not on the kit.",
+          files: "modules/visage-ui/include/hba/ui/{theme.h, top_bar.h}, products/ligature/ui/src/link_editor.cpp",
+          count: null, total: null, color: "var(--ok)"
         },
         {
           cat: "module",
-          pill: "Cross-Module Split",
+          pill: "Half-Migrated",
           pillClass: "pill-build",
-          title: "Test-only probes mixed into shipping include dirs",
-          body: "hba_core cleanly splits test helpers into hba_core_testing, whereas hba_plugin_host ships effect_bus_probe.h, mutate_probe.h, and render_quality_probe.h directly in its public target, and hba_dsp ships allocating probe.h.",
-          files: "modules/plugin-host/include/hba/host/*_probe.h, modules/dsp/include/hba/dsp/probe.h",
+          title: "Test-only probes: plugin-host's split out, hba_dsp still ships probe.h",
+          body: "effect_bus_probe.h, mutate_probe.h and render_quality_probe.h live in hba_plugin_host_testing, which only tests link, beside hba_core_testing; hba_dsp still ships probe.h, an allocating offline measurement, in its public headers.",
+          files: "modules/plugin-host/testing/include/hba/host/*_probe.h, modules/dsp/include/hba/dsp/probe.h",
           count: null, total: null, color: "var(--build)"
         },
         {
           cat: "dsp",
           pill: "Intra-DSP Overlap",
           pillClass: "pill-dsp",
-          title: "Unified Filter (6/22) vs raw filters (17/22) + duplicate SVF response & CubicDelayLine",
-          body: "filter.h unifies 23 models yet only 6/22 products adopt it. filter_response.h and svf_response.h duplicate bilinear SVF transfer functions (while svf_response.h also hides audio-thread TiltState). aperture duplicates nonlinear_mod.h's CubicDelayLine.",
-          files: "dsp/{filter.h, filter_response.h, svf_response.h, nonlinear_mod.h}, aperture/engine/src/tone_stage.h",
+          title: "Unified Filter (6/22) vs raw filters (16/22) + aperture's own CubicDelayLine",
+          body: "filter.h unifies 23 models and 6/22 products play it; 15 others build on the raw headers and Halide keeps its own filters. filter_response.h draws the SVF through svf_response.h, and the tilt's audio-thread state is tilt.h's TiltState; aperture still duplicates nonlinear_mod.h's CubicDelayLine.",
+          files: "dsp/{filter.h, filter_response.h, svf_response.h, tilt.h, nonlinear_mod.h}, products/aperture/engine/src/tone_stage.h",
           count: 6, total: 22, color: "var(--dsp)"
         },
         {
           cat: "dsp",
           pill: "Intra-DSP Overlap",
           pillClass: "pill-dsp",
-          title: "0 shared ADSR envelopes (5 hand-rolled) + 8 single-product headers (32.7% of hba_dsp)",
-          body: "halide, tessera, valence, lineage, and tract-form each write their own ADSR envelope; 11 products write bespoke voice structs; 7 plugins write bespoke AudioFormatManager loaders; meanwhile 8 specialized single-product headers occupy 3,389 lines of hba_dsp.",
-          files: "5× synth engines, 7× *Store.cpp, dsp/{ballistic,bark_masking,wdf,nonlinear_mod,extrema_ola}.h",
+          title: "Shared ADSR in 4 synths + 8 single-product headers (32.2% of hba_dsp)",
+          body: "halide, lineage, tessera and valence play adsr.h, while Tract Form's Gate keeps its own envelope; chooseVoice picks voices in 6 products; 7 products decode dropped files with loadAudioFile; 8 specialised single-product headers occupy 3,389 lines of hba_dsp.",
+          files: "dsp/{adsr.h, voice_allocator.h, ballistic.h, bark_masking.h, wdf.h, nonlinear_mod.h, extrema_ola.h}, host/audio_file_loader.h",
           count: null, total: null, color: "var(--dsp)"
         },
         {
           cat: "dsp",
           pill: "Intra-DSP Overlap",
           pillClass: "pill-dsp",
-          title: "Curve ↔ MapCurve editing churn & 6 dB converters across modules",
-          body: "movement_edit.cpp only edits Curve (x ≤ 0.9999), forcing kit/mapping.cpp to convert MapCurve ↔ Curve on every pointer event. Six dB helpers exist with 4 different silence floors (-600, -240, -200, -100 dB).",
-          files: "visage-ui/src/{movement_edit.cpp, kit/mapping.cpp}, dsp/{gain,probe,filter_response}.h, ui/controls.h, host/stereo_analysis.h",
+          title: "6 dB converters across modules; curve editing is one gesture set",
+          body: "movement_edit.h edits Curve and MapCurve alike, so kit/mapping.cpp edits a response curve without converting it. Six dB helpers still exist with 4 different silence floors (-600, -240, -200, -100 dB).",
+          files: "visage-ui/include/hba/ui/movement_edit.h, dsp/{gain,probe,filter_response}.h, ui/controls.h, host/stereo_analysis.h",
           count: null, total: null, color: "var(--dsp)"
         },
         {
@@ -2883,7 +2886,7 @@
           pill: "Intentionally Separate",
           pillClass: "pill-ok",
           title: "RouteStore (12/22) vs legacy Matrix.{h,cpp} (7/22) — session recall safety",
-          body: "6–7 older products keep Matrix.{h,cpp} because they serialize macro names as newline-joined text and recall default routes when a legacy session omits routes; folding them in would alter existing user sessions.",
+          body: "7 older products keep Matrix.{h,cpp} because they serialise macro names as newline-joined text and recall default routes when a legacy session omits routes; folding them in would alter existing user sessions.",
           files: "bench, conduit, continuum, cutline, lineage, strike-body, tract-form",
           count: null, total: null, color: "var(--ok)"
         },
@@ -2901,196 +2904,196 @@
       roadmap: [
         {
           tier: "tier1",
-          badge: "Tier 1 · Finish Migration",
+          badge: "Tier 1 · Landed",
           pill: "pill-ok",
-          title: "Complete ParameterGestureModel rollout (8/22 → 21/22)",
-          saving: "~700 LOC + fixes live drift",
-          summary: "Extend HBA-211 across the 13 remaining standard PluginModels (excluding Ligature's song-doc model) and register parameter_gestures.h in plugin-host/CMakeLists.txt.",
-          seam: "PluginModel inheritance base in modules/plugin-host",
-          fixes: "Eliminates 32-bit getMillisecondCounter() in 5 products and fixes missing depth_/pushed_ nested gesture guards in 9 products."
+          title: "ParameterGestureModel rollout (21/22)",
+          saving: "21/22 · 1 gesture timer",
+          summary: "Every standard PluginModel gets its gestures from ParameterGestureModel: 20 through StudioPluginModel and Livecut Redux directly. Ligature's song-document model keeps its own. parameter_gestures.h is registered in plugin-host/CMakeLists.txt.",
+          seam: "modules/plugin-host/include/hba/host/{parameter_gestures.h, studio_plugin_model.h}",
+          fixes: "One wall-clock coalescing timer (currentTimeMillis) and one nested depth_/pushed_ gesture guard for every product."
         },
         {
           tier: "tier1",
-          badge: "Tier 1 · Finish Migration",
+          badge: "Tier 1 · Landed",
           pill: "pill-ok",
-          title: "Complete fillMissingParameters (3/22 → 14+) & PeakSinceLastRead (2/22 → N)",
-          saving: "~150 LOC · 1-line drop-ins",
-          summary: "Replace 11 hand-rolled session-restore default loops with hba::host::fillMissingParameters, adopt PeakSinceLastRead in remaining metering products, and add JUCE_MODAL_LOOPS_PERMITTED=0 to livecut-redux.",
+          title: "Missing-parameter defaults (22/22) & PeakSinceLastRead (10/22)",
+          saving: "0 restore loops",
+          summary: "No product hand-rolls a session-restore default loop: JUCE's replaceState opens an omitted parameter at its default and the shared HostFormatTests check it for all 22. PeakSinceLastRead feeds 10 products' meters, 7 of them through StereoAnalysisChannel, and livecut-redux sets JUCE_MODAL_LOOPS_PERMITTED=0.",
           seam: "setStateInformation() & audio peak handoff",
-          fixes: "Guarantees older DAW sessions recall declared defaults consistently and stops missed transient peaks."
+          fixes: "Older DAW sessions recall declared defaults consistently and meters never miss a transient between frames."
         },
         {
           tier: "tier1",
-          badge: "Tier 1 · Finish Migration",
+          badge: "Tier 1 · Landed",
           pill: "pill-ok",
-          title: "Finish value_text.h (16 → 22), ModMatrix (13 → 22) & motion.h (9 → 16)",
-          saving: "~1,500 LOC",
-          summary: "Move the remaining 6 products (bench, conduit, continuum, lineage, tract-form, valence) off hand-rolled parameter formatters/parsers onto value_text.h, and standardize 6-modulator layouts onto ModMatrix + motion.h.",
+          title: "value_text.h (22/22), ModMatrix (20/22) & motion.h (14/22)",
+          saving: "value_text 22/22",
+          summary: "bench, conduit, continuum, lineage, tract-form and valence format and parse values with value_text.h, and the six-modulator products run ModMatrix and motion.h. Valence keeps its own matrix slot array; 8 products still run their Motion lanes without motion.h.",
           seam: "core/src/params.cpp & core/include/<ns>/modulation.h",
-          fixes: "Uniform typed-value parsing across all 22 plugins (dB, Hz, ms, %, note names) and single-place modulation math."
+          fixes: "Uniform typed-value parsing across all 22 plugins (dB, Hz, ms, %, note names) and single-place modulation math for 20."
         },
         {
           tier: "tier1",
-          badge: "Tier 1 · Bug Fix",
-          pill: "pill-alert",
-          title: "Add diff-check guard to applySnapshot() in 9/21 products",
-          saving: "Fixes DAW host automation spam",
-          summary: "Standardize Undo/Redo/A-B restoration so setValueNotifyingHost is only called when |current - next| > 1e-6f across all 21 parameter-array products.",
-          seam: "PluginModel::applySnapshot() (then absorbed into StudioPluginModel)",
-          fixes: "Prevents spurious host automation lanes & dirty-state triggers on unchanged parameters."
+          badge: "Tier 1 · Landed",
+          pill: "pill-ok",
+          title: "Diff-check guard in applySnapshot() (21/21)",
+          saving: "0 unchanged-parameter notifications",
+          summary: "Undo, Redo and A/B restore through ParameterGestureModel::restoreParams, which calls setValueNotifyingHost only where |current - next| > 1e-6f, in every product with a parameter-array session model.",
+          seam: "ParameterGestureModel::restoreParams, under StudioPluginModel::applySnapshot()",
+          fixes: "No spurious host automation lanes or dirty-state triggers on unchanged parameters."
         },
         {
           tier: "tier2",
-          badge: "Tier 2 · Highest ROI",
-          pill: "pill-ui",
-          title: "hba::kit::TypedModel<Traits> — collapse ui/model.h + kit_model.cpp",
-          saving: "~7,500–8,500 C++ LOC",
-          summary: "Deep template adapter projecting a product's typed ParamId/ModMatrix/Motion tables onto hba::kit::Model automatically: kindOf, paramTable, reach, moved, route/setRoute, shapeOwner, curve*/stock*, cached FNV-1a restParams/wiredKey, and the 11× copy-pasted throughRoutes() bisection solver.",
+          badge: "Tier 2 · Landed",
+          pill: "pill-ok",
+          title: "hba::kit::TypedModel<Model, Kit> — ui/model.h + kit_model.cpp written once",
+          saving: "20/22 · 666 L shared",
+          summary: "A template adapter projects a product's typed ParamId/ModMatrix/Motion tables onto hba::kit::Model: kindOf, paramTable, reach, moved, route/setRoute, shapeOwner, curve*/stock*, cached restParams/wiredKey, and the throughRoutes() bisection, which lives only in typed_model.h. Ligature and Valence keep their own models.",
           seam: "Zero-JUCE seam between ui/ and hba_studio_kit",
-          fixes: "Today 11,798 LOC (up to 97.7% identical between products) does mechanical int↔enum forwarding; one deep adapter handles all 22."
+          fixes: "ui/model.h + kit_model.cpp measure 5,392 L across 22 products (47.7% of lines in 3 or more); each product keeps only what is its own."
         },
         {
           tier: "tier2",
-          badge: "Tier 2 · Highest ROI",
-          pill: "pill-host",
-          title: "hba::host::StudioPluginModel<Traits> + StudioPresetBank<Traits>",
-          saving: "~6,000–8,000 C++ LOC",
-          summary: "Builds on ParameterGestureModel to own diff-safe captureSnapshot/applySnapshot, undo/redo/toggleAB/copyAB, the 6 UserLibrary forwarders, PresetSaveDialog, RouteStore/CurveStore wiring, and the 83%-duplicated Presets scan/step/load/save bank.",
+          badge: "Tier 2 · Landed",
+          pill: "pill-ok",
+          title: "hba::host::StudioPluginModel<Model, Processor, Id> + StudioPresetBank<Traits>",
+          saving: "20/22 · 619 L shared",
+          summary: "Builds on ParameterGestureModel to own diff-safe captureSnapshot/applySnapshot, undo/redo/toggleAB/copyAB, the UserLibrary forwarders, PresetSaveDialog, MIDI learn, the Mutate amount and RouteStore/CurveStore wiring; StudioPresetBank owns the factory and player banks, load, step and save. Ligature and Livecut Redux keep their own models.",
           seam: "Processor-to-UI adapter in modules/plugin-host",
-          fixes: "Collapses 13,309 LOC across 22 PluginModel + Presets pairs; makes future host fixes (e.g. A/B, save flow, user library) land in 1 place."
+          fixes: "PluginModel + Presets measure 7,802 L across 22 products (53.5% of lines in 3 or more); host fixes to A/B, the save flow and the user library land in one place."
         },
         {
           tier: "tier2",
-          badge: "Tier 2 · High ROI",
-          pill: "pill-core",
-          title: "hba::core::PresetCodec<Traits> + ModParamBlock",
-          saving: "~5,000–6,000 C++ LOC",
-          summary: "Replaces 21× core/src/preset.cpp (5,751 L, up to 99.6% identical) and 17× copy-pasted 100-line *_MOD_SPECS macros (1,413 L) with a single data-driven codec supporting legacy read aliases alongside one canonical write dialect.",
+          badge: "Tier 2 · Landed",
+          pill: "pill-ok",
+          title: "hba::core::PresetCodec<Traits> + laneRows",
+          saving: "18/22 · 702 L shared",
+          summary: "PresetCodec reads and writes 18 products' presets and session state on preset_json.h, each file layout declared in its traits with the one cleanFloat; laneRows writes the Motion lane rows of 18 parameter tables, so no *_MOD_SPECS macro remains. Halide, Tessera and Valence write presets on preset_json.h directly, and Ligature keeps song documents.",
           seam: "core/ serialization & parameter declaration layer",
-          fixes: "Ends fragmentation across 3 preset JSON dialects (serialisePreset / serializePreset / serialisePresetJson) and 2 vs 4-space dumps."
+          fixes: "core/preset.{h,cpp} measure 3,385 L across 21 products (57.6% of lines in 3 or more); each product's serialisePreset is a thin call into the codec."
         },
         {
           tier: "tier2",
-          badge: "Tier 2 · High ROI",
-          pill: "pill-ui",
-          title: "hba::kit::DeckEditor<Traits> + runSnapshotMain + StudioContext",
-          saving: "~4,000–5,000 C++ LOC",
-          summary: "Shared 1280px TopBar/Stage/Deck/MacroBar editor shell, shared CLI entry point for all 22 ui/tools/snapshot.cpp harnesses (currently up to 100% identical), and shared focus/library Context base.",
+          badge: "Tier 2 · Landed",
+          pill: "pill-ok",
+          title: "hba::kit::DeckEditor + runSnapshotMain + StudioContext",
+          saving: "21/22 · 353 L shared",
+          summary: "A shared TopBar/Stage/Deck/MacroBar editor shell, one command line for the ui/tools/snapshot.cpp harnesses, and the shared deck context: stations, Motion, library and where a modulation source opens. Valence keeps its own editor.",
           seam: "ui/src/editor.{h,cpp} & ui/tools/snapshot.cpp",
-          fixes: "Removes ~93% duplicated editor wiring and ensures new script runner hooks work across every product automatically."
+          fixes: "editor + snapshot + theme measure 4,446 L across 22 products (62.9% of lines in 3 or more); new script runner hooks reach every product at once."
         },
         {
           tier: "tier2",
-          badge: "Tier 2 · High ROI",
-          pill: "pill-host",
-          title: "hba::host::EffectHostHelpers + StereoAnalysisChannel<Telemetry>",
-          saving: "~3,000–4,000 C++ LOC",
-          summary: "Provides the 5 HostPrograms forwarding overrides, readTransport(), latency-matched DryDelayLine<2> bypass (repeated in 10/12 FX), generic StereoAnalysisChannel replacing 9× Analysis.{h,cpp} (100% identical in aperture/remanence), and removes Parameters.{h,cpp} boilerplate.",
+          badge: "Tier 2 · Landed",
+          pill: "pill-ok",
+          title: "hba::host::StudioProcessor + StereoDryDelay + readHostTransport + StereoAnalysisChannel",
+          saving: "22/22 · 508 L shared",
+          summary: "StudioProcessor gives every PluginProcessor its name, editor, MIDI in, factory presets as host programs and session XML; StereoDryDelay holds a bypassed effect's input at its latency in 10 products; readHostTransport reads the host's tempo and position in 16; StereoAnalysisChannel replaces Analysis.{h,cpp} in 7 effects; makeParameterLayout builds every product's host parameters from its table, so Parameters.{h,cpp} remains only in Ligature and Livecut Redux.",
           seam: "PluginProcessor composition helpers in modules/plugin-host",
-          fixes: "Switches StereoAnalyzerBase from juce::dsp::FFT to hba::dsp::RealFft — allowing 8 plugins to drop juce::juce_dsp altogether!"
+          fixes: "StereoAnalyzerBase runs hba::dsp::RealFft, so only Livecut Redux links juce::juce_dsp, for its spectral engine."
         },
         {
           tier: "tier3",
-          badge: "Tier 3 · DSP Primitives",
+          badge: "Tier 3 · Partly landed",
           pill: "pill-dsp",
-          title: "hba::dsp::Adsr + VoiceAllocator<N> + PeerBus<T, Slots>",
-          saving: "~1,200 LOC + shared synth rigor",
-          summary: "Unify the 5 hand-rolled ADSR envelopes (halide, tessera, valence, lineage, tract-form), provide a reusable polyphonic/MPE voice allocator beside NoteStack and Unison, and generalize conduit/crestline's lock-free inter-instance PeerBus if future cross-track FX are added.",
-          seam: "modules/dsp/include/hba/dsp/",
-          fixes: "Gives every synth one RTSan-verified ADSR and voice-stealing contract instead of diverging per product."
+          title: "hba::dsp::Adsr + chooseVoice landed; PeerBus stays per product",
+          saving: "ADSR 4/5 · voices 6",
+          summary: "halide, lineage, tessera and valence play adsr.h, and datum, halide, lineage, strike-body, tessera and valence pick voices with chooseVoice beside NoteStack and Unison. Tract Form's Gate keeps its own envelope, and conduit's field_bus.h and crestline's peer_bus.h remain separate inter-instance buses.",
+          seam: "modules/dsp/include/hba/dsp/{adsr.h, voice_allocator.h}",
+          fixes: "The synths on adsr.h share one RTSan-checked envelope and one voice-stealing contract."
         },
         {
           tier: "tier3",
-          badge: "Tier 3 · Host I/O",
-          pill: "pill-host",
-          title: "hba::host::AudioFileLoader",
-          saving: "~900 LOC across 7 plugins",
-          summary: "Unify the 7 bespoke juce::AudioFormatManager file loaders + resamplers feeding SampleExchange (continuum, datum, lineage, pole-field, recoil, tessera, valence).",
-          seam: "modules/plugin-host/include/hba/host/",
-          fixes: "Centralizes sample-rate conversion, stereo/mono folding, length caps, and malformed WAV/FLAC/AIFF error handling."
+          badge: "Tier 3 · Landed",
+          pill: "pill-ok",
+          title: "hba::host::loadAudioFile",
+          saving: "7/22 · 110 L shared",
+          summary: "continuum, datum, lineage, pole-field, recoil, tessera and valence decode a dropped or imported file with loadAudioFile; only Livecut Redux keeps its own AudioFormatManager.",
+          seam: "modules/plugin-host/include/hba/host/audio_file_loader.h",
+          fixes: "One place for stereo/mono folding, length caps, NaN samples and the reason a file did not load."
         },
         {
           tier: "tier3",
-          badge: "Tier 3 · Tooling & Tests",
+          badge: "Tier 3 · Partly landed",
           pill: "pill-build",
-          title: "factory/macros_lib.py + hba/core/test_signals.h + expanded shared PluginTests",
-          saving: "~6,000 Python LOC + ~4,000 C++ test LOC",
-          summary: "Extract shared macro-audit CLI scaffolding from 21 standalone assign_macros.py scripts (10,642 LOC), share synthetic FX test signals across 7 tools/test_signal.h copies (98% identical), and fold common state/automatable/text-parse checks into hba_program_tests.",
-          seam: "factory/ + modules/plugin-host/tests/",
-          fixes: "Eliminates copy-pasting 500-line Python scripts and 650-line PluginTests files whenever a new plugin is created."
+          title: "factory/macros_lib.py + hba/core/test_signals.h + shared host tests",
+          saving: "assign_macros.py 9,092 L",
+          summary: "The 21 assign_macros.py scripts share their command line, preset I/O, macro rules and route builders through factory/macros_lib.py (353 L),, which keep 9,092 L of their own macro tables and design code. Diptych and Pole Field play test_signals.h, while 5 tools/test_signal.h copies remain (aperture, coriolis, crestline, recoil, remanence). hba_program_tests runs 6 shared host test files in every product, HostFormatTests, StereoAnalysisTests and UndoTests among them.",
+          seam: "factory/ + modules/core + modules/plugin-host/tests/",
+          fixes: "A new plugin gets its macro tooling and host contract tests without copying them."
         },
         {
           tier: "hygiene",
-          badge: "Graph Hygiene",
-          pill: "pill-build",
-          title: "Relocate StudioHistory.h & 5 JUCE-free headers out of JUCE-bound targets",
-          saving: "Clean DAG · removes CMake include hacks",
-          summary: "Move StudioHistory.h into hba_core (or a header-only hba_runtime target) alongside preset_save.h, preset_files.h, latest_render.h, cpu_load.h, and peak_meter.h; merge StudioAbout.h into StudioAboutPage.",
-          seam: "modules/core vs modules/plugin-host vs modules/studio-ui",
-          fixes: "Removes raw PRIVATE include directory workarounds in modules/CMakeLists.txt and collapses the 3-file studio-ui anomaly."
+          badge: "Graph Hygiene · Landed",
+          pill: "pill-ok",
+          title: "History in hba_core; JUCE-free host headers in hba_host_core",
+          saving: "Clean DAG · no include reach-through",
+          summary: "History is hba::core::History; cpu_load.h, dry_delay.h, latest_render.h, peak_meter.h, preset_files.h and preset_save.h build as hba_host_core; the About masthead is StudioAboutPage alone; hba_studio_ui is the generated Product.h and studio mark.",
+          seam: "modules/core vs modules/plugin-host vs cmake/StudioProduct.cmake",
+          fixes: "The modules suite links hba_host_core and tests the JUCE-free host headers without JUCE, instead of reaching into plugin-host's include directory."
         },
         {
           tier: "hygiene",
-          badge: "Graph Hygiene",
-          pill: "pill-build",
-          title: "Split hba_plugin_host_testing + declare hba_studio_kit edge + register missing headers",
+          badge: "Graph Hygiene · Landed",
+          pill: "pill-ok",
+          title: "hba_plugin_host_testing split, hba_studio_kit edge declared, headers registered",
           saving: "Strict CMake hygiene",
-          summary: "Mirror hba_core_testing by moving effect_bus_probe.h, mutate_probe.h, render_quality_probe.h (and dsp/probe.h) into testing targets; declare hba_studio_kit explicitly on plugin-host; drop redundant hba_visage_ui links from 21 products.",
+          summary: "effect_bus_probe.h, mutate_probe.h and render_quality_probe.h live in hba_plugin_host_testing beside hba_core_testing; plugin-host declares hba_studio_kit; no product links hba_visage_ui directly. dsp/probe.h stays in hba_dsp.",
           seam: "modules/{plugin-host,dsp,visage-ui}/CMakeLists.txt",
-          fixes: "Prevents accidental coupling to undeclared headers or shipping test probes in plugin binaries."
+          fixes: "No undeclared header coupling, and no test probe in a plugin's include path."
         },
         {
           tier: "hygiene",
-          badge: "Graph Hygiene",
-          pill: "pill-ui",
-          title: "Delete dead ui/theme.h tokens & teach movement_edit.cpp to edit MapCurve directly",
-          saving: "Zero dead chrome · zero Curve↔MapCurve copies",
-          summary: "Remove 5 unreferenced colour constants in ui/theme.h, align showStudioPresetMenu fallback with host menu, and generalize movement_edit::Gesture over span/endpoint policy so kit/mapping.cpp stops converting MapCurve ↔ Curve on every mouse move.",
+          badge: "Graph Hygiene · Landed",
+          pill: "pill-ok",
+          title: "Live ui/theme.h tokens & movement_edit edits MapCurve directly",
+          saving: "0 dead tokens · 0 Curve↔MapCurve copies",
+          summary: "Every ui/theme.h colour token has a caller, the host preset menu is the one menu, and movement_edit's gestures edit any EditableShape, so kit/mapping.cpp edits a MapCurve without converting it on every mouse move.",
           seam: "modules/visage-ui/include/hba/ui/ & src/kit/mapping.cpp",
-          fixes: "Cleans up post-kit migration residue and removes duplicate breakpoint evaluation logic."
+          fixes: "One breakpoint editor for Motion curves and response curves."
         },
         {
           tier: "hygiene",
-          badge: "Graph Hygiene",
-          pill: "pill-dsp",
-          title: "Consolidate svf_response.h TiltState & eliminate duplicate bilinearRatio / FFT",
+          badge: "Graph Hygiene · Landed",
+          pill: "pill-ok",
+          title: "TiltState in tilt.h; one bilinearRatio; one FFT",
           saving: "Clear audio vs UI header boundary",
-          summary: "Move audio-thread TiltCoefs/TiltState out of UI-oriented svf_response.h into a real-time EQ/filter header, unify bilinearRatio across svf_response.h and probe.h, and reuse RealFft inside probe.h::inharmonicDb.",
+          summary: "TiltCoefs/TiltState live in the real-time tilt.h, which svf_response.h includes to describe the response; bilinearRatio exists once, in svf_response.h; probe.h::inharmonicDb runs RealFft.",
           seam: "modules/dsp/include/hba/dsp/",
-          fixes: "Restores clean separation between real-time audio headers and offline/UI analysis math."
+          fixes: "Real-time audio headers and offline/UI analysis math stay apart."
         }
       ],
 
       products: [
-        { slug:"livecut-redux", name:"Livecut Redux", family:"Effect", tier:"free", hue:43, kind:"Beat slicer", loc:50262, params:159, presets:32, gesture:false, fill:false, modMatrix:false, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:false, mutate:true, mpe:false, analyzer:false },
-        { slug:"tract-form", name:"Tract Form", family:"Instrument", tier:"paid", hue:194, kind:"Bass synthesizer", loc:22357, params:187, presets:58, gesture:false, fill:false, modMatrix:false, motion:false, valueText:false, routes:"Matrix", filter:true, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:true },
-        { slug:"pole-field", name:"Pole Field", family:"Effect", tier:"free", hue:318, kind:"Morphing filterbank", loc:14146, params:96, presets:50, gesture:true, fill:false, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:true },
-        { slug:"cutline", name:"Cutline", family:"MIDI", tier:"paid", hue:262, kind:"Drum sequencer & MIDI slicer", loc:20510, params:50, presets:50, gesture:false, fill:false, modMatrix:false, motion:false, valueText:true, routes:"Matrix", filter:false, peak:false, renderQ:false, mutate:false, mpe:false, analyzer:false },
-        { slug:"torus-glide", name:"Torus Glide", family:"Instrument", tier:"paid", hue:198, kind:"Pitch-manifold synth", loc:14771, params:112, presets:36, gesture:false, fill:false, modMatrix:false, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
-        { slug:"strike-body", name:"Strike Body", family:"Instrument", tier:"paid", hue:350, kind:"Percussion synth", loc:12317, params:73, presets:50, gesture:false, fill:false, modMatrix:false, motion:false, valueText:true, routes:"Matrix", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
-        { slug:"lineage", name:"Lineage", family:"Instrument", tier:"paid", hue:166, kind:"Resampling bass synth", loc:16012, params:156, presets:40, gesture:false, fill:false, modMatrix:true, motion:false, valueText:false, routes:"Matrix", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:true },
-        { slug:"datum", name:"Datum", family:"Instrument", tier:"free", hue:130, kind:"Neuro kick synth", loc:15893, params:80, presets:36, gesture:false, fill:false, modMatrix:false, motion:false, valueText:true, routes:"Custom", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
-        { slug:"prism-vein", name:"Prism Vein", family:"Effect", tier:"paid", hue:212, kind:"Chord resonator & spectral FX", loc:12014, params:112, presets:50, gesture:true, fill:false, modMatrix:true, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:false, mpe:false, analyzer:false },
-        { slug:"ligature", name:"Ligature", family:"MIDI", tier:"paid", hue:295, kind:"MIDI chord & bridge generator", loc:26003, params:68, presets:44, gesture:false, fill:false, modMatrix:false, motion:false, valueText:true, routes:"Custom", filter:false, peak:false, renderQ:false, mutate:false, mpe:false, analyzer:false },
-        { slug:"valence", name:"Valence", family:"Instrument", tier:"paid", hue:12, kind:"VA & wavetable synth", loc:16912, params:88, presets:72, gesture:false, fill:false, modMatrix:false, motion:false, valueText:false, routes:"Custom", filter:true, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
-        { slug:"continuum", name:"Continuum", family:"Effect", tier:"paid", hue:82, kind:"Optimal-transport & corpus FX", loc:11837, params:135, presets:36, gesture:false, fill:false, modMatrix:true, motion:false, valueText:false, routes:"Matrix", filter:false, peak:false, renderQ:false, mutate:false, mpe:false, analyzer:false },
-        { slug:"bench", name:"Bench", family:"Effect", tier:"paid", hue:238, kind:"3-way STN modular FX", loc:10787, params:150, presets:36, gesture:false, fill:false, modMatrix:true, motion:false, valueText:false, routes:"Matrix", filter:false, peak:false, renderQ:true, mutate:false, mpe:false, analyzer:false },
-        { slug:"conduit", name:"Conduit", family:"Effect", tier:"paid", hue:148, kind:"Acoustic force-field & sub lock", loc:10660, params:151, presets:36, gesture:false, fill:false, modMatrix:false, motion:false, valueText:false, routes:"Matrix", filter:false, peak:false, renderQ:true, mutate:false, mpe:false, analyzer:false },
-        { slug:"diptych", name:"Diptych", family:"Effect", tier:"paid", hue:106, kind:"Dual filter with mod matrix", loc:9265, params:95, presets:33, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:true },
-        { slug:"aperture", name:"Aperture", family:"Effect", tier:"paid", hue:225, kind:"Dark velvet & Kronecker reverb", loc:8816, params:109, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:false, mutate:false, mpe:false, analyzer:true },
-        { slug:"remanence", name:"Remanence", family:"Effect", tier:"paid", hue:68, kind:"WDF tape & 4-head dub echo", loc:8370, params:110, presets:36, gesture:true, fill:false, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:false, mutate:false, mpe:false, analyzer:true },
-        { slug:"crestline", name:"Crestline", family:"Effect", tier:"paid", hue:54, kind:"Dispersive OTT & Bark clipper", loc:10590, params:117, presets:34, gesture:true, fill:false, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:false, mpe:false, analyzer:true },
-        { slug:"recoil", name:"Recoil", family:"Effect", tier:"paid", hue:3, kind:"Ballistic rhythm-to-pitch FX", loc:11368, params:121, presets:36, gesture:true, fill:false, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:false, renderQ:false, mutate:false, mpe:false, analyzer:true },
-        { slug:"tessera", name:"Tessera", family:"Instrument", tier:"paid", hue:180, kind:"Voronoi granular synthesizer", loc:10806, params:124, presets:36, gesture:false, fill:false, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
-        { slug:"halide", name:"Halide", family:"Instrument", tier:"paid", hue:278, kind:"Wavetable & thru-zero FM synth", loc:11878, params:142, presets:57, gesture:false, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
-        { slug:"coriolis", name:"Coriolis", family:"Effect", tier:"paid", hue:278, kind:"Cross-feedback morphing space FX", loc:9428, params:121, presets:36, gesture:true, fill:false, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:false, renderQ:false, mutate:true, mpe:false, analyzer:false }
+        { slug:"livecut-redux", name:"Livecut Redux", family:"Effect", tier:"free", hue:43, kind:"Beat slicer", loc:49641, params:159, presets:32, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:false, mutate:true, mpe:false, analyzer:false },
+        { slug:"tract-form", name:"Tract Form", family:"Instrument", tier:"paid", hue:194, kind:"Bass synthesizer", loc:21509, params:187, presets:58, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:true, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:true },
+        { slug:"pole-field", name:"Pole Field", family:"Effect", tier:"free", hue:318, kind:"Morphing filterbank", loc:12918, params:96, presets:50, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:true },
+        { slug:"cutline", name:"Cutline", family:"MIDI", tier:"paid", hue:262, kind:"Drum sequencer & MIDI slicer", loc:19958, params:50, presets:50, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"Matrix", filter:false, peak:false, renderQ:false, mutate:false, mpe:false, analyzer:false },
+        { slug:"torus-glide", name:"Torus Glide", family:"Instrument", tier:"paid", hue:198, kind:"Pitch-manifold synth", loc:13725, params:112, presets:36, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
+        { slug:"strike-body", name:"Strike Body", family:"Instrument", tier:"paid", hue:350, kind:"Percussion synth", loc:11583, params:73, presets:50, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"Matrix", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
+        { slug:"lineage", name:"Lineage", family:"Instrument", tier:"paid", hue:166, kind:"Resampling bass synth", loc:14872, params:156, presets:40, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:true },
+        { slug:"datum", name:"Datum", family:"Instrument", tier:"free", hue:130, kind:"Neuro kick synth", loc:15145, params:80, presets:36, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"Custom", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
+        { slug:"prism-vein", name:"Prism Vein", family:"Effect", tier:"paid", hue:212, kind:"Chord resonator & spectral FX", loc:11022, params:112, presets:50, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:false, mpe:false, analyzer:false },
+        { slug:"ligature", name:"Ligature", family:"MIDI", tier:"paid", hue:295, kind:"MIDI chord & bridge generator", loc:25861, params:68, presets:44, gesture:false, fill:true, modMatrix:false, motion:false, valueText:true, routes:"Custom", filter:false, peak:false, renderQ:false, mutate:false, mpe:false, analyzer:false },
+        { slug:"valence", name:"Valence", family:"Instrument", tier:"paid", hue:12, kind:"VA & wavetable synth", loc:16355, params:88, presets:72, gesture:true, fill:true, modMatrix:false, motion:false, valueText:true, routes:"Custom", filter:true, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
+        { slug:"continuum", name:"Continuum", family:"Effect", tier:"paid", hue:82, kind:"Optimal-transport & corpus FX", loc:10931, params:135, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:false, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:false },
+        { slug:"bench", name:"Bench", family:"Effect", tier:"paid", hue:238, kind:"3-way STN modular FX", loc:9852, params:150, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:false },
+        { slug:"conduit", name:"Conduit", family:"Effect", tier:"paid", hue:148, kind:"Acoustic force-field & sub lock", loc:9584, params:151, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:false },
+        { slug:"diptych", name:"Diptych", family:"Effect", tier:"paid", hue:106, kind:"Dual filter with mod matrix", loc:7979, params:95, presets:33, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:true },
+        { slug:"aperture", name:"Aperture", family:"Effect", tier:"paid", hue:225, kind:"Dark velvet & Kronecker reverb", loc:7517, params:109, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },
+        { slug:"remanence", name:"Remanence", family:"Effect", tier:"paid", hue:68, kind:"WDF tape & 4-head dub echo", loc:7223, params:110, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },
+        { slug:"crestline", name:"Crestline", family:"Effect", tier:"paid", hue:54, kind:"Dispersive OTT & Bark clipper", loc:9256, params:117, presets:34, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:true },
+        { slug:"recoil", name:"Recoil", family:"Effect", tier:"paid", hue:3, kind:"Ballistic rhythm-to-pitch FX", loc:10307, params:121, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },
+        { slug:"tessera", name:"Tessera", family:"Instrument", tier:"paid", hue:180, kind:"Voronoi granular synthesizer", loc:9862, params:124, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
+        { slug:"halide", name:"Halide", family:"Instrument", tier:"paid", hue:278, kind:"Wavetable & thru-zero FM synth", loc:10924, params:142, presets:57, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
+        { slug:"coriolis", name:"Coriolis", family:"Effect", tier:"paid", hue:278, kind:"Cross-feedback morphing space FX", loc:8134, params:121, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:true, renderQ:false, mutate:true, mpe:false, analyzer:true }
       ],
 
       glossary: [
         { term: "DAW & Plugin Formats", code: "VST3 · AU · CLAP · Standalone", def: "A Digital Audio Workstation (Ableton Live, Logic, Reaper, Bitwig) hosts plugins as dynamically loaded shared libraries. VST3 works everywhere, AU is macOS-native, CLAP is the modern open format, and Standalone is a normal desktop app." },
         { term: "Hard Real-Time / Nonblocking", code: "[[clang::nonblocking]] · RTSan", def: "Audio callbacks must finish in ~1–10 milliseconds without ever waiting on the OS kernel. 'Nonblocking' is a compiler + runtime check that rejects heap allocation (malloc/new), mutex locks, and syscalls anywhere reachable from process()." },
         { term: "Header-Only Interface Library", code: "CMake INTERFACE target", def: "A shared code library distributed purely as source headers rather than a pre-compiled binary. Callers inline its code directly at compile time with zero call overhead and exact compiler optimization." },
-        { term: "Double-Adapter Seam", code: "PluginModel → ui::Model → kit::Model", def: "Putting an abstract interface between the DAW host (JUCE) and the UI toolkit (Visage). In production, PluginModel satisfies it; in automated UI tests, FakeModel satisfies it with zero DAW required." },
+        { term: "Double-Adapter Seam", code: "PluginModel → ui::Model → kit::Model", def: "Putting an abstract interface between the DAW host (JUCE) and the UI toolkit (Visage). In production, PluginModel satisfies it; in automated UI tests, FakeModel satisfies it with zero DAW required. kit::TypedModel writes the ui::Model → kit::Model half once over each product's tables." },
         { term: "APVTS & ValueTree", code: "juce::AudioProcessorValueTreeState", def: "JUCE's reactive state container that stores every plugin knob/switch, exposes parameters to DAW automation lanes, and serializes session state to XML when a musician saves a project." },
         { term: "Try-Lock Mailbox vs Wait-Free Exchange", code: "StateMailbox vs SampleExchange", def: "Both pass data from UI to audio without blocking audio. A try-lock mailbox skips the update for one buffer if the UI is mid-write; a wait-free 4-slot exchange atomically swaps pointers so audio never skips AND retains the previous buffer to crossfade cleanly." },
         { term: "SPSC Ring Buffer", code: "StereoAnalyzerBase / AbstractFifo", def: "Single-Producer, Single-Consumer circular queue: the audio thread writes samples at the write pointer while the UI thread reads from the read pointer using lock-free atomics." },
@@ -3221,12 +3224,12 @@
             el("span", { class: "pill pill-build", text: "Interactive Map" }),
             el("h3", { text: "Click any subsystem block above to inspect its thread contract, files, and links" })
           ]),
-          el("p", { text: "Every plugin shares the same 4-layer stack (core, engine, plugin, ui) over 5 GPL-3.0+ studio modules. Selecting a block highlights its direct upstream and downstream connections across the monorepo." })
+          el("p", { text: "Every plugin shares the same 4-layer stack (core, engine, plugin, ui) over 4 GPL-3.0+ shared module directories. Selecting a block highlights its direct upstream and downstream connections across the monorepo." })
         ]),
         el("dl", { class: "inspector-meta" }, [
           el("div", {}, [
-            el("dt", { text: "Monorepo totals (2026-12-09)" }),
-            el("dd", { text: "22 products · 335,002 product C++ LOC · 43,058 shared-module LOC · 13,290 Python LOC" })
+            el("dt", { text: "Monorepo totals (2026-12-10)" }),
+            el("dd", { text: "22 products · 314,158 product C++ LOC · 48,447 shared-module LOC · 15,516 factory/ Python LOC" })
           ]),
           el("div", {}, [
             el("dt", { text: "Plugin formats shipped" }),
@@ -3511,7 +3514,7 @@
           if (p.family !== activeProdFilter) return false;
         } else if (activeProdFilter === "needs-gesture" && p.gesture) {
           return false;
-        } else if (activeProdFilter === "needs-vt" && p.valueText) {
+        } else if (activeProdFilter === "needs-motion" && p.motion) {
           return false;
         }
         if (q && !`${p.name} ${p.slug} ${p.kind} ${p.family}`.toLowerCase().includes(q)) return false;
@@ -3553,7 +3556,7 @@
           el("td", { class: "num", text: String(p.params) }),
           el("td", { class: "num", text: String(p.presets) }),
           flagCell(p.gesture, "ParameterGestureModel"),
-          flagCell(p.fill, "fillMissingParameters"),
+          flagCell(p.fill, "missing parameters open at defaults"),
           flagCell(p.modMatrix, "ModMatrix"),
           flagCell(p.motion, "motion.h"),
           flagCell(p.valueText, "value_text.h"),

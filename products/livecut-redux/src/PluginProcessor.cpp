@@ -68,9 +68,9 @@ float peakOf(const float* samples, int count) {
 } // namespace
 
 LivecutAudioProcessor::LivecutAudioProcessor(livecut::spectral::TestHooks* hooks)
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+    : StudioProcessor(BusesProperties()
+                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameters(*this, nullptr, "Livecut", livecut::createParameterLayout()),
       curves(parameters, lc::defaultModCurves(), juce::Identifier("LivecutModCurves"), true), modulation(parameters),
       presets(parameters, curves, modulation), reader(parameters), spectralTestHooks(hooks) {
@@ -1156,11 +1156,6 @@ void LivecutAudioProcessor::publishDisplay() {
 
 juce::AudioProcessorEditor* LivecutAudioProcessor::createEditor() { return livecut::createEditor(*this); }
 
-bool LivecutAudioProcessor::hasEditor() const { return true; }
-
-const juce::String LivecutAudioProcessor::getName() const { return JucePlugin_Name; }
-bool LivecutAudioProcessor::acceptsMidi() const { return true; }
-bool LivecutAudioProcessor::producesMidi() const { return false; }
 // A requested Hold can play indefinitely; JUCE maps infinity to VST3 kInfiniteTail.
 double LivecutAudioProcessor::getTailLengthSeconds() const { return std::numeric_limits<double>::infinity(); }
 
@@ -1176,9 +1171,7 @@ hba::host::HostPrograms::Bank LivecutAudioProcessor::programBank() {
 void LivecutAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
     auto state = parameters.copyState();
     state.setProperty(kStateVersion, kStateVersionValue, nullptr);
-    learn_.save(state);
-    if (const auto xml = state.createXml())
-        copyXmlToBinary(*xml, destData);
+    writeSession(std::move(state), destData);
 }
 
 void LivecutAudioProcessor::setStateInformation(const void* data, int sizeInBytes) {

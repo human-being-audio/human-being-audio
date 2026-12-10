@@ -3,11 +3,11 @@
 // zero-allocation and nonblocking afterwards.
 #pragma once
 
-#include "rm/nonblocking.h"
 #include "rm/tape.h"
 #include "tone_stage.h"
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/random.h>
 
 #include <algorithm>
@@ -25,27 +25,27 @@ class MotorGlide {
     // 1 - (1 + wt) e^(-wt) = 0.9 at wt = 3.8897.
     static constexpr double kNinetyPercentWt = 3.889720169867429;
 
-    void setSettle(double settleSec, double dt) noexcept RM_NONBLOCKING {
+    void setSettle(double settleSec, double dt) noexcept HBA_NONBLOCKING {
         dt_ = dt;
         w_ = kNinetyPercentWt / std::max(settleSec, 1.0e-3);
         // Semi-implicit Euler stays critically damped while w dt is small; keep it there at any rate.
         w_ = std::min(w_, 0.25 / std::max(dt, 1.0e-9));
     }
-    void snap(double ms) noexcept RM_NONBLOCKING {
+    void snap(double ms) noexcept HBA_NONBLOCKING {
         y_ = std::log(std::max(ms, 1.0e-3));
         v_ = 0.0;
         ms_ = std::exp(y_);
     }
-    void setTarget(double ms) noexcept RM_NONBLOCKING { x_ = std::log(std::max(ms, 1.0e-3)); }
-    double next() noexcept RM_NONBLOCKING {
+    void setTarget(double ms) noexcept HBA_NONBLOCKING { x_ = std::log(std::max(ms, 1.0e-3)); }
+    double next() noexcept HBA_NONBLOCKING {
         v_ += (w_ * w_ * (x_ - y_) - 2.0 * w_ * v_) * dt_;
         y_ += v_ * dt_;
         ms_ = std::exp(y_);
         return ms_;
     }
-    double ms() const noexcept RM_NONBLOCKING { return ms_; }
+    double ms() const noexcept HBA_NONBLOCKING { return ms_; }
     // d(delay)/dt in seconds per second: the read head's speed against the tape is 1 minus this.
-    double delaySlope() const noexcept RM_NONBLOCKING { return ms_ * 0.001 * v_; }
+    double delaySlope() const noexcept HBA_NONBLOCKING { return ms_ * 0.001 * v_; }
 
   private:
     double dt_ = 1.0 / 48000.0;
@@ -59,16 +59,16 @@ class MotorGlide {
 struct GrainPair {
     double phase = 0.0;
 
-    void advance(double step) noexcept RM_NONBLOCKING {
+    void advance(double step) noexcept HBA_NONBLOCKING {
         phase += step;
         phase -= std::floor(phase);
     }
     // sin^2(pi x) for x in [0, 1): zero where a grain jumps, and summing to 1 with the grain half a turn away.
-    static double window(double x) noexcept RM_NONBLOCKING {
+    static double window(double x) noexcept HBA_NONBLOCKING {
         const double s = std::sin(hba::dsp::kPi * x);
         return s * s;
     }
-    double second() const noexcept RM_NONBLOCKING {
+    double second() const noexcept HBA_NONBLOCKING {
         const double p = phase + 0.5;
         return p - std::floor(p);
     }
@@ -87,13 +87,13 @@ class GrainShifter {
         ring_.prepare(static_cast<std::size_t>(std::ceil(grain_ * 2.0)) + 64u);
         reset();
     }
-    void reset() noexcept RM_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         ring_.reset();
         grains_.phase = 0.0;
     }
-    double meanDelaySamples() const noexcept RM_NONBLOCKING { return kMinDelaySamples + 0.5 * grain_; }
+    double meanDelaySamples() const noexcept HBA_NONBLOCKING { return kMinDelaySamples + 0.5 * grain_; }
 
-    double process(double x, double ratio) noexcept RM_NONBLOCKING {
+    double process(double x, double ratio) noexcept HBA_NONBLOCKING {
         ring_.push(x);
         const double slope = 1.0 - ratio; // delay change per sample
         grains_.advance(std::abs(slope) / grain_);
@@ -119,7 +119,7 @@ struct ReverseHead {
     struct Taps {
         double delayA, delayB, gainA, gainB;
     };
-    Taps advance(double windowSamples) noexcept RM_NONBLOCKING {
+    Taps advance(double windowSamples) noexcept HBA_NONBLOCKING {
         const double w = std::max(windowSamples, 64.0);
         grains.advance(1.0 / w);
         const double a = grains.phase;
@@ -148,18 +148,18 @@ class Diffuser {
         lengthCoef_ = hba::dsp::onePoleCoef(0.12, 1.0 / sampleRate);
         reset();
     }
-    void reset() noexcept RM_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (auto& line : lines_)
             line.reset();
         thiran_.fill(0.0);
         length_ = 0.0;
     }
     // Jumps the stages' length to `amount`, as if it had been there all along.
-    void settle(double amount) noexcept RM_NONBLOCKING { length_ = std::clamp(amount, 0.0, 1.0); }
+    void settle(double amount) noexcept HBA_NONBLOCKING { length_ = std::clamp(amount, 0.0, 1.0); }
     // At Smear 0 each stage is a pure delay of three samples: the loop reads this much earlier to stay on time.
     static constexpr double baseDelaySamples() noexcept { return kMinStageSamples * static_cast<double>(kStages); }
 
-    double process(double x, double amount) noexcept RM_NONBLOCKING {
+    double process(double x, double amount) noexcept HBA_NONBLOCKING {
         length_ += lengthCoef_ * (std::clamp(amount, 0.0, 1.0) - length_);
         const double k = rm::smearCoef(length_);
         double y = x;
@@ -215,7 +215,7 @@ class SpringTank {
         reset();
     }
 
-    void reset() noexcept RM_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (auto& c : ch_) {
             c.transit.reset();
             for (auto& ap : c.allpass)
@@ -233,7 +233,7 @@ class SpringTank {
     // The loop's time at kDecayHz: the transit plus the cascade's group delay there. Lower notes circulate
     // slower (that is the dispersion), so they ring a little longer than Spring Decay and higher ones shorter.
     static constexpr double kDecayHz = 700.0;
-    double loopSeconds(std::size_t channel) const noexcept RM_NONBLOCKING {
+    double loopSeconds(std::size_t channel) const noexcept HBA_NONBLOCKING {
         // A stretched first-order allpass delays by K (1 - a^2) / (1 + 2 a cos(w K) + a^2) samples.
         const double a = kAllpassCoef;
         const double wk = hba::dsp::kTwoPi * kDecayHz / sr_ * static_cast<double>(k_);
@@ -241,7 +241,7 @@ class SpringTank {
         return kTransitMs[std::min<std::size_t>(channel, 1)] * 0.001 + static_cast<double>(kAllpasses) * stage / sr_;
     }
 
-    void setDecay(double t60Seconds) noexcept RM_NONBLOCKING {
+    void setDecay(double t60Seconds) noexcept HBA_NONBLOCKING {
         const double t60 = std::max(t60Seconds, 0.05);
         // The damping and DC blocker inside the loop lose a little at kDecayHz each pass: the gain makes it up.
         const double w = hba::dsp::kTwoPi * kDecayHz / sr_;
@@ -255,9 +255,9 @@ class SpringTank {
         norm_ = std::sqrt(std::max(1.0 - g * g, 1.0e-4));
     }
 
-    void kick(double level) noexcept RM_NONBLOCKING { burst_ = std::max(burst_, level); }
+    void kick(double level) noexcept HBA_NONBLOCKING { burst_ = std::max(burst_, level); }
 
-    void process(double inL, double inR, double& outL, double& outR) noexcept RM_NONBLOCKING {
+    void process(double inL, double inR, double& outL, double& outR) noexcept HBA_NONBLOCKING {
         const double noiseL = burst_ > 1.0e-5 ? rng_.nextBipolar() * burst_ : 0.0;
         const double noiseR = burst_ > 1.0e-5 ? rng_.nextBipolar() * burst_ : 0.0;
         burst_ *= burstCoef_;
@@ -282,19 +282,19 @@ class SpringTank {
     };
 
     // What reaches the spring: no lows below 140 Hz, nothing much above its cutoff (12 dB per octave).
-    double condition(Channel& c, double x) noexcept RM_NONBLOCKING {
+    double condition(Channel& c, double x) noexcept HBA_NONBLOCKING {
         c.hpOut = hpCoef_ * (c.hpOut + x - c.hpIn);
         c.hpIn = x;
         c.lp1 += (1.0 - lpCoef_) * (c.hpOut - c.lp1);
         c.lp2 += (1.0 - lpCoef_) * (c.lp1 - c.lp2);
         return c.lp2;
     }
-    double output(Channel& c, double x) noexcept RM_NONBLOCKING {
+    double output(Channel& c, double x) noexcept HBA_NONBLOCKING {
         c.lp3 += (1.0 - lpCoef_) * (x - c.lp3);
         return c.lp3;
     }
 
-    double run(Channel& c, double x) noexcept RM_NONBLOCKING {
+    double run(Channel& c, double x) noexcept HBA_NONBLOCKING {
         c.transit.push(x);
         double y = c.transit.read(c.transitSamples);
         // Stretched allpass (a + z^-K) / (1 + a z^-K), y[n] = a x[n] + x[n-K] - a y[n-K]: each stage keeps its

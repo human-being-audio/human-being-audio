@@ -7,13 +7,13 @@
 
 #include "dt/modulation.h"
 #include "dt/modulators.h"
-#include "dt/nonblocking.h"
 #include "dt/params.h"
 #include "dt/patch.h"
 #include "dt/pattern.h"
 #include "dt/telemetry.h"
 
 #include <hba/dsp/envelope_curve.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <cmath>
@@ -84,20 +84,20 @@ class Engine {
 
     // `oversamplingFactor` is the body shaper's (4, 8 or 16; kQualityFactors), run at every host rate.
     void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 4);
-    void reset() noexcept DT_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
 
-    void triggerMidi(int midiNote, float velocity = kFullVelocity) noexcept DT_NONBLOCKING;
-    void triggerSlot(int slotIndex, float velocity = kFullVelocity) noexcept DT_NONBLOCKING;
-    void noteOff(int midiNote) noexcept DT_NONBLOCKING;
-    void allNotesOff() noexcept DT_NONBLOCKING;
+    void triggerMidi(int midiNote, float velocity = kFullVelocity) noexcept HBA_NONBLOCKING;
+    void triggerSlot(int slotIndex, float velocity = kFullVelocity) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
+    void allNotesOff() noexcept HBA_NONBLOCKING;
 
     // Each setter only does work when its value changed, so the audio thread may call them every block.
-    void setPatch(const Patch& patch) noexcept DT_NONBLOCKING;
+    void setPatch(const Patch& patch) noexcept HBA_NONBLOCKING;
     void setCurves(const hba::dsp::EnvelopeCurve& pitchCurve,
-                   const hba::dsp::EnvelopeCurve& ampCurve) noexcept DT_NONBLOCKING;
-    void setPattern(const ComposePattern& pattern) noexcept DT_NONBLOCKING;
-    void setRoutes(const ModRoutes& routes) noexcept DT_NONBLOCKING;
-    void setModCurves(const ModCurves& curves) noexcept DT_NONBLOCKING;
+                   const hba::dsp::EnvelopeCurve& ampCurve) noexcept HBA_NONBLOCKING;
+    void setPattern(const ComposePattern& pattern) noexcept HBA_NONBLOCKING;
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
 
     // Called from message/worker thread to publish or clear an optional drop-in click WAV. The engine keeps the
     // sample and plays it resampled (resampleClick) to its rate, again whenever prepare() changes the rate.
@@ -106,14 +106,14 @@ class Engine {
 
     // Real-time audio path: zero allocations, lock-free, syscall-free.
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                 const float* sidechainL = nullptr, const float* sidechainR = nullptr) noexcept DT_NONBLOCKING;
+                 const float* sidechainL = nullptr, const float* sidechainR = nullptr) noexcept HBA_NONBLOCKING;
 
     // Whole-sample delay of every output path (the body shaper's oversampler; sub and impact are matched to it),
     // as reported to the host. The oversampler's exact delay is latencyExact().
-    int latencySamples() const noexcept DT_NONBLOCKING;
-    double latencyExact() const noexcept DT_NONBLOCKING;
-    int oversamplingFactor() const noexcept DT_NONBLOCKING;
-    const TelemetrySnapshot& telemetry() const noexcept DT_NONBLOCKING;
+    int latencySamples() const noexcept HBA_NONBLOCKING;
+    double latencyExact() const noexcept HBA_NONBLOCKING;
+    int oversamplingFactor() const noexcept HBA_NONBLOCKING;
+    const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 
     // The single-hit preview leaves out the running sequencer, the reference bass and Humanize.
     static Params previewParameters(Params p) {

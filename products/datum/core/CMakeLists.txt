@@ -3,7 +3,6 @@ add_library(dt_core STATIC
     include/dt/kick.h
     include/dt/modulation.h
     include/dt/modulators.h
-    include/dt/nonblocking.h
     include/dt/param_help.h
     include/dt/params.h
     include/dt/patch.h

@@ -11,10 +11,11 @@
 
 #include "rc/modulation.h"
 #include "rc/modulators.h"
-#include "rc/nonblocking.h"
 #include "rc/params.h"
 #include "rc/sample.h"
 #include "rc/telemetry.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <memory>
 
@@ -37,10 +38,10 @@ class Engine {
 
     // Allocates rolling capture rings, kit buffers, filter combs, and space lines. Call off audio thread.
     void prepare(double sampleRate, int maxBlockSize);
-    void reset() noexcept RC_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
 
-    void setRoutes(const ModRoutes& routes) noexcept RC_NONBLOCKING;
-    void setModCurves(const ModCurves& curves) noexcept RC_NONBLOCKING;
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
 
     // Lock-free user sample & capture history bridge (message thread -> audio thread / snapshot read).
     void setUserSample(const UserSample& sample);
@@ -51,22 +52,22 @@ class Engine {
     void auditionHit() noexcept;
 
     // MIDI expression (audio thread): Key, Bend, Wheel, Slide (CC74), Pressure.
-    void noteOn(int midiNote) noexcept RC_NONBLOCKING;
-    void noteOff(int midiNote) noexcept RC_NONBLOCKING;
-    void pitchBend(float semitones) noexcept RC_NONBLOCKING;
-    void setModWheel(float norm01) noexcept RC_NONBLOCKING;
-    void setTimbre(float norm01) noexcept RC_NONBLOCKING;
-    void setAftertouch(float norm01) noexcept RC_NONBLOCKING;
-    void allNotesOff() noexcept RC_NONBLOCKING;
+    void noteOn(int midiNote) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
+    void pitchBend(float semitones) noexcept HBA_NONBLOCKING;
+    void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
+    void setTimbre(float norm01) noexcept HBA_NONBLOCKING;
+    void setAftertouch(float norm01) noexcept HBA_NONBLOCKING;
+    void allNotesOff() noexcept HBA_NONBLOCKING;
 
     // Processes stereo audio in place with optional stereo sidechain for follower/ducking.
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                 const float* scLeft = nullptr, const float* scRight = nullptr) noexcept RC_NONBLOCKING;
+                 const float* scLeft = nullptr, const float* scRight = nullptr) noexcept HBA_NONBLOCKING;
 
-    int latencySamples() const noexcept RC_NONBLOCKING;
-    double sampleRate() const noexcept RC_NONBLOCKING;
+    int latencySamples() const noexcept HBA_NONBLOCKING;
+    double sampleRate() const noexcept HBA_NONBLOCKING;
     double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
-    const TelemetrySnapshot& telemetry() const noexcept RC_NONBLOCKING;
+    const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 
   private:
     struct Impl;

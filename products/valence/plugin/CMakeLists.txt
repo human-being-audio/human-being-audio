@@ -23,8 +23,6 @@ juce_add_binary_data(ValencePresets HEADER_NAME ValencePresetsData.h NAMESPACE V
     SOURCES ${VL_PRESET_FILES})
 
 target_sources(Valence PRIVATE
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp

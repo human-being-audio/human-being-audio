@@ -9,11 +9,11 @@
 
 #include "clip_stage.h"
 #include "cr/crest.h"
-#include "cr/nonblocking.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -38,7 +38,7 @@ class LimitStage {
     static_assert(kPrecisionDelay == 64, "Stage 4 precision delay must equal 64 samples");
     static constexpr double kMarginDb = 0.08;
 
-    void prepare(double sampleRate) noexcept CR_NONBLOCKING {
+    void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
         sampleRate_ = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         delayL_.setDelay(kPrecisionDelay);
         delayR_.setDelay(kPrecisionDelay);
@@ -49,7 +49,7 @@ class LimitStage {
         reset();
     }
 
-    void reset() noexcept CR_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         detL_.reset();
         detR_.reset();
         delayL_.reset();
@@ -74,9 +74,9 @@ class LimitStage {
         wasBypassed_ = false;
     }
 
-    void beginBlock() noexcept CR_NONBLOCKING { blockMinGain_ = 1.0; }
+    void beginBlock() noexcept HBA_NONBLOCKING { blockMinGain_ = 1.0; }
 
-    void updateConfig(const LimitConfig& cfg) noexcept CR_NONBLOCKING {
+    void updateConfig(const LimitConfig& cfg) noexcept HBA_NONBLOCKING {
         cfg_ = cfg;
         ceilingLin_ = hba::dsp::dbToGain(std::clamp(cfg.ceilingDb, -12.0, 0.0));
         targetLin_ = ceilingLin_ * marginGain_;
@@ -85,7 +85,7 @@ class LimitStage {
         slowRelCoef_ = hba::dsp::onePoleCoef(std::min(0.85, relSec * 3.8), 1.0 / sampleRate_);
     }
 
-    void process(double& left, double& right) noexcept CR_NONBLOCKING {
+    void process(double& left, double& right) noexcept HBA_NONBLOCKING {
         const double inL = std::isfinite(left) ? left : 0.0;
         const double inR = std::isfinite(right) ? right : 0.0;
 
@@ -152,7 +152,7 @@ class LimitStage {
             return;
         }
         wasBypassed_ = false;
-        const auto causalIsp = [](double x0, double y1, double y2, double y3) noexcept CR_NONBLOCKING {
+        const auto causalIsp = [](double x0, double y1, double y2, double y3) noexcept HBA_NONBLOCKING {
             const double mQuad = std::abs(0.375 * x0 + 0.75 * y1 - 0.125 * y2);
             const double curv = std::abs(x0 - 2.0 * y1 + y2);
             const double mSinc = std::abs(0.5 * x0 + 0.5625 * y1 - 0.0625 * y2) + 0.24 * curv;
@@ -193,15 +193,15 @@ class LimitStage {
         blockMinGain_ = std::min(blockMinGain_, lastMinGain_);
     }
 
-    double gainReductionDb() const noexcept CR_NONBLOCKING {
+    double gainReductionDb() const noexcept HBA_NONBLOCKING {
         return lastMinGain_ < 1.0 ? -hba::dsp::gainToDb(std::max(lastMinGain_, 1.0e-6)) : 0.0;
     }
-    double blockGainReductionDb() const noexcept CR_NONBLOCKING {
+    double blockGainReductionDb() const noexcept HBA_NONBLOCKING {
         return blockMinGain_ < 1.0 ? -hba::dsp::gainToDb(std::max(blockMinGain_, 1.0e-6)) : 0.0;
     }
 
   private:
-    double advanceChannel(std::size_t ch, double required, double relCoef) noexcept CR_NONBLOCKING {
+    double advanceChannel(std::size_t ch, double required, double relCoef) noexcept HBA_NONBLOCKING {
         const double covering = std::min(required, prevReq_[ch]);
         prevReq_[ch] = required;
         const double held = (ch == 0) ? holdL_.process(covering) : holdR_.process(covering);
@@ -243,7 +243,7 @@ class LimitStage {
     std::array<double, 2> directPrev2_{0.0, 0.0};
     std::array<double, 2> directPrev3_{0.0, 0.0};
 
-    void resetGainState() noexcept CR_NONBLOCKING {
+    void resetGainState() noexcept HBA_NONBLOCKING {
         holdL_.reset();
         holdR_.reset();
         for (int ch = 0; ch < 2; ++ch) {

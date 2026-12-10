@@ -122,20 +122,20 @@ ModRoutes defaultRoutes() noexcept;
 MacroNames defaultMacroNames();
 
 // What a route sends its destination for `sources`: its source through its map, times its amount.
-inline double routeSend(const ModRoute& route, const ModSourceValues& sources) noexcept PV_NONBLOCKING {
+inline double routeSend(const ModRoute& route, const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
     return hba::core::routeSend(route, sources, kModSources);
 }
 // Every destination's route sum for `sources`, each route's send in `sends`.
 inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources,
-                            Matrix::Sends& sends) noexcept PV_NONBLOCKING {
+                            Matrix::Sends& sends) noexcept HBA_NONBLOCKING {
     return Matrix::sums(routes, sources, sends);
 }
-inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources) noexcept PV_NONBLOCKING {
+inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
     return Matrix::sums(routes, sources);
 }
 // `params` with every destination moved by `sums`, as the engine plays it (kept in range; a wrapping one left
 // unwrapped).
-inline Params applySums(const Params& params, const Matrix::Sums& sums) noexcept PV_NONBLOCKING {
+inline Params applySums(const Params& params, const Matrix::Sums& sums) noexcept HBA_NONBLOCKING {
     return Matrix::apply(params, sums);
 }
 // The parameters as the routes move them for `sources`, wrapping destinations shown wrapped: what a control's
@@ -149,6 +149,6 @@ inline Params modulated(const Params& params, const ModRoutes& routes, const Mod
 ModSourceValues restingSources(const Params& params, int rootNote = 53) noexcept;
 
 // The Random source's level for the `count`-th chord change (what the engine draws).
-double chordRandomLevel(std::uint32_t count) noexcept PV_NONBLOCKING;
+double chordRandomLevel(std::uint32_t count) noexcept HBA_NONBLOCKING;
 
 } // namespace pv

@@ -1,9 +1,7 @@
 #include "tf/param_help.h"
 #include "tf/params.h"
 
-#include <hba/core/param_reference.h>
-
-#include <catch2/catch_test_macros.hpp>
+#include <hba/core/test/parameter_reference.h>
 
 #include <array>
 #include <initializer_list>
@@ -53,27 +51,18 @@ std::string sectionOf(const tf::ParamSpec& spec, std::size_t index) {
     return {};
 }
 
+const hba::core::test::ParameterTable<tf::ParamSpec> kTable{
+    .slug = "tract-form",
+    .reference = TF_PARAMETER_REFERENCE,
+    .specs = tf::kParams,
+    .help = tf::kParamHelp,
+    .format = tf::formatValue,
+    .parse = tf::parseValueText,
+    .toNormalised = tf::toNormalised,
+    .fromNormalised = tf::fromNormalised,
+    .section = sectionOf,
+};
+
 } // namespace
 
-TEST_CASE("The parameter reference matches the table", "[reference]") {
-    const std::string json = hba::core::parameterReferenceJson(
-        "tract-form", tf::kParams, [](const tf::ParamSpec& spec, float value) { return tf::formatValue(spec, value); },
-        sectionOf, [](const tf::ParamSpec& spec) { return hba::core::describe(tf::kParamHelp, spec.key); });
-    const std::string problem = hba::core::checkParameterReference(TF_PARAMETER_REFERENCE, "tract-form", json);
-    INFO(problem);
-    CHECK(problem.empty());
-}
-
-TEST_CASE("A host's float round trip leaves every parameter's text as it was", "[reference]") {
-    for (const auto& problem : hba::core::roundTripTextProblems(
-             tf::kParams, [](const tf::ParamSpec& s, float v) { return tf::toNormalised(s, v); },
-             [](const tf::ParamSpec& s, float n) { return tf::fromNormalised(s, n); },
-             [](const tf::ParamSpec& s, float v) { return tf::formatValue(s, v); },
-             [](const tf::ParamSpec& s, const std::string& text) { return tf::parseValueText(s, text); }))
-        FAIL_CHECK(problem);
-}
-
-TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
-    for (const auto& problem : hba::core::helpProblems(tf::kParams, tf::kParamHelp))
-        FAIL_CHECK("tf/param_help.h: " << problem);
-}
+HBA_PARAMETER_REFERENCE_TESTS(kTable)

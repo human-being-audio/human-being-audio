@@ -7,10 +7,10 @@
 // and Drive sets only how soon the tape saturates.
 #pragma once
 
-#include "rm/nonblocking.h"
 #include "rm/tape.h"
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/wdf.h>
 
 #include <algorithm>
@@ -42,13 +42,13 @@ class BiasedTapeHead {
         reset();
     }
 
-    void reset() noexcept RM_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         head_.reset();
         dc_ = 0.0;
         recorded_ = 0.0;
     }
 
-    void setFormulation(TapeFormulation f) noexcept RM_NONBLOCKING {
+    void setFormulation(TapeFormulation f) noexcept HBA_NONBLOCKING {
         head_.setFormulation(wdfFormulation(f));
         const auto p = hba::dsp::wdf::formulationParams(wdfFormulation(f));
         a_ = std::max(p.a, 0.04);
@@ -60,7 +60,7 @@ class BiasedTapeHead {
         quietSlope_ = ((1.0 - share_) * std::clamp(p.c, 0.02, 0.95) + share_) / (3.0 * a_);
     }
 
-    double process(double x, double drive, double bias) noexcept RM_NONBLOCKING {
+    double process(double x, double drive, double bias) noexcept HBA_NONBLOCKING {
         (void)head_.process(x, drive, bias);
         const double h = head_.lastH();
         const double m = head_.lastM();
@@ -73,10 +73,10 @@ class BiasedTapeHead {
     }
 
     // The head circuit's measured gain from input to field at 1 kHz, at drive 1 (rm/tape.h's kHeadFieldPerInput).
-    double fieldPerInput() const noexcept RM_NONBLOCKING { return fieldPerInput_; }
-    double lastH() const noexcept RM_NONBLOCKING { return head_.lastH(); }
+    double fieldPerInput() const noexcept HBA_NONBLOCKING { return fieldPerInput_; }
+    double lastH() const noexcept HBA_NONBLOCKING { return head_.lastH(); }
     // What the tape records (the blend the B-H picture draws), as a share of saturation.
-    double lastM() const noexcept RM_NONBLOCKING { return recorded_; }
+    double lastM() const noexcept HBA_NONBLOCKING { return recorded_; }
 
   private:
     hba::dsp::wdf::TapeHeadWdf head_{};

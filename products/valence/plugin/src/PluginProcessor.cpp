@@ -3,9 +3,9 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/audio_file_loader.h>
 #include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
-#include <juce_audio_formats/juce_audio_formats.h>
 
 #include <algorithm>
 #include <cmath>
@@ -23,25 +23,8 @@ const juce::Identifier kUserWavProp{"ValenceUserWav"};
 const juce::Identifier kUserWavNameProp{"ValenceUserWavName"};
 constexpr std::size_t kMaxStoredWavSamples = 16384; // 32 frames x 512 samples (int16: ~44 KB of base64 in the state)
 constexpr std::size_t kMinStoredWavSamples = 16;
-constexpr double kMinImportSampleRate = 8000.0;
 constexpr double kMaxImportSampleRate = 384000.0;
-constexpr unsigned int kMaxImportChannels = 8;
 constexpr double kMaxImportSeconds = 8.0;
-
-// Every reader field comes from the file header, so validate before sizing anything from it. Returns the
-// number of frames to import (at most 8 s at 384 kHz, ~3.1M, well inside int), or 0 to reject the file.
-int importFrameCount(const juce::AudioFormatReader& reader) noexcept {
-    const double rate = reader.sampleRate;
-    if (!std::isfinite(rate) || rate < kMinImportSampleRate || rate > kMaxImportSampleRate)
-        return 0;
-    if (reader.numChannels < 1u || reader.numChannels > kMaxImportChannels)
-        return 0;
-    const auto maxFrames = static_cast<juce::int64>(rate * kMaxImportSeconds);
-    const juce::int64 frames = std::min(reader.lengthInSamples, maxFrames);
-    if (frames < static_cast<juce::int64>(kMinStoredWavSamples))
-        return 0;
-    return static_cast<int>(frames);
-}
 
 // juce::MemoryBlock::fromBase64Encoding allocates whatever byte count precedes the '.', so a forged session
 // could demand gigabytes (or SIZE_MAX from "-1."). Only decode prefixes a real saved user WAV can produce.
@@ -62,8 +45,8 @@ bool decodeStoredWav(const juce::String& encoded, juce::MemoryBlock& out) {
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Valence", makeParameterLayout()), values_(state),
+    : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      state(*this, nullptr, "Valence", hba::host::makeParameterLayout(kParams)), values_(state, kParams),
       curves(state, defaultLfoCurves(), "ValenceCurves", false),
       presets(state, curves, [this] { return modMatrix(); }, [this](const ModMatrix& m) { setModMatrix(m); }) {
     state.addParameterListener(kQualityId, this);
@@ -265,10 +248,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto session = state.copyState();
-    learn_.save(session);
-    if (const auto xml = session.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setModMatrix(const ModMatrix& matrix) {
@@ -322,33 +302,10 @@ void PluginProcessor::reloadMatrixFromState() {
 }
 
 bool PluginProcessor::importUserWavFile(const juce::File& file) {
-    if (!file.existsAsFile())
+    auto loaded = hba::host::loadAudioFile(file, {.maxSeconds = kMaxImportSeconds, .mono = true});
+    if (!loaded.ok() || loaded.audio.sampleRate > kMaxImportSampleRate || loaded.audio.frames() < kMinStoredWavSamples)
         return false;
-    juce::AudioFormatManager formats;
-    formats.registerBasicFormats();
-    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
-    if (reader == nullptr)
-        return false;
-
-    // One validated int sizes the buffer, the read and the downmix, so none of them can disagree
-    const int numFrames = importFrameCount(*reader);
-    if (numFrames == 0)
-        return false;
-    const int numCh = static_cast<int>(reader->numChannels);
-    juce::AudioBuffer<float> buf(numCh, numFrames);
-    if (!reader->read(&buf, 0, numFrames, 0, true, numCh > 1))
-        return false;
-
-    std::vector<float> mono(static_cast<std::size_t>(numFrames), 0.0f);
-    const float invCh = 1.0f / static_cast<float>(numCh);
-    for (int ch = 0; ch < numCh; ++ch) {
-        const float* src = buf.getReadPointer(ch);
-        for (int i = 0; i < numFrames; ++i) {
-            // Float files can carry NaN/Inf payloads; keep them out of the wavetable and the audio path
-            const float s = std::isfinite(src[i]) ? src[i] : 0.0f;
-            mono[static_cast<std::size_t>(i)] += s * invCh;
-        }
-    }
+    auto& mono = loaded.audio.channels[0];
 
     // Down-sample evenly to at most 16,384 samples so DAW state stays compact
     userWavPcm_.clear();
@@ -366,7 +323,7 @@ bool PluginProcessor::importUserWavFile(const juce::File& file) {
         }
     }
 
-    userWavName_ = file.getFileNameWithoutExtension().toStdString();
+    userWavName_ = std::move(loaded.audio.name);
     engine_.loadUserWavetable(userWavPcm_.data(), userWavPcm_.size());
     syncUserWavToState();
 
@@ -428,10 +385,9 @@ void PluginProcessor::reloadUserWavFromState() {
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
+    auto session = readSession(data, size);
+    if (!session.isValid())
         return;
-    auto session = juce::ValueTree::fromXml(*xml);
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();

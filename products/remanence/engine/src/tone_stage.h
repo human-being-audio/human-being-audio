@@ -6,11 +6,11 @@
 //   - QuadratureLfo: trig-free quadrature oscillator for zero-CPU wow, flutter, and scrape-flutter.
 #pragma once
 
-#include "rm/nonblocking.h"
 #include "rm/tape.h"
 
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/tilt.h>
 
@@ -24,13 +24,13 @@ namespace rm::detail {
 
 class TapeToneStage {
   public:
-    void prepare(double sampleRate) noexcept RM_NONBLOCKING {
+    void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
         sr_ = std::max(sampleRate, 8000.0);
         reset();
         setParams(TapeSpeed::ips15, 0.32, 0.24, 0.15, 0.0);
     }
 
-    void reset() noexcept RM_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         bumpL_.reset();
         bumpR_.reset();
         gapL_.reset();
@@ -40,7 +40,7 @@ class TapeToneStage {
     }
 
     void setParams(TapeSpeed speed, double headBump01, double gapLoss01, double wear01,
-                   double tiltDb) noexcept RM_NONBLOCKING {
+                   double tiltDb) noexcept HBA_NONBLOCKING {
         const double bumpDb = headBumpGainDb(headBump01);
         bumpActive_ = bumpDb > 1.0e-4;
         if (bumpActive_)
@@ -51,7 +51,7 @@ class TapeToneStage {
         tiltActive_ = std::abs(tiltDb) > 1.0e-4;
     }
 
-    void copyCoefsFrom(const TapeToneStage& other) noexcept RM_NONBLOCKING {
+    void copyCoefsFrom(const TapeToneStage& other) noexcept HBA_NONBLOCKING {
         bumpActive_ = other.bumpActive_;
         tiltActive_ = other.tiltActive_;
         bumpCoefs_ = other.bumpCoefs_;
@@ -59,7 +59,7 @@ class TapeToneStage {
         tiltCoefs_ = other.tiltCoefs_;
     }
 
-    void process(double& l, double& r) noexcept RM_NONBLOCKING {
+    void process(double& l, double& r) noexcept HBA_NONBLOCKING {
         if (bumpActive_) {
             l = bumpL_.process(bumpCoefs_, l);
             r = bumpR_.process(bumpCoefs_, r);
@@ -96,18 +96,18 @@ class HermiteDelayRing {
         write_ = 0;
     }
 
-    void reset() noexcept RM_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (double& s : buf_)
             s = 0.0;
         write_ = 0;
     }
 
-    void push(double x) noexcept RM_NONBLOCKING {
+    void push(double x) noexcept HBA_NONBLOCKING {
         buf_[write_] = x;
         write_ = (write_ + 1u) & mask_;
     }
 
-    double read(double delaySamples) const noexcept RM_NONBLOCKING {
+    double read(double delaySamples) const noexcept HBA_NONBLOCKING {
         const double maxD = static_cast<double>(mask_ - 4u);
         const double d = std::clamp(delaySamples, 2.0, maxD);
         const auto i = static_cast<std::size_t>(d);
@@ -133,19 +133,19 @@ class HermiteDelayRing {
 // Trig-free quadrature oscillator (renormalized periodically to prevent drift).
 class QuadratureLfo {
   public:
-    void reset(double phaseRad = 0.0) noexcept RM_NONBLOCKING {
+    void reset(double phaseRad = 0.0) noexcept HBA_NONBLOCKING {
         c_ = std::cos(phaseRad);
         s_ = std::sin(phaseRad);
         stepCount_ = 0;
     }
 
-    void setRate(double hz, double sampleRate) noexcept RM_NONBLOCKING {
+    void setRate(double hz, double sampleRate) noexcept HBA_NONBLOCKING {
         const double w = hba::dsp::kTwoPi * std::clamp(hz, 0.01, 40.0) / std::max(sampleRate, 8000.0);
         dc_ = std::cos(w);
         ds_ = std::sin(w);
     }
 
-    double next() noexcept RM_NONBLOCKING {
+    double next() noexcept HBA_NONBLOCKING {
         const double nc = c_ * dc_ - s_ * ds_;
         const double ns = s_ * dc_ + c_ * ds_;
         c_ = nc;

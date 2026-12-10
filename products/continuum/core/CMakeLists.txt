@@ -3,7 +3,6 @@ add_library(cn_core STATIC
     include/cn/dsp_law.h
     include/cn/modulation.h
     include/cn/modulators.h
-    include/cn/nonblocking.h
     include/cn/params.h
     include/cn/preset.h
     src/modulation.cpp

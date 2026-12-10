@@ -40,7 +40,7 @@ inline constexpr std::array<std::array<double, kFdnLines>, 4> kFdnGeometriesMs{{
 
 inline constexpr std::array<double, kFdnLines> kFdnBaseMs = kFdnGeometriesMs[0];
 
-constexpr const std::array<double, kFdnLines>& fdnGeometryMs(FdnGeometry g) noexcept AP_NONBLOCKING {
+constexpr const std::array<double, kFdnLines>& fdnGeometryMs(FdnGeometry g) noexcept HBA_NONBLOCKING {
     return kFdnGeometriesMs[std::min<std::size_t>(static_cast<std::size_t>(g), kFdnGeometriesMs.size() - 1u)];
 }
 
@@ -51,12 +51,12 @@ inline constexpr std::array<double, 8> kPreDelayBeatQuarters{0.0625, 0.125, 0.18
 inline constexpr auto kDvnTable = hba::dsp::makeDvnTable<kDvnPulseCount>(0x517cc1b7u);
 
 // Apply all modulation sums to `set` and hold every parameter to its valid range.
-inline Params playedParams(const Params& set, const Matrix::Sums& sums) noexcept AP_NONBLOCKING {
+inline Params playedParams(const Params& set, const Matrix::Sums& sums) noexcept HBA_NONBLOCKING {
     return Matrix::apply(set, sums);
 }
 
 // Effective DVN suction window in ms (honors Window Sync to host BPM when enabled).
-inline double effectiveDvnLengthMs(const Params& p, double bpm) noexcept AP_NONBLOCKING {
+inline double effectiveDvnLengthMs(const Params& p, double bpm) noexcept HBA_NONBLOCKING {
     if (!p.flag(ParamId::dvnSync))
         return static_cast<double>(p[ParamId::dvnLength]);
     const double safeBpm = std::isfinite(bpm) ? std::clamp(bpm, 20.0, 400.0) : 172.0;
@@ -65,7 +65,7 @@ inline double effectiveDvnLengthMs(const Params& p, double bpm) noexcept AP_NONB
 }
 
 // Effective Pre-Delay in ms (honors Pre-Delay Sync to host BPM when enabled).
-inline double effectivePreDelayMs(const Params& p, double bpm) noexcept AP_NONBLOCKING {
+inline double effectivePreDelayMs(const Params& p, double bpm) noexcept HBA_NONBLOCKING {
     if (!p.flag(ParamId::preDelaySync))
         return static_cast<double>(p[ParamId::preDelay]);
     const double safeBpm = std::isfinite(bpm) ? std::clamp(bpm, 20.0, 400.0) : 172.0;
@@ -75,7 +75,7 @@ inline double effectivePreDelayMs(const Params& p, double bpm) noexcept AP_NONBL
 
 // DVN boxcar width in samples: 1.0 at darkness=0 (flat spectrum) to 22*(sr/48k) at darkness=1
 // (~1.09 kHz first spectral null, rate-independent across 44.1..192 kHz).
-inline double dvnPulseWidthSamples(double darkness, double sampleRate) noexcept AP_NONBLOCKING {
+inline double dvnPulseWidthSamples(double darkness, double sampleRate) noexcept HBA_NONBLOCKING {
     const double d = std::isfinite(darkness) ? std::clamp(darkness, 0.0, 1.0) : 0.0;
     const double sr = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
     const double maxWidth = 22.0 * (sr / 48000.0);
@@ -83,32 +83,32 @@ inline double dvnPulseWidthSamples(double darkness, double sampleRate) noexcept 
 }
 
 // Number of active DVN pulses smoothly mapped from density [0..1] across [8..kDvnPulseCount].
-inline double dvnActivePulses(double density) noexcept AP_NONBLOCKING {
+inline double dvnActivePulses(double density) noexcept HBA_NONBLOCKING {
     const double d = std::isfinite(density) ? std::clamp(density, 0.0, 1.0) : 0.65;
     return 8.0 + d * static_cast<double>(kDvnPulseCount - 8u);
 }
 
 // DVN temporal envelope gain at normalized position u in [0, 1] for `shape` in [-1, 1].
-inline double dvnContour(double u, double shape) noexcept AP_NONBLOCKING {
+inline double dvnContour(double u, double shape) noexcept HBA_NONBLOCKING {
     return hba::dsp::nonExponentialContour(u, shape);
 }
 
 // Equal-power chamber balance: -1 = pure DVN, 0 = balanced DVN + FDN, +1 = pure FDN.
-inline std::pair<double, double> chamberGains(double balance) noexcept AP_NONBLOCKING {
+inline std::pair<double, double> chamberGains(double balance) noexcept HBA_NONBLOCKING {
     const double b = std::isfinite(balance) ? std::clamp(balance, -1.0, 1.0) : 0.0;
     const double angle = 0.25 * hba::dsp::kPi * (b + 1.0); // 0..pi/2
     return {std::cos(angle), std::sin(angle)};
 }
 
 // Equal-power dry/wet mix law: exact 1/0 at mix=0, exact 0/1 at mix=1, zero mid-mix level dip.
-inline std::pair<double, double> mixGains(double mix) noexcept AP_NONBLOCKING {
+inline std::pair<double, double> mixGains(double mix) noexcept HBA_NONBLOCKING {
     const double m = std::isfinite(mix) ? std::clamp(mix, 0.0, 1.0) : 0.38;
     const double angle = 0.5 * hba::dsp::kPi * m;
     return {std::cos(angle), std::sin(angle)};
 }
 
 // Exact RT60 amplitude decay at `seconds` for a decay time `decaySec` (-60 dB at t == decaySec).
-inline double fdnEnvelopeAt(double seconds, double decaySec, bool freeze) noexcept AP_NONBLOCKING {
+inline double fdnEnvelopeAt(double seconds, double decaySec, bool freeze) noexcept HBA_NONBLOCKING {
     if (seconds < 0.0)
         return 0.0;
     if (freeze)
@@ -118,7 +118,7 @@ inline double fdnEnvelopeAt(double seconds, double decaySec, bool freeze) noexce
 }
 
 // Per-round-trip feedback gain g_i = 10^(-3 * T_i / RT60) for line delay `delaySeconds`.
-inline double fdnLineFeedbackGain(double delaySeconds, double decaySec, bool freeze) noexcept AP_NONBLOCKING {
+inline double fdnLineFeedbackGain(double delaySeconds, double decaySec, bool freeze) noexcept HBA_NONBLOCKING {
     if (freeze)
         return 1.0;
     const double rt60 = std::max(decaySec, 0.05);
@@ -129,7 +129,7 @@ inline double fdnLineFeedbackGain(double delaySeconds, double decaySec, bool fre
 // Band RT60 endpoints (low RT60 at DC, high RT60 at Nyquist) around 1 kHz pivot for Jot Decay Tilt in [-1, +1].
 //   decayTilt < 0 : warm hall/plate (highs decay up to 3.5x faster, lows bloom gently)
 //   decayTilt > 0 : tight club air (lows decay up to 3.5x faster, top end stays airy)
-inline std::pair<double, double> fdnBandRt60(double decaySec, double decayTilt) noexcept AP_NONBLOCKING {
+inline std::pair<double, double> fdnBandRt60(double decaySec, double decayTilt) noexcept HBA_NONBLOCKING {
     const double base = std::max(decaySec, 0.05);
     const double t = std::isfinite(decayTilt) ? std::clamp(decayTilt, -1.0, 1.0) : 0.0;
     if (std::abs(t) <= 1.0e-6)
@@ -150,7 +150,7 @@ struct JotShelfCoefs {
     double a1 = 0.0;
 
     static JotShelfCoefs make(double delaySeconds, double decaySec, double decayTilt, bool freeze,
-                              double sampleRate) noexcept AP_NONBLOCKING {
+                              double sampleRate) noexcept HBA_NONBLOCKING {
         if (freeze)
             return {1.0, 0.0, 0.0};
         const auto [rtLo, rtHi] = fdnBandRt60(decaySec, decayTilt);
@@ -184,7 +184,7 @@ inline double fdnRt60AtHz(double hz, double decaySec, double decayTilt, bool fre
 }
 
 // Left/right pitch-shift ratios for the DAFx-26 in-loop shimmer branches, with optional stereo micro-detune spread.
-inline std::pair<double, double> shimmerRatios(ShimmerShift shift, double spread01 = 0.0) noexcept AP_NONBLOCKING {
+inline std::pair<double, double> shimmerRatios(ShimmerShift shift, double spread01 = 0.0) noexcept HBA_NONBLOCKING {
     constexpr double kFifth = 1.4983070768766815; // 2^(7/12)
     double rL = 2.0, rR = 2.0;
     switch (shift) {
@@ -220,7 +220,7 @@ inline std::pair<double, double> shimmerRatios(ShimmerShift shift, double spread
 }
 
 // C2-smooth Pade [3/2] rational tanh: exact zero derivative at +-3, unity slope at 0, strictly |y| <= |u|.
-inline double fastTanh(double u) noexcept AP_NONBLOCKING {
+inline double fastTanh(double u) noexcept HBA_NONBLOCKING {
     if (u <= -3.0)
         return -1.0;
     if (u >= 3.0)
@@ -230,7 +230,7 @@ inline double fastTanh(double u) noexcept AP_NONBLOCKING {
 }
 
 // Strictly passive in-loop saturator (|y| <= |x|, unity small-signal slope) so RT60 never drifts.
-inline double evalLoopDrive(double x, double drive01) noexcept AP_NONBLOCKING {
+inline double evalLoopDrive(double x, double drive01) noexcept HBA_NONBLOCKING {
     const double d = std::isfinite(drive01) ? std::clamp(drive01, 0.0, 1.0) : 0.0;
     if (d <= 1.0e-6)
         return hba::dsp::softClip(x, 0.92, 1.25);
@@ -240,7 +240,7 @@ inline double evalLoopDrive(double x, double drive01) noexcept AP_NONBLOCKING {
 
 // Post-FDN warm asymmetric harmonic saturation (exact identity at drive=0, level-matched across drive=0..1).
 // Shared by Aperture's DSP engine and Shimmer/Drive transfer curve display.
-inline double evalBusDrive(double x, double drive01) noexcept AP_NONBLOCKING {
+inline double evalBusDrive(double x, double drive01) noexcept HBA_NONBLOCKING {
     const double d = std::isfinite(drive01) ? std::clamp(drive01, 0.0, 1.0) : 0.0;
     if (d <= 1.0e-6)
         return x;

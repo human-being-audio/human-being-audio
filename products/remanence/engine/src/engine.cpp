@@ -32,7 +32,7 @@ constexpr double kActiveHoldSeconds = 0.35;
 
 // Loop Shift in semitones, kept in range: a value that is not a number would stay in its smoother, and in the
 // loop, for good.
-double loopShiftSemitones(float st) noexcept RM_NONBLOCKING {
+double loopShiftSemitones(float st) noexcept HBA_NONBLOCKING {
     return std::isfinite(st) ? std::clamp(static_cast<double>(st), -12.0, 12.0) : 0.0;
 }
 
@@ -183,7 +183,7 @@ struct Engine::Impl {
     TelemetrySnapshot telemetry{};
 
     static double processTape2x(hba::dsp::Oversampler& os, detail::BiasedTapeHead& head, double x, double drive,
-                                double bias) noexcept RM_NONBLOCKING {
+                                double bias) noexcept HBA_NONBLOCKING {
         float up[2];
         os.up(static_cast<float>(x), up);
         float out[2];
@@ -249,7 +249,7 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept RM_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         notes.clear();
         lastNote = 60;
         noteGate = false;
@@ -341,7 +341,7 @@ struct Engine::Impl {
         telemetry.sampleRate = static_cast<float>(sr);
     }
 
-    void updateControl(const Params& baseParams) noexcept RM_NONBLOCKING {
+    void updateControl(const Params& baseParams) noexcept HBA_NONBLOCKING {
         // Key glide
         const double glideSec = static_cast<double>(baseParams[ParamId::glide]) * 0.001;
         if (glideSec <= 1.0e-5) {
@@ -454,11 +454,11 @@ Engine::Engine() : impl_(std::make_unique<Impl>()) {}
 Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/) { impl_->prepare(sampleRate); }
-void Engine::reset() noexcept RM_NONBLOCKING { impl_->reset(); }
-void Engine::setRoutes(const ModRoutes& routes) noexcept RM_NONBLOCKING { impl_->routes = routes; }
-void Engine::setModCurves(const ModCurves& curves) noexcept RM_NONBLOCKING { impl_->curves = curves; }
+void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
+void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 
-void Engine::noteOn(int midiNote) noexcept RM_NONBLOCKING {
+void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
     const int n = std::clamp(midiNote, 0, 127);
     impl_->notes.push(n);
     impl_->lastNote = n;
@@ -472,7 +472,7 @@ void Engine::noteOn(int midiNote) noexcept RM_NONBLOCKING {
     ++impl_->noteSeed;
 }
 
-void Engine::noteOff(int midiNote) noexcept RM_NONBLOCKING {
+void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
     impl_->notes.remove(std::clamp(midiNote, 0, 127));
     if (!impl_->notes.empty()) {
         impl_->lastNote = impl_->notes.top();
@@ -483,19 +483,19 @@ void Engine::noteOff(int midiNote) noexcept RM_NONBLOCKING {
     }
 }
 
-void Engine::pitchBend(float semitones) noexcept RM_NONBLOCKING {
+void Engine::pitchBend(float semitones) noexcept HBA_NONBLOCKING {
     impl_->bendSemitones = std::isfinite(semitones) ? static_cast<double>(semitones) : 0.0;
 }
-void Engine::setModWheel(float norm01) noexcept RM_NONBLOCKING {
+void Engine::setModWheel(float norm01) noexcept HBA_NONBLOCKING {
     impl_->wheel = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
 }
-void Engine::setTimbre(float norm01) noexcept RM_NONBLOCKING {
+void Engine::setTimbre(float norm01) noexcept HBA_NONBLOCKING {
     impl_->slide = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01) * 2.0 - 1.0, -1.0, 1.0) : 0.0;
 }
-void Engine::setAftertouch(float norm01) noexcept RM_NONBLOCKING {
+void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
     impl_->aftertouch = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
 }
-void Engine::allNotesOff() noexcept RM_NONBLOCKING {
+void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     impl_->notes.clear();
     if (impl_->noteGate) {
         impl_->noteGate = false;
@@ -503,10 +503,10 @@ void Engine::allNotesOff() noexcept RM_NONBLOCKING {
     }
 }
 
-int Engine::latencySamples() const noexcept RM_NONBLOCKING {
+int Engine::latencySamples() const noexcept HBA_NONBLOCKING {
     return impl_->limiter.latency() + impl_->busOsL.latencySamples();
 }
-double Engine::sampleRate() const noexcept RM_NONBLOCKING { return impl_->sr; }
+double Engine::sampleRate() const noexcept HBA_NONBLOCKING { return impl_->sr; }
 
 double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
     if (params.flag(ParamId::freeze))
@@ -567,10 +567,10 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     return latencySec + echoRingSec + springSec + filterRing + 0.20;
 }
 
-const TelemetrySnapshot& Engine::telemetry() const noexcept RM_NONBLOCKING { return impl_->telemetry; }
+const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }
 
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                     const float* scLeft, const float* scRight) noexcept RM_NONBLOCKING {
+                     const float* scLeft, const float* scRight) noexcept HBA_NONBLOCKING {
     hba::dsp::ScopedFlushDenormals flushDenormals;
     if (left == nullptr || right == nullptr || numSamples <= 0)
         return;

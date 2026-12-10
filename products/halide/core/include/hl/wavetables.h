@@ -2,8 +2,9 @@
 // Band-limited 16x16 mip-mapped wavetable bank & hardware-inspired oscillator modifiers shared by Engine and UI.
 #pragma once
 
-#include "hl/nonblocking.h"
 #include "hl/params.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -36,7 +37,7 @@ struct WavetableBank {
 const WavetableBank& wavetableBank();
 
 // Choose mip index from phase increment (freq / sampleRate) so upper partials never alias past Nyquist.
-inline int wavetableMipForInc(double phaseInc) noexcept HL_NONBLOCKING {
+inline int wavetableMipForInc(double phaseInc) noexcept HBA_NONBLOCKING {
     const double inc = std::abs(phaseInc);
     // Max safe harmonic H = 0.45 / inc; mip m holds up to 128 >> m harmonics.
     if (inc <= 0.45 / 128.0)
@@ -57,7 +58,7 @@ inline int wavetableMipForInc(double phaseInc) noexcept HL_NONBLOCKING {
 }
 
 // Wrap phase cleanly into [0, 1) even under negative thru-zero FM excursions or non-finite input.
-inline double wrapPhase01(double p) noexcept HL_NONBLOCKING {
+inline double wrapPhase01(double p) noexcept HBA_NONBLOCKING {
     if (!std::isfinite(p))
         return 0.0;
     p -= std::floor(p);
@@ -65,7 +66,7 @@ inline double wrapPhase01(double p) noexcept HL_NONBLOCKING {
 }
 
 // Apply Oscillator A phase-domain modifiers before table lookup (PhaseBend, HardSync).
-inline double applyOscPhaseMod(OscModMode mode, double phase01, double warp) noexcept HL_NONBLOCKING {
+inline double applyOscPhaseMod(OscModMode mode, double phase01, double warp) noexcept HBA_NONBLOCKING {
     const double p = wrapPhase01(phase01);
     const double w = std::clamp(warp, -1.0, 1.0);
     if (mode == OscModMode::phaseBend) {
@@ -81,7 +82,7 @@ inline double applyOscPhaseMod(OscModMode mode, double phase01, double warp) noe
 
 // Read one band-limited sample from a wavetable with 4-point cubic Hermite sample interpolation & smooth frame blend.
 inline double readWavetable(const WavetableBank& bank, int tableIdx, double pos01, double phase01,
-                            int mip) noexcept HL_NONBLOCKING {
+                            int mip) noexcept HBA_NONBLOCKING {
     const auto ti = static_cast<std::size_t>(std::clamp(tableIdx, 0, kWavetableCount - 1));
     const auto mi = static_cast<std::size_t>(std::clamp(mip, 0, kWtMips - 1));
     const double fPos = std::clamp(pos01, 0.0, 1.0) * static_cast<double>(kWtFrames - 1);
@@ -116,7 +117,7 @@ inline double readWavetable(const WavetableBank& bank, int tableIdx, double pos0
 }
 
 // Apply Oscillator A amplitude-domain hardware modifiers after table lookup (WaveWrap, SpectralTilt, EdgeXOR).
-inline double applyOscAmpMod(OscModMode mode, double sample, double phase01, double warp) noexcept HL_NONBLOCKING {
+inline double applyOscAmpMod(OscModMode mode, double sample, double phase01, double warp) noexcept HBA_NONBLOCKING {
     const double w = std::clamp(warp, -1.0, 1.0);
     if (std::abs(w) <= 1.0e-5)
         return sample;
@@ -151,7 +152,7 @@ inline double applyOscAmpMod(OscModMode mode, double sample, double phase01, dou
 }
 
 // Evaluate Oscillator B waveform cleanly at normalized phase01 (used by UI preview & telemetry).
-inline double evalOscBShape(OscBShape shape, double phase01, double feedback = 0.0) noexcept HL_NONBLOCKING {
+inline double evalOscBShape(OscBShape shape, double phase01, double feedback = 0.0) noexcept HBA_NONBLOCKING {
     constexpr double kTwoPiLoc = 6.28318530717958647692;
     const double fb = std::clamp(feedback, 0.0, 1.0);
     auto rawEval = [fb](OscBShape sh, double ph) noexcept -> double {

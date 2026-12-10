@@ -78,7 +78,7 @@ ModCurves defaultModCurves() noexcept {
     return curves;
 }
 
-ModSourceValues restingSources(const Params& params) noexcept CO_NONBLOCKING {
+ModSourceValues restingSources(const Params& params) noexcept HBA_NONBLOCKING {
     ModSourceValues s{};
     s[static_cast<std::size_t>(ModSource::morph)] = static_cast<double>(params[ParamId::morph]);
     s[static_cast<std::size_t>(ModSource::swirl)] = static_cast<double>(params[ParamId::swirl]);
@@ -87,7 +87,7 @@ ModSourceValues restingSources(const Params& params) noexcept CO_NONBLOCKING {
     return s;
 }
 
-ModSourceValues restingSources(const Params& params, const ModSourceValues& held) noexcept CO_NONBLOCKING {
+ModSourceValues restingSources(const Params& params, const ModSourceValues& held) noexcept HBA_NONBLOCKING {
     ModSourceValues s = restingSources(params);
     for (const ModSource m : kHeldMidiSources)
         s[static_cast<std::size_t>(m)] = held[static_cast<std::size_t>(m)];

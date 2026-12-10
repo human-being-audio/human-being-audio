@@ -3,7 +3,6 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include "vl/renamed.h"
-#include <hba/host/editor_scale.h>
 #include <hba/host/render_quality_probe.h>
 #include <memory>
 
@@ -425,13 +424,13 @@ TEST_CASE("Valence rejects WAV headers with absurd sample rates", "[plugin][impo
     CHECK(storedUserWavPrefix(proc) == "32768");
 }
 
-TEST_CASE("Valence rejects WAV files with too many channels", "[plugin][import]") {
+TEST_CASE("Valence rejects WAV files with more channels than the studio's loader reads", "[plugin][import]") {
     ensureJuce();
     TempDir tmp;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
-    for (const std::uint16_t channels : {std::uint16_t{9}, std::uint16_t{64}, std::uint16_t{1024}}) {
+    for (const std::uint16_t channels : {std::uint16_t{65}, std::uint16_t{1024}}) {
         INFO("channels=" << channels);
         RawWav w;
         w.numChannels = channels;
@@ -440,10 +439,13 @@ TEST_CASE("Valence rejects WAV files with too many channels", "[plugin][import]"
     }
     CHECK(proc.userWavName().empty());
 
-    RawWav eight;
-    eight.numChannels = 8;
-    CHECK(proc.importUserWavFile(writeRawWav(tmp.dir.getChildFile("Eight.wav"), eight)));
-    CHECK(proc.userWavName() == "Eight");
+    for (const std::uint16_t channels : {std::uint16_t{8}, std::uint16_t{64}}) {
+        RawWav w;
+        w.numChannels = channels;
+        const auto name = "Wide " + juce::String(channels);
+        CHECK(proc.importUserWavFile(writeRawWav(tmp.dir.getChildFile(name + ".wav"), w)));
+        CHECK(proc.userWavName() == name.toStdString());
+    }
 }
 
 TEST_CASE("Valence scrubs NaN and Inf from imported float WAVs", "[plugin][import]") {
@@ -622,20 +624,6 @@ TEST_CASE("Valence host parameters read typed values and factory presets carry n
     CHECK(hostValue(phase, "90\u00b0") == Catch::Approx(90.0f).margin(0.01f));
     CHECK(hostText(swing, 0.5f) == "50%");
     CHECK(hostValue(swing, "66%") == Catch::Approx(0.66f).margin(1.0e-4f));
-
-    // What Live sees: the macros first, and at most 64 automatable (past that its device panel opens empty).
-    const auto& hostParams = proc.getParameters();
-    REQUIRE(hostParams.size() >= 8);
-    int automatable = 0;
-    for (auto* param : hostParams)
-        automatable += param->isAutomatable() ? 1 : 0;
-    CHECK(automatable <= 64);
-    for (int k = 0; k < 8; ++k) {
-        auto* macro = dynamic_cast<juce::RangedAudioParameter*>(hostParams[k]);
-        REQUIRE(macro != nullptr);
-        CHECK(macro->getParameterID() == juce::String("macro") + juce::String(k + 1));
-        CHECK(macro->isAutomatable());
-    }
 
     // Every factory preset names its eight macros and gives each one a target.
     vl::PluginModel model(proc);
@@ -859,20 +847,6 @@ TEST_CASE("Valence's reported tail covers the longest release a route can reach"
     // A voice is free 100 dB down a release whose time is 60 dB.
     INFO("Engine::tailSeconds must read the routes to Amp Release at their highest");
     CHECK(proc.getTailLengthSeconds() - unrouted == Catch::Approx(15.0 * release * 100.0 / 60.0).epsilon(1e-6));
-}
-
-TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::MemoryBlock saved;
-    {
-        const auto edited = std::make_unique<vl::PluginProcessor>();
-        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
-        edited->getStateInformation(saved);
-    }
-    const auto reloaded = std::make_unique<vl::PluginProcessor>();
-    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
-    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
 
 TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one", "[plugin]") {

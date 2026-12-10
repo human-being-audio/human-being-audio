@@ -33,8 +33,6 @@ target_sources(Cutline PRIVATE
     src/Matrix.h
     src/MidiExporter.cpp
     src/MidiExporter.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PatternStore.cpp
     src/PatternStore.h
     src/PluginEditor.cpp

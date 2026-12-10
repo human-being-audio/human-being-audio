@@ -1,6 +1,6 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
-// The material pf-render plays through Pole Field when no input file is given: deterministic, so a render is the
-// same on every machine and before and after a change (the preset audit and the migration checks compare them).
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The material an effect's renderer plays when no input file is given, and its plug-in measures a preset's library
+// print over: deterministic, so a render or a print is the same on every machine and before and after a change.
 //
 //   bass   a detuned saw pair on a one-bar F minor line (F1 F1 Ab1 C2), slightly wide, -9 dBFS peaks
 //   drums  a kick on the beats, a noise snare on 2 and 4, closed noise hats on the eighths
@@ -8,42 +8,39 @@
 //   noise  steady white noise at -18 dBFS RMS (for measuring a preset's response)
 #pragma once
 
+#include <hba/dsp/random.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <numbers>
 #include <string_view>
 #include <vector>
 
-namespace pf::tools {
+namespace hba::core {
 
-enum class Source { bass, drums, mix, noise };
+enum class TestSource { bass, drums, mix, noise };
 
-inline bool parseSource(std::string_view name, Source& out) {
+inline bool parseTestSource(std::string_view name, TestSource& out) {
     if (name == "bass")
-        out = Source::bass;
+        out = TestSource::bass;
     else if (name == "drums")
-        out = Source::drums;
+        out = TestSource::drums;
     else if (name == "mix")
-        out = Source::mix;
+        out = TestSource::mix;
     else if (name == "noise")
-        out = Source::noise;
+        out = TestSource::noise;
     else
         return false;
     return true;
 }
 
 // Interleaved stereo, `frames` long, at `sampleRate`, the bar at `bpm`.
-inline std::vector<float> testSignal(Source source, int frames, double sampleRate, double bpm) {
+inline std::vector<float> testSignal(TestSource source, int frames, double sampleRate, double bpm) {
     std::vector<float> out(static_cast<std::size_t>(std::max(frames, 0)) * 2u, 0.0f);
-    std::uint32_t seed = 0x2545f491u;
-    const auto white = [&seed] {
-        seed ^= seed << 13;
-        seed ^= seed >> 17;
-        seed ^= seed << 5;
-        return static_cast<double>(seed) / 2147483648.0 - 1.0;
-    };
+    hba::dsp::XorShift32 white(0x2545f491u);
     const double beat = 60.0 / bpm;
     constexpr std::array<double, 4> kLine{43.653528929125486, 43.653528929125486, 51.913087197493142,
                                           65.406391325149658}; // F1 F1 Ab1 C2
@@ -56,7 +53,7 @@ inline std::vector<float> testSignal(Source source, int frames, double sampleRat
         const auto step = static_cast<int>(std::floor(beats)) % 4;
         const double inBeat = beats - std::floor(beats);
         double l = 0.0, r = 0.0;
-        if (source == Source::bass || source == Source::mix) {
+        if (source == TestSource::bass || source == TestSource::mix) {
             const double hz = kLine[static_cast<std::size_t>(step)];
             phaseA += hz * 1.0029 / sampleRate;
             phaseB += hz * 0.9971 / sampleRate;
@@ -67,27 +64,27 @@ inline std::vector<float> testSignal(Source source, int frames, double sampleRat
             const double a = 2.0 * phaseA - 1.0, b = 2.0 * phaseB - 1.0, c = 2.0 * phaseC - 1.0;
             // A short release at the end of each beat so the line breathes.
             const double gate = std::clamp((0.94 - inBeat) / 0.04, 0.0, 1.0) * std::clamp(inBeat / 0.004, 0.0, 1.0);
-            const double level = (source == Source::mix ? 0.22 : 0.30) * gate;
+            const double level = (source == TestSource::mix ? 0.22 : 0.30) * gate;
             l += level * (0.55 * a + 0.35 * b + 0.10 * c);
             r += level * (0.35 * a + 0.55 * b + 0.10 * c);
         }
-        if (source == Source::drums || source == Source::mix) {
+        if (source == TestSource::drums || source == TestSource::mix) {
             const double kickT = inBeat * beat;
             const double kickHz = 48.0 + 110.0 * std::exp(-kickT / 0.03);
             kickPhase += kickHz / sampleRate;
             kickPhase -= std::floor(kickPhase);
             const double kick = 0.42 * std::sin(kTwoPi * kickPhase) * std::exp(-kickT / 0.18);
             const double eighth = beats * 2.0 - std::floor(beats * 2.0);
-            const double n = white();
+            const double n = white.nextBipolar();
             lp += 0.35 * (n - lp);
             const double hat = 0.10 * (n - lp) * std::exp(-eighth * beat * 0.5 / 0.025);
             const double snare = (step == 1 || step == 3) ? 0.30 * n * std::exp(-kickT / 0.09) : 0.0;
-            const double drums = (source == Source::mix ? 0.8 : 1.0) * (kick + snare);
+            const double drums = (source == TestSource::mix ? 0.8 : 1.0) * (kick + snare);
             l += drums + hat;
             r += drums + 0.85 * hat;
         }
-        if (source == Source::noise) {
-            const double n = white() * 0.2165; // -18 dBFS RMS
+        if (source == TestSource::noise) {
+            const double n = white.nextBipolar() * 0.2165; // -18 dBFS RMS
             l = n;
             r = n;
         }
@@ -97,4 +94,4 @@ inline std::vector<float> testSignal(Source source, int frames, double sampleRat
     return out;
 }
 
-} // namespace pf::tools
+} // namespace hba::core

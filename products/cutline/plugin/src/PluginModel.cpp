@@ -4,7 +4,7 @@
 #include <hba/host/external_file_drag.h>
 
 #include "Library.h"
-#include "Parameters.h"
+#include <hba/host/parameters.h>
 #include "cl/preset.h"
 
 #include <algorithm>
@@ -201,7 +201,7 @@ ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
 void PluginModel::renderExport(ui::ExportKind kind) {
     const auto i = static_cast<std::size_t>(kind);
     const RenderRequest request = renderRequest();
-    const auto name = toJuce(processor_.presets.currentName());
+    const auto name = hba::host::toJuce(processor_.presets.currentName());
     exported_[i] = kind == ui::ExportKind::midi ? processor_.exporter.writeTempFile(request, exportScene(), name)
                                                 : processor_.exporter.writeTempWav(request, exportScene(), name);
     exportFailed_[i] = !exported_[i].existsAsFile();

@@ -5,8 +5,9 @@
 
 #include "cl/groove_state.h"
 #include "cl/held_notes.h"
-#include "cl/nonblocking.h"
 #include "cl/params.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <cstdint>
@@ -34,7 +35,7 @@ struct SlicerPlan {
 // Bass / Stab produce notes. Clip Slice and an empty `held` produce none: Clip Slice replays captured
 // notes inside the engine.
 void compileSlicer(const Params& params, const GrooveState& groove, int scene, const HeldNotes& held, double bpm,
-                   SlicerPlan& out) noexcept CL_NONBLOCKING;
+                   SlicerPlan& out) noexcept HBA_NONBLOCKING;
 
 // Everything a compiled phrase depends on besides the bank's contents, which callers track with a
 // revision counter. The engine and the UI model both keep the inputs of their last compile and
@@ -54,10 +55,10 @@ struct SlicerInputs {
     double bpm = 0.0;
     HeldNotes held{};
 
-    bool sameAs(const SlicerInputs& other) const noexcept CL_NONBLOCKING;
+    bool sameAs(const SlicerInputs& other) const noexcept HBA_NONBLOCKING;
 };
 
 SlicerInputs slicerInputs(const Params& params, int scene, const HeldNotes& held, double bpm,
-                          std::uint32_t grooveRevision) noexcept CL_NONBLOCKING;
+                          std::uint32_t grooveRevision) noexcept HBA_NONBLOCKING;
 
 } // namespace cl

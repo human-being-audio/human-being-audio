@@ -78,7 +78,7 @@ export const RECIPES: readonly LatticeRecipe[] = [
 ];
 
 export const CPP_DIPOLE = `// products/pole-field/core/src/response.cpp:55-70
-SectionCoefs sectionCoefs(const SectionSpec& s, double rate) noexcept PF_NONBLOCKING {
+SectionCoefs sectionCoefs(const SectionSpec& s, double rate) noexcept HBA_NONBLOCKING {
     const double gp = hba::dsp::SvfCoefs::prewarp(static_cast<double>(s.poleHz), rate);
     const double gz = hba::dsp::SvfCoefs::prewarp(static_cast<double>(s.zeroHz), rate);
     const double kp = 1.0 / std::clamp(static_cast<double>(s.poleQ), 0.5, 45.0);
@@ -96,7 +96,7 @@ SectionCoefs sectionCoefs(const SectionSpec& s, double rate) noexcept PF_NONBLOC
 }
 
 // The engine's sections and the editor's response are both made from these coefficients.
-// Nonlinear passive OTA resonance damping (engine/src/pole_zero.h:85-87):
+// Nonlinear passive OTA resonance damping (engine/src/pole_zero.h:87-89):
 const double e = v1Lin * (1.0 / 3.2);
 const double kAdd = 0.28 * (e * e) / (1.0 + e * e);
 const double a1 = 1.0 / (1.0 + g * (g + c.svf.k + kAdd));`;

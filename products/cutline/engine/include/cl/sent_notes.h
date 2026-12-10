@@ -3,7 +3,7 @@
 // carries them from the audio thread to the UI: one producer, one consumer, no lock and no allocation.
 #pragma once
 
-#include "cl/nonblocking.h"
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -30,7 +30,7 @@ class SentNoteRing {
   public:
     static constexpr std::uint32_t kCapacity = 1024; // a power of two
 
-    bool push(const SentNote& note) noexcept CL_NONBLOCKING {
+    bool push(const SentNote& note) noexcept HBA_NONBLOCKING {
         const std::uint32_t w = write_.load(std::memory_order_relaxed);
         const std::uint32_t r = read_.load(std::memory_order_acquire);
         if (w - r >= kCapacity)

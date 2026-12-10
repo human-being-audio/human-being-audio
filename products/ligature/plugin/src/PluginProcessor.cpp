@@ -24,7 +24,7 @@ constexpr int kKeyChordLow = 60, kKeyChordHigh = 83;
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(busesProperties()), state(*this, nullptr, "Ligature", makeParameterLayout()), values_(state),
+    : StudioProcessor(busesProperties()), state(*this, nullptr, "Ligature", makeParameterLayout()), values_(state),
       instanceId_(LinkHub::makeInstanceId()) {
     bypassMidi_.ensureSize(4096);
     const int index = presets.indexOf(kDefaultPreset);
@@ -734,9 +734,7 @@ void PluginProcessor::serviceMessageThread() {
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     juce::ValueTree copy = state.copyState();
     copy.setProperty(kFormatProp, kStateFormat, nullptr);
-    learn_.save(copy);
-    if (const auto xml = copy.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(std::move(copy), destination);
 }
 
 // Ligature 2 state carries format="2" (or later). Anything else (a v1 session, or bytes that do not parse) loads

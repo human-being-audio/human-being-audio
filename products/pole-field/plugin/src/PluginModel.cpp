@@ -3,10 +3,10 @@
 
 #include "pf/renamed.h"
 
-#include "../../tools/test_signal.h"
+#include <hba/core/test_signals.h>
 
+#include <hba/host/audio_file_loader.h>
 #include <hba/kit/library.h>
-#include <juce_audio_formats/juce_audio_formats.h>
 
 #include <algorithm>
 #include <cmath>
@@ -48,33 +48,16 @@ void PluginModel::switchToImprintCube() {
 }
 
 bool PluginModel::imprintFileToSlot(const juce::File& file, int slot) {
-    if (!file.existsAsFile() || slot < 0 || slot >= kNumImprintSlots)
-        return false;
-    juce::AudioFormatManager formats;
-    formats.registerBasicFormats();
-    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
-    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->numChannels == 0 || reader->numChannels > 16 ||
-        reader->sampleRate < 8000.0 || reader->sampleRate > 768000.0)
+    if (slot < 0 || slot >= kNumImprintSlots)
         return false;
     // Up to 4 seconds is plenty for the analysis, so even a long file imprints at once.
-    const int maxSamples = static_cast<int>(
-        std::min<juce::int64>(reader->lengthInSamples, static_cast<juce::int64>(reader->sampleRate * 4.0)));
-    if (maxSamples <= 0)
+    const auto loaded = hba::host::loadAudioFile(file, {.maxSeconds = 4.0, .mono = true});
+    if (!loaded.ok())
         return false;
-    juce::AudioBuffer<float> audio(static_cast<int>(reader->numChannels), maxSamples);
-    reader->read(&audio, 0, maxSamples, 0, true, true);
-    std::vector<float> mono(static_cast<std::size_t>(maxSamples), 0.0f);
-    const int channels = audio.getNumChannels();
-    const float invCh = 1.0f / static_cast<float>(std::max(1, channels));
-    for (int c = 0; c < channels; ++c) {
-        const float* src = audio.getReadPointer(c);
-        for (int i = 0; i < maxSamples; ++i)
-            mono[static_cast<std::size_t>(i)] += src[i] * invCh;
-    }
-    const CornerSpec corner = imprintFromAudio(mono, reader->sampleRate);
+    const CornerSpec corner = imprintFromAudio(loaded.audio.channels[0], loaded.audio.sampleRate);
     recordUndoBoundary();
     // The whole name: each place that draws it fits it to its own width (a screen reader hears it all).
-    processor_.imprint.setSlot(slot, corner, file.getFileNameWithoutExtension().toStdString());
+    processor_.imprint.setSlot(slot, corner, loaded.audio.name);
     switchToImprintCube();
     return true;
 }
@@ -136,7 +119,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         engine->setRoutes(preset.routes);
         engine->setModCurves(preset.curves);
         engine->setImprint(preset.imprint);
-        const auto audio = tools::testSignal(tools::Source::mix, kBlock * kBlocks, kRate, 172.0);
+        const auto audio = hba::core::testSignal(hba::core::TestSource::mix, kBlock * kBlocks, kRate, 172.0);
         std::vector<float> left(static_cast<std::size_t>(kBlock * kBlocks)), right(left.size());
         for (std::size_t i = 0; i < left.size(); ++i) {
             left[i] = audio[i * 2];

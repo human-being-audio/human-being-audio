@@ -41,7 +41,7 @@ constexpr hba::dsp::FilterModel filterModel(Filt2Type type) noexcept {
 // A slot's setting as a model's. VariSlope is one knob here: resonance also steepens it, from just past
 // 12 dB/oct at none to 36 at full.
 inline hba::dsp::FilterSpec filterSpec(hba::dsp::FilterModel model, double cutoffHz, double res01,
-                                       bool postPole1Sat) noexcept VL_NONBLOCKING {
+                                       bool postPole1Sat) noexcept HBA_NONBLOCKING {
     hba::dsp::FilterSpec spec{model, cutoffHz, res01, 0.5, postPole1Sat};
     if (model == hba::dsp::FilterModel::variLp) {
         const double r = std::clamp(res01, 0.0, hba::dsp::filter_law::kMaxSvfRes);

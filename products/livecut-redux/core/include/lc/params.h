@@ -22,6 +22,7 @@
 
 #include "lc/slice_envelope.h"
 
+#include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
 #include <hba/core/param_math.h>
 #include <hba/core/value_text.h>
@@ -436,31 +437,90 @@ constexpr ParamSpec modSpeed(ParamId id, std::string_view key, std::string_view 
 }
 } // namespace detail
 
-#define LC_MOD_SPECS(N, ON, RATE, SHAPE)                                                                               \
-    detail::setup(detail::toggle(ParamId::mod##N##On, "mod" #N "On", "Mod " #N " On", ON, Section::motion)),           \
-        detail::setup(detail::choice(ParamId::mod##N##Rate, "mod" #N "Rate", "Mod " #N " Length", choices::modRate,    \
-                                     RATE, Section::motion)),                                                          \
-        detail::setup(                                                                                                 \
-            detail::perBlock(detail::ranged(ParamId::mod##N##Phase, "mod" #N "Phase", "Mod " #N " Phase", 0.0f,        \
-                                            360.0f, 0.0f, Unit::degrees, 1.0f, Section::motion, 180.0f))),             \
-        detail::setup(detail::perBlock(detail::amount(ParamId::mod##N##Depth, "mod" #N "Depth", "Mod " #N " Depth",    \
-                                                      1.0f, Section::motion, 1.0f))),                                  \
-        detail::setup(detail::choice(ParamId::mod##N##Shape, "mod" #N "Shape", "Mod " #N " Shape", choices::modShape,  \
-                                     SHAPE, Section::motion)),                                                         \
-        detail::setup(detail::choice(ParamId::mod##N##Mode, "mod" #N "Mode", "Mod " #N " Mode", choices::modMode, 0,   \
-                                     Section::motion)),                                                                \
-        detail::setup(detail::perBlock(                                                                                \
-            detail::ranged(ParamId::mod##N##Hz, "mod" #N "Hz", "Mod " #N " Rate", hba::dsp::kLaneFloorHz,              \
-                           hba::dsp::kLaneMaxHz, hba::dsp::kLaneDefaultHz, Unit::hz, 0.0f, Section::motion, 2.0f))),   \
-        detail::setup(detail::perBlock(detail::amount(ParamId::mod##N##Sustain, "mod" #N "Sustain",                    \
-                                                      "Mod " #N " Sustain", 1.0f, Section::motion, 0.5f))),            \
-        detail::setup(                                                                                                 \
-            detail::toggle(ParamId::mod##N##Loop, "mod" #N "Loop", "Mod " #N " Loop", false, Section::motion)),        \
-        detail::setup(detail::choice(ParamId::mod##N##Feel, "mod" #N "Feel", "Mod " #N " Feel", choices::modFeel, 0,   \
-                                     Section::motion)),                                                                \
-        detail::setup(detail::perBlock(detail::ranged(ParamId::mod##N##Swing, "mod" #N "Swing", "Mod " #N " Swing",    \
-                                                      hba::dsp::kLaneSwingMin, hba::dsp::kLaneSwingMax, 0.5f,          \
-                                                      Unit::percent, 1.0f, Section::motion, 0.25f)))
+namespace detail {
+// Livecut's lanes have no Follow or Ratio.
+inline constexpr std::array<hba::core::LaneField, 11> kLaneOrder{
+    hba::core::LaneField::on,    hba::core::LaneField::rate, hba::core::LaneField::phase, hba::core::LaneField::depth,
+    hba::core::LaneField::shape, hba::core::LaneField::mode, hba::core::LaneField::hz,    hba::core::LaneField::sustain,
+    hba::core::LaneField::loop,  hba::core::LaneField::feel, hba::core::LaneField::swing};
+// The lane's rows sit in kLaneOrder from modNOn.
+constexpr ParamId laneParam(const hba::core::LaneRow& row) {
+    int index = 0;
+    while (kLaneOrder[static_cast<std::size_t>(index)] != row.field)
+        ++index;
+    return static_cast<ParamId>(static_cast<int>(ParamId::mod1On) + row.lane * kModParamStride + index);
+}
+inline constexpr hba::core::LaneDesign kLaneDesign{.hzFloor = hba::dsp::kLaneFloorHz};
+inline constexpr auto kLaneText = hba::core::laneTexts<kModCount>(kLaneDesign);
+
+constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
+    using F = hba::core::LaneField;
+    ParamSpec s{.id = laneParam(row),
+                .key = row.key,
+                .name = row.name,
+                .min = row.min,
+                .max = row.max,
+                .def = row.def,
+                .automatable = false,
+                .mod = ModScale::automatic,
+                .timing = ModTiming::block,
+                .section = Section::motion};
+    const auto discrete = [&s](ParamKind kind, std::span<const std::string_view> labels) {
+        s.kind = kind;
+        s.max = static_cast<float>(labels.size() - 1);
+        s.choices = labels;
+        s.mod = ModScale::none;
+        s.timing = ModTiming::hit;
+    };
+    switch (row.field) {
+    case F::on:
+    case F::loop:
+        discrete(ParamKind::toggle, choices::offOn);
+        break;
+    case F::rate:
+        discrete(ParamKind::choice, choices::modRate);
+        break;
+    case F::shape:
+        discrete(ParamKind::choice, choices::modShape);
+        break;
+    case F::mode:
+        discrete(ParamKind::choice, choices::modMode);
+        break;
+    case F::feel:
+        discrete(ParamKind::choice, choices::modFeel);
+        break;
+    case F::phase:
+        s.unit = Unit::degrees;
+        s.modReach = 180.0f;
+        break;
+    case F::depth:
+        s.unit = Unit::percent;
+        s.modReach = 1.0f;
+        break;
+    case F::hz:
+        s.unit = Unit::hz;
+        s.skew = 0.0f;
+        s.modReach = 2.0f;
+        break;
+    case F::sustain:
+        s.unit = Unit::percent;
+        s.modReach = 0.5f;
+        break;
+    case F::swing:
+        s.unit = Unit::percent;
+        s.modReach = row.max - row.min;
+        break;
+    default:
+        break;
+    }
+    return s;
+}
+
+constexpr auto lane(int m, const hba::core::LaneDefaults& defaults) {
+    return hba::core::writeLane<ParamSpec>(
+        hba::core::laneRows(kLaneText[static_cast<std::size_t>(m)], m, kLaneOrder, defaults, kLaneDesign), laneSpec);
+}
+} // namespace detail
 
 namespace detail {
 // Defaults are the engine's own, so a preset that leaves a parameter out plays the engine's default.
@@ -468,7 +528,7 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
     using P = ParamId;
     using S = Section;
     using U = Unit;
-    return {{
+    constexpr ParamSpec fixed[]{
         detail::macro(P::macro1, "macro1", "Macro 1"),
         detail::macro(P::macro2, "macro2", "Macro 2"),
         detail::macro(P::macro3, "macro3", "Macro 3"),
@@ -727,15 +787,13 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
             detail::ranged(P::smear, "smear", "Smear", 0.0f, 2000.0f, 0.0f, U::ms, 2.0f, S::resonance, 500.0f))),
         detail::setup(
             detail::perBlock(detail::amount(P::spectralMix, "spectralMix", "Spectral Mix", 1.0f, S::resonance))),
-
+    };
+    return hba::core::joinRows(
+        std::to_array(fixed),
         // Mod 1: a bar's sine; Mod 2: a four-bar rise. Neither moves anything until a route reaches for it.
-        LC_MOD_SPECS(1, true, 5, 0),
-        LC_MOD_SPECS(2, true, 3, 2),
-    }};
+        detail::lane(0, {.on = 1.0f, .rate = 5}), detail::lane(1, {.on = 1.0f, .rate = 3, .shape = 2}));
 }
 } // namespace detail
-
-#undef LC_MOD_SPECS
 
 inline constexpr std::array<ParamSpec, kParamCount> kParamSpecs = detail::makeParamTable();
 

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the plug-in formats read from the plug-in, built by hba_product_tests against each product's plug-in.
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/editor_scale.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <iomanip>
 #include <memory>
 #include <string>
@@ -20,6 +24,18 @@ std::string session(const juce::MemoryBlock& state) {
     if (const auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize())))
         return xml->toString().toStdString();
     return state.toBase64Encoding().toStdString();
+}
+
+std::unique_ptr<juce::XmlElement> sessionXml(juce::AudioProcessor& processor) {
+    juce::MemoryBlock state;
+    processor.getStateInformation(state);
+    return juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+}
+
+juce::String parameterId(juce::AudioProcessorParameter* parameter) {
+    if (const auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))
+        return withId->getParameterID();
+    return {};
 }
 } // namespace
 
@@ -115,4 +131,106 @@ TEST_CASE("A session that leaves a parameter out opens it at its default, whatev
         CHECK(juce::exactlyEqual(ranged->convertFrom0to1(ranged->getValue()),
                                  ranged->convertFrom0to1(ranged->getDefaultValue())));
     }
+}
+
+TEST_CASE("The host sees the eight macros first and at most 64 automatable parameters", "[formats][parameters]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    const auto& parameters = processor->getParameters();
+    const auto automatable =
+        std::count_if(parameters.begin(), parameters.end(), [](auto* parameter) { return parameter->isAutomatable(); });
+    INFO("Live opens a plug-in with more than 64 automatable parameters to an empty device panel: make the rest "
+         "non-automatable (ParamSpec::automatable)");
+    CHECK(automatable <= 64);
+
+    REQUIRE(parameters.size() >= 8);
+    for (int k = 0; k < 8; ++k) {
+        INFO("macro" << k + 1 << " is the host's parameter " << k + 1
+                     << " and automatable, so a controller's first bank is the macros: "
+                     << "put macro1..macro8 first in the parameter table");
+        CHECK(parameterId(parameters[k]) == "macro" + juce::String(k + 1));
+        CHECK(parameters[k]->isAutomatable());
+    }
+}
+
+TEST_CASE("Every parameter's text reads back through the host as the value it shows", "[formats][parameters]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    for (auto* parameter : processor->getParameters()) {
+        for (const float normalised : {0.0f, 0.1f, 0.13f, 0.25f, 0.37f, 0.5f, 0.77f, 0.9f, 1.0f}) {
+            const auto text = parameter->getText(normalised, 64);
+            INFO(parameterId(parameter) << " at " << normalised << " reads \"" << text << "\": a host types what "
+                                        << "it shows, so the parameter's parseValue (hba::host::makeParameterLayout) "
+                                        << "must read its own text back");
+            CHECK(text.isNotEmpty());
+            CHECK(parameter->getText(parameter->getValueForText(text), 64) == text);
+        }
+    }
+}
+
+TEST_CASE("Bypassed, the plug-in plays its input late by its latency, and silence where it has no input",
+          "[formats][bypass]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    constexpr int kBlock = 512;
+    const int latency = processor->getLatencySamples();
+    REQUIRE(latency >= 0);
+    // Four blocks of input played out past the latency, however long it is.
+    const int blocks = latency / kBlock + 5, frames = kBlock * blocks;
+    const int inputs = processor->getTotalNumInputChannels();
+    const int outputs = processor->getTotalNumOutputChannels();
+    const int dry = std::min(processor->getMainBusNumInputChannels(), outputs);
+
+    juce::Random random(4242);
+    std::vector<std::vector<float>> in(static_cast<std::size_t>(inputs), std::vector<float>(frames));
+    for (auto& channel : in)
+        for (auto& sample : channel)
+            sample = random.nextFloat() - 0.5f;
+    std::vector<std::vector<float>> out(static_cast<std::size_t>(outputs), std::vector<float>(frames));
+    juce::AudioBuffer<float> buffer(std::max(inputs, outputs), kBlock);
+    juce::MidiBuffer midi;
+    for (int block = 0; block < blocks; ++block) {
+        buffer.clear();
+        for (int ch = 0; ch < inputs; ++ch)
+            buffer.copyFrom(ch, 0, in[static_cast<std::size_t>(ch)].data() + block * kBlock, kBlock);
+        processor->processBlockBypassed(buffer, midi);
+        for (int ch = 0; ch < outputs; ++ch)
+            std::copy_n(buffer.getReadPointer(ch), kBlock, out[static_cast<std::size_t>(ch)].data() + block * kBlock);
+    }
+
+    for (int ch = 0; ch < outputs; ++ch) {
+        const auto& played = out[static_cast<std::size_t>(ch)];
+        for (int i = 0; i < frames; ++i) {
+            const float expected = ch < dry && i >= latency
+                                       ? in[static_cast<std::size_t>(ch)][static_cast<std::size_t>(i - latency)]
+                                       : 0.0f;
+            const float sample = played[static_cast<std::size_t>(i)];
+            if (std::isfinite(sample) && sample == expected)
+                continue;
+            INFO("output " << ch << ", sample " << i << " of a bypass reporting " << latency << " samples of latency "
+                           << "is " << sample << ", not " << expected << ": a bypassed effect plays its input "
+                           << "delayed by its latency (hba::host::StereoDryDelay), and an output with no input is "
+                           << "silent");
+            CHECK(sample == expected);
+            break;
+        }
+    }
+}
+
+TEST_CASE("The editor's size survives a save and reload of the session", "[formats][state]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto saver = plugin();
+    const auto xml = sessionXml(*saver);
+    REQUIRE(xml != nullptr);
+    REQUIRE_FALSE(xml->hasAttribute(hba::host::kEditorScaleProperty.toString()));
+    xml->setAttribute(hba::host::kEditorScaleProperty, 1.25);
+    juce::MemoryBlock sized;
+    juce::AudioProcessor::copyXmlToBinary(*xml, sized);
+
+    const auto reloaded = plugin();
+    reloaded->setStateInformation(sized.getData(), static_cast<int>(sized.getSize()));
+    const auto again = sessionXml(*reloaded);
+    REQUIRE(again != nullptr);
+    INFO("The editor keeps its size in the session's state tree (hba/host/editor_scale.h): restore that tree whole");
+    CHECK(again->getDoubleAttribute(hba::host::kEditorScaleProperty) == 1.25);
 }

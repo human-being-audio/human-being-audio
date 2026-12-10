@@ -12,8 +12,9 @@
 #endif
 
 #include <hba/host/cpu_load.h>
-#include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
+#include <hba/host/midi_learn.h>
+#include <hba/host/studio_processor.h>
 #include <hba/host/telemetry_channel.h>
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -27,13 +28,12 @@
 
 namespace lg {
 
-class PluginProcessor final : public juce::AudioProcessor, public hba::host::MidiLearnHost, private juce::Timer {
+class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>, private juce::Timer {
   public:
     PluginProcessor();
     ~PluginProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
@@ -41,19 +41,9 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     using AudioProcessor::processBlockBypassed;
 
     juce::AudioProcessorEditor* createEditor() override;
-    bool hasEditor() const override { return true; }
-
-    const juce::String getName() const override { return JucePlugin_Name; }
-    bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return wrapperType == wrapperType_AudioUnit; }
     double getTailLengthSeconds() const override;
-
-    int getNumPrograms() override { return programs.count(); }
-    int getCurrentProgram() override { return programs.current(); }
-    void setCurrentProgram(int index) override { programs.select(index); }
-    const juce::String getProgramName(int index) override { return programs.name(index); }
-    void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;

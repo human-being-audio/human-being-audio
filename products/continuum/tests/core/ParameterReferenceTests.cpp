@@ -1,9 +1,7 @@
 #include "cn/param_help.h"
 #include "cn/params.h"
 
-#include <hba/core/param_reference.h>
-
-#include <catch2/catch_test_macros.hpp>
+#include <hba/core/test/parameter_reference.h>
 
 #include <array>
 #include <initializer_list>
@@ -47,27 +45,18 @@ std::string sectionOf(const cn::ParamSpec& spec, std::size_t index) {
     return {};
 }
 
+const hba::core::test::ParameterTable<cn::ParamSpec> kTable{
+    .slug = "continuum",
+    .reference = CN_PARAMETER_REFERENCE,
+    .specs = cn::kParams,
+    .help = cn::kParamHelp,
+    .format = cn::formatValue,
+    .parse = cn::parseValueText,
+    .toNormalised = cn::toNormalised,
+    .fromNormalised = cn::fromNormalised,
+    .section = sectionOf,
+};
+
 } // namespace
 
-TEST_CASE("The parameter reference matches the table", "[reference]") {
-    const std::string json = hba::core::parameterReferenceJson(
-        "continuum", cn::kParams, [](const cn::ParamSpec& spec, float value) { return cn::formatValue(spec, value); },
-        sectionOf, [](const cn::ParamSpec& spec) { return hba::core::describe(cn::kParamHelp, spec.key); });
-    const std::string problem = hba::core::checkParameterReference(CN_PARAMETER_REFERENCE, "continuum", json);
-    INFO(problem);
-    CHECK(problem.empty());
-}
-
-TEST_CASE("A host's float round trip leaves every parameter's text as it was", "[reference]") {
-    for (const auto& problem : hba::core::roundTripTextProblems(
-             cn::kParams, [](const cn::ParamSpec& s, float v) { return cn::toNormalised(s, v); },
-             [](const cn::ParamSpec& s, float n) { return cn::fromNormalised(s, n); },
-             [](const cn::ParamSpec& s, float v) { return cn::formatValue(s, v); },
-             [](const cn::ParamSpec& s, const std::string& text) { return cn::parseValueText(s, text); }))
-        FAIL_CHECK(problem);
-}
-
-TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
-    for (const auto& problem : hba::core::helpProblems(cn::kParams, cn::kParamHelp))
-        FAIL_CHECK("cn/param_help.h: " << problem);
-}
+HBA_PARAMETER_REFERENCE_TESTS(kTable)

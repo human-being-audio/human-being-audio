@@ -17,13 +17,13 @@ const juce::String kLatencyId{"latencyMode"};
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-                         .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "PrismVein", makeParameterLayout()),
+    : StudioProcessor(BusesProperties()
+                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
+      state(*this, nullptr, "PrismVein", hba::host::makeParameterLayout(kParamSpecs)),
       curves(state, defaultModCurves(), juce::Identifier("PrismVeinModCurves"), true), chords(state), modulation(state),
-      presets(state, curves, chords, modulation), values_(state) {
+      presets(state, curves, chords, modulation), values_(state, kParamSpecs) {
     state.state.setProperty(kStateVersionId, kStateVersion, nullptr);
     state.addParameterListener(kQualityId, this);
     state.addParameterListener(kLatencyId, this);
@@ -236,21 +236,17 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto tree = state.copyState();
-    learn_.save(tree);
-    if (const auto xml = tree.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
-        return;
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names, a
     // curve, the chords) reads as a new instance has it, not as this instance last held it. A session from Prism Vein
     // 1.0 (no version) loads as the defaults whole: its engines are not these, and a parameter that kept its name
     // (Decay, Tilt, Grit's shaper) no longer means what it meant.
-    auto session = juce::ValueTree::fromXml(*xml);
+    auto session = readSession(data, size);
+    if (!session.isValid())
+        return;
     if (static_cast<int>(session.getProperty(kStateVersionId, 0)) < kStateVersion)
         session = juce::ValueTree(state.state.getType());
     session.setProperty(kStateVersionId, kStateVersion, nullptr);

@@ -27,14 +27,15 @@ int captureSamples(int bars, double bpm, double sampleRate) {
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-                         .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "Continuum", makeParameterLayout()), values_(state), curves(state, defaultModCurves()),
-      matrix(state), sculptStore([this](SculptHandle h) { engine_.publishSculpt(std::move(h)); },
-                                 [this](CorpusHandle h) { engine_.publishUserCorpus(std::move(h)); },
-                                 [this](CaptureBHandle h) { engine_.publishCaptureB(std::move(h)); }),
+    : StudioProcessor(BusesProperties()
+                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
+      state(*this, nullptr, "Continuum", hba::host::makeParameterLayout(kParams)), values_(state, kParams),
+      curves(state, defaultModCurves()), matrix(state),
+      sculptStore([this](SculptHandle h) { engine_.publishSculpt(std::move(h)); },
+                  [this](CorpusHandle h) { engine_.publishUserCorpus(std::move(h)); },
+                  [this](CaptureBHandle h) { engine_.publishCaptureB(std::move(h)); }),
       presets(state, curves, matrix, [this](const Params& p, bool autoCap) {
           if (autoCap)
               triggerCaptureSculpt();
@@ -400,45 +401,40 @@ void PluginProcessor::clearUserAudio() {
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto copy = state.copyState();
-    learn_.save(copy);
-    if (auto xml = copy.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    if (auto xml = getXmlFromBinary(data, size)) {
-        if (xml->hasTagName(state.state.getType())) {
-            auto tree = juce::ValueTree::fromXml(*xml);
-            const juce::String audioPath = tree.hasProperty("ContinuumUserAudioPath")
-                                               ? tree.getProperty("ContinuumUserAudioPath").toString()
-                                               : juce::String{};
-            const CaptureRef capture = captureRefIn(tree);
+    auto tree = readSession(data, size);
+    if (!tree.isValid())
+        return;
+    const juce::String audioPath = tree.hasProperty("ContinuumUserAudioPath")
+                                       ? tree.getProperty("ContinuumUserAudioPath").toString()
+                                       : juce::String{};
+    const CaptureRef capture = captureRefIn(tree);
 
-            suppressParamPrepare_.store(true, std::memory_order_release);
-            state.replaceState(tree);
-            learn_.restore(tree);
-            suppressParamPrepare_.store(false, std::memory_order_release);
+    suppressParamPrepare_.store(true, std::memory_order_release);
+    state.replaceState(tree);
+    learn_.restore(tree);
+    suppressParamPrepare_.store(false, std::memory_order_release);
 
-            curves.reloadFromState();
-            matrix.reloadFromState();
+    curves.reloadFromState();
+    matrix.reloadFromState();
 
-            {
-                const juce::ScopedLock sl(restoreLock_);
-                pendingUserAudioPath_ = audioPath;
-                pendingCapture_ = capture;
-                pendingClearUserAudio_ = audioPath.isEmpty();
-            }
-            pendingPrepare_.store(true, std::memory_order_release);
-            pendingStateRestore_.store(true, std::memory_order_release);
-
-            // Service immediately when on the message thread or headless (no MessageManager);
-            // when called from a host background thread (e.g., Reaper / pluginval), the 30 Hz Timer handles it safely!
-            auto* mm = juce::MessageManager::getInstanceWithoutCreating();
-            if (mm == nullptr || mm->isThisTheMessageThread())
-                servicePendingTasks();
-        }
+    {
+        const juce::ScopedLock sl(restoreLock_);
+        pendingUserAudioPath_ = audioPath;
+        pendingCapture_ = capture;
+        pendingClearUserAudio_ = audioPath.isEmpty();
     }
+    pendingPrepare_.store(true, std::memory_order_release);
+    pendingStateRestore_.store(true, std::memory_order_release);
+
+    // Service immediately when on the message thread or headless (no MessageManager);
+    // when called from a host background thread (e.g., Reaper / pluginval), the 30 Hz Timer handles it safely!
+    auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+    if (mm == nullptr || mm->isThisTheMessageThread())
+        servicePendingTasks();
 }
 
 } // namespace cn

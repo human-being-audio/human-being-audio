@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "SampleStore.h"
 
+#include <hba/host/audio_file_loader.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -13,49 +15,33 @@ SampleStore::SampleStore(PublishFn onPublish, ClearFn onClear)
 SampleStore::~SampleStore() { *alive_ = false; }
 
 bool SampleStore::loadAudioFile(const juce::File& file) {
-    if (!file.existsAsFile())
-        return false;
-    if (formats_.getNumKnownFormats() == 0)
-        formats_.registerBasicFormats();
-    std::unique_ptr<juce::AudioFormatReader> reader(formats_.createReaderFor(file));
-    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->numChannels == 0)
-        return false;
-    if (!UserSample::supportedRate(reader->sampleRate))
-        return false;
-
-    const double rate = reader->sampleRate;
-    const auto maxSecondsFrames = static_cast<juce::int64>(std::ceil(rate * UserSample::kMaxSeconds));
     // Read slightly past kMaxSeconds so leading-silence trim still preserves up to 2.0 s of content.
-    const auto readLimit = static_cast<juce::int64>(std::ceil(rate * (UserSample::kMaxSeconds + 0.5)));
-    const int numRead = static_cast<int>(
-        std::min<juce::int64>({reader->lengthInSamples, readLimit, static_cast<juce::int64>(UserSample::kMaxFrames)}));
+    const auto loaded = hba::host::loadAudioFile(
+        file, {.maxSeconds = UserSample::kMaxSeconds + 0.5, .maxFrames = UserSample::kMaxFrames});
+    if (!loaded.ok() || !UserSample::supportedRate(loaded.audio.sampleRate))
+        return false;
+    const double rate = loaded.audio.sampleRate;
+    const auto maxSecondsFrames = static_cast<std::int64_t>(std::ceil(rate * UserSample::kMaxSeconds));
+    const int numRead = static_cast<int>(loaded.audio.frames());
     if (numRead < 64)
         return false;
+    const auto& inL = loaded.audio.channels[0];
+    const auto& inR = loaded.audio.channels[1];
 
-    juce::AudioBuffer<float> tmp(static_cast<int>(reader->numChannels), numRead);
-    if (!reader->read(&tmp, 0, numRead, 0, true, true))
-        return false;
-
-    const int chCount = tmp.getNumChannels();
     // Locate first sample above -48 dBFS (0.004) so dropped samples launch tightly on Beat 1.
     int firstAudible = 0;
     float globalPeak = 0.0f;
     for (int i = 0; i < numRead; ++i) {
-        const float l = tmp.getSample(0, i);
-        const float r = chCount > 1 ? tmp.getSample(1, i) : l;
-        if (!std::isfinite(l) || !std::isfinite(r))
-            return false;
-        const float m = std::max(std::abs(l), std::abs(r));
-        globalPeak = std::max(globalPeak, m);
+        const auto ii = static_cast<std::size_t>(i);
+        globalPeak = std::max({globalPeak, std::abs(inL[ii]), std::abs(inR[ii])});
     }
     if (globalPeak < 1.0e-5f)
         return false;
 
     const float trimThresh = std::max(0.004f, globalPeak * 0.015f);
     for (int i = 0; i < numRead; ++i) {
-        const float l = tmp.getSample(0, i);
-        const float r = chCount > 1 ? tmp.getSample(1, i) : l;
-        if (std::max(std::abs(l), std::abs(r)) >= trimThresh) {
+        const auto ii = static_cast<std::size_t>(i);
+        if (std::max(std::abs(inL[ii]), std::abs(inR[ii])) >= trimThresh) {
             const int preRoll = std::max(0, static_cast<int>(0.0012 * rate));
             firstAudible = std::max(0, i - preRoll);
             break;
@@ -63,23 +49,23 @@ bool SampleStore::loadAudioFile(const juce::File& file) {
     }
 
     const int trimmedLen =
-        static_cast<int>(std::min<juce::int64>({static_cast<juce::int64>(numRead - firstAudible), maxSecondsFrames,
-                                                static_cast<juce::int64>(UserSample::kMaxFrames)}));
+        static_cast<int>(std::min<std::int64_t>({static_cast<std::int64_t>(numRead - firstAudible), maxSecondsFrames,
+                                                 static_cast<std::int64_t>(UserSample::kMaxFrames)}));
     if (trimmedLen < 64)
         return false;
 
     UserSample s;
     s.sampleRate = rate;
-    s.name = file.getFileNameWithoutExtension().toStdString();
+    s.name = loaded.audio.name;
     s.left.resize(static_cast<std::size_t>(trimmedLen));
     s.right.resize(static_cast<std::size_t>(trimmedLen));
 
     // Gently normalize peak to -1.5 dBFS (0.84) when sample is quiet or clipping so loudness stays consistent.
     const float gain = (globalPeak > 0.96f || globalPeak < 0.35f) ? (0.84f / globalPeak) : 1.0f;
     for (int i = 0; i < trimmedLen; ++i) {
-        const int src = firstAudible + i;
-        const float l = tmp.getSample(0, src) * gain;
-        const float r = (chCount > 1 ? tmp.getSample(1, src) : tmp.getSample(0, src)) * gain;
+        const auto src = static_cast<std::size_t>(firstAudible + i);
+        const float l = inL[src] * gain;
+        const float r = inR[src] * gain;
         s.left[static_cast<std::size_t>(i)] = std::clamp(l, -1.0f, 1.0f);
         s.right[static_cast<std::size_t>(i)] = std::clamp(r, -1.0f, 1.0f);
     }

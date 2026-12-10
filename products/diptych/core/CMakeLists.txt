@@ -2,7 +2,6 @@ add_library(dp_core STATIC
     include/dp/circuit.h
     include/dp/modulation.h
     include/dp/modulators.h
-    include/dp/nonblocking.h
     include/dp/param_help.h
     include/dp/params.h
     include/dp/preset.h

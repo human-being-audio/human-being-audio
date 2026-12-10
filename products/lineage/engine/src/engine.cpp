@@ -291,7 +291,7 @@ constexpr auto kDetuneOffsets = [] {
 constexpr std::array<double, kNumVoices> kVoicePan{-0.85, 0.72, -0.42, 0.0, 0.42, -0.72, 0.85};
 constexpr std::array<double, kNumVoices> kInitPhases{0.0, 0.371, 0.719, 0.143, 0.583, 0.867, 0.241};
 
-inline float hermiteRead(const float* buf, int length, double pos) noexcept LN_NONBLOCKING {
+inline float hermiteRead(const float* buf, int length, double pos) noexcept HBA_NONBLOCKING {
     if (buf == nullptr || length <= 4)
         return 0.0f;
     const double wrapped = std::clamp(pos, 0.0, static_cast<double>(length - 1));
@@ -313,7 +313,7 @@ inline float hermiteRead(const float* buf, int length, double pos) noexcept LN_N
 
 // Bandlimited mipmapped Hermite read: blends adjacent octave mip levels when step > 1.0 (zero foldback aliasing!).
 inline void readMipStereo(const PrintBuffer& slot, double pos, double mipLevel, float& outL,
-                          float& outR) noexcept LN_NONBLOCKING {
+                          float& outR) noexcept HBA_NONBLOCKING {
     if (mipLevel <= 1.0e-4 || slot.mipLeft[0].empty()) {
         outL = hermiteRead(slot.left.data(), slot.length, pos);
         outR = hermiteRead(slot.right.data(), slot.length, pos);
@@ -324,7 +324,7 @@ inline void readMipStereo(const PrintBuffer& slot, double pos, double mipLevel, 
     const int hi = std::min(lo + 1, PrintBuffer::kMipLevels - 1);
     const double frac = lvl - static_cast<double>(lo);
 
-    const auto readLevel = [&](int level, float& l, float& r) noexcept LN_NONBLOCKING {
+    const auto readLevel = [&](int level, float& l, float& r) noexcept HBA_NONBLOCKING {
         if (level == 0) {
             l = hermiteRead(slot.left.data(), slot.length, pos);
             r = hermiteRead(slot.right.data(), slot.length, pos);
@@ -353,7 +353,7 @@ inline void readMipStereo(const PrintBuffer& slot, double pos, double mipLevel, 
 }
 
 // Continuous triangle-wave reflection inside [0, maxPos] so grains never hard-clamp to DC or wrap-click at edges.
-inline double mirrorPos(double p, double maxPos) noexcept LN_NONBLOCKING {
+inline double mirrorPos(double p, double maxPos) noexcept HBA_NONBLOCKING {
     if (maxPos <= 1.0)
         return 0.0;
     if (p >= 0.0 && p <= maxPos)
@@ -375,7 +375,7 @@ struct FreezeWindow {
 };
 
 inline FreezeWindow computeFreezeWindow(double totalLen, double slotSr, double pos01, double span01,
-                                        double durationSec) noexcept LN_NONBLOCKING {
+                                        double durationSec) noexcept HBA_NONBLOCKING {
     FreezeWindow fw;
     fw.maxPos = std::max(1.0, totalLen - 2.0);
     fw.refFootprint = std::min(fw.maxPos * 0.85, durationSec * slotSr);
@@ -403,13 +403,13 @@ struct CombUnit {
         reset();
     }
 
-    void reset() noexcept LN_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         std::fill(delay.begin(), delay.end(), 0.0);
         writePos = 0;
         lpState = 0.0;
     }
 
-    double process(double x, double hz, double res01, double sr) noexcept LN_NONBLOCKING {
+    double process(double x, double hz, double res01, double sr) noexcept HBA_NONBLOCKING {
         if (delay.empty())
             return x;
         const double safeHz = std::clamp(hz, kCombMinHz, std::min(8000.0, 0.35 * sr));
@@ -435,18 +435,18 @@ struct PhaserUnit {
     std::array<hba::dsp::AllpassPair, kPhaserStages> stages{};
     double fbState = 0.0;
 
-    void reset() noexcept LN_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (auto& st : stages)
             st.reset();
         fbState = 0.0;
     }
 
-    void setFreq(double hz, double sr) noexcept LN_NONBLOCKING {
+    void setFreq(double hz, double sr) noexcept HBA_NONBLOCKING {
         for (std::size_t i = 0; i < static_cast<std::size_t>(kPhaserStages); ++i)
             stages[i].setFreq(std::clamp(hz * law::kPhaserRatios[i], 40.0, 0.44 * sr), sr);
     }
 
-    double process(double x, double res01) noexcept LN_NONBLOCKING {
+    double process(double x, double res01) noexcept HBA_NONBLOCKING {
         const double fb = std::clamp(res01 * 0.74, 0.0, 0.76);
         double y = hba::dsp::softGuard(x - fb * fbState, 2.0, 3.5);
         for (auto& st : stages)
@@ -618,7 +618,7 @@ struct Engine::Impl {
         StrataHead prevStrataHead{};
         StrataHead dirFadeHead{};
 
-        void reset() noexcept LN_NONBLOCKING {
+        void reset() noexcept HBA_NONBLOCKING {
             midiNote = 29;
             gate = false;
             sustained = false;
@@ -717,7 +717,7 @@ struct Engine::Impl {
 
     TelemetrySnapshot tel{};
 
-    void rebuildActiveRoutes() noexcept LN_NONBLOCKING {
+    void rebuildActiveRoutes() noexcept HBA_NONBLOCKING {
         activeSlotCount = 0;
         hasModFeedback = false;
         for (int i = 0; i < kModSlotCount; ++i) {
@@ -733,13 +733,13 @@ struct Engine::Impl {
         }
     }
 
-    void setRoutes(const ModRoutes& routes) noexcept LN_NONBLOCKING {
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING {
         modRoutes = routes;
         rebuildActiveRoutes();
     }
 
     void evalActiveRoutes(const ModSourceValues& src, std::array<double, kModDestCount>& sums,
-                          std::array<float, kModSlotCount>* sends = nullptr) const noexcept LN_NONBLOCKING {
+                          std::array<float, kModSlotCount>* sends = nullptr) const noexcept HBA_NONBLOCKING {
         sums.fill(0.0);
         if (sends != nullptr)
             sends->fill(0.0f);
@@ -755,7 +755,7 @@ struct Engine::Impl {
         }
     }
 
-    void resetFilt1State(Filt1Mode mode) noexcept LN_NONBLOCKING {
+    void resetFilt1State(Filt1Mode mode) noexcept HBA_NONBLOCKING {
         for (int c = 0; c < 2; ++c) {
             const auto ci = static_cast<std::size_t>(c);
             switch (mode) {
@@ -788,7 +788,7 @@ struct Engine::Impl {
         }
     }
 
-    void resetFilt2State(Filt2Mode mode) noexcept LN_NONBLOCKING {
+    void resetFilt2State(Filt2Mode mode) noexcept HBA_NONBLOCKING {
         for (int c = 0; c < 2; ++c) {
             const auto ci = static_cast<std::size_t>(c);
             if (mode == Filt2Mode::phaser) {
@@ -800,7 +800,7 @@ struct Engine::Impl {
         }
     }
 
-    void resetRackState() noexcept LN_NONBLOCKING {
+    void resetRackState() noexcept HBA_NONBLOCKING {
         for (auto& dec : decimators)
             dec.reset();
         for (auto& up : strataUp)
@@ -885,7 +885,7 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept LN_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         resetRackState();
         subRotator.reset();
 
@@ -994,7 +994,7 @@ struct Engine::Impl {
         tel.oversampling = osFactor;
     }
 
-    void triggerNote(int note, float vel, bool resetClock, bool overlapping = false) noexcept LN_NONBLOCKING {
+    void triggerNote(int note, float vel, bool resetClock, bool overlapping = false) noexcept HBA_NONBLOCKING {
         activeNote = std::clamp(note, 12, 96);
         rawVelocity = std::clamp(static_cast<double>(vel), 0.0, 1.0);
         const bool wasSilent = (!gate && ampEnv.level() < 0.02);
@@ -1036,7 +1036,7 @@ struct Engine::Impl {
             noteSamples = 0;
     }
 
-    void allocPolyVoice(int note, float vel) noexcept LN_NONBLOCKING {
+    void allocPolyVoice(int note, float vel) noexcept HBA_NONBLOCKING {
         const int clamped = std::clamp(note, 12, 96);
         const double vNorm = std::clamp(static_cast<double>(vel), 0.0, 1.0);
 
@@ -1067,7 +1067,7 @@ struct Engine::Impl {
             pv.smNote.reset();
     }
 
-    void noteOn(int note, float vel) noexcept LN_NONBLOCKING {
+    void noteOn(int note, float vel) noexcept HBA_NONBLOCKING {
         hasReceivedMidi = true;
         if (dronePolyActive) {
             dronePolyActive = false;
@@ -1087,7 +1087,7 @@ struct Engine::Impl {
         triggerNote(note, vel, true, overlapping);
     }
 
-    void noteOffFromStack(int note) noexcept LN_NONBLOCKING {
+    void noteOffFromStack(int note) noexcept HBA_NONBLOCKING {
         for (int i = 0; i < noteCount; ++i) {
             if (noteStack[static_cast<std::size_t>(i)] == note) {
                 for (int j = i; j < noteCount - 1; ++j)
@@ -1098,7 +1098,7 @@ struct Engine::Impl {
         }
     }
 
-    void noteOff(int note) noexcept LN_NONBLOCKING {
+    void noteOff(int note) noexcept HBA_NONBLOCKING {
         noteOffFromStack(note);
         const int clamped = std::clamp(note, 12, 96);
         for (auto& pv : polyVoices) {
@@ -1121,7 +1121,7 @@ struct Engine::Impl {
         }
     }
 
-    void sustain(bool down) noexcept LN_NONBLOCKING {
+    void sustain(bool down) noexcept HBA_NONBLOCKING {
         sustainDown = down;
         if (!down) {
             for (auto& pv : polyVoices) {
@@ -1138,7 +1138,7 @@ struct Engine::Impl {
         }
     }
 
-    void allNotesOff() noexcept LN_NONBLOCKING {
+    void allNotesOff() noexcept HBA_NONBLOCKING {
         noteCount = 0;
         sustainDown = false;
         padNoteActive = false;
@@ -1154,7 +1154,7 @@ struct Engine::Impl {
     // Mipmapped, click-free equal-power Strata reader with Forward, Reverse, Ping-Pong, Scrub, and 16-Grain Freeze.
     void readStrataSlot(const PrintBuffer& slot, StrataHead& head, double pitchRatio, double pos01, double span01,
                         StrataDir dir, double fadeMs, double scrubInertia, const GrainParams& grain, float& outL,
-                        float& outR) noexcept LN_NONBLOCKING {
+                        float& outR) noexcept HBA_NONBLOCKING {
         const double totalLen = static_cast<double>(slot.length);
         const double winLen =
             std::min(totalLen, std::max(std::min(256.0, totalLen), totalLen * std::clamp(span01, 0.05, 1.0)));
@@ -1209,7 +1209,7 @@ struct Engine::Impl {
             if (head.freezeHopTimer > targetHop)
                 head.freezeHopTimer = targetHop;
 
-            const auto nextRand01 = [&]() noexcept LN_NONBLOCKING -> double {
+            const auto nextRand01 = [&]() noexcept HBA_NONBLOCKING -> double {
                 std::uint32_t x = head.grainRng;
                 x ^= x << 13;
                 x ^= x >> 17;
@@ -1271,7 +1271,7 @@ struct Engine::Impl {
                             gCoh = 1.0;
                         } else {
                             const double span2 = 2.0 * fw.maxPos;
-                            const auto wrap2 = [span2](double p) noexcept LN_NONBLOCKING -> double {
+                            const auto wrap2 = [span2](double p) noexcept HBA_NONBLOCKING -> double {
                                 if (p >= 0.0 && p < span2)
                                     return p;
                                 return std::clamp(p - std::floor(p / span2) * span2, 0.0, span2);
@@ -1308,14 +1308,14 @@ struct Engine::Impl {
                             const int cLen = mipIdx >= 0 ? static_cast<int>(cLeft.size()) : slot.length;
                             const double invMipDiv = 1.0 / static_cast<double>(mipDiv);
 
-                            const auto stereoCoarse = [&](double pos, double& oL, double& oR) noexcept LN_NONBLOCKING {
+                            const auto stereoCoarse = [&](double pos, double& oL, double& oR) noexcept HBA_NONBLOCKING {
                                 const int idx =
                                     std::clamp(static_cast<int>(mirrorPos(pos, fw.maxPos) * invMipDiv), 0, cLen - 1);
                                 const auto ui = static_cast<std::size_t>(idx);
                                 oL = static_cast<double>(cLeft[ui]);
                                 oR = static_cast<double>(cRight[ui]);
                             };
-                            const auto stereoBase = [&](double pos, double& oL, double& oR) noexcept LN_NONBLOCKING {
+                            const auto stereoBase = [&](double pos, double& oL, double& oR) noexcept HBA_NONBLOCKING {
                                 const int idx =
                                     std::clamp(static_cast<int>(mirrorPos(pos, fw.maxPos)), 0, slot.length - 1);
                                 const auto ui = static_cast<std::size_t>(idx);
@@ -1373,7 +1373,7 @@ struct Engine::Impl {
                                 double bestScore = -2.0;
                                 double bestCand = wrap2(gStart + bestOff);
                                 const auto refineAround = [&](double centerOff, double halfSpan,
-                                                              int steps) noexcept LN_NONBLOCKING -> double {
+                                                              int steps) noexcept HBA_NONBLOCKING -> double {
                                     double localBestOff = centerOff;
                                     for (int s = 0; s < steps; ++s) {
                                         const double u =
@@ -1522,7 +1522,7 @@ struct Engine::Impl {
         }
 
         const double maxBufPos = std::max(1.0, totalLen - 2.0);
-        const auto blendWindowJump = [&](float& sL, float& sR) noexcept LN_NONBLOCKING {
+        const auto blendWindowJump = [&](float& sL, float& sR) noexcept HBA_NONBLOCKING {
             if (head.jumpXfade < 1.0) {
                 float jL = 0.0f, jR = 0.0f;
                 readMipStereo(slot, head.jumpFromPos, mipLevel, jL, jR);
@@ -1650,7 +1650,7 @@ struct Engine::Impl {
     }
 
     void process(const Params& params, const Transport& transport, float* left, float* right,
-                 int numSamples) noexcept LN_NONBLOCKING {
+                 int numSamples) noexcept HBA_NONBLOCKING {
         hba::dsp::ScopedFlushDenormals flush;
         if (numSamples <= 0 || left == nullptr || right == nullptr)
             return;
@@ -2550,7 +2550,7 @@ struct Engine::Impl {
             const auto evalOscBank = [&](std::array<double, kNumVoices>& vPh, std::array<double, kNumVoices>& sPh,
                                          std::array<double, kNumVoices>& fmPh, std::array<double, kNumVoices>& fmFbSt,
                                          const std::array<double, kNumVoices>& incs, double gainScale, double& accL,
-                                         double& accR) noexcept LN_NONBLOCKING {
+                                         double& accR) noexcept HBA_NONBLOCKING {
                 for (int v = 0; v < kNumVoices; ++v) {
                     const auto vi = static_cast<std::size_t>(v);
                     if (vWeight[vi] <= 1.0e-4)
@@ -3070,7 +3070,7 @@ struct Engine::Impl {
                           double sSubLvl, double sSubWarm, double sSubSplit, double rawSubPhase, double sGrainLen,
                           const GrainParams& grain, StrataDir strataDir, const PrintBuffer* currentPrint,
                           int numActiveVoices, bool isSounding, bool isPadOn, int soundingNote, double baseHz,
-                          double bpm, float rmsVal, float subPk, float limGain) noexcept LN_NONBLOCKING {
+                          double bpm, float rmsVal, float subPk, float limGain) noexcept HBA_NONBLOCKING {
         tel.rms = rmsVal;
         tel.subPeak = subPk;
         tel.gainReductionDb =
@@ -3231,25 +3231,25 @@ Engine::~Engine() = default;
 void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor) {
     impl_->prepare(sampleRate, maxBlockSize, oversamplingFactor);
 }
-void Engine::reset() noexcept LN_NONBLOCKING { impl_->reset(); }
-void Engine::noteOn(int midiNote, float velocity) noexcept LN_NONBLOCKING { impl_->noteOn(midiNote, velocity); }
-void Engine::noteOff(int midiNote) noexcept LN_NONBLOCKING { impl_->noteOff(midiNote); }
-void Engine::pitchBend(float semitones) noexcept LN_NONBLOCKING {
+void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING { impl_->noteOn(midiNote, velocity); }
+void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOff(midiNote); }
+void Engine::pitchBend(float semitones) noexcept HBA_NONBLOCKING {
     impl_->pitchBendSt = std::isfinite(semitones) ? std::clamp(static_cast<double>(semitones), -48.0, 48.0) : 0.0;
 }
-void Engine::setModWheel(float norm01) noexcept LN_NONBLOCKING {
+void Engine::setModWheel(float norm01) noexcept HBA_NONBLOCKING {
     impl_->modWheel = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
 }
-void Engine::setTimbre(float norm01) noexcept LN_NONBLOCKING {
+void Engine::setTimbre(float norm01) noexcept HBA_NONBLOCKING {
     impl_->timbreCtrl = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.5;
 }
-void Engine::setAftertouch(float norm01) noexcept LN_NONBLOCKING {
+void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
     impl_->aftertouch = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
 }
-void Engine::sustain(bool down) noexcept LN_NONBLOCKING { impl_->sustain(down); }
-void Engine::allNotesOff() noexcept LN_NONBLOCKING { impl_->allNotesOff(); }
-void Engine::setModCurves(const ModCurves& curves) noexcept LN_NONBLOCKING { impl_->modCurves = curves; }
-void Engine::setRoutes(const ModRoutes& routes) noexcept LN_NONBLOCKING { impl_->setRoutes(routes); }
+void Engine::sustain(bool down) noexcept HBA_NONBLOCKING { impl_->sustain(down); }
+void Engine::allNotesOff() noexcept HBA_NONBLOCKING { impl_->allNotesOff(); }
+void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->modCurves = curves; }
+void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->setRoutes(routes); }
 void Engine::publishPrint(const PrintBuffer& buffer) { publishPrint(std::make_shared<const PrintBuffer>(buffer)); }
 
 void Engine::publishPrint(PrintHandle buffer) {
@@ -3260,11 +3260,11 @@ void Engine::publishPrint(PrintHandle buffer) {
 }
 
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right,
-                     int numSamples) noexcept LN_NONBLOCKING {
+                     int numSamples) noexcept HBA_NONBLOCKING {
     impl_->process(params, transport, left, right, numSamples);
 }
 
-int Engine::latencySamples() const noexcept LN_NONBLOCKING {
+int Engine::latencySamples() const noexcept HBA_NONBLOCKING {
     return impl_->limiter.latency() + impl_->decimatorLatency;
 }
 
@@ -3278,8 +3278,8 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
         seconds += kPolyTailHoldSeconds + kPolyTailFadeSeconds * -std::log(kTailGateFloor);
     return seconds + static_cast<double>(latencySamples()) / impl_->sampleRate;
 }
-int Engine::oversamplingFactor() const noexcept LN_NONBLOCKING { return impl_->osFactor; }
-const TelemetrySnapshot& Engine::telemetry() const noexcept LN_NONBLOCKING { return impl_->tel; }
+int Engine::oversamplingFactor() const noexcept HBA_NONBLOCKING { return impl_->osFactor; }
+const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->tel; }
 
 PrintBuffer Engine::renderPrint(const Params& params, const ModRoutes& routes, const ModCurves& curves,
                                 double sampleRate, double bpm, int soundingRootMidi, const PrintBuffer* prevPrint,

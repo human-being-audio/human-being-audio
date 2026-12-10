@@ -4,10 +4,10 @@
 // note, pv/resonator.h buildCombs). Both take a mono excitation and play stereo; both are zero latency.
 #pragma once
 
-#include "pv/nonblocking.h"
 #include "pv/resonator.h"
 
 #include <hba/dsp/biquad.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <memory>
@@ -16,17 +16,17 @@ namespace pv {
 
 class ModalBank {
   public:
-    void prepare(double sampleRate) noexcept PV_NONBLOCKING;
-    void reset() noexcept PV_NONBLOCKING;
+    void prepare(double sampleRate) noexcept HBA_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
     // The modes for the next `rampSamples` samples: their tuning and damping now, their gains ramping from where
     // they are to the table's (times `tame`, each mode's own tame gain) over the period, so nothing clicks.
     void setModes(const ModeTable& table, const std::array<double, kMaxModes>& tame,
-                  int rampSamples) noexcept PV_NONBLOCKING;
-    void setModes(const ModeTable& table, int rampSamples) noexcept PV_NONBLOCKING;
-    void process(double x, double& left, double& right) noexcept PV_NONBLOCKING;
+                  int rampSamples) noexcept HBA_NONBLOCKING;
+    void setModes(const ModeTable& table, int rampSamples) noexcept HBA_NONBLOCKING;
+    void process(double x, double& left, double& right) noexcept HBA_NONBLOCKING;
     // Each mode's output power (a ~20 ms average): what the tame weighs.
-    double power(int mode) const noexcept PV_NONBLOCKING { return power_[static_cast<std::size_t>(mode)]; }
-    int count() const noexcept PV_NONBLOCKING { return count_; }
+    double power(int mode) const noexcept HBA_NONBLOCKING { return power_[static_cast<std::size_t>(mode)]; }
+    int count() const noexcept HBA_NONBLOCKING { return count_; }
 
   private:
     // Each mode plays k s/(s^2+ks+1): its input scaled by in_ = k/kOut, its band-pass state by kOut_. Unfrozen the
@@ -46,12 +46,12 @@ class CombBank {
     static constexpr int kBufMask = kBufSize - 1;
 
     CombBank();
-    void prepare(double sampleRate) noexcept PV_NONBLOCKING;
-    void reset() noexcept PV_NONBLOCKING;
+    void prepare(double sampleRate) noexcept HBA_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
     // The voices for the next `rampSamples` samples: delay, feedback and gains ramp to the table's, the filters and
     // the drive (pv/resonator.h combDriveGain) step.
-    void set(const CombTable& table, double driveGain, int rampSamples) noexcept PV_NONBLOCKING;
-    void process(double x, double& left, double& right) noexcept PV_NONBLOCKING;
+    void set(const CombTable& table, double driveGain, int rampSamples) noexcept HBA_NONBLOCKING;
+    void process(double x, double& left, double& right) noexcept HBA_NONBLOCKING;
 
   private:
     struct Voice {
