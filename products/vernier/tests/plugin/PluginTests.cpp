@@ -1,0 +1,549 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginEditor.h"
+#include "PluginModel.h"
+#include "PluginProcessor.h"
+
+#include <hba/core/wav.h>
+#include <hba/host/render_quality_probe.h>
+#include <juce_audio_formats/juce_audio_formats.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <iterator>
+#include <limits>
+#include <numbers>
+#include <string>
+#include <thread>
+#include <vector>
+
+#if JUCE_MAC
+#include <CoreFoundation/CoreFoundation.h>
+#else
+namespace juce::detail {
+bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages);
+}
+#endif
+
+namespace {
+void pumpMessageThread() {
+#if JUCE_MAC
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
+#else
+    const auto end = juce::Time::getMillisecondCounterHiRes() + 50;
+    while (juce::Time::getMillisecondCounterHiRes() < end)
+        juce::detail::dispatchNextMessageOnSystemQueue(true);
+#endif
+}
+
+// A short loop on disk: a decaying 220 Hz saw struck four times, for the import tests.
+juce::File writeTestLoop(const juce::String& name) {
+    const auto file = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile(name);
+    file.deleteFile();
+    constexpr double kRate = 44100.0;
+    constexpr int kFrames = 66150; // 1.5 s
+    juce::AudioBuffer<float> buf(2, kFrames);
+    for (int i = 0; i < kFrames; ++i) {
+        const double t = static_cast<double>(i) / kRate;
+        const double since = std::fmod(t, 0.375);
+        const double phase = std::fmod(220.0 * t, 1.0);
+        const auto v = static_cast<float>(0.6 * std::exp(-since * 6.0) * (2.0 * phase - 1.0));
+        buf.setSample(0, i, v);
+        buf.setSample(1, i, v * 0.9f);
+    }
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::OutputStream> out = std::make_unique<juce::FileOutputStream>(file);
+    auto writer = wav.createWriterFor(
+        out, juce::AudioFormatWriterOptions{}.withSampleRate(kRate).withNumChannels(2).withBitsPerSample(24));
+    REQUIRE(writer != nullptr);
+    REQUIRE(writer->writeFromAudioSampleBuffer(buf, 0, kFrames));
+    return file;
+}
+
+bool waitForLoads(const vn::SampleStore& store, std::uint32_t loads) {
+    for (int tries = 0; tries < 400 && store.loads() < loads; ++tries)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    return store.loads() >= loads;
+}
+
+struct GuiSession {
+    juce::ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<vn::PluginProcessor> proc = std::make_unique<vn::PluginProcessor>();
+    GuiSession() { proc->prepareToPlay(48000.0, 256); }
+};
+} // namespace
+
+TEST_CASE("Vernier exposes <= 64 automatable parameters, honest latency, and stereo/mono synth buses", "[plugin]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    int automatable = 0;
+    for (auto* param : p.getParameters())
+        if (param->isAutomatable())
+            ++automatable;
+    REQUIRE(automatable <= 64);
+    REQUIRE(automatable == static_cast<int>(vn::kAutomatableCount));
+    REQUIRE(p.getLatencySamples() == vn::Engine::latencyForOversampling(2));
+    REQUIRE(p.acceptsMidi());
+    REQUIRE_FALSE(p.producesMidi());
+    REQUIRE(p.getTailLengthSeconds() > 0.05);
+
+    // Host-typed parameter text parsing round-trips cleanly via getValueForText().
+    auto* clock = dynamic_cast<juce::RangedAudioParameter*>(p.state.getParameter("dacClock"));
+    REQUIRE(clock != nullptr);
+    const float norm16k = clock->getValueForText("16k");
+    REQUIRE(std::abs(clock->convertFrom0to1(norm16k) - 16000.0f) < 20.0f);
+
+    auto* release = dynamic_cast<juce::RangedAudioParameter*>(p.state.getParameter("ampRelease"));
+    REQUIRE(release != nullptr);
+    const float norm240 = release->getValueForText("240 ms");
+    REQUIRE(std::abs(release->convertFrom0to1(norm240) - 240.0f) < 2.0f);
+
+    juce::AudioProcessor::BusesLayout stereo;
+    stereo.outputBuses.add(juce::AudioChannelSet::stereo());
+    REQUIRE(p.isBusesLayoutSupported(stereo));
+
+    juce::AudioProcessor::BusesLayout mono;
+    mono.outputBuses.add(juce::AudioChannelSet::mono());
+    REQUIRE(p.isBusesLayoutSupported(mono));
+}
+
+TEST_CASE("Vernier state recalls parameters, routes, curves, MPE, and renderQuality", "[plugin]") {
+    GuiSession s;
+    auto& p1 = *s.proc;
+    vn::PluginModel m1(p1);
+
+    m1.begin(vn::ParamId::dacClock);
+    m1.set(vn::ParamId::dacClock, 11025.0f);
+    m1.end(vn::ParamId::dacClock);
+
+    m1.begin(vn::ParamId::zMorph);
+    m1.set(vn::ParamId::zMorph, 0.54f);
+    m1.end(vn::ParamId::zMorph);
+
+    p1.mpe.set(true);
+    p1.renderQuality.set(2);
+
+    juce::MemoryBlock stateBytes;
+    p1.getStateInformation(stateBytes);
+    REQUIRE(stateBytes.getSize() > 100u);
+
+    auto p2 = std::make_unique<vn::PluginProcessor>();
+    p2->prepareToPlay(48000.0, 256);
+    p2->setStateInformation(stateBytes.getData(), static_cast<int>(stateBytes.getSize()));
+
+    REQUIRE(std::abs(p2->currentParams()[vn::ParamId::dacClock] - 11025.0f) < 15.0f);
+    REQUIRE(std::abs(p2->currentParams()[vn::ParamId::zMorph] - 0.54f) < 0.01f);
+    REQUIRE(p2->mpe.on());
+    REQUIRE(p2->renderQuality.step() == 2);
+}
+
+TEST_CASE("Vernier MIDI Learn refuses CC1, CC64, CC74 and learns musical controls cleanly", "[plugin]") {
+    GuiSession s;
+    auto& learn = s.proc->midiLearn();
+    REQUIRE_FALSE(learn.table().learnable(hba::core::kModWheelCc.cc));
+    REQUIRE_FALSE(learn.table().learnable(hba::core::kSustainCc.cc));
+    REQUIRE_FALSE(learn.table().learnable(hba::core::kSlideCc.cc));
+    REQUIRE(learn.table().learnable(21));
+}
+
+TEST_CASE("Vernier RenderQuality switches cleanly between live and offline bounce", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto make = [] { return std::make_unique<vn::PluginProcessor>(); };
+
+    hba::host::BounceSetup setup;
+    setup.liveStep = 0; // 1x live
+    setup.frames = 16384;
+    setup.note = 81; // A5 (880 Hz): the preamp and the filter's drive alias audibly at 1x
+    setup.patch = [](juce::AudioProcessor& proc) {
+        hba::host::setParameter(proc, "source", 1.0f); // Spectral Metal
+        hba::host::setParameter(proc, "dacClock", 48000.0f);
+        hba::host::setParameter(proc, "preamp", 0.9f);
+        hba::host::setParameter(proc, "zDrive", 0.8f);
+        hba::host::setParameter(proc, "busDrive", 0.6f);
+        hba::host::setParameter(proc, "chorusMix", 0.0f);
+        hba::host::setParameter(proc, "delayMix", 0.0f);
+        hba::host::setParameter(proc, "roomMix", 0.0f);
+        hba::host::setParameter(proc, "ampAttack", 2.0f);
+    };
+
+    const double f0 = 440.0 * std::pow(2.0, (static_cast<double>(setup.note) - 69.0) / 12.0);
+    const auto found = hba::host::compareRenderQuality(make, setup, /*onRender=*/2, f0, 4096);
+    REQUIRE(found.finite);
+    REQUIRE(found.liveUntouched);
+    REQUIRE(found.asLiveBouncesLive);
+    REQUIRE(found.bounceIsThatStep);
+    REQUIRE(found.switchesBack);
+    REQUIRE(found.liveLatency == 0);
+    REQUIRE(found.bounceLatency == vn::Engine::latencyForOversampling(4));
+    REQUIRE(found.differenceDb > -90.0);
+
+    const auto session = hba::host::checkRenderQualitySession(make, /*step=*/2);
+    REQUIRE(session.restored == 2);
+    REQUIRE(session.oldSession == hba::core::kRenderAsLive);
+}
+
+TEST_CASE("Vernier Bouncer renders stereo drag-out WAV stem cleanly", "[plugin]") {
+    GuiSession s;
+    vn::BounceRequest req;
+    req.params = s.proc->currentParams();
+    req.routes = s.proc->modulation.routes();
+    req.curves = s.proc->curves.all();
+    req.sampleRate = 48000.0;
+    req.bpm = 128.0;
+    req.oversampling = 1;
+    REQUIRE(s.proc->bouncer.start(req, "Init"));
+
+    for (int tries = 0; tries < 200 && s.proc->bouncer.state() == vn::ui::BounceState::rendering; ++tries)
+        std::this_thread::sleep_for(std::chrono::milliseconds(15));
+    REQUIRE(s.proc->bouncer.state() == vn::ui::BounceState::ready);
+    const auto file = s.proc->bouncer.file();
+    REQUIRE(file.existsAsFile());
+    REQUIRE(file.getSize() > 4096);
+    file.deleteFile();
+}
+
+TEST_CASE("Vernier PluginEditor constructs and destroys cleanly", "[plugin]") {
+    GuiSession s;
+    std::unique_ptr<juce::AudioProcessorEditor> ed(s.proc->createEditor());
+    REQUIRE(ed != nullptr);
+    REQUIRE(ed->getWidth() > 400);
+    REQUIRE(ed->getHeight() > 300);
+}
+
+TEST_CASE("Vernier handles prime/odd block sizes, mono bus downmix, bypass, and off-thread state load", "[plugin]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    p.prepareToPlay(48000.0, 512);
+
+    // 1. Prime/odd stereo block sizes with mid-block MIDI events
+    double stereoEnergy = 0.0;
+    for (int sz : {1, 7, 31, 32, 33, 64, 513, 1024}) {
+        juce::AudioBuffer<float> buf(2, sz);
+        buf.clear();
+        juce::MidiBuffer midi;
+        if (sz == 1)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.85f), 0);
+        else if (sz == 31)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 67, 0.80f), 13);
+        p.processBlock(buf, midi);
+        for (int ch = 0; ch < 2; ++ch) {
+            for (int i = 0; i < sz; ++i) {
+                const float v = buf.getSample(ch, i);
+                REQUIRE(std::isfinite(v));
+                stereoEnergy += static_cast<double>(v) * v;
+            }
+        }
+    }
+    REQUIRE(stereoEnergy > 0.05);
+
+    // 2. processBlockBypassed clears/passes safely without crashing
+    {
+        juce::AudioBuffer<float> bypassBuf(2, 64);
+        bypassBuf.clear();
+        juce::MidiBuffer midi;
+        p.processBlockBypassed(bypassBuf, midi);
+        for (int i = 0; i < 64; ++i)
+            REQUIRE(std::isfinite(bypassBuf.getSample(0, i)));
+    }
+
+    // 3. Mono output bus (including block larger than monoScratchR_ = 2048 to exercise chunking)
+    {
+        juce::AudioBuffer<float> monoBuf(1, 3072);
+        monoBuf.clear();
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::noteOn(1, 64, 0.90f), 0);
+        p.processBlock(monoBuf, midi);
+        double monoEnergy = 0.0;
+        for (int i = 0; i < 3072; ++i) {
+            const float v = monoBuf.getSample(0, i);
+            REQUIRE(std::isfinite(v));
+            monoEnergy += static_cast<double>(v) * v;
+        }
+        REQUIRE(monoEnergy > 0.05);
+    }
+
+    // 4. Off-thread state load with changed quality (1x -> 4x) and renderQuality must defer latency sync safely
+    auto src = std::make_unique<vn::PluginProcessor>();
+    src->prepareToPlay(48000.0, 512);
+    hba::host::setParameter(*src, "quality", 2.0f); // 4x oversampling
+    src->renderQuality.set(2);
+    juce::MemoryBlock bytes;
+    src->getStateInformation(bytes);
+    REQUIRE(bytes.getSize() > 64u);
+
+    hba::host::setParameter(p, "quality", 0.0f); // 1x oversampling (latency = 0)
+    p.renderQuality.set(hba::core::kRenderAsLive);
+    REQUIRE(p.getLatencySamples() == 0);
+
+    std::thread worker([&] { p.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize())); });
+    worker.join();
+    // Latency must stay deferred off the worker thread and update once the message thread dispatches async updates.
+    REQUIRE(p.getLatencySamples() == 0);
+    pumpMessageThread();
+    REQUIRE(p.renderQuality.step() == 2);
+    REQUIRE(p.getLatencySamples() == vn::Engine::latencyForOversampling(4));
+}
+
+TEST_CASE("Vernier's library files every factory category in the order the bank numbers it", "[plugin][programs]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    const auto firstSeen = [](const std::vector<std::string>& categories) {
+        std::vector<std::string> order;
+        for (const auto& c : categories)
+            if (order.empty() || order.back() != c)
+                order.push_back(c);
+        return order;
+    };
+    std::vector<std::string> library, bank;
+    const auto& all = p.presets.all();
+    for (int i = 0; i < p.getNumPrograms() && i < std::ssize(all); ++i)
+        library.push_back(all[static_cast<std::size_t>(i)].category);
+    for (int i = 0; i < p.getNumPrograms(); ++i) {
+        for (const auto& preset : all)
+            if (preset.name == p.getProgramName(i).toStdString()) {
+                bank.push_back(preset.category);
+                break;
+            }
+    }
+    REQUIRE(bank.size() == static_cast<std::size_t>(p.getNumPrograms()));
+    // Each category once and together: a category the library does not know would sort apart from its own.
+    CHECK(firstSeen(library) == firstSeen(bank));
+    CHECK(firstSeen(library).size() == 9);
+}
+
+TEST_CASE("Vernier HostPrograms, Undo/Redo, A/B, and state-load reset/defaults work end to end", "[plugin][programs]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    REQUIRE(p.getNumPrograms() == static_cast<int>(hba::product::programs.size()));
+    REQUIRE(p.getNumPrograms() >= 50);
+    CHECK(p.getProgramName(-1).isEmpty());
+    CHECK(p.getProgramName(p.getNumPrograms()).isEmpty());
+
+    // The host's program 5 is programs.txt's sixth name, wherever the library files it.
+    const auto& all = p.presets.all();
+    const auto at = std::find_if(all.begin(), all.end(),
+                                 [&](const vn::Preset& q) { return q.name == p.getProgramName(5).toStdString(); });
+    REQUIRE(at != all.end());
+    const vn::Preset p5 = *at;
+    p.setCurrentProgram(5);
+    CHECK(p.getCurrentProgram() == 5);
+    CHECK(p.presets.currentName() == p5.name);
+    CHECK(p.currentParams()[vn::ParamId::zFreq] == Catch::Approx(p5.params[vn::ParamId::zFreq]).margin(1e-3f));
+
+    // Undo/Redo and A/B history
+    vn::PluginModel m(p);
+    const float before = m.get(vn::ParamId::zFreq);
+    m.begin(vn::ParamId::zFreq);
+    m.set(vn::ParamId::zFreq, 0.31f);
+    m.end(vn::ParamId::zFreq);
+    REQUIRE(m.canUndo());
+    CHECK(m.get(vn::ParamId::zFreq) == Catch::Approx(0.31f).margin(0.01f));
+    m.undo();
+    CHECK(m.get(vn::ParamId::zFreq) == Catch::Approx(before).margin(0.01f));
+    REQUIRE(m.canRedo());
+    m.redo();
+    CHECK(m.get(vn::ParamId::zFreq) == Catch::Approx(0.31f).margin(0.01f));
+
+    m.toggleAB();
+    CHECK(m.isSlotB());
+    m.begin(vn::ParamId::zFreq);
+    m.set(vn::ParamId::zFreq, 0.82f);
+    m.end(vn::ParamId::zFreq);
+    m.toggleAB();
+    CHECK_FALSE(m.isSlotB());
+    CHECK(m.get(vn::ParamId::zFreq) == Catch::Approx(0.31f).margin(0.01f));
+
+    // Every modulation destination appears in destGroupOrder() and no group is empty
+    const auto groups = m.destGroupOrder();
+    const auto dests = m.destinations();
+    for (int d : dests) {
+        const auto g = std::string(m.destGroup(d));
+        CHECK(std::find(groups.begin(), groups.end(), g) != groups.end());
+    }
+    for (const auto& g : groups) {
+        bool hasAny = false;
+        for (int d : dests)
+            if (m.destGroup(d) == g)
+                hasAny = true;
+        INFO("group=" << g);
+        CHECK(hasAny);
+    }
+
+    // setStateInformation resets Undo/Redo & A/B and fills missing parameters with defaults
+    juce::ValueTree partial("Vernier");
+    juce::ValueTree onlyOne("PARAM");
+    onlyOne.setProperty("id", "zMorph", nullptr);
+    onlyOne.setProperty("value", 0.77f, nullptr);
+    partial.appendChild(onlyOne, nullptr);
+    juce::MemoryBlock bytes;
+    if (const auto xml = partial.createXml())
+        juce::AudioProcessor::copyXmlToBinary(*xml, bytes);
+    p.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
+
+    CHECK_FALSE(m.canUndo());
+    CHECK_FALSE(m.canRedo());
+    CHECK_FALSE(m.isSlotB());
+    CHECK(p.currentParams()[vn::ParamId::zMorph] == Catch::Approx(0.77f).margin(0.01f));
+    CHECK(p.currentParams()[vn::ParamId::zFreq] == Catch::Approx(vn::spec(vn::ParamId::zFreq).def).margin(0.01f));
+}
+
+TEST_CASE("Vernier loads a dropped sample, moves the source to it in one undo step, and recalls it with the session",
+          "[plugin][sample]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    const auto loop = writeTestLoop("vernier-test-loop.wav");
+
+    std::unique_ptr<juce::AudioProcessorEditor> ed(p.createEditor());
+    auto* editor = dynamic_cast<vn::PluginEditor*>(ed.get());
+    REQUIRE(editor != nullptr);
+    CHECK(editor->isInterestedInFileDrag({loop.getFullPathName()}));
+    CHECK_FALSE(editor->isInterestedInFileDrag({"/tmp/notes.txt"}));
+
+    vn::PluginModel m(p);
+    REQUIRE(m.userSample() == nullptr);
+    REQUIRE(m.loadSampleFile(loop.getFullPathName().toStdString()));
+    REQUIRE(waitForLoads(p.samples, 1));
+    m.refreshVisuals();
+    const vn::SampleData* live = m.userSample();
+    REQUIRE(live != nullptr);
+    CHECK(live->user);
+    CHECK(live->rate == 44100.0);
+    CHECK(live->sliceCount >= 2);
+    CHECK(std::abs(live->rootHz - 220.0) < 3.0);
+    CHECK(m.sampleNote().find("vernier-test-loop") != std::string::npos);
+    CHECK(std::lround(m.get(vn::ParamId::source)) == vn::kUserSource);
+    REQUIRE(m.canUndo());
+    m.undo();
+    CHECK(std::lround(m.get(vn::ParamId::source)) != vn::kUserSource);
+    m.redo();
+    CHECK(std::lround(m.get(vn::ParamId::source)) == vn::kUserSource);
+
+    // Mutate's level limit measures the player's own sample, in Slice mode too, rather than silence.
+    auto measured = p.currentParams();
+    CHECK(m.noteLevel(measured).rmsDb > -50.0f);
+    measured[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::slice);
+    CHECK(m.noteLevel(measured).rmsDb > -50.0f);
+
+    // It sounds.
+    double energy = 0.0;
+    for (int b = 0; b < 40; ++b) {
+        juce::AudioBuffer<float> buf(2, 256);
+        buf.clear();
+        juce::MidiBuffer midi;
+        if (b == 0)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.9f), 0);
+        p.processBlock(buf, midi);
+        for (int i = 0; i < 256; ++i)
+            energy += static_cast<double>(buf.getSample(0, i)) * buf.getSample(0, i);
+    }
+    CHECK(energy > 0.05);
+
+    // A new session holds the same sample, built from the same audio.
+    juce::MemoryBlock bytes;
+    p.getStateInformation(bytes);
+    auto p2 = std::make_unique<vn::PluginProcessor>();
+    p2->prepareToPlay(48000.0, 256);
+    p2->setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
+    const auto recalled = p2->samples.current();
+    REQUIRE(recalled != nullptr);
+    CHECK(recalled->length == live->length);
+    CHECK(recalled->rate == live->rate);
+    CHECK(recalled->rootHz == live->rootHz);
+    CHECK(recalled->sliceCount == live->sliceCount);
+    CHECK(recalled->mips[0] == live->mips[0]);
+    CHECK(p2->samples.loads() == 0); // recalled, not loaded: the editor leaves the source alone
+    CHECK(std::lround(p2->currentParams()[vn::ParamId::source]) == vn::kUserSource);
+    // The sample is no parameter: the parameters' state holds no trace of it.
+    CHECK_FALSE(p2->state.state.getChildWithName("UserSample").isValid());
+
+    // A session saved without one leaves Vernier with none.
+    auto p3 = std::make_unique<vn::PluginProcessor>();
+    juce::MemoryBlock empty;
+    p3->getStateInformation(empty);
+    p2->setStateInformation(empty.getData(), static_cast<int>(empty.getSize()));
+    CHECK(p2->samples.current() == nullptr);
+
+    // A file Vernier does not read is refused at once; a corrupt one fails and says so, leaving the sample alone.
+    CHECK_FALSE(m.loadSampleFile("/tmp/notes.txt"));
+    const auto bogus = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("vernier-bogus.wav");
+    bogus.replaceWithText("not audio");
+    REQUIRE(m.loadSampleFile(bogus.getFullPathName().toStdString()));
+    for (int tries = 0; tries < 200 && m.sampleNote().find("not an audio file") == std::string::npos; ++tries)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(m.sampleNote().find("not an audio file") != std::string::npos);
+    CHECK(p.samples.current() != nullptr);
+    bogus.deleteFile();
+
+    // The drag-out bounce renders the player's sample through its slices.
+    vn::BounceRequest req;
+    req.params = p.currentParams();
+    req.params[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::slice);
+    req.routes = p.modulation.routes();
+    req.curves = p.curves.all();
+    req.sampleRate = 48000.0;
+    req.bpm = 128.0;
+    req.oversampling = 1;
+    req.userSample = p.samples.current();
+    REQUIRE(p.bouncer.start(req, "Slices"));
+    for (int tries = 0; tries < 400 && p.bouncer.state() == vn::ui::BounceState::rendering; ++tries)
+        std::this_thread::sleep_for(std::chrono::milliseconds(15));
+    REQUIRE(p.bouncer.state() == vn::ui::BounceState::ready);
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(p.bouncer.file()));
+    REQUIRE(reader != nullptr);
+    juce::AudioBuffer<float> out(2, static_cast<int>(reader->lengthInSamples));
+    REQUIRE(reader->read(&out, 0, out.getNumSamples(), 0, true, true));
+    CHECK(out.getMagnitude(0, 0, out.getNumSamples()) > 0.05f);
+    p.bouncer.file().deleteFile();
+    loop.deleteFile();
+}
+
+TEST_CASE("Vernier reads a damaged float file with its bad samples silent, and refuses a silent file and a rate it "
+          "cannot play, saying why",
+          "[plugin][sample]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    vn::PluginModel m(p);
+    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                         .getChildFile("vernier-sample-" + juce::Uuid().toString());
+    REQUIRE(dir.createDirectory());
+    const auto write = [&dir](const char* name, const std::vector<float>& mono, int rate) {
+        const auto file = dir.getChildFile(name);
+        REQUIRE(hba::core::writeWavFloat(file.getFullPathName().toStdString(), mono, 1, rate));
+        return file;
+    };
+    const auto noteSays = [&m](const char* words) {
+        for (int tries = 0; tries < 200 && m.sampleNote().find(words) == std::string::npos; ++tries)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return m.sampleNote().find(words) != std::string::npos;
+    };
+
+    // A second of 220 Hz with an infinite sample and a NaN in it.
+    std::vector<float> tone(48000);
+    for (std::size_t i = 0; i < tone.size(); ++i)
+        tone[i] = static_cast<float>(0.5 * std::sin(2.0 * std::numbers::pi * 220.0 * static_cast<double>(i) / 48000.0));
+    tone[1001] = std::numeric_limits<float>::infinity();
+    tone[2002] = std::numeric_limits<float>::quiet_NaN();
+    REQUIRE(m.loadSampleFile(write("Damaged Tone.wav", tone, 48000).getFullPathName().toStdString()));
+    REQUIRE(waitForLoads(p.samples, 1));
+    const auto loaded = p.samples.current();
+    REQUIRE(loaded != nullptr);
+    CHECK(loaded->name == "Damaged Tone");
+    CHECK(loaded->rate == 48000.0);
+    REQUIRE(!loaded->mips[0].empty());
+    CHECK(std::ranges::all_of(loaded->mips[0], [](float v) { return std::isfinite(v); }));
+    CHECK(std::abs(loaded->rootHz - 220.0) < 3.0);
+
+    REQUIRE(
+        m.loadSampleFile(write("Silence.wav", std::vector<float>(4096, 0.0f), 48000).getFullPathName().toStdString()));
+    CHECK(noteSays("Silence.wav is silent"));
+    REQUIRE(m.loadSampleFile(write("Too Fast.wav", tone, 768000).getFullPathName().toStdString()));
+    CHECK(noteSays("above 384 kHz"));
+    CHECK(p.samples.current() == loaded);
+    CHECK(p.samples.loads() == 1);
+    dir.deleteRecursively();
+}

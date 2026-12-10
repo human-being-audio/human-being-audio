@@ -24,7 +24,8 @@ export type SculptureFormId =
   | "pendulum"
   | "voronoi"
   | "octahedron"
-  | "vortex";
+  | "vortex"
+  | "caliper";
 
 export type ProductSlug = keyof typeof studio.products;
 
@@ -712,6 +713,32 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     credits:
       "Includes 36 factory presets with eight loudness-compensated macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
+  vernier: {
+    kind: "Sampler with converter grit & morphing z-plane filter",
+    hue: 250,
+    bpm: 172,
+    form: "caliper",
+    tagline:
+      "Loop any sample through a 4–48 kHz converter and a sixteen-model z-plane filter.",
+    alt: "Vernier sampler synthesizer showing the caliper over its source waveform with the loop window's jaws and voice playheads, the z-plane pole map and filter response, the converter's staircase, the voices and stereo field card and deck controls",
+    body: "A twelve-voice polyphonic and MPE sampler built for Jungle, Drum & Bass, UK Garage, Footwork, Techno, House, Halftime and experimental music. Play 12 built-in scan tables, 12 built-in samples or your own dropped WAV, AIFF or FLAC in Chromatic, Wavescan, Slice or Loop Synth mode through a loop window you set with the caliper's jaws, then resample every voice through a vintage converter clocked from 4 kHz to 48 kHz and a sixteen-model morphing z-plane filter before bus drive, ensemble, dub delay and a shimmer room.",
+    features: [
+      [
+        "24 built-in sources, your own sample, four play modes & three ways to play time",
+        "Scan 64-frame tables smooth or stepped, map up to 16 transient slices from C4 up, or drop your own sample of up to 30 s with its pitch detected and kept inside your session, then play the loop window forward, reversed, ping-pong, stepped or once, as tape, stretched at the key's pitch or hit by hit in Beats, from standstill to four times as fast or fitted to bars of your tempo.",
+      ],
+      [
+        "Sample-and-hold converter & 6- or 12-pole z-plane filter",
+        "Hold each voice at a 4–48 kHz clock with 6- to 24-bit quantisation, optional µ-law, Hold, Linear, Cubic or Sinc reading, a Butterworth, Warm 12 dB or Raw output filter and a soft preamp, then morph between two pole-zero shapes in sixteen z-plane models with Transform, Drive, key tracking and a filter envelope.",
+      ],
+      [
+        "Playable caliper stage, dub delay & shimmer room",
+        "Drag the caliper's jaws over the whole waveform to set the loop window, drag up and down to sweep the converter clock, watch per-voice playheads cross the crossfaded seam, drag a rendered WAV into your DAW, and finish with bus drive, ensemble, a tempo-synced ping-pong dub delay and an octave-up shimmer room.",
+      ],
+    ],
+    credits:
+      "Includes 60 factory presets with eight level-compensated macros each, six drawable modulators, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+  },
 };
 
 export const isProductSlug = (value: string): value is ProductSlug =>
@@ -795,6 +822,7 @@ export const PRODUCTS_BY_SLUG: Record<ProductSlug, Product> = {
   "torus-glide": buildProduct("torus-glide"),
   "tract-form": buildProduct("tract-form"),
   valence: buildProduct("valence"),
+  vernier: buildProduct("vernier"),
 };
 
 export const PRODUCTS: Product[] = PRODUCT_SLUGS.map(
@@ -826,6 +854,7 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   voronoi: "Voronoi",
   octahedron: "Octahedron",
   vortex: "Vortex",
+  caliper: "Caliper",
 };
 
 export const SCULPTURE_FORMS: SculptureForm[] = PRODUCTS.map(
@@ -1243,6 +1272,25 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
       "Physical 3D Binaural Doppler Orbits",
       "Passive-Tank Cross-Feedback Routing",
       "Critically Damped Orbital Spring Morphing",
+    ],
+  },
+  {
+    num: "Chapter 23",
+    slug: "vernier",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.vernier.hue,
+    title:
+      "Sampling Through a Vintage Converter: Loop Windows, Sample-and-Hold Clocks & Morphing Z-Plane Filters",
+    summary:
+      "Loop any source through a crossfaded, zero-locked window, read it at a 4–48 kHz sample-and-hold clock with bit-depth and µ-law quantisation, see where the reconstruction filter lets the images through, and morph a 6- or 12-pole z-plane filter between two pole-zero shapes.",
+    topics: [
+      "Crossfaded, Zero-Locked Loop Windows",
+      "YIN Pitch Detection & Transient Slicing",
+      "Sample-and-Hold Clocks, Bit Depth & µ-Law",
+      "Reconstruction Filters & Their Image Bands",
+      "Morphing 6- & 12-Pole Z-Plane Filters",
     ],
   },
   {

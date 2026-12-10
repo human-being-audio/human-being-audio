@@ -20,6 +20,7 @@ import tessera from "../../products/tessera/docs/parameters.json" with { type: "
 import torusGlide from "../../products/torus-glide/docs/parameters.json" with { type: "json" };
 import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
 import valence from "../../products/valence/docs/parameters.json" with { type: "json" };
+import vernier from "../../products/vernier/docs/parameters.json" with { type: "json" };
 import type { ProductSlug } from "./catalog.ts";
 import type { Paragraph } from "./inline.ts";
 import apertureManual from "./manuals/aperture.ts";
@@ -44,6 +45,7 @@ import tesseraManual from "./manuals/tessera.ts";
 import torusGlideManual from "./manuals/torus-glide.ts";
 import tractFormManual from "./manuals/tract-form.ts";
 import valenceManual from "./manuals/valence.ts";
+import vernierManual from "./manuals/vernier.ts";
 import { pluginPath } from "./structured-data.ts";
 
 export interface ContinuousParameter {
@@ -180,6 +182,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   "torus-glide": normalizeReference(torusGlide),
   "tract-form": normalizeReference(tractForm),
   valence: normalizeReference(valence),
+  vernier: normalizeReference(vernier),
 };
 
 // Every plug-in's written manual: a quick start, each page explained and every parameter described.
@@ -206,6 +209,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   "torus-glide": torusGlideManual,
   "tract-form": tractFormManual,
   valence: valenceManual,
+  vernier: vernierManual,
 };
 
 export const manualPath = (slug: string): string =>
