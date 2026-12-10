@@ -197,15 +197,23 @@ std::unique_ptr<Page> glidePage(Context& ctx, std::shared_ptr<Pictured> pictured
         for (int i = 0; i < kMapPoints; ++i) {
             const double m = static_cast<double>(mapPitch(i));
             const float x = graph.toX(kMapAxis.unit(static_cast<float>(m)));
-            const auto shares = law::sharesOf(hba::dsp::midiToHz(m), now.tones, now.reach);
-            for (int s = 0; s < shares.count; ++s) {
-                const auto& sh = shares.share[static_cast<std::size_t>(s)];
-                const double a = playedPitch(now, m - 0.125, static_cast<double>(sh.hz), now.morph);
-                const double b = playedPitch(now, m + 0.125, static_cast<double>(sh.hz), now.morph);
-                canvas.setColor(hba::ui::colour::withAlpha(moveColour(), 0.12f + 0.88f * sh.energy));
+            const auto& col = now.map[static_cast<std::size_t>(i)];
+            const auto run = [&](double a, double b, float energy) {
+                canvas.setColor(hba::ui::colour::withAlpha(moveColour(), 0.12f + 0.88f * energy));
                 canvas.segment(x - dx * 0.5f, graph.toY(kMapAxis.unit(static_cast<float>(a))), x + dx * 0.5f,
-                               graph.toY(kMapAxis.unit(static_cast<float>(b))), line * (0.35f + 0.65f * sh.energy),
-                               true);
+                               graph.toY(kMapAxis.unit(static_cast<float>(b))), line * (0.35f + 0.65f * energy), true);
+            };
+            const double hz = hba::dsp::midiToHz(m);
+            if (now.guard && !law::aboveGuard(hz, now.guardHz, now.sampleRate)) {
+                run(m - 0.125, m + 0.125, 1.0f);
+                continue;
+            }
+            // The levels are the map's (the guard's losses in them); the run's slope is the law's either side.
+            const auto shares = law::sharesOf(hz, now.tones, now.reach);
+            for (int s = 0; s < std::min(shares.count, col.count); ++s) {
+                const double toward = static_cast<double>(shares.share[static_cast<std::size_t>(s)].hz);
+                run(playedPitch(now, m - 0.125, toward, now.morph), playedPitch(now, m + 0.125, toward, now.morph),
+                    col.share[static_cast<std::size_t>(s)]);
             }
         }
         if (now.tones.count == 0)
@@ -891,7 +899,7 @@ std::unique_ptr<Page> outputPage(Context& ctx, std::shared_ptr<Pictured> picture
         hba::kit::drawCaption(canvas, graph, "OUTPUT TILT  \xc2\xb7  OVER THE SPECTRUM GOING OUT");
 
         if (now.guard) {
-            const float cutX = graph.toX(kFreqAxis.unit(static_cast<float>(now.guardHz)));
+            const float cutX = graph.toX(kFreqAxis.unit(static_cast<float>(now.guardSplitHz)));
             canvas.setColor(hba::ui::colour::withAlpha(targetColour(), 0.08f));
             canvas.rectangle(graph.plotX(), graph.plotY(), std::max(0.0f, cutX - graph.plotX()), graph.plotH());
             vline(canvas, cutX, graph.plotY(), graph.plotH(), std::max(1.0f, graph.px(1.0f)),

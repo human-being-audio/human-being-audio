@@ -475,7 +475,7 @@ class Stage final : public Panel {
         }
 
         if (now.guard) {
-            const float cutX = graph.toX(kFreqAxis.unit(static_cast<float>(now.guardHz)));
+            const float cutX = graph.toX(kFreqAxis.unit(static_cast<float>(now.guardSplitHz)));
             canvas.setColor(t.bgA(0.55f));
             canvas.rectangle(x0, y0, std::max(0.0f, cutX - x0), h);
             vline(canvas, cutX, y0, h, thin, hba::ui::colour::withAlpha(targetColour(), 0.45f));

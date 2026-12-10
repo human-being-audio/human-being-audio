@@ -99,6 +99,7 @@ TEST_CASE("The Glide map draws where the engine plays each pitch, with its share
         const char* name;
         Params p;
         std::vector<double> midis;
+        bool whole = true; // every share is heard; else the guard takes what Shift moves under it
     };
     std::vector<Case> cases;
     {
@@ -128,6 +129,10 @@ TEST_CASE("The Glide map draws where the engine plays each pitch, with its share
         p[ParamId::guard] = 1.0f;
         p[ParamId::guardHz] = 110.0f;
         cases.push_back({"Guard at 110 Hz", p, {39.6, 43.4, 49.0}});
+        // Shift an octave down: between D3 and E3 lands well under the split and is lost; between D4 and E4, and
+        // between G4 and A4, stays well above it.
+        p[ParamId::shift] = -12.0f;
+        cases.push_back({"Shift under the guard", p, {50.5, 62.5, 67.5}, false});
     }
     for (const auto& c : cases) {
         const auto pics = Pictured::compute(c.p, law::Held{}, 0.0, kSr, kBpm, nullptr);
@@ -149,7 +154,8 @@ TEST_CASE("The Glide map draws where the engine plays each pitch, with its share
                 CHECK(heard == Approx(static_cast<double>(col.share[static_cast<std::size_t>(s)])).margin(0.06));
                 drawn += static_cast<double>(col.share[static_cast<std::size_t>(s)]);
             }
-            CHECK(drawn == Approx(1.0).margin(1.0e-3));
+            if (c.whole)
+                CHECK(drawn == Approx(1.0).margin(1.0e-3));
         }
     }
 }
@@ -207,6 +213,43 @@ TEST_CASE("The Echo page draws each repeat's time, side and level as the engine 
                     CHECK(heardR < -50.0);
             }
         }
+    }
+}
+
+TEST_CASE("The Echo page draws each repeat's pitch where Resolve and Climb take it", "[ui][truth]") {
+    // An A target in octaves at a wide Reach: each pass pulls the root's partial halfway to its nearest A, then
+    // climbs a major third. The second repeat is a tritone up, not the two thirds Climb alone would make.
+    Params p = neutral();
+    p[ParamId::guard] = 0.0f;
+    p[ParamId::notes] = 0.0f; // Octaves
+    p[ParamId::root] = 9.0f;  // A
+    p[ParamId::reach] = 4.0f;
+    p[ParamId::echo] = 0.7f;
+    p[ParamId::echoTime] = 6.0f; // 1/4
+    p[ParamId::feedback] = 0.6f;
+    p[ParamId::resolve] = 0.5f;
+    p[ParamId::climb] = 4.0f;
+    p[ParamId::echoTilt] = 0.0f;
+    p[ParamId::pingPong] = 0.0f;
+    const auto pics = Pictured::compute(p, law::Held{}, 0.0, kSr, kBpm, nullptr);
+    REQUIRE(pics.repeatCount >= 2);
+    CHECK(pics.repeats[0].pitchSt == Approx(4.0).margin(0.05));
+    CHECK(pics.repeats[1].pitchSt == Approx(6.0).margin(0.1));
+    const int at = frames(0.05), len = frames(0.2);
+    Stereo in = silence(frames(1.6));
+    addBurst(in, pics.stackBaseHz, 0.5, at, len);
+    const auto out = render(p, in);
+    for (int k = 1; k <= 2; ++k) {
+        const auto& r = pics.repeats[static_cast<std::size_t>(k - 1)];
+        const int t = at + frames(r.seconds);
+        const double drawn = amplitudeAt(out.l, t, len, pics.stackBaseHz * std::exp2(r.pitchSt / 12.0));
+        const double climbOnly = amplitudeAt(out.l, t, len, pics.stackBaseHz * std::exp2(4.0 * k / 12.0));
+        INFO("repeat " << k << " drawn at +" << r.pitchSt << " st: " << db(drawn) << " dB; at +" << 4 * k
+                       << " st: " << db(climbOnly) << " dB");
+        if (k == 1)
+            CHECK(db(drawn) > -40.0);
+        else
+            CHECK(db(drawn) > db(climbOnly) + 6.0);
     }
 }
 

@@ -95,6 +95,7 @@ struct Pictures {
     std::uint16_t classes = 0;
     int rootClass = 0;
     double pivotHz = 130.8;
+    double sampleRate = 48000.0;
     law::Tones tones{};
 
     double morph = 1.0, reach = 1.5, shift = 0.0, stretch = 0.0;
@@ -111,6 +112,7 @@ struct Pictures {
 
     bool guard = true;
     double guardHz = 110.0;
+    double guardSplitHz = 110.0; // where the guard splits: the bins move whole (law::guardSplitHz)
     double tilt = 0.0;
     Curve tiltDb{};
 };

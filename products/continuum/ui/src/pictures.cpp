@@ -132,8 +132,10 @@ Pictures Pictured::compute(const Params& p, law::Held held, double bendSt, doubl
             const auto& sh = shares.share[static_cast<std::size_t>(s)];
             const double toward = law::semitonesBetween(hz, static_cast<double>(sh.hz));
             const double ratio = law::playedRatio(hz, toward, out.morph, out.shift, out.stretch, out.pivotHz);
+            // Shift or Stretch can carry a share under the guard, where the engine drops it.
+            const double kept = guard ? law::guardKeeps(hz, hz * ratio, guardHz, sr) : 1.0;
             col.pitch[static_cast<std::size_t>(s)] = static_cast<float>(m + 12.0 * std::log2(ratio));
-            col.share[static_cast<std::size_t>(s)] = sh.energy;
+            col.share[static_cast<std::size_t>(s)] = static_cast<float>(sh.energy * kept);
         }
     }
 
@@ -204,6 +206,20 @@ Pictures Pictured::compute(const Params& p, law::Held held, double bendSt, doubl
     double r = send * (1.0 - p1);
     const double slope = -std::abs(out.echoTilt);
     const auto toDb = [](double g) { return hba::dsp::gainToDb(std::max(std::abs(g), 1.0e-12)); };
+    // Where the root's partial is heard on each repeat: every pass resolves it toward its target by Resolve
+    // (its largest share, as the echo's mover moves it) and then climbs by Climb (engine.cpp, echoFrame).
+    const double resolve = std::clamp(static_cast<double>(p[ParamId::resolve]), 0.0, 1.0);
+    const auto nextRepeatHz = [&](double hz) {
+        const auto shares = law::sharesOf(hz, out.tones, out.reach);
+        double toward = 0.0, largest = -1.0;
+        for (int s = 0; s < shares.count; ++s)
+            if (const auto& sh = shares.share[static_cast<std::size_t>(s)]; sh.share > largest) {
+                largest = sh.share;
+                toward = law::semitonesBetween(hz, static_cast<double>(sh.hz));
+            }
+        return hz * law::playedRatio(hz, toward, resolve, out.climb, 0.0, out.pivotHz);
+    };
+    double repeatHz = nextRepeatHz(out.stackBaseHz);
     out.repeatCount = 0;
     for (int k = 1; k <= kMaxRepeats; ++k) {
         Repeat rep;
@@ -212,11 +228,12 @@ Pictures Pictured::compute(const Params& p, law::Held held, double bendSt, doubl
         rep.rightDb = toDb(r);
         rep.louderDb = std::max(rep.leftDb, rep.rightDb);
         rep.quieterDb = rep.louderDb + slope * k;
-        rep.pitchSt = out.climb * k;
+        rep.pitchSt = law::semitonesBetween(out.stackBaseHz, repeatHz);
         rep.side = rep.leftDb > rep.rightDb + 1.0 ? 1 : rep.rightDb > rep.leftDb + 1.0 ? 2 : 0;
         if (rep.louderDb < static_cast<double>(kRepeatFloorDb))
             break;
         out.repeats[static_cast<std::size_t>(out.repeatCount++)] = rep;
+        repeatHz = nextRepeatHz(repeatHz);
         const double nl = out.feedback * ((1.0 - p1) * l + p1 * r);
         const double nr = out.feedback * ((1.0 - p1) * r + p1 * l);
         l = nl;
@@ -224,7 +241,9 @@ Pictures Pictured::compute(const Params& p, law::Held held, double bendSt, doubl
     }
 
     out.guard = p.flag(ParamId::guard);
+    out.sampleRate = sr;
     out.guardHz = law::clampGuardHz(static_cast<double>(p[ParamId::guardHz]), sr);
+    out.guardSplitHz = law::guardSplitHz(out.guardHz, sr);
     out.tilt = std::clamp(static_cast<double>(p[ParamId::tilt]), -12.0, 12.0);
     for (int i = 0; i < kCurvePoints; ++i) {
         const double mag = std::abs(hba::dsp::response::tiltResponse(static_cast<double>(gridHz(i)), out.tilt, sr));

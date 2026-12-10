@@ -36,7 +36,7 @@ struct Partial {
 class PeakPicker {
   public:
     static constexpr int kMaxPartials = 1024;
-    static constexpr int kLobe = 2; // a Hann window's main lobe: two bins either side of the peak
+    static constexpr int kLobe = law::kGuardLobe; // a Hann window's main lobe: two bins either side of the peak
 
     void prepare(int fftSize, double sampleRate) {
         n_ = fftSize;
@@ -704,14 +704,29 @@ class PartialMover {
             }
             // Each copy is heard at its gain over the partial's amplitude spread across the shares (law::energyShare).
             const double each = std::sqrt(static_cast<double>(source.energy) / std::max(shares, 1.0e-30));
-            for (int k = c; k < end; ++k)
-                noteArc(copies_[static_cast<std::size_t>(k)], hz, each);
+            for (int k = c; k < end; ++k) {
+                const Copy& cp = copies_[static_cast<std::size_t>(k)];
+                noteArc(cp, hz, each * std::sqrt(keptAbove(source, cp.shiftL, s.guardBin)));
+            }
             c = end;
         }
 
         std::copy(copies_.begin(), copies_.begin() + copies, prev_.begin());
         prevCount_ = copies;
         tonalEnergy_ = tonalEnergy;
+    }
+
+    // The part of a source's lobe (left side) still heard once moved `shift` bins: nothing lands under the guard.
+    static double keptAbove(const Source& source, int shift, int guardBin) noexcept HBA_NONBLOCKING {
+        double all = 0.0, kept = 0.0;
+        for (int k = source.part.lo; k <= source.part.hi; ++k) {
+            const auto b = static_cast<std::size_t>(k - source.part.lo);
+            const double e = static_cast<double>(source.reL[b] * source.reL[b] + source.imL[b] * source.imL[b]);
+            all += e;
+            if (k + shift >= guardBin)
+                kept += e;
+        }
+        return all > 0.0 ? kept / all : 1.0;
     }
 
     // The copy a frame ago this one carries on: the same partial (within a lobe) heading for the nearest target.
@@ -900,6 +915,7 @@ class PartialMover {
 // Hears a sidechain's partials as a target's tones: each partial a tone, weighted by its level against the loudest.
 class ToneListener {
   public:
+    static constexpr int kMaxHeardTones = 160; // a sidechain's strongest; more is a wash, not a harmony
     void prepare(int fftSize, double sampleRate) { picker_.prepare(fftSize, sampleRate); }
     void reset() noexcept HBA_NONBLOCKING { picker_.reset(); }
 
@@ -912,13 +928,13 @@ class ToneListener {
             strongest = std::max(strongest, picker_.partial(j).mass);
         if (strongest <= 0.0f)
             return;
-        // Tones within 40 dB of the loudest; where there are too many, the bar rises until they fit.
+        // Tones within 40 dB of the loudest; where there are more than kMaxHeardTones, the bar rises until they fit.
         float bar = strongest * 0.01f;
         for (int pass = 0; pass < 8; ++pass) {
             int n = 0;
             for (int j = 0; j < picker_.count(); ++j)
                 n += picker_.partial(j).mass >= bar ? 1 : 0;
-            if (n <= law::kMaxTones)
+            if (n <= kMaxHeardTones)
                 break;
             bar *= 2.0f;
         }

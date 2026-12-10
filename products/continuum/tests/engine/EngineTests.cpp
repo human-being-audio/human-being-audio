@@ -665,3 +665,92 @@ TEST_CASE("The limiter holds the true peak, 4x oversampled, under Ceiling", "[en
         CHECK(truePeakDb > ceilingDb - 1.5); // it limits; it does not just turn down
     }
 }
+
+// The power-weighted mean pitch of x[start, start + n) between lowHz and highHz, in semitones from refHz.
+double centreSt(const std::vector<float>& x, int start, int n, double lowHz, double highHz, double refHz) {
+    std::vector<double> w(static_cast<std::size_t>(n));
+    for (int i = 0; i < n; ++i)
+        w[static_cast<std::size_t>(i)] =
+            (0.5 - 0.5 * std::cos(kTwoPi * i / n)) * x[static_cast<std::size_t>(start + i)];
+    double sum = 0.0, total = 0.0;
+    for (int k = static_cast<int>(std::ceil(lowHz * n / kSr)); k <= static_cast<int>(highHz * n / kSr); ++k) {
+        std::complex<double> s{};
+        for (int i = 0; i < n; ++i)
+            s += w[static_cast<std::size_t>(i)] * std::polar(1.0, -kTwoPi * k * i / n);
+        const double hz = k * kSr / n;
+        sum += std::norm(s) * 12.0 * std::log2(hz / refHz);
+        total += std::norm(s);
+    }
+    return total > 0.0 ? sum / total : 0.0;
+}
+
+TEST_CASE("A Harmonics target on C1 holds a partial above its 160th harmonic where it is", "[engine]") {
+    // C1's harmonics are 33 Hz apart: a partial among them has tones either side, all the way up.
+    Params p = neutral();
+    p[ParamId::target] = static_cast<float>(Target::harmonics);
+    p[ParamId::root] = 0.0f;
+    p[ParamId::octave] = 0.0f;
+    p[ParamId::morph] = 1.0f;
+    p[ParamId::reach] = 1.5f;
+    p[ParamId::guard] = 0.0f;
+    Stereo in = silence(frames(1.5));
+    addSine(in, 6000.0, 0.25);
+    const auto out = render(p, in);
+    // The tones grow denser upward (they are evenly spaced in hertz), which leans the centre a little up.
+    const double centre = centreSt(out.l, frames(0.8), 8192, 3500.0, 10000.0, 6000.0);
+    INFO("centre " << centre << " st from 6 kHz");
+    CHECK(std::abs(centre) < 0.4);
+}
+
+TEST_CASE("Env and Duck follow the sound as it is heard, the latency after it comes in", "[engine]") {
+    Params p = neutral();
+    Engine e;
+    constexpr int block = 256;
+    e.prepare(kSr, block);
+    Transport tr{kBpm, 0.0, true};
+    const int onset = frames(0.5);
+    const int total = frames(1.0);
+    Stereo s = silence(total);
+    addSine(s, 300.0, 0.5, onset);
+    int rose = -1;
+    for (int at = 0; at < total && rose < 0; at += block) {
+        e.process(p, tr, s.l.data() + at, s.r.data() + at, block);
+        if (e.telemetry().source[static_cast<std::size_t>(ModSource::env)] > 0.1f)
+            rose = at + block;
+    }
+    const int latency = e.telemetry().latency;
+    INFO("Env rose by sample " << rose << "; the sound is heard from " << onset + latency);
+    REQUIRE(rose > 0);
+    CHECK(rose >= onset + latency);
+    CHECK(rose <= onset + latency + frames(0.03));
+}
+
+TEST_CASE("Tilt moves off 0 dB without a step: its filter was running, and its coefficients glide", "[engine]") {
+    Params p = neutral();
+    Engine e;
+    constexpr int block = 256;
+    e.prepare(kSr, block);
+    Transport tr{kBpm, 0.0, true};
+    const int total = frames(2.0);
+    const int change = frames(1.0);
+    Stereo s = silence(total);
+    addSine(s, 200.0, 0.5);
+    for (int at = 0; at < total; at += block) {
+        p[ParamId::tilt] = at < change ? 0.0f : 12.0f;
+        e.process(p, tr, s.l.data() + at, s.r.data() + at, block);
+    }
+    // A click is a jump in the slope: the second difference of a 200 Hz sine is tiny beside one.
+    const auto bend = [&](int from, int to) {
+        double most = 0.0;
+        for (int i = from + 2; i < to; ++i)
+            most = std::max(most, std::abs(static_cast<double>(s.l[static_cast<std::size_t>(i)]) -
+                                           2.0 * s.l[static_cast<std::size_t>(i - 1)] +
+                                           s.l[static_cast<std::size_t>(i - 2)]));
+        return most;
+    };
+    const double steady = bend(frames(0.6), frames(0.95));
+    const double moving = bend(change, change + frames(0.2));
+    INFO("steady " << steady << ", as it moves " << moving);
+    CHECK(moving < 1.5 * steady);
+    CHECK(db(amplitudeAt(s.l, frames(1.5), frames(0.4), 200.0) / 0.5) < -3.0); // and it did tilt
+}

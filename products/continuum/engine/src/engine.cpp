@@ -70,7 +70,7 @@ struct Engine::Impl {
     law::Tones scTones;
     std::vector<float> echoTiltTable;
     double echoTiltDb = std::numeric_limits<double>::quiet_NaN();
-    double echoTiltSeen = std::numeric_limits<double>::quiet_NaN(); // the value the block before played
+    double echoTiltWanted = 0.0;
     std::array<std::pair<int, int>, kSpectrumBins> bands{};
 
     // The echo loop: what goes round is written here and read back an echo's time, less the STFT's latency, later.
@@ -84,7 +84,7 @@ struct Engine::Impl {
     std::vector<float> dryL, dryR;
     int dryPos = 0;
 
-    hba::dsp::TiltCoefs tiltCoefs{};
+    hba::dsp::TiltCoefs tiltCoefs{}, tiltTarget{};
     hba::dsp::TiltState tiltL, tiltR;
     double tiltDb = std::numeric_limits<double>::quiet_NaN();
     hba::dsp::Limiter limiter;
@@ -141,7 +141,7 @@ struct Engine::Impl {
         audition.prepare(sr);
         echoTiltTable.assign(static_cast<std::size_t>(bins), 1.0f);
         echoTiltDb = std::numeric_limits<double>::quiet_NaN();
-        echoTiltSeen = std::numeric_limits<double>::quiet_NaN();
+        echoTiltWanted = 0.0;
         tiltDb = std::numeric_limits<double>::quiet_NaN();
         loopSize = static_cast<int>(std::ceil(kMaxEchoSeconds * sr)) + 4;
         loopL.assign(static_cast<std::size_t>(loopSize), 0.0f);
@@ -317,6 +317,12 @@ struct Engine::Impl {
         s.texture = 1.0 - 0.8 * resolve;
         s.guardBin = guardBin();
         s.belowGuard = 0.0f;
+        // The table touches every bin, so it is rebuilt where it is read: once an echo frame, at most.
+        if (echoTiltWanted != echoTiltDb) {
+            echoTiltDb = echoTiltWanted;
+            for (int k = 0; k < bins; ++k)
+                echoTiltTable[static_cast<std::size_t>(k)] = echoTiltGain(k * binHz, echoTiltDb);
+        }
         s.binGain = echoTiltTable.data();
         echoMover.process(fb.reL, fb.imL, fb.reR, fb.imR, s);
     }
@@ -346,21 +352,17 @@ struct Engine::Impl {
             played[speed] = static_cast<float>(hba::dsp::laneSpeedStep(static_cast<double>(played[speed])));
         }
 
+        // Tilt's coefficients glide sample by sample toward these (a step in them would click), and its filter runs
+        // at every setting, 0 dB included, so its state is never stale when it moves off 0.
         const double tilt = std::clamp(finiteOr(played[ParamId::tilt], 0.0), -12.0, 12.0);
         if (tilt != tiltDb) {
+            const bool first = std::isnan(tiltDb);
             tiltDb = tilt;
-            tiltCoefs = hba::dsp::TiltCoefs::make(tilt, sr);
+            tiltTarget = hba::dsp::TiltCoefs::make(tilt, sr);
+            if (first)
+                tiltCoefs = tiltTarget;
         }
-        const double echoTilt = std::clamp(finiteOr(played[ParamId::echoTilt], 0.0), -12.0, 12.0);
-        // A rebuild touches every bin (at 192 kHz, a quarter of real time if it ran every block): while a route moves
-        // Echo Tilt the table follows in steps of 0.05 dB, and lands exactly on the value once it holds still.
-        const bool settled = echoTilt == echoTiltSeen;
-        echoTiltSeen = echoTilt;
-        if (echoTilt != echoTiltDb && (settled || std::isnan(echoTiltDb) || std::abs(echoTilt - echoTiltDb) >= 0.05)) {
-            echoTiltDb = echoTilt;
-            for (int k = 0; k < bins; ++k)
-                echoTiltTable[static_cast<std::size_t>(k)] = echoTiltGain(k * binHz, echoTilt);
-        }
+        echoTiltWanted = std::clamp(finiteOr(played[ParamId::echoTilt], 0.0), -12.0, 12.0);
         const double seconds = law::playedEchoSeconds(played.choice(ParamId::echoTime), lastBpm, sr);
         echoDelayTarget = std::clamp(seconds * sr - n, 1.0, static_cast<double>(loopSize - 3));
     }
@@ -576,7 +578,14 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             xR = 0.0f;
         inPeakL = std::max(inPeakL, static_cast<double>(std::abs(xL)));
         inPeakR = std::max(inPeakR, static_cast<double>(std::abs(xR)));
-        const double level = std::max(std::abs(xL), std::abs(xR));
+        // The dry as it is heard (the latency later): Duck and the Env source follow the sound, not 85 ms ahead.
+        const auto dp = static_cast<std::size_t>(d.dryPos);
+        const double dryL = d.dryL[dp];
+        const double dryR = d.dryR[dp];
+        d.dryL[dp] = xL;
+        d.dryR[dp] = xR;
+        d.dryPos = d.dryPos + 1 == d.n ? 0 : d.dryPos + 1;
+        const double level = std::max(std::abs(dryL), std::abs(dryR));
         d.env += (level > d.env ? d.attackCoef : d.releaseCoef) * (level - d.env);
 
         const float sL = useSc ? scLeft[i] : 0.0f;
@@ -596,23 +605,17 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         double wL = static_cast<double>(yL) + d.smDuck * eL;
         double wR = static_cast<double>(yR) + d.smDuck * eR;
-        if (d.tiltDb != 0.0) {
-            wL = d.tiltL.process(d.tiltCoefs, wL);
-            wR = d.tiltR.process(d.tiltCoefs, wR);
-        }
+        d.tiltCoefs.g += a * (d.tiltTarget.g - d.tiltCoefs.g);
+        d.tiltCoefs.lowGain += a * (d.tiltTarget.lowGain - d.tiltCoefs.lowGain);
+        d.tiltCoefs.highGain += a * (d.tiltTarget.highGain - d.tiltCoefs.highGain);
+        wL = d.tiltL.process(d.tiltCoefs, wL);
+        wR = d.tiltR.process(d.tiltCoefs, wR);
         if (d.smWidth != 1.0) {
             const double mid = 0.5 * (wL + wR);
             const double side = 0.5 * (wL - wR) * d.smWidth;
             wL = mid + side;
             wR = mid - side;
         }
-
-        const auto dp = static_cast<std::size_t>(d.dryPos);
-        const double dryL = d.dryL[dp];
-        const double dryR = d.dryR[dp];
-        d.dryL[dp] = xL;
-        d.dryR[dp] = xR;
-        d.dryPos = d.dryPos + 1 == d.n ? 0 : d.dryPos + 1;
 
         double oL = (dryL + d.smMix * (wL - dryL)) * d.smOut;
         double oR = (dryR + d.smMix * (wR - dryR)) * d.smOut;

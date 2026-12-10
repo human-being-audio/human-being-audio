@@ -194,3 +194,28 @@ TEST_CASE("presets/init.json is what a new instance plays, as the plug-in would 
     }
     CHECK(cn::serialisePreset(fresh) == text);
 }
+
+TEST_CASE("A Harmonics target on its lowest root reaches 20 kHz: a series cut short pulls the top down", "[core]") {
+    law::Tones tones;
+    const double f0 = law::harmonicsRootHz(0, 0); // C1
+    law::harmonicTones(f0, 0.0, 20000.0, tones);
+    CHECK(tones.count == static_cast<int>(std::floor(20000.0 / f0)));
+    CHECK(tones.tone[static_cast<std::size_t>(tones.count - 1)].hz > 19900.0f);
+}
+
+TEST_CASE("The guard splits half a bin under its first bin, and what Shift takes under it is lost", "[core]") {
+    constexpr double sr = 48000.0;
+    const double binHz = sr / law::fftSizeFor(sr);
+    const double split = law::guardSplitHz(110.0, sr);
+    CHECK(split == Approx((std::ceil(110.0 / binHz) - 0.5) * binHz));
+    CHECK(law::aboveGuard(split + 0.5, 110.0, sr));
+    CHECK_FALSE(law::aboveGuard(split - 0.5, 110.0, sr));
+    // A partial moved well above the split keeps all of itself; one moved well under it, nothing.
+    CHECK(law::guardKeeps(300.0, 150.0, 110.0, sr) == Approx(1.0).margin(1.0e-6));
+    CHECK(law::guardKeeps(300.0, 300.0, 110.0, sr) == Approx(1.0).margin(1.0e-6));
+    CHECK(law::guardKeeps(200.0, 100.0, 110.0, sr) < 1.0e-3);
+    // Across the split, part of its lobe: the more of it under, the less is kept.
+    const double part = law::guardKeeps(220.0, 110.0, 110.0, sr);
+    CHECK(part > 0.3);
+    CHECK(part < 0.9);
+}

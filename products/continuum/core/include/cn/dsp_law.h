@@ -85,7 +85,9 @@ struct Tone {
     float weight = 0.0f;
 };
 
-inline constexpr int kMaxTones = 160;
+// Enough for the harmonic series of the lowest root (C1, 32.7 Hz) all the way to 20 kHz: a series cut short pulls
+// every partial above its last tone down onto it.
+inline constexpr int kMaxTones = 640;
 inline constexpr float kLowestToneHz = 25.0f;
 
 struct Tones {
@@ -425,6 +427,40 @@ inline int guardSplitBin(double guardHz, double sampleRate) noexcept HBA_NONBLOC
 inline bool aboveGuard(double hz, double guardHz, double sampleRate) noexcept HBA_NONBLOCKING {
     const double binHz = sampleRate / fftSizeFor(sampleRate);
     return std::lround(hz / binHz) >= guardSplitBin(guardHz, sampleRate);
+}
+// Where the split falls: the guard moves whole bins, so a partial moves from half a bin under the first one above.
+inline double guardSplitHz(double guardHz, double sampleRate) noexcept HBA_NONBLOCKING {
+    const double binHz = sampleRate / fftSizeFor(sampleRate);
+    return (guardSplitBin(guardHz, sampleRate) - 0.5) * binHz;
+}
+
+// How much of a partial at `hz` is still heard once moved to `playedHz` with the guard on: the engine moves its
+// lobe (the peak's bin and kGuardLobe either side, a Hann window's) whole bins at a time and drops what lands under
+// the split, so the part of the lobe's energy that lands at or above it.
+inline constexpr int kGuardLobe = 2;
+inline double hannLobe(double offsetBins) noexcept HBA_NONBLOCKING {
+    const double d = std::abs(offsetBins);
+    if (d < 1.0e-9)
+        return 1.0;
+    if (std::abs(d - 1.0) < 1.0e-9)
+        return 0.5;
+    const double x = 3.14159265358979323846 * d;
+    return std::abs(std::sin(x) / x / (1.0 - d * d));
+}
+inline double guardKeeps(double hz, double playedHz, double guardHz, double sampleRate) noexcept HBA_NONBLOCKING {
+    const double binHz = sampleRate / fftSizeFor(sampleRate);
+    const double at = hz / binHz;
+    const auto peak = static_cast<int>(std::lround(at));
+    const auto shift = static_cast<int>(std::lround((playedHz - hz) / binHz));
+    const int split = guardSplitBin(guardHz, sampleRate);
+    double all = 0.0, kept = 0.0;
+    for (int k = std::max(1, peak - kGuardLobe); k <= peak + kGuardLobe; ++k) {
+        const double w = hannLobe(k - at);
+        all += w * w;
+        if (k + shift >= split)
+            kept += w * w;
+    }
+    return all > 0.0 ? kept / all : 0.0;
 }
 
 // Nothing is moved into the guard either: with it on, the target keeps only the tones above the split (the engine's
