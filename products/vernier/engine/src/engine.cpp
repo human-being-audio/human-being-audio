@@ -821,6 +821,14 @@ struct Engine::Impl {
 
     // Poly keeps a voice per key and mono one voice over a stack of keys, so notes held under one cannot be
     // released by the other: a change of mode lets go of every note.
+    void syncNoteParams(const Params& params) noexcept VN_NONBLOCKING {
+        playModeNow = static_cast<PlayMode>(params.choice(ParamId::playMode));
+        sliceOneShotNow = params.choice(ParamId::sliceTrigger) == static_cast<int>(SliceTrigger::oneShot);
+        chokeNow = params.on(ParamId::sliceChoke);
+        changeVoiceMode(static_cast<VoiceMode>(params.choice(ParamId::voiceMode)));
+        lastGlideMode = static_cast<GlideMode>(params.choice(ParamId::glideMode));
+    }
+
     void changeVoiceMode(VoiceMode mode) noexcept VN_NONBLOCKING {
         if (mode != lastVoiceMode)
             releaseAllNotes();
@@ -1233,14 +1241,8 @@ struct Engine::Impl {
         applySustain(expression.sustain);
 
         currentSource = std::clamp(params.choice(ParamId::source), 0, kSourceCount - 1);
-        playModeNow = static_cast<PlayMode>(params.choice(ParamId::playMode));
-        sliceOneShotNow = params.choice(ParamId::sliceTrigger) == static_cast<int>(SliceTrigger::oneShot);
-        chokeNow = params.on(ParamId::sliceChoke);
-        const auto vMode = static_cast<VoiceMode>(params.choice(ParamId::voiceMode));
-        const auto gMode = static_cast<GlideMode>(params.choice(ParamId::glideMode));
-        changeVoiceMode(vMode);
-        lastGlideMode = gMode;
-        syncTouchPlay(vMode, gMode);
+        syncNoteParams(params);
+        syncTouchPlay(lastVoiceMode, lastGlideMode);
 
         const int qChoice = params.choice(ParamId::quality);
         const int ov = osOverride.load(std::memory_order_relaxed);
@@ -1320,6 +1322,7 @@ struct Engine::Impl {
             double zMorph = 0.0, zFreq = 0.75, zTransform = 0.5, zDrive = 0.0, zKeytrack = 0.5, zEnvAmt = 0.0;
             double drift = 0.1, spread = 0.3, velToFilt = 0.25, velToStart = 0.0, startRnd = 0.0, velToAmp = 0.6;
             double speed = 1.0, grainMs = 60.0, smooth = 0.7;
+            AdsrCoefs amp{}, flt{};
         };
         const auto fillVoiceChunk = [&](const ModSums& sums) noexcept VN_NONBLOCKING -> VoiceChunk {
             const auto vm = [&](ParamId id) noexcept VN_NONBLOCKING -> double {
@@ -1350,6 +1353,10 @@ struct Engine::Impl {
             c.speed = std::clamp(vm(ParamId::timeSpeed), 0.0, 4.0);
             c.grainMs = std::clamp(vm(ParamId::timeGrain), 8.0, 250.0);
             c.smooth = std::clamp(vm(ParamId::timeSmooth), 0.0, 1.0);
+            c.amp = makeAdsrCoefs(sampleRate, vm(ParamId::ampAttack), vm(ParamId::ampDecay), vm(ParamId::ampSustain),
+                                  vm(ParamId::ampRelease));
+            c.flt = makeAdsrCoefs(sampleRate, vm(ParamId::fltAttack), vm(ParamId::fltDecay), vm(ParamId::fltSustain),
+                                  vm(ParamId::fltRelease));
             return c;
         };
 
@@ -1434,10 +1441,6 @@ struct Engine::Impl {
                 voiceChunk[static_cast<std::size_t>(vi)] = fillVoiceChunk(Matrix::sums(routes, vs, voiceSends));
             }
 
-            const AdsrCoefs ampCoefs = makeAdsrCoefs(sampleRate, mv(ParamId::ampAttack), mv(ParamId::ampDecay),
-                                                     mv(ParamId::ampSustain), mv(ParamId::ampRelease));
-            const AdsrCoefs fltCoefs = makeAdsrCoefs(sampleRate, mv(ParamId::fltAttack), mv(ParamId::fltDecay),
-                                                     mv(ParamId::fltSustain), mv(ParamId::fltRelease));
             const double glideMs = std::max(0.0, mv(ParamId::glideMs));
             const double glideCoef =
                 (glideMs < 0.25) ? 1.0 : (1.0 - std::exp(-2.3025850929940459 / (glideMs * 0.001 * sampleRate)));
@@ -1625,7 +1628,7 @@ struct Engine::Impl {
                 fxSmoothInit = true;
             }
 
-            const double voiceTrim = (vMode == VoiceMode::poly) ? 0.42 : 0.55;
+            const double voiceTrim = (lastVoiceMode == VoiceMode::poly) ? 0.42 : 0.55;
             for (int n = 0; n < chunk; ++n) {
                 std::array<float, 4> osBufL{};
                 std::array<float, 4> osBufR{};
@@ -1641,8 +1644,9 @@ struct Engine::Impl {
                     auto& v = voices[static_cast<std::size_t>(vi)];
                     if (!v.active)
                         continue;
-                    const double ae = v.ampEnv.tick(ampCoefs.rates, ampCoefs.sus);
-                    const double fe = v.fltEnv.tick(fltCoefs.rates, fltCoefs.sus);
+                    const auto& env = voiceChunk[static_cast<std::size_t>(vi)];
+                    const double ae = v.ampEnv.tick(env.amp.rates, env.amp.sus);
+                    const double fe = v.fltEnv.tick(env.flt.rates, env.flt.sus);
                     if (!v.ampEnv.active() && !v.restartPending) {
                         v.active = false;
                         continue;
@@ -1993,10 +1997,7 @@ int Engine::latencyForOversampling(int factor) noexcept VN_NONBLOCKING {
 
 void Engine::setRoutes(const ModRoutes& routes) noexcept VN_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept VN_NONBLOCKING { impl_->modCurves = curves; }
-void Engine::setVoicing(VoiceMode voiceMode, GlideMode glideMode) noexcept VN_NONBLOCKING {
-    impl_->changeVoiceMode(voiceMode);
-    impl_->lastGlideMode = glideMode;
-}
+void Engine::setNoteParams(const Params& params) noexcept VN_NONBLOCKING { impl_->syncNoteParams(params); }
 
 void Engine::setUserSample(const SampleData* data, std::uint32_t generation) noexcept VN_NONBLOCKING {
     impl_->pendingUser.store(data, std::memory_order_release);

@@ -323,6 +323,19 @@ TEST_CASE("A One Shot slice plays whole after its key is let go, and Choke cuts 
         (void)render(engine, p, 40);
         CHECK(engine.telemetry().activeVoices == 0);
     }
+    SECTION("A note at a block's first sample plays the block's Slice Keys and Choke") {
+        // The host's MIDI at sample 0 arrives before the block renders: a new preset's first note must play it.
+        vn::Engine engine;
+        engine.prepare(kFs, kBlock);
+        const auto p = sliceParams(true);
+        engine.setNoteParams(p);
+        engine.noteOn(vn::kSliceBaseNote, 0.9f, 1);
+        engine.noteOn(vn::kSliceBaseNote + 3, 0.9f, 1);
+        engine.noteOff(vn::kSliceBaseNote + 3, 1);
+        (void)render(engine, p, 12);
+        CHECK(engine.telemetry().activeVoices == 1);
+        CHECK(engine.telemetry().leadSlice == 3);
+    }
     SECTION("A One Shot slice whose time cannot move ends when its key is up") {
         // Freeze after the key is let go holds Stretch's head still, so the slice could never reach its end.
         vn::Engine engine;

@@ -49,7 +49,9 @@ class Engine {
 
     void setRoutes(const ModRoutes& routes) noexcept VN_NONBLOCKING;
     void setModCurves(const ModCurves& curves) noexcept VN_NONBLOCKING;
-    void setVoicing(VoiceMode voiceMode, GlideMode glideMode) noexcept VN_NONBLOCKING;
+    // What a note reads when it starts or ends: the voice and glide modes, Play Mode, Slice Keys and Choke. process()
+    // takes them from its own params, so call this before a block's MIDI for a note at its first sample to play them.
+    void setNoteParams(const Params& params) noexcept VN_NONBLOCKING;
 
     // The player's own sample: played from the next block. `data` must stay alive until userSampleAck() reaches
     // `generation` or beyond for the sample that replaces it.

@@ -212,8 +212,7 @@ int main(int argc, char** argv) {
         engine.setOversamplingOverride(osOverride);
     engine.setRoutes(preset.routes);
     engine.setModCurves(preset.curves);
-    engine.setVoicing(static_cast<vn::VoiceMode>(preset.params.choice(vn::ParamId::voiceMode)),
-                      static_cast<vn::GlideMode>(preset.params.choice(vn::ParamId::glideMode)));
+    engine.setNoteParams(preset.params);
 
     const int totalSamples = std::max(256, static_cast<int>(std::llround(durationSec * sr)));
     std::vector<float> outL(static_cast<std::size_t>(totalSamples), 0.0f);

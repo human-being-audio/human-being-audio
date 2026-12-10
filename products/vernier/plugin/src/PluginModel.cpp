@@ -131,8 +131,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         eng.setRoutes(preset.routes);
         eng.setModCurves(preset.curves);
         eng.setOversamplingOverride(1);
-        eng.setVoicing(static_cast<VoiceMode>(preset.params.choice(ParamId::voiceMode)),
-                       static_cast<GlideMode>(preset.params.choice(ParamId::glideMode)));
+        eng.setNoteParams(preset.params);
         eng.noteOn(48, 0.85f);
         eng.noteOn(55, 0.78f);
         eng.noteOn(60, 0.76f);
@@ -175,8 +174,7 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     engine->setRoutes(processor_.modulation.routes());
     engine->setModCurves(processor_.curves.all());
     engine->setOversamplingOverride(1);
-    engine->setVoicing(static_cast<VoiceMode>(params.choice(ParamId::voiceMode)),
-                       static_cast<GlideMode>(params.choice(ParamId::glideMode)));
+    engine->setNoteParams(params);
     // The player's own sample, held for the whole measurement; Slice mode's keys start at the first slice.
     const auto user = processor_.samples.current();
     engine->setUserSample(user.get(), 1);

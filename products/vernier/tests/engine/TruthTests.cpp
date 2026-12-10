@@ -205,7 +205,7 @@ TEST_CASE("Changing voice mode with keys held leaves no note sounding once they 
         vn::Engine engine;
         engine.prepare(48000.0, kBlock);
         p[vn::ParamId::voiceMode] = static_cast<float>(vn::VoiceMode::poly);
-        engine.setVoicing(vn::VoiceMode::poly, vn::GlideMode::legato);
+        engine.setNoteParams(p);
         for (int n : {48, 55, 60})
             engine.noteOn(n, 0.9f, 1);
         (void)render(engine, p, 20);
@@ -221,7 +221,7 @@ TEST_CASE("Changing voice mode with keys held leaves no note sounding once they 
         vn::Engine engine;
         engine.prepare(48000.0, kBlock);
         p[vn::ParamId::voiceMode] = static_cast<float>(vn::VoiceMode::mono);
-        engine.setVoicing(vn::VoiceMode::mono, vn::GlideMode::legato);
+        engine.setNoteParams(p);
         engine.noteOn(48, 0.9f, 1);
         engine.noteOn(55, 0.9f, 1);
         (void)render(engine, p, 10);
@@ -244,7 +244,7 @@ TEST_CASE("Mono: letting go of a held key that is not sounding leaves the soundi
     auto p = dryParams();
     p[vn::ParamId::source] = 4.0f;
     p[vn::ParamId::voiceMode] = static_cast<float>(vn::VoiceMode::mono);
-    engine.setVoicing(vn::VoiceMode::mono, vn::GlideMode::legato);
+    engine.setNoteParams(p);
     engine.noteOn(48, 0.9f, 1);
     (void)render(engine, p, 4);
     engine.noteOn(52, 0.9f, 1);
@@ -281,6 +281,36 @@ TEST_CASE("The sustain pedal holds a note released at the pedal's own timestamp"
     engine.setSustain(false);
     (void)render(engine, p, 90);
     CHECK(engine.telemetry().activeVoices == 0);
+}
+
+TEST_CASE("Each voice's envelope follows its own velocity, so a new note leaves the held ones alone", "[engine]") {
+    vn::Engine engine;
+    engine.prepare(48000.0, kBlock);
+    auto p = dryParams();
+    p[vn::ParamId::source] = 4.0f;
+    p[vn::ParamId::ampAttack] = 1.0f;
+    p[vn::ParamId::ampDecay] = 20.0f;
+    p[vn::ParamId::ampSustain] = 0.0f;
+    vn::ModRoutes routes{};
+    routes[0].source = vn::ModSource::vel;
+    routes[0].dest = *vn::Matrix::destFor(vn::ParamId::ampSustain);
+    routes[0].amount = 1.0f;
+    engine.setRoutes(routes);
+    const auto level = [&](int note) {
+        for (const auto& v : engine.telemetry().voices)
+            if (v.active && v.midiNote == note)
+                return v.ampEnv;
+        return -1.0f;
+    };
+    engine.noteOn(48, 0.2f, 1);
+    (void)render(engine, p, 40);
+    const float soft = level(48);
+    REQUIRE(soft > 0.1f);
+    REQUIRE(soft < 0.3f);
+    engine.noteOn(55, 0.9f, 1);
+    (void)render(engine, p, 40);
+    CHECK(level(48) == Catch::Approx(soft).margin(0.01));
+    CHECK(level(55) > soft + 0.5f);
 }
 
 TEST_CASE("A held audition follows a new note", "[engine]") {

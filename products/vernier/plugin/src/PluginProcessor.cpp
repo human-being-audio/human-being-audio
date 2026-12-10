@@ -173,8 +173,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const int qStep = renderQuality.played(params.choice(ParamId::quality), isNonRealtime());
     engine_.setOversamplingOverride(kQualityFactors[static_cast<std::size_t>(qStep)]);
-    engine_.setVoicing(static_cast<VoiceMode>(params.choice(ParamId::voiceMode)),
-                       static_cast<GlideMode>(params.choice(ParamId::glideMode)));
+    engine_.setNoteParams(params);
 
     const int bendChoice =
         std::clamp(params.choice(ParamId::bendRange), 0, static_cast<int>(kBendSemitones.size()) - 1);

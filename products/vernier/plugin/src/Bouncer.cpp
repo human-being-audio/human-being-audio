@@ -43,8 +43,7 @@ std::vector<float> Bouncer::renderAudio(const BounceRequest& req, const hba::hos
     engine.setUserSample(req.userSample.get(), 1);
 
     const auto vMode = static_cast<VoiceMode>(req.params.choice(ParamId::voiceMode));
-    const auto gMode = static_cast<GlideMode>(req.params.choice(ParamId::glideMode));
-    engine.setVoicing(vMode, gMode);
+    engine.setNoteParams(req.params);
     // Slice mode plays its slices in turn, an eighth apart; otherwise a chord (or one note in mono).
     const bool slicing = static_cast<PlayMode>(req.params.choice(ParamId::playMode)) == PlayMode::slice;
     const int eighth = std::max(1, static_cast<int>(std::lround(0.5 * 60.0 / bpm * sr)));
