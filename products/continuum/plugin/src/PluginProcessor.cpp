@@ -178,6 +178,12 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (fromOne)
         if (auto param = session.getChildWithProperty("id", juce::String(std::string(feedback.key))); param.isValid())
             param.setProperty("value", feedback.def, nullptr);
+    // The retired parameters go with it, so a 1.x session saved again from 2.0 is a 2.0 session and its Feedback
+    // stays as the player set it.
+    for (int i = session.getNumChildren(); --i >= 0;)
+        if (const auto child = session.getChild(i);
+            child.hasType("PARAM") && state.getParameter(child["id"].toString()) == nullptr)
+            session.removeChild(i, nullptr);
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();

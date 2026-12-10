@@ -304,6 +304,24 @@ TEST_CASE("The release's recall sessions open: 2.0's restores, 1.0.0's keeps wha
                                                              {ModSource::macro4, ParamId::outputGain},
                                                              {ModSource::macro7, ParamId::outputGain},
                                                              {ModSource::macro8, ParamId::width}});
+
+    // Converted once: what the player sets after opening it, and saves, opens again as they left it.
+    old->state.getParameter("feedback")->setValueNotifyingHost(0.8f);
+    auto routes = old->routes();
+    const auto free = std::find_if(routes.begin(), routes.end(),
+                                   [](const ModRoute& route) { return route.source == ModSource::off; });
+    REQUIRE(free != routes.end());
+    *free = makeRoute(ModSource::macro2, ParamId::feedback, 0.4f);
+    old->setRoutes(routes);
+    juce::MemoryBlock resaved;
+    old->getStateInformation(resaved);
+    auto reopened = prepared();
+    reopened->setStateInformation(resaved.getData(), static_cast<int>(resaved.getSize()));
+    CHECK(value(*reopened, "feedback") == Catch::Approx(0.8f).margin(1e-6f));
+    const auto reopenedRoutes = reopened->routes();
+    CHECK(std::any_of(reopenedRoutes.begin(), reopenedRoutes.end(), [](const ModRoute& route) {
+        return route.source == ModSource::macro2 && Matrix::destInfo(route.dest).param == ParamId::feedback;
+    }));
     juce::AudioBuffer<float> buffer(2, 256);
     juce::MidiBuffer midi;
     float peak = 0.0f;
