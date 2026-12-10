@@ -47,6 +47,8 @@ if(NOT TARGET hba_plugin_host)
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/sidechain.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/state_mailbox.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/stereo_analysis.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/studio_plugin_model.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/studio_preset_bank.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/system_trash.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/telemetry_channel.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/user_library.h"

@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Every product's preset bank (hba/host/studio_preset_bank.h), over a bank of its own: two parameters, five factory
+// presets in memory and the player's folder in a scratch folder. Built into one product's plug-in tests, as it needs
+// JUCE and the product's identity, not the product.
+#include <hba/host/host_programs.h>
+#include <hba/host/studio_preset_bank.h>
+
+#include <catch2/catch_test_macros.hpp>
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <array>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+struct Patch {
+    std::string name;
+    std::string category;
+    float level = 0.0f;
+    float tone = 0.0f;
+};
+
+std::optional<Patch> parsePatch(std::string_view json, std::string* error) {
+    const auto root = hba::core::Json::parse(json, nullptr, false);
+    if (!root.is_object() || !root.contains("level")) {
+        if (error != nullptr)
+            *error = "no level";
+        return std::nullopt;
+    }
+    return Patch{hba::core::jsonStringOr(root, "name"), hba::core::jsonStringOr(root, "category"),
+                 root.value("level", 0.0f), root.value("tone", 0.0f)};
+}
+
+std::string serialisePatch(const Patch& patch) {
+    hba::core::Json root;
+    root["name"] = patch.name;
+    root["category"] = patch.category;
+    root["level"] = patch.level;
+    root["tone"] = patch.tone;
+    return root.dump();
+}
+
+// Listed out of order, as a generated BinaryData lists its files.
+constexpr std::array<const char*, 5> kResources{"zeta_json", "init_json", "beta_json", "old_json", "alpha_json"};
+constexpr std::array<const char*, 5> kFiles{"02_zeta.json", "01_init.json", "03_beta.json", "04_old.json",
+                                            "05_alpha.json"};
+constexpr std::array<std::string_view, 5> kTexts{
+    R"({"name": "Zeta", "category": "Leads", "level": 0.9, "tone": 0.1})",
+    R"({"name": "Init", "category": "Init", "level": 0.5, "tone": 0.5})",
+    R"({"name": "Beta", "category": "Bass", "level": 0.2, "tone": 0.8})",
+    R"({"name": "New Name", "category": "Leads", "level": 0.7, "tone": 0.3})",
+    R"({"name": "Alpha", "category": "Bass", "level": 0.1, "tone": 0.9})",
+};
+
+const char* resource(const char* name, int& size) {
+    for (std::size_t i = 0; i < kResources.size(); ++i)
+        if (std::string_view(name) == kResources[i]) {
+            size = static_cast<int>(kTexts[i].size());
+            return kTexts[i].data();
+        }
+    size = 0;
+    return nullptr;
+}
+
+juce::File& scratchFolder() {
+    static juce::File folder;
+    return folder;
+}
+
+constexpr std::array<hba::core::Renamed, 1> kRenamed{{{"Old Name", "New Name"}}};
+
+struct Traits {
+    using Preset = Patch;
+    struct Stores {
+        juce::AudioProcessorValueTreeState& state;
+    };
+    static constexpr const char* nameProperty = "patchName";
+    static constexpr std::string_view opening = "Beta";
+    static constexpr auto order = hba::host::PresetOrder::byName;
+    static constexpr auto& renamed = kRenamed;
+
+    static hba::host::FactoryPresets factory() {
+        return {kResources.data(), kFiles.data(), static_cast<int>(kResources.size()), resource};
+    }
+    static int categoryRank(const std::string& category) { return category == "Init" ? 0 : 1; }
+    static std::optional<Patch> parse(std::string_view json, std::string* error) { return parsePatch(json, error); }
+    static std::string serialise(const Patch& patch) { return serialisePatch(patch); }
+    static void apply(Stores& stores, const Patch& patch) {
+        stores.state.getParameter("level")->setValueNotifyingHost(patch.level);
+        stores.state.getParameter("tone")->setValueNotifyingHost(patch.tone);
+    }
+    static Patch capture(const Stores& stores) {
+        Patch patch;
+        patch.level = stores.state.getParameter("level")->getValue();
+        patch.tone = stores.state.getParameter("tone")->getValue();
+        return patch;
+    }
+    static juce::File userDirectory() { return scratchFolder(); }
+};
+
+struct OpensOnFirst : Traits {
+    static constexpr std::string_view opening = "";
+};
+
+struct ByFile : Traits {
+    static constexpr auto order = hba::host::PresetOrder::byFile;
+};
+
+struct Processor final : juce::AudioProcessor {
+    Processor() : juce::AudioProcessor(BusesProperties()) {}
+    const juce::String getName() const override { return "Bank"; }
+    void prepareToPlay(double, int) override {}
+    void releaseResources() override {}
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+    double getTailLengthSeconds() const override { return 0.0; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    bool hasEditor() const override { return false; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const juce::String&) override {}
+    void getStateInformation(juce::MemoryBlock&) override {}
+    void setStateInformation(const void*, int) override {}
+
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout() {
+        juce::AudioProcessorValueTreeState::ParameterLayout parameters;
+        parameters.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"level", 1}, "Level",
+                                                                   juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f));
+        parameters.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"tone", 1}, "Tone",
+                                                                   juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f));
+        return parameters;
+    }
+
+    juce::AudioProcessorValueTreeState state{*this, nullptr, "Bank", layout()};
+};
+
+// A fresh player's folder, removed when the test ends.
+struct Session {
+    Session() {
+        scratchFolder() = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                              .getNonexistentChildFile("hba-preset-bank", "", false);
+        REQUIRE(scratchFolder().createDirectory());
+    }
+    ~Session() { scratchFolder().deleteRecursively(); }
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+
+    void write(const juce::String& file, const std::string& text) const {
+        REQUIRE(scratchFolder().getChildFile(file).replaceWithText(juce::String::fromUTF8(text.c_str())));
+    }
+
+    Processor processor;
+};
+
+template <class Bank> std::vector<std::string> names(const Bank& bank) {
+    std::vector<std::string> out;
+    for (const auto& preset : bank.all())
+        out.push_back(preset.category + "/" + preset.name);
+    return out;
+}
+
+float level(Processor& processor) { return processor.state.getParameter("level")->getValue(); }
+
+} // namespace
+
+TEST_CASE("A bank lists its opening preset first, then by category and name, then the player's presets",
+          "[preset-bank]") {
+    Session session;
+    session.write("Mine.json", R"({"name": "Mine", "category": "Leads", "level": 0.3})");
+    session.write("a.json", R"({"name": "Zed", "level": 0.3})");
+    session.write("b.json", R"({"name": "Abe", "level": 0.3})");
+    session.write("Broken.json", R"({"name": "Broken"})");
+    hba::host::StudioPresetBank<Traits> bank(session.processor.state);
+    CHECK(names(bank) == std::vector<std::string>{"Bass/Beta", "Init/Init", "Bass/Alpha", "Leads/New Name",
+                                                  "Leads/Zeta", "User/Abe", "User/Mine", "User/Zed"});
+    CHECK(bank.currentName() == "Beta");
+    CHECK(bank.currentIndex() == 0);
+    CHECK(level(session.processor) == 0.2f);
+
+    hba::host::StudioPresetBank<ByFile> byFile(session.processor.state);
+    CHECK(names(byFile) == std::vector<std::string>{"Bass/Beta", "Init/Init", "Leads/Zeta", "Leads/New Name",
+                                                    "Bass/Alpha", "User/Zed", "User/Abe", "User/Mine"});
+}
+
+TEST_CASE("A bank with no opening preset opens on its first, and an unnamed session shows no name", "[preset-bank]") {
+    Session session;
+    hba::host::StudioPresetBank<OpensOnFirst> bank(session.processor.state);
+    CHECK(bank.all().front().name == "Init");
+    CHECK(bank.currentName() == "Init");
+    session.processor.state.state.removeProperty("patchName", nullptr);
+    CHECK(bank.currentName().empty());
+    CHECK(bank.currentIndex() == -1);
+    bank.step(1);
+    CHECK(bank.currentName() == "Init");
+}
+
+TEST_CASE("Loading names the preset in the session; an index the bank lacks loads nothing; stepping wraps",
+          "[preset-bank]") {
+    Session session;
+    hba::host::StudioPresetBank<Traits> bank(session.processor.state);
+    const int count = static_cast<int>(bank.all().size());
+    bank.load(4);
+    CHECK(bank.currentName() == "Zeta");
+    CHECK(session.processor.state.state.getProperty("patchName").toString() == "Zeta");
+    CHECK(level(session.processor) == 0.9f);
+    bank.load(count);
+    bank.load(-1);
+    CHECK(bank.currentName() == "Zeta");
+    bank.step(1);
+    CHECK(bank.currentIndex() == 0);
+    bank.step(-1);
+    CHECK(bank.currentIndex() == count - 1);
+    bank.setCurrentName("Not In The Bank");
+    CHECK(bank.currentIndex() == -1);
+    bank.step(-1);
+    CHECK(bank.currentIndex() == 0);
+}
+
+TEST_CASE("A session naming a factory preset by its old name shows its new one, unless the player has the old",
+          "[preset-bank]") {
+    Session session;
+    hba::host::StudioPresetBank<Traits> bank(session.processor.state);
+    bank.setCurrentName("Old Name");
+    CHECK(bank.currentName() == "New Name");
+    CHECK(bank.currentIndex() == 3);
+    bank.reloadFromState();
+    CHECK(session.processor.state.state.getProperty("patchName").toString() == "New Name");
+
+    session.write("Old Name.json", R"({"name": "Old Name", "level": 0.4})");
+    bank.scan();
+    bank.setCurrentName("Old Name");
+    CHECK(bank.currentName() == "Old Name");
+}
+
+TEST_CASE("Saving writes the player's preset, lists it and shows it; a name in use asks before replacing",
+          "[preset-bank]") {
+    Session session;
+    hba::host::StudioPresetBank<Traits> bank(session.processor.state);
+    session.processor.state.getParameter("level")->setValueNotifyingHost(0.6f);
+
+    const auto saved = bank.save("  Keeper ");
+    REQUIRE(saved);
+    CHECK(saved.name == "Keeper");
+    CHECK(bank.currentName() == "Keeper");
+    CHECK(names(bank).back() == "User/Keeper");
+    const auto read = parsePatch(scratchFolder().getChildFile("Keeper.json").loadFileAsString().toStdString(), nullptr);
+    REQUIRE(read);
+    CHECK(read->category == "User");
+    CHECK(read->level == 0.6f);
+
+    session.processor.state.getParameter("level")->setValueNotifyingHost(0.1f);
+    const auto again = bank.save("Keeper");
+    CHECK(again.status == hba::host::PresetSaveStatus::exists);
+    CHECK(again.existing == "Keeper");
+}
+
+TEST_CASE("The host's program list and the library read the bank as they read every product's", "[preset-bank]") {
+    Session session;
+    hba::host::StudioPresetBank<Traits> bank(session.processor.state);
+    auto programs = hba::host::HostPrograms::bankOf(bank);
+    CHECK(programs.names().front() == "Beta");
+    CHECK(programs.userFolder == scratchFolder());
+    CHECK(programs.reads(R"({"name": "Fine", "level": 0.5})"));
+    CHECK_FALSE(programs.reads(R"({"name": "Broken"})"));
+    programs.load(2);
+    CHECK(programs.currentName() == "Alpha");
+}

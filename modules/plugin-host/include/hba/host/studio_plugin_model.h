@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A product's editor model over its processor, the same in every product: the host parameters with gestures and undo
+// (hba/host/parameter_gestures.h); Undo, Redo and A/B over the processor's history; the presets (StudioPresetBank) and
+// the save conversation (PresetSaveDialog); the player's favourites and shapes (UserLibrary); MIDI learn; the Mutate
+// amount, kept in the session; and, where the product's model and processor both have them, the matrix's routes with
+// the macros' names (RouteStore) and the Motion modulators' curves (CurveStore). The product's PluginModel derives from
+// it and adds what is its own: what its editor draws, its own stores, its renders.
+//
+// The processor has `state` (the APVTS), `history` (hba::studio::History<HistorySnapshot>) and `presets`, and
+// `curves`, `routes()` and `macroNames()` where it keeps them. A HistorySnapshot holds `params` (each parameter's real
+// value, by index) and `presetName`, with `curves`, `routes` and `macroNames` where the processor keeps them; a product
+// whose snapshot holds more wraps captureSnapshot and applySnapshot.
+//
+// The product's namespace names spec(id), whose key is the parameter's ID, as its parameter table does.
+#pragma once
+
+#include <hba/host/mutate_amount.h>
+#include <hba/host/parameter_gestures.h>
+#include <hba/host/parameters.h>
+#include <hba/host/preset_save_dialog.h>
+#include <hba/host/user_library.h>
+#include <hba/kit/model.h>
+#include <studio/Product.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <optional>
+#include <span>
+#include <string>
+#include <tuple>
+#include <type_traits>
+#include <vector>
+
+namespace hba::host {
+
+namespace detail {
+
+template <class Processor> using SnapshotOf = typename Processor::HistorySnapshot;
+
+template <class Model, class Processor, class Id>
+using GestureModelOf =
+    ParameterGestureModel<Model, Id, SnapshotOf<Processor>, std::tuple_size_v<decltype(SnapshotOf<Processor>::params)>>;
+
+template <class Model, class Processor, class Id> class StudioModelCore : public GestureModelOf<Model, Processor, Id> {
+  public:
+    using Snapshot = SnapshotOf<Processor>;
+
+    // `renamedFavourites`: favourites a release renamed ("Category/Name"), read as their new keys
+    // (UserLibrary::favourites).
+    StudioModelCore(Processor& processor, bool (*inHistory)(Id),
+                    std::span<const hba::core::Renamed> renamedFavourites = {})
+        : GestureModelOf<Model, Processor, Id>(processor.history, inHistory), processor_(processor),
+          renamedFavourites_(renamedFavourites) {
+        for (std::size_t i = 0; i < this->params_.size(); ++i) {
+            this->params_[i] = processor.state.getParameter(hba::host::toJuce(spec(static_cast<Id>(i)).key));
+            jassert(this->params_[i] != nullptr);
+        }
+    }
+
+    float get(Id id) const override {
+        const auto* p = this->params_[static_cast<std::size_t>(id)];
+        return p != nullptr ? p->convertFrom0to1(p->getValue()) : spec(id).def;
+    }
+
+    void beginMatrixEdit() override { recordUndoBoundary(); }
+    void endMatrixEdit() override { this->dropIfUnchanged(); }
+    void beginCurveEdit() override { recordUndoBoundary(); }
+
+    hba::core::MidiLearn* midiLearn() const override {
+        if constexpr (requires { processor_.midiLearn().table(); })
+            return &processor_.midiLearn().table();
+        else
+            return nullptr;
+    }
+
+    std::string presetName() const override { return processor_.presets.currentName(); }
+
+    std::vector<hba::kit::PresetInfo> presets() const override {
+        std::vector<hba::kit::PresetInfo> result;
+        result.reserve(processor_.presets.all().size());
+        for (const auto& preset : processor_.presets.all())
+            result.push_back({preset.name, preset.category});
+        return result;
+    }
+
+    // Each a step of its own, which goes again if the preset sets nothing new.
+    void loadPreset(int index) override {
+        if (index < 0 || index >= std::ssize(processor_.presets.all()))
+            return;
+        recordUndoBoundary();
+        processor_.presets.load(index);
+        restored();
+        this->dropIfUnchanged();
+    }
+
+    void stepPreset(int delta) override {
+        if (delta == 0 || processor_.presets.all().empty())
+            return;
+        recordUndoBoundary();
+        processor_.presets.step(delta);
+        restored();
+        this->dropIfUnchanged();
+    }
+
+    void savePreset() override { savePresetAs({}); }
+
+    std::vector<std::string> favourites() const override {
+        return renamedFavourites_.empty() ? library_.favourites() : library_.favourites(renamedFavourites_, presets());
+    }
+    bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
+    std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
+    bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
+    hba::kit::ShapeLibrary shapeLibrary() const override { return library_.shapeLibrary(); }
+    bool setShapeLibrary(const hba::kit::ShapeLibrary& library) override { return library_.setShapeLibrary(library); }
+
+    bool canUndo() const override { return processor_.history.canUndo(); }
+    bool canRedo() const override { return processor_.history.canRedo(); }
+    void undo() override {
+        if (const auto target = processor_.history.undo(captureSnapshot()))
+            restore(*target);
+    }
+    void redo() override {
+        if (const auto target = processor_.history.redo(captureSnapshot()))
+            restore(*target);
+    }
+    bool isSlotB() const override { return processor_.history.isSlotB(); }
+    void toggleAB() override { restore(processor_.history.toggleAB(captureSnapshot())); }
+    void copyAB() override { processor_.history.copyActiveToOther(captureSnapshot()); }
+
+    float mutateAmount() const override { return sessionMutateAmount(processor_.state.state); }
+    void setMutateAmount(float amount) override { setSessionMutateAmount(processor_.state.state, amount); }
+
+  protected:
+    Snapshot captureSnapshot() const override {
+        Snapshot s;
+        this->captureParams(s.params);
+        if constexpr (requires { s.curves = processor_.curves.all(); })
+            s.curves = processor_.curves.all();
+        if constexpr (requires { s.routes = processor_.routes(); })
+            s.routes = processor_.routes();
+        if constexpr (requires { s.macroNames = processor_.macroNames(); })
+            s.macroNames = processor_.macroNames();
+        s.presetName = processor_.presets.currentName();
+        return s;
+    }
+
+    // Sets only what differs, so a store that tells the host or the engine of a change tells it only of real ones.
+    virtual void applySnapshot(const Snapshot& snapshot) {
+        this->applyingSnapshot_ = true;
+        this->restoreParams(snapshot.params);
+        if constexpr (requires { processor_.curves.setAll(snapshot.curves); }) {
+            if (processor_.curves.all() != snapshot.curves)
+                processor_.curves.setAll(snapshot.curves);
+        }
+        if constexpr (requires { processor_.setRoutes(snapshot.routes); }) {
+            if (processor_.routes() != snapshot.routes)
+                processor_.setRoutes(snapshot.routes);
+        }
+        if constexpr (requires { processor_.setMacroNames(snapshot.macroNames); }) {
+            if (processor_.macroNames() != snapshot.macroNames)
+                processor_.setMacroNames(snapshot.macroNames);
+        }
+        if (!snapshot.presetName.empty() && processor_.presets.currentName() != snapshot.presetName)
+            processor_.presets.setCurrentName(snapshot.presetName);
+        this->applyingSnapshot_ = false;
+    }
+
+    // After a preset is loaded, or Undo, Redo or A/B restores a snapshot: what the product keeps of the sound as it was
+    // (a finished render) is let go.
+    virtual void restored() {}
+
+    void recordUndoBoundary() {
+        if (!this->applyingSnapshot_)
+            processor_.history.push(captureSnapshot());
+    }
+
+    // Asks for a name, starting from the preset the session shows, or `untitled` while it shows none.
+    void savePresetAs(const std::string& untitled) {
+        const auto current = processor_.presets.currentName();
+        saveDialog_.open(current.empty() ? untitled : current, [this](const std::string& name, bool replace) {
+            return processor_.presets.save(name, replace);
+        });
+    }
+
+    Processor& processor_;
+
+  private:
+    void restore(const Snapshot& snapshot) {
+        applySnapshot(snapshot);
+        restored();
+    }
+
+    std::span<const hba::core::Renamed> renamedFavourites_;
+    UserLibrary library_{hba::product::name};
+    PresetSaveDialog saveDialog_;
+};
+
+// The matrix's routes and the macros' names, for a product whose model draws routes and whose processor keeps them.
+template <class Base, class Processor>
+concept KeepsMatrix = requires(const Base& model, Processor& processor) {
+    model.modRoute(0);
+    processor.modulation.revision();
+    processor.setRoutes(processor.routes());
+    processor.setMacroNames(processor.macroNames());
+};
+
+template <class Base, class Processor> class WithMatrix : public Base {
+  protected:
+    using Base::Base;
+};
+
+template <class Base, class Processor>
+    requires KeepsMatrix<Base, Processor>
+class WithMatrix<Base, Processor> : public Base {
+    using Routes = std::remove_cvref_t<decltype(std::declval<Processor&>().routes())>;
+    using Names = std::remove_cvref_t<decltype(std::declval<Processor&>().macroNames())>;
+    using Route = std::remove_cvref_t<decltype(std::declval<Routes&>()[0])>;
+
+  public:
+    Route modRoute(int slot) const override {
+        const auto& routes = matrix().routes;
+        return slot >= 0 && slot < std::ssize(routes) ? routes[static_cast<std::size_t>(slot)] : Route{};
+    }
+
+    void setModRoute(int slot, const Route& route) override {
+        auto routes = this->processor_.routes();
+        if (slot < 0 || slot >= std::ssize(routes) || routes[static_cast<std::size_t>(slot)] == route)
+            return;
+        routes[static_cast<std::size_t>(slot)] = route;
+        this->processor_.setRoutes(routes);
+    }
+
+    std::string macroName(int k) const override {
+        const auto& names = matrix().names;
+        return k >= 0 && k < std::ssize(names) ? names[static_cast<std::size_t>(k)] : std::string{};
+    }
+
+    // Renaming is a step of its own.
+    void setMacroName(int k, const std::string& name) override {
+        auto names = this->processor_.macroNames();
+        if (k < 0 || k >= std::ssize(names) || names[static_cast<std::size_t>(k)] == name)
+            return;
+        this->recordUndoBoundary();
+        names[static_cast<std::size_t>(k)] = name;
+        this->processor_.setMacroNames(names);
+    }
+
+  protected:
+    using Base::Base;
+
+  private:
+    struct Matrix {
+        Routes routes{};
+        Names names{};
+        std::optional<std::uint64_t> revision;
+    };
+
+    // The controls read the routes many times a frame, so they are read from the store only when it has changed. The
+    // revision first: the store writes, then bumps it, so a write landing between these reads leaves the new routes
+    // under the old revision (read again next time), never old routes under the new one.
+    const Matrix& matrix() const {
+        if (const auto revision = this->processor_.modulation.revision(); revision != matrix_.revision) {
+            matrix_.revision = revision;
+            matrix_.routes = this->processor_.routes();
+            matrix_.names = this->processor_.macroNames();
+        }
+        return matrix_;
+    }
+
+    mutable Matrix matrix_;
+};
+
+// The Motion modulators' drawn curves, for a product whose model draws them and whose processor keeps them.
+template <class Base, class Processor>
+concept KeepsCurves = requires(const Base& model, Processor& processor) {
+    model.modCurve(0);
+    processor.curves.set(0, processor.curves.get(0));
+};
+
+template <class Base, class Processor> class WithCurves : public Base {
+  protected:
+    using Base::Base;
+};
+
+template <class Base, class Processor>
+    requires KeepsCurves<Base, Processor>
+class WithCurves<Base, Processor> : public Base {
+    static constexpr int kLanes =
+        static_cast<int>(std::tuple_size_v<std::remove_cvref_t<decltype(std::declval<Processor&>().curves.all())>>);
+
+  public:
+    hba::dsp::Curve modCurve(int mod) const override {
+        return this->processor_.curves.get(std::clamp(mod, 0, kLanes - 1));
+    }
+
+    void setModCurve(int mod, const hba::dsp::Curve& curve) override {
+        if (mod >= 0 && mod < kLanes)
+            this->processor_.curves.set(mod, curve);
+    }
+
+  protected:
+    using Base::Base;
+};
+
+} // namespace detail
+
+template <class Model, class Processor, class Id>
+class StudioPluginModel
+    : public detail::WithCurves<detail::WithMatrix<detail::StudioModelCore<Model, Processor, Id>, Processor>,
+                                Processor> {
+  protected:
+    using detail::WithCurves<detail::WithMatrix<detail::StudioModelCore<Model, Processor, Id>, Processor>,
+                             Processor>::WithCurves;
+};
+
+} // namespace hba::host

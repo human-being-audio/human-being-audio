@@ -6,40 +6,40 @@
 #include "rc/preset.h"
 
 #include <hba/host/curve_store.h>
-#include <hba/host/preset_save.h>
-#include <juce_audio_processors/juce_audio_processors.h>
+#include <hba/host/studio_preset_bank.h>
 
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
+#include <utility>
 
 namespace rc {
 
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-class Presets {
-  public:
-    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, RouteStore& routes);
+struct PresetTraits {
+    using Preset = rc::Preset;
+    struct Stores {
+        juce::AudioProcessorValueTreeState& state;
+        CurveStore& curves;
+        RouteStore& routes;
+    };
+    static constexpr const char* nameProperty = "presetName";
+    static constexpr std::string_view opening = "Init";
+    static constexpr auto order = hba::host::PresetOrder::byName;
 
-    void scan();
-    const std::vector<Preset>& all() const noexcept { return presets_; }
-    std::string currentName() const;
-    int currentIndex() const;
-
-    void load(int index);
-    void step(int delta);
-    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
-    void setCurrentName(const std::string& name);
-
-    static juce::File userDirectory();
-    static std::optional<Preset> parseUser(std::string_view json);
-
-  private:
-    juce::AudioProcessorValueTreeState& state_;
-    CurveStore& curves_;
-    RouteStore& routes_;
-    std::vector<Preset> presets_;
+    static hba::host::FactoryPresets factory();
+    // The library's order: Init first, then every other category by its name (a preset by its name within one).
+    static std::pair<int, std::string> categoryRank(const std::string& category) {
+        return {category == "Init" ? 0 : 1, category};
+    }
+    static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
+    static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
+    // Its parameters (Mix Lock keeps the session's mix), curves, routes and macro names.
+    static void apply(Stores& stores, const Preset& preset);
+    static Preset capture(const Stores& stores);
 };
+
+using Presets = hba::host::StudioPresetBank<PresetTraits>;
 
 } // namespace rc

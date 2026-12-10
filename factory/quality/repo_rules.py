@@ -1566,8 +1566,9 @@ MIN_ALERT_HUE_GAP = 15.0
 
 
 def preset_save_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
-    """Where a product saves a preset other than through the shared path: its Presets.cpp must write with
-    hba::host::writeUserPreset and nothing else, and its PluginModel.h must ask through hba::host::PresetSaveDialog."""
+    """Where a product saves a preset other than through the shared path: its bank is an hba::host::StudioPresetBank
+    (Presets.h) or its Presets.cpp writes with hba::host::writeUserPreset, neither writing nor picking a file itself;
+    its PluginModel.h derives from hba::host::StudioPluginModel or asks through hba::host::PresetSaveDialog."""
     gaps: list[str] = []
     for slug in slugs:
         prefix = f"products/{slug}/"
@@ -1583,15 +1584,20 @@ def preset_save_gaps(slugs: Iterable[str], files: Collection[str], root: Path = 
             if not (root / path).is_file():
                 continue
             code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
-            if "writeUserPreset(" not in code:
-                gaps.append(f"{path}: does not save through hba::host::writeUserPreset")
+            header = (root / path).with_suffix(".h")
+            shared_bank = header.is_file() and re.search(
+                r"\bStudioPresetBank\s*<", strip_c(header.read_text(encoding="utf-8", errors="replace")))
+            if not shared_bank and "writeUserPreset(" not in code:
+                gaps.append(f"{path}: does not save through hba::host::StudioPresetBank or writeUserPreset")
             for line_no, line in enumerate(code.split("\n"), 1):
                 if re.search(r"\breplaceWithText\s*\(|\bFileChooser\b", line):
                     gaps.append(f"{path}:{line_no}: writes or picks a preset file itself")
         for path in models:
-            if (root / path).is_file() and "PresetSaveDialog" not in strip_c(
-                    (root / path).read_text(encoding="utf-8", errors="replace")):
-                gaps.append(f"{path}: does not ask through hba::host::PresetSaveDialog")
+            if not (root / path).is_file():
+                continue
+            code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+            if not re.search(r"\bStudioPluginModel\s*<", code) and "PresetSaveDialog" not in code:
+                gaps.append(f"{path}: does not ask through hba::host::StudioPluginModel or PresetSaveDialog")
     return gaps
 
 
