@@ -18,23 +18,13 @@ namespace {
 bool inHistory(ParamId id) { return !isPerformanceParam(id); }
 } // namespace
 
-PluginModel::PluginModel(PluginProcessor& processor)
-    : ParameterGestureModel(processor.history, inHistory), processor_(processor) {
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        params_[i] = processor_.state.getParameter(toJuce(kParams[i].key));
-        jassert(params_[i] != nullptr);
-    }
+PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory, kRenamedFavourites) {
     processor_.telemetry.discardSentNotes(); // what was sent while the editor was closed is long gone
     refreshVisuals();
 }
 
 PluginModel::~PluginModel() {
     endGrooveEdit(); // an editor closed mid-drag still saves what the drag did
-}
-
-float PluginModel::get(ParamId id) const {
-    const auto* parameter = params_[static_cast<std::size_t>(id)];
-    return parameter->convertFrom0to1(parameter->getValue());
 }
 
 ModRoute PluginModel::modRoute(int slot) const {
@@ -259,74 +249,26 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     return true;
 }
 
-std::vector<hba::kit::PresetInfo> PluginModel::presets() const {
-    std::vector<hba::kit::PresetInfo> result;
-    for (const auto& preset : processor_.presets.all())
-        result.push_back({preset.name, preset.category});
-    return result;
-}
-
-void PluginModel::loadPreset(int index) {
-    recordUndoBoundary();
-    processor_.presets.load(index);
-}
-
-void PluginModel::stepPreset(int delta) {
-    recordUndoBoundary();
-    processor_.presets.step(delta);
-}
-
-void PluginModel::savePreset() {
-    saveDialog_.open(
-        processor_.presets.currentName(),
-        [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); }, dragSource_);
-}
-
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
-    Snapshot s;
-    for (std::size_t i = 0; i < kParams.size(); ++i)
-        s.params[i] = isPerformanceParam(static_cast<ParamId>(i))
-                          ? kParams[i].def // not part of a snapshot: see isPerformanceParam
-                          : params_[i]->convertFrom0to1(params_[i]->getValue());
-    s.curves = processor_.curves.all();
-    s.routes = processor_.matrix.routes();
-    s.macroNames = processor_.matrix.macroNames();
+    auto s = StudioPluginModel::captureSnapshot();
     s.bank = processor_.patterns.bank();
-    s.presetName = processor_.presets.currentName();
     return s;
 }
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
-    applyingSnapshot_ = true;
-    restoreParams(snapshot.params);
-    processor_.curves.setAll(snapshot.curves);
-    processor_.matrix.setRoutes(snapshot.routes);
-    processor_.matrix.setMacroNames(snapshot.macroNames);
-    processor_.patterns.set(snapshot.bank);
-    if (!snapshot.presetName.empty())
-        processor_.presets.setCurrentName(snapshot.presetName);
-    applyingSnapshot_ = false;
-}
-
-void PluginModel::recordUndoBoundary() {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
+    StudioPluginModel::applySnapshot(snapshot);
+    if (!(processor_.patterns.bank() == snapshot.bank))
+        processor_.patterns.set(snapshot.bank);
 }
 
 void PluginModel::undo() {
     endGrooveEdit();
-    if (const auto target = processor_.history.undo(captureSnapshot()))
-        applySnapshot(*target);
+    StudioPluginModel::undo();
 }
 
 void PluginModel::redo() {
     endGrooveEdit();
-    if (const auto target = processor_.history.redo(captureSnapshot()))
-        applySnapshot(*target);
+    StudioPluginModel::redo();
 }
-
-void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
-
-void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
 
 } // namespace cl
