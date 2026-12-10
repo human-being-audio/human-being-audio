@@ -11,7 +11,7 @@
 
 namespace cl {
 
-inline constexpr std::array<hba::core::ParamHelp, 56> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"density", "Brings in Groove steps from 0 to 50% and Detail steps from 50 to 100%, strongest beats first; Core "
                 "always plays."},
@@ -72,18 +72,23 @@ inline constexpr std::array<hba::core::ParamHelp, 56> kParamHelp{{
     {"motion{n}Feel", "Plays the length straight, dotted (half as long again) or as a triplet (two thirds as long)."},
     {"motion{n}Send", "Sends the modulator straight out as MIDI CC74, CC1, CC11, CC71, channel pressure or pitch bend, "
                       "besides its routes."},
-    {"voice{n}Engine", "Picks how the lane's drum is made: a swept oscillator, a struck body's 24 modes, tuned noise, six "
-                       "metallic squares, or clap bursts."},
-    {"voice{n}Pitch", "Sets the drum's fundamental: the oscillator, the body's lowest mode, the noise's tone, the metal "
-                      "cluster's lowest square or the clap's band."},
+    {"voice{n}Engine",
+     "Picks how the lane's drum is made: a swept oscillator, a struck body's 24 modes, tuned noise, six "
+     "metallic squares, or clap bursts."},
+    {"voice{n}Pitch",
+     "Sets the drum's fundamental: the oscillator, the body's lowest mode, the noise's tone, the metal "
+     "cluster's lowest square or the clap's band."},
     {"voice{n}Decay", "Sets how long the drum takes to fall 60 dB after it is struck, from 10 ms to 4 s."},
-    {"voice{n}Level", "Sets how loud the drum plays at full velocity, from -48 to +6 dB; lower velocities play quieter."},
-    {"voice{n}Character", "The engine's main colour: Analog's wave from sine to square, Resonator's material, Noise and "
-                          "Metal's band, Clap's burst spacing."},
+    {"voice{n}Level",
+     "Sets how loud the drum plays at full velocity, from -48 to +6 dB; lower velocities play quieter."},
+    {"voice{n}Character",
+     "The engine's main colour: Analog's wave from sine to square, Resonator's material, Noise and "
+     "Metal's band, Clap's burst spacing."},
     {"voice{n}ToneA", "Analog's FM, Resonator's strike from centre to rim, Noise's body against noise, Metal's ring, "
                       "Clap's number of bursts."},
-    {"voice{n}ToneB", "Analog's click, Resonator's mallet from soft to hard, Noise's snap, Metal's noise, Clap's stereo "
-                      "width."},
+    {"voice{n}ToneB",
+     "Analog's click, Resonator's mallet from soft to hard, Noise's snap, Metal's noise, Clap's stereo "
+     "width."},
     {"voice{n}Sweep", "Starts the pitch up to 48 semitones above (or 24 below) Pitch at the hit and glides it back."},
     {"voice{n}SweepTime", "Sets how fast the Sweep falls back to Pitch: the time constant of its glide, 1 to 400 ms."},
     {"voice{n}Pan", "Places the drum from left to right, at constant power."},
@@ -100,6 +105,10 @@ inline constexpr std::array<hba::core::ParamHelp, 56> kParamHelp{{
     {"eqLowDb", "Lifts or cuts everything below the low shelf's corner, by up to 12 dB."},
     {"eqHighHz", "Sets the high shelf's corner, 2 to 16 kHz."},
     {"eqHighDb", "Lifts or cuts everything above the high shelf's corner, by up to 12 dB."},
+    {"keysMode", "What notes played in do to the kit: Lanes strikes the lane on that note; Pitch plays the Keys lane a "
+                 "semitone a key from C4; RND gives every key its own variation of it; Roll repeats it while held, "
+                 "1/4 on C up to 1/128T on B; Flam plays a grace hit before it, 50 ms on C closing to 6 ms on B."},
+    {"keysLane", "The drum Pitch, RND, Roll and Flam play."},
 }};
 
 } // namespace cl

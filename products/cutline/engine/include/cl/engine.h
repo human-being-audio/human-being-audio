@@ -66,10 +66,11 @@ class Engine {
         return true;
     }
 
-    // Live MIDI input: C4-F4 (60-65) engage the six pad programs when Pad MIDI is on (drum mode); in MIDI Slicer
-    // mode the notes are the chord to slice, or the clip to capture.
-    void inputNoteOn(int midiNote, int velocity, double ppq = -1.0) noexcept HBA_NONBLOCKING;
-    void inputNoteOff(int midiNote, double ppq = -1.0) noexcept HBA_NONBLOCKING;
+    // Live MIDI input, at sample `offset` of the next block process() renders: C4-F4 (60-65) engage the six pad
+    // programs when Pad MIDI is on (drum mode), and every other note plays the kit as the Keys mode says; in MIDI
+    // Slicer mode the notes are the chord to slice, or the clip to capture.
+    void inputNoteOn(int midiNote, int velocity, double ppq = -1.0, int offset = 0) noexcept HBA_NONBLOCKING;
+    void inputNoteOff(int midiNote, double ppq = -1.0, int offset = 0) noexcept HBA_NONBLOCKING;
     void inputSustain(bool down) noexcept HBA_NONBLOCKING;
     void inputAllNotesOff() noexcept HBA_NONBLOCKING;
     // The mod wheel (CC 1, 0..127) and pitch bend (0..16383) played in: the matrix's Mod wheel and Pitch bend sources.

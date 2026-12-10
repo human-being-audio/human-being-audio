@@ -513,7 +513,57 @@ std::unique_ptr<Page> playPage(Context& ctx) {
         const int own = ctx.pattern().lanes[static_cast<std::size_t>(lane)].midiNote;
         return midiNoteLabel(effectiveLaneMidiNote(ctx.noteMap(), lane, own));
     });
-    p.place(pads, kCentreX + 320.0f, 18.0f, kRightX + kRightW - kCentreX - 320.0f, 250.0f);
+    const float padsX = kCentreX + 320.0f, padsW = kRightX + kRightW - padsX;
+    p.place(pads, padsX, 18.0f, padsW, 178.0f);
+
+    // Keys: what notes played in do to the kit (cl/keys.h), below the pads they play.
+    auto& keysRow = p.own<hba::kit::TokenRow>(ctx, ParamId::keysMode, 12.0f, 14.0f, 24.0f);
+    p.place(keysRow, padsX + 44.0f, 206.0f, 300.0f, 24.0f);
+    auto& keysLane = p.own<hba::kit::Chooser>(ctx, ParamId::keysLane, "LANE");
+    p.place(keysLane, padsX + 356.0f, 208.0f, padsW - 356.0f, 22.0f);
+    const auto keysNow = [&ctx] {
+        return std::array<int, 3>{static_cast<int>(ctx.model.get(ParamId::keysMode) + 0.5f),
+                                  static_cast<int>(ctx.model.get(ParamId::keysLane) + 0.5f),
+                                  ctx.model.get(ParamId::padMidi) >= 0.5f ? 1 : 0};
+    };
+    p.onTick = [keysNow, drawn = std::array<int, 3>{-1, -1, -1}]() mutable {
+        const auto now = keysNow();
+        if (now == drawn)
+            return false;
+        drawn = now;
+        return true;
+    };
+    p.onDraw = [&p, &ctx, padsX, padsW, keysNow](visage::Canvas& canvas) {
+        caps(canvas, ctx, "Keys", p.px(padsX), p.px(213.0f), p.px(12.0f), 0.42f, 8.5f);
+        const auto [modeAt, laneAt, padMidi] = keysNow();
+        const auto mode = static_cast<KeysMode>(std::clamp(modeAt, 0, 5));
+        const std::string lane = std::string(
+            spec(ParamId::keysLane).choices[static_cast<std::size_t>(std::clamp(laneAt, 0, kit::kVoiceCount - 1))]);
+        std::string what;
+        switch (mode) {
+        case KeysMode::off:
+            what = "Notes played in leave the kit alone";
+            break;
+        case KeysMode::lanes:
+            what = "Each lane plays on its own note, the one on its pad";
+            break;
+        case KeysMode::pitch:
+            what = "C4 plays the " + lane + " as set, a semitone a key";
+            break;
+        case KeysMode::rnd:
+            what = "Every key its own " + lane + ", the same each time; C4 as set";
+            break;
+        case KeysMode::roll:
+            what = "Hold a key to roll the " + lane + ": 1/4 on C up to 1/128T on B";
+            break;
+        case KeysMode::flam:
+            what = "A grace hit, then the " + lane + ": 50 ms apart on C, 6 ms on B";
+            break;
+        }
+        if (padMidi != 0 && mode != KeysMode::off)
+            what += "  \u00b7  C4 to F4 play the pad";
+        text(canvas, ctx, what, p.px(padsX), p.px(240.0f), p.px(padsW), p.px(16.0f), 10.5f, 0.45f);
+    };
     return page;
 }
 

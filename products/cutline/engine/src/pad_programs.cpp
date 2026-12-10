@@ -24,13 +24,13 @@ void Engine::Impl::beginRepeat(double hostBeat, double rate, bool fillNow, int e
         latch.bar == repeatBar && latch.rate == rate ? latch.swing : static_cast<double>(mod.played[ParamId::swing]);
 }
 
-// Repeat: loops the resolved hits that start inside the window. X is the window, Y the gate length.
+// Repeat: loops the resolved hits that start inside the window. X is the window; Y makes the repeats fall or rise over
+// the bar after the pad engages (pads::repeatShape).
 void Engine::Impl::playRepeat(const Block& b) noexcept HBA_NONBLOCKING {
     const Params& params = *b.params;
     const Pattern& pat = pattern();
     const int bars = patternBars(pat);
     const double window = pads::repeatWindowBeats(b.padX);
-    const double gate = pads::repeatGate(b.padY);
     if (!b.isDrum) {
         // MIDI Slicer: loop the phrase's notes that start inside the window, from the phrase as compiled for the cycle
         // the anchor is in (Repeat may have been held since before anything played: playSlicer never compiled it).
@@ -54,8 +54,10 @@ void Engine::Impl::playRepeat(const Block& b) noexcept HBA_NONBLOCKING {
                 const double at = origin + offset;
                 if (at < winStart - kBeatEps || at >= winEnd - kBeatEps)
                     continue;
-                const double dur = std::min(n.durBeats, window * 0.85) * gate;
-                pushNoteHit(b, n.note, n.voice, at / b.rate, std::max(0.025, dur / b.rate), n.velocity);
+                const double dur = std::min(n.durBeats, window * 0.85);
+                const pads::RepeatShape shape = pads::repeatShape(b.padY, at - repeatAnchor);
+                pushNoteHit(b, n.note, n.voice, at / b.rate, std::max(0.025, dur / b.rate),
+                            pads::shapedVelocity(n.velocity, shape.velocity));
             }
         }
         return;
@@ -81,8 +83,10 @@ void Engine::Impl::playRepeat(const Block& b) noexcept HBA_NONBLOCKING {
             const double at = origin + offset;
             if (at < scaledStart - kBeatEps || at >= scaledEnd - kBeatEps)
                 return;
-            const double dur = std::min(h.durBeats, window * 0.85) * gate;
-            pushDrumHit(b, pat, h.lane, at / b.rate, std::max(0.025, dur / b.rate), h.velocity);
+            const double dur = std::min(h.durBeats, window * 0.85);
+            const pads::RepeatShape shape = pads::repeatShape(b.padY, at - repeatAnchor);
+            pushDrumHit(b, pat, h.lane, at / b.rate, std::max(0.025, dur / b.rate),
+                        pads::shapedVelocity(h.velocity, shape.velocity), shape.semitones);
         });
     }
 }

@@ -84,9 +84,9 @@ void PluginProcessor::ingestMidi(const juce::MidiBuffer& midi, const Transport& 
         const double evPpq =
             std::max(0.0, transport.ppq + static_cast<double>(metadata.samplePosition) * beatsPerSample);
         if (msg.isNoteOn())
-            engine_.inputNoteOn(msg.getNoteNumber(), msg.getVelocity(), evPpq);
+            engine_.inputNoteOn(msg.getNoteNumber(), msg.getVelocity(), evPpq, metadata.samplePosition);
         else if (msg.isNoteOff())
-            engine_.inputNoteOff(msg.getNoteNumber(), evPpq);
+            engine_.inputNoteOff(msg.getNoteNumber(), evPpq, metadata.samplePosition);
         else if (msg.isSustainPedalOn())
             engine_.inputSustain(true);
         else if (msg.isSustainPedalOff())

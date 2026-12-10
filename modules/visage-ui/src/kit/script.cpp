@@ -90,10 +90,12 @@ std::optional<float> readPresets(const Model& model, const std::string& key) {
 std::optional<visage::KeyCode> keyNamed(const std::string& name) {
     using K = visage::KeyCode;
     static const std::pair<const char*, K> keys[] = {
-        {"F2", K::F2},         {"Delete", K::Delete}, {"Backspace", K::Backspace},
-        {"Return", K::Return}, {"Escape", K::Escape}, {"Tab", K::Tab},
-        {"Space", K::Space},   {"Left", K::Left},     {"Right", K::Right},
-        {"Up", K::Up},         {"Down", K::Down}};
+        {"F2", K::F2},         {"Delete", K::Delete}, {"Backspace", K::Backspace}, {"Return", K::Return},
+        {"Escape", K::Escape}, {"Tab", K::Tab},       {"Space", K::Space},         {"Left", K::Left},
+        {"Right", K::Right},   {"Up", K::Up},         {"Down", K::Down},           {"1", K::Number1},
+        {"2", K::Number2},     {"3", K::Number3},     {"4", K::Number4},           {"5", K::Number5},
+        {"6", K::Number6},     {"7", K::Number7},     {"8", K::Number8},           {"9", K::Number9},
+        {"0", K::Number0}};
     for (const auto& [n, code] : keys)
         if (name == n)
             return code;
