@@ -11,15 +11,15 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
 
-PRESETS_DIR = Path(__file__).resolve().parent.parent / "presets"
-MACRO_SOURCES = {f"Macro {i}" for i in range(1, 9)}
-MAX_SLOTS = 32
-MIN_FREE_SLOTS = 4
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import main, non_clamping_dir, own_routes, rounded_route as route, set_macros  # noqa: E402
+
+PRESETS = Path(__file__).resolve().parent.parent / "presets"
+SLOTS = 32
+FREE = 4
 
 # Early-entry MapCurve so 14 kHz lowpass sweeps enter the audible mid-band smoothly in the first half
 # while continuing deep into the low-mid range across the second half!
@@ -28,22 +28,6 @@ EARLY_FILTER_MAP = [
     [0.45, 0.68, 0.0, "smooth"],
     [1.0, 1.0, 0.0, "smooth"],
 ]
-
-
-def route(src: str, dst: str, amt: float, map_curve: list | None = None) -> dict:
-    d: dict = {"source": src, "dest": dst, "amount": round(float(amt), 3)}
-    if map_curve is not None:
-        d["map"] = map_curve
-    return d
-
-
-def non_clamping_dir(val: float, lo: float = 0.0, hi: float = 1.0, reach: float = 1.0, max_mag: float = 0.90) -> float:
-    """Choose the direction with more headroom and cap travel so the second half never clamps."""
-    up = (hi - val) / reach
-    dn = (val - lo) / reach
-    if up >= dn:
-        return min(max_mag, up)
-    return -min(max_mag, dn)
 
 
 def build_filter_routes(macro: str, preset: dict) -> tuple[str, list[dict]]:
@@ -396,47 +380,10 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
     return names, routes
 
 
-def process_preset(path: Path, rewrite: bool) -> bool:
-    doc = json.loads(path.read_text())
-    existing_non_macro = [r for r in doc.get("modMatrix", []) if r.get("source") not in MACRO_SOURCES]
-    names, macro_routes = build_macros(doc)
-    combined = existing_non_macro + macro_routes
-    if len(combined) > MAX_SLOTS - MIN_FREE_SLOTS:
-        raise ValueError(f"{path.name}: {len(combined)} routes exceeds {MAX_SLOTS - MIN_FREE_SLOTS} cap")
-
-    expected = dict(doc)
-    expected["macroNames"] = names
-    expected["modMatrix"] = combined
-    if rewrite:
-        path.write_text(json.dumps(expected, indent=4) + "\n")  # the layout clang-format gives JSON
-        return True
-    return doc.get("macroNames") == names and doc.get("modMatrix") == combined
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--rewrite", action="store_true", help="Rewrite all factory preset macros in-place")
-    ap.add_argument("--check", action="store_true", help="Verify all factory presets match canonical macro assignments")
-    args = ap.parse_args()
-    if not (args.rewrite or args.check):
-        ap.error("Pass --rewrite or --check")
-
-    files = sorted(PRESETS_DIR.glob("*.json"))
-    mismatches = 0
-    for f in files:
-        ok = process_preset(f, rewrite=args.rewrite)
-        if not ok:
-            print(f"DRIFT: {f.name}")
-            mismatches += 1
-    if args.rewrite:
-        print(f"Assigned canonical macros to {len(files)} Continuum presets (all <= {MAX_SLOTS - MIN_FREE_SLOTS} routes)")
-        return 0
-    if mismatches:
-        print(f"{mismatches} presets out of sync — run with --rewrite")
-        return 1
-    print(f"OK: {len(files)}/{len(files)} Continuum presets match canonical macro assignments")
-    return 0
+def rewritten(_, preset: dict) -> dict:
+    names, macro_routes = build_macros(preset)
+    return set_macros(preset, names, own_routes(preset) + macro_routes)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, ascii=True, default=None))

@@ -29,16 +29,17 @@ Usage: tools/assign_macros.py [--check | --rewrite]   (from products/valence)
   --rewrite   write the table's macros into the presets
 """
 
-import json
 import pathlib
 import re
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import keep_drawn, line_routes, main, names_of, own_routes, set_macros  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PRESETS = ROOT / "presets"
 SLOTS = 16  # the matrix
 FREE = 3  # slots every factory preset leaves for the player
-NAME = re.compile(r"[A-Z][a-z]{0,8}$")  # one word, title case, at most nine letters
 
 # Preset file name -> its eight macros, "Name: Destination amount, ...".
 TABLE = {
@@ -781,82 +782,13 @@ def destinations():
     return set(re.findall(r'"([^"]+)"', block.group(1)))
 
 
-def parse(line):
-    """'Name: Dest amount, Dest amount' -> (name, [(dest, amount), ...])."""
-    name, _, routes = line.partition(":")
-    out = []
-    for route in routes.split(","):
-        dest, _, amount = route.strip().rpartition(" ")
-        out.append((dest, float(amount)))
-    return name.strip(), out
-
-
-def build(preset, lines):
-    """The preset with the table's macros: its own routes first, then the macros' routes.
-
-    A route may carry a response map ("map", optional: the factory presets have none). The table does not
-    say what a map is, so one drawn on a macro's route is kept as it is, like the preset's own routes."""
-    macros = [parse(line) for line in lines]
-    own = [e for e in preset.get("modMatrix", []) if not e.get("source", "Off").startswith("Macro")]
-    own = [e for e in own if e.get("source", "Off") != "Off" and abs(e.get("amount", 0)) > 1e-4]
-    drawn = {(e.get("source"), e.get("dest")): e["map"] for e in preset.get("modMatrix", []) if "map" in e}
-
-    def route(source, dest, amount):
-        entry = {"source": source, "dest": dest, "amount": amount}
-        if (source, dest) in drawn:
-            entry["map"] = drawn[(source, dest)]
-        return entry
-
-    out = dict(preset)
-    out["macroNames"] = [name for name, _ in macros]
-    out["modMatrix"] = own + [
-        route(f"Macro {k}", dest, amount)
-        for k, (_, routes) in enumerate(macros, 1)
-        for dest, amount in routes
-    ]
-    return out
-
-
-def problems(path, lines, dests):
-    preset = json.loads(path.read_text())
-    if len(lines) != 8:
-        return [f"{len(lines)} macros, not 8"]
-    out = []
-    for k, (name, routes) in enumerate(map(parse, lines), 1):
-        if not NAME.match(name):
-            out.append(f"macro {k} name {name!r} is not one title-case word of at most nine letters")
-        if not routes:
-            out.append(f"macro {k} ({name}) moves nothing")
-        for dest, amount in routes:
-            if dest not in dests:
-                out.append(f"macro {k} ({name}): no destination {dest!r}")
-            if not 1e-4 < abs(amount) <= 1.0:
-                out.append(f"macro {k} ({name}): amount {amount} for {dest}")
-    built = build(preset, lines)
-    if len(built["modMatrix"]) > SLOTS - FREE:
-        out.append(f"{len(built['modMatrix'])} routes: leaves fewer than {FREE} of the matrix's {SLOTS} slots free")
-    if built != preset:
-        out.append("macros differ from the table (run --rewrite)")
-    return out
-
-
-def main():
-    rewrite = "--rewrite" in sys.argv
-    paths = {p.stem: p for p in sorted(PRESETS.glob("*.json"))}
-    errors = [f"{stem}: no preset file" for stem in TABLE if stem not in paths]
-    errors += [f"{stem}: not in the table" for stem in paths if stem not in TABLE]
-    dests = destinations()
-    for stem, path in paths.items():
-        if stem not in TABLE:
-            continue
-        if rewrite:
-            built = build(json.loads(path.read_text()), TABLE[stem])
-            path.write_text(json.dumps(built, indent=4) + "\n")  # the layout clang-format gives JSON
-        errors += [f"{stem}: {p}" for p in problems(path, TABLE[stem], dests)]
-    if errors:
-        raise SystemExit("\n".join(errors))
-    print(f"{len(paths)} presets {'rewritten' if rewrite else 'checked'}: eight macros each, as the table has them")
+def rewritten(stem, preset):
+    """The preset's own routes first, then the macros'. Its routes from no source, or moving nothing, go. A route
+    may carry a response map ("map", optional: the factory presets have none); the table does not say what a map
+    is, so one drawn on a macro's route is kept as it is, like the preset's own routes."""
+    own = [e for e in own_routes(preset) if e.get("source", "Off") != "Off" and abs(e.get("amount", 0)) > 1e-4]
+    return set_macros(preset, names_of(TABLE[stem]), own + keep_drawn(line_routes(TABLE[stem]), preset))
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=TABLE, dests=destinations(), ascii=True))

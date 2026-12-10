@@ -21,14 +21,15 @@ and stays within +3 dB of rest (outputDb trims a route that adds level; .claude/
 Usage: tools/assign_macros.py [--check | --rewrite] [--presets DIR]   (from products/prism-vein)
 """
 
-import json
 import pathlib
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import macro as m, main, move_routes, own_routes, set_macros  # noqa: E402
 
 PRESETS = pathlib.Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
 FREE = 4
-NAME_LENGTH = 9
 
 # Opens over the first half and keeps going in the second (a response map: x, y, tension, segment).
 EARLY = [[0.0, 0.0, 0.0, "smooth"], [0.45, 0.64, 0.0, "smooth"], [1.0, 1.0, 0.0, "line"]]
@@ -52,10 +53,6 @@ VALID_DESTS = {
     *(f"mod{m}Speed" for m in range(1, 5)),
     *(f"mod{m}{f}" for m in range(1, 5) for f in ("Phase", "Depth", "Hz", "Sustain", "Swing")),
 }
-
-
-def m(name, **moves):
-    return (name, moves)
 
 
 # Moves shared by many presets (a macro's own amounts are written where they differ).
@@ -553,84 +550,10 @@ MACROS = {
 }
 
 
-def own_routes(preset):
-    return [e for e in preset.get("modMatrix", []) if not e["source"].startswith("Macro ")]
-
-
-def macro_routes(name):
-    routes = []
-    for k, (_, moves) in enumerate(MACROS[name], start=1):
-        for dest, val in moves.items():
-            amount, curve = val if isinstance(val, tuple) else (val, None)
-            entry = {"source": f"Macro {k}", "dest": dest, "amount": amount}
-            if curve is not None:
-                entry["map"] = curve
-            routes.append(entry)
-    return routes
-
-
-def problems(name, preset):
-    if name not in MACROS:
-        return "no macros designed for it"
-    names = preset.get("macroNames", [])
-    if len(names) != 8:
-        return "not eight macros"
-    for n in names:
-        if not n or len(n) > NAME_LENGTH or not n.isalpha() or n != n[0].upper() + n[1:].lower():
-            return f'"{n}" is not one title-case word of at most {NAME_LENGTH} letters'
-    params = preset.get("params", {})
-    for k in range(1, 9):
-        if params.get(f"macro{k}", 0.0) != 0.0:
-            return f"macro{k} does not rest at 0.0"
-    matrix = preset.get("modMatrix", [])
-    for e in matrix:
-        if e.get("dest", "") not in VALID_DESTS:
-            return f'unknown modulation destination "{e.get("dest")}"'
-    used = {e["source"] for e in matrix if e.get("amount", 0) != 0}
-    missing = [str(k) for k in range(1, 9) if f"Macro {k}" not in used]
-    if missing:
-        return f"macros {', '.join(missing)} move nothing"
-    if len(matrix) > SLOTS - FREE:
-        return f"{len(matrix)} routes leave fewer than {FREE} free slots of {SLOTS}"
-    if names != [n for n, _ in MACROS[name]] or matrix != own_routes(preset) + macro_routes(name):
-        return "its macros are not the ones designed for it (run --rewrite)"
-    return None
-
-
-def assign(path, mode):
-    preset = json.loads(path.read_text(encoding="utf-8"))
-    if mode == "check":
-        return problems(path.name, preset)
-    if path.name not in MACROS:
-        raise SystemExit(f"{path.name}: no macros designed for it")
-    matrix = own_routes(preset) + macro_routes(path.name)
-    if len(matrix) > SLOTS - FREE:
-        raise SystemExit(f"{path.name}: {len(matrix)} routes leave fewer than {FREE} free slots of {SLOTS}")
-    preset["macroNames"] = [n for n, _ in MACROS[path.name]]
-    preset["modMatrix"] = matrix
-    path.write_text(json.dumps(preset, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
-    return path.name
-
-
-def main():
-    mode = "check" if "--check" in sys.argv else "rewrite"
-    folder = PRESETS
-    if "--presets" in sys.argv:
-        folder = pathlib.Path(sys.argv[sys.argv.index("--presets") + 1])
-    files = sorted(folder.glob("*.json"))
-    if mode == "check":
-        orphans = sorted(set(MACROS) - {p.name for p in files})
-        if orphans:
-            raise SystemExit("orphan entries in assign_macros.py:\n  " + "\n  ".join(orphans))
-    results = [(p.name, assign(p, mode)) for p in files]
-    if mode == "check":
-        bad = [f"{name}: {why}" for name, why in results if why]
-        if bad:
-            raise SystemExit("presets without their macros:\n  " + "\n  ".join(bad))
-        print(f"{len(results)} presets have their eight macros named and routed")
-    else:
-        print(f"{sum(1 for _, done in results if done)} presets given macros")
+def rewritten(name, preset):
+    return set_macros(preset, [n for n, _ in MACROS[name]], own_routes(preset) + move_routes(MACROS[name]))
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=MACROS, key="name", dests=VALID_DESTS,
+                  default="rewrite"))

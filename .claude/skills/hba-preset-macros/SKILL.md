@@ -43,7 +43,13 @@ per preset; this is how that was done and checked.
    `macro1..8` — at the top level, or nested in `"params"` in products such as Livecut Redux), the
    destinations and their reach (`core/include/.../params.h` or `modulation.h`: `modDestInfo`), and its
    generator `tools/assign_macros.py` (the table that writes every preset's macros; `--rewrite` writes,
-   `--check` validates). Keep the generator the single source of truth: change the table, then `--rewrite`.
+   `--check` validates). The script holds only the product's own: its table (or the code that designs each
+   preset's macros), the destinations a route may name, its slot count and any rule only it needs. The rest
+   comes from `factory/macros_lib.py`: the command line, writing the presets byte for byte, the rules every
+   bank keeps (eight named macros resting at 0, every one moving something, amounts in -1..1, free slots,
+   known destinations) and the route builders. A rule every product should keep goes there, with its test in
+   `factory/quality/test_macros_lib.py`. Keep the generator the single source of truth: change the table, then
+   `--rewrite`.
    A product without macros or a matrix yet needs them first (the hba-plugin-editor skill's
    `references/porting.md`, step 1).
 2. **Probe** what each destination does in each preset before choosing: render with that destination's route

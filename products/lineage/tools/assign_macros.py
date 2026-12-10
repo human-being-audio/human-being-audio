@@ -15,15 +15,17 @@ Audit: .claude/skills/hba-preset-macros/scripts/macro_audit.py with build/engine
 Usage: tools/assign_macros.py [--check | --rewrite]   (from products/lineage)
 """
 
-import json
 import pathlib
 import re
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import main, move_routes, own_routes, set_macros  # noqa: E402
+
 PRESETS = pathlib.Path(__file__).resolve().parent.parent / "presets"
 PARAMS_HEADER = pathlib.Path(__file__).resolve().parent.parent / "core" / "include" / "ln" / "params.h"
 SLOTS = 32
-NAME_LENGTH = 9
+FREE = 4
 
 # Expressive convex response curve: opens early in first half, keeps pushing smoothly in second half
 MAP_EARLY = [[0.0, 0.0, 0.0, "smooth"], [0.45, 0.64, 0.0, "smooth"], [1.0, 1.0, 0.0, "line"]]
@@ -455,82 +457,27 @@ MACROS = {
 }
 
 
-def own_routes(preset):
-    """Keep the preset's own non-macro routes."""
-    return [e for e in preset.get("modMatrix", []) if not e["source"].startswith("Macro ")]
+def rewritten(name, preset):
+    return set_macros(preset, [n for n, _ in MACROS[name]], own_routes(preset) + move_routes(MACROS[name]))
 
 
-def macro_routes(name):
-    def route(source, dest, val):
-        if isinstance(val, tuple):
-            amt, m = val
-        else:
-            amt, m = val, None
-        entry = {"source": source, "dest": dest, "amount": amt}
-        if m is not None:
-            entry["map"] = m
-        return entry
-
-    routes = []
-    for k, (_, moves) in enumerate(MACROS[name], start=1):
-        routes += [route(f"Macro {k}", dest, val) for dest, val in moves.items()]
-    return routes
+GRAIN_DESTS = {"grainLen", "grainOverlap", "grainStretch", "grainShape", "grainSpray", "grainReverse", "grainSpread"}
+STRATA_DESTS = {"genMix", "postDrive", "postTone", "strataPos", "strataSpan", "strataPitch", "strataFine",
+                "strataFade", "strataSplit"}
 
 
-def problems(name, preset):
-    if name not in MACROS:
-        return "no macros designed for it"
-    names = preset.get("macroNames", [])
-    if len(names) != 8:
-        return "not eight macros"
-    for n in names:
-        if not n or len(n) > NAME_LENGTH or not n.isalpha() or n != n[0].upper() + n[1:].lower():
-            return f'"{n}" is not one title-case word of at most {NAME_LENGTH} letters'
-    for k in range(1, 9):
-        if preset.get(f"macro{k}", 0.0) != 0.0:
-            return f"macro{k} does not rest at 0.0"
-    matrix = preset.get("modMatrix", [])
+def problems(_, preset):
+    """A route to the Strata print does nothing on a preset that prints nothing, nor one to the grains off Freeze."""
     has_strata = bool(preset.get("autoPrint", False)) or preset.get("genMix", 0.0) > 0.01
     is_freeze = has_strata and preset.get("strataDir") == "Freeze"
-    grain_dests = {"grainLen", "grainOverlap", "grainStretch", "grainShape", "grainSpray", "grainReverse", "grainSpread"}
-    strata_dests = {"genMix", "postDrive", "postTone", "strataPos", "strataSpan", "strataPitch", "strataFine",
-                    "strataFade", "strataSplit"}
-    for e in matrix:
+    out = []
+    for e in preset.get("modMatrix", []):
         dest = e.get("dest", "")
-        if dest not in VALID_DESTS:
-            return f'unknown modulation destination "{dest}"'
-        if not has_strata and dest in strata_dests:
-            return f'dead Strata-only destination "{dest}" on non-Strata preset'
-        if not is_freeze and dest in grain_dests:
-            return f'dead Freeze-only destination "{dest}" on non-Freeze preset'
-    used = {e["source"] for e in matrix if e.get("amount", 0) != 0}
-    missing = [str(k) for k in range(1, 9) if f"Macro {k}" not in used]
-    if missing:
-        return f"macros {', '.join(missing)} move nothing"
-    if len(matrix) > SLOTS - 4:
-        return f"{len(matrix)} routes leave fewer than 4 free slots of {SLOTS}"
-    if names != [n for n, _ in MACROS[name]] or matrix != own_routes(preset) + macro_routes(name):
-        return "its macros are not the ones designed for it (run --rewrite)"
-    return None
-
-
-def assign(path, mode):
-    preset = json.loads(path.read_text(encoding="utf-8"))
-    if mode == "check":
-        return problems(path.name, preset)
-    if preset.get("macroNames") and mode != "rewrite":
-        return None
-    if path.name not in MACROS:
-        raise SystemExit(f"{path.name}: no macros designed for it")
-    matrix = own_routes(preset) + macro_routes(path.name)
-    if len(matrix) > SLOTS - 4:
-        raise SystemExit(f"{path.name}: {len(matrix)} routes leave fewer than 4 free slots of {SLOTS}")
-    preset.pop("modMatrix", None)
-    preset.pop("macroNames", None)
-    preset["macroNames"] = [n for n, _ in MACROS[path.name]]
-    preset["modMatrix"] = matrix
-    path.write_text(json.dumps(preset, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
-    return path.name
+        if not has_strata and dest in STRATA_DESTS:
+            out.append(f'dead Strata-only destination "{dest}" on non-Strata preset')
+        if not is_freeze and dest in GRAIN_DESTS:
+            out.append(f'dead Freeze-only destination "{dest}" on non-Freeze preset')
+    return out
 
 
 def unknown_destinations():
@@ -550,26 +497,8 @@ def unknown_destinations():
     return unknown
 
 
-def main():
-    mode = "check" if "--check" in sys.argv else "rewrite" if "--rewrite" in sys.argv else "assign"
-    files = sorted(PRESETS.glob("*.json"))
-    file_names = {p.name for p in files}
-    if mode == "check":
-        unknown = unknown_destinations()
-        if unknown:
-            raise SystemExit("VALID_DESTS keys that params.h does not declare:\n  " + "\n  ".join(unknown))
-        orphans = sorted(set(MACROS) - file_names)
-        if orphans:
-            raise SystemExit("orphan entries in assign_macros.py:\n  " + "\n  ".join(orphans))
-    results = [(p.name, assign(p, mode)) for p in files]
-    if mode == "check":
-        bad = [f"{name}: {why}" for name, why in results if why]
-        if bad:
-            raise SystemExit("presets without their macros:\n  " + "\n  ".join(bad))
-        print(f"{len(results)} presets have their eight macros named and routed")
-    else:
-        print(f"{sum(1 for _, done in results if done)} presets given macros")
-
-
 if __name__ == "__main__":
-    main()
+    unknown = unknown_destinations()
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=MACROS, key="name", problems=problems,
+                  dests=VALID_DESTS, default="new",
+                  errors=[f"VALID_DESTS key {dest!r} is not declared in params.h" for dest in unknown]))
