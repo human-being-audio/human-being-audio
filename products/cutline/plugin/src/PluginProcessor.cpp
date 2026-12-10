@@ -231,6 +231,7 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginE
 
 namespace {
 const juce::Identifier kFormatProp{"format"};
+const juce::Identifier kKitProp{"kit"}; // stamped from 4.0, the first version whose kit plays the notes played in
 } // namespace
 
 // Saving does not change the plugin: hosts call this often. The format and the bank are stamped on a COPY of the
@@ -240,6 +241,7 @@ const juce::Identifier kFormatProp{"format"};
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     auto copy = state.copyState();
     copy.setProperty(kFormatProp, kGrooveFormat, nullptr);
+    copy.setProperty(kKitProp, 1, nullptr);
     copy.setProperty(kGrooveBankProp, hba::host::toJuce(serialiseGrooveBank(patterns.bank())), nullptr);
     writeSession(std::move(copy), destination);
 }
@@ -252,9 +254,18 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     const auto xml = getXmlFromBinary(data, size);
     const bool current = xml != nullptr && xml->hasTagName(state.state.getType()) &&
                          xml->getIntAttribute(kFormatProp.toString(), 0) >= kGrooveFormat;
-    const auto session = current ? juce::ValueTree::fromXml(*xml) : juce::ValueTree();
+    auto session = current ? juce::ValueTree::fromXml(*xml) : juce::ValueTree();
     learn_.restore(session);
     if (current) {
+        // Before 4.0 notes played in never sounded the kit: a session saved then keeps Keys off. A later session
+        // that leaves Keys out opens it at its default, as it does every parameter.
+        const auto keys = hba::host::toJuce(spec(ParamId::keysMode).key);
+        if (!session.hasProperty(kKitProp) && !session.getChildWithProperty("id", keys).isValid()) {
+            juce::ValueTree param("PARAM");
+            param.setProperty("id", keys, nullptr);
+            param.setProperty("value", static_cast<int>(KeysMode::off), nullptr);
+            session.appendChild(param, nullptr);
+        }
         state.replaceState(session);
         presets.reloadFromState();
         curves.reloadFromState();

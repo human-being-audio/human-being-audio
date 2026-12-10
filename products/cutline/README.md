@@ -51,13 +51,14 @@ centre and its values on the right.
 Each lane plays one of five engines: Oscillator (a swept oscillator with wave, FM and click), Resonator (a struck body's
 24 modes, `hba/dsp/modal.h`), Noise (tuned noise with a body and a snap), Metal (six square waves at a cymbal's ratios)
 and Clap (bursts of filtered noise). Every voice has pitch, decay, level, three engine controls, a pitch sweep, pan and
-a send to the bus's filter; the bus adds Drive, Glue, Pump (the kick ducks the rest) and two shelves. A voice's page
-draws its hit as it sounds, frequency over time with the lines `cl/kit.h` computes, and its handles set pitch, decay
-and the sweep; the bus's page draws a quiet sine's gain through the filter and shelves. New kit draws every lane a
-voice from what that lane's drum can be, and trims it to the kit's level; Mutate, in the top bar, varies the kit
-as one undo step within the level limit. Tests strike each engine and measure its
-pitch and its 60 dB fall against the lines drawn, and play a quiet sine through the bus against its picture
-(`tests/engine/KitTests.cpp`).
+a send to the bus's filter; the bus adds Drive (a saturator made up so the kit keeps its loudness), Glue, Pump (the
+kick ducks the rest) and two shelves. A voice's page draws its next hit as it will play, the routes applied, frequency
+over time with the lines `cl/kit.h` computes, and its handles set pitch, decay and the sweep; the bus's page draws a
+quiet sine's gain through the filter, Drive and the shelves, at the host's rate. Click a lane's name to open its drum.
+New kit draws every lane a voice from what that lane's drum can be, and trims it to the kit's level; Mutate, in the
+top bar, varies the kit as one undo step within the level limit. Tests strike each engine and measure its pitch and
+its 60 dB fall against the lines drawn, play a quiet sine through the bus against its picture at 48 and 96 kHz, and
+hold every voice's level across sample rates (`tests/engine/KitTests.cpp`).
 
 ## PLAY
 
@@ -108,7 +109,7 @@ Stab, or Clip Slice for a captured clip.
 ## Factory content
 
 The library contains 88 patterns, 17 fills and 56 factory presets, each with its own eight macros. The drum presets
-play kits written for their genre, matched in level within 1.25 dB. The preset builder in `tools/build_presets.py`
+play kits written for their genre, each within 1.25 dB of the bank's median level. The preset builder in `tools/build_presets.py`
 maps patterns to scenes and gives each preset its kit; `tools/assign_macros.py` writes the macros.
 
 ## Files

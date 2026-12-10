@@ -292,10 +292,17 @@ constexpr double glueMakeupDb(double glue) noexcept {
     return -0.5 * glueThresholdDb(glue) * (1.0 - 1.0 / glueRatio(glue));
 }
 
-// Drive: tanh with a gain of 1 to 16, its level at small signals made up.
+// Drive: tanh with a gain of 1 to 16, scaled so a hit at kDriveReference keeps its level: quieter hits come up,
+// louder ones are held, and the kit plays as loud as it did with no drive.
 constexpr double driveGain(double drive) noexcept {
     const double d = std::clamp(drive, 0.0, 1.0);
     return 1.0 + 15.0 * d * d;
+}
+inline constexpr double kDriveReference = 0.18;
+// What the bus multiplies tanh(G x) by; its gain at small signals is driveMakeup x driveGain.
+inline double driveMakeup(double drive) noexcept HBA_NONBLOCKING {
+    const double g = driveGain(drive);
+    return kDriveReference / std::tanh(g * kDriveReference);
 }
 
 } // namespace cl::kit

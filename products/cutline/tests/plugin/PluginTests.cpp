@@ -117,6 +117,37 @@ TEST_CASE("State round-trips parameters, curves and the groove bank", "[plugin]"
     CHECK(modelB.groove().bank == stored);
 }
 
+TEST_CASE("A session saved before Keys loads with Keys off; a new one keeps its Keys", "[plugin]") {
+    ScopedJuceGui gui;
+    PluginProcessor saving;
+    {
+        PluginModel model(saving);
+        model.set(ParamId::keysMode, static_cast<float>(KeysMode::roll));
+    }
+    juce::MemoryBlock blob;
+    saving.getStateInformation(blob);
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(blob.getData(), static_cast<int>(blob.getSize()));
+    REQUIRE(xml != nullptr);
+
+    PluginProcessor current;
+    current.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(PluginModel(current).get(ParamId::keysMode) == Approx(static_cast<float>(KeysMode::roll)));
+
+    // As 3.2 wrote it: no Keys parameter at all, and no kit stamp.
+    xml->removeAttribute("kit");
+    for (auto* child = xml->getFirstChildElement(); child != nullptr;) {
+        auto* next = child->getNextElement();
+        if (child->getStringAttribute("id") == juce::String(hba::host::toJuce(spec(ParamId::keysMode).key)))
+            xml->removeChildElement(child, true);
+        child = next;
+    }
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary(*xml, old);
+    PluginProcessor restored;
+    restored.setStateInformation(old.getData(), static_cast<int>(old.getSize()));
+    CHECK(PluginModel(restored).get(ParamId::keysMode) == Approx(static_cast<float>(KeysMode::off)));
+}
+
 TEST_CASE("Saving state does not republish the bank", "[plugin]") {
     ScopedJuceGui gui;
     PluginProcessor proc;

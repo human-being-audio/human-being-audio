@@ -117,13 +117,24 @@ class HitView final : public Panel {
     }
 
   private:
+    // The voice as set (where the handles sit and what a drag stores), and the next hit as it plays (what is drawn:
+    // the routes applied with the macros, Motion and the controllers where they are, at full velocity).
     kit::Voice voice() const { return readVoice(context_.model.setParams(), lane_); }
+    kit::Voice shown() const { return context_.model.hitVoice(lane_); }
 
-    // The time axis: the hit as set, in the kit's steps; held still while a handle is dragged so the pointer and
-    // the value keep agreeing.
+    // The newest heat map rendered for this lane: a picture another lane's page asked for is never drawn here.
+    std::shared_ptr<const HitPicture> picture(float seconds) const {
+        auto latest = context_.model.hitPicture(shown(), seconds, lane_);
+        if (latest && latest->lane == lane_)
+            mine_ = std::move(latest);
+        return mine_;
+    }
+
+    // The time axis: the hit as it plays, in the kit's steps; held still while a handle is dragged so the pointer
+    // and the value keep agreeing.
     float axisSeconds() const {
         if (!graph_.held() && context_.now - heldAt_ >= 0.25)
-            frozen_ = hba::kit::hit::axisSeconds(static_cast<float>(hitSeconds(voice()) * 1.04 + 0.005));
+            frozen_ = hba::kit::hit::axisSeconds(static_cast<float>(hitSeconds(shown()) * 1.04 + 0.005));
         return frozen_;
     }
     Axis timeAxis() const { return hba::kit::hit::timeAxis(axisSeconds()); }
@@ -132,8 +143,8 @@ class HitView final : public Panel {
     float groundKey() {
         if (!isDrawing())
             return lastKey_;
-        const auto picture = context_.model.hitPicture(voice(), axisSeconds());
-        lastKey_ = axisSeconds() * 101.0f + (picture ? static_cast<float>(picture->key % 1000003u) : -1.0f);
+        const auto drawn = picture(axisSeconds());
+        lastKey_ = axisSeconds() * 101.0f + (drawn ? static_cast<float>(drawn->key % 1000003u) : -1.0f);
         return lastKey_;
     }
 
@@ -142,7 +153,7 @@ class HitView final : public Panel {
         auto& ctx = context_;
         g.setInsets(40.0f, 10.0f, 6.0f, 18.0f);
         g.watch = [this] {
-            return static_cast<float>(Model::hitKey(voice(), axisSeconds()) % 1000003u) + axisSeconds() * 7.0f;
+            return static_cast<float>(Model::hitKey(shown(), axisSeconds()) % 1000003u) + axisSeconds() * 7.0f;
         };
         g.onPaint = [this](visage::Canvas& canvas, Graph& graph) { paintLines(canvas, graph); };
         g.describe = [this](visage::Point u) { return describeAt(u); };
@@ -151,8 +162,8 @@ class HitView final : public Panel {
         // The pitch line's end: across, Decay; up, Pitch (where the line ends once the sweep has fallen).
         auto end = hba::kit::handle(ctx.model, "Decay  \xc2\xb7  Pitch", vp(lane_, kit::Field::decay),
                                     vp(lane_, kit::Field::pitch));
-        end.place = [this, freq](bool) {
-            const kit::Voice v = voice();
+        end.place = [this, freq](bool played) {
+            const kit::Voice v = played ? shown() : voice();
             return visage::Point{timeAxis().unit(static_cast<float>(tailEnd(v))),
                                  freq.unit(static_cast<float>(kit::pitchAt(v, v.decayMs * 0.001)))};
         };
@@ -174,8 +185,8 @@ class HitView final : public Panel {
         // Sweep / e semitones above Pitch).
         auto knee = hba::kit::handle(ctx.model, "Sweep  \xc2\xb7  time", vp(lane_, kit::Field::sweepTime),
                                      vp(lane_, kit::Field::sweep));
-        knee.place = [this, freq](bool) {
-            const kit::Voice v = voice();
+        knee.place = [this, freq](bool played) {
+            const kit::Voice v = played ? shown() : voice();
             return visage::Point{timeAxis().unit(static_cast<float>(v.sweepMs * 0.001)),
                                  freq.unit(static_cast<float>(kit::pitchAt(v, v.sweepMs * 0.001)))};
         };
@@ -196,14 +207,14 @@ class HitView final : public Panel {
         const Graph& g = graph_;
         const float seconds = axisSeconds();
         const Axis time = hba::kit::hit::timeAxis(seconds);
-        const auto picture = context_.model.hitPicture(voice(), seconds);
-        if (picture)
-            hba::kit::hit::paintHeat(canvas, g, time, picture->db, picture->seconds, ramp_);
+        const auto drawn = picture(seconds);
+        if (drawn)
+            hba::kit::hit::paintHeat(canvas, g, time, drawn->db, drawn->seconds, ramp_);
         hba::kit::drawGrid(canvas, g, time, hba::kit::hit::timeLines(seconds), hba::kit::hit::frequencyAxis(),
-                           hba::kit::frequencyLines(30.0f, 20000.0f));
-        const kit::Voice v = voice();
+                           hba::kit::frequencyLines(30.0f, 10000.0f));
+        const kit::Voice v = shown();
         std::string caption = std::string(kit::kEngineNames[static_cast<std::size_t>(v.engine)]) + "  \xc2\xb7  ";
-        caption += picture ? "the voice at full velocity, before the bus" : "rendering";
+        caption += drawn ? "the next hit at full velocity, before the bus" : "rendering";
         hba::kit::drawCaption(canvas, g, caption);
     }
 
@@ -233,7 +244,7 @@ class HitView final : public Panel {
 
     void paintLines(visage::Canvas& canvas, Graph& g) {
         const auto& t = context_.theme;
-        const kit::Voice v = voice();
+        const kit::Voice v = shown();
         const double end = std::min(tailEnd(v), static_cast<double>(axisSeconds()));
         const float line = std::max(1.0f, px(1.6f));
         const unsigned ink = t.ink, accent = t.accent;
@@ -299,7 +310,7 @@ class HitView final : public Panel {
     }
 
     std::string describeAt(visage::Point u) {
-        const kit::Voice v = voice();
+        const kit::Voice v = shown();
         const Axis time = timeAxis(), freq = hba::kit::hit::frequencyAxis();
         const double s = static_cast<double>(time.value(u.x)), f = static_cast<double>(freq.value(u.y));
         char buf[192];
@@ -312,17 +323,17 @@ class HitView final : public Panel {
                 return buf;
             }
         }
-        const auto picture = context_.model.hitPicture(v, axisSeconds());
-        if (!picture || s > static_cast<double>(picture->seconds) || s < 0.0)
+        const auto drawn = picture(axisSeconds());
+        if (!drawn || s > static_cast<double>(drawn->seconds) || s < 0.0)
             return {};
         namespace hg = hba::dsp::hit;
         const int column = std::clamp(
-            static_cast<int>(std::sqrt(s / static_cast<double>(picture->seconds)) * hg::kColumns), 0, hg::kColumns - 1);
+            static_cast<int>(std::sqrt(s / static_cast<double>(drawn->seconds)) * hg::kColumns), 0, hg::kColumns - 1);
         const int row = std::clamp(static_cast<int>(std::log(f / static_cast<double>(hg::kLowHz)) /
                                                     std::log(static_cast<double>(hg::kHighHz / hg::kLowHz)) *
                                                     hg::kRows),
                                    0, hg::kRows - 1);
-        const float db = picture->db[static_cast<std::size_t>(column * hg::kRows + row)];
+        const float db = drawn->db[static_cast<std::size_t>(column * hg::kRows + row)];
         if (db <= hg::kFloorDb + 1.0f)
             return {};
         std::snprintf(buf, sizeof buf, "%s at %s, %s  \xc2\xb7  re the loudest", dbText(static_cast<double>(db)).c_str(),
@@ -335,6 +346,7 @@ class HitView final : public Panel {
     hba::kit::hit::Layer& ground_;
     Graph& graph_;
     float lastKey_ = -1.0f;
+    mutable std::shared_ptr<const HitPicture> mine_;
     mutable float frozen_ = 1.0f;
     double heldAt_ = -1.0;
 };
@@ -345,7 +357,6 @@ constexpr float kBusLowHz = 20.0f, kBusHighHz = 20000.0f;
 constexpr float kBusFloorDb = -36.0f, kBusCeilingDb = 24.0f;
 const Axis kBusFreq{kBusLowHz, kBusHighHz, true};
 const Axis kBusDb{kBusFloorDb, kBusCeilingDb};
-constexpr double kBusRate = 48000.0;
 constexpr int kBusPoints = 220;
 
 std::vector<hba::kit::GridLine> busDbLines() {
@@ -365,10 +376,24 @@ float busUnit(double db) {
 Graph& busGraph(Page& p, Context& ctx) {
     Graph& g = p.display(kCentreX, 30.0f, kCentreW, kPlotH - 16.0f);
     g.setInsets(34.0f, 10.0f, 10.0f, 18.0f);
-    const auto bus = [&ctx] { return busOf(ctx.model.setParams()); };
-    g.onPaint = [&ctx, bus](visage::Canvas& canvas, Graph& gr) {
+    // The bus as it plays (the routes applied: a macro or Motion on Cutoff moves the curve), at the rate it plays at.
+    const auto bus = [&ctx] { return busOf(ctx.model.playedParams()); };
+    const auto rate = [&ctx] { return ctx.model.sampleRate(); };
+    g.watch = [&ctx, rate] {
+        const Params played = ctx.model.playedParams();
+        float k = static_cast<float>(rate()) * 1.0e-4f;
+        for (const ParamId id :
+             {ParamId::busFilter, ParamId::busCutoff, ParamId::busResonance, ParamId::busDrive, ParamId::busGlue,
+              ParamId::eqLowHz, ParamId::eqLowDb, ParamId::eqHighHz, ParamId::eqHighDb})
+            k += played[id] * (1.0f + 0.37f * static_cast<float>(id));
+        for (int lane = 0; lane < kDrumLaneCount; ++lane)
+            k += ctx.model.get(voiceParam(lane, kit::Field::filter)) * (3.1f + static_cast<float>(lane));
+        return k;
+    };
+    g.onPaint = [&ctx, bus, rate](visage::Canvas& canvas, Graph& gr) {
         const auto& t = ctx.theme;
         const BusSettings b = bus();
+        const double busRate = rate();
         hba::kit::drawGrid(canvas, gr, kBusFreq, hba::kit::frequencyLines(kBusLowHz, kBusHighHz), kBusDb,
                            busDbLines());
         const float line = std::max(1.0f, gr.px(1.6f));
@@ -378,7 +403,7 @@ Graph& busGraph(Page& p, Context& ctx) {
             for (int i = 0; i <= kBusPoints; ++i) {
                 const float u = static_cast<float>(i) / kBusPoints;
                 const double hz = static_cast<double>(kBusFreq.value(u));
-                const float x = gr.toX(u), y = gr.toY(busUnit(busGainDb(b, hz, kBusRate, filtered)));
+                const float x = gr.toX(u), y = gr.toY(busUnit(busGainDb(b, hz, busRate, filtered)));
                 if (i > 0)
                     canvas.segment(x0, y0, x, y, filtered ? line * 1.2f : line, true);
                 x0 = x;
@@ -396,19 +421,17 @@ Graph& busGraph(Page& p, Context& ctx) {
     // The cutoff on the filtered curve: across, Cutoff; a drag up or down, Resonance.
     auto cutoff = hba::kit::handle(ctx.model, "Cutoff  \xc2\xb7  Resonance", ParamId::busCutoff, ParamId::busResonance);
     cutoff.follow = false;
-    cutoff.place = [bus](bool) {
-        const BusSettings b = bus();
+    cutoff.place = [&ctx, bus, rate](bool played) {
+        const BusSettings b = played ? bus() : busOf(ctx.model.setParams());
         const double hz = std::clamp(b.cutoffHz, 20.0, 20000.0);
-        return visage::Point{kBusFreq.unit(static_cast<float>(hz)), busUnit(busGainDb(b, hz, kBusRate, true))};
+        return visage::Point{kBusFreq.unit(static_cast<float>(hz)), busUnit(busGainDb(b, hz, rate(), true))};
     };
     g.addHandle(std::move(cutoff));
-    // Each shelf at its corner, at the level of its plateau (with Glue's make-up, which lifts the whole curve).
+    // Each shelf at its corner, at the level of its plateau (with Glue's and Drive's make-up, which lift the whole
+    // curve).
     const auto shelf = [&ctx, bus](const char* name, ParamId hzId, ParamId dbId) {
         auto h = hba::kit::handle(ctx.model, name, hzId, dbId);
-        const auto makeup = [bus] {
-            const BusSettings b = bus();
-            return b.glue > 0.0 ? static_cast<float>(kit::glueMakeupDb(b.glue)) : 0.0f;
-        };
+        const auto makeup = [bus] { return static_cast<float>(busLiftDb(bus())); };
         h.place = [&ctx, hzId, dbId, makeup](bool) {
             return visage::Point{kBusFreq.unit(ctx.model.get(hzId)),
                                  busUnit(static_cast<double>(ctx.model.get(dbId) + makeup()))};
@@ -422,12 +445,14 @@ Graph& busGraph(Page& p, Context& ctx) {
     };
     g.addHandle(shelf("Low shelf", ParamId::eqLowHz, ParamId::eqLowDb));
     g.addHandle(shelf("High shelf", ParamId::eqHighHz, ParamId::eqHighDb));
-    g.describe = [bus](visage::Point u) {
+    g.describe = [bus, rate](visage::Point u) {
         const BusSettings b = bus();
+        const double busRate = rate();
         const double hz = static_cast<double>(kBusFreq.value(std::clamp(u.x, 0.0f, 1.0f)));
         char out[128];
         std::snprintf(out, sizeof out, "%s  \xc2\xb7  through the filter %s, the rest %s", hzText(hz).c_str(),
-                      dbText(busGainDb(b, hz, kBusRate, true)).c_str(), dbText(busGainDb(b, hz, kBusRate, false)).c_str());
+                      dbText(busGainDb(b, hz, busRate, true)).c_str(),
+                      dbText(busGainDb(b, hz, busRate, false)).c_str());
         return std::string(out);
     };
     return g;
@@ -508,14 +533,21 @@ std::unique_ptr<hba::kit::PageOf<Context>> makeBusPage(Context& ctx) {
     p.tokens(ParamId::busFilter, "FILTER", 11.5f, 11.0f);
     addKitTabs(p, ctx);
     busGraph(p, ctx);
-    p.valueAt(ParamId::busCutoff, "CUTOFF", 0, 0);
-    p.valueAt(ParamId::busResonance, "RESONANCE", 1, 0);
-    p.valueAt(ParamId::busDrive, "DRIVE", 0, 1);
-    p.valueAt(ParamId::busGlue, "GLUE", 1, 1);
-    p.valueAt(ParamId::busPump, "PUMP", 0, 2);
-    p.valueAt(ParamId::eqLowDb, "LOW", 0, 3);
-    p.valueAt(ParamId::eqHighDb, "HIGH", 1, 3);
-    p.valueAt(ParamId::auditionGain, "KIT LEVEL", 1, 2);
+    // Five rows, as on a voice's page: each shelf's column holds its level over its corner.
+    const float col0 = kRightX, col1 = kRightX + kValueW + kValueGap;
+    const auto at = [&p](ParamId id, const char* label, float x, int row) {
+        p.value(id, label, x, 8.0f + 52.0f * static_cast<float>(row));
+    };
+    at(ParamId::busCutoff, "CUTOFF", col0, 0);
+    at(ParamId::busDrive, "DRIVE", col0, 1);
+    at(ParamId::busPump, "PUMP", col0, 2);
+    at(ParamId::eqLowDb, "LOW", col0, 3);
+    at(ParamId::eqLowHz, "LOW FREQ", col0, 4);
+    at(ParamId::busResonance, "RESONANCE", col1, 0);
+    at(ParamId::busGlue, "GLUE", col1, 1);
+    at(ParamId::auditionGain, "KIT LEVEL", col1, 2);
+    at(ParamId::eqHighDb, "HIGH", col1, 3);
+    at(ParamId::eqHighHz, "HIGH FREQ", col1, 4);
     return page;
 }
 

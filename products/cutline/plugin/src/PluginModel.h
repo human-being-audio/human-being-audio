@@ -64,6 +64,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot) override;
     RenderRequest renderRequest() const;
+    double sampleRate() const override;
     int exportScene() const;
 
     ui::Visuals visuals_{};

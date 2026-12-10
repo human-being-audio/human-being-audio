@@ -17,6 +17,7 @@
 #include "played.h"
 
 #include "cl/hits.h"
+#include "cl/pad_programs.h"
 #include "cl/render.h"
 #include "cl/vary.h"
 
@@ -441,6 +442,9 @@ void Grid::drawDrumSteps(visage::Canvas& canvas) {
         view.bar[0] = grid::resolveFillView(groove, scene, p.density, p.dynamics, p.velocity);
     } else {
         view = grid::resolveView(groove, scene, p.density, p.dynamics, liveFillBar, p.velocity);
+        if (liveFillBar >= 0 && v.position.fillPad) // the Fill pad's ratchets and crescendo, as the engine plays them
+            pads::shapeFill(view.bar[static_cast<std::size_t>(liveFillBar)], fillWindowStart(pattern.fill),
+                            v.position.padX, v.position.padY);
     }
     const HitTiming timing = grid::tickTimingAtRate(p.swing, v.bpm, p.rate);
     std::array<grid::BarTicks, kMaxPatternBars> ticks{};

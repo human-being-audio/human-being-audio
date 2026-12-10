@@ -26,7 +26,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   continuum: [1],
   coriolis: [1, 74],
   crestline: [1, 74],
-  cutline: [64],
+  cutline: [1, 64],
   datum: [],
   diptych: [1, 74],
   halide: [1, 64, 74],

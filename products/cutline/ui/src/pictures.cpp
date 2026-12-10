@@ -587,6 +587,10 @@ class PlayPad final : public Picture {
                 setOnce(ParamId::padHold, ctx_.model.get(ParamId::padHold) < 0.5f ? 1.0f : 0.0f);
             return true;
         }
+        const bool arrow = code == visage::KeyCode::Left || code == visage::KeyCode::Right ||
+                           code == visage::KeyCode::Up || code == visage::KeyCode::Down;
+        if (arrow && pressing_)
+            return true; // the pointer holds the puck: its drag is the one gesture
         const float step = key.isShiftDown() ? 0.01f : 0.05f;
         const auto nudge = [&](ParamId id, float by) {
             focusCue_.keyboardUsed();

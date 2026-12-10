@@ -373,7 +373,7 @@ TEST_CASE("The bus filter closes on the voices sent to it, and only on them", "[
     CHECK(render(300.0, 0) == Catch::Approx(render(20000.0, 0)).margin(0.01));
 }
 
-TEST_CASE("The bus plays a quiet sine as the Bus page draws it", "[kit][bus][truth]") {
+TEST_CASE("The bus plays a quiet sine as the Bus page draws it, at 48 and 96 kHz", "[kit][bus][truth]") {
     // A sine voice (Oscillator, no wave, FM, click or sweep) through the bus as set, against the same voice through a
     // flat bus with the filter not taken: the gain at its pitch is what busGainDb (the picture) says, within 0.5 dB
     // where the picture shows it above -30 dB.
@@ -388,14 +388,15 @@ TEST_CASE("The bus plays a quiet sine as the Bus page draws it", "[kit][bus][tru
         v.filter = filtered;
         return v;
     };
-    const auto played = [](const BusSettings& bus, const kit::Voice& v) {
+    const auto played = [](const BusSettings& bus, const kit::Voice& v, double rate) {
         DrumKit kit;
-        kit.prepare(kSr);
-        std::vector<float> l(36000), r(36000);
+        kit.prepare(rate);
+        const auto n = static_cast<std::size_t>(0.75 * rate);
+        std::vector<float> l(n), r(n);
         kit.trigger(6, v, 1.0);
-        kit.render(bus, 1.0, l.data(), r.data(), static_cast<int>(l.size()));
-        const std::size_t from = 12000, count = 24000;
-        return std::abs(hba::dsp::probe::spectrumAt(l.data() + from, count, v.pitchHz, kSr));
+        kit.render(bus, 1.0, l.data(), r.data(), static_cast<int>(n));
+        const std::size_t from = n / 3, count = n - from;
+        return std::abs(hba::dsp::probe::spectrumAt(l.data() + from, count, v.pitchHz, rate));
     };
     BusSettings flat;
     flat.glue = 0.0;
@@ -414,16 +415,125 @@ TEST_CASE("The bus plays a quiet sine as the Bus page draws it", "[kit][bus][tru
     shelves.highHz = 5000.0;
     shelves.highDb = -8.0;
     cases.push_back(shelves);
-    for (const BusSettings& bus : cases)
-        for (const double hz : {60.0, 150.0, 400.0, 900.0, 2200.0, 6000.0}) {
-            const double drawn = busGainDb(bus, hz, kSr, true);
-            if (drawn < -30.0)
-                continue;
-            const double heard = db(played(bus, sine(hz, true)) / played(flat, sine(hz, false)));
-            INFO("filter " << static_cast<int>(bus.filter) << " at " << hz << " Hz: drawn " << drawn << " dB, heard "
-                           << heard << " dB");
-            CHECK(heard == Catch::Approx(drawn).margin(0.5));
+    BusSettings driven = flat;
+    driven.drive = 0.6;
+    cases.push_back(driven);
+    for (const double rate : {kSr, 96000.0})
+        for (const BusSettings& bus : cases)
+            for (const double hz : {60.0, 150.0, 400.0, 900.0, 2200.0, 6000.0}) {
+                const double drawn = busGainDb(bus, hz, rate, true);
+                if (drawn < -30.0)
+                    continue;
+                const double heard = db(played(bus, sine(hz, true), rate) / played(flat, sine(hz, false), rate));
+                INFO("filter " << static_cast<int>(bus.filter) << ", drive " << bus.drive << " at " << hz << " Hz, "
+                               << rate << " Hz: drawn " << drawn << " dB, heard " << heard << " dB");
+                CHECK(heard == Catch::Approx(drawn).margin(0.5));
+            }
+}
+
+TEST_CASE("Drive keeps the kit's loudness: a hit at the reference level keeps its level", "[kit][bus]") {
+    for (const double drive : {0.25, 0.5, 1.0}) {
+        const double g = kit::driveGain(drive), m = kit::driveMakeup(drive);
+        INFO("Drive " << drive);
+        CHECK(std::tanh(g * kit::kDriveReference) * m == Catch::Approx(kit::kDriveReference).epsilon(1.0e-9));
+        CHECK(g * m >= 1.0); // quieter hits come up, never down
+    }
+}
+
+TEST_CASE("Every voice plays at the same level at 48 and 96 kHz", "[kit][rate]") {
+    // Energy below 16 kHz, so what only the higher rate can carry is left out.
+    const auto heard = [](const kit::Voice& v, double rate) {
+        const HitRender h = renderHit(v, 1.0, rate, 0.8);
+        const auto c = hba::dsp::SvfCoefs::make(16000.0, 0.7071, rate);
+        hba::dsp::SvfState a, b;
+        double e = 0.0;
+        for (std::size_t i = 0; i < h.left.size(); ++i) {
+            const double x = b.lowpass(c, a.lowpass(c, 0.5 * (h.left[i] + h.right[i])));
+            e += x * x;
         }
+        return 10.0 * std::log10(std::max(e / rate, 1.0e-24));
+    };
+    std::vector<kit::Voice> voices(kit::kDefaultKit.begin(), kit::kDefaultKit.end());
+    kit::Voice clicked = pureOscillator(60.0);
+    clicked.toneB = 1.0; // all click
+    voices.push_back(clicked);
+    kit::Voice snapped = kit::kDefaultKit[1];
+    snapped.toneB = 1.0; // all snap
+    voices.push_back(snapped);
+    for (std::size_t i = 0; i < voices.size(); ++i) {
+        const double at48 = heard(voices[i], 48000.0), at96 = heard(voices[i], 96000.0);
+        INFO("voice " << i << " (" << kit::kEngineNames[static_cast<std::size_t>(voices[i].engine)] << "): 48 kHz "
+                      << at48 << " dB, 96 kHz " << at96 << " dB");
+        CHECK(at96 == Catch::Approx(at48).margin(1.0));
+    }
+}
+
+TEST_CASE("The first hit after the kit is prepared plays at its level", "[kit][bus]") {
+    DrumKit kit;
+    kit.prepare(kSr);
+    BusSettings bus;
+    std::vector<float> l(24000), r(24000);
+    const auto peak = [&] {
+        std::fill(l.begin(), l.end(), 0.0f);
+        std::fill(r.begin(), r.end(), 0.0f);
+        kit::Voice kick = kit::kDefaultKit[0];
+        kick.toneB = 0.0; // no click: its noise is drawn afresh for every hit
+        kit.trigger(0, kick, 1.0);
+        kit.render(bus, 0.5, l.data(), r.data(), static_cast<int>(l.size()));
+        return db(
+            *std::max_element(l.begin(), l.begin() + 480, [](float a, float b) { return std::abs(a) < std::abs(b); }));
+    };
+    const double first = peak();
+    for (int i = 0; i < 4; ++i) { // two seconds of silence, so the second hit starts as the first did
+        std::vector<float> sl(24000), sr(24000);
+        kit.render(bus, 0.5, sl.data(), sr.data(), 24000);
+    }
+    const double second = peak();
+    INFO("the first 10 ms peak: first hit " << first << " dB, a later one " << second << " dB");
+    CHECK(first == Catch::Approx(second).margin(0.1));
+}
+
+TEST_CASE("A short clap plays every burst and its tail", "[kit]") {
+    kit::Voice v = kit::kDefaultKit[3];
+    v.decayMs = 40.0;
+    v.character = 1.0; // the widest spacing
+    v.toneA = 1.0;     // six bursts
+    const double tail = kit::clapTailStart(v);
+    const auto x = hit(v, kit::tailSeconds(v) + 0.05);
+    const auto at = [&](double s, double len) {
+        const auto i = static_cast<std::size_t>(s * kSr);
+        return db(rms(x, i, i + static_cast<std::size_t>(len * kSr)));
+    };
+    const double burst = at(0.0, 0.004);
+    INFO("the first burst " << burst << " dB, the last " << at(tail, 0.004) << " dB, the tail at +20 ms "
+                            << at(tail + 0.02, 0.005) << " dB");
+    CHECK(at(tail, 0.004) > burst - 6.0);
+    CHECK(at(tail + 0.02, 0.005) > burst - 30.0);
+}
+
+TEST_CASE("A ringing bus filter fades out when its voices stop, not on a sample", "[kit][bus]") {
+    DrumKit kit;
+    kit.prepare(kSr);
+    BusSettings bus;
+    bus.glue = 0.0;
+    bus.cutoffHz = 400.0;
+    bus.resonance = 1.0; // self-oscillating
+    kit::Voice v = kit::kDefaultKit[4];
+    v.decayMs = 20.0;
+    std::vector<float> l(96000), r(96000);
+    kit.trigger(4, v, 1.0);
+    kit.render(bus, 1.0, l.data(), r.data(), static_cast<int>(l.size()));
+    std::size_t last = 0;
+    for (std::size_t i = 0; i < l.size(); ++i)
+        if (l[i] != 0.0f)
+            last = i;
+    REQUIRE(last > 0);
+    REQUIRE(last + 1 < l.size()); // it does stop
+    const double ring =
+        db(rms(l, last - static_cast<std::size_t>(0.2 * kSr), last - static_cast<std::size_t>(0.1 * kSr)));
+    const double end = db(std::abs(l[last]));
+    INFO("the ring " << ring << " dB, its last sample " << end << " dB");
+    CHECK(end < ring - 50.0);
 }
 
 TEST_CASE("A route from Velocity, Random or the mod wheel moves the hit it plays", "[kit][modulation]") {

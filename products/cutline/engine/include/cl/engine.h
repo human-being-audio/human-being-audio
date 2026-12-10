@@ -41,6 +41,9 @@ struct PlayPosition {
     float swing = 0.0f;     // the Swing the playing bar plays with (latched at the bar's first hit)
     float rate = 1.0f;      // pattern beats per host beat: Rate, times the Rate pad while it is engaged
     float beatInBar = 0.0f; // 0..4 on the pattern's clock, at the start of the last block
+    // The Fill pad while it is held: its X and Y shape the live fill's hits (pads::shapeFill), as the grid draws them.
+    bool fillPad = false;
+    float padX = 0.5f, padY = 0.5f;
 };
 
 class Engine {

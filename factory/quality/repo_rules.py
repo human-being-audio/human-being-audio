@@ -474,7 +474,8 @@ _SINK_HANDLER = re.compile(r"\bvoid\s+(onModWheel|onSustain|onTimbre)\s*\([^)]*\
                            r"(?:override\s*)?(?:final\s*)?\{(.*?)\}", re.S)
 _SINK_CC = {"onModWheel": 1, "onSustain": 64, "onTimbre": 74}
 _SUSTAIN_TEST = re.compile(r"\bisSustainPedal(?:On|Off)?\s*\(")
-_CONTROLLER_TEST = re.compile(r"\bgetControllerNumber\s*\(\s*\)\s*==\s*(\d+)")
+_CONTROLLER_TEST = re.compile(
+    r"\bgetControllerNumber\s*\(\s*\)\s*==\s*(\d+)|\bisControllerOfType\s*\(\s*(\d+)\s*\)")
 # Never learned whatever a product does with them (hba::core::MidiLearn::whyNot).
 _NEVER_LEARNED = {0, 6, 32, 38, *range(96, 102), *range(120, 128)}
 
@@ -482,8 +483,8 @@ _NEVER_LEARNED = {0, 6, 32, 38, *range(96, 102), *range(120, 128)}
 def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """Products whose MIDI learn reserves other controllers than their processor plays: the hba::core constants in
     the `learn_` member against the MidiExpressionParser sink's handlers with a body (onModWheel CC 1, onSustain
-    CC 64, onTimbre CC 74, noexcept or not), sustain-pedal tests and getControllerNumber() == N in the plug-in's
-    sources and its core."""
+    CC 64, onTimbre CC 74, noexcept or not), sustain-pedal tests, getControllerNumber() == N and
+    isControllerOfType(N) in the plug-in's sources and its core."""
     constants = {name: int(cc) for name, cc in
                  _RESERVED_CONSTANT.findall(strip_c((root / MIDI_LEARN_CORE).read_text(encoding="utf-8")))}
     gaps: list[str] = []
@@ -506,8 +507,10 @@ def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: P
                     played.setdefault(_SINK_CC[handler], f"{path} {handler}")
             if _SUSTAIN_TEST.search(code):
                 played.setdefault(64, f"{path} sustain pedal")
-            for cc in _CONTROLLER_TEST.findall(code):
-                played.setdefault(int(cc), f"{path} getControllerNumber() == {cc}")
+            for number, of_type in _CONTROLLER_TEST.findall(code):
+                cc = number or of_type
+                played.setdefault(int(cc), f"{path} getControllerNumber() == {cc}" if number
+                                  else f"{path} isControllerOfType({cc})")
         if reserved is None:
             gaps.append(f"{slug}: no `hba::host::MidiLearn learn_{{*this, {{...}}}}` member in its plug-in sources")
             continue

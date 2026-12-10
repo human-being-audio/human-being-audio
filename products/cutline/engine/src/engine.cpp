@@ -935,6 +935,9 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
         }
         pos.rate = static_cast<float>(part.rate);
         pos.beatInBar = static_cast<float>(inBar);
+        pos.fillPad = part.padOn && part.isDrum && part.program == PadProgram::fill;
+        pos.padX = part.padX;
+        pos.padY = part.padY;
     };
 
     if (!transport.playing) {
@@ -1118,6 +1121,11 @@ void Engine::Impl::releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING
             outMidi.pushCritical(MidiEvent::noteOff(0, 1, strike.note));
         strike = {};
     }
+    // Notes played in while bypassed are not played when Cutline comes back, and no key rolls on.
+    keyEventCount = 0;
+    for (auto& r : rollKeys)
+        r.note = -1;
+    kitHitCount = 0;
     wasPlaying = false; // the next block is a fresh start, not the continuation of the bypassed one
 }
 
@@ -1344,8 +1352,16 @@ void Engine::inputNoteOn(int midiNote, int velocity, double ppq, int offset) noe
 }
 
 void Engine::inputNoteOff(int midiNote, double ppq, int offset) noexcept HBA_NONBLOCKING {
-    if (impl_->keyEventCount < kMaxKeyEvents)
+    if (impl_->keyEventCount < kMaxKeyEvents) {
         impl_->keyEvents[static_cast<std::size_t>(impl_->keyEventCount++)] = {midiNote, 0, offset};
+    } else { // a full block still ends the key: its queued note-ons become note-offs, and its roll stops
+        for (int i = 0; i < impl_->keyEventCount; ++i)
+            if (impl_->keyEvents[static_cast<std::size_t>(i)].note == midiNote)
+                impl_->keyEvents[static_cast<std::size_t>(i)].velocity = 0;
+        for (auto& r : impl_->rollKeys)
+            if (r.note == midiNote)
+                r.note = -1;
+    }
     if (midiNote >= 60 && midiNote < 60 + kPerfPadCount) {
         const int p = midiNote - 60;
         impl_->midiPadHeld = static_cast<std::uint8_t>(impl_->midiPadHeld & ~(1u << static_cast<unsigned>(p)));
@@ -1387,6 +1403,7 @@ void Engine::inputAllNotesOff() noexcept HBA_NONBLOCKING {
     impl_->midiPadHeld = 0;
     impl_->lastMidiPadProg = -1;
     impl_->sustainDown = false;
+    impl_->keyEventCount = 0; // a note-on earlier in the block would start a roll nothing ends
     for (auto& r : impl_->rollKeys)
         r.note = -1;
 }

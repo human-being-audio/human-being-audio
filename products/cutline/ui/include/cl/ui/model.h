@@ -32,6 +32,7 @@ namespace cl::ui {
 // (hba/dsp/hit_grid.h): the Kit page's heat map.
 struct HitPicture {
     std::uint64_t key = 0;
+    int lane = -1;             // the lane whose page asked for it
     float seconds = 0.0f;      // the time it is measured over, from the strike
     hba::dsp::hit::Cells db{}; // each cell's level re the loudest
 };
@@ -185,8 +186,13 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
 
     // `voice`'s hit over `seconds`, rendered and measured off the message thread: the newest finished, which is an
     // earlier setting's until this one is done (its key says which), or null before the first.
-    std::shared_ptr<const HitPicture> hitPicture(const kit::Voice& voice, float seconds) const;
+    std::shared_ptr<const HitPicture> hitPicture(const kit::Voice& voice, float seconds, int lane) const;
     static std::uint64_t hitKey(const kit::Voice& voice, float seconds);
+    // The next hit of `lane` as the engine will play it, at full velocity: the values as set, moved by the routes
+    // with the macros, the modulators and the controllers where they are now, and Random at its centre.
+    kit::Voice hitVoice(int lane) const;
+    // The rate the kit plays at, which the Bus page draws at.
+    virtual double sampleRate() const { return 48000.0; }
 
     float reportedSource(int s) const { return visuals().source[static_cast<std::size_t>(s)]; }
     float reportedPlayed(ParamId id) const { return visuals().played[static_cast<std::size_t>(id)]; }
@@ -197,6 +203,7 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     Params playedParams() const;
     // The routes applied to the values as set, at the host position `ppq`, with the modulators where they are there.
     Params paramsAt(double ppq) const;
+    void readAt(double ppq, ModReading& reading) const;
     Params setParams() const;
     virtual ModRoutes routes() const;
     virtual MotionCurves motionCurves() const;
@@ -214,6 +221,7 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
         double ppq = 0.0;
         Params set{};
         Params played{};
+        ModSourceValues sources{};
     };
     // Sets every voice value that differs from `target` as one undo step.
     void writeKit(const Params& target);

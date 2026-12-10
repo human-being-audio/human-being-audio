@@ -316,6 +316,41 @@ TEST_CASE("Roll rolls the Keys lane at the key's rate while held, and stops on i
     CHECK(keys::rollBeats(64) == Catch::Approx(0.25));
 }
 
+TEST_CASE("A Roll key's note-off ends its roll even when the block's notes overflow", "[engine][keys]") {
+    std::vector<KeyNote> notes{{0, 0, 64, 100}};
+    for (int i = 0; i < 70; ++i)
+        notes.push_back({50, i, 30, 100});
+    notes.push_back({50, 100, 64, 0});
+    notes.push_back({60, 0, 30, 0});
+    const auto hits = onsets(keysRender(KeysMode::roll, 4, notes, 200));
+    REQUIRE(!hits.empty());
+    CHECK(hits.back() < 62 * kBlock);
+}
+
+TEST_CASE("Notes played in while bypassed do not sound when Cutline comes back", "[engine][keys]") {
+    Engine eng;
+    eng.prepare(kSr, kBlock);
+    Params p;
+    p[ParamId::audition] = 1.0f;
+    p[ParamId::keysMode] = static_cast<float>(KeysMode::roll);
+    p[ParamId::keysLane] = 4.0f;
+    GrooveBank silent;
+    silent.scenes[0] = Pattern{};
+    eng.setGroove(GrooveState(silent));
+    MidiEventBuffer midi;
+    eng.inputNoteOn(64, 100, 0.0, 0);
+    eng.inputNoteOn(36, 100, 0.0, 10);
+    eng.releaseAll(midi); // a bypassed block
+    std::vector<float> l(kBlock), r(kBlock);
+    double peak = 0.0;
+    for (int b = 0; b < 100; ++b) {
+        eng.process(p, {kBpm, 0.0, false}, midi, l.data(), r.data(), kBlock);
+        for (const float x : l)
+            peak = std::max(peak, static_cast<double>(std::abs(x)));
+    }
+    CHECK(peak == 0.0);
+}
+
 TEST_CASE("Flam plays a softer grace hit, then the hit at the key's spacing", "[engine][keys]") {
     // The grace alone is the Keys lane as set at 55% of the velocity; the flam plays exactly that until its second hit.
     const int grace = static_cast<int>(std::lround(120 * keys::kFlamGrace));

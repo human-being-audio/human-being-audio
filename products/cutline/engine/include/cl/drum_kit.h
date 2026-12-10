@@ -40,6 +40,9 @@ class DrumVoice {
     void start(const kit::Voice& v, double velocity, double sampleRate, std::uint32_t seed) noexcept HBA_NONBLOCKING {
         voice_ = v;
         fs_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
+        // White noise through a band of fixed width loses power as the rate rises; this keeps the audible band where
+        // it was voiced, at 48 kHz.
+        noiseScale_ = std::sqrt(fs_ / 48000.0);
         active_ = true;
         n_ = 0;
         fade_ = 1.0;
@@ -110,7 +113,8 @@ class DrumVoice {
         const double g = gain_ * fade_ * rise;
         l += left * g * panL_;
         r += right * g * panR_;
-        env_ *= envCoef_;
+        if (voice_.engine != kit::Engine::clap || t >= tailStart_) // a clap's decay counts from its tail
+            env_ *= envCoef_;
         fall_ *= fallCoef_;
         fade_ *= fadeCoef_;
         ++n_;
@@ -174,7 +178,7 @@ class DrumVoice {
         fmEnv_ *= fmCoef_;
         double out = y * env_;
         if (click_ > 0.0 && clickEnv_ > kSilent) {
-            out += 1.6 * click_ * clickEnv_ * svfA_.highpass(clickCoefs_, noise_.nextBipolar());
+            out += 1.6 * click_ * clickEnv_ * svfA_.highpass(clickCoefs_, noise_.nextBipolar() * noiseScale_);
             clickEnv_ *= clickCoef_;
         }
         return out;
@@ -271,7 +275,7 @@ class DrumVoice {
         const double snap = voice_.toneB;
         const double white = noise_.nextBipolar();
         const double n = svfA_.bandpass(bandCoefs_, white) * bandNorm_ * env_ * (1.0 - 0.6 * snap);
-        const double crack = svfB_.highpass(snapCoefs_, white) * snapEnv_ * snap * 1.6;
+        const double crack = svfB_.highpass(snapCoefs_, white) * noiseScale_ * snapEnv_ * snap * 1.6;
         snapEnv_ *= snapCoef_;
         return body * 1.1 * tone + (1.0 - 0.7 * body) * (n + crack);
     }
@@ -300,7 +304,7 @@ class DrumVoice {
             metalPhase_[i] -= std::floor(metalPhase_[i]);
         }
         const double noiseMix = voice_.toneB;
-        const double x = (1.0 - 0.6 * noiseMix) * sum / 6.0 + noiseMix * 0.9 * noise_.nextBipolar();
+        const double x = (1.0 - 0.6 * noiseMix) * sum / 6.0 + noiseMix * 0.9 * noise_.nextBipolar() * noiseScale_;
         const double band = svfA_.bandpass(bandCoefs_, x) * std::sqrt(kit::metalQ(voice_.toneA));
         return svfB_.highpass(highCoefs_, band) * env_;
     }
@@ -330,8 +334,8 @@ class DrumVoice {
             const double since = t - tailStart_;
             e = 0.35 * std::exp(-since / kit::kClapBurstTau) + 0.65 * std::exp(-since / kit::decayTau(voice_.decayMs));
         }
-        const double a = svfA_.bandpass(bandCoefs_, noise_.nextBipolar());
-        const double b = svfB_.bandpass(bandCoefs_, noise2_.nextBipolar());
+        const double a = svfA_.bandpass(bandCoefs_, noise_.nextBipolar() * noiseScale_);
+        const double b = svfB_.bandpass(bandCoefs_, noise2_.nextBipolar() * noiseScale_);
         const double w = 0.5 * voice_.toneB;
         const double mid = 2.2 * e;
         // Bursts alternate sides by Width; the tail is two noises, decorrelated by Width.
@@ -359,7 +363,7 @@ class DrumVoice {
 
     // Oscillator
     double phase_ = 0.0, fmPhase_ = 0.0, drive_ = 1.0, driveNorm_ = 1.0, fmIndex_ = 0.0, fmEnv_ = 0.0, fmCoef_ = 0.0;
-    double click_ = 0.0, clickEnv_ = 0.0, clickCoef_ = 0.0;
+    double click_ = 0.0, clickEnv_ = 0.0, clickCoef_ = 0.0, noiseScale_ = 1.0;
     hba::dsp::SvfCoefs clickCoefs_{}, snapCoefs_{};
     hba::dsp::Adaa1<hba::dsp::TanhShaper> shaper_{};
     // Resonator
@@ -424,6 +428,14 @@ constexpr hba::dsp::FilterModel busFilterModel(kit::BusFilter f) noexcept {
 // A quiet sine's gain through the bus at `hz`, Drive and Pump at rest and under Glue's threshold: the filter when
 // `filtered` (a voice with Filter on), Glue's make-up, then the two shelves; from the coefficients the bus runs. The
 // Bus page draws it.
+// What Glue's and Drive's make-up add to a quiet sine at every frequency (dB).
+inline double busLiftDb(const BusSettings& bus) {
+    double lift = bus.glue > 0.0 ? kit::glueMakeupDb(bus.glue) : 0.0;
+    if (bus.drive > 0.0) // a quiet sine meets tanh where it is straight: the drive's gain times its make-up
+        lift += 20.0 * std::log10(kit::driveGain(bus.drive) * kit::driveMakeup(bus.drive));
+    return lift;
+}
+
 inline double busGainDb(const BusSettings& bus, double hz, double sampleRate, bool filtered) {
     std::complex<double> h{1.0, 0.0};
     if (filtered) {
@@ -444,8 +456,10 @@ inline double busGainDb(const BusSettings& bus, double hz, double sampleRate, bo
     if (bus.highDb != 0.0)
         h *= biquad(hba::dsp::BiquadCoefs::highShelf(std::min(bus.highHz, 0.45 * sampleRate), 0.9, bus.highDb,
                                                      sampleRate));
-    const double makeup = bus.glue > 0.0 ? kit::glueMakeupDb(bus.glue) : 0.0;
-    return 20.0 * std::log10(std::max(std::abs(h), 1.0e-12)) + makeup;
+    if (bus.drive > 0.0) // the drive's first-order antialiasing, which where tanh is straight averages each sample
+                         // with the one before
+        h *= 0.5 * (1.0 + z1);
+    return 20.0 * std::log10(std::max(std::abs(h), 1.0e-12)) + busLiftDb(bus);
 }
 
 // The eight lanes' voices and the bus. Each lane has two voice slots, so a retrigger fades the ringing hit under the
@@ -457,6 +471,7 @@ class DrumKit {
     static constexpr int kKick = 0;
     // The bus (the filter, the shelves) runs on this long after the last voice ends, so nothing it rings is cut.
     static constexpr double kBusRingSeconds = 0.5;
+    static constexpr double kFilterFadeSeconds = 0.03;
 
     // Allocates (the comb filter's delay line): off the audio thread.
     void prepare(double sampleRate) {
@@ -468,6 +483,7 @@ class DrumKit {
         glueAttack_ = std::exp(-1.0 / (0.010 * fs_));
         glueRelease_ = std::exp(-1.0 / (0.120 * fs_));
         gainCoef_ = std::exp(-1.0 / (0.010 * fs_));
+        glideCoef_ = std::exp(-1.0 / (0.001 * fs_));
         reset();
     }
 
@@ -486,6 +502,7 @@ class DrumKit {
         kickVelocity_ = 0.0;
         cutoff_ = -1.0;
         gain_ = 0.0;
+        duck_ = filterFade_ = 1.0;
         seed_ = 0x2545F491u;
     }
 
@@ -528,16 +545,22 @@ class DrumKit {
         }
         setBus(bus);
         const double driveG = kit::driveGain(bus.drive);
-        const double driveNorm = 1.0 / driveG;
+        const double driveNorm = kit::driveMakeup(bus.drive);
         const double threshold = std::pow(10.0, kit::glueThresholdDb(bus.glue) / 20.0);
         const double ratio = kit::glueRatio(bus.glue);
         const double makeup = std::pow(10.0, kit::glueMakeupDb(bus.glue) / 20.0);
         const double step = 1.0 / fs_;
+        // Silent, the level moves at once: nothing plays to glide, and the next hit comes in at its own level.
+        if (quiet_ <= 0)
+            gain_ = gain;
         if (!active() && quiet_ <= 0)
             return;
         for (int i = 0; i < numSamples; ++i) {
             double fl = 0.0, fr = 0.0, dl = 0.0, dr = 0.0;
-            const double duck = kit::pumpGain(bus.pump, sinceKick_, kickVelocity_);
+            // The duck glides over a millisecond, into the kick's hit and out of a retrigger, so no tail is cut.
+            const double duckTarget = kit::pumpGain(bus.pump, sinceKick_, kickVelocity_);
+            duck_ = duckTarget + (duck_ - duckTarget) * glideCoef_;
+            const double duck = duck_;
             bool sounding = false, filtering = false;
             for (int lane = 0; lane < kit::kVoiceCount; ++lane) {
                 double l = 0.0, r = 0.0, lf = 0.0, rf = 0.0;
@@ -574,8 +597,13 @@ class DrumKit {
                     spec_.cutoffHz = cutoff_;
                     coefs_.set(spec_, rate_);
                 }
-                l += filterL_.process(coefs_, fl, -1.0);
-                r += filterR_.process(coefs_, fr, 1.0);
+                // Over the ring's last 30 ms its output fades out, so a resonance still singing is not cut dead.
+                const double fadeTarget = std::min(1.0, static_cast<double>(filterQuiet_) / (kFilterFadeSeconds * fs_));
+                // Down it follows the ramp to zero exactly; back up (a voice sent while it fades) it glides.
+                filterFade_ =
+                    fadeTarget <= filterFade_ ? fadeTarget : fadeTarget + (filterFade_ - fadeTarget) * glideCoef_;
+                l += filterL_.process(coefs_, fl, -1.0) * filterFade_;
+                r += filterR_.process(coefs_, fr, 1.0) * filterFade_;
             }
             if (bus.drive > 0.0) {
                 l = driveL_.process(driveG * l) * driveNorm;
@@ -647,6 +675,7 @@ class DrumKit {
     hba::dsp::Filter filterL_{}, filterR_{};
     double cutoff_ = -1.0, cutoffTarget_ = 20000.0, smoothCoef_ = 0.99;
     int quiet_ = 0, filterQuiet_ = 0;
+    double filterFade_ = 1.0, duck_ = 1.0, glideCoef_ = 0.98;
     double gain_ = 0.0, gainCoef_ = 0.99;
     hba::dsp::Adaa1<hba::dsp::TanhShaper> driveL_{}, driveR_{};
     double glueEnv_ = 0.0, glueAttack_ = 0.0, glueRelease_ = 0.0;

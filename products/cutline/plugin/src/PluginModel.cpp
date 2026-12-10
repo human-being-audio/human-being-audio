@@ -184,6 +184,11 @@ RenderRequest PluginModel::renderRequest() const {
     return request;
 }
 
+double PluginModel::sampleRate() const {
+    const double rate = processor_.engineSampleRate();
+    return rate > 8000.0 ? rate : 48000.0;
+}
+
 std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
     RenderRequest request = renderRequest();
     for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
