@@ -1976,18 +1976,17 @@ def ctest_parallel_hits(files: Iterable[str], root: Path = ROOT,
 
 
 # release.yml is edited by the owner only, and test_bundle.py holds bundle.yml's build steps to it.
-APT_STEP_ALLOWED = {".github/workflows/release.yml", ".github/workflows/bundle.yml"}
 _WORKFLOW_STEP = re.compile(r"^(\s*)- ")
 _APT_INSTALL = re.compile(r"\bapt-get\b|\bapt-install\.sh\b")
+_APT_GET = re.compile(r"\bapt-get\b")
 _STEP_TIMEOUT = re.compile(r"^\s*(?:- )?timeout-minutes:\s*\d")
 
 
-def apt_step_timeout_gaps(files: Iterable[str], root: Path = ROOT,
-                          allowed: Collection[str] = APT_STEP_ALLOWED) -> list[str]:
-    """Workflow steps that install with apt-get and set no `timeout-minutes` of their own."""
+def apt_step_timeout_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Workflow steps that install with apt and set no `timeout-minutes` of their own, or call apt-get themselves."""
     gaps: list[str] = []
     for path in sorted(files):
-        if not path.startswith(".github/workflows/") or not path.endswith((".yml", ".yaml")) or path in allowed:
+        if not path.startswith(".github/workflows/") or not path.endswith((".yml", ".yaml")):
             continue
         if not (root / path).is_file():
             continue
@@ -2007,6 +2006,8 @@ def apt_step_timeout_gaps(files: Iterable[str], root: Path = ROOT,
             body = [line for line in lines if not line.lstrip().startswith("#")]
             if any(_APT_INSTALL.search(line) for line in body) and not any(_STEP_TIMEOUT.match(line) for line in body):
                 gaps.append(f"{path}:{number}: {lines[0].strip()}")
+            if any(_APT_GET.search(line) for line in body):
+                gaps.append(f"{path}:{number}: {lines[0].strip()} calls apt-get itself")
     return gaps
 
 

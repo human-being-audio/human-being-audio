@@ -1588,8 +1588,9 @@ class AptStepTests(unittest.TestCase):
         if gaps:
             self.fail("A step that installs with apt-get takes half a minute, and one that hung on a mirror held a "
                       "pull request's checks to the job's 45-minute limit (2026-12-07). Give the step its own "
-                      "`timeout-minutes`, and in native.yml install with `bash cmake/apt-install.sh <packages>`, "
-                      "which cuts a hung apt-get off and tries again:\n" + "\n".join(gaps))
+                      "`timeout-minutes`, and install with `bash cmake/apt-install.sh <packages>` (or "
+                      "`xargs -a <list> bash cmake/apt-install.sh`), never apt-get itself: the script cuts a hung "
+                      "download off, and starts again from fresh package lists when an update leaves none:\n" + "\n".join(gaps))
 
     def test_apt_step_timeout_gaps_name_each_step(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1616,12 +1617,15 @@ class AptStepTests(unittest.TestCase):
                                            "        run: bash cmake/apt-install.sh clang-22\n"
                                            "      # apt-get is not run here\n"
                                            "      - run: cmake --preset ci\n",
-                ".github/workflows/release.yml": "    steps:\n      - run: sudo apt-get update\n",
+                ".github/workflows/release.yml": "    steps:\n      - timeout-minutes: 20\n"
+                                                 "        run: xargs -a cmake/p.txt bash cmake/apt-install.sh\n",
                 "cmake/a.yml": "    steps:\n      - run: sudo apt-get update\n",
             })
             self.assertEqual(repo_rules.apt_step_timeout_gaps(files, root), [
                 ".github/workflows/a.yml:10: - name: Install",
+                ".github/workflows/a.yml:10: - name: Install calls apt-get itself",
                 ".github/workflows/a.yml:14: - run: bash cmake/apt-install.sh clang-22",
+                ".github/workflows/a.yml:15: - name: Install in time calls apt-get itself",
             ])
 
 
