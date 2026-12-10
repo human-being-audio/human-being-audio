@@ -1108,11 +1108,12 @@ class StudioEngineeringRuleTests(unittest.TestCase):
     def test_every_product_saves_presets_the_shared_way(self):
         gaps = repo_rules.preset_save_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if gaps:
-            self.fail("Save presets the one shared way: `Presets::save(name, replace)` returns "
-                      "`hba::host::writeUserPreset(userDirectory(), ...)`, and `PluginModel::savePreset()` calls "
-                      "`saveDialog_.open(...)` on an `hba::host::PresetSaveDialog` member "
-                      "(`modules/plugin-host/include/hba/host/preset_save.h`); no FileChooser, no replaceWithText:\n"
-                      + "\n".join(gaps))
+            self.fail("Save presets the one shared way: `Presets` is `hba::host::StudioPresetBank<PresetTraits>` "
+                      "(`modules/plugin-host/include/hba/host/studio_preset_bank.h`) and `PluginModel` derives from "
+                      "`hba::host::StudioPluginModel` (`studio_plugin_model.h`), or, for a bank not yet on them, "
+                      "`Presets::save(name, replace)` returns `hba::host::writeUserPreset(userDirectory(), ...)` and "
+                      "`PluginModel::savePreset()` calls `saveDialog_.open(...)` on an `hba::host::PresetSaveDialog` "
+                      "member (`preset_save.h`); no FileChooser, no replaceWithText:\n" + "\n".join(gaps))
 
     def test_every_product_lists_its_factory_presets_as_programs(self):
         slugs = repo_rules.studio_products()
@@ -1301,10 +1302,15 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                 "products/a/plugin/src/Presets.cpp": "auto r = hba::host::writeUserPreset(dir, n, t, false);\n",
                 "products/a/plugin/src/PluginModel.h": "hba::host::PresetSaveDialog saveDialog_;\n",
                 "products/a/tests/plugin/Presets.cpp": "file.replaceWithText(text);\n",
+                "products/s/plugin/src/Presets.h": "using Presets = hba::host::StudioPresetBank<PresetTraits>;\n",
+                "products/s/plugin/src/Presets.cpp": "Preset PresetTraits::capture(const Stores& stores) {}\n",
+                "products/s/plugin/src/PluginModel.h":
+                    "class PluginModel final : public hba::host::StudioPluginModel<ui::Model, P, ParamId> {};\n",
+                "products/b/src/Presets.h": "// StudioPresetBank<PresetTraits>\n",
                 "products/b/src/Presets.cpp": "// writeUserPreset(\nfile.replaceWithText(text);\n",
-                "products/b/src/PluginModel.h": "std::unique_ptr<juce::FileChooser> chooser_;\n",
+                "products/b/src/PluginModel.h": "// StudioPluginModel<\nstd::unique_ptr<juce::FileChooser> chooser_;\n",
             })
-            self.assertEqual(repo_rules.preset_save_gaps(["a"], files, root), [])
+            self.assertEqual(repo_rules.preset_save_gaps(["a", "s"], files, root), [])
             gaps = repo_rules.preset_save_gaps(["b", "c"], files, root)
             self.assertEqual(len(gaps), 5)
             self.assertTrue(any("does not save through" in g for g in gaps))
