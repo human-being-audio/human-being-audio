@@ -87,7 +87,6 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
         if (isPartFocus(focus))
             part = focusRole(focus);
         changed();
-        StudioContext::focusChanged();
     }
 };
 

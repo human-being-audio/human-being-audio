@@ -61,8 +61,6 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
             return;
         tabs[i] = clamped;
         focus = f;
-        if (onFocusChanged)
-            onFocusChanged();
     }
 
     int sourcePage(int source) const override;

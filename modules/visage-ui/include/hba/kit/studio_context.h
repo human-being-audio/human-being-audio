@@ -75,7 +75,6 @@ template <class ModelT, DeckFocus F> struct StudioContext : Context {
     F beforeLibrary;
     int motionTab = 0;
     const int matrixTab;
-    std::function<void()> onFocusChanged;
 
     // The Motion tab of a source's own page: its modulator's, or matrixTab for a source that has none.
     virtual int sourcePage(int source) const = 0;
@@ -133,11 +132,8 @@ template <class ModelT, DeckFocus F> struct StudioContext : Context {
     }
 
   protected:
-    // After the focus or Motion's tab changes, before anything else hears of it.
-    virtual void focusChanged() {
-        if (onFocusChanged)
-            onFocusChanged();
-    }
+    // After the focus or Motion's tab changes: what a product keeps in step with the page shown.
+    virtual void focusChanged() {}
 };
 
 // A choice parameter's index, kept inside its choices.
