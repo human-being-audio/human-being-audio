@@ -9,7 +9,9 @@
 
 #include <hba/kit/graph.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -34,6 +36,20 @@ inline constexpr hba::kit::Axis kMapAxis{kMapLow, kMapHigh};
 // The echo picture: repeats down to -48 dB, as many as fit in its span.
 inline constexpr int kMaxRepeats = 16;
 inline constexpr float kRepeatFloorDb = -48.0f;
+
+// A centred sound of unit level through the echo (engine.cpp, echoSample): Ping-Pong sends the mono sum (L + R) /
+// sqrt 2 to the left only and crosses what goes round. The louder side of the first repeat per unit Echo, and of
+// the second per unit Echo times Feedback (before Echo Tilt): where the Echo and Feedback handles sit.
+inline double firstRepeatGain(double ping) noexcept {
+    const double p = std::clamp(ping, 0.0, 1.0);
+    return (1.0 - p) + p * std::sqrt(2.0);
+}
+inline double secondRepeatGain(double ping) noexcept {
+    const double p = std::clamp(ping, 0.0, 1.0);
+    const double l = firstRepeatGain(p);
+    const double r = 1.0 - p;
+    return std::max((1.0 - p) * l + p * r, (1.0 - p) * r + p * l);
+}
 
 using Curve = std::array<float, kCurvePoints>;
 

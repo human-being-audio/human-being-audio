@@ -261,7 +261,8 @@ TEST_CASE("Continuum on a mono track outputs stereo, with or without its sidecha
 TEST_CASE("The release's recall sessions open: 2.0's restores, 1.0.0's keeps what 2.0 kept", "[plugin][recall]") {
     // factory/release/fixtures: VST3 host sessions, as factory/release/verify_recall.py opens them in the installed
     // plug-in. continuum-1.0.0.vststate was saved by 1.0.0, whose engines 2.0 replaced: it opens with the parameters
-    // 2.0 kept (Morph among them) and drops the routes and sources that are gone.
+    // 2.0 kept (Morph among them) and drops the routes and sources that are gone. Its Feedback was Bloom, which 2.0
+    // does not make: that opens at Init's, with no route to it, while a 2.0 session keeps its Feedback.
     const juce::ScopedJuceInitialiser_GUI gui;
     const auto open = [](const char* name) {
         juce::MemoryBlock file;
@@ -282,15 +283,24 @@ TEST_CASE("The release's recall sessions open: 2.0's restores, 1.0.0's keeps wha
     CHECK(value(*now, "morph") == Catch::Approx(0.73f).margin(1e-6f));
     CHECK(value(*now, "echo") == Catch::Approx(0.62f).margin(1e-6f));
 
+    now->state.getParameter("feedback")->setValueNotifyingHost(0.5f);
+    juce::MemoryBlock saved;
+    now->getStateInformation(saved);
+    auto again = prepared();
+    again->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(value(*again, "feedback") == Catch::Approx(0.5f).margin(1e-6f));
+
     auto old = open("continuum-1.0.0.vststate");
     CHECK(value(*old, "morph") == Catch::Approx(0.73f).margin(1e-6f));
+    const auto& feedback = spec(ParamId::feedback);
+    CHECK(old->state.getParameter("feedback")->convertFrom0to1(value(*old, "feedback")) ==
+          Catch::Approx(feedback.def).margin(1e-6f));
     std::vector<std::pair<ModSource, ParamId>> kept;
     for (const auto& route : old->routes())
         if (route.source != ModSource::off)
             kept.emplace_back(route.source, Matrix::destInfo(route.dest).param);
     CHECK(kept == std::vector<std::pair<ModSource, ParamId>>{{ModSource::mod1, ParamId::morph},
                                                              {ModSource::macro1, ParamId::morph},
-                                                             {ModSource::macro4, ParamId::feedback},
                                                              {ModSource::macro4, ParamId::outputGain},
                                                              {ModSource::macro7, ParamId::outputGain},
                                                              {ModSource::macro8, ParamId::width}});

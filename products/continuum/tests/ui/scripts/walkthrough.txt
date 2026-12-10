@@ -36,7 +36,8 @@ tick 8
 expect focus 0
 
 # Echo: with the echo off its repeats are drawn as at full send. On the picture's scale (0 dB at y 517, 4.17 px a
-# dB) the second repeat's handle sets the feedback, then the first's raises the send without moving its time.
+# dB) the second repeat's handle sets the feedback, then the first's raises the send without moving its time. Init's
+# Ping-Pong (50%) plays the first repeat's louder side at 1.207 times the send, the bar the handle sits on.
 focus 2 0
 tick 10
 down 488 546
@@ -48,7 +49,7 @@ down 450 717
 drag 450 640
 drag 450 560
 up 450 560
-expect echo 0.31 0.02
+expect echo 0.255 0.02
 expect echoTime 4
 tick 8
 

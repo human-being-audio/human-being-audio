@@ -70,6 +70,7 @@ struct Engine::Impl {
     law::Tones scTones;
     std::vector<float> echoTiltTable;
     double echoTiltDb = std::numeric_limits<double>::quiet_NaN();
+    double echoTiltSeen = std::numeric_limits<double>::quiet_NaN(); // the value the block before played
     std::array<std::pair<int, int>, kSpectrumBins> bands{};
 
     // The echo loop: what goes round is written here and read back an echo's time, less the STFT's latency, later.
@@ -140,6 +141,7 @@ struct Engine::Impl {
         audition.prepare(sr);
         echoTiltTable.assign(static_cast<std::size_t>(bins), 1.0f);
         echoTiltDb = std::numeric_limits<double>::quiet_NaN();
+        echoTiltSeen = std::numeric_limits<double>::quiet_NaN();
         tiltDb = std::numeric_limits<double>::quiet_NaN();
         loopSize = static_cast<int>(std::ceil(kMaxEchoSeconds * sr)) + 4;
         loopL.assign(static_cast<std::size_t>(loopSize), 0.0f);
@@ -225,16 +227,17 @@ struct Engine::Impl {
             for (int i = 0; i < scTones.count; ++i)
                 tones.add(scTones.tone[static_cast<std::size_t>(i)].hz * bendRatio,
                           scTones.tone[static_cast<std::size_t>(i)].weight);
-            return;
+        } else {
+            law::targetTones(played, heldTarget(), bend, top, tones);
         }
-        law::targetTones(played, heldTarget(), bend, top, tones);
+        if (played.flag(ParamId::guard))
+            law::keepAboveGuard(tones, static_cast<double>(played[ParamId::guardHz]), sr);
     }
 
     int guardBin() const noexcept HBA_NONBLOCKING {
         if (!played.flag(ParamId::guard))
             return 0;
-        const double hz = law::clampGuardHz(static_cast<double>(played[ParamId::guardHz]), sr);
-        return static_cast<int>(std::ceil(hz / binHz));
+        return law::guardSplitBin(static_cast<double>(played[ParamId::guardHz]), sr);
     }
 
     void spectrum(const Stft::FrameBuffers& fb, std::array<float, kSpectrumBins>& out) const noexcept HBA_NONBLOCKING {
@@ -341,7 +344,11 @@ struct Engine::Impl {
             tiltCoefs = hba::dsp::TiltCoefs::make(tilt, sr);
         }
         const double echoTilt = std::clamp(finiteOr(played[ParamId::echoTilt], 0.0), -12.0, 12.0);
-        if (echoTilt != echoTiltDb) {
+        // A rebuild touches every bin (at 192 kHz, a quarter of real time if it ran every block): while a route moves
+        // Echo Tilt the table follows in steps of 0.05 dB, and lands exactly on the value once it holds still.
+        const bool settled = echoTilt == echoTiltSeen;
+        echoTiltSeen = echoTilt;
+        if (echoTilt != echoTiltDb && (settled || std::isnan(echoTiltDb) || std::abs(echoTilt - echoTiltDb) >= 0.05)) {
             echoTiltDb = echoTilt;
             for (int k = 0; k < bins; ++k)
                 echoTiltTable[static_cast<std::size_t>(k)] = echoTiltGain(k * binHz, echoTilt);
@@ -618,8 +625,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     t.toneCount = 0;
     for (int k = 0; k < d.tones.count && t.toneCount < kShownTones; ++k) {
         const auto& tone = d.tones.tone[static_cast<std::size_t>(k)];
-        if (tone.hz >= kPictureLowHz && tone.hz <= kPictureHighHz)
-            t.tone[static_cast<std::size_t>(t.toneCount++)] = {tone.hz, tone.weight};
+        t.tone[static_cast<std::size_t>(t.toneCount++)] = {tone.hz, tone.weight};
     }
     t.classes = law::targetClasses(d.played, d.heldTarget());
     t.heldClasses = d.followsNotes() ? d.latchClasses : 0;

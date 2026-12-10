@@ -200,9 +200,10 @@ inline double playedRatio(double hz, double toward, double morph, double shiftSt
     return stretched / std::max(hz, 1.0e-3);
 }
 
-// Where one partial alone goes: up to kMaxShares targets with the share of its amplitude each takes. For a lone
-// partial the optimal transport is exactly this share-out (there is nothing else for it to be ordered against).
-inline constexpr int kMaxShares = 8;
+// Where one partial alone goes: the targets with the share of its amplitude each takes. For a lone partial the
+// optimal transport is exactly this share-out (there is nothing else for it to be ordered against). Past kMaxShares
+// the smallest go to the others: what they carry is too little to draw.
+inline constexpr int kMaxShares = 16;
 struct Share {
     float hz = 0.0f;     // the target it heads for (its own pitch for the share that stays)
     float share = 0.0f;  // the fraction of its amplitude the transport gives it
@@ -224,38 +225,53 @@ inline double energyShare(double share, double sumOfSquares) noexcept HBA_NONBLO
 inline constexpr double kMinShare = 0.02;
 
 inline Shares sharesOf(double hz, const Tones& tones, double reach) noexcept HBA_NONBLOCKING {
-    Shares all;
-    std::array<double, kMaxTones> w{};
+    // Every tone within reach takes its weight, as the engine's transport gives it (mover.h, transport()), and the
+    // shares too small to hear go to the others; when all are, the largest takes the whole.
+    std::array<Share, kMaxTones + 1> all{};
+    int count = 0;
     double total = kStay;
+    for (int i = 0; i < tones.count; ++i) {
+        const auto& t = tones.tone[static_cast<std::size_t>(i)];
+        const double d = semitonesBetween(hz, static_cast<double>(t.hz));
+        if (std::abs(d) <= kReachSpan * reach)
+            total += static_cast<double>(t.weight) * kernel(d, reach);
+    }
+    all[static_cast<std::size_t>(count++)] = {static_cast<float>(hz), static_cast<float>(kStay / total)};
     for (int i = 0; i < tones.count; ++i) {
         const auto& t = tones.tone[static_cast<std::size_t>(i)];
         const double d = semitonesBetween(hz, static_cast<double>(t.hz));
         if (std::abs(d) > kReachSpan * reach)
             continue;
-        w[static_cast<std::size_t>(i)] = static_cast<double>(t.weight) * kernel(d, reach);
-        total += w[static_cast<std::size_t>(i)];
+        const double w = static_cast<double>(t.weight) * kernel(d, reach);
+        if (w > 0.0)
+            all[static_cast<std::size_t>(count++)] = {t.hz, static_cast<float>(w / total)};
     }
-    all.share[0] = {static_cast<float>(hz), static_cast<float>(kStay / total)};
-    all.count = 1;
-    for (int i = 0; i < tones.count && all.count < kMaxShares; ++i)
-        if (w[static_cast<std::size_t>(i)] > 0.0)
-            all.share[static_cast<std::size_t>(all.count++)] = {
-                tones.tone[static_cast<std::size_t>(i)].hz, static_cast<float>(w[static_cast<std::size_t>(i)] / total)};
-    // The shares too small to hear go to the others; when all are, the largest takes the whole.
-    Shares out;
-    double kept = 0.0;
     int best = 0;
-    for (int i = 0; i < all.count; ++i) {
-        const auto& sh = all.share[static_cast<std::size_t>(i)];
-        best = sh.share > all.share[static_cast<std::size_t>(best)].share ? i : best;
-        if (static_cast<double>(sh.share) < kMinShare)
-            continue;
-        out.share[static_cast<std::size_t>(out.count++)] = sh;
-        kept += static_cast<double>(sh.share);
+    int heard = 0;
+    for (int i = 0; i < count; ++i) {
+        const auto& sh = all[static_cast<std::size_t>(i)];
+        best = sh.share > all[static_cast<std::size_t>(best)].share ? i : best;
+        if (static_cast<double>(sh.share) >= kMinShare)
+            all[static_cast<std::size_t>(heard++)] = sh;
     }
-    if (out.count == 0) {
-        out.share[0] = {all.share[static_cast<std::size_t>(best)].hz, 1.0f, 1.0f};
+    Shares out;
+    if (heard == 0) {
+        out.share[0] = {all[static_cast<std::size_t>(best)].hz, 1.0f, 1.0f};
+        out.count = 1;
         return out;
+    }
+    while (heard > kMaxShares) {
+        int smallest = 0;
+        for (int i = 1; i < heard; ++i)
+            if (all[static_cast<std::size_t>(i)].share < all[static_cast<std::size_t>(smallest)].share)
+                smallest = i;
+        std::copy(all.begin() + smallest + 1, all.begin() + heard, all.begin() + smallest);
+        --heard;
+    }
+    double kept = 0.0;
+    for (int i = 0; i < heard; ++i) {
+        out.share[static_cast<std::size_t>(out.count++)] = all[static_cast<std::size_t>(i)];
+        kept += static_cast<double>(all[static_cast<std::size_t>(i)].share);
     }
     double squares = 0.0;
     for (int i = 0; i < out.count; ++i) {
@@ -297,6 +313,27 @@ inline double echoTiltDb(double hz, double tiltDb) noexcept HBA_NONBLOCKING {
 // The low guard's split: kept below 0.45 of the sample rate.
 inline double clampGuardHz(double hz, double sampleRate) noexcept HBA_NONBLOCKING {
     return std::clamp(hz, 40.0, std::min(300.0, 0.45 * std::max(sampleRate, 8000.0)));
+}
+
+// The guard splits at a bin of the analysis: the first bin at or above Guard Below. A steady partial moves when its
+// peak bin (its frequency, rounded to a bin) is at or past the split; below it nothing moves.
+inline int guardSplitBin(double guardHz, double sampleRate) noexcept HBA_NONBLOCKING {
+    const double binHz = sampleRate / fftSizeFor(sampleRate);
+    return static_cast<int>(std::ceil(clampGuardHz(guardHz, sampleRate) / binHz));
+}
+inline bool aboveGuard(double hz, double guardHz, double sampleRate) noexcept HBA_NONBLOCKING {
+    const double binHz = sampleRate / fftSizeFor(sampleRate);
+    return std::lround(hz / binHz) >= guardSplitBin(guardHz, sampleRate);
+}
+
+// Nothing is moved into the guard either: with it on, the target keeps only the tones above the split (the engine's
+// main and echo paths and the Glide page's map all read this).
+inline void keepAboveGuard(Tones& tones, double guardHz, double sampleRate) noexcept HBA_NONBLOCKING {
+    int kept = 0;
+    for (int i = 0; i < tones.count; ++i)
+        if (aboveGuard(static_cast<double>(tones.tone[static_cast<std::size_t>(i)].hz), guardHz, sampleRate))
+            tones.tone[static_cast<std::size_t>(kept++)] = tones.tone[static_cast<std::size_t>(i)];
+    tones.count = kept;
 }
 
 } // namespace cn::law

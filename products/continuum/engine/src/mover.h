@@ -126,7 +126,7 @@ class PeakPicker {
         // Main lobes, split halfway between peaks closer than two lobes.
         for (int j = 0; j < count_; ++j) {
             Partial& part = partials_[static_cast<std::size_t>(j)];
-            part.lo = std::max(1, part.bin - kLobe);
+            part.lo = std::max({1, lowest, part.bin - kLobe}); // a lobe never takes bins from below the guard
             part.hi = std::min(bins - 2, part.bin + kLobe);
             if (j > 0) {
                 const Partial& below = partials_[static_cast<std::size_t>(j - 1)];
@@ -293,6 +293,7 @@ class PartialMover {
         prevCount_ = 0;
         heldCount_ = 0;
         holding_ = false;
+        waitEnergy_ = 0.0;
         arcCount_ = 0;
         tonalShare_ = 0.0f;
     }
@@ -341,13 +342,16 @@ class PartialMover {
 
     void collectSources(const float* reL, const float* imL, const float* reR, const float* imR,
                         bool hold) noexcept HBA_NONBLOCKING {
-        if (hold && !holding_) {
+        if (!hold) {
+            holding_ = false;
+            waitEnergy_ = 0.0;
+        } else if (!holding_ && settled()) {
             heldCount_ = 0;
             for (int j = 0; j < picker_.count(); ++j)
                 held_[static_cast<std::size_t>(heldCount_++)] = capture(picker_.partial(j), reL, imL, reR, imR);
             std::copy(picker_.envelopes().begin(), picker_.envelopes().end(), heldEnvelope_.begin());
+            holding_ = true;
         }
-        holding_ = hold;
         if (holding_) {
             // Each held partial carries on at its own frequency: its lobe turns by that much every hop.
             for (int j = 0; j < heldCount_; ++j) {
@@ -367,6 +371,18 @@ class PartialMover {
         sourceCount_ = picker_.count();
         for (int j = 0; j < sourceCount_; ++j)
             sources_[static_cast<std::size_t>(j)] = capture(picker_.partial(j), reL, imL, reR, imR);
+    }
+
+    // Hold takes the first frame whose partials have stopped growing: turned on over silence or a note's onset (a
+    // recalled session, a bounce with Hold on from the start) it waits for the note, rather than holding nothing or
+    // the sliver of it the window first caught. Until then the partials play live.
+    bool settled() noexcept HBA_NONBLOCKING {
+        double e = 0.0;
+        for (int j = 0; j < picker_.count(); ++j)
+            e += static_cast<double>(picker_.partial(j).mass) * static_cast<double>(picker_.partial(j).mass);
+        const bool grown = picker_.count() > 0 && e <= 1.05 * waitEnergy_;
+        waitEnergy_ = e;
+        return grown;
     }
 
     static Source capture(const Partial& p, const float* reL, const float* imL, const float* reR,
@@ -586,7 +602,8 @@ class PartialMover {
                 // that land apart add as powers, shares on the same bins as amplitudes, and either way it is kept.
                 const double want = static_cast<double>(source.energy) * weighted / std::max(shares, 1.0e-30);
                 const double g = out > 1.0e-30 ? std::min(std::sqrt(want / out), 4.0) : 0.0;
-                for (int k = lowest; k <= highest; ++k)
+                // Nothing is moved into the guard: what Shift, Stretch or Climb would take below it is dropped.
+                for (int k = std::max(lowest, s.guardBin); k <= highest; ++k)
                     add(k, static_cast<float>(g));
                 tonalEnergy += static_cast<double>(source.energy);
             }
@@ -776,6 +793,7 @@ class PartialMover {
     int heldCount_ = 0;
     int prevCount_ = 0;
     bool holding_ = false;
+    double waitEnergy_ = 0.0; // the partials' energy a frame ago, while Hold waits for them to stop growing
     double tonalEnergy_ = 0.0;
     float tonalShare_ = 0.0f;
     std::array<Arc, kMaxArcs> arcs_{};

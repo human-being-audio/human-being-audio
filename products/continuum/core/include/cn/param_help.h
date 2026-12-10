@@ -59,7 +59,8 @@ inline constexpr std::array<hba::core::ParamHelp, 49> kParamHelp{{
     {"guardHz", "Sets the frequency below which Low Guard leaves the sound untouched."},
     {"tilt", "Darkens or brightens the wet sound around a 1 kHz pivot."},
     {"width", "Narrows the wet sound to mono at 0 or doubles its side at 200%."},
-    {"mix", "Blends the input with the moved sound; at 0 the input passes untouched, aligned to the sample."},
+    {"mix", "Blends the input with the moved sound; at 0 the input passes unmoved, sample-aligned, before Output and "
+            "the limiter."},
     {"outputGain", "Sets the level after the mix, before the limiter."},
     {"limit", "Turns on the true-peak limiter at the end, which holds the output under Ceiling."},
     {"ceiling", "Sets the highest true peak the limiter lets out."},

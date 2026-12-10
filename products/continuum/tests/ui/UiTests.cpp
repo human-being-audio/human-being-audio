@@ -93,29 +93,63 @@ int mapIndexNear(double midi) {
 } // namespace
 
 TEST_CASE("The Glide map draws where the engine plays each pitch, with its share of the energy", "[ui][truth]") {
-    Params p = neutral();
-    p[ParamId::notes] = 3.0f; // Minor
-    p[ParamId::root] = 9.0f;  // A
-    p[ParamId::morph] = 0.6f;
-    p[ParamId::reach] = 1.5f;
-    p[ParamId::shift] = 2.0f;
-    p[ParamId::stretch] = 0.2f;
-    const auto pics = Pictured::compute(p, law::Held{}, 0.0, kSr, kBpm, nullptr);
-    for (const double midi : {52.6, 58.4, 69.3, 77.8}) {
-        const int i = mapIndexNear(midi);
-        const double hz = hba::dsp::midiToHz(static_cast<double>(mapPitch(i)));
-        INFO("input " << mapPitch(i) << " (" << hz << " Hz)");
-        Stereo in = silence(frames(2.0));
-        addSine(in, hz, 0.25);
-        const auto out = render(p, in);
-        const auto& col = pics.map[static_cast<std::size_t>(i)];
-        REQUIRE(col.count >= 1);
-        for (int s = 0; s < col.count; ++s) {
-            const double drawnHz = hba::dsp::midiToHz(static_cast<double>(col.pitch[static_cast<std::size_t>(s)]));
-            const double heard = std::pow(amplitudeAt(out.l, frames(1.0), frames(0.6), drawnHz) / 0.25, 2.0);
-            INFO("drawn at " << drawnHz << " Hz with " << col.share[static_cast<std::size_t>(s)] << ", heard "
-                             << heard);
-            CHECK(heard == Approx(static_cast<double>(col.share[static_cast<std::size_t>(s)])).margin(0.06));
+    // A key at a narrow Reach, a dense Harmonics target at a wide one (more tones in reach than a few, so every
+    // share counts), and the guard on with pitches either side of its split.
+    struct Case {
+        const char* name;
+        Params p;
+        std::vector<double> midis;
+    };
+    std::vector<Case> cases;
+    {
+        Params p = neutral();
+        p[ParamId::notes] = 3.0f; // Minor
+        p[ParamId::root] = 9.0f;  // A
+        p[ParamId::morph] = 0.6f;
+        p[ParamId::reach] = 1.5f;
+        p[ParamId::shift] = 2.0f;
+        p[ParamId::stretch] = 0.2f;
+        cases.push_back({"A minor, Reach 1.5", p, {52.6, 58.4, 69.3, 77.8}});
+    }
+    {
+        Params p = neutral();
+        p[ParamId::target] = static_cast<float>(Target::harmonics);
+        p[ParamId::root] = 0.0f; // C
+        p[ParamId::morph] = 1.0f;
+        p[ParamId::reach] = 3.0f;
+        cases.push_back({"Harmonics of C, Reach 3", p, {71.3, 83.7}});
+    }
+    {
+        Params p = neutral();
+        p[ParamId::notes] = 3.0f;
+        p[ParamId::root] = 9.0f;
+        p[ParamId::morph] = 1.0f;
+        p[ParamId::reach] = 1.5f;
+        p[ParamId::guard] = 1.0f;
+        p[ParamId::guardHz] = 110.0f;
+        cases.push_back({"Guard at 110 Hz", p, {39.6, 43.4, 49.0}});
+    }
+    for (const auto& c : cases) {
+        const auto pics = Pictured::compute(c.p, law::Held{}, 0.0, kSr, kBpm, nullptr);
+        for (const double midi : c.midis) {
+            const int i = mapIndexNear(midi);
+            const double hz = hba::dsp::midiToHz(static_cast<double>(mapPitch(i)));
+            INFO(c.name << ": input " << mapPitch(i) << " (" << hz << " Hz)");
+            Stereo in = silence(frames(2.0));
+            addSine(in, hz, 0.25);
+            const auto out = render(c.p, in);
+            const auto& col = pics.map[static_cast<std::size_t>(i)];
+            REQUIRE(col.count >= 1);
+            double drawn = 0.0;
+            for (int s = 0; s < col.count; ++s) {
+                const double drawnHz = hba::dsp::midiToHz(static_cast<double>(col.pitch[static_cast<std::size_t>(s)]));
+                const double heard = std::pow(amplitudeAt(out.l, frames(1.0), frames(0.6), drawnHz) / 0.25, 2.0);
+                INFO("drawn at " << drawnHz << " Hz with " << col.share[static_cast<std::size_t>(s)] << ", heard "
+                                 << heard);
+                CHECK(heard == Approx(static_cast<double>(col.share[static_cast<std::size_t>(s)])).margin(0.06));
+                drawn += static_cast<double>(col.share[static_cast<std::size_t>(s)]);
+            }
+            CHECK(drawn == Approx(1.0).margin(1.0e-3));
         }
     }
 }
@@ -144,6 +178,10 @@ TEST_CASE("The Echo page draws each repeat's time, side and level as the engine 
         const auto pics = Pictured::compute(p, law::Held{}, 0.0, kSr, kBpm, nullptr);
         REQUIRE(pics.repeatCount >= 3);
         CHECK(pics.repeats[0].seconds == Approx(0.5));
+        // The Echo and Feedback handles sit on the first and second bars, which they move.
+        CHECK(pics.repeats[0].louderDb == Approx(hba::dsp::gainToDb(0.7 * firstRepeatGain(ping))).margin(1.0e-6));
+        CHECK(pics.repeats[1].louderDb ==
+              Approx(hba::dsp::gainToDb(0.7 * 0.6 * secondRepeatGain(ping))).margin(1.0e-6));
         const int at = frames(0.05), len = frames(0.2);
         for (const auto [hz, louder] : {std::pair{70.0, true}, std::pair{12000.0, false}}) {
             Stereo in = silence(frames(2.4));

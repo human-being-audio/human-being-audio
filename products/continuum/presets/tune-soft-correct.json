@@ -36,7 +36,7 @@
         "pingPong": 0.5,
         "duck": 0.0,
         "guard": true,
-        "guardHz": 110.0,
+        "guardHz": 60.0,
         "tilt": 0.0,
         "width": 1.0,
         "mix": 1.0,

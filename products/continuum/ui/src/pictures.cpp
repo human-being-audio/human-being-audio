@@ -107,6 +107,10 @@ Pictures Pictured::compute(const Params& p, law::Held held, double bendSt, doubl
     } else {
         law::targetTones(p, held, bendSt, top, out.tones);
     }
+    const bool guard = p.flag(ParamId::guard);
+    const auto guardHz = static_cast<double>(p[ParamId::guardHz]);
+    if (guard && out.target != Target::sidechain)
+        law::keepAboveGuard(out.tones, guardHz, sr);
 
     out.morph = std::clamp(static_cast<double>(p[ParamId::morph]), 0.0, 1.0);
     out.reach = std::max(static_cast<double>(p[ParamId::reach]), 0.05);
@@ -115,8 +119,14 @@ Pictures Pictured::compute(const Params& p, law::Held held, double bendSt, doubl
     for (int i = 0; i < kMapPoints; ++i) {
         const double m = static_cast<double>(mapPitch(i));
         const double hz = hba::dsp::midiToHz(m);
-        const auto shares = law::sharesOf(hz, out.tones, out.reach);
         auto& col = out.map[static_cast<std::size_t>(i)];
+        if (guard && !law::aboveGuard(hz, guardHz, sr)) {
+            col.count = 1;
+            col.pitch[0] = static_cast<float>(m);
+            col.share[0] = 1.0f;
+            continue;
+        }
+        const auto shares = law::sharesOf(hz, out.tones, out.reach);
         col.count = shares.count;
         for (int s = 0; s < shares.count; ++s) {
             const auto& sh = shares.share[static_cast<std::size_t>(s)];

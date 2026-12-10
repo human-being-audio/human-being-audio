@@ -171,10 +171,24 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     auto session = readSession(data, size);
     if (!session.isValid())
         return;
+    // A 1.x session carries 1.x's engine choice, a parameter 2.0 retired. Its Feedback was Bloom, a sound 2.0 no
+    // longer makes: it opens at Init's Feedback with no route to it, rather than as an echo loop it never set.
+    const bool fromOne = session.getChildWithProperty("id", "engineMode").isValid();
+    const auto& feedback = spec(ParamId::feedback);
+    if (fromOne)
+        if (auto param = session.getChildWithProperty("id", juce::String(std::string(feedback.key))); param.isValid())
+            param.setProperty("value", feedback.def, nullptr);
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();
     modulation.reloadFromState();
+    if (fromOne) {
+        auto kept = modulation.routes();
+        for (auto& route : kept)
+            if (route.source != ModSource::off && Matrix::destInfo(route.dest).param == ParamId::feedback)
+                route = {};
+        modulation.setRoutes(kept);
+    }
     history = {};
 }
 

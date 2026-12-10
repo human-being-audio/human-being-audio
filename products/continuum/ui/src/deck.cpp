@@ -135,7 +135,10 @@ std::unique_ptr<Page> glidePage(Context& ctx, std::shared_ptr<Pictured> pictured
         h.pick = [&ctx, pictured](visage::Point u) {
             const Pictures& now = pictured->now();
             const double reach = static_cast<double>(kMapAxis.value(u.y)) - (rootRow(now) + now.shift);
-            ctx.model.set(ParamId::reach, ctx.model.throughRoutes(ParamId::reach, std::clamp(reach, 0.25, 6.0)));
+            const auto& range = spec(ParamId::reach);
+            ctx.model.set(ParamId::reach,
+                          ctx.model.throughRoutes(ParamId::reach, std::clamp(reach, static_cast<double>(range.min),
+                                                                             static_cast<double>(range.max))));
         };
         g.addHandle(std::move(h));
     }
@@ -468,8 +471,10 @@ std::unique_ptr<Page> echoPage(Context& ctx, std::shared_ptr<Pictured> pictured)
         return Axis{0.0f, *span};
     };
     const Axis dbAxis{kRepeatFloorDb, 3.0f};
-    const auto firstDb = [](const Pictures& now) {
-        return hba::dsp::gainToDb(std::max(now.send > 1.0e-6 ? now.send : 1.0, 1.0e-6));
+    // The louder side of the second repeat over Feedback, as the bars draw it (Ping-Pong included); with no send the
+    // bars are drawn at full send, so the Feedback handle is too.
+    const auto secondDb = [](const Pictures& now) {
+        return hba::dsp::gainToDb(std::max(now.send > 1.0e-6 ? now.send : 1.0, 1.0e-6) * secondRepeatGain(now.ping));
     };
     g.setInsets(40.0f, 24.0f, 12.0f, 20.0f);
     const auto nearestTime = [&ctx](double seconds) {
@@ -490,33 +495,34 @@ std::unique_ptr<Page> echoPage(Context& ctx, std::shared_ptr<Pictured> pictured)
         auto h = hba::kit::handle(ctx.model, "Echo", ParamId::echoTime, ParamId::echo);
         h.place = [pictured, timeAxis, dbAxis](bool played) {
             const Pictures& now = played ? pictured->now() : pictured->rest();
-            const double db =
-                std::max(hba::dsp::gainToDb(std::max(now.send, 1.0e-4)), static_cast<double>(kRepeatFloorDb));
+            const double db = std::max(hba::dsp::gainToDb(std::max(now.send * firstRepeatGain(now.ping), 1.0e-4)),
+                                       static_cast<double>(kRepeatFloorDb));
             return visage::Point{timeAxis().unit(static_cast<float>(now.echoSeconds)),
                                  dbAxis.unit(static_cast<float>(db))};
         };
-        h.pick = [&ctx, timeAxis, dbAxis, nearestTime](visage::Point u) {
+        h.pick = [&ctx, pictured, timeAxis, dbAxis, nearestTime](visage::Point u) {
             const int time = nearestTime(static_cast<double>(timeAxis().value(u.x)));
             if (time != choiceOf(ctx, ParamId::echoTime))
                 ctx.model.set(ParamId::echoTime, static_cast<float>(time));
             const double db = static_cast<double>(dbAxis.value(u.y));
-            const double send =
-                db <= static_cast<double>(kRepeatFloorDb) + 0.5 ? 0.0 : std::min(1.0, hba::dsp::dbToGain(db));
+            const double send = db <= static_cast<double>(kRepeatFloorDb) + 0.5
+                                    ? 0.0
+                                    : std::min(1.0, hba::dsp::dbToGain(db) / firstRepeatGain(pictured->now().ping));
             ctx.model.set(ParamId::echo, ctx.model.throughRoutes(ParamId::echo, send));
         };
         g.addHandle(std::move(h));
     }
     {
         auto h = hba::kit::handleY(ctx.model, "Feedback", ParamId::feedback);
-        h.place = [pictured, timeAxis, dbAxis, firstDb](bool played) {
+        h.place = [pictured, timeAxis, dbAxis, secondDb](bool played) {
             const Pictures& now = played ? pictured->now() : pictured->rest();
-            const double db = std::max(firstDb(now) + hba::dsp::gainToDb(std::max(now.feedback, 1.0e-4)),
+            const double db = std::max(secondDb(now) + hba::dsp::gainToDb(std::max(now.feedback, 1.0e-4)),
                                        static_cast<double>(kRepeatFloorDb));
             return visage::Point{timeAxis().unit(static_cast<float>(2.0 * now.echoSeconds)),
                                  dbAxis.unit(static_cast<float>(db))};
         };
-        h.pick = [&ctx, pictured, dbAxis, firstDb](visage::Point u) {
-            const double db = static_cast<double>(dbAxis.value(u.y)) - firstDb(pictured->now());
+        h.pick = [&ctx, pictured, dbAxis, secondDb](visage::Point u) {
+            const double db = static_cast<double>(dbAxis.value(u.y)) - secondDb(pictured->now());
             const double fb = static_cast<double>(dbAxis.value(u.y)) <= static_cast<double>(kRepeatFloorDb) + 0.5
                                   ? 0.0
                                   : hba::dsp::dbToGain(db);

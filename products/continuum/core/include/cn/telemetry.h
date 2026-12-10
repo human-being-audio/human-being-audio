@@ -3,6 +3,7 @@
 // they are now, the spectra in and out, the echo's level and the modulation as it played.
 #pragma once
 
+#include "cn/dsp_law.h"
 #include "cn/modulation.h"
 #include "cn/modulators.h"
 #include "cn/params.h"
@@ -13,7 +14,8 @@
 namespace cn {
 
 inline constexpr int kSpectrumBins = 96;
-inline constexpr int kShownTones = 64;
+// Every tone the engine moves toward (law::kMaxTones), so a Sidechain target is drawn from the whole set it plays.
+inline constexpr int kShownTones = law::kMaxTones;
 inline constexpr int kShownArcs = 24;
 // The frequencies the pictures span, low to high.
 inline constexpr float kPictureLowHz = 30.0f;

@@ -297,6 +297,26 @@ TEST_CASE("Below the guard nothing moves", "[engine]") {
     CHECK(db(amplitudeAt(open.l, at, len, 51.0) / 0.3) < -20.0);
 }
 
+TEST_CASE("A partial just above the guard takes nothing from below it", "[engine]") {
+    // A bass under the split with a partial a few bins above it: the partial's lobe starts at the split, and no
+    // tone under the split draws it down.
+    Params p = toward(neutral(), kMinor, kA);
+    p[ParamId::morph] = 1.0f;
+    p[ParamId::guard] = 1.0f;
+    p[ParamId::guardHz] = 110.0f;
+    const int at = frames(0.8), len = frames(1.5);
+    for (const double bass : {82.0, 98.0}) {
+        INFO("bass at " << bass << " Hz, a partial at 128 Hz");
+        REQUIRE_FALSE(law::aboveGuard(bass, 110.0, kSr));
+        Stereo in = silence(frames(2.5));
+        addSine(in, bass, 0.3);
+        addSine(in, 128.0, 0.4);
+        const auto out = render(p, in);
+        CHECK(db(amplitudeAt(out.l, at, len, bass) / 0.3) == Approx(0.0).margin(0.3));
+        CHECK(db(amplitudeAt(out.l, at, len, 110.0) / 0.4) < -30.0); // A2 is under the split: not a target
+    }
+}
+
 TEST_CASE("Echo repeats at its note value, each Feedback quieter than the last", "[engine]") {
     Params p = neutral();
     p[ParamId::echo] = 0.5f;
@@ -435,6 +455,18 @@ TEST_CASE("Hold keeps the partials sounding at their pitch once the input stops"
     const double after = amplitudeAt(s.l, frames(2.4), frames(0.3), 523.25);
     INFO("before hold " << db(during) << " dB, held " << db(after) << " dB");
     CHECK(db(after / during) == Approx(0.0).margin(1.5));
+}
+
+TEST_CASE("Hold turned on over silence waits for something to hold", "[engine]") {
+    // On from the first sample, as a recalled session or a bounce has it: the first frame with partials is held.
+    Params p = toward(neutral(), kMinor, kA);
+    p[ParamId::morph] = 0.0f;
+    p[ParamId::hold] = 1.0f;
+    Stereo in = silence(frames(3.0));
+    addSine(in, 440.0, 0.3, frames(0.5), frames(1.5));
+    const auto out = render(p, in);
+    CHECK(db(amplitudeAt(out.l, frames(1.0), frames(0.3), 440.0) / 0.3) == Approx(0.0).margin(1.5));
+    CHECK(db(amplitudeAt(out.l, frames(2.3), frames(0.3), 440.0) / 0.3) == Approx(0.0).margin(1.5));
 }
 
 TEST_CASE("A sidechain's partials are the target", "[engine]") {
