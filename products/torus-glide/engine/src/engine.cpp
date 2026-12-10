@@ -83,7 +83,8 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFa
 }
 
 void Engine::reset() noexcept HBA_NONBLOCKING {
-    keysDown_.fill(false);
+    for (auto& x : keysDown_)
+        x = false;
     heldNotes_.clear();
     sustainDown_ = false;
     gateOpen_ = false;
@@ -97,7 +98,8 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     freeSamples_ = 0;
     releasePpq_ = -1.0;
     gateWasOpen_ = false;
-    prevModSends_.fill(0.0);
+    for (auto& x : prevModSends_)
+        x = 0.0;
     freePpq_ = 0.0;
     retrigPpqOffset_ = 0.0;
     lastTransportPpq_ = 0.0;
@@ -150,8 +152,10 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     shaperR_.reset();
     filterL_.reset(0x5A170001u);
     filterR_.reset(0x5A170002u);
-    spaceBufL_.fill(0.0);
-    spaceBufR_.fill(0.0);
+    for (auto& x : spaceBufL_)
+        x = 0.0;
+    for (auto& x : spaceBufR_)
+        x = 0.0;
     spaceWritePos_ = 0;
     spaceLfo1_ = 0.0;
     spaceLfo2_ = 0.33;
@@ -437,7 +441,8 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
                     }
                 }
             } else {
-                prevModSends_.fill(0.0);
+                for (auto& x : prevModSends_)
+                    x = 0.0;
             }
 
             // Pass 2: every route, then the pad's world.

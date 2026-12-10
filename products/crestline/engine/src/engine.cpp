@@ -142,10 +142,14 @@ struct Engine::Impl {
         telemetry = {};
         telemetry.sampleRate = static_cast<float>(sampleRate);
         telemetry.latencySamples = latencySamples;
-        telemetry.barkBandDb.fill(-120.0f);
-        telemetry.barkMaskDb.fill(-120.0f);
-        telemetry.barkHeadroomDb.fill(24.0f);
-        telemetry.horizonLufs.fill(-60.0f);
+        for (auto& x : telemetry.barkBandDb)
+            x = -120.0f;
+        for (auto& x : telemetry.barkMaskDb)
+            x = -120.0f;
+        for (auto& x : telemetry.barkHeadroomDb)
+            x = 24.0f;
+        for (auto& x : telemetry.horizonLufs)
+            x = -60.0f;
         for (int i = 0; i < kParamCount; ++i)
             telemetry.played[static_cast<std::size_t>(i)] = kParams[static_cast<std::size_t>(i)].def;
     }

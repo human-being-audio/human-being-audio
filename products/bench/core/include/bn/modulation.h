@@ -116,7 +116,10 @@ struct ModValues {
 struct ModSums {
     ModMatrix::Sums values{};
 
-    void clear() noexcept HBA_NONBLOCKING { values.fill(0.0); }
+    void clear() noexcept HBA_NONBLOCKING {
+        for (auto& x : values)
+            x = 0.0;
+    }
     double& operator[](ModDest d) noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(d)]; }
     double operator[](ModDest d) const noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(d)]; }
 

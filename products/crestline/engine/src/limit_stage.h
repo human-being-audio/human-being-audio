@@ -58,7 +58,8 @@ class LimitStage {
         holdR_.reset();
         for (int ch = 0; ch < 2; ++ch) {
             const auto c = static_cast<std::size_t>(ch);
-            box_[c].fill(1.0);
+            for (auto& x : box_[c])
+                x = 1.0;
             boxSum_[c] = static_cast<double>(kLookahead);
             boxPos_[c] = 0;
             rel_[c] = 1.0;
@@ -248,7 +249,8 @@ class LimitStage {
         holdR_.reset();
         for (int ch = 0; ch < 2; ++ch) {
             const auto c = static_cast<std::size_t>(ch);
-            box_[c].fill(1.0);
+            for (auto& x : box_[c])
+                x = 1.0;
             boxSum_[c] = static_cast<double>(kLookahead);
             boxPos_[c] = 0;
             rel_[c] = 1.0;

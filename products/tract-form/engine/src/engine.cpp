@@ -495,8 +495,10 @@ void Engine::Impl::resetStacks() noexcept TF_NONBLOCKING {
     constexpr std::array<double, 6> kHyperSeedB{0.197, 0.373, 0.547, 0.719, 0.883, 0.059};
     stackA.hyperPhase = kHyperSeedA;
     stackB.hyperPhase = kHyperSeedB;
-    stackA.live.fill(false);
-    stackB.live.fill(false);
+    for (auto& x : stackA.live)
+        x = false;
+    for (auto& x : stackB.live)
+        x = false;
 }
 
 void Engine::Impl::goIdle() noexcept TF_NONBLOCKING {
@@ -744,17 +746,18 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
 
     // Idle: silence, and the clocks keep running.
     if (n < numSamples) {
-        const auto rest = static_cast<std::size_t>(numSamples - n);
-        std::fill_n(left + n, rest, 0.0f);
-        std::fill_n(right + n, rest, 0.0f);
-        if (taps.master != nullptr)
-            std::fill_n(taps.master + n, rest, 0.0f);
-        if (taps.growl != nullptr)
-            std::fill_n(taps.growl + n, rest, 0.0f);
-        if (taps.sub != nullptr)
-            std::fill_n(taps.sub + n, rest, 0.0f);
-        if (taps.growlPreClip != nullptr)
-            std::fill_n(taps.growlPreClip + n, rest, 0.0f);
+        for (int i = n; i < numSamples; ++i) {
+            left[i] = 0.0f;
+            right[i] = 0.0f;
+            if (taps.master != nullptr)
+                taps.master[i] = 0.0f;
+            if (taps.growl != nullptr)
+                taps.growl[i] = 0.0f;
+            if (taps.sub != nullptr)
+                taps.sub[i] = 0.0f;
+            if (taps.growlPreClip != nullptr)
+                taps.growlPreClip[i] = 0.0f;
+        }
         grDb = 0.0f;
         // The modulation keeps its control periods while the DSP sleeps.
         for (; n < numSamples; ++n) {

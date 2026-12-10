@@ -217,12 +217,18 @@ template <int MaxN = 2048> class StereoStft {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        inL_.fill(0.0f);
-        inR_.fill(0.0f);
-        scInL_.fill(0.0f);
-        scInR_.fill(0.0f);
-        outL_.fill(0.0f);
-        outR_.fill(0.0f);
+        for (auto& x : inL_)
+            x = 0.0f;
+        for (auto& x : inR_)
+            x = 0.0f;
+        for (auto& x : scInL_)
+            x = 0.0f;
+        for (auto& x : scInR_)
+            x = 0.0f;
+        for (auto& x : outL_)
+            x = 0.0f;
+        for (auto& x : outR_)
+            x = 0.0f;
         pos_ = 0;
         hopCounter_ = 0;
     }

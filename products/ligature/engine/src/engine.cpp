@@ -869,8 +869,10 @@ struct Engine::Impl {
             tele.peak = 0.0f;
             return;
         }
-        std::fill(left, left + n, 0.0f);
-        std::fill(right, right + n, 0.0f);
+        for (int i = 0; i < n; ++i) {
+            left[i] = 0.0f;
+            right[i] = 0.0f;
+        }
         if (!params.audition) { // the sound is off: reset synths so stale tails never burst back
             synthCount = 0;
             tele.peak = 0.0f;

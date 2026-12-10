@@ -119,7 +119,8 @@ template <std::size_t N>
 inline std::array<double, N> schroederOrZeroPhasesSine(const std::array<double, N>& amps,
                                                        double basePhaseRad = 0.0) noexcept HBA_NONBLOCKING {
     std::array<double, N> zero{};
-    zero.fill(basePhaseRad);
+    for (auto& x : zero)
+        x = basePhaseRad;
     const auto schroeder = schroederPhasesSine(amps, basePhaseRad);
     return harmonicPeakSine(amps, schroeder) < harmonicPeakSine(amps, zero) ? schroeder : zero;
 }
@@ -149,7 +150,8 @@ inline std::array<double, N> optimizeCrestPhases(const std::array<double, N>& am
 
     const auto evalSum = [&](const std::array<double, N>& ph,
                              std::array<double, kSamples>& wave) noexcept HBA_NONBLOCKING -> double {
-        wave.fill(0.0);
+        for (auto& x : wave)
+            x = 0.0;
         for (std::size_t k = 0; k < N; ++k) {
             if (std::abs(amps[k]) <= 1.0e-9)
                 continue;
@@ -248,7 +250,8 @@ inline std::array<double, N> optimizeCrestPhases(const std::array<double, N>& am
     }
 
     std::array<double, N> zero{};
-    zero.fill(basePhaseRad);
+    for (auto& x : zero)
+        x = basePhaseRad;
     return harmonicPeakSine(amps, best) <= harmonicPeakSine(amps, zero) ? best : zero;
 }
 

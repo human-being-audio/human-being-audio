@@ -115,7 +115,8 @@ void Engine::Impl::reset() noexcept HBA_NONBLOCKING {
     lastSlicerStyle = SlicerStyle::stabChop;
     pos = {};
     lastLanePpq = 0.0;
-    laneFlashes.fill(0.0f);
+    for (auto& x : laneFlashes)
+        x = 0.0f;
     playingState = false;
     clearDedupe();
     audition.reset();

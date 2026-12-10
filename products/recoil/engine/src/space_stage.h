@@ -39,15 +39,22 @@ class SpaceStage {
 
     void reset() noexcept HBA_NONBLOCKING {
         for (auto& buf : lines_)
-            std::fill(buf.begin(), buf.end(), 0.0f);
+            for (auto& x : buf)
+                x = 0.0f;
         for (auto& buf : apL_)
-            std::fill(buf.begin(), buf.end(), 0.0f);
+            for (auto& x : buf)
+                x = 0.0f;
         for (auto& buf : apR_)
-            std::fill(buf.begin(), buf.end(), 0.0f);
-        lineIdx_.fill(0);
-        apIdxL_.fill(0);
-        apIdxR_.fill(0);
-        dampState_.fill(0.0);
+            for (auto& x : buf)
+                x = 0.0f;
+        for (auto& x : lineIdx_)
+            x = 0;
+        for (auto& x : apIdxL_)
+            x = 0;
+        for (auto& x : apIdxR_)
+            x = 0;
+        for (auto& x : dampState_)
+            x = 0.0;
         lastDecayMs_ = -1.0;
         lastDampHz_ = -1.0;
         energy_ = 0.0;

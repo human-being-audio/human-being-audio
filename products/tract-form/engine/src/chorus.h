@@ -27,8 +27,10 @@ class StereoDimension {
     }
 
     void reset() noexcept TF_NONBLOCKING {
-        bufL_.fill(0.0f);
-        bufR_.fill(0.0f);
+        for (auto& x : bufL_)
+            x = 0.0f;
+        for (auto& x : bufR_)
+            x = 0.0f;
         lpL_ = lpR_ = 0.0;
         wp_ = 0;
         phase_ = 0.0;

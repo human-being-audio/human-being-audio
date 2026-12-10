@@ -228,7 +228,8 @@ inline double motionSendAt(const ModReading& reading, const Params& params, cons
 inline void readModulation(const Params& params, const ModRoutes& routes, const MotionCurves& curves, double ppq,
                            const std::array<double, kMotionCount>& previousMotion,
                            ModReading& out) noexcept HBA_NONBLOCKING {
-    out.sources.fill(0.0);
+    for (auto& x : out.sources)
+        x = 0.0;
     for (int k = 0; k < kMacroCount; ++k)
         out.sources[static_cast<std::size_t>(macroSource(k))] =
             std::clamp(static_cast<double>(params[macroParam(k)]), 0.0, 1.0);

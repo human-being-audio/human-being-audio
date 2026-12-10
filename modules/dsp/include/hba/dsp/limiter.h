@@ -127,7 +127,9 @@ public:
         reset();
     }
     void reset() noexcept HBA_NONBLOCKING {
-        for (auto& h : history_) h.fill(0.0f);
+        for (auto& h : history_)
+            for (auto& x : h)
+                x = 0.0f;
         pos_ = 0;
     }
 
@@ -254,7 +256,8 @@ public:
         for (auto& d : delays_) d.clear();
         detector_.reset();
         hold_.reset();
-        std::fill(box_.begin(), box_.end(), 1.0);
+        for (auto& x : box_)
+            x = 1.0;
         boxSum_ = static_cast<double>(lookahead_);
         boxPos_ = 0;
         released_ = 1.0;

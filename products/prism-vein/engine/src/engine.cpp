@@ -152,23 +152,32 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     b.combs.reset();
     b.modes = {};
     b.combTable = {};
-    b.modeTame.fill(1.0);
-    b.latticeTameDb.fill(0.0f);
+    for (auto& x : b.modeTame)
+        x = 1.0;
+    for (auto& x : b.latticeTameDb)
+        x = 0.0f;
     b.stft.reset();
     for (auto* a :
          {&b.tailReL, &b.tailImL, &b.tailReR, &b.tailImR, &b.cloudL, &b.cloudR, &b.mask, &b.inMag, &b.preTame})
-        a->fill(0.0f);
-    b.tameSmooth.fill(1.0f);
-    b.retention.fill(0.0f);
-    b.stftTameDb.fill(0.0f);
+        for (auto& x : *a)
+            x = 0.0f;
+    for (auto& x : b.tameSmooth)
+        x = 1.0f;
+    for (auto& x : b.retention)
+        x = 0.0f;
+    for (auto& x : b.stftTameDb)
+        x = 0.0f;
     for (auto* a : {&b.prevCarrReL, &b.prevCarrImL, &b.prevCarrReR, &b.prevCarrImR})
-        a->fill(0.0f);
+        for (auto& x : *a)
+            x = 0.0f;
     for (std::size_t m = 0; m < b.partialPhase.size(); ++m) {
         b.partialPhase[m] = 2.399963229728653 * static_cast<double>(m); // golden-angle starts: no partials in phase
         b.octavePhase[m] = 1.1 * static_cast<double>(m);
     }
-    b.ringIn.fill(0.0f);
-    b.ringOut.fill(0.0f);
+    for (auto& x : b.ringIn)
+        x = 0.0f;
+    for (auto& x : b.ringOut)
+        x = 0.0f;
     analysePos_ = 0;
     analyseHop_ = 0;
 
@@ -230,7 +239,8 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     control_.played = params_;
     controlCountdown_ = 0;
     voices_ = {};
-    voiceLog2_.fill(0.0);
+    for (auto& x : voiceLog2_)
+        x = 0.0;
     noteCount_ = 0;
     lastStep_ = -1;
     lastSlot_ = -1;
@@ -245,8 +255,10 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     lastHitSample_ = -1;
     samples_ = 0;
     spinCycles_ = 0.0;
-    carrierPhase_.fill(0.0);
-    carrierOctavePhase_.fill(0.25);
+    for (auto& x : carrierPhase_)
+        x = 0.0;
+    for (auto& x : carrierOctavePhase_)
+        x = 0.25;
     noise_.seed(0x2468ACE1u);
     jitter_.seed(0x13579BDFu);
     shapePrimed_ = false;
@@ -264,8 +276,10 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     telemetry_ = {};
     telemetry_.sampleRate = static_cast<float>(sampleRate_);
     telemetry_.latencySamples = latencySamples();
-    telemetry_.inSpectrum.fill(kSpectrumFloorDb);
-    telemetry_.outSpectrum.fill(kSpectrumFloorDb);
+    for (auto& x : telemetry_.inSpectrum)
+        x = kSpectrumFloorDb;
+    for (auto& x : telemetry_.outSpectrum)
+        x = kSpectrumFloorDb;
     telemetry_.played = params_.values;
 }
 
@@ -341,7 +355,8 @@ void Engine::noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING {
     if (heldCount_ == 0) {
         registerHit();
         if (hold) {
-            latched_.fill(0);
+            for (auto& x : latched_)
+                x = 0;
             latchedCount_ = 0;
         }
     }
@@ -381,7 +396,8 @@ void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
 void Engine::setSustainPedal(bool down) noexcept HBA_NONBLOCKING {
     sustainDown_ = down;
     if (!down && sustainedCount_ > 0) {
-        sustained_.fill(0);
+        for (auto& x : sustained_)
+            x = 0;
         sustainedCount_ = 0;
         if (heldCount_ == 0)
             releasePpq_ = notePpq_;
@@ -411,9 +427,12 @@ void Engine::resetControllers() noexcept HBA_NONBLOCKING {
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     if (heldCount_ + sustainedCount_ > 0)
         releasePpq_ = notePpq_; // the notes are let go: an Envelope modulator plays its release
-    held_.fill(0);
-    sustained_.fill(0);
-    latched_.fill(0);
+    for (auto& x : held_)
+        x = 0;
+    for (auto& x : sustained_)
+        x = 0;
+    for (auto& x : latched_)
+        x = 0;
     heldCount_ = sustainedCount_ = latchedCount_ = 0;
     sustainDown_ = false;
     controlCountdown_ = 0;
@@ -422,10 +441,12 @@ void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
 void Engine::updateChord(const Params& played, double bendSt) noexcept HBA_NONBLOCKING {
     const bool hold = params_.flag(ParamId::hold);
     if (!hold && prevHold_) {
-        latched_.fill(0);
+        for (auto& x : latched_)
+            x = 0;
         latchedCount_ = 0;
     } else if (hold && !prevHold_ && (heldCount_ + sustainedCount_) > 0) {
-        latched_.fill(0);
+        for (auto& x : latched_)
+            x = 0;
         latchedCount_ = 0;
         for (std::size_t n = 0; n < 128; ++n)
             if (held_[n] != 0u || sustained_[n] != 0u) {
@@ -571,7 +592,8 @@ void Engine::updateLatticeTame(const Params& played) noexcept HBA_NONBLOCKING {
 void Engine::updateControl(bool hasSidechain) noexcept HBA_NONBLOCKING {
     auto& c = control_;
     auto& s = c.sources;
-    s.fill(0.0);
+    for (auto& x : s)
+        x = 0.0;
     s[static_cast<std::size_t>(ModSource::input)] = levelSource(inputRms_);
     s[static_cast<std::size_t>(ModSource::sidechain)] = hasSidechain ? levelSource(sidechainRms_) : 0.0;
     s[static_cast<std::size_t>(ModSource::transient)] = shield_.mask();
@@ -703,7 +725,8 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
     // Each bin's retention per hop for its T60 (Decay, shortened by Damp above 200 Hz; a minute when frozen).
     if (freezeToggle) {
         const float frozenRet = static_cast<float>(std::pow(10.0, -3.0 * hopSeconds / kFreezeT60Seconds));
-        std::fill_n(b.retention.begin(), static_cast<std::size_t>(bins), frozenRet);
+        for (int k = 0; k < bins; ++k)
+            b.retention[static_cast<std::size_t>(k)] = frozenRet;
     } else {
         for (int k = 0; k < bins; ++k) {
             const double t60 = modeT60Seconds(std::max(binHz * static_cast<double>(k), 1.0), decayMs, damp);
@@ -712,7 +735,8 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
     }
 
     // The chord's partials as a mask: a narrow bell at every Lattice mode, as loud as the mode.
-    b.mask.fill(0.002f);
+    for (auto& x : b.mask)
+        x = 0.002f;
     double loudest = 1.0e-9;
     for (int i = 0; i < b.modes.count; ++i) {
         const Mode& m = b.modes.mode[static_cast<std::size_t>(i)];
@@ -795,8 +819,10 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
         }
         const auto carrier = static_cast<Carrier>(params_.choice(ParamId::carrier));
         const bool tuneNoise = carrier == Carrier::noise;
-        std::fill(b.envMain.begin(), b.envMain.end(), 0.0);
-        std::fill(b.envCarr.begin(), b.envCarr.end(), 0.0);
+        for (auto& x : b.envMain)
+            x = 0.0;
+        for (auto& x : b.envCarr)
+            x = 0.0;
         for (int k = 1; k < bins - 1; ++k) {
             const auto u = static_cast<std::size_t>(k);
             const double m2 = static_cast<double>(b.inMag[u]) * static_cast<double>(b.inMag[u]);
@@ -1315,10 +1341,14 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
             if (runStft && !stftRunning_) {
                 // Back from the time-domain engines: the STFT's buffers and tails are stale.
                 b.stft.reset();
-                b.tailReL.fill(0.0f);
-                b.tailImL.fill(0.0f);
-                b.tailReR.fill(0.0f);
-                b.tailImR.fill(0.0f);
+                for (auto& z : b.tailReL)
+                    z = 0.0f;
+                for (auto& z : b.tailImL)
+                    z = 0.0f;
+                for (auto& z : b.tailReR)
+                    z = 0.0f;
+                for (auto& z : b.tailImR)
+                    z = 0.0f;
                 if (!ctl.frozen)
                     freezeCaptured_ = false;
                 freezeFade_ = (active == EngineMode::freeze || ctl.frozen) ? 1.0f : 0.0f;

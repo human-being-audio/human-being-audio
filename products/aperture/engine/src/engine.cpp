@@ -269,10 +269,14 @@ struct Engine::Impl {
             d.reset();
         for (auto& sh : fdnShelf)
             sh.reset();
-        fdnShelfCoefs.fill(JotShelfCoefs{});
-        fdnChokeDrain.fill(1.0);
-        fdnDcIn.fill(0.0);
-        fdnDcOut.fill(0.0);
+        for (auto& x : fdnShelfCoefs)
+            x = JotShelfCoefs{};
+        for (auto& x : fdnChokeDrain)
+            x = 1.0;
+        for (auto& x : fdnDcIn)
+            x = 0.0;
+        for (auto& x : fdnDcOut)
+            x = 0.0;
         smLineBaseMs = kFdnBaseMs;
         for (std::size_t i = 0; i < kFdnLines; ++i) {
             const double angle = hba::dsp::kTwoPi * static_cast<double>(i) / static_cast<double>(kFdnLines);
@@ -305,8 +309,10 @@ struct Engine::Impl {
         dvnRms = 0.0;
         fdnRms = 0.0;
         wallVel = 0.0;
-        sources.fill(0.0);
-        sends.fill(0.0);
+        for (auto& x : sources)
+            x = 0.0;
+        for (auto& x : sends)
+            x = 0.0;
         telemetry = {};
         telemetry.sampleRate = static_cast<float>(sr);
     }
@@ -580,7 +586,8 @@ struct Engine::Impl {
             (chokeNow && (geomMoved || std::abs(smSize - lastChokeSize) > 1.0e-5 ||
                           std::abs(doorSec - lastChokeDoorSec) > 1.0e-5))) {
             if (!chokeNow) {
-                fdnChokeDrain.fill(1.0);
+                for (auto& x : fdnChokeDrain)
+                    x = 1.0;
             } else {
                 const double denom = std::max(0.015, doorSec * 2.0);
                 for (std::size_t line = 0; line < kFdnLines; ++line) {

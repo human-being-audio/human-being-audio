@@ -292,7 +292,8 @@ class AuditionSynth {
                 crashEnv = 0.0;
             kickPhase = snarePhase1 = snarePhase2 = ghostPhase = rimPhase = percPhase = 0.0;
             clapSample = 0;
-            hatPhases.fill(0.0);
+            for (auto& x : hatPhases)
+                x = 0.0;
             snareFilter.reset();
             ghostFilter.reset();
             clapFilter.reset();

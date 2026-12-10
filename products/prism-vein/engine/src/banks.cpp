@@ -15,20 +15,28 @@ void ModalBank::prepare(double sampleRate) noexcept HBA_NONBLOCKING {
 }
 
 void ModalBank::reset() noexcept HBA_NONBLOCKING {
-    ic1_.fill(0.0);
-    ic2_.fill(0.0);
-    gainL_.fill(0.0);
-    gainR_.fill(0.0);
-    stepL_.fill(0.0);
-    stepR_.fill(0.0);
-    power_.fill(0.0);
+    for (auto& x : ic1_)
+        x = 0.0;
+    for (auto& x : ic2_)
+        x = 0.0;
+    for (auto& x : gainL_)
+        x = 0.0;
+    for (auto& x : gainR_)
+        x = 0.0;
+    for (auto& x : stepL_)
+        x = 0.0;
+    for (auto& x : stepR_)
+        x = 0.0;
+    for (auto& x : power_)
+        x = 0.0;
     count_ = 0;
     ramp_ = 0;
 }
 
 void ModalBank::setModes(const ModeTable& table, int rampSamples) noexcept HBA_NONBLOCKING {
     std::array<double, kMaxModes> unity{};
-    unity.fill(1.0);
+    for (auto& x : unity)
+        x = 1.0;
     setModes(table, unity, rampSamples);
 }
 
@@ -116,7 +124,8 @@ void CombBank::prepare(double sampleRate) noexcept HBA_NONBLOCKING {
 
 void CombBank::reset() noexcept HBA_NONBLOCKING {
     for (auto& v : *voices_) {
-        v.buf.fill(0.0f);
+        for (auto& x : v.buf)
+            x = 0.0f;
         v.clean = true;
         v.write = 0;
         v.lp = 0.0;
@@ -144,7 +153,8 @@ void CombBank::set(const CombTable& table, double driveGain, int rampSamples) no
             const bool fresh = !v.primed || (v.gainL == 0.0 && v.gainR == 0.0);
             if (fresh) { // a voice starting from silence takes its tuning at once, from an empty loop
                 if (!v.clean)
-                    v.buf.fill(0.0f);
+                    for (auto& x : v.buf)
+                        x = 0.0f;
                 v.clean = true;
                 v.lp = 0.0;
                 v.hp.reset();

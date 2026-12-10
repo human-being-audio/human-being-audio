@@ -115,7 +115,10 @@ struct HilbertAp4 {
         reset();
     }
 
-    void reset() noexcept HBA_NONBLOCKING { s.fill(0.0); }
+    void reset() noexcept HBA_NONBLOCKING {
+        for (auto& x : s)
+            x = 0.0;
+    }
 
     double process(double x) noexcept HBA_NONBLOCKING {
         double v = x;
@@ -476,22 +479,37 @@ class ForceFieldStft {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        inML_.fill(0.0f);
-        inMR_.fill(0.0f);
-        inKL_.fill(0.0f);
-        inKR_.fill(0.0f);
-        outL_.fill(0.0f);
-        outR_.fill(0.0f);
+        for (auto& x : inML_)
+            x = 0.0f;
+        for (auto& x : inMR_)
+            x = 0.0f;
+        for (auto& x : inKL_)
+            x = 0.0f;
+        for (auto& x : inKR_)
+            x = 0.0f;
+        for (auto& x : outL_)
+            x = 0.0f;
+        for (auto& x : outR_)
+            x = 0.0f;
         for (auto& h : magHist_)
-            h.fill(0.0f);
-        prevMag_.fill(0.0f);
-        kEnvL_.fill(0.0);
-        kEnvR_.fill(0.0);
-        barkMain_.fill(0.0f);
-        barkKey_.fill(0.0f);
-        barkGainDb_.fill(0.0f);
-        barkPart_.fill(0.0f);
-        barkColl_.fill(0.0f);
+            for (auto& x : h)
+                x = 0.0f;
+        for (auto& x : prevMag_)
+            x = 0.0f;
+        for (auto& x : kEnvL_)
+            x = 0.0;
+        for (auto& x : kEnvR_)
+            x = 0.0;
+        for (auto& x : barkMain_)
+            x = 0.0f;
+        for (auto& x : barkKey_)
+            x = 0.0f;
+        for (auto& x : barkGainDb_)
+            x = 0.0f;
+        for (auto& x : barkPart_)
+            x = 0.0f;
+        for (auto& x : barkColl_)
+            x = 0.0f;
         pos_ = 0;
         hopCounter_ = 0;
         histIdx_ = 0;
@@ -1017,7 +1035,8 @@ struct PairedAuditionSynth {
 
     void reset() noexcept HBA_NONBLOCKING {
         phMain1 = phMain2 = phMain3 = phSub = phKey1 = phKey2 = 0.0;
-        padPh.fill(0.0);
+        for (auto& x : padPh)
+            x = 0.0;
         rng = 0x2468ace1u;
         lpL.reset();
         lpR.reset();
@@ -1380,10 +1399,14 @@ struct Engine::Impl {
     void reset() noexcept HBA_NONBLOCKING {
         stft.reset();
         subServo.reset(params.on(ParamId::subShield), params.choice(ParamId::subPolarity) == 1);
-        dryDelayL.fill(0.0);
-        dryDelayR.fill(0.0);
-        keyDelayL.fill(0.0);
-        keyDelayR.fill(0.0);
+        for (auto& x : dryDelayL)
+            x = 0.0;
+        for (auto& x : dryDelayR)
+            x = 0.0;
+        for (auto& x : keyDelayL)
+            x = 0.0;
+        for (auto& x : keyDelayR)
+            x = 0.0;
         delayPos = 0;
 
         mainLr4L.reset();
@@ -1459,7 +1482,8 @@ struct Engine::Impl {
         cachedDrive = -1.0;
         cachedDriveTone = -1.0;
 
-        prevModSend.fill(0.0);
+        for (auto& x : prevModSend)
+            x = 0.0;
         freeSec = 0.0;
         internalBeat = 0.0;
         noteAgeSec = 0.0;
@@ -1469,11 +1493,16 @@ struct Engine::Impl {
         prevGate = false;
 
         const int initStale = static_cast<int>(sr);
-        peerReadCursor.fill(0);
-        peerReadHb.fill(0);
-        peerStaleSamples.fill(initStale);
-        peerSeenHb.fill(0);
-        peerIdleSamples.fill(initStale);
+        for (auto& x : peerReadCursor)
+            x = 0;
+        for (auto& x : peerReadHb)
+            x = 0;
+        for (auto& x : peerStaleSamples)
+            x = initStale;
+        for (auto& x : peerSeenHb)
+            x = 0;
+        for (auto& x : peerIdleSamples)
+            x = initStale;
         releaseSendBus();
         keyIdleSamples = std::max(4096, static_cast<int>(std::llround(1.5 * sr)));
         telemetry = {};

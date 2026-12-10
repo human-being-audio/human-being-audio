@@ -33,9 +33,11 @@ class StereoPhaser6 {
 
     void reset() noexcept HBA_NONBLOCKING {
         for (auto& ch : state1_)
-            ch.fill(0.0);
+            for (auto& x : ch)
+                x = 0.0;
         for (auto& ch : state2_)
-            ch.fill(0.0);
+            for (auto& x : ch)
+                x = 0.0;
         fbL_ = fbR_ = 0.0;
         phase_ = 0.0;
     }
@@ -111,8 +113,10 @@ class StereoChorus {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        std::fill(bufL_.begin(), bufL_.end(), 0.0f);
-        std::fill(bufR_.begin(), bufR_.end(), 0.0f);
+        for (auto& x : bufL_)
+            x = 0.0f;
+        for (auto& x : bufR_)
+            x = 0.0f;
         write_ = 0;
         phase_ = 0.0;
     }
@@ -203,8 +207,10 @@ class StereoDelay {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        std::fill(bufL_.begin(), bufL_.end(), 0.0f);
-        std::fill(bufR_.begin(), bufR_.end(), 0.0f);
+        for (auto& x : bufL_)
+            x = 0.0f;
+        for (auto& x : bufR_)
+            x = 0.0f;
         write_ = 0;
         smoothTime_ = 0.375;
         lpL_ = lpR_ = hpL_ = hpR_ = 0.0;
@@ -222,8 +228,10 @@ class StereoDelay {
             return;
         }
         if (sleeping_ && mixOn) {
-            std::fill(bufL_.begin(), bufL_.end(), 0.0f);
-            std::fill(bufR_.begin(), bufR_.end(), 0.0f);
+            for (auto& x : bufL_)
+                x = 0.0f;
+            for (auto& x : bufR_)
+                x = 0.0f;
             lpL_ = lpR_ = hpL_ = hpR_ = 0.0;
             sleeping_ = false;
         }
@@ -378,7 +386,8 @@ class ModFdnReverb4 {
 
     void reset() noexcept HBA_NONBLOCKING {
         for (std::size_t i = 0; i < kLines; ++i) {
-            std::fill(lines_[i].begin(), lines_[i].end(), 0.0f);
+            for (auto& x : lines_[i])
+                x = 0.0f;
             write_[i] = 0;
             damp_[i] = 0.0;
             hp_[i] = 0.0;
@@ -399,7 +408,8 @@ class ModFdnReverb4 {
         }
         if (sleeping_ && mixOn) {
             for (std::size_t i = 0; i < kLines; ++i) {
-                std::fill(lines_[i].begin(), lines_[i].end(), 0.0f);
+                for (auto& x : lines_[i])
+                    x = 0.0f;
                 damp_[i] = 0.0;
                 hp_[i] = 0.0;
             }

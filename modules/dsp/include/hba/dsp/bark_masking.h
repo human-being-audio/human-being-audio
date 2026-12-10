@@ -133,10 +133,14 @@ class BarkMaskingAnalyzer {
         parsevalScale_ = 1.0 / (static_cast<double>(fftSize_) * std::max(winEnergy, 1.0));
 
         // Precompute fractional bin-to-Bark overlap weights for exact Parseval conservation.
-        binBand0_.fill(-1);
-        binBand1_.fill(-1);
-        binWeight0_.fill(0.0);
-        binWeight1_.fill(0.0);
+        for (auto& x : binBand0_)
+            x = -1;
+        for (auto& x : binBand1_)
+            x = -1;
+        for (auto& x : binWeight0_)
+            x = 0.0;
+        for (auto& x : binWeight1_)
+            x = 0.0;
 
         const double df = sampleRate_ / static_cast<double>(fftSize_);
         for (int k = 1; k < numBins_; ++k) {
@@ -181,10 +185,14 @@ class BarkMaskingAnalyzer {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        ringL_.fill(0.0f);
-        ringR_.fill(0.0f);
-        bandPower_.fill(0.0);
-        bandDb_.fill(-180.0);
+        for (auto& x : ringL_)
+            x = 0.0f;
+        for (auto& x : ringR_)
+            x = 0.0f;
+        for (auto& x : bandPower_)
+            x = 0.0;
+        for (auto& x : bandDb_)
+            x = -180.0;
         maskPower_ = athPower_;
         for (int b = 0; b < kBarkCount; ++b) {
             const auto ub = static_cast<std::size_t>(b);
@@ -250,7 +258,8 @@ class BarkMaskingAnalyzer {
         fft_.forwardStereo(winL, winR, reL_.data(), imL_.data(), reR_.data(), imR_.data(), scratchRe_.data(),
                            scratchIm_.data());
 
-        bandPower_.fill(0.0);
+        for (auto& x : bandPower_)
+            x = 0.0;
 
         double logSum = 0.0;
         double linSum = 0.0;
@@ -532,10 +541,14 @@ class LoudnessMeter {
             st = {};
         for (auto& st : kState2_)
             st = {};
-        subEnergy_.fill(0.0);
-        subPeak_.fill(0.0);
-        subRawEnergy_.fill(0.0);
-        hist_.fill(0);
+        for (auto& x : subEnergy_)
+            x = 0.0;
+        for (auto& x : subPeak_)
+            x = 0.0;
+        for (auto& x : subRawEnergy_)
+            x = 0.0;
+        for (auto& x : hist_)
+            x = 0;
         blockPos_ = 0;
         blocksFilled_ = 0;
         accumEnergy_ = 0.0;
