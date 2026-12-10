@@ -25,6 +25,8 @@ std::string sectionOf(const rm::ParamSpec& spec, std::size_t) {
         return "Tone";
     case Section::output:
         return "Output";
+    case Section::space:
+        return "Space";
     case Section::motion:
         if (spec.id == ParamId::motion)
             return "Matrix";

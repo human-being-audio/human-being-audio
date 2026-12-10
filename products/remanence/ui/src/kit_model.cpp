@@ -62,6 +62,8 @@ std::string_view Model::destGroup(int param) const {
         return "Tone";
     case Section::motion:
         return "Motion";
+    case Section::space:
+        return "Space";
     default:
         return "Output";
     }

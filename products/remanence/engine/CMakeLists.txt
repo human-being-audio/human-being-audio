@@ -1,6 +1,8 @@
 add_library(rm_engine STATIC
     include/rm/engine.h
     src/engine.cpp
+    src/space.h
+    src/tape_head.h
     src/tone_stage.h)
 
 target_include_directories(rm_engine PUBLIC include PRIVATE src)

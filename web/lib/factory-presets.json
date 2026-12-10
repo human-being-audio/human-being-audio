@@ -1235,10 +1235,13 @@
         "presets": [
           "Berlin Chord Echo",
           "Dark Oxide Dub",
+          "Fourth Below Dub",
           "Kingston Space Dub",
           "Kronecker Dub Cloud",
           "MIDI Dub Throw",
           "Quarter Dub Send",
+          "Spring Dub Chamber",
+          "Spring Kick Throw",
           "Sub-Safe Dub Siren",
           "Supercritical Runaway"
         ]
@@ -1246,9 +1249,16 @@
       {
         "category": "Experimental",
         "presets": [
+          "Abyss Fall",
+          "Falling Repeats",
+          "Fifth Ladder",
           "Kronecker Tape Bed",
           "MIDI Choke Echo",
+          "Motor Dive Echo",
+          "Octave Cascade",
           "Oxide Comb Drone",
+          "Reverse Ghosts",
+          "Reverse Spring Swell",
           "Sound-on-Sound"
         ]
       },
@@ -1283,7 +1293,9 @@
           "Guitar Studio Slap",
           "Mono Booth Echo",
           "Snare Oxide Smear",
+          "Spring Snare Splash",
           "Sun Tape Slap",
+          "Tape Hall Smear",
           "Tight 16th Perc",
           "Vocal Doubler 30"
         ]
@@ -1301,7 +1313,7 @@
       }
     ],
     "kind": "presets",
-    "total": 36
+    "total": 48
   },
   "crestline": {
     "categories": [

@@ -554,7 +554,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     bpm: 128,
     form: "spools",
     tagline:
-      "Jiles–Atherton ferromagnetic WDF tape physics meets a 4-head sub-safe dub echo matrix.",
+      "A tape echo you play: time and feedback in one handle, a spring, a reel under your thumb.",
     alt: "Remanence Jiles-Atherton ferromagnetic WDF magnetic tape machine and 4-head dub echo matrix interface",
     body: "A physical magnetic tape machine and four-head nonlinear dub echo built from a zero-allocation Wave Digital Filter head network coupled to a Jiles–Atherton ferromagnetic hysteresis core. Switch across Ferric, Chrome, Metal and Worn oxide formulations and four tape speeds (3.75 to 30 IPS), use Tape Bus mode for sub-safe dry saturation, or push four fractional Hermite playback heads through Kronecker 4×4 scattering bounded by a passive energy tank.",
     features: [
@@ -567,12 +567,20 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
         "Six rhythmic multi-head patterns (1/4, Dotted, Triplet, Golden, Cascade, Wide) with capstan inertia Doppler glide, quadrature wow, flutter and scrape-flutter, in-loop resonant SVF dub filtering, and Single, Ping-Pong, Multi-Tap or orthogonal Kronecker 4×4 feedback stabilized up to 115% and Sound-on-Sound Freeze.",
       ],
       [
+        "Echo Field, tape loop & perform pads",
+        "Drag one handle through time and Feedback, snapping to note values or free, with ring times drawn behind it and the bloom above 100%; brake the tape loop under your thumb, bend Varispeed with the wheel, and latch or hold Throw, Kick, Reverse, Freeze and Brake.",
+      ],
+      [
+        "Spring, Smear, Loop Shift & Varispeed",
+        "A dispersive spring tank you can kick, Smear that blurs each repeat further toward reverb, Loop Shift that climbs or falls each repeat by an interval, Varispeed through an inertial motor, and reversed heads, all playable from macros and MIDI Door.",
+      ],
+      [
         "Tape Bus mode, Sub Anchor & playable MIDI Door",
-        "Run the WDF head directly on dry buses with Tape Bus mode, keep low end strictly mono and clear of echo mud with an LR4 Mono Sub Anchor, protect drum attacks with pure-wet Transient Shield, and trigger Send Throw, Freeze or Choke from MIDI clips.",
+        "Run the WDF head directly on dry buses with Tape Bus mode, keep low end strictly mono and clear of echo mud with an LR4 Mono Sub Anchor, protect drum attacks with pure-wet Transient Shield, and trigger Send Throw, Freeze, Choke, Brake, Spring Kick or Reverse from MIDI clips.",
       ],
     ],
     credits:
-      "Includes 36 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
+      "Includes 48 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
   crestline: {
     kind: "Dispersive OTT, Bark clipper & safety limiter",

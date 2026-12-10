@@ -10,7 +10,7 @@
 #include <cmath>
 
 TEST_CASE("Every Remanence parameter round-trips format and parseValueText", "[core]") {
-    CHECK(rm::kAutomatableCount == 48);
+    CHECK(rm::kAutomatableCount == 56);
     CHECK(rm::kAutomatableCount % 8 == 0);
     for (const auto& s : rm::kParams) {
         for (float norm : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
@@ -59,4 +59,56 @@ TEST_CASE("Equal-power mix law and B-H loop generator behave monotonically", "[c
     for (float v : m)
         maxM = std::max(maxM, std::abs(static_cast<double>(v)));
     CHECK(maxM > 0.4);
+}
+
+TEST_CASE("The B-H picture keeps its axes: more Drive draws a wider loop on the same grid", "[core]") {
+    double lastReach = 0.0;
+    for (double drive : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+        std::array<float, 128> h{}, m{};
+        rm::computeBhLoop(rm::TapeFormulation::chrome, drive, 1.0, h, m);
+        double reach = 0.0;
+        for (std::size_t i = 0; i < h.size(); ++i) {
+            CHECK(std::abs(h[i]) <= 1.0f);
+            CHECK(std::abs(m[i]) <= 1.0f);
+            reach = std::max(reach, static_cast<double>(h[i]));
+        }
+        CHECK(reach > lastReach);
+        lastReach = reach;
+    }
+    CHECK(lastReach == Catch::Approx(1.0).margin(1.0e-3));
+}
+
+TEST_CASE("The Kronecker gain table reads the scan at any Cross-Feed, and heads off their spacing take the bound",
+          "[core]") {
+    const auto& table = rm::kroneckerGains();
+    for (int pat = 0; pat < 6; ++pat) {
+        const auto pattern = static_cast<rm::HeadPattern>(pat);
+        double under = 0.0, over = 0.0;
+        for (int k = 0; k < 1000; ++k) {
+            const double cf = (k + 0.37) / 1000.0; // between the table's points
+            const double err = table.at(cf, pattern) / rm::loopMode(rm::DubRouting::kronecker, cf, pattern).gain - 1.0;
+            under = std::max(under, -err);
+            over = std::max(over, err);
+        }
+        // Under would let the strongest mode return above Feedback; over only makes it a little quieter.
+        INFO("pattern " << pat << ": up to " << under * 100.0 << "% under the scan, " << over * 100.0 << "% over");
+        CHECK(under < 1.0e-4);
+        CHECK(over < 2.0e-3);
+    }
+
+    // Quarter at 2 s on tape slowed an octave: three heads pressed together at the tape's end.
+    rm::Params p = rm::Params::defaults();
+    p[rm::ParamId::headSync] = 0.0f;
+    p[rm::ParamId::head1Time] = 2000.0f;
+    p[rm::ParamId::varispeed] = -12.0f;
+    p[rm::ParamId::headPattern] = static_cast<float>(rm::HeadPattern::quarter);
+    const auto pressed = rm::headDelayTimesMs(p, 120.0);
+    CHECK_FALSE(rm::headsKeepPattern(pressed, rm::HeadPattern::quarter));
+    CHECK(rm::loopModeAt(rm::DubRouting::kronecker, 1.0, rm::HeadPattern::quarter, pressed).gain ==
+          Catch::Approx(rm::kroneckerBoundMode(1.0).gain));
+    p[rm::ParamId::head1Time] = 500.0f;
+    const auto free = rm::headDelayTimesMs(p, 120.0);
+    CHECK(rm::headsKeepPattern(free, rm::HeadPattern::quarter));
+    CHECK(rm::loopModeAt(rm::DubRouting::kronecker, 1.0, rm::HeadPattern::quarter, free).gain ==
+          Catch::Approx(rm::loopMode(rm::DubRouting::kronecker, 1.0, rm::HeadPattern::quarter).gain));
 }

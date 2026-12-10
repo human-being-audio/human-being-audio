@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "rm/engine.h"
+#include "space.h"
+#include "tape_head.h"
 #include "tone_stage.h"
 
 #include <hba/dsp/control.h>
@@ -27,6 +29,12 @@ namespace rm {
 namespace {
 constexpr double kActiveThreshold = 1.0e-4; // -80 dBFS
 constexpr double kActiveHoldSeconds = 0.35;
+
+// Loop Shift in semitones, kept in range: a value that is not a number would stay in its smoother, and in the
+// loop, for good.
+double loopShiftSemitones(float st) noexcept HBA_NONBLOCKING {
+    return std::isfinite(st) ? std::clamp(static_cast<double>(st), -12.0, 12.0) : 0.0;
+}
 
 } // namespace
 
@@ -58,8 +66,8 @@ struct Engine::Impl {
     std::uint32_t noteSeed = 1u;
 
     // Physical WDF Jiles-Atherton magnetic tape heads (2 bus + 2 dub loop) with 2x HIIR oversampling
-    hba::dsp::wdf::TapeHeadWdf busTapeL{}, busTapeR{};
-    hba::dsp::wdf::TapeHeadWdf loopTapeL{}, loopTapeR{};
+    detail::BiasedTapeHead busTapeL{}, busTapeR{};
+    detail::BiasedTapeHead loopTapeL{}, loopTapeR{};
     hba::dsp::Oversampler busOsL{}, busOsR{}, loopOsL{}, loopOsR{};
     hba::dsp::DelayLine<double> busDryDelayL{}, busDryDelayR{}, busSubDelay{};
     detail::TapeToneStage busTone{};
@@ -70,6 +78,28 @@ struct Engine::Impl {
     std::array<double, kHeadCount> smHeadMs{187.5, 375.0, 562.5, 750.0};
     std::array<double, kHeadCount> targetHeadMs{187.5, 375.0, 562.5, 750.0};
     std::array<double, kHeadCount> headRms{};
+    std::array<detail::MotorGlide, kHeadCount> motors{};
+    std::array<detail::ReverseHead, kHeadCount> reverseHeads{};
+    std::array<detail::ReverseHead::Taps, kHeadCount> reverseTaps{};
+    double inertiaSec = -1.0;
+
+    // Loop pitch, smear and the spring
+    detail::GrainShifter shiftL{}, shiftR{};
+    detail::Diffuser smearL{}, smearR{};
+    detail::SpringTank springTank{};
+    double shiftRatio = 1.0;
+    double smShiftBlend = 0.0, smSmear = 0.0, smSpring = 0.0, smThrow = 0.0;
+    double reverseRamp = 0.0, reverseStep = 1.0 / 1440.0;
+    double kickReturn = 0.0, kickReturnCoef = 0.999;
+    bool kickWasOn = false;
+    std::uint32_t kickSeed = 1u;
+
+    // What is on the tape, for the editor
+    std::array<float, kTapeHistoryBins> tapeHistory{};
+    int tapeHistoryHead = 0;
+    int historyBinSamples = 576;
+    int historyCount = 0;
+    double historyPeak = 0.0;
 
     // Capstan wow, flutter, scrape-flutter & wear noise
     detail::QuadratureLfo wowL{}, wowR{};
@@ -88,6 +118,10 @@ struct Engine::Impl {
     hba::dsp::Lr4Split loopSubSplitL{}, loopSubSplitR{};
     hba::dsp::PassiveEnergyTank energyTank{};
     hba::dsp::KroneckerScattering4 scatter4{};
+    // 1 / the gain of the Kronecker loop's strongest mode (rm/tape.h), so the strongest mode returns at exactly
+    // Feedback: read from the table for heads at their pattern's spacing, bounded for heads pressed off it.
+    const KroneckerGains* kronGains = &kroneckerGains();
+    double kronNorm = 1.0, smKronNorm = 1.0;
     hba::dsp::DcBlocker dcL{}, dcR{};
 
     // Guardrails: Mono Sub Anchor, pure-wet Transient Shield, Envelope Follower, Look-Ahead Limiter
@@ -131,7 +165,6 @@ struct Engine::Impl {
     double doorStep = 1.0 / 384.0;
     double smSendGate = 1.0;
     double smChokeGate = 1.0;
-    double capstanCoef = 0.001;
 
     double activeHold = 0.0;
     double lastFluxH = 0.0;
@@ -149,7 +182,7 @@ struct Engine::Impl {
     double lastCapstanDrift = 0.0;
     TelemetrySnapshot telemetry{};
 
-    static double processTape2x(hba::dsp::Oversampler& os, hba::dsp::wdf::TapeHeadWdf& head, double x, double drive,
+    static double processTape2x(hba::dsp::Oversampler& os, detail::BiasedTapeHead& head, double x, double drive,
                                 double bias) noexcept HBA_NONBLOCKING {
         float up[2];
         os.up(static_cast<float>(x), up);
@@ -167,7 +200,14 @@ struct Engine::Impl {
         smoothFastCoef = hba::dsp::onePoleCoef(0.012, dt);
         rmsCoef = hba::dsp::onePoleCoef(0.040, dt);
         doorStep = 1.0 / std::max(1.0, 0.008 * sr);
-        capstanCoef = hba::dsp::onePoleCoef(0.045, dt);
+        reverseStep = 1.0 / std::max(1.0, 0.03 * sr);
+        historyBinSamples = std::max(1, static_cast<int>(std::lround(kTapeHistoryBinMs * 0.001 * sr)));
+        shiftL.prepare(sr);
+        shiftR.prepare(sr);
+        smearL.prepare(sr, kSmearStageMsL);
+        smearR.prepare(sr, kSmearStageMsR);
+        springTank.prepare(sr);
+        inertiaSec = -1.0;
         brakeAtkCoef = hba::dsp::onePoleCoef(0.38, dt);
         brakeRelCoef = hba::dsp::onePoleCoef(0.26, dt);
         wearNoiseCoef = hba::dsp::onePoleCoef(1.0 / (hba::dsp::kTwoPi * 3800.0), dt);
@@ -281,6 +321,22 @@ struct Engine::Impl {
         sends.fill(0.0);
         for (double& h : headRms)
             h = 0.0;
+        for (auto& r : reverseHeads)
+            r.grains.phase = 0.0;
+        shiftL.reset();
+        shiftR.reset();
+        smearL.reset();
+        smearR.reset();
+        springTank.reset();
+        smShiftBlend = smSmear = smSpring = smThrow = 0.0;
+        reverseRamp = 0.0;
+        kickReturn = 0.0;
+        kickWasOn = false;
+        kickSeed = noteSeed;
+        tapeHistory.fill(0.0f);
+        tapeHistoryHead = 0;
+        historyCount = 0;
+        historyPeak = 0.0;
         telemetry = TelemetrySnapshot{};
         telemetry.sampleRate = static_cast<float>(sr);
     }
@@ -324,7 +380,7 @@ struct Engine::Impl {
         }
 
         // Update formulations & filter coefficients at control rate
-        const auto form = wdfFormulation(static_cast<TapeFormulation>(played.choice(ParamId::formulation)));
+        const auto form = static_cast<TapeFormulation>(played.choice(ParamId::formulation));
         busTapeL.setFormulation(form);
         busTapeR.setFormulation(form);
         loopTapeL.setFormulation(form);
@@ -339,6 +395,18 @@ struct Engine::Impl {
         busTone.copyCoefsFrom(wetTone);
 
         targetHeadMs = headDelayTimesMs(played, lastBpm);
+        const double inertia = static_cast<double>(played[ParamId::inertia]) * 0.001;
+        if (inertia != inertiaSec) {
+            inertiaSec = inertia;
+            for (auto& m : motors)
+                m.setSettle(inertia, dt);
+        }
+        for (std::size_t h = 0; h < kHeadCount; ++h)
+            motors[h].setTarget(targetHeadMs[h]);
+        shiftRatio = std::exp2(loopShiftSemitones(played[ParamId::shift]) / 12.0);
+        const double springT60 = static_cast<double>(played[ParamId::springDecay]) * 0.001;
+        springTank.setDecay(springT60);
+        kickReturnCoef = std::exp(-std::log(1000.0) * dt / std::max(springT60, 0.05));
         const double widthScale = std::min(static_cast<double>(played[ParamId::width]), 1.5);
         double levelNorm = 0.0;
         for (std::size_t h = 0; h < kHeadCount; ++h) {
@@ -361,8 +429,14 @@ struct Engine::Impl {
         const double subHz = std::clamp(static_cast<double>(played[ParamId::subAnchor]), 40.0, 320.0);
         subCoefs = hba::dsp::butterworth(subHz, sr);
 
-        if (static_cast<DubRouting>(played.choice(ParamId::routing)) == DubRouting::kronecker)
-            scatter4 = hba::dsp::KroneckerScattering4::make(static_cast<double>(played[ParamId::crossFeed]));
+        if (static_cast<DubRouting>(played.choice(ParamId::routing)) == DubRouting::kronecker) {
+            const double cf = static_cast<double>(played[ParamId::crossFeed]);
+            const int pattern = played.choice(ParamId::headPattern);
+            scatter4 = hba::dsp::KroneckerScattering4::make(cf);
+            const auto pat = static_cast<HeadPattern>(pattern);
+            kronNorm = 1.0 / (loopPressed(DubRouting::kronecker, pat, targetHeadMs) ? kroneckerBoundMode(cf).gain
+                                                                                    : kronGains->at(cf, pat));
+        }
 
         const auto [dg, wg] = mixGains(static_cast<double>(played[ParamId::mix]));
         targetDryG = dg;
@@ -447,10 +521,17 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
         return hba::core::applyModulation(modDestInfo(*dest), base, highest ? high : low);
     };
 
+    const double maxSpring = std::clamp(reach(ParamId::spring, true), 0.0, 1.0);
+    // Every routing's strongest mode returns at Feedback; at and above 95% the saturated loop can hold forever.
     const double maxFb = std::clamp(reach(ParamId::feedback, true), 0.0, 1.15);
-    // Supercritical dub feedback (>= 95% with tape saturation) can self-oscillate indefinitely.
     if (maxFb >= 0.95)
         return std::numeric_limits<double>::infinity();
+    const auto door = static_cast<MidiMode>(params.choice(ParamId::midiMode));
+    const bool springRings = maxSpring > 0.0 || params.flag(ParamId::kick) || door == MidiMode::kick;
+    // Spring Decay is the mids' T60; the lows circulate slower and ring past it, and -90 dB is half as far again.
+    const double springSec = springRings ? 2.0 * std::max(reach(ParamId::springDecay, true), 300.0) * 0.001 : 0.0;
+    const bool reverses = params.flag(ParamId::reverse) || door == MidiMode::reverse;
+    const double slowest = std::exp2(std::clamp(reach(ParamId::varispeed, false), -12.0, 12.0) / 12.0);
 
     const double sr = std::max(impl_->sr, 8000.0);
     const double latencySec = static_cast<double>(latencySamples()) / sr;
@@ -467,7 +548,9 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     double maxRatio = ratios[0];
     for (std::size_t i = 1; i < kHeadCount; ++i)
         maxRatio = std::max(maxRatio, ratios[i]);
-    const double longestTapSec = std::min(kMaxDelayMs - 60.0, baseMs * maxRatio) * 0.001;
+    // A pass takes the longest head's time (twice it reversed) and the slowest band's time through the smear.
+    const double longestTapSec = std::min(kHeadMaxMs, baseMs * maxRatio / slowest) * 0.001 * (reverses ? 2.0 : 1.0) +
+                                 smearSlowestDelayMs(reach(ParamId::smear, true)) * 0.001;
 
     // Geometric decay time to -90 dBFS (accounting for feedback gain per round trip)
     double echoRingSec = longestTapSec;
@@ -481,7 +564,7 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     const double nepers = (90.0 + totalLiftDb) / 20.0 * std::log(10.0);
     const double filterRing =
         (std::sqrt(2.0) / (hba::dsp::kTwoPi * minSub) + 1.0 / (hba::dsp::kTwoPi * 8.0)) * (nepers + 3.0);
-    return latencySec + echoRingSec + filterRing + 0.20;
+    return latencySec + echoRingSec + springSec + filterRing + 0.20;
 }
 
 const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }
@@ -508,6 +591,24 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     const bool freezeParam = params.flag(ParamId::freeze);
     const bool brakeParam = params.flag(ParamId::brake);
     const bool sendThrowParam = params.flag(ParamId::sendThrow);
+    const bool reverseParam = params.flag(ParamId::reverse);
+    const bool throwParam = params.flag(ParamId::dubThrow);
+    const bool kickParam = params.flag(ParamId::kick);
+    const bool sendGated = midiMode == MidiMode::sendThrow || sendThrowParam;
+
+    // The spring is knocked as Kick turns on, or by each note with the MIDI Door on Spring Kick.
+    bool kickNow = kickParam && !d.kickWasOn;
+    d.kickWasOn = kickParam;
+    if (d.noteSeed != d.kickSeed) {
+        kickNow = kickNow || midiMode == MidiMode::kick;
+        d.kickSeed = d.noteSeed;
+    }
+    if (kickNow) {
+        d.springTank.kick(0.6);
+        d.kickReturn = 1.0;
+    }
+    const double startTapMs = d.smHeadMs[0] + d.brakeDelayMs;
+    double springPeak = 0.0;
     const bool useSc =
         (static_cast<EnvSource>(params.choice(ParamId::envSource)) == EnvSource::sidechain) && scLeft != nullptr;
     const float* const scR = scRight != nullptr ? scRight : scLeft;
@@ -536,7 +637,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const bool freezeNow = freezeParam || (midiMode == MidiMode::freeze && d.noteGate);
         const bool chokeNow = (midiMode == MidiMode::choke && d.noteGate);
         const bool brakeNow = brakeParam || (midiMode == MidiMode::brake && d.noteGate);
-        const bool sendGateOn = (midiMode == MidiMode::sendThrow) ? d.noteGate : (!sendThrowParam || d.noteGate);
+        const bool sendGateOn = sendGated ? (d.noteGate || throwParam) : true;
+        const bool reverseNow = reverseParam || (midiMode == MidiMode::reverse && d.noteGate);
 
         // Inertial capstan motor brake: spins down smoothly to 0 RPM while held, and immediately
         // begins relaxing brakeDelayMs back to 0 on release without hanging or overshooting.
@@ -565,9 +667,15 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             d.smWidth = static_cast<double>(p[ParamId::width]);
             d.smDuck = static_cast<double>(p[ParamId::duck]);
             d.smShield = static_cast<double>(p[ParamId::shield]);
+            d.smKronNorm = d.kronNorm;
+            d.smSmear = static_cast<double>(p[ParamId::smear]);
+            d.smearL.settle(d.smSmear);
+            d.smearR.settle(d.smSmear);
+            d.smSpring = static_cast<double>(p[ParamId::spring]);
             for (std::size_t h = 0; h < kHeadCount; ++h) {
                 d.smHeadLvl[h] = static_cast<double>(p[headLevelParam(static_cast<int>(h))]);
                 d.smHeadMs[h] = d.targetHeadMs[h];
+                d.motors[h].snap(d.targetHeadMs[h]);
                 d.smPanL[h] = d.targetPanL[h];
                 d.smPanR[h] = d.targetPanR[h];
             }
@@ -593,7 +701,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         for (std::size_t h = 0; h < kHeadCount; ++h) {
             d.smHeadLvl[h] +=
                 smoothFast * (static_cast<double>(p[headLevelParam(static_cast<int>(h))]) - d.smHeadLvl[h]);
-            d.smHeadMs[h] += d.capstanCoef * (d.targetHeadMs[h] - d.smHeadMs[h]);
+            d.smHeadMs[h] = d.motors[h].next();
             d.smPanL[h] += smoothFast * (d.targetPanL[h] - d.smPanL[h]);
             d.smPanR[h] += smoothFast * (d.targetPanR[h] - d.smPanR[h]);
         }
@@ -603,6 +711,15 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         d.smInGain += smoothFast * (d.targetInGain - d.smInGain);
         d.smOutGain += smoothFast * (d.targetOutGain - d.smOutGain);
         d.smCeiling += smoothFast * (d.targetCeiling - d.smCeiling);
+        d.smShiftBlend +=
+            smoothFast * (std::min(std::abs(loopShiftSemitones(p[ParamId::shift])) / 0.25, 1.0) - d.smShiftBlend);
+        d.smSmear += smoothFast * (static_cast<double>(p[ParamId::smear]) - d.smSmear);
+        d.smKronNorm += smoothFast * (d.kronNorm - d.smKronNorm);
+        d.smSpring += smoothFast * (static_cast<double>(p[ParamId::spring]) - d.smSpring);
+        d.smThrow += smoothFast * ((throwParam && !sendGated ? 1.0 : 0.0) - d.smThrow);
+        d.reverseRamp =
+            reverseNow ? std::min(1.0, d.reverseRamp + d.reverseStep) : std::max(0.0, d.reverseRamp - d.reverseStep);
+        d.kickReturn *= d.kickReturnCoef;
 
         // Raised-cosine Send Throw & Choke doors
         if (sendGateOn && !freezeNow)
@@ -635,7 +752,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         // Tape Bus mode: 2x oversampled Jiles-Atherton WDF head with stereo magnetic crosstalk & exact latency
         // alignment
         const double excDrive = tapeExcitationDrive(d.smDrive);
-        const double dcBias = d.smBias * 0.45;
+        const double dcBias = biasField(d.smBias);
         const double xtalk = 0.008 + 0.024 * d.smWear;
         const double alignedDryL = d.busDryDelayL.process(inL);
         const double alignedDryR = d.busDryDelayR.process(inR);
@@ -682,8 +799,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             sendL = highL;
             sendR = highR;
         }
-        sendL *= sendDoor;
-        sendR *= sendDoor;
+        sendL *= sendDoor * (1.0 + d.smThrow);
+        sendR *= sendDoor * (1.0 + d.smThrow);
 
         // Capstan wow + flutter + scrape-flutter modulation (ms)
         const double wowModL = d.wowL.next() * d.smWow * 4.2;
@@ -705,16 +822,42 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             d.dropoutEnv += d.dropoutRelCoef * (1.0 - d.dropoutEnv);
         }
 
-        // Read all 4 fractional Hermite playback heads (compensating loopOsLat for exact 0-drift repeats)
-        std::array<double, kHeadCount> hL{}, hR{};
+        // Read all 4 fractional Hermite playback heads (compensating loopOsLat for exact 0-drift repeats), forwards,
+        // backwards over each head's own time, or crossfaded between. The smear stages and the loop's pitch
+        // shifter delay what they pass by a fixed least, so the feedback reads that much earlier and the repeats
+        // stay on the grid.
+        const double revMix = d.reverseRamp * d.reverseRamp * (3.0 - 2.0 * d.reverseRamp);
+        const bool anyFwd = revMix < 1.0;
+        const bool anyRev = revMix > 0.0;
+        const double fbComp = detail::Diffuser::baseDelaySamples() + d.smShiftBlend * d.shiftL.meanDelaySamples();
+        const double msToSamp = 0.001 * d.sr;
+        std::array<double, kHeadCount> hL{}, hR{}, fL{}, fR{};
         double tapSumL = 0.0, tapSumR = 0.0;
         for (std::size_t h = 0; h < kHeadCount; ++h) {
-            const double dSampL =
-                std::max(2.0, (d.smHeadMs[h] + d.brakeDelayMs + driftMsL) * 0.001 * d.sr - d.loopOsLat);
-            const double dSampR =
-                std::max(2.0, (d.smHeadMs[h] + d.brakeDelayMs + driftMsR) * 0.001 * d.sr - d.loopOsLat);
-            hL[h] = d.ringL.read(dSampL) * d.dropoutEnv * motorGain;
-            hR[h] = d.ringR.read(dSampR) * d.dropoutEnv * motorGain;
+            const double offL = (d.brakeDelayMs + driftMsL) * msToSamp - d.loopOsLat;
+            const double offR = (d.brakeDelayMs + driftMsR) * msToSamp - d.loopOsLat;
+            const auto readBoth = [&](double early, double& outL, double& outR) {
+                double l = 0.0, r = 0.0;
+                if (anyFwd) {
+                    const double headSamp = d.smHeadMs[h] * msToSamp - early;
+                    l = (1.0 - revMix) * d.ringL.read(std::max(2.0, headSamp + offL));
+                    r = (1.0 - revMix) * d.ringR.read(std::max(2.0, headSamp + offR));
+                }
+                if (anyRev) {
+                    const auto& g = d.reverseTaps[h];
+                    l += revMix * (g.gainA * d.ringL.read(std::max(2.0, g.delayA + offL - early)) +
+                                   g.gainB * d.ringL.read(std::max(2.0, g.delayB + offL - early)));
+                    r += revMix * (g.gainA * d.ringR.read(std::max(2.0, g.delayA + offR - early)) +
+                                   g.gainB * d.ringR.read(std::max(2.0, g.delayB + offR - early)));
+                }
+                const double gain = d.dropoutEnv * motorGain;
+                outL = l * gain;
+                outR = r * gain;
+            };
+            if (anyRev)
+                d.reverseTaps[h] = d.reverseHeads[h].advance(std::min(d.smHeadMs[h], kReverseMaxWindowMs) * msToSamp);
+            readBoth(0.0, hL[h], hR[h]);
+            readBoth(fbComp, fL[h], fR[h]);
             const double lvl = d.smHeadLvl[h];
             tapSumL += hL[h] * (lvl * d.smPanL[h]);
             tapSumR += hR[h] * (lvl * d.smPanR[h]);
@@ -728,27 +871,29 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         double fbInL = 0.0, fbInR = 0.0;
         switch (routing) {
         case DubRouting::single:
-            fbInL = hL[0] * (1.0 - 0.35 * d.smCrossFeed) + hR[0] * (0.35 * d.smCrossFeed);
-            fbInR = hR[0] * (1.0 - 0.35 * d.smCrossFeed) + hL[0] * (0.35 * d.smCrossFeed);
+            fbInL = fL[0] * (1.0 - 0.35 * d.smCrossFeed) + fR[0] * (0.35 * d.smCrossFeed);
+            fbInR = fR[0] * (1.0 - 0.35 * d.smCrossFeed) + fL[0] * (0.35 * d.smCrossFeed);
             break;
         case DubRouting::pingPong: {
             const double x = 0.25 + 0.75 * d.smCrossFeed;
-            fbInL = hR[0] * x + hL[0] * (1.0 - x);
-            fbInR = hL[0] * x + hR[0] * (1.0 - x);
+            fbInL = fR[0] * x + fL[0] * (1.0 - x);
+            fbInR = fL[0] * x + fR[0] * (1.0 - x);
             break;
         }
         case DubRouting::multiTap:
-            fbInL = (hL[0] * 0.45 + hL[1] * 0.30 + hL[2] * 0.15 + hL[3] * 0.10);
-            fbInR = (hR[0] * 0.45 + hR[1] * 0.30 + hR[2] * 0.15 + hR[3] * 0.10);
+            fbInL = (fL[0] * 0.45 + fL[1] * 0.30 + fL[2] * 0.15 + fL[3] * 0.10);
+            fbInR = (fR[0] * 0.45 + fR[1] * 0.30 + fR[2] * 0.15 + fR[3] * 0.10);
             break;
         case DubRouting::kronecker: {
-            // Exact 4x4 orthogonal Kronecker Givens scattering with unity-energy stereo projection!
-            std::array<double, 4> vecL = hL;
-            std::array<double, 4> vecR = hR;
+            // An orthogonal 4x4 Givens scattering of the heads, projected to stereo; the heads add coherently, so
+            // the loop is divided by its strongest mode's gain.
+            std::array<double, 4> vecL = fL;
+            std::array<double, 4> vecR = fR;
             d.scatter4.apply(vecL);
             d.scatter4.apply(vecR);
-            fbInL = 0.5 * (vecL[0] + vecL[2] + vecR[1] - vecR[3]);
-            fbInR = 0.5 * (vecR[0] + vecR[2] + vecL[1] - vecL[3]);
+            const double g = 0.5 * d.smKronNorm;
+            fbInL = g * (vecL[0] + vecL[2] + vecR[1] - vecR[3]);
+            fbInR = g * (vecR[0] + vecR[2] + vecL[1] - vecL[3]);
             break;
         }
         }
@@ -765,6 +910,25 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             fbInL = highL;
             fbInR = highR;
         }
+
+        // Smear blurs each repeat toward a wash; Loop Shift pitches it. Both always run so turning them up never
+        // releases a stale tail.
+        fbInL = d.smearL.process(fbInL, d.smSmear);
+        fbInR = d.smearR.process(fbInR, d.smSmear);
+        const double shiftedL = d.shiftL.process(fbInL, d.shiftRatio);
+        const double shiftedR = d.shiftR.process(fbInR, d.shiftRatio);
+        fbInL += d.smShiftBlend * (shiftedL - fbInL);
+        fbInR += d.smShiftBlend * (shiftedR - fbInR);
+
+        // The spring hears the echoes and returns beside them, outside the tape loop as on a Space Echo: its
+        // resonances peak far above unity, and inside the loop they would grow. A kick opens its return until the
+        // crash has rung out, whatever Spring is set to.
+        double springL = 0.0, springR = 0.0;
+        d.springTank.process(wetL, wetR, springL, springR);
+        const double springReturn = std::max(d.smSpring, d.kickReturn);
+        springPeak = std::max(springPeak, std::max(std::abs(springL), std::abs(springR)) * springReturn);
+        wetL += springL * springReturn * 1.2;
+        wetR += springR * springReturn * 1.2;
 
         // PassiveEnergyTank keeps supercritical feedback (>100%) and Freeze strictly bounded
         const double tankGain = d.energyTank.regulate(std::array<double, 2>{fbInL, fbInR}, 0.72);
@@ -798,6 +962,14 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         d.ringL.push(cleanL * chokeDoor);
         d.ringR.push(cleanR * chokeDoor);
+        d.historyPeak = std::max(d.historyPeak, std::max(std::abs(cleanL), std::abs(cleanR)) * chokeDoor);
+        if (++d.historyCount >= d.historyBinSamples) {
+            d.tapeHistory[static_cast<std::size_t>(d.tapeHistoryHead)] =
+                static_cast<float>(std::min(d.historyPeak, 4.0));
+            d.tapeHistoryHead = (d.tapeHistoryHead + 1) % kTapeHistoryBins;
+            d.historyCount = 0;
+            d.historyPeak = 0.0;
+        }
 
         // Wet Tone stage (Head Bump + Gap Loss + 1 kHz Tilt) + Sub Anchor output guard + Stereo Width + Ducking
         d.wetTone.process(wetL, wetR);
@@ -855,8 +1027,20 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     t.motorSpeed = static_cast<float>(std::clamp(d.motorSpeed, 0.0, 1.0));
     t.capstanDrift = static_cast<float>(d.lastCapstanDrift);
     t.tankGain = static_cast<float>(d.energyTank.gain());
-    for (std::size_t h = 0; h < kHeadCount; ++h)
+    for (std::size_t h = 0; h < kHeadCount; ++h) {
         t.headLevel[h] = static_cast<float>(std::clamp(d.headRms[h] * 2.5, 0.0, 1.0));
+        t.headMs[h] = static_cast<float>(d.smHeadMs[h] + d.brakeDelayMs);
+    }
+    const double ratio0 = headRatios(static_cast<HeadPattern>(d.played.choice(ParamId::headPattern)))[0];
+    const double endTapMs = d.smHeadMs[0] + d.brakeDelayMs;
+    t.tapeMs = static_cast<float>(endTapMs / ratio0);
+    // The read head's speed against the tape over this block is 1 - d(delay)/dt: its pitch in semitones.
+    const double slope = (endTapMs - startTapMs) * 0.001 / std::max(blockSec, 1.0e-9);
+    t.tapePitch = static_cast<float>(12.0 * std::log2(std::clamp(1.0 - slope, 1.0 / 64.0, 64.0)));
+    t.reverseMix = static_cast<float>(d.reverseRamp);
+    t.springLevel = static_cast<float>(springPeak);
+    t.tapeHistory = d.tapeHistory;
+    t.tapeHistoryHead = d.tapeHistoryHead;
     t.inPeakL = static_cast<float>(inPeakL);
     t.inPeakR = static_cast<float>(inPeakR);
     t.outPeakL = static_cast<float>(outPeakL);
