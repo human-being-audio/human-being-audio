@@ -31,10 +31,11 @@ jobs:
       contents: read
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
-      products: ${{ steps.plan.outputs.products }}
+      ubuntu_batches: ${{ steps.plan.outputs.ubuntu_batches }}
+      realtime_batches: ${{ steps.plan.outputs.realtime_batches }}
+      windows_batches: ${{ steps.plan.outputs.windows_batches }}
       macos_batches: ${{ steps.plan.outputs.macos_batches }}
       macos_tests: ${{ steps.plan.outputs.macos_tests }}
-      windows: ${{ steps.plan.outputs.windows }}
       windows_editor_only: ${{ steps.plan.outputs.windows_editor_only }}
       livecut_windows_only: ${{ steps.plan.outputs.livecut_windows_only }}
       research_gain: ${{ steps.plan.outputs.research_gain }}
@@ -181,19 +182,21 @@ jobs:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
 
+  # Each job is a batch of products that one runner builds, tests and checks in turn (native.py BATCH). A product's
+  # step has the time its own job had, and the merge queue gives an entry 180 minutes in all.
   ubuntu:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'ubuntu')
-    name: ${{ matrix.product }} · Ubuntu x64
+    name: Ubuntu x64
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 180
     permissions:
       actions: write
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        product: ${{ fromJSON(needs.plan.outputs.products) }}
+        products: ${{ fromJSON(needs.plan.outputs.ubuntu_batches) }}
     env:
       CC: clang-22
       CXX: clang++-22
@@ -205,9 +208,6 @@ jobs:
       CCACHE_COMPRESS: 'true'
       CCACHE_MAXSIZE: 500M
       CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
-    defaults:
-      run:
-        working-directory: products/${{ matrix.product }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -233,80 +233,97 @@ jobs:
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
-      - uses: actions/cache/restore@v6
-        id: ccache
-        with:
-          path: .ccache
-          key: ccache-ubuntu-${{ matrix.product }}-${{ github.sha }}
-          # A product with no cache of its own yet (a new one, before main's first build of it) starts from
-          # another product's, whose Visage, FreeType and shared-module objects still hit.
-          restore-keys: |
-            ccache-ubuntu-${{ matrix.product }}-
-            ccache-ubuntu-
       - name: Install build dependencies
-        working-directory: .
         timeout-minutes: 20
         run: xargs -a cmake/ubuntu-26.04-packages.txt bash cmake/apt-install.sh clang-tidy-22
-      # The ci preset is Release without LTO; release.yml builds the shipped LTO binaries.
-      - run: cmake --preset ci
-      - run: cmake --build --preset ci
-      - name: Report the ccache hit rate
-        if: ${{ !cancelled() }}
-        run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" ccache
-      - id: tests
-        run: xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset ci
-      - name: Name the failed tests
-        if: failure() && steps.tests.outcome == 'failure'
-        run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" junit build/ci/junit.xml
-      - if: failure() && steps.tests.outcome == 'failure'
-        uses: actions/upload-artifact@v7
-        with:
-          name: junit-ubuntu-${{ matrix.product }}
-          path: products/${{ matrix.product }}/build/ci/junit.xml
-          if-no-files-found: ignore
-          overwrite: true
-      - name: Hold the Linux plug-ins to the requirements the website prints
+      - id: batch
+        name: Number the batch's products
         env:
-          PRODUCT: ${{ matrix.product }}
-        run: |
-          stage="$RUNNER_TEMP/linux-plugins"
-          python3 - "$PRODUCT" "$stage" <<'PY'
-          import pathlib, sys
-          sys.path.insert(0, "../../factory/release")
-          import release
-          release.stage(release.product(sys.argv[1]), "linux", pathlib.Path("build/ci"), pathlib.Path(sys.argv[2]))
-          PY
-          python3 ../../factory/release/linux_runtime.py check "$stage"
-          bash ../../factory/release/linux-distros.sh "$stage"
-      - name: Check studio C++ with clang-tidy
-        env:
-          HBA_QUALITY_BASE: ${{ needs.plan.outputs.base }}
-        run: cmake --build build/ci --target studio-lint
-      # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
-      - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+          PRODUCTS: ${{ matrix.products }}
+        run: python3 factory/quality/native.py places ubuntu "$PRODUCTS" >> "$GITHUB_OUTPUT"
+
+      # One step per place in a batch (native.py BATCH). Each runs whatever the products before it did, so one
+      # product's failure fails the job without leaving the rest unbuilt, and each has the time one product's own job
+      # had.
+      - name: ${{ steps.batch.outputs.product1 }} · Ubuntu x64
+        if: ${{ !cancelled() && steps.batch.outputs.product1 != '' }}
+        timeout-minutes: 45
+        uses: ./.github/actions/ubuntu-product
         with:
-          path: .ccache
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
+          product: ${{ steps.batch.outputs.product1 }}
+          quality-base: ${{ needs.plan.outputs.base }}
+      - name: ${{ steps.batch.outputs.product2 }} · Ubuntu x64
+        if: ${{ !cancelled() && steps.batch.outputs.product2 != '' }}
+        timeout-minutes: 45
+        uses: ./.github/actions/ubuntu-product
+        with:
+          product: ${{ steps.batch.outputs.product2 }}
+          quality-base: ${{ needs.plan.outputs.base }}
+      - name: ${{ steps.batch.outputs.product3 }} · Ubuntu x64
+        if: ${{ !cancelled() && steps.batch.outputs.product3 != '' }}
+        timeout-minutes: 45
+        uses: ./.github/actions/ubuntu-product
+        with:
+          product: ${{ steps.batch.outputs.product3 }}
+          quality-base: ${{ needs.plan.outputs.base }}
+      - name: ${{ steps.batch.outputs.product4 }} · Ubuntu x64
+        if: ${{ !cancelled() && steps.batch.outputs.product4 != '' }}
+        timeout-minutes: 45
+        uses: ./.github/actions/ubuntu-product
+        with:
+          product: ${{ steps.batch.outputs.product4 }}
+          quality-base: ${{ needs.plan.outputs.base }}
+      - name: ${{ steps.batch.outputs.product5 }} · Ubuntu x64
+        if: ${{ !cancelled() && steps.batch.outputs.product5 != '' }}
+        timeout-minutes: 45
+        uses: ./.github/actions/ubuntu-product
+        with:
+          product: ${{ steps.batch.outputs.product5 }}
+          quality-base: ${{ needs.plan.outputs.base }}
+      - name: ${{ steps.batch.outputs.product6 }} · Ubuntu x64
+        if: ${{ !cancelled() && steps.batch.outputs.product6 != '' }}
+        timeout-minutes: 45
+        uses: ./.github/actions/ubuntu-product
+        with:
+          product: ${{ steps.batch.outputs.product6 }}
+          quality-base: ${{ needs.plan.outputs.base }}
+      - name: ${{ steps.batch.outputs.product7 }} · Ubuntu x64
+        if: ${{ !cancelled() && steps.batch.outputs.product7 != '' }}
+        timeout-minutes: 45
+        uses: ./.github/actions/ubuntu-product
+        with:
+          product: ${{ steps.batch.outputs.product7 }}
+          quality-base: ${{ needs.plan.outputs.base }}
+      - name: ${{ steps.batch.outputs.product8 }} · Ubuntu x64
+        if: ${{ !cancelled() && steps.batch.outputs.product8 != '' }}
+        timeout-minutes: 45
+        uses: ./.github/actions/ubuntu-product
+        with:
+          product: ${{ steps.batch.outputs.product8 }}
+          quality-base: ${{ needs.plan.outputs.base }}
+
+      # Pull requests and the merge queue only restore: saving every run's cache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: .cpm-cache
           key: ${{ steps.cpm.outputs.cache-primary-key }}
 
+  # Each job is a batch of products that one runner builds, tests and checks in turn (native.py BATCH). A product's
+  # step has the time its own job had, and the merge queue gives an entry 180 minutes in all.
   realtime:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'realtime')
-    name: ${{ matrix.product }} · RealtimeSanitizer
+    name: RealtimeSanitizer
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
+    timeout-minutes: 180
     permissions:
       actions: write
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        product: ${{ fromJSON(needs.plan.outputs.products) }}
+        products: ${{ fromJSON(needs.plan.outputs.realtime_batches) }}
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
@@ -316,9 +333,6 @@ jobs:
       CCACHE_COMPRESS: 'true'
       CCACHE_MAXSIZE: 500M
       CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
-    defaults:
-      run:
-        working-directory: products/${{ matrix.product }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -336,61 +350,185 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash cmake/queue-guard.sh
       - uses: actions/cache/restore@v6
+        id: cpm
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
-      - uses: actions/cache/restore@v6
-        id: ccache
-        with:
-          path: .ccache
-          key: ccache-rtsan-${{ matrix.product }}-${{ github.sha }}
-          # A product with no cache of its own yet (a new one, before main's first build of it) starts from
-          # another product's, whose Visage, FreeType and shared-module objects still hit.
-          restore-keys: |
-            ccache-rtsan-${{ matrix.product }}-
-            ccache-rtsan-
       - name: Install LLVM and engine build dependencies
-        working-directory: .
         timeout-minutes: 20
         run: bash cmake/apt-install.sh build-essential ca-certificates ccache clang-22 cmake git libclang-rt-22-dev ninja-build
-      - id: tests
-        run: cmake --workflow --preset rtsan
-      - name: Report the ccache hit rate
-        if: ${{ !cancelled() }}
-        run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" ccache
-      - name: Name the failed tests
-        if: failure() && steps.tests.outcome == 'failure'
-        run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" junit build/rtsan/junit.xml
-      - if: failure() && steps.tests.outcome == 'failure'
-        uses: actions/upload-artifact@v7
-        with:
-          name: junit-rtsan-${{ matrix.product }}
-          path: products/${{ matrix.product }}/build/rtsan/junit.xml
-          if-no-files-found: ignore
-          overwrite: true
-      # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
-      - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: .ccache
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - id: batch
+        name: Number the batch's products
+        env:
+          PRODUCTS: ${{ matrix.products }}
+        run: python3 factory/quality/native.py places realtime "$PRODUCTS" >> "$GITHUB_OUTPUT"
 
+      # One step per place in a batch (native.py BATCH). Each runs whatever the products before it did, so one
+      # product's failure fails the job without leaving the rest unbuilt, and each has the time one product's own job
+      # had.
+      - name: ${{ steps.batch.outputs.product1 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product1 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product1 }}
+      - name: ${{ steps.batch.outputs.product2 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product2 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product2 }}
+      - name: ${{ steps.batch.outputs.product3 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product3 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product3 }}
+      - name: ${{ steps.batch.outputs.product4 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product4 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product4 }}
+      - name: ${{ steps.batch.outputs.product5 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product5 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product5 }}
+      - name: ${{ steps.batch.outputs.product6 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product6 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product6 }}
+      - name: ${{ steps.batch.outputs.product7 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product7 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product7 }}
+      - name: ${{ steps.batch.outputs.product8 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product8 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product8 }}
+      - name: ${{ steps.batch.outputs.product9 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product9 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product9 }}
+      - name: ${{ steps.batch.outputs.product10 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product10 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product10 }}
+      - name: ${{ steps.batch.outputs.product11 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product11 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product11 }}
+      - name: ${{ steps.batch.outputs.product12 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product12 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product12 }}
+      - name: ${{ steps.batch.outputs.product13 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product13 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product13 }}
+      - name: ${{ steps.batch.outputs.product14 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product14 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product14 }}
+      - name: ${{ steps.batch.outputs.product15 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product15 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product15 }}
+      - name: ${{ steps.batch.outputs.product16 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product16 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product16 }}
+      - name: ${{ steps.batch.outputs.product17 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product17 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product17 }}
+      - name: ${{ steps.batch.outputs.product18 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product18 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product18 }}
+      - name: ${{ steps.batch.outputs.product19 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product19 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product19 }}
+      - name: ${{ steps.batch.outputs.product20 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product20 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product20 }}
+      - name: ${{ steps.batch.outputs.product21 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product21 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product21 }}
+      - name: ${{ steps.batch.outputs.product22 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product22 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product22 }}
+      - name: ${{ steps.batch.outputs.product23 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product23 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product23 }}
+      - name: ${{ steps.batch.outputs.product24 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product24 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product24 }}
+
+  # Each job is a batch of products that one runner builds, tests and checks in turn (native.py BATCH). A product's
+  # step has the time its own job had, and the merge queue gives an entry 180 minutes in all.
   windows:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'windows')
-    name: ${{ matrix.product == 'torus-glide' && fromJSON(needs.plan.outputs.windows_editor_only) && 'Shared editor' || matrix.product }} · Windows x64
+    name: Windows x64
     runs-on: windows-2025-vs2026
-    timeout-minutes: 60
+    timeout-minutes: 180
     permissions:
       actions: write
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        product: ${{ fromJSON(needs.plan.outputs.windows) }}
+        products: ${{ fromJSON(needs.plan.outputs.windows_batches) }}
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
@@ -438,45 +576,102 @@ jobs:
         with:
           path: .tools
           key: ccache-win64-${{ steps.pins.outputs.ccache }}
-      - uses: actions/cache/restore@v6
-        id: ccache
-        with:
-          path: .ccache
-          key: ccache-windows-${{ matrix.product }}-${{ github.sha }}
-          # A product with no cache of its own yet (a new one, before main's first build of it) starts from
-          # another product's, whose Visage, FreeType and shared-module objects still hit.
-          restore-keys: |
-            ccache-windows-${{ matrix.product }}-
-            ccache-windows-
-      - id: tests
-        shell: pwsh
-        env:
-          PRODUCT: ${{ matrix.product }}
-          PRESET: ${{ matrix.product == 'torus-glide' && fromJSON(needs.plan.outputs.windows_editor_only) && 'windows-editor' || 'ci' }}
-        run: ./cmake/windows-release.ps1 -Product $env:PRODUCT -Preset $env:PRESET
-      - name: Report the ccache hit rate
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: '"$(command -v python3 || command -v python)" factory/quality/ci_summary.py ccache'
-      - name: Name the failed tests
-        if: failure() && steps.tests.outcome == 'failure'
+      - id: batch
+        name: Number the batch's products
         shell: bash
         env:
-          PRODUCT: ${{ matrix.product }}
-        run: '"$(command -v python3 || command -v python)" factory/quality/ci_summary.py junit "products/$PRODUCT/build/*/junit.xml"'
-      - if: failure() && steps.tests.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+          PRODUCTS: ${{ matrix.products }}
+        run: '"$(command -v python3 || command -v python)" factory/quality/native.py places windows "$PRODUCTS" >> "$GITHUB_OUTPUT"'
+
+      # One step per place in a batch (native.py BATCH). Each runs whatever the products before it did, so one
+      # product's failure fails the job without leaving the rest unbuilt, and each has the time one product's own job
+      # had.
+      - name: ${{ steps.batch.outputs.product1 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product1 }} · Windows x64
+        if: ${{ !cancelled() && steps.batch.outputs.product1 != '' }}
+        timeout-minutes: 60
+        uses: ./.github/actions/windows-product
         with:
-          name: junit-windows-${{ matrix.product }}
-          path: products/${{ matrix.product }}/build/*/junit.xml
-          if-no-files-found: ignore
-          overwrite: true
-      # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
-      - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+          product: ${{ steps.batch.outputs.product1 }}
+          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
+      - name: ${{ steps.batch.outputs.product2 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product2 }} · Windows x64
+        if: ${{ !cancelled() && steps.batch.outputs.product2 != '' }}
+        timeout-minutes: 60
+        uses: ./.github/actions/windows-product
         with:
-          path: .ccache
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
+          product: ${{ steps.batch.outputs.product2 }}
+          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
+      - name: ${{ steps.batch.outputs.product3 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product3 }} · Windows x64
+        if: ${{ !cancelled() && steps.batch.outputs.product3 != '' }}
+        timeout-minutes: 60
+        uses: ./.github/actions/windows-product
+        with:
+          product: ${{ steps.batch.outputs.product3 }}
+          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
+      - name: ${{ steps.batch.outputs.product4 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product4 }} · Windows x64
+        if: ${{ !cancelled() && steps.batch.outputs.product4 != '' }}
+        timeout-minutes: 60
+        uses: ./.github/actions/windows-product
+        with:
+          product: ${{ steps.batch.outputs.product4 }}
+          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
+      - name: ${{ steps.batch.outputs.product5 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product5 }} · Windows x64
+        if: ${{ !cancelled() && steps.batch.outputs.product5 != '' }}
+        timeout-minutes: 60
+        uses: ./.github/actions/windows-product
+        with:
+          product: ${{ steps.batch.outputs.product5 }}
+          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
+      - name: ${{ steps.batch.outputs.product6 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product6 }} · Windows x64
+        if: ${{ !cancelled() && steps.batch.outputs.product6 != '' }}
+        timeout-minutes: 60
+        uses: ./.github/actions/windows-product
+        with:
+          product: ${{ steps.batch.outputs.product6 }}
+          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
+      - name: ${{ steps.batch.outputs.product7 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product7 }} · Windows x64
+        if: ${{ !cancelled() && steps.batch.outputs.product7 != '' }}
+        timeout-minutes: 60
+        uses: ./.github/actions/windows-product
+        with:
+          product: ${{ steps.batch.outputs.product7 }}
+          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
+      - name: ${{ steps.batch.outputs.product8 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product8 }} · Windows x64
+        if: ${{ !cancelled() && steps.batch.outputs.product8 != '' }}
+        timeout-minutes: 60
+        uses: ./.github/actions/windows-product
+        with:
+          product: ${{ steps.batch.outputs.product8 }}
+          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
+      - name: ${{ steps.batch.outputs.product9 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product9 }} · Windows x64
+        if: ${{ !cancelled() && steps.batch.outputs.product9 != '' }}
+        timeout-minutes: 60
+        uses: ./.github/actions/windows-product
+        with:
+          product: ${{ steps.batch.outputs.product9 }}
+          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
+      - name: ${{ steps.batch.outputs.product10 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product10 }} · Windows x64
+        if: ${{ !cancelled() && steps.batch.outputs.product10 != '' }}
+        timeout-minutes: 60
+        uses: ./.github/actions/windows-product
+        with:
+          product: ${{ steps.batch.outputs.product10 }}
+          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
+      - name: ${{ steps.batch.outputs.product11 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product11 }} · Windows x64
+        if: ${{ !cancelled() && steps.batch.outputs.product11 != '' }}
+        timeout-minutes: 60
+        uses: ./.github/actions/windows-product
+        with:
+          product: ${{ steps.batch.outputs.product11 }}
+          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
+      - name: ${{ steps.batch.outputs.product12 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product12 }} · Windows x64
+        if: ${{ !cancelled() && steps.batch.outputs.product12 != '' }}
+        timeout-minutes: 60
+        uses: ./.github/actions/windows-product
+        with:
+          product: ${{ steps.batch.outputs.product12 }}
+          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
+
+      # Pull requests and the merge queue only restore: saving every run's cache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
@@ -493,7 +688,7 @@ jobs:
           path: .tools
           key: ${{ steps.ccache-tool.outputs.cache-primary-key }}
 
-  # Each job is a batch of products that one macOS runner builds in turn (native.py MACOS_BATCH).
+  # Each job is a batch of products that one macOS runner builds in turn (native.py BATCH).
   macos:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'macos')

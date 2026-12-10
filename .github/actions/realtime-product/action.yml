@@ -1,0 +1,81 @@
+name: RealtimeSanitizer product
+description: Builds one product's engine under RealtimeSanitizer from its own ccache and runs its tests.
+
+inputs:
+  product:
+    description: The product's slug in studio.json.
+    required: true
+
+# native.yml's realtime job runs this once for each product of its batch, after setting up the runner. A status check
+# here reads this product's steps alone, so a failure stops this product and not the batch.
+runs:
+  using: composite
+  steps:
+    - name: Stop if the merge queue has dropped this build
+      if: github.event_name == 'merge_group'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: bash cmake/queue-guard.sh
+    # The products of a batch take turns in one ccache directory, so each starts from its own cache and reports its own
+    # hit rate under its own heading in the job's summary.
+    - name: Clear the previous product's ccache
+      shell: bash
+      env:
+        PRODUCT: ${{ inputs.product }}
+      run: |
+        rm -rf "$CCACHE_DIR" "$CCACHE_STATSLOG"
+        echo "## ${PRODUCT}" >> "$GITHUB_STEP_SUMMARY"
+    - uses: actions/cache/restore@v6
+      id: ccache
+      with:
+        path: .ccache
+        key: ccache-rtsan-${{ inputs.product }}-${{ github.sha }}
+        # A product with no cache of its own yet (a new one, before main's first build of it) starts from
+        # another product's, whose Visage, FreeType and shared-module objects still hit.
+        restore-keys: |
+          ccache-rtsan-${{ inputs.product }}-
+          ccache-rtsan-
+    - id: tests
+      name: Build and test under RealtimeSanitizer
+      shell: bash
+      working-directory: products/${{ inputs.product }}
+      run: cmake --workflow --preset rtsan
+    - name: Report the ccache hit rate
+      if: ${{ !cancelled() }}
+      shell: bash
+      working-directory: products/${{ inputs.product }}
+      run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" ccache
+    - name: Name the failed tests
+      if: failure() && steps.tests.outcome == 'failure'
+      shell: bash
+      working-directory: products/${{ inputs.product }}
+      run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" junit build/rtsan/junit.xml
+    - if: failure() && steps.tests.outcome == 'failure'
+      uses: actions/upload-artifact@v7
+      with:
+        name: junit-rtsan-${{ inputs.product }}
+        path: products/${{ inputs.product }}/build/rtsan/junit.xml
+        if-no-files-found: ignore
+        overwrite: true
+    # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
+    - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: .ccache
+        key: ${{ steps.ccache.outputs.cache-primary-key }}
+
+    - name: Name the product that failed
+      if: failure()
+      shell: bash
+      env:
+        PRODUCT: ${{ inputs.product }}
+      run: |
+        echo "::error title=${PRODUCT} · RealtimeSanitizer::${PRODUCT} failed under RealtimeSanitizer: see its steps above. The batch builds its other products all the same."
+    # A batch builds its products on one runner's disk.
+    - name: Free the build tree for the batch's next product
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        PRODUCT: ${{ inputs.product }}
+      run: rm -rf "products/$PRODUCT/build"
