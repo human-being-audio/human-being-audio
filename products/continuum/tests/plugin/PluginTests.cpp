@@ -7,6 +7,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/core/wav.h>
 #include <hba/host/effect_bus_probe.h>
 
 #include <juce_events/juce_events.h>
@@ -15,7 +16,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
+#include <vector>
 
 using namespace cn;
 
@@ -217,6 +220,44 @@ TEST_CASE("A sculpture captured from the input comes back when the session is re
     missing.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
     REQUIRE(missing.sculptStore.waitForIdle(30000));
     CHECK(missing.sculptStore.currentSculpt() == nullptr);
+}
+
+TEST_CASE("A dropped file at another rate sculpts and builds the user corpus, finite; an 8 kHz file at its own rate",
+          "[plugin][import]") {
+    juce::ScopedJuceInitialiser_GUI init;
+    PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                         .getChildFile("continuum-import-" + juce::Uuid().toString());
+    REQUIRE(dir.createDirectory());
+
+    const auto write = [&dir](const juce::String& name, int rate, int frames) {
+        std::vector<float> interleaved(2u * static_cast<std::size_t>(frames));
+        for (int i = 0; i < frames; ++i) {
+            const double t = static_cast<double>(i) / rate;
+            interleaved[2u * static_cast<std::size_t>(i)] = interleaved[2u * static_cast<std::size_t>(i) + 1u] =
+                static_cast<float>(0.4 * std::sin(2.0 * juce::MathConstants<double>::pi * 330.0 * t));
+        }
+        interleaved[2u * 100u] = std::numeric_limits<float>::quiet_NaN();
+        const auto file = dir.getChildFile(name);
+        REQUIRE(hba::core::writeWavFloat(file.getFullPathName().toStdString(), interleaved, 2, rate));
+        return file;
+    };
+
+    REQUIRE(proc.loadAudioFile(write("Pad 44k.wav", 44100, 44100)));
+    REQUIRE(proc.sculptStore.waitForIdle(30000));
+    CHECK(proc.sculptStore.userCorpusLabel() == "Pad 44k");
+    const auto sculpt = proc.sculptStore.currentSculpt();
+    REQUIRE(sculpt);
+    REQUIRE(sculpt->valid());
+    CHECK(sculpt->label == "Pad 44k");
+
+    // Below 8 kHz a file's rate is not one a sculpture can be made at.
+    CHECK_FALSE(proc.loadAudioFile(write("Phone.wav", 6000, 6000)));
+    CHECK(proc.loadAudioFile(write("Lo-Fi.wav", 8000, 8000)));
+    REQUIRE(proc.sculptStore.waitForIdle(30000));
+    CHECK(proc.sculptStore.userCorpusLabel() == "Lo-Fi");
+    dir.deleteRecursively();
 }
 
 TEST_CASE("A sculpture of the built-in stem comes back rendered again, with no file written", "[plugin]") {

@@ -6,7 +6,6 @@
 #include "ts/engine.h"
 #include "ts/terrain.h"
 
-#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <atomic>
@@ -44,7 +43,6 @@ class SampleStore {
 
     juce::AudioProcessorValueTreeState& state_;
     Engine& engine_;
-    juce::AudioFormatManager formats_;
     mutable std::mutex uiMutex_;
     std::shared_ptr<const Terrain> uiTerrain_ = std::make_shared<Terrain>();
     std::atomic<std::uint64_t> generation_{1u};

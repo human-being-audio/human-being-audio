@@ -6,7 +6,6 @@
 
 #include "rc/sample.h"
 
-#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_data_structures/juce_data_structures.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -47,7 +46,6 @@ class SampleStore {
   private:
     PublishFn onPublish_;
     ClearFn onClear_;
-    juce::AudioFormatManager formats_;
     mutable juce::CriticalSection lock_;
     UserSample sample_{};
     std::atomic<bool> hasSample_{false};

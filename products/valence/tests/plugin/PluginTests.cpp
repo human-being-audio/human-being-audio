@@ -425,13 +425,13 @@ TEST_CASE("Valence rejects WAV headers with absurd sample rates", "[plugin][impo
     CHECK(storedUserWavPrefix(proc) == "32768");
 }
 
-TEST_CASE("Valence rejects WAV files with too many channels", "[plugin][import]") {
+TEST_CASE("Valence rejects WAV files with more channels than the studio's loader reads", "[plugin][import]") {
     ensureJuce();
     TempDir tmp;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
-    for (const std::uint16_t channels : {std::uint16_t{9}, std::uint16_t{64}, std::uint16_t{1024}}) {
+    for (const std::uint16_t channels : {std::uint16_t{65}, std::uint16_t{1024}}) {
         INFO("channels=" << channels);
         RawWav w;
         w.numChannels = channels;
@@ -440,10 +440,13 @@ TEST_CASE("Valence rejects WAV files with too many channels", "[plugin][import]"
     }
     CHECK(proc.userWavName().empty());
 
-    RawWav eight;
-    eight.numChannels = 8;
-    CHECK(proc.importUserWavFile(writeRawWav(tmp.dir.getChildFile("Eight.wav"), eight)));
-    CHECK(proc.userWavName() == "Eight");
+    for (const std::uint16_t channels : {std::uint16_t{8}, std::uint16_t{64}}) {
+        RawWav w;
+        w.numChannels = channels;
+        const auto name = "Wide " + juce::String(channels);
+        CHECK(proc.importUserWavFile(writeRawWav(tmp.dir.getChildFile(name + ".wav"), w)));
+        CHECK(proc.userWavName() == name.toStdString());
+    }
 }
 
 TEST_CASE("Valence scrubs NaN and Inf from imported float WAVs", "[plugin][import]") {
