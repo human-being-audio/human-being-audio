@@ -6,6 +6,7 @@
 #include "bn/ui/model.h"
 
 #include <hba/kit/anim.h>
+#include <hba/kit/studio_context.h>
 #include <hba/kit/text.h>
 #include <hba/ui/theme.h>
 
@@ -32,32 +33,13 @@ enum class Focus { split = 0, laneA = 1, laneB = 2, laneC = 3, lutLab = 4, maste
 inline constexpr int kStationCount = 6;
 inline constexpr int kResponsesTab = kModCount + 1;
 
-struct Context : hba::kit::Context {
-    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
-        theme.accent = hba::kit::oklchArgb(kHue);
+struct Context : hba::kit::StudioContext<Model, Focus> {
+    explicit Context(Model& m)
+        : StudioContext(m, kHue, {.home = Focus::split, .matrixTab = kModCount, .voicing = Focus::master}) {
         selectedSource = static_cast<int>(ModSource::mod1);
     }
 
-    Model& model;
-    Focus focus = Focus::split;
-    Focus beforeLibrary = Focus::split;
-    int motionTab = 0; // 0..5 = Mod 1..6, 6 = Matrix, 7 = Responses
-
-    void setFocus(Focus f) { focus = f; }
-
-    void toggleLibrary() {
-        if (focus == Focus::library) {
-            setFocus(beforeLibrary);
-        } else {
-            beforeLibrary = focus;
-            setFocus(Focus::library);
-        }
-    }
-
-    void setMotion(int tab) {
-        motionTab = tab;
-        focus = Focus::motion;
-    }
+    int sourcePage(int source) const override;
 };
 
 } // namespace bn::ui
