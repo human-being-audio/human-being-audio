@@ -227,7 +227,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     learn_.restore(session);
     curves.reloadFromState();
     matrix.reloadFromState();
-    presets.reloadFromState();
     bouncer.invalidate();
     history = {};
 }

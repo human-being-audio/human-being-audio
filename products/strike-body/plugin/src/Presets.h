@@ -3,52 +3,40 @@
 
 #include "Matrix.h"
 #include "sb/preset.h"
-#include "sb/ui/model.h"
+#include "sb/renamed.h"
 
 #include <hba/host/curve_store.h>
-#include <hba/host/preset_save.h>
-#include <juce_audio_processors/juce_audio_processors.h>
+#include <hba/host/studio_preset_bank.h>
 
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace sb {
 
-class Presets {
-  public:
-    Presets(juce::AudioProcessorValueTreeState& state, hba::host::CurveStore<kModCurveCount>& curves, Matrix& matrix);
+struct PresetTraits {
+    using Preset = PresetData;
+    struct Stores {
+        juce::AudioProcessorValueTreeState& state;
+        hba::host::CurveStore<kModCurveCount>& curves;
+        Matrix& matrix;
+    };
+    static constexpr const char* nameProperty = "StrikeBodyPresetName";
+    static constexpr std::string_view opening = "";
+    static constexpr auto order = hba::host::PresetOrder::byFile;
+    static constexpr auto& renamed = kRenamedPresets;
 
-    std::vector<ui::PresetEntry> entries() const;
-    const std::vector<PresetData>& all() const { return presets_; }
-    std::string currentName() const { return currentName_; }
-    void setCurrentName(std::string name);
-    int currentIndex() const { return currentIndex_; }
-
-    void load(int index);
-    void step(int delta);
-    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
-    void reloadFromState();
-
-    static juce::File userDirectory();
-    // How the player's presets are read: the scan lists a file only when this reads it, and the library
-    // imports one only then (HostPrograms::readerOf).
-    static std::optional<PresetData> parseUser(std::string_view json);
-    void scanPresets();
-
-  private:
-    static std::optional<PresetData> parseJson(std::string_view json);
-    void applyPreset(const PresetData& data, int index);
-    void syncIndexFromName();
-
-    juce::AudioProcessorValueTreeState& state_;
-    hba::host::CurveStore<kModCurveCount>& curves_;
-    Matrix& matrix_;
-    std::vector<PresetData> presets_;
-    int currentIndex_ = 0;
-    std::string currentName_;
+    static hba::host::FactoryPresets factory();
+    static int categoryRank(const std::string& category);
+    static std::optional<Preset> parse(std::string_view json, std::string* error) {
+        return parsePresetJson(json, error);
+    }
+    static std::string serialise(const Preset& preset) { return serialisePresetJson(preset); }
+    // Its parameters (not Quality or Bypass), routes, macro names and curves.
+    static void apply(Stores& stores, const Preset& preset);
+    static Preset capture(const Stores& stores);
 };
+
+using Presets = hba::host::StudioPresetBank<PresetTraits>;
 
 } // namespace sb
