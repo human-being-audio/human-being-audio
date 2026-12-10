@@ -104,11 +104,7 @@ std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context) {
 }
 
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout) {
-    hba::kit::TopBarConfig config;
-    config.wordmark = "cutline";
-    config.showAbout = std::move(showAbout);
-    config.toggleLibrary = [&context] { context.toggleLibrary(); };
-    config.libraryOpen = [&context] { return context.focus == Focus::library; };
+    auto config = context.topBar("cutline", std::move(showAbout));
     // The audition kit's output: what this editor sounds, when Audition is on.
     config.meter = [&context] {
         const auto& v = context.model.visuals();
