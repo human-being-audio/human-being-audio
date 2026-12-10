@@ -18,35 +18,16 @@ bool inHistory(ParamId id) { return id != ParamId::quality && id != ParamId::pad
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor)
-    : ParameterGestureModel(processor.history, inHistory), processor_(processor) {
-    readMatrix();
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        params_[i] = processor_.state.getParameter(std::string(kParams[i].key));
-        jassert(params_[i] != nullptr);
-    }
-}
+    : StudioPluginModel(processor, inHistory, kRenamedFavourites) {}
 
 PluginModel::~PluginModel() { *alive_ = false; }
 
-float PluginModel::get(ParamId id) const {
-    const auto* p = params_[static_cast<std::size_t>(id)];
-    return p->convertFrom0to1(p->getValue());
-}
-
-void PluginModel::recordUndoBoundary() {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
-}
-
-void PluginModel::readMatrix() {
-    routes_ = processor_.routes();
-    names_ = processor_.macroNames();
-    lastMatrixRev_ = processor_.matrix.revision();
+void PluginModel::setModCurve(int mod, const Curve& curve) {
+    StudioPluginModel::setModCurve(mod, curve);
+    processor_.resampler.invalidate();
 }
 
 void PluginModel::refreshVisuals() {
-    if (processor_.matrix.revision() != lastMatrixRev_)
-        readMatrix();
     const auto now = juce::Time::getHighResolutionTicks();
     const double seconds =
         lastUpdateTicks_ == 0 ? 0.0 : juce::Time::highResolutionTicksToSeconds(now - lastUpdateTicks_);
@@ -79,49 +60,6 @@ void PluginModel::refreshVisuals() {
                                     static_cast<int>(kQualityFactors.size()) - 1);
         visuals_.oversampling = kQualityFactors[static_cast<std::size_t>(qIdx)];
     }
-}
-
-Curve PluginModel::modCurve(int mod) const { return processor_.curves.get(mod); }
-
-void PluginModel::setModCurve(int mod, const Curve& curve) {
-    if (mod < 0 || mod >= kModCount)
-        return;
-    processor_.curves.set(mod, curve);
-    processor_.resampler.invalidate();
-}
-
-ModRoute PluginModel::modRoute(int slot) const {
-    return slot >= 0 && slot < kModSlotCount ? routes_[static_cast<std::size_t>(slot)] : ModRoute{};
-}
-
-void PluginModel::beginMatrixEdit() { recordUndoBoundary(); }
-
-void PluginModel::setModRoute(int slot, const ModRoute& route) {
-    if (slot < 0 || slot >= kModSlotCount)
-        return;
-    routes_ = processor_.routes();
-    if (routes_[static_cast<std::size_t>(slot)] == route)
-        return;
-    routes_[static_cast<std::size_t>(slot)] = route;
-    processor_.setRoutes(routes_);
-    lastMatrixRev_ = processor_.matrix.revision();
-}
-
-std::string PluginModel::macroName(int k) const {
-    return k >= 0 && k < kMacroCount ? names_[static_cast<std::size_t>(k)] : std::string{};
-}
-
-void PluginModel::setMacroName(int k, const std::string& name) {
-    if (k < 0 || k >= kMacroCount)
-        return;
-    auto names = processor_.macroNames();
-    if (names[static_cast<std::size_t>(k)] == name)
-        return;
-    recordUndoBoundary();
-    names[static_cast<std::size_t>(k)] = name;
-    processor_.setMacroNames(names);
-    names_ = names;
-    lastMatrixRev_ = processor_.matrix.revision();
 }
 
 bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
@@ -180,26 +118,6 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         return hba::kit::measurePrint(left, right, kSr);
     };
     return true;
-}
-
-void PluginModel::loadPreset(int index) {
-    recordUndoBoundary();
-    processor_.presets.load(index);
-    processor_.resampler.invalidate();
-    readMatrix();
-}
-
-void PluginModel::stepPreset(int delta) {
-    recordUndoBoundary();
-    processor_.presets.step(delta);
-    processor_.resampler.invalidate();
-    readMatrix();
-}
-
-void PluginModel::savePreset() {
-    saveDialog_.open(
-        processor_.presets.currentName(),
-        [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); }, dragSource_);
 }
 
 void PluginModel::triggerPrint(bool stackGeneration) {
@@ -272,53 +190,16 @@ void PluginModel::dragResampledFile() {
 }
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
-    Snapshot s;
-    captureParams(s.params);
-    s.curves = processor_.curves.all();
-    s.routes = processor_.routes();
-    s.macroNames = processor_.macroNames();
-    s.presetName = processor_.presets.currentName();
+    auto s = StudioPluginModel::captureSnapshot();
     s.print = processor_.printStore.snapshot();
     return s;
 }
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
-    applyingSnapshot_ = true;
-    restoreParams(snapshot.params);
-    if (processor_.curves.all() != snapshot.curves)
-        processor_.curves.setAll(snapshot.curves);
-    if (processor_.routes() != snapshot.routes)
-        processor_.setRoutes(snapshot.routes);
-    if (processor_.macroNames() != snapshot.macroNames)
-        processor_.setMacroNames(snapshot.macroNames);
-    if (processor_.presets.currentName() != snapshot.presetName)
-        processor_.presets.setCurrentName(snapshot.presetName);
+    StudioPluginModel::applySnapshot(snapshot);
     if (processor_.printStore.state() == ui::PrintState::printing ||
         !(processor_.printStore.snapshot() == snapshot.print))
         processor_.printStore.restore(snapshot.print);
-    processor_.resampler.invalidate();
-    readMatrix();
-    applyingSnapshot_ = false;
-}
-
-void PluginModel::undo() {
-    if (const auto target = processor_.history.undo(captureSnapshot()))
-        applySnapshot(*target);
-}
-
-void PluginModel::redo() {
-    if (const auto target = processor_.history.redo(captureSnapshot()))
-        applySnapshot(*target);
-}
-
-void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
-
-void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
-
-float PluginModel::mutateAmount() const { return hba::host::sessionMutateAmount(hba::host::sessionTree(processor_)); }
-
-void PluginModel::setMutateAmount(float amount) {
-    hba::host::setSessionMutateAmount(hba::host::sessionTree(processor_), amount);
 }
 
 std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {

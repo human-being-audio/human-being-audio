@@ -4,62 +4,48 @@
 #include "Matrix.h"
 #include "ln/modulators.h"
 #include "ln/preset.h"
-#include "ln/ui/model.h"
+#include "ln/renamed.h"
 
 #include <hba/host/curve_store.h>
-#include <hba/host/preset_save.h>
-#include <juce_audio_processors/juce_audio_processors.h>
+#include <hba/host/studio_preset_bank.h>
 
-#include <array>
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace ln {
 
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-class Presets {
-  public:
-    using AutoPrintFn = std::function<void(const Params&, const ModRoutes&, const ModCurves&, bool autoPrint,
-                                           int printRoot, int printStacks)>;
-    using PrintMetaFn = std::function<void(bool& hasPrint, int& rootMidi, int& stacks)>;
+struct PresetTraits {
+    using Preset = ln::Preset;
+    struct Stores {
+        juce::AudioProcessorValueTreeState& state;
+        CurveStore& curves;
+        Matrix& matrix;
+        // A loaded preset's print: rendered when it asks for one, cleared when it does not.
+        std::function<void(const Params&, const ModRoutes&, const ModCurves&, bool autoPrint, int printRoot,
+                           int printStacks)>
+            onAutoPrint;
+        // The print as it stands, for a saved preset to ask for it again.
+        std::function<void(bool& hasPrint, int& rootMidi, int& stacks)> printMeta;
+    };
+    static constexpr const char* nameProperty = "LineagePresetName";
+    static constexpr std::string_view opening = "";
+    static constexpr auto order = hba::host::PresetOrder::byFile;
+    static constexpr auto userOrder = hba::host::PresetOrder::byName;
+    static constexpr auto& renamed = kRenamedPresets;
 
-    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, Matrix& matrix, AutoPrintFn onAutoPrint = {},
-            PrintMetaFn printMeta = {});
-
-    const std::vector<Preset>& all() const { return presets_; }
-    std::vector<ui::PresetInfo> entries() const;
-    std::string currentName() const { return currentName_; }
-    void setCurrentName(std::string name);
-    int currentIndex() const { return currentIndex_; }
-
-    void load(int index);
-    void step(int delta);
-    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
-    void reloadFromState();
-
-    static juce::File userDirectory();
-    // How the player's presets are read: the scan lists a file only when this reads it, and the library
-    // imports one only then (HostPrograms::readerOf).
-    static std::optional<Preset> parseUser(std::string_view json);
-    void scanPresets();
-
-  private:
-    void applyPreset(const Preset& data, int index);
-    void syncIndexFromName();
-
-    juce::AudioProcessorValueTreeState& state_;
-    CurveStore& curves_;
-    Matrix& matrix_;
-    AutoPrintFn onAutoPrint_;
-    PrintMetaFn printMeta_;
-    std::array<juce::RangedAudioParameter*, kParamCount> params_{};
-    std::vector<Preset> presets_;
-    int currentIndex_ = 0;
-    std::string currentName_;
+    static hba::host::FactoryPresets factory();
+    static int categoryRank(const std::string& category);
+    static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
+    static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
+    // Its parameters (not Quality or the pad's touch and hold), curves, routes, macro names and print.
+    static void apply(Stores& stores, const Preset& preset);
+    static Preset capture(const Stores& stores);
 };
+
+using Presets = hba::host::StudioPresetBank<PresetTraits>;
 
 } // namespace ln
