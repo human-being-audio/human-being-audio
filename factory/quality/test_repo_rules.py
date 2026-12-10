@@ -1771,7 +1771,8 @@ class AptStepTests(unittest.TestCase):
                                            "      - timeout-minutes: 5\n"
                                            "        run: bash cmake/apt-install.sh clang-22\n"
                                            "      # apt-get is not run here\n"
-                                           "      - run: cmake --preset ci\n",
+                                           "      - run: cmake --preset ci\n"
+                                           "      - run: bash scripts/playwright-deps.sh chromium\n",
                 ".github/workflows/release.yml": "    steps:\n      - timeout-minutes: 20\n"
                                                  "        run: xargs -a cmake/p.txt bash cmake/apt-install.sh\n",
                 "cmake/a.yml": "    steps:\n      - run: sudo apt-get update\n",
@@ -1781,6 +1782,46 @@ class AptStepTests(unittest.TestCase):
                 ".github/workflows/a.yml:10: - name: Install calls apt-get itself",
                 ".github/workflows/a.yml:14: - run: bash cmake/apt-install.sh clang-22",
                 ".github/workflows/a.yml:15: - name: Install in time calls apt-get itself",
+                ".github/workflows/a.yml:22: - run: bash scripts/playwright-deps.sh chromium",
+            ])
+
+    def test_no_workflow_has_playwright_install_its_own_ubuntu_packages(self):
+        hits = repo_rules.playwright_apt_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Playwright's `install --with-deps` and `install-deps` run a bare `apt-get update && apt-get "
+                      "install`, which put a website pull request out of the merge queue when a runner's update "
+                      "returned no Ubuntu package lists (2026-12-10, https://github.com/human-being-audio/"
+                      "human-being-audio/actions/runs/48562187747). Install the browser with `npx playwright install "
+                      "--only-shell chromium`, and its packages, from web/ in a step with its own `timeout-minutes`, "
+                      "with `bash scripts/playwright-deps.sh chromium`: it reads Playwright's own list and installs "
+                      "it through cmake/apt-install.sh:\n" + "\n".join(hits))
+
+    def test_playwright_apt_hits_name_each_step(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                ".github/workflows/a.yml": "jobs:\n"
+                                           "  e2e:\n"
+                                           "    steps:\n"
+                                           "      - run: npx playwright install --with-deps --only-shell chromium\n"
+                                           "      - name: Deps on a cache hit\n"
+                                           "        run: |\n"
+                                           "          npx playwright install-deps chromium\n"
+                                           "      - run: |\n"
+                                           "          npx playwright install \\\n"
+                                           "            --with-deps chromium\n"
+                                           "      - run: npx playwright install --only-shell chromium\n"
+                                           "      - timeout-minutes: 15\n"
+                                           "        run: bash scripts/playwright-deps.sh chromium\n"
+                                           "      # npx playwright install-deps chromium is not run here\n"
+                                           "      - run: npx playwright install chromium && apt-get --with-deps x\n"
+                                           "      - run: npm run test:e2e\n",
+                "web/scripts/a.sh": "npx playwright install-deps chromium\n",
+            })
+            self.assertEqual(repo_rules.playwright_apt_hits(files, root), [
+                ".github/workflows/a.yml:4: - run: npx playwright install --with-deps --only-shell chromium",
+                ".github/workflows/a.yml:5: - name: Deps on a cache hit",
+                ".github/workflows/a.yml:8: - run: |",
             ])
 
 

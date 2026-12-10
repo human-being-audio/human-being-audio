@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tokenize
 from pathlib import Path
-from typing import Callable, Collection, Iterable
+from typing import Callable, Collection, Iterable, Iterator
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -2059,14 +2059,14 @@ def ctest_parallel_hits(files: Iterable[str], root: Path = ROOT,
 
 # release.yml is edited by the owner only, and test_bundle.py holds bundle.yml's build steps to it.
 _WORKFLOW_STEP = re.compile(r"^(\s*)- ")
-_APT_INSTALL = re.compile(r"\bapt-get\b|\bapt-install\.sh\b")
+_APT_INSTALL = re.compile(r"\bapt-get\b|\bapt-install\.sh\b|\bplaywright-deps\.sh\b")
 _APT_GET = re.compile(r"\bapt-get\b")
 _STEP_TIMEOUT = re.compile(r"^\s*(?:- )?timeout-minutes:\s*\d")
+_PLAYWRIGHT_APT = re.compile(r"\bplaywright\s+(?:install-deps\b|install\b[^;&|]*?\s--with-deps\b)")
 
 
-def apt_step_timeout_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
-    """Workflow steps that install with apt and set no `timeout-minutes` of their own, or call apt-get themselves."""
-    gaps: list[str] = []
+def _workflow_steps(files: Iterable[str], root: Path) -> Iterator[tuple[str, int, list[str]]]:
+    """Each step of each workflow: its path, its first line's number, and its lines that are not comments."""
     for path in sorted(files):
         if not path.startswith(".github/workflows/") or not path.endswith((".yml", ".yaml")):
             continue
@@ -2085,12 +2085,28 @@ def apt_step_timeout_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
             else:
                 open_step = False
         for number, _, lines in steps:
-            body = [line for line in lines if not line.lstrip().startswith("#")]
-            if any(_APT_INSTALL.search(line) for line in body) and not any(_STEP_TIMEOUT.match(line) for line in body):
-                gaps.append(f"{path}:{number}: {lines[0].strip()}")
-            if any(_APT_GET.search(line) for line in body):
-                gaps.append(f"{path}:{number}: {lines[0].strip()} calls apt-get itself")
+            yield path, number, [line for line in lines if not line.lstrip().startswith("#")]
+
+
+def apt_step_timeout_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Workflow steps that install with apt and set no `timeout-minutes` of their own, or call apt-get themselves."""
+    gaps: list[str] = []
+    for path, number, body in _workflow_steps(files, root):
+        if any(_APT_INSTALL.search(line) for line in body) and not any(_STEP_TIMEOUT.match(line) for line in body):
+            gaps.append(f"{path}:{number}: {body[0].strip()}")
+        if any(_APT_GET.search(line) for line in body):
+            gaps.append(f"{path}:{number}: {body[0].strip()} calls apt-get itself")
     return gaps
+
+
+def playwright_apt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Workflow steps that have Playwright install its browsers' Ubuntu packages itself."""
+    hits: list[str] = []
+    for path, number, body in _workflow_steps(files, root):
+        command = " ".join(line.strip().removesuffix("\\") for line in body)
+        if _PLAYWRIGHT_APT.search(command):
+            hits.append(f"{path}:{number}: {body[0].strip()}")
+    return hits
 
 
 SHARED_TEST_PRESETS = "cmake/native-test-presets.json"

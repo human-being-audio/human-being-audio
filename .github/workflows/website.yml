@@ -36,12 +36,11 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-ubuntu-shell-${{ steps.pw.outputs.ver }}
       - name: Install Chromium headless shell
-        run: |
-          if [[ "${{ steps.pw-cache.outputs.cache-hit }}" == "true" ]]; then
-            npx playwright install-deps chromium
-          else
-            npx playwright install --with-deps --only-shell chromium
-          fi
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --only-shell chromium
+      - name: Install the Ubuntu packages Chromium needs
+        timeout-minutes: 15
+        run: bash scripts/playwright-deps.sh chromium
       - run: npm run test:e2e
         env:
           STUDIO_RELEASES_TOKEN: ${{ github.token }}
