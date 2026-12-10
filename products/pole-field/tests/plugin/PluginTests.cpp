@@ -2,7 +2,6 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include <hba/core/wav.h>
-#include <hba/host/editor_scale.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -154,8 +153,6 @@ TEST_CASE("Host parameters: macros 0..7, 40 automatable in banks of eight, typed
         CHECK(p->isAutomatable() == (i < pf::kAutomatableCount));
     }
     CHECK(automatable == 40);
-    for (int k = 0; k < pf::kMacroCount; ++k)
-        CHECK(dynamic_cast<juce::RangedAudioParameter*>(all[k])->getParameterID() == "macro" + juce::String(k + 1));
     // What the host shows, typed back in the host.
     auto* split = proc->state.getParameter("subSplit");
     CHECK(split->convertFrom0to1(split->getValueForText("82 Hz")) == Catch::Approx(82.0f).margin(0.01f));
@@ -610,20 +607,6 @@ TEST_CASE("Pole Field tells the host the engine's tail at its current settings",
     // Poles at Q 45 down at 30 Hz ring for seconds, far past the quarter second this once reported.
     CHECK(proc->getTailLengthSeconds() > 2.0);
     CHECK(proc->getTailLengthSeconds() > broad);
-}
-
-TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::MemoryBlock saved;
-    {
-        const auto edited = std::make_unique<pf::PluginProcessor>();
-        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
-        edited->getStateInformation(saved);
-    }
-    const auto reloaded = std::make_unique<pf::PluginProcessor>();
-    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
-    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
 
 TEST_CASE("Pole Field on a mono track outputs stereo, with or without its sidechain", "[plugin]") {

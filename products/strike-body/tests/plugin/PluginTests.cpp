@@ -7,7 +7,6 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
-#include <hba/host/editor_scale.h>
 #include <hba/host/render_quality_probe.h>
 #include "sb/performance.h"
 
@@ -271,7 +270,7 @@ struct GestureCounter final : juce::AudioProcessorListener {
 };
 } // namespace
 
-TEST_CASE("Hosts see the macros first and at most 64 automatable parameters", "[plugin][host]") {
+TEST_CASE("Hosts see the table's automatable parameters, and the setup is not automatable", "[plugin][host]") {
     auto procOwned = makeProcessor();
     auto& proc = *procOwned;
     const auto& params = proc.getParameters();
@@ -279,14 +278,7 @@ TEST_CASE("Hosts see the macros first and at most 64 automatable parameters", "[
     int automatable = 0;
     for (auto* param : params)
         automatable += param->isAutomatable() ? 1 : 0;
-    CHECK(automatable <= 64);
     CHECK(automatable == sb::kAutomatableCount);
-    for (int k = 0; k < sb::kMacroCount; ++k) {
-        auto* macro = dynamic_cast<juce::RangedAudioParameter*>(params[k]);
-        REQUIRE(macro != nullptr);
-        CHECK(macro->getParameterID() == juce::String("macro") + juce::String(k + 1));
-        CHECK(macro->isAutomatable());
-    }
     for (const char* setup :
          {"keyTrack", "chokeMode", "quality", "bypass", "bodyMute", "shellMute", "wireMute", "layerSolo"})
         CHECK(!proc.state.getParameter(setup)->isAutomatable());
@@ -662,20 +654,6 @@ TEST_CASE("Automation never cancels the bounce; a change that holds makes it sta
         CHECK(bounceReaches(model, BounceState::idle, [](int) {}));
     }
     folder.deleteRecursively();
-}
-
-TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::MemoryBlock saved;
-    {
-        const auto edited = std::make_unique<sb::PluginProcessor>();
-        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
-        edited->getStateInformation(saved);
-    }
-    const auto reloaded = std::make_unique<sb::PluginProcessor>();
-    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
-    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
 
 TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one",

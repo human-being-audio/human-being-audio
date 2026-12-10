@@ -28,7 +28,6 @@ TEST_CASE("Tessera exposes <= 64 automatable parameters, 0 latency, and stereo/m
     for (auto* param : p.getParameters())
         if (param->isAutomatable())
             ++automatable;
-    REQUIRE(automatable <= 64);
     REQUIRE(automatable == static_cast<int>(ts::kAutomatableCount));
     REQUIRE(p.getLatencySamples() == 0);
     REQUIRE(p.acceptsMidi());

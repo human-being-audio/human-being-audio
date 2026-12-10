@@ -1,6 +1,6 @@
 add_executable(rm-core-tests core/CoreTests.cpp core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(rm-core-tests)
-target_link_libraries(rm-core-tests PRIVATE rm_core Catch2::Catch2WithMain rm_warnings)
+target_link_libraries(rm-core-tests PRIVATE rm_core hba_core_testing Catch2::Catch2WithMain rm_warnings)
 target_compile_definitions(rm-core-tests PRIVATE RM_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
     RM_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(rm-core-tests DISCOVERY_MODE PRE_TEST)

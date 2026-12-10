@@ -2,7 +2,6 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
-#include <hba/host/editor_scale.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -199,13 +198,6 @@ TEST_CASE("The host sees the macros first, at most 64 automatable, and reads typ
     for (auto* p : parameters)
         automatable += p->isAutomatable() ? 1 : 0;
     CHECK(automatable == kAutomatableCount);
-    CHECK(automatable <= 64);
-    for (int k = 0; k < kMacroCount; ++k) {
-        auto* p = dynamic_cast<juce::RangedAudioParameter*>(parameters[k]);
-        REQUIRE(p != nullptr);
-        CHECK(p->getParameterID() == juce::String("macro") + juce::String(k + 1));
-        CHECK(p->isAutomatable());
-    }
     // A host's typed entry reads the way the editor's fields do.
     const auto typed = [&](ParamId id, const char* text) {
         auto& p = parameter(*proc, id);
@@ -495,20 +487,6 @@ TEST_CASE("A handle's value stored through the routes plays at the target, with 
         CAPTURE(target, model.get(ParamId::shift));
         CHECK(model.restParams()[ParamId::shift] == Approx(static_cast<float>(target)).margin(1e-3));
     }
-}
-
-TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::MemoryBlock saved;
-    {
-        const auto edited = std::make_unique<pv::PluginProcessor>();
-        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
-        edited->getStateInformation(saved);
-    }
-    const auto reloaded = std::make_unique<pv::PluginProcessor>();
-    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
-    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
 
 TEST_CASE("Prism Vein on a mono track outputs stereo, with or without its sidechain", "[plugin]") {

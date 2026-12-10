@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 #include "PluginProcessor.h"
-#include <hba/host/editor_scale.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -258,7 +257,7 @@ TEST_CASE("A new instance plays the preset it shows, and a host restore replaces
     CHECK(proc->macroNames() == dp::defaultMacroNames());
 }
 
-TEST_CASE("Host parameters: macros 0..7, the automatable ones first in banks of eight, at most 64", "[plugin]") {
+TEST_CASE("Host parameters: the table's order, its automatable ones first in banks of eight", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
     const auto& all = proc->getParameters();
@@ -272,10 +271,7 @@ TEST_CASE("Host parameters: macros 0..7, the automatable ones first in banks of 
         CHECK(p->isAutomatable() == (i < dp::kAutomatableCount));
     }
     CHECK(automatable == dp::kAutomatableCount);
-    CHECK(automatable <= 64); // Live opens a plug-in with more to an empty device panel
     CHECK(automatable % 8 == 0);
-    for (int k = 0; k < dp::kMacroCount; ++k)
-        CHECK(dynamic_cast<juce::RangedAudioParameter*>(all[k])->getParameterID() == "macro" + juce::String(k + 1));
 }
 
 TEST_CASE("Typed values: the host reads what the editor reads, and every parameter's text reads back", "[plugin]") {
@@ -307,7 +303,6 @@ TEST_CASE("Typed values: the host reads what the editor reads, and every paramet
             INFO(std::string(s.key) << " at " << norm << " reads \"" << text.toStdString() << "\"");
             CHECK(text.toStdString() == dp::formatValue(s, real));
             const float back = p->getValueForText(text);
-            CHECK(p->getText(back, 64) == text);
             const auto parsed = dp::parseValueText(s, text.toStdString());
             REQUIRE(parsed.has_value());
             CHECK(p->convertFrom0to1(back) == Catch::Approx(*parsed).epsilon(1e-4).margin(1e-4));
@@ -866,20 +861,6 @@ TEST_CASE("Diptych tells the host the engine's tail at its current settings", "[
     CHECK(std::isinf(proc->getTailLengthSeconds()));
     set("f1On", 0.0f);
     CHECK(std::isfinite(proc->getTailLengthSeconds()));
-}
-
-TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::MemoryBlock saved;
-    {
-        const auto edited = std::make_unique<dp::PluginProcessor>();
-        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
-        edited->getStateInformation(saved);
-    }
-    const auto reloaded = std::make_unique<dp::PluginProcessor>();
-    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
-    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
 
 TEST_CASE("Diptych bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {

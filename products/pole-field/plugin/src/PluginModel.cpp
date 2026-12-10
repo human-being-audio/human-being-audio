@@ -3,7 +3,7 @@
 
 #include "pf/renamed.h"
 
-#include "../../tools/test_signal.h"
+#include <hba/core/test_signals.h>
 
 #include <hba/host/audio_file_loader.h>
 #include <hba/kit/library.h>
@@ -119,7 +119,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         engine->setRoutes(preset.routes);
         engine->setModCurves(preset.curves);
         engine->setImprint(preset.imprint);
-        const auto audio = tools::testSignal(tools::Source::mix, kBlock * kBlocks, kRate, 172.0);
+        const auto audio = hba::core::testSignal(hba::core::TestSource::mix, kBlock * kBlocks, kRate, 172.0);
         std::vector<float> left(static_cast<std::size_t>(kBlock * kBlocks)), right(left.size());
         for (std::size_t i = 0; i < left.size(); ++i) {
             left[i] = audio[i * 2];

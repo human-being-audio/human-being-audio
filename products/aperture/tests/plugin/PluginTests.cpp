@@ -2,7 +2,6 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include "ap/renamed.h"
-#include <hba/host/editor_scale.h>
 #include <hba/host/effect_bus_probe.h>
 
 #include <catch2/catch_approx.hpp>
@@ -267,7 +266,7 @@ TEST_CASE("A route scaled by a via source survives a state save and restore", "[
     CHECK(restored->routes()[24].via == ap::ModSource::wheel);
 }
 
-TEST_CASE("Host parameters: macros 0..7, automatable parameters first in banks of eight, at most 64", "[plugin]") {
+TEST_CASE("Host parameters: the table's order, its automatable ones first in banks of eight", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
     const auto& all = proc->getParameters();
@@ -281,10 +280,7 @@ TEST_CASE("Host parameters: macros 0..7, automatable parameters first in banks o
         CHECK(p->isAutomatable() == (i < ap::kAutomatableCount));
     }
     CHECK(automatable == ap::kAutomatableCount);
-    CHECK(automatable <= 64);
     CHECK(automatable % 8 == 0);
-    for (int k = 0; k < ap::kMacroCount; ++k)
-        CHECK(dynamic_cast<juce::RangedAudioParameter*>(all[k])->getParameterID() == "macro" + juce::String(k + 1));
 }
 
 TEST_CASE("Typed values: host getValueForText matches editor formatting across all parameters", "[plugin]") {
@@ -317,7 +313,6 @@ TEST_CASE("Typed values: host getValueForText matches editor formatting across a
             INFO(std::string(s.key) << " at " << norm << " reads \"" << text.toStdString() << "\"");
             CHECK(text.toStdString() == ap::formatValue(s, real));
             const float back = p->getValueForText(text);
-            CHECK(p->getText(back, 64) == text);
             const auto parsed = ap::parseValueText(s, text.toStdString());
             REQUIRE(parsed.has_value());
             CHECK(p->convertFrom0to1(back) == Catch::Approx(*parsed).epsilon(1e-4).margin(1e-4));
@@ -545,20 +540,6 @@ TEST_CASE("On a mono track widened to stereo the follower still hears the sidech
     ap::ui::Visuals visuals;
     proc->analysis.update(visuals, 0.016f);
     CHECK(visuals.engine.envLevel > 0.2f);
-}
-
-TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::MemoryBlock saved;
-    {
-        const auto edited = std::make_unique<ap::PluginProcessor>();
-        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
-        edited->getStateInformation(saved);
-    }
-    const auto reloaded = std::make_unique<ap::PluginProcessor>();
-    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
-    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
 
 TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one",

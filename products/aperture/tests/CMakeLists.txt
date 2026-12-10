@@ -4,7 +4,7 @@ add_test(NAME preset.canon COMMAND "${CMAKE_COMMAND}" "-DRENDER=$<TARGET_FILE:ap
 
 add_executable(ap-core-tests core/CoreTests.cpp core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(ap-core-tests)
-target_link_libraries(ap-core-tests PRIVATE ap_core Catch2::Catch2WithMain ap_warnings)
+target_link_libraries(ap-core-tests PRIVATE ap_core hba_core_testing Catch2::Catch2WithMain ap_warnings)
 target_compile_definitions(ap-core-tests PRIVATE AP_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
     AP_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(ap-core-tests DISCOVERY_MODE PRE_TEST)

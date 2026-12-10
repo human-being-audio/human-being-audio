@@ -1,6 +1,6 @@
 add_executable(cn_core_tests core/CoreTests.cpp core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(cn_core_tests)
-target_link_libraries(cn_core_tests PRIVATE cn_core Catch2::Catch2WithMain cn_warnings)
+target_link_libraries(cn_core_tests PRIVATE cn_core hba_core_testing Catch2::Catch2WithMain cn_warnings)
 # The website's manual lists this file; the test generates it from the table and compares.
 target_compile_definitions(cn_core_tests PRIVATE CN_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(cn_core_tests DISCOVERY_MODE PRE_TEST)

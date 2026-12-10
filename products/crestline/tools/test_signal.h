@@ -4,10 +4,10 @@
 #pragma once
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/random.h>
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <string_view>
 #include <vector>
 
@@ -17,17 +17,6 @@ struct StereoBuffer {
     std::vector<float> left;
     std::vector<float> right;
     double sampleRate = 48000.0;
-};
-
-// Deterministic 32-bit xorshift PRNG in [-1, 1].
-struct FastRng {
-    std::uint32_t state = 0x13579bdfu;
-    double nextBipolar() noexcept {
-        state ^= state << 13u;
-        state ^= state >> 17u;
-        state ^= state << 5u;
-        return (static_cast<double>(state & 0x00ffffffu) / static_cast<double>(0x00800000u)) - 1.0;
-    }
 };
 
 // Generates realistic stereo musical test signals at `bpm` (default 172 BPM DnB / electronic):
@@ -44,8 +33,12 @@ inline StereoBuffer makeTestSignal(std::string_view kind, double seconds, double
 
     const double beatSec = 60.0 / std::max(bpm, 40.0);
     const double barSec = 4.0 * beatSec;
-    FastRng rngL{0x2468ace1u};
-    FastRng rngR{0x97531fdbu};
+    hba::dsp::XorShift32 rngL(0x2468ace1u);
+    hba::dsp::XorShift32 rngR(0x97531fdbu);
+    // Uniform in [-1, 1] from the low 24 bits.
+    const auto bipolar = [](hba::dsp::XorShift32& rng) noexcept {
+        return (static_cast<double>(rng.nextU32() & 0x00ffffffu) / static_cast<double>(0x00800000u)) - 1.0;
+    };
     double hpL = 0.0;
     double hpR = 0.0;
     double lpNoiseL = 0.0;
@@ -58,8 +51,8 @@ inline StereoBuffer makeTestSignal(std::string_view kind, double seconds, double
         const double eighthPos = std::fmod(t, 0.5 * beatSec);
 
         // High-passed crisp stereo noise for snare wire & hi-hats.
-        const double rawNL = rngL.nextBipolar();
-        const double rawNR = rngR.nextBipolar();
+        const double rawNL = bipolar(rngL);
+        const double rawNR = bipolar(rngR);
         const double hiNL = rawNL - hpL;
         const double hiNR = rawNR - hpR;
         hpL = 0.72 * rawNL + 0.28 * hpL;

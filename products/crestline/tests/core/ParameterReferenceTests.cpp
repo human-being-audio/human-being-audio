@@ -2,9 +2,7 @@
 #include "cr/param_help.h"
 #include "cr/params.h"
 
-#include <hba/core/param_reference.h>
-
-#include <catch2/catch_test_macros.hpp>
+#include <hba/core/test/parameter_reference.h>
 
 #include <cstddef>
 #include <string>
@@ -40,27 +38,18 @@ std::string sectionOf(const cr::ParamSpec& spec, std::size_t) {
     return {};
 }
 
+const hba::core::test::ParameterTable<cr::ParamSpec> kTable{
+    .slug = "crestline",
+    .reference = CR_PARAMETER_REFERENCE,
+    .specs = cr::kParams,
+    .help = cr::kParamHelp,
+    .format = cr::formatValue,
+    .parse = cr::parseValueText,
+    .toNormalised = cr::toNormalised,
+    .fromNormalised = cr::fromNormalised,
+    .section = sectionOf,
+};
+
 } // namespace
 
-TEST_CASE("The parameter reference matches the table", "[reference]") {
-    const std::string json = hba::core::parameterReferenceJson(
-        "crestline", cr::kParams, [](const cr::ParamSpec& spec, float value) { return cr::formatValue(spec, value); },
-        sectionOf, [](const cr::ParamSpec& spec) { return hba::core::describe(cr::kParamHelp, spec.key); });
-    const std::string problem = hba::core::checkParameterReference(CR_PARAMETER_REFERENCE, "crestline", json);
-    INFO(problem);
-    CHECK(problem.empty());
-}
-
-TEST_CASE("A host's float round trip leaves every parameter's text as it was", "[reference]") {
-    for (const auto& problem : hba::core::roundTripTextProblems(
-             cr::kParams, [](const cr::ParamSpec& s, float v) { return cr::toNormalised(s, v); },
-             [](const cr::ParamSpec& s, float n) { return cr::fromNormalised(s, n); },
-             [](const cr::ParamSpec& s, float v) { return cr::formatValue(s, v); },
-             [](const cr::ParamSpec& s, const std::string& text) { return cr::parseValueText(s, text); }))
-        FAIL_CHECK(problem);
-}
-
-TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
-    for (const auto& problem : hba::core::helpProblems(cr::kParams, cr::kParamHelp))
-        FAIL_CHECK("cr/param_help.h: " << problem);
-}
+HBA_PARAMETER_REFERENCE_TESTS(kTable)
