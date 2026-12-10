@@ -366,11 +366,12 @@ struct Voice {
     hba::dsp::Adsr ampEnv{kAdsrShape};
     hba::dsp::Adsr fltEnv{kAdsrShape};
 
-    // Each voice's own Motion clock, for its function generators.
+    // Each voice's own Motion clock, for its function generators, and what they sent on the last tick.
     double notePpq = 0.0;
     double noteSec = 0.0;
     double releasePpq = -1.0;
     std::uint32_t seed = 0;
+    std::array<double, kFuncCount> funcSends{};
 
     int srcIndex = 0;
     int slice = 0;
@@ -668,6 +669,8 @@ struct Engine::Impl {
         v.noteSec = 0.0;
         v.releasePpq = -1.0;
         v.seed = ++seedCounter;
+        for (auto& f : v.funcSends)
+            f = 0.0;
         v.startRnd01 = static_cast<float>(0.5 + 0.5 * v.nextRandom());
         v.voiceRnd = static_cast<float>(v.nextRandom());
         if (!v.held && !v.sustained && !keepsPlaying(v))
@@ -1407,6 +1410,7 @@ struct Engine::Impl {
             laneClock.hostPpq =
                 transport.playing ? (transport.ppq + beatsPerSample * static_cast<double>(pos)) : internalPpq;
             laneClock.freeSec = freeClockSec;
+            const ModSourceValues heldSources = modSources;
             lastLiveMods =
                 hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources, motionScale);
             lastSums = Matrix::sums(routes, modSources, lastSends);
@@ -1415,30 +1419,40 @@ struct Engine::Impl {
                 return Matrix::moved(params, lastSums, id);
             };
 
-            const VoiceChunk leadChunk = fillVoiceChunk(lastSums);
+            // With a per-voice route, every voice (the newest too, whose key can be up while an older one is held)
+            // runs the matrix's first pass on its own sources and its own note and release clocks, so its
+            // functions' settings and sends are its own. The LFOs are the instrument's and send the same to all.
+            const VoiceChunk sharedChunk = fillVoiceChunk(lastSums);
             std::array<VoiceChunk, kMaxVoices> voiceChunk{};
-            for (int vi = 0; vi < kMaxVoices; ++vi) {
-                auto& v = voices[static_cast<std::size_t>(vi)];
-                if (!v.active)
-                    continue;
-                if (!hasVoiceRoutes || vi == leadVoice) {
-                    voiceChunk[static_cast<std::size_t>(vi)] = leadChunk;
-                    continue;
+            if (!hasVoiceRoutes) {
+                for (int vi = 0; vi < kMaxVoices; ++vi)
+                    if (voices[static_cast<std::size_t>(vi)].active)
+                        voiceChunk[static_cast<std::size_t>(vi)] = sharedChunk;
+            } else {
+                for (int vi = 0; vi < kMaxVoices; ++vi) {
+                    auto& v = voices[static_cast<std::size_t>(vi)];
+                    if (!v.active)
+                        continue;
+                    ModSourceValues vs = heldSources;
+                    voiceSources(v, vs);
+                    for (int f = 0; f < kFuncCount; ++f)
+                        vs[static_cast<std::size_t>(modulatorSource(kLfoCount + f))] =
+                            v.funcSends[static_cast<std::size_t>(f)];
+                    hba::dsp::LaneClock vc = laneClock;
+                    vc.notePpq = v.notePpq;
+                    vc.noteSec = v.noteSec;
+                    vc.releasePpq = v.releasePpq;
+                    vc.seed = v.seed;
+                    double voiceMotion = motionScale;
+                    (void)hba::core::runModulators<MotionTraits>(params, routes, modCurves, vc, vs, voiceMotion);
+                    for (int m = 0; m < kLfoCount; ++m)
+                        vs[static_cast<std::size_t>(modulatorSource(m))] =
+                            modSources[static_cast<std::size_t>(modulatorSource(m))];
+                    for (int f = 0; f < kFuncCount; ++f)
+                        v.funcSends[static_cast<std::size_t>(f)] =
+                            vs[static_cast<std::size_t>(modulatorSource(kLfoCount + f))];
+                    voiceChunk[static_cast<std::size_t>(vi)] = fillVoiceChunk(Matrix::sums(routes, vs));
                 }
-                ModSourceValues vs = modSources;
-                voiceSources(v, vs);
-                hba::dsp::LaneClock vc = laneClock;
-                vc.notePpq = v.notePpq;
-                vc.noteSec = v.noteSec;
-                vc.releasePpq = v.releasePpq;
-                vc.seed = v.seed;
-                for (int m = kLfoCount; m < kModCount; ++m) {
-                    const auto& cfg = lastLiveMods[static_cast<std::size_t>(m)];
-                    vs[static_cast<std::size_t>(modulatorSource(m))] =
-                        cfg.on ? hba::dsp::evaluateLaneSend(lastLiveMods, modCurves, m, vc, motionScale) : 0.0;
-                }
-                ModSends voiceSends{};
-                voiceChunk[static_cast<std::size_t>(vi)] = fillVoiceChunk(Matrix::sums(routes, vs, voiceSends));
             }
 
             const double glideMs = std::max(0.0, mv(ParamId::glideMs));
@@ -1587,6 +1601,8 @@ struct Engine::Impl {
                 for (std::size_t pi = 0; pi < kParamCount; ++pi)
                     modParams.values[pi] =
                         static_cast<float>(Matrix::moved(params, lastSums, static_cast<ParamId>(pi)));
+                const VoiceChunk& leadChunk =
+                    leadVoice >= 0 ? voiceChunk[static_cast<std::size_t>(leadVoice)] : sharedChunk;
                 telemetry.start = static_cast<float>(leadChunk.start);
                 telemetry.loopLength = static_cast<float>(leadChunk.loopLength);
                 telemetry.dacClock = static_cast<float>(leadChunk.clockHz);

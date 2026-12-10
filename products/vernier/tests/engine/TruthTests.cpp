@@ -313,6 +313,84 @@ TEST_CASE("Each voice's envelope follows its own velocity, so a new note leaves 
     CHECK(level(55) > soft + 0.5f);
 }
 
+TEST_CASE("The newest voice's functions release with its own key while an older key is held", "[engine]") {
+    vn::Engine engine;
+    engine.prepare(48000.0, kBlock);
+    auto p = dryParams();
+    p[vn::ParamId::source] = 4.0f;
+    p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::wavescan);
+    p[vn::ParamId::start] = 0.0f;
+    p[vn::ParamId::ampRelease] = 4000.0f;
+    p[vn::ParamId::mod5On] = 1.0f;
+    p[vn::ParamId::mod5Mode] = static_cast<float>(vn::ModMode::oneShot);
+    p[vn::ParamId::mod5Shape] = static_cast<float>(vn::ModShape::adsr);
+    p[vn::ParamId::mod5Rate] = 7.0f;
+    p[vn::ParamId::mod5Sustain] = 0.5f;
+    p[vn::ParamId::mod5Loop] = 0.0f;
+    p[vn::ParamId::mod5Depth] = 1.0f;
+    vn::ModRoutes routes{};
+    routes[0].source = vn::ModSource::mod5;
+    routes[0].dest = *vn::Matrix::destFor(vn::ParamId::start);
+    routes[0].amount = 1.0f;
+    engine.setRoutes(routes);
+    const auto frame = [&](int note) {
+        for (const auto& v : engine.telemetry().voices)
+            if (v.active && v.midiNote == note)
+                return v.frame;
+        return -1.0f;
+    };
+    engine.noteOn(48, 0.8f, 1);
+    (void)render(engine, p, 30);
+    engine.noteOn(55, 0.8f, 1);
+    (void)render(engine, p, 60);
+    // The ADSR shape holds 0.6 from 0.3 to 0.7 of its cycle; Sustain 0.5 stops it there.
+    REQUIRE(frame(48) == Catch::Approx(0.6f).margin(0.02f));
+    REQUIRE(frame(55) == Catch::Approx(0.6f).margin(0.02f));
+    engine.noteOff(55, 1);
+    (void)render(engine, p, 80);
+    CHECK(frame(48) == Catch::Approx(0.6f).margin(0.02f));
+    CHECK(frame(55) < 0.15f);
+}
+
+TEST_CASE("Each voice's functions take their settings from its own sources", "[engine]") {
+    vn::Engine engine;
+    engine.prepare(48000.0, kBlock);
+    auto p = dryParams();
+    p[vn::ParamId::source] = 4.0f;
+    p[vn::ParamId::ampAttack] = 1.0f;
+    p[vn::ParamId::ampDecay] = 20.0f;
+    p[vn::ParamId::ampSustain] = 0.0f;
+    p[vn::ParamId::mod5On] = 1.0f;
+    p[vn::ParamId::mod5Mode] = static_cast<float>(vn::ModMode::oneShot);
+    p[vn::ParamId::mod5Shape] = static_cast<float>(vn::ModShape::adsr);
+    p[vn::ParamId::mod5Rate] = 7.0f;
+    p[vn::ParamId::mod5Sustain] = 0.5f;
+    p[vn::ParamId::mod5Loop] = 0.0f;
+    p[vn::ParamId::mod5Depth] = 0.0f;
+    vn::ModRoutes routes{};
+    routes[0].source = vn::ModSource::vel;
+    routes[0].dest = *vn::Matrix::destFor(vn::ParamId::mod5Depth);
+    routes[0].amount = 1.0f;
+    routes[1].source = vn::ModSource::mod5;
+    routes[1].dest = *vn::Matrix::destFor(vn::ParamId::ampSustain);
+    routes[1].amount = 1.0f;
+    engine.setRoutes(routes);
+    const auto level = [&](int note) {
+        for (const auto& v : engine.telemetry().voices)
+            if (v.active && v.midiNote == note)
+                return v.ampEnv;
+        return -1.0f;
+    };
+    engine.noteOn(48, 0.2f, 1);
+    (void)render(engine, p, 60);
+    // Func 1 holds the ADSR shape's 0.6 at Sustain 0.5, times the depth each note's velocity gives it.
+    REQUIRE(level(48) == Catch::Approx(0.6 * 0.2).margin(0.01));
+    engine.noteOn(55, 0.9f, 1);
+    (void)render(engine, p, 60);
+    CHECK(level(48) == Catch::Approx(0.6 * 0.2).margin(0.01));
+    CHECK(level(55) == Catch::Approx(0.6 * 0.9).margin(0.01));
+}
+
 TEST_CASE("A held audition follows a new note", "[engine]") {
     vn::Engine engine;
     engine.prepare(48000.0, kBlock);
