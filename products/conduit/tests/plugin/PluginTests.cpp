@@ -173,11 +173,10 @@ TEST_CASE("Conduit host parameter text parsing, quality latency switching, and 3
     const int lat1x = proc.getLatencySamples();
     REQUIRE(lat1x < lat2x);
 
-    const auto entries = proc.presets.entries();
+    const auto& entries = proc.presets.all();
     REQUIRE(entries.size() >= 36u);
     for (int i = 0; i < 36; ++i) {
-        const auto p = proc.presets.at(i);
-        REQUIRE(p.has_value());
+        const auto* p = &entries[static_cast<std::size_t>(i)];
         for (int m = 0; m < cd::kMacroCount; ++m)
             REQUIRE(p->params[cd::macroParam(m)] == Approx(0.0f).margin(1.0e-6f));
         int active = 0;

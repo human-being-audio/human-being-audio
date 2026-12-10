@@ -3,62 +3,40 @@
 
 #include "Matrix.h"
 #include "cd/preset.h"
-#include "cd/ui/model.h"
 
 #include <hba/host/curve_store.h>
-#include <hba/host/preset_save.h>
-#include <juce_audio_processors/juce_audio_processors.h>
+#include <hba/host/studio_preset_bank.h>
 
-#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace cd {
 
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-class Presets {
-  public:
-    static const juce::Identifier kPresetProp;
+struct PresetTraits {
+    using Preset = cd::Preset;
+    struct Stores {
+        juce::AudioProcessorValueTreeState& state;
+        CurveStore& curves;
+        Matrix& matrix;
+    };
+    static constexpr const char* nameProperty = "ConduitPresetName";
+    static constexpr std::string_view opening = "";
+    static constexpr auto order = hba::host::PresetOrder::byFile;
+    static constexpr auto userOrder = hba::host::PresetOrder::byName;
 
-    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, Matrix& matrix);
-
-    void scanPresets();
-    std::vector<ui::PresetInfo> entries() const;
-    int currentIndex() const noexcept {
-        const juce::ScopedLock sl(nameLock_);
-        return currentIndex_;
-    }
-    std::string currentName() const {
-        const juce::ScopedLock sl(nameLock_);
-        return currentName_;
-    }
-    std::optional<Preset> at(int index) const;
-
-    void setCurrentName(std::string name, bool updateTree = true);
-    void load(int index);
-    void step(int delta);
-    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
-
-    static juce::File userDirectory();
-    // How the player's presets are read: the scan lists a file only when this reads it, and the library
-    // imports one only then (HostPrograms::readerOf).
-    static std::optional<Preset> parseUser(std::string_view json);
-
-  private:
-    void applyPreset(const Preset& data, int index, bool preserveRouting = true);
-    void syncIndexFromName();
-
-    juce::AudioProcessorValueTreeState& state_;
-    CurveStore& curves_;
-    Matrix& matrix_;
-    std::array<juce::RangedAudioParameter*, kParamCount> params_{};
-    std::vector<Preset> presets_;
-    mutable juce::CriticalSection nameLock_;
-    int currentIndex_ = -1;
-    std::string currentName_{"Stereo Parting Halo"};
+    static hba::host::FactoryPresets factory();
+    static int categoryRank(const std::string& category);
+    static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
+    static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
+    // Its parameters (not Quality or the monitoring), curves, routes and macro names. The first a new instance loads
+    // sets the routing too; every later one keeps the track's Sidechain, Self or Peer Bus wiring.
+    static void apply(Stores& stores, const Preset& preset);
+    static Preset capture(const Stores& stores);
 };
+
+using Presets = hba::host::StudioPresetBank<PresetTraits>;
 
 } // namespace cd
