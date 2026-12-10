@@ -2,7 +2,7 @@
 // The notes held on the MIDI input, lowest first. Fixed capacity, safe on the audio thread.
 #pragma once
 
-#include "cl/nonblocking.h"
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <cstddef>
@@ -18,11 +18,11 @@ struct HeldNotes {
     int count = 0;
     std::uint8_t lastPressed = 0;
 
-    void clear() noexcept CL_NONBLOCKING {
+    void clear() noexcept HBA_NONBLOCKING {
         count = 0;
         lastPressed = 0;
     }
-    void push(int note, int vel = 100) noexcept CL_NONBLOCKING {
+    void push(int note, int vel = 100) noexcept HBA_NONBLOCKING {
         const auto n = static_cast<std::uint8_t>(note < 0 ? 0 : (note > 127 ? 127 : note));
         const auto v = static_cast<std::uint8_t>(vel < 1 ? 1 : (vel > 127 ? 127 : vel));
         lastPressed = n;
@@ -51,7 +51,7 @@ struct HeldNotes {
         velocities[static_cast<std::size_t>(insertAt)] = v;
         ++count;
     }
-    void remove(int note) noexcept CL_NONBLOCKING {
+    void remove(int note) noexcept HBA_NONBLOCKING {
         const auto n = static_cast<std::uint8_t>(note < 0 ? 0 : (note > 127 ? 127 : note));
         for (int i = 0; i < count; ++i) {
             if (notes[static_cast<std::size_t>(i)] == n) {
@@ -70,7 +70,7 @@ struct HeldNotes {
     }
 
     // True when both hold the same notes at the same velocities.
-    bool sameAs(const HeldNotes& other) const noexcept CL_NONBLOCKING {
+    bool sameAs(const HeldNotes& other) const noexcept HBA_NONBLOCKING {
         if (count != other.count || lastPressed != other.lastPressed)
             return false;
         for (int i = 0; i < count; ++i) {

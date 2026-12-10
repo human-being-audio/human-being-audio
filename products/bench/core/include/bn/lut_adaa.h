@@ -7,7 +7,8 @@
 #pragma once
 
 #include "bn/curve.h"
-#include "bn/nonblocking.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>

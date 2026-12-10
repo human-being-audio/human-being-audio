@@ -4,8 +4,9 @@
 #pragma once
 
 #include "cl/groove.h"
-#include "cl/nonblocking.h"
 #include "cl/resolve.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -24,17 +25,17 @@ inline constexpr int kMaxOffsetMs = 20;         // whole-lane pocket
 inline constexpr double kMaxSwingBeats = 0.125; // a fully swung odd 16th is delayed by this much
 
 // Open hat and perc B ring for a fixed length; the other lanes follow Gate.
-constexpr bool isLongNoteLane(int lane) noexcept CL_NONBLOCKING { return lane == kOpenHatLane || lane == kPercBLane; }
+constexpr bool isLongNoteLane(int lane) noexcept HBA_NONBLOCKING { return lane == kOpenHatLane || lane == kPercBLane; }
 
 // How far before its step a hit can start: a full negative nudge, a full negative lane offset and the flam.
-inline double maxEarlyBeats(double beatsPerMs) noexcept CL_NONBLOCKING {
+inline double maxEarlyBeats(double beatsPerMs) noexcept HBA_NONBLOCKING {
     return static_cast<double>(kMaxNudge) / 96.0 + (static_cast<double>(kMaxOffsetMs) + kFlamMs) * beatsPerMs;
 }
 
 // How far after the end of its straight-grid step a hit can start: a full positive nudge, a full positive
 // lane offset, and the swing slack. Swing stretches an even step by up to 0.125 beats, so the last ratchet of
 // a swung step starts that much past the unswung step end.
-inline double maxLateBeats(double beatsPerMs) noexcept CL_NONBLOCKING {
+inline double maxLateBeats(double beatsPerMs) noexcept HBA_NONBLOCKING {
     return static_cast<double>(kMaxNudge) / 96.0 + kMaxSwingBeats + static_cast<double>(kMaxOffsetMs) * beatsPerMs;
 }
 
@@ -43,7 +44,7 @@ inline constexpr std::array<int, 5> kFillEveryBars{0, 2, 4, 8, 16};
 
 // MPC-style 16th swing as a strictly increasing map of beat position. Even 16ths never move;
 // odd 16ths are delayed by swing * 0.125 beats (0 = straight, 0.67 = triplet, 1 = dotted).
-inline double swingBeat(double beat, double swing) noexcept CL_NONBLOCKING {
+inline double swingBeat(double beat, double swing) noexcept HBA_NONBLOCKING {
     const double s = std::clamp(swing, 0.0, 1.0);
     const double pair = std::floor(beat / 0.5);
     const double local = beat - pair * 0.5;
@@ -53,12 +54,12 @@ inline double swingBeat(double beat, double swing) noexcept CL_NONBLOCKING {
 }
 
 // Start of `step` within its bar, in beats. Step 16 is the next bar's downbeat (4.0).
-inline double swungStepBeats(int step, double swing) noexcept CL_NONBLOCKING {
+inline double swungStepBeats(int step, double swing) noexcept HBA_NONBLOCKING {
     return swingBeat(static_cast<double>(step) * 0.25, swing);
 }
 
 // A fill set to every N bars fires in bars N, 2N, 3N... of a ruler that counts from 1.
-constexpr bool fillScheduled(std::int64_t absBar, int everyBars) noexcept CL_NONBLOCKING {
+constexpr bool fillScheduled(std::int64_t absBar, int everyBars) noexcept HBA_NONBLOCKING {
     return everyBars > 0 && absBar >= 0 && ((absBar + 1) % everyBars) == 0;
 }
 

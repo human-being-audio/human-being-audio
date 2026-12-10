@@ -1,7 +1,6 @@
 add_library(rc_core STATIC
     include/rc/modulation.h
     include/rc/modulators.h
-    include/rc/nonblocking.h
     include/rc/params.h
     include/rc/preset.h
     include/rc/telemetry.h

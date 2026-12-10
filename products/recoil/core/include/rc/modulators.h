@@ -33,17 +33,17 @@ struct Motion {
 
 using ModConfigs = hba::core::ModConfigs<Motion>;
 
-inline ModConfigs modConfigs(const Params& params) noexcept RC_NONBLOCKING {
+inline ModConfigs modConfigs(const Params& params) noexcept HBA_NONBLOCKING {
     return hba::core::modConfigs<Motion>(params);
 }
 
-inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept RC_NONBLOCKING {
+inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept HBA_NONBLOCKING {
     return hba::core::modTime<Motion>(params, mod);
 }
 
 inline ModConfigs runModulators(const Params& params, const ModRoutes& routes, const ModCurves& curves,
                                 const hba::dsp::LaneClock& clock, ModSourceValues& sources,
-                                double& motion) noexcept RC_NONBLOCKING {
+                                double& motion) noexcept HBA_NONBLOCKING {
     return hba::core::runModulators<Motion>(params, routes, curves, clock, sources, motion);
 }
 

@@ -248,15 +248,15 @@ std::optional<ParamId> findParam(std::string_view key) noexcept {
     return std::nullopt;
 }
 
-float clampValue(const ParamSpec& s, float real) noexcept VL_NONBLOCKING {
+float clampValue(const ParamSpec& s, float real) noexcept HBA_NONBLOCKING {
     return hba::core::clampParam(real, s.min, s.max, s.def, s.kind == ParamKind::continuous);
 }
 
-float toNormalised(const ParamSpec& s, float real) noexcept VL_NONBLOCKING {
+float toNormalised(const ParamSpec& s, float real) noexcept HBA_NONBLOCKING {
     return hba::core::toNormalisedLogSkew(real, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
 }
 
-float fromNormalised(const ParamSpec& s, float norm) noexcept VL_NONBLOCKING {
+float fromNormalised(const ParamSpec& s, float norm) noexcept HBA_NONBLOCKING {
     return hba::core::fromNormalisedLogSkew(norm, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
 }
 
@@ -410,11 +410,11 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
     return clampValue(s, static_cast<float>(*value));
 }
 
-hba::dsp::LaneTime lfoTime(const Params& params, int lane) noexcept VL_NONBLOCKING {
+hba::dsp::LaneTime lfoTime(const Params& params, int lane) noexcept HBA_NONBLOCKING {
     return lfoTime(params, lane, LfoTimeMods{});
 }
 
-hba::dsp::LaneTime lfoTime(const Params& params, int lane, const LfoTimeMods& mods) noexcept VL_NONBLOCKING {
+hba::dsp::LaneTime lfoTime(const Params& params, int lane, const LfoTimeMods& mods) noexcept HBA_NONBLOCKING {
     namespace dsp = hba::dsp;
     dsp::LaneTime t;
     t.mode = static_cast<LfoMode>(params.choice(lfoParam(lane, LfoField::mode)));

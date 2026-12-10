@@ -77,7 +77,7 @@ struct Source {
         reset();
     }
 
-    void reset() noexcept LG_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         std::fill(lineL.begin(), lineL.end(), 0.0f);
         std::fill(lineR.begin(), lineR.end(), 0.0f);
         hpL_.reset();
@@ -89,14 +89,14 @@ struct Source {
         awake = false;
     }
 
-    void wake() noexcept LG_NONBLOCKING {
+    void wake() noexcept HBA_NONBLOCKING {
         awake = true;
         quiet = 0;
     }
 
     // After the instrument wrote `n` samples into left/right: filter, delay, add to the mix, and go to sleep once the
     // instrument has been silent long enough (never while it holds a note).
-    void finish(float* mixL, float* mixR, int n, bool holding) noexcept LG_NONBLOCKING {
+    void finish(float* mixL, float* mixR, int n, bool holding) noexcept HBA_NONBLOCKING {
         float peak = 0.0f;
         for (int i = 0; i < n; ++i) {
             const auto k = static_cast<std::size_t>(i);
@@ -137,30 +137,30 @@ struct HeldNotes {
     int count = 0;
     std::uint32_t clock = 0;
 
-    void add(int pitch) noexcept LG_NONBLOCKING {
+    void add(int pitch) noexcept HBA_NONBLOCKING {
         remove(pitch);
         if (count == kMaxHeld)
             removeAt(oldest());
         notes[static_cast<std::size_t>(count++)] = {pitch, ++clock};
     }
-    void remove(int pitch) noexcept LG_NONBLOCKING {
+    void remove(int pitch) noexcept HBA_NONBLOCKING {
         for (int i = 0; i < count; ++i)
             if (notes[static_cast<std::size_t>(i)].pitch == pitch) {
                 removeAt(i);
                 return;
             }
     }
-    void removeAt(int index) noexcept LG_NONBLOCKING {
+    void removeAt(int index) noexcept HBA_NONBLOCKING {
         notes[static_cast<std::size_t>(index)] = notes[static_cast<std::size_t>(--count)];
     }
-    int oldest() const noexcept LG_NONBLOCKING {
+    int oldest() const noexcept HBA_NONBLOCKING {
         int best = 0;
         for (int i = 1; i < count; ++i)
             if (notes[static_cast<std::size_t>(i)].order < notes[static_cast<std::size_t>(best)].order)
                 best = i;
         return best;
     }
-    int newestPitch() const noexcept LG_NONBLOCKING {
+    int newestPitch() const noexcept HBA_NONBLOCKING {
         int best = 0;
         for (int i = 1; i < count; ++i)
             if (notes[static_cast<std::size_t>(i)].order > notes[static_cast<std::size_t>(best)].order)
@@ -168,7 +168,7 @@ struct HeldNotes {
         return notes[static_cast<std::size_t>(best)].pitch;
     }
     // The held pitches, lowest first. Returns how many.
-    int sorted(std::array<int, kMaxHeld>& out) const noexcept LG_NONBLOCKING {
+    int sorted(std::array<int, kMaxHeld>& out) const noexcept HBA_NONBLOCKING {
         for (int i = 0; i < count; ++i) {
             const int p = notes[static_cast<std::size_t>(i)].pitch;
             int j = i;
@@ -182,8 +182,8 @@ struct HeldNotes {
 
 // Keeps at most five of the held chord notes (lowest first): the bass and the top always stay; inner notes that
 // double a pitch class go first, then the inner note crowding its neighbours most.
-int chooseChordNotes(std::array<int, kMaxHeld>& notes, int count) noexcept LG_NONBLOCKING {
-    const auto at = [&notes](int i) noexcept LG_NONBLOCKING { return notes[static_cast<std::size_t>(i)]; };
+int chooseChordNotes(std::array<int, kMaxHeld>& notes, int count) noexcept HBA_NONBLOCKING {
+    const auto at = [&notes](int i) noexcept HBA_NONBLOCKING { return notes[static_cast<std::size_t>(i)]; };
     while (count > kVoices) {
         int drop = -1;
         for (int i = 1; i < count - 1 && drop < 0; ++i)
@@ -222,24 +222,24 @@ struct GlidePart {
     bool dirty = false;
     Source out;
 
-    void noteOn(int p, float v) noexcept LG_NONBLOCKING {
+    void noteOn(int p, float v) noexcept HBA_NONBLOCKING {
         held.add(p);
         velocity = std::clamp(v, 0.05f, 1.0f);
         dirty = true;
         out.wake();
     }
-    void noteOff(int p) noexcept LG_NONBLOCKING {
+    void noteOff(int p) noexcept HBA_NONBLOCKING {
         held.remove(p);
         dirty = true;
     }
-    void releaseAll() noexcept LG_NONBLOCKING {
+    void releaseAll() noexcept HBA_NONBLOCKING {
         held.count = 0;
         dirty = true;
     }
 
     // Applies the note changes since the last render. Done lazily so a chord change, whose note-offs and note-ons
     // share a sample, is voiced once from the finished chord rather than through every half-changed set.
-    void settle() noexcept LG_NONBLOCKING {
+    void settle() noexcept HBA_NONBLOCKING {
         if (!dirty)
             return;
         dirty = false;
@@ -268,7 +268,7 @@ struct GlidePart {
         gate = true;
     }
 
-    void voiceChord(std::array<double, kVoices>& target) noexcept LG_NONBLOCKING {
+    void voiceChord(std::array<double, kVoices>& target) noexcept HBA_NONBLOCKING {
         std::array<int, kMaxHeld> notes{};
         const int m = chooseChordNotes(notes, held.sorted(notes));
         // Fewer notes than voices: double the top, then the bottom, a few cents apart so the doubles chorus.
@@ -283,7 +283,7 @@ struct GlidePart {
             target[static_cast<std::size_t>(k)] = notes[static_cast<std::size_t>(from)] + detune;
         }
         std::array<bool, kVoices> voiceDone{}, targetDone{};
-        const auto assign = [&](int v, int t) noexcept LG_NONBLOCKING {
+        const auto assign = [&](int v, int t) noexcept HBA_NONBLOCKING {
             pitch[static_cast<std::size_t>(v)] = target[static_cast<std::size_t>(t)];
             voiceDone[static_cast<std::size_t>(v)] = true;
             targetDone[static_cast<std::size_t>(t)] = true;
@@ -340,14 +340,14 @@ class WoodTick {
         wood_ = hba::dsp::SvfCoefs::make(std::min(1450.0, 0.40 * sr_), 1.8, sr_);
         reset();
     }
-    void reset() noexcept LG_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         env_ = 0.0;
         knockEnv_ = 0.0;
         phase_ = 0.0;
         woodL_.reset();
         woodR_.reset();
     }
-    void hit(float velocity) noexcept LG_NONBLOCKING {
+    void hit(float velocity) noexcept HBA_NONBLOCKING {
         const double v = std::clamp(static_cast<double>(velocity), 0.0, 1.0);
         env_ = std::max(env_, v);
         knockEnv_ = std::max(knockEnv_, v);
@@ -355,8 +355,8 @@ class WoodTick {
         decay_ = std::exp(-1.0 / (kDecaySeconds * sr_));
         knockDecay_ = std::exp(-1.0 / (0.003 * sr_));
     }
-    bool active() const noexcept LG_NONBLOCKING { return env_ > kSilentEnv; }
-    void render(float* left, float* right, int n) noexcept LG_NONBLOCKING {
+    bool active() const noexcept HBA_NONBLOCKING { return env_ > kSilentEnv; }
+    void render(float* left, float* right, int n) noexcept HBA_NONBLOCKING {
         const double inc = 1180.0 / sr_;
         for (int i = 0; i < n; ++i) {
             if (env_ < kSilentEnv) {
@@ -445,7 +445,7 @@ struct StudioVoices::Impl {
     std::vector<float> mixL, mixR;
 
     void renderChunk(float* left, float* right, int n, float gain, double bpm, double beat,
-                     bool playing) noexcept LG_NONBLOCKING {
+                     bool playing) noexcept HBA_NONBLOCKING {
         std::fill(mixL.begin(), mixL.begin() + n, 0.0f);
         std::fill(mixR.begin(), mixR.begin() + n, 0.0f);
         float* ml = mixL.data();
@@ -651,7 +651,7 @@ void StudioVoices::prepare(double sampleRate, int maxBlockSize) {
     reset();
 }
 
-void StudioVoices::reset() noexcept LG_NONBLOCKING {
+void StudioVoices::reset() noexcept HBA_NONBLOCKING {
     auto& m = *impl_;
     GlidePart* const parts[] = {&m.chords, &m.melody};
     for (GlidePart* part : parts) {
@@ -672,13 +672,13 @@ void StudioVoices::reset() noexcept LG_NONBLOCKING {
         s->reset();
 }
 
-int StudioVoices::latencySamples() const noexcept LG_NONBLOCKING { return impl_->latency; }
+int StudioVoices::latencySamples() const noexcept HBA_NONBLOCKING { return impl_->latency; }
 
 double StudioVoices::tailSeconds() const noexcept { return impl_->tail.load(std::memory_order_relaxed); }
 
-bool StudioVoices::presetsLoaded() const noexcept LG_NONBLOCKING { return impl_->ready; }
+bool StudioVoices::presetsLoaded() const noexcept HBA_NONBLOCKING { return impl_->ready; }
 
-void StudioVoices::noteOn(int role, int pitch, float velocity) noexcept LG_NONBLOCKING {
+void StudioVoices::noteOn(int role, int pitch, float velocity) noexcept HBA_NONBLOCKING {
     auto& m = *impl_;
     const int p = std::clamp(pitch, 0, 127);
     const float v = std::clamp(velocity, 0.0f, 1.0f);
@@ -703,7 +703,7 @@ void StudioVoices::noteOn(int role, int pitch, float velocity) noexcept LG_NONBL
     }
 }
 
-void StudioVoices::noteOff(int role, int pitch) noexcept LG_NONBLOCKING {
+void StudioVoices::noteOff(int role, int pitch) noexcept HBA_NONBLOCKING {
     auto& m = *impl_;
     const int p = std::clamp(pitch, 0, 127);
     switch (role) {
@@ -722,7 +722,7 @@ void StudioVoices::noteOff(int role, int pitch) noexcept LG_NONBLOCKING {
     }
 }
 
-void StudioVoices::drum(int kind, float velocity) noexcept LG_NONBLOCKING {
+void StudioVoices::drum(int kind, float velocity) noexcept HBA_NONBLOCKING {
     auto& m = *impl_;
     const float v = std::clamp(velocity, 0.0f, 1.0f);
     switch (kind) {
@@ -743,7 +743,7 @@ void StudioVoices::drum(int kind, float velocity) noexcept LG_NONBLOCKING {
     }
 }
 
-void StudioVoices::releaseAll() noexcept LG_NONBLOCKING {
+void StudioVoices::releaseAll() noexcept HBA_NONBLOCKING {
     auto& m = *impl_;
     m.chords.releaseAll();
     m.melody.releaseAll();
@@ -752,7 +752,7 @@ void StudioVoices::releaseAll() noexcept LG_NONBLOCKING {
 }
 
 void StudioVoices::render(float* left, float* right, int count, float gain, double bpm, double beat,
-                          bool playing) noexcept LG_NONBLOCKING {
+                          bool playing) noexcept HBA_NONBLOCKING {
     auto& m = *impl_;
     if (!m.ready || left == nullptr || right == nullptr || count <= 0)
         return;

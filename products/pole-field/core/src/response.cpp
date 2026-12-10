@@ -52,7 +52,7 @@ double slopeAt(hba::dsp::ShaperModel model, double u) noexcept {
 }
 } // namespace
 
-SectionCoefs sectionCoefs(const SectionSpec& s, double rate) noexcept PF_NONBLOCKING {
+SectionCoefs sectionCoefs(const SectionSpec& s, double rate) noexcept HBA_NONBLOCKING {
     const double gp = hba::dsp::SvfCoefs::prewarp(static_cast<double>(s.poleHz), rate);
     const double gz = hba::dsp::SvfCoefs::prewarp(static_cast<double>(s.zeroHz), rate);
     const double kp = 1.0 / std::clamp(static_cast<double>(s.poleQ), 0.5, 45.0);
@@ -83,7 +83,7 @@ Complex sectionBandResponse(const SectionCoefs& c, double hz, double rate) noexc
     return c.bpGain * svfAt(c.g, c.k, hz, rate).band;
 }
 
-DriveStage driveStage(double drive01, double asym01) noexcept PF_NONBLOCKING {
+DriveStage driveStage(double drive01, double asym01) noexcept HBA_NONBLOCKING {
     const double d = std::max(0.0, drive01);
     DriveStage s;
     s.gain = hba::dsp::dbToGain(d * 24.0);
@@ -93,7 +93,7 @@ DriveStage driveStage(double drive01, double asym01) noexcept PF_NONBLOCKING {
     return s;
 }
 
-double shaperDrive(double drive01, Topology topology, DrivePos pos) noexcept PF_NONBLOCKING {
+double shaperDrive(double drive01, Topology topology, DrivePos pos) noexcept HBA_NONBLOCKING {
     if (pos != DrivePos::inter)
         return drive01;
     switch (topology) {

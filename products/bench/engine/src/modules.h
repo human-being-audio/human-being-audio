@@ -5,7 +5,6 @@
 
 #include "bn/dsp_law.h"
 #include "bn/lut_adaa.h"
-#include "bn/nonblocking.h"
 #include "bn/params.h"
 
 #include <hba/dsp/adaa.h>
@@ -14,6 +13,7 @@
 #include <hba/dsp/control.h>
 #include <hba/dsp/freq_shift.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/spice_drive.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/transient_split.h>

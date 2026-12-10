@@ -5,10 +5,11 @@
 
 #include "hl/filter_law.h"
 #include "hl/modulation.h"
-#include "hl/nonblocking.h"
 #include "hl/params.h"
 #include "hl/shaper_law.h"
 #include "hl/telemetry.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <cstdint>
 #include <memory>
@@ -40,42 +41,42 @@ class Engine {
     Engine& operator=(const Engine&) = delete;
 
     void prepare(double sampleRate, int maxBlockSize);
-    void reset() noexcept HL_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
 
-    void setOversamplingOverride(int factor) noexcept HL_NONBLOCKING;
-    static int latencyForOversampling(int factor) noexcept HL_NONBLOCKING;
+    void setOversamplingOverride(int factor) noexcept HBA_NONBLOCKING;
+    static int latencyForOversampling(int factor) noexcept HBA_NONBLOCKING;
 
-    void setRoutes(const ModRoutes& routes) noexcept HL_NONBLOCKING;
-    void setModCurves(const ModCurves& curves) noexcept HL_NONBLOCKING;
-    void setVoicing(VoiceMode voiceMode, GlideMode glideMode) noexcept HL_NONBLOCKING;
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
+    void setVoicing(VoiceMode voiceMode, GlideMode glideMode) noexcept HBA_NONBLOCKING;
 
-    void noteOn(int midiNote, float velocity, int memberChannel = 1) noexcept HL_NONBLOCKING;
-    void noteOff(int midiNote, int memberChannel = 1) noexcept HL_NONBLOCKING;
-    void allNotesOff() noexcept HL_NONBLOCKING;
+    void noteOn(int midiNote, float velocity, int memberChannel = 1) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int memberChannel = 1) noexcept HBA_NONBLOCKING;
+    void allNotesOff() noexcept HBA_NONBLOCKING;
 
     // Per-MPE-member-channel pitch bend in semitones, pressure in [0, 1], slide in [-1, 1], and poly aftertouch.
-    void setMemberBendRange(float semitones) noexcept HL_NONBLOCKING;
-    void setChannelPitchBend(int channel, float semitones) noexcept HL_NONBLOCKING;
-    void setChannelPressure(int channel, float norm01) noexcept HL_NONBLOCKING;
-    void setChannelSlide(int channel, float normMinus1To1) noexcept HL_NONBLOCKING;
-    void setNotePressure(int midiNote, float norm01) noexcept HL_NONBLOCKING;
-    void clearNotePressures() noexcept HL_NONBLOCKING;
+    void setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING;
+    void setChannelPitchBend(int channel, float semitones) noexcept HBA_NONBLOCKING;
+    void setChannelPressure(int channel, float norm01) noexcept HBA_NONBLOCKING;
+    void setChannelSlide(int channel, float normMinus1To1) noexcept HBA_NONBLOCKING;
+    void setNotePressure(int midiNote, float norm01) noexcept HBA_NONBLOCKING;
+    void clearNotePressures() noexcept HBA_NONBLOCKING;
 
     // Low-friction mouse audition directly from the Hero Optical Prism.
-    void setTouchPlayState(bool active, int midiNote, int chordMode = 0) noexcept HL_NONBLOCKING;
+    void setTouchPlayState(bool active, int midiNote, int chordMode = 0) noexcept HBA_NONBLOCKING;
 
     void process(const Params& params, const Transport& transport, const Expression& expression, float* outL,
-                 float* outR, int numSamples) noexcept HL_NONBLOCKING;
+                 float* outR, int numSamples) noexcept HBA_NONBLOCKING;
 
-    double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept HL_NONBLOCKING;
+    double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept HBA_NONBLOCKING;
 
-    const TelemetrySnapshot& telemetry() const noexcept HL_NONBLOCKING;
+    const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 
     // Direct DSP test hooks for PictureTruthTests (measures exact voice filter & shaper instances; offline only).
     static double measureFilterBlock(const FilterSpec& f1, const FilterSpec& f2, FilterRouting routing, double balance,
                                      double sampleRate, const double* in, double* out, int numSamples);
     static double measureShaperBlock(DriveMode mode, double drive, const double* in, double* out,
-                                     int numSamples) noexcept HL_NONBLOCKING;
+                                     int numSamples) noexcept HBA_NONBLOCKING;
 
   private:
     struct Impl;

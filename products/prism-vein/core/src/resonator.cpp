@@ -28,7 +28,7 @@ double wrapPi(double phase) noexcept { return phase - 2.0 * kPi * std::floor((ph
 
 } // namespace
 
-double partialRatio(Series series, int n, double stretch) noexcept PV_NONBLOCKING {
+double partialRatio(Series series, int n, double stretch) noexcept HBA_NONBLOCKING {
     const int i = std::clamp(n, 1, kMaxPartials);
     double r = 1.0;
     switch (series) {
@@ -53,7 +53,7 @@ double partialRatio(Series series, int n, double stretch) noexcept PV_NONBLOCKIN
     return std::pow(r, 1.0 + 0.5 * std::clamp(stretch, -1.0, 1.0));
 }
 
-LatticeShape latticeShape(const Params& p, double spinCycles) noexcept PV_NONBLOCKING {
+LatticeShape latticeShape(const Params& p, double spinCycles) noexcept HBA_NONBLOCKING {
     LatticeShape s;
     s.series = static_cast<Series>(p.choice(ParamId::series));
     s.partials = static_cast<double>(p[ParamId::partials]);
@@ -69,7 +69,7 @@ LatticeShape latticeShape(const Params& p, double spinCycles) noexcept PV_NONBLO
 }
 
 void buildModes(const Voices& voices, const LatticeShape& shape, double sampleRate,
-                ModeTable& out) noexcept PV_NONBLOCKING {
+                ModeTable& out) noexcept HBA_NONBLOCKING {
     const double fs = std::max(sampleRate, 8000.0);
     const int count = std::clamp(voices.count, 0, kMaxVoices);
     out.count = count * kMaxPartials;
@@ -142,7 +142,7 @@ constexpr double kCombMaxDelay = 8180.0;
 
 // A Butterworth high-pass (the cookbook's at Q 1/sqrt 2) from t = tan(pi fc / fs): cos and sin of 2 pi fc / fs are
 // (1 - t^2) / (1 + t^2) and 2 t / (1 + t^2).
-hba::dsp::BiquadCoefs butterworthHighPass(double t) noexcept PV_NONBLOCKING {
+hba::dsp::BiquadCoefs butterworthHighPass(double t) noexcept HBA_NONBLOCKING {
     const double t2 = t * t;
     const double c = (1.0 - t2) / (1.0 + t2);
     const double alpha = std::numbers::sqrt2 * t / (1.0 + t2);
@@ -150,18 +150,18 @@ hba::dsp::BiquadCoefs butterworthHighPass(double t) noexcept PV_NONBLOCKING {
     return {0.5 * (1.0 + c) * inv, -(1.0 + c) * inv, 0.5 * (1.0 + c) * inv, -2.0 * c * inv, (1.0 - alpha) * inv};
 }
 
-std::complex<double> biquadAt(const hba::dsp::BiquadCoefs& c, std::complex<double> zi) noexcept PV_NONBLOCKING {
+std::complex<double> biquadAt(const hba::dsp::BiquadCoefs& c, std::complex<double> zi) noexcept HBA_NONBLOCKING {
     return (c.b0 + zi * (c.b1 + zi * c.b2)) / (1.0 + zi * (c.a1 + zi * c.a2));
 }
 
 // The loop's filters at z^-1 = `zi`, its whole samples of delay aside.
-std::complex<double> combFilters(const CombLoop& loop, std::complex<double> zi) noexcept PV_NONBLOCKING {
+std::complex<double> combFilters(const CombLoop& loop, std::complex<double> zi) noexcept HBA_NONBLOCKING {
     const double frac = loop.delay - std::floor(loop.delay);
     return biquadAt(loop.highPass, zi) * (loop.lpCoef / (1.0 - (1.0 - loop.lpCoef) * zi)) * ((1.0 - frac) + frac * zi);
 }
 
 // The loop's group delay at w (radians per sample), in samples.
-double combGroupDelay(const CombLoop& loop, double w) noexcept PV_NONBLOCKING {
+double combGroupDelay(const CombLoop& loop, double w) noexcept HBA_NONBLOCKING {
     constexpr double kStep = 1.0e-4;
     const auto above = combFilters(loop, std::polar(1.0, -w * (1.0 + kStep)));
     const auto below = combFilters(loop, std::polar(1.0, -w * (1.0 - kStep)));
@@ -175,7 +175,7 @@ std::complex<double> combLoopFilter(const CombLoop& loop, double hz, double samp
     return combFilters(loop, std::polar(1.0, -w)) * std::polar(1.0, -w * std::floor(loop.delay));
 }
 
-CombLoop combTuning(double noteHz, double damp, double sampleRate) noexcept PV_NONBLOCKING {
+CombLoop combTuning(double noteHz, double damp, double sampleRate) noexcept HBA_NONBLOCKING {
     const double fs = std::max(sampleRate, 8000.0);
     CombLoop loop;
     loop.noteHz = noteHz;
@@ -263,13 +263,13 @@ CombLoop combTuning(double noteHz, double damp, double sampleRate) noexcept PV_N
     return loop;
 }
 
-void setCombDecay(CombLoop& loop, double t60) noexcept PV_NONBLOCKING {
+void setCombDecay(CombLoop& loop, double t60) noexcept HBA_NONBLOCKING {
     loop.t60 = std::max(t60, 1.0e-3);
     const double perTrip = std::pow(10.0, -3.0 * loop.roundTrip / (std::max(loop.sampleRate, 8000.0) * loop.t60));
     loop.feedback = perTrip / std::max(loop.gainAtNote, 1.0e-9);
 }
 
-CombLoop combLoop(double noteHz, double t60, double damp, double sampleRate) noexcept PV_NONBLOCKING {
+CombLoop combLoop(double noteHz, double t60, double damp, double sampleRate) noexcept HBA_NONBLOCKING {
     CombLoop loop = combTuning(noteHz, damp, sampleRate);
     setCombDecay(loop, t60);
     return loop;
@@ -290,7 +290,7 @@ std::complex<double> combResponse(const CombLoop& loop, double hz, double sample
 }
 
 void buildCombs(const Voices& voices, const LatticeShape& shape, double sampleRate,
-                CombTable& out) noexcept PV_NONBLOCKING {
+                CombTable& out) noexcept HBA_NONBLOCKING {
     const int count = std::clamp(voices.count, 0, kMaxVoices);
     out.count = count;
     const double weight = count > 0 ? 1.0 / std::sqrt(static_cast<double>(count)) : 0.0;
@@ -323,14 +323,14 @@ void combBankResponse(const CombTable& table, double hz, double sampleRate, std:
     }
 }
 
-double vocoderBandHz(int band, int count, double sampleRate) noexcept PV_NONBLOCKING {
+double vocoderBandHz(int band, int count, double sampleRate) noexcept HBA_NONBLOCKING {
     const double top = std::min(kVocoderHighHz, 0.45 * std::max(sampleRate, 8000.0));
     const int n = std::clamp(count, 2, kMaxVocoderBands);
     const double u = static_cast<double>(std::clamp(band, 0, n - 1)) / static_cast<double>(n - 1);
     return kVocoderLowHz * std::pow(top / kVocoderLowHz, u);
 }
 
-double vocoderBandWeight(int band, int count, double hz, double sampleRate) noexcept PV_NONBLOCKING {
+double vocoderBandWeight(int band, int count, double hz, double sampleRate) noexcept HBA_NONBLOCKING {
     const double top = std::min(kVocoderHighHz, 0.45 * std::max(sampleRate, 8000.0));
     const int n = std::clamp(count, 2, kMaxVocoderBands);
     const double u =
@@ -348,7 +348,7 @@ double vocoderBandWeight(int band, int count, double hz, double sampleRate) noex
     return 0.0;
 }
 
-Formants vowelFormants(double vowel, double sizeSt, double sampleRate) noexcept PV_NONBLOCKING {
+Formants vowelFormants(double vowel, double sizeSt, double sampleRate) noexcept HBA_NONBLOCKING {
     // A, E, I, O, U: Peterson and Barney's averages for an adult voice.
     static constexpr std::array<std::array<double, 3>, 5> kHz{{{730.0, 1090.0, 2440.0},
                                                                {530.0, 1840.0, 2480.0},
@@ -409,7 +409,7 @@ std::complex<double> crossoverHigh(double hz, double cutoff, double sampleRate) 
     return hba::dsp::response::lr4Hp(hz, cutoff, sampleRate);
 }
 
-int barkBandOf(double hz) noexcept PV_NONBLOCKING {
+int barkBandOf(double hz) noexcept HBA_NONBLOCKING {
     for (int b = 0; b < kBarkBands; ++b)
         if (hz < kBarkEdges[static_cast<std::size_t>(b + 1)])
             return b;
@@ -427,7 +427,7 @@ std::complex<double> combTameResponse(double focusHz, double select, double cutD
 
 namespace pv {
 
-double combTameGain(const hba::dsp::BiquadCoefs& c, double hz, double sampleRate) noexcept PV_NONBLOCKING {
+double combTameGain(const hba::dsp::BiquadCoefs& c, double hz, double sampleRate) noexcept HBA_NONBLOCKING {
     const double w = 2.0 * std::numbers::pi * hz / std::max(sampleRate, 8000.0);
     const double c1 = std::cos(w), c2 = std::cos(2.0 * w), s1 = std::sin(w), s2 = std::sin(2.0 * w);
     const double nr = c.b0 + c.b1 * c1 + c.b2 * c2, ni = -(c.b1 * s1 + c.b2 * s2);
@@ -435,7 +435,8 @@ double combTameGain(const hba::dsp::BiquadCoefs& c, double hz, double sampleRate
     return std::sqrt((nr * nr + ni * ni) / std::max(dr * dr + di * di, 1.0e-30));
 }
 
-double combTameGain(double focusHz, double select, double cutDb, double hz, double sampleRate) noexcept PV_NONBLOCKING {
+double combTameGain(double focusHz, double select, double cutDb, double hz,
+                    double sampleRate) noexcept HBA_NONBLOCKING {
     return combTameGain(hba::dsp::BiquadCoefs::peak(focusHz, combTameQ(select), -cutDb, sampleRate), hz, sampleRate);
 }
 
@@ -443,7 +444,7 @@ double combTameGain(double focusHz, double select, double cutDb, double hz, doub
 
 namespace pv {
 
-void hannBinKernel(double bin, double fractionalBin, int fftSize, double& re, double& im) noexcept PV_NONBLOCKING {
+void hannBinKernel(double bin, double fractionalBin, int fftSize, double& re, double& im) noexcept HBA_NONBLOCKING {
     const double n = static_cast<double>(std::max(fftSize, 8));
     double d = bin - fractionalBin;
     // The closed form divides by d, d - 1 and d + 1: a whole-bin offset is read a hair away (1e-6 of a bin).

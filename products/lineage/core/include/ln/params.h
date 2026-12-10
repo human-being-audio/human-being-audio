@@ -3,6 +3,7 @@
 // studio kit UI, modulation destinations, and preset JSON.
 #pragma once
 
+#include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
 #include <hba/dsp/lane_math.h>
 
@@ -399,92 +400,74 @@ constexpr ParamSpec mutates(float share, ParamSpec s) {
 }
 } // namespace detail
 
-#define LN_MOD_SPECS(N, ON, RATE, PHASE, DEPTH, SHAPE, FOLLOW, RATIO, MODE, HZ)                                        \
-    detail::toggle("mod" #N "On", "Mod " #N " On", ON, false),                                                         \
-        detail::choice("mod" #N "Rate", "Mod " #N " Length", choices::modRate, RATE, false),                           \
-        {"mod" #N "Phase",                                                                                             \
-         "Mod " #N " Phase",                                                                                           \
-         ParamKind::continuous,                                                                                        \
-         0.0f,                                                                                                         \
-         360.0f,                                                                                                       \
-         PHASE,                                                                                                        \
-         Unit::degrees,                                                                                                \
-         1.0f,                                                                                                         \
-         {},                                                                                                           \
-         false,                                                                                                        \
-         ModScale::wrap,                                                                                               \
-         180.0f},                                                                                                      \
-        {"mod" #N "Depth",                                                                                             \
-         "Mod " #N " Depth",                                                                                           \
-         ParamKind::continuous,                                                                                        \
-         0.0f,                                                                                                         \
-         1.0f,                                                                                                         \
-         DEPTH,                                                                                                        \
-         Unit::percent,                                                                                                \
-         1.0f,                                                                                                         \
-         {},                                                                                                           \
-         false,                                                                                                        \
-         ModScale::linear,                                                                                             \
-         1.0f},                                                                                                        \
-        detail::choice("mod" #N "Shape", "Mod " #N " Shape", choices::modShape, SHAPE, false),                         \
-        detail::choice("mod" #N "Follow", "Mod " #N " Follow", choices::modFollow, FOLLOW, false),                     \
-        detail::choice("mod" #N "Ratio", "Mod " #N " Ratio", choices::modRatio, RATIO, false),                         \
-        detail::choice("mod" #N "Mode", "Mod " #N " Mode", choices::modMode, MODE, false),                             \
-        {"mod" #N "Hz",                                                                                                \
-         "Mod " #N " Rate",                                                                                            \
-         ParamKind::continuous,                                                                                        \
-         hba::dsp::kLaneFloorHz,                                                                                       \
-         hba::dsp::kLaneMaxHz,                                                                                         \
-         HZ,                                                                                                           \
-         Unit::hz,                                                                                                     \
-         0.0f,                                                                                                         \
-         {},                                                                                                           \
-         false,                                                                                                        \
-         ModScale::octaves,                                                                                            \
-         2.0f},                                                                                                        \
-        {"mod" #N "Sustain",                                                                                           \
-         "Mod " #N " Sustain",                                                                                         \
-         ParamKind::continuous,                                                                                        \
-         0.0f,                                                                                                         \
-         1.0f,                                                                                                         \
-         1.0f,                                                                                                         \
-         Unit::percent,                                                                                                \
-         1.0f,                                                                                                         \
-         {},                                                                                                           \
-         false,                                                                                                        \
-         ModScale::linear,                                                                                             \
-         0.5f},                                                                                                        \
-        detail::toggle("mod" #N "Loop", "Mod " #N " Loop", false, false),                                              \
-        detail::choice("mod" #N "Feel", "Mod " #N " Feel", choices::modFeel, 0, false),                                \
-        {"mod" #N "Speed",                                                                                             \
-         "Mod " #N " Speed",                                                                                           \
-         ParamKind::continuous,                                                                                        \
-         hba::dsp::kLaneSpeedMin,                                                                                      \
-         hba::dsp::kLaneSpeedMax,                                                                                      \
-         1.0f,                                                                                                         \
-         Unit::speed,                                                                                                  \
-         0.0f,                                                                                                         \
-         {},                                                                                                           \
-         false,                                                                                                        \
-         ModScale::octaves,                                                                                            \
-         2.0f},                                                                                                        \
-        {"mod" #N "Swing",                                                                                             \
-         "Mod " #N " Swing",                                                                                           \
-         ParamKind::continuous,                                                                                        \
-         hba::dsp::kLaneSwingMin,                                                                                      \
-         hba::dsp::kLaneSwingMax,                                                                                      \
-         0.5f,                                                                                                         \
-         Unit::percent,                                                                                                \
-         1.0f,                                                                                                         \
-         {},                                                                                                           \
-         false,                                                                                                        \
-         ModScale::linear,                                                                                             \
-         0.25f}
+namespace detail {
+inline constexpr hba::core::LaneDesign kLaneDesign{.hzFloor = hba::dsp::kLaneFloorHz};
+inline constexpr auto kLaneText = hba::core::laneTexts<kModCount>(kLaneDesign);
+inline constexpr std::array<hba::core::LaneField, 14> kLaneOrder{
+    hba::core::LaneField::on,      hba::core::LaneField::rate,  hba::core::LaneField::phase,
+    hba::core::LaneField::depth,   hba::core::LaneField::shape, hba::core::LaneField::follow,
+    hba::core::LaneField::ratio,   hba::core::LaneField::mode,  hba::core::LaneField::hz,
+    hba::core::LaneField::sustain, hba::core::LaneField::loop,  hba::core::LaneField::feel,
+    hba::core::LaneField::speed,   hba::core::LaneField::swing};
+
+constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
+    using F = hba::core::LaneField;
+    const auto choice = static_cast<int>(row.def);
+    const auto continuous = [&row](Unit unit, float skew, ModScale mod, float reach) {
+        return ParamSpec{.key = row.key,
+                         .name = row.name,
+                         .min = row.min,
+                         .max = row.max,
+                         .def = row.def,
+                         .unit = unit,
+                         .skew = skew,
+                         .automatable = false,
+                         .mod = mod,
+                         .modReach = reach};
+    };
+    switch (row.field) {
+    case F::on:
+    case F::loop:
+        return toggle(row.key, row.name, row.def != 0.0f, false);
+    case F::rate:
+        return detail::choice(row.key, row.name, choices::modRate, choice, false);
+    case F::shape:
+        return detail::choice(row.key, row.name, choices::modShape, choice, false);
+    case F::follow:
+        return detail::choice(row.key, row.name, choices::modFollow, choice, false);
+    case F::ratio:
+        return detail::choice(row.key, row.name, choices::modRatio, choice, false);
+    case F::mode:
+        return detail::choice(row.key, row.name, choices::modMode, choice, false);
+    case F::feel:
+        return detail::choice(row.key, row.name, choices::modFeel, choice, false);
+    case F::phase:
+        return continuous(Unit::degrees, 1.0f, ModScale::wrap, 180.0f);
+    case F::depth:
+        return continuous(Unit::percent, 1.0f, ModScale::linear, 1.0f);
+    case F::hz:
+        return continuous(Unit::hz, 0.0f, ModScale::octaves, 2.0f);
+    case F::sustain:
+        return continuous(Unit::percent, 1.0f, ModScale::linear, 0.5f);
+    case F::speed:
+        return continuous(Unit::speed, 0.0f, ModScale::octaves, 2.0f);
+    case F::swing:
+        return continuous(Unit::percent, 1.0f, ModScale::linear, row.max - row.min);
+    }
+    return {};
+}
+
+constexpr auto lane(int m, const hba::core::LaneDefaults& defaults) {
+    return hba::core::writeLane<ParamSpec>(
+        hba::core::laneRows(kLaneText[static_cast<std::size_t>(m)], m, kLaneOrder, defaults, kLaneDesign), laneSpec);
+}
+} // namespace detail
 
 // Mutate (detail::mutates) varies the core, its filters and drive, the post-sculpt, the space, the envelope and the
 // freeze's grains. It leaves alone the macros, the print and its strata (Mutate measures the print as it is), the sub's
 // level, split and phase, the XY pad, the models, the modulators, the voicing and the output.
-inline constexpr std::array<ParamSpec, kParamCount> kParams{{
+namespace detail {
+inline constexpr ParamSpec kFixedRows[]{
     {"macro1", "Macro 1", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
     {"macro2", "Macro 2", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
     {"macro3", "Macro 3", ParamKind::continuous, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, {}, true, ModScale::none, 0.0f},
@@ -1007,16 +990,16 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::choice("bendRange", "Bend Range", choices::bendRange, 0, false),
     detail::choice("octave", "Octave", choices::octave, 2, false),
     detail::choice("quality", "Quality", choices::quality, 1, false),
+};
+} // namespace detail
 
-    LN_MOD_SPECS(1, true, 5, 0.0f, 0.35f, 0, 0, 3, 0, 0.50f),
-    LN_MOD_SPECS(2, true, 4, 90.0f, 0.45f, 0, 0, 3, 0, 0.35f),
-    LN_MOD_SPECS(3, false, 6, 180.0f, 0.25f, 1, 0, 3, 0, 0.80f),
-    LN_MOD_SPECS(4, false, 4, 0.0f, 0.35f, 1, 0, 3, 0, 0.40f),
-    LN_MOD_SPECS(5, false, 7, 0.0f, 0.30f, 8, 0, 3, 2, 1.20f),
-    LN_MOD_SPECS(6, false, 3, 0.0f, 0.25f, 7, 0, 3, 0, 0.20f),
-}};
-
-#undef LN_MOD_SPECS
+inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRows(
+    std::to_array(detail::kFixedRows), detail::lane(0, {.on = 1.0f, .rate = 5, .depth = 0.35f, .hz = 0.50f}),
+    detail::lane(1, {.on = 1.0f, .rate = 4, .phase = 90.0f, .depth = 0.45f, .hz = 0.35f}),
+    detail::lane(2, {.rate = 6, .phase = 180.0f, .depth = 0.25f, .shape = 1, .hz = 0.80f}),
+    detail::lane(3, {.rate = 4, .depth = 0.35f, .shape = 1, .hz = 0.40f}),
+    detail::lane(4, {.rate = 7, .depth = 0.30f, .shape = 8, .mode = 2, .hz = 1.20f}),
+    detail::lane(5, {.rate = 3, .depth = 0.25f, .shape = 7, .hz = 0.20f}));
 
 constexpr const ParamSpec& spec(ParamId id) { return kParams[static_cast<std::size_t>(id)]; }
 

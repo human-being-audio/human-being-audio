@@ -3,9 +3,10 @@
 // Fixed-size and allocation-free, so it can be copied on the real-time audio thread.
 #pragma once
 
-#include "cl/nonblocking.h"
 #include "cl/params.h"
 #include "cl/pattern.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -32,7 +33,7 @@ struct Step {
     std::int8_t nudge = 0;    // -24..+24, units of 1/96 beat
     bool flam = false;        // one grace hit 20 ms early
 
-    constexpr bool on() const noexcept CL_NONBLOCKING { return velocity > 0; }
+    constexpr bool on() const noexcept HBA_NONBLOCKING { return velocity > 0; }
     bool operator==(const Step&) const noexcept = default;
 };
 
@@ -63,7 +64,7 @@ struct Pattern {
 };
 
 // Kick on 1 and 3, snare on 2 and 4, closed hat on every 8th. Every hit is Core at velocity 96.
-constexpr Pattern defaultBeat() noexcept CL_NONBLOCKING {
+constexpr Pattern defaultBeat() noexcept HBA_NONBLOCKING {
     Pattern p{};
     const auto put = [&p](int lane, int step) {
         Step& s = p.lanes[static_cast<std::size_t>(lane)].steps[static_cast<std::size_t>(step)];
@@ -87,7 +88,7 @@ struct GrooveBank {
     std::uint8_t slicerLength = 16;            // 1..32
     std::array<Step, kMaxSlicerSteps> slicerSteps{};
 
-    constexpr GrooveBank() noexcept CL_NONBLOCKING {
+    constexpr GrooveBank() noexcept HBA_NONBLOCKING {
         scenes[0] = defaultBeat();
         for (const int step : kDefaultSlicerGate)
             slicerSteps[static_cast<std::size_t>(step)].velocity = 96;
@@ -97,24 +98,24 @@ struct GrooveBank {
 };
 
 // 1, 2 or 4. Any other stored value rounds down to the nearest of those.
-constexpr int patternBars(const Pattern& p) noexcept CL_NONBLOCKING { return p.bars >= 4 ? 4 : (p.bars >= 2 ? 2 : 1); }
+constexpr int patternBars(const Pattern& p) noexcept HBA_NONBLOCKING { return p.bars >= 4 ? 4 : (p.bars >= 2 ? 2 : 1); }
 
-constexpr int patternSteps(const Pattern& p) noexcept CL_NONBLOCKING { return patternBars(p) * kStepsPerBar; }
+constexpr int patternSteps(const Pattern& p) noexcept HBA_NONBLOCKING { return patternBars(p) * kStepsPerBar; }
 
 // How many stored steps a lane cycles through: its own length when that is shorter than the pattern.
-constexpr int laneLoopSteps(const Pattern& p, int lane) noexcept CL_NONBLOCKING {
+constexpr int laneLoopSteps(const Pattern& p, int lane) noexcept HBA_NONBLOCKING {
     const int steps = patternSteps(p);
     const int length = static_cast<int>(p.lanes[static_cast<std::size_t>(lane)].length);
     return (length >= 1 && length < steps) ? length : steps;
 }
 
 // The stored step a lane plays at `stepInPattern` (0 .. patternSteps - 1).
-constexpr int storedStep(const Pattern& p, int lane, int stepInPattern) noexcept CL_NONBLOCKING {
+constexpr int storedStep(const Pattern& p, int lane, int stepInPattern) noexcept HBA_NONBLOCKING {
     return stepInPattern % laneLoopSteps(p, lane);
 }
 
 // First step of the bar that the fill replaces: 12, 8 or 0 for 1, 2 or 4 beats.
-constexpr int fillWindowStart(const Fill& fill) noexcept CL_NONBLOCKING {
+constexpr int fillWindowStart(const Fill& fill) noexcept HBA_NONBLOCKING {
     const int beats = fill.beats >= 4 ? 4 : (fill.beats <= 1 ? 1 : 2);
     return kStepsPerBar - beats * 4;
 }
@@ -122,7 +123,7 @@ constexpr int fillWindowStart(const Fill& fill) noexcept CL_NONBLOCKING {
 // Canonical form. Memory, files and the engine all hold sanitised banks, so they agree on what exists:
 // an off step is blank, every field is in range, and steps hidden by the pattern length, the fill
 // window or the slicer length are cleared.
-constexpr void sanitise(Step& s) noexcept CL_NONBLOCKING {
+constexpr void sanitise(Step& s) noexcept HBA_NONBLOCKING {
     if (s.velocity == 0) {
         s = {};
         return;
@@ -134,7 +135,7 @@ constexpr void sanitise(Step& s) noexcept CL_NONBLOCKING {
     s.nudge = static_cast<std::int8_t>(std::clamp(static_cast<int>(s.nudge), -24, 24));
 }
 
-constexpr void sanitise(Pattern& p) noexcept CL_NONBLOCKING {
+constexpr void sanitise(Pattern& p) noexcept HBA_NONBLOCKING {
     p.bars = static_cast<std::uint8_t>(patternBars(p));
     const int steps = patternSteps(p);
     for (auto& lane : p.lanes) {
@@ -166,7 +167,7 @@ constexpr void sanitise(Pattern& p) noexcept CL_NONBLOCKING {
     }
 }
 
-constexpr void sanitise(GrooveBank& bank) noexcept CL_NONBLOCKING {
+constexpr void sanitise(GrooveBank& bank) noexcept HBA_NONBLOCKING {
     for (auto& pattern : bank.scenes)
         sanitise(pattern);
     bank.slicerLength = static_cast<std::uint8_t>(std::clamp(static_cast<int>(bank.slicerLength), 1, kMaxSlicerSteps));
@@ -186,7 +187,7 @@ constexpr void sanitise(GrooveBank& bank) noexcept CL_NONBLOCKING {
 // follows the pattern sounds the same until it is edited. A lane with its own loop length keeps that length and now
 // loops across the longer pattern instead of restarting each bar: a 12-step lane in a 1-bar pattern plays 0..11, 0..3
 // every bar; grown to 2 bars it plays 0..11, 0..11, 0..7. Shrinking clears the bars that are no longer played.
-constexpr void setPatternBars(Pattern& p, int bars) noexcept CL_NONBLOCKING {
+constexpr void setPatternBars(Pattern& p, int bars) noexcept HBA_NONBLOCKING {
     const int from = patternSteps(p);
     p.bars = static_cast<std::uint8_t>(bars >= 4 ? 4 : (bars >= 2 ? 2 : 1));
     const int to = patternSteps(p);

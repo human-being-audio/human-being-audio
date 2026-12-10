@@ -8,13 +8,13 @@
 // values, which the engine reports.
 #pragma once
 
-#include "cl/nonblocking.h"
 #include "cl/params.h"
 
 #include <hba/core/matrix.h>
 #include <hba/core/modulation.h>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -113,7 +113,7 @@ using RouteSends = ModMatrix::Sends;
 // (hba::core::applyModulation), clamped to its range. A destination no route moves keeps its value exactly.
 // `sends`, when given, receives each slot's send (its source through its map, times its amount).
 inline void applyRoutes(const Params& base, const ModRoutes& routes, const ModSourceValues& sources, Params& out,
-                        RouteSends* sends = nullptr) noexcept CL_NONBLOCKING {
+                        RouteSends* sends = nullptr) noexcept HBA_NONBLOCKING {
     out = base;
     std::array<double, kModDestCount> sums{};
     std::array<bool, kModDestCount> moved{};
@@ -146,7 +146,7 @@ inline void applyRoutes(const Params& base, const ModRoutes& routes, const ModSo
 using MotionCurves = std::array<hba::dsp::Curve, kMotionCount>;
 MotionCurves defaultMotionCurves();
 
-inline hba::dsp::LaneTime motionTime(const Params& p, int motion) noexcept CL_NONBLOCKING {
+inline hba::dsp::LaneTime motionTime(const Params& p, int motion) noexcept HBA_NONBLOCKING {
     std::array<hba::dsp::LaneConfig, 1> lane{};
     auto& c = lane[0];
     c.on = true;
@@ -163,40 +163,40 @@ inline hba::dsp::LaneTime motionTime(const Params& p, int motion) noexcept CL_NO
     return hba::dsp::resolveLaneTime(lane, 0);
 }
 
-inline hba::dsp::LaneWaveform motionShape(const Params& p, int motion) noexcept CL_NONBLOCKING {
+inline hba::dsp::LaneWaveform motionShape(const Params& p, int motion) noexcept HBA_NONBLOCKING {
     return static_cast<hba::dsp::LaneWaveform>(std::clamp(p.choice(motionParam(motion, MotionField::shape)), 0,
                                                           static_cast<int>(hba::dsp::LaneWaveform::custom)));
 }
 
 // The shape's value at `phase` (0..1), -1..1, before depth.
 inline double motionShapeValue(const Params& p, const MotionCurves& curves, int motion,
-                               double phase) noexcept CL_NONBLOCKING {
+                               double phase) noexcept HBA_NONBLOCKING {
     return hba::dsp::laneShapeValue(motionShape(p, motion), curves[static_cast<std::size_t>(motion)], phase, motion);
 }
 
 // The phase a modulator plays at the host's position `ppq` (quarter notes).
-inline double motionPhase(const hba::dsp::LaneTime& time, double ppq) noexcept CL_NONBLOCKING {
+inline double motionPhase(const hba::dsp::LaneTime& time, double ppq) noexcept HBA_NONBLOCKING {
     hba::dsp::LaneClock clock;
     clock.hostPpq = ppq;
     return hba::dsp::laneTimePhase(time, clock);
 }
 
 // What a modulator sends at `ppq`: its shape there, times its depth (-1..1).
-inline double motionSend(const Params& p, const MotionCurves& curves, int motion, double ppq) noexcept CL_NONBLOCKING {
+inline double motionSend(const Params& p, const MotionCurves& curves, int motion, double ppq) noexcept HBA_NONBLOCKING {
     const double phase = motionPhase(motionTime(p, motion), ppq);
     return std::clamp(motionShapeValue(p, curves, motion, phase) *
                           static_cast<double>(p[motionParam(motion, MotionField::depth)]),
                       -1.0, 1.0);
 }
 
-inline MotionSend motionSendOf(const Params& p, int motion) noexcept CL_NONBLOCKING {
+inline MotionSend motionSendOf(const Params& p, int motion) noexcept HBA_NONBLOCKING {
     return static_cast<MotionSend>(
         std::clamp(p.choice(motionParam(motion, MotionField::send)), 0, kMotionSendCount - 1));
 }
 
 // The sum of what the modulators sending to `target` send, -1..1.
 inline double motionSum(const Params& p, const std::array<double, kMotionCount>& sends,
-                        MotionSend target) noexcept CL_NONBLOCKING {
+                        MotionSend target) noexcept HBA_NONBLOCKING {
     double sum = 0.0;
     for (int m = 0; m < kMotionCount; ++m)
         if (motionSendOf(p, m) == target)
@@ -219,7 +219,7 @@ struct ModReading {
 // What modulator `motion` sends at `ppq` within the block `reading` was read for: its time and depth as the block
 // plays them, its shape (a setting no route moves) from `params`.
 inline double motionSendAt(const ModReading& reading, const Params& params, const MotionCurves& curves, int motion,
-                           double ppq) noexcept CL_NONBLOCKING {
+                           double ppq) noexcept HBA_NONBLOCKING {
     const auto i = static_cast<std::size_t>(motion);
     return std::clamp(motionShapeValue(params, curves, motion, motionPhase(reading.time[i], ppq)) * reading.depth[i],
                       -1.0, 1.0);
@@ -227,7 +227,7 @@ inline double motionSendAt(const ModReading& reading, const Params& params, cons
 
 inline void readModulation(const Params& params, const ModRoutes& routes, const MotionCurves& curves, double ppq,
                            const std::array<double, kMotionCount>& previousMotion,
-                           ModReading& out) noexcept CL_NONBLOCKING {
+                           ModReading& out) noexcept HBA_NONBLOCKING {
     out.sources.fill(0.0);
     for (int k = 0; k < kMacroCount; ++k)
         out.sources[static_cast<std::size_t>(macroSource(k))] =

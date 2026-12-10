@@ -3,8 +3,9 @@
 // Recoil's engine (SampleExchange, CaptureRing, TransientKit) and plugin SampleStore.
 #pragma once
 
-#include "rc/nonblocking.h"
 #include "rc/telemetry.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -40,7 +41,7 @@ struct ImprintCoefs {
 // Uses a gentle Hann window and perceptual tilt compensation so the Matched carrier tracks
 // whether a transient is dark/woody, midrange-snappy, or bright/metallic without losing punch.
 inline void computeSpectralImprint(const float* left, const float* right, int length, const ImprintCoefs& coefs,
-                                   double sampleRate, std::array<float, 8>& out) noexcept RC_NONBLOCKING {
+                                   double sampleRate, std::array<float, 8>& out) noexcept HBA_NONBLOCKING {
     constexpr std::array<float, 8> kDefault{0.92f, 0.56f, 0.38f, 0.28f, 0.21f, 0.16f, 0.12f, 0.09f};
     if (left == nullptr || right == nullptr || length < 32) {
         out = kDefault;
@@ -122,11 +123,11 @@ struct UserSample {
 
     static constexpr bool supportedRate(double sr) noexcept { return sr >= 8000.0 && sr <= 384000.0; }
 
-    bool valid() const noexcept RC_NONBLOCKING {
+    bool valid() const noexcept HBA_NONBLOCKING {
         return supportedRate(sampleRate) && left.size() >= 64 && left.size() == right.size();
     }
 
-    int frames() const noexcept RC_NONBLOCKING { return static_cast<int>(std::min(left.size(), right.size())); }
+    int frames() const noexcept HBA_NONBLOCKING { return static_cast<int>(std::min(left.size(), right.size())); }
 
     void analyse() noexcept {
         if (!valid()) {
@@ -166,7 +167,7 @@ struct UserSample {
         computeSpectralImprint(left.data(), right.data(), n, ImprintCoefs::make(sampleRate), sampleRate, imprint);
     }
 
-    void readHermite(double pos, double& outL, double& outR) const noexcept RC_NONBLOCKING {
+    void readHermite(double pos, double& outL, double& outR) const noexcept HBA_NONBLOCKING {
         const int n = frames();
         if (n < 4 || pos < 0.0 || pos >= static_cast<double>(n - 1)) {
             outL = 0.0;
@@ -179,7 +180,7 @@ struct UserSample {
         const int i2 = std::min(n - 1, i1 + 1);
         const int i3 = std::min(n - 1, i1 + 2);
 
-        const auto hermite = [t](double y0, double y1, double y2, double y3) noexcept RC_NONBLOCKING {
+        const auto hermite = [t](double y0, double y1, double y2, double y3) noexcept HBA_NONBLOCKING {
             const double c0 = y1;
             const double c1 = 0.5 * (y2 - y0);
             const double c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;

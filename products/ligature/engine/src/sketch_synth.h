@@ -4,10 +4,9 @@
 // Allocation happens only in prepare(); everything else is [[clang::nonblocking]].
 #pragma once
 
-#include "lg/nonblocking.h"
-
 #include <hba/dsp/control.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/oscillator.h>
 #include <hba/dsp/pitch.h>
 #include <hba/dsp/random.h>
@@ -45,7 +44,7 @@ class SketchSynth {
         reset();
     }
 
-    void reset() noexcept LG_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (auto& v : voices_)
             v.active = false;
         for (auto& d : drums_)
@@ -58,7 +57,7 @@ class SketchSynth {
         arpHpR_.reset();
     }
 
-    void noteOn(int role, int pitch, float velocity) noexcept LG_NONBLOCKING {
+    void noteOn(int role, int pitch, float velocity) noexcept HBA_NONBLOCKING {
         // Bass (1) and Melody (2) are strictly monophonic: rapidly fade any previous note of the same role so notes
         // never smear or clash on top of each other.
         if (role == 1 || role == 2) {
@@ -146,18 +145,18 @@ class SketchSynth {
         }
     }
 
-    void noteOff(int role, int pitch) noexcept LG_NONBLOCKING {
+    void noteOff(int role, int pitch) noexcept HBA_NONBLOCKING {
         for (auto& v : voices_)
             if (v.active && !v.released && v.role == role && v.pitch == pitch)
                 v.released = true;
     }
 
-    void releaseAll() noexcept LG_NONBLOCKING {
+    void releaseAll() noexcept HBA_NONBLOCKING {
         for (auto& v : voices_)
             v.released = true;
     }
 
-    void drum(DrumKind kind, float velocity) noexcept LG_NONBLOCKING {
+    void drum(DrumKind kind, float velocity) noexcept HBA_NONBLOCKING {
         Drum* slot = &drums_[0];
         for (auto& d : drums_)
             if (!d.active) {
@@ -171,7 +170,7 @@ class SketchSynth {
     }
 
     // Adds `count` samples into left/right (which the caller has cleared or filled).
-    void render(float* left, float* right, int count, float gain) noexcept LG_NONBLOCKING {
+    void render(float* left, float* right, int count, float gain) noexcept HBA_NONBLOCKING {
         for (int i = 0; i < count; ++i) {
             double chordL = 0.0, chordR = 0.0;
             double bassM = 0.0;
@@ -252,9 +251,9 @@ class SketchSynth {
         hba::dsp::SvfState filter;
     };
 
-    double coef(double seconds) const noexcept LG_NONBLOCKING { return hba::dsp::onePoleCoef(seconds, 1.0 / sr_); }
+    double coef(double seconds) const noexcept HBA_NONBLOCKING { return hba::dsp::onePoleCoef(seconds, 1.0 / sr_); }
 
-    double renderVoice(Voice& v) noexcept LG_NONBLOCKING {
+    double renderVoice(Voice& v) noexcept HBA_NONBLOCKING {
         ++v.age;
         if (v.released) {
             v.env += (0.0 - v.env) * v.release;
@@ -333,7 +332,7 @@ class SketchSynth {
     }
 
     // Subtle dry studio metronome (damped felt downbeat + clean woodblock ticks).
-    double renderDrum(Drum& d) noexcept LG_NONBLOCKING {
+    double renderDrum(Drum& d) noexcept HBA_NONBLOCKING {
         const double t = d.t;
         d.t += 1.0 / sr_;
         double out = 0.0;
@@ -368,8 +367,8 @@ class SketchSynth {
         return out * d.velocity;
     }
 
-    static double triangle(double phase) noexcept LG_NONBLOCKING { return 1.0 - 4.0 * std::abs(phase - 0.5); }
-    static void advance(double& phase, double inc) noexcept LG_NONBLOCKING {
+    static double triangle(double phase) noexcept HBA_NONBLOCKING { return 1.0 - 4.0 * std::abs(phase - 0.5); }
+    static void advance(double& phase, double inc) noexcept HBA_NONBLOCKING {
         phase += inc;
         if (phase >= 1.0)
             phase -= 1.0;

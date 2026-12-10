@@ -68,7 +68,7 @@ ModSourceValues restingSources(const Params& params, int rootNote) noexcept {
     return s;
 }
 
-double chordRandomLevel(std::uint32_t count) noexcept PV_NONBLOCKING {
+double chordRandomLevel(std::uint32_t count) noexcept HBA_NONBLOCKING {
     return static_cast<double>(hba::dsp::laneHash(count * 0x9e3779b9U + 0x5f3759dfU)) / 2147483647.5 - 1.0;
 }
 

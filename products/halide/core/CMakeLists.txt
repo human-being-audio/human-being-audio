@@ -1,7 +1,6 @@
 add_library(hl_core STATIC
     include/hl/filter_law.h
     include/hl/modulation.h
-    include/hl/nonblocking.h
     include/hl/param_help.h
     include/hl/params.h
     include/hl/preset.h

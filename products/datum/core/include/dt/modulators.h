@@ -28,7 +28,7 @@ ModCurves defaultModCurves() noexcept;
 
 // An envelope's position in its one shot, 0..1, `seconds` after the hit: the shared 1-Shot lane phase over
 // the envelope's time, which holds at its end.
-inline double envPhase(double seconds, double timeMs) noexcept DT_NONBLOCKING {
+inline double envPhase(double seconds, double timeMs) noexcept HBA_NONBLOCKING {
     hba::dsp::LaneConfig cfg;
     cfg.mode = hba::dsp::LaneMode::oneShot;
     hba::dsp::LaneClock clock;
@@ -40,7 +40,7 @@ constexpr ParamId envTimeParam(int env) noexcept { return env == 0 ? ParamId::en
 constexpr ParamId envDepthParam(int env) noexcept { return env == 0 ? ParamId::env1Depth : ParamId::env2Depth; }
 
 // What envelope `env` (0 or 1) sends `seconds` after a hit: its curve times its depth.
-inline double envSend(const Params& params, const ModCurves& curves, int env, double seconds) noexcept DT_NONBLOCKING {
+inline double envSend(const Params& params, const ModCurves& curves, int env, double seconds) noexcept HBA_NONBLOCKING {
     const double phase = envPhase(seconds, static_cast<double>(params[envTimeParam(env)]));
     // Played once: held at its first point before it and its last after it (it does not wrap to its start).
     return static_cast<double>(hba::dsp::evaluateOneShot(curves[static_cast<std::size_t>(env)], phase)) *
@@ -52,7 +52,7 @@ inline constexpr std::array<hba::dsp::LaneMode, 4> kLfoModes{
     hba::dsp::LaneMode::sync, hba::dsp::LaneMode::retrig, hba::dsp::LaneMode::freeRun, hba::dsp::LaneMode::freeRetrig};
 
 // The LFO as a shared lane.
-inline hba::dsp::LaneConfig lfoConfig(const Params& params) noexcept DT_NONBLOCKING {
+inline hba::dsp::LaneConfig lfoConfig(const Params& params) noexcept HBA_NONBLOCKING {
     hba::dsp::LaneConfig cfg;
     cfg.on = true;
     cfg.rateIndex = params.choice(ParamId::lfoRate);
@@ -67,12 +67,12 @@ inline hba::dsp::LaneConfig lfoConfig(const Params& params) noexcept DT_NONBLOCK
 
 // The LFO's phase (0..1) and what it sends (its shape times its depth) at `clock`: hostPpq the host position,
 // notePpq and noteSec the time since the newest hit, freeSec a free-running clock.
-inline double lfoPhase(const Params& params, const hba::dsp::LaneClock& clock) noexcept DT_NONBLOCKING {
+inline double lfoPhase(const Params& params, const hba::dsp::LaneClock& clock) noexcept HBA_NONBLOCKING {
     const std::array<hba::dsp::LaneConfig, 1> lanes{lfoConfig(params)};
     return hba::dsp::resolveLanePhase(lanes, 0, clock);
 }
 inline double lfoSend(const Params& params, const hba::dsp::Curve& curve,
-                      const hba::dsp::LaneClock& clock) noexcept DT_NONBLOCKING {
+                      const hba::dsp::LaneClock& clock) noexcept HBA_NONBLOCKING {
     const std::array<hba::dsp::LaneConfig, 1> lanes{lfoConfig(params)};
     const std::array<hba::dsp::Curve, 1> curves{curve};
     return hba::dsp::evaluateLaneSend(lanes, curves, 0, clock, 1.0);
@@ -82,7 +82,7 @@ inline double lfoSend(const Params& params, const hba::dsp::Curve& curve,
 // at their phase offset (what the engine reads at the hit); Sync and Free run on the host's position or a free
 // clock, which only the hit itself sees, and Drift starts each hit at a level of its own (seeded by the hit, like
 // Random): 0.
-inline double lfoAtHit(const Params& params, const hba::dsp::Curve& curve) noexcept DT_NONBLOCKING {
+inline double lfoAtHit(const Params& params, const hba::dsp::Curve& curve) noexcept HBA_NONBLOCKING {
     const auto mode = static_cast<LfoMode>(params.choice(ParamId::lfoMode));
     if (mode != LfoMode::retrig && mode != LfoMode::freeRetrig)
         return 0.0;

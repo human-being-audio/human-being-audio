@@ -2,8 +2,9 @@
 // Drum lanes, kit note maps and pad labels. The pattern data itself lives in cl/groove.h.
 #pragma once
 
-#include "cl/nonblocking.h"
 #include "cl/params.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -64,7 +65,7 @@ constexpr std::string_view kitLaneName(NoteMap map, int lane) noexcept {
 }
 
 // The MIDI note a drum lane plays: its override when that is 1..127, otherwise the kit map's note.
-std::int8_t effectiveLaneMidiNote(NoteMap map, int lane, int overrideNote) noexcept CL_NONBLOCKING;
+std::int8_t effectiveLaneMidiNote(NoteMap map, int lane, int overrideNote) noexcept HBA_NONBLOCKING;
 
 std::string midiNoteLabel(int midiNote);
 

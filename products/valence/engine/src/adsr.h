@@ -5,9 +5,9 @@
 #pragma once
 
 #include "vl/envelope.h"
-#include "vl/nonblocking.h"
 
 #include <hba/dsp/adsr.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <cmath>
 
@@ -24,7 +24,7 @@ class AdsrEnvelope : public hba::dsp::Adsr {
     // Only the running stage's rate is worked out, and only when its time or the step changes: a matrix route can
     // move every time on every sample.
     double process(double dt, double attackSec, double decaySec, double sustainLvl,
-                   double releaseSec) noexcept VL_NONBLOCKING {
+                   double releaseSec) noexcept HBA_NONBLOCKING {
         hba::dsp::AdsrRates rates{};
         switch (stage()) {
         case Stage::idle:
@@ -48,7 +48,7 @@ class AdsrEnvelope : public hba::dsp::Adsr {
     }
 
   private:
-    void syncDt(double dt) noexcept VL_NONBLOCKING {
+    void syncDt(double dt) noexcept HBA_NONBLOCKING {
         if (dt != cachedDt_) {
             cachedDt_ = dt;
             attackValid_ = false;
@@ -59,7 +59,7 @@ class AdsrEnvelope : public hba::dsp::Adsr {
     }
 
     double stageCoef(EnvStage stage, double dt, double sec, double& cachedSec, double& cachedCoef,
-                     bool& valid) noexcept VL_NONBLOCKING {
+                     bool& valid) noexcept HBA_NONBLOCKING {
         syncDt(dt);
         if (!valid || sec != cachedSec) {
             cachedSec = sec;

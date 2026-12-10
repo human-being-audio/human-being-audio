@@ -6,12 +6,12 @@
 // Pure C++20, zero heap allocations, [[clang::nonblocking]].
 #pragma once
 
-#include "cl/nonblocking.h"
 #include "cl/params.h"
 #include "cl/pattern.h"
 
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/control.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/oscillator.h>
 #include <hba/dsp/pitch.h>
 #include <hba/dsp/random.h>
@@ -39,7 +39,7 @@ class AuditionSynth {
         return std::max(kCrashDecaySeconds, kStabReleaseSeconds) * -std::log(kSilentEnv);
     }
 
-    void prepare(double sampleRate) noexcept CL_NONBLOCKING {
+    void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
         fs_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
         cutoffCoef_ = hba::dsp::onePoleCoef(0.006, 1.0 / fs_);
         gainCoef_ = hba::dsp::onePoleCoef(0.010, 1.0 / fs_);
@@ -77,7 +77,7 @@ class AuditionSynth {
         reset();
     }
 
-    void reset() noexcept CL_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (auto& v : voices_)
             v.reset();
         kit_.reset();
@@ -91,12 +91,12 @@ class AuditionSynth {
         ageCounter_ = 0;
     }
 
-    void triggerDrumLane(int lane, int velocity) noexcept CL_NONBLOCKING {
+    void triggerDrumLane(int lane, int velocity) noexcept HBA_NONBLOCKING {
         const double v = static_cast<double>(std::clamp(velocity, 1, 127)) / 127.0;
         kit_.trigger(std::clamp(lane, 0, kDrumLaneCount - 1), v);
     }
 
-    void noteOn(int note, int velocity) noexcept CL_NONBLOCKING {
+    void noteOn(int note, int velocity) noexcept HBA_NONBLOCKING {
         const int clampedNote = std::clamp(note, 12, 120);
         const double v = static_cast<double>(std::clamp(velocity, 1, 127)) / 127.0;
 
@@ -134,7 +134,7 @@ class AuditionSynth {
         voice.qSmooth.snap(pressureQ_);
     }
 
-    void noteOff(int note) noexcept CL_NONBLOCKING {
+    void noteOff(int note) noexcept HBA_NONBLOCKING {
         const int clampedNote = std::clamp(note, 12, 120);
         for (auto& v : voices_) {
             if (v.gate && v.note == clampedNote)
@@ -142,21 +142,21 @@ class AuditionSynth {
         }
     }
 
-    void allNotesOff() noexcept CL_NONBLOCKING {
+    void allNotesOff() noexcept HBA_NONBLOCKING {
         for (auto& v : voices_)
             v.gate = false;
     }
 
-    void setBrightness(double norm01) noexcept CL_NONBLOCKING {
+    void setBrightness(double norm01) noexcept HBA_NONBLOCKING {
         slide_ = std::clamp(norm01, 0.0, 1.0);
         slideCutoff_ = slideToCutoff(slide_);
     }
-    void setDrive(double norm01) noexcept CL_NONBLOCKING { drive_ = 1.0 + 1.8 * std::clamp(norm01, 0.0, 1.0); }
-    void setPressure(double norm01) noexcept CL_NONBLOCKING {
+    void setDrive(double norm01) noexcept HBA_NONBLOCKING { drive_ = 1.0 + 1.8 * std::clamp(norm01, 0.0, 1.0); }
+    void setPressure(double norm01) noexcept HBA_NONBLOCKING {
         pressure_ = std::clamp(norm01, 0.0, 1.0);
         pressureQ_ = pressureToQ(pressure_);
     }
-    void setPitchScoop(double semitones) noexcept CL_NONBLOCKING {
+    void setPitchScoop(double semitones) noexcept HBA_NONBLOCKING {
         const double st = std::clamp(semitones, -12.0, 12.0);
         if (st == pitchScoopSt_)
             return;
@@ -165,13 +165,13 @@ class AuditionSynth {
             v.inc = stabIncrement(v.note);
     }
 
-    void silenceVoices() noexcept CL_NONBLOCKING {
+    void silenceVoices() noexcept HBA_NONBLOCKING {
         for (auto& v : voices_)
             v.reset();
         kit_.reset();
     }
 
-    bool isSilent() const noexcept CL_NONBLOCKING {
+    bool isSilent() const noexcept HBA_NONBLOCKING {
         if (gainSmooth_.value() >= 1.0e-5 || kit_.active())
             return false;
         for (const auto& v : voices_)
@@ -180,7 +180,7 @@ class AuditionSynth {
         return true;
     }
 
-    void renderSampleLinear(double targetGain, float& outL, float& outR) noexcept CL_NONBLOCKING {
+    void renderSampleLinear(double targetGain, float& outL, float& outR) noexcept HBA_NONBLOCKING {
         const double g = gainSmooth_.step(targetGain, gainCoef_);
 
         bool anyVoice = kit_.active();
@@ -258,16 +258,16 @@ class AuditionSynth {
     }
 
   private:
-    static double slideToCutoff(double norm01) noexcept CL_NONBLOCKING {
+    static double slideToCutoff(double norm01) noexcept HBA_NONBLOCKING {
         return 320.0 * std::pow(18.0, std::clamp(norm01, 0.0, 1.0));
     }
 
-    static double pressureToQ(double norm01) noexcept CL_NONBLOCKING {
+    static double pressureToQ(double norm01) noexcept HBA_NONBLOCKING {
         return 0.85 + 2.2 * std::clamp(norm01, 0.0, 1.0);
     }
 
     // Phase increment of a stab voice at the current Pitch Scoop.
-    double stabIncrement(int note) const noexcept CL_NONBLOCKING {
+    double stabIncrement(int note) const noexcept HBA_NONBLOCKING {
         return std::clamp(hba::dsp::midiToHz(static_cast<double>(note) + pitchScoopSt_) / fs_, 1.0e-5, 0.44);
     }
 
@@ -287,7 +287,7 @@ class AuditionSynth {
             crashFilter{};
         hba::dsp::Adaa1<hba::dsp::TanhShaper> kickShaper{};
 
-        void reset() noexcept CL_NONBLOCKING {
+        void reset() noexcept HBA_NONBLOCKING {
             kickEnv = kickClick = snareBodyEnv = snareSnapEnv = ghostEnv = clapEnv = rimEnv = chEnv = ohEnv = percEnv =
                 crashEnv = 0.0;
             kickPhase = snarePhase1 = snarePhase2 = ghostPhase = rimPhase = percPhase = 0.0;
@@ -303,13 +303,13 @@ class AuditionSynth {
             kickShaper.reset();
         }
 
-        bool active() const noexcept CL_NONBLOCKING {
+        bool active() const noexcept HBA_NONBLOCKING {
             return kickEnv > kSilentEnv || snareSnapEnv > kSilentEnv || snareBodyEnv > kSilentEnv ||
                    ghostEnv > kSilentEnv || clapEnv > kSilentEnv || rimEnv > kSilentEnv || chEnv > kSilentEnv ||
                    ohEnv > kSilentEnv || percEnv > kSilentEnv || crashEnv > kSilentEnv;
         }
 
-        void trigger(int lane, double vel) noexcept CL_NONBLOCKING {
+        void trigger(int lane, double vel) noexcept HBA_NONBLOCKING {
             switch (lane) {
             case 0: // Kick
                 kickEnv = 1.0;
@@ -360,7 +360,7 @@ class AuditionSynth {
         }
     };
 
-    void renderKitSample(double& outL, double& outR) noexcept CL_NONBLOCKING {
+    void renderKitSample(double& outL, double& outR) noexcept HBA_NONBLOCKING {
         const double noise = noise_.nextBipolar();
 
         // 6-oscillator classic metallic TR-808/909 square cluster for hats & crash
@@ -510,7 +510,7 @@ class AuditionSynth {
         hba::dsp::SvfState filter{};
         hba::dsp::Adaa1<hba::dsp::TanhShaper> shaper{};
 
-        void reset() noexcept CL_NONBLOCKING {
+        void reset() noexcept HBA_NONBLOCKING {
             phase = detPhase = detPhase2 = 0.0;
             env = stabEnv = 0.0;
             gate = false;

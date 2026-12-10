@@ -3,12 +3,12 @@
 // equal-power mix law, and analytical tone/B-H curves shared by the engine, GPU UI, and truth tests.
 #pragma once
 
-#include "rm/nonblocking.h"
 #include "rm/params.h"
 
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/svf_response.h>
 #include <hba/dsp/wdf.h>
@@ -24,12 +24,12 @@ namespace rm {
 
 inline constexpr double kMaxDelayMs = 4200.0;
 
-inline constexpr hba::dsp::wdf::TapeFormulation wdfFormulation(TapeFormulation f) noexcept RM_NONBLOCKING {
+inline constexpr hba::dsp::wdf::TapeFormulation wdfFormulation(TapeFormulation f) noexcept HBA_NONBLOCKING {
     return static_cast<hba::dsp::wdf::TapeFormulation>(static_cast<int>(f));
 }
 
 // Physical head-bump peak frequency (Hz) and gap-loss baseline cutoff (Hz) by tape transport speed.
-inline constexpr double headBumpHz(TapeSpeed speed) noexcept RM_NONBLOCKING {
+inline constexpr double headBumpHz(TapeSpeed speed) noexcept HBA_NONBLOCKING {
     switch (speed) {
     case TapeSpeed::ips375:
         return 55.0;
@@ -43,7 +43,7 @@ inline constexpr double headBumpHz(TapeSpeed speed) noexcept RM_NONBLOCKING {
     return 108.0;
 }
 
-inline constexpr double gapLossMinHz(TapeSpeed speed) noexcept RM_NONBLOCKING {
+inline constexpr double gapLossMinHz(TapeSpeed speed) noexcept HBA_NONBLOCKING {
     switch (speed) {
     case TapeSpeed::ips375:
         return 1800.0;
@@ -58,7 +58,7 @@ inline constexpr double gapLossMinHz(TapeSpeed speed) noexcept RM_NONBLOCKING {
 }
 
 // Effective gap-loss lowpass cutoff (Hz) from speed, gapLoss [0..1], and wear [0..1].
-inline double effectiveGapCutoffHz(TapeSpeed speed, double gapLoss01, double wear01) noexcept RM_NONBLOCKING {
+inline double effectiveGapCutoffHz(TapeSpeed speed, double gapLoss01, double wear01) noexcept HBA_NONBLOCKING {
     const double g = std::clamp(std::isfinite(gapLoss01) ? gapLoss01 : 0.0, 0.0, 1.0);
     const double w = std::clamp(std::isfinite(wear01) ? wear01 : 0.0, 0.0, 1.0);
     const double eff = std::clamp(g + 0.35 * w, 0.0, 1.0);
@@ -68,7 +68,7 @@ inline double effectiveGapCutoffHz(TapeSpeed speed, double gapLoss01, double wea
 }
 
 // Head-bump peaking bell gain (dB) from headBump [0..1].
-inline double headBumpGainDb(double headBump01) noexcept RM_NONBLOCKING {
+inline double headBumpGainDb(double headBump01) noexcept HBA_NONBLOCKING {
     const double b = std::clamp(std::isfinite(headBump01) ? headBump01 : 0.0, 0.0, 1.0);
     return 7.5 * b;
 }
@@ -86,13 +86,13 @@ inline constexpr std::array<std::array<double, kHeadCount>, 6> kHeadPatternRatio
 // Stereo pan offsets [-1..+1] for the 4 playback heads (scaled by `width`).
 inline constexpr std::array<double, kHeadCount> kHeadBasePans{-0.75, 0.65, -0.45, 0.85};
 
-inline const std::array<double, kHeadCount>& headRatios(HeadPattern pat) noexcept RM_NONBLOCKING {
+inline const std::array<double, kHeadCount>& headRatios(HeadPattern pat) noexcept HBA_NONBLOCKING {
     const auto idx = static_cast<std::size_t>(std::clamp(static_cast<int>(pat), 0, 5));
     return kHeadPatternRatios[idx];
 }
 
 // Effective base tap time (ms), honoring Tempo Sync (`headSync`/`headBeats`) and clamping to [20, 2000] ms.
-inline double effectiveBaseTapMs(const Params& p, double bpm) noexcept RM_NONBLOCKING {
+inline double effectiveBaseTapMs(const Params& p, double bpm) noexcept HBA_NONBLOCKING {
     if (!p.flag(ParamId::headSync))
         return std::clamp(static_cast<double>(p[ParamId::head1Time]), 20.0, 2000.0);
     const double safeBpm = std::isfinite(bpm) ? std::clamp(bpm, 20.0, 400.0) : 120.0;
@@ -102,7 +102,7 @@ inline double effectiveBaseTapMs(const Params& p, double bpm) noexcept RM_NONBLO
 }
 
 // Exact 4 head delay times (ms) clamped cleanly inside the ring buffer.
-inline std::array<double, kHeadCount> headDelayTimesMs(const Params& p, double bpm) noexcept RM_NONBLOCKING {
+inline std::array<double, kHeadCount> headDelayTimesMs(const Params& p, double bpm) noexcept HBA_NONBLOCKING {
     const double baseMs = effectiveBaseTapMs(p, bpm);
     const auto& ratios = headRatios(static_cast<HeadPattern>(p.choice(ParamId::headPattern)));
     std::array<double, kHeadCount> out{};
@@ -112,14 +112,14 @@ inline std::array<double, kHeadCount> headDelayTimesMs(const Params& p, double b
 }
 
 // Equal-power dry/wet mix law: exact 1/0 at mix=0, exact 0/1 at mix=1, zero mid-mix dip.
-inline std::pair<double, double> mixGains(double mix) noexcept RM_NONBLOCKING {
+inline std::pair<double, double> mixGains(double mix) noexcept HBA_NONBLOCKING {
     const double m = std::isfinite(mix) ? std::clamp(mix, 0.0, 1.0) : 0.36;
     const double angle = 0.5 * hba::dsp::kPi * m;
     return {std::cos(angle), std::sin(angle)};
 }
 
 // Map normalized Drive [0..1] to WDF tape excitation drive [0.35..3.8].
-inline double tapeExcitationDrive(double drive01) noexcept RM_NONBLOCKING {
+inline double tapeExcitationDrive(double drive01) noexcept HBA_NONBLOCKING {
     const double d = std::isfinite(drive01) ? std::clamp(drive01, 0.0, 1.0) : 0.38;
     return 0.35 + 3.45 * d * (0.65 + 0.35 * d);
 }

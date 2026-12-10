@@ -34,7 +34,7 @@ inline constexpr int kControlBlock = 32;
 inline constexpr int kSpecFftSize = 256;
 
 // PolyBLEP residual for clean band-limited Saw and Pulse on Oscillator B.
-inline double polyBlep(double t, double dt) noexcept HL_NONBLOCKING {
+inline double polyBlep(double t, double dt) noexcept HBA_NONBLOCKING {
     if (dt <= 1.0e-9)
         return 0.0;
     if (t < dt) {
@@ -55,7 +55,7 @@ struct AdsrCoefs {
 };
 
 inline AdsrCoefs makeAdsrCoefs(double sr, double atkMs, double decMs, double sus,
-                               double relMs) noexcept HL_NONBLOCKING {
+                               double relMs) noexcept HBA_NONBLOCKING {
     const double fs = std::max(8000.0, sr);
     AdsrCoefs c{};
     c.rates.attack = 1.0 - std::exp(-1.6094379124341003 / (std::max(0.0008, atkMs * 0.001) * fs));
@@ -81,7 +81,7 @@ struct StrikeCoefs {
     double bowF = 0.2;
 };
 
-StrikeCoefs makeStrikeCoefs(StrikeMode mode, double sr, double tone01, double decayMs) noexcept HL_NONBLOCKING {
+StrikeCoefs makeStrikeCoefs(StrikeMode mode, double sr, double tone01, double decayMs) noexcept HBA_NONBLOCKING {
     const double fs = std::max(8000.0, sr);
     StrikeCoefs c{};
     c.tone = std::clamp(tone01, 0.0, 1.0);
@@ -117,7 +117,7 @@ struct StrikeExciter {
     double lpState = 0.0;
     double bpState = 0.0;
 
-    void reset(std::uint32_t seed) noexcept HL_NONBLOCKING {
+    void reset(std::uint32_t seed) noexcept HBA_NONBLOCKING {
         lfsr = (seed & 0x7FFFFFu) | 1u;
         env = 0.0;
         attackEnv = 0.0;
@@ -127,14 +127,14 @@ struct StrikeExciter {
         bpState = 0.0;
     }
 
-    void trigger() noexcept HL_NONBLOCKING {
+    void trigger() noexcept HBA_NONBLOCKING {
         env = 1.0;
         attackEnv = 0.0;
         phase1 = 0.0;
         phase2 = 0.0;
     }
 
-    double nextLfsr() noexcept HL_NONBLOCKING {
+    double nextLfsr() noexcept HBA_NONBLOCKING {
         const std::uint32_t lsb = lfsr & 1u;
         lfsr >>= 1u;
         if (lsb)
@@ -147,7 +147,7 @@ struct StrikeExciter {
     }
 
     double tick(StrikeMode mode, double sr, double pitchHz, const StrikeCoefs& c,
-                double velocity) noexcept HL_NONBLOCKING {
+                double velocity) noexcept HBA_NONBLOCKING {
         const double fs = std::max(8000.0, sr);
         const double velScale = 0.35 + 0.65 * std::clamp(velocity, 0.0, 1.0);
 
@@ -266,7 +266,7 @@ struct Voice {
     DualFilterChannel filterL;
     DualFilterChannel filterR;
 
-    void reset(int idx) noexcept HL_NONBLOCKING {
+    void reset(int idx) noexcept HBA_NONBLOCKING {
         active = false;
         held = false;
         sustained = false;
@@ -308,7 +308,7 @@ struct LogSpectrum {
     float prevHopPeak = 0.0f;
     bool settled = true;
 
-    void prepare(double sr) noexcept HL_NONBLOCKING {
+    void prepare(double sr) noexcept HBA_NONBLOCKING {
         const double fs = std::max(8000.0, sr);
         for (int n = 0; n < kSpecFftSize; ++n) {
             hann[static_cast<std::size_t>(n)] = static_cast<float>(
@@ -324,7 +324,7 @@ struct LogSpectrum {
         reset();
     }
 
-    void reset() noexcept HL_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         ring.fill(0.0f);
         smoothed.fill(0.0f);
         writePos = 0;
@@ -334,7 +334,7 @@ struct LogSpectrum {
         settled = true;
     }
 
-    void push(float mono) noexcept HL_NONBLOCKING {
+    void push(float mono) noexcept HBA_NONBLOCKING {
         ring[static_cast<std::size_t>(writePos)] = mono;
         writePos = (writePos + 1) & (kSpecFftSize - 1);
         curHopPeak = std::max(curHopPeak, std::abs(mono));
@@ -361,7 +361,7 @@ struct LogSpectrum {
         }
     }
 
-    void compute() noexcept HL_NONBLOCKING {
+    void compute() noexcept HBA_NONBLOCKING {
         for (int b = 0; b < kTelemetrySpecBins; ++b) {
             const double c = cosStep[static_cast<std::size_t>(b)];
             const double s = sinStep[static_cast<std::size_t>(b)];
@@ -429,7 +429,7 @@ struct Engine::Impl {
     std::array<float, 17> chSlide{};
 
     // Lock-free bit-packed touch-play payload: [active:1 | chord:2 | midi:7]
-    static std::uint64_t packTouch(bool active, int midiNote, int chordMode) noexcept HL_NONBLOCKING {
+    static std::uint64_t packTouch(bool active, int midiNote, int chordMode) noexcept HBA_NONBLOCKING {
         const auto a = static_cast<std::uint64_t>(active ? 1u : 0u);
         const auto c = static_cast<std::uint64_t>(std::clamp(chordMode, 0, 3));
         const auto n = static_cast<std::uint64_t>(std::clamp(midiNote, 24, 96));
@@ -499,7 +499,7 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept HL_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (int i = 0; i < kMaxVoices; ++i)
             voices[static_cast<std::size_t>(i)].reset(i);
         monoStack.clear();
@@ -539,7 +539,7 @@ struct Engine::Impl {
         telemetry.sampleRate = static_cast<float>(sampleRate);
     }
 
-    int allocateVoice(int midiNote, int memberChannel) noexcept HL_NONBLOCKING {
+    int allocateVoice(int midiNote, int memberChannel) noexcept HBA_NONBLOCKING {
         return static_cast<int>(hba::dsp::chooseVoice(
             voices,
             [&](const Voice& v) { return v.active && v.midiNote == midiNote && v.memberChannel == memberChannel; },
@@ -551,7 +551,7 @@ struct Engine::Impl {
     }
 
     void triggerVoice(int idx, int midiNote, float velocity, int memberChannel, bool legatoSlide, bool shouldGlide,
-                      double glideFromPitch) noexcept HL_NONBLOCKING {
+                      double glideFromPitch) noexcept HBA_NONBLOCKING {
         auto& v = voices[static_cast<std::size_t>(idx)];
         const bool wasActive = v.active;
         v.active = true;
@@ -598,7 +598,7 @@ struct Engine::Impl {
     }
 
     void noteOn(int midiNote, float velocity, int memberChannel, VoiceMode vMode,
-                GlideMode gMode) noexcept HL_NONBLOCKING {
+                GlideMode gMode) noexcept HBA_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
         const int ch = std::clamp(memberChannel, 1, 16);
         if (vMode == VoiceMode::poly) {
@@ -622,7 +622,7 @@ struct Engine::Impl {
             voices[static_cast<std::size_t>(i)].ampEnv.release();
     }
 
-    void noteOff(int midiNote, int memberChannel, VoiceMode vMode) noexcept HL_NONBLOCKING {
+    void noteOff(int midiNote, int memberChannel, VoiceMode vMode) noexcept HBA_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
         const int ch = std::clamp(memberChannel, 1, 16);
         if (vMode != VoiceMode::poly) {
@@ -674,7 +674,7 @@ struct Engine::Impl {
             laneClock.releasePpq = laneClock.notePpq;
     }
 
-    void syncTouchPlay(VoiceMode vMode, GlideMode gMode) noexcept HL_NONBLOCKING {
+    void syncTouchPlay(VoiceMode vMode, GlideMode gMode) noexcept HBA_NONBLOCKING {
         const std::uint64_t packed = touchPacked.load(std::memory_order_acquire);
         const bool touchActive = (packed & 1u) != 0u;
         const int touchChordMode = static_cast<int>((packed >> 1) & 3u);
@@ -718,7 +718,7 @@ struct Engine::Impl {
         }
     }
 
-    double evalOscB(Voice& v, OscBShape shape, double phase01, double inc, double fbAmt) noexcept HL_NONBLOCKING {
+    double evalOscB(Voice& v, OscBShape shape, double phase01, double inc, double fbAmt) noexcept HBA_NONBLOCKING {
         const double fbAvg = 0.5 * (v.oscBPrev1 + v.oscBPrev2);
         // Per-shape self-PM scaling stays strictly below chaotic bifurcation across all 8 shapes.
         // Discontinuous PolyBLEP shapes (saw, pulse) use smooth sinusoidal self-PM so PolyBLEP phase stays monotonic.
@@ -775,7 +775,7 @@ struct Engine::Impl {
     }
 
     void process(const Params& params, const Transport& transport, const Expression& expression, float* outL,
-                 float* outR, int numSamples) noexcept HL_NONBLOCKING {
+                 float* outR, int numSamples) noexcept HBA_NONBLOCKING {
         hba::dsp::ScopedFlushDenormals flushDenormals;
         if (numSamples <= 0 || outL == nullptr || outR == nullptr || bank == nullptr)
             return;
@@ -946,8 +946,8 @@ struct Engine::Impl {
             double velToFilt = 0.35;
         };
 
-        auto fillVoiceChunk = [&](const ModSums& sums) noexcept HL_NONBLOCKING -> VoiceChunkParams {
-            auto vm = [&](ParamId id) noexcept HL_NONBLOCKING -> double { return Matrix::moved(params, sums, id); };
+        auto fillVoiceChunk = [&](const ModSums& sums) noexcept HBA_NONBLOCKING -> VoiceChunkParams {
+            auto vm = [&](ParamId id) noexcept HBA_NONBLOCKING -> double { return Matrix::moved(params, sums, id); };
             VoiceChunkParams vp{};
             vp.oscAPos = std::clamp(vm(ParamId::oscAPos), 0.0, 1.0);
             vp.oscAWarp = std::clamp(vm(ParamId::oscAWarp), -1.0, 1.0);
@@ -1039,7 +1039,9 @@ struct Engine::Impl {
                 hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources, motionScale);
             lastSums = Matrix::sums(routes, modSources, lastSends);
 
-            auto mv = [&](ParamId id) noexcept HL_NONBLOCKING -> double { return Matrix::moved(params, lastSums, id); };
+            auto mv = [&](ParamId id) noexcept HBA_NONBLOCKING -> double {
+                return Matrix::moved(params, lastSums, id);
+            };
 
             const VoiceChunkParams leadChunk = fillVoiceChunk(lastSums);
             std::array<VoiceChunkParams, kMaxVoices> voiceChunk{};
@@ -1506,13 +1508,13 @@ Engine::Engine() : impl_(std::make_unique<Impl>()) { impl_->bank = &wavetableBan
 Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int) { impl_->prepare(sampleRate); }
-void Engine::reset() noexcept HL_NONBLOCKING { impl_->reset(); }
+void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 
-void Engine::setOversamplingOverride(int factor) noexcept HL_NONBLOCKING {
+void Engine::setOversamplingOverride(int factor) noexcept HBA_NONBLOCKING {
     impl_->osOverride.store(factor, std::memory_order_relaxed);
 }
 
-int Engine::latencyForOversampling(int factor) noexcept HL_NONBLOCKING {
+int Engine::latencyForOversampling(int factor) noexcept HBA_NONBLOCKING {
     if (factor >= 4)
         return 3;
     if (factor >= 2)
@@ -1520,22 +1522,22 @@ int Engine::latencyForOversampling(int factor) noexcept HL_NONBLOCKING {
     return 0;
 }
 
-void Engine::setRoutes(const ModRoutes& routes) noexcept HL_NONBLOCKING { impl_->routes = routes; }
-void Engine::setModCurves(const ModCurves& curves) noexcept HL_NONBLOCKING { impl_->modCurves = curves; }
-void Engine::setVoicing(VoiceMode voiceMode, GlideMode glideMode) noexcept HL_NONBLOCKING {
+void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
+void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->modCurves = curves; }
+void Engine::setVoicing(VoiceMode voiceMode, GlideMode glideMode) noexcept HBA_NONBLOCKING {
     impl_->lastVoiceMode = voiceMode;
     impl_->lastGlideMode = glideMode;
 }
 
-void Engine::noteOn(int midiNote, float velocity, int memberChannel) noexcept HL_NONBLOCKING {
+void Engine::noteOn(int midiNote, float velocity, int memberChannel) noexcept HBA_NONBLOCKING {
     impl_->noteOn(midiNote, velocity, memberChannel, impl_->lastVoiceMode, impl_->lastGlideMode);
 }
 
-void Engine::noteOff(int midiNote, int memberChannel) noexcept HL_NONBLOCKING {
+void Engine::noteOff(int midiNote, int memberChannel) noexcept HBA_NONBLOCKING {
     impl_->noteOff(midiNote, memberChannel, impl_->lastVoiceMode);
 }
 
-void Engine::allNotesOff() noexcept HL_NONBLOCKING {
+void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     impl_->monoStack.clear();
     for (auto& v : impl_->voices) {
         v.held = false;
@@ -1547,26 +1549,26 @@ void Engine::allNotesOff() noexcept HL_NONBLOCKING {
     impl_->laneClock.releasePpq = impl_->laneClock.notePpq;
 }
 
-void Engine::setMemberBendRange(float semitones) noexcept HL_NONBLOCKING {
+void Engine::setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING {
     impl_->memberBendRangeSt = std::clamp(semitones, 1.0f, 96.0f);
 }
 
-void Engine::setChannelPitchBend(int channel, float semitones) noexcept HL_NONBLOCKING {
+void Engine::setChannelPitchBend(int channel, float semitones) noexcept HBA_NONBLOCKING {
     const int ch = std::clamp(channel, 1, 16);
     impl_->chBendSt[static_cast<std::size_t>(ch)] = std::clamp(semitones, -96.0f, 96.0f);
 }
 
-void Engine::setChannelPressure(int channel, float norm01) noexcept HL_NONBLOCKING {
+void Engine::setChannelPressure(int channel, float norm01) noexcept HBA_NONBLOCKING {
     const int ch = std::clamp(channel, 1, 16);
     impl_->chPress[static_cast<std::size_t>(ch)] = std::clamp(norm01, 0.0f, 1.0f);
 }
 
-void Engine::setChannelSlide(int channel, float normMinus1To1) noexcept HL_NONBLOCKING {
+void Engine::setChannelSlide(int channel, float normMinus1To1) noexcept HBA_NONBLOCKING {
     const int ch = std::clamp(channel, 1, 16);
     impl_->chSlide[static_cast<std::size_t>(ch)] = std::clamp(normMinus1To1, -1.0f, 1.0f);
 }
 
-void Engine::setNotePressure(int midiNote, float norm01) noexcept HL_NONBLOCKING {
+void Engine::setNotePressure(int midiNote, float norm01) noexcept HBA_NONBLOCKING {
     const int note = std::clamp(midiNote, 0, 127);
     const float p = std::clamp(norm01, 0.0f, 1.0f);
     for (auto& v : impl_->voices) {
@@ -1575,21 +1577,21 @@ void Engine::setNotePressure(int midiNote, float norm01) noexcept HL_NONBLOCKING
     }
 }
 
-void Engine::clearNotePressures() noexcept HL_NONBLOCKING {
+void Engine::clearNotePressures() noexcept HBA_NONBLOCKING {
     for (auto& v : impl_->voices)
         v.notePressure = 0.0f;
 }
 
-void Engine::setTouchPlayState(bool active, int midiNote, int chordMode) noexcept HL_NONBLOCKING {
+void Engine::setTouchPlayState(bool active, int midiNote, int chordMode) noexcept HBA_NONBLOCKING {
     impl_->touchPacked.store(Impl::packTouch(active, midiNote, chordMode), std::memory_order_release);
 }
 
 void Engine::process(const Params& params, const Transport& transport, const Expression& expression, float* outL,
-                     float* outR, int numSamples) noexcept HL_NONBLOCKING {
+                     float* outR, int numSamples) noexcept HBA_NONBLOCKING {
     impl_->process(params, transport, expression, outL, outR, numSamples);
 }
 
-double Engine::tailSeconds(const Params& params, const ModRoutes&) const noexcept HL_NONBLOCKING {
+double Engine::tailSeconds(const Params& params, const ModRoutes&) const noexcept HBA_NONBLOCKING {
     const double relSec = std::clamp(static_cast<double>(params[ParamId::ampRelease]), 10.0, 10000.0) * 0.001;
     const double echoMix = std::clamp(static_cast<double>(params[ParamId::echoMix]), 0.0, 1.0);
     double echoTail = 0.0;
@@ -1608,7 +1610,7 @@ double Engine::tailSeconds(const Params& params, const ModRoutes&) const noexcep
     return std::clamp(relSec + echoTail + 0.05, 0.05, 16.0);
 }
 
-const TelemetrySnapshot& Engine::telemetry() const noexcept HL_NONBLOCKING { return impl_->telemetry; }
+const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }
 
 double Engine::measureFilterBlock(const FilterSpec& f1, const FilterSpec& f2, FilterRouting routing, double balance,
                                   double sampleRate, const double* in, double* out, int numSamples) {
@@ -1629,7 +1631,7 @@ double Engine::measureFilterBlock(const FilterSpec& f1, const FilterSpec& f2, Fi
 }
 
 double Engine::measureShaperBlock(DriveMode mode, double drive, const double* in, double* out,
-                                  int numSamples) noexcept HL_NONBLOCKING {
+                                  int numSamples) noexcept HBA_NONBLOCKING {
     AdaaShaper shaper;
     shaper.reset();
     double peak = 0.0;

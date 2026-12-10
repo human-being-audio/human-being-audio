@@ -4,12 +4,12 @@
 // the editor picture matches the sound to probe precision.
 #pragma once
 
-#include "co/nonblocking.h"
 #include "co/params.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/filter.h>
 #include <hba/dsp/filter_response.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/nonlinear_mod.h>
 #include <hba/dsp/scattering.h>
 #include <hba/dsp/svf_response.h>
@@ -48,7 +48,7 @@ constexpr const NodeControlLabels& nodeControlLabels(NodeEngine engine) noexcept
 }
 
 // Musical tempo-synced subdivision table in beats (quarter notes).
-inline double syncedBeatsFromNorm(double u01, std::span<const double> table) noexcept CO_NONBLOCKING {
+inline double syncedBeatsFromNorm(double u01, std::span<const double> table) noexcept HBA_NONBLOCKING {
     if (table.empty())
         return 1.0;
     const double clamped = std::clamp(u01, 0.0, 1.0);
@@ -61,14 +61,14 @@ inline double syncedBeatsFromNorm(double u01, std::span<const double> table) noe
 inline constexpr std::array<double, 9> kSyncedCyclesBeats{16.0, 8.0, 4.0, 3.0, 2.0, 1.5, 1.0, 0.5, 0.25};
 inline constexpr std::array<double, 8> kSyncedDelayBeats{0.125, 0.1875, 0.25, 0.375, 0.5, 0.75, 1.0, 1.5};
 
-inline double syncedRateHz(double u01, double bpm, double swirl01) noexcept CO_NONBLOCKING {
+inline double syncedRateHz(double u01, double bpm, double swirl01) noexcept HBA_NONBLOCKING {
     const double effU = std::clamp(u01 * 0.78 + swirl01 * 0.22, 0.0, 1.0);
     const double beats = syncedBeatsFromNorm(effU, kSyncedCyclesBeats);
     const double bps = std::clamp(bpm, 30.0, 300.0) / 60.0;
     return std::max(0.03, bps / beats);
 }
 
-inline double syncedDelayMs(double u01, double bpm) noexcept CO_NONBLOCKING {
+inline double syncedDelayMs(double u01, double bpm) noexcept HBA_NONBLOCKING {
     const double beats = syncedBeatsFromNorm(u01, kSyncedDelayBeats);
     const double beatMs = 60000.0 / std::clamp(bpm, 30.0, 300.0);
     return std::clamp(beats * beatMs, 18.0, 920.0);
@@ -89,7 +89,7 @@ struct PhaserDdlLaw {
     double stereoPhaseRad = 1.57;
 
     static PhaserDdlLaw make(double rate01, double depth01, double spread01, double fbBipolar, double morph01,
-                             double swirl01, bool tempoSync = false, double bpm = 135.0) noexcept CO_NONBLOCKING {
+                             double swirl01, bool tempoSync = false, double bpm = 135.0) noexcept HBA_NONBLOCKING {
         const double r = std::clamp(rate01, 0.0, 1.0);
         const double d = std::clamp(depth01, 0.0, 1.0);
         const double sp = std::clamp(spread01, 0.0, 1.0);
@@ -125,7 +125,7 @@ struct PhaserDdlLaw {
         return out;
     }
 
-    hba::dsp::PhaserBank12::Coefs phaserCoefs(double lfoValBipolar, double sampleRate) const noexcept CO_NONBLOCKING {
+    hba::dsp::PhaserBank12::Coefs phaserCoefs(double lfoValBipolar, double sampleRate) const noexcept HBA_NONBLOCKING {
         const double hz = centerHz * std::exp2(lfoValBipolar * sweepOct);
         return hba::dsp::PhaserBank12::Coefs::make(hz, stageSpread, stages, feedback, 1.0, sampleRate);
     }
@@ -144,7 +144,7 @@ struct DopplerLaw {
     bool stepHold = false;
 
     static DopplerLaw make(double rate01, double depth01, double spread01, double fbBipolar, double morph01,
-                           double swirl01, bool tempoSync = false, double bpm = 135.0) noexcept CO_NONBLOCKING {
+                           double swirl01, bool tempoSync = false, double bpm = 135.0) noexcept HBA_NONBLOCKING {
         const double r = std::clamp(rate01, 0.0, 1.0);
         const double d = std::clamp(depth01, 0.0, 1.0);
         const double sp = std::clamp(spread01, 0.0, 1.0);
@@ -184,7 +184,7 @@ struct VanDerPolLaw {
     double envPitchOct = 0.8;
 
     static VanDerPolLaw make(double rate01, double depth01, double spread01, double fbBipolar, double morph01,
-                             double swirl01) noexcept CO_NONBLOCKING {
+                             double swirl01) noexcept HBA_NONBLOCKING {
         const double r = std::clamp(rate01, 0.0, 1.0);
         const double d = std::clamp(depth01, 0.0, 1.0);
         const double sp = std::clamp(spread01, 0.0, 1.0);
@@ -218,7 +218,7 @@ struct CavityLaw {
     double envBend = 0.25;
 
     static CavityLaw make(double rate01, double depth01, double spread01, double fbBipolar, double morph01,
-                          double swirl01) noexcept CO_NONBLOCKING {
+                          double swirl01) noexcept HBA_NONBLOCKING {
         const double r = std::clamp(rate01, 0.0, 1.0);
         const double d = std::clamp(depth01, 0.0, 1.0);
         const double sp = std::clamp(spread01, 0.0, 1.0);
@@ -240,10 +240,10 @@ struct CavityLaw {
         return out;
     }
 
-    hba::dsp::TunableCavity3Band::Coefs coefsL(double sampleRate) const noexcept CO_NONBLOCKING {
+    hba::dsp::TunableCavity3Band::Coefs coefsL(double sampleRate) const noexcept HBA_NONBLOCKING {
         return hba::dsp::TunableCavity3Band::Coefs::make(scaleL, resonance, tone, 1.0, sampleRate);
     }
-    hba::dsp::TunableCavity3Band::Coefs coefsR(double sampleRate) const noexcept CO_NONBLOCKING {
+    hba::dsp::TunableCavity3Band::Coefs coefsR(double sampleRate) const noexcept HBA_NONBLOCKING {
         return hba::dsp::TunableCavity3Band::Coefs::make(scaleR, resonance, tone, 1.0, sampleRate);
     }
 };
@@ -256,7 +256,7 @@ inline constexpr std::array<std::array<double, 6>, 4> kVortexConstellations{{
     {0.23, 0.31, 0.43, 0.58, 0.73, 0.91}, // Aerosol (dense cloud)
 }};
 
-inline std::array<double, 6> vortexTapRatios(double pattern01, double morph01) noexcept CO_NONBLOCKING {
+inline std::array<double, 6> vortexTapRatios(double pattern01, double morph01) noexcept HBA_NONBLOCKING {
     const double u = std::clamp(pattern01 * 0.65 + morph01 * 0.35, 0.0, 1.0) * 3.0;
     const auto idx0 = static_cast<std::size_t>(std::min(2.0, std::floor(u)));
     const std::size_t idx1 = std::min<std::size_t>(idx0 + 1u, 3u);
@@ -271,7 +271,7 @@ inline std::array<double, 6> vortexTapRatios(double pattern01, double morph01) n
 // Lexicon Vortex signature Echo-to-Resonator morph: pitch-stable rhythmic echoes across Morph 0..55%
 // (constellation & scatter morph cleanly without pitch-warble), gliding smoothly down into pitched
 // metallic resonators above Morph 55%..100% when dragging the Morph Orb live.
-inline double vortexBaseMs(double rate01, double morph01, bool tempoSync, double bpm) noexcept CO_NONBLOCKING {
+inline double vortexBaseMs(double rate01, double morph01, bool tempoSync, double bpm) noexcept HBA_NONBLOCKING {
     const double r = std::clamp(rate01, 0.0, 1.0);
     const double m = std::clamp(morph01, 0.0, 1.0);
     const double echoMs = tempoSync ? syncedDelayMs(r, bpm) : (60.0 + 480.0 * (0.18 + 0.82 * r));
@@ -282,7 +282,7 @@ inline double vortexBaseMs(double rate01, double morph01, bool tempoSync, double
 }
 
 // Micro-Pitch shift interval in semitones shared between engine and UI display.
-inline double microPitchSemitones(double rate01, double morph01) noexcept CO_NONBLOCKING {
+inline double microPitchSemitones(double rate01, double morph01) noexcept HBA_NONBLOCKING {
     const double r = std::clamp(rate01, 0.0, 1.0);
     const double m = std::clamp(morph01, 0.0, 1.0);
     if (r <= 0.35) {
@@ -298,7 +298,7 @@ inline double microPitchSemitones(double rate01, double morph01) noexcept CO_NON
 // L/R signed shift intervals (semitones) for Micro-Pitch: symmetrical SPX90 detune at <= 0.45 st,
 // smoothly opening into consonant chordal shimmer (+12/+7 st or -12/-5 st) in the harmonic zone.
 inline std::array<double, 2> microPitchStereoSemitones(double rate01, double depth01, double fbBipolar,
-                                                       double morph01) noexcept CO_NONBLOCKING {
+                                                       double morph01) noexcept HBA_NONBLOCKING {
     const double semis = microPitchSemitones(rate01, morph01);
     const double d = std::clamp(depth01, 0.0, 1.0);
     const double sign = (fbBipolar < 0.0) ? -1.0 : 1.0;
@@ -312,7 +312,7 @@ inline std::array<double, 2> microPitchStereoSemitones(double rate01, double dep
 
 // Non-Lin Halo temporal envelope shared between engine DSP and UI display:
 // contour < 0 = punchy gated room slam; 0 = velvet cloud; contour > 0 = steep t^3.5 reverse suction swell.
-inline double haloContourEnvelope(double u01, double contour) noexcept CO_NONBLOCKING {
+inline double haloContourEnvelope(double u01, double contour) noexcept HBA_NONBLOCKING {
     const double t = std::clamp(u01, 0.0, 1.0);
     const double c = std::clamp(contour, -1.0, 1.0);
     const double baseEnv = hba::dsp::nonExponentialContour(t, c);
@@ -332,7 +332,7 @@ struct EspWetDriveLaw {
     double comp = 1.0;
     double asym = 0.10;
 
-    static EspWetDriveLaw make(double drive01) noexcept CO_NONBLOCKING {
+    static EspWetDriveLaw make(double drive01) noexcept HBA_NONBLOCKING {
         const double d = std::clamp(drive01, 0.0, 1.0);
         EspWetDriveLaw out{};
         if (d <= 1.0e-4) {
@@ -345,7 +345,7 @@ struct EspWetDriveLaw {
         return out;
     }
 
-    double transfer(double x) const noexcept CO_NONBLOCKING {
+    double transfer(double x) const noexcept HBA_NONBLOCKING {
         if (pre <= 1.0001)
             return x;
         return hba::dsp::EspBusSaturator::transfer(x * pre, 1.0, asym) * comp;

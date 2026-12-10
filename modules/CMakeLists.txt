@@ -39,10 +39,12 @@ add_executable(hba_modules_tests
     dsp/tests/WdfTests.cpp
     core/tests/CorePrimitivesTests.cpp
     core/tests/HistoryTests.cpp
+    core/tests/LaneParamsTests.cpp
     core/tests/MidiLearnTests.cpp
     core/tests/ModulationTests.cpp
     core/tests/MutateTests.cpp
     core/tests/ParamReferenceTests.cpp
+    core/tests/PresetCodecTests.cpp
     core/tests/PresetJsonTests.cpp
     core/tests/RenderQualityTests.cpp
     core/tests/ValueTextTests.cpp

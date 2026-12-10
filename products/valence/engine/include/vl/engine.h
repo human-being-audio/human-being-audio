@@ -2,10 +2,10 @@
 // Valence polyphonic synthesizer DSP engine (zero-allocation, [[clang::nonblocking]] audio path).
 #pragma once
 
-#include "vl/nonblocking.h"
 #include "vl/params.h"
 
 #include <hba/dsp/filter.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -90,7 +90,7 @@ class StageScope {
     static constexpr std::size_t kMaxRead = kCapacity / 2;
     using Frame = std::array<float, kStageTapCount>;
 
-    void push(const Frame& frame) noexcept VL_NONBLOCKING {
+    void push(const Frame& frame) noexcept HBA_NONBLOCKING {
         const std::uint64_t w = written_.load(std::memory_order_relaxed);
         auto& cells = frames_[static_cast<std::size_t>(w) & (kCapacity - 1)];
         for (std::size_t t = 0; t < kStageTapCount; ++t)
@@ -130,7 +130,7 @@ class StageScope {
 
     // How many times an editor has read the scope. The engine stops feeding it when this stops
     // moving, so the taps cost nothing while no editor is open.
-    std::uint64_t reads() const noexcept VL_NONBLOCKING { return reads_.load(std::memory_order_relaxed); }
+    std::uint64_t reads() const noexcept HBA_NONBLOCKING { return reads_.load(std::memory_order_relaxed); }
 
   private:
     static_assert(std::atomic<float>::is_always_lock_free, "the audio thread must not block on a scope cell");
@@ -151,17 +151,17 @@ class Engine {
     Engine& operator=(const Engine&) = delete;
 
     void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 2);
-    void reset() noexcept VL_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
 
-    int latencySamples() const noexcept VL_NONBLOCKING;
+    int latencySamples() const noexcept HBA_NONBLOCKING;
     static constexpr double kTailFloorDb = -90.0;
     // Seconds from the last note-off until the output stays below kTailFloorDb dBFS, at these parameters and as
     // far as the matrix's routes can move them: the tail the host is told.
     double tailSeconds(const Params& params, const ModMatrix& matrix) const noexcept;
 
     // Custom drawable LFO curves (lanes 0 & 1) & the Modulation Matrix (lock-free audio-thread updates)
-    void setCustomLfoCurves(const LfoCurves& curves) noexcept VL_NONBLOCKING;
-    void setModMatrix(const ModMatrix& matrix) noexcept VL_NONBLOCKING;
+    void setCustomLfoCurves(const LfoCurves& curves) noexcept HBA_NONBLOCKING;
+    void setModMatrix(const ModMatrix& matrix) noexcept HBA_NONBLOCKING;
 
     // Resynthesizes mono PCM into Bank #16 ("User WAV"). Call off the audio thread: it builds into a spare slot
     // (three rotate), then publishes the slot index atomically, so the audio thread never blocks.
@@ -171,42 +171,42 @@ class Engine {
 
     // MIDI & expression controls (all audio-thread nonblocking). The bend, aftertouch and slide here are channel-wide:
     // every note follows them, except a note on an MPE member channel (below).
-    void setPlayMode(PlayMode mode) noexcept VL_NONBLOCKING;
-    void noteOn(int midiNote, float velocity) noexcept VL_NONBLOCKING;
-    void noteOff(int midiNote) noexcept VL_NONBLOCKING;
-    void pitchBend(float semitones) noexcept VL_NONBLOCKING;
-    void setPitchBendRange(float semitones) noexcept VL_NONBLOCKING;
-    void setModWheel(float norm01) noexcept VL_NONBLOCKING;
-    void setAftertouch(float norm01) noexcept VL_NONBLOCKING;
-    void setTimbre(float norm01) noexcept VL_NONBLOCKING;
-    void sustain(bool down) noexcept VL_NONBLOCKING;
-    void allNotesOff() noexcept VL_NONBLOCKING;
+    void setPlayMode(PlayMode mode) noexcept HBA_NONBLOCKING;
+    void noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
+    void pitchBend(float semitones) noexcept HBA_NONBLOCKING;
+    void setPitchBendRange(float semitones) noexcept HBA_NONBLOCKING;
+    void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
+    void setAftertouch(float norm01) noexcept HBA_NONBLOCKING;
+    void setTimbre(float norm01) noexcept HBA_NONBLOCKING;
+    void sustain(bool down) noexcept HBA_NONBLOCKING;
+    void allNotesOff() noexcept HBA_NONBLOCKING;
 
     // MPE: a note on member channel 2..16 is its own voice (or voices, in Unison), which follows that channel's bend
     // (on top of the channel-wide bend), pressure (its Aftertouch) and slide (its MPE Slide) while its key is held.
     // Channel 0 is no channel: such a note plays as every note did before MPE. noteOff releases only the notes played
     // on the same channel.
-    void noteOn(int midiNote, float velocity, int channel) noexcept VL_NONBLOCKING;
-    void noteOff(int midiNote, int channel) noexcept VL_NONBLOCKING;
-    void setChannelBend(int channel, float semitones) noexcept VL_NONBLOCKING;
-    void setChannelPressure(int channel, float norm01) noexcept VL_NONBLOCKING;
-    void setChannelSlide(int channel, float norm01) noexcept VL_NONBLOCKING;
+    void noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING;
+    void setChannelBend(int channel, float semitones) noexcept HBA_NONBLOCKING;
+    void setChannelPressure(int channel, float norm01) noexcept HBA_NONBLOCKING;
+    void setChannelSlide(int channel, float norm01) noexcept HBA_NONBLOCKING;
     // A member channel's own pedal: it holds only that channel's notes (the channel-wide sustain holds every note).
-    void setChannelSustain(int channel, bool down) noexcept VL_NONBLOCKING;
+    void setChannelSustain(int channel, bool down) noexcept HBA_NONBLOCKING;
     // A member channel's All Notes Off or All Sound Off: its notes let go, its pedal up.
-    void releaseChannel(int channel) noexcept VL_NONBLOCKING;
+    void releaseChannel(int channel) noexcept HBA_NONBLOCKING;
     // Polyphonic aftertouch on a member channel: that note's pressure, and the channel's for its next note.
-    void setNotePressure(int channel, int midiNote, float norm01) noexcept VL_NONBLOCKING;
+    void setNotePressure(int channel, int midiNote, float norm01) noexcept HBA_NONBLOCKING;
     // The member channels' bend range, which the Bend source reads a member's wheel against.
-    void setMemberBendRange(float semitones) noexcept VL_NONBLOCKING;
+    void setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING;
     // Every member channel back at rest (no bend or pressure, the slide centred, no pedal), and a note still sounding
     // on one on no channel from now on, easing to the channel-wide expression: MPE turned on or off.
-    void resetChannels() noexcept VL_NONBLOCKING;
+    void resetChannels() noexcept HBA_NONBLOCKING;
 
     void process(const Params& params, const Transport& transport, float* left, float* right,
-                 int numSamples) noexcept VL_NONBLOCKING;
+                 int numSamples) noexcept HBA_NONBLOCKING;
 
-    TelemetrySnapshot telemetry() const noexcept VL_NONBLOCKING;
+    TelemetrySnapshot telemetry() const noexcept HBA_NONBLOCKING;
 
     // Stage taps for the editor (lock-free; safe to read from the UI thread while audio runs).
     const StageScope& stageScope() const noexcept;
@@ -231,7 +231,7 @@ class Engine {
 
     // The frequency shifter's shift for a cutoff setting: centred on 1 kHz, exponential out to
     // 1600 Hz either way.
-    static double frequencyShiftHz(double cutoffHz) noexcept VL_NONBLOCKING {
+    static double frequencyShiftHz(double cutoffHz) noexcept HBA_NONBLOCKING {
         return hba::dsp::filter_law::shiftHz(cutoffHz);
     }
 

@@ -3,7 +3,6 @@ add_library(lg_core STATIC
     include/lg/document.h
     include/lg/generate.h
     include/lg/midi_file.h
-    include/lg/nonblocking.h
     include/lg/palette.h
     include/lg/param_help.h
     include/lg/params.h
@@ -27,5 +26,5 @@ add_library(lg_core STATIC
 target_include_directories(lg_core PUBLIC include)
 target_compile_features(lg_core PUBLIC cxx_std_20)
 target_link_libraries(lg_core PUBLIC hba_dsp hba_core nlohmann_json::nlohmann_json PRIVATE lg_warnings)
-# playNote() and the compiled song's readers run on the audio thread: Clang checks every LG_NONBLOCKING function here.
+# playNote() and the compiled song's readers run on the audio thread: Clang checks every HBA_NONBLOCKING function here.
 hba_require_nonblocking(lg_core)

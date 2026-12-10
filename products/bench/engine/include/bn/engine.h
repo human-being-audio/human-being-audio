@@ -12,12 +12,12 @@
 #include "bn/lut_adaa.h"
 #include "bn/modulation.h"
 #include "bn/modulators.h"
-#include "bn/nonblocking.h"
 #include "bn/params.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/random.h>
 #include <hba/dsp/stft.h>

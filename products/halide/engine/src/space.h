@@ -6,7 +6,7 @@
 // All zero-allocation and [[clang::nonblocking]].
 #pragma once
 
-#include "hl/nonblocking.h"
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -56,7 +56,7 @@ struct SymphonicEnsemble {
         reset();
     }
 
-    void reset() noexcept HL_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         float* l = bufL.data();
         float* r = bufR.data();
         for (int i = 0; i < bufSize; ++i) {
@@ -76,7 +76,7 @@ struct SymphonicEnsemble {
         cachedWetG = 0.0;
     }
 
-    double readFrac(const std::vector<float>& buf, int wp, double delaySamples) const noexcept HL_NONBLOCKING {
+    double readFrac(const std::vector<float>& buf, int wp, double delaySamples) const noexcept HBA_NONBLOCKING {
         const double d = std::clamp(delaySamples, 2.0, static_cast<double>(bufSize - 4));
         const int di = static_cast<int>(std::floor(d));
         const double f = d - static_cast<double>(di);
@@ -87,7 +87,7 @@ struct SymphonicEnsemble {
     }
 
     void process(double sampleRate, double mix, double depth, double rateHz, double& ioL,
-                 double& ioR) noexcept HL_NONBLOCKING {
+                 double& ioR) noexcept HBA_NONBLOCKING {
         if (bufSize < 64)
             return;
         bufL[static_cast<std::size_t>(writePos)] = static_cast<float>(ioL);
@@ -176,7 +176,7 @@ struct StereoPhaser6 {
     int ctrlCountdown = 0;
     bool wasActive = false;
 
-    void reset() noexcept HL_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         stL.fill(0.0);
         stR.fill(0.0);
         fbL = 0.0;
@@ -190,7 +190,7 @@ struct StereoPhaser6 {
         wasActive = false;
     }
 
-    static double run6(std::array<double, 6>& st, double a, double x) noexcept HL_NONBLOCKING {
+    static double run6(std::array<double, 6>& st, double a, double x) noexcept HBA_NONBLOCKING {
         double v = x;
         for (int i = 0; i < 6; ++i) {
             const double y = -a * v + st[static_cast<std::size_t>(i)];
@@ -200,7 +200,7 @@ struct StereoPhaser6 {
         return v;
     }
 
-    void computeTargets(double fs, double phase, double& outAL, double& outAR) const noexcept HL_NONBLOCKING {
+    void computeTargets(double fs, double phase, double& outAL, double& outAR) const noexcept HBA_NONBLOCKING {
         constexpr double kTwoPiD = 6.28318530717958647692;
         const double lfoL = 0.5 + 0.5 * std::sin(kTwoPiD * phase);
         const double lfoR = 0.5 + 0.5 * std::cos(kTwoPiD * phase);
@@ -213,7 +213,7 @@ struct StereoPhaser6 {
     }
 
     void process(double sampleRate, double mix, double rateHz, double feedback, double& ioL,
-                 double& ioR) noexcept HL_NONBLOCKING {
+                 double& ioR) noexcept HBA_NONBLOCKING {
         const double fs = std::max(8000.0, sampleRate);
         const double inc = std::clamp(rateHz, 0.02, 8.0) / fs;
         lfoPhase += inc;
@@ -315,7 +315,7 @@ struct HadamardCrystalEcho {
         reset();
     }
 
-    void reset() noexcept HL_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         float* ml = mainL.data();
         float* mr = mainR.data();
         for (int i = 0; i < mainSize; ++i) {
@@ -337,7 +337,7 @@ struct HadamardCrystalEcho {
         clearedSamples = 0;
     }
 
-    double readMain(const std::vector<float>& buf, int wp, double delay) const noexcept HL_NONBLOCKING {
+    double readMain(const std::vector<float>& buf, int wp, double delay) const noexcept HBA_NONBLOCKING {
         const double d = std::clamp(delay, 4.0, static_cast<double>(mainSize - 4));
         const int di = static_cast<int>(std::floor(d));
         const double f = d - static_cast<double>(di);
@@ -348,7 +348,7 @@ struct HadamardCrystalEcho {
     }
 
     void process(double sampleRate, double mix, double delaySec, double feedback, double diffusion, double damp,
-                 double& ioL, double& ioR) noexcept HL_NONBLOCKING {
+                 double& ioL, double& ioR) noexcept HBA_NONBLOCKING {
         if (mainSize < 64 || diffSize < 64)
             return;
         const double m = std::clamp(mix, 0.0, 1.0);
