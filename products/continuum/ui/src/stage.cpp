@@ -2,10 +2,12 @@
 // Continuum's stage, played live:
 //   - The Field, a loom: across, frequency; down, the last three seconds, the newest over the keys. The input's
 //     spectrum is the cloth, every partial as it plays a thread of light, and each of the target's tones a lane that
-//     glows as far as it pulls (law::pullOf). Pressing anywhere and dragging up pulls the partials further in
-//     (Morph); Root rides its lane, Reach is the edge of its glow, and below the Low Guard's split nothing moves.
-//   - The keyboard under it, on the same axis: the target's notes lit, the notes MIDI holds marked; a press sets
-//     the root.
+//     glows as far and as hard as it pulls (law::kernel, times Morph). The lanes are the target in the hand: drag
+//     one and its note moves, in every octave (the root's moves them all; a Harmonics target's moves the series).
+//     Dragging up or down anywhere else pulls the partials further in or lets them go (Morph); Root rides its lane,
+//     Reach is the edge of its glow, and below the Low Guard's split nothing moves.
+//   - The keyboard under it, on the same axis: the target's notes lit, the notes MIDI holds marked; a click puts a
+//     note in or takes it out (a Harmonics target's makes it the fundamental's).
 //   - The four stations below open the deck's pages.
 #include "panels.h"
 #include "pictures.h"
@@ -57,9 +59,14 @@ constexpr Axis kAgeAxis{0.0f, kLoomSeconds};
 constexpr int kThreadColumns = 368;
 constexpr int kPullColumns = 368;
 // Where the handles ride, up the plot, and the Morph rail across it.
-constexpr float kRootRow = 0.9f, kReachRow = 0.76f, kMorphRail = 0.986f;
+constexpr float kRootRow = 0.9f, kReachRow = 0.76f, kMorphRail = 0.986f, kGuardRow = 0.1f;
 // Root's handle sits on its lane in the octave of the keys a screen reader reaches (C5 to B5).
 constexpr int kRootLaneMidi = 72;
+// How near a lane a press takes hold of it, in design px either side.
+constexpr float kLaneGrab = 4.5f;
+// The Field's parts: a Notes target's lanes are their pitch classes, a Harmonics target's kSeriesPart plus its
+// harmonic number.
+constexpr int kSeriesPart = 12;
 // The levels the loom lights, in dB of the spectra's scale (a full-scale sine reads 0).
 constexpr float kClothFloorDb = -78.0f, kThreadFloorDb = -72.0f, kLoomTopDb = -6.0f;
 
@@ -145,7 +152,7 @@ bool isBlack(int note) {
 class Stage final : public Panel {
   public:
     Stage(Context& ctx, std::shared_ptr<Pictured> pictured)
-        : Panel(ctx), pictured_(std::move(pictured)),
+        : Panel(ctx), pictured_(std::move(pictured)), hand_(ctx),
           sourceStrip_(std::make_unique<hba::kit::SourceStrip>(
               ctx, std::vector<int>{static_cast<int>(ModSource::mod1), static_cast<int>(ModSource::mod2),
                                     static_cast<int>(ModSource::mod3), static_cast<int>(ModSource::mod4),
@@ -157,7 +164,8 @@ class Stage final : public Panel {
         addChild(&field_);
         buildField();
         for (int pc = 0; pc < 12; ++pc) {
-            keys_.push_back(&add<Hotspot>(ctx, [this, pc] { return keyName(pc); }, [this, pc] { setRoot(pc); }));
+            keys_.push_back(&add<Hotspot>(
+                ctx, [this, pc] { return keyName(pc); }, [this, pc] { hand_.toggle(pictured_->now(), pc); }));
             keys_.back()->setRow(&keys_);
         }
         for (int i = 0; i < kStationCount; ++i) {
@@ -235,7 +243,7 @@ class Stage final : public Panel {
             return;
         const int note = keyAt(e.position.x, e.position.y);
         if (note >= 0) {
-            setRoot(note % 12);
+            hand_.toggle(pictured_->now(), note % 12);
             return;
         }
         const int st = stationAt(e.position.x, e.position.y);
@@ -262,20 +270,69 @@ class Stage final : public Panel {
         return static_cast<int>(std::lround(hba::dsp::hzToMidi(hz)));
     }
 
-    std::string keyName(int pc) const {
+    std::string keyName(int pc) const { return keyNameOf(pictured_->now(), pc); }
+
+    // A lane under the pointer: the part it is (-1: none within kLaneGrab), and where it is in MIDI notes.
+    struct Lane {
+        int part = -1;
+        double midi = 0.0;
+    };
+    Lane laneAt(visage::Point u) const {
         const Pictures& now = pictured_->now();
-        std::string n = pitchClassText(pc);
-        if (pc == now.rootClass)
-            n += ", the root";
-        else if (now.target == Target::notes && ((now.classes >> pc) & 1u) != 0u)
-            n += ", in the target";
-        return n + ". Sets the root";
+        if (now.target == Target::sidechain)
+            return {};
+        const float x = u.x * plotWidth();
+        Lane best;
+        float bestD = px(kLaneGrab);
+        for (int i = 0; i < now.tones.count; ++i) {
+            const auto& tone = now.tones.tone[static_cast<std::size_t>(i)];
+            if (tone.hz < kLowHz || tone.hz > kHighHz)
+                continue;
+            const float d = std::abs(kFreqAxis.unit(tone.hz) * plotWidth() - x);
+            if (d >= bestD)
+                continue;
+            bestD = d;
+            best.midi = hba::dsp::hzToMidi(static_cast<double>(tone.hz));
+            best.part = partOf(now, tone.hz);
+        }
+        return best;
+    }
+    // The part a lane drawn at `hz` belongs to.
+    static int partOf(const Pictures& now, float hz) {
+        if (now.target == Target::harmonics)
+            return kSeriesPart + std::max(1, static_cast<int>(std::lround(static_cast<double>(hz) / now.pivotHz)));
+        return ((static_cast<int>(std::lround(hba::dsp::hzToMidi(static_cast<double>(hz)))) % 12) + 12) % 12;
     }
 
-    void setRoot(int pc) {
-        context_.model.begin(ParamId::root);
-        context_.model.set(ParamId::root, static_cast<float>(pc));
-        context_.model.end(ParamId::root);
+    // The lanes in the hand, where the drag has taken them: the moved note's, the root's, or the series.
+    int heldLanes(const Pictures& now) const {
+        if (grabPart_ < 0 || grabPart_ >= kSeriesPart)
+            return grabPart_;
+        if (grabPart_ == hand_.grabbedRoot())
+            return now.rootClass;
+        return ((grabPart_ + grabSteps_) % 12 + 12) % 12;
+    }
+
+    // A lane's drag: semitones from where it was taken, moving its note (the root's, the whole target) or the series.
+    void moveLane(visage::Point u) {
+        const double midi = hba::dsp::hzToMidi(static_cast<double>(kFreqAxis.value(u.x)));
+        const int steps = static_cast<int>(std::lround(midi - grabMidi_));
+        dragUnit_ = u;
+        if (steps == grabSteps_)
+            return;
+        grabSteps_ = steps;
+        const int root = hand_.grabbedRoot();
+        if (grabPart_ >= kSeriesPart) {
+            hand_.fundamental(static_cast<int>(std::lround(hba::dsp::hzToMidi(grabF0_))) + steps);
+            return;
+        }
+        if (grabPart_ == root) {
+            hand_.notes(root + steps, hand_.grabbedSet());
+            return;
+        }
+        const auto bit = [root](int pc) { return 1u << static_cast<unsigned>(((pc - root) % 12 + 12) % 12); };
+        const unsigned set = (hand_.grabbedSet() & ~bit(grabPart_)) | bit(grabPart_ + steps);
+        hand_.notes(root, static_cast<std::uint16_t>(set));
     }
 
     void buildField() {
@@ -326,11 +383,30 @@ class Stage final : public Panel {
             auto h = hba::kit::handleX(context_.model, "Guard Below", ParamId::guardHz);
             h.xUnit = [](float hz) { return kFreqAxis.unit(hz); };
             h.xValue = [](float u) { return kFreqAxis.value(u); };
-            h.fixedY = 0.1f;
+            h.fixedY = kGuardRow;
             h.grabOnly = true;
             h.shown = [this] { return flagOf(context_, ParamId::guard); };
             g.addHandle(std::move(h));
         }
+        g.setParts({
+            .at = [this](visage::Point u) { return laneAt(u).part; },
+            .press =
+                [this](int part, visage::Point u) {
+                    const Pictures& now = pictured_->now();
+                    hand_.grab(now);
+                    grabPart_ = part;
+                    grabMidi_ = hba::dsp::hzToMidi(static_cast<double>(kFreqAxis.value(u.x)));
+                    grabSteps_ = 0;
+                    grabF0_ = now.pivotHz;
+                    dragUnit_ = u;
+                },
+            .drag = [this](visage::Point u) { moveLane(u); },
+            .release =
+                [this] {
+                    hand_.finish();
+                    grabPart_ = -1;
+                },
+        });
         g.watch = [this] { return drawKey(); };
         g.animate = [this] { return context_.model.sounding() || loomLive_ > 0; };
         g.onPaint = [this](visage::Canvas& canvas, Graph& graph) { paintField(canvas, graph); };
@@ -338,6 +414,14 @@ class Stage final : public Panel {
             const double hz = static_cast<double>(kFreqAxis.value(u.x));
             std::string out = hzText(hz) + "  " + noteText(hba::dsp::hzToMidi(hz));
             const Pictures& now = pictured_->now();
+            if (const Lane lane = laneAt(u); lane.part >= 0) {
+                if (lane.part >= kSeriesPart)
+                    return noteText(lane.midi) + "  \xc2\xb7  harmonic " + std::to_string(lane.part - kSeriesPart) +
+                           "  \xc2\xb7  drag to move the series";
+                if (lane.part == now.rootClass)
+                    return noteText(lane.midi) + "  \xc2\xb7  the root  \xc2\xb7  drag to move every note";
+                return noteText(lane.midi) + "  \xc2\xb7  drag to move every " + pitchClassText(lane.part);
+            }
             if (now.guard && !law::aboveGuard(hz, now.guardHz, sampleRate())) {
                 out += "  \xc2\xb7  under the guard: stays";
             } else {
@@ -408,7 +492,7 @@ class Stage final : public Panel {
         // as heavy as the tone.
         const double reach = reachPlayed();
         Key pk;
-        pk(pictured_->key())(reach);
+        pk(pictured_->key())(reach)(now.morph);
         if (pk.asFloat() != pullKey_) {
             pullKey_ = pk.asFloat();
             pull_.setDimensions(kPullColumns, 1);
@@ -426,7 +510,7 @@ class Stage final : public Panel {
                         std::max(glow, static_cast<double>(tone.weight) / heaviest *
                                            law::kernel(law::semitonesBetween(hz, static_cast<double>(tone.hz)), reach));
                 }
-                pull_.set(c, 0, static_cast<float>(glow));
+                pull_.set(c, 0, static_cast<float>(glow * (0.3 + 0.7 * now.morph)));
             }
         }
         canvas.setColor(visage::Brush::horizontal(pullRamp()));
@@ -462,16 +546,34 @@ class Stage final : public Panel {
         canvas.setColor(visage::Brush::horizontal(threadRamp()));
         canvas.heatMap(threads_, x0, y0, w, h);
 
-        // The tones' lanes, as bright as they pull; the root's brightest.
+        // The tones' lanes, as bright as they pull; the root's brightest, the one in the hand (and its octaves)
+        // brighter still.
+        const int touched = graph.heldPart() >= 0 ? heldLanes(now) : graph.hoveredPart();
         for (int i = 0; i < now.tones.count; ++i) {
             const auto& tone = now.tones.tone[static_cast<std::size_t>(i)];
             if (tone.hz < kLowHz || tone.hz > kHighHz)
                 continue;
-            const int pc =
-                ((static_cast<int>(std::lround(hba::dsp::hzToMidi(static_cast<double>(tone.hz)))) % 12) + 12) % 12;
-            vline(
-                canvas, graph.toX(kFreqAxis.unit(tone.hz)), y0, h, thin,
-                hba::ui::colour::withAlpha(targetColour(), pc == now.rootClass ? 0.46f : 0.08f + 0.16f * tone.weight));
+            const int part = partOf(now, tone.hz);
+            const bool root = now.target == Target::notes && part == now.rootClass;
+            const bool hand = part == touched;
+            // The rest of a series moves with the harmonic in the hand; past the 16th they crowd into a haze.
+            const bool along = !hand && touched >= kSeriesPart && part - kSeriesPart <= 16;
+            const float x = graph.toX(kFreqAxis.unit(tone.hz));
+            if (hand) {
+                canvas.setColor(hba::ui::colour::withAlpha(targetColour(), graph.heldPart() >= 0 ? 0.16f : 0.09f));
+                canvas.rectangle(x - px(kLaneGrab), y0, px(kLaneGrab) * 2.0f, h);
+            }
+            vline(canvas, x, y0, h, hand ? thin * 2.0f : thin,
+                  hba::ui::colour::withAlpha(targetColour(), hand    ? 0.9f
+                                                             : root  ? 0.46f
+                                                             : along ? 0.2f + 0.2f * tone.weight
+                                                                     : 0.08f + 0.16f * tone.weight));
+        }
+        // While a lane is in the hand, what the target has become, beside the pointer.
+        if (graph.heldPart() >= 0) {
+            const std::string said = targetLine(context_);
+            const float x = graph.toX(dragUnit_.x), y = graph.toY(dragUnit_.y);
+            hba::kit::drawDescription(canvas, context_, said, x, y, graph.width(), graph.height());
         }
 
         if (now.guard) {
@@ -479,6 +581,10 @@ class Stage final : public Panel {
             canvas.setColor(t.bgA(0.55f));
             canvas.rectangle(x0, y0, std::max(0.0f, cutX - x0), h);
             vline(canvas, cutX, y0, h, thin, hba::ui::colour::withAlpha(targetColour(), 0.45f));
+            char buf[32];
+            std::snprintf(buf, sizeof buf, "GUARD %.0f HZ", now.guardHz);
+            const float gx = graph.toX(kFreqAxis.unit(static_cast<float>(now.guardHz)));
+            caps(canvas, context_, buf, gx + px(9.0f), graph.toY(kGuardRow) - px(6.0f), px(12.0f), 0.55f, 7.5f);
         }
 
         // Reach: how far either side of the root's lane its pull still holds a partial (one Reach, the kernel's
@@ -544,8 +650,17 @@ class Stage final : public Panel {
                 canvas.circle(x1 - dot, yNow - dot, dot * 2.0f);
             }
         } else if (loomLive_ == 0) {
-            caps(canvas, context_, "PLAY AUDIO THROUGH IT: ITS PARTIALS WILL GLIDE INTO THE BLUE LANES", x0 + px(12.0f),
-                 graph.toY(0.5f) - px(6.0f), px(12.0f), 0.42f, 8.5f);
+            caps(canvas, context_,
+                 "PLAY AUDIO THROUGH IT, OR AN AUDITION LOOP (OUTPUT): ITS PARTIALS GLIDE INTO THE LANES",
+                 x0 + px(12.0f), graph.toY(0.56f) - px(6.0f), px(12.0f), 0.42f, 8.5f);
+            caps(
+                canvas, context_,
+                now.target == Target::sidechain
+                    ? std::string("THE SIDECHAIN'S PARTIALS ARE THE LANES")
+                    : std::string(
+                          "DRAG A LANE TO MOVE ITS NOTE  \xc2\xb7  THE ROOT'S MOVES THEM ALL  \xc2\xb7  CLICK A KEY TO "
+                          "ADD OR TAKE OUT A NOTE"),
+                x0 + px(12.0f), graph.toY(0.44f) - px(6.0f), px(12.0f), 0.42f, 8.5f);
         }
     }
 
@@ -784,6 +899,11 @@ class Stage final : public Panel {
     }
 
     std::shared_ptr<Pictured> pictured_;
+    // Before the Field: a drag it ends as it goes away still has the hand to end it with.
+    TargetHand hand_;
+    int grabPart_ = -1, grabSteps_ = 0;
+    double grabMidi_ = 0.0, grabF0_ = 0.0;
+    visage::Point dragUnit_{};
     std::unique_ptr<visage::Frame> sourceStrip_;
     Graph field_;
     std::array<LoomRow, kLoomRows> loom_{};

@@ -248,10 +248,12 @@ std::unique_ptr<Page> glidePage(Context& ctx, std::shared_ptr<Pictured> pictured
 // Twelve keys, the target's pitch classes lit (a press sets Root), over the target's tones and the spectrum coming in.
 class TargetPicture final : public Panel {
   public:
-    TargetPicture(Context& ctx, std::shared_ptr<Pictured> pictured) : Panel(ctx), pictured_(std::move(pictured)) {
+    TargetPicture(Context& ctx, std::shared_ptr<Pictured> pictured)
+        : Panel(ctx), pictured_(std::move(pictured)), hand_(ctx) {
         for (int pc = 0; pc < 12; ++pc) {
-            keys_.push_back(
-                &add<hba::kit::Hotspot>(ctx, [this, pc] { return keyName(pc); }, [this, pc] { setRoot(pc); }));
+            keys_.push_back(&add<hba::kit::Hotspot>(
+                ctx, [this, pc] { return keyNameOf(pictured_->now(), pc); },
+                [this, pc] { hand_.toggle(pictured_->now(), pc); }));
             keys_.back()->setRow(&keys_);
         }
     }
@@ -278,7 +280,7 @@ class TargetPicture final : public Panel {
         for (int pass = 0; pass < 2; ++pass) // the black keys sit over the white ones
             for (int pc = 0; pc < 12; ++pc)
                 if (isBlack(pc) == (pass == 0) && keyBounds(pc).contains(e.position)) {
-                    setRoot(pc);
+                    hand_.toggle(pictured_->now(), pc);
                     return;
                 }
     }
@@ -289,7 +291,10 @@ class TargetPicture final : public Panel {
         const Pictures& now = pictured_->now();
         const auto& e = context_.model.visuals().engine;
 
-        caps(canvas, context_, "PITCH CLASSES  \xc2\xb7  A KEY SETS THE ROOT", 0.0f, 0.0f, px(12.0f), 0.5f, 8.5f);
+        caps(canvas, context_,
+             now.target == Target::harmonics ? "PITCH CLASSES  \xc2\xb7  A KEY SETS THE FUNDAMENTAL'S NOTE"
+                                             : "PITCH CLASSES  \xc2\xb7  A KEY PUTS ITS NOTE IN OR TAKES IT OUT",
+             0.0f, 0.0f, px(12.0f), 0.5f, 8.5f);
         const std::array<float, 12> weight = classWeights(now);
         for (int pass = 0; pass < 2; ++pass)
             for (int pc = 0; pc < 12; ++pc) {
@@ -386,22 +391,6 @@ class TargetPicture final : public Panel {
         return w;
     }
 
-    std::string keyName(int pc) const {
-        const Pictures& now = pictured_->now();
-        std::string n = pitchClassText(pc);
-        if (pc == now.rootClass)
-            n += ", the root";
-        else if (classWeights(now)[static_cast<std::size_t>(pc)] > 0.0f)
-            n += ", in the target";
-        return n + ". Sets the root";
-    }
-
-    void setRoot(int pc) {
-        context_.model.begin(ParamId::root);
-        context_.model.set(ParamId::root, static_cast<float>(pc));
-        context_.model.end(ParamId::root);
-    }
-
     float drawKey() {
         const auto& e = context_.model.visuals().engine;
         Key k;
@@ -413,6 +402,7 @@ class TargetPicture final : public Panel {
     }
 
     std::shared_ptr<Pictured> pictured_;
+    TargetHand hand_;
     std::vector<hba::kit::Hotspot*> keys_;
     float drawnKey_ = -1.0f;
 };
@@ -426,7 +416,7 @@ std::unique_ptr<Page> targetPage(Context& ctx, std::shared_ptr<Pictured> picture
             return std::string("Held notes");
         if (now.target == Target::harmonics)
             return pitchClassText(now.rootClass) + " harmonics";
-        return pitchClassText(now.rootClass) + " " + choiceText(ctx, ParamId::notes);
+        return notesLine(ctx);
     });
     Page& p = *page;
     p.setRole("What the partials move toward: a chord or scale, a harmonic series, or another track's notes.");

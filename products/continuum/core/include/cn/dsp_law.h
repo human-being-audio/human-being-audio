@@ -35,8 +35,8 @@ inline double focusDb(double focus) noexcept HBA_NONBLOCKING {
     return 7.0 + 17.0 * f * f;
 }
 
-// Pitch classes of each Notes choice, bit 0 the root.
-inline constexpr std::array<std::uint16_t, choices::notes.size()> kNoteSets{
+// Pitch classes of each named Notes choice, bit 0 the root (Custom's are the Custom Notes parameter's).
+inline constexpr std::array<std::uint16_t, choices::kCustomNotes> kNoteSets{
     0b000000000001, // Octaves
     0b000010000001, // Fifths
     0b000010010001, // Major
@@ -72,6 +72,27 @@ constexpr std::uint16_t noteClasses(int notesChoice, int root) noexcept {
     const auto set =
         kNoteSets[static_cast<std::size_t>(std::clamp(notesChoice, 0, static_cast<int>(kNoteSets.size()) - 1))];
     return rotateClasses(set, root);
+}
+
+// A Custom Notes value as a set, bit 0 the root, which it always holds.
+constexpr std::uint16_t customSet(float value) noexcept {
+    const long v = value >= 0.0f && value < 4096.0f ? static_cast<long>(value + 0.5f) : 1;
+    return static_cast<std::uint16_t>((static_cast<unsigned>(v) & 0x0fffu) | 1u);
+}
+
+// The set (bit 0 the root) a Notes target plays: the named choice's, or Custom's own.
+inline std::uint16_t notesSet(const Params& p) noexcept HBA_NONBLOCKING {
+    const int choice = p.choice(ParamId::notes);
+    return choice >= choices::kCustomNotes ? customSet(p[ParamId::customNotes])
+                                           : kNoteSets[static_cast<std::size_t>(std::max(choice, 0))];
+}
+
+// The Notes choice for a set on its root: the named one that holds exactly these notes, else Custom.
+constexpr int notesChoiceOf(std::uint16_t set) noexcept {
+    for (std::size_t i = 0; i < kNoteSets.size(); ++i)
+        if (kNoteSets[i] == ((set & 0x0fffu) | 1u))
+            return static_cast<int>(i);
+    return choices::kCustomNotes;
 }
 
 // The fundamental a Harmonics target is built on: Root in Octave (octave choice 0 is octave 1, C1 = 32.7 Hz).
@@ -145,7 +166,7 @@ struct Held {
 
 // A Notes target's pitch classes and the class of its root.
 inline std::uint16_t targetClasses(const Params& p, Held held) noexcept HBA_NONBLOCKING {
-    return held.lowest >= 0 ? held.classes : noteClasses(p.choice(ParamId::notes), p.choice(ParamId::root));
+    return held.lowest >= 0 ? held.classes : rotateClasses(notesSet(p), p.choice(ParamId::root));
 }
 inline int targetRootClass(const Params& p, Held held) noexcept HBA_NONBLOCKING {
     return held.lowest >= 0 ? held.lowest % 12 : p.choice(ParamId::root);

@@ -787,6 +787,56 @@ TEST_CASE("A chord let go a few milliseconds apart stays whole; a note let go un
     CHECK(run(0.2) == kG);
 }
 
+TEST_CASE("A Custom target plays the notes it holds, as a named set with the same notes does", "[engine]") {
+    Stereo in = silence(frames(1.5));
+    addSine(in, 270.0, 0.2);
+    addSine(in, 415.0, 0.1);
+    const Params minor = toward(neutral(), kMinor, kA);
+    Params custom = toward(neutral(), choices::kCustomNotes, kA);
+    custom[ParamId::customNotes] = static_cast<float>(law::kNoteSets[static_cast<std::size_t>(kMinor)]);
+    const auto a = render(minor, in, 0.0);
+    const auto b = render(custom, in, 0.0);
+    CHECK(a.l == b.l);
+    CHECK(a.r == b.r);
+    // Every named set is its own choice again; anything else is Custom, and Custom always holds its root.
+    for (std::size_t i = 0; i < law::kNoteSets.size(); ++i)
+        CHECK(law::notesChoiceOf(law::kNoteSets[i]) == static_cast<int>(i));
+    CHECK(law::notesChoiceOf(0b000000001011) == choices::kCustomNotes);
+    CHECK(law::customSet(2.0f) == 0b11);
+    CHECK(law::customSet(-5.0f) == 1);
+}
+
+TEST_CASE("Setting the target by hand lets go of the chord MIDI Notes kept; keys still down keep theirs", "[engine]") {
+    Params p = toward(neutral(), kMajor, 0);
+    p[ParamId::follow] = 1.0f;
+    Engine e;
+    constexpr int block = 64;
+    e.prepare(kSr, block);
+    Transport tr{kBpm, 0.0, true};
+    std::vector<float> l(block, 0.0f), r(block, 0.0f);
+    const auto run = [&](double seconds) {
+        for (int at = 0; at < frames(seconds); at += block)
+            e.process(p, tr, l.data(), r.data(), block);
+        return e.telemetry();
+    };
+    constexpr unsigned kD = 1u << 2, kFs = 1u << 6, kA9 = 1u << 9;
+    for (const int n : {62, 66, 69})
+        e.noteOn(n);
+    run(0.1);
+    for (const int n : {62, 66, 69})
+        e.noteOff(n);
+    CHECK(run(0.2).classes == (kD | kFs | kA9)); // the chord stays
+    p[ParamId::root] = 7.0f;                     // G major, set by hand
+    const auto set = run(0.1);
+    CHECK(set.lowestHeld == -1);
+    CHECK(set.classes == law::noteClasses(kMajor, 7));
+    // While a key is down, its note is the target whatever is set.
+    e.noteOn(64);
+    run(0.1);
+    p[ParamId::root] = 2.0f;
+    CHECK(run(0.1).classes == (1u << 4));
+}
+
 TEST_CASE("Env routed to Morph moves a note from its attack: the main frame reads Env as the sound comes in",
           "[engine]") {
     // A# against an A major chord, Morph 0.5 with Env sending it to 1 (a route reaches half the range): from the

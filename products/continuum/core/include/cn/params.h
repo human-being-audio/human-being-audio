@@ -42,10 +42,12 @@ namespace choices {
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
 inline constexpr std::array<std::string_view, 3> target{"Notes", "Harmonics", "Sidechain"};
 inline constexpr std::array<std::string_view, 12> root{"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-inline constexpr std::array<std::string_view, 22> notes{
-    "Octaves",    "Fifths",     "Major",      "Minor",       "Sus2",        "Sus4",     "Maj7",     "Min7",
-    "Dom7",       "Min9",       "Maj9",       "Major Scale", "Minor Scale", "Dorian",   "Phrygian", "Lydian",
-    "Mixolydian", "Pent Major", "Pent Minor", "Harm Minor",  "Whole Tone",  "Chromatic"};
+// The named sets, then Custom: the notes the player drew (Custom Notes).
+inline constexpr std::array<std::string_view, 23> notes{
+    "Octaves",    "Fifths",     "Major",      "Minor",       "Sus2",        "Sus4",      "Maj7",     "Min7",
+    "Dom7",       "Min9",       "Maj9",       "Major Scale", "Minor Scale", "Dorian",    "Phrygian", "Lydian",
+    "Mixolydian", "Pent Major", "Pent Minor", "Harm Minor",  "Whole Tone",  "Chromatic", "Custom"};
+inline constexpr int kCustomNotes = static_cast<int>(notes.size()) - 1;
 inline constexpr std::array<std::string_view, 5> octave{"1", "2", "3", "4", "5"};
 inline constexpr std::array<std::string_view, 10> echoTime{"1/16", "1/16.", "1/8T", "1/8", "1/8.",
                                                            "1/4T", "1/4",   "1/4.", "1/2", "1 Bar"};
@@ -129,6 +131,7 @@ enum class ParamId : std::uint8_t {
     // Setup (not automatable, >= 48)
     motion,
     audition,
+    customNotes,
 
     // Motion modulators, kModStride contiguous parameters each in ModField order
     mod1On,
@@ -442,6 +445,10 @@ inline constexpr ParamSpec kFixedRows[]{
     // Setup (not automatable)
     makeCont(ParamId::motion, "motion", "Motion", Section::motion, 0.0f, 1.0f, 1.0f, Unit::percent, 1.0f, false),
     makeChoice(ParamId::audition, "audition", "Audition", Section::output, choices::audition, 0, false),
+    // The pitch classes of a Custom Notes target, bit 0 its root: what dragging the Field's lanes or clicking its keys
+    // makes. A Major triad until then.
+    makeCont(ParamId::customNotes, "customNotes", "Custom Notes", Section::target, 1.0f, 4095.0f, 145.0f, Unit::none,
+             1.0f, false, ModScale::none),
 };
 } // namespace detail
 

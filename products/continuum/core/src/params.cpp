@@ -2,6 +2,7 @@
 #include "cn/params.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 
@@ -34,8 +35,43 @@ std::string_view sectionName(Section section) noexcept {
     return "Output";
 }
 
+namespace {
+// A Custom Notes set as the intervals of its notes from the root.
+constexpr std::array<std::string_view, 12> kIntervals{"1", "b2", "2", "b3", "3", "4", "#4", "5", "b6", "6", "b7", "7"};
+
+std::string intervalsText(float value) {
+    const unsigned set = (static_cast<unsigned>(std::lround(value)) & 0x0fffu) | 1u;
+    std::string out;
+    for (std::size_t i = 0; i < kIntervals.size(); ++i)
+        if ((set >> i) & 1u)
+            out += (out.empty() ? "" : " ") + std::string(kIntervals[i]);
+    return out;
+}
+
+std::optional<float> parseIntervals(std::string_view text) {
+    unsigned set = 1u;
+    std::size_t at = 0;
+    bool any = false;
+    while (at < text.size()) {
+        const std::size_t end = text.find_first_of(" ,", at);
+        const std::string_view word = text.substr(at, end == std::string_view::npos ? text.size() - at : end - at);
+        at = end == std::string_view::npos ? text.size() : end + 1;
+        if (word.empty())
+            continue;
+        const auto it = std::find(kIntervals.begin(), kIntervals.end(), word);
+        if (it == kIntervals.end())
+            return std::nullopt;
+        set |= 1u << static_cast<unsigned>(it - kIntervals.begin());
+        any = true;
+    }
+    return any ? std::optional<float>(static_cast<float>(set)) : std::nullopt;
+}
+} // namespace
+
 std::string formatValue(const ParamSpec& s, float value) {
     const float v = clampParam(s, value);
+    if (s.id == ParamId::customNotes)
+        return intervalsText(v);
     if (s.kind != ParamKind::continuous) {
         const auto idx = static_cast<std::size_t>(
             std::clamp(static_cast<int>(std::lround(v)), 0, static_cast<int>(s.choices.size()) - 1));
@@ -74,6 +110,9 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
         }
         return std::nullopt;
     }
+    if (s.id == ParamId::customNotes)
+        if (const auto set = parseIntervals(text))
+            return set;
     if (isModSpeed(s.id)) {
         const auto speed = hba::dsp::parseLaneSpeed(text);
         if (!speed)

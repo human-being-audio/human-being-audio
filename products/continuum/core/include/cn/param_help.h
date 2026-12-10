@@ -11,7 +11,7 @@
 
 namespace cn {
 
-inline constexpr std::array<hba::core::ParamHelp, 57> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"morph", "Moves each partial from its own pitch toward its target: at 0 nothing moves, at 100% every partial "
               "lands on a tone."},
@@ -32,7 +32,7 @@ inline constexpr std::array<hba::core::ParamHelp, 57> kParamHelp{{
     {"target", "Chooses what the partials move toward: notes you pick or play, one note's harmonic series, or the "
                "sidechain's partials."},
     {"root", "Sets the key of a Notes target and the fundamental of a Harmonics target."},
-    {"notes", "Picks the chord or scale whose notes, in every octave, the partials move toward."},
+    {"notes", "Picks the chord or scale whose notes, in every octave, the partials move toward, or Custom: your own."},
     {"octave", "Sets the octave of the Harmonics fundamental, from C1 (33 Hz) to C5 (523 Hz)."},
     {"odd", "Fades the even harmonics out of a Harmonics target, so the partials gather on the odd ones for a "
             "hollow colour."},
@@ -79,6 +79,7 @@ inline constexpr std::array<hba::core::ParamHelp, 57> kParamHelp{{
     {"motion", "Scales every Motion modulator's depth at once."},
     {"audition", "Plays a built-in loop (bass, break, pad or arp) in place of the input, so a preset can be heard "
                  "without a track."},
+    {"customNotes", "Holds the notes of a Custom target, which dragging the Field's lanes or clicking its keys sets."},
     {"mod{n}Speed", "Reads the modulator's cycle faster or slower in musical steps, from a quarter to four times."},
     {"mod{n}On", "Starts or stops the modulator; stopped, it sends nothing to its routes."},
     {"mod{n}Rate",

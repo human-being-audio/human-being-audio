@@ -19,7 +19,7 @@ struct Section {
 const std::array<Section, 7> kSections{{
     {"Macros", {"macro1", "macro2", "macro3", "macro4", "macro5", "macro6", "macro7", "macro8"}},
     {"Glide", {"morph", "glide", "reach", "focus", "shift", "stretch", "formant", "detune", "hold"}},
-    {"Target", {"target", "root", "notes", "octave", "odd", "follow", "texture"}},
+    {"Target", {"target", "root", "notes", "octave", "odd", "follow", "texture", "customNotes"}},
     {"Stack", {"stack", "voicing", "stackRegister", "spread", "bloom", "strum", "drift", "shade"}},
     {"Echo", {"echo", "echoTime", "feedback", "resolve", "climb", "echoTilt", "pingPong", "duck"}},
     {"Output", {"guard", "guardHz", "tilt", "width", "mix", "outputGain", "limit", "ceiling", "audition"}},

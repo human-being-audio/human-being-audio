@@ -87,7 +87,19 @@ std::string targetLine(const Context& ctx) {
     const int root = choiceOf(ctx, ParamId::root);
     if (target == Target::harmonics)
         return "Harmonics of " + pitchClassText(root) + std::to_string(choiceOf(ctx, ParamId::octave) + 1);
-    return pitchClassText(root) + " " + hba::kit::choiceName(ctx, static_cast<int>(ParamId::notes));
+    return notesLine(ctx);
+}
+
+std::string notesLine(const Context& ctx) {
+    const int root = choiceOf(ctx, ParamId::root);
+    if (choiceOf(ctx, ParamId::notes) < choices::kCustomNotes)
+        return pitchClassText(root) + " " + hba::kit::choiceName(ctx, static_cast<int>(ParamId::notes));
+    const std::uint16_t set = law::customSet(ctx.model.get(ParamId::customNotes));
+    std::string out = "Custom:";
+    for (int step = 0; step < 12; ++step)
+        if (((set >> step) & 1u) != 0u)
+            out += " " + pitchClassText(root + step);
+    return out;
 }
 
 Pictures Pictured::compute(const Params& p, law::Held held, double bendSt, double sr, double bpm,
@@ -281,6 +293,76 @@ void Pictured::refresh() {
     now_ = compute(played, held, static_cast<double>(e.bendSemitones), sr, bpm, &e);
     rest_ = compute(rest, held, static_cast<double>(e.bendSemitones), sr, bpm, &e);
     valid_ = true;
+}
+
+void TargetHand::grab(const Pictures& now) {
+    root_ = ((now.rootClass % 12) + 12) % 12;
+    set_ = static_cast<std::uint16_t>(law::rotateClasses(now.classes, 12 - root_) | 1u);
+}
+
+void TargetHand::write(ParamId id, float value) {
+    auto& m = ctx_.model;
+    if (m.get(id) == value)
+        return;
+    bool begun = false;
+    for (int i = 0; i < opened_; ++i)
+        begun = begun || open_[static_cast<std::size_t>(i)] == id;
+    if (!begun && opened_ < static_cast<int>(open_.size())) {
+        if (opened_ == 0)
+            m.begin(id);
+        else
+            m.beginJoined(id);
+        open_[static_cast<std::size_t>(opened_++)] = id;
+    }
+    m.set(id, value);
+}
+
+void TargetHand::notes(int root, std::uint16_t set) {
+    set = static_cast<std::uint16_t>((set & 0x0fffu) | 1u);
+    write(ParamId::root, static_cast<float>(((root % 12) + 12) % 12));
+    write(ParamId::customNotes, static_cast<float>(set));
+    write(ParamId::notes, static_cast<float>(law::notesChoiceOf(set)));
+}
+
+void TargetHand::fundamental(int midi) {
+    const int note = std::clamp(midi, 24, 83);
+    write(ParamId::root, static_cast<float>(note % 12));
+    write(ParamId::octave, static_cast<float>(note / 12 - 2));
+}
+
+void TargetHand::finish() {
+    for (int i = opened_ - 1; i >= 0; --i)
+        ctx_.model.end(open_[static_cast<std::size_t>(i)]);
+    opened_ = 0;
+}
+
+void TargetHand::toggle(const Pictures& now, int pitchClass) {
+    const int pc = ((pitchClass % 12) + 12) % 12;
+    if (now.target == Target::harmonics) {
+        const int octave = std::clamp(choiceOf(ctx_, ParamId::octave), 0, 4);
+        fundamental(12 * (octave + 2) + pc);
+    } else if (now.target == Target::notes) {
+        grab(now);
+        const int step = ((pc - root_) % 12 + 12) % 12;
+        if (step != 0)
+            notes(root_, static_cast<std::uint16_t>(set_ ^ (1u << static_cast<unsigned>(step))));
+    }
+    finish();
+}
+
+std::string keyNameOf(const Pictures& now, int pitchClass) {
+    const int pc = ((pitchClass % 12) + 12) % 12;
+    const std::string n = pitchClassText(pc);
+    switch (now.target) {
+    case Target::notes:
+        if (pc == now.rootClass)
+            return n + ", the root";
+        return ((now.classes >> pc) & 1u) != 0u ? n + ", in the target. Takes it out" : n + ". Puts it in the target";
+    case Target::harmonics:
+        return pc == now.rootClass ? n + ", the fundamental" : n + ". Makes it the fundamental";
+    default:
+        return n + ". The sidechain sets the target";
+    }
 }
 
 const Pictures& Pictured::now() {

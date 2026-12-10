@@ -115,7 +115,8 @@ struct Engine::Impl {
     int heldCount = 0;
     std::uint16_t latchClasses = 0;
     int latchLowest = -1;
-    double releaseWait = -1.0; // seconds since a note was let go while others stay down; -1 while none is
+    double releaseWait = -1.0;   // seconds since a note was let go while others stay down; -1 while none is
+    std::uint32_t targetSet = 0; // the target as its own settings make it (targetSetOf), last control block
     int lastNote = 60;
     bool noteGate = false;
     double bend = 0.0;
@@ -214,6 +215,7 @@ struct Engine::Impl {
         latchClasses = 0;
         latchLowest = -1;
         releaseWait = -1.0;
+        targetSet = 0;
         noteGate = false;
         sends.fill(0.0);
         sources.fill(0.0);
@@ -354,7 +356,27 @@ struct Engine::Impl {
         echoMover.process(fb.reL, fb.imL, fb.reR, fb.imR, s);
     }
 
+    // The target as its own settings make it, one number that changes whenever one of them does.
+    static std::uint32_t targetSetOf(const Params& p) noexcept HBA_NONBLOCKING {
+        const auto choice = [&p](ParamId id) { return static_cast<std::uint32_t>(std::max(p.choice(id), 0)); };
+        return ((((choice(ParamId::target) * 12u + choice(ParamId::root)) * 32u + choice(ParamId::notes)) * 8u +
+                 choice(ParamId::octave)) *
+                    4096u +
+                law::customSet(p[ParamId::customNotes])) +
+               1u;
+    }
+
     void updateControl(const Params& base) noexcept HBA_NONBLOCKING {
+        // Setting the target by hand (on the Field, its keys, a chooser, the host) lets go of the chord MIDI Notes
+        // kept: what the player sets is what plays, until the next note. Keys still down keep theirs.
+        if (const std::uint32_t set = targetSetOf(base); set != targetSet) {
+            if (targetSet != 0 && heldCount == 0) {
+                latchClasses = 0;
+                latchLowest = -1;
+                releaseWait = -1.0;
+            }
+            targetSet = set;
+        }
         tickClock.freeSec = freeSeconds;
         tickClock.noteSec = noteAgeSeconds;
         tickClock.hostPpq = freePpq;

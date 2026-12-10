@@ -268,3 +268,15 @@ TEST_CASE("A voice is the target's tone nearest its interval, found within the s
     for (const double base : {261.63, 440.0, 1046.5})
         CHECK(law::voiceHz(base, 0.0, scale) == 0.0);
 }
+
+TEST_CASE("Custom Notes reads and is typed as the intervals of its notes from the root", "[core]") {
+    const auto& s = spec(ParamId::customNotes);
+    CHECK(formatValue(s, 145.0f) == "1 3 5");
+    CHECK(formatValue(s, 137.0f) == "1 b3 5");
+    CHECK(parseValueText(s, "1 b3 5 b7") == std::optional<float>(1161.0f));
+    CHECK(parseValueText(s, "b3, 5") == std::optional<float>(137.0f)); // the root is always there
+    CHECK(parseValueText(s, "1 9") == std::nullopt);
+    for (int set = 1; set < 4096; set += 2)
+        CHECK(parseValueText(s, formatValue(s, static_cast<float>(set))) ==
+              std::optional<float>(static_cast<float>(set)));
+}

@@ -61,6 +61,8 @@ std::string pitchClassText(int pitchClass);
 float spectrumAt(const std::array<float, Visuals::kSpectrumBands>& bands, float hz);
 // The target in a few words, as the engine plays it: "A Minor", "Harmonics of C2", "Held: C E G", "Sidechain".
 std::string targetLine(const Context& ctx);
+// A Notes target's set in a few words: "C Major", or a Custom set by its notes from the root, "Custom: D F G A".
+std::string notesLine(const Context& ctx);
 float binsAt(const std::array<float, kSpectrumBins>& bins, float hz);
 
 // Where one input pitch plays: each share of it, at its pitch, with the part of its energy heard there.
@@ -117,6 +119,45 @@ struct Pictures {
     double tilt = 0.0;
     Curve tiltDb{};
 };
+
+// The player's hand on the target, from the Field's lanes and the keys. It starts from the target as it plays (a chord
+// MIDI Notes kept included, which the engine lets go of once the target is set by hand) and writes Root, Notes, Custom
+// Notes and Octave back in one undo step. A set of notes that is a named chord or scale is named; any other is Custom.
+class TargetHand {
+  public:
+    explicit TargetHand(Context& ctx) : ctx_(ctx) {}
+    TargetHand(const TargetHand&) = delete;
+    TargetHand& operator=(const TargetHand&) = delete;
+    ~TargetHand() { finish(); }
+
+    // Remembers the target as it plays now: what a drag starts from.
+    void grab(const Pictures& now);
+    int grabbedRoot() const { return root_; }
+    std::uint16_t grabbedSet() const { return set_; } // bit 0 the root
+
+    // A Notes target of `set` (bit 0 the root) on `root`; a Harmonics target's fundamental at MIDI note `midi`
+    // (kept between C1 and B5, Octave's range).
+    void notes(int root, std::uint16_t set);
+    void fundamental(int midi);
+    // Ends the undo step, if anything moved.
+    void finish();
+
+    // A click on a key: puts the note into a Notes target or takes it out (never its root), or makes it a Harmonics
+    // target's fundamental note. One undo step.
+    void toggle(const Pictures& now, int pitchClass);
+
+  private:
+    void write(ParamId id, float value);
+
+    Context& ctx_;
+    std::array<ParamId, 4> open_{};
+    int opened_ = 0;
+    int root_ = 0;
+    std::uint16_t set_ = 1;
+};
+
+// A key of a keyboard of the target, by pitch class: what it is and what a click on it does (TargetHand::toggle).
+std::string keyNameOf(const Pictures& now, int pitchClass);
 
 // The pictures as set and as played, worked out again only when something they draw changes.
 class Pictured {
