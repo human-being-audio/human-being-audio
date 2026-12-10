@@ -48,11 +48,13 @@ BASE = {
     "delayMix": 0.0, "delayDiv": "1/8D", "delayFeedback": 0.4, "delayTone": 0.45,
     "roomMix": 0.0, "roomSize": 0.55, "roomShimmer": 0.0, "roomDamp": 0.4,
     "spread": 0.3, "drift": 0.1, "velToAmp": 0.6, "outputGain": 0.0,
-    "motion": 1.0, "mod1Speed": 1.0, "mod2Speed": 1.0, "mod5Speed": 1.0, "mod6Speed": 1.0,
-    "startRnd": 0.0, "velToFilt": 0.25, "velToStart": 0.0,
+    "timeMode": "Varispeed", "timeSpeed": 1.0, "timeGrain": 60.0, "timeSmooth": 0.7,
+    "motion": 1.0, "mod1Speed": 1.0, "mod2Speed": 1.0, "startRnd": 0.0,
     "voiceMode": "Poly", "glideMode": "Legato", "glideMs": 15.0, "bendRange": "±2 st", "octave": 0.0,
     "subOctave": "-1 oct", "zeroLock": True, "scanMode": "Smooth", "delayPingPong": True, "limit": True,
-    "ceiling": -0.5, "mod3Speed": 1.0, "mod4Speed": 1.0,
+    "ceiling": -0.5, "mod3Speed": 1.0, "mod4Speed": 1.0, "mod5Speed": 1.0, "mod6Speed": 1.0,
+    "velToFilt": 0.25, "velToStart": 0.0, "timeFit": "Off", "sliceTrigger": "Gate", "sliceChoke": False,
+    "endFade": 4.0,
     **{key: value for n in range(1, 7) for key, value in motion_defaults(n).items()},
 }
 
@@ -88,7 +90,8 @@ LEVELS: dict[str, float] = {
     "Pixel Reed": 2.2, "Frost Bells": -1.6, "Anvil Hit": -1.6, "Garage Chop": 4.3, "Glass Pluck": 3.8,
     "Notch Pluck": 5.4, "Wood Mallet": 8.4, "Crystal Ping": 3.1, "Rubber Pluck": -4.1, "Frozen Choir": -4.1,
     "Ice Cathedral": -4.1, "Broken Radio": -6.1, "Dust Grains": -4.6, "Rust Rain": 7.7, "Stepped Prism": -6.4,
-    "Reverse Ghost": -4.8, "Abyss Drone": -7.0,
+    "Reverse Ghost": -4.8, "Abyss Drone": -7.0, "Glacier Stretch": -1.0, "Halftime Roller": -0.8,
+    "Machine Stretch": -1.0,
 }
 
 
@@ -190,6 +193,7 @@ preset("Juke Stutter", "Breaks", {
 preset("Halftime Dust", "Breaks", {
     **SLICE, "source": "Jungle Break", "tune": -5.0, "dacClock": 11025.0, "bits": 10.0, "muLaw": True,
     "recon": "Warm 12 dB", "zModel": "Liquid LP-HP", "zFreq": 0.6, "roomMix": 0.12,
+    "timeMode": "Beats", "timeSpeed": 0.5, "timeSmooth": 0.85, "sliceTrigger": "One Shot", "sliceChoke": True,
 })
 preset("Dub Break", "Breaks", {
     **SLICE, "source": "Jungle Break", "dacClock": 24000.0, "bits": 14.0, "zFreq": 0.7,
@@ -388,6 +392,26 @@ preset("Abyss Drone", "Textures", {
     **PAD, "source": "Dark Reese", "start": 0.6, "zFreq": 0.45, "ampAttack": 1500.0,
     "subLevel": 0.3, "subOctave": "0 oct", "roomShimmer": 0.2, **lfo(1, "8 bars"),
 }, [("LFO 1", "zFreq", 0.3)])
+
+preset("Glacier Stretch", "Textures", {
+    "source": "Tape Choir", "timeMode": "Stretch", "timeSpeed": 0.08, "timeGrain": 140.0, "timeSmooth": 1.0,
+    "start": 0.25, "loopLength": 0.6, "loopXfade": 0.4, "ampAttack": 900.0, "ampRelease": 2500.0,
+    "chorusMix": 0.25, "roomMix": 0.4, "roomSize": 0.85, "spread": 0.6, "drift": 0.15, **lfo(1, "8 bars"),
+}, [("LFO 1", "timeSpeed", 0.15)])
+
+
+# ---- Time: the whole break on one key fitted to four bars of the tempo, and a sound stretched to a still texture --
+preset("Halftime Roller", "Loops", {
+    "source": "Jungle Break", "timeMode": "Beats", "timeFit": "4 bars", "timeSmooth": 0.75, "loopXfade": 0.0,
+    "ampAttack": 0.5, "ampRelease": 80.0, "velToAmp": 0.3, "zKeytrack": 0.0, "zFreq": 0.8, "dacClock": 26040.0,
+    "bits": 12.0, "preamp": 0.3, "spread": 0.0, "drift": 0.0, "roomMix": 0.08, "voiceMode": "Mono",
+}, [("Wheel", "timeSpeed", -0.25)])
+# The 90s sampler's stretch: short grains spliced with almost no crossfade, so the loop rings at the grain's rate.
+preset("Machine Stretch", "Loops", {
+    "source": "Industrial Loop", "timeMode": "Stretch", "timeFit": "2 bars", "timeGrain": 35.0, "timeSmooth": 0.1,
+    "loopXfade": 0.0, "ampAttack": 0.5, "ampRelease": 80.0, "velToAmp": 0.3, "zKeytrack": 0.0, "zFreq": 0.8,
+    "dacClock": 26040.0, "bits": 12.0, "preamp": 0.3, "spread": 0.0, "drift": 0.0, "voiceMode": "Mono",
+})
 
 
 def stem(index: int, name: str) -> str:

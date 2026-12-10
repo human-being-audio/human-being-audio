@@ -306,7 +306,7 @@ TEST_CASE("Vernier's library files every factory category in the order the bank 
     REQUIRE(bank.size() == static_cast<std::size_t>(p.getNumPrograms()));
     // Each category once and together: a category the library does not know would sort apart from its own.
     CHECK(firstSeen(library) == firstSeen(bank));
-    CHECK(firstSeen(library).size() == 8);
+    CHECK(firstSeen(library).size() == 9);
 }
 
 TEST_CASE("Vernier HostPrograms, Undo/Redo, A/B, and state-load reset/defaults work end to end", "[plugin][programs]") {

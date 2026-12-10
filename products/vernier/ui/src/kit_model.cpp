@@ -70,6 +70,8 @@ std::string_view groupOf(ParamId id) {
     switch (spec(id).section) {
     case Section::source:
         return "Source";
+    case Section::time:
+        return "Time";
     case Section::dac:
         return "Converter";
     case Section::filter:
@@ -293,7 +295,7 @@ std::optional<float> Model::moved(int param, float base, float sum) const {
 std::string_view Model::destGroup(int param) const { return groupOf(static_cast<ParamId>(param)); }
 
 std::vector<std::string> Model::destGroupOrder() const {
-    return {"Source", "Converter", "Filter", "Envelopes", "Space", "Voicing", "Motion"};
+    return {"Source", "Time", "Converter", "Filter", "Envelopes", "Space", "Voicing", "Motion"};
 }
 
 hba::kit::Route Model::route(int slot) const {

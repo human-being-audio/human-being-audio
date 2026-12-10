@@ -1775,6 +1775,10 @@
         ]
       },
       {
+        "category": "Loops",
+        "presets": ["Halftime Roller", "Machine Stretch"]
+      },
+      {
         "category": "Pads",
         "presets": [
           "Bowed Haze",
@@ -1807,6 +1811,7 @@
           "Broken Radio",
           "Dust Grains",
           "Frozen Choir",
+          "Glacier Stretch",
           "Ice Cathedral",
           "Reverse Ghost",
           "Rust Rain",
@@ -1815,6 +1820,6 @@
       }
     ],
     "kind": "presets",
-    "total": 57
+    "total": 60
   }
 }

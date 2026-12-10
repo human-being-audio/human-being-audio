@@ -21,7 +21,9 @@ inline constexpr int kScanFrames = 64;
 inline constexpr int kScanFrameLength = 1024;
 inline constexpr int kScanMips = 8;   // frames of 1024 .. 8 samples
 inline constexpr int kSampleMips = 4; // full rate .. an eighth
-inline constexpr int kOverviewPoints = 512;
+inline constexpr int kOverviewPoints = 2048;
+// Beats mode keeps the attacks at up to this many transients a source.
+inline constexpr int kMaxOnsets = 64;
 // The longest sample the player can load, in seconds at its own rate.
 inline constexpr double kMaxImportSeconds = 30.0;
 
@@ -37,6 +39,8 @@ struct SampleData {
     int frames = 0;                           // 0 for a sample, kScanFrames for a scan table
     std::array<int, kMaxSlices + 1> slices{}; // slice starts at mip 0, then the end
     int sliceCount = 0;
+    std::array<int, kMaxOnsets> onsets{}; // transients at mip 0, sorted, the first after 0
+    int onsetCount = 0;
     // Min and max of each of kOverviewPoints stretches, for the editor's picture of the whole source.
     std::array<float, kOverviewPoints> overviewMin{};
     std::array<float, kOverviewPoints> overviewMax{};
@@ -52,6 +56,13 @@ struct SampleData {
     }
     int sliceEnd(int i) const noexcept VN_NONBLOCKING {
         return sliceCount <= 0 ? length : slices[static_cast<std::size_t>(std::clamp(i, 0, sliceCount - 1) + 1)];
+    }
+    // The index of the first transient after `pos` (onsetCount when there is none).
+    int onsetAfter(double pos) const noexcept VN_NONBLOCKING {
+        const auto* first = onsets.data();
+        const auto* last = first + std::clamp(onsetCount, 0, kMaxOnsets);
+        return static_cast<int>(
+            std::upper_bound(first, last, pos, [](double p, int at) { return p < static_cast<double>(at); }) - first);
     }
 };
 
@@ -76,6 +87,9 @@ double detectPitch(std::span<const float> mono, double rate);
 
 // Up to `maxSlices` slice starts on the clearest onsets (always including 0), sorted.
 std::vector<int> detectSlices(std::span<const float> mono, double rate, int maxSlices);
+
+// Fills a source's transients from its mip 0: detectSlices' onsets, less the start.
+void buildOnsets(SampleData& data);
 
 // Fills a source's overview from its mip 0.
 void buildOverview(SampleData& data);

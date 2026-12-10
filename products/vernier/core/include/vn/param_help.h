@@ -8,7 +8,7 @@
 
 namespace vn {
 
-inline constexpr std::array<hba::core::ParamHelp, 157> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 165> kParamHelp{{
     {"macro1", "Moves everything Macro 1 is routed to; the preset names what it does."},
     {"macro2", "Moves everything Macro 2 is routed to; the preset names what it does."},
     {"macro3", "Moves everything Macro 3 is routed to; the preset names what it does."},
@@ -27,7 +27,17 @@ inline constexpr std::array<hba::core::ParamHelp, 157> kParamHelp{{
     {"loopXfade",
      "Blends the window's end into its start so the loop seam is smooth; a scan table's frames need none."},
     {"direction", "Plays the window forward, reversed, back and forth, stepping through the source, or once."},
-    {"freeze", "Loops a grain of up to 40 ms at Start, so moving Start scrubs through the source."},
+    {"freeze", "Holds the source at Start: a 40 ms loop under Varispeed, still grains under Stretch and Beats."},
+    {"timeMode", "Varispeed moves pitch with speed like tape; Stretch and Beats keep the key's pitch, Beats each hit."},
+    {"timeSpeed",
+     "How fast the source plays through: 50% lasts twice as long, 0% holds still under Stretch and Beats."},
+    {"timeGrain", "How long each grain of Stretch and Beats is: short for clear hits, long for smooth tones."},
+    {"timeSmooth",
+     "From the sampler's cyclic splice at 0% to aligned, seamless grains; in Beats, how hits' tails fill."},
+    {"timeFit", "Plays the whole source in this many beats or bars at the host's tempo, before Speed."},
+    {"sliceTrigger", "Gate plays a slice while its key is held; One Shot plays the whole slice once."},
+    {"sliceChoke", "A new slice cuts the ones still sounding, as one voice of a drum machine does."},
+    {"endFade", "How long a window played once fades into its end, so a slice never stops mid-sound."},
     {"tune", "Transposes the source in semitones."},
     {"dacClock", "The converter's sample rate: lower clocks alias and lose the top end like an old sampler."},
     {"interp", "How the converter reads between samples: held steps, straight lines, a smooth curve, or a clean sinc."},

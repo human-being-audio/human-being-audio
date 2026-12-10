@@ -14,13 +14,13 @@ const manual: ProductManual = {
     "Drag across the waveform to move Start, and up and down to sweep the converter's Clock. Drag the left jaw to move Start while the window's end stays put, drag the right jaw or turn the mouse wheel to set Loop Length. Hold Shift for fine moves; double-click to reset Start and Loop Length.",
     "Drop a WAV, AIFF or FLAC anywhere on the editor, or press LOAD. Vernier reads up to its first 30 seconds as mono, detects its pitch, places up to 16 slices on its transients and keeps the sample inside your session.",
     "Click the play-mode chip (or the Source station's PLAY MODE) to switch between Chromatic, Wavescan, Slice and Loop Synth. In Slice mode the slices appear as pills along the top of the waveform and play from C4 up.",
-    "Press WAV to render the current sound, then drag it onto your DAW's timeline. Open the preset library from the top bar for the 57 factory presets, each with eight macros written for its own sound.",
+    "Press WAV to render the current sound, then drag it onto your DAW's timeline. Open the preset library from the top bar for the 60 factory presets, each with eight macros written for its own sound.",
   ],
   layout: [
     "Vernier follows the studio layout: top bar, stage, deck and the macro bar. The top bar holds Vernier's mark (click for About), the preset name and its library, the CPU figure, Mutate and its amount, A/B compare, Undo/Redo and the output meter with the limiter's gain reduction. Vernier opens at 1280 × 800, scaled to fit smaller screens.",
     "The caliper fills the left of the stage: the source's whole waveform (or, in Wavescan, a scan table's frames in depth with the one Start picks lit in front), the loop window between its jaws with the vernier slider's tenths engraved beneath, the crossfade drawn where it plays, a playhead for each sounding voice and, in Slice mode, a pill for each slice. Its header names the source and how it plays on the left and the converter's clock, bits, interpolation and output filter on the right; its foot holds PLAY, HOLD, the audition chord, the play mode, LOAD and the WAV drag-out.",
     "On the right of the stage sit three cards. Z-Plane draws the filter's poles and zeros on a polar map (frequency around the circle, low on the right; sharper nearer the rim) beside its response over the live spectrum, with a handle for Frequency across and Morph up. Converter draws each tick held and quantised as stairs and the output filter's line through them, and is a pad for Clock across and Bits up. Voices shows the output's stereo field, the twelve voices with the notes they play, and the stereo correlation.",
-    "Below the stage, six station tabs (Source, Converter, Filter, Envelopes, Space, Voicing) open their deck pages, and the source strip beside them holds L1 to L4, F1, F2, FEnv, Vel, Key, Whl, AT, Sld and Matrix: drag a source onto any control to route it, or click it to open its page.",
+    "Below the stage, seven station tabs (Source, Time, Converter, Filter, Envelopes, Space, Voicing) open their deck pages, and the source strip beside them holds L1 to L4, F1, F2, FEnv, Vel, Key, Whl, AT, Sld and Matrix: drag a source onto any control to route it, or click it to open its page.",
   ],
   pages: [
     {
@@ -36,10 +36,20 @@ const manual: ProductManual = {
       title: "Source and the loop window",
       body: [
         "SOURCE picks one of twelve scan tables (Formant Choir, Spectral Metal, Brass Sweep, Bell Glass, Hollow Reed, Dark Reese, Acid Harmonic, Digital Organ, Bowed Formant, Crystal Pad, Sub Fold, Synth String), one of twelve samples (Minor 9 Stab, Tine Dub Chord, Jungle Break, Dusty Pad, Reese Sub, Vocal Chop, FM Metal Hit, Rave Whirl, Garage Organ, Industrial Loop, Glass Bells, Tape Choir) or User Sample, the file you loaded.",
-        "PLAY MODE sets how a voice reads it. Chromatic plays from Start, loops the window and pitches the source from its root. Wavescan reads one of a scan table's 64 single-cycle frames at a time, with Start choosing the frame and SCAN gliding smoothly between frames or stepping. Slice gives each key from C4 (MIDI 60) up the next slice, played once. Loop Synth repeats the window at the note's frequency, so the window becomes the waveform.",
+        "PLAY MODE sets how a voice reads it. Chromatic plays from Start, loops the window and pitches the source from its root. Wavescan reads one of a scan table's 64 single-cycle frames at a time, with Start choosing the frame and SCAN gliding smoothly between frames or stepping. Slice gives each key from C4 (MIDI 60) up the next slice, and the keys above the last slice start the slices again. Loop Synth repeats the window at the note's frequency, so the window becomes the waveform.",
         "The centre of the page draws the loop seam as a voice plays it: the window's end running into its start, sample by sample, with the crossfade's two signals beside the one you hear. Drag either end to trim it; Zero lock moves both ends to the nearest zero crossings so short loops do not click. Start, Loop Length, Crossfade, Tune, Start Random and Vel → Start sit on the right.",
       ],
       sections: ["Source"],
+    },
+    {
+      title: "Time",
+      body: [
+        "TIME sets how the window plays in time, in Chromatic and Slice modes. Varispeed is tape: SPEED plays it faster or slower and the pitch follows, as a turntable does. Stretch keeps the key's pitch at any Speed: grains GRAIN long, each read at the key's pitch, are laid along a time head that moves through the window at Speed, and each is moved by up to 12 ms to where it lines up with the one before, so the joins do not comb. Beats is for drums: at each transient the whole hit plays as it was recorded, and the gap until the next is filled by looping the end of the hit.",
+        "SMOOTH sets how the grains join. At 0% Stretch splices short grains with almost no crossfade, the metallic, ringing time-stretch of the 1990s samplers; at 100% they overlap by half and line up over the widest search. In Beats it sets the tail: none at 0% (gated chops), faded between, held to the next hit at 100%. FIT TO THE TEMPO sets Speed so that the whole source lasts from 1 beat to 16 bars at the host's tempo, and Speed then scales that (200% plays it in half the beats).",
+        "Speed is smoothed, so it can be automated, ridden from a macro or modulated per voice without clicks; at 0% time stands still, and Freeze under Stretch or Beats holds the grains where the window starts. END FADE is how long a sound played once (the One Shot direction, or a One Shot slice) fades into its end, so it never stops mid-wave. SLICE KEYS plays a slice while its key is held (Gate) or whole (One Shot), and Choke cuts the slice before when the next one starts.",
+        "The picture is a time map: time out across, to four times the window's length, and the window up. Varispeed is the time head alone; Stretch draws its grains along the head, each reading at the key's pitch; Beats draws each hit from its transient, marked in amber on the left, and its tail looping the end of the hit. While a note sounds, the white line is where its head reads and the dots on the right are its grains. Drag the handle to tilt the head, which sets Speed.",
+      ],
+      sections: ["Time"],
     },
     {
       title: "Converter",
@@ -85,7 +95,7 @@ const manual: ProductManual = {
       title: "Motion and the matrix",
       body: [
         "Six modulators run beside the voices: four LFOs (L1 to L4), one for the whole instrument, and two function generators (F1 and F2), one per voice and restarted by its note. Each plays Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, a Custom curve you draw, Drift or an ADSR, in Sync, Retrig, Envelope, Free or Free R mode, and can follow another modulator's clock at a ratio. F1 starts as a drawn strike that loops while the note is held, F2 as four held steps.",
-        "The 32-slot matrix routes L1 to L4, F1, F2, the amp and filter envelopes, Key, Velocity, Bend, Wheel, Slide, Pressure, Voice Rnd and the eight macros to any continuous control, each route with its own response curve and an optional via source that scales it. Motion scales everything the LFOs and function generators send at once, and LFO 1, LFO 2, Func 1 and Func 2 Speed are automatable.",
+        "The 32-slot matrix routes L1 to L4, F1, F2, the amp and filter envelopes, Key, Velocity, Bend, Wheel, Slide, Pressure, Voice Rnd and the eight macros to any continuous control, each route with its own response curve and an optional via source that scales it. Motion scales everything the LFOs and function generators send at once, and LFO 1 and LFO 2 Speed are automatable.",
       ],
       sections: [
         "Motion",
@@ -109,7 +119,11 @@ const manual: ProductManual = {
     loopLength:
       "Drag the caliper's right jaw, or turn the mouse wheel over it.",
     freeze:
-      "The held window is 40 ms long, or shorter when Loop Length is shorter.",
+      "Under Varispeed the held window is 40 ms long, or shorter when Loop Length is shorter; under Stretch and Beats the window stays and the grains hold where it starts.",
+    timeSpeed:
+      "Drag the time map's handle on the Time page to tilt the time head.",
+    timeMode:
+      "Acts in Chromatic and Slice modes; Wavescan and Loop Synth play at the key's pitch.",
     zeroLock: "On by default.",
     dacClock:
       "Drag up and down on the caliper, or across the Converter card and page, to sweep it.",
@@ -121,7 +135,7 @@ const manual: ProductManual = {
     quality: "Presets leave it as it is.",
     touchPlay: "Presets leave it as it is.",
     "mod{n}Speed":
-      "LFO 1, LFO 2, Func 1 and Func 2 Speed are host-automatable; LFO 3 and LFO 4 Speed stay inside the plug-in.",
+      "LFO 1 and LFO 2 Speed are host-automatable; LFO 3, LFO 4, Func 1 and Func 2 Speed stay inside the plug-in, where the matrix and macros still move them.",
   },
 };
 

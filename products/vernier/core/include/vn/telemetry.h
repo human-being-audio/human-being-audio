@@ -6,6 +6,7 @@
 
 #include "vn/modulation.h"
 #include "vn/params.h"
+#include "vn/stretch_law.h"
 
 #include <hba/dsp/lane_math.h>
 
@@ -28,6 +29,7 @@ struct VoiceTelemetry {
     float windowEnd = 1.0f;
     float frame = 0.0f; // Wavescan: the frame it plays (0..1)
     int slice = -1;     // Slice: the slice it plays
+    int source = 0;     // the source it reads (a voice keeps its own when the source changes under it)
 };
 
 struct TelemetrySnapshot {
@@ -58,6 +60,13 @@ struct TelemetrySnapshot {
     std::uint32_t userGeneration = 0; // changes when a new sample is loaded
 
     std::array<VoiceTelemetry, kMaxVoices> voices{};
+    // The newest voice: the slice it plays (-1 when none sounds, or not in Slice mode) and, in Stretch and Beats,
+    // its grains: where each reads, as a fraction of the source (-1 when the slot is free), and its window's level.
+    float bpm = 120.0f; // the tempo the engine plays to (the host's, else 120)
+    int leadVoice = -1;
+    int leadSlice = -1;
+    std::array<float, stretch::kGrainSlots> grainAt{};
+    std::array<float, stretch::kGrainSlots> grainLevel{};
     // The lead voice's converter: each tick as held (stairs) and after the output filter, at the voices' rate.
     std::array<float, kTelemetryDacPts> dacSteps{};
     std::array<float, kTelemetryDacPts> dacSmooth{};

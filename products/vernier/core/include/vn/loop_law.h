@@ -72,12 +72,15 @@ inline double nearestRisingZero(const std::vector<float>& d, double c, int radiu
     return c;
 }
 
-// The window's ends moved onto rising zeros (Zero Lock), as far as an eighth of the window each.
-inline Window zeroLocked(const SampleData& s, Window w) noexcept VN_NONBLOCKING {
+// The window's ends moved onto rising zeros (Zero Lock), as far as an eighth of the window each, never out of
+// `region` (in Slice mode a key's slice, so a locked end never reaches into the next slice's hit). An end on the
+// region's own edge stays: that is where the sound or its slice starts, and moving it would cut into the attack.
+inline Window zeroLocked(const SampleData& s, Window w, Window region) noexcept VN_NONBLOCKING {
     if (w.b - w.a <= kZeroLockMinWindow || s.mips[0].empty())
         return w;
     const int radius = std::clamp(static_cast<int>((w.b - w.a) * 0.125), 4, 256);
-    const Window snapped{nearestRisingZero(s.mips[0], w.a, radius), nearestRisingZero(s.mips[0], w.b, radius)};
+    const Window snapped{w.a <= region.a ? region.a : std::max(region.a, nearestRisingZero(s.mips[0], w.a, radius)),
+                         w.b >= region.b ? region.b : std::min(region.b, nearestRisingZero(s.mips[0], w.b, radius))};
     return snapped.b - snapped.a < kMinLoop ? w : snapped;
 }
 

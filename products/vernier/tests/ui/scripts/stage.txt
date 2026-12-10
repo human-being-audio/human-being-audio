@@ -62,30 +62,49 @@ up 880 760
 tick 6
 focus 1
 tick 12
-shot vn-deck-converter.png
+shot vn-deck-time.png
+# Stretch at half speed, then Beats on the break: grains along the head, hits on the transients.
+param timeMode 1
+param timeSpeed 0.5
+tick 12
+shot vn-deck-time-stretch.png
+param source 14
+param start 0
+param loopLength 1
+param timeMode 2
+tick 12
+shot vn-deck-time-beats.png
+param timeMode 0
+param timeSpeed 1
+param source 12
+param start 0.4
+param loopLength 0.5
 focus 2
 tick 12
-shot vn-deck-filter.png
+shot vn-deck-converter.png
 focus 3
 tick 12
-shot vn-deck-envelopes.png
+shot vn-deck-filter.png
 focus 4
 tick 12
-shot vn-deck-space.png
+shot vn-deck-envelopes.png
 focus 5
 tick 12
+shot vn-deck-space.png
+focus 6
+tick 12
 shot vn-deck-voicing.png
-focus 6 0
+focus 7 0
 tick 12
 shot vn-deck-lfo1.png
-focus 6 4
+focus 7 4
 tick 12
-focus 6 6
+focus 7 6
 tick 12
 shot vn-deck-matrix.png
-focus 6 7
+focus 7 7
 tick 12
-focus 7
+focus 8
 tick 12
 shot vn-deck-library.png
 note off

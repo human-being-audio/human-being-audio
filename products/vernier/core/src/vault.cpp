@@ -5,9 +5,11 @@
 #include "vn/sample.h"
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/stft.h>
 #include <hba/dsp/svf.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -424,6 +426,7 @@ std::shared_ptr<SampleData> makeSample(const std::string& name, double seconds, 
     normalizePeak(data, 0.891);
     buildSampleMips(*s);
     equalSlices(*s, slices);
+    buildOnsets(*s);
     buildOverview(*s);
     return s;
 }
@@ -728,6 +731,14 @@ std::vector<std::shared_ptr<const SampleData>> buildSamples() {
 
 } // namespace
 
+void buildOnsets(SampleData& data) {
+    const auto starts = detectSlices(data.mips[0], data.rate, kMaxOnsets + 1);
+    data.onsetCount = 0;
+    for (int at : starts)
+        if (at > 0 && data.onsetCount < kMaxOnsets)
+            data.onsets[static_cast<std::size_t>(data.onsetCount++)] = at;
+}
+
 void buildOverview(SampleData& data) {
     const auto& src = data.mips[0];
     const int n = static_cast<int>(src.size());
@@ -831,31 +842,95 @@ std::vector<int> detectSlices(std::span<const float> mono, double rate, int maxS
     std::vector<int> starts{0};
     if (n < 4096 || maxSlices <= 1)
         return starts;
+    // The onset strength is the log-magnitude spectral flux (Dixon, "Onset Detection Revisited", 2006; librosa's
+    // onset_strength): how much each bin rose since the frame before, summed. A hit rises across the spectrum even
+    // over a kick's ringing low end, where the level alone barely moves.
+    constexpr int kSize = 1024;
     constexpr int kHop = 256;
-    constexpr int kWin = 512;
-    std::vector<double> energyDb;
-    for (int s = 0; s + kWin < n; s += kHop) {
+    hba::dsp::RealFft<kSize> fft;
+    fft.prepare(kSize);
+    std::array<float, kSize> re{}, im{}, window{};
+    for (int i = 0; i < kSize; ++i)
+        window[static_cast<std::size_t>(i)] =
+            static_cast<float>(0.5 - 0.5 * std::cos(kTwoPi * static_cast<double>(i) / kSize));
+    const int bins = std::min(kSize / 2, static_cast<int>(16000.0 / rate * kSize));
+    std::vector<float> prev(static_cast<std::size_t>(bins), 0.0f), now(prev.size());
+    std::vector<double> flux, levelDb;
+    for (int at = -kSize / 2; at + kSize / 2 < n; at += kHop) {
         double e = 0.0;
-        for (int i = 0; i < kWin; ++i)
-            e += static_cast<double>(mono[static_cast<std::size_t>(s + i)]) * mono[static_cast<std::size_t>(s + i)];
-        energyDb.push_back(10.0 * std::log10(e / kWin + 1.0e-10));
+        for (int i = 0; i < kSize; ++i) {
+            const int j = at + i;
+            const float x = j >= 0 && j < n ? mono[static_cast<std::size_t>(j)] : 0.0f;
+            re[static_cast<std::size_t>(i)] = x * window[static_cast<std::size_t>(i)];
+            im[static_cast<std::size_t>(i)] = 0.0f;
+            e += static_cast<double>(x) * x;
+        }
+        fft.transformComplex(re.data(), im.data(), false);
+        double f = 0.0;
+        for (int k = 1; k < bins; ++k) {
+            const auto kk = static_cast<std::size_t>(k);
+            now[kk] = std::log1p(100.0f * std::hypot(re[kk], im[kk]));
+            f += std::max(0.0f, now[kk] - prev[kk]);
+        }
+        flux.push_back(levelDb.empty() ? 0.0 : f / static_cast<double>(bins));
+        levelDb.push_back(10.0 * std::log10(e / kSize + 1.0e-10));
+        std::swap(prev, now);
     }
+    // Peak picking as librosa's peak_pick: the highest within 30 ms either side, above the mean of the 100 ms
+    // around it by a fixed share of the strongest.
+    const int frames = static_cast<int>(flux.size());
+    const double top = *std::max_element(flux.begin(), flux.end());
+    if (!(top > 0.0))
+        return starts;
+    const int nearFrames = std::max(1, static_cast<int>(0.03 * rate / kHop));
+    const int meanFrames = std::max(2, static_cast<int>(0.1 * rate / kHop));
     struct Onset {
         int at;
         double strength;
     };
     std::vector<Onset> onsets;
-    const int frames = static_cast<int>(energyDb.size());
-    for (int f = 8; f < frames - 1; ++f) {
+    for (int t = 1; t < frames; ++t) {
+        const double f = flux[static_cast<std::size_t>(t)];
+        bool peak = true;
+        for (int j = std::max(0, t - nearFrames); j <= std::min(frames - 1, t + nearFrames) && peak; ++j)
+            peak = j == t || flux[static_cast<std::size_t>(j)] < f || (j > t && flux[static_cast<std::size_t>(j)] <= f);
+        if (!peak || levelDb[static_cast<std::size_t>(t)] < -50.0)
+            continue;
         double mean = 0.0;
-        for (int j = f - 8; j < f; ++j)
-            mean += energyDb[static_cast<std::size_t>(j)];
-        mean /= 8.0;
-        const double rise = energyDb[static_cast<std::size_t>(f)] - mean;
-        const bool peak = rise > energyDb[static_cast<std::size_t>(f - 1)] - mean &&
-                          rise >= energyDb[static_cast<std::size_t>(f + 1)] - mean;
-        if (peak && rise > 6.0 && energyDb[static_cast<std::size_t>(f)] > -50.0)
-            onsets.push_back({f * kHop, rise});
+        const int a = std::max(0, t - meanFrames), b = std::min(frames - 1, t + meanFrames);
+        for (int j = a; j <= b; ++j)
+            mean += flux[static_cast<std::size_t>(j)];
+        mean /= static_cast<double>(b - a + 1);
+        if (f < mean + 0.07 * top)
+            continue;
+        // Frame t is centred at t·hop. The hit starts where its attack does: walking back from the loudest
+        // 2 ms of the first difference (the high end, which a kick's low wave does not hide) to the last point
+        // still above a tenth of it.
+        const int centre = t * kHop;
+        const auto hf = [&](int c) {
+            double e = 0.0;
+            for (int i = c; i < c + 64; ++i) {
+                const double d = static_cast<double>(mono[static_cast<std::size_t>(i)]) -
+                                 static_cast<double>(mono[static_cast<std::size_t>(i - 1)]);
+                e += d * d;
+            }
+            return e;
+        };
+        const int lo = std::max(1, centre - kSize / 2 - kHop), hi = std::min(n - 64, centre + kSize / 4);
+        if (hi <= lo)
+            continue;
+        int best = lo;
+        double loudest = -1.0;
+        for (int c = lo; c <= hi; c += 16) {
+            const double e = hf(c);
+            if (e > loudest) {
+                loudest = e;
+                best = c;
+            }
+        }
+        while (best - 16 >= lo && hf(best - 16) >= 0.1 * loudest)
+            best -= 16;
+        onsets.push_back({best, f - mean});
     }
     std::sort(onsets.begin(), onsets.end(), [](const Onset& a, const Onset& b) { return a.strength > b.strength; });
     const int minGap = static_cast<int>(0.06 * rate);
@@ -913,6 +988,7 @@ std::shared_ptr<SampleData> buildUserSample(std::span<const float> mono, double 
     for (int i = 0; i < s->sliceCount; ++i)
         s->slices[static_cast<std::size_t>(i)] = starts[static_cast<std::size_t>(i)];
     s->slices[static_cast<std::size_t>(s->sliceCount)] = s->length;
+    buildOnsets(*s);
     buildOverview(*s);
     if (report) {
         report->detectedHz = hz;

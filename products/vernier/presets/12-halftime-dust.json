@@ -60,14 +60,14 @@
         "drift": 0.0,
         "velToAmp": 0.45,
         "outputGain": -1.4,
+        "timeMode": "Beats",
+        "timeSpeed": 0.5,
+        "timeGrain": 60.0,
+        "timeSmooth": 0.85,
         "motion": 1.0,
         "mod1Speed": 1.0,
         "mod2Speed": 1.0,
-        "mod5Speed": 1.0,
-        "mod6Speed": 1.0,
         "startRnd": 0.0,
-        "velToFilt": 0.0,
-        "velToStart": 0.0,
         "voiceMode": "Poly",
         "glideMode": "Legato",
         "glideMs": 15.0,
@@ -81,6 +81,14 @@
         "ceiling": -0.5,
         "mod3Speed": 1.0,
         "mod4Speed": 1.0,
+        "mod5Speed": 1.0,
+        "mod6Speed": 1.0,
+        "velToFilt": 0.0,
+        "velToStart": 0.0,
+        "timeFit": "Off",
+        "sliceTrigger": "One Shot",
+        "sliceChoke": true,
+        "endFade": 4.0,
         "mod1On": true,
         "mod1Rate": "1 bar",
         "mod1Phase": 0.0,
@@ -166,7 +174,7 @@
         "Chop",
         "Drive",
         "Crush",
-        "Clock",
+        "Tempo",
         "Width",
         "Space"
     ],
@@ -197,9 +205,34 @@
             "amount": -0.22
         },
         {
-            "source": "Macro 6",
+            "source": "Macro 5",
             "dest": "dacClock",
             "amount": -0.35
+        },
+        {
+            "source": "Macro 6",
+            "dest": "timeSpeed",
+            "amount": 0.5,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",

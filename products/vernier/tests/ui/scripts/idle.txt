@@ -2,7 +2,7 @@
 note on
 tick 30
 time 60
-focus 2
+focus 3
 tick 10
 time 60
 note off
@@ -10,7 +10,7 @@ tick 90
 expect sounding 0
 time 120
 still 120
-focus 6 0
+focus 7 0
 tick 10
 time 120
 still 120

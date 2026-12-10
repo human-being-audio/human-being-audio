@@ -55,3 +55,6 @@
 54-stepped-prism.json
 55-reverse-ghost.json
 56-abyss-drone.json
+57-glacier-stretch.json
+58-halftime-roller.json
+59-machine-stretch.json

@@ -4,7 +4,7 @@ target_link_libraries(vn_core_tests PRIVATE vn_core hba_core_testing Catch2::Cat
 target_compile_definitions(vn_core_tests PRIVATE VN_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(vn_core_tests DISCOVERY_MODE PRE_TEST)
 
-add_executable(vn_engine_tests engine/TruthTests.cpp)
+add_executable(vn_engine_tests engine/TruthTests.cpp engine/TimeTests.cpp)
 hba_build_for_host_only(vn_engine_tests)
 target_link_libraries(vn_engine_tests PRIVATE vn_engine Catch2::Catch2WithMain vn_warnings)
 if(HBA_RTSAN)

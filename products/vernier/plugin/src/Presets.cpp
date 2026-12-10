@@ -16,8 +16,8 @@ namespace {
 const juce::Identifier kPresetProp{"VernierPresetName"};
 
 int categoryOrder(const std::string& cat) {
-    static constexpr std::array<std::string_view, 8> kOrder{
-        "Init", "Bass", "Breaks", "Keys & Stabs", "Pads", "Leads", "Plucks & Hits", "Textures",
+    static constexpr std::array<std::string_view, 9> kOrder{
+        "Init", "Bass", "Breaks", "Keys & Stabs", "Pads", "Leads", "Plucks & Hits", "Textures", "Loops",
     };
     return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), cat) - kOrder.begin());
 }

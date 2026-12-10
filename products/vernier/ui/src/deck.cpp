@@ -52,12 +52,10 @@ float playedOrRest(Context& ctx, ParamId id, bool played) {
     return played ? ctx.model.played(static_cast<int>(id)) : ctx.model.restParams()[id];
 }
 
-// The slice a sounding voice plays, else the first: what the deck's Slice-mode pictures show.
+// The slice the deck's Slice-mode pictures show: the one the stage shows.
 int shownSlice(Context& ctx) {
-    for (const auto& v : ctx.model.visuals().voices)
-        if (v.active)
-            return std::max(0, v.slice);
-    return 0;
+    const SampleData* s = ctx.model.sourceData(choiceOf(ctx, ParamId::source));
+    return ctx.sliceInView(s != nullptr ? s->sliceCount : 1);
 }
 
 // ============================================================================
@@ -482,7 +480,241 @@ std::unique_ptr<Page> sourcePage(Context& ctx) {
 }
 
 // ============================================================================
-// 2. CONVERTER: the clock, the bits, the output filter and the preamp.
+// 2. TIME: the window played as tape, stretched, or by its hits, and how fast.
+// ============================================================================
+// The time map: output time across (to four times the window's length), the window's source up. Varispeed is the
+// time head alone; Stretch and Beats lay grains along it, each reading at the key's pitch (drawn at the root key).
+struct TimeMap {
+    static constexpr double kAcross = 4.0; // the plot spans four times the window: Speed 0.25 reaches its corner
+    // Past this many, grains are under a pixel apart: the rest of the head is drawn as one band.
+    std::array<stretch::PlannedGrain, 2048> grains{};
+    int count = 0;
+    double window = 1.0, speed = 1.0, fit = 1.0;
+    TimeMode mode = TimeMode::varispeed;
+    bool loaded = true, acts = true, reverse = false, frozen = false;
+    std::vector<double> onsets;
+};
+
+// Everything the map draws, from the window and Time as set (`played`: as modulation plays them).
+void mapTime(Context& ctx, const Params& prm, TimeMap& m) {
+    m.count = 0;
+    m.onsets.clear();
+    const SampleData* s = ctx.model.sourceData(prm.choice(ParamId::source));
+    const auto mode = static_cast<PlayMode>(prm.choice(ParamId::playMode));
+    m.loaded = s != nullptr;
+    m.acts = s != nullptr && stretch::timeActs(mode);
+    if (!m.acts)
+        return;
+    const int slice = mode == PlayMode::slice ? ctx.sliceInView(s->sliceCount) : 0;
+    const loop::Window w = windowSamples(*s, prm, slice);
+    m.window = std::max(1.0e-3, (w.b - w.a) / s->rate);
+    const auto dir = static_cast<Direction>(prm.choice(ParamId::direction));
+    m.reverse = dir == Direction::reverse;
+    m.mode = stretch::timeOf(mode, static_cast<TimeMode>(prm.choice(ParamId::timeMode)));
+    m.frozen = prm.on(ParamId::freeze) && m.mode != TimeMode::varispeed;
+    m.fit = stretch::fitSpeed(s->seconds(), prm.choice(ParamId::timeFit), static_cast<double>(ctx.model.visuals().bpm));
+    m.speed = m.frozen ? 0.0 : stretch::playSpeed(static_cast<double>(prm[ParamId::timeSpeed]), m.fit);
+    // Beats plays its hits forward and not frozen; elsewhere it stretches, as the engine does.
+    const TimeMode laid =
+        m.mode == TimeMode::beats && (m.frozen || m.reverse || dir == Direction::pingPong) ? TimeMode::stretch : m.mode;
+    for (int i = 0; i < s->onsetCount; ++i) {
+        const double at = static_cast<double>(s->onsets[static_cast<std::size_t>(i)]);
+        if (at > w.a && at < w.b)
+            m.onsets.push_back((at - w.a) / s->rate);
+    }
+    const bool once =
+        dir == Direction::oneShot ||
+        (mode == PlayMode::slice && prm.choice(ParamId::sliceTrigger) == static_cast<int>(SliceTrigger::oneShot));
+    m.count = stretch::plan(laid, TimeMap::kAcross * m.window, m.window, m.speed,
+                            0.001 * static_cast<double>(prm[ParamId::timeGrain]),
+                            static_cast<double>(prm[ParamId::timeSmooth]), once, m.onsets, m.grains);
+}
+
+std::unique_ptr<Page> timePage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "TIME", [&ctx] { return timeSummary(ctx); });
+    Page& p = *page;
+    p.setRole("How the window plays in time: as tape, stretched, or hit by hit.");
+    p.tokens(ParamId::timeMode, "MODE", 10.5f, 11.0f);
+    p.chooser(ParamId::timeFit, "FIT TO THE TEMPO");
+    p.tokens(ParamId::sliceTrigger, "SLICE KEYS", 10.5f, 11.0f).setRelevant([&ctx] {
+        return static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)) == PlayMode::slice;
+    });
+    p.toggle(ParamId::sliceChoke, "Choke the slice before").setRelevant([&ctx] {
+        return static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)) == PlayMode::slice;
+    });
+
+    const auto acting = [&ctx] { return stretch::timeActs(static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode))); };
+    const auto grained = [&ctx, acting] {
+        return acting() && static_cast<TimeMode>(choiceOf(ctx, ParamId::timeMode)) != TimeMode::varispeed;
+    };
+    const auto once = [&ctx] {
+        return static_cast<Direction>(choiceOf(ctx, ParamId::direction)) == Direction::oneShot ||
+               (static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)) == PlayMode::slice &&
+                choiceOf(ctx, ParamId::sliceTrigger) == static_cast<int>(SliceTrigger::oneShot));
+    };
+
+    auto& g = p.display(kCentreX, kPlotTop, kCentreW, kPlotH);
+    g.setInsets(34.0f, 22.0f, 8.0f, 18.0f);
+    auto rest = std::make_shared<TimeMap>();
+    {
+        // Speed is the head's slope: the handle sits where it leaves the plot and turns it about the origin.
+        Graph::Handle h;
+        h.name = "Speed";
+        h.x = static_cast<int>(ParamId::timeSpeed);
+        h.place = [&ctx, rest](bool played) {
+            mapTime(ctx, played ? ctx.model.playedParams() : ctx.model.restParams(), *rest);
+            const double slope = std::max(1.0e-6, rest->speed) * TimeMap::kAcross;
+            const visage::Point up = slope >= 1.0 ? visage::Point{static_cast<float>(1.0 / slope), 1.0f}
+                                                  : visage::Point{1.0f, static_cast<float>(slope)};
+            return rest->reverse ? visage::Point{up.x, 1.0f - up.y} : up;
+        };
+        h.pick = [&ctx, rest](visage::Point u) {
+            const float y = rest->reverse ? 1.0f - u.y : u.y;
+            const double slope = static_cast<double>(std::max(0.0f, y)) / std::max(1.0e-3, static_cast<double>(u.x));
+            const double speed = slope / TimeMap::kAcross / std::max(1.0e-6, rest->fit);
+            ctx.model.set(ParamId::timeSpeed, static_cast<float>(std::clamp(speed, 0.0, 4.0)));
+        };
+        // Freeze holds the grains of Stretch and Beats still; under Varispeed it holds a short loop Speed still plays.
+        h.shown = [&ctx, acting] {
+            return acting() && !(flagOf(ctx, ParamId::freeze) &&
+                                 static_cast<TimeMode>(choiceOf(ctx, ParamId::timeMode)) != TimeMode::varispeed);
+        };
+        g.addHandle(std::move(h));
+    }
+    g.describe = [](visage::Point u) {
+        char buf[128];
+        std::snprintf(
+            buf, sizeof buf,
+            "%.2f\xc3\x97 the window's length out  \xc2\xb7  %.0f%% through the window  \xc2\xb7  grains read at "
+            "the key's pitch",
+            static_cast<double>(u.x) * TimeMap::kAcross, 100.0 * static_cast<double>(u.y));
+        return std::string(buf);
+    };
+    g.watch = [&ctx] {
+        Key k;
+        k.add(ctx.model.wiredKey());
+        for (ParamId id : {ParamId::source, ParamId::playMode, ParamId::start, ParamId::loopLength, ParamId::direction,
+                           ParamId::freeze, ParamId::zeroLock, ParamId::timeMode, ParamId::timeGrain,
+                           ParamId::timeSmooth, ParamId::timeFit, ParamId::sliceTrigger})
+            k.add(ctx.model.get(id));
+        k.add(ctx.model.visuals().bpm);
+        k.add(static_cast<float>(ctx.model.visuals().userGeneration));
+        k.add(static_cast<float>(ctx.model.visuals().leadSlice));
+        return k.asFloat();
+    };
+    g.animate = [&ctx] { return ctx.model.sounding(); };
+    auto map = std::make_shared<TimeMap>();
+    g.onPaint = [&ctx, map](visage::Canvas& canvas, Graph& graph) {
+        const auto& t = ctx.theme;
+        mapTime(ctx, ctx.model.playedParams(), *map);
+        const auto& m = *map;
+        const float x0 = graph.plotX(), y0 = graph.plotY(), pw = graph.plotW(), ph = graph.plotH();
+        const double across = TimeMap::kAcross * m.window;
+        const auto X = [&](double sec) { return x0 + static_cast<float>(std::clamp(sec / across, 0.0, 1.0)) * pw; };
+        const auto Y = [&](double src) {
+            const double u = std::clamp(src / m.window, 0.0, 1.0);
+            return y0 + ph * static_cast<float>(m.reverse ? u : 1.0 - u);
+        };
+        // The grid: the window's length played once, twice, three and four times as long.
+        for (int k = 1; k <= 4; ++k) {
+            const float x = X(m.window * k);
+            vline(canvas, x, y0, ph, graph.px(1.0f), t.inkA(k == 1 ? 0.16f : 0.07f));
+            caps(canvas, ctx, std::to_string(k) + "\xc3\x97", x - graph.px(20.0f), y0 + ph + graph.px(3.0f),
+                 graph.px(9.0f), 0.42f, 6.8f, visage::Font::kRight, graph.px(18.0f));
+        }
+        hline(canvas, x0, y0 + ph, pw, graph.px(1.0f), t.inkA(0.12f));
+        if (!m.acts) {
+            hba::kit::drawCaption(canvas, graph,
+                                  m.loaded ? "WAVESCAN AND LOOP SYNTH PLAY AT THE KEY'S PITCH: TIME DOES NOT ACT"
+                                           : "LOAD A SAMPLE TO PLAY IT IN TIME");
+            return;
+        }
+        // The source's transients: where Beats starts its hits (Y takes the distance along the head).
+        for (double at : m.onsets) {
+            const float y = Y(m.reverse ? m.window - at : at);
+            hline(canvas, x0, y, pw, graph.px(1.0f), t.inkA(m.mode == TimeMode::beats ? 0.10f : 0.04f));
+            canvas.setColor(withAlpha(amberLight(), m.mode == TimeMode::beats ? 0.8f : 0.3f));
+            canvas.rectangle(x0 - graph.px(6.0f), y - graph.px(0.5f), graph.px(5.0f), graph.px(1.5f));
+        }
+        caps(canvas, ctx, m.reverse ? "WINDOW \xe2\x86\x93" : "WINDOW \xe2\x86\x91", x0 + graph.px(6.0f),
+             y0 + graph.px(2.0f), graph.px(9.0f), 0.42f, 6.8f, visage::Font::kLeft, graph.px(80.0f));
+        // The time head: where the window is, second by second, at Speed.
+        const double toTop = m.speed > 0.0 ? m.window / m.speed : 1.0e30;
+        const double headEnd = std::min(across, toTop);
+        const bool tape = m.mode == TimeMode::varispeed;
+        canvas.setColor(withAlpha(tape ? sapphireLight() : t.ink, tape ? 0.95f : 0.30f));
+        canvas.segment(X(0.0), Y(0.0), X(headEnd), Y(m.speed * headEnd), graph.px(tape ? 2.0f : 1.0f), true);
+        // The grains, each reading at the key's pitch for its length along the head (Reverse reads back, as the head
+        // does); a hit at full strength, a tail at its level.
+        const auto grainInk = lerpArgb(sapphireLight(), t.ink, 0.35f);
+        double drawnTo = 0.0;
+        for (int i = 0; i < m.count; ++i) {
+            const auto& gr = m.grains[static_cast<std::size_t>(i)];
+            const double a = gr.outStart, b = gr.outStart + gr.outLength;
+            drawnTo = std::max(drawnTo, b);
+            const bool hit = gr.kind == stretch::PlannedGrain::Kind::hit;
+            const float alpha = static_cast<float>(gr.level) * (hit ? 0.95f : 0.62f);
+            if (alpha < 0.02f)
+                continue;
+            canvas.setColor(withAlpha(hit ? sapphireLight() : grainInk, alpha));
+            canvas.segment(X(a), Y(gr.srcStart), X(b), Y(gr.srcStart + gr.outLength), graph.px(hit ? 2.2f : 1.5f),
+                           true);
+        }
+        if (m.count == static_cast<int>(m.grains.size()) && drawnTo < headEnd) {
+            canvas.setColor(withAlpha(grainInk, 0.5f));
+            canvas.segment(X(drawnTo), Y(m.speed * drawnTo), X(headEnd), Y(m.speed * headEnd), graph.px(3.0f), true);
+        }
+        // While a note sounds: where its head reads now, and its grains.
+        const auto& snap = ctx.model.visuals();
+        const SampleData* s = ctx.model.sourceData(ctx.model.playedParams().choice(ParamId::source));
+        if (snap.leadVoice >= 0 && s != nullptr) {
+            const auto& v = snap.voices[static_cast<std::size_t>(snap.leadVoice)];
+            const double len = sourceLength(*s);
+            const double wa = static_cast<double>(v.windowStart) * len;
+            const auto here = [&](float fraction) {
+                const double src = (static_cast<double>(fraction) * len - wa) / s->rate;
+                return Y(m.reverse ? m.window - src : src);
+            };
+            if (v.active && v.source == ctx.model.playedParams().choice(ParamId::source)) {
+                const float hy = here(v.playhead);
+                hline(canvas, x0, hy, pw, graph.px(1.0f), withAlpha(0xffffffffu, 0.22f));
+                canvas.setColor(withAlpha(0xffffffffu, 0.9f));
+                canvas.circle(x0 - graph.px(4.0f), hy - graph.px(4.0f), graph.px(8.0f));
+                for (std::size_t gi = 0; gi < snap.grainAt.size(); ++gi) {
+                    if (snap.grainAt[gi] < 0.0f)
+                        continue;
+                    canvas.setColor(
+                        withAlpha(sapphireLight(), 0.25f + 0.75f * std::clamp(snap.grainLevel[gi], 0.0f, 1.0f)));
+                    canvas.circle(x0 + pw - graph.px(9.0f), here(snap.grainAt[gi]) - graph.px(3.0f), graph.px(6.0f));
+                }
+            }
+        }
+        char cap[160];
+        const double out = m.speed > 0.0 ? m.window / m.speed : 0.0;
+        const std::string name = hba::kit::capsText(std::string(choices::timeMode[static_cast<std::size_t>(m.mode)]));
+        if (m.frozen)
+            std::snprintf(cap, sizeof cap, "%s  \xc2\xb7  FROZEN: THE GRAINS HOLD WHERE THE WINDOW STARTS",
+                          name.c_str());
+        else if (m.speed <= 0.0)
+            std::snprintf(cap, sizeof cap, "%s  \xc2\xb7  SPEED 0: TIME STANDS STILL", name.c_str());
+        else if (m.mode == TimeMode::beats)
+            std::snprintf(cap, sizeof cap, "BEATS  \xc2\xb7  %zu HITS  \xc2\xb7  %.2f S PLAYS IN %.2f S",
+                          m.onsets.size() + 1, m.window, out);
+        else
+            std::snprintf(cap, sizeof cap, "%s  \xc2\xb7  %.2f S PLAYS IN %.2f S%s", name.c_str(), m.window, out,
+                          tape ? "  \xc2\xb7  PITCH FOLLOWS" : "  \xc2\xb7  PITCH HOLDS");
+        hba::kit::drawCaption(canvas, graph, cap);
+    };
+
+    p.valueAt(ParamId::timeSpeed, "SPEED", 0, 0).setRelevant(acting);
+    p.valueAt(ParamId::timeGrain, "GRAIN", 1, 0).setRelevant(grained);
+    p.valueAt(ParamId::timeSmooth, "SMOOTH", 0, 1).setRelevant(grained);
+    p.valueAt(ParamId::endFade, "END FADE", 1, 1).setRelevant(once);
+    return page;
+}
+
+// ============================================================================
+// 3. CONVERTER: the clock, the bits, the output filter and the preamp.
 // ============================================================================
 // Bits for a quantiser step `db` below full scale: stepDb inverted.
 float bitsForStep(double db, bool muLaw) {
@@ -628,7 +860,7 @@ std::unique_ptr<Page> converterPage(Context& ctx) {
 }
 
 // ============================================================================
-// 3. FILTER: the z-plane's response over what plays.
+// 4. FILTER: the z-plane's response over what plays.
 // ============================================================================
 std::unique_ptr<Page> filterPage(Context& ctx) {
     auto page =
@@ -707,7 +939,7 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
 }
 
 // ============================================================================
-// 4. ENVELOPES
+// 5. ENVELOPES
 // ============================================================================
 std::unique_ptr<Page> envelopesPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "ENVELOPES", [&ctx] {
@@ -742,7 +974,7 @@ std::unique_ptr<Page> envelopesPage(Context& ctx) {
 }
 
 // ============================================================================
-// 5. SPACE: drive and ensemble, the dub delay's taps and the room's tail.
+// 6. SPACE: drive and ensemble, the dub delay's taps and the room's tail.
 // ============================================================================
 std::unique_ptr<Page> spacePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "SPACE  \xc2\xb7  OUTPUT", [&ctx] {
@@ -898,7 +1130,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
 }
 
 // ============================================================================
-// 6. VOICING: the keyboard as it plays the source, and the standard voicing.
+// 7. VOICING: the keyboard as it plays the source, and the standard voicing.
 // ============================================================================
 std::unique_ptr<Page> voicingPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "VOICING", [&ctx] { return choiceText(ctx, ParamId::voiceMode); });
@@ -935,11 +1167,13 @@ std::unique_ptr<Page> voicingPage(Context& ctx) {
         for (const auto& v : snap.voices)
             if (v.active && v.ampEnv > 0.02f && v.midiNote >= 0 && v.midiNote < 128)
                 live[static_cast<std::size_t>(v.midiNote)] = true;
-        const int slices = s != nullptr && mode == PlayMode::slice ? s->sliceCount : 0;
+        const int slices = s != nullptr && mode == PlayMode::slice ? std::max(1, s->sliceCount) : 0;
+        // Every key plays a slice, wrapped as the engine wraps it; the keys from C4 hold the first pass brightest.
         const auto sliceOf = [slices](int note) {
             const int i = note - kSliceBaseNote;
-            return i >= 0 && i < slices ? i : -1;
+            return slices > 0 ? ((i % slices) + slices) % slices : -1;
         };
+        const auto home = [slices](int note) { return note >= kSliceBaseNote && note < kSliceBaseNote + slices; };
         // White keys, then black keys over them.
         for (int pass = 0; pass < 2; ++pass) {
             int wi = 0;
@@ -956,14 +1190,15 @@ std::unique_ptr<Page> voicingPage(Context& ctx) {
                 const int slice = sliceOf(n);
                 unsigned fill = black ? 0xff15161cu : t.inkA(0.10f);
                 if (slice >= 0)
-                    fill = withAlpha(sapphireLight(), black ? 0.45f : 0.22f);
+                    fill = home(n) ? withAlpha(sapphireLight(), black ? 0.45f : 0.22f)
+                                   : withAlpha(sapphireLight(), black ? 0.22f : 0.09f);
                 if (live[static_cast<std::size_t>(n)])
                     fill = withAlpha(sapphireLight(), 0.9f);
                 canvas.setColor(fill);
                 canvas.roundedRectangle(x, graph.plotY(), w, h, graph.px(2.0f));
                 if (slice >= 0 && !black)
                     caps(canvas, ctx, std::to_string(slice + 1), x, graph.plotY() + kh - graph.px(14.0f),
-                         graph.px(10.0f), 0.9f, 7.0f, visage::Font::kCenter, w);
+                         graph.px(10.0f), home(n) ? 0.9f : 0.42f, 7.0f, visage::Font::kCenter, w);
                 if (n % 12 == 0)
                     caps(canvas, ctx, midiNoteName(n), x, graph.plotY() + kh + graph.px(1.0f), graph.px(9.0f), 0.4f,
                          6.6f, visage::Font::kLeft, kw * 2.0f);
@@ -988,7 +1223,7 @@ std::unique_ptr<Page> voicingPage(Context& ctx) {
 }
 
 // ============================================================================
-// 7. MOTION: the six modulators and the matrix.
+// 8. MOTION: the six modulators and the matrix.
 // ============================================================================
 const std::vector<std::string>& motionTabs() {
     static const std::vector<std::string> tabs{"L1", "L2", "L3", "L4", "F1", "F2", "MATRIX"};
@@ -1050,6 +1285,7 @@ class Deck final : public hba::kit::DeckPages<Panel> {
   public:
     explicit Deck(Context& ctx) : DeckPages(ctx) {
         addPage(sourcePage(ctx));
+        addPage(timePage(ctx));
         addPage(converterPage(ctx));
         addPage(filterPage(ctx));
         addPage(envelopesPage(ctx));

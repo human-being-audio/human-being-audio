@@ -68,6 +68,9 @@ std::vector<NoteEvent> buildPhrase(const std::string& phrase, double sr, double 
         addNote(2.5, 1.6, 70, 0.85f);
         addNote(4.25, 1.2, 67, 0.84f);
         addNote(5.5, 2.0, 65, 0.86f);
+    } else if (phrase == "hold") {
+        // One key held for the whole clip: a loop on one key, as Time plays it.
+        addNote(0.0, durationSec / beatSec, 60, 0.85f);
     } else if (phrase == "break") {
         // Slice mode: a chopped two-bar break over the first eight slices, rearranged and rolled, played twice.
         constexpr std::array<int, 32> order{0, -1, 2, -1, 4, -1, 6, 7,  0, 1, -1, 3,  4, 4, 6, 5,

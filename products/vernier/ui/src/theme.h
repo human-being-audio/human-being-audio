@@ -45,8 +45,8 @@ class Key : public hba::core::Fnv1a {
     float asFloat() const { return static_cast<float>(value() % 16777213ull); }
 };
 
-enum class Focus { source, dac, filter, envelopes, space, voicing, motion, library };
-inline constexpr int kStationCount = 6;
+enum class Focus { source, time, dac, filter, envelopes, space, voicing, motion, library };
+inline constexpr int kStationCount = 7;
 static_assert(static_cast<int>(Focus::motion) == kStationCount, "stations precede Motion");
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
@@ -75,6 +75,21 @@ struct Context : hba::kit::Context {
         motionTab = tab;
         focus = Focus::motion;
     }
+
+    // The slice every picture shows: the one the newest voice plays, else the last one played or pressed, wrapped
+    // onto the source's slices as the engine wraps a key.
+    int focusSlice = 0;
+    int sliceInView(int sliceCount) {
+        const int lead = model.visuals().leadSlice;
+        if (lead >= 0 && lead != followedSlice_)
+            focusSlice = lead;
+        followedSlice_ = lead;
+        const int n = std::max(1, sliceCount);
+        return ((focusSlice % n) + n) % n;
+    }
+
+  private:
+    int followedSlice_ = -1;
 };
 
 inline int choiceOf(const Context& ctx, ParamId id) {

@@ -97,7 +97,7 @@ class Caliper final : public visage::Frame, public Live {
                            ParamId::interp, ParamId::touchPlay})
             k.add(ctx_.model.get(id));
         k.add(static_cast<float>(snap.userGeneration));
-        k.add(static_cast<float>(hover_ + 3 * hoverChip_ + 101 * focusSlice_));
+        k.add(static_cast<float>(hover_ + 3 * hoverChip_ + 101 * slice()));
         k.add(static_cast<float>(chord_ + 7 * (held_ ? 1 : 0) + 13 * (ctx_.model.sampleDropHover() ? 1 : 0)));
         const float now = k.asFloat();
         if (now != drawnKey_ || snap.active || lit_) {
@@ -223,7 +223,7 @@ class Caliper final : public visage::Frame, public Live {
         if (part == kSlicePill) {
             const int slice = sliceAt(e.position.x);
             if (slice >= 0) {
-                focusSlice_ = slice;
+                ctx_.focusSlice = slice;
                 slicePlaying_ = kSliceBaseNote + slice;
                 ctx_.model.setTouchPlay(true, slicePlaying_, 0);
             }
@@ -244,8 +244,8 @@ class Caliper final : public visage::Frame, public Live {
         start0_ = set[ParamId::start];
         length0_ = set[ParamId::loopLength];
         clock0_ = set[ParamId::dacClock];
-        win0_ = windowOf(s, set, focusSlice_);
-        region0_ = regionOf(s, static_cast<PlayMode>(set.choice(ParamId::playMode)), focusSlice_);
+        win0_ = windowOf(s, set, slice());
+        region0_ = regionOf(s, static_cast<PlayMode>(set.choice(ParamId::playMode)), slice());
         minFrac_ = static_cast<float>(kMinLoopSamples) / static_cast<float>(std::max(s->length, kMinLoopSamples + 1));
         drag_ = scansFrames(s, set) ? kBody : part;
         if (drag_ == kNone)
@@ -363,7 +363,7 @@ class Caliper final : public visage::Frame, public Live {
                 std::string(choices::scanMode[static_cast<std::size_t>(p.choice(ParamId::scanMode))]).c_str());
             return buf;
         }
-        const Span win = windowOf(s, p, focusSlice_);
+        const Span win = windowOf(s, p, slice());
         const double ms = static_cast<double>(win.b - win.a) * s->seconds() * 1000.0;
         if (mode == PlayMode::slice)
             std::snprintf(buf, sizeof buf, "%s  \xc2\xb7  %d slices from %s  \xc2\xb7  window %.1f ms",
@@ -380,7 +380,7 @@ class Caliper final : public visage::Frame, public Live {
     void drawSource(visage::Canvas& canvas, const Plot& pl, const SampleData& s, const Params& p,
                     const TelemetrySnapshot& snap, PlayMode mode) {
         const auto& t = ctx_.theme;
-        const Span win = windowOf(&s, p, focusSlice_);
+        const Span win = windowOf(&s, p, slice());
         const float mid = pl.y + pl.h * 0.5f;
         const float amp = pl.h * 0.44f;
         const float xa = xOf(pl, win.a), xb = xOf(pl, win.b);
@@ -401,16 +401,32 @@ class Caliper final : public visage::Frame, public Live {
             }
         }
 
-        // The source's overview: dim outside the window, lit inside.
-        const float colW = pl.w / static_cast<float>(kOverviewPoints);
-        for (int i = 0; i < kOverviewPoints; ++i) {
-            const float u = (static_cast<float>(i) + 0.5f) / static_cast<float>(kOverviewPoints);
-            const float lo = std::clamp(s.overviewMin[static_cast<std::size_t>(i)], -1.0f, 1.0f);
-            const float hi = std::clamp(s.overviewMax[static_cast<std::size_t>(i)], -1.0f, 1.0f);
-            const bool inside = u >= win.a && u <= win.b;
+        // The source's overview, one column a pixel: dim outside the window, lit inside. While a voice sounds the
+        // lit part is the window it plays (Start Random, velocity and modulation moved), the jaws the one set.
+        Span lit = win;
+        if (snap.leadVoice >= 0) {
+            const auto& lead = snap.voices[static_cast<std::size_t>(snap.leadVoice)];
+            if (lead.active && lead.source == p.choice(ParamId::source))
+                lit = {lead.windowStart, lead.windowEnd};
+        }
+        const int cols = std::max(1, static_cast<int>(pl.w / ctx_.px(1.0f)));
+        const float colW = pl.w / static_cast<float>(cols);
+        for (int c = 0; c < cols; ++c) {
+            const int i0 = c * kOverviewPoints / cols;
+            const int i1 = std::max(i0 + 1, (c + 1) * kOverviewPoints / cols);
+            float lo = 0.0f, hi = 0.0f;
+            for (int i = i0; i < i1; ++i) {
+                lo = std::min(lo, s.overviewMin[static_cast<std::size_t>(i)]);
+                hi = std::max(hi, s.overviewMax[static_cast<std::size_t>(i)]);
+            }
+            lo = std::clamp(lo, -1.0f, 1.0f);
+            hi = std::clamp(hi, -1.0f, 1.0f);
+            const float u0 = static_cast<float>(c) / static_cast<float>(cols);
+            const float u1 = static_cast<float>(c + 1) / static_cast<float>(cols);
+            const bool inside = u1 > lit.a && u0 < lit.b;
             canvas.setColor(inside ? withAlpha(sapphireLight(), 0.86f) : t.inkA(0.24f));
             const float y0 = mid - hi * amp, y1 = mid - lo * amp;
-            canvas.rectangle(pl.x + static_cast<float>(i) * colW, y0, std::max(ctx_.px(1.0f), colW * 0.82f),
+            canvas.rectangle(pl.x + static_cast<float>(c) * colW, y0, std::max(ctx_.px(1.0f), colW * 0.9f),
                              std::max(ctx_.px(1.0f), y1 - y0));
         }
 
@@ -430,13 +446,14 @@ class Caliper final : public visage::Frame, public Live {
             for (int i = 0; i < s.sliceCount; ++i) {
                 const Span r = regionOf(&s, mode, i);
                 const float x0 = xOf(pl, r.a);
-                vline(canvas, x0, pl.y, pl.h, ctx_.px(1.0f), t.inkA(i == focusSlice_ ? 0.42f : 0.16f));
+                vline(canvas, x0, pl.y, pl.h, ctx_.px(1.0f), t.inkA(i == slice() ? 0.42f : 0.16f));
                 const float pw = std::min(ctx_.px(24.0f), std::max(ctx_.px(12.0f), xOf(pl, r.b) - x0 - ctx_.px(3.0f)));
-                bool lit = false;
+                bool sounding = false;
                 for (const auto& v : snap.voices)
-                    lit = lit || (v.active && v.slice == i && v.ampEnv > 0.02f);
-                const unsigned col = lit ? sapphireLight() : (i == focusSlice_ ? t.inkA(0.85f) : t.inkA(0.45f));
-                canvas.setColor(lit ? withAlpha(sapphireLight(), 0.28f) : t.inkA(i == focusSlice_ ? 0.10f : 0.05f));
+                    sounding = sounding ||
+                               (v.active && v.slice == i && v.ampEnv > 0.02f && v.source == p.choice(ParamId::source));
+                const unsigned col = sounding ? sapphireLight() : (i == slice() ? t.inkA(0.85f) : t.inkA(0.45f));
+                canvas.setColor(sounding ? withAlpha(sapphireLight(), 0.28f) : t.inkA(i == slice() ? 0.10f : 0.05f));
                 canvas.roundedRectangle(x0 + ctx_.px(2.0f), py, pw, ph, ctx_.px(3.0f));
                 caps(canvas, ctx_, std::to_string(i + 1), x0 + ctx_.px(2.0f), py + ctx_.px(2.5f), ctx_.px(10.0f), 1.0f,
                      7.6f, visage::Font::kCenter, pw, col);
@@ -451,7 +468,7 @@ class Caliper final : public visage::Frame, public Live {
         // Each sounding voice's playhead and the window it plays (zero-locked, modulated).
         if (snap.active) {
             for (const auto& v : snap.voices) {
-                if (!v.active || v.ampEnv < 0.01f)
+                if (!v.active || v.ampEnv < 0.01f || v.source != p.choice(ParamId::source))
                     continue;
                 const float e = std::clamp(v.ampEnv, 0.0f, 1.0f);
                 const float vx = xOf(pl, v.playhead);
@@ -670,6 +687,12 @@ class Caliper final : public visage::Frame, public Live {
         return -1;
     }
 
+    // The slice the stage shows (the context's, which follows the newest voice).
+    int slice() const {
+        const SampleData* s = ctx_.model.sourceData(choiceOf(ctx_, ParamId::source));
+        return ctx_.sliceInView(s != nullptr ? s->sliceCount : 1);
+    }
+
     int sliceAt(float x) const {
         const Params set = ctx_.model.setValues();
         const SampleData* s = ctx_.model.sourceData(set.choice(ParamId::source));
@@ -697,7 +720,7 @@ class Caliper final : public visage::Frame, public Live {
         const auto mode = static_cast<PlayMode>(set.choice(ParamId::playMode));
         if (mode == PlayMode::slice && s->sliceCount > 0 && p.y >= pillTop(pl) && p.y <= pillTop(pl) + pillHeight())
             return kSlicePill;
-        const Span win = windowOf(s, set, focusSlice_);
+        const Span win = windowOf(s, set, slice());
         const float xa = xOf(pl, win.a), xb = xOf(pl, win.b);
         const float reach = ctx_.px(7.0f);
         if (std::abs(p.x - xb) <= reach && std::abs(p.x - xb) <= std::abs(p.x - xa))
@@ -709,7 +732,7 @@ class Caliper final : public visage::Frame, public Live {
 
     int auditionNote() const {
         if (static_cast<PlayMode>(choiceOf(ctx_, ParamId::playMode)) == PlayMode::slice)
-            return kSliceBaseNote + std::max(0, focusSlice_);
+            return kSliceBaseNote + slice();
         return kAuditionNote;
     }
     int chordFor() const {
@@ -784,7 +807,7 @@ class Caliper final : public visage::Frame, public Live {
     visage::Point pressAt_{};
     float start0_ = 0.0f, length0_ = 1.0f, clock0_ = 32000.0f, minFrac_ = 0.0f;
     Span win0_{}, region0_{};
-    int focusSlice_ = 0, slicePlaying_ = -1, chord_ = 1;
+    int slicePlaying_ = -1, chord_ = 1;
     bool touching_ = false, held_ = false, lit_ = false;
     float drawnKey_ = -1.0f;
 };
@@ -1211,8 +1234,9 @@ class StationStrip final : public visage::Frame, public Live {
         Key k;
         k.add(static_cast<float>(ctx_.focus));
         k.add(static_cast<float>(hovered_));
-        for (ParamId id : {ParamId::source, ParamId::playMode, ParamId::dacClock, ParamId::bits, ParamId::zModel,
-                           ParamId::ampRelease, ParamId::roomMix, ParamId::delayMix, ParamId::voiceMode})
+        for (ParamId id : {ParamId::source, ParamId::playMode, ParamId::timeMode, ParamId::timeSpeed, ParamId::timeFit,
+                           ParamId::dacClock, ParamId::bits, ParamId::zModel, ParamId::ampRelease, ParamId::roomMix,
+                           ParamId::delayMix, ParamId::voiceMode})
             k.add(ctx_.model.get(id));
         const float now = k.asFloat();
         if (now != drawnKey_) {
@@ -1230,7 +1254,7 @@ class StationStrip final : public visage::Frame, public Live {
             const auto [x, w] = tab(i);
             const bool active = static_cast<int>(ctx_.focus) == i;
             const bool hov = hovered_ == i;
-            const unsigned light = i == 1 ? vfdLight() : t.accent;
+            const unsigned light = static_cast<Focus>(i) == Focus::dac ? vfdLight() : t.accent;
             if (active || hov) {
                 canvas.setColor(active ? withAlpha(light, 0.12f) : t.inkA(0.05f));
                 canvas.roundedRectangle(x, ctx_.px(2.0f), w, h - ctx_.px(4.0f), ctx_.px(5.0f));
@@ -1266,8 +1290,8 @@ class StationStrip final : public visage::Frame, public Live {
     }
 
   private:
-    static constexpr std::array<const char*, kStationCount> kNames{"Source",    "Converter", "Filter",
-                                                                   "Envelopes", "Space",     "Voicing"};
+    static constexpr std::array<const char*, kStationCount> kNames{"Source",    "Time",  "Converter", "Filter",
+                                                                   "Envelopes", "Space", "Voicing"};
 
     std::pair<float, float> tab(int i) const {
         const float gap = ctx_.px(5.0f);
@@ -1284,21 +1308,23 @@ class StationStrip final : public visage::Frame, public Live {
     }
 
     std::string summary(int i) const {
-        switch (i) {
-        case 0:
+        switch (static_cast<Focus>(i)) {
+        case Focus::source:
             return std::string(choices::playMode[static_cast<std::size_t>(choiceOf(ctx_, ParamId::playMode))]);
-        case 1: {
+        case Focus::time:
+            return timeSummary(ctx_, true);
+        case Focus::dac: {
             char buf[32];
             std::snprintf(buf, sizeof buf, "%g kHz \xc2\xb7 %d bit",
                           std::round(static_cast<double>(ctx_.model.get(ParamId::dacClock)) / 100.0) / 10.0,
                           static_cast<int>(std::lround(ctx_.model.get(ParamId::bits))));
             return buf;
         }
-        case 2:
+        case Focus::filter:
             return std::string(choices::zModel[static_cast<std::size_t>(choiceOf(ctx_, ParamId::zModel))]);
-        case 3:
+        case Focus::envelopes:
             return "R " + ctx_.model.format(ParamId::ampRelease, ctx_.model.get(ParamId::ampRelease));
-        case 4:
+        case Focus::space:
             return "Room " + ctx_.model.format(ParamId::roomMix, ctx_.model.get(ParamId::roomMix));
         default:
             return std::string(choices::voiceMode[static_cast<std::size_t>(choiceOf(ctx_, ParamId::voiceMode))]);

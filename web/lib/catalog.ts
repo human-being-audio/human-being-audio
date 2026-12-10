@@ -724,8 +724,8 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     body: "A twelve-voice polyphonic and MPE sampler built for Jungle, Drum & Bass, UK Garage, Footwork, Techno, House, Halftime and experimental music. Play 12 built-in scan tables, 12 built-in samples or your own dropped WAV, AIFF or FLAC in Chromatic, Wavescan, Slice or Loop Synth mode through a loop window you set with the caliper's jaws, then resample every voice through a vintage converter clocked from 4 kHz to 48 kHz and a sixteen-model morphing z-plane filter before bus drive, ensemble, dub delay and a shimmer room.",
     features: [
       [
-        "24 built-in sources, your own sample & four play modes",
-        "Scan 64-frame tables smooth or stepped, map up to 16 transient slices from C4 up, or drop your own sample of up to 30 s with its pitch detected and kept inside your session, then play the loop window forward, reversed, ping-pong, stepped or once with Crossfade, Freeze, Zero lock and Start Random.",
+        "24 built-in sources, your own sample, four play modes & three ways to play time",
+        "Scan 64-frame tables smooth or stepped, map up to 16 transient slices from C4 up, or drop your own sample of up to 30 s with its pitch detected and kept inside your session, then play the loop window forward, reversed, ping-pong, stepped or once, as tape, stretched at the key's pitch or hit by hit in Beats, from standstill to four times as fast or fitted to bars of your tempo.",
       ],
       [
         "Sample-and-hold converter & 6- or 12-pole z-plane filter",
@@ -737,7 +737,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
       ],
     ],
     credits:
-      "Includes 57 factory presets with eight level-compensated macros each, six drawable modulators, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+      "Includes 60 factory presets with eight level-compensated macros each, six drawable modulators, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
 };
 

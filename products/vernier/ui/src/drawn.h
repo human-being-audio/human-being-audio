@@ -8,6 +8,7 @@
 #include "vn/biquad.h"
 #include "vn/dac_law.h"
 #include "vn/loop_law.h"
+#include "vn/stretch_law.h"
 #include "vn/zplane_law.h"
 
 #include <algorithm>
@@ -37,9 +38,10 @@ inline Span regionOf(const SampleData* s, PlayMode mode, int slice) {
 // The window a key plays as set, Zero Lock included, in samples (before modulation and Step's walk).
 inline loop::Window windowSamples(const SampleData& s, const Params& p, int slice) {
     const auto mode = static_cast<PlayMode>(p.choice(ParamId::playMode));
-    const loop::Window w = loop::window(s, loop::region(s, mode, slice), static_cast<double>(p[ParamId::start]),
-                                        static_cast<double>(p[ParamId::loopLength]), p.on(ParamId::freeze));
-    return p.on(ParamId::zeroLock) ? loop::zeroLocked(s, w) : w;
+    const loop::Window r = loop::region(s, mode, slice);
+    const loop::Window w = loop::window(s, r, static_cast<double>(p[ParamId::start]),
+                                        static_cast<double>(p[ParamId::loopLength]), stretch::freezeShrinks(p));
+    return p.on(ParamId::zeroLock) ? loop::zeroLocked(s, w, r) : w;
 }
 
 // The same window as fractions of the source.
@@ -49,6 +51,23 @@ inline Span windowOf(const SampleData* s, const Params& p, int slice) {
     const loop::Window w = windowSamples(*s, p, slice);
     const double len = sourceLength(*s);
     return {static_cast<float>(w.a / len), static_cast<float>(w.b / len)};
+}
+
+// How the window plays in time, in a few words: "Stretch · 50%", "Beats · Fit 1 bar", "Follows the key" where Time
+// does not act. `compact` (a station tab): "Stretch 50%", the mode alone at 100%.
+inline std::string timeSummary(const Context& ctx, bool compact = false) {
+    const auto mode = static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode));
+    if (!stretch::timeActs(mode))
+        return "Follows the key";
+    std::string text(choices::timeMode[static_cast<std::size_t>(choiceOf(ctx, ParamId::timeMode))]);
+    const int fit = choiceOf(ctx, ParamId::timeFit);
+    const float speed = ctx.model.get(ParamId::timeSpeed);
+    const std::string join = compact ? " " : "  \xc2\xb7  ";
+    if (fit > 0)
+        text += join + std::string(choices::timeFit[static_cast<std::size_t>(fit)]);
+    else if (!compact || std::abs(speed - 1.0f) > 0.005f)
+        text += join + ctx.model.format(ParamId::timeSpeed, speed);
+    return text;
 }
 
 // Whether a voice plays the source's frames (Wavescan on a scan table) rather than a window of it.

@@ -1270,27 +1270,29 @@ void Toggle::tick() {
     hover_.target = active() ? 1.0f : 0.0f;
     const bool a = knob_.step(context_.dt, 0.2f, 0.78f);
     const bool b = hover_.step(context_.dt, 0.05f);
-    if (a || b)
+    if (a || b || (!relevant_ || relevant_()) != drawnRelevant_)
         redraw();
     ParamFrame::tick();
 }
 
 void Toggle::paint(visage::Canvas& canvas) {
     const auto& ctx = context_;
+    drawnRelevant_ = !relevant_ || relevant_();
+    const float dim = drawnRelevant_ ? 1.0f : 0.35f;
     const float k = std::clamp(knob_.value, -0.15f, 1.15f);
     const float on = std::clamp(k, 0.0f, 1.0f);
     const float pw = ctx.px(24.0f), ph = ctx.px(13.0f);
     const float y = (height() - ph) * 0.5f;
-    canvas.setColor(ctx.theme.inkA(on));
+    canvas.setColor(ctx.theme.inkA(on * dim));
     canvas.roundedRectangle(0.0f, y, pw, ph, ph * 0.5f);
-    canvas.setColor(ctx.theme.inkA(lerp(0.42f + 0.25f * hover_.value, 1.0f, on)));
+    canvas.setColor(ctx.theme.inkA(lerp(0.42f + 0.25f * hover_.value, 1.0f, on) * dim));
     canvas.roundedRectangleBorder(0.0f, y, pw, ph, ph * 0.5f, std::max(1.0f, ctx.px(0.9f)));
     const float d = ctx.px(8.8f);
     const float kx = lerp(ctx.px(2.1f), pw - d - ctx.px(2.1f), k);
-    canvas.setColor(hba::ui::colour::lerpArgb(ctx.theme.inkA(0.55f + 0.3f * hover_.value), ctx.theme.bg, on));
+    canvas.setColor(hba::ui::colour::lerpArgb(ctx.theme.inkA((0.55f + 0.3f * hover_.value) * dim), ctx.theme.bg, on));
     canvas.circle(kx, y + (ph - d) * 0.5f, d);
     hba::kit::text(canvas, ctx, label_, ctx.px(34.0f), 0.0f, width() - ctx.px(34.0f), height(), 12.0f,
-                   lerp(0.45f + 0.25f * hover_.value, 0.92f, on));
+                   lerp(0.45f + 0.25f * hover_.value, 0.92f, on) * dim);
     if (const float mw = learnMarkWidth(ctx, id()); mw > 0.0f) {
         const float x = ctx.px(34.0f) + textWidth(ctx, label_, 12.0f) + ctx.px(8.0f);
         drawLearnMark(canvas, ctx, id(), std::min(x, width() - mw), 0.0f, height());

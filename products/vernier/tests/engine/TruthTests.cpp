@@ -5,6 +5,8 @@
 #include "vn/preset.h"
 #include "vn/sample.h"
 
+#include "support.h"
+
 #include <hba/dsp/probe.h>
 
 #include <catch2/catch_approx.hpp>
@@ -21,48 +23,7 @@
 
 namespace {
 
-constexpr int kStab = vn::kScanTableCount + 0;
-constexpr int kJungleBreak = vn::kScanTableCount + 2;
-constexpr int kDustyPad = vn::kScanTableCount + 3;
-constexpr int kBlock = 256;
-
-// A run with nothing after the voices: no effects, no drift, no spread, no sub.
-vn::Params dryParams() {
-    vn::Params p;
-    p[vn::ParamId::chorusMix] = 0.0f;
-    p[vn::ParamId::delayMix] = 0.0f;
-    p[vn::ParamId::roomMix] = 0.0f;
-    p[vn::ParamId::busDrive] = 0.0f;
-    p[vn::ParamId::drift] = 0.0f;
-    p[vn::ParamId::spread] = 0.0f;
-    p[vn::ParamId::subLevel] = 0.0f;
-    p[vn::ParamId::startRnd] = 0.0f;
-    p[vn::ParamId::velToStart] = 0.0f;
-    p[vn::ParamId::ampSustain] = 1.0f;
-    p[vn::ParamId::quality] = 0.0f;
-    return p;
-}
-
-struct Rendered {
-    std::vector<float> left, right;
-};
-
-Rendered render(vn::Engine& engine, const vn::Params& p, int blocks, vn::Transport tr = {120.0, 0.0, false},
-                vn::Expression expr = {}) {
-    Rendered r;
-    std::array<float, kBlock> l{}, rr{};
-    for (int b = 0; b < blocks; ++b) {
-        engine.process(p, tr, expr, l.data(), rr.data(), kBlock);
-        r.left.insert(r.left.end(), l.begin(), l.end());
-        r.right.insert(r.right.end(), rr.begin(), rr.end());
-    }
-    return r;
-}
-
-double pitchOf(const std::vector<float>& x, std::size_t from, double rate) {
-    const std::span<const float> tail(x.data() + from, x.size() - from);
-    return vn::detectPitch(tail, rate);
-}
+using namespace vn::test;
 
 // The gain in dB of a block-measured process at `hz`: the block is run once over the probe's own sine.
 template <class Block> double probeDb(Block&& block, double hz, double fs) {
@@ -389,6 +350,9 @@ TEST_CASE("Every mode, direction, interpolation and output filter renders finite
                 p[vn::ParamId::delayMix] = 0.3f;
                 p[vn::ParamId::roomMix] = 0.3f;
                 p[vn::ParamId::roomShimmer] = 0.5f;
+                p[vn::ParamId::timeMode] = static_cast<float>((mode + dir + interp) % 3);
+                p[vn::ParamId::timeSpeed] = interp % 2 == 0 ? 0.37f : 1.9f;
+                p[vn::ParamId::timeSmooth] = static_cast<float>(dir) / 4.0f;
                 for (int n : {48, 55, 60, 67})
                     engine.noteOn(n, 0.9f, 1);
                 for (int b = 0; b < 12; ++b) {

@@ -35,7 +35,7 @@ using hba::core::Unit;
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
 
-enum class Section : std::uint8_t { macro, source, dac, filter, envelopes, space, voicing, motion, setup };
+enum class Section : std::uint8_t { macro, source, time, dac, filter, envelopes, space, voicing, motion, setup };
 
 enum class ParamId : std::uint8_t {
     // Bank 0 (0..7): macros
@@ -108,15 +108,15 @@ enum class ParamId : std::uint8_t {
     velToAmp,
     outputGain,
 
-    // Bank 7 (56..63): motion and performance
+    // Bank 7 (56..63): time and motion
+    timeMode,
+    timeSpeed,
+    timeGrain,
+    timeSmooth,
     motion,
     mod1Speed,
     mod2Speed,
-    mod5Speed,
-    mod6Speed,
     startRnd,
-    velToFilt,
-    velToStart,
 
     // The studio voicing section (hba::kit::Voicing)
     voiceMode,
@@ -136,6 +136,14 @@ enum class ParamId : std::uint8_t {
     touchPlay,
     mod3Speed,
     mod4Speed,
+    mod5Speed,
+    mod6Speed,
+    velToFilt,
+    velToStart,
+    timeFit,
+    sliceTrigger,
+    sliceChoke,
+    endFade,
 
     // Six modulators, 13 fields each (their speeds live above)
     mod1On,
@@ -285,6 +293,13 @@ enum class Interp : std::uint8_t { hold = 0, linear = 1, cubic = 2, sinc = 3, co
 enum class Recon : std::uint8_t { butterworth = 0, warm = 1, raw = 2, count = 3 };
 
 enum class VoiceMode : std::uint8_t { poly = 0, mono = 1, legato = 2 };
+
+// How a voice moves through time. Varispeed reads the source like tape, so Speed moves its pitch too; Stretch and
+// Beats read it in grains at the key's pitch while a time head moves through it at Speed.
+enum class TimeMode : std::uint8_t { varispeed = 0, stretch = 1, beats = 2, count = 3 };
+
+// Slice mode: Gate plays a slice while its key is held; One Shot plays the whole slice once, whatever the key does.
+enum class SliceTrigger : std::uint8_t { gate = 0, oneShot = 1, count = 2 };
 enum class GlideMode : std::uint8_t { always = 0, legato = 1 };
 
 inline constexpr int kScanTableCount = 12;
@@ -355,6 +370,10 @@ inline constexpr std::array<std::string_view, 5> bendRange{
     "48 st",
 };
 inline constexpr std::array<std::string_view, 3> quality{"1\xc3\x97", "2\xc3\x97", "4\xc3\x97"};
+inline constexpr std::array<std::string_view, 3> timeMode{"Varispeed", "Stretch", "Beats"};
+inline constexpr std::array<std::string_view, 8> timeFit{"Off",    "1 beat", "2 beats", "1 bar",
+                                                         "2 bars", "4 bars", "8 bars",  "16 bars"};
+inline constexpr std::array<std::string_view, 2> sliceTrigger{"Gate", "One Shot"};
 
 inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;
 inline constexpr auto& modFeel = hba::dsp::kLaneFeelLabels;
@@ -369,6 +388,8 @@ inline constexpr std::array<std::string_view, 5> modMode{"Sync", "Retrig", "Enve
 
 inline constexpr std::array<int, 3> kQualityFactors{1, 2, 4};
 inline constexpr std::array<float, 5> kBendSemitones{2.0f, 7.0f, 12.0f, 24.0f, 48.0f};
+// Fit: how many beats the whole source lasts at the host's tempo (0 = Off).
+inline constexpr std::array<double, 8> kTimeFitBeats{0.0, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0};
 inline constexpr std::array<double, 9> kDelayDivQuarters{0.25, 1.0 / 3.0, 0.5, 0.75, 2.0 / 3.0, 1.0, 1.5, 2.0, 4.0};
 inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
 
@@ -586,14 +607,17 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::rng(ParamId::outputGain, "outputGain", "Output", -24.0f, 12.0f, 0.0f, Unit::dB, 1.0f, Section::space, 0.0f,
                 18.0f),
 
+    detail::ch(ParamId::timeMode, "timeMode", "Time", choices::timeMode, 0, Section::time),
+    // Skew 2 puts 100% at the middle of the travel: a quarter speed at a quarter, four times at the top.
+    detail::rng(ParamId::timeSpeed, "timeSpeed", "Speed", 0.0f, 4.0f, 1.0f, Unit::percent, 2.0f, Section::time, 0.0f,
+                1.0f),
+    detail::mutates(0.20f, detail::rng(ParamId::timeGrain, "timeGrain", "Grain", 8.0f, 250.0f, 60.0f, Unit::ms, 0.0f,
+                                       Section::time, 0.0f, 2.0f)),
+    detail::mutates(0.20f, detail::pct(ParamId::timeSmooth, "timeSmooth", "Smooth", 0.70f, Section::time, 0.0f, 1.0f)),
     detail::pct(ParamId::motion, "motion", "Motion", 1.0f, Section::motion, 0.0f, 1.0f),
     detail::speed(ParamId::mod1Speed, "mod1Speed", "LFO 1 Speed", true),
     detail::speed(ParamId::mod2Speed, "mod2Speed", "LFO 2 Speed", true),
-    detail::speed(ParamId::mod5Speed, "mod5Speed", "Func 1 Speed", true),
-    detail::speed(ParamId::mod6Speed, "mod6Speed", "Func 2 Speed", true),
     detail::pct(ParamId::startRnd, "startRnd", "Start Random", 0.0f, Section::source, 0.0f, 1.0f),
-    detail::pct(ParamId::velToFilt, "velToFilt", "Vel to Filter", 0.25f, Section::envelopes, 0.0f, 1.0f),
-    detail::pct(ParamId::velToStart, "velToStart", "Vel to Start", 0.0f, Section::source, 0.0f, 1.0f),
 
     detail::ch(ParamId::voiceMode, "voiceMode", "Voice", choices::voiceMode, 0, Section::voicing, 0.0f, false),
     detail::ch(ParamId::glideMode, "glideMode", "Portamento", choices::glideMode, 1, Section::voicing, 0.0f, false),
@@ -614,6 +638,16 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::tog(ParamId::touchPlay, "touchPlay", "Touch Play", true, Section::setup, false),
     detail::speed(ParamId::mod3Speed, "mod3Speed", "LFO 3 Speed", false),
     detail::speed(ParamId::mod4Speed, "mod4Speed", "LFO 4 Speed", false),
+    detail::speed(ParamId::mod5Speed, "mod5Speed", "Func 1 Speed", false),
+    detail::speed(ParamId::mod6Speed, "mod6Speed", "Func 2 Speed", false),
+    detail::pct(ParamId::velToFilt, "velToFilt", "Vel to Filter", 0.25f, Section::envelopes, 0.0f, 1.0f, false),
+    detail::pct(ParamId::velToStart, "velToStart", "Vel to Start", 0.0f, Section::source, 0.0f, 1.0f, false),
+    detail::ch(ParamId::timeFit, "timeFit", "Fit", choices::timeFit, 0, Section::time, 0.0f, false),
+    detail::ch(ParamId::sliceTrigger, "sliceTrigger", "Slice Keys", choices::sliceTrigger, 0, Section::time, 0.0f,
+               false),
+    detail::tog(ParamId::sliceChoke, "sliceChoke", "Choke", false, Section::time, false),
+    detail::rng(ParamId::endFade, "endFade", "End Fade", 0.0f, 250.0f, 4.0f, Unit::ms, 1.6f, Section::time, 0.0f, 0.0f,
+                false),
 
     VN_MOD_SPECS(1, "LFO 1", true, 5, 0, 0, 1.0f, false),
     VN_MOD_SPECS(2, "LFO 2", false, 7, 1, 0, 1.0f, false),
