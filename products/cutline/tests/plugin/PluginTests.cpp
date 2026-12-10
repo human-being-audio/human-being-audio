@@ -735,7 +735,7 @@ TEST_CASE("The audition kit rings out inside the reported host tail", "[plugin][
     const double measured = static_cast<double>(lastAudible + 1) / rate;
     INFO("Audition kit, every lane struck at velocity 127 and 0 dB: above -90 dB for "
          << measured << " s after the strike, but the reported tail is " << reported
-         << " s; make AuditionSynth::tailSeconds() cover the longest voice's decay");
+         << " s; make kit::tailSeconds() cover the longest voice");
     CHECK(measured <= reported);
 }
 

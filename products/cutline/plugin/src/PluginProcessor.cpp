@@ -39,9 +39,10 @@ void PluginProcessor::strikeLane(int lane, int velocity) noexcept {
 
 Params PluginProcessor::currentParams() const { return values_.snapshot(); }
 
-// The MIDI ends with its note-offs; only the audition kit rings on.
+// The MIDI ends with its note-offs; only the kit rings on.
 double PluginProcessor::getTailLengthSeconds() const {
-    return currentParams().on(ParamId::audition) ? Engine::auditionTailSeconds() : 0.0;
+    const Params params = currentParams();
+    return params.on(ParamId::audition) ? Engine::auditionTailSeconds(params) : 0.0;
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
@@ -92,6 +93,10 @@ void PluginProcessor::ingestMidi(const juce::MidiBuffer& midi, const Transport& 
             engine_.inputSustain(false);
         else if (msg.isAllNotesOff() || msg.isAllSoundOff())
             engine_.inputAllNotesOff();
+        else if (msg.isControllerOfType(1))
+            engine_.inputModWheel(msg.getControllerValue());
+        else if (msg.isPitchWheel())
+            engine_.inputPitchBend(msg.getPitchWheelValue());
     }
 }
 

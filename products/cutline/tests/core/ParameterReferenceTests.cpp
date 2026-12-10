@@ -8,7 +8,8 @@
 namespace {
 
 // The station or page each parameter is on (ui/src/stage.cpp, ui/src/deck.cpp): the table's group, with the fill
-// on the Fill page, the pad's CC rate on Output, and each Motion modulator on its own page.
+// on the Fill page, the pad's CC rate on Output, each Motion modulator on its own page, the voices on the Kit page
+// and the bus on Mix.
 std::string sectionOf(const cl::ParamSpec& spec, std::size_t) {
     using cl::ParamGroup;
     switch (spec.group) {
@@ -30,6 +31,17 @@ std::string sectionOf(const cl::ParamSpec& spec, std::size_t) {
         return "Motion 1";
     case ParamGroup::motion2:
         return "Motion 2";
+    case ParamGroup::voice1:
+    case ParamGroup::voice2:
+    case ParamGroup::voice3:
+    case ParamGroup::voice4:
+    case ParamGroup::voice5:
+    case ParamGroup::voice6:
+    case ParamGroup::voice7:
+    case ParamGroup::voice8:
+        return "Kit";
+    case ParamGroup::bus:
+        return "Mix";
     }
     return {};
 }

@@ -2,12 +2,13 @@
 // Engine::Impl, shared by engine.cpp (transport, scheduling, emitting) and pad_programs.cpp (the pads).
 #pragma once
 
+#include "cl/drum_kit.h"
 #include "cl/engine.h"
 #include "cl/hits.h"
 #include "cl/midi_event.h"
 #include "cl/phrase.h"
 
-#include "audition.h"
+#include "stab_synth.h"
 
 #include <array>
 #include <cstdint>
@@ -195,9 +196,16 @@ struct Engine::Impl {
     bool playingState = false;
     bool auditionEnabled = false;
 
-    AuditionSynth audition{};
+    StabSynth stabs{};
+    DrumKit kit{};
+    // The block's parameters as set, before any route: a hit's voice is read from these with the hit's own sources.
+    Params asSet{};
+    PlayedControls controls{};
+    std::uint32_t hitRandom = 0x9E3779B9u;
 
-    void prepare(double sr) noexcept HBA_NONBLOCKING;
+    void prepare(double sr); // allocates (the bus filter's comb)
+    // Sounds `lane`'s voice as this hit plays it (its velocity and a random value of its own as sources).
+    void strikeKit(int lane, int velocity) noexcept HBA_NONBLOCKING;
     void clearDedupe() noexcept HBA_NONBLOCKING;
     void reset() noexcept HBA_NONBLOCKING;
     const HeldNotes& effectiveHeld(const Params& params) const noexcept HBA_NONBLOCKING;

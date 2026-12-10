@@ -72,6 +72,9 @@ class Engine {
     void inputNoteOff(int midiNote, double ppq = -1.0) noexcept HBA_NONBLOCKING;
     void inputSustain(bool down) noexcept HBA_NONBLOCKING;
     void inputAllNotesOff() noexcept HBA_NONBLOCKING;
+    // The mod wheel (CC 1, 0..127) and pitch bend (0..16383) played in: the matrix's Mod wheel and Pitch bend sources.
+    void inputModWheel(int value) noexcept HBA_NONBLOCKING;
+    void inputPitchBend(int value14) noexcept HBA_NONBLOCKING;
 
     // A lane's drum struck from the editor (an audition pad): its note goes out at the start of the next block, at
     // `velocity` (1..127), with a short note-off after it, and sounds the audition kit when it is on.
@@ -83,8 +86,8 @@ class Engine {
     void process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left, float* right,
                  int numSamples) noexcept HBA_NONBLOCKING;
 
-    // How long the audition kit sounds after the last strike or note-off.
-    static double auditionTailSeconds() noexcept;
+    // How long the kit (and the slicer's stabs) sound after the last strike or note-off, with the kit as set.
+    static double auditionTailSeconds(const Params& params) noexcept;
 
     // Bypass: writes a note-off for every note Cutline has sounding into `outMidi` (cleared first), at sample 0, and
     // forgets the transport, so the next process() starts afresh instead of catching up on the bypassed time.

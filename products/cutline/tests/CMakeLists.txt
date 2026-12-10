@@ -15,6 +15,7 @@ add_executable(cl-engine-tests
     engine/SmfTests.cpp
     engine/ResolveTests.cpp
     engine/HitsTests.cpp
+    engine/KitTests.cpp
     engine/ModulationTests.cpp
     engine/PatternLintTests.cpp)
 hba_build_for_host_only(cl-engine-tests)

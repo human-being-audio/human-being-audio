@@ -55,10 +55,20 @@ double quantizeStepBeats(Quantize q) noexcept HBA_NONBLOCKING {
 
 } // namespace
 
-void Engine::Impl::prepare(double sr) noexcept HBA_NONBLOCKING {
+void Engine::Impl::prepare(double sr) {
     sampleRate = sr > 1000.0 ? sr : 48000.0;
-    audition.prepare(sampleRate);
+    stabs.prepare(sampleRate);
+    kit.prepare(sampleRate);
     reset();
+}
+
+void Engine::Impl::strikeKit(int lane, int velocity) noexcept HBA_NONBLOCKING {
+    if (lane < 0 || lane >= kit::kVoiceCount)
+        return;
+    hitRandom = hitRandom * 1664525u + 1013904223u;
+    const double random = static_cast<double>(hitRandom >> 8) / static_cast<double>(1u << 24) * 2.0 - 1.0;
+    const double v = static_cast<double>(std::clamp(velocity, 1, 127)) / 127.0;
+    kit.trigger(lane, voiceAtHit(asSet, routes, mod.sources, lane, v, random), v);
 }
 
 void Engine::Impl::clearDedupe() noexcept HBA_NONBLOCKING {
@@ -118,7 +128,9 @@ void Engine::Impl::reset() noexcept HBA_NONBLOCKING {
     laneFlashes.fill(0.0f);
     playingState = false;
     clearDedupe();
-    audition.reset();
+    stabs.reset();
+    kit.reset();
+    hitRandom = 0x9E3779B9u;
 }
 
 const HeldNotes& Engine::Impl::effectiveHeld(const Params& params) const noexcept HBA_NONBLOCKING {
@@ -130,10 +142,10 @@ void Engine::Impl::flushAllActive(MidiEventBuffer& outMidi, int sampleOffset) no
         if (!slot.active)
             continue;
         outMidi.pushCritical(MidiEvent::noteOff(sampleOffset, slot.channel, slot.note));
-        audition.noteOff(slot.note);
+        stabs.noteOff(slot.note);
         slot.active = false;
     }
-    audition.allNotesOff();
+    stabs.allNotesOff();
 }
 
 // Returns whether the note-on was sent.
@@ -143,7 +155,7 @@ bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, 
     for (auto& slot : active) {
         if (slot.active && slot.channel == ch && slot.note == noteNum) {
             outMidi.pushCritical(MidiEvent::noteOff(offset, ch, slot.note));
-            audition.noteOff(slot.note);
+            stabs.noteOff(slot.note);
             slot.active = false;
         }
     }
@@ -163,7 +175,7 @@ bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, 
         }
         auto& victim = active[static_cast<std::size_t>(chosen)];
         outMidi.pushCritical(MidiEvent::noteOff(offset, victim.channel, victim.note));
-        audition.noteOff(victim.note);
+        stabs.noteOff(victim.note);
         victim.active = false;
     }
 
@@ -185,9 +197,9 @@ bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, 
     }
     if (auditionEnabled) {
         if (isDrum)
-            audition.triggerDrumLane(laneHint >= 0 ? laneHint : 0, clampedVel);
+            strikeKit(laneHint >= 0 ? laneHint : 0, clampedVel);
         else
-            audition.noteOn(noteNum, clampedVel);
+            stabs.noteOn(noteNum, clampedVel);
     }
     return true;
 }
@@ -286,7 +298,7 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
             if (outMidi.push(MidiEvent::controlChange(offset, 1, 74, v)))
                 lastCc74 = v;
         }
-        audition.setBrightness(val01);
+        stabs.setBrightness(val01);
     }
 
     // CC1 Mod Wheel
@@ -299,7 +311,7 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
             if (outMidi.push(MidiEvent::controlChange(offset, 1, 1, v)))
                 lastCc1 = v;
         }
-        audition.setDrive(val01);
+        stabs.setDrive(val01);
     }
 
     auto emitAuxCc = [&](MotionSend target, int ccNum, int& cache) noexcept HBA_NONBLOCKING {
@@ -325,7 +337,7 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
             if (outMidi.push(MidiEvent::channelPressure(offset, 1, v)))
                 lastPressure = v;
         }
-        audition.setPressure(val01);
+        stabs.setPressure(val01);
     }
 
     // Pitch bend goes out only while a modulator sends to it: up to two semitones either way, on a 12-semitone bend.
@@ -336,9 +348,9 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
             if (outMidi.push(MidiEvent::pitchBend(offset, 1, pb)))
                 lastBend = pb;
         }
-        audition.setPitchScoop(st);
+        stabs.setPitchScoop(st);
     } else {
-        audition.setPitchScoop(0.0);
+        stabs.setPitchScoop(0.0);
     }
 }
 
@@ -646,7 +658,7 @@ void Engine::Impl::releaseEndingBy(const Block& b, double beat, bool strict,
             continue;
         const int offset = sampleOffsetOf(slot.absEndBeat, b.rawStart, b.beatsPerSample, b.numSamples);
         outMidi.pushCritical(MidiEvent::noteOff(offset, slot.channel, slot.note));
-        audition.noteOff(slot.note);
+        stabs.noteOff(slot.note);
         slot.active = false;
     }
 }
@@ -727,7 +739,8 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
         return;
 
     // The routes, read at the block's start: everything below plays the parameters as they move them.
-    readModulation(input, routes, curves, transport.ppq, lastMotion, mod);
+    readModulation(input, routes, curves, transport.ppq, lastMotion, mod, controls);
+    asSet = input;
     lastMotion = mod.motion;
     const Params& params = mod.played;
     auditionEnabled = params.on(ParamId::audition) && left != nullptr;
@@ -1029,7 +1042,7 @@ void Engine::Impl::playStrikes(const Params& params, MidiEventBuffer& outMidi) n
         for (auto& slot : active) {
             if (slot.active && slot.channel == 1 && slot.note == note) {
                 outMidi.pushCritical(MidiEvent::noteOff(0, 1, slot.note));
-                audition.noteOff(slot.note);
+                stabs.noteOff(slot.note);
                 slot.active = false;
             }
         }
@@ -1037,7 +1050,7 @@ void Engine::Impl::playStrikes(const Params& params, MidiEventBuffer& outMidi) n
         if (outMidi.push(MidiEvent::noteOn(0, 1, strike.note, velocity))) {
             strike.samplesLeft = static_cast<int>(std::lround(0.12 * sampleRate));
             if (auditionEnabled)
-                audition.triggerDrumLane(lane, velocity);
+                strikeKit(lane, velocity);
             laneFlashes[static_cast<std::size_t>(lane)] = static_cast<float>(velocity) / 127.0f;
         }
     }
@@ -1084,33 +1097,39 @@ void Engine::Impl::renderAuditionAudio(const Params& params, float* left, float*
                                        int numSamples) noexcept HBA_NONBLOCKING {
     if (left == nullptr || numSamples <= 0)
         return;
-    const bool enabled = params.on(ParamId::audition);
-    if (!enabled && audition.isSilent()) {
+    for (int i = 0; i < numSamples; ++i)
+        left[i] = 0.0f;
+    if (right != nullptr)
         for (int i = 0; i < numSamples; ++i)
-            left[i] = 0.0f;
-        if (right != nullptr)
-            for (int i = 0; i < numSamples; ++i)
-                right[i] = 0.0f;
-        return;
-    }
+            right[i] = 0.0f;
+    const bool enabled = params.on(ParamId::audition);
     const double targetGain = enabled ? hba::dsp::dbToGain(static_cast<double>(params[ParamId::auditionGain])) : 0.0;
-    for (int i = 0; i < numSamples; ++i) {
-        float l = 0.0f, r = 0.0f;
-        audition.renderSampleLinear(targetGain, l, r);
-        if (right != nullptr) {
-            left[i] = l;
-            right[i] = r;
-        } else {
-            left[i] = 0.5f * (l + r);
+    if (enabled || !stabs.isSilent()) {
+        for (int i = 0; i < numSamples; ++i) {
+            float l = 0.0f, r = 0.0f;
+            stabs.renderSampleLinear(targetGain, l, r);
+            left[i] = right != nullptr ? l : l + r;
+            if (right != nullptr)
+                right[i] = r;
         }
     }
+    // A mono output takes the kit's left and right summed, then halves both.
+    kit.render(busOf(params), targetGain, left, right != nullptr ? right : left, numSamples);
+    if (right == nullptr)
+        for (int i = 0; i < numSamples; ++i)
+            left[i] *= 0.5f;
 }
 
 Engine::Engine() : impl_(std::make_unique<Impl>()) { impl_->prepare(48000.0); }
 Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/) { impl_->prepare(sampleRate); }
-double Engine::auditionTailSeconds() noexcept { return AuditionSynth::tailSeconds(); }
+double Engine::auditionTailSeconds(const Params& params) noexcept {
+    double longest = StabSynth::tailSeconds();
+    for (int lane = 0; lane < kit::kVoiceCount; ++lane)
+        longest = std::max(longest, kit::tailSeconds(readVoice(params, lane)));
+    return longest + DrumKit::kBusRingSeconds;
+}
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 void Engine::setMotionCurves(const MotionCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
@@ -1164,6 +1183,14 @@ void Engine::inputSustain(bool down) noexcept HBA_NONBLOCKING {
     impl_->sustainDown = down;
     if (!down)
         impl_->held = impl_->physicalHeld;
+}
+
+void Engine::inputModWheel(int value) noexcept HBA_NONBLOCKING {
+    impl_->controls.modWheel = static_cast<double>(std::clamp(value, 0, 127)) / 127.0;
+}
+
+void Engine::inputPitchBend(int value14) noexcept HBA_NONBLOCKING {
+    impl_->controls.pitchBend = static_cast<double>(std::clamp(value14, 0, 16383) - 8192) / 8192.0;
 }
 
 void Engine::inputAllNotesOff() noexcept HBA_NONBLOCKING {
