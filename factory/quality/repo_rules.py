@@ -1084,7 +1084,8 @@ def host_parameter_gaps(slugs: Iterable[str], files: Collection[str], root: Path
                  and (root / path).is_file()]
         joined = "\n".join(strip_c((root / path).read_text(encoding="utf-8", errors="replace")) for path in tests)
         product = root / f"{prefix}CMakeLists.txt"
-        if product.is_file() and "hba_product_tests(" in product.read_text(encoding="utf-8"):
+        if product.is_file() and re.search(r"^[ \t]*hba_product_tests\s*\(", product.read_text(encoding="utf-8"),
+                                           re.MULTILINE):
             joined += "\n" + shared
         if "isAutomatable" not in joined:
             gaps.append(f"{slug}: no plugin test checks isAutomatable() (Live's 64-parameter limit)")

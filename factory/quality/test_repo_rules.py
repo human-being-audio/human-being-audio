@@ -1121,7 +1121,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "modules/plugin-host/tests/HostFormatTests.cpp": "p->isAutomatable(); p->getValueForText(t);",
                 "products/a/CMakeLists.txt": "hba_product_tests(A)",
                 "products/a/plugin/src/Parameters.cpp": "hba::host::makeParameterLayout(a, b, c, parse);",
-                "products/b/CMakeLists.txt": "add_subdirectory(tests)",
+                "products/b/CMakeLists.txt": "add_subdirectory(tests)  # not hba_product_tests(B)\n"
+                                             "# hba_product_tests(B)",
                 "products/b/plugin/src/Parameters.cpp": "hba::host::makeParameterLayout(a, b, c, parse);",
             }
             for name, text in files.items():
