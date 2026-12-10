@@ -36,7 +36,8 @@ struct AuditionSynth {
 
     void reset() noexcept HBA_NONBLOCKING {
         phase1 = phase2 = phase3 = subPhase = 0.0;
-        chordPhases.fill(0.0);
+        for (auto& x : chordPhases)
+            x = 0.0;
         rng = 0x13579bdfu;
         lpL.reset();
         lpR.reset();

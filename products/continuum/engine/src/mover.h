@@ -62,11 +62,16 @@ class PeakPicker {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        std::fill(prevReL_.begin(), prevReL_.end(), 0.0f);
-        std::fill(prevImL_.begin(), prevImL_.end(), 0.0f);
-        std::fill(prevReR_.begin(), prevReR_.end(), 0.0f);
-        std::fill(prevImR_.begin(), prevImR_.end(), 0.0f);
-        std::fill(wasPeak_.begin(), wasPeak_.end(), 0);
+        for (auto& x : prevReL_)
+            x = 0.0f;
+        for (auto& x : prevImL_)
+            x = 0.0f;
+        for (auto& x : prevReR_)
+            x = 0.0f;
+        for (auto& x : prevImR_)
+            x = 0.0f;
+        for (auto& x : wasPeak_)
+            x = 0;
         count_ = 0;
     }
 
@@ -104,8 +109,10 @@ class PeakPicker {
         const double thr = law::focusDb(focus) * kDbToNeper;
         const double held = 4.0 * kDbToNeper;
         const float floorPower = static_cast<float>(std::max(top * 1.0e-9, 1.0e-20));
-        std::fill(tonal_.begin(), tonal_.end(), 0);
-        std::fill(isPeak_.begin(), isPeak_.end(), 0);
+        for (auto& x : tonal_)
+            x = 0;
+        for (auto& x : isPeak_)
+            x = 0;
         count_ = 0;
         for (int k = std::max(kLobe + 1, lowest); k < bins - kLobe - 1 && count_ < kMaxPartials; ++k) {
             const auto i = static_cast<std::size_t>(k);
@@ -126,7 +133,7 @@ class PeakPicker {
         // Main lobes, split halfway between peaks closer than two lobes.
         for (int j = 0; j < count_; ++j) {
             Partial& part = partials_[static_cast<std::size_t>(j)];
-            part.lo = std::max({1, lowest, part.bin - kLobe}); // a lobe never takes bins from below the guard
+            part.lo = std::max(1, std::max(lowest, part.bin - kLobe)); // a lobe never takes bins from below the guard
             part.hi = std::min(bins - 2, part.bin + kLobe);
             if (j > 0) {
                 const Partial& below = partials_[static_cast<std::size_t>(j - 1)];
@@ -433,7 +440,8 @@ class PartialMover {
         const int toneCount = tones != nullptr ? tones->count : 0;
         const double reach = std::max(s.reach, 0.05);
         const double span = law::kReachSpan * reach;
-        std::fill(toneMass_.begin(), toneMass_.begin() + toneCount, 0.0);
+        for (int i = 0; i < toneCount; ++i)
+            toneMass_[static_cast<std::size_t>(i)] = 0.0;
         for (int i = 0; i < sourceCount_; ++i) {
             const Partial& p = sources_[static_cast<std::size_t>(i)].part;
             const double hz = static_cast<double>(p.hz);
@@ -610,14 +618,22 @@ class PartialMover {
         const double morph = std::clamp(s.morph, 0.0, 1.0);
         const auto& envelope = holding_ ? heldEnvelope_ : picker_.envelopes();
 
-        std::fill(sumReL_.begin(), sumReL_.end(), 0.0f);
-        std::fill(sumImL_.begin(), sumImL_.end(), 0.0f);
-        std::fill(sumReR_.begin(), sumReR_.end(), 0.0f);
-        std::fill(sumImR_.begin(), sumImR_.end(), 0.0f);
-        std::fill(powL_.begin(), powL_.end(), 0.0f);
-        std::fill(powR_.begin(), powR_.end(), 0.0f);
-        std::fill(topL_.begin(), topL_.end(), 0.0f);
-        std::fill(topR_.begin(), topR_.end(), 0.0f);
+        for (auto& x : sumReL_)
+            x = 0.0f;
+        for (auto& x : sumImL_)
+            x = 0.0f;
+        for (auto& x : sumReR_)
+            x = 0.0f;
+        for (auto& x : sumImR_)
+            x = 0.0f;
+        for (auto& x : powL_)
+            x = 0.0f;
+        for (auto& x : powR_)
+            x = 0.0f;
+        for (auto& x : topL_)
+            x = 0.0f;
+        for (auto& x : topR_)
+            x = 0.0f;
         arcCount_ = 0;
 
         double tonalEnergy = 0.0;
