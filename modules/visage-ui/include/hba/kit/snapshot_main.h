@@ -32,6 +32,8 @@ struct SnapshotTool {
     std::function<void(const std::string& preset)> loaded;
     // A shot with options of the product's own: given the whole command line in place of the standard shot.
     std::function<int(int argc, char** argv)> shot;
+    // How long a held note plays before a shot: longer where a meter or a history must fill first.
+    int playFrames = 45;
 };
 
 namespace detail {
@@ -97,8 +99,9 @@ int runSnapshotMain(int argc, char** argv, ModelT& model, const SnapshotTool& to
             if constexpr (requires { editor.currentFocus(); })
                 if (key == "focus")
                     return static_cast<float>(editor.currentFocus());
-            if (key == "sounding")
-                return model.sounding() ? 1.0f : 0.0f;
+            if constexpr (requires { model.sounding(); })
+                if (key == "sounding")
+                    return model.sounding() ? 1.0f : 0.0f;
             return std::nullopt;
         };
         hooks.saveShots = saveShots;
@@ -122,10 +125,12 @@ int runSnapshotMain(int argc, char** argv, ModelT& model, const SnapshotTool& to
         editor.setFocus(std::atoi(args[1].c_str()), args.size() > 2 ? std::atoi(args[2].c_str()) : 0);
     if (play && tool.note)
         tool.note(true);
-    if (args.size() > 4)
-        editor.renderToPng(first, std::max(128, std::atoi(args[3].c_str())), std::max(128, std::atoi(args[4].c_str())));
-    else
-        editor.renderToPng(first);
+    Shell& shell = editor.shell();
+    const bool sized = args.size() > 4;
+    shell.openOffscreen(sized ? std::max(128, std::atoi(args[3].c_str())) : editor.defaultWidth(),
+                        sized ? std::max(128, std::atoi(args[4].c_str())) : editor.defaultHeight());
+    shell.advance(play ? tool.playFrames : 45);
+    shell.capture(first);
     std::printf("%s\n", first.c_str());
     return 0;
 }
