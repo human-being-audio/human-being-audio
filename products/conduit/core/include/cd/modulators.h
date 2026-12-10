@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Conduit's six Motion modulators, as the studio's shared Motion reads them (hba/core/motion.h).
 #pragma once
 
 #include "cd/curve.h"
+#include "cd/modulation.h"
 #include "cd/params.h"
 
+#include <hba/core/motion.h>
 #include <hba/dsp/lane_math.h>
 
-#include <algorithm>
 #include <array>
-#include <cstddef>
 
 namespace cd {
 
@@ -28,14 +29,23 @@ inline ModCurves defaultModCurves() noexcept {
     return curves;
 }
 
-using ModConfigs = std::array<hba::dsp::LaneConfig, kModCount>;
+struct Motion {
+    using Matrix = ModMatrix;
+    static constexpr int count = kModCount;
+    static constexpr auto& rates = kModRateQuarters;
+    static constexpr ParamId scale = ParamId::motion;
+    using Field = ModField;
+    static constexpr ModSource source(int mod) noexcept { return modulatorSource(mod); }
+};
+
+using ModConfigs = hba::core::ModConfigs<Motion>;
 
 inline ModConfigs modConfigs(const Params& params) noexcept HBA_NONBLOCKING {
-    return hba::dsp::laneConfigs<kModCount, ModField>(params, kModRateQuarters);
+    return hba::core::modConfigs<Motion>(params);
 }
 
-inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept {
-    return hba::dsp::resolveLaneTime(modConfigs(params), mod);
+inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept HBA_NONBLOCKING {
+    return hba::core::modTime<Motion>(params, mod);
 }
 
 } // namespace cd
