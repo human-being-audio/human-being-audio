@@ -5,15 +5,18 @@
 
 #include "cd/modulation.h"
 #include "cd/modulators.h"
+#include "cd/param_help.h"
 #include "cd/params.h"
 
-#include <hba/kit/model.h>
+#include <hba/kit/typed_model.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace cd::ui {
@@ -55,37 +58,24 @@ enum class ExportState { idle, rendering, ready, failed };
 
 using PresetInfo = hba::kit::PresetInfo;
 
-class Model : public hba::kit::Model {
+// What the studio kit reads of Conduit beyond its tables (hba/kit/typed_model.h).
+struct Kit {
+    using Matrix = cd::ModMatrix;
+    using Params = cd::Params;
+    using Motion = cd::Motion;
+    static constexpr auto& help = kParamHelp;
+    static constexpr int macros = kMacroCount;
+    static constexpr std::array<std::string_view, kModSourceCount> tags{
+        "Off", "Mod 1", "Mod 2", "Mod 3", "Mod 4", "Mod 5", "Mod 6", "Key", "Coll", "Phase", "Cent", "Flux",
+        "Whl", "Prs",   "Note",  "M1",    "M2",    "M3",    "M4",    "M5",  "M6",   "M7",    "M8"};
+    static std::string_view unit(Unit unit);
+    static void engrave(const hba::kit::Engrave<ParamId>& engrave);
+};
+
+class Model : public hba::kit::TypedModel<Model, Kit> {
   public:
     ~Model() override = default;
-    using hba::kit::Model::begin;
-    using hba::kit::Model::beginJoined;
-    using hba::kit::Model::beginNudge;
-    using hba::kit::Model::beginPair;
-    using hba::kit::Model::end;
-    using hba::kit::Model::endPair;
-    using hba::kit::Model::format;
-    using hba::kit::Model::get;
-    using hba::kit::Model::param;
-    using hba::kit::Model::set;
 
-    virtual float get(ParamId id) const = 0;
-    virtual void begin(ParamId id) = 0;
-    virtual void beginNudge(ParamId id) { begin(id); }
-    virtual void beginJoined(ParamId id) { begin(id); }
-    virtual void beginPair(ParamId a, ParamId b) {
-        begin(a);
-        beginJoined(b);
-    }
-    virtual void set(ParamId id, float real) = 0;
-    virtual void end(ParamId id) = 0;
-    virtual void endPair(ParamId a, ParamId b) {
-        end(a);
-        end(b);
-    }
-
-    virtual ModRoute modRoute(int slot) const = 0;
-    virtual void setModRoute(int slot, const ModRoute& route) = 0;
     virtual Curve modCurve(int mod) const = 0;
     virtual void setModCurve(int mod, const Curve& curve) = 0;
 
@@ -99,50 +89,19 @@ class Model : public hba::kit::Model {
     virtual void bounceExport() {}
     virtual void dragExportedFile() {}
 
-    int paramCount() const final { return static_cast<int>(kParamCount); }
-    const hba::kit::ParamInfo& param(int id) const final;
-    float get(int id) const final { return get(static_cast<ParamId>(id)); }
-    void begin(int id) final { begin(static_cast<ParamId>(id)); }
-    void beginNudge(int id) final { beginNudge(static_cast<ParamId>(id)); }
-    void beginJoined(int id) final { beginJoined(static_cast<ParamId>(id)); }
-    void beginPair(int a, int b) final { beginPair(static_cast<ParamId>(a), static_cast<ParamId>(b)); }
-    void set(int id, float real) final { set(static_cast<ParamId>(id), real); }
-    void end(int id) final { end(static_cast<ParamId>(id)); }
-    void endPair(int a, int b) final { endPair(static_cast<ParamId>(a), static_cast<ParamId>(b)); }
-    std::string format(int id, float real) const final;
-    std::optional<float> parse(int id, std::string_view text) const final;
-    int sourceCount() const final { return kModSourceCount; }
-    hba::kit::SourceInfo source(int s) const final;
-    bool sourceLevel(int s, float& value) const final;
-    float reach(int param) const final;
-    std::optional<float> moved(int param, float base, float sum) const final;
     std::string_view destGroup(int param) const final;
     std::vector<std::string> destGroupOrder() const final;
-    int routeSlots() const final { return kModSlotCount; }
-    hba::kit::Route route(int slot) const final;
-    void setRoute(int slot, const hba::kit::Route& route) final;
-    bool sounding() const final;
-    int macroCount() const final { return kMacroCount; }
-    int macroParam(int k) const final { return static_cast<int>(cd::macroParam(k)); }
-    int macroSource(int k) const final { return static_cast<int>(cd::macroSource(k)); }
-    int curveCount() const final { return kModCount; }
-    std::string curveName(int index) const final { return "Mod " + std::to_string(index + 1); }
-    hba::dsp::Curve curve(int index) const final;
-    void setCurve(int index, const hba::dsp::Curve& c) final;
-    bool curvePlayed(int index) const final;
-    void playCurve(int index) final;
-    float curvePhase(int index) const final;
-    std::optional<hba::dsp::LaneTime> curveTime(int index) const final;
-    bool curveClock(int index, double& clock) const final;
-    bool curveSend(int index, float& value) const final;
-    float curveDepth(int index) const final;
-    std::string stockName(int index) const final;
-    bool stockValue(int index, double phase, float& value) const final;
-    hba::dsp::Curve stockCurve(int index) const final;
-    bool setCurveQuarters(int index, double quarters) final;
-    bool reportsPlayed(int id) const final { return modDestFor(static_cast<ParamId>(id)).has_value(); }
-    float played(int id) final;
-    float effective(ParamId id) { return played(static_cast<int>(id)); }
+    bool sounding() const final { return seen().sounding; }
+    // At rest, the performance pad's X and Y push Force and Parting as the engine will.
+    float played(int id) override;
+
+    float reportedSource(int s) const { return seen().sourceValues[static_cast<std::size_t>(s)]; }
+    float reportedPlayed(ParamId id) const;
+    hba::kit::LaneReport reportedLane(int m) const;
+
+  private:
+    // The engine's report is read through a non-const call (it may refresh); reading it changes nothing here.
+    const Visuals& seen() const { return const_cast<Model&>(*this).visuals(); }
 };
 
 } // namespace cd::ui

@@ -2,23 +2,25 @@
 // Everything the Cutline editor knows about the outside world: the parameters, the groove bank the grid draws and
 // edits, the modulation matrix and the Motion modulators' curves, what the engine reports, the factory library,
 // presets and history. The plugin implements it over the processor; the off-screen harness implements it with the
-// real engine playing. On top of Cutline's own typed interface it is the studio kit's model (hba/kit/model.h),
-// implemented once by forwarding (ui/src/kit_model.cpp).
+// real engine playing. It is the studio kit's model over Cutline's tables (hba/kit/typed_model.h).
 #pragma once
 
-#include <hba/kit/model.h>
+#include <hba/kit/typed_model.h>
 
 #include "cl/curve.h"
 #include "cl/engine.h"
 #include "cl/groove_state.h"
 #include "cl/modulation.h"
+#include "cl/param_help.h"
 #include "cl/params.h"
 #include "cl/pattern.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace cl::ui {
@@ -78,29 +80,19 @@ struct Visuals : VisualsState {
 enum class ExportKind : std::uint8_t { midi, wav };
 enum class ExportState : std::uint8_t { idle, ready, failed };
 
-class Model : public hba::kit::Model {
+// What the studio kit reads of Cutline beyond its tables (hba/kit/typed_model.h).
+struct Kit {
+    using Matrix = cl::ModMatrix;
+    using Params = cl::Params;
+    static constexpr auto& help = kParamHelp;
+    static constexpr int macros = kMacroCount;
+    static void engrave(const hba::kit::Engrave<ParamId>& engrave);
+};
+
+class Model : public hba::kit::TypedModel<Model, Kit> {
   public:
     ~Model() override = default;
-    using hba::kit::Model::begin;
-    using hba::kit::Model::beginJoined;
-    using hba::kit::Model::beginNudge;
-    using hba::kit::Model::beginPair;
-    using hba::kit::Model::end;
-    using hba::kit::Model::endPair;
-    using hba::kit::Model::format;
-    using hba::kit::Model::get;
-    using hba::kit::Model::param;
-    using hba::kit::Model::set;
 
-    virtual float get(ParamId id) const = 0;
-    virtual void begin(ParamId id) = 0;
-    virtual void beginNudge(ParamId id) { begin(id); }
-    virtual void beginJoined(ParamId id) { begin(id); }
-    virtual void set(ParamId id, float real) = 0;
-    virtual void end(ParamId id) = 0;
-
-    virtual ModRoute modRoute(int slot) const = 0;
-    virtual void setModRoute(int slot, const ModRoute& route) = 0;
     virtual Curve motionCurve(int motion) const = 0;
     virtual void setMotionCurve(int motion, const Curve& curve) = 0;
     virtual MacroNames macroNames() const = 0;
@@ -146,39 +138,17 @@ class Model : public hba::kit::Model {
         return false;
     }
 
-    // The studio kit's interface, forwarded to the typed one above.
-    int paramCount() const final { return kParamCount; }
-    const hba::kit::ParamInfo& param(int id) const final;
-    float get(int id) const final { return get(static_cast<ParamId>(id)); }
-    void begin(int id) final { begin(static_cast<ParamId>(id)); }
-    void beginNudge(int id) final { beginNudge(static_cast<ParamId>(id)); }
-    void beginJoined(int id) final { beginJoined(static_cast<ParamId>(id)); }
-    void set(int id, float real) final { set(static_cast<ParamId>(id), real); }
-    void end(int id) final { end(static_cast<ParamId>(id)); }
-    std::string format(int id, float real) const final;
-    std::optional<float> parse(int id, std::string_view text) const final;
-
-    int sourceCount() const final { return kModSourceCount; }
-    hba::kit::SourceInfo source(int s) const final;
-    bool sourceLevel(int s, float& value) const final;
-    float reach(int param) const final;
     std::optional<float> moved(int param, float base, float sum) const final;
     std::string_view destGroup(int param) const final;
     std::vector<std::string> destGroupOrder() const final;
-    int routeSlots() const final { return kModSlotCount; }
-    hba::kit::Route route(int slot) const final;
-    void setRoute(int slot, const hba::kit::Route& route) final;
     // "Sounding" for a sequencer: the transport is running, so the routes and the modulators are playing.
     bool sounding() const final { return visuals().playing; }
-    bool reportsPlayed(int id) const final { return isDestination(static_cast<ParamId>(id)); }
+    // Stopped, what the drums play at the host's position (playedParams).
     float played(int id) final;
-
-    int macroCount() const final { return kMacroCount; }
-    int macroParam(int k) const final { return static_cast<int>(cl::macroParam(k)); }
-    int macroSource(int k) const final { return static_cast<int>(cl::macroSource(k)); }
     std::string macroName(int k) const final;
     void setMacroName(int k, const std::string& name) final;
 
+    // The two Motion modulators: a length in bars and a feel, their shapes drawn or stock.
     int curveCount() const final { return kMotionCount; }
     std::string curveName(int index) const final;
     hba::dsp::Curve curve(int index) const final { return motionCurve(index); }
@@ -194,6 +164,9 @@ class Model : public hba::kit::Model {
     bool stockValue(int index, double phase, float& value) const final;
     hba::dsp::Curve stockCurve(int index) const final;
     bool setCurveQuarters(int index, double quarters) final;
+
+    float reportedSource(int s) const { return visuals().source[static_cast<std::size_t>(s)]; }
+    float reportedPlayed(ParamId id) const { return visuals().played[static_cast<std::size_t>(id)]; }
 
     // Every parameter as the drums play it now: what the engine reports while the transport runs; while it is
     // stopped, the set values with the routes applied at the host's position, the Motion modulators where they are
