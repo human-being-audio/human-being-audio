@@ -953,11 +953,6 @@ class LoyaltyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "has passed"):
             store.loyalty(YEAR, YEAR + 1, polar, self.mapping, store.datetime.date(2027, 11, 30), now=self.NOW)
 
-    @unittest.skipUnless((release.ROOT / "web/lib/legal.ts").exists(), "the factory job checks out no web/")
-    def test_the_promise_is_the_websites(self):
-        self.assertIn(json.dumps(store.NEXT_EDITION_PROMISE), (release.ROOT / "web/lib/legal.ts").read_text(),
-                      "store.NEXT_EDITION_PROMISE quotes web/lib/legal.ts's NEXT_EDITION_PROMISE: change both")
-
 
 class HttpErrorTests(unittest.TestCase):
     """urlopen raises for any status of 400 or more; Polar's reason must still reach the error."""

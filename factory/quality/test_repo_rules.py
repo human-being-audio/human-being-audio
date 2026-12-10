@@ -719,6 +719,60 @@ class EmailListTests(unittest.TestCase):
                              ["web/app/c.ts", "web/lib/a.ts", "web/lib/b.ts", "web/lib/d.ts"])
 
 
+PROMISE = "Owners of All Plugins 2027 get All Plugins 2028 for at least 50% off."
+STORE_PY = f'NEXT_EDITION_PROMISE = "{PROMISE}"\n'
+LEGAL_TS = f'export const NEXT_EDITION_PROMISE =\n  "{PROMISE}";\n'
+
+
+class PromiseTests(unittest.TestCase):
+    def test_store_py_holds_codes_to_the_promise_the_site_makes(self):
+        gaps = repo_rules.promise_gaps()
+        if gaps:
+            self.fail("`store.py loyalty` holds its codes to factory/release/store.py NEXT_EDITION_PROMISE, and the "
+                      "site makes the promise as web/lib/legal.ts NEXT_EDITION_PROMISE: change both, word for word, "
+                      "and keep the site's one string literal, not a template, so this rule can read it:\n"
+                      + "\n".join(gaps))
+
+    def test_promise_gaps_precision(self):
+        legal, store = repo_rules.SITE_PROMISE[0], repo_rules.STORE_PROMISE[0]
+        cases = {
+            LEGAL_TS: [],
+            "const OFFER = \"All Plugins 2028 for at least 50% off\";\n"
+            "export const NEXT_EDITION_PROMISE = `Owners of All Plugins 2027 get ${OFFER}.`;\n":
+                [f"{legal}: NEXT_EDITION_PROMISE is not one string literal"],
+            f'// "{PROMISE}"\nexport const NEXT_EDITION_PROMISE = OFFER;\n':
+                [f"{legal}: NEXT_EDITION_PROMISE is not one string literal"],
+            LEGAL_TS.replace("50%", "40%"):
+                [f'{legal}: NEXT_EDITION_PROMISE is "{PROMISE.replace("50%", "40%")}", and {store} '
+                 f'NEXT_EDITION_PROMISE is "{PROMISE}"'],
+        }
+        for site, gaps in cases.items():
+            with self.subTest(site=site), tempfile.TemporaryDirectory() as tmp:
+                _write_tree(Path(tmp), {store: STORE_PY, legal: site})
+                self.assertEqual(repo_rules.promise_gaps(Path(tmp)), gaps)
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_tree(Path(tmp), {store: f'NEXT_EDITION_PROMISE = f"{{OFFER}}."\n', legal: LEGAL_TS})
+            self.assertEqual(repo_rules.promise_gaps(Path(tmp)), [f"{store}: NEXT_EDITION_PROMISE is not one string"])
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_tree(Path(tmp), {store: STORE_PY})
+            self.assertEqual(repo_rules.promise_gaps(Path(tmp)), [f"{legal}: cannot be read"])
+
+    def test_the_promise_is_read_from_git_where_the_checkout_leaves_web_out(self):
+        legal, store = repo_rules.SITE_PROMISE[0], repo_rules.STORE_PROMISE[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            git = functools.partial(subprocess.run, cwd=root, check=True, capture_output=True)
+            git(["git", "init", "-q"])
+            _write_tree(root, {store: STORE_PY, legal: LEGAL_TS.replace("50%", "40%")})
+            git(["git", "add", "."])
+            (root / legal).unlink()
+            self.assertEqual(len(repo_rules.promise_gaps(root)), 1)
+            (root / legal).write_text(LEGAL_TS, encoding="utf-8")
+            git(["git", "add", "."])
+            (root / legal).unlink()
+            self.assertEqual(repo_rules.promise_gaps(root), [])
+
+
 class StudioEngineeringRuleTests(unittest.TestCase):
     def test_product_targets_link_studio_warnings(self):
         gaps = repo_rules.product_warning_gaps(repo_rules.tracked_files())
