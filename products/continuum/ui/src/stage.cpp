@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Continuum's stage, played live:
-//   - The Field: the spectrum coming in (shade) and going out (light) on one log-frequency axis, the target's tones
-//     as blue lines, and every partial being moved as an arc from where it is in the input to where it plays now,
-//     with a ring at the tone it is heading for. The Low Guard's split is a handle; below it nothing moves.
+//   - The Field, a loom: across, frequency; down, the last three seconds, the newest over the keys. The input's
+//     spectrum is the cloth, every partial as it plays a thread of light, and each of the target's tones a lane that
+//     glows as far as it pulls (law::pullOf). Pressing anywhere and dragging up pulls the partials further in
+//     (Morph); Root rides its lane, Reach is the edge of its glow, and below the Low Guard's split nothing moves.
 //   - The keyboard under it, on the same axis: the target's notes lit, the notes MIDI holds marked; a press sets
 //     the root.
 //   - The four stations below open the deck's pages.
@@ -16,6 +17,7 @@
 #include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/page.h>
+#include <hba/kit/text.h>
 
 #include <algorithm>
 #include <array>
@@ -30,11 +32,12 @@ namespace cn::ui {
 namespace {
 
 using hba::kit::Axis;
+using hba::kit::caps;
 using hba::kit::Graph;
 using hba::kit::Hotspot;
 using hba::kit::lerp;
 using hba::kit::Smooth;
-using Look = hba::kit::Trace::Look;
+using hba::kit::vline;
 
 constexpr float kMarginX = 60.0f;
 constexpr float kStageW = 1160.0f;
@@ -42,10 +45,57 @@ constexpr float kFieldY = 46.0f, kFieldH = 216.0f;
 constexpr float kInsetL = 40.0f, kInsetT = 26.0f, kInsetR = 14.0f, kInsetB = 18.0f;
 constexpr float kKeysY = kFieldY + kFieldH + 2.0f, kKeysH = 24.0f;
 constexpr float kMiniY = 304.0f, kMiniH = 44.0f, kStationLine = 358.0f;
-constexpr Axis kDbAxis{kSpectrumFloorDb, 0.0f};
 // The keyboard's notes: every one whose middle is on the Field's axis.
 constexpr int kLowKey = 23;  // B0, 30.9 Hz
 constexpr int kTopKey = 134; // D10, 18.8 kHz
+
+// The loom remembers kLoomSeconds, a row every kLoomRowSeconds.
+constexpr int kLoomRows = 96;
+constexpr float kLoomSeconds = 3.0f;
+constexpr float kLoomRowSeconds = kLoomSeconds / static_cast<float>(kLoomRows);
+constexpr Axis kAgeAxis{0.0f, kLoomSeconds};
+constexpr int kThreadColumns = 368;
+constexpr int kPullColumns = 368;
+// Where the handles ride, up the plot, and the Morph rail across it.
+constexpr float kRootRow = 0.9f, kReachRow = 0.76f, kMorphRail = 0.986f;
+// Root's handle sits on its lane in the octave of the keys a screen reader reaches (C5 to B5).
+constexpr int kRootLaneMidi = 72;
+// The levels the loom lights, in dB of the spectra's scale (a full-scale sine reads 0).
+constexpr float kClothFloorDb = -78.0f, kThreadFloorDb = -72.0f, kLoomTopDb = -6.0f;
+
+struct LoomRow {
+    std::array<float, kSpectrumBins> in{};
+    std::array<float, kShownArcs> hz{}, db{};
+    int count = 0;
+    bool live = false;
+};
+
+float lit(float db, float floorDb) { return std::clamp((db - floorDb) / (kLoomTopDb - floorDb), 0.0f, 1.0f); }
+
+// The input's spectrum: a cool haze that whitens as it gets louder.
+const visage::Gradient& clothRamp() {
+    static const visage::Gradient ramp = visage::Gradient::fromSampleFunction(256, [](float v) {
+        return visage::Color(hba::ui::colour::withAlpha(hba::kit::oklchArgb(kTargetHue, 0.48f + 0.3f * v, 0.05f),
+                                                        0.36f * std::pow(v, 1.8f)));
+    });
+    return ramp;
+}
+// A partial as it plays: the product's light, running to white where it is loud.
+const visage::Gradient& threadRamp() {
+    static const visage::Gradient ramp = visage::Gradient::fromSampleFunction(256, [](float v) {
+        return visage::Color(hba::ui::colour::withAlpha(
+            hba::kit::oklchArgb(kHue + 12.0f * v, 0.58f + 0.4f * v, 0.17f - 0.1f * v * v), std::pow(v, 1.15f)));
+    });
+    return ramp;
+}
+// How hard the target pulls there: the lanes' glow.
+const visage::Gradient& pullRamp() {
+    static const visage::Gradient ramp = visage::Gradient::fromSampleFunction(256, [](float v) {
+        return visage::Color(
+            hba::ui::colour::withAlpha(hba::kit::oklchArgb(kTargetHue, 0.62f, 0.12f), 0.17f * std::pow(v, 3.0f)));
+    });
+    return ramp;
+}
 
 struct Station {
     const char* name;
@@ -143,7 +193,7 @@ class Stage final : public Panel {
             for (auto* s : keys_)
                 s->sync();
         }
-        bool moving = false;
+        bool moving = weave();
         for (std::size_t i = 0; i < glow_.size(); ++i) {
             glow_[i].target = static_cast<int>(i) == hover_ ? 1.0f : 0.0f;
             moving = glow_[i].step(context_.dt, 0.06f) || moving;
@@ -227,10 +277,49 @@ class Stage final : public Panel {
         auto& g = field_;
         g.setInsets(kInsetL, kInsetT, kInsetR, kInsetB);
         {
+            // Pressed anywhere on the loom, Morph: a drag up pulls every partial further into its lane.
+            auto h = hba::kit::handleY(context_.model, "Morph", ParamId::morph);
+            h.fixedX = kMorphRail;
+            h.follow = false;
+            g.addHandle(std::move(h));
+        }
+        {
+            auto h = hba::kit::handleX(context_.model, "Root", ParamId::root);
+            h.place = [this](bool) {
+                return visage::Point{kFreqAxis.unit(static_cast<float>(rootLaneHz())), kRootRow};
+            };
+            h.pick = [this](visage::Point u) {
+                const double midi = hba::dsp::hzToMidi(static_cast<double>(kFreqAxis.value(u.x)));
+                const int note = std::clamp(static_cast<int>(std::lround(midi)), kRootLaneMidi, kRootLaneMidi + 11);
+                context_.model.set(ParamId::root, static_cast<float>(note - kRootLaneMidi));
+            };
+            h.grabOnly = true;
+            h.shown = [this] { return pictured_->now().target != Target::sidechain; };
+            g.addHandle(std::move(h));
+        }
+        {
+            auto h = hba::kit::handleX(context_.model, "Reach", ParamId::reach);
+            h.place = [this](bool played) {
+                const float reach = played ? context_.model.played(static_cast<int>(ParamId::reach))
+                                           : context_.model.get(ParamId::reach);
+                const double hz = rootLaneHz() * std::exp2(static_cast<double>(reach) / 12.0);
+                return visage::Point{kFreqAxis.unit(static_cast<float>(hz)), kReachRow};
+            };
+            h.pick = [this](visage::Point u) {
+                const double st = std::abs(hba::dsp::hzToMidi(static_cast<double>(kFreqAxis.value(u.x))) -
+                                           hba::dsp::hzToMidi(rootLaneHz()));
+                const auto& spec = cn::spec(ParamId::reach);
+                context_.model.set(ParamId::reach, std::clamp(static_cast<float>(st), spec.min, spec.max));
+            };
+            h.grabOnly = true;
+            h.shown = [this] { return pictured_->now().target != Target::sidechain; };
+            g.addHandle(std::move(h));
+        }
+        {
             auto h = hba::kit::handleX(context_.model, "Guard Below", ParamId::guardHz);
             h.xUnit = [](float hz) { return kFreqAxis.unit(hz); };
             h.xValue = [](float u) { return kFreqAxis.value(u); };
-            h.fixedY = 0.12f;
+            h.fixedY = 0.1f;
             h.grabOnly = true;
             h.shown = [this] { return flagOf(context_, ParamId::guard); };
             g.addHandle(std::move(h));
@@ -242,95 +331,214 @@ class Stage final : public Panel {
             const double hz = static_cast<double>(kFreqAxis.value(u.x));
             std::string out = hzText(hz) + "  " + noteText(hba::dsp::hzToMidi(hz));
             const Pictures& now = pictured_->now();
-            for (int i = 0; i < now.tones.count; ++i)
-                if (std::abs(law::semitonesBetween(
-                        hz, static_cast<double>(now.tones.tone[static_cast<std::size_t>(i)].hz))) < 0.25) {
-                    out += "  \xc2\xb7  a target tone";
-                    break;
-                }
+            if (now.guard && !law::aboveGuard(hz, now.guardHz, sampleRate())) {
+                out += "  \xc2\xb7  under the guard: stays";
+            } else {
+                const double pull = law::pullOf(hz, now.tones, reachPlayed());
+                out += pull < 0.02 ? std::string("  \xc2\xb7  stays")
+                                   : "  \xc2\xb7  pulled " + pct(static_cast<float>(pull)) + " to the target";
+            }
+            const float age = kAgeAxis.value(u.y);
+            if (age >= 0.05f) {
+                char buf[24];
+                std::snprintf(buf, sizeof buf, "  \xc2\xb7  %.1f s ago", static_cast<double>(age));
+                out += buf;
+            }
             return out;
         };
+    }
+
+    double rootLaneHz() const {
+        return hba::dsp::midiToHz(kRootLaneMidi + static_cast<int>(std::lround(context_.model.get(ParamId::root))));
+    }
+    double sampleRate() const { return static_cast<double>(context_.model.visuals().engine.sampleRate); }
+    double reachPlayed() const { return static_cast<double>(context_.model.played(static_cast<int>(ParamId::reach))); }
+
+    // One row of the loom per kLoomRowSeconds while there is something to show; true when a row went in.
+    bool weave() {
+        const auto& e = context_.model.visuals().engine;
+        loomClock_ += context_.dt;
+        int rows = 0;
+        while (loomClock_ >= kLoomRowSeconds && rows < kLoomRows) {
+            loomClock_ -= kLoomRowSeconds;
+            ++rows;
+        }
+        loomClock_ = std::min(loomClock_, kLoomRowSeconds);
+        bool woven = false;
+        for (int r = 0; r < rows && (e.active || loomLive_ > 0); ++r) {
+            LoomRow& row = loom_[static_cast<std::size_t>(loomHead_)];
+            loomLive_ -= row.live ? 1 : 0;
+            row = {};
+            if (e.active) {
+                row.in = e.spectrumIn;
+                for (int a = 0; a < e.arcCount; ++a) {
+                    const auto& arc = e.arc[static_cast<std::size_t>(a)];
+                    if (arc.level <= 0.0f)
+                        continue;
+                    row.hz[static_cast<std::size_t>(row.count)] = arc.playedHz;
+                    row.db[static_cast<std::size_t>(row.count++)] = 20.0f * std::log10(arc.level);
+                }
+                row.live = true;
+                ++loomLive_;
+            }
+            loomHead_ = (loomHead_ + 1) % kLoomRows;
+            woven = true;
+        }
+        return woven;
     }
 
     void paintField(visage::Canvas& canvas, Graph& graph) {
         const auto& t = context_.theme;
         const auto& e = context_.model.visuals().engine;
         const Pictures& now = pictured_->now();
-        const std::vector<hba::kit::GridLine> ys{
-            {-72.0f, "-72", false}, {-48.0f, "-48", false}, {-24.0f, "-24", false}, {0.0f, "0 dB", true}};
-        hba::kit::drawGrid(canvas, graph, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz), kDbAxis, ys);
-        hba::kit::drawCaption(canvas, graph, "THE FIELD  \xc2\xb7  EVERY PARTIAL AND WHERE IT IS GOING");
+        const float x0 = graph.plotX(), y0 = graph.plotY(), w = graph.plotW(), h = graph.plotH();
         const float thin = std::max(1.0f, px(1.0f));
+        const std::vector<hba::kit::GridLine> ages{{0.0f, "now", true}, {1.0f, "1 s", false}, {2.0f, "2 s", false}};
+        hba::kit::drawGrid(canvas, graph, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz), kAgeAxis, ages);
+        hba::kit::drawCaption(canvas, graph, "THE FIELD  \xc2\xb7  EVERY PARTIAL AND WHERE IT IS GOING");
 
-        if (now.guard) {
-            const float cutX = graph.toX(kFreqAxis.unit(static_cast<float>(now.guardHz)));
-            canvas.setColor(hba::ui::colour::withAlpha(targetColour(), 0.07f));
-            canvas.rectangle(graph.plotX(), graph.plotY(), std::max(0.0f, cutX - graph.plotX()), graph.plotH());
-            vline(canvas, cutX, graph.plotY(), graph.plotH(), thin, hba::ui::colour::withAlpha(targetColour(), 0.4f));
+        // Each tone's lane glows as far as its pull reaches: its own kernel (law::kernel, one Reach wide at 61%),
+        // as heavy as the tone.
+        const double reach = reachPlayed();
+        Key pk;
+        pk(pictured_->key())(reach);
+        if (pk.asFloat() != pullKey_) {
+            pullKey_ = pk.asFloat();
+            pull_.setDimensions(kPullColumns, 1);
+            for (int c = 0; c < kPullColumns; ++c) {
+                const double hz = static_cast<double>(
+                    kFreqAxis.value((static_cast<float>(c) + 0.5f) / static_cast<float>(kPullColumns)));
+                const bool moves = !now.guard || law::aboveGuard(hz, now.guardHz, sampleRate());
+                double glow = 0.0, heaviest = 1.0e-9;
+                for (int i = 0; i < now.tones.count; ++i)
+                    heaviest =
+                        std::max(heaviest, static_cast<double>(now.tones.tone[static_cast<std::size_t>(i)].weight));
+                for (int i = 0; moves && i < now.tones.count; ++i) {
+                    const auto& tone = now.tones.tone[static_cast<std::size_t>(i)];
+                    glow =
+                        std::max(glow, static_cast<double>(tone.weight) / heaviest *
+                                           law::kernel(law::semitonesBetween(hz, static_cast<double>(tone.hz)), reach));
+                }
+                pull_.set(c, 0, static_cast<float>(glow));
+            }
         }
-        // The target's tones, as bright as they pull.
+        canvas.setColor(visage::Brush::horizontal(pullRamp()));
+        canvas.heatMap(pull_, x0, y0, w, h);
+
+        // The cloth and the threads, oldest at the top.
+        cloth_.setDimensions(kSpectrumBins, kLoomRows);
+        threads_.setDimensions(kThreadColumns, kLoomRows);
+        cloth_.clear();
+        threads_.clear();
+        for (int r = 0; r < kLoomRows; ++r) {
+            const LoomRow& row = loom_[static_cast<std::size_t>((loomHead_ + r) % kLoomRows)];
+            if (!row.live)
+                continue;
+            for (int b = 0; b < kSpectrumBins; ++b)
+                cloth_.set(b, r, lit(row.in[static_cast<std::size_t>(b)], kClothFloorDb));
+            for (int a = 0; a < row.count; ++a) {
+                const float v = lit(row.db[static_cast<std::size_t>(a)], kThreadFloorDb);
+                const float u = kFreqAxis.unit(row.hz[static_cast<std::size_t>(a)]);
+                if (v <= 0.0f || u < 0.0f || u >= 1.0f)
+                    continue;
+                const int c = static_cast<int>(u * static_cast<float>(kThreadColumns));
+                for (const auto [dc, k] : {std::pair{0, 1.0f}, {-1, 0.5f}, {1, 0.5f}, {-2, 0.16f}, {2, 0.16f}}) {
+                    if (c + dc < 0 || c + dc >= kThreadColumns)
+                        continue;
+                    float& cell = threads_.at(c + dc, r);
+                    cell = std::max(cell, v * k);
+                }
+            }
+        }
+        canvas.setColor(visage::Brush::horizontal(clothRamp()));
+        canvas.heatMap(cloth_, x0, y0, w, h);
+        canvas.setColor(visage::Brush::horizontal(threadRamp()));
+        canvas.heatMap(threads_, x0, y0, w, h);
+
+        // The tones' lanes, as bright as they pull; the root's brightest.
         for (int i = 0; i < now.tones.count; ++i) {
             const auto& tone = now.tones.tone[static_cast<std::size_t>(i)];
             if (tone.hz < kLowHz || tone.hz > kHighHz)
                 continue;
             const int pc =
                 ((static_cast<int>(std::lround(hba::dsp::hzToMidi(static_cast<double>(tone.hz)))) % 12) + 12) % 12;
-            vline(canvas, graph.toX(kFreqAxis.unit(tone.hz)), graph.plotY(), graph.plotH(), thin,
-                  hba::ui::colour::withAlpha(targetColour(), pc == now.rootClass ? 0.42f : 0.10f + 0.2f * tone.weight));
+            vline(
+                canvas, graph.toX(kFreqAxis.unit(tone.hz)), y0, h, thin,
+                hba::ui::colour::withAlpha(targetColour(), pc == now.rootClass ? 0.46f : 0.08f + 0.16f * tone.weight));
         }
 
-        if (e.active) {
-            Curve in{}, out{};
-            for (int i = 0; i < kCurvePoints; ++i) {
-                in[static_cast<std::size_t>(i)] = binsAt(e.spectrumIn, gridHz(i));
-                out[static_cast<std::size_t>(i)] = binsAt(e.spectrumOut, gridHz(i));
-            }
-            inTrace_.set(in, kSpectrumFloorDb, 0.0f);
-            inTrace_.draw(canvas, graph, Look::shade, 0.0f);
-            outTrace_.set(out, kSpectrumFloorDb, 0.0f);
-            outTrace_.draw(canvas, graph, Look::light, -1.0f, 0.85f);
+        if (now.guard) {
+            const float cutX = graph.toX(kFreqAxis.unit(static_cast<float>(now.guardHz)));
+            canvas.setColor(t.bgA(0.55f));
+            canvas.rectangle(x0, y0, std::max(0.0f, cutX - x0), h);
+            vline(canvas, cutX, y0, h, thin, hba::ui::colour::withAlpha(targetColour(), 0.45f));
+        }
 
-            // Each partial moved: an arc from where it is to where it plays, a ring at the tone it heads for while
-            // it is still on its way.
-            const float dot = px(3.2f);
+        // Reach: how far either side of the root's lane its pull still holds a partial (one Reach, the kernel's
+        // width), with the handle at its edge.
+        if (now.target != Target::sidechain) {
+            const auto rootHz = static_cast<float>(rootLaneHz());
+            const auto set = static_cast<double>(context_.model.get(ParamId::reach));
+            const float xl = graph.toX(kFreqAxis.unit(static_cast<float>(rootHz * std::exp2(-set / 12.0))));
+            const float xr = graph.toX(kFreqAxis.unit(static_cast<float>(rootHz * std::exp2(set / 12.0))));
+            const float yr = graph.toY(kReachRow);
+            canvas.setColor(hba::ui::colour::withAlpha(targetColour(), 0.55f));
+            canvas.rectangle(xl, yr - thin * 0.5f, xr - xl, thin);
+            canvas.rectangle(xl - thin * 0.5f, yr - px(4.0f), thin, px(8.0f));
+            const float xRoot = graph.toX(kFreqAxis.unit(rootHz));
+            vline(canvas, xRoot, graph.toY(kRootRow), yr - graph.toY(kRootRow), thin,
+                  hba::ui::colour::withAlpha(targetColour(), 0.6f));
+            const int pc = static_cast<int>(std::lround(context_.model.get(ParamId::root)));
+            caps(canvas, context_,
+                 "ROOT " + std::string(choices::root[static_cast<std::size_t>(std::clamp(pc, 0, 11))]),
+                 xRoot + px(9.0f), graph.toY(kRootRow) - px(6.0f), px(12.0f), 0.62f, 7.5f);
+            char buf[24];
+            std::snprintf(buf, sizeof buf, "REACH %.1f ST", set);
+            caps(canvas, context_, buf, xr + px(9.0f), yr - px(6.0f), px(12.0f), 0.62f, 7.5f);
+        }
+
+        // Morph's rail: how far the partials go, from staying (bottom) to their tones (top).
+        {
+            const float xm = graph.toX(kMorphRail);
+            const float morph = context_.model.get(ParamId::morph);
+            canvas.setColor(t.inkA(0.1f));
+            canvas.rectangle(xm - thin * 0.5f, y0, thin, h);
+            canvas.setColor(hba::ui::colour::withAlpha(moveColour(), 0.7f));
+            canvas.rectangle(xm - thin, graph.toY(morph), thin * 2.0f, graph.toY(0.0f) - graph.toY(morph));
+            caps(canvas, context_, "MORPH", xm - px(64.0f), y0 - px(17.0f), px(12.0f), 0.5f, 7.5f, visage::Font::kRight,
+                 px(64.0f) + thin);
+        }
+
+        // Now: each partial where it plays, a tick where it came from, and a ring at the tone it heads for.
+        if (e.active) {
+            const float dot = px(3.0f);
+            const float yNow = graph.toY(0.0f) - dot - px(1.0f);
             for (int a = 0; a < e.arcCount; ++a) {
                 const auto& arc = e.arc[static_cast<std::size_t>(a)];
                 if (arc.level <= 0.0f)
                     continue;
-                const float db = 20.0f * std::log10(std::max(arc.level, 1.0e-6f));
-                if (db < kSpectrumFloorDb + 6.0f)
+                const float v = lit(20.0f * std::log10(arc.level), kThreadFloorDb);
+                if (v <= 0.05f)
                     continue;
-                const float y = graph.toY(kDbAxis.unit(db));
-                const float x0 = graph.toX(kFreqAxis.unit(arc.fromHz));
                 const float x1 = graph.toX(kFreqAxis.unit(arc.playedHz));
+                const float xf = graph.toX(kFreqAxis.unit(arc.fromHz));
                 const float xt = graph.toX(kFreqAxis.unit(arc.towardHz));
-                const float strength = std::clamp((db - kSpectrumFloorDb) / -kSpectrumFloorDb, 0.2f, 1.0f);
-                const float lift = std::min(std::abs(x1 - x0) * 0.5f, px(26.0f));
-                if (std::abs(x1 - x0) > px(1.5f)) {
-                    visage::Path p;
-                    p.moveTo(x0, y);
-                    constexpr int kSteps = 14;
-                    for (int s = 1; s <= kSteps; ++s) {
-                        const float u = static_cast<float>(s) / kSteps;
-                        p.lineTo(x0 + (x1 - x0) * u, y - lift * 4.0f * u * (1.0f - u));
-                    }
-                    canvas.setColor(hba::ui::colour::withAlpha(moveColour(), 0.55f * strength));
-                    canvas.stroke(p, 0.0f, 0.0f, width(), height(), std::max(1.0f, px(1.4f)), visage::Path::Join::Round,
-                                  visage::Path::EndCap::Round);
-                    canvas.setColor(t.inkA(0.35f * strength));
-                    canvas.circle(x0 - dot * 0.6f, y - dot * 0.6f, dot * 1.2f);
+                if (std::abs(x1 - xf) > px(1.5f)) {
+                    canvas.setColor(t.inkA(0.4f * v));
+                    canvas.rectangle(xf - thin * 0.5f, yNow - px(4.0f), thin, px(8.0f));
+                    canvas.setColor(hba::ui::colour::withAlpha(moveColour(), 0.35f * v));
+                    canvas.rectangle(std::min(xf, x1), yNow - thin * 0.5f, std::abs(x1 - xf), thin);
                 }
                 if (std::abs(xt - x1) > px(2.0f)) {
-                    canvas.setColor(hba::ui::colour::withAlpha(targetColour(), 0.7f * strength));
-                    canvas.ring(xt - dot * 1.4f, y - dot * 1.4f, dot * 2.8f, std::max(1.0f, px(1.0f)));
+                    canvas.setColor(hba::ui::colour::withAlpha(targetColour(), 0.75f * v));
+                    canvas.ring(xt - dot * 1.4f, yNow - dot * 1.4f, dot * 2.8f, thin);
                 }
-                canvas.setColor(hba::ui::colour::withAlpha(moveColour(), strength));
-                canvas.circle(x1 - dot, y - dot, dot * 2.0f);
+                canvas.setColor(hba::ui::colour::withAlpha(moveColour(), 0.35f + 0.65f * v));
+                canvas.circle(x1 - dot, yNow - dot, dot * 2.0f);
             }
-        } else {
-            caps(canvas, context_, "PLAY AUDIO THROUGH IT: ITS PARTIALS WILL GLIDE TO THE BLUE LINES",
-                 graph.plotX() + graph.px(12.0f), graph.toY(kDbAxis.unit(-36.0f)) - graph.px(6.0f), graph.px(12.0f),
-                 0.42f, 8.5f);
+        } else if (loomLive_ == 0) {
+            caps(canvas, context_, "PLAY AUDIO THROUGH IT: ITS PARTIALS WILL GLIDE INTO THE BLUE LANES", x0 + px(12.0f),
+                 graph.toY(0.5f) - px(6.0f), px(12.0f), 0.42f, 8.5f);
         }
     }
 
@@ -546,7 +754,12 @@ class Stage final : public Panel {
     std::shared_ptr<Pictured> pictured_;
     std::unique_ptr<visage::Frame> sourceStrip_;
     Graph field_;
-    hba::kit::Trace inTrace_, outTrace_;
+    std::array<LoomRow, kLoomRows> loom_{};
+    int loomHead_ = 0;
+    int loomLive_ = 0;
+    float loomClock_ = 0.0f;
+    visage::HeatMapData cloth_, threads_, pull_;
+    float pullKey_ = -1.0f;
     std::vector<Hotspot*> keys_;
     std::vector<Hotspot*> stations_;
     float syncedKey_ = -1.0f;

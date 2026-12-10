@@ -16,7 +16,7 @@ namespace cn {
 inline constexpr int kSpectrumBins = 96;
 // Every tone the engine moves toward (law::kMaxTones), so a Sidechain target is drawn from the whole set it plays.
 inline constexpr int kShownTones = law::kMaxTones;
-inline constexpr int kShownArcs = 24;
+inline constexpr int kShownArcs = 48;
 // The frequencies the pictures span, low to high.
 inline constexpr float kPictureLowHz = 30.0f;
 inline constexpr float kPictureHighHz = 18000.0f;

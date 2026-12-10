@@ -263,7 +263,7 @@ struct Arc {
 class PartialMover {
   public:
     static constexpr int kMaxCopies = 4096;
-    static constexpr int kMaxArcs = 24;
+    static constexpr int kMaxArcs = 48;
     static constexpr int kMaxEntries = law::kMaxTones + PeakPicker::kMaxPartials;
     static constexpr int kLobeBins = 2 * PeakPicker::kLobe + 1;
 

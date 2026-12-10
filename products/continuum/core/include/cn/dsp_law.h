@@ -221,6 +221,20 @@ inline double energyShare(double share, double sumOfSquares) noexcept HBA_NONBLO
     return sumOfSquares > 0.0 ? share * share / sumOfSquares : 0.0;
 }
 
+// How much of a partial at `hz` the target pulls away from where it is, 0..1: everything but its share that stays
+// (kStay against the tones' weights within reach, as sharesOf and the engine's transport weigh them). The Field
+// draws it as the glow around each tone.
+inline double pullOf(double hz, const Tones& tones, double reach) noexcept HBA_NONBLOCKING {
+    double total = kStay;
+    for (int i = 0; i < tones.count; ++i) {
+        const auto& t = tones.tone[static_cast<std::size_t>(i)];
+        const double d = semitonesBetween(hz, static_cast<double>(t.hz));
+        if (std::abs(d) <= kReachSpan * reach)
+            total += static_cast<double>(t.weight) * kernel(d, reach);
+    }
+    return 1.0 - kStay / total;
+}
+
 // Shares smaller than this are not heard apart: they go to the others.
 inline constexpr double kMinShare = 0.02;
 
