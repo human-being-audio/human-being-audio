@@ -38,7 +38,11 @@ const isPolarCheckout = (value: unknown): value is PolarCheckout => {
   return typeof url === "string" && url.startsWith("https://");
 };
 
+// Every request the site makes to Polar's API goes out with these headers. Polar answers a request
+// without Polar-Version at its Current version, which moves on Polar's schedule, so each one pins
+// studio.json's store.polarVersion, as factory/release/store.py does.
 export const polarHeaders = (env: StoreEnv): Record<string, string> => ({
+  Accept: "application/json",
   Authorization: `Bearer ${env.POLAR_ACCESS_TOKEN ?? ""}`,
   "Content-Type": "application/json",
   "Polar-Version": STUDIO.store.polarVersion,
@@ -70,8 +74,7 @@ export const buyerCookie = (nonce: string, secure: boolean): string =>
   `${BUYER_COOKIE}=${nonce}; Path=/thanks; Max-Age=86400; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
 
 // Polar checkout for one store item, what a buyer sees when the store can't take the order, and
-// the order /thanks shows when Polar returns the buyer. Polar's API version is studio.json's
-// store.polarVersion, which factory/release/store.py sends too.
+// the order /thanks shows when Polar returns the buyer.
 export const createCheckout = async (
   { productId, item, origin, ip = null, nonce = null }: CheckoutInput,
   env: StoreEnv = process.env,

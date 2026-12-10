@@ -19,6 +19,7 @@ import { FAQ_CREDIT_PATH, FAQ_PATH } from "../lib/faq.ts";
 import {
   BUNDLE,
   bundleSummary,
+  bundleValue,
   checkoutHref,
   CREDIT_DAYS,
   EDITION,
@@ -232,6 +233,24 @@ void test("the home page's bundle section states the credit for single plug-ins 
   );
 });
 
+const readApp = (file: string): string =>
+  readFileSync(new URL(`../app/${file}`, import.meta.url), "utf-8");
+
+void test("where the bundle is offered it shows its value, and a paid plug-in's Buy says its price counts towards the bundle", () => {
+  for (const file of ["hero.tsx", "page.tsx", "plugins/product-offer.tsx"]) {
+    assert.match(
+      readApp(file),
+      /\{bundleValue\(\)\}/u,
+      `app/${file} offers ${nameOf(BUNDLE)}: show its value there with bundleValue()`
+    );
+  }
+  assert.match(
+    readApp("plugins/product-offer.tsx").replaceAll(/\s+/gu, " "),
+    /counts towards \{nameOf\(BUNDLE\)\} later\.\{" "\} <Link href=\{FAQ_CREDIT_PATH\}>/u,
+    "app/plugins/product-offer.tsx must say beside the Buy buttons that a single's price counts towards the bundle later, linking the FAQ's credit answer"
+  );
+});
+
 void test("the credit towards the bundle works for as long as store.py credit's code does", () => {
   const script =
     "import sys; sys.path.insert(0, sys.argv[1]); import store; print(store.CREDIT_DAYS)";
@@ -289,6 +308,12 @@ void test("the bundle summary lists every edition plug-in from studio.json and c
   assert.equal(summary.separateTotal, expectedSeparate);
   assert.equal(summary.savings, expectedSeparate - STUDIO.store.bundle.price);
   assert.ok(summary.savings > 0);
+  assert.equal(summary.perPlugin, summary.price / summary.count);
+  const cents = (summary.price / summary.count).toFixed(2);
+  assert.equal(
+    bundleValue(),
+    `${summary.count} paid plugins for $${summary.price}, about $${cents} each, against $${expectedSeparate} bought one by one`
+  );
   // The home page's bundle section derives its plug-in list and saving directly from bundleSummary().
   const homePage = readFileSync(
     new URL("../app/page.tsx", import.meta.url),
@@ -539,7 +564,7 @@ void test("a checkout is one product, versioned, and returns Polar's hosted URL"
   for (const key of ["discount_id", "discount_code"]) {
     assert.ok(
       !(key in firstSeen.body),
-      `a checkout sends ${key}: the terms promise prices are the same all year with no seasonal sales (PRICE_PROMISE), so ask the owner and change the terms before the site applies a discount`
+      `a checkout sends ${key}: the terms promise no seasonal sales (PRICE_PROMISE), so ask the owner and change the terms before the site applies a discount`
     );
   }
 });

@@ -37,7 +37,7 @@
 - `research/`: offline studies (the gain study drives the Livecut Redux and Tract Form engines; CI compiles it in the factory job) and the Ligature redesign study.
 - `design/`: the studio mark and installer artwork (`design/studio/render-installers.sh`).
 - `docs/`: CI timing and audit trackers (`ci-audit-2026-11-30.md`, `project-audit-2026-12-03.md`, `native-pr-timing.md`), and `docs/architecture.html`, the measured map of the modules, what each product shares and what it still writes for itself (open it in a browser; its numbers live in one `ARCHITECTURE` object).
-- `.claude/skills/`: the studio's agent skills (`hba-plugin-editor`, `hba-preset-macros`, `hba-product-media`).
+- `.claude/skills/`: the studio's agent skills (`hba-plugin-editor`, `hba-preset-macros`, `hba-product-media`, `hba-shared-platform` for building on or consolidating into `modules/`, `hba-landing-prs` for taking a PR through the merge queue).
 - `web/`: Next.js + React website (`https://humanbeingaudio.com`). `npm test` there reads `studio.json`, `products/*/presets`, `products/*/docs/parameters.json` (each plug-in's manual at `/plugins/<slug>/manual`), C++ lines quoted by the Pole Field guide, and `factory/release`, so product changes can break it.
 
 ## Real-Time Audio Safety & Compiler Rules

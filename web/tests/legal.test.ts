@@ -4,8 +4,23 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { PRODUCT_SLUGS, STUDIO } from "../lib/catalog.ts";
-import { NEXT_EDITION_PROMISE, UPDATED } from "../lib/legal.ts";
-import { BUNDLE, EDITION, nameOf, PAID_SLUGS } from "../lib/store.ts";
+import {
+  INTRO_PRICE,
+  INTRO_PRICE_KEEPS,
+  INTRO_PRICE_NOTE,
+  NEXT_EDITION_PROMISE,
+  PRICE_PROMISE,
+  REFUND_DAYS,
+  UPDATED,
+} from "../lib/legal.ts";
+import {
+  BUNDLE,
+  EDITION,
+  formatPrice,
+  nameOf,
+  PAID_SLUGS,
+  priceOf,
+} from "../lib/store.ts";
 
 const TEXTS: Record<string, string> = {
   "AGPL-3.0-or-later": "GNU AFFERO GENERAL PUBLIC LICENSE",
@@ -47,8 +62,18 @@ void test("the terms of sale describe every plug-in's license: the AGPL for ever
 void test("the terms state the owner's price promises, and the FAQ and the bundle offer repeat them word for word", () => {
   const pages: [string, string[]][] = [
     ["terms/page.tsx", ["PRICE_PROMISE", "NEXT_EDITION_PROMISE"]],
-    ["faq/page.tsx", ["PRICE_PROMISE", "NEXT_EDITION_PROMISE"]],
-    ["page.tsx", ["NEXT_EDITION_PROMISE"]],
+    [
+      "faq/page.tsx",
+      [
+        "PRICE_PROMISE",
+        "NEXT_EDITION_PROMISE",
+        "INTRO_PRICE",
+        "INTRO_PRICE_KEEPS",
+      ],
+    ],
+    ["page.tsx", ["NEXT_EDITION_PROMISE", "INTRO_PRICE", "INTRO_PRICE_KEEPS"]],
+    ["support/page.tsx", ["INTRO_PRICE", "INTRO_PRICE_KEEPS"]],
+    ["plugins/[slug]/page.tsx", ["INTRO_PRICE_NOTE"]],
   ];
   for (const [file, promises] of pages) {
     for (const promise of promises) {
@@ -58,6 +83,41 @@ void test("the terms state the owner's price promises, and the FAQ and the bundl
       );
     }
   }
+});
+
+void test("the terms say the bundle's price is introductory and will go up, and what buying at it keeps", () => {
+  assert.ok(
+    PRICE_PROMISE.includes(INTRO_PRICE) &&
+      INTRO_PRICE.includes(INTRO_PRICE_NOTE) &&
+      INTRO_PRICE.includes(formatPrice(priceOf(BUNDLE))),
+    "PRICE_PROMISE, which the terms quote, must say the bundle's price is introductory and will go up: the FAQ and the offers only restate the terms"
+  );
+  assert.ok(
+    PRICE_PROMISE.startsWith(
+      `Single plugins stay at ${formatPrice(priceOf(PAID_SLUGS[0]))} all year`
+    ),
+    "PRICE_PROMISE must say what a single plugin costs, all year"
+  );
+  const nextEdition = NEXT_EDITION_PROMISE.replace(
+    `Owners of ${nameOf(BUNDLE)} get `,
+    ""
+  ).replace(/\.$/u, "");
+  for (const kept of [
+    `every one released in ${EDITION}`,
+    "updates to all of them for good",
+    nextEdition,
+    `${REFUND_DAYS}-day refund`,
+  ]) {
+    assert.ok(
+      INTRO_PRICE_KEEPS.includes(kept),
+      `INTRO_PRICE_KEEPS must name "${kept}": buying at the introductory price keeps every promise the terms make`
+    );
+  }
+  assert.doesNotMatch(
+    `${INTRO_PRICE} ${INTRO_PRICE_KEEPS}`,
+    /\d{4}-\d{2}|\buntil\b|\bends\b|last chance|\bonly \d/iu,
+    "the introductory price names no date, no new price and no countdown until the owner sets them"
+  );
 });
 
 void test("the promise to the edition's owners is about the edition on sale and the next", () => {
