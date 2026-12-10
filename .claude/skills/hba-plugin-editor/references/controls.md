@@ -1,9 +1,10 @@
 # The control contract
 
 What each table-stakes behaviour means in practice, the edge cases that bit, and where it lives. Most of it is
-the **studio kit** (`modules/visage-ui/include/hba/kit/`, sources in `src/kit/`): a product implements
-`hba::kit::Model` once and gets these controls and gestures. Product paths below use Valence (`products/valence/`)
-as the worked reference; all 22 studio products now run on the kit.
+the **studio kit** (`modules/visage-ui/include/hba/kit/`, sources in `src/kit/`): a product's model
+(`hba::kit::Model`, written for it by `TypedModel` over the product's tables) gets these controls and gestures. Product
+paths below use Valence (`products/valence/`), which implements `kit::Model` by hand for its own modulation system;
+all 22 studio products now run on the kit.
 
 ## Modulation, end to end
 
