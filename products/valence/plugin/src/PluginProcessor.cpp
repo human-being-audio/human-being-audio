@@ -3,6 +3,7 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -121,14 +122,8 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 
 Transport PluginProcessor::readTransport(int numSamples) {
     Transport transport;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto position = playHead->getPosition()) {
-            transport.bpm = position->getBpm().orFallback(transport.bpm);
-            transport.ppq = position->getPpqPosition().orFallback(0.0);
-            transport.playing = position->getIsPlaying();
-            return transport;
-        }
-    }
+    if (hba::host::readHostTransport(getPlayHead(), transport))
+        return transport;
     if (wrapperType == wrapperType_Standalone) {
         transport.bpm = 128.0;
         transport.ppq = standalonePpq_;

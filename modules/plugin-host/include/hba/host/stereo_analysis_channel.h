@@ -19,6 +19,15 @@ namespace hba::host {
 enum class MeterSource { none, samples, telemetry };
 enum class SpectrumOf { none, input, output };
 
+namespace detail {
+template <typename Visuals, SpectrumOf Spectrum> constexpr int spectrumBands() {
+    if constexpr (Spectrum == SpectrumOf::none)
+        return 1;
+    else
+        return Visuals::kSpectrumBands;
+}
+} // namespace detail
+
 // What an effect's editor reads of its audio and its engine, once a frame: the input and output meters (sample peaks
 // with StereoAnalyzerBase's ballistics), a Hann-windowed 4096-point spectrum of one side, the engine's latest report
 // and the latency the effect plays at. Visuals is the product's: update() fills its engine, peakDbLeft/Right and
@@ -106,14 +115,8 @@ class StereoAnalysisChannel {
     static constexpr int kHistorySize = 1 << 15;
     static constexpr int kFftOrder = 12;
 
-    static constexpr int spectrumBands() {
-        if constexpr (Spectrum == SpectrumOf::none)
-            return 1;
-        else
-            return Visuals::kSpectrumBands;
-    }
-
-    using SpectrumAnalyzer = StereoAnalyzerBase<2, kQueueSize, kHistorySize, kFftOrder, spectrumBands()>;
+    using SpectrumAnalyzer =
+        StereoAnalyzerBase<2, kQueueSize, kHistorySize, kFftOrder, detail::spectrumBands<Visuals, Spectrum>()>;
     using PeakAnalyzer = StereoAnalyzerBase<2, kQueueSize, 4, 2, 1>;
     struct Absent {};
 
@@ -141,8 +144,8 @@ class StereoAnalysisChannel {
         }
     };
 
-    [[no_unique_address]] Side<kInputAnalyzed, Spectrum == SpectrumOf::input> in_;
-    [[no_unique_address]] Side<kOutputAnalyzed, Spectrum == SpectrumOf::output> out_;
+    Side<kInputAnalyzed, Spectrum == SpectrumOf::input> in_;
+    Side<kOutputAnalyzed, Spectrum == SpectrumOf::output> out_;
     Peaks drainedIn_{}, drainedOut_{};
     std::array<PeakSinceLastRead, 2> reportedIn_, reportedOut_;
     Ballistics inMeter_, outMeter_;

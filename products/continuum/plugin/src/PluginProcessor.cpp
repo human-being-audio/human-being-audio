@@ -3,6 +3,8 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/host_transport.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -77,8 +79,7 @@ void PluginProcessor::prepareEngine(bool rebuildUserAudio) {
     audioRoutes_ = matrix.routes();
     engine_.setModCurves(audioCurves_);
     engine_.setRoutes(audioRoutes_);
-    for (auto& d : dryDelay_)
-        d.prepare(engine_.latencySamples());
+    dryDelay_.prepare(engine_.latencySamples());
     setLatencySamples(engine_.latencySamples());
     if (rebuildUserAudio)
         sculptStore.rebuildUserAudioForFft(engine_.fftSize(), sr);
@@ -150,14 +151,9 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 
 Transport PluginProcessor::readTransport(int numSamples) {
     Transport tr;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto pos = playHead->getPosition()) {
-            tr.bpm = pos->getBpm().orFallback(tr.bpm);
-            tr.ppq = pos->getPpqPosition().orFallback(0.0);
-            tr.playing = pos->getIsPlaying();
-            lastBpm_.store(tr.bpm, std::memory_order_relaxed);
-            return tr;
-        }
+    if (hba::host::readHostTransport(getPlayHead(), tr)) {
+        lastBpm_.store(tr.bpm, std::memory_order_relaxed);
+        return tr;
     }
     if (wrapperType == wrapperType_Standalone) {
         tr.bpm = 172.0;
@@ -193,24 +189,13 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_});
 }
 
-void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed) {
-    for (int ch = 0; ch < std::min(channels, static_cast<int>(dryDelay_.size())); ++ch) {
-        auto& d = dryDelay_[static_cast<std::size_t>(ch)];
-        auto* data = buffer.getWritePointer(ch);
-        for (int i = 0; i < buffer.getNumSamples(); ++i) {
-            const float dry = d.process(data[i]);
-            if (bypassed)
-                data[i] = dry;
-        }
-    }
-}
-
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
     wasBypassed_ = true;
-    advanceDryDelay(buffer, widener_.widen(*this, buffer), true);
+    const int channels = widener_.widen(*this, buffer);
+    dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     for (const auto event : midi)
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
@@ -246,7 +231,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const int mainCh = std::min(widener_.widen(*this, buffer, scL, scR), 2);
     if (mainCh <= 0)
         return;
-    advanceDryDelay(buffer, mainCh, false);
+    dryDelay_.advance(buffer.getArrayOfWritePointers(), mainCh, numSamples);
     const Params params = values_.snapshot();
     const Transport baseTr = readTransport(numSamples);
     const double sr = sampleRate_.load(std::memory_order_relaxed);

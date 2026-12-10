@@ -24,8 +24,6 @@ file(GLOB RC_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.jso
 juce_add_binary_data(RecoilPresets HEADER_NAME RecoilPresetsData.h NAMESPACE RecoilPresetsData SOURCES ${RC_PRESET_FILES})
 
 target_sources(Recoil PRIVATE
-    src/Analysis.cpp
-    src/Analysis.h
     src/Bouncer.cpp
     src/Bouncer.h
     src/Parameters.cpp

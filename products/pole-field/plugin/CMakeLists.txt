@@ -26,8 +26,6 @@ juce_add_binary_data(PoleFieldPresets HEADER_NAME PoleFieldPresetsData.h NAMESPA
 # Compile plugin sources once into PoleField (JUCE's SharedCode static archive)
 # so tests link directly instead of recompiling plugin & JUCE.
 target_sources(PoleField PRIVATE
-    src/Analysis.cpp
-    src/Analysis.h
     src/ImprintStore.cpp
     src/ImprintStore.h
     src/Parameters.cpp

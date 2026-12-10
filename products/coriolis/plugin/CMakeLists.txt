@@ -24,8 +24,6 @@ file(GLOB CO_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.jso
 juce_add_binary_data(CoriolisPresets HEADER_NAME CoriolisPresetsData.h NAMESPACE CoriolisPresetsData SOURCES ${CO_PRESET_FILES})
 
 target_sources(Coriolis PRIVATE
-    src/Analysis.cpp
-    src/Analysis.h
     src/Parameters.cpp
     src/Parameters.h
     src/PluginEditor.cpp
