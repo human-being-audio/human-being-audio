@@ -87,6 +87,20 @@ def macos_product(job_name):
     return job_name.split(" · ")[0].split(" / ")[-1]
 
 
+MACOS_STEP = " · macOS"  # macos-product.yml's step for each product of a batch
+
+
+def macos_builds(job):
+    """(product, minutes) for each product a macOS job built: each product's own step of a batch, or the whole job
+    when it built one product."""
+    steps = [step for step in job.get("steps") or [] if step.get("name", "").endswith(MACOS_STEP)
+             and step.get("conclusion") in ("success", "failure") and step.get("started_at") and step.get("completed_at")]
+    if steps:
+        return [(step["name"].removesuffix(MACOS_STEP),
+                 minutes(parse_time(step["started_at"]), parse_time(step["completed_at"]))) for step in steps]
+    return [(macos_product(job["name"]), minutes(parse_time(job["started_at"]), parse_time(job["completed_at"])))]
+
+
 def summarize_runs(runs, products):
     """runs: [{"id", "event", "branch", "jobs": [GitHub job objects]}] for completed runs, oldest first."""
     lane_minutes, mac_minutes, waits, summaries = {}, {}, [], []
@@ -96,14 +110,15 @@ def summarize_runs(runs, products):
             continue
         # A full run builds (nearly) every product; 80 % tolerates a product added mid-window.
         full = sum(lane(j["name"]) == "ubuntu" for j in jobs) >= 0.8 * len(products)
-        # Before merge macOS builds a sample even where Linux builds everything, so only a run whose macOS lane is full
-        # (main's build) queues all of it and ranks the macOS order.
-        macos_full = sum(lane(j["name"]) == "macos" for j in jobs) >= 0.8 * len(products)
+        # Before merge macOS builds a sample even where Linux builds everything, so only a run that builds (nearly)
+        # every product on macOS (main's build) ranks the macOS order.
+        built = [build for j in jobs if lane(j["name"]) == "macos" for build in macos_builds(j)]
+        if len(built) >= 0.8 * len(products):
+            for product, took in built:
+                mac_minutes.setdefault(product, []).append(took)
         for job in jobs:
             name, took = job["name"], minutes(parse_time(job["started_at"]), parse_time(job["completed_at"]))
             lane_minutes.setdefault(lane(name), []).append(took)
-            if lane(name) == "macos" and macos_full:
-                mac_minutes.setdefault(macos_product(name), []).append(took)
             if lane(name) in ("macos", "livecut-macos") and job.get("created_at"):
                 waits.append(minutes(parse_time(job["created_at"]), parse_time(job["started_at"])))
         start = min(parse_time(j["started_at"]) for j in jobs)

@@ -2,9 +2,9 @@ name: Studio checks
 on:
   pull_request:
   merge_group:
-  # A pull request runs on Linux only unless it changes what the other platforms' jobs read (native.py
-  # PLATFORM_CI_INPUTS). The merge queue builds on Windows and macOS what a change touches plus a tested sample
-  # (native.py BEFORE_MERGE_SAMPLE), so nothing merges unbuilt on a platform. Main's build is on a timer, not on
+  # A pull request never builds on macOS, and builds on Windows only when it changes what the platform jobs read
+  # (native.py PLATFORM_CI_INPUTS). The merge queue builds on Windows and macOS what a change touches plus a tested
+  # sample (native.py BEFORE_MERGE_SAMPLE), so nothing merges unbuilt on a platform. Main's build is on a timer, not on
   # every merge: it builds everything merged since main's last green build, on every platform, and reruns the jobs
   # whose saved caches that made stale. Only main saves caches: one saved from a merge-queue branch can be read by no
   # later run, and on 2026-12-07 such copies held 4.6 GB of the repository's 10 GB while main's were evicted. Measured
@@ -34,7 +34,7 @@ jobs:
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
       products: ${{ steps.plan.outputs.products }}
-      macos: ${{ steps.plan.outputs.macos }}
+      macos_batches: ${{ steps.plan.outputs.macos_batches }}
       macos_tests: ${{ steps.plan.outputs.macos_tests }}
       windows: ${{ steps.plan.outputs.windows }}
       windows_editor_only: ${{ steps.plan.outputs.windows_editor_only }}
@@ -495,6 +495,7 @@ jobs:
           path: .tools
           key: ${{ steps.ccache-tool.outputs.cache-primary-key }}
 
+  # Each job is a batch of products that one macOS runner builds in turn (native.py MACOS_BATCH).
   macos:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'macos')
@@ -504,11 +505,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        product: ${{ fromJSON(needs.plan.outputs.macos) }}
+        products: ${{ fromJSON(needs.plan.outputs.macos_batches) }}
     uses: ./.github/workflows/macos-product.yml
     with:
-      product: ${{ matrix.product }}
-      tests: ${{ contains(fromJSON(needs.plan.outputs.macos_tests), matrix.product) }}
+      products: ${{ matrix.products }}
 
   livecut:
     needs: plan

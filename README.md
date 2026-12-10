@@ -92,11 +92,13 @@ the website and factory jobs when selected, and the Ubuntu build and tests of ev
 Windows, Livecut or RealtimeSanitizer job. Build and test on your own machine before pushing. A pull request that
 changes what those jobs read (`PLATFORM_CI_INPUTS` in `factory/quality/native.py`: `native.yml`, `macos-product.yml`,
 `livecut.yml`, the macOS and Windows toolchains and patches, `pluginval.sh`, `clap-validator.sh`, plugin-host's macOS- and Windows-only
-tests) runs them too, as the merge queue does, with macOS tests for the sample only. The merge queue builds and tests
-every selected plug-in on Linux, RealtimeSanitizer included; on Windows and macOS it builds and tests the
+tests) runs them too, as the merge queue does, except on macOS: no pull request builds there. The merge queue builds
+and tests every selected plug-in on Linux, RealtimeSanitizer included; on Windows and macOS it builds and tests the
 plug-ins whose own files the change touches, however many, plus, when a shared change selects more, the sample of
 three `BEFORE_MERGE_SAMPLE`: Ligature, Valence and Pole Field. Nothing merges unbuilt on a platform, so a merge
-waits for macOS runners. Windows there also builds Torus Glide's shared editor target,
+waits for macOS runners. Each macOS job is a batch: one runner builds, tests and validates up to eight plug-ins in
+turn (`MACOS_BATCH`), so a merge asks for one macOS runner unless it changes more than eight plug-ins.
+Windows there also builds Torus Glide's shared editor target,
 which holds plugin-host's Windows editor tests, when the sample leaves Torus Glide out, and every plug-in when the change
 touches the Windows toolchain (`cmake/windows-release.ps1`, `cmake/patches/windows/`). `main` runs on a two-hour schedule
 (or manual dispatch, never per merge) and builds everything merged

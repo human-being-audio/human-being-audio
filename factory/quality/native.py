@@ -66,29 +66,36 @@ RESEARCH_GAIN_SOURCES = (
     "products/tract-form/engine/",
     ".github/workflows/factory.yml",
 )
-# macOS plugin jobs, longest first (median minutes over recent main CI builds to 9 December 2026; ci_health.py reports drift).
-# GitHub starts at most five macOS jobs at a time, so the rest queue: starting the slowest first ends the lane sooner. A
-# product missing here starts first, its cost unknown.
+# macOS products, longest first (median minutes over recent main CI builds to 9 December 2026; ci_health.py reports
+# drift). Dealt out in this order, the macOS batches take about as long as each other. A product missing here is dealt
+# first, its cost unknown.
 MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-field", "bench", "diptych", "crestline",
                        "strike-body", "ligature", "torus-glide", "cutline", "prism-vein", "aperture", "halide",
                        "coriolis", "remanence", "valence", "recoil", "conduit", "datum")
+# One macOS job is a batch: its runner builds, tests and validates up to MACOS_BATCH products in turn, and
+# macos-product.yml has a step for each. GitHub gives this account at most five macOS runners at once; on 2026-12-10 it
+# gave two or three, not first come first served, and cancelled a merge-queue job left waiting 16 to 48 minutes ("not
+# acquired by Runner of type hosted") four times, each time ejecting the pull request and restarting its build. So a
+# build asks for as few macOS runners as its products fit: one for up to eight, three for every product. A product
+# takes about 7 to 9 minutes, so a full batch takes about an hour.
+MACOS_BATCH = 8
 # Every job of every run shares twenty hosted runners, five of them macOS, and the merge queue runs each entry on its
 # own, so in the merge queue Windows and macOS build only the products whose own files a change touches, however
-# many, plus this sample in place of the rest when a shared change selects more. Linux builds every selected product:
-# it alone runs RealtimeSanitizer. Main's build, on a timer, builds every selected product on every platform. Nothing
-# merges unbuilt on a platform: on 2026-12-09 a change to eight products' engines merged with Conduit's unbuilt on
-# Windows, which failed its release. The price is that a merge waits for macOS runners, and GitHub gave this account
-# one at a time for hours on 2026-12-07.
-# The queue allows an entry 180 minutes, a macOS product job ran 3 to 10 minutes on 2026-12-09, and Queue watch
-# raises "stalled" when nothing merges for an hour. The sample:
-# Valence, an instrument; Pole Field, an effect with a sidechain bus, whose
-# tests hold both shared macOS-only suites (its MacAboutTests.mm and plugin-host's MacFileDropTests.mm); and Ligature,
-# the largest editor, which also compiles four other instruments' engines. A change that selects only some of these
-# tops the sample up from what it selects, longest first. On a pull request only the sample runs its macOS tests, since
-# it stands in for the products it leaves out; the merge queue tests every macOS product it builds, and Windows always
-# does. Windows also builds Torus Glide's shared editor target when the sample leaves Torus Glide out, so the sample
-# carries plugin-host's Windows editor suite too. Livecut Redux is never in it: before merge livecut.yml's macOS leg
-# runs for Livecut's own files, livecut.yml, pluginval.sh or clap-validator.sh only.
+# many, plus this sample in place of the rest when a shared change selects more. A pull request builds nothing on
+# macOS: its run would compete with the queue's for the macOS runners, and GitHub served a pull request's first.
+# Linux builds every selected product: it alone runs RealtimeSanitizer. Main's build, on a timer, builds every
+# selected product on every platform. Nothing merges unbuilt on a platform: on 2026-12-09 a change to eight products'
+# engines merged with Conduit's unbuilt on Windows, which failed its release. The price is that a merge waits for
+# macOS runners, and GitHub gave this account one at a time for hours on 2026-12-07. The queue allows an entry 180
+# minutes, a macOS product job ran 3 to 10 minutes on 2026-12-09, and Queue watch raises "stalled" when nothing
+# merges for an hour. The sample:
+# Valence, an instrument; Pole Field, an effect with a sidechain bus, whose tests hold both shared macOS-only suites
+# (its MacAboutTests.mm and plugin-host's MacFileDropTests.mm); and Ligature, the largest editor, which also compiles
+# four other instruments' engines. A change that selects only some of these tops the sample up from what it selects,
+# longest first. The merge queue tests every product it builds. Windows also builds Torus Glide's shared editor
+# target when the sample leaves Torus Glide out, so the sample carries plugin-host's Windows editor suite too.
+# Livecut Redux is never in it: before merge livecut.yml's macOS leg runs for Livecut's own files, livecut.yml,
+# pluginval.sh or clap-validator.sh only.
 BEFORE_MERGE_SAMPLE = ("ligature", "valence", "pole-field")
 # What native.yml plans for: the two events that run before a change merges, and main's own build after it (on a
 # timer or by hand, never per merge: it would take the runners the next pull request is waiting for).
@@ -96,9 +103,10 @@ BEFORE_MERGE = ("pull_request", "merge_group")
 EVENTS = (*BEFORE_MERGE, "main")
 # What only the macOS, Windows, Livecut and RealtimeSanitizer jobs read: the workflows that define them, their
 # toolchains and patches, pluginval's and clap-validator's fetch, and plugin-host's macOS- and Windows-only tests. A
-# pull request runs those jobs only when it changes one of these, since then they are what is under test; otherwise the
-# merge queue runs them.
-PLATFORM_CI_INPUTS = (".github/workflows/native.yml", ".github/workflows/macos-product.yml",
+# pull request runs those jobs, macOS's excepted, only when it changes one of these, since then they are what is under
+# test; otherwise the merge queue runs them.
+MACOS_WORKFLOW = (".github/workflows/macos-product.yml", ".github/actions/macos-plugin/")
+PLATFORM_CI_INPUTS = (".github/workflows/native.yml", *MACOS_WORKFLOW,
                       ".github/workflows/livecut.yml", "cmake/windows-release.ps1", "cmake/patches/windows/",
                       "cmake/patches/macos/", "cmake/macos-build-tools.sh", "factory/release/pluginval.sh",
                       "factory/release/clap-validator.sh",
@@ -144,9 +152,21 @@ def names_shared_test(text, path, prefix):
 
 
 def longest_first(products):
-    """Order macOS jobs by MACOS_LONGEST_FIRST, unranked products first and in catalogue order."""
+    """Order macOS products by MACOS_LONGEST_FIRST, unranked products first and in catalogue order."""
     rank = {name: i for i, name in enumerate(MACOS_LONGEST_FIRST)}
     return sorted(products, key=lambda name: rank.get(name, -1))
+
+
+def batches(products, size):
+    """`products` dealt in turn into as few batches of at most `size` as hold them. Each batch is the space-separated
+    slugs one job builds in order."""
+    count = -(-len(products) // size)
+    return [" ".join(products[first::count]) for first in range(count)]
+
+
+def macos_plan(macos):
+    ordered = longest_first(macos)
+    return {"macos": ordered, "macos_batches": batches(ordered, MACOS_BATCH)}
 
 
 def before_merge_products(selected, own):
@@ -192,9 +212,9 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
     """Plan a run for one of EVENTS. A pull request is a Linux check: repo rules, format, modules, website,
     factory and the Ubuntu build and tests of every selected product, with no macOS, Windows, Livecut or
     RealtimeSanitizer job, unless it changes one of PLATFORM_CI_INPUTS (or its changes are unknown); then it also plans
-    those jobs as the merge queue does, with macOS tests for the sample only. The merge queue builds and tests on
-    Windows and macOS the products whose own files the change touches, plus BEFORE_MERGE_SAMPLE when a shared change
-    selects more, and everything on Linux. Main's build builds and tests every selected product."""
+    those jobs as the merge queue does, macOS's excepted. The merge queue builds and tests on Windows and macOS the
+    products whose own files the change touches, plus BEFORE_MERGE_SAMPLE when a shared change selects more, and
+    everything on Linux. Main's build builds and tests every selected product."""
     if event not in EVENTS:
         raise ValueError(f"unknown event {event!r}; expected one of {EVENTS}")
     before_merge = event in BEFORE_MERGE
@@ -213,7 +233,7 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
                                       {LINUX_APT}, macos_toolchain, format_settings, tidy_settings)
     native = affected(products, None if changes is None else cross_platform, root)
     macos = [p for p in native if p != "livecut-redux"]
-    if ".github/workflows/macos-product.yml" in paths or macos_toolchain:
+    if any(p.startswith(MACOS_WORKFLOW) for p in paths) or macos_toolchain:
         macos = [p for p in products if p != "livecut-redux"]
     own = []
     if before_merge and changes is not None:
@@ -247,10 +267,10 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
     macos_tests = products
     livecut_macos = "livecut-redux" in native or bool(macos_toolchain)
     if before_merge:
-        macos, sample = before_merge_products(macos, own)
-        if event == "pull_request":
-            macos_tests = sample
+        macos, _ = before_merge_products(macos, own)
         livecut_macos = "livecut-redux" in own
+    if event == "pull_request":
+        macos = macos_tests = []
     if macos:
         jobs.append("macos")
     # livecut.yml is the cheapest job that fetches pluginval and clap-validator through their scripts on macOS and
@@ -280,7 +300,7 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
         macos = windows = macos_tests = []
         windows_editor_only = livecut_windows_only = False
         jobs = [job for job in jobs if job not in PLATFORM_JOBS]
-    return {"products": ubuntu, "macos": longest_first(macos), "macos_tests": macos_tests, "windows": windows,
+    return {"products": ubuntu, **macos_plan(macos), "macos_tests": macos_tests, "windows": windows,
             "windows_editor_only": windows_editor_only, "livecut_windows_only": livecut_windows_only,
             "research_gain": research_gain, "jobs": jobs}
 
@@ -299,9 +319,11 @@ CACHE_INPUTS = {
     "cmake/macos-build-tools.sh": ("macos", "livecut"),
     "cmake/windows-release.ps1": WINDOWS_CACHES,
     "web/package-lock.json": ("website",),
-    # Workflow files count only when a changed line touches a cache key, pinned tool version, compiler or ccache setting.
+    # Workflow and action files count only when a changed line touches a cache key, pinned tool version, compiler or
+    # ccache setting.
     ".github/workflows/native.yml": ("ubuntu", "realtime", "modules", "windows"),
     ".github/workflows/macos-product.yml": ("macos",),
+    ".github/actions/macos-plugin/action.yml": ("macos",),
     ".github/workflows/livecut.yml": ("livecut",),
     ".github/workflows/factory.yml": ("factory",),
     ".github/workflows/website.yml": ("website",),
@@ -329,7 +351,7 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
     else:
         stale = set()
         for p in changes:
-            if p.startswith(".github/workflows/") and not keys_changed(p):
+            if p.startswith((".github/workflows/", ".github/actions/")) and not keys_changed(p):
                 continue
             if p.startswith("cmake/patches/windows/"):
                 stale.update(WINDOWS_CACHES)
@@ -345,7 +367,7 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
         stale.add("livecut")
     order = ("ubuntu", "realtime", "modules", "windows", "macos", "livecut", "website", "factory")
     return {"products": products if stale & {"ubuntu", "realtime"} else [],
-            "macos": longest_first(plugins) if "macos" in stale else [], "macos_tests": products,
+            **macos_plan(plugins if "macos" in stale else []), "macos_tests": products,
             "windows": plugins if "windows" in stale else [],
             "windows_editor_only": False, "livecut_windows_only": livecut_windows_only, "research_gain": False,
             "jobs": [job for job in order if job in stale]}
@@ -364,7 +386,7 @@ def main_checks(products, changes, version_only=(), root=ROOT, keys_changed=lamb
     jobs = [job for job in order if job in built["jobs"] or job in fresh["jobs"]]
     windows = union("windows")
     livecut_macos = any("livecut" in plan["jobs"] and not plan["livecut_windows_only"] for plan in (built, fresh))
-    return {"products": union("products"), "macos": longest_first(union("macos")), "macos_tests": products,
+    return {"products": union("products"), **macos_plan(union("macos")), "macos_tests": products,
             "windows": windows,
             "windows_editor_only": built["windows_editor_only"] and "torus-glide" not in fresh["windows"],
             "livecut_windows_only": "livecut" in jobs and not livecut_macos,
@@ -479,9 +501,10 @@ def main():
     plan = actions.add_parser("plan")
     plan.add_argument("--base")
     plan.add_argument("--event", choices=EVENTS, required=True,
-                      help="what to plan: before merge (pull_request, merge_group) macOS and Windows build the "
-                           "plug-ins whose own files the change touches plus BEFORE_MERGE_SAMPLE; main's build "
-                           "builds every selected plug-in and every job whose saved cache the change made stale")
+                      help="what to plan: in the merge queue macOS and Windows build the plug-ins whose own files "
+                           "the change touches plus BEFORE_MERGE_SAMPLE, and a pull request builds nothing on macOS; "
+                           "main's build builds every selected plug-in and every job whose saved cache the change made "
+                           "stale")
     check = actions.add_parser("lint")
     check.add_argument("product")
     check.add_argument("build", type=Path)

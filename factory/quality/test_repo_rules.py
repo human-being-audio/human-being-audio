@@ -1703,6 +1703,26 @@ class CacheSaveTests(unittest.TestCase):
                 ".github/workflows/a.yml:14: this save is not limited to main",
             ])
 
+    def test_cache_save_rule_reads_the_local_actions_a_workflow_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {
+                ".github/workflows/a.yml": ("jobs:\n  a:\n    steps:\n"
+                                            "      - uses: ./.github/actions/build\n"
+                                            "      - uses: ./.github/actions/unused/  # not an action\n"),
+                ".github/actions/build/action.yml": ("runs:\n  using: composite\n  steps:\n"
+                                                     "    - uses: actions/cache/restore@v6\n      id: ccache\n"
+                                                     "    - uses: actions/cache/save@v6\n"),
+                ".github/actions/other/action.yml": "runs:\n  using: composite\n  steps:\n    - uses: actions/cache@v6\n",
+            })
+            self.assertEqual(repo_rules.local_actions(root, (".github/workflows/a.yml",)),
+                             [".github/actions/build/action.yml"])
+            self.assertEqual(repo_rules.cache_save_gaps(root, (".github/workflows/a.yml",)), [
+                ".github/actions/build/action.yml:6: this save is not limited to main",
+            ])
+        self.assertIn(".github/actions/macos-plugin/action.yml",
+                      repo_rules.local_actions(repo_rules.ROOT, repo_rules.BEFORE_MERGE_WORKFLOWS))
+
 
 class QueueGuardTests(unittest.TestCase):
     def test_a_queue_build_the_queue_dropped_ends_itself(self):
