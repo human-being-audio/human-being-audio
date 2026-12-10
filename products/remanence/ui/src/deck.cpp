@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Remanence's deck: five station pages in the studio's three-column grammar (choices left, the picture that is the
+// Remanence's deck: six station pages in the studio's three-column grammar (choices left, the picture that is the
 // control in the centre, compact values right), drawing exclusively from rm/tape.h:
 //   - Tape     (Jiles-Atherton B-H loop / Tape EQ switcher, Formulation, IPS, Tape Bus, Drive, Bias, Bump, Gap, Wow,
 //   Flutter)
 //   - Heads    (4-head echo matrix timeline, Pattern, Tempo Sync, Tap Division, Tap Time, Head 1..4 levels)
 //   - Dub Loop (In-loop Dub Filter SVF LP + Loop HPF + PassiveEnergyTank, Routing, MIDI Door, Feedback, Cross-Feed)
+//   - Space    (Spring tank decay, Spring, Smear, Loop Shift, Varispeed, Motor inertia, Reverse)
 //   - Tone     (Exact Head-Bump + Gap-Loss + 1 kHz Tilt response matching sine probe <= 0.05 dB, Sub Anchor, Tilt,
 //   Width, Wear, Shield)
 //   - Output   (IN/OUT peak meters, Ducking, Limiter GR, Latency, Lock Mix Send mode, Voicing glide)
@@ -44,6 +45,9 @@ using Page = hba::kit::PageOf<Context>;
 
 std::string choiceText(const Context& ctx, ParamId id) { return hba::kit::choiceName(ctx, static_cast<int>(id)); }
 
+// Where a field or magnetisation in [-1, 1] sits across the B-H plot.
+float bhUnit(float v) { return 0.5f + 0.5f * std::clamp(v, -1.0f, 1.0f); }
+
 std::unique_ptr<Page> tapePage(Context& ctx, std::shared_ptr<Pictured> pictured) {
     auto page = std::make_unique<Page>(
         ctx,
@@ -59,19 +63,34 @@ std::unique_ptr<Page> tapePage(Context& ctx, std::shared_ptr<Pictured> pictured)
     const auto view = std::make_shared<int>(0); // 0 = B-H Loop, 1 = Tape EQ
     auto& g = p.display();
     g.setInsets(36.0f, 24.0f, 12.0f, 20.0f);
+    // The field axis is fixed, so the loop grows with Drive and leans with Bias on a grid that never moves. Drive
+    // sits at the loop's tip, where a full-scale sine takes the field; Bias at its centre on the H axis.
     {
-        auto h = hba::kit::handle(ctx.model, "Drive & Bias", ParamId::bias, ParamId::drive);
-        h.follow = true;
+        auto h = hba::kit::handleX(ctx.model, "Drive", ParamId::drive);
         h.place = [pictured](bool played) {
             const Pictures& now = played ? pictured->now() : pictured->rest();
-            return visage::Point{std::clamp(0.5f + 0.42f * static_cast<float>(now.bias), 0.06f, 0.94f),
-                                 std::clamp(0.08f + 0.84f * static_cast<float>(now.drive), 0.06f, 0.94f)};
+            std::size_t tip = 0;
+            for (std::size_t i = 1; i < kBhPoints; ++i)
+                tip = now.bhH[i] > now.bhH[tip] ? i : tip;
+            return visage::Point{bhUnit(now.bhH[tip]), bhUnit(now.bhM[tip])};
         };
         h.pick = [&ctx](visage::Point u) {
-            const double bias = std::clamp((static_cast<double>(u.x) - 0.5) / 0.42, -1.0, 1.0);
-            const double drive = std::clamp((static_cast<double>(u.y) - 0.08) / 0.84, 0.0, 1.0);
+            const double reach = (2.0 * static_cast<double>(u.x) - 1.0) * kBhFieldMax -
+                                 biasField(ctx.model.played(static_cast<int>(ParamId::bias)));
+            ctx.model.set(ParamId::drive, ctx.model.throughRoutes(ParamId::drive, driveForFieldReach(reach)));
+        };
+        g.addHandle(std::move(h));
+    }
+    {
+        auto h = hba::kit::handleX(ctx.model, "Bias", ParamId::bias);
+        h.place = [pictured](bool played) {
+            const Pictures& now = played ? pictured->now() : pictured->rest();
+            return visage::Point{bhUnit(static_cast<float>(biasField(now.bias) / kBhFieldMax)), 0.5f};
+        };
+        h.pick = [&ctx](visage::Point u) {
+            const double bias =
+                std::clamp((2.0 * static_cast<double>(u.x) - 1.0) * kBhFieldMax / kBiasFieldMax, -1.0, 1.0);
             ctx.model.set(ParamId::bias, ctx.model.throughRoutes(ParamId::bias, bias));
-            ctx.model.set(ParamId::drive, ctx.model.throughRoutes(ParamId::drive, drive));
         };
         g.addHandle(std::move(h));
     }
@@ -113,21 +132,16 @@ std::unique_ptr<Page> tapePage(Context& ctx, std::shared_ptr<Pictured> pictured)
         const auto& t = ctx.theme;
         const Pictures& now = pictured->now();
         const Axis bi{-1.0f, 1.0f};
-        const std::vector<hba::kit::GridLine> lines{{-1.0f, "-1", false}, {0.0f, "0", true}, {1.0f, "+1", false}};
-        hba::kit::drawGrid(canvas, graph, bi, lines, bi, lines);
-        hba::kit::drawCaption(canvas, graph, "B\xe2\x80\x93H HYSTERESIS  \xc2\xb7  REMANENCE");
-
-        float maxH = 0.5f, maxM = 0.5f;
-        for (std::size_t i = 0; i < kBhPoints; ++i) {
-            maxH = std::max(maxH, std::abs(now.bhH[i]));
-            maxM = std::max(maxM, std::abs(now.bhM[i]));
-        }
-        maxH *= 1.1f;
-        maxM *= 1.1f;
-        const auto pt = [&](float H, float M) {
-            return visage::Point{graph.toX(0.5f + 0.48f * std::clamp(H / maxH, -1.0f, 1.0f)),
-                                 graph.toY(0.5f + 0.48f * std::clamp(M / maxM, -1.0f, 1.0f))};
-        };
+        const std::vector<hba::kit::GridLine> hs{{-1.0f, "-H MAX", false},
+                                                 {-0.5f, "", false},
+                                                 {0.0f, "0", true},
+                                                 {0.5f, "", false},
+                                                 {1.0f, "+H MAX", false}};
+        const std::vector<hba::kit::GridLine> ms{
+            {-1.0f, "-Ms", false}, {-0.5f, "", false}, {0.0f, "0", true}, {0.5f, "", false}, {1.0f, "+Ms", false}};
+        hba::kit::drawGrid(canvas, graph, bi, hs, bi, ms);
+        hba::kit::drawCaption(canvas, graph, "B\xe2\x80\x93H  \xc2\xb7  WHAT THE TAPE RECORDS");
+        const auto pt = [&](float H, float M) { return visage::Point{graph.toX(bhUnit(H)), graph.toY(bhUnit(M))}; };
         const unsigned col = hba::ui::colour::lerpArgb(oxideColour(), fluxColour(), static_cast<float>(now.drive));
         const float thick = std::max(1.5f, graph.px(2.0f));
         for (std::size_t i = 0; i < kBhPoints; ++i) {
@@ -138,15 +152,15 @@ std::unique_ptr<Page> tapePage(Context& ctx, std::shared_ptr<Pictured> pictured)
         }
         const auto& e = ctx.model.visuals().engine;
         if (e.active) {
-            const auto live = pt(e.tapeFluxH, e.tapeFluxM);
+            const auto live = pt(static_cast<float>(e.tapeFluxH / kBhFieldMax), e.tapeFluxM);
             canvas.setColor(t.ink);
             canvas.circle(live.x - graph.px(3.0f), live.y - graph.px(3.0f), graph.px(6.0f));
         }
     };
-    g.describe = [pictured](visage::Point u) {
+    g.describe = [](visage::Point u) {
         char buf[64];
-        std::snprintf(buf, sizeof buf, "H %+.2f  \xc2\xb7  M %+.2f", -1.0 + 2.0 * static_cast<double>(u.x),
-                      -1.0 + 2.0 * static_cast<double>(u.y));
+        std::snprintf(buf, sizeof buf, "H %+.0f%% of max  \xc2\xb7  M %+.0f%% of Ms",
+                      -100.0 + 200.0 * static_cast<double>(u.x), -100.0 + 200.0 * static_cast<double>(u.y));
         return std::string(buf);
     };
 
@@ -299,11 +313,14 @@ std::unique_ptr<Page> dubPage(Context& ctx, std::shared_ptr<Pictured> pictured) 
     p.setRole("In-loop dub filter, Kronecker 4\xc3\x97"
               "4 scattering, and passive energy tank.");
     p.tokens(ParamId::routing, "ROUTING", 10.6f, 8.0f);
-    p.tokens(ParamId::midiMode, "MIDI DOOR", 10.4f, 8.0f);
-    p.toggle(ParamId::sendThrow, "Send Throw (gate input)");
+    p.toggle(ParamId::sendThrow, "Gated send (Throw opens it)");
     p.toggle(ParamId::freeze, "Sound-on-Sound Freeze");
+    auto& door = p.own<hba::kit::Chooser>(ctx, ParamId::midiMode, "MIDI DOOR");
     auto& brakeTog = p.own<hba::kit::Toggle>(ctx, ParamId::brake, "Tape Brake");
-    p.onLayout = [&p, &brakeTog] { brakeTog.setBounds(p.px(1062.0f), p.px(178.0f), p.px(150.0f), p.px(22.0f)); };
+    p.onLayout = [&p, &door, &brakeTog] {
+        door.setBounds(p.px(kLeftX), p.leftBottom() + p.px(2.0f), p.px(hba::kit::kLeftW), p.px(22.0f));
+        brakeTog.setBounds(p.px(1062.0f), p.px(178.0f), p.px(150.0f), p.px(22.0f));
+    };
 
     auto& g = p.display();
     g.setInsets(36.0f, 24.0f, 12.0f, 20.0f);
@@ -379,6 +396,83 @@ std::unique_ptr<Page> dubPage(Context& ctx, std::shared_ptr<Pictured> pictured) 
     p.valueAt(ParamId::dubCutoff, "DUB CUTOFF", 0, 1);
     p.valueAt(ParamId::dubRes, "RESONANCE", 1, 1);
     p.valueAt(ParamId::dubHpf, "LOOP HPF", 0, 2);
+    return page;
+}
+
+std::unique_ptr<Page> spacePage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "SPACE  \xc2\xb7  SPRING, SMEAR & VARISPEED", [&ctx] {
+        return flagOf(ctx, ParamId::reverse) ? std::string("Reverse") : std::string("Spring Tank");
+    });
+    Page& p = *page;
+    p.setRole("A dispersive spring tank on the echoes, smear in the loop, loop pitch, and the motor.");
+    p.toggle(ParamId::reverse, "Reverse heads");
+
+    // The spring's ring at its mids (700 Hz), from its first return: a straight fall in dB that reaches -60 dB at
+    // Spring Decay. Its highs fall sooner.
+    const Axis timeAxis{0.0f, 8.0f};
+    const Axis dbAxis{-60.0f, 0.0f};
+    auto& g = p.display();
+    g.setInsets(36.0f, 24.0f, 12.0f, 20.0f);
+    {
+        auto h = hba::kit::handleX(ctx.model, "Spring Decay", ParamId::springDecay);
+        h.xUnit = [timeAxis](float ms) { return timeAxis.unit(ms * 0.001f); };
+        h.xValue = [timeAxis](float u) { return timeAxis.value(u) * 1000.0f; };
+        h.fixedY = 0.0f;
+        g.addHandle(std::move(h));
+    }
+    const auto ring = std::make_shared<Trace>();
+    g.watch = [&ctx] {
+        Key k;
+        k(ctx.model.played(static_cast<int>(ParamId::springDecay)))(ctx.model.played(
+            static_cast<int>(ParamId::spring)))(std::round(ctx.model.visuals().engine.springLevel * 200.0f));
+        return k.asFloat();
+    };
+    g.animate = [&ctx] { return ctx.model.visuals().engine.springLevel > 1.0e-3f; };
+    g.onPaint = [&ctx, timeAxis, dbAxis, ring](visage::Canvas& canvas, Graph& graph) {
+        const auto& t = ctx.theme;
+        const std::vector<hba::kit::GridLine> xs{{0.0f, "0", true},    {1.0f, "1 s", false}, {2.0f, "2 s", false},
+                                                 {4.0f, "4 s", false}, {6.0f, "6 s", false}, {8.0f, "8 s", false}};
+        const std::vector<hba::kit::GridLine> ys{
+            {0.0f, "0 dB", true}, {-20.0f, "-20", false}, {-40.0f, "-40", false}, {-60.0f, "-60", true}};
+        hba::kit::drawGrid(canvas, graph, timeAxis, xs, dbAxis, ys);
+        hba::kit::drawCaption(canvas, graph, "SPRING TANK  \xc2\xb7  RING AT 700 HZ");
+
+        const float decay = std::max(0.05f, ctx.model.played(static_cast<int>(ParamId::springDecay)) * 0.001f);
+        const float amount = std::clamp(ctx.model.played(static_cast<int>(ParamId::spring)), 0.0f, 1.0f);
+        std::array<float, kCurvePoints> fall{};
+        for (int i = 0; i < kCurvePoints; ++i) {
+            const float s = timeAxis.value(static_cast<float>(i) / static_cast<float>(kCurvePoints - 1));
+            fall[static_cast<std::size_t>(i)] = std::max(-66.0f, -60.0f * s / decay);
+        }
+        ring->setTint(dubColour());
+        ring->set(fall, -60.0f, 0.0f);
+        ring->draw(canvas, graph, Trace::Look::light, 0.0f, 0.45f + 0.55f * amount);
+
+        // What the spring returns now.
+        const float level = std::clamp(ctx.model.visuals().engine.springLevel, 0.0f, 1.0f);
+        const float db = level > 1.0e-4f ? 20.0f * std::log10(level) : -60.0f;
+        const float barW = graph.px(124.0f), barX = graph.plotX() + graph.plotW() - barW - graph.px(6.0f);
+        const float barY = graph.plotY() + graph.px(6.0f);
+        caps(canvas, ctx, "RETURN", barX - graph.px(46.0f), barY - graph.px(3.0f), graph.px(10.0f), 0.5f, 8.0f,
+             visage::Font::kRight, graph.px(42.0f));
+        canvas.setColor(t.inkA(0.10f));
+        canvas.rectangle(barX, barY, barW, graph.px(4.0f));
+        canvas.setColor(dubColour());
+        canvas.rectangle(barX, barY, barW * dbAxis.unit(std::max(db, -60.0f)), graph.px(4.0f));
+    };
+    g.describe = [timeAxis, dbAxis](visage::Point u) {
+        char buf[48];
+        std::snprintf(buf, sizeof buf, "%.2f s  \xc2\xb7  %.0f dB", static_cast<double>(timeAxis.value(u.x)),
+                      static_cast<double>(dbAxis.value(u.y)));
+        return std::string(buf);
+    };
+
+    p.valueAt(ParamId::spring, "SPRING", 0, 0);
+    p.valueAt(ParamId::springDecay, "SPRING DECAY", 1, 0);
+    p.valueAt(ParamId::smear, "SMEAR", 0, 1);
+    p.valueAt(ParamId::shift, "LOOP SHIFT", 1, 1);
+    p.valueAt(ParamId::varispeed, "VARISPEED", 0, 2);
+    p.valueAt(ParamId::inertia, "MOTOR", 1, 2);
     return page;
 }
 
@@ -627,6 +721,7 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         addPage(tapePage(ctx, pictured));
         addPage(headsPage(ctx, pictured));
         addPage(dubPage(ctx, pictured));
+        addPage(spacePage(ctx));
         addPage(tonePage(ctx, pictured));
         addPage(outputPage(ctx));
         for (int m = 0; m < kModCount; ++m)

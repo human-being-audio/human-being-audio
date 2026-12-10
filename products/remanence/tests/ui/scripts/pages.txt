@@ -1,4 +1,4 @@
-# Step through all five station pages and the library
+# Step through all six station pages and the library
 focus 0
 wait 10
 focus 1
@@ -9,6 +9,8 @@ focus 3
 wait 10
 focus 4
 wait 10
-focus 6
+focus 5
+wait 10
+focus 7
 wait 10
 assert openGestures == 0

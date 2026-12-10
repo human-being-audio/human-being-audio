@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Single source of truth for Remanence's parameters, choices, ranges, and value formatting.
-// Host parameters 0..7 are always Macro 1..8; automatable parameters come first (48 <= 64, six banks of eight).
+// Host parameters 0..7 are always Macro 1..8; automatable parameters come first (56 <= 64, seven banks of eight).
 #pragma once
 
 #include "rm/nonblocking.h"
@@ -25,7 +25,7 @@ namespace rm {
 inline constexpr int kMacroCount = 8;
 inline constexpr int kModCount = 4;
 inline constexpr int kHeadCount = 4;
-inline constexpr int kAutomatableCount = 48; // 6x8 host-automatable parameters
+inline constexpr int kAutomatableCount = 56; // 7x8 host-automatable parameters
 
 using hba::core::ModScale;
 using hba::core::ModTiming;
@@ -36,13 +36,13 @@ using ModShape = hba::dsp::LaneWaveform;
 inline constexpr double kFollowerTimeConstants = 2.302585092994046; // ln(10) -> 90% settling
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
-enum class Section : std::uint8_t { macros, tape, heads, dub, tone, output, motion };
+enum class Section : std::uint8_t { macros, tape, heads, dub, tone, output, motion, space };
 
 enum class TapeFormulation : std::uint8_t { ferric = 0, chrome = 1, metal = 2, worn = 3 };
 enum class TapeSpeed : std::uint8_t { ips375 = 0, ips75 = 1, ips15 = 2, ips30 = 3 };
 enum class HeadPattern : std::uint8_t { quarter = 0, dotted = 1, triplet = 2, golden = 3, cascade = 4, wide = 5 };
 enum class DubRouting : std::uint8_t { single = 0, pingPong = 1, multiTap = 2, kronecker = 3 };
-enum class MidiMode : std::uint8_t { off = 0, sendThrow = 1, freeze = 2, choke = 3, brake = 4 };
+enum class MidiMode : std::uint8_t { off = 0, sendThrow = 1, freeze = 2, choke = 3, brake = 4, kick = 5, reverse = 6 };
 enum class EnvSource : std::uint8_t { input = 0, sidechain = 1 };
 
 namespace choices {
@@ -55,7 +55,8 @@ inline constexpr std::array<std::string_view, 12> headBeats{"1/32", "1/16T", "1/
 inline constexpr std::array<double, 12> headBeatQuarters{0.125, 1.0 / 6.0, 0.25, 0.375, 1.0 / 3.0, 0.5,
                                                          0.75,  2.0 / 3.0, 1.0,  1.5,   2.0,       4.0};
 inline constexpr std::array<std::string_view, 4> routing{"Single", "Ping-Pong", "Multi-Tap", "Kronecker"};
-inline constexpr std::array<std::string_view, 5> midiMode{"Off", "Send Throw", "Freeze", "Choke", "Brake"};
+inline constexpr std::array<std::string_view, 7> midiMode{"Off",   "Send Throw",  "Freeze", "Choke",
+                                                          "Brake", "Spring Kick", "Reverse"};
 inline constexpr std::array<std::string_view, 2> envSource{"Input", "Sidechain"};
 
 inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;
@@ -130,7 +131,17 @@ enum class ParamId : std::uint8_t {
     tapeInDry,
     brake,
 
-    // Setup parameters (non-automatable, >= 48)
+    // Bank 6 (48..55): Varispeed, loop pitch, reverse and the spring
+    varispeed,
+    shift,
+    reverse,
+    smear,
+    spring,
+    springDecay,
+    kick,
+    dubThrow,
+
+    // Setup parameters (non-automatable, >= 56)
     midiMode,
     subLock,
     envSource,
@@ -141,6 +152,7 @@ enum class ParamId : std::uint8_t {
     ceiling,
     glide,
     mixLock,
+    inertia,
 
     // Motion modulators (4 x 13 fields)
     mod1On,
@@ -223,7 +235,8 @@ inline constexpr int kModParamStride = 13;
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7);
 static_assert(static_cast<int>(ParamId::formulation) == 8 && static_cast<int>(ParamId::head1Time) == 16);
 static_assert(static_cast<int>(ParamId::routing) == 24 && static_cast<int>(ParamId::subAnchor) == 32);
-static_assert(static_cast<int>(ParamId::motion) == 40 && static_cast<int>(ParamId::midiMode) == kAutomatableCount);
+static_assert(static_cast<int>(ParamId::motion) == 40 && static_cast<int>(ParamId::varispeed) == 48);
+static_assert(static_cast<int>(ParamId::midiMode) == kAutomatableCount);
 static_assert(static_cast<int>(ParamId::mod4Swing) - static_cast<int>(ParamId::mod1On) + 1 ==
               kModCount * kModParamStride);
 
@@ -392,6 +405,20 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     makeToggle(ParamId::tapeInDry, "tapeInDry", "Tape Bus", Section::tape, false),
     makeToggle(ParamId::brake, "brake", "Tape Brake", Section::dub, false),
 
+    // Bank 6 (48..55): Varispeed, loop pitch, reverse and the spring
+    makeCont(ParamId::varispeed, "varispeed", "Varispeed", Section::heads, -12.0f, 12.0f, 0.0f, Unit::semitones),
+    makeCont(ParamId::shift, "shift", "Loop Shift", Section::dub, -12.0f, 12.0f, 0.0f, Unit::semitones),
+    makeToggle(ParamId::reverse, "reverse", "Reverse", Section::heads, false),
+    // Both rest at 0 in most patches: a full route takes them all the way in.
+    makeCont(ParamId::smear, "smear", "Smear", Section::space, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, true,
+             ModScale::automatic, 1.0f),
+    makeCont(ParamId::spring, "spring", "Spring", Section::space, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, true,
+             ModScale::automatic, 1.0f),
+    makeCont(ParamId::springDecay, "springDecay", "Spring Decay", Section::space, 300.0f, 8000.0f, 2200.0f, Unit::ms,
+             0.0f),
+    makeToggle(ParamId::kick, "kick", "Spring Kick", Section::space, false),
+    makeToggle(ParamId::dubThrow, "dubThrow", "Throw", Section::dub, false),
+
     // Setup parameters (non-automatable)
     makeChoice(ParamId::midiMode, "midiMode", "MIDI Door", Section::dub, choices::midiMode, 0, false),
     makeToggle(ParamId::subLock, "subLock", "Sub Anchor Lock", Section::tone, true, false),
@@ -408,6 +435,8 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     makeCont(ParamId::glide, "glide", "Key Glide", Section::output, 0.0f, 500.0f, 20.0f, Unit::ms, 2.0f, false,
              ModScale::none),
     makeToggle(ParamId::mixLock, "mixLock", "Mix Lock", Section::output, false, false),
+    makeCont(ParamId::inertia, "inertia", "Motor Inertia", Section::heads, 10.0f, 2000.0f, 220.0f, Unit::ms, 0.0f,
+             false, ModScale::none),
 
     // Motion modulators
     RM_MOD_SPECS(1, mod1, "Mod 1"),

@@ -30,6 +30,8 @@ std::string_view sectionName(Section section) noexcept {
         return "Output";
     case Section::motion:
         return "Motion";
+    case Section::space:
+        return "Space";
     }
     return "Output";
 }

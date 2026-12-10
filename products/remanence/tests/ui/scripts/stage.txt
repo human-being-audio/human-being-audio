@@ -1,144 +1,145 @@
-# Stage full playable mouse-interaction regression test:
-# Verifies every clickable/draggable Stage control responds cleanly with zero open gestures:
-#   1. All 5 bottom stations (Tape, Heads, Dub Loop, Tone, Output)
-#   2. Right-hero B-H Hysteresis X/Y drag (Drive & Bias) + clickable Formulation & Speed pills
-#   3. Left-hero Transport pills (Brake, Freeze, Tape Bus, Sync, Pattern, Routing)
-#   4. Left-hero 2D timeline drag moving delay timing in BOTH Sync (headBeats) & Free (head1Time) modes
-#   5. Reel thumb-brake press-and-release
+# The stage, played with the mouse, leaving no gesture open: the six stations; the Echo Field moving time and
+# feedback together, in Sync (snapping to divisions) and free; the header's Sync, Pattern and Routing; the tape
+# loop's thumb brake and its wheel; and the perform pads (a tap latches, a hold plays while held, a kick is a hit).
 note on
 tick 25
 expect sounding 1
 
-# 1. Click all 5 bottom stations (y = 56 + 365 = 421)
-down 408 421
-up 408 421
+# 1. The six stations (labels at y = 421)
+down 350 421
+up 350 421
 tick 4
 expect focus 1
-
-down 640 421
-up 640 421
+down 543 421
+up 543 421
 tick 4
 expect focus 2
-
-down 872 421
-up 872 421
+down 737 421
+up 737 421
 tick 4
 expect focus 3
-
-down 1104 421
-up 1104 421
+down 930 421
+up 930 421
 tick 4
 expect focus 4
-
-down 176 421
-up 176 421
+down 1123 421
+up 1123 421
+tick 4
+expect focus 5
+down 157 421
+up 157 421
 tick 4
 expect focus 0
 
-# 2. Click Formulation & Speed pills on B-H header (B-H starts at x=812, y=106, w=408)
-#    speedPill: x = 812 + 408 - 10 - 58 = 1152..1210 -> center 1181, y = 106 + 16 = 122
-#    formPill:  x = 1152 - 5 - 56 = 1091..1147 -> center 1119, y = 122
-down 1119 122
-up 1119 122
+# 2. The Echo Field in Sync at 128 BPM: from 1/8. at 48% (502, 247) to 1/2 at 80% (640, 194)
+down 502 247
+drag 580 220
+drag 640 194
+up 640 194
 tick 4
-expect formulation 1
+expect headBeats 10
+expect feedback 0.80 0.03
+shot stage-field-sync.png
 
-down 1181 122
-up 1181 122
-tick 4
-expect speed 3
-
-# Drag right-hero B-H Hysteresis X/Y plane (center 1016, 227 -> up-right 1100, 160)
-down 1016 227
-drag 1100 160
-up 1100 160
-tick 4
-expect focus 0
-expect drive 0.85 0.15
-expect bias 0.55 0.25
-
-# 3. Click Stage transport pills (Brake, Freeze, Tape Bus at y = 123)
-down 681 123
-up 681 123
-tick 4
-expect brake 1
-down 681 123
-up 681 123
-tick 4
-expect brake 0
-
-down 619 123
-up 619 123
-tick 4
-expect freeze 1
-down 619 123
-up 619 123
-tick 4
-expect freeze 0
-
-down 749 123
-up 749 123
-tick 4
-expect tapeInDry 1
-down 749 123
-up 749 123
-tick 4
-expect tapeInDry 0
-
-# 4. Click transport strip SYNC pill (transport x=60, w=736 -> total strip w=278 -> sx=60+229=289)
-#    syncPill: 289..333 (center 311, y=106+44=150)
-#    timePill: 339..407 (center 373, y=150)
-#    patternPill: 413..481 (center 447, y=150)
-#    routingPill: 487..567 (center 527, y=150)
-down 447 150
-up 447 150
+# 3. The header: Pattern and Routing step on click, Sync turns off
+down 618 120
+up 618 120
 tick 4
 expect headPattern 2
-
-down 527 150
-up 527 150
+down 704 120
+up 704 120
 tick 4
 expect routing 2
-
-# Step beat division right on the Stage while Sync is ON (click right half of timePill at x=395)
-down 395 150
-up 395 150
-tick 4
-expect headBeats 7
-
-# Toggle Sync OFF right on Stage, then drag open timeline horizontally to slide head1Time!
-down 311 150
-up 311 150
+down 550 120
+up 550 120
 tick 4
 expect headSync 0
 
-# Drag Head 4 in 2D (x=620 -> 740, y=240 -> 200) to slide head1Time horizontally AND mix head4Level vertically!
-down 620 240
-drag 740 200
-up 740 200
+# 4. Free: the handle follows the pointer to 1 s at 30% (649, 276)
+down 640 194
+drag 649 276
+up 649 276
 tick 4
-expect focus 1
-expect head1Time 500 180
+expect head1Time 1000 25
+expect feedback 0.30 0.03
 
-# Drag open timeline space (x=735, y=240 -> y=200) to adjust Dub Feedback!
-down 735 240
-drag 735 200
-up 735 200
-tick 4
-expect feedback 0.90 0.20
-
-# 5. Thumb-brake on left spinning reel (x = 60 + 48 = 108, y = 106 + 54 = 160)
-down 108 160
+# 5. The tape loop: a thumb on the reel brakes while held; the wheel bends Varispeed a semitone
+down 938 236
 tick 4
 expect brake 1
-up 108 160
+up 938 236
 tick 4
 expect brake 0
+wheel 938 236 1
+tick 2
+expect varispeed 1
 
-# 6. Mouse-wheel nudges across TimingPill, B-H scope, and Transport must leave 0 open host gestures
-wheel 373 150 1
-wheel 1016 227 1
-wheel 620 240 1
+# 6. Perform pads (x = 1166): Throw latches on a tap and unlatches on the next
+down 1166 127
+up 1166 127
+tick 2
+expect dubThrow 1
+down 1166 127
+up 1166 127
+tick 2
+expect dubThrow 0
+
+# Kick plays while held and is heard for at least 150 ms, whatever the host's block size
+down 1166 177
+tick 2
+expect kick 1
+up 1166 177
+tick 10
+expect kick 0
+
+# Reverse held for half a second plays only while held; a tap latches it
+down 1166 227
+tick 30
+expect reverse 1
+up 1166 227
+tick 2
+expect reverse 0
+# A second button mid-hold is ignored: the hold still ends on the first one's release
+down 1166 227
+tick 30
+right 1
+down 1166 227
+right 0
+tick 2
+expect reverse 1
+up 1166 227
+tick 2
+expect reverse 0
+down 1166 227
+up 1166 227
+tick 2
+expect reverse 1
+shot stage-reverse.png
+down 1166 227
+up 1166 227
+tick 2
+expect reverse 0
+
+# Freeze and Brake latch
+down 1166 277
+up 1166 277
+tick 2
+expect freeze 1
+down 1166 277
+up 1166 277
+tick 2
+expect freeze 0
+down 1166 327
+up 1166 327
+tick 2
+expect brake 1
+down 1166 327
+up 1166 327
+tick 2
+expect brake 0
+
+# 7. The wheel on the field steps the handle and leaves no gesture open
+wheel 649 276 1
 tick 4
 
 note off

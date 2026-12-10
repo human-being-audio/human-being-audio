@@ -49,9 +49,17 @@
         "mod2Speed": 1.0,
         "mod3Speed": 1.0,
         "mod4Speed": 1.0,
-        "midiMode": "Off",
         "tapeInDry": true,
         "brake": false,
+        "varispeed": 0.0,
+        "shift": 0.0,
+        "reverse": false,
+        "smear": 0.0,
+        "spring": 0.0,
+        "springDecay": 2200.0,
+        "kick": false,
+        "dubThrow": false,
+        "midiMode": "Off",
         "subLock": true,
         "envSource": "Input",
         "envAttack": 6.0,
@@ -60,6 +68,7 @@
         "limit": true,
         "ceiling": -0.5,
         "glide": 20.0,
+        "inertia": 220.0,
         "mod1On": true,
         "mod1Rate": "8 bars",
         "mod1Phase": 0.0,
@@ -119,7 +128,7 @@
         "Open",
         "Steady",
         "Fresh",
-        "Tilt",
+        "Dive",
         "Duck",
         "Echo"
     ],
@@ -201,18 +210,8 @@
         },
         {
             "source": "Macro 6",
-            "dest": "headBump",
-            "amount": -0.68
-        },
-        {
-            "source": "Macro 6",
-            "dest": "tilt",
-            "amount": 0.65
-        },
-        {
-            "source": "Macro 6",
-            "dest": "dubHpf",
-            "amount": 0.52
+            "dest": "varispeed",
+            "amount": -1.0
         },
         {
             "source": "Macro 7",

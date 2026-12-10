@@ -39,8 +39,8 @@ inline unsigned oxideColour() { return hba::kit::oklchArgb(kHue); }
 inline unsigned fluxColour() { return hba::kit::oklchArgb(kFluxHue, 0.78f, 0.14f); }
 inline unsigned dubColour() { return hba::kit::oklchArgb(kDubHue, 0.76f, 0.13f); }
 
-enum class Focus { tape, heads, dub, tone, output, motion, library };
-inline constexpr int kStationCount = 5;
+enum class Focus { tape, heads, dub, space, tone, output, motion, library };
+inline constexpr int kStationCount = 6;
 static_assert(static_cast<int>(Focus::motion) == kStationCount, "the stations are the foci before Motion");
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;

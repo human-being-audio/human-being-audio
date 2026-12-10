@@ -34,3 +34,15 @@ ferric-bus-glue.json
 hot-bias-bass-sat.json
 studio-master-30.json
 sub-safe-oxide-warmth.json
+spring-dub-chamber.json
+spring-kick-throw.json
+fourth-below-dub.json
+octave-cascade.json
+abyss-fall.json
+fifth-ladder.json
+falling-repeats.json
+tape-hall-smear.json
+reverse-ghosts.json
+reverse-spring-swell.json
+motor-dive-echo.json
+spring-snare-splash.json

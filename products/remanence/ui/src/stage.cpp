@@ -1,34 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Remanence's playable stage:
-//   - Top row: Live tape/dub summary on the left, Modulation source strip on the right.
-//   - Left hero: Interactive 4-Head Tape Transport & Dub Echo Timeline:
-//       * Tactile top pills: SEND THROW, FREEZE, BRAKE (tap to latch, press-and-hold > 220 ms for
-//         momentary performance trigger!), and TAPE BUS.
-//       * Direct transport strip between reels: SYNC toggle, TIME/DIV drag/scroll pill, PATTERN
-//         cycle pill, and ROUTING cycle pill — full timing control without leaving the Stage.
-//       * Twin spinning magnetic reels: press-and-hold on either reel to thumb-brake the capstan!
-//       * 4 playback heads H1..H4: 2D draggable (horizontal = delay time / beat division in both
-//         Free and Sync modes, vertical = head level), quick-click to punch a head on/off like a
-//         Space Echo switch, scroll wheel to mix, double-click to reset, right-click for mod menu.
-//       * Open timeline drag: 2D Delay Time / Division (X) x Dub Feedback (Y).
-//   - Right hero: Live Jiles-Atherton Ferromagnetic B-H Hysteresis Loop:
-//       * Clickable/scrollable Formulation (Ferric/Chrome/Metal/Worn) and Speed (3.75..30 IPS)
-//         pills right in the header.
-//       * 2D draggable Drive x Bias plane with precision hover crosshairs, scroll-wheel Drive,
-//         double-click reset, live magnetic flux dot (H, M), and live FLUX knee meter.
-//   - Bottom strip: Five clickable stations (Tape, Heads, Dub Loop, Tone, Output) with live
-//     mini-pictures, smooth hover pills, active accent bar, and keyboard/screen-reader Hotspots.
+// Remanence's stage, played live:
+//   - The Echo Field: the echo's time across, Feedback up, both on true axes. Its contours are how long a quiet
+//     repeat rings (rm/tape.h's loop math, for this Pattern, Routing, Varispeed and Smear); above 100% the loop
+//     blooms. One
+//     handle sets time and feedback together; the motor's light shows where the tape is now and glides there with
+//     the motor's inertia, bending the pitch as a real transport does.
+//   - The Tape Loop: what is on the tape, round the loop past the record head and the four playback heads, from
+//     the engine's own history. Hold it to put a thumb on the reel; the wheel bends Varispeed.
+//   - Perform pads: Throw, Kick, Reverse, Freeze and Brake. A tap latches, a hold plays for as long as it is held;
+//     Kick only hits.
+//   - The six stations below open the deck's pages.
 #include "panels.h"
 #include "pictures.h"
 
 #include <hba/kit/graph.h>
 #include <hba/kit/hotspot.h>
+#include <hba/kit/learn.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/page.h>
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -43,14 +35,16 @@ namespace {
 using hba::kit::Axis;
 using hba::kit::Graph;
 using hba::kit::Hotspot;
-using hba::kit::Trace;
 
 constexpr float kMarginX = 60.0f;
 constexpr float kStageW = 1160.0f;
 constexpr float kHeroY = 50.0f, kHeroH = 242.0f;
-constexpr float kTransportX = kMarginX, kTransportW = 736.0f;
-constexpr float kBhX = kTransportX + kTransportW + 16.0f, kBhW = kMarginX + kStageW - kBhX;
+constexpr float kFieldX = kMarginX, kFieldW = 700.0f;
+constexpr float kLoopX = kFieldX + kFieldW + 16.0f, kLoopW = 324.0f;
+constexpr float kPadsX = kLoopX + kLoopW + 12.0f, kPadsW = kMarginX + kStageW - kPadsX;
 constexpr float kMiniY = 304.0f, kMiniH = 44.0f, kStationLine = 358.0f;
+constexpr float kFeedbackMax = 1.15f;
+constexpr Axis kTimeAxis{20.0f, 2000.0f, true};
 
 struct Station {
     const char* name;
@@ -60,6 +54,7 @@ constexpr std::array<Station, kStationCount> kStations{{
     {"Tape", Focus::tape},
     {"Heads", Focus::heads},
     {"Dub Loop", Focus::dub},
+    {"Space", Focus::space},
     {"Tone", Focus::tone},
     {"Output", Focus::output},
 }};
@@ -72,41 +67,105 @@ std::string pct(float v) {
 
 std::string choiceText(const Context& ctx, ParamId id) { return hba::kit::choiceName(ctx, static_cast<int>(id)); }
 
-// Map a desired base tap time (ms) at current host BPM to the nearest musical beat division index (0..11).
-int nearestBeatIndex(double baseMs, double bpm) {
-    const double safeBpm = std::clamp(bpm, 20.0, 400.0);
-    const double targetLog = std::log(std::clamp(baseMs, 15.0, 2400.0));
+double hostBpm(const Context& ctx) {
+    return std::clamp(static_cast<double>(ctx.model.visuals().engine.bpm), 20.0, 400.0);
+}
+
+// A division's echo time at the host's tempo, as the engine plays it.
+double divisionMs(int index, double bpm) {
+    const auto i = static_cast<std::size_t>(std::clamp(index, 0, static_cast<int>(choices::headBeats.size()) - 1));
+    return std::clamp(choices::headBeatQuarters[i] * 60000.0 / bpm, 20.0, 2000.0);
+}
+
+int nearestDivision(double ms, double bpm) {
     int best = 0;
     double bestErr = 1.0e9;
-    for (std::size_t i = 0; i < choices::headBeatQuarters.size(); ++i) {
-        const double beatMs = std::clamp(choices::headBeatQuarters[i] * (60000.0 / safeBpm), 20.0, 2000.0);
-        const double err = std::abs(std::log(beatMs) - targetLog);
-        if (err < bestErr) {
+    for (int i = 0; i < static_cast<int>(choices::headBeats.size()); ++i) {
+        const double err = std::abs(std::log(divisionMs(i, bpm)) - std::log(std::max(ms, 1.0)));
+        if (err < bestErr - 1.0e-9) {
             bestErr = err;
-            best = static_cast<int>(i);
+            best = i;
         }
     }
     return best;
 }
 
-// Set base delay timing cleanly in either Tempo Sync (beat division) or Free (ms) mode.
-void applyBaseTiming(Context& ctx, double baseMs) {
-    if (flagOf(ctx, ParamId::headSync)) {
-        const double bpm = std::max(20.0, static_cast<double>(ctx.model.visuals().engine.bpm));
-        const int idx = nearestBeatIndex(baseMs, bpm);
-        ctx.model.set(ParamId::headBeats, static_cast<float>(idx));
-    } else {
-        const double clamped = std::clamp(baseMs, 20.0, 2000.0);
-        ctx.model.set(ParamId::head1Time, ctx.model.throughRoutes(ParamId::head1Time, clamped));
-    }
+// The echo's time as set: Tap Time, or the division at the host's tempo.
+double setEchoMs(const Context& ctx) {
+    return flagOf(ctx, ParamId::headSync)
+               ? divisionMs(choiceOf(ctx, ParamId::headBeats), hostBpm(ctx))
+               : std::clamp(static_cast<double>(ctx.model.get(ParamId::head1Time)), 20.0, 2000.0);
 }
 
-double currentBaseMs(const Context& ctx) {
-    const double bpm = std::max(20.0, static_cast<double>(ctx.model.visuals().engine.bpm));
-    if (!flagOf(ctx, ParamId::headSync))
-        return std::clamp(static_cast<double>(ctx.model.get(ParamId::head1Time)), 20.0, 2000.0);
-    const auto idx = static_cast<std::size_t>(std::clamp(choiceOf(ctx, ParamId::headBeats), 0, 11));
-    return std::clamp(choices::headBeatQuarters[idx] * (60000.0 / bpm), 20.0, 2000.0);
+// The tape's speed against the speed it recorded at, as it plays: Varispeed with its modulation.
+double tapeRatio(const Context& ctx) {
+    const double st = static_cast<double>(ctx.model.played(static_cast<int>(ParamId::varispeed)));
+    return std::exp2(std::clamp(st, -12.0, 12.0) / 12.0);
+}
+
+// Where each head's repeat lands for an echo set at `setMs`: the pattern at the tape's speed, as rm/tape.h's
+// headDelayTimesMs plays it.
+std::array<double, kHeadCount> headTimesAt(const Context& ctx, double setMs) {
+    const auto& ratios = headRatios(static_cast<HeadPattern>(choiceOf(ctx, ParamId::headPattern)));
+    const double baseMs = setMs / tapeRatio(ctx);
+    std::array<double, kHeadCount> out{};
+    for (std::size_t i = 0; i < kHeadCount; ++i)
+        out[i] = std::clamp(baseMs * ratios[i], kHeadMinMs, kHeadMaxMs);
+    return out;
+}
+
+// One pass of the loop from each head: its time, and the smear's.
+std::array<double, kHeadCount> loopTimesAt(const Context& ctx, double setMs) {
+    auto out = headTimesAt(ctx, setMs);
+    const double smear = smearDelayMs(static_cast<double>(ctx.model.played(static_cast<int>(ParamId::smear))));
+    for (double& t : out)
+        t += smear;
+    return out;
+}
+
+// Each head's part in the loop's strongest mode, as the engine normalises it (rm/tape.h's loopModeAt): the
+// pattern's scan and the bound worked out once for a picture, and at each echo time the one that holds.
+class LoopTaps {
+  public:
+    explicit LoopTaps(const Context& ctx)
+        : routing_(static_cast<DubRouting>(choiceOf(ctx, ParamId::routing))),
+          pattern_(static_cast<HeadPattern>(choiceOf(ctx, ParamId::headPattern))) {
+        const double cf = static_cast<double>(ctx.model.played(static_cast<int>(ParamId::crossFeed)));
+        spaced_ = loopMode(routing_, cf, pattern_).taps;
+        pressed_ = kroneckerBoundMode(cf).taps;
+    }
+
+    const std::array<double, kHeadCount>& at(const Context& ctx, double setMs) const {
+        return loopPressed(routing_, pattern_, headTimesAt(ctx, setMs)) ? pressed_ : spaced_;
+    }
+
+  private:
+    DubRouting routing_;
+    HeadPattern pattern_;
+    std::array<double, kHeadCount> spaced_{}, pressed_{};
+};
+
+std::string ringsText(double seconds) {
+    if (!std::isfinite(seconds))
+        return "blooms";
+    char buf[32];
+    if (seconds >= 10.0)
+        std::snprintf(buf, sizeof buf, "rings %.0f s", seconds);
+    else if (seconds >= 1.0)
+        std::snprintf(buf, sizeof buf, "rings %.1f s", seconds);
+    else
+        std::snprintf(buf, sizeof buf, "rings %.0f ms", seconds * 1000.0);
+    return buf;
+}
+
+std::string timeText(const Context& ctx, double ms) {
+    if (flagOf(ctx, ParamId::headSync))
+        return std::string(choices::headBeats[static_cast<std::size_t>(nearestDivision(ms, hostBpm(ctx)))]);
+    return msText(ms);
+}
+
+unsigned headColour(std::size_t h) {
+    return h == 0 ? oxideColour() : hba::ui::colour::lerpArgb(oxideColour(), dubColour(), static_cast<float>(h) / 3.0f);
 }
 
 std::string stationValue(Context& ctx, Focus f) {
@@ -124,6 +183,8 @@ std::string stationValue(Context& ctx, Focus f) {
                (flagOf(ctx, ParamId::freeze)
                     ? std::string("Frozen")
                     : (flagOf(ctx, ParamId::brake) ? std::string("Braked") : pct(m.get(ParamId::feedback))));
+    case Focus::space:
+        return "Spring " + pct(m.get(ParamId::spring)) + "  Smear " + pct(m.get(ParamId::smear));
     case Focus::tone:
         return (flagOf(ctx, ParamId::subLock) ? (hzText(m.get(ParamId::subAnchor)) + " sub  ")
                                               : std::string("Full  ")) +
@@ -136,26 +197,16 @@ std::string stationValue(Context& ctx, Focus f) {
     }
 }
 
-// Tactile stage pill toggle. When `momentaryHold` is true, a quick tap (< 220 ms) latches ON/OFF,
-// while pressing and holding (> 220 ms) acts as a momentary performance trigger that springs back
-// OFF on release — ideal for live tape brakes, send throws, and sound-on-sound slices.
+// A switch in the Echo Field's header: a click flips it.
 class PillToggle final : public Panel {
   public:
-    PillToggle(Context& ctx, ParamId id, const char* label, unsigned activeCol, bool momentaryHold = false)
-        : Panel(ctx), id_(id), label_(label), activeCol_(activeCol), momentaryHold_(momentaryHold) {}
-
-    ~PillToggle() override {
-        if (gestureOpen_) {
-            context_.model.end(id_);
-            gestureOpen_ = false;
-        }
-    }
+    PillToggle(Context& ctx, ParamId id, const char* label, unsigned activeCol)
+        : Panel(ctx), id_(id), label_(label), activeCol_(activeCol) {}
 
     void tick() override {
         if (!isDrawing())
             return;
-        const float v = context_.model.get(id_);
-        const float k = v * 7.0f + (hovered_ ? 1.0f : 0.0f) + (held_ ? 2.0f : 0.0f);
+        const float k = context_.model.get(id_) * 7.0f + (hovered_ ? 1.0f : 0.0f);
         if (k != drawnKey_) {
             drawnKey_ = k;
             redraw();
@@ -189,34 +240,9 @@ class PillToggle final : public Panel {
         }
         if (!e.isLeftButton())
             return;
-        wasOnBeforePress_ = flagOf(context_, id_);
-        held_ = true;
-        pressTime_ = std::chrono::steady_clock::now();
-        const bool next = !wasOnBeforePress_;
         context_.model.begin(id_);
-        context_.model.set(id_, next ? 1.0f : 0.0f);
-        if (!momentaryHold_ || wasOnBeforePress_) {
-            context_.model.end(id_);
-            gestureOpen_ = false;
-        } else {
-            gestureOpen_ = true;
-        }
-        redraw();
-    }
-    void mouseUp(const visage::MouseEvent& e) override {
-        if (!held_ || !e.isLeftButton())
-            return;
-        held_ = false;
-        if (gestureOpen_) {
-            const auto elapsedMs =
-                std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - pressTime_)
-                    .count();
-            // Press-and-hold (> 220 ms) behaves as a momentary performance trigger.
-            if (elapsedMs >= 220 && !wasOnBeforePress_)
-                context_.model.set(id_, 0.0f);
-            context_.model.end(id_);
-            gestureOpen_ = false;
-        }
+        context_.model.set(id_, flagOf(context_, id_) ? 0.0f : 1.0f);
+        context_.model.end(id_);
         redraw();
     }
 
@@ -224,16 +250,11 @@ class PillToggle final : public Panel {
     ParamId id_;
     const char* label_;
     unsigned activeCol_;
-    bool momentaryHold_ = false;
     bool hovered_ = false;
-    bool held_ = false;
-    bool wasOnBeforePress_ = false;
-    bool gestureOpen_ = false;
-    std::chrono::steady_clock::time_point pressTime_{};
     float drawnKey_ = -1.0f;
 };
 
-// Clickable & scrollable choice selector pill (Formulation, Speed, Pattern, Routing) directly on Stage.
+// A choice in the Echo Field's header: click steps it (Shift steps back), the wheel steps it.
 class ChoicePill final : public Panel {
   public:
     ChoicePill(Context& ctx, ParamId id, int count, unsigned accentCol, Focus openFocus)
@@ -308,308 +329,73 @@ class ChoicePill final : public Panel {
     float drawnKey_ = -1.0f;
 };
 
-// Interactive Stage Delay Timing pill: displays `1/8.` in Sync mode or `250 ms` in Free mode.
-// Drag horizontally/vertically, scroll wheel, or click left/right edges to adjust delay timing live!
-class TimingPill final : public Panel {
+// A perform pad. A tap latches it and a hold plays it for as long as it is held; a hit pad (the spring kick) plays
+// only while held, so every press is one hit. Return or Space presses it, right-click opens its menu (MIDI learn
+// included).
+class PerformPad final : public Panel {
   public:
-    explicit TimingPill(Context& ctx) : Panel(ctx) {}
+    enum class Mode { latchOrHold, hit };
 
-    ~TimingPill() override {
-        if (dragging_) {
-            context_.model.end(dragParam_);
-            dragging_ = false;
-        }
+    PerformPad(Context& ctx, ParamId id, const char* label, unsigned colour, Mode mode)
+        : Panel(ctx), id_(id), label_(label), colour_(colour), mode_(mode),
+          spot_(
+              ctx, [this] { return std::string(label_) + (flagOf(context_, id_) ? ", on" : ", off"); },
+              [this] {
+                  press();
+                  release(Let::tap);
+              }) {
+        addChild(&spot_);
     }
 
+    // The editor closing mid-press lets go as the window losing focus does: nothing is left playing unheld.
+    ~PerformPad() override {
+        release(Let::cancel);
+        finish();
+    }
+
+    void resized() override { spot_.setBounds(0.0f, 0.0f, width(), height()); }
+
     void tick() override {
+        if (held_)
+            heldFor_ += context_.dt;
+        if (pending_ && (releaseIn_ -= context_.dt) <= 0.0f)
+            finish();
         if (!isDrawing())
             return;
+        light_.target = flagOf(context_, id_) ? 1.0f : 0.0f;
+        const bool moving = light_.step(context_.dt, 0.035f);
         Key k;
-        k(context_.model.get(ParamId::headSync))(context_.model.get(ParamId::headBeats))(
-            context_.model.get(ParamId::head1Time))(hovered_ ? 1.0f : 0.0f)(dragging_ ? 1.0f : 0.0f);
-        if (k.asFloat() != drawnKey_) {
+        k(light_.value)(hovered_ ? 1.0 : 0.0)(held_ ? 1.0 : 0.0)(static_cast<double>(hba::kit::learnKey(context_)));
+        if (moving || k.asFloat() != drawnKey_) {
             drawnKey_ = k.asFloat();
+            spot_.sync();
             redraw();
         }
     }
 
     void draw(visage::Canvas& canvas) override {
         const auto& t = context_.theme;
-        const float w = width(), h = height();
-        const bool hot = hovered_ || dragging_;
-        canvas.setColor(hot ? hba::ui::colour::withAlpha(oxideColour(), 0.16f) : t.inkA(0.05f));
-        canvas.roundedRectangle(0.0f, 0.0f, w, h, px(4.0f));
-        canvas.setColor(hot ? oxideColour() : hba::ui::colour::withAlpha(oxideColour(), 0.35f));
-        canvas.roundedRectangleBorder(0.5f, 0.5f, w - 1.0f, h - 1.0f, px(4.0f), 1.0f);
-        const std::string label =
-            flagOf(context_, ParamId::headSync)
-                ? choiceText(context_, ParamId::headBeats)
-                : context_.model.format(ParamId::head1Time, context_.model.get(ParamId::head1Time));
-        caps(canvas, context_, label, 0.0f, (h - px(10.0f)) * 0.5f, px(10.0f), hot ? 1.0f : 0.90f, 8.0f,
-             visage::Font::kCenter, w, hot ? t.ink : oxideColour());
-    }
-
-    void mouseEnter(const visage::MouseEvent&) override {
-        hovered_ = true;
-        redraw();
-    }
-    void mouseExit(const visage::MouseEvent&) override {
-        hovered_ = false;
-        redraw();
-    }
-    void mouseDown(const visage::MouseEvent& e) override {
-        const ParamId pid = flagOf(context_, ParamId::headSync) ? ParamId::headBeats : ParamId::head1Time;
-        if (e.isRightButton()) {
-            hba::kit::showControlMenu(context_, *this, static_cast<int>(pid), e.position);
-            return;
+        const float w = width(), h = height(), r = px(6.0f);
+        const float lit = light_.value;
+        canvas.setColor(hba::ui::colour::lerpArgb(t.inkA(hovered_ ? 0.075f : 0.045f),
+                                                  hba::ui::colour::withAlpha(colour_, 0.30f), lit));
+        canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
+        if (lit > 0.01f) {
+            canvas.setColor(hba::ui::colour::withAlpha(colour_, 0.16f * lit));
+            canvas.roundedRectangle(-px(3.0f), -px(3.0f), w + px(6.0f), h + px(6.0f), r + px(3.0f));
         }
-        if (!e.isLeftButton())
-            return;
-        context_.setFocus(Focus::heads);
-        dragParam_ = pid;
-        dragging_ = true;
-        moved_ = false;
-        startX_ = e.position.x;
-        startY_ = e.position.y;
-        startBaseMs_ = currentBaseMs(context_);
-        startBeatIdx_ = choiceOf(context_, ParamId::headBeats);
-        context_.model.begin(dragParam_);
-    }
-    void mouseDrag(const visage::MouseEvent& e) override {
-        if (!dragging_)
-            return;
-        const float dx = e.position.x - startX_;
-        const float dy = startY_ - e.position.y;
-        if (!moved_ && std::hypot(dx, dy) < px(3.0f))
-            return;
-        moved_ = true;
-        const float delta = dx + dy;
-        if (dragParam_ == ParamId::headBeats) {
-            const int step = static_cast<int>(std::lround(delta / std::max(px(18.0f), 8.0f)));
-            const int next = std::clamp(startBeatIdx_ + step, 0, static_cast<int>(choices::headBeats.size()) - 1);
-            context_.model.set(ParamId::headBeats, static_cast<float>(next));
-        } else {
-            const double scale = e.isShiftDown() ? 0.25 : 1.0;
-            const double nextMs = std::clamp(startBaseMs_ * std::pow(2.0, (delta * scale) / px(90.0f)), 20.0, 2000.0);
-            context_.model.set(ParamId::head1Time, context_.model.throughRoutes(ParamId::head1Time, nextMs));
-        }
-        redraw();
-    }
-    void mouseUp(const visage::MouseEvent& e) override {
-        if (!dragging_ || !e.isLeftButton())
-            return;
-        dragging_ = false;
-        if (!moved_) {
-            // Simple click on left/right half steps timing down/up cleanly.
-            const int dir = e.position.x < width() * 0.5f ? -1 : 1;
-            if (dragParam_ == ParamId::headBeats) {
-                const int next = std::clamp(startBeatIdx_ + dir, 0, static_cast<int>(choices::headBeats.size()) - 1);
-                context_.model.set(ParamId::headBeats, static_cast<float>(next));
-            } else {
-                const double factor = dir > 0 ? 1.15 : (1.0 / 1.15);
-                const double nextMs = std::clamp(startBaseMs_ * factor, 20.0, 2000.0);
-                context_.model.set(ParamId::head1Time, context_.model.throughRoutes(ParamId::head1Time, nextMs));
-            }
-        }
-        context_.model.end(dragParam_);
-        redraw();
-    }
-    bool mouseWheel(const visage::MouseEvent& e) override {
-        if (e.wheel_delta_y == 0.0f)
-            return false;
-        const int dir = e.wheel_delta_y > 0.0f ? 1 : -1;
-        if (flagOf(context_, ParamId::headSync)) {
-            const int cur = choiceOf(context_, ParamId::headBeats);
-            const int next = std::clamp(cur + dir, 0, static_cast<int>(choices::headBeats.size()) - 1);
-            context_.model.beginNudge(static_cast<int>(ParamId::headBeats));
-            context_.model.set(ParamId::headBeats, static_cast<float>(next));
-            context_.model.end(ParamId::headBeats);
-        } else {
-            const double factor = e.isShiftDown() ? (dir > 0 ? 1.02 : 1.0 / 1.02) : (dir > 0 ? 1.08 : 1.0 / 1.08);
-            const double nextMs = std::clamp(currentBaseMs(context_) * factor, 20.0, 2000.0);
-            context_.model.beginNudge(static_cast<int>(ParamId::head1Time));
-            context_.model.set(ParamId::head1Time, context_.model.throughRoutes(ParamId::head1Time, nextMs));
-            context_.model.end(ParamId::head1Time);
-        }
-        redraw();
-        return true;
-    }
+        canvas.setColor(hba::ui::colour::lerpArgb(t.inkA(held_ ? 0.34f : (hovered_ ? 0.24f : 0.12f)), colour_, lit));
+        canvas.roundedRectangleBorder(0.5f, 0.5f, w - 1.0f, h - 1.0f, r, std::max(1.0f, px(1.0f)));
 
-  private:
-    bool hovered_ = false;
-    bool dragging_ = false;
-    bool moved_ = false;
-    ParamId dragParam_ = ParamId::headBeats;
-    float startX_ = 0.0f, startY_ = 0.0f;
-    double startBaseMs_ = 250.0;
-    int startBeatIdx_ = 5;
-    float drawnKey_ = -1.0f;
-};
-
-// Right-hero interactive Jiles-Atherton ferromagnetic B-H hysteresis plane:
-//   - Clickable/scrollable Formulation and Speed pills in the header.
-//   - Drag horizontally for Tape Bias (-100%..+100%), vertically for Tape Drive (0%..100%).
-//   - Double-click resets Drive & Bias; scroll wheel nudges Drive.
-class BhHysteresisView final : public Panel {
-  public:
-    BhHysteresisView(Context& ctx, std::shared_ptr<Pictured> pictured)
-        : Panel(ctx), pictured_(std::move(pictured)),
-          formPill_(ctx, ParamId::formulation, static_cast<int>(choices::formulation.size()), oxideColour(),
-                    Focus::tape),
-          speedPill_(ctx, ParamId::speed, static_cast<int>(choices::speed.size()), oxideColour(), Focus::tape) {
-        addChild(&formPill_);
-        addChild(&speedPill_);
-    }
-
-    ~BhHysteresisView() override {
-        if (dragging_) {
-            context_.model.endPair(ParamId::drive, ParamId::bias);
-            dragging_ = false;
-        }
-    }
-
-    void resized() override {
-        const float pillH = px(18.0f), y = px(7.0f);
-        const float spdW = px(58.0f), formW = px(56.0f), gap = px(5.0f);
-        const float spdX = width() - px(10.0f) - spdW;
-        speedPill_.setBounds(spdX, y, spdW, pillH);
-        formPill_.setBounds(spdX - gap - formW, y, formW, pillH);
-    }
-
-    void tick() override {
-        if (!isDrawing())
-            return;
-        const auto& e = context_.model.visuals().engine;
-        // Eases toward the target and lands on it, so a picture at rest stops changing. Silence is a plain 0: a flux
-        // times 0 is -0 half the time, which the key tells apart from 0.
-        const auto ease = [this](float& v, float target, float rate) {
-            v = std::abs(target - v) < 1.0e-4f ? target : v + (target - v) * std::min(1.0f, context_.dt * rate);
-        };
-        ease(fluxH_, e.active ? e.tapeFluxH : 0.0f, 24.0f);
-        ease(fluxM_, e.active ? e.tapeFluxM : 0.0f, 24.0f);
-        ease(satLevel_, e.active ? e.tapeSatLevel : 0.0f, 18.0f);
-
-        Key k;
-        k(pictured_->key())(fluxH_)(fluxM_)(std::round(satLevel_ * 100.0f))(hovered_ ? 1.0f : 0.0f)(
-            dragging_ ? 1.0f : 0.0f)(e.active ? 1.0f : 0.0f);
-        if (k.asFloat() != drawnKey_) {
-            drawnKey_ = k.asFloat();
-            redraw();
-        }
-    }
-
-    void draw(visage::Canvas& canvas) override {
-        const auto& t = context_.theme;
-        const Pictures& now = pictured_->now();
-        const float w = width(), h = height();
-
-        // Subtle dark instrument frame (brightens gently on hover/drag for clear tactile affordance)
-        canvas.setColor(t.inkA(dragging_ ? 0.045f : (hovered_ ? 0.038f : 0.03f)));
-        canvas.roundedRectangle(0.0f, 0.0f, w, h, px(6.0f));
-        canvas.setColor(t.inkA(dragging_ ? 0.24f : (hovered_ ? 0.16f : 0.09f)));
-        canvas.roundedRectangleBorder(0.5f, 0.5f, w - 1.0f, h - 1.0f, px(6.0f), 1.0f);
-
-        // Header eyebrow (Formulation & Speed live as interactive ChoicePills on the right)
-        caps(canvas, context_,
-             "JILES\xe2\x80\x93"
-             "ATHERTON B\xe2\x80\x93H HYSTERESIS",
-             px(12.0f), px(9.5f), px(12.0f), 0.52f, 8.0f);
-
-        const float padX = px(28.0f), padTop = px(30.0f), padBot = px(30.0f);
-        const float plotX = padX, plotY = padTop;
-        const float plotW = std::max(10.0f, w - padX * 2.0f);
-        const float plotH = std::max(10.0f, h - padTop - padBot);
-        const float cx = plotX + plotW * 0.5f;
-        const float cy = plotY + plotH * 0.5f;
-
-        // Axes H (horizontal) & M (vertical)
-        hline(canvas, plotX, cy, plotW, 1.0f, t.inkA(0.14f));
-        vline(canvas, cx, plotY, plotH, 1.0f, t.inkA(0.14f));
-        hline(canvas, plotX, plotY + plotH * 0.25f, plotW, 1.0f, t.inkA(0.05f));
-        hline(canvas, plotX, plotY + plotH * 0.75f, plotW, 1.0f, t.inkA(0.05f));
-        vline(canvas, plotX + plotW * 0.25f, plotY, plotH, 1.0f, t.inkA(0.05f));
-        vline(canvas, plotX + plotW * 0.75f, plotY, plotH, 1.0f, t.inkA(0.05f));
-
-        caps(canvas, context_, "+M", cx + px(4.0f), plotY + px(2.0f), px(10.0f), 0.42f, 7.8f);
-        caps(canvas, context_, "+H", plotX + plotW - px(22.0f), cy - px(12.0f), px(10.0f), 0.42f, 7.8f,
-             visage::Font::kRight, px(20.0f));
-
-        // Normalize B-H coordinates into plot bounds
-        float maxH = 0.5f, maxM = 0.5f;
-        for (std::size_t i = 0; i < kBhPoints; ++i) {
-            maxH = std::max(maxH, std::abs(now.bhH[i]));
-            maxM = std::max(maxM, std::abs(now.bhM[i]));
-        }
-        maxH *= 1.12f;
-        maxM *= 1.12f;
-        const auto ptOf = [&](float H, float M) {
-            const float x = cx + std::clamp(H / maxH, -1.0f, 1.0f) * (plotW * 0.48f);
-            const float y = cy - std::clamp(M / maxM, -1.0f, 1.0f) * (plotH * 0.46f);
-            return visage::Point{x, y};
-        };
-
-        // Subtle ghost unity line
-        canvas.setColor(t.inkA(0.10f));
-        canvas.segment(plotX + plotW * 0.14f, plotY + plotH * 0.86f, plotX + plotW * 0.86f, plotY + plotH * 0.14f, 1.0f,
-                       true);
-
-        // Ferromagnetic B-H closed hysteresis loop (Oxide Gold-Ochre -> Copper-Amber at high drive)
-        const unsigned loopCol = hba::ui::colour::lerpArgb(oxideColour(), fluxColour(), static_cast<float>(now.drive));
-        const float thick = std::max(1.5f, px(2.1f));
-        const float glowThick = std::max(3.5f, px(5.5f));
-        for (std::size_t i = 0; i < kBhPoints; ++i) {
-            const std::size_t j = (i + 1) % kBhPoints;
-            const auto a = ptOf(now.bhH[i], now.bhM[i]);
-            const auto b = ptOf(now.bhH[j], now.bhM[j]);
-            canvas.setColor(hba::ui::colour::withAlpha(loopCol, 0.18f));
-            canvas.segment(a.x, a.y, b.x, b.y, glowThick, true);
-            canvas.setColor(loopCol);
-            canvas.segment(a.x, a.y, b.x, b.y, thick, true);
-        }
-
-        // Live magnetic flux operating point when audio is active
-        if (context_.model.sounding()) {
-            const auto livePt = ptOf(fluxH_, fluxM_);
-            canvas.setColor(hba::ui::colour::withAlpha(fluxColour(), 0.28f));
-            canvas.circle(livePt.x - px(7.0f), livePt.y - px(7.0f), px(14.0f));
-            canvas.setColor(t.ink);
-            canvas.circle(livePt.x - px(3.0f), livePt.y - px(3.0f), px(6.0f));
-        }
-
-        // Draggable Drive x Bias reticle (+ subtle precision crosshairs on hover/drag)
-        const float rx = plotX + (0.5f + 0.42f * static_cast<float>(now.bias)) * plotW;
-        const float ry = plotY + (1.0f - (0.08f + 0.84f * static_cast<float>(now.drive))) * plotH;
-        if (hovered_ || dragging_) {
-            hline(canvas, plotX, ry, plotW, 1.0f, hba::ui::colour::withAlpha(loopCol, 0.22f));
-            vline(canvas, rx, plotY, plotH, 1.0f, hba::ui::colour::withAlpha(loopCol, 0.22f));
-        }
-        const float rr = px(dragging_ ? 6.5f : (hovered_ ? 5.5f : 4.5f));
-        canvas.setColor(t.bg);
-        canvas.circle(rx - rr, ry - rr, rr * 2.0f);
-        canvas.setColor(dragging_ || hovered_ ? t.ink : loopCol);
-        canvas.ring(rx - rr, ry - rr, rr * 2.0f, std::max(1.5f, px(1.8f)));
-
-        // Bottom-left Drive / Bias readout
-        char buf[48];
-        std::snprintf(buf, sizeof buf, "DRIVE %d%%  \xc2\xb7  BIAS %+d%%",
-                      static_cast<int>(std::lround(now.drive * 100.0)),
-                      static_cast<int>(std::lround(now.bias * 100.0)));
-        caps(canvas, context_, buf, px(12.0f), h - px(18.0f), px(11.0f), 0.50f, 7.8f);
-
-        // Bottom-right live FLUX ferromagnetic saturation knee meter
-        const float barW = px(78.0f);
-        const float barH = px(4.0f);
-        const float barX = w - px(12.0f) - barW;
-        const float barY = h - px(14.5f);
-        caps(canvas, context_, "FLUX", barX - px(34.0f), h - px(18.0f), px(11.0f), 0.48f, 7.6f, visage::Font::kRight,
-             px(30.0f));
-        canvas.setColor(t.inkA(0.10f));
-        canvas.roundedRectangle(barX, barY, barW, barH, px(2.0f));
-        const float sat = std::clamp(satLevel_, 0.0f, 1.0f);
-        if (sat > 0.01f) {
-            const unsigned satCol = hba::ui::colour::lerpArgb(oxideColour(), fluxColour(), sat);
-            canvas.setColor(satCol);
-            canvas.roundedRectangle(barX, barY, barW * sat, barH, px(2.0f));
+        const float led = px(5.0f);
+        canvas.setColor(hba::ui::colour::lerpArgb(t.inkA(0.16f), colour_, lit));
+        canvas.circle(w - px(12.0f) - led * 0.5f, px(10.0f) - led * 0.5f, led);
+        caps(canvas, context_, label_, px(10.0f), px(6.0f), px(12.0f), lit > 0.5f ? 0.98f : 0.78f, 9.0f,
+             visage::Font::kLeft, 0.0f, lit > 0.5f ? colour_ : hba::kit::kInk);
+        if (hba::kit::drawLearnMark(canvas, context_, static_cast<int>(id_), px(10.0f), h - px(16.0f), px(10.0f)) ==
+            0.0f) {
+            caps(canvas, context_, mode_ == Mode::hit ? "HIT" : "TAP  \xc2\xb7  HOLD", px(10.0f), h - px(16.0f),
+                 px(10.0f), 0.32f, 7.4f);
         }
     }
 
@@ -622,164 +408,122 @@ class BhHysteresisView final : public Panel {
         redraw();
     }
     void mouseDown(const visage::MouseEvent& e) override {
+        if (held_)
+            return; // a second button mid-press: only the first one's release ends it
         if (e.isRightButton()) {
-            hba::kit::showControlMenu(context_, *this, static_cast<int>(ParamId::drive), e.position);
+            hba::kit::showControlMenu(context_, *this, static_cast<int>(id_), e.position);
             return;
         }
         if (!e.isLeftButton())
             return;
-        context_.setFocus(Focus::tape);
-        if (e.repeatClickCount() >= 2) {
-            context_.model.beginPair(ParamId::drive, ParamId::bias);
-            context_.model.set(ParamId::drive, context_.model.param(static_cast<int>(ParamId::drive)).def);
-            context_.model.set(ParamId::bias, context_.model.param(static_cast<int>(ParamId::bias)).def);
-            context_.model.endPair(ParamId::drive, ParamId::bias);
-            redraw();
-            return;
-        }
-        dragging_ = true;
-        context_.model.beginPair(ParamId::drive, ParamId::bias);
-        pickAt(e.position);
-    }
-    void mouseDrag(const visage::MouseEvent& e) override {
-        if (dragging_)
-            pickAt(e.position);
+        button_ = e.button_id;
+        press();
     }
     void mouseUp(const visage::MouseEvent& e) override {
-        if (!dragging_ || !e.isLeftButton())
+        if (!held_ || (e.button_id != button_ && !e.isCancelled()))
             return;
-        dragging_ = false;
-        context_.model.endPair(ParamId::drive, ParamId::bias);
-        redraw();
-    }
-    bool mouseWheel(const visage::MouseEvent& e) override {
-        if (e.wheel_delta_y == 0.0f)
-            return false;
-        const float step = (e.wheel_delta_y > 0.0f ? 1.0f : -1.0f) * (e.isShiftDown() ? 0.01f : 0.04f);
-        context_.model.beginNudge(static_cast<int>(ParamId::drive));
-        const float next = std::clamp(context_.model.get(ParamId::drive) + step, 0.0f, 1.0f);
-        context_.model.set(ParamId::drive, next);
-        context_.model.end(ParamId::drive);
-        redraw();
-        return true;
+        release(e.isCancelled() ? Let::cancel : Let::up);
     }
 
   private:
-    void pickAt(visage::Point pt) {
-        const float padX = px(28.0f), padTop = px(30.0f), padBot = px(30.0f);
-        const float plotW = std::max(10.0f, width() - padX * 2.0f);
-        const float plotH = std::max(10.0f, height() - padTop - padBot);
-        const float ux = std::clamp((pt.x - padX) / plotW, 0.0f, 1.0f);
-        const float uy = std::clamp(1.0f - (pt.y - padTop) / plotH, 0.0f, 1.0f);
-        const double bias = std::clamp((static_cast<double>(ux) - 0.5) / 0.42, -1.0, 1.0);
-        const double drive = std::clamp((static_cast<double>(uy) - 0.08) / 0.84, 0.0, 1.0);
-        context_.model.set(ParamId::bias, context_.model.throughRoutes(ParamId::bias, bias));
-        context_.model.set(ParamId::drive, context_.model.throughRoutes(ParamId::drive, drive));
+    // How a press ended: a tap from the keyboard or a screen reader, the button let go, or the press taken away
+    // (the window lost focus, or the editor closed).
+    enum class Let { tap, up, cancel };
+
+    // A hold is held this long; a hit stays on at least this long, so the engine reads it whatever the host's
+    // block size (4096 samples at 44.1 kHz is 93 ms).
+    static constexpr float kHoldSeconds = 0.22f, kHitSeconds = 0.15f;
+
+    void press() {
+        if (pending_)
+            finish();
+        if (open_)
+            return;
+        wasOn_ = flagOf(context_, id_);
+        held_ = true;
+        heldFor_ = 0.0f;
+        context_.model.begin(id_);
+        open_ = true;
+        context_.model.set(id_, mode_ == Mode::hit || !wasOn_ ? 1.0f : 0.0f);
         redraw();
     }
 
-    std::shared_ptr<Pictured> pictured_;
-    ChoicePill formPill_, speedPill_;
-    float fluxH_ = 0.0f, fluxM_ = 0.0f, satLevel_ = 0.0f;
-    bool hovered_ = false, dragging_ = false;
+    // A hold ends the pad's play; a tap leaves it latched; a press taken away puts the pad back as it was. A hit
+    // lasts long enough for the engine to hear it.
+    void release(Let how) {
+        if (!held_)
+            return;
+        held_ = false;
+        if (mode_ == Mode::hit)
+            settleTo_ = 0.0f;
+        else if (how == Let::cancel)
+            settleTo_ = wasOn_ ? 1.0f : 0.0f;
+        else
+            settleTo_ = how == Let::up && !wasOn_ && heldFor_ >= kHoldSeconds ? 0.0f : -1.0f;
+        releaseIn_ = mode_ == Mode::hit && how != Let::cancel ? kHitSeconds - heldFor_ : 0.0f;
+        pending_ = true;
+        if (releaseIn_ <= 0.0f)
+            finish();
+        redraw();
+    }
+
+    void finish() {
+        pending_ = false;
+        if (!open_)
+            return;
+        if (settleTo_ >= 0.0f)
+            context_.model.set(id_, settleTo_);
+        context_.model.end(id_);
+        open_ = false;
+    }
+
+    ParamId id_;
+    const char* label_;
+    unsigned colour_;
+    Mode mode_;
+    Hotspot spot_;
+    Smooth light_{};
+    bool hovered_ = false, held_ = false, wasOn_ = false, open_ = false, pending_ = false;
+    visage::MouseButton button_ = visage::kMouseButtonNone;
+    float heldFor_ = 0.0f, releaseIn_ = 0.0f, settleTo_ = -1.0f; // settleTo_ < 0: leave the pad as the press set it
     float drawnKey_ = -1.0f;
 };
 
-// Left-hero interactive 4-Head Tape Transport & Dub Echo Timeline:
-//   - Press & hold either spinning tape reel to physically thumb-brake the capstan motor!
-//   - Drag any head H1..H4 in 2D: horizontal moves delay timing (Free ms OR Tempo Sync beat
-//     divisions!), vertical mixes that head's level; quick-click toggles that head on/off.
-//   - Drag open timeline space in 2D: horizontal moves delay timing, vertical adjusts Dub Feedback.
-//   - Direct transport strip between the reels: SYNC, TIME/DIV, PATTERN, and ROUTING pills.
-class TapeTransportView final : public Panel {
+// The tape as a loop: what is on it, from the engine's history, passing the record head at the top and the four
+// playback heads at their times round it. Holding it is a thumb on the reel (Brake); the wheel bends Varispeed.
+class TapeLoop final : public Panel {
   public:
-    TapeTransportView(Context& ctx, std::shared_ptr<Pictured> pictured)
-        : Panel(ctx), pictured_(std::move(pictured)),
-          sendPill_(ctx, ParamId::sendThrow, "SEND THROW", oxideColour(), true),
-          freezePill_(ctx, ParamId::freeze, "FREEZE", dubColour(), true),
-          brakePill_(ctx, ParamId::brake, "BRAKE", fluxColour(), true),
-          busPill_(ctx, ParamId::tapeInDry, "TAPE BUS", oxideColour(), false),
-          syncPill_(ctx, ParamId::headSync, "SYNC", oxideColour(), false), timePill_(ctx),
-          patternPill_(ctx, ParamId::headPattern, static_cast<int>(choices::headPattern.size()), oxideColour(),
-                       Focus::heads),
-          routingPill_(ctx, ParamId::routing, static_cast<int>(choices::routing.size()), dubColour(), Focus::dub) {
-        addChild(&sendPill_);
-        addChild(&freezePill_);
-        addChild(&brakePill_);
-        addChild(&busPill_);
-        addChild(&syncPill_);
-        addChild(&timePill_);
-        addChild(&patternPill_);
-        addChild(&routingPill_);
-    }
+    TapeLoop(Context& ctx, std::shared_ptr<Pictured> pictured) : Panel(ctx), pictured_(std::move(pictured)) {}
 
-    ~TapeTransportView() override {
-        if (thumbBraking_) {
-            context_.model.end(ParamId::brake);
-            thumbBraking_ = false;
-        }
-        if (dragHead_ >= 0) {
-            context_.model.endPair(dragTimeParam_, headLevelParam(dragHead_));
-            dragHead_ = -1;
-        }
-        if (draggingTimeFb_) {
-            context_.model.endPair(dragTimeParam_, ParamId::feedback);
-            draggingTimeFb_ = false;
-        }
-    }
-
-    void resized() override {
-        const float pillH = px(20.0f);
-        const float y = px(7.0f);
-        const float busW = px(70.0f), brakeW = px(56.0f), freezeW = px(58.0f), sendW = px(82.0f), gap = px(5.0f);
-        float x = width() - px(12.0f) - busW;
-        busPill_.setBounds(x, y, busW, pillH);
-        x -= gap + brakeW;
-        brakePill_.setBounds(x, y, brakeW, pillH);
-        x -= gap + freezeW;
-        freezePill_.setBounds(x, y, freezeW, pillH);
-        x -= gap + sendW;
-        sendPill_.setBounds(x, y, sendW, pillH);
-
-        // Centered tactile transport strip between the two spinning reels
-        const float stripY = px(35.0f), stripH = px(18.0f), sGap = px(6.0f);
-        const float syncW = px(44.0f), timeW = px(68.0f), patW = px(68.0f), routW = px(80.0f);
-        const float totalW = syncW + timeW + patW + routW + sGap * 3.0f;
-        float sx = (width() - totalW) * 0.5f;
-        syncPill_.setBounds(sx, stripY, syncW, stripH);
-        sx += syncW + sGap;
-        timePill_.setBounds(sx, stripY, timeW, stripH);
-        sx += timeW + sGap;
-        patternPill_.setBounds(sx, stripY, patW, stripH);
-        sx += patW + sGap;
-        routingPill_.setBounds(sx, stripY, routW, stripH);
-    }
+    ~TapeLoop() override { letGo(); }
 
     void tick() override {
         if (!isDrawing())
             return;
         const auto& e = context_.model.visuals().engine;
-        const double ipsSpeed = 0.45 + 0.55 * static_cast<double>(choiceOf(context_, ParamId::speed));
-        const float motor = flagOf(context_, ParamId::brake) ? std::min(e.motorSpeed, 0.95f) : e.motorSpeed;
-        // The reels turn and the drift reads only while the tape carries sound: a silent editor holds still.
-        if (motor > 0.005f && e.active) {
-            reelAngle_ +=
-                context_.dt * static_cast<float>(ipsSpeed) * motor * (flagOf(context_, ParamId::freeze) ? 0.15f : 1.1f);
+        const auto heads = headMsNow();
+        const double longest = std::max({heads[0], heads[1], heads[2], heads[3], 200.0});
+        span_.target = static_cast<float>(std::clamp(longest * 1.18, 240.0, kTapeHistoryBins * kTapeHistoryBinMs));
+        if (span_.value <= 0.0f)
+            span_.snap(span_.target);
+        const bool moving = span_.step(context_.dt, 0.12f, 0.5f);
+        if (e.springLevel > 1.0e-3f)
+            coil_ += context_.dt * 7.0f;
+        // Silence on the tape looks the same wherever the write head is: only what is written moves the picture.
+        bool written = false;
+        const int bins = std::min(kTapeHistoryBins, static_cast<int>(span_.value / kTapeHistoryBinMs) + 1);
+        for (int age = 0; age < bins && !written; ++age) {
+            const int idx = ((e.tapeHistoryHead - 1 - age) % kTapeHistoryBins + kTapeHistoryBins) % kTapeHistoryBins;
+            written = e.tapeHistory[static_cast<std::size_t>(idx)] > 2.0e-3f;
         }
-        for (std::size_t h = 0; h < kHeadCount; ++h) {
-            const float target = e.active ? std::clamp(e.headLevel[h] * 2.4f, 0.0f, 1.0f) : 0.0f;
-            const float step = (target - headGlow_[h]) * std::min(1.0f, context_.dt * 18.0f);
-            headGlow_[h] = std::abs(target - headGlow_[h]) < 0.002f ? target : headGlow_[h] + step;
-        }
-
         Key k;
-        k(pictured_->key())(std::floor(reelAngle_ * 20.0f))(e.active ? std::round(e.capstanDrift * 1000.0f) : 0.0f)(
-            e.tankGain)(std::round(e.motorSpeed * 50.0f))(hovered_ ? 1.0f : 0.0f)(hoverReel_ ? 1.0f : 0.0f)(
-            thumbBraking_ ? 1.0f : 0.0f)(static_cast<float>(hoverHead_ + 2))(static_cast<float>(dragHead_ + 2))(
-            draggingTimeFb_ ? 1.0f : 0.0f);
-        for (float g : headGlow_)
-            k(g);
-        if (k.asFloat() != drawnKey_) {
+        k(pictured_->key())(span_.value)(hovered_ ? 1.0 : 0.0)(braking_ ? 1.0 : 0.0)(
+            written ? static_cast<double>(e.tapeHistoryHead) : -1.0)(std::round(e.springLevel * 400.0f))(e.reverseMix)(
+            e.motorSpeed)(std::round(e.tapePitch * 20.0f))(e.tapeMs)(heads[0] + heads[1] + heads[2] + heads[3])(
+            static_cast<double>(context_.model.get(ParamId::freeze)))(context_.model.get(ParamId::varispeed))(
+            context_.model.get(ParamId::feedback))(context_.model.get(ParamId::headSync))(
+            context_.model.get(ParamId::headBeats))(context_.model.get(ParamId::head1Time))(e.bpm);
+        if (moving || k.asFloat() != drawnKey_) {
             drawnKey_ = k.asFloat();
             redraw();
         }
@@ -787,369 +531,190 @@ class TapeTransportView final : public Panel {
 
     void draw(visage::Canvas& canvas) override {
         const auto& t = context_.theme;
-        const Pictures& now = pictured_->now();
         const auto& e = context_.model.visuals().engine;
         const float w = width(), h = height();
+        const bool frozen = flagOf(context_, ParamId::freeze);
+        const bool braked = flagOf(context_, ParamId::brake) || e.motorSpeed < 0.98f;
 
-        canvas.setColor(t.inkA(dragHead_ >= 0 || draggingTimeFb_ ? 0.045f : (hovered_ ? 0.036f : 0.03f)));
+        canvas.setColor(t.inkA(braking_ ? 0.05f : (hovered_ ? 0.04f : 0.03f)));
         canvas.roundedRectangle(0.0f, 0.0f, w, h, px(6.0f));
-        canvas.setColor(t.inkA(dragHead_ >= 0 || draggingTimeFb_ ? 0.22f : (hovered_ ? 0.15f : 0.09f)));
+        canvas.setColor(t.inkA(braking_ ? 0.22f : (hovered_ ? 0.14f : 0.08f)));
         canvas.roundedRectangleBorder(0.5f, 0.5f, w - 1.0f, h - 1.0f, px(6.0f), 1.0f);
 
-        caps(canvas, context_, "4-HEAD TAPE TRANSPORT  \xc2\xb7  DUB ECHO MATRIX", px(14.0f), px(10.0f), px(12.0f),
-             0.54f, 8.2f);
+        caps(canvas, context_, "TAPE LOOP", px(12.0f), px(9.0f), px(12.0f), 0.52f, 8.0f);
+        std::string state = "RUNNING";
+        unsigned stateCol = hba::kit::kInk;
+        if (braked) {
+            char buf[32];
+            std::snprintf(buf, sizeof buf, "BRAKE  %d%%", static_cast<int>(std::lround(e.motorSpeed * 100.0f)));
+            state = buf;
+            stateCol = fluxColour();
+        } else if (frozen) {
+            state = "SOUND ON SOUND";
+            stateCol = dubColour();
+        } else if (e.reverseMix > 0.5f) {
+            state = "REVERSE";
+            stateCol = oxideColour();
+        }
+        caps(canvas, context_, state, w - px(12.0f) - px(150.0f), px(9.0f), px(12.0f), 0.72f, 8.0f,
+             visage::Font::kRight, px(150.0f), stateCol);
 
-        // Twin counter-rotating magnetic reels (press-and-hold on either reel to thumb-brake!)
-        const float reelY = px(54.0f), reelR = px(19.0f);
-        const float leftReelX = px(48.0f), rightReelX = w - px(48.0f);
-        const auto drawReel = [&](float rx, float ry, unsigned col) {
-            const bool brk = thumbBraking_ || flagOf(context_, ParamId::brake);
-            const unsigned ringCol = brk ? fluxColour() : col;
-            if (hoverReel_ || thumbBraking_) {
-                canvas.setColor(hba::ui::colour::withAlpha(ringCol, thumbBraking_ ? 0.22f : 0.10f));
-                canvas.circle(rx - reelR - px(2.0f), ry - reelR - px(2.0f), (reelR + px(2.0f)) * 2.0f);
-            }
-            canvas.setColor(hba::ui::colour::withAlpha(ringCol, (hoverReel_ || brk) ? 0.65f : 0.28f));
-            canvas.ring(rx - reelR, ry - reelR, reelR * 2.0f, std::max(1.0f, px(1.5f)));
-            canvas.setColor(hba::ui::colour::withAlpha(ringCol, 0.60f));
-            canvas.ring(rx - px(5.0f), ry - px(5.0f), px(10.0f), std::max(1.0f, px(1.2f)));
-            for (int spoke = 0; spoke < 3; ++spoke) {
-                const float a = reelAngle_ + static_cast<float>(spoke) * (2.0f * std::numbers::pi_v<float> / 3.0f);
-                canvas.segment(rx + std::cos(a) * px(6.0f), ry + std::sin(a) * px(6.0f),
-                               rx + std::cos(a) * (reelR - px(2.0f)), ry + std::sin(a) * (reelR - px(2.0f)),
-                               std::max(1.0f, px(1.1f)), true);
-            }
-        };
-        drawReel(leftReelX, reelY, oxideColour());
-        drawReel(rightReelX, reelY, dubColour());
-
-        // Taut oxide tape ribbon spanning across the 4 playback heads
-        const float tapeX0 = leftReelX + reelR + px(8.0f);
-        const float tapeX1 = rightReelX - reelR - px(8.0f);
-        const float tapeW = std::max(20.0f, tapeX1 - tapeX0);
-        const float tapeY = px(74.0f);
-        hline(canvas, tapeX0, tapeY, tapeW, std::max(1.5f, px(2.0f)), hba::ui::colour::withAlpha(oxideColour(), 0.40f));
-
-        // Delay timeline plot area beneath the tape ribbon
-        const float plotX = px(32.0f), plotY = px(88.0f);
-        const float plotW = w - px(64.0f), plotH = h - px(122.0f);
-        const float baseLineY = plotY + plotH;
-        const float maxMs = (dragHead_ >= 0 || draggingTimeFb_) ? dragLockedMaxMs_ : maxTimelineMs(now);
-        const auto xOfMs = [&](double ms) {
-            return plotX + std::clamp(static_cast<float>(ms) / maxMs, 0.0f, 1.0f) * plotW;
+        const float cx = w * 0.5f, cy = h * 0.5f + px(14.0f);
+        const float radius = std::max(px(30.0f), (h - px(44.0f)) * 0.5f - px(26.0f));
+        const float span = std::max(span_.value, 1.0f);
+        const auto angleAt = [span](double ms) {
+            return static_cast<float>(-0.5 * std::numbers::pi + 2.0 * std::numbers::pi * ms / span);
         };
 
-        // Time grid ticks
-        hline(canvas, plotX, baseLineY, plotW, 1.0f, t.inkA(0.14f));
-        for (int g = 0; g <= 4; ++g) {
-            const float u = static_cast<float>(g) * 0.25f;
-            const float gx = plotX + u * plotW;
-            vline(canvas, gx, plotY, plotH, 1.0f, t.inkA(g == 0 ? 0.14f : 0.05f));
-            caps(canvas, context_, msText(static_cast<double>(u * maxMs)), gx - px(24.0f), baseLineY + px(4.0f),
-                 px(10.0f), 0.38f, 7.8f, visage::Font::kCenter, px(48.0f));
+        // The tape, and what is written on it: the newest at the record head, older round the loop.
+        canvas.setColor(t.inkA(braked ? 0.06f : 0.11f));
+        canvas.ring(cx - radius, cy - radius, radius * 2.0f, std::max(1.0f, px(1.0f)));
+        const unsigned ink = frozen ? dubColour() : oxideColour();
+        const float bar = std::max(1.0f, px(1.6f));
+        const int bins = std::min(kTapeHistoryBins, static_cast<int>(span / kTapeHistoryBinMs));
+        for (int age = 0; age < bins; ++age) {
+            const int idx = ((e.tapeHistoryHead - 1 - age) % kTapeHistoryBins + kTapeHistoryBins) % kTapeHistoryBins;
+            const float level = e.tapeHistory[static_cast<std::size_t>(idx)];
+            if (!(level > 2.0e-3f))
+                continue;
+            const float u = std::clamp((20.0f * std::log10(level) + 54.0f) / 54.0f, 0.0f, 1.0f);
+            const double ms = (static_cast<double>(age) + 0.5) * kTapeHistoryBinMs;
+            const float a = angleAt(ms);
+            const float ca = std::cos(a), sa = std::sin(a);
+            const float r0 = radius - u * px(7.0f), r1 = radius + u * px(20.0f);
+            const float fade = 1.0f - 0.55f * static_cast<float>(ms / span);
+            canvas.setColor(hba::ui::colour::withAlpha(ink, (0.22f + 0.70f * u) * fade));
+            canvas.segment(cx + ca * r0, cy + sa * r0, cx + ca * r1, cy + sa * r1, bar, true);
         }
 
-        // Feedback regeneration echo ghost bars in slate-teal
-        const double fb = now.freeze ? 0.96 : std::min(now.feedback, 0.96);
-        if (fb > 0.04) {
-            for (int echo = 1; echo <= 5; ++echo) {
-                const double gain = std::pow(fb, static_cast<double>(echo));
-                if (gain < 0.05)
-                    break;
-                for (std::size_t hd = 0; hd < kHeadCount; ++hd) {
-                    const double lvl = now.headLvl[hd] * gain;
-                    if (lvl < 0.04)
-                        continue;
-                    const double tMs = now.headMs[hd] + static_cast<double>(echo) * now.headMs[0];
-                    if (tMs > static_cast<double>(maxMs))
-                        continue;
-                    const float ex = xOfMs(tMs);
-                    const float eh = std::max(2.0f, static_cast<float>(lvl) * plotH * 0.85f);
-                    canvas.setColor(hba::ui::colour::withAlpha(dubColour(), static_cast<float>(gain) * 0.32f));
-                    canvas.rectangle(ex - px(1.5f), baseLineY - eh, px(3.0f), eh);
-                }
+        // The spring, ringing inside the loop.
+        if (e.springLevel > 1.0e-3f) {
+            const float amp = std::min(px(5.0f), px(1.0f) + e.springLevel * px(28.0f));
+            const float rr = radius * 0.80f;
+            canvas.setColor(hba::ui::colour::withAlpha(dubColour(), std::min(0.7f, 0.2f + e.springLevel * 4.0f)));
+            constexpr int kCoil = 96;
+            for (int i = 0; i < kCoil; ++i) {
+                const auto at = [&](int k) {
+                    const float a = 2.0f * std::numbers::pi_v<float> * static_cast<float>(k) / kCoil;
+                    const float rad = rr + amp * std::sin(a * 18.0f + coil_);
+                    return visage::Point{cx + std::cos(a) * rad, cy + std::sin(a) * rad};
+                };
+                const auto p0 = at(i), p1 = at(i + 1);
+                canvas.segment(p0.x, p0.y, p1.x, p1.y, std::max(1.0f, px(1.0f)), true);
             }
         }
 
-        // Draw the 4 primary playback heads (H1..H4) + interactive hover/drag rings
-        const std::array<const char*, kHeadCount> headNames{"H1", "H2", "H3", "H4"};
+        // The record head and the four playback heads, each lit by its level.
+        const auto headBlock = [&](float a, unsigned colour, float alpha, const char* tag) {
+            const float ca = std::cos(a), sa = std::sin(a);
+            const float rb = radius + px(27.0f);
+            const float tx = -sa * px(7.0f), ty = ca * px(7.0f);
+            canvas.setColor(hba::ui::colour::withAlpha(colour, alpha));
+            canvas.segment(cx + ca * rb - tx, cy + sa * rb - ty, cx + ca * rb + tx, cy + sa * rb + ty, px(4.0f), true);
+            caps(canvas, context_, tag, cx + ca * (rb + px(12.0f)) - px(14.0f), cy + sa * (rb + px(12.0f)) - px(5.0f),
+                 px(10.0f), std::max(alpha, 0.4f), 7.4f, visage::Font::kCenter, px(28.0f), colour);
+        };
+        headBlock(angleAt(0.0), t.ink, 0.85f, "REC");
+        const auto heads = headMsNow();
+        const auto& rest = pictured_->rest();
+        static constexpr std::array<const char*, kHeadCount> kTags{"1", "2", "3", "4"};
         for (std::size_t hd = 0; hd < kHeadCount; ++hd) {
-            const float hx = xOfMs(now.headMs[hd]);
-            const float lvl = static_cast<float>(now.headLvl[hd]);
-            const float hh = std::max(2.0f, lvl * plotH * 0.90f);
-            const bool hot = static_cast<int>(hd) == hoverHead_ || static_cast<int>(hd) == dragHead_;
-            const unsigned col =
-                hd == 0 ? oxideColour()
-                        : hba::ui::colour::lerpArgb(oxideColour(), dubColour(), static_cast<float>(hd) / 3.0f);
-            // Head block sitting on the tape ribbon (outlined when muted so it stays grabbable)
-            if (lvl > 0.01f) {
-                canvas.setColor(hba::ui::colour::withAlpha(col, hot ? 0.95f : (0.35f + 0.55f * lvl)));
-                canvas.roundedRectangle(hx - px(6.0f), tapeY - px(6.0f), px(12.0f), px(12.0f), px(2.0f));
-            } else {
-                canvas.setColor(t.bg);
-                canvas.roundedRectangle(hx - px(6.0f), tapeY - px(6.0f), px(12.0f), px(12.0f), px(2.0f));
-                canvas.setColor(hba::ui::colour::withAlpha(col, hot ? 0.90f : 0.40f));
-                canvas.roundedRectangleBorder(hx - px(6.0f), tapeY - px(6.0f), px(12.0f), px(12.0f), px(2.0f), 1.2f);
-            }
-            // Glow halo when head plays audio
-            if (headGlow_[hd] > 0.03f) {
-                canvas.setColor(hba::ui::colour::withAlpha(col, headGlow_[hd] * 0.35f));
-                canvas.circle(hx - px(11.0f), baseLineY - hh - px(11.0f), px(22.0f));
-            }
-            // Bar + cap
-            canvas.setColor(hba::ui::colour::withAlpha(col, hot ? 0.72f : (0.28f + 0.58f * lvl)));
-            canvas.rectangle(hx - px(4.0f), baseLineY - hh, px(8.0f), hh);
-            canvas.setColor(hot ? t.ink : col);
-            canvas.circle(hx - px(3.5f), baseLineY - hh - px(3.5f), px(7.0f));
-            if (hot) {
-                canvas.setColor(t.inkA(0.85f));
-                canvas.ring(hx - px(7.0f), baseLineY - hh - px(7.0f), px(14.0f), std::max(1.2f, px(1.5f)));
-            }
-            caps(canvas, context_, headNames[hd], hx - px(14.0f), tapeY - px(18.0f), px(10.0f), hot ? 0.98f : 0.72f,
-                 7.8f, visage::Font::kCenter, px(28.0f), hot ? t.ink : col);
+            const float lvl = static_cast<float>(std::clamp(rest.headLvl[hd], 0.0, 1.0));
+            const float signal = std::clamp(e.headLevel[hd] * 3.0f, 0.0f, 1.0f);
+            headBlock(angleAt(heads[hd]), headColour(hd), lvl < 0.01f ? 0.18f : 0.45f + 0.5f * std::max(lvl, signal),
+                      kTags[hd]);
         }
 
-        // Bottom status line: shows live motor RPM during Brake, reel hint, or 2D head drag prompt
-        char buf[112];
-        const int activeHd = dragHead_ >= 0 ? dragHead_ : hoverHead_;
-        if (flagOf(context_, ParamId::brake) || e.motorSpeed < 0.96f) {
-            std::snprintf(buf, sizeof buf, "CAPSTAN BRAKE  \xc2\xb7  MOTOR %d%% RPM  \xc2\xb7  %s",
-                          static_cast<int>(std::lround(e.motorSpeed * 100.0f)),
-                          choiceText(context_, ParamId::speed).c_str());
-        } else if (hoverReel_) {
-            std::snprintf(buf, sizeof buf, "REEL THUMB-BRAKE  \xc2\xb7  PRESS & HOLD TO SLOW CAPSTAN");
-        } else if (activeHd >= 0 && activeHd < static_cast<int>(kHeadCount)) {
-            const std::string tLabel =
-                (flagOf(context_, ParamId::headSync) && activeHd == 0)
-                    ? (choiceText(context_, ParamId::headBeats) + " (" + msText(now.headMs[0]) + ")")
-                    : msText(now.headMs[static_cast<std::size_t>(activeHd)]);
-            std::snprintf(buf, sizeof buf,
-                          "HEAD %d  \xc2\xb7  %s  \xc2\xb7  LEVEL %d%%  \xc2\xb7  DRAG X TIME / Y MIX / CLICK MUTE",
-                          activeHd + 1, tLabel.c_str(),
-                          static_cast<int>(std::lround(now.headLvl[static_cast<std::size_t>(activeHd)] * 100.0)));
-        } else if (e.active) {
-            std::snprintf(
-                buf, sizeof buf, "%s  \xc2\xb7  %s  \xc2\xb7  FEEDBACK %d%%  \xc2\xb7  DRIFT %+.1f%%",
-                choiceText(context_, ParamId::routing).c_str(), choiceText(context_, ParamId::headPattern).c_str(),
-                static_cast<int>(std::lround(now.feedback * 100.0)), static_cast<double>(e.capstanDrift * 100.0f));
-        } else {
-            std::snprintf(buf, sizeof buf, "%s  \xc2\xb7  %s  \xc2\xb7  FEEDBACK %d%%",
-                          choiceText(context_, ParamId::routing).c_str(),
-                          choiceText(context_, ParamId::headPattern).c_str(),
-                          static_cast<int>(std::lround(now.feedback * 100.0)));
+        // What it is doing, in the middle.
+        const double echoMs = setEchoMs(context_);
+        const std::string big = timeText(context_, echoMs);
+        text(canvas, context_, big, cx - radius, cy - px(24.0f), radius * 2.0f, px(26.0f), 21.0f, 0.95f,
+             Weight::semibold, visage::Font::kCenter);
+        const float fb = context_.model.played(static_cast<int>(ParamId::feedback));
+        const double rings = loopT60Seconds(loopTimesAt(context_, echoMs), LoopTaps(context_).at(context_, echoMs), fb);
+        text(canvas, context_, pct(fb) + "  \xc2\xb7  " + (frozen ? std::string("held") : ringsText(rings)),
+             cx - radius, cy + px(4.0f), radius * 2.0f, px(14.0f), 10.5f, 0.66f, Weight::regular,
+             visage::Font::kCenter);
+        std::string motor;
+        const float vari = context_.model.get(ParamId::varispeed);
+        if (std::abs(e.tapePitch) > 0.05f) {
+            char buf[32];
+            std::snprintf(buf, sizeof buf, "%s %+.1f ST", e.tapePitch > 0.0f ? "\xe2\x96\xb2" : "\xe2\x96\xbc",
+                          static_cast<double>(e.tapePitch));
+            motor = buf;
+        } else if (std::abs(vari) > 0.01f) {
+            char buf[32];
+            std::snprintf(buf, sizeof buf, "VARISPEED %+.1f ST", static_cast<double>(vari));
+            motor = buf;
         }
-        caps(canvas, context_, buf, px(14.0f), h - px(18.0f), px(11.0f),
-             (flagOf(context_, ParamId::brake) || activeHd >= 0 || hoverReel_) ? 0.82f : 0.48f, 7.8f,
-             visage::Font::kLeft, 0.0f, flagOf(context_, ParamId::brake) ? fluxColour() : t.ink);
+        if (!motor.empty())
+            caps(canvas, context_, motor, cx - radius, cy + px(22.0f), px(10.0f), 0.85f, 7.8f, visage::Font::kCenter,
+                 radius * 2.0f, fluxColour());
     }
 
-    void mouseEnter(const visage::MouseEvent& e) override {
+    void mouseEnter(const visage::MouseEvent&) override {
         hovered_ = true;
-        hoverReel_ = onReel(e.position);
-        hoverHead_ = hoverReel_ ? -1 : headAt(e.position);
         redraw();
-    }
-    void mouseMove(const visage::MouseEvent& e) override {
-        const bool reel = onReel(e.position);
-        const int h = reel ? -1 : headAt(e.position);
-        if (h != hoverHead_ || reel != hoverReel_) {
-            hoverReel_ = reel;
-            hoverHead_ = h;
-            redraw();
-        }
     }
     void mouseExit(const visage::MouseEvent&) override {
         hovered_ = false;
-        hoverReel_ = false;
-        hoverHead_ = -1;
         redraw();
     }
     void mouseDown(const visage::MouseEvent& e) override {
-        // Press & hold either spinning reel for tactile thumb-braking!
-        if (onReel(e.position) && e.isLeftButton()) {
-            thumbBraking_ = true;
-            context_.model.begin(ParamId::brake);
-            context_.model.set(ParamId::brake, 1.0f);
-            redraw();
-            return;
-        }
-        const int hitHead = headAt(e.position);
+        if (braking_)
+            return; // a second button mid-press: only the first one's release lets go
         if (e.isRightButton()) {
-            const ParamId target = hitHead >= 0 ? headLevelParam(hitHead) : ParamId::feedback;
-            hba::kit::showControlMenu(context_, *this, static_cast<int>(target), e.position);
+            hba::kit::showControlMenu(context_, *this, static_cast<int>(ParamId::brake), e.position);
             return;
         }
-        if (!e.isLeftButton())
+        if (!e.isLeftButton() || flagOf(context_, ParamId::brake))
             return;
-        context_.setFocus(Focus::heads);
-        dragTimeParam_ = flagOf(context_, ParamId::headSync) ? ParamId::headBeats : ParamId::head1Time;
-        dragStartX_ = e.position.x;
-        dragStartY_ = e.position.y;
-        dragStartBaseMs_ = currentBaseMs(context_);
-        dragLockedMaxMs_ = maxTimelineMs(pictured_->now());
-        dragMoved_ = false;
-
-        if (hitHead >= 0) {
-            dragHead_ = hitHead;
-            dragStartHeadLvl_ = static_cast<double>(context_.model.get(headLevelParam(dragHead_)));
-            context_.model.beginPair(dragTimeParam_, headLevelParam(dragHead_));
-        } else {
-            draggingTimeFb_ = true;
-            context_.model.beginPair(dragTimeParam_, ParamId::feedback);
-            pickTimeFeedback(e.position, false);
-        }
-    }
-    void mouseDrag(const visage::MouseEvent& e) override {
-        if (thumbBraking_)
-            return;
-        const float dx = e.position.x - dragStartX_;
-        const float dy = e.position.y - dragStartY_;
-        if (!dragMoved_ && std::hypot(dx, dy) >= px(3.5f))
-            dragMoved_ = true;
-        if (!dragMoved_)
-            return;
-        if (dragHead_ >= 0)
-            pickHead2D(e.position, dragHead_, e.isShiftDown());
-        else if (draggingTimeFb_)
-            pickTimeFeedback(e.position, e.isShiftDown());
+        braking_ = true;
+        button_ = e.button_id;
+        context_.model.begin(ParamId::brake);
+        context_.model.set(ParamId::brake, 1.0f);
+        redraw();
     }
     void mouseUp(const visage::MouseEvent& e) override {
-        if (!e.isLeftButton())
+        if (e.button_id != button_ && !e.isCancelled())
             return;
-        if (thumbBraking_) {
-            thumbBraking_ = false;
-            context_.model.set(ParamId::brake, 0.0f);
-            context_.model.end(ParamId::brake);
-            redraw();
-            return;
-        }
-        if (dragHead_ >= 0) {
-            const int hd = dragHead_;
-            if (!dragMoved_) {
-                // Quick-click a head block on the tape ribbon to punch it on/off like a Space Echo switch!
-                const ParamId pid = headLevelParam(hd);
-                const float cur = context_.model.get(pid);
-                if (cur > 0.04f) {
-                    savedHeadLvl_[static_cast<std::size_t>(hd)] = cur;
-                    context_.model.set(pid, 0.0f);
-                } else {
-                    const float restore = savedHeadLvl_[static_cast<std::size_t>(hd)] > 0.08f
-                                              ? savedHeadLvl_[static_cast<std::size_t>(hd)]
-                                              : 0.75f;
-                    context_.model.set(pid, restore);
-                }
-            }
-            context_.model.endPair(dragTimeParam_, headLevelParam(hd));
-            dragHead_ = -1;
-            redraw();
-            return;
-        }
-        if (draggingTimeFb_) {
-            draggingTimeFb_ = false;
-            context_.model.endPair(dragTimeParam_, ParamId::feedback);
-            redraw();
-        }
+        letGo();
+        redraw();
     }
     bool mouseWheel(const visage::MouseEvent& e) override {
         if (e.wheel_delta_y == 0.0f)
             return false;
-        const int hitHead = headAt(e.position);
-        const ParamId pid = hitHead >= 0 ? headLevelParam(hitHead) : ParamId::feedback;
-        const auto& info = context_.model.param(static_cast<int>(pid));
-        const float step =
-            (e.wheel_delta_y > 0.0f ? 1.0f : -1.0f) * (e.isShiftDown() ? 0.01f : 0.04f) * (info.max - info.min);
-        context_.model.beginNudge(static_cast<int>(pid));
-        const float next = std::clamp(context_.model.get(pid) + step, info.min, info.max);
-        context_.model.set(pid, next);
-        context_.model.end(pid);
-        redraw();
+        const float step = (e.wheel_delta_y > 0.0f ? 1.0f : -1.0f) * (e.isShiftDown() ? 0.1f : 1.0f);
+        context_.model.beginNudge(static_cast<int>(ParamId::varispeed));
+        context_.model.set(
+            ParamId::varispeed,
+            std::clamp(std::round((context_.model.get(ParamId::varispeed) + step) * 10.0f) / 10.0f, -12.0f, 12.0f));
+        context_.model.end(ParamId::varispeed);
         return true;
     }
 
   private:
-    static float maxTimelineMs(const Pictures& now) {
-        const double maxHeadMs = std::max({now.headMs[0], now.headMs[1], now.headMs[2], now.headMs[3], 400.0});
-        return static_cast<float>(std::min(4400.0, maxHeadMs * 1.25));
+    // The thumb comes off the reel: on release, when the window loses focus mid-press and when the editor closes.
+    void letGo() {
+        if (!braking_)
+            return;
+        braking_ = false;
+        context_.model.set(ParamId::brake, 0.0f);
+        context_.model.end(ParamId::brake);
     }
 
-    bool onReel(visage::Point pt) const {
-        const float reelY = px(54.0f), reelR = px(22.0f);
-        const float leftReelX = px(48.0f), rightReelX = width() - px(48.0f);
-        return std::hypot(pt.x - leftReelX, pt.y - reelY) <= reelR ||
-               std::hypot(pt.x - rightReelX, pt.y - reelY) <= reelR;
-    }
-
-    int headAt(visage::Point pt) const {
-        const float plotX = px(32.0f), plotY = px(88.0f);
-        const float plotW = std::max(10.0f, width() - px(64.0f));
-        const float plotH = std::max(10.0f, height() - px(122.0f));
-        if (pt.y < px(60.0f) || pt.y > plotY + plotH + px(8.0f))
-            return -1;
-        const Pictures& now = pictured_->now();
-        const float maxMs = maxTimelineMs(now);
-        const float hitR = px(15.0f);
-        int best = -1;
-        float bestDist = hitR;
-        for (std::size_t hd = 0; hd < kHeadCount; ++hd) {
-            const float hx = plotX + std::clamp(static_cast<float>(now.headMs[hd]) / maxMs, 0.0f, 1.0f) * plotW;
-            const float dist = std::abs(pt.x - hx);
-            if (dist < bestDist) {
-                bestDist = dist;
-                best = static_cast<int>(hd);
-            }
-        }
-        return best;
-    }
-
-    // 2D Head drag: horizontal slides delay timing (Free ms OR Sync beat divisions!),
-    // vertical adjusts head level smoothly relative to where you grabbed (so dragging a head
-    // block horizontally across the ribbon never snaps its level to 100%).
-    void pickHead2D(visage::Point pt, int hd, bool fine) {
-        const float dx = pt.x - dragStartX_;
-        const float dy = dragStartY_ - pt.y;
-        const double sens = fine ? 0.25 : 1.0;
-        if (std::abs(dx) > px(4.0f)) {
-            const double nextBaseMs =
-                std::clamp(dragStartBaseMs_ * std::pow(2.0, (dx * sens) / px(120.0f)), 20.0, 2000.0);
-            applyBaseTiming(context_, nextBaseMs);
-        }
-        if (std::abs(dy) > px(3.0f)) {
-            const float plotH = std::max(10.0f, height() - px(122.0f));
-            const double nextLvl = std::clamp(dragStartHeadLvl_ + (dy * sens) / (plotH * 0.90), 0.0, 1.0);
-            const ParamId pid = headLevelParam(hd);
-            context_.model.set(pid, context_.model.throughRoutes(pid, nextLvl));
-        }
-        redraw();
-    }
-
-    void pickTimeFeedback(visage::Point pt, bool fine) {
-        const float plotY = px(88.0f);
-        const float plotH = std::max(10.0f, height() - px(122.0f));
-        const float dx = pt.x - dragStartX_;
-        const double sens = fine ? 0.25 : 1.0;
-        if (std::abs(dx) > px(4.0f)) {
-            const double nextBaseMs =
-                std::clamp(dragStartBaseMs_ * std::pow(2.0, (dx * sens) / px(120.0f)), 20.0, 2000.0);
-            applyBaseTiming(context_, nextBaseMs);
-        }
-        const float uy = std::clamp(1.0f - (pt.y - plotY) / plotH, 0.0f, 1.0f);
-        context_.model.set(ParamId::feedback,
-                           context_.model.throughRoutes(ParamId::feedback, static_cast<double>(uy) * 1.15));
-        redraw();
+    std::array<double, kHeadCount> headMsNow() const {
+        const auto& e = context_.model.visuals().engine;
+        if (e.active)
+            return {e.headMs[0], e.headMs[1], e.headMs[2], e.headMs[3]};
+        return pictured_->now().headMs;
     }
 
     std::shared_ptr<Pictured> pictured_;
-    PillToggle sendPill_, freezePill_, brakePill_, busPill_, syncPill_;
-    TimingPill timePill_;
-    ChoicePill patternPill_, routingPill_;
-    std::array<float, kHeadCount> headGlow_{};
-    std::array<float, kHeadCount> savedHeadLvl_{0.90f, 0.65f, 0.45f, 0.30f};
-    float reelAngle_ = 0.0f;
-    int hoverHead_ = -1, dragHead_ = -1;
-    bool hovered_ = false, hoverReel_ = false, thumbBraking_ = false, draggingTimeFb_ = false, dragMoved_ = false;
-    ParamId dragTimeParam_ = ParamId::headBeats;
-    float dragStartX_ = 0.0f, dragStartY_ = 0.0f, dragLockedMaxMs_ = 1200.0f;
-    double dragStartBaseMs_ = 250.0, dragStartHeadLvl_ = 0.8;
+    Smooth span_{};
+    float coil_ = 0.0f;
+    bool hovered_ = false, braking_ = false;
+    visage::MouseButton button_ = visage::kMouseButtonNone;
     float drawnKey_ = -1.0f;
 };
 
@@ -1164,10 +729,25 @@ class Stage final : public Panel {
                                     static_cast<int>(ModSource::bend), static_cast<int>(ModSource::wheel),
                                     static_cast<int>(ModSource::slide), static_cast<int>(ModSource::pressure),
                                     hba::kit::kNoSource})),
-          transport_(ctx, pictured_), bh_(ctx, pictured_) {
+          field_(ctx), syncPill_(ctx, ParamId::headSync, "SYNC", oxideColour()),
+          patternPill_(ctx, ParamId::headPattern, static_cast<int>(choices::headPattern.size()), oxideColour(),
+                       Focus::heads),
+          routingPill_(ctx, ParamId::routing, static_cast<int>(choices::routing.size()), dubColour(), Focus::dub),
+          loop_(ctx, pictured_),
+          pads_{{{ctx, ParamId::dubThrow, "THROW", oxideColour(), PerformPad::Mode::latchOrHold},
+                 {ctx, ParamId::kick, "KICK", dubColour(), PerformPad::Mode::hit},
+                 {ctx, ParamId::reverse, "REVERSE", oxideColour(), PerformPad::Mode::latchOrHold},
+                 {ctx, ParamId::freeze, "FREEZE", dubColour(), PerformPad::Mode::latchOrHold},
+                 {ctx, ParamId::brake, "BRAKE", fluxColour(), PerformPad::Mode::latchOrHold}}} {
         addChild(sourceStrip_.get());
-        addChild(&transport_);
-        addChild(&bh_);
+        addChild(&field_);
+        addChild(&syncPill_);
+        addChild(&patternPill_);
+        addChild(&routingPill_);
+        addChild(&loop_);
+        for (auto& pad : pads_)
+            addChild(&pad);
+        buildField();
         for (int i = 0; i < kStationCount; ++i) {
             const auto& st = kStations[static_cast<std::size_t>(i)];
             stations_.push_back(&add<Hotspot>(
@@ -1183,8 +763,16 @@ class Stage final : public Panel {
 
     void resized() override {
         sourceStrip_->setBounds(px(560.0f), px(12.0f), px(660.0f), px(26.0f));
-        transport_.setBounds(px(kTransportX), px(kHeroY), px(kTransportW), px(kHeroH));
-        bh_.setBounds(px(kBhX), px(kHeroY), px(kBhW), px(kHeroH));
+        field_.setBounds(px(kFieldX), px(kHeroY), px(kFieldW), px(kHeroH));
+        const float pillY = px(kHeroY + 5.0f), pillH = px(18.0f), right = kFieldX + kFieldW - 14.0f;
+        routingPill_.setBounds(px(right - 84.0f), pillY, px(84.0f), pillH);
+        patternPill_.setBounds(px(right - 84.0f - 6.0f - 76.0f), pillY, px(76.0f), pillH);
+        syncPill_.setBounds(px(right - 84.0f - 6.0f - 76.0f - 6.0f - 48.0f), pillY, px(48.0f), pillH);
+        loop_.setBounds(px(kLoopX), px(kHeroY), px(kLoopW), px(kHeroH));
+        const float gap = 8.0f;
+        const float padH = (kHeroH - gap * static_cast<float>(pads_.size() - 1)) / static_cast<float>(pads_.size());
+        for (std::size_t i = 0; i < pads_.size(); ++i)
+            pads_[i].setBounds(px(kPadsX), px(kHeroY + static_cast<float>(i) * (padH + gap)), px(kPadsW), px(padH));
         const float colW = px(kStageW / static_cast<float>(kStationCount));
         for (int i = 0; i < kStationCount; ++i) {
             stations_[static_cast<std::size_t>(i)]->setBounds(stationX(i) - colW * 0.5f, px(kMiniY - 4.0f), colW,
@@ -1195,6 +783,7 @@ class Stage final : public Panel {
     void tick() override {
         if (!isDrawing())
             return;
+        stepMotor();
         const float k = drawKey();
         if (k != syncedKey_) {
             syncedKey_ = k;
@@ -1215,7 +804,6 @@ class Stage final : public Panel {
         const auto& t = context_.theme;
         canvas.setColor(t.bg);
         canvas.rectangle(0.0f, 0.0f, width(), height());
-
         drawSummary(canvas);
         drawMinis(canvas);
         drawStations(canvas);
@@ -1243,6 +831,178 @@ class Stage final : public Panel {
     }
 
   private:
+    static constexpr std::size_t kTrail = 28;
+
+    // Where the motor has the tape now, in the field's units, and the last moments of its path.
+    void stepMotor() {
+        const auto& e = context_.model.visuals().engine;
+        const float fb = context_.model.played(static_cast<int>(ParamId::feedback)) / kFeedbackMax;
+        const float x =
+            kTimeAxis.unit(e.active ? std::clamp(static_cast<float>(e.tapeMs * tapeRatio(context_)), 20.0f, 2000.0f)
+                                    : static_cast<float>(setEchoMs(context_)));
+        const visage::Point now{std::clamp(x, 0.0f, 1.0f), std::clamp(fb, 0.0f, 1.0f)};
+        trailHead_ = (trailHead_ + 1) % kTrail;
+        trail_[trailHead_] = now;
+        if (trailCount_ < kTrail)
+            trailCount_++;
+        float reach = 0.0f;
+        for (std::size_t i = 0; i < trailCount_; ++i)
+            reach = std::max(reach, std::hypot(trail_[i].x - now.x, trail_[i].y - now.y));
+        motorMoving_ = reach > 1.0e-4f || std::abs(e.tapePitch) > 0.02f;
+    }
+
+    void buildField() {
+        auto& g = field_;
+        g.setInsets(40.0f, 30.0f, 14.0f, 22.0f);
+        const auto yUnit = [](float v) { return std::clamp(v / kFeedbackMax, 0.0f, 1.0f); };
+        const auto yValue = [](float u) { return std::clamp(u, 0.0f, 1.0f) * kFeedbackMax; };
+        {
+            auto h = hba::kit::handle(context_.model, "Echo", ParamId::head1Time, ParamId::feedback);
+            h.xUnit = [](float ms) { return kTimeAxis.unit(std::clamp(ms, 20.0f, 2000.0f)); };
+            h.xValue = [](float u) { return kTimeAxis.value(u); };
+            h.yUnit = yUnit;
+            h.yValue = yValue;
+            h.shown = [this] { return !flagOf(context_, ParamId::headSync); };
+            g.addHandle(std::move(h));
+        }
+        {
+            auto h = hba::kit::handle(context_.model, "Echo", ParamId::headBeats, ParamId::feedback);
+            h.xUnit = [this](float index) {
+                return kTimeAxis.unit(
+                    static_cast<float>(divisionMs(static_cast<int>(std::lround(index)), hostBpm(context_))));
+            };
+            h.xValue = [this](float u) {
+                return static_cast<float>(nearestDivision(kTimeAxis.value(u), hostBpm(context_)));
+            };
+            h.yUnit = yUnit;
+            h.yValue = yValue;
+            h.shown = [this] { return flagOf(context_, ParamId::headSync); };
+            g.addHandle(std::move(h));
+        }
+        g.watch = [this] {
+            Key k;
+            k(pictured_->key())(hostBpm(context_))(context_.model.get(ParamId::headSync))(
+                context_.model.get(ParamId::headPattern))(context_.model.get(ParamId::routing))(context_.model.played(
+                static_cast<int>(ParamId::crossFeed)))(context_.model.played(static_cast<int>(ParamId::varispeed)))(
+                context_.model.played(static_cast<int>(ParamId::smear)))(trail_[trailHead_].x)(trail_[trailHead_].y)(
+                motorMoving_ ? 1.0 : 0.0)(std::round(context_.model.visuals().engine.tapePitch * 20.0f));
+            return k.asFloat();
+        };
+        g.animate = [this] { return motorMoving_; };
+        g.onPaint = [this](visage::Canvas& canvas, Graph& graph) { paintField(canvas, graph); };
+        g.describe = [this](visage::Point u) {
+            const double ms = kTimeAxis.value(u.x);
+            const double fb = static_cast<double>(u.y) * kFeedbackMax;
+            const double rings = loopT60Seconds(loopTimesAt(context_, ms), LoopTaps(context_).at(context_, ms), fb);
+            char buf[24];
+            std::snprintf(buf, sizeof buf, "%d%%", static_cast<int>(std::lround(fb * 100.0)));
+            return timeText(context_, ms) + "  \xc2\xb7  " + buf + "  \xc2\xb7  " + ringsText(rings);
+        };
+    }
+
+    void paintField(visage::Canvas& canvas, Graph& graph) {
+        const auto& t = context_.theme;
+        const auto& e = context_.model.visuals().engine;
+        const bool sync = flagOf(context_, ParamId::headSync);
+        const double bpm = hostBpm(context_);
+
+        // Above unity the loop blooms: the energy tank holds it at the edge instead of letting it run away.
+        const float y100 = graph.toY(1.0f / kFeedbackMax);
+        canvas.setColor(hba::ui::colour::withAlpha(fluxColour(), 0.055f));
+        canvas.rectangle(graph.plotX(), graph.plotY(), graph.plotW(), y100 - graph.plotY());
+        caps(canvas, context_, "BLOOM", graph.plotX() + graph.plotW() - px(66.0f), graph.plotY() + px(4.0f), px(10.0f),
+             0.55f, 7.6f, visage::Font::kRight, px(60.0f), fluxColour());
+
+        std::vector<hba::kit::GridLine> xs;
+        if (sync) {
+            for (int i = 0; i < static_cast<int>(choices::headBeats.size()); ++i) {
+                const std::string_view name = choices::headBeats[static_cast<std::size_t>(i)];
+                const bool straight = name.find_first_of("T.") == std::string_view::npos;
+                const double ms = divisionMs(i, bpm);
+                if (i > 0 && ms <= divisionMs(i - 1, bpm) + 1.0e-6)
+                    continue;
+                xs.push_back({static_cast<float>(ms), straight ? std::string(name) : std::string(), straight});
+            }
+        } else {
+            xs = {{20.0f, "20 ms", false},   {50.0f, "50 ms", false},   {100.0f, "100 ms", true},
+                  {200.0f, "200 ms", false}, {500.0f, "500 ms", false}, {1000.0f, "1 s", true},
+                  {2000.0f, "2 s", false}};
+        }
+        const std::vector<hba::kit::GridLine> ys{{0.0f, "0", false},
+                                                 {0.25f, "25%", false},
+                                                 {0.5f, "50%", false},
+                                                 {0.75f, "75%", false},
+                                                 {1.0f, "100%", true}};
+        hba::kit::drawGrid(canvas, graph, kTimeAxis, xs, Axis{0.0f, kFeedbackMax}, ys);
+        hba::kit::drawCaption(canvas, graph, "ECHO FIELD  \xc2\xb7  TIME \xc3\x97 FEEDBACK");
+
+        // How long a quiet repeat rings, for this pattern and routing: the field's contours.
+        const LoopTaps loopTaps(context_);
+        constexpr int kSteps = 96;
+        const float thin = std::max(1.0f, px(1.0f));
+        for (const double seconds : {0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0}) {
+            float labelX = -1.0f, labelY = 0.0f;
+            visage::Point prev{};
+            for (int i = 0; i <= kSteps; ++i) {
+                const float u = static_cast<float>(i) / kSteps;
+                const double ms = kTimeAxis.value(u);
+                const double fb = loopFeedbackForT60(loopTimesAt(context_, ms), loopTaps.at(context_, ms), seconds);
+                const float uy = static_cast<float>(fb) / kFeedbackMax;
+                const visage::Point p{graph.toX(u), graph.toY(std::clamp(uy, 0.0f, 1.0f))};
+                if (i > 0 && uy > 0.0f) {
+                    canvas.setColor(hba::ui::colour::withAlpha(dubColour(), 0.30f));
+                    canvas.segment(prev.x, prev.y, p.x, p.y, thin, true);
+                }
+                if (uy > 0.07f && uy < 0.84f)
+                    labelX = p.x, labelY = p.y;
+                prev = p;
+            }
+            if (labelX >= 0.0f) {
+                char buf[16];
+                std::snprintf(buf, sizeof buf, seconds < 1.0 ? "%.2g S" : "%.0f S", seconds);
+                caps(canvas, context_, buf, labelX - px(34.0f), labelY - px(13.0f), px(10.0f), 0.62f, 7.4f,
+                     visage::Font::kRight, px(32.0f), dubColour());
+            }
+        }
+
+        // The four heads of this pattern, where their repeats land in time, by level.
+        const auto& rest = pictured_->rest();
+        // The field is in the time you set: what the tape plays is brought back by its speed.
+        const double ratio = tapeRatio(context_);
+        const auto heads =
+            headTimesAt(context_, e.active ? static_cast<double>(e.tapeMs) * ratio : setEchoMs(context_));
+        const float base = graph.toY(0.0f);
+        for (std::size_t hd = 0; hd < kHeadCount; ++hd) {
+            const float x = graph.toX(kTimeAxis.unit(static_cast<float>(heads[hd] * ratio)));
+            const float lvl = static_cast<float>(std::clamp(rest.headLvl[hd], 0.0, 1.0));
+            canvas.setColor(hba::ui::colour::withAlpha(headColour(hd), 0.25f + 0.6f * lvl));
+            canvas.rectangle(x - px(1.5f), base - px(3.0f) - lvl * px(16.0f), px(3.0f), px(3.0f) + lvl * px(16.0f));
+        }
+
+        // The motor: where the tape is now, gliding to where the handle set it, with its pitch while it moves.
+        const visage::Point now = trail_[trailHead_];
+        for (std::size_t i = 1; i < trailCount_; ++i) {
+            const auto& a = trail_[(trailHead_ + kTrail - i) % kTrail];
+            const auto& b = trail_[(trailHead_ + kTrail - i + 1) % kTrail];
+            const float fade = 1.0f - static_cast<float>(i) / static_cast<float>(kTrail);
+            canvas.setColor(hba::ui::colour::withAlpha(fluxColour(), 0.55f * fade));
+            canvas.segment(graph.toX(a.x), graph.toY(a.y), graph.toX(b.x), graph.toY(b.y),
+                           std::max(1.0f, px(2.6f) * fade), true);
+        }
+        const float mx = graph.toX(now.x), my = graph.toY(now.y);
+        canvas.setColor(hba::ui::colour::withAlpha(fluxColour(), 0.22f));
+        canvas.circle(mx - px(9.0f), my - px(9.0f), px(18.0f));
+        canvas.setColor(fluxColour());
+        canvas.circle(mx - px(3.5f), my - px(3.5f), px(7.0f));
+        if (std::abs(e.tapePitch) > 0.05f) {
+            char buf[24];
+            std::snprintf(buf, sizeof buf, "%+.1f ST", static_cast<double>(e.tapePitch));
+            caps(canvas, context_, buf, mx + px(10.0f), my + px(6.0f), px(10.0f), 0.9f, 7.6f, visage::Font::kLeft, 0.0f,
+                 fluxColour());
+        }
+        (void)t;
+    }
+
     float stationX(int i) const {
         return px(kMarginX + kStageW * (static_cast<float>(i) + 0.5f) / static_cast<float>(kStationCount));
     }
@@ -1260,8 +1020,9 @@ class Stage final : public Panel {
         Key k;
         k(static_cast<double>(context_.focus))(m.wiredKey())(m.sounding() ? 1.0 : 0.0)(pictured_->key());
         for (const auto id : {ParamId::formulation, ParamId::speed, ParamId::headPattern, ParamId::headSync,
-                              ParamId::headBeats, ParamId::routing, ParamId::freeze, ParamId::brake, ParamId::sendThrow,
-                              ParamId::tapeInDry, ParamId::subLock, ParamId::mixLock})
+                              ParamId::headBeats, ParamId::routing, ParamId::freeze, ParamId::brake, ParamId::reverse,
+                              ParamId::tapeInDry, ParamId::subLock, ParamId::mixLock, ParamId::spring, ParamId::smear,
+                              ParamId::springDecay, ParamId::varispeed, ParamId::shift})
             k(static_cast<double>(m.get(id)));
         const auto& v = m.visuals();
         for (const float db : {v.peakDbLeft, v.peakDbRight, v.inPeakDbLeft, v.inPeakDbRight})
@@ -1271,17 +1032,16 @@ class Stage final : public Panel {
 
     void drawSummary(visage::Canvas& canvas) {
         auto& m = context_.model;
-        const std::string timeStr = flagOf(context_, ParamId::headSync)
-                                        ? choiceText(context_, ParamId::headBeats)
-                                        : m.format(ParamId::head1Time, m.get(ParamId::head1Time));
         std::string line = choiceText(context_, ParamId::formulation) + " " + choiceText(context_, ParamId::speed) +
-                           "  \xc2\xb7  " + choiceText(context_, ParamId::headPattern) + " " + timeStr +
-                           "  \xc2\xb7  " + choiceText(context_, ParamId::routing) + " " +
-                           pct(m.get(ParamId::feedback));
+                           "  \xc2\xb7  " + choiceText(context_, ParamId::headPattern) + " " +
+                           timeText(context_, setEchoMs(context_)) + "  \xc2\xb7  " +
+                           choiceText(context_, ParamId::routing) + " " + pct(m.get(ParamId::feedback));
         if (flagOf(context_, ParamId::brake))
             line += "  \xc2\xb7  Braked";
         else if (flagOf(context_, ParamId::freeze))
             line += "  \xc2\xb7  Frozen";
+        else if (flagOf(context_, ParamId::reverse))
+            line += "  \xc2\xb7  Reverse";
         else if (flagOf(context_, ParamId::tapeInDry))
             line += "  \xc2\xb7  Tape Bus";
         text(canvas, context_, line, px(kMarginX), px(16.0f), px(480.0f), px(18.0f), 12.6f, 0.82f, Weight::medium);
@@ -1314,37 +1074,24 @@ class Stage final : public Panel {
 
             switch (st.focus) {
             case Focus::tape: {
-                // Miniature ferromagnetic B-H hysteresis loop
-                float maxH = 0.5f, maxM = 0.5f;
-                for (std::size_t k = 0; k < kBhPoints; ++k) {
-                    maxH = std::max(maxH, std::abs(p.bhH[k]));
-                    maxM = std::max(maxM, std::abs(p.bhM[k]));
-                }
+                // The B-H loop on the Tape page's own fixed axes.
                 const float cx = x + w * 0.5f, cy = y + h * 0.5f;
-                const unsigned col = hba::ui::colour::withAlpha(oxideColour(), 0.92f * bright);
-                canvas.setColor(col);
+                canvas.setColor(hba::ui::colour::withAlpha(oxideColour(), 0.92f * bright));
                 for (std::size_t k = 0; k < kBhPoints; k += 2) {
                     const std::size_t nxt = (k + 2) % kBhPoints;
-                    const float x0 = cx + (p.bhH[k] / (maxH * 1.1f)) * (w * 0.44f);
-                    const float y0 = cy - (p.bhM[k] / (maxM * 1.1f)) * (h * 0.44f);
-                    const float x1 = cx + (p.bhH[nxt] / (maxH * 1.1f)) * (w * 0.44f);
-                    const float y1 = cy - (p.bhM[nxt] / (maxM * 1.1f)) * (h * 0.44f);
-                    canvas.segment(x0, y0, x1, y1, line, true);
+                    canvas.segment(cx + p.bhH[k] * w * 0.46f, cy - p.bhM[k] * h * 0.46f, cx + p.bhH[nxt] * w * 0.46f,
+                                   cy - p.bhM[nxt] * h * 0.46f, line, true);
                 }
                 break;
             }
             case Focus::heads: {
-                // Miniature 4-head tap bars
                 const double maxHeadMs = std::max({p.headMs[0], p.headMs[1], p.headMs[2], p.headMs[3], 400.0});
                 const float maxMs = static_cast<float>(std::min(4400.0, maxHeadMs * 1.25));
                 hline(canvas, x, y + h - px(2.0f), w, 1.0f, t.inkA(0.14f * bright));
                 for (std::size_t hd = 0; hd < kHeadCount; ++hd) {
                     const float bx = x + std::clamp(static_cast<float>(p.headMs[hd]) / maxMs, 0.04f, 0.96f) * w;
                     const float bh = std::max(px(3.0f), static_cast<float>(p.headLvl[hd]) * (h - px(6.0f)));
-                    const unsigned col =
-                        hd == 0 ? oxideColour()
-                                : hba::ui::colour::lerpArgb(oxideColour(), dubColour(), static_cast<float>(hd) / 3.0f);
-                    canvas.setColor(hba::ui::colour::withAlpha(col, 0.90f * bright));
+                    canvas.setColor(hba::ui::colour::withAlpha(headColour(hd), 0.90f * bright));
                     canvas.rectangle(bx - px(2.5f), y + h - px(2.0f) - bh, px(5.0f), bh);
                 }
                 break;
@@ -1352,6 +1099,19 @@ class Stage final : public Panel {
             case Focus::dub:
                 curve(p.dubFilterDb, kFloorDb, kCeilingDb, hba::ui::colour::withAlpha(dubColour(), 0.92f * bright));
                 break;
+            case Focus::space: {
+                // The spring's ring: its level and how long it lasts across the mini's eight seconds.
+                std::array<float, 64> ring{};
+                const float level = 0.15f + 0.85f * m.get(ParamId::spring);
+                const float decay = std::max(0.3f, m.get(ParamId::springDecay) * 0.001f);
+                for (std::size_t k = 0; k < ring.size(); ++k) {
+                    const float s = 8.0f * static_cast<float>(k) / static_cast<float>(ring.size() - 1);
+                    const float env = level * std::pow(10.0f, -3.0f * s / decay);
+                    ring[k] = 0.5f + 0.5f * env * std::sin(static_cast<float>(k) * 1.9f);
+                }
+                curve(ring, 0.0f, 1.0f, hba::ui::colour::withAlpha(dubColour(), 0.92f * bright));
+                break;
+            }
             case Focus::tone:
                 curve(p.toneDb, kFloorDb, kCeilingDb, t.inkA(0.88f * bright));
                 break;
@@ -1391,7 +1151,7 @@ class Stage final : public Panel {
                                         px(kStationLine + 42.0f - kMiniY), px(5.0f));
             }
             if (on) {
-                const unsigned accent = st.focus == Focus::dub ? dubColour() : t.accent;
+                const unsigned accent = st.focus == Focus::dub || st.focus == Focus::space ? dubColour() : t.accent;
                 canvas.setColor(accent);
                 canvas.rectangle(cx - colW * 0.36f, y - px(1.0f), colW * 0.72f, px(2.0f));
             }
@@ -1404,9 +1164,15 @@ class Stage final : public Panel {
 
     std::shared_ptr<Pictured> pictured_;
     std::unique_ptr<visage::Frame> sourceStrip_;
-    TapeTransportView transport_;
-    BhHysteresisView bh_;
+    Graph field_;
+    PillToggle syncPill_;
+    ChoicePill patternPill_, routingPill_;
+    TapeLoop loop_;
+    std::array<PerformPad, 5> pads_;
     std::vector<Hotspot*> stations_;
+    std::array<visage::Point, kTrail> trail_{};
+    std::size_t trailHead_ = 0, trailCount_ = 0;
+    bool motorMoving_ = false;
     float syncedKey_ = -1.0f;
     std::array<Smooth, kStationCount> glow_{};
     std::array<visage::GraphData, kStationCount> minis_{};

@@ -76,6 +76,8 @@ std::string_view groupOf(ParamId id) {
         return "Tone";
     case Section::motion:
         return "Motion";
+    case Section::space:
+        return "Space";
     default:
         return "Output";
     }
