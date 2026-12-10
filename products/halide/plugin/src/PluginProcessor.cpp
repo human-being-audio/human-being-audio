@@ -11,9 +11,26 @@
 
 namespace hl {
 
+namespace {
+
+// The table's own 0..1, text and typed values, as the editor has them, under the names the table gives them.
+juce::AudioProcessorValueTreeState::ParameterLayout parameterLayout() {
+    return hba::host::makeParameterLayout(
+        kParams,
+        [](const ParamSpec& spec) {
+            return juce::NormalisableRange<float>(
+                spec.min, spec.max, [spec](float, float, float norm) { return fromNormalized(spec, norm); },
+                [spec](float, float, float real) { return toNormalized(spec, real); });
+        },
+        [](const ParamSpec& spec, float real) { return formatValue(spec, real); },
+        [](const ParamSpec& spec, std::string_view text) { return parseValue(spec, text); });
+}
+
+} // namespace
+
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Halide", makeParameterLayout()), values_(state),
+    : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      state(*this, nullptr, "Halide", parameterLayout()), values_(state, kParams),
       curves(state, defaultModCurves(), "HalideCurves", false), modulation(state), presets(state, curves, modulation) {
     renderQuality.onChange = [this] {
         triggerAsyncUpdate();
@@ -210,19 +227,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto session = state.copyState();
-    learn_.save(session);
-    if (const auto xml = session.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    if (data == nullptr || size <= 0)
-        return;
-    const auto xml = getXmlFromBinary(data, size);
-    if (!xml || !xml->hasTagName(state.state.getType()))
-        return;
-    auto tree = juce::ValueTree::fromXml(*xml);
+    auto tree = readSession(data, size);
     if (!tree.isValid())
         return;
     state.replaceState(tree);

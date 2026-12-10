@@ -62,8 +62,8 @@ bool decodeStoredWav(const juce::String& encoded, juce::MemoryBlock& out) {
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Valence", makeParameterLayout()), values_(state),
+    : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      state(*this, nullptr, "Valence", hba::host::makeParameterLayout(kParams)), values_(state, kParams),
       curves(state, defaultLfoCurves(), "ValenceCurves", false),
       presets(state, curves, [this] { return modMatrix(); }, [this](const ModMatrix& m) { setModMatrix(m); }) {
     state.addParameterListener(kQualityId, this);
@@ -265,10 +265,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto session = state.copyState();
-    learn_.save(session);
-    if (const auto xml = session.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setModMatrix(const ModMatrix& matrix) {
@@ -428,10 +425,9 @@ void PluginProcessor::reloadUserWavFromState() {
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
+    auto session = readSession(data, size);
+    if (!session.isValid())
         return;
-    auto session = juce::ValueTree::fromXml(*xml);
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();

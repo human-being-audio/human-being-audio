@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PatternStore.h"
 
-#include "Parameters.h"
+#include <hba/host/parameters.h>
 #include "cl/groove_json.h"
 
 namespace cl {
@@ -22,7 +22,7 @@ void PatternStore::publish(const GrooveState& groove) {
 void PatternStore::set(const GrooveBank& bank) {
     const GrooveState groove(bank); // sanitises and ranks, here on the message thread
     publish(groove);
-    state_.state.setProperty(kGrooveBankProp, toJuce(serialiseGrooveBank(groove.bank)), nullptr);
+    state_.state.setProperty(kGrooveBankProp, hba::host::toJuce(serialiseGrooveBank(groove.bank)), nullptr);
 }
 
 void PatternStore::clear() { set(GrooveBank{}); }
@@ -30,7 +30,7 @@ void PatternStore::clear() { set(GrooveBank{}); }
 void PatternStore::setLive(const GrooveBank& bank) { publish(GrooveState(bank)); }
 
 void PatternStore::writeState() {
-    state_.state.setProperty(kGrooveBankProp, toJuce(serialiseGrooveBank(bank())), nullptr);
+    state_.state.setProperty(kGrooveBankProp, hba::host::toJuce(serialiseGrooveBank(bank())), nullptr);
 }
 
 bool PatternStore::reloadFromState() {

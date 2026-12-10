@@ -44,13 +44,13 @@ Preset convertedSession(const juce::ValueTree& old) {
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-                         .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "PoleField", makeParameterLayout()),
+    : StudioProcessor(BusesProperties()
+                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
+      state(*this, nullptr, "PoleField", hba::host::makeParameterLayout(kParams)),
       curves(state, defaultModCurves(), juce::Identifier("PoleFieldModCurves"), true), imprint(state),
-      modulation(state), presets(state, curves, imprint, modulation), values_(state) {
+      modulation(state), presets(state, curves, imprint, modulation), values_(state, kParams) {
     state.addParameterListener(kQualityId, this);
 }
 
@@ -232,20 +232,16 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto tree = state.copyState();
-    learn_.save(tree);
-    if (const auto xml = tree.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
-        return;
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
     // a curve, an imprint) reads as its default, not as this instance last held it (nor as the preset a new instance
     // opens on).
-    auto session = juce::ValueTree::fromXml(*xml);
+    auto session = readSession(data, size);
+    if (!session.isValid())
+        return;
     std::optional<Preset> converted;
     if (savedBy11(session)) {
         converted = convertedSession(session);

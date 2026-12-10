@@ -25,8 +25,6 @@ juce_add_binary_data(HalidePresets HEADER_NAME HalidePresetsData.h NAMESPACE Hal
 target_sources(Halide PRIVATE
     src/Bouncer.cpp
     src/Bouncer.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp

@@ -17,10 +17,10 @@ const juce::String kVoicingPackId{"voicingPack"};
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "TorusGlide", makeParameterLayout()),
+    : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      state(*this, nullptr, "TorusGlide", hba::host::makeParameterLayout(kParamSpecs)),
       curves(state, defaultModCurves(), juce::Identifier("TorusGlideModCurves"), true), matrix(state),
-      modulation(state), presets(state, curves, matrix, modulation), values_(state) {
+      modulation(state), presets(state, curves, matrix, modulation), values_(state, kParamSpecs) {
     presets.stores().suppressPack = &restoringState_;
     presets.stores().pendingPack = &pendingPack_;
     state.addParameterListener(kQualityId, this);
@@ -266,20 +266,16 @@ PluginProcessor::Performance PluginProcessor::lastPerformance() const noexcept {
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto tree = state.copyState();
-    learn_.save(tree);
-    if (const auto xml = tree.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
-        return;
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
     // a curve, the scenes) reads as a new instance has it, not as this instance last held it. Sessions from Torus
     // Glide 2.1 and earlier are not converted: their values are in other units.
-    auto session = juce::ValueTree::fromXml(*xml);
+    auto session = readSession(data, size);
+    if (!session.isValid())
+        return;
     restoringState_.store(true, std::memory_order_relaxed);
     pendingPack_.store(-1, std::memory_order_release);
     state.replaceState(session);

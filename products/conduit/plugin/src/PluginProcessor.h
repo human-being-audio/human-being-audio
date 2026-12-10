@@ -3,7 +3,7 @@
 
 #include "Exporter.h"
 #include "Matrix.h"
-#include "Parameters.h"
+#include "cd/params.h"
 #include "Presets.h"
 #include "cd/engine.h"
 
@@ -12,12 +12,14 @@
 #include <hba/dsp/note_stack.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/dry_delay.h>
-#include <hba/host/midi_learn.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
+#include <hba/host/midi_learn.h>
+#include <hba/host/parameters.h>
 #include <hba/host/peak_meter.h>
 #include <hba/host/render_quality.h>
+#include <hba/host/studio_processor.h>
 #include <hba/host/telemetry_channel.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -27,8 +29,7 @@
 
 namespace cd {
 
-class PluginProcessor final : public juce::AudioProcessor,
-                              public hba::host::MidiLearnHost,
+class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>,
                               private juce::AudioProcessorValueTreeState::Listener,
                               private juce::Timer {
   public:
@@ -36,25 +37,13 @@ class PluginProcessor final : public juce::AudioProcessor,
     ~PluginProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override {}
     void reset() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
-    bool hasEditor() const override { return true; }
-
-    const juce::String getName() const override { return JucePlugin_Name; }
-    bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override;
-
-    int getNumPrograms() override { return programs.count(); }
-    int getCurrentProgram() override { return programs.current(); }
-    void setCurrentProgram(int index) override { programs.select(index); }
-    const juce::String getProgramName(int index) override { return programs.name(index); }
-    void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
@@ -88,7 +77,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     hba::host::CpuLoad cpuLoad;
 
   private:
-    ParameterValues values_;
+    hba::host::ParameterSnapshotter<Params, decltype(kParams)> values_;
     Engine engine_;
     std::atomic<double> sampleRate_{48000.0};
     std::atomic<double> lastBpm_{128.0};

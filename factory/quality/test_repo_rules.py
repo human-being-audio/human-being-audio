@@ -1077,6 +1077,32 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "`hba::host::makeParameterLayout`, and test `isAutomatable()` + `getValueForText()`:\n"
                       + "\n".join(gaps))
 
+    def test_host_parameter_gaps_read_every_layout_call(self):
+        tests = "CHECK(p->isAutomatable()); CHECK(p->getValueForText(\"1\") > 0.0f);"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/src/PluginProcessor.cpp":
+                    'state(*this, nullptr, "A", hba::host::makeParameterLayout(kParams))',
+                "products/a/tests/plugin/PluginTests.cpp": tests,
+                "products/b/plugin/src/PluginProcessor.cpp":
+                    "hba::host::makeParameterLayout(kParams, range, [](auto& s, float v) { return format(s, v); })",
+                "products/b/tests/plugin/PluginTests.cpp": tests,
+                "products/c/src/Parameters.cpp": "hba::host::makeParameterLayout(kParams, range, format, nullptr)",
+                "products/c/tests/PluginTests.cpp": tests,
+                "products/d/plugin/src/PluginProcessor.cpp": "// the layout is not here",
+                "products/d/tests/plugin/PluginTests.cpp": tests + " hba::host::makeParameterLayout(kParams)",
+                "products/e/src/Parameters.cpp": "hba::host::makeParameterLayout(kParams, range, format, parse)",
+                "products/e/tests/PluginTests.cpp": tests,
+            })
+            gaps = repo_rules.host_parameter_gaps(["a", "b", "c", "d", "e"], set(files), root)
+        self.assertEqual(gaps, [
+            "products/b/plugin/src/PluginProcessor.cpp: makeParameterLayout must pass a parseValue function for "
+            "host-typed values",
+            "products/c/src/Parameters.cpp: makeParameterLayout must pass a parseValue function for host-typed values",
+            "d: no plug-in source calls hba::host::makeParameterLayout",
+        ])
+
     def test_every_product_has_at_least_16_mod_slots_and_valid_factory_macros(self):
         slugs = repo_rules.studio_products()
         files = set(repo_rules.tracked_files())

@@ -27,8 +27,6 @@ target_sources(TorusGlide PRIVATE
     src/MatrixStore.h
     src/MidiExporter.cpp
     src/MidiExporter.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp

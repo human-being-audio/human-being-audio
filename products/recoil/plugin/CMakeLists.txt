@@ -26,8 +26,6 @@ juce_add_binary_data(RecoilPresets HEADER_NAME RecoilPresetsData.h NAMESPACE Rec
 target_sources(Recoil PRIVATE
     src/Bouncer.cpp
     src/Bouncer.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp

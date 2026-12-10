@@ -21,8 +21,9 @@
 
 #include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
-#include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
+#include <hba/host/midi_learn.h>
+#include <hba/host/studio_processor.h>
 #include <hba/host/telemetry_channel.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <lc/modulation.h>
@@ -57,8 +58,7 @@ struct HistorySnapshot {
 };
 } // namespace livecut
 
-class LivecutAudioProcessor final : public juce::AudioProcessor,
-                                    public hba::host::MidiLearnHost,
+class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAudioProcessor>,
                                     private livecut::engine::Cutter::Observer,
                                     private juce::AudioProcessorValueTreeState::Listener,
                                     private juce::Timer {
@@ -87,18 +87,7 @@ class LivecutAudioProcessor final : public juce::AudioProcessor,
     using AudioProcessor::processBlock;
 
     juce::AudioProcessorEditor* createEditor() override;
-    bool hasEditor() const override;
-
-    const juce::String getName() const override;
-    bool acceptsMidi() const override;
-    bool producesMidi() const override;
     double getTailLengthSeconds() const override;
-
-    int getNumPrograms() override { return programs.count(); }
-    int getCurrentProgram() override { return programs.current(); }
-    void setCurrentProgram(int index) override { programs.select(index); }
-    const juce::String getProgramName(int index) override { return programs.name(index); }
-    void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;

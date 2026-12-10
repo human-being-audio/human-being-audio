@@ -2,7 +2,7 @@
 #pragma once
 
 #include "ChordStore.h"
-#include "Parameters.h"
+#include "pv/params.h"
 #include "Presets.h"
 #include "RouteStore.h"
 #include "Telemetry.h"
@@ -12,11 +12,13 @@
 #include <hba/dsp/control.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/dry_delay.h>
-#include <hba/host/midi_learn.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
+#include <hba/host/midi_learn.h>
+#include <hba/host/parameters.h>
 #include <hba/host/render_quality.h>
+#include <hba/host/studio_processor.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -26,8 +28,7 @@
 
 namespace pv {
 
-class PluginProcessor final : public juce::AudioProcessor,
-                              public hba::host::MidiLearnHost,
+class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>,
                               private juce::AudioProcessorValueTreeState::Listener,
                               private juce::AsyncUpdater {
   public:
@@ -35,26 +36,15 @@ class PluginProcessor final : public juce::AudioProcessor,
     ~PluginProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override {}
     void reset() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
-    bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return JucePlugin_Name; }
-    bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
     // The longest ring the routes can reach (Freeze: for ever), plus the latency.
     double getTailLengthSeconds() const override;
-
-    int getNumPrograms() override { return programs.count(); }
-    int getCurrentProgram() override { return programs.current(); }
-    void setCurrentProgram(int index) override { programs.select(index); }
-    const juce::String getProgramName(int index) override { return programs.name(index); }
-    void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
@@ -102,7 +92,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     Transport readTransport(int numSamples);
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
-    ParameterValues values_;
+    hba::host::ParameterSnapshotter<Params, decltype(kParamSpecs)> values_;
     Engine engine_;
     hba::host::StereoDryDelay dryDelay_;
     hba::host::MonoInputWidener widener_;

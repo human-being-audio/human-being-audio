@@ -3,7 +3,7 @@
 
 #include "Bouncer.h"
 #include "Matrix.h"
-#include "Parameters.h"
+#include "sb/params.h"
 #include "Presets.h"
 #include "Telemetry.h"
 #include "sb/anatomy.h"
@@ -11,10 +11,12 @@
 
 #include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
-#include <hba/host/midi_learn.h>
 #include <hba/host/curve_store.h>
 #include <hba/host/host_programs.h>
+#include <hba/host/midi_learn.h>
+#include <hba/host/parameters.h>
 #include <hba/host/render_quality.h>
+#include <hba/host/studio_processor.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -25,8 +27,7 @@
 
 namespace sb {
 
-class PluginProcessor final : public juce::AudioProcessor,
-                              public hba::host::MidiLearnHost,
+class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>,
                               private juce::AudioProcessorValueTreeState::Listener,
                               private juce::AsyncUpdater {
   public:
@@ -34,26 +35,14 @@ class PluginProcessor final : public juce::AudioProcessor,
     ~PluginProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
-    bool hasEditor() const override { return true; }
-
-    const juce::String getName() const override { return JucePlugin_Name; }
-    bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return Engine::tailSeconds(currentParams(), matrix.routes()); }
     // The "bypass" parameter is the host's bypass, so hosts show one switch, not two.
     juce::AudioProcessorParameter* getBypassParameter() const override { return state.getParameter("bypass"); }
-
-    int getNumPrograms() override { return programs.count(); }
-    int getCurrentProgram() override { return programs.current(); }
-    void setCurrentProgram(int index) override { programs.select(index); }
-    const juce::String getProgramName(int index) override { return programs.name(index); }
-    void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
@@ -115,7 +104,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     void handleMidi(const juce::MidiMessage& message, const Params& params) noexcept;
     Transport readTransport() const;
 
-    ParameterValues values_;
+    hba::host::ParameterSnapshotter<Params, decltype(kParams)> values_;
     Engine engine_;
     ModRoutes audioRoutes_ = defaultRoutes();
     ModCurves audioCurves_ = defaultModCurves();

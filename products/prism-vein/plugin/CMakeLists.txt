@@ -26,8 +26,6 @@ juce_add_binary_data(PrismVeinPresets HEADER_NAME PrismVeinPresetsData.h NAMESPA
 target_sources(PrismVein PRIVATE
     src/ChordStore.cpp
     src/ChordStore.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp
