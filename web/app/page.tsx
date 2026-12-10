@@ -14,7 +14,11 @@ import {
 import { changelogPath } from "../lib/changelog.ts";
 import { FAQ_CREDIT_PATH } from "../lib/faq.ts";
 import { PICKER_GUIDE } from "../lib/guide.ts";
-import { NEXT_EDITION_PROMISE } from "../lib/legal.ts";
+import {
+  INTRO_PRICE,
+  INTRO_PRICE_KEEPS,
+  NEXT_EDITION_PROMISE,
+} from "../lib/legal.ts";
 import { PRODUCT_MEDIA } from "../lib/media.ts";
 import { PRODUCT_IMAGES } from "../lib/product-images.ts";
 import type { ProductRelease } from "../lib/releases.ts";
@@ -22,6 +26,7 @@ import { readReleasesForPage } from "../lib/releases.ts";
 import {
   BUNDLE,
   bundleSummary,
+  bundleValue,
   checkoutHref,
   EDITION,
   formatPrice,
@@ -181,9 +186,7 @@ const Page = async () => {
                   {nameOf(BUNDLE)} · {formatPrice(priceOf(BUNDLE))}
                 </p>
                 <p className="bundle-banner__meta">
-                  {edition.count} plug-ins, {formatPrice(edition.separateTotal)}{" "}
-                  separately, {formatPrice(edition.price)} together (save{" "}
-                  {formatPrice(edition.savings)}), plus every {EDITION} release.
+                  {bundleValue()}, plus every {EDITION} release. {INTRO_PRICE}{" "}
                   Paid once, yours forever. <FaqLink />.
                 </p>
               </div>
@@ -282,11 +285,7 @@ const Page = async () => {
           <div className="wrap bundle">
             <div className="section__head">
               <h2 id="buy-title">{nameOf(BUNDLE)}</h2>
-              <p className="bundle__saving mono">
-                {edition.count} plug-ins · {formatPrice(edition.separateTotal)}{" "}
-                separately · {formatPrice(edition.price)} together · save{" "}
-                {formatPrice(edition.savings)}
-              </p>
+              <p className="bundle__saving mono">{bundleValue()}</p>
             </div>
             <p>
               {new Intl.ListFormat("en").format(free)} are free. The other{" "}
@@ -296,12 +295,13 @@ const Page = async () => {
               included.
             </p>
             <p>
-              {nameOf(BUNDLE)} is {formatPrice(edition.price)}, paid once —{" "}
-              {edition.count} plug-ins, {formatPrice(edition.separateTotal)}{" "}
-              separately, {formatPrice(edition.price)} together, plus every paid
-              plug-in released in {EDITION}, with one installer per platform
+              {nameOf(BUNDLE)} is every paid plugin so far and every one
+              released in {EDITION}, paid once, with one installer per platform
               where you tick the plugins you want. You keep it, and updates to
               every plugin in it, for good. {NEXT_EDITION_PROMISE}
+            </p>
+            <p>
+              {INTRO_PRICE} {INTRO_PRICE_KEEPS}
             </p>
             <p>
               Bought single plugins already? What you paid for them counts in

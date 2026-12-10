@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import { PLATFORMS, PRODUCTS, STUDIO } from "../../lib/catalog.ts";
 import { FAQ_PATH, formatList } from "../../lib/faq.ts";
 import {
+  INTRO_PRICE,
+  INTRO_PRICE_KEEPS,
   NEXT_EDITION_PROMISE,
   POLAR_BUYER_TERMS,
   PRICE_PROMISE,
@@ -113,11 +115,12 @@ const FaqPage = () => {
               paid once: there is no subscription.
             </p>
             <p>
-              {bundle} is {formatPrice(priceOf(BUNDLE))}: every paid plugin so
-              far and every one released in {EDITION}. You keep it, and updates
-              to every plugin in it, for good. A plugin first released after{" "}
-              {EDITION} isn’t part of it. Each of the {PAID_SLUGS.length} paid
-              plugins is also {formatPrice(priceOf(PAID_SLUGS[0]))} on its own.
+              {bundle} is every paid plugin so far and every one released in{" "}
+              {EDITION}, at an introductory {formatPrice(priceOf(BUNDLE))}. You
+              keep it, and updates to every plugin in it, for good. A plugin
+              first released after {EDITION} isn’t part of it. Each of the{" "}
+              {PAID_SLUGS.length} paid plugins is also{" "}
+              {formatPrice(priceOf(PAID_SLUGS[0]))} on its own.
             </p>
             <p>{NEXT_EDITION_PROMISE}</p>
           </Question>
@@ -136,6 +139,12 @@ const FaqPage = () => {
 
           <Question id="sales" question="Do you have sales?">
             <p>{PRICE_PROMISE}</p>
+          </Question>
+
+          <Question id="bundle-price" question="Will the bundle price go up?">
+            <p>
+              Yes. {INTRO_PRICE} {INTRO_PRICE_KEEPS}
+            </p>
           </Question>
 
           <Question id="source" question="The source is free. Why buy?">
