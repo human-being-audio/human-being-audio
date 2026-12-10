@@ -24,6 +24,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -32,7 +33,7 @@ namespace hba::core {
 enum class Unit : std::uint8_t {
     none,      // a plain number: "1.25"
     percent,   // stored 0..1 or -1..1, shown x100: "20%", "4.5%"
-    hz,        // "185 Hz", "2.40 kHz"
+    hz,        // "185 Hz", "2.40 kHz", "0.012 Hz"
     ms,        // stored in milliseconds: "0.50 ms", "35.0 ms", "350 ms", "1.25 s"
     dB,        // "-1.5 dB"
     semitones, // "+2.0 st"
@@ -117,6 +118,18 @@ inline int tierDecimals(double a, int most, std::initializer_list<double> thresh
     return std::max(0, d);
 }
 
+// The decimals that show `a` to `figures` significant figures, judged on `a` rounded to them (0.0996 at two
+// figures is 0.10, two decimals), so the text reads back to a value that prints the same.
+inline int significantDecimals(double a, int figures) {
+    if (!(a > 0.0) || !std::isfinite(a))
+        return 0;
+    char buffer[32];
+    std::snprintf(buffer, sizeof buffer, "%.*e", std::max(0, figures - 1), a);
+    const char* e = std::strchr(buffer, 'e');
+    const int exponent = e != nullptr ? std::atoi(e + 1) : 0;
+    return std::max(0, figures - 1 - exponent);
+}
+
 // The nearest note's name, or nothing outside MIDI's notes 0..127.
 inline std::string noteName(double hz) {
     const int midi = static_cast<int>(std::lround(hba::dsp::hzToMidi(std::max(hz, 1.0))));
@@ -195,8 +208,11 @@ inline std::string formatValueText(double value, ValueStyle style) {
     case Unit::hz: {
         const double a = std::abs(value);
         const bool khz = std::round(a) >= 1000.0;
-        std::string text = khz ? number(value * 0.001, value_text_detail::tierDecimals(a * 0.001, 2, {10.0}), sign)
-                               : number(value, value_text_detail::tierDecimals(a, 2, {10.0, 100.0}), sign);
+        // A slow rate keeps two significant figures: 0.012 Hz does not read as 0.01 Hz.
+        const int decimals = khz ? value_text_detail::tierDecimals(a * 0.001, 2, {10.0})
+                                 : std::max(value_text_detail::tierDecimals(a, 2, {10.0, 100.0}),
+                                            value_text_detail::significantDecimals(a, 2));
+        std::string text = number(khz ? value * 0.001 : value, decimals, sign);
         // The note is named from the number as printed, so the text reads back to itself: 119.91 Hz prints
         // "120 Hz B2" (what 120 is), not the A#2 that 119.91 rounds down to.
         const double shown = std::strtod(text.c_str(), nullptr) * (khz ? 1000.0 : 1.0);
@@ -310,6 +326,26 @@ inline std::optional<double> parseValueText(std::string_view text, ValueStyle st
         break;
     }
     return value;
+}
+
+// A typed choice: the index of the name in `choices` it spells, in any case and spacing round it ("lowpass" is
+// "Lowpass"). An on/off switch also reads "1", "true", "yes", "on" and "0", "false", "no", "off". Nothing when it
+// names none.
+inline std::optional<int> parseChoiceText(std::string_view text, std::span<const std::string_view> choices,
+                                          bool onOff = false) {
+    const std::string t = value_text_detail::lowerTrimmed(text);
+    if (t.empty())
+        return std::nullopt;
+    for (std::size_t i = 0; i < choices.size(); ++i)
+        if (value_text_detail::lowerTrimmed(choices[i]) == t)
+            return static_cast<int>(i);
+    if (onOff) {
+        if (t == "1" || t == "true" || t == "yes" || t == "on")
+            return 1;
+        if (t == "0" || t == "false" || t == "no" || t == "off")
+            return 0;
+    }
+    return std::nullopt;
 }
 
 } // namespace hba::core

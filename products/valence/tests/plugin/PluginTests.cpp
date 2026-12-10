@@ -600,8 +600,8 @@ TEST_CASE("Valence host parameters read typed values and factory presets carry n
     }
     // Sync mode changes nothing about the rate's text: still the free rate, in Hz.
     mode->setValueNotifyingHost(mode->convertTo0to1(static_cast<float>(vl::LfoMode::sync)));
-    CHECK(hostText(rate, 2.4f) == "2.4 Hz");
-    CHECK(hostText(proc.state.getParameter("lfo2Rate"), 2.4f) == "2.4 Hz");
+    CHECK(hostText(rate, 2.4f) == "2.40 Hz");
+    CHECK(hostText(proc.state.getParameter("lfo2Rate"), 2.4f) == "2.40 Hz");
 
     // An LFO's speed shows the step it plays, and each step's text reads back to that step.
     auto* speed = proc.state.getParameter("lfo1Speed");

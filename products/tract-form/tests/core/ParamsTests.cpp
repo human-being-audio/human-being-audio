@@ -66,8 +66,8 @@ TEST_CASE("defaults match the design") {
 }
 
 TEST_CASE("values are formatted for display") {
-    CHECK(formatValue(spec(ParamId::coupling), 0.72f) == "72 %");
-    CHECK(formatValue(spec(ParamId::aPm), -0.48f) == "-48 %");
+    CHECK(formatValue(spec(ParamId::coupling), 0.72f) == "72%");
+    CHECK(formatValue(spec(ParamId::aPm), -0.48f) == "-48%");
     CHECK(formatValue(spec(ParamId::aDetune), 7.2f) == "+7.2 ct");
     CHECK(formatValue(spec(ParamId::glide), 12.5f) == "12.5 ms");
     CHECK(formatValue(spec(ParamId::xover), 100.0f) == "100 Hz");
@@ -75,8 +75,8 @@ TEST_CASE("values are formatted for display") {
     CHECK(formatValue(spec(ParamId::mod1Hz), 12.5f) == "12.5 Hz");
     CHECK(formatValue(spec(ParamId::sideGain), 4.2f) == "+4.2 dB");
     CHECK(formatValue(spec(ParamId::ceiling), -0.3f) == "-0.3 dB");
-    CHECK(formatValue(spec(ParamId::aRatio), 1.0f) == "×1.000");
-    CHECK(formatValue(spec(ParamId::sculptSpread), 2.0f) == "×2.000");
+    CHECK(formatValue(spec(ParamId::aRatio), 1.0f) == "1.00×");
+    CHECK(formatValue(spec(ParamId::sculptSpread), 2.0f) == "2.00×");
     // Two significant figures below 1 Hz.
     CHECK(formatValue(spec(ParamId::mod1Hz), 0.05f) == "0.050 Hz");
     CHECK(formatValue(spec(ParamId::mod1Hz), 0.012f) == "0.012 Hz");
@@ -89,8 +89,8 @@ TEST_CASE("values are formatted for display") {
     CHECK(formatValue(spec(ParamId::cutoff), 2400.0f) == "2.40 kHz");
     CHECK(formatValue(spec(ParamId::fbTime), 2.0f) == "1 cyc");
     CHECK(formatValue(spec(ParamId::fbTime), 4.0f) == "4 cyc");
-    CHECK(formatValue(spec(ParamId::sculpt), 6.0f) == "×6.0");
-    CHECK(formatValue(spec(ParamId::subSplit), 4.0f) == "×4.0");
+    CHECK(formatValue(spec(ParamId::sculpt), 6.0f) == "6.00×");
+    CHECK(formatValue(spec(ParamId::subSplit), 4.0f) == "4.00×");
     CHECK(formatValue(spec(ParamId::mod1Mode), 2.0f) == "Envelope");
 }
 
@@ -290,10 +290,10 @@ TEST_CASE("a speed shows the step it plays and reads back as that step") {
 
 TEST_CASE("swing shows and reads as a percentage, and a feel by its name") {
     const auto& swing = spec(ParamId::mod2Swing);
-    CHECK(formatValue(swing, 0.5f) == "50 %");
-    CHECK(formatValue(swing, 0.75f) == "75 %");
+    CHECK(formatValue(swing, 0.5f) == "50%");
+    CHECK(formatValue(swing, 0.75f) == "75%");
     CHECK(parseValueText(swing, "60 %") == Approx(0.6f));
-    CHECK(formatValue(swing, *parseValueText(swing, "60 %")) == "60 %");
+    CHECK(formatValue(swing, *parseValueText(swing, "60 %")) == "60%");
     CHECK(parseValueText(swing, "66") == Approx(0.66f));
     CHECK(parseValueText(swing, "90 %") == Approx(0.75f)); // clamped
     CHECK(parseValueText(swing, "10") == Approx(0.5f));
