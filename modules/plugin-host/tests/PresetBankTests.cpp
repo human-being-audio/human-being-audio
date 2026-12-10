@@ -300,14 +300,26 @@ TEST_CASE("A player's preset saved under a factory preset's name is the one the 
     bank.load(1);
     CHECK(bank.currentIndex() == 1);
 
+    const auto current = [&] {
+        const int at = bank.currentIndex();
+        return at < 0 ? std::string() : names(bank)[static_cast<std::size_t>(at)];
+    };
     bank.load(count - 1);
     session.write("Abe.json", R"({"name": "Abe", "level": 0.3})");
     bank.scan();
-    CHECK(names(bank)[static_cast<std::size_t>(bank.currentIndex())] == "User/Init");
+    CHECK(current() == "User/Init");
+    // The library reads the list again and names the shown preset again.
     bank.setCurrentName("Init");
-    CHECK(names(bank)[static_cast<std::size_t>(bank.currentIndex())] == "User/Init");
-    bank.setCurrentName("Zeta");
-    CHECK(bank.currentIndex() == 4);
+    CHECK(current() == "User/Init");
+    bank.clearCurrentName();
+    CHECK(current() == "Bass/Beta");
+    bank.setCurrentName("Init");
+    CHECK(current() == "Init/Init");
+    const auto all = names(bank);
+    bank.load(static_cast<int>(std::find(all.begin(), all.end(), "User/Init") - all.begin()));
+    REQUIRE(current() == "User/Init");
+    bank.reloadFromState();
+    CHECK(current() == "Init/Init");
 }
 
 TEST_CASE("The host's program list and the library read the bank as they read every product's", "[preset-bank]") {

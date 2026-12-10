@@ -127,11 +127,15 @@ template <class Traits> class StudioPresetBank {
     void setCurrentName(const std::string& name) { session().setProperty(nameId(), toJuce(name), nullptr); }
 
     // The session names no preset, and so shows the opening one.
-    void clearCurrentName() { session().removeProperty(nameId(), nullptr); }
+    void clearCurrentName() {
+        session().removeProperty(nameId(), nullptr);
+        selected_ = -1;
+    }
 
     // Where the session's preset is in all(); -1 when it is none of them (stepping then starts from the first). Two
     // entries can share a name, as when the player saves under a factory preset's name, and the session keeps only
-    // the name: the entry loaded or saved last is the one meant while the session still names it.
+    // the name: the entry loaded or saved last is the one meant while the session still names it, through a rescan
+    // and the library naming it again. A cleared or restored session means the first preset with its name.
     int currentIndex() const {
         const auto name = currentName();
         if (selected_ >= 0 && selected_ < std::ssize(presets_) &&
@@ -173,6 +177,7 @@ template <class Traits> class StudioPresetBank {
 
     // After the host restores a session: a factory preset's old name in it is written as its new one.
     void reloadFromState() {
+        selected_ = -1;
         if constexpr (requires { Traits::renamed; }) {
             if (!session().hasProperty(nameId()))
                 return;
@@ -228,9 +233,8 @@ template <class Traits> class StudioPresetBank {
     juce::ValueTree& session() const { return stores_.state.state; }
 
     int indexOf(const std::string& name, const std::string& category) const {
-        const auto found = std::find_if(presets_.begin(), presets_.end(), [&](const Preset& p) {
-            return p.name == name && p.category == category;
-        });
+        const auto found = std::find_if(presets_.begin(), presets_.end(),
+                                        [&](const Preset& p) { return p.name == name && p.category == category; });
         return found == presets_.end() ? -1 : static_cast<int>(found - presets_.begin());
     }
 
