@@ -120,6 +120,8 @@ TEST_CASE("Valence reads typed values the way it writes them", "[core]") {
     CHECK(read(ParamId::oscBalance, "70:30") == Catch::Approx(-0.4f));
     CHECK(read(ParamId::oscBalance, "O1:65%") == Catch::Approx(-0.3f));
     CHECK(read(ParamId::oscBalance, "O2:65%") == Catch::Approx(0.3f));
+    CHECK(read(ParamId::oscBalance, "O1 : 65%") == Catch::Approx(-0.3f));
+    CHECK(read(ParamId::oscBalance, "70 : 30") == Catch::Approx(-0.4f));
     CHECK(read(ParamId::oscBalance, "50/50") == Catch::Approx(0.0f));
     // Whatever the instrument writes, it reads back.
     for (const auto id : {ParamId::oscBalance, ParamId::filterBalance, ParamId::cutoff1, ParamId::ampDecay,

@@ -320,7 +320,7 @@ std::optional<double> parseBalance(const ParamSpec& s, std::string_view text) {
     const auto colon = t.find(':');
     if (colon == std::string::npos)
         return std::nullopt;
-    const std::string_view head = std::string_view(t).substr(0, colon);
+    const std::string head = lowerTrimmed(std::string_view(t).substr(0, colon));
     const auto right = percent(std::string_view(t).substr(colon + 1));
     if (!right)
         return std::nullopt;
