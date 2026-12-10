@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// rc-ui-snapshot <out.png> [preset.json] [focus] [tab] [--play]
-// rc-ui-snapshot --script FILE [--no-shots] [--user-presets DIR] [preset.json]
 #include "fake_model.h"
 #include "rc/preset.h"
 #include "rc/ui/editor.h"
 
 #include <hba/host/preset_files.h>
-#include <hba/kit/script.h>
-#include <hba/kit/shell.h>
+#include <hba/kit/snapshot_main.h>
 
-#include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -18,6 +13,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -134,98 +130,25 @@ class UserFolder {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::fprintf(stderr, "usage: rc-ui-snapshot <out.png> [preset.json] [focus] [tab] [--play]\n"
-                             "       rc-ui-snapshot --script FILE [--no-shots] [--user-presets DIR] [preset.json]\n");
-        return 2;
+    // --user-presets DIR is this harness's own; the rest is the kit's command line.
+    fs::path userRoot;
+    std::vector<char*> args;
+    for (int i = 0; i < argc; ++i) {
+        if (std::string_view(argv[i]) == "--user-presets" && i + 1 < argc)
+            userRoot = argv[++i];
+        else
+            args.push_back(argv[i]);
     }
     rc::ui::FakeModel model;
-    const std::string first = argv[1];
-    if (first == "--script" && argc > 2) {
-        int at = 3;
-        bool saveShots = true;
-        fs::path userRoot;
-        for (; at < argc; ++at) {
-            const std::string option = argv[at];
-            if (option == "--no-shots")
-                saveShots = false;
-            else if (option == "--user-presets" && at + 1 < argc)
-                userRoot = argv[++at];
-            else
-                break;
-        }
-        if (argc > at) {
-            if (!model.loadFile(argv[at])) {
-                std::fprintf(stderr, "rc-ui-snapshot: failed to load preset '%s'\n", argv[at]);
-                return 2;
-            }
-            model.loadBank(argv[at]);
-        }
-        std::unique_ptr<UserFolder> userFolder;
-        if (!userRoot.empty() && argc > at)
-            userFolder = std::make_unique<UserFolder>(model, userRoot, argv[at]);
-        std::ifstream in(argv[2]);
-        if (!in) {
-            std::fprintf(stderr, "rc-ui-snapshot: failed to open script '%s'\n", argv[2]);
-            return 2;
-        }
-        rc::ui::Editor editor(model);
-        auto& shell = editor.shell();
-        shell.openOffscreen(rc::ui::kDefaultWidth, rc::ui::kDefaultHeight);
-        shell.advance(30);
-
-        hba::kit::ScriptHooks hooks;
-        hooks.focus = [&editor](int f, int tab) { editor.setFocus(f, tab); };
-        hooks.note = [&model](bool on) { model.play(on); };
-        hooks.setParam = [&model](int id, float v) { model.setParamLive(static_cast<rc::ParamId>(id), v); };
-        hooks.openGestures = [&model] { return model.openGestures(); };
-        hooks.value = [&model, &userFolder](const std::string& key) -> std::optional<float> {
-            if (userFolder)
-                if (auto v = userFolder->value(key))
-                    return v;
-            if (key.rfind("rest.", 0) == 0) {
-                const std::string_view name = std::string_view(key).substr(5);
-                for (int id = 0; id < model.paramCount(); ++id)
-                    if (model.param(id).key == name)
-                        return model.restParams()[static_cast<rc::ParamId>(id)];
-            }
-            return std::nullopt;
-        };
-        hooks.saveShots = saveShots;
-        return hba::kit::runScript(in, shell, model, hooks);
-    }
-
-    const std::string outPng = argv[1];
-    int focus = 0, tab = 0;
-    bool play = false;
-    int pos = 0;
-    for (int i = 2; i < argc; ++i) {
-        const std::string arg = argv[i];
-        if (arg == "--play") {
-            play = true;
-            continue;
-        }
-        if (pos == 0) {
-            if (!model.loadFile(arg)) {
-                std::fprintf(stderr, "rc-ui-snapshot: failed to load preset '%s'\n", arg.c_str());
-                return 2;
-            }
-            model.loadBank(arg);
-        } else if (pos == 1) {
-            focus = std::atoi(arg.c_str());
-        } else if (pos == 2) {
-            tab = std::atoi(arg.c_str());
-        }
-        ++pos;
-    }
-    rc::ui::Editor editor(model);
-    auto& shell = editor.shell();
-    shell.openOffscreen(rc::ui::kDefaultWidth, rc::ui::kDefaultHeight);
-    editor.setFocus(focus, tab);
-    if (play)
-        model.play(true);
-    shell.advance(play ? 25 : 30);
-    shell.capture(outPng);
-    std::printf("%s\n", outPng.c_str());
-    return 0;
+    std::unique_ptr<UserFolder> userFolder;
+    return hba::kit::runSnapshotMain<rc::ui::Editor>(
+        static_cast<int>(args.size()), args.data(), model,
+        {.name = "rc-ui-snapshot",
+         .note = [&model](bool on) { model.play(on); },
+         .value = [&userFolder](const std::string& key) { return userFolder ? userFolder->value(key) : std::nullopt; },
+         .loaded =
+             [&](const std::string& preset) {
+                 if (!userRoot.empty())
+                     userFolder = std::make_unique<UserFolder>(model, userRoot, preset);
+             }});
 }
