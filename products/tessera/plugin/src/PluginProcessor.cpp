@@ -234,15 +234,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     auto tree = juce::ValueTree::fromXml(*xml);
     if (!tree.isValid())
         return;
-    for (const auto& s : kParams) {
-        const juce::String key(s.key.data(), s.key.size());
-        if (!tree.getChildWithProperty("id", key).isValid()) {
-            juce::ValueTree child("PARAM");
-            child.setProperty("id", key, nullptr);
-            child.setProperty("value", s.def, nullptr);
-            tree.appendChild(child, nullptr);
-        }
-    }
     state.replaceState(tree);
     learn_.restore(state.state);
     curves.reloadFromState();

@@ -203,15 +203,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     UserSample restoredFrozen;
     const bool frozenOk = SampleStore::decodeSampleNode(session, "RecoilFrozenLive", restoredFrozen);
 
-    for (const auto& s : kParams) {
-        const juce::String id(std::string(s.key));
-        if (!session.getChildWithProperty("id", id).isValid()) {
-            juce::ValueTree param("PARAM");
-            param.setProperty("id", id, nullptr);
-            param.setProperty("value", s.def, nullptr);
-            session.appendChild(param, nullptr);
-        }
-    }
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();

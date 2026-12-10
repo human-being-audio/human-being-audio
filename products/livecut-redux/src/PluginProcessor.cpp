@@ -1218,15 +1218,6 @@ void LivecutAudioProcessor::setStateInformation(const void* data, int sizeInByte
     }
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names, a
     // curve) reads as a new instance has it, not as this instance last held it.
-    for (const auto& spec : lc::kParamSpecs) {
-        const auto id = hba::host::toJuce(spec.key);
-        if (!session.getChildWithProperty("id", id).isValid()) {
-            juce::ValueTree param("PARAM");
-            param.setProperty("id", id, nullptr);
-            param.setProperty("value", spec.def, nullptr);
-            session.appendChild(param, nullptr);
-        }
-    }
     parameters.replaceState(session);
     learn_.restore(session);
     // APVTS::replaceState skips setValueNotifyingHost when the snapped denormalised
