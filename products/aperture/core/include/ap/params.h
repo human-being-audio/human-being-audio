@@ -334,7 +334,7 @@ inline constexpr hba::core::LaneDefaults kLaneDefaults{.on = 1.0f, .rate = 9.0f,
 
 constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
     using F = hba::core::LaneField;
-    ParamSpec s{.id = modParam(row.lane, static_cast<ModField>(row.field)),
+    ParamSpec s{.id = modParam(row.lane, hba::core::laneField<ModField>(row.field)),
                 .key = row.key,
                 .name = row.name,
                 .min = row.min,

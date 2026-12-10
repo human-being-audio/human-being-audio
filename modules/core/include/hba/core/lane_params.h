@@ -37,6 +37,48 @@ enum class LaneField : std::uint8_t {
 };
 inline constexpr std::size_t kLaneFieldCount = 14;
 
+// Whether a product's own lane-field enum numbers every field it has as LaneField does.
+template <typename Field> consteval bool numbersLaneFields() {
+    const auto is = [](Field field, LaneField lane) { return static_cast<int>(field) == static_cast<int>(lane); };
+    bool same = true;
+    if constexpr (requires { Field::on; })
+        same = same && is(Field::on, LaneField::on);
+    if constexpr (requires { Field::rate; })
+        same = same && is(Field::rate, LaneField::rate);
+    if constexpr (requires { Field::phase; })
+        same = same && is(Field::phase, LaneField::phase);
+    if constexpr (requires { Field::depth; })
+        same = same && is(Field::depth, LaneField::depth);
+    if constexpr (requires { Field::shape; })
+        same = same && is(Field::shape, LaneField::shape);
+    if constexpr (requires { Field::follow; })
+        same = same && is(Field::follow, LaneField::follow);
+    if constexpr (requires { Field::ratio; })
+        same = same && is(Field::ratio, LaneField::ratio);
+    if constexpr (requires { Field::mode; })
+        same = same && is(Field::mode, LaneField::mode);
+    if constexpr (requires { Field::hz; })
+        same = same && is(Field::hz, LaneField::hz);
+    if constexpr (requires { Field::sustain; })
+        same = same && is(Field::sustain, LaneField::sustain);
+    if constexpr (requires { Field::loop; })
+        same = same && is(Field::loop, LaneField::loop);
+    if constexpr (requires { Field::feel; })
+        same = same && is(Field::feel, LaneField::feel);
+    if constexpr (requires { Field::speed; })
+        same = same && is(Field::speed, LaneField::speed);
+    if constexpr (requires { Field::swing; })
+        same = same && is(Field::swing, LaneField::swing);
+    return same;
+}
+
+// A lane row's field as the product's own enum names it, which a product may do only where the two number alike.
+template <typename Field> constexpr Field laneField(LaneField field) noexcept {
+    static_assert(numbersLaneFields<Field>(),
+                  "number the product's lane fields as hba::core::LaneField does, or map them field by field");
+    return static_cast<Field>(field);
+}
+
 // The key suffix of each field: "mod1" + "Swing".
 inline constexpr std::array<std::string_view, kLaneFieldCount> kLaneKeySuffixes{
     "On",   "Rate", "Phase",   "Depth", "Shape", "Follow", "Ratio",

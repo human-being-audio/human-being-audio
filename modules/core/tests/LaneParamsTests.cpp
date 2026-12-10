@@ -18,6 +18,17 @@ inline constexpr hba::core::LaneDesign kQuiet{.nameStem = "Motion",
 inline constexpr auto kQuietText = hba::core::laneText(1, kQuiet);
 } // namespace
 
+namespace numbering {
+enum class Fewer : std::uint8_t { on, rate, phase, depth, shape, follow };
+enum class Moved : std::uint8_t { on, mode, rate, feel, phase, depth };
+} // namespace numbering
+
+// A product casts a row's field to its own enum (hba::core::laneField), which is right only where the two agree.
+static_assert(hba::core::numbersLaneFields<hba::core::LaneField>());
+static_assert(hba::core::numbersLaneFields<numbering::Fewer>());
+static_assert(!hba::core::numbersLaneFields<numbering::Moved>());
+static_assert(hba::core::laneField<numbering::Fewer>(hba::core::LaneField::shape) == numbering::Fewer::shape);
+
 TEST_CASE("A lane's keys and names come from its number and the product's words", "[core][lanes]") {
     STATIC_CHECK(kTexts[0].key(LaneField::on) == "mod1On");
     STATIC_CHECK(kTexts[1].key(LaneField::swing) == "mod2Swing");
