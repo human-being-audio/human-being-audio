@@ -581,7 +581,9 @@ template <typename Self, typename Product> class TypedModel : public Model {
     static constexpr bool kCarriesVia = carriesVia();
 
     static ParamId tableId(int id) noexcept { return static_cast<ParamId>(std::clamp(id, 0, kParamTotal - 1)); }
-    static const auto& tableSpec(int id) noexcept { return ProductTables::params[static_cast<std::size_t>(tableId(id))]; }
+    static const auto& tableSpec(int id) noexcept {
+        return ProductTables::params[static_cast<std::size_t>(tableId(id))];
+    }
 
     static const std::array<ParamInfo, static_cast<std::size_t>(kParamTotal)>& paramTable() {
         static const auto table = [] {
