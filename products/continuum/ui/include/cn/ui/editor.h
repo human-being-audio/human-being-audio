@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Continuum's editor on the studio kit: top bar, the Field (every partial on its way to the harmony, over the
+// spectrum in and out), four stations, the deck's pages and the macro bar.
 #pragma once
 
 #include "cn/ui/model.h"
@@ -7,7 +9,6 @@
 
 #include <functional>
 #include <memory>
-#include <string>
 
 namespace cn::ui {
 
@@ -19,7 +20,10 @@ class Editor : public hba::kit::EditorBase {
     explicit Editor(Model& model, std::function<void()> showAbout = {});
     ~Editor();
 
+    // For screenshots and scripted tests: a station (0 Glide, 1 Target, 2 Echo, 3 Output), Motion (4, with tab 0..3
+    // the modulators, 4 the matrix, 5 the responses) or the library (5).
     void setFocus(int focus, int tab = 0);
+    int currentFocus() const;
 
   private:
     struct Impl;

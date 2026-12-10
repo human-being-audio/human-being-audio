@@ -13,5 +13,10 @@
       "mix": 0.9,
       "resonance": 0.5
     }
+  },
+  "continuum": {
+    "1.0.0": {
+      "morph": 0.73
+    }
   }
 }

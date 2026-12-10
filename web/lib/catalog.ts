@@ -419,30 +419,30 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
       "Includes 72 factory presets, eight macros, a visual 16-slot Mod Matrix, drag-and-drop User WAV resynthesis, Undo/Redo and A/B compare.",
   },
   continuum: {
-    kind: "Optimal-transport, corpus & time-sculpture FX",
+    kind: "Phase-locked partial mover & resolving echo FX",
     hue: 82,
     bpm: 172,
     form: "geodesic",
     tagline:
-      "Morphs spectra along pitch, convolves with a corpus and reorders time.",
-    alt: "Continuum’s citrine-gold Optimal Transport chamber with live source-to-target geodesic arcs over an LR4 Mono Sub Shield, six live routing station plates, W1 Geodesic interactive graph, compact engraved tapes, six unified Motion modulators and eight bespoke macros",
-    body: "Morph partials continuously along pitch instead of fading amplitudes, convolve live audio through a feature-tracked 6×6 minimum-phase corpus, or reorder an entire 4-bar phrase in a single Giant FFT—while an exact bilinear LR4 Mono Sub Shield and unity-sum transient bypass keep drums and sub-bass club-ready.",
+      "Glides every partial into the harmony you choose, without smearing the sound.",
+    alt: "Continuum’s citrine-gold Field: the spectrum coming in and going out on one frequency axis, the target’s tones as blue lines and every moved partial drawn as an arc to the tone it heads for, over a keyboard of the target’s notes, with the Glide, Target, Echo and Output stations below and eight macros along the bottom",
+    body: "Retune a chord, a vocal, a pad or a whole mix by moving its partials instead of its waveform. Continuum finds every peak in an 85 ms window, pairs it with the nearest tones of a target by 1-D optimal transport and moves its main lobe whole, phases and all, so notes glide into a chord, a scale, a harmonic series or another track’s notes while breath, noise and drum hits stay exactly where they were.",
     features: [
       [
-        "Reassigned 1D Optimal Transport & MIDI/Sidechain morphing",
-        "Glide harmonic mass continuously in log-frequency space via O(N) two-pointer Wasserstein transport with frequency reassignment, two-sided Laroche–Dolson peak phase locking, stereo IPD preservation, formant control, ten dynamic MIDI-pitchable target banks, live stereo Sidechain, Capture B, and Sculpt self-targeting.",
+        "Phase-locked partial mover",
+        "Peaks picked above the local spectrum (Focus), paired to the target by the monotone 1-D optimal-transport coupling, and moved as whole main lobes with Laroche–Dolson phase rotation, so onsets land within a millisecond and nothing goes phasey. Morph, Glide, Reach, Shift, Stretch, Formant and Detune shape the move; Hold freezes the partials while the rest plays on.",
       ],
       [
-        "Concatenative 6×6 Minimum-Phase Corpus & Giant-FFT Time Sculpture",
-        "Navigate 36 cepstrum-converted minimum-phase kernels across eight built-in worlds or drag-and-drop User WAVs with a real-time 12-partition UPOLS convolver and live centroid/roughness tracking—or freeze 1–4 bars into a single Giant FFT for continuous Group-Delay peak reordering, zero-phase Palindromes, Jacobi–Anger Spectral Echoes, and Phase Clouds.",
+        "Targets you choose, play or borrow",
+        "Twenty-two note sets, from fifths and triads to modes and scales, on any root, the harmonic series of one note with an Odd control for hollow reeds, the chord your MIDI track holds, or the partials of another track through the sidechain. Texture sets how much of the untuned sound passes; a Low Guard keeps the kick and bass unmoved.",
       ],
       [
-        "Cascade fusion, Producer Guardrails & 32-slot Modulation",
-        "Chain Optimal Transport directly into the UPOLS Corpus at a constant latency across all four modes, protect the low end with an exact bilinear LR4 Mono Sub Shield, preserve drum snap with unity-sum transient bypass, finish through a TPT SVF, 1 kHz-pivoted bilinear Tilt EQ and 4× true-peak limiter, and patch six Motion shapes, three live audio followers (Env, Centroid, Flux) and eight macros across 32 MapCurve slots.",
+        "An echo that resolves, and 32-slot modulation",
+        "Every repeat goes back through the mover: Resolve pulls it further into the harmony, Climb steps it by an interval, Echo Tilt darkens or thins it without a pass ever getting louder, with Ping-Pong and Duck. Four Motion modulators, Env, Key, Bend, Wheel, Pressure and eight macros patch any continuous value through a 32-slot matrix with a response curve and a Via source on every route.",
       ],
     ],
     credits:
-      "Includes 36 factory presets, eight bespoke macros per preset, drag-and-drop WAV Corpus/Sculpt import, WAV drag-out export, Undo/Redo and A/B compare.",
+      "Includes 37 factory presets, eight bespoke macros per preset, four built-in audition loops, Undo/Redo and A/B compare.",
   },
   bench: {
     kind: "3-way STN & multiband modular FX workstation",
@@ -1044,15 +1044,15 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     live: false,
     hue: PRODUCTS_BY_SLUG.continuum.hue,
     title:
-      "Spectral Geodesics & Giant-FFT Time Sculpture: Wasserstein Transport, Minimum-Phase Corpora & Group Delay",
+      "Moving Partials, Not Waveforms: Peak Picking, 1-D Optimal Transport & Phase-Locked Lobe Shifting",
     summary:
-      "Derive O(N) 1D Wasserstein optimal transport over log-frequency reassignment with two-sided peak phase locking, build a zero-allocation 12-partition UPOLS minimum-phase concatenative convolver, and reorder full phrases in time with continuous phase integration inside a single Giant FFT.",
+      "Pick a frame's partials against the local spectral floor, pair them with a target's tones by the monotone 1-D optimal-transport coupling, move each main lobe whole with Laroche–Dolson phase rotation, and send an echo back round the same mover so each repeat resolves further.",
     topics: [
-      "1D Wasserstein Optimal Transport",
-      "Minimum-Phase Cepstrum UPOLS Corpus",
-      "Giant-FFT Continuous Group Delay",
-      "Jacobi–Anger Spectral Echo & Palindrome",
-      "Exact Bilinear LR4 Sub Shield & Tilt",
+      "Peak Picking Against the Local Floor",
+      "Monotone 1-D Optimal Transport",
+      "Laroche–Dolson Lobe Shifting",
+      "Energy-Preserving Share-Out",
+      "A Resolving Echo Inside the STFT",
     ],
   },
   {

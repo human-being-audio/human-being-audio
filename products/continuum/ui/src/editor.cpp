@@ -2,6 +2,7 @@
 #include "cn/ui/editor.h"
 
 #include "panels.h"
+#include "pictures.h"
 
 #include <hba/kit/deck_editor.h>
 
@@ -19,13 +20,16 @@ constexpr hba::kit::DeckLayout kLayout{.width = kW,
 
 int Context::sourcePage(int source) const {
     const int mod = source - static_cast<int>(ModSource::mod1);
-    return mod >= 0 && mod < kModCount ? mod : kModCount;
+    return mod >= 0 && mod < kModCount ? mod : kMatrixTab;
 }
+
+std::optional<Focus> Context::sourceStation(int) const { return std::nullopt; }
 
 struct Editor::Impl final : hba::kit::DeckEditor<Context> {
     Impl(Model& model, std::function<void()> showAbout)
         : DeckEditor(model, kLayout, topBarConfig, std::move(showAbout)) {
-        open({makeStage(context), makeDeck(context), makeMacroBar(context)});
+        const auto pictured = std::make_shared<Pictured>(context);
+        open({makeStage(context, pictured), makeDeck(context, pictured), makeMacroBar(context)});
     }
 };
 
@@ -37,5 +41,7 @@ Editor::Editor(Model& model, std::function<void()> showAbout)
 Editor::~Editor() { detach(); }
 
 void Editor::setFocus(int focus, int tab) { impl_->context.show(focus, tab); }
+
+int Editor::currentFocus() const { return static_cast<int>(impl_->context.focus); }
 
 } // namespace cn::ui

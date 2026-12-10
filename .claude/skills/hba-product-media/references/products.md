@@ -668,6 +668,8 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   "Ladder 12" and the Matrix description peeked out beside the box).
 
 ## Continuum (2026-12-02) — effect on dry stems; no QA set, the device is cloned from Pole Field
+- Continuum 2.0 replaced this engine, editor and bank: the notes below are 1.x's, kept for the capture method. Re-measure
+  the stations (Glide, Target, Echo, Output), the source strip and the takes before the next treatment.
 - Optimal-transport (Transport), corpus (Corpus) and giant-FFT (Sculpt) FX, 1280x800 kit editor (window 1280x819), accent
   #d0980f (sampled), station plates at window y about 453 (Transport x 122, Corpus 330, Sculpt 536, Guard 742, Filter 950,
   Motion 1157). The stage picture follows the preset's engine; the deck page follows the station clicked.

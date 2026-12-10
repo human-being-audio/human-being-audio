@@ -1,4 +1,4 @@
-# Continuum live sound & idle settle across all engines and pages.
+# Every page settles while a note plays and the editor stops redrawing once it is quiet.
 focus 0 0
 note on
 tick 20
@@ -10,13 +10,11 @@ focus 3 0
 tick 15
 focus 4 0
 tick 15
+focus 4 4
+tick 10
+focus 4 5
+tick 10
 focus 5 0
-tick 15
-focus 5 6
-tick 10
-focus 5 7
-tick 10
-focus 6 0
 tick 10
 note off
 tick 180

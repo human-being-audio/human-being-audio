@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What each of Continuum's parameters does to the sound, one sentence each (hba/core/param_help.h): the editor's
 // hover text and a screen reader's description, and the manual's through docs/parameters.json. Each is checked
-// against engine/src/engine.cpp, engine/src/sculpt.cpp, cn/dsp_law.h and the shared Motion modulators
-// (hba/dsp/lane_math.h).
+// against cn/dsp_law.h, engine/src/mover.h, engine/src/engine.cpp and the shared Motion modulators
+// (hba/core/motion.h).
 #pragma once
 
 #include <hba/core/param_help.h>
@@ -11,92 +11,81 @@
 
 namespace cn {
 
-inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 49> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
-    {"morph", "Moves the sound from the input toward what the engine makes of it: the target, the convolution or the "
-              "sculpture."},
-    {"transportShift", "Shifts the transported partials up or down by up to two octaves, in Transport and Cascade."},
-    {"phaseCoherence", "Locks the phases around each spectral peak in Transport and Cascade, so held tones stay clear "
-                       "rather than phasey."},
-    {"otSharpness",
-     "Makes the transport pair the loudest peaks of input and target more strictly, so the move centres on them."},
-    {"ampLock",
-     "Keeps the transported sound as loud as the input; lower lets its level move toward the target's with Morph."},
-    {"otFormant",
-     "Keeps the input's tone colour on the transported sound while its partials move, so a voice keeps its vowel."},
-    {"feedback", "Feeds the transported spectrum back into the input's, so the sound swells and rings on, in Transport "
-                 "and Cascade."},
-    {"mix", "Blends the dry input with Continuum's sound, the dry delayed to line up with it."},
-    {"corpusX", "Moves across the corpus grid from dark impulses to bright ones, in Corpus and Cascade."},
-    {"corpusY", "Moves across the corpus grid from smooth impulses to rough, noisy ones, in Corpus and Cascade."},
-    {"corpusFollow",
-     "Pulls the corpus position toward the input's own brightness and noisiness; at 100% the input steers it."},
-    {"kernelLen",
-     "Sets how long each corpus impulse rings before it dies away: short is a tight knock, long a ringing body."},
-    {"corpusDamp", "Darkens the corpus impulses: their highs die away sooner, and more so the further into the tail."},
-    {"cascadeBalance",
-     "Shares Morph out in Cascade between the transport and the corpus after it: higher is more Corpus."},
-    {"stereoDecor", "Pulls left and right apart: spreads Transport's phases between the channels and plays Corpus's "
-                    "impulses in stereo."},
-    {"outputGain", "Sets the level of everything that leaves, dry and wet, before the limiter."},
-    {"delayWarp", "Sets how hard Sculpt reshapes the phrase; its sign moves parts earlier or later, or folds or "
-                  "reverses in Palindrome."},
-    {"echoRate",
-     "Spaces Spectral Echo's echoes, before and after each sound, at the phrase length divided by this number."},
-    {"sculptSpread", "Spreads the sculpture between left and right above 140 Hz, across pitch in Group Delay, and "
-                     "roughens Phase Cloud."},
-    {"sculptAmpWeight", "In Group Delay, lets a peak's loudness rather than its pitch decide how far it moves; in "
-                        "Spectral Echo, louder echoes."},
-    {"sculptPos", "Moves where in the loop the sculpture plays from, all the way round."},
-    {"freeze", "Holds the input's spectrum still, so Transport and Cascade keep morphing the last moment played."},
-    {"sculptSync", "Loops the sculpture in time with the host's bars; off, it loops on its own clock."},
-    {"motion", "Scales how far all six modulators move their destinations, from still to their full depth."},
-    {"subSplit",
-     "Sets where Sub Shield splits, from 40 to 200 Hz: below it the sound stays mono and skips the engines."},
-    {"transientBypass",
-     "Lets up to this much of each detected hit pass around the engine untouched, so drums stay sharp."},
-    {"transientSens", "Lowers the threshold for what counts as a hit, so Trans Bypass catches softer ones."},
-    {"filterHz", "Sets the cutoff of the filter on Continuum's sound, after the engine and before Width and Mix."},
-    {"filterRes", "Raises the filter's peak at its cutoff, from none to a narrow ring."},
-    {"toneTilt",
-     "Leans Continuum's sound around 1 kHz: positive lifts the highs and dips the lows, each by half the amount."},
-    {"width", "Scales the width of Continuum's sound above the sub: 0% is mono, 100% as it is, 200% twice the side."},
+    {"morph", "Moves each partial from its own pitch toward its target: at 0 nothing moves, at 100% every partial "
+              "lands on a tone."},
+    {"glide", "Sets how long a partial takes to travel 63% of the way to a new target, so it slides into the "
+              "harmony; at 0 it jumps."},
+    {"reach",
+     "Sets how far, in semitones, a target tone pulls the partials near it; one with no tone within 3.5 Reaches "
+     "stays put."},
+    {"focus", "Sets how far a peak must stand above the spectrum around it, from 7 to 24 dB, to count as a partial and "
+              "move."},
+    {"shift", "Moves every partial up or down by up to two octaves after Morph, leaving what is not a partial in "
+              "place."},
+    {"stretch", "Spreads the partials' pitches away from the root, or draws them toward it, by up to half the "
+                "distance again in octaves."},
+    {"formant", "Keeps the input's spectral envelope as the partials move, so a voice keeps its vowels instead of "
+                "following the pitch."},
+    {"detune", "Plays the moved partials up to 50 cents sharp on the left and as many flat on the right."},
+    {"target", "Chooses what the partials move toward: notes you pick or play, one note's harmonic series, or the "
+               "sidechain's partials."},
+    {"root", "Sets the key of a Notes target and the fundamental of a Harmonics target."},
+    {"notes", "Picks the chord or scale whose notes, in every octave, the partials move toward."},
+    {"octave", "Sets the octave of the Harmonics fundamental, from C1 (33 Hz) to C5 (523 Hz)."},
+    {"odd", "Fades the even harmonics out of a Harmonics target, so the partials gather on the odd ones for a "
+            "hollow colour."},
+    {"follow",
+     "Lets held MIDI notes set the target (for Harmonics, the lowest note); the last chord stays after you let "
+     "go."},
+    {"hold", "Freezes the partials and keeps them sounding, still moved by Morph and Shift, while the rest plays on "
+             "live."},
+    {"texture", "Sets how much of what is not a partial (noise, breath, the hits of drums) is kept, from none to "
+                "all of it."},
+    {"echo", "Sends the moved sound into the echo; turned down, the repeats already going ring out."},
+    {"echoTime", "Sets the time between repeats in note values at the host's tempo, from one analysis window (about 85 "
+                 "ms) to 4 s."},
+    {"feedback", "Sets how much of each repeat comes round again, up to 90%."},
+    {"resolve", "Moves each repeat further toward the target and fades its non-partial sound faster, so the echoes "
+                "settle."},
+    {"climb", "Shifts each repeat by this many semitones, so the echoes climb or fall."},
+    {"echoTilt", "Darkens each repeat (negative) or thins it (positive) by this many dB from 100 Hz to 10 kHz; no "
+                 "pass gets louder."},
+    {"pingPong", "Bounces the repeats from left to right and back; at 0 they keep the input's stereo."},
+    {"duck", "Turns the echoes down by up to 20 dB while the input plays, so they fill the gaps."},
+    {"guard", "Leaves everything below Guard Below where it is, so the kick and bass stay put and the echoes keep "
+              "out of the low end."},
+    {"guardHz", "Sets the frequency below which Low Guard leaves the sound untouched."},
+    {"tilt", "Darkens or brightens the wet sound around a 1 kHz pivot."},
+    {"width", "Narrows the wet sound to mono at 0 or doubles its side at 200%."},
+    {"mix", "Blends the input with the moved sound; at 0 the input passes untouched, aligned to the sample."},
+    {"outputGain", "Sets the level after the mix, before the limiter."},
+    {"limit", "Turns on the true-peak limiter at the end, which holds the output under Ceiling."},
     {"ceiling", "Sets the highest true peak the limiter lets out."},
-    {"engineMode", "Picks the engine: Transport morphs toward a target, Corpus convolves, Sculpt reshapes a capture, "
-                   "Cascade runs both."},
-    {"targetSource",
-     "Picks what Transport moves toward: a built-in sound, the sidechain, a held spectrum or the sculpture."},
-    {"targetBank", "Picks the built-in sound Transport moves toward, pitched to the last MIDI note."},
-    {"corpusWorld", "Picks the set of impulses Corpus convolves with; a loaded file takes its place."},
-    {"sculptMode", "Picks how Sculpt reshapes the phrase: moving frequencies in time, folding or reversing it, echoes, "
-                   "or scattered phase."},
-    {"filterMode", "Picks the filter's response: low-pass, band-pass, high-pass or notch."},
-    {"subShield", "Keeps everything below Mono Below mono and out of the engines, with the dry phase-matched so Mix "
-                  "keeps the lows."},
-    {"limit", "Holds the output under Ceiling with a look-ahead true-peak limiter; off, nothing limits the peaks."},
-    {"captureBars", "Sets how much Capture records for Sculpt: the last 1, 2 or 4 bars at the host's tempo."},
-    {"quality",
-     "Sets the frame size of Transport and Corpus: 2048 points resolves pitch finer, 1024 has about half the latency."},
-    {"auditionLoop",
-     "Plays a built-in loop at the host's tempo into the input, so presets sound with nothing on the track."},
+    {"motion", "Scales every Motion modulator's depth at once."},
+    {"audition", "Plays a built-in loop (bass, break, pad or arp) in place of the input, so a preset can be heard "
+                 "without a track."},
+    {"mod{n}Speed", "Reads the modulator's cycle faster or slower in musical steps, from a quarter to four times."},
     {"mod{n}On", "Starts or stops the modulator; stopped, it sends nothing to its routes."},
-    {"mod{n}Mode", "Chooses its clock: the host's timeline, a restart on each MIDI note, a one-shot envelope, or Hz, "
-                   "free or restarted."},
     {"mod{n}Rate",
      "Sets one cycle's length in note values, from 32 bars to a 1/32, in every mode but Free and Free R."},
-    {"mod{n}Feel", "Plays the length straight, dotted (half as long again) or as a triplet (two thirds as long)."},
-    {"mod{n}Speed", "Reads the modulator's cycle faster or slower in musical steps, from a quarter to four times."},
-    {"mod{n}Swing", "Delays every second sixteenth in Sync and Retrig: 50% plays straight, 75% the most."},
     {"mod{n}Phase", "Sets where in its cycle the modulator starts."},
     {"mod{n}Depth", "Sets how far the modulator moves its destinations, before Motion scales it."},
-    {"mod{n}Shape", "Picks the modulator's wave: classic shapes, eight random steps, a drawn curve, a smooth random "
-                    "drift or an ADSR."},
-    {"mod{n}Hz", "Sets the cycles per second in Free and Free R, from 0.01 to 20."},
-    {"mod{n}Sustain", "Sets where an Envelope-mode shape holds while the note is held."},
-    {"mod{n}Loop", "Repeats an Envelope-mode shape up to its sustain point while the note is held."},
+    {"mod{n}Shape",
+     "Picks the modulator's wave: classic shapes, eight random steps, a drawn curve, a smooth random drift or an "
+     "ADSR."},
     {"mod{n}Follow", "Plays another modulator's shape, at Ratio, in place of this one's own."},
     {"mod{n}Ratio",
      "Sets how fast a following modulator runs against the one it follows, from a quarter to four times."},
+    {"mod{n}Mode", "Chooses its clock: the host's timeline, a restart on each MIDI note, a one-shot envelope, or Hz, "
+                   "free or restarted."},
+    {"mod{n}Hz", "Sets the cycles per second in Free and Free R, from 0.05 to 20."},
+    {"mod{n}Sustain", "Sets where an Envelope-mode shape holds while the note is held."},
+    {"mod{n}Loop", "Repeats an Envelope-mode shape up to its sustain point while the note is held."},
+    {"mod{n}Feel", "Plays the length straight, dotted (half as long again) or as a triplet (two thirds as long)."},
+    {"mod{n}Swing",
+     "Delays every second sixteenth in Sync and Retrig: 50% and below plays straight, 75% and up the most."},
 }};
 
 } // namespace cn

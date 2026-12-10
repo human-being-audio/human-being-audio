@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "Exporter.h"
-#include "Matrix.h"
 #include "cn/params.h"
 #include "Presets.h"
-#include "SculptStore.h"
+#include "RouteStore.h"
 #include "cn/engine.h"
+#include "cn/ui/model.h"
 
 #include <hba/core/history.h>
 #include <hba/dsp/control.h>
@@ -17,25 +16,25 @@
 #include <hba/host/midi_expression.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/parameters.h>
-#include <hba/host/peak_meter.h>
+#include <hba/host/stereo_analysis_channel.h>
 #include <hba/host/studio_processor.h>
-#include <hba/host/telemetry_channel.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
-#include <atomic>
 #include <string>
+#include <vector>
 
 namespace cn {
 
-class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>,
-                              private juce::AudioProcessorValueTreeState::Listener,
-                              private juce::Timer {
+using Analysis = hba::host::StereoAnalysisChannel<ui::Visuals, hba::host::SpectrumOf::output>;
+
+class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor> {
   public:
     PluginProcessor();
     ~PluginProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void reset() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
@@ -47,21 +46,12 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void setStateInformation(const void* data, int size) override;
     hba::host::MidiLearn& midiLearn() override { return learn_; }
 
-    double currentSampleRate() const noexcept { return sampleRate_.load(std::memory_order_relaxed); }
-    double currentBpm() const noexcept { return lastBpm_.load(std::memory_order_relaxed); }
     Params currentParams() const noexcept { return values_.snapshot(); }
 
-    void triggerCaptureSculpt();
-    void triggerCaptureB() noexcept { engine_.triggerCaptureB(); }
-    bool loadAudioFile(const juce::File& file);
-    void clearUserAudio();
-    TelemetrySnapshot readTelemetry() const { return telemetry_.read(); }
-    void consumeMeterPeaks(float& peakL, float& peakR, float& grDb) noexcept {
-        peakL = std::max(peakL, meterPeakL_.takePeak());
-        peakR = std::max(peakR, meterPeakR_.takePeak());
-        grDb = std::max(grDb, meterGrDb_.takePeak());
-    }
-    bool hasLiveTelemetry() const noexcept { return liveTelemetry_.load(std::memory_order_acquire); }
+    ModRoutes routes() const { return modulation.routes(); }
+    void setRoutes(const ModRoutes& routes) { modulation.setRoutes(routes); }
+    MacroNames macroNames() const { return modulation.macroNames(); }
+    void setMacroNames(const MacroNames& names) { modulation.setMacroNames(names); }
 
     struct HistorySnapshot {
         std::array<float, kParamCount> params{};
@@ -73,73 +63,31 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
         bool operator==(const HistorySnapshot&) const = default;
     };
 
-    // Declaration order guarantees engine_ outlives sculptStore & exporter (worker threads stop before engine_).
     juce::AudioProcessorValueTreeState state;
+    CurveStore curves;
+    RouteStore modulation;
+    Presets presets;
+    hba::host::HostPrograms programs{*this, presets};
+    Analysis analysis;
+    hba::core::History<HistorySnapshot> history;
     hba::host::CpuLoad cpuLoad;
 
   private:
-    hba::host::ParameterSnapshotter<Params, decltype(kParams)> values_;
-    Engine engine_;
-    std::atomic<double> sampleRate_{48000.0};
-    std::atomic<double> lastBpm_{172.0};
-    std::atomic<bool> liveTelemetry_{false};
-    hba::host::PeakSinceLastRead meterPeakL_, meterPeakR_, meterGrDb_;
-    hba::host::TelemetryChannel<TelemetrySnapshot> telemetry_;
-
-  public:
-    CurveStore curves;
-    Matrix matrix;
-    SculptStore sculptStore;
-    Presets presets;
-    hba::host::HostPrograms programs{*this, presets, [this] { exporter.invalidate(); }};
-    Exporter exporter;
-    hba::core::History<HistorySnapshot> history;
-
-    // The message-thread work the 30 Hz timer does: re-prepare, finish a state restore, re-render the sculpture
-    // when its bake settings move. Hosts without a message loop (and tests) call it directly.
-    void servicePendingTasks();
-
-  private:
-    static constexpr int kMaxSubBlock = 128;
-
-    // The capture the sculpture was made from, kept in state so a session can bring it back: a live capture's WAV,
-    // or the AuditionLoop of the built-in stem, which is rendered again (-1 when the capture is a file).
-    struct CaptureRef {
-        juce::String path;
-        juce::String name;
-        double bpm = 172.0;
-        int bars = 2;
-        int stem = -1;
-    };
-    static CaptureRef captureRefIn(const juce::ValueTree& tree);
-    void rememberCapture(const CaptureRef& capture);
-    void forgetCapture();
-    bool restoreCapture(const CaptureRef& capture);
-
-    void parameterChanged(const juce::String& id, float value) override;
-    void timerCallback() override;
-    SculptBake currentBake() const { return sculptBakeAtMacros(values_.snapshot(), matrix.routes()); }
-    void prepareEngine(bool rebuildUserAudio = true);
-    Transport readTransport(int numSamples);
+    void prepareEngine();
+    Transport readTransport() const;
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
-    hba::host::MidiExpressionParser midiParser_{2.0f};
-    int blockSize_ = 512;
-    double standalonePpq_ = 0.0;
-    ModCurves audioCurves_ = defaultModCurves();
-    ModRoutes audioRoutes_ = defaultRoutes();
+    hba::host::ParameterSnapshotter<Params, decltype(kParams)> values_;
+    Engine engine_;
     hba::host::StereoDryDelay dryDelay_;
     hba::host::MonoInputWidener widener_;
-    std::array<float, kMaxSubBlock> monoScratchR_{};
-    std::atomic<bool> pendingPrepare_{false};
-    std::atomic<bool> pendingStateRestore_{false};
-    SculptBake lastBake_{}; // message thread: the settings of the last sculpture asked for
-    std::atomic<bool> suppressParamPrepare_{false};
-    juce::CriticalSection restoreLock_;
-    juce::String pendingUserAudioPath_;
-    CaptureRef pendingCapture_;
-    bool pendingClearUserAudio_ = false;
-    bool wasBypassed_ = false;
+    hba::host::MidiExpressionParser midiParser_{2.0f};
+    double sampleRate_ = 48000.0;
+    int blockSize_ = 512;
+    std::vector<float> monoScratchR_;
+    std::vector<float> inScratchL_, inScratchR_;
+    ModCurves audioCurves_ = defaultModCurves();
+    ModRoutes audioRoutes_ = defaultRoutes();
 
     // After `state`, whose parameters it moves.
     hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc}};

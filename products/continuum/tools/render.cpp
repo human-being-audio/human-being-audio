@@ -47,12 +47,23 @@ bool readWavFile(const std::string& path, std::vector<float>& left, std::vector<
 
 cn::AuditionLoop parseAudition(const std::string& name) {
     if (name == "break" || name == "drum" || name == "drums")
-        return cn::AuditionLoop::drumBreak;
-    if (name == "choir" || name == "pad")
-        return cn::AuditionLoop::choirPad;
-    if (name == "pluck" || name == "arp")
-        return cn::AuditionLoop::pluckArp;
-    return cn::AuditionLoop::neuroBass;
+        return cn::AuditionLoop::breakbeat;
+    if (name == "pad")
+        return cn::AuditionLoop::pad;
+    if (name == "arp" || name == "pluck")
+        return cn::AuditionLoop::arp;
+    return cn::AuditionLoop::bass;
+}
+
+// "48,52,55": notes held from the start to the end of the render.
+std::vector<int> parseNotes(const std::string& text) {
+    std::vector<int> notes;
+    std::stringstream ss(text);
+    std::string item;
+    while (std::getline(ss, item, ','))
+        if (!item.empty())
+            notes.push_back(std::atoi(item.c_str()));
+    return notes;
 }
 
 } // namespace
@@ -69,6 +80,8 @@ int main(int argc, char** argv) {
     int bars = 2;
     bool dryOnly = false;
     bool printMetrics = false;
+    std::string notesText;
+    double tailSeconds = 0.0;
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -102,6 +115,12 @@ int main(int argc, char** argv) {
             std::string v;
             if (next(v))
                 bars = std::atoi(v.c_str());
+        } else if (arg == "--notes") {
+            next(notesText);
+        } else if (arg == "--tail") {
+            std::string v;
+            if (next(v))
+                tailSeconds = std::strtod(v.c_str(), nullptr);
         } else if (arg == "--dry") {
             dryOnly = true;
         } else if (arg == "--metrics") {
@@ -112,9 +131,9 @@ int main(int argc, char** argv) {
     }
 
     if (outPath.empty()) {
-        std::cerr << "Usage: cn-render [--preset file.json] [--audition bass|break|choir|pluck] "
-                     "[--in file.wav] [--sidechain file.wav] [--bars 2] [--bpm 172] [--sr 48000] "
-                     "[--dry] [--metrics] --out output.wav\n";
+        std::cerr << "Usage: cn-render [--preset file.json] [--audition bass|break|pad|arp] "
+                     "[--in file.wav] [--sidechain file.wav] [--notes 48,52,55] [--bars 2] [--tail 0] [--bpm 172] "
+                     "[--sr 48000] [--dry] [--metrics] --out output.wav\n";
         return 1;
     }
 
@@ -156,20 +175,25 @@ int main(int argc, char** argv) {
     }
 
     const auto audition = parseAudition(auditionName);
+    const int total = std::max(512, static_cast<int>(std::lround(bars * 4.0 * (60.0 / bpm) * sampleRate)));
     std::vector<float> outL, outR;
+    if (inL.empty())
+        cn::Engine::renderAuditionStem(audition, sampleRate, bpm, total, inL, inR);
+    inL.resize(static_cast<std::size_t>(total), 0.0f);
+    inR.resize(static_cast<std::size_t>(total), 0.0f);
 
     if (dryOnly) {
-        const int total = std::max(512, static_cast<int>(std::lround(bars * 4.0 * (60.0 / bpm) * sampleRate)));
-        cn::Engine::renderAuditionStem(audition, sampleRate, bpm, total, outL, outR);
+        outL = inL;
+        outR = inR;
     } else {
-        if (!cn::Engine::renderOffline(preset.params, preset.routes, preset.curves, sampleRate, bpm, bars,
-                                       inL.empty() ? nullptr : inL.data(), inR.empty() ? nullptr : inR.data(),
-                                       static_cast<int>(inL.size()), scL.empty() ? nullptr : scL.data(),
-                                       scR.empty() ? nullptr : scR.data(), static_cast<int>(scL.size()), nullptr,
-                                       nullptr, outL, outR, audition)) {
-            std::cerr << "Render failed\n";
-            return 1;
-        }
+        std::vector<cn::RenderNote> notes;
+        for (const int note : parseNotes(notesText))
+            notes.push_back({note, 0, total});
+        auto params = preset.params;
+        params[cn::ParamId::audition] = 0.0f;
+        cn::renderOffline(params, preset.routes, preset.curves, sampleRate, bpm, inL, inR, scL.empty() ? nullptr : &scL,
+                          scR.empty() ? nullptr : &scR, notes,
+                          static_cast<int>(std::lround(std::max(tailSeconds, 0.0) * sampleRate)), outL, outR);
     }
 
     std::vector<float> interleaved(outL.size() * 2);

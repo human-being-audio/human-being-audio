@@ -251,11 +251,19 @@
     "categories": [
       {
         "category": "Bass Music",
-        "presets": ["Bass 140", "Grime", "Riddim"]
+        "presets": [
+          "Bass 140",
+          "Grime",
+          "Riddim"
+        ]
       },
       {
         "category": "Breaks",
-        "presets": ["Breaks", "Broken Beat", "Nu Skool Breaks"]
+        "presets": [
+          "Breaks",
+          "Broken Beat",
+          "Nu Skool Breaks"
+        ]
       },
       {
         "category": "Club",
@@ -291,7 +299,12 @@
       },
       {
         "category": "Halftime",
-        "presets": ["Half-Step", "Halftime", "Halftime Dub", "Halftime Swing"]
+        "presets": [
+          "Half-Step",
+          "Halftime",
+          "Halftime Dub",
+          "Halftime Swing"
+        ]
       },
       {
         "category": "Jungle",
@@ -674,7 +687,11 @@
       },
       {
         "category": "Utility",
-        "presets": ["Chord Glue", "Init", "Light Ring"]
+        "presets": [
+          "Chord Glue",
+          "Init",
+          "Light Ring"
+        ]
       },
       {
         "category": "Vocode",
@@ -697,27 +714,42 @@
     "categories": [
       {
         "category": "Afro House",
-        "presets": ["Copper Sunrise", "Red Earth Ritual"]
+        "presets": [
+          "Copper Sunrise",
+          "Red Earth Ritual"
+        ]
       },
       {
         "category": "Ambient",
-        "presets": ["Glacier Hymn"]
+        "presets": [
+          "Glacier Hymn"
+        ]
       },
       {
         "category": "City Pop",
-        "presets": ["Harbor Lights"]
+        "presets": [
+          "Harbor Lights"
+        ]
       },
       {
         "category": "Deep House",
-        "presets": ["Basement Glow", "Indigo Hours"]
+        "presets": [
+          "Basement Glow",
+          "Indigo Hours"
+        ]
       },
       {
         "category": "DnB",
-        "presets": ["Obsidian Drop", "Quartz Roller"]
+        "presets": [
+          "Obsidian Drop",
+          "Quartz Roller"
+        ]
       },
       {
         "category": "Drill",
-        "presets": ["Concrete Minor"]
+        "presets": [
+          "Concrete Minor"
+        ]
       },
       {
         "category": "Essentials",
@@ -742,19 +774,31 @@
       },
       {
         "category": "Garage",
-        "presets": ["Neon Pivot", "Velvet Rewind"]
+        "presets": [
+          "Neon Pivot",
+          "Velvet Rewind"
+        ]
       },
       {
         "category": "House",
-        "presets": ["Mirrorball Circle", "Sunday Hands"]
+        "presets": [
+          "Mirrorball Circle",
+          "Sunday Hands"
+        ]
       },
       {
         "category": "Liquid",
-        "presets": ["Rain on Glass", "Soft Focus"]
+        "presets": [
+          "Rain on Glass",
+          "Soft Focus"
+        ]
       },
       {
         "category": "Lo-fi",
-        "presets": ["Dusty Ninths", "Tape Weather"]
+        "presets": [
+          "Dusty Ninths",
+          "Tape Weather"
+        ]
       },
       {
         "category": "Long Bridges",
@@ -767,19 +811,30 @@
       },
       {
         "category": "Neo-soul",
-        "presets": ["Honey Turnaround", "Lavender Detour"]
+        "presets": [
+          "Honey Turnaround",
+          "Lavender Detour"
+        ]
       },
       {
         "category": "Pop",
-        "presets": ["Glass Parade", "Golden Lift"]
+        "presets": [
+          "Glass Parade",
+          "Golden Lift"
+        ]
       },
       {
         "category": "Techno",
-        "presets": ["Dub Pressure"]
+        "presets": [
+          "Dub Pressure"
+        ]
       },
       {
         "category": "Trance",
-        "presets": ["Gated Horizon", "Pole Star"]
+        "presets": [
+          "Gated Horizon",
+          "Pole Star"
+        ]
       }
     ],
     "kind": "songs",
@@ -802,7 +857,11 @@
       },
       {
         "category": "Keys",
-        "presets": ["Lo-Fi Bit Organ", "Sine Fold Keys", "WavePWM Brass Poly"]
+        "presets": [
+          "Lo-Fi Bit Organ",
+          "Sine Fold Keys",
+          "WavePWM Brass Poly"
+        ]
       },
       {
         "category": "Leads",
@@ -907,64 +966,80 @@
   "continuum": {
     "categories": [
       {
-        "category": "Cascade",
+        "category": "Colour",
         "presets": [
-          "Crystal Grain Hyperdrive",
-          "Glass Metal Alchemy",
-          "Gong Cavern Monolith",
-          "Group Delay Reese Portal",
-          "Neuro Spring Reactor",
-          "Palindrome Choir Cascade",
-          "Self Ghost Cathedral",
-          "Vocal Wood Talking Box"
+          "Partial Chorus",
+          "Spectral Squeeze",
+          "Stretched Bell",
+          "Tidal Rise",
+          "Tonal Skeleton",
+          "Upper Partials",
+          "Vowel Keeper"
         ]
       },
       {
-        "category": "Corpus",
+        "category": "Echo",
         "presets": [
-          "Cathedral Stone Cavern",
-          "Choral Chamber Body",
-          "Dub Spring Manifold",
-          "Industrial Foley Skin",
-          "Marimba Wood Resonator",
-          "Metallic Plate Tracker",
-          "Micro Grain Shimmer",
-          "Shattered Crystal Room",
-          "Tight Foley Enhancer"
+          "Chord Echo",
+          "Dark Steps",
+          "Falling Fifths",
+          "Fourth Stairs",
+          "Octave Ladder",
+          "Ping Resolve",
+          "Resolving Dub",
+          "Triplet Bloom"
         ]
       },
       {
-        "category": "Sculpt",
+        "category": "Glide",
         "presets": [
-          "Endless Phase Cloud",
-          "Frozen Vapor Horizon",
-          "Group Delay Prism",
-          "Palindromic Break Mirror",
-          "Peak Reorder Glitch",
-          "Reverse Conjugate Sweep",
-          "Sixteenth Time Ripple",
-          "Slow Gravity Melt",
-          "Spectral Echo Chamber"
+          "Bend Into Key",
+          "Liquid Fifths",
+          "Lydian Float",
+          "Mixolydian Sway",
+          "Octave Fold",
+          "Slow Gravity",
+          "Sus Drift"
         ]
       },
       {
-        "category": "Transport",
+        "category": "Harmonics",
         "presets": [
-          "Bronze Gong Glide",
-          "Crystal Bell Ascension",
-          "Drawbar Harmonic Lock",
-          "Geodesic Choir",
-          "Liquid Brass Halo",
-          "Neuro Growl Reformer",
-          "Sidechain Bridge",
-          "Subharmonic Anchor",
-          "Tape Swarm Drift",
-          "Velvet Formant Morph"
+          "Bright Series",
+          "Harmonic Lens",
+          "Hollow Reed",
+          "Odd Pulse",
+          "Overtone Drone"
+        ]
+      },
+      {
+        "category": "Init",
+        "presets": [
+          "Init"
+        ]
+      },
+      {
+        "category": "Sidechain",
+        "presets": [
+          "Borrowed Chord",
+          "Cross Glide"
+        ]
+      },
+      {
+        "category": "Tune",
+        "presets": [
+          "Chord Snap",
+          "Dorian Low End",
+          "Key Lock",
+          "Phrygian Edge",
+          "Soft Correct",
+          "Tuned Break",
+          "Whole Tone Tilt"
         ]
       }
     ],
     "kind": "presets",
-    "total": 36
+    "total": 37
   },
   "bench": {
     "categories": [
@@ -1114,23 +1189,44 @@
     "categories": [
       {
         "category": "Character",
-        "presets": ["Hot Ladder", "Rust Howl", "Worn Tape"]
+        "presets": [
+          "Hot Ladder",
+          "Rust Howl",
+          "Worn Tape"
+        ]
       },
       {
         "category": "Comb",
-        "presets": ["Hollow Reed", "Jet Stream", "Ping Chime", "Tuned Pipe"]
+        "presets": [
+          "Hollow Reed",
+          "Jet Stream",
+          "Ping Chime",
+          "Tuned Pipe"
+        ]
       },
       {
         "category": "Follower",
-        "presets": ["Kick Duck", "Quack Pedal", "Snap Filter", "Touch Acid"]
+        "presets": [
+          "Kick Duck",
+          "Quack Pedal",
+          "Snap Filter",
+          "Touch Acid"
+        ]
       },
       {
         "category": "Init",
-        "presets": ["Init"]
+        "presets": [
+          "Init"
+        ]
       },
       {
         "category": "Phase",
-        "presets": ["Barber Drift", "Detune Field", "Phase Bloom", "Twin Notch"]
+        "presets": [
+          "Barber Drift",
+          "Detune Field",
+          "Phase Bloom",
+          "Twin Notch"
+        ]
       },
       {
         "category": "Rhythmic",
@@ -1144,15 +1240,30 @@
       },
       {
         "category": "Stereo",
-        "presets": ["Centre Drive", "Halo Sides", "Side Lift", "Split Decks"]
+        "presets": [
+          "Centre Drive",
+          "Halo Sides",
+          "Side Lift",
+          "Split Decks"
+        ]
       },
       {
         "category": "Sweeps",
-        "presets": ["Booth Sweep", "Glass Riser", "Radio Dial", "Slow Tide"]
+        "presets": [
+          "Booth Sweep",
+          "Glass Riser",
+          "Radio Dial",
+          "Slow Tide"
+        ]
       },
       {
         "category": "Vowel",
-        "presets": ["Jaw Talk", "Loud Mouth", "Sung Note", "Twin Choir"]
+        "presets": [
+          "Jaw Talk",
+          "Loud Mouth",
+          "Sung Note",
+          "Twin Choir"
+        ]
       }
     ],
     "kind": "presets",
@@ -1198,7 +1309,9 @@
       },
       {
         "category": "Init",
-        "presets": ["Init"]
+        "presets": [
+          "Init"
+        ]
       },
       {
         "category": "Shimmer",
@@ -1264,7 +1377,9 @@
       },
       {
         "category": "Init",
-        "presets": ["Init"]
+        "presets": [
+          "Init"
+        ]
       },
       {
         "category": "Lo-Fi & Drift",
@@ -1354,7 +1469,9 @@
       },
       {
         "category": "Init",
-        "presets": ["Init"]
+        "presets": [
+          "Init"
+        ]
       },
       {
         "category": "Master",
@@ -1432,7 +1549,9 @@
       },
       {
         "category": "Init",
-        "presets": ["Init"]
+        "presets": [
+          "Init"
+        ]
       },
       {
         "category": "Phonk",
@@ -1516,7 +1635,9 @@
       },
       {
         "category": "Init",
-        "presets": ["Init"]
+        "presets": [
+          "Init"
+        ]
       },
       {
         "category": "Wave",
@@ -1563,7 +1684,9 @@
       },
       {
         "category": "Init",
-        "presets": ["Init"]
+        "presets": [
+          "Init"
+        ]
       },
       {
         "category": "Keys",
@@ -1638,7 +1761,10 @@
     "categories": [
       {
         "category": "Dreamwave",
-        "presets": ["Slow Orbit Halo", "Velvet Vortex Cloud"]
+        "presets": [
+          "Slow Orbit Halo",
+          "Velvet Vortex Cloud"
+        ]
       },
       {
         "category": "Hip-Hop",
@@ -1662,7 +1788,9 @@
       },
       {
         "category": "Init",
-        "presets": ["Init"]
+        "presets": [
+          "Init"
+        ]
       },
       {
         "category": "Jungle",

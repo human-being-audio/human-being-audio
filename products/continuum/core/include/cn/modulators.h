@@ -1,36 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Continuum's six Motion modulators, as the studio's shared Motion reads them (hba/core/motion.h).
 #pragma once
 
-#include "cn/curve.h"
 #include "cn/modulation.h"
 #include "cn/params.h"
 
 #include <hba/core/motion.h>
+#include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
 
 #include <array>
 
 namespace cn {
 
-using hba::dsp::LaneClock;
-
-inline double modShapeValue(ModShape shape, double phase, int mod) noexcept HBA_NONBLOCKING {
-    if (shape == ModShape::drift)
-        return hba::dsp::laneDrift(phase, mod, 0);
-    return hba::dsp::laneWaveform(shape, phase, mod);
-}
-
+using Curve = hba::dsp::Curve;
 using ModCurves = std::array<Curve, kModCount>;
 
 inline ModCurves defaultModCurves() noexcept {
-    ModCurves curves;
-    curves.fill(curves::sine());
-    return curves;
+    ModCurves c{};
+    for (auto& curve : c)
+        curve = hba::dsp::curves::sine();
+    return c;
 }
 
 struct Motion {
-    using Matrix = ModMatrix;
+    using Matrix = cn::Matrix;
     static constexpr int count = kModCount;
     static constexpr auto& rates = kModRateQuarters;
     static constexpr ParamId scale = ParamId::motion;
@@ -46,6 +39,12 @@ inline ModConfigs modConfigs(const Params& params) noexcept HBA_NONBLOCKING {
 
 inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept HBA_NONBLOCKING {
     return hba::core::modTime<Motion>(params, mod);
+}
+
+inline ModConfigs runModulators(const Params& params, const ModRoutes& routes, const ModCurves& curves,
+                                const hba::dsp::LaneClock& clock, ModSourceValues& sources,
+                                double& motion) noexcept HBA_NONBLOCKING {
+    return hba::core::runModulators<Motion>(params, routes, curves, clock, sources, motion);
 }
 
 } // namespace cn

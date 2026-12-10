@@ -45,7 +45,7 @@
   },
   "continuum": {
     "morph": 0.73,
-    "brightness": 0.62
+    "echo": 0.62
   },
   "bench": {
     "split_focus": 0.72,

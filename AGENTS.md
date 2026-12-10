@@ -21,7 +21,7 @@
   - `prism-vein` — Chord resonator & spectral colour FX: Lattice, Comb, Vocoder & Freeze engines over a mono sub, with Bark auto-tame (JUCE 9 + Visage 1.0)
   - `ligature` — Chord, bass, arp, melody & harmonic bridge generator (JUCE 9 + Visage 1.0)
   - `valence` — Dual-filter saw-stack & wavetable polyphonic synthesizer with inter-filter ADAA2 saturation (JUCE 9 + Visage 1.0)
-  - `continuum` — Optimal-transport spectral geodesics, corpus convolution & giant-FFT time-sculpture FX (JUCE 9 + Visage 1.0)
+  - `continuum` — Phase-locked partial mover: every partial glides into the harmony you choose, with echoes that resolve into it (JUCE 9 + Visage 1.0)
   - `bench` — Phase-coherent 3-way STN & multiband modular FX workstation with drawable Poly-ADAA2 LUTs (JUCE 9 + Visage 1.0)
   - `conduit` — Cross-track acoustic force-field stereo FX with 24-band Bark carving, stereo-azimuth spectral parting, 0° kick-sub phase lock & lock-free Peer Field Bus
   - `diptych` — Dual filter: any two of the shared filter models in series, parallel, left/right or mid/side, with the modulation matrix (JUCE 9 + Visage 1.0)

@@ -1,370 +1,249 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "PluginEditor.h"
+// What the shared host suite (hba_program_tests) does not cover: Continuum's own bank, state, expression and tail.
 #include "PluginModel.h"
 #include "PluginProcessor.h"
-#include <memory>
+#include "cn/dsp_law.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <hba/core/wav.h>
 #include <hba/host/effect_bus_probe.h>
 
-#include <juce_events/juce_events.h>
-
+#include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <filesystem>
-#include <fstream>
-#include <limits>
-#include <sstream>
+#include <memory>
+#include <numbers>
+#include <string>
+#include <utility>
 #include <vector>
 
 using namespace cn;
 
-TEST_CASE("JUCE host parameter contract: 48 automatable, macros named, host typed values work", "[plugin]") {
-    juce::ScopedJuceInitialiser_GUI init;
-    PluginProcessor proc;
-
-    const auto& params = proc.getParameters();
-    REQUIRE(params.size() == static_cast<int>(kParamCount));
-
-    int automatable = 0;
-    for (int i = 0; i < params.size(); ++i)
-        if (params[i]->isAutomatable())
-            ++automatable;
-    CHECK(automatable == 48);
-    CHECK(automatable % 8 == 0);
-
-    for (int m = 0; m < kMacroCount; ++m) {
-        CHECK(params[m]->getName(32).startsWith("Macro"));
-    }
-
-    // Host typed value parsing via JUCE AudioParameterFloatAttributes::withValueFromStringFunction
-    auto* filt = proc.state.getParameter("filterHz");
-    REQUIRE(filt != nullptr);
-    const float norm2400 = filt->getValueForText("2.4k");
-    CHECK(filt->convertFrom0to1(norm2400) == Catch::Approx(2400.0f).margin(5.0f));
+namespace {
+std::unique_ptr<PluginProcessor> prepared(int block = 256) {
+    auto proc = std::make_unique<PluginProcessor>();
+    proc->prepareToPlay(48000.0, block);
+    return proc;
 }
 
-TEST_CASE("PluginProcessor processes stereo + sidechain, saves/restores state, and reports exact latency", "[plugin]") {
-    juce::ScopedJuceInitialiser_GUI init;
-    PluginProcessor proc;
-
-    // Stereo main + stereo sidechain supported
-    juce::AudioProcessor::BusesLayout layout;
-    layout.inputBuses.add(juce::AudioChannelSet::stereo());
-    layout.inputBuses.add(juce::AudioChannelSet::stereo());
-    layout.outputBuses.add(juce::AudioChannelSet::stereo());
-    CHECK(proc.isBusesLayoutSupported(layout));
-
-    proc.prepareToPlay(48000.0, 256);
-    CHECK(proc.getLatencySamples() > 1000);
-
-    PluginModel model(proc);
-    model.begin(ParamId::morph);
-    model.set(ParamId::morph, 0.88f);
-    model.end(ParamId::morph);
-    model.begin(ParamId::transportShift);
-    model.set(ParamId::transportShift, -7.0f);
-    model.end(ParamId::transportShift);
-
-    juce::MemoryBlock stateBlock;
-    proc.getStateInformation(stateBlock);
-    REQUIRE(stateBlock.getSize() > 32);
-
-    PluginProcessor restored;
-    restored.prepareToPlay(48000.0, 256);
-    restored.setStateInformation(stateBlock.getData(), static_cast<int>(stateBlock.getSize()));
-    PluginModel restoredModel(restored);
-    CHECK(restoredModel.get(ParamId::morph) == Catch::Approx(0.88f).margin(1e-3f));
-    CHECK(restoredModel.get(ParamId::transportShift) == Catch::Approx(-7.0f).margin(1e-2f));
-
-    juce::AudioBuffer<float> buf(2, 256);
-    buf.clear();
-    for (int i = 0; i < 256; ++i) {
-        buf.setSample(0, i, 0.25f * std::sin(0.05f * static_cast<float>(i)));
-        buf.setSample(1, i, 0.25f * std::cos(0.05f * static_cast<float>(i)));
-    }
-    juce::MidiBuffer midi;
-    proc.processBlock(buf, midi);
-    for (int i = 0; i < 256; ++i) {
-        CHECK(std::isfinite(buf.getSample(0, i)));
-        CHECK(std::isfinite(buf.getSample(1, i)));
-    }
-
-    CHECK(model.canUndo());
-    model.undo();
-    CHECK(model.get(ParamId::transportShift) == Catch::Approx(0.0f).margin(1e-2f));
-    CHECK(model.canRedo());
-    model.redo();
-    CHECK(model.get(ParamId::transportShift) == Catch::Approx(-7.0f).margin(1e-2f));
+std::unique_ptr<PluginProcessor> saveAndRestore(PluginProcessor& proc) {
+    juce::MemoryBlock blob;
+    proc.getStateInformation(blob);
+    auto restored = prepared();
+    restored->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    return restored;
 }
 
-TEST_CASE("A macro on a Sculpt bake parameter re-renders the sculpture in the plug-in, as offline", "[plugin]") {
-    // Endless Phase Cloud's Cloud macro (2) routes only to sculptSpread and delayWarp, which act when a
-    // sculpture is rendered. The plug-in must render from the macros' effect, as the offline renderer (and the macro
-    // audit) does, or Cloud does nothing in a DAW.
-    juce::ScopedJuceInitialiser_GUI init;
-    PluginProcessor proc;
-    proc.prepareToPlay(48000.0, 256);
-    int cloud = -1;
-    for (int i = 0; i < static_cast<int>(proc.presets.all().size()); ++i)
-        if (proc.presets.all()[static_cast<std::size_t>(i)].name == "Endless Phase Cloud")
-            cloud = i;
-    REQUIRE(cloud >= 0);
-    proc.presets.load(cloud); // auto-captures: with no audio yet, the built-in stem
-    REQUIRE(proc.sculptStore.waitForIdle(30000));
-    proc.servicePendingTasks();
-    REQUIRE(proc.sculptStore.waitForIdle(30000));
-    const auto atRest = proc.sculptStore.currentSculpt();
-    REQUIRE(atRest);
-    REQUIRE(atRest->valid());
-
-    auto setMacro = [&](int macro, float value) {
-        proc.state.getParameter("macro" + juce::String(macro))->setValueNotifyingHost(value);
-        proc.servicePendingTasks();
-        REQUIRE(proc.sculptStore.waitForIdle(30000));
-    };
-
-    // Filter (5) reaches no bake parameter: no render.
-    setMacro(5, 1.0f);
-    CHECK(proc.sculptStore.currentSculpt() == atRest);
-    setMacro(5, 0.0f);
-
-    // Cloud (2): a new sculpture, rendered with the settings the offline renderer would use.
-    setMacro(2, 1.0f);
-    const auto moved = proc.sculptStore.currentSculpt();
-    REQUIRE(moved);
-    CHECK(moved != atRest);
-    const auto bake = sculptBakeAtMacros(proc.currentParams(), proc.matrix.routes());
-    const auto base = proc.currentParams();
-    CHECK(bake.sculptSpread < base[ParamId::sculptSpread] - 0.5);
-    CHECK(bake.delayWarp < base[ParamId::delayWarp] - 0.4);
-    double diff = 0.0;
-    for (int i = 0; i < std::min(moved->length, atRest->length); ++i)
-        diff = std::max(diff, static_cast<double>(std::abs(moved->left[static_cast<std::size_t>(i)] -
-                                                           atRest->left[static_cast<std::size_t>(i)])));
-    CHECK(diff > 0.01);
-
-    // Back at rest the sculpture is the first one again, sample for sample.
-    setMacro(2, 0.0f);
-    const auto again = proc.sculptStore.currentSculpt();
-    REQUIRE(again);
-    REQUIRE(again->length == atRest->length);
-    CHECK(again->left == atRest->left);
-    CHECK(again->right == atRest->right);
+void set(PluginProcessor& proc, const char* id, float value) {
+    auto* param = proc.state.getParameter(id);
+    REQUIRE(param != nullptr);
+    param->setValueNotifyingHost(param->convertTo0to1(value));
 }
 
-TEST_CASE("A sculpture captured from the input comes back when the session is reopened", "[plugin]") {
-    juce::ScopedJuceInitialiser_GUI init;
-    PluginProcessor proc;
-    proc.prepareToPlay(48000.0, 256);
-
-    // A second and a half of input in the capture ring, so the capture is live audio and not the built-in stem.
-    juce::AudioBuffer<float> buf(2, 256);
-    juce::MidiBuffer midi;
-    for (int block = 0, n = 0; block < 288; ++block) {
-        for (int i = 0; i < 256; ++i, ++n) {
-            const double t = static_cast<double>(n) / 48000.0;
-            const auto v = static_cast<float>(0.3 * std::sin(2.0 * juce::MathConstants<double>::pi * 220.0 * t) +
-                                              0.2 * std::sin(2.0 * juce::MathConstants<double>::pi * 331.0 * t));
-            buf.setSample(0, i, v);
-            buf.setSample(1, i, v);
-        }
-        proc.processBlock(buf, midi);
-    }
-    proc.triggerCaptureSculpt();
-
-    // The capture is written to the user's Captures folder before the session refers to it, so a session saved
-    // (or the plug-in closed) while the sculpture is still being made finds it. This test's own file goes when it
-    // ends.
-    const auto path = proc.state.state.getProperty("ContinuumCapturePath").toString();
-    struct RemoveWhenDone {
-        juce::String path;
-        ~RemoveWhenDone() {
-            if (juce::File::isAbsolutePath(path))
-                juce::File(path).deleteFile();
-        }
-    } removeWhenDone{path};
-    REQUIRE(juce::File::isAbsolutePath(path));
-    CHECK(juce::File(path).existsAsFile());
-
-    REQUIRE(proc.sculptStore.waitForIdle(30000));
-    const auto captured = proc.sculptStore.currentSculpt();
-    REQUIRE(captured);
-    REQUIRE(captured->valid());
-    CHECK(captured->label == "2b Live");
-
-    juce::MemoryBlock session;
-    proc.getStateInformation(session);
-
-    PluginProcessor reopened;
-    reopened.prepareToPlay(48000.0, 256);
-    reopened.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
-    REQUIRE(reopened.sculptStore.waitForIdle(30000));
-    const auto back = reopened.sculptStore.currentSculpt();
-    REQUIRE(back);
-    CHECK(back->label == captured->label);
-    REQUIRE(back->length == captured->length);
-    CHECK(back->left == captured->left);
-    CHECK(back->right == captured->right);
-
-    // Without the file the session reopens with no sculpture.
-    REQUIRE(juce::File::isAbsolutePath(path));
-    REQUIRE(juce::File(path).deleteFile());
-    PluginProcessor missing;
-    missing.prepareToPlay(48000.0, 256);
-    missing.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
-    REQUIRE(missing.sculptStore.waitForIdle(30000));
-    CHECK(missing.sculptStore.currentSculpt() == nullptr);
+TelemetrySnapshot report(PluginProcessor& proc) {
+    ui::Visuals visuals;
+    proc.analysis.update(visuals, 0.016f);
+    return visuals.engine;
 }
 
-TEST_CASE("A dropped file at another rate sculpts and builds the user corpus, finite; an 8 kHz file at its own rate",
-          "[plugin][import]") {
-    juce::ScopedJuceInitialiser_GUI init;
-    PluginProcessor proc;
-    proc.prepareToPlay(48000.0, 256);
-    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                         .getChildFile("continuum-import-" + juce::Uuid().toString());
-    REQUIRE(dir.createDirectory());
-
-    const auto write = [&dir](const juce::String& name, int rate, int frames) {
-        std::vector<float> interleaved(2u * static_cast<std::size_t>(frames));
-        for (int i = 0; i < frames; ++i) {
-            const double t = static_cast<double>(i) / rate;
-            interleaved[2u * static_cast<std::size_t>(i)] = interleaved[2u * static_cast<std::size_t>(i) + 1u] =
-                static_cast<float>(0.4 * std::sin(2.0 * juce::MathConstants<double>::pi * 330.0 * t));
-        }
-        interleaved[2u * 100u] = std::numeric_limits<float>::quiet_NaN();
-        const auto file = dir.getChildFile(name);
-        REQUIRE(hba::core::writeWavFloat(file.getFullPathName().toStdString(), interleaved, 2, rate));
-        return file;
-    };
-
-    REQUIRE(proc.loadAudioFile(write("Pad 44k.wav", 44100, 44100)));
-    REQUIRE(proc.sculptStore.waitForIdle(30000));
-    CHECK(proc.sculptStore.userCorpusLabel() == "Pad 44k");
-    const auto sculpt = proc.sculptStore.currentSculpt();
-    REQUIRE(sculpt);
-    REQUIRE(sculpt->valid());
-    CHECK(sculpt->label == "Pad 44k");
-
-    // Below 8 kHz a file's rate is not one a sculpture can be made at.
-    CHECK_FALSE(proc.loadAudioFile(write("Phone.wav", 6000, 6000)));
-    CHECK(proc.loadAudioFile(write("Lo-Fi.wav", 8000, 8000)));
-    REQUIRE(proc.sculptStore.waitForIdle(30000));
-    CHECK(proc.sculptStore.userCorpusLabel() == "Lo-Fi");
-    dir.deleteRecursively();
+// A chord of sines that sit between the scale's notes, so a Notes target has something to move.
+float chordSample(int n) {
+    const double t = static_cast<double>(n) / 48000.0;
+    double v = 0.0;
+    for (const double hz : {113.0, 226.0, 339.0, 452.0, 905.0})
+        v += 0.12 * std::sin(2.0 * std::numbers::pi * hz * t);
+    return static_cast<float>(v);
 }
+} // namespace
 
-TEST_CASE("A sculpture of the built-in stem comes back rendered again, with no file written", "[plugin]") {
-    juce::ScopedJuceInitialiser_GUI init;
-    const auto filesInCaptures = [] {
-        juce::StringArray names;
-        for (const auto& f : SculptStore::captureDirectory().findChildFiles(juce::File::findFiles, false))
-            names.add(f.getFullPathName());
-        names.sort(false);
-        return names;
-    };
-    const auto before = filesInCaptures();
+TEST_CASE("Every factory preset loads as its file says and plays finite, audible audio", "[plugin]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = prepared();
+    const auto& bank = proc->presets.all();
 
-    // No audio has flowed, so Endless Phase Cloud's auto-capture sculpts the built-in stem.
-    PluginProcessor proc;
-    proc.prepareToPlay(48000.0, 256);
-    int cloud = -1;
-    for (int i = 0; i < static_cast<int>(proc.presets.all().size()); ++i)
-        if (proc.presets.all()[static_cast<std::size_t>(i)].name == "Endless Phase Cloud")
-            cloud = i;
-    REQUIRE(cloud >= 0);
-    proc.presets.load(cloud);
-    REQUIRE(proc.sculptStore.waitForIdle(30000));
-    const auto captured = proc.sculptStore.currentSculpt();
-    REQUIRE(captured);
-    REQUIRE(captured->valid());
-    CHECK(captured->label == "2b Stem");
-
-    juce::MemoryBlock session;
-    proc.getStateInformation(session);
-    CHECK(proc.state.state.getProperty("ContinuumCapturePath").toString().isEmpty());
-
-    PluginProcessor reopened;
-    reopened.prepareToPlay(48000.0, 256);
-    reopened.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
-    REQUIRE(reopened.sculptStore.waitForIdle(30000));
-    const auto back = reopened.sculptStore.currentSculpt();
-    REQUIRE(back);
-    CHECK(back->label == captured->label);
-    REQUIRE(back->length == captured->length);
-    CHECK(back->left == captured->left);
-    CHECK(back->right == captured->right);
-
-    CHECK(filesInCaptures() == before);
-}
-
-TEST_CASE("All embedded factory presets load cleanly into PluginProcessor", "[plugin]") {
-    juce::ScopedJuceInitialiser_GUI init;
-    PluginProcessor proc;
-    proc.prepareToPlay(48000.0, 256);
-
-    // Every presets/*.json is embedded and must parse. Presets saved on this machine append after the
-    // factory bank under "User", so only the factory entries are counted.
     int files = 0;
     for (const auto& entry : std::filesystem::directory_iterator(CN_PRESETS_DIR))
-        if (entry.path().extension() == ".json")
-            ++files;
-    REQUIRE(files == 36);
-    CHECK(proc.programs.factoryCount() == files);
+        files += entry.path().extension() == ".json" ? 1 : 0;
+    const auto factory = std::count_if(bank.begin(), bank.end(), [](const Preset& p) { return p.category != "User"; });
+    CHECK(factory == files);
+    CHECK(proc->programs.factoryCount() == files);
 
-    for (int i = 0; i < static_cast<int>(proc.presets.all().size()); ++i) {
-        proc.presets.load(i);
-        CHECK(!proc.presets.currentName().empty());
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    for (std::size_t i = 0; i < bank.size(); ++i) {
+        const auto& preset = bank[i];
+        INFO(preset.name);
+        proc->presets.load(static_cast<int>(i));
+        CHECK(proc->presets.currentName() == preset.name);
+        CHECK(proc->routes() == preset.routes);
+        CHECK(proc->macroNames() == preset.macroNames);
+        CHECK(proc->curves.all() == preset.curves);
+        const auto params = proc->currentParams();
+        for (const auto& s : kParams) {
+            if (!presetCarries(s.id))
+                continue;
+            INFO(std::string(s.key));
+            CHECK(params[s.id] == Catch::Approx(preset.params[s.id]).epsilon(1e-4).margin(1e-4));
+        }
+
+        proc->reset();
+        double energy = 0.0;
+        bool finite = true;
+        for (int b = 0; b < 64; ++b) { // 0.34 s: past the analysis latency
+            for (int n = 0; n < 256; ++n) {
+                const float v = chordSample(b * 256 + n);
+                audio.setSample(0, n, v);
+                audio.setSample(1, n, v);
+            }
+            proc->processBlock(audio, midi);
+            for (int c = 0; c < 2; ++c)
+                for (int n = 0; n < 256; ++n) {
+                    const float s = audio.getSample(c, n);
+                    finite = finite && std::isfinite(s);
+                    energy += b >= 32 ? static_cast<double>(s) * s : 0.0;
+                }
+        }
+        CHECK(finite);
+        CHECK(energy > 1.0);
     }
 }
 
-TEST_CASE("The About page lays the logotype out by the viewBox of the logotype SVG", "[plugin]") {
-    std::ifstream in(std::filesystem::path(CN_BRAND_DIR) / "logo" / "continuum-logotype-on-dark.svg");
-    REQUIRE(in.good());
-    std::ostringstream text;
-    text << in.rdbuf();
-    const std::string svg = text.str();
-    const auto at = svg.find("viewBox=\"0 0 ");
-    REQUIRE(at != std::string::npos);
-    const char* numbers = svg.c_str() + at + 13;
-    char* end = nullptr;
-    const float width = std::strtof(numbers, &end);
-    REQUIRE(end != numbers);
-    const char* heightStart = end;
-    const float height = std::strtof(heightStart, &end);
-    REQUIRE(end != heightStart);
-    INFO(
-        "The logotype was redrawn: set kLogotypeWidth and kLogotypeHeight in plugin/src/PluginEditor.h to its viewBox");
-    CHECK(width == Catch::Approx(kLogotypeWidth).margin(1e-3f));
-    CHECK(height == Catch::Approx(kLogotypeHeight).margin(1e-3f));
+TEST_CASE("The session keeps parameters, routes with their maps and vias, macro names, curves and the preset name",
+          "[plugin]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = prepared();
+    for (const auto& s : kParams) {
+        auto* p = proc->state.getParameter(hba::host::toJuce(s.key));
+        REQUIRE(p != nullptr);
+        p->setValueNotifyingHost(toNormalised(s, s.def) < 0.5f ? 0.8f : 0.2f);
+    }
+    proc->curves.set(0, hba::dsp::curves::rampUp());
+    proc->curves.set(3, hba::dsp::curves::square());
+    auto routes = proc->routes();
+    routes[30] = makeRoute(ModSource::mod3, ParamId::climb, -0.25f,
+                           hba::dsp::maps::make({{0.0f, 0.0f, 0.0f, hba::dsp::Segment::smooth},
+                                                 {1.0f, 1.0f, 0.0f, hba::dsp::Segment::line}}),
+                           ModSource::wheel);
+    proc->setRoutes(routes);
+    auto names = proc->macroNames();
+    names[3] = "Tide";
+    proc->setMacroNames(names);
+    proc->presets.setCurrentName("Mine");
+
+    const auto restored = saveAndRestore(*proc);
+    const auto before = proc->currentParams();
+    const auto after = restored->currentParams();
+    for (const auto& s : kParams) {
+        INFO(std::string(s.key));
+        CHECK(after[s.id] == Catch::Approx(before[s.id]).epsilon(1e-5).margin(1e-5));
+    }
+    CHECK(restored->curves.all() == proc->curves.all());
+    CHECK(restored->routes() == routes);
+    CHECK(restored->routes()[30].via == ModSource::wheel);
+    CHECK(restored->macroNames() == names);
+    CHECK(restored->presets.currentName() == "Mine");
+    CHECK(restored->getLatencySamples() == proc->getLatencySamples());
 }
 
-TEST_CASE("Continuum tells the host the engine's tail at its current settings", "[plugin][tail]") {
-    juce::ScopedJuceInitialiser_GUI init;
+TEST_CASE("The latency the host is told follows the analysis window, which doubles with the rate", "[plugin]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
-    proc.prepareToPlay(48000.0, 512);
-    proc.matrix.setRoutes(ModRoutes{});
-    const auto set = [&](const char* id, float value) {
-        auto* param = proc.state.getParameter(id);
-        REQUIRE(param != nullptr);
-        param->setValueNotifyingHost(param->convertTo0to1(value));
+    const auto latencyAt = [&proc](double rate) {
+        proc.prepareToPlay(rate, 512);
+        return proc.getLatencySamples();
     };
-    set("feedback", 0.0f);
-    const double finite = proc.getTailLengthSeconds();
-    CHECK(std::isfinite(finite));
-    CHECK(finite > 0.35);
-    set("freeze", 1.0f);
-    CHECK(std::isinf(proc.getTailLengthSeconds()));
-    set("freeze", 0.0f);
-    set("feedback", 0.5f);
-    CHECK(std::isinf(proc.getTailLengthSeconds()));
+    // The window, plus the output limiter's lookahead (a few milliseconds, so a few more samples at a higher rate).
+    for (const double rate : {44100.0, 48000.0, 96000.0}) {
+        CAPTURE(rate);
+        const int lookahead = latencyAt(rate) - law::fftSizeFor(rate);
+        CHECK(lookahead >= 0);
+        CHECK(lookahead <= static_cast<int>(0.005 * rate));
+    }
+    CHECK(law::fftSizeFor(96000.0) == 2 * law::fftSizeFor(48000.0));
+}
+
+TEST_CASE("Played notes set a Notes target and the wheel moves its route, as the engine reports", "[plugin]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = prepared();
+    set(*proc, "follow", 1.0f); // held notes replace the scale
+    set(*proc, "motion", 0.0f);
+    auto routes = ModRoutes{};
+    routes[0] = makeRoute(ModSource::wheel, ParamId::climb, 0.5f);
+    proc->setRoutes(routes);
+
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 62, 0.8f), 0); // D
+    midi.addEvent(juce::MidiMessage::noteOn(1, 69, 0.8f), 0); // A
+    midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 127), 0);
+    for (int b = 0; b < 48; ++b) {
+        for (int n = 0; n < 256; ++n) {
+            const float v = chordSample(b * 256 + n);
+            audio.setSample(0, n, v);
+            audio.setSample(1, n, v);
+        }
+        proc->processBlock(audio, midi);
+        midi.clear();
+    }
+    const auto now = report(*proc);
+    CHECK(now.heldClasses == ((1u << 2) | (1u << 9)));
+    CHECK(now.lowestHeld == 62);
+    CHECK(now.played[static_cast<std::size_t>(ParamId::climb)] == Catch::Approx(6.0f).margin(0.05f)); // half of 12
+}
+
+TEST_CASE("The host is told the echo's real tail, and an endless one while Hold or an audition plays",
+          "[plugin][tail]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = prepared(512);
+    proc->setRoutes(ModRoutes{});
+    set(*proc, "echo", 0.0f);
+    const double dry = proc->getTailLengthSeconds();
+    CHECK(std::isfinite(dry));
+    CHECK(dry > 4096.0 / 48000.0);
+    CHECK(dry < 0.5);
+
+    set(*proc, "echo", 0.5f);
+    set(*proc, "feedback", 0.0f);
+    const double one = proc->getTailLengthSeconds();
+    CHECK(one > dry);
+    set(*proc, "feedback", 0.6f);
+    const double repeats = proc->getTailLengthSeconds();
+    CHECK(std::isfinite(repeats));
+    CHECK(repeats > one + 1.0);
+
+    set(*proc, "hold", 1.0f);
+    CHECK(std::isinf(proc->getTailLengthSeconds()));
+    set(*proc, "hold", 0.0f);
+    set(*proc, "audition", static_cast<float>(AuditionLoop::pad));
+    CHECK(std::isinf(proc->getTailLengthSeconds()));
+}
+
+TEST_CASE("Undo, Redo and A/B outlive the editor's model, and a gesture is one step", "[plugin]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = prepared();
+    const float morph = proc->currentParams()[ParamId::morph];
+    {
+        PluginModel model(*proc);
+        model.begin(ParamId::morph);
+        model.set(ParamId::morph, 0.2f);
+        model.set(ParamId::morph, 0.9f);
+        model.end(ParamId::morph);
+        model.toggleAB();
+        model.begin(ParamId::echo);
+        model.set(ParamId::echo, 0.7f);
+        model.end(ParamId::echo);
+        model.toggleAB();
+        CHECK(model.get(ParamId::echo) == Catch::Approx(spec(ParamId::echo).def).margin(1e-4f));
+    }
+    PluginModel reopened(*proc);
+    CHECK(reopened.get(ParamId::morph) == Catch::Approx(0.9f).margin(1e-4f));
+    REQUIRE(reopened.canUndo());
+    reopened.undo();
+    CHECK(reopened.get(ParamId::morph) == Catch::Approx(morph).margin(1e-4f));
 }
 
 TEST_CASE("Continuum on a mono track outputs stereo, with or without its sidechain", "[plugin]") {
-    juce::ScopedJuceInitialiser_GUI juceInit;
+    const juce::ScopedJuceInitialiser_GUI gui;
     using Set = juce::AudioChannelSet;
     for (const auto& sidechain : {Set::disabled(), Set::mono(), Set::stereo()}) {
         INFO("sidechain " << sidechain.getDescription());
@@ -377,4 +256,58 @@ TEST_CASE("Continuum on a mono track outputs stereo, with or without its sidecha
         CHECK(take.rmsLeft > 1.0e-3);
         CHECK(take.rmsRight > 1.0e-3);
     }
+}
+
+TEST_CASE("The release's recall sessions open: 2.0's restores, 1.0.0's keeps what 2.0 kept", "[plugin][recall]") {
+    // factory/release/fixtures: VST3 host sessions, as factory/release/verify_recall.py opens them in the installed
+    // plug-in. continuum-1.0.0.vststate was saved by 1.0.0, whose engines 2.0 replaced: it opens with the parameters
+    // 2.0 kept (Morph among them) and drops the routes and sources that are gone.
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto open = [](const char* name) {
+        juce::MemoryBlock file;
+        REQUIRE(juce::File(CN_RECALL_FIXTURES).getChildFile(name).loadFileAsData(file));
+        const auto text =
+            juce::String::fromUTF8(static_cast<const char*>(file.getData()) + 8, static_cast<int>(file.getSize()) - 8);
+        const auto encoded = text.fromFirstOccurrenceOf("<IComponent>", false, false)
+                                 .upToFirstOccurrenceOf("</IComponent>", false, false);
+        juce::MemoryBlock component;
+        REQUIRE(component.fromBase64Encoding(encoded));
+        auto proc = prepared();
+        proc->setStateInformation(component.getData(), static_cast<int>(component.getSize()));
+        return proc;
+    };
+    const auto value = [](PluginProcessor& proc, const char* id) { return proc.state.getParameter(id)->getValue(); };
+
+    auto now = open("continuum.vststate");
+    CHECK(value(*now, "morph") == Catch::Approx(0.73f).margin(1e-6f));
+    CHECK(value(*now, "echo") == Catch::Approx(0.62f).margin(1e-6f));
+
+    auto old = open("continuum-1.0.0.vststate");
+    CHECK(value(*old, "morph") == Catch::Approx(0.73f).margin(1e-6f));
+    std::vector<std::pair<ModSource, ParamId>> kept;
+    for (const auto& route : old->routes())
+        if (route.source != ModSource::off)
+            kept.emplace_back(route.source, Matrix::destInfo(route.dest).param);
+    CHECK(kept == std::vector<std::pair<ModSource, ParamId>>{{ModSource::mod1, ParamId::morph},
+                                                             {ModSource::macro1, ParamId::morph},
+                                                             {ModSource::macro4, ParamId::feedback},
+                                                             {ModSource::macro4, ParamId::outputGain},
+                                                             {ModSource::macro7, ParamId::outputGain},
+                                                             {ModSource::macro8, ParamId::width}});
+    juce::AudioBuffer<float> buffer(2, 256);
+    juce::MidiBuffer midi;
+    float peak = 0.0f;
+    bool finite = true;
+    for (int block = 0, n = 0; block < 200; ++block) {
+        for (int i = 0; i < 256; ++i, ++n)
+            buffer.setSample(0, i, chordSample(n)), buffer.setSample(1, i, chordSample(n));
+        old->processBlock(buffer, midi);
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < 256; ++i) {
+                finite = finite && std::isfinite(buffer.getSample(c, i));
+                peak = std::max(peak, std::abs(buffer.getSample(c, i)));
+            }
+    }
+    CHECK(finite);
+    CHECK(peak > 0.01f);
 }

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "Matrix.h"
+#include "RouteStore.h"
+#include "cn/modulators.h"
 #include "cn/preset.h"
 
 #include <hba/host/curve_store.h>
 #include <hba/host/studio_preset_bank.h>
 
-#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace cn {
 
@@ -21,23 +22,20 @@ struct PresetTraits {
     struct Stores {
         juce::AudioProcessorValueTreeState& state;
         CurveStore& curves;
-        Matrix& matrix;
-        // A loaded preset's parameters, and whether it captures a sculpt as it loads.
-        std::function<void(const Params&, bool autoCapture)> onAutoCapture;
+        RouteStore& routes;
     };
-    static constexpr const char* nameProperty = "ContinuumPresetName";
-    static constexpr std::string_view opening = "Geodesic Choir";
-    static constexpr auto order = hba::host::PresetOrder::byFile;
-    static constexpr auto userOrder = hba::host::PresetOrder::byName;
-    // Loading may capture a sculpt, which reaches members the processor builds after the bank: it loads the opening
-    // preset itself once they exist.
-    static constexpr bool loadsOpening = false;
+    static constexpr const char* nameProperty = "presetName";
+    static constexpr std::string_view opening = "Init";
+    static constexpr auto order = hba::host::PresetOrder::byName;
 
     static hba::host::FactoryPresets factory();
-    static int categoryRank(const std::string& category);
+    // The library's order: Init first, then every other category by its name (a preset by its name within one).
+    static std::pair<int, std::string> categoryRank(const std::string& category) {
+        return {category == "Init" ? 0 : 1, category};
+    }
     static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
     static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
-    // Its parameters (not Quality or the audition loop), curves, routes and macro names.
+    // Its parameters, curves, routes and macro names.
     static void apply(Stores& stores, const Preset& preset);
     static Preset capture(const Stores& stores);
 };

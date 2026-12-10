@@ -1,83 +1,9 @@
 {
-  "tag": "continuum/v1.0.3",
+  "tag": "continuum/v2.0.0",
   "choices": {
-    "freeze": [
-      "Off",
-      "On"
-    ],
-    "sculptSync": [
-      "Off",
-      "On"
-    ],
-    "engineMode": [
-      "Transport",
-      "Corpus",
-      "Sculpt",
-      "Cascade"
-    ],
-    "targetSource": [
-      "Internal",
-      "Sidechain",
-      "Capture B",
-      "Sculpt"
-    ],
-    "targetBank": [
-      "Glass Choir",
-      "Bowed Brass",
-      "Metal Gong",
-      "Vocal Formant",
-      "Neuro Growl",
-      "Crystal Bell",
-      "Foley Wood",
-      "Tape Swarm",
-      "Harmonic Organ",
-      "Sub Resonator"
-    ],
-    "corpusWorld": [
-      "Metals",
-      "Woods",
-      "Vocals",
-      "Glass",
-      "Foley",
-      "Springs",
-      "Caverns",
-      "Grains"
-    ],
-    "sculptMode": [
-      "Group Delay",
-      "Palindrome",
-      "Spectral Echo",
-      "Phase Cloud"
-    ],
-    "filterMode": [
-      "Lowpass",
-      "Bandpass",
-      "Highpass",
-      "Notch"
-    ],
-    "subShield": [
-      "Off",
-      "On"
-    ],
     "limit": [
       "Off",
       "On"
-    ],
-    "captureBars": [
-      "1 bar",
-      "2 bars",
-      "4 bars"
-    ],
-    "quality": [
-      "1024 pt",
-      "2048 pt"
-    ],
-    "auditionLoop": [
-      "Off",
-      "Neuro Bass",
-      "Drum Break",
-      "Choir Pad",
-      "Pluck Arp"
     ],
     "mod1On": [
       "Off",
@@ -114,10 +40,10 @@
       "Ramp Up",
       "Ramp Down",
       "Square",
-      "S&H",
       "Custom",
       "Drift",
-      "ADSR"
+      "ADSR",
+      "Steps"
     ],
     "mod1Loop": [
       "Off",
@@ -128,9 +54,7 @@
       "Mod 1",
       "Mod 2",
       "Mod 3",
-      "Mod 4",
-      "Mod 5",
-      "Mod 6"
+      "Mod 4"
     ],
     "mod1Ratio": [
       "÷4",
@@ -176,10 +100,10 @@
       "Ramp Up",
       "Ramp Down",
       "Square",
-      "S&H",
       "Custom",
       "Drift",
-      "ADSR"
+      "ADSR",
+      "Steps"
     ],
     "mod2Loop": [
       "Off",
@@ -190,9 +114,7 @@
       "Mod 1",
       "Mod 2",
       "Mod 3",
-      "Mod 4",
-      "Mod 5",
-      "Mod 6"
+      "Mod 4"
     ],
     "mod2Ratio": [
       "÷4",
@@ -238,10 +160,10 @@
       "Ramp Up",
       "Ramp Down",
       "Square",
-      "S&H",
       "Custom",
       "Drift",
-      "ADSR"
+      "ADSR",
+      "Steps"
     ],
     "mod3Loop": [
       "Off",
@@ -252,9 +174,7 @@
       "Mod 1",
       "Mod 2",
       "Mod 3",
-      "Mod 4",
-      "Mod 5",
-      "Mod 6"
+      "Mod 4"
     ],
     "mod3Ratio": [
       "÷4",
@@ -300,10 +220,10 @@
       "Ramp Up",
       "Ramp Down",
       "Square",
-      "S&H",
       "Custom",
       "Drift",
-      "ADSR"
+      "ADSR",
+      "Steps"
     ],
     "mod4Loop": [
       "Off",
@@ -314,9 +234,7 @@
       "Mod 1",
       "Mod 2",
       "Mod 3",
-      "Mod 4",
-      "Mod 5",
-      "Mod 6"
+      "Mod 4"
     ],
     "mod4Ratio": [
       "÷4",
@@ -327,275 +245,236 @@
       "×3",
       "×4"
     ],
-    "mod5On": [
+    "target": [
+      "Notes",
+      "Harmonics",
+      "Sidechain"
+    ],
+    "root": [
+      "C",
+      "C#",
+      "D",
+      "D#",
+      "E",
+      "F",
+      "F#",
+      "G",
+      "G#",
+      "A",
+      "A#",
+      "B"
+    ],
+    "notes": [
+      "Octaves",
+      "Fifths",
+      "Major",
+      "Minor",
+      "Sus2",
+      "Sus4",
+      "Maj7",
+      "Min7",
+      "Dom7",
+      "Min9",
+      "Maj9",
+      "Major Scale",
+      "Minor Scale",
+      "Dorian",
+      "Phrygian",
+      "Lydian",
+      "Mixolydian",
+      "Pent Major",
+      "Pent Minor",
+      "Harm Minor",
+      "Whole Tone",
+      "Chromatic"
+    ],
+    "octave": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+    ],
+    "follow": [
       "Off",
       "On"
     ],
-    "mod5Mode": [
-      "Sync",
-      "Retrig",
-      "Envelope",
-      "Free",
-      "Free R"
+    "hold": [
+      "Off",
+      "On"
     ],
-    "mod5Rate": [
-      "32 bars",
-      "16 bars",
-      "8 bars",
-      "4 bars",
-      "2 bars",
-      "1 bar",
-      "1/2",
-      "1/4",
-      "1/8",
+    "echoTime": [
       "1/16",
-      "1/32"
-    ],
-    "mod5Feel": [
-      "Straight",
-      "Dotted",
-      "Triplet"
-    ],
-    "mod5Shape": [
-      "Sine",
-      "Triangle",
-      "Ramp Up",
-      "Ramp Down",
-      "Square",
-      "S&H",
-      "Custom",
-      "Drift",
-      "ADSR"
-    ],
-    "mod5Loop": [
-      "Off",
-      "On"
-    ],
-    "mod5Follow": [
-      "Own",
-      "Mod 1",
-      "Mod 2",
-      "Mod 3",
-      "Mod 4",
-      "Mod 5",
-      "Mod 6"
-    ],
-    "mod5Ratio": [
-      "÷4",
-      "÷3",
-      "÷2",
-      "×1",
-      "×2",
-      "×3",
-      "×4"
-    ],
-    "mod6On": [
-      "Off",
-      "On"
-    ],
-    "mod6Mode": [
-      "Sync",
-      "Retrig",
-      "Envelope",
-      "Free",
-      "Free R"
-    ],
-    "mod6Rate": [
-      "32 bars",
-      "16 bars",
-      "8 bars",
-      "4 bars",
-      "2 bars",
-      "1 bar",
-      "1/2",
-      "1/4",
+      "1/16.",
+      "1/8T",
       "1/8",
-      "1/16",
-      "1/32"
+      "1/8.",
+      "1/4T",
+      "1/4",
+      "1/4.",
+      "1/2",
+      "1 Bar"
     ],
-    "mod6Feel": [
-      "Straight",
-      "Dotted",
-      "Triplet"
-    ],
-    "mod6Shape": [
-      "Sine",
-      "Triangle",
-      "Ramp Up",
-      "Ramp Down",
-      "Square",
-      "S&H",
-      "Custom",
-      "Drift",
-      "ADSR"
-    ],
-    "mod6Loop": [
+    "guard": [
       "Off",
       "On"
     ],
-    "mod6Follow": [
-      "Own",
-      "Mod 1",
-      "Mod 2",
-      "Mod 3",
-      "Mod 4",
-      "Mod 5",
-      "Mod 6"
-    ],
-    "mod6Ratio": [
-      "÷4",
-      "÷3",
-      "÷2",
-      "×1",
-      "×2",
-      "×3",
-      "×4"
+    "audition": [
+      "Off",
+      "Bass",
+      "Break",
+      "Pad",
+      "Arp"
     ]
   },
   "presets": [
     {
-      "name": "Crystal Grain Hyperdrive",
-      "category": "Cascade"
+      "name": "Partial Chorus",
+      "category": "Colour"
     },
     {
-      "name": "Glass Metal Alchemy",
-      "category": "Cascade"
+      "name": "Spectral Squeeze",
+      "category": "Colour"
     },
     {
-      "name": "Gong Cavern Monolith",
-      "category": "Cascade"
+      "name": "Stretched Bell",
+      "category": "Colour"
     },
     {
-      "name": "Group Delay Reese Portal",
-      "category": "Cascade"
+      "name": "Tidal Rise",
+      "category": "Colour"
     },
     {
-      "name": "Neuro Spring Reactor",
-      "category": "Cascade"
+      "name": "Tonal Skeleton",
+      "category": "Colour"
     },
     {
-      "name": "Palindrome Choir Cascade",
-      "category": "Cascade"
+      "name": "Upper Partials",
+      "category": "Colour"
     },
     {
-      "name": "Self Ghost Cathedral",
-      "category": "Cascade"
+      "name": "Vowel Keeper",
+      "category": "Colour"
     },
     {
-      "name": "Vocal Wood Talking Box",
-      "category": "Cascade"
+      "name": "Chord Echo",
+      "category": "Echo"
     },
     {
-      "name": "Cathedral Stone Cavern",
-      "category": "Corpus"
+      "name": "Dark Steps",
+      "category": "Echo"
     },
     {
-      "name": "Choral Chamber Body",
-      "category": "Corpus"
+      "name": "Falling Fifths",
+      "category": "Echo"
     },
     {
-      "name": "Dub Spring Manifold",
-      "category": "Corpus"
+      "name": "Fourth Stairs",
+      "category": "Echo"
     },
     {
-      "name": "Industrial Foley Skin",
-      "category": "Corpus"
+      "name": "Octave Ladder",
+      "category": "Echo"
     },
     {
-      "name": "Marimba Wood Resonator",
-      "category": "Corpus"
+      "name": "Ping Resolve",
+      "category": "Echo"
     },
     {
-      "name": "Metallic Plate Tracker",
-      "category": "Corpus"
+      "name": "Resolving Dub",
+      "category": "Echo"
     },
     {
-      "name": "Micro Grain Shimmer",
-      "category": "Corpus"
+      "name": "Triplet Bloom",
+      "category": "Echo"
     },
     {
-      "name": "Shattered Crystal Room",
-      "category": "Corpus"
+      "name": "Bend Into Key",
+      "category": "Glide"
     },
     {
-      "name": "Tight Foley Enhancer",
-      "category": "Corpus"
+      "name": "Liquid Fifths",
+      "category": "Glide"
     },
     {
-      "name": "Endless Phase Cloud",
-      "category": "Sculpt"
+      "name": "Lydian Float",
+      "category": "Glide"
     },
     {
-      "name": "Frozen Vapor Horizon",
-      "category": "Sculpt"
+      "name": "Mixolydian Sway",
+      "category": "Glide"
     },
     {
-      "name": "Group Delay Prism",
-      "category": "Sculpt"
+      "name": "Octave Fold",
+      "category": "Glide"
     },
     {
-      "name": "Palindromic Break Mirror",
-      "category": "Sculpt"
+      "name": "Slow Gravity",
+      "category": "Glide"
     },
     {
-      "name": "Peak Reorder Glitch",
-      "category": "Sculpt"
+      "name": "Sus Drift",
+      "category": "Glide"
     },
     {
-      "name": "Reverse Conjugate Sweep",
-      "category": "Sculpt"
+      "name": "Bright Series",
+      "category": "Harmonics"
     },
     {
-      "name": "Sixteenth Time Ripple",
-      "category": "Sculpt"
+      "name": "Harmonic Lens",
+      "category": "Harmonics"
     },
     {
-      "name": "Slow Gravity Melt",
-      "category": "Sculpt"
+      "name": "Hollow Reed",
+      "category": "Harmonics"
     },
     {
-      "name": "Spectral Echo Chamber",
-      "category": "Sculpt"
+      "name": "Odd Pulse",
+      "category": "Harmonics"
     },
     {
-      "name": "Bronze Gong Glide",
-      "category": "Transport"
+      "name": "Overtone Drone",
+      "category": "Harmonics"
     },
     {
-      "name": "Crystal Bell Ascension",
-      "category": "Transport"
+      "name": "Init",
+      "category": "Init"
     },
     {
-      "name": "Drawbar Harmonic Lock",
-      "category": "Transport"
+      "name": "Borrowed Chord",
+      "category": "Sidechain"
     },
     {
-      "name": "Geodesic Choir",
-      "category": "Transport"
+      "name": "Cross Glide",
+      "category": "Sidechain"
     },
     {
-      "name": "Liquid Brass Halo",
-      "category": "Transport"
+      "name": "Chord Snap",
+      "category": "Tune"
     },
     {
-      "name": "Neuro Growl Reformer",
-      "category": "Transport"
+      "name": "Dorian Low End",
+      "category": "Tune"
     },
     {
-      "name": "Sidechain Bridge",
-      "category": "Transport"
+      "name": "Key Lock",
+      "category": "Tune"
     },
     {
-      "name": "Subharmonic Anchor",
-      "category": "Transport"
+      "name": "Phrygian Edge",
+      "category": "Tune"
     },
     {
-      "name": "Tape Swarm Drift",
-      "category": "Transport"
+      "name": "Soft Correct",
+      "category": "Tune"
     },
     {
-      "name": "Velvet Formant Morph",
-      "category": "Transport"
+      "name": "Tuned Break",
+      "category": "Tune"
+    },
+    {
+      "name": "Whole Tone Tilt",
+      "category": "Tune"
     }
   ]
 }
