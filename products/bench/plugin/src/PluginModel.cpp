@@ -19,50 +19,31 @@ bool inHistory(ParamId) { return true; }
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor)
-    : ParameterGestureModel(processor.history, inHistory), processor_(processor) {
-    for (std::size_t i = 0; i < kParamCount; ++i)
-        params_[i] = processor_.state.getParameter(std::string(kParams[i].key));
+    : StudioPluginModel(processor, inHistory, kRenamedFavourites) {
     refreshVisuals();
 }
 
 PluginModel::~PluginModel() = default;
 
-PluginProcessor::HistorySnapshot PluginModel::captureSnapshot() const {
-    PluginProcessor::HistorySnapshot s{};
-    captureParams(s.params);
-    s.curves = processor_.curves.all();
-    s.routes = processor_.matrix.routes();
+PluginModel::Snapshot PluginModel::captureSnapshot() const {
+    auto s = StudioPluginModel::captureSnapshot();
     s.lutCurve = processor_.matrix.lutCurve();
-    s.macroNames = processor_.matrix.macroNames();
-    s.presetName = processor_.presets.currentName();
     return s;
 }
 
-void PluginModel::applySnapshot(const PluginProcessor::HistorySnapshot& snap) {
-    applyingSnapshot_ = true;
-    restoreParams(snap.params);
-    processor_.curves.setAll(snap.curves);
-    processor_.matrix.setRoutes(snap.routes);
-    processor_.matrix.setLutCurve(snap.lutCurve);
-    processor_.matrix.setMacroNames(snap.macroNames);
-    processor_.presets.setCurrentName(snap.presetName);
-    applyingSnapshot_ = false;
-}
-
-void PluginModel::recordUndoBoundary() {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
-}
-
-float PluginModel::get(ParamId id) const {
-    const auto idx = static_cast<std::size_t>(id);
-    if (idx >= kParamCount || params_[idx] == nullptr)
-        return spec(id).def;
-    return params_[idx]->convertFrom0to1(params_[idx]->getValue());
+void PluginModel::applySnapshot(const Snapshot& snapshot) {
+    StudioPluginModel::applySnapshot(snapshot);
+    if (!(processor_.matrix.lutCurve() == snapshot.lutCurve))
+        processor_.matrix.setLutCurve(snapshot.lutCurve);
 }
 
 void PluginModel::set(ParamId id, float real) {
-    ParameterGestureModel::set(id, real);
+    StudioPluginModel::set(id, real);
+    processor_.exporter.invalidate();
+}
+
+void PluginModel::setModCurve(int mod, const Curve& curve) {
+    StudioPluginModel::setModCurve(mod, curve);
     processor_.exporter.invalidate();
 }
 
@@ -77,15 +58,6 @@ void PluginModel::setModRoute(int slot, const ModRoute& route) {
     auto all = processor_.matrix.routes();
     all[static_cast<std::size_t>(slot)] = route;
     processor_.matrix.setRoutes(all);
-    processor_.exporter.invalidate();
-}
-
-void PluginModel::beginMatrixEdit() { recordUndoBoundary(); }
-
-Curve PluginModel::modCurve(int mod) const { return processor_.curves.get(std::clamp(mod, 0, kModCount - 1)); }
-
-void PluginModel::setModCurve(int mod, const Curve& curve) {
-    processor_.curves.set(std::clamp(mod, 0, kModCount - 1), curve);
     processor_.exporter.invalidate();
 }
 
@@ -130,10 +102,10 @@ void PluginModel::refreshVisuals() {
 }
 
 bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
-    const Preset* p = processor_.presets.at(index);
-    if (p == nullptr)
+    const auto& all = processor_.presets.all();
+    if (index < 0 || index >= std::ssize(all))
         return false;
-    Preset copy = *p;
+    Preset copy = all[static_cast<std::size_t>(index)];
     key = hba::core::Fnv1a{}(std::string_view{serialisePreset(copy)}).value();
     job = [copy = std::move(copy)]() -> std::array<float, 24> {
         std::array<float, 24> print{};
@@ -179,48 +151,6 @@ void PluginModel::setMacroName(int k, const std::string& name) {
     recordUndoBoundary();
     names[idx] = name;
     processor_.matrix.setMacroNames(names);
-}
-
-void PluginModel::loadPreset(int index) {
-    recordUndoBoundary();
-    processor_.presets.load(index);
-    dropIfUnchanged();
-    processor_.exporter.invalidate();
-}
-
-void PluginModel::stepPreset(int delta) {
-    recordUndoBoundary();
-    processor_.presets.step(delta);
-    dropIfUnchanged();
-    processor_.exporter.invalidate();
-}
-
-void PluginModel::savePreset() {
-    saveDialog_.open(
-        processor_.presets.currentName(),
-        [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); }, dragSource_);
-}
-
-void PluginModel::toggleAB() {
-    const auto restored = processor_.history.toggleAB(captureSnapshot());
-    applySnapshot(restored);
-    processor_.exporter.invalidate();
-}
-
-void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
-
-void PluginModel::undo() {
-    if (auto prev = processor_.history.undo(captureSnapshot())) {
-        applySnapshot(*prev);
-        processor_.exporter.invalidate();
-    }
-}
-
-void PluginModel::redo() {
-    if (auto next = processor_.history.redo(captureSnapshot())) {
-        applySnapshot(*next);
-        processor_.exporter.invalidate();
-    }
 }
 
 void PluginModel::bounceExport() {
