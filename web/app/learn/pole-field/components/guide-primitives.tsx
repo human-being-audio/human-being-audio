@@ -96,7 +96,7 @@ SectionCoefs sectionCoefs(const SectionSpec& s, double rate) noexcept HBA_NONBLO
 }
 
 // The engine's sections and the editor's response are both made from these coefficients.
-// Nonlinear passive OTA resonance damping (engine/src/pole_zero.h:85-87):
+// Nonlinear passive OTA resonance damping (engine/src/pole_zero.h:87-89):
 const double e = v1Lin * (1.0 / 3.2);
 const double kAdd = 0.28 * (e * e) / (1.0 + e * e);
 const double a1 = 1.0 / (1.0 + g * (g + c.svf.k + kAdd));`;
