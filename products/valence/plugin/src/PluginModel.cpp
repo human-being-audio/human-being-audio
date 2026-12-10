@@ -2,23 +2,11 @@
 #include "PluginModel.h"
 #include "vl/renamed.h"
 
-#include <hba/host/editor_scale.h>
-#include <hba/host/mutate_amount.h>
-#include <hba/host/user_library.h>
-
 #include <algorithm>
 #include <cmath>
 #include <vector>
 
 namespace vl {
-
-namespace {
-// Shared by every instance and every session: ~/Music/Human Being Audio/Valence/.
-const hba::host::UserLibrary& library() {
-    static const hba::host::UserLibrary lib("Valence");
-    return lib;
-}
-} // namespace
 
 void PluginModel::setMacroName(int k, const std::string& name) {
     if (k < 0 || k >= kMacroCount)
@@ -31,47 +19,34 @@ void PluginModel::setMacroName(int k, const std::string& name) {
     processor_.setMacroNames(names);
 }
 
-std::vector<std::string> PluginModel::favourites() const { return library().favourites(kRenamedFavourites, presets()); }
-bool PluginModel::setFavourites(const std::vector<std::string>& names) { return library().setFavourites(names); }
-std::vector<hba::kit::Shape> PluginModel::userShapes() const { return library().shapes(); }
-bool PluginModel::setUserShapes(const std::vector<hba::kit::Shape>& shapes) { return library().setShapes(shapes); }
-hba::kit::ShapeLibrary PluginModel::shapeLibrary() const { return library().shapeLibrary(); }
-bool PluginModel::setShapeLibrary(const hba::kit::ShapeLibrary& lib) { return library().setShapeLibrary(lib); }
-
 namespace {
 // Quality is not in the snapshot, so a step for it would undo nothing and clear redo.
 bool inHistory(ParamId id) { return id != ParamId::quality; }
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor)
-    : ParameterGestureModel(processor.history, inHistory), processor_(processor) {
-    for (std::size_t i = 0; i < kParamCount; ++i)
-        params_[i] = processor_.state.getParameter(std::string(kParams[i].key));
-}
+    : StudioPluginModel(processor, inHistory, kRenamedFavourites) {}
 
 PluginModel::~PluginModel() = default;
 
-float PluginModel::get(ParamId id) const {
-    const auto idx = static_cast<std::size_t>(id);
-    if (params_[idx] == nullptr)
-        return kParams[idx].def;
-    return params_[idx]->convertFrom0to1(params_[idx]->getValue());
+bool PluginModel::presetParams(int index, Params& out) const {
+    const auto& all = processor_.presets.all();
+    if (index < 0 || index >= std::ssize(all))
+        return false;
+    out = all[static_cast<std::size_t>(index)].params;
+    return true;
 }
 
-void PluginModel::loadPreset(int index) {
-    recordUndoBoundary();
-    processor_.presets.load(index);
+PluginModel::Snapshot PluginModel::captureSnapshot() const {
+    auto s = StudioPluginModel::captureSnapshot();
+    s.modMatrix = processor_.modMatrix();
+    return s;
 }
 
-void PluginModel::stepPreset(int delta) {
-    recordUndoBoundary();
-    processor_.presets.step(delta);
-}
-
-void PluginModel::savePreset() {
-    const auto current = processor_.presets.currentName();
-    saveDialog_.open(current.empty() ? std::string("Custom Valence") : current,
-                     [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); });
+void PluginModel::applySnapshot(const Snapshot& snapshot) {
+    StudioPluginModel::applySnapshot(snapshot);
+    if (!(processor_.modMatrix() == snapshot.modMatrix))
+        processor_.setModMatrix(snapshot.modMatrix);
 }
 
 // The import switches oscillator 1 to the User WAV bank (and to Wavetable from a mode without tables): one undo step
@@ -83,52 +58,6 @@ bool PluginModel::importUserWav(const juce::File& file) {
     if (!applyingSnapshot_ && !(captureSnapshot() == before))
         processor_.history.push(before);
     return true;
-}
-
-PluginModel::Snapshot PluginModel::captureSnapshot() const {
-    Snapshot s;
-    captureParams(s.params);
-    s.curves = processor_.curves.all();
-    s.modMatrix = processor_.modMatrix();
-    s.presetName = processor_.presets.currentName();
-    s.macroNames = processor_.macroNames();
-    return s;
-}
-
-void PluginModel::applySnapshot(const Snapshot& snapshot) {
-    applyingSnapshot_ = true;
-    restoreParams(snapshot.params);
-    processor_.curves.setAll(snapshot.curves);
-    processor_.setModMatrix(snapshot.modMatrix);
-    if (processor_.presets.currentName() != snapshot.presetName)
-        processor_.presets.setCurrentName(snapshot.presetName);
-    processor_.setMacroNames(snapshot.macroNames);
-    applyingSnapshot_ = false;
-}
-
-void PluginModel::recordUndoBoundary() {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
-}
-
-void PluginModel::undo() {
-    if (const auto target = processor_.history.undo(captureSnapshot()))
-        applySnapshot(*target);
-}
-
-void PluginModel::redo() {
-    if (const auto target = processor_.history.redo(captureSnapshot()))
-        applySnapshot(*target);
-}
-
-void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
-
-void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
-
-float PluginModel::mutateAmount() const { return hba::host::sessionMutateAmount(hba::host::sessionTree(processor_)); }
-
-void PluginModel::setMutateAmount(float amount) {
-    hba::host::setSessionMutateAmount(hba::host::sessionTree(processor_), amount);
 }
 
 hba::core::Level PluginModel::noteLevel(const Params& params) const {

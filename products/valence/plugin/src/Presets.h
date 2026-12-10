@@ -2,18 +2,15 @@
 #pragma once
 
 #include "vl/preset.h"
-#include "vl/ui/model.h"
+#include "vl/renamed.h"
 
 #include <hba/host/curve_store.h>
-#include <hba/host/preset_save.h>
-#include <juce_audio_processors/juce_audio_processors.h>
-#include <juce_gui_basics/juce_gui_basics.h>
+#include <hba/host/studio_preset_bank.h>
 
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace vl {
 
@@ -23,46 +20,28 @@ using CurveStore = hba::host::CurveStore<kLfoLaneCount>;
 MacroNames readMacroNames(const juce::ValueTree& state);
 void writeMacroNames(juce::ValueTree& state, const MacroNames& names);
 
-class Presets {
-  public:
-    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, std::function<ModMatrix()> getMatrix,
-            std::function<void(const ModMatrix&)> setMatrix);
+struct PresetTraits {
+    using Preset = vl::Preset;
+    struct Stores {
+        juce::AudioProcessorValueTreeState& state;
+        CurveStore& curves;
+        std::function<ModMatrix()> getMatrix;
+        std::function<void(const ModMatrix&)> setMatrix;
+    };
+    static constexpr const char* nameProperty = "ValencePresetName";
+    static constexpr std::string_view opening = "";
+    static constexpr auto order = hba::host::PresetOrder::byFile;
+    static constexpr auto& renamed = kRenamedPresets;
 
-    static juce::File userDirectory();
-    // How the player's presets are read: the scan lists a file only when this reads it, and the library
-    // imports one only then (HostPrograms::readerOf).
-    static std::optional<Preset> parseUser(std::string_view json);
-
-    std::vector<ui::PresetInfo> entries() const;
-    std::string currentName() const { return currentName_; }
-    bool params(int index, Params& out) const {
-        if (index < 0 || index >= static_cast<int>(presets_.size()))
-            return false;
-        out = presets_[static_cast<std::size_t>(index)].params;
-        return true;
-    }
-    void setCurrentName(std::string name);
-
-    void load(int index);
-    void step(int delta);
-    // Writes the current parameters, curves, matrix and macro names as a user preset and selects it. Nothing
-    // changes, and the result says why, when the name is unusable, it is taken and `replace` is not set, or the
-    // file cannot be written.
-    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
-    void reloadFromState();
-    void scanPresets();
-
-  private:
-    void syncIndexFromName();
-    void applyPreset(const Preset& data, int index);
-
-    juce::AudioProcessorValueTreeState& state_;
-    CurveStore& curves_;
-    std::function<ModMatrix()> getMatrix_;
-    std::function<void(const ModMatrix&)> setMatrix_;
-    std::vector<Preset> presets_;
-    std::string currentName_;
-    int currentIndex_ = 0;
+    static hba::host::FactoryPresets factory();
+    static int categoryRank(const std::string& category);
+    static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
+    static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
+    // Its parameters (not Quality), curves, matrix and macro names.
+    static void apply(Stores& stores, const Preset& preset);
+    static Preset capture(const Stores& stores);
 };
+
+using Presets = hba::host::StudioPresetBank<PresetTraits>;
 
 } // namespace vl
