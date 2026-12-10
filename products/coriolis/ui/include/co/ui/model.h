@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Everything Coriolis's editor knows about the outside world. The plugin implements it over JUCE; the off-screen
-// harness implements it with the real engine playing. Implements hba::kit::Model by forwarding (ui/src/kit_model.cpp).
+// harness implements it with the real engine playing. It is the studio kit's model over Coriolis's tables
+// (hba/kit/typed_model.h).
 #pragma once
 
 #include <hba/kit/typed_model.h>
