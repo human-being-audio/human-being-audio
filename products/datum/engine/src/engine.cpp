@@ -20,6 +20,7 @@
 #include <hba/dsp/random.h>
 #include <hba/dsp/sample_exchange.h>
 #include <hba/dsp/svf.h>
+#include <hba/dsp/voice_allocator.h>
 
 #include <algorithm>
 #include <array>
@@ -865,7 +866,6 @@ struct Engine::Impl {
                     const std::array<hba::dsp::Curve, 1>& lfoCurves, double hostPpq,
                     double ppqPerSample) noexcept DT_NONBLOCKING {
         const int choke = p.choice(ParamId::chokeMode);
-        int chosen = 0;
 
         if (choke == static_cast<int>(ChokeMode::mono)) {
             // Choke all sounding voices over 1.2 ms, then take the first free voice (else the oldest)
@@ -878,18 +878,8 @@ struct Engine::Impl {
             for (auto& v : voices)
                 v.beginSubFade(fs, 1.2);
         }
-        std::uint64_t oldest = UINT64_MAX;
-        for (int i = 0; i < kMaxVoices; ++i) {
-            const auto& v = voices[static_cast<std::size_t>(i)];
-            if (!v.active) {
-                chosen = i;
-                break;
-            }
-            if (v.age < oldest) {
-                oldest = v.age;
-                chosen = i;
-            }
-        }
+        const std::size_t chosen = hba::dsp::chooseVoice(
+            voices, [](const Voice& v) { return !v.active; }, [](const Voice& v) { return v.age; });
 
         ++triggerCounter;
         randSeed = randSeed * 1664525u + 1013904223u;
@@ -903,9 +893,9 @@ struct Engine::Impl {
         ctx.curves = &modCurves;
         ctx.lfo = lfoNow;
         ctx.macros = &macros;
-        auto& voice = voices[static_cast<std::size_t>(chosen)];
+        auto& voice = voices[chosen];
         voice.trigger(fs, p, ctx, midiNote, slotIndex, velocity, triggerCounter, randSeed);
-        newestVoice = chosen;
+        newestVoice = static_cast<int>(chosen);
 
         // Start trigger-synced oscilloscope capture window when the hit leaves the oversampler
         scopeCapturing = true;

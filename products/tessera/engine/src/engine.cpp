@@ -4,6 +4,7 @@
 #include "halo.h"
 
 #include <hba/dsp/adaa.h>
+#include <hba/dsp/adsr.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/denormals.h>
@@ -13,6 +14,7 @@
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/note_stack.h>
 #include <hba/dsp/oversampling.h>
+#include <hba/dsp/voice_allocator.h>
 
 #include <algorithm>
 #include <array>
@@ -20,6 +22,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <mutex>
 #include <unordered_map>
 
@@ -34,64 +37,8 @@ inline double expCoefFromMs(double ms, double sr) noexcept TS_NONBLOCKING {
     return 1.0 - std::exp(-2.302585092994046 / (sec * sr));
 }
 
-struct AdsrCoefs {
-    double att = 1.0;
-    double dec = 1.0;
-    double sus = 1.0;
-    double rel = 1.0;
-};
-
-struct Adsr {
-    enum class Stage : std::uint8_t { idle, attack, decay, sustain, release };
-    Stage stage = Stage::idle;
-    double value = 0.0;
-
-    void reset() noexcept TS_NONBLOCKING {
-        stage = Stage::idle;
-        value = 0.0;
-    }
-    void trigger() noexcept TS_NONBLOCKING { stage = Stage::attack; }
-    void release() noexcept TS_NONBLOCKING {
-        if (stage != Stage::idle)
-            stage = Stage::release;
-    }
-    bool isActive() const noexcept TS_NONBLOCKING { return stage != Stage::idle; }
-
-    double tick(const AdsrCoefs& coefs, double sus) noexcept TS_NONBLOCKING {
-        const double s = std::clamp(sus, 0.0, 1.0);
-        switch (stage) {
-        case Stage::idle:
-            value = 0.0;
-            return 0.0;
-        case Stage::attack:
-            // Smooth exponential rise aiming slightly above 1.0 (1.08) gives a silky convex knee with zero attack pop.
-            value += coefs.att * (1.08 - value);
-            if (value >= 1.0) {
-                value = 1.0;
-                stage = Stage::decay;
-            }
-            return value;
-        case Stage::decay:
-            value += coefs.dec * (s - value);
-            if (std::abs(value - s) < 1.0e-4) {
-                value = s;
-                stage = Stage::sustain;
-            }
-            return value;
-        case Stage::sustain:
-            value += coefs.sus * (s - value);
-            return value;
-        case Stage::release:
-            value += coefs.rel * (0.0 - value);
-            if (value < 1.0e-5) {
-                value = 0.0;
-                stage = Stage::idle;
-            }
-            return value;
-        }
-        return value;
-    }
-};
+// A silky convex attack aimed at 1.08, a decay that lands on the sustain level, and a release free at -100 dB.
+inline constexpr hba::dsp::AdsrShape kEnvShape{.attackAim = 1.08, .snapToSustain = true, .freeLevel = 1.0e-5};
 
 struct Grain {
     bool active = false;
@@ -138,8 +85,8 @@ struct Voice {
     double cursorX = 0.42;
     double cursorY = 0.45;
 
-    Adsr ampEnv{};
-    Adsr modEnv{};
+    hba::dsp::Adsr ampEnv{kEnvShape};
+    hba::dsp::Adsr modEnv{kEnvShape};
     std::array<Grain, kMaxGrains> grains{};
 
     hba::dsp::Filter filtL{};
@@ -420,31 +367,17 @@ struct Engine::Impl {
                 if (voices[static_cast<std::size_t>(i)].active && !voices[static_cast<std::size_t>(i)].isTouch)
                     return i;
         }
-        // Re-use same note + channel if retriggered.
-        for (int i = 0; i < kMaxVoices; ++i) {
-            const auto& v = voices[static_cast<std::size_t>(i)];
-            if (v.active && !v.isTouch && v.note == midiNote && (!mpeEnabled || v.channel == channel))
-                return i;
-        }
-        // Free voice.
-        for (int i = 0; i < kMaxVoices; ++i) {
-            if (!voices[static_cast<std::size_t>(i)].active)
-                return i;
-        }
-        // Steal quietest released voice, else oldest voice.
-        int bestIdx = 0;
-        double bestScore = 1.0e9;
-        for (int i = 0; i < kMaxVoices; ++i) {
-            const auto& v = voices[static_cast<std::size_t>(i)];
-            if (v.isTouch)
-                continue;
-            const double score = (v.held ? 10.0 : 0.0) + v.ampEnv.value + static_cast<double>(v.age) * 1.0e-9;
-            if (score < bestScore) {
-                bestScore = score;
-                bestIdx = i;
-            }
-        }
-        return bestIdx;
+        return static_cast<int>(hba::dsp::chooseVoice(
+            voices,
+            [&](const Voice& v) {
+                return v.active && !v.isTouch && v.note == midiNote && (!mpeEnabled || v.channel == channel);
+            },
+            [](const Voice& v) { return !v.active; },
+            // Released voices before held ones, the quietest first, then the oldest; a touch voice is never taken.
+            [](const Voice& v) {
+                return v.isTouch ? std::numeric_limits<double>::infinity()
+                                 : (v.held ? 10.0 : 0.0) + v.ampEnv.level() + static_cast<double>(v.age) * 1.0e-9;
+            }));
     }
 
     int pickCellForVoice(const Terrain& terrain, double vx, double vy, double radius, MapMode mapMode,
@@ -1098,8 +1031,8 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     for (const auto& v : impl_->voices) {
         if (!v.active)
             continue;
-        maxModEnv = std::max(maxModEnv, v.modEnv.value);
-        maxAmpEnv = std::max(maxAmpEnv, v.ampEnv.value);
+        maxModEnv = std::max(maxModEnv, v.modEnv.level());
+        maxAmpEnv = std::max(maxAmpEnv, v.ampEnv.level());
     }
 
     const OrbitPoint rawOrb =
@@ -1198,14 +1131,14 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
         (osFactor >= 4) ? impl_->filtRate4x : (osFactor == 2 ? impl_->filtRate2x : impl_->filtRate);
 
     const double susCoef = expCoefFromMs(8.0, impl_->sr);
-    const AdsrCoefs ampCoefs{
+    const hba::dsp::AdsrRates ampRates{
         expCoefFromMs(static_cast<double>(played[ParamId::ampAttack]), impl_->sr),
         expCoefFromMs(static_cast<double>(played[ParamId::ampDecay]), impl_->sr),
         susCoef,
         expCoefFromMs(static_cast<double>(played[ParamId::ampRelease]), impl_->sr),
     };
     const double ampS = static_cast<double>(played[ParamId::ampSustain]);
-    const AdsrCoefs modCoefs{
+    const hba::dsp::AdsrRates modRates{
         expCoefFromMs(static_cast<double>(played[ParamId::envAttack]), impl_->sr),
         expCoefFromMs(static_cast<double>(played[ParamId::envDecay]), impl_->sr),
         susCoef,
@@ -1292,9 +1225,9 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             if (!v.active)
                 continue;
 
-            const double aEnv = v.ampEnv.tick(ampCoefs, ampS);
-            const double mEnv = v.modEnv.tick(modCoefs, modS);
-            if (!v.ampEnv.isActive()) {
+            const double aEnv = v.ampEnv.tick(ampRates, ampS);
+            const double mEnv = v.modEnv.tick(modRates, modS);
+            if (!v.ampEnv.active()) {
                 v.active = false;
                 continue;
             }
@@ -1637,7 +1570,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             orbOut.midiNote = static_cast<int>(std::lround(v.currentMidi));
             orbOut.x = static_cast<float>(v.cursorX);
             orbOut.y = static_cast<float>(v.cursorY);
-            orbOut.env = static_cast<float>(v.ampEnv.value);
+            orbOut.env = static_cast<float>(v.ampEnv.level());
             orbOut.pitchHz = static_cast<float>(midiToHz(v.currentMidi));
 
             for (int gi = 0; gi < Voice::kMaxGrains && grainCursor < kTelemetryMaxGrains; ++gi) {
@@ -1651,7 +1584,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                 dot.cellIndex = g.cellIndex;
                 dot.x = site.x;
                 dot.y = site.y;
-                dot.amp = static_cast<float>(std::clamp(w * v.ampEnv.value, 0.0, 1.0));
+                dot.amp = static_cast<float>(std::clamp(w * v.ampEnv.level(), 0.0, 1.0));
                 dot.timeNorm = static_cast<float>(
                     std::clamp(g.readPos / std::max(1.0, static_cast<double>(terrain.frameCount())), 0.0, 1.0));
                 dot.shimmer = g.isShimmer;
@@ -1699,7 +1632,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
 }
 
 double Engine::tailSeconds(const Params& params, const ModRoutes& /*routes*/) const noexcept {
-    // expCoefFromMs decays -20 dB per ampRelease (-ln(10)); 4.8x covers -96 dBFS (Adsr::tick releases to 1e-5).
+    // expCoefFromMs decays -20 dB per ampRelease (-ln(10)); 4.8x covers -96 dBFS (the envelope frees itself at 1e-5).
     const double ampRelSec = static_cast<double>(params[ParamId::ampRelease]) * 0.001 * 4.8;
     const double haloMix = static_cast<double>(params[ParamId::haloMix]);
     const double haloSec = (haloMix > 1.0e-3) ? (static_cast<double>(params[ParamId::haloDecay]) * 0.001 * 1.65) : 0.0;

@@ -2,8 +2,11 @@
 #include "engine_helpers.h"
 #include "sb/engine.h"
 
+#include <hba/dsp/voice_allocator.h>
+
 #include <algorithm>
 #include <cmath>
+#include <span>
 
 namespace sb {
 
@@ -229,18 +232,10 @@ void Engine::releaseVoice(Voice& v) noexcept HBA_NONBLOCKING {
 }
 
 void Engine::trigger(Articulation art, float velocity, float pitchRatio, int note) noexcept HBA_NONBLOCKING {
-    int chosen = -1;
-    double oldestAge = -1.0;
-    for (int i = 0; i < kMaxVoices; ++i) {
-        if (!voices_[static_cast<std::size_t>(i)].active) {
-            chosen = i;
-            break;
-        }
-        if (voices_[static_cast<std::size_t>(i)].ageSamples > oldestAge) {
-            oldestAge = voices_[static_cast<std::size_t>(i)].ageSamples;
-            chosen = i;
-        }
-    }
+    // The first free voice, else the oldest: the most samples since its hit.
+    const int chosen = static_cast<int>(hba::dsp::chooseVoice(
+        std::span(voices_).first<kMaxVoices>(), [](const Voice& v) { return !v.active; },
+        [](const Voice& v) { return -v.ageSamples; }));
 
     // All voices busy: the oldest keeps ringing in a release slot and fades out instead of being cut.
     if (voices_[static_cast<std::size_t>(chosen)].active)
