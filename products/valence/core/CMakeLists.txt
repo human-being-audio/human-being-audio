@@ -2,7 +2,6 @@ add_library(vl_core STATIC
     include/vl/envelope.h
     include/vl/filters.h
     include/vl/mix_law.h
-    include/vl/nonblocking.h
     include/vl/param_help.h
     include/vl/params.h
     include/vl/preset.h

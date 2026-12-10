@@ -3,7 +3,6 @@ add_library(ln_core STATIC
     include/ln/dsp_law.h
     include/ln/modulation.h
     include/ln/modulators.h
-    include/ln/nonblocking.h
     include/ln/param_help.h
     include/ln/params.h
     include/ln/preset.h

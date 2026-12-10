@@ -15,7 +15,7 @@ namespace {
 // Kick, snare, closed hat, open hat, clap, ghost, perc A, perc B.
 constexpr std::array<int, kDrumLaneCount> kLanePriority{0, 1, 5, 4, 2, 3, 6, 7}; // indexed by lane
 
-constexpr int metricWeight(int stepInBar) noexcept CL_NONBLOCKING {
+constexpr int metricWeight(int stepInBar) noexcept HBA_NONBLOCKING {
     if (stepInBar == 0)
         return 0;
     if (stepInBar == 8)
@@ -30,7 +30,7 @@ struct Ref {
     std::uint8_t step = 0;
 };
 
-void rankLayer(const Pattern& pattern, Layer layer, float base, DensityMap& out) noexcept CL_NONBLOCKING {
+void rankLayer(const Pattern& pattern, Layer layer, float base, DensityMap& out) noexcept HBA_NONBLOCKING {
     std::array<Ref, kDrumLaneCount * kMaxPatternSteps> refs{};
     int count = 0;
     for (int lane = 0; lane < kDrumLaneCount; ++lane) {
@@ -60,7 +60,7 @@ void rankLayer(const Pattern& pattern, Layer layer, float base, DensityMap& out)
 
 } // namespace
 
-bool rankBefore(int laneA, int stepA, int laneB, int stepB) noexcept CL_NONBLOCKING {
+bool rankBefore(int laneA, int stepA, int laneB, int stepB) noexcept HBA_NONBLOCKING {
     const int weightA = metricWeight(stepA % kStepsPerBar);
     const int weightB = metricWeight(stepB % kStepsPerBar);
     if (weightA != weightB)
@@ -72,7 +72,7 @@ bool rankBefore(int laneA, int stepA, int laneB, int stepB) noexcept CL_NONBLOCK
     return stepA < stepB; // earlier bar first, then earlier step
 }
 
-void buildDensityMap(const Pattern& pattern, DensityMap& out) noexcept CL_NONBLOCKING {
+void buildDensityMap(const Pattern& pattern, DensityMap& out) noexcept HBA_NONBLOCKING {
     for (int lane = 0; lane < kDrumLaneCount; ++lane) {
         const int loop = laneLoopSteps(pattern, lane);
         for (int step = 0; step < kMaxPatternSteps; ++step) {
@@ -85,7 +85,7 @@ void buildDensityMap(const Pattern& pattern, DensityMap& out) noexcept CL_NONBLO
     rankLayer(pattern, Layer::detail, 0.5f, out);
 }
 
-std::uint8_t applyDynamics(int velocity, float dynamics, float level) noexcept CL_NONBLOCKING {
+std::uint8_t applyDynamics(int velocity, float dynamics, float level) noexcept HBA_NONBLOCKING {
     const float d = std::isfinite(dynamics) ? std::clamp(dynamics, 0.0f, 1.0f) : 0.5f;
     const float l = std::isfinite(level) ? std::clamp(level, 0.0f, 2.0f) : 1.0f;
     const float v = (64.0f + (static_cast<float>(velocity) - 64.0f) * (0.5f + d)) * l;
@@ -93,7 +93,7 @@ std::uint8_t applyDynamics(int velocity, float dynamics, float level) noexcept C
 }
 
 void resolveBar(const Pattern& pattern, const DensityMap& map, int barInPattern, const ResolveInput& in,
-                ResolvedBar& out) noexcept CL_NONBLOCKING {
+                ResolvedBar& out) noexcept HBA_NONBLOCKING {
     const int bars = patternBars(pattern);
     const int bar = ((barInPattern % bars) + bars) % bars;
     const int fillFrom = in.fillActive ? fillWindowStart(pattern.fill) : kStepsPerBar;
@@ -137,7 +137,7 @@ void resolveBar(const Pattern& pattern, const DensityMap& map, int barInPattern,
 }
 
 void resolveBar(const Pattern& pattern, int barInPattern, const ResolveInput& in,
-                ResolvedBar& out) noexcept CL_NONBLOCKING {
+                ResolvedBar& out) noexcept HBA_NONBLOCKING {
     DensityMap map;
     buildDensityMap(pattern, map);
     resolveBar(pattern, map, barInPattern, in, out);

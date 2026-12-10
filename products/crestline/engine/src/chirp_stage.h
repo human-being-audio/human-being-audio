@@ -6,9 +6,9 @@
 #pragma once
 
 #include "cr/crest.h"
-#include "cr/nonblocking.h"
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/svf.h>
 
 #include <algorithm>
@@ -20,7 +20,7 @@ namespace cr {
 
 class ChirpStage {
   public:
-    void prepare(double sampleRate) noexcept CR_NONBLOCKING {
+    void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
         sampleRate_ = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         smoothCoef_ = hba::dsp::onePoleCoef(0.010, 1.0 / sampleRate_);
         nyquistHz_ = 0.495 * sampleRate_;
@@ -28,7 +28,7 @@ class ChirpStage {
         reset();
     }
 
-    void reset() noexcept CR_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (int i = 0; i < law::kMaxChirpSections; ++i) {
             const auto ui = static_cast<std::size_t>(i);
             left_[ui].reset();
@@ -46,7 +46,7 @@ class ChirpStage {
         primed_ = false;
     }
 
-    void updatePlan(const law::ChirpPlan& plan, bool snap = false) noexcept CR_NONBLOCKING {
+    void updatePlan(const law::ChirpPlan& plan, bool snap = false) noexcept HBA_NONBLOCKING {
         const bool shouldSnap = snap || !primed_;
         primed_ = true;
         activeCount_ = std::clamp(plan.count, 0, law::kMaxChirpSections);
@@ -71,7 +71,7 @@ class ChirpStage {
         anyActive_ = any;
     }
 
-    void process(double& left, double& right) noexcept CR_NONBLOCKING {
+    void process(double& left, double& right) noexcept HBA_NONBLOCKING {
         // Fast exact identity bypass when fully dispersed-off and settled near Nyquist.
         if (!anyActive_) {
             bool settled = true;

@@ -18,7 +18,6 @@
 #include "pv/chords.h"
 #include "pv/modulation.h"
 #include "pv/modulators.h"
-#include "pv/nonblocking.h"
 #include "pv/params.h"
 #include "pv/resonator.h"
 #include "pv/telemetry.h"
@@ -29,6 +28,7 @@
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/lane_math.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/random.h>
 #include <hba/dsp/stft.h>
@@ -63,55 +63,55 @@ class Engine {
     // `oversamplingFactor` (1, 2 or 4; kQualityFactors) sets the grit's oversampling, which changes the latency, so
     // hosts re-prepare when Quality (or Latency) changes.
     void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 2);
-    void reset() noexcept PV_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
 
-    void setParams(const Params& params) noexcept PV_NONBLOCKING { params_ = params; }
-    void setRoutes(const ModRoutes& routes) noexcept PV_NONBLOCKING { routes_ = routes; }
-    void setCurves(const ModCurves& curves) noexcept PV_NONBLOCKING { curves_ = curves; }
-    void setChords(const Chords& chords) noexcept PV_NONBLOCKING;
-    void setTransport(const Transport& transport) noexcept PV_NONBLOCKING { transport_ = transport; }
+    void setParams(const Params& params) noexcept HBA_NONBLOCKING { params_ = params; }
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { routes_ = routes; }
+    void setCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { curves_ = curves; }
+    void setChords(const Chords& chords) noexcept HBA_NONBLOCKING;
+    void setTransport(const Transport& transport) noexcept HBA_NONBLOCKING { transport_ = transport; }
 
-    void noteOn(int midiNote, float velocity) noexcept PV_NONBLOCKING;
-    void noteOff(int midiNote) noexcept PV_NONBLOCKING;
-    void setSustainPedal(bool down) noexcept PV_NONBLOCKING;
-    void setPitchBend(float semitones) noexcept PV_NONBLOCKING;
-    void setModWheel(float norm01) noexcept PV_NONBLOCKING;
-    void setPressure(float norm01) noexcept PV_NONBLOCKING;
-    void resetControllers() noexcept PV_NONBLOCKING;
-    void allNotesOff() noexcept PV_NONBLOCKING;
+    void noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
+    void setSustainPedal(bool down) noexcept HBA_NONBLOCKING;
+    void setPitchBend(float semitones) noexcept HBA_NONBLOCKING;
+    void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
+    void setPressure(float norm01) noexcept HBA_NONBLOCKING;
+    void resetControllers() noexcept HBA_NONBLOCKING;
+    void allNotesOff() noexcept HBA_NONBLOCKING;
 
     // The STFT's latency in Spectral mode (every engine is aligned to it, so switching engines never moves the
     // sound), plus the grit's. The Latency mode and Quality are read at prepare() only.
-    int latencySamples() const noexcept PV_NONBLOCKING;
+    int latencySamples() const noexcept HBA_NONBLOCKING;
     // How long the output keeps sounding once the input falls silent, at these settings and as far as the routes
     // can move them, down to -90 dBFS from a full-scale input. Infinite where it sounds on its own: Freeze and the
     // demo loop.
     double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
-    int oversamplingFactor() const noexcept PV_NONBLOCKING { return preparedOsFactor_; }
+    int oversamplingFactor() const noexcept HBA_NONBLOCKING { return preparedOsFactor_; }
     // The grit stage alone: the oversampler's round trip plus the shaper's one-sample ADAA register.
     static int gritLatencySamples(int oversamplingFactor);
 
     // `sidechainL/R` may be null when no sidechain bus is connected.
     void process(const float* inL, const float* inR, const float* sidechainL, const float* sidechainR, float* outL,
-                 float* outR, int numSamples) noexcept PV_NONBLOCKING;
+                 float* outR, int numSamples) noexcept HBA_NONBLOCKING;
 
-    const TelemetrySnapshot& telemetry() const noexcept PV_NONBLOCKING { return telemetry_; }
+    const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING { return telemetry_; }
 
     // For measurements (tests, offline tools): holds the level matcher at unity, so what is measured is the engine
     // alone.
-    void holdLevelMatch(bool hold) noexcept PV_NONBLOCKING { holdMatch_ = hold; }
+    void holdLevelMatch(bool hold) noexcept HBA_NONBLOCKING { holdMatch_ = hold; }
 
   private:
     struct Buffers;
 
-    void updateControl(bool hasSidechain) noexcept PV_NONBLOCKING;
-    void updateChord(const Params& played, double bendSt) noexcept PV_NONBLOCKING;
-    void updateLatticeTame(const Params& played) noexcept PV_NONBLOCKING;
-    void processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noexcept PV_NONBLOCKING;
-    void analyse(float in, float out) noexcept PV_NONBLOCKING;
-    void synthesizeDemoSample(double& outL, double& outR) noexcept PV_NONBLOCKING;
-    double carrierSample(double& right) noexcept PV_NONBLOCKING;
-    void registerHit() noexcept PV_NONBLOCKING;
+    void updateControl(bool hasSidechain) noexcept HBA_NONBLOCKING;
+    void updateChord(const Params& played, double bendSt) noexcept HBA_NONBLOCKING;
+    void updateLatticeTame(const Params& played) noexcept HBA_NONBLOCKING;
+    void processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noexcept HBA_NONBLOCKING;
+    void analyse(float in, float out) noexcept HBA_NONBLOCKING;
+    void synthesizeDemoSample(double& outL, double& outR) noexcept HBA_NONBLOCKING;
+    double carrierSample(double& right) noexcept HBA_NONBLOCKING;
+    void registerHit() noexcept HBA_NONBLOCKING;
 
     double sampleRate_ = 48000.0;
     double invSr_ = 1.0 / 48000.0;
@@ -243,7 +243,7 @@ class Engine {
     double prevTransient_ = 0.0;
 
     // The grit (oversampled ADAA2), the air shelf, the DC blockers and the ceiling.
-    EngineMode activeEngine() const noexcept PV_NONBLOCKING;
+    EngineMode activeEngine() const noexcept HBA_NONBLOCKING;
     int preparedOsFactor_ = 2;
     int gritLatency_ = 0;
     hba::dsp::Oversampler osL_{}, osR_{}, alignOsL_{}, alignOsR_{};

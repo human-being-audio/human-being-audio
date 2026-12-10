@@ -10,7 +10,6 @@
 #pragma once
 
 #include "cr/crest.h"
-#include "cr/nonblocking.h"
 
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/bark_masking.h>
@@ -18,6 +17,7 @@
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/oversampling.h>
 
 #include <algorithm>
@@ -46,13 +46,13 @@ namespace detail {
 // Closed-form runtime-knee ADAA2 soft-clipper (exact C^2 softClip(u, knee, 1.0) antiderivatives).
 class RuntimeSoftClipAdaa2 {
   public:
-    void reset() noexcept CR_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         x1_ = x2_ = 0.0;
         f2_1_ = d1_1_ = 0.0;
         lastKnee_ = 0.72;
     }
 
-    double process(double x0, double knee) noexcept CR_NONBLOCKING {
+    double process(double x0, double knee) noexcept HBA_NONBLOCKING {
         const double k = std::clamp(knee, 0.05, 0.995);
         if (std::abs(k - lastKnee_) > 1.0e-5) {
             lastKnee_ = k;
@@ -88,9 +88,9 @@ class RuntimeSoftClipAdaa2 {
         return y;
     }
 
-    static double eval(double u, double k) noexcept CR_NONBLOCKING { return hba::dsp::softClip(u, k, 1.0); }
+    static double eval(double u, double k) noexcept HBA_NONBLOCKING { return hba::dsp::softClip(u, k, 1.0); }
 
-    static double ad1(double u, double k) noexcept CR_NONBLOCKING {
+    static double ad1(double u, double k) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         if (a <= k)
             return 0.5 * a * a;
@@ -99,7 +99,7 @@ class RuntimeSoftClipAdaa2 {
         return 0.5 * k * k + k * t + r * r * hba::dsp::TanhShaper::ad1(t / r);
     }
 
-    static double ad2(double u, double k) noexcept CR_NONBLOCKING {
+    static double ad2(double u, double k) noexcept HBA_NONBLOCKING {
         const double a = std::abs(u);
         double val = 0.0;
         if (a <= k) {
@@ -124,15 +124,15 @@ class RuntimeSoftClipAdaa2 {
 // Fixed-capacity non-allocating monotonic-queue sliding minimum over `W` samples.
 template <int MaxW> class FixedMovingMin {
   public:
-    void prepare(int window) noexcept CR_NONBLOCKING {
+    void prepare(int window) noexcept HBA_NONBLOCKING {
         window_ = std::clamp(window, 1, MaxW);
         reset();
     }
-    void reset() noexcept CR_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         head_ = tail_ = count_ = 0;
         index_ = 0;
     }
-    double process(double x) noexcept CR_NONBLOCKING {
+    double process(double x) noexcept HBA_NONBLOCKING {
         const double v = std::isfinite(x) ? x : 1.0;
         const int cap = window_ + 1;
         while (count_ > 0) {
@@ -167,15 +167,15 @@ template <int MaxW> class FixedMovingMin {
 // Fixed-capacity non-allocating integer delay line.
 template <int MaxD> class FixedDelay {
   public:
-    void setDelay(int delay) noexcept CR_NONBLOCKING {
+    void setDelay(int delay) noexcept HBA_NONBLOCKING {
         delay_ = std::clamp(delay, 0, MaxD);
         reset();
     }
-    void reset() noexcept CR_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         buf_.fill(0.0);
         pos_ = 0;
     }
-    double process(double x) noexcept CR_NONBLOCKING {
+    double process(double x) noexcept HBA_NONBLOCKING {
         if (delay_ == 0)
             return x;
         buf_[static_cast<std::size_t>(pos_)] = x;
@@ -246,7 +246,7 @@ class ClipStage {
         reset();
     }
 
-    void reset() noexcept CR_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         barkIn_.reset();
         barkErr_.reset();
         firRingL_.fill(0.0);
@@ -311,7 +311,7 @@ class ClipStage {
         shaveOutEnv_ = 0.0;
     }
 
-    void updateConfig(const ClipConfig& cfg) noexcept CR_NONBLOCKING {
+    void updateConfig(const ClipConfig& cfg) noexcept HBA_NONBLOCKING {
         cfg_ = cfg;
         driveLin_ = hba::dsp::dbToGain(std::clamp(cfg.driveDb, 0.0, 24.0));
         threshLin_ = std::max(hba::dsp::dbToGain(std::clamp(cfg.threshDb, -18.0, 0.0)), 0.05);
@@ -324,7 +324,7 @@ class ClipStage {
         }
     }
 
-    void process(double& left, double& right) noexcept CR_NONBLOCKING {
+    void process(double& left, double& right) noexcept HBA_NONBLOCKING {
         const double rawL = left;
         const double rawR = right;
 
@@ -423,20 +423,20 @@ class ClipStage {
         right = dryR + mix * (wetR - dryR);
     }
 
-    double shaveDb() const noexcept CR_NONBLOCKING { return shaveDb_; }
-    const hba::dsp::BarkMaskingAnalyzer& barkAnalyzer() const noexcept CR_NONBLOCKING { return barkIn_; }
-    const std::array<float, hba::dsp::kBarkCount>& barkHeadroomDb() const noexcept CR_NONBLOCKING {
+    double shaveDb() const noexcept HBA_NONBLOCKING { return shaveDb_; }
+    const hba::dsp::BarkMaskingAnalyzer& barkAnalyzer() const noexcept HBA_NONBLOCKING { return barkIn_; }
+    const std::array<float, hba::dsp::kBarkCount>& barkHeadroomDb() const noexcept HBA_NONBLOCKING {
         return barkHeadroomDb_;
     }
 
   private:
-    void pushFirRing(double l, double r) noexcept CR_NONBLOCKING {
+    void pushFirRing(double l, double r) noexcept HBA_NONBLOCKING {
         firRingL_[static_cast<std::size_t>(firPos_)] = l;
         firRingR_[static_cast<std::size_t>(firPos_)] = r;
         firPos_ = (firPos_ + 1) % law::kBarkFirTaps;
     }
 
-    void refreshBarkRegions() noexcept CR_NONBLOCKING {
+    void refreshBarkRegions() noexcept HBA_NONBLOCKING {
         const auto& m = barkIn_.maskPower();
         // Map the 24 Zwicker critical bands to our 4 linear-phase Bark regions:
         //   Region 0: Bark 0..2  (20..300 Hz)
@@ -459,13 +459,13 @@ class ClipStage {
         refreshRegionMaskPow();
     }
 
-    void refreshRegionMaskPow() noexcept CR_NONBLOCKING {
+    void refreshRegionMaskPow() noexcept HBA_NONBLOCKING {
         const double expo = std::max(0.0, cachedMaskExpo_);
         for (std::size_t r = 0; r < 4; ++r)
             regionMaskPow_[r] = std::pow(regionMask_[r], expo) + 1.0e-12;
     }
 
-    void refreshBarkHeadroom() noexcept CR_NONBLOCKING {
+    void refreshBarkHeadroom() noexcept HBA_NONBLOCKING {
         const auto& mIn = barkIn_.maskPower();
         const auto& ath = barkIn_.athPower();
         const auto& dist = barkErr_.bandPower();
@@ -479,7 +479,7 @@ class ClipStage {
         }
     }
 
-    void processPerceptualPrecision(double rawL, double rawR, double& outL, double& outR) noexcept CR_NONBLOCKING {
+    void processPerceptualPrecision(double rawL, double rawR, double& outL, double& outR) noexcept HBA_NONBLOCKING {
         // 1) 65-tap symmetric Blackman-Harris 4-region linear-phase Bark split (exact 32-sample delay).
         firRingL_[static_cast<std::size_t>(firPos_)] = rawL;
         firRingR_[static_cast<std::size_t>(firPos_)] = rawR;
@@ -525,7 +525,7 @@ class ClipStage {
         const double targetCeil = threshLin_;
 
         std::array<double, 4> req{1.0, 1.0, 1.0, 1.0};
-        const auto allocateChannel = [&](double sum, const std::array<double, 4>& reg) noexcept CR_NONBLOCKING {
+        const auto allocateChannel = [&](double sum, const std::array<double, 4>& reg) noexcept HBA_NONBLOCKING {
             const double aSum = std::abs(sum);
             if (aSum <= targetCeil || maskAmt <= 1.0e-5)
                 return;
@@ -580,7 +580,7 @@ class ClipStage {
         processShaperOversampled(combL, combR, ClipMode::perceptual, outL, outR);
     }
 
-    void processPerceptualDirect(double rawL, double rawR, double& outL, double& outR) noexcept CR_NONBLOCKING {
+    void processPerceptualDirect(double rawL, double rawR, double& outL, double& outR) noexcept HBA_NONBLOCKING {
         // Direct (0-sample) mode: 4-region LR4 split with Bark-weighted fast peak reduction.
         std::array<double, 4> regL{};
         std::array<double, 4> regR{};
@@ -606,7 +606,7 @@ class ClipStage {
         const double maskAmt = std::clamp(cfg_.masking01, 0.0, 1.0);
         std::array<double, 4> req{1.0, 1.0, 1.0, 1.0};
 
-        const auto alloc = [&](double sum, const std::array<double, 4>& reg) noexcept CR_NONBLOCKING {
+        const auto alloc = [&](double sum, const std::array<double, 4>& reg) noexcept HBA_NONBLOCKING {
             const double aSum = std::abs(sum);
             if (aSum <= threshLin_ || maskAmt <= 1.0e-5)
                 return;
@@ -643,7 +643,7 @@ class ClipStage {
         outR = hba::dsp::softClip(combR * invThresh_, kPos, 1.0) * threshLin_;
     }
 
-    double shapeSample(double u, ClipMode mode, bool isLeft) noexcept CR_NONBLOCKING {
+    double shapeSample(double u, ClipMode mode, bool isLeft) noexcept HBA_NONBLOCKING {
         switch (mode) {
         case ClipMode::hard:
             return isLeft ? hardAdaaL_.process(u) : hardAdaaR_.process(u);
@@ -668,7 +668,7 @@ class ClipStage {
     }
 
     void processShaperOversampled(double inL, double inR, ClipMode mode, double& outL,
-                                  double& outR) noexcept CR_NONBLOCKING {
+                                  double& outR) noexcept HBA_NONBLOCKING {
         const double uL = inL * invThresh_;
         const double uR = inR * invThresh_;
 
@@ -762,7 +762,7 @@ class ClipStage {
     law::TiltState tiltL_{};
     law::TiltState tiltR_{};
 
-    void resetShaperState() noexcept CR_NONBLOCKING {
+    void resetShaperState() noexcept HBA_NONBLOCKING {
         os8L_.reset();
         os8R_.reset();
         os4L_.reset();

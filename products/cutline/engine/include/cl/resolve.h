@@ -5,7 +5,8 @@
 #pragma once
 
 #include "cl/groove.h"
-#include "cl/nonblocking.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <cstdint>
@@ -40,19 +41,19 @@ struct DensityMap {
 };
 
 // True when hit A should arrive before hit B as Density rises within one layer.
-bool rankBefore(int laneA, int stepA, int laneB, int stepB) noexcept CL_NONBLOCKING;
+bool rankBefore(int laneA, int stepA, int laneB, int stepB) noexcept HBA_NONBLOCKING;
 
-void buildDensityMap(const Pattern& pattern, DensityMap& out) noexcept CL_NONBLOCKING;
+void buildDensityMap(const Pattern& pattern, DensityMap& out) noexcept HBA_NONBLOCKING;
 
 // v' = clamp(round((64 + (v - 64) * (0.5 + dynamics)) * level), 1, 127): Dynamics sets the contrast about 64,
 // Velocity (`level`, 0..2) scales the result. At level 1 it is exactly the contrast alone.
-std::uint8_t applyDynamics(int velocity, float dynamics, float level = 1.0f) noexcept CL_NONBLOCKING;
+std::uint8_t applyDynamics(int velocity, float dynamics, float level = 1.0f) noexcept HBA_NONBLOCKING;
 
 void resolveBar(const Pattern& pattern, const DensityMap& map, int barInPattern, const ResolveInput& in,
-                ResolvedBar& out) noexcept CL_NONBLOCKING;
+                ResolvedBar& out) noexcept HBA_NONBLOCKING;
 
 // Convenience for callers that do not cache the map (UI, tests, export).
 void resolveBar(const Pattern& pattern, int barInPattern, const ResolveInput& in,
-                ResolvedBar& out) noexcept CL_NONBLOCKING;
+                ResolvedBar& out) noexcept HBA_NONBLOCKING;
 
 } // namespace cl

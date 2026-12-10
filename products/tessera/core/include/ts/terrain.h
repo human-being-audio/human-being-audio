@@ -3,10 +3,10 @@
 // Sutherland-Hodgman Voronoi polygon tessellation, and 6 built-in studio soundscapes.
 #pragma once
 
-#include "ts/nonblocking.h"
 #include "ts/params.h"
 
 #include <hba/dsp/extrema_ola.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <cstddef>
@@ -65,13 +65,13 @@ struct Terrain {
     std::array<float, kOverviewPoints> waveOverview{};
     std::uint64_t generation = 0u;
 
-    bool valid() const noexcept TS_NONBLOCKING {
+    bool valid() const noexcept HBA_NONBLOCKING {
         return !mono.empty() && left.size() == mono.size() && right.size() == mono.size() && cellCount > 0;
     }
-    std::size_t frameCount() const noexcept TS_NONBLOCKING { return mono.size(); }
+    std::size_t frameCount() const noexcept HBA_NONBLOCKING { return mono.size(); }
 
     // Finds the nearest Voronoi cell index for a given (x, y) and projection mode.
-    int nearestCell(double x, double y, MapMode mode) const noexcept TS_NONBLOCKING {
+    int nearestCell(double x, double y, MapMode mode) const noexcept HBA_NONBLOCKING {
         if (cellCount <= 0)
             return 0;
         const auto m = static_cast<std::size_t>(std::clamp<int>(static_cast<int>(mode), 0, 2));

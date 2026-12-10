@@ -12,12 +12,12 @@ namespace cl {
 
 namespace {
 
-void pushNote(SlicerPlan& out, const SlicerNote& note) noexcept CL_NONBLOCKING {
+void pushNote(SlicerPlan& out, const SlicerNote& note) noexcept HBA_NONBLOCKING {
     if (out.noteCount < kMaxSlicerNotes)
         out.notes[static_cast<std::size_t>(out.noteCount++)] = note;
 }
 
-void sortNotes(SlicerPlan& out) noexcept CL_NONBLOCKING {
+void sortNotes(SlicerPlan& out) noexcept HBA_NONBLOCKING {
     for (int i = 1; i < out.noteCount; ++i) {
         const SlicerNote key = out.notes[static_cast<std::size_t>(i)];
         int j = i - 1;
@@ -44,7 +44,7 @@ struct ChordHit {
 };
 
 void emitChord(SlicerPlan& out, const HeldNotes& held, const Step& step, int gateIdx, const ChordHit& c,
-               double totalBeats, float dynamics, float level) noexcept CL_NONBLOCKING {
+               double totalBeats, float dynamics, float level) noexcept HBA_NONBLOCKING {
     for (int r = 0; r < c.reps; ++r) {
         const double base = c.at + static_cast<double>(r) * c.subStep;
         if (base >= totalBeats - 0.02)
@@ -73,7 +73,7 @@ void emitChord(SlicerPlan& out, const HeldNotes& held, const Step& step, int gat
 } // namespace
 
 void compileSlicer(const Params& params, const GrooveState& groove, int scene, const HeldNotes& held, double bpm,
-                   SlicerPlan& out) noexcept CL_NONBLOCKING {
+                   SlicerPlan& out) noexcept HBA_NONBLOCKING {
     const auto sceneIdx = static_cast<std::size_t>(std::clamp(scene, 0, kSceneCount - 1));
     const Pattern& pattern = groove.bank.scenes[sceneIdx];
     const int totalSteps = patternSteps(pattern);
@@ -208,7 +208,7 @@ void compileSlicer(const Params& params, const GrooveState& groove, int scene, c
     sortNotes(out);
 }
 
-bool SlicerInputs::sameAs(const SlicerInputs& other) const noexcept CL_NONBLOCKING {
+bool SlicerInputs::sameAs(const SlicerInputs& other) const noexcept HBA_NONBLOCKING {
     return valid && other.valid && grooveRevision == other.grooveRevision && scene == other.scene &&
            style == other.style && rateIdx == other.rateIdx && density == other.density && dynamics == other.dynamics &&
            velocity == other.velocity && swing == other.swing && gateLen == other.gateLen && strumMs == other.strumMs &&
@@ -216,7 +216,7 @@ bool SlicerInputs::sameAs(const SlicerInputs& other) const noexcept CL_NONBLOCKI
 }
 
 SlicerInputs slicerInputs(const Params& params, int scene, const HeldNotes& held, double bpm,
-                          std::uint32_t grooveRevision) noexcept CL_NONBLOCKING {
+                          std::uint32_t grooveRevision) noexcept HBA_NONBLOCKING {
     SlicerInputs in;
     in.valid = true;
     in.grooveRevision = grooveRevision;

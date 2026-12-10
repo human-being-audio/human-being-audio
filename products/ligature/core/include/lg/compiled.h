@@ -4,9 +4,10 @@
 #pragma once
 
 #include "lg/generate.h"
-#include "lg/nonblocking.h"
 #include "lg/perform.h"
 #include "lg/song.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <cstdint>
@@ -70,9 +71,9 @@ struct CompiledSong {
     std::array<std::uint32_t, kMaxSections> sectionUid{}; // Section::uid, for following a section across edits
 
     // Bridge at `fit` bars (clamped to 1..its length); sections ignore `fit`.
-    const CompiledPattern& pattern(ItemRef item, int fit = 0) const noexcept LG_NONBLOCKING;
-    int barsOf(ItemRef item) const noexcept LG_NONBLOCKING;
-    int bridgeIndex(int from, int to) const noexcept LG_NONBLOCKING; // -1 when the pair has no bridge
+    const CompiledPattern& pattern(ItemRef item, int fit = 0) const noexcept HBA_NONBLOCKING;
+    int barsOf(ItemRef item) const noexcept HBA_NONBLOCKING;
+    int bridgeIndex(int from, int to) const noexcept HBA_NONBLOCKING; // -1 when the pair has no bridge
 };
 
 static_assert(std::is_trivially_copyable_v<CompiledSong>);
@@ -82,16 +83,16 @@ void compilePattern(const Pattern& pattern, CompiledPattern& out);
 // Note `index` of `pattern` as written, with the pattern's step 0 at absolute beat `itemStartBeat`: onset and end at
 // itemStartBeat + step / 4, its chord place, and for bass and melody the next note (nextOnset -1 when none). The
 // engine and the editor both build a note this way and play it through playNote().
-WrittenNote writtenNote(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept LG_NONBLOCKING;
+WrittenNote writtenNote(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept HBA_NONBLOCKING;
 
 // A held bridge from its third pass (holdPass 2 and on) plays each long chord or arp hit (two steps or more) twice, for
 // a double-time lift: the first stops short at 48% of its length, a second starts halfway, written at 95% of the
 // velocity (sent at the hold's 1.24: about 1.18 of the written). The engine sends these and the editor draws them.
-bool heldDouble(const CompiledNote& note, int holdPass) noexcept LG_NONBLOCKING;
-WrittenNote heldFirst(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept LG_NONBLOCKING;
-WrittenNote heldSecond(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept LG_NONBLOCKING;
+bool heldDouble(const CompiledNote& note, int holdPass) noexcept HBA_NONBLOCKING;
+WrittenNote heldFirst(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept HBA_NONBLOCKING;
+WrittenNote heldSecond(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept HBA_NONBLOCKING;
 // Where the second hit is written, in steps from the item's start.
-float heldSecondStep(const CompiledNote& note) noexcept LG_NONBLOCKING;
+float heldSecondStep(const CompiledNote& note) noexcept HBA_NONBLOCKING;
 void compileSong(const Song& song, CompiledSong& out, std::uint64_t revision);
 // The same song, compiled from the document's pattern cache: patterns the editor already built are reused, and the ones
 // built here are cached for the editor until the next change. Identical output to compileSong(song, out, revision).

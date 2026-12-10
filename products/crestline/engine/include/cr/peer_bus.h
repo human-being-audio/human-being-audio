@@ -4,10 +4,10 @@
 // inside the same host process without mutexes, syscalls, or allocations ([[clang::nonblocking]]).
 #pragma once
 
-#include "cr/nonblocking.h"
 #include "cr/params.h"
 
 #include <hba/dsp/bark_masking.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -26,7 +26,7 @@ struct PeerTelemetry {
 
 class PeerBusSlot {
   public:
-    void reset() noexcept CR_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         momentaryLufs_.store(-120.0f, std::memory_order_relaxed);
         headroomDb_.store(0.0f, std::memory_order_relaxed);
         for (auto& b : barkDb_)
@@ -35,7 +35,7 @@ class PeerBusSlot {
     }
 
     void publish(float lufs, float headroomDb,
-                 const std::array<float, hba::dsp::kBarkCount>& barkDb) noexcept CR_NONBLOCKING {
+                 const std::array<float, hba::dsp::kBarkCount>& barkDb) noexcept HBA_NONBLOCKING {
         momentaryLufs_.store(lufs, std::memory_order_relaxed);
         headroomDb_.store(headroomDb, std::memory_order_relaxed);
         for (std::size_t i = 0; i < barkDb_.size(); ++i)
@@ -44,7 +44,7 @@ class PeerBusSlot {
     }
 
     PeerTelemetry read(std::uint64_t& seenHeartbeat, int& idleSamples, int stepSamples,
-                       int maxIdleSamples) const noexcept CR_NONBLOCKING {
+                       int maxIdleSamples) const noexcept HBA_NONBLOCKING {
         PeerTelemetry out{};
         const std::uint64_t hb = heartbeat_.load(std::memory_order_acquire);
         if (hb != seenHeartbeat) {
@@ -70,14 +70,14 @@ class PeerBusSlot {
 
 class PeerBusRegistry {
   public:
-    static PeerBusRegistry& instance() noexcept CR_NONBLOCKING;
+    static PeerBusRegistry& instance() noexcept HBA_NONBLOCKING;
 
-    PeerBusSlot& bus(int index) noexcept CR_NONBLOCKING {
+    PeerBusSlot& bus(int index) noexcept HBA_NONBLOCKING {
         const auto idx = static_cast<std::size_t>(std::clamp(index, 0, kPeerBusCount - 1));
         return slots_[idx];
     }
 
-    void resetAll() noexcept CR_NONBLOCKING {
+    void resetAll() noexcept HBA_NONBLOCKING {
         for (auto& slot : slots_)
             slot.reset();
     }
@@ -88,6 +88,6 @@ class PeerBusRegistry {
 
 inline PeerBusRegistry gPeerBusRegistry{};
 
-inline PeerBusRegistry& PeerBusRegistry::instance() noexcept CR_NONBLOCKING { return gPeerBusRegistry; }
+inline PeerBusRegistry& PeerBusRegistry::instance() noexcept HBA_NONBLOCKING { return gPeerBusRegistry; }
 
 } // namespace cr

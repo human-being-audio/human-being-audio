@@ -151,15 +151,15 @@ MacroNames defaultMacroNames();
 
 // Every destination's route sum for `sources`, each route's send in `sends`.
 inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources,
-                            Matrix::Sends& sends) noexcept PF_NONBLOCKING {
+                            Matrix::Sends& sends) noexcept HBA_NONBLOCKING {
     return Matrix::sums(routes, sources, sends);
 }
-inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources) noexcept PF_NONBLOCKING {
+inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
     return Matrix::sums(routes, sources);
 }
 // `params` with every destination moved by `sums`, as the engine plays it (kept in range; a wrapping one left
 // unwrapped, which the engine plays without a jump).
-inline Params applySums(const Params& params, const Matrix::Sums& sums) noexcept PF_NONBLOCKING {
+inline Params applySums(const Params& params, const Matrix::Sums& sums) noexcept HBA_NONBLOCKING {
     return Matrix::apply(params, sums);
 }
 

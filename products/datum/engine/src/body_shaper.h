@@ -2,13 +2,13 @@
 // The engine's body shaper, in a header of its own so the truth tests probe the class the engine runs.
 #pragma once
 
-#include "dt/nonblocking.h"
 #include "dt/params.h"
 #include "dt/shaper.h"
 
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/oversampling.h>
 
 #include <algorithm>
@@ -49,7 +49,7 @@ struct BodyShaper {
         reset();
     }
 
-    void reset() noexcept DT_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         os.reset();
         dryL.reset();
         dryR.reset();
@@ -68,17 +68,17 @@ struct BodyShaper {
             d.reset();
     }
 
-    int factor() const noexcept DT_NONBLOCKING { return os.factor(); }
-    int latencySamples() const noexcept DT_NONBLOCKING { return os.latencySamples(); }
+    int factor() const noexcept HBA_NONBLOCKING { return os.factor(); }
+    int latencySamples() const noexcept HBA_NONBLOCKING { return os.latencySamples(); }
 
-    static double passThrough(hba::dsp::Oversampler& o, double x) noexcept DT_NONBLOCKING {
+    static double passThrough(hba::dsp::Oversampler& o, double x) noexcept HBA_NONBLOCKING {
         float buf[hba::dsp::kMaxOversampling]{};
         o.up(static_cast<float>(x), buf);
         return static_cast<double>(o.down(buf));
     }
 
     // The shared model through its own ADAA2 state.
-    double tick(hba::dsp::ShaperModel model, double u) noexcept DT_NONBLOCKING {
+    double tick(hba::dsp::ShaperModel model, double u) noexcept HBA_NONBLOCKING {
         using M = hba::dsp::ShaperModel;
         switch (model) {
         case M::tube:
@@ -110,7 +110,7 @@ struct BodyShaper {
         return u;
     }
 
-    double shape(double x, double envAmp, double drive, int shaperType) noexcept DT_NONBLOCKING {
+    double shape(double x, double envAmp, double drive, int shaperType) noexcept HBA_NONBLOCKING {
         const auto type = static_cast<ShaperType>(std::clamp(shaperType, 0, static_cast<int>(ShaperType::bounce)));
         const auto st = shaper::staging(drive);
         const auto& stage = shaper::stage(type);

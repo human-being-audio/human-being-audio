@@ -61,7 +61,7 @@ struct GrainVoice {
 };
 
 double carrierSampleMono(CarrierTone tone, double rad, double instHz, double sampleRate,
-                         const std::array<float, 8>& imprint) noexcept RC_NONBLOCKING {
+                         const std::array<float, 8>& imprint) noexcept HBA_NONBLOCKING {
     switch (tone) {
     case CarrierTone::pure:
         return 0.85 * std::sin(rad) + 0.22 * std::sin(2.0 * rad);
@@ -109,7 +109,7 @@ double carrierSampleMono(CarrierTone tone, double rad, double instHz, double sam
 }
 
 void carrierSampleStereo(CarrierTone tone, ChordMode chord, double rad, double instHz, double sampleRate,
-                         const std::array<float, 8>& imprint, double& outL, double& outR) noexcept RC_NONBLOCKING {
+                         const std::array<float, 8>& imprint, double& outL, double& outR) noexcept HBA_NONBLOCKING {
     if (chord == ChordMode::mono) {
         const double c = carrierSampleMono(tone, rad, instHz, sampleRate, imprint);
         outL = c;
@@ -339,7 +339,7 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept RC_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         solver.reset();
         capture.reset();
         space.reset();
@@ -416,9 +416,9 @@ struct Engine::Impl {
         tel.imprint = kit.imprint(0);
     }
 
-    bool hasUserSample() const noexcept RC_NONBLOCKING { return userSampleExchange.current().valid(); }
+    bool hasUserSample() const noexcept HBA_NONBLOCKING { return userSampleExchange.current().valid(); }
 
-    ActiveSource resolveSource(const Params& p) const noexcept RC_NONBLOCKING {
+    ActiveSource resolveSource(const Params& p) const noexcept HBA_NONBLOCKING {
         const auto mode = static_cast<SourceMode>(p.choice(ParamId::source));
         if (mode == SourceMode::internal)
             return ActiveSource::kit;
@@ -434,7 +434,7 @@ struct Engine::Impl {
         return ActiveSource::kit;
     }
 
-    double currentRefRms(const Params& p) const noexcept RC_NONBLOCKING {
+    double currentRefRms(const Params& p) const noexcept HBA_NONBLOCKING {
         const ActiveSource src = resolveSource(p);
         if (src == ActiveSource::live && capture.hasLiveHit())
             return capture.latchedRms();
@@ -443,7 +443,7 @@ struct Engine::Impl {
         return kit.refRms(p.choice(ParamId::kitHit));
     }
 
-    const std::array<float, 8>& currentImprint(const Params& p) const noexcept RC_NONBLOCKING {
+    const std::array<float, 8>& currentImprint(const Params& p) const noexcept HBA_NONBLOCKING {
         const ActiveSource src = resolveSource(p);
         if (src == ActiveSource::live && capture.hasLiveHit())
             return capture.imprint();
@@ -453,7 +453,7 @@ struct Engine::Impl {
     }
 
     void fireGrain(const Params& p, double instHz, double fusion, double triggerFrac, double dynGain = 1.0,
-                   bool centerPan = false) noexcept RC_NONBLOCKING {
+                   bool centerPan = false) noexcept HBA_NONBLOCKING {
         const ActiveSource src = resolveSource(p);
         if (src == ActiveSource::live && !capture.hasLiveHit())
             return;
@@ -522,7 +522,7 @@ struct Engine::Impl {
         v.panR = std::sin(angle) * 1.41421356237;
     }
 
-    void launchPhrase(const Params& p, double bpm, double durationBeats) noexcept RC_NONBLOCKING {
+    void launchPhrase(const Params& p, double bpm, double durationBeats) noexcept HBA_NONBLOCKING {
         if (!p.flag(ParamId::freeze))
             capture.latchCurrent();
         const double safeBpm = std::clamp(bpm, 30.0, 300.0);
@@ -544,7 +544,7 @@ struct Engine::Impl {
         rmsTrack = startRef * startRef;
     }
 
-    void updateControl(const Params& baseParams, double bpm, double ppq, bool /*playing*/) noexcept RC_NONBLOCKING {
+    void updateControl(const Params& baseParams, double bpm, double ppq, bool /*playing*/) noexcept HBA_NONBLOCKING {
         const double dtSec = static_cast<double>(kControlInterval) / sampleRate;
         const double beatsAdvance = dtSec * (bpm / 60.0);
         freeSec += dtSec;
@@ -636,7 +636,7 @@ struct Engine::Impl {
     }
 
     void processBlock(const Params& baseParams, const Transport& transport, float* left, float* right, int numSamples,
-                      const float* scLeft, const float* scRight) noexcept RC_NONBLOCKING {
+                      const float* scLeft, const float* scRight) noexcept HBA_NONBLOCKING {
         hba::dsp::ScopedFlushDenormals flushDenormals;
         if (numSamples <= 0 || left == nullptr || right == nullptr)
             return;
@@ -1176,9 +1176,9 @@ Engine::Engine() : impl_(std::make_unique<Impl>()) {}
 Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int maxBlockSize) { impl_->prepare(sampleRate, maxBlockSize); }
-void Engine::reset() noexcept RC_NONBLOCKING { impl_->reset(); }
-void Engine::setRoutes(const ModRoutes& routes) noexcept RC_NONBLOCKING { impl_->routes = routes; }
-void Engine::setModCurves(const ModCurves& curves) noexcept RC_NONBLOCKING { impl_->curves = curves; }
+void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
+void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 
 void Engine::setUserSample(const UserSample& sample) {
     const std::lock_guard<std::mutex> lock(impl_->sampleWriteMutex);
@@ -1238,7 +1238,7 @@ void Engine::selectHitSlot(int slot) noexcept {
 
 void Engine::auditionHit() noexcept { impl_->auditionReqSeq.fetch_add(1, std::memory_order_release); }
 
-void Engine::noteOn(int midiNote) noexcept RC_NONBLOCKING {
+void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
     const int clamped = std::clamp(midiNote, 0, 127);
     const bool wasEmpty = impl_->noteStack.empty();
     impl_->noteStack.push(clamped);
@@ -1255,7 +1255,7 @@ void Engine::noteOn(int midiNote) noexcept RC_NONBLOCKING {
     impl_->midiTriggerPending = true;
 }
 
-void Engine::noteOff(int midiNote) noexcept RC_NONBLOCKING {
+void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
     impl_->noteStack.remove(std::clamp(midiNote, 0, 127));
     if (impl_->noteStack.empty()) {
         impl_->noteHeld = false;
@@ -1266,14 +1266,16 @@ void Engine::noteOff(int midiNote) noexcept RC_NONBLOCKING {
     }
 }
 
-void Engine::pitchBend(float semitones) noexcept RC_NONBLOCKING {
+void Engine::pitchBend(float semitones) noexcept HBA_NONBLOCKING {
     impl_->pitchBendSemitones = std::clamp(semitones, -48.0f, 48.0f);
 }
-void Engine::setModWheel(float norm01) noexcept RC_NONBLOCKING { impl_->modWheel = std::clamp(norm01, 0.0f, 1.0f); }
-void Engine::setTimbre(float norm01) noexcept RC_NONBLOCKING { impl_->timbre = std::clamp(norm01, 0.0f, 1.0f); }
-void Engine::setAftertouch(float norm01) noexcept RC_NONBLOCKING { impl_->aftertouch = std::clamp(norm01, 0.0f, 1.0f); }
+void Engine::setModWheel(float norm01) noexcept HBA_NONBLOCKING { impl_->modWheel = std::clamp(norm01, 0.0f, 1.0f); }
+void Engine::setTimbre(float norm01) noexcept HBA_NONBLOCKING { impl_->timbre = std::clamp(norm01, 0.0f, 1.0f); }
+void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
+    impl_->aftertouch = std::clamp(norm01, 0.0f, 1.0f);
+}
 
-void Engine::allNotesOff() noexcept RC_NONBLOCKING {
+void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     impl_->noteStack.clear();
     impl_->noteHeld = false;
     impl_->midiSustaining = false;
@@ -1283,12 +1285,12 @@ void Engine::allNotesOff() noexcept RC_NONBLOCKING {
 }
 
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                     const float* scLeft, const float* scRight) noexcept RC_NONBLOCKING {
+                     const float* scLeft, const float* scRight) noexcept HBA_NONBLOCKING {
     impl_->processBlock(params, transport, left, right, numSamples, scLeft, scRight);
 }
 
-int Engine::latencySamples() const noexcept RC_NONBLOCKING { return 0; }
-double Engine::sampleRate() const noexcept RC_NONBLOCKING { return impl_->sampleRate; }
+int Engine::latencySamples() const noexcept HBA_NONBLOCKING { return 0; }
+double Engine::sampleRate() const noexcept HBA_NONBLOCKING { return impl_->sampleRate; }
 
 double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
     double maxSpaceMix = static_cast<double>(params[ParamId::spaceMix]);
@@ -1311,6 +1313,6 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     return std::max(0.35, spaceTail + relTail);
 }
 
-const TelemetrySnapshot& Engine::telemetry() const noexcept RC_NONBLOCKING { return impl_->tel; }
+const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->tel; }
 
 } // namespace rc

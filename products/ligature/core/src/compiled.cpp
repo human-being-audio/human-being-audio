@@ -9,7 +9,7 @@
 
 namespace lg {
 
-const CompiledPattern& CompiledSong::pattern(ItemRef item, int fit) const noexcept LG_NONBLOCKING {
+const CompiledPattern& CompiledSong::pattern(ItemRef item, int fit) const noexcept HBA_NONBLOCKING {
     if (!item.isBridge())
         return sections[static_cast<std::size_t>(std::clamp(item.index, 0, kMaxSections - 1))];
     const auto& b = bridges[static_cast<std::size_t>(std::clamp(item.index, 0, kMaxBridges - 1))];
@@ -19,13 +19,13 @@ const CompiledPattern& CompiledSong::pattern(ItemRef item, int fit) const noexce
     return b.fits[static_cast<std::size_t>(f - 1)];
 }
 
-int CompiledSong::barsOf(ItemRef item) const noexcept LG_NONBLOCKING {
+int CompiledSong::barsOf(ItemRef item) const noexcept HBA_NONBLOCKING {
     if (!item.isBridge())
         return sections[static_cast<std::size_t>(std::clamp(item.index, 0, kMaxSections - 1))].bars;
     return bridges[static_cast<std::size_t>(std::clamp(item.index, 0, kMaxBridges - 1))].bars;
 }
 
-int CompiledSong::bridgeIndex(int from, int to) const noexcept LG_NONBLOCKING {
+int CompiledSong::bridgeIndex(int from, int to) const noexcept HBA_NONBLOCKING {
     for (int i = 0; i < bridgeCount; ++i)
         if (bridges[static_cast<std::size_t>(i)].from == from && bridges[static_cast<std::size_t>(i)].to == to)
             return i;
@@ -97,7 +97,7 @@ void compilePattern(const Pattern& pattern, CompiledPattern& out) {
     }
 }
 
-WrittenNote writtenNote(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept LG_NONBLOCKING {
+WrittenNote writtenNote(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept HBA_NONBLOCKING {
     WrittenNote w;
     if (pattern.count <= 0)
         return w;
@@ -114,18 +114,18 @@ WrittenNote writtenNote(const CompiledPattern& pattern, int index, double itemSt
     return w;
 }
 
-bool heldDouble(const CompiledNote& note, int holdPass) noexcept LG_NONBLOCKING {
+bool heldDouble(const CompiledNote& note, int holdPass) noexcept HBA_NONBLOCKING {
     return holdPass >= 2 &&
            (note.role == static_cast<std::uint8_t>(Role::chords) ||
             note.role == static_cast<std::uint8_t>(Role::arp)) &&
            (note.end - note.start) >= 2.0f;
 }
 
-float heldSecondStep(const CompiledNote& note) noexcept LG_NONBLOCKING {
+float heldSecondStep(const CompiledNote& note) noexcept HBA_NONBLOCKING {
     return note.start + (note.end - note.start) * 0.5f;
 }
 
-WrittenNote heldFirst(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept LG_NONBLOCKING {
+WrittenNote heldFirst(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept HBA_NONBLOCKING {
     WrittenNote w = writtenNote(pattern, index, itemStartBeat);
     if (pattern.count <= 0)
         return w;
@@ -134,7 +134,7 @@ WrittenNote heldFirst(const CompiledPattern& pattern, int index, double itemStar
     return w;
 }
 
-WrittenNote heldSecond(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept LG_NONBLOCKING {
+WrittenNote heldSecond(const CompiledPattern& pattern, int index, double itemStartBeat) noexcept HBA_NONBLOCKING {
     WrittenNote w = writtenNote(pattern, index, itemStartBeat);
     if (pattern.count <= 0)
         return w;

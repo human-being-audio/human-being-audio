@@ -25,7 +25,7 @@ ModCurves defaultModCurves() noexcept;
 using ModConfigs = std::array<hba::dsp::LaneConfig, kModCount>;
 
 // The modulators as shared lanes, from the parameters (as set, or as the routes move them).
-inline ModConfigs modConfigs(const Params& params) noexcept PV_NONBLOCKING {
+inline ModConfigs modConfigs(const Params& params) noexcept HBA_NONBLOCKING {
     ModConfigs mods{};
     for (int i = 0; i < kModCount; ++i) {
         auto& cfg = mods[static_cast<std::size_t>(i)];
@@ -50,7 +50,7 @@ inline ModConfigs modConfigs(const Params& params) noexcept PV_NONBLOCKING {
 }
 
 // A modulator's time as played (what the editor draws its grid, timeline and playhead from).
-inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept PV_NONBLOCKING {
+inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept HBA_NONBLOCKING {
     return hba::dsp::resolveLaneTime(modConfigs(params), mod);
 }
 
@@ -58,10 +58,10 @@ inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept PV_NON
 // already in `sources`) move the modulators' own settings (phase, depth, rate, sustain, speed, swing); then each
 // modulator's send at `clock` replaces its source in `sources`. Returns the modulators as they played.
 inline ModConfigs runModulators(const Params& params, const ModRoutes& routes, const ModCurves& curves,
-                                const hba::dsp::LaneClock& clock, ModSourceValues& sources) noexcept PV_NONBLOCKING {
+                                const hba::dsp::LaneClock& clock, ModSourceValues& sources) noexcept HBA_NONBLOCKING {
     ModConfigs live = modConfigs(params);
     const auto sums = modSums(routes, sources);
-    const auto moved = [&](ParamId id) noexcept PV_NONBLOCKING {
+    const auto moved = [&](ParamId id) noexcept HBA_NONBLOCKING {
         const auto d = modDestFor(id);
         if (!d)
             return static_cast<double>(params[id]);

@@ -5,8 +5,9 @@
 // without mutexes, syscalls, or dynamic allocation ([[clang::nonblocking]] safe).
 #pragma once
 
-#include "cd/nonblocking.h"
 #include "cd/params.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>

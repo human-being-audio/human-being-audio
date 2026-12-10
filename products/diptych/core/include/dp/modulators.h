@@ -36,12 +36,12 @@ struct Motion {
 using ModConfigs = hba::core::ModConfigs<Motion>;
 
 // The modulators as shared lanes, from the parameters (as set, or as the routes move them).
-inline ModConfigs modConfigs(const Params& params) noexcept DP_NONBLOCKING {
+inline ModConfigs modConfigs(const Params& params) noexcept HBA_NONBLOCKING {
     return hba::core::modConfigs<Motion>(params);
 }
 
 // A modulator's time as played.
-inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept DP_NONBLOCKING {
+inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept HBA_NONBLOCKING {
     return hba::core::modTime<Motion>(params, mod);
 }
 
@@ -51,7 +51,7 @@ inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept DP_NON
 // modulators as they played; `motion` is Motion as played.
 inline ModConfigs runModulators(const Params& params, const ModRoutes& routes, const ModCurves& curves,
                                 const hba::dsp::LaneClock& clock, ModSourceValues& sources,
-                                double& motion) noexcept DP_NONBLOCKING {
+                                double& motion) noexcept HBA_NONBLOCKING {
     return hba::core::runModulators<Motion>(params, routes, curves, clock, sources, motion);
 }
 

@@ -2,7 +2,6 @@ add_library(pv_core STATIC
     include/pv/chords.h
     include/pv/modulation.h
     include/pv/modulators.h
-    include/pv/nonblocking.h
     include/pv/param_help.h
     include/pv/params.h
     include/pv/preset.h

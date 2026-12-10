@@ -7,8 +7,9 @@
 
 #include "ln/modulation.h"
 #include "ln/modulators.h"
-#include "ln/nonblocking.h"
 #include "ln/params.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <cstdint>
@@ -120,32 +121,32 @@ class Engine {
     Engine& operator=(const Engine&) = delete;
 
     void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 4);
-    void reset() noexcept LN_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
 
-    void noteOn(int midiNote, float velocity) noexcept LN_NONBLOCKING;
-    void noteOff(int midiNote) noexcept LN_NONBLOCKING;
-    void pitchBend(float semitones) noexcept LN_NONBLOCKING;
-    void setModWheel(float norm01) noexcept LN_NONBLOCKING;
-    void setTimbre(float norm01) noexcept LN_NONBLOCKING;
-    void setAftertouch(float norm01) noexcept LN_NONBLOCKING;
-    void sustain(bool down) noexcept LN_NONBLOCKING;
-    void allNotesOff() noexcept LN_NONBLOCKING;
+    void noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
+    void pitchBend(float semitones) noexcept HBA_NONBLOCKING;
+    void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
+    void setTimbre(float norm01) noexcept HBA_NONBLOCKING;
+    void setAftertouch(float norm01) noexcept HBA_NONBLOCKING;
+    void sustain(bool down) noexcept HBA_NONBLOCKING;
+    void allNotesOff() noexcept HBA_NONBLOCKING;
 
-    void setModCurves(const ModCurves& curves) noexcept LN_NONBLOCKING;
-    void setRoutes(const ModRoutes& routes) noexcept LN_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
 
     void publishPrint(const PrintBuffer& buffer);
     void publishPrint(PrintHandle buffer);
 
     void process(const Params& params, const Transport& transport, float* left, float* right,
-                 int numSamples) noexcept LN_NONBLOCKING;
+                 int numSamples) noexcept HBA_NONBLOCKING;
 
-    int latencySamples() const noexcept LN_NONBLOCKING;
+    int latencySamples() const noexcept HBA_NONBLOCKING;
     // Seconds from the last note-off until the output is silent, at these parameters and with Release as far as
     // the routes can move it: the tail the host is told.
     double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
-    int oversamplingFactor() const noexcept LN_NONBLOCKING;
-    const TelemetrySnapshot& telemetry() const noexcept LN_NONBLOCKING;
+    int oversamplingFactor() const noexcept HBA_NONBLOCKING;
+    const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 
     // Offline pitch-perfect multi-generation Strata baker (safe on background thread).
     // `soundingRootMidi` is the exact fundamental pitch to bake (octave-invariant!).

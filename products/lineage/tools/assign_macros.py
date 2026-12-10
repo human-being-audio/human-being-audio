@@ -24,6 +24,8 @@ from macros_lib import main, move_routes, own_routes, set_macros  # noqa: E402
 
 PRESETS = pathlib.Path(__file__).resolve().parent.parent / "presets"
 PARAMS_HEADER = pathlib.Path(__file__).resolve().parent.parent / "core" / "include" / "ln" / "params.h"
+LANE_HEADER = (pathlib.Path(__file__).resolve().parents[3] / "modules" / "core" / "include" / "hba" / "core"
+               / "lane_params.h")
 SLOTS = 32
 FREE = 4
 
@@ -481,8 +483,9 @@ def problems(_, preset):
 
 
 def unknown_destinations():
-    """VALID_DESTS keys that params.h does not declare. Each modulator's keys are built from "mod" #N "Suffix"."""
-    header = PARAMS_HEADER.read_text(encoding="utf-8")
+    """VALID_DESTS keys that params.h does not declare. Each modulator's keys are "mod" N and a suffix of
+    hba/core/lane_params.h's kLaneKeySuffixes."""
+    header = PARAMS_HEADER.read_text(encoding="utf-8") + LANE_HEADER.read_text(encoding="utf-8")
     mod_count = int(re.search(r"kModCount\s*=\s*(\d+)", header).group(1))
     unknown = []
     for dest in sorted(VALID_DESTS):

@@ -170,7 +170,7 @@ struct Engine::Impl {
     double slicerBpm = 172.0;
     std::int64_t slicerCycle = std::numeric_limits<std::int64_t>::min();
     std::uint32_t slicerPlanRevision = 1; // 1..2^31-1, bumped whenever slicerPlanData changes
-    void bumpSlicerPlanRevision() noexcept CL_NONBLOCKING {
+    void bumpSlicerPlanRevision() noexcept HBA_NONBLOCKING {
         slicerPlanRevision = slicerPlanRevision % 0x7fffffffu + 1u;
     }
 
@@ -197,53 +197,53 @@ struct Engine::Impl {
 
     AuditionSynth audition{};
 
-    void prepare(double sr) noexcept CL_NONBLOCKING;
-    void clearDedupe() noexcept CL_NONBLOCKING;
-    void reset() noexcept CL_NONBLOCKING;
-    const HeldNotes& effectiveHeld(const Params& params) const noexcept CL_NONBLOCKING;
-    const Pattern& pattern() const noexcept CL_NONBLOCKING;
-    const DensityMap& densityMap() const noexcept CL_NONBLOCKING;
-    void flushAllActive(MidiEventBuffer& outMidi, int sampleOffset) noexcept CL_NONBLOCKING;
+    void prepare(double sr) noexcept HBA_NONBLOCKING;
+    void clearDedupe() noexcept HBA_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
+    const HeldNotes& effectiveHeld(const Params& params) const noexcept HBA_NONBLOCKING;
+    const Pattern& pattern() const noexcept HBA_NONBLOCKING;
+    const DensityMap& densityMap() const noexcept HBA_NONBLOCKING;
+    void flushAllActive(MidiEventBuffer& outMidi, int sampleOffset) noexcept HBA_NONBLOCKING;
     bool triggerNote(std::int8_t noteNum, int velocity, int laneHint, double absEndBeat, int offset,
-                     MidiEventBuffer& outMidi, bool isDrum) noexcept CL_NONBLOCKING;
-    void recordSent(const Block& b, const BlockHit& hit, int offset, int velocity) noexcept CL_NONBLOCKING;
-    void recordClipNoteOn(int midiNote, int vel, double ppq) noexcept CL_NONBLOCKING;
-    void recordClipNoteOff(int midiNote, double ppq) noexcept CL_NONBLOCKING;
+                     MidiEventBuffer& outMidi, bool isDrum) noexcept HBA_NONBLOCKING;
+    void recordSent(const Block& b, const BlockHit& hit, int offset, int velocity) noexcept HBA_NONBLOCKING;
+    void recordClipNoteOn(int midiNote, int vel, double ppq) noexcept HBA_NONBLOCKING;
+    void recordClipNoteOff(int midiNote, double ppq) noexcept HBA_NONBLOCKING;
     void emitContinuousAt(const Params& params, double tickBeat, int offset, MidiEventBuffer& outMidi, bool padOn,
-                          float padX, float padY) noexcept CL_NONBLOCKING;
-    int evalVelBias(const Params& params, double beat, bool padOn, float padY) const noexcept CL_NONBLOCKING;
+                          float padX, float padY) noexcept HBA_NONBLOCKING;
+    int evalVelBias(const Params& params, double beat, bool padOn, float padY) const noexcept HBA_NONBLOCKING;
     bool fillActiveFor(const Pattern& pat, std::int64_t absBar, bool fillNow, int everyBars, double scaledEnd,
-                       double beatsPerMs) noexcept CL_NONBLOCKING;
+                       double beatsPerMs) noexcept HBA_NONBLOCKING;
     double swingFor(std::int64_t absBar, double swing, double scaledEnd, double beatsPerMs,
-                    double rate) noexcept CL_NONBLOCKING;
+                    double rate) noexcept HBA_NONBLOCKING;
     // Struck lanes: their note-ons at the block's start, and their note-offs after the block's hits (endStrikes), so a
     // hit of the sequencer's on a struck pitch ends the strike there (endStrikesOn) instead of being cut by it.
-    void playStrikes(const Params& params, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
-    void endStrikes(int numSamples, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
-    void endStrikesOn(std::int8_t note, int offset, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
-    int sceneAtGrid(double gridBeat) const noexcept CL_NONBLOCKING;
+    void playStrikes(const Params& params, MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
+    void endStrikes(int numSamples, MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
+    void endStrikesOn(std::int8_t note, int offset, MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
+    int sceneAtGrid(double gridBeat) const noexcept HBA_NONBLOCKING;
     void pushDrumHit(const Block& b, const Pattern& pat, int lane, double hostBeat, double hostDur,
-                     int velocity) noexcept CL_NONBLOCKING;
-    void playPattern(const Block& b) noexcept CL_NONBLOCKING;
+                     int velocity) noexcept HBA_NONBLOCKING;
+    void playPattern(const Block& b) noexcept HBA_NONBLOCKING;
     void pushNoteHit(const Block& b, int note, int voice, double hostBeat, double hostDur,
-                     int velocity) noexcept CL_NONBLOCKING;
-    void ensureSlicerPlan(const Params& played, double bpm, std::int64_t cycle) noexcept CL_NONBLOCKING;
-    void playSlicer(const Block& b) noexcept CL_NONBLOCKING;
-    void playClip(const Block& b) noexcept CL_NONBLOCKING;
-    void playBlock(const Block& b) noexcept CL_NONBLOCKING;
-    void releaseEndingBy(const Block& b, double beat, bool strict, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
-    void emitBlockHits(const Block& b, double silenceAt, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
+                     int velocity) noexcept HBA_NONBLOCKING;
+    void ensureSlicerPlan(const Params& played, double bpm, std::int64_t cycle) noexcept HBA_NONBLOCKING;
+    void playSlicer(const Block& b) noexcept HBA_NONBLOCKING;
+    void playClip(const Block& b) noexcept HBA_NONBLOCKING;
+    void playBlock(const Block& b) noexcept HBA_NONBLOCKING;
+    void releaseEndingBy(const Block& b, double beat, bool strict, MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
+    void emitBlockHits(const Block& b, double silenceAt, MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
     void process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left, float* right,
-                 int numSamples) noexcept CL_NONBLOCKING;
-    void releaseAll(MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
-    void renderAuditionAudio(const Params& params, float* left, float* right, int numSamples) noexcept CL_NONBLOCKING;
+                 int numSamples) noexcept HBA_NONBLOCKING;
+    void releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
+    void renderAuditionAudio(const Params& params, float* left, float* right, int numSamples) noexcept HBA_NONBLOCKING;
 
-    void beginRepeat(double hostBeat, double rate, bool fillNow, int everyBars) noexcept CL_NONBLOCKING;
-    void playRepeat(const Block& b) noexcept CL_NONBLOCKING;
-    void playRoll(const Block& b) noexcept CL_NONBLOCKING;
+    void beginRepeat(double hostBeat, double rate, bool fillNow, int everyBars) noexcept HBA_NONBLOCKING;
+    void playRepeat(const Block& b) noexcept HBA_NONBLOCKING;
+    void playRoll(const Block& b) noexcept HBA_NONBLOCKING;
 };
 
 // Mathematical modulo: the result is in 0..n-1 for negative `a` too.
-constexpr int floorMod(std::int64_t a, int n) noexcept CL_NONBLOCKING { return static_cast<int>(((a % n) + n) % n); }
+constexpr int floorMod(std::int64_t a, int n) noexcept HBA_NONBLOCKING { return static_cast<int>(((a % n) + n) % n); }
 
 } // namespace cl

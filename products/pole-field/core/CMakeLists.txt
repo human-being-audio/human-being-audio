@@ -3,7 +3,6 @@ add_library(pf_core STATIC
     include/pf/legacy.h
     include/pf/modulation.h
     include/pf/modulators.h
-    include/pf/nonblocking.h
     include/pf/param_help.h
     include/pf/params.h
     include/pf/preset.h

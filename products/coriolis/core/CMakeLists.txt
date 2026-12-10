@@ -2,7 +2,6 @@ add_library(co_core STATIC
     include/co/field_law.h
     include/co/modulation.h
     include/co/modulators.h
-    include/co/nonblocking.h
     include/co/param_help.h
     include/co/params.h
     include/co/preset.h

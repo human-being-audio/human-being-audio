@@ -1056,9 +1056,9 @@ const std::array<CubeSpec, kNumCubes> kFactoryCubes{{
 
 } // namespace
 
-const std::array<CubeSpec, kNumCubes>& factoryCubes() noexcept PF_NONBLOCKING { return kFactoryCubes; }
+const std::array<CubeSpec, kNumCubes>& factoryCubes() noexcept HBA_NONBLOCKING { return kFactoryCubes; }
 
-const CubeSpec& cubeAt(int index) noexcept PF_NONBLOCKING {
+const CubeSpec& cubeAt(int index) noexcept HBA_NONBLOCKING {
     return kFactoryCubes[static_cast<std::size_t>(std::clamp(index, 0, kNumCubes - 1))];
 }
 

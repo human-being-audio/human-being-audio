@@ -11,10 +11,10 @@
 #pragma once
 
 #include "pf/cubes.h"
-#include "pf/nonblocking.h"
 #include "pf/params.h"
 
 #include <hba/dsp/adaa.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <complex>
@@ -22,7 +22,7 @@
 
 namespace pf {
 
-inline hba::dsp::ShaperModel toShaperModel(FoldType type) noexcept PF_NONBLOCKING {
+inline hba::dsp::ShaperModel toShaperModel(FoldType type) noexcept HBA_NONBLOCKING {
     switch (type) {
     case FoldType::tube:
         return hba::dsp::ShaperModel::tube;
@@ -68,7 +68,7 @@ struct SectionCoefs {
     double m2 = 0.0; // the low output
     double bpGain = 1.0;
 };
-SectionCoefs sectionCoefs(const SectionSpec& s, double rate) noexcept PF_NONBLOCKING;
+SectionCoefs sectionCoefs(const SectionSpec& s, double rate) noexcept HBA_NONBLOCKING;
 
 // The bilinear frequency variable a TPT filter with pre-warped `g` reads `hz` at: S = j tan(pi hz / rate) / g.
 Complex bilinearS(double hz, double rate, double g) noexcept;
@@ -84,9 +84,9 @@ struct DriveStage {
     double blend = 0.0;
     double comp = 1.0;
 };
-DriveStage driveStage(double drive01, double asym01) noexcept PF_NONBLOCKING;
+DriveStage driveStage(double drive01, double asym01) noexcept HBA_NONBLOCKING;
 // The drive each shaper plays at for Drive at `drive01`: inside the cascade (Between) a little less, by topology.
-double shaperDrive(double drive01, Topology topology, DrivePos pos) noexcept PF_NONBLOCKING;
+double shaperDrive(double drive01, Topology topology, DrivePos pos) noexcept HBA_NONBLOCKING;
 // How many shapers a signal passes through in a row (Between in the Serial cascade: two; otherwise one).
 int shapersInSeries(Topology topology, DrivePos pos) noexcept;
 // The shaper's static transfer: what a slow input `x` comes out as, before its DC blocker (the offset's DC removed

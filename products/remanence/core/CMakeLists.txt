@@ -1,7 +1,6 @@
 add_library(rm_core STATIC
     include/rm/modulation.h
     include/rm/modulators.h
-    include/rm/nonblocking.h
     include/rm/param_help.h
     include/rm/params.h
     include/rm/preset.h

@@ -14,12 +14,12 @@
 // automate (a macro or a route moves them).
 #pragma once
 
-#include "pv/nonblocking.h"
-
+#include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
 #include <hba/core/param_math.h>
 #include <hba/core/value_text.h>
 #include <hba/dsp/lane_math.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -366,40 +366,89 @@ constexpr ParamSpec modSpeed(ParamId id, std::string_view key, std::string_view 
 }
 } // namespace detail
 
-#define PV_MOD_SPECS(N, ON, RATE, SHAPE)                                                                               \
-    detail::setup(detail::toggle(ParamId::mod##N##On, "mod" #N "On", "Mod " #N " On", ON, Section::motion)),           \
-        detail::setup(detail::choice(ParamId::mod##N##Rate, "mod" #N "Rate", "Mod " #N " Length", choices::modRate,    \
-                                     RATE, Section::motion)),                                                          \
-        detail::setup(detail::ranged(ParamId::mod##N##Phase, "mod" #N "Phase", "Mod " #N " Phase", 0.0f, 360.0f, 0.0f, \
-                                     Unit::degrees, 1.0f, Section::motion, 180.0f)),                                   \
-        detail::setup(detail::amount(ParamId::mod##N##Depth, "mod" #N "Depth", "Mod " #N " Depth", 1.0f,               \
-                                     Section::motion, 1.0f)),                                                          \
-        detail::setup(detail::choice(ParamId::mod##N##Shape, "mod" #N "Shape", "Mod " #N " Shape", choices::modShape,  \
-                                     SHAPE, Section::motion)),                                                         \
-        detail::setup(detail::choice(ParamId::mod##N##Follow, "mod" #N "Follow", "Mod " #N " Follow",                  \
-                                     choices::modFollow, 0, Section::motion)),                                         \
-        detail::setup(detail::choice(ParamId::mod##N##Ratio, "mod" #N "Ratio", "Mod " #N " Ratio", choices::modRatio,  \
-                                     3, Section::motion)),                                                             \
-        detail::setup(detail::choice(ParamId::mod##N##Mode, "mod" #N "Mode", "Mod " #N " Mode", choices::modMode, 0,   \
-                                     Section::motion)),                                                                \
-        detail::setup(detail::ranged(ParamId::mod##N##Hz, "mod" #N "Hz", "Mod " #N " Rate", hba::dsp::kLaneFloorHz,    \
-                                     hba::dsp::kLaneMaxHz, hba::dsp::kLaneDefaultHz, Unit::hz, 0.0f, Section::motion,  \
-                                     2.0f)),                                                                           \
-        detail::setup(detail::amount(ParamId::mod##N##Sustain, "mod" #N "Sustain", "Mod " #N " Sustain", 1.0f,         \
-                                     Section::motion, 0.5f)),                                                          \
-        detail::setup(                                                                                                 \
-            detail::toggle(ParamId::mod##N##Loop, "mod" #N "Loop", "Mod " #N " Loop", false, Section::motion)),        \
-        detail::setup(detail::choice(ParamId::mod##N##Feel, "mod" #N "Feel", "Mod " #N " Feel", choices::modFeel, 0,   \
-                                     Section::motion)),                                                                \
-        detail::setup(detail::ranged(ParamId::mod##N##Swing, "mod" #N "Swing", "Mod " #N " Swing",                     \
-                                     hba::dsp::kLaneSwingMin, hba::dsp::kLaneSwingMax, 0.5f, Unit::percent, 1.0f,      \
-                                     Section::motion, 0.25f))
+namespace detail {
+inline constexpr hba::core::LaneDesign kLaneDesign{.hzFloor = hba::dsp::kLaneFloorHz};
+inline constexpr auto kLaneText = hba::core::laneTexts<kModCount>(kLaneDesign);
+
+constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
+    using F = hba::core::LaneField;
+    ParamSpec s{.id = modParam(row.lane, static_cast<ModField>(row.field)),
+                .key = row.key,
+                .name = row.name,
+                .min = row.min,
+                .max = row.max,
+                .def = row.def,
+                .automatable = false,
+                .mod = ModScale::automatic,
+                .section = Section::motion};
+    const auto discrete = [&s](ParamKind kind, std::span<const std::string_view> labels) {
+        s.kind = kind;
+        s.max = static_cast<float>(labels.size() - 1);
+        s.choices = labels;
+        s.mod = ModScale::none;
+    };
+    switch (row.field) {
+    case F::on:
+    case F::loop:
+        discrete(ParamKind::toggle, choices::offOn);
+        break;
+    case F::rate:
+        discrete(ParamKind::choice, choices::modRate);
+        break;
+    case F::shape:
+        discrete(ParamKind::choice, choices::modShape);
+        break;
+    case F::follow:
+        discrete(ParamKind::choice, choices::modFollow);
+        break;
+    case F::ratio:
+        discrete(ParamKind::choice, choices::modRatio);
+        break;
+    case F::mode:
+        discrete(ParamKind::choice, choices::modMode);
+        break;
+    case F::feel:
+        discrete(ParamKind::choice, choices::modFeel);
+        break;
+    case F::phase:
+        s.unit = Unit::degrees;
+        s.modReach = 180.0f;
+        break;
+    case F::depth:
+        s.unit = Unit::percent;
+        s.modReach = 1.0f;
+        break;
+    case F::hz:
+        s.unit = Unit::hz;
+        s.skew = 0.0f;
+        s.modReach = 2.0f;
+        break;
+    case F::sustain:
+        s.unit = Unit::percent;
+        s.modReach = 0.5f;
+        break;
+    case F::swing:
+        s.unit = Unit::percent;
+        s.modReach = row.max - row.min;
+        break;
+    default:
+        break;
+    }
+    return s;
+}
+
+constexpr auto lane(int m, const hba::core::LaneDefaults& defaults) {
+    return hba::core::writeLane<ParamSpec>(
+        hba::core::laneRows(kLaneText[static_cast<std::size_t>(m)], m, hba::core::kLaneOrder, defaults, kLaneDesign),
+        laneSpec);
+}
+} // namespace detail
 
 namespace detail {
 constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
     using P = ParamId;
     using S = Section;
-    return {{
+    constexpr ParamSpec fixed[]{
         detail::macro(P::macro1, "macro1", "Macro 1"),
         detail::macro(P::macro2, "macro2", "Macro 2"),
         detail::macro(P::macro3, "macro3", "Macro 3"),
@@ -493,17 +542,13 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::setup(detail::choice(P::latencyMode, "latencyMode", "Latency", choices::latencyMode, 0, S::setup)),
         detail::setup(detail::choice(P::quality, "quality", "Quality", choices::quality, 1, S::setup)),
         detail::setup(detail::toggle(P::demo, "demo", "Demo Loop", false, S::setup)),
-
-        // Mod 1 a slow sine, Mod 2 a triangle; Mod 3 and 4 off.
-        PV_MOD_SPECS(1, true, 4, 0),
-        PV_MOD_SPECS(2, false, 5, 1),
-        PV_MOD_SPECS(3, false, 6, 0),
-        PV_MOD_SPECS(4, false, 7, 0),
-    }};
+    };
+    return hba::core::joinRows(std::to_array(fixed),
+                               // Mod 1 a slow sine, Mod 2 a triangle; Mod 3 and 4 off.
+                               detail::lane(0, {.on = 1.0f, .rate = 4}), detail::lane(1, {.rate = 5, .shape = 1}),
+                               detail::lane(2, {.rate = 6}), detail::lane(3, {.rate = 7}));
 }
 } // namespace detail
-
-#undef PV_MOD_SPECS
 
 inline constexpr std::array<ParamSpec, kParamCount> kParamSpecs = detail::makeParamTable();
 
@@ -570,13 +615,13 @@ static_assert(spec(ParamId::quality).choices.size() == kQualityFactors.size());
 static_assert(spec(ParamId::progression).choices.size() == kProgressionQuarters.size());
 static_assert(choices::modShape.size() == static_cast<std::size_t>(hba::dsp::LaneWaveform::adsr) + 1);
 
-inline float clampValue(const ParamSpec& s, float v) noexcept PV_NONBLOCKING {
+inline float clampValue(const ParamSpec& s, float v) noexcept HBA_NONBLOCKING {
     return hba::core::clampParam(v, s.min, s.max, s.def, s.kind == ParamKind::continuous);
 }
-inline float toNormalised(const ParamSpec& s, float real) noexcept PV_NONBLOCKING {
+inline float toNormalised(const ParamSpec& s, float real) noexcept HBA_NONBLOCKING {
     return hba::core::toNormalisedLogSkew(real, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
 }
-inline float fromNormalised(const ParamSpec& s, float norm) noexcept PV_NONBLOCKING {
+inline float fromNormalised(const ParamSpec& s, float norm) noexcept HBA_NONBLOCKING {
     return hba::core::fromNormalisedLogSkew(norm, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
 }
 
@@ -599,14 +644,14 @@ struct Params {
     constexpr float& operator[](ParamId id) noexcept { return values[static_cast<std::size_t>(id)]; }
     constexpr float operator[](ParamId id) const noexcept { return values[static_cast<std::size_t>(id)]; }
 
-    float real(ParamId id) const noexcept PV_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
-    int choice(ParamId id) const noexcept PV_NONBLOCKING {
+    float real(ParamId id) const noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
+    int choice(ParamId id) const noexcept HBA_NONBLOCKING {
         const auto& s = spec(id);
         return std::clamp(static_cast<int>(std::lround(real(id))), static_cast<int>(s.min), static_cast<int>(s.max));
     }
-    bool flag(ParamId id) const noexcept PV_NONBLOCKING { return real(id) >= 0.5f; }
+    bool flag(ParamId id) const noexcept HBA_NONBLOCKING { return real(id) >= 0.5f; }
     // Clamped to the parameter's range (a choice to a whole index).
-    void set(ParamId id, float v) noexcept PV_NONBLOCKING {
+    void set(ParamId id, float v) noexcept HBA_NONBLOCKING {
         values[static_cast<std::size_t>(id)] = clampValue(spec(id), v);
     }
     bool operator==(const Params&) const = default;

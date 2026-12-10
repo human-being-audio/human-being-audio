@@ -84,7 +84,7 @@ struct Engine::Impl {
     // Per-stage log-polar smoothers (L & R) for click-free Cube morphing.
     struct SmoothStage {
         hba::dsp::Smoother logPoleHz{}, logPoleQ{}, logZeroHz{}, logZeroQ{};
-        void reset() noexcept PF_NONBLOCKING {
+        void reset() noexcept HBA_NONBLOCKING {
             logPoleHz.reset();
             logPoleQ.reset();
             logZeroHz.reset();
@@ -174,7 +174,7 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept PF_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (auto& sp : subSplit)
             sp.reset();
         postSideHp.reset();
@@ -241,7 +241,7 @@ struct Engine::Impl {
         telemetry = {};
     }
 
-    void noteOn(int note) noexcept PF_NONBLOCKING {
+    void noteOn(int note) noexcept HBA_NONBLOCKING {
         removeNote(note);
         if (noteCount < kMaxHeldNotes)
             noteStack[static_cast<std::size_t>(noteCount++)] = note;
@@ -253,7 +253,7 @@ struct Engine::Impl {
         ++noteSeed;
     }
 
-    void removeNote(int note) noexcept PF_NONBLOCKING {
+    void removeNote(int note) noexcept HBA_NONBLOCKING {
         for (int i = 0; i < noteCount; ++i) {
             if (noteStack[static_cast<std::size_t>(i)] == note) {
                 for (int j = i; j < noteCount - 1; ++j)
@@ -264,7 +264,7 @@ struct Engine::Impl {
         }
     }
 
-    void noteOff(int note, double notePpqNow) noexcept PF_NONBLOCKING {
+    void noteOff(int note, double notePpqNow) noexcept HBA_NONBLOCKING {
         const int before = noteCount;
         removeNote(note);
         if (noteCount > 0)
@@ -273,7 +273,7 @@ struct Engine::Impl {
             releaseNotePpq = notePpqNow; // the last key let go: an Envelope modulator releases from here
     }
 
-    static double pushDelay2(std::array<double, 2>& d, double x) noexcept PF_NONBLOCKING {
+    static double pushDelay2(std::array<double, 2>& d, double x) noexcept HBA_NONBLOCKING {
         const double out = d[1];
         d[1] = d[0];
         d[0] = x;
@@ -283,7 +283,7 @@ struct Engine::Impl {
     void processRouted(std::array<dsp::PoleZeroLattice, 2>& lat, std::array<double, 2>& msDel, StereoMode mode,
                        Topology topo, DrivePos dPos, double inL, double inR, double mkL, double mkR, double drive01,
                        double asym01, FoldType foldType, double fmScale, double& outL,
-                       double& outR) noexcept PF_NONBLOCKING {
+                       double& outR) noexcept HBA_NONBLOCKING {
         if (mode == StereoMode::stereo) {
             outL = lat[0].process(inL, coefsL, stageMix, activeStageWeight, topo, mkL, drive01, asym01, foldType, dPos,
                                   fmScale);
@@ -310,8 +310,8 @@ struct Engine::Impl {
 
     // The control tick: every source's value now, the modulators run, the routes summed, every destination as it
     // plays. The engine's targets until the next tick.
-    void controlTick(const Params& params, const hba::dsp::LaneClock& clock) noexcept PF_NONBLOCKING {
-        auto at = [this](ModSource s) noexcept PF_NONBLOCKING -> double& {
+    void controlTick(const Params& params, const hba::dsp::LaneClock& clock) noexcept HBA_NONBLOCKING {
+        auto at = [this](ModSource s) noexcept HBA_NONBLOCKING -> double& {
             return sources[static_cast<std::size_t>(s)];
         };
         at(ModSource::env) = std::clamp(envState, 0.0, 1.0);
@@ -342,7 +342,7 @@ struct Engine::Impl {
     }
 
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                 const float* scLeft, const float* scRight) noexcept PF_NONBLOCKING {
+                 const float* scLeft, const float* scRight) noexcept HBA_NONBLOCKING {
         hba::dsp::ScopedFlushDenormals flush;
         if (numSamples <= 0 || left == nullptr || right == nullptr)
             return;
@@ -435,7 +435,7 @@ struct Engine::Impl {
             const double cFit = fitNorm > 1.0e-5 ? (scFit / fitNorm) : 1.0;
             const double sFit = fitNorm > 1.0e-5 ? (ssFit / fitNorm) : 0.0;
 
-            const auto target = [this](ParamId id) noexcept PF_NONBLOCKING { return static_cast<double>(played[id]); };
+            const auto target = [this](ParamId id) noexcept HBA_NONBLOCKING { return static_cast<double>(played[id]); };
             const double sX = morphX.step(target(ParamId::morphX), controlCoef);
             const double sY = morphY.step(target(ParamId::morphY), controlCoef);
             const double sZ = morphZ.step(target(ParamId::morphZ), controlCoef);
@@ -486,7 +486,7 @@ struct Engine::Impl {
                 makeupR = smMakeupR.step(static_cast<double>(latR.makeupLinear), stageMorphCoef);
 
                 for (std::size_t s = 0; s < kNumStages; ++s) {
-                    const auto smooth = [this](SmoothStage& st, const SectionSpec& to) noexcept PF_NONBLOCKING {
+                    const auto smooth = [this](SmoothStage& st, const SectionSpec& to) noexcept HBA_NONBLOCKING {
                         return SectionSpec{
                             static_cast<float>(
                                 std::exp(st.logPoleHz.step(std::log(static_cast<double>(to.poleHz)), stageMorphCoef))),
@@ -634,7 +634,7 @@ struct Engine::Impl {
     // What the block played, at its last sample: the targets of the last control tick, with the smoothed value
     // where the engine smooths one.
     void report(double sX, double sY, double sZ, double sFreq, double sRes, double sXform, double sDrive, double sAsym,
-                double sSpread, double sMix, double sSubHz) noexcept PF_NONBLOCKING {
+                double sSpread, double sMix, double sSubHz) noexcept HBA_NONBLOCKING {
         auto& t = telemetry;
         t.sampleRate = static_cast<float>(sampleRate);
         t.oversampling = osFactor;
@@ -648,7 +648,7 @@ struct Engine::Impl {
             const double value = static_cast<double>(played[id]);
             t.played[i] = static_cast<float>(dest ? hba::core::displayValue(modDestInfo(*dest), value) : value);
         }
-        const auto put = [&t](ParamId id, double v) noexcept PF_NONBLOCKING {
+        const auto put = [&t](ParamId id, double v) noexcept HBA_NONBLOCKING {
             t.played[static_cast<std::size_t>(id)] = static_cast<float>(v);
         };
         put(ParamId::morphX, sX);
@@ -688,25 +688,25 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
     impl_->prepare(sampleRate, maxBlockSize, oversamplingFactor);
 }
 
-void Engine::reset() noexcept PF_NONBLOCKING { impl_->reset(); }
-void Engine::setRoutes(const ModRoutes& routes) noexcept PF_NONBLOCKING { impl_->routes = routes; }
-void Engine::setModCurves(const ModCurves& curves) noexcept PF_NONBLOCKING { impl_->curves = curves; }
-void Engine::setImprint(const ImprintData& imprint) noexcept PF_NONBLOCKING { impl_->imprint = imprint; }
-void Engine::noteOn(int midiNote) noexcept PF_NONBLOCKING { impl_->noteOn(midiNote); }
-void Engine::noteOff(int midiNote) noexcept PF_NONBLOCKING {
+void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
+void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
+void Engine::setImprint(const ImprintData& imprint) noexcept HBA_NONBLOCKING { impl_->imprint = imprint; }
+void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOn(midiNote); }
+void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
     impl_->noteOff(midiNote, static_cast<double>(impl_->noteSamples) * impl_->quartersPerSample);
 }
-void Engine::pitchBend(float semitones) noexcept PF_NONBLOCKING { impl_->pitchBendSt = semitones; }
-void Engine::setModWheel(float norm01) noexcept PF_NONBLOCKING {
+void Engine::pitchBend(float semitones) noexcept HBA_NONBLOCKING { impl_->pitchBendSt = semitones; }
+void Engine::setModWheel(float norm01) noexcept HBA_NONBLOCKING {
     impl_->modWheel = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
-void Engine::setTimbre(float norm01) noexcept PF_NONBLOCKING {
+void Engine::setTimbre(float norm01) noexcept HBA_NONBLOCKING {
     impl_->slide = std::clamp(2.0 * static_cast<double>(norm01) - 1.0, -1.0, 1.0);
 }
-void Engine::setAftertouch(float norm01) noexcept PF_NONBLOCKING {
+void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
     impl_->pressure = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
-void Engine::allNotesOff() noexcept PF_NONBLOCKING {
+void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     if (impl_->noteCount > 0)
         impl_->releaseNotePpq = static_cast<double>(impl_->noteSamples) * impl_->quartersPerSample;
     impl_->noteCount = 0;
@@ -715,20 +715,20 @@ void Engine::allNotesOff() noexcept PF_NONBLOCKING {
 }
 
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                     const float* scLeft, const float* scRight) noexcept PF_NONBLOCKING {
+                     const float* scLeft, const float* scRight) noexcept HBA_NONBLOCKING {
     impl_->process(params, transport, left, right, numSamples, scLeft, scRight);
 }
 
-int Engine::latencySamples() const noexcept PF_NONBLOCKING {
+int Engine::latencySamples() const noexcept HBA_NONBLOCKING {
     // Limiter lookahead + HIIR up/down round trip + the lattice's fixed oversampled delay (dry path matches it).
     const double osLatency =
         impl_->wetOs[0].latencyExact() +
         static_cast<double>(dsp::PoleZeroLattice::kFixedOsLatency) / static_cast<double>(impl_->osFactor);
     return impl_->limiter.latency() + static_cast<int>(std::lround(osLatency));
 }
-int Engine::oversamplingFactor() const noexcept PF_NONBLOCKING { return impl_->osFactor; }
-double Engine::sampleRate() const noexcept PF_NONBLOCKING { return impl_->sampleRate; }
-const TelemetrySnapshot& Engine::telemetry() const noexcept PF_NONBLOCKING { return impl_->telemetry; }
+int Engine::oversamplingFactor() const noexcept HBA_NONBLOCKING { return impl_->osFactor; }
+double Engine::sampleRate() const noexcept HBA_NONBLOCKING { return impl_->sampleRate; }
+const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }
 
 namespace {
 

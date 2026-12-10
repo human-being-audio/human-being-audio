@@ -9,9 +9,10 @@
 
 #include "cn/modulation.h"
 #include "cn/modulators.h"
-#include "cn/nonblocking.h"
 #include "cn/params.h"
 #include "cn/sculpt.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <cstdint>

@@ -4,11 +4,11 @@
 #pragma once
 
 #include "ts/modulation.h"
-#include "ts/nonblocking.h"
 #include "ts/params.h"
 #include "ts/telemetry.h"
 #include "ts/terrain.h"
 
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/sample_exchange.h>
 
 #include <array>
@@ -40,12 +40,12 @@ class Engine {
     Engine& operator=(const Engine&) = delete;
 
     void prepare(double sampleRate, int maxBlockSize);
-    void reset() noexcept TS_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
 
     // Message-thread / background-thread configuration.
-    void setRoutes(const ModRoutes& routes) noexcept TS_NONBLOCKING;
-    void setModCurves(const ModCurves& curves) noexcept TS_NONBLOCKING;
-    void setOversamplingOverride(int factor) noexcept TS_NONBLOCKING; // 0 = follow Quality param
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
+    void setOversamplingOverride(int factor) noexcept HBA_NONBLOCKING; // 0 = follow Quality param
     static constexpr int latencyForOversampling(int factor) noexcept {
         return factor <= 1 ? 0 : (factor == 2 ? 8 : 10);
     }
@@ -60,15 +60,15 @@ class Engine {
     const Terrain& activeUserTerrain() const noexcept { return userTerrainExchange_.current(); }
 
     // MIDI & per-voice MPE events (audio thread, zero-allocation).
-    void noteOn(int midiNote, float velocity, int channel = 1) noexcept TS_NONBLOCKING;
-    void noteOff(int midiNote, int channel = 1) noexcept TS_NONBLOCKING;
-    void allNotesOff() noexcept TS_NONBLOCKING;
-    void setChannelPitchBend(int channel, float normBend) noexcept TS_NONBLOCKING;
-    void setChannelSlide(int channel, float normSlide) noexcept TS_NONBLOCKING;
-    void setChannelPressure(int channel, float pressure) noexcept TS_NONBLOCKING;
-    void setNotePressure(int midiNote, float pressure) noexcept TS_NONBLOCKING;
-    void setMemberBendRange(float semitones) noexcept TS_NONBLOCKING;
-    void setMpeEnabled(bool enabled) noexcept TS_NONBLOCKING;
+    void noteOn(int midiNote, float velocity, int channel = 1) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int channel = 1) noexcept HBA_NONBLOCKING;
+    void allNotesOff() noexcept HBA_NONBLOCKING;
+    void setChannelPitchBend(int channel, float normBend) noexcept HBA_NONBLOCKING;
+    void setChannelSlide(int channel, float normSlide) noexcept HBA_NONBLOCKING;
+    void setChannelPressure(int channel, float pressure) noexcept HBA_NONBLOCKING;
+    void setNotePressure(int midiNote, float pressure) noexcept HBA_NONBLOCKING;
+    void setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING;
+    void setMpeEnabled(bool enabled) noexcept HBA_NONBLOCKING;
 
     // Mouse-playable direct Voronoi Touch & Hold Chord audition (lock-free atomic from UI -> audio thread).
     // chordMode: 0 = Single Note, 1 = Open 5th, 2 = Min 9, 3 = Maj 7.
@@ -76,7 +76,7 @@ class Engine {
 
     // Audio-thread block render (stereo out, 0-sample latency).
     void process(const Params& params, const Transport& transport, const Expression& expr, float* outL, float* outR,
-                 int numSamples, TelemetrySnapshot* telemetry = nullptr) noexcept TS_NONBLOCKING;
+                 int numSamples, TelemetrySnapshot* telemetry = nullptr) noexcept HBA_NONBLOCKING;
 
     // Measured release + Halo decay tail length in seconds (covers -90 dBFS).
     double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;

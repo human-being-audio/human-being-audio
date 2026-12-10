@@ -13,7 +13,7 @@ namespace cl {
 
 // Remembers the 16th the pad was engaged on. The window loops from there. Engaged before beat 0, it loops from
 // beat 0, where it starts to sound.
-void Engine::Impl::beginRepeat(double hostBeat, double rate, bool fillNow, int everyBars) noexcept CL_NONBLOCKING {
+void Engine::Impl::beginRepeat(double hostBeat, double rate, bool fillNow, int everyBars) noexcept HBA_NONBLOCKING {
     const double scaled = std::max(hostBeat, kTimelineStart) * rate;
     repeatAnchor = std::floor(scaled * 4.0 + 1.0e-6) * 0.25;
     repeatBar = static_cast<std::int64_t>(std::floor(repeatAnchor / 4.0));
@@ -25,7 +25,7 @@ void Engine::Impl::beginRepeat(double hostBeat, double rate, bool fillNow, int e
 }
 
 // Repeat: loops the resolved hits that start inside the window. X is the window, Y the gate length.
-void Engine::Impl::playRepeat(const Block& b) noexcept CL_NONBLOCKING {
+void Engine::Impl::playRepeat(const Block& b) noexcept HBA_NONBLOCKING {
     const Params& params = *b.params;
     const Pattern& pat = pattern();
     const int bars = patternBars(pat);
@@ -74,7 +74,7 @@ void Engine::Impl::playRepeat(const Block& b) noexcept CL_NONBLOCKING {
     const auto lastCycle = static_cast<std::int64_t>(std::floor((scaledEnd - repeatAnchor) / window));
     for (std::int64_t cycle = firstCycle; cycle <= lastCycle && cycle < firstCycle + 64; ++cycle) {
         const double origin = repeatAnchor + static_cast<double>(cycle) * window;
-        forEachHit(pat, resolved, barStart, timing, [&](const Hit& h) noexcept CL_NONBLOCKING {
+        forEachHit(pat, resolved, barStart, timing, [&](const Hit& h) noexcept HBA_NONBLOCKING {
             const double offset = h.beat - start;
             if (offset < 0.0 || offset >= window)
                 return;
@@ -90,7 +90,7 @@ void Engine::Impl::playRepeat(const Block& b) noexcept CL_NONBLOCKING {
 // Roll: one lane's note on a grid, rising from velocity 72 to 120 across each bar. X is the rate, Y the lane (kick,
 // snare, closed hat); the other lanes keep playing the pattern (playBlock). In MIDI Slicer mode it retriggers the
 // held notes.
-void Engine::Impl::playRoll(const Block& b) noexcept CL_NONBLOCKING {
+void Engine::Impl::playRoll(const Block& b) noexcept HBA_NONBLOCKING {
     const double patternStep = pads::rollStepBeats(b.padX);
     const double step = patternStep / b.rate; // host beats
     const int lane = pads::rollLane(b.padY);

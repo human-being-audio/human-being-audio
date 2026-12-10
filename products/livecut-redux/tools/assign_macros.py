@@ -407,9 +407,11 @@ def destinations():
     for m in re.finditer(r'detail::(?:amount|ranged|whole|modSpeed)\(\s*P::\w+,\s*"(\w+)"', table):
         if "unrouted(" not in table[max(0, m.start() - 20):m.start()]:
             keys.append(m.group(1))
-    define = text[text.index("#define LC_MOD_SPECS"):]
-    define = define[:define.index("namespace detail")]
-    fields = re.findall(r'detail::(?:amount|ranged)\(ParamId::mod##N##\w+,\s*"mod" #N "(\w+)"', define)
+    # A lane's rows (hba/core/lane_params.h): its continuous fields, in the order kLaneOrder names them.
+    order = text[text.index("kLaneOrder{"):]
+    order = order[:order.index("}")]
+    continuous = {"phase": "Phase", "depth": "Depth", "hz": "Hz", "sustain": "Sustain", "swing": "Swing"}
+    fields = [continuous[f] for f in re.findall(r"LaneField::(\w+)", order) if f in continuous]
     keys += [f"mod{n}{field}" for n in (1, 2) for field in fields]
     return set(keys)
 

@@ -2,11 +2,11 @@
 // Single source of truth for Conduit's analytical DSP laws, shared identically by the Engine and the UI.
 #pragma once
 
-#include "cd/nonblocking.h"
 #include "cd/params.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/svf_response.h>
 

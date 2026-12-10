@@ -2,10 +2,9 @@
 // Valence canonical parameter catalog, enums, scaling, and formatting.
 #pragma once
 
-#include "vl/nonblocking.h"
-
 #include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <cmath>
@@ -608,13 +607,13 @@ extern const std::array<ParamSpec, kParamCount> kParams;
 struct Params;
 inline constexpr std::size_t kMaxAutomatable = 64;
 
-inline const ParamSpec& spec(ParamId id) noexcept VL_NONBLOCKING { return kParams[static_cast<std::size_t>(id)]; }
+inline const ParamSpec& spec(ParamId id) noexcept HBA_NONBLOCKING { return kParams[static_cast<std::size_t>(id)]; }
 
 std::optional<ParamId> findParam(std::string_view key) noexcept;
 
-float clampValue(const ParamSpec& s, float real) noexcept VL_NONBLOCKING;
-float toNormalised(const ParamSpec& s, float real) noexcept VL_NONBLOCKING;
-float fromNormalised(const ParamSpec& s, float norm) noexcept VL_NONBLOCKING;
+float clampValue(const ParamSpec& s, float real) noexcept HBA_NONBLOCKING;
+float toNormalised(const ParamSpec& s, float real) noexcept HBA_NONBLOCKING;
+float fromNormalised(const ParamSpec& s, float norm) noexcept HBA_NONBLOCKING;
 std::string formatValue(const ParamSpec& s, float real);
 // A typed value, read the way formatValue writes it ("2.4k", "350 ms", "-3 dB", "40%", "On", "90°", a
 // choice's name; an LFO's speed as its step, "×2" or "÷1.5"). Clamped to the range; nothing if it cannot be
@@ -626,16 +625,16 @@ struct Params {
 
     Params() noexcept { resetToDefaults(); }
 
-    void resetToDefaults() noexcept VL_NONBLOCKING {
+    void resetToDefaults() noexcept HBA_NONBLOCKING {
         for (std::size_t i = 0; i < kParamCount; ++i)
             values[i] = kParams[i].def;
     }
 
-    float& operator[](ParamId id) noexcept VL_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
-    float operator[](ParamId id) const noexcept VL_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
+    float& operator[](ParamId id) noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
+    float operator[](ParamId id) const noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
 
-    bool flag(ParamId id) const noexcept VL_NONBLOCKING { return values[static_cast<std::size_t>(id)] >= 0.5f; }
-    int choice(ParamId id) const noexcept VL_NONBLOCKING {
+    bool flag(ParamId id) const noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(id)] >= 0.5f; }
+    int choice(ParamId id) const noexcept HBA_NONBLOCKING {
         const auto& s = spec(id);
         const int n = static_cast<int>(s.choices.size());
         if (n <= 0)
@@ -659,8 +658,8 @@ struct LfoTimeMods {
 // times the speed's step; the step, feel, swing and phase; and the Envelope mode's sustain and loop. The
 // engine plays it and the editor draws it, so both read this one definition: as the controls set it, or with
 // what the matrix adds (the engine's, every sample).
-hba::dsp::LaneTime lfoTime(const Params& params, int lane) noexcept VL_NONBLOCKING;
-hba::dsp::LaneTime lfoTime(const Params& params, int lane, const LfoTimeMods& mods) noexcept VL_NONBLOCKING;
+hba::dsp::LaneTime lfoTime(const Params& params, int lane) noexcept HBA_NONBLOCKING;
+hba::dsp::LaneTime lfoTime(const Params& params, int lane, const LfoTimeMods& mods) noexcept HBA_NONBLOCKING;
 
 // The fastest an LFO's free rate goes under its routes, before its speed.
 inline constexpr double kLfoMaxModHz = 30.0;

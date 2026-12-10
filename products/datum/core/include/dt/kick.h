@@ -3,12 +3,12 @@
 // ("one table, two readers"). The engine calls these on the audio thread.
 #pragma once
 
-#include "dt/nonblocking.h"
 #include "dt/params.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/envelope_curve.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/svf_response.h>
 
 #include <algorithm>
@@ -32,7 +32,7 @@ constexpr double sweepOctaves(double pitchDepth, double punch, double force) noe
 // The pitch at normalised time u (0..1 over the hit): the pitch curve's height above its last node, in units of
 // the sweep, above the base pitch; never below half a sweep under it, and kept within 18 Hz..14 kHz.
 inline double pitchHz(const hba::dsp::PreparedEnvelope& curve, double u, double baseHz, double endY,
-                      double sweep) noexcept DT_NONBLOCKING {
+                      double sweep) noexcept HBA_NONBLOCKING {
     const double y = curve.evaluate(u);
     const double rel = std::max(-0.5, y - endY);
     const double oct = rel * sweep;
@@ -42,7 +42,7 @@ inline double pitchHz(const hba::dsp::PreparedEnvelope& curve, double u, double 
 // The cycles the oscillator turns through over [u0, u1] per second of hit length (4-point Gauss-Legendre over
 // the pitch): multiply by the length in seconds for cycles.
 inline double pitchCycles(const hba::dsp::PreparedEnvelope& curve, double u0, double u1, double baseHz, double endY,
-                          double sweep) noexcept DT_NONBLOCKING {
+                          double sweep) noexcept HBA_NONBLOCKING {
     if (!(u1 > u0))
         return 0.0;
     constexpr std::array<double, 4> kX{-0.8611363115940526, -0.3399810435848563, 0.3399810435848563,
@@ -58,7 +58,7 @@ inline double pitchCycles(const hba::dsp::PreparedEnvelope& curve, double u0, do
 
 // The phase the whole hit turns through (32 panels of pitchCycles), in radians.
 inline double totalPhaseRad(const hba::dsp::PreparedEnvelope& curve, double lengthSec, double baseHz, double endY,
-                            double sweep) noexcept DT_NONBLOCKING {
+                            double sweep) noexcept HBA_NONBLOCKING {
     constexpr int kPanels = 32;
     double cycles = 0.0;
     for (int i = 0; i < kPanels; ++i) {
@@ -72,13 +72,13 @@ inline double totalPhaseRad(const hba::dsp::PreparedEnvelope& curve, double leng
 // Shape attack / body / tail: a gain over the envelope's Attack (Gaussian, sigma 5.5 ms), Body (centred at
 // 24 ms, sigma 18 ms) and Tail (logistic from 58 ms) regions; -1..+1 is -6.5..+6.5, -5.5..+5.5 and -7..+7 dB at
 // each region's centre. The regions overlap and do not sum to one.
-inline double regionGainDb(double timeMs, double attack, double body, double tail) noexcept DT_NONBLOCKING {
+inline double regionGainDb(double timeMs, double attack, double body, double tail) noexcept HBA_NONBLOCKING {
     const double wAttack = std::exp(-0.5 * (timeMs / 5.5) * (timeMs / 5.5));
     const double wPunch = std::exp(-0.5 * ((timeMs - 24.0) / 18.0) * ((timeMs - 24.0) / 18.0));
     const double wTail = 1.0 / (1.0 + std::exp(-(timeMs - 58.0) / 14.0));
     return 6.5 * attack * wAttack + 5.5 * body * wPunch + 7.0 * tail * wTail;
 }
-inline double regionGain(double timeMs, double attack, double body, double tail) noexcept DT_NONBLOCKING {
+inline double regionGain(double timeMs, double attack, double body, double tail) noexcept HBA_NONBLOCKING {
     return std::pow(10.0, regionGainDb(timeMs, attack, body, tail) / 20.0);
 }
 
@@ -89,7 +89,7 @@ inline constexpr double kAntiClickSec = 0.00015;
 // choke: the amp curve, the anti-click rise, the closure (a raised cosine over the hit's last 8 ms, or 12% of it if
 // shorter: the tail ends on zero) and the regions, held at most 1.8.
 inline double envelope(const hba::dsp::PreparedEnvelope& ampCurve, double timeSec, double lengthSec,
-                       double startPhaseRad, double attack, double body, double tail) noexcept DT_NONBLOCKING {
+                       double startPhaseRad, double attack, double body, double tail) noexcept HBA_NONBLOCKING {
     double amp = ampCurve.evaluate(timeSec / lengthSec);
     if (timeSec < kAntiClickSec && std::abs(std::sin(startPhaseRad)) > 0.05)
         amp *= (timeSec / kAntiClickSec);
@@ -111,7 +111,7 @@ constexpr double hitLengthSec(double lengthMs, double slotLength, double humaniz
 // Zero-X: the length moved (by at most 15 ms, never below 36 ms) so the oscillator ends on a whole number of
 // cycles (at least two) after the start phase: the tail closes on a positive-going zero crossing.
 inline double zeroCrossLengthSec(const hba::dsp::PreparedEnvelope& pitchCurve, double lengthSec, double baseHz,
-                                 double endY, double sweep, double startPhaseRad) noexcept DT_NONBLOCKING {
+                                 double endY, double sweep, double startPhaseRad) noexcept HBA_NONBLOCKING {
     const double totalPhi = startPhaseRad + totalPhaseRad(pitchCurve, lengthSec, baseHz, endY, sweep);
     const double cycles = totalPhi / kTwoPi;
     const double targetCycles = std::max(2.0, std::round(cycles));
@@ -124,7 +124,7 @@ inline double zeroCrossLengthSec(const hba::dsp::PreparedEnvelope& pitchCurve, d
 // The impact's closure: the beater, FM, noise and click sample fall to nothing over the hit's last kImpactCloseSec on
 // a raised cosine, so a hit that ends before their decays do ends without a step. 1 until then.
 inline constexpr double kImpactCloseSec = 0.004;
-inline double impactClosure(double remainingSec) noexcept DT_NONBLOCKING {
+inline double impactClosure(double remainingSec) noexcept HBA_NONBLOCKING {
     if (remainingSec >= kImpactCloseSec)
         return 1.0;
     const double w = std::max(0.0, remainingSec) / kImpactCloseSec;
@@ -133,7 +133,7 @@ inline double impactClosure(double remainingSec) noexcept DT_NONBLOCKING {
 
 // The base pitch: Tune moved by the kit slot's offset (and in Chromatic mode the note's distance from C1)
 // and Humanize's spread, kept within 22..260 Hz.
-inline double baseHz(double tuneHz, double semitones, double humanizePitch) noexcept DT_NONBLOCKING {
+inline double baseHz(double tuneHz, double semitones, double humanizePitch) noexcept HBA_NONBLOCKING {
     return std::clamp(tuneHz * std::pow(2.0, semitones / 12.0) * (1.0 + humanizePitch), 22.0, 260.0);
 }
 
@@ -142,7 +142,7 @@ constexpr double boxCutDepthDb(double boxCutDb, double tight) noexcept { return 
 
 // How much of the fundamental's sweep goes to Body rather than the pure Sub: 0 at or below 1.15 x the base
 // pitch, 1 from 2.55 x up.
-inline double sweepWeight(double instHz, double baseHz) noexcept DT_NONBLOCKING {
+inline double sweepWeight(double instHz, double baseHz) noexcept HBA_NONBLOCKING {
     return std::clamp((instHz / std::max(24.0, baseHz) - 1.15) / 1.4, 0.0, 1.0);
 }
 
@@ -152,7 +152,7 @@ struct BandSplit {
     double sub = 1.0;
     double body = 0.0;
 };
-inline BandSplit fundamentalSplit(CoreTopology core, double instHz, double baseHz) noexcept DT_NONBLOCKING {
+inline BandSplit fundamentalSplit(CoreTopology core, double instHz, double baseHz) noexcept HBA_NONBLOCKING {
     const double w = sweepWeight(instHz, baseHz);
     switch (core) {
     case CoreTopology::sine:
@@ -167,7 +167,7 @@ inline BandSplit fundamentalSplit(CoreTopology core, double instHz, double baseH
 }
 
 // The Berger tension glide: the pitch rises with level (Membrane strongly, the other cores slightly).
-inline double bergerGlide(CoreTopology core, double tension, double amp) noexcept DT_NONBLOCKING {
+inline double bergerGlide(CoreTopology core, double tension, double amp) noexcept HBA_NONBLOCKING {
     return core == CoreTopology::membrane ? (1.0 + 0.42 * tension * std::pow(std::min(1.0, amp), 1.5))
                                           : (1.0 + 0.08 * tension * amp);
 }
@@ -177,7 +177,7 @@ inline double bergerGlide(CoreTopology core, double tension, double amp) noexcep
 // The Harmonic core's partials and Twin-T's second harmonic ride this phase; Membrane's modes follow the unglided
 // pitch.
 inline double glidedPitchHz(const hba::dsp::PreparedEnvelope& curve, double u, double baseHz, double endY, double sweep,
-                            CoreTopology core, double tension, double amp) noexcept DT_NONBLOCKING {
+                            CoreTopology core, double tension, double amp) noexcept HBA_NONBLOCKING {
     return pitchHz(curve, u, baseHz, endY, sweep) * bergerGlide(core, tension, amp);
 }
 
@@ -185,7 +185,7 @@ inline double glidedPitchHz(const hba::dsp::PreparedEnvelope& curve, double u, d
 // exp(-u (1.2 + 5.8 Tilt (k - 1))) at normalised time u. Partials at or above 0.44 x the sample rate are not
 // played.
 inline constexpr int kHarmonicPartials = 6;
-inline double harmonicDecay(int k, double u, double tilt) noexcept DT_NONBLOCKING {
+inline double harmonicDecay(int k, double u, double tilt) noexcept HBA_NONBLOCKING {
     return std::exp(-u * (1.2 + 5.8 * tilt * (static_cast<double>(k) - 1.0)));
 }
 inline constexpr double kPartialLimit = 0.44; // x the sample rate
@@ -194,15 +194,15 @@ inline constexpr double kPartialLimit = 0.44; // x the sample rate
 // 0.28 / m x (0.35 + 0.65 Tension), decaying with time constant 12 ms + 55 ms / m.
 inline constexpr int kMembraneModes = 6;
 inline constexpr std::array<double, kMembraneModes> kBesselRatios{1.0, 1.5933, 2.1355, 2.2954, 2.6531, 2.9173};
-inline double membraneStiffness(double tension) noexcept DT_NONBLOCKING { return 0.008 + 0.045 * tension; }
-inline double membraneRatio(int m, double tension) noexcept DT_NONBLOCKING {
+inline double membraneStiffness(double tension) noexcept HBA_NONBLOCKING { return 0.008 + 0.045 * tension; }
+inline double membraneRatio(int m, double tension) noexcept HBA_NONBLOCKING {
     return kBesselRatios[static_cast<std::size_t>(m)] *
            std::sqrt(1.0 + membraneStiffness(tension) * static_cast<double>(m * m));
 }
-inline double membraneLevel(int m, double tension) noexcept DT_NONBLOCKING {
+inline double membraneLevel(int m, double tension) noexcept HBA_NONBLOCKING {
     return (0.28 / static_cast<double>(m)) * (0.35 + 0.65 * tension);
 }
-inline double membraneDecaySec(int m) noexcept DT_NONBLOCKING { return 0.012 + 0.055 / static_cast<double>(m); }
+inline double membraneDecaySec(int m) noexcept HBA_NONBLOCKING { return 0.012 + 0.055 / static_cast<double>(m); }
 
 // The Twin-T core: its resonator decays with time constant 0.55 x the hit's length, its diode drive
 // 0.35 + 0.5 Tension, struck at 0.95 x Force.
@@ -250,7 +250,7 @@ struct BeaterSpectrum {
     double gateTauMs = 1.0;
 };
 constexpr double beaterTauMs(double hardness) noexcept { return 1.2 + (1.0 - hardness) * 7.5; }
-inline BeaterSpectrum beaterSpectrum(BeaterType type, double hardness) noexcept DT_NONBLOCKING {
+inline BeaterSpectrum beaterSpectrum(BeaterType type, double hardness) noexcept HBA_NONBLOCKING {
     BeaterSpectrum b;
     const double tau = beaterTauMs(hardness);
     b.gateTauMs = tau;
@@ -294,7 +294,7 @@ inline BeaterSpectrum beaterSpectrum(BeaterType type, double hardness) noexcept 
 }
 // The Dirac beater's spectrum: the magnitude of one sine cycle `widthMs` long (sin(2 pi t / T) for 0 <= t < T)
 // at `hz`: |2 sin(w T / 2)| w0 / |w0^2 - w^2|, which is T / 2 at its own frequency w0 = 2 pi / T.
-inline double oneCycleMagnitude(double hz, double widthMs) noexcept DT_NONBLOCKING {
+inline double oneCycleMagnitude(double hz, double widthMs) noexcept HBA_NONBLOCKING {
     const double period = widthMs * 0.001, w0 = kTwoPi / period, w = kTwoPi * hz;
     const double den = std::abs(w0 * w0 - w * w);
     if (den < 1.0e-6 * w0 * w0)
@@ -302,18 +302,18 @@ inline double oneCycleMagnitude(double hz, double widthMs) noexcept DT_NONBLOCKI
     return 2.0 * std::abs(std::sin(w * period * 0.5)) * w0 / den;
 }
 // The beater's low-pass: Beater tone (as played), kept within 220 Hz..0.44 x the rate.
-inline double beaterFilterHz(double tone, double fs) noexcept DT_NONBLOCKING {
+inline double beaterFilterHz(double tone, double fs) noexcept HBA_NONBLOCKING {
     return std::clamp(tone, 220.0, 0.44 * fs);
 }
 inline constexpr double kBeaterQ = 0.75;
 // The noise filter: Noise tone (as played) within 220 Hz..0.44 x the rate, Q 0.65 + 4.5 Noise Q.
-inline double noiseFilterHz(double tone, double fs) noexcept DT_NONBLOCKING {
+inline double noiseFilterHz(double tone, double fs) noexcept HBA_NONBLOCKING {
     return std::clamp(tone, 220.0, 0.44 * fs);
 }
 constexpr double noiseFilterQ(double noiseQ) noexcept { return 0.65 + 4.5 * noiseQ; }
 // White noise's level is set at 48 kHz: at another rate it is scaled by sqrt(fs / 48 kHz), so a filtered band
 // keeps its level whatever the host rate.
-inline double noiseRateScale(double fs) noexcept DT_NONBLOCKING { return std::sqrt(fs / 48000.0); }
+inline double noiseRateScale(double fs) noexcept HBA_NONBLOCKING { return std::sqrt(fs / 48000.0); }
 
 // The two-operator FM knock: a carrier from 1.8 to 5 x the pitch as it decays, its modulator at FM ratio x the
 // carrier, index 4.8 x depth x the decay, level 0.72 x depth.
@@ -322,7 +322,7 @@ constexpr double fmCarrierRatio(double fmEnv) noexcept { return 1.8 + 3.2 * fmEn
 // Zero-phase box: each partial is turned down by a bell 0.42 octave wide (sigma) around Box tune, by `depthDb`
 // at its centre, as its frequency passes through: a gain on the partials, with no phase shift. The factor at
 // `freqHz`.
-inline double zeroPhaseDip(double freqHz, double boxHz, double depthDb) noexcept DT_NONBLOCKING {
+inline double zeroPhaseDip(double freqHz, double boxHz, double depthDb) noexcept HBA_NONBLOCKING {
     if (depthDb <= 0.05)
         return 1.0;
     const double ratio = std::log2(std::max(20.0, freqHz) / std::max(80.0, boxHz));
@@ -412,13 +412,13 @@ struct Ceiling {
     double knee = 0.85;
     double bound = 1.0;
 };
-inline Ceiling ceiling(double ceilingDb, bool limitOn) noexcept DT_NONBLOCKING {
+inline Ceiling ceiling(double ceilingDb, bool limitOn) noexcept HBA_NONBLOCKING {
     if (!limitOn)
         return {0.92, 1.15};
     const double c = hba::dsp::dbToGain(ceilingDb);
     return {0.85 * c, c};
 }
-inline double ceilingTransfer(double x, double ceilingDb, bool limitOn) noexcept DT_NONBLOCKING {
+inline double ceilingTransfer(double x, double ceilingDb, bool limitOn) noexcept HBA_NONBLOCKING {
     const auto c = ceiling(ceilingDb, limitOn);
     return hba::dsp::softClip(x, c.knee, c.bound);
 }
