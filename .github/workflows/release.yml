@@ -138,8 +138,14 @@ jobs:
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # The bundle runs this step in a release tag's tree, which may predate cmake/apt-install.sh or its fixes, so
+        # the install uses this workflow's copy and the checked-out tree's package list.
         run: |
-          xargs -a cmake/ubuntu-26.04-packages.txt bash cmake/apt-install.sh
+          gh api "repos/$GITHUB_REPOSITORY/contents/cmake/apt-install.sh?ref=$GITHUB_SHA" \
+            -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/apt-install.sh"
+          xargs -a cmake/ubuntu-26.04-packages.txt bash "$RUNNER_TEMP/apt-install.sh"
           echo CC=clang-22 >> "$GITHUB_ENV"
           echo CXX=clang++-22 >> "$GITHUB_ENV"
       - name: Build Release and run the native tests
