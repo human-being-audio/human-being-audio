@@ -100,7 +100,7 @@ right. For each station:
   a transfer, a response over frequency or harmonics, a waveform, a stereo field — as played
   (`model.played`) with the resting curve as a ghost when modulation moves it, and the output spectrum as a
   shade behind where it helps. It must be the DSP, measured (`precision.md`): the engine's topology and
-  rates, its clamps, bilinear filters read at `probe::bilinearRatio`, and a truth test.
+  rates, its clamps, bilinear filters read at `response::bilinearRatio`, and a truth test.
 - **Handles**: one or two parameters each. Follow the pointer (`xUnit`/`xValue` from an `Axis`) for positions
   that mean something on the axis (a cutoff, a time, a split); move relatively (`follow = false`) for values
   the position only stands for (drive, Q); `place`/`pick` for a point on a line or a curve (a vowel chart's

@@ -51,7 +51,6 @@ target_link_libraries(Valence
         ValencePresets
         juce::juce_audio_formats
         juce::juce_audio_utils
-        juce::juce_dsp
     PUBLIC
         hba_studio_ui
         hba_plugin_host_headers

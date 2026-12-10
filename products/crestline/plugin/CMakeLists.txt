@@ -52,7 +52,6 @@ target_link_libraries(Crestline
         cr_warnings
         CrestlinePresets
         juce::juce_audio_utils
-        juce::juce_dsp
     PUBLIC
         hba_studio_ui
         hba_plugin_host_headers
