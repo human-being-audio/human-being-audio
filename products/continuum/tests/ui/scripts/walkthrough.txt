@@ -18,27 +18,31 @@ expect shift 12 0.5
 tick 8
 
 # The stations under the Field open their pages.
-down 495 429
-up 495 429
+down 408 429
+up 408 429
 tick 8
 expect focus 1
-down 785 429
-up 785 429
+down 640 429
+up 640 429
 tick 8
 expect focus 2
-down 1075 429
-up 1075 429
+down 872 429
+up 872 429
 tick 8
 expect focus 3
-down 205 429
-up 205 429
+down 1104 429
+up 1104 429
+tick 8
+expect focus 4
+down 176 429
+up 176 429
 tick 8
 expect focus 0
 
 # Echo: with the echo off its repeats are drawn as at full send. On the picture's scale (0 dB at y 517, 4.17 px a
 # dB) the second repeat's handle sets the feedback, then the first's raises the send without moving its time. Init's
 # Ping-Pong (50%) plays the first repeat's louder side at 1.207 times the send, the bar the handle sits on.
-focus 2 0
+focus 3 0
 tick 10
 down 488 546
 drag 488 560
@@ -55,7 +59,7 @@ tick 8
 
 # Output: the tilt's handle sits on the drawn response near 10 kHz, where a first-order tilt plays about half its
 # value: 6 dB up there is a tilt of about 11 dB. The guard's handle goes up to 200 Hz.
-focus 3 0
+focus 4 0
 tick 10
 down 821 604
 drag 821 580

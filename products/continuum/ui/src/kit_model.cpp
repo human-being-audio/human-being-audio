@@ -56,6 +56,8 @@ std::string_view Model::destGroup(int param) const {
         return "Glide";
     case Section::target:
         return "Target";
+    case Section::stack:
+        return "Stack";
     case Section::echo:
         return "Echo";
     case Section::motion:
@@ -65,6 +67,8 @@ std::string_view Model::destGroup(int param) const {
     }
 }
 
-std::vector<std::string> Model::destGroupOrder() const { return {"Glide", "Target", "Echo", "Output", "Motion"}; }
+std::vector<std::string> Model::destGroupOrder() const {
+    return {"Glide", "Target", "Stack", "Echo", "Output", "Motion"};
+}
 
 } // namespace cn::ui

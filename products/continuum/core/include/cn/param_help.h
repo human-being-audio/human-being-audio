@@ -11,7 +11,7 @@
 
 namespace cn {
 
-inline constexpr std::array<hba::core::ParamHelp, 49> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 57> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"morph", "Moves each partial from its own pitch toward its target: at 0 nothing moves, at 100% every partial "
               "lands on a tone."},
@@ -43,6 +43,19 @@ inline constexpr std::array<hba::core::ParamHelp, 49> kParamHelp{{
              "live."},
     {"texture", "Sets how much of what is not a partial (noise, breath, the hits of drums) is kept, from none to "
                 "all of it."},
+    {"stack", "Also sings every partial at the target's tones the Voicing names: at 50% each voice is as loud as "
+              "the partial, at 100% only the voices sound, and the level stays where it was."},
+    {"voicing", "Chooses the voices, each on the target's tone nearest its interval from where the partial lands: "
+                "Triad a third and a fifth up, Open a fifth and an octave, Seventh a third, fifth and seventh, Octaves "
+                "one down and one up, Sus a fourth and a fifth, Wide an octave down, a fifth and a tenth up."},
+    {"stackRegister", "Moves every voice an octave down or up."},
+    {"spread", "Spreads the voices across the stereo field: the first to the left, the second to the right, the "
+               "third in the middle."},
+    {"bloom", "Sets how long a voice takes to rise 63% of the way from its partial to its tone; at 0 it is there "
+              "at once."},
+    {"strum", "Brings the voices in one after another, this far apart, from when a partial starts."},
+    {"drift", "Lets each voice wander slowly around its tone by up to this many cents, each at its own rate."},
+    {"shade", "Turns each voice down (negative) or up by this many dB for every octave it sits above its partial."},
     {"echo", "Sends the moved sound into the echo; turned down, the repeats already going ring out."},
     {"echoTime", "Sets the time between repeats in note values at the host's tempo, from one analysis window (about 85 "
                  "ms) to 4 s."},

@@ -22,6 +22,8 @@ std::string_view sectionName(Section section) noexcept {
         return "Glide";
     case Section::target:
         return "Target";
+    case Section::stack:
+        return "Stack";
     case Section::echo:
         return "Echo";
     case Section::output:

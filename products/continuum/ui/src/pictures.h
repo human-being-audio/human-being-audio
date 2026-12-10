@@ -81,6 +81,15 @@ struct Repeat {
     int side = 0;           // 0 both sides, 1 left, 2 right: the side 1 dB or more louder
 };
 
+// Stack as one partial on the root's lane plays it: [0] the partial, then each voice it is also sung at.
+struct StackVoice {
+    double semitones = 0.0; // from the partial, once risen
+    double level = 0.0;     // its amplitude over the partial's coming in
+    double pan = 0.0;       // -1 left .. +1 right
+    double entersSec = 0.0; // after the partial starts (Strum)
+    int voice = 0;          // 1.. its place in the voicing
+};
+
 struct Pictures {
     Target target = Target::notes;
     std::uint16_t classes = 0;
@@ -94,6 +103,11 @@ struct Pictures {
     double echoSeconds = 0.25, send = 0.0, feedback = 0.0, echoTilt = 0.0, climb = 0.0, ping = 0.0;
     std::array<Repeat, kMaxRepeats> repeats{};
     int repeatCount = 0;
+
+    double stackBaseHz = 523.25;
+    std::array<StackVoice, law::kMaxVoices + 1> voices{};
+    int voiceCount = 0;
+    double bloomSec = 0.0, strumSec = 0.0, driftCents = 0.0;
 
     bool guard = true;
     double guardHz = 110.0;

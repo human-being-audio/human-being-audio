@@ -317,6 +317,94 @@ TEST_CASE("A partial just above the guard takes nothing from below it", "[engine
     }
 }
 
+// Stack on an A major target with Reach narrow enough that A4 goes only to A: its voices are C#5 and E5.
+Params stacked(float stack) {
+    Params p = toward(neutral(), kMajor, kA);
+    p[ParamId::morph] = 1.0f;
+    p[ParamId::reach] = 0.5f;
+    p[ParamId::stack] = stack;
+    p[ParamId::voicing] = 0.0f; // Triad
+    p[ParamId::stackRegister] = 1.0f;
+    p[ParamId::spread] = 0.0f;
+    p[ParamId::bloom] = 0.0f;
+    p[ParamId::strum] = 0.0f;
+    p[ParamId::drift] = 0.0f;
+    p[ParamId::shade] = 0.0f;
+    return p;
+}
+constexpr double kA4 = 440.0, kCs5 = 554.365, kE5 = 659.255;
+
+TEST_CASE("Stack sings a partial at its chord's third and fifth, and keeps its level", "[engine]") {
+    Stereo in = silence(frames(2.0));
+    addSine(in, kA4, 0.25);
+    const int at = frames(1.0), len = frames(0.8);
+    for (const float stack : {0.25f, 0.5f, 0.75f}) {
+        INFO("Stack " << stack);
+        const auto out = render(stacked(stack), in);
+        const double partial = law::stackPartialWeight(stack), voice = law::stackVoiceWeight(stack);
+        const double whole = partial * partial + 2.0 * voice * voice;
+        CHECK(db(amplitudeAt(out.l, at, len, kA4) / 0.25) == Approx(db(partial / std::sqrt(whole))).margin(0.3));
+        for (const double hz : {kCs5, kE5})
+            CHECK(db(amplitudeAt(out.l, at, len, hz) / 0.25) == Approx(db(voice / std::sqrt(whole))).margin(0.3));
+        CHECK(db(rms(out.l, at, len) / (0.25 / std::sqrt(2.0))) == Approx(0.0).margin(0.25));
+    }
+}
+
+TEST_CASE("At full Stack only the voices sound, and Spread puts the first left and the second right", "[engine]") {
+    Params p = stacked(1.0f);
+    p[ParamId::spread] = 1.0f;
+    Stereo in = silence(frames(2.0));
+    addSine(in, kA4, 0.25);
+    const auto out = render(p, in);
+    const int at = frames(1.0), len = frames(0.8);
+    // Each voice has half the energy, all of it on its side: 0.25 / sqrt(2) * sqrt(2).
+    CHECK(db(amplitudeAt(out.l, at, len, kCs5) / 0.25) == Approx(0.0).margin(0.3));
+    CHECK(db(amplitudeAt(out.r, at, len, kE5) / 0.25) == Approx(0.0).margin(0.3));
+    CHECK(db(amplitudeAt(out.r, at, len, kCs5) / 0.25) < -40.0);
+    CHECK(db(amplitudeAt(out.l, at, len, kE5) / 0.25) < -40.0);
+    CHECK(db(amplitudeAt(out.l, at, len, kA4) / 0.25) < -40.0);
+}
+
+TEST_CASE("A voice rises from its partial as the Stack page draws Bloom, and Strum brings the next in later",
+          "[engine]") {
+    const double t0 = 0.3;
+    Stereo in = silence(frames(3.0));
+    addSine(in, kA4, 0.25, frames(t0));
+    {
+        Params p = stacked(1.0f);
+        p[ParamId::bloom] = 600.0f;
+        const auto out = render(p, in);
+        // The first voice's pitch, read as the loudest frequency below where the two voices part.
+        for (const double after : {0.3, 0.6, 1.2}) {
+            const double drawn = kA4 * std::exp2(4.0 * law::bloomRisen(after, 0.6) / 12.0);
+            const int len = 4096, start = frames(t0 + after) - len / 2;
+            double best = 0.0, bestHz = 0.0;
+            for (double hz = 445.0; hz < 0.5 * (drawn + kA4 * std::exp2(7.0 * law::bloomRisen(after, 0.6) / 12.0));
+                 hz += 0.5) {
+                const double a = amplitudeAt(out.l, start, len, hz);
+                if (a > best) {
+                    best = a;
+                    bestHz = hz;
+                }
+            }
+            INFO(after << " s in: heard " << bestHz << " Hz, drawn " << drawn << " Hz");
+            CHECK(12.0 * std::log2(bestHz / drawn) == Approx(0.0).margin(0.35));
+        }
+    }
+    {
+        Params p = stacked(1.0f);
+        p[ParamId::strum] = 300.0f;
+        const auto out = render(p, in);
+        const double full = amplitudeAt(out.l, frames(2.0), frames(0.6), kE5);
+        CHECK(db(full / 0.25) == Approx(db(1.0 / std::sqrt(2.0))).margin(0.3));
+        // The second voice waits for Strum (0.3 s), then comes in.
+        CHECK(db(amplitudeAt(out.l, frames(t0 + 0.05), frames(0.12), kE5) / full) < -24.0);
+        CHECK(db(amplitudeAt(out.l, frames(t0 + 0.6), frames(0.3), kE5) / full) == Approx(0.0).margin(1.0));
+        // The first does not wait.
+        CHECK(db(amplitudeAt(out.l, frames(t0 + 0.1), frames(0.12), kCs5) / 0.25) > -6.0);
+    }
+}
+
 TEST_CASE("Echo repeats at its note value, each Feedback quieter than the last", "[engine]") {
     Params p = neutral();
     p[ParamId::echo] = 0.5f;

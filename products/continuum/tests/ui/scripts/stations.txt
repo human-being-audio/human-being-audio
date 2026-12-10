@@ -2,32 +2,36 @@
 note on
 focus 0 0
 tick 10
-down 205 410
-up 205 410
+down 176 410
+up 176 410
 tick 8
 expect focus 0
-down 495 410
-up 495 410
+down 408 410
+up 408 410
 tick 8
 expect focus 1
-down 785 410
-up 785 410
+down 640 410
+up 640 410
 tick 8
 expect focus 2
-down 1075 410
-up 1075 410
+down 872 410
+up 872 410
 tick 8
 expect focus 3
-focus 4 0
-tick 10
+down 1104 410
+up 1104 410
+tick 8
 expect focus 4
-focus 4 4
-tick 10
-focus 4 5
-tick 10
 focus 5 0
 tick 10
 expect focus 5
+focus 5 4
+tick 10
+focus 5 5
+tick 10
+focus 6 0
+tick 10
+expect focus 6
 focus 0 0
 tick 10
 note off

@@ -246,6 +246,15 @@ struct MoveSettings {
     double formant = 0.0;
     double detuneCents = 0.0;
     double texture = 1.0;
+    // Stack: each partial also sung at the tones its voicing names (law::kVoicings).
+    double stack = 0.0;
+    int voicing = 0;
+    int stackOctaves = 0;
+    double spread = 0.0;
+    double bloomSec = 0.0;
+    double strumSec = 0.0;
+    double driftCents = 0.0;
+    double shadeDb = 0.0;
     bool hold = false;
     int guardBin = 0;               // bins below this are not moved
     float belowGuard = 1.0f;        // and keep this much of themselves
@@ -262,7 +271,7 @@ struct Arc {
 
 class PartialMover {
   public:
-    static constexpr int kMaxCopies = 4096;
+    static constexpr int kMaxCopies = 6144;
     static constexpr int kMaxArcs = 48;
     static constexpr int kMaxEntries = law::kMaxTones + PeakPicker::kMaxPartials;
     static constexpr int kLobeBins = 2 * PeakPicker::kLobe + 1;
@@ -291,6 +300,7 @@ class PartialMover {
     void reset() noexcept HBA_NONBLOCKING {
         picker_.reset();
         prevCount_ = 0;
+        frames_ = 0;
         heldCount_ = 0;
         holding_ = false;
         waitEnergy_ = 0.0;
@@ -304,6 +314,7 @@ class PartialMover {
         collectSources(reL, imL, reR, imR, s.hold);
         const int copies = transport(s);
         place(copies, s);
+        ++frames_;
         mergeResidual(reL, imL, reR, imR, s);
         write(reL, imL, reR, imR, s.binGain);
     }
@@ -338,6 +349,12 @@ class PartialMover {
         double keepL = 1.0; // grainKeeps of each side's move: its gain is divided by this
         double keepR = 1.0;
         double playedHz = 0.0;
+        double panL = 1.0; // Spread's constant-power gains
+        double panR = 1.0;
+        int voice = 0;       // 0 the partial's own copies, 1.. the voices Stack sings it at
+        double baseHz = 0.0; // a voice's: where its partial lands, which its interval is from
+        double age = 0.0;    // seconds since this copy began
+        double heard = 1.0;  // its share as heard now (a voice coming in under Strum)
     };
 
     void collectSources(const float* reL, const float* imL, const float* reR, const float* imR,
@@ -508,8 +525,61 @@ class PartialMover {
             for (int c = firstCopy; c < out; ++c)
                 copies_[static_cast<std::size_t>(c)].share /= std::max(kept, 1.0e-30);
             copies = out;
+            if (copies > firstCopy)
+                copies = addVoices(i, firstCopy, copies, s);
         }
         return copies;
+    }
+
+    // Stack: the partial's voices, each on the tone nearest its interval from where the partial mostly lands. The
+    // partial's own copies keep law::stackPartialWeight of their shares; with no voice to sing, they keep all.
+    int addVoices(int source, int first, int copies, const MoveSettings& s) noexcept HBA_NONBLOCKING {
+        for (int c = first; c < copies; ++c) {
+            Copy& cp = copies_[static_cast<std::size_t>(c)];
+            cp.voice = 0;
+            cp.baseHz = cp.towardHz;
+        }
+        const law::Tones* tones = s.tones;
+        if (s.stack <= 0.0 || tones == nullptr || tones->count == 0)
+            return copies;
+        int main = first;
+        for (int c = first + 1; c < copies; ++c)
+            if (copies_[static_cast<std::size_t>(c)].share > copies_[static_cast<std::size_t>(main)].share)
+                main = c;
+        const Copy lead = copies_[static_cast<std::size_t>(main)];
+        const auto& voicing = law::kVoicings[static_cast<std::size_t>(
+            std::clamp(s.voicing, 0, static_cast<int>(law::kVoicings.size()) - 1))];
+        const int before = copies;
+        for (int v = 0; v < voicing.count && copies < kMaxCopies; ++v) {
+            const double hz = law::voiceHz(
+                lead.towardHz, voicing.semitones[static_cast<std::size_t>(v)] + 12.0 * s.stackOctaves, *tones);
+            if (hz <= 0.0)
+                continue;
+            bool taken = false;
+            for (int c = before; c < copies; ++c)
+                taken = taken || copies_[static_cast<std::size_t>(c)].towardHz == hz;
+            if (taken)
+                continue;
+            Copy& cp = copies_[static_cast<std::size_t>(copies++)];
+            cp = lead;
+            cp.source = source;
+            cp.towardHz = hz;
+            cp.baseHz = lead.towardHz;
+            cp.voice = v + 1;
+            cp.share = law::stackVoiceWeight(s.stack);
+        }
+        if (copies == before)
+            return copies;
+        const double keep = law::stackPartialWeight(s.stack);
+        int out = first;
+        for (int c = first; c < copies; ++c) {
+            Copy& cp = copies_[static_cast<std::size_t>(c)];
+            if (cp.voice == 0)
+                cp.share *= keep;
+            if (cp.share > 0.0)
+                copies_[static_cast<std::size_t>(out++)] = cp;
+        }
+        return out;
     }
 
     static int firstToneFrom(const law::Tones& tones, int count, double hz) noexcept HBA_NONBLOCKING {
@@ -533,6 +603,10 @@ class PartialMover {
         const double detune = std::exp2(std::clamp(s.detuneCents, 0.0, 100.0) / 1200.0);
         const double turnPerHz = hba::dsp::kTwoPi * hop_ / sr_;
         const double formant = std::clamp(s.formant, 0.0, 1.0);
+        const double bloom = s.bloomSec > 1.0e-4 ? 1.0 - std::exp(-hop_ / (sr_ * s.bloomSec)) : 1.0;
+        const double hopSec = hop_ / sr_;
+        const double now = static_cast<double>(frames_) * hopSec;
+        const double morph = std::clamp(s.morph, 0.0, 1.0);
         const auto& envelope = holding_ ? heldEnvelope_ : picker_.envelopes();
 
         std::fill(sumReL_.begin(), sumReL_.end(), 0.0f);
@@ -561,12 +635,27 @@ class PartialMover {
             for (int k = c; k < end; ++k) {
                 Copy& cp = copies_[static_cast<std::size_t>(k)];
                 const Copy* before = follow(cp);
-                const double toward = law::semitonesBetween(hz, cp.towardHz) * std::clamp(s.morph, 0.0, 1.0);
                 const double from = before != nullptr ? before->travelled : 0.0;
-                cp.travelled = from + glide * (toward - from);
+                cp.age = before != nullptr && before->voice == cp.voice ? before->age + hopSec : 0.0;
+                double driftL = 1.0, driftR = 1.0;
+                if (cp.voice == 0) {
+                    const double toward = law::semitonesBetween(hz, cp.towardHz) * morph;
+                    cp.travelled = from + glide * (toward - from);
+                    cp.heard = cp.share;
+                } else {
+                    // A voice keeps its partial's way (Morph of it) and adds its interval; it waits for Strum, then
+                    // rises with Bloom.
+                    const double toward =
+                        law::semitonesBetween(hz, cp.baseHz) * morph + law::semitonesBetween(cp.baseHz, cp.towardHz);
+                    const double in = cp.age - law::strumAt(cp.voice, s.strumSec);
+                    cp.travelled = in >= 0.0 ? from + bloom * (toward - from) : from;
+                    cp.heard = cp.share * std::clamp(in / law::kStrumFadeSec + 1.0, 0.0, 1.0);
+                    driftL = std::exp2(law::driftCents(cp.voice, 0, now, s.driftCents) / 1200.0);
+                    driftR = std::exp2(law::driftCents(cp.voice, 1, now, s.driftCents) / 1200.0);
+                }
                 const double ratio = law::playedRatio(hz, cp.travelled, 1.0, s.shiftSt, s.stretch, s.pivotHz);
-                const double dfL = hz * (ratio * detune - 1.0);
-                const double dfR = hz * (ratio / detune - 1.0);
+                const double dfL = hz * (ratio * detune * driftL - 1.0);
+                const double dfR = hz * (ratio / detune * driftR - 1.0);
                 cp.thetaL = wrap((before != nullptr ? before->thetaL : 0.0) + turnPerHz * dfL);
                 cp.thetaR = wrap((before != nullptr ? before->thetaR : 0.0) + turnPerHz * dfR);
                 cp.shiftL = static_cast<int>(std::lround(dfL / binHz));
@@ -577,9 +666,15 @@ class PartialMover {
                 const double env = formant > 0.0 ? static_cast<double>(envelopeAt(envelope, cp.playedHz, binHz) -
                                                                        envelopeAt(envelope, hz, binHz))
                                                  : 0.0;
-                cp.gain = cp.share * std::clamp(std::exp(formant * env), 0.1, 4.0);
-                shares += cp.share * cp.share;
-                weighted += cp.gain * cp.gain * 0.5 * (1.0 / (cp.keepL * cp.keepL) + 1.0 / (cp.keepR * cp.keepR));
+                cp.gain = cp.heard * std::clamp(std::exp(formant * env), 0.1, 4.0);
+                if (cp.voice > 0)
+                    cp.gain *= law::shadeGain(law::semitonesBetween(cp.baseHz, cp.towardHz), s.shadeDb);
+                const auto [panL, panR] = law::panGains(law::voicePan(cp.voice, s.spread));
+                cp.panL = panL;
+                cp.panR = panR;
+                shares += cp.heard * cp.heard;
+                weighted += cp.gain * cp.gain * 0.5 *
+                            (panL * panL / (cp.keepL * cp.keepL) + panR * panR / (cp.keepR * cp.keepR));
                 lowest = std::min(lowest, source.part.lo + std::min(cp.shiftL, cp.shiftR));
                 highest = std::max(highest, source.part.hi + std::max(cp.shiftL, cp.shiftR));
             }
@@ -637,7 +732,8 @@ class PartialMover {
             if (p.bin > cp.bin + PeakPicker::kLobe)
                 break;
             const double cost = std::abs(std::log(cp.towardHz / std::max(p.towardHz, 1.0e-3))) +
-                                0.01 * std::abs(static_cast<double>(p.bin - cp.bin));
+                                0.01 * std::abs(static_cast<double>(p.bin - cp.bin)) +
+                                (p.voice != cp.voice ? 0.05 : 0.0);
             if (cost < bestCost) {
                 bestCost = cost;
                 best = &p;
@@ -658,8 +754,8 @@ class PartialMover {
     // The frame's time origin is its first sample, so a sinusoid's lobe alternates in sign from bin to bin: a lobe
     // moved an odd number of bins is negated to sound as one at its new place would.
     void deposit(const Source& source, const Copy& cp) noexcept HBA_NONBLOCKING {
-        const auto gL = static_cast<float>(cp.gain / cp.keepL);
-        const auto gR = static_cast<float>(cp.gain / cp.keepR);
+        const auto gL = static_cast<float>(cp.gain * cp.panL / cp.keepL);
+        const auto gR = static_cast<float>(cp.gain * cp.panR / cp.keepR);
         const float gainL = (cp.shiftL & 1) != 0 ? -gL : gL;
         const float gainR = (cp.shiftR & 1) != 0 ? -gR : gR;
         const auto cL = static_cast<float>(std::cos(cp.thetaL)) * gainL;
@@ -797,6 +893,7 @@ class PartialMover {
     double tonalEnergy_ = 0.0;
     float tonalShare_ = 0.0f;
     std::array<Arc, kMaxArcs> arcs_{};
+    long long frames_ = 0; // hops since reset: Drift's clock
     int arcCount_ = 0;
 };
 

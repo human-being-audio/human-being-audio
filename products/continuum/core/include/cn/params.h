@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Continuum's parameter table: the one source of truth for the engine, the host's parameters, the editor, the
 // modulation destinations and the preset JSON. Host parameters 0..7 are Macro 1..8; the automatable parameters
-// come first, in five banks of eight (40 <= Live's 64).
+// come first, in six banks of eight (48 <= Live's 64).
 #pragma once
 
 #include <hba/core/lane_params.h>
@@ -25,7 +25,7 @@ namespace cn {
 
 inline constexpr int kMacroCount = 8;
 inline constexpr int kModCount = 4;
-inline constexpr int kAutomatableCount = 40;
+inline constexpr int kAutomatableCount = 48;
 
 using hba::core::ModScale;
 using hba::core::Unit;
@@ -33,7 +33,7 @@ using ModMode = hba::dsp::LaneMode;
 using ModShape = hba::dsp::LaneWaveform;
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
-enum class Section : std::uint8_t { macros, glide, target, echo, output, motion };
+enum class Section : std::uint8_t { macros, glide, target, stack, echo, output, motion };
 
 enum class Target : std::uint8_t { notes = 0, harmonics = 1, sidechain = 2 };
 enum class AuditionLoop : std::uint8_t { off = 0, bass = 1, breakbeat = 2, pad = 3, arp = 4 };
@@ -51,6 +51,8 @@ inline constexpr std::array<std::string_view, 10> echoTime{"1/16", "1/16.", "1/8
                                                            "1/4T", "1/4",   "1/4.", "1/2", "1 Bar"};
 inline constexpr std::array<double, 10> echoQuarters{0.25, 0.375, 1.0 / 3.0, 0.5, 0.75, 2.0 / 3.0, 1.0, 1.5, 2.0, 4.0};
 inline constexpr std::array<std::string_view, 5> audition{"Off", "Bass", "Break", "Pad", "Arp"};
+inline constexpr std::array<std::string_view, 6> voicing{"Triad", "Open", "Seventh", "Octaves", "Sus", "Wide"};
+inline constexpr std::array<std::string_view, 3> stackRegister{"-1 Oct", "0", "+1 Oct"};
 
 inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;
 inline constexpr auto& modFeel = hba::dsp::kLaneFeelLabels;
@@ -94,7 +96,17 @@ enum class ParamId : std::uint8_t {
     hold,
     texture,
 
-    // Bank 3 (24..31): Echo, repeats that keep moving
+    // Bank 3 (24..31): Stack, every partial also sung at the chord's other tones
+    stack,
+    voicing,
+    stackRegister,
+    spread,
+    bloom,
+    strum,
+    drift,
+    shade,
+
+    // Bank 4 (32..39): Echo, repeats that keep moving
     echo,
     echoTime,
     feedback,
@@ -104,7 +116,7 @@ enum class ParamId : std::uint8_t {
     pingPong,
     duck,
 
-    // Bank 4 (32..39): Output
+    // Bank 5 (40..47): Output
     guard,
     guardHz,
     tilt,
@@ -114,7 +126,7 @@ enum class ParamId : std::uint8_t {
     limit,
     ceiling,
 
-    // Setup (not automatable, >= 40)
+    // Setup (not automatable, >= 48)
     motion,
     audition,
 
@@ -204,8 +216,8 @@ enum class ModField : std::uint8_t {
 
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7);
 static_assert(static_cast<int>(ParamId::morph) == 8 && static_cast<int>(ParamId::target) == 16 &&
-                  static_cast<int>(ParamId::echo) == 24 && static_cast<int>(ParamId::guard) == 32 &&
-                  static_cast<int>(ParamId::motion) == kAutomatableCount,
+                  static_cast<int>(ParamId::stack) == 24 && static_cast<int>(ParamId::echo) == 32 &&
+                  static_cast<int>(ParamId::guard) == 40 && static_cast<int>(ParamId::motion) == kAutomatableCount,
               "Automatable parameters sit in banks of eight: move whole banks, not single parameters");
 static_assert(static_cast<int>(ParamId::count) - static_cast<int>(ParamId::mod1On) == kModCount * kModStride &&
                   static_cast<int>(ModField::swing) + 1 == kModStride,
@@ -395,7 +407,17 @@ inline constexpr ParamSpec kFixedRows[]{
     makeToggle(ParamId::hold, "hold", "Hold", Section::target, false),
     makeCont(ParamId::texture, "texture", "Texture", Section::target, 0.0f, 1.0f, 1.0f, Unit::percent),
 
-    // Bank 3 (24..31): Echo
+    // Bank 3 (24..31): Stack
+    makeCont(ParamId::stack, "stack", "Stack", Section::stack, 0.0f, 1.0f, 0.0f, Unit::percent),
+    makeChoice(ParamId::voicing, "voicing", "Voicing", Section::stack, choices::voicing, 0),
+    makeChoice(ParamId::stackRegister, "stackRegister", "Register", Section::stack, choices::stackRegister, 1),
+    makeCont(ParamId::spread, "spread", "Spread", Section::stack, 0.0f, 1.0f, 0.6f, Unit::percent),
+    makeCont(ParamId::bloom, "bloom", "Bloom", Section::stack, 0.0f, 4000.0f, 150.0f, Unit::ms, 0.35f),
+    makeCont(ParamId::strum, "strum", "Strum", Section::stack, 0.0f, 500.0f, 0.0f, Unit::ms, 0.5f),
+    makeCont(ParamId::drift, "drift", "Drift", Section::stack, 0.0f, 50.0f, 0.0f, Unit::cents),
+    makeCont(ParamId::shade, "shade", "Shade", Section::stack, -12.0f, 6.0f, 0.0f, Unit::dB),
+
+    // Bank 4 (32..39): Echo
     makeCont(ParamId::echo, "echo", "Echo", Section::echo, 0.0f, 1.0f, 0.0f, Unit::percent),
     makeChoice(ParamId::echoTime, "echoTime", "Echo Time", Section::echo, choices::echoTime, 4),
     makeCont(ParamId::feedback, "feedback", "Feedback", Section::echo, 0.0f, 0.9f, 0.45f, Unit::percent),
@@ -406,7 +428,7 @@ inline constexpr ParamSpec kFixedRows[]{
     makeCont(ParamId::pingPong, "pingPong", "Ping-Pong", Section::echo, 0.0f, 1.0f, 0.5f, Unit::percent),
     makeCont(ParamId::duck, "duck", "Duck", Section::echo, 0.0f, 1.0f, 0.0f, Unit::percent),
 
-    // Bank 4 (32..39): Output
+    // Bank 5 (40..47): Output
     makeToggle(ParamId::guard, "guard", "Low Guard", Section::output, true),
     makeCont(ParamId::guardHz, "guardHz", "Guard Below", Section::output, 40.0f, 300.0f, 110.0f, Unit::hz, 0.0f),
     makeCont(ParamId::tilt, "tilt", "Tilt", Section::output, -12.0f, 12.0f, 0.0f, Unit::dB),

@@ -104,6 +104,7 @@ struct Station {
 constexpr std::array<Station, kStationCount> kStations{{
     {"Glide", Focus::glide},
     {"Target", Focus::target},
+    {"Stack", Focus::stack},
     {"Echo", Focus::echo},
     {"Output", Focus::output},
 }};
@@ -121,6 +122,10 @@ std::string stationValue(Context& ctx, Focus f) {
         return flagOf(ctx, ParamId::hold) ? std::string("Held") : "Morph " + pct(m.get(ParamId::morph));
     case Focus::target:
         return targetLine(ctx);
+    case Focus::stack:
+        return m.get(ParamId::stack) <= 1.0e-4f
+                   ? std::string("Off")
+                   : hba::kit::choiceName(ctx, static_cast<int>(ParamId::voicing)) + "  " + pct(m.get(ParamId::stack));
     case Focus::echo:
         return m.get(ParamId::echo) <= 1.0e-4f
                    ? std::string("Off")
@@ -308,8 +313,10 @@ class Stage final : public Panel {
             h.pick = [this](visage::Point u) {
                 const double st = std::abs(hba::dsp::hzToMidi(static_cast<double>(kFreqAxis.value(u.x))) -
                                            hba::dsp::hzToMidi(rootLaneHz()));
-                const auto& spec = cn::spec(ParamId::reach);
-                context_.model.set(ParamId::reach, std::clamp(static_cast<float>(st), spec.min, spec.max));
+                const auto& range = cn::spec(ParamId::reach);
+                context_.model.set(ParamId::reach, context_.model.throughRoutes(
+                                                       ParamId::reach, std::clamp(st, static_cast<double>(range.min),
+                                                                                  static_cast<double>(range.max))));
             };
             h.grabOnly = true;
             h.shown = [this] { return pictured_->now().target != Target::sidechain; };
@@ -656,6 +663,31 @@ class Stage final : public Panel {
                                         ? hba::ui::colour::withAlpha(targetColour(), (root ? 0.95f : 0.6f) * bright)
                                         : t.inkA(0.10f * bright));
                     canvas.rectangle(x + kw * static_cast<float>(pc) + px(1.0f), y + h - bh, kw - px(2.0f), bh);
+                }
+                break;
+            }
+            case Focus::stack: {
+                // The voices rising out of the partial, as the Stack page draws them.
+                double lo = -3.0, hi = 9.0;
+                for (int k = 1; k < p.voiceCount; ++k) {
+                    lo = std::min(lo, p.voices[static_cast<std::size_t>(k)].semitones - 1.0);
+                    hi = std::max(hi, p.voices[static_cast<std::size_t>(k)].semitones + 1.0);
+                }
+                const auto yOf = [&](double st) { return y + h - static_cast<float>((st - lo) / (hi - lo)) * h; };
+                canvas.setColor(t.inkA((p.voices[0].level > 1.0e-3 ? 0.5f : 0.12f) * bright));
+                canvas.rectangle(x, yOf(0.0) - line * 0.5f, w, line);
+                for (int k = 1; k < p.voiceCount; ++k) {
+                    const auto& voice = p.voices[static_cast<std::size_t>(k)];
+                    float px0 = x, py0 = yOf(0.0);
+                    for (int step = 1; step <= 24; ++step) {
+                        const double sec = 2.0 * step / 24.0;
+                        const float xx = x + w * static_cast<float>(step) / 24.0f;
+                        const float yy = yOf(voice.semitones * law::bloomRisen(sec - voice.entersSec, p.bloomSec));
+                        canvas.setColor(hba::ui::colour::withAlpha(moveColour(), 0.92f * bright));
+                        canvas.segment(px0, py0, xx, yy, line, true);
+                        px0 = xx;
+                        py0 = yy;
+                    }
                 }
                 break;
             }

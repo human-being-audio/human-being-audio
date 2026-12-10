@@ -137,6 +137,57 @@ Pictures Pictured::compute(const Params& p, law::Held held, double bendSt, doubl
         }
     }
 
+    {
+        // The root's lane in the octave the Field's Root handle rides (C5..B5), where its partial lands.
+        const double lane = hba::dsp::midiToHz(72.0 + out.rootClass);
+        double base = lane, nearest = 1.0e9;
+        for (int i = 0; i < out.tones.count; ++i) {
+            const auto hz = static_cast<double>(out.tones.tone[static_cast<std::size_t>(i)].hz);
+            if (const double d = std::abs(law::semitonesBetween(lane, hz)); d < nearest) {
+                nearest = d;
+                base = hz;
+            }
+        }
+        out.stackBaseHz = base;
+        out.bloomSec = static_cast<double>(p[ParamId::bloom]) * 0.001;
+        out.strumSec = static_cast<double>(p[ParamId::strum]) * 0.001;
+        out.driftCents = static_cast<double>(p[ParamId::drift]);
+        const double stack = static_cast<double>(p[ParamId::stack]);
+        const auto& voicing = law::kVoicings[static_cast<std::size_t>(
+            std::clamp(p.choice(ParamId::voicing), 0, static_cast<int>(law::kVoicings.size()) - 1))];
+        const int octaves = p.choice(ParamId::stackRegister) - 1;
+        out.voices[0] = {0.0, 1.0, 0.0, 0.0, 0};
+        out.voiceCount = 1;
+        if (stack > 0.0 && out.tones.count > 0) {
+            for (int v = 0; v < voicing.count; ++v) {
+                const double hz =
+                    law::voiceHz(base, voicing.semitones[static_cast<std::size_t>(v)] + 12.0 * octaves, out.tones);
+                bool taken = hz <= 0.0;
+                for (int k = 1; k < out.voiceCount && !taken; ++k)
+                    taken = std::abs(out.voices[static_cast<std::size_t>(k)].semitones -
+                                     law::semitonesBetween(base, hz)) < 1.0e-6;
+                if (taken)
+                    continue;
+                out.voices[static_cast<std::size_t>(out.voiceCount++)] = {
+                    law::semitonesBetween(base, hz), 0.0, law::voicePan(v + 1, static_cast<double>(p[ParamId::spread])),
+                    law::strumAt(v + 1, out.strumSec), v + 1};
+            }
+        }
+        // As the mover plays them: each its weight (and Shade), over all the weights' energy.
+        if (out.voiceCount > 1) {
+            const double partial = law::stackPartialWeight(stack), voice = law::stackVoiceWeight(stack);
+            double energy = partial * partial;
+            for (int k = 1; k < out.voiceCount; ++k)
+                energy += voice * voice;
+            const double each = 1.0 / std::sqrt(energy);
+            out.voices[0].level = partial * each;
+            for (int k = 1; k < out.voiceCount; ++k) {
+                auto& v = out.voices[static_cast<std::size_t>(k)];
+                v.level = voice * law::shadeGain(v.semitones, static_cast<double>(p[ParamId::shade])) * each;
+            }
+        }
+    }
+
     out.echoSeconds = law::playedEchoSeconds(p.choice(ParamId::echoTime), bpm, sr);
     out.send = std::clamp(static_cast<double>(p[ParamId::echo]), 0.0, 1.0);
     out.feedback = std::clamp(static_cast<double>(p[ParamId::feedback]), 0.0, 0.9);

@@ -288,6 +288,14 @@ struct Engine::Impl {
         s.formant = played[ParamId::formant];
         s.detuneCents = played[ParamId::detune];
         s.texture = played[ParamId::texture];
+        s.stack = played[ParamId::stack];
+        s.voicing = played.choice(ParamId::voicing);
+        s.stackOctaves = played.choice(ParamId::stackRegister) - 1;
+        s.spread = played[ParamId::spread];
+        s.bloomSec = static_cast<double>(played[ParamId::bloom]) * 0.001;
+        s.strumSec = static_cast<double>(played[ParamId::strum]) * 0.001;
+        s.driftCents = played[ParamId::drift];
+        s.shadeDb = played[ParamId::shade];
         s.hold = played.flag(ParamId::hold);
         s.guardBin = guardBin();
         s.belowGuard = 1.0f;

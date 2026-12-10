@@ -19,7 +19,7 @@ using namespace cn;
 using Catch::Approx;
 
 TEST_CASE("The table keeps Live's banks: macros first, whole banks of eight, unique keys", "[core]") {
-    STATIC_REQUIRE(kAutomatableCount == 40);
+    STATIC_REQUIRE(kAutomatableCount == 48);
     std::set<std::string_view> keys;
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         const auto& s = kParams[i];

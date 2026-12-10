@@ -36,8 +36,8 @@ inline constexpr float kTargetHue = 238.0f;
 inline unsigned moveColour() { return hba::kit::oklchArgb(kHue); }
 inline unsigned targetColour() { return hba::kit::oklchArgb(kTargetHue, 0.74f, 0.11f); }
 
-enum class Focus { glide, target, echo, output, motion, library };
-inline constexpr int kStationCount = 4;
+enum class Focus { glide, target, stack, echo, output, motion, library };
+inline constexpr int kStationCount = 5;
 static_assert(static_cast<int>(Focus::motion) == kStationCount, "the stations are the foci before Motion");
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;

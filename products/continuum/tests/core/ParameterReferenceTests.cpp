@@ -16,10 +16,11 @@ struct Section {
 };
 
 // The page each parameter is on (ui/src/deck.cpp).
-const std::array<Section, 6> kSections{{
+const std::array<Section, 7> kSections{{
     {"Macros", {"macro1", "macro2", "macro3", "macro4", "macro5", "macro6", "macro7", "macro8"}},
     {"Glide", {"morph", "glide", "reach", "focus", "shift", "stretch", "formant", "detune", "hold"}},
     {"Target", {"target", "root", "notes", "octave", "odd", "follow", "texture"}},
+    {"Stack", {"stack", "voicing", "stackRegister", "spread", "bloom", "strum", "drift", "shade"}},
     {"Echo", {"echo", "echoTime", "feedback", "resolve", "climb", "echoTilt", "pingPong", "duck"}},
     {"Output", {"guard", "guardHz", "tilt", "width", "mix", "outputGain", "limit", "ceiling", "audition"}},
     {"Matrix", {"motion"}},

@@ -13,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 
 namespace cn::law {
 
@@ -233,6 +234,92 @@ inline double pullOf(double hz, const Tones& tones, double reach) noexcept HBA_N
             total += static_cast<double>(t.weight) * kernel(d, reach);
     }
     return 1.0 - kStay / total;
+}
+
+// Stack: every partial also sung at the target's tones nearest the voicing's intervals from where it lands.
+inline constexpr int kMaxVoices = 3;
+struct Voicing {
+    std::array<double, kMaxVoices> semitones{};
+    int count = 0;
+};
+// In choices::voicing's order. A third is asked for at 3.5 semitones, so a chord's own third (major or minor) is
+// the nearest.
+inline constexpr std::array<Voicing, 6> kVoicings{{
+    {{3.5, 7.0, 0.0}, 2},
+    {{7.0, 12.0, 0.0}, 2},
+    {{3.5, 7.0, 10.5}, 3},
+    {{-12.0, 12.0, 0.0}, 2},
+    {{5.0, 7.0, 0.0}, 2},
+    {{-12.0, 7.0, 15.5}, 3},
+}};
+// A voice is sung only where the target has a tone this close to its interval, and never on the partial's own.
+inline constexpr double kVoiceSnap = 1.5;
+inline constexpr double kVoiceApart = 0.5;
+// Each voice comes in over this long once Strum lets it.
+inline constexpr double kStrumFadeSec = 0.04;
+
+// The tone a voice `want` semitones from `baseHz` is sung at: the target's nearest within kVoiceSnap (the heavier,
+// then the lower, where two are as near), or 0 where none is.
+inline double voiceHz(double baseHz, double want, const Tones& tones) noexcept HBA_NONBLOCKING {
+    double best = 0.0, bestMiss = kVoiceSnap, bestWeight = 0.0;
+    for (int i = 0; i < tones.count; ++i) {
+        const auto& t = tones.tone[static_cast<std::size_t>(i)];
+        const double d = semitonesBetween(baseHz, static_cast<double>(t.hz));
+        if (std::abs(d) < kVoiceApart)
+            continue;
+        const double miss = std::abs(d - want);
+        const auto w = static_cast<double>(t.weight);
+        if (miss < bestMiss - 1.0e-9 || (std::abs(miss - bestMiss) <= 1.0e-9 && w > bestWeight)) {
+            best = static_cast<double>(t.hz);
+            bestMiss = miss;
+            bestWeight = w;
+        }
+    }
+    return best;
+}
+
+// Stack's balance: what the partial and each voice keep of their share (the partial's energy is kept either way).
+inline double stackPartialWeight(double stack) noexcept HBA_NONBLOCKING {
+    return std::clamp(2.0 * (1.0 - stack), 0.0, 1.0);
+}
+inline double stackVoiceWeight(double stack) noexcept HBA_NONBLOCKING { return std::clamp(2.0 * stack, 0.0, 1.0); }
+
+// Where Spread puts voice `voice` (1-based), -1 left to +1 right, and the constant-power gains it plays at.
+inline double voicePan(int voice, double spread) noexcept HBA_NONBLOCKING {
+    constexpr std::array<double, kMaxVoices> side{-1.0, 1.0, 0.0};
+    return voice >= 1 && voice <= kMaxVoices ? std::clamp(spread, 0.0, 1.0) * side[static_cast<std::size_t>(voice - 1)]
+                                             : 0.0;
+}
+inline std::pair<double, double> panGains(double pan) noexcept HBA_NONBLOCKING {
+    const double a = (std::clamp(pan, -1.0, 1.0) + 1.0) * 0.25 * 3.14159265358979323846;
+    return {std::sqrt(2.0) * std::cos(a), std::sqrt(2.0) * std::sin(a)};
+}
+
+// How far (0..1) a voice has risen from its partial toward its tone `seconds` after it came in, with Bloom's time
+// constant; the engine glides once a hop, which this samples exactly at every hop.
+inline double bloomRisen(double seconds, double bloomSec) noexcept HBA_NONBLOCKING {
+    if (seconds <= 0.0)
+        return 0.0;
+    return bloomSec > 1.0e-4 ? 1.0 - std::exp(-seconds / bloomSec) : 1.0;
+}
+// When voice `voice` (1-based) comes in after its partial starts.
+inline double strumAt(int voice, double strumSec) noexcept HBA_NONBLOCKING {
+    return static_cast<double>(std::max(voice - 1, 0)) * std::max(strumSec, 0.0);
+}
+
+// Drift: each voice wanders around its tone, each side at its own rate and phase, by up to `cents`.
+inline double driftCents(int voice, int side, double seconds, double cents) noexcept HBA_NONBLOCKING {
+    constexpr std::array<double, kMaxVoices> rate{0.21, 0.29, 0.37};
+    constexpr std::array<double, kMaxVoices> phase{0.0, 2.1, 4.2};
+    if (voice < 1 || voice > kMaxVoices || cents <= 0.0)
+        return 0.0;
+    const auto v = static_cast<std::size_t>(voice - 1);
+    return cents * std::sin(2.0 * 3.14159265358979323846 * rate[v] * seconds + phase[v] + 1.3 * side);
+}
+
+// Shade: a voice's gain for sitting `semitones` above its partial.
+inline double shadeGain(double semitones, double shadeDbPerOctave) noexcept HBA_NONBLOCKING {
+    return std::pow(10.0, shadeDbPerOctave * semitones / 12.0 / 20.0);
 }
 
 // Shares smaller than this are not heard apart: they go to the others.

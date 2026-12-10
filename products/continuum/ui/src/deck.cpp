@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Continuum's deck: four station pages in the studio's grammar (choices left, the picture that is the control in the
+// Continuum's deck: five station pages in the studio's grammar (choices left, the picture that is the control in the
 // centre, compact values right), each picture drawn from the laws the engine plays (cn/dsp_law.h):
 //   - Glide  (where each pitch goes: the share-out of a lone partial, with Morph, Reach and Shift as handles)
 //   - Target (the harmony: twelve keys that set the root, and the target's tones over the spectrum coming in)
+//   - Stack  (one partial and the voices it is also sung at, rising with Bloom and coming in with Strum)
 //   - Echo   (the repeats: their times, levels, Echo Tilt's slope and Climb's steps)
 //   - Output (the output tilt over the spectrum going out and the Low Guard's split)
 // then Motion Mod 1..4, the matrix, the responses and the library.
@@ -444,6 +445,215 @@ std::unique_ptr<Page> targetPage(Context& ctx, std::shared_ptr<Pictured> picture
     return page;
 }
 
+// The Stack page's axes: time after the partial starts (square-root spaced, so a short Bloom has room) and semitones
+// from it, wide enough for the voicing.
+constexpr Axis kStackTime{0.0f, 4.0f, false, true};
+constexpr float kStackRail = 0.975f;
+Axis stackPitchAxis(const Pictures& p) {
+    double lo = -3.0, hi = 9.0;
+    for (int k = 1; k < p.voiceCount; ++k) {
+        lo = std::min(lo, p.voices[static_cast<std::size_t>(k)].semitones - 3.0);
+        hi = std::max(hi, p.voices[static_cast<std::size_t>(k)].semitones + 3.0);
+    }
+    return {static_cast<float>(lo), static_cast<float>(hi)};
+}
+const StackVoice* stackVoice(const Pictures& p, int voice) {
+    for (int k = 1; k < p.voiceCount; ++k)
+        if (p.voices[static_cast<std::size_t>(k)].voice == voice)
+            return &p.voices[static_cast<std::size_t>(k)];
+    return nullptr;
+}
+// Where a voice stands t seconds after its partial starts: the engine's glide (law::bloomRisen) once Strum lets it in.
+double stackPitchAt(const Pictures& p, const StackVoice& v, double t) {
+    return v.semitones * law::bloomRisen(t - v.entersSec, p.bloomSec);
+}
+unsigned voiceColour(double pan, float alpha) {
+    // Left leans to the target's blue, right to the moving gold: the side a voice is heard on.
+    const float mix = static_cast<float>(0.5 + 0.5 * pan);
+    return hba::ui::colour::withAlpha(hba::ui::colour::lerpArgb(hba::kit::oklchArgb(kHue - 46.0f, 0.82f, 0.12f),
+                                                                hba::kit::oklchArgb(kHue + 6.0f, 0.86f, 0.15f), mix),
+                                      alpha);
+}
+
+std::unique_ptr<Page> stackPage(Context& ctx, std::shared_ptr<Pictured> pictured) {
+    auto page = std::make_unique<Page>(ctx, "STACK  \xc2\xb7  EVERY PARTIAL, A CHORD", [&ctx] {
+        return ctx.model.get(ParamId::stack) <= 1.0e-4f
+                   ? std::string("Off")
+                   : choiceText(ctx, ParamId::voicing) + "  " + pct(ctx.model.get(ParamId::stack));
+    });
+    Page& p = *page;
+    p.setRole("Each partial is also sung at the target's tones the voicing names, and the level stays where it was.");
+    p.tokens(ParamId::voicing, "VOICING", 11.0f, 12.0f);
+    p.tokens(ParamId::stackRegister, "REGISTER", 11.0f, 12.0f);
+
+    auto& g = p.display();
+    g.setInsets(44.0f, 24.0f, 14.0f, 22.0f);
+    {
+        // Pressed anywhere: a drag up or down moves Stack by how far it goes.
+        auto h = hba::kit::handleY(ctx.model, "Stack", ParamId::stack);
+        h.fixedX = kStackRail;
+        h.follow = false;
+        g.addHandle(std::move(h));
+    }
+    {
+        // Bloom: where the first voice has risen 63% of the way to its tone.
+        auto h = hba::kit::handleX(ctx.model, "Bloom", ParamId::bloom);
+        h.shown = [pictured] { return stackVoice(pictured->now(), 1) != nullptr || pictured->now().voiceCount > 1; };
+        h.place = [pictured](bool played) {
+            const Pictures& now = played ? pictured->now() : pictured->rest();
+            const StackVoice* v = now.voiceCount > 1 ? &now.voices[1] : nullptr;
+            const double at = (v != nullptr ? v->entersSec : 0.0) + now.bloomSec;
+            const double up = v != nullptr ? stackPitchAt(now, *v, at) : 0.0;
+            return visage::Point{kStackTime.unit(static_cast<float>(at)),
+                                 stackPitchAxis(pictured->now()).unit(static_cast<float>(up))};
+        };
+        h.pick = [&ctx, pictured](visage::Point u) {
+            const Pictures& now = pictured->now();
+            const double enters = now.voiceCount > 1 ? now.voices[1].entersSec : 0.0;
+            const double ms = std::max(0.0, static_cast<double>(kStackTime.value(u.x)) - enters) * 1000.0;
+            const auto& range = spec(ParamId::bloom);
+            ctx.model.set(ParamId::bloom,
+                          ctx.model.throughRoutes(ParamId::bloom, std::clamp(ms, 0.0, static_cast<double>(range.max))));
+        };
+        h.grabOnly = true;
+        g.addHandle(std::move(h));
+    }
+    {
+        // Strum: where the second voice comes in.
+        auto h = hba::kit::handleX(ctx.model, "Strum", ParamId::strum);
+        h.shown = [pictured] { return pictured->now().voiceCount > 2; };
+        h.place = [pictured](bool played) {
+            const Pictures& now = played ? pictured->now() : pictured->rest();
+            return visage::Point{kStackTime.unit(static_cast<float>(law::strumAt(2, now.strumSec))),
+                                 stackPitchAxis(pictured->now()).unit(0.0f)};
+        };
+        h.pick = [&ctx](visage::Point u) {
+            const auto& range = spec(ParamId::strum);
+            const double ms = static_cast<double>(kStackTime.value(u.x)) * 1000.0;
+            ctx.model.set(ParamId::strum,
+                          ctx.model.throughRoutes(ParamId::strum, std::clamp(ms, 0.0, static_cast<double>(range.max))));
+        };
+        h.grabOnly = true;
+        g.addHandle(std::move(h));
+    }
+
+    g.watch = [&ctx, pictured] { return ctx.model.wiredKey() + pictured->key(); };
+    g.onPaint = [&ctx, pictured](visage::Canvas& canvas, Graph& graph) {
+        const auto& t = ctx.theme;
+        const Pictures& now = pictured->now();
+        const Axis pitch = stackPitchAxis(now);
+        const float thin = std::max(1.0f, graph.px(1.0f));
+        std::vector<hba::kit::GridLine> xs{{0.0f, "0", true}};
+        for (const auto& [sec, label] :
+             {std::pair{0.1f, "0.1 s"}, {0.25f, ""}, {0.5f, "0.5 s"}, {1.0f, "1 s"}, {2.0f, "2 s"}, {4.0f, "4 s"}})
+            xs.push_back({sec, label, false});
+        std::vector<hba::kit::GridLine> ys{{0.0f, noteText(hba::dsp::hzToMidi(now.stackBaseHz)), true}};
+        for (int k = 1; k < now.voiceCount; ++k) {
+            const auto& v = now.voices[static_cast<std::size_t>(k)];
+            ys.push_back(
+                {static_cast<float>(v.semitones), noteText(hba::dsp::hzToMidi(now.stackBaseHz) + v.semitones), false});
+        }
+        hba::kit::drawGrid(canvas, graph, kStackTime, xs, pitch, ys);
+        hba::kit::drawCaption(canvas, graph, "ONE PARTIAL ON THE ROOT, AND ITS VOICES");
+
+        const float x0 = graph.plotX(), x1 = graph.plotX() + graph.plotW();
+        const auto yOf = [&](double st) { return graph.toY(pitch.unit(static_cast<float>(st))); };
+        // The partial, as loud as Stack leaves it.
+        const auto& own = now.voices[0];
+        if (own.level > 1.0e-3) {
+            canvas.setColor(hba::ui::colour::withAlpha(t.ink, 0.25f + 0.6f * static_cast<float>(own.level)));
+            canvas.rectangle(x0, yOf(0.0) - thin, x1 - x0, thin * (1.0f + 2.0f * static_cast<float>(own.level)));
+            if (now.voiceCount > 1) {
+                char buf[48];
+                std::snprintf(buf, sizeof buf, "%s  %+.1f dB", noteText(hba::dsp::hzToMidi(now.stackBaseHz)).c_str(),
+                              hba::dsp::gainToDb(own.level));
+                caps(canvas, ctx, buf, x1 - graph.px(176.0f), yOf(0.0) - graph.px(15.0f), graph.px(12.0f), 0.55f, 7.6f,
+                     visage::Font::kRight, graph.px(150.0f));
+            }
+        }
+        if (now.voiceCount <= 1) {
+            caps(canvas, ctx,
+                 ctx.model.get(ParamId::stack) <= 1.0e-4f
+                     ? "STACK IS OFF: DRAG UP ANYWHERE TO SING EACH PARTIAL AS A CHORD"
+                     : "THE TARGET HAS NO TONE NEAR THESE INTERVALS",
+                 x0 + graph.px(12.0f), yOf(0.0) - graph.px(22.0f), graph.px(12.0f), 0.5f, 8.0f);
+        }
+        constexpr int kSteps = 96;
+        for (int k = 1; k < now.voiceCount; ++k) {
+            const auto& v = now.voices[static_cast<std::size_t>(k)];
+            const float weight = std::clamp(static_cast<float>(v.level) * 1.6f, 0.15f, 1.0f);
+            // Drift's reach around the tone.
+            if (now.driftCents > 0.0) {
+                const float band =
+                    yOf(v.semitones - now.driftCents / 100.0) - yOf(v.semitones + now.driftCents / 100.0);
+                canvas.setColor(voiceColour(v.pan, 0.08f * weight));
+                canvas.rectangle(x0, yOf(v.semitones + now.driftCents / 100.0), x1 - x0, band);
+            }
+            float px0 = 0.0f, py0 = 0.0f;
+            bool started = false;
+            for (int i = 0; i <= kSteps; ++i) {
+                const float u = static_cast<float>(i) / kSteps;
+                const double sec = static_cast<double>(kStackTime.value(u));
+                if (sec < v.entersSec)
+                    continue;
+                const float xx = graph.toX(u), yy = yOf(stackPitchAt(now, v, sec));
+                if (started) {
+                    canvas.setColor(voiceColour(v.pan, 0.35f + 0.6f * weight));
+                    canvas.segment(px0, py0, xx, yy, thin * (1.0f + 1.6f * weight), true);
+                } else {
+                    const float dot = graph.px(3.0f);
+                    canvas.setColor(voiceColour(v.pan, 0.9f));
+                    canvas.circle(xx - dot, yy - dot, dot * 2.0f);
+                }
+                started = true;
+                px0 = xx;
+                py0 = yy;
+            }
+            char buf[64];
+            std::snprintf(
+                buf, sizeof buf, "%s  %+.1f dB  %s",
+                noteText(hba::dsp::hzToMidi(now.stackBaseHz) + v.semitones).c_str(), hba::dsp::gainToDb(v.level),
+                std::abs(v.pan) < 0.05 ? "C"
+                                       : (v.pan < 0.0 ? ("L " + pct(-v.pan)).c_str() : ("R " + pct(v.pan)).c_str()));
+            caps(canvas, ctx, buf, x1 - graph.px(176.0f), yOf(v.semitones) - graph.px(15.0f), graph.px(12.0f), 0.7f,
+                 7.6f, visage::Font::kRight, graph.px(150.0f), voiceColour(v.pan, 1.0f));
+        }
+
+        // Stack's rail.
+        const float xm = graph.toX(kStackRail);
+        const float stack = ctx.model.get(ParamId::stack);
+        canvas.setColor(t.inkA(0.1f));
+        canvas.rectangle(xm - thin * 0.5f, graph.plotY(), thin, graph.plotH());
+        canvas.setColor(hba::ui::colour::withAlpha(moveColour(), 0.7f));
+        canvas.rectangle(xm - thin, graph.toY(stack), thin * 2.0f, graph.toY(0.0f) - graph.toY(stack));
+        caps(canvas, ctx, "STACK", xm - graph.px(64.0f), graph.plotY() - graph.px(17.0f), graph.px(12.0f), 0.5f, 7.5f,
+             visage::Font::kRight, graph.px(64.0f) + thin);
+    };
+    g.describe = [pictured](visage::Point u) {
+        const Pictures& now = pictured->now();
+        const double sec = static_cast<double>(kStackTime.value(u.x));
+        char buf[40];
+        std::snprintf(buf, sizeof buf, "%.2f s after the partial starts", sec);
+        std::string out = buf;
+        for (int k = 1; k < now.voiceCount; ++k) {
+            const auto& v = now.voices[static_cast<std::size_t>(k)];
+            if (sec < v.entersSec)
+                continue;
+            std::snprintf(buf, sizeof buf, "  \xc2\xb7  %+.1f st", stackPitchAt(now, v, sec));
+            out += buf;
+        }
+        return out;
+    };
+
+    p.valueAt(ParamId::stack, "STACK", 0, 0);
+    p.valueAt(ParamId::spread, "SPREAD", 1, 0);
+    p.valueAt(ParamId::bloom, "BLOOM", 0, 1);
+    p.valueAt(ParamId::strum, "STRUM", 1, 1);
+    p.valueAt(ParamId::drift, "DRIFT", 0, 2);
+    p.valueAt(ParamId::shade, "SHADE", 1, 2);
+    return page;
+}
+
 std::unique_ptr<Page> echoPage(Context& ctx, std::shared_ptr<Pictured> pictured) {
     auto page = std::make_unique<Page>(ctx, "ECHO  \xc2\xb7  REPEATS THAT RESOLVE", [&ctx] {
         return ctx.model.get(ParamId::echo) <= 1.0e-4f ? std::string("Off") : choiceText(ctx, ParamId::echoTime);
@@ -777,6 +987,7 @@ class Deck final : public hba::kit::DeckPages<Panel> {
     Deck(Context& ctx, std::shared_ptr<Pictured> pictured) : DeckPages(ctx) {
         addPage(glidePage(ctx, pictured));
         addPage(targetPage(ctx, pictured));
+        addPage(stackPage(ctx, pictured));
         addPage(echoPage(ctx, pictured));
         addPage(outputPage(ctx, pictured));
         for (int m = 0; m < kModCount; ++m)
