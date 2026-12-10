@@ -329,7 +329,7 @@ def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list
 def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """What keeps each product's web manual from listing a parameter reference its tests generate from its
     parameter table: products/<slug>/docs/parameters.json, and a built test that calls
-    hba::core::checkParameterReference."""
+    hba::core::checkParameterReference, as HBA_PARAMETER_REFERENCE_TESTS (hba/core/test/parameter_reference.h) does."""
     gaps: list[str] = []
     for slug in slugs:
         prefix = f"products/{slug}/"
@@ -345,7 +345,8 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
                 if data.get("product") != slug or not data.get("parameters"):
                     gaps.append(f"{slug}: {reference} names another product or lists no parameters")
         tests = [path for path in sorted(files) if path.startswith(f"{prefix}tests/") and path.endswith(".cpp")
-                 and "checkParameterReference" in (root / path).read_text(encoding="utf-8", errors="replace")]
+                 and re.search(r"\b(checkParameterReference|HBA_PARAMETER_REFERENCE_TESTS)\b",
+                               strip_c((root / path).read_text(encoding="utf-8", errors="replace")))]
         if not tests:
             gaps.append(f"{slug}: no test under {prefix}tests compares {reference} with the table")
         builds = "\n".join((root / path).read_text(encoding="utf-8", errors="replace") for path in sorted(files)
@@ -1039,8 +1040,19 @@ def _call_arguments(code: str, open_paren: int) -> list[str]:
     return args
 
 
+def shared_plugin_test_sources(root: Path = ROOT) -> list[str]:
+    """The suite hba_product_tests (cmake/StudioProject.cmake) builds against every product's plug-in."""
+    project = root / "cmake/StudioProject.cmake"
+    if not project.is_file():
+        return []
+    match = re.search(r"add_executable\(hba_program_tests([^)]*)\)", project.read_text(encoding="utf-8"))
+    return re.findall(r"modules/plugin-host/tests/\w+\.cpp", match.group(1)) if match else []
+
+
 def host_parameter_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     gaps: list[str] = []
+    shared = "\n".join(strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+                       for path in shared_plugin_test_sources(root) if (root / path).is_file())
     expected_macros = [f"macro{i}" for i in range(1, 9)]
     for slug in slugs:
         prefix = f"products/{slug}/"
@@ -1070,6 +1082,9 @@ def host_parameter_gaps(slugs: Iterable[str], files: Collection[str], root: Path
         tests = [path for path in sorted(files) if path.startswith(f"{prefix}tests/") and path.endswith(".cpp")
                  and (root / path).is_file()]
         joined = "\n".join(strip_c((root / path).read_text(encoding="utf-8", errors="replace")) for path in tests)
+        product = root / f"{prefix}CMakeLists.txt"
+        if product.is_file() and "hba_product_tests(" in product.read_text(encoding="utf-8"):
+            joined += "\n" + shared
         if "isAutomatable" not in joined:
             gaps.append(f"{slug}: no plugin test checks isAutomatable() (Live's 64-parameter limit)")
         if "getValueForText" not in joined:

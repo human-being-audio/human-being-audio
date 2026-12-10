@@ -1,10 +1,9 @@
 #include "lc/param_help.h"
 #include "lc/params.h"
 
-#include <hba/core/param_math.h>
-#include <hba/core/param_reference.h>
+#include <hba/core/test/parameter_reference.h>
 
-#include <catch2/catch_test_macros.hpp>
+#include <hba/core/param_math.h>
 
 #include <cstddef>
 #include <string>
@@ -48,35 +47,23 @@ std::string sectionOf(const lc::ParamSpec& spec, std::size_t) {
     return {};
 }
 
+const hba::core::test::ParameterTable<lc::ParamSpec> kTable{
+    .slug = "livecut-redux",
+    .reference = LC_PARAMETER_REFERENCE,
+    .specs = lc::kParamSpecs,
+    .help = lc::kParamHelp,
+    .format = lc::formatValue,
+    .parse = lc::parseValueText,
+    .toNormalised = [](const lc::ParamSpec& s, float v) -> float {
+        return hba::core::toNormalisedLogSkew(lc::clampValue(s, v), s.min, s.max, s.def, s.skew,
+                                              s.kind == lc::ParamKind::continuous);
+    },
+    .fromNormalised = [](const lc::ParamSpec& s, float n) -> float {
+        return hba::core::fromNormalisedLogSkew(n, s.min, s.max, s.def, s.skew, s.kind == lc::ParamKind::continuous);
+    },
+    .section = sectionOf,
+};
+
 } // namespace
 
-TEST_CASE("The parameter reference matches the table", "[core][reference]") {
-    const std::string json = hba::core::parameterReferenceJson(
-        "livecut-redux", lc::kParamSpecs,
-        [](const lc::ParamSpec& spec, float value) { return lc::formatValue(spec, value); }, sectionOf,
-        [](const lc::ParamSpec& spec) { return hba::core::describe(lc::kParamHelp, spec.key); });
-    const std::string problem = hba::core::checkParameterReference(LC_PARAMETER_REFERENCE, "livecut-redux", json);
-    INFO(problem);
-    CHECK(problem.empty());
-}
-
-TEST_CASE("A host's float round trip leaves every parameter's text as it was", "[reference]") {
-    for (const auto& problem : hba::core::roundTripTextProblems(
-             lc::kParamSpecs,
-             [](const lc::ParamSpec& s, float v) {
-                 return hba::core::toNormalisedLogSkew(lc::clampValue(s, v), s.min, s.max, s.def, s.skew,
-                                                       s.kind == lc::ParamKind::continuous);
-             },
-             [](const lc::ParamSpec& s, float n) {
-                 return hba::core::fromNormalisedLogSkew(n, s.min, s.max, s.def, s.skew,
-                                                         s.kind == lc::ParamKind::continuous);
-             },
-             [](const lc::ParamSpec& s, float v) { return lc::formatValue(s, v); },
-             [](const lc::ParamSpec& s, const std::string& text) { return lc::parseValueText(s, text); }))
-        FAIL_CHECK(problem);
-}
-
-TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
-    for (const auto& problem : hba::core::helpProblems(lc::kParamSpecs, lc::kParamHelp))
-        FAIL_CHECK("lc/param_help.h: " << problem);
-}
+HBA_PARAMETER_REFERENCE_TESTS(kTable)

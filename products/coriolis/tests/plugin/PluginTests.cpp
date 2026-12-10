@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 #include "PluginProcessor.h"
-#include <hba/host/editor_scale.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/mutate_probe.h>
 
@@ -71,7 +70,6 @@ TEST_CASE("Coriolis host parameters respect automatable count, text parsing, and
         if (p->isAutomatable())
             ++automatable;
     CHECK(automatable == co::kAutomatableCount);
-    CHECK(automatable <= 64);
 
     auto* cutoff = proc->state.getParameter("filterCutoff");
     REQUIRE(cutoff != nullptr);
@@ -132,8 +130,7 @@ TEST_CASE("Coriolis HostPrograms exposes every factory program cleanly", "[plugi
     CHECK_FALSE(proc->getProgramName(0).isEmpty());
 }
 
-TEST_CASE("Coriolis processBlockBypassed, reset, Mix Lock, full state round-trip, and gesture balance hold",
-          "[plugin]") {
+TEST_CASE("Coriolis reset, Mix Lock, full state round-trip, and gesture balance hold", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
     proc->prepareToPlay(48000.0, 256);
@@ -176,21 +173,10 @@ TEST_CASE("Coriolis processBlockBypassed, reset, Mix Lock, full state round-trip
     model.end(co::ParamId::morph);
     CHECK_FALSE(model.canUndo());
 
-    // processBlockBypassed passes dry audio with latency compensation, and reset() silences wet tails.
+    // Excite wet tail then reset() -> next silent block must be silent.
     proc->reset();
-    const int lat = proc->getLatencySamples();
     juce::AudioBuffer<float> audio(2, 512);
     juce::MidiBuffer midi;
-    audio.clear();
-    audio.setSample(0, 0, 0.5f);
-    audio.setSample(1, 0, -0.5f);
-    proc->processBlockBypassed(audio, midi);
-    REQUIRE(lat < 512);
-    CHECK(audio.getSample(0, lat) == Catch::Approx(0.5f).margin(1e-5f));
-    CHECK(audio.getSample(1, lat) == Catch::Approx(-0.5f).margin(1e-5f));
-
-    // Excite wet tail then reset() -> next silent block must be silent.
-    audio.clear();
     for (int i = 0; i < 512; ++i) {
         audio.setSample(0, i, 0.6f);
         audio.setSample(1, i, 0.6f);

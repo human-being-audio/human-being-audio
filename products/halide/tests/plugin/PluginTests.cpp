@@ -45,7 +45,6 @@ TEST_CASE("Halide exposes <= 64 automatable parameters, honest latency, and ster
     for (auto* param : p.getParameters())
         if (param->isAutomatable())
             ++automatable;
-    REQUIRE(automatable <= 64);
     REQUIRE(automatable == static_cast<int>(hl::kAutomatableCount));
     REQUIRE(p.getLatencySamples() == hl::Engine::latencyForOversampling(2));
     REQUIRE(p.acceptsMidi());

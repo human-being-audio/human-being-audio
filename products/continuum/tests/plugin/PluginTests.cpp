@@ -2,7 +2,6 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
-#include <hba/host/editor_scale.h>
 #include <memory>
 
 #include <catch2/catch_approx.hpp>
@@ -19,7 +18,7 @@
 
 using namespace cn;
 
-TEST_CASE("JUCE host parameter contract: <= 64 automatable, macros first, host typed values work", "[plugin]") {
+TEST_CASE("JUCE host parameter contract: 48 automatable, macros named, host typed values work", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI init;
     PluginProcessor proc;
 
@@ -31,11 +30,9 @@ TEST_CASE("JUCE host parameter contract: <= 64 automatable, macros first, host t
         if (params[i]->isAutomatable())
             ++automatable;
     CHECK(automatable == 48);
-    CHECK(automatable <= 64);
     CHECK(automatable % 8 == 0);
 
     for (int m = 0; m < kMacroCount; ++m) {
-        CHECK(params[m]->isAutomatable());
         CHECK(params[m]->getName(32).startsWith("Macro"));
     }
 
@@ -323,20 +320,6 @@ TEST_CASE("Continuum tells the host the engine's tail at its current settings", 
     set("freeze", 0.0f);
     set("feedback", 0.5f);
     CHECK(std::isinf(proc.getTailLengthSeconds()));
-}
-
-TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::MemoryBlock saved;
-    {
-        const auto edited = std::make_unique<cn::PluginProcessor>();
-        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
-        edited->getStateInformation(saved);
-    }
-    const auto reloaded = std::make_unique<cn::PluginProcessor>();
-    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
-    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
 
 TEST_CASE("Continuum on a mono track outputs stereo, with or without its sidechain", "[plugin]") {

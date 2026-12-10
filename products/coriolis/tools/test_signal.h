@@ -3,6 +3,7 @@
 #pragma once
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/random.h>
 
 #include <algorithm>
 #include <array>
@@ -55,12 +56,9 @@ inline std::vector<float> testSignal(Source source, int frames, double sr, doubl
     }
 
     const double beatSec = 60.0 / std::max(bpm, 30.0);
-    std::uint32_t rng = 0x9e3779b9u;
+    hba::dsp::XorShift32 rng(0x9e3779b9u);
     const auto nextNoise = [&rng]() noexcept -> double {
-        rng ^= rng << 13u;
-        rng ^= rng >> 17u;
-        rng ^= rng << 5u;
-        return (static_cast<double>(rng & 0xffffu) / 32768.0) - 1.0;
+        return (static_cast<double>(rng.nextU32() & 0xffffu) / 32768.0) - 1.0;
     };
 
     double lp = 0.0;

@@ -252,16 +252,23 @@ class ManualTests(unittest.TestCase):
                 "products/b/tests/core/Ref.cpp": "hba::core::checkParameterReference(path, json);",
                 "products/b/tests/CMakeLists.txt": "add_executable(b_tests core/Other.cpp)",
                 "products/c/tests/CMakeLists.txt": "",
+                "products/d/docs/parameters.json": '{"product": "d", "parameters": [{"id": "x"}]}',
+                "products/d/tests/core/Ref.cpp": "HBA_PARAMETER_REFERENCE_TESTS(kTable)\n",
+                "products/d/tests/CMakeLists.txt": "add_executable(d_tests core/Ref.cpp)",
+                "products/e/docs/parameters.json": '{"product": "e", "parameters": [{"id": "x"}]}',
+                "products/e/tests/core/Ref.cpp": "// HBA_PARAMETER_REFERENCE_TESTS(kTable)\n",
+                "products/e/tests/CMakeLists.txt": "add_executable(e_tests core/Ref.cpp)",
             }
             for name, text in files.items():
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text(text)
-            gaps = repo_rules.parameter_reference_gaps(["a", "b", "c"], set(files), root)
+            gaps = repo_rules.parameter_reference_gaps(["a", "b", "c", "d", "e"], set(files), root)
         self.assertEqual(gaps, [
             "b: products/b/docs/parameters.json names another product or lists no parameters",
             "b: no CMakeLists.txt builds products/b/tests/core/Ref.cpp",
             "c: no products/c/docs/parameters.json",
             "c: no test under products/c/tests compares products/c/docs/parameters.json with the table",
+            "e: no test under products/e/tests compares products/e/docs/parameters.json with the table",
         ])
 
     def test_described_products_keep_a_sentence_for_every_parameter(self):
@@ -1076,6 +1083,27 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("Every product must put automatable `macro1`..`macro8` first, pass `parseValue` to "
                       "`hba::host::makeParameterLayout`, and test `isAutomatable()` + `getValueForText()`:\n"
                       + "\n".join(gaps))
+
+    def test_host_parameter_gaps_count_the_shared_suite_only_where_a_product_builds_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = {
+                "cmake/StudioProject.cmake": "add_executable(hba_program_tests \"${R}/modules/plugin-host/tests/"
+                                             "HostFormatTests.cpp\")",
+                "modules/plugin-host/tests/HostFormatTests.cpp": "p->isAutomatable(); p->getValueForText(t);",
+                "products/a/CMakeLists.txt": "hba_product_tests(A)",
+                "products/a/plugin/src/Parameters.cpp": "hba::host::makeParameterLayout(a, b, c, parse);",
+                "products/b/CMakeLists.txt": "add_subdirectory(tests)",
+                "products/b/plugin/src/Parameters.cpp": "hba::host::makeParameterLayout(a, b, c, parse);",
+            }
+            for name, text in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text)
+            gaps = repo_rules.host_parameter_gaps(["a", "b"], set(files), root)
+        self.assertEqual(gaps, [
+            "b: no plugin test checks isAutomatable() (Live's 64-parameter limit)",
+            "b: no plugin test checks getValueForText() (host-typed values)",
+        ])
 
     def test_every_product_has_at_least_16_mod_slots_and_valid_factory_macros(self):
         slugs = repo_rules.studio_products()

@@ -77,6 +77,7 @@ hba_build_for_host_only(LivecutEngineTests)
 target_link_libraries(LivecutEngineTests
     PRIVATE
         LivecutEngine
+        hba_core_testing
         lc_warnings
         Catch2::Catch2WithMain)
 

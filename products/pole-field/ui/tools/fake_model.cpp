@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "fake_model.h"
 
-#include "../../tools/test_signal.h"
+#include <hba/core/test_signals.h>
 
 #include <hba/kit/library.h>
 
@@ -30,8 +30,9 @@ float toDb(float peak) { return peak > 1.0e-6f ? 20.0f * std::log10(peak) : -100
 } // namespace
 
 FakeModel::FakeModel()
-    : engine_(std::make_unique<Engine>()), material_(tools::testSignal(tools::Source::mix, 8 * 48000, kRate, kBpm)),
-      left_(kFrame), right_(kFrame) {
+    : engine_(std::make_unique<Engine>()),
+      material_(hba::core::testSignal(hba::core::TestSource::mix, 8 * 48000, kRate, kBpm)), left_(kFrame),
+      right_(kFrame) {
     engine_->prepare(kRate, kFrame, 4);
     // What the processor keeps: an on-render step in the session, and a steady CPU figure.
     renderQuality = [this] { return renderStep_; };
@@ -110,7 +111,7 @@ bool FakeModel::presetPrint(int index, std::uint64_t& key, std::function<std::ar
         engine->setRoutes(preset.routes);
         engine->setModCurves(preset.curves);
         engine->setImprint(preset.imprint);
-        auto audio = tools::testSignal(tools::Source::mix, kBlock * kBlocks, kRate, kBpm);
+        auto audio = hba::core::testSignal(hba::core::TestSource::mix, kBlock * kBlocks, kRate, kBpm);
         std::vector<float> left(static_cast<std::size_t>(kBlock * kBlocks)), right(left.size());
         for (std::size_t i = 0; i < left.size(); ++i) {
             left[i] = audio[i * 2];
